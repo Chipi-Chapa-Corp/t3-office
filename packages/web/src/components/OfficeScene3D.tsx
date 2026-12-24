@@ -174,6 +174,7 @@ import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
+import { PUSHED_SPEED } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
@@ -5178,6 +5179,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ...((pos && exteriorRef.current?.trafficNear(toWorldX(pos.x), toWorldZ(pos.y))) ?? []),
       ];
       const isRiding = selfId !== null && things.bearers.isRiding(selfId);
+      const skating = selfId === null ? null : things.hands.skatingOf(selfId);
       let selfMoving = false;
       if (pos && selfId && !pos.sittingOnId) {
         let dx = 0;
@@ -5227,16 +5229,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           pos.vy *= share;
         }
         const vehicleSpeed =
-          selfAv?.vehicle === "skateboard"
-            ? 500
-            : selfAv?.vehicle === "rollerblades"
-              ? 470
-              : selfAv?.vehicle === "scooter"
-                ? 460
-                : null;
+          selfAv?.vehicle === "rollerblades"
+            ? 470
+            : selfAv?.vehicle === "scooter"
+              ? 460
+              : null;
         const thickness = exteriorRef.current?.thicknessAt(toWorldX(pos.x), toWorldZ(pos.y)) ?? 0;
         const maxSpeed =
-          (vehicleSpeed ?? (isRiding ? FULL_SPEED / WORLD_SCALE : selfAv?.heldDrink ? 390 : 340) * viewpoint.pace) * (1 - thickness * SHRUB_DRAG);
+          (vehicleSpeed ?? (isRiding ? (skating ? PUSHED_SPEED : FULL_SPEED) / WORLD_SCALE : selfAv?.heldDrink ? 390 : 340) * viewpoint.pace) * (1 - thickness * SHRUB_DRAG);
         if (thickness > 0.2 && Math.hypot(pos.vx, pos.vy) > 40 && now - lastRustleAt > RUSTLE_EVERY_MS) {
           lastRustleAt = now;
           spawnInteractionBurst(toWorldX(pos.x), 0.35, toWorldZ(pos.y), 2, SHRUB_LEAVES);
@@ -5256,11 +5256,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         if (isRiding && !localStunned && !isFlung) {
           const heading = targetVx === 0 && targetVy === 0 ? null : Math.atan2(targetVx, targetVy);
-          const rolling = { angle: pos.angle, speed: Math.hypot(pos.vx, pos.vy) * WORLD_SCALE };
-          const { angle, speed } = pedal(rolling, heading, maxSpeed * WORLD_SCALE, dt);
-          pos.angle = angle;
-          pos.vx = (Math.sin(angle) * speed) / WORLD_SCALE;
-          pos.vy = (Math.cos(angle) * speed) / WORLD_SCALE;
+          if (skating) skating.steer(pos, heading, maxSpeed * WORLD_SCALE, dt);
+          else {
+            const rolling = { angle: pos.angle, speed: Math.hypot(pos.vx, pos.vy) * WORLD_SCALE };
+            const { angle, speed } = pedal(rolling, heading, maxSpeed * WORLD_SCALE, dt);
+            pos.angle = angle;
+            pos.vx = (Math.sin(angle) * speed) / WORLD_SCALE;
+            pos.vy = (Math.cos(angle) * speed) / WORLD_SCALE;
+          }
         } else {
         const accel = isFlung ? 0 : Math.min(1, dt * (inAir ? 5.5 : 15));
         pos.vx += (targetVx - pos.vx) * accel;
@@ -5268,7 +5271,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
 
         const currentSpeed = Math.hypot(pos.vx, pos.vy);
-        if (currentSpeed > 6) {
+        if (currentSpeed > (isRiding && !isFlung ? 0 : 6) || skating?.isUp) {
           const moveLayout =
             (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
               ? frozenLayoutRef.current
@@ -5281,9 +5284,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             ...things.stage.colliders.along(pos, intended),
             ...movingColliders,
           ];
-          const finalPos = isRiding
-            ? rollBicycle(pos, intended, pos.angle, obstacles, moveLayout, airState.airY)
-            : { ...movePlayer(pos, intended, obstacles, moveLayout, airState.airY), angle: Math.atan2(pos.vx, pos.vy) };
+          const finalPos = skating
+            ? { ...movePlayer(pos, intended, obstacles, moveLayout, airState.airY + skating.clearance), angle: pos.angle }
+            : isRiding
+              ? rollBicycle(pos, intended, pos.angle, obstacles, moveLayout, airState.airY)
+              : { ...movePlayer(pos, intended, obstacles, moveLayout, airState.airY), angle: Math.atan2(pos.vx, pos.vy) };
           const pushX = finalPos.x - intended.x;
           const pushY = finalPos.y - intended.y;
           const pushLen = Math.hypot(pushX, pushY);
@@ -5773,7 +5778,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const groundSurfY = Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY);
             const speedLayout = Math.hypot(pos.vx, pos.vy);
             const speedRatio = Math.min(1.35, speedLayout / 440);
-            if (air.airY > groundSurfY + 0.02 || air.airVy > 0) {
+            if (skating) skating.settle(pos, { surfaceY: groundSurfY, slopeWorldX: skateSurf?.slopeWorldX ?? 0, slopeWorldZ: skateSurf?.slopeWorldZ ?? 0, isDeck: skateSurf?.isDeck ?? false }, air, dt);
+            else if (air.airY > groundSurfY + 0.02 || air.airVy > 0) {
               air.airVy -= 20.5 * dt;
               air.airY += air.airVy * dt;
               if (air.airY <= groundSurfY) {
@@ -5823,7 +5829,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const forwardX = Math.sin(rig.currentYaw);
             const forwardZ = Math.cos(rig.currentYaw);
             const alongSlope = skateSurf.slopeWorldX * forwardX + skateSurf.slopeWorldZ * forwardZ;
-            rampSlopePitch = -Math.max(-0.55, Math.min(0.55, Math.atan(alongSlope)));
+            const steepest = isRider ? Math.PI / 2 : 0.55;
+            rampSlopePitch = -Math.max(-steepest, Math.min(steepest, Math.atan(alongSlope)));
           }
         const floorY = sittingId ? seat?.floor ?? 0 : getWalkerFloorY(rig.root);
         const aboveFloor = sittingId ? 0 : rampExtraY;
@@ -6244,16 +6251,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.bodyPivot.rotation.x += rampSlopePitch;
             }
             rig.vehicles.root.position.set(0, -vehicleLift, 0);
-            rig.vehicles.skateboardBoardPivot.position.set(
-              activeTrickPose?.boardOffsetX ?? 0,
-              0.094 + (activeTrickPose?.boardOffsetY ?? 0),
-              0.04,
-            );
-            rig.vehicles.skateboardBoardPivot.rotation.set(
-              activeTrickPose?.boardRotX ?? 0,
-              activeTrickPose?.boardRotY ?? 0,
-              activeTrickPose?.boardRotZ ?? 0,
-            );
             rig.vehicles.scooterDeckPivot.rotation.set(0, activeTrickPose?.scooterDeckRotY ?? 0, 0);
             rig.vehicles.scooterBarPivot.rotation.set(0, activeTrickPose?.scooterBarRotY ?? 0, 0);
             rig.vehicles.scooterRoot.rotation.set(
@@ -6264,25 +6261,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const wheelSpin = speedDist * 14;
             if (wheelSpin > 0.001) {
               const wheelList =
-                vehicleKind === "skateboard"
-                  ? rig.vehicles.skateboardWheels
-                  : vehicleKind === "scooter"
-                    ? rig.vehicles.scooterWheels
-                    : rig.vehicles.skateWheels;
+                vehicleKind === "scooter"
+                  ? rig.vehicles.scooterWheels
+                  : rig.vehicles.skateWheels;
               for (let wi = 0; wi < wheelList.length; wi += 1) {
                 wheelList[wi]!.rotation.x += wheelSpin;
               }
             }
-            if (vehicleKind === "skateboard" && !activeTrickPose) {
-              targetLeftLegX = -0.16;
-              targetRightLegX = 0.16;
-              targetLeftKneeX = 0.18;
-              targetRightKneeX = 0.18;
-              if (!carryingSomething && !isDrinking && !inhaling) {
-                targetLeftArmZ = -0.32;
-                targetRightArmZ = 0.32;
-              }
-            } else if (vehicleKind === "scooter" && !activeTrickPose) {
+            if (vehicleKind === "scooter" && !activeTrickPose) {
               targetLeftLegX = -0.1;
               targetRightLegX = 0.1;
               targetLeftKneeX = 0.1;
@@ -6425,7 +6411,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
-        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive });
+        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive });
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)

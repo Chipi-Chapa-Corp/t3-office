@@ -1124,7 +1124,7 @@ export async function startOfficeServer(
     }
 
     if (item.kind === "ride_rack") {
-      const vehicles = ["rollerblades", "skateboard", "scooter"] as const;
+      const vehicles = ["rollerblades", "scooter"] as const;
       const pick = vehicles[Math.floor(Math.random() * vehicles.length)]!;
       const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
       if (recipientId) {
