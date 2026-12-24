@@ -7,7 +7,7 @@ import { canopy, crate, pricePeg, scale, stallCounter, type Ware, ware } from ".
 import { parkBench } from "./pieces/pavement.ts";
 import { swingFrame, swingSeat } from "./pieces/play.ts";
 import { bollard as steelBollard, hydrant as castHydrant, mailbox as postbox, mailboxSlab, streetLamp, trafficLight as signalPost } from "./pieces/streetIron.ts";
-import { blend, type Vec } from "./sculptor.ts";
+import { blend } from "./sculptor.ts";
 import { SWING_ROPE } from "./seatPoses.ts";
 import { carveWheel } from "./vehicles/trim.ts";
 
