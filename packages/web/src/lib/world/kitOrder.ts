@@ -14,7 +14,7 @@ export interface RaisedTown {
   readonly blocks: readonly RaisedBlock[];
 }
 
-export interface CarveJob {
-  readonly label: string | null;
-  readonly order: string | null;
-}
+export type CarveJob =
+  | { readonly kind: "workshop"; readonly workshop: Workshop }
+  | { readonly kind: "kit"; readonly label: string | null }
+  | { readonly kind: "town"; readonly label: string | null; readonly order: string };

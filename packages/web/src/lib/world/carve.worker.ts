@@ -1,20 +1,18 @@
 import { raiseBuildings } from "./architecture.ts";
 import { joinKits, type PackedKit } from "./kitFormat.ts";
-import { type CarveJob, HELPERS, type RaisedTown, type TownOrder } from "./kitOrder.ts";
+import type { CarveJob, RaisedTown, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel, wrapParcel } from "./parcel.ts";
 import { putOnShelf } from "./shelf.ts";
-import { openWorkshop, type Workshop } from "./workshop.ts";
+import { openWorkshop } from "./workshop.ts";
 
-function callHelper(workshop: Workshop): Promise<PackedKit> {
-  const helper = new Worker(self.location.href, { type: "module", name: workshop });
+function receive(helper: MessagePort): Promise<PackedKit> {
   return new Promise((resolve) => {
     helper.onmessage = ({ data }: MessageEvent<Parcel<PackedKit>>) => resolve(openParcel(data));
-    helper.onerror = ({ message }) => reportError(new Error(`The ${workshop} workshop failed: ${message}`));
   });
 }
 
-async function carveKit(): Promise<PackedKit> {
-  const helped = HELPERS.map(callHelper);
+async function carveKit(helpers: readonly MessagePort[]): Promise<PackedKit> {
+  const helped = helpers.map(receive);
   const own = openWorkshop("town");
   return joinKits([own, ...(await Promise.all(helped))]);
 }
@@ -24,15 +22,23 @@ function raiseTown(order: string): RaisedTown {
   return { order, blocks: raiseBuildings(buildings, groundY) };
 }
 
-const workshop = HELPERS.find((name) => name === self.name);
-if (workshop) {
-  const parcel = wrapParcel(openWorkshop(workshop));
-  postMessage(parcel, { transfer: [parcel] });
-  self.close();
+function send(desk: MessagePort, goods: unknown, label: string | null): void {
+  const parcel = wrapParcel(goods);
+  if (label) putOnShelf(label, parcel).catch(() => undefined);
+  desk.postMessage(parcel, [parcel]);
 }
 
-self.addEventListener("message", async ({ data: { label, order }, ports: [desk] }: MessageEvent<CarveJob>) => {
-  const parcel = wrapParcel<unknown>(order === null ? await carveKit() : raiseTown(order));
-  if (label) putOnShelf(label, parcel).catch(() => undefined);
-  desk!.postMessage(parcel, [parcel]);
+self.addEventListener("message", async ({ data: job, ports }: MessageEvent<CarveJob>) => {
+  const [desk, ...helpers] = ports as [MessagePort, ...MessagePort[]];
+  switch (job.kind) {
+    case "workshop":
+      send(desk, openWorkshop(job.workshop), null);
+      self.close();
+      return;
+    case "kit":
+      send(desk, await carveKit(helpers), job.label);
+      return;
+    case "town":
+      send(desk, raiseTown(job.order), job.label);
+  }
 });
