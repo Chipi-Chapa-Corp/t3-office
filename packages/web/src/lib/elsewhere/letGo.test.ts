@@ -94,6 +94,7 @@ beforeAll(() => {
 describe.each(Object.keys(CHAPTERS))("whoever leaves %s", (chapter) => {
   it("leaves nothing of it in memory", async () => {
     held.clear();
+    const complaints = vi.spyOn(console, "error");
     const recipes = await MODELS[`../underneath/${chapter.replace("place.ts", "models.ts").slice(2)}`]!();
     const models: Recipes = Object.fromEntries(Object.keys(recipes.MODELS).map((name) => [name, small]));
     vi.stubGlobal("fetch", () => {
@@ -123,5 +124,6 @@ describe.each(Object.keys(CHAPTERS))("whoever leaves %s", (chapter) => {
     expect(held.size).toBeGreaterThan(5);
     expect(stillThere()).toEqual([]);
     expect(elsewheres.living).toBeNull();
+    expect(complaints).not.toHaveBeenCalled();
   });
 });

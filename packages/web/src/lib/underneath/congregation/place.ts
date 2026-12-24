@@ -52,7 +52,7 @@ const LIGHTS: readonly RoomLight[] = [
   ...PEDAL.across.map((across) => ({ at: [across, DAIS_TOP + 2.2, VOICES_OUT + 0.95] as const, reach: 8, color: 0xff8a3a, strength: 0 })),
   { at: [MUSIC_STAND[0], DAIS_TOP + 1.7, MUSIC_STAND[2] + 0.5], reach: 6, color: CANDLELIGHT, strength: 3 },
   { at: [0, DAIS_TOP + 1.9, HALL.far - 2.6], reach: 8, color: 0xffd9a0, strength: 0 },
-  { at: [CONSOLE[0] + 1.7, DAIS_TOP + 2.1, CONSOLE[2] + 1.5], reach: 4.5, color: MOONLIGHT, strength: 4 },
+  { at: [CONSOLE[0] + 1.7, DAIS_TOP + 2.1, CONSOLE[2] + 1.5], reach: 5.5, color: MOONLIGHT, strength: 9 },
   ...HALL_LAMPS,
   ...PILLARS.map(([across, up, out]) => ({ at: [across - Math.sign(across) * 2.1, up + SCONCE_UP + 0.5, out + 0.8] as const, reach: 9, color: CANDLELIGHT, strength: 5 })),
   ...CANDLES,

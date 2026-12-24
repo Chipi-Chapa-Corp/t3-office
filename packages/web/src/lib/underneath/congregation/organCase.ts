@@ -74,7 +74,7 @@ export function voicePipe(a: Carver): void {
   for (const side of SIDES) a.box([0.045, 0.24, 0.66], [side * 0.375, -0.5, 1.98], TARNISH, 0.016);
   a.at([0, -0.505, 1.5], [0.16, 0, 0], () => {
     a.box([0.25, 0.014, 0.115], [0, 0, 0], TARNISH, 0.005);
-    a.box([0.225, 0.006, 0.09], [0, -0.007, 0], BRONZE, 0.002);
+    a.box([0.225, 0.006, 0.09], [0, -0.007, 0], LIP, 0.002);
     a.write("VOX", 0.055, [0, -0.0115, 0], GAP, [0, 0, 0], 0.0045);
     for (const side of SIDES) a.ball(0.006, [side * 0.108, -0.008, 0], IRON, 1);
   });
