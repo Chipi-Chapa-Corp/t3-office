@@ -35,6 +35,7 @@ export class Zaplatka {
   #petters: readonly string[] = [];
   #fur: Fur = { place: this.root.matrixWorld, back: BACKS.sit };
   #isNear = true;
+  #hasBody = false;
   #voice: number | null = null;
   #plan: CatPlan | null = null;
   #now: Moment | null = null;
@@ -58,6 +59,7 @@ export class Zaplatka {
     const write = (target: Float32Array, start: number) => writeCat(target, start, this.#bones, this.root.matrixWorld);
     crowd.admit({ isSeen: () => this.root.visible && this.#isNear, write }, unpackFigure(near));
     crowd.admit({ isSeen: () => this.root.visible && !this.#isNear, write }, unpackFigure(far));
+    this.#hasBody = true;
   }
 
   follow(plan: CatPlan, petters: readonly string[], now: number): boolean {
@@ -68,7 +70,7 @@ export class Zaplatka {
     this.#plan = plan;
     this.#petters = petters;
     const { x, y, z, heading, pose } = this.#now;
-    this.root.visible = true;
+    this.root.visible = this.#hasBody;
     this.root.position.set(x, y, z);
     this.root.rotation.y = heading;
     this.pose = pose;
