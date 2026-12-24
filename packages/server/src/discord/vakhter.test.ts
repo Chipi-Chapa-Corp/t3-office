@@ -526,7 +526,7 @@ describe("VakhterSession end-to-end orchestration", () => {
     session.dispose();
   });
 
-  it("wraps raw PCM16 mono into a valid RIFF WAVE header for Piper output", () => {
+  it("wraps raw PCM16 mono into a valid RIFF WAVE header", () => {
     const pcm = new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06]);
     const wav = wrapPcm16MonoAsWav(pcm, 22_050);
     expect(wav.byteLength).toBe(44 + pcm.byteLength);
