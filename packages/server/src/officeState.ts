@@ -121,6 +121,7 @@ export class OfficeState {
       this.#hosts.getUnlockedKeys(),
       minHallwayWidth,
       this.#hosts.getPrivateKeys(),
+      this.#hosts.getCubicleSeats(),
     );
     const furnitureShifts = reanchorFurniture
       ? reanchorFurniture(prevLayout, this.#layout)

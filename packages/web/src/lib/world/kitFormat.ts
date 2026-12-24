@@ -1,3 +1,5 @@
+import type { Carver } from "./carver.ts";
+
 export const KIT_UNIT = 32;
 const FULL_REACH = 32767;
 export const TO_UNIT = FULL_REACH / KIT_UNIT;
@@ -75,6 +77,15 @@ export function packModel(name: string, { levels = [], ...geometry }: PackedGeom
       ...levels.map(({ vertices, corners }, i) => ({ name: name + LEVEL_SUFFIXES[i], start: 0, count: corners, ...boundsOf(position.subarray(0, vertices * 4)) })),
     ],
   };
+}
+
+export function carveRecipes(recipes: Readonly<Record<string, () => Carver>>): [string, PackedGeometry][] {
+  return Object.entries(recipes).flatMap(([name, make]) => {
+    const carver = make();
+    const caster = carver.buildCaster();
+    const body: [string, PackedGeometry] = [name, carver.build()];
+    return caster ? [body, [name + SHADOW_SUFFIX, caster]] : [body];
+  });
 }
 
 export function joinKits(kits: readonly PackedKit[]): PackedKit {
