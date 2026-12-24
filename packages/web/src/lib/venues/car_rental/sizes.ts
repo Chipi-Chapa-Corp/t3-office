@@ -1,3 +1,4 @@
+export const CEILING = 2.8;
 export const BOARD = { width: 2.3, low: 0.98, high: 2.16, depth: 0.05, cell: 0.3, from: -0.97, outsized: 0.74 } as const;
 export const KEY = { carved: 4, hung: 0.4 } as const;
 export const HOOK = { up: 1.64, out: 0.092 } as const;

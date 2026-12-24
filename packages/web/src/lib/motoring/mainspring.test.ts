@@ -51,6 +51,11 @@ describe("the spring of the tin racer", () => {
     expect(pullOf(4)).toBeGreaterThan(pullOf(1));
   });
 
+  it("slows the car down by itself when it has run down, and lets it stand", () => {
+    const heldAt = (speed: number) => windUp(0).pull(forward, speed).drive;
+    expect([heldAt(8) < 0, heldAt(-8) > 0, heldAt(0)]).toEqual([true, true, 0]);
+  });
+
   it("still brakes when it has run down", () => {
     expect(windUp(0).pull({ ...HANDS_OFF, drive: -1 }, 6).drive).toBe(-1);
   });

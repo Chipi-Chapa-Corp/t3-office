@@ -3,6 +3,8 @@ import type { Pedals } from "./chassis.ts";
 
 const KEY_STAYS_MS = 10 * 60_000;
 const WEAKEST = 0.45;
+const GEARS_HOLD = 0.4;
+const CREEPS = 0.6;
 const CRANKS = 5;
 const COVER_SECONDS = 1.1;
 const CLICKS_PER_TURN = 24;
@@ -49,7 +51,8 @@ export class Mainspring {
 
   pull({ drive, ...rest }: Pedals, speed: number): Pedals {
     const isBraking = drive * speed < 0;
-    const strength = this.wound === 0 ? 0 : WEAKEST + ((1 - WEAKEST) * this.wound) / this.clockwork.turns;
+    if (this.wound === 0 && !isBraking) return { ...rest, drive: Math.abs(speed) > CREEPS ? -Math.sign(speed) * GEARS_HOLD : 0 };
+    const strength = WEAKEST + ((1 - WEAKEST) * this.wound) / this.clockwork.turns;
     return { ...rest, drive: isBraking ? drive : drive * strength };
   }
 
