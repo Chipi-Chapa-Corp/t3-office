@@ -190,7 +190,7 @@ kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * u
 kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
 warmth = 0.9 * uLamplight;
 float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
-kitTone = mix(kitTone, CUT_TONE, isInside);
+kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
 kitGlow *= 1.0 - isInside;
 diffuseColor.rgb = kitTone;
 `;
@@ -335,7 +335,7 @@ export class KitBatch implements Fixture {
     this.#kit = kit;
     this.#mesh = mesh;
     this.#caster = caster;
-    this.root.add(mesh);
+    if (placements.length > 0) this.root.add(mesh);
     if (caster) this.root.add(caster);
   }
 

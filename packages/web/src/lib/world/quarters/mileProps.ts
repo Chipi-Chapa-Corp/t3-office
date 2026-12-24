@@ -15,7 +15,7 @@ function siteHoarding(): Carver {
     if (eye) a.ring(HOLE / 2 + 0.02, 0.035, [x, 0, eye], amber, 10, 4, [Math.PI / 2, 0, 0]);
   }
   a.box([PLANKS * PLANK, 0.1, 0.09], [0, 0, HEIGHT], oak);
-  for (const x of [-1.2, 1.2]) a.box([0.09, 0.5, 0.09], [x, -0.27, 0.05], oak);
+  for (const x of [-1.2, 1.2]) a.box([0.09, 0.5, 0.04], [x, -0.27, 0.02], oak);
   return a;
 }
 
