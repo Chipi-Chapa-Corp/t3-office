@@ -80,13 +80,12 @@ export class Venues implements Fixture {
   readonly root = new THREE.Group();
   readonly #addresses: readonly Address[];
   #things: ThingStage | null = null;
+  readonly #empty: readonly EmptyFlat[];
   #benches: BenchStore | null = null;
 
-  constructor(
-    premises: readonly Premises[],
-    readonly empty: readonly EmptyFlat[],
-  ) {
+  constructor(premises: readonly Premises[], empty: readonly EmptyFlat[]) {
     this.#addresses = premises.map((own) => new Address(own));
+    this.#empty = empty;
   }
 
   isAtHand(key: object): boolean {
@@ -129,7 +128,7 @@ export class Venues implements Fixture {
   deedNear(feet: THREE.Vector3, facing: number): FoundDeed {
     const [benches, addresses] = [this.#benches, this.#addresses];
     if (!benches) return null;
-    const deeds = [...addresses.map((address) => address.living?.deedNear(feet, facing) ?? address.knock(feet, benches)), ...this.empty.map((flat) => flat.deedNear(feet, benches))];
+    const deeds = [...addresses.map((address) => address.living?.deedNear(feet, facing) ?? address.knock(feet, benches)), ...this.#empty.map((flat) => flat.deedNear(feet, benches))];
     return deeds.find((deed) => deed !== null) ?? null;
   }
 
@@ -157,7 +156,7 @@ export class Venues implements Fixture {
     this.#benches = frame.benches;
     this.#things = frame.things;
     const { goods } = frame.things;
-    for (const flat of this.empty) flat.listen(frame);
+    for (const flat of this.#empty)flat.listen(frame);
     for (const address of this.#addresses) if (address.awayFrom(frame.focus) > address.reach.close) this.#close(address);
     for (const [name, delivery] of packages) {
       const isWanted = goods.packsAbroad.has(name) || this.#addresses.some((address) => address.premises.name === name && address.awayFrom(frame.focus) < address.reach.close);
