@@ -7,6 +7,7 @@ permissions:
 jobs:
   measure:
     strategy:
+      fail-fast: false
       matrix:
         what: [walk, main, feature/venue-goods, feature/goods-verbs]
     runs-on: ubuntu-latest
@@ -30,3 +31,7 @@ jobs:
           pnpm install --frozen-lockfile > /dev/null
           CENSUS=/tmp/census npx vitest run packages/web/src/lib/world/census.test.ts 2>&1 | grep -E "Tests |Error"
           node /tmp/count.mjs /tmp/census/census.json ${{ matrix.what }}
+      - if: startsWith(matrix.what, 'feature')
+        run: |
+          (cd packages/web && pnpm typecheck 2>&1 | grep -E "error TS|Error" | sed 's/^/TYPES /' | head -40) || true
+          npx vitest run packages/web/src/lib/things packages/web/src/lib/venues 2>&1 | grep -vE "✓|^ *$" | cut -c1-400 | tail -150
