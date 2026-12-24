@@ -35,7 +35,7 @@ function drape(model: Covered, seed: number): Carver {
   };
   const heightAt = (x: number, z: number) => Math.max(...shapes.map((shape) => shape.top + 0.015 - SAG * distanceTo(shape, x, z)));
   const bare = Array.from({ length: LOOKS }, (_, i) => edgeAt((i / LOOKS) * TAU));
-  const rim = bare.map((edge, i) => Math.max(edge, WINDOW.reduce((sum, by) => sum + bare[(i + by + LOOKS) % LOOKS]!, 0) / WINDOW.length));
+  const rim = bare.map((edge, i) => Math.max(edge, WINDOW.reduce<number>((sum, by) => sum + bare[(i + by + LOOKS) % LOOKS]!, 0) / WINDOW.length));
   const outline = Array.from({ length: LOOKS + 1 }, (_, i): readonly [number, number] => [Math.cos((i / LOOKS) * TAU) * rim[i % LOOKS]!, Math.sin((i / LOOKS) * TAU) * rim[i % LOOKS]!]);
   const walked = outline.reduce<number[]>((sums, [x, z], i) => [...sums, i === 0 ? 0 : sums.at(-1)! + Math.hypot(x - outline[i - 1]![0], z - outline[i - 1]![1])], []);
   const length = walked.at(-1)!;
