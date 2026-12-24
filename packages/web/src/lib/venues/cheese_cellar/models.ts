@@ -266,8 +266,8 @@ export const MODELS = {
     const a = new Carver(1226, 0.1);
     a.box([1.3, 0.03, 0.86], [0, 0, 0], WALNUT, 0.008);
     a.box([1.2, 0.012, 0.76], [0, -0.014, 0], SLATE);
-    a.write("CUT AS MUCH AS", 0.085, [0, -0.024, 0.24], CHALK, [0, 0, 0], 0.006);
-    a.write("IT WEIGHS", 0.085, [0, -0.024, 0.1], CHALK, [0, 0, 0], 0.006);
+    a.write("CARE", 0.085, [0, -0.024, 0.24], CHALK, [0, 0, 0], 0.006);
+    a.write("NOT SPEED", 0.085, [0, -0.024, 0.1], CHALK, [0, 0, 0], 0.006);
     const chalk = (path: readonly Vec[]) => a.tube(path, 0.006, CHALK, 4);
     chalk([[0, -0.024, -0.3], [0, -0.024, -0.06]]);
     chalk([[-0.24, -0.024, -0.1], [0.24, -0.024, -0.1]]);
