@@ -205,7 +205,9 @@ export const PERCH = DRUM.y + 0.25 + DRUM.h + 3.5 + 1.15;
 
 function coverRoof(site: Site): void {
   const { stone } = site;
-  stone.quad([-STORE.w / 2, ROOF, 0], [STORE.w / 2, ROOF, 0], [STORE.w / 2, ROOF, -STORE.d], [-STORE.w / 2, ROOF, -STORE.d], "tiles", 0xb9a98e, [4, 4, 0, 0]);
+  const pave = (x0: number, x1: number, z0: number, z1: number) => stone.quad([x0, ROOF, z1], [x1, ROOF, z1], [x1, ROOF, z0], [x0, ROOF, z0], "tiles", 0xb9a98e, [4, 4, 0, 0]);
+  pave(-STORE.w / 2, CORNER.x, -STORE.d, 0);
+  pave(CORNER.x, STORE.w / 2, -STORE.d, CORNER.z);
   for (const [x, z] of [[-9, -4], [-5.4, -4.6], [-1.8, -4], [8.6, -13], [8.2, -17]] as const) {
     site.hang("cafe_set", x, ROOF, z, 1, x);
     site.hang("parasol", x, ROOF, z, 1, z);
