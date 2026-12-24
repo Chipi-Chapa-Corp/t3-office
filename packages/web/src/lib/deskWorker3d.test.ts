@@ -474,6 +474,31 @@ it("continues the same movement after the office is rebuilt", () => {
   expect(hand(rebuilt).distanceTo(before)).toBeLessThan(0.09);
 });
 
+it("keeps every robot whose desk is still there when an agent leaves", () => {
+  const office = createOffice();
+  const gone = office.zones.find(({ kind }) => kind === "cubicle")!;
+  const before = buildOfficeWorld3D(office);
+  const smaller = { ...office, zones: office.zones.filter((zone) => zone !== gone) };
+  const after = buildOfficeWorld3D(smaller, 8, [], undefined, undefined, before);
+  expect(after.agentRigByZoneId.has(gone.id)).toBe(false);
+  expect(after.agentRigs).toHaveLength(before.agentRigs.length - 1);
+  for (const { zoneId, root, worker, stationGroup } of after.agentRigs) {
+    const previous = before.agentRigByZoneId.get(zoneId)!;
+    expect(root).toBe(previous.root);
+    expect(worker).toBe(previous.worker);
+    expect(root.parent).toBe(stationGroup);
+  }
+});
+
+it("seats a different robot when the agent changes", () => {
+  const office = createOffice();
+  const [first] = office.zones.filter(({ kind }) => kind === "main_desk");
+  const before = buildOfficeWorld3D(office);
+  const zones = office.zones.map((zone) => (zone === first ? { ...zone, provider: "codex" } : zone));
+  const after = buildOfficeWorld3D({ ...office, zones }, 8, [], undefined, undefined, before);
+  expect(after.agentRigByZoneId.get(first!.id)!.root).not.toBe(before.agentRigByZoneId.get(first!.id)!.root);
+});
+
 it("knows where the keys of the desk model are", () => {
   const keys = new THREE.Box3();
   const point = new THREE.Vector3();
