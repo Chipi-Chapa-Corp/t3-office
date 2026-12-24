@@ -36,6 +36,7 @@ export const MODELS: readonly ModelKey[] = Object.values(MODEL_PACKS).flat();
 export function stubBrowser(): void {
   vi.stubGlobal("self", globalThis);
   vi.stubGlobal("document", { createElement: createCanvasStub, createElementNS: createCanvasStub });
+  vi.stubGlobal("__PACK_FILES__", Object.fromEntries(Object.keys(MODEL_PACKS).map((name) => [name, `/assets/${name}-baked.bin`])));
   vi.stubGlobal("fetch", async (url: string) => {
     const pack = await bakePack(path.basename(url).split("-")[0] as PackName);
     return new Response(pack as Uint8Array<ArrayBuffer>);
