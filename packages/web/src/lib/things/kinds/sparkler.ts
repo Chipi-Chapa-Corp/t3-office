@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { FIGURES } from "../figures.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
-import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
 
 const UP = Math.PI / 2;
 const COAT = { from: -0.02, to: 0.2, radius: 0.0085 } as const;
@@ -26,6 +27,21 @@ function flare(beat: number, tip: number, flicker: number): THREE.Matrix4 {
 }
 
 export const burningAt = (beat: number): number => THREE.MathUtils.lerp(COAT.to, COAT.from, beat);
+
+const PEN = { down: 0.1, up: 0.92 } as const;
+const SWAY = { hand: 0.2, tilt: 0.7 } as const;
+const READY: Vec = [-0.95, 0, 0];
+
+function writing(figure: number, share: number): Hold {
+  const pen = THREE.MathUtils.clamp((share - PEN.down) / (PEN.up - PEN.down), 0, 1);
+  const raised = THREE.MathUtils.smoothstep(share, 0, PEN.down) * (1 - THREE.MathUtils.smoothstep(share, PEN.up, 1));
+  const [across, up] = FIGURES[figure % FIGURES.length]!(pen);
+  const mix = (from: number, to: number) => THREE.MathUtils.lerp(from, to, raised);
+  const turn: Vec = [mix(READY[0], -Math.atan(up * SWAY.tilt)), mix(READY[1], -Math.atan(across * SWAY.tilt)), 0];
+  const hand: Vec = [mix(-0.24, -0.1 - across * SWAY.hand), mix(1.3, 1.42 + up * SWAY.hand), 0.42];
+  const seen: Vec = [mix(-0.2, -across * SWAY.hand), mix(-0.2, up * SWAY.hand), mix(0.46, 0.62)];
+  return { ...gripped(hand, turn, GRIP), hands: [fist, null], gaze: 0, view: gripped(seen, turn, GRIP) };
+}
 
 export const sparkler: ThingSpec = {
   name: "Sparkler",
@@ -54,6 +70,7 @@ export const sparkler: ThingSpec = {
     stop: "Put out",
     seconds: 24,
     burnsOut: true,
+    draws: { action: "Draw with light", figures: FIGURES.length, seconds: 3.4, isDown: (share) => share > PEN.down && share < PEN.up, hold: writing },
     hold: (beat) => {
       const turn: Vec = [-0.95 + Math.sin(beat * 47) * 0.12, Math.sin(beat * 31) * 0.3, 0];
       return { ...gripped([-0.24, 1.3, 0.42], turn, GRIP), hands: [fist, null], gaze: 0, view: gripped([-0.2, -0.2, 0.46], [turn[0] + 0.2, turn[1] * 0.6 + 0.12, 0], GRIP) };
@@ -63,7 +80,7 @@ export const sparkler: ThingSpec = {
 };
 
 const carve = (draw: (a: Carver) => void) => () => {
-  const a = new Carver(997, 0.04);
+  const a = new Carver(997, 0);
   a.at([0, 0, 0], [UP, 0, 0], () => draw(a));
   return a;
 };

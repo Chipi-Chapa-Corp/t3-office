@@ -264,6 +264,8 @@ export const WORLD_SOLIDS = {
   ],
   bread: [
   ],
+  bubble_hoop: [
+  ],
   bubbles: [
     { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 0.164 },
   ],
@@ -1013,6 +1015,9 @@ export const WORLD_SOLIDS = {
   hydrant: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.25, bottom: 0, top: 0.73 },
   ],
+  instant_camera: [
+    { x: 0, z: 0.012, halfW: 0.1, halfD: 0.063, round: 0, bottom: 0, top: 0.16 },
+  ],
   jack: [
   ],
   key_wall: [
@@ -1023,6 +1028,8 @@ export const WORLD_SOLIDS = {
   kitchen_line: [
     { x: 0, z: 0, halfW: 0.975, halfD: 0.3, round: 0, bottom: 0, top: 0.86 },
     { x: 0, z: -0.037, halfW: 0.975, halfD: 0.263, round: 0, bottom: 0, top: 2.25 },
+  ],
+  kite: [
   ],
   lamp: [
     { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.195, bottom: 0, top: 0.343 },
@@ -1151,6 +1158,8 @@ export const WORLD_SOLIDS = {
   ],
   pavement_menu: [
     { x: 0, z: 0, halfW: 0.28, halfD: 0.184, round: 0, bottom: 0, top: 0.913 },
+  ],
+  photo: [
   ],
   picnic_blanket: [
     { x: 0, z: -0.1, halfW: 0.25, halfD: 0.175, round: 0, bottom: 0, top: 0.232 },
@@ -1922,6 +1931,8 @@ export const WORLD_SOLIDS = {
     { x: -0.9, z: 2.35, halfW: 0.1, halfD: 0.075, round: 0, bottom: 1.42, top: 2.6 },
     { x: 0.9, z: 2.35, halfW: 0.1, halfD: 0.075, round: 0, bottom: 1.42, top: 2.6 },
     { x: 0, z: 2.875, halfW: 0.15, halfD: 0.025, round: 0, bottom: 1.42, top: 2.6 },
+  ],
+  tug_rope: [
   ],
   turntable: [
   ],

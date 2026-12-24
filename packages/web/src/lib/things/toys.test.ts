@@ -168,3 +168,68 @@ describe("a boombox", () => {
     expect(stage.playing.map(({ tune }) => tune)).toEqual([tunes[0]]);
   });
 });
+
+describe("an instant camera", () => {
+  it("takes one photo per press, not faster than it prints, and turns around for a self-portrait", () => {
+    const { press, pass, store, stage, hands, world, sent } = standWith(["instant_camera"]);
+    const steps = () => store.get("instant_camera:home")!.step;
+    press("E");
+    press("E", 100);
+    press("E", 100);
+    expect(steps()).toBe(1);
+    press("E", 3_000);
+    press("E", 3_000);
+    expect(steps()).toBe(2);
+    expect(hands.pressSignal("KeyR", world)).toBe(true);
+    expect(store.heldBy("me")?.isUsed).toBe(true);
+    press("E", 3_000);
+    expect(store.heldBy("me")).toMatchObject({ isUsed: true, step: 3 });
+    press("Q");
+    expect(store.heldBy("me")?.isUsed).toBe(false);
+
+    hands.print("/9j/AAAA", world);
+    expect(sent.at(-1)).toMatchObject({ type: "snap_thing", id: "instant_camera:home" });
+    pass(8_000);
+    const [x, y, z] = stage.loose.find(({ id }) => id.startsWith("photo:"))!.spot.at;
+    expect(Math.hypot(x - HERE.x, z - HERE.z)).toBeLessThan(2);
+    expect(y).toBeLessThan(0.05);
+  });
+});
+
+describe("a burning sparkler", () => {
+  it("draws one figure after another, and only once the last one is finished", () => {
+    const { press, pass, hands, world, sent, store } = standWith(["sparkler"]);
+    press("E");
+    expect(hands.pressSignal("KeyR", world)).toBe(false);
+    press("E");
+    const figures = () => sent.flatMap((request) => (request.type === "signal_thing" ? [request.signal] : []));
+    const draw = () => {
+      const before = sent.length;
+      hands.pressSignal("KeyR", world);
+      for (const request of sent.slice(before)) if (request.type === "signal_thing") store.signal(request);
+    };
+    draw();
+    pass(500);
+    draw();
+    expect(figures()).toEqual([0]);
+    pass(4_000);
+    draw();
+    expect(figures()).toEqual([0, 1]);
+  });
+
+  it("moves its tip smoothly through every figure and never out of arm's reach", () => {
+    const { use } = KINDS.sparkler!;
+    const { figures, hold } = (use.type === "raise" ? use.draws : undefined)!;
+    for (let figure = 0; figure < figures; figure += 1) {
+      const tips = Array.from({ length: 201 }, (_, i) => {
+        const { at, turn } = hold(figure, i / 200);
+        return new THREE.Vector3(0, 0, 0.1).applyEuler(new THREE.Euler(...turn, "YXZ")).add(new THREE.Vector3(...at));
+      });
+      const steps = tips.slice(1).map((tip, i) => tip.distanceTo(tips[i]!));
+      expect(Math.max(...steps)).toBeLessThan(0.09);
+      const box = new THREE.Box3().setFromPoints(tips).getSize(new THREE.Vector3());
+      expect(Math.min(box.x, box.y)).toBeGreaterThan(0.5);
+      expect(Math.max(box.x, box.y)).toBeLessThan(1);
+    }
+  });
+});
