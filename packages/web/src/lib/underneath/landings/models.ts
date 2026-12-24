@@ -12,8 +12,12 @@ const { halfWidth, halfDepth, height } = ROOM;
 const COURSE = 0.325;
 const STONE = 0.72;
 const THICK = 0.3;
+const BEHIND = 0.04;
 
 function wallOf(a: Carver, length: number, rise: number, doorway: number): void {
+  const jamb = (length - doorway) / 2;
+  for (const side of SIDES) a.box([jamb, BEHIND, rise], [(side * (length - jamb)) / 2, THICK, rise / 2], MORTAR);
+  if (doorway > 0) a.box([doorway, BEHIND, rise - STAIR.headroom], [0, THICK, (rise + STAIR.headroom) / 2], MORTAR);
   for (let course = 0; course * COURSE < rise - 0.01; course += 1) {
     const z = (course + 0.5) * COURSE;
     for (let x = -length / 2 - (course % 2 ? STONE / 2 : 0); x < length / 2; x += STONE) {
@@ -69,6 +73,9 @@ const CARVED = {
   flight: () => {
     const a = new Carver(9202, 0.3);
     const rise = STAIR.drop / STAIR.steps;
+    const top = STAIR.headroom + 0.6;
+    for (const side of SIDES) a.box([BEHIND, RUN, STAIR.drop + top], [side * (STAIR.width / 2 + THICK), RUN / 2, (top - STAIR.drop) / 2], MORTAR);
+    a.box([STAIR.width + THICK * 2, Math.hypot(RUN, STAIR.drop), BEHIND], [0, RUN / 2, top - 0.15 - STAIR.drop / 2], 0x2c221a, 0, { turn: [-Math.atan2(STAIR.drop, RUN), 0, 0] });
     for (let i = 0; i < STAIR.steps - 1; i += 1) {
       const [y, z] = [(i + 0.5) * STAIR.tread, -(i + 1) * rise];
       a.box([STAIR.width, STAIR.tread + 0.03, 0.16], [0, y, z - 0.08], i % 3 ? SLAB : MORTAR, 0.018);
