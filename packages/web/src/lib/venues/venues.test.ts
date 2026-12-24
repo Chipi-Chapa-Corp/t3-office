@@ -9,6 +9,7 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
+import { Darkroom } from "../things/darkroom.ts";
 import { standWith } from "../things/testing/standWith.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
@@ -250,6 +251,7 @@ describe("the venues of the town", () => {
     outside.stage.refresh(null);
     outside.hands.live(outside.world);
     expect(outside.sent).toEqual([]);
+    expect(new Darkroom(outside.store, () => null).look("me", new THREE.PerspectiveCamera())).toBe(false);
     const farTown = openTown(shop, outside.stage);
     await vi.waitFor(() => {
       farTown.step(frameAt(shop, 80));

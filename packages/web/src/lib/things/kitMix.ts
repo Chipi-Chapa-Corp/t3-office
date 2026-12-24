@@ -32,7 +32,7 @@ export class KitMix {
       ours.forEach(({ slot }, index) => this.#slots.set(slot, { batch, index }));
       return [batch];
     });
-    this.root.add(...this.#batches.map(({ root }) => root));
+    for (const { root } of this.#batches) this.root.add(root);
   }
 
   setVisible(slot: number, isVisible: boolean): void {
