@@ -10,7 +10,7 @@ import { boundsOf, type Quad, toWorldSpot } from "./plan.ts";
 import { Projector } from "./projector.ts";
 import type { Shop } from "./shopPlan.ts";
 import type { Lamp } from "../render/lampVolume.ts";
-import { wallsAround } from "./shopRooms.ts";
+import { lampsIn } from "./shopRooms.ts";
 import type { Spot } from "./shops.ts";
 
 const FRAMES_PER_SECOND = 12;
@@ -40,7 +40,7 @@ export class Cinema implements Fixture {
     this.#screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.width, SCREEN.height), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
     const middle = new THREE.Vector3(0, SCREEN.foot + SCREEN.height / 2, shop.back + SCREEN.out);
     this.#screen.position.copy(middle);
-    this.#screenLamp = { ...toWorldSpot(shop, 0, middle.z + SCREEN_LAMP.ahead), y: shop.y + middle.y, reach: SCREEN_LAMP.reach, decay: 1.3, room: wallsAround(shop) };
+    this.#screenLamp = { ...lampsIn(shop), ...toWorldSpot(shop, 0, middle.z + SCREEN_LAMP.ahead), y: shop.y + middle.y, reach: SCREEN_LAMP.reach };
     this.#projector = new Projector(new THREE.Vector3(...LENS), middle);
     this.#posters = buildCinemaPosters(shop);
     this.root.position.set(shop.x, shop.y, shop.z);

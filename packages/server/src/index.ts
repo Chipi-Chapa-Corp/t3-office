@@ -18,6 +18,7 @@ import {
   FrontendBuildInfoSchema,
   isNavPointWalkable,
   isTownSeat,
+  type CatPlan,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
@@ -62,6 +63,7 @@ import {
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { MediaHistory } from "./mediaHistory.ts";
+import { CatController } from "./catController.ts";
 import { JanitorController } from "./janitorController.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
@@ -73,6 +75,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
+import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1667,12 +1670,21 @@ export async function startOfficeServer(
     },
   });
   janitor.start();
+  const announceCat = (plan: CatPlan) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan });
+  const cat = new CatController({
+    getLayout: () => office.getLayout(),
+    getFurniture: () => hosts.getFurniture(),
+    getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
+    onPlan: (plan) => broadcast(announceCat(plan)),
+  });
+  cat.start();
   const thingDesk = new ThingDesk(
     options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
     office,
     broadcast,
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
+  const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -1703,6 +1715,7 @@ export async function startOfficeServer(
       );
     }
     janitor.onLayoutChanged();
+    cat.tick();
     thingDesk.tidy();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
@@ -3172,6 +3185,7 @@ export async function startOfficeServer(
         things: thingDesk.things.list(),
         runs: arcade.runs,
         champions: arcade.champions,
+        benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3181,6 +3195,7 @@ export async function startOfficeServer(
         frontendBuild: currentFrontendBuild,
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
+      sendTo(ws, announceCat(cat.getPlan()));
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -3205,6 +3220,12 @@ export async function startOfficeServer(
 
     if (msg.type === "start_run" || msg.type === "play_run") {
       arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (msg.type === "work_bench") {
+      const bench = benches.work(msg, avatarId);
+      if (bench) broadcast({ type: "bench_updated", bench });
       return;
     }
 
@@ -4677,7 +4698,9 @@ export async function startOfficeServer(
           });
         }
         lookBook.flush();
+        benches.save();
         janitor.stop();
+        cat.stop();
         thingDesk.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
