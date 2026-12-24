@@ -1,6 +1,6 @@
 import { seeded } from "../random.ts";
 import { type CarName, CARS, FLEET, kindOf, TRAM, TRAM_COUPLING, TRAM_SECTION, TRAM_SPEED, TWO_WHEELERS, type TwoWheelerName } from "../vehicles/catalog.ts";
-import { type Journey, Route, type Stay } from "./route.ts";
+import { type Journey, Route, type RoutePlan, type Stay } from "./route.ts";
 import type { Build } from "./rules.ts";
 import { BICYCLE_HANDLING, CAR_HANDLING, crosses, type Halt, laneYaw, type Streets } from "./streets.ts";
 import { type Departure, PERIOD } from "./timetable.ts";
@@ -30,6 +30,26 @@ export interface Service extends Departure {
 export interface Roster {
   readonly vehicles: readonly Vehicle[];
   readonly services: readonly Service[];
+}
+
+export interface PackedRoster {
+  readonly vehicles: readonly Vehicle[];
+  readonly routes: readonly RoutePlan[];
+  readonly services: readonly (Pick<Service, "vehicle" | "at" | "until"> & { readonly route: number })[];
+}
+
+export function packRoster({ vehicles, services }: Roster): PackedRoster {
+  const routes = [...new Set(services.map(({ route }) => route))];
+  return {
+    vehicles,
+    routes: routes.map(({ plan }) => plan),
+    services: services.map(({ vehicle, at, until, route }) => ({ vehicle, at, until, route: routes.indexOf(route) })),
+  };
+}
+
+export function openRoster({ vehicles, routes, services }: PackedRoster): Roster {
+  const opened = routes.map((plan) => new Route(plan));
+  return { vehicles, services: services.map((service) => ({ ...service, route: opened[service.route]!, build: vehicles[service.vehicle]!.build })) };
 }
 
 function buildOf(name: VehicleName): Build {
@@ -68,7 +88,7 @@ class Dispatcher {
 
   #routeFor(journey: Journey): Route {
     const key = JSON.stringify(journey);
-    const route = this.#routes.get(key) ?? new Route(this.#streets, journey);
+    const route = this.#routes.get(key) ?? new Route(Route.plan(this.#streets, journey));
     this.#routes.set(key, route);
     return route;
   }

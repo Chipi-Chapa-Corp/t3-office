@@ -1,5 +1,5 @@
-import { encodeLook, lookOfIdentity } from "@t3-office/protocol";
-import type * as THREE from "three";
+import { encodeLook, LOOK_OPTIONS, type Look, lookOfShopkeeper } from "@t3-office/protocol";
+import * as THREE from "three";
 import type { Crowd, Person } from "../people/crowd.ts";
 import { Keeper } from "./keeper.ts";
 import type { Stance } from "./plan.ts";
@@ -13,6 +13,13 @@ interface Employee {
   readonly person: Person;
 }
 
+function clothLike(paint: number): Look["outerColor"] {
+  const toneOf = (color: number) => new THREE.Vector3().setFromColor(new THREE.Color(color));
+  const wanted = toneOf(paint);
+  const missedBy = (cloth: number) => toneOf(cloth).distanceTo(wanted);
+  return LOOK_OPTIONS.outerColor.reduce((best, cloth) => (missedBy(cloth) < missedBy(best) ? cloth : best));
+}
+
 export class Shopkeepers {
   readonly #staff = new Map<Shop, Employee>();
 
@@ -24,8 +31,9 @@ export class Shopkeepers {
         continue;
       }
       const { keeper, person } = this.#staff.get(shop) ?? this.#employ(shop, shops.posts[i]!, crowd);
-      const { yaw, headYaw, headPitch, right, left } = keeper.step(people.filter(({ x, z }) => shops.roomAt(x, z) === shop), seconds, dt);
+      const { yaw, headYaw, headPitch, isWaving, right, left } = keeper.step(people.filter(({ x, z }) => shops.roomAt(x, z) === shop), seconds, dt);
       const { root, body, head, rightArm, rightElbow, leftArm, leftElbow } = person.skeleton;
+      person.isWaving = isWaving;
       body.rotation.y = yaw;
       head.rotation.set(headPitch, headYaw, 0, "YXZ");
       rightArm.rotation.set(right[0], 0, -right[1]);
@@ -40,8 +48,8 @@ export class Shopkeepers {
   }
 
   #employ(shop: Shop, post: Stance, crowd: Crowd): Employee {
-    const { trade, building } = shop;
-    const person = crowd.enter(encodeLook(lookOfIdentity(`${trade}:${building.seed}`)), () => undefined);
+    const { trade, building, decor } = shop;
+    const person = crowd.enter(encodeLook(lookOfShopkeeper(`${trade}:${building.seed}`, clothLike(decor.paint))), () => undefined);
     person.skeleton.root.position.set(post.x, shop.y, post.z);
     const employee = { keeper: new Keeper(post, (building.seed % 97) * 0.7), person };
     this.#staff.set(shop, employee);

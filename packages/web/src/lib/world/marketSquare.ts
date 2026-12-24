@@ -1,4 +1,4 @@
-import { FRONT, LANE_Y, WALK_WIDTH } from "./levels.ts";
+import { HIGH_FRONT, LANE_Y, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import { LAMP_GLOW, type TownPlan } from "./townPlan.ts";
@@ -30,7 +30,7 @@ export function layMarketSquare(town: TownPlan): void {
   town.glows.push({ x: square.x0 + 8.6, z: alley, radius: 7.5, color: LAMP_GLOW, strength: 1 }, { x: square.x1 - 6.2, z: square.z1 - 5, radius: 5, color: LAMP_GLOW, strength: 1 });
 
   const front = square.x1 + 0.35;
-  town.furnish(town.row([front, upperSouth], [front, no - FRONT], ["canal:TEA HOUSE", "painted:GELATO", "timber:CAFÉ"]), 0.6, ["pavement_menu"]);
+  town.furnish(town.row([front, upperSouth], [front, no - HIGH_FRONT], ["canal:TEA HOUSE", "painted:GELATO", "timber:CAFÉ"]), 0.6, ["pavement_menu"]);
   for (let i = 0; i < 5; i += 1) {
     const at = square.z0 + 3.4 + i * 2.7;
     town.put("cafe_set", front - 3.4, at, Math.PI / 2 + (i - 2) * 0.12);

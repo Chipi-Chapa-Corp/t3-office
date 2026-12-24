@@ -27,7 +27,7 @@ import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
-import { surfaceUniforms } from "./surfaces.ts";
+import { laySurface, surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
@@ -107,6 +107,8 @@ export class WorldStage {
     this.#atmosphere = atmosphere;
     this.#sky = new Sky();
     this.#pass = new PaintPass(camera, this.#light, this.#sky);
+    surfaceUniforms.tGlow.value = this.#light.texture;
+    surfaceUniforms.uGlowArea.value = this.#light.area;
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
       target.resolveDepthBuffer = true;
@@ -237,7 +239,7 @@ export class WorldStage {
       this.#clearInterior();
       const plan = new OfficePlan(layout);
       const zones = findZones(plan, placed);
-      const floor = layOfficeFloor(plan, zones);
+      const floor = laySurface(layOfficeFloor(plan, zones));
       this.#interior = { world, furnitureKey, root: this.#addStatic(floor), floor, ...furnishOffice(plan, zones, placed), props: null };
     }
     const interior = this.#interior!;
@@ -253,7 +255,7 @@ export class WorldStage {
     if (!isCurrent) {
       this.#clearExterior();
       const { garden } = place;
-      const surfaces = [place.surfaces.build(), place.yard.build()];
+      const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null };
     }
@@ -263,10 +265,11 @@ export class WorldStage {
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
-    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.nets.placements], "street");
+    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.fireflies.placements, ...place.nets.placements], "street");
     place.sways.attach(moving, 0);
     place.life.attach(moving, swaying.length);
-    place.nets.attach(moving, swaying.length + place.life.placements.length);
+    place.fireflies.attach(moving, swaying.length + place.life.placements.length);
+    place.nets.attach(moving, swaying.length + place.life.placements.length + place.fireflies.placements.length);
     exterior.street = street;
     exterior.jets = new FountainJets(outdoors);
     exterior.batches = [
@@ -291,9 +294,8 @@ export class WorldStage {
 
   #paintLight(): void {
     const { place, garden } = this.#exterior!;
-    this.#light.paint(place.plan.walkable, [
+    this.#light.paint(place.plan.walkable, garden.glows, [
       ...place.plan.glows,
-      ...garden.glows,
       ...this.#interior!.glows,
     ]);
   }

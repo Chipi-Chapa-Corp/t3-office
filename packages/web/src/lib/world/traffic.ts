@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { MovingPose } from "../driving.ts";
-import type { TrafficCar, VehiclePose } from "../vehicleRide.ts";
+import type { HiredVehicle, TrafficCar, VehiclePose } from "../vehicleRide.ts";
 import { type CityPlan, ROAD_Y, type RoadGate } from "./cityPlan.ts";
 import { Delivery } from "./delivery.ts";
 import type { Kit } from "./kitMesh.ts";
@@ -8,11 +8,12 @@ import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Driven, LiveStreets, type Surroundings } from "./streets/liveStreets.ts";
 import { isStanding, lightFor, type Phase } from "./streets/rules.ts";
+import { openRoster } from "./streets/services.ts";
 import { Streets } from "./streets/streets.ts";
-import { kindOf, PORTER, SIGNAL_LAMPS, TRAM, TRAM_COUPLING, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
+import type { Rehearse, TrafficPlan } from "./streets/trafficPlan.ts";
+import { DRIVER, FLEET, HIRED, HIRED_PAINT, type HiredName, kindOf, LEAN_PER_ACCELERATION, PORTER, SIGNAL_LAMPS, TRAM, TRAM_COUPLING, TRAM_CREWS, TRAM_SECTION, TWO_WHEELERS } from "./vehicles/catalog.ts";
 import { Fleet, LIGHTS, type MovingRide, type Ride } from "./vehicles/fleet.ts";
 
-const LEAN_PER_ACCELERATION = 0.006;
 const ROLL_PER_ACCELERATION = 0.011;
 const SPRING = 7;
 const GRAVITY = 9.81;
@@ -33,6 +34,9 @@ const DOOR_SECONDS = 1.3;
 const BELL_EVERY = 3;
 const PICKUP_LANE_WITHIN = 1.25;
 const TRAFFIC_LIGHT = "traffic_light";
+const HIRED_NAMES = Object.keys(HIRED) as HiredName[];
+
+const isHeld = (braking: number, speed: number): boolean => braking > BRAKES_FROM || speed < HOLDS_BELOW;
 
 export interface Bell {
   readonly x: number;
@@ -66,11 +70,11 @@ interface Gate extends RoadGate {
   sunk: number;
 }
 
-const parkedRide = (asset: string): MovingRide => ({
+const parkedRide = (asset: string, crew: string | null): MovingRide => ({
   asset,
   tint: 0xffffff,
   isAway: true,
-  isParked: false,
+  crew,
   x: 0,
   y: ROAD_Y,
   z: 0,
@@ -97,11 +101,11 @@ function assemble(driven: Driven, rnd: () => number): Body {
   };
   if (name === TRAM) {
     const { length } = TRAM_SECTION;
-    const coaches = [1, -1].map((end): Coach => ({ ride: parkedRide(end > 0 ? TRAM : TRAM_TAIL), ahead: end * (length / 2 + TRAM_COUPLING), isTurned: end < 0 }));
+    const coaches = TRAM_CREWS.map((crew, i): Coach => ({ ride: parkedRide(TRAM, crew), ahead: (i === 0 ? 1 : -1) * (length / 2 + TRAM_COUPLING), isTurned: i > 0 }));
     return { ...base, softness: 0.25, wheelBase: length, axle: 0, isLeaning: false, coaches };
   }
   const { wheels, paints, softness } = kindOf(name);
-  const ride = parkedRide(name);
+  const ride = parkedRide(name, name in FLEET ? name + DRIVER : null);
   ride.tint = paints[Math.floor(rnd() * paints.length)]!;
   const isLeaning = name in TWO_WHEELERS;
   return { ...base, softness, wheelBase: wheels.front.at - wheels.rear.at, axle: wheels.rear.at, isLeaning, coaches: [{ ride, ahead: 0, isTurned: false }] };
@@ -119,7 +123,8 @@ export class Traffic {
   readonly #bodies: readonly Body[];
   readonly #shown: readonly Ride[];
   readonly #signals: readonly Placement[];
-  readonly #porter = parkedRide(PORTER);
+  readonly #hired: readonly MovingRide[] = HIRED_NAMES.flatMap((name) => Array.from({ length: HIRED[name].count }, () => ({ ...parkedRide(name, null), tint: HIRED_PAINT })));
+  readonly #porter = { ...parkedRide(PORTER, null), lights: 0 };
   readonly #delivery: Delivery;
   readonly #gates: readonly Gate[];
   readonly #laneX: number;
@@ -129,14 +134,14 @@ export class Traffic {
   #shownPhases: Phase[] = [];
   #bells: Bell[] = [];
 
-  constructor(plan: CityPlan) {
+  constructor(plan: CityPlan, { conflicts, roster }: TrafficPlan, rehearse: Rehearse) {
     const rnd = seeded(77);
-    this.#streets = new LiveStreets(new Streets(plan.streets), plan.roads);
+    this.#streets = new LiveStreets(new Streets(plan.streets, conflicts), plan.roads, openRoster(roster), rehearse);
     this.#bodies = this.#streets.driven.map((driven) => assemble(driven, rnd));
     this.#laneX = plan.pickupRoad.laneX;
     this.rides = this.#bodies.flatMap(({ coaches }) => coaches.map(({ ride }) => ride));
-    const parked = plan.parked.map(({ asset, x, y, z, rotY, tint }): Ride => ({ ...parkedRide(asset), isAway: false, isParked: true, tint, x, y, z, yaw: rotY, lights: 0 }));
-    this.#shown = [...this.rides, ...parked, this.#porter];
+    const parked = plan.parked.map(({ asset, x, y, z, rotY, tint }): Ride => ({ ...parkedRide(asset, null), isAway: false, tint, x, y, z, yaw: rotY, lights: 0 }));
+    this.#shown = [...this.rides, ...this.#hired, ...parked, this.#porter];
     this.#delivery = new Delivery(plan.streets);
     this.#signals = plan.placements.filter(({ asset }) => asset === TRAFFIC_LIGHT).map((post) => ({ ...post, asset: SIGNAL_LAMPS.stop }));
     let firstBollard = this.#signals.length + this.#delivery.crates.length;
@@ -168,7 +173,7 @@ export class Traffic {
   }
 
   get placements(): readonly Placement[] {
-    return this.rides.flatMap(({ asset, isAway, x, y, z, yaw }) => (isAway ? [] : [{ asset, x, y, z, rotY: yaw, scale: 1 }]));
+    return [...this.rides, ...this.#hired].flatMap(({ asset, isAway, x, y, z, yaw }) => (isAway ? [] : [{ asset, x, y, z, rotY: yaw, scale: 1 }]));
   }
 
   get cars(): readonly (TrafficCar & MovingPose)[] {
@@ -190,6 +195,21 @@ export class Traffic {
     this.#cars = this.#bodies.flatMap(({ driven, pose }) => (driven.mover ? [pose] : []));
     this.#moveGates(dt, vehicles);
     return [...this.#cars, ...vehicles].reduce((least, { x, z }) => Math.min(least, Math.hypot(x - listener.x, z - listener.z)), Infinity);
+  }
+
+  hire(vehicles: readonly HiredVehicle[]): void {
+    const isBlinkOn = this.#clock % BLINK_SECONDS < BLINK_SECONDS / 2;
+    for (const name of HIRED_NAMES) {
+      const called = vehicles.filter(({ model }) => model === name);
+      this.#hired.filter(({ asset }) => asset === name).forEach((ride, i) => {
+        const vehicle = called[i];
+        ride.isAway = vehicle === undefined;
+        if (!vehicle) return;
+        const { x, z, yaw, pitch, steer, travelled, braking, speed, signal } = vehicle;
+        const lights = LIGHTS.on + (isHeld(braking, speed) ? LIGHTS.brake : 0) + (signal && isBlinkOn ? LIGHTS[signal] : 0);
+        Object.assign(ride, { x, z, yaw, pitch, steer, travelled, lights } satisfies Partial<Ride>);
+      });
+    }
   }
 
   #place(body: Body, dt: number): void {
@@ -217,8 +237,7 @@ export class Traffic {
 
     const signal = route.signals.find(({ from, to }) => at >= from && at < to);
     const isBlinking = signal !== undefined && this.#clock % BLINK_SECONDS < BLINK_SECONDS / 2;
-    const isHeld = braking > BRAKES_FROM || speed < HOLDS_BELOW;
-    const lights = LIGHTS.on + (isHeld && coaches.length === 1 ? LIGHTS.brake : 0) + (isBlinking ? LIGHTS[signal.side] : 0);
+    const lights = LIGHTS.on + (isHeld(braking, speed) && coaches.length === 1 ? LIGHTS.brake : 0) + (isBlinking ? LIGHTS[signal.side] : 0);
     for (const { ride, ahead, isTurned } of coaches) {
       const rear = path.pointAt(at + ahead + axle);
       const facing = isTurned ? -1 : 1;
@@ -231,7 +250,7 @@ export class Traffic {
       ride.steer = Math.atan(wheelBase * bend);
       ride.travelled = at * facing;
       ride.lights = isTurned ? LIGHTS.brake : lights;
-      ride.doors = body.doors;
+      ride.doors = body.doors * facing;
     }
     const middle = path.pointAt(at + axle);
     pose.x = middle.x - Math.sin(middle.yaw) * axle + Math.cos(middle.yaw) * body.aside;

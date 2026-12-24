@@ -1,5 +1,5 @@
 import { Carver } from "./carver.ts";
-import { along, any, BLOOMS, BRASS, counter, CREAM, CRUST, IRON, LEAVES, LIT, OAK, PAINTED, plinths, REDS, SIDES, SPINES, STEEL, stool, TAU, TOYS, UP, WALNUT, WHITE } from "./shopJoinery.ts";
+import { along, any, BLOOMS, BRASS, counter, CREAM, CRUST, disc, IRON, LEAVES, LIT, OAK, PAINTED, plinths, REDS, register, SIDES, SPINES, STEEL, stool, TAU, TOYS, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 import { blend, type Vec } from "./sculptor.ts";
 
 type Fill = (a: Carver, z: number, row: number) => void;
@@ -38,12 +38,12 @@ function books(a: Carver, x0: number, x1: number, y: number, z: number, height: 
 }
 
 function jar(a: Carver, x: number, y: number, z: number, h: number, color: number, lid = BRASS): void {
-  a.cylinder(0.065, h, [x, y, z], color, 0.012, 8);
-  a.cylinder(0.055, 0.03, [x, y, z + h], lid, 0, 8);
+  turned(a, [[0.065, 0], [0.065, h - 0.015], [0.053, h]], [x, y, z], color, 8);
+  disc(a, 0.055, 0.03, [x, y, z + h], lid, 8);
 }
 
 function bottle(a: Carver, x: number, y: number, z: number, h: number, color: number): void {
-  a.lathe([[0.042, 0], [0.042, h * 0.6], [0.016, h * 0.78], [0.016, h]], [x, y, z], color, 7, { smooth: 40 });
+  turned(a, [[0.042, 0], [0.042, h * 0.6], [0.016, h * 0.78], [0.016, h], [0, h]], [x, y, z], color, 7);
 }
 
 function sprig(a: Carver, x: number, y: number, z: number, size: number, bloom: readonly number[]): void {
@@ -56,8 +56,8 @@ function sprig(a: Carver, x: number, y: number, z: number, size: number, bloom: 
 }
 
 function cup(a: Carver, x: number, y: number, z: number, color = CREAM): void {
-  a.cylinder(0.07, 0.01, [x, y, z], color, 0, 8);
-  a.lathe([[0.025, 0], [0.045, 0.06]], [x, y, z + 0.01], color, 8);
+  disc(a, 0.07, 0.01, [x, y, z], color, 8);
+  turned(a, [[0.025, 0], [0.045, 0.06], [0, 0.06]], [x, y, z + 0.01], color, 8);
 }
 
 function table(a: Carver, radius: number, h: number, top: number, leg = IRON): void {
@@ -113,11 +113,11 @@ function showcase(seed: number, w: number, fill: Fill): () => Carver {
 }
 
 function cake(a: Carver, x: number, y: number, z: number, color: number, tiers: number): void {
-  a.cylinder(0.05, 0.12, [x, y, z], CREAM, 0, 8);
+  turned(a, [[0.05, 0], [0.05, 0.12]], [x, y, z], CREAM, 8);
   a.cylinder(0.19, 0.015, [x, y, z + 0.12], CREAM, 0, 14);
   for (let i = 0; i < tiers; i += 1) {
     const [r, level] = [0.16 - i * 0.045, z + 0.135 + i * 0.1];
-    a.cylinder(r, 0.1, [x, y, level], i % 2 ? CREAM : color, 0.02, 14);
+    disc(a, r, 0.1, [x, y, level], i % 2 ? CREAM : color, 14, 0.02);
     for (let k = 0; k < 8; k += 1) a.ball(0.018, [x + Math.cos((k / 8) * TAU) * (r - 0.02), y + Math.sin((k / 8) * TAU) * (r - 0.02), level + 0.105], i % 2 ? color : CREAM, 1);
   }
   a.ball(0.025, [x, y, z + 0.15 + tiers * 0.1], 0xc83c3c, 1);
@@ -255,9 +255,7 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
   till_counter: () => {
     const a = new Carver(314, 0.35);
     counter(a, 1.7);
-    a.box([0.36, 0.3, 0.14], [0.45, 0.02, 1.06], IRON, 0.02);
-    a.box([0.3, 0.04, 0.2], [0.45, 0.1, 1.24], IRON, 0.015, { turn: [-0.3, 0, 0] });
-    a.box([0.25, 0.01, 0.15], [0.45, 0.075, 1.24], 0xbfe0d8, 0, { turn: [-0.3, 0, 0], glow: true });
+    register(a, 0.45);
     a.box([0.26, 0.2, 0.05], [-0.5, 0, 1.015], CREAM, 0.01);
     a.lathe([[0.05, 0], [0.07, 0.09], [0.04, 0.16]], [-0.15, 0.1, 0.99], 0x6f8c94, 10, { smooth: 60 });
     sprig(a, -0.15, 0.1, 1.13, 0.09, BLOOMS);
@@ -308,7 +306,7 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
     else a.ball(0.075, [x, 0, z + 0.05], any(a, CRUST), 1, { stretch: [1.35, 0.85, 0.75] });
   })),
   case_cheese: showcase(321, 1.7, (a, z, row) => along(5, 1.5, (x, i) => {
-    if ((i + row) % 3 === 0) a.cylinder(0.13, 0.1, [x, 0, z], any(a, [0xe8c25a, 0xf0dca0, 0xc8593c]), 0.02, 14);
+    if ((i + row) % 3 === 0) disc(a, 0.13, 0.1, [x, 0, z], any(a, [0xe8c25a, 0xf0dca0, 0xc8593c]), 14, 0.02);
     else if ((i + row) % 3 === 1) a.lathe([[0.15, 0], [0.15, 0.12]], [x, 0, z], 0xf0c860, 3, { smooth: 10 });
     else a.cylinder(0.05, 0.32, [x - 0.02, 0.15, z + 0.05], 0x9c4238, 0.02, 9, { turn: [UP, 0, 0] });
   })),
@@ -337,10 +335,10 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
     const a = new Carver(323, 0.3);
     counter(a, 1.9, 0xd9d3c6);
     for (const x of [-0.6, 0, 0.6]) {
-      a.cylinder(0.24, 0.02, [x, 0, 0.995], OAK, 0, 16);
-      a.cylinder(0.21, 0.025, [x, 0, 1.012], CRUST[0], 0.01, 16);
-      a.cylinder(0.18, 0.01, [x, 0, 1.035], 0xd9542f, 0, 16);
-      for (let i = 0; i < 7; i += 1) a.cylinder(0.032, 0.012, [x + Math.cos(i * 2.4) * 0.05 * Math.sqrt(i + 0.5), Math.sin(i * 2.4) * 0.05 * Math.sqrt(i + 0.5), 1.042], i % 3 ? 0xf4ead0 : 0x4d8040, 0, 7);
+      disc(a, 0.24, 0.02, [x, 0, 0.995], OAK, 16);
+      disc(a, 0.21, 0.025, [x, 0, 1.012], CRUST[0], 16, 0.01);
+      disc(a, 0.18, 0.01, [x, 0, 1.035], 0xd9542f, 16);
+      for (let i = 0; i < 7; i += 1) disc(a, 0.032, 0.012, [x + Math.cos(i * 2.4) * 0.05 * Math.sqrt(i + 0.5), Math.sin(i * 2.4) * 0.05 * Math.sqrt(i + 0.5), 1.042], i % 3 ? 0xf4ead0 : 0x4d8040, 7);
     }
     return a;
   },
@@ -434,7 +432,7 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
   window_cheese: () => {
     const a = new Carver(337, 0.35);
     plinths(a, [0.58, 0.72, 0.58], 0xd9d3c6);
-    for (const [x, z, n] of [[-0.48, 0.6, 3], [0, 0.74, 2], [0.48, 0.6, 4]] as const) for (let k = 0; k < n; k += 1) a.cylinder(0.2 - k * 0.022, 0.1, [x, 0, z + k * 0.102], [0xe8c25a, 0xc8593c, 0xf0dca0][(k + n) % 3]!, 0.02, 16);
+    for (const [x, z, n] of [[-0.48, 0.6, 3], [0, 0.74, 2], [0.48, 0.6, 4]] as const) for (let k = 0; k < n; k += 1) disc(a, 0.2 - k * 0.022, 0.1, [x, 0, z + k * 0.102], [0xe8c25a, 0xc8593c, 0xf0dca0][(k + n) % 3]!, 16, 0.02);
     a.box([1.4, 0.03, 0.03], [0, 0, 1.94], IRON);
     along(7, 1.3, (x, i) => {
       a.box([0.008, 0.008, 0.16], [x, 0, 1.86], CREAM);
@@ -526,9 +524,9 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
   pizza_table: () => {
     const a = new Carver(347, 0.35);
     table(a, 0.36, 0.74, OAK);
-    for (let x = -3; x <= 3; x += 1) for (let y = -3; y <= 3; y += 1) if (Math.hypot(x, y) < 3.4) a.box([0.098, 0.098, 0.008], [x * 0.1, y * 0.1, 0.746], (x + y) % 2 ? 0xf4ead8 : 0xb83c30);
-    a.cylinder(0.16, 0.02, [0, 0, 0.75], CRUST[0], 0, 14);
-    a.cylinder(0.135, 0.01, [0, 0, 0.77], 0xe88a3a, 0, 14);
+    for (let x = -3; x <= 3; x += 1) for (let y = -3; y <= 3; y += 1) if (Math.hypot(x, y) < 3.4) a.quad(0.098, 0.098, [x * 0.1, y * 0.1, 0.745], (x + y) % 2 ? 0xf4ead8 : 0xb83c30, { turn: [-UP, 0, 0] });
+    disc(a, 0.16, 0.025, [0, 0, 0.745], CRUST[0], 14);
+    disc(a, 0.135, 0.01, [0, 0, 0.77], 0xe88a3a, 14);
     bottle(a, 0.2, 0.16, 0.75, 0.26, 0x3f6b4a);
     chair(a, -0.54, 0, UP, WALNUT);
     chair(a, 0.54, 0, -UP, WALNUT);
@@ -597,9 +595,9 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
     a.box([1.3, 0.1, 1.3], [0, 0.12, 1.55], WALNUT, 0.015);
     for (let row = 0; row < 5; row += 1) {
       along(6, 1.2, (x) => {
-        a.box([0.17, 0.02, 0.2], [x, 0.065, 1.08 + row * 0.24], 0x3a271c);
+        a.quad(0.17, 0.2, [x, 0.062, 1.08 + row * 0.24], 0x3a271c);
         a.box([0.02, 0.02, 0.07], [x, 0.045, 1.12 + row * 0.24], BRASS);
-        a.cylinder(0.022, 0.015, [x, 0.045, 1.07 + row * 0.24], any(a, [0x9c3f38, BRASS]), 0, 8, { turn: [UP, 0, 0] });
+        disc(a, 0.022, 0.015, [x, 0.045, 1.07 + row * 0.24], any(a, [0x9c3f38, BRASS]), 8, 0, { turn: [UP, 0, 0] });
       });
     }
     a.box([1.3, 0.34, 0.9], [0, 0, 0.45], WALNUT, 0.015);

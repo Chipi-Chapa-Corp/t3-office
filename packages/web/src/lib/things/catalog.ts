@@ -13,6 +13,7 @@ import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
+import { carvePopcorn, popcorn } from "./kinds/popcorn.ts";
 import { carvePopper, popper } from "./kinds/popper.ts";
 import { carveSoftIce, softIce } from "./kinds/softIce.ts";
 import { carveSparkler, sparkler } from "./kinds/sparkler.ts";
@@ -39,6 +40,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   frisbee,
   jack,
   party_balloon: partyBalloon,
+  popcorn,
   popper,
   soft_ice: softIce,
   sparkler,
@@ -66,6 +68,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveGuitars(),
   ...carveNet(),
   ...carvePartyBalloon(),
+  ...carvePopcorn(),
   ...carvePopper(),
   ...carveSoftIce(),
   ...carveSparkler(),

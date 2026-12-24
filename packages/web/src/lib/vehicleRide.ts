@@ -1,3 +1,5 @@
+import { HIRED, type HiredName, LEAN_PER_ACCELERATION } from "./world/vehicles/catalog.ts";
+
 export interface PickupRoad {
   readonly laneX: number;
   readonly kerbX: number;
@@ -30,7 +32,7 @@ export interface VehicleSeat {
 }
 
 export interface VehicleSpec {
-  readonly model: "exterior/robot_cab" | "exterior/robot_bus";
+  readonly model: HiredName;
   readonly halfLength: number;
   readonly halfWidth: number;
   readonly trackOffset: number;
@@ -47,26 +49,38 @@ export interface VehicleRide {
   phase: VehicleRidePhase;
   z: number;
   speed: number;
+  braking: number;
   waited: number;
+}
+
+export interface HiredVehicle extends VehiclePose {
+  readonly model: HiredName;
+  readonly halfWidth: number;
+  readonly speed: number;
+  readonly braking: number;
+  readonly pitch: number;
+  readonly steer: number;
+  readonly travelled: number;
+  readonly signal: "left" | "right" | null;
 }
 
 const seatGrid = (columns: readonly number[], rows: readonly number[]): VehicleSeat[] =>
   columns.flatMap((x) => rows.map((z) => ({ x, z })));
 
 export const CAB: VehicleSpec = {
-  model: "exterior/robot_cab",
-  halfLength: 1.99,
-  halfWidth: 1.05,
-  trackOffset: 1.22,
+  model: "robot_cab",
+  halfLength: HIRED.robot_cab.length / 2,
+  halfWidth: HIRED.robot_cab.halfWidth,
+  trackOffset: HIRED.robot_cab.wheels.front.at,
   seatHeight: 0.67,
   seats: seatGrid([0.42, -0.42], [0.18, -0.9]),
   fillsBay: false,
 };
 
 export const BUS: VehicleSpec = {
-  model: "exterior/robot_bus",
-  halfLength: 3.7,
-  halfWidth: 1.22,
+  model: "robot_bus",
+  halfLength: HIRED.robot_bus.length / 2,
+  halfWidth: HIRED.robot_bus.halfWidth,
   trackOffset: 3.3,
   seatHeight: 1.03,
   seats: seatGrid([0.7, 0, -0.7], [2.01, 1.03, 0.05, -0.93, -1.91, -2.89]),
@@ -97,6 +111,9 @@ const YIELD_RELEASED_SPEED = 3;
 const ENTRY_CLEARANCE = 3.5;
 const MIN_APPROACH = 24;
 const MAX_CABS_PER_PARTY = 2;
+const SPRING = 7;
+const SIGNAL_DISTANCE = 26;
+const STEER_REACH = 0.15;
 
 export function planVehicles(passengerCount: number): VehicleSpec[] {
   const vehicles: VehicleSpec[] = [];
@@ -134,22 +151,6 @@ export function approachSpeed(distance: number): number {
   return Math.sqrt(2 * COMFORT_BRAKING * Math.max(0, distance));
 }
 
-export function gapAhead(self: VehiclePose, others: Iterable<VehiclePose>): number {
-  const forwardX = Math.sin(self.yaw);
-  const forwardZ = Math.cos(self.yaw);
-  let gap = Infinity;
-  for (const other of others) {
-    const dx = other.x - self.x;
-    const dz = other.z - self.z;
-    const ahead = dx * forwardX + dz * forwardZ;
-    const lateral = Math.abs(dx * forwardZ - dz * forwardX);
-    if (ahead > 0.01 && ahead < FOLLOW_RANGE && lateral < LANE_HALF_WIDTH) {
-      gap = Math.min(gap, ahead - self.halfLength - other.halfLength - BUMPER_GAP);
-    }
-  }
-  return gap;
-}
-
 function easeInOut(progress: number): number {
   const t = Math.max(0, Math.min(1, progress));
   return t * t * (3 - 2 * t);
@@ -165,6 +166,13 @@ function trackX(ride: VehicleRide, road: PickupRoad, trackZ: number): number {
   return road.laneX + (road.kerbX - KERB_GAP - halfWidth - road.laneX) * bayShare;
 }
 
+function gapAhead(ride: VehicleRide, road: PickupRoad, others: readonly VehiclePose[]): number {
+  const gaps = others
+    .filter(({ x, z }) => z < ride.z && z > ride.z - FOLLOW_RANGE && Math.abs(x - trackX(ride, road, z)) < LANE_HALF_WIDTH)
+    .map(({ z, halfLength }) => ride.z - z - ride.vehicle.halfLength - halfLength - BUMPER_GAP);
+  return Math.min(Infinity, ...gaps);
+}
+
 export function getRidePose(ride: VehicleRide, road: PickupRoad): VehiclePose {
   const { trackOffset, halfLength } = ride.vehicle;
   const frontX = trackX(ride, road, ride.z - trackOffset);
@@ -174,6 +182,33 @@ export function getRidePose(ride: VehicleRide, road: PickupRoad): VehiclePose {
     z: ride.z,
     yaw: Math.atan2(frontX - rearX, -2 * trackOffset),
     halfLength,
+  };
+}
+
+function headingShift(ride: VehicleRide, road: PickupRoad, fromZ: number, toZ: number): number {
+  return Math.atan((trackX(ride, road, toZ) - trackX(ride, road, fromZ)) / (fromZ - toZ));
+}
+
+function turnSignal(ride: VehicleRide, road: PickupRoad): HiredVehicle["signal"] {
+  const distance = ride.z - road.slotZ[ride.slot]!;
+  if (ride.phase === "arriving") return distance < SIGNAL_DISTANCE ? "right" : null;
+  const isPullingOut = ride.phase === "atKerb" ? ride.waited > 0 : -distance < ride.vehicle.trackOffset + LANE_CHANGE_LENGTH;
+  return isPullingOut ? "left" : null;
+}
+
+export function describeRide(ride: VehicleRide, road: PickupRoad): HiredVehicle {
+  const { model, halfWidth, trackOffset } = ride.vehicle;
+  const [front, rear] = [ride.z - trackOffset, ride.z + trackOffset];
+  return {
+    ...getRidePose(ride, road),
+    model,
+    halfWidth,
+    speed: ride.speed,
+    braking: ride.braking,
+    pitch: ride.braking * LEAN_PER_ACCELERATION * HIRED[model].softness,
+    steer: headingShift(ride, road, rear, front) - headingShift(ride, road, front + STEER_REACH, front - STEER_REACH),
+    travelled: -ride.z,
+    signal: turnSignal(ride, road),
   };
 }
 
@@ -226,6 +261,7 @@ export function createVehicleRide(
     phase: "queued",
     z: 0,
     speed: 0,
+    braking: 0,
     waited: 0,
   };
 }
@@ -284,7 +320,7 @@ function driveRide(
   const targetSpeed = Math.min(
     getSpeedLimit(ride, road),
     approachSpeed(yieldDistance - YIELD_STANDOFF),
-    approachSpeed(gapAhead(getRidePose(ride, road), laneVehicles)),
+    approachSpeed(gapAhead(ride, road, laneVehicles)),
   );
   ride.speed += Math.max(-HARD_BRAKING * dt, Math.min(ACCELERATION * dt, targetSpeed - ride.speed));
   if (ride.speed < 0.3) ride.waited += dt;
@@ -292,10 +328,10 @@ function driveRide(
   ride.z -= Math.min(ride.speed * dt, distanceToStop);
 }
 
+const isOnRoad = ({ phase }: VehicleRide): boolean => phase !== "queued" && phase !== "gone";
+
 function getPosesOnRoad(rides: readonly VehicleRide[], road: PickupRoad): VehiclePose[] {
-  return rides
-    .filter((ride) => ride.phase !== "queued" && ride.phase !== "gone")
-    .map((ride) => getRidePose(ride, road));
+  return rides.filter(isOnRoad).map((ride) => getRidePose(ride, road));
 }
 
 export interface RideSurroundings {
@@ -305,61 +341,74 @@ export interface RideSurroundings {
   findEntryZ(): number;
 }
 
-export function stepVehicleRides(rides: VehicleRide[], surroundings: RideSurroundings, dt: number): void {
+function dispatch(ride: VehicleRide, rides: readonly VehicleRide[], surroundings: RideSurroundings, dt: number): void {
   const { road, traffic } = surroundings;
+  if (!surroundings.hasPendingPassengers(ride)) {
+    ride.phase = "gone";
+    return;
+  }
+  const { model } = ride.vehicle;
+  const areAllOut = rides.filter((other) => isOnRoad(other) && other.vehicle.model === model).length >= HIRED[model].count;
+  if (areAllOut || countRidesAhead(ride, rides) > 0) return;
+  ride.waited += dt;
+  if (ride.waited < DISPATCH_DELAY_SEC) return;
+  const entryZ = surroundings.findEntryZ();
+  const others = [...traffic, ...getPosesOnRoad(rides, road)];
+  const isEntryBlocked = others.some(
+    (other) =>
+      Math.hypot(other.x - road.laneX, other.z - entryZ) <
+      ride.vehicle.halfLength + other.halfLength + ENTRY_CLEARANCE,
+  );
+  if (isEntryBlocked) return;
+  ride.waited = 0;
+  ride.phase = "arriving";
+  ride.z = entryZ;
+  ride.speed = Math.min(
+    getSpeedLimit(ride, road),
+    approachSpeed(gapAhead(ride, road, others)),
+  );
+}
+
+function travel(ride: VehicleRide, rides: readonly VehicleRide[], surroundings: RideSurroundings, dt: number): void {
+  const { road, traffic } = surroundings;
+  const laneVehicles = [
+    ...traffic.filter((car) => car.sharesPickupLane),
+    ...getPosesOnRoad(rides.filter((other) => other !== ride), road),
+  ];
+
+  if (ride.phase === "atKerb") {
+    if (surroundings.hasPendingPassengers(ride)) {
+      ride.waited = 0;
+      return;
+    }
+    ride.waited += dt;
+    const mergeBlocked = ride.waited < MAX_YIELD_SEC && isMergeBlocked(ride, road, laneVehicles);
+    if (ride.waited >= DEPART_DELAY_SEC && !mergeBlocked) {
+      ride.phase = "leaving";
+      ride.waited = 0;
+    }
+    return;
+  }
+
+  driveRide(ride, road, traffic, laneVehicles, dt);
+  if (ride.phase === "arriving" && ride.z <= road.slotZ[ride.slot]! + 1e-4) {
+    ride.phase = "atKerb";
+    ride.z = road.slotZ[ride.slot]!;
+    ride.speed = 0;
+    ride.waited = 0;
+  } else if (ride.phase === "leaving" && ride.z <= road.exitZ) {
+    ride.phase = "gone";
+  }
+}
+
+export function stepVehicleRides(rides: VehicleRide[], surroundings: RideSurroundings, dt: number): void {
   for (const ride of rides) {
     if (ride.phase === "queued") {
-      if (!surroundings.hasPendingPassengers(ride)) {
-        ride.phase = "gone";
-      } else if (countRidesAhead(ride, rides) === 0) {
-        ride.waited += dt;
-        if (ride.waited < DISPATCH_DELAY_SEC) continue;
-        const entryZ = surroundings.findEntryZ();
-        const others = [...traffic, ...getPosesOnRoad(rides, road)];
-        const isEntryBlocked = others.some(
-          (other) =>
-            Math.hypot(other.x - road.laneX, other.z - entryZ) <
-            ride.vehicle.halfLength + other.halfLength + ENTRY_CLEARANCE,
-        );
-        if (isEntryBlocked) continue;
-        ride.waited = 0;
-        ride.phase = "arriving";
-        ride.z = entryZ;
-        ride.speed = Math.min(
-          getSpeedLimit(ride, road),
-          approachSpeed(gapAhead(getRidePose(ride, road), others)),
-        );
-      }
+      dispatch(ride, rides, surroundings, dt);
       continue;
     }
-
-    const laneVehicles = [
-      ...traffic.filter((car) => car.sharesPickupLane),
-      ...getPosesOnRoad(rides.filter((other) => other !== ride), road),
-    ];
-
-    if (ride.phase === "atKerb") {
-      if (surroundings.hasPendingPassengers(ride)) {
-        ride.waited = 0;
-        continue;
-      }
-      ride.waited += dt;
-      const mergeBlocked = ride.waited < MAX_YIELD_SEC && isMergeBlocked(ride, road, laneVehicles);
-      if (ride.waited >= DEPART_DELAY_SEC && !mergeBlocked) {
-        ride.phase = "leaving";
-        ride.waited = 0;
-      }
-      continue;
-    }
-
-    driveRide(ride, road, traffic, laneVehicles, dt);
-    if (ride.phase === "arriving" && ride.z <= road.slotZ[ride.slot]! + 1e-4) {
-      ride.phase = "atKerb";
-      ride.z = road.slotZ[ride.slot]!;
-      ride.speed = 0;
-      ride.waited = 0;
-    } else if (ride.phase === "leaving" && ride.z <= road.exitZ) {
-      ride.phase = "gone";
-    }
+    const { speed } = ride;
+    travel(ride, rides, surroundings, dt);
+    ride.braking += SPRING * (speed - ride.speed - ride.braking * dt);
   }
 }

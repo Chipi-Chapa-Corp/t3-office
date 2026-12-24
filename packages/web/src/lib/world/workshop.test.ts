@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carvePigeon } from "../pigeons/pigeonModel.ts";
 import { carveThings, specOf } from "../things/catalog.ts";
-import { CARS, FAR, FLEET, GROUND, PORTER, TRAM, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
+import { CARS, DRIVER, FAR, GROUND, HIRED, PORTER, sizeOf, TRAM, TRAM_CREWS, TWO_WHEELERS } from "./vehicles/catalog.ts";
 import { rigOf } from "./vehicles/rigs.ts";
 import { AT_REST } from "../things/thing.ts";
 import { TREE_FORMS } from "./trees.ts";
@@ -11,7 +11,7 @@ import { planGarden } from "./gardenPlan.ts";
 import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
-import { Place } from "./place.ts";
+import { planPlace } from "./place.ts";
 import { inQuad, type Placement, SHRUBS, UNPAINTED } from "./plan.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
@@ -77,7 +77,9 @@ const FURNITURE: PlacedFurniture[] = [
 ];
 
 const RIDERS = Object.keys(TWO_WHEELERS);
-const ON_THE_STREET = [...CARS, TRAM, TRAM_TAIL, PORTER, ...RIDERS];
+const VEHICLES = [...CARS, ...Object.keys(HIRED), TRAM];
+const CREWS = [...CARS.map((name) => name + DRIVER), ...TRAM_CREWS];
+const ON_THE_STREET = [...VEHICLES, PORTER, ...RIDERS];
 
 let kit: KitModels;
 
@@ -102,7 +104,7 @@ function volumeOf(geometry: THREE.BufferGeometry): number {
 describe("models made by code", () => {
   it("exist for everything the city, the garden and the office place", () => {
     const plan = new OfficePlan(LAYOUT);
-    const place = new Place(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
+    const place = planPlace(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
@@ -120,7 +122,7 @@ describe("models made by code", () => {
   });
 
   it("exist for everything that moves in the street, near and far, with its shade and every part", () => {
-    const assets = ON_THE_STREET.flatMap((name) => [name, name + FAR, name + GROUND, ...rigOf(name, false).parts.map(({ asset }) => asset)]);
+    const assets = [GROUND, ...CREWS, ...ON_THE_STREET.flatMap((name) => [name, name + FAR, ...rigOf(name, null).parts.map(({ asset }) => asset)])];
     expect(assets.filter((asset) => !kit.has(asset))).toEqual([]);
   });
 
@@ -130,7 +132,7 @@ describe("models made by code", () => {
   });
 
   it("exist for every thing people can take, whole and in parts", () => {
-    const place = new Place(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
+    const place = planPlace(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
     const { things } = planGarden(new OfficePlan(LAYOUT), place, UNPAINTED);
     expect(things.length).toBeGreaterThan(0);
     const assets = things.flatMap(({ id }) => {
@@ -180,8 +182,8 @@ describe("models made by code", () => {
   });
 
   it("are vehicles as long and wide as the traffic believes, standing on the road", () => {
-    const sizes = [...CARS.map((name) => ({ name, ...FLEET[name] })), { name: TRAM, ...TRAM_SECTION }, { name: TRAM_TAIL, ...TRAM_SECTION }];
-    for (const { name, length, halfWidth } of sizes) {
+    for (const name of VEHICLES) {
+      const { length, halfWidth } = sizeOf(name);
       for (const model of [name, name + FAR]) {
         const geometry = kit.get(model)!;
         geometry.computeBoundingBox();

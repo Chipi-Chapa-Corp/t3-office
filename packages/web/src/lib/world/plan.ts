@@ -49,7 +49,11 @@ export function boundsOf(footing: Footing, across: readonly [number, number], ou
   return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
 }
 
-export type BuildingKind = "shop" | "civic" | "cinema" | "tower" | "far" | "mural";
+export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "barn";
+
+export type AccentKind = "cathedral" | "belfry" | "opera" | "brewery";
+
+export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "mural" | LandmarkKind | AccentKind;
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 
@@ -63,7 +67,7 @@ export interface Building {
   readonly floors: number;
   readonly seed: number;
   readonly color: number;
-  readonly wall: "brick" | "stucco" | "stone" | "curtain" | "clapboard";
+  readonly wall: "brick" | "stucco" | "stone" | "clapboard";
   readonly style: HouseStyle;
   readonly roof: "flat" | "mansard" | "gable" | "step" | "bell" | "crown";
   readonly sign: number;
@@ -110,6 +114,10 @@ export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip
 
 export function padded({ x0, x1, z0, z1 }: Quad, pad: number): Quad {
   return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
+}
+
+export function overlaps(a: Quad, b: Quad): boolean {
+  return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
 }
 
 export function inQuad(q: Quad, x: number, z: number, pad = 0): boolean {

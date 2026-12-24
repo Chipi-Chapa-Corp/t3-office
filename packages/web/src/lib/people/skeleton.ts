@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type Look, decodeLook } from "@t3-office/protocol";
 import type { GaitBody } from "../gait3d.ts";
 import { type BearerBody, measureBearer } from "../things/bearerBody.ts";
+import { mix } from "../world/sculptor.ts";
 import { type Body, STATURES, WRIST_DROP, shapeBody } from "./anatomy.ts";
 import { BONES, type Bone } from "./form.ts";
 import { FOOTPRINT } from "./shoes.ts";
@@ -16,6 +17,9 @@ export interface Skeleton {
   readonly neck: THREE.Object3D;
   readonly head: THREE.Object3D;
   readonly mouth: THREE.Object3D;
+  readonly gaze: THREE.Object3D;
+  readonly lashes: THREE.Object3D;
+  readonly smile: THREE.Object3D;
   readonly leftArm: THREE.Object3D;
   readonly rightArm: THREE.Object3D;
   readonly leftElbow: THREE.Object3D;
@@ -45,6 +49,9 @@ const PARENTS: ReadonlyArray<readonly [Limb, Limb]> = [
   ["leftAnkle", "leftKnee"],
   ["rightAnkle", "rightKnee"],
   ["mouth", "head"],
+  ["gaze", "head"],
+  ["lashes", "head"],
+  ["smile", "head"],
 ];
 
 export function createSkeleton(lookCode: string): Skeleton {
@@ -110,7 +117,8 @@ const skirt = new THREE.Matrix4();
 const gather = new THREE.Vector3();
 const FURTHEST_BACK = 0.95;
 const DROOP = 0.34;
-const GATHERED = { width: 0.14, front: 0.06, back: 0.42 };
+const GATHERED = { front: { width: 0.28, depth: 0.8 }, back: { width: 0.14, depth: 0.42 } };
+const LAP = { height: 0.1, depth: 0.13, droop: 0.09 };
 
 function pitchOf(leg: THREE.Object3D): number {
   down.set(0, -1, 0).applyQuaternion(leg.quaternion);
@@ -135,15 +143,19 @@ export function writeBones(target: Float32Array, start: number, skeleton: Skelet
     const [x, y, z] = rest.joint(bone);
     const at = start + index * 12;
     if (bone === "skirtFront" || bone === "skirtBack") {
-      const pull = bone === "skirtFront" ? Math.max(left, right) : Math.max(-FURTHEST_BACK, Math.min(left, right));
-      const pitch = pull + (bone === "skirtFront" ? -DROOP : DROOP) * Math.sin(Math.max(0, pull));
-      gather.set(1 - GATHERED.width * seated, 1, 1 - (bone === "skirtFront" ? GATHERED.front : GATHERED.back) * seated);
-      skirt.multiplyMatrices(skeleton.body.matrixWorld, pitched.makeRotationX(-pitch).scale(gather).setPosition(x, y, z));
+      const isFront = bone === "skirtFront";
+      const pull = isFront ? Math.max(left, right) : Math.max(-FURTHEST_BACK, Math.min(left, right));
+      const pitch = pull + (isFront ? -mix(DROOP, LAP.droop, seated) : DROOP) * Math.sin(Math.max(0, pull));
+      const { width, depth } = isFront ? GATHERED.front : GATHERED.back;
+      const raised = isFront ? seated * (LAP.height * rest.limbs - LAP.depth * (1 - depth)) : 0;
+      gather.set(1 - width * seated, 1, 1 - depth * seated);
+      pitched.makeRotationX(-pitch).scale(gather).setPosition(x, y + raised * Math.sin(pitch), z + raised * Math.cos(pitch));
+      skirt.multiplyMatrices(skeleton.body.matrixWorld, pitched);
       writeBone(target, at, skirt, x, y, z);
       return;
     }
     const { matrixWorld } = skeleton[bone];
-    const isSeen = skeleton[bone].visible && (bone !== "mouth" || skeleton.head.visible);
+    const isSeen = skeleton[bone].visible && (skeleton[bone].parent !== skeleton.head || skeleton.head.visible);
     writeBone(target, at, isSeen ? matrixWorld : hidden.makeScale(0, 0, 0).copyPosition(matrixWorld), x, y, z);
   });
 }

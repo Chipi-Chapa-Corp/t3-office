@@ -3,7 +3,7 @@ import { createGlazingMaterial } from "../glazing.ts";
 import type { Kit } from "../kitMesh.ts";
 import { KitBatch } from "../kitBatch.ts";
 import type { Placement } from "../plan.ts";
-import { FAR, GLAZING, GROUND } from "./catalog.ts";
+import { FAR, GLAZING, GROUND, GROUND_SIZE, sizeOf } from "./catalog.ts";
 import { type Motion, type Rig, rigOf } from "./rigs.ts";
 
 const DETAIL_REACH = 34;
@@ -15,7 +15,7 @@ export const LIGHTS = { on: 1, brake: 2, left: 4, right: 8 } as const;
 export interface Ride extends Motion {
   readonly asset: string;
   readonly isAway: boolean;
-  readonly isParked: boolean;
+  readonly crew: string | null;
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -39,6 +39,7 @@ interface Slot {
   readonly rig: Rig;
   readonly asset: string;
   readonly hasGlass: boolean;
+  readonly shade: THREE.Vector3;
   detail: Detail;
   lights: number;
 }
@@ -50,6 +51,12 @@ const spin = new THREE.Quaternion();
 const spot = new THREE.Vector3();
 const whole = new THREE.Vector3(1, 1, 1);
 
+function shadeOf(asset: string): THREE.Vector3 {
+  const { length, halfWidth } = sizeOf(asset);
+  const { spread } = GROUND_SIZE;
+  return new THREE.Vector3((halfWidth + spread) / (GROUND_SIZE.halfWidth + spread), 1, (length / 2 + spread) / (GROUND_SIZE.length / 2 + spread));
+}
+
 export class Fleet {
   readonly root = new THREE.Group();
   readonly #solid: KitBatch;
@@ -59,9 +66,9 @@ export class Fleet {
 
   constructor(kit: Kit, rides: readonly Ride[], extras: readonly Placement[]) {
     let first = 0;
-    this.#slots = rides.map(({ asset, isParked }) => {
-      const rig = rigOf(asset, isParked);
-      const slot: Slot = { first, rig, asset, hasGlass: kit.idOf(asset + GLAZING) !== undefined, detail: "near", lights: -1 };
+    this.#slots = rides.map(({ asset, crew }) => {
+      const rig = rigOf(asset, crew);
+      const slot: Slot = { first, rig, asset, hasGlass: kit.idOf(asset + GLAZING) !== undefined, shade: shadeOf(asset), detail: "near", lights: -1 };
       first += 1 + rig.parts.length;
       return slot;
     });
@@ -71,7 +78,7 @@ export class Fleet {
       [...this.#slots.flatMap(({ asset, rig }) => [place(asset), ...rig.parts.map((part) => place(part.asset))]), ...extras],
       "street",
     );
-    this.#clear = new KitBatch(kit, this.#slots.flatMap(({ asset, hasGlass }) => [place(asset + (hasGlass ? GLAZING : GROUND)), place(asset + GROUND)]), glazing);
+    this.#clear = new KitBatch(kit, this.#slots.flatMap(({ asset, hasGlass }) => [place(hasGlass ? asset + GLAZING : GROUND), place(GROUND)]), glazing);
     this.#slots.forEach(({ hasGlass, rig, first: slot }, i) => {
       if (!hasGlass) this.#clear.setVisible(i * PANES, false);
       rig.parts.forEach(({ tint }, part) => this.#solid.signal(slot + 1 + part, tint ?? rides[i]!.tint, 0));
@@ -105,11 +112,11 @@ export class Fleet {
       }
       body.compose(spot.set(x, y, z), spin.setFromEuler(turn.set(pitch, yaw, roll)), whole);
       this.#solid.pose(slot.first, body);
-      ground.compose(spot.set(x, y + GROUND_LIFT, z), spin.setFromEuler(turn.set(0, yaw, 0)), whole);
+      ground.compose(spot.set(x, y + GROUND_LIFT, z), spin.setFromEuler(turn.set(0, yaw, 0)), slot.shade);
       this.#clear.pose(i * PANES + 1, ground);
       if (slot.detail === "far") return;
       if (slot.hasGlass) this.#clear.pose(i * PANES, body);
-      ground.setPosition(x, y, z);
+      ground.compose(spot.set(x, y, z), spin, whole);
       slot.rig.pose(ground, body, ride, (part, matrix) => this.#solid.pose(slot.first + 1 + part, matrix));
     });
   }

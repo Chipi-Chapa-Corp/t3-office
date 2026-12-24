@@ -5,6 +5,7 @@ export interface KeeperPose {
   readonly yaw: number;
   readonly headYaw: number;
   readonly headPitch: number;
+  readonly isWaving: boolean;
   readonly right: readonly [forward: number, outward: number, elbow: number];
   readonly left: readonly [forward: number, elbow: number];
 }
@@ -59,6 +60,7 @@ export class Keeper {
     const work = Math.sin(time * 1.7) * 0.5 + Math.sin(time * 0.63) * 0.5;
     const nod = isWelcoming ? 0.16 * Math.sin(Math.min(1, this.#sinceWelcome / 0.7) * Math.PI) : 0;
     return {
+      isWaving,
       yaw: this.#post.rotY + clamp(this.#gaze * (1 - HEAD_SHARE), FURTHEST_BODY),
       headYaw: clamp(this.#gaze * HEAD_SHARE + (1 - this.#attention) * work * 0.12, FURTHEST_HEAD),
       headPitch: mix(0.4 + work * 0.05, 0.02, this.#attention) + nod,

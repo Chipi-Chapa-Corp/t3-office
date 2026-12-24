@@ -1,7 +1,7 @@
 import { Carver } from "../carver.ts";
 import type { PackedGeometry } from "../kitFormat.ts";
 import { spot } from "./bodyPlan.ts";
-import { CRATE, FAR, GROUND, PORTER } from "./catalog.ts";
+import { CRATE, FAR, PORTER } from "./catalog.ts";
 import { carveFarHead, carveHead, TOWNSPEOPLE } from "./people.ts";
 
 const APRON = 0xf6f1e4;
@@ -32,11 +32,11 @@ function carveBody(a: Carver, isFar: boolean): void {
   (isFar ? carveFarHead : carveHead)(a, spot(0.02, 0, HIP + 0.76), who);
 }
 
-export function carvePorter(shade: PackedGeometry): [string, PackedGeometry][] {
+export function carvePorter(): [string, PackedGeometry][] {
   const carve = (draw: (a: Carver) => void): PackedGeometry => {
     const a = new Carver(64, 0.15);
     draw(a);
     return a.build();
   };
-  return [[PORTER, carve((a) => carveBody(a, false))], [PORTER + FAR, carve((a) => carveBody(a, true))], [PORTER + GROUND, shade], [CRATE, carve(carveCrate)]];
+  return [[PORTER, carve((a) => carveBody(a, false))], [PORTER + FAR, carve((a) => carveBody(a, true))], [CRATE, carve(carveCrate)]];
 }

@@ -278,6 +278,11 @@ function computeExteriorRoadFrameWorld(layout: OfficeLayout): RoadFrame {
   };
 }
 
+export function getOfficeFootprint(layout: OfficeLayout): { readonly width: number; readonly depth: number; readonly centerX: number; readonly centerZ: number } {
+  const { qW, qD, qCX, qCZ } = getExteriorRoadFrameWorld(layout);
+  return { width: qW, depth: qD, centerX: qCX, centerZ: qCZ };
+}
+
 export function getSkateparkBounds(layout: OfficeLayout): Rect {
   const frame = getExteriorRoadFrameWorld(layout);
   const parkW = 680;
@@ -1067,6 +1072,10 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     active: z.boolean(),
     targetHostId: z.string().nullable(),
     targetZoneId: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("voice_levels"),
+    levels: z.record(z.string(), z.number().min(0).max(1)),
   }),
   z.object({
     type: z.literal("voice_transcript"),

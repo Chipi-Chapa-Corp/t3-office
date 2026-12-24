@@ -1,4 +1,5 @@
 import { CUTAWAY_GLSL } from "./cutaway.ts";
+import { HOUSE_LIGHTS_GLSL } from "./houseLights.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
 
 export const FACADE = {
@@ -6,7 +7,7 @@ export const FACADE = {
   brick: 1,
   stucco: 2,
   stone: 3,
-  curtain: 4,
+  digit: 4,
   slate: 5,
   gravel: 6,
   sign: 7,
@@ -22,7 +23,6 @@ export const FACADE = {
   planks: 17,
   tiles: 18,
   ivy: 19,
-  digit: 20,
 } as const;
 
 export type FacadeKind = keyof typeof FACADE;
@@ -41,6 +41,7 @@ uniform float uNight;
 uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
+${HOUSE_LIGHTS_GLSL}
 uniform sampler2D uSigns;
 float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float softNoise(vec2 p) {
@@ -352,23 +353,6 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   tone *= 1.0 - 0.34 * smoothstep(0.42, 0.0, size.y - uv.y);
   tone *= 1.0 - 0.2 * smoothstep(1.1, 0.0, vSpot.y - ${(GROUND_Y + BUILDING_LIFT).toFixed(3)}) * (0.45 + 0.55 * softNoise(uv * 2.3));
   tone *= 1.0 - 0.09 * smoothstep(0.5, 0.85, softNoise(vec2(dot(vSpot, across) * 2.1, vSpot.y * 0.24)));
-} else if (kind == ${FACADE.curtain}) {
-  vec2 module = vPlan.xy;
-  vec2 cell = uv / module; vec2 id = floor(cell);
-  vec2 p = (fract(cell) - 0.5) * module;
-  float spandrel = step(p.y, -module.y * 0.5 + 0.5);
-  float mull = min(module.x * 0.5 - abs(p.x), module.y * 0.5 - abs(p.y));
-  float drape = hash21(id + seed * 40.0);
-  Room room = lookInside(p, module * 0.5, -module.y * 0.5, ray, hash21(floor(id * vec2(0.34, 1.0)) * 1.37 + 5.1), 0.0);
-  float isAwake = step(0.5, hash21(floor(id * vec2(0.5, 1.0)) + seed * 17.0)) * smoothstep(0.3, 0.8, uNight + drape * 0.2);
-  vec3 inside = room.tone * mix(0.42, 0.1, uNight);
-  inside = mix(inside, vec3(0.7, 0.72, 0.72) * mix(0.75, 0.25, uNight), step(0.72, drape) * step(module.y * (0.5 - fract(drape * 7.0) * 0.7), p.y));
-  tone = glassOver(inside, uv, ray, 0.2 + drape * 0.12);
-  glow = (room.tone * 0.35 + 0.3) * vec3(1.0, 0.82, 0.58) * isAwake * (1.0 - spandrel) * 0.9;
-  tone = mix(tone, base * (0.82 + 0.1 * drape), spandrel);
-  float isFrame = fill(mull - 0.05, px);
-  tone = mix(tone, base * 1.15 + 0.03, isFrame);
-  glow *= 1.0 - isFrame;
 } else if (kind == ${FACADE.pane}) {
   vec2 hole = size * 0.5;
   vec2 q = uv - hole;
@@ -422,7 +406,9 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
     vec2 bulb = (fract(uv / vPlan.xy) - 0.5) * vPlan.xy;
     lamplight = (0.5 + 0.7 * exp(-dot(bulb, bulb) * 0.95)) * (0.62 + 0.38 * smoothstep(0.0, 0.8, min(corner, size.y - uv.y)));
   }
-  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight);
+  float houseLight = houseLightAt(vSpot.xz);
+  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight) * houseLight;
+  tone *= mix(UNLIT_TONE, 1.0, houseLight);
   warmth = 0.9;
 } else if (kind == ${FACADE.slate}) {
   vec2 p = uv / vec2(0.32, 0.22); p.x += 0.5 * mod(floor(p.y), 2.0);

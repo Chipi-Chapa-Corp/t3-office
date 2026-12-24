@@ -79,6 +79,7 @@ import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
 import { TunnelHub } from "./tunnelHub.ts";
+import { VoiceLevels } from "./voiceLevels.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
 import {
@@ -663,7 +664,13 @@ export async function startOfficeServer(
       broadcast({ type: "vakhter_state", state });
     },
   });
-  const vakhterBot =
+  const voiceLevels = new VoiceLevels((levels) => {
+    for (const [socketId, ws] of clients) {
+      const listener = extractDiscordUserId(avatarIdBySocket.get(socketId) ?? "");
+      if (listener && vakhterBot?.isUserInVoiceChannel(listener)) sendTo(ws, { type: "voice_levels", levels });
+    }
+  });
+  const vakhterBot: DiscordVakhterBot | null =
     discordBotToken.length > 0
       ? new DiscordVakhterBot(
           {
@@ -676,6 +683,10 @@ export async function startOfficeServer(
               ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
               : undefined,
             recorder: callRecorder,
+            onVoice: (discordUserId, pcm16) => {
+              const speaker = office.getAvatars().find(({ id }) => extractDiscordUserId(id) === discordUserId);
+              if (speaker) voiceLevels.hear(speaker.id, pcm16);
+            },
             onVoicePresenceChange: (event) => {
               onVoicePresenceRef?.(event);
             },

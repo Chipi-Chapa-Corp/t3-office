@@ -23,6 +23,7 @@ export interface DiscordVoiceBridgeConfig {
   readonly allowedUserIds?: readonly string[];
   readonly voiceStateFile?: string;
   readonly recorder: CallRecorder | null;
+  readonly onVoice: (discordUserId: string, pcm16: Uint8Array) => void;
   readonly onVoicePresenceChange?: (event: VoicePresenceEvent) => void;
 }
 

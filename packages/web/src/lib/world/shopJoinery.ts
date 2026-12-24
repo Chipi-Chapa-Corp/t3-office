@@ -1,4 +1,5 @@
-import type { Carver } from "./carver.ts";
+import type { Carver, Finish } from "./carver.ts";
+import type { Vec } from "./sculptor.ts";
 
 export const UP = Math.PI / 2;
 export const TAU = Math.PI * 2;
@@ -27,11 +28,25 @@ export function along(count: number, width: number, place: (x: number, i: number
   for (let i = 0; i < count; i += 1) place(((i + 0.5) / count - 0.5) * width, i);
 }
 
+export function turned(a: Carver, profile: readonly (readonly [number, number])[], at: Vec, color: number, sides: number, finish: Finish = {}): void {
+  a.lathe(profile, at, color, sides, { smooth: 60, isOpen: true, ...finish });
+}
+
+export function disc(a: Carver, radius: number, height: number, at: Vec, color: number, sides: number, bevel = 0, finish: Finish = {}): void {
+  turned(a, [[radius, 0], [radius, height - bevel], [radius - bevel, height], [0, height]], at, color, sides, finish);
+}
+
 export function counter(a: Carver, w: number, top = OAK): void {
   a.box([w, 0.52, 0.94], [0, 0, 0.47], WHITE, 0.01, PAINTED);
   a.box([w + 0.1, 0.64, 0.055], [0, 0, 0.965], top, 0.015);
   a.box([w + 0.02, 0.54, 0.1], [0, 0, 0.05], IRON);
   along(Math.round(w / 0.45), w, (x) => a.box([0.34, 0.03, 0.6], [x, -0.265, 0.5], WHITE, 0.012, PAINTED));
+}
+
+export function register(a: Carver, x: number): void {
+  a.box([0.36, 0.3, 0.14], [x, 0.02, 1.06], IRON, 0.02);
+  a.box([0.3, 0.04, 0.2], [x, 0.1, 1.24], IRON, 0.015, { turn: [-0.3, 0, 0] });
+  a.box([0.25, 0.01, 0.15], [x, 0.075, 1.24], 0xbfe0d8, 0, { turn: [-0.3, 0, 0], glow: true });
 }
 
 export function stool(a: Carver, x: number, y: number, color: number): void {

@@ -10,7 +10,7 @@ import type { Toss } from "./crash.ts";
 import { letFly } from "./falling.ts";
 import type { FlightWorld, Launch } from "./flight.ts";
 import { findAim } from "./goals.ts";
-import { type LeaningWorld, rehearseLean, seekLean } from "./leaning.ts";
+import { advance, type LeaningWorld, rehearseLean, type Search, seekLean } from "./leaning.ts";
 import { arcTo, lob } from "./lob.ts";
 import { findFriend, passTo } from "./pass.ts";
 import { findSpot, type Wish } from "./placing.ts";
@@ -25,7 +25,6 @@ const HINT_LINGERS_MS = 5_000;
 const IN_FRONT = 0.55;
 const TABLE = 0.2;
 const HIGHEST_THROW = 1.2;
-const SEEKS_MS = 2;
 const WIND_UP_SECONDS = 0.26;
 const SLOWEST_KICK = 1.5;
 const BETWEEN_KICKS_MS = 260;
@@ -107,7 +106,7 @@ export class ThingHands {
   #kickedAt = -Infinity;
   #awaited: string | null = null;
   #splashedAt = 0;
-  #seeking: { readonly id: string; readonly steps: ReturnType<typeof seekLean> } | null = null;
+  #seeking: { readonly id: string; readonly search: Search } | null = null;
 
   constructor(
     store: ThingStore,
@@ -154,7 +153,7 @@ export class ThingHands {
     if (!held) return this.#strikeNearest(world, rivalDistance) || this.#takeNearest(world, rivalDistance, false) || this.#takeOff(world);
     const spec = specOf(held.id)!;
     if (held.isUsed && spec.use.type !== "ride") this.#lower(held, spec, world);
-    else this.#seeking = { id: held.id, steps: seekLean(spec, this.#wishFor(held, spec, world), world) };
+    else this.#seeking = { id: held.id, search: seekLean(spec, this.#wishFor(held, spec, world), world) };
     return true;
   }
 
@@ -310,11 +309,8 @@ export class ThingHands {
 
   #settleDown(held: HeldThing | null, world: HandsWorld): void {
     if (this.#seeking && this.#seeking.id !== held?.id) this.#seeking = null;
-    if (!this.#seeking) return;
-    const from = performance.now();
-    let step = this.#seeking.steps.next();
-    while (!step.done && performance.now() - from < SEEKS_MS) step = this.#seeking.steps.next();
-    if (!step.done) return;
+    const step = this.#seeking && advance(this.#seeking.search);
+    if (!step?.done) return;
     this.#seeking = null;
     this.putDown(world, step.value);
   }

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { vi } from "vitest";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import type { OfficeSoundEngine } from "../../soundEngine.ts";
-import { Place } from "../../world/place.ts";
+import { planPlace } from "../../world/place.ts";
 import type { Placement } from "../../world/plan.ts";
 import { ThingAreas } from "../areas.ts";
 import type { Sky } from "../bearers.ts";
@@ -16,7 +16,7 @@ import { ThingStage } from "../thingStage.ts";
 import { ThingStore } from "../thingStore.ts";
 
 const layout = createMap(3, 3);
-export const areas = new ThingAreas(layout, new Place(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
+export const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
 export const HERE = { x: 36, z: 60 };
 export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null };
 
@@ -62,7 +62,9 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     hoops: nets.hoops,
     obstaclesNear: (x, z) => stage.bodiesNear(x, z),
     surfaceIn: (around) => new Surface([], around, new Set()),
-    outlineOf: () => null,
+    *outlineOf() {
+      return null;
+    },
   };
   const pass = (ms: number) => {
     vi.advanceTimersByTime(ms);

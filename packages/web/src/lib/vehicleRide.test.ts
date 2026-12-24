@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { HIRED } from "./world/vehicles/catalog.ts";
 import {
   BUS,
   CAB,
@@ -9,6 +10,7 @@ import {
   type VehiclePose,
   type VehicleSpec,
   createVehicleRide,
+  describeRide,
   findHiddenEntryZ,
   getKerbSpot,
   getPickupBayHalfLength,
@@ -141,6 +143,37 @@ describe("vehicle rides", () => {
     });
   });
 
+  it.each([CAB, BUS])("lets the $model signal, steer and dive like a car while it pulls in and out", (vehicle) => {
+    const seen = { arriving: new Set<string | null>(), leaving: new Set<string | null>() };
+    let [dive, last] = [0, null as ReturnType<typeof describeRide> | null];
+    runFleet([vehicle], 1, undefined, ([ride]) => {
+      if (ride!.phase === "queued" || ride!.phase === "gone") return;
+      const now = describeRide(ride!, road);
+      if (ride!.phase !== "atKerb") seen[ride!.phase].add(now.signal);
+      dive = Math.max(dive, now.pitch);
+      if (last && now.travelled > last.travelled) {
+        const [from, to] = [last, now].map(({ x, z, yaw }) => ({ x: x + Math.sin(yaw) * vehicle.trackOffset, z: z + Math.cos(yaw) * vehicle.trackOffset }));
+        const rolls = Math.atan2(to!.x - from!.x, to!.z - from!.z) - (now.yaw + now.steer);
+        expect(Math.cos(rolls)).toBeGreaterThan(0.98);
+        expect(now.travelled - last.travelled).toBeCloseTo(last.z - now.z, 6);
+      }
+      expect(Math.abs(now.steer)).toBeLessThan(0.7);
+      last = now;
+    });
+    expect(seen).toEqual({ arriving: new Set([null, "right"]), leaving: new Set(["left", null]) });
+    expect(dive).toBeGreaterThan(0.02);
+    expect(dive).toBeLessThan(0.15);
+  });
+
+  it("never sends more vehicles than the garage has, the others wait for one to come back", () => {
+    const long: PickupRoad = { ...road, entryZ: 900, slotZ: layoutPickupSlots(83, 14) };
+    let most = 0;
+    runFleet(Array.from({ length: 14 }, () => CAB), 20, undefined, (rides) => {
+      most = Math.max(most, rides.filter(({ phase }) => phase !== "queued" && phase !== "gone").length);
+    }, long);
+    expect(most).toBe(HIRED.robot_cab.count);
+  });
+
   it("stays put until everyone has boarded and still leaves when the passengers changed their mind", () => {
     const ride = createVehicleRide(CAB, [], road.slotZ.length);
     const rides = [ride];
@@ -167,6 +200,21 @@ describe("vehicle rides", () => {
     });
     expect(stoppedBeforeJunction).toBe(true);
     expect(blockedTime).toBeLessThan(runFleet([CAB], 1) + 15);
+  });
+
+  it.each([CAB, BUS])("lets the $model pull in right beside the passengers who wait at the kerb, but not over somebody in the bay", (vehicle) => {
+    const stopFor = (people: readonly { readonly x: number; readonly z: number }[]) => {
+      const ride = createVehicleRide(vehicle, [], road.slotZ.length);
+      const walkers = people.map((spot): RoadUser => ({ ...spot, yaw: 0, halfLength: 0.3, sharesPickupLane: true }));
+      for (let t = 0; t < 60; t += DT) step([ride], () => true, walkers);
+      return ride;
+    };
+    const waiting = vehicle.seats.map((seat) => getKerbSpot(road, createVehicleRide(vehicle, [], road.slotZ.length), seat, 0));
+    expect(stopFor(waiting).phase).toBe("atKerb");
+    const inTheBay = { x: road.kerbX - 1.5, z: road.slotZ[0]! };
+    const held = stopFor([inTheBay]);
+    expect(held.phase).toBe("arriving");
+    expect(held.z - vehicle.halfLength).toBeGreaterThan(inTheBay.z + 0.3);
   });
 
   it("follows a slower car in its lane without hitting it", () => {

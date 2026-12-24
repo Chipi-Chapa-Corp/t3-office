@@ -44,11 +44,11 @@ function parkAtKerb(ride: VehicleRide) {
   ride.phase = "atKerb";
   ride.z = road.slotZ[ride.slot]!;
   const pose = getRidePose(ride, road);
-  const vehicle = { group: new THREE.Group(), wheels: [], beam: new THREE.Mesh(), tailGlow: new THREE.Mesh() };
-  vehicle.group.position.set(pose.x, 0, pose.z);
-  vehicle.group.rotation.y = pose.yaw;
-  new THREE.Scene().add(vehicle.group);
-  vehicle.group.updateMatrixWorld();
+  const vehicle = new THREE.Group();
+  vehicle.position.set(pose.x, 0, pose.z);
+  vehicle.rotation.y = pose.yaw;
+  new THREE.Scene().add(vehicle);
+  vehicle.updateMatrixWorld();
   return vehicle;
 }
 
@@ -124,8 +124,8 @@ describe("getting in and out", () => {
     expect(agent.boarding.phase).toBe("seated");
 
     const before = agent.mesh.getWorldPosition(new THREE.Vector3());
-    vehicle.group.position.z -= 100;
-    vehicle.group.updateMatrixWorld();
+    vehicle.position.z -= 100;
+    vehicle.updateMatrixWorld();
     expect(agent.mesh.getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(before.z - 100, 5);
   });
 
@@ -144,7 +144,7 @@ describe("getting in and out", () => {
     };
     ride.phase = "arriving";
     stepAll();
-    expect(agents.every(({ mesh }) => mesh.parent === vehicle.group)).toBe(true);
+    expect(agents.every(({ mesh }) => mesh.parent === vehicle)).toBe(true);
 
     ride.phase = "atKerb";
     const expectSmoothStep = trackSteps(agents);
@@ -161,7 +161,7 @@ describe("getting in and out", () => {
     for (const [i, { boarding, mesh }] of agents.entries()) {
       expect(boarding.phase).toBe("walking");
       expect(mesh.position.distanceTo(landings[i]!)).toBeLessThan(1e-6);
-      expect(mesh.parent).toBe(vehicle.group.parent);
+      expect(mesh.parent).toBe(vehicle.parent);
     }
   });
 });
