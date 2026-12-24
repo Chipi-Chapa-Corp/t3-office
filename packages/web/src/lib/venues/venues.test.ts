@@ -351,7 +351,7 @@ describe("the venues of the town", () => {
       await walkInto(town, quarter);
       await lookAround(quarter.open!, quarter.name);
     }
-    expect(visited).toEqual(expect.arrayContaining(["PHARMACY, old town", "PHARMACY, the-mile", "BOWLING, the-mile"]));
+    expect(visited).toEqual(expect.arrayContaining(["PHARMACY, old town", "PHARMACY, the-mile", "BOWLING, old town"]));
     expect(idle).toEqual([]);
   }, 90_000);
 });
