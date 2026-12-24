@@ -1,10 +1,11 @@
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
-import { type Building, type Glow, type GroundPainter, inQuad, type Placement, type Quad } from "./plan.ts";
+import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
+import { hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
 import { THEME } from "./theme.ts";
 import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
@@ -68,7 +69,9 @@ export interface ParkedCar extends Placement {
 
 export class TownPlan {
   readonly placements: Placement[] = [];
+  readonly barriers: Placement[] = [];
   readonly buildings: Building[] = [];
+  readonly shops: Shop[] = [];
   readonly glows: Glow[] = [];
   readonly blocks: Quad[] = [];
   readonly paved: Quad[] = [];
@@ -184,10 +187,12 @@ export class TownPlan {
       }
       const w = item.kind === "shop" ? item.w + spare / houses : item.w;
       const [x, z] = at(along + (w + PARTY_GAP) / 2);
-      this.buildings.push({ ...item, w, x, z, rotY });
+      const building = { ...item, w, x, z, rotY };
+      this.buildings.push(building);
+      if (hasShop(building)) this.shops.push(planShop(building));
       if (item.sign >= 0 || item.kind === "civic") {
-        const [glowX, glowZ] = at(along + w / 2, -1.1);
-        this.glows.push({ x: glowX, z: glowZ, radius: w * 0.95, color: 0xffa95c, strength: 0.8 });
+        const reach = w * 0.95;
+        this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.8, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
       }
       along += w + PARTY_GAP;
     }
@@ -199,6 +204,7 @@ export class TownPlan {
       const asset = assets[i % assets.length]!;
       if (!asset) return;
       const [px, pz] = [x + Math.sin(rotY) * out, z + Math.cos(rotY) * out];
+      if (isInShopsWay(this.shops, px, pz)) return;
       if (asset === "lamp") this.lamp(px, pz, rotY);
       else if (asset === "planter") this.plant(px, pz, rotY, 0.62);
       else this.put(asset, px, pz, rotY, STREET_TREES.some((tree) => tree === asset) ? 0.74 : 1);

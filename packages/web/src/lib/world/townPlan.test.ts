@@ -5,7 +5,7 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import { type Building, inQuad, type Quad } from "./plan.ts";
+import { type Building, inQuad, type Quad, toWorldSpot } from "./plan.ts";
 
 const TOUCHING = 0.12;
 const ARM_REACH = 1.6;
@@ -74,15 +74,15 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
     expect(clashes).toEqual([]);
   });
 
-  it("lets a walker reach every seat, stall and shop door from the kerb of the office", () => {
-    const { plan, pickupRoad, colliders } = place;
+  it("lets a walker reach every seat and stall and step into every shop from the kerb of the office", () => {
+    const { plan, pickupRoad, colliders, shops } = place;
     const canReach = walkFrom(buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: colliders }), pickupRoad.kerbX + 0.5, pickupRoad.slotZ[0]!);
     const things = plan.placements.filter(({ asset, x, z }) => USED_ON_FOOT.has(asset) && inQuad(plan.walkable, x, z, -1));
-    const shops = plan.buildings.filter(({ sign, x, z, rotY }) => sign >= 0 && inQuad(plan.walkable, x + Math.sin(rotY), z + Math.cos(rotY), -1));
+    const doors = shops.list.map((shop) => ({ trade: shop.trade, pavement: toWorldSpot(shop, shop.doorX, 1), room: toWorldSpot(shop, shop.doorX, -1.4) })).filter(({ pavement }) => inQuad(plan.walkable, pavement.x, pavement.z, -1));
     const stranded = things.filter(({ asset, x, z }) => !canReach(x, z, asset === "fountain" || asset === "bandstand" ? 3.4 : ARM_REACH)).map(({ asset, x, z }) => `${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
-    const shut = shops.filter(({ x, z, rotY }) => !canReach(x + Math.sin(rotY) * 0.9, z + Math.cos(rotY) * 0.9, 0.6)).map(({ x, z }) => `shop at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    const shut = doors.filter(({ room }) => !canReach(room.x, room.z, 0.3)).map(({ trade, room }) => `${trade} at ${room.x.toFixed(1)}, ${room.z.toFixed(1)}`);
     expect(things.length).toBeGreaterThan(40);
-    expect(shops.length).toBeGreaterThan(20);
+    expect(doors.length).toBeGreaterThan(20);
     expect([...stranded, ...shut]).toEqual([]);
   });
 });

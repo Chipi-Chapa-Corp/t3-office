@@ -128,7 +128,7 @@ export class HeightGrid {
   }
 
   addTriangle(triangle: Triangle, owner: number): void {
-    if (triangle.every(([, y]) => y > this.#highestReach)) return;
+    if (Math.min(triangle[0][1], triangle[1][1], triangle[2][1]) > this.#highestReach) return;
     let lowestFloor = Infinity;
     let highestFloor = -Infinity;
     const surfaceAt = heightRangeOver(triangle, triangle, 0);
