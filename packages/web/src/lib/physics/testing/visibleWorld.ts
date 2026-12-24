@@ -31,7 +31,7 @@ import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";
-import { type Floors, GROUND_FLOOR } from "../../world/floors.ts";
+import { type Floors, type Foothold, GROUND_FLOOR } from "../../world/floors.ts";
 import { sampleFloorUnder } from "../groundHeight.ts";
 import { isPassable } from "../passable.ts";
 
@@ -42,6 +42,7 @@ export interface VisibleWorld {
   readonly colliders: readonly Collider[];
   readonly floorYAt: (x: number, z: number) => number;
   readonly floors: Floors;
+  readonly isUpstairs: (spot: Foothold) => boolean;
 }
 
 export type SolidParts = ReadonlyMap<string, THREE.BufferGeometry>;
@@ -126,9 +127,14 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       return deepest.floor === GROUND_FLOOR ? sampleFloorUnder(world, x, 0, z, 0) : deepest.y;
     },
     floors: exterior.floors,
+    isUpstairs: (spot) => {
+      const level = exterior.floors.levelOf(spot, 0);
+      return exterior.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
+    },
   };
 }
 
+const ON_THE_FLOOR = 0.05;
 const LOWEST_FLOOR = -3.25;
 const HIGHEST_FLOOR = 4.5;
 export const CEILING_SLACK = 0.15;
