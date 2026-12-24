@@ -66,6 +66,7 @@ export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | 
     return createdAt === null ? null : Math.round(openedAt - createdAt);
   };
   const [page] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  const sentAt = page?.serverTiming.find(({ name }) => name === "sent")?.duration;
   const scripts = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((entry) =>
     entry.name.endsWith(".js"),
   );
@@ -78,6 +79,7 @@ export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | 
     renderer: graphicsCard,
     cores: navigator.hardwareConcurrency,
     pageRequestedMs: Math.round(page?.requestStart ?? 0),
+    pageSentMs: sentAt === undefined ? null : Math.round(sentAt - openedAt),
     pageAnsweredMs: Math.round(page?.responseStart ?? 0),
     pageMs: Math.round(page?.responseEnd ?? 0),
     scriptsMs: Math.round(Math.max(0, ...scripts.map((entry) => entry.responseEnd))),

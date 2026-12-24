@@ -8,6 +8,8 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
+import { canopiesOf } from "../weather/canopies.ts";
+import type { Canopy } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { GROUND_Y } from "./cityPlan.ts";
@@ -55,6 +57,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly nets: Nets;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
+  readonly canopies: readonly Canopy[];
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
   readonly outdoorThings: readonly ThingHome[];
@@ -85,6 +88,7 @@ export class Neighbourhood extends Place<Shops> {
     this.nets = new Nets(outdoors);
     this.life = new ParkLife(this.garden);
     this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
+    this.canopies = canopiesOf(outdoors);
     this.footprint = footprint;
   }
 
@@ -110,7 +114,7 @@ export class Neighbourhood extends Place<Shops> {
   }
 
   seatOf(id: string): TownSeat | null {
-    return this.seats.get(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
+    return this.seats.get(id) ?? this.shops.venues.seatOf(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
   }
 
   seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
@@ -120,7 +124,8 @@ export class Neighbourhood extends Place<Shops> {
       const seat = carrier.seatNear([x, z], isTaken);
       if (seat) return seat;
     }
-    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.shops.roomAt(seat.x, seat.z) === room);
+    const seats = (room && this.shops.venues.livingIn(room)?.seats) ?? this.seats;
+    return seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.shops.roomAt(seat.x, seat.z) === room);
   }
 
   thicknessAt(x: number, z: number): number {
@@ -134,7 +139,8 @@ export class Neighbourhood extends Place<Shops> {
   }
 
   trafficNear(x: number, z: number): readonly Collider[] {
-    return collideProps([...this.flow.placements, ...this.balloon.obstacles].filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH));
+    const rides = [...this.flow.placements, ...this.balloon.obstacles].filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH);
+    return [...collideProps(rides), ...this.shops.venues.collidersNear(x, z)];
   }
 
   updateCars(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {

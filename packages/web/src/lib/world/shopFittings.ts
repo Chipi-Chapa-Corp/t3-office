@@ -1,8 +1,10 @@
 import { furnishCinema, STAGE } from "./cinemaHall.ts";
+import { SHOP_EASTER_EGGS } from "./easterEggPlan.ts";
 import { cellCentre, DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { TRADES } from "./trades.ts";
+import { venueOf } from "../venues/index.ts";
 
 export interface Fitting {
   readonly placement: Placement;
@@ -32,10 +34,11 @@ export function furnishShop(shop: Shop): Fitting[] {
     fittings.push({ placement, isDeep: z < DEEP });
   };
 
+  stand("shop_bell", doorX, SHOP.front - 0.02, 0, 1, DOOR.leaf + 0.16);
+  if (venueOf(trade)) return fittings;
   const ceiling = SHOP.height - SHOP.floor;
   const unlit = back + (trade === "CINEMA" ? STAGE : 0);
   for (let cell = 0; cell < cells; cell += 1) for (let z = SHOP.front - lampStep[1] / 2; z > unlit; z -= lampStep[1]) stand(pick(stock.hang, cell), cellCentre(shop, cell), z, 0, 1, ceiling);
-  stand("shop_bell", doorX, SHOP.front - 0.02, 0, 1, DOOR.leaf + 0.16);
   if (trade === "CINEMA") {
     furnishCinema(shop, stand);
     return fittings;
@@ -62,10 +65,16 @@ export function furnishShop(shop: Shop): Fitting[] {
   const islands = stock.middle.length === 0 ? 0 : Math.floor((free * 2 - ISLAND.aisle) / (ISLAND.width + ISLAND.aisle));
   const gap = (free * 2 - islands * ISLAND.width) / (islands + 1);
   for (let i = 0; i < islands; i += 1) stand(stock.middle[i % stock.middle.length]!, -free + gap + ISLAND.width / 2 + i * (ISLAND.width + gap), ISLAND.z);
+  const easterEgg = SHOP_EASTER_EGGS[trade];
+  if (easterEgg) {
+    const eggX = -side * Math.max(0.35, halfWidth - 0.44);
+    stand(easterEgg, eggX, SHOP.front - 1.05, (side * Math.PI) / 2);
+  }
   return fittings;
 }
 
-export function postOf(shop: Shop, fittings: readonly Fitting[]): Stance {
+export function postOf(shop: Shop, fittings: readonly Fitting[]): Stance | null {
+  if (venueOf(shop.trade)) return null;
   const { counter } = TRADES[shop.trade];
   const till = fittings.find(({ placement }) => counter.includes(placement.asset))?.placement;
   const side = shop.doorX < 0 ? 1 : -1;
