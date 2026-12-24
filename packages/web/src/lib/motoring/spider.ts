@@ -6,7 +6,7 @@ import { RAILS } from "../world/vehicles/design.ts";
 import { windscreen } from "../world/vehicles/openTop.ts";
 import { carveFarWheels, headlamps, indicators, plate, roundLamp, slats, tailLamps } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
-import { bucketSeat, carveDial, carveDoor, carveHelm, column, footwell, gearLever, pedals, sideWall, type Trim, WALL, WALNUT } from "./interior.ts";
+import { bucketSeat, carveDial, carveDoor, carveHelm, column, footwell, gearLever, pedals, rearMirror, sideWall, type Trim, WALL, WALNUT } from "./interior.ts";
 import { DIAL_TILT, MODELS } from "./models.ts";
 
 const { wheels, handling, doors, helm, dials, places } = MODELS.spider;
@@ -63,7 +63,7 @@ function cockpit(a: Carver, body: Coachwork): void {
   a.tube([spot(-0.4, 0.05, 0.47), spot(-0.5, 0.05, 0.51)], 0.02, DARK.color, 6);
   pedals(a, helm, 0.44, FLOOR);
   column(a, helm, [0.42, 0.6]);
-  a.box([0.17, 0.02, 0.055], spot(0.47, 0, 1.2), DARK.color, 0.012);
+  rearMirror(a, spot(0.47, 0, 1.2), [0.17, 0.055]);
   a.tube([spot(0.5, 0, 0.93), spot(0.475, 0, 1.18)], 0.007, CHROME.color, 5, { code: CHROME.code });
 }
 
