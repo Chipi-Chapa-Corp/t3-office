@@ -6,7 +6,7 @@ import { raiseBuildings } from "./architecture.ts";
 import { FACADE, NIGHT, NIGHT_OWLS } from "./facadeShader.ts";
 import { MASONRY_UNIT } from "./masonry.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import type { Building } from "./plan.ts";
+import { type Building, toLocalSpot } from "./plan.ts";
 import { heightOf } from "./site.ts";
 
 const ORNAMENT = 4;
@@ -78,7 +78,7 @@ it("lights the monuments from below at night and leaves the horizon drowsy", () 
       nights.set(building.kind, seen);
     }
   }
-  for (const kind of ["cathedral", "minster", "belfry", "opera", "gate", "church"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
+  for (const kind of ["cathedral", "minster", "belfry", "opera", "gate", "church", "civic"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
   for (const kind of ["backdrop", "horizon"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.drowsy]));
   for (const kind of ["shop", "brewery", "water_tower"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.homely]));
 });
@@ -103,5 +103,36 @@ it("keeps a light on all night in every house and never leaves a long row of dar
     const nights = rooms.map((seed) => (seed > 1 - NIGHT_OWLS ? "lit" : "dark")).join(" ");
     expect(nights.split("lit").every((run) => run.split("dark").length - 1 <= LONGEST_DARK_RUN), nights).toBe(true);
     expect(nights).toContain("lit");
+  }
+});
+
+it("never lets ivy grow across a window", () => {
+  let leaves = 0;
+  for (const building of planTown(8).filter(({ kind }) => kind === "shop")) {
+    const [{ stone }] = raiseBuildings([building], 0) as [ReturnType<typeof raiseBuildings>[number]];
+    const sheets = Array.from({ length: stone.style.length / 16 }, (_, quad) => {
+      const [nx, nz] = [stone.normal[quad * 16]! / 127, stone.normal[quad * 16 + 2]! / 127];
+      const corners = [0, 1, 2, 3].map((corner) => [0, 1, 2].map((axis) => stone.position[(quad * 4 + corner) * 4 + axis]! * MASONRY_UNIT) as [number, number, number]);
+      const across = corners.map(([x, , z]) => x * nz - z * nx);
+      const up = corners.map(([, y]) => y);
+      return { kind: stone.style[quad * 16 + 3]! % NIGHT.drowsy, nx, nz, out: corners[0]![0] * nx + corners[0]![2] * nz, left: Math.min(...across), right: Math.max(...across), low: Math.min(...up), high: Math.max(...up) };
+    });
+    const panes = sheets.filter(({ kind, nx, nz }) => kind === FACADE.pane && Math.hypot(nx, nz) > 0.9);
+    for (const ivy of sheets.filter(({ kind }) => kind === FACADE.ivy)) {
+      leaves += 1;
+      const covered = panes.filter((pane) => pane.nx * ivy.nx + pane.nz * ivy.nz > 0.98 && Math.abs(pane.out - ivy.out) < 1 && Math.min(pane.right, ivy.right) - Math.max(pane.left, ivy.left) > 0.01 && Math.min(pane.high, ivy.high) - Math.max(pane.low, ivy.low) > 0.01);
+      expect(covered, `${building.style} at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`).toEqual([]);
+    }
+  }
+  expect(leaves).toBeGreaterThan(30);
+});
+
+it("sets pools of light at the foot of the gate, the church and the town hall", () => {
+  const layout = createMap(3, 7);
+  const { buildings, glows } = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan;
+  for (const kind of ["gate", "church", "civic"] as const) {
+    const building = buildings.find((candidate) => candidate.kind === kind)!;
+    const pools = glows.filter((glow) => Math.hypot(glow.x - building.x, glow.z - building.z) < building.w / 2 + building.d + 1).map(({ x, z }) => toLocalSpot(building, x, z));
+    expect(pools.filter(({ across, out }) => Math.abs(across) < building.w / 2 + 1 && out < 2 && out > -building.d - 1).length, kind).toBeGreaterThanOrEqual(4);
   }
 });
