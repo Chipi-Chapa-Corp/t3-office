@@ -47,6 +47,8 @@ export class KitMesh extends THREE.BatchedMesh {
   readonly #starts: Int32Array;
   readonly #counts: Int32Array;
   readonly #shown: Uint8Array;
+  readonly #order: Uint32Array;
+  readonly #nearness: Float64Array;
   #isStale = true;
 
   constructor({ geometry, ranges }: Pick<Kit, "geometry" | "ranges">, count: number, material: THREE.Material) {
@@ -60,7 +62,24 @@ export class KitMesh extends THREE.BatchedMesh {
     this.#starts = new Int32Array(count);
     this.#counts = new Int32Array(count);
     this.#shown = new Uint8Array(count);
+    this.#order = Uint32Array.from({ length: count }, (_, instance) => instance);
+    this.#nearness = new Float64Array(count);
     this._indirectTexture.needsUpdate = true;
+  }
+
+  drawNearestFirst(eye: THREE.Vector3): void {
+    const spheres = this.#spheres;
+    const nearness = this.#nearness;
+    const { length } = nearness;
+    for (let instance = 0; instance < length; instance += 1) {
+      const x = spheres[instance * 4]! - eye.x;
+      const y = spheres[instance * 4 + 1]! - eye.y;
+      const z = spheres[instance * 4 + 2]! - eye.z;
+      nearness[instance] = Math.floor(x * x + y * y + z * z) * length + instance;
+    }
+    nearness.sort();
+    for (let turn = 0; turn < length; turn += 1) this.#order[turn] = nearness[turn]! % length;
+    this.#isStale = true;
   }
 
   override addInstance(geometry: number): number {
@@ -130,7 +149,8 @@ export class KitMesh extends THREE.BatchedMesh {
     const instances = drawn.image.data as Uint32Array;
     const shown = this.#shown;
     let length = 0;
-    for (let instance = 0; instance < shown.length; instance += 1) {
+    for (let turn = 0; turn < shown.length; turn += 1) {
+      const instance = this.#order[turn]!;
       if (shown[instance] === 0 || !this.#view.contains(this.#spheres, instance)) continue;
       starts[length] = this.#starts[instance]!;
       counts[length] = this.#counts[instance]!;

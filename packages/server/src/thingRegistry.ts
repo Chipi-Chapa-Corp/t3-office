@@ -31,7 +31,7 @@ function isIndoors({ frame, spot }: LeftPlace, layout: OfficeLayout): boolean {
   return x > area.x && x < area.x + area.w && y > area.y && y < area.y + area.h;
 }
 
-type Situation = Pick<ThingState, "place" | "step">;
+type Situation = Omit<ThingState, "id">;
 
 function whenLeaves(place: ThingPlace, adriftSince: number): number {
   if (place.type === "gone") return place.since + REFILLED_AFTER_MS;
@@ -73,7 +73,7 @@ export class ThingRegistry {
   }
 
   list(): ThingState[] {
-    return Array.from(this.#moved, ([id, { step, place }]) => ({ id, step, place: landed(place) }));
+    return Array.from(this.#moved, ([id, { place, ...situation }]) => ({ id, ...situation, place: landed(place) }));
   }
 
   get(id: string): ThingState | null {
@@ -100,6 +100,11 @@ export class ThingRegistry {
     const thing = this.#carriedBy(avatarId, from);
     if (thing?.id !== id || this.#carriedBy(avatarId, to)) return null;
     return this.#move(id, { step: thing.step, place: to === "worn" ? { type: to, by: avatarId } : { type: to, by: avatarId, isUsed: false } });
+  }
+
+  write({ id, note }: { readonly id: string; readonly note: string }, avatarId: string): ThingState | null {
+    const held = this.heldBy(avatarId);
+    return held?.id === id ? this.#move(id, { ...held, note }) : null;
   }
 
   finish({ id, departure }: Pick<ThingState, "id"> & { readonly departure: Departure }, avatarId: string): ThingState | null {
@@ -160,7 +165,8 @@ export class ThingRegistry {
     return this.#move(id, { step: this.#moved.get(id)?.step ?? 0, place: { type: "left", since: this.#now(), frame, spot, flight } });
   }
 
-  #move(id: string, situation: Situation): ThingState {
+  #move(id: string, { step, place, note = this.#moved.get(id)?.note }: Situation): ThingState {
+    const situation = { step, note, place };
     this.#moved.set(id, situation);
     this.#adriftSince.delete(id);
     this.#save();

@@ -13,6 +13,7 @@ import type { Heard, ThingStore } from "./thingStore.ts";
 const HEARD_WITHIN = 16;
 const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
+const BODY = { girth: 0.34, height: 1.85, arm: 0.95 } as const;
 
 export class Things {
   readonly store: ThingStore;
@@ -36,15 +37,16 @@ export class Things {
     this.store = store;
     this.#sounds = sounds;
     this.#store = store;
-    this.bearers = new ThingBearers(store, { caughtAt: (id) => this.stage.caughtAt(id), incomingTo: (person) => this.stage.incomingTo(person) });
+    this.bearers = new ThingBearers(store, { caughtAt: (id) => this.stage.caughtAt(id), incomingTo: (person) => this.stage.incomingTo(person), beatAt: (person) => this.effects.beatAt(person) });
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
     this.stage = new ThingStage(store, carriageOf, {
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
         if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
         const loudness = strength * this.#loudnessAt(at[0], at[2]);
         if (loudness > 0) spec.sound(sounds(), bump, loudness);
-        if (bump === "vanish") this.effects.burst(at, paintOf(id, spec));
+        if (bump === "vanish") this.effects[spec.body.type === "fragile" ? "drench" : "burst"](at, paintOf(id, spec));
       },
+      hits: (at, from) => this.#isInTheWay(at, from),
       score: (thing, goal, distance) => this.effects.receive(goal, thing, distance),
     });
     this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds, () => this.bearers.whereabouts());
@@ -54,7 +56,7 @@ export class Things {
     this.#store.listen((id, what) => this.#hear(id, what));
   }
 
-  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "particles" | "facing" | "isForDucks">): boolean {
+  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "isForDucks">): boolean {
     this.#ear.set(world.self.x * WORLD_SCALE, world.elevation, world.self.y * WORLD_SCALE);
     this.hands.live(world);
     this.#hushTheStopped();
@@ -101,6 +103,14 @@ export class Things {
       if (use.type === "play") use.hush(this.#sounds(), id);
       this.#sounding.delete(id);
     }
+  }
+
+  #isInTheWay([x, y, z]: ThingSpot["at"], [fromX, , fromZ]: ThingSpot["at"]): boolean {
+    for (const person of this.bearers.whereabouts()) {
+      const isThrower = Math.hypot(person.x - fromX, person.z - fromZ) < BODY.arm;
+      if (!isThrower && Math.hypot(person.x - x, person.z - z) < BODY.girth && y > person.y && y < person.y + BODY.height) return true;
+    }
+    return false;
   }
 
   #loudnessAt(x: number, z: number): number {

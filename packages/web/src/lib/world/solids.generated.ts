@@ -170,6 +170,10 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.012, halfW: 0.7, halfD: 0.213, round: 0, bottom: 0, top: 1.965 },
     { x: 0.338, z: -0.012, halfW: 0.088, halfD: 0.063, round: 0, bottom: 0, top: 2.26 },
   ],
+  boombox: [
+    { x: 0, z: 0.012, halfW: 0.275, halfD: 0.088, round: 0, bottom: 0, top: 0.25 },
+    { x: 0.112, z: -0.038, halfW: 0.012, halfD: 0.012, round: 0, bottom: 0, top: 0.447 },
+  ],
   boule: [
   ],
   boule_rack: [
@@ -436,6 +440,8 @@ export const WORLD_SOLIDS = {
   ],
   chain_fence: [
     { x: 0, z: 0, halfW: 1.55, halfD: 0.05, round: 0, bottom: 0, top: 2.481 },
+  ],
+  chalk: [
   ],
   cherry: [
     { x: 0, z: -0.026, halfW: 0, halfD: 0, round: 0.214, bottom: 0, top: 1.9 },
@@ -915,6 +921,8 @@ export const WORLD_SOLIDS = {
   palm_pot: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.278, bottom: 0, top: 0.42 },
     { x: 0.013, z: -0.013, halfW: 0.062, halfD: 0.062, round: 0, bottom: 0, top: 1.151 },
+  ],
+  paper_plane: [
   ],
   parasol: [
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
@@ -1540,6 +1548,8 @@ export const WORLD_SOLIDS = {
     { x: 0.575, z: 0, halfW: 0.375, halfD: 0.2, round: 0, bottom: 0, top: 0.959 },
     { x: 0.4, z: -0.262, halfW: 0.2, halfD: 0.063, round: 0, bottom: 0, top: 0.959 },
     { x: 0.825, z: 0.263, halfW: 0.1, halfD: 0.063, round: 0, bottom: 0, top: 0.959 },
+  ],
+  water_balloon: [
   ],
   water_cooler: [
     { x: 0.013, z: 0.038, halfW: 0, halfD: 0, round: 0.298, bottom: 0, top: 0.925 },

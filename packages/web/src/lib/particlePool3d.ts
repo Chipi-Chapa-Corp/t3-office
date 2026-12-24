@@ -3,6 +3,7 @@ import * as THREE from "three";
 export type ParticleKind = "spark" | "smoke" | "ring";
 
 export interface SpawnSpeechSymbolParams {
+  readonly symbol?: (typeof SPEECH_SYMBOLS)[number];
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -359,6 +360,7 @@ export class ParticlePool3D {
     if (idx === this.#lastSymbolIndex && textures.length > 1) {
       idx = (idx + 1 + Math.floor(Math.random() * (textures.length - 1))) % textures.length;
     }
+    if (params.symbol) idx = SPEECH_SYMBOLS.indexOf(params.symbol);
     this.#lastSymbolIndex = idx;
 
     scratchColor.setHex(params.colorHex);
