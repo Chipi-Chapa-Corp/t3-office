@@ -16,6 +16,8 @@ import { inQuad } from "../../world/plan.ts";
 import type { Spot } from "./walkEverywhere.ts";
 
 const UNDRAWN = { darken: () => undefined, leaveOut: () => undefined } as unknown as KitBatch;
+const HALF_A_STEP = 0.2;
+const REACHED = SIGHT_REACH + HALF_A_STEP;
 const nobodyHas = () => false;
 
 export function findOutOfReach(spots: readonly Spot[], layout: OfficeLayout, town: Neighbourhood, kit: Kit): string[] {
@@ -31,8 +33,8 @@ export function findOutOfReach(spots: readonly Spot[], layout: OfficeLayout, tow
   shelves.add(stocked, UNDRAWN);
   const homes = [...town.things, ...stockDesks(layout)].map((home): Pick<FoundThing, "id" | "spot"> => ({ id: home.id, spot: homeSpot(home) }));
   const around = (x: number, z: number) => [
-    ...[...uses.near(x, z), ...homes].filter(({ spot: { at } }) => Math.hypot(at[0] - x, at[2] - z) < SIGHT_REACH),
-    ...shelves.around(x, z, SIGHT_REACH, nobodyHas),
+    ...[...uses.near(x, z), ...homes].filter(({ spot: { at } }) => Math.hypot(at[0] - x, at[2] - z) < REACHED),
+    ...shelves.around(x, z, REACHED, nobodyHas),
   ];
   const missing = new Map([...stocked.flatMap(({ x, z }) => around(x, z)), ...homes].map(({ id, spot }) => [id, spot.at]));
   for (const { x, y, floorY } of spots) {

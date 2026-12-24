@@ -1,4 +1,4 @@
-import { BODY_SLAB, getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
+import { BODY_SLAB, type OfficeLayout } from "@t3-office/protocol";
 import { ColliderField } from "../../colliderField.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
@@ -42,12 +42,10 @@ function summarize(findings: readonly Finding[]): string[] {
 
 export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const { grid, distance, names } = rasterizeVisible(world, layout, CELL);
-  const bounds = getOfficeExteriorBounds(layout);
   const hall = layout.hallwayRect;
+  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
   const radius = toWorldDistance(PLAYER_COLLISION_RADIUS);
-  const cols = Math.ceil(bounds.w / STEP);
-  const keyOf = (x: number, y: number) =>
-    Math.round((y - bounds.y) / STEP) * (cols + 1) + Math.round((x - bounds.x) / STEP);
+  const keyOf = (x: number, y: number) => `${Math.round((x - start.x) / STEP)}:${Math.round((y - start.y) / STEP)}`;
   const gapAt = (x: number, y: number) => distance[grid.indexAt(toWorldX(x), toWorldZ(y))]!;
   const offsetsWithin = (reach: number): number[] => {
     const span = Math.ceil(reach / grid.cell);
@@ -89,8 +87,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const cliffs: Finding[] = [];
   let highest = -Infinity;
   const spots: Spot[] = [];
-  const reached = new Set<number>();
-  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
+  const reached = new Set<string>();
   const queue = [start];
   reached.add(keyOf(start.x, start.y));
   for (const from of queue) {
