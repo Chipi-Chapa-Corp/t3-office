@@ -31,7 +31,7 @@ import {
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
-  type CatPlan,
+  type CatNews,
   type ClientMessage,
   type JanitorState,
   type OfficeLayout,
@@ -145,6 +145,7 @@ import { orderFigure } from "../lib/people/figures.ts";
 import { Gesturing } from "../lib/people/gesturing.ts";
 import { Idle } from "../lib/people/idle.ts";
 import { bearerBodyOf, gaitBodyOf } from "../lib/people/skeleton.ts";
+import { Cradling } from "../lib/people/cradling.ts";
 import { Petting } from "../lib/people/petting.ts";
 import { Standing } from "../lib/people/stance.ts";
 import { Bedtime } from "../lib/janitor/bedtime.ts";
@@ -220,7 +221,7 @@ import { FLAT, PUSHED_SPEED, type Pushed } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
-import { choosePress, chooseTag, type Offer } from "../lib/offers/offer.ts";
+import { chooseLift, choosePress, chooseTag, type Offer } from "../lib/offers/offer.ts";
 import { hintToUse } from "../lib/offers/furniture.ts";
 import { offersAround } from "../lib/offers/offers.ts";
 import { Things } from "../lib/things/things.ts";
@@ -430,8 +431,7 @@ export interface OfficeScene3DProps {
   readonly onSelectStand?: (hit: AgentStandHitData) => void;
   readonly onOpenMediaLightbox?: (items: readonly StandMediaItem[], index: number) => void;
   readonly vakhter?: VakhterStatus;
-  readonly catPlanRef: { readonly current: CatPlan | null };
-  readonly catPettersRef: { readonly current: readonly string[] };
+  readonly catNewsRef: { readonly current: CatNews | null };
   readonly send: (message: ClientMessage) => void;
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly robotCallsRef: { readonly current: readonly RobotCall[] };
@@ -465,6 +465,7 @@ interface PlayerMeshRig {
   readonly gesturing: Gesturing;
   readonly standing: Standing;
   readonly petting: Petting;
+  readonly cradling: Cradling;
   readonly seating: Seating;
   freeSides: readonly Side[];
   readonly bodyPivot: THREE.Object3D;
@@ -908,6 +909,7 @@ function createPlayerRig(
     gesturing: new Gesturing(),
     standing: new Standing(dancerFrom(randomOf(avatar.id))),
     petting: new Petting(),
+    cradling: new Cradling(),
     seating: new Seating(),
     freeSides: SIDES,
     bodyPivot: skeleton.body,
@@ -1148,7 +1150,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       get areas() {
         return new ThingAreas(layout, place);
       },
-      isBusy: Boolean(avatar?.carriedFurnitureKind || avatar?.carriedAgentZoneId || findRide()),
+      isBusy: Boolean(avatar?.carriedFurnitureKind || avatar?.carriedAgentZoneId || zaplatkaRef.current?.isCarriedBy(selfId) || findRide()),
       get colliders() {
         return [...collidersRef.current.all, ...place.parked, ...place.open.shops.venues.colliders, ...things.stage.colliders.all];
       },
@@ -1309,6 +1311,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return Math.min(seat ? distanceTo(seat) : Infinity, handle ? handle.away / WORLD_SCALE : Infinity, ...[...furnitureByIdRef.current.values()].filter((item) => !isRack(item)).map((item) => Math.hypot(item.x - self.x, item.y - self.y)));
   };
   const pressCarry = (): boolean => {
+    const lift = chooseLift(findOffers());
+    if (lift) {
+      lift();
+      return true;
+    }
     const world = getHandsWorld();
     if (!world || isAtMachine() || findRide() || !things.hands.pressCarry(world, nearestRival(world, null))) return false;
     tellWhereIAm();
@@ -1332,7 +1339,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       at: [toWorldX(self.x), toWorldZ(self.y)],
       body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, aimPaint: aimPaintRef.current, lookThrough, operate, burst: spawnInteractionBurst },
       feet: rig?.root.position ?? null,
-      hasFreeHand: rig !== undefined && rig.freeSides.length > 0,
+      freeHands: things.bearers.isRiding(selfId) ? 1 : (rig?.freeSides.length ?? 0),
       freeSeat,
       ride: findRide(),
       handsWorld,
@@ -5747,7 +5754,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.petting.step(zaplatka.isPettedBy(avatar.id) && !isSettled && !rig.standing.isActive && rig.freeSides.length > 0, dt);
           if (rig.petting.isActive) rig.petting.stepUp(spot, zaplatka.fur);
           exteriorRef.current?.cellarParty.stepUp(avatar.id, spot);
-          const faced = partner && !isSettled ? partner.root : rig.petting.isActive ? zaplatka.root : null;
+          rig.cradling.step(zaplatka.moodWith(avatar.id), dt);
+          zaplatka.notice(avatar.id, spot);
+          if (rig.cradling.isActive) rig.cradling.stepUp(spot, zaplatka.bed);
+          const faced = partner && !isSettled ? partner.root : rig.petting.isActive || (rig.cradling.isActive && rig.cradling.lifted === 0) ? zaplatka.root : null;
           const attentiveStand = Boolean(listenerTarget && seat && !townSeat);
           const { x: seatX, z: seatZ, yaw: seatYaw } = townSeat ?? { x: spot.x, z: spot.z, yaw: seatRot ?? rig.currentYaw };
           const chair = seat && seat.height !== null ? { floor: seat.floor, height: seat.height, posture: seat.posture, x: seatX, z: seatZ, yaw: seatYaw } : null;
@@ -6187,7 +6197,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.mop.root.visible = holdingMop;
 
         const isOutOfTheWay = atBoard !== null && atBoard === openBoard;
-        rig.root.visible = !isOutOfTheWay && gate.isWithYou(avatar) && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || (isCarried && !isInCabin()) || rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive || exteriorRef.current?.open.shops.venues.isBending(avatar.id) === true);
+        rig.root.visible = !isOutOfTheWay && gate.isWithYou(avatar) && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || (isCarried && !isInCabin()) || rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive || rig.cradling.isActive || exteriorRef.current?.open.shops.venues.isBending(avatar.id) === true);
 
           if (isSelf) {
             const paint = paintHeldBy(avatar.id);
@@ -6262,7 +6272,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.bodyPivot.rotation.z *= 0.82;
           }
 
-          const isBusy = rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive || shouting || inhaling || heldDrink || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
+          const isBusy = rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive || rig.cradling.isActive || shouting || inhaling || heldDrink || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
           const isAtEase = usesLegs && !moving && !isBusy && !isWithin;
           const isFree = usesLegs && !moving && sittingId === null && !rig.gesturing.isActive && !rig.standing.isActive && boardFacing === null && !holdingMop && !things.bearers.isOccupied(avatar.id);
           standers.push({ id: avatar.id, x: rig.root.position.x, z: rig.root.position.z, isFree, voice: rig.person.voice });
@@ -6294,6 +6304,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.freeSides = SIDES.filter((side) => things.bearers.isHandFree(avatar.id, side) && !(side < 0 ? heldDrink : inhaling));
           rig.standing.pose(rig.bearer, rig.freeSides, view);
           rig.petting.pose(rig.bearer, rig.freeSides, zaplatka.fur);
+          rig.cradling.pose(rig.bearer, zaplatka.bed);
+          if (rig.cradling.isActive) rig.freeSides = [];
           const impact = rig.gesturing.reach(rig.bearer, rig.freeSides, partner, view);
           if (impact) {
             const isHeard = impact.kind !== "palms" || avatar.id < partnerId!;
@@ -6302,7 +6314,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
-        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive, around: () => ({ walls: sittingId ? [] : [...collidersRef.current.around(rigLayoutX, rigLayoutY), ...elbowsAround({ id: avatar.id, at: rig.root.position }, company, rise)], rise }) });
+        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive || rig.cradling.isActive, around: () => ({ walls: sittingId ? [] : [...collidersRef.current.around(rigLayoutX, rigLayoutY), ...elbowsAround({ id: avatar.id, at: rig.root.position }, company, rise)], rise }) });
           if (townSeat) motoringRef.current?.sit(townSeat.id, rig.person.skeleton, rig.bearer);
           exteriorRef.current?.cellarParty.reach(avatar.id, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
@@ -6385,10 +6397,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (world) mailCornerRef.current?.live(world.vakhterBooth, getMailEyes(), nightFactor, dt);
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.open.live(dt)) shadowCasterMoved = true;
-      const catPlan = propsRef.current.catPlanRef.current;
+      const catNews = propsRef.current.catNewsRef.current;
+      const catCarrier = catNews?.carrier && playerRigsRef.current.get(catNews.carrier.id);
       const catBelow = gate.living?.cat;
       if (catBelow) zaplatka.appear(catBelow);
-      else if (catPlan && zaplatka.follow(catPlan, propsRef.current.catPettersRef.current, Date.now() + (propsRef.current.serverClockOffsetMs ?? 0))) shadowCasterMoved = true;
+      else if (catNews && zaplatka.follow(catNews, catCarrier && catCarrier.cradling.isActive ? catCarrier.cradling : null, Date.now() + (propsRef.current.serverClockOffsetMs ?? 0))) shadowCasterMoved = true;
       const balloon = exteriorRef.current?.balloon;
       if (balloon?.live() && isInShadowBounds(...balloon.spot)) shadowCasterMoved = true;
       if (balloon?.takeRoar()) soundEngine.at({ x: balloon.spot[0], z: balloon.spot[1] }, HEARD_FROM.burner).play(BURNER);
