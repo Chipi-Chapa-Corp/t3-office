@@ -1,7 +1,7 @@
 import { GROUND_Y, LANE_Y, ROAD_Y } from "../world/levels.ts";
 
 const PAVED = { grip: 1, drag: 0 } as const;
-const LAWN = { grip: 0.62, drag: 1.4 } as const;
+const LAWN = { grip: 0.62, drag: 0.8 } as const;
 const WET = 0.36;
 const SHRUB = 9;
 const SLACK = 0.02;

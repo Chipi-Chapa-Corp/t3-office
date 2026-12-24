@@ -2,6 +2,7 @@ import { type Collider, createCollider, type DriveThing, type ThingRequest, WORL
 import { describe, expect, it } from "vitest";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { ThingAreas } from "../things/areas.ts";
+import { ROAD_Y } from "../world/levels.ts";
 import { OfficePlan } from "../world/officePlan.ts";
 import { planPlace } from "../world/place.ts";
 import type { MotorHome } from "./models.ts";
@@ -12,7 +13,7 @@ const FRAME = 1000 / 60;
 const DELAY = 150;
 const layout = createMap(3, 3);
 const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
-const HOMES: readonly MotorHome[] = [0, 9].map((along, i) => ({ id: `motor:spider-${i}`, model: "spider", x: -60 + along, z: 300, yaw: Math.PI / 2, paint: 0xffffff }));
+const HOMES: readonly MotorHome[] = [0, 9].map((aside, i) => ({ id: `motor:spider-${i}`, model: "spider", x: -60, z: 300 + aside, yaw: Math.PI / 2, paint: 0xffffff }));
 const place: MotorWorld["place"] = { traffic: [], thicknessAt: () => 0, office: new OfficePlan(layout) };
 const nobody = () => false;
 
@@ -53,7 +54,7 @@ function meet(ids: readonly string[], solids: readonly Collider[] = []) {
       for (const { deliver } of post.filter(({ at }) => at <= now && at > now - FRAME)) deliver();
       const seated = players.flatMap(({ seat }) => seat ?? []);
       for (const player of players) {
-        player.motors.step({ now, dt: FRAME / 1000, selfId: player.id, seat: player.seat, seated, layout, place, areas, homes: HOMES, dark: 0, rain: 0, heightAt: () => 0, solidsNear: () => solids });
+        player.motors.step({ now, dt: FRAME / 1000, selfId: player.id, seat: player.seat, seated, layout, place, areas, homes: HOMES, dark: 0, rain: 0, heightAt: () => ROAD_Y, solidsNear: () => solids });
         if (player.seat && player.motors.isOver(player.seat)) player.seat = null;
       }
     }
@@ -78,7 +79,7 @@ describe("a car that people share", () => {
     const { players: [ann] } = meet(["ann"]);
     const [wheel, right] = carOf(ann!).model.places.map((each) => ann!.motors.seatNear(carOf(ann!).beside(each), nobody));
     expect([wheel!.posture.verb, right!.posture.verb]).toEqual(["Drive", "Get in"]);
-    expect(ann!.motors.seatNear([-60, 306], nobody)).toBeNull();
+    expect(ann!.motors.seatNear([-60, 305], nobody)).toBeNull();
   });
 
   it("goes where its driver drives it, for the driver and for a friend in the next seat, and stays where it was left", () => {

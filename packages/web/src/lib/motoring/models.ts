@@ -55,13 +55,15 @@ export const DIAL_SWEEP = 4.4;
 export const DIAL_TILT = 0.3 - Math.PI / 2;
 export const HELM_PER_STEER = 4.2;
 const SPARE_SCALE = 1.15;
-const LOW_SEAT = { back: -0.3, thigh: -1.72, shin: -0.98, arm: -0.35, elbow: -0.8 } as const;
+const LOW_SEAT = { feet: "free", back: -0.3, thigh: -1.72, shin: -0.98, arm: -0.35, elbow: -0.8 } as const;
 
 function wheeled(wheels: Undercarriage, handling: Omit<Handling, "wheelBase" | "track">): Pick<Model, "wheels" | "handling"> {
   return { wheels, handling: { ...handling, wheelBase: wheels.front.at - wheels.rear.at, track: wheels.front.track * 2 } };
 }
 
-export const MODELS = {
+export type ModelName = "spider";
+
+export const MODELS: Readonly<Record<ModelName, Model>> = {
   spider: {
     ...wheeled(
       { style: "steel", radius: 0.31, width: 0.19, front: { at: 1.2, track: 0.66 }, rear: { at: -1.14, track: 0.67 } },
@@ -80,9 +82,7 @@ export const MODELS = {
     voice: { idle: 850, redline: 6400, gears: [7.5, 12.5, 18, 26], cylinders: 4, horn: [392, 494] },
     paints: [0xb8322c, 0xf0e4cb, 0x2f5d74, 0x3f6b52],
   },
-} as const satisfies Readonly<Record<string, Model>>;
-
-export type ModelName = keyof typeof MODELS;
+};
 
 export interface MotorHome {
   readonly id: string;

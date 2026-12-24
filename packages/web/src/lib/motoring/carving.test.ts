@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { KIT_UNIT } from "../world/kitFormat.ts";
+import { carveMotors } from "./carving.ts";
+import { MODELS, type ModelName } from "./models.ts";
+import { PARTS } from "./parts.ts";
+
+const MIRRORS = 0.16;
+const SHADED_CORNERS = 30_000;
+const kit = carveMotors();
+const partOf = (name: string) => kit.models.find((model) => model.name === name)!;
+
+describe.each(Object.keys(MODELS) as ModelName[])("the carved %s", (name) => {
+  const { handling, places } = MODELS[name];
+
+  it.each([name, name + PARTS.far])("%s is as large as the box that bumps into things", (part) => {
+    const { low, high } = partOf(part);
+    const [halfWidth, front, back] = [high[0] * KIT_UNIT, high[2] * KIT_UNIT, -low[2] * KIT_UNIT];
+    expect(halfWidth).toBeGreaterThan(handling.halfWidth - 0.06);
+    expect(halfWidth).toBeLessThan(handling.halfWidth + MIRRORS);
+    for (const end of [front, back]) expect(Math.abs(end - handling.halfLength)).toBeLessThan(0.09);
+  });
+
+  it("has every seat inside its body and a door beside it", () => {
+    for (const { side, ahead, door } of places) {
+      expect(Math.sign(side)).toBe(door);
+      expect(Math.abs(side)).toBeLessThan(handling.halfWidth - 0.2);
+      expect(Math.abs(ahead)).toBeLessThan(handling.halfLength);
+    }
+  });
+});
+
+it("all cars together stay within the budget of one venue", () => {
+  expect(kit.position.length / 4).toBeLessThan(SHADED_CORNERS);
+});
