@@ -1,11 +1,17 @@
-import { pose } from "../../world/seatPoses.ts";
+import { pose, UPRIGHT } from "../../world/seatPoses.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Furnishing, Venue } from "../venue.ts";
 import { HANDS, Laundering } from "./laundering.ts";
 import { furnish, heldPiece, lights, moving } from "./room.ts";
-import { BENCH_TOP, PORTHOLES, STAND } from "./sizes.ts";
+import { BAR, BENCH_TOP, INSIDE, PORTHOLES, STAND } from "./sizes.ts";
 
 const NOWHERE: Vec = [0, 0, 0];
+const A_ROW = 4;
+const FROM_THE_EDGE = 0.16;
+const STAGGER = 0.25;
+
+const onTier = (tier: number) =>
+  Array.from({ length: A_ROW }, (_, i) => pose([(i - (A_ROW - 1) / 2 + (tier % 2 ? STAGGER : -STAGGER)) * (STAND.length / A_ROW), STAND.rise * (tier + 1), -STAND.tread * tier - FROM_THE_EDGE], 0, UPRIGHT, STAND.rise * tier));
 
 export default {
   furnish({ doorX }): Furnishing {
@@ -17,11 +23,11 @@ export default {
       },
       panes: [],
       seats: {
-        grandstand: Array.from({ length: STAND.tiers * 4 }, (_, i) => pose([((i % 4) - 1.5) * (STAND.length / 4), STAND.rise * (Math.floor(i / 4) + 1), -STAND.tread * (Math.floor(i / 4) + 0.35)])),
-        wash_bench: [-0.8, 0, 0.8].map((along) => pose([along, BENCH_TOP, 0])),
+        grandstand: Array.from({ length: STAND.tiers }, (_, tier) => onTier(tier)).flat(),
+        wash_bench: [-0.35, 0.4].map((along) => pose([along, BENCH_TOP, 0])),
       },
       keys: {},
-      keeper: null,
+      keeper: { at: [BAR.x, 0, -(INSIDE.back - BAR.out / 2)], turn: 0 },
       lights: lights(0),
     };
   },

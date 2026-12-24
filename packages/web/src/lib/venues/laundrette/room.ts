@@ -45,7 +45,7 @@ export function furnish(doorX: number): Piece[] {
   const middle = (ROOM.front + INSIDE.back) / 2;
   const washersInto = WASHERS.from + (WASHERS.columns * WASHERS.w) / 2;
   const tone = (i: number) => DYES[i]!;
-  const cushions = [[0, -1.7, CORAL], [0, 0.35, SAGE], [1, -0.6, 0xf1d9a8], [1, 1.6, CORAL], [2, -1.5, SAGE], [2, 0.2, 0xf1d9a8], [2, 1.75, SAGE]] as const;
+  const cushions = [[0, -0.92, CORAL], [0, 0.31, SAGE], [1, -0.31, 0xf1d9a8], [1, 0.92, CORAL], [2, -0.92, SAGE], [2, 0.31, 0xf1d9a8], [2, 1.53, SAGE]] as const;
   const socks = [1, 6, 7, 5, 3, 8, 4] as const;
   const [bar, table, trolley, bench] = [INSIDE.back - BAR.out, { x: tableAt(doorX), into: TABLE.into }, TROLLEY, REST];
   const [basketX, fernX] = freeAtTheWindow(doorX) as [number, number];
@@ -145,7 +145,8 @@ export function drumPieces(k: number, wash: Wash | null, seconds: number, load: 
 
 export function heldPiece(held: Held | null, at: Vec, turn: number): Piece {
   if (held?.kind === "soap") return { asset: "soap_scoop", at, turn, tint: POWDERS[held.powder]! };
-  return { asset: held?.kind === "wash" ? "wash_lump" : "wash_twist", at, turn, tint: held ? (held.kind === "wash" ? held.color : DYES[held.dye]!) : 0xffffff, scale: held ? [1, 1, 1] : [0, 0, 0] };
+  if (!held) return { asset: "soap_scoop", at, turn, scale: [0, 0, 0] };
+  return { asset: held.kind === "wash" ? "wash_lump" : "wash_twist", at, turn, tint: held.kind === "wash" ? held.color : DYES[held.dye]!, scale: [1, 1, 1] };
 }
 
 export function alwaysMoving(seconds: number, run: number, guests: readonly Vec[], hungUp: readonly number[] = []): Record<string, Piece> {

@@ -73,9 +73,10 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
     expect(pools.filter((pool) => !lamps.some(({ x, z }) => x === pool.x && z === pool.z))).toEqual([]);
   });
 
-  it("has a shop of every trade", () => {
-    const inTown = place.shops.list.filter(({ x, z }) => inQuad(place.plan.walkable, x, z));
-    expect(new Set(inTown.map(({ trade }) => trade))).toEqual(new Set(SIGNS.filter((trade) => !venueOf(trade)?.hall)));
+  it("has a shop of every trade, in the old town or in a quarter", () => {
+    const inTown = new Set(place.shops.list.filter(({ x, z }) => inQuad(place.plan.walkable, x, z)).map(({ trade }) => trade));
+    const inQuarters = new Set(skyline.filter((building) => !place.plan.buildings.includes(building)).map(({ trade }) => trade));
+    expect(SIGNS.filter((trade) => !venueOf(trade)?.hall && !inTown.has(trade) && !inQuarters.has(trade))).toEqual([]);
   });
 
   it("has no shop the edge of the town cuts through", () => {

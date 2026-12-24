@@ -23,7 +23,7 @@ const AROUND = 32;
 const PLEATS = 8;
 const cut = (rings: readonly (readonly [z: number, halfWidth: number, halfDepth: number, pleat?: number])[]): readonly Ring[] => rings.map(([z, halfWidth, halfDepth, pleat = 0]) => ({ z, halfWidth, halfDepth, pleat }));
 const TEE = cut([[0, 0.074, 0.046], [-0.014, 0.112, 0.053], [-0.04, 0.17, 0.061], [-0.08, 0.186, 0.068], [-0.2, 0.182, 0.081], [-0.32, 0.178, 0.081, 0.002], [-0.46, 0.18, 0.082, 0.006], [-0.585, 0.19, 0.086, 0.01], [-0.62, 0.194, 0.088, 0.011]]);
-const DRESS = cut([[0, 0.092, 0.045], [-0.02, 0.13, 0.054], [-0.09, 0.15, 0.069], [-0.22, 0.136, 0.07], [-0.36, 0.105, 0.062], [-0.4, 0.112, 0.065, 0.004], [-0.5, 0.15, 0.077, 0.014], [-0.7, 0.208, 0.1, 0.022], [-0.88, 0.256, 0.114, 0.028], [-0.925, 0.27, 0.118, 0.029], [-0.96, 0.28, 0.12, 0.03]]);
+const DRESS = cut([[0, 0.092, 0.045], [-0.02, 0.13, 0.054], [-0.09, 0.15, 0.069], [-0.22, 0.136, 0.07], [-0.36, 0.105, 0.062], [-0.4, 0.112, 0.065, 0.004], [-0.5, 0.15, 0.077, 0.014], [-0.7, 0.2, 0.094, 0.02], [-0.88, 0.24, 0.104, 0.025], [-0.925, 0.25, 0.107, 0.026], [-0.96, 0.257, 0.109, 0.027]]);
 const COAT = cut([[0, 0.088, 0.058], [-0.014, 0.13, 0.066], [-0.045, 0.195, 0.076], [-0.12, 0.2, 0.086], [-0.3, 0.19, 0.09], [-0.44, 0.188, 0.092, 0.002], [-0.6, 0.21, 0.1, 0.006], [-0.78, 0.232, 0.105, 0.01], [-0.905, 0.246, 0.109, 0.013], [-0.94, 0.25, 0.11, 0.014]]);
 
 function crumple(a: Carver, size: number, stretch: Vec, at: Vec): void {
@@ -128,7 +128,7 @@ export const CLOTH = {
         return [x, y + Math.cos(angle) * reach, z + Math.sin(angle) * reach];
       });
     });
-    a.sheet(rows.toReversed(), null, (row, column) => ({ color: Math.cos(lobes * ((column + 0.5) / around) * TAU + (1 - (row + 0.5) / steps) * 11) < -0.35 ? FOLD : WHITE, code: PAINT_CODE }), 60);
+    a.sheet(rows, null, (row, column) => ({ color: Math.cos(lobes * ((column + 0.5) / around) * TAU + ((row + 0.5) / steps) * 11) < -0.35 ? FOLD : WHITE, code: PAINT_CODE }), 60);
     return a;
   },
   hung_tee: () => {
