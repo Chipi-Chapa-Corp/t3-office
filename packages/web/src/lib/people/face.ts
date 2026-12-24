@@ -20,7 +20,8 @@ const SKULL = profile([
 ]);
 
 const HEAD = rigid("head");
-const FACE_LIGHT = 0xb9785a;
+const FACE_LIGHT = 0xc9977a;
+const LIP_LIGHT = 0xd08c7e;
 
 function depthOf(skin: number): number {
   const light = ((skin >> 16) * 0.3 + ((skin >> 8) & 255) * 0.59 + (skin & 255) * 0.11) / 255;
@@ -194,7 +195,7 @@ export function makeHead(form: Form, body: Body): void {
   const depth = depthOf(look.skin);
   const lit = (share: number) => blend(look.skin, FACE_LIGHT, share * depth);
   const faceLight = (column: number) => Math.max(0, Math.cos((column / 28) * Math.PI * 2)) ** 2;
-  form.sheet({ ...skin, rings: [collapse(skull[0]!), ...skull, collapse(skull.at(-1)!)], color: (_ring, column) => lit(0.34 * faceLight(column)) });
+  form.sheet({ ...skin, rings: [collapse(skull[0]!), ...skull, collapse(skull.at(-1)!)], color: (_ring, column) => lit(0.42 * faceLight(column)) });
   form.sheet({
     ...skin,
     bind: torsoBind,
@@ -202,7 +203,7 @@ export function makeHead(form: Form, body: Body): void {
       turns(16).map((turn): Vec => [Math.sin(turn) * r * body.limbs ** 0.5, height, Math.cos(turn) * r * body.limbs ** 0.5 - 0.01]),
     ),
   });
-  makeNose(form, look, { ...skin, color: blend(lit(0.62), flush, 0.35 * (1 - depth)) });
+  makeNose(form, look, { ...skin, color: blend(lit(0.6), flush, 0.35 * (1 - depth)) });
   for (const side of SIDES) {
     makeEye(form, side, look);
     spot(form, side * 0.066, 0.074, [0.0155, 0.0088], 0.0006, { ...skin, color: flush }, 0, 12);
@@ -218,7 +219,7 @@ export function makeHead(form: Form, body: Body): void {
   const smile = ([[-0.026, 0.056], [-0.016, 0.0495], [-0.004, 0.047], [0.009, 0.0475], [0.019, 0.0515], [0.027, 0.058]] as const).map(
     ([x, height]): [number, number] => [x, height - 0.006],
   );
-  stroke(form, smile, 0.0027, 0.003, { color: blend(blend(look.skin, 0x5c1f1c, 0.68), 0xc06a5c, depth * 0.85), bind: HEAD });
+  stroke(form, smile, 0.0027, 0.003, { color: blend(blend(look.skin, 0x5c1f1c, 0.68), LIP_LIGHT, depth * 0.9), fabric: "skin", bind: HEAD });
   spot(form, 0.001, 0.046, [0.0235, 0.014], 0.0075, { color: 0x7e3732, bind: rigid("mouth") });
   spot(form, 0, 0.04, [0.011, 0.005], 0.0095, { color: 0xd9796f, bind: rigid("mouth") }, 0, 10);
   makeBeard(form, look);
