@@ -225,7 +225,7 @@ export class Traffic {
         const { x, z, yaw, pitch, steer, travelled, braking, speed, signal } = vehicle;
         const lights = LIGHTS.on + (isHeld(braking, speed) ? LIGHTS.brake : 0) + (signal && isBlinkOn ? LIGHTS[signal] : 0);
         const moved: Spot = wasAway ? UNMOVED : [x - ride.x, z - ride.z];
-        Object.assign(ride, { x, z, yaw, speed, moved, pitch, steer, travelled, lights } satisfies Partial<Ride>);
+        Object.assign(ride, { x, z, yaw, speed, moved, pitch, steer, travelled, lights } satisfies Partial<Vehicle>);
       });
     }
   }

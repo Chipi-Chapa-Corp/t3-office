@@ -751,7 +751,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     y: z.number(),
     facing: FacingSchema,
     elev: z.number().min(0).max(12).optional(),
-    perch: PerchSchema.nullable().default(null),
+    perch: PerchSchema.nullable().optional(),
   }),
   z.object({
     type: z.literal("smoke_state"),
