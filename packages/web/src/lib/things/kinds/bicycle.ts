@@ -23,7 +23,8 @@ const CRANK_LENGTH = 0.165;
 const HEAD_LOW = [0.43, 0.62] as const;
 const HEAD_HIGH = [0.37, 0.8] as const;
 const CLUSTER = [-0.235, 0.76] as const;
-const PEDAL_SPREAD = 0.137;
+const PEDAL_SPREAD = 0.125;
+const FEET_SPREAD = 0.137;
 const FALLEN_STEER = 0.3;
 const SPUN = 26;
 const SPINS_DOWN = 1.7;
@@ -193,7 +194,7 @@ export const bicycle: ThingSpec = {
     type: "ride",
     start: "Ride",
     stop: "Get off",
-    seat: { hip: [-0.27, 0.985], grips: [0.21, 1.042, 0.27], steering: [HEAD_LOW, HEAD_HIGH], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
+    seat: { hip: [-0.27, 0.985], grips: [0.21, 1.042, 0.27], steering: [HEAD_LOW, HEAD_HIGH], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, feetSpread: FEET_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
     signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.playBicycleBell(loudness) },
   },
 };

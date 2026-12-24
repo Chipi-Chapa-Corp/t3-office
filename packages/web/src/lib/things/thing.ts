@@ -77,7 +77,7 @@ export interface Seat {
   readonly lamp: Vec;
   readonly crank: readonly [number, number];
   readonly crankLength: number;
-  readonly pedalSpread: number;
+  readonly feetSpread: number;
   readonly wheelBase: number;
   readonly metresPerPedalTurn: number;
 }

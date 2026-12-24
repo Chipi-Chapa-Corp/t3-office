@@ -73,7 +73,7 @@ export class Cyclist implements Rider {
   pose(): void {
     const { gait, legs, arms, scale } = this.#body;
     const { root, bodyPivot, spine, neck, head } = gait;
-    const { hip, grips, steering: [low, high], crank, crankLength, pedalSpread } = this.#seat;
+    const { hip, grips, steering: [low, high], crank, crankLength, feetSpread } = this.#seat;
     const hipHeight = legs[0].hip.position.y;
     turn.set(this.#slope, this.#yaw, -this.#lean);
     bodyPivot.quaternion.setFromEuler(turn);
@@ -88,7 +88,7 @@ export class Cyclist implements Rider {
       const [sin, cos] = [Math.sin(toes), Math.cos(toes)];
       const sole = leg.soleHeight * scale + PEDAL_HALF;
       fromBicycle(
-        side * pedalSpread,
+        side * feetSpread,
         crank[1] + side * Math.cos(angle) * crankLength + sole * cos + BALL_OF_FOOT * sin,
         crank[0] + side * Math.sin(angle) * crankLength + sole * sin - BALL_OF_FOOT * cos,
       );
