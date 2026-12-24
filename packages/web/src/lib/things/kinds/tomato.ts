@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.046;
@@ -7,7 +8,7 @@ const LEFT_AFTER = [1, 0.8, 0.55, 0] as const;
 const BITES = LEFT_AFTER.length - 1;
 const TAKEN_AT = 0.4;
 const rest = { roll: 0, lift: RADIUS * 0.9, motion: AT_REST };
-const palm = [0, -0.032, -0.015] as const;
+const palm = clasp([0, 0, 0], RADIUS, [-0.5, -0.75, -0.45]);
 const shrunk = LEFT_AFTER.map((share) => (share === 0 ? null : new THREE.Matrix4().makeScale(share, share, share)));
 
 export const tomato: ThingSpec = {

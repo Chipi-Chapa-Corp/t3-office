@@ -3,7 +3,7 @@ import type { ParticlePool3D } from "../../particlePool3d.ts";
 
 const REACH = 1.25;
 const DRIES_IN = 32;
-const RAIN = { soaksIn: 22, most: 0.75 } as const;
+const RAIN = { soaksIn: 12, most: 0.75 } as const;
 const DRIPS = { perSecond: 9, whileOver: 0.3, seconds: 0.45 } as const;
 const TONE = 0xbfe6fb;
 
