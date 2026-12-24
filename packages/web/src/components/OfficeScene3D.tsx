@@ -7011,6 +7011,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const jRig = createPlayerRig(jAvatar, false, shadowTexRef.current);
             const janitorCap = cloneModel("janitor/janitor_cap");
             if (janitorCap) {
+              jRig.headPivot.getObjectByName("HairTop")?.removeFromParent();
               jRig.headPivot.add(janitorCap);
             }
             jRig.selfRing.visible = false;

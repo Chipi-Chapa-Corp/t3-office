@@ -14,6 +14,7 @@ from mathutils import Matrix, Vector
 ROOT = Path(__file__).resolve().parents[1] / "packages/web/public/models"
 PREVIEW = Path("/tmp/janitor-models-preview")
 SIGNS = (-1, 1)
+HEAD_FIT = 1.07
 X, Y, Z = (Vector(axis) for axis in Matrix.Identity(3))
 PALETTE = {
     "Walnut": ("874e30", "grain", .42),
@@ -606,7 +607,7 @@ def mannequin():
     pivot = bpy.data.objects["HeadPivot"]
     assert head.parent == pivot
     for obj in list(bpy.data.objects):
-        if obj != pivot and obj not in pivot.children:
+        if obj not in (pivot, head):
             bpy.data.objects.remove(obj, do_unlink=True)
     pivot.location = (0, 0, 0)
     bpy.context.view_layer.update()
@@ -614,13 +615,7 @@ def mannequin():
 
 
 def cap(f):
-    head = mannequin()
-    hair = {i for face in head.data.polygons if head.data.materials[face.material_index].name == "HairMat"
-            for i in face.vertices}
-    points = np.array([head.data.vertices[i].co[:] for i in sorted(hair)])
-    print("Hair in pivot space", points.min(0), points.max(0))
-    apex = points[:, 2].max() + .011
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    apex = .306
     profile = [(.177, .116, .125), (.185, .117, .126), (.203, .117, .127),
                (.224, .114, .123), (.244, .107, .116), (.263, .095, .103),
                (.281, .076, .083), (.294, .052, .057), (.301, .027, .03), (apex, .008, .009)]
@@ -685,6 +680,7 @@ def cap(f):
     f.tube("Brass", [(-.022, .125, .171), (.005, .127, .171), (.005, .127, .194),
                      (-.022, .125, .194)], .002, 6, True)
     f.bar("Brass", (-.009, .127, .171), (-.009, .127, .194), .0018)
+    f.vertices = [(x*HEAD_FIT, y*HEAD_FIT, z) for x, y, z in f.vertices]
 
 
 ASSETS = {"bed": bed, "nightstand": nightstand, "supply_shelf": shelf,
