@@ -9,7 +9,7 @@ export const CRAWLWAY = { halfWidth: 0.55, length: 1.3 } as const;
 export const PASSAGE = { halfWidth: 0.6, steps: 3, riser: 0.2, tread: 0.27 } as const;
 const FIRST = { halfWidth: 1.45, length: 2.6, height: 2.3 } as const;
 const GROWS = { halfWidth: 0.24, length: 0.28, height: 0.26 } as const;
-export const NICHE = { up: 0.98, tall: 0.62, deep: 0.4 } as const;
+export const NICHE = { up: 1.04, tall: 0.5, deep: 0.4 } as const;
 const ROOF = 0.86;
 
 export interface Chamber {

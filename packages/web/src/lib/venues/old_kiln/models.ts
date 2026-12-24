@@ -13,25 +13,44 @@ const COURSES = 34;
 const RIBS = 6;
 const OVERLAP = 1.04;
 const [FRESH, ANCIENT] = [0x9c5a42, 0x54423b] as const;
-const [ASH, GLASS, THICK_GLASS, SOOT, SAND, STONE] = [0xa99f88, 0x5d7350, 0x38503f, 0x1d1715, 0x85745e, 0x8a7966] as const;
+const [HONEY, ASH, GLASS, THICK_GLASS, SOOT, SAND, STONE] = [0x8a6a35, 0xa99f88, 0x5d7350, 0x38503f, 0x1d1715, 0x85745e, 0x8a7966] as const;
 const DOORWAY: Vault = { halfWidth: PASSAGE.halfWidth, height: 1.98 };
-const EMBER = 0xd8480c;
+const [EMBER, PALE] = [0xa82a04, 0xa9805f] as const;
 
-type SkinAt = (brick: number, along: number, height: number) => Skin;
+const [PICKED, TONES] = [0.3, [SOOT, ASH, 0xb0603f, 0x6d3b30]] as const;
+const GLAZE = { every: 0.075, across: 14, thick: 0.022, lip: 0.05 } as const;
+
+type SkinAt = (brick: number, height: number) => Skin;
 
 function brickSkin(a: Carver, age: number): SkinAt {
-  const [phase, bricks] = [a.random() * 9, new Map<number, number>()];
-  const toneOf = (brick: number) => {
-    if (!bricks.has(brick)) bricks.set(brick, a.random());
-    return bricks.get(brick)!;
+  const [fired, picked] = [blend(FRESH, ANCIENT, age * 0.8), new Map<number, number>()];
+  return (brick, height) => {
+    if (!picked.has(brick)) picked.set(brick, a.random() < PICKED ? blend(fired, TONES[Math.floor(a.random() * TONES.length)]!, 0.2) : fired);
+    const smoked = Math.round(height * 8) / 8;
+    return { color: blend(blend(picked.get(brick)!, SOOT, smoked ** 3 * 0.6), ASH, (1 - smoked) ** 5 * 0.4) };
   };
-  return (brick, along, height) => {
-    const tone = toneOf(brick);
-    const clay = blend(blend(FRESH, ANCIENT, age * 0.8), tone < 0.5 ? SOOT : ASH, Math.abs(tone - 0.5) * 0.34);
-    const hangs = 1.02 - age * 0.62 + 0.13 * Math.sin(along * 2.3 + phase) + 0.09 * Math.sin(along * 6.1 + phase * 2);
-    if (height > hangs) return { color: blend(GLASS, THICK_GLASS, Math.min(1, (height - hangs) * 2.2) * 0.8 + tone * 0.2), code: LACQUER_CODE };
-    return { color: blend(blend(clay, SOOT, height ** 3 * 0.55), ASH, (1 - height) ** 5 * 0.4) };
+}
+
+function pourGlaze(a: Carver, vault: Vault, length: number, age: number): void {
+  const [columns, phases] = [Math.round(length / GLAZE.every), SIDES.map(() => a.random() * 9)];
+  const edgeAt = (along: number, phase: number) => {
+    const runs = Math.max(0, Math.sin(along * 7.3 + phase) * Math.sin(along * 3.1 + phase * 2)) ** 2;
+    return 0.97 - age * 0.38 + 0.03 * Math.sin(along * 1.9 + phase) - runs * (0.1 + age * 0.3);
   };
+  const shareAt = (height: number) => Math.asin(Math.min(1, height)) / Math.PI;
+  const rows = Array.from({ length: columns + 1 }, (_, column) => {
+    const along = (column / columns) * length;
+    const [from, to] = [shareAt(edgeAt(along, phases[0]!)), 1 - shareAt(edgeAt(along, phases[1]!))];
+    return Array.from({ length: GLAZE.across + 1 }, (__, i): Vec => {
+      const isEdge = i === 0 || i === GLAZE.across;
+      const inner = (i - 1) / (GLAZE.across - 2);
+      const [x, z] = archAt(vault, isEdge ? (i === 0 ? from : to) : mix(from, to, inner));
+      const swells = isEdge ? 1.004 : 1 - GLAZE.thick * (i === 1 || i === GLAZE.across - 1 ? 1.5 : 1);
+      return [x * swells, along - length / 2, z * swells - (isEdge ? GLAZE.lip : 0)];
+    });
+  });
+  const [thin, thick] = [blend(HONEY, GLASS, 0.3 + age * 0.7), blend(GLASS, THICK_GLASS, 0.3 + age * 0.7)];
+  a.sheet(rows, [0, 0, vault.height * 3], (_, i) => ({ color: i < 2 || i > GLAZE.across - 3 ? thick : thin, code: LACQUER_CODE }), 70);
 }
 
 function lineTunnel(a: Carver, vault: Vault, length: number, floor: number, age: number): void {
@@ -43,7 +62,7 @@ function lineTunnel(a: Carver, vault: Vault, length: number, floor: number, age:
   }));
   a.sheet(rows, [0, 0, floor + vault.height * 3], (bay, course) => {
     const brick = Math.floor((bay + (course % 2)) / 2) * COURSES + course;
-    return skin(brick, (bay / bays) * length, Math.sin((Math.PI * (course + 0.5)) / COURSES));
+    return skin(brick, Math.sin((Math.PI * (course + 0.5)) / COURSES));
   }, 14);
 }
 
@@ -56,9 +75,9 @@ function closeEnd(a: Carver, vault: Vault, y: number, age: number, isOpen: boole
     return [mix(x0, x1, rib / RIBS), y, mix(z0, z1, rib / RIBS) - 0.02];
   }));
   a.sheet(rows, [0, y * 3, 1], (rib, course) => {
-    const [x, z] = archAt(outer, (course + 0.5) / COURSES);
+    const [, z] = archAt(outer, (course + 0.5) / COURSES);
     const share = (rib + 0.5) / RIBS;
-    return skin(rib * COURSES + Math.floor((course + (rib % 2)) / 2), x * share, Math.min(1, (mix(isOpen ? DOORWAY.height * 0.8 : 0, z, share) / vault.height) * 0.95));
+    return skin(rib * COURSES + Math.floor((course + (rib % 2)) / 2), Math.min(1, (mix(isOpen ? DOORWAY.height * 0.8 : 0, z, share) / vault.height) * 0.95));
   }, 14);
 }
 
@@ -68,27 +87,37 @@ function paveFloor(a: Carver, halfWidth: number, length: number, z: number, age:
   a.sheet(rows, [0, 0, z - 1], () => ({ color: blend(blend(SAND, ANCIENT, age * 0.5), ASH, a.random() * 0.45) }));
 }
 
-function setNiche(a: Carver, chamber: Chamber, side: number, isEmpty: boolean): void {
+function setNiche(a: Carver, chamber: Chamber, side: number, age: number, isEmpty: boolean): void {
   const up = NICHE.up;
   const x = chamber.niche[0] - KILN_AT[0];
   const back = x + side * (NICHE.deep / 2);
-  a.box([NICHE.deep + 0.1, 0.72, 0.08], [x + side * 0.03, 0, up - 0.04], STONE, 0.016);
-  a.box([NICHE.deep - 0.06, 0.4, up - 0.08], [x + side * 0.08, 0, (up - 0.08) / 2], blend(STONE, SOOT, 0.25), 0.03, { taper: 0.82 });
-  for (const y of SIDES) a.box([NICHE.deep - 0.04, 0.07, NICHE.tall], [x + side * 0.03, y * 0.31, up + NICHE.tall / 2], blend(STONE, ASH, a.random() * 0.3), 0.012);
-  a.box([NICHE.deep + 0.12, 0.78, 0.09], [x + side * 0.02, 0, up + NICHE.tall + 0.045], STONE, 0.02);
-  a.box([NICHE.deep - 0.02, 0.5, 0.07], [x + side * 0.03, 0, up + NICHE.tall + 0.12], blend(STONE, ASH, 0.3), 0.02);
-  a.box([0.03, 0.56, NICHE.tall], [back - side * 0.015, 0, up + NICHE.tall / 2], isEmpty ? SOOT : blend(STONE, SOOT, 0.55));
+  const stone = blend(STONE, ANCIENT, age * 0.45);
+  const settled = () => (a.random() - 0.5) * 0.09 * age;
+  a.box([NICHE.deep + 0.1, 0.72, 0.08], [x + side * 0.03, 0, up - 0.04], stone, 0.016);
+  a.box([NICHE.deep - 0.06, 0.4, up - 0.08], [x + side * 0.08, 0, (up - 0.08) / 2], blend(stone, SOOT, 0.25), 0.03, { taper: 0.82 });
+  for (const y of SIDES) a.box([NICHE.deep - 0.04, 0.07 + age * 0.03, NICHE.tall], [x + side * 0.03, y * 0.31, up + NICHE.tall / 2], blend(stone, ASH, a.random() * 0.3), 0.012, { turn: [settled(), 0, settled()] });
+  a.box([NICHE.deep + 0.12, 0.78, 0.09 + age * 0.05], [x + side * 0.02, 0, up + NICHE.tall + 0.045], stone, 0.02, { turn: [settled(), 0, settled()] });
+  if (age < 0.6) a.box([NICHE.deep - 0.02, 0.5, 0.07], [x + side * 0.03, 0, up + NICHE.tall + 0.12], blend(stone, ASH, 0.3), 0.02);
+  a.box([0.03, 0.56, NICHE.tall], [back - side * 0.015, 0, up + NICHE.tall / 2], isEmpty ? SOOT : blend(stone, SOOT, 0.55));
   if (isEmpty) leaveOutline(a, back - side * 0.034, up, side);
 }
 
 function leaveOutline(a: Carver, x: number, up: number, side: number): void {
   const pot = OLD_POTS[MISSING]!;
-  const [levels, tall] = [18, heightOf(pot)];
-  const outline = Array.from({ length: levels + 1 }, (_, i): Vec[] => {
-    const wide = radiusAt(pot, i / levels);
-    return [-1, -0.4, 0.4, 1].map((y): Vec => [x, y * wide, up + (i / levels) * tall]);
-  });
-  a.sheet(outline, [x + side, 0, up], (level, column) => ({ color: blend(0xa9805f, SOOT, (column === 1 ? 0.05 : 0.22) + a.random() * 0.1 + (level > levels - 2 ? 0.1 : 0)) }));
+  const [levels, tall] = [24, heightOf(pot)];
+  const ringed = (wider: number, further: number, color: number) => {
+    const rows = Array.from({ length: levels + 1 }, (_, i): Vec[] => SIDES.map((y): Vec => [x - side * further, y * (radiusAt(pot, i / levels) + wider), up + (i / levels) * (tall + wider)]));
+    a.sheet(rows, [x + side, 0, up], () => ({ color }));
+  };
+  ringed(0.014, 0, blend(PALE, SOOT, 0.72));
+  ringed(0, 0.002, blend(PALE, SOOT, 0.3));
+}
+
+function layFireChannel(a: Carver, x: number, length: number): void {
+  a.box([0.2, length, 0.012], [x, 0, 0.008], IRON, 0.003);
+  a.box([0.12, length - 0.1, 0.006], [x, 0, 0.017], EMBER, 0, { glow: true });
+  const bars = Math.round(length / 0.16);
+  for (let bar = 1; bar < bars; bar += 1) a.box([0.15, 0.045, 0.014], [x, (bar / bars - 0.5) * length, 0.022], IRON, 0.003);
 }
 
 const { chambers } = digOldKiln(() => 0);
@@ -98,16 +127,13 @@ function carveChamber(chamber: Chamber, i: number): () => Carver {
     const a = new Carver(4300 + i, 0.45);
     const [age, length] = [i / (chambers.length - 1), chamber.out[1] - chamber.out[0]];
     lineTunnel(a, chamber, length, 0, age);
+    pourGlaze(a, chamber, length, age);
     closeEnd(a, chamber, -length / 2, age, true);
     closeEnd(a, chamber, length / 2, age, i < chambers.length - 1);
     paveFloor(a, chamber.halfWidth, length, 0, age);
     const side = i % 2 === 0 ? 1 : -1;
-    setNiche(a, chamber, side, i === MISSING);
-    for (let ember = 0; ember < 5; ember += 1) {
-      const y = (ember / 4 - 0.5) * (length - 0.8);
-      a.box([0.09, 0.26, 0.012], [-side * (chamber.halfWidth - 0.34), y, 0.012], IRON, 0.002);
-      a.box([0.05, 0.2, 0.006], [-side * (chamber.halfWidth - 0.34), y, 0.021], EMBER, 0, { glow: true });
-    }
+    setNiche(a, chamber, side, age, i === MISSING);
+    layFireChannel(a, -side * (chamber.halfWidth - 0.34), length);
     return a;
   };
 }
@@ -141,7 +167,7 @@ export const MODELS: Recipes = {
     a.sheet(rows, [0, 0, 1.6], (course, side) => {
       const turn = ((side + 0.5) / sides) * Math.PI * 2;
       const isWayOut = Math.cos(turn) > 0 && Math.abs(Math.sin(turn)) * radius < CRAWLWAY.halfWidth && ((course + 0.5) / courses) * LIFT.sinks < DOORWAY.height;
-      return isWayOut ? null : skin(course * sides + Math.floor((side + (course % 2)) / 2), side * 0.2, (course / courses) * 0.6);
+      return isWayOut ? null : skin(course * sides + Math.floor((side + (course % 2)) / 2), (course / courses) * 0.6);
     }, 14);
     return a;
   },
@@ -155,15 +181,18 @@ export const MODELS: Recipes = {
   },
   first_fire: () => {
     const a = new Carver(4314, 0);
-    const [mouth, arch, rises]: [Vault, number[], number[]] = [{ halfWidth: 0.72, height: 1.3 }, Array.from({ length: 13 }, (_, i) => i / 12), [0, 0.3, 0.6, 1]];
-    a.sheet(rises.map((rise) => arch.map((share): Vec => {
-      const [x, z] = archAt(mouth, share);
+    const [mouth, stones]: [Vault, Vault] = [{ halfWidth: 0.72, height: 1.3 }, { halfWidth: 1, height: 1.58 }];
+    const heights = Array.from({ length: 11 }, (_, i) => i / 10);
+    a.sheet(heights.map((rise) => Array.from({ length: 13 }, (_, i): Vec => {
+      const [x, z] = archAt(mouth, i / 12);
       return [x, 0, 0.02 + z * rise];
-    })), [0, 3, 0.5], (rise) => ({ color: [0xe8761c, EMBER, 0x9c2408][rise]!, code: GLOW_CODE }));
-    for (let i = 0; i <= 12; i += 1) {
-      const [x, z] = archAt({ halfWidth: 0.82, height: 1.4 }, i / 12);
-      a.box([0.17, 0.2, 0.16], [x, -0.08, Math.max(0.08, z)], blend(ANCIENT, SOOT, a.random() * 0.5), 0.016, { turn: [0, Math.PI * (0.5 - i / 12), 0] });
-    }
+    })), [0, 3, 0.5], (row) => ({ color: blend(blend(0xf08a1c, EMBER, Math.min(1, row / 5)), 0x4a0d03, Math.max(0, row - 4) / 5), code: GLOW_CODE }));
+    const profile = [[mouth, 0], [mouth, -0.2], [stones, -0.2], [stones, 0]] as const;
+    const tones = heights.map(() => blend(ANCIENT, SOOT, a.random() * 0.45));
+    a.sheet(profile.map(([vault, y]) => Array.from({ length: 23 }, (_, i): Vec => {
+      const [x, z] = archAt(vault, i / 22);
+      return [x, y, z];
+    })), [0, 3, 0.7], (_, i) => ({ color: tones[Math.floor(i / 2)]! }), 20);
     for (let bar = -2; bar <= 2; bar += 1) {
       const tall = archAt(mouth, 0.5 + bar * 0.13)[1];
       a.box([0.04, 0.04, tall], [bar * 0.25, -0.06, tall / 2], IRON, 0.006);
