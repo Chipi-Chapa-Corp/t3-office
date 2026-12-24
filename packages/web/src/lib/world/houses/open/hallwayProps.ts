@@ -5,7 +5,7 @@ import { along, BRASS, CREAM, IRON, LIT, OAK, SIDES, STEEL, TAU, turned, UP, WAL
 import { FACING, INK, mitred, screw, WORN } from "./hallCraft.ts";
 import { flatDoor, frontDoor } from "./hallDoors.ts";
 import { print } from "./hallPrints.ts";
-import { baluster, handrail, newel, stairRod, tread } from "./hallStairs.ts";
+import { baluster, handrail, newel, runner, stairRod, tread } from "./hallStairs.ts";
 
 const ENAMEL = 0x2f5a5e;
 const OPAL = 0xffe2b4;
@@ -222,6 +222,8 @@ export const HALLWAY_PROPS = {
   hall_print_hills: print("hills", WALNUT),
   hall_print_sea: print("sea", OAK),
   hall_print_town: print("town", INK),
+  hall_runner_a: runner(9117, 0.3),
+  hall_runner_b: runner(9118, 0.42),
   hall_stair_rod: stairRod,
   hall_tread: tread,
   hall_coat_hooks: coatHooks,

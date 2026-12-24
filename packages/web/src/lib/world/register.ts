@@ -135,6 +135,8 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   hall_print_sea: "built in",
   hall_print_town: "built in",
   hall_radiator: "built in",
+  hall_runner_a: "built in",
+  hall_runner_b: "built in",
   hall_stair_rod: "built in",
   hall_switch: "owes use",
   hall_tread: "built in",

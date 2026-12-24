@@ -1,13 +1,13 @@
 import { Carver } from "../../carver.ts";
 import { blend, type Vec } from "../../sculptor.ts";
-import { BRASS, CREAM, SIDES, turned, WALNUT } from "../../shopJoinery.ts";
+import { BRASS, CREAM, SIDES, turned, UP, WALNUT } from "../../shopJoinery.ts";
 import { STAIR } from "../housePlan.ts";
 import { WORN } from "./hallCraft.ts";
 
 export const BANISTER = 0.82;
-
-const RUN = STAIR.risers / 2 - 1;
 export const CLIMB = 2.76 / STAIR.risers;
+const RUN = STAIR.risers / 2 - 1;
+
 
 export function newel(): Carver {
   const a = new Carver(9105, 0.3);
@@ -47,6 +47,38 @@ export function tread(): Carver {
   for (const [x, wide] of [[-0.36, 0.0025], [-0.33, 0.0015], [0.31, 0.002], [0.385, 0.0015]] as const) a.box([wide, 0.26, 0.001], [x, -0.012, 0.0002], blend(WALNUT, 0, 0.3));
   return a;
 }
+
+const CARPET = { half: 0.29, red: 0x8f3532, worn: 0xc48a74, gold: 0xd2a85e, cream: 0xe6d3b0, dark: 0x5e2226 } as const;
+const OVER_THE_NOSE = [
+  [-0.129, 0.004 - CLIMB, 0.1], [-0.13, -0.1, 0.12], [-0.133, -0.062, 0.2], [-0.149, -0.046, 0.35], [-0.1595, -0.026, 0.85],
+  [-0.158, -0.008, 1], [-0.147, 0.004, 0.95], [-0.115, 0.0065, 0.75], [-0.06, 0.006, 0.6], [0, 0.006, 0.45], [0.06, 0.006, 0.25], [0.124, 0.007, 0.1],
+] as const;
+const WEFT = [-1, -0.955, -0.9, -0.87, -0.7, -0.52, -0.34, -0.17, 0, 0.17, 0.34, 0.52, 0.7, 0.87, 0.9, 0.955, 1] as const;
+
+export const runner = (seed: number, path: number) => (): Carver => {
+  const a = new Carver(seed, 0.3);
+  const rows = OVER_THE_NOSE.map(([y, z]) => WEFT.map((x): Vec => [x * CARPET.half, y, z + (Math.abs(x) === 1 ? -0.004 : 0)]));
+  const colourAt = (x: number, wear: number, row: number): number => {
+    const edge = Math.abs(x);
+    if (edge > 0.955) return CARPET.dark;
+    if (edge > 0.9) return CARPET.gold;
+    if (edge > 0.87) return CARPET.dark;
+    const trodden = Math.exp(-(((x - path) / 0.26) ** 2)) + Math.exp(-(((x + path) / 0.26) ** 2));
+    return blend(blend(CARPET.red, CARPET.dark, a.random() * 0.22), CARPET.worn, Math.min(0.85, trodden * wear * (row % 2 ? 0.8 : 0.9)));
+  };
+  a.sheet(rows, [0, 0.3, -0.3], (row, column) => ({ color: colourAt((WEFT[column]! + WEFT[column + 1]!) / 2, (OVER_THE_NOSE[row]![2] + OVER_THE_NOSE[row + 1]![2]) / 2, row) }), 60);
+  for (const [count, y, z, turn, faded] of [[5, -0.02, 0.0068, 0, 0.45], [5, -0.1312, -0.115, UP, 0.12]] as const) {
+    for (let i = 0; i < count; i += 1) {
+      const x = ((i + 0.5) / count - 0.5) * CARPET.half * 1.62;
+      a.at([x, y, z], [turn, 0, 0], () => {
+        a.box([0.034, 0.034, 0.0012], [0, 0, 0], blend(CARPET.gold, CARPET.worn, faded), 0, { turn: [0, 0, Math.PI / 4] });
+        a.box([0.017, 0.017, 0.0016], [0, 0, 0], blend(CARPET.dark, CARPET.worn, faded), 0, { turn: [0, 0, Math.PI / 4] });
+        for (const side of SIDES) a.box([0.006, 0.02, 0.0012], [side * 0.036, 0, 0], blend(CARPET.cream, CARPET.worn, faded));
+      });
+    }
+  }
+  return a;
+};
 
 export function stairRod(): Carver {
   const a = new Carver(9116, 0.3);

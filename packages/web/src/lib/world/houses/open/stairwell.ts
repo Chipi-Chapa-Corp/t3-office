@@ -13,7 +13,6 @@ import { thingsIn } from "./hallThings.ts";
 const PLASTER = 0xe6dcc6;
 const CEILING = 0xf2ece0;
 const STONE = 0xd8c7a6;
-const RUNNER = { w: 0.58, color: 0x9a3f3a, edge: 0xd9b36a } as const;
 const UNDERSIDE = 0xddd4c3;
 const TILES = 0x7c4a3c;
 const WOOD = 0x6b4128;
@@ -102,10 +101,9 @@ function climb(site: Site, { quad: { x0, x1, z0, z1 }, low, riser, isHighAtBack,
     const z = from + ahead * (i + 0.5) * deep;
     const top = low + riser * (i + 1);
     stone.box(middle, top - riser * 1.5, z, x1 - x0, riser * 1.5 - NOSING, deep + 0.02, UNDERSIDE);
-    stone.box(middle, top - riser, z - ahead * 0.02, RUNNER.w, riser + 0.007, deep + 0.05, RUNNER.color);
-    for (const side of [-1, 1]) stone.box(middle + side * (RUNNER.w / 2 - 0.035), top - riser, z - ahead * 0.02, 0.022, riser + 0.0085, deep + 0.053, RUNNER.edge);
+    site.hang(i % 3 === 1 ? "hall_runner_b" : "hall_runner_a", middle, top, z, 1, turn);
     site.hang("hall_tread", middle, top, z, 1, turn);
-    site.hang("hall_stair_rod", middle, top - riser + 0.012, z - ahead * (deep / 2 + 0.012), 1, turn);
+    site.hang("hall_stair_rod", middle, top - riser + 0.012, z - ahead * (deep / 2 + 0.014), 1, turn);
     for (const share of [0.25, 0.75]) {
       const at = from + ahead * (i + share) * deep;
       const foot = slopeAt(at) + STRING.w / 2;
