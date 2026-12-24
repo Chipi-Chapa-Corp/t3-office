@@ -98,7 +98,7 @@ export class Actor {
     this.#idle.step(this.#lookCode, this.#seconds, false, DT);
     if (usesLegs) {
       this.#frame = this.#gait.step(DT, true, this.#standing.isActive ? this.#standing.posture : this.#idle.idling);
-      this.#standing.step(pace > 0 ? null : stance, ownBeat(this.#seconds), DT);
+      this.#standing.step(stance, pace > 0, ownBeat(this.#seconds), DT);
     } else {
       this.#standing.getUp();
       const { leg, knee } = seat ? bendLegs(seat, STILL) : { leg: 0, knee: 0 };

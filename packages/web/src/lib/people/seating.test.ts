@@ -6,7 +6,7 @@ import { bendLegs, lowerOnto } from "../sitting3d.ts";
 import { SEAT_POSES, UPRIGHT } from "../world/seatPoses.ts";
 import { STILL } from "../world/sways.ts";
 import { type Chair, Seating } from "./seating.ts";
-import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
+import { type Joint, bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
 
 const FRAME = 1 / 60;
 const ON_THE_FLOOR = 0.012;
@@ -60,7 +60,7 @@ function person(x: number, z: number) {
       isFirst = false;
     }
   };
-  const at = (joint: Exclude<keyof typeof skeleton, "fit">) => skeleton[joint].getWorldPosition(new THREE.Vector3());
+  const at = (joint: Joint) => skeleton[joint].getWorldPosition(new THREE.Vector3());
   return { skeleton, root, seating, live, at, target, standing, measured: () => ({ slid, highestStep, fastest }) };
 }
 
