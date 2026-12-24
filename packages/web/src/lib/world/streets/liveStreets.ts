@@ -105,13 +105,14 @@ export class LiveStreets {
       for (const vehicle of this.driven) vehicle.mover = null;
       this.#seat(this.#recordings, true);
     }
+    if (this.#time >= clockSec) return;
     const until = performance.now() + CATCH_UP_MS;
-    while (this.#time < clockSec && performance.now() < until) {
+    do {
       const dt = Math.min(LONGEST_STEP, clockSec - this.#time);
       this.#time += dt;
       this.#watch.update(people, dt);
       this.#step(this.#recordings, hazards, dt);
-    }
+    } while (this.#time < clockSec && performance.now() < until);
   }
 
   #step(recordings: readonly (Recording | null)[], hazards: readonly Hazard[], dt: number): void {
