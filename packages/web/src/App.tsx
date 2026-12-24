@@ -40,6 +40,7 @@ import {
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
+  WORLD_SCALE,
   type AgentSpeaker,
   type AgentSpeechState,
   type ClientMessage,
@@ -119,6 +120,7 @@ import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
+import { Switchboard } from "./lib/world/cellar/switchboard.ts";
 import { BenchStore } from "./lib/benchStore.ts";
 import { ElsewhereStore } from "./lib/elsewhere/chronicle.ts";
 import { MotorStore } from "./lib/motoring/motorStore.ts";
@@ -311,6 +313,7 @@ export function App() {
   }, []);
   const pageStore = useMemo(() => new PageStore((request) => clientRef.current?.send(request)), []);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
+  const switchboard = useMemo(() => new Switchboard((request) => clientRef.current?.send(request)), []);
   const serverClockOffsetRef = useRef(0);
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
   const motorStore = useMemo(() => new MotorStore(() => Date.now() + serverClockOffsetRef.current), []);
@@ -580,11 +583,19 @@ export function App() {
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
-    soundEngine.syncVinylState(
-      Boolean(playingJukebox),
-      playingJukebox ? (playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID) : null,
+    soundEngine.setJukebox(
+      playingJukebox
+        ? {
+            track: playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID,
+            at: { x: playingJukebox.x * WORLD_SCALE, z: playingJukebox.y * WORLD_SCALE },
+          }
+        : null,
     );
   }, [furniture, soundEngine]);
+
+  useEffect(() => {
+    soundEngine.setLayout(layout);
+  }, [layout, soundEngine]);
 
   useEffect(() => {
     const enterAs = (id: RoomIdentity) => {
@@ -773,6 +784,7 @@ export function App() {
           motorStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
           boardStore.join(msg.selfId);
+          switchboard.hear(msg.cellar);
           pageStore.join();
           benchStore.setAll(msg.benches, msg.selfId);
           elsewhereStore.settle(msg.avatars.find(({ id }) => id === msg.selfId)?.elsewhere ?? null);
@@ -799,6 +811,10 @@ export function App() {
           matchLink.onJoined(msg.serverTimeMs);
           setJoined(true);
           announceJoined();
+          return;
+        }
+        if (msg.type === "cellar_changed") {
+          switchboard.hear(msg.cellar);
           return;
         }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
@@ -1421,7 +1437,7 @@ export function App() {
 
   const handleTypingPulse = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.playUserTypeSound(1);
+    soundEngine.cue("key");
     if (!typingActiveRef.current) {
       typingActiveRef.current = true;
       setIsSelfTyping(true);
@@ -2610,6 +2626,7 @@ export function App() {
             pageStore={pageStore}
             openBoard={openBoard}
             benchStore={benchStore}
+            switchboard={switchboard}
             elsewhereStore={elsewhereStore}
             streetNews={streetNews}
             onThing={handleThing}
