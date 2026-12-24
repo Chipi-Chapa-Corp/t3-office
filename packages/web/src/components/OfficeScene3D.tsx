@@ -616,6 +616,8 @@ const SHARED_GHOST_CONE_MAT = new THREE.MeshBasicMaterial({
 const SUN_AZIMUTH = { day: 2.3, dusk: 2.95, night: -0.9 } as const;
 const PEERING_HAZE = 3;
 const FLOOR_LAG = 0.12;
+const DAY_SECONDS = 240;
+const HOURS = { day: 0, dusk: 0.26, night: 0.42 } as const;
 const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
 const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
 const MAX_ARRIVAL_SPEED = 5.9;
@@ -4861,7 +4863,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const wSeed = propsRef.current.weatherSeed ?? 1;
       const mode = propsRef.current.atmosphereMode ?? "auto";
       const rainMode = propsRef.current.rainMode ?? "auto";
-      const cyclePhase = ((epochSec % 240) / 240) * Math.PI * 2;
+      const hour = mode === "auto" ? (epochSec % DAY_SECONDS) / DAY_SECONDS : HOURS[mode];
+      const cyclePhase = hour * Math.PI * 2;
       let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
       const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
       let targetDusk = duskNorm * duskNorm * (3 - 2 * duskNorm);
@@ -7445,6 +7448,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           day: dayFactor,
           rain: rainFactor,
           timeSec: now * 0.001,
+          clockSec: epochSec,
+          hour,
         });
       }
 

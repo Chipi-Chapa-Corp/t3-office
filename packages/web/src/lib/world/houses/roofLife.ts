@@ -1,12 +1,25 @@
 import { IRON, LINEN } from "./ornaments.ts";
 import type { Masonry } from "../masonry.ts";
+import { seeded } from "../random.ts";
 import type { Block } from "../roofs.ts";
 import type { Site } from "../site.ts";
 
 const POTS = [0xb0705a, 0xa05f48, 0xc99a72] as const;
 const DECK = 0x8c684e;
+const SMOKE = 0xd9d6d0;
+const PUFFS = 9;
+const SPARK = 0.04;
+const HEARTHS_IN_USE = 0.4;
 
-export function stack({ stone, trim }: Site, x: number, y: number, z: number, h: number, length: number, color: number): void {
+function smoke({ stance, stone }: Site, x: number, y: number, z: number): void {
+  const pot = stance.at(x, y, z);
+  const hearth = seeded(1 + Math.abs(Math.round(pot.x * 97 + pot.z * 9973)))();
+  if (hearth > HEARTHS_IN_USE) return;
+  for (let i = 0; i < PUFFS; i += 1) stone.quad([x - SPARK, y, z + SPARK], [x + SPARK, y, z + SPARK], [x + SPARK, y, z - SPARK], [x - SPARK, y, z - SPARK], "smoke", SMOKE, [1, 1, i / PUFFS, hearth]);
+}
+
+export function stack(site: Site, x: number, y: number, z: number, h: number, length: number, color: number): void {
+  const { stone, trim } = site;
   stone.box(x, y, z, 0.5, h, length, color, "brick");
   stone.box(x, y + h - 0.24, z, 0.6, 0.1, length + 0.1, trim);
   stone.box(x, y + h, z, 0.62, 0.1, length + 0.12, trim);
@@ -15,6 +28,7 @@ export function stack({ stone, trim }: Site, x: number, y: number, z: number, h:
     const tall = 0.3 + 0.16 * ((i * 7) % 3);
     stone.tube(x, y + h + 0.1, z + ((i + 0.5) / pots - 0.5) * (length - 0.1), tall, 0.1, 0.085, 5, POTS[i % POTS.length]!);
   }
+  smoke(site, x, y + h + 0.5, z);
 }
 
 export function aerial(m: Masonry, x: number, y: number, z: number): void {
@@ -33,7 +47,7 @@ function washing(m: Masonry, x: number, y: number, z: number, rnd: () => number)
   let at = x - 1.16;
   while (at < x + 0.9) {
     const [w, h] = [0.3 + rnd() * 0.42, 0.5 + rnd() * 0.6];
-    m.quad([at, y + 1.7 - h, z + 0.07 * rnd()], [at + w, y + 1.7 - h, z + 0.07 * rnd()], [at + w, y + 1.7, z], [at, y + 1.7, z], "plain", LINEN[Math.floor(rnd() * LINEN.length)]!);
+    m.quad([at, y + 1.7 - h, z + 0.07 * rnd()], [at + w, y + 1.7 - h, z + 0.07 * rnd()], [at + w, y + 1.7, z], [at, y + 1.7, z], "cloth", LINEN[Math.floor(rnd() * LINEN.length)]!);
     at += w + 0.08;
   }
 }

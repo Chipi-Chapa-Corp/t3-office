@@ -76,7 +76,16 @@ it("lights the monuments from below at night and leaves the horizon drowsy", () 
       nights.set(building.kind, seen);
     }
   }
-  for (const kind of ["cathedral", "minster", "belfry", "opera"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
+  for (const kind of ["cathedral", "minster", "belfry", "opera", "gate", "church"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
   for (const kind of ["backdrop", "horizon"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.drowsy]));
-  for (const kind of ["shop", "brewery", "gate"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.homely]));
+  for (const kind of ["shop", "brewery", "water_tower"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.homely]));
+});
+
+it("lets a few hearths smoke, and only for those who stand near", () => {
+  const isSmoke = ({ style }: { readonly style: ArrayLike<number> }, vertex: number) => style[vertex * 4 + 3]! % NIGHT.drowsy === FACADE.smoke;
+  const homes = raiseBuildings(planTown(3), 0).map(({ stone }) => stone);
+  const smoking = homes.filter((stone) => stone.index.some((vertex) => isSmoke(stone, vertex)));
+  expect(smoking.length).toBeGreaterThan(0);
+  expect(smoking.length).toBeLessThan(homes.length);
+  for (const stone of homes) expect(stone.index.subarray(0, stone.shown[2]).some((vertex) => isSmoke(stone, vertex))).toBe(false);
 });
