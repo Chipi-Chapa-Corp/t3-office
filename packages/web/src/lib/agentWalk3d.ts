@@ -52,6 +52,7 @@ export interface WalkSurroundings {
   readonly walkers: readonly Walker[];
   readonly people: readonly WalkPoint[];
   isFree(x: number, z: number): boolean;
+  stepAside(x: number, z: number): WalkPoint;
 }
 
 export const NO_DETOUR: WalkPoint = { x: 0, z: 0 };
@@ -70,6 +71,7 @@ const PERSON_REACH = 3.6;
 const PERSON_FULL_GAP_WITHIN = 1.1;
 const DETOUR_ENDS_BEFORE = 1.5;
 const DETOUR_SHARE = 0.5;
+const LEAP_PACE = 6;
 const WALL_CLEARANCE = 7;
 
 export function findWalkRoute(navGrid: OfficeNavGrid, from: WalkPoint, to: WalkPoint): WalkPoint[] {
@@ -164,7 +166,9 @@ export function stepWalk(walker: Walker, destination: WalkPoint, surroundings: W
   const { x, z } = walker.detour;
   position.x -= x;
   position.z -= z;
-  walker.detour = approach(walker.detour, getDetour(walker, destination, surroundings), walker.pace * dt * DETOUR_SHARE);
+  const [detour, leap] = [getDetour(walker, destination, surroundings), surroundings.stepAside(position.x, position.z)];
+  const isLeaping = leap.x !== 0 || leap.z !== 0;
+  walker.detour = approach(walker.detour, { x: detour.x + leap.x, z: detour.z + leap.z }, isLeaping ? LEAP_PACE * dt : walker.pace * dt * DETOUR_SHARE);
   const sidestep = Math.hypot(walker.detour.x - x, walker.detour.z - z);
   const hasArrived = followRoute(walker, destination, queuePace, sidestep, dt);
   position.x += walker.detour.x;
@@ -194,7 +198,7 @@ function followRoute(
     walker.mesh.rotation.y = walker.yaw;
   }
 
-  let reach = walker.pace * dt - sidestep;
+  let reach = Math.max(0, walker.pace * dt - sidestep);
   for (;;) {
     const next = walker.waypoints[walker.waypointIdx] ?? destination;
     const dx = next.x - position.x;
@@ -216,11 +220,12 @@ function followRoute(
   }
 }
 
-export function poseWalk(walker: Walker, floorY: number, dt: number): void {
+export function poseWalk(walker: Walker, floorY: number, dt: number): boolean {
   const { mesh, gait, body } = walker;
   mesh.position.y += (floorY - mesh.position.y) * Math.min(1, dt * 18);
-  if (!gait || !body) return;
+  if (!gait || !body) return false;
   body.rotation.y = 0;
-  const { leftLead, running } = gait.step(dt, true);
+  const { leftLead, running, landed } = gait.step(dt, true);
   swingArms(walker, leftLead, running);
+  return landed;
 }

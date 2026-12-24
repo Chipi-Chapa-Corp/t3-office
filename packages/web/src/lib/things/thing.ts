@@ -1,7 +1,7 @@
-import type { HandsRequest } from "@t3-office/protocol";
+import type { HandsRequest, SolidShape, WorkBench } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { SoundSpot } from "../soundEngine.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { GoalKind } from "./goals.ts";
 
@@ -18,7 +18,7 @@ export interface ThingHome {
 export interface Press {
   readonly title: string;
   readonly action: string;
-  readonly request: HandsRequest;
+  readonly request: HandsRequest | { readonly type: "lend"; readonly kind: string; readonly told: WorkBench | null };
 }
 
 export interface ThingMotion {
@@ -70,7 +70,7 @@ export interface Grip {
 export interface Hold extends Pose {
   readonly hands: readonly [right: Grip | null, left: Grip | null];
   readonly gaze: number;
-  readonly view: Pose;
+  readonly view: Pose & Partial<Pick<Hold, "hands">>;
 }
 
 export interface Dribble {
@@ -102,7 +102,7 @@ export type ThingCarry =
 export interface Signals {
   readonly keys: Readonly<Record<string, number>>;
   readonly hint: readonly [key: string, action: string];
-  readonly sound: (sounds: OfficeSoundEngine, signal: number, loudness: number, id: string) => void;
+  readonly sound: (sounds: SoundSpot, signal: number, loudness: number, id: string) => void;
 }
 
 export interface Throw {
@@ -147,7 +147,7 @@ export type ThingUse =
       readonly hold: (beat: number) => Hold;
       readonly draws?: Drawing;
     }
-  | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly hush: (sounds: OfficeSoundEngine, id: string) => void; readonly signals: Signals }
+  | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly signals: Signals }
   | { readonly type: "snap"; readonly start: string; readonly turn: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
   | { readonly type: "tug"; readonly start: string; readonly seconds: number }
   | { readonly type: "pour"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
@@ -196,6 +196,7 @@ export interface ThingSpec {
   readonly name: string;
   readonly model: string;
   readonly isSolid: boolean;
+  readonly shapes?: readonly SolidShape[];
   readonly pieces: (motion: ThingMotion) => readonly ThingPiece[];
   readonly afloat: { readonly seconds: number; readonly motion: (seconds: number, end: ThingMotion) => ThingMotion };
   readonly paints: readonly number[];
@@ -203,13 +204,14 @@ export interface ThingSpec {
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
   readonly hung?: ThingRest;
   readonly isPaper?: true;
+  readonly isShelter?: true;
   readonly isPinned?: true;
   readonly leaning?: readonly Leaning[];
   readonly dribble?: Dribble;
   readonly body: RollingBody | GlidingBody | FloatingBody | FragileBody | SoaringBody | RigidBody;
   readonly carry: ThingCarry;
   readonly use: ThingUse;
-  readonly sound: (sounds: OfficeSoundEngine, moment: ThingMoment, loudness: number) => void;
+  readonly sound: (sounds: SoundSpot, moment: ThingMoment, loudness: number) => void;
 }
 
 export const THROW_AWAY: Throw = { start: "Throw away", speed: 6, loft: 0.5, aims: "bin" };

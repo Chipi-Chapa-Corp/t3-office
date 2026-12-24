@@ -53,9 +53,13 @@ export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "ba
 
 export type AccentKind = "cathedral" | "minster" | "belfry" | "opera" | "brewery";
 
-export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | LandmarkKind | AccentKind;
+export type HallKind = "shopping_centre" | "market_hall";
+
+export type BuildingKind = "shop" | "hall" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | HallKind | LandmarkKind | AccentKind;
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
+
+export type Address = "south_street_63";
 
 export interface Building {
   readonly kind: BuildingKind;
@@ -71,6 +75,7 @@ export interface Building {
   readonly style: HouseStyle;
   readonly roof: "flat" | "mansard" | "gable" | "step" | "bell" | "crown";
   readonly sign: number;
+  readonly address: Address | null;
 }
 
 export interface Room extends Stance {
@@ -78,6 +83,7 @@ export interface Room extends Stance {
   readonly halfWidth: number;
   readonly back: number;
   readonly height: number;
+  readonly canopy: number;
 }
 
 export interface Glow {
@@ -87,6 +93,7 @@ export interface Glow {
   readonly color: number;
   readonly strength: number;
   readonly clip?: Quad;
+  readonly from?: Placement;
 }
 
 export type SurfaceKind =
@@ -116,7 +123,7 @@ export interface GroundPainter {
   dig(hole: Quad): void;
 }
 
-export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "hedge"]);
+export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "hydrangea", "dogwood", "hedge"]);
 
 export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {}, dig() {} };
 
@@ -126,6 +133,20 @@ export function padded({ x0, x1, z0, z1 }: Quad, pad: number): Quad {
 
 export function overlaps(a: Quad, b: Quad): boolean {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
+}
+
+export interface Box extends Footing {
+  readonly halfW: number;
+  readonly halfD: number;
+}
+
+export function boxOf({ x0, x1, z0, z1 }: Quad): Box {
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, rotY: 0, halfW: (x1 - x0) / 2, halfD: (z1 - z0) / 2 };
+}
+
+export function inBox(box: Box, x: number, z: number, padW = 0, padD = padW): boolean {
+  const { across, out } = toLocalSpot(box, x, z);
+  return Math.abs(across) <= box.halfW + padW && Math.abs(out) <= box.halfD + padD;
 }
 
 export function inQuad(q: Quad, x: number, z: number, pad = 0): boolean {

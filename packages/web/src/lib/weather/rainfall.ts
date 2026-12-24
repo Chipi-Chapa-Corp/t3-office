@@ -35,6 +35,8 @@ export interface Shower {
   readonly isCovered: (x: number, y: number, z: number) => boolean;
 }
 
+export type Cover = "sky" | "awning" | "room";
+
 export const isUnder = ({ x, z, radius, rim }: Canopy, px: number, py: number, pz: number): boolean => py < rim && (px - x) ** 2 + (pz - z) ** 2 < radius ** 2;
 
 export class Rainfall {

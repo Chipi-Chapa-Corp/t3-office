@@ -1,5 +1,7 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
+import { standing } from "./pieces/books.ts";
+import { cushion } from "./pieces/seats.ts";
 import { blend, type Vec } from "./sculptor.ts";
 
 const { cream, plaster, navy, ink, amber, orange, oak, walnut, teal, mint, red, slate, white, warm, pink } = PAINT;
@@ -16,7 +18,7 @@ function books(a: Carver, x0: number, x1: number, y: number, z: number, height: 
       continue;
     }
     const k = (0.68 + a.random() * 0.32) * height;
-    a.good("book", () => a.box([t - 0.006, depth, k], [x + t / 2, y, z + k / 2], SPINES[Math.floor(a.random() * SPINES.length)]!));
+    standing(a, [t - 0.006, depth, k], [x + t / 2, y, z + k / 2], SPINES[Math.floor(a.random() * SPINES.length)]!);
     x += t;
   }
 }
@@ -83,8 +85,8 @@ function coatRack(): Carver {
     a.good("coat", () => a.lathe([[0.05, 0], [0.17, -0.12], [0.15, -h * 0.55], [0.2, -h], [0, -h]], [Math.cos(t) * 0.2, Math.sin(t) * 0.2, 1.68], color, 8, { stretch: [1, 0.75, 1], foot: blend(color, ink, 0.25), smooth: 60 }));
   }
   a.good("hat", () => {
-    a.ball(0.15, [0, 0, 1.92], navy, 2, { stretch: [1, 1, 0.7] });
-    a.cylinder(0.2, 0.02, [0.05, -0.02, 1.86], navy, 0, 12);
+    a.lathe([[0.142, 0.008], [0.19, 0], [0.205, 0.022], [0.2, 0.026], [0.15, 0.014], [0.139, 0.024], [0.128, 0.09], [0.108, 0.128], [0.075, 0.138], [0, 0.112]], [0, 0, 1.845], navy, 14, { stretch: [1, 1.12, 1], foot: blend(navy, ink, 0.2), smooth: 65 });
+    a.lathe([[0.139, 0], [0.142, 0.002], [0.1385, 0.03], [0.134, 0.032]], [0, 0, 1.866], amber, 14, { stretch: [1, 1.12, 1], isOpen: true, smooth: 65 });
   });
   return a;
 }
@@ -114,24 +116,22 @@ function benchSeat(): Carver {
     a.box([0.1, 0.03, 0.03], [-0.49 + i * 0.49, -0.27, 0.23], ink);
   }
   a.box([1.46, 0.48, 0.13], [0, 0, 0.41], navy, 0.05);
-  a.good("cushion", () => a.box([0.4, 0.15, 0.36], [-0.5, 0.12, 0.62], amber, 0.06, { turn: [-0.3, 0.1, 0.1] }), [-0.3, 0.1, 0.1]);
-  a.good("cushion", () => a.box([0.36, 0.15, 0.32], [0.45, 0.12, 0.6], cream, 0.06, { turn: [-0.3, -0.1, -0.1] }), [-0.3, -0.1, -0.1]);
+  cushion(a, [0.4, 0.15, 0.36], [-0.5, 0.12, 0.62], amber, [-0.3, 0.1, 0.1], 0.06);
+  cushion(a, [0.36, 0.15, 0.32], [0.45, 0.12, 0.6], cream, [-0.3, -0.1, -0.1], 0.06);
   return a;
 }
 
 function rubberDuck(): Carver {
   const a = new Carver(31, 0.5);
   const yellow = 0xffcb3d;
-  a.good("duck", () => {
-    a.ball(0.42, [0, 0.06, 0.36], yellow, 3, { stretch: [1, 1.2, 0.8] });
-    a.ball(0.29, [0, -0.24, 0.86], yellow, 3);
-    a.ball(0.17, [0, 0.54, 0.56], yellow, 2, { stretch: [0.8, 1, 0.8], turn: [0.6, 0, 0] });
-    for (const s of SIDES) {
-      a.ball(0.22, [s * 0.38, 0.14, 0.42], blend(yellow, orange, 0.3), 2, { stretch: [0.35, 1.2, 0.7], turn: [-0.3, 0, 0] });
-      a.ball(0.045, [s * 0.13, -0.49, 0.94], ink, 1);
-    }
-    a.ball(0.12, [0, -0.52, 0.82], orange, 2, { stretch: [1.3, 1, 0.42] });
-  });
+  a.ball(0.42, [0, 0.06, 0.36], yellow, 3, { stretch: [1, 1.2, 0.8] });
+  a.ball(0.29, [0, -0.24, 0.86], yellow, 3);
+  a.ball(0.17, [0, 0.54, 0.56], yellow, 2, { stretch: [0.8, 1, 0.8], turn: [0.6, 0, 0] });
+  for (const s of SIDES) {
+    a.ball(0.22, [s * 0.38, 0.14, 0.42], blend(yellow, orange, 0.3), 2, { stretch: [0.35, 1.2, 0.7], turn: [-0.3, 0, 0] });
+    a.ball(0.045, [s * 0.13, -0.49, 0.94], ink, 1);
+  }
+  a.ball(0.12, [0, -0.52, 0.82], orange, 2, { stretch: [1.3, 1, 0.42] });
   return a;
 }
 

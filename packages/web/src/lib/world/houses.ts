@@ -1,5 +1,6 @@
-import type { Glazing } from "./facadeShader.ts";
+import type { Glazing } from "./windows.ts";
 import { raiseBack } from "./houses/backs.ts";
+import { reaches } from "./houses/bays.ts";
 import { dressBoulevard } from "./houses/boulevard.ts";
 import { CANAL_LEAN, dressCanal } from "./houses/canal.ts";
 import { groundFloor } from "./houses/entrances.ts";
@@ -9,7 +10,7 @@ import { climbFront } from "./houses/greenery.ts";
 import { type Dress, eavesOf, type Front, type House, isOpen, isTouching, type Lot, type Side, TOWER } from "./houses/house.ts";
 import { sill, surround, WHITE } from "./houses/ornaments.ts";
 import { dressDeco, dressLoft, LOFT_STONE } from "./houses/studio.ts";
-import { dressTerrace } from "./houses/terrace.ts";
+import { dressTerrace, terraceBay } from "./houses/terrace.ts";
 import { cornerTurret } from "./houses/turret.ts";
 import { dressPainted, dressTimber, TIMBER, TIMBER_LEAD } from "./houses/wooden.ts";
 import { BLANK, type Finish, type Opening, QUOINED } from "./masonry.ts";
@@ -58,15 +59,18 @@ function turretSide({ style, sign, floors, w }: Building, { left, right }: Lot):
   return isOpen(left) ? -1 : 1;
 }
 
-function raiseFront(site: Site, house: House, look: Look): void {
+function frontOf({ b: { w }, turret }: House, { bay }: Look): Front {
+  const width = turret === 0 ? w : w - TOWER.reach;
+  return { w: width, columns: Math.max(2, Math.round(width / bay)), isStreet: true };
+}
+
+function raiseFront(site: Site, house: House, look: Look, front: Front): void {
   const { b, rnd, top, turret } = house;
   const { w, style } = b;
   if (b.sign >= 0) raiseShopfront(site, b);
   else groundFloor(site, house, baseOf(b));
   const lean = style === "canal" ? CANAL_LEAN : 0;
-  const width = turret === 0 ? w : w - TOWER.reach;
-  const front: Front = { w: width, columns: Math.max(2, Math.round(width / look.bay)), isStreet: true };
-  site.within((turret * (width - w)) / 2, 0, -DOOR_ZONE * lean, 0, () => {
+  site.within((turret * (front.w - w)) / 2, 0, -DOOR_ZONE * lean, 0, () => {
     look.dress(site, house, front);
     if (b.sign < 0 && LEAFY.has(style) && rnd() < 0.45) climbFront(site, house, front);
   }, lean);
@@ -103,7 +107,7 @@ function pointedRoof(site: Site, house: House, ends: Ends): void {
   shade.box(0, top, -d / 2, w * 0.5, w * 0.3, d, 0);
 }
 
-function raiseRoof(site: Site, house: House, look: Look): void {
+function raiseRoof(site: Site, house: House, look: Look, front: Front): void {
   const { b, lot, rnd, top, turret } = house;
   const { w, d, style, roof, color } = b;
   const ends: Ends = { left: !isTouching(lot.left), right: !isTouching(lot.right) };
@@ -113,7 +117,8 @@ function raiseRoof(site: Site, house: House, look: Look): void {
   if (roof === "step" || roof === "bell") return site.within(0, 0, (top - DOOR_ZONE) * CANAL_LEAN, 0, () => dutchGable(site, house, roof, top));
   const { trim } = site;
   if (style === "loft") site.trim = LOFT_STONE;
-  if (style === "terrace") brackets(site, w, top - 0.3, 0.3, 0.12, 0.16);
+  const bay = style === "terrace" ? terraceBay(house, front) : null;
+  if (style === "terrace") brackets(site, w, top - 0.3, 0.3, 0.12, 0.16, bay && reaches(bay, top) ? { ...bay, x: bay.x + (turret * (front.w - w)) / 2 } : null);
   else brackets(site, w, top - 0.3, 0.62, 0.34, 0.24);
   cornice(site, block, top, 1, ends);
   site.trim = trim;
@@ -154,11 +159,12 @@ export function raiseHouse(site: Site, building: Building, lot: Lot): void {
   };
   site.trim = pick(look.trims);
   site.shade.box(0, 0, -b.d / 2, b.w, house.top, b.d, 0);
-  raiseFront(site, house, look);
+  const front = frontOf(house, look);
+  raiseFront(site, house, look, front);
   raiseBack(site, house);
   raiseFlank(site, house, -1, lot.left, look.dress, look.bay, baseOf(b));
   raiseFlank(site, house, 1, lot.right, look.dress, look.bay, baseOf(b));
   if (house.turret !== 0) cornerTurret(site, house, house.turret);
-  raiseRoof(site, house, look);
+  raiseRoof(site, house, look, front);
   drainpipe(site, house);
 }

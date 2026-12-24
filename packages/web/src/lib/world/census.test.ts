@@ -3,8 +3,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
+import { stockDesks } from "../things/racks.ts";
 import { VENUES } from "../venues/index.ts";
-import { roomOf, standPiece } from "../venues/livingVenue.ts";
+import { standPiece } from "../venues/livingVenue.ts";
+import { roomOf } from "../venues/premises.ts";
 import type { Recipes, Venue } from "../venues/venue.ts";
 import { furnishCellar } from "./cellar/cellarFittings.ts";
 import { carveCellar } from "./cellar/cellarProps.ts";
@@ -14,7 +16,7 @@ import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad } from "./plan.ts";
 import { carveRecipes, joinKits, packModel } from "./kitFormat.ts";
 import type { Answer } from "./register.ts";
-import { openWorkshop } from "./workshop.ts";
+import { openEverything } from "./testing/kitModels.ts";
 
 const modelsOf = import.meta.glob<{ readonly MODELS: Recipes; readonly ANSWERS: Readonly<Record<string, Answer>> }>("../venues/*/models.ts");
 const venueOf = import.meta.glob<{ readonly default: Venue }>("../venues/*/venue.ts");
@@ -23,14 +25,15 @@ let rows: readonly Counted[];
 beforeAll(async () => {
   stubBrowser();
   const layout = createMap(8, 7);
-  const town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
   const plan = new OfficePlan(layout);
-  const { garden, walkable } = town.plan;
+  const { town } = place;
+  const { garden, walkable } = place.plan;
   const isInGarden = ({ x, z }: { readonly x: number; readonly z: number }) => inQuad(garden, x, z);
   const sites = [
-    { place: "office", placements: furnishOffice(plan, findZones(plan, []), []).placements, things: [] },
-    { place: "park", placements: [...town.garden.placements, ...town.plan.placements.filter(isInGarden)], things: town.outdoorThings.filter(isInGarden) },
-    { place: "street", placements: town.plan.placements.filter((prop) => !isInGarden(prop)), things: town.outdoorThings.filter((home) => !isInGarden(home)) },
+    { place: "office", placements: furnishOffice(plan, findZones(plan, []), []).placements, things: stockDesks(layout) },
+    { place: "park", placements: [...place.garden.placements, ...place.plan.placements.filter(isInGarden)], things: town.outdoorThings.filter(isInGarden) },
+    { place: "street", placements: place.plan.placements.filter((prop) => !isInGarden(prop)), things: town.outdoorThings.filter((home) => !isInGarden(home)) },
     ...town.shops.list.map((shop, i) => ({
       place: `shop ${shop.trade}`,
       placements: town.shops.fittings[i]!.map(({ placement }) => placement),
@@ -45,8 +48,8 @@ beforeAll(async () => {
     });
     return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!);
   }));
-  const cellar = { place: "cellar", placements: furnishCellar(town.plan.cellar), things: [] };
-  rows = [...takeCensus([cellar], joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry))), walkable), ...takeCensus(sites, joinKits([openWorkshop("town"), openWorkshop("greenery"), openWorkshop("shops")]), walkable), ...venues.flat()];
+  const cellar = { place: "cellar", placements: furnishCellar(place.plan.cellar), things: [] };
+  rows = [...takeCensus([cellar], joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry))), walkable), ...takeCensus(sites, openEverything(), walkable), ...venues.flat()];
 }, 60_000);
 
 describe("the census of the world", () => {

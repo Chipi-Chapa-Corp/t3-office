@@ -127,6 +127,7 @@ function coverWithShapes(
 ): SolidShape[] {
   const half = CELL / 2;
   const cells = [...mask.keys()].filter((index) => mask[index]);
+  if (cells.length === 0) return [];
   const toMask = grid.distanceTo((index) => mask[index] === 1);
   const allowed = Uint8Array.from(toMask, (distance) => (distance <= tolerance ? 1 : 0));
   const depth = grid.distanceTo((index) => allowed[index] === 0);

@@ -1,30 +1,13 @@
 import * as THREE from "three";
+import type { AcousticPoint } from "../audio/acoustics.ts";
+import type { Ring } from "../audio/rings.ts";
 import { markPassable } from "../physics/passable.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { CityPlan } from "./cityPlan.ts";
 
+export type PlayRing = (ring: Ring, at?: AcousticPoint) => void;
 export type EasterEggBurst = (x: number, y: number, z: number, count: number, colors: readonly number[]) => void;
-import {
-  playAllStarRiff,
-  playAngelicChoir,
-  playBonfireLit,
-  playDeadlockSoul,
-  playGooseHonk,
-  playHogwartsChime,
-  playKonamiFanfare,
-  playMatrixPill,
-  playMemePop,
-  playPortalWhoosh,
-  playStonks,
-  playTardisVworp,
-  playThisIsFine,
-  playTimeJump,
-  playTwinPeaks,
-  playTwinPeaksTheme,
-  playValheimHorn,
-  playWasted,
-  playZarathustra,
-} from "./easterEggSounds.ts";
+import * as heard from "./easterEggSounds.ts";
 import type { Garden } from "./gardener.ts";
 import { WALK_WIDTH } from "./levels.ts";
 import { MARKET_WIDTH } from "./marketSquare.ts";
@@ -189,11 +172,11 @@ function openPortal(mesh: THREE.Group, y: number): Portal {
 
 function makeRoofPizza(building: Building): THREE.Group {
   const group = markPassable(new THREE.Group(), "light");
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.08, 16), new THREE.MeshLambertMaterial({ color: 0xe6ad5c }));
-  const sauce = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.09, 16), new THREE.MeshLambertMaterial({ color: 0xf4c84c }));
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0xe6ad5c }));
+  const sauce = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.09, 16), new THREE.MeshStandardMaterial({ color: 0xf4c84c }));
   sauce.position.y = 0.008;
   group.add(base, sauce);
-  const pepMat = new THREE.MeshLambertMaterial({ color: 0xb82e24 });
+  const pepMat = new THREE.MeshStandardMaterial({ color: 0xb82e24 });
   const pepGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.03, 10);
   for (let i = 0; i < 9; i += 1) {
     const a = (i / 9) * Math.PI * 2;
@@ -211,10 +194,10 @@ function makeRoofPizza(building: Building): THREE.Group {
 
 function makeGoose(): THREE.Group {
   const group = markPassable(new THREE.Group(), "insects");
-  const white = new THREE.MeshLambertMaterial({ color: 0xf7f5ef });
-  const orange = new THREE.MeshLambertMaterial({ color: 0xf27e24 });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1a1c22 });
-  const brass = new THREE.MeshLambertMaterial({ color: 0xf2c94c });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf7f5ef });
+  const orange = new THREE.MeshStandardMaterial({ color: 0xf27e24 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c22 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xf2c94c });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), white);
   body.scale.set(0.8, 0.72, 1.3);
   body.position.set(0, 0.28, 0);
@@ -241,7 +224,7 @@ function makeGoose(): THREE.Group {
 
 function makeUfo(): { readonly root: THREE.Group; readonly beam: THREE.Mesh; readonly cow: THREE.Group; readonly lights: THREE.Group } {
   const root = markPassable(new THREE.Group(), "hologram");
-  const metal = new THREE.MeshLambertMaterial({ color: 0x9aa6b4 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa6b4 });
   const domeMat = new THREE.MeshBasicMaterial({ color: 0x7ef7ff, transparent: true, opacity: 0.72 });
   const saucer = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.3, 0.48, 16), metal);
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 1.5, 0.3, 16), metal);
@@ -262,8 +245,8 @@ function makeUfo(): { readonly root: THREE.Group; readonly beam: THREE.Mesh; rea
   beam.position.y = -6.1;
 
   const cow = new THREE.Group();
-  const white = new THREE.MeshLambertMaterial({ color: 0xf4f1e8 });
-  const spotMat = new THREE.MeshLambertMaterial({ color: 0x22252b });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e8 });
+  const spotMat = new THREE.MeshStandardMaterial({ color: 0x22252b });
   const cowBody = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 1.05), white);
   const cowHead = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.34), white);
   cowHead.position.set(0, 0.14, 0.62);
@@ -333,6 +316,7 @@ function makeFireTrails(delorean: InteractiveSpot): THREE.Group {
 
 export class EasterEggs {
   readonly root = new THREE.Group();
+  readonly #play: PlayRing;
   readonly #spots: InteractiveSpot[] = [];
   readonly #konami = new KonamiTracker();
   readonly #portalBlue: Portal | null;
@@ -369,7 +353,8 @@ export class EasterEggs {
   #monolithCooldown = 0;
   #lastAutoJumpMinute = -1;
 
-  constructor(plan: CityPlan, garden: Garden, shops: Shops) {
+  constructor(plan: CityPlan, garden: Garden, shops: Shops, play: PlayRing) {
+    this.#play = play;
     const allPlacements: readonly Placement[] = [
       ...plan.placements,
       ...garden.placements,
@@ -471,7 +456,7 @@ export class EasterEggs {
     this.#monolith = monolith;
     if (monolith) {
       const rockGeo = new THREE.OctahedronGeometry(0.085, 0);
-      const rockMat = new THREE.MeshLambertMaterial({ color: 0x1a1d26 });
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x1a1d26 });
       for (let i = 0; i < 8; i += 1) {
         const pebble = markPassable(new THREE.Mesh(rockGeo, rockMat), "insects");
         pebble.position.set(monolith.x, monolith.y + 0.12, monolith.z);
@@ -582,7 +567,7 @@ export class EasterEggs {
     if (!this.#konami.push(code)) return false;
     this.#chaosLeft = CHAOS_DURATION_SEC;
     this.#timeJumpLeft = Math.max(this.#timeJumpLeft, TIME_JUMP_DURATION_SEC);
-    playKonamiFanfare();
+    this.#play(heard.KONAMI_FANFARE);
     this.#showBanner("cheat", "CHEAT ACTIVATED", "BIG HEAD + CHAOS MODE (15s)", nowMs, 3_600);
     if (player && burst) {
       burst(player.x, 1.4, player.z, 34, [0xff4fd8, 0x3be8ff, 0xffe44d, 0x4dff88]);
@@ -592,7 +577,7 @@ export class EasterEggs {
 
   triggerWasted(nowMs: number, subtitle = "Respawning dignity..."): void {
     this.#wastedLeft = WASTED_DURATION_SEC;
-    playWasted();
+    this.#play(heard.WASTED);
     this.#showBanner("wasted", "WASTED", subtitle, nowMs, 2_200);
   }
 
@@ -603,13 +588,13 @@ export class EasterEggs {
     switch (spot.kind) {
       case "delorean":
         this.#timeJumpLeft = TIME_JUMP_DURATION_SEC;
-        playTimeJump();
+        this.#play(heard.TIME_JUMP, spot);
         burst?.(spot.x, spot.y + 0.8, spot.z, 36, [0x4df4ff, 0xff8c2b, 0xffe46b, 0xffffff]);
         this.#showBanner("toast", "⚡ 1.21 GIGAWATTS!", "88 MPH — Where we're going, we don't need roads.", nowMs, 3_400);
         return {};
       case "tardis":
         this.#tardisPulseLeft = TARDIS_PULSE_SEC;
-        playTardisVworp();
+        this.#play(heard.TARDIS_VWORP, spot);
         burst?.(spot.x, spot.y + 1.6, spot.z, 26, [0x4cb8ff, 0xd8f5ff, 0x1a5cb8]);
         this.#showBanner("toast", "TARDIS", "It's bigger on the inside. Allons-y!", nowMs, 3_000);
         return {};
@@ -618,41 +603,41 @@ export class EasterEggs {
       case "portal_orange":
         return this.#teleportVia("orange", nowMs, burst);
       case "companion_cube":
-        playMemePop();
+        this.#play(heard.MEME_POP, spot);
         burst?.(spot.x, spot.y + 0.85, spot.z, 20, [0xff5fa2, 0xffa8cc, 0xffffff]);
         this.#showBanner("toast", "♥ COMPANION CUBE", "The cake is a lie. The Cube will never threaten to stab you.", nowMs, 3_200);
         return {};
       case "dark_souls_bonfire":
-        playBonfireLit();
+        this.#play(heard.BONFIRE_LIT, spot);
         burst?.(spot.x, spot.y + 0.65, spot.z, 32, [0xff8b2e, 0xffdc6b, 0xff4518, 0xfff5d6]);
         this.#showBanner("bonfire", "BONFIRE LIT", "Estus Flasks restored", nowMs, 3_400);
         return {};
       case "shrek_outhouse":
-        playAllStarRiff();
+        this.#play(heard.ALL_STAR_RIFF, spot);
         burst?.(spot.x, spot.y + 1.2, spot.z, 28, [0x7cc936, 0xb8e858, 0x568228]);
         this.#showBanner("toast", "SOMEBODY ONCE TOLD ME", "What are you doing in my swamp?!", nowMs, 3_200);
         return {};
       case "monolith_2001":
-        playZarathustra();
+        this.#play(heard.ZARATHUSTRA, spot);
         burst?.(spot.x, spot.y + 1.5, spot.z, 22, [0xffffff, 0x99ccff, 0xffe48f]);
         this.#showBanner("toast", "2001", "My God, it's full of stars...", nowMs, 3_400);
         return {};
       case "red_balloon_grate":
-        playMemePop();
+        this.#play(heard.MEME_POP, spot);
         burst?.(spot.x, spot.y + 1.4, spot.z, 16, [0xd92626, 0xff6b6b]);
         this.#showBanner("toast", "🎈 Hiya Georgie...", "We all float down here.", nowMs, 3_000);
         return {};
       case "forrest_gump_case":
-        playMemePop();
+        this.#play(heard.MEME_POP, spot);
         burst?.(spot.x, spot.y + 0.9, spot.z, 16, [0xfffef8, 0xf2c94c]);
         this.#showBanner("toast", "FORREST GUMP", "Life is like a box of chocolates. You never know what you're gonna get.", nowMs, 3_400);
         return {};
       case "sad_keanu_snack":
-        playMemePop();
+        this.#play(heard.MEME_POP, spot);
         this.#showBanner("toast", "SAD KEANU", "You're breathtaking!", nowMs, 2_800);
         return {};
       case "change_my_mind_desk": {
-        playMemePop();
+        this.#play(heard.MEME_POP, spot);
         const take = CHANGE_MY_MIND_TAKES[this.#takeIndex % CHANGE_MY_MIND_TAKES.length]!;
         this.#takeIndex += 1;
         this.#showBanner("toast", "☕ CHANGE MY MIND", take, nowMs, 3_200);
@@ -661,7 +646,7 @@ export class EasterEggs {
       case "matrix_pills": {
         const enable = this.#matrixLeft <= 0;
         this.#matrixLeft = enable ? MATRIX_DURATION_SEC : 0;
-        playMatrixPill(enable);
+        this.#play(enable ? heard.RED_PILL : heard.BLUE_PILL, spot);
         burst?.(spot.x, spot.y + 1.0, spot.z, 26, enable ? [0x38ff7a, 0x129944, 0xd4ffe2] : [0x267dff, 0x9ac5ff]);
         this.#showBanner(
           "toast",
@@ -674,48 +659,48 @@ export class EasterEggs {
       }
       case "pulp_briefcase":
         this.#goldenLeft = GOLDEN_DURATION_SEC;
-        playAngelicChoir();
+        this.#play(heard.ANGELIC_CHOIR, spot);
         burst?.(spot.x, spot.y + 1.05, spot.z, 28, [0xffdd57, 0xfff4b8, 0xf59e0b]);
         this.#showBanner("toast", "✨ THE BRIEFCASE", "Vincent, we happy? — Yeah, we happy.", nowMs, 3_400);
         return {};
       case "twin_peaks_shrine":
-        playTwinPeaks();
+        this.#play(heard.RED_ROOM, spot);
         this.#showBanner("toast", "☕ ROOM 315", "Damn fine cup of coffee. The owls are not what they seem.", nowMs, 3_400);
         return {};
       case "this_is_fine_dog":
-        playThisIsFine();
+        this.#play(heard.THIS_IS_FINE, spot);
         burst?.(spot.x, spot.y + 1.0, spot.z, 20, [0xff7b24, 0xffe054, 0xff3b1f]);
         this.#showBanner("toast", "🔥 THIS IS FINE", "I'm okay with the events that are unfolding currently.", nowMs, 3_200);
         return {};
       case "stonks_board":
-        playStonks();
+        this.#play(heard.STONKS, spot);
         burst?.(spot.x, spot.y + 1.1, spot.z, 22, [0x2fd668, 0x9bffbc, 0x5ce1ff]);
         this.#showBanner("toast", "📈 STONKS", "Answer to life, the universe, and everything: 42. Say my name.", nowMs, 3_400);
         return {};
       case "doge_shrine":
-        playMemePop();
+        this.#play(heard.MEME_POP, spot);
         burst?.(spot.x, spot.y + 1.0, spot.z, 20, [0xe5b75a, 0xd62e2e, 0x5ce1ff]);
         this.#showBanner("toast", "🐕 MUCH WOW", "SUCH OFFICE. VERY CODE. Red looks kinda sus.", nowMs, 3_200);
         return {};
       case "twin_peaks_sign":
-        playTwinPeaksTheme();
+        this.#play(heard.TWIN_PEAKS_THEME, spot);
         burst?.(spot.x, spot.y + 1.6, spot.z, 18, [0x76f0a5, 0x29593a, 0xf5d78e]);
         this.#showBanner("toast", "🌲 WELCOME TO TWIN PEAKS", "Population 51,201. Diane, these are some damn fine Douglas firs.", nowMs, 3_600);
         return {};
       case "twin_peaks_log":
-        playTwinPeaks();
+        this.#play(heard.RED_ROOM, spot);
         burst?.(spot.x, spot.y + 1.0, spot.z, 16, [0x76f0a5, 0x991f28, 0xf5d78e]);
         this.#showBanner("toast", "🪵 THE LOG LADY", "My log has something to tell you... Fire walk with me.", nowMs, 3_400);
         return {};
       case "platform_934":
-        playHogwartsChime();
+        this.#play(heard.HOGWARTS_CHIME, spot);
         burst?.(spot.x, spot.y + 1.4, spot.z, 28, [0xf4c430, 0xfff5c0, 0xd92626]);
         this.#showBanner("toast", "🦉 PLATFORM 9¾", "Hogwarts Express departing! Best do it at a bit of a run.", nowMs, 3_400);
         return {};
       case "sorting_hat_stand": {
         const house = HOGWARTS_HOUSES[this.#houseIndex % HOGWARTS_HOUSES.length]!;
         this.#houseIndex += 1;
-        playHogwartsChime();
+        this.#play(heard.HOGWARTS_CHIME, spot);
         burst?.(spot.x, spot.y + 1.2, spot.z, 24, house.colors);
         this.#showBanner("toast", `🧙 ${house.name}`, house.motto, nowMs, 3_400);
         return {};
@@ -723,26 +708,26 @@ export class EasterEggs {
       case "deadlock_urn": {
         const line = DEADLOCK_PATRONS[this.#deadlockIndex % DEADLOCK_PATRONS.length]!;
         this.#deadlockIndex += 1;
-        playDeadlockSoul();
+        this.#play(heard.DEADLOCK_SOUL, spot);
         burst?.(spot.x, spot.y + 1.6, spot.z, 30, [0x3ef2e6, 0xf4c430, 0xffa834, 0xffffff]);
         this.#showBanner("toast", "🔮 SOUL URN DELIVERED", line, nowMs, 3_400);
         return {};
       }
       case "deadlock_trooper":
-        playDeadlockSoul();
+        this.#play(heard.DEADLOCK_SOUL, spot);
         burst?.(spot.x, spot.y + 0.85, spot.z, 22, [0x3ef2e6, 0xff8c2b, 0xffe46b]);
         this.#showBanner("toast", "🕯️ SOUL SECURED!", "Shoot the orb before the enemy denies it!", nowMs, 3_200);
         return {};
       case "valheim_portal": {
         const msg = VALHEIM_MESSAGES[this.#valheimIndex % VALHEIM_MESSAGES.length]!;
         this.#valheimIndex += 1;
-        playValheimHorn();
+        this.#play(heard.VALHEIM_HORN, spot);
         burst?.(spot.x, spot.y + 1.35, spot.z, 28, [0xff6e1f, 0xffc857, 0xff3b1f]);
         this.#showBanner("bonfire", "VALHEIM", msg, nowMs, 3_400);
         return {};
       }
       case "valheim_runestone":
-        playValheimHorn();
+        this.#play(heard.VALHEIM_HORN, spot);
         burst?.(spot.x, spot.y + 1.25, spot.z, 22, [0xff6e1f, 0xffdc78, 0x76c959]);
         this.#showBanner("toast", "🐝 HUGIN'S RUNESTONE", "The bees are happy. Odin watches from the meadow.", nowMs, 3_400);
         return {};
@@ -778,7 +763,7 @@ export class EasterEggs {
     if (this.#delorean && (clockMinute === 10 * 60 + 4 || clockMinute === 22 * 60 + 4) && clockMinute !== this.#lastAutoJumpMinute) {
       this.#lastAutoJumpMinute = clockMinute;
       this.#timeJumpLeft = TIME_JUMP_DURATION_SEC;
-      playTimeJump();
+      this.#play(heard.TIME_JUMP, this.#delorean);
     }
 
     if (this.#fireTrails && this.#lightning) {
@@ -836,7 +821,7 @@ export class EasterEggs {
       const lift = Math.max(0, Math.min(1, (8 - dist) / 5));
       if (dist < 4.5 && this.#monolithCooldown <= 0) {
         this.#monolithCooldown = 25;
-        playZarathustra();
+        this.#play(heard.ZARATHUSTRA, this.#monolith);
       }
       this.#monolithPebbles.forEach((pebble, i) => {
         const ang = timeSec * (0.6 + lift * 1.1) + (i / this.#monolithPebbles.length) * Math.PI * 2;
@@ -858,7 +843,7 @@ export class EasterEggs {
       this.#goose.mesh.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
       if (player && this.#gooseHonkCooldown <= 0 && Math.hypot(player.x - gx, player.z - gz) < 2.2) {
         this.#gooseHonkCooldown = 6;
-        playGooseHonk();
+        this.#play(heard.GOOSE_HONK, this.#goose.mesh.position);
         burst?.(gx, 0.75, gz, 10, [0xffffff, 0xf2c94c]);
         this.#showBanner("toast", "🦢 HONK!", "Peace was never an option.", nowMs, 2_200);
       }
@@ -922,7 +907,7 @@ export class EasterEggs {
     const target = from === "blue" ? this.#portalOrange : this.#portalBlue;
     const origin = from === "blue" ? this.#portalBlue : this.#portalOrange;
     this.#portalCooldown = PORTAL_COOLDOWN_SEC;
-    playPortalWhoosh();
+    this.#play(heard.PORTAL_WHOOSH, origin);
     burst?.(origin.x, origin.y + 1.0, origin.z, 22, [0x1cb5ff, 0xff7b1c, 0xffffff]);
     burst?.(target.x, target.y + 1.0, target.z, 22, [0xff7b1c, 0x1cb5ff, 0xffffff]);
     this.#showBanner("toast", "🌀 THINKING WITH PORTALS", "Speedy thing goes in, speedy thing comes out.", nowMs, 2_400);

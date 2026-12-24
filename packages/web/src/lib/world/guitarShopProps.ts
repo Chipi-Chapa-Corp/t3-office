@@ -1,6 +1,8 @@
 import { CORNER_STANDS, GUITARS_ON, HOOK, type HungGuitar, PLINTH, SLATS, STAND_FOOT, WINDOW_STANDS } from "../guitar/rack.ts";
 import { Carver } from "./carver.ts";
-import { along, any, BRASS, counter, CREAM, IRON, OAK, PAINTED, plinths, SIDES, STEEL, stool, UP, WALNUT } from "./shopJoinery.ts";
+import { along, any, BRASS, CREAM, IRON, OAK, PAINTED, SIDES, STEEL, UP, WALNUT } from "./shopJoinery.ts";
+import { counter, plinths } from "./pieces/counters.ts";
+import { stool } from "./pieces/seats.ts";
 
 const CLOTH = 0x8d7f6a;
 const TOLEX = [0x2f2b2d, 0x5a4636, 0x36424a] as const;
@@ -79,12 +81,6 @@ export const GUITAR_SHOP_PROPS = {
   }),
   guitar_wall_small: wall(704, "guitar_wall_small", (good) => (isUpperRow(good) ? HOOK.high : HOOK.low), (a) => {
     a.box([1.24, 0.32, 0.86], [0, 0, 0.43], WALNUT, 0.01);
-    for (const x of [-0.41, 0, 0.41]) {
-      for (const z of [0.2, 0.46, 0.7]) {
-        a.box([0.36, 0.02, 0.2], [x, -0.165, z], OAK, 0.006);
-        a.ball(0.014, [x, -0.182, z], BRASS, 1);
-      }
-    }
     a.box([1.28, 0.36, 0.03], [0, -0.01, 0.875], OAK, 0.008);
     along(7, 1.1, (x) => a.good("strings", () => a.box([0.09, 0.05, 0.12], [x, 0.04, 0.95], any(a, PACKETS), 0.004)));
   }),
@@ -97,6 +93,7 @@ export const GUITAR_SHOP_PROPS = {
     a.box([1.1, 0.3, 0.04], [0, 0, 0.24], WALNUT);
     along(3, 0.96, (x, i) => a.good("box", () => a.box([0.26, 0.24, 0.16], [x, 0, 0.34], [0x6b7d86, 0x9a5a3c, 0x55684f][i]!, 0.012)));
     a.box([0.34, 0.26, 0.04], [-0.26, -0.02, 0.93], 0x39434a, 0.01);
+    a.box([0.13, 0.07, 0.045], [0.08, -0.08, 0.933], WALNUT, 0.006);
     a.good("pencil_cup", () => {
       a.cylinder(0.05, 0.1, [0.36, 0.06, 0.91], CREAM, 0.004, 12);
       for (let i = 0; i < 5; i += 1) a.tube([[0.36 + (i - 2) * 0.014, 0.06, 0.95], [0.36 + (i - 2) * 0.03, 0.07, 1.09 + (i % 2) * 0.03]], 0.006, any(a, [0xb8322d, 0xe0b04a, STEEL]), 5);
@@ -131,6 +128,7 @@ export const GUITAR_SHOP_PROPS = {
       a.good("plectrum", () => a.box([0.022, 0.018, 0.003], [0.2 + Math.cos(turn) * 0.012 * Math.sqrt(i), -0.14 + Math.sin(turn) * 0.012 * Math.sqrt(i), 1.022 + (i % 3) * 0.002], any(a, PACKETS), 0, { turn: [0.1, 0.1, turn] }), [0.1, 0.1, turn]);
     }
     a.good("paper", () => a.box([0.2, 0.14, 0.004], [-0.3, -0.16, 0.994], CREAM));
+    a.lathe([[0.082, 0], [0.082, 0.02], [0.042, 0.2], [0, 0.215]], [0.86, -0.04, 0.99], WALNUT, 4, { turn: [0, 0, Math.PI / 4] });
     return a;
   },
   window_guitars: () => {
@@ -163,10 +161,7 @@ export const GUITAR_SHOP_PROPS = {
       a.cylinder(r - 0.008, 0.008, [x, y, z + h + 0.004], skin, 0, 16);
       for (let i = 0; i < 3; i += 1) if (z < 0.6) a.tube([[x, y, z], [x + Math.cos(i * 2.1) * 0.2, y + Math.sin(i * 2.1) * 0.2, 0.01]], 0.009, STEEL, 5);
     }
-    for (const [x, z] of [[-0.42, 0.9], [0.46, 0.96]] as const) {
-      a.cylinder(0.012, z, [x, 0.22, 0], STEEL, 0, 5);
-      a.lathe([[0.19, 0], [0.04, 0.03], [0, 0.04]], [x, 0.22, z], 0xa8833c, 18, { turn: [0.16, 0, 0] });
-    }
+    for (const [x, z] of [[-0.42, 0.9], [0.46, 0.96]] as const) a.cylinder(0.012, z, [x, 0.22, 0], STEEL, 0, 5);
     return a;
   },
 } satisfies Readonly<Record<string, () => Carver>>;

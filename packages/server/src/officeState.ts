@@ -1,17 +1,22 @@
 import {
   CAR_FLIGHT_MS,
   CAR_KNOCKDOWN_MS,
+  clampToWalkableOffice,
   colorForUser,
-  getOfficeExteriorBounds,
-  getSkateparkBounds,
+  ELSEWHERE_REACH,
+  ELSEWHERE_X,
+  type Elsewhere,
+  isPointWalkable,
   isTownSeat,
   reanchorPointForLayoutShift,
   type AvatarState,
+  type EnterElsewhere,
   type Facing,
   type FurnitureKind,
   type HeldDrink,
   type OfficeLayout,
   type OfficeZone,
+  type Perch,
   type Stance,
   type VoiceSourceKind,
 } from "@t3-office/protocol";
@@ -29,6 +34,7 @@ interface RememberedUserState {
   x: number;
   y: number;
   floor: number;
+  elsewhere: Elsewhere | null;
   facing: Facing;
   personalT3HostId: string | null;
 }
@@ -129,15 +135,12 @@ export class OfficeState {
       : null;
     const nextRoomById = new Map(this.#layout.rooms.map((r) => [r.id, r]));
     const hallway = this.#layout.hallwayRect;
-    const ext = getOfficeExteriorBounds(this.#layout);
     for (const avatar of this.#avatars.values()) {
+      if (avatar.elsewhere) continue;
       let shifted = false;
       if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId)) {
         const delta = furnitureShifts?.get(avatar.sittingOnId);
-        if (delta) {
-          avatar.x = Math.max(ext.x, Math.min(ext.x + ext.w, Math.round(avatar.x + delta.dx)));
-          avatar.y = Math.max(ext.y, Math.min(ext.y + ext.h, Math.round(avatar.y + delta.dy)));
-        }
+        if (delta) Object.assign(avatar, clampToWalkableOffice(Math.round(avatar.x + delta.dx), Math.round(avatar.y + delta.dy), this.#layout, 0));
         shifted = true;
       }
       if (!shifted) {
@@ -149,22 +152,11 @@ export class OfficeState {
           nextRoomById,
         );
         if (nextPos) {
-          avatar.x = Math.max(ext.x, Math.min(ext.x + ext.w, nextPos.x));
-          avatar.y = Math.max(ext.y, Math.min(ext.y + ext.h, nextPos.y));
+          Object.assign(avatar, clampToWalkableOffice(nextPos.x, nextPos.y, this.#layout, 0));
           shifted = true;
         }
       }
-      const skate = getSkateparkBounds(this.#layout);
-      const inExterior =
-        (avatar.x >= ext.x &&
-          avatar.x <= ext.x + ext.w &&
-          avatar.y >= ext.y &&
-          avatar.y <= ext.y + ext.h) ||
-        (avatar.x >= skate.x &&
-          avatar.x <= skate.x + skate.w &&
-          avatar.y >= skate.y &&
-          avatar.y <= skate.y + skate.h);
-      if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12) && !inExterior) {
+      if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12) && !isPointWalkable(avatar.x, avatar.y, this.#layout, 0)) {
         avatar.x = Math.round(hallway.x + Math.min(180, hallway.w / 2));
         avatar.y = Math.round(hallway.y + hallway.h / 2);
         this.#getUp(avatar);
@@ -223,21 +215,16 @@ export class OfficeState {
       ? this.#rememberedByExternalId.get(options.externalUserId)
       : undefined;
     const hallway = this.#layout.hallwayRect;
-    const ext = getOfficeExteriorBounds(this.#layout);
     const offset = (this.#avatars.size % 6) * 44;
     const rememberedValid =
       remembered !== undefined &&
-      (isPointInOffice(this.#layout, remembered.x, remembered.y, 8) ||
-        (remembered.x >= ext.x &&
-          remembered.x <= ext.x + ext.w &&
-          remembered.y >= ext.y &&
-          remembered.y <= ext.y + ext.h));
-    const x = rememberedValid
-      ? Math.max(ext.x, Math.min(ext.x + ext.w, remembered.x))
-      : hallway.x + 120 + offset;
-    const y = rememberedValid
-      ? Math.max(ext.y, Math.min(ext.y + ext.h, remembered.y))
-      : hallway.y + Math.floor(hallway.h / 2);
+      (isPointInOffice(this.#layout, remembered.x, remembered.y, 8) || isPointWalkable(remembered.x, remembered.y, this.#layout, 0));
+    const elsewhere = remembered?.elsewhere ?? null;
+    const { x, y } = elsewhere
+      ? remembered!
+      : rememberedValid
+        ? clampToWalkableOffice(remembered.x, remembered.y, this.#layout, 0)
+        : { x: hallway.x + 120 + offset, y: hallway.y + Math.floor(hallway.h / 2) };
     const facing = remembered?.facing ?? "down";
     const zone = findZoneAtPoint(this.#layout, x, y);
     const color = options.color ?? colorForUser(options.name);
@@ -249,7 +236,9 @@ export class OfficeState {
       x,
       y,
       elev: 0,
+      perch: null,
       floor: remembered?.floor ?? 0,
+      elsewhere,
       facing,
       activeZoneId: zone ? zone.id : null,
       holdingPtt: false,
@@ -262,6 +251,7 @@ export class OfficeState {
       seatRotation: null,
       stance: null,
       atBoard: null,
+      isReading: false,
       carriedFurnitureKind: null,
       carriedAgentZoneId: null,
       holdingMop: false,
@@ -308,35 +298,53 @@ export class OfficeState {
       x: avatar.x,
       y: avatar.y,
       floor: avatar.floor,
+      elsewhere: avatar.elsewhere,
       facing: avatar.facing,
       personalT3HostId: avatar.personalT3HostId,
     });
   }
 
-  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0, floor = 0): AvatarState | null {
+  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0, floor = 0, perch: Perch | null = null): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
-    const ext = getOfficeExteriorBounds(this.#layout);
-    const skate = getSkateparkBounds(this.#layout);
-    const minX = Math.min(ext.x, skate.x);
-    const maxX = Math.max(ext.x + ext.w, skate.x + skate.w);
-    const minY = Math.min(ext.y, skate.y);
-    const maxY = Math.max(ext.y + ext.h, skate.y + skate.h);
-    const clampedX = Math.max(minX, Math.min(maxX, x));
-    const clampedY = Math.max(minY, Math.min(maxY, y));
-    const { stance } = avatar;
-    const isStaying = avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev && floor === avatar.floor;
+    const { x: clampedX, y: clampedY } = this.#within(avatar, x, y);
+    const { stance, perch: was } = avatar;
+    const isStaying = perch && was
+      ? perch.vehicle === was.vehicle && perch.ahead === was.ahead && perch.side === was.side
+      : perch === was && avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev && floor === avatar.floor;
     avatar.x = clampedX;
     avatar.y = clampedY;
     avatar.elev = Number.isFinite(elev) ? Math.max(0, Math.min(12, elev)) : 0;
     avatar.floor = floor;
     avatar.facing = facing;
     this.#getUp(avatar);
+    avatar.perch = perch;
     if (isStaying) avatar.stance = stance;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
     this.#remember(id, avatar);
     return avatar;
+  }
+
+  enterElsewhere(id: string, { place, copy, at }: EnterElsewhere): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    const { x, y, floor, facing } = avatar;
+    avatar.elsewhere = { place, copy, from: avatar.elsewhere?.from ?? { x, y, floor, facing } };
+    return this.moveAvatar(id, at.x, at.y, at.facing, 0, at.floor);
+  }
+
+  leaveElsewhere(id: string): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar?.elsewhere) return null;
+    const { x, y, floor, facing } = avatar.elsewhere.from;
+    avatar.elsewhere = null;
+    return this.moveAvatar(id, x, y, facing, 0, floor);
+  }
+
+  #within({ elsewhere }: AvatarState, x: number, y: number): { readonly x: number; readonly y: number } {
+    if (!elsewhere) return clampToWalkableOffice(x, y, this.#layout, 0);
+    return { x: Math.max(ELSEWHERE_X - ELSEWHERE_REACH, Math.min(ELSEWHERE_X + ELSEWHERE_REACH, x)), y: Math.max(-ELSEWHERE_REACH, Math.min(ELSEWHERE_REACH, y)) };
   }
 
   sitAvatar(
@@ -349,9 +357,7 @@ export class OfficeState {
   ): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
-    const ext = getOfficeExteriorBounds(this.#layout);
-    const clampedX = Math.max(ext.x, Math.min(ext.x + ext.w, x));
-    const clampedY = Math.max(ext.y, Math.min(ext.y + ext.h, y));
+    const { x: clampedX, y: clampedY } = this.#within(avatar, x, y);
     avatar.x = clampedX;
     avatar.y = clampedY;
     this.#getUp(avatar);
@@ -379,11 +385,19 @@ export class OfficeState {
     return avatar;
   }
 
+  setReading(id: string, isReading: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || avatar.isReading === isReading) return null;
+    avatar.isReading = isReading;
+    return avatar;
+  }
+
   #getUp(avatar: AvatarState): void {
     avatar.sittingOnId = null;
     avatar.seatSlot = null;
     avatar.seatRotation = null;
     avatar.stance = null;
+    avatar.perch = null;
   }
 
   setHoldingPtt(id: string, active: boolean): AvatarState | null {

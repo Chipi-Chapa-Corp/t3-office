@@ -73,9 +73,9 @@ function mixGrips(a: Grip, b: Grip, share: number): Grip {
   return { at: between(a.at, b.at, share), palm: between(a.palm, b.palm, share), fingers, fold: THREE.MathUtils.lerp(a.fold, b.fold, share) };
 }
 
-function reachFor(body: BearerBody, thing: THREE.Matrix4, hold: Hold, used: Hold, share: number, grasped: number): void {
+function reachFor(body: BearerBody, thing: THREE.Matrix4, hold: Hold["hands"], used: Hold["hands"], share: number, grasped: number): void {
   SIDES.forEach((side, i) => {
-    const [a, b] = [hold.hands[i]!, used.hands[i]!];
+    const [a, b] = [hold[i]!, used[i]!];
     const weight = grasped * ((a ? 1 - share : 0) + (b ? share : 0));
     if (weight > 0) grasp(body, side, thing, a && b ? mixGrips(a, b, share) : (a ?? b)!, weight);
   });
@@ -106,20 +106,22 @@ function bringWithinReach({ arms, scale, gait: { spine } }: BearerBody, thing: T
   });
 }
 
-export function holdThing(body: BearerBody, carried: Hold, raised: Hold, share: number, grasped: number, view: THREE.Matrix4 | null, landing: Landing | null, target: THREE.Matrix4): void {
+export function holdThing(body: BearerBody, carried: Hold, raised: Hold, share: number, grasped: number, view: THREE.Matrix4 | null, landing: Landing | null, keepOut: (held: THREE.Matrix4, hold: Hold) => void, target: THREE.Matrix4): void {
   const { spine, neck, head } = body.gait;
   const [hold, used] = [share > SETTLED ? raised : carried, share < 1 - SETTLED ? carried : raised];
   turnAbout(neck, head.position.y, THREE.MathUtils.lerp(hold.gaze, used.gaze, share) * grasped, 0, 0);
   if (view) mix(hold.view, used.view, share, target).premultiply(view);
   else {
     mix(hold, used, share, target);
+    keepOut(target, share < 0.5 ? hold : used);
     target.setPosition(makeRoom(body.girth, held.at.setFromMatrixPosition(target)));
     target.premultiply(frameOf(spine, body.scale));
     bringWithinReach(body, target, hold.hands, hold === used ? 1 : 1 - share);
     if (hold !== used) bringWithinReach(body, target, used.hands, share);
   }
   if (landing) settle(landing, target);
-  reachFor(body, target, hold, used, share, grasped);
+  const handsOf = ({ hands, view: { hands: seen = hands } }: Hold) => (view ? seen : hands);
+  reachFor(body, target, handsOf(hold), handsOf(used), share, grasped);
 }
 
 export function wearThing(body: BearerBody, on: Pose, target: THREE.Matrix4): void {

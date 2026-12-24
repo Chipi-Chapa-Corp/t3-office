@@ -2,10 +2,11 @@ import { type Collider, createCollider, distanceToCollider, WORLD_SCALE } from "
 import { describe, expect, it } from "vitest";
 import { drive } from "../driving.ts";
 import { type CityFrame, planCity } from "./cityPlan.ts";
-import { UNPAINTED } from "./plan.ts";
+import { type Box, inBox, toWorldSpot, UNPAINTED } from "./plan.ts";
 import { collideProps } from "./solids.ts";
 import { lightFor } from "./streets/rules.ts";
 import { spotOnLane } from "./streets/streets.ts";
+import { PERIOD } from "./streets/timetable.ts";
 import { planTraffic, rehearseTraffic } from "./streets/trafficPlan.ts";
 import { gapBetween } from "./testing/outline.ts";
 import { Traffic } from "./traffic.ts";
@@ -19,6 +20,7 @@ const FRAME: CityFrame = {
   halfD: 18,
   skatepark: { x0: -50.5, x1: -23.3, z0: 2, z1: 26 },
   walkable: { x0: -55.7, x1: 70.5, z0: -30.5, z1: 58.5 },
+  quarters: [],
   hallZ: 14,
 };
 const STEP = 1 / 30;
@@ -27,6 +29,7 @@ const plan = planCity(FRAME, UNPAINTED);
 const routes = planTraffic(plan.streets);
 const log = rehearseTraffic(plan.streets);
 const lane = plan.streets.lanes[0]!;
+const LANE_X = spotOnLane(lane, 0, 0).x;
 const kerbs = Object.values(plan.streets.bays).flatMap((bay) => bay.spots.map((along) => spotOnLane(plan.streets.lanes[bay.lane]!, along, 0)));
 const isAtKerb = (x: number, z: number) => kerbs.some((kerb) => Math.hypot(kerb.x - x, kerb.z - z) < 11);
 const NOTHING: readonly Collider[] = [];
@@ -49,7 +52,7 @@ function run(traffic: Traffic, from: number, seconds: number, people: readonly R
 
 function waitForGap(traffic: Traffic, x: number, z: number): number {
   let now = NOON;
-  while (traffic.cars.some((car) => Math.hypot(car.x - x, car.z - z) < 20)) now = run(traffic, now, 1, []);
+  while (now < NOON + PERIOD && traffic.cars.some((car) => car.speed > 0 && Math.hypot(car.x - x, car.z - z) < 20)) now = run(traffic, now, 1, []);
   return now;
 }
 
@@ -68,13 +71,13 @@ describe("city traffic", { timeout: 60_000 }, () => {
 
   it("brakes for a person on the road, lets the queue behind stop too and is back in step with everybody else afterwards", () => {
     const blocked = open(NOON);
-    const someone = person(lane.fixed, FRAME.hallZ);
+    const someone = person(LANE_X, FRAME.hallZ);
     let closest = Infinity;
     const later = run(blocked, waitForGap(blocked, someone.x, someone.z), 80, [someone], () => {
       for (const car of blocked.cars) closest = Math.min(closest, gapBetween(car, { ...someone, halfWidth: 0.3 }));
       for (const [i, one] of blocked.cars.entries()) for (const other of blocked.cars.slice(i + 1)) if (Math.hypot(one.x - other.x, one.z - other.z) < 8) expect(gapBetween(one, other)).toBeGreaterThan(-0.05);
     });
-    const waiting = blocked.cars.filter((car) => Math.abs(car.x - lane.fixed) < 1 && car.z < someone.z && car.speed < 0.2);
+    const waiting = blocked.cars.filter((car) => Math.abs(car.x - LANE_X) < 1 && car.z < someone.z && car.speed < 0.2);
     expect(waiting.length).toBeGreaterThan(1);
     expect(closest).toBeGreaterThan(0.2);
     const evening = run(blocked, later, 200, []);
@@ -83,7 +86,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
 
   it.each([["across", Math.PI / 2], ["along", 0]])("drives around a bicycle that lies %s the lane without touching it or oncoming cars", (_, yaw) => {
     const traffic = open(NOON);
-    const bicycle = { x: lane.fixed - 0.5, z: FRAME.hallZ, yaw, halfLength: 0.7, halfWidth: 0.2 };
+    const bicycle = { x: LANE_X - 0.5, z: FRAME.hallZ, yaw, halfLength: 0.7, halfWidth: 0.2 };
     const things = [createCollider(bicycle.x / WORLD_SCALE, bicycle.z / WORLD_SCALE, 0.2 / WORLD_SCALE, 0.7 / WORLD_SCALE, 0.5, yaw)];
     const passed = new Set<unknown>();
     let [toBicycle, betweenCars] = [Infinity, Infinity];
@@ -93,7 +96,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
           toBicycle = Math.min(toBicycle, gapBetween(car, bicycle));
           for (const other of traffic.cars.slice(i + 1)) betweenCars = Math.min(betweenCars, gapBetween(car, other));
         }
-        if (Math.abs(car.x - lane.fixed) < 3 && Math.abs(car.z - bicycle.z) < 1 && Math.cos(car.yaw) > 0.7) passed.add(car);
+        if (Math.abs(car.x - LANE_X) < 3 && Math.abs(car.z - bicycle.z) < 1 && Math.cos(car.yaw) > 0.7) passed.add(car);
       }
     }, things);
     expect(toBicycle).toBeGreaterThan(0);
@@ -103,16 +106,26 @@ describe("city traffic", { timeout: 60_000 }, () => {
   });
 
   it("stops for somebody who waits at a crossing, but not for ever", () => {
-    const crossing = plan.streets.crossings.at(-2)!.stripes;
     const traffic = open(NOON);
-    const middle = (crossing.x0 + crossing.x1) / 2;
-    const isBefore = (x: number) => Math.abs(x - middle) < 9;
-    const isComing = () => traffic.cars.some(({ x, z, yaw, speed }) => z > crossing.z0 && z < crossing.z1 && speed > 7 && (middle - x) * Math.sin(yaw) > 14 && (middle - x) * Math.sin(yaw) < 20);
+    const isOnStreet = (crossing: Box, z: number) => Math.abs(z - crossing.z) < crossing.halfW;
+    const isWalkedNorth = (crossing: Box) => Math.abs(toWorldSpot(crossing, 1, 0).z - crossing.z) > 0.9;
+    const isApproached = (crossing: Box) =>
+      traffic.cars.some(({ x, z, yaw, speed }) => {
+        const room = (crossing.x - x) * Math.sin(yaw);
+        return isOnStreet(crossing, z) && speed > 6 && room > 14 && room < 20;
+      });
     let now = NOON;
-    while (!isComing()) now = run(traffic, now, STEP, []);
+    let approached: Box | undefined;
+    while (!approached && now < NOON + PERIOD) {
+      now = run(traffic, now, STEP, []);
+      approached = plan.streets.crossings.filter(isWalkedNorth).find(isApproached);
+    }
+    const crossing = approached!;
+    const middle = crossing.x;
+    const isBefore = (x: number) => Math.abs(x - middle) < 9;
     let [stopped, passed] = [0, 0];
-    run(traffic, now, 60, [person(middle, crossing.z0 - 0.7)], () => {
-      const near = traffic.cars.filter(({ x, z }) => isBefore(x) && z > crossing.z0 && z < crossing.z1);
+    run(traffic, now, 60, [person(middle, crossing.z - crossing.halfW - 0.7)], () => {
+      const near = traffic.cars.filter(({ x, z }) => isBefore(x) && isOnStreet(crossing, z));
       if (near.some(({ speed }) => speed < 0.1)) stopped += STEP;
       if (near.some(({ x, speed }) => Math.abs(x - middle) < 1 && speed > 3)) passed += 1;
     });
@@ -181,7 +194,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
         if (isAway || Math.abs(doors) < 0.05) return;
         opened ||= Math.abs(doors) > 0.95;
         const pavement = [x - Math.sign(doors) * Math.cos(yaw) * 2.4, z + Math.sign(doors) * Math.sin(yaw) * 2.4] as const;
-        expect(plan.streets.lanes.every((other) => other.axis === "x" || Math.abs(pavement[0] - other.fixed) > 2)).toBe(true);
+        expect(plan.streets.roads.every((road) => !inBox(road, ...pavement))).toBe(true);
         expect(Math.hypot(x - before[i]!.x, z - before[i]!.z)).toBeLessThan(0.01);
       });
       before = traffic.rides.map(({ x, z }) => ({ x, z }));
@@ -193,10 +206,11 @@ describe("city traffic", { timeout: 60_000 }, () => {
   it("puts the robot cabs that were called on the road as solid as other cars, and takes them off again", () => {
     const traffic = open(NOON);
     const cab = { model: "robot_cab", x: 3, z: 5, yaw: Math.PI, halfLength: 1.99, halfWidth: 1, speed: 0, braking: 0, pitch: 0, steer: 0, travelled: 0, signal: null } as const;
-    const spots = () => traffic.placements.filter(({ asset }) => asset in HIRED).map(({ asset, x, z }) => ({ asset, x, z }));
+    const solid = () => traffic.obstaclesFor([3, 12], 0, null, 30);
+    const spots = () => solid().filter(({ asset }) => asset in HIRED).map(({ asset, x, z }) => ({ asset, x, z }));
     traffic.hire([cab, { ...cab, model: "robot_bus", z: 20 }, { ...cab, z: 12 }]);
     expect(spots()).toEqual([{ asset: "robot_cab", x: 3, z: 5 }, { asset: "robot_cab", x: 3, z: 12 }, { asset: "robot_bus", x: 3, z: 20 }]);
-    expect(collideProps(traffic.placements).some((solid) => distanceToCollider(solid, 3 / WORLD_SCALE, 20 / WORLD_SCALE) < 0)).toBe(true);
+    expect(collideProps(solid()).some((shape) => distanceToCollider(shape, 3 / WORLD_SCALE, 20 / WORLD_SCALE) < 0)).toBe(true);
     traffic.hire([cab]);
     expect(spots()).toEqual([{ asset: "robot_cab", x: 3, z: 5 }]);
   });

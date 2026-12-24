@@ -48,6 +48,8 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - `SceneRenderer` knows what the game uses. A material class, blend factor or texture format it does not know throws `Unsupported …`: teach it there.
 - Rigs are posed with `renderGraph.pose(root)` after their joints are set, once per frame.
 - Colliders that stay put live in a `ColliderField`. Ask it `around` a spot or `along` a step instead of looping over all of them every frame.
+- Models of the town and the rooms have two cuts. The light one is there from the launch and for everybody further than 9 m away, the worker carves the detailed one (`#near`, `inDetail`) when somebody comes closer. `carver.closeUp(draw, outline)` gives a piece different shapes in the two; both must hold the same goods in the same order. Shared pieces (book, bottle, counter, chair, lamp) are in `world/pieces/`: use them before drawing your own.
+- `packages/perf/src/models.ts --only <model or pack>` photographs models on contact sheets in the light of the game, `--afar` shows the light cut. Put a guitar in the same picture (`--only my_model,hollow_guitar`) and compare.
 - Before changing how something is drawn, run `packages/perf/src/picture.ts` on `main` and on the branch: it freezes time and photographs the same scenes, so the pictures must match. `packages/perf/src/cost.ts` counts processor instructions per frame and does not depend on how busy the machine is.
 
 # Things people can take
@@ -60,7 +62,7 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - **Notes.** A thing with `isPaper` takes one line of writing (R). The server keeps `note` with the thing until it goes home, and whoever holds it reads it.
 - **Water.** A `fragile` thing bursts on the first person, wall or ground it meets. Every client checks that against the people it sees. `Soaking` knows who is wet, clothes darken through `Person.dampen` and dry by themselves, and an open umbrella keeps its bearer dry.
 - **Music.** Tunes are scores in `lib/boombox/scores.ts`, rendered in a worker the first time somebody hears one. They loop by the server clock, so everybody hears the same beat, and people standing near dance to it (`dancing.ts`).
-- **Made things.** What is done to a thing by several people or over time (a bowl filled, a pizza baked, a pot fired) goes through `make_thing`: the server appends `what` and the time to `made`, so two people at once lose nothing, and does not know what it means. How far something is follows from the clock and those times, nothing ticks. It is forgotten when the thing goes home. `share_thing` takes one of up to ten parts of a dish into empty hands as `<kind>:<name of the dish>-<part>`, with what was done to the dish, and marks `shared<part>` on the rest. It is refused while that piece still exists.
+- **Made things.** What is done to a thing by several people or over time (a bowl filled, a pizza baked, a pot fired) goes through `make_thing`: the server appends `what` and the time to `made`, so two people at once lose nothing, and does not know what it means. How far something is follows from the clock and those times, nothing ticks. It is forgotten when the thing goes home, unless `isKept` says that somebody made it their own (a vase, a key): then it goes back to its shelf as it is, and the note with `isKept` starts a new piece. `share_thing` takes one of up to ten parts of a dish into empty hands as `<kind>:<name of the dish>-<part>`, with what was done to the dish, and marks `shared<part>` on the rest. It is refused while that piece still exists.
 - **Where it lives.** A plan lists `ThingHome { id, x, y, z, rotY }`, or a prop brings its own goods: add them to `STOCK` in `stock.ts`, in metres from the prop, and every such prop in the plan is stocked, inside the shops too. Goods with a `hung` pose stay in it at home and take `rests` once somebody puts them down. The id is `<kind>:<name>` and must never change or depend on a counter over random things: it is how the server recognises the thing. Things at home are drawn inside the street batch and cost nothing per frame.
 - **Racks** (`racks.ts`): furniture that holds things. `PLACES` lists the kind and pose of every place, and the furniture itself draws the empty outline behind it. A thing taken leaves its place empty (`stage.vacancies`), whoever looks at the empty place with that thing in hand puts it back (`return_thing`), and whoever comes with free hands gets one of their own (`spareOf`), so nobody is left without.
 - **Fixed things** (`use: { type: "fixed" }`): looked at and lit like all others, but pressing them does something where they stand instead of taking them. The home carries it as `press` (title, action, request): a record sleeve puts its record on, the turntable starts and stops it. Shops, menus and pickers for things that stand in the world are not needed: put the things there.
@@ -86,6 +88,13 @@ A bench is the shared state of one work place: clay on a wheel, a lift that was 
 - The id is `<venue>-<building seed>-<name>`.
 - What follows from the time (how far the lift is, how brown the bread) is worked out from `at` and the server clock. Never write every frame of it.
 - The last one to write wins. Who may work there is decided by the place, for example by its seat.
+
+# Sounds
+
+- Everything is heard through `OfficeSoundEngine`, never through an `AudioContext` of its own. Say where it sounds and let the engine do the rest: `sounds.at(spot, reach).play(ring)`. Distance, walls, doors, floors and echo come from `audio/acoustics.ts`, so never compute loudness from distance.
+- `play` takes a `Ring`, a short sound described with `tone` and `hiss` from `audio/rings.ts`. `cue` plays a sound from `audio/sounds.ts`, computed ahead in a worker: use it for what is heard often, such as steps and keys. `open` gives a channel for what sounds on and moves, such as an engine or music.
+- `sounds.inHand` is for what you do yourself. The strength given to a thing's `sound` is how hard it was hit, not how far away it is.
+- A new kind of place with walls goes into `world/acousticRooms.ts`, otherwise its sounds leak out as if it stood in the open.
 
 # Records
 

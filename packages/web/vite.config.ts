@@ -1,10 +1,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { bakeCat } from "./bake/bakeCat.ts";
 import { bakePack } from "./bake/bakeModels.ts";
+import { bakePatterns } from "./bake/bakePatterns.ts";
 import { venuePacks } from "./bake/venuePacks.ts";
 import { CAT_PACK } from "./src/lib/cat/catPack.ts";
 import { MODEL_PACKS, type PackName } from "./src/lib/models/modelKeys.ts";
@@ -31,7 +33,11 @@ function computeAssetsHash(publicDir: string): string {
 }
 
 const packNames = Object.keys(MODEL_PACKS) as PackName[];
-const modelPacks: ReadonlyMap<string, Uint8Array> = new Map([...(await Promise.all(packNames.map(async (name) => [`models/${name}.bin`, await bakePack(name)] as const))), [CAT_PACK, await bakeCat()]]);
+const modelPacks: ReadonlyMap<string, Uint8Array> = new Map([
+  ...(await Promise.all(packNames.map(async (name) => [`models/${name}.bin`, await bakePack(name)] as const))),
+  [CAT_PACK, await bakeCat()],
+  ...bakePatterns(),
+]);
 const assetVersion = computeAssetsHash(path.resolve(import.meta.dirname, "public"));
 
 function serveModelPacks(): Plugin {
@@ -47,6 +53,29 @@ function serveModelPacks(): Plugin {
       server.middlewares.use((request, response, next) => {
         const pack = modelPacks.get(request.url!.slice(1).split("?")[0]!);
         if (pack) response.end(pack);
+        else next();
+      });
+    },
+  };
+}
+
+const EXCALIDRAW_FONTS = path.join(path.dirname(createRequire(import.meta.url).resolve("@excalidraw/excalidraw")), "fonts");
+const CHINESE_FONT = "Xiaolai";
+
+function serveExcalidrawFonts(): Plugin {
+  const fonts = fs
+    .readdirSync(EXCALIDRAW_FONTS)
+    .filter((family) => family !== CHINESE_FONT)
+    .flatMap((family) => fs.readdirSync(path.join(EXCALIDRAW_FONTS, family)).map((name) => `${family}/${name}`));
+  return {
+    name: "serve-excalidraw-fonts",
+    generateBundle() {
+      for (const font of fonts) this.emitFile({ type: "asset", fileName: `assets/excalidraw/fonts/${font}`, source: fs.readFileSync(path.join(EXCALIDRAW_FONTS, font)) });
+    },
+    configureServer(server) {
+      server.middlewares.use("/assets/excalidraw/fonts/", (request, response, next) => {
+        const font = fonts.find((name) => request.url === `/${name}`);
+        if (font) response.end(fs.readFileSync(path.join(EXCALIDRAW_FONTS, font)));
         else next();
       });
     },
@@ -110,7 +139,7 @@ export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), serveModelPacks(), venuePacks(), emitFrontendBuildManifest(), runEarlyScriptFirst()],
+  plugins: [react(), serveModelPacks(), venuePacks(), serveExcalidrawFonts(), emitFrontendBuildManifest(), runEarlyScriptFirst()],
   esbuild: { charset: "ascii" },
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],
@@ -120,6 +149,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes("node_modules/three/")) return "vendor-three";
+          if (id.includes("node_modules/zod/") || (id.includes("packages/protocol/src/") && !id.includes("/bowling/"))) return "protocol";
           if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
             return "vendor-react";
           }

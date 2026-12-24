@@ -6,6 +6,9 @@ import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
 import type { CarveJob, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
+import { publicAssetUrl } from "../appUrl.ts";
+import { hangPatterns } from "./patterns/patternTextures.ts";
+import { packOf, type Painted } from "./patterns/sheet.ts";
 import { onRelease } from "../releases.ts";
 import { takeFromShelf } from "./shelf.ts";
 
@@ -18,12 +21,14 @@ let keptTown: Promise<Parcel<RaisedTown> | null> = Promise.resolve(null);
 let keptBlueprint: Promise<Blueprint | null> = Promise.resolve(null);
 let blueprint: Blueprint | null = null;
 let rehearsal: Promise<Rehearsal | null> = Promise.resolve(null);
+let patterns: Promise<void> | null = null;
 let raiser: Worker | null = null;
 
 onRelease(() => {
   raiser?.terminate();
   raiser = null;
   kit = null;
+  patterns = null;
   keptTown = Promise.resolve(null);
   keptBlueprint = Promise.resolve(null);
   blueprint = null;
@@ -45,13 +50,12 @@ function assign(worker: Worker, job: CarveJob, ports: readonly MessagePort[], on
 }
 
 function carveKit(): Promise<Parcel<PackedKit>> {
-  const [desk, shops, fleet, greenery] = [new MessageChannel(), new MessageChannel(), new MessageChannel(), new MessageChannel()];
+  const [desk, fleet, greenery] = [new MessageChannel(), new MessageChannel(), new MessageChannel()];
   return new Promise((resolve, reject) => {
     desk.port1.onmessage = ({ data }: MessageEvent<Parcel<PackedKit>>) => resolve(data);
-    assign(callRaiser(), { work: { kind: "workshop", workshop: "shops" }, label: null, isLast: false }, [shops.port1], reject);
     assign(hire(), { work: { kind: "workshop", workshop: "fleet" }, label: null, isLast: true }, [fleet.port1], reject);
-    assign(hire(), { work: { kind: "workshop", workshop: "greenery" }, label: null, isLast: true }, [greenery.port1], reject);
-    assign(hire(), { work: { kind: "kit" }, label: LABELS.kit, isLast: true }, [desk.port2, shops.port2, fleet.port2, greenery.port2], reject);
+    assign(callRaiser(), { work: { kind: "workshop", workshop: "greenery" }, label: null, isLast: false }, [greenery.port1], reject);
+    assign(hire(), { work: { kind: "kit" }, label: LABELS.kit, isLast: true }, [desk.port2, fleet.port2, greenery.port2], reject);
   });
 }
 
@@ -67,12 +71,21 @@ async function findKept<T>(label: string | null): Promise<Parcel<T> | null> {
   return label ? takeFromShelf(label) : null;
 }
 
+async function carveOnApproach(names: readonly string[]): Promise<PackedKit> {
+  return openParcel(await ask<PackedKit>(callRaiser(), { work: { kind: "models", names }, label: null, isLast: false }));
+}
+
 async function assemble(): Promise<Kit> {
   keptTown = findKept(LABELS.town);
   keptBlueprint = findKept<Blueprint>(LABELS.blueprint).then((kept) => kept && openParcel(kept));
   rehearsal = findKept<Rehearsal>(LABELS.rehearsal).then((kept) => kept && openParcel(kept));
   const kept = await findKept<PackedKit>(LABELS.kit);
-  return new Kit(openParcel(kept ?? (await carveKit())));
+  return new Kit(openParcel(kept ?? (await carveKit())), carveOnApproach);
+}
+
+export function orderPatterns(): Promise<void> {
+  patterns ??= ask<Painted>(hire(), { work: { kind: "patterns", urls: { weaves: publicAssetUrl(`/${packOf("weaves")}`), pictures: publicAssetUrl(`/${packOf("pictures")}`), murals: publicAssetUrl(`/${packOf("murals")}`) } }, label: null, isLast: true }).then((parcel) => hangPatterns(openParcel(parcel)));
+  return patterns;
 }
 
 export function orderKit(): Promise<Kit> {

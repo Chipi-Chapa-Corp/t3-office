@@ -10,6 +10,7 @@ import { Pigeons } from "../../pigeons/pigeons.ts";
 import type { Goal } from "../goals.ts";
 import { windUniforms } from "../../world/wind.ts";
 import { CANOPY } from "../kinds/umbrella.ts";
+import { BINNED, BINNED_FROM_AFAR, BUBBLE_POPS, CHALK, COO, FLUTTER, PECK, PLOP } from "../thingSounds.ts";
 import type { CarriedThing, FoundThing, ThingStage } from "../thingStage.ts";
 import { Album } from "./album.ts";
 import { type Beat, Boomboxes } from "./boomboxes.ts";
@@ -17,7 +18,7 @@ import { BubbleSwarm } from "./bubbleSwarm.ts";
 import { Confetti } from "./confetti.ts";
 import { Kites, type Pilot } from "./kites.ts";
 import { LightTrails } from "./lightTrails.ts";
-import { type Air, EFFECTS, type Light } from "./moments.ts";
+import { type Air, type Concert, EFFECTS, type Light } from "./moments.ts";
 import { Pavement } from "./pavement.ts";
 import { Ropes } from "./ropes.ts";
 import { Soaking } from "./soaking.ts";
@@ -47,7 +48,6 @@ export class ThingEffects {
   readonly #bearers: ThingBearers;
   readonly #particles: () => ParticlePool3D | null;
   readonly #sounds: () => OfficeSoundEngine;
-  readonly #loudnessAt: (x: number, z: number) => number;
   readonly #swarm: BubbleSwarm;
   readonly #confetti = new Confetti();
   readonly #pavement = new Pavement();
@@ -61,16 +61,16 @@ export class ThingEffects {
   #splats: readonly { readonly at: THREE.Vector3; readonly rubber: number }[] = [];
   readonly #acted = new Map<string, number>();
   #hasMusic = false;
+  #concert: Concert | null = null;
   #pigeons: Pigeons | null = null;
   #shelters: readonly THREE.Vector3[] = [];
   #lights: readonly Light[] = [];
   #now = 0;
 
-  constructor(bearers: ThingBearers, particles: () => ParticlePool3D | null, sounds: () => OfficeSoundEngine, loudnessAt: (x: number, z: number) => number) {
+  constructor(bearers: ThingBearers, particles: () => ParticlePool3D | null, sounds: () => OfficeSoundEngine) {
     this.#bearers = bearers;
     this.#particles = particles;
     this.#sounds = sounds;
-    this.#loudnessAt = loudnessAt;
     this.#swarm = new BubbleSwarm((at, radius) => this.#popBubble(at, radius));
     this.root.userData.staticWorld = true;
     this.root.add(this.#kites.root, this.#ropes.root);
@@ -99,8 +99,7 @@ export class ThingEffects {
       const { matrix, motion } = carriage;
       effect({
         ...air, id, motion, matrix,
-        loudness: this.#loudnessAt(matrix.elements[12], matrix.elements[14]),
-        sounds: this.#sounds(),
+        sounds: this.#sounds().at(new THREE.Vector3().setFromMatrixPosition(matrix)),
         shelter: (apex) => shelters.push(apex.clone()),
         shine: (at, glow) => lights.push({ ...glow, at: at.clone() }),
         oncePerStep: (act) => {
@@ -118,7 +117,7 @@ export class ThingEffects {
         mark: (tip) => {
           this.#show(this.#pavement.root);
           if (!tip) this.#pavement.lift(id);
-          else if (this.#pavement.draw(id, tip)) this.#hear(tip, (loudness) => this.#sounds().playChalk(loudness));
+          else if (this.#pavement.draw(id, tip)) this.#sounds().at(tip).play(CHALK);
         },
         trail: (tip, isDrawing = false) => {
           this.#show(this.#trails.root);
@@ -137,14 +136,20 @@ export class ThingEffects {
     this.#swarm.update(this.#now, this.#bearers.whereabouts(), air.facing);
     this.#confetti.update(this.#now, air.dt, air.world);
     this.#settleSplats(air);
+    this.#soaking.rainOn(this.#bearers.company(), (at, id) => air.coverOf(at, id) !== "sky" || this.isSheltered(at.x, at.y + HEAD, at.z), air.rain, this.#now, air.dt);
     this.#water.update(this.#now);
     this.#soaking.drip(this.#bearers.company(), air.particles, this.#now, air.dt);
     this.#pavement.update(air.dt, air.rain, this.#now);
     this.#trails.update(this.#now, air.facing);
-    this.#playMusic(this.#boomboxes.live(playing, air.clock, air.particles, this.#loudnessAt), air.clock);
+    this.#concert = air.concert;
+    if (air.concert.breath) {
+      this.#show(this.#swarm.root);
+      this.#swarm.blow(air.concert.breath, this.#now);
+    }
+    this.#playMusic([...this.#boomboxes.live(playing, air.clock, air.particles), ...air.concert.broadcasts], air.clock);
     for (const at of soaring) this.#trail(at, air.dt);
     for (const { spot } of sunk) this.#glint(spot.at, ear, air.dt);
-    if (this.#pigeons && Math.random() < COOS_PER_SECOND * air.dt) this.#coo(this.#pigeons.home);
+    if (this.#pigeons && Math.random() < COOS_PER_SECOND * air.dt) this.#sounds().at(this.#pigeons.home).play(COO);
     const isFlapping = this.#pigeons?.update(air.dt, ear, this.#bearers.company(), air.world) ?? false;
     if (!kit) return isFlapping;
     const isSwinging = this.#ropes.lay(ropes, kit, air.world, this.#now);
@@ -153,13 +158,12 @@ export class ThingEffects {
 
   receive({ kind, at }: Goal, { spot }: Pick<FoundThing, "spot">, distance: number): void {
     const [x, , z] = spot.at;
-    const loudness = this.#loudnessAt(x, z);
     if (kind === "pool") {
       this.#splash(x, at.y, z);
-      if (loudness > 0) this.#sounds().playPlop(loudness);
+      this.#sounds().at(at).play(PLOP);
       return;
     }
-    if (loudness > 0) this.#sounds().playBinned(loudness, distance > LONG_SHOT);
+    this.#sounds().at(at).play(distance > LONG_SHOT ? BINNED_FROM_AFAR : BINNED);
     this.#ring(at.x, at.y + 0.02, at.z, 0xfff1c9, 0.55, 0.35);
     if (distance > LONG_SHOT) this.cheer(at, Math.round(distance) - LONG_SHOT);
   }
@@ -173,7 +177,7 @@ export class ThingEffects {
   }
 
   beatAt(person: THREE.Vector3): Beat | null {
-    return this.#boomboxes.beatAt(person);
+    return this.#concert?.beatAt(person) ?? this.#boomboxes.beatAt(person);
   }
 
   cheer({ x, y, z }: THREE.Vector3, rally: number): void {
@@ -210,7 +214,7 @@ export class ThingEffects {
   }
 
   #playMusic(broadcasts: readonly Broadcast[], clock: number): void {
-    if (broadcasts.length > 0 || this.#hasMusic) this.#sounds().playMusic(broadcasts, clock);
+    if (broadcasts.length > 0 || this.#hasMusic) this.#sounds().broadcast(broadcasts, clock);
     this.#hasMusic = broadcasts.length > 0;
   }
 
@@ -232,21 +236,12 @@ export class ThingEffects {
     if (!kit || !home || this.#pigeons?.home.equals(home)) return;
     if (this.#pigeons) this.root.remove(this.#pigeons.root);
     this.#pigeons?.dispose();
-    this.#pigeons = new Pigeons(kit, home, world, { flutter: (at) => this.#hear(at, (loudness) => this.#sounds().playFlutter(loudness)), peck: (at) => this.#hear(at, (loudness) => this.#sounds().playPeck(loudness)) });
+    this.#pigeons = new Pigeons(kit, home, world, { flutter: (at) => this.#sounds().at(at).play(FLUTTER), peck: (at) => this.#sounds().at(at).play(PECK) });
     this.root.add(this.#pigeons.root);
   }
 
   #flyKites(pilots: readonly Pilot[], kit: Kit, { dt }: Air): boolean {
-    return this.#kites.fly(pilots, kit, windUniforms.uWindTime.value, dt, (at, gust) => this.#hear(at, (loudness) => this.#sounds().playFlutter(loudness * gust)));
-  }
-
-  #hear({ x, z }: THREE.Vector3, play: (loudness: number) => void): void {
-    const loudness = this.#loudnessAt(x, z);
-    if (loudness > 0) play(loudness);
-  }
-
-  #coo(at: THREE.Vector3): void {
-    this.#hear(at, (loudness) => this.#sounds().playCoo(loudness));
+    return this.#kites.fly(pilots, kit, windUniforms.uWindTime.value, dt, (at, gust) => this.#sounds().at(at).play(FLUTTER, gust));
   }
 
   #ring(x: number, y: number, z: number, colorHex: number, opacity: number, baseScale: number): void {
@@ -271,8 +266,7 @@ export class ThingEffects {
   }
 
   #popBubble({ x, y, z }: THREE.Vector3, radius: number): void {
-    const loudness = this.#loudnessAt(x, z);
-    if (loudness > 0) this.#sounds().playBubblePop(loudness);
+    this.#sounds().at({ x, y, z }).play(BUBBLE_POPS);
     const droplets = DROPLETS + Math.round(radius * DROPLETS_PER_METRE);
     for (let i = 0; i < droplets; i += 1) {
       const turn = (i / droplets) * Math.PI * 2;

@@ -1,7 +1,9 @@
 import { Carver } from "../carver.ts";
 import type { PackedGeometry } from "../kitFormat.ts";
 import { blend, type Vec } from "../sculptor.ts";
-import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, REDS, SIDES, SPINES, STEEL, stool, turned, UP, WALNUT } from "../shopJoinery.ts";
+import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, REDS, SIDES, SPINES, STEEL, turned, UP, WALNUT } from "../shopJoinery.ts";
+import { stool } from "../pieces/seats.ts";
+import { LEVER_PROPS } from "./leverProps.ts";
 
 const COPPER = 0xb8704a;
 const ENAMEL = 0xe9e6dc;
@@ -74,6 +76,17 @@ function drum(a: Carver, x: number, door: number, isWasher: boolean): void {
   a.box([0.6, 0.5, 0.05], [x, 0.02, 0.025], RUBBER);
 }
 
+function neonTube(isLit: boolean): Carver {
+  const a = new Carver(961, 0);
+  a.box([1.4, 0.13, 0.055], [0, 0, -0.2], 0xdde0dc, 0.012);
+  for (const y of SIDES) a.cylinder(0.018, 1.28, [-0.64, y * 0.035, -0.245], isLit ? WARM : 0xb9bcb8, 0, 8, { glow: isLit, turn: [0, UP, 0] });
+  for (const x of SIDES) {
+    a.box([0.03, 0.12, 0.05], [x * 0.66, 0, -0.24], 0xc4c8c6, 0.006);
+    a.tube([[x * 0.5, 0, -0.17], [x * 0.5, 0, 0]], 0.006, IRON, 4);
+  }
+  return a;
+}
+
 export const CELLAR_ROOM_PROPS = {
   boiler: () => {
     const a = new Carver(950, 0.45);
@@ -91,7 +104,8 @@ export const CELLAR_ROOM_PROPS = {
     a.ring(0.112, 0.014, [0, 0, 1.94], GREY, 18, 5);
     pipe(a, [[0.44, 0, 0.32], [0.62, 0, 0.32], [0.62, 0, 2.38]], 0.032, COPPER);
     pipe(a, [[-0.42, 0.06, 1.3], [-0.62, 0.06, 1.3], [-0.62, 0.06, 2.38]], 0.032, COPPER);
-    wheel(a, [0.62, -0.05, 1.02], [UP, 0, 0], 0.075, 0xc8463c);
+    pipe(a, [[0.62, 0, 1.02], [0.62, -0.42, 1.02]], 0.026, COPPER);
+    wheel(a, [0.62, -0.42, 1.02], [UP, 0, 0], 0.075, 0xc8463c);
     wheel(a, [-0.62, 0.01, 1.62], [UP, 0, 0], 0.075, 0x3f7f8c);
     return a;
   },
@@ -212,8 +226,9 @@ export const CELLAR_ROOM_PROPS = {
       for (const y of SIDES) a.cylinder(0.03, 0.13, [x * 0.86, y * 0.32, 0], WALNUT, 0, 8);
     }
     a.box([0.4, 0.14, 0.36], [-0.62, 0.12, 0.67], 0xe0c27a, 0.06, { turn: [-0.3, 0.12, 0.1] });
-    a.box([0.62, 0.36, 0.02], [0.5, -0.24, 0.505], 0x5f8a80, 0.008, { turn: [0, 0, 0.12] });
-    a.box([0.62, 0.02, 0.3], [0.5, -0.43, 0.37], 0x5f8a80, 0.008, { turn: [0, 0, 0.12] });
+    a.box([0.62, 0.26, 0.02], [0.5, -0.19, 0.496], 0x5f8a80, 0.008);
+    a.box([0.62, 0.12, 0.02], [0.5, -0.364, 0.469], 0x5f8a80, 0.008, { turn: [0.58, 0, 0] });
+    a.box([0.62, 0.02, 0.24], [0.5, -0.412, 0.32], 0x5f8a80, 0.008);
     return a;
   },
   crate_stack: () => {
@@ -232,22 +247,6 @@ export const CELLAR_ROOM_PROPS = {
     crate(-0.26, 0, 0.56, 0.06, 0xe0b04c, true);
     crate(0.26, 0.02, 0, -0.04, 0xe0b04c, false);
     crate(0.27, 0, 0.28, 0.08, REDS[0], true);
-    return a;
-  },
-  fuse_board: () => {
-    const a = new Carver(959, 0.3);
-    a.box([2.5, 0.05, 1.3], [0, -0.025, 1.45], 0x6b7478, 0.01);
-    for (const [x, w] of [[-0.82, 0.62], [0, 0.78], [0.82, 0.62]] as const) {
-      a.box([w, 0.14, 0.92], [x, -0.12, 1.42], GREY, 0.014);
-      a.box([w - 0.08, 0.012, 0.8], [x, -0.194, 1.42], blend(GREY, 0xffffff, 0.16), 0.006);
-      for (let row = 0; row < 3; row += 1) {
-        a.box([w - 0.16, 0.01, 0.14], [x, -0.203, 1.18 + row * 0.24], 0x30363c, 0.004);
-        along(Math.round((w - 0.18) / 0.055), w - 0.18, (at, i) => a.box([0.036, 0.03, 0.055], [x + at, -0.215, 1.18 + row * 0.24 + (i % 5 === 3 ? -0.02 : 0.02)], i % 5 === 3 ? 0xd9534a : CREAM, 0.004));
-      }
-      a.cylinder(0.014, 0.01, [x + w / 2 - 0.07, -0.196, 1.83], 0x8fe0a0, 0, 10, { ...LIT, turn: [UP, 0, 0] });
-      for (const at of [-0.12, 0, 0.12]) a.tube([[x + at, -0.1, 1.88], [x + at, -0.07, 2.2], [x + at * 0.6, -0.04, 2.42]], 0.016, [RUBBER, 0x9a3b34, 0x4a5a6c][Math.round(at / 0.12) + 1]!, 6);
-    }
-    a.box([2.5, 0.1, 0.1], [0, -0.06, 2.42], 0x7b8488, 0.01);
     return a;
   },
   ceiling_pipes: () => {
@@ -270,16 +269,9 @@ export const CELLAR_ROOM_PROPS = {
     a.box([6.7, 0.012, 0.14], [0, 0, -0.08], 0x66717c);
     return a;
   },
-  neon_tube: () => {
-    const a = new Carver(961, 0);
-    a.box([1.4, 0.13, 0.055], [0, 0, -0.2], 0xdde0dc, 0.012);
-    for (const y of SIDES) a.cylinder(0.018, 1.28, [-0.64, y * 0.035, -0.245], WARM, 0, 8, { ...LIT, turn: [0, UP, 0] });
-    for (const x of SIDES) {
-      a.box([0.03, 0.12, 0.05], [x * 0.66, 0, -0.24], 0xc4c8c6, 0.006);
-      a.tube([[x * 0.5, 0, -0.17], [x * 0.5, 0, 0]], 0.006, IRON, 4);
-    }
-    return a;
-  },
+  neon_tube: () => neonTube(true),
+  neon_tube_off: () => neonTube(false),
+  ...LEVER_PROPS,
 } satisfies Readonly<Record<string, () => Carver>>;
 
 export function carveCellar(): [string, PackedGeometry][] {

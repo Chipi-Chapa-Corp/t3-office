@@ -1,58 +1,63 @@
-import { BOARD, type BoardMark, type PlacedFurniture } from "@t3-office/protocol";
+import type { BoardElement, BoardPicture, PlacedFurniture, Sketch } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { type McpBoard, useBoards } from "./mcpBoards.ts";
+import { type McpBoard, type Sketched, useBoards } from "./mcpBoards.ts";
 
 const hang = (id: string, rules: Partial<McpBoard> = {}): McpBoard => ({ item: { id, kind: "whiteboard", x: 0, y: 0, rotation: 0, lit: true } satisfies PlacedFurniture, room: `room of ${id}`, refusesSight: null, refusesInk: null, ...rules });
+const element = (id: string, type: string, more: Partial<BoardElement> = {}): BoardElement => ({ id, type, version: 1, versionNonce: 1, index: null, isDeleted: false, x: 10.4, y: 20, width: 100, height: 50, ...more });
+const PICTURE: BoardPicture = { x: 0, y: 0, width: 1480, image: "data:image/webp;base64,AAAA" };
+const BOX = { type: "rectangle", x: 0, y: 0, label: { text: "queue" } };
 
-function artist(marks: BoardMark[] = []) {
-  return {
-    marksOn: () => marks,
-    perform: (_: string, __: string, drawn: readonly BoardMark[]) => {
-      marks.push(...drawn);
-      return { seconds: 3 };
-    },
+function artist(drawn: readonly { by: string; element: BoardElement }[] = []) {
+  const sketched: Sketch[] = [];
+  const sketch = async (_: string, __: string, drawing: Sketch): Promise<Sketched> => {
+    sketched.push(drawing);
+    return { drawn: 2 };
   };
+  return { sketched, drawnOn: () => drawn, waitingFor: () => 0, pictureOf: () => (drawn.length > 0 ? PICTURE : null), sketch };
 }
 
 const call = (tool: string, args: unknown, boards: readonly McpBoard[], at = artist()) => useBoards(`office_whiteboard_${tool}`, args, boards, at, "agent:h", (author) => author);
 
 describe("whiteboard tools for agents", () => {
-  it("draws shapes that stay on the board, with their words inside", () => {
-    const marks: BoardMark[] = [];
-    const shapes = [
-      { shape: "box", x: 40, y: 40, w: 300, h: 140, text: "queue of jobs" },
-      { shape: "ellipse", x: 1100, y: 800, w: 380, h: 240 },
-      { shape: "arrow", points: [[340, 110], [1480, 1040]], ink: "red" },
-      { shape: "note", x: 1480, y: 1040, text: "ship it" },
-    ];
-    expect(call("draw", { shapes }, [hang("a")], artist(marks))).toMatchObject({ ok: true, data: { boardId: "a", drawn: 6 } });
-    for (const mark of marks) {
-      const points = mark.kind === "line" ? mark.points : [mark.x, mark.y];
-      points.forEach((value, i) => expect(value >= 0 && value <= (i % 2 ? BOARD.height : BOARD.width) && Number.isInteger(value)).toBe(true));
-    }
-    const words = marks.find((mark) => mark.kind === "text")!;
-    expect(words.x).toBeGreaterThan(40);
-    expect(words.y).toBeGreaterThan(40);
-    expect(words.text.replaceAll("\n", " ")).toBe("queue of jobs");
+  it("return the picture together with the scene", async () => {
+    const seen = await call("look", {}, [hang("a")], artist([{ by: "ann", element: element("t", "text", { text: "hello", seed: 5 }) }, { by: "bob", element: element("f", "freedraw", { points: [[0, 0]] }) }]));
+    expect(seen).toEqual({
+      ok: true,
+      data: {
+        boardId: "a",
+        room: "room of a",
+        elements: [
+          { id: "t", type: "text", by: "ann", x: 10, y: 20, width: 100, height: 50, text: "hello" },
+          { id: "f", type: "freedraw", by: "bob", x: 10, y: 20, width: 100, height: 50 },
+        ],
+        notListed: 0,
+        waitingForSomebodyToArrive: 0,
+      },
+      image: { data: "AAAA", mimeType: "image/webp" },
+    });
   });
 
-  it("returns a picture and the words on it", () => {
-    const seen = call("look", {}, [hang("a")], artist([{ kind: "text", id: "t", by: "ann", x: 10, y: 10, ink: "blue", size: "small", text: "hello" }]));
-    expect(seen).toMatchObject({ ok: true, data: { boardId: "a", drawnBy: ["ann"], words: [{ by: "ann", text: "hello" }] } });
-    expect(seen.ok && seen.image!.subarray(1, 4).toString()).toBe("PNG");
+  it("hand elements or a mermaid diagram on as they are", async () => {
+    const at = artist();
+    expect(await call("draw", { elements: [BOX] }, [hang("a")], at)).toMatchObject({ ok: true, data: { drawn: 2 } });
+    await call("draw", { mermaid: "graph TD; a-->b" }, [hang("a")], at);
+    expect(at.sketched).toEqual([{ elements: [BOX] }, { mermaid: "graph TD; a-->b" }]);
   });
 
-  it("shows and names nothing of a board in a private room, and does not draw in a locked one", () => {
+  it("say that a drawing waits when no browser is there to lay it out", async () => {
+    const seen = await call("draw", { elements: [BOX] }, [hang("a")], { ...artist(), sketch: async () => ({ isWaiting: true }) });
+    expect(seen).toMatchObject({ ok: true, data: { isWaiting: true, note: expect.stringMatching(/when somebody arrives/) } });
+  });
+
+  it("show and name nothing of a board in a private room, and do not draw in a locked one", async () => {
     const boards = [hang("open"), hang("secret", { refusesSight: "Access denied: private.", refusesInk: "Access denied: private." }), hang("locked", { refusesInk: "Access denied: locked." })];
-    expect(JSON.stringify(call("look", {}, boards))).not.toContain("secret");
-    expect(call("look", { boardId: "secret" }, boards)).toEqual({ ok: false, errorMessage: "Access denied: private." });
-    expect(JSON.stringify(call("draw", { boardId: "secret", shapes: [{ shape: "text", x: 1, y: 1, text: "x" }] }, boards))).not.toContain("room of secret");
-    expect(call("draw", { boardId: "locked", shapes: [{ shape: "text", x: 1, y: 1, text: "x" }] }, boards)).toEqual({ ok: false, errorMessage: "Access denied: locked." });
+    expect(JSON.stringify(await call("look", {}, boards))).not.toContain("secret");
+    expect(await call("look", { boardId: "secret" }, boards)).toEqual({ ok: false, errorMessage: "Access denied: private." });
+    expect(JSON.stringify(await call("draw", { boardId: "secret", elements: [BOX] }, boards))).not.toContain("room of secret");
+    expect(await call("draw", { boardId: "locked", elements: [BOX] }, boards)).toEqual({ ok: false, errorMessage: "Access denied: locked." });
   });
 
-  it("says what is wrong instead of drawing half", () => {
-    const wrong = call("draw", { shapes: [{ shape: "box", x: 10, y: 10, w: 100 }] }, [hang("a")]);
-    expect(wrong.ok ? "" : wrong.errorMessage).toContain("shapes.0.h");
-    expect(call("draw", { shapes: [{ shape: "text", x: 1, y: 1, text: "x" }] }, [])).toMatchObject({ ok: false });
+  it.each([{}, { elements: [BOX], mermaid: "graph TD" }, { elements: [{ type: "iframe" }] }])("say what is wrong with %j", async (args) => {
+    expect(await call("draw", args, [hang("a")])).toMatchObject({ ok: false });
   });
 });

@@ -1,15 +1,20 @@
 import { createCollider, FinishThingSchema, TakeThingSchema, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AcousticPoint } from "../audio/acoustics.ts";
+import { BenchStore } from "../benchStore.ts";
 import { ParticlePool3D } from "../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
+import { openWorkshop } from "../world/workshop.ts";
 import { moveSpot } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
 import { type Crash, flyOverTheBar, partAfterHit, slip } from "./crash.ts";
 import { letFly } from "./falling.ts";
 import { roll } from "./flight.ts";
 import { glide } from "./glide.ts";
+import { Shelves } from "./goods.ts";
 import { rideOf, rideUnderFeet } from "./ownRide.ts";
 import { findSpot } from "./placing.ts";
 import { collideThing, overlap } from "./spots.ts";
@@ -21,7 +26,7 @@ import type { HandsWorld } from "./thingHands.ts";
 import { ThingStore } from "./thingStore.ts";
 import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
-const CALM_AIR = { dt: 1 / 60, rain: 0, clock: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion(), isForDucks: () => false };
+const CALM_AIR = { dt: 1 / 60, rain: 0, clock: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion(), coverOf: () => "sky" as const, isForDucks: () => false, concert: { broadcasts: [], breath: null, beatAt: () => null } };
 const wallAt = (x: number, z: number, top: number) => createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0.1 / WORLD_SCALE, 6 / WORLD_SCALE, top);
 const TIP = { columns: [0], rows: [Math.round(0.85 / CELL)], outs: [0.15], span: [0, 0] };
 const body = { type: "round", radius: 0.14, bounce: 0.62, drag: 1.5 } as const;
@@ -30,6 +35,24 @@ beforeEach(stopTheClock);
 afterEach(startTheClock);
 
 describe("using what is in the hands", () => {
+  it("waits with empty hands for the shape of a good, and gives it back when no shelf knows it", () => {
+    const { store, stage, hands, world, press, pass, sent } = standWith(["apple"]);
+    const lost = "goods:shelf_of_yesterday-0-0-0-1";
+    store.update({ id: lost, step: 0, place: { type: "held", by: "me", isUsed: true } });
+    pass(100);
+    hands.live(world);
+    expect(hands.hint(world, Infinity)).toBeNull();
+    press("E");
+    press("Q");
+    expect(sent).toEqual([]);
+    expect(store.heldBy("me")?.id).toBe(lost);
+    stage.stock("town", new Shelves(new Kit(openWorkshop("town")), () => null));
+    hands.live(world);
+    expect(sent).toEqual([{ type: "return_thing", id: lost }]);
+    press("E");
+    expect(store.heldBy("me")?.id).toBe("apple:home");
+  }, 20_000);
+
   it("waters what was eaten back onto its plant, and nothing that was never planted", () => {
     const { store, press, sent } = standWith(["watering_can", "tomato", "apple"]);
     for (const id of ["tomato:home", "apple:home"]) store.update({ id, step: 0, place: { type: "gone", since: 0, departure: null } });
@@ -265,20 +288,21 @@ it("leans the next thing beside the one that already leans there", () => {
     store.update({ id: `${kind}:home`, step: 0, place: { type: "held", by: "me", isUsed: false } });
     press("Q");
   }
-  const [first, second] = stage.loose.map(({ spec, spot }) => collideThing(spec.model, spot));
+  const [first, second] = stage.loose.map(({ spec, spot }) => collideThing(spec, spot));
   expect(stage.loose.map(({ spot }) => new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(...spot.turn)).y > 0.9)).toEqual([true, true]);
   expect(first!.some((part) => second!.some((other) => overlap(part, other)))).toBe(false);
 });
 
 describe("a guitar somebody else plays", () => {
+  const EARSHOT = 16;
   const id = "dreadnought:home";
   const heldBy = (by: string, isUsed: boolean) => ({ id, step: 0, place: { type: "held", by, isUsed } }) as const;
 
   function listenTo(distance: number) {
     const heard: string[] = [];
-    const sounds = new Proxy({}, { get: (_, name: string) => () => heard.push(name) }) as OfficeSoundEngine;
+    const sounds = { at: ({ x }: AcousticPoint) => ({ isHeard: x < HERE.x + EARSHOT, sing: () => heard.push("sing") }), hush: () => heard.push("hush") } as unknown as OfficeSoundEngine;
     const store = new ThingStore();
-    const things = new Things(store, () => undefined, () => sounds, () => undefined, () => null);
+    const things = new Things(store, () => undefined, () => sounds, () => undefined, () => null, new BenchStore(() => undefined, () => 0));
     things.listen();
     vi.spyOn(things.bearers, "carriageOf").mockReturnValue({ matrix: new THREE.Matrix4().makeTranslation(HERE.x + distance, 1, HERE.z), motion: AT_REST });
     const { world } = standWith([]);
@@ -290,7 +314,7 @@ describe("a guitar somebody else plays", () => {
   }
 
   it("is heard nearby and not across the town", () => {
-    expect(listenTo(3).heard).toEqual(["playInstrument"]);
+    expect(listenTo(3).heard).toEqual(["sing"]);
     expect(listenTo(60).heard).toEqual([]);
   });
 
@@ -300,7 +324,7 @@ describe("a guitar somebody else plays", () => {
       store.update(next);
       things.live(world, CALM_AIR);
       things.live(world, CALM_AIR);
-      expect(heard).toEqual(["playInstrument", "hushInstrument"]);
+      expect(heard).toEqual(["sing", "hush"]);
     }
   });
 });

@@ -1,7 +1,9 @@
 import { MODEL_SOLIDS, type SolidModel } from "./modelSolids.generated.ts";
+import type { Point2D } from "./pathfinding.ts";
 import {
   WORLD_SCALE,
   getVakhterBoothRect,
+  type JanitorRoom,
   type OfficeLayout,
   type OfficeZone,
   type PlacedFurniture,
@@ -193,7 +195,7 @@ export function isRoomFacingSouth(room: { readonly rect: Rect; readonly doorRect
   return room.doorRect.y < room.rect.y + room.rect.h / 2;
 }
 
-export function planWorkstation(zone: OfficeZone, isFacingSouth: boolean): WorkstationPlan {
+export function planWorkstation(zone: Pick<OfficeZone, "kind" | "rect">, isFacingSouth: boolean): WorkstationPlan {
   const isMain = zone.kind === "main_desk";
   const dir = isFacingSouth ? -1 : 1;
   const width = zone.rect.w * WORLD_SCALE;
@@ -244,7 +246,7 @@ export function planWorkstation(zone: OfficeZone, isFacingSouth: boolean): Works
   };
 }
 
-function planWorkstations(layout: OfficeLayout): WorkstationPlan[] {
+export function planWorkstations(layout: OfficeLayout): WorkstationPlan[] {
   const southRooms = new Set(layout.rooms.filter(isRoomFacingSouth).map((room) => room.id));
   return layout.zones
     .filter((zone) => zone.kind === "main_desk" || zone.kind === "cubicle")
@@ -369,6 +371,11 @@ function buildHallwayWalls(layout: OfficeLayout): Collider[] {
 }
 
 type JanitorProp = "janitor/bed" | "janitor/nightstand" | "janitor/supply_shelf" | "furniture/mop_bucket";
+
+export function planJanitorBed({ bedRect: { x, y, w, h } }: JanitorRoom): { readonly beside: Point2D; readonly edge: Point2D; readonly rest: Point2D } {
+  const hips = x + w * 0.39;
+  return { beside: { x: Math.round(hips), y: Math.round(y + h + 22) }, edge: { x: hips, y: y + h - 6 }, rest: { x: hips, y: y + h * 0.7 } };
+}
 
 export function planJanitorRoom(layout: OfficeLayout): readonly PlacedObject<JanitorProp>[] {
   const room = layout.janitorRoom;

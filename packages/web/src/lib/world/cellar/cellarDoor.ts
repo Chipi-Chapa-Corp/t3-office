@@ -1,13 +1,13 @@
 import { type DoorActorProximity, pushedBy, type SwingDoor, swingDoor } from "../../doorSwing.ts";
 import type { KitBatch } from "../kitBatch.ts";
-import type { Footing, Placement } from "../plan.ts";
+import type { Placement, Stance } from "../plan.ts";
 import { type Cellar, hatchOf, hingeOf } from "./cellarPlan.ts";
 
 const OPEN_ANGLE = 1.4;
 
 export class CellarDoor {
   readonly placements: readonly [Placement];
-  readonly #hatch: Footing;
+  readonly #hatch: Stance;
   readonly #swing: SwingDoor = { maxOpenRad: OPEN_ANGLE, currentAngle: 0, holdOpenSec: 0, lastSwingDir: 1 };
   #batch: KitBatch | null = null;
   #index = 0;
@@ -18,7 +18,7 @@ export class CellarDoor {
   }
 
   get openness(): number {
-    return this.#swing.currentAngle / OPEN_ANGLE;
+    return Math.abs(this.#swing.currentAngle) / OPEN_ANGLE;
   }
 
   attach(batch: KitBatch, index: number): void {

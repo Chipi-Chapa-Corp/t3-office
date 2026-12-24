@@ -1,4 +1,5 @@
-import { getOfficeExteriorBounds, type OfficeLayout, type PlacedFurniture, type Rect } from "./office.ts";
+import { type OfficeLayout, type PlacedFurniture, type Rect } from "./office.ts";
+import { getWalkableRects } from "./walkable.ts";
 import { buildDeskChairReach, buildOfficeColliders, distanceToCollider, type Collider } from "./solids.ts";
 
 export interface Point2D {
@@ -12,6 +13,8 @@ export interface NavGridOptions {
   readonly includeExterior?: boolean;
   readonly outdoorColliders?: readonly Collider[];
 }
+
+export const WALKS_LIKE_A_PLAYER = { cellSize: 7, agentRadius: 9 } as const satisfies NavGridOptions;
 
 export interface OfficeNavGrid {
   readonly cellSize: number;
@@ -50,7 +53,7 @@ function collectWalkableRects(layout: OfficeLayout, includeExterior: boolean): R
     h: Math.max(nd.y + nd.h, h.y + h.h) - Math.min(nd.y, h.y),
   });
   if (includeExterior) {
-    rects.push(getOfficeExteriorBounds(layout));
+    rects.push(...getWalkableRects(layout));
   }
   return rects;
 }

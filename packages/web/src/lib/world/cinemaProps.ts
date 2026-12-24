@@ -1,7 +1,9 @@
 import { Carver } from "./carver.ts";
 import { SCREEN } from "./cinemaHall.ts";
 import { blend } from "./sculptor.ts";
-import { along, any, BRASS, counter, CREAM, disc, IRON, LIT, register, SIDES, STEEL, turned, UP, WALNUT } from "./shopJoinery.ts";
+import { along, any, BRASS, CREAM, disc, IRON, LIT, SIDES, STEEL, turned, UP, WALNUT } from "./shopJoinery.ts";
+import { counter } from "./pieces/counters.ts";
+import { till } from "./pieces/till.ts";
 
 const VELVET = 0x9c2f38;
 const DARK_VELVET = 0x74242e;
@@ -65,7 +67,7 @@ export const CINEMA_PROPS = {
   snack_counter: () => {
     const a = new Carver(722, 0.35);
     counter(a, 1.7);
-    register(a, 0.55);
+    till(a, 0.55);
     a.box([0.2, 0.24, 0.42], [0.18, 0.08, 1.2], 0xb83c38, 0.02);
     a.box([0.16, 0.02, 0.1], [0.18, -0.045, 1.33], CREAM, 0, LIT);
     for (const x of [0.13, 0.23]) turned(a, [[0.012, 0], [0.012, 0.05]], [x, -0.06, 1.2], STEEL, 6);
@@ -108,7 +110,7 @@ export const CINEMA_PROPS = {
       a.cylinder(0.02, 0.86, [x, 0, 0.03], BRASS, 0, 7);
       a.ball(0.04, [x, 0, 0.92], BRASS, 1);
     }
-    for (const x of [-0.6, 0]) a.tube([[x, 0, 0.82], [x + 0.15, 0, 0.66], [x + 0.3, 0, 0.6], [x + 0.45, 0, 0.66], [x + 0.6, 0, 0.82]], 0.025, 0x9c2f38, 6);
+    a.tube([[0, 0, 0.82], [0.15, 0, 0.66], [0.3, 0, 0.6], [0.45, 0, 0.66], [0.6, 0, 0.82]], 0.025, 0x9c2f38, 6);
     return a;
   },
 } satisfies Readonly<Record<string, () => Carver>>;

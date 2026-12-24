@@ -1,10 +1,14 @@
 import { WORLD_SCALE } from "@t3-office/protocol";
+import { MathUtils } from "three";
 import { turnBetween } from "../gait3d.ts";
+import type { MapPoint } from "../playerMotion.ts";
 import type { SkateparkSurfaceSample } from "../skatepark3d.ts";
 import { HEAVY } from "./heavy.ts";
 import { signTrick } from "./skateTricks.ts";
 
 export const PUSHED_SPEED = 14.5;
+const STEP = 1 / 120;
+const HALVINGS = 8;
 const PUSH = 9;
 const ROLLING_DRAG = 1.2;
 const FOOT_BRAKE = 15;
@@ -35,7 +39,19 @@ export interface Air {
   prevSurfaceY: number;
 }
 
-const FLAT: Ground = { surfaceY: 0, slopeWorldX: 0, slopeWorldZ: 0, isDeck: false };
+export interface Terrain {
+  groundAt(x: number, y: number, elevation: number): Ground;
+  move(from: MapPoint, to: MapPoint, elevation: number): MapPoint & { readonly hitWall: boolean };
+}
+
+export interface Pushed {
+  x: number;
+  y: number;
+  hitWall: boolean;
+}
+
+const { lerp } = MathUtils;
+export const FLAT: Ground = { surfaceY: 0, slopeWorldX: 0, slopeWorldZ: 0, isDeck: false };
 
 const gradeOf = ({ slopeWorldX, slopeWorldZ }: Ground, angle: number) => slopeWorldX * Math.sin(angle) + slopeWorldZ * Math.cos(angle);
 
@@ -60,10 +76,6 @@ export class Skating {
     return this.#isUp;
   }
 
-  get clearance(): number {
-    return this.#isUp ? 0 : Math.hypot(this.#ground.slopeWorldX, this.#ground.slopeWorldZ) * BODY_REACH;
-  }
-
   jump(): number | null {
     if (!this.#isUp) {
       this.#isPopping = true;
@@ -76,25 +88,45 @@ export class Skating {
     return signTrick((this.#tricks - 1) % this.#repertoire, seconds);
   }
 
-  steer(body: Rolling, heading: number | null, topSpeed: number, dt: number): void {
+  ride(body: Rolling, heading: number | null, topSpeed: number, air: Air, seconds: number, terrain: Terrain): Pushed {
+    const pushed = { x: 0, y: 0, hitWall: false };
+    const steps = Math.ceil(seconds / STEP - 0.01);
+    const dt = seconds / steps;
+    for (let i = 0; i < steps; i += 1) {
+      this.#steer(body, heading, topSpeed, dt);
+      const [x, y] = [body.x + body.vx * dt, body.y + body.vy * dt];
+      const moved = terrain.move(body, { x, y }, air.airY + this.#clearance);
+      pushed.x += moved.x - x;
+      pushed.y += moved.y - y;
+      pushed.hitWall ||= moved.hitWall;
+      [body.x, body.y] = [moved.x, moved.y];
+      this.#settle(body, terrain, air, dt);
+    }
+    return pushed;
+  }
+
+  get #clearance(): number {
+    return this.#isUp ? 0 : Math.hypot(this.#ground.slopeWorldX, this.#ground.slopeWorldZ) * BODY_REACH;
+  }
+
+  #steer(body: Rolling, heading: number | null, topSpeed: number, dt: number): void {
     this.#from = { x: body.x, y: body.y };
     if (this.#isUp) {
       body.angle += this.#spin * dt;
       return;
     }
     const grade = gradeOf(this.#ground, body.angle);
-    const steepness = Math.hypot(1, grade);
-    this.#speed = Math.hypot(body.vx, body.vy) * WORLD_SCALE * steepness - ((HEAVY * grade) / steepness) * dt;
-    if (this.#speed < 0) this.#turnBack(body);
+    this.#speed = Math.hypot(body.vx, body.vy) * WORLD_SCALE * Math.hypot(1, grade);
     if (heading === null) this.#speed = Math.max(0, this.#speed - ROLLING_DRAG * dt);
     else this.#carve(body, turnBetween(body.angle, heading), Math.abs(grade), topSpeed, dt);
     this.#roll(body);
   }
 
-  settle(body: Rolling, ground: Ground, air: Air, dt: number): void {
+  #settle(body: Rolling, terrain: Terrain, air: Air, dt: number): void {
+    const ground = terrain.groundAt(body.x, body.y, air.airY);
     this.#busy -= dt;
     if (this.#isUp) this.#fall(body, ground, air, dt);
-    else this.#follow(body, ground, air, dt);
+    else this.#follow(body, ground, terrain, air, dt);
     this.#ground = ground;
     if (this.#speed < 0) this.#turnBack(body);
     if (!this.#isUp) this.#roll(body);
@@ -122,28 +154,51 @@ export class Skating {
     body.vy = Math.cos(body.angle) * across;
   }
 
-  #follow(body: Rolling, ground: Ground, air: Air, dt: number): void {
-    const grade = gradeOf(this.#ground, body.angle);
-    const rise = (this.#speed * grade) / Math.hypot(1, grade);
-    if (this.#isPopping) this.#takeOff(air, rise + POP, dt);
-    else if (ground.isDeck && rise > 0) this.#shootUp(body, air, dt);
-    else if (air.airY + rise * dt - 0.5 * HEAVY * dt * dt > ground.surfaceY + LOOSE) this.#takeOff(air, rise, dt);
-    else {
-      this.#climb(ground.surfaceY - air.airY - rise * dt);
-      [air.airY, air.airVy] = [ground.surfaceY, 0];
+  #follow(body: Rolling, ground: Ground, terrain: Terrain, air: Air, dt: number): void {
+    const rise = this.#riseOn(this.#ground, body.angle);
+    if (this.#isPopping) {
+      this.#takeOff(air, rise + POP, dt);
+      return;
     }
+    const flownAt = (seconds: number) => air.airY + rise * seconds - 0.5 * HEAVY * seconds * seconds;
+    const isDeckAhead = ground.isDeck && rise > 0;
+    const leaves = ({ isDeck, surfaceY }: Ground, seconds: number) => (isDeckAhead ? isDeck : flownAt(seconds) > surfaceY + LOOSE);
+    if (!leaves(ground, dt)) {
+      this.#climbTo(ground.surfaceY, air);
+      return;
+    }
+    const [from, to] = [this.#from, { x: body.x, y: body.y }];
+    let [held, gone] = [0, 1];
+    let lip = this.#ground;
+    for (let i = 0; i < HALVINGS; i += 1) {
+      const share = (held + gone) / 2;
+      const there = terrain.groundAt(lerp(from.x, to.x, share), lerp(from.y, to.y, share), air.airY);
+      if (leaves(there, share * dt)) gone = share;
+      else [held, lip] = [share, there];
+    }
+    if (held > 0) this.#climbTo(lip.surfaceY, air);
+    if (this.#speed <= 0) return;
+    const left = (1 - held) * dt;
+    if (isDeckAhead) this.#shootUp(body, lip, { x: lerp(from.x, to.x, held), y: lerp(from.y, to.y, held) }, air, left);
+    else this.#takeOff(air, this.#riseOn(lip, body.angle), left);
   }
 
-  #climb(height: number): void {
-    this.#speed = Math.sign(this.#speed) * Math.sqrt(Math.max(0, this.#speed ** 2 - 2 * HEAVY * Math.max(0, height)));
+  #riseOn(ground: Ground, angle: number): number {
+    const grade = gradeOf(ground, angle);
+    return (this.#speed * grade) / Math.hypot(1, grade);
   }
 
-  #shootUp(body: Rolling, air: Air, dt: number): void {
-    const { slopeWorldX, slopeWorldZ } = this.#ground;
+  #climbTo(height: number, air: Air): void {
+    const left = this.#speed ** 2 - 2 * HEAVY * (height - air.airY);
+    this.#speed = Math.sign(left) * Math.sqrt(Math.abs(left));
+    [air.airY, air.airVy] = [height, 0];
+  }
+
+  #shootUp(body: Rolling, { slopeWorldX, slopeWorldZ }: Ground, lip: MapPoint, air: Air, dt: number): void {
     const uphill = Math.atan2(slopeWorldX, slopeWorldZ);
     const off = turnBetween(uphill, body.angle);
     const [climb, along] = [this.#speed * Math.cos(off), (this.#speed * Math.sin(off)) / WORLD_SCALE];
-    Object.assign(body, this.#from, { vx: Math.cos(uphill) * along, vy: -Math.sin(uphill) * along });
+    Object.assign(body, lip, { vx: Math.cos(uphill) * along, vy: -Math.sin(uphill) * along });
     this.#takeOff(air, climb, dt);
     const swing = (off < 0 ? -1 : 1) * (Math.PI - 2 * Math.abs(off));
     this.#spin = (swing * HEAVY) / (2 * climb);
@@ -154,21 +209,24 @@ export class Skating {
     this.#isUp = true;
     this.#isPopping = false;
     this.#spin = 0;
-    air.airVy = rise - HEAVY * dt;
-    air.airY += rise * dt;
+    air.airVy = rise;
+    this.#fly(air, dt);
+  }
+
+  #fly(air: Air, dt: number): void {
+    air.airY += air.airVy * dt - 0.5 * HEAVY * dt * dt;
+    air.airVy -= HEAVY * dt;
   }
 
   #fall(body: Rolling, ground: Ground, air: Air, dt: number): void {
-    air.airVy -= HEAVY * dt;
-    air.airY += air.airVy * dt;
+    this.#fly(air, dt);
     if (air.airY > ground.surfaceY) return;
     const across = Math.hypot(body.vx, body.vy) * WORLD_SCALE;
     if (this.#spin !== 0) body.angle = this.#downhill;
     const grade = gradeOf(ground, body.angle);
     this.#speed = this.#spin === 0 ? (across + air.airVy * grade) / Math.hypot(1, grade) : Math.hypot(across, air.airVy);
-    this.#climb(ground.surfaceY - air.airY);
+    this.#climbTo(ground.surfaceY, air);
     this.#isUp = false;
     this.#spin = 0;
-    [air.airY, air.airVy] = [ground.surfaceY, 0];
   }
 }

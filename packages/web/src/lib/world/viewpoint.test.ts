@@ -4,7 +4,7 @@ import { heightOf } from "./site.ts";
 import type { Building } from "./plan.ts";
 import { clearArm, clearSeat } from "./viewpoint.ts";
 
-const shop: Building = { kind: "shop", x: 10, z: 0, rotY: Math.PI / 2, w: 12, d: 9, floors: 3, seed: 1, color: 0, wall: "brick", roof: "flat", style: "terrace", sign: 0 };
+const shop: Building = { kind: "shop", x: 10, z: 0, rotY: Math.PI / 2, w: 12, d: 9, floors: 3, seed: 1, color: 0, wall: "brick", roof: "flat", style: "terrace", sign: 0, address: null };
 const chest = new Vector3(0, 1.3, 0);
 
 it("stops the camera in front of a house, whichever way the house is turned", () => {
@@ -33,4 +33,10 @@ it("looks into a shop from outside, but never from inside the house next door", 
   expect(clearSeat(chest, towardsStreet, 20, [home, next], home)).toBe(20);
   expect(clearSeat(chest, towardsNeighbour, 12, [home, next], home)).toBeLessThan(6.4);
   expect(clearSeat(chest, towardsNeighbour, 40, [home, next], home)).toBe(40);
+  const below = new Vector3(4, -1.6, 0);
+  for (const pitch of [0, 0.2, 0.5, 0.9]) {
+    const slope = new Vector3(Math.cos(pitch), Math.sin(pitch), 0);
+    const arm = clearSeat(below, slope, 6, [home, next], home);
+    expect(below.x + slope.x * arm).toBeLessThanOrEqual(6.1 + 1e-9);
+  }
 });

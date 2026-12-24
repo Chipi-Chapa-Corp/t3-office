@@ -6,6 +6,7 @@ import { SPEAKERS } from "../kinds/boombox.ts";
 import type { PlayingThing } from "../thingStage.ts";
 
 const FELT_WITHIN = 7;
+const HEARD_WITHIN = 16;
 const NOTE = { rises: 0.55, seconds: 1.5, size: 0.36, tones: [0xffd166, 0xff8fab, 0x8ecbff, 0xb5e48c] } as const;
 
 const spot = new THREE.Vector3();
@@ -20,14 +21,14 @@ export class Boomboxes {
   #sources: readonly { readonly at: THREE.Vector3; readonly beat: number }[] = [];
   readonly #lastBeats = new Map<string, number>();
 
-  live(playing: readonly PlayingThing[], clock: number, particles: ParticlePool3D, loudnessAt: (x: number, z: number) => number): Broadcast[] {
+  live(playing: readonly PlayingThing[], clock: number, particles: ParticlePool3D): Broadcast[] {
     this.#sources = playing.map(({ id, tune, matrix }) => {
       const beat = beatOf(TUNES[tune], clock);
       if (this.#lastBeats.get(id) !== Math.floor(beat)) this.#thump(matrix, Math.floor(beat), particles);
       this.#lastBeats.set(id, Math.floor(beat));
       return { at: new THREE.Vector3().setFromMatrixPosition(matrix), beat };
     });
-    return playing.map(({ id, tune }, i) => ({ id, tune, loudness: loudnessAt(this.#sources[i]!.at.x, this.#sources[i]!.at.z) }));
+    return playing.map(({ id, tune }, i) => ({ id, tune, at: this.#sources[i]!.at, reach: HEARD_WITHIN, gain: 1 }));
   }
 
   beatAt(person: THREE.Vector3): Beat | null {

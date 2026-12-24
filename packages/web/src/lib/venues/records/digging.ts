@@ -60,7 +60,7 @@ class DugBin {
     this.#room.offer({
       at: [across, up + LIFTED, out],
       verb: next === 0 ? "Back to the first" : "Next record",
-      also: { code: "KeyF", label: "F", ...offerSleeve(this.#hands, { kind: "album", album: albums[this.#crate.inView]! }) },
+      also: offerSleeve(this.#hands, { kind: "album", album: albums[this.#crate.inView]! }),
       press: () => this.#room.notes.write(`bin-${this.#index}`, `${next}`),
     });
   }

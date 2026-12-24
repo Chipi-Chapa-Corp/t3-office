@@ -98,7 +98,7 @@ export class Decks {
     const { notes } = this.#room;
     const [held, on, other] = [this.#hands.recording, laid[deck], laid[1 - deck]];
     const isLive = Math.round(share) === deck;
-    const slide = { code: "KeyF", label: "F", verb: "Slide the sound over here", press: () => notes.write(FADER, `${deck}`) };
+    const slide = { verb: "Slide the sound over here", press: () => notes.write(FADER, `${deck}`) };
     const also = !isLive && (on || held) ? { also: slide } : {};
     if (held) {
       const press = () => {

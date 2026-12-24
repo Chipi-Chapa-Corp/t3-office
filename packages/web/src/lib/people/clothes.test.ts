@@ -35,7 +35,7 @@ describe("nothing worn cuts through what is worn over it", () => {
     for (const pose of POSES) {
       for (const moment of play(pose, skeleton)) {
         const deep = findPokes().filter(({ depth }) => depth > DEEP);
-        expect(deep.length, `${pose}, ${moment}: ${JSON.stringify(deep.slice(0, 4))}`).toBeLessThanOrEqual(MOST_DEEP_SPOTS);
+        expect(deep.length, `${pose}, ${moment}: ${JSON.stringify(deep.slice(0, 4))}`).toBeLessThanOrEqual(outfit.outer === "raincoat" ? 0 : MOST_DEEP_SPOTS);
       }
     }
   }, 40_000);

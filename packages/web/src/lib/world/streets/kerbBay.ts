@@ -1,5 +1,5 @@
 import { ROAD_Y, WALK_WIDTH, WALK_Y } from "../levels.ts";
-import { type GroundPainter, inQuad, type Quad } from "../plan.ts";
+import { boxOf, type GroundPainter, inQuad, type Quad } from "../plan.ts";
 import { THEME } from "../theme.ts";
 import { alongLane, type Bay, type Lane, LANE_WIDTH, spanOf, spotOnLane } from "./streets.ts";
 
@@ -22,7 +22,7 @@ function quadAround(corners: readonly { readonly x: number; readonly z: number }
 export function layKerbBay(lanes: readonly Lane[], index: number, walk: Quad, spots: readonly number[], surfaces: GroundPainter): KerbBay {
   const lane = lanes[index]!;
   const [from, to] = [Math.min(...spots) - BESIDE_SPOT, Math.max(...spots) + BESIDE_SPOT];
-  const [start, end] = spanOf(lane, walk);
+  const [start, end] = spanOf(lane, boxOf(walk));
   const spot = (along: number, aside: number): [number, number] => {
     const { x, z } = spotOnLane(lane, along, aside);
     return [x, z];
@@ -38,7 +38,8 @@ export function layKerbBay(lanes: readonly Lane[], index: number, walk: Quad, sp
     holds: (x, z) => {
       if (!inQuad(road, x, z)) return false;
       const along = alongLane(lane, { x, z });
-      const across = Math.abs(lane.axis === "x" ? z - lane.fixed : x - lane.fixed) + KERB;
+      const middle = spotOnLane(lane, along, 0);
+      const across = Math.hypot(x - middle.x, z - middle.z) + KERB;
       return across < (Math.min(TAPER, along - from + TAPER, to + TAPER - along) / TAPER) * DEPTH;
     },
   };

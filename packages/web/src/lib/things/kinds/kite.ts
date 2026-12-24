@@ -4,9 +4,11 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { PAPER } from "../thingSounds.ts";
 
 const NOSE = 0.44;
 const TAIL = -0.56;
+const RIBBON = 0.25;
 const WING = 0.42;
 const CROSS = 0.12;
 const BELLY = 0.05;
@@ -31,7 +33,7 @@ export const kite: ThingSpec = {
   paints: [0xe2483d, 0xf2843b, 0xe8569a, 0x8c5fd0],
   halfLength: 0.4,
   rests: { put: rest, fallen: [rest] },
-  body: boxBody([0, 0, 0], [WING * 1.6, 0.06, 0.8], 0.1, 0.8),
+  body: { ...boxBody([0, 0, 0], [WING * 1.6, 0.06, 0.8], 0.1, 0.8), corners: [[0, 0, NOSE], [0, 0, TAIL - RIBBON], [WING, -BELLY, CROSS], [-WING, -BELLY, CROSS]] },
   carry: { type: "held", ...gripped([-0.36, 0.86, 0.14], [0.2, 0, ON_ITS_EDGE], SPINE), hands: [{ at: [0, 0.007, 0.02], palm: [0, -1, 0], fingers: [-1, 0, 0], fold: 0.2 }, null], gaze: 0, view: gripped([-0.42, -0.42, 0.72], [0.1, 0.2, ON_ITS_EDGE - 0.4], SPINE) },
   use: {
     type: "raise",
@@ -42,7 +44,7 @@ export const kite: ThingSpec = {
     burnsOut: false,
     hold: () => ({ at: [-0.1, 1.28, 0.36], turn: [-0.5, 0, 0], hands: [onTheReel(-1), onTheReel(1)], gaze: -0.42, view: { at: [0, -0.36, 0.55], turn: [-0.3, 0, 0] } }),
   },
-  sound: (sounds, _moment, loudness) => sounds.playPaper(loudness),
+  sound: (sounds, _moment, loudness) => sounds.play(PAPER, loudness),
 };
 
 function drawSail(a: Carver): void {
@@ -63,7 +65,7 @@ export const carveKite = () => ({
   kite: () => {
     const a = new Carver(1121, 0);
     drawSail(a);
-    a.tube([[0, -TAIL, 0], [0.05, -TAIL + 0.08, -0.02], [-0.04, -TAIL + 0.17, -0.02], [0.03, -TAIL + 0.25, -0.03]], 0.005, 0xfff3da, 4, { smooth: 60 });
+    a.tube([[0, -TAIL, 0], [0.05, -TAIL + 0.08, -0.02], [-0.04, -TAIL + 0.17, -0.02], [0.03, -TAIL + RIBBON, -0.03]], 0.005, 0xfff3da, 4, { smooth: 60 });
     for (const y of [0.09, 0.18]) drawBow(a, -TAIL + y);
     return a;
   },

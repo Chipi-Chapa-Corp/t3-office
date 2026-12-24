@@ -3,7 +3,8 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { raiseBuildings } from "./architecture.ts";
-import { FACADE, NIGHT, NIGHT_OWLS } from "./facadeShader.ts";
+import { FACADE, NIGHT } from "./facadeShader.ts";
+import { NIGHT_OWLS } from "./windows.ts";
 import { MASONRY_UNIT } from "./masonry.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { type Building, toLocalSpot } from "./plan.ts";
@@ -11,6 +12,7 @@ import { heightOf } from "./site.ts";
 
 const ORNAMENT = 4;
 const TOWER_TOP = 14;
+const DEEPEST_PIT = 1.2;
 const LONGEST_WALL = 40;
 const LONGEST_DARK_RUN = 5;
 const SEED_STEPS = 65535;
@@ -21,7 +23,7 @@ afterAll(() => {
 });
 
 function planTown(rooms: number): readonly Building[] {
-  const layout = createMap(rooms, 7);
+  const layout = { ...createMap(rooms, 7), quarters: [] };
   return new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan.buildings;
 }
 
@@ -42,7 +44,7 @@ it("packs every building of the city where the plan puts it", () => {
     const name = `${building.kind} at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`;
     expect(low[0], name).toBeGreaterThan(-building.w / 2 - ORNAMENT);
     expect(high[0], name).toBeLessThan(building.w / 2 + ORNAMENT);
-    expect(low[1], name).toBeGreaterThan(-0.01);
+    expect(low[1], name).toBeGreaterThan(building.kind === "hall" ? -DEEPEST_PIT : -0.01);
     expect(high[1], name).toBeGreaterThan(heightOf(building) * 0.6);
     expect(high[1], name).toBeLessThan(heightOf(building) + TOWER_TOP);
     expect(low[2], name).toBeGreaterThan(-building.d - ORNAMENT);

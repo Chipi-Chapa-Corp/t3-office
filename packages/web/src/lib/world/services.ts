@@ -1,3 +1,5 @@
+import { isMachine } from "@t3-office/protocol";
+import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { TownSeat } from "./seats.ts";
 import type { View } from "./viewpoint.ts";
@@ -20,7 +22,7 @@ const SERVICES: Readonly<Record<string, Service>> = {
 };
 
 export function serviceAt({ id }: Pick<TownSeat, "id">): Service | undefined {
-  return SERVICES[/^seat:(.+)-\d+-\d+$/.exec(id)![1]!];
+  return SERVICES[/([^-:]+)-\d+-\d+$/.exec(id)![1]!];
 }
 
 export function hintToServe(seat: TownSeat): ThingHint | null {
@@ -29,3 +31,9 @@ export function hintToServe(seat: TownSeat): ThingHint | null {
   const [ahead, up] = service.label;
   return { at: [seat.x + Math.sin(seat.yaw) * ahead, seat.floor + up, seat.z + Math.cos(seat.yaw) * ahead], keys: service.keys };
 }
+
+export const offerService: Offering = ({ selfId, self: { sittingOnId }, place, props, body }) => {
+  const seat = sittingOnId ? place.seatOf(sittingOnId) : null;
+  const label = seat && !(isMachine(seat.id) && props.arcadeStore.runAt(seat.id, selfId)) ? hintToServe(seat) : null;
+  return label && { label, press: body.standUp };
+};

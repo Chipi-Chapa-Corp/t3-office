@@ -40,6 +40,7 @@ import {
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
+  WORLD_SCALE,
   type AgentSpeaker,
   type AgentSpeechState,
   type ClientMessage,
@@ -47,9 +48,12 @@ import {
   type RobotCall,
   type ZoneAsk,
   type AgentStandKind,
+  type BoardPicture,
+  type BoardRequest,
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
+  isMotor,
   type GraffitiPoint,
   type HandsRequest,
   type GraffitiStroke,
@@ -59,6 +63,7 @@ import {
   type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeRoom,
+  type Perch,
   type OfficeZone,
   type PlacedFurniture,
   type RoomIdentity,
@@ -115,8 +120,13 @@ import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
+import { Switchboard } from "./lib/world/cellar/switchboard.ts";
 import { BenchStore } from "./lib/benchStore.ts";
+import { ElsewhereStore } from "./lib/elsewhere/chronicle.ts";
+import { MotorStore } from "./lib/motoring/motorStore.ts";
+import { StreetNews } from "./lib/streetNews.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
+import { MailStore } from "./lib/mail/mailStore.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -143,7 +153,6 @@ import { RoomClient } from "./lib/roomClient.ts";
 import { releaseAll } from "./lib/releases.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine, startBrowserAudioService } from "./lib/soundEngine.ts";
-import { makeNoiseAside } from "./lib/soundNoiseWorker.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
 const SOUND_DELAY_MS = 300;
@@ -164,6 +173,7 @@ const MediaLightbox = lazy(() =>
   import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
 );
 const PagesDesk = lazy(() => import("./components/PagesDesk.tsx").then((m) => ({ default: m.PagesDesk })));
+const LetterReader = lazy(() => import("./components/LetterReader.tsx").then((m) => ({ default: m.LetterReader })));
 const WhiteboardDesk = lazy(() => import("./components/WhiteboardDesk.tsx").then((m) => ({ default: m.WhiteboardDesk })));
 const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
 const EMPTY_LAYOUT: OfficeLayout = {
@@ -172,6 +182,7 @@ const EMPTY_LAYOUT: OfficeLayout = {
   hallwayRect: { x: 72, y: 2000, w: 896, h: 152 },
   rooms: [],
   zones: [],
+  quarters: [],
   newRoomDoor: {
     id: "action:new-room",
     kind: "new_room_door",
@@ -199,7 +210,11 @@ const STORAGE_RUNTIME_MODE_KEY = "t3-office:default-runtime-mode";
 const STORAGE_INTERACTION_MODE_KEY = "t3-office:default-interaction-mode";
 const EMPTY_MESSAGES: readonly T3Message[] = [];
 const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
-const boardPicture = (base64: string): UploadAttachmentInput => ({ name: "whiteboard.png", mimeType: "image/png", base64 });
+function boardPicture({ image }: BoardPicture): UploadAttachmentInput {
+  const [head, base64] = image.split(",") as [string, string];
+  const mimeType = head.slice("data:".length, head.indexOf(";"));
+  return { name: `whiteboard.${mimeType.split("/")[1]}`, mimeType, base64 };
+}
 const EMPTY_ATTACHMENTS: readonly UploadAttachmentInput[] = [];
 const VALID_RUNTIME_MODES = new Set<T3RuntimeMode>([
   "approval-required",
@@ -291,14 +306,26 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
-  const boardStore = useMemo(() => new BoardStore((request) => clientRef.current?.send(request)), []);
+  const boardStore = useMemo(() => {
+    const tell = (request: BoardRequest) => clientRef.current?.send(request);
+    return new BoardStore(tell, async (wanted) => {
+      const { sketchBoard } = await import("./lib/whiteboard/sketchBoard.ts");
+      tell({ type: "finish_sketch", sketch: wanted.id, result: await sketchBoard(wanted) });
+    });
+  }, []);
   const pageStore = useMemo(() => new PageStore((request) => clientRef.current?.send(request)), []);
+  const mailStore = useMemo(() => new MailStore((request) => clientRef.current?.send(request)), []);
+  const isReadingLetter = useSyncExternalStore(mailStore.subscribe, () => mailStore.letter !== null);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
+  const switchboard = useMemo(() => new Switchboard((request) => clientRef.current?.send(request)), []);
   const serverClockOffsetRef = useRef(0);
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
+  const motorStore = useMemo(() => new MotorStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const streetNews = useMemo(() => new StreetNews(), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
-  const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
+  const elsewhereStore = useMemo(() => new ElsewhereStore((request) => clientRef.current?.send(request)), []);
+  const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
@@ -521,7 +548,8 @@ export function App() {
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
     setGraphicsLost(false);
-  }, []);
+    boardStore.startSketching();
+  }, [boardStore]);
 
   const startPlaying = useCallback(() => {
     setPlaying(true);
@@ -560,11 +588,19 @@ export function App() {
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
-    soundEngine.syncVinylState(
-      Boolean(playingJukebox),
-      playingJukebox ? (playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID) : null,
+    soundEngine.setJukebox(
+      playingJukebox
+        ? {
+            track: playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID,
+            at: { x: playingJukebox.x * WORLD_SCALE, z: playingJukebox.y * WORLD_SCALE },
+          }
+        : null,
     );
   }, [furniture, soundEngine]);
+
+  useEffect(() => {
+    soundEngine.setLayout(layout);
+  }, [layout, soundEngine]);
 
   useEffect(() => {
     const enterAs = (id: RoomIdentity) => {
@@ -749,11 +785,15 @@ export function App() {
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
-          thingStore.setAll(msg.things);
+          thingStore.setAll(msg.things.filter(({ id }) => !isMotor(id)));
+          motorStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
           boardStore.join(msg.selfId);
+          switchboard.hear(msg.cellar);
           pageStore.join();
           benchStore.setAll(msg.benches, msg.selfId);
+          elsewhereStore.settle(msg.avatars.find(({ id }) => id === msg.selfId)?.elsewhere ?? null);
+          mailStore.join(msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -779,24 +819,45 @@ export function App() {
           announceJoined();
           return;
         }
+        if (msg.type === "cellar_changed") {
+          switchboard.hear(msg.cellar);
+          return;
+        }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
           arcadeStore.hear(msg);
           return;
         }
-        if (msg.type === "board_shown" || msg.type === "line_drawn" || msg.type === "board_written" || msg.type === "mark_undone") {
+        if (msg.type === "board_opened" || msg.type === "board_changed" || msg.type === "board_file_added" || msg.type === "board_pointed" || msg.type === "board_pictured" || msg.type === "sketch_wanted") {
           boardStore.hear(msg);
+          return;
+        }
+        if (msg.type === "chronicle_opened" || msg.type === "deed_told") {
+          elsewhereStore.hear(msg);
           return;
         }
         if (msg.type === "pages_shown" || msg.type === "page_pictured") {
           pageStore.hear(msg);
           return;
         }
+        if (msg.type === "street_asked") {
+          const report = streetNews.report();
+          if (report) clientRef.current?.send({ type: "street_report", report });
+          return;
+        }
+        if (msg.type === "street_reported") {
+          streetNews.hear(msg.report);
+          return;
+        }
         if (msg.type === "bench_updated") {
           benchStore.hear(msg.bench);
           return;
         }
+        if (msg.type === "rack_shown" || msg.type === "your_envelopes" || msg.type === "letter_opened") {
+          mailStore.hear(msg);
+          return;
+        }
         if (msg.type === "thing_updated") {
-          thingStore.update(msg.thing);
+          (isMotor(msg.thing.id) ? motorStore : thingStore).update(msg.thing);
           return;
         }
         if (msg.type === "gestured") {
@@ -807,12 +868,17 @@ export function App() {
           avatarStore.hear(msg.levels);
           return;
         }
+        if (msg.type === "thing_driven") {
+          motorStore.hear(msg);
+          return;
+        }
         if (msg.type === "thing_signalled") {
           thingStore.hearSignal(msg);
           return;
         }
         if (msg.type === "things_went_home") {
           thingStore.forget(msg.ids);
+          motorStore.forget(msg.ids);
           return;
         }
         if (msg.type === "leaderboard_sync") {
@@ -1381,7 +1447,7 @@ export function App() {
 
   const handleTypingPulse = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.playUserTypeSound(1);
+    soundEngine.cue("key");
     if (!typingActiveRef.current) {
       typingActiveRef.current = true;
       setIsSelfTyping(true);
@@ -1434,8 +1500,8 @@ export function App() {
   };
 
   const handleMoveSelf = useCallback(
-    (x: number, y: number, facing: Facing, elev: number, floor: number) => {
-      clientRef.current?.send({ type: "move", x, y, facing, elev, floor });
+    (x: number, y: number, facing: Facing, elev: number, floor: number, perch: Perch | null) => {
+      clientRef.current?.send({ type: "move", x, y, facing, elev, floor, perch });
       setActiveMiniGame((curr) => {
         if (!curr) return null;
         const target = furniture.find((f) => f.id === curr.furnitureId);
@@ -1505,10 +1571,11 @@ export function App() {
     if (!isBoardThere) setOpenBoard(null);
   }, [isBoardThere]);
   useEffect(() => {
-    if (!openBoard || !joined) return;
-    boardStore.step(openBoard);
-    return () => boardStore.step(null);
+    if (openBoard && joined) boardStore.step(openBoard);
   }, [openBoard, joined, boardStore]);
+  useEffect(() => {
+    if (openBoard) return () => boardStore.leave();
+  }, [openBoard, boardStore]);
 
   const handleDrinkState = useCallback(
     (active: boolean, sipsLeft: number) => {
@@ -1550,7 +1617,7 @@ export function App() {
     });
   }, []);
 
-  const handleVisitSpeaker = useCallback(({ zoneId }: AgentSpeaker) => {
+  const handleVisitSpeaker = useCallback(({ zoneId }: Pick<AgentSpeaker, "zoneId">) => {
     const desk = layoutRef.current.zones.find((zone) => zone.id === zoneId);
     if (!desk?.agentSeat) return;
     const { rect, agentSeat } = desk;
@@ -1559,6 +1626,16 @@ export function App() {
       y: Math.round(2 * rect.y + rect.h - agentSeat.y),
     });
   }, []);
+
+  const openThreadFromLetter = useCallback(
+    (hostId: string, threadId: string) => {
+      const desk = layoutRef.current.zones.find((zone) => zone.hostId === hostId && zone.targetThreadId === threadId);
+      if (!desk) return;
+      handleVisitSpeaker({ zoneId: desk.id });
+      setExpandedChatOpen(true);
+    },
+    [handleVisitSpeaker, setExpandedChatOpen],
+  );
 
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
@@ -1622,10 +1699,6 @@ export function App() {
     clientRef.current?.send(choice);
   }, []);
 
-  const handlePetCat = useCallback((isPetting: boolean) => {
-    clientRef.current?.send({ type: "pet_cat", isPetting });
-  }, []);
-
   const handleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
@@ -1635,7 +1708,8 @@ export function App() {
   const handleThing = useCallback((request: HandsRequest) => {
     const ride = rideOf(request);
     if (ride) localStorage.setItem(LAST_RIDE_KEY, ride);
-    clientRef.current?.send(request);
+    if (request.type === "work_bench") benchStore.work(request.id, request.work);
+    else clientRef.current?.send(request);
   }, []);
 
   const handleHitByCar = useCallback((fallsForward: boolean) => {
@@ -2105,12 +2179,13 @@ export function App() {
     [layout.rooms, isOwnRoom, openBoardRoom?.id],
   );
   const handleSendBoard = useCallback(
-    ({ hostId, threadId }: BoardReader, text: string, picture: string): boolean => {
-      const isSent = clientRef.current?.send({ type: "send_message", hostId, threadId, text, mode: "auto", attachments: [boardPicture(picture)] }) ?? false;
+    ({ hostId, threadId }: BoardReader, words: string, board: string): boolean => {
+      const text = `${words}\n\n(The drawing hangs on whiteboard ${board} in the office: office_whiteboard_look returns its Excalidraw elements, office_whiteboard_draw draws on it.)`;
+      const isSent = clientRef.current?.send({ type: "send_message", hostId, threadId, text, mode: "auto", attachments: [boardPicture(boardStore.pictureOn(board)!)] }) ?? false;
       if (!isSent) showError("Connection lost. Try again in a second.");
       return isSent;
     },
-    [showError],
+    [showError, boardStore],
   );
   const boardAtHand = useSyncExternalStore(boardStore.subscribe, () => {
     const inked = furniture.filter(({ id, kind }) => kind === "whiteboard" && !boardStore.isBlank(id));
@@ -2479,9 +2554,8 @@ export function App() {
       onChangeAttachments={handleChangeDraftAttachments}
       onAttachBoard={
         boardAtHand
-          ? async () => {
-              const { photograph } = await import("./lib/whiteboard/inkSheet.ts");
-              const picture = boardPicture(photograph(boardStore.marksOn(boardAtHand)));
+          ? () => {
+              const picture = boardPicture(boardStore.pictureOn(boardAtHand)!);
               handleChangeDraftAttachments((prev) => [...prev, picture].slice(0, 8));
             }
           : null
@@ -2522,7 +2596,7 @@ export function App() {
               showHostModal ||
               showWardrobe ||
               expandedChatOpen ||
-              Boolean(openBoard || activeMiniGame || activeStand || mediaLightbox)
+              Boolean(openBoard || isReadingLetter || activeMiniGame || activeStand || mediaLightbox)
             }
             onUseMirror={() => setShowWardrobe(true)}
             onChangeLook={handleChangeLook}
@@ -2566,11 +2640,16 @@ export function App() {
             onCrash={handleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
+            motorStore={motorStore}
             arcadeStore={arcadeStore}
             boardStore={boardStore}
             pageStore={pageStore}
+            mailStore={mailStore}
             openBoard={openBoard}
             benchStore={benchStore}
+            switchboard={switchboard}
+            elsewhereStore={elsewhereStore}
+            streetNews={streetNews}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
@@ -2586,7 +2665,7 @@ export function App() {
             vakhter={sceneVakhter}
             catPlanRef={catPlanRef}
             catPettersRef={catPettersRef}
-            onPetCat={handlePetCat}
+            send={sendToOffice}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
             meetingsRef={meetingsRef}
@@ -2595,7 +2674,7 @@ export function App() {
             onSelectVakhter={handleSelectVakhter}
           />
 
-          <WorldBubblesOverlay
+          {!isReadingLetter && <WorldBubblesOverlay
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             activeZone={activeZone}
             activeRoom={activeRoom}
@@ -2623,7 +2702,7 @@ export function App() {
             expandedChatOpen={expandedChatOpen}
             speaker={agentSpeech?.speaker ?? null}
             onVisitSpeaker={handleVisitSpeaker}
-          />
+          />}
 
           <div className="floating-hud">
             <button
@@ -3057,7 +3136,7 @@ export function App() {
               onDone={handleCloseBuildMode}
             />
           )}
-          {!buildMode && !activeMiniGame && !openBoard && !expandedChatOpen && (
+          {!buildMode && !activeMiniGame && !openBoard && !isReadingLetter && !expandedChatOpen && (
             <div className={threadComposerOpen || quickComposer || repliedZone ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
               {repliedZone && robotAsk ? (
                 <WorldComposer
@@ -3336,12 +3415,19 @@ export function App() {
         </div>
       )}
 
+      {isReadingLetter && (
+        <Suspense fallback={null}>
+          <LetterReader store={mailStore} onOpenThread={openThreadFromLetter} />
+        </Suspense>
+      )}
+
       {openBoard && (
         <Suspense fallback={null}>
           <WhiteboardDesk
             key={openBoard}
             board={openBoard}
             store={boardStore}
+            people={avatarStore}
             lockedReason={boardLockedReason}
             readers={boardReaders}
             onSend={handleSendBoard}
