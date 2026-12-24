@@ -1,4 +1,5 @@
 import { CUTAWAY_GLSL } from "./cutaway.ts";
+import { HOUSE_LIGHTS_GLSL } from "./houseLights.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
 
 export const FACADE = {
@@ -41,6 +42,7 @@ uniform float uNight;
 uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
+${HOUSE_LIGHTS_GLSL}
 uniform sampler2D uSigns;
 float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float softNoise(vec2 p) {
@@ -422,7 +424,9 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
     vec2 bulb = (fract(uv / vPlan.xy) - 0.5) * vPlan.xy;
     lamplight = (0.5 + 0.7 * exp(-dot(bulb, bulb) * 0.95)) * (0.62 + 0.38 * smoothstep(0.0, 0.8, min(corner, size.y - uv.y)));
   }
-  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight);
+  float houseLight = houseLightAt(vSpot.xz);
+  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight) * houseLight;
+  tone *= mix(UNLIT_TONE, 1.0, houseLight);
   warmth = 0.9;
 } else if (kind == ${FACADE.slate}) {
   vec2 p = uv / vec2(0.32, 0.22); p.x += 0.5 * mod(floor(p.y), 2.0);
