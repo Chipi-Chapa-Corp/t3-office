@@ -13,6 +13,8 @@ class Actor implements Neighbour {
   readonly expression: Expression;
   voice = 0;
   isWaving = false;
+  partner: Actor | null = null;
+  isMeetingHands = false;
 
   constructor(seed: number, x: number, z: number) {
     this.expression = new Expression(this.skeleton, seeded(seed));
@@ -64,6 +66,23 @@ describe("a living face", () => {
     expect(shut.blinks).toBeLessThan(40);
     expect(shut.ann).toBeLessThan(5);
     expect(shut.both).toBeLessThan(shut.ann / 2);
+  });
+
+  it("looks at the partner of a high five however loud others are, up at the hands when they meet and back into the eyes", () => {
+    bob.moveTo(0.3, 0.88);
+    bob.skeleton.leftArm.rotation.x = -2.9;
+    bob.skeleton.root.updateMatrixWorld(true);
+    cat.voice = 1;
+    ann.partner = bob;
+    pass(1);
+    const intoTheEyes = ann.skeleton.gaze.rotation.x + ann.skeleton.head.rotation.x;
+    expect(headTurn()).toBeGreaterThan(0.2);
+    ann.isMeetingHands = true;
+    pass(0.16);
+    expect(ann.skeleton.gaze.rotation.x + ann.skeleton.head.rotation.x).toBeLessThan(intoTheEyes - 0.03);
+    ann.isMeetingHands = false;
+    pass(1);
+    expect(ann.skeleton.gaze.rotation.x + ann.skeleton.head.rotation.x).toBeCloseTo(intoTheEyes, 1);
   });
 
   it("turns to whoever speaks, stays with them between words and turns back afterwards", () => {
