@@ -294,7 +294,7 @@ export class ThingHands {
     if (incoming) return { at: overhead, keys: this.#catching.isAwaiting(incoming) ? [] : [["E", "Catch"]] };
     const nearest = this.#nearest(world, rivalDistance, this.#offered(world));
     if (nearest) return { ...labelFor(nearest, world.sight, this.#offered(world)), keys: nearest.isVacant ? [["E", "Take another"]] : hintLoose(nearest.spec) };
-    const worn = this.#store.wornBy(selfId);
+    const worn = this.#worn(selfId);
     const use = worn && specOf(worn)!.use;
     return use && use.type === "wear" && isFresh ? { at: overhead, keys: [["Q", use.stop]] } : null;
   }
@@ -310,8 +310,8 @@ export class ThingHands {
     if (caught) this.#take(caught, world, false);
   }
 
-  #nearest({ self, sight, isBusy }: HandsWorld, rivalDistance: number, among: readonly FoundThing[], isSeen = false): FoundThing | null {
-    if (isBusy) return null;
+  #nearest({ selfId, self, sight, isBusy }: HandsWorld, rivalDistance: number, among: readonly FoundThing[], isSeen = false): FoundThing | null {
+    if (isBusy || (this.#store.heldBy(selfId) && !this.#held(selfId))) return null;
     let best: FoundThing | null = null;
     let least = Infinity;
     for (const thing of among) {
@@ -333,13 +333,18 @@ export class ThingHands {
     return held && specOf(held.id) ? held : null;
   }
 
+  #worn(avatarId: string): string | null {
+    const worn = this.#store.wornBy(avatarId);
+    return worn && specOf(worn) ? worn : null;
+  }
+
   #returnUnknown(world: HandsWorld): void {
-    const held = this.#store.heldBy(world.selfId);
-    if (held && this.#stage.isStocked && !specOf(held.id)) this.#ask({ type: "return_thing", id: held.id }, world);
+    if (!this.#stage.goods.isOpen) return;
+    for (const id of [this.#store.heldBy(world.selfId)?.id, this.#store.wornBy(world.selfId)]) if (id && !specOf(id)) this.#ask({ type: "return_thing", id }, world);
   }
 
   #offered({ self }: HandsWorld): readonly FoundThing[] {
-    return [...this.#stage.loose, ...this.#stage.vacancies, ...this.#stage.goodsNear(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
+    return [...this.#stage.loose, ...this.#stage.vacancies, ...this.#stage.goods.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
   }
 
   #placeFor({ id }: HeldThing, world: HandsWorld, isSeen = false): FoundThing | null {
@@ -385,7 +390,7 @@ export class ThingHands {
   }
 
   #takeOff(world: HandsWorld): boolean {
-    const id = this.#store.wornBy(world.selfId);
+    const id = this.#worn(world.selfId);
     if (!id || world.isBusy) return false;
     this.#ask({ type: "wear_thing", id, isWorn: false }, world);
     return true;

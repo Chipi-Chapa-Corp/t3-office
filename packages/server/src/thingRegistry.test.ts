@@ -265,4 +265,13 @@ describe("things people move", () => {
     expect(things.list()).toHaveLength(hardLimit);
     expect(things.get("goods:fruit_stall-0-0-0-1")).toBeNull();
   });
+
+  it("are given back by whoever holds or wears them, and by nobody else", () => {
+    const { things } = open(["ann", "bob"]);
+    things.take("straw_hat:one", "ann", false);
+    things.wear("straw_hat:one", "ann", true);
+    expect(things.bringBack("straw_hat:one", "bob")).toEqual([]);
+    expect(things.bringBack("straw_hat:one", "ann")).toEqual(["straw_hat:one"]);
+    expect(things.list()).toEqual([]);
+  });
 });

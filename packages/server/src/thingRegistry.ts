@@ -124,7 +124,7 @@ export class ThingRegistry {
   }
 
   bringBack(id: string, avatarId: string): string[] {
-    if (this.heldBy(avatarId)?.id !== id) return [];
+    if (this.heldBy(avatarId)?.id !== id && this.#carriedBy(avatarId, "worn")?.id !== id) return [];
     this.#sendAway([id]);
     return [id];
   }

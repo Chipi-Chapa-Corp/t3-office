@@ -73,7 +73,7 @@ interface Shelf {
   readonly index: number;
 }
 
-interface LooseGood {
+export interface LooseGood {
   readonly id: string;
   readonly spec: ThingSpec;
   readonly spot: ThingSpot;
