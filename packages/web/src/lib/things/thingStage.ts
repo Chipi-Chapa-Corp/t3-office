@@ -14,7 +14,7 @@ import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
 import { Surface } from "./surface.ts";
-import { AT_REST, type Leaning, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
+import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 
 const HARDEST_KNOCK = 9;
@@ -38,6 +38,7 @@ export interface FoundThing {
   readonly spot: ThingSpot;
   readonly colliders: readonly Collider[];
   readonly isVacant: boolean;
+  readonly press?: Press | undefined;
 }
 
 export interface PlayingThing {
@@ -296,7 +297,7 @@ export class ThingStage {
       if (this.#store.get(home.id) !== null) continue;
       const [spec, spot, first] = [specOf(home.id)!, homeSpot(home), placements.length];
       placements.push(...spec.pieces(AT_REST).map(({ asset }) => lay(asset, home.id, spec)));
-      const found = this.#rest(home.id, spec, spot);
+      const found = { ...this.#rest(home.id, spec, spot), press: home.press };
       resting.push(found);
       settled.push({ ...found, first, place: matrixOf(spot), motion: AT_REST });
     }

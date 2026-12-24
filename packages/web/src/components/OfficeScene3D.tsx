@@ -31,8 +31,6 @@ import {
   type JanitorState,
   type OfficeLayout,
   type RobotCall,
-  type ThingRequest,
-  type ThingSignal,
   type OfficeNavGrid,
   type PlacedFurniture,
   type PlacedObject,
@@ -41,6 +39,8 @@ import {
   type T3ThreadSummary,
   type VakhterStatus,
   type VinylTrackId,
+  type HandsRequest,
+  paintOfCan,
 } from "@t3-office/protocol";
 import {
   type AgentStandHitData,
@@ -65,7 +65,7 @@ import {
   sampleColliderSupportY,
 } from "../lib/collisions.ts";
 import { ColliderField } from "../lib/colliderField.ts";
-import { createGraffitiStrokeObject, createHeldSprayCanMesh } from "../lib/graffiti3d.ts";
+import { createGraffitiStrokeObject } from "../lib/graffiti3d.ts";
 import {
   aimAtJanitor,
   createDroppedMop,
@@ -178,7 +178,7 @@ import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
 import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
-import { PLACES, stockRacks } from "../lib/things/racks.ts";
+import { isRack, stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
 import { PUSHED_SPEED } from "../lib/things/skating.ts";
@@ -334,7 +334,6 @@ export interface OfficeScene3DProps {
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
   readonly onRemoveFurniture: (id: string) => void;
   readonly onInteractFurniture: (furnitureId: string) => void;
-  readonly onOpenFurnitureMenu: (furnitureId: string) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing, elev?: number) => void;
   readonly onSitSelf: (
@@ -351,7 +350,6 @@ export interface OfficeScene3DProps {
   readonly onThrowAgent?: (targetX: number, targetY: number) => void;
   readonly onPaintGraffiti?: (payload: {
     readonly strokeId: string;
-    readonly color: string;
     readonly surface: GraffitiSurface;
     readonly nx: number;
     readonly ny: number;
@@ -364,7 +362,7 @@ export interface OfficeScene3DProps {
   readonly thingStore: ThingStore;
   readonly arcadeStore: ArcadeStore;
   readonly benchStore: BenchStore;
-  readonly onThing: (request: ThingRequest | ThingSignal) => void;
+  readonly onThing: (request: HandsRequest) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
   readonly onCancelMiniGame?: () => void;
@@ -386,6 +384,23 @@ export interface OfficeScene3DProps {
   readonly onPressLamp: (zoneId: string) => void;
   readonly onSelectVakhter?: () => void;
   readonly bubbleAnchorElsRef?: { readonly current: Map<string, HTMLElement> };
+}
+
+interface PaintableSpot {
+  readonly surface: GraffitiSurface;
+  readonly nx: number;
+  readonly ny: number;
+  readonly nz: number;
+  readonly point: GraffitiPoint;
+}
+
+interface SprayStroke extends Omit<PaintableSpot, "point"> {
+  readonly strokeId: string;
+  readonly points: GraffitiPoint[];
+  readonly isByKey: boolean;
+  lastSentCount: number;
+  lastSentAt: number;
+  lastSoundAt: number;
 }
 
 interface PlayerMeshRig {
@@ -423,8 +438,6 @@ interface PlayerMeshRig {
   readonly carryMount: THREE.Group;
   carriedKind: FurnitureKind | null;
   carriedAgentZoneId: string | null;
-  readonly sprayCanGroup: THREE.Group;
-  readonly sprayCanBodyMat: THREE.MeshStandardMaterial;
   readonly stunStarsGroup: THREE.Group;
   readonly pttRing: THREE.Mesh;
   readonly selfRing: THREE.Mesh;
@@ -771,14 +784,10 @@ function createPlayerRig(
   const person = crowd.enter(avatar.look, () => Object.assign(rig, measure()));
   const { skeleton } = person;
   root.add(skeleton.root);
-  const sprayCan = createHeldSprayCanMesh();
-  sprayCan.group.position.set(0, -0.02, 0.04);
-  sprayCan.group.rotation.set(Math.PI / 2, 0, 0);
-  sprayCan.group.visible = false;
 
   const mop = createHeldMopVisuals();
 
-  skeleton.rightHand.add(cigarette, sprayCan.group);
+  skeleton.rightHand.add(cigarette);
   skeleton.leftHand.add(drinkGroup);
   skeleton.body.add(mop.root);
 
@@ -847,8 +856,6 @@ function createPlayerRig(
     carryMount,
     carriedKind: null,
     carriedAgentZoneId: null,
-    sprayCanGroup: sprayCan.group,
-    sprayCanBodyMat: sprayCan.bodyMat,
     stunStarsGroup,
     pttRing,
     selfRing,
@@ -963,7 +970,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onMoveSelf(Math.round(x), Math.round(y), facing, Math.round(skateparkAirRef.current.airY * 100) / 100);
   };
   const [things] = useState(() => {
-    const send = (request: ThingRequest | ThingSignal) => {
+    const send = (request: HandsRequest) => {
       tellWhereIAm();
       propsRef.current.onThing(request);
     };
@@ -1027,9 +1034,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onSitSelf(seatId, Math.round(x), Math.round(y), rotation, slot);
   };
   const cameBeforeSittingRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
-  const operate = ({ id, kind }: PlacedFurniture): void => {
-    if (kind === "jukebox" || kind === "spray_rack") propsRef.current.onOpenFurnitureMenu(id);
-    else if (!PLACES[kind]) propsRef.current.onInteractFurniture(id);
+  const paintHeldBy = (avatarId: string) => {
+    const held = propsRef.current.thingStore.heldBy(avatarId);
+    return held ? paintOfCan(held.id) : undefined;
+  };
+  const operate = (item: PlacedFurniture): void => {
+    if (!isRack(item)) propsRef.current.onInteractFurniture(item.id);
   };
   const findTelescopeNear = () => {
     const pos = localPosRef.current;
@@ -1244,18 +1254,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const graffitiMeshesRef = useRef<Map<string, { obj: THREE.Object3D; pointCount: number }>>(
     new Map(),
   );
-  const activeSprayStrokeRef = useRef<{
-    strokeId: string;
-    color: string;
-    surface: GraffitiSurface;
-    nx: number;
-    ny: number;
-    nz: number;
-    points: GraffitiPoint[];
-    lastSentCount: number;
-    lastSentAt: number;
-    lastSoundAt: number;
-  } | null>(null);
+  const activeSprayStrokeRef = useRef<SprayStroke | null>(null);
+  const paintAheadRef = useRef<(e: KeyboardEvent) => boolean>(() => false);
   const throwAimRingRef = useRef<THREE.Mesh | null>(null);
   const smoothSunRef = useRef({ az: -0.82, el: 24 });
   const synthStepRef = useRef(0);
@@ -3264,7 +3264,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
         const deed = findDeed();
-        if (pressThing("pressUse") || (deed ? (deed.press(), true) : pressSeat())) {
+        if (pressThing("pressUse") || paintAheadRef.current(e) || (deed ? (deed.press(), true) : pressSeat())) {
           e.preventDefault();
           return;
         }
@@ -3717,6 +3717,65 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (!viewpoint.isFirstPerson) renderer.domElement.setPointerCapture(pointerId);
     };
 
+    const toGraffitiPoint = ({ x, y, z }: THREE.Vector3): GraffitiPoint => ({ x: Number(x.toFixed(3)), y: Number(Math.max(0.005, y).toFixed(3)), z: Number(z.toFixed(3)) });
+
+    const findPaintable = ({ clientX, clientY }: Pick<PointerAim, "clientX" | "clientY">, stroke: SprayStroke | null): PaintableSpot | null => {
+      const activeWorld = worldRef.current;
+      if (!activeWorld) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      for (const { face, object, point } of raycaster.intersectObject(activeWorld.root, true)) {
+        if (!face || point.y > 3.15 || point.y < -0.45) continue;
+        const { x, y, z } = face.normal.clone().transformDirection(object.matrixWorld);
+        if (Math.abs(y) > 0.78 && stroke?.surface !== "wall") return { surface: "floor", nx: 0, ny: 1, nz: 0, point: toGraffitiPoint(point) };
+        const isSameWall = !stroke || (stroke.surface === "wall" && x * stroke.nx + y * stroke.ny + z * stroke.nz > 0.8);
+        if (Math.abs(y) < 0.35 && point.y >= 0.08 && isSameWall) return { surface: "wall", nx: Number(x.toFixed(3)), ny: Number(y.toFixed(3)), nz: Number(z.toFixed(3)), point: toGraffitiPoint(point) };
+      }
+      const ground = stroke?.surface === "wall" ? null : screenToGround(clientX, clientY);
+      return ground && { surface: "floor", nx: 0, ny: 1, nz: 0, point: toGraffitiPoint(new THREE.Vector3(ground.x, 0, ground.z)) };
+    };
+
+    const sendStroke = (stroke: SprayStroke) => {
+      const { strokeId, surface, nx, ny, nz, points } = stroke;
+      stroke.lastSentCount = points.length;
+      stroke.lastSentAt = performance.now();
+      propsRef.current.onPaintGraffiti?.({ strokeId, surface, nx, ny, nz, points: [...points] });
+    };
+
+    const startStroke = (at: PointerAim, isByKey: boolean): boolean => {
+      const { selfId, soundEngine } = propsRef.current;
+      const spot = selfId && paintHeldBy(selfId) ? findPaintable(at, null) : null;
+      if (!spot) return false;
+      const { point, ...surface } = spot;
+      const strokeId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      const stroke: SprayStroke = { strokeId, ...surface, points: [point], lastSentCount: 0, lastSentAt: 0, lastSoundAt: performance.now(), isByKey };
+      activeSprayStrokeRef.current = stroke;
+      soundEngine.unlock();
+      soundEngine.playSprayBurst();
+      sendStroke(stroke);
+      return true;
+    };
+
+    const continueStroke = (stroke: SprayStroke, at: PointerAim | PointerEvent) => {
+      const next = stroke.points.length < 150 ? findPaintable(at, stroke)?.point : undefined;
+      const last = stroke.points[stroke.points.length - 1]!;
+      if (!next || Math.hypot(next.x - last.x, next.y - last.y, next.z - last.z) < 0.065) return;
+      stroke.points.push(next);
+      const now = performance.now();
+      if (now - stroke.lastSoundAt > 95) {
+        stroke.lastSoundAt = now;
+        propsRef.current.soundEngine.playSprayBurst();
+      }
+      if (now - stroke.lastSentAt > 65 || stroke.points.length - stroke.lastSentCount >= 4) sendStroke(stroke);
+    };
+
+    const finishStroke = (stroke: SprayStroke) => {
+      activeSprayStrokeRef.current = null;
+      if (stroke.points.length !== stroke.lastSentCount) sendStroke(stroke);
+    };
+
     const pressSmallThing = (e: PointerAim): boolean => {
       screenToGround(e.clientX, e.clientY);
       const lampZoneId = worldRef.current?.deskLamps.findOn(raycaster.ray);
@@ -3915,100 +3974,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
       }
 
-      const pickSpraySurfaceAtPointer = (
-        clientX: number,
-        clientY: number,
-      ): {
-        readonly surface: GraffitiSurface;
-        readonly nx: number;
-        readonly ny: number;
-        readonly nz: number;
-        readonly point: GraffitiPoint;
-      } | null => {
-        const activeWorld = worldRef.current;
-        if (!activeWorld) return null;
-        const rect = renderer.domElement.getBoundingClientRect();
-        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointerNdc, camera);
-        const hits = raycaster.intersectObject(activeWorld.root, true);
-        for (const hit of hits) {
-          if (!hit.face || hit.point.y > 3.15 || hit.point.y < -0.45) continue;
-          const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
-          if (Math.abs(normal.y) > 0.78) {
-            if (normal.y < 0) normal.negate();
-            return {
-              surface: "floor",
-              nx: 0,
-              ny: 1,
-              nz: 0,
-              point: {
-                x: Number(hit.point.x.toFixed(3)),
-                y: Number(Math.max(0.005, hit.point.y).toFixed(3)),
-                z: Number(hit.point.z.toFixed(3)),
-              },
-            };
-          }
-          if (Math.abs(normal.y) < 0.35 && hit.point.y >= 0.08) {
-            return {
-              surface: "wall",
-              nx: Number(normal.x.toFixed(3)),
-              ny: Number(normal.y.toFixed(3)),
-              nz: Number(normal.z.toFixed(3)),
-              point: {
-                x: Number(hit.point.x.toFixed(3)),
-                y: Number(hit.point.y.toFixed(3)),
-                z: Number(hit.point.z.toFixed(3)),
-              },
-            };
-          }
-        }
-        const ground = screenToGround(clientX, clientY);
-        if (!ground) return null;
-        return {
-          surface: "floor",
-          nx: 0,
-          ny: 1,
-          nz: 0,
-          point: {
-            x: Number(ground.x.toFixed(3)),
-            y: 0.005,
-            z: Number(ground.z.toFixed(3)),
-          },
-        };
-      };
+      const handsWorld = getHandsWorld();
+      if (handsWorld && !selfAvLmb?.holdingMop && !selfStunnedLmb && things.hands.pressSight(handsWorld)) {
+        tellWhereIAm();
+        return;
+      }
 
-      if (selfAvLmb?.heldSprayColor && !selfStunnedLmb) {
-        const surf = pickSpraySurfaceAtPointer(e.clientX, e.clientY);
-        if (surf) {
-          const strokeId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-          const color = selfAvLmb.heldSprayColor;
-          activeSprayStrokeRef.current = {
-            strokeId,
-            color,
-            surface: surf.surface,
-            nx: surf.nx,
-            ny: surf.ny,
-            nz: surf.nz,
-            points: [surf.point],
-            lastSentCount: 0,
-            lastSentAt: 0,
-            lastSoundAt: performance.now(),
-          };
-          propsRef.current.soundEngine.unlock();
-          propsRef.current.soundEngine.playSprayBurst();
-          propsRef.current.onPaintGraffiti?.({
-            strokeId,
-            color,
-            surface: surf.surface,
-            nx: surf.nx,
-            ny: surf.ny,
-            nz: surf.nz,
-            points: [surf.point],
-          });
-          capturePointer(e.pointerId);
-          return;
-        }
+      if (!selfStunnedLmb && startStroke(e, false)) {
+        capturePointer(e.pointerId);
+        return;
       }
 
       if (selfAvLmb?.holdingMop && !selfStunnedLmb && localPosRef.current) {
@@ -4036,12 +4010,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           capturePointer(e.pointerId);
           return;
         }
-      }
-
-      const handsWorld = getHandsWorld();
-      if (handsWorld && !selfStunnedLmb && things.hands.pressSight(handsWorld)) {
-        tellWhereIAm();
-        return;
       }
 
       const pickStandAtPointer = (
@@ -4224,66 +4192,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         return;
       }
       if (activeSprayStrokeRef.current) {
-        const active = activeSprayStrokeRef.current;
-        const activeWorld = worldRef.current;
-        if (activeWorld && active.points.length < 150) {
-          const rect = renderer.domElement.getBoundingClientRect();
-          pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-          pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-          raycaster.setFromCamera(pointerNdc, camera);
-          const hits = raycaster.intersectObject(activeWorld.root, true);
-          let nextPt: GraffitiPoint | null = null;
-          for (const hit of hits) {
-            if (!hit.face || hit.point.y > 3.15 || hit.point.y < -0.45) continue;
-            const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
-            const isFloor = Math.abs(normal.y) > 0.78;
-            if (
-              (active.surface === "floor" && isFloor) ||
-              (active.surface === "wall" &&
-                !isFloor &&
-                Math.abs(normal.y) < 0.35 &&
-                normal.x * active.nx + normal.y * active.ny + normal.z * active.nz > 0.8)
-            ) {
-              nextPt = {
-                x: Number(hit.point.x.toFixed(3)),
-                y: Number(Math.max(0.005, hit.point.y).toFixed(3)),
-                z: Number(hit.point.z.toFixed(3)),
-              };
-              break;
-            }
-          }
-          if (!nextPt && active.surface === "floor") {
-            const g = screenToGround(e.clientX, e.clientY);
-            if (g) {
-              nextPt = { x: Number(g.x.toFixed(3)), y: 0.005, z: Number(g.z.toFixed(3)) };
-            }
-          }
-          if (nextPt) {
-            const prev = active.points[active.points.length - 1]!;
-            const dist = Math.hypot(nextPt.x - prev.x, nextPt.y - prev.y, nextPt.z - prev.z);
-            if (dist >= 0.065) {
-              active.points.push(nextPt);
-              const nowPerf = performance.now();
-              if (nowPerf - active.lastSoundAt > 95) {
-                active.lastSoundAt = nowPerf;
-                propsRef.current.soundEngine.playSprayBurst();
-              }
-              if (nowPerf - active.lastSentAt > 65 || active.points.length - active.lastSentCount >= 4) {
-                active.lastSentAt = nowPerf;
-                active.lastSentCount = active.points.length;
-                propsRef.current.onPaintGraffiti?.({
-                  strokeId: active.strokeId,
-                  color: active.color,
-                  surface: active.surface,
-                  nx: active.nx,
-                  ny: active.ny,
-                  nz: active.nz,
-                  points: [...active.points],
-                });
-              }
-            }
-          }
-        }
+        continueStroke(activeSprayStrokeRef.current, e);
         return;
       }
       const selfIdAim = propsRef.current.selfId;
@@ -4391,19 +4300,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         return;
       }
       if (activeSprayStrokeRef.current) {
-        const done = activeSprayStrokeRef.current;
-        activeSprayStrokeRef.current = null;
-        if (done.points.length !== done.lastSentCount) {
-          propsRef.current.onPaintGraffiti?.({
-            strokeId: done.strokeId,
-            color: done.color,
-            surface: done.surface,
-            nx: done.nx,
-            ny: done.ny,
-            nz: done.nz,
-            points: [...done.points],
-          });
-        }
+        finishStroke(activeSprayStrokeRef.current);
         if (renderer.domElement.hasPointerCapture(e.pointerId)) {
           renderer.domElement.releasePointerCapture(e.pointerId);
         }
@@ -4529,6 +4426,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       press(ahead);
     };
     window.addEventListener("keydown", onUseKey, true);
+    paintAheadRef.current = (e) => startStroke(viewpoint.aimAhead(0, e), true);
+    const liftKey = (e: Event) => {
+      if (activeSprayStrokeRef.current?.isByKey && (!(e instanceof KeyboardEvent) || e.code === "KeyE")) finishStroke(activeSprayStrokeRef.current);
+    };
+    window.addEventListener("keyup", liftKey);
+    window.addEventListener("blur", liftKey);
 
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
@@ -5274,6 +5177,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const haze = Math.max(1, zScale, (cameraTargetRef.current.y / BALLOON_TOP) * PEERING_HAZE);
       fog.near = BASE_CAM_DIST * haze + 6;
       fog.far = fog.near + 72 - rainFactor * 24;
+      if (activeSprayStrokeRef.current?.isByKey) continueStroke(activeSprayStrokeRef.current, viewpoint.aimAhead(0, { shiftKey: false }));
       viewpoint.update({
         focus: cameraTargetRef.current,
         head: (selfId && playerRigsRef.current.get(selfId)?.headPivot) || null,
@@ -6058,15 +5962,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const carryingSomething = carriedKind !== null || carriedAgentZoneId !== null;
           rig.carryMount.visible = carryingSomething;
 
-          const heldSprayColor = avatar.heldSprayColor ?? null;
-          if (heldSprayColor && !carryingSomething) {
-            rig.sprayCanGroup.visible = true;
-            rig.sprayCanBodyMat.color.set(heldSprayColor);
-          } else {
-            rig.sprayCanGroup.visible = false;
-          }
-
-        const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !heldSprayColor && !seat;
+        const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !seat;
           const isScrubbingMop =
             holdingMop &&
             ((isSelf && activeMopScrubRef.current.active) || now < rig.mopScrubUntil);
@@ -6075,11 +5971,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rig.root.visible = !isWithin || things.bearers.hasHandsOut(avatar.id) || rig.gesturing.isActive || rig.standing.isActive;
 
           if (isSelf) {
+            const paint = paintHeldBy(avatar.id);
             const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
             if (isStunned) {
               selfRingMat.color.setHex(0xfacc15);
-            } else if (heldSprayColor) {
-              selfRingMat.color.set(heldSprayColor);
+            } else if (paint) {
+              selfRingMat.color.set(paint.hex);
             } else {
               selfRingMat.color.setHex(PLAYER_SELF_RING_COLOR);
             }
@@ -6124,9 +6021,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             targetLeftArmY = 0.28 + sweep * 0.28;
             targetLeftArmZ = -0.22 + reachT * 0.08;
             targetLeftElbowX = -0.42 + reachT * 0.27;
-          } else if (heldSprayColor && !inhaling) {
-            targetRightArmX = -1.05;
-            targetRightElbowX = -0.45;
           }
 
         layDown(rig.bodyPivot, rig.fallen, fallsForward && stunLeftMs > GET_UP_MS);
@@ -6148,7 +6042,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.bodyPivot.rotation.z *= 0.82;
           }
 
-          const isBusy = rig.gesturing.isActive || rig.standing.isActive || shouting || inhaling || heldDrink || heldSprayColor || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
+          const isBusy = rig.gesturing.isActive || rig.standing.isActive || shouting || inhaling || heldDrink || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
           const isAtEase = usesLegs && !moving && !isBusy && !isWithin;
           rig.idle.step(avatar.look, serverNow / 1000, isAtEase, dt);
           lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
@@ -6181,7 +6075,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         rig.idle.reach(rig.bearer);
           const view = isWithin ? viewpoint.frame : null;
-          rig.freeSides = SIDES.filter((side) => things.bearers.isHandFree(avatar.id, side) && !(side < 0 ? heldDrink : inhaling || heldSprayColor));
+          rig.freeSides = SIDES.filter((side) => things.bearers.isHandFree(avatar.id, side) && !(side < 0 ? heldDrink : inhaling));
           rig.standing.pose(rig.bearer, rig.freeSides, view);
           const impact = rig.gesturing.reach(rig.bearer, rig.freeSides, partner, view);
           if (impact) {
@@ -7103,7 +6997,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 stance: null,
                 carriedFurnitureKind: null,
                 carriedAgentZoneId: null,
-                heldSprayColor: null,
                 holdingMop: false,
                 stunnedUntil: null,
               fallsForward: false,
@@ -7430,6 +7323,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       window.removeEventListener("scroll", refreshCanvasRect);
       window.removeEventListener("resize", refreshCanvasRect);
       window.removeEventListener("keydown", onUseKey, true);
+      window.removeEventListener("keyup", liftKey);
+      window.removeEventListener("blur", liftKey);
       viewpoint.dispose();
       viewpointRef.current = null;
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
