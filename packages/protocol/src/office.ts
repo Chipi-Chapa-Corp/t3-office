@@ -115,6 +115,7 @@ export const JanitorPhaseSchema = z.enum([
   "scrubbing",
   "returning_mop",
   "returning_bed",
+  "lying_down",
   "unconscious",
   "recovering",
 ]);
@@ -124,6 +125,8 @@ export const JANITOR_ID = "npc:janitor";
 export const JANITOR_KNOCKOUT_MS = 60_000;
 export const JANITOR_FALL_MS = 700;
 export const JANITOR_RECOVER_MS = 2_600;
+export const JANITOR_LIE_DOWN_MS = 10_000;
+export const JANITOR_GET_UP_MS = 7_200;
 
 export const JanitorKnockoutSchema = z.object({
   angle: z.number(),
@@ -836,6 +839,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     gesture: GestureSchema,
   }),
   z.object({
+    type: z.literal("pet_cat"),
+    isPetting: z.boolean(),
+  }),
+  z.object({
     type: z.literal("take_stance"),
     stance: StanceSchema,
   }),
@@ -1104,6 +1111,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("cat_plan"),
     serverTimeMs: z.number(),
     plan: CatPlanSchema,
+    petters: z.array(z.string()),
   }),
   z.object({
     type: z.literal("janitor_updated"),

@@ -341,6 +341,7 @@ export function App() {
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
   const janitorStateRef = useRef<JanitorState | null>(null);
   const catPlanRef = useRef<CatPlan | null>(null);
+  const catPettersRef = useRef<readonly string[]>([]);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
   const [devicesByKey, setDevicesByKey] = useState<Record<string, T3DeviceSession[]>>({});
@@ -913,6 +914,7 @@ export function App() {
         if (msg.type === "cat_plan") {
           refineServerClock(msg.serverTimeMs);
           catPlanRef.current = msg.plan;
+          catPettersRef.current = msg.petters;
           return;
         }
         if (msg.type === "janitor_updated") {
@@ -2580,6 +2582,8 @@ export function App() {
             onOpenMediaLightbox={handleOpenMediaLightbox}
             vakhter={sceneVakhter}
             catPlanRef={catPlanRef}
+            catPettersRef={catPettersRef}
+            send={sendToOffice}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
             meetingsRef={meetingsRef}

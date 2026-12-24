@@ -2,7 +2,6 @@ import { RIDES, spareOf, type ThingRequest, type ThingSpot } from "@t3-office/pr
 import { afterEach, describe, expect, it } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
-import { MOST_PHOTOS } from "./thingRegistry.ts";
 
 type MakeThing = Extract<ThingRequest, { type: "make_thing" }>;
 
@@ -123,7 +122,7 @@ describe("a bicycle shared by the whole office", () => {
     expect([ann.id, bob.id]).toContain(slices[0]!.thing.place.type === "held" && slices[0]!.thing.place.by);
   });
 
-  it("hands everybody the photo that was taken, keeps the newest and lets nobody print without a camera", async () => {
+  it("hands everybody the photo that was taken and lets nobody print without a camera", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
     cleanups.push(() => office.close());
     const ann = await join(office.port, "Ann");
@@ -150,13 +149,7 @@ describe("a bicycle shared by the whole office", () => {
     const hung = await ann.socket.waitFor("thing_updated", (message) => message.thing.note === "us" && message.thing.place.type === "left");
     expect(hung.thing.picture).toBe(thing.picture);
 
-    for (let i = 1; i <= MOST_PHOTOS; i += 1) ann.socket.send(snap(i));
-    const cleared = await bob.socket.waitFor("things_went_home", ({ ids }) => ids.some((id) => id.startsWith("photo:")));
-    expect(cleared.ids).toHaveLength(1);
-    const carol = await join(office.port, "Carol");
-    expect(carol.things.filter(({ id }) => id.startsWith("photo:"))).toHaveLength(MOST_PHOTOS);
-
-    carol.socket.send({ type: "take_thing", id: cleared.ids[0]!, x: carol.x, y: carol.y, isUsed: false });
-    expect((await carol.socket.waitFor("things_went_home")).ids).toEqual(cleared.ids);
+    bob.socket.send({ type: "take_thing", id: photo(99), x: bob.x, y: bob.y, isUsed: false });
+    await bob.socket.waitFor("things_went_home", ({ ids }) => ids.includes(photo(99)));
   });
 });
