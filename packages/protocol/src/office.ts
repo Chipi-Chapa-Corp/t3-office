@@ -784,6 +784,9 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("vehicle_crash"),
   }),
   z.object({
+    type: z.literal("hit_by_car"),
+  }),
+  z.object({
     type: z.literal("vakhter_toggle"),
   }),
   z.object({

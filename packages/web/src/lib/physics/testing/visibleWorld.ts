@@ -11,7 +11,7 @@ import {
   type PlacedFurniture,
 } from "@t3-office/protocol";
 import { buildBoundary } from "../../boundary3d.ts";
-import { buildExteriorWorld } from "../../exteriorWorld3d.ts";
+import { type BuiltExteriorWorld, buildExteriorWorld } from "../../exteriorWorld3d.ts";
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
 import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import {
@@ -26,6 +26,7 @@ import { isPassable } from "../passable.ts";
 
 export interface VisibleWorld {
   readonly root: THREE.Object3D;
+  readonly exterior: BuiltExteriorWorld;
   readonly colliders: readonly Collider[];
   readonly floorYAt: (x: number, z: number) => number;
 }
@@ -55,6 +56,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   root.updateMatrixWorld(true);
   return {
     root,
+    exterior,
     colliders: [
       ...buildOfficeColliders(layout, furniture),
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),

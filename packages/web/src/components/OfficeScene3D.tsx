@@ -117,6 +117,8 @@ import {
   stepVehicleRides,
 } from "../lib/vehicleRide.ts";
 import { type Boundary, buildBoundary } from "../lib/boundary3d.ts";
+import { CLEARS_CAR_AT, KNOCKDOWN_MS, findImpact, getSlideShare } from "../lib/carHit.ts";
+import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { type Gait, createGait, findGaitBody } from "../lib/gait3d.ts";
 import { type BuiltExteriorWorld, type CarRig, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
 import {
@@ -318,6 +320,7 @@ export interface OfficeScene3DProps {
   readonly onMopScrub?: (x: number, y: number, radius?: number) => void;
   readonly onPerformTrick?: () => void;
   readonly onVehicleCrash?: () => void;
+  readonly onHitByCar: () => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
   readonly onCancelMiniGame?: () => void;
@@ -988,6 +991,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   >([]);
   const handledAgentThrowsRef = useRef(new Set<string>());
   const boundaryRef = useRef<Boundary | null>(null);
+  const isFlungRef = useRef(false);
   const activeTricksRef = useRef<
     Map<
       string,
@@ -4523,6 +4527,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
       sampleGroundUnderRamps(getGroundWorld(), position.x, position.z);
 
+    let roadVehicles: readonly RoadVehicle[] = [];
     let visibleVehicles: PlacedObject<"exterior/car" | VehicleSpec["model"]>[] = [];
     const placeVehicle = <Model extends string>(model: Model, { x, z, yaw }: VehiclePose): PlacedObject<Model> => ({
       model,
@@ -4577,9 +4582,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const stepVehicles = (
       exterior: BuiltExteriorWorld,
-      walkersOnRoad: readonly VehiclePose[],
+      walkersOnRoad: readonly MovingPose[],
       dt: number,
-    ): VehiclePose[] => {
+    ): RoadVehicle[] => {
       const rides = vehicleRidesRef.current;
       const pendingRides = new Set(
         [
@@ -4604,7 +4609,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         },
         dt,
       );
-      const poses: VehiclePose[] = [];
+      const poses: RoadVehicle[] = [];
       for (const ride of rides) {
         if (ride.phase === "gone") {
           removeVehicle(ride);
@@ -4619,7 +4624,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const pose = getRidePose(ride, pickupRoad);
         exterior.placeCar(cab, pose, ride.speed * dt);
-        poses.push(pose);
+        poses.push({ ...pose, speed: ride.speed, halfWidth: ride.vehicle.halfWidth });
       }
       vehicleRidesRef.current = rides.filter((ride) => ride.phase !== "gone");
       return poses;
@@ -4879,11 +4884,31 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const localStunned =
           performance.now() < crashStunUntilRef.current ||
           Boolean(selfAv?.stunnedUntil && serverNowMove < selfAv.stunnedUntil);
-        if (localStunned) {
+        const airState = skateparkAirRef.current;
+        const inAir = airState.airY > airState.prevSurfaceY + 0.14;
+        const impact =
+          !localStunned && airState.airY < CLEARS_CAR_AT
+            ? findImpact(roadVehicles, { x: toWorldX(pos.x), z: toWorldZ(pos.y) }, dt)
+            : null;
+        if (impact) {
+          pos.vx = impact.vx / WORLD_SCALE;
+          pos.vy = impact.vz / WORLD_SCALE;
+          pos.angle = Math.atan2(-pos.vx, -pos.vy);
+          airState.airVy = impact.up;
+          isFlungRef.current = true;
+          crashStunUntilRef.current = performance.now() + KNOCKDOWN_MS;
+          keysRef.current.clear();
+          propsRef.current.onHitByCar();
+          propsRef.current.soundEngine.playChairBonkSound(true);
+          spawnInteractionBurst(toWorldX(pos.x), 1.1, toWorldZ(pos.y), 14, [0xfde047, 0xfbbf24, 0xffffff]);
+        }
+        const isFlung = isFlungRef.current;
+        if (localStunned || isFlung) {
           dx = 0;
           dy = 0;
-          pos.vx = 0;
-          pos.vy = 0;
+          const share = isFlung ? (inAir || impact ? 1 : getSlideShare(Math.hypot(pos.vx, pos.vy) * WORLD_SCALE, dt)) : 0;
+          pos.vx *= share;
+          pos.vy *= share;
         }
         const vehicleSpeed =
           selfAv?.vehicle === "skateboard"
@@ -4907,9 +4932,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetVy = (camDirY / len) * maxSpeed;
         }
 
-        const airState = skateparkAirRef.current;
-        const inAir = airState.airY > airState.prevSurfaceY + 0.14;
-        const accel = Math.min(1, dt * (inAir ? 5.5 : 15));
+        const accel = isFlung ? 0 : Math.min(1, dt * (inAir ? 5.5 : 15));
         pos.vx += (targetVx - pos.vx) * accel;
         pos.vy += (targetVy - pos.vy) * accel;
 
@@ -4939,6 +4962,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               : 0;
           if (
             selfAv?.vehicle &&
+            !isFlung &&
             currentSpeed > 335 &&
             (finalPos.hitWall || (pushLen > 2.2 && headOnRatio > 0.56))
           ) {
@@ -4960,13 +4984,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           } else {
             pos.x = finalPos.x;
             pos.y = finalPos.y;
-            pos.angle = Math.atan2(pos.vx, pos.vy);
+            if (isFlung) {
+              pos.vx = (finalPos.x - prevX) / dt;
+              pos.vy = (finalPos.y - prevY) / dt;
+            } else {
+              pos.angle = Math.atan2(pos.vx, pos.vy);
+            }
             if (Math.abs(pos.vx) >= Math.abs(pos.vy)) {
               pos.facing = pos.vx > 0 ? "right" : "left";
             } else {
               pos.facing = pos.vy > 0 ? "down" : "up";
             }
-            selfMoving = true;
+            selfMoving = !isFlung;
 
             if (now - lastBroadcastRef.current >= 55) {
               lastBroadcastRef.current = now;
@@ -4981,6 +5010,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           pos.vx = 0;
           pos.vy = 0;
+          if (isFlung && !inAir) {
+            isFlungRef.current = false;
+            onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
+          }
           const airY = skateparkAirRef.current.airY;
           const pushed = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, movingColliders, airY);
           if (Math.hypot(pushed.x - pos.x, pushed.y - pos.y) > 0.5) {
@@ -5156,16 +5189,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           x,
           z,
           yaw: 0,
+          speed: 0,
           halfLength: PLAYER_COLLISION_RADIUS * WORLD_SCALE,
         }));
         const vehiclePoses = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
         const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, [...vehiclePoses, ...walkersOnRoad]) : Infinity;
         if (ext) {
+          roadVehicles = [...ext.traffic, ...vehiclePoses];
           visibleVehicles = [
             ...ext.traffic.map((car) => placeVehicle("exterior/car", car)),
             ...vehiclePoses.map((cab) => placeVehicle("exterior/robot_cab", cab)),
           ];
-          if (boundaryRef.current?.step([...ext.traffic, ...vehiclePoses], dt)) shadowCasterMoved = true;
+          if (boundaryRef.current?.step(roadVehicles, dt)) shadowCasterMoved = true;
         }
         if (ext && (ext.hasCarWithin(camX, camZ, 17) || vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z)))) {
           shadowCasterMoved = true;
