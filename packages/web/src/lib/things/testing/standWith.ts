@@ -48,7 +48,10 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
   const stage = new ThingStage(store, carriageOf, {
     bump: ({ id }, bump) => bumps.push(`${id} ${bump}`),
     launch: () => undefined,
-    swish: ({ spot: { at } }) => scored.push(`swish ${at[1].toFixed(1)}`),
+    swish: ({ id, spot: { at } }) => {
+      hands.noteBasket(id, at);
+      scored.push(`swish ${at[1].toFixed(1)}`);
+    },
     hits: (at) => people.some(({ x, z }) => Math.hypot(at[0] - x, at[2] - z) < 0.34),
     score: ({ id }, { kind }) => scored.push(`${id} ${kind}`),
   });

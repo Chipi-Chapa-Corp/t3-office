@@ -1,4 +1,4 @@
-import { createCollider, FinishThingSchema, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import { createCollider, FinishThingSchema, TakeThingSchema, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ParticlePool3D } from "../particlePool3d.ts";
@@ -10,6 +10,7 @@ import { type Crash, flyOverTheBar, partAfterHit, slip } from "./crash.ts";
 import { letFly } from "./falling.ts";
 import { roll } from "./flight.ts";
 import { glide } from "./glide.ts";
+import { boardUnderFeet } from "./ownBoard.ts";
 import { findSpot } from "./placing.ts";
 import { collideThing, overlap } from "./spots.ts";
 import { stockOn } from "./stock.ts";
@@ -193,6 +194,45 @@ describe("using what is in the hands", () => {
     expect(sent.at(-1)).toEqual({ type: "signal_thing", id: "dreadnought:home", signal: 1 });
     press("E");
     expect(hands.pressSignal("Digit2", world)).toBe(false);
+  });
+});
+
+describe("a skateboard", () => {
+  it("is stepped on where it lies, picked up under the arm, dropped under the feet again and put down", () => {
+    const { store, hands, world, press } = standWith(["skateboard"]);
+    press("E");
+    expect(store.heldBy("me")).toMatchObject({ id: "skateboard:home", isUsed: true });
+    expect(world.self.y * WORLD_SCALE).toBeCloseTo(HERE.z + 0.6);
+    press("E");
+    expect(store.heldBy("me")?.isUsed).toBe(false);
+    expect(hands.skatingOf("me")).toBeNull();
+    press("E");
+    expect(hands.skatingOf("me")).not.toBeNull();
+    press("Q");
+    expect(store.get("skateboard:home")?.place.type).toBe("left");
+  });
+
+  it("jumps from the ground for everybody at once, and shows its own trick without waiting for the echo", () => {
+    const { store, hands, world, sent, press } = standWith(["skateboard"]);
+    press("E");
+    expect(hands.pressSignal("Space", world)).toBe(true);
+    const jump = { type: "signal_thing", id: "skateboard:home", signal: 0 } as const;
+    expect(sent.at(-1)).toEqual(jump);
+    vi.advanceTimersByTime(80);
+    store.hearSignal(jump);
+    expect(store.lastSignal("skateboard:home")).toEqual({ signal: 0, seconds: 0.08 });
+    store.hearSignal(jump);
+    expect(store.lastSignal("skateboard:home")).toEqual({ signal: 0, seconds: 0 });
+  });
+
+  it("comes under the feet from the menu, unless they sit or hold something else", () => {
+    const rider = { id: "github|Me.1", x: 5, y: 7, sittingOnId: null };
+    const request = boardUnderFeet(rider, null)!;
+    expect(TakeThingSchema.parse(request)).toEqual({ type: "take_thing", id: "skateboard:github-me-1", x: 5, y: 7, isUsed: true });
+    const held = { step: 0, isUsed: true };
+    expect(boardUnderFeet(rider, { id: request.id, ...held })).toMatchObject({ type: "use_thing", isUsed: false });
+    expect(boardUnderFeet(rider, { id: "book:home", ...held })).toBeNull();
+    expect(boardUnderFeet({ ...rider, sittingOnId: "bench" }, null)).toBeNull();
   });
 });
 
