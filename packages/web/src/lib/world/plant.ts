@@ -1,4 +1,4 @@
-import { type Bark, BARKS, BRANCH_SKIN, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
+import { type Bark, BARKS, BRANCH_SKIN, DRIFT_SKIN, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
 import { Sculptor } from "./sculptor.ts";
 
 export type Detail = 0 | 1 | 2;
@@ -26,6 +26,10 @@ export class Plant {
     const skin = LEAF_SKIN + (LEAF_KINDS.indexOf(kind) * LEAF_SIZES.length + size) * LEAF_CORNERS.length;
     const code = MATTE_CODE + 1 + detail * (LEAF_FLEX + 1) + Math.round(flex * LEAF_FLEX);
     this.#layers[detail].card(Math.round(x * TO_UNIT), Math.round(y * TO_UNIT), Math.round(z * TO_UNIT), half, nx, ny, nz, color, skin, code);
+  }
+
+  petal(x: number, y: number, z: number, color: number): void {
+    this.twigs.card(Math.round(x * TO_UNIT), Math.round(y * TO_UNIT), Math.round(z * TO_UNIT), LEAF_SIZES[0], 0, 127, 0, color, DRIFT_SKIN, MATTE_CODE + 1 + LEAF_FLEX + 1);
   }
 
   build(): PackedGeometry {

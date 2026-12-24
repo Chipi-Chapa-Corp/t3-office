@@ -27,6 +27,7 @@ import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
+import { Songbirds } from "./songbirds.ts";
 import { laySurface, surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
@@ -72,6 +73,7 @@ interface Exterior {
   batches: readonly Fixture[];
   street: KitBatch | null;
   jets: FountainJets | null;
+  songbirds: Songbirds | null;
 }
 
 export function hintToLook({ x, y, z }: Placement): ThingHint {
@@ -155,6 +157,7 @@ export class WorldStage {
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
+    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, dt);
     this.#seenAt = frame.timeSec;
     shineLamps(frame.things.lamps(), frame.focus);
     const { shops } = frame.place;
@@ -258,7 +261,7 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null, songbirds: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -266,13 +269,17 @@ export class WorldStage {
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
-    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.fireflies.placements, ...place.nets.placements], "street");
-    place.sways.attach(moving, 0);
-    place.life.attach(moving, swaying.length);
-    place.fireflies.attach(moving, swaying.length + place.life.placements.length);
-    place.nets.attach(moving, swaying.length + place.life.placements.length + place.fireflies.placements.length);
+    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
+    const movers = [place.sways, place.life, place.fireflies, place.nets, songbirds];
+    const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
+    let first = 0;
+    for (const mover of movers) {
+      mover.attach(moving, first);
+      first += mover.placements.length;
+    }
     exterior.street = street;
     exterior.jets = new FountainJets(outdoors);
+    exterior.songbirds = songbirds;
     exterior.batches = [
       street,
       moving,

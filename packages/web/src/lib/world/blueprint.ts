@@ -4,6 +4,7 @@ import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { OfficePlan } from "./officePlan.ts";
+import { sweepPetals } from "./petals.ts";
 import { type Footprint, planPlace } from "./place.ts";
 import { type Fitting, furnishShop, postOf } from "./shopFittings.ts";
 import { collideOutdoors, type OutdoorSolids } from "./solids.ts";
@@ -27,7 +28,9 @@ export function outlineOf({ hallwayRect, newRoomDoor, rooms, janitorRoom }: Offi
 export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Blueprint {
   const [ground, yard] = [new SurfaceBuilder(GROUND_ORDER), new SurfaceBuilder(GROUND_ORDER)];
   const place = planPlace(layout, footprint, ground);
-  const garden = planGarden(new OfficePlan(layout), place, yard);
+  const planted = planGarden(new OfficePlan(layout), place, yard);
+  const petals = sweepPetals([...place.plan.placements, ...planted.placements], (x, z) => place.sampleGroundY(x, z));
+  const garden = { ...planted, placements: [...planted.placements, ...petals] };
   const { list } = place.shops;
   const fittings = list.map(furnishShop);
   const posts = list.map((shop, i) => postOf(shop, fittings[i]!));
