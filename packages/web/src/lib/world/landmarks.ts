@@ -1,11 +1,15 @@
 import { ARCHWAY } from "./levels.ts";
+import { LOOKOUT, raiseLookout } from "./lookout.ts";
 import { BLANK, type Finish, type Masonry } from "./masonry.ts";
 import type { Building, LandmarkKind } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { cornice, FREE, gableWall, pitched } from "./roofs.ts";
 import { type Site, TRIM } from "./site.ts";
 
+export const CHURCH_TOWER = { half: 1.9, out: 1.2 } as const;
+const SILO = 15.4;
 const THRESHOLD = 0.02;
+const UNDER_TILES = 0.12;
 const LEAD = 0x4d5a5a;
 const FAR_FROM_CORNERS = 30;
 const GILT = 0xc09a4e;
@@ -40,6 +44,9 @@ function belfry(site: Site, z: number, half: number, y: number, seed: number): v
 function coverHall(site: Site, hall: Building, eaves: number, wall: Finish, pitch: number): number {
   const h = pitched(site, hall, eaves, seeded(hall.seed), pitch, FREE, 0.36);
   gableWall(site, hall, eaves, h, wall);
+  const { w, d } = hall;
+  site.shade.box(0, 0, -d / 2, w, eaves - UNDER_TILES, d, 0);
+  for (const side of [-1, 1]) site.shade.quad([(side * w) / 2, eaves - UNDER_TILES, 0], [0, eaves + h - UNDER_TILES, 0], [0, eaves + h - UNDER_TILES, -d], [(side * w) / 2, eaves - UNDER_TILES, -d], "plain", 0);
   return h;
 }
 
@@ -75,22 +82,25 @@ function raiseChurch(site: Site, b: Building): void {
   const { stone: m, shade } = site;
   const { w, d, color } = b;
   const wall: Finish = { kind: "stone", color, plan: BLANK };
-  const [eaves, half, high] = [5.4, 1.9, 14.2];
+  const [eaves, half, high] = [6.7, CHURCH_TOWER.half, 14.2];
   m.walls(-w / 2, w / 2, -d, 0, 0, eaves, wall, wall, wall);
-  m.box(0, 0, -d / 2, w + 0.3, 0.5, d + 0.3, FOOTING, "stone");
+  m.box(0, 0, -d / 2, w + 0.3, 0.5, d + 0.3, FOOTING);
   coverHall(site, b, eaves, wall, 0.62);
   for (const side of [-1, 1]) {
     for (let i = 0; i < 4; i += 1) {
-      m.within((side * w) / 2, 0, -d * ((i + 0.6) / 4.2), (side * Math.PI) / 2, () => {
-        const opening = { x: 0, y: 1.6, w: 1, h: 3, arch: 0.5 };
+      const back = d * ((i + 0.6) / 4.2);
+      if (side > 0 && back < LOOKOUT.terrace + 2) continue;
+      m.within((side * w) / 2, 0, -back, (side * Math.PI) / 2, () => {
+        const opening = { x: 0, y: 2.2, w: 1, h: 3.2, arch: 0.5 };
         site.glaze(opening, 0.03, { width: 4, sill: 1.4, seed: 0.3 + i * 0.1 }, "grid", LEAD);
         m.archway(opening, 0.14, 0.1, TRIM);
-        m.relief(0, 1.46, 1.4, 0.14, 0.16, TRIM);
-        m.relief(1.35, 0, 0.45, eaves - 1, 0.5, color, 0, "stone");
+        m.relief(0, 2.06, 1.4, 0.14, 0.16, TRIM);
+        if (side < 0) m.relief(1.35, 0, 0.45, eaves - 1, 0.5, color, 0, "stone");
       });
     }
   }
-  const front = 1.2;
+  raiseLookout(site, b);
+  const front = CHURCH_TOWER.out;
   m.walls(-half, half, front - half * 2, front, 0, high, wall, wall, wall);
   for (const y of [eaves + 0.8, high - 0.1]) m.box(0, y, front - half, half * 2 + 0.4, 0.24, half * 2 + 0.4, TRIM);
   const door = { x: 0, y: 0.1, w: 1.6, h: 2.9, arch: 0.8 };
@@ -100,7 +110,6 @@ function raiseChurch(site: Site, b: Building): void {
   belfry(site, front - half, half, eaves + 1.6, 0.6);
   clocks(m, front - half, high - 1.9, half, 0.9);
   spire(m, half + 0.2, high + 0.14, front - half, 8.6, LEAD);
-  shade.box(0, 0, -d / 2, w, eaves + 1.4, d, 0);
   shade.box(0, 0, front - half, half * 2, high + 2.6, half * 2, 0);
 }
 
@@ -165,7 +174,7 @@ function raiseBarn(site: Site, b: Building): void {
   const wall: Finish = { kind: "planks", color };
   const eaves = 4;
   m.walls(-w / 2, w / 2, -d, 0, 0, eaves, wall, wall, wall);
-  m.box(0, 0, -d / 2, w + 0.1, 0.4, d + 0.1, FOOTING, "stone");
+  m.box(0, 0, -d / 2, w + 0.1, 0.4, d + 0.1, FOOTING);
   const h = coverHall(site, b, eaves, wall, 0.6);
   const frame = (x: number, y: number, width: number, tall: number) => {
     m.relief(x, y, width, tall, 0.06, color);
@@ -176,11 +185,10 @@ function raiseBarn(site: Site, b: Building): void {
   for (const side of [-1, 1]) frame(side * 0.95, 0.1, 1.8, 3);
   frame(0, eaves + h * 0.12, 1.3, h * 0.42);
   const [x, z, r] = [w / 2 + 2, -d * 0.6, 1.6];
-  m.tube(x, 0, z, 8.4, r, r, 14, 0xd9d6cc, false);
-  for (const y of [2, 4.2, 6.4, 8.3]) m.tube(x, y, z, 0.12, r + 0.05, r + 0.05, 14, 0xa9a59d, false);
-  for (const [y, up, low, high] of [[8.4, 0.9, r + 0.08, r * 0.72], [9.3, 0.6, r * 0.72, 0.12]] as const) m.tube(x, y, z, up, low, high, 14, 0x9aa6ad, false);
-  shade.box(0, 0, -d / 2, w, eaves + h * 0.4, d, 0);
-  shade.tube(x, 0, z, 9, r, r, 8, 0);
+  m.tube(x, 0, z, SILO, r, r, 14, 0xd9d6cc, false);
+  for (let y = 2.2; y < SILO; y += 2.2) m.tube(x, y, z, 0.12, r + 0.05, r + 0.05, 14, 0xa9a59d, false);
+  for (const [y, up, low, high] of [[SILO, 0.9, r + 0.08, r * 0.72], [SILO + 0.9, 0.6, r * 0.72, 0.12]] as const) m.tube(x, y, z, up, low, high, 14, 0x9aa6ad, false);
+  shade.tube(x, 0, z, SILO + 0.6, r, r, 8, 0);
 }
 
 export const LANDMARKS: Readonly<Record<LandmarkKind, (site: Site, building: Building) => void>> = { gate: raiseTownGate, church: raiseChurch, water_tower: raiseWaterTower, skybridge: raiseSkybridge, barn: raiseBarn };

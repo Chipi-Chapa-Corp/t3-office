@@ -156,7 +156,7 @@ export function layRoads(lines: TownLines, hallZ: number, parkZ: number, surface
 }
 
 export function closeRoads(town: TownPlan): RoadGate[] {
-  const { wo, wi, no, ni, si, so, eastEdge, westStreetWest, upperNorth, gardenSouth } = town.lines;
+  const { wo, wi, no, ni, si, so, eastEdge, westStreetWest, northGate, gardenSouth } = town.lines;
   const close = (axis: Lane["axis"], at: number, from: number, to: number, [near, far]: Spot): RoadGate => {
     const spot = (side: number): Spot => (axis === "x" ? [at, side] : [side, at]);
     const row = town.bollards(spot(from), spot(to));
@@ -165,7 +165,7 @@ export function closeRoads(town: TownPlan): RoadGate[] {
     return { axis, at, from: near, to: far, bollards: row.filter(isInTraffic) };
   };
   return [
-    close("z", upperNorth, wo - FRONT, wi + FRONT, [wo, wi]),
+    close("z", northGate, wo - FRONT, wi + FRONT + 1.4, [wo, wi]),
     close("z", gardenSouth, wo - FRONT, wi + FRONT, [wo, wi]),
     close("x", eastEdge, no - HIGH_FRONT, ni + WALK_WIDTH, [no, ni]),
     close("x", eastEdge, si - WALK_WIDTH, so + FRONT, [si, so]),

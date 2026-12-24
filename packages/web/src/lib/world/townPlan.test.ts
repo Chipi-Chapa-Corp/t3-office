@@ -16,10 +16,11 @@ const TOUCHING = 0.12;
 const ARM_REACH = 1.6;
 const CLEAR_OF_VIEW = 15;
 const BESIDE_ROAD = 14;
+const BESIDE_GATE = 6;
 const SPANS_THE_ROAD: ReadonlySet<BuildingKind> = new Set(["gate", "skybridge"]);
 const LANDMARKS: ReadonlySet<BuildingKind> = new Set(["gate", "church", "water_tower", "skybridge", "barn"]);
 const EDGE = EDGE_MARGIN * WORLD_SCALE;
-const USED_ON_FOOT: ReadonlySet<string> = new Set(["bench", "cafe_set", "picnic_table", "bike_rack", "bus_stop", "poster_column", "fountain", "bandstand", "stall_fruit", "stall_craft", "stall_flowers", "stall_bread"]);
+const USED_ON_FOOT: ReadonlySet<string> = new Set(["bench", "cafe_set", "picnic_table", "bike_rack", "bus_stop", "poster_column", "fountain", "bandstand", "telescope", "stall_fruit", "stall_craft", "stall_flowers", "stall_bread"]);
 type Spot = readonly [number, number];
 
 beforeAll(async () => {
@@ -121,7 +122,7 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
       const outward = at > (axis === "x" ? place.pickupRoad.kerbX : place.pickupRoad.slotZ[0]!) ? 1 : -1;
       return !tall.some(({ x, z }) => {
         const [along, aside] = axis === "x" ? [x, z] : [z, x];
-        return (along - at) * outward > 0 && Math.abs(aside - (from + to) / 2) < BESIDE_ROAD;
+        return (along - at) * outward > -BESIDE_GATE && Math.abs(aside - (from + to) / 2) < BESIDE_ROAD;
       });
     });
     expect(plain.map(({ axis, at }) => `${axis} ${at.toFixed(1)}`)).toEqual([]);

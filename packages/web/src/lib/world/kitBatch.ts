@@ -18,6 +18,7 @@ const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from:
 export const kitUniforms = {
   uNight: { value: 0 },
   uGlow: { value: 1 },
+  uClock: { value: 610 },
   uSkyTone: { value: new THREE.Color() },
   uSunward: { value: new THREE.Vector3(0, 1, 0) },
 };

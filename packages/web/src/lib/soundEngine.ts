@@ -22,6 +22,7 @@ const KEY_SAMPLE_PATHS: readonly string[] = [
   "/sounds/key_6.ogg",
 ];
 const TRAM_BELL_REACH = 60;
+const TOWER_BELL_REACH = 160;
 const RECORD_KEY = "playing-record";
 const USER_TYPE_NOTES: readonly number[] = [440, 494, 523, 587, 659];
 const USER_TYPE_MIN_GAP_SECONDS = 0.028;
@@ -3483,6 +3484,15 @@ export class OfficeSoundEngine {
       for (const [partial, share, ring] of [[784, 1, 1.5], [1893, 0.5, 0.8], [3210, 0.26, 0.4], [4790, 0.12, 0.2]] as const) {
         this.#playTone({ ctx, type: "sine", start, duration: ring, freqStart: partial, peak: 0.13 * share * loudness, attack: 0.002, reverb: true });
       }
+    }
+  }
+
+  playTowerBell(distance: number): void {
+    const ctx = this.#activeContext();
+    const loudness = Math.max(0, 1 - distance / TOWER_BELL_REACH);
+    if (!ctx || loudness === 0) return;
+    for (const [partial, share, ring] of [[98, 0.5, 7], [196, 1, 6], [233, 0.6, 4], [294, 0.4, 3], [392, 0.5, 2.4], [587, 0.2, 1.2]] as const) {
+      this.#playTone({ ctx, type: "sine", start: ctx.currentTime, duration: ring, freqStart: partial, peak: 0.035 * share * loudness, attack: 0.004, reverb: true });
     }
   }
 
