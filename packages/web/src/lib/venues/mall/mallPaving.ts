@@ -49,7 +49,7 @@ function layRails(a: Carver, from: readonly [number, number], to: readonly [numb
 }
 
 function inlay(a: Carver): void {
-  for (const [low, high, color] of RINGS) a.lathe([[high, 0], [low, 0]], [RUN.x, -RUN.z, 0.005], color, 56, { isOpen: true });
+  for (const [low, high, color] of RINGS) a.lathe([[high, 0], [low, 0]], [RUN.x, -RUN.z, 0.005], color, 36, { isOpen: true });
   for (let i = 0; i < 16; i += 1) {
     const turn = ((i + 0.5) / 16) * Math.PI * 2;
     a.at([RUN.x, -RUN.z, 0.008], [0, 0, turn], () => a.quad(0.09, 1.52, [0, 3.95, 0], BRASS, { turn: [-UP, 0, 0] }));

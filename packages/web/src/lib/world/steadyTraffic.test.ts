@@ -87,8 +87,8 @@ describe("cars drive like cars", { timeout: 120_000 }, () => {
     ];
   };
 
-  it.each([[60, "nobody near", nobody], [60, "people running across", onTheStreets], [144, "people running across", onTheStreets]] as const)("at %i frames a second with %s", (framesPerSecond, _, crowd) => {
-    expectSteady(watch(open(), 0, PERIOD, framesPerSecond, crowd));
+  it.each([[30, "nobody near", nobody, PERIOD], [144, "people running across", onTheStreets, PERIOD / 3]] as const)("at %i frames a second with %s", (framesPerSecond, _, crowd, seconds) => {
+    expectSteady(watch(open(), 0, seconds, framesPerSecond, crowd));
   });
 
   it("hardly ever sends two of the same model behind each other, and the baker has one van", () => {

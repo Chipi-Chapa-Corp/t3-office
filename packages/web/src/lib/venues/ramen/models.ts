@@ -1,5 +1,7 @@
 import type { Answer } from "../../world/register.ts";
 import type { Recipes } from "../venue.ts";
+import { wisp } from "../kitchen/steam.ts";
+import { star } from "./night.ts";
 import { DISHES } from "./bowl.ts";
 import { counter, lantern, stool, TABLE } from "./counter.ts";
 import { brothPot, burner, chiliBraid, garlicBraid, hearth, ladle, noodleBoiler, rack, strainer } from "./hearth.ts";
@@ -23,12 +25,14 @@ export const MODELS = {
   ...LARDER,
   ...PANTRY,
   ...DISHES,
+  wisp,
+  star,
 } satisfies Recipes;
 
 export const ANSWERS = {
   counter: "built in",
   stool: "use",
-  lantern: "owes use",
+  lantern: "use",
   hearth: "built in",
   burner: "owes use",
   broth_pot: "owes use",
@@ -39,7 +43,7 @@ export const ANSWERS = {
   garlic_braid: "owes take",
   chili_braid: "owes take",
   place_mat: "built in",
-  chopsticks: "owes take",
+  chopsticks: "use",
   spoon: "owes take",
   condiment_tray: "built in",
   chopstick_jar: "owes take",
@@ -50,9 +54,9 @@ export const ANSWERS = {
   splash: "built in",
   bowl_shelf: "built in",
   menu_rail: "built in",
-  tablet_bowl: "owes use",
-  tablet_egg: "owes use",
-  tablet_swirl: "owes use",
+  tablet_bowl: "use",
+  tablet_egg: "use",
+  tablet_swirl: "use",
   noodle_table: "built in",
   nook_curtain: "built in",
   lucky_cat: "owes use",
@@ -72,20 +76,24 @@ export const ANSWERS = {
   water_jug: "owes use",
   noodle_tray: "built in",
   noodle_nest: "owes take",
+  slurped_noodles: "use",
   dough: "owes take",
   flour_bag: "owes use",
   noodle_maker: "owes use",
-  bowl: "owes use",
-  broth: "owes use",
-  noodles: "owes use",
-  pork_slice: "owes take",
-  egg_half: "owes take",
-  seaweed_sheet: "owes take",
-  fish_cake: "owes take",
-  bamboo_shoot: "owes take",
-  scallion_pinch: "owes take",
-  corn_pinch: "owes take",
-  butter: "owes take",
-  chili_threads: "owes take",
+  bowl: "use",
+  broth: "use",
+  noodles: "use",
+  pork_slice: "use",
+  egg_half: "use",
+  seaweed_sheet: "use",
+  fish_cake: "use",
+  bamboo_shoot: "use",
+  scallion_pinch: "use",
+  corn_pinch: "use",
+  butter: "use",
+  chili_threads: "use",
+  moon: "use",
+  wisp: "backdrop",
+  star: "backdrop",
   tray: "owes use",
 } satisfies Readonly<Record<keyof typeof MODELS, Answer>>;

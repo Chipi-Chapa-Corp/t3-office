@@ -100,6 +100,17 @@ describe("a bicycle shared by the whole office", () => {
     expect(thing.place).toEqual({ type: "held", by: ann.id, isUsed: true });
   });
 
+  it.each([["bookshelf", "book", false], ["coffee_table", "coffee", false], ["plant", "watering_can", true]] as const)("comes from the furniture it belongs to: %s", async (kind, lent, isUsed) => {
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+    const ann = await join(office.port, "Ann");
+    ann.socket.send({ type: "place_furniture", kind, x: ann.x, y: ann.y, rotation: 0 });
+    const { furniture } = await ann.socket.waitFor("furniture_sync", (sync) => sync.furniture.some((item) => item.kind === kind));
+    ann.socket.send({ type: "interact_furniture", furnitureId: furniture.find((item) => item.kind === kind)!.id });
+    const { thing } = await ann.socket.waitFor("thing_updated");
+    expect(thing).toMatchObject({ id: spareOf(lent, ann.id), place: { type: "held", by: ann.id, isUsed } });
+  });
+
   it("is made by two cooks at once, and both see the same dish", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
     cleanups.push(() => office.close());

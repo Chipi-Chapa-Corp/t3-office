@@ -19,9 +19,9 @@ import {
   buildOfficeNavGrid,
   BODY_SLAB,
   placeSolids,
+  randomOf,
   raiseCollider,
   reanchorPointForLayoutShift,
-  randomOf,
   JANITOR_ID,
   type AgentStandKind,
   type AvatarState,
@@ -195,7 +195,8 @@ import { STILL } from "../lib/world/sways.ts";
 import { TownClock } from "../lib/world/townClock.ts";
 import { WorldStage } from "../lib/world/worldStage.ts";
 import type { Visitor } from "../lib/venues/livingVenue.ts";
-import { Rainfall } from "../lib/weather/rainfall.ts";
+import { type Cover, Rainfall } from "../lib/weather/rainfall.ts";
+import { gazeInRain } from "../lib/weather/rainGaze.ts";
 import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
 import type { EasterEggBanner, EasterEggTriggerResult } from "../lib/world/easterEggs.ts";
 import { EasterEggOverlay } from "./EasterEggOverlay.tsx";
@@ -203,7 +204,7 @@ import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
 import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
-import { isRack, stockRacks } from "../lib/things/racks.ts";
+import { isRack, stockDesks, stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
 import { FLAT, PUSHED_SPEED, type Pushed } from "../lib/things/skating.ts";
@@ -624,6 +625,7 @@ const SCRATCH_MOP_RIGHT = new THREE.Vector3();
 const SCRATCH_MOP_LEFT = new THREE.Vector3();
 const SCRATCH_MOP_TARGET = new THREE.Vector3();
 const SCRATCH_SPOT = new THREE.Vector3();
+const SCRATCH_FOOD = new THREE.Vector3();
 const SCRATCH_ASIDE = new THREE.Vector3();
 const LEAPS_ASIDE = 6;
 const CLAP_LOUDNESS = { clap: 0.7, palms: 1.4, pat: 0.35 } as const;
@@ -1041,7 +1043,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       tellWhereIAm();
       propsRef.current.onThing(request);
     };
-    return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current);
+    return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current, props.benchStore);
   });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
   const [easterEggBanner, setEasterEggBanner] = useState<EasterEggBanner | null>(null);
@@ -1053,6 +1055,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     exterior: exteriorRef.current,
     layout: propsRef.current.layout,
   });
+  const coverOf = (at: THREE.Vector3, avatarId: string): Cover => {
+    const seatId = propsRef.current.avatarStore.get(avatarId)?.sittingOnId;
+    return seatId && carrierOf(seatId) ? "room" : exteriorRef.current!.rainCoverAt(at);
+  };
   const getHandsWorld = (): HandsWorld | null => {
     const { selfId, avatarStore, layout } = propsRef.current;
     const [self, place] = [localPosRef.current, exteriorRef.current];
@@ -1121,7 +1127,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     cameraTargetRef.current.set(x, levelOfSelf(), z);
     setIsPeering(false);
   };
-  const findTownSeat = (id: string): TownSeat | null => motoringRef.current?.motors.seatAt(id) ?? exteriorRef.current?.seatOf(id) ?? null;
+  const findTownSeat = (id: string): TownSeat | null => motoringRef.current?.motors.seatAt(id) ?? exteriorRef.current?.seatOf(id) ?? worldStageRef.current?.seatOf(id) ?? null;
   const findSeat = (id: string): Seated | null => {
     const item = furnitureByIdRef.current.get(id);
     return item ? sitOnFurniture(item.kind) : findTownSeat(id);
@@ -1133,7 +1139,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!pos || !place || !avatar || pos.sittingOnId || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId || things.bearers.isRiding(avatar.id)) return null;
     const [x, z, level] = [toWorldX(pos.x), toWorldZ(pos.y), levelOfSelf()];
     const car = isAtStreetLevel(level) ? motoringRef.current?.motors.seatNear([x, z], isSeatTaken) : null;
-    return car ?? place.seatNear(x, z, pos.angle, isSeatTaken, level);
+    return car ?? place.seatNear(x, z, pos.angle, isSeatTaken, level) ?? worldStageRef.current!.seatNear(x, z, pos.angle, isSeatTaken);
   };
   const isSeatTaken = (id: string): boolean => {
     const { selfId, avatarStore } = propsRef.current;
@@ -1346,6 +1352,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const smoothSunRef = useRef({ az: -0.82, el: 24 });
   const synthStepRef = useRef(0);
   const chessMoveStepRef = useRef(0);
+  const fishFedAtRef = useRef(new Map<string, number>());
   const smoothAtmoRef = useRef({ day: 1, dusk: 0, rain: 0, cloud: 0.32 });
   const hoveredDeleteIdRef = useRef<string | null>(null);
   const deleteRingRef = useRef<THREE.Mesh | null>(null);
@@ -2610,7 +2617,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           spawnInteractionBurst(wx, 1.05, wz, 7, [0xf8fafc, 0xfb923c]);
         } else if (ev.kind === "aquarium") {
           soundEngine.playAquariumFeed();
-          spawnInteractionBurst(wx, 1.32, wz, 12, [0x38bdf8, 0x67e8f9, 0xe0f2fe]);
+          fishFedAtRef.current.set(ev.furnitureId, performance.now());
+          spawnInteractionBurst(wx, 1.5, wz, 12, [0xf59e0b, 0xfde68a, 0xb45309]);
         } else if (ev.kind === "fireplace") {
           soundEngine.playFireplaceToggle(ev.lit ?? true);
           if (ev.lit ?? true) {
@@ -2870,7 +2878,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
     whiteboardsRef.current?.hang(furniture, (item) => getFurnitureBaseY(item.x, item.y, getGroundWorld()));
-    things.stage.furnish(stockRacks(furniture, ({ x, y }) => getFurnitureBaseY(x, y, getGroundWorld())));
+    things.stage.furnish([...stockRacks(furniture, ({ x, y }) => getFurnitureBaseY(x, y, getGroundWorld())), ...stockDesks(activeLayout)]);
     if (hoveredDeleteIdRef.current && deleteRingRef.current?.visible) {
       const hoveredItem = byId.get(hoveredDeleteIdRef.current);
       if (hoveredItem) {
@@ -5826,7 +5834,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
             rig.headPivot.rotation.y = 0;
           } else {
-            rig.person.expression.turnHead(dt, isWithin ? 0 : moving ? 0.45 : 1, rig.idle.idling, attending?.nod ?? 0);
+            rig.person.expression.turnHead(dt, isWithin ? 0 : moving ? 0.45 : 1, rainFactor > 0 ? gazeInRain(rig.idle.idling, rainFactor, coverOf(rig.root.position, avatar.id), epochSec % DAY_SECONDS, randomOf(avatar.id)()) : rig.idle.idling, attending?.nod ?? 0);
           }
 
           const jointLerp = Math.min(1, dt * 14);
@@ -6194,7 +6202,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           exteriorRef.current?.cellarParty.reach(avatar.id, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
-          exteriorRef.current?.shops.venues.bend(avatar.id, rig.person.skeleton);
+          exteriorRef.current?.shops.venues.bend(avatar.id, rig.person.skeleton, rig.bearer);
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)
             : Boolean(avatar.holdingPtt);
@@ -6279,7 +6287,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const listener = playerRigsRef.current.get(propsRef.current.selfId ?? "")?.root.position;
       if (listener) exteriorRef.current?.cellarParty.live({ board: propsRef.current.switchboard, selfId: propsRef.current.selfId, now: Date.now() + (propsRef.current.serverClockOffsetMs ?? 0), listener, eye: camera.position, doorOpenness: exteriorRef.current.cellarDoor.openness, sounds: soundEngine, particles: particlePool });
       const handsWorld = getHandsWorld();
-      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, clock: (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at), concert: exteriorRef.current!.cellarParty })) shadowCasterMoved = true;
+      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, clock: (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, particles: particlePool, facing: camera.quaternion, coverOf, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at), concert: exteriorRef.current!.cellarParty })) shadowCasterMoved = true;
       if (sceneReadyReported) {
         townClock ??= new TownClock();
         const gate = exteriorRef.current?.plan.buildings.find(({ kind }) => kind === "gate");
@@ -6667,6 +6675,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else if (item.kind === "aquarium") {
           const fishList = animNodes?.fish;
           if (fishList) {
+            const sinceFed = (performance.now() - (fishFedAtRef.current.get(item.id) ?? -Infinity)) / 1000;
+            const appetite = THREE.MathUtils.smoothstep(sinceFed, 0.3, 1.5) * (1 - THREE.MathUtils.smoothstep(sinceFed, 6, 8));
             for (let fi = 0; fi < fishList.length; fi += 1) {
               const fish = fishList[fi]!;
               const phase = t * (0.75 + fi * 0.22) + fi * 2.1 + item.x * 0.05;
@@ -6675,7 +6685,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               const fy = 1.02 + (fi - 1) * 0.11 + Math.cos(phase * 1.4) * 0.04;
               const dx = Math.cos(phase) * 0.42;
               const dz = Math.cos(phase * 2) * 0.24;
-              fish.position.set(fx, fy, fz);
+              fish.position.set(fx, fy, fz).lerp(SCRATCH_FOOD.set((fi - 1) * 0.12 + Math.sin(t * 3 + fi) * 0.03, 1.28 + Math.sin(t * 6 + fi * 2) * 0.012, 0.02), appetite);
               fish.rotation.y = Math.atan2(dx, dz);
               fish.updateMatrixWorld();
             }

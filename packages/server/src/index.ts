@@ -23,8 +23,6 @@ import {
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
   paintOfCan,
-  RIDES,
-  SPRAY_PAINT_COLORS,
   VINYL_TRACKS,
   getSkateparkBounds,
   type AvatarState,
@@ -1075,23 +1073,19 @@ export async function startOfficeServer(
       return { item, outcome: "effect", label, targetPerson: targetPersonName };
     }
 
-    if (item.kind === "spray_rack") {
-      const pick =
-        SPRAY_PAINT_COLORS[Math.floor(Math.random() * SPRAY_PAINT_COLORS.length)]!;
-      const recipientId = params.targetAvatarId ?? actorId;
-      thingDesk.lend(`spray_${pick.id}`, recipientId, false);
-      const label = `${pick.name} spray can`;
+    const lent = thingDesk.lendFrom(item.kind, params.targetAvatarId ?? actorId);
+    if (lent) {
       broadcast({
         type: "furniture_interaction",
         furnitureId: item.id,
         kind: item.kind,
-        actorId: recipientId ?? actorId,
+        actorId: params.targetAvatarId ?? actorId,
         actorName,
         outcome: "effect",
-        label,
+        label: lent,
         timestamp: now,
       });
-      return { item, outcome: "effect", label };
+      return { item, outcome: "effect", label: lent };
     }
 
     if (item.kind === "mop_bucket") {
@@ -1121,24 +1115,6 @@ export async function startOfficeServer(
         actorName,
         summary: `${actorName}: ${label}`,
         furnitureId: item.id,
-        timestamp: now,
-      });
-      return { item, outcome: "effect", label };
-    }
-
-    if (item.kind === "ride_rack") {
-      const pick = RIDES[Math.floor(Math.random() * RIDES.length)]!;
-      const recipientId = params.targetAvatarId ?? actorId;
-      thingDesk.lend(pick, recipientId, true);
-      const label = `Took the ${pick} · Press Space for tricks`;
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId: recipientId ?? actorId,
-        actorName,
-        outcome: "effect",
-        label,
         timestamp: now,
       });
       return { item, outcome: "effect", label };
@@ -1181,13 +1157,10 @@ export async function startOfficeServer(
     }
 
     const labelByKind: Partial<Record<typeof item.kind, string[]>> = {
-      coffee_table: ["Rustled blueprints", "Shuffled sticky notes", "Clinked espresso cup"],
       meeting_table: ["Reviewed sprint notes", "Shuffled deck", "Clinked mugs"],
-      bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
-      plant: ["Rustled leaves", "Watered ficus"],
       arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
       ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
-      aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
+      aquarium: ["Fed the fish"],
       synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
     };
     const pool = labelByKind[item.kind] ?? ["Interacted"];
