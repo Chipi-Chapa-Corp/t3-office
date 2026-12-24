@@ -5,12 +5,14 @@ const CELLS = 96;
 const LEVELS = 12;
 const FINEST_CELL = 0.5;
 const RANGES = 3;
-const GRID = 4;
-const LIFT = 2;
+const MARGIN = 6;
+const LIFT = 1.75;
+const UPRIGHTNESS = (CELLS / LEVELS) * 1.35;
 const MOST_LAMPS = 256;
 const FLOATS = 16;
 
 const cellOf = (range: number) => FINEST_CELL * 2 ** range;
+const WIDEST = (cellOf(RANGES - 1) * CELLS) / 2;
 const float = (value: number) => value.toFixed(5);
 
 export interface LampRoom {
@@ -38,16 +40,18 @@ const OUTDOORS: LampRoom = { x: 0, z: 0, rotY: 0, halfWidth: 1e6, halfDepth: 1e6
 
 export const lampVolumeUniforms = {
   uLampVolume: { value: null as THREE.Texture | null },
+  uLampFocus: { value: new THREE.Vector3() },
   uLampMiddles: { value: Array.from({ length: RANGES }, () => new THREE.Vector3(0, 1e6, 0)) },
 };
 
 export const LAMP_VOLUME_GLSL = `
 uniform sampler3D uLampVolume;
+uniform vec3 uLampFocus;
 uniform vec3 uLampMiddles[ ${RANGES} ];
 struct Lamplight { vec3 color; vec3 towards; };
 Lamplight lamplightAt( vec3 spot, vec3 facing, float grain ) {
-  vec3 away = abs( spot - uLampMiddles[ 0 ] );
-  float far = max( max( away.x, away.z ), away.y * ${float(CELLS / LEVELS)} * 1.25 ) / ${float((CELLS / 2 - GRID) * FINEST_CELL)};
+  vec3 away = abs( spot - uLampFocus );
+  float far = max( max( away.x, away.z ), away.y * ${float(UPRIGHTNESS)} ) / ${float((CELLS / 2 - MARGIN) * FINEST_CELL)};
   float range = clamp( ceil( log2( max( far, 0.01 ) ) + 0.12 * grain ), 0.0, ${float(RANGES - 1)} );
   float cell = ${float(FINEST_CELL)} * exp2( range );
   vec3 at = ( spot + facing * cell - uLampMiddles[ int( range ) ] ) / cell;
@@ -107,6 +111,23 @@ void main() {
 const LAYOUT = [["lamp", 0], ["glow", 4], ["room", 8], ["storey", 12]] as const;
 const SCREEN = new THREE.Camera();
 const color = new THREE.Color();
+const focus = new THREE.Vector3();
+
+interface Weighed {
+  readonly lamp: Lamp;
+  readonly weight: number;
+}
+
+export function pickLamps(lamps: readonly Lamp[], { x, y, z }: THREE.Vector3): readonly Lamp[] {
+  const weighed = lamps.flatMap((lamp): Weighed[] => {
+    const away = Math.max(0, Math.hypot(lamp.x - x, lamp.y - y, lamp.z - z) - lamp.reach);
+    return lamp.strength > 0 && away < WIDEST ? [{ lamp, weight: lamp.strength / (1 + away * away * 0.014) }] : [];
+  });
+  if (weighed.length <= MOST_LAMPS) return weighed.map(({ lamp }) => lamp);
+  weighed.sort((a, b) => b.weight - a.weight);
+  const weakest = weighed[MOST_LAMPS]!.weight;
+  return weighed.slice(0, MOST_LAMPS).map(({ lamp, weight }) => ({ ...lamp, strength: lamp.strength * THREE.MathUtils.smoothstep(weight, weakest, weakest * 1.45) }));
+}
 
 export class LampVolume {
   readonly #target = new THREE.WebGL3DRenderTarget(CELLS, CELLS, LEVELS * RANGES * 2, {
@@ -119,6 +140,7 @@ export class LampVolume {
   readonly #lamps = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST_LAMPS * FLOATS), FLOATS);
   readonly #mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   readonly #painted = Array.from({ length: RANGES }, () => ({ middle: new THREE.Vector3(0, 1e6, 0), lamps: new Float32Array(MOST_LAMPS * FLOATS), count: 0 }));
+  readonly #shining: Lamp[] = [];
   #count = 0;
   #outer = 1;
 
@@ -147,27 +169,21 @@ export class LampVolume {
   }
 
   darken(): void {
-    this.#count = 0;
+    this.#shining.length = 0;
   }
 
-  shine({ x, y, z, color: hex, reach, decay, strength, room = OUTDOORS }: Lamp): void {
-    if (strength <= 0 || this.#count === MOST_LAMPS) return;
-    color.setHex(hex).multiplyScalar(strength);
-    const { halfWidth, halfDepth, rotY, floor, ceiling } = room;
-    this.#lamps.set(
-      [x, y, z, reach, color.r, color.g, color.b, decay, room.x, room.z, halfWidth, halfDepth, Math.cos(rotY), Math.sin(rotY), floor, ceiling],
-      this.#count * FLOATS,
-    );
-    this.#count += 1;
+  shine(lamp: Lamp): void {
+    this.#shining.push(lamp);
   }
 
-  paint(renderer: SceneRenderer, focus: THREE.Vector3): void {
-    this.#mesh.geometry.instanceCount = this.#count;
-    this.#lamps.needsUpdate = true;
-    this.#paintRange(renderer, 0, focus);
-    this.#paintRange(renderer, this.#outer, focus);
+  paint(renderer: SceneRenderer, visitor: THREE.Vector3): void {
+    focus.copy(visitor).setY(visitor.y + LIFT);
+    this.#load(pickLamps(this.#shining, focus));
+    this.#paintRange(renderer, 0);
+    this.#paintRange(renderer, this.#outer);
     this.#outer = this.#outer + 1 < RANGES ? this.#outer + 1 : 1;
     renderer.setRenderTarget(null);
+    lampVolumeUniforms.uLampFocus.value.copy(focus);
     lampVolumeUniforms.uLampVolume.value = this.#target.texture;
   }
 
@@ -177,11 +193,25 @@ export class LampVolume {
     this.#target.dispose();
   }
 
-  #paintRange(renderer: SceneRenderer, range: number, focus: THREE.Vector3): void {
+  #load(lamps: readonly Lamp[]): void {
+    lamps.forEach(({ x, y, z, color: hex, reach, decay, strength, room = OUTDOORS }, i) => {
+      color.setHex(hex).multiplyScalar(strength);
+      const { halfWidth, halfDepth, rotY, floor, ceiling } = room;
+      this.#lamps.set(
+        [x, y, z, reach, color.r, color.g, color.b, decay, room.x, room.z, halfWidth, halfDepth, Math.cos(rotY), Math.sin(rotY), floor, ceiling],
+        i * FLOATS,
+      );
+    });
+    this.#count = lamps.length;
+    this.#mesh.geometry.instanceCount = lamps.length;
+    this.#lamps.needsUpdate = true;
+  }
+
+  #paintRange(renderer: SceneRenderer, range: number): void {
     const { uMiddle, uCell, uHeight, uIsTowards } = this.#uniforms;
     const cell = cellOf(range);
     const step = cellOf(RANGES - 1);
-    uMiddle.value.set(Math.round(focus.x / step) * step, Math.round((focus.y + LIFT) / cell) * cell, Math.round(focus.z / step) * step);
+    uMiddle.value.set(Math.round(focus.x / step) * step, Math.round(focus.y / cell) * cell, Math.round(focus.z / step) * step);
     const painted = this.#painted[range]!;
     const lamps = this.#lamps.array.subarray(0, this.#count * FLOATS) as Float32Array;
     if (painted.count === this.#count && painted.middle.equals(uMiddle.value) && lamps.every((value, i) => value === painted.lamps[i])) return;
