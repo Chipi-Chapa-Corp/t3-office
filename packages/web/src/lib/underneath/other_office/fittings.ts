@@ -235,8 +235,8 @@ lining(a, [[0.026, 0.108], [0.09, 0.08], [0.127, 0.044], [0.133, 0.002]], [0, -0
   ...Object.fromEntries([1, 2, 3, 4, 5].map((count) => [`flap_${count}`, () => {
     const a = new Carver(4220 + count, 0.05);
     a.box([FLAP.wide, 0.03, FLAP.high], [0, 0, 0], INK, 0.012);
-    print(a, String(count), 0.36, [0, -0.02, 0], count === 5 ? 0xff5b45 : ENAMEL, [0, 0, 0], 0.034, count === 5 ? LIT : {});
-    a.box([FLAP.wide, 0.034, 0.006], [0, 0, 0], 0x000000);
+    print(a, String(count), 0.36, [0, -0.02, 0], count === 5 ? 0xff5b45 : LAMP, [0, 0, 0], 0.034, LIT);
+    a.box([FLAP.wide, 0.05, 0.008], [0, 0, 0], INK);
     return a;
   }])) as Record<`flap_${1 | 2 | 3 | 4 | 5}`, () => Carver>,
   clock_face: () => {

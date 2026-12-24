@@ -6,7 +6,6 @@ import { CEILING, EARTH_TILE, FLOOR_TILE } from "./sizes.ts";
 
 const [TILE, GROUT, SKIRT, FRAME, CAP] = [0x6d6a63, 0x3d3b37, 0x575248, 0x2b2f38, 0x7a6248] as const;
 const [EARTH, CLAY, STONE, ROOT, ROOT_TIP, BONE] = [0x33271e, 0x4a3729, 0x625d55, 0x6b543b, 0x8d7452, 0xb9ad93] as const;
-const SHADES = 3;
 const [RAIL, TIMBER] = [0x4a4e54, 0x4c3b2b] as const;
 
 function rootFrom(a: Carver, at: Vec, length: number, thick: number): void {
@@ -35,7 +34,7 @@ function earthTile(seed: number, roots: number, treasure: (a: Carver) => void): 
       return [x - EARTH_TILE / 2, y - EARTH_TILE / 2, heightAt(x, y)];
     }),
   );
-  a.sheet(rows, [0, 0, 6], (row, column) => ({ color: blend(EARTH, CLAY, Math.round(Math.min(1, -rows[row]![column]![2] * 1.6) * SHADES) / SHADES) }), 180);
+  a.sheet(rows, [0, 0, 6], () => ({ color: blend(EARTH, CLAY, 0.4) }), 180);
   for (let i = 0; i < 6; i += 1) {
     const [x, y] = [0.3 + a.random() * 3.4, 0.3 + a.random() * 3.4];
     a.ball(0.05 + a.random() * 0.12, [x - 2, y - 2, heightAt(x, y) + 0.02], STONE, 1, { rough: 0.3 });

@@ -225,7 +225,7 @@ class LiveShift {
     const firstEcho = guests.some(({ id }) => this.#movesOf(id).at(clock - ECHO) !== null);
     const count = isFifthHere ? 5 : firstEcho || shift.isFirstPassed ? 1 + shift.selves : 1;
     if (count !== this.#count) {
-      const at: Vec = [this.#plan.gates[0] - 0.58, 2.6, -0.82];
+      const at: Vec = [this.#plan.gates[0] - 0.58, 2.62, 0.78];
       this.#live.move("flap", { asset: `flap_${count}`, at, turn: -QUARTER });
       this.#live.play(FLAP_TURNS, at);
       if (count > this.#count && this.#count > 0) this.#live.play(LIFT_BELL, [0, 2, 0]);

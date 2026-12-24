@@ -274,7 +274,7 @@ const cloth = [0, 0.4, 0.75, 1].map((share) => Array.from({ length: 9 }, (_, i) 
   moon_lamp: () => {
     const a = new Carver(5271, 0.2);
     for (let i = 0; i < 10; i += 1) a.ring(0.0185, 0.0035, [0, 0, 0.14 + i * 0.03], BRASS, 9, 4, i % 2 ? [UP, 0, 0] : [0, UP, 0]);
-    a.ball(0.075, [0, 0, 0.06], 0xfff0cc, 3, LIT);
+    a.lathe(Array.from({ length: 13 }, (_, i): readonly [number, number] => [Math.sin((i / 12) * Math.PI) * 0.075, 0.06 - Math.cos((i / 12) * Math.PI) * 0.075]), [0, 0, 0], 0xfff0cc, 28, { ...LIT, smooth: 90 });
     return a;
   },
   empty_box: () => {

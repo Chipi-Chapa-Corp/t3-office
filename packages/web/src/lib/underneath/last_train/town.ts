@@ -79,7 +79,7 @@ function house(seed: number, wide: number, deep: number, high: number, storeys: 
   });
   a.box([0.2, 0.2, 0.9], [-wide * 0.24, deep * 0.18, high + rise * 0.75], MATCH, 0.01);
   a.tube([[-wide * 0.24, deep * 0.18, high + rise * 0.75 + 0.4], [-wide * 0.2, deep * 0.18, high + rise + 0.6], [-wide * 0.08, deep * 0.1, high + rise + 1.1]], 0.012, LEAD, 4);
-  for (const [x, z, size] of [[-0.23, 0.3, 0.17], [-0.17, 0.62, 0.24], [-0.06, 1.02, 0.33]] as const) a.ball(size, [wide * x, deep * 0.16, high + rise + z], COTTON, 2, { rough: 0.22, stretch: [1.2, 0.9, 0.85] });
+  for (const [x, z, size] of [[-0.23, 0.3, 0.17], [-0.17, 0.62, 0.24], [-0.06, 1.02, 0.33]] as const) a.ball(size, [wide * x, deep * 0.16, high + rise + z], COTTON, 2, { rough: 0.08, stretch: [1.2, 0.9, 0.85] });
   glueAlong(a, wide, deep);
   return a;
 }
@@ -105,7 +105,7 @@ export const TOWN_MODELS = {
     a.at([STREET.middle[0], STREET.middle[1], 0], [0, 0, STREET.lean], () => {
       a.box([STREET.wide, STREET.long, 0.05], [0, 0, 0.04], SAND, 0.01);
       for (let i = 0; i < 36; i += 1) a.quad(0.05, 0.05, [(a.random() - 0.5) * STREET.wide, (a.random() - 0.5) * STREET.long, 0.067], a.random() < 0.5 ? 0x5d5a54 : 0x1f1e1d, { turn: [-UP, 0, a.random()] });
-      for (let i = 0; i < 8; i += 1) brush(a, [0, (i - 3.5) * 2.2], 1.1, 0.13, UP, 0.07, CREAM);
+      for (let i = 0; i < 8; i += 1) stripe(a, sweep(6, (share) => [0.04 * Math.sin(share * 4 + i), (i - 3.9) * 2.2 + share * 1.15]), (share) => 0.15 - 0.05 * share + 0.02 * Math.sin(share * 9 + i), 0.07, CREAM);
     });
     a.at([7.4, -4.4, 0.05], [0, 0, 0.25], () => {
       const shore = (size: number) => sweep(29, (share) => [Math.cos(share * TAU) * 2.7 * size * (1 + 0.05 * Math.sin(share * TAU * 3)), Math.sin(share * TAU) * 1.75 * size]);
