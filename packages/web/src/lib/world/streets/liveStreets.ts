@@ -1,6 +1,5 @@
 import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { Collider, StreetReport } from "@t3-office/protocol";
-import type { Quad } from "../plan.ts";
 import { Accord, isBehindOthers, settle, waitsForOthers } from "./accord.ts";
 import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
 import { Askings, CrossingWatch, findHazard, findHazards, findSpans, type Hazard, type Span, STEERS_ROUND, toHazards } from "./hazards.ts";
@@ -57,6 +56,7 @@ export interface Surroundings {
   readonly people: readonly MovingPose[];
   readonly vehicles: readonly MovingPose[];
   readonly things: readonly Collider[];
+  readonly parked: readonly Collider[];
 }
 
 type Occupied = Driven & { mover: Mover };
@@ -144,10 +144,10 @@ export class LiveStreets {
     this.#accord.hear(report);
   }
 
-  follow(clockSec: number, { people, vehicles, things }: Surroundings): void {
+  follow(clockSec: number, { people, vehicles, things, parked }: Surroundings): void {
     this.#askOnce();
     if (!this.#recordings) return;
-    this.#detours.look(things);
+    this.#detours.look(things, parked);
     const hazards = toHazards([...people, ...vehicles], this.#streets.plan.roads);
     if (Math.abs(clockSec - this.#time) > LONGEST_GAP) {
       const from = this.#accord.newsBefore(clockSec) ?? clockSec - (hazards.length > 0 ? REMEMBERS_SECONDS : 0);

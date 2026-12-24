@@ -4,6 +4,7 @@ import type { BearerBody } from "../../things/bearerBody.ts";
 import type { Seated } from "../../world/seats.ts";
 import { STILL } from "../../world/sways.ts";
 import { Seating } from "../seating.ts";
+import type { Skeleton } from "../skeleton.ts";
 import { Actor } from "./actor.ts";
 import { Doll } from "./doll.ts";
 
@@ -17,6 +18,7 @@ export interface Seat extends Seated {
 }
 
 export interface Sitter {
+  readonly skeleton: Skeleton;
   readonly body: BearerBody;
   readonly doll: Doll;
   readonly fromWorld: THREE.Matrix4;
@@ -32,5 +34,5 @@ export function sitOn({ x, z, yaw, floor, height, posture }: Seat, look: Look): 
     seating.bend(actor.body, 0, STILL, DT);
   }
   actor.root.updateMatrixWorld(true);
-  return { body: actor.body, doll: new Doll(look, actor.skeleton), fromWorld: new THREE.Matrix4().makeRotationY(-yaw).multiply(new THREE.Matrix4().makeTranslation(-x, 0, -z)) };
+  return { skeleton: actor.skeleton, body: actor.body, doll: new Doll(look, actor.skeleton), fromWorld: new THREE.Matrix4().makeRotationY(-yaw).multiply(new THREE.Matrix4().makeTranslation(-x, 0, -z)) };
 }

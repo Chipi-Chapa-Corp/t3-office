@@ -237,7 +237,6 @@ export const T3ActivityKindSchema = z.enum([
   "media",
   "other",
 ]);
-export type T3ActivityKind = z.infer<typeof T3ActivityKindSchema>;
 
 export const T3ActivityItemSchema = z.object({
   id: z.string(),

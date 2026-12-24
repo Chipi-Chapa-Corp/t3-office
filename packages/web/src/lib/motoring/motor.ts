@@ -17,6 +17,7 @@ const STEPS_OUT = 0.5;
 const STANDS_BELOW = 0.4;
 const BRAKES_FROM = 1.2;
 const HOLDS_FROM = 0.15;
+const PARKED_AFTER = 3;
 const ROOF = 1.25;
 
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
@@ -43,6 +44,7 @@ export class Motor {
   #lean = 0;
   #unlockedAt = -Infinity;
   #isCalling = false;
+  #stood = Infinity;
   pose: Pose;
   speed = 0;
   gain = 0;
@@ -77,6 +79,10 @@ export class Motor {
 
   get isStanding(): boolean {
     return Math.abs(this.speed) < STANDS_BELOW;
+  }
+
+  get isParked(): boolean {
+    return this.#stood > PARKED_AFTER;
   }
 
   get isAudible(): boolean {
@@ -158,6 +164,7 @@ export class Motor {
     this.rose = this.pose.y - y;
     const gone = this.moved[0] * Math.sin(this.pose.yaw) + this.moved[1] * Math.cos(this.pose.yaw);
     this.travelled += gone;
+    this.#stood = this.isStanding ? this.#stood + dt : 0;
     this.spring?.step(gone, dt);
     this.#settle(dt);
   }

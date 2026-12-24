@@ -6,8 +6,6 @@ import { along, blend, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
 import { SHRUB_RECIPES } from "./shrubs.ts";
 import { growTree, streetTree, TREE_FORMS, type TreeForm, treePit } from "./trees.ts";
 
-const GOLDEN = 2.39996;
-
 function fern(): Sculptor {
   const m = new Sculptor();
   for (let i = 0; i < 9; i += 1) {

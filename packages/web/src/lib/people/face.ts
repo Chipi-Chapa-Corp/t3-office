@@ -1,6 +1,6 @@
 import type { Look } from "@t3-office/protocol";
 import { type Vec, along, blend, cross, mix, unit } from "../world/sculptor.ts";
-import { type Body, EYE_HEIGHT, LASH_HEIGHT, NECK_BASE, SIDES, SMILE_HEIGHT, type Side, steps, torsoBind, turns } from "./anatomy.ts";
+import { type Body, EYE_HEIGHT, LASH_HEIGHT, NECK_BASE, SIDES, type Side, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Bind, type Form, type Ring, type Sheet, collapse, profile, rigid, smooth } from "./form.ts";
 
 export const CROWN = 0.252;
@@ -40,7 +40,7 @@ export function headPoint(turn: number, height: number, lift: number): { readonl
   return { point: along([side * width, NECK_BASE + height, middle + ahead * reach], out, lift), out };
 }
 
-function onFace(x: number, height: number): { readonly point: Vec; readonly out: Vec } {
+export function onFace(x: number, height: number): { readonly point: Vec; readonly out: Vec } {
   const [width] = SKULL(height) as [number];
   const spot = (across: number, up: number) => headPoint(Math.asin(Math.max(-1, Math.min(1, across / (SKULL(up)[0]!)))), up, 0).point;
   const point = headPoint(Math.asin(x / width), height, 0).point;
@@ -63,7 +63,7 @@ function spot(form: Form, x: number, height: number, size: readonly [number, num
   form.sheet({ ...paint, rings: [...rings, collapse(rings.at(-1)!)] });
 }
 
-function stroke(form: Form, path: readonly (readonly [number, number])[], width: number, lift: number, paint: Paint): void {
+export function stroke(form: Form, path: readonly (readonly [number, number])[], width: number, lift: number, paint: Paint): void {
   const hits = path.map(([x, height]) => onFace(x, height));
   const last = path.length - 1;
   form.tube(
