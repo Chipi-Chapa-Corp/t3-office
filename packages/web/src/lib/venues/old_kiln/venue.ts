@@ -1,7 +1,7 @@
 import type { RoomLight, Venue } from "../venue.ts";
 import { KILN, KILN_AT } from "../pottery/sizes.ts";
 import { MISSING, OLD_POTS } from "../pottery/song.ts";
-import { GAP, isWhole, openChoir } from "./choir.ts";
+import { GAP, isWhole, openChoir, standingAt } from "./choir.ts";
 import { CHAIN_AT, pullChain } from "./lift.ts";
 import { type Chamber, CRAWLWAY, digOldKiln, LIFT } from "./plan.ts";
 
@@ -45,7 +45,7 @@ export default {
       step(moment) {
         choir.step(moment);
         const { clock } = moment;
-        live.show("returned", isWhole(live.notes.read(GAP)));
+        live.show("returned", isWhole(live.notes.read(GAP)) && !standingAt(chambers[MISSING]!.niche, live.wares));
         for (const from of ["kiln", "below"] as const) {
           const deed = pullChain(live.notes, clock, from);
           if (deed) live.offer(deed);

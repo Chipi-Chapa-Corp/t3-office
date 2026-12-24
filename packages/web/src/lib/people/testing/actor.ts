@@ -10,7 +10,7 @@ import { ThingStore } from "../../things/thingStore.ts";
 import type { Seated } from "../../world/seats.ts";
 import { STILL } from "../../world/sways.ts";
 import { SIDES } from "../anatomy.ts";
-import { ownBeat } from "../dancing.ts";
+import { ownBeat, STEPPER } from "../dancing.ts";
 import { Gesturing } from "../gesturing.ts";
 import { Idle } from "../idle.ts";
 import { type Skeleton, bearerBodyOf, createSkeleton, gaitBodyOf } from "../skeleton.ts";
@@ -36,7 +36,7 @@ export class Actor {
   readonly bearers = new ThingBearers(this.store, { caughtAt: () => null, incomingTo: () => null, beatAt: () => null, pullOn: () => null }, () => undefined);
   readonly #gait;
   readonly #idle: Idle;
-  readonly #standing = new Standing();
+  readonly #standing = new Standing({ routine: STEPPER, behind: 0 });
   readonly #gesturing = new Gesturing();
   readonly #lookCode: string;
   #seconds = 0;

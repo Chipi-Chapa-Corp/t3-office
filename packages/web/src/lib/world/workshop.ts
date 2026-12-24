@@ -17,6 +17,8 @@ import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
 import { carveFleet } from "./vehicles/fleetProps.ts";
 import { carvePigeon } from "../pigeons/pigeonModel.ts";
+import { potOf, POT } from "../venues/pottery/making.ts";
+import { turnPot } from "../venues/pottery/pot.ts";
 import { assembleThing, carveThings, KINDS, partsOf } from "../things/catalog.ts";
 
 export const WORKSHOPS = {
@@ -54,7 +56,8 @@ export function carveOnApproach(names: readonly string[]): [string, PackedGeomet
   const needed = new Set([...wanted, ...whole.flatMap(partsOf).map(familyOf)]);
   const carved = carveRecipes(Object.fromEntries(Object.entries(ON_APPROACH).filter(([name]) => needed.has(familyOf(name)))));
   const parts = new Map(carved);
-  return [...carved, ...whole.map((spec): [string, PackedGeometry] => [spec.model, assembleThing(spec, parts)])];
+  const pots = names.filter((name) => name.startsWith(`${POT}-`)).map((name): [string, PackedGeometry] => [name, turnPot(potOf(name))]);
+  return [...carved, ...pots, ...whole.map((spec): [string, PackedGeometry] => [spec.model, assembleThing(spec, parts)])];
 }
 
 export const packModels = (carved: readonly (readonly [string, PackedGeometry])[]): PackedKit[] => carved.map(([name, geometry]) => packModel(name, geometry));

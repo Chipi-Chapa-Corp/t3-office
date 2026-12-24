@@ -89,9 +89,9 @@ export const KILN_MODELS = {
       return [half + Math.cos(turn) * half, spring + Math.sin(turn) * (crown - spring)];
     })].map(([x, z]) => [x!, z! - KILN.sill] as const);
     a.at([0, 0.05, 0], [UP, 0, 0], () => a.plate(outline, 0.1, [0, 0, 0], 0x86705f, 0.012));
-    for (let row = 0; row < 15; row += 1) for (let i = 0; i < 5; i += 1) {
-      const [x, z] = [0.1 + i * 0.195 + (row % 2) * 0.03, 0.09 + row * 0.115];
-      if (Math.hypot((x - half) / half, Math.max(0, z + 0.05 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.18, 0.02, 0.095], [x, -0.058, z], BRICKS[(row * 3 + i * 2) % BRICKS.length]!, 0.006);
+    for (let row = 0; row < 11; row += 1) for (let i = 0; i < 5; i += 1) {
+      const [x, z] = [0.1 + i * 0.195 + (row % 2) * 0.03, 0.11 + row * 0.155];
+      if (Math.hypot((x - half) / half, Math.max(0, z + 0.07 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.18, 0.02, 0.135], [x, -0.058, z], BRICKS[(row * 3 + i * 2) % BRICKS.length]!, 0.006);
     }
     for (let row = 0; row < 8; row += 1) for (let i = 0; i < 4; i += 1) {
       const [x, z] = [0.13 + i * 0.245 - (row % 2) * 0.03, 0.12 + row * 0.215];

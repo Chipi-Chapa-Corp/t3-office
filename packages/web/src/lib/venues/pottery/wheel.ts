@@ -8,10 +8,11 @@ import type { Guest, LiveRoom, Moment } from "../venue.ts";
 import { type Clay, heightOf, LUMP_OF_CLAY, radiusAt, readClay, shapeClay, writeClay } from "./clay.ts";
 import type { Throwing } from "./potter.ts";
 import { turnPot } from "./pot.ts";
+import { cutOff, isOpened } from "./ownPot.ts";
 import { WHEEL, WHEELS } from "./sizes.ts";
 import { Ear, hertzOf, PHRASE_SECONDS, songOf, STEP_SECONDS } from "./song.ts";
 import { singPot, swishClay } from "./sounds.ts";
-import { followWork, LISTEN, NEW_CLAY, pressingOf, readWork, type WheelWork, writeWork } from "./wheelWork.ts";
+import { CUT_OFF, followWork, LISTEN, NEW_CLAY, pressingOf, readWork, type WheelWork, writeWork } from "./wheelWork.ts";
 
 const FULL_SPEED = 13;
 const SPINS_UP = 1.6;
@@ -35,7 +36,7 @@ const turnWet = (clay: Clay) => turnPot({ clay, dips: [], state: "wet", heat: 0,
 function kitOf(clay: Clay): Kit {
   const geometry = turnWet(clay);
   const reach = FURTHEST / KIT_UNIT;
-  return new Kit({ ...geometry, models: [{ name: "clay", start: 0, count: geometry.index.length, low: [-reach, 0, -reach], high: [reach, reach, reach], radius: reach }] });
+  return new Kit({ ...geometry, vertices: geometry.position.length / 4, corners: geometry.index.length, models: [{ name: "clay", start: 0, count: geometry.index.length, low: [-reach, 0, -reach], high: [reach, reach, reach], radius: reach }] });
 }
 
 export class PottersWheel {
@@ -116,7 +117,9 @@ export class PottersWheel {
     const { up, out } = pressingOf(held);
     const { clay, level: from } = this.#work;
     const level = THREE.MathUtils.clamp(from + up * HANDS_PER_SECOND * dt, 0, 1);
-    if (held.has(NEW_CLAY)) this.#show(FRESH);
+    const isCut = held.has(CUT_OFF) && isOpened(clay);
+    if (isCut) cutOff(this.#live, clay, this.#at, clock);
+    if (isCut || held.has(NEW_CLAY)) this.#show(FRESH);
     else this.#show({ clay: up || out ? shapeClay(clay, { level, push: out, lift: (level - from) / dt }, dt) : clay, level, pressure: Math.abs(out) });
     const work = writeWork(this.#work);
     if (work !== this.#live.notes.read(this.#name)?.work) this.#live.notes.write(this.#name, work);

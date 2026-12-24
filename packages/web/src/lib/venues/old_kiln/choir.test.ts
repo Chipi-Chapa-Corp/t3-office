@@ -1,10 +1,13 @@
 import type { Bench } from "@t3-office/protocol";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { writeClay } from "../pottery/clay.ts";
+import { readClay, writeClay } from "../pottery/clay.ts";
+import { namePot, NOTE_THROWN, noteFired } from "../pottery/making.ts";
 import { formOf } from "../pottery/potter.ts";
 import { MISSING, OLD_POTS, PHRASE_SECONDS, songOf } from "../pottery/song.ts";
+import type { LyingWare, Ware } from "../../things/wares.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { NO_WARES } from "../testing/stubRoom.ts";
 import type { Deed, LiveRoom, Room } from "../venue.ts";
 import { openChoir } from "./choir.ts";
 import { digOldKiln } from "./plan.ts";
@@ -13,6 +16,7 @@ const { chambers } = digOldKiln(() => 0);
 const ROOM: Room = { halfWidth: 3, back: -34, front: -6, height: 4, deep: 0, doorX: 0, paint: 0, seed: 1, parts: [] };
 const FRAME = 1 / 30;
 const START = 5_000;
+const FIRED = [{ what: noteFired(1, []), at: 0 }];
 
 class Listener {
   heard: Vec[] = [];
@@ -20,6 +24,8 @@ class Listener {
   deeds: Deed[] = [];
   readonly #running;
   #clock = START;
+  held: Ware | null = null;
+  standing: readonly LyingWare[] = [];
 
   constructor(readonly notes: Map<string, Bench>) {
     const ignore = () => undefined;
@@ -27,6 +33,14 @@ class Listener {
       room: ROOM,
       inWorld: new THREE.Matrix4(),
       notes: { read: (note) => notes.get(note) ?? null, write: (note, work) => this.write(note, work) },
+      wares: {
+        ...NO_WARES,
+        held: () => this.held,
+        lying: () => this.standing,
+        put: (id, at) => {
+          [this.held, this.standing] = [null, [{ id, made: FIRED, at }]];
+        },
+      },
       move: ignore,
       pose: ignore,
       sculpt: () => ignore,
@@ -77,17 +91,37 @@ describe("the old pots", () => {
     expect(ann.lights[1]).toBeCloseTo(asleep[1]!);
   });
 
-  it("leave one niche silent until a pot stands there that sings the missing phrase, and no other pot will do", () => {
+  it("leave one niche silent until somebody stands a pot there: a wrong one sings its own phrase, the missing one wakes them all", () => {
     const ann = new Listener(new Map());
-    const isOffered = () => ann.deeds.some(({ at }) => at === chambers[MISSING]!.niche);
+    const inTheGap = () => ann.deeds.find(({ at }) => at === chambers[MISSING]!.niche);
     ann.listen(1);
-    expect(isOffered()).toBe(false);
-    ann.write("gap", writeClay(formOf(2)));
-    ann.listen(60);
+    expect(inTheGap()).toBeUndefined();
+
+    ann.held = { id: namePot(OLD_POTS[MISSING]!, 1), made: [{ what: NOTE_THROWN, at: 0 }] };
+    ann.listen(1);
+    expect(inTheGap()).toBeUndefined();
+
+    ann.held = { id: namePot(formOf(2), 1), made: FIRED };
+    ann.listen(1);
+    inTheGap()!.press();
+    ann.listen(20);
     expect(ann.heard).toEqual([]);
+    inTheGap()!.press();
+    ann.listen(20);
+    expect(ann.heard).toHaveLength(songOf(readClay(writeClay(formOf(2)))).length);
+
+    [ann.heard, ann.standing, ann.held] = [[], [], { id: namePot(OLD_POTS[MISSING]!, 1), made: FIRED }];
+    ann.listen(1);
+    inTheGap()!.press();
+    ann.listen(PHRASE_SECONDS * (OLD_POTS.length + 1));
+    for (let nth = 0; nth < OLD_POTS.length; nth += 1) expect(ann.notesFrom(nth)).toBeGreaterThan(2);
+  });
+
+  it("keep the song when somebody takes the missing pot away again", () => {
+    const ann = new Listener(new Map());
     ann.write("gap", writeClay(OLD_POTS[MISSING]!));
     ann.listen(60);
-    expect(isOffered()).toBe(true);
+    expect(ann.deeds.filter(({ verb }) => verb === "Blow across it")).toHaveLength(OLD_POTS.length);
   });
 
   it("sing one after the other and then all together when the song is whole, and the light stays", () => {

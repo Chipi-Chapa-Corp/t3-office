@@ -8,6 +8,7 @@ import { drawDose, SPECKS } from "./effects.ts";
 import { BREWS, colorOf, EMPTY_MORTAR, GRINDS, INGREDIENTS, isFound, LASTS, MIXTURES, readMortar, SIPS, withFound, writeMortar } from "./mixtures.ts";
 import { coilAt, FLASK, onCounter } from "./sizes.ts";
 import venue from "./venue.ts";
+import { NO_WARES } from "../testing/stubRoom.ts";
 
 const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, deep: 0.5, doorX: -1.2, paint: 0x4d7d68, seed: 7, parts: [{ quad: { x0: -2.6, x1: 2.6, z0: -6.44, z1: -0.3 }, low: 0, high: 2.81 }] };
 const SHORTEST_NOTE = 64;
@@ -28,6 +29,7 @@ class Town {
     const room: LiveRoom = {
       room: ROOM,
       inWorld: new THREE.Matrix4(),
+      wares: NO_WARES,
       notes: {
         read: (name) => this.notes.get(name) ?? null,
         write: (name, work) => void (work === "" ? this.notes.delete(name) : this.notes.set(name, { id: name, work, by: id, at: this.clock * 1000 })),

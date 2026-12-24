@@ -27,7 +27,7 @@ import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./
 import { hallPremisesOf, premisesOf, roomOf } from "./premises.ts";
 import type { Deed, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
-import { stubRoom } from "./testing/stubRoom.ts";
+import { NO_WARES, stubRoom } from "./testing/stubRoom.ts";
 import { Venues } from "./venues.ts";
 
 const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
@@ -92,7 +92,7 @@ function addressOf({ name, folder, trade, hall }: Tested): Address {
 
 function frameAt(shop: Stance, away: number): VenueFrame {
   const { x, z } = toWorldSpot(shop, 0, away);
-  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0) };
+  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0), wares: { ...NO_WARES, display: () => undefined } };
 }
 
 function raise(name: string, shop: Stance, room: Room, opened: OpenVenue): LivingVenue {

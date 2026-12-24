@@ -43,7 +43,7 @@ function furnishPieces(room: Room): Piece[] {
     { asset: "glaze_bench", at: [-halfWidth + 0.36, 0, GLAZE_OUT], turn: QUARTER },
     { asset: "tiles", at: [-halfWidth + 0.04, 1.86, GLAZE_OUT], turn: QUARTER },
     { asset: "aprons", at: [-halfWidth + 0.03, 0, -7.85], turn: QUARTER },
-    { asset: "splashback", at: [-1.15, 0.92, back + 0.03] },
+    { asset: "splashback", at: [-1.15, 0.92, back + 0.045] },
     { asset: "sink", at: [-halfWidth + 0.6, 0, wall - 0.05] },
     { asset: "moulds", at: [-halfWidth + 1.5, 0, wall - 0.1] },
     { asset: "wedging_table", at: [-1.05, 0, wall + 0.1] },
@@ -76,5 +76,5 @@ export default {
       lights: [...LAMPS.map(([lampAcross, lampOut]) => ({ ...LAMPLIGHT, at: [lampAcross, room.height - LAMP_DROP, lampOut] as const })), { ...FIRELIGHT, strength: 0 }],
     };
   },
-  run: (live) => openWorkshop(live, { nth: LAMPS.length, strength: FIRELIGHT.strength }),
+  run: (live) => openWorkshop(live, { nth: LAMPS.length, strength: FIRELIGHT.strength }, { tubs: GLAZES.map((_, glaze) => tubAt(live.room, glaze)), racks: placesOnRacks(live.room) }),
 } satisfies Venue<Moving>;

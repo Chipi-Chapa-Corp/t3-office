@@ -1,20 +1,29 @@
 import type { Bench } from "@t3-office/protocol";
-import { readClay } from "../pottery/clay.ts";
+import type { Vec } from "../../world/sculptor.ts";
+import { type Clay, readClay, writeClay } from "../pottery/clay.ts";
+import { clayIn, isRaw, POT } from "../pottery/making.ts";
 import { Ear, hertzOf, MISSING, OLD_POTS, PHRASE_SECONDS, singsLike, songOf, STEP_SECONDS } from "../pottery/song.ts";
 import { singPot } from "../pottery/sounds.ts";
-import type { Deed, LiveRoom, Running } from "../venue.ts";
+import type { Deed, LiveRoom, Running, WareRoom } from "../venue.ts";
 import type { Chamber } from "./plan.ts";
 
 export const GAP = "gap";
 const LIT = { asleep: 0.3, awake: 1, whole: 0.8 } as const;
 const WAKES = 0.4;
 const FADES = 2.5;
-const SONGS = OLD_POTS.map(songOf);
+const STANDS_WITHIN = 0.2;
 
 type Sung = Pick<Bench, "at"> | null;
 
+const isTheMissing = (clay: Clay) => singsLike(clay, OLD_POTS[MISSING]!);
+
 export function isWhole(gap: Pick<Bench, "work"> | null): boolean {
-  return gap !== null && singsLike(readClay(gap.work), OLD_POTS[MISSING]!);
+  return gap !== null && isTheMissing(readClay(gap.work));
+}
+
+export function standingAt(niche: Vec, wares: Pick<WareRoom, "lying">): Clay | null {
+  const pot = wares.lying(POT).find(({ at }) => Math.hypot(at[0] - niche[0], at[1] - niche[1], at[2] - niche[2]) < STANDS_WITHIN);
+  return pot ? clayIn(pot.id) : null;
 }
 
 function secondsSince(sung: Sung, clock: number): number {
@@ -42,18 +51,30 @@ export function openChoir(live: LiveRoom, chambers: readonly Chamber[], brightne
   const nameOf = (nth: number) => `old-${nth + 1}`;
   const blowAcross = (nth: number): Deed => ({ at: chambers[nth]!.niche, verb: "Blow across it", press: () => live.notes.write(nameOf(nth), "sings") });
 
+  const fillTheGap = (niche: Vec) => {
+    const held = live.wares.held(POT);
+    if (!held || isRaw(held.made)) return;
+    const press = () => {
+      live.wares.put(held.id, niche);
+      if (isTheMissing(clayIn(held.id))) live.notes.write(GAP, writeClay(clayIn(held.id)));
+    };
+    live.offer({ at: niche, verb: "Stand it in the gap", isWithHeld: true, press });
+  };
+
   return {
     step({ clock }) {
       const gap = live.notes.read(GAP);
       const whole = isWhole(gap) ? gap : null;
       for (const [nth, { niche }] of chambers.entries()) {
-        const isThere = nth !== MISSING || whole !== null;
-        const sung = isThere ? live.notes.read(nameOf(nth)) : null;
+        const standing = nth === MISSING ? standingAt(niche, live.wares) : null;
+        const clay = standing ?? (nth !== MISSING || whole ? OLD_POTS[nth]! : null);
+        if (!clay) fillTheGap(niche);
+        const sung = clay ? live.notes.read(nameOf(nth)) : null;
         live.shine(nth, brightness * lightIn(nth, sung, whole, clock));
         const second = phraseSecond(nth, sung, whole, clock);
-        const note = second === null ? null : ears[nth]!.catches(`${Math.round(clock - second)}`, SONGS[nth]!, second);
+        const note = !clay || second === null ? null : ears[nth]!.catches(`${Math.round(clock - second)}`, songOf(clay), second);
         if (note) live.play(singPot(hertzOf(note.pitch), note.steps * STEP_SECONDS), niche);
-        if (isThere && second === null) live.offer(blowAcross(nth));
+        if (clay && second === null) live.offer(blowAcross(nth));
       }
     },
   };

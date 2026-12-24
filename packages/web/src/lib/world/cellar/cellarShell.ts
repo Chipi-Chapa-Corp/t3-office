@@ -2,7 +2,7 @@ import type { RaisedBlock } from "../architecture.ts";
 import type { Finish } from "../masonry.ts";
 import { SHOP } from "../shopPlan.ts";
 import { Site } from "../site.ts";
-import { type Cellar, HATCH, WELL_WIDTH } from "./cellarPlan.ts";
+import { type Cellar, HATCH, LAWN_OVER_FLOOR, STAIRS, WELL, WELL_WIDTH } from "./cellarPlan.ts";
 
 const DADO = 1.08;
 const CEILING = SHOP.height - SHOP.floor;
@@ -17,6 +17,7 @@ const CUT_EDGE = 0x3a3230;
 const LAMP_STEP = 2.4;
 const EARTH = { reach: 5, top: CEILING + 0.02 } as const;
 const PAINTED_BRICK = 3;
+const SOIL = { color: 0x4b3c33, aside: 0.07, behind: 0.36, ahead: 2.12, spare: 3 } as const;
 
 const lit = (color: number): Finish => ({ kind: "inside", color, plan: [PAINTED_BRICK, LAMP_STEP, 0, 0] });
 
@@ -46,6 +47,18 @@ function lineWalls({ stone }: Site, { halfWidth, back }: Cellar): void {
   }
 }
 
+function digSoil({ stone }: Site, { building: { w }, back }: Cellar): void {
+  const { aside, behind, ahead, spare, color } = SOIL;
+  const [side, rear] = [w / 2 + aside, back - SHOP.wall - behind];
+  const banks = [
+    [[-side, ahead], [-side, rear]],
+    [[-side - spare, rear], [side + spare, rear]],
+    [[side, rear], [side, -WELL.length - STAIRS.wall]],
+    [[side + spare, ahead], [-side - spare, ahead]],
+  ] as const;
+  for (const [[ax, az], [bx, bz]] of banks) stone.quad([ax, 0, az], [bx, 0, bz], [bx, LAWN_OVER_FLOOR, bz], [ax, LAWN_OVER_FLOOR, az], "plain", color);
+}
+
 export function raiseCellar(cellar: Cellar): RaisedBlock {
   const { x, y, z, rotY, halfWidth, back, building } = cellar;
   const { front } = SHOP;
@@ -54,6 +67,7 @@ export function raiseCellar(cellar: Cellar): RaisedBlock {
   site.clear(x, z);
   site.stance.stand(x, y, z, rotY);
   lineWalls(site, cellar);
+  digSoil(site, cellar);
   const [x0, x1, half] = [-halfWidth, halfWidth, building.w / 2];
   stone.quad([x0, 0, front], [x1, 0, front], [x1, 0, back], [x0, 0, back], "tiles", FLOOR, [LAMP_STEP, LAMP_STEP, 1, 0]);
   stone.quad([x0, CEILING, front], [x1, CEILING, front], [x1, CEILING, back], [x0, CEILING, back], "inside", SOFFIT, [0, 0, 0, 0]);

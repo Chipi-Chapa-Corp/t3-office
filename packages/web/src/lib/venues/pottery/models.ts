@@ -25,7 +25,7 @@ function tub(a: Carver, x: number, y: number, z: number, radius: number, h: numb
   const wood = Array.from({ length: staves }, () => blend(OAK, WALNUT, a.random() * 0.5));
   const hoop = (reach: number, up: number) => Array.from({ length: staves + 1 }, (_, i): Vec => [x + Math.cos((i / staves) * TAU) * reach, y + Math.sin((i / staves) * TAU) * reach, z + up]);
   a.sheet([hoop(radius - 0.004, 0), hoop(radius + 0.012, h - 0.006), hoop(radius + 0.006, h), hoop(radius - 0.006, h), hoop(radius - 0.012, h - 0.006), hoop(radius - 0.012, h * 0.8)], [x, y, z + h * 0.9], (_, i) => ({ color: wood[i]! }), 10);
-  for (const up of [0.18, 0.72]) a.ring(radius + 0.01 * up + 0.004, 0.008, [x, y, z + h * up], IRON, 24, 4);
+  for (const up of [0.18, 0.72]) a.ring(radius + 0.01 * up + 0.004, 0.008, [x, y, z + h * up], IRON, 20, 4);
   a.lathe([[radius - 0.012, 0], [radius * 0.6, 0.004], [radius * 0.52, 0.001], [radius * 0.3, 0.003], [0, 0]], [x, y, z + h * 0.88], fill, 24, { code: 230, smooth: 60, isOpen: true });
 }
 
@@ -34,16 +34,16 @@ function wheelFrame(a: Carver): void {
     a.box([0.07, 0.07, 0.56], [x * 0.4, -0.36, 0.28], WALNUT, 0.008);
     a.box([0.07, 0.07, 0.66], [x * 0.36, 0.72, 0.33], WALNUT, 0.008);
     a.box([0.06, 1.05, 0.08], [x * 0.4, 0.13, 0.1], WALNUT, 0.008);
-    a.box([0.07, 1.05, 0.07], [x * 0.4, 0.13, 0.52], OAK, 0.008);
+    a.box([0.078, 1.05, 0.07], [x * 0.4, 0.13, 0.52], OAK, 0.008);
     for (const [y, z] of [[-0.36, 0.52], [-0.36, 0.1], [0.24, 0.52], [0.62, 0.52]] as const) {
-      bolt(a, 0.017, 0.004, [x * 0.434, y, z], [0, x * UP, 0], IRON);
-      bolt(a, 0.01, 0.01, [x * 0.434, y, z], [0, x * UP, 0]);
+      bolt(a, 0.017, 0.004, [x * 0.438, y, z], [0, x * UP, 0], IRON);
+      bolt(a, 0.01, 0.01, [x * 0.438, y, z], [0, x * UP, 0]);
     }
     for (const y of [-0.408, 0.668]) a.box([0.036, 0.024, 0.05], [x * 0.4, y, 0.52], WALNUT, 0.004);
   }
-  a.box([0.86, 0.07, 0.09], [0, -0.38, 0.12], WALNUT, 0.012);
-  a.box([0.86, 0.09, 0.07], [0, -0.38, 0.52], OAK, 0.008);
-  a.box([0.8, 0.1, 0.07], [0, 0.24, 0.52], OAK, 0.008);
+  a.box([0.74, 0.07, 0.09], [0, -0.38, 0.12], WALNUT, 0.012);
+  a.box([0.74, 0.09, 0.07], [0, -0.35, 0.52], OAK, 0.008);
+  a.box([0.74, 0.1, 0.07], [0, 0.24, 0.52], OAK, 0.008);
   a.box([0.8, 0.42, 0.045], [0, 0.68, 0.655], OAK, 0.02);
   pillow(a, [0.64, 0.38, 0.075], [0, 0.68, 0.692], LEATHER, 0);
   for (const y of SIDES) for (let i = 0; i < 6; i += 1) bolt(a, 0.007, 0.005, [(i - 2.5) * 0.11, 0.68 + y * 0.197, 0.677], [0, 0, 0], BRASS);
@@ -143,7 +143,7 @@ export const MODELS = {
     a.tube([[-0.93, -0.36, 1.27], [0.1, -0.41, 0.85]], 0.0016, STEEL, 4);
     a.cylinder(0.009, 0.02, [0.1, -0.41, 0.842], BRASS, 0.002, 10);
     for (const [x, y, z, s] of [[-0.6, 0.06, 0, 0.24], [-0.34, 0.14, 0, 0.22], [-0.47, 0.1, 0.165, 0.21]] as const) pillow(a, [s, s * 0.9, 0.175], [x, y, 0.93 + z], CLAY_TONES.wet, x);
-    a.lathe([[0.03, -0.17], [0.075, -0.14], [0.07, -0.115], [0.1, -0.085], [0.096, -0.055], [0.122, -0.02], [0.115, 0.02], [0.125, 0.05], [0.09, 0.1], [0.03, 0.12]], [0.1, -0.1, 0.945], CLAY_TONES.wet, 18, { code: 230, smooth: 60, turn: [0, UP, 0.5] });
+    pillow(a, [0.34, 0.25, 0.17], [0.1, -0.1, 0.925], CLAY_TONES.wet, 0.5);
     a.box([0.5, 0.02, 0.02], [0.62, -0.05, 0.85], OAK);
     a.tube([[0.42, -0.28, 0.852], [0.55, -0.24, 0.85], [0.68, -0.3, 0.852], [0.8, -0.25, 0.85]], 0.002, BRASS, 4);
     for (const x of [0.41, 0.81]) a.cylinder(0.011, 0.08, [x, -0.3, 0.852], OAK, 0.002, 8, { turn: [UP, 0, 0] });
@@ -159,8 +159,11 @@ export const MODELS = {
       const wave = Math.abs(row - 2.5 - 1.6 * Math.sin(column * 0.55)) < 0.9;
       return blend(wave ? GLAZES[1].fired : 0xe9e4d4, wave ? GLAZES[1].thin : GLAZES[0].thin, a.random() * 0.6);
     });
-    const grid = Array.from({ length: rows + 1 }, (_, row) => Array.from({ length: columns + 1 }, (__, column): Vec => [(column - columns / 2) * size, 0, row * size]));
-    a.sheet(grid, [0, 1, 0], (row, column) => ({ color: tones[row * columns + column]!, code: 230 }));
+    a.box([columns * size, 0.01, rows * size], [0, 0.0055, (rows * size) / 2], blend(PLASTER, INK, 0.16));
+    tones.forEach((color, i) => {
+      const [column, row] = [i % columns, Math.floor(i / columns)];
+      a.quad(size - 0.007, size - 0.007, [(column + 0.5 - columns / 2) * size, -0.001, (row + 0.5) * size], color, { code: 230 });
+    });
     a.box([columns * size + 0.06, 0.05, 0.045], [0, 0, rows * size + 0.02], OAK, 0.008);
   }),
   plate: carve(4217, 0, (a) => {
@@ -182,7 +185,7 @@ export const MODELS = {
       const color = [0x46607a, 0xb98a5a, 0x7a8f73][i]!;
       const drape = (down: number, across: number): Vec => [x + across * (0.13 + 0.19 * Math.min(1, down * 2.4)), -0.055 - Math.sin(across * 13 + i) * 0.014 * (0.4 + down), 1.63 - down * 0.8];
       const [folds, falls] = [14, 9];
-      a.sheet(Array.from({ length: falls + 1 }, (_, row) => Array.from({ length: folds + 1 }, (__, column) => drape(row / falls, column / folds - 0.5))), [x, 0.4, 1.2], (row, column) => ({ color: row === falls - 1 || row === 0 || column === 0 || column === folds - 1 ? blend(color, INK, 0.22) : (row * 7 + column * 5 + i) % 23 < 2 && row > 2 ? blend(color, SLIP, 0.6) : color }), 60);
+      a.sheet(Array.from({ length: falls + 1 }, (_, row) => Array.from({ length: folds + 1 }, (__, column) => drape(row / falls, column / folds - 0.5))), [x, 0.4, 1.2], (row, column) => ({ color: row === falls - 1 || row === 0 || column === 0 || column === folds - 1 ? blend(color, INK, 0.22) : color }), 60);
       a.tube([drape(0, -0.5), [x - 0.03, -0.075, 1.69], [x, -0.082, 1.722], [x + 0.03, -0.075, 1.69], drape(0, 0.5)], 0.005, blend(color, INK, 0.3), 5);
       for (const side of SIDES) a.tube([drape(0.4, side * 0.5), [x + side * 0.17, -0.07, 1.12], [x + side * 0.155, -0.06, 0.96]], 0.004, blend(color, INK, 0.3), 5);
       const pocket = Array.from({ length: 4 }, (_, row) => Array.from({ length: 9 }, (__, column): Vec => {
@@ -206,7 +209,7 @@ export const ANSWERS = {
   wheel: "use",
   wheel_head: "use",
   rack: "built in",
-  glaze_bench: "owes use",
+  glaze_bench: "use",
   tiles: "built in",
   wedging_table: "owes use",
   pug_mill: "owes use",

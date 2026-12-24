@@ -70,8 +70,8 @@ export class Venues implements Fixture {
     return this.#living.map(({ seats }) => seats.get(id)).find((seat) => seat !== null) ?? null;
   }
 
-  deedNear(feet: THREE.Vector3, facing: number): ReturnType<LivingVenue["deedNear"]> {
-    return this.#living.map((living) => living.deedNear(feet, facing)).find((deed) => deed !== null) ?? null;
+  deedNear(feet: THREE.Vector3, facing: number, isWithHeld = false): ReturnType<LivingVenue["deedNear"]> {
+    return this.#living.map((living) => living.deedNear(feet, facing, isWithHeld)).find((deed) => deed !== null) ?? null;
   }
 
   hintInSeat(id: string): ThingHint | null {
@@ -143,6 +143,11 @@ export class Venues implements Fixture {
 export const offerVenueKeys: Offering = ({ self, place: { shops }, body }) => {
   const label = self.sittingOnId ? shops.venues.hintInSeat(self.sittingOnId) : null;
   return label && { label, press: body.standUp };
+};
+
+export const offerHandiwork: Offering = ({ self, feet, place: { shops } }) => {
+  const deed = feet && !self.sittingOnId && shops.venues.deedNear(feet, self.angle, true);
+  return deed ? { label: deed.hint, press: () => deed.press() } : null;
 };
 
 export const offerDeed: Offering = ({ self, feet, freeSeat, place: { shops } }) => {

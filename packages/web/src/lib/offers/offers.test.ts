@@ -9,7 +9,9 @@ import { offersAround } from "./offers.ts";
 const STANDING = [
   ["tram seat", "Sit down", "got on"],
   ["cat", "Pet Zaplatka", "petted"],
+  ["handiwork", "Dip it in Celadon", "dipped"],
   ["thing", "Take", "took"],
+  ["handle", "Let off steam", "let off steam"],
   ["deed", "Ring the bell", "rang"],
   ["seat", "Sit down", "sat"],
   ["mirror", "Change your look", "changed the look"],
@@ -79,10 +81,11 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     },
     place: {
       balloon: null,
+      cellarParty: { deedNear: () => (has("handle") ? { hint: says("Let off steam"), press: does("let off steam") } : null) },
       seatOf: () => (has("barber") ? seat : null),
       noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
       plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
-      shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } },
+      shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: (_feet: unknown, _facing: unknown, isWithHeld?: boolean) => (isWithHeld ? has("handiwork") && { away: 1, hint: says("Dip it in Celadon"), press: does("dipped") } : has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } },
     },
     motors: null,
     stage: {
@@ -116,7 +119,7 @@ describe("what one can do here", () => {
     { on: "seat:barber_chair-0-0", features: ["barber", "piano", "thing", "egg"], verb: "Done", deed: "stood up" },
     { on: "seat:stool-0-0", features: ["piano", "thing", "egg"], verb: "Stand up", deed: "stood up" },
     { on: "seat:bench-0-0", features: ["thing", "egg"], verb: "Take", deed: "took" },
-    { on: "seat:bench-0-0", features: ["mirror", "cat", "deed", "lamp"], verb: undefined, deed: "stood up" },
+    { on: "seat:bench-0-0", features: ["mirror", "cat", "handle", "deed", "lamp"], verb: undefined, deed: "stood up" },
     { on: "sofa", features: ["sofa", "thing", "lamp"], verb: undefined, deed: "used sofa" },
   ] as const)("offers $deed first to somebody sitting on $on among $features", ({ on, features, verb, deed }) => {
     const { verb: said, done } = standAmong(features, on);
