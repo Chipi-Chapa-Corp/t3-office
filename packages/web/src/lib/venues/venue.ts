@@ -3,6 +3,7 @@ import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { Carver } from "../world/carver.ts";
 import type { KeeperPose } from "../world/keeper.ts";
+import type { Fixture } from "../world/kitBatch.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
 import type { Placement } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
@@ -88,12 +89,15 @@ export interface LiveRoom<Moving extends string = string> {
   offer(deed: Deed): void;
   bend(guest: Guest, bend: (skeleton: Skeleton) => void): void;
   direct(at: Vec, pose: KeeperPose): void;
-  locate(joint: THREE.Object3D, offset: Vec): Vec;
+  hang(fixture: Fixture): void;
+  inRoom(spot: THREE.Vector3): Vec;
 }
 
 export interface Guest {
   readonly id: string;
+  readonly name: string;
   readonly at: Vec;
+  readonly facing: number;
   readonly seat: string | null;
   readonly isYou: boolean;
 }

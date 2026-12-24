@@ -10,7 +10,7 @@ import venue from "./venue.ts";
 
 const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, doorX: -1.2, paint: 0x4d7d68, seed: 7 };
 const SHORTEST_NOTE = 64;
-const [ANN, BOB] = ["ann", "bob"].map((id, i): Guest => ({ id, at: [i, 0, -1.8], seat: null, isYou: false })) as [Guest, Guest];
+const [ANN, BOB] = ["ann", "bob"].map((id, i): Guest => ({ id, name: id, at: [i, 0, -1.8], facing: 0, seat: null, isYou: false })) as [Guest, Guest];
 
 class Town {
   clock = 1000;
@@ -36,7 +36,8 @@ class Town {
         bent.add(guest.id);
         bend(skeleton);
       },
-      locate: (_, offset) => offset,
+      hang: ignore,
+      inRoom: ({ x, y, z }) => [x, y, z],
     };
     return { id, seen, deeds, bent, running: venue.run(room) };
   }

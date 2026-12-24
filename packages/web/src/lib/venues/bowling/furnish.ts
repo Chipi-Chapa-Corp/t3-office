@@ -1,23 +1,17 @@
 import { LANE } from "@t3-office/protocol/bowling";
 import type { Vec } from "../../world/sculptor.ts";
-import { AISLE, APPROACH, FOUL_LINE, HALL, LANES, MASK, PAIRS, RIBS, STEPS } from "./hall.ts";
+import type { Piece } from "../venue.ts";
+import { AISLE, FOUL_LINE, HALL, LANES, MASK, PAIRS, RIBS, STEPS } from "./hall.ts";
 import { TONE } from "./palette.ts";
 import { BOARD, RETURN } from "./roomModels.ts";
-
-export interface Piece {
-  readonly asset: string;
-  readonly at: Vec;
-  readonly turn?: number;
-  readonly tint?: number;
-}
 
 const SHOE_TONES = [TONE.coral, TONE.navy, TONE.mustard, TONE.teal] as const;
 const SOFA_TONES = [TONE.coral, TONE.teal] as const;
 export const BALL_TONES = [TONE.mustard, TONE.teal, 0x7a2f4b] as const;
-export const RACK_OUT = FOUL_LINE + APPROACH + RETURN.length / 2 - 0.35;
+export const RACK_OUT = FOUL_LINE + 1.1 + RETURN.length / 2;
 const LOUNGE = HALL.gallery - 0.62;
 const TABLE_ASIDE = 1.02;
-export const BOARD_OUT = FOUL_LINE - 4.6;
+const BOARD_OUT = FOUL_LINE - 4.6;
 
 export function furnishHall(): readonly Piece[] {
   const { halfWidth: w, drop, front, gallery, height } = HALL;
@@ -51,6 +45,18 @@ export function furnishHall(): readonly Piece[] {
       if ((column * 5 + row * 3) % 7 === 0) return [];
       return [{ asset: "shoes", at: [w - 0.22, drop + 0.712 + row * 0.235, front - 1.75 + (column - 3.5) * 0.3], turn: -Math.PI / 2, tint: SHOE_TONES[(column + row * 3) % 4] }];
     }).flat(),
+    ...PAIRS.flatMap((across, pair) => [0, 1].map((i): Piece => ({ asset: "shoes", at: [across + 0.5, 0.012, RACK_OUT + 0.3 + i * 0.32], turn: 2.8 - i * 0.5, tint: SHOE_TONES[pair * 2 + i] }))),
+    ...RIBS.slice(0, -1).flatMap((out, bay) =>
+      [-1, 1].flatMap((side): Piece[] => {
+        const [wall, turn, middle] = [side * (w - 0.02), (-side * Math.PI) / 2, out - 1.025];
+        const hasNeon = bay >= 2 && bay < 6;
+        const photos = hasNeon ? [[-0.72, 2.32], [0.72, 1.62]] as const : bay > 5 ? [[-0.45, 1.75], [0.12, 1.95], [0.62, 1.62]] as const : [];
+        return [
+          { asset: "pennants", at: [wall, 3.05, middle], turn },
+          ...photos.map(([aside, up], i): Piece => ({ asset: (bay + i) % 2 ? "league_photo" : "champion_photo", at: [wall, up, middle + aside], turn })),
+        ];
+      }),
+    ),
     ...RIBS.slice(2, 6).flatMap((out, i): Piece[] => [
       { asset: i % 2 ? "neon_star" : "neon_pin", at: [-w + 0.03, 1.95, out - 1.02], turn: Math.PI / 2 },
       { asset: i % 2 ? "neon_pin" : "neon_star", at: [w - 0.03, 1.95, out - 1.02], turn: -Math.PI / 2 },

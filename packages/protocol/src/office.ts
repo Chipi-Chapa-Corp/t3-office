@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
+import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
 import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
-  T3BrowserTabSchema,
   T3DeviceSessionSchema,
   T3HostSummarySchema,
   T3InteractionModeSchema,
@@ -36,6 +36,7 @@ import {
   WipeBoardSchema,
   WriteOnBoardSchema,
 } from "./whiteboard.ts";
+import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
 import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
@@ -730,9 +731,14 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   WriteOnBoardSchema,
   UndoOnBoardSchema,
   WipeBoardSchema,
+  WatchPagesSchema,
+  SharePagesSchema,
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
+  ConveneMeetingSchema,
+  SayAtMeetingSchema,
+  DismissMeetingSchema,
   WorkBenchSchema,
   EnterElsewhereSchema,
   LeaveElsewhereSchema,
@@ -823,6 +829,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("gesture"),
     gesture: GestureSchema,
+  }),
+  z.object({
+    type: z.literal("pet_cat"),
+    isPetting: z.boolean(),
   }),
   z.object({
     type: z.literal("take_stance"),
@@ -1019,12 +1029,15 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  PagesShownSchema,
+  PagePicturedSchema,
   BoardShownSchema,
   LineDrawnSchema,
   BoardWrittenSchema,
   MarkUndoneSchema,
   RobotCallsSchema,
   AsksForYouSchema,
+  MeetingsSchema,
   BenchUpdatedSchema,
   ChronicleOpenedSchema,
   DeedToldSchema,
@@ -1092,6 +1105,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("cat_plan"),
     serverTimeMs: z.number(),
     plan: CatPlanSchema,
+    petters: z.array(z.string()),
   }),
   z.object({
     type: z.literal("janitor_updated"),
@@ -1161,7 +1175,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     messages: z.array(T3MessageSchema),
     subagents: z.array(T3SubagentNodeSchema),
     activity: z.array(T3ActivityItemSchema).default([]),
-    browserTabs: z.array(T3BrowserTabSchema).default([]),
     devices: z.array(T3DeviceSessionSchema).default([]),
     standSummary: T3StandSummarySchema.optional(),
     threadStatus: T3ThreadStatusSchema.nullable().default(null),

@@ -1,5 +1,5 @@
 import { Carver } from "./carver.ts";
-import { blend } from "./sculptor.ts";
+import { blend, type Vec } from "./sculptor.ts";
 import { along, BRASS, disc, IRON, LIT, SIDES, STEEL, TAU, UP, WALNUT } from "./shopJoinery.ts";
 import { bicycle } from "./shopProps.ts";
 
@@ -124,4 +124,52 @@ export const CENTRE_PIECES = {
     for (const x of [-0.12, 0.12]) a.box([0.012, 0.01, 0.05], [x, -0.258, 0.53], gold, 0, LIT);
     return a;
   },
+  claw_machine: () => {
+    const a = new Carver(366, 0.25);
+    const [teal, pink] = [0x2f9a9a, 0xf0a8c8];
+    a.box([0.84, 0.74, 0.7], [0, 0, 0.35], teal, 0.03);
+    a.box([0.84, 0.74, 0.2], [0, 0, 1.73], teal, 0.03);
+    a.box([0.62, 0.03, 0.12], [0, -0.375, 1.73], 0xffe08a, 0.01, LIT);
+    for (const x of SIDES) for (const y of SIDES) a.box([0.04, 0.04, 0.95], [x * 0.39, y * 0.34, 1.15], STEEL);
+    a.box([0.76, 0.02, 0.92], [0, 0.34, 1.15], pink);
+    for (const [x, z, color] of [[-0.2, 1.35, 0xf3bf52], [0.16, 1.44, 0xffffff], [0.05, 1.2, 0x4ad0d8], [-0.28, 1.12, 0xffffff], [0.29, 1.18, 0xf3bf52]] as const) a.box([0.045, 0.006, 0.045], [x, 0.328, z], color, 0, { turn: [0, UP / 2, 0], glow: true });
+    a.box([0.76, 0.66, 0.02], [0, 0, 0.715], 0x5b4a8c, 0.004);
+    a.box([0.2, 0.2, 0.006], [-0.26, -0.2, 0.728], IRON);
+    for (const [x, y, w, d] of [[-0.155, -0.2, 0.012, 0.22], [-0.26, -0.095, 0.22, 0.012]] as const) a.box([w, d, 0.13], [x, y, 0.785], 0xfff1cc, 0.003);
+    a.box([0.26, 0.02, 0.24], [-0.24, -0.372, 0.36], IRON, 0.01);
+    a.box([0.2, 0.012, 0.03], [-0.24, -0.384, 0.46], 0xffe08a, 0, LIT);
+    a.at([0.16, -0.41, 0.74], [0.2, 0, 0], () => {
+      a.box([0.42, 0.18, 0.06], [0, 0, 0], 0xfff1cc, 0.015);
+      a.cylinder(0.009, 0.09, [-0.1, 0, 0.03], STEEL, 0, 7);
+      a.ball(0.028, [-0.1, 0, 0.13], 0xe2574c, 2);
+      a.cylinder(0.045, 0.025, [0.1, 0, 0.03], 0xf0487a, 0.008, 18, LIT);
+    });
+    for (const x of SIDES) a.box([0.03, 0.6, 0.03], [x * 0.35, 0, 1.6], STEEL);
+    return a;
+  },
+  claw_carriage: () => {
+    const a = new Carver(735, 0);
+    a.box([0.12, 0.1, 0.045], [0, 0, 0.02], STEEL, 0.01);
+    a.cylinder(0.028, 0.03, [0, 0, -0.03], IRON, 0.005, 12);
+    return a;
+  },
+  claw_cable: () => {
+    const a = new Carver(736, 0);
+    a.box([0.006, 0.006, 1], [0, 0, 0.5], IRON);
+    return a;
+  },
+  claw_open: () => carveClaw(0.075),
+  claw_shut: () => carveClaw(0.045),
 } satisfies Readonly<Record<string, () => Carver>>;
+
+function carveClaw(spread: number): Carver {
+  const a = new Carver(737, 0);
+  a.cylinder(0.034, 0.03, [0, 0, -0.03], STEEL, 0.008, 14);
+  a.ball(0.024, [0, 0, -0.035], 0xf0487a, 1);
+  for (let k = 0; k < 3; k += 1) {
+    const angle = (k / 3) * TAU + UP;
+    const at = (out: number, z: number): Vec => [Math.cos(angle) * out, Math.sin(angle) * out, z];
+    a.tube([at(0.02, -0.04), at(spread + 0.012, -0.075), at(spread + 0.006, -0.13), at(spread * 0.55, -0.17)], 0.0075, STEEL, 6);
+  }
+  return a;
+}
