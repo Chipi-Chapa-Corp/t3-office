@@ -154,6 +154,8 @@ import { skipUnreachedLights } from "../lib/render/lightReach.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
+import { type SoundName, SOUNDS } from "../lib/audio/sounds.ts";
+import type { DeskKey } from "../lib/deskRhythm.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
 export interface SmokePuffEvent {
@@ -539,6 +541,35 @@ const UNHURRIED_ARRIVAL_SEC = 6;
 const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 let lastGhostTintValid: boolean | null = null;
+
+const DESK_KEY_SOUNDS: Readonly<Record<DeskKey, SoundName>> = {
+  key: "key",
+  space: "keyWide",
+  enter: "keyWide",
+  mouse: "mouse",
+};
+const WALK_PACE = 14;
+const DEPARTING_PACE = 10;
+const ARRIVING_PACE = 13;
+const ROBOT_STEP_GAIN = 0.6;
+const DOOR_AJAR_RAD = 0.1;
+
+function hasFootLanded(time: number, dt: number, pace: number, phase = 0): boolean {
+  return Math.floor((time * pace + phase) / Math.PI) !== Math.floor(((time - dt) * pace + phase) / Math.PI);
+}
+
+function findClosest<Point extends WalkPoint>(points: readonly Point[], x: number, z: number): Point | null {
+  let closest: Point | null = null;
+  let closestDistance = Infinity;
+  for (const point of points) {
+    const distance = Math.hypot(point.x - x, point.z - z);
+    if (distance < closestDistance) {
+      closest = point;
+      closestDistance = distance;
+    }
+  }
+  return closest;
+}
 
 function isInRoomRect({ rect }: OfficeLayout["rooms"][number], point: WalkPoint): boolean {
   const x = toLayoutX(point.x);
@@ -1049,10 +1080,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const zoomMultRef = useRef(1.0);
   const lastBroadcastRef = useRef(0);
   const lastAudioUpdateRef = useRef(0);
-  const lastStepSignRef = useRef(1);
-  const nextAgentClickAtRef = useRef(0);
-  const agentBurstLeftRef = useRef(0);
-  const lastErrorSoundRef = useRef(performance.now() + 1800);
+  const nextErrorSoundAtRef = useRef(performance.now() + 1800);
   const doorTriggeredRef = useRef(false);
 
   const smokingLocalRef = useRef<{ active: boolean; startedAt: number }>({
@@ -1387,7 +1415,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             pos.seatRotation = null;
             spawnTeleportFx(toWorldX(pos.x), toWorldZ(pos.y), 0x38bdf8);
             propsRef.current.soundEngine.unlock();
-            propsRef.current.soundEngine.playTeleportSound();
+            propsRef.current.soundEngine.play("teleport");
             cameraFollowSelfRef.current = true;
             propsRef.current.onMoveSelf(Math.round(pos.x), Math.round(pos.y), exitFacing);
           }
@@ -2043,7 +2071,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       mesh.position.set(fromX, 1.55, fromZ);
       mesh.updateMatrixWorld(true);
       scene.add(mesh);
-      soundEngine.playChairThrowSound();
+      soundEngine.play("throw", { at: { x: fromX, z: fromZ } });
       activeThrowsRef.current.push({
         id: ev.id,
         mesh,
@@ -2071,7 +2099,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (first) handledAgentThrowsRef.current.delete(first);
       }
       if (ev.zoneId === JANITOR_ID) {
-        soundEngine.playChairThrowSound();
+        soundEngine.play("throw", { at: { x: toWorldX(ev.fromX), z: toWorldZ(ev.fromY) } });
         janitorRigRef.current?.body.toss(ev.flightMs / 1000);
         continue;
       }
@@ -2100,7 +2128,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       mesh.position.set(fromX, 1.55, fromZ);
       mesh.updateMatrixWorld(true);
       scene.add(mesh);
-      soundEngine.playChairThrowSound();
+      soundEngine.play("throw", { at: { x: fromX, z: fromZ } });
       activeAgentThrowsRef.current.push({
         id: ev.id,
         zoneId: ev.zoneId,
@@ -2157,7 +2185,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         age: 0,
         lastSparkAt: 0,
       });
-      soundEngine.playVehicleTrickSound();
+      const rider = playerRigsRef.current.get(ev.avatarId)?.root.position;
+      if (rider) soundEngine.play("trick", { at: { x: rider.x, z: rider.z } });
     }
   }, [props.vehicleTrickEvents]);
 
@@ -2178,10 +2207,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rig.mopTargetWorldX = toWorldX(ev.x);
         rig.mopTargetWorldZ = toWorldZ(ev.y);
       }
-      const listener = localPosRef.current;
-      if (listener && ev.erasedCount > 0) {
-        const distance = Math.hypot(listener.x - ev.x, listener.y - ev.y);
-        if (distance < 180) propsRef.current.soundEngine.playMopStroke(0.5 * (1 - distance / 180));
+      if (ev.erasedCount > 0) {
+        propsRef.current.soundEngine.play("mop", { at: { x: toWorldX(ev.x), z: toWorldZ(ev.y) } });
       }
     }
   }, [props.mopScrubEvents]);
@@ -2243,10 +2270,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       const wx = toWorldX(item.x);
       const wz = toWorldZ(item.y);
+      const at = { x: wx, z: wz };
       soundEngine.unlock();
 
       if (ev.kind === "slot_machine") {
-        soundEngine.playSlotSpinStart();
+        soundEngine.play("slotSpin", { at });
         const card = document.createElement("div");
         card.className = "world-casino-card";
         const reelsRow = document.createElement("div");
@@ -2285,58 +2313,58 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         });
       } else {
         if (ev.kind === "espresso_bar") {
-          soundEngine.playEspressoSteam();
+          soundEngine.play("steam", { at });
           spawnInteractionBurst(wx, 1.12, wz, 8, [0xf8fafc, 0xe2e8f0], true);
         } else if (ev.kind === "coffee_table" || ev.kind === "meeting_table") {
-          soundEngine.playPaperRustle();
+          soundEngine.play("paper", { at });
           spawnInteractionBurst(wx, 0.72, wz, 7, [0xf8fafc, 0xfef3c7]);
         } else if (ev.kind === "bookshelf") {
-          soundEngine.playBookFlip();
+          soundEngine.play("page", { at });
           spawnInteractionBurst(wx, 1.35, wz, 6, [0xfef3c7, 0xfde68a]);
         } else if (ev.kind === "plant") {
-          soundEngine.playPlantRustle();
+          soundEngine.play("leaves", { at });
           spawnInteractionBurst(wx, 1.15, wz, 8, [0x4ade80, 0x22c55e, 0x86efac]);
         } else if (ev.kind === "floor_lamp" || ev.kind === "table_lamp" || ev.kind === "neon_sign") {
-          soundEngine.playLampSwitch(ev.lit ?? true);
+          soundEngine.play(ev.lit ?? true ? "lampOn" : "lampOff", { at });
           if (ev.lit ?? true) {
             spawnInteractionBurst(wx, 1.45, wz, 6, [0xfef08a, 0x38bdf8]);
           }
         } else if (ev.kind === "whiteboard") {
-          soundEngine.playWhiteboardDraw();
+          soundEngine.play("marker", { at });
           spawnInteractionBurst(wx, 1.35, wz, 8, [0x38bdf8, 0xf472b6, 0xa78bfa]);
         } else if (ev.kind === "arcade") {
-          soundEngine.playArcadeCoin();
+          soundEngine.play("coin", { at });
           spawnInteractionBurst(wx, 1.45, wz, 11, [0x38bdf8, 0xc084fc, 0xfacc15]);
         } else if (ev.kind === "jukebox") {
-          soundEngine.playVinylToggle(ev.lit ?? true, ev.track);
+          soundEngine.play(ev.lit ?? true ? "needleDrop" : "needleLift", { at });
           if (ev.lit ?? true) {
             spawnInteractionBurst(wx, 1.1, wz, 9, [0xf59e0b, 0xfde047, 0x38bdf8]);
           }
         } else if (ev.kind === "ping_pong") {
-          soundEngine.playPingPongRally();
+          soundEngine.play("rally", { at });
           spawnInteractionBurst(wx, 1.05, wz, 7, [0xf8fafc, 0xfb923c]);
         } else if (ev.kind === "aquarium") {
-          soundEngine.playAquariumFeed();
+          soundEngine.play("bubbles", { at });
           spawnInteractionBurst(wx, 1.32, wz, 12, [0x38bdf8, 0x67e8f9, 0xe0f2fe]);
         } else if (ev.kind === "fireplace") {
-          soundEngine.playFireplaceToggle(ev.lit ?? true);
+          soundEngine.play(ev.lit ?? true ? "fireLight" : "fireOut", { at });
           if (ev.lit ?? true) {
             spawnInteractionBurst(wx, 0.92, wz, 14, [0xf97316, 0xfacc15, 0xfb923c]);
           } else {
             spawnInteractionBurst(wx, 0.92, wz, 6, [0x71717a, 0xa1a1aa], true);
           }
         } else if (ev.kind === "chess_table") {
-          soundEngine.playChessMove();
+          soundEngine.play("chess", { at });
           chessMoveStepRef.current += 1;
           spawnInteractionBurst(wx, 0.92, wz, 5, [0xfef3c7, 0xd4d4d8]);
         } else if (ev.kind === "vending_machine") {
-          soundEngine.playVendingDispense();
+          soundEngine.play("vending", { at });
           spawnInteractionBurst(wx, 1.1, wz, 10, [0x38bdf8, 0x34d399, 0xfde047]);
         } else if (ev.kind === "synth_station") {
-          soundEngine.playSynthChord(synthStepRef.current++);
+          soundEngine.play("synth", { at, variant: synthStepRef.current++ });
           spawnInteractionBurst(wx, 1.12, wz, 12, [0xc084fc, 0x38bdf8, 0xf472b6]);
         } else if (ev.kind === "mop_bucket") {
-          soundEngine.playMopStroke(0.65);
+          soundEngine.play("mop", { at });
         }
 
         const toast = document.createElement("div");
@@ -2390,7 +2418,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     localPosRef.current.seatRotation = null;
     spawnTeleportFx(toWorldX(resolved.x), toWorldZ(resolved.y), 0x38bdf8);
     propsRef.current.soundEngine.unlock();
-    propsRef.current.soundEngine.playTeleportSound();
+    propsRef.current.soundEngine.play("teleport");
 
     cameraFollowSelfRef.current = true;
     props.onMoveSelf(Math.round(resolved.x), Math.round(resolved.y), localPosRef.current.facing);
@@ -2455,7 +2483,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (!playedReturnTeleport) {
             playedReturnTeleport = true;
             propsRef.current.soundEngine.unlock();
-            propsRef.current.soundEngine.playTeleportSound();
+            propsRef.current.soundEngine.play("teleport");
           }
         } else if (nextOffline && room && justWentOffline.has(room.id)) {
           const idx = departIdxByRoom.get(room.id) ?? 0;
@@ -3106,7 +3134,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
           localPosRef.current.x = safe.x;
           localPosRef.current.y = safe.y;
-          propsRef.current.soundEngine.playStandSound();
+          propsRef.current.soundEngine.play("stand");
           propsRef.current.onSitSelf(null, localPosRef.current.x, localPosRef.current.y, null, null);
         }
         return;
@@ -3120,7 +3148,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const selfId = propsRef.current.selfId;
             const selfAv = selfId ? propsRef.current.avatarStore.get(selfId) : null;
             air.airVy = selfAv?.vehicle ? 8.8 : 6.2;
-            propsRef.current.soundEngine.playVehicleTrickSound();
+            propsRef.current.soundEngine.play(selfAv?.vehicle ? "trick" : "jump");
           }
         }
         return;
@@ -3589,7 +3617,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             localPosRef.current.seatRotation = placement.rotation;
             localPosRef.current.angle = placement.rotation;
             cameraFollowSelfRef.current = true;
-            propsRef.current.soundEngine.playSitSound();
+            propsRef.current.soundEngine.play("sit");
             propsRef.current.onSitSelf(
               target.id,
               Math.round(placement.x),
@@ -3751,7 +3779,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             lastSoundAt: performance.now(),
           };
           propsRef.current.soundEngine.unlock();
-          propsRef.current.soundEngine.playSprayBurst();
+          propsRef.current.soundEngine.play("spray");
           propsRef.current.onPaintGraffiti?.({
             strokeId,
             color,
@@ -3786,7 +3814,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             worldZ: toWorldZ(ly),
           };
           propsRef.current.soundEngine.unlock();
-          propsRef.current.soundEngine.playMopStroke();
+          propsRef.current.soundEngine.play("mop");
           propsRef.current.onMopScrub?.(Math.round(lx), Math.round(ly), 11);
           renderer.domElement.setPointerCapture(e.pointerId);
           return;
@@ -3951,7 +3979,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const nowPerf = performance.now();
             if (nowPerf - activeMopScrubRef.current.lastSentAt >= 60) {
               activeMopScrubRef.current.lastSentAt = nowPerf;
-              propsRef.current.soundEngine.playMopStroke();
+              propsRef.current.soundEngine.play("mop");
               propsRef.current.onMopScrub?.(Math.round(lx), Math.round(ly), 11);
             }
           }
@@ -4001,7 +4029,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               const nowPerf = performance.now();
               if (nowPerf - active.lastSoundAt > 95) {
                 active.lastSoundAt = nowPerf;
-                propsRef.current.soundEngine.playSprayBurst();
+                propsRef.current.soundEngine.play("spray");
               }
               if (nowPerf - active.lastSentAt > 65 || active.points.length - active.lastSentCount >= 4) {
                 active.lastSentAt = nowPerf;
@@ -4197,9 +4225,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       localPosRef.current.seatRotation = null;
       propsRef.current.soundEngine.unlock();
       if (wasSitting) {
-        propsRef.current.soundEngine.playStandSound();
+        propsRef.current.soundEngine.play("stand");
       }
-      propsRef.current.soundEngine.playTeleportSound();
+      propsRef.current.soundEngine.play("teleport");
       spawnTeleportFx(toWorldX(finalPos.x), toWorldZ(finalPos.y), 0x38bdf8);
 
       cameraFollowSelfRef.current = true;
@@ -4864,7 +4892,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             pos.vy = 0;
             keysRef.current.clear();
             propsRef.current.onVehicleCrash?.();
-            propsRef.current.soundEngine.playChairBonkSound(true);
+            propsRef.current.soundEngine.play("bonk");
             spawnInteractionBurst(
               toWorldX(pos.x),
               1.1,
@@ -4882,19 +4910,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               pos.facing = pos.vy > 0 ? "down" : "up";
             }
             selfMoving = true;
-
-            const stepSign = Math.sin(t * 14) >= 0 ? 1 : -1;
-            if (stepSign !== lastStepSignRef.current) {
-              lastStepSignRef.current = stepSign;
-              if (!selfAv?.vehicle && !inAir) {
-                const inHall =
-                  pos.x >= layout.hallwayRect.x &&
-                  pos.x <= layout.hallwayRect.x + layout.hallwayRect.w &&
-                  pos.y >= layout.hallwayRect.y &&
-                  pos.y <= layout.hallwayRect.y + layout.hallwayRect.h;
-                soundEngine.playFootstep(inHall ? "stone" : "wood");
-              }
-            }
 
             if (now - lastBroadcastRef.current >= 55) {
               lastBroadcastRef.current = now;
@@ -4998,6 +5013,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         lastAudioUpdateRef.current = now;
       }
 
+      let movingVehicles: readonly WalkPoint[] = [];
+      let closestWorkstation: WalkPoint | null = null;
       if (world) {
         world.setWeather(nightFactor, rainFactor, cloudFactor, t);
         const ext = exteriorRef.current;
@@ -5073,23 +5090,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const selfWX = pos ? toWorldX(pos.x) : camX;
         const selfWZ = pos ? toWorldZ(pos.y) : camZ;
         const vehiclePoses = ext ? stepVehicles(ext, dt) : [];
-        const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, vehiclePoses) : Infinity;
+        ext?.updateCars(dt, selfWX, selfWZ, vehiclePoses);
+        movingVehicles = [...(ext?.traffic ?? []), ...vehiclePoses];
+        soundEngine.listenFrom({ x: selfWX, z: selfWZ, yaw: cameraYawRef.current });
         if (ext && (ext.hasCarWithin(camX, camZ, 17) || vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z)))) {
           shadowCasterMoved = true;
         }
-        if (shouldUpdateAudio) {
-          const wb = world.bounds;
-          const distToOuterEdge = Math.min(
-            Math.max(0, selfWX - wb.minX),
-            Math.max(0, wb.maxX - selfWX),
-            Math.max(0, selfWZ - wb.minZ),
-            Math.max(0, wb.maxZ - selfWZ),
-          );
-          soundEngine.updateRain(rainFactor);
-          soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
-          soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
-        }
-
         for (const speaker of avatarStore.values()) {
           const isSelf = speaker.id === selfId;
           const speakingNow = isSelf
@@ -5128,7 +5134,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         world.setActiveZone(activeZoneId, t);
 
         let closestWorkingAgentDist = Infinity;
-        let workingAgentsNearby = 0;
         const carriedAgentZones = new Set<string>();
         for (const av of avatarStore.values()) {
           if (av.carriedAgentZoneId) carriedAgentZones.add(av.carriedAgentZoneId);
@@ -5152,13 +5157,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const isWaiting = rig.status === "waiting" || rig.status === "queued";
           const speakerPos = listeningAgents.get(rig.zoneId) ?? null;
 
+          let isTypingWithinEarshot = false;
           if (isWorking && !speakerPos) {
             const dist = Math.hypot(rig.worldX - selfWX, rig.worldZ - selfWZ);
-            if (dist < closestWorkingAgentDist) closestWorkingAgentDist = dist;
-            if (dist < 15.5) workingAgentsNearby += 1;
+            if (dist < closestWorkingAgentDist) {
+              closestWorkingAgentDist = dist;
+              closestWorkstation = { x: rig.deskWorldX, z: rig.deskWorldZ };
+            }
+            isTypingWithinEarshot = dist < SOUNDS.key.reach;
           }
 
-          if (!speakerPos && !cameraView.seesActorAt(rig.worldX, rig.worldZ)) {
+          const isShown = Boolean(speakerPos) || cameraView.seesActorAt(rig.worldX, rig.worldZ);
+          if (!isShown && !isTypingWithinEarshot) {
             continue;
           }
 
@@ -5176,7 +5186,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const speakerYaw = speakerPos
               ? Math.atan2(speakerPos.x - rig.worldX, speakerPos.z - rig.worldZ) - rig.baseRotY
               : 0;
+            const strokesBefore = worker.strokeCount;
             worker.step(dt, activity, speakerYaw);
+            if (activity === "typing" && worker.strokeCount !== strokesBefore) {
+              soundEngine.play(DESK_KEY_SOUNDS[worker.lastKey], { at: { x: rig.deskWorldX, z: rig.deskWorldZ } });
+            }
+            if (!isShown) continue;
             world.updateRigChair(rig, worker.scoot * rig.scootDir, rig.baseRotY + worker.yaw);
             if (worker.isShifting && isInShadowBounds(rig.worldX, rig.worldZ)) shadowCasterMoved = true;
           }
@@ -5193,11 +5208,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (now - rig.lastErrorSmokeAt > 240) {
               rig.lastErrorSmokeAt = now;
               spawnErrorSmoke(rig.deskWorldX, rig.deskWorldZ);
-              const dist = Math.hypot(rig.deskWorldX - selfWX, rig.deskWorldZ - selfWZ);
-              if (dist < 14.5 && now - lastErrorSoundRef.current > 550 + Math.random() * 400) {
-                lastErrorSoundRef.current = now;
-                const vol = Math.min(0.95, 0.2 + Math.pow(1 - dist / 14.5, 1.3) * 0.75);
-                soundEngine.playErrorSparkSound(vol);
+              if (now >= nextErrorSoundAtRef.current) {
+                nextErrorSoundAtRef.current = now + 3500 + Math.random() * 3000;
+                soundEngine.play("error", { at: { x: rig.deskWorldX, z: rig.deskWorldZ } });
               }
             }
           } else if (isWorking && !speakerPos) {
@@ -5218,26 +5231,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (rig.chair) rig.chair.updateMatrixWorld();
         }
         world.flushDynamicInstances();
-
-        if (shouldUpdateAudio) {
-          soundEngine.updateOfficeMurmur(workingAgentsNearby, closestWorkingAgentDist);
-        }
-        if (workingAgentsNearby > 0 && closestWorkingAgentDist < 15.5 && now >= nextAgentClickAtRef.current) {
-          const falloff = Math.max(0, 1 - closestWorkingAgentDist / 15.5);
-          const vol = Math.min(0.82, 0.16 + Math.pow(falloff, 1.35) * 0.66) * (0.85 + Math.random() * 0.3);
-          const isBurstEnd = agentBurstLeftRef.current <= 1;
-          if (isBurstEnd) {
-            soundEngine.playKeyClick(vol, Math.random() < 0.6 ? "enter" : "space");
-            agentBurstLeftRef.current = 3 + Math.floor(Math.random() * 7);
-            const pauseScale = workingAgentsNearby > 2 ? 0.55 : workingAgentsNearby === 2 ? 0.75 : 1.0;
-            nextAgentClickAtRef.current = now + (210 + Math.random() * 440) * pauseScale;
-          } else {
-            agentBurstLeftRef.current -= 1;
-            soundEngine.playKeyClick(vol);
-            const stepScale = workingAgentsNearby > 2 ? 0.72 : 1.0;
-            nextAgentClickAtRef.current = now + (48 + Math.random() * 68) * stepScale;
-          }
-        }
 
         for (const anchor of world.labels) {
           const el = worldLabelElsRef.current.get(anchor.id);
@@ -5313,7 +5306,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               const factor = Math.max(air.prevLaunchFactor, skateSurf?.launchSpeedFactor ?? 1.2);
               air.airY = Math.max(air.prevSurfaceY, groundSurfY);
               air.airVy = Math.min(12.2, Math.max(4.4, speedRatio * factor * vehicleBonus * 5.6));
-              propsRef.current.soundEngine.playVehicleTrickSound();
+              propsRef.current.soundEngine.play(avatar.vehicle ? "trick" : "jump");
             } else {
               air.airY = groundSurfY;
               air.airVy = 0;
@@ -5361,6 +5354,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const mvz = rig.root.position.z - rig.lastZ;
         const speedDist = Math.hypot(mvx, mvz);
         const moving = !sittingId && (isSelf ? selfMoving : speedDist > 0.012);
+        const isAirborne = isSelf
+          ? skateparkAirRef.current.airY > skateparkAirRef.current.prevSurfaceY + 0.14
+          : (avatar.elev ?? 0) > 0.14;
+        if (moving && !avatar.vehicle && !isAirborne && hasFootLanded(t, dt, WALK_PACE)) {
+          soundEngine.playStep(rig.root.position);
+        }
         rig.lastX = rig.root.position.x;
         rig.lastZ = rig.root.position.z;
 
@@ -5588,7 +5587,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         if (isDrinking && heldDrink && (!rig.wasDrinking || now - rig.lastSipSoundAt > 680)) {
           rig.lastSipSoundAt = now;
-          soundEngine.playDrinkSip(heldDrink.kind);
+          soundEngine.play(heldDrink.kind === "soda" ? "sipSoda" : "sipCoffee", { at: rig.root.position });
           const fwdX = Math.sin(rig.currentYaw);
           const fwdZ = Math.cos(rig.currentYaw);
           const sipX = rig.root.position.x + fwdX * 0.16;
@@ -5988,7 +5987,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (p >= 1) {
           scene.remove(th.mesh);
           disposeObjectSafe(th.mesh);
-          soundEngine.playChairBonkSound(th.hitPlayer);
+          soundEngine.play(th.hitPlayer ? "bonk" : "furnitureCrash", { at: { x: th.toX, z: th.toZ } });
           spawnInteractionBurst(
             th.toX,
             th.hitPlayer ? 1.35 : 0.45,
@@ -6022,7 +6021,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             at.mesh.position.set(at.toX, 0.04, at.toZ);
             at.mesh.rotation.set(0.32, Math.atan2(at.toX - at.fromX, at.toZ - at.fromZ), 0.16);
             at.stars.visible = true;
-            soundEngine.playChairBonkSound(true);
+            soundEngine.play("bonk", { at: { x: at.toX, z: at.toZ } });
             spawnInteractionBurst(
               at.toX,
               0.7,
@@ -6161,7 +6160,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               if (fx.reelEls[r]) {
                 fx.reelEls[r]!.textContent = fx.reels[r] ?? "🍒";
               }
-              soundEngine.playSlotTick(24 + r * 6);
+              soundEngine.play("button", { at: { x: wx, z: wz }, semitones: r * 3 });
             }
           }
           if (fx.age < 1.72 && fx.age >= fx.nextTickAt) {
@@ -6173,21 +6172,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                   SLOT_SYMBOLS[(fx.tickStep + r * 2) % SLOT_SYMBOLS.length]!;
               }
             }
-            soundEngine.playSlotTick(fx.tickStep);
+            soundEngine.play("slotTick", { at: { x: wx, z: wz }, semitones: fx.tickStep * 0.3 });
           }
           if (fx.age >= 1.72 && !fx.resultTriggered) {
             fx.resultTriggered = true;
             if (fx.labelEl) fx.labelEl.textContent = fx.label;
             if (fx.outcome === "jackpot") {
               fx.el.classList.add("is-jackpot");
-              soundEngine.playSlotJackpot();
+              soundEngine.play("slotJackpot", { at: { x: wx, z: wz } });
               spawnInteractionBurst(wx, 1.55, wz, 28, [0xfacc15, 0xfef08a, 0x38bdf8, 0xf472b6]);
             } else if (fx.outcome === "win") {
               fx.el.classList.add("is-win");
-              soundEngine.playSlotWin();
+              soundEngine.play("slotWin", { at: { x: wx, z: wz } });
               spawnInteractionBurst(wx, 1.5, wz, 14, [0x34d399, 0xfde047]);
             } else {
-              soundEngine.playSlotLose();
+              soundEngine.play("slotLose", { at: { x: wx, z: wz } });
             }
           }
           if (fx.resultTriggered && (fx.outcome === "jackpot" || fx.outcome === "win")) {
@@ -6258,7 +6257,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       const selfWorldX = pos ? toWorldX(pos.x) : camX;
       const selfWorldZ = pos ? toWorldZ(pos.y) : camZ;
-      let nearestFireplaceProx = 0;
+      const burningFireplaces: WalkPoint[] = [];
       const furnitureLightNight = 0.34 + 0.66 * Math.max(nightFactor, rainFactor * 0.38);
 
       for (let i = 0; i < furniture.length; i += 1) {
@@ -6284,10 +6283,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           if (lit) {
             pulse += 0.55 + Math.sin(t * 14 + item.x) * 0.35 + Math.sin(t * 23) * 0.2;
-            const d = Math.hypot(toWorldX(item.x) - selfWorldX, toWorldZ(item.y) - selfWorldZ);
-            if (d < 10) {
-              nearestFireplaceProx = Math.max(nearestFireplaceProx, 1 - d / 10);
-            }
+            burningFireplaces.push({ x: toWorldX(item.x), z: toWorldZ(item.y) });
           }
         } else if (item.kind === "aquarium") {
           const fishList = animNodes?.fish;
@@ -6332,7 +6328,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
       }
       if (shouldUpdateAudio) {
-        soundEngine.updateFireplace(nearestFireplaceProx);
+        soundEngine.updateSurroundings({
+          rain: rainFactor,
+          day: dayFactor,
+          car: findClosest(movingVehicles, selfWorldX, selfWorldZ),
+          fire: findClosest(burningFireplaces, selfWorldX, selfWorldZ),
+          workstation: closestWorkstation,
+        });
       }
 
       const poolLights = sceneLightPoolRef.current;
@@ -6490,7 +6492,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ag.mesh.position.x = nextWX;
           ag.mesh.position.z = nextWZ;
         }
-        const depSwing = Math.sin(t * 10 + ag.speed);
+        const depSwing = Math.sin(t * DEPARTING_PACE + ag.speed);
+        if (hasFootLanded(t, dt, DEPARTING_PACE, ag.speed)) soundEngine.playStep(ag.mesh.position, ROBOT_STEP_GAIN);
         const floorY = ag.exitedRoom ? getWalkerFloorY(ag.mesh, ag.baseY) : ag.baseY;
         ag.mesh.position.y += (floorY + Math.abs(depSwing) * 0.04 - ag.mesh.position.y) * Math.min(1, dt * 18);
         if (ag.leftLeg) ag.leftLeg.rotation.x = depSwing * 0.55;
@@ -6799,7 +6802,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ag.mesh.position.x = nextWX;
           ag.mesh.position.z = nextWZ;
         }
-        const arrSwing = Math.sin(t * 13 + ag.speed);
+        const arrSwing = Math.sin(t * ARRIVING_PACE + ag.speed);
+        if (hasFootLanded(t, dt, ARRIVING_PACE, ag.speed)) soundEngine.playStep(ag.mesh.position, ROBOT_STEP_GAIN);
         const arrFloorY = ag.enteredRoom ? ag.baseY : getWalkerFloorY(ag.mesh, ag.baseY);
         ag.mesh.position.y += (arrFloorY + Math.abs(arrSwing) * 0.045 - ag.mesh.position.y) * Math.min(1, dt * 18);
         if (ag.leftLeg) ag.leftLeg.rotation.x = arrSwing * 0.62;
@@ -6948,7 +6952,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             jRig.mop.root.visible = false;
             labelY = bodyFrame.labelY;
             if (bodyFrame.hitFloor) {
-              soundEngine.playBodyFallSound();
+              soundEngine.play("bodyFall", { at: jRig.root.position });
               spawnInteractionBurst(
                 jRig.root.position.x,
                 0.12,
@@ -6993,7 +6997,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             jRig.currentYaw = lerpAngle(jRig.currentYaw, jState.angle, Math.min(1, dt * 12));
             jRig.bodyPivot.rotation.set(isWalking ? 0.06 : 0, jRig.currentYaw, 0);
             jRig.bodyPivot.position.set(0, isWalking ? Math.abs(Math.sin(t * 14)) * 0.06 : 0, 0);
-            const stride = isWalking ? Math.sin(t * 14) * 0.6 : 0;
+            const stride = isWalking ? Math.sin(t * WALK_PACE) * 0.6 : 0;
+            if (isWalking && hasFootLanded(t, dt, WALK_PACE)) soundEngine.playStep(jRig.root.position);
             if (jRig.leftLeg) jRig.leftLeg.rotation.set(stride, 0, 0);
             if (jRig.rightLeg) jRig.rightLeg.rotation.set(-stride, 0, 0);
             if (jRig.leftKnee) jRig.leftKnee.rotation.set(Math.max(0, stride * 0.7), 0, 0);
@@ -7089,7 +7094,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         for (let i = 0; i < doorWorld.animatedDoors.length; i += 1) {
           const d = doorWorld.animatedDoors[i]!;
-          if (stepAnimatedDoubleDoor(d, doorActors, dt) && isInShadowBounds(d.cx, d.cz)) {
+          const wasAjar = Math.abs(d.currentAngle) > DOOR_AJAR_RAD;
+          const hasMoved = stepAnimatedDoubleDoor(d, doorActors, dt);
+          const isAjar = Math.abs(d.currentAngle) > DOOR_AJAR_RAD;
+          if (isAjar !== wasAjar) soundEngine.play(isAjar ? "doorOpen" : "doorClose", { at: { x: d.cx, z: d.cz } });
+          if (hasMoved && isInShadowBounds(d.cx, d.cz)) {
             shadowCasterMoved = true;
           }
         }

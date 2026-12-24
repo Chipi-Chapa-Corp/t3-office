@@ -240,6 +240,7 @@ export const EXTERIOR_WALK_MARGIN = 460;
 
 export const WORLD_SCALE = 0.04;
 const ROAD_OUTER_SIDEWALK_OFFSET_WORLD = 9.4 + 5.6 + 1.55;
+const ROAD_WITH_SIDEWALKS_WIDTH_WORLD = 1.55 + 5.6 + 1.55;
 
 function computeExteriorRoadFrameWorld(layout: OfficeLayout): {
   readonly qCX: number;
@@ -285,6 +286,17 @@ function computeExteriorRoadFrameWorld(layout: OfficeLayout): {
     outerHalfW: qW / 2 + ROAD_OUTER_SIDEWALK_OFFSET_WORLD,
     outerHalfD: qD / 2 + ROAD_OUTER_SIDEWALK_OFFSET_WORLD,
   };
+}
+
+export function getRoadRing(layout: OfficeLayout): { readonly outer: Rect; readonly inner: Rect } {
+  const { qCX, qCZ, outerHalfW, outerHalfD } = computeExteriorRoadFrameWorld(layout);
+  const insetBy = (inset: number): Rect => ({
+    x: (qCX - outerHalfW + inset) / WORLD_SCALE,
+    y: (qCZ - outerHalfD + inset) / WORLD_SCALE,
+    w: (2 * (outerHalfW - inset)) / WORLD_SCALE,
+    h: (2 * (outerHalfD - inset)) / WORLD_SCALE,
+  });
+  return { outer: insetBy(0), inner: insetBy(ROAD_WITH_SIDEWALKS_WIDTH_WORLD) };
 }
 
 export function getSkateparkBounds(layout: OfficeLayout): Rect {

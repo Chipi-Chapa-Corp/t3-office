@@ -40,6 +40,7 @@ import {
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
+  WORLD_SCALE,
   type AgentSpeaker,
   type AgentSpeechState,
   type AgentStandKind,
@@ -533,11 +534,19 @@ export function App() {
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
-    soundEngine.syncVinylState(
-      Boolean(playingJukebox),
-      playingJukebox ? (playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID) : null,
+    soundEngine.setJukebox(
+      playingJukebox
+        ? {
+            track: playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID,
+            at: { x: playingJukebox.x * WORLD_SCALE, z: playingJukebox.y * WORLD_SCALE },
+          }
+        : null,
     );
   }, [furniture, soundEngine]);
+
+  useEffect(() => {
+    soundEngine.setLayout(layout);
+  }, [layout, soundEngine]);
 
   useEffect(() => {
     const enterAs = (id: RoomIdentity) => {
@@ -1313,7 +1322,7 @@ export function App() {
 
   const handleTypingPulse = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.playUserTypeSound(1);
+    soundEngine.play("key");
     if (!typingActiveRef.current) {
       typingActiveRef.current = true;
       setIsSelfTyping(true);
