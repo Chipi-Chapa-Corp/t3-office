@@ -2,15 +2,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
-import { withBasePath } from "./appUrl.ts";
+import { publicAssetUrl } from "./appUrl.ts";
 import { loadFlapFont } from "./flapBoards3d.ts";
-
-declare const __ASSET_VERSION__: string | undefined;
-const ASSET_QUERY = typeof __ASSET_VERSION__ === "string" && __ASSET_VERSION__.length > 0 ? `?v=${__ASSET_VERSION__}` : "";
-
-export function getAssetVersionQuery(): string {
-  return ASSET_QUERY;
-}
 
 export type ModelKey =
   | "agent-claude"
@@ -474,7 +467,7 @@ export function loadModel(key: ModelKey): Promise<void> {
   if (existing) return existing;
 
   const task = loader
-    .loadAsync(withBasePath(`/models/${key}.glb${ASSET_QUERY}`))
+    .loadAsync(publicAssetUrl(`/models/${key}.glb`))
     .then((gltf) => {
       prototypeCache.set(key, configurePrototype(key, gltf.scene));
       loadedCount += 1;

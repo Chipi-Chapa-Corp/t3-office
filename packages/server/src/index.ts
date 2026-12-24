@@ -2646,7 +2646,7 @@ export async function startOfficeServer(
         const isImmutableAsset =
           (relPath.startsWith("assets/") &&
             (ext === ".js" || ext === ".css" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
-          ((relPath.startsWith("models/") || relPath.startsWith("textures/")) && url.searchParams.has("v"));
+          (/^(models|textures|sounds)\//.test(relPath) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
           : ext === ".html" || relPath === "build-manifest.json"

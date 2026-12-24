@@ -1,5 +1,5 @@
 import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
-import { withBasePath } from "./appUrl.ts";
+import { publicAssetUrl } from "./appUrl.ts";
 import { pageValue, setPageValue } from "./pageState.ts";
 import { ringShopBell } from "./shopBell.ts";
 
@@ -731,7 +731,7 @@ export class OfficeSoundEngine {
 
   #resolveSampleUrl(path: string): string {
     if (typeof window !== "undefined" && window.location) {
-      return withBasePath(path);
+      return publicAssetUrl(path);
     }
     return path;
   }

@@ -158,6 +158,24 @@ describe("T3 Office security lockdown & durability", () => {
     expect((await nativeFetch(`${base}/some/room`)).status).toBe(200);
   });
 
+  it("lets browsers keep versioned models, textures and sounds for good, and asks again for unversioned ones", async () => {
+    const staticWebDir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-web-"));
+    cleanups.push(() => fs.rmSync(staticWebDir, { recursive: true, force: true }));
+    const files = ["models/desk.glb", "textures/thumbs.webp", "sounds/vinyl/lofi.ogg"];
+    for (const file of files) {
+      fs.mkdirSync(path.dirname(path.join(staticWebDir, file)), { recursive: true });
+      fs.writeFileSync(path.join(staticWebDir, file), "bytes");
+    }
+    const office = await startOfficeServer({ port: 0, host: "127.0.0.1", staticWebDir });
+    cleanups.push(() => office.close());
+    const cachingOf = async (file: string) =>
+      (await nativeFetch(`http://127.0.0.1:${office.port}/${file}`)).headers.get("cache-control");
+    for (const file of files) {
+      expect(await cachingOf(`${file}?v=1`)).toBe("public, max-age=31536000, immutable");
+      expect(await cachingOf(file)).toBe("public, max-age=300");
+    }
+  });
+
   it("prevents T3 token SSRF theft in DirectT3Transport and survives malformed GET // requests", async () => {
     const transport = new DirectT3Transport("https://t3-owner.example.com", "super-secret-token");
     await expect(
