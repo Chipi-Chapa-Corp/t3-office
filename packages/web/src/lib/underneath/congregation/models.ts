@@ -25,6 +25,7 @@ function robe(a: Carver, lift: number): void {
 const CARVED = {
   floor_bay: () => {
     const a = new Carver(9301, 0.4);
+    a.box([HALL.halfWidth * 2, BAY, 0.1], [0, BAY / 2, -0.3], SOOT);
     for (let x = 0; x < 20; x += 1) for (let y = 0; y < 5; y += 1) a.box([2.97, BAY / 5 - 0.03, 0.2], [(x - 9.5) * 3, (y + 0.5) * (BAY / 5), -0.1 - a.random() * 0.012], a.random() < 0.35 ? FLAG_DARK : FLAG);
     return a;
   },
@@ -32,7 +33,7 @@ const CARVED = {
     const a = new Carver(9302, 0.6);
     const [width, foot] = [COLUMNS * NICHE_SIZE, 1.2];
     a.box([width, 0.4, foot], [0, 0.2, foot / 2], WALL);
-    a.box([width, 0.1, 31 - foot], [0, 0.42, foot + (31 - foot) / 2], NICHE);
+    a.box([width + 0.1, 0.1, 31], [0, 0.42, 15.5], NICHE);
     for (let row = 0; row <= ROWS; row += 1) a.box([width, 0.36, 0.07], [0, 0.2, foot + row * NICHE_SIZE], SHELF);
     for (let column = 0; column <= COLUMNS; column += 1) a.box([0.07, 0.34, ROWS * NICHE_SIZE], [(column - COLUMNS / 2) * NICHE_SIZE, 0.2, foot + (ROWS * NICHE_SIZE) / 2], SHELF);
     for (let row = 0; row < ROWS; row += 1) for (let column = 0; column < COLUMNS; column += 1) {
