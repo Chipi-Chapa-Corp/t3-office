@@ -87,7 +87,7 @@ export interface StageFrame {
   readonly hour: number;
   readonly gloom: Gloom;
   readonly isAway: boolean;
-  readonly eggs: (Pick<EggFrame, "you" | "others" | "flying"> & { readonly outside: Outside }) | null;
+  readonly eggs: (Pick<EggFrame, "you" | "others" | "flying" | "cars"> & { readonly outside: Outside }) | null;
   readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches"> | null;
 }
 

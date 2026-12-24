@@ -17,6 +17,11 @@ export interface Door {
   readonly rear: number;
 }
 
+export interface Gullwing {
+  readonly side: number;
+  readonly up: number;
+}
+
 export interface Helm {
   readonly ahead: number;
   readonly side: number;
@@ -53,6 +58,7 @@ export interface Model {
   readonly dials: readonly [speed: Dial, revs: Dial];
   readonly voice: Voice;
   readonly clockwork: Clockwork | null;
+  readonly gullwing: Gullwing | null;
 }
 
 export const DIAL_FROM = -2.2;
@@ -70,11 +76,11 @@ const RIDES: Posture = { verb: "Get in", ...HIGH_SEAT };
 const ASTRIDE = { back: 0.02, thigh: -1.38, shin: -0.12, arm: 0, elbow: -0.8 } as const;
 const PERCHED: Posture = { verb: "Climb on", ...HIGH_SEAT, back: -0.04, shin: -0.5, arm: 0.1 };
 
-function wheeled(wheels: Undercarriage, handling: Omit<Handling, "wheelBase" | "track" | "leansIn">, clockwork: Clockwork | null = null): Pick<Model, "wheels" | "handling" | "clockwork"> {
-  return { wheels, clockwork, handling: { ...handling, wheelBase: wheels.front.at - wheels.rear.at, track: Math.max(NARROWEST, wheels.front.track * 2), leansIn: wheels.front.track === 0 } };
+function wheeled(wheels: Undercarriage, handling: Omit<Handling, "wheelBase" | "track" | "leansIn">, clockwork: Clockwork | null = null): Pick<Model, "wheels" | "handling" | "clockwork" | "gullwing"> {
+  return { wheels, clockwork, gullwing: null, handling: { ...handling, wheelBase: wheels.front.at - wheels.rear.at, track: Math.max(NARROWEST, wheels.front.track * 2), leansIn: wheels.front.track === 0 } };
 }
 
-export type ModelName = "spider" | "riviera" | "woody" | "pickup" | "scooter" | "racer";
+export type ModelName = "spider" | "riviera" | "woody" | "pickup" | "scooter" | "racer" | "delorean";
 
 export const MODELS: Readonly<Record<ModelName, Model>> = {
   spider: {
@@ -184,6 +190,24 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: 0.2, side: -0.1, up: 0.84, tilt: DIAL_TILT, radius: 0.055 },
     ],
     voice: { idle: 700, redline: 5200, gears: [16], cylinders: 8, horn: [880, 1109] },
+  },
+  delorean: {
+    ...wheeled(
+      { style: "dish", radius: 0.32, width: 0.22, front: { at: 1.26, track: 0.75 }, rear: { at: -1.18, track: 0.75 } },
+      { halfWidth: 0.88, halfLength: 2.08, round: 0.16, push: 11, power: 145, topSpeed: 26, brakes: 15, grip: 1.5, softness: 0.9 },
+    ),
+    gullwing: { side: 0.42, up: 1.46 },
+    places: [
+      { ahead: -0.1, side: 0.36, hip: 0.34, door: 0, posture: { verb: "Drive", ...LOW_SEAT } },
+      { ahead: -0.1, side: -0.36, hip: 0.34, door: 1, posture: { verb: "Get in", ...LOW_SEAT, thigh: -1.98, shin: -0.72 } },
+    ],
+    doors: both(0.62, -0.42),
+    helm: { ahead: 0.16, side: 0.36, up: 0.68, tilt: -1.2, radius: 0.18, ...ROUND },
+    dials: [
+      { ahead: 0.6, side: 0.435, up: 0.815, tilt: DIAL_TILT, radius: 0.058 },
+      { ahead: 0.6, side: 0.29, up: 0.815, tilt: DIAL_TILT, radius: 0.058 },
+    ],
+    voice: { idle: 780, redline: 6200, gears: [8, 13.5, 19.5, 28], cylinders: 6, horn: [349, 440] },
   },
 };
 

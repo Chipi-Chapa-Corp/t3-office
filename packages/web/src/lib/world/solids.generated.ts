@@ -765,23 +765,6 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.425, halfW: 0.35, halfD: 0.025, round: 0, bottom: 0, top: 0.567 },
     { x: 0, z: -0.512, halfW: 0.375, halfD: 0.138, round: 0, bottom: 0, top: 0.925 },
   ],
-  delorean: [
-    { x: 0, z: 0, halfW: 0.95, halfD: 2.175, round: 0, bottom: 0, top: 0.56 },
-    { x: -0.3, z: 0.05, halfW: 1.3, halfD: 0.625, round: 0, bottom: 0, top: 0.56 },
-    { x: 0.038, z: 0.012, halfW: 0.988, halfD: 1.588, round: 0, bottom: 0, top: 0.56 },
-    { x: -0.45, z: 2.225, halfW: 0.125, halfD: 0.05, round: 0, bottom: 0, top: 0.56 },
-    { x: 0.45, z: 2.225, halfW: 0.125, halfD: 0.05, round: 0, bottom: 0, top: 0.56 },
-    { x: 0.075, z: -1.225, halfW: 1.025, halfD: 0.35, round: 0, bottom: 0, top: 0.56 },
-    { x: 0.05, z: 1.25, halfW: 1.05, halfD: 0.35, round: 0, bottom: 0, top: 0.56 },
-    { x: 0, z: 0.162, halfW: 0.75, halfD: 1.788, round: 0, bottom: 0, top: 0.764 },
-    { x: -0.275, z: 0.05, halfW: 1.15, halfD: 0.675, round: 0, bottom: 0, top: 0.764 },
-    { x: -0.45, z: 2.113, halfW: 0.15, halfD: 0.162, round: 0, bottom: 0, top: 0.764 },
-    { x: 0.45, z: 2.113, halfW: 0.15, halfD: 0.162, round: 0, bottom: 0, top: 0.764 },
-    { x: 0, z: -0.388, halfW: 0.925, halfD: 1.238, round: 0, bottom: 0, top: 0.764 },
-    { x: 0.975, z: 1.263, halfW: 0.1, halfD: 0.063, round: 0, bottom: 0, top: 0.764 },
-    { x: 0.1, z: -1.238, halfW: 0.975, halfD: 0.112, round: 0, bottom: 0, top: 0.764 },
-    { x: -0.187, z: 0.05, halfW: 0.938, halfD: 0.65, round: 0, bottom: 0, top: 1.08 },
-  ],
   doge_shrine: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.298, bottom: 0, top: 0.75 },
   ],
@@ -1655,6 +1638,8 @@ export const WORLD_SOLIDS = {
   skateboard: [
     { x: 0, z: -0.413, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 0.152 },
     { x: 0, z: 0.413, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 0.152 },
+  ],
+  skid_marks: [
   ],
   sleeve_acoustic_cider: [
     { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },

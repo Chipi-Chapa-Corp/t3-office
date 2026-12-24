@@ -1,5 +1,5 @@
 export const EGG_SPOTS = {
-  delorean: { reach: 3.1, up: 1.85 },
+  skid_marks: { reach: 1.7, up: 1.5 },
   tardis: { reach: 2.3, up: 3.1 },
   companion_cube: { reach: 2, up: 1.25 },
   dark_souls_bonfire: { reach: 2.3, up: 1.65 },

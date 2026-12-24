@@ -207,7 +207,7 @@ import type { Visitor } from "../lib/venues/livingVenue.ts";
 import { type Cover, Rainfall } from "../lib/weather/rainfall.ts";
 import { gazeInRain } from "../lib/weather/rainGaze.ts";
 import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
-import { type Banner, type Outside, UPRIGHT, type You } from "../lib/eggs/egg.ts";
+import { type Banner, type Car, type Outside, UPRIGHT, type You } from "../lib/eggs/egg.ts";
 import { EggOverlay } from "./EggOverlay.tsx";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
@@ -1312,6 +1312,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const { x, y, z } = rig.root.position;
     const air = skateparkAirRef.current;
     return { id: selfId!, name: avatarStore.get(selfId!)?.name ?? "", x, y, z, vx: pos.vx * WORLD_SCALE, vz: pos.vy * WORLD_SCALE, turn: pos.angle, isUp: air.airY > air.prevSurfaceY + 0.14, isSeated: pos.sittingOnId !== null, holding: thingStore.heldBy(selfId!)?.id ?? null };
+  };
+  const findCars = (): readonly Car[] => {
+    const motors = motoringRef.current?.motors;
+    return motors?.all.map((motor) => ({ id: motor.id, x: motor.pose.x, y: motor.pose.y, z: motor.pose.z, yaw: motor.pose.yaw, speed: motor.speed, isYours: motor === motors.driven })) ?? [];
   };
   const isAtMachine = (): boolean => isMachine(localPosRef.current?.sittingOnId ?? "");
   const nearestRival = ({ self }: HandsWorld, seat: TownSeat | null): number =>
@@ -7478,7 +7482,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           timeSec: now * 0.001,
           clockSec: epochSec,
           hour,
-          eggs: selfId ? { you: findYou(), others: findTravellers().filter(({ id, elsewhere }) => id !== selfId && !elsewhere).map(({ id, name, spot: { x, y, z } }) => ({ id, name, x, y, z })), flying: things.stage.airborne, outside: outsideEggs } : null,
+          eggs: selfId ? { you: findYou(), others: findTravellers().filter(({ id, elsewhere }) => id !== selfId && !elsewhere).map(({ id, name, spot: { x, y, z } }) => ({ id, name, x, y, z })), flying: things.stage.airborne, cars: findCars(), outside: outsideEggs } : null,
           venues: isSettled ? { visitors: findVisitors(), selfId: propsRef.current.selfId, sounds: soundEngine, benches: props.benchStore } : null,
         });
       }

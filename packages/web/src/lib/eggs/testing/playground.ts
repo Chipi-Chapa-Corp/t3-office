@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { Crowd } from "../../people/crowd.ts";
 import { createSkeleton } from "../../people/skeleton.ts";
 import type { Placement } from "../../world/plan.ts";
-import type { Egg, EggFrame, Flyer, Lot, Passer, Spot, Stage, You } from "../egg.ts";
+import type { Car, Egg, EggFrame, Flyer, Lot, Passer, Spot, Stage, You } from "../egg.ts";
 import { SoulPurse } from "../purse.ts";
 
 const DT = 1 / 60;
@@ -24,6 +24,7 @@ export class Playground {
   readonly you: { -readonly [Key in keyof You]: You[Key] } = { id: "me", name: "Me", x: 0, y: 0, z: 0, vx: 0, vz: 0, turn: 0, isUp: false, isSeated: false, holding: null };
   others: readonly Passer[] = [];
   flying: readonly Flyer[] = [];
+  cars: readonly Car[] = [];
   walls: (x: number, z: number) => boolean = () => false;
   air = { night: 0, rain: 0, clockMinute: 0 };
   clock = START;
@@ -130,6 +131,6 @@ export class Playground {
   }
 
   get #frame(): EggFrame {
-    return { dt: DT, clock: this.clock, ...this.air, eye: new THREE.Vector3(0, 10, 10), focus: new THREE.Vector3(this.you.x, 0, this.you.z), you: { ...this.you }, others: this.others, flying: this.flying };
+    return { dt: DT, clock: this.clock, ...this.air, eye: new THREE.Vector3(0, 10, 10), focus: new THREE.Vector3(this.you.x, 0, this.you.z), you: { ...this.you }, others: this.others, flying: this.flying, cars: this.cars };
   }
 }

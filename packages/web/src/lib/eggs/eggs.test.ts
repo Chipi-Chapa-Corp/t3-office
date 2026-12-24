@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { headingTo } from "./egg.ts";
+import { Chassis } from "../motoring/chassis.ts";
+import { TIME_MACHINE } from "../motoring/homes.ts";
+import { MODELS } from "../motoring/models.ts";
 import { Bonfire } from "./games/bonfire.ts";
 import { CodeTracker } from "./games/cheat.ts";
 import { Chocolates } from "./games/chocolates.ts";
@@ -19,7 +22,7 @@ import { Safe } from "./games/safe.ts";
 import { Saucer } from "./games/saucer.ts";
 import { School } from "./games/school.ts";
 import { Swamp } from "./games/swamp.ts";
-import { TimeMachine } from "./games/timeMachine.ts";
+import { JUMPS_AT, TimeMachine } from "./games/timeMachine.ts";
 import { Trooper } from "./games/trooper.ts";
 import { Urn } from "./games/urn.ts";
 import { ALL_STAR } from "./sounds.ts";
@@ -603,46 +606,98 @@ describe("the police box", () => {
 });
 
 describe("the time machine", () => {
-  const jump = () => {
+  const arrive = () => {
     const ground = new Playground([place("telescope", 40, 0)]);
-    const machine = ground.open(new TimeMachine(ground.stage, place("car"), ground.lot));
-    ground.stand(1, 0);
-    expect(ground.verbs).toEqual([]);
-    ground.you.holding = "apple:1";
-    ground.wait(0.1);
-    ground.press("Feed Mr. Fusion");
-    ground.choose(1);
-    return { ground, machine };
+    const machine = ground.open(new TimeMachine(ground.stage, place("skid_marks"), ground.lot));
+    const car = { id: TIME_MACHINE, x: 0, y: 0, z: 0, yaw: 0, speed: 0, isYours: false };
+    ground.cars = [car];
+    const drive = (speed: number, seconds: number) => {
+      Object.assign(car, { speed, isYours: true });
+      ground.you.isSeated = true;
+      ground.wait(seconds);
+      Object.assign(car, { speed: 0, isYours: false });
+      ground.you.isSeated = false;
+    };
+    return { ground, machine, car, drive };
+  };
+  const fuel = () => {
+    const all = arrive();
+    all.ground.stand(0, -2.8);
+    expect(all.ground.verbs).toEqual([]);
+    all.ground.you.holding = "apple:1";
+    all.ground.wait(0.1);
+    all.ground.press("Feed Mr. Fusion");
+    return all;
+  };
+  const leave = () => {
+    const all = fuel();
+    all.drive(JUMPS_AT + 0.5, 1);
+    return all;
   };
 
-  it("moves the hour, hides a book, and pays whoever is back in time with it", () => {
-    const { ground, machine } = jump();
-    expect(machine.bearing.hours).toBe(0.5);
+  it("needs both the fuel and the whole of 88 miles per hour, held for a moment", () => {
+    const { machine, drive } = arrive();
+    drive(JUMPS_AT + 1, 3);
+    expect(machine.bearing.hours).toBe(0);
+    const fuelled = fuel();
+    fuelled.drive(JUMPS_AT - 0.5, 5);
+    fuelled.drive(JUMPS_AT + 0.5, 0.3);
+    expect(fuelled.machine.bearing.hours).toBe(0);
+    fuelled.drive(JUMPS_AT + 0.5, 1);
+    expect(fuelled.machine.bearing.hours).toBeGreaterThan(0);
+  });
+
+  it("goes to the year the driver dialled, leaving fire that everybody sees", () => {
+    const { ground, machine, car } = fuel();
+    Object.assign(car, { speed: 5, isYours: true });
+    ground.wait(0.1);
+    ground.choose(3);
+    car.speed = JUMPS_AT + 1;
+    ground.wait(1);
+    expect(machine.hud?.title).toBe("1885");
+    expect(ground.notes.has("time-trail")).toBe(true);
+    const watcher = new Playground([]);
+    for (const [name, note] of ground.notes) watcher.notes.set(name, note);
+    watcher.clock = ground.clock;
+    watcher.open(new TimeMachine(watcher.stage, place("skid_marks"), watcher.lot));
+    expect(watcher.stage.root.children.some(({ visible }) => visible)).toBe(true);
+    watcher.wait(12);
+    expect(watcher.stage.root.children.some(({ visible }) => visible)).toBe(false);
+  });
+
+  it("hides a book, and pays whoever drives it home in time", () => {
+    const { ground, machine, drive } = leave();
     const book = ground.shown.get("almanac")!;
     ground.stand(book.x, book.z);
     ground.press("Take the almanac");
-    ground.stand(1, 0);
-    ground.press("Back to the future");
+    drive(JUMPS_AT + 0.5, 1);
     expect(machine.bearing.hours).toBe(0);
+    expect(ground.purse.souls).toBeGreaterThan(0);
     expect(Number(ground.kept.get("almanac-until"))).toBeGreaterThan(ground.clock);
   });
 
   it("erases who is late", () => {
-    const { ground, machine } = jump();
+    const { ground, machine } = leave();
     ground.stand(40, 0);
-    ground.wait(95);
+    ground.wait(140);
     expect(machine.bearing.head).toBeLessThan(0.6);
-    ground.wait(6);
+    ground.wait(12);
     expect(ground.said.at(-1)).toBe("ERASED FROM EXISTENCE");
     expect(ground.purse.souls).toBe(0);
   });
 
   it("takes lightning at four minutes past ten instead of rubbish", () => {
-    const ground = new Playground([place("telescope", 40, 0)]);
-    ground.open(new TimeMachine(ground.stage, place("car"), ground.lot));
+    const { ground } = arrive();
     ground.air.clockMinute = 22 * 60 + 4;
-    ground.stand(1, 0);
+    ground.stand(0, -2.8);
     expect(ground.verbs).toEqual(["Hook up the cable"]);
+  });
+
+  it("reaches that speed within one block of the town", () => {
+    const chassis = new Chassis(MODELS.delorean.handling, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
+    const road = { heightAt: () => 0, gripAt: () => 1, dragAt: () => 0, still: [], moving: [] };
+    while (chassis.body.vz < JUMPS_AT && chassis.body.z < 500) chassis.drive({ drive: 1, steer: 0, isHandbrakeOn: false }, road, 1 / 60);
+    expect(chassis.body.z).toBeLessThan(45);
   });
 });
 
