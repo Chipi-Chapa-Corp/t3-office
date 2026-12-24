@@ -13,7 +13,9 @@ export interface Opened<Plan> {
   readonly solids: Readonly<Record<string, readonly SolidShape[]>>;
 }
 
-export type OpenVenue = Opened<Venue>;
+export interface OpenVenue extends Omit<Opened<Venue>, "plan"> {
+  readonly venue: Venue;
+}
 
 async function fetchPack<Plan>(loadPlan: () => Promise<{ readonly default: Plan }>, url: string): Promise<VenuePack & { readonly plan: Plan }> {
   const [{ default: plan }, response] = await Promise.all([loadPlan(), fetch(url)]);
