@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { KIT_UNIT, MATTE_CODE } from "./kitBatch.ts";
+import { KIT_UNIT, MATTE_CODE, type PackedGeometry, packGeometry } from "./kitFormat.ts";
 
 export type Vec = readonly [number, number, number];
 
@@ -120,12 +120,12 @@ export class Sculptor {
     this.triangle(a, c, d);
   }
 
-  build(): THREE.BufferGeometry {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(Int16Array.from(this.#position, (v) => Math.round((v / KIT_UNIT) * 32767)), 4, true));
-    geometry.setAttribute("normal", new THREE.BufferAttribute(Int8Array.from(this.#normal, (v) => Math.round(v * 127)), 4, true));
-    geometry.setAttribute("tone", new THREE.BufferAttribute(Uint8Array.from(this.#tone, (v) => Math.round(v * 255)), 4, true));
-    geometry.setIndex(new THREE.BufferAttribute(this.#position.length / 4 < 65536 ? Uint16Array.from(this.#index) : Uint32Array.from(this.#index), 1));
-    return geometry;
+  build(): PackedGeometry {
+    return packGeometry(
+      Int16Array.from(this.#position, (v) => Math.round((v / KIT_UNIT) * 32767)),
+      Int8Array.from(this.#normal, (v) => Math.round(v * 127)),
+      Uint8Array.from(this.#tone, (v) => Math.round(v * 255)),
+      this.#index,
+    );
   }
 }
