@@ -4,6 +4,7 @@ import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
 import type { Kit } from "../kit.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
 import { DOOR_LEAVES, OVERHEAD_PROPS, SOFT_PROPS } from "../solids.ts";
+import { FAR } from "../vehicles/catalog.ts";
 
 const TREES: ReadonlySet<string> = new Set(["grand_oak", "oak_a", "oak_b", "maple", "cherry", "birch", "birch_gold", "poplar", "willow", "pine_a", "pine_b"]);
 const POTTED: ReadonlySet<string> = new Set(["window_plants", "flower_steps", "palm_pot", "till_counter", "cafe_table", "tea_table"]);
@@ -51,7 +52,7 @@ export function writeWorldSolids(kit: Kit): string {
   const rows = [...kit]
     .filter(([name]) => !name.includes("#") && !SOFT_PROPS.has(name) && !OVERHEAD_PROPS.has(name) && !DOOR_LEAVES.has(name))
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, geometry).map(describeShape).join("")}  ],\n`);
+    .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, kit.get(name + FAR) ?? geometry).map(describeShape).join("")}  ],\n`);
   return `import type { SolidShape } from "@t3-office/protocol";
 
 export const WORLD_SOLIDS = {

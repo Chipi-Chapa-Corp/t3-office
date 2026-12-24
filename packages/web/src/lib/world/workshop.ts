@@ -7,6 +7,7 @@ import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_DOOR_PROPS } from "./shopDoorProps.ts";
 import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
+import { carveFleet } from "./vehicles/fleetProps.ts";
 import { carveThings } from "../things/catalog.ts";
 
 function carve(recipes: Readonly<Record<string, () => Carver>>): [string, PackedGeometry][] {
@@ -25,6 +26,7 @@ export const WORKSHOPS = {
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],
   shops: () => carve({ ...SHOP_PROPS, ...SHOP_DOOR_PROPS }),
+  fleet: carveFleet,
 } as const;
 
 export type Workshop = keyof typeof WORKSHOPS;

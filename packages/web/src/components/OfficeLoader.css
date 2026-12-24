@@ -7,20 +7,9 @@
   justify-content: center;
   padding: 32px;
   background: var(--night);
-  opacity: 1;
-  transition:
-    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
   user-select: none;
   -webkit-user-select: none;
   overflow: hidden;
-}
-
-.office-loader.is-exiting {
-  opacity: 0;
-  transform: scale(1.03);
-  pointer-events: none;
 }
 
 .office-loader-fireflies {

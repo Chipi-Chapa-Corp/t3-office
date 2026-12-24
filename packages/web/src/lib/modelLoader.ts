@@ -509,7 +509,7 @@ function yieldIdleFrame(): Promise<void> {
   });
 }
 
-function startBackgroundFurniturePreload(): void {
+export function startBackgroundFurniturePreload(): void {
   if (backgroundFurnitureStarted) return;
   backgroundFurnitureStarted = true;
   void (async () => {
@@ -575,7 +575,6 @@ export function preloadOfficeModels(): Promise<void> {
     for (const cb of listeners) {
       cb();
     }
-    startBackgroundFurniturePreload();
   });
   return preloadPromise;
 }

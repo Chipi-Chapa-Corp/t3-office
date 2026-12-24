@@ -42,7 +42,6 @@ const HOUSES: Readonly<Record<HouseStyle, readonly Shell[]>> = {
   timber: [{ wall: "stucco", roof: "gable", colors: [0xeadfc6, 0xe3cfa6, 0xd9b48f], width: [5, 6.4], floors: [2, 3] }],
 };
 const PARADE: readonly HouseStyle[] = ["terrace", "painted", "boulevard", "canal", "loft", "timber", "terrace", "deco", "canal", "painted", "loft", "boulevard", "timber"];
-const CARS = [0xe9605a, 0x6fb3dc, 0xfff6e6, 0x58a89b, 0xf4b24a, 0x4d6aa3, 0xf5a3b4];
 const LAMP_GLOW = 0xffb765;
 
 export interface CityFrame {
@@ -95,15 +94,6 @@ interface Heading {
   readonly dz: number;
   readonly rotY: number;
 }
-
-export const VEHICLES = [
-  { asset: "tram", length: 12, speed: 6.6 },
-  { asset: "car_hatch", length: 3, speed: 9.4 },
-  { asset: "car_taxi", length: 3.4, speed: 10.4 },
-  { asset: "car_wagon", length: 3.4, speed: 8.8 },
-  { asset: "car_van", length: 3.6, speed: 8.2 },
-] as const;
-export { CARS as CAR_PAINTS };
 
 export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const { centerX, centerZ, halfW, halfD, skatepark, walkable, hallZ } = frame;

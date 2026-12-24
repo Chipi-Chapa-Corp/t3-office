@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { Draft } from "./draft.ts";
-import { grown, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
+import { grown, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
 import { blend, GLOW_CODE } from "./sculptor.ts";
 import { VoxelShade } from "./voxelShade.ts";
 
@@ -31,6 +31,11 @@ const sums: number[] = [];
 let slots = new Int32Array(1 << 14);
 let placedAs = new Int32Array(1 << 13);
 
+export interface Skin {
+  readonly color: number;
+  readonly code?: number;
+}
+
 export class Mesh {
   #spot = new Float64Array(768 * 3);
   #facing = new Float64Array(768 * 3);
@@ -53,7 +58,7 @@ export class Mesh {
     }
   }
 
-  add(draft: Draft, local: THREE.Matrix4, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, foot: number | undefined, code: number, smooth: number): void {
+  add(draft: Draft, local: THREE.Matrix4, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, foot: number | undefined, code: number, smooth: number, skins: readonly Skin[] | null): void {
     const { corners, ends, faceCount } = draft;
     const cornerCount = ends[faceCount - 1]!;
     this.#reserve(draft.hasNormals ? draft.pointCount : cornerCount, cornerCount * 3);
@@ -64,7 +69,7 @@ export class Mesh {
       for (let i = 0; i < cornerCount; i += 1) vertexAt[i] = base + corners[i]!;
     } else {
       this.#measureFaces(draft);
-      this.#pushSmoothed(draft, world, turn, color, code, Math.cos((smooth * Math.PI) / 180));
+      this.#pushSmoothed(draft, world, turn, color, code, Math.cos((smooth * Math.PI) / 180), skins);
       if (foot !== undefined) this.#fade(draft, local, base, vertexAt, foot, color);
     }
     const index = this.#index;
@@ -143,7 +148,7 @@ export class Mesh {
     }
   }
 
-  #pushSmoothed(draft: Draft, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, code: number, limit: number): void {
+  #pushSmoothed(draft: Draft, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, code: number, limit: number, skins: readonly Skin[] | null): void {
     const { corners, ends, faceCount, pointCount } = draft;
     for (let point = 0; point < pointCount; point += 1) firstTwin[point] = NONE;
     const base = this.#count;
@@ -152,6 +157,8 @@ export class Mesh {
       const ux = unit[face * 3]!;
       const uy = unit[face * 3 + 1]!;
       const uz = unit[face * 3 + 2]!;
+      const faceColor = skins ? skins[face]!.color : color;
+      const faceCode = skins ? (skins[face]!.code ?? MATTE_CODE) : code;
       for (let i = start; i < end; i += 1) {
         const point = corners[i]!;
         let [nx, ny, nz] = [0, 0, 0];
@@ -163,7 +170,7 @@ export class Mesh {
           nz += flat[other + 2]!;
         }
         let twin = firstTwin[point]!;
-        while (twin !== NONE && (sums[twin * 3] !== nx || sums[twin * 3 + 1] !== ny || sums[twin * 3 + 2] !== nz)) twin = nextTwin[twin]!;
+        while (twin !== NONE && (sums[twin * 3] !== nx || sums[twin * 3 + 1] !== ny || sums[twin * 3 + 2] !== nz || this.#paint[base + twin] !== faceColor || this.#code[base + twin] !== faceCode)) twin = nextTwin[twin]!;
         if (twin === NONE) {
           twin = this.#count - base;
           sums[twin * 3] = nx;
@@ -171,7 +178,7 @@ export class Mesh {
           sums[twin * 3 + 2] = nz;
           nextTwin[twin] = firstTwin[point]!;
           firstTwin[point] = twin;
-          this.#push(draft, point, sums, twin * 3, world, turn, color, code);
+          this.#push(draft, point, sums, twin * 3, world, turn, faceColor, faceCode);
         }
         vertexAt[i] = base + twin;
       }

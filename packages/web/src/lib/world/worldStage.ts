@@ -89,7 +89,7 @@ export class WorldStage {
     this.#camera = camera;
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
-    this.#sky = new Sky(renderer);
+    this.#sky = new Sky();
     this.#pass = new PaintPass(camera, this.#light, this.#sky);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
@@ -110,6 +110,14 @@ export class WorldStage {
     return this.#isKitSettled && this.#interior !== null;
   }
 
+  get paintMaterial(): THREE.Material {
+    return this.#pass.material;
+  }
+
+  openSky(): Promise<void> {
+    return this.#sky.open(this.#renderer);
+  }
+
   sync(frame: StageFrame): void {
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
@@ -120,6 +128,7 @@ export class WorldStage {
     }
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera);
+    frame.place.flow.draw(this.#camera.position);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;
@@ -155,6 +164,7 @@ export class WorldStage {
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
     this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
+    kitUniforms.uSunward.value.copy(this.#sunward);
     kitUniforms.uSkyTone.value.copy(background);
     surfaceUniforms.uWet.value = rain;
     for (const pass of this.#atmosphere.composer.passes) {
