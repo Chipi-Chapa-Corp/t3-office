@@ -1,18 +1,31 @@
 import * as THREE from "three";
-import { KIT_UNIT, MATTE_CODE, type PackedGeometry, packGeometry } from "./kitFormat.ts";
+import { Draft } from "./draft.ts";
+import { MATTE_CODE, type PackedGeometry } from "./kitFormat.ts";
+import { advanceOf, STROKES } from "./lettering.ts";
+import { Mesh } from "./mesh.ts";
 import { seeded } from "./random.ts";
 import { blend, GLOW_CODE, PAINT_CODE, type Vec } from "./sculptor.ts";
 
 const TAU = Math.PI * 2;
 const GLASS_CODE = 100;
 const GLASS_SHADES = 90;
-const GOLDEN = 2.399963;
-const OCCLUSION_RAYS = Array.from({ length: 14 }, (_, i): Vec => {
-  const flat = Math.sqrt((i + 0.5) / 14);
-  return [Math.cos(i * GOLDEN) * flat, Math.sin(i * GOLDEN) * flat, Math.sqrt(1 - flat * flat)];
-});
-const OCCLUSION_STEPS = 6;
-const GROUND_OCCLUSION = 0.65;
+const CREASE = 42;
+const UNTURNED: Vec = [0, 0, 0];
+const UNSTRETCHED: Vec = [1, 1, 1];
+const IN_PLACE = new THREE.Matrix4();
+const BALLS = [ballForm(6, 3), ballForm(9, 5), ballForm(14, 8)] as const;
+const BEVELLED = boxForm(true);
+const SHARP = boxForm(false);
+const circles = new Map<number, Float64Array>();
+
+const draft = new Draft();
+const local = new THREE.Matrix4();
+const world = new THREE.Matrix4();
+const facing = new THREE.Matrix3();
+const move = new THREE.Vector3();
+const spin = new THREE.Quaternion();
+const angles = new THREE.Euler();
+const size = new THREE.Vector3();
 
 export interface Finish {
   readonly foot?: number;
@@ -24,108 +37,105 @@ export interface Finish {
   readonly turn?: Vec;
 }
 
-interface Corner {
-  readonly point: THREE.Vector3;
-  readonly normal: THREE.Vector3;
-  readonly color: number;
-  readonly code: number;
+interface BoxForm {
+  readonly corners: readonly number[];
+  readonly ends: readonly number[];
 }
 
-const STROKES: Record<string, readonly (readonly (readonly [number, number])[])[]> = {
-  "3": [[[0, 0.92], [0.3, 1], [0.52, 0.86], [0.5, 0.62], [0.22, 0.53], [0.52, 0.42], [0.54, 0.14], [0.3, 0], [0, 0.1]]],
-  A: [[[0, 0], [0.3, 1], [0.6, 0]], [[0.12, 0.34], [0.48, 0.34]]],
-  C: [[[0.58, 0.84], [0.32, 1], [0.05, 0.8], [0, 0.5], [0.05, 0.2], [0.32, 0], [0.58, 0.16]]],
-  E: [[[0.5, 1], [0, 1], [0, 0], [0.5, 0]], [[0, 0.52], [0.42, 0.52]]],
-  F: [[[0.5, 1], [0, 1], [0, 0]], [[0, 0.52], [0.42, 0.52]]],
-  I: [[[0.1, 0], [0.1, 1]]],
-  O: [[[0.3, 1], [0.06, 0.82], [0, 0.5], [0.06, 0.18], [0.3, 0], [0.54, 0.18], [0.6, 0.5], [0.54, 0.82], [0.3, 1]]],
-  N: [[[0, 0], [0, 1], [0.56, 0], [0.56, 1]]],
-  P: [[[0, 0], [0, 1], [0.4, 1], [0.54, 0.86], [0.54, 0.64], [0.4, 0.48], [0, 0.48]]],
-  S: [[[0.54, 0.88], [0.3, 1], [0.04, 0.84], [0.08, 0.6], [0.46, 0.42], [0.54, 0.16], [0.28, 0], [0, 0.12]]],
-  T: [[[0, 1], [0.6, 1]], [[0.3, 1], [0.3, 0]]],
-};
-
-const LINEAR = Array.from({ length: 256 }, (_, channel) => {
-  const c = channel / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-});
-
-function toDisplay(value: number): number {
-  return Math.round((value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055) * 255);
+interface BallForm extends BoxForm {
+  readonly directions: Float64Array;
 }
 
-class VoxelShade {
-  readonly #cell: number;
-  readonly #from: readonly [number, number, number];
-  readonly #across: number;
-  readonly #layer: number;
-  readonly #filled: Uint8Array;
+function cornerPoint(corner: number, axis: number): number {
+  return corner * 3 + axis;
+}
 
-  constructor(corners: readonly Corner[], readonly reach: number) {
-    const cell = reach / OCCLUSION_STEPS;
-    this.#cell = cell;
-    const low = [Infinity, Infinity, Infinity];
-    const high = [-Infinity, -Infinity, -Infinity];
-    for (const { point } of corners) {
-      for (const [axis, value] of [point.x, point.y, point.z].entries()) {
-        low[axis] = Math.min(low[axis]!, value);
-        high[axis] = Math.max(high[axis]!, value);
+function boxForm(isBevelled: boolean): BoxForm {
+  const faces: number[][] = [];
+  for (let axis = 0; axis < 3; axis += 1) {
+    const b = 1 << ((axis + 1) % 3);
+    const c = 1 << ((axis + 2) % 3);
+    const ring = [0, b, b | c, c];
+    faces.push(ring.toReversed().map((corner) => cornerPoint(corner, axis)), ring.map((corner) => cornerPoint(corner | (1 << axis), axis)));
+  }
+  if (isBevelled) {
+    for (let axis = 0; axis < 3; axis += 1) {
+      const [b, c] = [(axis + 1) % 3, (axis + 2) % 3];
+      for (const s of [0, 1 << b, 1 << c, (1 << b) | (1 << c)]) {
+        const edge = [cornerPoint(s, b), cornerPoint(s | (1 << axis), b), cornerPoint(s | (1 << axis), c), cornerPoint(s, c)];
+        const isOutward = s === 0 || s === ((1 << b) | (1 << c));
+        faces.push(isOutward ? edge : edge.toReversed());
       }
     }
-    const from = low.map((value) => Math.floor(value / cell) - OCCLUSION_STEPS - 1) as [number, number, number];
-    const [w, d, h] = high.map((value, axis) => Math.floor(value / cell) + OCCLUSION_STEPS + 2 - from[axis]!) as [number, number, number];
-    this.#from = from;
-    this.#across = w;
-    this.#layer = w * d;
-    this.#filled = new Uint8Array(w * d * h);
-    for (let i = 0; i < corners.length; i += 3) {
-      const [p, q, r] = [corners[i]!.point, corners[i + 1]!.point, corners[i + 2]!.point];
-      const steps = Math.max(1, Math.ceil(p.distanceTo(q) / cell / 0.7));
-      const down = Math.max(1, Math.ceil(p.distanceTo(r) / cell / 0.7));
-      const [ux, uy, uz, vx, vy, vz] = [q.x - p.x, q.y - p.y, q.z - p.z, r.x - p.x, r.y - p.y, r.z - p.z];
-      for (let u = 0; u <= steps; u += 1) {
-        const s = u / steps;
-        const last = down * (1 - s);
-        for (let v = 0; v <= last; v += 1) {
-          const t = v / down;
-          this.#filled[this.#at(p.x + ux * s + vx * t, p.y + uy * s + vy * t, p.z + uz * s + vz * t)] = 1;
-        }
-      }
+    for (let corner = 0; corner < 8; corner += 1) {
+      const tip = [0, 1, 2].map((axis) => cornerPoint(corner, axis));
+      const isOutward = [0, 1, 2].filter((axis) => (corner >> axis) & 1).length % 2 === 1;
+      faces.push(isOutward ? tip : tip.toReversed());
     }
   }
+  return formOf(faces);
+}
 
-  #at(x: number, y: number, z: number): number {
-    const [x0, y0, z0] = this.#from;
-    const cell = this.#cell;
-    return (Math.floor(z / cell) - z0) * this.#layer + (Math.floor(y / cell) - y0) * this.#across + Math.floor(x / cell) - x0;
-  }
+function formOf(faces: readonly (readonly number[])[]): BoxForm {
+  let end = 0;
+  return { corners: faces.flat(), ends: faces.map((face) => (end += face.length)) };
+}
 
-  openness({ x, y, z }: THREE.Vector3, normal: THREE.Vector3): number {
-    const isSteep = Math.abs(normal.z) > 0.9;
-    let [rx, ry, rz] = isSteep ? [0, -normal.z, normal.y] : [-normal.y, normal.x, 0];
-    const length = Math.hypot(rx, ry, rz) || 1;
-    [rx, ry, rz] = [rx / length, ry / length, rz / length];
-    const [fx, fy, fz] = [normal.y * rz - normal.z * ry, normal.z * rx - normal.x * rz, normal.x * ry - normal.y * rx];
-    let hidden = 0;
-    for (const [i, j, k] of OCCLUSION_RAYS) {
-      const dx = rx * i + fx * j + normal.x * k;
-      const dy = ry * i + fy * j + normal.y * k;
-      const dz = rz * i + fz * j + normal.z * k;
-      for (let step = 1.6; step <= OCCLUSION_STEPS; step += 1) {
-        const t = step * this.#cell;
-        const height = z + dz * t;
-        if (height >= 0 && this.#filled[this.#at(x + dx * t, y + dy * t, height)] === 0) continue;
-        hidden += (1 - t / this.reach) * (height < 0 ? GROUND_OCCLUSION : 1);
-        break;
-      }
+function ballForm(sides: number, rows: number): BallForm {
+  const directions: number[] = [];
+  const rings = Array.from({ length: rows + 1 }, (_, row) => {
+    const angle = (row / rows - 0.5) * Math.PI;
+    const count = row === 0 || row === rows ? 1 : sides;
+    return Array.from({ length: count }, (__, i) => {
+      const turn = ((i + (row % 2) / 2) / sides) * TAU;
+      return directions.push(Math.cos(turn) * Math.cos(angle), Math.sin(turn) * Math.cos(angle), Math.sin(angle)) / 3 - 1;
+    });
+  });
+  const faces: number[][] = [];
+  for (let row = 1; row <= rows; row += 1) {
+    const [low, high] = [rings[row - 1]!, rings[row]!];
+    for (let i = 0; i < sides; i += 1) {
+      const j = (i + 1) % sides;
+      if (low.length === 1) faces.push([low[0]!, high[j]!, high[i]!]);
+      else if (high.length === 1) faces.push([low[i]!, low[j]!, high[0]!]);
+      else if (row % 2) faces.push([low[i]!, low[j]!, high[i]!], [low[j]!, high[j]!, high[i]!]);
+      else faces.push([low[i]!, low[j]!, high[j]!], [low[i]!, high[j]!, high[i]!]);
     }
-    return 1 - hidden / OCCLUSION_RAYS.length;
+  }
+  return { ...formOf(faces), directions: Float64Array.from(directions) };
+}
+
+function circleOf(sides: number): Float64Array {
+  const known = circles.get(sides);
+  if (known) return known;
+  const circle = Float64Array.from({ length: sides * 2 }, (_, i) => (i % 2 ? Math.sin : Math.cos)(((i >> 1) / sides) * TAU));
+  circles.set(sides, circle);
+  return circle;
+}
+
+function place(at: Vec, turn: Vec = UNTURNED, stretch: Vec = UNSTRETCHED): THREE.Matrix4 {
+  if (turn === UNTURNED && stretch === UNSTRETCHED) return local.makeTranslation(at[0], at[1], at[2]);
+  spin.setFromEuler(angles.set(turn[0], turn[1], turn[2], "ZYX"));
+  return local.compose(move.set(at[0], at[1], at[2]), spin, size.set(stretch[0], stretch[1], stretch[2]));
+}
+
+function trace({ corners, ends }: BoxForm): void {
+  for (let face = 0, i = 0; face < ends.length; face += 1) {
+    for (; i < ends[face]!; i += 1) draft.corner(corners[i]!);
+    draft.close();
+  }
+}
+
+function join(low: number, high: number, sides: number): void {
+  for (let i = 0; i < sides; i += 1) {
+    const j = i + 1 === sides ? 0 : i + 1;
+    draft.quad(low + i, low + j, high + j, high + i);
   }
 }
 
 export class Carver {
   readonly random: () => number;
-  readonly #corners: Corner[] = [];
+  readonly #mesh = new Mesh();
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
   #caster: Carver | null = null;
@@ -141,80 +151,76 @@ export class Carver {
     return this.#caster;
   }
 
-  at(move: Vec, turn: Vec, draw: () => void): void {
-    this.#stack.push(this.#stack.at(-1)!.clone().multiply(placed(move, turn)));
+  at(at: Vec, turn: Vec, draw: () => void): void {
+    this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn)));
     draw();
     this.#stack.pop();
   }
 
-  box(size: Vec, at: Vec, color: number, bevel = 0, finish: Finish & { readonly taper?: number } = {}): void {
-    const half = size.map((s) => s / 2) as [number, number, number];
-    const round = Math.min(bevel, Math.min(...size) * 0.49);
+  box(dimensions: Vec, at: Vec, color: number, bevel = 0, finish: Finish & { readonly taper?: number } = {}): void {
+    const x = dimensions[0] / 2;
+    const y = dimensions[1] / 2;
+    const z = dimensions[2] / 2;
+    const round = Math.min(bevel, Math.min(dimensions[0], dimensions[1], dimensions[2]) * 0.49);
     const taper = finish.taper ?? 1;
-    const points: Vec[] = [];
+    const slopeX = 2 * x * (1 - taper);
+    const slopeY = 2 * y * (1 - taper);
+    const rise = 2 * (dimensions[2] - 2 * round);
+    draft.clear(true);
     for (let corner = 0; corner < 8; corner += 1) {
-      for (let axis = 0; axis < 3; axis += 1) {
-        const p = half.map((h, k) => ((corner >> k) & 1 ? 1 : -1) * (k === axis ? h : h - round));
-        const narrow = p[2]! > 0 ? taper : 1;
-        points.push([p[0]! * narrow, p[1]! * narrow, p[2]!]);
-      }
+      const sx = corner & 1 ? 1 : -1;
+      const sy = corner & 2 ? 1 : -1;
+      const sz = corner & 4 ? 1 : -1;
+      const narrow = sz > 0 ? taper : 1;
+      const side = draft.point(sx * x * narrow, sy * (y - round) * narrow, sz * (z - round));
+      draft.point(sx * (x - round) * narrow, sy * y * narrow, sz * (z - round));
+      draft.point(sx * (x - round) * narrow, sy * (y - round) * narrow, sz * z);
+      draft.normal(side, sx * rise, 0, slopeX);
+      draft.normal(side + 1, 0, sy * rise, slopeY);
+      draft.normal(side + 2, 0, 0, sz);
     }
-    const id = (corner: number, axis: number) => corner * 3 + axis;
-    const faces: number[][] = [];
-    const owners: number[] = [];
-    for (let axis = 0; axis < 3; axis += 1) {
-      const b = 1 << ((axis + 1) % 3);
-      const c = 1 << ((axis + 2) % 3);
-      for (const s of [0, 1 << axis]) {
-        for (const corner of [s, s | b, s | b | c, s | c]) owners[id(corner, axis)] = faces.length;
-        faces.push([s, s | b, s | b | c, s | c].map((corner) => id(corner, axis)));
-      }
-    }
-    if (round > 0) {
-      for (let axis = 0; axis < 3; axis += 1) {
-        const [b, c] = [(axis + 1) % 3, (axis + 2) % 3];
-        for (const s of [0, 1 << b, 1 << c, (1 << b) | (1 << c)]) {
-          faces.push([id(s, b), id(s | (1 << axis), b), id(s | (1 << axis), c), id(s, c)]);
-        }
-      }
-      for (let corner = 0; corner < 8; corner += 1) faces.push([id(corner, 0), id(corner, 1), id(corner, 2)]);
-    }
-    const outward = faces.map((face) => {
-      const n = faceNormal(points, face);
-      const [x, y, z] = points[face[0]!]!;
-      if (n.x * x + n.y * y + n.z * z >= 0) return face;
-      return face.toReversed();
-    });
-    const normals = owners.map((owner) => faceNormal(points, outward[owner]!));
-    this.#emit(points, outward, placed(at, finish.turn), color, finish, normals);
+    trace(round > 0 ? BEVELLED : SHARP);
+    this.#emit(place(at, finish.turn), color, finish);
   }
 
   quad(width: number, height: number, at: Vec, color: number, finish: Finish = {}): void {
     const [x, z] = [width / 2, height / 2];
-    this.#emit([[-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z]], [[0, 1, 2, 3]], placed(at, finish.turn), color, finish);
+    draft.clear();
+    draft.point(-x, 0, -z);
+    draft.point(x, 0, -z);
+    draft.point(x, 0, z);
+    draft.point(-x, 0, z);
+    draft.quad(0, 1, 2, 3);
+    this.#emit(place(at, finish.turn), color, finish);
   }
 
   lathe(profile: readonly (readonly [number, number])[], at: Vec, color: number, sides: number, finish: Finish & { readonly stretch?: Vec } = {}): void {
-    const outline = profile.filter(([r, z], i) => i === 0 || Math.hypot(r - profile[i - 1]![0], z - profile[i - 1]![1]) > 1e-5);
-    const points: Vec[] = [];
-    const rings = outline.map(([r, z]) => {
-      const count = r < 1e-4 ? 1 : sides;
-      return Array.from({ length: count }, (_, i) => points.push([Math.cos((i / sides) * TAU) * r, Math.sin((i / sides) * TAU) * r, z]) - 1);
-    });
-    const faces: number[][] = [];
-    for (let k = 1; k < rings.length; k += 1) {
-      const [low, high] = [rings[k - 1]!, rings[k]!];
-      if (low.length === 1 && high.length === 1) continue;
-      for (let i = 0; i < sides; i += 1) {
-        const j = (i + 1) % sides;
-        if (low.length === 1) faces.push([low[0]!, high[j]!, high[i]!]);
-        else if (high.length === 1) faces.push([low[i]!, low[j]!, high[0]!]);
-        else faces.push([low[i]!, low[j]!, high[j]!, high[i]!]);
-      }
+    const circle = circleOf(sides);
+    draft.clear();
+    let below = -1;
+    let isBelowPole = false;
+    for (let k = 0; k < profile.length; k += 1) {
+      const [r, z] = profile[k]!;
+      if (k > 0 && Math.hypot(r - profile[k - 1]![0], z - profile[k - 1]![1]) <= 1e-5) continue;
+      const isPole = r < 1e-4;
+      const ring = draft.pointCount;
+      if (isPole) draft.point(r, 0, z);
+      else for (let i = 0; i < sides; i += 1) draft.point(circle[i * 2]! * r, circle[i * 2 + 1]! * r, z);
+      if (below < 0) {
+        if (!isPole) draft.fan(ring, sides, true);
+      } else if (isBelowPole !== isPole) {
+        for (let i = 0; i < sides; i += 1) {
+          const j = i + 1 === sides ? 0 : i + 1;
+          if (isBelowPole) draft.triangle(below, ring + j, ring + i);
+          else draft.triangle(below + i, below + j, ring);
+        }
+      } else if (!isPole) join(below, ring, sides);
+      below = ring;
+      isBelowPole = isPole;
     }
-    if (rings[0]!.length > 1) faces.push(rings[0]!.toReversed());
-    if (rings.at(-1)!.length > 1) faces.push(rings.at(-1)!);
-    this.#emitSolid(points, faces, placed(at, finish.turn, finish.stretch), color, finish);
+    if (!isBelowPole) draft.fan(below, sides, false);
+    draft.faceOutward();
+    this.#emit(place(at, finish.turn, finish.stretch), color, finish);
   }
 
   cylinder(radius: number, height: number, at: Vec, color: number, bevel = 0, sides = 16, finish: Finish = {}): void {
@@ -223,215 +229,134 @@ export class Carver {
   }
 
   ball(radius: number, at: Vec, color: number, detail: 1 | 2 | 3 = 2, finish: Finish & { readonly stretch?: Vec; readonly rough?: number } = {}): void {
-    const sides = [6, 9, 14][detail - 1]!;
-    const rows = [3, 5, 8][detail - 1]!;
+    const form = BALLS[detail - 1]!;
+    const { directions } = form;
     const wave = this.random() * 20;
-    const points: Vec[] = [];
-    const normals: THREE.Vector3[] = [];
-    const rings = Array.from({ length: rows + 1 }, (_, row) => {
-      const angle = (row / rows - 0.5) * Math.PI;
-      const count = row === 0 || row === rows ? 1 : sides;
-      return Array.from({ length: count }, (__, i) => {
-        const turn = ((i + (row % 2) / 2) / sides) * TAU;
-        const n = new THREE.Vector3(Math.cos(turn) * Math.cos(angle), Math.sin(turn) * Math.cos(angle), Math.sin(angle));
-        const r = radius * (1 + (finish.rough ?? 0) * Math.sin(n.x * 3 + wave) * Math.cos(n.y * 3 - wave + n.z * 2));
-        normals.push(n);
-        return points.push([n.x * r, n.y * r, n.z * r]) - 1;
-      });
-    });
-    const faces: number[][] = [];
-    for (let row = 1; row <= rows; row += 1) {
-      const [low, high] = [rings[row - 1]!, rings[row]!];
-      const lag = row % 2;
-      for (let i = 0; i < sides; i += 1) {
-        const j = (i + 1) % sides;
-        if (low.length === 1) faces.push([low[0]!, high[j]!, high[i]!]);
-        else if (high.length === 1) faces.push([low[i]!, low[j]!, high[0]!]);
-        else if (lag) faces.push([low[i]!, low[j]!, high[i]!], [low[j]!, high[j]!, high[i]!]);
-        else faces.push([low[i]!, low[j]!, high[j]!], [low[i]!, high[j]!, high[i]!]);
-      }
+    const rough = finish.rough ?? 0;
+    draft.clear(true);
+    for (let i = 0; i < directions.length; i += 3) {
+      const x = directions[i]!;
+      const y = directions[i + 1]!;
+      const z = directions[i + 2]!;
+      const r = rough === 0 ? radius : radius * (1 + rough * Math.sin(x * 3 + wave) * Math.cos(y * 3 - wave + z * 2));
+      draft.normal(draft.point(x * r, y * r, z * r), x, y, z);
     }
-    this.#emit(points, faces, placed(at, finish.turn, finish.stretch), color, finish, normals);
+    trace(form);
+    this.#emit(place(at, finish.turn, finish.stretch), color, finish);
   }
 
   tube(path: readonly Vec[], radius: number, color: number, sides = 8, finish: Finish & { readonly isClosed?: boolean } = {}): void {
-    const spine = path.map((p) => new THREE.Vector3(...p));
-    const count = spine.length;
-    const points: Vec[] = [];
-    const axis = new THREE.Vector3();
-    let right: THREE.Vector3 | null = null;
-    const rings = spine.map((p, i) => {
-      const next = finish.isClosed ? spine[(i + 1) % count]! : spine[Math.min(count - 1, i + 1)]!;
-      const last = finish.isClosed ? spine[(i + count - 1) % count]! : spine[Math.max(0, i - 1)]!;
-      axis.subVectors(next, last).normalize();
-      right = right ? right.clone().addScaledVector(axis, -right.dot(axis)) : new THREE.Vector3().crossVectors(axis, Math.abs(axis.z) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1));
-      right.normalize();
-      const front = new THREE.Vector3().crossVectors(axis, right);
-      return Array.from({ length: sides }, (_, k) => {
-        const spot = p.clone().addScaledVector(right!, Math.cos((k / sides) * TAU) * radius).addScaledVector(front, Math.sin((k / sides) * TAU) * radius);
-        return points.push([spot.x, spot.y, spot.z]) - 1;
-      });
-    });
-    const faces: number[][] = [];
-    for (let i = finish.isClosed ? 0 : 1; i < count; i += 1) {
-      const [low, high] = [rings[(i + count - 1) % count]!, rings[i]!];
-      for (let k = 0; k < sides; k += 1) faces.push([low[k]!, low[(k + 1) % sides]!, high[(k + 1) % sides]!, high[k]!]);
+    const count = path.length;
+    const circle = circleOf(sides);
+    const isClosed = finish.isClosed === true;
+    draft.clear();
+    let [rx, ry, rz] = [0, 0, 0];
+    for (let i = 0; i < count; i += 1) {
+      const p = path[i]!;
+      const next = path[isClosed ? (i + 1) % count : Math.min(count - 1, i + 1)]!;
+      const last = path[isClosed ? (i + count - 1) % count : Math.max(0, i - 1)]!;
+      let ax = next[0] - last[0];
+      let ay = next[1] - last[1];
+      let az = next[2] - last[2];
+      const length = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+      ax /= length;
+      ay /= length;
+      az /= length;
+      if (i > 0) {
+        const lean = rx * ax + ry * ay + rz * az;
+        rx -= ax * lean;
+        ry -= ay * lean;
+        rz -= az * lean;
+      } else if (Math.abs(az) > 0.99) [rx, ry, rz] = [0, az, -ay];
+      else [rx, ry, rz] = [ay, -ax, 0];
+      const across = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1;
+      rx /= across;
+      ry /= across;
+      rz /= across;
+      const fx = ay * rz - az * ry;
+      const fy = az * rx - ax * rz;
+      const fz = ax * ry - ay * rx;
+      for (let k = 0; k < sides; k += 1) {
+        const c = circle[k * 2]! * radius;
+        const s = circle[k * 2 + 1]! * radius;
+        draft.point(p[0] + rx * c + fx * s, p[1] + ry * c + fy * s, p[2] + rz * c + fz * s);
+      }
     }
-    if (!finish.isClosed) faces.push(rings[0]!.toReversed(), rings.at(-1)!);
-    this.#emitSolid(points, faces, new THREE.Matrix4(), color, { smooth: sides < 6 ? 95 : 70, ...finish });
+    for (let i = isClosed ? 0 : 1; i < count; i += 1) join(((i + count - 1) % count) * sides, i * sides, sides);
+    if (!isClosed) {
+      draft.fan(0, sides, true);
+      draft.fan((count - 1) * sides, sides, false);
+    }
+    draft.faceOutward();
+    this.#emit(IN_PLACE, color, finish, sides < 6 ? 95 : 70);
   }
 
-  ring(radius: number, thickness: number, at: Vec, color: number, segments: number, sides: number, turn: Vec = [0, 0, 0], arc = TAU): void {
+  ring(radius: number, thickness: number, at: Vec, color: number, segments: number, sides: number, turn: Vec = UNTURNED, arc = TAU): void {
     const isClosed = arc >= TAU;
     const path = Array.from({ length: isClosed ? segments : segments + 1 }, (_, i): Vec => [Math.cos((i / segments) * arc) * radius, Math.sin((i / segments) * arc) * radius, 0]);
     this.at(at, turn, () => this.tube(path, thickness, color, sides, { isClosed }));
   }
 
   skin(left: readonly Vec[], right: readonly Vec[], center: Vec, color: number): void {
-    const points = left.flatMap((p, i) => [p, right[i]!]);
-    const normals = points.map(([x, y, z]) => new THREE.Vector3(x - center[0], y - center[1], (z - center[2]) * 0.7).normalize());
-    const faces = left.slice(1).map((_, i) => [i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]);
-    this.#emit(points, faces, new THREE.Matrix4(), color, {}, normals);
+    draft.clear(true);
+    for (let i = 0; i < left.length; i += 1) {
+      for (const [x, y, z] of [left[i]!, right[i]!]) draft.normal(draft.point(x, y, z), x - center[0], y - center[1], (z - center[2]) * 0.7);
+      if (i > 0) draft.quad(i * 2 - 2, i * 2 - 1, i * 2 + 1, i * 2);
+    }
+    this.#emit(IN_PLACE, color, {});
   }
 
   leaf(length: number, width: number, at: Vec, turn: Vec, tip: number, base: number, sway: number): void {
     const rows = 4;
-    const points: Vec[] = [];
-    for (let i = 0; i <= rows; i += 1) {
-      const t = i / rows;
+    const edge = (row: number) => {
+      const t = row / rows;
       const w = width * Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.06)) ** 0.8 * 0.5;
       const drop = -0.3 * length * t * t;
-      points.push([-w, length * t, drop + 0.25 * w], [0, length * t, drop], [w, length * t, drop + 0.25 * w]);
-    }
+      draft.point(-w, length * t, drop + 0.25 * w);
+      draft.point(0, length * t, drop);
+      draft.point(w, length * t, drop + 0.25 * w);
+    };
     for (let i = 0; i < rows; i += 1) {
-      const strip = points.slice(i * 3, i * 3 + 6);
-      this.#emit(strip, [[0, 1, 4, 3], [1, 2, 5, 4]], placed(at, turn), blend(base, tip, (i + 1) / rows), { foot: blend(base, tip, i / rows), sway, smooth: 60 });
+      draft.clear();
+      edge(i);
+      edge(i + 1);
+      draft.quad(0, 1, 4, 3);
+      draft.quad(1, 2, 5, 4);
+      this.#emit(place(at, turn), blend(base, tip, (i + 1) / rows), { foot: blend(base, tip, i / rows), sway }, 60);
     }
   }
 
   write(text: string, size: number, at: Vec, color: number, turn: Vec, thickness: number, finish: Finish = {}): void {
-    const advance = (letter: string) => (letter === " " ? 0.4 : letter === "I" ? 0.42 : 0.84);
-    const total = [...text].reduce((sum, letter) => sum + advance(letter), 0) - 0.22;
+    const total = [...text].reduce((sum, letter) => sum + advanceOf(letter), 0) - 0.22;
     this.at(at, turn, () => {
       let from = -total / 2;
       for (const letter of text) {
         for (const stroke of STROKES[letter] ?? []) {
           this.tube(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]), thickness, color, 4, finish);
         }
-        from += advance(letter);
+        from += advanceOf(letter);
       }
     });
   }
 
-  #emitSolid(points: readonly Vec[], faces: readonly (readonly number[])[], matrix: THREE.Matrix4, color: number, finish: Finish): void {
-    let volume = 0;
-    for (const face of faces) {
-      const [ax, ay, az] = points[face[0]!]!;
-      for (let k = 2; k < face.length; k += 1) {
-        const [bx, by, bz] = points[face[k - 1]!]!;
-        const [cx, cy, cz] = points[face[k]!]!;
-        volume += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
-      }
-    }
-    this.#emit(points, volume < 0 ? faces.map((face) => face.toReversed()) : faces, matrix, color, finish);
+  #codeOf({ glow, paint, glass, sway }: Finish): number {
+    if (glow) return GLOW_CODE;
+    if (paint) return PAINT_CODE;
+    if (glass) return GLASS_CODE + Math.floor(this.random() * GLASS_SHADES);
+    return MATTE_CODE + (sway === undefined ? 0 : Math.round(Math.min(1, sway) * 15));
   }
 
-  #emit(points: readonly Vec[], faces: readonly (readonly number[])[], matrix: THREE.Matrix4, color: number, finish: Finish, normals?: readonly THREE.Vector3[]): void {
-    const world = this.#stack.at(-1)!.clone().multiply(matrix);
-    const turn = new THREE.Matrix3().getNormalMatrix(world);
-    const spots = points.map((p) => new THREE.Vector3(...p));
-    const heights = spots.map((spot) => spot.clone().applyMatrix4(matrix).z);
-    const low = Math.min(...heights);
-    const span = Math.max(1e-5, Math.max(...heights) - low);
-    const code = finish.glow
-      ? GLOW_CODE
-      : finish.paint
-        ? PAINT_CODE
-        : finish.glass
-          ? GLASS_CODE + Math.floor(this.random() * GLASS_SHADES)
-          : MATTE_CODE + Math.round(Math.min(1, finish.sway ?? 0) * 15);
-    const flat = faces.map((face) => faceNormal(points, face, false));
-    const around = new Map<number, number[]>();
-    if (!normals) {
-      faces.forEach((face, i) => {
-        for (const vertex of face) {
-          const near = around.get(vertex);
-          if (near) near.push(i);
-          else around.set(vertex, [i]);
-        }
-      });
-    }
-    const limit = Math.cos(((finish.smooth ?? 42) * Math.PI) / 180);
-    const units = flat.map((n) => n.clone().normalize());
-    faces.forEach((face, i) => {
-      const corners = face.map((vertex): Corner => {
-        const normal = new THREE.Vector3();
-        if (normals) normal.copy(normals[vertex]!);
-        else for (const other of around.get(vertex)!) if (units[other]!.dot(units[i]!) >= limit) normal.add(flat[other]!);
-        return {
-          point: spots[vertex]!.clone().applyMatrix4(world),
-          normal: normal.applyMatrix3(turn).normalize(),
-          color: finish.foot === undefined ? color : blend(finish.foot, color, (heights[vertex]! - low) / span),
-          code,
-        };
-      });
-      for (let k = 2; k < corners.length; k += 1) this.#corners.push(corners[0]!, corners[k - 1]!, corners[k]!);
-    });
+  #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE): void {
+    world.multiplyMatrices(this.#stack.at(-1)!, matrix);
+    facing.getNormalMatrix(world);
+    this.#mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease);
   }
 
   build(): PackedGeometry {
-    const corners = this.#corners;
-    const shade = this.#reach > 0 ? new VoxelShade(corners, this.#reach) : null;
-    const known = new Map<number, number>();
-    const next: number[] = [];
-    const finish: number[] = [];
-    const position: number[] = [];
-    const normal: number[] = [];
-    const tone: number[] = [];
-    const pack = (value: number, unit: number) => Math.round(value * unit);
-    const index = corners.map(({ point: p, normal: n, color, code }) => {
-      const [x, y, z] = [pack(p.x / KIT_UNIT, 32767), pack(p.z / KIT_UNIT, 32767), pack(-p.y / KIT_UNIT, 32767)];
-      const [nx, ny, nz] = [pack(n.x, 127), pack(n.z, 127), pack(-n.y, 127)];
-      const spot = ((x + 32768) * 65536 + y + 32768) * 65536 + z + 32768;
-      const facing = ((nx + 128) * 256 + ny + 128) * 256 + nz + 128;
-      const paint = color * 256 + code;
-      const first = known.get(spot) ?? -1;
-      for (let id = first; id >= 0; id = next[id]!) if (finish[id * 2] === facing && finish[id * 2 + 1] === paint) return id;
-      const light = shade && code !== GLOW_CODE ? 0.42 + 0.58 * Math.min(1, shade.openness(p, n) * 1.25) : 1;
-      const id = next.length;
-      known.set(spot, id);
-      next.push(first);
-      finish.push(facing, paint);
-      position.push(x, y, z, 0);
-      normal.push(nx, ny, nz, 0);
-      for (const shift of [16, 8, 0]) tone.push(toDisplay(LINEAR[(color >> shift) & 255]! * (shift === 0 ? light * 0.9 + 0.1 : light)));
-      tone.push(code);
-      return id;
-    });
-    return packGeometry(Int16Array.from(position), Int8Array.from(normal), Uint8Array.from(tone), index);
+    return this.#mesh.pack(this.#reach);
   }
 
   buildCaster(): PackedGeometry | null {
     return this.#caster && this.#caster.build();
   }
-}
-
-function placed(move: Vec, turn: Vec = [0, 0, 0], stretch: Vec = [1, 1, 1]): THREE.Matrix4 {
-  return new THREE.Matrix4().compose(
-    new THREE.Vector3(...move),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(turn[0], turn[1], turn[2], "ZYX")),
-    new THREE.Vector3(...stretch),
-  );
-}
-
-function faceNormal(points: readonly Vec[], face: readonly number[], isUnit = true): THREE.Vector3 {
-  const normal = new THREE.Vector3();
-  for (let i = 0; i < face.length; i += 1) {
-    const [ax, ay, az] = points[face[i]!]!;
-    const [bx, by, bz] = points[face[(i + 1) % face.length]!]!;
-    normal.x += (ay - by) * (az + bz);
-    normal.y += (az - bz) * (ax + bx);
-    normal.z += (ax - bx) * (ay + by);
-  }
-  return isUnit ? normal.normalize() : normal;
 }
