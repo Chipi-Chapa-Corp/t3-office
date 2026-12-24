@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { gripped } from "../poses.ts";
+import { clasp, gripped } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
 
@@ -12,7 +12,8 @@ const TAU = Math.PI * 2;
 const PAPERS = [0xf2603c, 0x3aa7a0, 0xf7c948, 0xf07fa5, 0x6d8fe0] as const;
 const STILL = new THREE.Matrix4();
 const AIMED: Vec = [0.5, 0, 0];
-const palm: Vec = [0, 0.07, -0.03];
+const HELD: Vec = [0, 0.07, 0];
+const palm = clasp(HELD, 0.04, [-0.8, 0, -0.6], [-0.6, 0, 0.8]);
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 const spent = { ...rest, motion: { ...AT_REST, step: 1 } };
 
@@ -39,7 +40,7 @@ export const popper: ThingSpec = {
     seconds: 1.2,
     isMeal: false,
     leftover: THROW_AWAY,
-    hold: { ...gripped([-0.12, 1.42, 0.42], AIMED, palm), hands: [palm, null], gaze: -0.25, view: gripped([-0.1, -0.12, 0.5], AIMED, palm) },
+    hold: { ...gripped([-0.12, 1.42, 0.42], AIMED, HELD), hands: [palm, null], gaze: -0.25, view: gripped([-0.1, -0.12, 0.5], AIMED, HELD) },
   },
   sound: (sounds, moment, loudness) => {
     if (moment !== "step") sounds.playBallKnock(loudness * 0.1);

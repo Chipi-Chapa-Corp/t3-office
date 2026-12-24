@@ -64,7 +64,7 @@ describe.each(Object.entries(KINDS).flatMap(([kind, spec]) => [false, true].flat
       heldAs(spec, isUsed)!.hands.forEach((grip, i) => {
         if (!grip) return;
         const hand = body.arms[i]!.hand.getWorldPosition(new THREE.Vector3());
-        expect(hand.distanceTo(new THREE.Vector3(...grip).applyMatrix4(matrix)), i === 0 ? "right hand" : "left hand").toBeLessThan(GRASPED);
+        expect(hand.distanceTo(new THREE.Vector3(...grip.at).applyMatrix4(matrix)), i === 0 ? "right hand" : "left hand").toBeLessThan(GRASPED);
       });
     });
   },
@@ -99,7 +99,7 @@ it("somebody else is seen bouncing the basketball on the floor while they walk, 
   const { matrix } = pose(1.5, 0);
   const grips = heldAs(KINDS.basketball!, false)!.hands;
   body.arms.forEach(({ hand }, i) => {
-    expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...grips[i]!).applyMatrix4(matrix))).toBeLessThan(GRASPED);
+    expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...grips[i]!.at).applyMatrix4(matrix))).toBeLessThan(GRASPED);
   });
   const before = bounces.length;
   pose(2, 0);
