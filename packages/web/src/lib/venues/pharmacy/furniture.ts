@@ -7,7 +7,7 @@ import { BENCH, CHEST, COIL, coilAt, KETTLE, RING, SHELF, WALL } from "./sizes.t
 import { slide } from "./slide.ts";
 
 const HALF = Math.PI / RING.segments;
-const PIPE = { steps: 50, hoops: 9 } as const;
+const PIPE = { steps: 100, hoops: 9 } as const;
 const CORD = 0xb08a5a;
 const LAVENDER = 0x9d86c9;
 const CUSHION = 0x3f6f62;
@@ -246,7 +246,7 @@ export const FURNITURE = {
     a.cylinder(0.0035, 0.15, [0, 0, -0.17], CORD, 0, 5);
     for (const z of [-0.176, -0.186, -0.196]) a.ring(0.021, 0.0055, [0, 0, z], blend(CORD, z < -0.19 ? INK : WHITE, 0.12), 12, 5);
     for (let i = 0; i < 8; i += 1) {
-      const [turn, lean, long] = [i * 2.4, 0.1 + (i % 4) * 0.12, 0.2 + (i % 3) * 0.035];
+      const [turn, lean, long] = [i * 2.4, 0.1 + (i % 4) * 0.075, 0.2 + (i % 3) * 0.035];
       const at = (share: number): Vec => [Math.cos(turn) * (0.012 + lean * 0.4 * share ** 1.4), Math.sin(turn) * (0.012 + lean * 0.4 * share ** 1.4), -0.15 - long * share];
       a.tube([[Math.cos(turn) * 0.02, Math.sin(turn) * 0.02, -0.135 - (i % 3) * 0.012], at(0.12), at(0.6), at(1)], 0.0032, blend(LEAVES[2], CORD, 0.25), 4);
       if (i % 3 === 0) {
