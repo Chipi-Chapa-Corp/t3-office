@@ -42,7 +42,7 @@ if (toRun.length > 0) {
   const traces = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-checks-"));
   const { status } = spawnSync(
     path.join(ROOT, "node_modules/.bin/vitest"),
-    ["run", "--reporter=default", `--reporter=${path.join(import.meta.dirname, "reporter.ts")}`, "--pool", options.pool, "--minWorkers", options.workers, "--maxWorkers", options.workers, ...toRun],
+    ["run", "--reporter=default", `--reporter=${path.join(import.meta.dirname, "reporter.ts")}`, "--pool", options.pool, "--maxWorkers", options.workers, ...toRun],
     { cwd: ROOT, stdio: "inherit", env: { ...process.env, CHECKS_TRACES: traces } },
   );
   process.exitCode = status ?? 1;
