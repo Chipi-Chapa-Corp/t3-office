@@ -46,7 +46,7 @@ export function layTownEasterEggs(town: TownPlan): void {
   town.put("change_my_mind_desk", x0 + 14.3, z1 - 3.4, 0);
   town.put("red_balloon_grate", x0 + 0.7, z1 - 7.2, Math.PI / 2);
   town.put("payphone", x0 + 16.2, z1 - 0.9, Math.PI);
-  town.put("payphone", x0 + 0.8, z0 + 14.2, Math.PI / 2);
+  town.put("payphone", x0 + 2.6, z0 + 13.2, Math.PI / 2);
 }
 
 export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
