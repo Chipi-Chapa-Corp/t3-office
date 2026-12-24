@@ -500,13 +500,15 @@ input[type="range"]:focus-visible {
 .world-tag-player,
 .world-tag-room,
 .world-tag-subagent {
-  transition: opacity 110ms ease;
+  transition: opacity 110ms ease, visibility 0s;
 }
 
 .world-label-layer:not(.alt-labels-visible) .world-tag-player,
 .world-label-layer:not(.alt-labels-visible) .world-tag-room,
 .world-label-layer:not(.alt-labels-visible) .world-tag-subagent {
   opacity: 0;
+  visibility: hidden;
+  transition: opacity 110ms ease, visibility 0s 110ms;
   pointer-events: none;
 }
 

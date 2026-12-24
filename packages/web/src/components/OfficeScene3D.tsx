@@ -89,7 +89,16 @@ import {
   stepDeskHop,
   takeChair,
 } from "../lib/agentRide3d.ts";
-import { type WalkPoint, findWalkRoute, getRouteLength, getWalkerLimbs, poseWalk, stepWalk } from "../lib/agentWalk3d.ts";
+import {
+  NO_DETOUR,
+  type WalkPoint,
+  type WalkSurroundings,
+  findWalkRoute,
+  getRouteLength,
+  getWalkerLimbs,
+  poseWalk,
+  stepWalk,
+} from "../lib/agentWalk3d.ts";
 import {
   BUS,
   type VehiclePose,
@@ -462,6 +471,7 @@ interface ActiveFurnitureFx {
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
 const SCENE_POINT_LIGHT_COUNT = 8;
 const BLURRED_RESOLUTION = 0.5;
+const ALT_LABEL_FADE_MS = 150;
 const PLAYER_COLLISION_RADIUS = 9;
 const PLAYER_SHADOW_GEO = new THREE.PlaneGeometry(1.18, 1.18);
 const PLAYER_PTT_RING_GEO = new THREE.RingGeometry(0.56, 0.68, 24);
@@ -538,6 +548,7 @@ const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
 const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
 const MAX_ARRIVAL_SPEED = 5.9;
 const UNHURRIED_ARRIVAL_SEC = 6;
+const AGENT_BODY_RADIUS = 9;
 const SCENE_VIEW_KEY = "scene-view";
 
 interface SceneView {
@@ -914,6 +925,7 @@ function createLabelElement(anchor: WorldLabelAnchor): HTMLDivElement {
 export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const labelLayerRef = useRef<HTMLDivElement | null>(null);
+  const altLabelsFollowUntilRef = useRef(0);
   const propsRef = useRef(props);
   propsRef.current = props;
   const { experiment } = props;
@@ -1371,6 +1383,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         waypointIdx: 0,
         exitedRoom: !isInRoomRect(room, mesh.position),
         yaw: mesh.rotation.y,
+        detour: NO_DETOUR,
         pace: 0,
         stride: 0,
       };
@@ -1602,6 +1615,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         enteredRoom: false,
         baseY: 0.04,
         yaw: Math.PI / 2,
+        detour: NO_DETOUR,
         speed: 4.4 + (i % 4) * 0.2,
         pace: 0,
         stride: 0,
@@ -2942,6 +2956,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const syncAltLabels = (visible: boolean) => {
       labelLayerRef.current?.classList.toggle("alt-labels-visible", visible);
+      altLabelsFollowUntilRef.current = visible ? Infinity : performance.now() + ALT_LABEL_FADE_MS;
     };
 
     const onAltKeyDown = (e: KeyboardEvent) => {
@@ -4346,6 +4361,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
+    const projectAltLabel = (el: HTMLDivElement, wx: number, wy: number, wz: number) => {
+      if (performance.now() < altLabelsFollowUntilRef.current) projectLabel(el, wx, wy, wz);
+    };
+
     const listeningAgents = new Map<string, { x: number; z: number }>();
     const listeningPlayers = new Map<string, { x: number; z: number }>();
     const speakerTargets = new Map<string, { x: number; z: number }>();
@@ -5230,6 +5249,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.lastErrorSmokeAt = now;
               spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
             }
+            if (worker?.hasSlammed) {
+              for (let i = 0; i < 6; i += 1) spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
+            }
           } else if (!speakerPos) {
             const glow = isWaiting ? 0.8 + nightFactor * 1.2 : 0.72 + nightFactor * 1.15;
             for (const mat of rig.monitorMaterials) {
@@ -5244,7 +5266,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         for (const anchor of world.labels) {
           const el = worldLabelElsRef.current.get(anchor.id);
           if (el) {
-            projectLabel(el, anchor.x, anchor.y, anchor.z);
+            const project = anchor.kind === "room" || anchor.kind === "subagent" ? projectAltLabel : projectLabel;
+            project(el, anchor.x, anchor.y, anchor.z);
           }
         }
       }
@@ -5973,7 +5996,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (labelEl) {
           labelEl.style.visibility = "";
           const labelY = 2.02 + seatOffset + vehicleLift + (activeTrickPose?.jumpY ?? 0);
-          projectLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
+          projectAltLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
         }
       }
 
@@ -6399,7 +6422,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       const depList = departingAgentsRef.current;
-      const walkers = [...depList, ...arrivingAgentsRef.current];
+      const people = [...playerRigsRef.current.values(), ...(janitorRigRef.current ? [janitorRigRef.current.rig] : [])];
+      const surroundings: WalkSurroundings = {
+        walkers: [...depList, ...arrivingAgentsRef.current],
+        people: people.map(({ root }) => root.position),
+        isFree: (worldX, worldZ) => {
+          const x = toLayoutX(worldX);
+          const y = toLayoutY(worldZ);
+          const free = resolveCircleCollisions(x, y, AGENT_BODY_RADIUS, collidersRef.current);
+          return free.x === x && free.y === y;
+        },
+      };
       let depWrite = 0;
       for (let i = 0; i < depList.length; i += 1) {
         const ag = depList[i]!;
@@ -6439,7 +6472,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           depList[depWrite++] = ag;
           continue;
         }
-        walkAloud(ag, kerb, walkers, dt);
+        walkAloud(ag, kerb, surroundings, dt);
         ag.exitedRoom ||= ag.waypointIdx > ag.doorWaypointIndex;
         poseWalk(ag, ag.exitedRoom ? getWalkerFloorY(ag.mesh, ag.baseY) : ag.baseY, dt);
         ag.mesh.updateMatrixWorld();
@@ -6668,7 +6701,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           continue;
         }
         if (ag.boarding.phase === "walking") {
-          const hasArrived = walkAloud(ag, ag.waypoints.at(-1)!, walkers, dt);
+          const hasArrived = walkAloud(ag, ag.waypoints.at(-1)!, surroundings, dt);
           ag.enteredRoom ||= ag.waypointIdx > ag.doorWaypointIndex;
           poseWalk(ag, ag.enteredRoom ? ag.baseY : getWalkerFloorY(ag.mesh, ag.baseY), dt);
           const rig = worldRef.current?.agentRigByZoneId.get(ag.zoneId);
@@ -6944,7 +6977,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                           ? "Уборщик · Идёт спать"
                           : "Уборщик · Обход";
           setPlayerLabelContent(jEntry.labelEl, phaseLabel, "#38bdf8", false);
-          projectLabel(
+          projectAltLabel(
             jEntry.labelEl,
             jRig.root.position.x,
             labelY,

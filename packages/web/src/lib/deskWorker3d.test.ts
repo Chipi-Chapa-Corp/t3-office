@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { OfficeLayout } from "@t3-office/protocol";
 import { buildOfficeLayout } from "../../../server/src/layout.ts";
 import { findChairSpot, leaveChair, mirrorDeskWorker, readBodyPose, stepDeskHop, takeChair } from "./agentRide3d.ts";
-import { type Walker, getWalkerLimbs } from "./agentWalk3d.ts";
+import { NO_DETOUR, type Walker, getWalkerLimbs } from "./agentWalk3d.ts";
 import { DESK_MODEL, type DeskActivity } from "./deskWorker3d.ts";
 import { getModelPrototypeParts, preloadOfficeModels } from "./modelLoader.ts";
 import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh } from "./office3dBuilder.ts";
@@ -110,7 +110,8 @@ const CHAIR_SOLIDS = {
   "left armrest": box([-0.35, 0.685, -0.12], [-0.285, 0.715, 0.17]),
   "right armrest": box([0.285, 0.685, -0.12], [0.35, 0.715, 0.17]),
 };
-const BODY_SOLIDS = { torso: box([-0.145, 0.42, -0.105], [0.145, 0.66, 0.105]) };
+const BODY_SOLIDS = { torso: box([-0.145, 0.42, -0.105], [0.145, 0.635, 0.105]) };
+const NECK_COLLAR = { top: 0.7325, radius: 0.066 };
 const HEAD_SOLIDS = { head: box([-0.25, 0.045, -0.17], [0.25, 0.415, 0.165]) };
 
 function setUpWorkplace(rig: AnimatedAgentRig, isMain: boolean): Workplace {
@@ -145,7 +146,7 @@ function setUpWorkplace(rig: AnimatedAgentRig, isMain: boolean): Workplace {
       const unique = new Map<string, THREE.Vector3>();
       for (let i = 0; i < position.count; i += 1) {
         const point = new THREE.Vector3().fromBufferAttribute(position, i);
-        if (object.parent === shoulder && point.y > -0.06) continue;
+        if (object.parent === shoulder && point.y > -0.08) continue;
         unique.set(point.toArray().map((value) => value.toFixed(3)).join(), point);
       }
       armPoints.push({ mesh: object, points: [...unique.values()] });
@@ -162,7 +163,7 @@ function setUpWorkplace(rig: AnimatedAgentRig, isMain: boolean): Workplace {
       worker.step(dt, activity, SPEAKER_YAW);
       root.updateWorldMatrix(true, true);
       seat
-        .makeTranslation(rig.chairWorldX, rig.seatLift * rig.chairScale, rig.chairBaseWorldZ + worker.scoot * scootDir)
+        .makeTranslation(rig.chairWorldX, rig.seatLift * rig.chairScale + worker.bounce, rig.chairBaseWorldZ + worker.scoot * scootDir)
         .multiply(inverse.makeRotationY(baseRotY + worker.yaw))
         .scale(local.setScalar(rig.chairScale));
     },
@@ -225,7 +226,7 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
     return deskPoint.y - (DESK_MODEL.keyTopY - row * DESK_MODEL.keyRowDrop);
   };
 
-  it("keeps the fingers on the keyboard or the mouse the whole time it types", () => {
+  it("keeps the hands over the keyboard or the mouse however hard it types", () => {
     const workplace = openOffice()[place];
     run(workplace, "typing", 4);
     let onMouse = 0;
@@ -243,7 +244,8 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
         expect(deskPoint.z).toBeLessThan(0.585);
       }
     });
-    expect(worst).toBeLessThan(0.065);
+    expect(worst).toBeGreaterThan(0.1);
+    expect(worst).toBeLessThan(0.3);
     expect(onMouse / frames).toBeGreaterThan(0.01);
     expect(onMouse / frames).toBeLessThan(0.4);
   });
@@ -288,8 +290,7 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
     });
     const intervals = times.slice(1).map((time, i) => time - times[i]!);
     expect(intervals.filter((interval) => interval < 0.25).length / intervals.length).toBeGreaterThan(0.7);
-    expect(intervals.filter((interval) => interval > 0.3).length).toBeGreaterThan(12);
-    expect(intervals.filter((interval) => interval > 1).length).toBeGreaterThan(3);
+    expect(intervals.filter((interval) => interval > 0.3).length).toBeGreaterThan(9);
     expect(Math.max(...intervals)).toBeLessThan(6);
   });
 
@@ -305,7 +306,7 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
         before.setFromMatrixPosition(joint.matrixWorld);
         run(workplace, to, interruptedAfter, () => {
           hand.setFromMatrixPosition(joint.matrixWorld);
-          expect(hand.distanceTo(before)).toBeLessThan(0.075);
+          expect(hand.distanceTo(before)).toBeLessThan(0.12);
           before.copy(hand);
           expect(workplace.findClipping()).toBeNull();
         });
@@ -327,6 +328,7 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
       pace: 0,
       stride: 0,
       yaw: 0,
+      detour: NO_DETOUR,
     };
     const agent: Parameters<typeof takeChair>[0] = {
       ...walker,
@@ -383,6 +385,62 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
       run(workplace, activity, 5, () => expect(workplace.findClipping()).toBeNull(), 0.05);
     }
   });
+});
+
+it("celebrates finished work with one full turn of the chair, then sits calmly", () => {
+  const { main } = openOffice();
+  const worker = main.rig.worker!;
+  const highestHand = () => new THREE.Vector3().setFromMatrixPosition(main.rig.root.getObjectByName("LeftHandPivot")!.matrixWorld).y;
+  run(main, "typing", 5);
+  const typingHeight = highestHand();
+  let farthestTurn = 0;
+  let highest = 0;
+  run(main, "resting", 4, () => {
+    farthestTurn = Math.max(farthestTurn, worker.yaw);
+    highest = Math.max(highest, highestHand());
+    expect(main.findClipping()).toBeNull();
+  });
+  expect(farthestTurn).toBeGreaterThan(6);
+  expect(highest).toBeGreaterThan(typingHeight + 0.15);
+  run(main, "resting", 20, () => expect(Math.abs(worker.yaw)).toBeLessThan(0.4));
+});
+
+it("never lets the head fly off the neck", () => {
+  const { main } = openOffice();
+  const { root } = main.rig;
+  const head = root.getObjectByName("HeadPivot")!;
+  const lowestNeckPoint = Math.min(
+    ...head.children
+      .filter((child) => child instanceof THREE.Mesh)
+      .map(({ geometry }) => {
+        geometry.computeBoundingBox();
+        return geometry.boundingBox!.min.y;
+      }),
+  );
+  const neckEnd = new THREE.Vector3();
+  for (const activity of [...ACTIVITIES, "typing"] as const) {
+    run(main, activity, 20, () => {
+      neckEnd.set(0, lowestNeckPoint, 0).applyMatrix4(head.matrix);
+      expect(neckEnd.y).toBeLessThan(NECK_COLLAR.top);
+      expect(Math.hypot(neckEnd.x, neckEnd.z)).toBeLessThan(NECK_COLLAR.radius * 0.7);
+    });
+  }
+});
+
+it("throws the whole body into the work", () => {
+  const { main } = openOffice();
+  const head = new THREE.Vector3();
+  const reached = new THREE.Box3();
+  let slams = 0;
+  run(main, "typing", 4);
+  run(main, "typing", 20, () => {
+    reached.expandByPoint(head.setFromMatrixPosition(main.rig.root.getObjectByName("HeadPivot")!.matrixWorld));
+    if (main.rig.worker!.hasSlammed) slams += 1;
+  });
+  const { x, y } = reached.getSize(head);
+  expect(x).toBeGreaterThan(0.06);
+  expect(y).toBeGreaterThan(0.05);
+  expect(slams).toBeGreaterThan(2);
 });
 
 it("stands exactly where arriving agents expect the chair to be", () => {

@@ -639,10 +639,11 @@ def build_stylized_robot(
     bm_add_beveled_box(hbm, (0.0, -0.145, 0.230), (0.455, 0.062, 0.352), bevel_width=0.034, segments=2, mat_index=1)
     for sx in (-1.0, 1.0):
         bm_add_beveled_box(hbm, (sx * 0.262, 0.015, 0.230), (0.064, 0.205, 0.205), bevel_width=0.020, segments=2, mat_index=1)
+    bm_add_cylinder(hbm, (0.0, 0.0, 0.0), radius=0.052, depth=0.12, segments=12, axis="Z", mat_index=2)
     finalize_mesh(
         "RobotHeadShell",
         hbm,
-        [white_mat, bezel_mat],
+        [white_mat, bezel_mat, slate_mat],
         parent=head_pivot,
         smooth=False,
         outline_mat=ink_mat,
