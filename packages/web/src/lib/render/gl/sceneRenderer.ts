@@ -396,7 +396,7 @@ export class SceneRenderer {
     root.traverse((object) => {
       if (!isDrawable(object)) return;
       if (object.layers.test(camera.layers)) {
-        for (const material of [object.material].flat().filter(isDrawn)) visit(object, material);
+        for (const material of [object.material].flat().filter(isDrawn)) if (!this.#isLeftOut(material)) visit(object, material);
       }
       if (object.castShadow && this.look === "full") this.#visitShadow(object, visit);
     });
@@ -541,8 +541,7 @@ export class SceneRenderer {
   }
 
   #enlistWith(object: Drawable, material: THREE.Material, group: THREE.GeometryGroup | null, groupOrder: number, depth: number): void {
-    if (this.look === "simple" && simpleLookOf(material).isHidden) return;
-    if (isDrawn(material)) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
+    if (isDrawn(material) && !this.#isLeftOut(material)) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
   }
 
   #depthOf(object: Drawable): number {
@@ -730,6 +729,10 @@ export class SceneRenderer {
       drawIndex!.setOne(draw);
       gl.drawElements(gl.TRIANGLES, counts[draw]!, indexType, starts[draw]!);
     }
+  }
+
+  #isLeftOut(material: THREE.Material): boolean {
+    return this.look === "simple" && simpleLookOf(material).isHidden === true;
   }
 
   #modeOf(object: Drawable): number {

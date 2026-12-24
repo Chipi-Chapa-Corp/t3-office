@@ -37,6 +37,8 @@ const LIGHTING = {
   },
 } as const;
 
+const UNUSED = /#include <(?:lights_physical_pars|lights_lambert_pars|iridescence|iridescence_pars|envmap_physical_pars|transmission_pars|shadowmap_pars|clearcoat_pars|bsdfs|lights_pars_begin)(?:_fragment)?>/g;
+
 function swapAll(source: string, swaps: NonNullable<SimpleLook["swaps"]>): string {
   return swaps.reduce((shader, [detailed, simple]) => {
     if (!shader.includes(detailed)) throw new Error(`The simple look does not know this shader: ${detailed.slice(0, 80)}`);
@@ -45,7 +47,7 @@ function swapAll(source: string, swaps: NonNullable<SimpleLook["swaps"]>): strin
 }
 
 export function simplify({ vertexShader, fragmentShader }: RawShader, material: THREE.Material): RawShader {
-  const shader = swapAll(fragmentShader, simpleLookOf(material).swaps ?? []);
+  const shader = swapAll(fragmentShader, simpleLookOf(material).swaps ?? []).replaceAll(UNUSED, "");
   const { from, to, result } = LIGHTING[material instanceof THREE.MeshLambertMaterial ? "lambert" : "physical"];
   const start = shader.search(from);
   const rest = shader.slice(start);
