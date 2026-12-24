@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
-import type { DoorActorProximity } from "../doorSwing.ts";
 import * as THREE from "three";
+import type { DoorActorProximity } from "../doorSwing.ts";
 import { GUITAR_MODELS, type GuitarKind, lengthOf } from "../guitar/models.ts";
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
@@ -108,7 +108,7 @@ describe("a shop", () => {
     });
     expect(boxes.length).toBeGreaterThan(15);
     for (const [i, { shop, id, box }] of boxes.entries()) {
-      const room = new THREE.Box3(new THREE.Vector3(-shop.halfWidth, 0, shop.back), new THREE.Vector3(shop.halfWidth, SHOP.ceiling - SHOP.floor, SHOP.front));
+      const room = new THREE.Box3(new THREE.Vector3(-shop.halfWidth, 0, shop.back), new THREE.Vector3(shop.halfWidth, SHOP.height - SHOP.floor, SHOP.front));
       expect(room.containsBox(box), id).toBe(true);
       const touching = boxes.slice(i + 1).filter((other) => other.shop === shop && other.box.intersectsBox(box));
       expect(touching.map((other) => `${id} in ${other.id}`)).toEqual([]);
