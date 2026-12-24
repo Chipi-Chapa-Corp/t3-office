@@ -1,5 +1,6 @@
 import { Check, Disc3, Footprints, Paintbrush, Pause, Play, Trash2 } from "lucide-react";
 import { SPRAY_PAINT_COLORS, VINYL_TRACKS, type VehicleKind, type VinylTrackId } from "@t3-office/protocol";
+import type { Ride } from "../lib/things/ownBoard.ts";
 import { ChoiceDialog } from "./ChoiceDialog.tsx";
 import "./FurnitureShop.css";
 
@@ -29,7 +30,7 @@ interface ShopProps<T> {
   readonly onClose: () => void;
 }
 
-export function RideShop({ vehicle, onEquip, onClose }: ShopProps<VehicleKind> & {
+export function RideShop({ vehicle, onEquip, onClose }: ShopProps<Ride> & {
   readonly vehicle: VehicleKind | null;
 }) {
   return (

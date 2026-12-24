@@ -63,6 +63,33 @@ describe("parseStatus", () => {
   });
 });
 
+describe("T3McpClient lists", () => {
+  const answerInPages =
+    (key: string, entries: readonly { readonly id: string }[]) =>
+    (_name: string, { cursor }: Record<string, unknown>) => {
+      const from = Number(cursor ?? 0);
+      const end = from + 2;
+      return { [key]: entries.slice(from, end), nextCursor: end < entries.length ? end : null };
+    };
+
+  it("lists the threads of every page and hangs subagents on parents from other pages", async () => {
+    const updatedAt = new Date().toISOString();
+    const thread = (id: string, parentThreadId?: string) => ({ id, title: id, projectId: "p", status: "running", updatedAt, parentThreadId });
+    const pages = answerInPages("threads", [thread("a"), thread("a-1", "a"), thread("b-1", "b"), thread("b"), thread("c")]);
+    const { transport } = createMockTransport(pages);
+    const threads = await new T3McpClient("host-1", transport).listThreads([]);
+    expect(threads.map(({ id, subagents }) => [id, subagents.map((s) => s.id)])).toEqual([["a", ["a-1"]], ["b", ["b-1"]], ["c", []]]);
+  });
+
+  it("lists the projects of every page without the archived ones", async () => {
+    const project = (id: string, archivedAt: string | null = null) => ({ id, title: id.toUpperCase(), archivedAt });
+    const pages = answerInPages("projects", [project("a"), project("old", "2026-11-02T01:13:47.481Z"), project("b"), project("c"), project("d")]);
+    const { transport } = createMockTransport(pages);
+    const projects = await new T3McpClient("host-1", transport).listProjects();
+    expect(projects.map(({ name }) => name)).toEqual(["A", "B", "C", "D"]);
+  });
+});
+
 describe("T3McpClient.listThreads", () => {
   it("passes settled: false and filters settled, archived, and stale subagents while sorting and capping at 12", async () => {
     const now = Date.now();

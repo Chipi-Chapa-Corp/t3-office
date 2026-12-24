@@ -1428,8 +1428,11 @@ export class HostRegistry {
 
   startPolling(intervalMs = 4000): void {
     if (this.#refreshTimer) return;
+    let isRefreshing = false;
     this.#refreshTimer = setInterval(() => {
-      void this.refreshAll();
+      if (isRefreshing) return;
+      isRefreshing = true;
+      void this.refreshAll().finally(() => (isRefreshing = false));
     }, intervalMs);
   }
 

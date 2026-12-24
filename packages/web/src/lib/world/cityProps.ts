@@ -1,4 +1,5 @@
 import { BOARD, RING } from "../things/hoop.ts";
+import { BALLOON_PROPS } from "./balloonProps.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
@@ -333,20 +334,6 @@ function windmill(): Carver {
   return a;
 }
 
-function balloon(): Carver {
-  const a = new Carver(64, 0);
-  const profile = [[0.45, -1.6], [1, -0.9], [1.75, 0.2], [1.95, 1.1], [1.7, 2.1], [0.95, 2.9], [0.05, 3.2]] as const;
-  const gores = 12;
-  for (let i = 0; i < gores; i += 1) {
-    const color = i % 2 ? cream : i % 4 ? navy : orange;
-    const [from, to] = [(i / gores) * TAU, ((i + 1) / gores) * TAU];
-    a.skin(profile.map(([r, z]): Vec => [Math.cos(from) * r, Math.sin(from) * r, z]), profile.map(([r, z]): Vec => [Math.cos(to) * r, Math.sin(to) * r, z]), [0, 0, 0.9], color);
-  }
-  a.box([0.7, 0.7, 0.55], [0, 0, -2.7], oak, 0.05);
-  for (const x of [-0.3, 0.3]) for (const y of [-0.3, 0.3]) a.tube([[x, y, -2.45], [x * 1.3, y * 1.3, -1.55]], 0.015, ink, 3);
-  return a;
-}
-
 function fence(): Carver {
   const a = new Carver(65);
   for (let i = 0; i < 3; i += 1) a.box([0.11, 0.11, 0.95], [-1 + i, 0, 0.47], white, 0.02);
@@ -388,7 +375,7 @@ export const CITY_PROPS: Record<string, () => Carver> = {
   blueprint_table: blueprintTable,
   barrier,
   windmill,
-  balloon,
+  ...BALLOON_PROPS,
   fence,
   hay,
 };

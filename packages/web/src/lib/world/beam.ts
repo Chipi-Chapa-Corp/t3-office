@@ -1,12 +1,12 @@
 import * as THREE from "three";
 
 const SLOTS = 4;
-const STRENGTH = 0.9;
 const REACH = 13;
 
 export interface Lamp {
   readonly at: THREE.Vector3;
   readonly ahead: THREE.Vector3;
+  readonly strength: number;
 }
 
 export const beamUniforms = {
@@ -36,7 +36,7 @@ export function shineLamps(lamps: readonly Lamp[], focus: THREE.Vector3): void {
   const nearest = lamps.toSorted((a, b) => a.at.distanceToSquared(focus) - b.at.distanceToSquared(focus));
   beamUniforms.uLamps.value.forEach((slot, i) => {
     const lamp = nearest[i];
-    slot.set(lamp?.at.x ?? 0, lamp?.at.y ?? 0, lamp?.at.z ?? 0, lamp ? STRENGTH : 0);
+    slot.set(lamp?.at.x ?? 0, lamp?.at.y ?? 0, lamp?.at.z ?? 0, lamp?.strength ?? 0);
     if (lamp) beamUniforms.uAhead.value[i]!.copy(lamp.ahead);
   });
 }

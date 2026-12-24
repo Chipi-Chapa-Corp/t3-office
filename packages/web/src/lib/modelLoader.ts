@@ -67,7 +67,7 @@ function registerPrototype(key: ModelKey, root: THREE.Group): void {
 }
 
 async function loadPack(pack: PackName): Promise<void> {
-  const response = await fetch(publicAssetUrl(`/models/${pack}.pack`));
+  const response = await fetch(publicAssetUrl(`/models/${pack}.bin`));
   if (!response.ok) throw new Error(`Model pack ${pack} answered ${response.status}`);
   const models = unpackModels(await response.arrayBuffer()) as Map<ModelKey, THREE.Group>;
   for (const [key, root] of models) registerPrototype(key, root);
