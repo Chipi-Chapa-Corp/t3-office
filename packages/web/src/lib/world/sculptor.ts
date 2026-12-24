@@ -3,7 +3,10 @@ import { grown, MATTE_CODE, type PackedGeometry, packIndex, TO_UNIT } from "./ki
 export type Vec = readonly [number, number, number];
 
 export const PAINT_CODE = 237;
+export const LACQUER_CODE = 230;
 export const GLOW_CODE = 215;
+export const CHROME_CODE = 205;
+export const LAMP_CODES = { parked: 210, brake: 211, left: 212, right: 213 } as const;
 
 export function mix(a: number, b: number, t: number): number {
   return a + (b - a) * t;

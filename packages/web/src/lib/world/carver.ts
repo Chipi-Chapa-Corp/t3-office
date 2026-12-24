@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Draft } from "./draft.ts";
 import { MATTE_CODE, type PackedGeometry } from "./kitFormat.ts";
 import { advanceOf, STROKES } from "./lettering.ts";
-import { Mesh } from "./mesh.ts";
+import { Mesh, type Skin } from "./mesh.ts";
 import { seeded } from "./random.ts";
 import { blend, GLOW_CODE, PAINT_CODE, type Vec } from "./sculptor.ts";
 
@@ -35,6 +35,7 @@ export interface Finish {
   readonly sway?: number;
   readonly smooth?: number;
   readonly turn?: Vec;
+  readonly code?: number;
 }
 
 interface BoxForm {
@@ -339,17 +340,36 @@ export class Carver {
     });
   }
 
-  #codeOf({ glow, paint, glass, sway }: Finish): number {
+  sheet(rows: readonly (readonly Vec[])[], inside: Vec, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
+    const across = rows[0]!.length;
+    const skins: Skin[] = [];
+    draft.clear();
+    for (const row of rows) for (const [x, y, z] of row) draft.point(x, y, z);
+    for (let row = 1; row < rows.length; row += 1) {
+      for (let column = 1; column < across; column += 1) {
+        const skin = skinOf(row - 1, column - 1);
+        if (!skin) continue;
+        const [low, high] = [(row - 1) * across + column, row * across + column];
+        draft.quad(low - 1, low, high, high - 1);
+        skins.push(skin);
+      }
+    }
+    draft.faceOutward(inside);
+    this.#emit(IN_PLACE, 0, {}, smooth, skins);
+  }
+
+  #codeOf({ glow, paint, glass, sway, code }: Finish): number {
     if (glow) return GLOW_CODE;
     if (paint) return PAINT_CODE;
     if (glass) return GLASS_CODE + Math.floor(this.random() * GLASS_SHADES);
+    if (code !== undefined) return code;
     return MATTE_CODE + (sway === undefined ? 0 : Math.round(Math.min(1, sway) * 15));
   }
 
-  #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE): void {
+  #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: readonly Skin[] | null = null): void {
     world.multiplyMatrices(this.#stack.at(-1)!, matrix);
     facing.getNormalMatrix(world);
-    this.#mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease);
+    this.#mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins);
   }
 
   build(): PackedGeometry {
