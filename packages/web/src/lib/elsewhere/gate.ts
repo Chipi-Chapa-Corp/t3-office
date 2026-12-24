@@ -79,6 +79,7 @@ export class ElsewhereGate {
     }
     const { elsewheres, churchyard } = this.#beyond;
     elsewheres.step(frame);
+    if (!isNear && !this.isAway) elsewheres.keepOnly([]);
     churchyard.step(headstone, you && isNear && !this.isAway ? { ...frame, you } : null);
   }
 

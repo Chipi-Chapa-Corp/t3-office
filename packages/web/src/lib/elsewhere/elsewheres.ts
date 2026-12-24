@@ -103,6 +103,14 @@ export class Elsewheres {
     if (!this.#kit) void orderKit().then((kit) => (this.#kit = kit));
   }
 
+  keepOnly(names: readonly string[]): void {
+    for (const [name, delivery] of this.#packages) {
+      if (names.includes(name)) continue;
+      delivery.dispose();
+      this.#packages.delete(name);
+    }
+  }
+
   enter(place: string, copy: string, arrival: string): void {
     this.prepare(place);
     this.#journey ??= { to: { place, copy }, arrival };
@@ -136,8 +144,7 @@ export class Elsewheres {
   dispose(): void {
     this.#quiet.keep(false);
     this.#raze();
-    for (const delivery of this.#packages.values()) delivery.dispose();
-    this.#packages.clear();
+    this.keepOnly([]);
     this.#kit = null;
   }
 
@@ -145,6 +152,7 @@ export class Elsewheres {
     if (!to) {
       this.#journey = null;
       this.#raze();
+      this.keepOnly([]);
       this.#store.leave();
       this.#traveller.comeBack();
       return;
@@ -177,6 +185,7 @@ export class Elsewheres {
     });
     this.#raised = { ...where, brief, living };
     this.root.add(living.root);
+    this.keepOnly([where.place, ...opened.plan.next]);
     for (const next of opened.plan.next) this.prepare(next);
     if (this.#arrival !== null) this.#put(living, living.arrival(this.#arrival));
     this.#arrival = null;
