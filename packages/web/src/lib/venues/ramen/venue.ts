@@ -24,11 +24,11 @@ const KEEPER = [0, 0, -(TO_COUNTER + 1.39)] as const;
 const SHELVED = POTTERY.map((tint, i) => ({ across: -0.42 + i * 0.36, tint, tall: 2 + ((i * 2) % 3) }));
 const CONDIMENTS = [
   { asset: "condiment_tray", aside: 0, up: 0 },
-  { asset: "chopstick_jar", aside: -0.12, up: 0.014 },
-  { asset: "sauce_bottle", aside: -0.045, up: 0.014, tint: 0x3a1a10 },
-  { asset: "sauce_bottle", aside: 0.02, up: 0.014, tint: 0xe9dcc0 },
+  { asset: "chopstick_jar", aside: -0.13, up: 0.014 },
+  { asset: "sauce_bottle", aside: -0.057, up: 0.014, tint: 0x3a1a10 },
+  { asset: "sauce_bottle", aside: 0.01, up: 0.014, tint: 0xe9dcc0 },
   { asset: "chili_pot", aside: 0.082, up: 0.014 },
-  { asset: "pepper_shaker", aside: 0.143, up: 0.014 },
+  { asset: "pepper_shaker", aside: 0.145, up: 0.014 },
 ] as const;
 const DISHES_OF_THE_DAY = ["tablet_bowl", "tablet_egg", "tablet_swirl"] as const;
 const PLANKS = [0xdcb784, 0xe9cfa0, 0xd2a870, 0xe2c08e] as const;

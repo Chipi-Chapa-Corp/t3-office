@@ -5,6 +5,7 @@ export type Handling = "round the body" | "at the side" | "like a staff" | "by t
 
 export const CLOSES_AROUND = 0.075;
 const THIN = 0.06;
+const SMALLER_THAN_A_FIST = 0.075;
 const FLAT = 0.1;
 const TALL_ENOUGH = 0.15;
 const ONE_HAND = 0.45;
@@ -23,7 +24,7 @@ export function gripHeights(kind: GoodKind, [, h]: Vec): readonly number[] {
 export function handlingOf([w, h, d]: Vec, half: Vec): Handling {
   if (h > STAFF.from && Math.max(half[0], half[2]) < CLOSES_AROUND) return "like a staff";
   if (d > LANKY * Math.max(w, h) && Math.max(half[0], half[1]) < CLOSES_AROUND && d > THIN * 2) return "by the shaft";
-  if (h < THIN && d < ONE_HAND) return "on the palm";
+  if ((h < THIN && d < ONE_HAND) || Math.max(w, h, d) < SMALLER_THAN_A_FIST) return "on the palm";
   if (w < FLAT && h > TALL_ENOUGH && half[2] > CLOSES_AROUND && h < ONE_HAND && d < ONE_HAND) return "by the edge";
   if (half[0] < CLOSES_AROUND && w < WIDE_ABOVE_THE_HAND && h < STAFF.from && d < ONE_HAND) return half[2] < CLOSES_AROUND && d < WIDE_ABOVE_THE_HAND ? "round the body" : "at the side";
   return "with both hands";
