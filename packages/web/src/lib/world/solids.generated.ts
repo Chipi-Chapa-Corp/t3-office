@@ -227,7 +227,7 @@ export const WORLD_SOLIDS = {
     { x: -0.712, z: 0.037, halfW: 0.012, halfD: 0.012, round: 0, bottom: 1.601, top: 2.259 },
   ],
   bollard: [
-    { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.903 },
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.892 },
   ],
   book: [
   ],
@@ -1071,7 +1071,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.825, halfD: 0.25, round: 0, bottom: 0, top: 0.429 },
   ],
   mailbox: [
-    { x: 0, z: 0, halfW: 0.25, halfD: 0.225, round: 0, bottom: 0, top: 0.97 },
+    { x: 0, z: 0.013, halfW: 0.25, halfD: 0.238, round: 0, bottom: 0, top: 0.965 },
   ],
   maple: [
     { x: 0.004, z: 0.005, halfW: 0, halfD: 0, round: 0.218, bottom: 0, top: 1.9 },
