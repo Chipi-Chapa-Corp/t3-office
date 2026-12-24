@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { PAPER } from "../thingSounds.ts";
 
 const NOSE = 0.44;
 const TAIL = -0.56;
@@ -43,7 +44,7 @@ export const kite: ThingSpec = {
     burnsOut: false,
     hold: () => ({ at: [-0.1, 1.28, 0.36], turn: [-0.5, 0, 0], hands: [onTheReel(-1), onTheReel(1)], gaze: -0.42, view: { at: [0, -0.36, 0.55], turn: [-0.3, 0, 0] } }),
   },
-  sound: (sounds, _moment, loudness) => sounds.playPaper(loudness),
+  sound: (sounds, _moment, loudness) => sounds.play(PAPER, loudness),
 };
 
 function drawSail(a: Carver): void {

@@ -1,5 +1,7 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
+import { standing } from "./pieces/books.ts";
+import { cushion } from "./pieces/seats.ts";
 import { blend, type Vec } from "./sculptor.ts";
 
 const { cream, plaster, navy, ink, amber, orange, oak, walnut, teal, mint, red, slate, white, warm, pink } = PAINT;
@@ -16,7 +18,7 @@ function books(a: Carver, x0: number, x1: number, y: number, z: number, height: 
       continue;
     }
     const k = (0.68 + a.random() * 0.32) * height;
-    a.good("book", () => a.box([t - 0.006, depth, k], [x + t / 2, y, z + k / 2], SPINES[Math.floor(a.random() * SPINES.length)]!));
+    standing(a, [t - 0.006, depth, k], [x + t / 2, y, z + k / 2], SPINES[Math.floor(a.random() * SPINES.length)]!);
     x += t;
   }
 }
@@ -114,8 +116,8 @@ function benchSeat(): Carver {
     a.box([0.1, 0.03, 0.03], [-0.49 + i * 0.49, -0.27, 0.23], ink);
   }
   a.box([1.46, 0.48, 0.13], [0, 0, 0.41], navy, 0.05);
-  a.good("cushion", () => a.box([0.4, 0.15, 0.36], [-0.5, 0.12, 0.62], amber, 0.06, { turn: [-0.3, 0.1, 0.1] }), [-0.3, 0.1, 0.1]);
-  a.good("cushion", () => a.box([0.36, 0.15, 0.32], [0.45, 0.12, 0.6], cream, 0.06, { turn: [-0.3, -0.1, -0.1] }), [-0.3, -0.1, -0.1]);
+  cushion(a, [0.4, 0.15, 0.36], [-0.5, 0.12, 0.62], amber, [-0.3, 0.1, 0.1], 0.06);
+  cushion(a, [0.36, 0.15, 0.32], [0.45, 0.12, 0.6], cream, [-0.3, -0.1, -0.1], 0.06);
   return a;
 }
 
