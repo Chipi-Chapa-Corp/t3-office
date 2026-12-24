@@ -61,6 +61,11 @@ export interface Finish {
   readonly code?: number;
 }
 
+export interface Patch {
+  readonly corners: readonly number[];
+  readonly skin: Skin;
+}
+
 interface Noted {
   readonly kind: GoodKind;
   readonly start: number;
@@ -435,20 +440,26 @@ export class Carver {
 
   sheet(rows: readonly (readonly Vec[])[], inside: Vec | null, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
     const across = rows[0]!.length;
-    const skins: Skin[] = [];
+    const patches = rows.slice(1).flatMap((_, row) =>
+      Array.from({ length: across - 1 }, (__, column): Patch[] => {
+        const skin = skinOf(row, column);
+        const low = row * across + column;
+        return skin ? [{ corners: [low, low + 1, low + across + 1, low + across], skin }] : [];
+      }).flat(),
+    );
+    this.patchwork(rows.flat(), patches, inside, smooth);
+  }
+
+  patchwork(points: readonly Vec[], patches: readonly Patch[], inside: Vec | null, smooth = CREASE, dyes: readonly number[] | null = null): void {
     draft.clear();
-    for (const row of rows) for (const [x, y, z] of row) draft.point(x, y, z);
-    for (let row = 1; row < rows.length; row += 1) {
-      for (let column = 1; column < across; column += 1) {
-        const skin = skinOf(row - 1, column - 1);
-        if (!skin) continue;
-        const [low, high] = [(row - 1) * across + column, row * across + column];
-        draft.quad(low - 1, low, high, high - 1);
-        skins.push(skin);
-      }
+    draft.dyes = dyes;
+    for (const [x, y, z] of points) draft.point(x, y, z);
+    for (const { corners } of patches) {
+      for (const corner of corners) draft.corner(corner);
+      draft.close();
     }
     if (inside) draft.faceOutward(inside);
-    this.#emit(IN_PLACE, 0, {}, smooth, skins);
+    this.#emit(IN_PLACE, 0, {}, smooth, patches.map(({ skin }) => skin));
   }
 
   #codeOf({ glow, paint, glass, sway, code }: Finish): number {

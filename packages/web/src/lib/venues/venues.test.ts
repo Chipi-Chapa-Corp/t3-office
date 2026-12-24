@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
 import { BenchStore } from "../benchStore.ts";
-import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
@@ -16,9 +15,10 @@ import type { ThingStage } from "../things/thingStage.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { collideSpaces } from "../world/halls.ts";
 import { Kit } from "../world/kitMesh.ts";
-import { Neighbourhood } from "../world/neighbourhood.ts";
+import type { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Stance, toWorldSpot } from "../world/plan.ts";
 import type { Shop } from "../world/shopPlan.ts";
+import { drawTown, walkInto } from "../world/testing/openTown.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
 import { HALL_WALLS } from "./hallWalls.ts";
 import { VENUES, type VenueFront } from "./index.ts";
@@ -42,7 +42,8 @@ let place: Neighbourhood;
 beforeAll(async () => {
   stubBrowser();
   const layout = createMap(3, 3);
-  place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  place = drawTown(layout);
+  await walkInto(place, place.quarters[0]!);
   for (const { name } of VENUES) {
     const { MODELS } = await modelsOf[`./${name}/models.ts`]!();
     const shaded = vi.spyOn(VoxelShade.prototype, "openness");
@@ -57,7 +58,7 @@ afterAll(() => {
 const openPack = (name: string) => openVenue(packs.get(name)!.bytes);
 
 function shopOf(trade: string): Shop {
-  return place.shops.list.find((shop) => shop.trade === trade)!;
+  return place.open.all.flatMap(({ shops }) => shops.list).find((shop) => shop.trade === trade)!;
 }
 
 interface Address {
@@ -92,7 +93,7 @@ function raise(name: string, shop: Stance, room: Room, opened: OpenVenue): Livin
 }
 
 function wallsOf(shop: Shop): Collider[] {
-  return place.town.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
+  return place.open.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
 }
 
 function findReachable({ stance, room, halfWidth, hasFloor }: Address, colliders: readonly Collider[]): (readonly [number, number])[] {
