@@ -6555,7 +6555,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (key.startsWith("avatar:")) {
             const aid = key.slice(7);
             const rig = playerRigsRef.current.get(aid);
-            if (rig) {
+            if (aid === propsRef.current.selfId && viewpoint.isInsideHead) {
+              placeBubble(el, ...viewpoint.caption);
+            } else if (rig) {
               placeBubble(el, rig.root.position.x, rig.root.position.y + 1.88, rig.root.position.z);
             } else {
               el.style.display = "none";

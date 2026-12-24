@@ -2578,6 +2578,7 @@ export function App() {
               showQuickLaunch ||
               showHostModal ||
               showWardrobe ||
+              threadComposerOpen ||
               expandedChatOpen ||
               Boolean(openBoard || activeMiniGame || activeStand || mediaLightbox)
             }
