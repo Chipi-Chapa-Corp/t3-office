@@ -1,5 +1,5 @@
 export const WHEEL_STYLES = ["dish", "steel", "van"] as const;
-export type WheelStyle = (typeof WHEEL_STYLES)[number];
+export type WheelStyle = (typeof WHEEL_STYLES)[number] | "spoke";
 
 export interface Axle {
   readonly at: number;
@@ -98,26 +98,71 @@ export const FLEET = {
   },
 } as const satisfies Readonly<Record<string, VehicleKind>>;
 
-export const TWO_WHEELERS = {
-  bicycle: { length: 1.8, halfWidth: 0.3, speed: 4.8 },
-  cargo_bike: { length: 2.45, halfWidth: 0.36, speed: 4.1 },
-  scooter: { length: 1.8, halfWidth: 0.36, speed: 7.8 },
-} as const;
+export interface Pedals {
+  readonly hip: readonly [ahead: number, up: number];
+  readonly crank: readonly [ahead: number, up: number];
+  readonly metresPerTurn: number;
+  readonly trousers: number;
+}
 
+export interface TwoWheelerKind extends VehicleKind {
+  readonly pedals: Pedals | null;
+}
+
+const BICYCLE = {
+  length: 1.8,
+  halfWidth: 0.3,
+  softness: 0,
+  wheels: { style: "spoke", radius: 0.34, width: 0.09, front: { at: 0.56, track: 0 }, rear: { at: -0.53, track: 0 } },
+} as const;
+const UPRIGHT = { hip: [-0.27, 0.985], crank: [-0.08, 0.28], metresPerTurn: 5.4 } as const;
+
+export const TWO_WHEELERS = {
+  cyclist_student: { ...BICYCLE, speed: 5.2, paints: [0x2f6f73], pedals: { ...UPRIGHT, trousers: 0x39435e } },
+  cyclist_nurse: { ...BICYCLE, speed: 4.7, paints: [0xc8553d], pedals: { ...UPRIGHT, trousers: 0xe7dcc6 } },
+  cyclist_professor: { ...BICYCLE, speed: 4.3, paints: [0x3d5a80], pedals: { ...UPRIGHT, trousers: 0x6b5a4a } },
+  cargo_father: {
+    length: 2.5,
+    halfWidth: 0.36,
+    speed: 4.2,
+    softness: 0,
+    wheels: { style: "spoke", radius: 0.3, width: 0.1, front: { at: 0.98, track: 0 }, rear: { at: -0.86, track: 0 } },
+    paints: [0xe0a63a],
+    pedals: { hip: [-0.6, 0.97], crank: [-0.41, 0.27], metresPerTurn: 4.6, trousers: 0x39435e },
+  },
+  scooter_diva: {
+    length: 1.75,
+    halfWidth: 0.36,
+    speed: 7.8,
+    softness: 0,
+    wheels: { style: "dish", radius: 0.21, width: 0.11, front: { at: 0.62, track: 0 }, rear: { at: -0.6, track: 0 } },
+    paints: [0x9fc7b4],
+    pedals: null,
+  },
+} as const satisfies Readonly<Record<string, TwoWheelerKind>>;
+
+export type TwoWheelerName = keyof typeof TWO_WHEELERS;
 export type CarName = keyof typeof FLEET;
 export const CARS = Object.keys(FLEET) as CarName[];
+export const kindOf = (name: CarName | TwoWheelerName): VehicleKind => (name in FLEET ? FLEET[name as CarName] : TWO_WHEELERS[name as TwoWheelerName]);
 export const TRAM = "tram";
 export const TRAM_TAIL = "tram_tail";
 export const TRAM_SPEED = 6.6;
 export const TRAM_COUPLING = 0.16;
 export const TRAM_SECTION = {
   length: 6.1,
+  doors: [1.19, -1.54],
   halfWidth: 1.1,
   wheels: { style: "steel", radius: 0.31, width: 0.1, front: { at: -0.05, track: 0.78 }, rear: { at: -1.75, track: 0.78 } },
-} as const satisfies { readonly length: number; readonly halfWidth: number; readonly wheels: Undercarriage };
+} as const satisfies { readonly length: number; readonly doors: readonly [number, number]; readonly halfWidth: number; readonly wheels: Undercarriage };
+export const TRAM_DOOR = "tram#door";
+export const TRAM_DOOR_LEAF = 0.205;
 export const WHEEL_RADIUS = 0.3;
 export const WHEEL_WIDTH = 0.16;
 export const WHEEL = "wheel#";
+export const THIGH = "leg#thigh";
+export const SHIN = "leg#shin";
+export const LEG = { thigh: 0.45, shin: 0.45, hipSide: 0.09, ankleUp: 0.1 } as const;
 export const GROUND = "#ground";
 export const FAR = "#distant";
 export const GLAZING = "#glass";

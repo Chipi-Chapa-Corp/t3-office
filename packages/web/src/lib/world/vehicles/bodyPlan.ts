@@ -46,6 +46,12 @@ export interface Arch {
   readonly skirt: number;
 }
 
+export interface Doorways {
+  readonly side: 1 | -1;
+  readonly at: readonly number[];
+  readonly half: number;
+}
+
 export interface BodyPlan {
   readonly length: number;
   readonly half: number;
@@ -58,6 +64,7 @@ export interface BodyPlan {
   readonly crown: number;
   readonly arches: readonly Arch[];
   readonly cabin: Cabin;
+  readonly doorways?: Doorways;
   readonly skinAt: (rail: number, ahead: number) => Skin;
 }
 

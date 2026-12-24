@@ -2,7 +2,7 @@ import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { Quad } from "../plan.ts";
 import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
-import { advance, asideFor, findTraffic, isBarred, type Mover } from "./rules.ts";
+import { advance, asideFor, type Build, findTraffic, isBarred, type Mover } from "./rules.ts";
 import { planServices, type Roster, type VehicleName } from "./services.ts";
 import type { Streets } from "./streets.ts";
 import { PERIOD, type Reading, type Recording, Timetable } from "./timetable.ts";
@@ -22,6 +22,7 @@ const DRIFT_RATE = 1.2;
 
 export interface Driven {
   readonly name: VehicleName;
+  readonly build: Build;
   mover: Mover | null;
   trip: number;
   isLate: boolean;
@@ -50,7 +51,7 @@ export class LiveStreets {
     this.#roster = planServices(streets);
     this.#timetable = new Timetable(streets, this.#roster.services);
     this.#watch = new CrossingWatch(streets.plan.crossings);
-    this.driven = this.#roster.vehicles.map(({ name }): Driven => ({ name, mover: null, trip: -1, isLate: false, braking: 0, aside: 0 }));
+    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, isLate: false, braking: 0, aside: 0 }));
   }
 
   get isOpen(): boolean {

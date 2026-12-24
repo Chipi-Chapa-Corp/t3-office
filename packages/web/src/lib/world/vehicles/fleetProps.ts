@@ -1,10 +1,11 @@
 import type { PackedGeometry } from "../kitFormat.ts";
 import { Carver } from "../carver.ts";
 import { blend, GLOW_CODE, Sculptor, type Vec } from "../sculptor.ts";
-import { CARS, FAR, FLEET, GLAZING, GROUND, TRAM, TRAM_SECTION, TRAM_TAIL, WHEEL, WHEEL_STYLES } from "./catalog.ts";
+import { CARS, FAR, FLEET, GLAZING, GROUND, TRAM, TRAM_DOOR, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type TwoWheelerName, WHEEL, WHEEL_STYLES } from "./catalog.ts";
 import { type CarvedCar, carveCar } from "./cars.ts";
-import { carveTramSection } from "./tram.ts";
+import { carveTramDoor, carveTramSection } from "./tram.ts";
 import { carveWheel } from "./trim.ts";
+import { carveLegs, carveTwoWheeler } from "./twoWheelers.ts";
 
 const BEAM_LENGTH = 8.5;
 const BEAM_COLOR = 0xe8c98a;
@@ -53,5 +54,11 @@ export function carveFleet(): [string, PackedGeometry][] {
     carveWheel(a, style);
     return [WHEEL + style, a.build()];
   });
-  return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, (isFar) => carveTramSection(isFar, false)), ...carveModel(TRAM_TAIL, TRAM_SECTION, (isFar) => carveTramSection(isFar, true)), ...wheels];
+  const riders = (Object.keys(TWO_WHEELERS) as TwoWheelerName[]).flatMap((name): [string, PackedGeometry][] => [
+    [name, carveTwoWheeler(name, false).build()],
+    [name + FAR, carveTwoWheeler(name, true).build()],
+    [name + GROUND, carveGround(TWO_WHEELERS[name].length, TWO_WHEELERS[name].halfWidth * 0.6)],
+  ]);
+  const legs = carveLegs().map(([name, leg]): [string, PackedGeometry] => [name, leg.build()]);
+  return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, (isFar) => carveTramSection(isFar, false)), ...carveModel(TRAM_TAIL, TRAM_SECTION, (isFar) => carveTramSection(isFar, true)), ...riders, ...legs, [TRAM_DOOR, carveTramDoor().build()], ...wheels];
 }

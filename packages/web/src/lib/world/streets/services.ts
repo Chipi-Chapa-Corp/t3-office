@@ -1,5 +1,5 @@
 import { seeded } from "../random.ts";
-import { type CarName, CARS, FLEET, TRAM, TRAM_COUPLING, TRAM_SECTION, TRAM_SPEED, TWO_WHEELERS } from "../vehicles/catalog.ts";
+import { type CarName, CARS, FLEET, kindOf, TRAM, TRAM_COUPLING, TRAM_SECTION, TRAM_SPEED, TWO_WHEELERS, type TwoWheelerName } from "../vehicles/catalog.ts";
 import { type Journey, Route, type Stay } from "./route.ts";
 import type { Build } from "./rules.ts";
 import { BICYCLE_HANDLING, CAR_HANDLING, crosses, type Halt, laneYaw, type Streets } from "./streets.ts";
@@ -11,8 +11,9 @@ const TRAM_CLEARANCE = 10;
 const RESERVE = 1.15;
 const RESERVE_SECONDS = 42;
 const STRAIGHT_SHARE = 0.55;
+const OUT_FOR_A_RIDE = Object.keys(TWO_WHEELERS) as TwoWheelerName[];
 
-export type VehicleName = CarName | typeof TRAM | keyof typeof TWO_WHEELERS;
+export type VehicleName = CarName | typeof TRAM | TwoWheelerName;
 
 export interface Vehicle {
   readonly name: VehicleName;
@@ -29,13 +30,11 @@ export interface Roster {
   readonly services: readonly Service[];
 }
 
-const BUILDS: Readonly<Record<VehicleName, Build>> = {
-  ...(Object.fromEntries(CARS.map((name): [CarName, Build] => [name, { ...FLEET[name], cruise: FLEET[name].speed, hugsKerb: false }])) as Record<CarName, Build>),
-  [TRAM]: { length: (TRAM_SECTION.length + TRAM_COUPLING) * 2, halfWidth: TRAM_SECTION.halfWidth, cruise: TRAM_SPEED, hugsKerb: false },
-  bicycle: { ...TWO_WHEELERS.bicycle, cruise: TWO_WHEELERS.bicycle.speed, hugsKerb: true },
-  cargo_bike: { ...TWO_WHEELERS.cargo_bike, cruise: TWO_WHEELERS.cargo_bike.speed, hugsKerb: true },
-  scooter: { ...TWO_WHEELERS.scooter, cruise: TWO_WHEELERS.scooter.speed, hugsKerb: false },
-};
+function buildOf(name: VehicleName): Build {
+  if (name === TRAM) return { length: (TRAM_SECTION.length + TRAM_COUPLING) * 2, halfWidth: TRAM_SECTION.halfWidth, cruise: TRAM_SPEED, hugsKerb: false };
+  const { length, halfWidth, speed } = kindOf(name);
+  return { length, halfWidth, cruise: speed, hugsKerb: name in TWO_WHEELERS && TWO_WHEELERS[name as TwoWheelerName].pedals !== null };
+}
 
 const wrap = (time: number) => ((time % PERIOD) + PERIOD) % PERIOD;
 const apart = (a: number, b: number) => Math.min(wrap(a - b), wrap(b - a));
@@ -51,7 +50,7 @@ class Dispatcher {
   }
 
   send(name: VehicleName, at: number, lanes: readonly number[], stays: readonly Stay[] = []): void {
-    const build = BUILDS[name];
+    const build = buildOf(name);
     const route = this.#routeFor({ lanes, stays, handling: build.hugsKerb ? BICYCLE_HANDLING : CAR_HANDLING });
     const until = at + (route.path.length / build.cruise) * RESERVE + RESERVE_SECONDS + stays.reduce((sum, { hold }) => sum + hold, 0);
     const isFree = (vehicle: number) => this.services.every((other) => other.vehicle !== vehicle || (wrap(at - other.at) >= other.until - other.at && wrap(other.at - at) >= until - at));
@@ -103,7 +102,7 @@ export function planServices(streets: Streets): Roster {
   }
   const quiet = lanes.flatMap((_, i) => (i === bays.market.lane ? [] : [i]));
   for (let k = 0; k < 12; k += 1) {
-    const name = k % 4 === 3 ? "cargo_bike" : k % 6 === 1 ? "scooter" : "bicycle";
+    const name = OUT_FOR_A_RIDE[k % OUT_FOR_A_RIDE.length]!;
     dispatcher.send(name, wrap(((k + rnd() * 0.4) * PERIOD) / 12), [quiet[k % quiet.length]!]);
   }
 

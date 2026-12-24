@@ -104,6 +104,22 @@ export class Coachwork {
     for (const side of [path, path.map(mirror)]) this.#a.tube(side, radius, skin.color, 4, { code: skin.code });
   }
 
+  leaf(half: number, low: number, gap: number): void {
+    const { cabin, skinAt } = this.plan;
+    const belt = follow(this.plan.deck, 0);
+    const u = this.#share(0);
+    const [foot, top] = [this.cabinPoint(false, u), this.cabinPoint(true, u)];
+    const lower = [low, mix(low, belt, 0.5), belt].map((up) => [this.flank(0, up, gap)[0], up] as const);
+    const upper = [cabin.sash[0], cabin.sash[1] - 0.05, cabin.sash[1]].map((v) => [mix(foot[0], top[0], v) + gap, mix(foot[2], top[2], v)] as const);
+    const columns = [-half, -half * 0.68, half * 0.68, half];
+    const rows = [...lower, ...upper].map(([side, up]) => columns.map((ahead) => spot(ahead, -side, up)));
+    const isPane = (row: number, column: number) => row === 3 && column === 1;
+    this.#a.sheet(rows, this.#inside, (row, column) => (isPane(row, column) ? WINDOW_TINT : row > 2 ? cabin.pillars : skinAt(row / 3, 0)), 50);
+    for (const edge of [0, 3]) this.#a.tube(rows.map((row) => row[edge]!), 0.016, RUBBER.color, 4);
+    this.#a.tube(rows[0]!, 0.016, RUBBER.color, 4);
+    this.#a.tube(rows.at(-1)!, 0.016, RUBBER.color, 4);
+  }
+
   bonnetSeam(points: readonly (readonly [ahead: number, share: number])[], isMirrored: boolean): void {
     const path = points.map(([ahead, share]) => {
       const [side] = this.flank(ahead, follow(this.plan.deck, ahead));
@@ -128,6 +144,21 @@ export class Coachwork {
       return spot(ahead + 0.022, half * wide * Math.sign(t), upAt(ahead));
     };
     return between(at(foot, (ahead) => this.#deckAt(ahead, wide)), at(top, (ahead) => follow(cant, ahead)), v);
+  }
+
+  #share(ahead: number): number {
+    const { front, rear, bow, stern } = this.plan.cabin.foot;
+    return (front - bow.depth - ahead) / (front - bow.depth - rear - stern.depth);
+  }
+
+  #opens(ahead: number, side: number): boolean {
+    const { doorways } = this.plan;
+    return !this.isFar && doorways !== undefined && side === doorways.side && doorways.at.some((at) => Math.abs(ahead - at) < doorways.half);
+  }
+
+  #doorEdges(): number[] {
+    const { doorways } = this.plan;
+    return doorways && !this.isFar ? doorways.at.flatMap((at) => [at + doorways.half, at - doorways.half]) : [];
   }
 
   #corner(end: End): { readonly at: number; readonly half: number } {
@@ -181,7 +212,7 @@ export class Coachwork {
     const [front, rear] = [this.#corner("nose").at, this.#corner("tail").at];
     const bends = this.isFar ? 4 : 10;
     const cuts = arches.flatMap(({ at, radius }) => [at + radius + 0.004, ...Array.from({ length: bends + 1 }, (_, i) => at + radius * Math.cos((i / bends) * Math.PI)), at - radius - 0.004]);
-    cuts.push(cabin.foot.front - cabin.foot.bow.depth, cabin.foot.rear + cabin.foot.stern.depth, front, rear);
+    cuts.push(...this.#doorEdges(), cabin.foot.front - cabin.foot.bow.depth, cabin.foot.rear + cabin.foot.stern.depth, front, rear);
     const isClear = (ahead: number) => arches.every(({ at, radius }) => Math.abs(ahead - at) > radius + 0.03);
     const fill = divide(front, rear, this.isFar ? 0.9 : 0.16).filter((ahead) => isClear(ahead) && cuts.every((cut) => Math.abs(cut - ahead) > 0.045));
     const along = [...cuts, ...fill].filter((ahead) => ahead <= front && ahead >= rear).sort((a, b) => b - a);
@@ -206,7 +237,11 @@ export class Coachwork {
       return [...half, ...half.slice(0, -1).toReversed().map(mirror)];
     });
     const middles = stations.slice(1).map((station, i) => (this.#ahead(station) + this.#ahead(stations[i]!)) / 2);
-    this.#a.sheet(rows, this.#inside, (row, column) => skinAt(used[row]!.at, middles[column < middles.length ? column : middles.length * 2 - 1 - column]!), 50);
+    this.#a.sheet(rows, this.#inside, (row, column) => {
+      const isLeft = column < middles.length;
+      const ahead = middles[isLeft ? column : middles.length * 2 - 1 - column]!;
+      return this.#opens(ahead, isLeft ? 1 : -1) ? null : skinAt(used[row]!.at, ahead);
+    }, 50);
     for (const arch of arches) this.#well(arch);
     const reach = this.plan.length / 2 - 0.2;
     const floor = follow(this.plan.sill, 0) + 0.05;
@@ -249,10 +284,10 @@ export class Coachwork {
     sheetOver((ahead) => ahead >= cowl - 1e-4);
     sheetOver((ahead) => ahead <= boot + 1e-4);
     const open = stations.filter((station) => this.#ahead(station) <= cowl + 1e-4 && this.#ahead(station) >= boot - 1e-4);
-    for (const flip of [(p: Vec) => p, mirror]) {
+    for (const [side, flip] of [[1, (p: Vec) => p], [-1, mirror]] as const) {
       const outer = open.map(({ at }) => flip(this.flank(at, follow(deck, at))));
       const inner = open.map(({ at }) => flip(spot(at, mix(cabin.foot.half, cabin.foot.halfRear, (cowl - at) / (cowl - boot)) - 0.03, follow(deck, at) + 0.006)));
-      this.#a.sheet([outer, inner], this.#inside, (_, column) => skinAt(1, open[column]!.at), 50);
+      this.#a.sheet([outer, inner], this.#inside, (_, column) => (this.#opens((open[column]!.at + open[column + 1]!.at) / 2, side) ? null : skinAt(1, open[column]!.at)), 50);
     }
   }
 
@@ -271,7 +306,7 @@ export class Coachwork {
   #cabin(): void {
     const { bulge, sash, windscreen, backlight, windows, pillars, isLit } = this.plan.cabin;
     const quarter = (edge: number) => (this.isFar ? [0, edge] : [0, edge * 0.45, edge * 0.8, edge, mix(edge, 1, 0.5)]);
-    const cuts = [...new Set([0, ...windows.flat(), 1])];
+    const cuts = [...new Set([0, ...windows.flat(), ...this.#doorEdges().map((ahead) => this.#share(ahead)), 1])].sort((a, b) => a - b);
     const stations: Station[] = [
       ...quarter(windscreen).map((at): Station => ({ end: "nose", at })),
       ...cuts.map((at): Station => ({ end: null, at })),
@@ -292,15 +327,23 @@ export class Coachwork {
       if (station.end === "tail" && next.end === "tail") return station.at <= backlight;
       return windows.some(([from, to]) => station.end === null && next.end === null && station.at >= from && next.at <= to);
     };
-    const isGlazed = (column: number) => {
+    const sideOf = (column: number) => {
       const half = stations.length - 1;
       const i = column < half ? column : half * 2 - 1 - column;
-      return isScreen(stations[i]!, stations[i + 1]!);
+      return { side: column < half ? 1 : -1, from: stations[i]!, to: stations[i + 1]! };
+    };
+    const isDoorway = (column: number) => {
+      const { side, from, to } = sideOf(column);
+      return from.end === null && to.end === null && this.#opens(-this.cabinPoint(false, (from.at + to.at) / 2)[1], side);
+    };
+    const isGlazed = (column: number) => {
+      const { from, to } = sideOf(column);
+      return isScreen(from, to) && !isDoorway(column);
     };
     const levels = this.isFar ? [0, sash[0], sash[1], 1] : [0, sash[0], (sash[0] + sash[1]) / 2, sash[1], 1];
     const rows = levels.map((v) => low.map((_, column) => at(column, v)));
     const isPane = (row: number, column: number) => row > 0 && row < levels.length - 2 && isGlazed(column);
-    this.#a.sheet(rows, this.#inside, (row, column) => (isPane(row, column) ? (this.isFar ? WINDOW_TINT : null) : pillars), 50);
+    this.#a.sheet(rows, this.#inside, (row, column) => (isPane(row, column) ? (this.isFar ? WINDOW_TINT : null) : row < levels.length - 2 && isDoorway(column) ? null : pillars), 50);
     if (this.isFar) return;
     this.#glass.sheet(rows.map((row) => row.map(([x, y, z]): Vec => [x * 0.992, y * 0.996, z])), this.#inside, (row, column) => (isPane(row, column) ? { color: 0xffffff, code: isLit ? LACQUER_CODE : CHROME_CODE } : null), 60);
     let start: number | null = null;

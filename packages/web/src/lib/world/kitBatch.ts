@@ -266,7 +266,8 @@ export class KitBatch {
   pose(index: number, place: THREE.Matrix4): void {
     matrix.copy(place).scale(scaling.setScalar(KIT_UNIT));
     this.#mesh.setMatrixAt(index, matrix);
-    this.#caster!.setMatrixAt(this.#casterIds[index]!, matrix);
+    const caster = this.#casterIds[index];
+    if (this.#caster && caster !== null && caster !== undefined) this.#caster.setMatrixAt(caster, matrix);
   }
 
   dispose(): void {
