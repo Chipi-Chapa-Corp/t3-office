@@ -4,6 +4,7 @@ type Stand = (asset: string, x: number, z: number, turn?: number) => void;
 
 export const SCREEN = { width: 4, height: 1.9, foot: 0.62, out: 0.2 } as const;
 const ROWS = { first: 2.75, step: 1.05, count: 3, aside: 1.78 } as const;
+export const STAGE = 2.2;
 const HALL_DEPTH = ROWS.first + ROWS.step * ROWS.count;
 const WALL_DEPTH = 0.21;
 

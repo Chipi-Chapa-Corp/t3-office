@@ -1,4 +1,4 @@
-import { furnishCinema } from "./cinemaHall.ts";
+import { furnishCinema, STAGE } from "./cinemaHall.ts";
 import { cellCentre, DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
@@ -33,7 +33,8 @@ export function furnishShop(shop: Shop): Fitting[] {
   };
 
   const ceiling = SHOP.height - SHOP.floor;
-  for (let cell = 0; cell < cells; cell += 1) for (let z = SHOP.front - lampStep[1] / 2; z > back; z -= lampStep[1]) stand(pick(stock.hang, cell), cellCentre(shop, cell), z, 0, 1, ceiling);
+  const unlit = back + (trade === "CINEMA" ? STAGE : 0);
+  for (let cell = 0; cell < cells; cell += 1) for (let z = SHOP.front - lampStep[1] / 2; z > unlit; z -= lampStep[1]) stand(pick(stock.hang, cell), cellCentre(shop, cell), z, 0, 1, ceiling);
   stand("shop_bell", doorX, SHOP.front - 0.02, 0, 1, DOOR.leaf + 0.16);
   if (trade === "CINEMA") {
     furnishCinema(shop, stand);
