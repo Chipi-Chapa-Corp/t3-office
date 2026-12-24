@@ -29,6 +29,8 @@ const PICTURE_UP = 1.82;
 const ON_THE_WALL = 0.002;
 export const BLIND = { asset: "paper_blind", behind: 0.07, z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
 
+const juttingOut = (trade: Shop["trade"]): number => Math.max(0, ...TRADES[trade].side.map((asset) => JUTS_OUT[asset] ?? 0));
+
 export function furnishShop(shop: Shop): Fitting[] {
   const { building, trade, halfWidth, cells, bay, door, doorX, back, lampStep, decor } = shop;
   const stock = TRADES[trade];
@@ -81,9 +83,9 @@ export function furnishShop(shop: Shop): Fitting[] {
   if (picture) stand(picture, farSide * (halfWidth - ON_THE_WALL), back + CORNER + 1.5 * UNIT, (-farSide * Math.PI) / 2, 1, PICTURE_UP);
 
   const free = halfWidth - UNIT_DEPTH;
-  const juttingOut = Math.max(...stock.side.map((asset) => JUTS_OUT[asset] ?? 0));
+  const clear = juttingOut(trade);
   const counters = Math.min(stock.counter.length, Math.floor((free * 2 - ISLAND.aisle) / COUNTER.width));
-  for (let i = 0; i < counters; i += 1) stand(stock.counter[i]!, farSide * (free - juttingOut - (i + 0.5) * COUNTER.width), back + COUNTER.behind);
+  for (let i = 0; i < counters; i += 1) stand(stock.counter[i]!, farSide * (free - clear - (i + 0.5) * COUNTER.width), back + COUNTER.behind + clear / 2);
 
   const islands = stock.middle.length === 0 ? 0 : Math.floor((free * 2 - ISLAND.aisle) / (ISLAND.width + ISLAND.aisle));
   const gap = (free * 2 - islands * ISLAND.width) / (islands + 1);
@@ -97,6 +99,6 @@ export function postOf(shop: Shop, fittings: readonly Fitting[]): Stance | null 
   const { counter } = TRADES[shop.trade];
   const till = fittings.find(({ placement }) => counter.includes(placement.asset))?.placement;
   const side = shop.doorX < 0 ? 1 : -1;
-  const spot = till ? toWorldSpot({ ...shop, x: till.x, z: till.z }, 0, -KEEPER.behind) : toWorldSpot(shop, side * (shop.halfWidth - UNIT_DEPTH - KEEPER.aside), shop.back + KEEPER.out);
+  const spot = till ? toWorldSpot({ ...shop, x: till.x, z: till.z }, side * juttingOut(shop.trade), -KEEPER.behind) : toWorldSpot(shop, side * (shop.halfWidth - UNIT_DEPTH - KEEPER.aside), shop.back + KEEPER.out);
   return { ...spot, y: shop.y, rotY: shop.rotY };
 }

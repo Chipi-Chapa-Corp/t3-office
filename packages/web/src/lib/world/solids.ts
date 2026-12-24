@@ -2,6 +2,7 @@ import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture,
 import { collideCellar } from "./cellar/cellarPlan.ts";
 import { furnishCellar } from "./cellar/cellarFittings.ts";
 import type { CityPlan } from "./cityPlan.ts";
+import { ON_THE_STEPS } from "./florist/stands.ts";
 import type { Garden } from "./gardener.ts";
 import { collideSpaces } from "./halls.ts";
 import { KEEPER_GIRTH } from "./keeper.ts";
@@ -18,8 +19,8 @@ import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
-export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "salvia", "echinacea", "allium", "yarrow", "sedum", "astilbe", "feather_reed", "moor_grass", "fern", "reeds", "lily", "rubber_duck", "balloon_canopy", "balloon_flame", "balloon_rope", "bunting", "string_lights", "laundry", "wild_grape", "tree_pit", "petal_drift", "sparrow", "sparrow_wing", "wet_ring"]);
-export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["ceiling_pipes", "cellar_joist", "neon_tube", "lever_handle", "lever_lamp", "mirror_ball", "party_can_0", "party_can_1", "party_can_2", "party_can_3", "speaker", "shop_bell", "paper_blind", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector", "wall_trim", "botanical_print"]);
+export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "salvia", "echinacea", "allium", "yarrow", "sedum", "astilbe", "feather_reed", "moor_grass", "fern", "reeds", "lily", "rubber_duck", "balloon_canopy", "balloon_flame", "balloon_rope", "bunting", "string_lights", "laundry", "wild_grape", "tree_pit", "petal_drift", "sparrow", "sparrow_wing"]);
+export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["ceiling_pipes", "cellar_joist", "neon_tube", "lever_handle", "lever_lamp", "mirror_ball", "party_can_0", "party_can_1", "party_can_2", "party_can_3", "speaker", "shop_bell", "paper_blind", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector", "wall_trim", "botanical_print", ...ON_THE_STEPS]);
 export const DOOR_LEAVES: ReadonlySet<string> = new Set(["door_timber", "door_arches", "door_steel", "cellar_door"]);
 export const LOOSE_PROPS: ReadonlySet<string> = new Set(["lantern", "pavement_menu", "small_plant", "teddy"]);
 export const STEP_OVER = 0.36;

@@ -265,51 +265,6 @@ export const WORLD_SOLIDS = {
   bucket: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.18, bottom: 0, top: 0.23 },
   ],
-  bucket_asters: [
-    { x: 0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.163, bottom: 0, top: 0.299 },
-  ],
-  bucket_buttons: [
-    { x: 0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.147, bottom: 0, top: 0.312 },
-  ],
-  bucket_daisies: [
-    { x: 0.013, z: 0.013, halfW: 0, halfD: 0, round: 0.165, bottom: 0, top: 0.272 },
-  ],
-  bucket_dark_tulips: [
-    { x: 0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.163, bottom: 0, top: 0.345 },
-  ],
-  bucket_eucalyptus: [
-    { x: -0.05, z: -0.013, halfW: 0.1, halfD: 0.113, round: 0, bottom: 0, top: 0.401 },
-    { x: 0.113, z: -0.025, halfW: 0.038, halfD: 0.125, round: 0, bottom: 0, top: 0.401 },
-    { x: 0.013, z: 0.125, halfW: 0.062, halfD: 0.05, round: 0, bottom: 0, top: 0.401 },
-    { x: 0.063, z: 0.112, halfW: 0.088, halfD: 0.062, round: 0, bottom: 0, top: 0.491 },
-  ],
-  bucket_gypsophila: [
-    { x: 0.025, z: -0.025, halfW: 0.15, halfD: 0.125, round: 0, bottom: 0, top: 0.402 },
-    { x: -0.013, z: 0.138, halfW: 0.063, halfD: 0.038, round: 0, bottom: 0, top: 0.402 },
-    { x: -0.05, z: -0.05, halfW: 0.05, halfD: 0.075, round: 0, bottom: 0, top: 0.456 },
-  ],
-  bucket_larkspur: [
-    { x: -0.025, z: -0.025, halfW: 0.125, halfD: 0.15, round: 0, bottom: 0, top: 0.408 },
-    { x: 0.037, z: 0.025, halfW: 0.188, halfD: 0.05, round: 0, bottom: 0, top: 0.408 },
-    { x: -0.012, z: -0.025, halfW: 0.163, halfD: 0.175, round: 0, bottom: 0, top: 0.502 },
-  ],
-  bucket_pale_roses: [
-    { x: 0.012, z: 0.012, halfW: 0, halfD: 0, round: 0.173, bottom: 0, top: 0.336 },
-  ],
-  bucket_ranunculus: [
-    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.163, bottom: 0, top: 0.289 },
-  ],
-  bucket_red_roses: [
-    { x: 0.012, z: 0.012, halfW: 0, halfD: 0, round: 0.173, bottom: 0, top: 0.337 },
-  ],
-  bucket_white_larkspur: [
-    { x: -0.025, z: -0.025, halfW: 0.125, halfD: 0.15, round: 0, bottom: 0, top: 0.405 },
-    { x: 0.037, z: 0.025, halfW: 0.188, halfD: 0.05, round: 0, bottom: 0, top: 0.405 },
-    { x: -0.012, z: -0.025, halfW: 0.163, halfD: 0.175, round: 0, bottom: 0, top: 0.504 },
-  ],
-  bucket_yellow_tulips: [
-    { x: -0.013, z: 0.012, halfW: 0, halfD: 0, round: 0.173, bottom: 0, top: 0.366 },
-  ],
   bus_stop: [
     { x: 0.438, z: -0.288, halfW: 1.138, halfD: 0.263, round: 0, bottom: 0, top: 2.55 },
     { x: -1.837, z: -0.05, halfW: 0.088, halfD: 0.5, round: 0, bottom: 0, top: 2.55 },
