@@ -217,9 +217,9 @@ export class Venues implements Fixture {
   }
 }
 
-export const offerVenueKeys: Offering = ({ self, place: { shops }, body }) => {
-  const label = self.sittingOnId ? shops.venues.hintInSeat(self.sittingOnId) : null;
+export const offerVenueKeys: Offering = ({ self, place, body }) => {
+  const label = self.sittingOnId ? place.open.shops.venues.hintInSeat(self.sittingOnId) : null;
   return label && { label, press: body.standUp };
 };
 
-export const offerDeed: Offering = (around) => offerNearest(around, around.place.shops.venues);
+export const offerDeed: Offering = (around) => offerNearest(around, around.place.open.shops.venues);

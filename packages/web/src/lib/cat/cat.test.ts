@@ -2,22 +2,33 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveCat } from "../../../bake/bakeCat.ts";
 import { FABRICS, type PackedFigure } from "../people/form.ts";
+import type { Vec } from "../world/sculptor.ts";
 import { CAT_BONES, type CatBone } from "./anatomy.ts";
+import { type Beast, CAT } from "./beast.ts";
 import { type CatForms, packCat, unpackCat } from "./catPack.ts";
-import { GAITS, type Pace, stride } from "./gait.ts";
-import { POSES } from "./poses.ts";
+import { type Pace, stride } from "./gait.ts";
+import { RESTS } from "./poses.ts";
 import { sewCat } from "./sewCat.ts";
 import { lowestOf, soleOf } from "./testing/contact.ts";
 
 const SUNK = -0.0015;
 const TOUCHING = 0.01;
-const RESTING: Readonly<Record<keyof typeof POSES, readonly CatBone[]>> = {
+const RESTING: Readonly<Record<keyof typeof RESTS, readonly CatBone[]>> = {
   stand: ["leftPaw", "rightPaw", "leftToes", "rightToes"],
   sit: ["leftPaw", "rightPaw", "leftToes", "rightToes", "pelvis", "tail3"],
   loaf: ["bun", "tail3"],
   curl: ["pelvis", "loin", "chest", "head"],
   leap: [],
 };
+
+const LONGER = 1.4;
+const onLongLegs = ([x, y, z]: Vec): Vec => [x, y * LONGER, z];
+const LANKY: Beast = {
+  ...CAT,
+  joints: Object.fromEntries(Object.entries(CAT.joints).map(([bone, at]) => [bone, onLongLegs(at)])) as unknown as Beast["joints"],
+  poses: { ...CAT.poses, stand: { ...CAT.poses.stand, at: onLongLegs(CAT.joints.pelvis) } },
+};
+const BEASTS = [["the cat", CAT], ["a lanky one", LANKY]] as const;
 
 let forms: CatForms;
 beforeAll(async () => {
@@ -28,7 +39,8 @@ describe("the office cat", () => {
   it("stays within her triangles and survives the pack", () => {
     expect(forms.near.index.length / 3).toBeLessThanOrEqual(10_000);
     expect(forms.far.index.length / 3).toBeLessThanOrEqual(1_500);
-    expect(unpackCat(packCat(forms).buffer)).toEqual(forms);
+    const back = unpackCat(packCat(forms).buffer);
+    for (const distance of ["near", "far"] as const) for (const part of Object.keys(forms.near) as (keyof PackedFigure)[]) expect(Buffer.from(back[distance][part].buffer, back[distance][part].byteOffset, back[distance][part].byteLength).equals(Buffer.from(forms[distance][part].buffer)), `${distance} ${part}`).toBe(true);
   });
 
   it.each([["near", 0.002], ["far", 0.025]] as const)("faces outwards all over but in the folds of her lids, in the colours she was sewn in: %s", (distance, folds) => {
@@ -78,19 +90,19 @@ describe("the office cat", () => {
     expect(THREE.MathUtils.radToDeg(missed / seen)).toBeLessThan(6);
   }, 20_000);
 
-  it.each(Object.keys(POSES) as (keyof typeof POSES)[])("rests on the floor and never in it: %s", (name) => {
-    const lowest = lowestOf(forms.near, POSES[name]);
+  it.each(Object.keys(RESTS) as (keyof typeof RESTS)[])("rests on the floor and never in it: %s", (name) => {
+    const lowest = lowestOf(forms.near, RESTS[name]);
     for (const [bone, height] of lowest) expect(height, bone).toBeGreaterThan(SUNK);
     for (const bone of RESTING[name]) expect(lowest.get(bone), bone).toBeLessThan(TOUCHING);
   });
 
-  it.each(Object.keys(GAITS) as Pace[])("keeps every planted paw where it landed: %s", (pace) => {
+  it.each(BEASTS.flatMap(([name, beast]) => (Object.keys(beast.gaits) as Pace[]).map((pace) => [pace, name, beast] as const)))("keeps every planted paw where it landed: %s of %s", (pace, _, beast) => {
     const curve = 1.2;
     const track = { length: 12, at: (way: number) => ({ x: (1 - Math.cos(way * curve)) / curve, z: Math.sin(way * curve) / curve, heading: way * curve }) };
     const landed = new Map<string, readonly [number, number]>();
     let steps = 0;
     for (let way = 4; way < 6; way += 0.01) {
-      const pose = stride(track, way, pace, 1);
+      const pose = stride(beast, track, way, pace, 1);
       const { x, z, heading } = track.at(way);
       for (const paw of ["leftFore", "rightFore", "leftHind", "rightHind"] as const) {
         const [px, py, pz] = pose[paw] as [number, number, number];
@@ -103,7 +115,7 @@ describe("the office cat", () => {
         if (was) expect(Math.hypot(spot[0] - was[0], spot[1] - was[1])).toBeLessThan(0.001);
         else steps += 1;
         landed.set(paw, was ?? spot);
-        expect(soleOf(pose, paw), `${paw} reaches its spot`).toBeLessThan(0.004);
+        expect(soleOf(beast, pose, paw), `${paw} reaches its spot`).toBeLessThan(0.004);
       }
     }
     expect(steps).toBeGreaterThan(8);
