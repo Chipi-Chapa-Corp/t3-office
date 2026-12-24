@@ -8,3 +8,4 @@ export const COUNTER = {
 export const HEARTH = { half: [1.02, 0.44], radius: 0.36, top: 0.76 } as const;
 export const BENCH = { width: 1.5, depth: 0.58, top: 0.92 } as const;
 export const STOOL_HEIGHT = 0.69;
+export const STOOL_RING = 0.26;
