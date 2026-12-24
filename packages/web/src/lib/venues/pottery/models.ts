@@ -1,9 +1,9 @@
 import { Carver } from "../../world/carver.ts";
+import type { Answer } from "../../world/register.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { along, any, BRASS, CREAM, IRON, LIT, OAK, SIDES, STEEL, TAU, turned, UP, WALNUT } from "../../world/shopJoinery.ts";
 import { CLAY_TONES, GLAZES } from "./glazes.ts";
 import { KILN_MODELS } from "./kiln.ts";
-import type { Recipes } from "../venue.ts";
 import { PLATFORM, RACK, TUBS, WHEEL } from "./sizes.ts";
 
 const SAGE = 0x6f8f7c;
@@ -72,14 +72,14 @@ function tools(a: Carver, x: number, y: number, z: number): void {
   }
 }
 
-export const MODELS: Recipes = {
+export const MODELS = {
   ...KILN_MODELS,
   platform: carve(4200, 0, (a) => {
     const { width, depth, height, step } = PLATFORM;
     a.box([width - 0.04, depth - 0.04, height - 0.03], [0, 0, (height - 0.03) / 2], WALNUT);
     const boards = 13;
     for (let i = 0; i < boards; i += 1) a.box([width, depth / boards - 0.005, 0.03], [0, ((i + 0.5) / boards - 0.5) * depth, height - 0.015], blend(OAK, WALNUT, a.random() * 0.3), 0.003);
-    a.box([step, 0.32, height / 2], [0.2, depth / 2 + 0.16, height / 4], OAK, 0.01);
+    a.box([step.width, step.tread, height / 2], [step.aside, (depth + step.tread) / 2, height / 4], OAK, 0.01);
   }),
   wheel: carve(4201, 0.3, wheelFrame),
   wheel_head: carve(4202, 0, (a) => {
@@ -234,3 +234,28 @@ export const MODELS: Recipes = {
     for (const z of [0.06, 0.17]) a.box([0.25, 0.21, 0.014], [0.36, 0.02, z], 0xb23a32, 0.004);
   }),
 };
+
+export const ANSWERS = {
+  kiln: "use",
+  kiln_shelf: "built in",
+  kiln_door: "use",
+  kiln_fire: "built in",
+  platform: "built in",
+  wheel: "use",
+  wheel_head: "use",
+  rack: "built in",
+  glaze_bench: "owes use",
+  tiles: "built in",
+  wedging_table: "owes use",
+  pug_mill: "owes use",
+  clay_store: "owes take",
+  splashback: "built in",
+  plate: "out of reach",
+  sink: "owes use",
+  counter: "owes use",
+  lamp: "out of reach",
+  aprons: "owes take",
+  wood: "owes take",
+  stool: "owes use",
+  moulds: "owes use",
+} satisfies Readonly<Record<keyof typeof MODELS, Answer>>;

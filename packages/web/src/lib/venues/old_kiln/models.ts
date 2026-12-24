@@ -18,7 +18,7 @@ const DOORWAY: Vault = { halfWidth: PASSAGE.halfWidth, height: 1.98 };
 const [EMBER, PALE] = [0xa82a04, 0xa9805f] as const;
 
 const [PICKED, TONES] = [0.2, [SOOT, ASH, 0xb0603f, 0x6d3b30]] as const;
-const GLAZE = { every: 0.075, across: 10, thick: 0.022, lip: 0.03, drip: 0.13 } as const;
+const GLAZE = { every: 0.085, across: 10, thick: 0.022, lip: 0.03, drip: 0.13 } as const;
 
 type SkinAt = (brick: number, height: number) => Skin;
 

@@ -1,7 +1,6 @@
 import { Carver } from "../../world/carver.ts";
 import type { Skin } from "../../world/mesh.ts";
 import { blend, GLOW_CODE, mix, type Vec } from "../../world/sculptor.ts";
-import type { Recipes } from "../venue.ts";
 import { KILN } from "./sizes.ts";
 import { IRON, STEEL, TAU, UP } from "../../world/shopJoinery.ts";
 
@@ -81,7 +80,7 @@ function inside(a: Carver): void {
   line(a, 1, (z) => ({ color: blend(0x9a6a50, SOOT, Math.max(0, z - 1) * 0.6) }));
 }
 
-export const KILN_MODELS: Recipes = {
+export const KILN_MODELS = {
   kiln: () => {
     const a = new Carver(4101, 0.5);
     a.cylinder(KILN.radius + 0.12, 0.09, [0, 0, 0], 0x8f8478, 0.02, 32);

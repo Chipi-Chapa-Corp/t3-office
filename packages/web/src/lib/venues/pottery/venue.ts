@@ -9,7 +9,6 @@ import { WHEEL_KEYS } from "./wheelWork.ts";
 import { type Moving, openWorkshop, placeKilnDoor } from "./workshop.ts";
 
 const QUARTER = Math.PI / 2;
-const PLATFORM_OUT = -1.7;
 const GLAZE_OUT = -5.35;
 const RACKS_OUT = [-4.05, -5.65, -7.25] as const;
 const LAMPS = [[-2.75, -1.35], [-0.75, -1.35], [2.6, -1.7], [2.5, -4.6], [-2.4, -5.3], [-1.9, -8.2], [1.6, -8.2]] as const;
@@ -34,7 +33,7 @@ function furnishPieces(room: Room): Piece[] {
   const { halfWidth, back, height } = room;
   const wall = back + 0.4;
   return [
-    { asset: "platform", at: [-halfWidth + PLATFORM.width / 2, 0, PLATFORM_OUT] },
+    { asset: "platform", at: [-halfWidth + PLATFORM.width / 2, 0, PLATFORM.out] },
     { asset: "kiln", at: KILN_AT },
     ...KILN.shelves.map((up): Piece => ({ asset: "kiln_shelf", at: [KILN_AT[0], up, KILN_AT[2]] })),
     ...WHEELS.map((at): Piece => ({ asset: "wheel", at })),
