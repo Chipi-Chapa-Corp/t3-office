@@ -13,6 +13,7 @@ import type { Canopy } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";
+import { furnishCellar } from "./cellar/cellarFittings.ts";
 import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
@@ -86,7 +87,7 @@ export class Neighbourhood extends Place<Shops> {
     this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
     this.goals = goalsOn(outdoors, this.garden.pond);
     this.#things = [...this.outdoorThings, ...this.shops.wares];
-    this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
+    this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement), ...furnishCellar(city.cellar)]);
     this.balloon = new Balloon(this.garden.mooring);
     this.carriers = [this.flow.trams, this.balloon];
     this.sways = new Sways(outdoors);
