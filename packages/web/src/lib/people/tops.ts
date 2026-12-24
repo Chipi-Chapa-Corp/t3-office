@@ -2,7 +2,7 @@ import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, SIDES, WRIST_DROP, armBind, fingersOf, handOf, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Fabric, type Form, type Ring, collapse, profile, rigid, smooth } from "./form.ts";
-import { CUTS, type Paint, Tailor, coatOf, makeSkirt } from "./tailor.ts";
+import { coatOf, CUTS, makeSkirt, type Paint, placeOn, Tailor } from "./tailor.ts";
 
 const SLEEVELESS_ARM = 0.03;
 
