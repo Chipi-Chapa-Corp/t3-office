@@ -1,8 +1,9 @@
 import { AT_LOW_TABLE, pose } from "../../world/seatPoses.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { openness } from "../openness.ts";
 import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
 import { secondOf, KNOCK_AT, knockOnBamboo, ROUND, tiltAt } from "./fountain.ts";
-import { openness, slideOnWood } from "./screen.ts";
+import { slideOnWood } from "./screen.ts";
 import { ALCOVE, BASIN, CABINET, COUNTER, MAT, SCREEN, STAND, TABLE } from "./sizes.ts";
 
 const TINS = [0x4d6b46, 0x8c3f38, 0xc99a45, 0x35507a, 0x2f3340] as const;

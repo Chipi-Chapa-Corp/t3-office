@@ -1,0 +1,11 @@
+export const BAY = { width: 2.07, depth: 0.34, pier: 0.34, spring: 1.45, top: 2.8 } as const;
+export const VAULT = { depth: 2.15, spring: 1.72, rise: 1.06 } as const;
+export const RACK = { width: 1.96, depth: 0.5, boards: [0.22, 0.66, 1.1, 1.54], thick: 0.035 } as const;
+export const COUNTER = { width: 2.5, depth: 0.74, top: 0.95 } as const;
+export const WHEEL = { radius: 0.28, height: 0.16, sliceTurn: Math.PI / 60, slices: 20 } as const;
+export const BALANCE = { arm: 0.3, pivot: 0.56, hang: 0.34, pan: 0.18 } as const;
+export const BLOCK = 0.045;
+export const CRATE = { width: 0.62, depth: 0.46, height: 0.34 } as const;
+export const BARREL = { radius: 0.36, top: 0.78 } as const;
+export const STOOL = 0.46;
+export const CLOCHE = { radius: 0.17, plate: 0.03 } as const;
