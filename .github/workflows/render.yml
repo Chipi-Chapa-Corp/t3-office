@@ -12,13 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       groups: ${{ steps.read.outputs.groups }}
-      ref: ${{ steps.read.outputs.ref }}
     steps:
       - uses: actions/checkout@v7
       - id: read
         run: |
-          echo "ref=$(jq -r .ref job.json)" >>"$GITHUB_OUTPUT"
-          echo "groups=$(jq -c '.groups | keys' job.json)" >>"$GITHUB_OUTPUT"
+          echo "groups=$(jq -c '.ref as $r | [.groups | to_entries[] | {group: .key, ref: (.value.ref // $r)}]' job.json)" >>"$GITHUB_OUTPUT"
   render:
     needs: plan
     runs-on: ubuntu-latest
@@ -26,14 +24,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(needs.plan.outputs.groups) }}
+        include: ${{ fromJSON(needs.plan.outputs.groups) }}
     steps:
       - uses: actions/checkout@v7
         with: { path: lab }
       - uses: actions/checkout@v7
-        with: { path: app, ref: "${{ needs.plan.outputs.ref }}" }
+        with: { path: app, ref: "${{ matrix.ref }}" }
       - uses: pnpm/setup@v3
-        with: { cache: true, require-lockfile: true, package-json-file: app/package.json, working-directory: app }
+        with: { cache: true, require-lockfile: true, working-directory: app }
       - run: pnpm install --frozen-lockfile
         working-directory: app
       - uses: actions/cache@v5
