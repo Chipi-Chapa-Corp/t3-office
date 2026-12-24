@@ -101,14 +101,15 @@ describe("a shop", () => {
 
   it("is seen through its window from the pavement, the closer the better, and not from behind the house", () => {
     for (const shop of place.shops.list) {
-      const seenFrom = (out: number) => {
+      const seenFrom = (out: number, y = shop.y) => {
         const { x, z } = toWorldSpot(shop, 0, out);
-        return place.shops.windowAt(x, z);
+        return place.shops.windowAt(x, z, y);
       };
       expect(seenFrom(1)?.shop, shop.trade).toBe(shop);
       expect(seenFrom(1)!.closeness).toBeGreaterThan(seenFrom(3)!.closeness);
       expect(seenFrom(shop.back - 1)?.shop).not.toBe(shop);
       expect(seenFrom(20)?.shop).not.toBe(shop);
+      expect(seenFrom(1, shop.y - 3)).toBeNull();
     }
   });
 

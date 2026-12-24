@@ -18,7 +18,7 @@ import { ThingStore } from "../thingStore.ts";
 const layout = createMap(3, 3);
 export const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
 export const HERE = { x: 36, z: 60 };
-export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null, beatAt: () => null };
+export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null, beatAt: () => null, pullOn: () => null };
 
 export function stopTheClock(): void {
   vi.useFakeTimers({ toFake: ["performance"] });
@@ -68,6 +68,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     areas,
     isBusy: false,
     colliders: [],
+    rise: 0,
     groundAt: () => 0,
     supports: [],
     hoops: nets.hoops,

@@ -43,6 +43,7 @@ import {
   type AgentSpeaker,
   type AgentSpeechState,
   type ClientMessage,
+  type Meeting,
   type RobotCall,
   type ZoneAsk,
   type AgentStandKind,
@@ -63,7 +64,6 @@ import {
   type PlacedFurniture,
   type RoomIdentity,
   type T3ActivityItem,
-  type T3BrowserTab,
   type T3DeviceSession,
   type T3HostSummary,
   type T3InteractionMode,
@@ -87,6 +87,7 @@ import type { BoardReader } from "./components/WhiteboardDesk.tsx";
 import { type GestureChoice, GestureMenu } from "./components/GestureMenu.tsx";
 import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
+import { MeetingChat, MeetingPlanner } from "./components/MeetingPanel.tsx";
 import { RobotAskCard } from "./components/RobotAskCard.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
 import { useRobotAsk } from "./lib/useRobotAsk.ts";
@@ -113,6 +114,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
+import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
 import { BenchStore } from "./lib/benchStore.ts";
 import { MotorStore } from "./lib/motoring/motorStore.ts";
@@ -163,6 +165,7 @@ const MiniGameQTE = lazy(() =>
 const MediaLightbox = lazy(() =>
   import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
 );
+const PagesDesk = lazy(() => import("./components/PagesDesk.tsx").then((m) => ({ default: m.PagesDesk })));
 const WhiteboardDesk = lazy(() => import("./components/WhiteboardDesk.tsx").then((m) => ({ default: m.WhiteboardDesk })));
 const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
 const EMPTY_LAYOUT: OfficeLayout = {
@@ -291,6 +294,7 @@ function deriveRoomTitle(text: string): string {
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const boardStore = useMemo(() => new BoardStore((request) => clientRef.current?.send(request)), []);
+  const pageStore = useMemo(() => new PageStore((request) => clientRef.current?.send(request)), []);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
   const serverClockOffsetRef = useRef(0);
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
@@ -331,6 +335,9 @@ export function App() {
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
   const [robotCalls, setRobotCalls] = useState<readonly RobotCall[]>([]);
   const robotCallsRef = useRef<readonly RobotCall[]>([]);
+  const [meetings, setMeetings] = useState<readonly Meeting[]>([]);
+  const meetingsRef = useRef<readonly Meeting[]>([]);
+  const [bellTableId, setBellTableId] = useState<string | null>(null);
   const [asks, setAsks] = useState<readonly ZoneAsk[]>([]);
   const [doNotDisturb, setDoNotDisturb] = useState(false);
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
@@ -338,7 +345,6 @@ export function App() {
   const catPlanRef = useRef<CatPlan | null>(null);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
-  const [browserTabsByKey, setBrowserTabsByKey] = useState<Record<string, T3BrowserTab[]>>({});
   const [devicesByKey, setDevicesByKey] = useState<Record<string, T3DeviceSession[]>>({});
   const [standSummaryByKey, setStandSummaryByKey] = useState<ReadonlyMap<string, T3StandSummary>>(
     () => new Map(),
@@ -508,7 +514,6 @@ export function App() {
   nameInputRef.current = nameInput;
   const receivedMessagesRef = useRef(new Map<string, T3Message[]>());
   const receivedActivityRef = useRef(new Map<string, T3ActivityItem[]>());
-  const receivedBrowserTabsRef = useRef(new Map<string, T3BrowserTab[]>());
   const receivedDevicesRef = useRef(new Map<string, T3DeviceSession[]>());
   const threadConfigDigestRef = useRef(new Map<string, string>());
   const pendingThreadConfigRef = useRef(new Map<string, { digest: string; at: number }>());
@@ -750,6 +755,7 @@ export function App() {
           motorStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
           boardStore.join(msg.selfId);
+          pageStore.join();
           benchStore.setAll(msg.benches, msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
@@ -782,6 +788,10 @@ export function App() {
         }
         if (msg.type === "board_shown" || msg.type === "line_drawn" || msg.type === "board_written" || msg.type === "mark_undone") {
           boardStore.hear(msg);
+          return;
+        }
+        if (msg.type === "pages_shown" || msg.type === "page_pictured") {
+          pageStore.hear(msg);
           return;
         }
         if (msg.type === "bench_updated") {
@@ -927,6 +937,15 @@ export function App() {
           setRobotCalls(msg.calls);
           return;
         }
+        if (msg.type === "meetings") {
+          const called = msg.meetings.find(({ id, convenerId }) => convenerId === selfIdRef.current && !meetingsRef.current.some((known) => known.id === id));
+          if (called) setBellTableId(called.tableId);
+          const ended = meetingsRef.current.filter(({ id }) => !msg.meetings.some((meeting) => meeting.id === id));
+          setBellTableId((open) => (ended.some(({ tableId }) => tableId === open) ? null : open));
+          meetingsRef.current = msg.meetings;
+          setMeetings(msg.meetings);
+          return;
+        }
         if (msg.type === "asks_for_you") {
           setAsks(msg.asks);
           return;
@@ -1016,7 +1035,6 @@ export function App() {
           }
           receiveByKey(receivedMessagesRef.current, key, msg.messages, setMessagesByKey);
           receiveByKey(receivedActivityRef.current, key, msg.activity, setActivityByKey);
-          receiveByKey(receivedBrowserTabsRef.current, key, msg.browserTabs, setBrowserTabsByKey);
           receiveByKey(receivedDevicesRef.current, key, msg.devices, setDevicesByKey);
           if (msg.standSummary) {
             setStandSummaryByKey((prev) => {
@@ -1423,8 +1441,8 @@ export function App() {
   };
 
   const handleMoveSelf = useCallback(
-    (x: number, y: number, facing: Facing, elev?: number) => {
-      clientRef.current?.send({ type: "move", x, y, facing, elev });
+    (x: number, y: number, facing: Facing, elev: number, floor: number) => {
+      clientRef.current?.send({ type: "move", x, y, facing, elev, floor });
       setActiveMiniGame((curr) => {
         if (!curr) return null;
         const target = furniture.find((f) => f.id === curr.furnitureId);
@@ -1614,6 +1632,8 @@ export function App() {
   const handleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
+
+  const handleChangeLook = useCallback((look: string) => clientRef.current?.send({ type: "change_look", look }), []);
 
   const handleThing = useCallback((request: HandsRequest) => {
     const ride = rideOf(request);
@@ -2112,6 +2132,17 @@ export function App() {
     [vakhter, vakhterReady],
   );
 
+  const canWriteRoom = useCallback(
+    ({ hostId, hostEnabled, ownerUserId, unlocked, isPrivate }: OfficeRoom) =>
+      hostEnabled && (ownedHostIds.has(hostId) || ownerUserId === selfId || (unlocked && !isPrivate)),
+    [ownedHostIds, selfId],
+  );
+  const writableRobots = useMemo(() => {
+    const rooms = new Set(layout.rooms.filter(canWriteRoom).map(({ id }) => id));
+    return layout.zones.filter(({ kind, roomId, targetThreadId, writable }) => kind !== "vakhter" && targetThreadId && writable && roomId && rooms.has(roomId));
+  }, [canWriteRoom, layout]);
+  const bellMeeting = meetings.find(({ tableId }) => tableId === bellTableId);
+
   const activeRoomUnlocked = activeRoom?.unlocked ?? false;
   const activeRoomOffline = activeRoom ? !activeRoom.hostEnabled : false;
   const canWriteActiveZone = isInVakhterZone
@@ -2367,14 +2398,11 @@ export function App() {
     );
     const derived = computeStandKinds({
       mediaCount: thread?.mediaCount ?? 0,
-      browserTabCount: Math.max(
-        thread?.browserTabCount ?? 0,
-        browserTabsByKey[activeStandKey]?.length ?? 0,
-      ),
+      browserTabCount: thread?.browserTabCount ?? 0,
       deviceCount: Math.max(thread?.deviceCount ?? 0, devicesByKey[activeStandKey]?.length ?? 0),
     });
     return derived.includes(activeStand.kind) ? derived : [...derived, activeStand.kind];
-  }, [activeStand, activeStandKey, standSummaryByKey, threads, browserTabsByKey, devicesByKey]);
+  }, [activeStand, activeStandKey, standSummaryByKey, threads, devicesByKey]);
 
   const handleSendMatchEvent = useCallback(
     (
@@ -2500,6 +2528,7 @@ export function App() {
               Boolean(openBoard || activeMiniGame || activeStand || mediaLightbox)
             }
             onUseMirror={() => setShowWardrobe(true)}
+            onChangeLook={handleChangeLook}
             layout={layout}
             layoutKey={layoutKey}
             covered={!joined && !blockedByJoinModal}
@@ -2526,6 +2555,7 @@ export function App() {
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
+            onRingBell={setBellTableId}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
@@ -2542,6 +2572,7 @@ export function App() {
             motorStore={motorStore}
             arcadeStore={arcadeStore}
             boardStore={boardStore}
+            pageStore={pageStore}
             openBoard={openBoard}
             benchStore={benchStore}
             onThing={handleThing}
@@ -2560,6 +2591,7 @@ export function App() {
             catPlanRef={catPlanRef}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
+            meetingsRef={meetingsRef}
             onPressLamp={setLampZoneId}
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={handleSelectVakhter}
@@ -3120,6 +3152,18 @@ export function App() {
           )}
         </div>
 
+        {bellTableId && !bellMeeting && (
+          <MeetingPlanner tableId={bellTableId} robots={writableRobots} send={sendToOffice} onClose={() => setBellTableId(null)} />
+        )}
+        {bellMeeting && (
+          <MeetingChat
+            meeting={bellMeeting}
+            canSpeak={bellMeeting.robots.every(({ zoneId }) => writableRobots.some(({ id }) => id === zoneId))}
+            send={sendToOffice}
+            onClose={() => setBellTableId(null)}
+          />
+        )}
+
         {expandedChatOpen && isInAgentZone && activeZone && (
           <div
             className="fullscreen-chat-backdrop"
@@ -3312,7 +3356,7 @@ export function App() {
         <Suspense fallback={null}>
           <Wardrobe
             lookCode={selfLook}
-            onChange={(look) => clientRef.current?.send({ type: "change_look", look })}
+            onChange={handleChangeLook}
             onClose={() => setShowWardrobe(false)}
           />
         </Suspense>
@@ -3355,7 +3399,13 @@ export function App() {
         </Suspense>
       )}
 
-      {activeStand && activeStandKey && (
+      {activeStand?.kind === "browser" && (
+        <Suspense fallback={null}>
+          <PagesDesk key={activeStandKey} thread={activeStand} store={pageStore} onClose={handleCloseStand} />
+        </Suspense>
+      )}
+
+      {activeStand && activeStand.kind !== "browser" && activeStandKey && (
         <Suspense fallback={null}>
           <AgentStandBoard
             open={true}
@@ -3366,7 +3416,6 @@ export function App() {
             hostId={activeStand.hostId}
             threadId={activeStand.threadId}
             media={mediaItemsByKey.get(activeStandKey) ?? []}
-            browserTabs={browserTabsByKey[activeStandKey] ?? []}
             devices={devicesByKey[activeStandKey] ?? []}
             onSelectKind={handleSelectStandKind}
             onClose={handleCloseStand}

@@ -25,14 +25,14 @@ interface VehicleSeatPose extends SeatPose {
   readonly hopHeight: number;
 }
 
-type BodyPose = readonly {
+export type BodyPose = readonly {
   readonly joint: THREE.Object3D;
   readonly position: THREE.Vector3;
   readonly turn: THREE.Quaternion;
   readonly scale: THREE.Vector3;
 }[];
 
-interface DeskSeatPose extends SeatPose {
+export interface DeskSeatPose extends SeatPose {
   readonly body: BodyPose;
 }
 
@@ -152,7 +152,7 @@ function blendBody(standing: BodyPose, seated: BodyPose, seatShare: number): voi
   }
 }
 
-function readDeskSeatPose({ root, stationGroup }: AnimatedAgentRig): DeskSeatPose {
+export function readDeskSeatPose({ root, stationGroup }: AnimatedAgentRig): DeskSeatPose {
   return {
     position: root.position.clone().add(stationGroup.position),
     yaw: root.rotation.y,
@@ -168,15 +168,22 @@ export function mirrorDeskWorker(mesh: THREE.Object3D, standing: BodyPose, rig: 
 }
 
 export function leaveChair(agent: Sitter, standing: BodyPose, rig: AnimatedAgentRig, ground: THREE.Vector3): void {
-  const chair = readDeskSeatPose(rig);
+  hopOff(agent, standing, readDeskSeatPose(rig), ground);
+}
+
+export function hopOff(agent: Sitter, standing: BodyPose, chair: DeskSeatPose, ground: THREE.Vector3): void {
   const groundYaw = Math.atan2(ground.x - chair.position.x, ground.z - chair.position.z);
   agent.boarding = { phase: "standingUp", chair, standing, ground, groundYaw, progress: 0 };
 }
 
 export function takeChair(agent: Sitter, rig: AnimatedAgentRig): void {
+  hopOnto(agent, readDeskSeatPose(rig));
+}
+
+export function hopOnto(agent: Sitter, chair: DeskSeatPose): void {
   agent.boarding = {
     phase: "sittingDown",
-    chair: readDeskSeatPose(rig),
+    chair,
     standing: readBodyPose(agent.mesh),
     ground: agent.mesh.position.clone(),
     groundYaw: agent.yaw,

@@ -5,7 +5,7 @@ import { BubbleSwarm } from "./bubbleSwarm.ts";
 
 const STEP = 1 / 30;
 const STRAIGHT = new THREE.Quaternion();
-const breath = { seed: 11, mouth: new THREE.Vector3(0, 1.5, 0), ahead: new THREE.Vector3(0, 0, 1), colliders: [] };
+const breath = { seed: 11, mouth: new THREE.Vector3(0, 1.5, 0), ahead: new THREE.Vector3(0, 0, 1), colliders: [], isGiant: false };
 
 function watch(swarm: BubbleSwarm, seconds: number, people: readonly THREE.Vector3[] = []) {
   const seen: THREE.Vector3[] = [];
@@ -44,4 +44,17 @@ it("pops on whoever walks into them, and never floats through a wall", () => {
   const walled = new BubbleSwarm(() => undefined);
   walled.blow({ ...breath, colliders: [createCollider(0, 1 / WORLD_SCALE, 5 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3)] }, 0);
   for (const { z } of watch(walled, 12)) expect(z).toBeLessThan(0.93);
+});
+
+it("blows giant bubbles few at a time, that live longer and pop on whoever reaches in", () => {
+  const giant = { ...breath, isGiant: true };
+  const popped: number[] = [];
+  const swarm = new BubbleSwarm((_at, radius) => popped.push(radius));
+  swarm.blow(giant, 0);
+  watch(swarm, 6);
+  expect(swarm.films.mesh.count).toBe(2);
+  expect(popped).toEqual([]);
+  watch(swarm, 20);
+  expect(popped).toHaveLength(2);
+  for (const radius of popped) expect(radius).toBeGreaterThan(0.25);
 });

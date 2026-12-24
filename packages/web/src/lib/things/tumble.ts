@@ -38,11 +38,11 @@ export function tumble({ at, turn: start, velocity: push, spin: twist }: Launch,
     spin.add(turnedBy(speed));
   };
   const grounds = new Map<number, number>();
-  const groundUnder = (x: number, z: number): number => {
+  const groundUnder = (x: number, y: number, z: number): number => {
     const cell = Math.round(x / CELL) * CELLS_ACROSS + Math.round(z / CELL);
     const known = grounds.get(cell);
-    if (known !== undefined) return known;
-    const height = world.groundAt(x, z);
+    if (known !== undefined && known < y + DEEPEST) return known;
+    const height = world.groundAt(x, z, y);
     grounds.set(cell, height);
     return height;
   };
@@ -70,7 +70,7 @@ export function tumble({ at, turn: start, velocity: push, spin: twist }: Launch,
     for (const point of points) {
       arm.copy(point).applyQuaternion(turn);
       const [x, y, z] = [position.x + arm.x, position.y + arm.y, position.z + arm.z];
-      const depth = groundUnder(x, z) - y;
+      const depth = groundUnder(x, y, z) - y;
       if (depth > -TOUCH / 10) {
         isTouching = true;
         deepest = Math.max(deepest, Math.min(DEEPEST, depth));
