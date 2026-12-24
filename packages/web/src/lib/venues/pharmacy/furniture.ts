@@ -79,10 +79,10 @@ export const FURNITURE = {
   },
   still_kettle: () => {
     const a = new Carver(9102, 0.3);
-    turned(a, KETTLE_WALL.slice(0, 7), [0, 0, 0], COPPER, 30, { ...POLISHED, foot: SOOT });
-    turned(a, KETTLE_WALL.slice(6), [0, 0, 0], HAMMERED, 30, { ...POLISHED, foot: COPPER });
+    turned(a, KETTLE_WALL.slice(0, 7), [0, 0, 0], COPPER, 28, { ...POLISHED, foot: SOOT });
+    turned(a, KETTLE_WALL.slice(6), [0, 0, 0], HAMMERED, 28, { ...POLISHED, foot: COPPER });
     turned(a, [[0.074, 0.49], [0.066, 0.56], [0.064, 0.78]], [0, 0, 0], COPPER, 16, { ...POLISHED, foot: HAMMERED });
-    for (const [r, z, half] of [[0.262, 0.2, 0.017], [0.079, 0.487, 0.013], [0.067, 0.72, 0.016]] as const) turned(a, [[r - 0.004, z - half - 0.003], [r + 0.006, z - half], [r + 0.006, z + half], [r - 0.004, z + half + 0.003]], [0, 0, 0], BRASS, r > 0.1 ? 30 : 16, POLISHED);
+    for (const [r, z, half] of [[0.262, 0.2, 0.017], [0.079, 0.487, 0.013], [0.067, 0.72, 0.016]] as const) turned(a, [[r - 0.004, z - half - 0.003], [r + 0.006, z - half], [r + 0.006, z + half], [r - 0.004, z + half + 0.003]], [0, 0, 0], BRASS, r > 0.1 ? 28 : 16, POLISHED);
     for (let i = 0; i < 16; i += 1) a.ball(0.0075, [Math.cos((i / 16) * TAU) * 0.2685, Math.sin((i / 16) * TAU) * 0.2685, 0.2], GILT, 1, { ...POLISHED, stretch: [0.8, 0.8, 1] });
     for (let i = 0; i < 8; i += 1) a.ball(0.0065, [Math.cos((i / 8) * TAU) * 0.0755, Math.sin((i / 8) * TAU) * 0.0755, 0.72], GILT, 1, POLISHED);
     const radiusAt = radiusOf(KETTLE_WALL, LIFT);
@@ -245,7 +245,7 @@ export const FURNITURE = {
     turned(a, [[0.003, -0.034], [0.013, -0.03], [0.013, 0]], [0, 0, 0], IRON, 8);
     a.cylinder(0.0035, 0.15, [0, 0, -0.17], CORD, 0, 5);
     for (const z of [-0.176, -0.186, -0.196]) a.ring(0.021, 0.0055, [0, 0, z], blend(CORD, z < -0.19 ? INK : WHITE, 0.12), 12, 5);
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       const [turn, lean, long] = [i * 2.4, 0.1 + (i % 4) * 0.12, 0.2 + (i % 3) * 0.035];
       const at = (share: number): Vec => [Math.cos(turn) * (0.012 + lean * 0.4 * share ** 1.4), Math.sin(turn) * (0.012 + lean * 0.4 * share ** 1.4), -0.15 - long * share];
       a.tube([[Math.cos(turn) * 0.02, Math.sin(turn) * 0.02, -0.135 - (i % 3) * 0.012], at(0.12), at(0.6), at(1)], 0.0032, blend(LEAVES[2], CORD, 0.25), 4);

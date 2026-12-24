@@ -60,12 +60,12 @@ export const WARES = {
     const outside = BOWL.map(([r, z], i) => [r, z, worn(0.6 - i * 0.07)] as const);
     const lip = ([[rim, 0.228], [rim + 0.002, up - 0.004], [rim - 0.006, up + 0.004], [rim - 0.022, up + 0.004], [rim - 0.031, up - 0.004]] as const).map(([r, z]) => [r, z, 0xf8f4ea] as const);
     const inside = ([[0.168, 0.19], [0.143, 0.146], [0.105, 0.112], [0.06, 0.097], [0, 0.095]] as const).map(([r, z], i) => [r, z, worn(0.15 + i * 0.15)] as const);
-    spun(a, [[0, 0, MARBLE], ...outside, ...lip, ...inside], 32, GLAZED.code);
+    spun(a, [[0, 0, MARBLE], ...outside, ...lip, ...inside], 30, GLAZED.code);
     for (let i = 0; i < 4; i += 1) a.at([0, 0, 0], [0, 0, LUG + (i / 4) * TAU], () => a.box([0.05, 0.062, 0.056], [rim - 0.002, 0, up - 0.03], MARBLE, 0.02, GLAZED));
     const sheet = roundAt(radiusOf(BOWL, LIFT), 0.12);
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       const [slant, long] = [(a.random() - 0.5) * 0.13, 0.1 + a.random() * 0.055];
-      a.at([0, 0, 0], [0, 0, (i / 8) * TAU], () => {
+      a.at([0, 0, 0], [0, 0, (i / 6) * TAU], () => {
         const line = Array.from({ length: 6 }, (_, k) => [(slant * k) / 5 + (a.random() - 0.5) * 0.02, 0.055 + (k / 5) * long] as const);
         stroke(a, line, 0.0022 + a.random() * 0.0025, VEIN, sheet);
         if (i % 2) stroke(a, line.slice(2, 5).map(([x, z], k) => [x + (k + 1) * 0.009, z] as const), 0.0016, VEIN, sheet);
@@ -171,7 +171,7 @@ export const WARES = {
     const a = new Carver(9131, 0.06);
     a.good("flask", () => {
       turned(a, [[0, 0], [0.084, 0], [0.09, 0.005], [0.088, 0.014], [0.07, 0.02], [0.04, 0.03], [0.026, 0.043], [0.05, 0.062], [0.056, 0.072], [0.05, 0.08]], [0, 0, 0], BRASS, 24, POLISHED);
-      turned(a, [[0.044, 0.074], [0.085, 0.094], [0.12, 0.135], [0.14, 0.188], [0.1455, 0.24], [0.14, 0.292], [0.123, 0.342], [0.097, 0.384], [0.066, 0.41]], [0, 0, 0], 0xa4acb0, 32, { ...PAINTED, foot: WHITE });
+      turned(a, [[0.044, 0.074], [0.085, 0.094], [0.12, 0.135], [0.14, 0.188], [0.1455, 0.24], [0.14, 0.292], [0.123, 0.342], [0.097, 0.384], [0.066, 0.41]], [0, 0, 0], 0xa4acb0, 30, { ...PAINTED, foot: WHITE });
       const egg = radiusOf([[0.12, 0.135], [0.14, 0.188], [0.1455, 0.24], [0.14, 0.292], [0.123, 0.342], [0.097, 0.384]], LIFT);
       for (const turn of [0, Math.PI]) a.at([0, 0, 0], [0, 0, turn - 0.65], () => {
         stroke(a, [[0, 0.225], [0.001, 0.25], [0.002, 0.275], [0.002, 0.3], [0, 0.325], [-0.003, 0.345]], 0.014, 0xf4fbff, roundAt(egg, 0.24));
@@ -182,7 +182,7 @@ export const WARES = {
         a.ball(0.0095, [0.152, 0, 0.246], GILT, 1, { ...POLISHED, stretch: [0.8, 0.8, 1.5] });
       });
       turned(a, [[0.07, 0.402], [0.078, 0.408], [0.072, 0.42], [0.088, 0.444], [0.078, 0.448], [0.05, 0.44]], [0, 0, 0], BRASS, 26, POLISHED);
-      for (let i = 0; i < 12; i += 1) a.at([0, 0, 0], [0, 0, (i / 12) * TAU], () => a.lathe([[0.012, 0], [0, 0.026]], [0.083, 0, 0.442], GILT, 4, { ...POLISHED, turn: [0, 0.35, 0], stretch: [0.5, 1, 1] }));
+      for (let i = 0; i < 10; i += 1) a.at([0, 0, 0], [0, 0, (i / 10) * TAU], () => a.lathe([[0.012, 0], [0, 0.026]], [0.083, 0, 0.442], GILT, 4, { ...POLISHED, turn: [0, 0.35, 0], stretch: [0.5, 1, 1] }));
       turned(a, [[0.05, 0.438], [0.034, 0.458], [0.029, 0.482], [0.031, 0.496]], [0, 0, 0], GLASS, 20, GLAZED);
       turned(a, [[0.03, 0.494], [0.041, 0.497], [0.043, 0.504], [0.038, 0.509], [0.022, 0.509]], [0, 0, 0], THICK_GLASS, 20, GLAZED);
       a.lathe([[0.02, 0.507], [0.017, 0.518], [0.044, 0.545], [0.05, 0.566], [0.037, 0.6], [0.014, 0.632], [0.017, 0.64], [0, 0.66]], [0, 0, 0], 0xdcf3ef, 8, { ...GLAZED, smooth: 4, foot: GLASS });
