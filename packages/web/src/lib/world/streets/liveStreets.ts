@@ -1,0 +1,140 @@
+import { type Lead, type MovingPose, drive } from "../../driving.ts";
+import type { Quad } from "../plan.ts";
+import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
+import type { Route } from "./route.ts";
+import { advance, asideFor, findTraffic, isBarred, type Mover } from "./rules.ts";
+import { planServices, type Roster, type VehicleName } from "./services.ts";
+import type { Streets } from "./streets.ts";
+import { PERIOD, type Reading, type Recording, Timetable } from "./timetable.ts";
+
+const REHEARSED_PER_FRAME = 8;
+const LONGEST_STEP = 0.1;
+const LONGEST_GAP = 2;
+const REMEMBERS_SECONDS = 45;
+const NOTICEABLE = 0.5;
+const ENTERS_WITHIN = 0.5;
+const ENTRY_ROOM = 2;
+const HASTE = 0.4;
+const HASTE_FROM = 8;
+const ON_TIME = 0.05;
+const DRIFT_WITHIN = 0.5;
+const DRIFT_RATE = 1.2;
+
+export interface Driven {
+  readonly name: VehicleName;
+  mover: Mover | null;
+  trip: number;
+  isLate: boolean;
+  braking: number;
+  aside: number;
+}
+
+type LiveMover = Mover & { -readonly [Key in keyof Reading]: Reading[Key] };
+
+const wrap = (time: number) => ((time % PERIOD) + PERIOD) % PERIOD;
+
+export class LiveStreets {
+  readonly driven: readonly Driven[];
+  readonly #streets: Streets;
+  readonly #roads: readonly Quad[];
+  readonly #roster: Roster;
+  readonly #timetable: Timetable;
+  readonly #watch: CrossingWatch;
+  readonly #spans = new Map<Route, readonly Span[]>();
+  #recordings: readonly Recording[] | null = null;
+  #time = Number.NEGATIVE_INFINITY;
+
+  constructor(streets: Streets, roads: readonly Quad[]) {
+    this.#streets = streets;
+    this.#roads = roads;
+    this.#roster = planServices(streets);
+    this.#timetable = new Timetable(streets, this.#roster.services);
+    this.#watch = new CrossingWatch(streets.plan.crossings);
+    this.driven = this.#roster.vehicles.map(({ name }): Driven => ({ name, mover: null, trip: -1, isLate: false, braking: 0, aside: 0 }));
+  }
+
+  get isOpen(): boolean {
+    return this.#recordings !== null;
+  }
+
+  rehearse(seconds: number): void {
+    this.#timetable.rehearse(seconds);
+    this.#recordings = this.#timetable.recordings;
+  }
+
+  follow(clockSec: number, people: readonly MovingPose[], vehicles: readonly MovingPose[]): void {
+    if (!this.#recordings) this.rehearse(REHEARSED_PER_FRAME);
+    if (!this.#recordings) return;
+    const hazards = toHazards([...people, ...vehicles], this.#roads);
+    if (Math.abs(clockSec - this.#time) > LONGEST_GAP) {
+      this.#time = clockSec - (hazards.length > 0 ? REMEMBERS_SECONDS : LONGEST_STEP);
+      for (const vehicle of this.driven) vehicle.mover = null;
+      this.#seat(this.#recordings, true);
+    }
+    while (this.#time < clockSec) {
+      const dt = Math.min(LONGEST_STEP, clockSec - this.#time);
+      this.#time += dt;
+      this.#watch.update(people, dt);
+      this.#step(this.#recordings, hazards, dt);
+    }
+  }
+
+  #step(recordings: readonly Recording[], hazards: readonly Hazard[], dt: number): void {
+    const { services } = this.#roster;
+    this.#seat(recordings, false);
+    const running = this.driven.filter((vehicle): vehicle is Driven & { mover: LiveMover } => vehicle.mover !== null);
+    const movers = running.map(({ mover }) => mover);
+    const late = running.filter(({ isLate }) => isLate).map(({ mover }) => mover);
+    for (const vehicle of running) {
+      const { mover, trip } = vehicle;
+      const service = services[trip]!;
+      const recording = recordings[trip]!;
+      const since = wrap(this.#time - service.at);
+      const isOver = since >= recording.seconds;
+      const reading = recording.read(since);
+      const before = mover.speed;
+      const leads: Lead[] = [...findHazards(mover, hazards), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
+      if (!vehicle.isLate && !isOver) {
+        if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
+        vehicle.isLate = leads.length > 0 && isHeldBack(mover, reading, leads, dt);
+      }
+      if (vehicle.isLate) {
+        const lag = isOver ? HASTE_FROM : reading.at - mover.at;
+        const haste = 1 + HASTE * Math.min(1, lag / HASTE_FROM);
+        leads.push(...findTraffic(mover, movers));
+        advance(this.#streets, mover, movers, leads, this.#time, dt, haste);
+        if (lag < DRIFT_WITHIN) mover.at += Math.min(lag, 1) * DRIFT_RATE * dt * Math.min(1, mover.speed);
+        if (!isOver && reading.at - mover.at < ON_TIME && reading.called >= mover.called) vehicle.isLate = false;
+      }
+      if (!vehicle.isLate) Object.assign(mover, reading);
+      vehicle.braking = (before - mover.speed) / dt;
+      vehicle.aside = asideFor(mover, movers);
+      if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) vehicle.mover = null;
+    }
+  }
+
+  #seat(recordings: readonly Recording[], isOpening: boolean): void {
+    this.driven.forEach((vehicle, index) => {
+      if (vehicle.mover) return;
+      const trip = this.#roster.services.findIndex((service, i) => service.vehicle === index && wrap(this.#time - service.at) < (isOpening ? recordings[i]!.seconds : ENTERS_WITHIN));
+      if (trip < 0) return;
+      const { route, build, at } = this.#roster.services[trip]!;
+      const mover: LiveMover = { route, build, cruise: build.cruise, alarm: 0, ...recordings[trip]!.read(wrap(this.#time - at)) };
+      const others = this.driven.flatMap((other) => other.mover ?? []);
+      if (!isOpening && findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM)) return;
+      Object.assign(vehicle, { mover, trip, isLate: false });
+    });
+  }
+
+  #spansOf(route: Route): readonly Span[] {
+    const spans = this.#spans.get(route) ?? findSpans(route, this.#streets.plan.crossings);
+    this.#spans.set(route, spans);
+    return spans;
+  }
+}
+
+function isHeldBack({ speed, build }: Mover, reading: Reading, leads: readonly Lead[], dt: number): boolean {
+  const held = { speed, cruise: build.cruise * (1 + HASTE), alarm: 0 };
+  drive(held, leads, dt);
+  return (held.speed - reading.speed) / dt < -NOTICEABLE;
+}

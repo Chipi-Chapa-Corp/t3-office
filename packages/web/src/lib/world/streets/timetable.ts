@@ -1,0 +1,107 @@
+import type { Route } from "./route.ts";
+import { advance, type Build, enter, findTraffic, isStanding, LIGHTS_CYCLE, type Mover } from "./rules.ts";
+import type { Streets } from "./streets.ts";
+
+export const PERIOD = LIGHTS_CYCLE * 14;
+const TICK = 0.1;
+const TICKS_PER_SAMPLE = 2;
+const SAMPLE_SECONDS = TICK * TICKS_PER_SAMPLE;
+const WARM_UP = 150;
+const PERIOD_TICKS = Math.round(PERIOD / TICK);
+const ENTRY_ROOM = 3;
+
+export interface Departure {
+  readonly route: Route;
+  readonly build: Build;
+  readonly at: number;
+}
+
+export interface Reading {
+  readonly at: number;
+  readonly speed: number;
+  readonly granted: number;
+  readonly called: number;
+  readonly stood: number;
+}
+
+interface Running {
+  readonly mover: Mover;
+  readonly log: number[] | null;
+  readonly departure: number;
+}
+
+const FIELDS = 5;
+
+export class Recording {
+  readonly #log: Float32Array;
+  readonly seconds: number;
+
+  constructor(log: readonly number[]) {
+    this.#log = Float32Array.from(log);
+    this.seconds = (log.length / FIELDS - 1) * SAMPLE_SECONDS;
+  }
+
+  read(sinceSec: number): Reading {
+    const position = Math.min(sinceSec, this.seconds - 1e-3) / SAMPLE_SECONDS;
+    const i = Math.floor(position);
+    const t = position - i;
+    const field = (sample: number, k: number) => this.#log[(i + sample) * FIELDS + k]!;
+    const [at0, at1, v0, v1] = [field(0, 0), field(1, 0), field(0, 1) * SAMPLE_SECONDS, field(1, 1) * SAMPLE_SECONDS];
+    const u = 1 - t;
+    const stood = field(0, 4);
+    return {
+      at: at0 * (1 + 2 * t) * u * u + v0 * t * u * u + at1 * t * t * (3 - 2 * t) - v1 * t * t * u,
+      speed: (v0 * u + v1 * t) / SAMPLE_SECONDS,
+      granted: field(0, 2),
+      called: field(0, 3),
+      stood: stood > 0 ? stood + t * SAMPLE_SECONDS : 0,
+    };
+  }
+}
+
+export class Timetable {
+  readonly #streets: Streets;
+  readonly #departures: readonly Departure[];
+  readonly #recordings: (Recording | null)[];
+  #running: Running[] = [];
+  #tick = PERIOD_TICKS - Math.round(WARM_UP / TICK);
+
+  constructor(streets: Streets, departures: readonly Departure[]) {
+    this.#streets = streets;
+    this.#departures = departures;
+    this.#recordings = departures.map(() => null);
+  }
+
+  get recordings(): readonly Recording[] | null {
+    return this.#tick >= PERIOD_TICKS * 2 && this.#running.every(({ log }) => log === null) ? (this.#recordings as readonly Recording[]) : null;
+  }
+
+  rehearse(seconds: number): void {
+    for (let i = 0; i < seconds / TICK && !this.recordings; i += 1) this.#step();
+  }
+
+  #step(): void {
+    this.#tick += 1;
+    const isRecorded = this.#tick >= PERIOD_TICKS && this.#tick < PERIOD_TICKS * 2;
+    this.#departures.forEach(({ route, build, at }, departure) => {
+      if (Math.round(at / SAMPLE_SECONDS) * TICKS_PER_SAMPLE !== this.#tick % PERIOD_TICKS) return;
+      const mover = enter(route, build);
+      if (findTraffic(mover, this.#movers).some(({ room }) => room < ENTRY_ROOM)) throw new Error(`Departure ${departure} finds its street full`);
+      this.#running.push({ mover, departure, log: isRecorded ? [] : null });
+    });
+    const movers = this.#movers;
+    for (const mover of movers) advance(this.#streets, mover, movers, findTraffic(mover, movers), this.#tick * TICK, TICK);
+    for (const { mover, log } of this.#running) {
+      if (log && this.#tick % TICKS_PER_SAMPLE === 0) log.push(mover.at, mover.speed, mover.granted, mover.called, isStanding(mover) ? mover.stood : 0);
+    }
+    this.#running = this.#running.filter(({ mover, log, departure }) => {
+      if (mover.at < mover.route.path.length) return true;
+      if (log) this.#recordings[departure] = new Recording(log);
+      return false;
+    });
+  }
+
+  get #movers(): readonly Mover[] {
+    return this.#running.map(({ mover }) => mover);
+  }
+}

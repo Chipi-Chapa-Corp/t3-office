@@ -98,11 +98,18 @@ export const FLEET = {
   },
 } as const satisfies Readonly<Record<string, VehicleKind>>;
 
+export const TWO_WHEELERS = {
+  bicycle: { length: 1.8, halfWidth: 0.3, speed: 4.8 },
+  cargo_bike: { length: 2.45, halfWidth: 0.36, speed: 4.1 },
+  scooter: { length: 1.8, halfWidth: 0.36, speed: 7.8 },
+} as const;
+
 export type CarName = keyof typeof FLEET;
 export const CARS = Object.keys(FLEET) as CarName[];
 export const TRAM = "tram";
 export const TRAM_TAIL = "tram_tail";
 export const TRAM_SPEED = 6.6;
+export const TRAM_COUPLING = 0.16;
 export const TRAM_SECTION = {
   length: 6.1,
   halfWidth: 1.1,
