@@ -3,7 +3,7 @@ import { Carver } from "../../world/carver.ts";
 import { BRASS, CREAM, IRON, SIDES, UP } from "../../world/shopJoinery.ts";
 import { organPipes, pillar } from "../giants.ts";
 import { airy, stating } from "../solids.ts";
-import { hooded, writingDesk } from "../typist.ts";
+import { hooded, mop, writingDesk } from "../typist.ts";
 import { BAY, DAIS, DESKS, DOOR, GALLERY, HALL, HOOKS, PEDAL, RAIL, STAIR, TUBE } from "./hall.ts";
 
 const [FLAG, FLAG_DARK, WALL, SHELF, NICHE, TICKET, OAK, OAK_DARK, ROBE, FOLD, FLAME, WAX, GLOW, BRONZE, INK, SOOT] = [
@@ -137,6 +137,11 @@ const CARVED = {
   report: () => {
     const a = new Carver(9313, 0);
     sheet(a, ["REPORT FOR WORK", `DESK ${DESKS.length + 1}`]);
+    return a;
+  },
+  mop: () => {
+    const a = new Carver(9324, 0.25);
+    mop(a);
     return a;
   },
   flame: () => {

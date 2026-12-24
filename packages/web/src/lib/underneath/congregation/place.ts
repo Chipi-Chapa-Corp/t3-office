@@ -54,6 +54,7 @@ const lampPost = (out: number): Vec => [STAIR.halfWidth + 1.1, HALL.floor, out];
 const PIECES: readonly Piece[] = [
   { asset: "gallery", at: [0, 0, 0] },
   { asset: "stairs", at: [0, 0, -6] },
+  { asset: "mop", at: [6.4, 0, -0.6] },
   { asset: "dais", at: [0, HALL.floor, DAIS.foot] },
   { asset: "organ", at: [0, HALL.floor, HALL.far], scale: GIANT },
   { asset: "music_stand", at: MUSIC_STAND },

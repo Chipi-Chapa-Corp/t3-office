@@ -1,6 +1,7 @@
 import type { Carver } from "../world/carver.ts";
 import { SIDES } from "../world/shopJoinery.ts";
 
+const [PAIL, WATER, PINE, STRAND] = [0x5d7480, 0x39454a, 0x8a6a44, 0xcfc6ae] as const;
 const [ROBE, FOLD, VOID, DESK, IRON, PAPER, WAX, FLAME] = [0x3b2a26, 0x2a1d1b, 0x040404, 0x3f2c1f, 0x1c1d20, 0xd9cfb4, 0xe0d2ae, 0xffb35a] as const;
 
 export function hooded(a: Carver, detail: 1 | 2 = 2): void {
@@ -27,4 +28,11 @@ export function typewriter(a: Carver, at: readonly [number, number, number], isP
     for (let row = 0; row < 3; row += 1) if (isPlain) a.box([0.21, 0.018, 0.01], [0, 0.045 + row * 0.026, 0.083 - row * 0.008], PAPER);
     else for (let key = 0; key < 7; key += 1) a.cylinder(0.01, 0.008, [(key - 3) * 0.032, 0.045 + row * 0.026, 0.078 - row * 0.008], PAPER, 0, 5);
   });
+}
+
+export function mop(a: Carver): void {
+  a.lathe([[0.11, 0], [0.145, 0.26]], [0, 0, 0], PAIL, 14, { smooth: 60, isOpen: true });
+  a.cylinder(0.128, 0.01, [0, 0, 0.19], WATER, 0, 14);
+  a.tube([[0.02, 0.02, 0.12], [0.09, 0.17, 1.42]], 0.014, PINE, 6);
+  for (let i = 0; i < 9; i += 1) a.tube([[0.02, 0.02, 0.26], [0.02 + Math.cos(i) * 0.06, 0.02 + Math.sin(i) * 0.06, 0.13]], 0.016, STRAND, 4);
 }
