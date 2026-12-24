@@ -18,4 +18,5 @@ export const THEME = {
   haze: 0xcfe8f5,
   shadowTint: 0xc3c8dc,
   lightTint: 0xfff7ea,
+  lamplight: 0xff9440,
 } as const;

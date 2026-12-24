@@ -1,8 +1,9 @@
 import type { ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
-import { type Launch, roll, spotOf } from "./flight.ts";
+import { type FlightWorld, type Launch, plunge, roll, spotOf } from "./flight.ts";
 import { glide, rise } from "./glide.ts";
 import { findSpot, type PlacingWorld } from "./placing.ts";
+import { soar } from "./soar.ts";
 import { restOn } from "./spots.ts";
 import type { ThingSpec } from "./thing.ts";
 import { tumble } from "./tumble.ts";
@@ -20,9 +21,11 @@ function layStill(spec: ThingSpec, last: ThingSpot, world: PlacingWorld): ThingS
   return findSpot(spec, nearest, wish, world) ?? restOn(nearest, { ...wish, y: world.groundAt(x, z), pitch: 0 });
 }
 
-export function letFly(spec: ThingSpec, launch: Launch, world: PlacingWorld): ThingSpot[] {
+export function letFly(spec: ThingSpec, launch: Launch, world: FlightWorld): ThingSpot[] {
   if (spec.body.type === "round") return roll(launch, spec.body, world);
   if (spec.body.type === "disc") return glide(launch, spec.body, world);
+  if (spec.body.type === "plane") return soar(launch, spec.body, world);
+  if (spec.body.type === "fragile") return plunge(launch, spec.body, world);
   if (spec.body.type === "light") return rise(launch);
   const path = tumble(launch, spec.body, world);
   const last = path.at(-1)!;

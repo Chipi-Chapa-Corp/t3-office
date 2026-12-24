@@ -4,6 +4,7 @@ import type { ColliderField } from "../colliderField.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
 import { heightOf } from "./site.ts";
+import type { Scope } from "./lookout.ts";
 import { type Building, toLocalSpot } from "./plan.ts";
 import type { Shop } from "./shopPlan.ts";
 
@@ -15,6 +16,10 @@ const LOOK_AHEAD = 0.04;
 const TURN_PER_PIXEL = 0.0022;
 const ORBIT_FOV = 34;
 const EYE_FOV = 62;
+const SCOPE_FOV = { closest: 7, opening: 24, widest: 40 } as const;
+const SCOPE_PITCH = { lowest: -0.35, opening: 0.16, highest: 0.7 } as const;
+const SCOPE_SIGHT = 45;
+const ABOVE_FLOOR = 0.4;
 const CHEST = 1.5;
 const LOWEST_CAMERA = 1.1;
 const CAMERA_RADIUS = 0.3;
@@ -41,6 +46,11 @@ export interface CameraPose {
   readonly zoom: Held<number>;
 }
 
+export interface View {
+  readonly zoom: number;
+  readonly pitch: number;
+}
+
 export interface PointerAim {
   readonly button: number;
   readonly clientX: number;
@@ -58,6 +68,7 @@ export interface ViewFrame {
   readonly distance: number;
   readonly buildings: readonly Building[];
   readonly solids: ColliderField;
+  readonly floorAt: (x: number, z: number) => number;
   readonly room: Shop | null;
   readonly dt: number;
 }
@@ -104,6 +115,13 @@ function isInside(spot: THREE.Vector3, solids: ColliderField): boolean {
   return free.x !== x || free.y !== y;
 }
 
+interface Peering {
+  readonly scope: Scope;
+  readonly yawBefore: number;
+  readonly pitchBefore: number;
+  fov: number;
+}
+
 export class Viewpoint {
   readonly position = new THREE.Vector3();
   readonly look = new THREE.Vector3();
@@ -121,6 +139,8 @@ export class Viewpoint {
   #otherPitch: number;
   #isRunning = false;
   #refusedPresses = 0;
+  #before: View | null = null;
+  #peering: Peering | null = null;
 
   constructor(canvas: HTMLCanvasElement, pose: CameraPose, report: (mode: MouseMode) => void) {
     this.#canvas = canvas;
@@ -154,7 +174,15 @@ export class Viewpoint {
   }
 
   get isInsideHead(): boolean {
-    return this.#closeness > 0.55;
+    return this.#closeness > 0.55 && !this.isPeering;
+  }
+
+  get isPeering(): boolean {
+    return this.#peering !== null;
+  }
+
+  get steadiness(): number {
+    return this.#peering ? this.#peering.fov / EYE_FOV : 1;
   }
 
   get throwAngle(): number {
@@ -166,11 +194,35 @@ export class Viewpoint {
   }
 
   limitPitch(pitch: number): number {
-    const { lowest, highest } = this.isFirstPerson ? { lowest: -LOOK_PITCH, highest: LOOK_PITCH } : ORBIT_PITCH;
+    const { lowest, highest } = this.isPeering ? SCOPE_PITCH : this.isFirstPerson ? { lowest: -LOOK_PITCH, highest: LOOK_PITCH } : ORBIT_PITCH;
     return THREE.MathUtils.clamp(pitch, lowest, highest);
   }
 
+  peer(scope: Scope): void {
+    const { yaw, pitch } = this.#pose;
+    this.#peering = { scope, yawBefore: yaw.current, pitchBefore: pitch.current, fov: SCOPE_FOV.opening };
+    [yaw.current, pitch.current] = [scope.yaw, SCOPE_PITCH.opening];
+  }
+
+  stopPeering(): void {
+    if (!this.#peering) return;
+    [this.#pose.yaw.current, this.#pose.pitch.current] = [this.#peering.yawBefore, this.#peering.pitchBefore];
+    this.#peering = null;
+  }
+
+  aimFocus(focus: THREE.Vector3): boolean {
+    if (!this.#peering) return false;
+    const { x, z } = this.#peering.scope;
+    const yaw = this.#pose.yaw.current;
+    focus.set(x - Math.sin(yaw) * SCOPE_SIGHT, 0, z - Math.cos(yaw) * SCOPE_SIGHT);
+    return true;
+  }
+
   zoomBy(wheel: number): void {
+    if (this.#peering) {
+      this.#peering.fov = THREE.MathUtils.clamp(this.#peering.fov * Math.exp(wheel * ZOOM_PER_WHEEL), SCOPE_FOV.closest, SCOPE_FOV.widest);
+      return;
+    }
     const { zoom, pitch } = this.#pose;
     const wasFirstPerson = this.isFirstPerson;
     zoom.current = THREE.MathUtils.clamp(zoom.current * Math.exp(wheel * ZOOM_PER_WHEEL), ZOOM.closest, ZOOM.farthest);
@@ -184,6 +236,18 @@ export class Viewpoint {
       this.release();
     }
     this.#tell();
+  }
+
+  watch(view: View, facing: number): void {
+    const { yaw, zoom, pitch } = this.#pose;
+    this.#before = { zoom: zoom.current, pitch: pitch.current };
+    yaw.current = facing - Math.PI;
+    this.#take(view);
+  }
+
+  lookAway(): void {
+    if (this.#before) this.#take(this.#before);
+    this.#before = null;
   }
 
   takesPress(button: number): boolean {
@@ -205,7 +269,11 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, distance, buildings, solids, room, dt }: ViewFrame): void {
+  update({ focus, head, distance, buildings, solids, floorAt, room, dt }: ViewFrame): void {
+    if (this.#peering) {
+      this.#peer(this.#peering);
+      return;
+    }
     const target = this.isFirstPerson && head ? 1 : 0;
     this.#closeness += (target - this.#closeness) * Math.min(1, dt * BLEND_SPEED);
     if (Math.abs(target - this.#closeness) < 0.002) this.#closeness = target;
@@ -217,12 +285,13 @@ export class Viewpoint {
     direction.set(Math.sin(yaw) * Math.cos(shown), Math.sin(shown), Math.cos(yaw) * Math.cos(shown));
 
     const chest = CHEST * Math.max(THREE.MathUtils.smoothstep(-shown, -0.6, -0.1), 1 - THREE.MathUtils.smoothstep(distance, 5, 13));
-    this.look.set(focus.x, chest, focus.z);
+    this.look.set(focus.x, focus.y + chest, focus.z);
     const aboveGround = direction.y < 0 ? Math.max(SHORTEST_ARM, (chest - LOWEST_CAMERA) / -direction.y) : distance;
     const longest = Math.min(distance, aboveGround);
     let arm = room ? clearSeat(this.look, direction, longest, buildings, room.building) : clearArm(this.look, direction, longest, buildings);
     const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
-    while (arm > SHORTEST_ARM && isInside(reachOut(), solids)) arm -= ARM_STEP;
+    const isBuried = ({ x, y, z }: THREE.Vector3) => y < floorAt(x, z) + ABOVE_FLOOR;
+    while (arm > SHORTEST_ARM && (isInside(reachOut(), solids) || isBuried(this.position))) arm -= ARM_STEP;
     this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
     arm = this.#arm;
     reachOut();
@@ -253,10 +322,31 @@ export class Viewpoint {
     this.#listeners.abort();
   }
 
+  #take(view: View): void {
+    const { zoom, pitch } = this.#pose;
+    const wasFirstPerson = this.isFirstPerson;
+    const pitchBefore = pitch.current;
+    [zoom.current, pitch.current] = [view.zoom, view.pitch];
+    if (this.isFirstPerson === wasFirstPerson) return;
+    this.#otherPitch = pitchBefore;
+    if (this.isFirstPerson) this.#hold().catch(() => undefined);
+    else this.release();
+    this.#tell();
+  }
+
+  #peer({ scope, fov }: Peering): void {
+    const [yaw, pitch] = [this.#pose.yaw.current, this.#pose.pitch.current];
+    direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    this.position.set(scope.x, scope.y, scope.z);
+    this.look.copy(this.position).sub(direction);
+    this.frame.lookAt(this.position, this.look, UP).multiply(FACE_AHEAD).setPosition(this.position);
+    [this.#fov, this.#near] = [fov, 0.5];
+  }
+
   #turn(right: number, down: number): void {
     if (!this.isHoldingMouse) return;
-    this.#pose.yaw.current -= right * TURN_PER_PIXEL;
-    this.#pose.pitch.current = this.limitPitch(this.#pose.pitch.current + down * TURN_PER_PIXEL);
+    this.#pose.yaw.current -= right * TURN_PER_PIXEL * this.steadiness;
+    this.#pose.pitch.current = this.limitPitch(this.#pose.pitch.current + down * TURN_PER_PIXEL * this.steadiness);
   }
 
   async #hold(): Promise<void> {

@@ -6,7 +6,7 @@ import { GUITAR_MODELS, type GuitarKind, lengthOf } from "../guitar/models.ts";
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
-import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
+import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { homeSpot } from "../things/homes.ts";
 import { matrixOf } from "../things/spots.ts";
@@ -25,7 +25,7 @@ let reachable: readonly Shop[];
 
 beforeAll(async () => {
   stubBrowser();
-  await Promise.all(listModelFiles().map((model) => loadModel(model)));
+  await Promise.all(MODELS.map((model) => loadModel(model)));
   place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
   reachable = place.shops.list.filter((shop) => inQuad(place.plan.walkable, shop.x, shop.z));
 }, 60_000);

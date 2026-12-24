@@ -3,7 +3,8 @@ import { blend } from "./sculptor.ts";
 import { along, any, BRASS, CREAM, disc, IRON, LIT, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 import { bicycle } from "./shopProps.ts";
 
-const ARROWS = [[0, 0.24, 0xf0487a], [0.24, 0, 0x4ad0d8], [0, -0.24, 0xf0487a], [-0.24, 0, 0x4ad0d8]] as const;
+const ARROWS = [[0, 0.32, 0xf3bf52], [0.32, 0, 0x8ae07a], [0, -0.32, 0x4ad0d8], [-0.32, 0, 0xf0487a]] as const;
+const PAD_Y = -0.3;
 
 export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
   carousel_horse: () => {
@@ -83,24 +84,66 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
   dance_machine: () => {
     const a = new Carver(733, 0.25);
     a.box([1.3, 1.1, 0.02], [0, -0.1, 0.01], 0x2b2946, 0.005);
-    for (const side of SIDES) {
-      a.at([side * 0.32, -0.12, 0.02], [0, 0, 0], () => {
-        a.box([0.62, 0.8, 0.02], [0, 0, 0.005], STEEL, 0.005);
-        for (const [x, y, color] of ARROWS) a.box([0.19, 0.19, 0.012], [x * 0.85, y, 0.02], color, 0.003, LIT);
-        a.box([0.17, 0.17, 0.012], [0, 0, 0.02], IRON, 0.003);
+    a.box([0.98, 0.98, 0.02], [0, PAD_Y, 0.025], STEEL, 0.005);
+    for (const [x, y, color] of ARROWS) {
+      a.box([0.29, 0.29, 0.012], [x, PAD_Y + y, 0.037], 0x3a2f78, 0.003);
+      a.at([x, PAD_Y + y, 0.044], [0, 0, -Math.atan2(x, y)], () => {
+        a.box([0.05, 0.13, 0.006], [0, -0.03, 0], color, 0, LIT);
+        for (const side of SIDES) a.box([0.045, 0.13, 0.006], [side * 0.035, 0.045, 0], color, 0, { turn: [0, 0, side * 0.785], glow: true });
       });
-      a.tube([[side * 0.62, -0.02, 0.01], [side * 0.62, -0.02, 0.92], [side * 0.18, -0.02, 0.92], [side * 0.18, 0.2, 0.7]], 0.026, 0xd9a441, 8);
-      a.box([0.24, 0.4, 1.1], [side * 0.46, 0.58, 0.55], 0x6a4fb0, 0.03);
-      for (const z of [0.34, 0.76]) {
+    }
+    a.box([0.27, 0.27, 0.012], [0, PAD_Y, 0.037], IRON, 0.003);
+    for (const side of SIDES) {
+      a.box([0.24, 0.4, 1.4], [side * 0.46, 0.58, 0.7], 0x6a4fb0, 0.03);
+      for (const z of [0.42, 0.98]) {
         a.cylinder(0.095, 0.02, [side * 0.46, 0.375, z], IRON, 0, 18, { turn: [UP, 0, 0] });
         a.cylinder(0.035, 0.03, [side * 0.46, 0.37, z], 0xf0487a, 0, 12, { turn: [UP, 0, 0], glow: true });
       }
+      a.box([0.035, 0.03, 1.36], [side * 0.6, 0.37, 0.7], side > 0 ? 0xf0487a : 0x4ad0d8, 0, LIT);
     }
-    a.box([0.7, 0.36, 1.1], [0, 0.6, 0.55], 0x2b2946, 0.02);
-    a.box([1.1, 0.34, 0.7], [0, 0.6, 1.44], 0xc2486a, 0.04);
-    a.box([0.86, 0.02, 0.5], [0, 0.42, 1.45], 0x3a2f78, 0, LIT);
-    for (const [i, [x, y, color]] of ARROWS.entries()) a.box([0.09, 0.012, 0.09], [-0.24 + i * 0.16, 0.405, 1.34 + (x + y) * 0.5], color, 0, { turn: [0, UP / 2, 0], glow: true });
-    a.box([1.16, 0.2, 0.18], [0, 0.6, 1.89], 0x4ad0d8, 0.03, LIT);
+    a.box([0.7, 0.36, 1.4], [0, 0.6, 0.7], 0x2b2946, 0.02);
+    a.box([1.1, 0.34, 0.7], [0, 0.6, 1.74], 0xc2486a, 0.04);
+    a.box([0.98, 0.02, 0.6], [0, 0.425, 1.77], IRON);
+    a.box([1.16, 0.2, 0.18], [0, 0.6, 2.19], 0x4ad0d8, 0.03, LIT);
+    return a;
+  },
+  moon_cat_cabinet: () => {
+    const a = new Carver(734, 0.3);
+    const night = 0x27306b;
+    const gold = 0xf3bf52;
+    a.box([0.72, 0.6, 0.1], [0, 0.04, 0.05], IRON, 0.015);
+    a.box([0.66, 0.56, 0.86], [0, 0.04, 0.5], night, 0.02);
+    a.box([0.66, 0.34, 0.8], [0, 0.17, 1.32], night, 0.02);
+    a.box([0.68, 0.03, 0.66], [0, -0.112, 1.375], 0x10122a, 0, { turn: [-0.2, 0, 0] });
+    for (const side of SIDES) {
+      a.box([0.04, 0.66, 0.92], [side * 0.35, 0.02, 0.5], gold, 0.012);
+      a.box([0.04, 0.5, 0.94], [side * 0.35, 0.1, 1.4], gold, 0.012);
+      a.cylinder(0.17, 0.012, [side * 0.37, 0.12, 1.36], 0xfff1cc, 0, 24, { turn: [0, side * UP, 0] });
+      a.cylinder(0.035, 0.016, [side * 0.37, 0.18, 1.42], 0xecd9a6, 0, 12, { turn: [0, side * UP, 0] });
+      a.cylinder(0.05, 0.016, [side * 0.37, 0.05, 1.3], 0xecd9a6, 0, 12, { turn: [0, side * UP, 0] });
+      for (const [y, z] of [[-0.12, 0.72], [0.16, 0.42], [-0.04, 0.24], [0.2, 0.8]] as const) a.box([0.012, 0.035, 0.035], [side * 0.372, y, z], 0xfff1cc, 0, { turn: [UP / 2, 0, 0] });
+    }
+    a.at([0, -0.27, 0.96], [0.16, 0, 0], () => {
+      a.box([0.7, 0.3, 0.07], [0, 0, 0], 0x3a2f78, 0.02);
+      a.cylinder(0.04, 0.012, [-0.17, 0, 0.034], IRON, 0.003, 14);
+      a.cylinder(0.009, 0.09, [-0.17, 0, 0.04], STEEL, 0, 7);
+      a.ball(0.03, [-0.17, 0, 0.14], 0xe2574c, 2);
+      a.cylinder(0.062, 0.02, [0.17, 0, 0.034], IRON, 0.004, 20);
+      a.cylinder(0.05, 0.03, [0.17, 0, 0.045], gold, 0.01, 20, LIT);
+    });
+    a.box([0.72, 0.3, 0.24], [0, 0.08, 1.83], 0xfff1cc, 0.03, LIT);
+    a.box([0.74, 0.32, 0.03], [0, 0.08, 1.7], gold, 0.01);
+    a.box([0.74, 0.32, 0.03], [0, 0.08, 1.96], gold, 0.01);
+    a.at([-0.2, -0.074, 1.735], [0, 0, 0], () => {
+      a.ball(0.05, [0, 0, 0.05], 0x10122a, 2, { stretch: [1, 0.25, 1.15] });
+      a.ball(0.036, [0.01, 0, 0.128], 0x10122a, 2, { stretch: [1, 0.3, 1] });
+      for (const side of SIDES) a.box([0.022, 0.014, 0.03], [0.01 + side * 0.022, 0, 0.162], 0x10122a, 0, { turn: [0, side * 0.35, 0] });
+      a.tube([[-0.04, 0, 0.02], [-0.085, 0, 0.03], [-0.1, 0, 0.08], [-0.08, 0, 0.12]], 0.01, 0x10122a, 6);
+    });
+    a.cylinder(0.075, 0.012, [0.2, -0.07, 1.83], gold, 0, 24, { turn: [UP, 0, 0] });
+    for (const x of [-0.06, 0.03, 0.1]) a.box([0.03, 0.012, 0.03], [x, -0.074, 1.8 + x * 0.5], gold, 0, { turn: [0, UP / 2, 0] });
+    for (const x of [-0.12, 0.12]) a.box([0.13, 0.02, 0.17], [x, -0.245, 0.5], IRON, 0.01);
+    for (const x of [-0.12, 0.12]) a.box([0.012, 0.01, 0.05], [x, -0.258, 0.53], gold, 0, LIT);
     return a;
   },
 };

@@ -9,21 +9,21 @@ import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { sampleGroundHeight } from "../physics/groundHeight.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
-import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
+import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, type Placement, SHRUBS, toLocalSpot } from "./plan.ts";
 import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
 
-const PLANTED: ReadonlySet<string> = new Set(["bush_a"]);
+const PLANTED: ReadonlySet<string> = new Set(["bush_a", "hydrangea"]);
 const MAX_GAP = 0.05;
 const layout = createMap(8, 7);
 let kit: KitModels;
 
 beforeAll(async () => {
   stubBrowser();
-  await Promise.all(listModelFiles().map((model) => loadModel(model)));
+  await Promise.all(MODELS.map((model) => loadModel(model)));
   kit = carveGeometries();
 }, 60_000);
 afterAll(() => {

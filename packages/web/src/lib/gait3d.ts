@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type SwayBody, createSway } from "./bodySway3d.ts";
+import { type Posture, type SwayBody, createSway } from "./bodySway3d.ts";
 
 export interface GaitBody extends SwayBody {
   readonly root: THREE.Object3D;
@@ -40,7 +40,7 @@ export interface GaitFrame {
 }
 
 export interface Gait {
-  step(dt: number, isGrounded: boolean): GaitFrame;
+  step(dt: number, isGrounded: boolean, posture?: Posture): GaitFrame;
   release(): void;
 }
 
@@ -90,6 +90,7 @@ interface Style {
   readonly crouch: number;
 }
 
+const UPRIGHT: Posture = { aside: 0, arch: 0 };
 const GRAVITY = 9.8;
 const STRIDE_FACTOR = 2.3;
 const STRIDE_EXPONENT = 0.6;
@@ -510,7 +511,7 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
         leg.ankle.rotation.set(0, 0, 0);
       }
     },
-    step(dt, isGrounded) {
+    step(dt, isGrounded, posture = UPRIGHT) {
       bodyPivot.updateWorldMatrix(true, false);
       point.set(0, 0, 1).transformDirection(bodyPivot.matrixWorld);
       const lastYaw = yaw;
@@ -562,7 +563,7 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
       if (isMoving) phase = wrap(phase + distance / (style.stride * legLength));
       const { lead, stance } = beat(style);
       const leftLead = (lead + skipped.lead) * effort;
-      sway.step({ leftLead: lead + skipped.lead, leftStance: stance + skipped.stance, running: style.running, effort }, push, dt);
+      sway.step({ leftLead: lead + skipped.lead, leftStance: stance + skipped.stance, running: style.running, effort }, push, posture, dt);
       bodyPivot.updateWorldMatrix(true, false);
 
       if (!isGrounded) {

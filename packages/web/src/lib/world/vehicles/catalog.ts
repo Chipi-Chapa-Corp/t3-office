@@ -14,12 +14,18 @@ export interface Undercarriage {
   readonly rear: Axle;
 }
 
-export interface VehicleKind {
+export interface VehicleSize {
   readonly length: number;
   readonly halfWidth: number;
-  readonly speed: number;
+}
+
+export interface Chassis extends VehicleSize {
   readonly softness: number;
   readonly wheels: Undercarriage;
+}
+
+export interface VehicleKind extends Chassis {
+  readonly speed: number;
   readonly paints: readonly number[];
 }
 
@@ -141,12 +147,31 @@ export const TWO_WHEELERS = {
   },
 } as const satisfies Readonly<Record<string, TwoWheelerKind>>;
 
+export const HIRED = {
+  robot_cab: {
+    length: 3.98,
+    halfWidth: 1,
+    softness: 1.6,
+    count: 8,
+    wheels: { style: "dish", radius: 0.36, width: 0.18, front: { at: 1.22, track: 0.8 }, rear: { at: -1.22, track: 0.84 } },
+  },
+  robot_bus: {
+    length: 7.4,
+    halfWidth: 1.22,
+    softness: 1,
+    count: 3,
+    wheels: { style: "dish", radius: 0.46, width: 0.22, front: { at: 2.2, track: 0.98 }, rear: { at: -2.2, track: 1.04 } },
+  },
+} as const satisfies Readonly<Record<string, Chassis & { readonly count: number }>>;
+export const LEAN_PER_ACCELERATION = 0.006;
+export const HIRED_PAINT = 0xf6bd45;
+
+export type HiredName = keyof typeof HIRED;
 export type TwoWheelerName = keyof typeof TWO_WHEELERS;
 export type CarName = keyof typeof FLEET;
 export const CARS = Object.keys(FLEET) as CarName[];
 export const kindOf = (name: CarName | TwoWheelerName): VehicleKind => (name in FLEET ? FLEET[name as CarName] : TWO_WHEELERS[name as TwoWheelerName]);
 export const TRAM = "tram";
-export const TRAM_TAIL = "tram_tail";
 export const TRAM_SPEED = 6.6;
 export const TRAM_COUPLING = 0.16;
 export const TRAM_SECTION = {
@@ -156,6 +181,7 @@ export const TRAM_SECTION = {
   wheels: { style: "steel", radius: 0.31, width: 0.1, front: { at: -0.05, track: 0.78 }, rear: { at: -1.75, track: 0.78 } },
 } as const satisfies { readonly length: number; readonly doors: readonly [number, number]; readonly halfWidth: number; readonly wheels: Undercarriage };
 export const TRAM_DOOR = "tram#door";
+export const TRAM_CREWS = ["tram#front", "tram#rear"] as const;
 export const TRAM_DOOR_LEAF = 0.205;
 export const WHEEL_RADIUS = 0.3;
 export const WHEEL_WIDTH = 0.16;
@@ -163,10 +189,21 @@ export const WHEEL = "wheel#";
 export const THIGH = "leg#thigh";
 export const SHIN = "leg#shin";
 export const LEG = { thigh: 0.45, shin: 0.45, hipSide: 0.09, ankleUp: 0.1 } as const;
-export const GROUND = "#ground";
+export const GROUND = "vehicle#ground";
+export const GROUND_SIZE = { length: 4, halfWidth: 0.8, spread: 0.3 } as const;
 export const FAR = "#distant";
 export const DRIVER = "#driver";
 export const PORTER = "porter";
+const PORTER_SIZE: VehicleSize = { length: 0.34, halfWidth: 0.16 };
+const RIDER_WIDTH = 0.6;
+const SIZES: ReadonlyMap<string, VehicleSize> = new Map<string, VehicleSize>([
+  ...Object.entries(FLEET),
+  ...Object.entries(HIRED),
+  ...Object.entries(TWO_WHEELERS).map(([name, { length, halfWidth }]) => [name, { length, halfWidth: halfWidth * RIDER_WIDTH }] as const),
+  [TRAM, TRAM_SECTION],
+  [PORTER, PORTER_SIZE],
+]);
+export const sizeOf = (asset: string): VehicleSize => SIZES.get(asset)!;
 export const CRATE = "crate";
 export const SIGNAL_LAMPS = { stop: "traffic_light#stop", clear: "traffic_light#clear", go: "traffic_light#go" } as const;
 export const GLAZING = "#glass";

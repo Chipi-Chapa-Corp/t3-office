@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OfficeSoundEngine } from "./soundEngine.ts";
+import { type DeliverNoise, makeNoise } from "./soundNoise.ts";
 
 type AudioParamEvent =
   | { kind: "setValueAtTime"; value: number; time: number }
@@ -664,9 +665,52 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
-function installSampleLoaderMock(
-  options: { readonly failPaths?: ReadonlySet<string> } = {},
-): {
+class FakePressedRecord extends FakeAudioBuffer {
+  constructor({ length, numberOfChannels, sampleRate }: Required<AudioBufferOptions>) {
+    super(numberOfChannels, length, sampleRate);
+  }
+
+  copyToChannel(samples: Float32Array, channel: number): void {
+    this.getChannelData(channel).set(samples);
+  }
+}
+
+class FakeRecordWorker {
+  static instances: FakeRecordWorker[] = [];
+
+  trackId = "";
+  isTerminated = false;
+  onmessage: ((event: { readonly data: readonly Float32Array[] }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor() {
+    FakeRecordWorker.instances.push(this);
+  }
+
+  postMessage(trackId: string): void {
+    this.trackId = trackId;
+  }
+
+  terminate(): void {
+    this.isTerminated = true;
+  }
+
+  async deliver(): Promise<void> {
+    this.onmessage!({ data: [new Float32Array(3200), new Float32Array(3200)] });
+    await flushMicrotasks();
+  }
+
+  async fail(): Promise<void> {
+    this.onerror!();
+    await flushMicrotasks();
+  }
+}
+
+function getSpinningRecords(ctx: FakeAudioContext): FakeBufferSourceNode[] {
+  return ctx.bufferSources.filter(({ buffer, stopCalls }) => buffer?.sampleRate === 32000 && stopCalls.length === 0);
+}
+
+function installSampleLoaderMock(): {
   readonly requestedUrls: string[];
   readonly decodedBuffers: Map<string, FakeAudioBuffer>;
 } {
@@ -677,13 +721,6 @@ function installSampleLoaderMock(
   const mockFetch = vi.fn((input: string | URL | Request) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     requestedUrls.push(url);
-    if (options.failPaths && [...options.failPaths].some((p) => url.endsWith(p))) {
-      return Promise.resolve({
-        ok: false,
-        status: 404,
-        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
-      } as Response);
-    }
     const raw = new ArrayBuffer(16);
     urlByBuffer.set(raw, url);
     return Promise.resolve({
@@ -731,6 +768,9 @@ describe("OfficeSoundEngine", () => {
     vi.useFakeTimers();
     FakeAudioContext.instances = [];
     LegacyFakeAudioContext.instances = [];
+    FakeRecordWorker.instances = [];
+    vi.stubGlobal("Worker", FakeRecordWorker);
+    vi.stubGlobal("AudioBuffer", FakePressedRecord);
     fakeDocument = new FakeDocument();
     fakeWindow = new FakeWindow();
     vi.stubGlobal("document", fakeDocument);
@@ -747,6 +787,32 @@ describe("OfficeSoundEngine", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  it("does no sound synthesis of its own at the first key press, and starts each sound once its noise arrives", () => {
+    const orders: DeliverNoise[] = [];
+    const engine = new OfficeSoundEngine((_sampleRate, deliver) => orders.push(deliver));
+    engine.syncVinylState(true);
+    engine.unlock();
+    const ctx = getUnlockedContext();
+    expect(ctx.buffers).toHaveLength(0);
+    engine.playFootstep("stone");
+    expect(ctx.bufferSources).toHaveLength(0);
+
+    const [deliver] = orders as [DeliverNoise];
+    const delivered: (() => void)[] = [];
+    makeNoise(ctx.sampleRate, (name, channels) => delivered.push(() => deliver(name, channels)));
+    delivered.shift()!();
+    engine.playFootstep("stone");
+    expect(ctx.bufferSources.length).toBeGreaterThan(0);
+    expect(ctx.bufferSources.some(({ loop }) => loop)).toBe(false);
+    for (const arrive of delivered) arrive();
+    expect(ctx.bufferSources.some(({ loop }) => loop)).toBe(true);
+
+    engine.dispose();
+    const made = ctx.buffers.length;
+    delivered.at(-1)!();
+    expect(ctx.buffers).toHaveLength(made);
   });
 
   it("keeps mop strokes short and unpitched even during a burst of scrub events", () => {
@@ -1051,7 +1117,7 @@ describe("OfficeSoundEngine", () => {
       engine.unlock();
       const ctx = getUnlockedContext();
 
-      const noiseBuffer = ctx.buffers[0];
+      const noiseBuffer = ctx.buffers[2];
       const rainBuffer = ctx.buffers[3];
       if (!noiseBuffer || !rainBuffer) {
         throw new Error("Expected noiseBuffer and rainNoiseBuffer");
@@ -1193,7 +1259,7 @@ describe("OfficeSoundEngine", () => {
       expect(reachesTarget(oscB, masterGain)).toBe(true);
 
       expect(tireSource.loop).toBe(true);
-      expect(tireSource.buffer).toBe(ctx.buffers[0]);
+      expect(tireSource.buffer).toBe(ctx.buffers[2]);
       expect(tireSource.connections).toContain(tireFilter);
       expect(reachesTarget(tireSource, masterGain)).toBe(true);
 
@@ -1837,8 +1903,8 @@ describe("OfficeSoundEngine", () => {
       {
         name: "playVinylToggle(true)",
         invoke: (engine) => engine.playVinylToggle(true),
-        minOscillators: 10,
-        minBufferSources: 6,
+        minOscillators: 1,
+        minBufferSources: 4,
         expectsReverb: true,
       },
       {
@@ -3092,7 +3158,7 @@ describe("OfficeSoundEngine", () => {
   });
 
   describe("lo-fi jazz vinyl music player", () => {
-    it("continuously schedules warm 8-bar lo-fi jazz Rhodes chords, upright bass, melody, and subtle crackle", () => {
+    it("falls back to warm 8-bar lo-fi jazz Rhodes chords, upright bass, melody, and subtle crackle when no record can be pressed", async () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
       const ctx = getUnlockedContext();
@@ -3100,8 +3166,10 @@ describe("OfficeSoundEngine", () => {
       const vinylGain = getVinylGain(ctx);
 
       engine.playVinylToggle(true);
+      const oscillatorsBefore = ctx.oscillators.length;
+      await FakeRecordWorker.instances[0]!.fail();
 
-      const bar0Oscs = ctx.oscillators.slice();
+      const bar0Oscs = ctx.oscillators.slice(oscillatorsBefore);
       expect(bar0Oscs.length).toBeGreaterThanOrEqual(24);
       for (const osc of bar0Oscs) {
         expect(osc.type === "sine" || osc.type === "triangle").toBe(true);
@@ -3183,13 +3251,14 @@ describe("OfficeSoundEngine", () => {
       engine.dispose();
     });
 
-    it("cleans up vinyl bar timers and silences music on stop, mute, hidden, and resumes cleanly", () => {
+    it("cleans up vinyl bar timers and silences music on stop, mute, hidden, and resumes cleanly", async () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
       const ctx = getUnlockedContext();
       const vinylGain = getVinylGain(ctx);
 
       engine.playVinylToggle(true);
+      await FakeRecordWorker.instances[0]!.fail();
       expect(vinylGain.gain.value).toBeGreaterThan(0);
 
       engine.setMuted(true);
@@ -3199,6 +3268,7 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.totalCreatedNodes()).toBe(mutedNodeCount);
 
       engine.setMuted(false);
+      await FakeRecordWorker.instances[1]!.fail();
       expect(vinylGain.gain.value).toBeGreaterThan(0);
       expect(ctx.oscillators.length).toBeGreaterThan(0);
       const oscsAfterUnmute = ctx.oscillators.length;
@@ -3213,6 +3283,7 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.totalCreatedNodes()).toBe(hiddenNodeCount);
 
       fakeDocument.setVisibility(false);
+      await FakeRecordWorker.instances[2]!.fail();
       expect(vinylGain.gain.value).toBeGreaterThan(0);
       const oscsAfterVisible = ctx.oscillators.length;
       ctx.currentTime += 3.16;
@@ -3236,7 +3307,7 @@ describe("OfficeSoundEngine", () => {
       const vinylGain = getVinylGain(ctx);
 
       expect(vinylGain.gain.value).toBeGreaterThan(0);
-      expect(ctx.oscillators.length).toBeGreaterThan(0);
+      expect(FakeRecordWorker.instances).toHaveLength(1);
 
       engine.syncVinylState(false);
       expect(vinylGain.gain.value).toBe(0);
@@ -3244,7 +3315,7 @@ describe("OfficeSoundEngine", () => {
       engine.dispose();
     });
 
-    it("pre-renders the 8-bar vinyl loop via OfflineAudioContext and loops without main-thread timers", async () => {
+    it("pre-renders the 8-bar vinyl loop only when the record cannot be pressed, then loops without main-thread timers", async () => {
       let offlineRenderCount = 0;
       class FakeOfflineAudioContext extends FakeAudioContext {
         readonly length: number;
@@ -3272,23 +3343,18 @@ describe("OfficeSoundEngine", () => {
       try {
         const engine = new OfficeSoundEngine();
         engine.unlock();
-        await Promise.resolve();
-        await Promise.resolve();
+        engine.syncVinylState(true);
+        const liveCtx = getUnlockedContext();
+        expect(offlineRenderCount).toBe(0);
+        await FakeRecordWorker.instances[0]!.fail();
+        expect(liveCtx.oscillators.length).toBeGreaterThan(0);
 
         expect(offlineRenderCount).toBe(1);
-        const liveCtx = FakeAudioContext.instances.find(
-          (inst) => !(inst instanceof FakeOfflineAudioContext),
-        )!;
-        const oscBefore = liveCtx.oscillators.length;
-        const sourcesBefore = liveCtx.bufferSources.length;
-
-        engine.syncVinylState(true);
-        expect(liveCtx.bufferSources.length).toBeGreaterThanOrEqual(sourcesBefore + 2);
         const loopingMusicSrc = liveCtx.bufferSources[liveCtx.bufferSources.length - 1]!;
         expect(loopingMusicSrc.loop).toBe(true);
         expect(loopingMusicSrc.startCalls).toHaveLength(1);
-        expect(liveCtx.oscillators.length).toBe(oscBefore);
 
+        const oscBefore = liveCtx.oscillators.length;
         vi.advanceTimersByTime(30_000);
         expect(liveCtx.oscillators.length).toBe(oscBefore);
 
@@ -3296,6 +3362,65 @@ describe("OfficeSoundEngine", () => {
       } finally {
         (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext = prevOffline;
       }
+    });
+
+    it("presses a record once, loops it and puts it straight back on after a pause", async () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      engine.playVinylToggle(true, "retro_arcade");
+      engine.setMuted(true);
+      engine.setMuted(false);
+
+      expect(FakeRecordWorker.instances.map(({ trackId }) => trackId)).toEqual(["retro_arcade"]);
+      expect(getSpinningRecords(ctx)).toHaveLength(0);
+      await FakeRecordWorker.instances[0]!.deliver();
+      expect(FakeRecordWorker.instances[0]!.isTerminated).toBe(true);
+      expect(getSpinningRecords(ctx).map(({ loop }) => loop)).toEqual([true]);
+
+      engine.playVinylToggle(false);
+      expect(getSpinningRecords(ctx)).toHaveLength(0);
+      const oscillators = ctx.oscillators.length;
+      engine.syncVinylState(true, "retro_arcade");
+      expect(getSpinningRecords(ctx)).toHaveLength(1);
+      expect(ctx.oscillators).toHaveLength(oscillators);
+      expect(FakeRecordWorker.instances).toHaveLength(1);
+      engine.dispose();
+    });
+
+    it("has the record ready before the first click", async () => {
+      const engine = new OfficeSoundEngine();
+      engine.setMuted(true);
+      engine.syncVinylState(true, "retro_arcade");
+      engine.warmUp();
+      expect(FakeRecordWorker.instances).toHaveLength(0);
+
+      engine.setMuted(false);
+      engine.warmUp();
+      await FakeRecordWorker.instances[0]!.deliver();
+      engine.unlock();
+      expect(getSpinningRecords(getUnlockedContext())).toHaveLength(1);
+      expect(FakeRecordWorker.instances).toHaveLength(1);
+      engine.dispose();
+    });
+
+    it("does not play a record that is ready only after the track changed or the sound went off", async () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      engine.syncVinylState(true, "retro_arcade");
+      engine.syncVinylState(true, "new_year");
+      const [arcade, newYear] = FakeRecordWorker.instances as [FakeRecordWorker, FakeRecordWorker];
+
+      await arcade.deliver();
+      expect(getSpinningRecords(ctx)).toHaveLength(0);
+      engine.setMuted(true);
+      await newYear.deliver();
+      expect(getSpinningRecords(ctx)).toHaveLength(0);
+      engine.setMuted(false);
+      expect(getSpinningRecords(ctx)).toHaveLength(1);
+      expect(FakeRecordWorker.instances).toHaveLength(2);
+      engine.dispose();
     });
 
     it("starts vinyl and ambient loops once a suspended AudioContext finishes resuming asynchronously", async () => {

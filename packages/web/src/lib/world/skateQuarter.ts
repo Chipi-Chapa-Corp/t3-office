@@ -2,7 +2,7 @@ import { HOUSE_DEPTH } from "./houseRow.ts";
 import { BLOCK_Y, FRONT, GROUND_Y, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
-import { LAMP_GLOW, type TownPlan } from "./townPlan.ts";
+import type { TownPlan } from "./townPlan.ts";
 
 const CORNER = HOUSE_DEPTH + 0.1;
 const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, d: 0.3, floors: 1 } as const;
@@ -26,7 +26,7 @@ export function laySkateQuarter(town: TownPlan, park: Quad): void {
   const middle = (westStreetEast + westStreetWest) / 2;
   town.lane([[middle, ni + WALK_WIDTH], [middle, si - WALK_WIDTH]], 3.6);
   town.furnish(east, 0.8, ["lamp", "planter", "lamp", "bench"]);
-  town.furnish(west, 1.1, ["cherry", "bench", "birch", "planter"]);
+  town.furnish(west, 1.1, ["street_tree", "bench", "street_tree", "planter"]);
   for (let i = 0, z = north + 9; z < south - 6; i += 1, z += 7.3) town.overhead(i % 3 === 1 ? "laundry" : "string_lights", [westStreetWest, z], [westStreetEast, z]);
 
   const grove: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: ni + WALK_WIDTH, z1: park.z0 - 1.2 };
@@ -43,7 +43,7 @@ function layGrove(town: TownPlan, grove: Quad): void {
   const x = grove.x0 + 9.4;
   const z = (grove.z0 + grove.z1) / 2;
   town.put("bandstand", x, z, 0, 0.92);
-  town.glows.push({ x, z, radius: 6, color: LAMP_GLOW, strength: 1 });
+  town.glows.push({ x, z, radius: 6, color: THEME.lamplight, strength: 1 });
   const walk = [[grove.x1, grove.z0 + 1.2], [grove.x1 - 6, z + 0.6], [x + 3.4, z + 0.8], [grove.x0 + 1, grove.z1]] as const;
   town.path(walk.slice(0, 3), 1.6);
   town.path([[x - 2.6, z + 1.6], walk[3]], 1.6);

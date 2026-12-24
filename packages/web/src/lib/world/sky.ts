@@ -11,6 +11,7 @@ const SLICES_PER_FRAME = 4;
 const DOMES_SHOWN = 2;
 const LOWEST_LIGHT = 0.16;
 const DRIFT_KM_PER_SEC = 0.008;
+const RAINBOW_LIGHT = 0.22;
 
 const PASS_THROUGH = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 
@@ -216,11 +217,9 @@ vec3 skyTowards(vec3 dir) {
   float sun = smoothstep(0.99935, 0.9996, toSun);
   sky += uSunOnClouds * isDay * (sun * 5.0 + pow(max(toSun, 0.0), 1400.0) * 1.1 + pow(max(toSun, 0.0), 90.0) * 0.16);
 
-  if (uRainbow > 0.01) {
-    float bow = (degrees(acos(clamp(-toSun, -1.0, 1.0))) - 39.6) / 3.0;
-    vec3 hue = clamp(vec3(1.0 - abs(bow - 0.86) * 2.6, 1.0 - abs(bow - 0.52) * 2.8, 1.0 - abs(bow - 0.2) * 2.8), 0.0, 1.0);
-    sky += hue * uRainbow * 0.3 * smoothstep(0.0, 0.12, up);
-  }
+  float fromBow = -dot(dir, normalize(uSunward * vec3(1.0, 0.3, 1.0)));
+  float bow = (degrees(acos(clamp(fromBow, -1.0, 1.0))) - 39.6) / 3.0;
+  vec3 bands = clamp(vec3(1.0 - abs(bow - 0.86) * 2.6, 1.0 - abs(bow - 0.52) * 2.8, 1.0 - abs(bow - 0.2) * 2.8), 0.0, 1.0);
 
   vec2 uv = vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, pow(up, 0.75));
   vec4 cloud = mix(textureLod(tCloudsFrom, uv, 0.0), textureLod(tCloudsTo, uv, 0.0), uCloudBlend);
@@ -229,7 +228,7 @@ vec3 skyTowards(vec3 dir) {
   float lit = cloud.r * cloud.r * (0.98 + wisp * 0.04);
   vec3 body = uSunOnClouds * lit * (3.0 + 0.9 * uSkyMix.y) + uSkyOnClouds * cloud.g;
   body = mix(body, airTowards(vec3(dir.x, 0.02, dir.z)), cloud.b * 0.72);
-  return mix(sky, body, cover * smoothstep(0.004, 0.06, up));
+  return mix(sky, body, cover * smoothstep(0.004, 0.06, up)) + bands * uRainbow * smoothstep(0.0, 0.12, up);
 }
 `;
 
@@ -401,6 +400,6 @@ export class Sky {
       dusk * (1 - rain * 0.8),
       1 - THREE.MathUtils.smoothstep(day, 0.08, 0.36),
     );
-    u.uRainbow.value = rainbow * (1 - rain) * THREE.MathUtils.smoothstep(day, 0.4, 0.7);
+    u.uRainbow.value = rainbow * RAINBOW_LIGHT * THREE.MathUtils.smoothstep(day, 0.4, 0.7);
   }
 }

@@ -18,7 +18,8 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
-import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema } from "./things.ts";
+import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
+import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -428,6 +429,10 @@ export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 export const VehicleKindSchema = z.enum(["rollerblades", "skateboard", "scooter"]);
 export type VehicleKind = z.infer<typeof VehicleKindSchema>;
 
+export const GestureSchema = z.enum(["wave", "clap", "highFive"]);
+export type Gesture = z.infer<typeof GestureSchema>;
+export const HAND_WAITS_MS = 8_000;
+
 export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
   rollerblades: ["backflip_360", "tornado_spin", "moonwalk_glide", "splits_jump"],
   skateboard: ["kickflip", "heelflip_360", "christ_air", "manual_spin"],
@@ -686,11 +691,14 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   TakeThingSchema,
   UseThingSchema,
   WearThingSchema,
+  WriteThingSchema,
   FinishThingSchema,
   WaterThingsSchema,
   PutThingSchema,
   KickThingSchema,
   SignalThingSchema,
+  StartRunSchema,
+  PlayRunSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -784,6 +792,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("perform_trick"),
     trick: z.string().min(1).max(40).optional(),
+  }),
+  z.object({
+    type: z.literal("gesture"),
+    gesture: GestureSchema,
   }),
   z.object({
     type: z.literal("vehicle_crash"),
@@ -972,6 +984,9 @@ export const MinigameEventMessageSchema = z.object({
 export type MinigameEventMessage = z.infer<typeof MinigameEventMessageSchema>;
 
 export const ServerMessageSchema = z.discriminatedUnion("type", [
+  RunStartedSchema,
+  RunPlayedSchema,
+  ChampionsChangedSchema,
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,
@@ -999,6 +1014,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
     things: z.array(ThingStateSchema),
+    runs: z.array(RunSchema),
+    champions: ChampionsSchema,
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,
     janitor: JanitorStateSchema.optional(),
@@ -1180,6 +1197,13 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     trick: z.string(),
     durationMs: z.number().int().positive(),
     timestamp: z.number(),
+  }),
+  z.object({
+    type: z.literal("gestured"),
+    avatarId: z.string(),
+    gesture: GestureSchema,
+    partnerId: z.string().nullable(),
+    at: z.number(),
   }),
   z.object({
     type: z.literal("frontend_update"),

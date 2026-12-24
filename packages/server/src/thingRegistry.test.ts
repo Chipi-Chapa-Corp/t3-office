@@ -97,6 +97,17 @@ describe("things people move", () => {
     expect(things.take("book:one", "bob", false)?.step).toBe(7);
   });
 
+  it("keep what was written on them until they go home, and only the holder may write", () => {
+    const { things } = open(["ann", "bob"]);
+    const plane = "paper_plane:table";
+    things.take(plane, "ann", false);
+    expect(things.write({ id: plane, note: "No" }, "bob")).toBeNull();
+    expect(things.write({ id: plane, note: "Lunch?" }, "ann")).toMatchObject({ note: "Lunch?", place: { by: "ann" } });
+    things.put({ ...put("hall"), id: plane }, "ann");
+    expect(things.take(plane, "bob", false)).toMatchObject({ note: "Lunch?" });
+    expect(things.list()[0]).toMatchObject({ id: plane, note: "Lunch?" });
+  });
+
   it("are gone once finished, for everybody, until the shelf is filled again", () => {
     const { things, after } = open(["ann", "bob"]);
     const apple = "apple:one";

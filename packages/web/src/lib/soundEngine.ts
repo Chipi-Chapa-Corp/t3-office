@@ -1,9 +1,12 @@
 import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
 import { publicAssetUrl } from "./appUrl.ts";
 import { pageValue, setPageValue } from "./pageState.ts";
+import { pressRecord } from "./audio/pressRecord.ts";
+import { type Broadcast, Loudspeakers } from "./boombox/loudspeakers.ts";
 import { Instruments } from "./guitar/instruments.ts";
 import type { Signal } from "./guitar/phrase.ts";
 import { ringShopBell } from "./shopBell.ts";
+import { type MakeNoise, makeNoise, type NoiseChannels, type NoiseName } from "./soundNoise.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
 const THUNDER_SAMPLE_PATHS: readonly string[] = [
@@ -20,6 +23,7 @@ const KEY_SAMPLE_PATHS: readonly string[] = [
   "/sounds/key_6.ogg",
 ];
 const TRAM_BELL_REACH = 60;
+const TOWER_BELL_REACH = 160;
 const RECORD_KEY = "playing-record";
 const USER_TYPE_NOTES: readonly number[] = [440, 494, 523, 587, 659];
 const USER_TYPE_MIN_GAP_SECONDS = 0.028;
@@ -233,6 +237,7 @@ export class OfficeSoundEngine {
   readonly #masterVolumeFollowers = new Set<(volume: number) => void>();
   #volumes: AudioMixerVolumes = loadAudioMixerVolumes();
   readonly #instruments = new Instruments();
+  readonly #loudspeakers = new Loudspeakers();
   #masterGain: GainNode | null = null;
   #weatherBus: GainNode | null = null;
   #musicBus: GainNode | null = null;
@@ -277,7 +282,6 @@ export class OfficeSoundEngine {
   #vinylNextBarTime = 0;
   #vinylPlaying = false;
   #vinylTrackId: VinylTrackId = DEFAULT_VINYL_TRACK_ID;
-  #vinylTrackLoadGen = 0;
   #rainSource: AudioBufferSourceNode | null = null;
   #rainGain: GainNode | null = null;
   #rainWarmFilter: BiquadFilterNode | null = null;
@@ -307,6 +311,8 @@ export class OfficeSoundEngine {
   #lastUserTypeTime = -1;
   #userTypeNoteIndex = 0;
   #sampleBuffers = new Map<string, AudioBuffer>();
+  readonly #records = new Map<VinylTrackId, AudioBuffer>();
+  readonly #pressing = new Set<VinylTrackId>();
   #samplesPreloadStarted = false;
   #fireplaceSource: AudioBufferSourceNode | null = null;
   #fireplaceGain: GainNode | null = null;
@@ -337,6 +343,11 @@ export class OfficeSoundEngine {
   #visibilityHandler: (() => void) | null = null;
   #stateChangeHandler: (() => void) | null = null;
   #masterFadedIn = false;
+  readonly #makeNoise: MakeNoise;
+
+  constructor(noise: MakeNoise = makeNoise) {
+    this.#makeNoise = noise;
+  }
 
   #resumeContextAndLoops(): void {
     const ctx = this.#ctx;
@@ -384,6 +395,10 @@ export class OfficeSoundEngine {
     }
   }
 
+  warmUp(): void {
+    if (this.#vinylPlaying && !this.#muted) void this.#pressRecord(this.#vinylTrackId);
+  }
+
   unlock(): void {
     if (this.#ctx) {
       this.#resumeContextAndLoops();
@@ -398,32 +413,6 @@ export class OfficeSoundEngine {
       ctx = new Ctor();
     }
     this.#ctx = ctx;
-
-    const len = Math.max(1, Math.floor(ctx.sampleRate * 6));
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const ch = buf.getChannelData(0);
-    const fadeSamples = Math.min(Math.floor(ctx.sampleRate * 0.5), Math.floor(len / 4));
-    const rawNoise = new Float32Array(len + fadeSamples);
-    const noiseWarmup = Math.min(512, len);
-    let last = 0;
-    for (let i = -noiseWarmup; i < len + fadeSamples; i += 1) {
-      const white = Math.random() * 2 - 1;
-      last = (last + 0.04 * white) / 1.04;
-      if (i >= 0) {
-        rawNoise[i] = last * 3.0;
-      }
-    }
-    this.#applyLoopCrossfade(ch, rawNoise, fadeSamples);
-    this.#removeDcAndNormalize(ch, 0.8);
-    this.#noiseBuffer = buf;
-
-    const wLen = Math.max(1, Math.floor(ctx.sampleRate * 2));
-    const wBuf = ctx.createBuffer(1, wLen, ctx.sampleRate);
-    const wCh = wBuf.getChannelData(0);
-    for (let i = 0; i < wLen; i += 1) {
-      wCh[i] = Math.random() * 2 - 1;
-    }
-    this.#whiteNoiseBuffer = wBuf;
 
     const masterGain = ctx.createGain();
     this.#masterGain = masterGain;
@@ -447,34 +436,12 @@ export class OfficeSoundEngine {
     }
 
     if (typeof ctx.createConvolver === "function") {
-      const irLen = Math.max(1, Math.floor(ctx.sampleRate * 0.38));
-      const irBuf = ctx.createBuffer(2, irLen, ctx.sampleRate);
-      const lpAlpha = 1 - Math.exp((-2 * Math.PI * 2600) / ctx.sampleRate);
-      const preDelaySamples = Math.max(1, Math.floor(ctx.sampleRate * 0.004));
-      for (let chIdx = 0; chIdx < 2; chIdx += 1) {
-        const data = irBuf.getChannelData(chIdx);
-        let lpState = 0;
-        const earlyTapA = Math.floor(ctx.sampleRate * (chIdx === 0 ? 0.011 : 0.014));
-        const earlyTapB = Math.floor(ctx.sampleRate * (chIdx === 0 ? 0.023 : 0.027));
-        for (let i = 0; i < irLen; i += 1) {
-          const t = i / ctx.sampleRate;
-          const buildUp = i < preDelaySamples ? i / preDelaySamples : 1;
-          const tailWindow = 1 - i / irLen;
-          const decay = Math.exp(-t / 0.095) * tailWindow;
-          const earlyBoost = i === earlyTapA ? 0.36 : i === earlyTapB ? 0.22 : 0;
-          const raw = (Math.random() * 2 - 1) * (decay * buildUp + earlyBoost);
-          lpState += lpAlpha * (raw - lpState);
-          data[i] = lpState * 0.65;
-        }
-      }
-
       const reverbSend = ctx.createBiquadFilter();
       reverbSend.type = "lowpass";
       reverbSend.frequency.value = 2600;
       reverbSend.Q.value = 0.707;
 
       const convolver = ctx.createConvolver();
-      convolver.buffer = irBuf;
 
       const reverbWetGain = ctx.createGain();
       reverbWetGain.gain.value = 0.13;
@@ -543,35 +510,6 @@ export class OfficeSoundEngine {
 
     this.#vinylFilter = vinylFilter;
     this.#vinylGain = vinylGain;
-
-    const rLen = Math.max(1, Math.floor(ctx.sampleRate * 10));
-    const rBuf = ctx.createBuffer(2, rLen, ctx.sampleRate);
-    const rFade = Math.min(Math.floor(ctx.sampleRate * 1.5), Math.floor(rLen / 4));
-    const velvetCutoff = Math.min(3400, ctx.sampleRate * 0.42);
-    const velvetAlpha = 1 - Math.exp((-2 * Math.PI * velvetCutoff) / ctx.sampleRate);
-    const rainWarmup = Math.min(512, rLen);
-    for (let chIdx = 0; chIdx < 2; chIdx += 1) {
-      const data = rBuf.getChannelData(chIdx);
-      const raw = new Float32Array(rLen + rFade);
-      let b0 = 0;
-      let b1 = 0;
-      let b2 = 0;
-      let lp = 0;
-      for (let i = -rainWarmup; i < rLen + rFade; i += 1) {
-        const white = Math.random() * 2 - 1;
-        b0 = 0.99765 * b0 + white * 0.099046;
-        b1 = 0.963 * b1 + white * 0.2965164;
-        b2 = 0.57 * b2 + white * 1.0526913;
-        const pink = (b0 + b1 + b2 + white * 0.1848) * 0.16;
-        lp += velvetAlpha * (pink - lp);
-        if (i >= 0) {
-          raw[i] = lp;
-        }
-      }
-      this.#applyLoopCrossfade(data, raw, rFade);
-      this.#removeDcAndNormalize(data, 0.8);
-    }
-    this.#rainNoiseBuffer = rBuf;
 
     const rainWarmFilter = ctx.createBiquadFilter();
     rainWarmFilter.type = "lowpass";
@@ -719,6 +657,8 @@ export class OfficeSoundEngine {
       ctx.addEventListener("statechange", onStateChange);
     }
 
+    this.#makeNoise(ctx.sampleRate, (name, channels) => this.#receiveNoise(ctx, name, channels));
+
     if ((document.hidden || this.#muted) && ctx.state === "running") {
       void ctx.suspend();
     } else if (!document.hidden && !this.#muted && ctx.state === "running") {
@@ -731,8 +671,28 @@ export class OfficeSoundEngine {
         }).catch(() => undefined);
       }
     }
-    this.#preloadSamples(ctx);
-    void this.#ensureVinylLoopBuffer(ctx.sampleRate);
+  }
+
+  #receiveNoise(ctx: AudioContext, name: NoiseName, channels: NoiseChannels): void {
+    if (this.#ctx !== ctx) return;
+    const buffer = ctx.createBuffer(channels.length, channels[0]!.length, ctx.sampleRate);
+    channels.forEach((samples, channel) => buffer.getChannelData(channel).set(samples));
+    switch (name) {
+      case "white":
+        this.#whiteNoiseBuffer = buffer;
+        this.#preloadSamples(ctx);
+        break;
+      case "echo":
+        if (this.#convolver) this.#convolver.buffer = buffer;
+        break;
+      case "brown":
+        this.#noiseBuffer = buffer;
+        break;
+      case "rain":
+        this.#rainNoiseBuffer = buffer;
+        this.#startActiveLoopsIfRunning();
+        break;
+    }
   }
 
   #resolveSampleUrl(path: string): string {
@@ -800,46 +760,6 @@ export class OfficeSoundEngine {
     }
     for (const path of KEY_SAMPLE_PATHS) {
       void this.#loadSampleBuffer(ctx, path);
-    }
-  }
-
-  #applyLoopCrossfade(target: Float32Array, raw: Float32Array, fadeSamples: number): void {
-    const len = target.length;
-    const bodyLen = len - fadeSamples;
-    for (let i = 0; i < bodyLen; i += 1) {
-      target[i] = raw[fadeSamples + i] ?? 0;
-    }
-    for (let i = 0; i < fadeSamples; i += 1) {
-      const w = (i + 1) / (fadeSamples + 1);
-      const angle = w * Math.PI * 0.5;
-      const tailVal = raw[len + i] ?? 0;
-      const headVal = raw[i] ?? 0;
-      target[bodyLen + i] = tailVal * Math.cos(angle) + headVal * Math.sin(angle);
-    }
-  }
-
-  #removeDcAndNormalize(data: Float32Array, maxPeak: number): void {
-    const len = data.length;
-    if (len === 0) return;
-    let sum = 0;
-    for (let i = 0; i < len; i += 1) {
-      sum += data[i] ?? 0;
-    }
-    const mean = sum / len;
-    let peak = 0;
-    for (let i = 0; i < len; i += 1) {
-      const centered = (data[i] ?? 0) - mean;
-      data[i] = centered;
-      const abs = Math.abs(centered);
-      if (abs > peak) {
-        peak = abs;
-      }
-    }
-    if (peak > maxPeak) {
-      const scale = maxPeak / peak;
-      for (let i = 0; i < len; i += 1) {
-        data[i] = (data[i] ?? 0) * scale;
-      }
     }
   }
 
@@ -1597,11 +1517,23 @@ export class OfficeSoundEngine {
     }, delayMs);
   }
 
-  #vinylTrackSamplePath(trackId: VinylTrackId): string {
-    return `/sounds/vinyl/${trackId}.ogg`;
+  async #pressRecord(trackId: VinylTrackId): Promise<void> {
+    if (this.#records.has(trackId) || this.#pressing.has(trackId)) return;
+    this.#pressing.add(trackId);
+    const record = await pressRecord(trackId);
+    this.#pressing.delete(trackId);
+    if (record) this.#records.set(trackId, record);
+    const ctx = this.#ctx;
+    if (!ctx || !this.#vinylSource || this.#vinylTrackId !== trackId) return;
+    if (record) {
+      this.#startVinylRecord(ctx, record, 0.04);
+      return;
+    }
+    this.#startVinylProceduralFallback(ctx, 0.04);
+    void this.#ensureVinylLoopBuffer(ctx.sampleRate);
   }
 
-  #startVinylSampleBuffer(ctx: AudioContext, buffer: AudioBuffer, initialDelay: number): void {
+  #startVinylRecord(ctx: AudioContext, buffer: AudioBuffer, initialDelay: number): void {
     const vinylGain = this.#vinylGain;
     if (!vinylGain || !this.#vinylPlaying || this.#muted || document.hidden || ctx.state === "closed") {
       return;
@@ -1669,7 +1601,6 @@ export class OfficeSoundEngine {
       return;
     }
 
-    void this.#ensureVinylLoopBuffer(ctx.sampleRate);
     this.#vinylNextBarTime = now + initialDelay;
     this.#pumpVinylMusic();
   }
@@ -1705,38 +1636,12 @@ export class OfficeSoundEngine {
     this.#vinylGain.gain.setValueAtTime(0, now);
     this.#vinylGain.gain.setTargetAtTime(1, now, 0.22);
 
-    const trackId = this.#vinylTrackId;
-    const trackPath = this.#vinylTrackSamplePath(trackId);
-    const cachedSample = this.#sampleBuffers.get(trackPath);
-    if (cachedSample) {
-      this.#startVinylSampleBuffer(ctx, cachedSample, initialDelay);
-      return;
-    }
-
-    this.#startVinylProceduralFallback(ctx, initialDelay);
-
-    if (typeof fetch === "function" && typeof ctx.decodeAudioData === "function") {
-      const gen = ++this.#vinylTrackLoadGen;
-      void this.#loadSampleBuffer(ctx, trackPath).then((buf) => {
-        if (
-          !buf ||
-          gen !== this.#vinylTrackLoadGen ||
-          this.#ctx !== ctx ||
-          !this.#vinylPlaying ||
-          !this.#vinylSource ||
-          this.#muted ||
-          document.hidden ||
-          ctx.state === "closed"
-        ) {
-          return;
-        }
-        this.#startVinylSampleBuffer(ctx, buf, 0.04);
-      });
-    }
+    const record = this.#records.get(this.#vinylTrackId);
+    if (record) this.#startVinylRecord(ctx, record, initialDelay);
+    else void this.#pressRecord(this.#vinylTrackId);
   }
 
   #stopVinylSourceImmediately(): void {
-    this.#vinylTrackLoadGen += 1;
     this.#clearVinylMusicTimer();
     if (this.#ctx) {
       const now = this.#ctx.currentTime;
@@ -2541,6 +2446,12 @@ export class OfficeSoundEngine {
   playInstrument(id: string, phrase: Promise<Signal>, loudness: number): void {
     const ctx = this.#activeContext();
     if (ctx) void this.#instruments.play(ctx, id, phrase, loudness, (node) => this.#routeOutput(node, true));
+  }
+
+  playMusic(broadcasts: readonly Broadcast[], clock: number): void {
+    const ctx = this.#activeContext();
+    if (ctx) this.#loudspeakers.play(ctx, broadcasts, clock, (node) => this.#routeOutput(node, true));
+    else this.#loudspeakers.hush();
   }
 
   levelInstrument(id: string, loudness: number): void {
@@ -3568,6 +3479,15 @@ export class OfficeSoundEngine {
     }
   }
 
+  playTowerBell(distance: number): void {
+    const ctx = this.#activeContext();
+    const loudness = Math.max(0, 1 - distance / TOWER_BELL_REACH);
+    if (!ctx || loudness === 0) return;
+    for (const [partial, share, ring] of [[98, 0.5, 7], [196, 1, 6], [233, 0.6, 4], [294, 0.4, 3], [392, 0.5, 2.4], [587, 0.2, 1.2]] as const) {
+      this.#playTone({ ctx, type: "sine", start: ctx.currentTime, duration: ring, freqStart: partial, peak: 0.035 * share * loudness, attack: 0.004, reverb: true });
+    }
+  }
+
   playBicycleClatter(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;
@@ -3642,6 +3562,12 @@ export class OfficeSoundEngine {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime + 0.08, duration: 0.75, freqStart: 900, freqMid: { value: 1350, timeOffset: 0.3 }, freqEnd: 800, q: 1.1, peak: 0.05 * loudness, attack: 0.16, reverb: false });
+  }
+
+  playClap(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.07, freqStart: 1300 + Math.random() * 500, freqEnd: 800, q: 1.1, peak: 0.34 * loudness, attack: 0.001, reverb: true });
   }
 
   playBubblePop(loudness: number): void {
@@ -3749,9 +3675,50 @@ export class OfficeSoundEngine {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;
     const start = ctx.currentTime;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start, duration: 0.13, freqStart: 9000, freqEnd: 420, q: 0.7, peak: 0.5 * loudness, attack: 0.001, reverb: true });
-    this.#playTone({ ctx, type: "sine", start, duration: 0.12, freqStart: 420, freqEnd: 80, peak: 0.32 * loudness, attack: 0.001, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start, duration: 0.13, freqStart: 9000, freqEnd: 420, q: 0.7, peak: 0.38 * loudness, attack: 0.001, reverb: true });
+    this.#playTone({ ctx, type: "sine", start, duration: 0.12, freqStart: 420, freqEnd: 80, peak: 0.25 * loudness, attack: 0.001, reverb: true });
     for (let i = 0; i < 9; i += 1) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "highpass", start: start + 0.15 + i * 0.09 + Math.random() * 0.06, duration: 0.05, freqStart: 4200 + Math.random() * 2600, freqEnd: 3200, q: 0.7, peak: 0.028 * (1 - i / 10) * loudness, attack: 0.008, reverb: false });
+  }
+
+  playSplash(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start, duration: 0.06, freqStart: 6500, freqEnd: 900, q: 0.7, peak: 0.34 * loudness, attack: 0.001, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: start + 0.015, duration: 0.42, freqStart: 2600, freqEnd: 620, q: 0.6, peak: 0.36 * loudness, attack: 0.012, reverb: true });
+    this.#playTone({ ctx, type: "sine", start, duration: 0.12, freqStart: 260, freqEnd: 70, peak: 0.28 * loudness, attack: 0.002, reverb: true });
+    for (let i = 0; i < 8; i += 1) {
+      const pitch = 700 + Math.random() * 900;
+      this.#playTone({ ctx, type: "sine", start: start + 0.16 + i * 0.07 + Math.random() * 0.05, duration: 0.05, freqStart: pitch, freqEnd: pitch * 1.7, peak: 0.05 * (1 - i / 10) * loudness, attack: 0.002, reverb: false });
+    }
+  }
+
+  playSlosh(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    for (const [delay, pitch] of [[0, 520], [0.13, 380]] as const) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime + delay, duration: 0.17, freqStart: pitch, freqMid: { value: pitch * 1.9, timeOffset: 0.07 }, freqEnd: pitch * 0.8, q: 3, peak: 0.24 * loudness, attack: 0.03, reverb: false });
+  }
+
+  playPaper(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    for (const [delay, pitch] of [[0, 2600], [0.07, 3700], [0.12, 3000]] as const) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime + delay, duration: 0.07, freqStart: pitch, freqEnd: pitch * 0.7, q: 1.1, peak: 0.07 * loudness, attack: 0.01, reverb: false });
+  }
+
+  playChalk(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const pitch = 2300 + Math.random() * 900;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.09, freqStart: pitch, freqEnd: pitch * 0.8, q: 1.6, peak: 0.06 * loudness, attack: 0.02, reverb: false });
+  }
+
+  playCassette(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    for (const [delay, pitch] of [[0, 1500], [0.11, 1050]] as const) {
+      this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime + delay, duration: 0.03, freqStart: pitch * 2, freqEnd: pitch, q: 1.4, peak: 0.2 * loudness, attack: 0.001, reverb: false });
+      this.#playTone({ ctx, type: "triangle", start: ctx.currentTime + delay, duration: 0.05, freqStart: pitch / 5, freqEnd: pitch / 9, peak: 0.14 * loudness, attack: 0.001, reverb: false });
+    }
   }
 
   playWhoosh(loudness: number): void {
@@ -3768,6 +3735,14 @@ export class OfficeSoundEngine {
     this.#playTone({ ctx, type: "sine", start, duration: 0.09, freqStart: 260, freqEnd: 120, peak: 0.24 * loudness, attack: 0.001, reverb: false });
     const pitch = 523.25 * 2 ** (RALLY_SCALE[Math.min(rally, RALLY_SCALE.length) - 1]! / 12);
     for (const [share, peak] of [[1, 0.09], [2, 0.035]] as const) this.#playTone({ ctx, type: "triangle", start: start + 0.02, duration: 0.32, freqStart: pitch * share, peak: peak * loudness, attack: 0.004, reverb: true });
+  }
+
+  playSwish(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.26, freqStart: 5200, freqEnd: 1700, q: 1.1, peak: 0.3 * loudness, attack: 0.03, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "highpass", start: start + 0.13, duration: 0.2, freqStart: 3400, freqEnd: 6000, q: 0.7, peak: 0.1 * loudness, attack: 0.02, reverb: true });
   }
 
   playBouleClack(loudness: number): void {
@@ -5190,7 +5165,7 @@ export class OfficeSoundEngine {
 
   #ensureParkSource(): void {
     if (!this.#ctx || !this.#parkFilter || !this.#parkGain) return;
-    const buffer = this.#rainNoiseBuffer ?? this.#noiseBuffer;
+    const buffer = this.#rainNoiseBuffer;
     if (!buffer) return;
     if (this.#parkStopTimer !== null) {
       window.clearTimeout(this.#parkStopTimer);
@@ -5616,6 +5591,8 @@ export class OfficeSoundEngine {
     this.#userTypeNoteIndex = 0;
     this.#samplesPreloadStarted = false;
     this.#sampleBuffers.clear();
+    this.#records.clear();
+    this.#pressing.clear();
     this.#fireplaceProximity = 0;
     this.#natureConfigured = false;
     this.#natureMode = "none";

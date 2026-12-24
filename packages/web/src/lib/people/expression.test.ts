@@ -32,7 +32,7 @@ let cat: Actor;
 function* live(seconds: number, company: readonly Actor[] = [ann, bob, cat]): Generator<Actor> {
   for (let frame = 0; frame < seconds / DT; frame += 1) {
     for (const actor of company) {
-      actor.expression.turnHead(DT, 1);
+      actor.expression.turnHead(DT, 1, { turn: 0, tilt: 0 });
       actor.skeleton.root.updateMatrixWorld(true);
       actor.expression.step(actor, company, DT);
     }

@@ -32,11 +32,11 @@ export function onShaderProgress(listener: () => void): () => void {
 
 export function whenGpuFinishes(renderer: SceneRenderer): Promise<void> {
   const gl = renderer.getContext();
-  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   gl.flush();
   return new Promise((resolve) => {
     const poll = () => {
-      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED) {
+      if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED) {
         setTimeout(poll, POLL_MS);
         return;
       }
@@ -52,13 +52,12 @@ export function whenProgramsReady(renderer: SceneRenderer): Promise<void> | null
   const requested = live.filter((program) => !linked.has(program));
   if (requested.length === 0) return null;
   const isEveryProgramReady = (): boolean => {
-    const waiting = requested.filter((program) => !program.isReady()).length;
-    const ready = 1 - waiting / live.length;
+    const ready = live.filter((program) => program.isReady()).length / live.length;
     if (ready > progress) {
       progress = ready;
       for (const listener of listeners) listener();
     }
-    return waiting === 0;
+    return requested.every((program) => program.isReady());
   };
   const link = () => {
     for (const program of requested) {

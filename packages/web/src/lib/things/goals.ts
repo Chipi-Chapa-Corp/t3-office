@@ -1,6 +1,8 @@
 import type { ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { type Perch, perchOn } from "../world/perches.ts";
+import { GROUND_Y } from "../world/cityPlan.ts";
+import { POND } from "../world/parkLayout.ts";
 import type { Placement } from "../world/plan.ts";
 
 export type GoalKind = "bin" | "pool";
@@ -26,13 +28,17 @@ const MOUTHS: Readonly<Record<string, readonly Mouth[]>> = {
   litter_bin: [{ kind: "bin", at: [0, 0.82, 0], radius: 0.19 }],
   fountain: [{ kind: "pool", at: [0, 0.466, 0], radius: 1.5 }],
 };
+const ON_THE_WATER = 0.035;
+const FROM_THE_SHORE = 0.7;
 const FURTHEST = 9;
 const FORGIVES = 0.42;
 const TEMPTS = 1.3;
 const LEVEL = 0.12;
 
-export function goalsOn(placements: readonly Placement[]): Goal[] {
-  return perchOn(MOUTHS, placements).map(({ perch: { kind, radius }, spot: { x, y, z } }) => ({ kind, radius, at: new THREE.Vector3(x, y, z) }));
+export function goalsOn(placements: readonly Placement[], pond: { readonly x: number; readonly z: number } | null): Goal[] {
+  const water: Goal[] = pond ? [{ kind: "pool", radius: POND.halfWidth * FROM_THE_SHORE, at: new THREE.Vector3(pond.x, GROUND_Y + ON_THE_WATER, pond.z) }] : [];
+  const mouths = perchOn(MOUTHS, placements).map(({ perch: { kind, radius }, spot: { x, y, z } }) => ({ kind, radius, at: new THREE.Vector3(x, y, z) }));
+  return [...mouths, ...water];
 }
 
 function aimAt(goal: Goal, from: THREE.Vector3, yaw: number): Aim | null {

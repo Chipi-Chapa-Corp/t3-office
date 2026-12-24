@@ -73,6 +73,9 @@ export function clothe(plant: Plant, masses: readonly Mass[], { shades, kind, si
   plant.wear("leafy");
   const around = new Float64Array(masses.length * 6);
   masses.forEach(({ center, radius }, i) => around.set([...center, 1 / radius[0], 1 / radius[1], 1 / radius[2]], i * 6));
+  for (const { center: [cx, cy, cz], radius: [rx, ry, rz] } of masses) {
+    plant.core.dome([cx, cy + ry * 0.1, cz], [rx * HEART, ry * HEART, rz * HEART], 4, 6, (up) => blend(shades[0], shades[1], 0.15 + up * 0.45), () => 1, -1, flex * 0.7);
+  }
   masses.forEach(({ center: [cx, cy, cz], radius: [rx, ry, rz] }, own) => {
     const roof = masses.filter(({ center, radius }) => center[1] > cy + ry * 0.5 && Math.hypot(center[0] - cx, center[2] - cz) < radius[0]).length;
     const shelter = Math.min(0.24, roof * 0.12);
@@ -110,8 +113,15 @@ export function clothe(plant: Plant, masses: readonly Mass[], { shades, kind, si
       const pick = rnd();
       plant.leaf(DETAIL_OF_LEAF[i % 4]!, kind, step + (pick > 0.78 ? 1 : pick < 0.3 * reach ? -1 : 0), x, y, z, nx * scale, ny * scale, nz * scale, shadeAt(shades, light), flex * mix(0.6, 1, rise));
     }
-    plant.core.dome([cx, cy + ry * 0.1, cz], [rx * HEART, ry * HEART, rz * HEART], 4, 6, (up) => blend(shades[0], shades[1], 0.15 + up * 0.45), () => 1, -1, flex * 0.7);
   });
+}
+
+export function shed(plant: Plant, masses: readonly Mass[], shades: Shades, petals: number, rnd: Random): void {
+  for (let i = 0; i < petals; i += 1) {
+    const { center, radius } = masses[i % masses.length]!;
+    const angle = rnd() * 6.283;
+    plant.petal(center[0] + Math.cos(angle) * radius[0], center[1] - radius[1] * 0.3, center[2] + Math.sin(angle) * radius[2], blend(shades[1], shades[2], rnd() * 0.7));
+  }
 }
 
 export function drape(plant: Plant, masses: readonly Mass[], shades: Shades, { size, drop, columns, floor }: Fringe, rnd: Random): void {

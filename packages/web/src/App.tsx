@@ -46,6 +46,7 @@ import {
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
+  type Gesture,
   type ThingRequest,
   type ThingSignal,
   type GraffitiPoint,
@@ -80,6 +81,7 @@ import {
 import { AgentSpeechConsent, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
+import { GestureMenu } from "./components/GestureMenu.tsx";
 import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
@@ -106,6 +108,7 @@ import {
   type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
+import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -128,8 +131,10 @@ import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
 import { joinMessage, RoomClient } from "./lib/roomClient.ts";
+import { releaseAll } from "./lib/releases.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
+import { makeNoiseAside } from "./lib/soundNoiseWorker.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
 const SOUND_DELAY_MS = 300;
@@ -285,11 +290,13 @@ function deriveRoomTitle(text: string): string {
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const thingStore = useMemo(() => new ThingStore(), []);
-  const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
+  const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [graphicsLife, setGraphicsLife] = useState(0);
+  const [areGraphicsLost, setGraphicsLost] = useState(false);
   const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState<string | null>(null);
   const [authLoginPrompt, setAuthLoginPrompt] = useState<{
@@ -519,6 +526,7 @@ export function App() {
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
+    setGraphicsLost(false);
   }, []);
 
   const startPlaying = useCallback(() => {
@@ -544,6 +552,7 @@ export function App() {
     window.addEventListener("pointerdown", unlockOnGesture, { capture: true, passive: true });
     window.addEventListener("keydown", unlockOnGesture, { capture: true, passive: true });
     const afterPaint = window.setTimeout(() => {
+      soundEngine.warmUp();
       if (navigator.userActivation?.hasBeenActive) soundEngine.unlock();
     }, SOUND_DELAY_MS);
     return () => {
@@ -758,6 +767,7 @@ export function App() {
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
+          arcadeStore.setAll(msg.runs, msg.champions);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -783,8 +793,16 @@ export function App() {
           announceJoined();
           return;
         }
+        if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
+          arcadeStore.hear(msg);
+          return;
+        }
         if (msg.type === "thing_updated") {
           thingStore.update(msg.thing);
+          return;
+        }
+        if (msg.type === "gestured") {
+          avatarStore.noteGesture(msg);
           return;
         }
         if (msg.type === "voice_levels") {
@@ -1612,6 +1630,10 @@ export function App() {
     clientRef.current?.send({ type: "perform_trick" });
   }, []);
 
+  const handleGesture = useCallback((gesture: Gesture) => {
+    clientRef.current?.send({ type: "gesture", gesture });
+  }, []);
+
   const handleVehicleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
@@ -2425,7 +2447,11 @@ export function App() {
         <div className="stage-container">
           <OfficeScene3D
             key={graphicsLife}
-            onGraphicsRestored={() => setGraphicsLife((life) => life + 1)}
+            onGraphicsLost={() => setGraphicsLost(true)}
+            onGraphicsReturned={() => {
+              releaseAll();
+              setGraphicsLife((life) => life + 1);
+            }}
             needsCursor={
               buildMode ||
               showAddThreadMenu ||
@@ -2478,6 +2504,7 @@ export function App() {
             onVehicleCrash={handleVehicleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
+            arcadeStore={arcadeStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
@@ -2624,6 +2651,8 @@ export function App() {
               <Armchair size={18} />
               <span>Build</span>
             </button>
+
+            <GestureMenu isDisabled={!isPlaying} onGesture={handleGesture} />
 
             <LookButton
               isInviting={isPlaying && isNewToWardrobe}
@@ -3331,6 +3360,11 @@ export function App() {
       />
 
       {errorToast && <div className="toast-error">{errorToast}</div>}
+      {areGraphicsLost && (
+        <div className="toast-error" role="status">
+          The graphics card restarted. The picture comes back by itself within two minutes.
+        </div>
+      )}
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { onRelease } from "./releases.ts";
 
 export type ParticleKind = "spark" | "smoke" | "ring";
 
 export interface SpawnSpeechSymbolParams {
+  readonly symbol?: (typeof SPEECH_SYMBOLS)[number];
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -99,6 +101,8 @@ interface PooledSymbol {
 const SPEECH_SYMBOLS = ["!", "?", "…", "♪", "✦", "~", "#", "@", "«»", "★"] as const;
 const BLANK_SYMBOL = new THREE.Texture();
 let cachedSpeechSymbolTextures: THREE.CanvasTexture[] | null = null;
+
+onRelease(() => (cachedSpeechSymbolTextures = null));
 
 function createSpeechSymbolTexture(glyph: string): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -359,6 +363,7 @@ export class ParticlePool3D {
     if (idx === this.#lastSymbolIndex && textures.length > 1) {
       idx = (idx + 1 + Math.floor(Math.random() * (textures.length - 1))) % textures.length;
     }
+    if (params.symbol) idx = SPEECH_SYMBOLS.indexOf(params.symbol);
     this.#lastSymbolIndex = idx;
 
     scratchColor.setHex(params.colorHex);

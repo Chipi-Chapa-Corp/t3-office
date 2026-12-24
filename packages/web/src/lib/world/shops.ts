@@ -1,9 +1,12 @@
 import * as THREE from "three";
 import { type DoorActorProximity, type SwingDoor, swingDoor } from "../doorSwing.ts";
+import type { ArcadeStore } from "../arcade/arcadeStore.ts";
+import { Machines } from "../arcade/machines.ts";
 import { placeHome } from "../things/homes.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
+import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
@@ -85,6 +88,7 @@ export class Shops extends ShopRooms {
   #leaves: KitBatch | null = null;
   #panes: THREE.InstancedMesh | null = null;
   #cinemas: readonly Cinema[] = [];
+  #machines: Machines | null = null;
 
   constructor(
     buildings: readonly Building[],
@@ -109,6 +113,15 @@ export class Shops extends ShopRooms {
     for (const cinema of this.#cinemas) cinema.run(clock, listener, cinema.shop === room, sounds);
   }
 
+  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Spot, dt: number, sounds: OfficeSoundEngine): void {
+    const room = this.roomAt(visitor.x, visitor.z);
+    this.#machines?.run(store, playerAt, visitor, ({ x, z }) => this.roomAt(x, z) === room, dt, sounds);
+  }
+
+  poseAtMachine(seat: string, skeleton: Skeleton): void {
+    this.#machines?.pose(seat, skeleton);
+  }
+
   attach(kit: Kit, things: ThingStage): Fixture[] {
     const goods = new KitBatch(kit, this.fittings.flat().map(({ placement }) => placement), "shop");
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
@@ -121,6 +134,8 @@ export class Shops extends ShopRooms {
     this.#doors.forEach((door, i) => turnPane(panes, i, swungLeaf(door)));
     const cinemas = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new Cinema(shop));
     this.#cinemas = cinemas;
+    const machines = new Machines(this.fittings.flat().map(({ placement }) => placement));
+    this.#machines = machines;
     [this.#goods, this.#shelved, this.#leaves, this.#panes] = [goods, shelved, leaves, panes];
     this.#isDetailed.fill(true);
     return [
@@ -128,6 +143,7 @@ export class Shops extends ShopRooms {
       shelved,
       leaves,
       ...cinemas,
+      machines,
       {
         root: panes,
         dispose() {

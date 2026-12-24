@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { TuneName } from "../boombox/tunes.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { GoalKind } from "./goals.ts";
@@ -54,6 +55,14 @@ export interface Hold extends Pose {
   readonly view: Pose;
 }
 
+export interface Dribble {
+  readonly beside: readonly [side: number, ahead: number];
+  readonly seenBeside: readonly [side: number, ahead: number];
+  readonly hand: number;
+  readonly radius: number;
+  readonly seconds: number;
+}
+
 export interface Seat {
   readonly hip: readonly [number, number];
   readonly grips: Vec;
@@ -79,12 +88,12 @@ export interface Throw {
   readonly start: string;
   readonly speed: number;
   readonly loft: number;
-  readonly aims: GoalKind | "people" | null;
+  readonly aims: GoalKind | "people" | "hoop" | null;
 }
 
 export type ThingUse =
   | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat; readonly signals: Signals }
-  | ({ readonly type: "throw" } & Throw)
+  | ({ readonly type: "throw"; readonly windUp: Hold | null } & Throw)
   | { readonly type: "release"; readonly start: string }
   | {
       readonly type: "consume";
@@ -107,6 +116,7 @@ export type ThingUse =
     }
   | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly hush: (sounds: OfficeSoundEngine, id: string) => void; readonly signals: Signals }
   | { readonly type: "pour"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
+  | { readonly type: "tune"; readonly start: string; readonly next: string; readonly stop: string; readonly tunes: readonly TuneName[]; readonly hold: Hold }
   | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly coversHair: boolean; readonly on: Pose };
 
 export interface RollingBody {
@@ -123,6 +133,16 @@ export interface GlidingBody {
 
 export interface FloatingBody {
   readonly type: "light";
+}
+
+export interface FragileBody {
+  readonly type: "fragile";
+  readonly radius: number;
+}
+
+export interface SoaringBody {
+  readonly type: "plane";
+  readonly radius: number;
 }
 
 export interface RigidBody {
@@ -147,8 +167,10 @@ export interface ThingSpec {
   readonly halfLength: number;
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
   readonly hung?: ThingRest;
+  readonly isPaper?: true;
   readonly leaning?: readonly Leaning[];
-  readonly body: RollingBody | GlidingBody | FloatingBody | RigidBody;
+  readonly dribble?: Dribble;
+  readonly body: RollingBody | GlidingBody | FloatingBody | FragileBody | SoaringBody | RigidBody;
   readonly carry: ThingCarry;
   readonly use: ThingUse;
   readonly sound: (sounds: OfficeSoundEngine, moment: ThingMoment, loudness: number) => void;
