@@ -13,7 +13,7 @@ export const PAVED_Y = GROUND_Y + 0.036;
 export const ON_PAVING = { y: PAVED_Y } as const;
 const CANDLE_GLOW = 0xff8630;
 const PATH_Y = GROUND_Y + 0.028;
-const MOWN = 0xb4de7c;
+const MOWN = { y: GROUND_Y + 0.016, color: 0xb4de7c } as const;
 const EDGING = { y: GROUND_Y + 0.022, width: 0.13 } as const;
 const LAMP_STEP = 11;
 const LAMP_SHIFTS = [0, 1, -1, 2, -2] as const;
@@ -22,6 +22,7 @@ const WALL_CLEARANCE = 0.45;
 const STRIDE = 0.31;
 const DRIFT_GAP = 7;
 const PICKED_EVERY = 9;
+const BESIDE = 0.26;
 const ROOM_AROUND = {
   lamp: 0.25,
   bench: 1,
@@ -55,6 +56,7 @@ export interface Garden {
   readonly clearings: readonly Disc[];
   readonly walks: readonly Walk[];
   readonly site: Quad;
+  readonly mooring: Disc;
   readonly pond: Disc | null;
   readonly things: readonly ThingHome[];
 }
@@ -131,7 +133,7 @@ export class Gardener {
   }
 
   lay({ points, width, isMown }: Walk): void {
-    if (isMown) this.#ground.path(points, width, PATH_Y, "lawn", MOWN);
+    if (isMown) this.#ground.path(points, width, MOWN.y, "lawn", MOWN.color);
     else {
       this.#ground.path(points, width + EDGING.width * 2, EDGING.y, "flat", THEME.stone);
       this.#ground.path(points, width, PATH_Y, "gravel", THEME.gravel);
@@ -165,11 +167,12 @@ export class Gardener {
     }
   }
 
-  bloom(asset: string, x: number, z: number, scale: Placement["scale"], rotY = this.#random() * Math.PI * 2): void {
+  bloom(asset: string, x: number, z: number, scale: Placement["scale"], rotY = this.#random() * Math.PI * 2): boolean {
     const isShrub = SHRUBS.has(asset);
-    if (!this.isFree(x, z, isShrub ? 0.4 : 0.12)) return;
+    if (!this.isFree(x, z, isShrub ? 0.4 : 0.12)) return false;
     this.put(asset, x, z, rotY, scale, { y: GROUND_Y, isShadowless: !isShrub });
     this.keep(x, z, isShrub ? 0.4 : 0.04);
+    return true;
   }
 
   bed([x0, z0]: Spot, [x1, z1]: Spot, bed: Bed, first: number, depth: number): void {
@@ -196,16 +199,17 @@ export class Gardener {
   }
 
   fringe({ points, width }: Walk): void {
-    let slot = 0;
+    let planted = 0;
     const steps = [...pace(points, STRIDE)];
     for (const side of [-1, 1]) {
       for (const { asset, at, out, scale } of plantBed((steps.length - 1) * STRIDE, PATH_DRIFTS, side + 1, DRIFT_GAP)) {
         const { x, z, nx, nz } = steps[Math.round(at / STRIDE)]!;
         const away = side * (width / 2 + out);
-        const isForPicking = asset !== "lavender" && slot % PICKED_EVERY === 0 && this.isFree(x + nx * away, z + nz * away, 0.12);
-        slot += 1;
-        if (isForPicking) this.things.push({ id: `flower:path-${this.things.length}`, x: x + nx * away, y: GROUND_Y, z: z + nz * away, rotY: slot });
-        else this.bloom(asset, x + nx * away, z + nz * away, scale);
+        const [atX, atZ] = [x + nx * away, z + nz * away];
+        if (!this.bloom(asset, atX, atZ, scale)) continue;
+        planted += 1;
+        const [besideX, besideZ] = [atX - nz * BESIDE, atZ + nx * BESIDE];
+        if (planted % PICKED_EVERY === 0 && this.isFree(besideX, besideZ, 0.12)) this.things.push({ id: `flower:path-${this.things.length}`, x: besideX, y: GROUND_Y, z: besideZ, rotY: planted });
       }
     }
   }

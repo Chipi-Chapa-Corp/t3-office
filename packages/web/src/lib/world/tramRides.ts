@@ -1,5 +1,6 @@
 import { TOWN_SEAT } from "@t3-office/protocol";
 import type { ThingHint } from "../things/thingHands.ts";
+import type { Vehicle } from "./vehicles/roofWalk.ts";
 import type { Carrier, TownSeat } from "./seats.ts";
 import type { Driven, LiveStreets } from "./streets/liveStreets.ts";
 import type { Route } from "./streets/route.ts";
@@ -7,7 +8,6 @@ import { isStanding, type Mover } from "./streets/rules.ts";
 import type { Halt } from "./streets/streets.ts";
 import type { Spot } from "./townPlan.ts";
 import { TRAM, TRAM_COACHES, TRAM_SECTION } from "./vehicles/catalog.ts";
-import type { MovingRide } from "./vehicles/fleet.ts";
 import { TRAM_FLOOR, TRAM_PLACES, type TramPlace } from "./vehicles/tramPlaces.ts";
 
 export const DOOR_SECONDS = 1.3;
@@ -25,7 +25,7 @@ const TICKET = new RegExp(`^${TOWN_SEAT}tram-(\\d+)-(\\d+)-(\\d+)-(\\d+)$`);
 export interface Tram {
   readonly driven: Driven;
   readonly doors: number;
-  readonly coaches: readonly { readonly ride: MovingRide; readonly moved: Spot }[];
+  readonly coaches: readonly { readonly ride: Vehicle }[];
 }
 
 interface Ticket {
@@ -79,7 +79,7 @@ export class TramRides implements Carrier {
 
   noticeNear(at: Spot): ThingHint | null {
     const halt = this.#halts.find(({ shelter }) => apart(at, [shelter.x, shelter.z]) < READS_WITHIN);
-    if (!halt || !this.#streets.isUpToDate) return null;
+    if (!halt || !this.#streets.isOpen) return null;
     const line = this.#halts.filter(({ lane }) => lane === halt.lane);
     const next = line[line.indexOf(halt) + 1];
     const start = this.#halts.find(({ lane }) => lane !== halt.lane)!;
@@ -137,7 +137,7 @@ export class TramRides implements Carrier {
   }
 
   isOver(id: string): boolean {
-    if (!this.#streets.isUpToDate) return false;
+    if (!this.#streets.isOpen) return false;
     const mover = this.#tramOf(readTicket(id)!)?.driven.mover;
     if (!mover) return true;
     const stopsLeft = mover.route.calls.length - mover.called;
@@ -145,12 +145,12 @@ export class TramRides implements Carrier {
   }
 
   #tramOf({ trip, run }: Ticket): Tram | null {
-    return this.#trams.find(({ driven }) => driven.mover && driven.trip === trip && this.#streets.runOf(trip) === run) ?? null;
+    return this.#trams.find(({ driven }) => driven.mover && driven.trip === trip && this.#streets.runOf(driven) === run) ?? null;
   }
 
   #pick(tram: Tram, isTaken: (id: string) => boolean, costOf: (ticket: Ticket, seat: TownSeat) => number): TownSeat | null {
     const { trip } = tram.driven;
-    const run = this.#streets.runOf(trip);
+    const run = this.#streets.runOf(tram.driven);
     let [best, least]: [TownSeat | null, number] = [null, Infinity];
     for (const [coach, { crew }] of TRAM_COACHES.entries()) for (const place of TRAM_PLACES[crew].keys()) {
       const ticket = { trip, run, coach, place };
@@ -162,9 +162,9 @@ export class TramRides implements Carrier {
   }
 
   #seat({ coaches }: Tram, ticket: Ticket): TownSeat {
-    const { ride, moved } = coaches[ticket.coach]!;
+    const { ride } = coaches[ticket.coach]!;
     const { ahead, side, yaw, height, posture } = placeOf(ticket);
     const [sin, cos] = [Math.sin(ride.yaw), Math.cos(ride.yaw)];
-    return { id: idOf(ticket), x: ride.x + sin * ahead + cos * side, z: ride.z + cos * ahead - sin * side, yaw: ride.yaw + yaw, floor: ride.y + TRAM_FLOOR, height, posture, moved };
+    return { id: idOf(ticket), x: ride.x + sin * ahead + cos * side, z: ride.z + cos * ahead - sin * side, yaw: ride.yaw + yaw, floor: ride.y + TRAM_FLOOR, height, posture, moved: ride.moved, rose: 0 };
   }
 }

@@ -50,12 +50,13 @@ function assign(worker: Worker, job: CarveJob, ports: readonly MessagePort[], on
 }
 
 function carveKit(): Promise<Parcel<PackedKit>> {
-  const [desk, shops, fleet] = [new MessageChannel(), new MessageChannel(), new MessageChannel()];
+  const [desk, shops, fleet, greenery] = [new MessageChannel(), new MessageChannel(), new MessageChannel(), new MessageChannel()];
   return new Promise((resolve, reject) => {
     desk.port1.onmessage = ({ data }: MessageEvent<Parcel<PackedKit>>) => resolve(data);
     assign(callRaiser(), { work: { kind: "workshop", workshop: "shops" }, label: null, isLast: false }, [shops.port1], reject);
     assign(hire(), { work: { kind: "workshop", workshop: "fleet" }, label: null, isLast: true }, [fleet.port1], reject);
-    assign(hire(), { work: { kind: "kit" }, label: LABELS.kit, isLast: true }, [desk.port2, shops.port2, fleet.port2], reject);
+    assign(hire(), { work: { kind: "workshop", workshop: "greenery" }, label: null, isLast: true }, [greenery.port1], reject);
+    assign(hire(), { work: { kind: "kit" }, label: LABELS.kit, isLast: true }, [desk.port2, shops.port2, fleet.port2, greenery.port2], reject);
   });
 }
 

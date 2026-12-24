@@ -5,6 +5,7 @@ import type { Build } from "./rules.ts";
 import { BICYCLE_HANDLING, CAR_HANDLING, crosses, type Halt, laneYaw, type Streets, TRAM_HANDLING } from "./streets.ts";
 import { type Departure, PERIOD } from "./timetable.ts";
 
+const SWING = 0.2;
 const HEADWAY = 18;
 const TRAMS = 3;
 const HALT_SECONDS = 10;
@@ -13,7 +14,12 @@ const TRAM_CLEARANCE = 10;
 const RESERVE = 1.15;
 const RESERVE_SECONDS = 90;
 const LONGEST_ERRAND = 90;
+const TWINS_APART = 14;
+const NEW_CAR = 2;
+const NEVER = 1000;
 const STRAIGHT_SHARE = 0.62;
+const BAKER = "car_baker";
+const PRIVATE_CARS = CARS.filter((name) => name !== BAKER);
 const OUT_FOR_A_RIDE = Object.keys(TWO_WHEELERS) as TwoWheelerName[];
 
 export type VehicleName = CarName | typeof TRAM | TwoWheelerName;
@@ -54,9 +60,10 @@ export function openRoster({ vehicles, routes, services }: PackedRoster): Roster
 }
 
 function buildOf(name: VehicleName): Build {
-  if (name === TRAM) return { length: (TRAM_SECTION.length + TRAM_COUPLING) * 2, halfWidth: TRAM_SECTION.halfWidth, cruise: TRAM_SPEED, hugsKerb: false };
+  if (name === TRAM) return { length: (TRAM_SECTION.length + TRAM_COUPLING) * 2, halfWidth: TRAM_SECTION.halfWidth, swing: 0, cruise: TRAM_SPEED, hugsKerb: false };
   const { length, halfWidth, speed } = kindOf(name);
-  return { length, halfWidth, cruise: speed, hugsKerb: name in TWO_WHEELERS && TWO_WHEELERS[name as TwoWheelerName].pedals !== null };
+  const hugsKerb = name in TWO_WHEELERS && TWO_WHEELERS[name as TwoWheelerName].pedals !== null;
+  return { length, halfWidth, swing: hugsKerb ? 0 : SWING, cruise: speed, hugsKerb };
 }
 
 const wrap = (time: number) => ((time % PERIOD) + PERIOD) % PERIOD;
@@ -86,9 +93,12 @@ class Dispatcher {
     return this.services.some((other) => other.route.segments[0]!.id === `${lane}/0` && apart(other.at, at) < (other.build.halfWidth > 1 ? TRAM_CLEARANCE : CLEARANCE));
   }
 
-  borrow(at: number, rnd: () => number): CarName | null {
-    const idle = this.vehicles.flatMap(({ name }, i) => (name in FLEET && this.services.every((other) => other.vehicle !== i || (wrap(at - other.at) >= other.until - other.at && wrap(other.at - at) >= LONGEST_ERRAND)) ? [name as CarName] : []));
-    return idle[Math.floor(rnd() * idle.length)] ?? null;
+  pickCar(at: number, rnd: () => number): CarName {
+    const nearby = new Set(this.services.flatMap((other) => (apart(other.at, at) < TWINS_APART ? [this.vehicles[other.vehicle]!.name] : [])));
+    const outings = (name: CarName) => this.services.filter(({ vehicle }) => this.vehicles[vehicle]!.name === name).length;
+    const isIdle = (name: CarName) => this.vehicles.some((vehicle, i) => vehicle.name === name && this.services.every((other) => other.vehicle !== i || (wrap(at - other.at) >= other.until - other.at && wrap(other.at - at) >= LONGEST_ERRAND)));
+    const costs = new Map(PRIVATE_CARS.map((name) => [name, (nearby.has(name) ? NEVER : 0) + outings(name) + (isIdle(name) ? 0 : NEW_CAR) + rnd()]));
+    return PRIVATE_CARS.toSorted((a, b) => costs.get(a)! - costs.get(b)!)[0]!;
   }
 
   #routeFor(journey: Journey): Route {
@@ -129,7 +139,7 @@ export function planServices(streets: Streets): Roster {
     const stays = halts.filter(({ lane }) => lane === line).map(stop);
     for (let k = 0; k < TRAMS; k += 1) dispatcher.send(TRAM, ((k + i * 0.5) * PERIOD) / TRAMS + 4, [line], stays);
   }
-  dispatcher.send("car_baker", 20, [bays.market.lane], [{ bay: "market", spot: 0, halfWidth: FLEET.car_baker.halfWidth, hold: 75 }]);
+  dispatcher.send(BAKER, 20, [bays.market.lane], [{ bay: "market", spot: 0, halfWidth: FLEET[BAKER].halfWidth, hold: 75 }]);
   for (const [name, at, spot, hold] of [["car_bambino", 30, 1, 85], ["car_cooper", 72, 0, 85], ["car_escargot", 172, 1, 60]] as const) {
     dispatcher.send(name, at, [bays.park.lane], [{ bay: "park", spot, halfWidth: FLEET[name].halfWidth, hold }]);
   }
@@ -145,7 +155,7 @@ export function planServices(streets: Streets): Roster {
 
   lanes.forEach((_, entry) => {
     for (let at = rnd() * HEADWAY; at < PERIOD - CLEARANCE; at += HEADWAY * (0.75 + rnd() * 0.5)) {
-      if (!dispatcher.isBusy(entry, at)) dispatcher.send(dispatcher.borrow(at, rnd) ?? CARS[Math.floor(rnd() * CARS.length)]!, at, wander(streets, entry, rnd));
+      if (!dispatcher.isBusy(entry, at)) dispatcher.send(dispatcher.pickCar(at, rnd), at, wander(streets, entry, rnd));
     }
   });
   return dispatcher;

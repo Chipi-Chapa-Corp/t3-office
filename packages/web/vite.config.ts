@@ -1,9 +1,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { bakeCat } from "./bake/bakeCat.ts";
 import { bakePack } from "./bake/bakeModels.ts";
+import { venuePacks } from "./bake/venuePacks.ts";
+import { CAT_PACK } from "./src/lib/cat/catPack.ts";
 import { packPatterns } from "./src/lib/world/patterns/patternPack.ts";
 import { paintPatterns } from "./src/lib/world/patterns/patterns.ts";
 import { PATTERN_PACK } from "./src/lib/world/patterns/sheet.ts";
@@ -11,7 +15,7 @@ import { MODEL_PACKS, type PackName } from "./src/lib/models/modelKeys.ts";
 
 function computeAssetsHash(publicDir: string): string {
   const hash = crypto.createHash("sha256");
-  for (const pack of bakedPacks.values()) hash.update(pack);
+  for (const pack of modelPacks.values()) hash.update(pack);
   const walk = (dir: string) => {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -31,25 +35,49 @@ function computeAssetsHash(publicDir: string): string {
 }
 
 const packNames = Object.keys(MODEL_PACKS) as PackName[];
-const bakedPacks: ReadonlyMap<string, Uint8Array> = new Map([
-  ...(await Promise.all(packNames.map(async (name) => [`models/${name}.pack`, await bakePack(name)] as const))),
+const modelPacks: ReadonlyMap<string, Uint8Array> = new Map([
+  ...(await Promise.all(packNames.map(async (name) => [`models/${name}.bin`, await bakePack(name)] as const))),
+  [CAT_PACK, await bakeCat()],
   [PATTERN_PACK, packPatterns(paintPatterns())],
 ]);
 const assetVersion = computeAssetsHash(path.resolve(import.meta.dirname, "public"));
 
-function serveBakedPacks(): Plugin {
+function serveModelPacks(): Plugin {
   return {
-    name: "serve-baked-packs",
+    name: "serve-model-packs",
     generateBundle() {
-      for (const [fileName, source] of bakedPacks) this.emitFile({ type: "asset", fileName, source });
+      for (const [fileName, source] of modelPacks) this.emitFile({ type: "asset", fileName, source });
     },
     configureServer(server) {
       server.watcher.on("change", (file) => {
         if (file.endsWith(".glb")) void server.restart();
       });
       server.middlewares.use((request, response, next) => {
-        const pack = bakedPacks.get(request.url!.slice(1).split("?")[0]!);
+        const pack = modelPacks.get(request.url!.slice(1).split("?")[0]!);
         if (pack) response.end(pack);
+        else next();
+      });
+    },
+  };
+}
+
+const EXCALIDRAW_FONTS = path.join(path.dirname(createRequire(import.meta.url).resolve("@excalidraw/excalidraw")), "fonts");
+const CHINESE_FONT = "Xiaolai";
+
+function serveExcalidrawFonts(): Plugin {
+  const fonts = fs
+    .readdirSync(EXCALIDRAW_FONTS)
+    .filter((family) => family !== CHINESE_FONT)
+    .flatMap((family) => fs.readdirSync(path.join(EXCALIDRAW_FONTS, family)).map((name) => `${family}/${name}`));
+  return {
+    name: "serve-excalidraw-fonts",
+    generateBundle() {
+      for (const font of fonts) this.emitFile({ type: "asset", fileName: `assets/excalidraw/fonts/${font}`, source: fs.readFileSync(path.join(EXCALIDRAW_FONTS, font)) });
+    },
+    configureServer(server) {
+      server.middlewares.use("/assets/excalidraw/fonts/", (request, response, next) => {
+        const font = fonts.find((name) => request.url === `/${name}`);
+        if (font) response.end(fs.readFileSync(path.join(EXCALIDRAW_FONTS, font)));
         else next();
       });
     },
@@ -69,7 +97,7 @@ function emitFrontendBuildManifest(): Plugin {
       for (const [fileName, output] of Object.entries(bundle)) {
         if (output.type === "chunk") {
           hash.update(fileName);
-          if (output.isEntry) {
+          if (output.isEntry && output.name === "index") {
             entryJs = `/${fileName.replace(/^\/+/, "")}`;
             hash.update(output.code);
           }
@@ -91,15 +119,34 @@ function emitFrontendBuildManifest(): Plugin {
   };
 }
 
+function runEarlyScriptFirst(): Plugin {
+  let base: string;
+  return {
+    name: "run-early-script-first",
+    apply: "build",
+    configResolved(config) {
+      base = config.base;
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, { bundle }) {
+        const early = Object.values(bundle!).find((output) => output.type === "chunk" && output.isEntry && output.name === "early")!;
+        return [{ tag: "script", attrs: { type: "module", async: true, crossorigin: true, src: base + early.fileName }, injectTo: "head-prepend" }];
+      },
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), serveBakedPacks(), emitFrontendBuildManifest()],
+  plugins: [react(), serveModelPacks(), venuePacks(), serveExcalidrawFonts(), emitFrontendBuildManifest(), runEarlyScriptFirst()],
   esbuild: { charset: "ascii" },
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],
     rollupOptions: {
+      input: { index: path.resolve(import.meta.dirname, "index.html"), early: path.resolve(import.meta.dirname, "src/early.ts") },
       preserveEntrySignatures: "exports-only",
       output: {
         manualChunks(id) {

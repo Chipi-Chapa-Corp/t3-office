@@ -68,7 +68,7 @@ function raiseFront(site: Site, house: House, look: Look): void {
   const front: Front = { w: width, columns: Math.max(2, Math.round(width / look.bay)), isStreet: true };
   site.within((turret * (width - w)) / 2, 0, -DOOR_ZONE * lean, 0, () => {
     look.dress(site, house, front);
-    if (b.sign < 0 && LEAFY.has(style) && rnd() < 0.45) climbFront(site, house, front, look.bay * 0.6);
+    if (b.sign < 0 && LEAFY.has(style) && rnd() < 0.45) climbFront(site, house, front);
   }, lean);
   if (lean === 0) return;
   for (const side of [-1, 1]) {

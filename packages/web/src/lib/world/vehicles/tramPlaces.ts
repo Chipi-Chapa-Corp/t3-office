@@ -30,7 +30,7 @@ export const POLES = { side: 0.44, ahead: [0.74, -1.08, -2] } as const;
 const HOLDS_FROM = 0.42;
 const CUSHION = 0.03;
 const VERB = "Get on";
-const HOLDING_ON: Posture = { verb: VERB, back: 0, thigh: 0, shin: 0, arm: -0.75, elbow: -0.95 };
+const HOLDING_ON: Posture = { verb: VERB, feet: "free", back: 0, thigh: 0, shin: 0, toes: 0, arm: -0.75, elbow: -0.95 };
 
 export const PASSENGERS: Readonly<Record<Crew, readonly Passenger[]>> = {
   "tram#front": [

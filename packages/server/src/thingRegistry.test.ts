@@ -2,9 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Landing, roomArea, type ThingFrame, WORLD_SCALE } from "@t3-office/protocol";
+import { type Landing, MOST_MADE, roomArea, type ThingFrame, WORLD_SCALE } from "@t3-office/protocol";
 import { buildOfficeLayout } from "./layout.ts";
-import { ABANDONED_AFTER_MS, HOLDER_GRACE_MS, REFILLED_AFTER_MS, ThingRegistry } from "./thingRegistry.ts";
+import { ABANDONED_AFTER_MS, HOLDER_GRACE_MS, MOST_LYING, REFILLED_AFTER_MS, ThingRegistry } from "./thingRegistry.ts";
 
 const BICYCLE = "bicycle:entrance-1";
 const layoutOf = (count: number) =>
@@ -31,10 +31,10 @@ function put(area: string, at: Landing["spot"]["at"] = [1, 0, 1], corner: Partia
   return { id: BICYCLE, frame: { area, isEast: false, isSouth: false, ...corner }, spot: { at, turn: [0, 0, 0, 1] }, flight: null };
 }
 
-function open(present: readonly string[], stateFile: string | null = null) {
+function open(present: readonly string[], stateFile: string | null = null, isWatched: (id: string) => boolean = () => false) {
   let now = 1_000_000;
   const things = new ThingRegistry(stateFile, () => now);
-  const surroundings = { layout, isPresent: (id: string) => present.includes(id) };
+  const surroundings = { layout, isPresent: (id: string) => present.includes(id), isWatched };
   return {
     things,
     after(ms: number, shape = layout) {
@@ -50,6 +50,15 @@ afterEach(() => {
 });
 
 describe("things people move", () => {
+  it("lets only the holder bring a thing back, and it is home again", () => {
+    const { things } = open(["ann", "bob"]);
+    things.take(BICYCLE, "ann", true);
+    expect(things.bringBack(BICYCLE, "bob")).toEqual([]);
+    expect(things.heldBy("ann")?.id).toBe(BICYCLE);
+    expect(things.bringBack(BICYCLE, "ann")).toEqual([BICYCLE]);
+    expect(things.get(BICYCLE)).toBeNull();
+  });
+
   it("grow back at once under a running watering can, and only what was picked and eaten", () => {
     const { things } = open(["ann", "bob"]);
     const [can, eaten, dropped] = ["watering_can:park-1", "tomato:vegetable_bed-1-1", "tomato:vegetable_bed-1-2"];
@@ -145,6 +154,83 @@ describe("things people move", () => {
     expect(things.heldBy("ann")?.id).toBe("ball:one");
   });
 
+  it("are counted up one by one unless somebody holds them, and forget the score when they go home", () => {
+    const { things, after } = open(["ann"]);
+    const board = { ...put("street"), id: "tally:hoop" };
+    expect([1, 2, 3].map(() => things.count(board)?.step)).toEqual([1, 2, 3]);
+    things.take(board.id, "ann", false);
+    expect(things.count(board)).toBeNull();
+    things.put(board, "ann");
+    expect(things.count(board)?.step).toBe(4);
+    expect(after(ABANDONED_AFTER_MS)).toEqual([board.id]);
+    expect(things.count(board)?.step).toBe(1);
+  });
+
+  it("are made by several people without losing a step, remember when each was done, and start afresh at home", () => {
+    const { things, after } = open(["ann", "bob"]);
+    const bowl = { ...put("street"), id: "ramen:counter-1" };
+    const doneTo = (what: string, by: string) => things.make({ ...bowl, what, isKept: false }, by)?.made?.map((step) => step.what).join("");
+    expect(doneTo("b", "ann")).toBe("b");
+    after(5_000);
+    expect(doneTo("n", "bob")).toBe("bn");
+    const [broth, noodles] = things.get(bowl.id)!.made!;
+    expect(noodles!.at - broth!.at).toBe(5_000);
+
+    things.take(bowl.id, "ann", false);
+    expect(doneTo("e", "bob")).toBeUndefined();
+    expect(doneTo("e", "ann")).toBe("bne");
+    expect(things.heldBy("ann")?.id).toBe(bowl.id);
+    expect(things.put(bowl, "ann")?.made).toHaveLength(3);
+
+    expect(after(ABANDONED_AFTER_MS)).toEqual([bowl.id]);
+    expect(doneTo("n", "ann")).toBe("n");
+    while (things.get(bowl.id)!.made!.length < MOST_MADE) things.make({ ...bowl, what: "n", isKept: false }, "ann");
+    expect(things.make({ ...bowl, what: "n", isKept: false }, "ann")).toBeNull();
+  });
+
+  it("keep what somebody made of them when they go home, and can be taken again", () => {
+    const { things, after } = open(["ann"]);
+    const vase = { ...put("street"), id: "vase:rack-1" };
+    things.take(vase.id, "ann", false);
+    things.make({ ...vase, what: "9abc", isKept: true }, "ann");
+    things.make({ ...vase, what: "fired", isKept: false }, "ann");
+    things.put(vase, "ann");
+    expect(after(ABANDONED_AFTER_MS)).toEqual([vase.id]);
+    expect(things.get(vase.id)).toMatchObject({ made: [{ what: "9abc" }, { what: "fired" }], place: { type: "home" } });
+    expect(after(ABANDONED_AFTER_MS)).toEqual([]);
+    expect(things.take(vase.id, "ann", false)?.made).toHaveLength(2);
+    expect(things.bringBack(vase.id, "ann")).toEqual([vase.id]);
+    expect(things.get(vase.id)).toMatchObject({ made: [{ what: "9abc" }, { what: "fired" }], place: { type: "home" } });
+    things.take(vase.id, "ann", false);
+    things.finish({ id: vase.id, departure: null }, "ann");
+    expect(after(REFILLED_AFTER_MS)).toEqual([vase.id]);
+    expect(things.get(vase.id)?.made).toHaveLength(2);
+    things.take(vase.id, "ann", false);
+    expect(things.make({ ...vase, what: "9xyz", isKept: true }, "ann")?.made).toMatchObject([{ what: "9xyz" }]);
+  });
+
+  it("are shared in pieces that carry what was done to the whole, each piece once and only into empty hands", () => {
+    const { things, after } = open(["ann", "bob"]);
+    const pizza = { ...put("street"), id: "pizza:stone-1" };
+    const slice = (part: number, by: string) => things.share({ ...pizza, kind: "pizza_slice", part }, by);
+    things.make({ ...pizza, what: "oven", isKept: false }, "ann");
+    const [rest, piece] = slice(3, "ann")!;
+    expect(piece).toMatchObject({ id: "pizza_slice:stone-1-3", made: [{ what: "oven" }], place: { type: "held", by: "ann" } });
+    expect(rest.made!.map(({ what }) => what)).toEqual(["oven", "shared3"]);
+    expect(slice(4, "ann")).toBeNull();
+    expect(slice(3, "bob")).toBeNull();
+
+    things.take(pizza.id, "bob", false);
+    things.put({ ...pizza, id: piece.id }, "ann");
+    expect(slice(4, "ann")?.[0].place).toMatchObject({ type: "held", by: "bob" });
+    things.finish({ id: pizza.id, departure: null }, "bob");
+    expect(slice(5, "bob")).toBeNull();
+
+    expect(after(REFILLED_AFTER_MS)).toEqual([pizza.id]);
+    expect(slice(3, "bob")).toBeNull();
+    expect(slice(6, "bob")?.[1].made).toEqual([]);
+  });
+
   it("wait for a holder who lost the connection, then go home", () => {
     const { things, after } = open(["bob"]);
     things.take(BICYCLE, "ann", true);
@@ -178,5 +264,70 @@ describe("things people move", () => {
       expect(after(1_000, shape)).toEqual([]);
       expect(after(ABANDONED_AFTER_MS, shape)).toEqual([BICYCLE]);
     }
+  });
+
+  it("stay where they lie as long as somebody is around to see them go", () => {
+    let isWatched = true;
+    const { things, after } = open(["ann"], null, () => isWatched);
+    things.take(BICYCLE, "ann", false);
+    things.put(put("street"), "ann");
+    expect(after(ABANDONED_AFTER_MS * 2)).toEqual([]);
+    isWatched = false;
+    after(0);
+    expect(things.get(BICYCLE)).toBeNull();
+  });
+
+  it("do not pile up when they came off a shelf: the ones lying longest go back first, never one in somebody's hands", () => {
+    const watched = "goods:fruit_stall-0-0-0-3";
+    const { things, after } = open(["ann", "bob"], null, (id) => id === watched);
+    const most = MOST_LYING.goods!;
+    const ids = Array.from({ length: most + 5 }, (_, i) => `goods:fruit_stall-0-0-0-${i + 1}`);
+    things.take("goods:bread_rack-0-0-0-1", "bob", false);
+    things.take(BICYCLE, "ann", false);
+    things.put(put("hall"), "ann");
+    for (const id of ids) {
+      things.take(id, "ann", false);
+      things.put({ ...put("hall"), id }, "ann");
+      after(1);
+    }
+    expect(things.list()).toHaveLength(most + 3);
+    expect([1, 2, 4, 5, 6].map((i) => things.get(`goods:fruit_stall-0-0-0-${i}`))).toEqual([null, null, null, null, expect.anything()]);
+    expect(things.get(watched)).not.toBeNull();
+    expect(things.heldBy("bob")?.id).toBe("goods:bread_rack-0-0-0-1");
+  });
+
+  it("keep only the newest photos", () => {
+    const { things, after } = open(["ann"]);
+    const camera = "instant_camera:picnic_blanket-1-5";
+    things.take(camera, "ann", false);
+    const { id: _bicycle, ...landing } = put("hall");
+    const photos = Array.from({ length: MOST_LYING.photo! + 1 }, (_, i) => `photo:${i}`);
+    for (const photo of photos) {
+      things.snap({ id: camera, photo, picture: "picture", ...landing }, "ann");
+      after(1);
+    }
+    expect(things.list().map(({ id }) => id)).toEqual([camera, ...photos.slice(1)]);
+  });
+
+  it("do not fill the town up even while somebody stands there and watches", () => {
+    const { things, after } = open(["ann"], null, () => true);
+    const hardLimit = MOST_LYING.goods! * 2;
+    for (let i = 0; i <= hardLimit; i += 1) {
+      const id = `goods:fruit_stall-0-0-0-${i + 1}`;
+      things.take(id, "ann", false);
+      things.put({ ...put("hall"), id }, "ann");
+      after(1);
+    }
+    expect(things.list()).toHaveLength(hardLimit);
+    expect(things.get("goods:fruit_stall-0-0-0-1")).toBeNull();
+  });
+
+  it("are given back by whoever holds or wears them, and by nobody else", () => {
+    const { things } = open(["ann", "bob"]);
+    things.take("straw_hat:one", "ann", false);
+    things.wear("straw_hat:one", "ann", true);
+    expect(things.bringBack("straw_hat:one", "bob")).toEqual([]);
+    expect(things.bringBack("straw_hat:one", "ann")).toEqual(["straw_hat:one"]);
+    expect(things.list()).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { type ThingRequest, type ThingSignal, WORLD_SCALE } from "@t3-office/protocol";
+import { type HandsRequest, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { vi } from "vitest";
 import { createMap } from "../../physics/testing/officeMap.ts";
@@ -18,7 +18,7 @@ import { ThingStore } from "../thingStore.ts";
 const layout = createMap(3, 3);
 export const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
 export const HERE = { x: 36, z: 60 };
-export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null, beatAt: () => null };
+export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null, beatAt: () => null, pullOn: () => null };
 
 export function stopTheClock(): void {
   vi.useFakeTimers({ toFake: ["performance"] });
@@ -48,11 +48,14 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
   const stage = new ThingStage(store, carriageOf, {
     bump: ({ id }, bump) => bumps.push(`${id} ${bump}`),
     launch: () => undefined,
-    swish: ({ spot: { at } }) => scored.push(`swish ${at[1].toFixed(1)}`),
+    swish: ({ id, spot: { at } }) => {
+      hands.noteBasket(id, at);
+      scored.push(`swish ${at[1].toFixed(1)}`);
+    },
     hits: (at) => people.some(({ x, z }) => Math.hypot(at[0] - x, at[2] - z) < 0.34),
     score: ({ id }, { kind }) => scored.push(`${id} ${kind}`),
   });
-  const sent: (ThingRequest | ThingSignal)[] = [];
+  const sent: HandsRequest[] = [];
   const hands = new ThingHands(store, stage, carriageOf, (request) => sent.push(request), () => sounds, () => people);
   stage.settle(kinds.map((kind, i) => ({ id: `${kind}:home`, x: HERE.x + i * 0.3, y: 0, z: HERE.z + 0.6, rotY: 0 })), areas, goals, nets);
   const world: HandsWorld = {
@@ -60,9 +63,12 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     self: { x: HERE.x / WORLD_SCALE, y: HERE.z / WORLD_SCALE, vx: 0, vy: 0, angle: 0, facing: "down", sittingOnId: null },
     elevation: 0,
     aim: 0.5,
+    sight: null,
+    isByTouch: false,
     areas,
     isBusy: false,
     colliders: [],
+    rise: 0,
     groundAt: () => 0,
     supports: [],
     hoops: nets.hoops,

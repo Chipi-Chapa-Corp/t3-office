@@ -49,13 +49,13 @@ describe.each(kinds)("%s", (_kind, spec) => {
   });
 
   it.runIf(spec.isSolid)("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
-    const blocks = [collideThing(spec.model, restOn(spec.rests.put, FLAT)), collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
+    const blocks = [collideThing(spec, restOn(spec.rests.put, FLAT)), collideThing(spec, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
     const wish = { x: FLAT.x, z: FLAT.z, yaw: 0.2 };
-    const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, groundAt: () => 0 })!;
-    const own = collideThing(spec.model, spot);
+    const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, rise: 0, groundAt: () => 0 })!;
+    const own = collideThing(spec, spot);
     expect(blocks.filter((block) => own.some((part) => overlap(part, block)))).toEqual([]);
     const wall = { ...blocks[0]!, x: wish.x / WORLD_SCALE, y: wish.z / WORLD_SCALE, halfW: 200, halfH: 200, reachX: 400, reachY: 400, top: 3 };
-    expect(findSpot(spec, spec.rests.put, wish, { colliders: [wall], groundAt: () => 0 })).toBeNull();
+    expect(findSpot(spec, spec.rests.put, wish, { colliders: [wall], rise: 0, groundAt: () => 0 })).toBeNull();
   });
 });
 
@@ -132,6 +132,41 @@ describe("what a client believes about things", () => {
     expect(store.get(id)).toBeNull();
   });
 
+  it("adds what is done to a thing at once by the clock of the server, and keeps it until it goes home", () => {
+    const store = new ThingStore(() => 5_000);
+    const add = (what: string) => store.expect({ type: "make_thing", id, what, isKept: false, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
+    add("b");
+    expect(store.get(id)?.place.type).toBe("left");
+    store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: false }, "me");
+    add("n");
+    expect(store.heldBy("me")?.id).toBe(id);
+    expect(store.get(id)?.made).toEqual([{ what: "b", at: 5_000 }, { what: "n", at: 5_000 }]);
+    store.expect({ type: "finish_thing", id, departure: null }, "me");
+    expect(store.get(id)?.made).toHaveLength(2);
+  });
+
+  it("goes back to its shelf as it is when somebody made it their own", () => {
+    const store = new ThingStore(() => 5_000);
+    const made = [{ what: "9abc", at: 1_000 }];
+    const vase = { id, step: 0, made, place: { type: "held", by: "me", isUsed: false } } as const;
+    store.update({ ...vase, made: [...made], isKept: true });
+    store.expect({ type: "return_thing", id }, "me");
+    expect(store.isHome(id)).toBe(true);
+    expect(store.get(id)?.made).toEqual(made);
+    store.update({ ...vase, made: [...made] });
+    store.expect({ type: "return_thing", id }, "me");
+    expect(store.get(id)).toBeNull();
+  });
+
+  it("puts a shared piece into the hands at once and marks it on the whole, which stays with its holder", () => {
+    const store = new ThingStore(() => 5_000);
+    store.update({ id, step: 0, made: [{ what: "oven", at: 1_000 }], place: { type: "held", by: "bob", isUsed: false } });
+    store.expect({ type: "share_thing", id, kind: "pizza_slice", part: 1, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
+    expect(store.get(store.heldBy("me")!.id)?.made).toEqual([{ what: "oven", at: 1_000 }]);
+    expect(store.get(id)?.made).toEqual([{ what: "oven", at: 1_000 }, { what: "shared1", at: 5_000 }]);
+    expect(store.heldBy("bob")?.id).toBe(id);
+  });
+
   it("draws a thing in the hands from the first frame somebody holds it", () => {
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
@@ -155,8 +190,8 @@ describe("the shape of a thing for collisions", () => {
     const spec = KINDS.bicycle!;
     const side = -Math.sign(fallen.roll);
     for (const yaw of [0, 1, 2.5, -2]) {
-      const standing = collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, yaw }));
-      const lying = collideThing(spec.model, restOn(fallen, { ...FLAT, yaw }));
+      const standing = collideThing(spec, restOn(spec.rests.put, { ...FLAT, yaw }));
+      const lying = collideThing(spec, restOn(fallen, { ...FLAT, yaw }));
       expect(Math.max(...standing.map(({ top }) => top))).toBeGreaterThan(0.9);
       expect(Math.max(...lying.map(({ top }) => top))).toBeLessThan(0.65);
       const aside = { x: (FLAT.x + Math.cos(yaw) * side * 0.6) / WORLD_SCALE, y: (FLAT.z - Math.sin(yaw) * side * 0.6) / WORLD_SCALE };

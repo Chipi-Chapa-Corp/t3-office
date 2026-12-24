@@ -16,10 +16,11 @@ import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { furnishShop } from "./shopFittings.ts";
 import { Shops } from "./shops.ts";
 import { collideProps } from "./solids.ts";
+import { stepsInside } from "./testing/shopFloor.ts";
+import { venueOf } from "../venues/index.ts";
 
 const layout = createMap(3, 3);
 const FRAME = 1 / 60;
-const STRIDE = 0.12;
 let place: Neighbourhood;
 let reachable: readonly Shop[];
 
@@ -47,51 +48,49 @@ function walk(shop: Shop, from: readonly [number, number], to: readonly [number,
 }
 
 describe("a shop", () => {
-  it("rings the bell once for a visitor and stays shut for people passing by", () => {
+  it("rings the bell once for a visitor, and stays shut for people passing by and while its room is not there yet", () => {
     for (const shop of reachable) {
-      expect(walk(shop, [shop.doorX, 4], [shop.doorX, -3], 2).rings).toBe(1);
+      expect(walk(shop, [shop.doorX, 4], [shop.doorX, -3], 2).rings).toBe(venueOf(shop.trade) ? 0 : 1);
       expect(walk(shop, [shop.doorX - 5, 1.2], [shop.doorX + 5, 1.2], 2).rings).toBe(0);
     }
   });
 
   it("shuts the door behind the visitor and rings again for the next one", () => {
-    const { shops } = walk(reachable[0]!, [reachable[0]!.doorX, 4], [reachable[0]!.doorX, -3], 2);
+    const open = reachable.find(({ trade }) => !venueOf(trade))!;
+    const { shops } = walk(open, [open.doorX, 4], [open.doorX, -3], 2);
     for (let time = 0; time < 3; time += FRAME) expect(shops.stepDoors([], FRAME)).toEqual([]);
-    const next = toWorldSpot(reachable[0]!, reachable[0]!.doorX, 0.8);
+    const next = toWorldSpot(open, open.doorX, 0.8);
     expect(shops.stepDoors([{ ...next, vx: 0, vz: 0 }], FRAME)).toHaveLength(1);
   });
 
   it("leaves a way from the pavement to the far end of the room", () => {
-    const body = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
     expect(reachable.length).toBeGreaterThan(12);
-    for (const shop of reachable) {
-      const reach = shop.building.w + shop.building.d;
-      const near = place.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < reach);
-      const isFree = (across: number, out: number) => {
-        const { x, z } = toWorldSpot(shop, across, out);
-        return near.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= body);
-      };
-      const seen = new Set<string>();
-      const queue = Array.from({ length: 17 }, (_, i): [number, number] => [i - 8, 0]);
-      let deepest = 0;
-      for (const [column, row] of queue) {
-        const [across, out] = [shop.doorX + column * STRIDE, 0.8 - row * STRIDE];
-        if (seen.has(`${column}:${row}`) || out > 0.8 || Math.abs(across) > shop.building.w / 2 || !isFree(across, out)) continue;
-        seen.add(`${column}:${row}`);
-        deepest = Math.min(deepest, out);
-        queue.push([column + 1, row], [column - 1, row], [column, row + 1], [column, row - 1]);
-      }
-      expect(deepest, shop.trade).toBeLessThan(shop.back + 1.3);
-    }
+    for (const shop of reachable) expect(Math.min(...stepsInside(shop, place.colliders).map(({ out }) => out)), shop.trade).toBeLessThan(shop.back + 1.3);
   });
 
   it("has room for the shopkeeper between the counter and the shelves", () => {
     for (const [i, shop] of place.shops.list.entries()) {
-      const { x, z } = place.shops.posts[i]!;
+      const post = place.shops.posts[i];
+      if (!post) continue;
+      const { x, z } = post;
       const own = collideProps(place.shops.fittings[i]!.map(({ placement }) => placement));
       const gaps = own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE);
       expect(place.shops.roomAt(x, z), shop.trade).toBe(shop);
       expect(Math.min(...gaps), shop.trade).toBeGreaterThan(0.16);
+    }
+  });
+
+  it("is seen through its window from the pavement, the closer the better, and not from behind the house", () => {
+    for (const shop of place.shops.list) {
+      const seenFrom = (out: number, y = shop.y) => {
+        const { x, z } = toWorldSpot(shop, 0, out);
+        return place.shops.windowAt(x, z, y);
+      };
+      expect(seenFrom(1)?.shop, shop.trade).toBe(shop);
+      expect(seenFrom(1)!.closeness).toBeGreaterThan(seenFrom(3)!.closeness);
+      expect(seenFrom(shop.back - 1)?.shop).not.toBe(shop);
+      expect(seenFrom(20)?.shop).not.toBe(shop);
+      expect(seenFrom(1, shop.y - 3)).toBeNull();
     }
   });
 

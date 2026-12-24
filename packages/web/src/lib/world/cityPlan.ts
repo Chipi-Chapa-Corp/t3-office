@@ -1,6 +1,8 @@
+import type { Cellar } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
 import { layGardenQuarter } from "./gardenQuarter.ts";
+import { layTownEasterEggs } from "./easterEggPlan.ts";
 import { GROUND_Y, WALK_WIDTH } from "./levels.ts";
 import { layMarketSquare } from "./marketSquare.ts";
 import { layOldTown } from "./oldTown.ts";
@@ -12,6 +14,7 @@ import { laySkateQuarter } from "./skateQuarter.ts";
 import type { StreetPlan } from "./streets/streets.ts";
 import { THEME } from "./theme.ts";
 import { levelAt, type ParkedCar, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
+import { glowUplights } from "./uplights.ts";
 
 export { BOARDS, FILM_TITLE, SIGNS } from "./houseRow.ts";
 export { BLOCK_Y, BUILDING_LIFT, GROUND_Y, ROAD_Y, WALK_Y } from "./levels.ts";
@@ -40,6 +43,7 @@ export interface CityPlan {
   readonly blocks: readonly Quad[];
   readonly paved: readonly Quad[];
   readonly climbs: readonly Building[];
+  readonly lawns: readonly Quad[];
   readonly raised: readonly Quad[];
   readonly roads: readonly Quad[];
   readonly paths: readonly { readonly points: readonly Spot[]; readonly width: number }[];
@@ -52,6 +56,7 @@ export interface CityPlan {
   readonly parked: readonly ParkedCar[];
   readonly pickupRoad: PickupRoad;
   readonly walkable: Quad;
+  readonly cellar: Cellar;
 }
 
 function drawLines({ centerX, centerZ, halfW, halfD, skatepark, walkable }: CityFrame): TownLines {
@@ -109,6 +114,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const town = new TownPlan(lines, surfaces, { heightOn }, heightAt);
   layOldTown(town);
   layMarketSquare(town);
+  layTownEasterEggs(town);
   laySkateQuarter(town, skatepark);
   layGardenQuarter(town);
   layOutskirts(town, centerZ);
@@ -121,18 +127,20 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     blocks: town.blocks,
     paved: town.paved,
     climbs: town.climbs,
+    lawns: town.lawns,
     raised,
     roads,
     paths: town.paths,
     placements: [...town.placements.filter(({ x, z }) => !isInShopsWay(town.shops, x, z)), ...town.barriers],
     things: town.things,
     buildings: town.buildings,
-    glows: town.glows,
+    glows: [...town.glows, ...town.buildings.flatMap(glowUplights)],
     streets,
     gates,
     parked: town.parked,
     pickupRoad,
     walkable,
+    cellar: town.cellar!,
   };
 }
 

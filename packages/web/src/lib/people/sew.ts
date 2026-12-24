@@ -4,13 +4,13 @@ import { makeExtras } from "./accessories.ts";
 import { makeBottom } from "./bottoms.ts";
 import { coverOf, makeCoat } from "./coats.ts";
 import { makeHead } from "./face.ts";
-import { Form, type PackedFigure } from "./form.ts";
+import { BONES, Form, type PackedFigure } from "./form.ts";
 import { makeHair } from "./hair.ts";
 import { isUnder, makeHat } from "./hats.ts";
-import { makeShoes } from "./shoes.ts";
+import { makeShoes, makeSocks } from "./shoes.ts";
 import { makeTop } from "./tops.ts";
 
-export function dressForm(form: Form, body: Body, hasHat = false): void {
+export function dressForm(form: Form, body: Body, hasHat = false, isShoeless = false): void {
   const { hat, hatColor } = body.look;
   const ownHat = hasHat || hat === "none" ? null : hat;
   form.covered(ownHat ? isUnder(ownHat) : () => false, () => {
@@ -22,13 +22,13 @@ export function dressForm(form: Form, body: Body, hasHat = false): void {
     makeTop(form, body);
     makeBottom(form, body);
   });
-  makeShoes(form, body);
+  (isShoeless ? makeSocks : makeShoes)(form, body);
   makeCoat(form, body);
   makeExtras(form, body, hasHat || ownHat !== null);
 }
 
-export function sewFigure(look: Look, hasHat = false): PackedFigure {
-  const form = new Form();
-  dressForm(form, shapeBody(look), hasHat);
+export function sewFigure(look: Look, hasHat = false, isShoeless = false): PackedFigure {
+  const form = new Form(BONES);
+  dressForm(form, shapeBody(look), hasHat, isShoeless);
   return form.build();
 }

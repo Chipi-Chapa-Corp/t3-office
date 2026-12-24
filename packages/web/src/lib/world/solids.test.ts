@@ -15,8 +15,10 @@ import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, type Placement, SHRUBS, toLocalSpot } from "./plan.ts";
 import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
+import { venueOf } from "../venues/index.ts";
 
 const PLANTED: ReadonlySet<string> = new Set(["bush_a", "hydrangea"]);
+const HANGS_FROM_A_BALLOON = "balloon_basket";
 const MAX_GAP = 0.05;
 const layout = createMap(8, 7);
 let kit: KitModels;
@@ -47,7 +49,7 @@ describe("the neighbourhood is built the way it looks", () => {
         expect(out).toBeGreaterThan(shop.back);
         expect(out).toBeLessThan(0);
       }
-      stock.set(shop.trade, new Set([...(stock.get(shop.trade) ?? []), ...goods.map(({ asset }) => asset)]));
+      if (!venueOf(shop.trade)) stock.set(shop.trade, new Set([...(stock.get(shop.trade) ?? []), ...goods.map(({ asset }) => asset)]));
     }
     const wares = [...stock.values()].map((assets) => [...assets].sort().join());
     expect(stock.size).toBeGreaterThan(12);
@@ -59,7 +61,7 @@ describe("the neighbourhood is built the way it looks", () => {
     const place = new Neighbourhood(layout, office.exteriorFootprint);
     const world = { offices: [office], exterior: place, layout };
     const standing = [...place.plan.placements, ...place.garden.placements].filter(
-      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && inQuad(place.plan.walkable, x, z),
+      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && asset !== HANGS_FROM_A_BALLOON && inQuad(place.plan.walkable, x, z),
     );
     const adrift = standing.flatMap(({ asset, x, y, z }) => {
       const gap = y - sampleGroundHeight(world, x, z);

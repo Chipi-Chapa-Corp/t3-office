@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, type ThingMotion, type ThingPiece, type ThingSpec } from "../thing.ts";
 
 const UP = Math.PI / 2;
@@ -23,6 +24,7 @@ const HEAD_LOW = [0.43, 0.62] as const;
 const HEAD_HIGH = [0.37, 0.8] as const;
 const CLUSTER = [-0.235, 0.76] as const;
 const PEDAL_SPREAD = 0.125;
+const FEET_SPREAD = 0.137;
 const FALLEN_STEER = 0.3;
 const SPUN = 26;
 const SPINS_DOWN = 1.7;
@@ -55,10 +57,10 @@ function drawFrame(a: Carver): void {
   for (const forward of [-0.36, -0.47, -0.58, -0.69, -0.8]) a.tube([p([forward, 0.745, -0.062]), p([forward, 0.745, 0.062])], 0.006, STEEL, 5);
   mudguard(a, REAR, 0.55, 3.5);
   a.box([0.05, 0.02, 0.05], p([-0.885, 0.6]), 0xd0453c, 0.006, { glow: true });
-  a.tube([p(CLUSTER), p([-0.268, 0.862])], 0.0125, STEEL, 8);
-  a.ball(0.1, p([-0.31, 0.885]), LEATHER, 3, { stretch: [1.05, 1.1, 0.36] });
-  a.ball(0.05, p([-0.185, 0.885]), LEATHER, 3, { stretch: [0.78, 2.3, 0.56] });
-  for (const side of SIDES) a.tube([p([-0.35, 0.856, side * 0.05]), p([-0.31, 0.835, side * 0.05])], 0.016, STEEL, 6);
+  a.tube([p(CLUSTER), p([-0.257, 0.82])], 0.0125, STEEL, 8);
+  a.ball(0.1, p([-0.31, 0.838]), LEATHER, 3, { stretch: [1.05, 1.1, 0.36] });
+  a.ball(0.05, p([-0.185, 0.838]), LEATHER, 3, { stretch: [0.78, 2.3, 0.56] });
+  for (const side of SIDES) a.tube([p([-0.35, 0.81, side * 0.05]), p([-0.31, 0.795, side * 0.05])], 0.016, STEEL, 6);
   a.at(p([-0.29, 0.31, -0.062]), [-Math.atan2(REAR[1] - CRANK[1], CRANK[0] - REAR[0]), 0, 0], () => {
     a.box([0.014, 0.44, 0.1], [0, 0, 0.012], CREAM, 0.006);
   });
@@ -126,12 +128,11 @@ const STAND_FOOT: Point = [-0.11, 0.04, 0.24];
 const drawLoweredStand = drawStand(STAND_FOOT);
 const drawFoldedStand = drawStand([-0.42, 0.235, 0.085]);
 
-const carve = (...parts: readonly ((a: Carver) => void)[]) => () => {
+const carve = (draw: (a: Carver) => void) => () => {
   const a = new Carver(901, 0.16);
-  for (const draw of parts) draw(a);
+  draw(a);
   return a;
 };
-const move = (at: Point, draw: (a: Carver) => void) => (a: Carver) => a.at(p(at), [0, 0, 0], () => draw(a));
 
 const place = (forward: number, height: number, side = 0) => new THREE.Matrix4().makeTranslation(side, height, forward);
 const pitch = (angle: number) => new THREE.Matrix4().makeRotationX(angle);
@@ -181,7 +182,7 @@ export const bicycle: ThingSpec = {
     seconds: 5,
     motion: (seconds, end) => ({ ...end, travel: SPUN * (1 - Math.exp(-seconds / SPINS_DOWN)), steer: end.steer * Math.min(1, seconds) }),
   },
-  carry: { type: "beside", offset: [0.46, 0.1], grip: [-0.27, 1.03, 0.2] },
+  carry: { type: "beside", offset: [0.46, 0.1], grip: clasp([-0.27, 1.024, 0.21], 0.0175, [0, 1, 0], [0, 0, 1]) },
   sound: (sounds, moment, loudness) => {
     if (moment === "knock") sounds.playBicycleClatter(loudness);
     else if (moment === "scrape") sounds.playMetalScrape(loudness);
@@ -192,22 +193,12 @@ export const bicycle: ThingSpec = {
     type: "ride",
     start: "Ride",
     stop: "Get off",
-    seat: { hip: [-0.27, 0.985], grips: [0.2, 1.03, 0.27], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
+    on: { type: "bicycle", hip: [-0.27, 0.995], grips: [0.21, 1.042, 0.27], steering: [HEAD_LOW, HEAD_HIGH], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, feetSpread: FEET_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
     signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.playBicycleBell(loudness) },
   },
 };
 
 export const carveBicycle = () => ({
-  bicycle: carve(
-    drawFrame,
-    drawFork,
-    move(FRONT, drawWheel),
-    move(REAR, drawWheel),
-    move(CRANK, drawCrank),
-    move([CRANK[0], CRANK[1] + CRANK_LENGTH, PEDAL_SPREAD], drawPedal),
-    move([CRANK[0], CRANK[1] - CRANK_LENGTH, -PEDAL_SPREAD], drawPedal),
-    drawLoweredStand,
-  ),
   "bicycle#frame": carve(drawFrame),
   "bicycle#fork": carve(drawFork),
   "bicycle#wheel": carve(drawWheel),

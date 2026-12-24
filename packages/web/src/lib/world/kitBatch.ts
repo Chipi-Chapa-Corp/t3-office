@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { type Kit, KitMesh } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
-import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SKY, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
-import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
+import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
+import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
@@ -62,15 +62,9 @@ vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
 if (skin > 0.5) spot += growApart(spot, foot, vSeed);
 vSpot = spot;
 float swayCode = max(0.0, vCode - ${MATTE_CODE}.0);
-float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : swayCode / 15.0;
-float footGust = 0.0;
-float gust = 0.0;
-if (skin + bendable > 0.0) {
-  footGust = gustAt(foot.xz);
-  gust = gustAt(spot.xz);
-}
-if (skin > 0.5) spot += leanInWind(spot, foot, footGust, gust, bendable, vSeed);
-else if (bendable > 0.0) spot += swayIn(gust, spot.xz, vSeed) * bendable * 0.36;
+float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : max(0.0, swayCode - ${STILL_LEAF}.0) / ${15 - STILL_LEAF}.0;
+if (skin > 0.5) spot += leanInWind(spot, foot, bendable, vSeed);
+else if (bendable > 0.0) spot += swayIn(gustAt(spot.xz), spot.xz, vSeed) * bendable * 0.36;
 if (bendable > 0.0) {
   vec3 parted = partAround(spot, 0.95) * min(1.0, bendable * 5.0);
   spot.xz += parted.xy * 0.22;
@@ -107,10 +101,10 @@ ${BARK_GLSL}
 float leafLit = 0.0;
 vec2 leafTilt = vec2(0.0);
 vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
-float leafage(vec2 p, int tufts) {
+float leafage(vec2 p) {
   vec2 i = floor(p); float top = -1.0; float shade = 0.62;
-  for (int n = 0; n < tufts; n++) {
-    vec2 cell = i + vec2(n / 3, n % 3) - 1.0; vec2 r = leafCell(cell);
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+    vec2 cell = i + vec2(x, y); vec2 r = leafCell(cell);
     vec2 q = p - cell - 0.2 - r * 0.6; float a = r.x * 6.283; q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
     float edge = length(vec2(abs(q.x) + 0.34, q.y)) - 0.86;
     if (edge < 0.0 && r.y > top) { top = r.y; shade = 0.78 + 0.42 * r.y + 0.35 * edge - 0.1 * smoothstep(0.05, 0.0, abs(q.x)); }
@@ -121,14 +115,12 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 `;
 
 const FRAGMENT_COLOR = `
-bool isHidden = isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15) || fadeOf(vSkin) > 0.02 + peekGrain() * 0.97;
+bool isHidden = isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 || vState < -0.5 ? BEYOND_PEEK : 0.15, stopAt(vSpot), 1.0);
 if (isHidden && uIsPeekable) discard;
 vec3 kitTone = mix(vTone, vec3(dot(vTone, vec3(0.2126, 0.7152, 0.0722))), uPaleness);
 vec3 kitGlow = vec3(0.0);
 float warmth = 0.0;
 vec2 leafGrain = fwidth(vLeaf);
-bool isMatte = vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5;
-int tufts = isMatte ? 9 : 0;
 if (vSkin > ${DRIFT_SKIN - 0.5}) {
   float blur = max(leafGrain.x, leafGrain.y);
   vec4 leaf = leafCard(vLeaf, int(vCard.x), vCard.y, blur);
@@ -139,14 +131,14 @@ if (vSkin > ${DRIFT_SKIN - 0.5}) {
   kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
   kitGlow += vec3(0.004, 0.011, 0.016) * uNight;
 } else if (vSkin > 0.5 && abs(vSkin - ${BARKS.leafy}.0) > 0.5) {
-  kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix));
-} else if (isMatte) {
-  float speck = hash21(floor(gl_FragCoord.xy));
-  if (vSkin > 0.5 && (distance(cameraPosition, vSpot) < 7.0 + 3.0 * speck || vFade.x * 1.5 > speck)) discard;
+  if (isSlimmed(normalize(vNormal), normalize(vViewPosition), vSpot.y - vFooting)) discard;
+  kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix)) * (1.0 + 0.7 * max(vFade.x, vFade.y));
+} else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
+  if (vSkin > 0.5 && isFolded(dot(normalize(vNormal), normalize(vViewPosition)), length(vViewPosition))) discard;
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
   float grainSize = length(fwidth(bed)) * 7.0;
-  kitTone *= mix(leafage(bed * 7.0, tufts), 0.92, smoothstep(0.35, 0.9, grainSize));
+  kitTone *= mix(leafage(bed * 7.0), 0.92, smoothstep(0.35, 0.9, grainSize));
 }
 float isGlass = step(99.5, vCode) * step(vCode, 199.5);
 float isChrome = step(${CHROME_CODE}.0 - 0.5, vCode) * step(vCode, ${CHROME_CODE}.0 + 0.5);
@@ -189,13 +181,21 @@ if (isGlass > 0.5) {
   kitTone *= mix(1.0, 0.45, uNight);
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
+if (fract(vState) > 0.0) {
+  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 1.3);
+  kitGlow += fract(vState) * vec3(1.0, 0.72, 0.36) * (kitTone * 0.5 + 0.12 + edge) * mix(0.8, 0.5, uNight);
+}
 float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
 kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
 warmth = 0.9 * uLamplight;
+float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
+kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
+kitGlow *= 1.0 - isInside;
 diffuseColor.rgb = kitTone;
 `;
 
+export const UNCUT = -1;
 export type KitSetting = "office" | "street" | "shop";
 
 function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
@@ -214,12 +214,9 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(kitSpot, 1.0);")
       .replace("#include <project_vertex>", VERTEX_PROJECT);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
+      .replace("#include <common>", `${LEAF_LIGHT}#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
-      .replace("#include <lights_pars_begin>", `${LEAF_LIGHT}#include <lights_pars_begin>`)
-      .replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace(...LEAF_SKY))
-      .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${LEAF_GLOSS_GLSL}`)
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
   };
   return material;
@@ -368,8 +365,14 @@ export class KitBatch implements Fixture {
     }
   }
 
-  move(index: number, placement: Placement): void {
-    this.#mesh.setMatrixAt(index, composeMatrix(placement));
+  leaveOut(index: number, goods: readonly PackedGood[]): void {
+    this.#mesh.leaveOut(index, goods);
+    const caster = this.#casterIds[index];
+    if (this.#caster && caster !== null && caster !== undefined && this.#caster.getGeometryIdAt(caster) === this.#mesh.getGeometryIdAt(index)) this.#caster.leaveOut(caster, goods);
+  }
+
+  move(index: number, placement: Placement, size = 1): void {
+    this.#mesh.setMatrixAt(index, composeMatrix(placement).scale(scaling.setScalar(size)));
   }
 
   reshape(index: number, asset: string): void {
@@ -379,6 +382,12 @@ export class KitBatch implements Fixture {
   signal(index: number, color: number, state: number): void {
     tint.set(color);
     this.#mesh.setColorAt(index, livery.set(tint.r, tint.g, tint.b, 1 + state));
+  }
+
+  shine(index: number, strength: number): void {
+    this.#mesh.getColorAt(index, livery);
+    livery.w = Math.floor(livery.w) + strength;
+    this.#mesh.setColorAt(index, livery);
   }
 
   pose(index: number, place: THREE.Matrix4): void {

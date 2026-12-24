@@ -14,7 +14,7 @@ export interface Sheet {
 }
 
 export const WEAVES = { size: 512, layers: 8, channels: 2, brick: 0, noise: 1, stone: 2, slate: 3, tiles: 4, clapboard: 5, planks: 6, ivy: 7 } as const;
-export const PATTERN_PACK = "models/patterns.pack";
+export const PATTERN_PACK = "models/patterns.bin";
 export const ROOMS = 8;
 export const PICTURES = { size: 256, layers: ROOMS + 2, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1 } as const;
 export const MURALS = { size: 512, layers: 4, channels: 4 } as const;

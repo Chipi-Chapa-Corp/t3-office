@@ -1,3 +1,4 @@
+import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
@@ -12,9 +13,13 @@ import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
 
 const FENCE_PANEL = 3;
+const ROOM_FOR_PLANTER = 1.8;
 const BOLLARD_STEP = 0.88;
+const BOLLARD_INSET = 0.3;
 const GAP_WIDTH = 3.2;
+const HATCH_LIGHT = { radius: 2.6, strength: 0.8 } as const;
 const PARTY_GAP = 0.06;
+const BESIDE_THE_CABINET = CABINET.x + CABINET.halfWidth + 0.05;
 const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
 export const LAMP = { radius: 3.5, apart: 4.9 } as const;
@@ -63,6 +68,10 @@ function plotOf({ x, z, rotY, w, d }: Building): Quad {
   return boundsOf({ x, z, rotY }, [-w / 2, w / 2], [-d, 0]);
 }
 
+function spotOf({ x, z }: { readonly x: number; readonly z: number }): Spot {
+  return [x, z];
+}
+
 function touchesFront({ x, z, rotY, w }: Building, px: number, pz: number): boolean {
   const [dx, dz] = [px - x, pz - z];
   const [across, ahead] = [dx * Math.cos(rotY) - dz * Math.sin(rotY), dx * Math.sin(rotY) + dz * Math.cos(rotY)];
@@ -100,8 +109,10 @@ export class TownPlan implements Relief {
   readonly blocks: Quad[] = [];
   readonly paved: Quad[] = [];
   readonly climbs: Building[] = [];
+  readonly lawns: Quad[] = [];
   readonly things: ThingHome[] = [];
   readonly parked: ParkedCar[] = [];
+  cellar: Cellar | null = null;
   readonly paths: { readonly points: readonly Spot[]; readonly width: number }[] = [];
   readonly rnd = seeded(2027);
 
@@ -168,9 +179,12 @@ export class TownPlan implements Relief {
   }
 
   bollards([x0, z0]: Spot, [x1, z1]: Spot): Placement[] {
-    const count = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / BOLLARD_STEP);
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    const count = Math.ceil(length / BOLLARD_STEP);
+    const inset = BOLLARD_INSET / length;
     return Array.from({ length: count + 1 }, (_, i): Placement => {
-      const [x, z] = [x0 + ((x1 - x0) * i) / count, z0 + ((z1 - z0) * i) / count];
+      const t = inset + ((1 - 2 * inset) * i) / count;
+      const [x, z] = [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
       return { asset: "bollard", x, y: this.groundAt(x, z), z, rotY: 0, scale: 1, isShadowless: true };
     });
   }
@@ -180,12 +194,13 @@ export class TownPlan implements Relief {
     const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
     const rotY = Math.atan2(-dz, dx);
     const at = (along: number, back = 0): Spot => [from[0] + dx * along + dz * back, from[1] + dz * along - dx * back];
-    const line: (Design | "gap")[] = [];
+    const line: (Design | "gap" | "cellar")[] = [];
     let spare = length;
     for (let i = 0; spare >= NARROWEST; i += 1) {
-      const plot = plots[i % plots.length]!;
-      if (plot === "gap") {
-        if (spare < GAP_WIDTH + NARROWEST) continue;
+      const wanted = plots[i % plots.length]!;
+      const plot = wanted === "cellar" && line.includes("cellar") ? "gap" : wanted;
+      if (plot === "gap" || plot === "cellar") {
+        if (plot === "gap" && spare < GAP_WIDTH + NARROWEST) continue;
         line.push(plot);
         spare -= GAP_WIDTH;
         continue;
@@ -197,16 +212,18 @@ export class TownPlan implements Relief {
       line.push({ ...design, w });
       spare -= w + PARTY_GAP;
     }
-    const houses = line.filter((item) => item !== "gap" && item.kind === "shop").length;
+    const houses = line.filter((item) => typeof item !== "string" && item.kind === "shop").length;
     const joints: Joint[] = [];
     let along = 0;
     for (const item of line) {
       const [jointX, jointZ] = at(along);
       if (along > 0) joints.push({ x: jointX, z: jointZ, rotY });
-      if (item === "gap") {
-        const [x, z] = at(along + GAP_WIDTH / 2, 1.8);
+      if (typeof item === "string") {
+        const taken = item === "cellar" ? WELL_WIDTH + 0.06 : 0;
+        const [x, z] = at(along + (GAP_WIDTH + taken) / 2, 1.8);
         this.put(this.pick(STREET_TREES), x, z, this.rnd() * 6, 0.86);
-        this.fence(at(along, 0.3), at(along + GAP_WIDTH, 0.3));
+        this.fence(at(along + (item === "cellar" ? BESIDE_THE_CABINET : 0), 0.3), at(along + GAP_WIDTH, 0.3));
+        if (item === "cellar") this.#dig(this.buildings.at(-1)!);
         along += GAP_WIDTH;
         continue;
       }
@@ -224,6 +241,14 @@ export class TownPlan implements Relief {
     return joints;
   }
 
+  #dig(house: Building): void {
+    const cellar = digCellar(house);
+    this.cellar = cellar;
+    this.surfaces.dig(cellar.well);
+    for (const part of ["cellar_steps", "cellar_railing"]) this.put(part, ...spotOf(toWorldSpot(house, house.w / 2, 0)), house.rotY);
+    this.glows.push({ ...toWorldSpot(house, house.w / 2 + 0.3, HATCH.out), radius: HATCH_LIGHT.radius, color: THEME.lamplight, strength: HATCH_LIGHT.strength, clip: cellar.well });
+  }
+
   furnish(joints: readonly Joint[], out: number, assets: readonly (string | null)[]): void {
     joints.forEach(({ x, z, rotY }, i) => {
       const asset = assets[i % assets.length]!;
@@ -231,7 +256,9 @@ export class TownPlan implements Relief {
       const [px, pz] = [x + Math.sin(rotY) * out, z + Math.cos(rotY) * out];
       if (isInShopsWay(this.shops, px, pz)) return;
       if (asset === "lamp") this.lamp(px, pz, rotY);
-      else if (asset === "planter") this.plant(px, pz, rotY, 0.62);
+      else if (asset === "planter") {
+        if (!this.placements.some((other) => other.asset !== "fence" && Math.hypot(other.x - px, other.z - pz) < ROOM_FOR_PLANTER)) this.plant(px, pz, rotY, 0.62);
+      }
       else if (STREET_TREES.some((tree) => tree === asset)) this.tree(asset, px, pz, rotY, 0.74);
       else this.put(asset, px, pz, rotY);
     });

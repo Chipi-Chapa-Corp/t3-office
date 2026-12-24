@@ -1,12 +1,12 @@
 import { BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, TO_UNIT } from "./kitFormat.ts";
-import { NOISE_GLSL } from "./surfaces.ts";
+import { NOISE_GLSL } from "./noiseShader.ts";
 
 export const THINNING = [
   { from: 44, gone: 60, growth: Math.SQRT2 - 1 },
   { from: 68, gone: 86, growth: 2 - Math.SQRT2 },
 ] as const;
 
-export const FADE = { steps: 48, base: 64, most: 0.75 } as const;
+export const FADE = { steps: 48, base: 64 } as const;
 
 const kindIs = (kind: LeafKind) => `kind == ${LEAF_KINDS.indexOf(kind)}`;
 const float = (value: number) => value.toFixed(5);
@@ -24,16 +24,27 @@ float skinOf(float packed) {
   float skin = floor(packed * 127.0 + 0.5);
   return skin < 0.0 ? skin + 255.0 : skin;
 }
-vec3 leanInWind(vec3 spot, vec3 foot, float footGust, float gust, float flex, float seed) {
+vec3 leanInWind(vec3 spot, vec3 foot, float flex, float seed) {
   float rise = max(0.0, spot.y - foot.y);
+  float gust = gustAt(foot.xz);
   float bend = rise * rise * 0.0017;
-  vec3 lean = vec3(0.82, 0.0, 0.57) * bend * (0.2 + footGust + 0.24 * sin(uWindTime * 0.9 + seed * 6.283));
+  vec3 lean = vec3(0.82, 0.0, 0.57) * bend * (0.2 + gust + 0.24 * sin(uWindTime * 0.9 + seed * 6.283));
   vec3 beat = sin(uWindTime * vec3(1.7, 2.3, 1.9) + dot(spot, vec3(0.8, 0.5, 0.6)) + seed * vec3(6.0, 9.0, 12.0));
-  return lean + beat * vec3(0.07, 0.035, 0.07) * flex * (0.35 + gust);
+  return lean + beat * vec3(0.07, 0.035, 0.07) * flex * (0.35 + gustAt(spot.xz));
 }
 vec3 growApart(vec3 spot, vec3 foot, float seed) {
   float rise = spot.y - foot.y;
   return vec3(sin(rise * 0.9 + seed * 6.283), 0.0, cos(rise * 1.1 + seed * 17.0)) * 0.12 * smoothstep(1.4, 3.6, rise);
+}
+float openedAt(vec3 center, vec3 spot, vec3 foot, float seed, float fade) {
+  vec3 cluster = sin(center * vec3(166.0, 205.0, 151.0) + vec3(19.0, 31.0, 43.0) * seed);
+  float parting = 0.6 + 0.2 * (cluster.x + cluster.y + cluster.z) + 0.3 * smoothstep(0.4, 1.4, distance(spot.xz, foot.xz));
+  return smoothstep(parting, parting + 0.1, fade);
+}
+float hidingFocus(vec3 spot, float fade) {
+  vec3 toFocus = uPeek.xyz - cameraPosition;
+  float between = clamp(dot(spot - cameraPosition, toFocus) / dot(toFocus, toFocus), 0.0, 1.0);
+  return min(1.0, fade * 2.0) * smoothstep(1.3, 0.6, distance(spot, cameraPosition + toFocus * between));
 }
 float thinning(float detail, float distance) {
   float near = smoothstep(${float(THINNING[0].from)}, ${float(THINNING[0].gone)}, distance);
@@ -66,6 +77,7 @@ vCard = vec2(0.0);
 vFade = vec2(0.0);
 #ifndef KIT_CASTER
 if (skin > 0.5) vFade = vec2(mod(vState, ${FADE.base}.0), floor(vState / ${FADE.base}.0)) / ${FADE.steps}.0;
+if (isCard < 0.5 && skin > ${BRANCH_SKIN}.5) vLeaf.x = max(hidingFocus(spot, vFade.x), smoothstep(2.0, 4.0, vCode - ${MATTE_CODE}.0) * openedAt(center, spot, foot, vSeed, vFade.x));
 #endif
 if (isCard > 0.5) {
   int kind = (int(skin) - ${LEAF_SKIN}) / ${LEAF_SIZES.length * LEAF_CORNERS.length};
@@ -78,7 +90,7 @@ if (isCard > 0.5) {
     float life = fract(uWindTime * (0.055 + 0.04 * seed) + seed * 7.0);
     float down = min(life * 1.25, 1.0);
     float fall = max(spot.y - foot.y - 0.05, 0.0) * down;
-    vec2 swing = vec2(sin(uWindTime * 1.9 + seed * 40.0), cos(uWindTime * 1.5 + seed * 60.0)) * (0.1 + 0.3 * footGust) * sin(down * 3.1416);
+    vec2 swing = vec2(sin(uWindTime * 1.9 + seed * 40.0), cos(uWindTime * 1.5 + seed * 60.0)) * (0.1 + 0.3 * gustAt(foot.xz)) * sin(down * 3.1416);
     spot.xz += vec2(0.82, 0.57) * fall * (0.35 + 0.5 * seed) + swing;
     spot.y -= fall;
     size *= 0.5 * smoothstep(0.0, 0.04, life) * smoothstep(1.0, 0.94, life);
@@ -88,11 +100,7 @@ if (isCard > 0.5) {
 #else
   float reach = distance(cameraPosition, foot);
   size *= thinning(detail, reach) * smoothstep(0.4, 1.5, distance(cameraPosition, spot));
-  float parting = fract(seed * 13.0) * 1.3;
-  vec3 toFocus = uPeek.xyz - cameraPosition;
-  float between = clamp(dot(spot - cameraPosition, toFocus) / dot(toFocus, toFocus), 0.0, 1.0);
-  float beside = distance(spot, cameraPosition + toFocus * between);
-  size *= (1.0 - smoothstep(parting, parting + 0.15, vFade.x)) * mix(1.0, smoothstep(0.6, 1.3, beside), min(1.0, vFade.x * 2.0) * (1.0 - vFade.y));
+  size *= 1.0 - max(openedAt(center, spot, foot, vSeed, vFade.x), hidingFocus(spot, vFade.x)) * (1.0 - isDrift);
 #endif
   vec3 outward = normalize(mat3(batchingMatrix) * facing.xyz);
   vec3 toEye = normalize(cameraPosition - spot);
@@ -118,7 +126,24 @@ varying vec2 vLeaf;
 flat varying vec2 vCard;
 flat varying float vSkin;
 flat varying vec2 vFade;
-float fadeOf(float skin) { return ${FADE.most} * max(vFade.y, skin > ${BRANCH_SKIN}.5 && skin < ${DRIFT_SKIN - 0.5} ? vFade.x : 0.0); }
+bool isSlimmed(vec3 outward, vec3 toEye, float rise) {
+  float bare = vSkin > ${BRANCH_SKIN}.5 ? vLeaf.x : 0.0;
+  float fade = max(bare, 0.9 * vFade.y * smoothstep(0.05, 1.0, rise));
+  if (bare > 0.97) return true;
+  vec3 along = dFdx(outward);
+  vec3 down = dFdy(outward);
+  vec3 around = dot(along, along) > dot(down, down) ? along : down;
+  float turning = length(around);
+  if (fade == 0.0 || turning < 1e-5) return false;
+  vec3 axis = normalize(cross(outward, around));
+  float facing = dot(outward, normalize(toEye - axis * dot(toEye, axis)));
+  float thinness = turning * max(0.0, facing);
+  return facing < fade * smoothstep(1.2, 0.5, thinness);
+}
+bool isFolded(float towardsEye, float away) {
+  float fold = max(smoothstep(10.0, 7.0, away), smoothstep(0.0, 0.4, max(vFade.x, vFade.y)));
+  return fold > 0.0 && towardsEye < 2.1 * fold - 1.0;
+}
 vec2 leafSeed(vec2 i) { vec3 q = fract(vec3(i.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float fiveRays(vec2 p) {
   float c = p.y / max(0.0001, length(p));
@@ -144,7 +169,6 @@ float leafShape(vec2 q, int kind) {
   return 0.56 * taper * (1.0 - 0.32 * q.y) - across;
 }
 vec4 leafCard(vec2 p, int kind, float seed, float blur) {
-  int leaves = kind == ${LEAF_KINDS.length} || ${kindIs("sprig")} || dot(p, p) > 1.06 ? 0 : 4;
   if (kind == ${LEAF_KINDS.length}) return vec4(0.75 - length(p * vec2(1.7, 1.0)), 1.06, 0.2, 0.0);
   if (${kindIs("sprig")}) {
     vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
@@ -164,10 +188,11 @@ vec4 leafCard(vec2 p, int kind, float seed, float blur) {
     }
     return best;
   }
+  if (dot(p, p) > 1.06) return vec4(-1.0);
   vec2 base = floor(p * 2.2 - 0.5);
   vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
   float top = -1.0;
-  for (int i = 0; i < leaves; i++) {
+  for (int i = 0; i < 4; i++) {
     vec2 cell = base + vec2(i & 1, i >> 1);
     vec2 pick = leafSeed(cell + seed * 61.0);
     vec2 middle = (cell + 0.5 + (pick - 0.5) * 0.4) / 2.2;
@@ -199,64 +224,44 @@ vec3 nonPerturbedNormal = normal;
 export const BARK_GLSL = `
 ${NOISE_GLSL}
 vec3 barkTone(vec3 tone, int bark, vec3 spot, vec3 normal) {
+  float turn = atan(normal.z, normal.x);
   float up = spot.y;
-  vec2 skin = vec2(atan(normal.z, normal.x), up);
-  float calm = smoothstep(0.35, 1.2, fwidth(up) * 14.0);
-  bool isPlated = bark == 3;
-  vec2 plate = skin * vec2(2.6, 3.4);
-  int layers = isPlated ? 4 : bark == 1 || bark == 2 || bark == 4 ? 2 : 1;
-  vec2 first = skin * vec2(2.0, bark == 1 ? 2.6 : bark == 5 ? 3.0 : 2.4);
-  vec2 second = skin * vec2(7.0, 3.6);
-  float warp = bark == 1 ? 1.6 : bark == 4 ? 0.9 : 0.0;
-  if (bark == 2) {
-    first = skin * vec2(1.1, 2.6) + vec2(5.0, 0.0);
-    second = skin * vec2(3.0, 5.0);
-  } else if (isPlated) {
-    first = plate + 4.0;
-    second = plate * 2.7;
-  } else if (bark == 4) {
-    second = skin * vec2(2.2, 4.0);
-    first = second * 1.7;
+  float px = fwidth(up) * 14.0;
+  float calm = smoothstep(0.35, 1.2, px);
+  if (bark == 1) {
+    float ridge = softNoise(vec2(turn * 7.0, up * 3.6) + softNoise(vec2(turn * 2.0, up * 2.6)) * 1.6);
+    return tone * mix(0.62 + 0.7 * smoothstep(0.3, 0.62, ridge), 1.0, calm);
   }
-  vec4 noise = vec4(0.0);
-  for (int i = 0; i < layers; i++) noise[i] = softNoise(i == 0 ? first : i == 1 ? second + noise.x * warp : i == 2 ? plate * 0.8 + 11.0 : plate * 2.2 + 3.0);
-  if (bark == 1) return tone * mix(0.62 + 0.7 * smoothstep(0.3, 0.62, noise.y), 1.0, calm);
-  if (bark == 2 || bark == 5) {
-    bool isBirch = bark == 2;
-    float rows = up * (isBirch ? 17.0 : 26.0);
-    float row = floor(rows);
-    float shift = hash21(vec2(row, isBirch ? 3.0 : 7.0)) * (isBirch ? 5.0 : 6.0);
-    float dash = hash21(vec2(row, floor(skin.x * (isBirch ? 1.6 : 1.8) + shift)));
-    float middle = abs(fract(rows) - 0.5);
-    if (!isBirch) return tone * (0.9 + 0.2 * noise.x) * (1.0 + 0.7 * step(0.6, dash) * smoothstep(0.32, 0.12, middle) * (1.0 - calm));
-    float slit = step(0.72, dash) * smoothstep(0.5, 0.3, middle);
-    float scar = smoothstep(0.7, 0.78, noise.x);
-    float foot = smoothstep(0.75, 0.05, up + 0.5 * noise.y);
+  if (bark == 2) {
+    float row = floor(up * 17.0);
+    float dash = hash21(vec2(row, floor(turn * 1.6 + hash21(vec2(row, 3.0)) * 5.0)));
+    float slit = step(0.72, dash) * smoothstep(0.5, 0.3, abs(fract(up * 17.0) - 0.5));
+    float scar = smoothstep(0.7, 0.78, softNoise(vec2(turn * 1.1 + 5.0, up * 2.6)));
+    float foot = smoothstep(0.75, 0.05, up + 0.5 * softNoise(vec2(turn * 3.0, up * 5.0)));
     return mix(tone, vec3(0.045, 0.043, 0.05), clamp(max(slit * 0.6 * (1.0 - calm), max(scar * 0.85, foot * 0.8)), 0.0, 1.0));
   }
-  if (isPlated) {
-    vec3 patched = mix(tone, vec3(0.20, 0.21, 0.13), smoothstep(0.50, 0.54, noise.x * 0.65 + noise.y * 0.35));
-    return mix(patched, vec3(0.66, 0.61, 0.42), smoothstep(0.58, 0.62, noise.z * 0.6 + noise.w * 0.4));
+  if (bark == 3) {
+    vec2 plate = vec2(turn * 2.6, up * 3.4);
+    float flake = softNoise(plate + 4.0) * 0.65 + softNoise(plate * 2.7) * 0.35;
+    float young = softNoise(plate * 0.8 + 11.0) * 0.6 + softNoise(plate * 2.2 + 3.0) * 0.4;
+    vec3 patched = mix(tone, vec3(0.20, 0.21, 0.13), smoothstep(0.50, 0.54, flake));
+    return mix(patched, vec3(0.66, 0.61, 0.42), smoothstep(0.58, 0.62, young));
   }
-  if (bark == 4) return tone * mix(0.6 + 0.55 * smoothstep(0.02, 0.12, abs(noise.y - 0.5)), 1.0, calm);
-  return tone * (0.88 + 0.24 * noise.x);
+  if (bark == 4) {
+    vec2 plate = vec2(turn * 2.2, up * 4.0);
+    float crack = abs(softNoise(plate + softNoise(plate * 1.7) * 0.9) - 0.5);
+    return tone * mix(0.6 + 0.55 * smoothstep(0.02, 0.12, crack), 1.0, calm);
+  }
+  if (bark == 5) {
+    float row = floor(up * 26.0);
+    float dash = hash21(vec2(row, floor(turn * 1.8 + hash21(vec2(row, 7.0)) * 6.0)));
+    float slit = step(0.6, dash) * smoothstep(0.32, 0.12, abs(fract(up * 26.0) - 0.5));
+    return tone * (0.9 + 0.2 * softNoise(vec2(turn * 2.0, up * 3.0))) * (1.0 + 0.7 * slit * (1.0 - calm));
+  }
+  return tone * (0.88 + 0.24 * softNoise(vec2(turn * 2.0, up * 2.4)));
 }
 `;
 
-export const LEAF_GLOSS_GLSL = `
-if (leafLit > 0.5) {
-  material.specularColorBlended *= 0.25;
-  material.specularF90 = 0.15;
-}
-`;
-
-const MIRRORED = "vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );";
-
-export const LEAF_SKY = [
-  MIRRORED,
-  "vec3 iblRadiance = iblIrradiance * RECIPROCAL_PI;\n\tif ( leafLit < 0.5 ) iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );",
-] as const;
-
-export const LEAF_LIGHT = `#define GLINT_SHARE ( 1.0 - leafLit )
-#define FACING_LIGHT( slope, toLight ) mix( saturate( slope ), saturate( slope * 0.68 + 0.32 ) + 0.55 * pow( saturate( - dot( lampView.toEye, toLight ) ), 3.0 ), leafLit )
+export const LEAF_LIGHT = `#define GLOSS_SHARE ( 1.0 - leafLit )
+#define FACING_LIGHT( slope, toLight ) mix( saturate( slope ), saturate( slope * 0.68 + 0.32 ) + 0.55 * pow( saturate( - dot( toEye, toLight ) ), 3.0 ), leafLit )
 `;

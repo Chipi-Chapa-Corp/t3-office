@@ -5,8 +5,12 @@ import { pressRecord } from "./audio/pressRecord.ts";
 import { type Broadcast, Loudspeakers } from "./boombox/loudspeakers.ts";
 import { Instruments } from "./guitar/instruments.ts";
 import type { Signal } from "./guitar/phrase.ts";
+import { soundClaw } from "./arcade/clawSound.ts";
 import { ringShopBell } from "./shopBell.ts";
+import { snipHair } from "./world/snip.ts";
 import { type MakeNoise, makeNoise, type NoiseChannels, type NoiseName } from "./soundNoise.ts";
+import type { Material } from "./things/goodKinds.ts";
+import { TOUCHES } from "./things/touches.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
 const THUNDER_SAMPLE_PATHS: readonly string[] = [
@@ -23,7 +27,9 @@ const KEY_SAMPLE_PATHS: readonly string[] = [
   "/sounds/key_6.ogg",
 ];
 const TRAM_BELL_REACH = 60;
+const HONK_REACH = 45;
 const TOWER_BELL_REACH = 160;
+const BURNER_REACH = 60;
 const RECORD_KEY = "playing-record";
 const USER_TYPE_NOTES: readonly number[] = [440, 494, 523, 587, 659];
 const USER_TYPE_MIN_GAP_SECONDS = 0.028;
@@ -230,6 +236,15 @@ function takeRecordStart(trackId: VinylTrackId): number {
 }
 
 const RALLY_SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24] as const;
+
+export function startBrowserAudioService(): void {
+  if (window.isSecureContext) navigator.mediaDevices.enumerateDevices().catch(() => undefined);
+}
+
+export interface Outlet {
+  readonly ctx: AudioContext;
+  readonly connect: (node: AudioNode) => void;
+}
 
 export class OfficeSoundEngine {
   #ctx: AudioContext | null = null;
@@ -2462,9 +2477,26 @@ export class OfficeSoundEngine {
     this.#instruments.hush(id);
   }
 
-  playShopBell(volume: number): void {
+  get outlet(): Outlet | null {
     const ctx = this.#activeContext();
-    if (ctx) this.#routeOutput(ringShopBell(ctx, volume), true);
+    return ctx && { ctx, connect: (node) => this.#routeOutput(node, true) };
+  }
+
+  playClaw(events: number, volume: number): void {
+    this.play((ctx, loudness) => soundClaw(ctx, events, loudness), volume);
+  }
+
+  playSnip(volume: number): void {
+    this.play(snipHair, volume);
+  }
+
+  play(ring: (ctx: BaseAudioContext, volume: number) => AudioNode, volume: number): void {
+    const ctx = this.#activeContext();
+    if (ctx) this.#routeOutput(ring(ctx, volume), true);
+  }
+
+  playShopBell(volume: number): void {
+    this.play(ringShopBell, volume);
   }
 
   playSitSound(): void {
@@ -3479,6 +3511,26 @@ export class OfficeSoundEngine {
     }
   }
 
+  playHonk(distance: number, pitch: number): void {
+    const ctx = this.#activeContext();
+    const loudness = Math.max(0, 1 - distance / HONK_REACH) ** 2;
+    if (!ctx || loudness === 0) return;
+    for (const [after, duration] of [[0, 0.11], [0.19, 0.26]] as const) {
+      for (const [note, peak] of [[pitch, 0.07], [pitch * 1.26, 0.055]] as const) {
+        this.#playTone({ ctx, type: "sawtooth", start: ctx.currentTime + after, duration, freqStart: note, peak: peak * loudness, attack: 0.012, reverb: true });
+      }
+    }
+  }
+
+  playBurner(distance: number): void {
+    const ctx = this.#activeContext();
+    const loudness = Math.max(0, 1 - distance / BURNER_REACH) ** 2;
+    if (!ctx || !this.#whiteNoiseBuffer || loudness === 0) return;
+    for (const [filterType, freqStart, freqEnd, peak] of [["lowpass", 260, 420, 0.3], ["bandpass", 900, 640, 0.07]] as const) {
+      this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType, start: ctx.currentTime, duration: 1.7, freqStart, freqEnd, q: 0.7, peak: peak * loudness, attack: 0.14, reverb: false });
+    }
+  }
+
   playTowerBell(distance: number): void {
     const ctx = this.#activeContext();
     const loudness = Math.max(0, 1 - distance / TOWER_BELL_REACH);
@@ -3497,6 +3549,14 @@ export class OfficeSoundEngine {
       this.#playTone({ ctx, type: "triangle", start: strike, duration: 0.1 + Math.random() * 0.16, freqStart: frequency * (0.92 + Math.random() * 0.16), peak: (0.12 - i * 0.017) * loudness, attack: 0.001, reverb: true });
     }
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.09, freqStart: 2400, freqEnd: 900, q: 0.8, peak: 0.16 * loudness, attack: 0.001, reverb: true });
+  }
+
+  playSkateboardPop(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playTone({ ctx, type: "triangle", start, duration: 0.07, freqStart: 520, freqEnd: 210, peak: 0.26 * loudness, attack: 0.001, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.05, freqStart: 2100, freqEnd: 900, q: 1.1, peak: 0.24 * loudness, attack: 0.001, reverb: true });
   }
 
   playMetalScrape(loudness: number): void {
@@ -3614,6 +3674,16 @@ export class OfficeSoundEngine {
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start, duration: 0.05, freqStart: 1400, freqEnd: 300, q: 0.8, peak: 0.1 * loudness, attack: 0.001, reverb: true });
   }
 
+  playTouch(material: Material, loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    const { rings, rustle } = TOUCHES[material];
+    for (const [pitch, peak, duration] of rings) this.#playTone({ ctx, type: "sine", start, duration, freqStart: pitch * (0.96 + Math.random() * 0.08), freqEnd: pitch * 0.92, peak: peak * loudness, attack: 0.002, reverb: true });
+    const [from, to, peak, duration] = rustle;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration, freqStart: from, freqEnd: to, q: 0.7, peak: peak * loudness, attack: 0.002, reverb: true });
+  }
+
   playCoin(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx) return;
@@ -3710,6 +3780,31 @@ export class OfficeSoundEngine {
     if (!ctx || !this.#whiteNoiseBuffer) return;
     const pitch = 2300 + Math.random() * 900;
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.09, freqStart: pitch, freqEnd: pitch * 0.8, q: 1.6, peak: 0.06 * loudness, attack: 0.02, reverb: false });
+  }
+
+  playShutter(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    for (const [delay, pitch] of [[0, 3400], [0.055, 2300]] as const) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: start + delay, duration: 0.028, freqStart: pitch, freqEnd: pitch * 0.6, q: 1.1, peak: 0.26 * loudness, attack: 0.001, reverb: false });
+    this.#playTone({ ctx, type: "sawtooth", start: start + 0.22, duration: 0.62, freqStart: 128, freqEnd: 152, peak: 0.035 * loudness, attack: 0.03, reverb: false });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: start + 0.22, duration: 0.62, freqStart: 900, freqEnd: 1300, q: 2.4, peak: 0.05 * loudness, attack: 0.05, reverb: false });
+    this.#playTone({ ctx, type: "sine", start, duration: 0.9, freqStart: 5200, freqEnd: 7400, peak: 0.007 * loudness, attack: 0.3, reverb: false });
+  }
+
+  playHeave(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.2, freqStart: 520, freqEnd: 780, q: 5, peak: 0.24 * loudness, attack: 0.04, reverb: false });
+    for (const [share, peak] of [[1, 0.09], [2.02, 0.05], [3.1, 0.02]] as const) this.#playTone({ ctx, type: "triangle", start, duration: 0.24, freqStart: 148 * share, freqEnd: 104 * share, peak: peak * loudness, attack: 0.03, reverb: false });
+  }
+
+  playPin(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.03, freqStart: 2100, freqEnd: 900, q: 1.2, peak: 0.16 * loudness, attack: 0.001, reverb: false });
+    this.#playTone({ ctx, type: "triangle", start: ctx.currentTime, duration: 0.07, freqStart: 310, freqEnd: 170, peak: 0.13 * loudness, attack: 0.001, reverb: false });
   }
 
   playCassette(loudness: number): void {

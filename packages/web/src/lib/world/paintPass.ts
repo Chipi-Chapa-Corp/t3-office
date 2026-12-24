@@ -6,26 +6,6 @@ import type { LightField } from "./lightField.ts";
 import { type Sky, SKY_GLSL } from "./sky.ts";
 import { THEME } from "./theme.ts";
 
-export function enableLitChannel(): () => void {
-  const chunk = THREE.ShaderChunk;
-  const original = {
-    lights_physical_pars_fragment: chunk.lights_physical_pars_fragment,
-    lights_lambert_pars_fragment: chunk.lights_lambert_pars_fragment,
-    opaque_fragment: chunk.opaque_fragment,
-  };
-  const luminance = "styleLit += dot( irradiance, vec3( 0.2126, 0.7152, 0.0722 ) );";
-  const irradiance = "vec3 irradiance = dotNL * directLight.color;";
-  const patch = (source: string, signature: string) =>
-    source.replace(signature, `float styleLit = 0.0;\n${signature}`).replace(irradiance, `${irradiance}\n\t${luminance}`);
-  chunk.lights_physical_pars_fragment = patch(chunk.lights_physical_pars_fragment, "void RE_Direct_Physical(");
-  chunk.lights_lambert_pars_fragment = patch(chunk.lights_lambert_pars_fragment, "void RE_Direct_Lambert(");
-  chunk.opaque_fragment = `${chunk.opaque_fragment}
-#if defined( OPAQUE ) && ( defined( STANDARD ) || defined( LAMBERT ) )
-\tgl_FragColor.a = clamp( styleLit * 0.42, 0.0, 1.0 );
-#endif`;
-  return () => Object.assign(chunk, original);
-}
-
 export const LAMPLIGHT_GLSL = `
 const float MOONLIGHT = 0.09;
 vec3 lamplight(vec3 col, float bright, vec3 glow, float amber, float lit) {
@@ -37,6 +17,7 @@ const FRAGMENT = `
 uniform sampler2D tDiffuse;
 uniform sampler2D tDepth;
 uniform sampler2D tGlow;
+uniform vec3 uBackdrop;
 uniform vec4 uGlowArea;
 uniform vec2 uTexel;
 uniform float uNear;
@@ -51,6 +32,7 @@ uniform vec3 uLightTint;
 uniform float uNight;
 uniform float uHazeStart;
 uniform float uTime;
+uniform vec4 uFx;
 varying vec2 vUv;
 
 float depthAt(vec2 uv) { return texture2D(tDepth, uv).x; }
@@ -72,7 +54,8 @@ void main() {
   vec3 col = tex.rgb;
   float d = depthAt(vUv);
   if (d > 0.99999) {
-    gl_FragColor = vec4(skyTowards(normalize(mat3(uCameraWorld) * viewPosition(vUv, 1.0))), 1.0);
+    vec3 sky = skyTowards(normalize(mat3(uCameraWorld) * viewPosition(vUv, 1.0)));
+    gl_FragColor = vec4(max(col + (sky - uBackdrop) * (1.0 - tex.a), 0.0), 1.0);
     return;
   }
   float dist = (uNear * uFar) / (uFar - d * (uFar - uNear));
@@ -131,6 +114,24 @@ void main() {
   float haze = smoothstep(uHazeStart, uHazeStart + 130.0, dist) * 0.72 + smoothstep(170.0, 285.0, dist) * 0.28;
   vec3 sight = wp - uCameraWorld[3].xyz;
   col = mix(col, airTowards(normalize(vec3(sight.x, length(sight.xz) * 0.04, sight.z))), haze);
+  if (uFx.x > 0.001) {
+    float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    float scan = 0.88 + 0.12 * sin(gl_FragCoord.y * 1.6 + uTime * 8.0);
+    col = mix(col, vec3(0.06, 1.08, 0.28) * lum * 1.25 * scan, uFx.x * 0.86);
+  }
+  if (uFx.y > 0.001) {
+    float halo = exp(-length(vUv - vec2(0.5)) * 2.1);
+    col = mix(col, col * vec3(1.22, 1.04, 0.62) + vec3(0.32, 0.22, 0.03) * halo, uFx.y * 0.85);
+  }
+  if (uFx.z > 0.001) {
+    float gray = dot(col, vec3(0.299, 0.587, 0.114));
+    float vig = smoothstep(0.95, 0.25, length(vUv - vec2(0.5)));
+    col = mix(col, vec3(gray) * (0.45 + 0.55 * vig), uFx.z * 0.88);
+  }
+  if (uFx.w > 0.001) {
+    vec3 neon = 0.55 + 0.45 * cos(uTime * 3.5 + vUv.xyx * 3.0 + vec3(0.0, 2.0, 4.0));
+    col = mix(col, col * (0.85 + neon * 0.45), uFx.w * 0.42);
+  }
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 }
 `;
@@ -140,7 +141,7 @@ export class PaintPass extends Pass {
   readonly material: THREE.ShaderMaterial;
   readonly #quad: FullScreenQuad;
 
-  constructor(camera: THREE.PerspectiveCamera, light: LightField, sky: Sky) {
+  constructor(camera: THREE.PerspectiveCamera, light: LightField, sky: Sky, backdrop: THREE.Color) {
     super();
     this.#camera = camera;
     this.material = new THREE.ShaderMaterial({
@@ -149,6 +150,7 @@ export class PaintPass extends Pass {
         tDiffuse: { value: null },
         tDepth: { value: null },
         tGlow: { value: light.texture },
+        uBackdrop: { value: backdrop },
         uGlowArea: { value: light.area },
         uTexel: { value: new THREE.Vector2() },
         uNear: { value: camera.near },
@@ -163,6 +165,7 @@ export class PaintPass extends Pass {
         uNight: { value: 0 },
         uHazeStart: { value: 0 },
         uTime: { value: 0 },
+        uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
         ...sky.uniforms,
         ...beamUniforms,
       },
@@ -180,6 +183,10 @@ export class PaintPass extends Pass {
     u.uNight!.value = night;
     u.uHazeStart!.value = hazeStart;
     u.uTime!.value = timeSec;
+  }
+
+  setFx(matrix: number, golden: number, wasted: number, chaos: number): void {
+    (this.material.uniforms.uFx!.value as THREE.Vector4).set(matrix, golden, wasted, chaos);
   }
 
   override render(renderer: SceneRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {

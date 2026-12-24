@@ -37,7 +37,7 @@ function standHolding(kind: string, isUsed: boolean) {
       root.position.x += Math.sin(YAW) * pace * DT;
       root.position.z += Math.cos(YAW) * pace * DT;
       root.updateMatrixWorld(true);
-      bearers.pose("me", { body, distance: pace * DT, yaw: YAW, slope: 0, dt: DT, view: null, isGesturing: false });
+      bearers.pose("me", { body, distance: pace * DT, yaw: YAW, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: false });
     }
     root.updateMatrixWorld(true);
     return bearers.carriageOf("me", id)!;
@@ -64,7 +64,7 @@ describe.each(Object.entries(KINDS).flatMap(([kind, spec]) => [false, true].flat
       heldAs(spec, isUsed)!.hands.forEach((grip, i) => {
         if (!grip) return;
         const hand = body.arms[i]!.hand.getWorldPosition(new THREE.Vector3());
-        expect(hand.distanceTo(new THREE.Vector3(...grip).applyMatrix4(matrix)), i === 0 ? "right hand" : "left hand").toBeLessThan(GRASPED);
+        expect(hand.distanceTo(new THREE.Vector3(...grip.at).applyMatrix4(matrix)), i === 0 ? "right hand" : "left hand").toBeLessThan(GRASPED);
       });
     });
   },
@@ -99,7 +99,7 @@ it("somebody else is seen bouncing the basketball on the floor while they walk, 
   const { matrix } = pose(1.5, 0);
   const grips = heldAs(KINDS.basketball!, false)!.hands;
   body.arms.forEach(({ hand }, i) => {
-    expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...grips[i]!).applyMatrix4(matrix))).toBeLessThan(GRASPED);
+    expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...grips[i]!.at).applyMatrix4(matrix))).toBeLessThan(GRASPED);
   });
   const before = bounces.length;
   pose(2, 0);
@@ -137,4 +137,29 @@ it("the arm follows a throw through and is down again half a second later, howev
   handAfter(0.3);
   expect(bearers.hasHandsOut("me")).toBe(false);
   expect(store.isAirborne(id)).toBe(true);
+});
+
+it("a self-portrait shows the face and the hat of whoever takes it, and not the inside of the head of a friend at the lens", () => {
+  const { root, body, store, bearers, pose } = standHolding("instant_camera", true);
+  const friend = standHolding("apple", false);
+  store.update({ id: "straw_hat:one", step: 0, place: { type: "worn", by: "me" } });
+  store.update({ id: "straw_hat:two", step: 0, place: { type: "worn", by: "friend" } });
+  const lens = new THREE.Vector3(root.position.x + Math.sin(YAW) * 0.7, root.position.y + 1.5, root.position.z + Math.cos(YAW) * 0.7);
+  const isSeen = (avatarId: string, { gait }: typeof body) => [gait.head.visible, bearers.carriageOf(avatarId, avatarId === "me" ? "straw_hat:one" : "straw_hat:two") !== null];
+  const standAt = (away: number) => {
+    friend.root.position.set(root.position.x + Math.sin(YAW) * away, root.position.y, root.position.z + Math.cos(YAW) * away);
+    friend.root.updateMatrixWorld(true);
+    const still = { distance: 0, yaw: YAW, slope: 0, isAloft: false, dt: DT, isGesturing: false };
+    bearers.pose("me", { ...still, body, view: new THREE.Matrix4() });
+    bearers.pose("friend", { ...still, body: friend.body, view: null });
+  };
+  pose(1, 0);
+  for (const [away, isInTheShot] of [[0.8, false], [1.4, true]] as const) {
+    standAt(away);
+    expect(isSeen("me", body)).toEqual([false, false]);
+    expect(isSeen("friend", friend.body)).toEqual([true, true]);
+    bearers.poseForPhoto(lens);
+    expect(isSeen("me", body)).toEqual([true, true]);
+    expect(isSeen("friend", friend.body)).toEqual([isInTheShot, isInTheShot]);
+  }
 });

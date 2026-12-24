@@ -123,13 +123,20 @@ describe("catching", () => {
     expect(world.self.angle).toBe(0);
   });
 
-  it("without a press lets it fly past", () => {
+  it.each([
+    ["stands and looks at it", {}, true],
+    ["looks half aside", { angle: 0.9 }, true],
+    ["has their back to it", { angle: 3 }, false],
+    ["walks", { vy: 4 / WORLD_SCALE }, false],
+    ["stands an arm's length aside", { x: (HERE.x + 0.9) / WORLD_SCALE }, false],
+  ])("needs no press from somebody in its way who %s", (_how, stance, isCaught) => {
     const { store, hands, world, pass } = comingAt(0.5);
+    Object.assign(world.self, stance);
     for (let i = 0; i < 100; i += 1) {
       pass(16);
       hands.live(world);
     }
-    expect(store.heldBy("me")).toBeNull();
+    expect(store.heldBy("me") !== null).toBe(isCaught);
   });
 
   it("counts a rally until somebody picks it up from the ground", () => {

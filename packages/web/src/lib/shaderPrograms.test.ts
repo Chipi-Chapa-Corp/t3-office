@@ -56,6 +56,15 @@ it("answers at once when every program was used before", async () => {
   expect(whenProgramsReady(renderer)).toBeNull();
 });
 
+it("does not hold back what is drawn with ready programs while others still compile", async () => {
+  const ready = program();
+  const programs = [ready];
+  const { renderer } = rendererWith(programs);
+  await whenProgramsReady(renderer);
+  programs.push(program(() => false));
+  expect(whenProgramsReady(renderer, [ready] as never)).toBeNull();
+});
+
 it("does not read a program while the GPU is busy, because that would freeze the page", async () => {
   const compiled = program();
   const { gpu, renderer } = rendererWith([compiled]);

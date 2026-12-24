@@ -50,6 +50,7 @@ const FABRICS: ReadonlyMap<number, Fabric> = new Map<number, Fabric>([
   [METRO, { weave: "brick", scale: 0.7, tones: [0.72, 1.18], seam: { share: 1, keeps: 0.92 } }],
 ]);
 
+export const UPLIGHT_GAP = 2.4;
 export const NIGHT = { homely: 0, drowsy: 32, floodlit: 64 } as const;
 
 export const FACADE_HEAD = `
@@ -84,7 +85,7 @@ ${WINDOW_GLSL}
 `;
 
 export const FACADE_COLOR = `
-if (isCutAway(vSpot, -100.0)) discard;
+if (isCutAway(vSpot, -100.0, WALL_STOP, isWallBetween(vSpot, vFace))) discard;
 int style = int(vStyle.w + 0.5);
 int kind = style % ${NIGHT.drowsy};
 int night = style - kind;
@@ -114,15 +115,7 @@ else if (kind == ${FACADE.ivy}) drift = uv * 1.9 + seed * 40.0 + vPlan.x;
 else if (kind == ${FACADE.smoke}) drift = uv * mix(3.0, 6.5, vWall.z) + vWall.w * 40.0;
 vec2 cloud = cloudsAt(drift);
 
-bool isWindow = kind == ${FACADE.pane};
-vec2 hole = size * 0.5;
-vec2 at = uv - hole;
 float opening = 0.0;
-float bars = 1.0;
-vec3 joinery = base;
-vec3 pane = vec3(0.0);
-float roomSeed = seed;
-
 float stripe = step(0.5, fract(uv.x * (kind == ${FACADE.awning} ? 1.6129 : 3.2) + 0.25));
 
 if (kind == ${FACADE.inside}) {
@@ -227,7 +220,7 @@ if (isWall) {
   bool isBlank = columns < 1.0 || hash21(door + seed * 13.0) < vPlan.z;
   if (!isBlank) {
     float arch = step(0.62, fract(seed * 3.71)) * step(0.5, float(kind == ${FACADE.brick}));
-    hole = vec2(min(0.52, bay * 0.29), storey * 0.33);
+    vec2 hole = vec2(min(0.52, bay * 0.29), storey * 0.33);
     vec2 q = p - vec2(0.0, -0.02);
     float d = archEdge(q, hole, arch);
     float hood = archEdge(q, hole + 0.1, arch);
@@ -238,46 +231,43 @@ if (isWall) {
     tone = mix(tone, trim * (1.06 + 0.8 * clamp(q.y + hole.y + 0.09, -0.05, 0.05)), fill(sill, px));
     if (d < px) {
       opening = fill(d, px);
-      at = q + ray.xy / -ray.z * 0.13;
+      vec2 at = q + ray.xy / -ray.z * 0.13;
       float e = archEdge(at, hole, arch);
-      joinery = fract(seed * 5.17) < 0.5 ? vec3(0.86, 0.83, 0.76) : vec3(0.09, 0.12, 0.17);
-      pane = e > 0.0 ? trim * (at.y > hole.y - 0.02 ? 0.36 : abs(at.x) > hole.x ? 0.6 : 0.95) : joinery * (0.86 + 0.2 * step(-0.02, e));
-      isWindow = e <= -0.055;
-      bars = smoothstep(-px, px, min(abs(at.x) - 0.018, abs(at.y - hole.y * 0.28) - 0.022));
-      roomSeed = hash21(door * 1.7 + floor(seed * 91.0));
+      vec3 joinery = fract(seed * 5.17) < 0.5 ? vec3(0.86, 0.83, 0.76) : vec3(0.09, 0.12, 0.17);
+      vec3 pane = e > 0.0 ? trim * (at.y > hole.y - 0.02 ? 0.36 : abs(at.x) > hole.x ? 0.6 : 0.95) : joinery * (0.86 + 0.2 * step(-0.02, e));
+      if (e <= -0.055) {
+        float roomSeed = hash21(door * 1.7 + floor(seed * 91.0));
+        float bars = smoothstep(-px, px, min(abs(at.x) - 0.018, abs(at.y - hole.y * 0.28) - 0.022));
+        View view = glimpse(at, hole, ray, roomSeed, pictureLod(px));
+        pane = mix(joinery, glassOver(view.inside, uv, ray, fract(roomSeed * 7.0), px), bars) * (1.0 - 0.35 * smoothstep(0.16, 0.0, hole.y - at.y));
+        glow = view.glow * bars;
+      }
+      tone = mix(tone, pane, opening);
     }
   }
-}
-if (isWindow) {
-  float lod = pictureLod(px);
-  View view;
-  if (isWall) view = glimpse(at, hole, ray, roomSeed, lod);
-  else view = lookInside(at, hole, vec2(vPlan.x * 0.5, 1.33), vPlan.z, ray, lod);
-  pane = glassOver(view.inside, uv, ray, fract(roomSeed * 7.0), px);
-  glow = view.glow;
-  if (isWall) {
-    pane = mix(joinery, pane, bars) * (1.0 - 0.35 * smoothstep(0.16, 0.0, hole.y - at.y));
-    glow *= bars;
-  } else {
-    float daylight = 1.0 - uNight * 0.8;
-    float frame = paneFrame(at, hole, px);
-    glow *= 1.0 - frame;
-    pane *= 1.0 - 0.4 * paneFrame(at + vec2(-0.02, 0.03), hole, px) * daylight;
-    pane *= 1.0 - 0.36 * smoothstep(0.4, 0.0, hole.y - at.y) * daylight;
-    joinery *= (0.86 + 0.2 * smoothstep(-0.06, -0.03, paneEdge(at, hole, vJoint.w))) * (1.0 - 0.26 * smoothstep(0.24, 0.0, hole.y - at.y));
-    tone = mix(pane, joinery, frame);
-  }
-}
-if (isWall) {
-  tone = mix(tone, pane, opening);
   tone *= 1.0 - 0.34 * smoothstep(0.42, 0.0, size.y - uv.y);
   tone *= 1.0 - 0.2 * smoothstep(1.1, 0.0, vSpot.y - ${(GROUND_Y + BUILDING_LIFT).toFixed(3)}) * (0.45 + 0.55 * cloud.g);
   tone *= 1.0 - 0.09 * smoothstep(0.5, 0.85, cloud.r);
+} else if (kind == ${FACADE.pane}) {
+  vec2 hole = size * 0.5;
+  vec2 at = uv - hole;
+  View view = lookInside(at, hole, vec2(vPlan.x * 0.5, 1.33), vPlan.z, ray, pictureLod(px));
+  float daylight = 1.0 - uNight * 0.8;
+  float shadow = smoothstep(0.4, 0.0, hole.y - at.y);
+  float frame = paneFrame(at, hole, px);
+  vec3 pane = glassOver(view.inside, uv, ray, fract(seed * 7.0), px);
+  pane *= (1.0 - 0.4 * paneFrame(at + vec2(-0.02, 0.03), hole, px) * daylight) * (1.0 - 0.36 * shadow * daylight);
+  vec3 joinery = base * (0.86 + 0.2 * smoothstep(-0.06, -0.03, paneEdge(at, hole, vJoint.w))) * (1.0 - 0.26 * smoothstep(0.24, 0.0, hole.y - at.y));
+  tone = mix(pane, joinery, frame);
+  glow = view.glow * (1.0 - frame);
 }
 if (night == ${NIGHT.floodlit}) {
   float height = smoothstep(2.0, 48.0, vSpot.y);
-  vec3 lamplight = mix(vec3(${LAMPLIGHT}), vec3(1.0, 0.75, 0.5), 0.7 + 0.3 * height) * (0.05 + 1.25 * pow(1.0 - height, 1.9));
-  glow += mix(tone, vec3(0.6, 0.52, 0.42), 0.45) * lamplight * (1.0 - 0.85 * max(vFace.y, 0.0)) * uNight * during(0.32, 0.8, 0.012);
+  float lift = max(0.0, vSpot.y - ${GROUND_Y.toFixed(2)});
+  float aside = abs(fract((uv.x - size.x * 0.5) / ${UPLIGHT_GAP.toFixed(1)}) - 0.5) * ${UPLIGHT_GAP.toFixed(1)};
+  float pool = mix(1.0, 0.14 + 2.0 * smoothstep(0.3 + 0.42 * lift, 0.0, aside), exp(-0.3 * lift));
+  vec3 lamplight = mix(vec3(${LAMPLIGHT}), vec3(1.0, 0.75, 0.5), 0.7 + 0.3 * height) * (0.05 + 0.62 * pow(1.0 - height, 1.2)) * pool;
+  glow += mix(tone, vec3(0.6, 0.52, 0.42), 0.45) * lamplight * (1.0 - 0.7 * opening) * (1.0 - 0.85 * max(vFace.y, 0.0)) * uNight * during(0.32, 0.8, 0.012);
 }
 if (night > 0) beam = glow * uNight;
 diffuseColor.rgb = tone;

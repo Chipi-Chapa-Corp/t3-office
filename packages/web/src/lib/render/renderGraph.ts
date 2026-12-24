@@ -341,7 +341,6 @@ export class RenderGraph {
     const { scene } = this;
     scene.background = this.#source.background;
     scene.fog = this.#source.fog;
-    scene.environment = this.#source.environment;
     scene.environmentIntensity = this.#source.environmentIntensity;
     if (this.#sourceChanged) this.#reconcileUnits();
     const visible = scene.children;
@@ -387,6 +386,8 @@ export class RenderGraph {
   }
 
   allToCompile(): readonly THREE.Object3D[] {
+    if (this.#sourceChanged) this.#reconcileUnits();
+    for (const unit of this.#units.values()) if (unit.dirty) this.#rebuildUnit(unit);
     const direct = [...this.#units.values()].flatMap((unit) => unit.direct.map(({ drawable }) => drawable));
     return toCompile([...this.#batches.values(), ...direct]);
   }

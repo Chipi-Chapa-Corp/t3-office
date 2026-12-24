@@ -1,11 +1,6 @@
 import type { SolidShape } from "@t3-office/protocol";
 
 export const WORLD_SOLIDS = {
-  apothecary: [
-    { x: 0, z: 0.012, halfW: 0.675, halfD: 0.213, round: 0, bottom: 0, top: 1.143 },
-    { x: 0.013, z: -0.025, halfW: 0.563, halfD: 0.1, round: 0, bottom: 0, top: 1.39 },
-    { x: 0, z: -0.138, halfW: 0.175, halfD: 0.038, round: 0, bottom: 0, top: 1.95 },
-  ],
   apple: [
   ],
   arcade_row: [
@@ -22,6 +17,43 @@ export const WORLD_SOLIDS = {
     { x: 0.625, z: -0.1, halfW: 0.175, halfD: 0.2, round: 0, bottom: 1.32, top: 1.54 },
   ],
   ball: [
+  ],
+  balloon_basket: [
+    { x: 0, z: -0.913, halfW: 1, halfD: 0.112, round: 0, bottom: 0, top: 0.763 },
+    { x: 0.913, z: 0.1, halfW: 0.113, halfD: 0.9, round: 0, bottom: 0, top: 0.763 },
+    { x: -0.913, z: 0.1, halfW: 0.112, halfD: 0.9, round: 0, bottom: 0, top: 0.763 },
+    { x: 0, z: 0.925, halfW: 1, halfD: 0.1, round: 0, bottom: 0, top: 0.763 },
+    { x: -0.462, z: -1.088, halfW: 0, halfD: 0, round: 0.158, bottom: 0, top: 0.763 },
+    { x: 1.088, z: -0.462, halfW: 0, halfD: 0, round: 0.158, bottom: 0, top: 0.763 },
+    { x: -1.088, z: 0.438, halfW: 0, halfD: 0, round: 0.158, bottom: 0, top: 0.763 },
+    { x: 0.438, z: 1.088, halfW: 0, halfD: 0, round: 0.158, bottom: 0, top: 0.763 },
+    { x: 0, z: -0.875, halfW: 1, halfD: 0.125, round: 0, bottom: 0, top: 1.13 },
+    { x: 0, z: 0.875, halfW: 1, halfD: 0.125, round: 0, bottom: 0, top: 1.13 },
+    { x: -0.913, z: 0, halfW: 0.087, halfD: 0.75, round: 0, bottom: 0, top: 1.13 },
+    { x: 0.912, z: 0, halfW: 0.087, halfD: 0.75, round: 0, bottom: 0, top: 1.13 },
+    { x: -0.788, z: -0.788, halfW: 0.037, halfD: 0.037, round: 0, bottom: 1.226, top: 1.505 },
+    { x: 0.788, z: -0.788, halfW: 0.037, halfD: 0.037, round: 0, bottom: 1.226, top: 1.505 },
+    { x: -0.788, z: 0.788, halfW: 0.037, halfD: 0.037, round: 0, bottom: 1.226, top: 1.505 },
+    { x: 0.788, z: 0.788, halfW: 0.037, halfD: 0.037, round: 0, bottom: 1.226, top: 1.505 },
+    { x: -0.737, z: -0.725, halfW: 0.063, halfD: 0.05, round: 0, bottom: 1.417, top: 1.695 },
+    { x: 0.738, z: -0.725, halfW: 0.063, halfD: 0.05, round: 0, bottom: 1.417, top: 1.695 },
+    { x: -0.737, z: 0.725, halfW: 0.063, halfD: 0.05, round: 0, bottom: 1.417, top: 1.695 },
+    { x: 0.738, z: 0.725, halfW: 0.063, halfD: 0.05, round: 0, bottom: 1.417, top: 1.695 },
+    { x: -0.637, z: -0.637, halfW: 0.062, halfD: 0.062, round: 0, bottom: 1.608, top: 2.528 },
+    { x: 0.638, z: -0.637, halfW: 0.063, halfD: 0.062, round: 0, bottom: 1.608, top: 2.528 },
+    { x: -0.637, z: 0.638, halfW: 0.062, halfD: 0.063, round: 0, bottom: 1.608, top: 2.528 },
+    { x: 0.638, z: 0.638, halfW: 0.063, halfD: 0.063, round: 0, bottom: 1.608, top: 2.528 },
+    { x: 0.237, z: 0, halfW: 0.038, halfD: 0.05, round: 0, bottom: 1.608, top: 2.528 },
+    { x: -0.562, z: -0.562, halfW: 0, halfD: 0, round: 0.092, bottom: 1.802, top: 2.14 },
+    { x: 0.563, z: -0.562, halfW: 0, halfD: 0, round: 0.092, bottom: 1.802, top: 2.14 },
+    { x: -0.562, z: 0.563, halfW: 0, halfD: 0, round: 0.092, bottom: 1.802, top: 2.14 },
+    { x: 0.563, z: 0.563, halfW: 0, halfD: 0, round: 0.092, bottom: 1.802, top: 2.14 },
+  ],
+  balloon_mooring: [
+    { x: -1.862, z: -1.862, halfW: 0, halfD: 0, round: 0.278, bottom: 0, top: 0.61 },
+    { x: -1.612, z: -1.638, halfW: 0, halfD: 0, round: 0.259, bottom: 0, top: 0.61 },
+    { x: -2.137, z: -2.137, halfW: 0, halfD: 0, round: 0.103, bottom: 0, top: 0.61 },
+    { x: -1.65, z: -1.575, halfW: 0.075, halfD: 0.25, round: 0, bottom: 0, top: 0.61 },
   ],
   balloon_stand: [
     { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.384, bottom: 0, top: 1.21 },
@@ -111,9 +143,8 @@ export const WORLD_SOLIDS = {
     { x: -0.262, z: 0.238, halfW: 0.038, halfD: 0.087, round: 0, bottom: 0, top: 0.456 },
     { x: 0.263, z: 0.238, halfW: 0.038, halfD: 0.087, round: 0, bottom: 0, top: 0.456 },
     { x: 0, z: -0.312, halfW: 0.125, halfD: 0.112, round: 0, bottom: 0, top: 0.456 },
-    { x: 0, z: -0.025, halfW: 0.1, halfD: 0.875, round: 0, bottom: 0, top: 0.751 },
-    { x: 0, z: 0.488, halfW: 0.275, halfD: 0.262, round: 0, bottom: 0, top: 0.751 },
-    { x: 0, z: -0.25, halfW: 0.1, halfD: 0.175, round: 0, bottom: 0, top: 0.96 },
+    { x: 0, z: -0.025, halfW: 0.1, halfD: 0.875, round: 0, bottom: 0, top: 0.752 },
+    { x: 0, z: 0.488, halfW: 0.275, halfD: 0.262, round: 0, bottom: 0, top: 0.752 },
     { x: 0, z: 0.413, halfW: 0.275, halfD: 0.163, round: 0, bottom: 0, top: 0.96 },
     { x: 0, z: 0.688, halfW: 0.2, halfD: 0.063, round: 0, bottom: 0, top: 0.96 },
   ],
@@ -153,6 +184,49 @@ export const WORLD_SOLIDS = {
   blueprint_table: [
     { x: 0, z: 0, halfW: 0.925, halfD: 0.525, round: 0, bottom: 0, top: 0.876 },
   ],
+  boiler: [
+    { x: 0.563, z: 0.025, halfW: 0.137, halfD: 0.1, round: 0, bottom: 0, top: 1.106 },
+    { x: 0, z: 0.475, halfW: 0.25, halfD: 0.075, round: 0, bottom: 0, top: 1.106 },
+    { x: 0, z: -0.462, halfW: 0.25, halfD: 0.038, round: 0, bottom: 0, top: 1.106 },
+    { x: -0.287, z: -0.387, halfW: 0, halfD: 0, round: 0.083, bottom: 0, top: 1.106 },
+    { x: 0.288, z: -0.387, halfW: 0, halfD: 0, round: 0.083, bottom: 0, top: 1.106 },
+    { x: -0.425, z: -0.238, halfW: 0.05, halfD: 0.063, round: 0, bottom: 0, top: 1.106 },
+    { x: 0.425, z: -0.238, halfW: 0.05, halfD: 0.063, round: 0, bottom: 0, top: 1.106 },
+    { x: -0.462, z: 0.05, halfW: 0.038, halfD: 0.225, round: 0, bottom: 0, top: 1.106 },
+    { x: 0.463, z: 0.05, halfW: 0.038, halfD: 0.225, round: 0, bottom: 0, top: 1.106 },
+    { x: -0.362, z: 0.313, halfW: 0, halfD: 0, round: 0.083, bottom: 0, top: 1.106 },
+    { x: 0.363, z: 0.313, halfW: 0, halfD: 0, round: 0.083, bottom: 0, top: 1.106 },
+    { x: 0.425, z: 0, halfW: 0.075, halfD: 0.35, round: 0, bottom: 0, top: 1.46 },
+    { x: 0, z: 0.425, halfW: 0.325, halfD: 0.1, round: 0, bottom: 0, top: 1.46 },
+    { x: 0, z: -0.437, halfW: 0.325, halfD: 0.063, round: 0, bottom: 0, top: 1.46 },
+    { x: -0.437, z: 0, halfW: 0.063, halfD: 0.325, round: 0, bottom: 0, top: 1.46 },
+    { x: 0.55, z: 0, halfW: 0.125, halfD: 0.05, round: 0, bottom: 0, top: 1.46 },
+    { x: 0.55, z: 0, halfW: 0.125, halfD: 0.05, round: 0, bottom: 0, top: 1.54 },
+    { x: 0, z: 0.4, halfW: 0.325, halfD: 0.075, round: 0, bottom: 0, top: 1.54 },
+    { x: -0.325, z: -0.325, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 1.54 },
+    { x: 0.325, z: -0.325, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 1.54 },
+    { x: 0, z: -0.45, halfW: 0.225, halfD: 0.05, round: 0, bottom: 0, top: 1.54 },
+    { x: -0.425, z: 0.025, halfW: 0.05, halfD: 0.25, round: 0, bottom: 0, top: 1.54 },
+    { x: 0.413, z: 0.037, halfW: 0.063, halfD: 0.263, round: 0, bottom: 0, top: 1.54 },
+    { x: 0.625, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.219 },
+    { x: 0, z: -0.475, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 2.219 },
+    { x: -0.537, z: -0.05, halfW: 0.137, halfD: 0.05, round: 0, bottom: 1.258, top: 2.38 },
+    { x: -0.162, z: -0.375, halfW: 0.112, halfD: 0.05, round: 0, bottom: 1.429, top: 2.242 },
+    { x: 0.162, z: -0.375, halfW: 0.112, halfD: 0.05, round: 0, bottom: 1.429, top: 2.242 },
+    { x: -0.312, z: -0.262, halfW: 0, halfD: 0, round: 0.103, bottom: 1.429, top: 2.242 },
+    { x: 0.313, z: -0.262, halfW: 0, halfD: 0, round: 0.103, bottom: 1.429, top: 2.242 },
+    { x: -0.375, z: 0.162, halfW: 0.05, halfD: 0.112, round: 0, bottom: 1.429, top: 2.242 },
+    { x: 0.375, z: 0.162, halfW: 0.05, halfD: 0.112, round: 0, bottom: 1.429, top: 2.242 },
+    { x: -0.262, z: 0.313, halfW: 0, halfD: 0, round: 0.103, bottom: 1.429, top: 2.242 },
+    { x: 0.262, z: 0.313, halfW: 0, halfD: 0, round: 0.103, bottom: 1.429, top: 2.242 },
+    { x: 0.4, z: -0.025, halfW: 0.05, halfD: 0.175, round: 0, bottom: 1.429, top: 2.242 },
+    { x: -0.387, z: -0.075, halfW: 0.038, halfD: 0.125, round: 0, bottom: 1.429, top: 2.242 },
+    { x: 0, z: -0.425, halfW: 0.175, halfD: 0.05, round: 0, bottom: 1.429, top: 2.242 },
+    { x: -0.55, z: 0.013, halfW: 0.175, halfD: 0.037, round: 0, bottom: 1.429, top: 2.242 },
+    { x: 0, z: 0.375, halfW: 0.275, halfD: 0.025, round: 0, bottom: 1.429, top: 2.242 },
+    { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.395, bottom: 1.601, top: 2.259 },
+    { x: -0.712, z: 0.037, halfW: 0.012, halfD: 0.012, round: 0, bottom: 1.601, top: 2.259 },
+  ],
   bollard: [
     { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.903 },
   ],
@@ -184,8 +258,13 @@ export const WORLD_SOLIDS = {
   ],
   bread: [
   ],
+  bubble_hoop: [
+  ],
   bubbles: [
     { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 0.164 },
+  ],
+  bucket: [
+    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.18, bottom: 0, top: 0.23 },
   ],
   bus_stop: [
     { x: 0.438, z: -0.288, halfW: 1.138, halfD: 0.263, round: 0, bottom: 0, top: 2.55 },
@@ -429,22 +508,49 @@ export const WORLD_SOLIDS = {
     { x: 0.588, z: -0.062, halfW: 0.037, halfD: 0.012, round: 0, bottom: 1.406, top: 1.496 },
     { x: 0.588, z: 0.063, halfW: 0.037, halfD: 0.012, round: 0, bottom: 1.406, top: 1.496 },
   ],
-  case_cheese: [
-    { x: 0, z: -0.012, halfW: 0.85, halfD: 0.313, round: 0, bottom: 0, top: 0.42 },
-    { x: 0, z: -0.025, halfW: 0.85, halfD: 0.3, round: 0, bottom: 0, top: 1.325 },
-    { x: -0.863, z: -0.062, halfW: 0.012, halfD: 0.263, round: 0, bottom: 1.275, top: 1.325 },
-    { x: 0.863, z: -0.062, halfW: 0.012, halfD: 0.263, round: 0, bottom: 1.275, top: 1.325 },
-  ],
   case_pastry: [
     { x: 0, z: -0.012, halfW: 0.85, halfD: 0.313, round: 0, bottom: 0, top: 0.42 },
     { x: 0, z: -0.025, halfW: 0.85, halfD: 0.3, round: 0, bottom: 0, top: 1.325 },
     { x: -0.863, z: -0.062, halfW: 0.012, halfD: 0.263, round: 0, bottom: 1.275, top: 1.325 },
     { x: 0.863, z: -0.062, halfW: 0.012, halfD: 0.263, round: 0, bottom: 1.275, top: 1.325 },
   ],
+  cellar_railing: [
+    { x: 1.9, z: -0.425, halfW: 0.325, halfD: 0.2, round: 0, bottom: 0, top: 1.001 },
+    { x: 1.45, z: -3.038, halfW: 0.05, halfD: 2.963, round: 0, bottom: 0, top: 1.001 },
+    { x: 1.3, z: -0.738, halfW: 0.05, halfD: 0.412, round: 0, bottom: 0, top: 1.001 },
+    { x: 0.763, z: -5.95, halfW: 0.738, halfD: 0.05, round: 0, bottom: 0, top: 1.001 },
+    { x: 1.425, z: -5.825, halfW: 0.15, halfD: 0.025, round: 0, bottom: 0, top: 1.001 },
+  ],
+  cellar_sofa: [
+    { x: 0, z: 0, halfW: 1.05, halfD: 0.425, round: 0, bottom: 0, top: 0.495 },
+    { x: 0.313, z: 0.462, halfW: 0.138, halfD: 0.038, round: 0, bottom: 0, top: 0.495 },
+    { x: 0, z: -0.275, halfW: 1, halfD: 0.15, round: 0, bottom: 0, top: 0.825 },
+    { x: -0.7, z: -0.038, halfW: 0.3, halfD: 0.088, round: 0, bottom: 0, top: 0.825 },
+    { x: 0.937, z: 0.125, halfW: 0.063, halfD: 0.25, round: 0, bottom: 0, top: 0.825 },
+    { x: -0.9, z: 0.125, halfW: 0.1, halfD: 0.25, round: 0, bottom: 0, top: 0.825 },
+  ],
+  cellar_steps: [
+  ],
   chain_fence: [
     { x: 0, z: 0, halfW: 1.55, halfD: 0.05, round: 0, bottom: 0, top: 2.481 },
   ],
+  chair_stack: [
+    { x: 0, z: -0.012, halfW: 0.275, halfD: 0.288, round: 0, bottom: 0, top: 0.875 },
+    { x: 0.575, z: -0.075, halfW: 0.05, halfD: 0.15, round: 0, bottom: 0, top: 0.875 },
+    { x: 0.4, z: -0.05, halfW: 0.05, halfD: 0.125, round: 0, bottom: 0, top: 0.875 },
+    { x: 0.475, z: -0.062, halfW: 0.15, halfD: 0.138, round: 0, bottom: 0, top: 1.297 },
+    { x: 0, z: -0.225, halfW: 0.25, halfD: 0.075, round: 0, bottom: 0, top: 1.297 },
+    { x: 0.45, z: -0.037, halfW: 0.125, halfD: 0.113, round: 0, bottom: 0, top: 1.545 },
+    { x: 0.488, z: -0.125, halfW: 0.037, halfD: 0.025, round: 0, bottom: 1.201, top: 1.553 },
+    { x: 0.35, z: -0.025, halfW: 0.025, halfD: 0.075, round: 0, bottom: 1.201, top: 1.553 },
+    { x: 0.488, z: -0.075, halfW: 0.063, halfD: 0.05, round: 0, bottom: 1.411, top: 1.553 },
+    { x: 0.35, z: 0.05, halfW: 0.025, halfD: 0.025, round: 0, bottom: 1.411, top: 1.553 },
+    { x: 0.45, z: 0.087, halfW: 0.05, halfD: 0.012, round: 0, bottom: 1.411, top: 1.553 },
+  ],
   chalk: [
+  ],
+  change_my_mind_desk: [
+    { x: 0, z: 0.025, halfW: 0.7, halfD: 0.375, round: 0, bottom: 0, top: 0.765 },
   ],
   cherry: [
     { x: 0, z: -0.026, halfW: 0, halfD: 0, round: 0.214, bottom: 0, top: 1.9 },
@@ -471,9 +577,19 @@ export const WORLD_SOLIDS = {
   ],
   classical_guitar: [
   ],
+  claw_cable: [
+    { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 1 },
+  ],
+  claw_carriage: [
+  ],
   claw_machine: [
-    { x: 0, z: 0, halfW: 0.425, halfD: 0.35, round: 0, bottom: 0, top: 1.83 },
-    { x: 0, z: 0.363, halfW: 0.3, halfD: 0.013, round: 0, bottom: 1.66, top: 1.78 },
+    { x: 0, z: 0.013, halfW: 0.425, halfD: 0.388, round: 0, bottom: 0, top: 1.83 },
+    { x: 0.162, z: 0.463, halfW: 0.213, halfD: 0.063, round: 0, bottom: 0, top: 1.83 },
+    { x: -0.075, z: 0.388, halfW: 0.025, halfD: 0.013, round: 0, bottom: 1.67, top: 1.79 },
+  ],
+  claw_open: [
+  ],
+  claw_shut: [
   ],
   coat_rack: [
     { x: 0.038, z: -0.075, halfW: 0.338, halfD: 0.15, round: 0, bottom: 0, top: 1.612 },
@@ -490,6 +606,10 @@ export const WORLD_SOLIDS = {
   ],
   coin: [
   ],
+  companion_cube: [
+    { x: 0, z: 0, halfW: 0.375, halfD: 0.375, round: 0, bottom: 0, top: 0.458 },
+    { x: 0, z: 0, halfW: 0.35, halfD: 0.35, round: 0, bottom: 0, top: 0.68 },
+  ],
   compost_bin: [
     { x: -0.013, z: -0.012, halfW: 0, halfD: 0, round: 0.444, bottom: 0, top: 0.578 },
     { x: 0, z: -0.462, halfW: 0.55, halfD: 0.038, round: 0, bottom: 0, top: 0.578 },
@@ -504,26 +624,30 @@ export const WORLD_SOLIDS = {
   ],
   crane: [
     { x: 0, z: 0, halfW: 0.6, halfD: 0.6, round: 0, bottom: 0, top: 0.3 },
-    { x: 0, z: -0.375, halfW: 0.45, halfD: 0.075, round: 0, bottom: 0, top: 1.226 },
-    { x: 0, z: 0.375, halfW: 0.45, halfD: 0.075, round: 0, bottom: 0, top: 1.226 },
-    { x: -0.4, z: 0, halfW: 0.025, halfD: 0.3, round: 0, bottom: 0, top: 1.226 },
-    { x: 0.4, z: 0, halfW: 0.025, halfD: 0.3, round: 0, bottom: 0, top: 1.226 },
-    { x: -0.163, z: 0.375, halfW: 0.287, halfD: 0.075, round: 0, bottom: 0, top: 2.194 },
-    { x: 0.162, z: -0.4, halfW: 0.288, halfD: 0.05, round: 0, bottom: 0, top: 2.194 },
-    { x: 0.4, z: 0.163, halfW: 0.05, halfD: 0.288, round: 0, bottom: 0, top: 2.194 },
-    { x: -0.4, z: -0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.194 },
-    { x: -0.4, z: 0.088, halfW: 0.025, halfD: 0.213, round: 0, bottom: 0, top: 2.194 },
-    { x: -0.4, z: -0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
-    { x: 0.4, z: -0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
-    { x: 0.025, z: -0.4, halfW: 0.15, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
-    { x: -0.4, z: 0.025, halfW: 0.025, halfD: 0.15, round: 0, bottom: 0, top: 2.6 },
-    { x: 0.4, z: 0.025, halfW: 0.025, halfD: 0.15, round: 0, bottom: 0, top: 2.6 },
-    { x: -0.4, z: 0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
-    { x: 0.4, z: 0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
-    { x: -0.025, z: 0.4, halfW: 0.15, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
+    { x: 0, z: -0.362, halfW: 0.45, halfD: 0.088, round: 0, bottom: 0, top: 1.228 },
+    { x: 0, z: 0.363, halfW: 0.45, halfD: 0.087, round: 0, bottom: 0, top: 1.228 },
+    { x: -0.4, z: 0, halfW: 0.05, halfD: 0.275, round: 0, bottom: 0, top: 1.228 },
+    { x: 0.4, z: 0, halfW: 0.05, halfD: 0.275, round: 0, bottom: 0, top: 1.228 },
+    { x: -0.163, z: 0.363, halfW: 0.287, halfD: 0.087, round: 0, bottom: 0, top: 2.206 },
+    { x: 0.162, z: -0.4, halfW: 0.288, halfD: 0.05, round: 0, bottom: 0, top: 2.206 },
+    { x: -0.4, z: 0.075, halfW: 0.05, halfD: 0.2, round: 0, bottom: 0, top: 2.206 },
+    { x: 0.4, z: 0.163, halfW: 0.05, halfD: 0.288, round: 0, bottom: 0, top: 2.206 },
+    { x: -0.4, z: -0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.206 },
+    { x: 0.025, z: -0.4, halfW: 0.15, halfD: 0.05, round: 0, bottom: 0, top: 2.574 },
+    { x: -0.4, z: 0.025, halfW: 0.05, halfD: 0.15, round: 0, bottom: 0, top: 2.574 },
+    { x: 0.4, z: 0.025, halfW: 0.05, halfD: 0.15, round: 0, bottom: 0, top: 2.574 },
+    { x: -0.025, z: 0.4, halfW: 0.15, halfD: 0.05, round: 0, bottom: 0, top: 2.574 },
+    { x: -0.4, z: -0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.574 },
+    { x: 0.4, z: -0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.574 },
+    { x: -0.4, z: 0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.574 },
+    { x: 0.4, z: 0.4, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.574 },
   ],
   crate: [
     { x: 0, z: 0, halfW: 0.275, halfD: 0.2, round: 0, bottom: 0, top: 0.18 },
+  ],
+  crate_stack: [
+    { x: 0, z: 0, halfW: 0.5, halfD: 0.175, round: 0, bottom: 0, top: 0.505 },
+    { x: -0.025, z: 0.013, halfW: 0.475, halfD: 0.163, round: 0, bottom: 0, top: 0.79 },
   ],
   crumb: [
   ],
@@ -610,6 +734,33 @@ export const WORLD_SOLIDS = {
     { x: -0.462, z: -0.437, halfW: 0.088, halfD: 0.013, round: 0, bottom: 1.4, top: 2.28 },
     { x: 0.463, z: -0.437, halfW: 0.087, halfD: 0.013, round: 0, bottom: 1.4, top: 2.28 },
   ],
+  dark_souls_bonfire: [
+    { x: 0.013, z: 0.013, halfW: 0, halfD: 0, round: 0.243, bottom: 0, top: 0.164 },
+    { x: -0.337, z: -0.337, halfW: 0, halfD: 0, round: 0.14, bottom: 0, top: 0.164 },
+    { x: 0.338, z: -0.337, halfW: 0, halfD: 0, round: 0.14, bottom: 0, top: 0.164 },
+    { x: -0.337, z: 0.338, halfW: 0, halfD: 0, round: 0.158, bottom: 0, top: 0.164 },
+    { x: 0.338, z: 0.338, halfW: 0, halfD: 0, round: 0.14, bottom: 0, top: 0.164 },
+    { x: 0, z: -0.475, halfW: 0.125, halfD: 0.1, round: 0, bottom: 0, top: 0.164 },
+    { x: -0.475, z: 0, halfW: 0.125, halfD: 0.1, round: 0, bottom: 0, top: 0.164 },
+    { x: 0.475, z: 0, halfW: 0.125, halfD: 0.1, round: 0, bottom: 0, top: 0.164 },
+    { x: 0, z: 0.475, halfW: 0.125, halfD: 0.1, round: 0, bottom: 0, top: 0.164 },
+    { x: -0.012, z: 0.163, halfW: 0, halfD: 0, round: 0.18, bottom: 0, top: 0.606 },
+    { x: -0.062, z: 0.213, halfW: 0.188, halfD: 0.062, round: 0, bottom: 0, top: 1.206 },
+    { x: -0.1, z: 0.25, halfW: 0.05, halfD: 0.025, round: 0, bottom: 0, top: 1.484 },
+    { x: -0.087, z: 0.275, halfW: 0.037, halfD: 0.025, round: 0, bottom: 1.234, top: 1.489 },
+    { x: -0.1, z: 0.3, halfW: 0.05, halfD: 0.025, round: 0, bottom: 1.406, top: 1.471 },
+  ],
+  deadlock_trooper: [
+    { x: 0.013, z: 0.013, halfW: 0, halfD: 0, round: 0.18, bottom: 0, top: 0.613 },
+    { x: 0.163, z: 0.188, halfW: 0.062, halfD: 0.238, round: 0, bottom: 0, top: 0.613 },
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.757 },
+  ],
+  deadlock_urn: [
+    { x: -0.013, z: -0.012, halfW: 0, halfD: 0, round: 0.553, bottom: 0, top: 0.16 },
+    { x: -0.013, z: -0.012, halfW: 0, halfD: 0, round: 0.423, bottom: 0, top: 0.88 },
+    { x: 0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.338, bottom: 0, top: 1.46 },
+    { x: -0.037, z: -0.062, halfW: 0, halfD: 0, round: 0.298, bottom: 0, top: 1.638 },
+  ],
   deck_chair: [
     { x: 0, z: -0.1, halfW: 0.4, halfD: 0.55, round: 0, bottom: 0, top: 0.342 },
     { x: 0, z: -0.4, halfW: 0.4, halfD: 0.25, round: 0, bottom: 0, top: 0.567 },
@@ -617,6 +768,26 @@ export const WORLD_SOLIDS = {
     { x: 0.338, z: -0.037, halfW: 0.038, halfD: 0.112, round: 0, bottom: 0, top: 0.567 },
     { x: 0, z: 0.425, halfW: 0.35, halfD: 0.025, round: 0, bottom: 0, top: 0.567 },
     { x: 0, z: -0.512, halfW: 0.375, halfD: 0.138, round: 0, bottom: 0, top: 0.925 },
+  ],
+  delorean: [
+    { x: 0, z: 0, halfW: 0.95, halfD: 2.175, round: 0, bottom: 0, top: 0.56 },
+    { x: -0.3, z: 0.05, halfW: 1.3, halfD: 0.625, round: 0, bottom: 0, top: 0.56 },
+    { x: 0.038, z: 0.012, halfW: 0.988, halfD: 1.588, round: 0, bottom: 0, top: 0.56 },
+    { x: -0.45, z: 2.225, halfW: 0.125, halfD: 0.05, round: 0, bottom: 0, top: 0.56 },
+    { x: 0.45, z: 2.225, halfW: 0.125, halfD: 0.05, round: 0, bottom: 0, top: 0.56 },
+    { x: 0.075, z: -1.225, halfW: 1.025, halfD: 0.35, round: 0, bottom: 0, top: 0.56 },
+    { x: 0.05, z: 1.25, halfW: 1.05, halfD: 0.35, round: 0, bottom: 0, top: 0.56 },
+    { x: 0, z: 0.162, halfW: 0.75, halfD: 1.788, round: 0, bottom: 0, top: 0.764 },
+    { x: -0.275, z: 0.05, halfW: 1.15, halfD: 0.675, round: 0, bottom: 0, top: 0.764 },
+    { x: -0.45, z: 2.113, halfW: 0.15, halfD: 0.162, round: 0, bottom: 0, top: 0.764 },
+    { x: 0.45, z: 2.113, halfW: 0.15, halfD: 0.162, round: 0, bottom: 0, top: 0.764 },
+    { x: 0, z: -0.388, halfW: 0.925, halfD: 1.238, round: 0, bottom: 0, top: 0.764 },
+    { x: 0.975, z: 1.263, halfW: 0.1, halfD: 0.063, round: 0, bottom: 0, top: 0.764 },
+    { x: 0.1, z: -1.238, halfW: 0.975, halfD: 0.112, round: 0, bottom: 0, top: 0.764 },
+    { x: -0.187, z: 0.05, halfW: 0.938, halfD: 0.65, round: 0, bottom: 0, top: 1.08 },
+  ],
+  doge_shrine: [
+    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.298, bottom: 0, top: 0.75 },
   ],
   dogwood: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.97, bottom: 0, top: 1.702 },
@@ -701,6 +872,9 @@ export const WORLD_SOLIDS = {
     { x: 0.4, z: 0.913, halfW: 0.95, halfD: 0.088, round: 0, bottom: 0, top: 2.6 },
     { x: 0.5, z: 1.925, halfW: 1.3, halfD: 0.05, round: 0, bottom: 1.855, top: 2.044 },
   ],
+  forrest_gump_case: [
+    { x: 0, z: 0, halfW: 0.325, halfD: 0.15, round: 0, bottom: 0, top: 0.445 },
+  ],
   fountain: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 2.6, bottom: 0, top: 1.6 },
   ],
@@ -709,6 +883,13 @@ export const WORLD_SOLIDS = {
   fruit_crates: [
     { x: 0, z: 0.05, halfW: 0.85, halfD: 0.45, round: 0, bottom: 0, top: 0.583 },
     { x: 0, z: -0.163, halfW: 0.85, halfD: 0.238, round: 0, bottom: 0, top: 0.846 },
+  ],
+  fuse_board: [
+    { x: -0.825, z: 0.112, halfW: 0.35, halfD: 0.113, round: 0, bottom: 0, top: 1.88 },
+    { x: 0, z: 0.125, halfW: 0.375, halfD: 0.125, round: 0, bottom: 0, top: 1.88 },
+    { x: 0.825, z: 0.112, halfW: 0.35, halfD: 0.113, round: 0, bottom: 0, top: 1.88 },
+    { x: 0, z: 0.037, halfW: 1.275, halfD: 0.038, round: 0, bottom: 0, top: 1.88 },
+    { x: 0, z: 0.063, halfW: 1.275, halfD: 0.063, round: 0, bottom: 0, top: 2.47 },
   ],
   gelato_case: [
     { x: 0, z: 0, halfW: 0.775, halfD: 0.35, round: 0, bottom: 0, top: 0.785 },
@@ -773,11 +954,6 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.137, halfW: 0.675, halfD: 0.088, round: 0, bottom: 0, top: 1.522 },
     { x: 0, z: -0.137, halfW: 0.675, halfD: 0.088, round: 0, bottom: 0, top: 2.095 },
   ],
-  ham_rail: [
-    { x: 0, z: -0.012, halfW: 0.675, halfD: 0.188, round: 0, bottom: 0, top: 0.7 },
-    { x: 0, z: -0.038, halfW: 0.675, halfD: 0.163, round: 0, bottom: 0, top: 1.796 },
-    { x: 0, z: -0.075, halfW: 0.675, halfD: 0.125, round: 0, bottom: 0, top: 2.1 },
-  ],
   hammock: [
     { x: -1.525, z: 0, halfW: 0.25, halfD: 0.05, round: 0, bottom: 0, top: 0.301 },
     { x: 1.525, z: 0, halfW: 0.25, halfD: 0.05, round: 0, bottom: 0, top: 0.301 },
@@ -812,6 +988,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.6, halfD: 0.525, round: 0, bottom: 0, top: 0.88 },
     { x: 0, z: 0, halfW: 0.475, halfD: 0.525, round: 0, bottom: 0, top: 1.141 },
   ],
+  headstone: [
+    { x: 0, z: 0.012, halfW: 0.275, halfD: 0.088, round: 0, bottom: 0, top: 0.847 },
+  ],
   hedge: [
     { x: 0, z: 0, halfW: 0.885, halfD: 0.376, round: 0, bottom: 0, top: 0.968 },
   ],
@@ -829,6 +1008,9 @@ export const WORLD_SOLIDS = {
   hydrant: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.25, bottom: 0, top: 0.73 },
   ],
+  instant_camera: [
+    { x: 0, z: 0.012, halfW: 0.1, halfD: 0.063, round: 0, bottom: 0, top: 0.16 },
+  ],
   jack: [
   ],
   key_wall: [
@@ -839,6 +1021,8 @@ export const WORLD_SOLIDS = {
   kitchen_line: [
     { x: 0, z: 0, halfW: 0.975, halfD: 0.3, round: 0, bottom: 0, top: 0.86 },
     { x: 0, z: -0.037, halfW: 0.975, halfD: 0.263, round: 0, bottom: 0, top: 2.25 },
+  ],
+  kite: [
   ],
   lamp: [
     { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.195, bottom: 0, top: 0.343 },
@@ -865,6 +1049,9 @@ export const WORLD_SOLIDS = {
   maple: [
     { x: 0.004, z: 0.005, halfW: 0, halfD: 0, round: 0.218, bottom: 0, top: 1.9 },
   ],
+  matrix_pills: [
+    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.298, bottom: 0, top: 0.85 },
+  ],
   menu_board: [
     { x: 0, z: -0.012, halfW: 0.65, halfD: 0.188, round: 0, bottom: 0, top: 0.942 },
     { x: 0, z: -0.088, halfW: 0.6, halfD: 0.038, round: 0, bottom: 0, top: 2.27 },
@@ -889,6 +1076,12 @@ export const WORLD_SOLIDS = {
   mirror_station: [
     { x: 0, z: 0, halfW: 0.625, halfD: 0.175, round: 0, bottom: 0, top: 0.885 },
     { x: 0, z: -0.1, halfW: 0.575, halfD: 0.075, round: 0, bottom: 0, top: 2.09 },
+  ],
+  monolith_2001: [
+    { x: 0, z: -0.125, halfW: 0.6, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
+    { x: -0.575, z: 0.025, halfW: 0.025, halfD: 0.125, round: 0, bottom: 0, top: 2.6 },
+    { x: 0.575, z: 0.025, halfW: 0.025, halfD: 0.125, round: 0, bottom: 0, top: 2.6 },
+    { x: 0, z: 0.137, halfW: 0.6, halfD: 0.013, round: 0, bottom: 0, top: 2.6 },
   ],
   moon_cat_cabinet: [
     { x: 0, z: 0.038, halfW: 0.375, halfD: 0.388, round: 0, bottom: 0, top: 0.987 },
@@ -916,11 +1109,6 @@ export const WORLD_SOLIDS = {
     { x: 0.088, z: 0.425, halfW: 0.288, halfD: 0.125, round: 0, bottom: 0, top: 0.902 },
     { x: 0.4, z: 0.3, halfW: 0.125, halfD: 0.075, round: 0, bottom: 0, top: 0.902 },
     { x: -0.225, z: 0.288, halfW: 0.075, halfD: 0.063, round: 0, bottom: 0, top: 1.1 },
-  ],
-  mortar_island: [
-    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.714, bottom: 0, top: 0.85 },
-    { x: 0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.366, bottom: 0, top: 1.328 },
-    { x: 0.237, z: 0, halfW: 0.088, halfD: 0.075, round: 0, bottom: 0, top: 1.626 },
   ],
   oak_a: [
     { x: -0.01, z: -0.003, halfW: 0, halfD: 0, round: 0.263, bottom: 0, top: 1.9 },
@@ -958,6 +1146,8 @@ export const WORLD_SOLIDS = {
   ],
   pavement_menu: [
     { x: 0, z: 0, halfW: 0.28, halfD: 0.184, round: 0, bottom: 0, top: 0.913 },
+  ],
+  photo: [
   ],
   picnic_blanket: [
     { x: 0, z: -0.1, halfW: 0.25, halfD: 0.175, round: 0, bottom: 0, top: 0.232 },
@@ -1000,6 +1190,49 @@ export const WORLD_SOLIDS = {
   ],
   planter: [
     { x: 0, z: 0, halfW: 1.25, halfD: 0.475, round: 0, bottom: 0, top: 0.48 },
+  ],
+  platform_934: [
+    { x: 0, z: 0.438, halfW: 0.375, halfD: 0.363, round: 0, bottom: 0, top: 0.29 },
+    { x: 0, z: -0.55, halfW: 0.65, halfD: 0.025, round: 0, bottom: 0, top: 0.29 },
+    { x: -0.625, z: -0.212, halfW: 0.025, halfD: 0.312, round: 0, bottom: 0, top: 0.29 },
+    { x: 0.625, z: -0.212, halfW: 0.025, halfD: 0.312, round: 0, bottom: 0, top: 0.29 },
+    { x: 0, z: 0.088, halfW: 0.65, halfD: 0.012, round: 0, bottom: 0, top: 0.29 },
+    { x: 0.15, z: 0.775, halfW: 0.5, halfD: 0.025, round: 0, bottom: 0, top: 0.29 },
+    { x: 0, z: 0.325, halfW: 0.35, halfD: 0.25, round: 0, bottom: 0, top: 0.61 },
+    { x: 0, z: -0.525, halfW: 0.65, halfD: 0.05, round: 0, bottom: 0, top: 0.61 },
+    { x: -0.6, z: -0.187, halfW: 0.05, halfD: 0.288, round: 0, bottom: 0, top: 0.61 },
+    { x: 0.6, z: -0.187, halfW: 0.05, halfD: 0.288, round: 0, bottom: 0, top: 0.61 },
+    { x: -0.3, z: 0.775, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 0.61 },
+    { x: 0.325, z: 0.775, halfW: 0.325, halfD: 0.025, round: 0, bottom: 0, top: 0.61 },
+    { x: 0.063, z: 0.238, halfW: 0, halfD: 0, round: 0.259, bottom: 0, top: 1.19 },
+    { x: 0, z: 0.088, halfW: 0.65, halfD: 0.088, round: 0, bottom: 0, top: 1.19 },
+    { x: 0, z: -0.525, halfW: 0.65, halfD: 0.05, round: 0, bottom: 0, top: 1.19 },
+    { x: -0.638, z: -0.237, halfW: 0.012, halfD: 0.238, round: 0, bottom: 0, top: 1.19 },
+    { x: 0.638, z: -0.237, halfW: 0.012, halfD: 0.238, round: 0, bottom: 0, top: 1.19 },
+    { x: -0.3, z: 0.775, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 1.19 },
+    { x: 0.325, z: 0.775, halfW: 0.325, halfD: 0.025, round: 0, bottom: 0, top: 1.19 },
+    { x: 0, z: 0.088, halfW: 0.65, halfD: 0.088, round: 0, bottom: 0, top: 2.19 },
+    { x: 0, z: -0.525, halfW: 0.65, halfD: 0.05, round: 0, bottom: 0, top: 2.19 },
+    { x: -0.638, z: -0.237, halfW: 0.012, halfD: 0.238, round: 0, bottom: 0, top: 2.19 },
+    { x: 0.638, z: -0.237, halfW: 0.012, halfD: 0.238, round: 0, bottom: 0, top: 2.19 },
+    { x: 0, z: -0.525, halfW: 0.65, halfD: 0.05, round: 0, bottom: 0, top: 2.59 },
+    { x: -0.6, z: -0.187, halfW: 0.05, halfD: 0.288, round: 0, bottom: 0, top: 2.59 },
+    { x: 0.6, z: -0.187, halfW: 0.05, halfD: 0.288, round: 0, bottom: 0, top: 2.59 },
+    { x: 0, z: 0.1, halfW: 0.65, halfD: 0.025, round: 0, bottom: 0, top: 2.59 },
+    { x: -0.363, z: 0.125, halfW: 0.013, halfD: 0.025, round: 0, bottom: 1.85, top: 2.59 },
+    { x: 0.362, z: 0.125, halfW: 0.013, halfD: 0.025, round: 0, bottom: 1.85, top: 2.59 },
+  ],
+  plush_bear: [
+    { x: 0, z: 0, halfW: 0.075, halfD: 0.05, round: 0, bottom: 0, top: 0.168 },
+  ],
+  plush_cat: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.169 },
+  ],
+  plush_duck: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.158 },
+  ],
+  plush_rabbit: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.214 },
   ],
   popcorn: [
     { x: 0, z: 0, halfW: 0.425, halfD: 0.225, round: 0, bottom: 0, top: 1.72 },
@@ -1044,6 +1277,10 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.4, halfW: 0.275, halfD: 0.075, round: 0, bottom: 0, top: 0.63 },
     { x: 0, z: -0.012, halfW: 0.325, halfD: 0.238, round: 0, bottom: 0, top: 0.92 },
   ],
+  pulp_briefcase: [
+    { x: 0, z: -0.012, halfW: 0.325, halfD: 0.238, round: 0, bottom: 0, top: 0.915 },
+    { x: -0.037, z: -0.2, halfW: 0.238, halfD: 0.05, round: 0, bottom: 0, top: 1.109 },
+  ],
   ramen_bar: [
     { x: 0, z: -0.088, halfW: 0.775, halfD: 0.288, round: 0, bottom: 0, top: 0.96 },
     { x: -0.488, z: 0.338, halfW: 0, halfD: 0, round: 0.219, bottom: 0, top: 0.96 },
@@ -1056,6 +1293,16 @@ export const WORLD_SOLIDS = {
   record_bin: [
     { x: 0, z: 0, halfW: 0.55, halfD: 0.35, round: 0, bottom: 0, top: 0.85 },
     { x: 0, z: -0.013, halfW: 0.55, halfD: 0.338, round: 0, bottom: 0, top: 0.921 },
+  ],
+  red_balloon_grate: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 1.969 },
+    { x: 0, z: 0, halfW: 0.175, halfD: 0.15, round: 0, bottom: 1.47, top: 1.97 },
+    { x: -0.162, z: -0.1, halfW: 0.038, halfD: 0.05, round: 0, bottom: 1.601, top: 1.839 },
+    { x: 0.163, z: -0.1, halfW: 0.037, halfD: 0.05, round: 0, bottom: 1.601, top: 1.839 },
+    { x: -0.175, z: 0.038, halfW: 0.025, halfD: 0.088, round: 0, bottom: 1.601, top: 1.839 },
+    { x: 0.175, z: 0.038, halfW: 0.025, halfD: 0.088, round: 0, bottom: 1.601, top: 1.839 },
+    { x: 0, z: -0.175, halfW: 0.125, halfD: 0.025, round: 0, bottom: 1.601, top: 1.839 },
+    { x: 0, z: 0.175, halfW: 0.125, halfD: 0.025, round: 0, bottom: 1.601, top: 1.839 },
   ],
   repair_stand: [
     { x: 0.638, z: -0.312, halfW: 0, halfD: 0, round: 0.214, bottom: 0, top: 0.234 },
@@ -1176,28 +1423,20 @@ export const WORLD_SOLIDS = {
     { x: 0.375, z: 0, halfW: 0.225, halfD: 0.1, round: 0, bottom: 0, top: 0.972 },
   ],
   rocks_a: [
-    { x: -0.05, z: 0.187, halfW: 0.425, halfD: 0.162, round: 0, bottom: 0, top: 0.254 },
-    { x: -0.05, z: -0.188, halfW: 0.35, halfD: 0.162, round: 0, bottom: 0, top: 0.254 },
-    { x: 0.25, z: 0.062, halfW: 0.225, halfD: 0.213, round: 0, bottom: 0, top: 0.254 },
-    { x: -0.137, z: 0.05, halfW: 0.112, halfD: 0.5, round: 0, bottom: 0, top: 0.254 },
-    { x: -0.475, z: 0.388, halfW: 0.1, halfD: 0.163, round: 0, bottom: 0, top: 0.254 },
-    { x: 0.138, z: -0.062, halfW: 0.088, halfD: 0.488, round: 0, bottom: 0, top: 0.254 },
-    { x: -0.325, z: 0.538, halfW: 0.15, halfD: 0.088, round: 0, bottom: 0, top: 0.254 },
-    { x: -0.1, z: -0.113, halfW: 0.075, halfD: 0.513, round: 0, bottom: 0, top: 0.254 },
-    { x: 0, z: -0.6, halfW: 0.15, halfD: 0.05, round: 0, bottom: 0, top: 0.254 },
-    { x: 0.225, z: 0.025, halfW: 0.2, halfD: 0.25, round: 0, bottom: 0, top: 0.254 },
-    { x: -0.25, z: -0.125, halfW: 0.225, halfD: 0.15, round: 0, bottom: 0, top: 0.254 },
-    { x: 0.088, z: 0.087, halfW: 0, halfD: 0, round: 0.333, bottom: 0, top: 0.473 },
-    { x: -0.112, z: -0.163, halfW: 0.238, halfD: 0.163, round: 0, bottom: 0, top: 0.473 },
+    { x: -0.037, z: -0.013, halfW: 0, halfD: 0, round: 0.473, bottom: 0, top: 0.255 },
+    { x: -0.387, z: 0.387, halfW: 0, halfD: 0, round: 0.248, bottom: 0, top: 0.255 },
+    { x: 0, z: -0.55, halfW: 0.15, halfD: 0.1, round: 0, bottom: 0, top: 0.255 },
+    { x: -0.287, z: 0.375, halfW: 0.262, halfD: 0.175, round: 0, bottom: 0, top: 0.255 },
+    { x: 0, z: 0.075, halfW: 0.475, halfD: 0.2, round: 0, bottom: 0, top: 0.255 },
+    { x: 0.063, z: 0.063, halfW: 0, halfD: 0, round: 0.333, bottom: 0, top: 0.477 },
+    { x: -0.112, z: -0.163, halfW: 0.238, halfD: 0.163, round: 0, bottom: 0, top: 0.477 },
   ],
   rocks_b: [
-    { x: -0.025, z: 0.162, halfW: 0.45, halfD: 0.138, round: 0, bottom: 0, top: 0.358 },
-    { x: 0.05, z: -0.188, halfW: 0.35, halfD: 0.163, round: 0, bottom: 0, top: 0.358 },
-    { x: -0.225, z: 0.05, halfW: 0.2, halfD: 0.275, round: 0, bottom: 0, top: 0.358 },
-    { x: 0.037, z: 0.362, halfW: 0.263, halfD: 0.062, round: 0, bottom: 0, top: 0.358 },
-    { x: 0.263, z: 0, halfW: 0.238, halfD: 0.175, round: 0, bottom: 0, top: 0.358 },
-    { x: 0.1, z: -0.4, halfW: 0.225, halfD: 0.05, round: 0, bottom: 0, top: 0.358 },
-    { x: -0.275, z: 0.062, halfW: 0.25, halfD: 0.162, round: 0, bottom: 0, top: 0.358 },
+    { x: 0.012, z: 0.012, halfW: 0, halfD: 0, round: 0.478, bottom: 0, top: 0.375 },
+    { x: -0.025, z: 0.075, halfW: 0.5, halfD: 0.175, round: 0, bottom: 0, top: 0.375 },
+  ],
+  rollerblades: [
+    { x: 0, z: 0.013, halfW: 0.15, halfD: 0.138, round: 0, bottom: 0, top: 0.322 },
   ],
   rope: [
     { x: 0, z: 0, halfW: 0.65, halfD: 0.05, round: 0, bottom: 0, top: 0.673 },
@@ -1205,8 +1444,18 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.952 },
     { x: 0.6, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.952 },
   ],
+  sad_keanu_snack: [
+    { x: 0.1, z: -0.038, halfW: 0.05, halfD: 0.063, round: 0, bottom: 0, top: 0.17 },
+  ],
   scaffold: [
     { x: 0, z: 0, halfW: 1.3, halfD: 0.55, round: 0, bottom: 0, top: 2.435 },
+  ],
+  scooter: [
+    { x: 0, z: 0.225, halfW: 0.275, halfD: 0.05, round: 0, bottom: 0, top: 0.207 },
+    { x: 0, z: -0.362, halfW: 0.05, halfD: 0.113, round: 0, bottom: 0, top: 0.207 },
+    { x: 0, z: 0.388, halfW: 0.05, halfD: 0.112, round: 0, bottom: 0, top: 0.207 },
+    { x: 0, z: 0.25, halfW: 0.275, halfD: 0.075, round: 0, bottom: 0, top: 0.586 },
+    { x: 0, z: 0.225, halfW: 0.275, halfD: 0.05, round: 0, bottom: 0, top: 0.975 },
   ],
   scooter_diva: [
     { x: 0, z: -0.187, halfW: 0.225, halfD: 0.688, round: 0, bottom: 0, top: 0.409 },
@@ -1256,11 +1505,52 @@ export const WORLD_SOLIDS = {
   shelf_jars: [
     { x: 0, z: -0.012, halfW: 0.675, halfD: 0.188, round: 0, bottom: 0, top: 2.205 },
   ],
-  shelf_tins: [
-    { x: 0, z: -0.012, halfW: 0.675, halfD: 0.188, round: 0, bottom: 0, top: 2.205 },
+  shelf_office: [
+    { x: 0, z: 0, halfW: 0.8, halfD: 0.225, round: 0, bottom: 0, top: 1.895 },
+    { x: 0.162, z: -0.275, halfW: 0.037, halfD: 0.05, round: 0, bottom: 1.576, top: 1.583 },
+    { x: 0.05, z: 0.238, halfW: 0.025, halfD: 0.013, round: 0, bottom: 1.633, top: 1.691 },
+    { x: 0.275, z: 0.25, halfW: 0.025, halfD: 0.025, round: 0, bottom: 1.633, top: 1.691 },
+  ],
+  shelf_paint: [
+    { x: 0, z: 0, halfW: 0.8, halfD: 0.225, round: 0, bottom: 0, top: 1.895 },
+    { x: 0.85, z: -0.05, halfW: 0.05, halfD: 0.05, round: 0, bottom: 1.355, top: 1.425 },
   ],
   shelf_toys: [
     { x: 0, z: -0.012, halfW: 0.675, halfD: 0.188, round: 0, bottom: 0, top: 2.205 },
+  ],
+  shrek_outhouse: [
+    { x: -0.062, z: 0.563, halfW: 0.538, halfD: 0.063, round: 0, bottom: 0, top: 1.235 },
+    { x: 0.55, z: 0.05, halfW: 0.05, halfD: 0.5, round: 0, bottom: 0, top: 1.235 },
+    { x: 1.05, z: 0.475, halfW: 0.225, halfD: 0.05, round: 0, bottom: 0, top: 1.235 },
+    { x: 0.775, z: 0.425, halfW: 0.25, halfD: 0.05, round: 0, bottom: 0, top: 1.235 },
+    { x: -0.575, z: -0.025, halfW: 0.05, halfD: 0.525, round: 0, bottom: 0, top: 1.235 },
+    { x: -0.037, z: -0.55, halfW: 0.588, halfD: 0.025, round: 0, bottom: 0, top: 1.235 },
+    { x: 1.138, z: 0.513, halfW: 0.213, halfD: 0.038, round: 0, bottom: 0, top: 1.235 },
+    { x: 0.538, z: -0.025, halfW: 0.087, halfD: 0.575, round: 0, bottom: 0, top: 2.333 },
+    { x: 0, z: 0.538, halfW: 0.6, halfD: 0.087, round: 0, bottom: 0, top: 2.333 },
+    { x: -0.55, z: -0.05, halfW: 0.075, halfD: 0.5, round: 0, bottom: 0, top: 2.333 },
+    { x: 0.65, z: 0.413, halfW: 0.125, halfD: 0.063, round: 0, bottom: 0, top: 2.333 },
+    { x: -0.037, z: -0.55, halfW: 0.588, halfD: 0.025, round: 0, bottom: 0, top: 2.333 },
+    { x: 0.563, z: -0.5, halfW: 0.012, halfD: 0.075, round: 0, bottom: 1.215, top: 2.435 },
+    { x: -0.538, z: 0.15, halfW: 0.012, halfD: 0.125, round: 0, bottom: 1.215, top: 2.435 },
+    { x: 0.588, z: 0.25, halfW: 0.012, halfD: 0.1, round: 0, bottom: 1.215, top: 2.435 },
+    { x: 0.037, z: 0.638, halfW: 0.187, halfD: 0.037, round: 0, bottom: 1.4, top: 2.433 },
+    { x: -0.538, z: -0.113, halfW: 0.012, halfD: 0.138, round: 0, bottom: 1.4, top: 2.433 },
+    { x: 0.588, z: 0.012, halfW: 0.012, halfD: 0.138, round: 0, bottom: 1.4, top: 2.433 },
+    { x: 0.563, z: -0.587, halfW: 0.012, halfD: 0.012, round: 0, bottom: 1.61, top: 2.476 },
+    { x: -0.538, z: -0.387, halfW: 0.012, halfD: 0.137, round: 0, bottom: 1.61, top: 2.476 },
+    { x: 0.588, z: -0.25, halfW: 0.012, halfD: 0.125, round: 0, bottom: 1.61, top: 2.476 },
+    { x: -0.512, z: 0.438, halfW: 0.012, halfD: 0.112, round: 0, bottom: 1.61, top: 2.476 },
+    { x: 0.613, z: 0.488, halfW: 0.012, halfD: 0.037, round: 0, bottom: 1.61, top: 2.476 },
+    { x: 0.463, z: 0.55, halfW: 0.013, halfD: 0.05, round: 0, bottom: 1.61, top: 2.476 },
+    { x: -0.388, z: 0.588, halfW: 0.013, halfD: 0.012, round: 0, bottom: 1.61, top: 2.476 },
+    { x: 0.588, z: -0.475, halfW: 0.012, halfD: 0.1, round: 0, bottom: 1.804, top: 2.434 },
+    { x: -0.512, z: 0.188, halfW: 0.012, halfD: 0.138, round: 0, bottom: 1.804, top: 2.434 },
+    { x: 0.613, z: 0.275, halfW: 0.012, halfD: 0.075, round: 0, bottom: 1.804, top: 2.434 },
+    { x: 0.613, z: 0.438, halfW: 0.012, halfD: 0.013, round: 0, bottom: 1.804, top: 2.434 },
+    { x: 0.087, z: 0.55, halfW: 0.313, halfD: 0.025, round: 0, bottom: 1.804, top: 2.434 },
+    { x: 0.613, z: 0.538, halfW: 0.012, halfD: 0.012, round: 0, bottom: 1.804, top: 2.434 },
+    { x: -0.2, z: 0.588, halfW: 0.175, halfD: 0.012, round: 0, bottom: 1.804, top: 2.434 },
   ],
   site_frame: [
     { x: 0, z: 0, halfW: 1.675, halfD: 0.075, round: 0, bottom: 0, top: 2.355 },
@@ -1327,6 +1617,40 @@ export const WORLD_SOLIDS = {
     { x: -2.588, z: -1.737, halfW: 0.188, halfD: 0.238, round: 0, bottom: 0, top: 1.14 },
     { x: 2.588, z: -1.737, halfW: 0.188, halfD: 0.238, round: 0, bottom: 0, top: 1.14 },
   ],
+  skateboard: [
+    { x: 0, z: -0.413, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 0.152 },
+    { x: 0, z: 0.413, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 0.152 },
+  ],
+  sleeve_acoustic_cider: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_bossa_cafe: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_funk_jam: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_jazz_blues: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_lofi_chill: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_new_year: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_november_snow: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_retro_arcade: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_snowfall_piano: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
+  sleeve_synth_drive: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
+  ],
   sleeve_wall: [
     { x: 0, z: -0.125, halfW: 0.675, halfD: 0.075, round: 0, bottom: 0, top: 1.928 },
     { x: 0, z: -0.15, halfW: 0.675, halfD: 0.05, round: 0, bottom: 0, top: 2.125 },
@@ -1387,7 +1711,14 @@ export const WORLD_SOLIDS = {
   soft_ice: [
     { x: 0.012, z: 0, halfW: 0.063, halfD: 0.05, round: 0, bottom: 0, top: 0.189 },
   ],
+  sorting_hat_stand: [
+    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.315, bottom: 0, top: 0.86 },
+    { x: 0.025, z: 0.038, halfW: 0.125, halfD: 0.113, round: 0, bottom: 0, top: 1.205 },
+  ],
   sparkler: [
+  ],
+  spray_can: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.188 },
   ],
   stall_bread: [
     { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
@@ -1408,6 +1739,10 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
     { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
     { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
+  ],
+  stonks_board: [
+    { x: 0, z: 0, halfW: 0.3, halfD: 0.175, round: 0, bottom: 0, top: 0.78 },
+    { x: 0, z: -0.062, halfW: 0.275, halfD: 0.038, round: 0, bottom: 0, top: 1.21 },
   ],
   straw_hat: [
   ],
@@ -1460,10 +1795,31 @@ export const WORLD_SOLIDS = {
   table_books: [
     { x: 0, z: 0, halfW: 0.525, halfD: 0.35, round: 0, bottom: 0, top: 0.83 },
   ],
-  tea_table: [
-    { x: 0, z: 0, halfW: 0.675, halfD: 0.325, round: 0, bottom: 0, top: 0.645 },
-    { x: 0.5, z: -0.087, halfW: 0.05, halfD: 0.037, round: 0, bottom: 0, top: 1.113 },
-    { x: 0, z: -0.025, halfW: 0.05, halfD: 0.025, round: 0, bottom: 0, top: 1.113 },
+  tally: [
+    { x: 0, z: 0, halfW: 0.325, halfD: 0.175, round: 0, bottom: 0, top: 0.286 },
+    { x: 0, z: 0, halfW: 0.325, halfD: 0.075, round: 0, bottom: 0, top: 0.542 },
+  ],
+  tardis: [
+    { x: 0, z: -0.537, halfW: 0.6, halfD: 0.038, round: 0, bottom: 0, top: 2.58 },
+    { x: 0, z: 0.538, halfW: 0.6, halfD: 0.037, round: 0, bottom: 0, top: 2.58 },
+    { x: -0.537, z: 0, halfW: 0.038, halfD: 0.6, round: 0, bottom: 0, top: 2.58 },
+    { x: 0.538, z: 0, halfW: 0.037, halfD: 0.6, round: 0, bottom: 0, top: 2.58 },
+    { x: -0.225, z: 0.563, halfW: 0.125, halfD: 0.012, round: 0, bottom: 1.29, top: 2.58 },
+    { x: 0.225, z: 0.575, halfW: 0.05, halfD: 0.025, round: 0, bottom: 1.29, top: 2.58 },
+    { x: 0.162, z: 0.575, halfW: 0.013, halfD: 0.025, round: 0, bottom: 1.409, top: 2.58 },
+    { x: 0.288, z: 0.575, halfW: 0.013, halfD: 0.025, round: 0, bottom: 1.409, top: 2.58 },
+    { x: -0.237, z: -0.562, halfW: 0.188, halfD: 0.012, round: 0, bottom: 1.73, top: 2.58 },
+    { x: 0.238, z: -0.562, halfW: 0.188, halfD: 0.012, round: 0, bottom: 1.73, top: 2.58 },
+    { x: -0.562, z: -0.237, halfW: 0.012, halfD: 0.188, round: 0, bottom: 1.73, top: 2.58 },
+    { x: 0.538, z: -0.4, halfW: 0.037, halfD: 0.025, round: 0, bottom: 1.73, top: 2.58 },
+    { x: 0.563, z: -0.212, halfW: 0.012, halfD: 0.163, round: 0, bottom: 1.73, top: 2.58 },
+    { x: -0.562, z: 0.238, halfW: 0.012, halfD: 0.188, round: 0, bottom: 1.73, top: 2.58 },
+    { x: 0.563, z: 0.238, halfW: 0.012, halfD: 0.188, round: 0, bottom: 1.73, top: 2.58 },
+    { x: -0.4, z: 0.538, halfW: 0.025, halfD: 0.037, round: 0, bottom: 1.73, top: 2.58 },
+    { x: 0.4, z: 0.538, halfW: 0.025, halfD: 0.037, round: 0, bottom: 1.73, top: 2.58 },
+    { x: -0.075, z: 0.563, halfW: 0.025, halfD: 0.012, round: 0, bottom: 1.73, top: 2.58 },
+    { x: 0.1, z: 0.563, halfW: 0.05, halfD: 0.012, round: 0, bottom: 1.73, top: 2.58 },
+    { x: 0.363, z: 0.563, halfW: 0.062, halfD: 0.012, round: 0, bottom: 1.73, top: 2.58 },
   ],
   teddy: [
     { x: -0.012, z: 0.037, halfW: 0, halfD: 0, round: 0.346, bottom: 0, top: 0.206 },
@@ -1480,6 +1836,10 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.325, halfW: 0.05, halfD: 0.05, round: 0, bottom: 1.22, top: 1.5 },
     { x: -0.112, z: -0.025, halfW: 0.012, halfD: 0.075, round: 0, bottom: 1.22, top: 1.5 },
     { x: 0.113, z: -0.025, halfW: 0.013, halfD: 0.075, round: 0, bottom: 1.22, top: 1.5 },
+  ],
+  this_is_fine_dog: [
+    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.333, bottom: 0, top: 0.71 },
+    { x: 0, z: -0.012, halfW: 0.075, halfD: 0.088, round: 0, bottom: 0, top: 1.07 },
   ],
   till_counter: [
     { x: 0, z: 0, halfW: 0.925, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
@@ -1561,12 +1921,68 @@ export const WORLD_SOLIDS = {
     { x: 0.9, z: 2.35, halfW: 0.1, halfD: 0.075, round: 0, bottom: 1.42, top: 2.6 },
     { x: 0, z: 2.875, halfW: 0.15, halfD: 0.025, round: 0, bottom: 1.42, top: 2.6 },
   ],
+  tug_rope: [
+  ],
+  turntable: [
+  ],
   turntable_counter: [
     { x: 0, z: 0, halfW: 0.975, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
+  ],
+  twin_peaks_log: [
+    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.298, bottom: 0, top: 0.77 },
+    { x: 0.112, z: -0.063, halfW: 0.363, halfD: 0.138, round: 0, bottom: 0, top: 0.77 },
+  ],
+  twin_peaks_shrine: [
+    { x: 0, z: -0.062, halfW: 0.225, halfD: 0.238, round: 0, bottom: 0, top: 0.74 },
+    { x: 0, z: -0.237, halfW: 0.375, halfD: 0.063, round: 0, bottom: 0, top: 0.74 },
+    { x: 0, z: 0.213, halfW: 0.15, halfD: 0.037, round: 0, bottom: 0, top: 0.74 },
+    { x: 0, z: -0.237, halfW: 0.375, halfD: 0.063, round: 0, bottom: 0, top: 1.93 },
+  ],
+  twin_peaks_sign: [
+    { x: 0, z: 0, halfW: 0.875, halfD: 0.05, round: 0, bottom: 0, top: 2.35 },
+    { x: -0.013, z: 0.075, halfW: 0.188, halfD: 0.025, round: 0, bottom: 1.327, top: 2.35 },
+    { x: -0.35, z: 0.075, halfW: 0.15, halfD: 0.025, round: 0, bottom: 1.644, top: 2.35 },
+    { x: 0.338, z: 0.075, halfW: 0.163, halfD: 0.025, round: 0, bottom: 1.644, top: 2.35 },
+    { x: -0.113, z: 0.088, halfW: 0.013, halfD: 0.012, round: 0, bottom: 1.644, top: 2.35 },
   ],
   ukulele: [
   ],
   umbrella: [
+  ],
+  valheim_portal: [
+    { x: 0, z: 0, halfW: 1.15, halfD: 0.275, round: 0, bottom: 0, top: 0.24 },
+    { x: 0, z: 0.038, halfW: 1.15, halfD: 0.188, round: 0, bottom: 0, top: 1.888 },
+    { x: 0, z: 0.025, halfW: 1.025, halfD: 0.175, round: 0, bottom: 0, top: 2.143 },
+    { x: 0, z: 0.012, halfW: 0.8, halfD: 0.163, round: 0, bottom: 0, top: 2.46 },
+    { x: -1.187, z: 0, halfW: 0.037, halfD: 0.125, round: 0, bottom: 1.227, top: 1.494 },
+    { x: 1.188, z: 0, halfW: 0.038, halfD: 0.125, round: 0, bottom: 1.227, top: 1.494 },
+  ],
+  valheim_runestone: [
+    { x: 0, z: -0.15, halfW: 0.425, halfD: 0.05, round: 0, bottom: 0, top: 0.326 },
+    { x: 0, z: 0.15, halfW: 0.425, halfD: 0.05, round: 0, bottom: 0, top: 0.326 },
+    { x: -0.375, z: 0, halfW: 0.05, halfD: 0.1, round: 0, bottom: 0, top: 0.326 },
+    { x: 0.375, z: 0, halfW: 0.05, halfD: 0.1, round: 0, bottom: 0, top: 0.326 },
+    { x: 0, z: -0.125, halfW: 0.4, halfD: 0.075, round: 0, bottom: 0, top: 0.66 },
+    { x: 0, z: 0.125, halfW: 0.4, halfD: 0.075, round: 0, bottom: 0, top: 0.66 },
+    { x: 0, z: -0.125, halfW: 0.375, halfD: 0.075, round: 0, bottom: 0, top: 0.994 },
+    { x: 0, z: 0.125, halfW: 0.375, halfD: 0.075, round: 0, bottom: 0, top: 0.994 },
+    { x: 0, z: -0.125, halfW: 0.35, halfD: 0.075, round: 0, bottom: 0, top: 1.328 },
+    { x: 0, z: 0.125, halfW: 0.35, halfD: 0.075, round: 0, bottom: 0, top: 1.328 },
+    { x: 0, z: -0.162, halfW: 0.275, halfD: 0.038, round: 0, bottom: 0, top: 1.932 },
+    { x: 0, z: 0.163, halfW: 0.275, halfD: 0.037, round: 0, bottom: 0, top: 1.932 },
+    { x: -0.3, z: 0, halfW: 0.025, halfD: 0.125, round: 0, bottom: 1.258, top: 1.779 },
+    { x: 0.3, z: 0, halfW: 0.025, halfD: 0.125, round: 0, bottom: 1.258, top: 1.779 },
+    { x: -0.275, z: -0.1, halfW: 0.025, halfD: 0.025, round: 0, bottom: 1.519, top: 1.896 },
+    { x: 0.275, z: -0.1, halfW: 0.025, halfD: 0.025, round: 0, bottom: 1.519, top: 1.896 },
+    { x: -0.275, z: 0.1, halfW: 0.025, halfD: 0.025, round: 0, bottom: 1.519, top: 1.896 },
+    { x: 0.275, z: 0.1, halfW: 0.025, halfD: 0.025, round: 0, bottom: 1.519, top: 1.896 },
+    { x: 0, z: -0.1, halfW: 0.275, halfD: 0.025, round: 0, bottom: 1.662, top: 1.978 },
+    { x: 0, z: 0.1, halfW: 0.275, halfD: 0.025, round: 0, bottom: 1.662, top: 1.978 },
+    { x: -0.288, z: 0, halfW: 0.013, halfD: 0.075, round: 0, bottom: 1.662, top: 1.978 },
+    { x: 0.288, z: 0, halfW: 0.013, halfD: 0.075, round: 0, bottom: 1.662, top: 1.978 },
+    { x: 0, z: 0, halfW: 0.275, halfD: 0.1, round: 0, bottom: 1.85, top: 2.03 },
+    { x: 0, z: -0.212, halfW: 0.225, halfD: 0.013, round: 0, bottom: 1.85, top: 2.03 },
+    { x: 0, z: 0.213, halfW: 0.225, halfD: 0.013, round: 0, bottom: 1.85, top: 2.03 },
   ],
   vegetable_bed: [
     { x: 0, z: 0, halfW: 1.175, halfD: 0.5, round: 0, bottom: 0, top: 0.379 },
@@ -1575,6 +1991,13 @@ export const WORLD_SOLIDS = {
     { x: 0.4, z: -0.262, halfW: 0.2, halfD: 0.063, round: 0, bottom: 0, top: 0.959 },
     { x: 0.825, z: 0.263, halfW: 0.1, halfD: 0.063, round: 0, bottom: 0, top: 0.959 },
   ],
+  washing_machines: [
+    { x: 0, z: 0.012, halfW: 0.7, halfD: 0.338, round: 0, bottom: 0, top: 0.92 },
+    { x: 0.35, z: -0.038, halfW: 0.25, halfD: 0.263, round: 0, bottom: 0, top: 1.185 },
+    { x: -0.425, z: -0.163, halfW: 0.175, halfD: 0.138, round: 0, bottom: 0, top: 1.185 },
+    { x: -0.05, z: -0.262, halfW: 0.6, halfD: 0.038, round: 0, bottom: 0, top: 1.185 },
+    { x: 0.5, z: -0.262, halfW: 0.025, halfD: 0.038, round: 0, bottom: 0, top: 2.4 },
+  ],
   water_balloon: [
   ],
   water_cooler: [
@@ -1582,6 +2005,13 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.2, halfD: 0.2, round: 0, bottom: 0, top: 1.5 },
   ],
   water_drop: [
+  ],
+  water_tank: [
+    { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.387, bottom: 0, top: 0.821 },
+    { x: -0.088, z: 0.013, halfW: 0.438, halfD: 0.062, round: 0, bottom: 0, top: 0.821 },
+    { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.366, bottom: 0, top: 1.278 },
+    { x: 0, z: -0.087, halfW: 0.075, halfD: 0.213, round: 0, bottom: 0, top: 1.539 },
+    { x: 0, z: -0.262, halfW: 0.05, halfD: 0.038, round: 0, bottom: 0, top: 2.38 },
   ],
   watering_can: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.163, bottom: 0, top: 0.226 },
@@ -1606,19 +2036,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 2.374, bottom: 0, top: 1.8 },
   ],
   window_bike: [
-    { x: 0, z: 0, halfW: 0.75, halfD: 0.275, round: 0, bottom: 0, top: 0.2 },
-    { x: 0.075, z: -0.087, halfW: 0.8, halfD: 0.037, round: 0, bottom: 0, top: 0.2 },
-    { x: -0.075, z: 0.088, halfW: 0.8, halfD: 0.037, round: 0, bottom: 0, top: 0.2 },
-    { x: 0.162, z: 0, halfW: 0.563, halfD: 0.1, round: 0, bottom: 0, top: 0.807 },
-    { x: 0.438, z: -0.062, halfW: 0.262, halfD: 0.188, round: 0, bottom: 0, top: 0.807 },
-    { x: -0.45, z: 0.075, halfW: 0.425, halfD: 0.05, round: 0, bottom: 0, top: 0.807 },
-    { x: 0.55, z: -0.125, halfW: 0.325, halfD: 0.075, round: 0, bottom: 0, top: 0.807 },
-    { x: 0.3, z: -0.025, halfW: 0.125, halfD: 0.275, round: 0, bottom: 0, top: 0.807 },
-    { x: 0.15, z: 0, halfW: 0.5, halfD: 0.1, round: 0, bottom: 0, top: 1.105 },
-    { x: 0.425, z: -0.062, halfW: 0.225, halfD: 0.188, round: 0, bottom: 0, top: 1.105 },
-    { x: 0.012, z: 0.063, halfW: 0.638, halfD: 0.037, round: 0, bottom: 0, top: 1.105 },
-    { x: 0.312, z: -0.013, halfW: 0.112, halfD: 0.263, round: 0, bottom: 0, top: 1.105 },
-    { x: 0.325, z: -0.037, halfW: 0.05, halfD: 0.238, round: 0, bottom: 0, top: 1.172 },
+    { x: 0, z: 0, halfW: 0.725, halfD: 0.275, round: 0, bottom: 0, top: 0.2 },
   ],
   window_books: [
     { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.598 },
@@ -1638,26 +2056,12 @@ export const WORLD_SOLIDS = {
     { x: 0.475, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.978 },
     { x: 0, z: 0.05, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.978 },
   ],
-  window_cheese: [
-    { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.598 },
-    { x: 0, z: 0, halfW: 0.7, halfD: 0.175, round: 0, bottom: 0, top: 0.942 },
-    { x: 0, z: 0, halfW: 0.725, halfD: 0.125, round: 0, bottom: 0, top: 1.656 },
-    { x: 0, z: 0, halfW: 0.725, halfD: 0.025, round: 0, bottom: 0, top: 1.955 },
-  ],
   window_curios: [
     { x: 0, z: 0.013, halfW: 0.725, halfD: 0.313, round: 0, bottom: 0, top: 0.598 },
     { x: 0.2, z: 0.05, halfW: 0.425, halfD: 0.2, round: 0, bottom: 0, top: 1.04 },
     { x: -0.475, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 1.04 },
     { x: 0.025, z: 0.313, halfW: 0.225, halfD: 0.063, round: 0, bottom: 0, top: 1.04 },
     { x: 0.025, z: 0.113, halfW: 0.225, halfD: 0.062, round: 0, bottom: 0, top: 1.285 },
-  ],
-  window_globes: [
-    { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.638 },
-    { x: 0, z: 0, halfW: 0.625, halfD: 0.075, round: 0, bottom: 0, top: 1.057 },
-    { x: 0, z: 0.05, halfW: 0.175, halfD: 0.225, round: 0, bottom: 0, top: 1.057 },
-    { x: 0, z: 0, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 1.339 },
-    { x: -0.475, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 1.339 },
-    { x: 0.475, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 1.339 },
   ],
   window_guitars: [
     { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.357 },
@@ -1696,6 +2100,11 @@ export const WORLD_SOLIDS = {
     { x: 0.325, z: 0.262, halfW: 0.1, halfD: 0.112, round: 0, bottom: 0, top: 0.938 },
     { x: -0.1, z: -0.05, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.938 },
     { x: 0.125, z: 0.075, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.938 },
+  ],
+  workbench: [
+    { x: 0, z: 0, halfW: 0.85, halfD: 0.325, round: 0, bottom: 0, top: 0.895 },
+    { x: 0, z: -0.275, halfW: 0.85, halfD: 0.05, round: 0, bottom: 0, top: 1.479 },
+    { x: 0, z: -0.275, halfW: 0.85, halfD: 0.05, round: 0, bottom: 0, top: 1.689 },
   ],
 } as const satisfies Readonly<Record<string, readonly SolidShape[]>>;
 

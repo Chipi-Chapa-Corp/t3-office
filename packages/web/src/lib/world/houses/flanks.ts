@@ -55,10 +55,11 @@ function closedWall(site: Site, { b, finish, rnd, top }: House, flank: Flank, w:
   }
   const pick = rnd();
   const isPainted = pick < 0.4;
+  const isIvied = !isPainted && pick < 0.7;
   stone.upright(-w / 2, w / 2, 0, DOOR_ZONE, 0, { kind: "stone", color: 0xb9ae9c, plan: BLANK });
-  stone.upright(-w / 2, w / 2, DOOR_ZONE, top, 0, isPainted ? wall : { ...finish, plan: [2.4, STOREY, 0.4, rnd()] });
+  stone.upright(-w / 2, w / 2, DOOR_ZONE, top, 0, isPainted ? wall : { ...finish, plan: isIvied ? BLANK : [2.4, STOREY, 0.4, rnd()] });
   if (isPainted) paintWall(site, w, DOOR_ZONE, top, rnd());
-  else if (pick < 0.7) climb(site, -w * 0.5, w * 0.1, 0, top * 0.72, rnd());
+  else if (isIvied) climb(site, -w * 0.5, w * 0.1, 0, top * 0.72, rnd());
 }
 
 export function raiseFlank(site: Site, house: House, side: Side, flank: Flank, dress: Dress, bay: number, base: Finish): void {

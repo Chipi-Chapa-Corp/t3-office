@@ -4,6 +4,7 @@ import { PAINT } from "./paints.ts";
 const { cream, ink, amber, orange, oak, walnut, leaf, red, lemon, pink, lilac, white, navy, stone, sand } = PAINT;
 const SIDES = [-1, 1] as const;
 const TAU = Math.PI * 2;
+const MOSS = 0x6f7f5a;
 const RUBBER = 0x2c3038;
 const CHROME = 0xc9ced4;
 
@@ -24,7 +25,7 @@ function fruitCrates(): Carver {
       });
       for (let i = 0; i < 18; i += 1) {
         const [crate, k] = [Math.floor(i / 6), i % 6];
-        a.ball(0.085, [(crate - 1) * 0.56 - 0.15 + (k % 3) * 0.15, -0.09 + Math.floor(k / 3) * 0.18, 0.13 + (k % 2) * 0.02], goods[row * 3 + crate]!, 1);
+        a.good("fruit", () => a.ball(0.085, [(crate - 1) * 0.56 - 0.15 + (k % 3) * 0.15, -0.09 + Math.floor(k / 3) * 0.18, 0.13 + (k % 2) * 0.02], goods[row * 3 + crate]!, 1));
       }
     });
   }
@@ -40,11 +41,13 @@ function flowerBuckets(): Carver {
     const isBack = i % 2 === 0;
     const [x, y, z] = [(i - 2) * 0.35, isBack ? 0.22 : -0.18, isBack ? 0.3 : 0];
     a.lathe([[0.1, 0], [0.14, 0.26]], [x, y, z], stone, 10);
-    a.ball(0.17, [x, y, z + 0.34], leaf, 1, { stretch: [1, 1, 0.8] });
-    for (let k = 0; k < 6; k += 1) {
-      const t = (k / 6) * TAU + i;
-      a.ball(0.06, [x + Math.cos(t) * 0.12, y + Math.sin(t) * 0.12, z + 0.45 + (k % 2) * 0.05], blooms[i]!, 1);
-    }
+    a.good("bouquet", () => {
+      a.ball(0.17, [x, y, z + 0.34], leaf, 1, { stretch: [1, 1, 0.8] });
+      for (let k = 0; k < 6; k += 1) {
+        const t = (k / 6) * TAU + i;
+        a.ball(0.06, [x + Math.cos(t) * 0.12, y + Math.sin(t) * 0.12, z + 0.45 + (k % 2) * 0.05], blooms[i]!, 1);
+      }
+    });
   }
   return a;
 }
@@ -83,7 +86,7 @@ function bikeShed(): Carver {
     for (let i = 0; i < 4; i += 1) a.box([0.04, 1.72, 0.03], [(i * w) / 6, 0, 2.06], 0x46669c, 0, { turn: [0.16, 0, 0] });
   });
   a.box([w + 0.3, 1.72, 0.05], [0, 0, 2.02], navy, 0, { turn: [0.16, 0, 0] });
-  for (const [x, z] of [[-1.05, 0.2], [-0.55, 0.2], [-0.8, 0.5]] as const) a.at([x, 0.45, z], [Math.PI / 2, 0, 0], () => a.cylinder(0.17, 0.4, [0, 0, -0.2], walnut, 0, 9));
+  for (const [x, z] of [[-1.05, 0.2], [-0.55, 0.2], [-0.8, 0.5]] as const) a.at([x, 0.45, z], [Math.PI / 2, 0, 0], () => a.good("log", () => a.cylinder(0.17, 0.4, [0, 0, -0.2], walnut, 0, 9)));
   a.box([0.7, 0.4, 0.42], [0.95, 0.42, 0.21], sand, 0.02);
   a.box([0.74, 0.44, 0.05], [0.95, 0.42, 0.44], amber, 0.01);
   a.caster.box([w, d, 0.1], [0, 0, 2], 0);
@@ -104,10 +107,21 @@ function telescope(): Carver {
   return a;
 }
 
-export const PAVEMENT_PROPS: Record<string, () => Carver> = {
+function headstone(): Carver {
+  const a = new Carver(96, 0.4);
+  const outline = [[-0.27, 0], [0.27, 0], [0.27, 0.6], [0.2, 0.72], [0.1, 0.8], [0, 0.83], [-0.1, 0.8], [-0.2, 0.72], [-0.27, 0.6]] as const;
+  a.box([0.68, 0.26, 0.1], [0, 0, 0.05], stone, 0.02);
+  a.at([0, 0.06, 0.08], [Math.PI / 2, 0, 0], () => a.plate(outline, 0.12, [0, 0, 0], stone, 0.02));
+  a.box([0.26, 0.02, 0.035], [0, -0.065, 0.62], MOSS);
+  a.box([0.035, 0.02, 0.26], [0, -0.065, 0.58], MOSS);
+  return a;
+}
+
+export const PAVEMENT_PROPS = {
   fruit_crates: fruitCrates,
   flower_buckets: flowerBuckets,
   moped,
   bike_shed: bikeShed,
   telescope,
-};
+  headstone,
+} satisfies Record<string, () => Carver>;

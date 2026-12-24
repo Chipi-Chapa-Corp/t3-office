@@ -49,7 +49,11 @@ function describeLongFrames(): LaunchTimings["longFrames"] {
 }
 
 export function noteGraphicsCard(name: string): void {
-  graphicsCard = name;
+  graphicsCard = name.slice(0, 160);
+}
+
+export function graphicsCardName(): string {
+  return graphicsCard;
 }
 
 export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | null {
@@ -62,6 +66,7 @@ export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | 
     return createdAt === null ? null : Math.round(openedAt - createdAt);
   };
   const [page] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  const sentAt = page?.serverTiming.find(({ name }) => name === "sent")?.duration;
   const scripts = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((entry) =>
     entry.name.endsWith(".js"),
   );
@@ -71,9 +76,10 @@ export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | 
     sinceLaunchIdMs: sinceSnowflake(params.get("launch_id")),
     sinceInstanceIdMs: sinceSnowflake(params.get("instance_id")),
     cachedScripts: scripts.length > 0 && scripts.every((entry) => entry.transferSize === 0),
-    renderer: graphicsCard.slice(0, 160),
+    renderer: graphicsCard,
     cores: navigator.hardwareConcurrency,
     pageRequestedMs: Math.round(page?.requestStart ?? 0),
+    pageSentMs: sentAt === undefined ? null : Math.round(sentAt - openedAt),
     pageAnsweredMs: Math.round(page?.responseStart ?? 0),
     pageMs: Math.round(page?.responseEnd ?? 0),
     scriptsMs: Math.round(Math.max(0, ...scripts.map((entry) => entry.responseEnd))),

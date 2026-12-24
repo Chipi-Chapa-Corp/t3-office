@@ -5,6 +5,9 @@ export interface Neighbour {
   readonly skeleton: Skeleton;
   readonly voice: number;
   readonly isWaving: boolean;
+  readonly partner: Neighbour | null;
+  readonly isMeetingHands: boolean;
+  readonly isAsleep: boolean;
 }
 
 export interface Glance {
@@ -35,6 +38,11 @@ export class Attention {
   choose(self: Neighbour, company: Iterable<Neighbour>, dt: number): Glance | null {
     this.#left -= dt;
     this.#untilGlance -= dt;
+    if (self.partner) {
+      const { head, leftHand } = self.partner.skeleton;
+      this.#toHead(self, eyes.setFromMatrixPosition((self.isMeetingHands ? leftHand : head).matrixWorld));
+      return this.#watch({ at: self.partner, turn: eyes.x, tilt: eyes.y }, LINGER);
+    }
     let calling: { readonly glance: Glance; readonly away: number } | null = null;
     let current: Glance | null = null;
     const near: Glance[] = [];

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { gripped } from "../poses.ts";
+import { clasp, gripped } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const NOSE = 0.23;
@@ -24,14 +24,14 @@ export const paperPlane: ThingSpec = {
   halfLength: NOSE,
   rests: { put: rest, fallen: [rest] },
   body: { type: "plane", radius: 0.05 },
-  carry: { type: "held", ...gripped([-0.2, 1.3, 0.34], [-0.2, 0, 0], PINCH), hands: [PINCH, null], gaze: 0, view: gripped([-0.2, -0.2, 0.62], [-0.12, 0.12, 0], PINCH) },
+  carry: { type: "held", ...gripped([-0.2, 1.3, 0.34], [-0.2, 0, 0], PINCH), hands: [clasp([0, 0.012, 0], 0.001, [-1, 0, 0], [0, 0.4, 1]), null], gaze: 0, view: gripped([-0.2, -0.2, 0.62], [-0.12, 0.12, 0], PINCH) },
   use: { type: "throw", start: "Throw", speed: 5.4, loft: 0.5, aims: null, windUp: null },
   sound: (sounds, _moment, loudness) => sounds.playPaper(loudness),
 };
 
 export const carvePaperPlane = () => ({
   paper_plane: () => {
-    const a = new Carver(1041, 0.04);
+    const a = new Carver(1041, 0);
     const nose: Vec = [0, -NOSE, KEEL];
     for (const side of [-1, 1]) {
       const root: Vec = [side * 0.004, -TAIL, KEEL];

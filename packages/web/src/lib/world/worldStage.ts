@@ -1,39 +1,49 @@
 import * as THREE from "three";
 import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
-import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
+import { type OfficeLayout, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
+import { CellarLid } from "./cellar/cellarLid.ts";
+import { CellarRoom } from "./cellar/cellarRoom.ts";
 import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import { type Glow, padded, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
+import { Shelves } from "../things/goods.ts";
 import { placeHome } from "../things/homes.ts";
+import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
-import { shineLamps } from "./beam.ts";
+import type { VenueFrame } from "../venues/livingVenue.ts";
+import { type Lamp, shineLamps } from "./beam.ts";
+import { isBehindBuilding } from "./viewpoint.ts";
+import { GROUND_FLOOR } from "./floors.ts";
 import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
 import { wakeHouseholds } from "./households.ts";
 import type { Kit } from "./kitMesh.ts";
-import { Cutaway } from "./cutaway.ts";
+import { Cutaway, type Peek } from "./cutaway.ts";
+import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult } from "./easterEggs.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
-import { enableLitChannel, PaintPass } from "./paintPass.ts";
+import { PaintPass } from "./paintPass.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
+import { Bystanders } from "./stepAside.ts";
 import { laySurface, surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
 const HAZE_CLEARANCE = 24;
+const CLEARER_ALOFT = 2.4;
 const MIRROR_REACH = 1.6;
 const MIRROR_HINT_HEIGHT = 2.15;
 
@@ -42,18 +52,26 @@ export interface StageFrame {
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
   readonly things: ThingStage;
+  readonly lamps: readonly Lamp[];
   readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
-  readonly isPeering: boolean;
+  readonly peek: Peek;
   readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly day: number;
   readonly rain: number;
+  readonly wet: number;
+  readonly rainbow: number;
   readonly timeSec: number;
   readonly clockSec: number;
   readonly hour: number;
+  readonly nowMs?: number;
+  readonly playerSpot?: { readonly x: number; readonly z: number } | null;
+  readonly burst?: EasterEggBurst;
+  readonly onEasterEggTrigger?: (result: EasterEggTriggerResult) => void;
+  readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches"> | null;
 }
 
 interface Interior {
@@ -75,8 +93,12 @@ interface Exterior {
   readonly grass: Grass;
   batches: readonly Fixture[];
   street: KitBatch | null;
+  bystanders: Bystanders | null;
+  readonly cellar: CellarRoom;
+  readonly lid: CellarLid;
   jets: FountainJets | null;
   songbirds: Songbirds | null;
+  easterEggs: EasterEggs | null;
 }
 
 export function hintToLook({ x, y, z }: Placement): ThingHint {
@@ -98,7 +120,6 @@ export class WorldStage {
   readonly #sight = new THREE.Vector3();
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
-  readonly #removeLitChannel = enableLitChannel();
   #kit: Kit | null = null;
   #isKitSettled = false;
   #interior: Interior | null = null;
@@ -112,7 +133,7 @@ export class WorldStage {
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
     this.#sky = new Sky();
-    this.#pass = new PaintPass(camera, this.#light, this.#sky);
+    this.#pass = new PaintPass(camera, this.#light, this.#sky, scene.background as THREE.Color);
     surfaceUniforms.tGlow.value = this.#light.texture;
     surfaceUniforms.uGlowArea.value = this.#light.area;
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
@@ -152,21 +173,47 @@ export class WorldStage {
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
-    this.#exterior!.grass.update(this.#camera);
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
+    this.#exterior!.bystanders?.react(this.#camera.position, frame.focus, dt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
-    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, dt);
+    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
     this.#seenAt = frame.timeSec;
-    shineLamps(frame.things.lamps(), frame.focus);
+    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
+    const { cellar, lid } = this.#exterior!;
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
+    if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
+    shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
-    this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), frame.isPeering, dt);
+    const { cellar: below } = frame.place.plan;
+    if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
+    const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
+    const isReady = room !== below || cellar.isFitted;
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), isReady ? room : null, frame.peek, dt);
+    lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
+    this.#exterior!.grass.update(this.#camera, lid.hole);
+    const eggs = this.#exterior!.easterEggs;
+    if (eggs) {
+      const triggered = eggs.update({
+        dt,
+        eye: this.#camera.position,
+        focus: frame.focus,
+        timeSec: frame.timeSec,
+        nowMs: frame.nowMs ?? Date.now(),
+        night: 1 - frame.day,
+        clockMinute: Math.round(kitUniforms.uClock.value),
+        player: frame.playerSpot ?? null,
+        burst: frame.burst,
+      });
+      if (triggered) frame.onEasterEggTrigger?.(triggered);
+      const fx = eggs.fx;
+      this.#pass.setFx(fx.matrix, fx.golden, fx.wasted, fx.chaos);
+    }
     windUniforms.uWindTime.value = frame.clockSec % 3600;
     wakeHouseholds(1 - frame.day, frame.hour, windUniforms.uWindTime.value);
   }
@@ -179,36 +226,36 @@ export class WorldStage {
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();
-    this.#removeLitChannel();
   }
 
   #setAir(frame: StageFrame): void {
-    const { day, rain, sun, hemi } = frame;
+    const { day, rain, rainbow, sun, hemi } = frame;
     const night = 1 - day;
     sun.color.lerp(this.#tint.set(THEME.sun), 0.25 + day * 0.5);
     sun.intensity *= 0.98;
-    hemi.color.lerp(this.#tint.set(THEME.hemiSky), 0.3 + day * 0.5);
+    hemi.color.lerp(this.#tint.set(THEME.hemiSky), (0.3 + day * 0.5) * (1 - rain * 0.8));
     hemi.groundColor.lerp(this.#tint.set(THEME.hemiGround), day * 0.75);
     hemi.intensity = Math.max(0.34, hemi.intensity) * 1.55;
     this.#scene.environmentIntensity *= 0.95;
     const background = this.#scene.background as THREE.Color;
-    background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.7));
-    this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.6));
+    background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.9));
+    this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.85));
     this.#scene.fog!.color.copy(this.#haze);
-    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE, frame.timeSec % 36000);
+    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE * (1 - rain * 0.7) + frame.focus.y * CLEARER_ALOFT, frame.timeSec % 36000);
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
-    this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
+    this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, rainbow, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
     kitUniforms.uSkyHour.value = frame.hour;
     kitUniforms.uSunward.value.copy(this.#sunward);
     kitUniforms.uSkyTone.value.copy(background);
-    surfaceUniforms.uWet.value = rain;
+    surfaceUniforms.uWet.value = frame.wet;
+    surfaceUniforms.uRain.value = rain;
     for (const pass of this.#atmosphere.composer.passes) {
       if ("strength" in pass && "threshold" in pass) {
         pass.strength = 0.1 + night * 0.24;
         pass.threshold = 1.02 - night * 0.22;
       }
-      if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1;
+      if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1 - rain * 0.3;
     }
   }
 
@@ -230,6 +277,30 @@ export class WorldStage {
     return this.#interior?.placements.find((prop) => prop.asset === "mirror" && Math.hypot(prop.x - x, prop.z - z) < MIRROR_REACH);
   }
 
+  easterEggHintNear(x: number, z: number): ThingHint | null {
+    return this.#exterior?.easterEggs?.hintNear(x, z) ?? null;
+  }
+
+  interactEasterEggNear(x: number, z: number, nowMs: number, burst?: EasterEggBurst): EasterEggTriggerResult | null {
+    return this.#exterior?.easterEggs?.interactNear(x, z, nowMs, burst) ?? null;
+  }
+
+  onEasterEggKey(code: string, nowMs: number, player?: { readonly x: number; readonly z: number }, burst?: EasterEggBurst): boolean {
+    return this.#exterior?.easterEggs?.onKeyCode(code, nowMs, player, burst) ?? false;
+  }
+
+  triggerWasted(nowMs: number, subtitle?: string): void {
+    this.#exterior?.easterEggs?.triggerWasted(nowMs, subtitle);
+  }
+
+  get easterEggBanner(): EasterEggBanner | null {
+    return this.#exterior?.easterEggs?.banner ?? null;
+  }
+
+  get easterEggFx(): EasterEggFxState {
+    return this.#exterior?.easterEggs?.fx ?? { matrix: 0, golden: 0, wasted: 0, chaos: 0, bigHeadScale: 1 };
+  }
+
   #clearExterior(): void {
     const exterior = this.#exterior;
     if (!exterior) return;
@@ -237,11 +308,13 @@ export class WorldStage {
     this.#scene.remove(exterior.root);
     for (const batch of exterior.batches) batch.dispose();
     exterior.jets?.dispose();
+    exterior.easterEggs?.dispose();
     for (const mesh of exterior.surfaces) mesh.geometry.dispose();
+    exterior.lid.dispose();
     exterior.grass.dispose();
   }
 
-  #refreshInterior({ world, layout, placed }: StageFrame): boolean {
+  #refreshInterior({ world, layout, placed, things }: StageFrame): boolean {
     const furnitureKey = placed.map((p) => `${p.id}:${p.x}:${p.y}`).join("|");
     const isCurrent = this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey;
     if (!isCurrent) {
@@ -254,6 +327,9 @@ export class WorldStage {
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
     interior.props = new KitBatch(this.#kit, interior.placements, "office");
+    const shelves = new Shelves(this.#kit, () => null);
+    shelves.add(interior.placements, interior.props);
+    things.stock("office", shelves);
     interior.root.add(interior.props.root);
     interior.root.updateMatrixWorld(true);
     return true;
@@ -266,16 +342,20 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null, songbirds: null };
+      const lid = new CellarLid(place.plan.cellar, surfaces);
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     const swaying = place.sways.placements;
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
-    const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
+    const homes = place.outdoorThings.map(placeHome);
+    const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
+    const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
+    shelves.add(outdoors, street);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
-    const movers = [place.sways, place.life, place.fireflies, place.nets, songbirds];
+    const movers = [place.sways, place.life, place.fireflies, place.nets, place.balloon, songbirds, place.cellarDoor];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
     let first = 0;
     for (const mover of movers) {
@@ -283,15 +363,20 @@ export class WorldStage {
       first += mover.placements.length;
     }
     exterior.street = street;
+    exterior.bystanders = new Bystanders(this.#kit, street, outdoors, homes);
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;
+    exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);
     exterior.batches = [
+      exterior.cellar,
       street,
       moving,
       ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];
-    exterior.root.add(exterior.jets.root, ...exterior.batches.map((batch) => batch.root));
+    place.shops.stock(shelves);
+    things.stock("town", shelves);
+    exterior.root.add(exterior.jets.root, exterior.easterEggs.root, ...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);
     return true;
   }
@@ -313,7 +398,7 @@ export class WorldStage {
   #sow(plan: OfficePlan, place: Neighbourhood, garden: Garden): Grass {
     const { plan: city } = place;
     const yard = city.garden;
-    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 30, z1: yard.z1 + 44 };
+    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 44, z1: yard.z1 + 44 };
     const covered = [
       ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
       ...city.blocks,
@@ -324,7 +409,7 @@ export class WorldStage {
       ...garden.paved.map((q) => padded(q, 0.05)),
       ...garden.bare,
     ];
-    return new Grass(area, covered, GROUND_Y, (context) => {
+    return new Grass(area, covered, city.lawns, GROUND_Y, (context) => {
       const fill = (q: Quad) => context.fillRect(q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0);
       context.fillStyle = "rgb(176, 40, 0)";
       fill(area);
@@ -339,6 +424,9 @@ export class WorldStage {
       }
       context.strokeStyle = context.fillStyle = "#000";
       covered.forEach(fill);
+      context.fillStyle = "rgb(200, 130, 0)";
+      city.lawns.forEach(fill);
+      context.fillStyle = "#000";
       context.lineJoin = context.lineCap = "round";
       for (const { points, width } of [...garden.walks, ...city.paths]) {
         context.lineWidth = width + 0.12;
@@ -355,3 +443,17 @@ export class WorldStage {
     });
   }
 }
+
+export const offerMirror: Offering = ({ self, at, stage, props }) => {
+  const mirror = self.sittingOnId ? undefined : stage.mirrorNear(...at);
+  return mirror ? { label: hintToLook(mirror), press: props.onUseMirror } : null;
+};
+
+export const offerEasterEgg: Offering = ({ self, at, stage, body }) => {
+  const label = stage.easterEggHintNear(...at);
+  const press = () => {
+    const teleportTo = stage.interactEasterEggNear(...at, performance.now(), body.burst)?.teleportTo;
+    if (teleportTo) Object.assign(self, { x: teleportTo.x / WORLD_SCALE, y: teleportTo.z / WORLD_SCALE, floor: GROUND_FLOOR, vx: 0, vy: 0 });
+  };
+  return label && { label, press };
+};

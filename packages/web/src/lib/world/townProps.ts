@@ -18,7 +18,7 @@ function cafeSet(): Carver {
   a.cylinder(0.2, 0.03, [0, 0, 0], navy, 0, 10);
   a.cylinder(0.03, 0.7, [0, 0, 0.02], navy, 0, 6);
   a.cylinder(0.38, 0.035, [0, 0, 0.71], cream, 0.01, 16);
-  for (const s of SIDES) a.cylinder(0.045, 0.07, [s * 0.16, 0.06 * s, 0.745], s < 0 ? white : teal, 0, 8);
+  for (const s of SIDES) a.good("mug", () => a.cylinder(0.045, 0.07, [s * 0.16, 0.06 * s, 0.745], s < 0 ? white : teal, 0, 8));
   a.mirrored(() => {
     a.at([0.78, 0, 0], [0, 0, 0.18], () => {
       a.box([0.4, 0.4, 0.04], [0, 0, 0.45], oak, 0.01);
@@ -56,13 +56,15 @@ function posterColumn(): Carver {
 
 function pavementMenu(): Carver {
   const a = new Carver(83, 0.4);
-  for (const s of SIDES) {
-    a.at([0, s * 0.17, 0], [s * 0.2, 0, 0], () => {
-      a.box([0.56, 0.035, 0.92], [0, 0, 0.47], walnut, 0.01);
-      a.box([0.46, 0.012, 0.74], [0, s * 0.02, 0.5], ink);
-      for (const [z, w] of [[0.76, 0.3], [0.62, 0.36], [0.53, 0.24], [0.44, 0.34], [0.35, 0.2]] as const) a.box([w, 0.008, z > 0.7 ? 0.05 : 0.02], [0, s * 0.028, z], z > 0.7 ? lemon : white);
-    });
-  }
+  a.good("signboard", () => {
+    for (const s of SIDES) {
+      a.at([0, s * 0.17, 0], [s * 0.2, 0, 0], () => {
+        a.box([0.56, 0.035, 0.92], [0, 0, 0.47], walnut, 0.01);
+        a.box([0.46, 0.012, 0.74], [0, s * 0.02, 0.5], ink);
+        for (const [z, w] of [[0.76, 0.3], [0.62, 0.36], [0.53, 0.24], [0.44, 0.34], [0.35, 0.2]] as const) a.box([w, 0.008, z > 0.7 ? 0.05 : 0.02], [0, s * 0.028, z], z > 0.7 ? lemon : white);
+      });
+    }
+  });
   return a;
 }
 
@@ -122,7 +124,7 @@ function ivy(): Carver {
   return a;
 }
 
-export const TOWN_PROPS: Record<string, () => Carver> = {
+export const TOWN_PROPS = {
   cafe_set: cafeSet,
   poster_column: posterColumn,
   pavement_menu: pavementMenu,
@@ -131,4 +133,4 @@ export const TOWN_PROPS: Record<string, () => Carver> = {
   laundry,
   ivy,
   ...PAVEMENT_PROPS,
-};
+} satisfies Record<string, () => Carver>;

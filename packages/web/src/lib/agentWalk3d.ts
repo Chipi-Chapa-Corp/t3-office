@@ -52,6 +52,7 @@ export interface WalkSurroundings {
   readonly walkers: readonly Walker[];
   readonly people: readonly WalkPoint[];
   isFree(x: number, z: number): boolean;
+  stepAside(x: number, z: number): WalkPoint;
 }
 
 export const NO_DETOUR: WalkPoint = { x: 0, z: 0 };
@@ -61,6 +62,7 @@ const BRAKING = 7;
 const MIN_PACE = 0.5;
 const TURN_RATE = 7;
 const PERSONAL_SPACE = 1.05;
+const ABREAST = 0.05;
 const LOOK_AHEAD = 2.4;
 const SHARED_HEADING_STEP = Math.PI / 4;
 const PATH_HALF_WIDTH = 0.75;
@@ -69,6 +71,7 @@ const PERSON_REACH = 3.6;
 const PERSON_FULL_GAP_WITHIN = 1.1;
 const DETOUR_ENDS_BEFORE = 1.5;
 const DETOUR_SHARE = 0.5;
+const LEAP_PACE = 6;
 const WALL_CLEARANCE = 7;
 
 export function findWalkRoute(navGrid: OfficeNavGrid, from: WalkPoint, to: WalkPoint): WalkPoint[] {
@@ -94,7 +97,7 @@ function distanceAhead(from: Walker, other: Walker): number {
   return lateral < PATH_HALF_WIDTH ? dx * Math.sin(from.yaw) + dz * Math.cos(from.yaw) : -Infinity;
 }
 
-function isFurtherAlong(walker: Walker, other: Walker): boolean {
+function getLead(walker: Walker, other: Walker): number {
   const mean = Math.atan2(
     Math.sin(walker.yaw) + Math.sin(other.yaw),
     Math.cos(walker.yaw) + Math.cos(other.yaw),
@@ -102,15 +105,17 @@ function isFurtherAlong(walker: Walker, other: Walker): boolean {
   const heading = Math.round(mean / SHARED_HEADING_STEP) * SHARED_HEADING_STEP;
   const { x, z } = walker.mesh.position;
   const from = other.mesh.position;
-  return (x - from.x) * Math.sin(heading) + (z - from.z) * Math.cos(heading) > 0;
+  return (x - from.x) * Math.sin(heading) + (z - from.z) * Math.cos(heading);
 }
 
 function getQueuePace(walker: Walker, others: readonly Walker[]): number {
   let pace = Infinity;
+  let goesFirst = false;
   for (const other of others) {
+    if (other === walker) goesFirst = true;
     if (other === walker || other.pace === 0 || Math.cos(other.yaw - walker.yaw) < 0.3) continue;
     const ahead = distanceAhead(walker, other);
-    if (ahead <= 0 || ahead > LOOK_AHEAD || !isFurtherAlong(other, walker)) continue;
+    if (ahead <= 0 || ahead > LOOK_AHEAD || getLead(other, walker) <= (goesFirst ? ABREAST : -ABREAST)) continue;
     pace = Math.min(pace, other.pace + (ahead - PERSONAL_SPACE) * 3);
   }
   return Math.max(MIN_PACE, pace);
@@ -161,7 +166,9 @@ export function stepWalk(walker: Walker, destination: WalkPoint, surroundings: W
   const { x, z } = walker.detour;
   position.x -= x;
   position.z -= z;
-  walker.detour = approach(walker.detour, getDetour(walker, destination, surroundings), walker.pace * dt * DETOUR_SHARE);
+  const [detour, leap] = [getDetour(walker, destination, surroundings), surroundings.stepAside(position.x, position.z)];
+  const isLeaping = leap.x !== 0 || leap.z !== 0;
+  walker.detour = approach(walker.detour, { x: detour.x + leap.x, z: detour.z + leap.z }, isLeaping ? LEAP_PACE * dt : walker.pace * dt * DETOUR_SHARE);
   const sidestep = Math.hypot(walker.detour.x - x, walker.detour.z - z);
   const hasArrived = followRoute(walker, destination, queuePace, sidestep, dt);
   position.x += walker.detour.x;
@@ -191,7 +198,7 @@ function followRoute(
     walker.mesh.rotation.y = walker.yaw;
   }
 
-  let reach = walker.pace * dt - sidestep;
+  let reach = Math.max(0, walker.pace * dt - sidestep);
   for (;;) {
     const next = walker.waypoints[walker.waypointIdx] ?? destination;
     const dx = next.x - position.x;
