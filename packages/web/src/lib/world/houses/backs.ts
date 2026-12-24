@@ -93,7 +93,7 @@ export function raiseBack(site: Site, house: House): void {
     sill(site, kitchen, trim, 0.06);
     stone.relief(0, DOOR_ZONE - 0.08, w, 0.12, 0.05, trim);
     site.hang("wall_lantern", door.x - side * 0.8, 1.85, 0);
-    stone.tube(kitchen.x + side * 0.88, 0, 0.09, top - 0.1, 0.055, 0.055, 6, PIPE, false);
+    stone.tube(-side * (w / 2 - 0.13), 0, 0.09, top - 0.1, 0.055, 0.055, 6, PIPE, false);
     if (hut) shed(site, hut, SHEDS[Math.floor(rnd() * SHEDS.length)]!);
     else meters(site, kitchen.x + side * 1.2);
     upstairs(site, house, side, rnd);
