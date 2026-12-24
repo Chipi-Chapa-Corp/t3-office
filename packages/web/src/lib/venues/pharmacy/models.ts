@@ -7,7 +7,6 @@ export const MODELS = { ...FURNITURE, ...WARES } satisfies Recipes;
 
 export const ANSWERS = {
   counter_segment: "built in",
-  counter_corner: "built in",
   still_kettle: "out of reach",
   glass_coil: "built in",
   phial_wall: "built in",

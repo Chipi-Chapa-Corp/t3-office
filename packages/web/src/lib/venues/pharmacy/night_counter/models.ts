@@ -5,6 +5,7 @@ import type { Recipes } from "../../venue.ts";
 import { FURNITURE } from "../furniture.ts";
 import { flatAt, grain, lyingAt, paper, print, radiusOf, type Sheet, stroke } from "../handwork.ts";
 import { COPPER, GILT, GLAZED, INK, LABEL, PINE, POLISHED } from "../palette.ts";
+import { slide } from "../slide.ts";
 import { WARES } from "../wares.ts";
 import { BOWL, HOME, LANDING, RAMP_WAY, RULER } from "./sizes.ts";
 
@@ -129,6 +130,11 @@ function flame(a: Carver, up: number, size: number): void {
 }
 
 const OWN = {
+  glass_coil: () => {
+    const a = new Carver(9103, 0);
+    slide(a, 96, 22);
+    return a;
+  },
   copper_home: () => {
     const a = new Carver(9150, 0.6);
     shell(a);
@@ -402,11 +408,11 @@ const OWN = {
   chalk_round: () => chalk("ROUND", "AND ROUND"),
 } as const satisfies Recipes;
 
-const { counter_segment, counter_corner, still_kettle, glass_coil, phial_wall, drawer_chest, jar_shelf, globe_lamp } = FURNITURE;
+const { counter_segment, still_kettle, phial_wall, drawer_chest, jar_shelf, globe_lamp } = FURNITURE;
 const { counter_jar, jar_label_0, jar_label_1, jar_label_2, jar_label_3, jar_label_4, jar_label_5, jar_label_6, jar_label_7, jar_label_8, marble_mortar, stone_pestle, flask_stand, flask_liquid, coil_drop, phial, shelf_jar, shelf_bottle, show_globe, puff, music_note } = WARES;
 
 export const MODELS: Recipes = {
-  counter_segment, counter_corner, still_kettle, glass_coil, phial_wall, drawer_chest, jar_shelf, globe_lamp,
+  counter_segment, still_kettle, phial_wall, drawer_chest, jar_shelf, globe_lamp,
   counter_jar, jar_label_0, jar_label_1, jar_label_2, jar_label_3, jar_label_4, jar_label_5, jar_label_6, jar_label_7, jar_label_8, marble_mortar, stone_pestle, flask_stand, flask_liquid, coil_drop, phial, shelf_jar, shelf_bottle, show_globe, puff, music_note,
   ...OWN,
 };

@@ -35,7 +35,7 @@ const inHome = (angle: number, reach: number, turn: number): Pick<Piece, "at" | 
 const small = (asset: string, [across, up, out]: Vec, rest: Pick<Piece, "turn" | "tint"> = {}): Piece => ({ asset, at: [across, HOME.up + up, out - RING.out], ...rest });
 
 const theCounter = (put: typeof big, paint: number): Piece[] => [
-  ...Array.from({ length: RING.segments }, (_, i) => put(i % 2 ? "counter_corner" : "counter_segment", [0, 0, RING.out], { turn: (i / RING.segments) * Math.PI * 2, tint: paint })),
+  ...Array.from({ length: RING.segments }, (_, i) => put("counter_segment", [0, 0, RING.out], { turn: (i / RING.segments) * Math.PI * 2, tint: paint })),
   put("glass_coil", [0, 0, RING.out]),
   put("flask_stand", FLASK_AT, { turn: FLASK.angle }),
   ...INGREDIENTS.map(({ color }, jar) => put("counter_jar", onCounter(jarAngle(jar)), { turn: jarAngle(jar), tint: color })),
