@@ -19,9 +19,12 @@ export function block(pen: Pen, color: string, x: number, y: number, w: number, 
   pen.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
-export function stamp(pen: Pen, sprite: Sprite, x: number, y: number): void {
-  for (const [row, line] of sprite.entries()) for (let i = 0; i < line.length; i += 1) if (line[i] !== ".") block(pen, INKS[line[i]!]!, x + i, y + row, 1, 1);
+function dot(pen: Pen, sprite: Sprite, x: number, y: number, inkOf: (key: string) => string): void {
+  for (const [row, line] of sprite.entries()) for (let i = 0; i < line.length; i += 1) if (line[i] !== ".") block(pen, inkOf(line[i]!), Math.round(x) + i, Math.round(y) + row, 1, 1);
 }
+
+export const stamp = (pen: Pen, sprite: Sprite, x: number, y: number): void => dot(pen, sprite, x, y, (key) => INKS[key]!);
+export const silhouette = (pen: Pen, sprite: Sprite, x: number, y: number, color: string): void => dot(pen, sprite, x, y, () => color);
 
 export function write(pen: Pen, text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = "center"): void {
   pen.font = `700 ${size}px "Courier New", monospace`;

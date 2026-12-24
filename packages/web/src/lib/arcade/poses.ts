@@ -30,8 +30,10 @@ function dance({ body, spine, head, leftArm, rightArm, leftElbow, rightElbow, le
   const spins = game && game.combo > 0 && game.combo % SPIN_EVERY === 0 && since < SPIN_TICKS ? smoothstep(since, 0, SPIN_TICKS) : 0;
 
   body.position.y = PAD - (1 - Math.cos(bend)) * 0.62 + bounce * 0.02;
-  body.position.x += (toLeft - toRight) * DIP;
-  body.rotation.set(0.02 + (behind - ahead) * 0.05, spins * Math.PI * 2, 0);
+  const yaw = body.rotation.y;
+  body.position.x = Math.cos(yaw) * (toLeft - toRight) * DIP;
+  body.position.z = -Math.sin(yaw) * (toLeft - toRight) * DIP;
+  body.rotation.set(0.02 + (behind - ahead) * 0.05, yaw + spins * Math.PI * 2, 0);
   spine.rotation.set(0.05, sway * 0.16 * spirit, (toRight - toLeft) * 0.12 + sway * 0.05 * spirit);
   head.rotation.set(0.12 - bounce * 0.1 * spirit, -sway * 0.12 * spirit, (toLeft - toRight) * 0.1);
   rightLeg.rotation.set(-bend - ahead * STRIDE, 0, 0.05 + toLeft * STRIDE);

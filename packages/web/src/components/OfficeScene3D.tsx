@@ -1024,8 +1024,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
     Object.assign(pos, { x: safe.x, y: safe.y, sittingOnId: null, seatRotation: null });
     cameBeforeSittingRef.current = null;
-    props.arcadeStore.leave();
-    viewpointRef.current!.lookAway();
     propsRef.current.soundEngine.playStandSound();
     propsRef.current.onSitSelf(null, pos.x, pos.y, null, null);
   };
@@ -5370,6 +5368,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const closestCarDist = ext ? ext.updateCars(epochSec, { x: selfWX, z: selfWZ }, { people: walkersOnRoad, vehicles: vehiclePoses, things: things.stage.colliders.all }) : Infinity;
           ext?.shops.runCinemas(epochSec, { x: selfWX, z: selfWZ }, soundEngine);
           const playerAt = (machine: string) => (pos?.sittingOnId === machine ? selfId : [...avatarStore.values()].find(({ id, sittingOnId }) => id !== selfId && sittingOnId === machine)?.id ?? null);
+          if (!pos?.sittingOnId) {
+            props.arcadeStore.leave();
+            viewpoint.lookAway();
+          }
           ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, z: selfWZ }, dt, soundEngine);
           for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
           if (ext) {

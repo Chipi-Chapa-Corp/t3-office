@@ -7,7 +7,7 @@ const KEYS: Readonly<Record<GameName, Readonly<Record<string, number>>>> = {
   moon_step: { ArrowLeft: LANES.left, KeyA: LANES.left, ArrowDown: LANES.down, KeyS: LANES.down, ArrowUp: LANES.up, KeyW: LANES.up, ArrowRight: LANES.right, KeyD: LANES.right },
 };
 
-export const VIEWS: Readonly<Record<GameName, View>> = { moon_cat: { zoom: 0.13, pitch: 0.36 }, moon_step: { zoom: 0.27, pitch: 0.14 } };
+export const VIEWS: Readonly<Record<GameName, View>> = { moon_cat: { zoom: 0.13, pitch: 0.5 }, moon_step: { zoom: 0.27, pitch: 0.58 } };
 
 export class Controls {
   readonly #store: ArcadeStore;

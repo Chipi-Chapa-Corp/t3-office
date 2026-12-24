@@ -50,6 +50,6 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   sofa_set: row([-0.3, 0.3], 0.48, 0.02),
   armchair: row([0], 0.51, 0.06),
   barber_chair: row([0], 0.59, 0),
-  moon_cat_cabinet: [pose([0, 0, 0.62], Math.PI, AT_CABINET)],
+  moon_cat_cabinet: [pose([0, 0, 0.66], Math.PI, AT_CABINET)],
   dance_machine: [pose([0, 0, 0.3], Math.PI, ON_THE_PAD)],
 };
