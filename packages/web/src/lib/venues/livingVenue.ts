@@ -125,12 +125,11 @@ export class LivingVenue {
 
   step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
-    const guests = visitors.flatMap(({ id, name, spot, yaw, seat }): Guest[] => {
-      const at = this.#inRoom(spot);
-      return this.#isInside(at) ? [{ id, name, at, facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
-    });
+    const people = visitors.map(({ id, name, spot, yaw, seat }): Guest => ({ id, name, at: this.#inRoom(spot), facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }));
+    const guests = people.filter(({ at }) => this.#isInside(at));
+    const passers = people.filter(({ at }) => !this.#isInside(at));
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
-    this.#running.step({ dt, clock, hour, day, guests, held: this.#held });
+    this.#running.step({ dt, clock, hour, day, guests, passers, held: this.#held });
     const listener = this.#inRoom(focus);
     const loudness = this.#isInside(listener) ? 1 : THROUGH_THE_WALL;
     for (const { ring, at } of this.#rung) {
