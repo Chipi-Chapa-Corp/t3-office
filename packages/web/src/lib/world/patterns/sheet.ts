@@ -58,15 +58,14 @@ export function openSheets(): Painted {
   return { weaves: new Uint8ClampedArray(sizeOf(WEAVES)), pictures: new Uint8ClampedArray(sizeOf(PICTURES)), murals: new Uint8ClampedArray(sizeOf(MURALS)) };
 }
 
-export function weave(sheet: Uint8ClampedArray, layer: number, toneAt: (u: number, v: number) => number, edgeAt: (u: number, v: number) => number): void {
-  const { size } = WEAVES;
-  let at = layer * size * size * WEAVES.channels;
+export function weave(sheet: Uint8ClampedArray, { size, channels }: Sheet, layer: number, toneAt: (u: number, v: number) => number, edgeAt: (u: number, v: number) => number): void {
+  let at = layer * size * size * channels;
   for (let row = 0; row < size; row += 1) {
     for (let column = 0; column < size; column += 1) {
       const [u, v] = [(column + 0.5) / size, (row + 0.5) / size];
       sheet[at] = toneAt(u, v) * 255;
       sheet[at + 1] = edgeAt(u, v) * 255;
-      at += WEAVES.channels;
+      at += channels;
     }
   }
 }
