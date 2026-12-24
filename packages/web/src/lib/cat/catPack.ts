@@ -1,7 +1,6 @@
 import { toColumns, toRows } from "../columns.ts";
 import type { PackedFigure } from "../people/form.ts";
 
-export const CAT_PACK = "models/cat.bin";
 export interface CatForms {
   readonly near: PackedFigure;
   readonly far: PackedFigure;

@@ -20,16 +20,11 @@ export const MURALS = { size: 512, layers: 4, channels: 4 } as const;
 export const TEXTURE_NAMES = ["wood", "endGrain", "linen", "knit", "felt", "leather", "wicker", "terrazzo", "stone"] as const;
 export type Texture = (typeof TEXTURE_NAMES)[number];
 export const TEXTURES = { size: 256, layers: TEXTURE_NAMES.length, channels: 1 } as const;
-export const TEXTURE_PACK = "models/textures.bin";
 export const SHEETS = { weaves: WEAVES, pictures: PICTURES, murals: MURALS } as const;
 
 export type SheetName = keyof typeof SHEETS;
 export const SHEET_NAMES = Object.keys(SHEETS) as SheetName[];
 export type Painted = Readonly<Record<SheetName, Uint8ClampedArray<ArrayBuffer>>>;
-
-export function packOf(name: SheetName): string {
-  return `models/${name}.bin`;
-}
 
 export class Ink {
   red = 0;
