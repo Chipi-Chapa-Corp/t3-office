@@ -4,9 +4,10 @@ import type { Vec } from "../../../world/sculptor.ts";
 import type { Piece } from "../../venue.ts";
 import { ease, FLASK_AT, MORTAR_AT, raised } from "../placing.ts";
 import { MIDNIGHT } from "../secret.ts";
+import { blowBubble, blowFlask } from "../glassware.ts";
 import { FLASK } from "../sizes.ts";
 import { chirp, fallAsleep, firstEver, pourPowder } from "../sounds.ts";
-import { backdrop, CANDLE_TOP, CANDLES, LAMP_GLOW, pieces, WALLS } from "./furnishing.ts";
+import { backdrop, CANDLE_TOP, CANDLES, LAMP_GLOW, pieces, SMALL_FLASK, WALLS } from "./furnishing.ts";
 import { big, GROWN, grown, stand } from "./growth.ts";
 import { VOICES } from "./score.ts";
 import { BOWL, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET, CRICKET_HOME, FLOORS, HOME, intoHome, isHome, MIRROR, MORTAR_FOOT, START, THIMBLE, throughTheWindow } from "./sizes.ts";
@@ -23,6 +24,7 @@ const RETRY = 6;
 const TIPPED = 1.75;
 const PESTLE = { reach: 1.5, lean: 0.36, up: 1.7 } as const;
 const HUSHED = 0.001;
+const FILM = { radius: 1.32, up: 1.2 } as const;
 const RESTARTS_AFTER = 1200;
 const NEIGHBOURHOOD = 9;
 const FLASK_OF_HOME = intoHome(grown(raised(FLASK_AT, 0.3)));
@@ -69,6 +71,7 @@ class NightCounter {
   readonly #askedAt = new Map<string, number>();
   readonly #cast = new Set<string>();
   readonly #stance: Stance | null;
+  readonly #bubble = blowBubble(FILM.radius);
   #before: Waking | null = null;
   #stillFor = 0;
   #chirpedAt = 0;
@@ -78,6 +81,7 @@ class NightCounter {
 
   constructor(live: LiveElsewhere) {
     this.#live = live;
+    for (const glass of [blowFlask(grown(FLASK_AT), GROWN), blowFlask(SMALL_FLASK), this.#bubble]) live.hang(glass);
     const [x, y, z, rotY] = live.brief.split(" ").map(Number);
     this.#stance = live.brief === "" ? null : { x: x!, y: y!, z: z!, rotY: rotY! };
   }
@@ -219,6 +223,10 @@ class NightCounter {
     const { move, lay } = this.#live;
     lay("bubble", awake === null ? null : BUBBLE_FLOOR);
     const grownBy = awake === null ? HUSHED : ease(Math.min(1, (clock - awake) / 2));
+    const { root } = this.#bubble;
+    root.visible = awake !== null;
+    root.position.set(...raised(BUBBLE_FOOT, bubbleUp(clock) - 0.2 + FILM.up * grownBy));
+    root.scale.setScalar(grownBy);
     move("bubble", { asset: "great_bubble", at: raised(BUBBLE_FOOT, bubbleUp(clock) - 0.2), turn: clock * 0.4, scale: [grownBy, grownBy * (1 + Math.sin(clock * 3) * 0.03), grownBy] });
   }
 

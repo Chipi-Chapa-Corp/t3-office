@@ -26,7 +26,7 @@ function shelfOf(at: Vec, turn: number, seed: number): Piece[] {
     big("jar_shelf", at, { turn }),
     ...SHELF.rows.flatMap((up, row) => Array.from({ length: SHELF.jars }, (_, i): Piece => {
       const along = ((i + 0.5) / SHELF.jars - 0.5) * (SHELF.w - 0.12);
-      return big("shelf_jar", [at[0] + Math.cos(turn) * along, up, at[2] - Math.sin(turn) * along], { turn: turn + ((i * 7 + row * 3 + seed) % 5) * 0.1, tint: SHELF_TONES[(i * 2 + row * 3 + seed) % SHELF_TONES.length]! });
+      return big((i + row + seed) % 3 ? "shelf_jar" : "shelf_bottle", [at[0] + Math.cos(turn) * along, up, at[2] - Math.sin(turn) * along], { turn: turn + ((i * 7 + row * 3 + seed) % 5) * 0.1, tint: SHELF_TONES[(i * 2 + row * 3 + seed) % SHELF_TONES.length]! });
     })),
   ];
 }
@@ -35,7 +35,7 @@ const inHome = (angle: number, reach: number, turn: number): Pick<Piece, "at" | 
 const small = (asset: string, [across, up, out]: Vec, rest: Pick<Piece, "turn" | "tint"> = {}): Piece => ({ asset, at: [across, HOME.up + up, out - RING.out], ...rest });
 
 const theCounter = (put: typeof big, paint: number): Piece[] => [
-  ...Array.from({ length: RING.segments }, (_, i) => put("counter_segment", [0, 0, RING.out], { turn: (i / RING.segments) * Math.PI * 2, tint: paint })),
+  ...Array.from({ length: RING.segments }, (_, i) => put(i % 2 ? "counter_corner" : "counter_segment", [0, 0, RING.out], { turn: (i / RING.segments) * Math.PI * 2, tint: paint })),
   put("glass_coil", [0, 0, RING.out]),
   put("flask_stand", FLASK_AT, { turn: FLASK.angle }),
   ...INGREDIENTS.map(({ color }, jar) => put("counter_jar", onCounter(jarAngle(jar)), { turn: jarAngle(jar), tint: color })),
@@ -47,6 +47,7 @@ export function pieces(paint: number): Piece[] {
     ...theCounter(small, paint),
     small("still_kettle", [0, KETTLE.up, RING.out]),
     small("marble_mortar", MORTAR_AT),
+    ...INGREDIENTS.map((_, jar) => small(`jar_label_${jar}`, onCounter(jarAngle(jar)), { turn: jarAngle(jar) })),
     small("flask_liquid", raised(FLASK_AT, FLASK.foot), { tint: MIDNIGHT }),
     { asset: "matchbox_bed", ...inHome(1.35, 3.15, 1.35) },
     { asset: "spool_table", ...inHome(2.8, 3.3, 2.8) },
@@ -64,9 +65,8 @@ export function backdrop(paint: number): Piece[] {
     lay("ruler_ramp", [RAMP_WAY[0], RAMP_WAY[1]], RAMP_TURN, pitchOf([RAMP_WAY[0], RAMP_WAY[1]])),
     lay("match_ramp", [RAMP_WAY[1], RAMP_WAY[2]], RAMP_TURN, pitchOf([RAMP_WAY[1], RAMP_WAY[2]])),
     lay("clamp", LANDING, LANDING_TURN, 0),
-    { asset: "marble_veins", at: [0, 0, 0] },
     ...CANDLES.map((at): Piece => ({ asset: "candle_end", at })),
-    ...INGREDIENTS.flatMap((_, jar) => [0, Math.PI].map((turn) => big(`label_${jar}`, onCounter(jarAngle(jar)), { turn: jarAngle(jar) + turn }))),
+    ...INGREDIENTS.flatMap((_, jar) => [0, Math.PI].map((turn) => big(`jar_label_${jar}`, onCounter(jarAngle(jar)), { turn: jarAngle(jar) + turn }))),
     { asset: "chalk_back", at: [0, 0, 18.9] },
     { asset: "chalk_still", at: [CRICKET_HOME[0] * 0.86, 0, CRICKET_HOME[2] * 0.86], turn: Math.atan2(-CRICKET_HOME[0], -CRICKET_HOME[2]) + Math.PI },
     { asset: "chalk_round", at: [RAMP_WAY[0][0] + 3.2, 0, RAMP_WAY[0][2] - 2.2], turn: MORTAR.angle },
@@ -84,6 +84,7 @@ const beside = ([across, , out]: Vec, by: number): Vec => {
   const [angle, reach] = [Math.atan2(across, out) + by, Math.hypot(across, out)];
   return [Math.sin(angle) * reach, 0, Math.cos(angle) * reach];
 };
+export const SMALL_FLASK: Vec = [FLASK_AT[0], HOME.up + FLASK_AT[1], FLASK_AT[2] - RING.out];
 export const CANDLES = [beside(CRICKET_HOME, 0.07), beside(THIMBLE, -0.08)] as const;
 export const CANDLE_TOP = 1.75;
 

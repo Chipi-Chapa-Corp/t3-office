@@ -3,6 +3,7 @@ import * as THREE from "three";
 import type { Guest, LiveRoom, Moment, Piece, Traveller } from "../venue.ts";
 import { GROWN, shrunk, stand } from "./night_counter/growth.ts";
 import { bendDrinker, drawDose, Footprints, type Print, soundsBetween } from "./effects.ts";
+import { blowFlask } from "./glassware.ts";
 import { BREWS, cupFor, type Dose, doseOf, GRINDS, INGREDIENTS, isFound, mixtureIn, MIXTURES, NEEDED, phaseOf, readMortar, SECRET, SIPS, titleOf, withFound, writeMortar } from "./mixtures.ts";
 import { ease, FLASK_AT, hideAway, jarAngle, MORTAR_AT, placeMixture, placePhial, raised } from "./placing.ts";
 import { GLOBES, isSecret, NIGHT_COUNTER, shineOf } from "./secret.ts";
@@ -37,6 +38,7 @@ export class Mixing {
 
   constructor(room: LiveRoom) {
     this.#room = room;
+    room.hang(blowFlask());
   }
 
   get #copy(): string {

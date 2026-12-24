@@ -40,14 +40,6 @@ function placePestle(grinds: number, since: number): Piece {
   return { asset: "stone_pestle", at, turn, pitch: isTurning ? 0.34 : 0.42 };
 }
 
-function placeLiquid(level: number, tint: number): Record<"liquid" | "glass", Piece> {
-  const foot = raised(FLASK_AT, FLASK.foot);
-  return {
-    liquid: { asset: "flask_liquid", at: foot, scale: [1, level, 1], tint },
-    glass: { asset: "flask_glass", at: raised(foot, level * FLASK.tall), scale: [1, 1 - level, 1] },
-  };
-}
-
 export function placeMixture(note: Bench | null, clock: number): Record<string, Piece> {
   const mortar = readMortar(note);
   const since = note ? Math.max(0, clock - note.at / 1000) : Infinity;
@@ -59,10 +51,13 @@ export function placeMixture(note: Bench | null, clock: number): Record<string, 
   const brewed = phase === "brewing" ? since / BREWS : 1;
   const heap = isMixing ? jars.length / NEEDED : phase === "brewing" ? 1 - brewed : 0;
   return {
-    ...Object.fromEntries(INGREDIENTS.map((_, jar) => [`jar${jar}`, placeJar(jar, jar === last ? since : Infinity)])),
+    ...Object.fromEntries(INGREDIENTS.flatMap((_, jar) => {
+      const placed = placeJar(jar, jar === last ? since : Infinity);
+      return [[`jar${jar}`, placed], [`label${jar}`, { ...placed, asset: `jar_label_${jar}` }]];
+    })),
     pestle: placePestle(isMixing || phase === "brewing" ? grinds : 0, since),
     powder: { asset: "mortar_powder", at: raised(MORTAR_AT, 0.105), scale: heap > 0 ? [0.75 + heap * 0.3, 0.3 + heap, 0.75 + heap * 0.3] : GONE, tint },
-    ...placeLiquid(isMixing ? 0 : (sips / SIPS) * ease(brewed), isSecret ? MIDNIGHT : tint),
+    liquid: { asset: "flask_liquid", at: raised(FLASK_AT, FLASK.foot), scale: [1, isMixing ? 0 : (sips / SIPS) * ease(brewed), 1], tint: isSecret ? MIDNIGHT : tint },
     ...Object.fromEntries(Array.from({ length: DROPS }, (_, i) => {
       const share = phase === "brewing" ? (since - i * 0.42) / 2.1 : -1;
       return [`drop${i}`, share > 0 && share < 1 ? { asset: "coil_drop", at: coilAt(isSecret ? 1 - share : share), tint: isSecret ? MIDNIGHT : tint } : hideAway("coil_drop")];
