@@ -688,10 +688,16 @@ export const LaunchTimingsSchema = z.object({
       connected: z.number().int(),
       joined: z.number().int(),
       models: z.number().int(),
+      graphics: z.number().int(),
+      world: z.number().int(),
+      shaders: z.number().int(),
       firstFrame: z.number().int(),
       playable: z.number().int(),
     })
     .partial(),
+  longFrames: z
+    .array(z.object({ at: z.number().int(), ms: z.number().int(), scripts: z.array(z.string().max(120)).max(3) }))
+    .max(20),
 });
 export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
 
