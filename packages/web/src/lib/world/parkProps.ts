@@ -152,7 +152,12 @@ function bookBox(): Carver {
 function birdBath(): Carver {
   const a = new Carver(78, 0.5);
   a.lathe([[0.3, 0], [0.3, 0.06], [0.2, 0.12], [0.1, 0.22], [0.085, 0.55], [0.13, 0.68], [0.42, 0.78], [0.47, 0.86], [0.43, 0.87], [0.36, 0.82], [0, 0.8]], [0, 0, 0], stone, 18, { smooth: 50 });
-  a.cylinder(0.4, 0.01, [0, 0, 0.835], 0x7cc6dd, 0, 18);
+  return a;
+}
+
+function birdBathWater(): Carver {
+  const a = new Carver(1032, 0);
+  a.cylinder(0.4, 0.01, [0, 0, -0.005], 0x7cc6dd, 0, 18);
   return a;
 }
 
@@ -163,6 +168,13 @@ function birdHouse(): Carver {
   for (const s of SIDES) a.box([0.2, 0.36, 0.025], [s * 0.085, 0, 2.47], walnut, 0.005, { turn: [0, s * 0.72, 0] });
   a.cylinder(0.045, 0.012, [0, -0.128, 2.28], ink, 0, 10, { turn: [Math.PI / 2, 0, 0] });
   a.tube([[0, -0.12, 2.17], [0, -0.22, 2.17]], 0.012, oak, 5);
+  a.box([0.3, 0.16, 0.02], [0, -0.21, 2.1], walnut, 0.004);
+  return a;
+}
+
+function birdHouseSeeds(): Carver {
+  const a = new Carver(1033, 0.1);
+  for (let i = 0; i < 16; i += 1) a.ball(0.011, [Math.cos(i * 2.4) * 0.018 * Math.sqrt(i), Math.sin(i * 2.4) * 0.012 * Math.sqrt(i), (i % 3) * 0.004], [warm, oak, ink][i % 3]!, 1, { stretch: [1, 0.7, 0.6] });
   return a;
 }
 
@@ -176,8 +188,25 @@ function beeHive(): Carver {
     for (const s of SIDES) a.box([0.02, 0.14, 0.035], [s * 0.265, 0, z + h * 0.62], oak);
   }
   a.box([0.34, 0.03, 0.045], [0, -0.25, 0.33], ink);
-  a.box([0.6, 0.58, 0.07], [0, 0, 1.11], stone, 0.012);
-  a.good("brick", () => a.box([0.2, 0.12, 0.09], [0.05, 0.05, 1.19], brick, 0.012, { turn: [0, 0, 0.3] }), [0, 0, 0.3]);
+  a.box([0.46, 0.44, 0.004], [0, 0, 1.066], ink);
+  for (let i = 0; i < 6; i += 1) a.box([0.026, 0.44, 0.008], [(i - 2.5) * 0.076, 0, 1.068], i % 2 ? oak : amber);
+  a.good("brick", () => a.box([0.2, 0.12, 0.09], [0.44, -0.12, 0.045], brick, 0.012, { turn: [0, 0, 0.3] }), [0, 0, 0.3]);
+  return a;
+}
+
+function beeHiveLid(): Carver {
+  const a = new Carver(1034, 0.5);
+  a.box([0.6, 0.58, 0.07], [0, 0, 0], stone, 0.012);
+  return a;
+}
+
+function bees(): Carver {
+  const a = new Carver(1035, 0);
+  for (let i = 0; i < 9; i += 1) {
+    const [x, y, z] = [Math.cos(i * 2.4) * (0.05 + i * 0.016), Math.sin(i * 2.4) * (0.05 + i * 0.016), ((i * 5) % 9) * 0.024 - 0.1];
+    a.ball(0.013, [x, y, z], i % 2 ? amber : lemon, 1, { stretch: [1, 1.5, 1] });
+    a.box([0.034, 0.012, 0.003], [x, y, z + 0.012], white);
+  }
   return a;
 }
 
@@ -192,8 +221,13 @@ function compostBin(): Carver {
     a.box([1.06, 0.03, 0.12], [0, 0.47, z], oak, 0.008);
     if (i < 4) a.box([1.06, 0.03, 0.12], [0, -0.47, z], oak, 0.008);
   }
-  a.ball(0.46, [0, 0, 0.44], 0x5b4031, 2, { stretch: [1.02, 0.94, 0.75], rough: 0.12 });
-  for (let i = 0; i < 9; i += 1) a.leaf(0.2, 0.1, [Math.cos(i * 2.4) * 0.25, Math.sin(i * 2.4) * 0.22, 0.74], [0.2, 0, i * 1.7], [leaf, amber, brick][i % 3]!, 0x6b7f3a, 0);
+  return a;
+}
+
+function compostHeap(): Carver {
+  const a = new Carver(1036, 0.5);
+  a.ball(0.45, [0, 0, 0], 0x5b4031, 2, { stretch: [1, 0.96, 0.76], rough: 0.12 });
+  for (let i = 0; i < 9; i += 1) a.leaf(0.2, 0.1, [Math.cos(i * 2.4) * 0.25, Math.sin(i * 2.4) * 0.22, 0.3], [0.2, 0, i * 1.7], [leaf, amber, brick][i % 3]!, 0x6b7f3a, 0);
   return a;
 }
 
@@ -331,9 +365,14 @@ export const PARK_PROPS = {
   deck_chair: deckChair,
   book_box: bookBox,
   bird_bath: birdBath,
+  "bird_bath#water": birdBathWater,
   bird_house: birdHouse,
+  "bird_house#seeds": birdHouseSeeds,
   bee_hive: beeHive,
+  "bee_hive#lid": beeHiveLid,
+  "bee_hive#bees": bees,
   compost_bin: compostBin,
+  "compost_bin#heap": compostHeap,
   tool_rack: toolRack,
   wheelbarrow,
   sitting_steps: sittingSteps,

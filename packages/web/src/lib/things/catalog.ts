@@ -18,6 +18,7 @@ import { carveCoin, coin } from "./kinds/coin.ts";
 import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
+import { carveHoneycomb, honeycomb } from "./kinds/honeycomb.ts";
 import { carveInstantCamera, instantCamera } from "./kinds/instantCamera.ts";
 import { carveKite, kite } from "./kinds/kite.ts";
 import { carvePage, page } from "./kinds/page.ts";
@@ -63,6 +64,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   coin,
   flower,
   frisbee,
+  honeycomb,
   instant_camera: instantCamera,
   jack,
   kite,
@@ -111,6 +113,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveFlower(),
   ...carveFrisbee(),
   ...carveGuitars(),
+  ...carveHoneycomb(),
   ...carveInstantCamera(),
   ...carveKite(),
   ...carveNet(),
