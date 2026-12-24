@@ -44,7 +44,7 @@ interface TextureShape {
 declare global {
   interface Window {
     sceneLab: SceneLab;
-    mainScene: { matrices(): number[][]; frame(index: number, path: CameraPath): void; reset(): void; capture(): Uint8Array; isReady(): boolean; agents(): string };
+    mainScene: { simulate(count: number, path: CameraPath): number; matrices(): number[][]; frame(index: number, path: CameraPath): void; reset(): void; capture(): Uint8Array; isReady(): boolean; agents(): string };
   }
 }
 
@@ -126,11 +126,10 @@ function placeCamera(index: number, path: CameraPath): void {
   cameraView.update(camera);
 }
 
-function frame(index: number, path: CameraPath): void {
+function moveAgents(index: number): void {
   const lab = window.sceneLab;
   const world = lab.world();
   const time = index * FRAME_SECONDS;
-  placeCamera(index, path);
   for (const rig of world.agentRigs) {
     if (rig.offline || !rig.worker || !lab.cameraView.seesActorAt(rig.worldX, rig.worldZ)) continue;
     const activity = activityOf(rig);
@@ -151,6 +150,20 @@ function frame(index: number, path: CameraPath): void {
     if (rig.chair) rig.chair.updateMatrixWorld();
   }
   world.flushDynamicInstances();
+}
+
+function simulate(count: number, path: CameraPath): number {
+  frame(1, path);
+  for (let index = 0; index < 200; index += 1) moveAgents(index);
+  const started = performance.now();
+  for (let index = 0; index < count; index += 1) moveAgents(200 + index);
+  return (performance.now() - started) / count;
+}
+
+function frame(index: number, path: CameraPath): void {
+  const lab = window.sceneLab;
+  placeCamera(index, path);
+  moveAgents(index);
   lab.renderer.shadowMap.needsUpdate = true;
   lab.renderGraph.update(lab.camera);
   lab.atmosphere.render();
@@ -697,6 +710,7 @@ window.mainScene = {
       ...((batch as unknown as { readonly _matricesTexture: Three.DataTexture })._matricesTexture.image.data as Float32Array),
     ]),
   frame,
+  simulate,
   reset,
   capture,
   isReady: () => window.sceneLab?.hasShownScene() ?? false,

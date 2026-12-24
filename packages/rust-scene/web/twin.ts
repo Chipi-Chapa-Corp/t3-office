@@ -166,15 +166,19 @@ export class TwinScene {
 
   frame(index: number, eyeX: number, eyeY: number, eyeZ: number, x: number, z: number, fogNear: number, fogFar: number): void {
     this.#aim(eyeX, eyeY, eyeZ, x, z, fogNear, fogFar);
-    const time = index * FRAME_SECONDS;
-    const { planes } = this.#views[SCENE];
+    this.simulate(index);
     const batches = this.#batches;
-    for (let i = 0; i < this.#agents.length; i += 1) {
-      const agent = this.#agents[i]!;
-      if (agent.isSeen(planes)) agent.step(FRAME_SECONDS, time, batches);
-    }
     for (let i = 0; i < batches.length; i += 1) batches[i]!.upload(this.#device);
     for (let i = 0; i < this.#commands.length; i += 1) this.#run(this.#commands[i]!);
+  }
+
+  simulate(index: number): void {
+    const time = index * FRAME_SECONDS;
+    const { planes } = this.#views[SCENE];
+    for (let i = 0; i < this.#agents.length; i += 1) {
+      const agent = this.#agents[i]!;
+      if (agent.isSeen(planes)) agent.step(FRAME_SECONDS, time, this.#batches);
+    }
   }
 
   #aim(eyeX: number, eyeY: number, eyeZ: number, x: number, z: number, fogNear: number, fogFar: number): void {

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { Group, Object3D } from "../../web/node_modules/three/build/three.module.js";
+import { Group, Object3D } from "three";
 import { createDeskWorker } from "../../web/src/lib/deskWorker3d.ts";
 import { ACTIVITIES } from "./format.ts";
 import { Vec, type Quat } from "./twinVector.ts";

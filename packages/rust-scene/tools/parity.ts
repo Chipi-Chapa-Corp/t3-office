@@ -8,7 +8,7 @@ await Promise.all(
   (["twin", "rust"] as const).map(async (engine) => {
     await Promise.all(Object.entries(VIEWS).map(async ([name, { world, path }]) => {
       const page = await openPage(browser);
-      await page.goto(`http://127.0.0.1:${server.port}/?engine=${engine}&world=${world}&bench`);
+      await page.goto(`http://127.0.0.1:${server.port}/?engine=${engine}&world=${world}&bench&parity`);
       await page.waitForFunction(() => window.player !== undefined);
       let from = 1;
       for (const until of PARITY_FRAMES) {

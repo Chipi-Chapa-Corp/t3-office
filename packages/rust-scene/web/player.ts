@@ -6,6 +6,7 @@ import { TwinScene } from "./twin.ts";
 interface Engine {
   isCompiled(): boolean;
   findUniforms(): void;
+  simulate(index: number): void;
   frame(index: number, eyeX: number, eyeY: number, eyeZ: number, x: number, z: number, fogNear: number, fogFar: number): void;
 }
 
@@ -15,6 +16,7 @@ declare global {
       readonly startup: Record<string, number>;
       frame(index: number, path: CameraPath): void;
       run(first: number, count: number, path: CameraPath): ReturnType<typeof measureFrames>;
+      simulate(count: number, path: CameraPath): number;
       snapshot(): string;
     };
   }
@@ -50,7 +52,7 @@ const frame = (index: number, path: CameraPath) => {
 const gl = canvas.getContext("webgl2")!;
 
 if (query.has("bench")) {
-  frame(0, { x: 20.8, z: 83, zoom: 1, swing: 0 });
+  if (!query.has("parity")) frame(0, { x: 20.8, z: 83, zoom: 1, swing: 0 });
   const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
   gl.flush();
   await new Promise<void>((resolve) => {
@@ -62,6 +64,13 @@ if (query.has("bench")) {
     startup,
     frame,
     run: (first, count, path) => measureFrames(gl, first, count, (index) => frame(index, path)),
+    simulate: (count, path) => {
+      frame(1, path);
+      for (let index = 0; index < 600; index += 1) engine.simulate(index);
+      const started = performance.now();
+      for (let index = 0; index < count; index += 1) engine.simulate(600 + index);
+      return (performance.now() - started) / count;
+    },
     snapshot: () => canvas.toDataURL("image/png"),
   };
 } else {

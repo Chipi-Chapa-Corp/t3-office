@@ -124,6 +124,23 @@ async function countCalls({ page, engine }: Runner, path: CameraPath) {
 
 const server = await serve();
 const results: Record<string, unknown>[] = [];
+
+function report(): void {
+  saveFile(`${root}results/${label}.json`, Buffer.from(JSON.stringify(results, null, 1)));
+
+  const keys = ["p50", "p95", "gpu", "instructions", "gpuProcessInstructions", "calls", "draws", "uniforms", "uploadedBytes", "memoryMb", "rendererPssMb"];
+  for (const view of new Set(results.map((row) => row.view))) {
+    for (const engine of ENGINES) {
+      const rows = results.filter((row) => row.view === view && row.engine === engine);
+      const cells = keys.flatMap((key) => {
+        const values = rows.flatMap((row) => (key in row ? [row[key] as number] : []));
+        return values.length === 0 ? [] : [`${key} ${quantile(values, 0.5).toFixed(3)}`];
+      });
+      console.log(String(view).padEnd(15), engine.padEnd(5), cells.join(" | "));
+    }
+  }
+}
+
 for (const world of ["live", "crowd"] as const) {
   const wanted = views.filter((name) => VIEWS[name].world === world);
   if (wanted.length === 0) continue;
@@ -148,9 +165,11 @@ for (const world of ["live", "crowd"] as const) {
           instructions: renderer / FRAMES / 1e6,
           gpuProcessInstructions: gpuProcess / FRAMES / 1e6,
         });
+        saveFile(`${root}results/${label}.json`, Buffer.from(JSON.stringify(results, null, 1)));
       }
     }
     for (const runner of runners) results.push({ view: name, engine: runner.engine, ...(await countCalls(runner, path)) });
+    saveFile(`${root}results/${label}.json`, Buffer.from(JSON.stringify(results, null, 1)));
   }
   for (const { engine, page, rendererProcess } of runners) {
     const memory = await page.evaluate(async () => {
@@ -162,17 +181,5 @@ for (const world of ["live", "crowd"] as const) {
   }
   await Promise.all(runners.map(({ browser }) => browser.close()));
 }
-saveFile(`${root}results/${label}.json`, Buffer.from(JSON.stringify(results, null, 1)));
-
-const keys = ["p50", "p95", "gpu", "instructions", "gpuProcessInstructions", "calls", "draws", "uniforms", "uploadedBytes", "memoryMb", "rendererPssMb"];
-for (const view of new Set(results.map((row) => row.view))) {
-  for (const engine of ENGINES) {
-    const rows = results.filter((row) => row.view === view && row.engine === engine);
-    const cells = keys.flatMap((key) => {
-      const values = rows.flatMap((row) => (key in row ? [row[key] as number] : []));
-      return values.length === 0 ? [] : [`${key} ${quantile(values, 0.5).toFixed(3)}`];
-    });
-    console.log(String(view).padEnd(15), engine.padEnd(5), cells.join(" | "));
-  }
-}
+report();
 process.exit(0);

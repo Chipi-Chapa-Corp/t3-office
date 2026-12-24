@@ -209,15 +209,19 @@ impl Scene {
         self.device.find_uniforms()
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn frame(&mut self, index: u32, eye_x: f64, eye_y: f64, eye_z: f64, x: f64, z: f64, fog_near: f64, fog_far: f64) {
-        self.aim([eye_x, eye_y, eye_z, x, 0.0, z, fog_near, fog_far]);
+    pub fn simulate(&mut self, index: u32) {
         let time = index as f64 * FRAME_SECONDS;
         for agent in &mut self.agents {
             if agent.is_seen(&self.views[SCENE].planes) {
                 agent.step(FRAME_SECONDS, time, &mut self.device, &mut self.batches);
             }
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(&mut self, index: u32, eye_x: f64, eye_y: f64, eye_z: f64, x: f64, z: f64, fog_near: f64, fog_far: f64) {
+        self.aim([eye_x, eye_y, eye_z, x, 0.0, z, fog_near, fog_far]);
+        self.simulate(index);
         for batch in &mut self.batches {
             batch.upload(&mut self.device);
         }

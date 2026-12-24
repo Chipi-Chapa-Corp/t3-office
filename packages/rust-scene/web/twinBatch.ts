@@ -50,6 +50,8 @@ export class Batch {
   readonly #centers: Float32Array;
   readonly #rank: Uint32Array;
   readonly #spheres: Float32Array;
+  readonly #order: number[] = [];
+  readonly #distances: Float64Array;
   readonly #moved = new Dirty();
   readonly #painted = new Dirty();
   readonly #matrixData: Float32Array;
@@ -80,6 +82,7 @@ export class Batch {
     this.#centers = Float32Array.from(shown.flatMap(({ center }) => [...center]));
     this.#rank = new Uint32Array(all.reduce((highest, { slot }) => Math.max(highest, slot), 0) + 1);
     this.#spheres = new Float32Array(this.#length * 4);
+    this.#distances = new Float64Array(this.#length);
     this.starts = new Int32Array(this.#length);
     this.counts = new Int32Array(this.#length);
     const floats = (texture: number) => (texture < 0 ? new Float32Array() : (device.textures[texture]!.data as Float32Array));
@@ -140,11 +143,16 @@ export class Batch {
     const slots = this.#slots.slice();
     const firsts = this.#firsts.slice();
     const lengths = this.#lengths.slice();
-    const distances = Float32Array.from(
-      { length: this.#length },
-      (_, rank) => (spheres[rank * 4]! - x) ** 2 + (spheres[rank * 4 + 1]! - y) ** 2 + (spheres[rank * 4 + 2]! - z) ** 2,
-    );
-    const order = Uint32Array.from(distances.keys()).sort((a, b) => distances[a]! - distances[b]!);
+    const distances = this.#distances;
+    const order = this.#order;
+    for (let rank = 0; rank < this.#length; rank += 1) {
+      const dx = spheres[rank * 4]! - x;
+      const dy = spheres[rank * 4 + 1]! - y;
+      const dz = spheres[rank * 4 + 2]! - z;
+      distances[rank] = dx * dx + dy * dy + dz * dz;
+      order[rank] = rank;
+    }
+    order.sort((a, b) => distances[a]! - distances[b]!);
     for (let rank = 0; rank < order.length; rank += 1) {
       const from = order[rank]!;
       this.#slots[rank] = slots[from]!;

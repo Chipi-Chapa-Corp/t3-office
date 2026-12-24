@@ -260,6 +260,9 @@ importers:
       esbuild:
         specifier: ^0.25.12
         version: 0.25.12
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
 
   packages/server:
     dependencies:

@@ -44,6 +44,7 @@ export async function openPage(browser: Browser): Promise<Page> {
     if (message.type() !== "warning") console.log(`[page] ${message.text()}`);
   });
   page.setDefaultTimeout(60_000);
+  await page.addInitScript("globalThis.__name = (target) => target;");
   await page.route("**/*", async (route) => {
     if (route.request().resourceType() !== "document") return route.continue();
     const response = await route.fetch();
@@ -55,8 +56,7 @@ export async function openPage(browser: Browser): Promise<Page> {
 export async function openMain(browser: Browser, world: keyof typeof PERF_WORLDS) {
   const office = await startPerfOffice(PERF_WORLDS[world]);
   const page = await openPage(browser);
-  await page.clock.setFixedTime(new Date(240_000 * 7_430_000));
-  await page.addInitScript(`globalThis.__name = (target) => target; localStorage.setItem("t3-office:display-name", "Sandbox");
+  await page.addInitScript(`localStorage.setItem("t3-office:display-name", "Sandbox");
     let noise = 12345; Math.random = () => { noise = (Math.imul(noise, 1103515245) + 12345) >>> 0; return noise / 2 ** 32; };`);
   await page.addInitScript(bundle("capture.ts"));
   await page.goto(`http://127.0.0.1:${office.port}/`);

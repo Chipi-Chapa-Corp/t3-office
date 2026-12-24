@@ -26,7 +26,7 @@ for (let round = 0; round < rounds; round += 1) {
     const readThread = await trackThread(await page.context().newCDPSession(page));
     if (engine === "main") {
       await page.addInitScript(() => {
-        Object.assign(globalThis, { mainScene: {}, __name: (target: unknown) => target });
+        Object.assign(globalThis, { mainScene: {} });
         localStorage.setItem("t3-office:display-name", "Sandbox");
         const poll = () => {
           if (!window.sceneLab?.hasShownScene()) return void setTimeout(poll, 2);
