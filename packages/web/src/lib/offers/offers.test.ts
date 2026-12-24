@@ -95,7 +95,8 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       seatOf: () => (has("barber") ? seat : null),
       noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
       plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
-      shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } },
+      shops: { venues: { hintInSeat: () => null, deedNear: () => null } },
+      open: { shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } } },
     },
     motors: has("spring") ? { keyholeNear: () => ({ motor: { keyhole: { x: 0, y: 0, z: 0 } }, spring: { hasKey: true, isFull: false } }), lockedNear: () => null, crank: does("wound it up") } : null,
     stage: {
