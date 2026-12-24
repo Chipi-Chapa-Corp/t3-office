@@ -1,14 +1,14 @@
 import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
-import { SIGNS } from "./cityPlan.ts";
+import { BOARDS } from "./cityPlan.ts";
 import { cutawayUniforms } from "./cutaway.ts";
 import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
-import { MASONRY_UNIT, type PackedMasonry, type PackedOutline, UNPACK_PLAN, UNPACK_WALL } from "./masonry.ts";
+import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
+import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
 import { windUniforms } from "./wind.ts";
 
-const FINE_REACH = 62;
 const SIGN_HEIGHT = 64;
 const SIGN_WIDTH = 512;
 const DIGIT_WIDTH = SIGN_WIDTH / 10;
@@ -16,21 +16,21 @@ const DIGIT_WIDTH = SIGN_WIDTH / 10;
 function paintSigns(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = SIGN_WIDTH;
-  canvas.height = SIGN_HEIGHT * (SIGNS.length + 1);
+  canvas.height = SIGN_HEIGHT * (BOARDS.length + 1);
   const context = canvas.getContext("2d")!;
   context.fillStyle = "#000";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = "#fff";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  SIGNS.forEach((sign, row) => {
+  BOARDS.forEach((board, row) => {
     context.font = `800 ${SIGN_HEIGHT * 0.72}px Georgia, "Times New Roman", serif`;
     context.letterSpacing = "10px";
-    context.fillText(sign, SIGN_WIDTH / 2, SIGN_HEIGHT * (row + 0.54), SIGN_WIDTH * 0.86);
+    context.fillText(board, SIGN_WIDTH / 2, SIGN_HEIGHT * (row + 0.54), SIGN_WIDTH * 0.86);
   });
   context.font = `800 ${SIGN_HEIGHT * 0.8}px "Helvetica Neue", Arial, sans-serif`;
   context.letterSpacing = "0px";
-  for (let digit = 0; digit < 10; digit += 1) context.fillText(String(digit), DIGIT_WIDTH * (digit + 0.5), SIGN_HEIGHT * (SIGNS.length + 0.54));
+  for (let digit = 0; digit < 10; digit += 1) context.fillText(String(digit), DIGIT_WIDTH * (digit + 0.5), SIGN_HEIGHT * (BOARDS.length + 0.54));
   const texture = new THREE.CanvasTexture(canvas);
   texture.anisotropy = 4;
   return texture;
@@ -83,7 +83,7 @@ function wrap({ position, normal, index, center, radius }: PackedOutline): THREE
   return geometry.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
-function wrapFacades({ wall, style, plan, index, coarseCount, ...outline }: PackedMasonry): THREE.Mesh {
+function wrapFacades({ wall, style, plan, index, shown, ...outline }: PackedMasonry): THREE.Mesh {
   const geometry = wrap({ ...outline, index });
   geometry.setAttribute("wall", new THREE.BufferAttribute(wall, 4));
   geometry.setAttribute("style", new THREE.BufferAttribute(style, 4));
@@ -93,7 +93,7 @@ function wrapFacades({ wall, style, plan, index, coarseCount, ...outline }: Pack
   const { center, radius } = geometry.boundingSphere!;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     const gap = mesh.localToWorld(eye.copy(center)).distanceTo(camera.position) - radius * MASONRY_UNIT;
-    geometry.setDrawRange(0, gap < FINE_REACH ? index.length : coarseCount);
+    geometry.setDrawRange(0, shown[gap < CLOSE_REACH ? 0 : gap < MIDWAY_REACH ? 1 : 2]);
   };
   return mesh;
 }

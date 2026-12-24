@@ -43,6 +43,11 @@ export const LOOK_OPTIONS = {
   headphones: ["none", "over-ear"],
   headphonesColor: [...CLOTH.slice(22), ...CLOTH.slice(0, 22)],
   pin: ["none", "star", "heart", "smile", "leaf"],
+  hat: ["none", "beanie", "cap", "bucket", "straw"],
+  hatColor: [...CLOTH.slice(15), ...CLOTH.slice(0, 15)],
+  sleeves: ["down", "rolled"],
+  cuffs: ["down", "rolled"],
+  print: ["none", "sunshine", "waves", "peaks", "mushroom", "cat", "bolt", "planet"],
 } as const;
 
 type LookOptions = typeof LOOK_OPTIONS;
@@ -106,7 +111,7 @@ export function randomLook(random: () => number): Look {
   const pick = <T>(options: readonly T[]): T => options[Math.floor(random() * options.length)]!;
   const mostly = <T>(share: number, usual: T, options: readonly T[]): T => (random() < share ? usual : pick(options));
   const { build, height, eyes, eyeShape, brows, nose, freckles, facialHair, glasses, hair, hairColor, top, topPattern, bottom, shoes } = LOOK_OPTIONS;
-  const { outer, outerColor, scarf, bag, headphones, pin } = LOOK_OPTIONS;
+  const { outer, outerColor, scarf, bag, headphones, pin, hat, sleeves, cuffs, print } = LOOK_OPTIONS;
   const harmony = pick(HARMONIES);
   const skin = pick(LOOK_OPTIONS.skin);
   const isDeep = LOOK_OPTIONS.skin.indexOf(skin) >= 5;
@@ -137,6 +142,11 @@ export function randomLook(random: () => number): Look {
     headphones: mostly(0.8, "none", headphones),
     headphonesColor: harmony.shoesColor,
     pin: mostly(0.7, "none", pin),
+    hat: mostly(0.72, "none", hat),
+    hatColor: harmony.topAccent,
+    sleeves: mostly(0.6, "down", sleeves),
+    cuffs: mostly(0.5, "down", cuffs),
+    print: mostly(0.4, "none", print),
   };
 }
 

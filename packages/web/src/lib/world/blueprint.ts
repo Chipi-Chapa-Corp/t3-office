@@ -5,7 +5,7 @@ import type { Garden } from "./gardener.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, planPlace } from "./place.ts";
-import { type Fitting, furnishShop } from "./shopFittings.ts";
+import { type Fitting, furnishShop, postOf } from "./shopFittings.ts";
 import { collideOutdoors, type OutdoorSolids } from "./solids.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
 import { type PackedSurface, SurfaceBuilder } from "./surfaceBuilder.ts";
@@ -28,14 +28,16 @@ export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Bluep
   const [ground, yard] = [new SurfaceBuilder(GROUND_ORDER), new SurfaceBuilder(GROUND_ORDER)];
   const place = planPlace(layout, footprint, ground);
   const garden = planGarden(new OfficePlan(layout), place, yard);
-  const fittings = place.shops.list.map(furnishShop);
+  const { list } = place.shops;
+  const fittings = list.map(furnishShop);
+  const posts = list.map((shop, i) => postOf(shop, fittings[i]!));
   return {
     outline: outlineOf(layout, footprint),
     city: place.plan,
     traffic: planTraffic(place.plan.streets),
     fittings,
     garden,
-    solids: collideOutdoors(place.plan, garden, place.shops.list, fittings),
+    solids: collideOutdoors(place.plan, garden, { list, fittings, posts }),
     ground: [ground.pack(), yard.pack()],
   };
 }
