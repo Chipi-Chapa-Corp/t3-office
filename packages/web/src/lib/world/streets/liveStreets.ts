@@ -148,7 +148,7 @@ export class LiveStreets {
       const since = this.#time - setOff;
       const isOver = since >= recording.seconds;
       const reading = recording.read(since);
-      const before = mover.speed;
+      const before = { at: mover.at, speed: mover.speed };
       const leads: Lead[] = [...findHazards(mover, hazards), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
       const detour = this.#detours.find(mover);
       const isClear = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers));
@@ -167,14 +167,14 @@ export class LiveStreets {
           haste: 1 + HASTE * Math.min(1, Math.max(0, lag) / HASTE_FROM),
           fastest: isOver ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
         });
-        const isOnTime = Math.abs(reading.at - mover.at) < ON_TIME.place && Math.abs(reading.speed - mover.speed) < ON_TIME.speed;
+        const isOnTime = reading.at >= before.at && Math.abs(reading.at - mover.at) < ON_TIME.place && Math.abs(reading.speed - mover.speed) < ON_TIME.speed;
         if (!isHeld && isOnTime && reading.called >= mover.called) vehicle.isLate = false;
       }
       if (!vehicle.isLate) {
         Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
         lookAround(mover, movers);
       }
-      vehicle.braking = (before - mover.speed) / dt;
+      vehicle.braking = (before.speed - mover.speed) / dt;
       vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover);
       if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) (vehicle as Driven).mover = null;
     }
