@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SURFACE_TEXELS } from "./batchMaterial.ts";
 import { DrawBatch } from "./drawBatch.ts";
 import { updateShownMatrices } from "./nodeObserver.ts";
 import { RenderGraph } from "./renderGraph.ts";
+import type { TextureUploader } from "./textureShelf.ts";
 
 const box = new THREE.BoxGeometry();
 const ball = new THREE.SphereGeometry();
@@ -27,8 +28,12 @@ function batches(): DrawBatch[] {
   return graph.scene.children.filter((child) => child instanceof DrawBatch && !child.castShadow) as DrawBatch[];
 }
 
+const copyToShelf = vi.fn((_picture: THREE.Texture, _shelf: THREE.Texture, _region: unknown, _at: THREE.Vector3) => {});
+const uploader = { initTexture() {}, copyTextureToTexture: copyToShelf } as unknown as TextureUploader;
+
 function draw(): number {
   graph.update(camera);
+  graph.uploadTextures(uploader);
   let instances = 0;
   for (const batch of batches()) {
     instances += batch._multiDrawCount;
@@ -46,25 +51,14 @@ function drawnPositions(): number[] {
   ).sort((a, b) => a - b);
 }
 
-const readPixels = vi.fn(() => ({ data: new Uint8ClampedArray(2 * 2 * 4).fill(77) }));
-
 beforeEach(() => {
-  readPixels.mockClear();
-  vi.stubGlobal("document", {
-    createElement: () => ({
-      getContext: () => ({ translate() {}, scale() {}, drawImage() {}, getImageData: readPixels }),
-    }),
-  });
+  copyToShelf.mockClear();
   source = new THREE.Scene();
   source.matrixWorldAutoUpdate = false;
   graph = new RenderGraph(source);
   camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
   camera.position.z = 20;
   camera.updateMatrixWorld();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("RenderGraph", () => {
@@ -248,7 +242,7 @@ describe("RenderGraph", () => {
       replace(before, after);
       expect(drawnPositions()).toEqual([1]);
       expect(batches().map((batch) => batch.geometry.index!.version)).toEqual(versions);
-      expect(readPixels).toHaveBeenCalledTimes(2);
+      expect(copyToShelf).toHaveBeenCalledTimes(2);
     });
 
     it("reuses the shapes and pictures of cloned meshes", () => {
@@ -259,7 +253,7 @@ describe("RenderGraph", () => {
       add(after, original.clone(), 3);
       replace(before, after);
       expect(drawnPositions()).toEqual([3]);
-      expect(readPixels).toHaveBeenCalledTimes(1);
+      expect(copyToShelf).toHaveBeenCalledTimes(1);
     });
 
     it("keeps following a mesh it took over", () => {
@@ -302,14 +296,32 @@ describe("RenderGraph", () => {
     expect(batches()[0]!.material.transparent).toBe(true);
   });
 
-  it("puts the picture of a floor decal on the shelf its batch samples", () => {
-    const map = new THREE.Texture({ width: 2, height: 2 });
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, map }));
-    decal.userData.floorDecal = true;
-    add(source, decal);
-    draw();
-    const shelf = (batches()[0]!.material as THREE.MeshBasicMaterial).map as THREE.DataArrayTexture;
-    expect([...shelf.image.data!.slice(0, 16)]).toEqual(new Array(16).fill(77));
+  it("copies every picture to its own layer of the shelf, once, and again when the shelf grows or the picture changes", () => {
+    const layers = new Map<THREE.Texture, number>();
+    copyToShelf.mockImplementation((picture, _shelf, _region, at) => void layers.set(picture, at.z));
+    const upload = () => {
+      copyToShelf.mockClear();
+      draw();
+      return copyToShelf.mock.calls.length;
+    };
+    const pictures = Array.from({ length: 9 }, () => new THREE.Texture({ width: 2, height: 2 }));
+    const pin = (map: THREE.Texture) => {
+      const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, map }));
+      decal.userData.floorDecal = true;
+      return add(source, decal);
+    };
+    const [first] = pictures.slice(0, 8).map(pin);
+    expect(upload()).toBe(8);
+    expect(upload()).toBe(0);
+    pin(pictures[8]!);
+    expect(upload()).toBe(9);
+    expect(new Set(layers.values()).size).toBe(9);
+    pictures[3]!.needsUpdate = true;
+    expect(upload()).toBe(1);
+    expect(copyToShelf.mock.calls[0]![0]).toBe(pictures[3]);
+    source.remove(first!);
+    pin(new THREE.Texture({ width: 2, height: 2 }));
+    expect(upload()).toBe(1);
   });
 
   it("leaves a static world as its owner built it", () => {

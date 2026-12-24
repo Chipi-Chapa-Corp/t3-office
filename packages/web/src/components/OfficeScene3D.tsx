@@ -7274,6 +7274,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       renderGraph.update(camera);
+      renderGraph.uploadTextures(renderer);
       const drawsFrame =
         sceneReadyReported ||
         (worldRef.current !== null &&

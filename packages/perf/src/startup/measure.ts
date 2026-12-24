@@ -140,6 +140,16 @@ async function cpuClock(page: CDPSession, browser: CDPSession): Promise<{ readon
   };
 }
 
+async function whenGpuRests(page: CDPSession, browser: CDPSession): Promise<void> {
+  let { gpu } = await cpuClock(page, browser);
+  for (let busyMs = Infinity; busyMs > 40; ) {
+    await sleep(400);
+    const now = (await cpuClock(page, browser)).gpu;
+    busyMs = now - gpu;
+    gpu = now;
+  }
+}
+
 async function launch(context: BrowserContext, discord: FakeDiscord, name: string): Promise<Launch> {
   const page = await context.newPage();
   if (process.env.DEBUG) page.on("console", (message) => console.error("console:", message.text().slice(0, 300)));
@@ -154,6 +164,7 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
   }
   await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
   const browserCdp = await context.browser()!.newBrowserCDPSession();
+  await whenGpuRests(cdp, browserCdp);
   const cpuBefore = await cpuClock(cdp, browserCdp);
   discord.transfers.length = 0;
   const clickedAt = await page.evaluate(() => {
@@ -302,7 +313,6 @@ for (let run = -1; run < Number(options.runs); run += 1) for (const { name, disc
   await context.addInitScript("globalThis.__name = (target) => target;");
   await context.addInitScript(installProbe);
   const first = await launch(context, discord, `${name}-cold-${run}`);
-  await sleep(1500);
   const second = await launch(context, discord, `${name}-warm-${run}`);
   if (run >= 0 || options.runs === "0") {
     cold.push(first);
