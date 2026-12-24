@@ -16,6 +16,8 @@ const LAMPS = [[-2.75, -1.35], [-0.75, -1.35], [2.6, -1.7], [2.5, -4.6], [-2.4, 
 const LAMPLIGHT = { color: 0xffd296, strength: 2.2, reach: 7 } as const;
 const FIRELIGHT = { at: [KILN_AT[0], 0.95, KILN_AT[2] + KILN.radius + 0.4], color: 0xff8a3a, reach: 6, strength: 5 } as const;
 const LAMP_DROP = 1;
+const PLATES = [1.1, 0.85, 1.25, 0.95, 1.15, 0.9, 1.3, 0.85, 1.1, 0.95] as const;
+const PLATE_RAIL = 2.4;
 
 const inFrontOfTheRack = ({ halfWidth }: Room) => halfWidth - RACK.depth / 2 - 0.02;
 
@@ -49,6 +51,7 @@ function furnishPieces(room: Room): Piece[] {
     { asset: "wood", at: [1.95, 0, -6.95], turn: -0.5 },
     { asset: "stool", at: [-2.55, 0, -4.3] },
     { asset: "stool", at: [1.7, 0, -3.9] },
+    ...PLATES.map((size, i): Piece => ({ asset: "plate", at: [-halfWidth + 0.55 + i * 0.72, PLATE_RAIL + (i % 2) * 0.16, back + 0.01], scale: [size, size, size], tint: GLAZES[i % GLAZES.length]!.fired })),
     ...LAMPS.map(([across, out]): Piece => ({ asset: "lamp", at: [across, height, out] })),
   ];
 }

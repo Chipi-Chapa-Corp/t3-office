@@ -1,17 +1,21 @@
 import { Carver } from "../../world/carver.ts";
-import { blend, mix, type Vec } from "../../world/sculptor.ts";
+import type { Skin } from "../../world/mesh.ts";
+import { blend, GLOW_CODE, mix, type Vec } from "../../world/sculptor.ts";
 import type { Recipes } from "../venue.ts";
 import { KILN } from "./sizes.ts";
 import { IRON, STEEL, TAU, UP } from "../../world/shopJoinery.ts";
 
 const HALF_BRICKS = 44;
-const COURSE = 0.112;
+const COURSE = 0.15;
 const BRICKS = [0x9c4a35, 0xa95a40, 0x8a4032, 0xb56c4e, 0x74382e, 0x9f5a46] as const;
 const SOOT = 0x2a1d1a;
 const MORTAR = 0xcdb79c;
 const SHOULDER = 1.42;
 const NECK = 0.4;
 const FRAME = 14;
+const LINING = [[0.98, KILN.floor], [1, 0.75], [1, 1.1], [0.9, KILN.mouth.crown + 0.02], [0.68, 1.62], [0.01, 1.86]] as const;
+const LINING_SIDES = 24;
+const MOUTH_TURN = 0.5;
 
 function girthAt(z: number): number {
   if (z < SHOULDER) return KILN.radius - 0.05 * Math.sin((z / SHOULDER) * Math.PI);
@@ -63,9 +67,18 @@ function mouth(a: Carver): void {
   a.box([half * 2 + 0.34, 0.34, 0.07], [0, front(half) + 0.02, KILN.sill - 0.03], MORTAR, 0.015);
 }
 
+function line(a: Carver, girth: number, skinAt: (z: number) => Skin): void {
+  const rows = LINING.map(([radius, z]) => Array.from({ length: LINING_SIDES + 1 }, (_, i) => around(radius * girth, (i / LINING_SIDES - 0.5) * TAU, z)));
+  a.sheet(rows, [0, 0, 1], (row, i) => {
+    const turn = ((i + 0.5) / LINING_SIDES - 0.5) * TAU;
+    const z = (LINING[row]![1] + LINING[row + 1]![1]) / 2;
+    return Math.abs(turn) < MOUTH_TURN && z < KILN.mouth.crown ? null : skinAt(z);
+  }, 60);
+}
+
 function inside(a: Carver): void {
   a.cylinder(0.98, 0.05, [0, 0, KILN.floor - 0.02], 0x6e4536, 0, 20);
-  a.lathe([[0.98, KILN.floor], [1.0, 1.1], [0.72, 1.62], [0, 1.86]], [0, 0, 0], 0x8a5a45, 20, { smooth: 60, isOpen: true, foot: 0x54372c });
+  line(a, 1, (z) => ({ color: blend(0x9a6a50, SOOT, Math.max(0, z - 1) * 0.6) }));
 }
 
 export const KILN_MODELS: Recipes = {
@@ -101,7 +114,7 @@ export const KILN_MODELS: Recipes = {
       const turn = (i / 10) * Math.PI;
       return [half + Math.cos(turn) * half, spring + Math.sin(turn) * (crown - spring)];
     })].map(([x, z]) => [x!, z! - KILN.sill] as const);
-    a.at([0, 0.05, 0], [UP, 0, 0], () => a.plate(outline, 0.1, [0, 0, 0], 0x3a332f, 0.012));
+    a.at([0, 0.05, 0], [UP, 0, 0], () => a.plate(outline, 0.1, [0, 0, 0], 0x86705f, 0.012));
     for (let row = 0; row < 6; row += 1) for (let i = 0; i < 4; i += 1) {
       const [x, z] = [0.115 + i * 0.21 + (row % 2) * 0.03, 0.09 + row * 0.115];
       if (Math.hypot((x - half) / half, Math.max(0, z + 0.05 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.18, 0.02, 0.095], [x, -0.058, z], BRICKS[(row * 3 + i * 2) % BRICKS.length]!, 0.006);
@@ -116,7 +129,8 @@ export const KILN_MODELS: Recipes = {
   },
   kiln_fire: () => {
     const a = new Carver(4104, 0);
-    a.lathe([[0.93, KILN.floor + 0.04], [0.95, 1.1], [0.68, 1.58], [0, 1.8]], [0, 0, 0], 0xff8a3a, 18, { isOpen: true, smooth: 60, glow: true });
+    line(a, 0.97, (z) => ({ color: blend(0xffb45a, 0xe2521f, Math.min(1, z / 1.7)), code: GLOW_CODE }));
+    a.cylinder(0.94, 0.012, [0, 0, KILN.floor + 0.03], 0xff9a45, 0, 20, { glow: true });
     return a;
   },
 };

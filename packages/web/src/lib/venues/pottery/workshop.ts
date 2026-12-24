@@ -20,7 +20,7 @@ const CRACKLES_EVERY = 0.31;
 const MOUTH: Vec = [KILN_AT[0], 1, KILN_AT[2] + KILN.radius];
 const SEAT = { floor: 0, height: AT_THE_WHEEL.at[1], posture: AT_THE_WHEEL.posture } as const;
 const BUSY: KeeperPose = { yaw: 0, headYaw: 0, headPitch: 0.42, isWaving: false, right: [-0.6, 0.1, -0.8], left: [-0.6, -0.8] };
-const LOOKING_ON: KeeperPose = { ...BUSY, headPitch: 0.36, right: [-0.42, -0.16, -1.5], left: [-0.36, -1.62] };
+const LOOKING_ON: KeeperPose = { ...BUSY, headPitch: 0.36, right: [-0.1, 0.1, -0.3], left: [-0.06, -0.34] };
 
 export function placeKilnDoor(turn: number): Piece {
   const [across, up, out] = KILN_AT;

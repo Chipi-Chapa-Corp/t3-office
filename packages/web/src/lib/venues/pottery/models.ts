@@ -1,6 +1,6 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
-import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, SIDES, STEEL, TAU, turned, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { along, any, BRASS, CREAM, IRON, LIT, OAK, SIDES, STEEL, TAU, turned, UP, WALNUT } from "../../world/shopJoinery.ts";
 import { CLAY_TONES, GLAZES } from "./glazes.ts";
 import { KILN_MODELS } from "./kiln.ts";
 import type { Recipes } from "../venue.ts";
@@ -55,8 +55,8 @@ function wheelFrame(a: Carver): void {
   a.lathe([[0.33, 0], [0.35, 0.03], [0.35, 0.12], [0.335, 0.13], [0.325, 0.12], [0.325, 0.035], [0.06, 0.03]], [0, -0.06, 0.4], SAGE, 26, { smooth: 50, isOpen: true });
   a.cylinder(0.32, 0.012, [0, -0.06, 0.43], SLIP, 0, 22, { code: 230 });
   a.box([0.24, 0.2, 0.03], [0.53, -0.06, 0.56], OAK, 0.008);
-  disc(a, 0.075, 0.11, [0.53, -0.08, 0.575], 0x8a9da4, 14);
-  a.cylinder(0.066, 0.006, [0.53, -0.08, 0.668], 0xa98f80, 0, 14, { code: 230 });
+  turned(a, [[0.062, 0], [0.075, 0.105], [0.08, 0.112], [0.07, 0.112], [0.058, 0.01]], [0.53, -0.08, 0.575], 0x5f7f8c, 18, { code: 230 });
+  a.cylinder(0.066, 0.006, [0.53, -0.08, 0.656], 0xb79a88, 0, 18, { code: 230 });
   a.ball(0.034, [0.58, 0.02, 0.6], 0xe3c26b, 2, { stretch: [1.2, 1, 0.75], rough: 0.12 });
 }
 
@@ -80,8 +80,6 @@ export const MODELS: Recipes = {
     const boards = 13;
     for (let i = 0; i < boards; i += 1) a.box([width, depth / boards - 0.005, 0.03], [0, ((i + 0.5) / boards - 0.5) * depth, height - 0.015], blend(OAK, WALNUT, a.random() * 0.3), 0.003);
     a.box([step, 0.32, height / 2], [0.2, depth / 2 + 0.16, height / 4], OAK, 0.01);
-    a.cylinder(0.24, 0.004, [0.95, 0.6, height], SLIP, 0, 18);
-    a.cylinder(0.13, 0.005, [-0.55, 0.72, height], SLIP, 0, 14);
   }),
   wheel: carve(4201, 0.3, wheelFrame),
   wheel_head: carve(4202, 0, (a) => {
@@ -165,6 +163,13 @@ export const MODELS: Recipes = {
     const grid = Array.from({ length: rows + 1 }, (_, row) => Array.from({ length: columns + 1 }, (__, column): Vec => [(column - columns / 2) * size, 0, row * size]));
     a.sheet(grid, [0, 1, 0], (row, column) => ({ color: tones[row * columns + column]!, code: 230 }));
     a.box([columns * size + 0.06, 0.05, 0.045], [0, 0, rows * size + 0.02], OAK, 0.008);
+  }),
+  plate: carve(4217, 0, (a) => {
+    a.at([0, 0, 0], [UP, 0, 0], () => {
+      turned(a, [[0, 0.004], [0.075, 0.004], [0.09, 0.016]], [0, 0, 0], 0xf3ead8, 24, { code: 230 });
+      turned(a, [[0.09, 0.016], [0.15, 0.03], [0.156, 0.03], [0.156, 0.022], [0.08, 0]], [0, 0, 0], 0xffffff, 24, { paint: true });
+      turned(a, [[0.044, 0.0062], [0.054, 0.0062]], [0, 0, 0], 0xffffff, 24, { paint: true });
+    });
   }),
   sink: carve(4209, 0.3, (a) => {
     for (const x of SIDES) a.box([0.14, 0.5, 0.6], [x * 0.38, 0, 0.3], 0xb9b2a4, 0.012);
