@@ -43,9 +43,9 @@ const TYPISTS = Array.from({ length: HALL.rows * HALL.columns }, (_, i): Vec => 
 const TOWARDS_THE_ORGAN = Math.PI;
 const PILLARS = [-34, -52, -70].flatMap((out) => [-27, 27].map((across): Vec => [across, HALL.floor, out]));
 
-const CELLAR_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.16 } };
+const CELLAR_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.2 } };
 const SNUFFED: Air = { ...CELLAR_AIR, fog: { color: 0, from: 0, to: 0.6 }, ambient: { color: 0, strength: 0 } };
-const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.9, fog: { color: 0x4f2a14, from: 22, to: 140 }, ambient: { color: 0x7a6450, strength: 0.16 } };
+const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.9, fog: { color: 0x3a2618, from: 24, to: 150 }, ambient: { color: 0x7a6450, strength: 0.18 } };
 
 const CANDLE = { reach: 7.5, color: 0xffc592, strength: 5 } as const;
 const LIGHTS = [
