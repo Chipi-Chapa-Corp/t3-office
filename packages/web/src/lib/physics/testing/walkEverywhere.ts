@@ -1,4 +1,4 @@
-import { BODY_SLAB, distanceToCollider, getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
+import { BODY_SLAB, type OfficeLayout } from "@t3-office/protocol";
 import { ColliderField } from "../../colliderField.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
@@ -42,10 +42,10 @@ function summarize(findings: readonly Finding[]): string[] {
 
 export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const { grid, distance, names } = rasterizeVisible(world, layout, CELL);
-  const bounds = getOfficeExteriorBounds(layout);
   const hall = layout.hallwayRect;
+  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
   const radius = toWorldDistance(PLAYER_COLLISION_RADIUS);
-  const keyOf = (x: number, y: number) => `${Math.round((x - bounds.x) / STEP)}:${Math.round((y - bounds.y) / STEP)}`;
+  const keyOf = (x: number, y: number) => `${Math.round((x - start.x) / STEP)}:${Math.round((y - start.y) / STEP)}`;
   const gapAt = (x: number, y: number) => distance[grid.indexAt(toWorldX(x), toWorldZ(y))]!;
   const offsetsWithin = (reach: number): number[] => {
     const span = Math.ceil(reach / grid.cell);
@@ -88,7 +88,6 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   let highest = -Infinity;
   const spots: Spot[] = [];
   const reached = new Set<string>();
-  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
   const queue = [start];
   reached.add(keyOf(start.x, start.y));
   for (const from of queue) {
@@ -113,9 +112,6 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
       const settled = landing < surface ? movePlayer(moved, moved, colliders, layout, rise + landing) : moved;
       const { x, z, floor } = world.floors.walk(standing, { x: toWorldX(settled.x), z: toWorldZ(settled.y) }, 0);
       const to = { x: toLayoutX(x), y: toLayoutY(z), floor };
-      if (dx > 0 && standing.x > 57.3 && standing.x < 58.9 && standing.z > 82 && standing.z < 83.5) {
-        console.log("STEP", JSON.stringify({ standing, target: [toWorldX(target.x), toWorldZ(target.y)], moved: [toWorldX(moved.x), toWorldZ(moved.y), moved.hitWall], settled: [toWorldX(settled.x), toWorldZ(settled.y)], to: [x, z, floor], rise, surface, upstairs: world.isUpstairs({ x, z, floor }), known: reached.has(keyOf(to.x, to.y)), touching: colliders.filter((one) => distanceToCollider(one, target.x, target.y) < PLAYER_COLLISION_RADIUS) }));
-      }
       if (world.isUpstairs({ x, z, floor })) continue;
       const missedBy = Math.hypot(to.x - target.x, to.y - target.y);
       if (missedBy > 2) {

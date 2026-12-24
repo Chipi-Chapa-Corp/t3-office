@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [walk]
+        what: [walkEightRooms, walkNewOffice]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -20,11 +20,11 @@ jobs:
         with:
           cache: true
           require-lockfile: true
-      - if: matrix.what == 'walk'
+      - if: startsWith(matrix.what, 'walk')
         run: |
           pnpm install --frozen-lockfile > /dev/null
-          npx vitest run packages/web/src/lib/physics/walkEightRooms.test.ts 2>&1 | cut -c1-1500 | head -420
-      - if: matrix.what != 'walk'
+          npx vitest run packages/web/src/lib/physics/${{ matrix.what }}.test.ts 2>&1 | cut -c1-1500 | head -900
+      - if: startsWith(matrix.what, 'feature')
         run: |
           cp packages/perf/count.mjs /tmp/
           git checkout -qf origin/${{ matrix.what }}
