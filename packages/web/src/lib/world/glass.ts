@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { kitUniforms } from "./kitBatch.ts";
 
 function createGlass(hasMarks: boolean): THREE.MeshStandardMaterial {
@@ -13,7 +14,7 @@ function createGlass(hasMarks: boolean): THREE.MeshStandardMaterial {
   });
   material.customProgramCacheKey = () => `world-glass-${hasMarks}`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms);
+    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vPane;\nvarying vec3 vPaneNormal;")
       .replace(
@@ -31,11 +32,12 @@ function createGlass(hasMarks: boolean): THREE.MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nvarying vec3 vPane;\nvarying vec3 vPaneNormal;\nuniform vec3 uSkyTone;\nuniform float uNight;",
+        `#include <common>\nvarying vec3 vPane;\nvarying vec3 vPaneNormal;\nuniform vec3 uSkyTone;\nuniform float uNight;\n${CUTAWAY_GLSL}`,
       )
       .replace(
         "#include <opaque_fragment>",
-        `vec3 toEye = normalize( cameraPosition - vPane );
+        `if ( isCutAway( vPane, 100.0 ) ) discard;
+        vec3 toEye = normalize( cameraPosition - vPane );
         float along = vPane.x + vPane.z;
         float grazing = pow( 1.0 - abs( dot( toEye, normalize( vPaneNormal ) ) ), 3.0 );
         float sweep = fract( ( along - vPane.y * 0.9 + ( cameraPosition.x + cameraPosition.z ) * 0.08 ) * 0.17 );

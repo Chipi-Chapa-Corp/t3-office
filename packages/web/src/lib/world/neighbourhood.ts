@@ -69,7 +69,7 @@ export class Neighbourhood extends Place {
     this.flow = new Traffic(this.plan);
     this.office = new OfficePlan(layout);
     this.garden = planGarden(this.office, this, this.yard);
-    const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden);
+    const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden, this.shops);
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];
     this.#shrubs = shrubs;
