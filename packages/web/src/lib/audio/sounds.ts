@@ -799,15 +799,21 @@ export const SOUNDS = {
     },
   },
   mop: {
-    variants: 5,
-    seconds: 0.28,
-    level: -39.5,
-    reach: 13,
-    rest: 0.16,
-    render(out, random) {
-      const stroke = { at: 0, seconds: 0.27, peak: between(random, 0.35, 0.6) };
-      addFriction(out, random, { ...stroke, low: 280, high: 1900, gain: 0.2, grain: 120 });
-      addBubble(out, between(random, 420, 640), between(random, 0.05, 0.2), 0.03);
+    variants: 6,
+    seconds: 0.36,
+    level: -54,
+    reach: 11,
+    echo: 0.2,
+    rest: 0.32,
+    render(out, random, variant) {
+      const isBack = variant % 2 === 1;
+      const seconds = between(random, 0.29, 0.34);
+      addAir(out, random, { at: 0, seconds, peak: isBack ? 0.6 : 0.35, hz: isBack ? 760 : 1150, sweep: 1.3, focus: 1.4, gain: 0.16 });
+      addFriction(out, random, { at: 0.03, seconds: seconds - 0.05, peak: isBack ? 0.65 : 0.3, low: 1800, high: 5200, gain: 0.012, grain: 28 });
+      for (let drop = 0; drop < 3; drop += 1) {
+        const hz = between(random, 420, 760);
+        addMode(out, { hz: hz * 2.2, fromHz: hz, glide: 0.05, gain: between(random, 0.015, 0.05), decay: 0.007, attack: 0.005, hold: 0.014, at: seconds * between(random, 0.15, 0.85) });
+      }
     },
   },
   spray: {
