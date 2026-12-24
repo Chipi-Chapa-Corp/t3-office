@@ -104,7 +104,7 @@ export default {
       ],
       moving: { spout: placeSpout(room, tiltAt(0)), screen: placeScreen(room, 1, -1) },
       panes: [],
-      seats: { zabuton: [pose([0, 0.13, 0], 0, AT_LOW_TABLE)] },
+      seats: { zabuton: [pose([0, 0.19, -0.04], 0, AT_LOW_TABLE)] },
       keys: {},
       keeper: { at: [counter[0], 0, counter[2] - KEEPER_BEHIND], turn: 0 },
       lights: lanterns.map(([across, up, out]) => ({ ...LAMPLIGHT, at: [across, up - LANTERN_DROP, out] })),
