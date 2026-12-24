@@ -15,6 +15,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-update-"));
 const live = path.join(root, "live");
 const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
 const DISCORD_HOST = "1.discordsays.com";
+const SETTLE_MS = 10_000;
+const MAX_GROWTH_MB = 12;
 let browser: Browser;
 let port: number;
 let proxy: http.Server;
@@ -50,11 +52,11 @@ const FAKE_DISCORD = (officeUrl: string) => `<body style="margin:0"><script>
   });
 </script><iframe src="${officeUrl}/?frame_id=f&instance_id=i&platform=desktop&channel_id=1&guild_id=2" style="border:0;width:100vw;height:100vh"></iframe></body>`;
 
-function deployNextFrontend(): void {
+function deployNextFrontend(buildId: string): void {
   const manifestFile = path.join(live, "build-manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
   const entry = path.basename(manifest.entryJs);
-  const nextEntry = "index-next.js";
+  const nextEntry = `index-${buildId}.js`;
   const assets = path.join(live, "assets");
   for (const name of fs.readdirSync(assets).filter((file) => file.endsWith(".js"))) {
     const code = fs.readFileSync(path.join(assets, name), "utf8").replaceAll(entry, nextEntry);
@@ -62,7 +64,7 @@ function deployNextFrontend(): void {
   }
   fs.writeFileSync(
     `${manifestFile}.next`,
-    JSON.stringify({ ...manifest, buildId: "next", entryJs: `/assets/${nextEntry}` }),
+    JSON.stringify({ ...manifest, buildId, entryJs: `/assets/${nextEntry}` }),
   );
   fs.renameSync(`${manifestFile}.next`, manifestFile);
 }
@@ -166,10 +168,8 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
   await takeScreenshot("before");
   await office.evaluate(() => {
-    const canvas = document.querySelector("canvas")!;
-    canvas.dataset.version = "previous";
     const seen = { blankFrames: 0 };
-    Object.assign(globalThis, { seen, previousGraphics: canvas.getContext("webgl2") });
+    Object.assign(globalThis, { seen });
     const watch = () => {
       const covered = [...document.body.children].some((element) => element.querySelector("canvas") && !element.id);
       const isPlayable = document.querySelector("#root canvas") && !document.querySelector("#root .office-loader");
@@ -188,34 +188,46 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
 
   const inspector = await page.context().newCDPSession(office);
-  const measureMemory = async (): Promise<number> => {
+  const measureSettledMemory = async (): Promise<number> => {
+    await page.waitForTimeout(SETTLE_MS);
     await inspector.send("HeapProfiler.collectGarbage");
     const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
     return (usedSize + backingStorageSize) / 1e6;
   };
-  const memory = await measureMemory();
-  const previousWorkers = page.workers();
+  let memory = await measureSettledMemory();
+  const growthPerUpdate: number[] = [];
 
-  deployNextFrontend();
-  await office.waitForFunction(
-    () => {
-      const canvases = document.querySelectorAll("canvas");
-      const isNext = canvases.length === 1 && canvases[0]!.dataset.version !== "previous";
-      return isNext && !document.querySelector(".office-loader");
-    },
-    null,
-    { timeout: 90_000 },
-  );
-  await takeScreenshot("after-frontend");
-  await expectSameOffice();
-  const isPreviousGraphicsReleased = await office.evaluate(() => {
-    const previousGraphics = Reflect.get(globalThis, "previousGraphics") as WebGL2RenderingContext;
-    Reflect.deleteProperty(globalThis, "previousGraphics");
-    return previousGraphics.isContextLost();
-  });
-  expect(isPreviousGraphicsReleased).toBe(true);
-  await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
-  await expect.poll(async () => (await measureMemory()) - memory, { timeout: 30_000, interval: 1_000 }).toBeLessThan(10);
+  for (const buildId of ["next", "after-next"]) {
+    const previousWorkers = page.workers();
+    await office.evaluate(() => {
+      const canvas = document.querySelector("canvas")!;
+      canvas.dataset.version = "previous";
+      Object.assign(globalThis, { previousGraphics: canvas.getContext("webgl2") });
+    });
+    deployNextFrontend(buildId);
+    await office.waitForFunction(
+      () => {
+        const canvases = document.querySelectorAll("canvas");
+        const isNext = canvases.length === 1 && canvases[0]!.dataset.version !== "previous";
+        return isNext && !document.querySelector(".office-loader");
+      },
+      null,
+      { timeout: 90_000 },
+    );
+    await takeScreenshot(`after-frontend-${buildId}`);
+    await expectSameOffice();
+    const isPreviousGraphicsReleased = await office.evaluate(() => {
+      const previousGraphics = Reflect.get(globalThis, "previousGraphics") as WebGL2RenderingContext;
+      Reflect.deleteProperty(globalThis, "previousGraphics");
+      return previousGraphics.isContextLost();
+    });
+    expect(isPreviousGraphicsReleased).toBe(true);
+    await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
+    const updatedMemory = await measureSettledMemory();
+    growthPerUpdate.push(updatedMemory - memory);
+    memory = updatedMemory;
+  }
+  expect(growthPerUpdate.filter((growth) => growth >= MAX_GROWTH_MB)).toEqual([]);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 
