@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { roll } from "../things/flight.ts";
-import { flat, type FloorPiece, type FloorPlan, Floors, GROUND_FLOOR, slope, type Foothold } from "./floors.ts";
+import { flat, type FloorPiece, type FloorPlan, Floors, type Foothold, GROUND_FLOOR, slope } from "./floors.ts";
 import { toLocalSpot, toWorldSpot } from "./plan.ts";
 
 const STOREY = 4;
