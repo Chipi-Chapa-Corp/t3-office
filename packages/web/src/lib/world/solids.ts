@@ -23,6 +23,7 @@ export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", 
 export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["ceiling_pipes", "cellar_joist", "neon_tube", "lever_handle", "lever_lamp", "mirror_ball", "party_can_0", "party_can_1", "party_can_2", "party_can_3", "speaker", "shop_bell", "paper_blind", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector", "wall_trim", "botanical_print", ...ON_THE_STEPS]);
 export const DOOR_LEAVES: ReadonlySet<string> = new Set(["door_timber", "door_arches", "door_steel", "cellar_door"]);
 export const LOOSE_PROPS: ReadonlySet<string> = new Set(["lantern", "pavement_menu", "small_plant", "teddy"]);
+export const COLLIDED_BY_THE_LAYOUT: ReadonlySet<string> = new Set(["vakhter_booth", "vakhter_desk"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
 const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;

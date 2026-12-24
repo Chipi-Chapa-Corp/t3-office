@@ -37,15 +37,17 @@ export interface Detour {
   readonly share: number;
 }
 
-function toObstacles({ x, y, halfW, halfH, cos, sin }: Collider): Obstacle[] {
+function toObstacles({ x, y, halfW, halfH, round, cos, sin }: Collider): Obstacle[] {
   const isWide = halfW > halfH;
-  const [half, radius] = [Math.max(halfW, halfH) * WORLD_SCALE, Math.min(halfW, halfH) * WORLD_SCALE];
+  const [half, radius] = [(Math.max(halfW, halfH) + round) * WORLD_SCALE, (Math.min(halfW, halfH) + round) * WORLD_SCALE];
   const count = Math.max(1, Math.ceil(half / Math.max(radius, MARGIN)));
   return Array.from({ length: count }, (_, i) => {
     const along = count === 1 ? 0 : ((i / (count - 1)) * 2 - 1) * (half - radius);
     return { x: x * WORLD_SCALE + (isWide ? cos : -sin) * along, z: y * WORLD_SCALE + (isWide ? sin : cos) * along, radius };
   });
 }
+
+const isSame = (some: readonly Obstacle[], others: readonly Obstacle[]): boolean => some.length === others.length && some.every(({ x, z }, i) => x === others[i]!.x && z === others[i]!.z);
 
 function findSpots(path: Path, obstacles: readonly Obstacle[]): Spot[] {
   const nearest = obstacles.map(() => ({ distance: NOTICED_WITHIN, along: 0, aside: 0 }));
@@ -63,6 +65,7 @@ function findSpots(path: Path, obstacles: readonly Obstacle[]): Spot[] {
 export class Detours {
   readonly #roads: readonly Box[];
   #things: readonly Collider[] = [];
+  #parked: readonly Collider[] = [];
   #obstacles: readonly Obstacle[] = [];
   readonly #spots = new Map<Route, readonly Spot[]>();
 
@@ -70,10 +73,12 @@ export class Detours {
     this.#roads = roads;
   }
 
-  look(things: readonly Collider[]): void {
-    if (things === this.#things) return;
-    this.#things = things;
-    this.#obstacles = things.flatMap(toObstacles).filter(({ x, z }) => this.#roads.some((road) => inBox(road, x, z)));
+  look(things: readonly Collider[], parked: readonly Collider[]): void {
+    if (things === this.#things && parked === this.#parked) return;
+    [this.#things, this.#parked] = [things, parked];
+    const obstacles = [...things, ...parked].flatMap(toObstacles).filter(({ x, z, radius }) => this.#roads.some((road) => inBox(road, x, z, radius)));
+    if (isSame(obstacles, this.#obstacles)) return;
+    this.#obstacles = obstacles;
     this.#spots.clear();
   }
 

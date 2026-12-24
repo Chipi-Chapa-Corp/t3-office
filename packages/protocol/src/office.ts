@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
 import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
-import { CatPlanSchema } from "./cat.ts";
+import { CatNewsSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import { QuarterNameSchema } from "./quarters.ts";
 import {
@@ -62,7 +62,6 @@ export const RectSchema = z.object({
 export type Rect = z.infer<typeof RectSchema>;
 
 export const ZoneKindSchema = z.enum(["hallway", "main_desk", "cubicle", "new_room_door", "vakhter"]);
-export type ZoneKind = z.infer<typeof ZoneKindSchema>;
 
 export const OfficeZoneSchema = z.object({
   id: z.string(),
@@ -502,7 +501,9 @@ export type GraffitiStroke = z.infer<typeof GraffitiStrokeSchema>;
 export const FrontendBuildInfoSchema = z.object({
   buildId: z.string(),
   entryJs: z.string(),
+  earlyJs: z.string(),
   cssFiles: z.array(z.string()),
+  startFiles: z.array(z.string()),
 });
 export type FrontendBuildInfo = z.infer<typeof FrontendBuildInfoSchema>;
 
@@ -645,7 +646,6 @@ export const ComposerDraftStateSchema = z.object({
   recording: z.boolean(),
   updatedAt: z.number(),
 });
-export type ComposerDraftState = z.infer<typeof ComposerDraftStateSchema>;
 
 export const PerchSchema = z.object({
   vehicle: z.string().regex(/^[a-z_]+[-:][a-z0-9_-]{1,64}$/),
@@ -697,6 +697,7 @@ export const LaunchTimingsSchema = z.object({
   cachedScripts: z.boolean(),
   renderer: z.string().max(160),
   cores: z.number().int(),
+  pageProtocol: z.string().max(20).optional(),
   pageRequestedMs: z.number().int(),
   pageSentMs: z.number().int().nullable(),
   pageAnsweredMs: z.number().int(),
@@ -862,6 +863,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("pet_cat"),
     isPetting: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("carry_cat"),
+    isCarrying: z.boolean(),
   }),
   z.object({
     type: z.literal("take_stance"),
@@ -1148,8 +1153,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("cat_plan"),
     serverTimeMs: z.number(),
-    plan: CatPlanSchema,
-    petters: z.array(z.string()),
+    news: CatNewsSchema,
   }),
   z.object({
     type: z.literal("janitor_updated"),
