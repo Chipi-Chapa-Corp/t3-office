@@ -6,7 +6,7 @@ import { bicycle } from "./shopProps.ts";
 const ARROWS = [[0, 0.32, 0xf3bf52], [0.32, 0, 0x8ae07a], [0, -0.32, 0x4ad0d8], [-0.32, 0, 0xf0487a]] as const;
 const PAD_Y = -0.3;
 
-export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
+export const CENTRE_PIECES = {
   carousel_horse: () => {
     const a = new Carver(730, 0.35);
     const coat = 0xf1e6d2;
@@ -56,11 +56,11 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
     }
     disc(a, 0.68, 0.05, [0, 0, 0.8], CREAM, 28, 0.015);
     a.lathe([[0.17, 0], [0.18, 0.035], [0.09, 0.08], [0.1, 0.12], [0.25, 0.26], [0.29, 0.46], [0.32, 0.5], [0.29, 0.52], [0.25, 0.46], [0.18, 0.3], [0, 0.26]], [0, 0, 0.85], BRASS, 24, { smooth: 50 });
-    a.at([0.08, 0, 1.18], [0, 0.42, 0], () => a.lathe([[0.02, 0], [0.065, 0.04], [0.04, 0.14], [0.03, 0.4], [0.055, 0.5], [0.02, 0.55]], [0, 0, -0.04], BRASS, 12, { smooth: 60 }));
+    a.at([0.08, 0, 1.18], [0, 0.42, 0], () => a.good("pestle", () => a.lathe([[0.02, 0], [0.065, 0.04], [0.04, 0.14], [0.03, 0.4], [0.055, 0.5], [0.02, 0.55]], [0, 0, -0.04], BRASS, 12, { smooth: 60 })));
     for (let i = 0; i < 10; i += 1) {
       const angle = (i / 10) * TAU;
       const color = any(a, [0x3f7f6a, 0x8c5a2c, 0x35608c, 0xa8443a]);
-      turned(a, [[0.05, 0], [0.05, 0.12], [0.018, 0.15], [0.018, 0.17], [0.028, 0.185], [0, 0.19]], [Math.cos(angle) * 0.53, Math.sin(angle) * 0.53, 0.85], color, 9);
+      a.good("bottle", () => turned(a, [[0.05, 0], [0.05, 0.12], [0.018, 0.15], [0.018, 0.17], [0.028, 0.185], [0, 0.19]], [Math.cos(angle) * 0.53, Math.sin(angle) * 0.53, 0.85], color, 9));
     }
     return a;
   },
@@ -75,8 +75,8 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
       a.box([0.34, 0.26, 0.5], [0, 0, 0.35], 0x2f5f8f, 0.02);
       for (const z of [0.2, 0.34, 0.48]) a.box([0.28, 0.012, 0.03], [0, -0.135, z], STEEL, 0.004);
       a.box([0.38, 0.3, 0.03], [0, 0, 0.62], IRON, 0.01);
-      a.box([0.05, 0.2, 0.02], [-0.08, 0, 0.645], STEEL, 0, { turn: [0, 0, 0.4] });
-      a.cylinder(0.035, 0.12, [0.1, 0.03, 0.635], 0xd9a441, 0.005, 9);
+      a.good("tool", () => a.box([0.05, 0.2, 0.02], [-0.08, 0, 0.645], STEEL, 0, { turn: [0, 0, 0.4] }), [0, 0, 0.4]);
+      a.good("oil_can", () => a.cylinder(0.035, 0.12, [0.1, 0.03, 0.635], 0xd9a441, 0.005, 9));
       for (const x of SIDES) for (const y of SIDES) a.cylinder(0.04, 0.03, [x * 0.13, y * 0.09, 0.05], IRON, 0, 9, { turn: [0, UP, 0] });
     });
     return a;
@@ -182,7 +182,7 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
   },
   claw_open: () => carveClaw(0.075),
   claw_shut: () => carveClaw(0.045),
-};
+} satisfies Readonly<Record<string, () => Carver>>;
 
 function carveClaw(spread: number): Carver {
   const a = new Carver(737, 0);
