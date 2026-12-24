@@ -22,7 +22,7 @@ function office(furniture: PlacedFurniture[]) {
     getFurniture: () => furniture,
     getSitters: () => sitters,
     getWalkers: () => walkers,
-    onChange: (plan) => {
+    onChange: ({ plan }) => {
       if (plan !== plans.at(-1)) plans.push(plan);
     },
     random: () => (seed = (seed * 48271) % 2147483647) / 2147483647,
@@ -34,10 +34,10 @@ function office(furniture: PlacedFurniture[]) {
   const passBy = (from: Point2D, to: Point2D, ms: number) => {
     let nearest = Infinity;
     for (let gone = 0; gone <= ms; gone += 10, now += 10) {
-      const somebody = { id: "somebody", x: from.x + ((to.x - from.x) * gone) / ms, y: from.y + ((to.y - from.y) * gone) / ms };
+      const somebody = { id: "somebody", angle: 0, x: from.x + ((to.x - from.x) * gone) / ms, y: from.y + ((to.y - from.y) * gone) / ms };
       walkers = [somebody];
       if (gone % 100 === 0) cat.tick();
-      const { x, y } = catGroundPoint(cat.getPlan(), now);
+      const { x, y } = catGroundPoint(cat.getNews().plan, now);
       nearest = Math.min(nearest, Math.hypot(x - somebody.x, y - somebody.y) * WORLD_SCALE);
     }
     walkers = [];
@@ -70,7 +70,7 @@ describe("the day of the cat", () => {
     for (const aside of [30, rect.w - 30]) {
       const { cat, live } = office([{ ...placed("bench", "armchair", 0.5), x: rect.x + aside, y: rect.y + rect.h * 0.6 }]);
       live(1000);
-      const { path } = cat.getPlan();
+      const { path } = cat.getNews().plan;
       expect(path.at(-1)!.y).toBeLessThan(rect.y + rect.h);
       for (const [i, to] of path.slice(1).entries()) {
         for (let share = 0; share <= 1; share += 0.02) {
@@ -96,38 +96,38 @@ describe("the day of the cat", () => {
   it("leaves at once when somebody sits down on her or takes her sofa away", () => {
     for (const disturb of ["sit", "remove"] as const) {
       const { cat, plans, sitters, furniture, live, now } = office(lounge());
-      while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
-      const { spot } = cat.getPlan();
+      while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+      const { spot } = cat.getNews().plan;
       const count = plans.length;
       if (disturb === "sit") sitters.push(spot);
       else furniture.splice(0);
       live(1000);
       expect(plans.length).toBe(count + 1);
-      expect(cat.getPlan().spot).not.toEqual(spot);
+      expect(cat.getNews().plan.spot).not.toEqual(spot);
     }
   });
 
   it("steps out of the way of feet that come at her, and then goes on", () => {
     const { cat, plans, live, passBy, now } = office(lounge());
-    while (catStage(cat.getPlan(), now()).kind !== "walking") live(1000);
-    const { spot } = cat.getPlan();
+    while (catStage(cat.getNews().plan, now()).kind !== "walking") live(1000);
+    const { spot } = cat.getNews().plan;
     const count = plans.length;
-    const { x, y } = catGroundPoint(cat.getPlan(), now());
+    const { x, y } = catGroundPoint(cat.getNews().plan, now());
     passBy({ x: x - 150, y }, { x: x + 150, y }, 1500);
     const [aside] = plans.slice(count);
     expect(aside!.pace).toBe("trot");
     expect(Math.abs(aside!.spot.y - y) * WORLD_SCALE).toBeGreaterThan(0.6);
     live(6000);
-    expect(cat.getPlan().spot).toMatchObject({ x: spot.x, y: spot.y });
+    expect(cat.getNews().plan.spot).toMatchObject({ x: spot.x, y: spot.y });
   });
 
   it("is out of the way in time, however fast somebody runs and from wherever they come", () => {
     for (const speed of [0.1, 0.2, 0.34]) {
       for (let side = 0; side < 8; side += 1) {
         const { cat, live, passBy, now } = office(lounge());
-        while (catStage(cat.getPlan(), now()).kind !== "walking") live(1000);
+        while (catStage(cat.getNews().plan, now()).kind !== "walking") live(1000);
         const meetsIn = 1500;
-        const { x, y } = catGroundPoint(cat.getPlan(), now() + meetsIn);
+        const { x, y } = catGroundPoint(cat.getNews().plan, now() + meetsIn);
         const [runX, runY] = [Math.sin((side * Math.PI) / 4) * speed * meetsIn, Math.cos((side * Math.PI) / 4) * speed * meetsIn];
         expect(passBy({ x: x - runX, y: y - runY }, { x: x + runX, y: y + runY }, 2 * meetsIn), `${speed} from side ${side}`).toBeGreaterThan(0.45);
       }
@@ -136,7 +136,7 @@ describe("the day of the cat", () => {
 
   it("does not mind people who walk past at a distance or come to a resting cat", () => {
     const { cat, plans, live, passBy, now } = office([placed("fish", "aquarium", 0.5)]);
-    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
+    while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
     const { x, y } = cat.getLyingPoint()!;
     const count = plans.length;
     passBy({ x: x - 150, y: y + 30 }, { x: x + 150, y: y + 30 }, 1500);
@@ -148,36 +148,85 @@ describe("the day of the cat", () => {
 
   it("lets people pet her while they stand by her, and leaves when she has had enough", () => {
     const { cat, plans, live, stand, now } = office(lounge());
-    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
-    const { x, y } = cat.getPlan().spot;
-    const [near, far] = [{ id: "near", x: x + 20, y }, { id: "far", x: x + 90, y }];
+    while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+    const { x, y } = cat.getNews().plan.spot;
+    const [near, far] = [{ id: "near", angle: 0, x: x + 20, y }, { id: "far", angle: 0, x: x + 90, y }];
     stand(near, far);
     cat.pet("near", true);
     cat.pet("far", true);
-    expect(cat.getPetters()).toEqual(["near"]);
+    expect(cat.getNews().petters).toEqual(["near"]);
     stand({ ...near, x: x + 60 }, far);
     live(1000);
-    expect(cat.getPetters()).toEqual([]);
+    expect(cat.getNews().petters).toEqual([]);
     stand(near);
     live(1000);
     cat.pet("near", true);
     const count = plans.length;
     live(12_000);
     expect(plans.length).toBe(count);
-    expect(cat.getPetters()).toEqual(["near"]);
+    expect(cat.getNews().petters).toEqual(["near"]);
     live(30_000);
     expect(plans.length).toBeGreaterThan(count);
-    expect(cat.getPetters()).toEqual([]);
+    expect(cat.getNews().petters).toEqual([]);
+  });
+
+  it("is carried by one person, and lands beside them when put down, when they sit down or go out, or when she has had enough", () => {
+    for (const ending of ["put down", "sat down", "walked out", "enough"] as const) {
+      const { cat, plans, live, stand, now } = office(lounge());
+      while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+      const { x, y } = cat.getNews().plan.spot;
+      const [ann, bob] = [{ id: "ann", angle: 0, x: x + 20, y }, { id: "bob", angle: 0, x: x - 20, y }];
+      stand(ann, bob);
+      cat.carry("ann", true);
+      cat.carry("bob", true);
+      cat.pet("bob", true);
+      expect(cat.getNews()).toMatchObject({ carrier: { id: "ann", mood: "content" }, petters: [] });
+      expect(cat.getLyingPoint()).toBe(null);
+      const there = { ...ann, x: hall.x + hall.w * 0.5, y: hall.y + hall.h * 0.7 };
+      stand(there, bob);
+      live(5_000);
+      expect(cat.getNews().carrier?.id).toBe("ann");
+      if (ending === "put down") cat.carry("ann", false);
+      else if (ending === "sat down") stand(bob);
+      else if (ending === "walked out") stand({ ...there, y: hall.y + hall.h + 6 }, bob);
+      live(ending === "enough" ? 10 * MINUTE : 1_000);
+      const landed = plans.find(({ from }) => from.doing === "held")!;
+      expect(cat.getNews().carrier).toBe(null);
+      expect(Math.hypot(landed.spot.x - there.x, landed.spot.y - there.y)).toBeLessThan(30);
+      expect(landed.spot.height).toBe(0);
+    }
+  });
+
+  it("dozes off in the arms or asks to be let down, and jumps only after asking", () => {
+    const endings = new Set<string>();
+    for (let round = 0; round < 12; round += 1) {
+      const { cat, plans, live, stand, now } = office(lounge());
+      live(round * 5 * MINUTE);
+      while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+      const { x, y } = cat.getNews().plan.spot;
+      stand({ id: "ann", angle: 0, x: x + 20, y });
+      cat.carry("ann", true);
+      const moods: string[] = [];
+      for (let second = 0; cat.getNews().carrier; second += 1) {
+        const { mood } = cat.getNews().carrier!;
+        if (mood !== moods.at(-1)) moods.push(mood);
+        if (second < 16) expect(mood).toBe("content");
+        live(1000);
+      }
+      expect(moods.at(-1)).toBe("restless");
+      endings.add(moods.join(" "));
+    }
+    expect([...endings].toSorted()).toEqual(["content asleep restless", "content restless"]);
   });
 
   it("is not reached through a wall", () => {
     const { cat, plans, live, stand, now } = office([{ ...placed("sofa", "sofa", 0.5), y: hall.y + 12 }]);
-    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
-    const { x } = cat.getPlan().spot;
+    while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+    const { x } = cat.getNews().plan.spot;
     for (const [id, y] of [["behind", hall.y - 3], ["before", hall.y + 30]] as const) {
-      stand({ id, x, y });
+      stand({ id, angle: 0, x, y });
       cat.pet(id, true);
-      expect(cat.getPetters()).toEqual(id === "before" ? [id] : []);
+      expect(cat.getNews().petters).toEqual(id === "before" ? [id] : []);
     }
   });
 
@@ -195,13 +244,13 @@ describe("the day of the cat", () => {
 
   it("turns round where she is when the way changes under her", () => {
     const { cat, plans, furniture, live, now } = office(lounge());
-    while (catStage(cat.getPlan(), now()).kind !== "walking") live(1000);
-    const here = catGroundPoint(cat.getPlan(), now());
+    while (catStage(cat.getNews().plan, now()).kind !== "walking") live(1000);
+    const here = catGroundPoint(cat.getNews().plan, now());
     const count = plans.length;
     furniture.splice(0);
     cat.tick();
     expect(plans.length).toBe(count + 1);
-    const [start] = cat.getPlan().path;
+    const [start] = cat.getNews().plan.path;
     expect(Math.hypot(start!.x - here.x, start!.y - here.y) * WORLD_SCALE).toBeLessThan(0.8);
   });
 });
