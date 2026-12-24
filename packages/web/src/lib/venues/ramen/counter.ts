@@ -107,9 +107,9 @@ const chopstickJar = (): Carver => {
 const sauceBottle = (): Carver => {
   const a = new Carver(1308, TABLEWARE);
   a.good("sauce", () => {
-    a.lathe([[0.029, 0], [0.032, 0.007], [0.031, 0.066], [0.016, 0.1], [0.014, 0.12]], [0, 0, 0], 0xffffff, 14, { smooth: 80, paint: true, isOpen: true });
-    a.lathe([[0.019, 0], [0.02, 0.014], [0.011, 0.026], [0, 0.0275]], [0, 0, 0.1175], RED, 12, { ...GLOSSY, isOpen: true });
-    a.box([0.036, 0.002, 0.036], [0, -0.0315, 0.043], 0xf4ead2);
+    a.lathe([[0.029, 0], [0.032, 0.007], [0.032, 0.09], [0.016, 0.12], [0.014, 0.136]], [0, 0, 0], 0xffffff, 14, { smooth: 80, paint: true, isOpen: true });
+    a.lathe([[0.019, 0], [0.02, 0.014], [0.011, 0.026], [0, 0.0275]], [0, 0, 0.1335], RED, 12, { ...GLOSSY, isOpen: true });
+    a.box([0.036, 0.002, 0.044], [0, -0.0315, 0.05], 0xf4ead2);
   });
   return a;
 };
