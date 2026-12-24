@@ -7,10 +7,13 @@ import { type HousePlan, PARTITION, STAIR, THICK } from "../housePlan.ts";
 import { layStairs, type StairLevel } from "../houseFloors.ts";
 import { REVEAL } from "../house.ts";
 import { BRASS, IRON, WHITE } from "../ornaments.ts";
+import { seeded } from "../../random.ts";
+import { hangLantern, hangLetterboxes, hangPrint, lightUnderLanding, pinNotices } from "./hallway.ts";
 
 const PLASTER = 0xe6dcc6;
 const CEILING = 0xf2ece0;
-const STONE = 0xc9c1b2;
+const STONE = 0xd8c7a6;
+const RUNNER = { w: 0.54, color: 0x9a3f3a } as const;
 const UNDERSIDE = 0xddd4c3;
 const TILES = 0x7c4a3c;
 const WOOD = 0x6b4128;
@@ -87,6 +90,7 @@ function climb(site: Site, { quad: { x0, x1, z0, z1 }, low, riser, isHighAtBack,
     const top = low + riser * (i + 1);
     stone.box(middle, top - riser * 1.5, z, x1 - x0, riser * 1.5 - NOSING, deep + 0.02, UNDERSIDE);
     stone.box(middle, top - NOSING, z + (isHighAtBack ? 0.012 : -0.012), x1 - x0, NOSING, deep + 0.03, WOOD);
+    stone.box(middle, top - riser, z + (isHighAtBack ? 0.015 : -0.015), RUNNER.w, riser + 0.008, deep + 0.045, RUNNER.color);
     stone.box(well, top, z, RAIL.bar, RAIL.h, RAIL.bar, IRON);
   }
   const [from, to] = isHighAtBack ? [z1, z0] : [z0, z1];
@@ -173,10 +177,29 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
   lineWall(site, around.left, ground, height, doorsOn(0, "left", hall));
   lineWall(site, around.right, ground, height, doorsOn(0, "right", hall));
   lineWall(site, around.front, ground, height, [{ x: x1 - entry.x, y: 0, w: entry.w, h: entry.h, depth: THICK.street - REVEAL }]);
-  stone.quad([x0, ground, 0], [x1, ground, 0], [x1, ground, z0], [x0, ground, z0], "tiles", TILES, [x1 - x0, 2.4, 1, 0]);
+  stone.quad([x0, ground, -REVEAL], [x1, ground, -REVEAL], [x1, ground, z0], [x0, ground, z0], "tiles", TILES, [x1 - x0, 2.4, 1, 0]);
+  stone.quad([entry.x - entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, -REVEAL], [entry.x - entry.w / 2, ground, -REVEAL], "plain", STONE);
   stone.box(entry.x, ground, front - 0.12 - MAT.d / 2, MAT.w, 0.015, MAT.d, 0x3f3a34);
   stone.quad([x0, ground + height, z1], [x1, ground + height, z1], [x1, ground + height, front], [x0, ground + height, front], "inside", CEILING, BARE);
   stone.quad([x0, top.y + top.height, z0], [x1, top.y + top.height, z0], [x1, top.y + top.height, z1], [x0, top.y + top.height, z1], "inside", CEILING, BARE);
+  const rnd = seeded(building.seed + 63);
+  const isLeftFree = doorsOn(stair.lowest, "left", stair).length === 0;
+  const alongside = (quad: Quad, y: number, draw: (middle: number) => void) => {
+    const { x, z, turn, length } = facesOf(quad)[isLeftFree ? "left" : "right"];
+    site.within(x, y, z, turn, () => draw(length / 2));
+  };
+  if (isFromStreet) {
+    alongside(hall, ground, (middle) => {
+      hangLetterboxes(site, middle + 0.62, flats.length);
+      pinNotices(site, middle - 0.42, rnd);
+    });
+    hangLantern(site, (x0 + x1) / 2, (z1 + front) / 2, ground + height);
+  }
+  hangLantern(site, (x0 + x1) / 2, (z0 + z1) / 2, top.y + top.height);
+  for (const { y } of storeys.slice(stair.lowest)) {
+    alongside(stairs.landing, y, (middle) => hangPrint(site, middle, 0, rnd));
+    if (y < top.y) lightUnderLanding(site, stairs.landing, storeys.find((storey) => storey.y > y)!.y - SLAB);
+  }
   guard(site, stairs.up.x0, stairs.up.x1, edge, top.y);
   return { x: building.x, z: building.z, stone: stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: [] };
 }

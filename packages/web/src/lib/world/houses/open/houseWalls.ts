@@ -3,7 +3,7 @@ import { type Building, type Quad, toWorldSpot } from "../../plan.ts";
 import { eavesOf } from "../house.ts";
 import type { Tenants } from "./addresses.ts";
 import { layStairs } from "../houseFloors.ts";
-import { type Doorway, type HousePlan, PARTITION, THICK } from "../housePlan.ts";
+import { type Doorway, type HousePlan, PARTITION, type Storey, THICK } from "../housePlan.ts";
 
 const RELIEF = { front: 0.14, back: 0.1 } as const;
 
@@ -45,8 +45,7 @@ export function wallsOf(building: Building, { storeys, stair, flats }: HousePlan
       .flatMap((x0) => pierce(building, { x0, x1: x0 + PARTITION, z0: stair.z0, z1: far }, reach, doors.filter(({ x }) => Math.abs(x - x0 - PARTITION / 2) < PARTITION), y));
     return storey === 0 ? sides : [...sides, raiseWall(building, { x0: stair.x0, x1: stair.x1, z0: stair.z1, z1: far }, reach)];
   });
-  const { down, landing } = layStairs(stair);
-  const cupboard = stair.from === "street" ? { ...down, z0: landing.z0 - PARTITION, z1: landing.z0 } : { ...down, z0: landing.z1, z1: landing.z1 + PARTITION };
-  const { y, height } = storeys[stair.lowest]!;
-  return [...outer, ...front, ...inner, raiseWall(building, cupboard, [y, y + height])];
+  const { down } = layStairs(stair);
+  const [{ y }, above] = storeys.slice(stair.lowest) as [Storey, Storey];
+  return [...outer, ...front, ...inner, raiseWall(building, down, [y, (y + above.y) / 2])];
 }

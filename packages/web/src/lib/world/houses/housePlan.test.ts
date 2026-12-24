@@ -128,6 +128,16 @@ describe("a house with an address", () => {
     await expect(`import type { HousePlan } from "../housePlan.ts";\n\nexport const ${name}: HousePlan = ${written};\n`).toMatchFileSnapshot(file);
   });
 
+  it("has its own number at the door, between those of its neighbours", () => {
+    const layout = createMap(2, 1);
+    const { buildings } = planCity(frameCity(layout, getOfficeFootprint(layout)), UNPAINTED);
+    const lots = [...surveyLots(buildings)];
+    const at = lots.findIndex(([building]) => building.address === "south_street_63");
+    expect(lots.slice(at - 1, at + 2).map(([, { number }]) => number)).toEqual([61, 63, 65]);
+    expect(new Set(lots.map(([, { number }]) => number)).size).toBe(lots.length);
+    expect(lots.every(([, { number }]) => number > 0 && number % 2 === 1)).toBe(true);
+  });
+
   it("gives the flats upstairs in South Street 63 a bay to the street each, and nobody a window to the yard", () => {
     const { flats, stair } = open.find(({ building }) => building.address === "south_street_63")!.plan;
     expect(flats.map(({ id, bays }) => [id, bays.length])).toEqual([["0b", 0], ["1b", 1], ["2b", 1]]);
