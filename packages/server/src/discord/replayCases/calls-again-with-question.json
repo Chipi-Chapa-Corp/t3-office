@@ -1,0 +1,7 @@
+{
+  "name": "переспрашивает с обращением внутри открытой команды",
+  "utterances": [
+    { "speaker": "A", "startMs": 0, "endMs": 1800, "endpointMs": 500, "sttMs": 700, "text": "Офис, слово слово", "outcome": "wake" },
+    { "speaker": "A", "startMs": 2600, "endMs": 5200, "endpointMs": 500, "sttMs": 800, "text": "слово? слово слово? Офис, офис, алло Alo", "outcome": "append" }
+  ]
+}
