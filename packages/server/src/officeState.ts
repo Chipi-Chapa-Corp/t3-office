@@ -16,6 +16,7 @@ import {
   type HeldDrink,
   type OfficeLayout,
   type OfficeZone,
+  type Perch,
   type Stance,
   type VoiceSourceKind,
 } from "@t3-office/protocol";
@@ -255,6 +256,7 @@ export class OfficeState {
       x,
       y,
       elev: 0,
+      perch: null,
       floor: remembered?.floor ?? 0,
       elsewhere,
       facing,
@@ -321,20 +323,23 @@ export class OfficeState {
     });
   }
 
-  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0, floor = 0): AvatarState | null {
+  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0, floor = 0, perch: Perch | null = null): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     const { minX, maxX, minY, maxY } = this.#reachOf(avatar);
     const clampedX = Math.max(minX, Math.min(maxX, x));
     const clampedY = Math.max(minY, Math.min(maxY, y));
-    const { stance } = avatar;
-    const isStaying = avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev && floor === avatar.floor;
+    const { stance, perch: was } = avatar;
+    const isStaying = perch && was
+      ? perch.vehicle === was.vehicle && perch.ahead === was.ahead && perch.side === was.side
+      : perch === was && avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev && floor === avatar.floor;
     avatar.x = clampedX;
     avatar.y = clampedY;
     avatar.elev = Number.isFinite(elev) ? Math.max(0, Math.min(12, elev)) : 0;
     avatar.floor = floor;
     avatar.facing = facing;
     this.#getUp(avatar);
+    avatar.perch = perch;
     if (isStaying) avatar.stance = stance;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
@@ -410,6 +415,7 @@ export class OfficeState {
     avatar.seatSlot = null;
     avatar.seatRotation = null;
     avatar.stance = null;
+    avatar.perch = null;
   }
 
   setHoldingPtt(id: string, active: boolean): AvatarState | null {

@@ -1,0 +1,145 @@
+import type { PlacedFurniture } from "@t3-office/protocol";
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import type { ThingHint } from "../things/thingHands.ts";
+import type { Carrier, TownSeat } from "../world/seats.ts";
+import { choosePress, chooseTag, type Surroundings } from "./offer.ts";
+import { offersAround } from "./offers.ts";
+
+const STANDING = [
+  ["tram seat", "Sit down", "got on"],
+  ["cat", "Pet Zaplatka", "petted"],
+  ["thing", "Take", "took"],
+  ["deed", "Ring the bell", "rang"],
+  ["seat", "Sit down", "sat"],
+  ["mirror", "Change your look", "changed the look"],
+  ["whiteboard", "Draw on the board", "used board"],
+  ["page", "Look at the page", "opened the page"],
+  ["telescope", "Look through", "looked through"],
+  ["egg", "Honk", "honked"],
+] as const;
+const SEATED = [
+  ["doorstep", "Get off", "got off"],
+  ["barber", "Done", "stood up"],
+  ["piano", "Stand up", "stood up"],
+  ["thing", "Take", "took"],
+] as const;
+const SILENT = ["paint", "sofa", "lamp", "notice", "full hands"] as const;
+
+type Feature = (typeof STANDING | typeof SEATED)[number][0] | (typeof SILENT)[number];
+
+const says = (verb: string): ThingHint => ({ at: [0, 0, 0], keys: [["E", verb]] });
+const furniture = (id: string, kind: PlacedFurniture["kind"]): PlacedFurniture => ({ id, kind, x: 0, y: 0, rotation: 0, lit: true });
+
+function standAmong(features: readonly Feature[], sittingOnId: string | null = null) {
+  const done: string[] = [];
+  const has = (feature: Feature) => features.includes(feature);
+  const does = (deed: string) => () => void done.push(deed);
+  const seat: TownSeat = { id: "seat:barber_chair-0-0", x: 0, z: 0, yaw: 0, floor: 0, height: 0.5, posture: { verb: "Sit down" } as TownSeat["posture"], moved: [0, 0], rose: 0 };
+  const carrier = { doorstep: () => (has("doorstep") ? [0, 0] : null) } as unknown as Carrier;
+  const placed = [has("sofa") && furniture("sofa", "sofa"), has("lamp") && furniture("lamp", "neon_sign")].filter((item) => item !== false);
+  const around = {
+    selfId: "me",
+    self: { x: 0, y: 0, floor: 0, vx: 0, vy: 0, angle: 0, sittingOnId },
+    at: [0, 0],
+    feet: new THREE.Vector3(5, 0, 0),
+    hasFreeHand: true,
+    freeSeat: !sittingOnId && (has("seat") || has("tram seat")) ? seat : null,
+    ride: sittingOnId === "tram" ? { id: "tram", carrier } : null,
+    rivalDistance: Infinity,
+    furniture: new Map(placed.map((item) => [item.id, item])),
+    props: {
+      openBoard: null,
+      focusedStand: null,
+      onUseMirror: does("changed the look"),
+      onInteractFurniture: (id: string) => done.push(`used ${id}`),
+      onSelectStand: does("opened the page"),
+      send: does("petted"),
+    },
+    body: {
+      tellWhereIAm: () => undefined,
+      carrierOf: () => (has("tram seat") ? carrier : null),
+      getOn: does("got on"),
+      getOff: does("got off"),
+      sitDown: does("sat"),
+      standUp: does("stood up"),
+      aimPaint: () => (has("paint") ? does("painted") : null),
+      lookThrough: does("looked through"),
+      operate: ({ id }: PlacedFurniture) => done.push(`used ${id}`),
+      burst: () => undefined,
+    },
+    things: {
+      hands: {
+        isWishingForSeat: () => false,
+        hint: () => (has("thing") ? says("Take") : null),
+        isUsable: () => has("thing") || has("full hands"),
+        noticed: () => (has("thing") ? "ball:1" : null),
+        pressUse: does("took"),
+      },
+    },
+    place: {
+      balloon: null,
+      seatOf: () => (has("barber") ? seat : null),
+      noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
+      plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
+      shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } },
+    },
+    motors: null,
+    stage: {
+      mirrorNear: () => (has("mirror") ? { x: 0, y: 0, z: 0 } : undefined),
+      easterEggHintNear: () => (has("egg") ? says("Honk") : null),
+      interactEasterEggNear: () => {
+        done.push("honked");
+        return {};
+      },
+    },
+    viewpoint: { caption: [0, 0, 0] },
+    zaplatka: { hint: () => (has("cat") ? says("Pet Zaplatka") : null), isPettedBy: () => false },
+    whiteboards: { near: () => (has("whiteboard") ? furniture("board", "whiteboard") : null) },
+    pageBoards: { near: () => (has("page") ? { placement: { x: 0, z: 0, scale: 1 }, hit: {} } : null), open: () => true },
+    elsewhere: { deedNear: () => null },
+  } as unknown as Surroundings;
+  const tag = chooseTag(offersAround(around));
+  choosePress(offersAround(around))?.();
+  return { note: tag?.label.note, shines: tag?.shines, verb: tag?.label.keys.find(([key]) => key === "E")?.[1], done };
+}
+
+const subsetsOf = <T>(all: readonly T[]): T[][] => all.reduce<T[][]>((sets, one) => [...sets, ...sets.map((set) => [...set, one])], [[]]);
+
+describe("what one can do here", () => {
+  it.each(STANDING.map(([feature, verb, deed], i) => ({ feature, verb, deed, rest: STANDING.slice(i).map(([name]) => name) })))("offers the $feature before everything after it in the list", ({ verb, deed, rest }) => {
+    expect(standAmong([...rest, "notice", "lamp"])).toMatchObject({ verb, done: [deed] });
+  });
+
+  it.each([
+    { on: "tram", features: ["doorstep", "thing", "egg"], verb: "Get off", deed: "got off" },
+    { on: "tram", features: ["thing", "egg"], verb: "Take", deed: "took" },
+    { on: "seat:barber_chair-0-0", features: ["barber", "piano", "thing", "egg"], verb: "Done", deed: "stood up" },
+    { on: "seat:stool-0-0", features: ["piano", "thing", "egg"], verb: "Stand up", deed: "stood up" },
+    { on: "seat:bench-0-0", features: ["thing", "egg"], verb: "Take", deed: "took" },
+    { on: "seat:bench-0-0", features: ["mirror", "cat", "deed", "lamp"], verb: undefined, deed: "stood up" },
+    { on: "sofa", features: ["sofa", "thing", "lamp"], verb: undefined, deed: "used sofa" },
+  ] as const)("offers $deed first to somebody sitting on $on among $features", ({ on, features, verb, deed }) => {
+    const { verb: said, done } = standAmong(features, on);
+    expect([said, done]).toEqual([verb, [deed]]);
+  });
+
+  it("uses furniture without a label when nothing else is near, and still reads the notice", () => {
+    expect(standAmong(["notice", "lamp"])).toMatchObject({ verb: undefined, note: "Next tram at noon", done: ["used lamp"] });
+    expect(standAmong(["seat", "notice"])).toMatchObject({ verb: "Sit down", note: "Next tram at noon", done: ["sat"] });
+  });
+
+  it("lights up a thing only while its label is the one shown", () => {
+    expect(standAmong(["thing", "mirror"]).shines).toBe("ball:1");
+    expect(standAmong(["thing", "cat"]).shines).toBeNull();
+  });
+
+  it("never names a deed that the key does not do", () => {
+    const isTrue = (features: readonly Feature[], on: string | null) => {
+      const { verb, done } = standAmong(features, on);
+      return verb === undefined || [...STANDING, ...SEATED].some(([, said, deed]) => said === verb && deed === done[0]);
+    };
+    expect(subsetsOf<Feature>([...STANDING.map(([name]) => name), "paint", "lamp", "full hands"]).filter((features) => !isTrue(features, null))).toEqual([]);
+    for (const on of ["tram", "sofa", "seat:bench-0-0"]) expect(subsetsOf<Feature>([...SEATED.map(([name]) => name), "sofa", "egg", "paint", "full hands"]).filter((features) => !isTrue(features, on)), on).toEqual([]);
+  });
+});

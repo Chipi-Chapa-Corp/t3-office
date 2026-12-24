@@ -6,7 +6,7 @@ import { KNOCK_BEATS } from "../motif.ts";
 import { LID, TOMB } from "./sizes.ts";
 
 const [WORN, POLISHED, MOSS, LICHEN, EARTH, CRACK, DARK, EMBER] = [0x7a8078, 0x9a9c8e, 0x4f6638, 0x8c8f62, 0x5a4a38, 0x232826, 0x050506, 0xff9a40] as const;
-const STONES = [0x656c66, 0x5b625d, 0x6f766e, 0x606558] as const;
+const STONES = [0x868d85, 0x7a817a, 0x90968c, 0x7e8374] as const;
 const SUNK: Vec = [0.028, 0.05, 0];
 const COURSES = 2;
 const HOLLOW: Vec = [0, 0.34, LID.height];

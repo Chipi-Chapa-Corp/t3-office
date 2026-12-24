@@ -77,7 +77,7 @@ const PIECES: readonly Piece[] = [
   ...TUBE.across.flatMap((at) => across(3, TUBE.length).map((along): Piece => ({ asset: "tube", at: [at, HALL.floor + TUBE.up + Math.abs(at) / 5, HALL.far / 2 + along] }))),
 ];
 const SHEET: Piece = { asset: "read_it_back", at: [MUSIC_STAND[0], MUSIC_STAND[1] + 1.25, MUSIC_STAND[2] + 0.03], pitch: -0.4 };
-const STRANGER_WAITS: readonly Vec[] = [[0, HALL.floor, -66], [0, HALL.floor, -82]];
+const STRANGER_WAITS: readonly [Vec, Vec] = [[0, HALL.floor, -66], [0, HALL.floor, -82]];
 const TYPISTS: readonly Vec[] = [...DESKS, WITHOUT_A_DESK];
 const WALKERS = SIDES.flatMap((side) => upTo(WALKERS_A_SIDE).map((index) => ({ side, index, name: `walker_${side}_${index}` })));
 

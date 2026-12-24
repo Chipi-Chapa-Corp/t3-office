@@ -1,6 +1,7 @@
 import type { Collider } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
+import { offerNearest, type Offering } from "../offers/offer.ts";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import type { Gloom } from "./air.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
@@ -102,3 +103,5 @@ export class ElsewhereGate {
     );
   }
 }
+
+export const offerElsewhere: Offering = (around) => offerNearest(around, around.elsewhere);
