@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type Numbers, toColumns, toRows } from "../columns.ts";
 import { getMergedPbrMaterial, MergedPbrMaterial } from "./modelShape.ts";
+import { foldNormals, restorePositions, roundPositions, stepFor, unfoldNormals } from "./rounded.ts";
 
 const ARRAYS = { Float32Array, Uint32Array, Uint16Array, Int16Array, Uint8Array, Int8Array };
 const NODES: Readonly<Record<string, new () => THREE.Object3D>> = { Group: THREE.Group, Object3D: THREE.Object3D };
@@ -12,6 +13,7 @@ const MATERIALS = {
 const PER_MATERIAL = new Set(["uuid", "version"]);
 const TINT = ["color", "aMatProps"] as const;
 const TINT_SIZE = 5;
+const ROUNDED: readonly string[] = ["position", "normal"];
 
 interface StoredArray {
   readonly type: keyof typeof ARRAYS;
@@ -26,6 +28,8 @@ interface StoredAttribute {
 }
 
 interface StoredGeometry {
+  readonly positions: StoredArray;
+  readonly normals: StoredArray;
   readonly attributes: Readonly<Record<string, StoredAttribute>>;
   readonly tints: { readonly palette: StoredArray; readonly picks: StoredArray } | null;
   readonly index: StoredArray | null;
@@ -52,9 +56,22 @@ interface StoredNode {
   readonly children: readonly StoredNode[];
 }
 
+interface StoredModel {
+  readonly step: number;
+  readonly root: StoredNode;
+}
+
 interface Contents {
   readonly materials: readonly StoredMaterial[];
-  readonly models: Readonly<Record<string, StoredNode>>;
+  readonly models: Readonly<Record<string, StoredModel>>;
+}
+
+function reachOf(root: THREE.Object3D): number {
+  let reach = 0;
+  root.traverse((node) => {
+    if (node instanceof THREE.Mesh) for (const value of node.geometry.getAttribute("position").array) reach = Math.max(reach, Math.abs(value));
+  });
+  return reach;
 }
 
 function readTint(geometry: THREE.BufferGeometry, vertex: number): number[] {
@@ -106,12 +123,14 @@ export function packModels(models: ReadonlyMap<string, THREE.Group>): Uint8Array
     };
   };
 
-  const storeGeometry = (geometry: THREE.BufferGeometry): StoredGeometry => {
+  const storeGeometry = (geometry: THREE.BufferGeometry, step: number): StoredGeometry => {
     const isTinted = TINT.every((name) => geometry.hasAttribute(name));
-    const attributes = Object.entries(geometry.attributes).filter(([name]) => !isTinted || !(TINT as readonly string[]).includes(name));
+    const attributes = Object.entries(geometry.attributes).filter(([name]) => !ROUNDED.includes(name) && (!isTinted || !(TINT as readonly string[]).includes(name)));
     geometry.computeBoundingSphere();
     const { center, radius } = geometry.boundingSphere!;
     return {
+      positions: storeArray(roundPositions(geometry.getAttribute("position").array as Float32Array, step), 3),
+      normals: storeArray(foldNormals(geometry.getAttribute("normal").array as Float32Array), 2),
       attributes: Object.fromEntries(
         attributes.map(([name, { array, itemSize, normalized }]) => [name, { values: storeArray(array as Numbers, itemSize), itemSize, normalized }]),
       ),
@@ -122,7 +141,7 @@ export function packModels(models: ReadonlyMap<string, THREE.Group>): Uint8Array
     };
   };
 
-  const storeNode = (node: THREE.Object3D): StoredNode => ({
+  const storeNode = (node: THREE.Object3D, step: number): StoredNode => ({
     type: node.type,
     name: node.name,
     position: node.position.toArray(),
@@ -132,14 +151,19 @@ export function packModels(models: ReadonlyMap<string, THREE.Group>): Uint8Array
     mesh:
       node instanceof THREE.Mesh
         ? {
-            geometry: storeGeometry(node.geometry),
+            geometry: storeGeometry(node.geometry, step),
             material: materials.includes(node.material) ? materials.indexOf(node.material) : materials.push(node.material) - 1,
           }
         : null,
-    children: node.children.map(storeNode),
+    children: node.children.map((child) => storeNode(child, step)),
   });
 
-  const stored = Object.fromEntries([...models].map(([key, root]) => [key, storeNode(root)]));
+  const storeModel = (root: THREE.Group): StoredModel => {
+    const step = stepFor(reachOf(root));
+    return { step, root: storeNode(root, step) };
+  };
+
+  const stored = Object.fromEntries([...models].map(([key, root]) => [key, storeModel(root)]));
   const contents: Contents = { materials: materials.map(storeMaterial), models: stored };
   const header = new TextEncoder().encode(JSON.stringify(contents));
   const start = 4 + Math.ceil(header.length / 4) * 4;
@@ -169,8 +193,10 @@ export function unpackModels(pack: ArrayBuffer): Map<string, THREE.Group> {
 
   const restoreArray = ({ type, at, length }: StoredArray, width: number): Numbers => toRows<Numbers>(new ARRAYS[type](pack, start + at, length), width);
 
-  const restoreGeometry = ({ attributes, tints, index, center, radius }: StoredGeometry): THREE.BufferGeometry => {
+  const restoreGeometry = ({ positions, normals, attributes, tints, index, center, radius }: StoredGeometry, step: number): THREE.BufferGeometry => {
     const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(restorePositions(restoreArray(positions, 3) as Int16Array, step), 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(unfoldNormals(restoreArray(normals, 2) as Int8Array), 3));
     for (const [name, { values, itemSize, normalized }] of Object.entries(attributes)) {
       geometry.setAttribute(name, new THREE.BufferAttribute(restoreArray(values, itemSize), itemSize, normalized));
     }
@@ -195,16 +221,16 @@ export function unpackModels(pack: ArrayBuffer): Map<string, THREE.Group> {
     return geometry;
   };
 
-  const restoreNode = (stored: StoredNode): THREE.Object3D => {
-    const node = stored.mesh ? new THREE.Mesh(restoreGeometry(stored.mesh.geometry), materials[stored.mesh.material]) : new NODES[stored.type]!();
+  const restoreNode = (stored: StoredNode, step: number): THREE.Object3D => {
+    const node = stored.mesh ? new THREE.Mesh(restoreGeometry(stored.mesh.geometry, step), materials[stored.mesh.material]) : new NODES[stored.type]!();
     node.name = stored.name;
     node.position.fromArray(stored.position);
     node.quaternion.fromArray(stored.quaternion);
     node.scale.fromArray(stored.scale);
     node.userData = stored.userData;
-    for (const child of stored.children) node.add(restoreNode(child));
+    for (const child of stored.children) node.add(restoreNode(child, step));
     return node;
   };
 
-  return new Map(Object.entries(contents.models).map(([key, root]) => [key, restoreNode(root) as THREE.Group]));
+  return new Map(Object.entries(contents.models).map(([key, { step, root }]) => [key, restoreNode(root, step) as THREE.Group]));
 }
