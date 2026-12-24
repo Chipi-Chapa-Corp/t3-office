@@ -1,0 +1,218 @@
+import { KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, TO_UNIT } from "./kitFormat.ts";
+import { NOISE_GLSL } from "./surfaces.ts";
+
+export const THINNING = [
+  { from: 44, gone: 60, growth: 0.3 },
+  { from: 88, gone: 108, growth: 0.35 },
+] as const;
+
+const kindIs = (kind: LeafKind) => `kind == ${LEAF_KINDS.indexOf(kind)}`;
+const float = (value: number) => value.toFixed(5);
+
+export const LEAF_VERTEX_GLSL = `
+attribute vec4 facing;
+varying vec2 vLeaf;
+flat varying vec2 vCard;
+flat varying float vSkin;
+const float LEAF_SIZES[${LEAF_SIZES.length}] = float[${LEAF_SIZES.length}](${LEAF_SIZES.map(float).join(", ")});
+const vec2 LEAF_CORNERS[${LEAF_CORNERS.length}] = vec2[${LEAF_CORNERS.length}](${LEAF_CORNERS.map(([u, v]) => `vec2(${u}.0, ${v}.0)`).join(", ")});
+float skinOf(float packed) {
+  float skin = floor(packed * 127.0 + 0.5);
+  return skin < 0.0 ? skin + 255.0 : skin;
+}
+vec3 leanInWind(vec3 spot, vec3 foot, float flex, float seed) {
+  float rise = max(0.0, spot.y - foot.y);
+  float gust = gustAt(foot.xz);
+  float bend = rise * rise * 0.0017;
+  vec3 lean = vec3(0.82, 0.0, 0.57) * bend * (0.2 + gust + 0.24 * sin(uWindTime * 0.9 + seed * 6.283));
+  vec3 beat = sin(uWindTime * vec3(1.7, 2.3, 1.9) + dot(spot, vec3(0.8, 0.5, 0.6)) + seed * vec3(6.0, 9.0, 12.0));
+  return lean + beat * vec3(0.07, 0.035, 0.07) * flex * (0.35 + gustAt(spot.xz));
+}
+vec3 growApart(vec3 spot, vec3 foot, float seed) {
+  float rise = spot.y - foot.y;
+  return vec3(sin(rise * 0.9 + seed * 6.283), 0.0, cos(rise * 1.1 + seed * 17.0)) * 0.12 * smoothstep(1.4, 3.6, rise);
+}
+float thinning(float detail, float distance) {
+  float near = smoothstep(${float(THINNING[0].from)}, ${float(THINNING[0].gone)}, distance);
+  float middle = smoothstep(${float(THINNING[1].from)}, ${float(THINNING[1].gone)}, distance);
+  if (detail > 1.5) return 1.0 - near;
+  float grown = 1.0 + near * ${float(THINNING[0].growth)};
+  return detail > 0.5 ? grown * (1.0 - middle) : grown + middle * ${float(THINNING[1].growth)};
+}
+`;
+
+export const LEAF_CENTER_GLSL = `
+float skin = skinOf(facing.w);
+float isCard = step(${LEAF_SKIN - 0.5}, skin);
+vec2 leafCorner = vec2(0.0);
+float leafHalf = 0.0;
+vec3 center = transformed;
+if (isCard > 0.5) {
+  int shape = int(skin) - ${LEAF_SKIN};
+  leafCorner = LEAF_CORNERS[shape % 4];
+  leafHalf = LEAF_SIZES[(shape / 4) % ${LEAF_SIZES.length}];
+  center = floor(transformed * 32767.0 - vec3(leafCorner.x * 0.5, leafCorner.y, leafCorner.x * 0.5) * leafHalf + 0.5) / 32767.0;
+}
+`;
+
+export const LEAF_SPREAD_GLSL = `
+vLeaf = leafCorner;
+vSkin = skin;
+vCard = vec2(0.0);
+if (isCard > 0.5) {
+  int kind = (int(skin) - ${LEAF_SKIN}) / ${LEAF_SIZES.length * LEAF_CORNERS.length};
+  vec3 grain = floor(center * 32767.0 + 0.5);
+  float seed = fract(sin(dot(grain, vec3(0.0127, 0.0311, 0.0533)) + vSeed) * 43758.5453);
+  vCard = vec2(float(kind), seed);
+  float detail = floor((vCode - ${MATTE_CODE + 1}.0) / ${LEAF_FLEX + 1}.0);
+  float size = leafHalf / ${float(TO_UNIT * KIT_UNIT)} * length(batchingMatrix[1].xyz) * (0.88 + 0.24 * fract(seed * 7.0));
+#ifdef KIT_CASTER
+  size *= 0.92;
+#else
+  size *= thinning(detail, distance(cameraPosition, foot));
+#endif
+  vec3 outward = normalize(mat3(batchingMatrix) * facing.xyz);
+  vec3 toEye = normalize(cameraPosition - spot);
+  float flutter = sin(uWindTime * (4.0 + seed * 3.0) + seed * 40.0) * (0.05 + 0.13 * gustAt(spot.xz));
+  if (${kindIs("sprig")}) {
+    vec3 hang = normalize(vec3(outward.x * 0.1 + flutter * 0.5, 1.0, outward.z * 0.1));
+    vec3 across = normalize(cross(hang, toEye));
+    spot += (across * leafCorner.x * 0.62 + hang * leafCorner.y) * size;
+  } else {
+    vec3 front = normalize(toEye + outward * 0.4);
+    float turn = seed * 6.283 + flutter;
+    vec3 across = normalize(cross(vec3(sin(turn), 0.8 * cos(turn * 2.0), cos(turn)), front));
+    spot += (across * leafCorner.x + cross(front, across) * leafCorner.y) * size;
+  }
+}
+`;
+
+export const LEAF_FRAGMENT_GLSL = `
+varying vec2 vLeaf;
+flat varying vec2 vCard;
+flat varying float vSkin;
+vec2 leafSeed(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
+float leafShape(vec2 q, int kind) {
+  float across = abs(q.x);
+  float taper = 1.0 - q.y * q.y;
+  if (${kindIs("lobed")}) return 0.52 * sqrt(max(0.0001, taper)) * (0.79 + 0.21 * cos(q.y * 9.5)) * (1.0 + 0.32 * q.y) - across;
+  if (${kindIs("star")}) {
+    vec2 s = q + vec2(0.0, 0.4);
+    float ray = abs(cos(atan(s.x, s.y) * 2.5));
+    return 0.5 + 0.82 * ray * ray * ray - length(s);
+  }
+  if (${kindIs("petal")}) return 0.52 + 0.34 * abs(cos(atan(q.x, q.y) * 2.5)) - length(q);
+  if (${kindIs("feather")}) return 0.62 * taper * (0.35 + 0.65 * smoothstep(0.2, 0.5, abs(fract(q.y * 3.0 + across) - 0.5) * 2.0)) - across;
+  return 0.56 * taper * (1.0 - 0.32 * q.y) - across;
+}
+vec4 leafCard(vec2 p, int kind, float seed, float blur) {
+  if (${kindIs("needle")}) {
+    float ray = atan(p.y, p.x) * 4.9338 + seed * 6.0;
+    float pick = fract(sin(floor(ray) * 78.233 + seed * 37.0) * 43758.5453);
+    float reach = length(p);
+    float needle = 1.0 - abs(fract(ray) - 0.5) * 2.0 - reach * 0.62 + 0.12;
+    float body = max(0.36 - reach, min(needle, 0.6 + 0.38 * pick - reach));
+    return vec4(body + blur, 0.72 + 0.3 * pick + 0.3 * reach, 0.0, 0.0);
+  }
+  if (${kindIs("sprig")}) {
+    vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
+    for (int i = 0; i < 2; i++) {
+      float lane = p.x * 1.25 + float(i) * 0.5 + 0.16 * sin(p.y * (2.0 + seed * 2.0) + seed * 20.0 + float(i) * 2.0);
+      vec2 pick = leafSeed(vec2(floor(lane) + float(i) * 7.0, seed * 61.0));
+      float x = (fract(lane) - 0.5) * 2.0;
+      float t = abs(x);
+      float place = (p.y + t * 0.9) * 1.9 + step(0.0, x) * 0.5 + pick.x;
+      float beat = abs(fract(place) - 0.5) * 2.0;
+      float ends = min(p.y + 1.0 - pick.y * 0.9, 1.0 - pick.x * 0.6 - p.y);
+      float narrow = smoothstep(0.0, 0.7, ends);
+      float lance = 0.7 * (1.0 - t * t / max(0.05, narrow)) - beat;
+      float inside = min(lance, min(ends, (1.0 - abs(p.x)) * 3.0)) + blur;
+      if (inside < 0.0) continue;
+      best = vec4(inside, 0.8 + 0.3 * fract(pick.x * 7.0 + floor(place) * 0.37) + 0.08 * float(i), x * 0.5, 0.0);
+    }
+    return best;
+  }
+  vec2 base = floor(p * 2.2 - 0.5);
+  vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
+  float top = -1.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 cell = base + vec2(i & 1, i >> 1);
+    vec2 pick = leafSeed(cell + seed * 61.0);
+    vec2 middle = (cell + 0.5 + (pick - 0.5) * 0.4) / 2.2;
+    if (dot(middle, middle) > 0.44) continue;
+    vec2 grows = normalize(middle + (pick.yx - 0.5) * 0.9);
+    vec2 away = p - middle;
+    vec2 q = vec2(away.x * grows.y - away.y * grows.x, dot(away, grows)) / (0.27 + 0.09 * pick.x);
+    float inside = leafShape(q, kind) + blur * 1.4;
+    if (inside < 0.0 || pick.y < top) continue;
+    top = pick.y;
+    float rib = 1.0 - smoothstep(0.02, 0.09, abs(q.x));
+    float tone = 0.78 + 0.34 * pick.y + 0.1 * q.y - 0.1 * rib;
+    if (${kindIs("petal")}) tone = 1.04 + 0.1 * pick.y - 0.3 * (1.0 - smoothstep(0.1, 0.24, length(q)));
+    best = vec4(inside, tone, pick - 0.5);
+  }
+  return best;
+}
+`;
+
+export const LEAF_NORMAL_GLSL = `
+vec3 normal = normalize(vNormal + vec3(leafTilt, 0.0) * 0.7);
+if (leafLit > 0.5) {
+  vec3 toEye = normalize(vViewPosition);
+  normal = normalize(normal + toEye * max(0.0, 0.25 - dot(normal, toEye)));
+}
+vec3 nonPerturbedNormal = normal;
+`;
+
+export const BARK_GLSL = `
+${NOISE_GLSL}
+vec3 barkTone(vec3 tone, int bark, vec3 spot, vec3 normal) {
+  float turn = atan(normal.z, normal.x);
+  float up = spot.y;
+  float px = fwidth(up) * 14.0;
+  float calm = smoothstep(0.35, 1.2, px);
+  if (bark == 1) {
+    float ridge = softNoise(vec2(turn * 7.0, up * 3.6) + softNoise(vec2(turn * 2.0, up * 2.6)) * 1.6);
+    return tone * mix(0.62 + 0.7 * smoothstep(0.3, 0.62, ridge), 1.0, calm);
+  }
+  if (bark == 2) {
+    float row = floor(up * 17.0);
+    float dash = hash21(vec2(row, floor(turn * 1.6 + hash21(vec2(row, 3.0)) * 5.0)));
+    float slit = step(0.72, dash) * smoothstep(0.5, 0.3, abs(fract(up * 17.0) - 0.5));
+    float scar = smoothstep(0.7, 0.78, softNoise(vec2(turn * 1.1 + 5.0, up * 2.6)));
+    float foot = smoothstep(0.75, 0.05, up + 0.5 * softNoise(vec2(turn * 3.0, up * 5.0)));
+    return mix(tone, vec3(0.045, 0.043, 0.05), clamp(max(slit * 0.6 * (1.0 - calm), max(scar * 0.85, foot * 0.8)), 0.0, 1.0));
+  }
+  if (bark == 3) {
+    vec2 plate = vec2(turn * 2.6, up * 3.4);
+    float flake = softNoise(plate + 4.0) * 0.65 + softNoise(plate * 2.7) * 0.35;
+    float young = softNoise(plate * 0.8 + 11.0) * 0.6 + softNoise(plate * 2.2 + 3.0) * 0.4;
+    vec3 patched = mix(tone, vec3(0.20, 0.21, 0.13), smoothstep(0.50, 0.54, flake));
+    return mix(patched, vec3(0.66, 0.61, 0.42), smoothstep(0.58, 0.62, young));
+  }
+  if (bark == 4) {
+    vec2 plate = vec2(turn * 2.2, up * 4.0);
+    float crack = abs(softNoise(plate + softNoise(plate * 1.7) * 0.9) - 0.5);
+    return tone * mix(0.6 + 0.55 * smoothstep(0.02, 0.12, crack), 1.0, calm);
+  }
+  if (bark == 5) {
+    float band = hash21(vec2(floor(up * 24.0), floor(turn * 1.3)));
+    return tone * mix(1.0 + 0.5 * step(0.74, band), 1.0, calm);
+  }
+  return tone * (0.88 + 0.24 * softNoise(vec2(turn * 2.0, up * 2.4)));
+}
+`;
+
+export const LEAF_GLOSS_GLSL = `
+if (leafLit > 0.5) {
+  material.specularColorBlended *= 0.25;
+  material.specularF90 = 0.15;
+}
+`;
+
+export const LEAF_LIGHT = {
+  plain: "float dotNL = saturate( dot( geometryNormal, directLight.direction ) );",
+  through: `float slope = dot( geometryNormal, directLight.direction );
+	float dotNL = saturate( slope );
+	if ( leafLit > 0.5 ) dotNL = saturate( slope * 0.68 + 0.32 ) + 0.55 * pow( saturate( - dot( geometryViewDir, directLight.direction ) ), 3.0 );`,
+} as const;

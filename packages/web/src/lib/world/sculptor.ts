@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { KIT_UNIT, MATTE_CODE, type PackedGeometry, packGeometry } from "./kitFormat.ts";
+import { KIT_UNIT, LEAF_CORNERS, MATTE_CODE, type PackedGeometry, packGeometry, packSkin } from "./kitFormat.ts";
 
 export type Vec = readonly [number, number, number];
 
@@ -36,10 +36,11 @@ export class Sculptor {
   readonly #tone: number[] = [];
   readonly #index: number[] = [];
   code = MATTE_CODE;
+  skin = 0;
 
   vertex(p: Vec, n: Vec, color: number, sway = 0): number {
     this.#position.push(p[0], p[1], p[2], 0);
-    this.#normal.push(n[0], n[1], n[2], 0);
+    this.#normal.push(n[0], n[1], n[2], this.skin / 127);
     tint.setHex(color, THREE.LinearSRGBColorSpace);
     this.#tone.push(tint.r, tint.g, tint.b, sway > 0 ? (MATTE_CODE + Math.round(Math.min(1, sway) * 15)) / 255 : this.code / 255);
     return this.#position.length / 4 - 1;
@@ -47,6 +48,16 @@ export class Sculptor {
 
   triangle(a: number, b: number, c: number): void {
     this.#index.push(a, b, c);
+  }
+
+  card(x: number, y: number, z: number, half: number, nx: number, ny: number, nz: number, color: number, skin: number, code: number): void {
+    const first = this.#position.length / 4;
+    LEAF_CORNERS.forEach(([u, v], corner) => {
+      this.#position.push(((x + (u * half) / 2) * KIT_UNIT) / 32767, ((y + v * half) * KIT_UNIT) / 32767, ((z + (u * half) / 2) * KIT_UNIT) / 32767, 0);
+      this.#normal.push(nx / 127, ny / 127, nz / 127, packSkin(skin + corner) / 127);
+      this.#tone.push((color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255, code / 255);
+    });
+    this.#index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
 
   face(points: readonly Vec[], color: number | readonly number[], sway = 0): void {

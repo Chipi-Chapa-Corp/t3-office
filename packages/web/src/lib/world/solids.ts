@@ -6,7 +6,7 @@ import { type Building, type Disc, inQuad, type Placement } from "./plan.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
 export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon"]);
-export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hedge"]);
+export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "hedge"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
 const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;

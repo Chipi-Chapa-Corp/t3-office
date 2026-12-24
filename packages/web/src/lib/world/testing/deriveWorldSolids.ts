@@ -5,9 +5,10 @@ import type { Kit } from "../kit.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
 import { SHOP_PROPS } from "../shopProps.ts";
 import { SOFT_PROPS } from "../solids.ts";
+import { TREE_FORMS } from "../trees.ts";
 
-const TREES: ReadonlySet<string> = new Set(["grand_oak", "oak_a", "oak_b", "maple", "cherry", "birch", "birch_gold", "poplar", "willow", "pine_a", "pine_b"]);
-const ROUND_VOLUMES: ReadonlySet<string> = new Set(["bush_a", "bush_b", "topiary", "small_plant", "fountain", "windmill"]);
+const TREES: ReadonlySet<string> = new Set([...Object.keys(TREE_FORMS), "street_tree"]);
+const ROUND_VOLUMES: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "topiary", "small_plant", "fountain", "windmill"]);
 const SQUARE_VOLUMES: ReadonlySet<string> = new Set(["hedge"]);
 const BRANCHES_FROM = 0.9 / KIT_UNIT;
 

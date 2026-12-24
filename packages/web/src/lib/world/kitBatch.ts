@@ -1,11 +1,14 @@
 import * as THREE from "three";
 import type { Kit } from "./kit.ts";
-import { KIT_UNIT, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
+import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
+import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, THINNING } from "./foliageShader.ts";
+import { KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
-const FAR_SUFFIX = "#far";
+const STEP_BETWEEN_CHECKS = 2;
+const LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + STEP_BETWEEN_CHECKS }))];
 
 export const kitUniforms = {
   uNight: { value: 0 },
@@ -14,7 +17,13 @@ export const kitUniforms = {
   uSkyTone: { value: new THREE.Color() },
 };
 
+const HEAD = `
+#undef FLAT_SHADED
+#define HAS_NORMAL
+`;
+
 const VERTEX_HEAD = `
+${HEAD}
 attribute vec4 tone;
 varying vec3 vTone;
 varying vec3 vSpot;
@@ -23,31 +32,42 @@ flat varying float vSeed;
 flat varying vec3 vTint;
 ${WIND_GLSL}
 ${FOOTFALL_GLSL}
+${LEAF_VERTEX_GLSL}
+vec3 kitSpot;
 `;
 
 const VERTEX_PROJECT = `
 float kitId = getIndirectIndex(gl_DrawID);
-vTone = pow(tone.rgb, vec3(2.2));
+vec3 foot = batchingMatrix[3].xyz;
 vCode = floor(tone.a * 255.0 + 0.5);
-vSeed = fract(sin(kitId * 12.9898 + batchingMatrix[3].x * 3.17) * 43758.5453);
+vSeed = fract(sin(kitId * 12.9898 + foot.x * 3.17) * 43758.5453);
+#ifndef KIT_CASTER
+vTone = pow(tone.rgb, vec3(2.2));
 vTint = getBatchingColor(kitId).rgb;
-vec4 mvPosition = batchingMatrix * vec4(transformed, 1.0);
-float bendable = max(0.0, vCode - ${MATTE_CODE}.0) / 15.0;
+#endif
+${LEAF_CENTER_GLSL}
+vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
+if (skin > 0.5) spot += growApart(spot, foot, vSeed);
+vSpot = spot;
+float swayCode = max(0.0, vCode - ${MATTE_CODE}.0);
+float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : swayCode / 15.0;
+if (skin > 0.5) spot += leanInWind(spot, foot, bendable, vSeed);
+else if (bendable > 0.0) spot += swayAt(spot.xz, vSeed) * bendable * 0.22;
 if (bendable > 0.0) {
-  mvPosition.xyz += swayAt(mvPosition.xz, vSeed) * bendable * 0.22;
-  vec3 parted = partAround(mvPosition.xyz, 0.95) * min(1.0, bendable * 5.0);
-  mvPosition.xz += parted.xy * 0.22;
-  float footing = batchingMatrix[3].y;
-  float isLow = 1.0 - smoothstep(0.8, 1.3, mvPosition.y - footing);
-  mvPosition.y = mix(mvPosition.y, footing + 0.1, min(1.0, length(parted.xy)) * 0.72 * isLow);
-  mvPosition.xyz += sin(uWindTime * 26.0 + mvPosition.yzx * 9.0) * 0.045 * parted.z;
+  vec3 parted = partAround(spot, 0.95) * min(1.0, bendable * 5.0);
+  spot.xz += parted.xy * 0.22;
+  float isLow = 1.0 - smoothstep(0.8, 1.3, spot.y - foot.y);
+  spot.y = mix(spot.y, foot.y + 0.1, min(1.0, length(parted.xy)) * 0.72 * isLow);
+  spot += sin(uWindTime * 26.0 + spot.yzx * 9.0) * 0.045 * parted.z;
 }
-vSpot = mvPosition.xyz;
-mvPosition = modelViewMatrix * mvPosition;
+${LEAF_SPREAD_GLSL}
+kitSpot = spot;
+vec4 mvPosition = modelViewMatrix * vec4(spot, 1.0);
 gl_Position = projectionMatrix * mvPosition;
 `;
 
 const FRAGMENT_HEAD = `
+${HEAD}
 varying vec3 vTone;
 varying vec3 vSpot;
 flat varying float vCode;
@@ -57,6 +77,10 @@ uniform float uNight;
 uniform float uGlow;
 uniform vec4 uPeek;
 uniform vec3 uSkyTone;
+${LEAF_FRAGMENT_GLSL}
+${BARK_GLSL}
+float leafLit = 0.0;
+vec2 leafTilt = vec2(0.0);
 vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
 float leafage(vec2 p) {
   vec2 i = floor(p); float top = -1.0; float shade = 0.62;
@@ -90,7 +114,18 @@ vec3 kitTone = vTone;
 kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
 #endif
 vec3 kitGlow = vec3(0.0);
-if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
+vec2 leafGrain = fwidth(vLeaf);
+if (vSkin > ${LEAF_SKIN - 0.5}) {
+  float blur = max(leafGrain.x, leafGrain.y);
+  vec4 leaf = leafCard(vLeaf, int(vCard.x), vCard.y, blur);
+  if (leaf.x < 0.0) discard;
+  leafLit = 1.0;
+  leafTilt = leaf.zw;
+  kitTone *= mix(leaf.y, 0.96, smoothstep(0.16, 0.4, blur));
+  kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
+} else if (vSkin > 0.5) {
+  kitTone = barkTone(kitTone, int(vSkin), vSpot, vNormal * mat3(viewMatrix));
+} else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
   float grainSize = length(fwidth(bed)) * 7.0;
@@ -129,18 +164,32 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
     Object.assign(shader.uniforms, kitUniforms, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
+      .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing.xyz;")
+      .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(kitSpot, 1.0);")
       .replace("#include <project_vertex>", VERTEX_PROJECT);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
-      .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;")
+      .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
+      .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(LEAF_LIGHT.plain, LEAF_LIGHT.through))
+      .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${LEAF_GLOSS_GLSL}`)
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;");
   };
   return material;
 }
 
 const materials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
-const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+const casterMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+const casterDepth = new THREE.MeshDepthMaterial();
+casterDepth.defines = { KIT_CASTER: 1 };
+casterDepth.customProgramCacheKey = () => "world-kit-caster";
+casterDepth.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, windUniforms, footfallUniforms);
+  shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`).replace("#include <project_vertex>", VERTEX_PROJECT);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>\n${LEAF_FRAGMENT_GLSL}`)
+    .replace("#include <alphatest_fragment>", `if (vSkin > ${LEAF_SKIN - 0.5} && leafCard(vLeaf, int(vCard.x), vCard.y, 0.03).x < 0.0) discard;`);
+};
 
 const position = new THREE.Vector3();
 const rotation = new THREE.Quaternion();
@@ -171,22 +220,34 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
   return { mesh, ids };
 }
 
+interface Grown {
+  readonly id: number;
+  readonly foot: THREE.Vector3;
+  readonly levels: readonly number[];
+}
+
 export class KitBatch {
   readonly root = new THREE.Group();
   readonly #mesh: THREE.BatchedMesh;
   readonly #caster: THREE.BatchedMesh | null;
   readonly #casterIds: (number | null)[];
+  readonly #grown: readonly Grown[];
+  readonly #seenFrom = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting) {
-    const modelOf = (p: Placement) => (p.isShadowless && kit.has(p.asset + FAR_SUFFIX) ? p.asset + FAR_SUFFIX : p.asset);
-    const used = [...new Set(placements.map(modelOf))].map((name) => ({ name, geometry: kit.get(name)! }));
+    const used = [...new Set(placements.map((p) => p.asset))].flatMap((asset) => LEVELS.map(({ suffix }) => asset + suffix)).flatMap((name) => {
+      const geometry = kit.get(name);
+      return geometry ? [{ name, geometry }] : [];
+    });
     const { mesh, ids } = buildMesh(used, placements.length, materials[setting]);
     mesh.receiveShadow = true;
-    for (const p of placements) {
-      const id = mesh.addInstance(ids.get(modelOf(p))!);
+    this.#grown = placements.flatMap((p) => {
+      const levels = LEVELS.map(({ suffix }) => ids.get(p.asset + suffix)).filter((level) => level !== undefined);
+      const id = mesh.addInstance(levels[0]!);
       mesh.setMatrixAt(id, composeMatrix(p));
       mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
-    }
+      return levels.length > 1 ? [{ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels }] : [];
+    });
     this.#mesh = mesh;
     this.root.add(mesh);
 
@@ -196,9 +257,11 @@ export class KitBatch {
       this.#casterIds = [];
       return;
     }
-    const casters = [...new Set(casting.map((p) => p.asset))].map((name) => ({ name, geometry: kit.get(name + SHADOW_SUFFIX) ?? kit.get(name)! }));
+    const casters = [...new Set(casting.map((p) => p.asset))].map((name) => ({ name, geometry: kit.get(name + SHADOW_SUFFIX) ?? kit.get(name + LEVEL_SUFFIXES[0]) ?? kit.get(name)! }));
     const shadow = buildMesh(casters, casting.length, casterMaterial);
     shadow.mesh.castShadow = true;
+    shadow.mesh.customDepthMaterial = casterDepth;
+    shadow.mesh.layers.set(SHADOW_ONLY_LAYER);
     this.#casterIds = placements.map((p) => {
       if (p.isShadowless) return null;
       const id = shadow.mesh.addInstance(shadow.ids.get(p.asset)!);
@@ -213,6 +276,16 @@ export class KitBatch {
     this.#mesh.setVisibleAt(index, isVisible);
     const caster = this.#casterIds[index];
     if (this.#caster && caster !== null && caster !== undefined) this.#caster.setVisibleAt(caster, isVisible);
+  }
+
+  lookFrom(eye: THREE.Vector3): void {
+    if (this.#seenFrom.distanceTo(eye) < STEP_BETWEEN_CHECKS) return;
+    this.#seenFrom.copy(eye);
+    for (const { id, foot, levels } of this.#grown) {
+      const distance = foot.distanceTo(eye);
+      const level = levels[LEVELS.findLastIndex(({ from }) => distance >= from)]!;
+      if (this.#mesh.getGeometryIdAt(id) !== level) this.#mesh.setGeometryIdAt(id, level);
+    }
   }
 
   move(index: number, placement: Placement): void {
