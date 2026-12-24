@@ -25,6 +25,8 @@ export const NUMBER = { side: DESK.wide / 2 + 0.004, up: 0.5, out: DESK.out, siz
 export const sittingHood = ({ stoop }: Habit): Vec => [0, 0.03 - stoop * 1.5, 1.245 - stoop * 0.25];
 export const walkingHood = ({ stoop }: Habit): Vec => [0, -stoop * 1.1, 1.635 - stoop * 0.25];
 
+export const HELD_FLAME: Vec = [0, -0.4, 1.36];
+
 export function stood([across, up, out]: Vec, turn: number, [x, y, z]: Vec, size = 1): Vec {
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   return [across + (x * cos - y * sin) * size, up + z * size, out - (x * sin + y * cos) * size];

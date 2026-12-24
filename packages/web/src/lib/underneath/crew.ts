@@ -1,5 +1,5 @@
 import type { Companion, LiveElsewhere } from "../elsewhere/elsewhere.ts";
-import type { Piece } from "../venues/venue.ts";
+import type { Piece, RoomLight } from "../venues/venue.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { CARRIAGE, HABITS, NUMBER, PAGE_BEHIND, sittingHood, stood, TASKS } from "./seat.ts";
 
@@ -7,6 +7,10 @@ const TOWARDS_THE_FRONT = Math.PI;
 const HIDDEN: Vec = [0, -60, 0];
 const SEEN_FINE_WITHIN = 6;
 const [MACHINES, GLINTS] = [16, 14] as const;
+const CANDLES = 14;
+const CANDLE_STRENGTH = 1.5;
+const CANDLE_SEEN_WITHIN = 11;
+const CANDLE: Vec = [0.42, -0.65, 1.02];
 const POOLED = ["machine", "carriage", "page"] as const;
 const GLINTS_WITHIN = 26;
 const STROKES_A_LINE = 8;
@@ -50,6 +54,18 @@ export const crewOf = (seats: readonly Seat[]): Readonly<Record<string, Piece>> 
   ...Object.fromEntries(upTo(GLINTS).map((k) => [`eyes_${k}`, { asset: "eyes", at: HIDDEN }])),
 });
 
+export const CANDLELIGHT: readonly RoomLight[] = Array.from({ length: CANDLES }, () => ({ at: HIDDEN, reach: 2.8, color: 0xffa95c, strength: 0 }));
+
+export function burn(live: LiveElsewhere, first: number, you: Companion | undefined, clock: number, flames: readonly Vec[]): void {
+  const near = you ? flames.map((at) => ({ at, away: distance(at, you.at) })).filter(({ away }) => away < CANDLE_SEEN_WITHIN).toSorted((a, b) => a.away - b.away) : [];
+  const outside = near[CANDLES]?.away ?? CANDLE_SEEN_WITHIN;
+  for (const k of upTo(CANDLES)) {
+    const flame = near[k];
+    if (!flame) live.shine(first + k, 0);
+    else live.shine(first + k, CANDLE_STRENGTH * Math.min(1, (outside - flame.away) / 1.5) * (1 + 0.07 * Math.sin(clock * 9 + flame.at[0] * 7) * Math.sin(clock * 5.3 + flame.at[2] * 3)), flame.at);
+  }
+}
+
 export function glint(live: LiveElsewhere, you: Companion | undefined, watchers: readonly Watcher[]): void {
   const staring = you ? watchers.filter(({ at, stares }) => stares > 0.8 && distance(at, you.at) < GLINTS_WITHIN).toSorted((a, b) => distance(a.at, you.at) - distance(b.at, you.at)) : [];
   for (const k of upTo(GLINTS)) {
@@ -64,6 +80,7 @@ export class Crew {
   readonly #seats: readonly Seat[];
   readonly #typed: number[];
   readonly #isFine: boolean[];
+  readonly #candles: readonly Vec[];
   #watchers: readonly Watcher[] = [];
   #drawn = -1;
 
@@ -72,6 +89,11 @@ export class Crew {
     this.#seats = seats;
     this.#typed = seats.map(() => 0);
     this.#isFine = seats.map(() => false);
+    this.#candles = seats.filter(({ hasDesk }) => hasDesk).map(({ at }) => stood(at, TOWARDS_THE_FRONT, CANDLE));
+  }
+
+  get candles(): readonly Vec[] {
+    return this.#candles;
   }
 
   step(you: Companion | undefined, stroke: number, isRestless: boolean, postureOf: (at: Vec, seat: number) => Posture): readonly Watcher[] {

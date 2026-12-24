@@ -2,7 +2,7 @@ import type { Air, Elsewhere } from "../../elsewhere/elsewhere.ts";
 import type { Piece, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { CHAPTERS } from "../index.ts";
-import { Crew, crewOf, glint, habitOf, sizeOf, type Watcher } from "../crew.ts";
+import { burn, CANDLELIGHT, Crew, crewOf, glint, habitOf, sizeOf, type Watcher } from "../crew.ts";
 import { Ledger } from "../ledger.ts";
 import { STROKES_PER_BEAT } from "../pipes.ts";
 import { HABITS, walkingHood } from "../seat.ts";
@@ -26,7 +26,7 @@ const SEEN_FOR = 0.7;
 const DARK_FOR = 0.8;
 const EIGHT_NOTES = 16;
 const CEILING_LIGHT = 0xe9e6c0;
-const LAMP_STRENGTH = 7;
+const LAMP_STRENGTH = 10;
 
 const OFFICE_AIR: Air = { dark: 1, moon: 0.4, colour: 0.72, fog: { color: 0x0b0e0c, from: 7, to: 32 }, ambient: { color: 0x6c7568, strength: 0.2 }, edge: { color: 0x9fc4a8, strength: 0.25 } };
 const OUT: Air = { ...OFFICE_AIR, fog: { color: 0, from: 0, to: 0.5 }, ambient: { color: 0, strength: 0 }, edge: { color: 0, strength: 0 } };
@@ -36,8 +36,10 @@ const LIGHTS: readonly RoomLight[] = [
   { at: [0, 2.2, CONSOLE.out + 1.5], reach: 6, color: 0xffdfa0, strength: 6 },
   { at: [-ROOM.halfWidth - 1, 1.9, LIFT.out], reach: 7, color: 0xfff0c4, strength: 0 },
   ...LIT_LAMPS.map(([across, up, out]) => ({ at: [across, up - 0.9, out] as const, reach: 9, color: CEILING_LIGHT, strength: LAMP_STRENGTH })),
+  ...CANDLELIGHT,
 ];
 const LIFT_LIGHT = 1;
+const CANDLE_LIGHT = LIGHTS.length - CANDLELIGHT.length;
 const upTo = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
 const SEATS = [...DESKS, BEHIND_YOU].map((at) => ({ at, hasDesk: true }));
 const SITS_BEHIND = DESKS.length;
@@ -180,6 +182,7 @@ export default {
         });
         live.show(`sitter_${SITS_BEHIND}`, isSitting);
         wasWatched = isWatched;
+        burn(live, CANDLE_LIGHT, you, clock, crew.candles);
         const isComing = order === "ignore" && you !== undefined && isAtTheDesk;
         const isHere = isComing && seenFor <= SEEN_FOR;
         const crowd = upTo(CROWD).flatMap((i): Watcher[] => {

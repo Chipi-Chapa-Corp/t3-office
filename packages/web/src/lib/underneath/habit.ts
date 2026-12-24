@@ -1,5 +1,5 @@
 import type { Carver } from "../world/carver.ts";
-import { blend, type Vec } from "../world/sculptor.ts";
+import { blend, GLOW_CODE, type Vec } from "../world/sculptor.ts";
 import { SIDES, TAU, UP } from "../world/shopJoinery.ts";
 import { type Habit, sittingHood, walkingHood } from "./seat.ts";
 
@@ -57,7 +57,7 @@ function hood(a: Carver, at: Vec, { hoodFalls: falls, hoodDepth: depth }: Habit,
   const front = -0.115 - depth;
   a.at(at, [0, 0, 0], () => {
     const within = big > 1 ? [loop(0.07, 0.13, 0.145), loop(0.17, 0.001, 0.001)] : [loop(0.03, 0.06, 0.08), loop(0.04, 0.001, 0.001)];
-    a.sheet([loop(front + 0.014, 0.103, 0.139, 0, 0, 0.05), loop(front + 0.06, 0.098, 0.13, 0, 0, 0.03), ...within], [0, 5, 0], (row) => ({ color: row === 0 || big > 1 ? LINING : ABYSS }), 70);
+    a.sheet([loop(front + 0.014, 0.103, 0.139, 0, 0, 0.05), loop(front + 0.06, 0.098, 0.13, 0, 0, 0.03), ...within], [0, 5, 0], (row) => (row === 0 || big > 1 ? { color: LINING } : { color: ABYSS, code: GLOW_CODE }), 70);
     const shell = [
       loop(front + 0.014, 0.103, 0.139, 0, 0, 0.05),
       loop(front, 0.108, 0.145, 0, 0, 0.052),
@@ -85,10 +85,10 @@ function collar(a: Carver, [x, y, z]: Vec, girth: number): void {
   }
 }
 
-function cape(a: Carver, neck: Vec, girth: number, isFine: boolean): void {
+function cape(a: Carver, neck: Vec, girth: number, isFine: boolean, long = 1): void {
   const [x, y, z] = neck;
   const pleat = pleats(a, 8);
-  a.at([x, y, z], [0, 0, 0], () => wrap(a, [ring(-0.29, 0.292, 0.2, 0, 0.1), ring(-0.275, 0.305, 0.215, 0, 0.1), ring(-0.2, 0.3, 0.205, 0, 0.07), ring(-0.11, 0.262, 0.178, 0, 0.03), ring(-0.05, 0.18, 0.14, 0, 0.02), ring(-0.02, 0.1, 0.09, 0, 0)], isFine ? 34 : 10, pleat, girth, 0.02));
+  a.at([x, y, z], [0, 0, 0], () => wrap(a, [ring(-0.29 * long, 0.292, 0.2, 0, 0.1), ring(-0.275 * long, 0.305, 0.215, 0, 0.1), ring(-0.2 * long, 0.3, 0.205, 0, 0.07), ring(-0.11, 0.262, 0.178, 0, 0.03), ring(-0.05, 0.18, 0.14, 0, 0.02), ring(-0.02, 0.1, 0.09, 0, 0)], isFine ? 34 : 10, pleat, girth, 0.02));
   if (isFine) collar(a, neck, girth);
 }
 
@@ -218,13 +218,15 @@ export function distant(a: Carver, { girth }: Habit, isSeated: boolean): void {
 export function mantle(a: Carver, habit: Habit): void {
   const girth = 1.3;
   wrap(a, STANDING.slice(0, -1), 50, pleats(a, 11), girth);
-  cape(a, [0, 0.03, 1.54], girth, true);
+  cape(a, [0, 0.03, 1.56], 1.52, true, 1.7);
   rope(a, STANDING[6], girth);
   hood(a, [0, 0.05, 1.7], habit, true, 1.55);
 }
 
 export function hanging(a: Carver, habit: Habit): void {
-  wrap(a, [ring(0.2, 0.2, 0.11, 0, 0.32), ring(0.24, 0.19, 0.1, 0, 0.3), ring(0.75, 0.175, 0.09, 0, 0.26), ring(1.15, 0.165, 0.085, 0, 0.16), ring(1.36, 0.19, 0.085, 0, 0.05), ring(1.46, 0.12, 0.06, 0, 0.02), ring(1.52, 0.02, 0.02, 0.03, 0)], 46, pleats(a, 8), 1);
-  for (const side of SIDES) sleeve(a, [[side * 0.17, 0, 1.36], [side * 0.2, -0.01, 1.08], [side * 0.185, -0.02, 0.8]], true);
-  a.at([0, -0.07, 1.4], [UP * 0.72, 0, 0.12], () => hood(a, [0, 0, 0], habit, true));
+  wrap(a, [ring(0.22, 0.2, 0.11, 0, 0.32), ring(0.26, 0.19, 0.1, 0, 0.3), ring(0.75, 0.175, 0.09, 0, 0.26), ring(1.15, 0.165, 0.085, 0, 0.16), ring(1.42, 0.17, 0.08, 0, 0.08), ring(1.58, 0.09, 0.055, 0, 0.02), ring(1.68, 0.03, 0.025, 0.03, 0)], 46, pleats(a, 8), 1);
+  for (const side of SIDES) sleeve(a, [[side * 0.1, 0, 1.5], [side * 0.19, -0.01, 1.2], [side * 0.2, -0.02, 0.9]], true, 0.8);
+  a.at([0, 0, 1.64], [0, 0, 0], () => wrap(a, [ring(-0.4, 0.22, 0.12, 0, 0.2), ring(-0.38, 0.23, 0.13, 0, 0.18), ring(-0.2, 0.17, 0.1, 0, 0.1), ring(-0.04, 0.07, 0.06, 0, 0.03), ring(0.03, 0.03, 0.03, 0.02, 0)], 34, pleats(a, 7), 1, 0.03));
+  a.at([0, -0.1, 1.5], [UP * 0.86, 0, 0.1], () => hood(a, [0, 0, 0], habit, true, 0.92));
+  a.tube([[-0.018, 0.02, 1.66], [-0.012, 0.03, 1.755], [0.012, 0.03, 1.755], [0.018, 0.02, 1.66]], 0.0055, ROPE, 6, { smooth: 80 });
 }

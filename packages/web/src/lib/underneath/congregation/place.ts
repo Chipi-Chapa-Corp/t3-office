@@ -2,12 +2,12 @@ import type { Air, Arrival, Elsewhere, Shaft } from "../../elsewhere/elsewhere.t
 import type { Piece, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { copyOf } from "../copyOf.ts";
-import { Crew, crewOf, glint, habitOf, numbersOn, sizeOf, type Watcher } from "../crew.ts";
+import { burn, CANDLELIGHT as CANDLES, Crew, crewOf, glint, habitOf, numbersOn, sizeOf, type Watcher } from "../crew.ts";
 import { GIANT } from "../giants.ts";
 import { Ledger } from "../ledger.ts";
 import { QUESTION, TEMPO } from "../motif.ts";
 import { BEATS, STROKES_PER_BEAT } from "../pipes.ts";
-import { HABITS, walkingHood } from "../seat.ts";
+import { HABITS, HELD_FLAME, stood, walkingHood } from "../seat.ts";
 import { suspect } from "./chant.ts";
 import { AISLE, BAY, CASE_BAYS, CLOSED_DOOR, CONSOLE, DAIS, DESKS, DOOR, FLOORS, GALLERY, HALL, HOOKS, isInTheHall, type Lamp, LAMPS, MUSIC_STAND, PEDAL, pedalUnder, PEW, PILLARS, STAIR, STAIR_FLIGHTS, THROUGH_THE_DOOR, TUBE, VOICES_OUT, WALLS, WINDOW, WITHOUT_A_DESK } from "./hall.ts";
 import { answered, isAnswered, PEDALS, TREAD, tread } from "./organ.ts";
@@ -52,13 +52,16 @@ const LIGHTS: readonly RoomLight[] = [
   { at: [MUSIC_STAND[0], DAIS_TOP + 1.7, MUSIC_STAND[2] + 0.5], reach: 6, color: CANDLELIGHT, strength: 3 },
   { at: [0, DAIS_TOP + 1.9, HALL.far - 2.6], reach: 8, color: 0xffd9a0, strength: 0 },
   ...HALL_LAMPS,
+  ...PILLARS.map(([across, up, out]) => ({ at: [across - Math.sign(across) * 2.1, up + SCONCE_UP + 0.5, out + 0.8] as const, reach: 9, color: CANDLELIGHT, strength: 5 })),
+  ...CANDLES,
 ];
 const MOONLIGHT = 0x9fc2cf;
 const SHAFTS: readonly Shaft[] = [
-  { from: [-7, WINDOW.up + 8, WINDOW.out], to: [-0.6, HALL.floor, -44], wide: 9, color: MOONLIGHT, strength: 0.16 },
-  { from: [6, WINDOW.up + 10, WINDOW.out], to: [0.8, HALL.floor, -66], wide: 8, color: MOONLIGHT, strength: 0.18 },
-  { from: [9, WINDOW.up - 2, WINDOW.out], to: [13, HALL.floor, -34], wide: 7, color: MOONLIGHT, strength: 0.12 },
+  { from: [-7, WINDOW.up + 8, WINDOW.out], to: [-0.6, HALL.floor, -44], wide: 9, color: MOONLIGHT, strength: 0.09 },
+  { from: [6, WINDOW.up + 10, WINDOW.out], to: [0.8, HALL.floor, -66], wide: 8, color: MOONLIGHT, strength: 0.1 },
+  { from: [9, WINDOW.up - 2, WINDOW.out], to: [13, HALL.floor, -34], wide: 7, color: MOONLIGHT, strength: 0.08 },
 ];
+const CANDLE_LIGHT = LIGHTS.length - CANDLES.length;
 const [LAMP_LIGHT, PIPE_LIGHT, DOOR_LIGHT] = [2, 2 + LAMPS.length, 3 + LAMPS.length + PEDAL.across.length] as const;
 
 const across = (count: number, apart: number): number[] => Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * apart);
@@ -86,8 +89,8 @@ const PIECES: readonly Piece[] = [
   { asset: "music_stand", at: MUSIC_STAND },
   { asset: "window", at: [0, WINDOW.up, WINDOW.out], scale: GIANT },
   ...upTo(AISLE.bays).map((bay): Piece => ({ asset: "aisle", at: [0, HALL.floor + AISLE_LIES, STAIR.foot - bay * AISLE.long] })),
-  ...upTo(12).flatMap((bay) => SIDES.map((side): Piece => ({ asset: "floor_bay", at: [(side * HALL.halfWidth) / 2, HALL.floor, (-bay * BAY) / 2] }))),
-  ...upTo(6).flatMap((bay) => SIDES.map((side): Piece => ({ asset: "wall_bay", at: [side * HALL.halfWidth, HALL.floor, -(bay + 0.5) * BAY], turn: -side * (Math.PI / 2), scale: GIANT }))),
+  ...upTo(13).flatMap((bay) => SIDES.map((side): Piece => ({ asset: "floor_bay", at: [(side * HALL.halfWidth) / 2, HALL.floor, (-bay * BAY) / 2] }))),
+  ...upTo(7).flatMap((bay) => SIDES.map((side): Piece => ({ asset: "wall_bay", at: [side * HALL.halfWidth, HALL.floor, -(bay + 0.5) * BAY], turn: -side * (Math.PI / 2), scale: GIANT }))),
   ...across(4, BAY).flatMap((at): Piece[] => [{ asset: "wall_bay", at: [at, HALL.floor, 0.4], turn: Math.PI, scale: GIANT }, { asset: "wall_bay", at: [at, HALL.floor, HALL.far - DOOR.depth - 0.5], scale: GIANT }]),
   ...PILLARS.flatMap(([at, up, out]): Piece[] => [
     { asset: "column", at: [at, up, out] },
@@ -214,6 +217,7 @@ export default {
           return { at, turn, size, hood: walkingHood(HABITS[habit]!), stares: isWatching ? attention(at) : 0 };
         });
         glint(live, you, [...sitters, ...walkers]);
+        burn(live, CANDLE_LIGHT, you, clock, [...crew.candles, ...walkers.map(({ at, turn, size }) => stood(at, turn, HELD_FLAME, size))]);
 
         const waits = Math.max(lamp, 0);
         const spot = STRANGER_WAITS[waitsAt];

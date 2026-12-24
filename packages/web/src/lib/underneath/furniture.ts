@@ -152,7 +152,7 @@ export function page(a: Carver): void {
     const share = (0.022 + line * 0.0215) / PAGE;
     while (x < 0.072) {
       const word = 0.008 + a.random() * 0.02;
-      a.quad(word, 0.0032, [x + word / 2, curl(share) - 0.0016, share * PAGE], INK, { turn: [-0.4 * share, 0, 0] });
+      a.quad(word, 0.0032, [x + word / 2, curl(share) - 0.0045, share * PAGE], INK, { turn: [-0.4 * share, 0, 0] });
       x += word + 0.006;
     }
   }

@@ -76,10 +76,11 @@ export interface Setting<N extends Names = Names> {
   readonly voices: Readonly<Record<N["voice"], Score>>;
 }
 
-export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "direct" | "inWorld" | "inRoom" | "sculpt" | "hang"> {
+export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "direct" | "inWorld" | "inRoom" | "sculpt" | "hang" | "shine"> {
   readonly copy: string;
   readonly brief: string;
   readonly log: Log;
+  shine(light: number, strength: number, at?: Vec): void;
   bar(gate: N["gate"], isShut: boolean): void;
   lay(footing: N["footing"], piece: FloorPiece | null): void;
   sing(voice: N["voice"], loudness: number): void;
