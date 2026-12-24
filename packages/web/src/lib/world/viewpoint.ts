@@ -1,4 +1,6 @@
+import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
 import { heightOf } from "./architecture.ts";
 import type { Building } from "./plan.ts";
@@ -11,11 +13,14 @@ const LOOK_AHEAD = 0.04;
 const TURN_PER_PIXEL = 0.0022;
 const ORBIT_FOV = 34;
 const EYE_FOV = 62;
-const CHEST = 1.3;
-const LOWEST_CAMERA = 0.3;
+const CHEST = 1.5;
+const LOWEST_CAMERA = 1.1;
+const CAMERA_RADIUS = 0.3;
+const ARM_STEP = 0.3;
 const SHORTEST_ARM = 1.4;
 const BUILDING_GAP = 0.8;
 const BLEND_SPEED = 9;
+const ARM_SPEED = 12;
 const STROLL = 0.52;
 const REACH = 5.5;
 const PATIENCE = 2;
@@ -46,6 +51,7 @@ export interface ViewFrame {
   readonly head: THREE.Object3D | null;
   readonly distance: number;
   readonly buildings: readonly Building[];
+  readonly solids: readonly Collider[];
   readonly dt: number;
 }
 
@@ -74,6 +80,12 @@ export function clearArm(from: THREE.Vector3, along: THREE.Vector3, length: numb
   return clear;
 }
 
+function isInside(spot: THREE.Vector3, solids: readonly Collider[]): boolean {
+  const [x, y] = [spot.x / WORLD_SCALE, spot.z / WORLD_SCALE];
+  const free = resolveCircleCollisions(x, y, CAMERA_RADIUS / WORLD_SCALE, solids, spot.y);
+  return free.x !== x || free.y !== y;
+}
+
 export class Viewpoint {
   readonly position = new THREE.Vector3();
   readonly look = new THREE.Vector3();
@@ -86,6 +98,7 @@ export class Viewpoint {
   #fov = ORBIT_FOV;
   #near = 0.5;
   #closeness: number;
+  #arm = 0;
   #otherPitch: number;
   #isRunning = false;
   #refusedPresses = 0;
@@ -169,7 +182,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, distance, buildings, dt }: ViewFrame): void {
+  update({ focus, head, distance, buildings, solids, dt }: ViewFrame): void {
     const target = this.isFirstPerson && head ? 1 : 0;
     this.#closeness += (target - this.#closeness) * Math.min(1, dt * BLEND_SPEED);
     if (Math.abs(target - this.#closeness) < 0.002) this.#closeness = target;
@@ -183,8 +196,12 @@ export class Viewpoint {
     const chest = CHEST * Math.max(THREE.MathUtils.smoothstep(-shown, -0.6, -0.1), 1 - THREE.MathUtils.smoothstep(distance, 5, 13));
     this.look.set(focus.x, chest, focus.z);
     const aboveGround = direction.y < 0 ? Math.max(SHORTEST_ARM, (chest - LOWEST_CAMERA) / -direction.y) : distance;
-    const arm = clearArm(this.look, direction, Math.min(distance, aboveGround), buildings);
-    this.position.copy(this.look).addScaledVector(direction, arm);
+    let arm = clearArm(this.look, direction, Math.min(distance, aboveGround), buildings);
+    const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
+    while (arm > SHORTEST_ARM && isInside(reachOut(), solids)) arm -= ARM_STEP;
+    this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
+    arm = this.#arm;
+    reachOut();
     if (head) {
       head.updateWorldMatrix(true, false);
       head.localToWorld(headAt.set(0, 0.2, 0.06));

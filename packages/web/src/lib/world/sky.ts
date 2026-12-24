@@ -90,7 +90,7 @@ float lobe(float cosine, float g) { return (1.0 - g * g) / pow(1.0 + g * g - 2.0
 float cirrus(vec3 dir) {
   vec2 p = (dir * reach(dir.y, 7.5)).xz * 0.05 + uDrift * 0.03;
   p += (vec2(texture(tNoise, vec3(p * 0.5, 0.1)).a, texture(tNoise, vec3(p * 0.5, 0.6)).a) - 0.5) * 1.1;
-  float streaks = texture(tNoise, vec3(p.x * 0.5 + p.y * 0.2, p.y * 2.4, 0.8)).a * 0.6 + texture(tNoise, vec3(p.x * 1.6, p.y * 6.0, 0.2)).a * 0.4;
+  float streaks = texture(tNoise, vec3(p.x * 0.5 + p.y * 0.2, p.y * 1.5, 0.8)).a * 0.65 + texture(tNoise, vec3(p.x * 0.9, p.y * 3.1, 0.2)).a * 0.35;
   float patches = smoothstep(0.42, 0.72, texture(tNoise, vec3(p * 0.35, 0.72)).b);
   return smoothstep(0.36, 0.72, streaks) * patches * 0.85;
 }
@@ -129,7 +129,7 @@ void main() {
       float kept = exp(-d * stride * 13.0);
       float share = clear * (1.0 - kept);
       sunny += share * glow * phase;
-      ambient += share * mix(0.34, 1.0, smoothstep(0.0, 0.55, h)) * (0.7 + 0.3 * exp(-shade * 3.0));
+      ambient += share * mix(0.62, 1.0, smoothstep(0.0, 0.5, h)) * (0.7 + 0.3 * exp(-shade * 3.0));
       depth += share * t;
       clear *= kept;
     }
@@ -220,9 +220,9 @@ vec3 skyTowards(vec3 dir) {
 
   vec2 uv = vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, pow(up, 0.75));
   vec4 cloud = mix(textureLod(tCloudsFrom, uv, 0.0), textureLod(tCloudsTo, uv, 0.0), uCloudBlend);
-  float wisp = vnoise(uv * vec2(1500.0, 420.0)) * 0.6 + vnoise(uv * vec2(3300.0, 900.0)) * 0.4;
-  float cover = smoothstep(0.0, 1.0, cloud.a + (wisp - 0.5) * 0.16 * cloud.a * (1.0 - cloud.a) * 4.0);
-  float lit = cloud.r * cloud.r * (0.95 + wisp * 0.1);
+  float wisp = vnoise(uv * vec2(900.0, 260.0)) * 0.6 + vnoise(uv * vec2(2100.0, 600.0)) * 0.4;
+  float cover = smoothstep(0.0, 1.0, cloud.a + (wisp - 0.5) * 0.06 * cloud.a * (1.0 - cloud.a) * 4.0);
+  float lit = cloud.r * cloud.r * (0.98 + wisp * 0.04);
   vec3 body = uSunOnClouds * lit * (3.0 + 0.9 * uSkyMix.y) + uSkyOnClouds * cloud.g;
   body = mix(body, airTowards(vec3(dir.x, 0.02, dir.z)), cloud.b * 0.72);
   return mix(sky, body, cover * smoothstep(0.004, 0.06, up));

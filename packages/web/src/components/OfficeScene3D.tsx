@@ -5159,6 +5159,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           head: (selfId && playerRigsRef.current.get(selfId)?.headPivot) || null,
           distance: BASE_CAM_DIST * zScale,
           buildings: (exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]> | null)?.plan.buildings ?? [],
+          solids: collidersRef.current,
           dt,
         });
         baseCam.copy(viewpoint.position);
