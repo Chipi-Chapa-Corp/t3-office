@@ -73,6 +73,12 @@ export class Masonry {
     this.#store.night = NIGHT[night] << 24;
   }
 
+  indoors(draw: () => void): void {
+    this.#store.plainKind = FACADE.inside << 24;
+    draw();
+    this.#store.plainKind = 0;
+  }
+
   pack(): PackedMasonry {
     return this.#store.pack();
   }
@@ -223,7 +229,7 @@ export class Masonry {
     if (out > THIN) store.edge(3, 2, 6, 7, wide, deep, deep, Stance.UP, plain);
   }
 
-  lining({ x, y, w, h }: Opening, width: number, out: number, color: number, kind: FacadeKind = "plain"): void {
+  lining({ x, y, w, h }: Opening, width: number, out: number, color: number): void {
     const x0 = x - w / 2;
     const x1 = x + w / 2;
     const y1 = y + h;
@@ -246,10 +252,9 @@ export class Masonry {
     store.mark(15, stance, x0, y1, 0);
     store.mark(16, stance, a, y1, out);
     store.mark(17, stance, b, y1, out);
-    const face = lookOf(kind, color);
-    store.put(0, 8, 11, 16, x0 - a, y1 - y, stance.front, face);
-    store.put(9, 1, 17, 10, b - x1, y1 - y, stance.front, face);
-    store.put(16, 17, 2, 3, b - a, top - y1, stance.front, face);
+    store.put(0, 8, 11, 16, x0 - a, y1 - y, stance.front, plain);
+    store.put(9, 1, 17, 10, b - x1, y1 - y, stance.front, plain);
+    store.put(16, 17, 2, 3, b - a, top - y1, stance.front, plain);
     store.edge(8, 12, 15, 11, out, y1 - y, out, stance.right, plain);
     store.edge(13, 9, 10, 14, out, y1 - y, out, stance.left, plain);
     store.edge(15, 14, 10, 11, x1 - x0, out, out, Stance.DOWN, plain);
@@ -277,14 +282,14 @@ export class Masonry {
     }
   }
 
-  beam([ax, ay]: Spot, [bx, by]: Spot, width: number, out: number, color: number, z = 0, kind: FacadeKind = "plain"): void {
+  beam([ax, ay]: Spot, [bx, by]: Spot, width: number, out: number, color: number, z = 0): void {
     const half = width / 2 / Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
     const nx = (ay - by) * half;
     const ny = (bx - ax) * half;
     const plain = lookOf("plain", color);
     const side = edgeReach(out, 1, 1);
     const front = z + out;
-    this.#lay(ax - nx, ay - ny, front, bx - nx, by - ny, front, bx + nx, by + ny, front, ax + nx, ay + ny, front, lookOf(kind, color), FLAT_BAYS, 0, 0);
+    this.#lay(ax - nx, ay - ny, front, bx - nx, by - ny, front, bx + nx, by + ny, front, ax + nx, ay + ny, front, plain, FLAT_BAYS, 0, 0);
     this.#lay(ax + nx, ay + ny, front, bx + nx, by + ny, front, bx + nx, by + ny, z, ax + nx, ay + ny, z, plain, FLAT_BAYS, 0, side);
     this.#lay(ax - nx, ay - ny, z, bx - nx, by - ny, z, bx - nx, by - ny, front, ax - nx, ay - ny, front, plain, FLAT_BAYS, 0, side);
   }

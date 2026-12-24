@@ -61,18 +61,18 @@ function lineWall(site: Site, { x, z, turn, length }: Face, y: number, height: n
     const inOrder = holes.toSorted((a, b) => a.x - b.x);
     stone.pierced({ x0: 0, x1: length, y0: 0, y1: height }, inOrder, wainscot(PLASTER), inOrder[0] ? { depth: inOrder[0].depth, color: WHITE } : null);
     for (const hole of inOrder) {
-      for (const side of [-1, 1]) stone.relief(hole.x + side * (hole.w / 2 + CASING.w / 2), hole.y, CASING.w, hole.h + CASING.w, CASING.out, WHITE, 0, "inside");
-      stone.relief(hole.x, hole.y + hole.h, hole.w, CASING.w, CASING.out, WHITE, 0, "inside");
-      if (hole.y > 0) stone.relief(hole.x, hole.y - 0.05, hole.w + 0.24, 0.05, 0.09, WHITE, 0, "inside");
+      for (const side of [-1, 1]) stone.relief(hole.x + side * (hole.w / 2 + CASING.w / 2), hole.y, CASING.w, hole.h + CASING.w, CASING.out, WHITE);
+      stone.relief(hole.x, hole.y + hole.h, hole.w, CASING.w, CASING.out, WHITE);
+      if (hole.y > 0) stone.relief(hole.x, hole.y - 0.05, hole.w + 0.24, 0.05, 0.09, WHITE);
     }
     let from = 0;
     for (const { x: at, w } of [...inOrder.filter(({ y: sill }) => sill === 0), { x: length, w: 0 }]) {
       const to = at - w / 2 - (w > 0 ? CASING.w : 0);
       if (to - from > 0.02) {
-        stone.relief((from + to) / 2, 0, to - from, SKIRTING.h, SKIRTING.out, WOOD, 0, "inside");
-        stone.relief((from + to) / 2, SKIRTING.h, to - from, 0.02, SKIRTING.out / 2, WOOD, 0, "inside");
-        stone.relief((from + to) / 2, CHAIR_RAIL.y, to - from, CHAIR_RAIL.h, CHAIR_RAIL.out / 2, WHITE, 0, "inside");
-        stone.relief((from + to) / 2, CHAIR_RAIL.y + 0.014, to - from, CHAIR_RAIL.h - 0.028, CHAIR_RAIL.out, WHITE, 0, "inside");
+        stone.relief((from + to) / 2, 0, to - from, SKIRTING.h, SKIRTING.out, WOOD);
+        stone.relief((from + to) / 2, SKIRTING.h, to - from, 0.02, SKIRTING.out / 2, WOOD);
+        stone.relief((from + to) / 2, CHAIR_RAIL.y, to - from, CHAIR_RAIL.h, CHAIR_RAIL.out / 2, WHITE);
+        stone.relief((from + to) / 2, CHAIR_RAIL.y + 0.014, to - from, CHAIR_RAIL.h - 0.028, CHAIR_RAIL.out, WHITE);
       }
       from = at + w / 2 + CASING.w;
     }
@@ -80,7 +80,7 @@ function lineWall(site: Site, { x, z, turn, length }: Face, y: number, height: n
 }
 
 function slab(site: Site, { x0, x1, z0, z1 }: Quad, top: number): void {
-  site.stone.box((x0 + x1) / 2, top - SLAB, (z0 + z1) / 2, x1 - x0, SLAB, z1 - z0, WHITE, "inside");
+  site.stone.box((x0 + x1) / 2, top - SLAB, (z0 + z1) / 2, x1 - x0, SLAB, z1 - z0, WHITE);
   site.stone.quad([x0, top - SLAB - SKIM, z0], [x1, top - SLAB - SKIM, z0], [x1, top - SLAB - SKIM, z1], [x0, top - SLAB - SKIM, z1], "inside", CEILING, BARE);
   site.stone.quad([x0, top + SKIM, z1], [x1, top + SKIM, z1], [x1, top + SKIM, z0], [x0, top + SKIM, z0], "planks", BOARDS, [x1 - x0, z1 - z0, 1, 0]);
 }
@@ -108,7 +108,7 @@ function climb(site: Site, { quad: { x0, x1, z0, z1 }, low, riser, isHighAtBack,
     site.hang(i % 3 === 1 ? "hall_runner_b" : "hall_runner_a", middle, top, z, 1, turn);
     site.hang("hall_stair_rod", middle, top - riser + 0.012, z - ahead * (deep / 2 + 0.014), 1, turn);
     if (i === treads) continue;
-    stone.box(middle, top - riser * 1.2, z, x1 - x0, riser * 1.2 - NOSING, deep + 0.02, WHITE, "inside");
+    stone.box(middle, top - riser * 1.2, z, x1 - x0, riser * 1.2 - NOSING, deep + 0.02, WHITE);
     for (const share of [0.25, 0.75]) {
       const at = from + ahead * (i + share) * deep;
       const foot = slopeAt(at) + STRING.w / 2;
@@ -122,8 +122,8 @@ function climb(site: Site, { quad: { x0, x1, z0, z1 }, low, riser, isHighAtBack,
       const along = side === 0 ? 1 : -1;
       const ends = [[from * along, slopeAt(from)], [to * along, slopeAt(to)]] as const;
       const [a, b] = ends.toSorted((p, q) => p[0] - q[0]);
-      stone.beam(a!, b!, STRING.w, STRING.thick, WHITE, 0, "inside");
-      stone.beam([a![0], a![1] + STRING.w / 2 + 0.03], [b![0], b![1] + STRING.w / 2 + 0.03], 0.022, STRING.thick + 0.012, WOOD, 0, "inside");
+      stone.beam(a!, b!, STRING.w, STRING.thick, WHITE);
+      stone.beam([a![0], a![1] + STRING.w / 2 + 0.03], [b![0], b![1] + STRING.w / 2 + 0.03], 0.022, STRING.thick + 0.012, WOOD);
     });
   });
   site.hang("hall_handrail", well, low, from, [1, riser / CLIMB, 1], turn);
@@ -151,18 +151,15 @@ function closeUnderStairs(site: Site, face: Face, isFromStreet: boolean, long: n
   site.within(face.x, y, face.z, face.turn, () => {
     stone.upright(0, face.length, 0, riser * (STAIR.risers - 1.5), 0, wainscot(PLASTER));
     const door = { x: face.length / 2, y: 0, w: CUPBOARD.w, h: CUPBOARD.h };
-    stone.lining(door, CUPBOARD.casing, 0.025, WHITE, "inside");
+    stone.lining(door, CUPBOARD.casing, 0.025, WHITE);
     site.hang("hall_cupboard_door", door.x, 0, 0);
   });
   const inner = face.x + (isFromStreet ? 0.01 : -0.01);
   site.within(inner, y, face.z, isFromStreet ? -HALF_PI : HALF_PI, () => stone.quad([-long, 0, 0], [0, 0, 0], [0, riser * (STAIR.risers - 2), 0], [-long, (riser * STAIR.risers) / 2, 0], "inside", PLASTER, BARE));
 }
 
-export function raiseStairwell(building: Building, { storeys, stair, flats }: HousePlan): RaisedBlock {
-  const site = new Site();
+function buildStairwell(site: Site, { storeys, stair, flats }: HousePlan): void {
   const { stone } = site;
-  site.clear(building.x, building.z);
-  site.open(building, BLOCK_Y);
   const { entry, windows, x0, x1, z0, z1 } = stair;
   const stairs = layStairs(stair);
   const front = -THICK.street;
@@ -227,5 +224,13 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
   });
   guard(site, stairs.up.x0, stairs.up.x1, edge, top.y);
   site.hang("hall_newel", (x0 + x1) / 2, top.y, edge);
-  return { x: building.x, z: building.z, stone: stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: site.outdoors };
+}
+
+export function raiseStairwell(building: Building, plan: HousePlan): RaisedBlock {
+  const site = new Site();
+  const { stone, glass, shade } = site;
+  site.clear(building.x, building.z);
+  site.open(building, BLOCK_Y);
+  stone.indoors(() => buildStairwell(site, plan));
+  return { x: building.x, z: building.z, stone: stone.pack(), glass: glass.outline(), shade: shade.outline(), outdoors: site.outdoors };
 }
