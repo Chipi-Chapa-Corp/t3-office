@@ -82,7 +82,7 @@ function pieces({ travel, steer }: ThingMotion): ThingPiece[] {
 }
 
 const HEIGHT = DECK_TOP + riseAt(HALF_LENGTH);
-const underArm = gripped([-0.27, 0.86, 0.04], [0.12, 0, -UP + 0.12], EDGE);
+const underArm = gripped([-0.27, 0.88, 0.06], [0.12, 0, -UP + 0.12], EDGE);
 
 export const skateboard: ThingSpec = {
   name: "Skateboard",
@@ -97,7 +97,7 @@ export const skateboard: ThingSpec = {
     fallen: [{ roll: 0, lift: 0, motion: AT_REST }, { roll: Math.PI, lift: HEIGHT, motion: AT_REST }],
   },
   body: { ...boxBody([0, HEIGHT / 2, 0], [HALF_WIDTH * 2, HEIGHT, HALF_LENGTH * 1.9], 0.22, 0.34), sparks: true },
-  carry: { type: "held", ...underArm, hands: [[-0.11, UNDER_DECK, 0.02], null], gaze: 0, view: { at: [-0.42, -0.42, 0.34], turn: [0.1, 0.15, -UP + 0.2] } },
+  carry: { type: "held", ...underArm, hands: [{ at: [0, UNDER_DECK - 0.01, 0.02], palm: [0, 1, 0], fingers: [1, 0, 0], fold: 0.5 }, null], gaze: 0, view: { at: [-0.42, -0.42, 0.34], turn: [0.1, 0.15, -UP + 0.2] } },
   use: {
     type: "ride",
     start: "Ride",
@@ -112,10 +112,6 @@ export const skateboard: ThingSpec = {
 };
 
 export const carveSkateboard = () => ({
-  skateboard: carve((a) => {
-    drawDeck(a);
-    for (const end of [-1, 1]) a.at([0, end * AXLES, WHEEL], [0, 0, 0], () => { drawTruck(a); drawWheels(a); });
-  }),
   "skateboard#deck": carve(drawDeck),
   "skateboard#truck": carve(drawTruck),
   "skateboard#wheels": carve(drawWheels),

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, type ThingMotion, type ThingPiece, type ThingSpec } from "../thing.ts";
 
 const UP = Math.PI / 2;
@@ -126,12 +127,11 @@ const STAND_FOOT: Point = [-0.11, 0.04, 0.24];
 const drawLoweredStand = drawStand(STAND_FOOT);
 const drawFoldedStand = drawStand([-0.42, 0.235, 0.085]);
 
-const carve = (...parts: readonly ((a: Carver) => void)[]) => () => {
+const carve = (draw: (a: Carver) => void) => () => {
   const a = new Carver(901, 0.16);
-  for (const draw of parts) draw(a);
+  draw(a);
   return a;
 };
-const move = (at: Point, draw: (a: Carver) => void) => (a: Carver) => a.at(p(at), [0, 0, 0], () => draw(a));
 
 const place = (forward: number, height: number, side = 0) => new THREE.Matrix4().makeTranslation(side, height, forward);
 const pitch = (angle: number) => new THREE.Matrix4().makeRotationX(angle);
@@ -181,7 +181,7 @@ export const bicycle: ThingSpec = {
     seconds: 5,
     motion: (seconds, end) => ({ ...end, travel: SPUN * (1 - Math.exp(-seconds / SPINS_DOWN)), steer: end.steer * Math.min(1, seconds) }),
   },
-  carry: { type: "beside", offset: [0.46, 0.1], grip: [-0.27, 1.03, 0.2] },
+  carry: { type: "beside", offset: [0.46, 0.1], grip: clasp([-0.27, 1.024, 0.21], 0.0175, [0, 1, 0], [0, 0, 1]) },
   sound: (sounds, moment, loudness) => {
     if (moment === "knock") sounds.playBicycleClatter(loudness);
     else if (moment === "scrape") sounds.playMetalScrape(loudness);
@@ -192,22 +192,12 @@ export const bicycle: ThingSpec = {
     type: "ride",
     start: "Ride",
     stop: "Get off",
-    seat: { hip: [-0.27, 0.985], grips: [0.2, 1.03, 0.27], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
+    seat: { hip: [-0.27, 0.985], grips: [0.21, 1.042, 0.27], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
     signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.playBicycleBell(loudness) },
   },
 };
 
 export const carveBicycle = () => ({
-  bicycle: carve(
-    drawFrame,
-    drawFork,
-    move(FRONT, drawWheel),
-    move(REAR, drawWheel),
-    move(CRANK, drawCrank),
-    move([CRANK[0], CRANK[1] + CRANK_LENGTH, PEDAL_SPREAD], drawPedal),
-    move([CRANK[0], CRANK[1] - CRANK_LENGTH, -PEDAL_SPREAD], drawPedal),
-    drawLoweredStand,
-  ),
   "bicycle#frame": carve(drawFrame),
   "bicycle#fork": carve(drawFork),
   "bicycle#wheel": carve(drawWheel),
