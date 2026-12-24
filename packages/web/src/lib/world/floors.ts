@@ -8,7 +8,7 @@ const STRIDE = 0.12;
 const FOOTPRINT = 0.3;
 const SLOPE_UNDER_FOOT = 0.45;
 const TOUCH = 0.001;
-const ROUNDING = 0.05;
+const BESIDE = 0.6;
 const AROUND = [[-FOOTPRINT, 0], [FOOTPRINT, 0], [0, -FOOTPRINT], [0, FOOTPRINT]] as const;
 const STILL = { across: 0, out: 0 } as const;
 
@@ -136,12 +136,13 @@ export class Floors {
 
   #planOf(x: number, z: number, floor: number): FloorPlan | null {
     if (floor === GROUND_FLOOR) return null;
-    const site = this.#sites.find(({ plan, cover }) => {
-      if (!inQuad(cover, x, z, ROUNDING)) return false;
+    const holds = (reach: number) => this.#sites.find(({ plan, cover }) => {
+      const piece = plan.pieces[floor - 1];
+      if (!piece || !inQuad(cover, x, z, reach)) return false;
       const { across, out } = toLocalSpot(plan, x, z);
-      return floor <= plan.pieces.length && inQuad(plan.pieces[floor - 1]!.quad, across, out, ROUNDING);
+      return inQuad(piece.quad, across, out, reach);
     });
-    return site?.plan ?? null;
+    return (holds(TOUCH) ?? holds(BESIDE))?.plan ?? null;
   }
 
   #riseIn(plan: FloorPlan, floor: number, x: number, z: number, clock: number): number {

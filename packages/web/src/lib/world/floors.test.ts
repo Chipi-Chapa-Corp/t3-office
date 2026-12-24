@@ -103,6 +103,7 @@ describe.each([0, 0.7, Math.PI / 2, -2.4])("a house of two storeys turned by %f"
     const { x, z } = at(-9.98, -19.98, null);
     const rounded = { x: Math.round(x / 0.04) * 0.04, z: Math.round(z / 0.04) * 0.04, floor: numberOf("behind") };
     expect(floors.riseOf(rounded, 0)).toBeCloseTo(STOREY);
+    expect(floors.riseOf(at(-10.5, -20.4, "behind"), 0)).toBeCloseTo(STOREY);
     expect(floors.levelOf({ ...rounded, x: x + 200 }, 0)).toBeCloseTo(-0.3);
   });
 
