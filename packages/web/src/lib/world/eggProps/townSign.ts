@@ -26,6 +26,7 @@ export function twinPeaksSign(): Carver {
     a.ball(0.12, [side * 0.86, 0.06, 0.01], 0x73766f, 1, { stretch: [1.2, 1, 0.6], rough: 0.12 });
   }
   for (let i = 0; i < 4; i += 1) a.box([1.62, 0.05, 0.236], [(a.random() - 0.5) * 0.012, -0.07, 1.26 + i * 0.24], blend(BOARD, i % 2 ? 0xffffff : 0, 0.05 + a.random() * 0.04));
+  a.box([1.6, 0.01, 0.95], [0, -0.07, 1.62], FRAME);
   for (const z of [1.105, 2.095]) a.box([1.74, 0.075, 0.06], [0, -0.075, z], FRAME, 0.012);
   a.mirrored(() => {
     a.box([0.06, 0.075, 0.94], [0.84, -0.075, 1.6], FRAME, 0.012);
