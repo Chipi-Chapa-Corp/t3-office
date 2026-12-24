@@ -28,7 +28,8 @@ async function connectHost() {
     if (message.type === "ws_frame") opened();
   });
   await vi.waitFor(() => expect(connected).toHaveLength(1));
-  return { devices: new T3DeviceHubClient(connected[0]!), connector, gone, opened };
+  const [transport] = connected as [TunnelT3Transport];
+  return { transport, devices: new T3DeviceHubClient(transport), connector, gone, opened };
 }
 
 it("fails a device action and lets the host go when its connector drops", async () => {
@@ -48,4 +49,16 @@ it("ends the live screen of a device and lets the host go when its connector dro
   connector.terminate();
   await vi.waitFor(() => expect(gone).toHaveBeenCalledOnce());
   expect(await screen.text()).toBe("");
+});
+
+it("ignores what is still said into a stream while its connector says goodbye", async () => {
+  const { transport, connector, gone } = await connectHost();
+  const stream = await transport.openWebSocket("/ws", {});
+  connector.close();
+  await vi.waitFor(() => expect(gone).toHaveBeenCalledOnce());
+  expect(() => {
+    stream.sendBinary(new Uint8Array(1));
+    stream.sendText("finish");
+    stream.close(1000, "done");
+  }).not.toThrow();
 });
