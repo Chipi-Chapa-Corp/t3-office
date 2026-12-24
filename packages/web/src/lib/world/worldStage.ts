@@ -38,6 +38,8 @@ import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { PaintPass } from "./paintPass.ts";
+import type { Quarter } from "./quarters/quarter.ts";
+import type { QuarterStage } from "./quarters/quarterStage.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
@@ -51,6 +53,7 @@ const CLEARER_ALOFT = 2.4;
 const MIRROR_REACH = 1.6;
 const GLOOM = 0.86;
 const MIRROR_HINT_HEIGHT = 2.15;
+const LIGHT = { reach: 90, step: 45 } as const;
 
 export const EDGE = 0x93c5fd;
 
@@ -114,6 +117,11 @@ interface Exterior {
   easterEggs: EasterEggs | null;
 }
 
+function litAround({ x, z }: THREE.Vector3): Quad {
+  const [middleX, middleZ] = [x, z].map((at) => Math.round(at / LIGHT.step) * LIGHT.step) as [number, number];
+  return { x0: middleX - LIGHT.reach, x1: middleX + LIGHT.reach, z0: middleZ - LIGHT.reach, z1: middleZ + LIGHT.reach };
+}
+
 export function hintToLook({ x, y, z }: Placement): ThingHint {
   return { at: [x, y + MIRROR_HINT_HEIGHT, z], keys: [["E", "Change your look"]] };
 }
@@ -139,6 +147,11 @@ export class WorldStage {
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
   readonly #town = new Town();
+  #quarters: readonly Quarter[] = [];
+  #quarterStages: readonly QuarterStage[] = [];
+  #openStage: ((quarter: Quarter) => QuarterStage) | null = null;
+  #isStageOrdered = false;
+  #lit = "";
   readonly #keepers = new Shopkeepers();
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline, playRing: PlayRing) {
@@ -182,14 +195,16 @@ export class WorldStage {
 
   sync(frame: StageFrame): void {
     const [interior, exterior] = [this.#interior, this.#exterior];
+    const dt = Math.max(0, frame.timeSec - this.#seenAt);
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
     const isSwitched = frame.things.uses.refresh(frame);
     frame.things.uses.run(frame);
-    if (isSwitched || this.#interior !== interior || this.#exterior !== exterior) this.#paintLight(frame.things.uses);
+    this.#paintLight(frame, isSwitched || this.#interior !== interior || this.#exterior !== exterior);
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
+    const isQuarterNew = this.#raiseQuarters(frame, dt);
     const isKitLarger = this.#kit?.serve(frame.focus);
-    if (frame.things.refresh(this.#kit) || isKitLarger || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
+    if (frame.things.refresh(this.#kit) || isKitLarger || isTownNew || isQuarterNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
     this.#darken(frame);
     for (const root of [this.#interior!.root, this.#exterior!.root, this.#town.root, frame.world.root]) root.visible = !frame.isAway;
@@ -198,7 +213,6 @@ export class WorldStage {
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
-    const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#exterior!.bystanders?.react(this.#camera.position, frame.focus, dt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
@@ -206,7 +220,7 @@ export class WorldStage {
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
     const { cellar, houses, lid } = this.#exterior!;
     houses.approach(frame.focus, this.#cutaway.opened);
-    const { shops } = frame.place;
+    const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
     shops.stepBlinds(dt);
@@ -215,7 +229,7 @@ export class WorldStage {
     if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
     const isReady = room !== below || cellar.isFitted;
-    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), isReady ? room : null, frame.peek, dt);
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.peek, dt);
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
     this.#exterior!.grass.update(this.#camera, lid.hole);
     const eggs = this.#exterior!.easterEggs;
@@ -242,6 +256,7 @@ export class WorldStage {
     this.#clearInterior();
     this.#clearExterior();
     this.#town.dispose();
+    this.#settleQuarters([]);
     this.#keepers.dispose();
     this.#light.dispose();
     this.#pass.dispose();
@@ -400,6 +415,7 @@ export class WorldStage {
     const isCurrent = this.#exterior?.world === world && this.#exterior.place === place;
     if (!isCurrent) {
       this.#clearExterior();
+      this.#settleQuarters(place.quarters);
       const { garden } = place;
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
@@ -408,15 +424,15 @@ export class WorldStage {
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
-    const swaying = place.sways.placements;
-    const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
-    const homes = place.outdoorThings.map(placeHome);
+    const { town } = place;
+    const outdoors = town.placements.filter((placement) => !town.sways.placements.includes(placement));
+    const homes = town.outdoorThings.map(placeHome);
     const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
-    things.attachHomes(place.outdoorThings, street, outdoors.length);
+    things.attachHomes(town.outdoorThings, street, outdoors.length);
     const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
     shelves.add(outdoors, street);
-    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint, place.canopies);
-    const movers = [place.sways, place.life, place.fireflies, place.nets, place.balloon, songbirds, place.cellarDoor];
+    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint, town.canopies);
+    const movers = [town.sways, place.life, place.fireflies, town.nets, place.balloon, songbirds, place.cellarDoor];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
     let first = 0;
     for (const mover of movers) {
@@ -433,7 +449,7 @@ export class WorldStage {
       exterior.houses,
       street,
       moving,
-      ...place.shops.attach(this.#kit, things),
+      ...[...place.shops.attach(this.#kit, things)].filter((fixture) => fixture !== null),
       place.flow.attach(this.#kit),
     ];
     place.shops.stock(shelves);
@@ -452,15 +468,47 @@ export class WorldStage {
     return root;
   }
 
-  #paintLight(uses: Usables): void {
-    const { place, garden } = this.#exterior!;
-    this.#light.paint(place.plan.walkable, [...place.plan.glows, ...garden.glows], this.#interior!.glows.filter(({ from }) => !from || !uses.isDark(from)));
+  #raiseQuarters({ things, focus, timeSec }: StageFrame, dt: number): boolean {
+    if (!this.#isStageOrdered && this.#quarters.some(({ standing }) => standing)) {
+      this.#isStageOrdered = true;
+      void import("./quarters/quarterStage.ts").then(({ QuarterStage }) => {
+        this.#openStage = (quarter) => new QuarterStage(quarter);
+        this.#settleQuarters(this.#quarters);
+      });
+    }
+    let isNew = false;
+    if (this.#kit) for (const stage of this.#quarterStages) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, seconds: timeSec, dt }) || isNew;
+    return isNew;
+  }
+
+  #settleQuarters(quarters: readonly Quarter[]): void {
+    this.#quarters = quarters;
+    const openStage = this.#openStage;
+    if (!openStage) return;
+    const kept = new Map(this.#quarterStages.map((stage) => [stage.name, stage]));
+    this.#quarterStages = quarters.map((quarter) => {
+      const stage = kept.get(quarter.name) ?? openStage(quarter);
+      stage.follow(quarter);
+      kept.delete(quarter.name);
+      this.#scene.add(stage.root);
+      return stage;
+    });
+    for (const stage of kept.values()) stage.dispose();
+  }
+
+  #paintLight({ place, focus, things: { uses } }: StageFrame, isStale: boolean): void {
+    const standing = place.quarters.flatMap((quarter) => quarter.standing ?? []);
+    const area = standing.length === 0 ? place.plan.walkable : litAround(focus);
+    const lit = [area.x0, area.z0, standing.length].join(" ");
+    if (!isStale && lit === this.#lit) return;
+    this.#lit = lit;
+    this.#light.paint(area, [...place.plan.glows, ...place.garden.glows, ...standing.flatMap(({ blueprint }) => blueprint.plan.glows)], this.#interior!.glows.filter(({ from }) => !from || !uses.isDark(from)));
   }
 
   #sow(plan: OfficePlan, place: Neighbourhood, garden: Garden): Grass {
     const { plan: city } = place;
     const yard = city.garden;
-    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 44, z1: yard.z1 + 44 };
+    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 44, z1: Math.min(yard.z1 + 44, ...place.quarters.map(({ ground }) => ground.z0)) };
     const covered = [
       ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
       ...city.blocks,

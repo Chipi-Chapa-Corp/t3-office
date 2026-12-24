@@ -32,7 +32,7 @@ function listenInHouse({ rooms, cover, entrance }: OpenHouse): AcousticRoom[] {
   return rooms.map(({ y, height }) => ({ ...enclose(cover, y, y + height), ...THROUGH_THE_FRONT, door: entrance.hung.doorway, floor: "wood" }));
 }
 
-export function findAcousticRooms({ plan: { cellar }, cellarDoor, shops, houses }: Pick<Neighbourhood, "plan" | "cellarDoor" | "shops" | "houses">): AcousticRoom[] {
+export function findAcousticRooms({ plan: { cellar }, cellarDoor, open: { shops }, houses }: Pick<Neighbourhood, "plan" | "cellarDoor" | "open" | "houses">): AcousticRoom[] {
   const { list, halls } = shops;
   return [
     {

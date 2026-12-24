@@ -88,7 +88,7 @@ export class Accord {
   #place(vehicle: Driven, { trip, setOff, at, speed, called, stood, granted }: LateVehicle): void {
     const { route, build } = this.#services[trip]!;
     vehicle.mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(at), at, speed, called, stood, granted };
-    Object.assign(vehicle, { trip, setOff, waited: 0, creepsTo: 0 });
+    Object.assign(vehicle, { trip, setOff, isPlaced: false, waited: 0, creepsTo: 0 });
   }
 }
 
