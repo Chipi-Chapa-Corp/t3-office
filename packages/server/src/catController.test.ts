@@ -202,7 +202,7 @@ describe("the day of the cat", () => {
     while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
     const { x } = cat.getNews().plan.spot;
     for (const [id, y] of [["behind", hall.y - 3], ["before", hall.y + 30]] as const) {
-      stand({ id, x, y });
+      stand({ id, angle: 0, x, y });
       cat.pet(id, true);
       expect(cat.getNews().petters).toEqual(id === "before" ? [id] : []);
     }
