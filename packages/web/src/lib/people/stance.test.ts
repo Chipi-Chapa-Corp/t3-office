@@ -3,17 +3,18 @@ import { expect, it } from "vitest";
 import { type Stance, defaultLook, encodeLook } from "@t3-office/protocol";
 import { createGait } from "../gait3d.ts";
 import { SIDES } from "./anatomy.ts";
+import { ROUTINES, STEPPER } from "./dancing.ts";
 import { type Joint, bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
 import { Standing } from "./stance.ts";
 
 const FRAME = 1 / 60;
 
-function person() {
+function person(routine = STEPPER) {
   const skeleton = createSkeleton(encodeLook(defaultLook("ann")));
   const root = new THREE.Group();
   root.add(skeleton.root);
   const parts = gaitBodyOf(root, skeleton);
-  const [gait, body, standing] = [createGait(parts), bearerBodyOf(parts, skeleton), new Standing()];
+  const [gait, body, standing] = [createGait(parts), bearerBodyOf(parts, skeleton), new Standing({ routine, behind: 0 })];
   let seconds = 0;
   const live = (stance: Stance | null, forSeconds: number, watch: () => void = () => undefined) => {
     for (const until = seconds + forSeconds; seconds < until; seconds += FRAME) {
@@ -58,17 +59,25 @@ it("somebody who sits down ends up on the floor cross-legged, hands on the knees
   expect(at("head").y).toBeCloseTo(standingHead, 1);
 });
 
-it("a dancer moves hips and hands with the beat while both feet stay on the floor", () => {
-  const { live, at } = person();
+it.each(ROUTINES.map((routine) => [routine]))("a dancer moves hips and hands with the beat, never jumps, and puts every foot down where it was", (routine) => {
+  const { live, at } = person(routine);
   live(null, 0.5);
-  live("dance", 0.5);
   const feet = [at("leftAnkle"), at("rightAnkle")];
-  const [hips, hands]: [number[], number[]] = [[], []];
+  live("dance", 0.5);
+  const [hips, hands]: [THREE.Vector3[], number[]] = [[], []];
+  const lowest = [1, 1];
   live("dance", 16, () => {
-    hips.push(at("body").x);
+    hips.push(at("body"));
     hands.push(at("leftHand").y);
-    for (const [i, ankle] of (["leftAnkle", "rightAnkle"] as const).entries()) expect(at(ankle).distanceTo(feet[i]!)).toBeLessThan(0.02);
+    const lifts = (["leftAnkle", "rightAnkle"] as const).map((ankle, i) => {
+      const { x, y, z } = at(ankle).sub(feet[i]!);
+      expect(Math.hypot(x, z)).toBeLessThan(0.03);
+      return y;
+    });
+    lifts.forEach((lift, i) => (lowest[i] = Math.min(lowest[i]!, Math.abs(lift))));
+    expect(Math.min(...lifts)).toBeLessThan(0.01);
   });
-  expect(Math.max(...hands) - Math.min(...hands)).toBeGreaterThan(0.6);
-  expect(Math.max(...hips) - Math.min(...hips)).toBeGreaterThan(0.03);
+  for (const lift of lowest) expect(lift).toBeLessThan(0.005);
+  expect(Math.max(...hands) - Math.min(...hands)).toBeGreaterThan(0.25);
+  expect(new THREE.Box3().setFromPoints(hips).getSize(new THREE.Vector3()).length()).toBeGreaterThan(0.03);
 });
