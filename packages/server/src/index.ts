@@ -645,6 +645,9 @@ export async function startOfficeServer(
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
+    threadsFile: options.stateFile
+      ? path.join(path.dirname(options.stateFile), "vakhter-threads.json")
+      : null,
     preferredHostId: options.vakhterHostId ?? null,
     allowedUserIds: options.vakhterAllowedUsers,
     allowCloudStt: options.vakhterAllowCloudStt ?? false,

@@ -739,11 +739,13 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     }
 
     if (sub === "reset") {
-      this.#session.resetThread();
-      await interaction.reply({
-        content: "Чат Вахтёра в T3 сброшен — следующий запрос откроет новый тред.",
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await interaction.editReply(
+        await this.#session.resetThread().then(
+          () => "Чат Вахтёра в T3 сброшен — следующий запрос откроет новый тред.",
+          () => "Не все хосты T3 ответили, их чаты Вахтёра остались прежними. Попробуй ещё раз позже.",
+        ),
+      );
       return;
     }
 
