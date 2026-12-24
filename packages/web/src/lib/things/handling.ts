@@ -12,11 +12,12 @@ const WIDE_ABOVE_THE_HAND = 0.3;
 const STAFF = { from: 0.6, grip: 0.9, share: 0.6 } as const;
 const HELD_AT = [0.45, 0.3, 0.6, 0.15] as const;
 const LANKY = 3;
-const AROUND_THE_POT = 0.09;
 const CLEAR_OF_THE_CUFF = 0.06;
+const OWN_GRIP: { readonly [kind in GoodKind]?: number } = { chair: 0.47, pot_plant: 0.09 };
 
 export function gripHeights(kind: GoodKind, [, h]: Vec): readonly number[] {
-  if (kind === "pot_plant") return [AROUND_THE_POT];
+  const own = OWN_GRIP[kind];
+  if (own) return [own];
   return h > STAFF.from ? [Math.min(STAFF.grip, h * STAFF.share)] : HELD_AT.map((share) => h * share);
 }
 

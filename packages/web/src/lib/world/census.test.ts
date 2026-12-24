@@ -9,7 +9,6 @@ import { standPiece } from "../venues/livingVenue.ts";
 import { hallPremisesOf, type Premises, premisesOf } from "../venues/premises.ts";
 import type { Recipes, Venue } from "../venues/venue.ts";
 import { furnishCellar } from "./cellar/cellarFittings.ts";
-import { carveCellar } from "./cellar/cellarProps.ts";
 import { type Counted, takeCensus } from "./census.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { inQuad } from "./plan.ts";
@@ -34,6 +33,7 @@ beforeAll(async () => {
   const { town, open, plan: { garden, walkable, cellar } } = place;
   const isInGarden = ({ x, z }: { readonly x: number; readonly z: number }) => inQuad(garden, x, z);
   const sites = [
+    { place: "cellar", placements: furnishCellar(cellar), things: [] },
     { place: "office", placements: furnishOffice(plan, findZones(plan, []), []).placements, things: stockDesks(layout) },
     { place: "park", placements: town.placements.filter(isInGarden), things: town.outdoorThings.filter(isInGarden) },
     { place: "street", placements: town.placements.filter((prop) => !isInGarden(prop)), things: town.outdoorThings.filter((home) => !isInGarden(home)) },
@@ -54,10 +54,8 @@ beforeAll(async () => {
     const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
     return takeCensus([{ place: `${quarter} ${name}`, placements, things: [] }], kitOf(MODELS), walkable, (model) => ANSWERS[model]!);
   });
-  const indoors = joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry)));
   const own = place.quarters.map(({ standing }) => ({ place: "the mile", placements: standing!.blueprint.own.placements, things: [] }));
   rows = [
-    ...takeCensus([{ place: "cellar", placements: furnishCellar(cellar), things: [] }], indoors, walkable),
     ...takeCensus(own, kitOf(MILE_PROPS), walkable),
     ...takeCensus(sites, openEverything(), walkable),
     ...(await Promise.all(furnished)).flat(),

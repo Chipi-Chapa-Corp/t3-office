@@ -42,11 +42,17 @@ export function digCellar(building: Building): Cellar {
   };
 }
 
+export function isDownIn(cellar: Cellar, x: number, z: number, y: number): boolean {
+  if (y > BLOCK_Y - STEP) return false;
+  const { across, out } = toLocalSpot(cellar, x, z);
+  return Math.abs(across) < cellar.halfWidth && out < SHOP.front && out > cellar.back;
+}
+
 export function isInCellar(cellar: Cellar, x: number, z: number, y: number): boolean {
   if (y > cellar.y + STEP) return false;
   const { across, out } = toLocalSpot(cellar, x, z);
   const isInDoorway = Math.abs(out - HATCH.out) < HATCH.width / 2 && across >= cellar.halfWidth && across < cellar.building.w / 2;
-  return isInDoorway || (Math.abs(across) < cellar.halfWidth && out < SHOP.front && out > cellar.back);
+  return isInDoorway || isDownIn(cellar, x, z, y);
 }
 
 export function floorCellar({ building, halfWidth, back }: Cellar): FloorPlan {

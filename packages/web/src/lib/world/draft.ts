@@ -1,4 +1,5 @@
 const PLANE = 1e-6;
+const LOPSIDED = 0.5;
 const across: number[] = [];
 
 export type Half = "left" | "right" | "cut" | "whole";
@@ -79,6 +80,7 @@ export class Draft {
     }
     if (high < PLANE) return low < -PLANE ? "right" : "whole";
     if (low > -PLANE) return "left";
+    if (Math.abs(low + high) > LOPSIDED * (high - low)) return high > -low ? "left" : "right";
     if (this.hasNormals) return "whole";
     for (let face = 0, i = 0; face < this.faceCount; face += 1) {
       let isLeft = false;

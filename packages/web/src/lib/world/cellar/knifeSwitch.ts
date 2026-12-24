@@ -1,5 +1,5 @@
-import { CatmullRomCurve3, Vector3 } from "three";
 import type { Carver } from "../carver.ts";
+import { curved } from "../pieces/fittings.ts";
 import { blend, type Vec } from "../sculptor.ts";
 import { BRASS, CREAM, IRON, LIT, SIDES, STEEL, TAU, turned, UP } from "../shopJoinery.ts";
 import { LEVER } from "./leverPlan.ts";
@@ -32,22 +32,25 @@ function stadium(from: number, to: number, width: number, startsRound: boolean):
 }
 
 export function screw(a: Carver, at: Vec, color = STEEL, radius = 0.008): void {
-  a.at(at, OUTWARDS, () => {
-    turned(a, [[radius, 0], [radius, 0.002], [radius * 0.6, 0.005], [0, 0.006]], [0, 0, 0], color, 12);
-    a.box([radius * 1.5, 0.0022, 0.001], [0, 0, 0.006], IRON, 0, { turn: [0, 0, a.random() * Math.PI] });
+  a.closeUp(() => {
+    a.at(at, OUTWARDS, () => {
+      turned(a, [[radius, 0], [radius, 0.002], [radius * 0.6, 0.005], [0, 0.006]], [0, 0, 0], color, 12);
+      a.box([radius * 1.5, 0.0022, 0.001], [0, 0, 0.006], IRON, 0, { turn: [0, 0, a.random() * Math.PI] });
+    });
   });
 }
 
 export function wire(a: Carver, path: readonly Vec[], radius: number, color: number): void {
-  const bends = new CatmullRomCurve3(path.map((spot) => new Vector3(...spot)));
-  a.tube(bends.getPoints((path.length - 1) * 4).map(({ x, y, z }): Vec => [x, y, z]), radius, color, 7);
+  a.tube(curved(path, 4), radius, color, 7);
 }
 
 function nut(a: Carver, at: Vec, turn: Vec): void {
-  a.at(at, turn, () => {
-    turned(a, [[0.015, 0], [0.015, 0.002], [0.01, 0.002]], [0, 0, 0], STEEL, 12);
-    turned(a, [[0.0125, 0.002], [0.0125, 0.01], [0.0105, 0.012], [0, 0.012]], [0, 0, 0], BRASS, 6, { smooth: 30 });
-    turned(a, [[0.006, 0.012], [0.006, 0.017], [0, 0.0185]], [0, 0, 0], TOUCHED_BRASS, 8);
+  a.closeUp(() => {
+    a.at(at, turn, () => {
+      turned(a, [[0.015, 0], [0.015, 0.002], [0.01, 0.002]], [0, 0, 0], STEEL, 12);
+      turned(a, [[0.0125, 0.002], [0.0125, 0.01], [0.0105, 0.012], [0, 0.012]], [0, 0, 0], BRASS, 6, { smooth: 30 });
+      turned(a, [[0.006, 0.012], [0.006, 0.017], [0, 0.0185]], [0, 0, 0], TOUCHED_BRASS, 8);
+    });
   });
 }
 
@@ -136,15 +139,19 @@ export function cable(a: Carver, x: number, from: number, to: number): void {
 }
 
 export function makersPlate(a: Carver, at: Vec): void {
-  a.at(at, [0, 0, 0], () => {
-    a.box([0.2, 0.004, 0.125], [0, -0.002, 0], BRASS, 0.0015);
-    a.box([0.184, 0.003, 0.109], [0, -0.0042, 0], 0x2f2a24, 0.001);
-    for (const [text, size, z] of [["MOLE AND SON", 0.0145, 0.032], ["SWITCHGEAR", 0.0115, 0.008], ["NO 0417", 0.02, -0.027]] as const) a.write(text, size, [0, -0.0064, z], TOUCHED_BRASS, [0, 0, 0], 0.0011);
-    for (const x of SIDES) for (const z of SIDES) a.ball(0.0045, [x * 0.093, -0.005, z * 0.056], TOUCHED_BRASS, 1);
+  a.closeUp(() => {
+    a.at(at, [0, 0, 0], () => {
+      a.box([0.2, 0.004, 0.125], [0, -0.002, 0], BRASS, 0.0015);
+      a.box([0.184, 0.003, 0.109], [0, -0.0042, 0], 0x2f2a24, 0.001);
+      for (const [text, size, z] of [["MOLE AND SON", 0.0145, 0.032], ["SWITCHGEAR", 0.0115, 0.008], ["NO 0417", 0.02, -0.027]] as const) a.write(text, size, [0, -0.0064, z], TOUCHED_BRASS, [0, 0, 0], 0.0011);
+      for (const x of SIDES) for (const z of SIDES) a.ball(0.0045, [x * 0.093, -0.005, z * 0.056], TOUCHED_BRASS, 1);
+    });
   });
 }
 
 export function numberTag(a: Carver, text: string, at: Vec): void {
-  a.at(at, OUTWARDS, () => turned(a, [[0.024, 0], [0.024, 0.003], [0.022, 0.005], [0, 0.005]], [0, 0, 0], CREAM, 24));
-  a.write(text, 0.026, [at[0], at[1] - 0.0062, at[2]], IRON, [0, 0, 0], 0.0019);
+  a.closeUp(() => {
+    a.at(at, OUTWARDS, () => turned(a, [[0.024, 0], [0.024, 0.003], [0.022, 0.005], [0, 0.005]], [0, 0, 0], CREAM, 24));
+    a.write(text, 0.026, [at[0], at[1] - 0.0062, at[2]], IRON, [0, 0, 0], 0.0019);
+  });
 }

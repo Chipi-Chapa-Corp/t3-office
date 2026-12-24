@@ -144,7 +144,7 @@ export class Gardener {
   stand(asset: keyof typeof ROOM_AROUND, x: number, z: number, rotY = 0, extra: Partial<Placement> = {}): void {
     this.put(asset, x, z, rotY, asset === "lamp" ? 0.8 : 1, extra);
     this.keep(x, z, ROOM_AROUND[asset]);
-    if (asset === "lamp") this.glows.push({ x, z, radius: 5.6, color: THEME.lamplight, strength: 1 });
+    if (asset === "lamp") this.glows.push({ x, z, radius: 5.6, color: THEME.lamplight, strength: 1, isLamp: true });
     if (asset === "lantern") this.glows.push({ x, z, radius: 2.6, color: CANDLE_GLOW, strength: 0.9 });
   }
 

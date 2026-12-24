@@ -22,7 +22,7 @@ const FRAGMENT_HEAD = `
 varying vec3 vTone;
 varying vec3 vSpot;
 flat varying float vCode;
-flat varying float vFooting;
+flat varying vec3 vFoot;
 flat varying float vState;
 uniform float uNight;
 uniform vec3 uSkyTone;
@@ -36,7 +36,7 @@ if (vCode == ${GLOW_CODE}.0) {
   diffuseColor = vec4(vec3(0.02, 0.03, 0.07), 1.0) * vTone.r * mix(0.66, 0.45, uNight);
 } else {
   float whole = wholeness(vState);
-  if (whole < 0.5 && isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), 0.15, stopAt(vSpot), 1.0)) discard;
+  if (whole < 0.5 && isCutAway(vec3(vSpot.x, max(vSpot.y, vFoot.y), vSpot.z), 0.15, stopAt(vSpot), 1.0)) discard;
   vec3 toEye = normalize(cameraPosition - vSpot);
   vec3 facing = normalize(cross(dFdx(vSpot), dFdy(vSpot)));
   float grazing = pow(1.0 - abs(dot(toEye, facing)), 3.0);
