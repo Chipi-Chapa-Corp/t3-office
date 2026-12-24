@@ -6248,7 +6248,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           }
 
-        rig.root.visible = !isWithin || things.bearers.hasHandsOut(avatar.id) || rig.gesturing.isActive || rig.standing.isActive;
+        rig.root.visible = !isWithin || things.bearers.hasHandsOut(avatar.id) || (isCarried && !isInCabin()) || rig.gesturing.isActive || rig.standing.isActive;
 
           if (isSelf) {
             const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;

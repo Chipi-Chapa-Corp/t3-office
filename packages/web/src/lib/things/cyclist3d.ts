@@ -16,7 +16,7 @@ const LEVEL_HEAD = 0.8;
 const BALL_OF_FOOT = 0.085;
 const PEDAL_HALF = 0.011;
 const TOES = 0.14;
-const ROUND_THE_BAR = 0.8;
+export const ROUND_THE_BAR = 0.8;
 const SIDES = [-1, 1] as const;
 const RIGHT = new THREE.Vector3(1, 0, 0);
 

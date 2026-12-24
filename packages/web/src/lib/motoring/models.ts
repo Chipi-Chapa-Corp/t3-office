@@ -22,6 +22,7 @@ export interface Helm {
   readonly up: number;
   readonly tilt: number;
   readonly radius: number;
+  readonly grip: "rim" | "bar";
   readonly hands: number;
   readonly perSteer: number;
 }
@@ -56,8 +57,8 @@ export interface Model {
 export const DIAL_FROM = -2.2;
 export const DIAL_SWEEP = 4.4;
 export const DIAL_TILT = 0.3 - Math.PI / 2;
-const ROUND = { hands: 1.15, perSteer: 4.2 } as const;
-const BAR = { hands: Math.PI / 2, perSteer: 1 } as const;
+const ROUND = { grip: "rim", hands: 1.15, perSteer: 4.2 } as const;
+const BAR = { grip: "bar", hands: Math.PI / 2, perSteer: 1 } as const;
 const NARROWEST = 0.3;
 const SPARE_SCALE = 1.15;
 const both = (front: number, rear: number): readonly Door[] => [{ side: 1, front, rear }, { side: -1, front, rear }];
@@ -85,7 +86,7 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: -0.42, side: -0.34, hip: 0.37, door: 1, posture: { verb: "Get in", ...LOW_SEAT } },
     ],
     doors: both(0.36, -0.5),
-    helm: { ahead: -0.02, side: 0.34, up: 0.71, tilt: -1.2, radius: 0.185, ...ROUND },
+    helm: { ahead: -0.16, side: 0.34, up: 0.71, tilt: -1.2, radius: 0.185, ...ROUND },
     dials: [
       { ahead: 0.3, side: 0.415, up: 0.835, tilt: DIAL_TILT, radius: 0.062 },
       { ahead: 0.3, side: 0.265, up: 0.835, tilt: DIAL_TILT, radius: 0.062 },
@@ -105,7 +106,7 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: -0.82, side: -0.25, hip: 0.5, door: null, posture: RIDES },
     ],
     doors: [],
-    helm: { ahead: 0.42, side: 0.29, up: 0.76, tilt: -1.05, radius: 0.175, ...ROUND },
+    helm: { ahead: 0.35, side: 0.29, up: 0.76, tilt: -1.05, radius: 0.175, ...ROUND },
     dials: [
       { ahead: 0.66, side: 0.29, up: 0.86, tilt: DIAL_TILT, radius: 0.066 },
       { ahead: 0.66, side: 0.13, up: 0.85, tilt: DIAL_TILT, radius: 0.034 },
@@ -125,7 +126,7 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: -0.88, side: -0.36, hip: 0.58, door: 3, posture: RIDES },
     ],
     doors: [...both(0.46, -0.18), ...both(-0.34, -0.98)],
-    helm: { ahead: 0.46, side: 0.36, up: 0.92, tilt: -1.1, radius: 0.2, ...ROUND },
+    helm: { ahead: 0.38, side: 0.36, up: 0.92, tilt: -1.1, radius: 0.2, ...ROUND },
     dials: [
       { ahead: 0.78, side: 0.44, up: 1.03, tilt: DIAL_TILT, radius: 0.06 },
       { ahead: 0.78, side: 0.29, up: 1.03, tilt: DIAL_TILT, radius: 0.06 },
@@ -147,7 +148,7 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: -1.5, side: -0.4, hip: 1.12, door: null, posture: PERCHED },
     ],
     doors: both(1.24, 0.64),
-    helm: { ahead: 1.4, side: 0.38, up: 1.16, tilt: -0.75, radius: 0.21, ...ROUND },
+    helm: { ahead: 1.27, side: 0.38, up: 1.16, tilt: -0.75, radius: 0.21, ...ROUND },
     dials: [
       { ahead: 1.72, side: 0.38, up: 1.29, tilt: DIAL_TILT, radius: 0.07 },
       { ahead: 1.72, side: 0.21, up: 1.28, tilt: DIAL_TILT, radius: 0.036 },
@@ -161,7 +162,7 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { halfWidth: 0.34, halfLength: 0.94, round: 0.3, push: 6.8, power: 44, topSpeed: 16, brakes: 11, grip: 1.3, softness: 0.7 },
     ),
     places: [
-      { ahead: -0.2, side: 0.01, hip: 0.8, door: null, posture: { ...DRIVES, verb: "Ride", ...ASTRIDE } },
+      { ahead: -0.17, side: 0.01, hip: 0.8, door: null, posture: { ...DRIVES, verb: "Ride", ...ASTRIDE, back: 0.34 } },
       { ahead: -0.56, side: -0.01, hip: 0.84, door: null, posture: { ...RIDES, verb: "Get on", ...ASTRIDE, arm: -0.55, elbow: -0.75 } },
     ],
     doors: [],
