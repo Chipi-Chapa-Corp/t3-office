@@ -69,7 +69,7 @@ function follow({ path, spot }: FlyingThing, age: number): void {
 function knockAt(path: readonly ThingSpot[], i: number): number {
   const [a, b, c] = [path[i - 1], path[i], path[i + 1]];
   if (!a || !b || !c) return 0;
-  const change = [0, 1, 2].map((axis) => (c.at[axis]! - b.at[axis]! - (b.at[axis]! - a.at[axis]!)) * 20);
+  const change = [0, 1, 2].map((axis) => (c.at[axis]! - b.at[axis]! - (b.at[axis]! - a.at[axis]!)) * STEPS_PER_SECOND);
   return Math.hypot(...change);
 }
 

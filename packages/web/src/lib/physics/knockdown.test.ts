@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WORLD_SCALE, buildOfficeColliders, distanceToCollider } from "@t3-office/protocol";
-import { BODY_END_RADIUS, BODY_REACH, type LyingBody, layDown, makeRoomForBody, stepFallen } from "../knockdown3d.ts";
+import { BODY_END_RADIUS, BODY_REACH, GET_UP_MS, getFallYaw, type LyingBody, layDown, makeRoomForBody, stepFallen } from "../knockdown3d.ts";
+import { OVER_THE_BAR } from "../things/crash.ts";
 import { cloneModel, loadModel } from "../modelLoader.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { createMap } from "./testing/officeMap.ts";
@@ -18,16 +19,17 @@ afterAll(() => {
 });
 
 describe("a stunned person", () => {
-  it("falls on their back onto the floor, lies there and is standing again when the stun ends", () => {
+  it.each([false, true])("ends up on their back on the floor, lies there and is standing again when the stun ends (thrown forward: %s)", (fallsForward) => {
     const person = cloneModel("player")!;
     person.scale.setScalar(1.12);
     const bodyPivot = person.getObjectByName("BodyPivot")!;
     bodyPivot.rotation.order = "YXZ";
     bodyPivot.rotation.y = 0.7;
+    let isFalling = true;
     const measure = (fallen: number) => {
       bodyPivot.rotation.x = 0;
       bodyPivot.position.y = 0;
-      layDown(bodyPivot, fallen);
+      layDown(bodyPivot, fallen, fallsForward && isFalling);
       person.updateMatrixWorld(true);
       return new THREE.Box3().setFromObject(person, true);
     };
@@ -36,9 +38,12 @@ describe("a stunned person", () => {
 
     let fallen = 0;
     for (let stunLeftMs = 2_600; stunLeftMs > 0; stunLeftMs -= DT * 1000) {
-      fallen = stepFallen(fallen, stunLeftMs, DT);
-      expect(measure(fallen).min.y).toBeGreaterThan(-0.12);
-      if (stunLeftMs > 2_200 || stunLeftMs < 400) continue;
+      isFalling = stunLeftMs > GET_UP_MS;
+      fallen = stepFallen(fallen, stunLeftMs, fallsForward, DT);
+      const seconds = (2_600 - stunLeftMs) / 1000;
+      const height = fallsForward ? Math.max(0, OVER_THE_BAR.up * seconds - (20.5 * seconds ** 2) / 2) : 0;
+      expect(measure(fallen).min.y + height).toBeGreaterThan(-0.12);
+      if (stunLeftMs > 2_000 || stunLeftMs < 400) continue;
       const lying = measure(fallen);
       expect(Math.abs(lying.min.y)).toBeLessThan(0.06);
       expect(lying.max.y).toBeLessThan(standing.max.y * 0.35);
@@ -46,6 +51,14 @@ describe("a stunned person", () => {
       expect(reach).toBeLessThan((BODY_REACH + BODY_END_RADIUS) * WORLD_SCALE);
     }
     expect(fallen).toBe(0);
+  });
+
+  it("keeps looking the way they fly when thrown forward and away from it when knocked back", () => {
+    for (const heading of [0, 1, 2.5, -2]) {
+      const [vx, vz] = [Math.sin(heading), Math.cos(heading)];
+      expect(getFallYaw(vx, vz, true)).toBeCloseTo(heading);
+      expect(Math.cos(getFallYaw(vx, vz, false) - heading)).toBeCloseTo(-1);
+    }
   });
 
   it("slides away from walls and furniture until the whole body fits", () => {

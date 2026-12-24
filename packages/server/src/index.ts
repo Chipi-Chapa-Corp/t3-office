@@ -3506,7 +3506,7 @@ export async function startOfficeServer(
     if (msg.type === "vehicle_crash") {
       const isCyclist = thingDesk.things.heldBy(avatarId) !== null;
       if (!isCyclist && !office.getAvatar(avatarId)?.vehicle) return;
-      const stun = isCyclist ? office.flingAvatar(avatarId) : null;
+      const stun = isCyclist ? office.flingAvatar(avatarId, true) : null;
       const updated = isCyclist ? stun?.avatar : office.crashVehicle(avatarId, 2200);
       if (updated) {
         if (stun) showStun(stun);
@@ -3521,7 +3521,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "hit_by_car") {
-      const flung = office.flingAvatar(avatarId);
+      const flung = office.flingAvatar(avatarId, msg.fallsForward);
       if (!flung) return;
       showStun(flung);
       activityTracker.recordActivity({

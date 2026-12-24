@@ -1,19 +1,19 @@
 import * as THREE from "three";
-import type { Impact } from "../carHit.ts";
+import type { Impact, Push } from "../carHit.ts";
 
 const PART = { person: 2.4, ride: 3, share: 0.72, up: 2.6 } as const;
-const OVER_THE_BAR = { share: 0.5, up: 3.9 } as const;
+export const OVER_THE_BAR = { share: 0.5, up: 6.4 } as const;
 const KICKED_BACK = { share: -0.16, up: 1.7 } as const;
 const SLIPS = { share: 0.7, up: 1.4 } as const;
 
-export interface Push {
+export interface Toss {
   readonly velocity: THREE.Vector3;
   readonly spin: THREE.Vector3;
 }
 
 export interface Crash {
-  readonly person: Pick<Impact, "vx" | "vz" | "up">;
-  readonly thing: Push;
+  readonly person: Push;
+  readonly thing: Toss;
 }
 
 export function partAfterHit({ vx, vz, up, yaw, aside }: Impact): Crash {
@@ -42,7 +42,7 @@ export function flyOverTheBar(angle: number, speed: number): Crash {
   };
 }
 
-export function slip(vx: number, vz: number): Push {
+export function slip(vx: number, vz: number): Toss {
   return {
     velocity: new THREE.Vector3(vx * SLIPS.share, SLIPS.up, vz * SLIPS.share),
     spin: new THREE.Vector3(vz, 1, -vx).multiplyScalar(0.8),

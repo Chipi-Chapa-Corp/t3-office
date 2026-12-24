@@ -5,7 +5,7 @@ import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { specOf } from "./catalog.ts";
-import type { Push } from "./crash.ts";
+import type { Toss } from "./crash.ts";
 import { letFly } from "./falling.ts";
 import { findSpot, type PlacingWorld } from "./placing.ts";
 import { collideThing } from "./spots.ts";
@@ -139,7 +139,7 @@ export class ThingHands {
     return true;
   }
 
-  lose(world: HandsWorld, { velocity, spin }: Push): void {
+  lose(world: HandsWorld, { velocity, spin }: Toss): void {
     const held = this.#store.heldBy(world.selfId);
     const carriage = held && this.#carriageOf(world.selfId, held.id);
     if (carriage) this.#letGo(held.id, carriage, velocity, spin, world);

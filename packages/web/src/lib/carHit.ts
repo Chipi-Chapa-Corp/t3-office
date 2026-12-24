@@ -11,10 +11,13 @@ const SLIDE_FRICTION = 9;
 
 export const CLEARS_CAR_AT = 0.9;
 
-export interface Impact {
+export interface Push {
   readonly vx: number;
   readonly vz: number;
   readonly up: number;
+}
+
+export interface Impact extends Push {
   readonly yaw: number;
   readonly aside: number;
 }
