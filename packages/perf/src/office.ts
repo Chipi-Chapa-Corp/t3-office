@@ -178,7 +178,8 @@ export async function startPerfOffice(world: PerfWorld): Promise<PerfOffice> {
 
 export class Spectator {
   readonly #ws: WebSocket;
-  readonly #avatars = new Map<string, { readonly name: string; readonly x: number; readonly y: number }>();
+  readonly #avatars = new Map<string, { readonly id: string; readonly name: string; readonly x: number; readonly y: number }>();
+  readonly #departures: string[] = [];
   #zones: Extract<ServerMessage, { type: "welcome" }>["layout"]["zones"] = [];
 
   constructor(port: number) {
@@ -193,14 +194,25 @@ export class Spectator {
         for (const avatar of message.avatars) this.#avatars.set(avatar.id, avatar);
       } else if (message.type === "avatar_updated") {
         this.#avatars.set(message.avatar.id, message.avatar);
+      } else if (message.type === "avatar_left") {
+        this.#departures.push(message.avatarId);
       }
     });
   }
 
   position(name: string): { readonly x: number; readonly y: number } {
+    return this.#find(name);
+  }
+
+  #find(name: string) {
     const avatar = [...this.#avatars.values()].find((candidate) => candidate.name === name);
     if (!avatar) throw new Error(`${name} is not in the office`);
     return avatar;
+  }
+
+  departures(name: string): number {
+    const { id } = this.#find(name);
+    return this.#departures.filter((departed) => departed === id).length;
   }
 
   desk(threadId: string) {

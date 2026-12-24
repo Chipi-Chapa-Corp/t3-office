@@ -5,7 +5,6 @@ export interface AzureSpeechConfig {
   readonly region: string;
   readonly voice: string;
   readonly rate?: string;
-  readonly enableStt?: boolean;
 }
 
 const DEFAULT_AZURE_SPEECH_VOICE = "en-US-BrianMultilingualNeural";
@@ -189,81 +188,4 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
   }
 
   return { stream, ttfbMs };
-}
-
-const regionsWithoutPhraseList = new Set<string>();
-
-async function postAzureFastStt(
-  wav: Buffer,
-  config: AzureSpeechConfig,
-  usePhraseList: boolean,
-): Promise<Response> {
-  const boundary = `----t3officeAzureStt${Date.now().toString(36)}`;
-  const definition = JSON.stringify(
-    usePhraseList
-      ? {
-          locales: ["ru-RU"],
-          profanityFilterMode: "None",
-          phraseList: {
-            phrases: ["вахтёр", "офис", "приём", "отбой", "стоп"],
-          },
-        }
-      : {
-          locales: ["ru-RU"],
-          profanityFilterMode: "None",
-        },
-  );
-  const head = Buffer.from(
-    `--${boundary}\r\n` +
-      `Content-Disposition: form-data; name="audio"; filename="speech.wav"\r\n` +
-      `Content-Type: audio/wav\r\n\r\n`,
-    "utf8",
-  );
-  const tail = Buffer.from(
-    `\r\n--${boundary}\r\n` +
-      `Content-Disposition: form-data; name="definition"\r\n` +
-      `Content-Type: application/json\r\n\r\n` +
-      `${definition}\r\n` +
-      `--${boundary}--\r\n`,
-    "utf8",
-  );
-  const body = Buffer.concat([head, wav, tail]);
-  const apiVersion = usePhraseList ? "2025-10-15" : "2024-11-15";
-  const url = `https://${config.region}.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=${apiVersion}`;
-  return fetch(url, {
-    method: "POST",
-    headers: {
-      "Ocp-Apim-Subscription-Key": config.key,
-      "Content-Type": `multipart/form-data; boundary=${boundary}`,
-    },
-    body,
-    signal: AbortSignal.timeout(12_000),
-  });
-}
-
-export async function transcribeAzureFastSttPcm16(
-  pcm16: Uint8Array,
-  config: AzureSpeechConfig,
-): Promise<string> {
-  const wav = encodePcm16MonoToWav(pcm16, 16_000);
-  const tryPhraseList = !regionsWithoutPhraseList.has(config.region);
-  let res = await postAzureFastStt(wav, config, tryPhraseList);
-  if (tryPhraseList && (res.status === 400 || res.status === 404)) {
-    regionsWithoutPhraseList.add(config.region);
-    res = await postAzureFastStt(wav, config, false);
-  }
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    if (res.status === 422 && detail.includes("NoLanguageIdentified")) {
-      return "";
-    }
-    throw new Error(`Azure Fast STT HTTP ${res.status}: ${detail.slice(0, 180)}`);
-  }
-  const data = (await res.json()) as {
-    readonly combinedPhrases?: ReadonlyArray<{ readonly text?: string }>;
-  };
-  const texts = (data.combinedPhrases ?? [])
-    .map((p) => (typeof p.text === "string" ? p.text.trim() : ""))
-    .filter((t) => t.length > 0);
-  return texts.join(" ").trim();
 }

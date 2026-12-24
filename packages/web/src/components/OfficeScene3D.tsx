@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/atmosphereEngine.ts";
+import { pageValue, setPageValue } from "../lib/pageState.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
   buildOfficeNavGrid,
@@ -536,6 +537,18 @@ const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
 const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
 const MAX_ARRIVAL_SPEED = 11;
 const UNHURRIED_ARRIVAL_SEC = 6;
+const SCENE_VIEW_KEY = "scene-view";
+
+interface SceneView {
+  readonly targetX: number;
+  readonly targetZ: number;
+  readonly followsSelf: boolean;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly zoom: number;
+  readonly selfAngle: number;
+}
+
 const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 let lastGhostTintValid: boolean | null = null;
@@ -1046,6 +1059,28 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const cameraYawRef = useRef(DEFAULT_CAM_YAW);
   const cameraPitchRef = useRef(DEFAULT_CAM_PITCH);
   const zoomRef = useRef(1.0);
+  const initialSelfAngleRef = useRef(0);
+  useEffect(() => {
+    const view = pageValue<SceneView | null>(SCENE_VIEW_KEY, () => null);
+    if (view) {
+      cameraTargetRef.current.set(view.targetX, 0, view.targetZ);
+      cameraFollowSelfRef.current = view.followsSelf;
+      cameraYawRef.current = view.yaw;
+      cameraPitchRef.current = view.pitch;
+      zoomRef.current = view.zoom;
+      initialSelfAngleRef.current = view.selfAngle;
+    }
+    return () =>
+      setPageValue(SCENE_VIEW_KEY, {
+        targetX: cameraTargetRef.current.x,
+        targetZ: cameraTargetRef.current.z,
+        followsSelf: cameraFollowSelfRef.current,
+        yaw: cameraYawRef.current,
+        pitch: cameraPitchRef.current,
+        zoom: zoomRef.current,
+        selfAngle: localPosRef.current?.angle ?? 0,
+      } satisfies SceneView);
+  }, []);
   const zoomMultRef = useRef(1.0);
   const lastBroadcastRef = useRef(0);
   const lastAudioUpdateRef = useRef(0);
@@ -2514,6 +2549,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const el = worldLabelElsRef.current.get(`sub:${zone.id}`);
       if (el) el.textContent = subagentLabelText(zone);
     }
+    world.setTaskTitles(props.layout);
   }, [props.layout]);
 
   function syncSceneFurniture(activeLayout: OfficeLayout) {
@@ -2857,11 +2893,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             vx: 0,
             vy: 0,
             facing: avatar.facing,
-            angle: 0,
+            angle: initialSelfAngleRef.current,
             sittingOnId: avatar.sittingOnId,
             seatRotation: avatar.seatRotation,
           };
-          cameraTargetRef.current.set(toWorldX(avatar.x), 0, toWorldZ(avatar.y));
+          if (cameraFollowSelfRef.current) {
+            cameraTargetRef.current.set(toWorldX(avatar.x), 0, toWorldZ(avatar.y));
+          }
         } else if (isSelf && localPosRef.current) {
           const localSitting = localPosRef.current.sittingOnId;
           if (
@@ -7126,11 +7164,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           world: worldRef.current,
           place: exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]>,
           layout: propsRef.current.layout,
-          furniture: furnitureMeshesRef.current,
           placed: propsRef.current.furniture,
-          characters: janitorRigRef.current
-            ? [...playerRigsRef.current.values(), janitorRigRef.current.rig]
-            : playerRigsRef.current.values(),
           focus: localPosRef.current
             ? walkerSpot.set(toWorldX(localPosRef.current.x), 0, toWorldZ(localPosRef.current.y))
             : cameraTargetRef.current,

@@ -20,6 +20,7 @@ import {
   getPbrTextureSet,
 } from "./modelLoader.ts";
 import { type DeskWorker, createDeskWorker, planDeskSeating } from "./deskWorker3d.ts";
+import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from "./flapBoards3d.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
 
 export { WORLD_SCALE };
@@ -290,17 +291,10 @@ export function stepAnimatedDoubleDoor(
   return true;
 }
 
-export interface WallSegment {
-  readonly x: number;
-  readonly z: number;
-  readonly length: number;
-  readonly isHorizontal: boolean;
-}
-
 export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
-  readonly shell: THREE.Group;
-  readonly wallSegments: readonly WallSegment[];
+  readonly floors: THREE.Group;
+  readonly flapBoards: FlapBoards;
   readonly bounds: WorldBounds;
   readonly exteriorFootprint: ExteriorFootprint;
   readonly agentRigs: AnimatedAgentRig[];
@@ -315,6 +309,7 @@ export interface BuiltOfficeWorld {
   readonly hallLightPos: { readonly x: number; readonly y: number; readonly z: number };
   setActiveZone(zoneId: string | null, timeSec: number): void;
   setZoneStatusColor(zoneId: string, hex: number): void;
+  setTaskTitles(layout: OfficeLayout): void;
   updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number, bounce: number): void;
   flushDynamicInstances(): void;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
@@ -1545,8 +1540,8 @@ export function buildOfficeWorld3D(
   exteriorWalkMaxZ?: number,
 ): BuiltOfficeWorld {
   const root = new THREE.Group();
-  const shell = new THREE.Group();
-  root.add(shell);
+  const floors = new THREE.Group();
+  root.add(floors);
   const agentRigs: AnimatedAgentRig[] = [];
   const agentRigByZoneId = new Map<string, AnimatedAgentRig>();
   const zoneHighlights = new Map<string, ZoneHighlightMats>();
@@ -1705,7 +1700,7 @@ export function buildOfficeWorld3D(
   hallFloor.userData.sharedMaterial = true;
   hallFloor.receiveShadow = true;
   hallFloor.matrixAutoUpdate = false;
-  shell.add(hallFloor);
+  floors.add(hallFloor);
 
   const baseSpecs: WallBoxSpec[] = [];
   const capSpecs: WallBoxSpec[] = [];
@@ -1722,14 +1717,12 @@ export function buildOfficeWorld3D(
   const jambWidth = 0.12;
   const wallSegKeys = new Set<string>();
 
-  const wallSegments: WallSegment[] = [];
   const pushWallSeg = (cx: number, cz: number, sx: number, sz: number) => {
     if (sx <= 0.05 && sz <= 0.05) return;
     const isHorizontal = sx > sz;
     const segKey = `${isHorizontal ? "H" : "V"}:${cx.toFixed(2)},${cz.toFixed(2)},${sx.toFixed(2)},${sz.toFixed(2)}`;
     if (wallSegKeys.has(segKey)) return;
     wallSegKeys.add(segKey);
-    wallSegments.push({ x: cx, z: cz, length: isHorizontal ? sx : sz, isHorizontal });
 
     const span = isHorizontal ? sx : sz;
     const trimSpan = span > 0.22 ? span - 0.08 : span;
@@ -1815,6 +1808,7 @@ export function buildOfficeWorld3D(
   const northRoomCutouts: RoomCutout[] = [];
   const southRoomCutouts: RoomCutout[] = [];
   const roomFloorGeos: THREE.BufferGeometry[] = [];
+  const flapBoardSpecs: FlapBoardSpec[] = [];
 
   for (const room of layout.rooms) {
     const rw = room.rect.w * WORLD_SCALE;
@@ -1889,6 +1883,21 @@ export function buildOfficeWorld3D(
     ] as const) {
       pushCornerColumn(px, pz);
     }
+
+    const hallBoardX = doorRight + jambWidth / 2;
+    flapBoardSpecs.push({
+      id: `hall:${room.id}`,
+      zoneId: room.mainDeskZoneId,
+      title: room.title,
+      colorHex: getTaskStatusColor(room.status).hex,
+      x: hallBoardX,
+      y: totalH - 0.01,
+      z: doorZ,
+      align: "start",
+      hang: "below",
+      maxColumns: Math.min(24, Math.floor((right - hallBoardX - 0.4) / FLAP_WIDTH)),
+      maxRows: 3,
+    });
 
     labels.push({
       id: `room:${room.id}`,
@@ -2014,7 +2023,7 @@ export function buildOfficeWorld3D(
     roomFloorsMesh.userData.sharedMaterial = true;
     roomFloorsMesh.receiveShadow = true;
     roomFloorsMesh.matrixAutoUpdate = false;
-    shell.add(roomFloorsMesh);
+    floors.add(roomFloorsMesh);
   }
 
   const subtractSpans = (
@@ -2412,17 +2421,13 @@ export function buildOfficeWorld3D(
   for (const inst of [
     buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true),
     buildInstancedBoxes(stepSpecs, mats.stepMat, false, true, true),
-    buildInstancedBoxes(doorLightSpecs, mats.doorLightMat, false, false, true),
-  ]) {
-    if (inst) root.add(inst);
-  }
-  for (const inst of [
     buildInstancedBoxes(baseSpecs, mats.wallBaseMat, true, true, true),
     buildInstancedBoxes(capSpecs, mats.wallCapMat, true, true, true),
     buildInstancedBoxes(glassSpecs, mats.wallGlassMat, false, false, true),
     buildInstancedBoxes(mullionSpecs, mats.wallMullionMat, false, true, true),
+    buildInstancedBoxes(doorLightSpecs, mats.doorLightMat, false, false, true),
   ]) {
-    if (inst) shell.add(inst);
+    if (inst) root.add(inst);
   }
 
   const roomFacingSouth = new Set<string>();
@@ -2498,7 +2503,25 @@ export function buildOfficeWorld3D(
         deskAccent: rig.deskAccentMat,
       });
     }
+    const isMain = zone.kind === "main_desk";
+    const partitionW = isMain ? Math.min(zone.rect.w * WORLD_SCALE - 0.5, 5.2) + 0.16 : Math.max(1.2, zone.rect.w * WORLD_SCALE - 0.7);
+    flapBoardSpecs.push({
+      id: `desk:${zone.id}`,
+      zoneId: zone.id,
+      title: zone.label,
+      colorHex: rig.accentHex,
+      x: toWorldX(zone.rect.x + zone.rect.w / 2),
+      y: isMain ? 1.72 : 1.235,
+      z: facingSouth ? toWorldZ(zone.rect.y + zone.rect.h) - 0.08 : toWorldZ(zone.rect.y) + 0.08,
+      align: "center",
+      hang: "above",
+      maxColumns: Math.floor((partitionW - 0.15) / FLAP_WIDTH),
+      maxRows: 2,
+    });
   }
+
+  const flapBoards = buildFlapBoards(flapBoardSpecs, mats.wallMullionMat, mats.batchTrimGlowMat);
+  root.add(flapBoards.root);
 
   for (const inst of [
     buildInstancedBoxes(batch.cubicleBackSpecs, mats.cubicleBackMat, true, true, true),
@@ -2616,7 +2639,7 @@ export function buildOfficeWorld3D(
   patioDeck.userData.sharedMaterial = true;
   patioDeck.receiveShadow = true;
   patioDeck.matrixAutoUpdate = false;
-  shell.add(patioDeck);
+  floors.add(patioDeck);
 
   const postSpecs: WallBoxSpec[] = [];
   const railSpecs: WallBoxSpec[] = [];
@@ -2700,7 +2723,7 @@ export function buildOfficeWorld3D(
     buildInstancedBoxes(railSpecs, mats.fenceCedarMat, true, true, true),
     buildInstancedBoxes(lampCapSpecs, mats.bollardLampMat, false, false, true),
   ]) {
-    if (inst) shell.add(inst);
+    if (inst) root.add(inst);
   }
 
   const inlayRing = new THREE.Mesh(SHARED_INLAY_RING_GEO, mats.inlayRingMat);
@@ -2710,7 +2733,7 @@ export function buildOfficeWorld3D(
   inlayRing.position.set(dx, 0.029, dz);
   inlayRing.updateMatrix();
   inlayRing.matrixAutoUpdate = false;
-  shell.add(inlayRing);
+  root.add(inlayRing);
 
   const innerMedallion = new THREE.Mesh(SHARED_MEDALLION_GEO, mats.patioBorderMat);
   innerMedallion.userData.sharedGeometry = true;
@@ -2719,7 +2742,7 @@ export function buildOfficeWorld3D(
   innerMedallion.receiveShadow = true;
   innerMedallion.updateMatrix();
   innerMedallion.matrixAutoUpdate = false;
-  shell.add(innerMedallion);
+  root.add(innerMedallion);
 
   const newRoomSpinner = new THREE.Group();
   newRoomSpinner.position.set(dx, 1.32, dz);
@@ -2800,8 +2823,8 @@ export function buildOfficeWorld3D(
 
   return {
     root,
-    shell,
-    wallSegments,
+    floors,
+    flapBoards,
     bounds: {
       minX: bMinX,
       maxX: bMaxX,
@@ -2822,6 +2845,7 @@ export function buildOfficeWorld3D(
     roomLightSpecs,
     hallLightPos,
     setActiveZone(zoneId: string | null, timeSec: number): void {
+      flapBoards.update();
       if (currentActiveZoneId && currentActiveZoneId !== zoneId) {
         const prevUnbatched = zoneHighlights.get(currentActiveZoneId);
         if (prevUnbatched) {
@@ -2865,7 +2889,12 @@ export function buildOfficeWorld3D(
       }
       currentActiveZoneId = zoneId;
     },
+    setTaskTitles({ rooms, zones }: OfficeLayout): void {
+      for (const room of rooms) flapBoards.setTitle(`hall:${room.id}`, room.title);
+      for (const zone of zones) flapBoards.setTitle(`desk:${zone.id}`, zone.label);
+    },
     setZoneStatusColor(zoneId: string, hex: number): void {
+      flapBoards.setStatusColor(zoneId, hex);
       const rig = agentRigByZoneId.get(zoneId);
       if (rig) {
         rig.accentHex = hex;

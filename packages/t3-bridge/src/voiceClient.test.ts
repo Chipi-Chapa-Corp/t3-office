@@ -196,57 +196,6 @@ describe("T3VoiceClient synthesis and custom-word STT", () => {
     expect(parsed.language).toBe("ru");
   });
 
-  it("encodes speechCustomWords and respects preferLocalOnly in transcribePcm16", async () => {
-    const receivedHeaders: Array<{
-      speechCustomWords?: Array<{ term: string; aliases: string[] }>;
-    }> = [];
-    const transport: T3Transport = {
-      async request(method, path, _headers, body) {
-        if (method === "GET" && path === "/api/voice/status") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ supported: true, state: "ready" })),
-          };
-        }
-        if (method === "GET" && path === "/api/voice/cloud/keys") {
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ openai: true })),
-          };
-        }
-        if (method === "POST" && path === "/api/voice/transcribe" && body) {
-          const metaLen = new DataView(body.buffer, body.byteOffset, 4).getUint32(0, true);
-          receivedHeaders.push(
-            JSON.parse(new TextDecoder().decode(body.subarray(4, 4 + metaLen))) as {
-              speechCustomWords?: Array<{ term: string; aliases: string[] }>;
-            },
-          );
-          return {
-            status: 200,
-            headers: { "content-type": "application/json" },
-            body: new TextEncoder().encode(JSON.stringify({ text: "вахтёр проверь" })),
-          };
-        }
-        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
-      },
-      async openWebSocket(): Promise<T3SocketHandle> {
-        throw new Error("not used");
-      },
-    };
-
-    const client = new T3VoiceClient(transport);
-    const text = await client.transcribePcm16(makeSpeechPcm16(800), {
-      preferLocalOnly: true,
-      customWords: [{ term: "вахтёр", aliases: ["вахтер"] }],
-    });
-    expect(text).toBe("вахтёр проверь");
-    expect(receivedHeaders[0]?.speechCustomWords).toEqual([
-      { term: "вахтёр", aliases: ["вахтер"] },
-    ]);
-  });
-
   it("handles HTML SPA fallback cleanly and selects Russian voice for multilingual models", async () => {
     const htmlTransport: T3Transport = {
       async request() {

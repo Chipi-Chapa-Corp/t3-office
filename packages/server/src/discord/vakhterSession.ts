@@ -17,12 +17,10 @@ import { cleanTextForSpeech, computePcm16Rms } from "./audioPcm.ts";
 import type { DiscordVoiceOutput } from "./adapter.ts";
 import {
   openAzureNeuralTtsPcm48kStereoStream,
-  transcribeAzureFastSttPcm16,
   type AzureSpeechConfig,
 } from "./azureSpeech.ts";
 import type { CallRecorder, UtteranceDecision, UtteranceOutcome } from "./callRecorder.ts";
 import {
-  VAKHTER_CUSTOM_WORDS,
   VakhterHotwordAccumulator,
   hasWakeHotword,
   isBargeInCancel,
@@ -33,6 +31,7 @@ import {
   soundsUnfinished,
   vakhterThreadTitle,
 } from "./hotwords.ts";
+import { transcribeSpeechLocally } from "./localStt.ts";
 import { synthesizeSpeechLocally } from "./localTts.ts";
 import { decodeToPcm48kStereo } from "./pcmDecoder.ts";
 import {
@@ -122,13 +121,13 @@ export interface VakhterSessionOptions {
   readonly threadsFile?: string | null;
   readonly preferredHostId?: string | null;
   readonly allowedUserIds?: readonly string[];
-  readonly allowCloudStt?: boolean;
   readonly listenTimeoutMs?: number;
   readonly payloadSubmitTimeoutMs?: number;
   readonly pollIntervalMs?: number;
   readonly turnTimeoutMs?: number;
   readonly quietWindowMs?: number;
   readonly maxWaitForQuietMs?: number;
+  readonly transcribeSpeech?: (pcm16: Uint8Array) => Promise<string>;
   readonly fallbackSynthesizeSpeech?: (
     text: string,
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
@@ -264,13 +263,13 @@ export class VakhterSession {
   readonly #hosts: VakhterHostProvider;
   readonly #preferredHostId: string | null;
   readonly #allowedUserIds: ReadonlySet<string> | null;
-  readonly #allowCloudStt: boolean;
   readonly #listenTimeoutMs: number;
   readonly #payloadSubmitTimeoutMs: number;
   readonly #pollIntervalMs: number;
   readonly #turnTimeoutMs: number;
   readonly #quietWindowMs: number;
   readonly #maxWaitForQuietMs: number;
+  readonly #transcribeSpeech: (pcm16: Uint8Array) => Promise<string>;
   readonly #fallbackSynthesizeSpeech: (
     text: string,
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
@@ -303,7 +302,6 @@ export class VakhterSession {
       options.allowedUserIds && options.allowedUserIds.length > 0
         ? new Set(options.allowedUserIds)
         : null;
-    this.#allowCloudStt = options.allowCloudStt ?? false;
     this.#listenTimeoutMs = options.listenTimeoutMs ?? DEFAULT_LISTEN_TIMEOUT_MS;
     this.#payloadSubmitTimeoutMs =
       options.payloadSubmitTimeoutMs ?? DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS;
@@ -311,6 +309,7 @@ export class VakhterSession {
     this.#turnTimeoutMs = options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
     this.#quietWindowMs = options.quietWindowMs ?? DEFAULT_QUIET_WINDOW_MS;
     this.#maxWaitForQuietMs = options.maxWaitForQuietMs ?? DEFAULT_MAX_WAIT_FOR_QUIET_MS;
+    this.#transcribeSpeech = options.transcribeSpeech ?? transcribeSpeechLocally;
     this.#fallbackSynthesizeSpeech =
       options.fallbackSynthesizeSpeech ?? synthesizeSpeechLocally;
     this.#pollyTts = options.pollyTts ?? null;
@@ -738,7 +737,7 @@ export class VakhterSession {
     if (pcm16.byteLength < MIN_UTTERANCE_BYTES || computePcm16Rms(pcm16) < MIN_UTTERANCE_RMS) {
       return false;
     }
-    const text = await this.#transcribe(pcm16).catch(() => "");
+    const text = await this.#transcribeSpeech(pcm16).catch(() => "");
     const isAddressed = hasWakeHotword(text) || isBargeInCancel(text);
     if (!this.#isAudible || !isAddressed || isEchoOf(text, this.#spokenText)) return false;
     process.stdout.write(`[t3-office:vakhter] Early barge-in (${speakerName})\n`);
@@ -792,30 +791,6 @@ export class VakhterSession {
         this.#armLaneListenTimer(lane);
       }
     }
-  }
-
-  async #transcribe(pcm16: Uint8Array): Promise<string> {
-    if (this.#azureSpeech?.enableStt) {
-      try {
-        return await transcribeAzureFastSttPcm16(pcm16, this.#azureSpeech);
-      } catch (azureErr) {
-        const msg = azureErr instanceof Error ? azureErr.message : String(azureErr);
-        process.stderr.write(`[t3-office:vakhter] Azure STT failed (${msg}), falling back to T3 STT\n`);
-      }
-    }
-    const adapter = this.#resolveSttHost();
-    if (!adapter) {
-      throw new Error(
-        this.#allowCloudStt
-          ? "No connected T3 Code host with STT available."
-          : "No connected T3 Code host with local STT ready (Settings → Voice).",
-      );
-    }
-    return adapter.transcribePcm16(pcm16, {
-      language: "ru",
-      customWords: VAKHTER_CUSTOM_WORDS,
-      preferLocalOnly: !this.#allowCloudStt,
-    });
   }
 
   #tryBargeInInterrupt(speakerId: string, speakerName: string): boolean {
@@ -907,7 +882,7 @@ export class VakhterSession {
     let text: string | null = null;
     let decision: Pick<UtteranceDecision, "outcome" | "turnId">;
     try {
-      text = (await this.#transcribe(utterance.pcm16)).trim();
+      text = (await this.#transcribeSpeech(utterance.pcm16)).trim();
       decision = this.#handleTranscript(lane, utterance, text);
     } catch (err) {
       this.#updateStatus({ lastError: err instanceof Error ? err.message : String(err) });
@@ -1538,44 +1513,6 @@ export class VakhterSession {
     }
 
     return this.#resolveFirstAvailableHost();
-  }
-
-  #resolveSttHost(): T3HostAdapter | null {
-    const summaries = this.#hosts.getHostSummaries();
-    const isUsable = (summary: T3HostSummary): boolean => {
-      if (!summary.connected || !summary.enabled) return false;
-      if (this.#allowCloudStt) return summary.speechAvailable;
-      return summary.localSpeechReady === true;
-    };
-
-    const preferredIds = [this.#preferredHostId, this.#status.hostId].filter(
-      (id): id is string => id !== null && id.length > 0,
-    );
-    for (const id of preferredIds) {
-      const summary = summaries.find((s) => s.id === id);
-      if (summary && isUsable(summary)) {
-        const adapter = this.#hosts.getAdapter(id);
-        if (adapter) return adapter;
-      }
-    }
-
-    const localReady = summaries.find(
-      (s) => s.connected && s.enabled && s.localSpeechReady === true,
-    );
-    if (localReady) {
-      const adapter = this.#hosts.getAdapter(localReady.id);
-      if (adapter) return adapter;
-    }
-
-    if (this.#allowCloudStt) {
-      const cloudReady = summaries.find((s) => s.connected && s.enabled && s.speechAvailable);
-      if (cloudReady) {
-        const adapter = this.#hosts.getAdapter(cloudReady.id);
-        if (adapter) return adapter;
-      }
-    }
-
-    return null;
   }
 
   #resolveFirstAvailableHost(): T3HostAdapter | null {

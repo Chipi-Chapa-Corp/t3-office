@@ -1,4 +1,5 @@
 import { isDiscordActivity, isDiscordProxyHost, setSessionToken, withBasePath } from "./appUrl.ts";
+import { pageValue } from "./pageState.ts";
 
 type SpeakingListener = (speaking: boolean) => void;
 
@@ -133,18 +134,13 @@ async function connect() {
   };
 }
 
-let signedIn: ReturnType<typeof signIn> | undefined;
-let activity: ReturnType<typeof connect> | undefined;
-
 function startSignIn(): ReturnType<typeof signIn> {
-  signedIn ??= signIn();
-  return signedIn;
+  return pageValue("discord-sign-in", signIn);
 }
 
 export async function getDiscordActivity() {
   if (!isDiscordActivity()) return null;
-  activity ??= connect();
-  return activity;
+  return pageValue("discord-activity", connect);
 }
 
 export async function getDiscordUser(): Promise<DiscordUserProfile | null> {

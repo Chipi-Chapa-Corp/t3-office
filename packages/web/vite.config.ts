@@ -13,10 +13,8 @@ function computePublicAssetsHash(publicDir: string): string {
       if (entry.isDirectory()) {
         walk(full);
       } else if (entry.isFile()) {
-        const stat = fs.statSync(full);
         hash.update(path.relative(publicDir, full));
-        hash.update(String(stat.size));
-        hash.update(String(Math.floor(stat.mtimeMs)));
+        hash.update(fs.readFileSync(full));
       }
     }
   };

@@ -1,5 +1,6 @@
 import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
+import { pageValue, setPageValue } from "./pageState.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
 const THUNDER_SAMPLE_PATHS: readonly string[] = [
@@ -15,6 +16,7 @@ const KEY_SAMPLE_PATHS: readonly string[] = [
   "/sounds/key_5.ogg",
   "/sounds/key_6.ogg",
 ];
+const RECORD_KEY = "playing-record";
 const USER_TYPE_NOTES: readonly number[] = [440, 494, 523, 587, 659];
 const USER_TYPE_MIN_GAP_SECONDS = 0.028;
 const VINYL_BPM = 76;
@@ -208,6 +210,17 @@ export function loadAudioMixerVolumes(): AudioMixerVolumes {
   }
 }
 
+interface PlayingRecord {
+  readonly trackId: VinylTrackId;
+  readonly startedAt: number;
+}
+
+function takeRecordStart(trackId: VinylTrackId): number {
+  const record = pageValue<PlayingRecord | null>(RECORD_KEY, () => null);
+  setPageValue(RECORD_KEY, null);
+  return record?.trackId === trackId ? record.startedAt : Date.now();
+}
+
 export class OfficeSoundEngine {
   #ctx: AudioContext | null = null;
   #muted = loadAudioMuted();
@@ -243,6 +256,7 @@ export class OfficeSoundEngine {
   #lastMurmurGain = 0;
   #lastMurmurFreq = 340;
   #vinylSource: AudioBufferSourceNode | null = null;
+  #recordStartedAt = 0;
   #vinylMusicSource: AudioBufferSourceNode | null = null;
   #vinylLoopBuffer: AudioBuffer | null = null;
   #vinylLoopPromise: Promise<AudioBuffer | null> | null = null;
@@ -1623,7 +1637,9 @@ export class OfficeSoundEngine {
     musicSrc.buffer = buffer;
     musicSrc.loop = true;
     musicSrc.connect(filter);
-    musicSrc.start(now + initialDelay);
+    const playedMs = Date.now() - takeRecordStart(this.#vinylTrackId);
+    musicSrc.start(now + initialDelay, (playedMs / 1000) % buffer.duration);
+    this.#recordStartedAt = Date.now() - playedMs;
     this.#vinylMusicSource = musicSrc;
   }
 
@@ -5300,6 +5316,12 @@ export class OfficeSoundEngine {
     }
     this.#stateChangeHandler = null;
     this.#masterFadedIn = false;
+    if (this.#vinylMusicSource) {
+      setPageValue(RECORD_KEY, {
+        trackId: this.#vinylTrackId,
+        startedAt: this.#recordStartedAt,
+      } satisfies PlayingRecord);
+    }
     this.#vinylPlaying = false;
     this.#vinylBarIndex = 0;
     this.#vinylNextBarTime = 0;
