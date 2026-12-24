@@ -21,7 +21,6 @@ import {
   placeSolids,
   isPointWalkable,
   randomOf,
-  raiseCollider,
   reanchorPointForLayoutShift,
   JANITOR_ID,
   type AgentStandKind,
@@ -138,6 +137,7 @@ import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../
 import { SIDES, type Side } from "../lib/people/anatomy.ts";
 import { purr, PURRS_WITHIN } from "../lib/cat/purr.ts";
 import { Zaplatka } from "../lib/cat/zaplatka.ts";
+import { type Bystander, elbowsAround } from "../lib/people/bystanders.ts";
 import { Circles, type Stander } from "../lib/people/circles.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { dancerFrom, ownBeat } from "../lib/people/dancing.ts";
@@ -158,7 +158,7 @@ import {
   getFurnitureBaseY,
   syncFurnitureMeshTransform,
 } from "../lib/furniture3d.ts";
-import { EDGE_MARGIN, type MapPoint, PLAYER_COLLISION_RADIUS, characterCollider, movePlayer } from "../lib/playerMotion.ts";
+import { EDGE_MARGIN, type MapPoint, PLAYER_COLLISION_RADIUS, movePlayer } from "../lib/playerMotion.ts";
 import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { Seating } from "../lib/people/seating.ts";
@@ -4801,23 +4801,25 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .filter(({ worldX, worldZ }) => Math.hypot(worldX - x, worldZ - z) < CHAIR_COLLISION_RANGE)
         .map(getRigChair);
     };
-    const collectPedestrians = (): THREE.Vector3[] => {
+    const collectPeople = (): Bystander[] => {
       const { avatarStore, selfId, janitorRef } = propsRef.current;
-      const points: THREE.Vector3[] = [];
-      for (const [id, rig] of playerRigsRef.current) {
+      const people: Bystander[] = [];
+      for (const [id, { root, currentYaw }] of playerRigsRef.current) {
         const other = avatarStore.get(id);
-        if (id !== selfId && !other?.sittingOnId && !other?.perch) points.push(rig.root.position);
+        const isSeated = id === selfId ? localPosRef.current?.sittingOnId : other?.sittingOnId || other?.perch;
+        if (!isSeated) people.push({ id, at: root.position, yaw: currentYaw });
       }
       if (janitorRef?.current && !janitorRef.current.knockout && janitorRigRef.current) {
-        points.push(janitorRigRef.current.rig.root.position);
+        const { root, currentYaw } = janitorRigRef.current.rig;
+        people.push({ id: null, at: root.position, yaw: currentYaw });
       }
       for (const agent of departingAgentsRef.current) {
-        if (agent.exitedRoom && agent.boarding.phase === "walking") points.push(agent.mesh.position);
+        if (agent.exitedRoom && agent.boarding.phase === "walking") people.push({ id: null, at: agent.mesh.position, yaw: agent.yaw });
       }
       for (const agent of arrivingAgentsRef.current) {
-        if (!agent.enteredRoom && agent.boarding.phase === "walking") points.push(agent.mesh.position);
+        if (!agent.enteredRoom && agent.boarding.phase === "walking") people.push({ id: null, at: agent.mesh.position, yaw: agent.yaw });
       }
-      return points;
+      return people;
     };
 
     const stepAside = (x: number, z: number): THREE.Vector3 => {
@@ -5125,10 +5127,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       } = propsRef.current;
 
       const pos = localPosRef.current;
-      const pedestrians = collectPedestrians();
+      const onFoot = collectPeople();
+      const pedestrians = onFoot.flatMap(({ id, at }) => (id === selfId ? [] : [at]));
+      const company = [...onFoot, ...worldStage.staff()];
       const [selfLevel, selfRise] = pos ? [levelOfSelf(), riseOf(standingOf(pos))] : [0, 0];
       const chairs = placeSolids(collectNearbyChairs(), MODEL_SOLIDS);
-      const peopleAt = (level: number, rise: number) => pedestrians.filter(({ y }) => Math.abs(y - level) < BODY_SLAB.to).map(({ x, z }) => raiseCollider(characterCollider({ x: toLayoutX(x), y: toLayoutY(z) }), rise));
+      const peopleAt = (level: number, rise: number) => (pos ? elbowsAround({ id: selfId, at: { x: toWorldX(pos.x), y: level, z: toWorldZ(pos.y) } }, company, rise) : []);
       const movingColliders = [
         ...peopleAt(selfLevel, selfRise),
         ...chairs,
@@ -6293,7 +6297,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
-        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive, around: { walls: sittingId ? [] : collidersRef.current.around(rigLayoutX, rigLayoutY), rise } });
+        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive, around: () => ({ walls: sittingId ? [] : [...collidersRef.current.around(rigLayoutX, rigLayoutY), ...elbowsAround({ id: avatar.id, at: rig.root.position }, company, rise)], rise }) });
           if (townSeat) motoringRef.current?.sit(townSeat.id, rig.person.skeleton, rig.bearer);
           exteriorRef.current?.cellarParty.reach(avatar.id, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);

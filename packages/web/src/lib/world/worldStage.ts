@@ -38,6 +38,7 @@ import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, Easte
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
+import type { Bystander } from "../people/bystanders.ts";
 import { Residents } from "../venues/residents.ts";
 import { PaintPass } from "./paintPass.ts";
 import type { Quarter } from "./quarters/quarter.ts";
@@ -256,6 +257,11 @@ export class WorldStage {
     }
     windUniforms.uWindTime.value = frame.clockSec % 3600;
     wakeHouseholds(1 - frame.day, frame.hour, windUniforms.uWindTime.value);
+  }
+
+  *staff(): Iterable<Bystander> {
+    yield* this.#keepers.present();
+    yield* this.#residents.present();
   }
 
   dispose(): void {
