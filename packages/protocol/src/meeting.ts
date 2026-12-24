@@ -28,3 +28,24 @@ export const MeetingSchema = z.object({
   minutes: z.string().nullable(),
 });
 export type Meeting = z.infer<typeof MeetingSchema>;
+
+export const ConveneMeetingSchema = z.object({
+  type: z.literal("convene_meeting"),
+  tableId: z.string(),
+  topic: z.string().trim().min(1).max(500),
+  zoneIds: z.array(z.string()),
+});
+
+export const SayAtMeetingSchema = z.object({
+  type: z.literal("say_at_meeting"),
+  meetingId: z.string(),
+  text: z.string().trim().min(1).max(4_000),
+});
+
+export const DismissMeetingSchema = z.object({
+  type: z.literal("dismiss_meeting"),
+  meetingId: z.string(),
+  wantsMinutes: z.boolean(),
+});
+
+export const MeetingsSchema = z.object({ type: z.literal("meetings"), meetings: z.array(MeetingSchema) });
