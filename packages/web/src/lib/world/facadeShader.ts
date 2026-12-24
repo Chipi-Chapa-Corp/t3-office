@@ -318,11 +318,10 @@ int drawn = isBloom ? 5 : kind == ${FACADE.mural} ? 4 : 0;
 
 vec2 grid = vec2(0.26, 0.085);
 vec2 shift = vec2(0.0);
-vec2 salt = vec2(0.0);
 float bond = 0.5;
 if (kind == ${FACADE.stone}) grid = vec2(0.86, 0.38);
-else if (kind == ${FACADE.slate}) { grid = vec2(0.32, 0.22); salt.x = seed; }
-else if (kind == ${FACADE.ivy}) { grid = vec2(0.125, 0.1); shift = vPlan.x * vec2(0.037, 0.061); salt = vec2(vPlan.x * 17.0, seed * 50.0); }
+else if (kind == ${FACADE.slate}) { grid = vec2(0.32, 0.22); }
+else if (kind == ${FACADE.ivy}) { grid = vec2(0.125, 0.1); shift = vPlan.x * vec2(0.037, 0.061); }
 else if (kind == ${FACADE.tiles}) { grid = vec2(0.4); bond = 0.0; }
 else if (kind == ${FACADE.gravel}) { grid = vec2(1.0 / 14.0); bond = 0.0; }
 else if (kind == ${FACADE.turf}) { grid = vec2(1.0 / 18.0); bond = 0.0; }
@@ -337,7 +336,7 @@ if (kind == ${FACADE.clapboard} || kind == ${FACADE.planks}) {
   lap = fract(board.x);
   cell = floor(vec2(board.x, board.y + hash21(vec2(floor(board.x), kind == ${FACADE.planks} ? 2.0 : 1.0))));
 }
-float id = hash21(cell + salt.x + salt.y);
+float id = hash21(kind == ${FACADE.ivy} ? cell + vPlan.x * 17.0 + seed * 50.0 : kind == ${FACADE.slate} ? cell + seed : cell);
 
 vec4 rough = vec4(0.0);
 vec2 spot = uv - (inCell - 0.5) * grid;
