@@ -215,12 +215,13 @@ function followRoute(
   }
 }
 
-export function poseWalk(walker: Walker, floorY: number, dt: number): void {
+export function poseWalk(walker: Walker, floorY: number, dt: number): boolean {
   const { mesh, gait, body, head } = walker;
   mesh.position.y += (floorY - mesh.position.y) * Math.min(1, dt * 18);
-  if (!gait || !body || !head) return;
-  const { leftLead, running } = gait.step(dt, true);
+  if (!gait || !body || !head) return false;
+  const { leftLead, running, landed } = gait.step(dt, true);
   body.rotation.x = running * RUNNING_LEAN;
   head.rotation.x = -body.rotation.x * 0.8;
   swingArms(walker, leftLead, running);
+  return landed;
 }

@@ -599,10 +599,6 @@ const DESK_KEY_SOUNDS: Readonly<Record<DeskKey, SoundName>> = {
 const ROBOT_STEP_GAIN = 0.6;
 const DOOR_AJAR_RAD = 0.1;
 
-function hasFootLanded(previousStride: number, stride: number): boolean {
-  return Math.floor(previousStride / Math.PI) !== Math.floor(stride / Math.PI);
-}
-
 function findClosest<Point extends WalkPoint>(points: readonly Point[], x: number, z: number): Point | null {
   let closest: Point | null = null;
   let closestDistance = Infinity;
@@ -4583,14 +4579,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
-    const walkAloud = (...walk: Parameters<typeof stepWalk>): boolean => {
-      const [walker] = walk;
-      const previousStride = walker.stride;
-      const hasArrived = stepWalk(...walk);
-      if (hasFootLanded(previousStride, walker.stride)) {
-        propsRef.current.soundEngine.playStep(walker.mesh.position, ROBOT_STEP_GAIN);
-      }
-      return hasArrived;
+    const poseWalkAloud = (...pose: Parameters<typeof poseWalk>): void => {
+      if (poseWalk(...pose)) propsRef.current.soundEngine.playStep(pose[0].mesh.position, ROBOT_STEP_GAIN);
     };
     const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
       sampleGroundUnderRamps(getGroundWorld(), position.x, position.z);
@@ -6266,8 +6256,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             continue;
           }
         } else {
-          const isHome = walkAloud(at, at.waypoints.at(-1)!, surroundings, dt);
-          poseWalk(at, getWalkerFloorY(at.mesh), dt);
+          const isHome = stepWalk(at, at.waypoints.at(-1)!, surroundings, dt);
+          poseWalkAloud(at, getWalkerFloorY(at.mesh), dt);
           const rig = world?.agentRigByZoneId.get(at.zoneId);
           if (isHome && rig) takeChair(at, rig);
           if (isHome && !rig) {
@@ -6639,9 +6629,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           depList[depWrite++] = ag;
           continue;
         }
-        walkAloud(ag, kerb, surroundings, dt);
+        stepWalk(ag, kerb, surroundings, dt);
         ag.exitedRoom ||= ag.waypointIdx > ag.doorWaypointIndex;
-        poseWalk(ag, getWalkerFloorY(ag.mesh), dt);
+        poseWalkAloud(ag, getWalkerFloorY(ag.mesh), dt);
         ag.mesh.updateMatrixWorld();
         depList[depWrite++] = ag;
       }
@@ -6868,9 +6858,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           continue;
         }
         if (ag.boarding.phase === "walking") {
-          const hasArrived = walkAloud(ag, ag.waypoints.at(-1)!, surroundings, dt);
+          const hasArrived = stepWalk(ag, ag.waypoints.at(-1)!, surroundings, dt);
           ag.enteredRoom ||= ag.waypointIdx > ag.doorWaypointIndex;
-          poseWalk(ag, getWalkerFloorY(ag.mesh), dt);
+          poseWalkAloud(ag, getWalkerFloorY(ag.mesh), dt);
           const rig = worldRef.current?.agentRigByZoneId.get(ag.zoneId);
           if (hasArrived && rig) takeChair(ag, rig);
         }
