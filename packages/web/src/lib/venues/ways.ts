@@ -11,7 +11,9 @@ export class Ways {
   readonly #x0: number;
   readonly #z0: number;
   readonly #columns: number;
+  readonly #rows: number;
   readonly #known = new Map<number, boolean>();
+  #connected: ReadonlyMap<number, number> | null = null;
 
   constructor(parts: readonly Quad[], isFree: (spot: Spot) => boolean) {
     const isInside = ([x, z]: Spot) => parts.some(({ x0, x1, z0, z1 }) => x > x0 && x < x1 && z > z0 && z < z1);
@@ -19,30 +21,45 @@ export class Ways {
     this.#x0 = Math.min(...parts.map(({ x0 }) => x0));
     this.#z0 = Math.min(...parts.map(({ z0 }) => z0));
     this.#columns = Math.ceil((Math.max(...parts.map(({ x1 }) => x1)) - this.#x0) / CELL) + 1;
+    this.#rows = Math.ceil((Math.max(...parts.map(({ z1 }) => z1)) - this.#z0) / CELL) + 1;
   }
 
   between(from: Spot, to: Spot): Spot[] {
-    const start = this.#leave(this.#cellOf(from));
-    const cameFrom = new Map([[start, start]]);
-    for (const cell of cameFrom.keys()) for (const next of this.#around(cell)) if (!cameFrom.has(next) && this.#isOpen(next)) cameFrom.set(next, cell);
-    const last = [...cameFrom.keys()].reduce((best, cell) => (apart(this.#middleOf(cell), to) < apart(this.#middleOf(best), to) ? cell : best));
+    const [start, last] = [this.#nearestTo(from), this.#nearestTo(to)];
+    const cameFrom = this.#flood(start);
     const cells = [last];
     while (cells[0] !== start) cells.unshift(cameFrom.get(cells[0]!)!);
-    const goal = this.#isFree(to) ? [to] : [];
+    const goal = this.#floor.has(this.#cellOf(to)) && this.#isFree(to) ? [to] : [];
     return this.#straighten(from, [...cells.map((cell) => this.#middleOf(cell)), ...goal]);
   }
 
-  #leave(cell: number): number {
-    const passed = new Set([cell]);
-    for (const here of passed) {
-      if (this.#isOpen(here)) return here;
-      for (const next of this.#around(here)) passed.add(next);
+  get #floor(): ReadonlyMap<number, number> {
+    if (this.#connected) return this.#connected;
+    const seen = new Set<number>();
+    let largest: ReadonlyMap<number, number> = new Map();
+    for (let cell = 0; cell < this.#columns * this.#rows; cell += 1) {
+      if (seen.has(cell) || !this.#isOpen(cell)) continue;
+      const area = this.#flood(cell);
+      for (const reached of area.keys()) seen.add(reached);
+      if (area.size > largest.size) largest = area;
     }
-    return cell;
+    this.#connected = largest;
+    return largest;
   }
 
-  #around(cell: number): number[] {
-    return NEIGHBOURS.map(([dx, dz]) => cell + dx + dz * this.#columns);
+  #flood(start: number): Map<number, number> {
+    const cameFrom = new Map([[start, start]]);
+    for (const cell of cameFrom.keys()) {
+      for (const [dx, dz] of NEIGHBOURS) {
+        const next = cell + dx + dz * this.#columns;
+        if (!cameFrom.has(next) && this.#isOpen(next)) cameFrom.set(next, cell);
+      }
+    }
+    return cameFrom;
+  }
+
+  #nearestTo(spot: Spot): number {
+    return [...this.#floor.keys()].reduce((best, cell) => (apart(this.#middleOf(cell), spot) < apart(this.#middleOf(best), spot) ? cell : best));
   }
 
   #straighten(from: Spot, spots: readonly Spot[]): Spot[] {

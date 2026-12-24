@@ -31,6 +31,13 @@ describe("a way through a room", () => {
     expect(Math.hypot(way[0]![0] - chair[0], way[0]![1] - chair[1])).toBeLessThan(0.8);
   });
 
+  it("does not get up into a nook that leads nowhere", () => {
+    const chair: Spot = [2, 1];
+    const isDesk = ([x, z]: Spot) => Math.abs(x - 2) < 1 && z < 0.9 && !(Math.abs(x - 2) < 0.4 && z > 0.3 && z < 0.8);
+    const isClear = (spot: Spot) => !isDesk(spot) && Math.hypot(spot[0] - chair[0], spot[1] - chair[1]) > 0.35;
+    expect(new Ways(ROOM, isClear).between(chair, [3.5, 3.5]).at(-1)).toEqual([3.5, 3.5]);
+  });
+
   it("stops in front of a place where nobody can stand", () => {
     const isClear = ([x, z]: Spot) => Math.hypot(x - 3, z - 3) > 0.6;
     const [x, z] = new Ways(ROOM, isClear).between([0.5, 0.5], [3, 3]).at(-1)!;

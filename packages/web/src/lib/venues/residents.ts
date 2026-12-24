@@ -91,7 +91,7 @@ class Resident {
     } else ({ leftLead, running } = this.#gait.step(dt, true));
     const arms = (() => {
       if (isWalking) return SIDES.map((side) => ({ ...planArmSwing(-side * leftLead, running), spread: 0 }));
-      if (hands) return [{ arm: hands.left[0], spread: 0, elbow: hands.left[1] }, { arm: hands.right[0], spread: -hands.right[1], elbow: hands.right[2] }];
+      if (hands) return [{ arm: hands.left[0], spread: 0, elbow: hands.left[1] }, { arm: hands.right[0], spread: hands.right[1], elbow: hands.right[2] }];
       return seat ? SIDES.map(() => ({ arm: seat.posture.arm, spread: 0, elbow: seat.posture.elbow })) : hangArms(clock);
     })();
     this.#body.arms.forEach(({ shoulder, elbow }, i) => {
