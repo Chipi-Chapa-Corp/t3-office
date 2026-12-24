@@ -405,7 +405,7 @@ export class Carver {
     });
   }
 
-  sheet(rows: readonly (readonly Vec[])[], inside: Vec, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
+  sheet(rows: readonly (readonly Vec[])[], inside: Vec | null, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
     const across = rows[0]!.length;
     const skins: Skin[] = [];
     draft.clear();
@@ -419,7 +419,7 @@ export class Carver {
         skins.push(skin);
       }
     }
-    draft.faceOutward(inside);
+    if (inside) draft.faceOutward(inside);
     this.#emit(IN_PLACE, 0, {}, smooth, skins);
   }
 
