@@ -190,7 +190,7 @@ if (fract(vState) > 0.0) {
 }
 float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
-kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
+kitTone *= mix(uUnlitTone, 1.0, houseLight);
 warmth = 0.9 * uLamplight;
 float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
 kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
