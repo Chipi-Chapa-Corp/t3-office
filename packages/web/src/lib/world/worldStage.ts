@@ -16,6 +16,7 @@ import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { shineLamps } from "./beam.ts";
 import { isBehindBuilding } from "./viewpoint.ts";
 import { Footfall } from "./footfall.ts";
@@ -64,6 +65,8 @@ export interface StageFrame {
   readonly playerSpot?: { readonly x: number; readonly z: number } | null;
   readonly burst?: EasterEggBurst;
   readonly onEasterEggTrigger?: (result: EasterEggTriggerResult) => void;
+  readonly sounds: OfficeSoundEngine;
+  readonly isSettled: boolean;
 }
 
 interface Interior {
@@ -176,11 +179,12 @@ export class WorldStage {
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps()], frame.focus);
     const { cellar, lid } = this.#exterior!;
-    if (cellar.approach(frame.focus)) this.#renderer.shadowMap.needsUpdate = true;
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
+    if (frame.isSettled) shops.venues.step({ ...frame, dt, clock: frame.clockSec });
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     const { cellar: below } = frame.place.plan;
+    if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
     const isReady = room !== below || cellar.isFitted;
     this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), isReady ? room : null, frame.peek, dt);

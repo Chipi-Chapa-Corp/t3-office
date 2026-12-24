@@ -16,7 +16,7 @@ import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
 export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "salvia", "echinacea", "allium", "yarrow", "sedum", "astilbe", "feather_reed", "moor_grass", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon_canopy", "balloon_flame", "balloon_rope", "bunting", "string_lights", "laundry", "ivy", "tree_pit", "petal_drift", "sparrow", "sparrow_wing"]);
-export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["ceiling_pipes", "cellar_joist", "neon_tube", "shop_bell", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "lantern_paper", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector"]);
+export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["ceiling_pipes", "cellar_joist", "neon_tube", "shop_bell", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector"]);
 export const DOOR_LEAVES: ReadonlySet<string> = new Set(["door_timber", "door_arches", "door_steel", "cellar_door"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
@@ -59,7 +59,7 @@ function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
   ];
 }
 
-function collideKeeper({ x, z }: Stance): Collider {
+export function collideKeeper({ x, z }: Stance): Collider {
   return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0, 0, 1.75, 0, KEEPER_GIRTH / WORLD_SCALE);
 }
 
@@ -111,7 +111,7 @@ function collidePond({ x, z }: Disc): Collider {
 
 export function isSteppedOver({ asset, scale }: Placement): boolean {
   const height = typeof scale === "number" ? scale : scale[1];
-  return isSolidProp(asset) && WORLD_SOLIDS[asset].length > 0 && WORLD_SOLIDS[asset].every(({ top }) => top * height <= STEP_OVER);
+  return isSolidProp(asset) && WORLD_SOLIDS[asset].every(({ top }) => top * height <= STEP_OVER);
 }
 
 export interface OutdoorSolids {
@@ -152,7 +152,7 @@ export function collideOutdoors(city: CityPlan, garden: Garden, shops: Pick<Shop
       ...collideProps(props.filter((prop) => !isShrub(prop) && !isSteppedOver(prop))),
       ...nearby.filter((building) => !hasShop(building) && building !== cellar.building).flatMap(collideBuilding),
       ...nearby.filter((building) => building !== cellar.building).flatMap((building) => collideShed(building, city.buildings)),
-      ...rooms.flatMap(({ shop, post, fittings }) => [...collideRoom(shop), ...collideProps(fittings), collideKeeper(post)]),
+      ...rooms.flatMap(({ shop, post, fittings }) => [...collideRoom(shop), ...collideProps(fittings), ...(post ? [collideKeeper(post)] : [])]),
       ...(garden.pond ? [collidePond(garden.pond)] : []),
     ]),
     shrubs: packColliders(collideProps(props.filter(isShrub))),

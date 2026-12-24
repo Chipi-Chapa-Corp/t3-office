@@ -4,6 +4,7 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { bakePack } from "./bake/bakeModels.ts";
+import { venuePacks } from "./bake/venuePacks.ts";
 import { MODEL_PACKS, type PackName } from "./src/lib/models/modelKeys.ts";
 
 function computeAssetsHash(publicDir: string): string {
@@ -107,7 +108,7 @@ export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), serveModelPacks(), emitFrontendBuildManifest(), runEarlyScriptFirst()],
+  plugins: [react(), serveModelPacks(), venuePacks(), emitFrontendBuildManifest(), runEarlyScriptFirst()],
   esbuild: { charset: "ascii" },
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],

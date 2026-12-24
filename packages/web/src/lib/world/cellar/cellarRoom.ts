@@ -5,7 +5,7 @@ import { openParcel, type Parcel } from "../parcel.ts";
 import { wrapTown } from "../townMesh.ts";
 import type { FittedCellar } from "./cellar.worker.ts";
 import { furnishCellar } from "./cellarFittings.ts";
-import type { Cellar } from "./cellarPlan.ts";
+import { type Cellar, isInCellar } from "./cellarPlan.ts";
 import cellarUrl from "./cellar.worker.ts?worker&url";
 
 const READY_WITHIN = 24;
@@ -38,9 +38,9 @@ export class CellarRoom implements Fixture {
     return this.#goods !== null;
   }
 
-  approach({ x, z }: { readonly x: number; readonly z: number }): boolean {
+  approach({ x, z }: { readonly x: number; readonly z: number }, isOpen: boolean): boolean {
     const distance = Math.hypot(this.#cellar.x - x, this.#cellar.z - z);
-    this.root.visible = distance < SEEN_WITHIN;
+    this.root.visible = distance < SEEN_WITHIN && (isOpen || isInCellar(this.#cellar, x, z, y));
     if (!this.#isOrdered && distance < READY_WITHIN) {
       this.#isOrdered = true;
       void fitOut(this.#cellar).then((parcel) => {

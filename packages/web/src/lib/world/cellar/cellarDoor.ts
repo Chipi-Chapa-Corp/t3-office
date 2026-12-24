@@ -17,6 +17,10 @@ export class CellarDoor {
     this.placements = [{ asset: "cellar_door", ...hingeOf(cellar), y: cellar.y, scale: 1, isShadowless: true }];
   }
 
+  get openness(): number {
+    return this.#swing.currentAngle / OPEN_ANGLE;
+  }
+
   attach(batch: KitBatch, index: number): void {
     [this.#batch, this.#index] = [batch, index];
   }

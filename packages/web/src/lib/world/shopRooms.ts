@@ -46,7 +46,7 @@ export class ShopRooms {
     return shop && this.#covers[this.list.indexOf(shop)]!;
   }
 
-  lampsNear(x: number, z: number, y = BLOCK_Y): RoomLamp[] {
+  lampsNear(x: number, z: number, y = BLOCK_Y): readonly RoomLamp[] {
     const shop = this.roomAt(x, z, y);
     return shop ? lampsIn(shop) : [];
   }

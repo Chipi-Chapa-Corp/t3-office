@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { boxBody } from "../spots.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const LENGTH = 0.25;
@@ -10,7 +11,8 @@ const SLASH = 0xf0c588;
 const LEFT_AFTER = [1, 0.8, 0.62, 0.44, 0.28] as const;
 const TAKEN_AT = 0.25;
 const STILL = new THREE.Matrix4();
-const palm: Vec = [0, 0.02, 0.02];
+const HELD_AT = -0.08;
+const palm = { ...clasp([0, 0.043, HELD_AT], 0.043, [0.5, -0.8, 0]), fold: 0.1 };
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 const assetAfter = (tosses: number) => (tosses === 0 ? "bread" : `bread#${tosses}`);
 
@@ -27,7 +29,7 @@ export const bread: ThingSpec = {
   halfLength: LENGTH / 2,
   rests: { put: rest, fallen: [rest] },
   body: boxBody([0, 0.045, 0], [0.09, 0.09, LENGTH], 0.2, 0.8),
-  carry: { type: "held", at: [-0.2, 1.05, 0.34], turn: [-0.5, 0.4, 0], hands: [palm, null], gaze: 0, view: { at: [-0.22, -0.3, 0.56], turn: [-0.35, 0.9, 0] } },
+  carry: { type: "held", at: [-0.1, 1.05, 0.37], turn: [0.15, 1.25, 0], hands: [palm, null], gaze: 0, view: { at: [-0.22, -0.3, 0.56], turn: [-0.35, 0.9, 0] } },
   use: {
     type: "consume",
     start: "Toss crumbs",
@@ -35,7 +37,7 @@ export const bread: ThingSpec = {
     seconds: 0.8,
     isMeal: false,
     leftover: null,
-    hold: { at: [-0.16, 1.12, 0.62], turn: [0.5, 0, 0.5], hands: [palm, null], gaze: 0.35, view: { at: [-0.1, -0.22, 0.7], turn: [0.2, 0.5, 0.5] } },
+    hold: { at: [-0.08, 1.12, 0.58], turn: [0.3, 1.1, 0.2], hands: [palm, null], gaze: 0.35, view: { at: [-0.1, -0.22, 0.7], turn: [0.2, 0.5, 0.5] } },
   },
   sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playCrumbs(loudness) : sounds.playBallKnock(loudness * 0.1)),
 };
