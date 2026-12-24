@@ -3,7 +3,7 @@ import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, KNEE_DROP, SIDES, type Side, ankleBind, legBind, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Form, collapse, rigid, smooth } from "./form.ts";
 import { SOCK } from "./shoes.ts";
-import { CUTS, FOLD, type Paint, Tailor, hemOf, makeSkirt } from "./tailor.ts";
+import { CUTS, FOLD, type Paint, Tailor, hemOf, makeSkirt, waistOfSkirt } from "./tailor.ts";
 
 const ROLLED_END = 0.655;
 const BIB = 0.0085;
@@ -107,7 +107,7 @@ export function makeBottom(form: Form, body: Body): void {
   if (bottom === "skirt") {
     makePelvis(form, body, 0, { color: blend(bottomColor, 0, 0.35), bind: rigid("body") });
     bareLegs(form, body, -0.03, 0.62, 0.026);
-    makeSkirt(form, body, { color: bottomColor, accent: 1, bind: rigid("body") }, { hem: 0.53, flare: 0.062, waist: 0.955, opens: hemOf(top) - 0.012, ease: 0.0035, pleats: 9 });
+    makeSkirt(form, body, { color: bottomColor, accent: 1, bind: rigid("body") }, { hem: 0.53, flare: 0.062, waist: waistOfSkirt(body.look, 0.955), opens: hemOf(top) - 0.012, ease: 0.0035, pleats: 9 });
     return;
   }
   const isRolled = bottom !== "shorts" && body.look.cuffs === "rolled";
