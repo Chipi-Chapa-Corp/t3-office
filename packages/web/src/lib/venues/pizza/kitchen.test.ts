@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
-import { stubRoom } from "../testing/stubRoom.ts";
+import { ROOM, stubRoom } from "../testing/stubRoom.ts";
 import type { Guest, LiveRoom, Piece } from "../venue.ts";
 import { readFeast } from "./feast.ts";
 import { cook, type Mover } from "./kitchen.ts";
 import { FLIGHT, FULL, HUGE, readPie, SLICES } from "./pie.ts";
 
-const ROOM = { halfWidth: 3.7, back: -6.4, front: -0.12, height: 2.8, doorX: 2.4, paint: 0, seed: 1 };
 const FRAME = 1 / 60;
 const TABLEWARE: readonly Piece[] = [{ asset: "turntable", at: [0, 1, 0], turn: 0 }];
 
