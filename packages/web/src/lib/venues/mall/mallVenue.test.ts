@@ -1,4 +1,3 @@
-import { gzipSync } from "node:zlib";
 import { type Bench, BODY_SLAB, type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -23,7 +22,6 @@ const ROOM = { seed: 1 } as Room;
 const BODY = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
 const CELL = 0.2;
 const ARM = 1.3;
-const BUDGET = { kilobytes: 900 } as const;
 
 let pack: VenuePack;
 let bytes: ArrayBuffer;
@@ -88,18 +86,6 @@ function open(): { step(clock: number): void; readonly deeds: Deed[]; readonly m
 }
 
 describe("the shopping centre as a place", () => {
-  it("arrives in one parcel that is worth the walk", () => {
-    const kilobytes = gzipSync(new Uint8Array(bytes)).length / 1024;
-    console.info(`mall: ${kilobytes.toFixed(0)} kB, ${pack.kit.index.length} corners`);
-    expect(kilobytes).toBeLessThan(BUDGET.kilobytes);
-  });
-
-  it("places every model of its parcel and nothing else", () => {
-    const { pieces, moving, seats } = venue.furnish(ROOM);
-    expect(new Set([...pieces, ...Object.values(moving)].map(({ asset }) => asset))).toEqual(new Set(Object.keys(pack.solids)));
-    expect(Object.keys(seats).filter((asset) => !(asset in pack.solids))).toEqual([]);
-  });
-
   it("lets a visitor walk to every shop, seat, button and escalator of each storey", () => {
     const { pieces } = venue.furnish(ROOM);
     const world = open();

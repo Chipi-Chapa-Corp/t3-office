@@ -8,10 +8,10 @@ import { growTree, streetTree, TREE_FORMS, type TreeForm, treePit } from "./tree
 
 const GOLDEN = 2.39996;
 
-function fern(pairs: number, width: number): Sculptor {
+function fern(fronds: number, pairs: number, width: number): Sculptor {
   const m = new Sculptor();
-  for (let i = 0; i < 9; i += 1) {
-    const a = (i / 9) * Math.PI * 2 + (i % 2) * 0.2;
+  for (let i = 0; i < fronds; i += 1) {
+    const a = (i / fronds) * Math.PI * 2 + (i % 2) * 0.2;
     const reach = i % 2 ? 0.62 : 0.5;
     const at = (t: number): Vec => [Math.cos(a) * reach * t, 0.44 * Math.sin(t * 2.3) * (i % 2 ? 0.8 : 1), Math.sin(a) * reach * t];
     for (let k = 1; k <= pairs; k += 1) {
@@ -119,7 +119,7 @@ const PLANTS = {
   ...SHRUB_RECIPES,
   ...CLIMBER_RECIPES,
   ...PERENNIAL_RECIPES,
-  fern: () => fern(10, 0.045),
+  fern: () => fern(9, 10, 0.045),
   reeds,
   lily,
   rocks_a: () => rocks(4, 3),
@@ -127,7 +127,7 @@ const PLANTS = {
   log_seat: logSeat,
 } satisfies Readonly<Record<string, () => { build(): PackedGeometry }>>;
 export type PlantName = keyof typeof PLANTS;
-const ACROSS_THE_ROOM = { fern: () => fern(4, 0.1), salvia: () => salvia({ leaves: 16, width: 0.12, stalks: 8, whorls: 4, petals: 3, length: 0.11 }) } satisfies Partial<typeof PLANTS>;
+const ACROSS_THE_ROOM = { fern: () => fern(7, 6, 0.068), salvia: () => salvia({ leaves: 16, width: 0.12, stalks: 8, whorls: 4, petals: 3, length: 0.11 }) } satisfies Partial<typeof PLANTS>;
 
 export const FLORA_RECIPES = mapValues(PLANTS, (grow: () => { build(): PackedGeometry }) => () => grow().build());
 export const ACROSS_RECIPES = mapValues(ACROSS_THE_ROOM, (grow: () => Sculptor) => () => grow().build());
