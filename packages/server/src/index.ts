@@ -18,6 +18,7 @@ import {
   FrontendBuildInfoSchema,
   isNavPointWalkable,
   isTownSeat,
+  type CatPlan,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
@@ -62,6 +63,7 @@ import {
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { MediaHistory } from "./mediaHistory.ts";
+import { CatController } from "./catController.ts";
 import { JanitorController } from "./janitorController.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
@@ -1660,6 +1662,14 @@ export async function startOfficeServer(
     },
   });
   janitor.start();
+  const announceCat = (plan: CatPlan) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan });
+  const cat = new CatController({
+    getLayout: () => office.getLayout(),
+    getFurniture: () => hosts.getFurniture(),
+    getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
+    onPlan: (plan) => broadcast(announceCat(plan)),
+  });
+  cat.start();
   const thingDesk = new ThingDesk(
     options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
     office,
@@ -1697,6 +1707,7 @@ export async function startOfficeServer(
       );
     }
     janitor.onLayoutChanged();
+    cat.tick();
     thingDesk.tidy();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
@@ -3176,6 +3187,7 @@ export async function startOfficeServer(
         frontendBuild: currentFrontendBuild,
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
+      sendTo(ws, announceCat(cat.getPlan()));
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -4639,6 +4651,7 @@ export async function startOfficeServer(
         lookBook.flush();
         benches.save();
         janitor.stop();
+        cat.stop();
         thingDesk.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);

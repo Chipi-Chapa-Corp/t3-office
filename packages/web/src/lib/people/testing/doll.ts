@@ -52,7 +52,7 @@ class Wardrobe extends Form {
   }
 
   override sheet(sheet: Sheet): void {
-    const alone = new Form();
+    const alone = new Form(BONES);
     alone.sheet(sheet);
     const { position, skin, index } = alone.build();
     const sewn = Float32Array.from(position, (value) => (value / 32767) * FIGURE_UNIT);
@@ -66,7 +66,7 @@ function sew(look: Look, hasHat: boolean): readonly Cloth[] {
   const order = encodeLook(look) + hasHat;
   const known = sewn.get(order);
   if (known) return known;
-  const wardrobe = new Wardrobe();
+  const wardrobe = new Wardrobe(BONES);
   dressForm(wardrobe, shapeBody(look), hasHat);
   const others = look.bag === "none" ? [] : sew({ ...look, bag: "none" }, hasHat);
   const drawn = new Set(others.map(({ position }) => position.join()));
