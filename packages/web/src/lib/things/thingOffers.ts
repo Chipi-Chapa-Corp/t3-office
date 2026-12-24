@@ -1,5 +1,4 @@
-import { WORLD_SCALE } from "@t3-office/protocol";
-import { isMachine } from "@t3-office/protocol";
+import { isMachine, WORLD_SCALE } from "@t3-office/protocol";
 import type { Offering } from "../offers/offer.ts";
 
 export const offerThing: Offering = ({ self, feet, freeSeat, handsWorld, rivalDistance: toFurniture, place, things: { hands }, body }) => {
