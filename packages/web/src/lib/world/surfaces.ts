@@ -214,7 +214,7 @@ if (wet > 0.01 && kind != ${SURFACE.water}) {
   tone *= (1.0 - wet * 0.68) * (1.0 - puddle * 0.55);
   vec3 lamps = lampsAlong(w, slant) / 3.0;
   float nearest = max(lamps.r, max(lamps.g, lamps.b));
-  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * (seen + lamps * pow(nearest, 3.0) * 9.0 * uNight);
+  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * (seen + lamps * pow(nearest, 3.0) * 9.0 * uNight * (1.0 - 0.85 * puddle));
 }
 diffuseColor.rgb = tone;
 `;
@@ -230,7 +230,7 @@ surfaceMaterial.onBeforeCompile = (shader) => {
     .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
     .replace("#include <color_fragment>", FRAGMENT_COLOR)
     .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += mirrored;")
-    .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.42, clamp(shine * 0.45 + wet * 0.5 + puddle, 0.0, 1.0));")
+    .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(roughness, 0.42, clamp(shine * 0.45 + wet * 0.5, 0.0, 1.0)), 0.2, puddle);")
 };
 
 export function laySurface({ position, normal, tone, local, index, drawOrder }: PackedSurface): THREE.Mesh {
