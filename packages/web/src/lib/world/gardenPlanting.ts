@@ -26,54 +26,58 @@ export const SPECIES = {
   veteran: { asset: "grand_oak", r: 3.6, height: 7.2, scale: 0.9 },
 } as const satisfies Readonly<Record<string, Species>>;
 
-export interface Plant {
+export interface Layer {
   readonly asset: string;
+  readonly out: number;
   readonly step: number;
-  readonly rows: 1 | 2;
   readonly count: number;
   readonly scale: number;
 }
 
-const plant = (asset: string, step: number, rows: 1 | 2, count: number, scale: number): Plant => ({ asset, step, rows, count, scale });
-export const SUNNY_BED: readonly Plant[] = [
-  plant("tulips_a", 0.68, 2, 7, 1.25),
-  plant("bush_b", 1.5, 1, 1, 0.8),
-  plant("lavender", 0.75, 1, 3, 1.35),
-  plant("hedge", 1.5, 1, 2, 0.76),
-  plant("tulips_b", 0.68, 2, 7, 1.25),
-  plant("hedge", 1.5, 1, 3, 0.76),
-  plant("tulips_a", 0.68, 2, 5, 1.25),
-  plant("bush_a", 1.4, 1, 1, 0.75),
+const layer = (asset: string, out: number, step: number, count: number, scale: number): Layer => ({ asset, out, step, count, scale });
+export type Bed = readonly (readonly Layer[])[];
+export const BED_MODULE = 3.9;
+export const SUNNY_BED: Bed = [
+  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("lavender", 1.75, 0.85, 3, 1.35), layer("tulips_a", 2.1, 0.62, 7, 1.2)],
+  [layer("bush_b", 1.15, 1.45, 2, 0.95), layer("tulips_b", 1.7, 0.66, 5, 1.35), layer("fern", 1.15, 1, 1, 1.05)],
+  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("tulips_b", 1.75, 0.66, 4, 1.3), layer("tulips_a", 2.1, 0.62, 6, 1.15)],
+  [layer("bush_a", 1.15, 1.45, 2, 0.95), layer("lavender", 1.7, 0.9, 2, 1.35), layer("tulips_a", 1.75, 0.62, 3, 1.25)],
 ];
-export const SHADY_BED: readonly Plant[] = [
-  plant("hedge", 1.5, 1, 3, 0.76),
-  plant("fern", 1.05, 2, 5, 0.85),
-  plant("bush_a", 1.4, 1, 1, 0.75),
-  plant("fern", 1.05, 2, 3, 0.95),
-  plant("tulips_b", 0.68, 2, 5, 1.2),
+export const SHADY_BED: Bed = [
+  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("fern", 1.8, 1.1, 4, 0.8)],
+  [layer("bush_a", 1.15, 1.5, 1, 0.95), layer("fern", 1.25, 1, 2, 1.1), layer("tulips_b", 1.8, 0.68, 4, 1.2)],
 ];
-export const PATH_DRIFTS: readonly Plant[] = [plant("lavender", 0.75, 1, 3, 1.35), plant("tulips_b", 0.68, 2, 6, 1.15), plant("tulips_a", 0.68, 2, 7, 1.15)];
+export const TERRACE_BED: Bed = [[layer("lavender", 0.4, 0.8, 4, 1.35), layer("tulips_b", 0.95, 0.62, 6, 1.2)], [layer("hedge", 0.5, 1.5, 2, 0.72), layer("tulips_a", 1.05, 0.62, 6, 1.2)]];
+export const POND_BED: Bed = [
+  [layer("bush_b", 0.95, 1.5, 2, 0.9), layer("tulips_b", 0.4, 0.62, 4, 1.15)],
+  [layer("fern", 0.75, 0.9, 2, 1.05), layer("lavender", 0.35, 0.85, 3, 1.25)],
+];
+export const PATH_DRIFTS: Bed = [
+  [layer("lavender", 0.95, 0.85, 3, 1.35), layer("tulips_b", 0.45, 0.62, 5, 1.15)],
+  [layer("tulips_a", 0.45, 0.62, 6, 1.2), layer("tulips_a", 0.95, 0.66, 4, 1.35)],
+  [layer("fern", 1.1, 1, 2, 0.95), layer("tulips_b", 0.45, 0.62, 6, 1.2)],
+];
+export const MEADOW_FLOWERS = ["tulips_a", "lavender", "tulips_b", "tulips_b", "tulips_a"] as const;
 
 export interface Bloom {
   readonly asset: string;
   readonly at: number;
-  readonly row: number;
+  readonly out: number;
   readonly scale: number;
 }
 
-export function* sowDrifts(length: number, drifts: readonly Plant[], first: number, gap: number): Generator<Bloom> {
-  let along = 0;
-  for (let i = first; ; i += 1) {
-    const { asset, step, rows, count, scale } = drifts[i % drifts.length]!;
-    for (let k = 0; k < count; k += 1, along += step) {
-      if (along + step > length) return;
-      for (let row = 0; row < rows; row += 1) yield { asset, at: along + step * (row === 0 ? 0.5 : 1), row, scale };
+export function* plantBed(length: number, bed: Bed, first: number, module: number): Generator<Bloom> {
+  const count = Math.max(1, Math.floor(length / module));
+  const pitch = length / count;
+  for (let i = 0; i < count; i += 1) {
+    for (const { asset, out, step, count: plants, scale } of bed[(first + i) % bed.length]!) {
+      const fit = Math.min(plants, Math.floor(pitch / step));
+      for (let k = 0; k < fit; k += 1) yield { asset, at: (i + 0.5) * pitch + (k - (fit - 1) / 2) * step, out: out + (k % 2) * 0.12, scale };
     }
-    along += gap;
   }
 }
 
-export function hidesOffice(ground: GroundGrid, x: number, z: number, { height, r }: Species): boolean {
+export function hidesOffice(ground: GroundGrid, x: number, z: number, height: number, r: number): boolean {
   for (let along = 1; along < height * 1.12; along += 0.8) {
     for (const side of [-0.7, 0, 0.7]) {
       if (ground.isIndoor(x - VIEW_X * along + VIEW_Z * side * r, z - VIEW_Z * along - VIEW_X * side * r)) return true;
@@ -91,11 +95,13 @@ function row(from: number, to: number, spotAt: (along: number) => Spot): Spot[] 
   return Array.from({ length: Math.floor((to - from) / TREE_STEP) + 1 }, (_, i) => spotAt(from + i * TREE_STEP));
 }
 
-export function lineAvenues(garden: Quad, fence: number, { southWalk, westWalk }: ParkLayout): Stand[] {
+export function lineAvenues(garden: Quad, fence: number, { southWalk, westWalk, forecourt }: ParkLayout): Stand[] {
   const [west, east] = [garden.x0 + 3, garden.x1 + STREET_REACH];
+  const gateway = (from: number, away: 1 | -1) => [0.6, 5.2, 9.8].flatMap((along): Spot[] => [[garden.x0 + 2.4, from + away * along], [garden.x0 + 1, from + away * (along + 2.6)]]);
   return [
+    { species: SPECIES.cherry, spots: [...gateway(forecourt.z0 - 1.4, -1), ...gateway(forecourt.z1 + 1.4, 1)] },
     { species: SPECIES.oak, spots: row(west, east, (x) => [x, garden.z1 - 0.95]) },
-    { species: SPECIES.oak, spots: row(westWalk + 3.4, garden.x1 - 2, (x) => [x, southWalk - 2.7]) },
+    { species: SPECIES.oak, spots: row(westWalk + 5.8, garden.x1 - 2, (x) => [x, southWalk - 2.7]) },
     { species: SPECIES.cherry, spots: row(west, east, (x) => [x, garden.z0 + 0.95]) },
     { species: SPECIES.poplar, spots: row(garden.z0 + 3, garden.z1 - 3, (z) => [fence - 2.4, z]) },
     { species: SPECIES.oak, spots: row(garden.z0 + 5, garden.z1 - 5, (z) => [garden.x0 + 1, z]) },
@@ -104,24 +110,26 @@ export function lineAvenues(garden: Quad, fence: number, { southWalk, westWalk }
 
 const TRIO: readonly Spot[] = [[0, 0], [2.3, 1.2], [0.5, 2.5]];
 const COPSE: readonly Spot[] = [[0, 0], [2.1, -0.9], [-1.9, 0.9], [0.8, 2], [3.2, 1.3], [-1.1, -1.7], [1.4, -2.8]];
+const ORCHARD: readonly Spot[] = [[0, 0], [4.6, 0.4], [-0.3, 4.6], [4.4, 5], [0.2, 9.3], [4.7, 9.6]];
 
 function group(species: Species, x: number, z: number, shape: readonly Spot[], spread = 1): Stand {
   return { species, spots: shape.map(([dx, dz]): Spot => [x + dx * spread, z + dz * spread]) };
 }
 
-export function plantGroves({ pond, lawn, glade, southBays, northBays, site, northWalk }: ParkLayout): Stand[] {
+export function plantGroves({ pond, shore, lawn, glade, orchard, southBays, northBays, site, northWalk }: ParkLayout): Stand[] {
   const woods = [SPECIES.birch, SPECIES.pine, SPECIES.maple, SPECIES.olive];
   const middle = ({ x0, x1, z0, z1 }: Quad): Spot => [(x0 + x1) / 2, (z0 + z1) / 2];
   return [
-    ...(pond ? [{ species: SPECIES.willow, spots: [[pond.x + 4.4, pond.z + 1.6] as const] }] : []),
-    { species: SPECIES.veteran, spots: [[lawn.x0 + (lawn.x1 - lawn.x0) * 0.62, lawn.z1 - 3]] },
-    group(SPECIES.birch, lawn.x1 - 2.6, lawn.z1 - 1.4, COPSE),
-    group(SPECIES.pine, glade.x + 5.4, glade.z - 1, COPSE, 1.3),
-    group(SPECIES.birch, glade.x - 5.6, glade.z + 2.4, COPSE, 1.05),
-    group(SPECIES.maple, glade.x + 1.4, glade.z + 5, TRIO, 1.5),
+    ...(pond && shore ? [{ species: SPECIES.willow, spots: [[pond.x + Math.sign(pond.x - shore.x) * 2.2, pond.z + 4.2] as const] }] : []),
+    { species: SPECIES.veteran, spots: [[lawn.x0 + (lawn.x1 - lawn.x0) * 0.7, lawn.z1 - 2.6]] },
+    group(SPECIES.birch, lawn.x1 - 2.4, (lawn.z0 + lawn.z1) / 2 - 1, TRIO, 1.1),
+    group(SPECIES.pine, glade.x + 5.8, glade.z + 1, COPSE, 1.3),
+    group(SPECIES.birch, glade.x - 6, glade.z + 2.4, COPSE, 1.05),
+    group(SPECIES.maple, glade.x + 1.4, glade.z + 5.2, TRIO, 1.5),
     ...northBays.filter((bay) => Math.abs(middle(bay)[0] - glade.x) > 9).map((bay, i) => group(woods[i % woods.length]!, ...middle(bay), COPSE, 1.2)),
     ...southBays.map((bay, i) => group(woods[(i + 2) % woods.length]!, ...middle(bay), TRIO, 1.2)),
-    group(SPECIES.pine, site.x0 + 4, (northWalk + site.z0) / 2, COPSE, 1.4),
-    group(SPECIES.maple, site.x1 - 1, northWalk + 3, TRIO, 1.4),
+    group(SPECIES.pine, site.x0 + 4, (northWalk + site.z0) / 2 + 1, COPSE, 1.4),
+    group(SPECIES.maple, site.x1 - 1, northWalk + 4, TRIO, 1.4),
+    group(SPECIES.cherry, ...orchard, ORCHARD),
   ];
 }

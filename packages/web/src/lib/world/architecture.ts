@@ -1,54 +1,13 @@
-import * as THREE from "three";
-import { SIGNS } from "./cityPlan.ts";
 import type { Building, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
-import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
-import { shopGlass } from "./glass.ts";
 import { raiseHouse } from "./houses.ts";
-import { kitUniforms } from "./kitBatch.ts";
-import { BLANK, type Finish, type Masonry, type Plan, type Point } from "./masonry.ts";
+import { BLANK, type Finish, type Masonry, type PackedMasonry, type PackedOutline, type Plan, type Point } from "./masonry.ts";
 import { cornice, flatRoof, mansard } from "./roofs.ts";
 import { raiseShopfront, signBand, SIGN_ROW } from "./shopfront.ts";
-import { DOOR_ZONE, Site, STOREY, TRIM } from "./site.ts";
+import { DOOR_ZONE, heightOf, joineryOf, Site, STOREY, TRIM } from "./site.ts";
 
-const SIGN_HEIGHT = 64;
-const SIGN_WIDTH = 512;
-
-function paintSigns(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = SIGN_WIDTH;
-  canvas.height = SIGN_HEIGHT * SIGNS.length;
-  const context = canvas.getContext("2d")!;
-  context.fillStyle = "#000";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = "#fff";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  SIGNS.forEach((sign, row) => {
-    context.font = `800 ${SIGN_HEIGHT * 0.72}px Georgia, "Times New Roman", serif`;
-    context.letterSpacing = "10px";
-    context.fillText(sign, SIGN_WIDTH / 2, SIGN_HEIGHT * (row + 0.54), SIGN_WIDTH * 0.86);
-  });
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.anisotropy = 4;
-  return texture;
-}
-
-const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
-const signs = { value: null as THREE.Texture | null };
-facadeMaterial.defines = { ...facadeMaterial.defines, FACADE_PEEK: 1 };
-facadeMaterial.customProgramCacheKey = () => "world-facade";
-facadeMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, kitUniforms, { uSigns: signs });
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nattribute vec4 wall;\nattribute vec4 style;\nattribute vec4 plan;\nvarying vec4 vWall;\nvarying vec4 vStyle;\nvarying vec4 vPlan;\nvarying vec3 vSpot;\nvarying vec3 vFace;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWall = wall;\nvStyle = style;\nvPlan = plan;\nvSpot = position;\nvFace = normal;");
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${FACADE_HEAD}`)
-    .replace("#include <color_fragment>", FACADE_COLOR)
-    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow;");
-};
-const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+const BLOCK = 48;
+const SKYLINE_BLOCK = 96;
 
 function raiseCivic(site: Site, b: Building): void {
   const m = site.stone;
@@ -91,9 +50,9 @@ function raiseCinema(site: Site, b: Building): void {
   const m = site.stone;
   const { w, d, color } = b;
   const h = 8.4;
-  const joinery = 0x743c38;
+  const joinery = joineryOf(b);
   const plaster: Finish = { kind: "stucco", color, plan: BLANK };
-  raiseShopfront(site, b, "arches", joinery, seeded(b.seed));
+  raiseShopfront(site, b);
   m.walls(-w / 2, w / 2, -d, 0, 0, DOOR_ZONE, null, { kind: "stone", color, plan: BLANK }, { kind: "plain", color });
   m.walls(-w / 2, w / 2, -d, 0, DOOR_ZONE, h, plaster, plaster, { kind: "plain", color });
   for (const x of [-w * 0.36, -w * 0.24, w * 0.24, w * 0.36]) m.box(x, DOOR_ZONE, 0.1, 0.34, h - DOOR_ZONE + 0.5, 0.3, TRIM);
@@ -139,7 +98,7 @@ function raiseTower(m: Masonry, b: Building, groundY: number): void {
 
 function raiseFar(m: Masonry, b: Building): void {
   const h = b.floors * STOREY;
-  const plan: Plan = [b.wall === "curtain" ? 1.6 : 2.1, STOREY, 0, b.seed * 0.00013];
+  const plan: Plan = [b.wall === "curtain" ? 1.6 : 2.1, STOREY, 0, (b.seed * 0.00013) % 1];
   const finish: Finish = { kind: b.wall, color: b.color, plan };
   m.walls(-b.w / 2, b.w / 2, -b.d, 0, 0, h, finish, finish, finish);
   m.box(0, h - 0.1, -b.d / 2, b.w + 0.2, 0.5, b.d + 0.2, TRIM, "plain", "gravel");
@@ -150,52 +109,45 @@ function raiseMural(m: Masonry, b: Building): void {
   m.box(0, 2.3, -b.d / 2, b.w + 0.1, 0.1, b.d + 0.12, TRIM);
 }
 
-export interface Architecture {
-  readonly root: THREE.Group;
-  readonly indoors: readonly Placement[];
+export interface RaisedBlock {
+  readonly x: number;
+  readonly z: number;
+  readonly stone: PackedMasonry;
+  readonly glass: PackedOutline;
+  readonly shade: PackedOutline;
   readonly outdoors: readonly Placement[];
-  dispose(): void;
 }
 
-export function heightOf({ kind, floors, roof }: Building): number {
-  if (kind === "mural") return 2.4;
-  if (kind === "tower" || kind === "far") return (floors + 1) * STOREY;
-  if (kind === "civic" || kind === "cinema") return 8.4;
-  return DOOR_ZONE + (floors - 1) * STOREY + (roof === "flat" ? 0.4 : 1.9);
+function raise(site: Site, b: Building, groundY: number): void {
+  site.open(b, groundY);
+  if (b.kind === "shop") return raiseHouse(site, b);
+  if (b.kind === "tower") return raiseTower(site.stone, b, groundY);
+  if (b.kind === "far") return raiseFar(site.stone, b);
+  if (b.kind === "civic") raiseCivic(site, b);
+  else if (b.kind === "cinema") raiseCinema(site, b);
+  else raiseMural(site.stone, b);
+  site.shade.box(0, 0, -b.d / 2, b.w, heightOf(b), b.d, 0);
 }
 
-export function raiseBuildings(buildings: readonly Building[], groundY: number): Architecture {
-  signs.value ??= paintSigns();
-  const site = new Site();
+function splitIntoBlocks(buildings: readonly Building[]): Iterable<{ readonly x: number; readonly z: number; readonly members: readonly Building[] }> {
+  const blocks = new Map<string, { readonly x: number; readonly z: number; readonly members: Building[] }>();
   for (const b of buildings) {
-    site.open(b, groundY);
-    if (b.kind === "shop") {
-      raiseHouse(site, b);
-      continue;
-    }
-    if (b.kind === "civic") raiseCivic(site, b);
-    else if (b.kind === "cinema") raiseCinema(site, b);
-    else if (b.kind === "mural") raiseMural(site.stone, b);
-    else if (b.kind === "tower") raiseTower(site.stone, b, groundY);
-    else raiseFar(site.stone, b);
-    if (b.kind !== "tower" && b.kind !== "far") site.shade.box(0, 0, -b.d / 2, b.w, heightOf(b), b.d, 0);
+    const size = b.kind === "tower" || b.kind === "far" ? SKYLINE_BLOCK : BLOCK;
+    const [x, z] = [(Math.floor(b.x / size) + 0.5) * size, (Math.floor(b.z / size) + 0.5) * size];
+    const key = `${size}:${x}:${z}`;
+    const block = blocks.get(key);
+    if (block) block.members.push(b);
+    else blocks.set(key, { x, z, members: [b] });
   }
-  const mesh = new THREE.Mesh(site.stone.build(), facadeMaterial);
-  mesh.receiveShadow = true;
-  const caster = new THREE.Mesh(site.shade.build(), casterMaterial);
-  caster.castShadow = true;
-  const panes = new THREE.Mesh(site.glass.build(), shopGlass);
-  const root = new THREE.Group();
-  for (const part of [mesh, caster, panes]) {
-    part.userData.sharedMaterial = true;
-    root.add(part);
-  }
-  return {
-    root,
-    indoors: site.indoors,
-    outdoors: site.outdoors,
-    dispose() {
-      for (const part of [mesh, caster, panes]) part.geometry.dispose();
-    },
-  };
+  return blocks.values();
+}
+
+export function raiseBuildings(buildings: readonly Building[], groundY: number): readonly RaisedBlock[] {
+  const site = new Site();
+  return Array.from(splitIntoBlocks(buildings), ({ x, z, members }) => {
+    site.clear(x, z);
+    for (const b of members) raise(site, b, groundY);
+    const { stone, glass, shade, outdoors } = site;
+    return { x, z, stone: stone.pack(), glass: glass.outline(), shade: shade.outline(), outdoors };
+  });
 }

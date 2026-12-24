@@ -6,7 +6,8 @@ import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
-import { type Garden, planGarden } from "./gardenPlan.ts";
+import type { Garden } from "./gardener.ts";
+import { planGarden } from "./gardenPlan.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, Place } from "./place.ts";
 import { collideOutdoors, collideProps } from "./solids.ts";
@@ -68,7 +69,7 @@ export class Neighbourhood extends Place {
     this.flow = new Traffic(this.plan);
     this.office = new OfficePlan(layout);
     this.garden = planGarden(this.office, this, this.yard);
-    const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden);
+    const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden, this.shops);
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];
     this.#shrubs = shrubs;

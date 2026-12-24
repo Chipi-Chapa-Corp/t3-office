@@ -1,5 +1,6 @@
 import { isDiscordActivity, isDiscordProxyHost, setSessionToken, withBasePath } from "./appUrl.ts";
 import { pageValue } from "./pageState.ts";
+import { waitAwake } from "./patience.ts";
 
 type SpeakingListener = (speaking: boolean) => void;
 
@@ -17,7 +18,7 @@ function parseUserProfile(user: unknown): DiscordUserProfile | null {
 async function request(path: string, init?: RequestInit): Promise<Record<string, unknown>> {
   const response = await fetch(withBasePath(path), {
     ...init,
-    signal: AbortSignal.timeout(15_000),
+    signal: waitAwake(15_000),
   });
   let data: unknown = null;
   try {
@@ -53,7 +54,7 @@ async function signIn() {
     import("@discord/embedded-app-sdk"),
   ]);
   const sdk = new DiscordSDK(clientId, { disableConsoleLogOverride: true });
-  const timeout = AbortSignal.timeout(15_000);
+  const timeout = waitAwake(15_000);
   await Promise.race([
     sdk.ready(),
     new Promise<never>((_, reject) => {
