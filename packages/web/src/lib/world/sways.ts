@@ -30,7 +30,6 @@ const ROPES: Readonly<Record<string, Rope>> = {
 };
 
 interface Swaying {
-  readonly index: number;
   readonly at: Placement;
   readonly rope: Rope;
   swing: number;
@@ -46,18 +45,17 @@ function angleOf({ swing, rope }: Swaying): number {
 }
 
 export class Sways {
+  readonly placements: readonly Placement[];
   readonly #all: readonly Swaying[];
-  #kit: KitBatch | null = null;
+  #batch: { readonly kit: KitBatch; readonly own: number } | null = null;
 
   constructor(placements: readonly Placement[]) {
-    this.#all = placements.flatMap((at, index) => {
-      const rope = ROPES[at.asset];
-      return rope ? [{ index, at, rope, swing: 0, isUsed: false }] : [];
-    });
+    this.placements = placements.filter(({ asset }) => asset in ROPES);
+    this.#all = this.placements.map((at) => ({ at, rope: ROPES[at.asset]!, swing: 0, isUsed: false }));
   }
 
-  attach(kit: KitBatch): void {
-    this.#kit = kit;
+  attach(kit: KitBatch, own: number): void {
+    this.#batch = { kit, own };
   }
 
   carry(seat: TownSeat): Sway {
@@ -69,15 +67,15 @@ export class Sways {
 
   live(dt: number): boolean {
     let isMoving = false;
-    if (!this.#kit) return isMoving;
-    for (const swaying of this.#all) {
-      const { at, index, rope, isUsed, swing } = swaying;
+    if (!this.#batch) return isMoving;
+    for (const [i, swaying] of this.#all.entries()) {
+      const { at, rope, isUsed, swing } = swaying;
       swaying.isUsed = false;
       if (!isUsed && swing === 0) continue;
       const eased = swing + ((isUsed ? 1 : 0) - swing) * Math.min(1, dt * rope.gathers);
       swaying.swing = !isUsed && eased < REST ? 0 : eased;
       place.makeRotationFromEuler(turn.set(angleOf(swaying), at.rotY, 0)).setPosition(at.x, at.y + rope.height, at.z);
-      this.#kit.pose(index, place.multiply(below.makeTranslation(0, -rope.height, 0)));
+      this.#batch.kit.pose(this.#batch.own + i, place.multiply(below.makeTranslation(0, -rope.height, 0)));
       isMoving = true;
     }
     return isMoving;
