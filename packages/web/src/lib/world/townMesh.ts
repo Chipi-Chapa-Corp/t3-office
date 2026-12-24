@@ -48,6 +48,7 @@ flat varying vec4 vPlan;
 varying vec3 vSpot;
 flat varying vec3 vFace;
 ${WIND_GLSL}
+uniform float uNight;
 float whimOf(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 `;
 
@@ -73,14 +74,16 @@ if (isCloth || kind == ${FACADE.awning}) {
   vec2 corner = vWall.xy / vWall.zw;
   float seed = vPlan.w;
   float age = fract(uWindTime / 6.4 + vPlan.z);
-  float isBurning = step(whimOf(vec2(floor(uWindTime / 80.0 + seed * 9.0), seed)), 0.7) * smoothstep(${MIDWAY_REACH}.0, ${MIDWAY_REACH - 14}.0, distance(pot, cameraPosition));
+  float shift = uWindTime / 80.0 + seed * 9.0;
+  float fire = smoothstep(0.0, 0.06, mix(0.45, 0.95, uNight) - whimOf(vec2(floor(shift), seed))) * smoothstep(0.0, 0.05, fract(shift)) * (1.0 - smoothstep(0.95, 1.0, fract(shift)));
+  float nearness = smoothstep(${MIDWAY_REACH}.0, ${MIDWAY_REACH - 14}.0, distance(pot, cameraPosition));
   vec2 drift = vec2(0.82, 0.57) * age;
   float gust = gustAt(pot.xz + drift * 3.0);
   vSpot.y += age * (3.4 - 1.3 * gust);
   vSpot.xz += drift * sqrt(age) * (0.5 + 2.8 * gust);
-  float puff = isBurning * mix(0.34, 1.15, sqrt(age)) * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.6, 1.0, age));
+  float puff = fire * nearness * mix(0.34, 1.15, sqrt(age)) * smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.6, 1.0, age));
   vec2 aside = (corner - 0.5) * puff;
-  vSpot += vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * aside.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * aside.y;
+  vSpot = puff == 0.0 ? modelMatrix[3].xyz : vSpot + vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * aside.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * aside.y;
   vWall = vec4(corner, age, fract(seed * 7.0 + vPlan.z));
 }
 if (isCloth || isSmoke || kind == ${FACADE.awning}) transformed = (vSpot - modelMatrix[3].xyz) / modelMatrix[0][0];
