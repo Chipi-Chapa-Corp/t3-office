@@ -18,7 +18,6 @@ const { length, rise, landingFrom } = WELL;
 const DEEP = depth + 0.1;
 const HEAD = HATCH.height - depth;
 const RAIL_X = width + wall / 2;
-const LINING = 0.08;
 const FRAME = 0.07;
 const POST_STEP = 1.17;
 const BAR_STEP = 0.146;
@@ -29,11 +28,13 @@ function slab(a: Carver, [x0, x1]: readonly [number, number], [y0, y1]: readonly
 
 function lineWell(a: Carver): void {
   const [near, far] = [-HATCH.out - HATCH.width / 2 - FRAME, -HATCH.out + HATCH.width / 2 + FRAME];
-  slab(a, [width, width + wall], [0, length + wall], [-DEEP, 0.02], RENDER);
-  slab(a, [-0.02, width], [length, length + wall], [-DEEP, 0.02], RENDER);
-  slab(a, [-LINING, 0], [0.02, near], [-DEEP, -0.05], RENDER);
-  slab(a, [-LINING, 0], [far, length], [-DEEP, -0.05], RENDER);
-  slab(a, [-LINING, 0], [near, far], [HEAD + FRAME, -0.05], RENDER);
+  const line = (x: number, [from, to]: readonly [number, number], low: number, side: 1 | -1) =>
+    a.quad(to - from, 0.02 - low, [x, (from + to) / 2, (0.02 + low) / 2], RENDER, { turn: [0, 0, side * UP] });
+  line(width, [0, length], -DEEP, -1);
+  line(0, [0, near], -DEEP, 1);
+  line(0, [far, length], -DEEP, 1);
+  line(0, [near, far], HEAD + FRAME, 1);
+  a.quad(width, DEEP + 0.02, [width / 2, length, (0.02 - DEEP) / 2], RENDER);
   slab(a, [width - 0.03, width + wall + 0.03], [0, length + wall + 0.03], [0.02, 0.1], COPING, 0.015);
   slab(a, [0.02, width - 0.03], [length - 0.03, length + wall + 0.03], [0.02, 0.1], COPING, 0.015);
 }
