@@ -38,14 +38,14 @@ function visit() {
   const crowd = new Crowd(async () => emptyFigure());
   const entered = vi.spyOn(crowd, "enter");
   const residents = new Residents();
-  const { stage: things } = standWith([]);
+  const { stage: things, wares } = standWith([]);
   const spotAt = ([across, out]: readonly [number, number]) => {
     const { x, z } = toWorldSpot(home.stance, across, out);
     return new THREE.Vector3(x, home.stance.y, z);
   };
   const wait = async (seconds: number, at: readonly [number, number], hour = 12) => {
     const spot = spotAt(at);
-    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, things };
+    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, wares, things };
     for (let time = 0; time < seconds; time += 1 / 20) {
       clock += 1 / 20;
       venues.step({ ...frame, clock });
