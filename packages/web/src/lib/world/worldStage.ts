@@ -333,7 +333,7 @@ export class WorldStage {
     const shelves = new Shelves(this.#kit, () => null);
     shelves.add(interior.placements, interior.props);
     things.stock("office", shelves);
-    things.uses.attach(interior.placements, interior.props);
+    things.uses.attach("office", interior.placements, interior.props);
     interior.root.add(interior.props.root);
     interior.root.updateMatrixWorld(true);
     return true;
@@ -355,6 +355,7 @@ export class WorldStage {
     const homes = place.outdoorThings.map(placeHome);
     const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
+    things.uses.attach("town", outdoors, street);
     const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
     shelves.add(outdoors, street);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);

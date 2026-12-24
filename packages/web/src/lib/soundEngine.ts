@@ -3652,6 +3652,24 @@ export class OfficeSoundEngine {
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration, freqStart: from, freqEnd: to, q: 0.7, peak: peak * loudness, attack: 0.002, reverb: true });
   }
 
+  playHum(pitch: number, seconds: number, loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    for (const [partial, share] of [[1, 1], [2.02, 0.5], [3.97, 0.2]] as const) this.#playTone({ ctx, type: "sawtooth", start: ctx.currentTime, duration: seconds, freqStart: pitch * partial, freqMid: { value: pitch * partial * 1.06, timeOffset: seconds * 0.3 }, freqEnd: pitch * partial * 0.97, peak: 0.022 * share * loudness, attack: 0.06, reverb: true });
+  }
+
+  playLampHum(loudness: number): void {
+    this.playTouch("metal", loudness);
+    this.playCrackle(loudness);
+    this.playHum(100, 1, loudness);
+  }
+
+  playCrossing(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    for (let i = 0; i < 6; i += 1) this.#playTone({ ctx, type: "square", start: ctx.currentTime + i * 0.22, duration: 0.04, freqStart: 940, peak: 0.03 * loudness, attack: 0.002, reverb: true });
+  }
+
   playCoin(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx) return;

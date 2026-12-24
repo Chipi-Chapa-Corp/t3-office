@@ -380,6 +380,12 @@ export class KitBatch implements Fixture {
     this.#mesh.setMatrixAt(index, composeMatrix(placement).scale(scaling.setScalar(size)));
   }
 
+  tilt(index: number, { x, y, z, rotY, pitch = 0, roll = 0 }: Placement): void {
+    this.#mesh.getMatrixAt(index, matrix);
+    scaling.setFromMatrixScale(matrix);
+    this.#mesh.setMatrixAt(index, matrix.compose(position.set(x, y, z), rotation.setFromEuler(turn.set(pitch, rotY, roll)), scaling));
+  }
+
   reshape(index: number, asset: string): void {
     this.#mesh.setGeometryIdAt(index, this.#kit.idOf(asset)!);
   }

@@ -19,6 +19,7 @@ const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
 const CHEER = { above: 1.9, rally: 7 } as const;
 const DRIBBLE_LOUDNESS = 0.45;
+const WATER = 0xe8f8ff;
 const BODY = { girth: 0.34, height: 1.85, arm: 0.95 } as const;
 
 export class Things {
@@ -57,8 +58,11 @@ export class Things {
     );
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
     this.stage = new ThingStage(store, carriageOf, benches, {
-      switched: ({ sound }, state, [x, , z]) => {
-        if (this.#loudnessAt(x, z) > 0) sound(sounds(), state);
+      switched: ({ sound, states }, state, [x, y, z]) => {
+        const loudness = this.#loudnessAt(x, z);
+        if (loudness > 0) sound(sounds(), state, loudness);
+        const height = states[state]!.knock?.splashes;
+        if (height) this.effects.drench([x, y + height, z], WATER);
       },
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
         if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
