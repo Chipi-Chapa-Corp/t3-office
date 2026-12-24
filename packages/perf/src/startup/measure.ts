@@ -110,7 +110,7 @@ function installProbe(): void {
         if (typeof data === "string" && data.startsWith('{"type":"welcome"')) mark("joined");
       });
     }
-    override send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
+    override send(data: string | BufferSource | Blob): void {
       if (typeof data === "string" && data.startsWith('{"type":"move"')) mark("walking");
       super.send(data);
     }
