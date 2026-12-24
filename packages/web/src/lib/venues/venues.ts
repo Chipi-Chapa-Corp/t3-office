@@ -60,7 +60,7 @@ class Address {
   holds({ x, y, z }: Pick<THREE.Vector3, "x" | "y" | "z">): boolean {
     const { stance, room } = this.premises;
     const { across, out } = toLocalSpot(stance, x, z);
-    return Math.abs(y - stance.y) < STOREY_APART && isWithin(room.parts, across, out);
+    return y > stance.y - room.deep && y < stance.y + room.height && isWithin(room.parts, across, out);
   }
 
   answer({ benches, clock, visitors, focus, sounds }: Pick<VenueFrame, "benches" | "clock" | "focus" | "sounds"> & { readonly visitors: readonly Visitor[] }): boolean {
@@ -111,7 +111,7 @@ export class Venues implements Fixture {
   }
 
   livingAt(spot: Pick<THREE.Vector3, "x" | "y" | "z">): LivingVenue | null {
-    return this.#addresses.find((address) => address.living && address.holds(spot))?.living ?? null;
+    return this.#living.find((living) => living.holds(spot)) ?? null;
   }
 
   get colliders(): readonly Collider[] {

@@ -33,6 +33,7 @@ export interface Room {
   readonly back: number;
   readonly front: number;
   readonly height: number;
+  readonly deep: number;
   readonly doorX: number;
   readonly paint: number;
   readonly seed: number;

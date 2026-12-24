@@ -1,10 +1,11 @@
-import type { Collider } from "@t3-office/protocol";
-import { createCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, createCollider, WORLD_SCALE } from "@t3-office/protocol";
 import type { Premises } from "../../venues/premises.ts";
 import { type Flat, PARTITION, THICK } from "../../world/houses/housePlan.ts";
-import { type Address, HOUSES } from "../../world/houses/open/addresses.ts";
+import { HOUSES } from "../../world/houses/open/addresses.ts";
 import { BLOCK_Y } from "../../world/levels.ts";
-import { type Building, toWorldSpot } from "../../world/plan.ts";
+import { type Address, type Building, toWorldSpot } from "../../world/plan.ts";
+
+const ON_THE_FLOOR = 0.5;
 
 export function flatAt(address: Address, id: string): Flat {
   return HOUSES[address].plan.flats.find((flat) => flat.id === id)!;
@@ -24,7 +25,7 @@ export function flatsIn(buildings: readonly Building[]): Premises[] {
       if (!name) return [];
       const { door, parts } = flat;
       const { y, height } = plan.storeys[door.storey]!;
-      const room = { halfWidth: building.w / 2 - THICK.party, back: THICK.street - building.d, front: -THICK.street, height, doorX: door.x, paint: 0, seed: building.seed, parts };
+      const room = { halfWidth: building.w / 2 - THICK.party, back: THICK.street - building.d, front: -THICK.street, height, deep: ON_THE_FLOOR, doorX: door.x, paint: 0, seed: building.seed, parts };
       return [{ key: flat, name, folder: `../homes/flats/${name}`, stance: { x: building.x, y: BLOCK_Y + y, z: building.z, rotY: building.rotY }, room, doorway: shutDoor(building, door, y), knockAt: { x: door.x, z: door.z } }];
     });
   });

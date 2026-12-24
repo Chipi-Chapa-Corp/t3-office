@@ -20,7 +20,7 @@ import { type Bounds, depthOf, footprintsOf, walkFrom } from "./testing/floorPla
 const TOUCH = 0.07;
 const STANDING = 0.35;
 const MOST_CORNERS = 30_000;
-const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, doorX: -1.5, paint: 0, seed: 1, parts: [{ x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }] };
+const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }] };
 const benches = new BenchStore(() => undefined, () => 0);
 const OUT_OF_EARSHOT = new THREE.Vector3(0, 100, 0);
 const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
@@ -36,7 +36,7 @@ const solids = Object.fromEntries(packed.map(({ models: [model] }) => [model!.na
 const bounds = new Map(packed.map(({ models: [model] }): [string, Bounds] => [model!.name, { low: scaled(model!.low), high: scaled(model!.high) }]));
 
 const isPartOf = (part: string, whole: string) => part.startsWith(whole) || (whole === "tram_front" && ["tram_controller", "tram_stool"].includes(part)) || (whole.startsWith("synth_wall") && ["synth_speaker", "synth_sequencer"].includes(part));
-const WINDOW: Window = { x: -0.91, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0, balcony: null };
+const WINDOW: Window = { x: -0.91, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0 };
 const OPENINGS = [{ x: -2.75, z: -0.2 }, { x: -0.92, z: -0.2 }, { x: 2.05, z: -0.2 }] as const;
 
 function live(household: Household) {

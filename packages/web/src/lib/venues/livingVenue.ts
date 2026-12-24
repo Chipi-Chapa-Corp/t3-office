@@ -28,7 +28,6 @@ const REACHES = { down: 0.3, up: 2.2 } as const;
 const TURNING_ROUND = 0.3;
 const ABOVE_THE_SEAT = 1.35;
 const PLAIN = 0xffffff;
-const UNDERFOOT = 0.5;
 
 export interface Visitor {
   readonly id: string;
@@ -144,6 +143,10 @@ export class LivingVenue {
     return this.#direction;
   }
 
+  holds(spot: Pick<THREE.Vector3, "x" | "y" | "z">): boolean {
+    return this.#isInside(this.#inRoom(spot));
+  }
+
   step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
     const guests = visitors.flatMap(({ id, spot, seat }): Guest[] => {
@@ -162,9 +165,8 @@ export class LivingVenue {
   }
 
   deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
-    const spot = this.#inRoom(feet);
-    if (!this.#isInside(spot)) return null;
-    const [across, up, out] = spot;
+    if (!this.holds(feet)) return null;
+    const [across, up, out] = this.#inRoom(feet);
     const ahead = facing - this.#stance.rotY;
     const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
     const isAtHand = (deed: Deed) => away(deed) < ARM && deed.at[1] > up - REACHES.down && deed.at[1] < up + REACHES.up;
@@ -246,12 +248,13 @@ export class LivingVenue {
     return { ...toWorldSpot(this.#stance, across, out), y: this.#stance.y + up };
   }
 
-  #inRoom({ x, y, z }: THREE.Vector3): Vec {
+  #inRoom({ x, y, z }: Pick<THREE.Vector3, "x" | "y" | "z">): Vec {
     const { across, out } = toLocalSpot(this.#stance, x, z);
     return [across, y - this.#stance.y, out];
   }
 
   #isInside([across, up, out]: Vec): boolean {
-    return up > -UNDERFOOT && up < this.#room.height && isWithin(this.#room.parts, across, out);
+    const { deep, height, parts } = this.#room;
+    return up > -deep && up < height && isWithin(parts, across, out);
   }
 }

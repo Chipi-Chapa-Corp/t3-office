@@ -45,7 +45,12 @@ function visit() {
     const { x, z } = spotAt(at);
     return venues.collidersNear(x, z).some((collider: Collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) <= 0);
   };
-  return { home, venues, wait, blocks, spotAt, played, deed: (at: readonly [number, number]) => venues.deedNear(spotAt(at), HOUSE.rotY + Math.PI / 2) };
+  const isLetIn = () =>
+    vi.waitFor(async () => {
+      await wait(0.05, LANDING);
+      expect(venues.isLocked(EMIL)).toBe(false);
+    });
+  return { home, venues, wait, isLetIn, blocks, spotAt, played, deed: (at: readonly [number, number]) => venues.deedNear(spotAt(at), HOUSE.rotY + Math.PI / 2) };
 }
 
 beforeEach(() => {
@@ -66,7 +71,7 @@ describe("a flat behind a knock", () => {
   });
 
   it("opens to a knock from the landing, and only then", async () => {
-    const { venues, wait, blocks, deed, played, home } = visit();
+    const { venues, wait, isLetIn, blocks, deed, played, home } = visit();
     await wait(1, LANDING);
     expect(deed(INSIDE)).toBeNull();
     const knock = deed(LANDING)!;
@@ -75,8 +80,7 @@ describe("a flat behind a knock", () => {
     await wait(0.5, LANDING);
     expect(played).toHaveBeenCalledTimes(1);
     expect(venues.isLocked(EMIL)).toBe(true);
-    await wait(2, LANDING);
-    expect(venues.isLocked(EMIL)).toBe(false);
+    await isLetIn();
     expect(blocks([home.knockAt!.x, home.knockAt!.z])).toBe(false);
   });
 
@@ -89,16 +93,16 @@ describe("a flat behind a knock", () => {
     const inside = visit();
     await inside.wait(1, LANDING);
     inside.deed(LANDING)!.press();
-    await inside.wait(3, LANDING);
+    await inside.isLetIn();
     await inside.wait(60, INSIDE);
     expect(inside.venues.isLocked(EMIL)).toBe(false);
   });
 
   it("offers what is in the flat to those in it, and nothing through the wall", async () => {
-    const { wait, deed, venues, spotAt } = visit();
+    const { wait, isLetIn, deed, venues, spotAt } = visit();
     await wait(1, LANDING);
     deed(LANDING)!.press();
-    await wait(3, LANDING);
+    await isLetIn();
     expect(deed(LANDING)).toBeNull();
     const parts = EMIL.parts[0]!;
     const verbs = new Set<string>();
@@ -111,10 +115,10 @@ describe("a flat behind a knock", () => {
   });
 
   it("has solid partitions with free doorways", async () => {
-    const { wait, deed, blocks } = visit();
+    const { wait, isLetIn, deed, blocks } = visit();
     await wait(1, LANDING);
     deed(LANDING)!.press();
-    await wait(3, LANDING);
+    await isLetIn();
     expect(blocks([2.6, -3.8]), "the wall to the bedroom").toBe(true);
     expect(blocks([1.3, -3.8]), "the bedroom door").toBe(false);
     expect(blocks([-0.35, -3.8]), "the bathroom door").toBe(false);
