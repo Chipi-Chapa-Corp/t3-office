@@ -1,13 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
 import type { DoorActorProximity } from "../doorSwing.ts";
+import { GUITAR_MODELS, type GuitarKind, lengthOf } from "../guitar/models.ts";
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
+import { homeSpot } from "../things/homes.ts";
+import { matrixOf } from "../things/spots.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import { inQuad, toWorldSpot } from "./plan.ts";
+import { inQuad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { Shops } from "./shops.ts";
 
@@ -82,6 +86,33 @@ describe("a shop", () => {
   it("has nothing of the street standing inside it", () => {
     const intruders = place.plan.placements.filter(({ x, z }) => place.shops.roomAt(x, z));
     expect(intruders).toEqual([]);
+  });
+
+  it("hangs every guitar inside the room and clear of its neighbours", () => {
+    const boxes = place.shops.wares.map((home) => {
+      const model = GUITAR_MODELS[home.id.split(":")[0] as GuitarKind];
+      const shop = place.shops.roomAt(home.x, home.z)!;
+      const matrix = matrixOf(homeSpot(home));
+      const aside = Math.max(...model.outline.map((spot) => Math.abs(spot[1])));
+      const box = new THREE.Box3();
+      for (const x of lengthOf(model)) {
+        for (const y of [-model.depth, 0]) {
+          for (const z of [-aside, aside]) {
+            const spot = new THREE.Vector3(x, y, z).applyMatrix4(matrix);
+            const { across, out } = toLocalSpot(shop, spot.x, spot.z);
+            box.expandByPoint(spot.set(across, spot.y - shop.y, out));
+          }
+        }
+      }
+      return { shop, id: home.id, box: box.expandByScalar(-0.01) };
+    });
+    expect(new Set(boxes.map(({ id }) => id.split(":")[0]))).toEqual(new Set(Object.keys(GUITAR_MODELS)));
+    for (const [i, { shop, id, box }] of boxes.entries()) {
+      const room = new THREE.Box3(new THREE.Vector3(-shop.halfWidth, 0, shop.back), new THREE.Vector3(shop.halfWidth, SHOP.height - SHOP.floor, SHOP.front));
+      expect(room.containsBox(box), id).toBe(true);
+      const touching = boxes.slice(i + 1).filter((other) => other.shop === shop && other.box.intersectsBox(box));
+      expect(touching.map((other) => `${id} in ${other.id}`)).toEqual([]);
+    }
   });
 
   it("has a floor to stand on in the room and in the doorway, level with what is drawn", () => {

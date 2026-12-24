@@ -68,6 +68,14 @@ describe("a bicycle shared by the whole office", () => {
     const carol = await join(office.port, "Carol");
     expect(carol.things).toEqual([{ ...flown.thing, place: { ...flown.thing.place, flight: null } }]);
 
+    const departure = { frame, flight: [at(0, 1), at(0, 3), at(0, 5)] };
+    bob.socket.send({ type: "take_thing", id: "party_balloon:one", x: bob.x, y: bob.y, isUsed: false });
+    bob.socket.send({ type: "finish_thing", id: "party_balloon:one", departure });
+    const released = await ann.socket.waitFor("thing_updated", ({ thing }) => thing.place.type === "gone");
+    expect(released.thing.place).toMatchObject({ departure });
+    const dora = await join(office.port, "Dora");
+    expect(dora.things.find(({ id }) => id === "party_balloon:one")?.place).toMatchObject({ type: "gone", departure: null });
+
     bob.socket.send({ type: "signal_thing", id: "bicycle:one", signal: 3 });
     ann.socket.send({ type: "take_thing", id: "bicycle:one", x: ann.x, y: ann.y, isUsed: true });
     ann.socket.send({ type: "signal_thing", id: "bicycle:one", signal: 0 });

@@ -3,7 +3,11 @@ import * as THREE from "three";
 const MAX_IMAGE_SIDE = 512;
 const FIRST_CAPACITY = 8;
 
-export type TextureUploader = Pick<THREE.WebGLRenderer, "initTexture" | "copyTextureToTexture">;
+export interface TextureUploader {
+  initTexture(texture: THREE.Texture): void;
+  copyToLayer(picture: THREE.Texture, array: THREE.DataArrayTexture, layer: number): void;
+  refreshMipmaps(array: THREE.DataArrayTexture): void;
+}
 
 interface ShelvedTexture {
   readonly layer: number;
@@ -50,13 +54,11 @@ export class TextureShelf {
   readonly #shelved = new Map<THREE.Texture, ShelvedTexture>();
   readonly #waiting = new Set<THREE.Texture>();
   readonly #freeLayers: number[] = [];
-  readonly #at = new THREE.Vector3();
   #layerCount = 0;
 
   constructor(sample: THREE.Texture) {
     const { width, height } = sample.image as { width: number; height: number };
     this.array = new THREE.DataArrayTexture(null, width, height, 0);
-    this.array.source.dataReady = false;
     this.array.colorSpace = sample.colorSpace;
     this.array.wrapS = sample.wrapS;
     this.array.wrapT = sample.wrapT;
@@ -95,15 +97,9 @@ export class TextureShelf {
     }
     if (this.#waiting.size === 0) return;
     const { array } = this;
-    array.mipmapsAutoUpdate = false;
     if (this.#layerCount > array.image.depth) this.#grow(uploader);
-    let left = this.#waiting.size;
-    for (const texture of this.#waiting) {
-      left -= 1;
-      array.flipY = texture.flipY;
-      array.mipmapsAutoUpdate = left === 0;
-      uploader.copyTextureToTexture(texture, array, null, this.#at.setZ(this.#shelved.get(texture)!.layer));
-    }
+    for (const picture of this.#waiting) uploader.copyToLayer(picture, array, this.#shelved.get(picture)!.layer);
+    if (array.generateMipmaps) uploader.refreshMipmaps(array);
     this.#waiting.clear();
   }
 

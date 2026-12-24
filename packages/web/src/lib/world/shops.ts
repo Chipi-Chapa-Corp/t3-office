@@ -1,7 +1,11 @@
 import * as THREE from "three";
 import { type DoorActorProximity, type SwingDoor, swingDoor } from "../doorSwing.ts";
+import { placeHome } from "../things/homes.ts";
+import { stockOn } from "../things/stock.ts";
+import type { ThingHome } from "../things/thing.ts";
+import type { ThingStage } from "../things/thingStage.ts";
 import { shopGlass } from "./glass.ts";
-import type { Kit } from "./kit.ts";
+import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
 import { boundsOf, type Building, inQuad, type Placement, type Quad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
@@ -10,6 +14,7 @@ import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 import { joineryOf } from "./site.ts";
 
 const DETAIL_REACH = 15;
+const WARES_REACH = 24;
 const DOORSTEP = 0.1;
 const DOOR_REACH = { still: 1.1, moving: 3.4 } as const;
 const PASSAGE = DOOR.w / 2 + 0.15;
@@ -71,16 +76,21 @@ function turnPane(panes: THREE.InstancedMesh, index: number, { x, y, z, rotY }: 
 export class Shops {
   readonly list: readonly Shop[];
   readonly fittings: readonly (readonly Fitting[])[];
+  readonly wares: readonly ThingHome[];
+  readonly #stocked: readonly Shop[];
   readonly #covers: readonly Quad[];
   readonly #doors: readonly Door[];
   readonly #isDetailed: boolean[];
   #goods: KitBatch | null = null;
+  #shelved: KitBatch | null = null;
   #leaves: KitBatch | null = null;
   #panes: THREE.InstancedMesh | null = null;
 
   constructor(buildings: readonly Building[]) {
     this.list = buildings.filter(hasShop).map(planShop);
     this.fittings = this.list.map(furnishShop);
+    this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement));
+    this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#covers = this.list.map((shop) => boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 0]));
     this.#doors = this.list.map(hangDoor);
     this.#isDetailed = this.list.map(() => true);
@@ -108,18 +118,21 @@ export class Shops {
     return [0.3, 0.75].map((share) => ({ ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + LAMPLIGHT.height, reach: LAMPLIGHT.reach }));
   }
 
-  attach(kit: Kit): Fixture[] {
+  attach(kit: Kit, things: ThingStage): Fixture[] {
     const goods = new KitBatch(kit, this.fittings.flat().map(({ placement }) => placement), "shop");
+    const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
+    things.attachHomes(this.wares, shelved, 0);
     const leaves = new KitBatch(kit, this.#doors.map(swungLeaf), "street");
     const pane = new THREE.PlaneGeometry(PANE.w, PANE.y1 - PANE.y0).translate(PANE.x, (PANE.y0 + PANE.y1) / 2, 0);
     const panes = new THREE.InstancedMesh(pane, shopGlass, this.#doors.length);
     panes.userData.sharedMaterial = true;
     panes.frustumCulled = false;
     this.#doors.forEach((door, i) => turnPane(panes, i, swungLeaf(door)));
-    [this.#goods, this.#leaves, this.#panes] = [goods, leaves, panes];
+    [this.#goods, this.#shelved, this.#leaves, this.#panes] = [goods, shelved, leaves, panes];
     this.#isDetailed.fill(true);
     return [
       goods,
+      shelved,
       leaves,
       {
         root: panes,
@@ -132,7 +145,8 @@ export class Shops {
   }
 
   showDetailsNear({ x, z }: Spot): void {
-    if (!this.#goods) return;
+    if (!this.#goods || !this.#shelved) return;
+    this.#shelved.root.visible = this.#stocked.some((shop) => Math.hypot(shop.x - x, shop.z - z) < WARES_REACH);
     let first = 0;
     for (const [i, shop] of this.list.entries()) {
       const isNear = Math.hypot(shop.x - x, shop.z - z) < DETAIL_REACH;

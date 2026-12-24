@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
-import { type Kit, orderTown } from "./kit.ts";
+import { orderTown } from "./kit.ts";
 import { KitBatch } from "./kitBatch.ts";
+import type { Kit } from "./kitMesh.ts";
 import type { Building } from "./plan.ts";
 import { wrapTown } from "./townMesh.ts";
 

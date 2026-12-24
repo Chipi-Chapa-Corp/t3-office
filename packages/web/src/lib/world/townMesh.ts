@@ -6,15 +6,17 @@ import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, type PackedMasonry, type PackedOutline, UNPACK_PLAN, UNPACK_WALL } from "./masonry.ts";
+import { windUniforms } from "./wind.ts";
 
 const FINE_REACH = 62;
 const SIGN_HEIGHT = 64;
 const SIGN_WIDTH = 512;
+const DIGIT_WIDTH = SIGN_WIDTH / 10;
 
 function paintSigns(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = SIGN_WIDTH;
-  canvas.height = SIGN_HEIGHT * SIGNS.length;
+  canvas.height = SIGN_HEIGHT * (SIGNS.length + 1);
   const context = canvas.getContext("2d")!;
   context.fillStyle = "#000";
   context.fillRect(0, 0, canvas.width, canvas.height);
@@ -26,6 +28,9 @@ function paintSigns(): THREE.CanvasTexture {
     context.letterSpacing = "10px";
     context.fillText(sign, SIGN_WIDTH / 2, SIGN_HEIGHT * (row + 0.54), SIGN_WIDTH * 0.86);
   });
+  context.font = `800 ${SIGN_HEIGHT * 0.8}px "Helvetica Neue", Arial, sans-serif`;
+  context.letterSpacing = "0px";
+  for (let digit = 0; digit < 10; digit += 1) context.fillText(String(digit), DIGIT_WIDTH * (digit + 0.5), SIGN_HEIGHT * (SIGNS.length + 0.54));
   const texture = new THREE.CanvasTexture(canvas);
   texture.anisotropy = 4;
   return texture;
@@ -56,7 +61,7 @@ const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalne
 const signs = { value: null as THREE.Texture | null };
 facadeMaterial.customProgramCacheKey = () => "world-facade";
 facadeMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, { uSigns: signs });
+  Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, windUniforms, { uSigns: signs });
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
     .replace("#include <begin_vertex>", VERTEX_BODY);

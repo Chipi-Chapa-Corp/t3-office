@@ -22,7 +22,7 @@ export function layOldTown(town: TownPlan): void {
   town.block({ x0: westStreetWest - 40, x1: wo - WALK_WIDTH, z0: no - 66, z1: no - WALK_WIDTH });
 
   const shops = [
-    ...town.row([start, high], [lane, high], ["cinema", "boulevard:BOOKS", "terrace:RECORDS", "loft:GUITARS"]),
+    ...town.row([start, high], [lane, high], ["cinema", "loft:GUITARS", "boulevard:BOOKS", "terrace:RECORDS"]),
     ...town.row([lane + LANE_WIDTH, high], [eastEdge, high], ["deco:BICYCLES", "terrace:DELI", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]),
     ...town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:RAMEN", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]),
   ];

@@ -9,9 +9,7 @@ export interface Crown {
 const outlook = new THREE.Vector3();
 const sight = new THREE.Vector3();
 
-export function crownOf(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): Crown {
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox!;
+export function crownOf({ min, max }: THREE.Box3, matrix: THREE.Matrix4): Crown {
   return {
     center: new THREE.Vector3((min.x + max.x) / 2, THREE.MathUtils.lerp(min.y, max.y, 0.6), (min.z + max.z) / 2).applyMatrix4(matrix),
     radius: new THREE.Vector3().setFromMatrixScale(matrix).multiply(sight.subVectors(max, min)).multiplyScalar(0.45),

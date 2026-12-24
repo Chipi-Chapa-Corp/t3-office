@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
+import { ShaderPass } from "../render/gl/screenPasses.ts";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
@@ -13,7 +14,8 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
-import { type Kit, orderKit } from "./kit.ts";
+import { orderKit } from "./kit.ts";
+import type { Kit } from "./kitMesh.ts";
 import { Cutaway } from "./cutaway.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
@@ -65,7 +67,7 @@ interface Exterior {
 export class WorldStage {
   readonly #scene: THREE.Scene;
   readonly #camera: THREE.PerspectiveCamera;
-  readonly #renderer: THREE.WebGLRenderer;
+  readonly #renderer: SceneRenderer;
   readonly #atmosphere: ProductionAtmospherePipeline;
   readonly #light = new LightField();
   readonly #pass: PaintPass;
@@ -84,7 +86,7 @@ export class WorldStage {
   #exterior: Exterior | null = null;
   readonly #town = new Town();
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, atmosphere: ProductionAtmospherePipeline) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
     this.#scene = scene;
     this.#camera = camera;
     this.#renderer = renderer;
@@ -121,9 +123,10 @@ export class WorldStage {
   }
 
   sync(frame: StageFrame): void {
+    const [interior, exterior] = [this.#interior, this.#exterior];
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
-    if (isInteriorStale || isExteriorStale) this.#paintLight();
+    if (this.#interior !== interior || this.#exterior !== exterior) this.#paintLight();
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
@@ -233,17 +236,19 @@ export class WorldStage {
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
-    const outdoors = [...place.plan.placements, ...exterior.garden.placements];
-    const homes = place.things.map(placeHome);
-    const street = new KitBatch(this.#kit, [...outdoors, ...homes, ...place.life.placements, ...place.fireflies.placements], "street");
-    things.attachHomes(street, outdoors.length);
-    place.sways.attach(street);
-    place.life.attach(street, outdoors.length + homes.length);
-    place.fireflies.attach(street, outdoors.length + homes.length + place.life.placements.length);
+    const swaying = place.sways.placements;
+    const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
+    const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
+    things.attachHomes(place.outdoorThings, street, outdoors.length);
+    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.fireflies.placements], "street");
+    place.sways.attach(moving, 0);
+    place.life.attach(moving, swaying.length);
+    place.fireflies.attach(moving, swaying.length + place.life.placements.length);
     exterior.street = street;
     exterior.batches = [
       street,
-      ...place.shops.attach(this.#kit),
+      moving,
+      ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];
     exterior.root.add(...exterior.batches.map((batch) => batch.root));

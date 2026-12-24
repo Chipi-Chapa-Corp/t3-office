@@ -42,6 +42,7 @@ export const wateringCan: ThingSpec = {
     type: "pour",
     start: "Water",
     stop: "Stop",
+    seconds: 0.4,
     hold: { at: [-0.16, 0.86, 0.34], turn: [TILT, 0, 0], hands: [[0, 0.33, 0], [0, 0.17, -0.14]], gaze: 0.34, view: { at: [-0.1, -0.44, 0.56], turn: [TILT, 0, 0] } },
   },
   sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.3),

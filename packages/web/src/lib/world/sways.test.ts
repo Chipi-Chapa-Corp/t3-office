@@ -14,7 +14,7 @@ it("swings the sitter together with the swing, and comes to rest after they leav
   const sways = new Sways([{ ...swing, asset: "bench" }, swing]);
   const [seat] = new TownSeats([swing]).all;
   const hung = new THREE.Matrix4();
-  sways.attach({ pose: (_: number, at: THREE.Matrix4) => hung.copy(at) } as unknown as KitBatch);
+  sways.attach({ pose: (_: number, at: THREE.Matrix4) => hung.copy(at) } as unknown as KitBatch, 0);
   const pass = (seconds: number, frame: () => void) => {
     for (let i = 0; i < seconds / FRAME; i += 1) {
       vi.advanceTimersByTime(FRAME * 1000);

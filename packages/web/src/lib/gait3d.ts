@@ -133,6 +133,8 @@ const hipSpot = new THREE.Vector3();
 const turn = new THREE.Quaternion();
 const footTurn = new THREE.Quaternion();
 const shinTurn = new THREE.Quaternion();
+const bodyTurn = new THREE.Quaternion();
+const intoBody = new THREE.Matrix4();
 
 function verticesUnder(ankle: THREE.Object3D): GroundPoint[] {
   ankle.updateWorldMatrix(true, true);
@@ -468,7 +470,7 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
 
   const sagToReach = (foot: Foot, height: number): number => {
     const { hip, thigh, shin } = foot.leg;
-    hip.getWorldPosition(hipSpot);
+    hipSpot.copy(hip.position).applyMatrix4(bodyPivot.matrixWorld);
     const ankle = ankleSpot(foot);
     const aside = Math.hypot(ankle.x - hipSpot.x, ankle.z - hipSpot.z);
     const reach = (thigh + shin) * LONGEST_REACH * scale;
@@ -484,14 +486,16 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
 
   const reachAnkle = (foot: Foot) => {
     const { hip, knee, ankle } = foot.leg;
-    bendLeg(foot.leg, bodyPivot.worldToLocal(ankleSpot(foot)).sub(hip.position));
+    bendLeg(foot.leg, ankleSpot(foot).applyMatrix4(intoBody).sub(hip.position));
     footTurn.setFromAxisAngle(UP, foot.yaw).multiply(turn.setFromAxisAngle(RIGHT, foot.tilt));
-    bodyPivot.getWorldQuaternion(shinTurn).multiply(hip.quaternion).multiply(knee.quaternion);
+    shinTurn.copy(bodyTurn).multiply(hip.quaternion).multiply(knee.quaternion);
     ankle.quaternion.copy(shinTurn.invert().multiply(footTurn));
   };
 
   const pose = (height: number) => {
     bodyPivot.position.y = height * (legLength / scale);
+    bodyPivot.getWorldQuaternion(bodyTurn);
+    intoBody.copy(bodyPivot.matrixWorld).invert();
     for (const foot of feet) reachAnkle(foot);
   };
 
@@ -559,6 +563,7 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
       const { lead, stance } = beat(style);
       const leftLead = (lead + skipped.lead) * effort;
       sway.step({ leftLead: lead + skipped.lead, leftStance: stance + skipped.stance, running: style.running, effort }, push, dt);
+      bodyPivot.updateWorldMatrix(true, false);
 
       if (!isGrounded) {
         for (const foot of feet) {
@@ -571,7 +576,6 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
         pose(0);
         return { isMoving, leftLead: 0, running: style.running, landed: false };
       }
-
 
       const height = hipHeight(style);
       let landed = false;

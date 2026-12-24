@@ -54,7 +54,7 @@ describe("things people move", () => {
     const { things } = open(["ann", "bob"]);
     const [can, eaten, dropped] = ["watering_can:park-1", "tomato:vegetable_bed-1-1", "tomato:vegetable_bed-1-2"];
     things.take(eaten, "ann", false);
-    things.finish(eaten, "ann");
+    things.finish({ id: eaten, departure: null }, "ann");
     things.take(dropped, "ann", false);
     things.put({ ...put("hall"), id: dropped }, "ann");
     const water = (by: string) => things.water({ id: can, ids: [eaten, dropped] }, by);
@@ -100,10 +100,10 @@ describe("things people move", () => {
   it("are gone once finished, for everybody, until the shelf is filled again", () => {
     const { things, after } = open(["ann", "bob"]);
     const apple = "apple:one";
-    expect(things.finish(apple, "ann")).toBeNull();
+    expect(things.finish({ id: apple, departure: null }, "ann")).toBeNull();
     things.take(apple, "ann", false);
-    expect(things.finish(apple, "bob")).toBeNull();
-    expect(things.finish(apple, "ann")?.place.type).toBe("gone");
+    expect(things.finish({ id: apple, departure: null }, "bob")).toBeNull();
+    expect(things.finish({ id: apple, departure: null }, "ann")?.place.type).toBe("gone");
     expect(things.take(apple, "bob", false)).toBeNull();
     expect(things.kick({ ...put("street"), id: apple })).toBeNull();
     expect(after(REFILLED_AFTER_MS - 1)).toEqual([]);
@@ -144,12 +144,13 @@ describe("things people move", () => {
     expect(things.list().map(({ id }) => id)).toEqual(["bicycle:entrance-2"]);
   });
 
-  it("go home from the street after a while but stay in the office", () => {
+  it("go home from the street and the lawn after a while but stay in the office", () => {
     const room = roomArea(layout.rooms[0]!.id);
-    for (const [area, isLeft] of [["street", true], ["skatepark", true], ["hall", false], ["patio", false], [room, false]] as const) {
+    const onTheLawn = [-2, 0, 1] as [number, number, number];
+    for (const [area, isLeft, at] of [["street", true], ["skatepark", true], ["hall", false], ["patio", false], [room, false], ["hall", true, onTheLawn], [room, true, onTheLawn]] as const) {
       const { things, after } = open(["ann"]);
       things.take(BICYCLE, "ann", false);
-      things.put(put(area), "ann");
+      things.put(put(area, at), "ann");
       expect(after(ABANDONED_AFTER_MS - 1)).toEqual([]);
       expect(after(1)).toEqual(isLeft ? [BICYCLE] : []);
     }

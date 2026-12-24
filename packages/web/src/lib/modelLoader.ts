@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
@@ -686,6 +687,7 @@ export function disposeObjectSafe(obj: THREE.Object3D): void {
       }
       return;
     }
+    if (child instanceof THREE.InstancedMesh) child.dispose();
     if (child instanceof THREE.Mesh || child instanceof THREE.Points || child instanceof THREE.Line) {
       if (!child.userData.sharedGeometry && child.geometry) {
         child.geometry.dispose();
