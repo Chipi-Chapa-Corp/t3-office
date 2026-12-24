@@ -12,10 +12,10 @@ function bytesOf(geometries: readonly Pick<PackedGeometry, "position" | "normal"
 }
 
 it("brings the kit and the town back byte for byte", () => {
-  const goods = { shops: openWorkshop("shops"), blocks: raiseBuildings([HOUSE], 0.1) };
+  const goods = { town: openWorkshop("town"), blocks: raiseBuildings([HOUSE], 0.1) };
   const parcel = wrapParcel(goods);
   const opened = openParcel(parcel);
-  expect(bytesOf([opened.shops]).equals(bytesOf([goods.shops]))).toBe(true);
+  expect(bytesOf([opened.town]).equals(bytesOf([goods.town]))).toBe(true);
   expect(bytesOf(opened.blocks.map(({ stone }) => stone)).equals(bytesOf(goods.blocks.map(({ stone }) => stone)))).toBe(true);
   expect(Buffer.from(wrapParcel(opened)).equals(Buffer.from(parcel))).toBe(true);
 });

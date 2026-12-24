@@ -1,4 +1,5 @@
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import type * as THREE from "three";
 import { ColliderField } from "../colliderField.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import { type Goal, goalsOn } from "../things/goals.ts";
@@ -10,7 +11,7 @@ import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import { canopiesOf } from "../weather/canopies.ts";
-import type { Canopy } from "../weather/rainfall.ts";
+import { type Canopy, type Cover, isUnder } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";
@@ -150,6 +151,11 @@ export class Neighbourhood extends Place<Shops> {
   lampsNear(x: number, z: number, y: number): readonly Lamp[] {
     const { cellar } = this.plan;
     return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : [...this.shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y), ...(this.shops.roomAt(x, z, y) ? [] : (this.shops.venues.livingAt({ x, y, z })?.lamps ?? []))];
+  }
+
+  rainCoverAt({ x, y, z }: THREE.Vector3): Cover {
+    if (this.office.isIndoor(x, z) || this.coverAt(x, z, y)) return "room";
+    return this.canopies.some((canopy) => isUnder(canopy, x, y, z)) ? "awning" : "sky";
   }
 
   thicknessAt(x: number, z: number): number {

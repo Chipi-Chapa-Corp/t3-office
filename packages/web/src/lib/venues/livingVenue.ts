@@ -5,6 +5,7 @@ import { ColliderField } from "../colliderField.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { RaisedBlock } from "../world/architecture.ts";
 import { KEEPER_GIRTH, type KeeperPose } from "../world/keeper.ts";
@@ -151,7 +152,7 @@ export class LivingVenue {
   #benches: BenchStore;
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
   #deeds: Deed[] = [];
-  #bends = new Map<string, (skeleton: Skeleton) => void>();
+  #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
   #direction: Direction | null = null;
   #errand: Errand | null = null;
 
@@ -249,8 +250,8 @@ export class LivingVenue {
     this.#held.delete(code);
   }
 
-  bend(guest: string, skeleton: Skeleton): void {
-    this.#bends.get(guest)?.(skeleton);
+  bend(guest: string, skeleton: Skeleton, bearer: BearerBody): void {
+    this.#bends.get(guest)?.(skeleton, bearer);
   }
 
   dispose(): void {
