@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { noteGraphicsCard } from "./launchTimings.ts";
 import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 import { FullScreenQuad, Pass, PassChain, RenderPass, ShaderPass } from "./render/gl/screenPasses.ts";
-import { createSkyEnvironment } from "./skyEnvironment.ts";
 import { compileScreenMaterials, whenProgramsReady } from "./shaderPrograms.ts";
 
 interface GlowUniforms {
@@ -327,9 +326,6 @@ export function createProductionAtmospherePipeline(
   width: number,
   height: number,
 ): ProductionAtmospherePipeline {
-  const skyEnvironment = createSkyEnvironment();
-  scene.environment = skyEnvironment;
-
   const initW = Math.max(1, width);
   const initH = Math.max(1, height);
   const pr = renderer.getPixelRatio();
@@ -435,7 +431,6 @@ export function createProductionAtmospherePipeline(
     },
     dispose() {
       composer.dispose();
-      skyEnvironment.dispose();
     },
   };
 }

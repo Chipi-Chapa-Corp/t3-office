@@ -2,8 +2,10 @@ import {
   type CatDoing,
   type CatPlan,
   type CatSpot,
+  type Collider,
   type FurnitureKind,
   type OfficeLayout,
+  type OfficeNavGrid,
   type PlacedFurniture,
   type Point2D,
   WORLD_SCALE,
@@ -11,7 +13,9 @@ import {
   catArrivesAt,
   catGroundPoint,
   catStage,
+  createCollider,
   hasClearLineOfSight,
+  isCatInReach,
   findNearestWalkablePoint,
   findOfficePath,
 } from "@t3-office/protocol";
@@ -19,10 +23,12 @@ import {
 const TICK_MS = 100;
 const CAT_RADIUS = 7;
 const REACHES = 30;
+const DOOR_LEANS = 0.15;
 const STEP_BACK = 0.35;
 const ELBOW_ROOM = 15;
 const TROTS = 0.25;
-const FEET = { seenFrom: 60, passWithin: 12, treadWithin: 14, slowest: 0.02 } as const;
+const FEET = { looks: 17, stepMs: 50, passWithin: 12, treadWithin: 14, slowest: 0.02 } as const;
+const PATIENCE = { least: 14_000, most: 40_000, lingers: 6_000, slack: 8 } as const;
 const ASIDE = { steps: [32, 22], waitsMs: 1500, calmMs: 900 } as const;
 const MINUTE = 60_000;
 
@@ -67,7 +73,7 @@ export interface CatControllerOptions {
   readonly getFurniture: () => readonly PlacedFurniture[];
   readonly getSitters: () => readonly Point2D[];
   readonly getWalkers: () => readonly Walker[];
-  readonly onPlan: (plan: CatPlan) => void;
+  readonly onChange: (plan: CatPlan, petters: readonly string[]) => void;
   readonly random?: () => number;
   readonly now?: () => number;
 }
@@ -85,6 +91,12 @@ function placesOn(item: PlacedFurniture): readonly Place[] {
   }));
 }
 
+function openDoorsOf({ janitorRoom }: OfficeLayout): readonly Collider[] {
+  if (!janitorRoom) return [];
+  const { rect, doorRect } = janitorRoom;
+  return [doorRect.x, doorRect.x + doorRect.w].map((hinge) => createCollider(hinge, rect.y + rect.h, (doorRect.w / 2) * DOOR_LEANS, doorRect.w / 2, 1));
+}
+
 export class CatController {
   readonly #options: Required<CatControllerOptions>;
   #plan: CatPlan;
@@ -92,6 +104,8 @@ export class CatController {
   #restsUntil: number;
   #goesBackTo: Place | null = null;
   #calmUntil = 0;
+  #petters: readonly string[] = [];
+  #enoughAt = 0;
   #seen: { readonly at: number; readonly walkers: ReadonlyMap<string, Point2D> } = { at: 0, walkers: new Map() };
   #timer: ReturnType<typeof setInterval> | null = null;
 
@@ -106,6 +120,31 @@ export class CatController {
 
   getPlan(): CatPlan {
     return this.#plan;
+  }
+
+  getPetters(): readonly string[] {
+    return this.#petters;
+  }
+
+  pet(id: string, isPetting: boolean): void {
+    const { getWalkers, now, random } = this.#options;
+    const person = getWalkers().find((walker) => walker.id === id);
+    if (this.#petters.includes(id) === isPetting || (isPetting && (!person || !isCatInReach(this.#plan, person, this.#options.getLayout()) || catStage(this.#plan, now()).kind !== "resting"))) return;
+    if (isPetting && this.#petters.length === 0) this.#enoughAt = now() + PATIENCE.least + random() * (PATIENCE.most - PATIENCE.least);
+    this.#changePetters(isPetting ? [...this.#petters, id] : this.#petters.filter((petter) => petter !== id));
+  }
+
+  #changePetters(petters: readonly string[]): void {
+    this.#petters = petters;
+    this.#restsUntil = petters.length > 0 ? this.#enoughAt : Math.max(this.#restsUntil, this.#options.now() + PATIENCE.lingers);
+    this.#options.onChange(this.#plan, petters);
+  }
+
+  #setOut(plan: CatPlan, restsFor: number): void {
+    this.#plan = plan;
+    this.#petters = [];
+    this.#restsUntil = catArrivesAt(plan) + restsFor;
+    this.#options.onChange(plan, []);
   }
 
   getLyingPoint(): Point2D | null {
@@ -125,40 +164,41 @@ export class CatController {
     const { getWalkers, now } = this.#options;
     const [at, was] = [now(), this.#seen];
     const walkers = getWalkers();
+    const stay = walkers.filter((walker) => this.#petters.includes(walker.id) && isCatInReach(this.#plan, walker, this.#options.getLayout(), PATIENCE.slack)).map(({ id }) => id);
+    if (stay.length < this.#petters.length) this.#changePetters(stay);
     this.#seen = { at, walkers: new Map(walkers.map(({ id, x, y }) => [id, { x, y }])) };
     const stage = catStage(this.#plan, at);
     if (at < this.#calmUntil || at === was.at || (stage.kind === "resting" ? this.#plan.spot.height > 0 : stage.kind !== "walking")) return null;
-    const cat = catGroundPoint(this.#plan, at);
-    const [reach, within] = stage.kind === "resting" ? [0, FEET.treadWithin] : [FEET.seenFrom, FEET.passWithin];
+    const [looks, within] = stage.kind === "resting" ? [1, FEET.treadWithin] : [FEET.looks, FEET.passWithin];
+    const ahead = Array.from({ length: looks }, (_, i) => catGroundPoint(this.#plan, at + i * FEET.stepMs));
     for (const { id, x, y } of walkers) {
       const last = was.walkers.get(id);
-      if (!last) continue;
+      if (!last || stay.includes(id)) continue;
       const [vx, vy] = [(x - last.x) / (at - was.at), (y - last.y) / (at - was.at)];
       const speed = Math.hypot(vx, vy);
       if (speed < FEET.slowest) continue;
-      const [toX, toY] = [cat.x - x, cat.y - y];
-      const nearestIn = Math.max(0, Math.min(reach / speed, (toX * vx + toY * vy) / speed ** 2));
-      if (Math.hypot(toX - vx * nearestIn, toY - vy * nearestIn) > within) continue;
-      const side = toX * vy - toY * vx > 0 ? 1 : -1;
+      if (ahead.every((then, i) => Math.hypot(then.x - x - vx * i * FEET.stepMs, then.y - y - vy * i * FEET.stepMs) > within)) continue;
+      const side = (ahead[0]!.x - x) * vy - (ahead[0]!.y - y) * vx > 0 ? 1 : -1;
       return { x: (vy / speed) * side, y: (-vx / speed) * side };
     }
     return null;
   }
 
+  #ground(): OfficeNavGrid {
+    const layout = this.#options.getLayout();
+    return buildOfficeNavGrid(layout, this.#options.getFurniture(), { agentRadius: CAT_RADIUS, outdoorColliders: openDoorsOf(layout) });
+  }
+
   #stepAside({ x, y }: Point2D): void {
-    const { getLayout, getFurniture, now, onPlan } = this.#options;
-    const [startsAt, was] = [now(), this.#plan];
-    const grid = buildOfficeNavGrid(getLayout(), getFurniture(), { agentRadius: CAT_RADIUS });
+    const [startsAt, was, grid] = [this.#options.now(), this.#plan, this.#ground()];
     const here = catGroundPoint(was, startsAt);
     const target = [1, -1].flatMap((side) => ASIDE.steps.map((step) => ({ x: here.x + x * step * side, y: here.y + y * step * side }))).find((to) => hasClearLineOfSight(grid, here.x, here.y, to.x, to.y));
     if (!target) return;
     const from: CatSpot = catStage(was, startsAt).kind === "resting" ? was.spot : { ...here, height: 0, angle: was.spot.angle, doing: "stand" };
     this.#goesBackTo = this.#place ?? this.#goesBackTo;
     this.#place = null;
-    this.#plan = { startsAt, from, path: [here, target], pace: "trot", spot: { ...target, height: 0, angle: Math.atan2(target.x - here.x, target.y - here.y), doing: "stand" } };
+    this.#setOut({ startsAt, from, path: [here, target], pace: "trot", spot: { ...target, height: 0, angle: Math.atan2(target.x - here.x, target.y - here.y), doing: "stand" } }, ASIDE.waitsMs);
     this.#calmUntil = catArrivesAt(this.#plan) + ASIDE.calmMs;
-    this.#restsUntil = catArrivesAt(this.#plan) + ASIDE.waitsMs;
-    onPlan(this.#plan);
   }
 
   tick(): void {
@@ -173,10 +213,9 @@ export class CatController {
   }
 
   #moveOn(places: readonly Place[]): void {
-    const { getLayout, getFurniture, random, now, onPlan } = this.#options;
-    const [startsAt, was] = [now(), this.#plan];
+    const { random, now } = this.#options;
+    const [startsAt, was, grid] = [now(), this.#plan, this.#ground()];
     const isResting = catStage(was, startsAt).kind === "resting";
-    const grid = buildOfficeNavGrid(getLayout(), getFurniture(), { agentRadius: CAT_RADIUS });
     const ground = catGroundPoint(was, startsAt);
     const start = findNearestWalkablePoint(grid, ground.x, ground.y);
     const from = isResting ? was.spot : { ...ground, height: 0, angle: was.spot.angle, doing: "stand" as const };
@@ -192,15 +231,11 @@ export class CatController {
       const doing = doings[Math.floor(random() * doings.length)]!;
       const [shortest, longest] = RESTS[doing];
       this.#place = place;
-      this.#plan = { startsAt, from, path, pace: random() < TROTS ? "trot" : "walk", spot: { ...spot, ...(spot.height === 0 ? end : {}), doing } };
-      this.#restsUntil = catArrivesAt(this.#plan) + shortest + random() * (longest - shortest);
-      onPlan(this.#plan);
-      return;
+      return this.#setOut({ startsAt, from, path, pace: random() < TROTS ? "trot" : "walk", spot: { ...spot, ...(spot.height === 0 ? end : {}), doing } }, shortest + random() * (longest - shortest));
     }
     this.#restsUntil = startsAt + MINUTE;
     if (this.#place === null) return;
     this.#place = null;
-    this.#plan = { startsAt, from, path: [start], pace: "walk", spot: { ...start, height: 0, angle: from.angle, doing: "sit" } };
-    onPlan(this.#plan);
+    this.#setOut({ startsAt, from, path: [start], pace: "walk", spot: { ...start, height: 0, angle: from.angle, doing: "sit" } }, MINUTE);
   }
 }
