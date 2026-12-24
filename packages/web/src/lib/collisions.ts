@@ -1,12 +1,15 @@
 import {
+  BODY_SLAB,
   distanceToCollider,
   getEastGate,
   getOfficeExteriorBounds,
+  getSeatSlots,
   type Collider,
   type FurnitureKind,
   type OfficeLayout,
   type PlacedFurniture,
   type Rect,
+  type SeatSlotPlacement,
 } from "@t3-office/protocol";
 
 export const STEP_UP_HEIGHT = 0.14;
@@ -18,63 +21,6 @@ export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
   "lounge_bench",
   "meeting_table",
 ]);
-
-const MEETING_CHAIRS = [[0, 17.75], [18.1, -16.8], [-18.1, -16.8]] as const;
-
-export function getSeatHeight(kind: FurnitureKind): number {
-  if (kind === "beanbag") return 0.49;
-  if (kind === "armchair") return 0.49;
-  if (kind === "lounge_bench") return 0.47;
-  return 0.5;
-}
-
-export interface SeatSlotPlacement {
-  readonly slot: number;
-  readonly x: number;
-  readonly y: number;
-  readonly rotation: number;
-  readonly seatY: number;
-}
-
-export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
-  const seatY = getSeatHeight(item.kind);
-  const cos = Math.cos(item.rotation);
-  const sin = Math.sin(item.rotation);
-  const toWorldOffset = (localX: number, localY: number) => ({
-    x: item.x + localX * cos + localY * sin,
-    y: item.y - localX * sin + localY * cos,
-  });
-
-  if (item.kind === "sofa") {
-    return [-17.5, 0, 17.5].map((lx, slot) => {
-      const p = toWorldOffset(lx, 4.75);
-      return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
-    });
-  }
-  if (item.kind === "lounge_bench") {
-    return [-12.4, 12.4].map((lx, slot) => {
-      const p = toWorldOffset(lx, 3);
-      return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
-    });
-  }
-  if (item.kind === "meeting_table") {
-    const center = toWorldOffset(0, -5);
-    return MEETING_CHAIRS.map(([lx, ly], slot) => {
-      const p = toWorldOffset(lx, ly);
-      const faceCenterYaw = Math.atan2(center.x - p.x, center.y - p.y);
-      return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
-    });
-  }
-  if (item.kind === "armchair") {
-    const p = toWorldOffset(0, 4.5);
-    return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
-  }
-  if (item.kind === "beanbag") {
-    const p = toWorldOffset(0, 2.5);
-    return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
-  }
-  return [];
-}
 
 export function pickAvailableSeatSlot(
   item: PlacedFurniture,
@@ -110,9 +56,10 @@ export function sampleColliderSupportY(
   radius: number,
   colliders: readonly Collider[],
   currentElevY: number,
+  floorY = 0,
 ): number {
   const footPad = radius * 0.55;
-  let best = 0;
+  let best = floorY;
   for (const collider of colliders) {
     if (collider.top <= best || collider.top > currentElevY + 0.24) continue;
     if (Math.abs(x - collider.x) > collider.reachX + footPad || Math.abs(y - collider.y) > collider.reachY + footPad) continue;
@@ -136,7 +83,7 @@ export function resolveCircleCollisions(
       const dx = px - collider.x;
       const dy = py - collider.y;
       if (Math.abs(dx) >= collider.reachX + radius || Math.abs(dy) >= collider.reachY + radius) continue;
-      if (currentElevY >= collider.top - STEP_UP_HEIGHT) continue;
+      if (currentElevY >= collider.top - STEP_UP_HEIGHT || currentElevY + BODY_SLAB.to <= collider.bottom) continue;
       const { cos, sin, halfW, halfH } = collider;
       const localX = dx * cos - dy * sin;
       const localY = dx * sin + dy * cos;

@@ -21,7 +21,7 @@ afterAll(() => {
 describe("seats of the town", () => {
   const seatsOf = (asset: string) => new TownSeats([{ asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1 }]);
 
-  it.each(["bench", "picnic_table", "log_seat", "sitting_steps", "bleacher", "swing", "sofa_set", "armchair", "barber_chair", "cinema_seats"] as const satisfies readonly SolidProp[])("carry the sitter on a %s, neither above it nor inside it", (asset) => {
+  it.each(["bench", "picnic_table", "log_seat", "sitting_steps", "bleacher", "swing", "sofa_set", "cellar_sofa", "armchair", "barber_chair", "cinema_seats"] as const satisfies readonly SolidProp[])("carry the sitter on a %s, neither above it nor inside it", (asset) => {
     const seats = seatsOf(asset).all;
     expect(seats.length).toBeGreaterThan(0);
     for (const { x, z, floor, height } of seats) {
@@ -36,11 +36,11 @@ describe("seats of the town", () => {
     const seats = place.seats.all.filter(({ x, z }) => inQuad(place.plan.walkable, x, z));
     expect(seats.length).toBeGreaterThan(60);
     expect(seats.every(({ id }) => isTownSeat(id))).toBe(true);
-    const outOfReach = seats.filter(({ id, x, z }) => {
+    const outOfReach = seats.filter(({ id, x, z, floor }) => {
       const near = place.colliders.filter((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE < SURROUNDINGS);
       return !STEPS_BACK.some((away) => DIRECTIONS.some((angle) => {
         const [fromX, fromZ] = [x - Math.sin(angle) * away, z - Math.cos(angle) * away];
-        return near.every((collider) => distanceToCollider(collider, fromX / WORLD_SCALE, fromZ / WORLD_SCALE) >= PLAYER_COLLISION_RADIUS) && place.seatNear(fromX, fromZ, angle, (other) => other !== id)?.id === id;
+        return near.every((collider) => distanceToCollider(collider, fromX / WORLD_SCALE, fromZ / WORLD_SCALE) >= PLAYER_COLLISION_RADIUS) && place.seatNear(fromX, fromZ, angle, (other) => other !== id, floor)?.id === id;
       }));
     });
     expect(outOfReach.map(({ id }) => id)).toEqual([]);

@@ -1,7 +1,7 @@
-import { type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
+import { getSeatSlots, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { getSeatSlots, SITTABLE_FURNITURE } from "../collisions.ts";
+import { SITTABLE_FURNITURE } from "../collisions.ts";
 import { createFurnitureMesh } from "../furniture3d.ts";
 import { loadModel } from "../modelLoader.ts";
 import { Seating } from "../people/seating.ts";
@@ -11,11 +11,12 @@ import { LOOKS } from "../people/testing/looks.ts";
 import { stubBrowser, visibleTriangles } from "../physics/testing/realModels.ts";
 import { sitOnFurniture } from "../sitting3d.ts";
 import { cutsBetween, type Solid, solidOf, solidOfModel } from "../things/testing/clearance.ts";
+import { carveCellar } from "./cellar/cellarProps.ts";
 import type { PackedGeometry } from "./kitFormat.ts";
 import { SEAT_POSES } from "./seatPoses.ts";
 import { type Seated, TownSeats } from "./seats.ts";
 import { STILL } from "./sways.ts";
-import { type Workshop, WORKSHOPS } from "./workshop.ts";
+import { WORKSHOPS } from "./workshop.ts";
 
 const DEEPEST = 0.026;
 const FRAMES = 12;
@@ -65,10 +66,10 @@ beforeAll(() => void vi.useFakeTimers({ toFake: ["performance"] }));
 afterAll(() => void vi.useRealTimers());
 
 describe("a seat of the town", () => {
-  const models = new Map<string, PackedGeometry>();
+  let models: ReadonlyMap<string, PackedGeometry>;
 
   beforeAll(() => {
-    for (const workshop of Object.keys(WORKSHOPS) as Workshop[]) for (const [name, model] of WORKSHOPS[workshop]()) models.set(name, model);
+    models = new Map([...Object.values(WORKSHOPS).flatMap((carve) => carve()), ...carveCellar()]);
   }, 60_000);
 
   it.each(Object.keys(SEAT_POSES))("holds a person who does not sink into it: %s", (asset) => {
