@@ -97,7 +97,10 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   put("office_sign", gate + 1.2, hallZ - 2.6, -Math.PI / 2 + 0.2, 0.9);
   const rack = { x: arrival + 0.4, z: lounge.z1 - 0.7 };
   put("bike_rack", rack.x, rack.z, 0, 1, paving);
-  const things = BIKE_RACK.slots.map((slot, i): ThingHome => ({ id: `bicycle:entrance-${i + 1}`, x: rack.x + slot, ...paving, z: rack.z, rotY: i === 1 ? Math.PI : 0 }));
+  const things = [
+    ...BIKE_RACK.slots.map((slot, i): ThingHome => ({ id: `bicycle:entrance-${i + 1}`, x: rack.x + slot, ...paving, z: rack.z, rotY: i === 1 ? Math.PI : 0 })),
+    { id: "ball:entrance", x: arrival - 0.5, ...paving, z: lounge.z0 + 0.5, rotY: 0 },
+  ];
   put("bench", arrival + 0.6, lounge.z0 + 0.4, 0, 1, paving);
   for (const z of [hallZ - 1.9, hallZ + 1.9]) {
     put("topiary", hall.x0 - 0.8, z, 0, 1);

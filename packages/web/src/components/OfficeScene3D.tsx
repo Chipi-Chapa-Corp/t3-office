@@ -26,6 +26,7 @@ import {
   type JanitorState,
   type OfficeLayout,
   type ThingRequest,
+  type ThingSignal,
   type OfficeNavGrid,
   type PlacedFurniture,
   type PlacedObject,
@@ -337,7 +338,7 @@ export interface OfficeScene3DProps {
   readonly onVehicleCrash?: () => void;
   readonly onHitByCar: () => void;
   readonly thingStore: ThingStore;
-  readonly onThing: (request: ThingRequest) => void;
+  readonly onThing: (request: ThingRequest | ThingSignal) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
   readonly onCancelMiniGame?: () => void;
@@ -978,11 +979,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return {
       selfId,
       self,
-      areas: new ThingAreas(layout, place),
-      isBusy: Boolean(avatar?.carriedFurnitureKind || avatar?.carriedAgentZoneId || self.sittingOnId),
-      colliders: [...collidersRef.current, ...things.stage.colliders],
+      elevation: skateparkAirRef.current.airY,
+      aim: viewpointRef.current!.throwAngle,
+      get areas() {
+        return new ThingAreas(layout, place);
+      },
+      isBusy: Boolean(avatar?.carriedFurnitureKind || avatar?.carriedAgentZoneId),
+      get colliders() {
+        return [...collidersRef.current, ...things.stage.colliders];
+      },
       groundAt: (x, z) => sampleGroundHeight(ground, x, z),
     };
+  };
+  const pressSignal = (code: string): boolean => {
+    const world = getHandsWorld();
+    return world !== null && things.hands.pressSignal(code, world);
   };
   const pressThing = (key: "pressUse" | "pressCarry"): boolean => {
     const world = getHandsWorld();
@@ -3062,6 +3073,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         return;
       }
+      if (!e.repeat && pressSignal(e.code)) {
+        e.preventDefault();
+        return;
+      }
       if (e.code === "KeyQ" && !e.repeat && !propsRef.current.buildMode && localPosRef.current) {
         const pos = localPosRef.current;
         const selfId = propsRef.current.selfId;
@@ -3215,8 +3230,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (e.code === "Space" && !e.repeat) {
         e.preventDefault();
         const pos = localPosRef.current;
-        const isRiding = things.bearers.isRiding(propsRef.current.selfId!);
-        if (pos && !pos.sittingOnId && !isRiding && !isLocalStunned()) {
+        if (pos && !pos.sittingOnId && !isLocalStunned()) {
           const air = skateparkAirRef.current;
           if (air.airY <= air.prevSurfaceY + 0.14 && air.airVy <= 0.1) {
             const selfId = propsRef.current.selfId;
@@ -5149,7 +5163,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
         if (viewpoint.isFirstPerson && !isFlung && !isRiding) pos.angle = cameraYawRef.current + Math.PI;
-        if (localStunned && isRiding) things.hands.drop(getHandsWorld()!);
+        if (localStunned) things.hands.drop(getHandsWorld()!);
         if (localStunned) {
           Object.assign(pos, makeRoomForBody(pos, [...collidersRef.current, ...movingColliders], layout, airState.airY, dt));
         }
@@ -5980,7 +5994,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
 
-        rig.root.visible = !(isSelf && viewpoint.isInsideHead);
+        rig.root.visible = !(isSelf && viewpoint.isInsideHead) || things.bearers.isHolding(avatar.id);
 
         if (isSelf) {
           const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
@@ -6168,7 +6182,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           lerpJoint(rig.rightKnee, targetRightKneeX, 0, 0);
         }
 
-        things.bearers.pose(avatar.id, { root: rig.root, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt });
+        things.bearers.pose(avatar.id, { root: rig.root, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view: isSelf && viewpoint.isInsideHead ? viewpoint.frame : null });
         const voiceActive = isSelf
           ? Boolean(avatar.holdingPtt || isSelfTalking)
           : Boolean(avatar.holdingPtt);
@@ -6233,10 +6247,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
-      if (things.stage.carry()) shadowCasterMoved = true;
+      if (things.stage.animate()) shadowCasterMoved = true;
+      const handsWorld = getHandsWorld();
+      if (handsWorld) things.live(handsWorld);
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
-        const handsWorld = getHandsWorld();
         const hint = handsWorld && !propsRef.current.needsCursor ? things.hands.hint(handsWorld) : null;
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
