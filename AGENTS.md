@@ -27,6 +27,14 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - Shops are real rooms. `shopPlan.ts` decides walls, door and floor, `shopFittings.ts` what stands inside, `shops.ts` runs them: doors, details near a visitor, `roomAt`. Drawing, colliders and the open view of a room (`cutaway.ts`) all read the same plan.
 - Models made in Blender are only what people touch or meet: furniture, characters and the robot cab and bus.
 
+# Drawing
+
+`packages/web/src/lib/render/gl/` draws every frame. Three.js only describes the scene: objects, materials, maths and model loading. Do not bring back `WebGLRenderer`, `EffectComposer` or `BatchedMesh` drawing.
+- `SceneRenderer` knows what the game uses. A material class, blend factor or texture format it does not know throws `Unsupported …`: teach it there.
+- Rigs are posed with `renderGraph.pose(root)` after their joints are set, once per frame.
+- Colliders that stay put live in a `ColliderField`. Ask it `around` a spot or `along` a step instead of looping over all of them every frame.
+- Before changing how something is drawn, run `packages/perf/src/picture.ts` on `main` and on the branch: it freezes time and photographs the same scenes, so the pictures must match. `packages/perf/src/cost.ts` counts processor instructions per frame and does not depend on how busy the machine is.
+
 # Things people can take
 
 `packages/web/src/lib/things/` is the one system for objects a person takes, uses and puts down. Do not write another one.
