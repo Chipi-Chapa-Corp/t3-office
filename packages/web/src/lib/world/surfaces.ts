@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { describeSimpleLook } from "../render/gl/simpleLook.ts";
 import { kitUniforms } from "./kitBatch.ts";
 import { type PackedSurface, SURFACE } from "./surfaceBuilder.ts";
 import { windUniforms } from "./wind.ts";
@@ -251,10 +250,6 @@ tone = mix(tone, uSkyTone * 0.9, puddle * 0.55);
 diffuseColor.rgb = tone;
 `;
 
-const SIMPLE_COLOR = `diffuseColor.rgb = int(vToneKind.w + 0.5) == ${SURFACE.lawn} ? vec3(0.21, 0.45, 0.12) : vToneKind.rgb;`;
-const MIRRORED = "totalEmissiveRadiance += mirrored;";
-const ROUGHNESS = "float roughnessFactor = mix(roughness, 0.42, clamp(shine * 0.45 + wet * 0.5 + puddle, 0.0, 1.0));";
-
 export const surfaceMaterial = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
 surfaceMaterial.customProgramCacheKey = () => "world-surface";
 surfaceMaterial.onBeforeCompile = (shader) => {
@@ -265,10 +260,9 @@ surfaceMaterial.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
     .replace("#include <color_fragment>", FRAGMENT_COLOR)
-    .replace("#include <emissivemap_fragment>", MIRRORED)
-    .replace("#include <roughnessmap_fragment>", ROUGHNESS)
+    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += mirrored;")
+    .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.42, clamp(shine * 0.45 + wet * 0.5 + puddle, 0.0, 1.0));")
 };
-describeSimpleLook(surfaceMaterial, { swaps: [[FRAGMENT_COLOR, SIMPLE_COLOR], [MIRRORED, ""], [ROUGHNESS, ""]] });
 
 export function laySurface({ position, normal, tone, local, index, drawOrder }: PackedSurface): THREE.Mesh {
   const geometry = new THREE.BufferGeometry();

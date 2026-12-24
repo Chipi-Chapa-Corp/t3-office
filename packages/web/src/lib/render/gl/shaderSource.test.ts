@@ -16,7 +16,6 @@ function describe(material: THREE.Material, lamps = 4): ShaderDescription {
       fog: true,
       environment: null,
       shadows: true,
-      layers: true,
       lights: { directional: 1, point: lamps, hemisphere: 1, shadowed: 1 },
       toneMapping: THREE.NoToneMapping,
       outputColorSpace: THREE.LinearSRGBColorSpace,
