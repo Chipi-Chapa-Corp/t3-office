@@ -500,8 +500,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
 } else if (kind == ${FACADE.ivy}) {
   float layer = vPlan.x;
   vec2 cell = (uv + layer * vec2(0.037, 0.061)) / vec2(0.125, 0.1);
-  float shift = 0.5 * mod(floor(cell.y), 2.0);
-  cell.x += shift;
+  cell.x += 0.5 * mod(floor(cell.y), 2.0);
   float id = hash21(floor(cell) + layer * 17.0 + seed * 50.0);
   vec2 f = fract(cell) - 0.5 + 0.3 * (vec2(fract(id * 7.0), fract(id * 11.0)) - 0.5);
   vec2 spot = uv - (fract(cell) - 0.5) * vec2(0.125, 0.1);
