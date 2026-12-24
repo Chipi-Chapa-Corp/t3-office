@@ -15,11 +15,8 @@ import { Footwork, runningOf } from "./footwork.ts";
 import { advance, type LeaningWorld, rehearseLean, type Search, seekLean } from "./leaning.ts";
 import { findSpot, type Wish } from "./placing.ts";
 import { collideThing } from "./spots.ts";
-<<<<<<< HEAD
 import { Skating } from "./skating.ts";
-=======
 import { isBehindGlass } from "./stock.ts";
->>>>>>> 770004c1 (🧸 Win a toy from the claw, get a haircut, take a coffee to go)
 import { type ThingSpec, throwOf } from "./thing.ts";
 import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";

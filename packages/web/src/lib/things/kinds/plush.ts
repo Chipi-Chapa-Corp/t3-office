@@ -72,7 +72,7 @@ const ANIMALS: Readonly<Record<Animal, (a: Carver) => void>> = {
     limbs(a);
     face(a, 0xfff4e2);
     for (const side of SIDES) a.box([0.03, 0.014, 0.036], [side * 0.03, 0, 0.162], WHITE, 0.003, { ...FUR, turn: [0, side * 0.35, 0], taper: 0.2 });
-    a.tube([[0.02, 0.04, 0.02], [0.055, 0.06, 0.03], [0.066, 0.055, 0.07], [0.05, 0.05, 0.095]], 0.0095, WHITE, 7, FUR);
+    a.tube([[0.015, 0.04, 0.02], [0.038, 0.062, 0.03], [0.049, 0.058, 0.07], [0.038, 0.052, 0.095]], 0.0095, WHITE, 7, FUR);
     a.ball(0.013, [0, -0.047, 0.078], 0xf3bf52, 1, { stretch: [1, 0.5, 1] });
   },
   bear: (a) => {

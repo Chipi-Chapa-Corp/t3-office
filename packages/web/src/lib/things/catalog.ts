@@ -16,7 +16,7 @@ import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
 import { carvePaperPlane, paperPlane } from "./kinds/paperPlane.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
-import { carvePlushes, plushes } from "./kinds/plush.ts";
+import { plushes } from "./kinds/plush.ts";
 import { carvePopcorn, popcorn } from "./kinds/popcorn.ts";
 import { carvePopper, popper } from "./kinds/popper.ts";
 import { carveSkateboard, skateboard } from "./kinds/skateboard.ts";
@@ -85,7 +85,6 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveNet(),
   ...carvePaperPlane(),
   ...carvePartyBalloon(),
-  ...carvePlushes(),
   ...carvePopcorn(),
   ...carvePopper(),
   ...carveSkateboard(),
