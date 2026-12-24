@@ -20,7 +20,7 @@ export interface WaresDesk {
   kept(kind: string): readonly Ware[];
   make(making: Making, at: Vec): void;
   put(id: string, at: Vec): void;
-  display(owner: string, homes: readonly ThingHome[]): void;
+  display(owner: object, homes: readonly ThingHome[]): void;
 }
 
 export class Wares implements WaresDesk {
@@ -60,7 +60,7 @@ export class Wares implements WaresDesk {
     if (this.#world) this.#hands.put(id, at, this.#world);
   }
 
-  display(owner: string, homes: readonly ThingHome[]): void {
+  display(owner: object, homes: readonly ThingHome[]): void {
     this.#stage.display(owner, homes);
   }
 

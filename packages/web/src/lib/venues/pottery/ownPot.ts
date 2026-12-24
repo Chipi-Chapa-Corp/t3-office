@@ -18,7 +18,7 @@ const OPENED = 0.3;
 const DIPS = [{ from: 0.08, to: 1 }, { from: 0.55, to: 1 }, { from: 0.8, to: 1 }] as const;
 const SHELF = 0.024;
 const HEADROOM = RACK.boards[2] - RACK.boards[1] - SHELF;
-const IN_KILN = [-0.3, 0, 0.3].flatMap((x) => KILN.shelves.map((up): Vec => [KILN_AT[0] + x, KILN_AT[1] + up + SHELF, KILN_AT[2] + 0.2]));
+const IN_KILN = [-0.3, 0, 0.3].flatMap((x) => KILN.shelves.map((up): Vec => [KILN_AT[0] + x, KILN_AT[1] + up + SHELF, KILN_AT[2] + KILN.stand]));
 const KILN_HEADROOM = KILN.shelves[1] - KILN.shelves[0] - SHELF;
 const MOUTH: Vec = [KILN_AT[0], 1, KILN_AT[2] + KILN.radius];
 const FIREBOX: Vec = [KILN_AT[0] + KILN.radius + 0.1, 0.6, KILN_AT[2]];
@@ -60,15 +60,15 @@ export class PotShelves {
     this.#places = { tubs, racks };
   }
 
-  step(isFiring: boolean): void {
+  step({ isLoadable, isFireable }: { readonly isLoadable: boolean; readonly isFireable: boolean }): void {
     const { wares } = this.#live;
     const held = wares.held(POT);
-    if (held && isRaw(held.made)) this.#offerWork(held, isFiring);
-    if (!isFiring) this.#offerFire();
+    if (held && isRaw(held.made)) this.#offerWork(held, isLoadable);
+    if (isFireable) this.#offerFire();
     this.#fillRacks();
   }
 
-  #offerWork({ id, made }: Ware, isFiring: boolean): void {
+  #offerWork({ id, made }: Ware, isLoadable: boolean): void {
     const { wares, offer, play } = this.#live;
     const dip = DIPS[dipsOf(made).length];
     if (dip) {
@@ -83,7 +83,7 @@ export class PotShelves {
     const lying = wares.lying(POT);
     const isTall = heightOf(clayIn(id)) > KILN_HEADROOM;
     const free = IN_KILN.find((spot) => (!isTall || spot[1] > KILN.shelves[2]) && !lying.some(isAt(spot)));
-    if (free && !isFiring) offer({ at: MOUTH, verb: "Put it in the kiln", isWithHeld: true, press: () => wares.put(id, free) });
+    if (free && isLoadable) offer({ at: MOUTH, verb: "Put it in the kiln", isWithHeld: true, press: () => wares.put(id, free) });
   }
 
   #offerFire(): void {

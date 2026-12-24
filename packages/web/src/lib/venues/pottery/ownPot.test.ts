@@ -30,7 +30,7 @@ function openShop() {
       kept: (kind) => wares.kept(kind),
       make: (making, at) => wares.make(making, toWorld(at)),
       put: (id, at) => wares.put(id, toWorld(at)),
-      display: (homes) => wares.display("pottery", homes.map(({ id, at }) => {
+      display: (homes) => wares.display(room, homes.map(({ id, at }) => {
         const [x, y, z] = toWorld(at);
         return { id, x, y, z, rotY: 0 };
       })),
@@ -40,7 +40,7 @@ function openShop() {
   const step = (isFiring = false) => {
     deeds = [];
     pass(0);
-    shelves.step(isFiring);
+    shelves.step({ isLoadable: !isFiring, isFireable: !isFiring });
     pass(0);
     return deeds.map(({ verb }) => verb);
   };

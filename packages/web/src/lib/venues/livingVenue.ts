@@ -188,7 +188,7 @@ export class LivingVenue {
   }
 
   dispose(): void {
-    this.#wares?.display(this.#name, []);
+    this.#wares?.display(this, []);
     for (const fixture of this.#fixtures) fixture.dispose();
   }
 
@@ -214,7 +214,7 @@ export class LivingVenue {
         kept: (kind) => this.#wares?.kept(kind) ?? [],
         make: (making, at) => this.#wares?.make(making, spotOf(at)),
         put: (id, at) => this.#wares?.put(id, spotOf(at)),
-        display: (homes) => this.#wares?.display(this.#name, homes.map(({ id, at }) => ({ id, ...this.#toWorld(at), rotY: this.#stance.rotY }))),
+        display: (homes) => this.#wares?.display(this, homes.map(({ id, at }) => ({ id, ...this.#toWorld(at), rotY: this.#stance.rotY }))),
       },
       move: (mover, piece) => {
         const { index, piece: before } = movers.get(mover)!;

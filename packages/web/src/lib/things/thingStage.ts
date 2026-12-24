@@ -168,7 +168,7 @@ export class ThingStage {
   readonly #glides = new Map<string, { readonly from: THREE.Matrix4; readonly since: number }>();
   #colliders = new ColliderField([]);
   #drawn: { readonly version: number; readonly kit: Kit | null; readonly models: number | undefined; readonly changesAt: number } | null = null;
-  readonly #displayed = new Map<string, readonly ThingHome[]>();
+  readonly #displayed = new Map<object, readonly ThingHome[]>();
 
   constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, benches: BenchStore, events: StageEvents) {
     this.uses = new Usables(benches, events.heard);
@@ -261,8 +261,9 @@ export class ThingStage {
     this.#drawn = null;
   }
 
-  display(owner: string, homes: readonly ThingHome[]): void {
-    this.#displayed.set(owner, homes);
+  display(owner: object, homes: readonly ThingHome[]): void {
+    if (homes.length > 0) this.#displayed.set(owner, homes);
+    else this.#displayed.delete(owner);
     this.#drawn = null;
   }
 

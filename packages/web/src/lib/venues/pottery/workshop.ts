@@ -84,7 +84,7 @@ export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: 
     if (isBurning !== wasBurning) live.play(clankIron, MOUTH);
     if (isBurning && clock % CRACKLES_EVERY < dt) live.play(crackle, MOUTH);
     wasBurning = isBurning;
-    shelves.step(isFiring);
+    shelves.step({ isLoadable: !isFiring, isFireable: !isFiring });
   };
 
   return {
