@@ -7161,11 +7161,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           world: worldRef.current,
           place: exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]>,
           layout: propsRef.current.layout,
-          furniture: furnitureMeshesRef.current,
           placed: propsRef.current.furniture,
-          characters: janitorRigRef.current
-            ? [...playerRigsRef.current.values(), janitorRigRef.current.rig]
-            : playerRigsRef.current.values(),
           focus: localPosRef.current
             ? walkerSpot.set(toWorldX(localPosRef.current.x), 0, toWorldZ(localPosRef.current.y))
             : cameraTargetRef.current,

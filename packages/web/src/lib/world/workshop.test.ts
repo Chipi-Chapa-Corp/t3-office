@@ -1,0 +1,117 @@
+import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
+import type * as THREE from "three";
+import { beforeAll, describe, expect, it } from "vitest";
+import { CARS } from "./vehicles.ts";
+import { planGarden } from "./gardenPlan.ts";
+import { type Kit, KIT_UNIT } from "./kitBatch.ts";
+import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
+import { Place } from "./place.ts";
+import { UNPAINTED } from "./plan.ts";
+import { makeOfficeKit, makeOutdoorKit } from "./workshop.ts";
+
+function room(id: string, rect: Rect, doorRect: Rect): OfficeRoom {
+  return {
+    id,
+    hostId: "host",
+    threadId: id,
+    projectId: "project",
+    title: id,
+    ownerName: "Owner",
+    ownerUserId: null,
+    ownerColor: "#38bdf8",
+    projectName: "project",
+    status: "idle",
+    unlocked: false,
+    isPrivate: false,
+    hostEnabled: true,
+    rect,
+    doorRect,
+    mainDeskZoneId: "desk",
+    cubicleZoneIds: [],
+  };
+}
+
+const LAYOUT: OfficeLayout = {
+  width: 1230,
+  height: 2570,
+  hallwayRect: { x: 72, y: 2000, w: 896, h: 152 },
+  rooms: [
+    room("north", { x: 72, y: 1646, w: 420, h: 330 }, { x: 242, y: 1966, w: 80, h: 24 }),
+    room("south", { x: 72, y: 2176, w: 420, h: 330 }, { x: 242, y: 2166, w: 80, h: 24 }),
+  ],
+  zones: [],
+  newRoomDoor: {
+    id: "new-room-door",
+    kind: "new_room_door",
+    roomId: null,
+    hostId: null,
+    threadId: null,
+    targetThreadId: null,
+    subagentId: null,
+    label: "+ Connect T3",
+    subtitle: null,
+    status: null,
+    provider: null,
+    writable: false,
+    accentColor: "#38bdf8",
+    agentSeat: null,
+    rect: { x: 992, y: 1986, w: 220, h: 180 },
+  },
+};
+const FURNITURE: PlacedFurniture[] = [
+  { id: "a", kind: "arcade", x: 700, y: 2050, rotation: 0, lit: false },
+  { id: "b", kind: "sofa", x: 300, y: 2060, rotation: 0, lit: false },
+];
+
+let office: Kit;
+let outdoor: Kit;
+
+beforeAll(async () => {
+  Object.assign(globalThis, { requestAnimationFrame: (run: (time: number) => void) => setTimeout(run, 0) });
+  office = makeOfficeKit();
+  outdoor = await makeOutdoorKit(office);
+}, 60_000);
+
+function volumeOf(geometry: THREE.BufferGeometry): number {
+  const p = geometry.getAttribute("position");
+  const index = geometry.getIndex()!;
+  let volume = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    volume +=
+      p.getX(a) * (p.getY(b) * p.getZ(c) - p.getZ(b) * p.getY(c)) +
+      p.getY(a) * (p.getZ(b) * p.getX(c) - p.getX(b) * p.getZ(c)) +
+      p.getZ(a) * (p.getX(b) * p.getY(c) - p.getY(b) * p.getX(c));
+  }
+  return (volume / 6) * KIT_UNIT ** 3;
+}
+
+describe("models made by code", () => {
+  it("exist for everything the city, the garden and the office place", () => {
+    const plan = new OfficePlan(LAYOUT);
+    const place = new Place(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
+    const garden = planGarden(plan, place, UNPAINTED);
+    const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
+    const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements.map((p) => p.asset);
+    expect([...new Set(outside.map((p) => p.asset))].filter((name) => !outdoor.has(name))).toEqual([]);
+    expect([...CARS, "tram"].filter((name) => !outdoor.has(name))).toEqual([]);
+    expect([...new Set(inside)].filter((name) => !office.has(name))).toEqual([]);
+  });
+
+  it("are solid shapes turned outwards that fit the packed vertex range", () => {
+    for (const [name, geometry] of outdoor) {
+      const position = geometry.getAttribute("position").array;
+      expect(geometry.getIndex()!.count, name).toBeGreaterThan(0);
+      expect(position.every((value) => Math.abs(value) < 32767), name).toBe(true);
+    }
+    for (const name of ["bench", "lamp", "tram", "crane", "fountain", "hydrant", "bookcase", "fence"]) {
+      expect(volumeOf(outdoor.get(name)!), name).toBeGreaterThan(0.01);
+    }
+  });
+
+  it("stay light enough to draw a whole street of them", () => {
+    const triangles = (name: string) => outdoor.get(name)!.getIndex()!.count / 3;
+    for (const name of CARS) expect(triangles(name), name).toBeLessThan(1600);
+    for (const name of ["lamp", "bench", "fence", "bollard", "hydrant"]) expect(triangles(name), name).toBeLessThan(700);
+  });
+});

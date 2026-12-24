@@ -34,6 +34,17 @@ describe("city traffic", () => {
     }
   });
 
+  it("brakes for a person on the road and lets the queue behind stop too", () => {
+    const plan = planCity(FRAME, UNPAINTED);
+    const traffic = new Traffic(plan);
+    const lane = plan.lanes[0]!;
+    const person = { x: lane.fixed, z: FRAME.hallZ, yaw: 0, halfLength: 0.3 };
+    for (let frame = 0; frame < 60 / STEP; frame += 1) traffic.step(STEP, 0, 0, [person]);
+    const stopped = traffic.cars.filter((car) => car.x === lane.fixed && car.z < person.z && car.z > person.z - 60);
+    expect(stopped.length).toBeGreaterThan(1);
+    for (const car of stopped) expect(person.z - car.z).toBeGreaterThan(car.halfLength + person.halfLength);
+  });
+
   it("never gives both streets of a crossing a green light", () => {
     for (let time = 0; time < 60; time += 0.1) expect(isGreen("x", time) && isGreen("z", time)).toBe(false);
   });
@@ -42,10 +53,10 @@ describe("city traffic", () => {
     let speed = 7;
     let room = 20;
     for (let i = 0; i < 600; i += 1) {
-      speed = stepSpeed({ speed, cruise: 7 }, room, STEP);
+      speed = stepSpeed({ speed, cruise: 7 }, [{ room, speed: 0 }], STEP);
       room -= speed * STEP;
     }
-    expect(room).toBeGreaterThan(-0.1);
+    expect(room).toBeGreaterThan(0.2);
     expect(speed).toBeLessThan(0.3);
   });
 });
