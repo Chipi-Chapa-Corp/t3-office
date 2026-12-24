@@ -1504,6 +1504,10 @@ export const WORLD_SOLIDS = {
   table_books: [
     { x: 0, z: 0, halfW: 0.525, halfD: 0.35, round: 0, bottom: 0, top: 0.83 },
   ],
+  tally: [
+    { x: 0, z: 0, halfW: 0.325, halfD: 0.175, round: 0, bottom: 0, top: 0.286 },
+    { x: 0, z: 0, halfW: 0.325, halfD: 0.075, round: 0, bottom: 0, top: 0.542 },
+  ],
   tea_table: [
     { x: 0, z: 0, halfW: 0.675, halfD: 0.325, round: 0, bottom: 0, top: 0.645 },
     { x: 0.5, z: -0.087, halfW: 0.05, halfD: 0.037, round: 0, bottom: 0, top: 1.113 },
