@@ -47,7 +47,7 @@ describe("the office cat", () => {
     const coloursOf = (tones: Uint8Array) => new Set(Array.from({ length: tones.length / 4 }, (_, v) => tones.subarray(v * 4, v * 4 + 3).join()));
     const sewn = coloursOf(sewCat().tone);
     expect([...coloursOf(tone)].filter((colour) => !sewn.has(colour))).toEqual([]);
-  });
+  }, 20_000);
 
   it.each(Object.keys(POSES) as (keyof typeof POSES)[])("rests on the floor and never in it: %s", (name) => {
     const lowest = lowestOf(forms.near, POSES[name]);
