@@ -218,7 +218,7 @@ describe("the venues of the town", () => {
   });
 
   it("lend their goods to people who carry them out, and bring the models along after a reload", async () => {
-    const { name, trade } = VENUES[0]!;
+    const { name, trade } = VENUES.find((venue) => venue.name === "tea_house")!;
     const shop = shopOf(trade);
     vi.stubGlobal("fetch", async () => new Response(packs.get(name)!.bytes.slice(0)));
     const carry = (stand: ReturnType<typeof standWith>, id: string) => stand.store.update({ id, step: 0, place: { type: "held", by: "me", isUsed: false } });
@@ -228,7 +228,8 @@ describe("the venues of the town", () => {
       town.step(frameAt(shop, 20));
       expect(town.livingIn(shop)).not.toBeNull();
     });
-    const goods = inside.stage.goods.near(shop.x, shop.z, 12);
+    const middle = toWorldSpot(shop, 0, shop.back / 2);
+    const goods = inside.stage.goods.near(middle.x, middle.z, 12);
     expect(goods.length).toBeGreaterThan(20);
     expect(goods.filter(({ id }) => !ThingIdSchema.safeParse(id).success)).toEqual([]);
     expect(new Set(goods.map(({ spec }) => spec.paints[0])).size).toBeGreaterThan(3);

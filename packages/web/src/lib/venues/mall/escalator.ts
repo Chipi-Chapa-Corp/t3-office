@@ -1,6 +1,6 @@
 import { Carver } from "../../world/carver.ts";
 import { IRON, LIT, STEEL } from "../../world/shopJoinery.ts";
-import { blend, type Vec } from "../../world/sculptor.ts";
+import { blend, GLOW_CODE, type Vec } from "../../world/sculptor.ts";
 import type { Placement } from "../../world/plan.ts";
 import { climbAlong, type Escalator, ESCALATOR, ESCALATOR_RUN, ESCALATORS, LIFT, MALL, RAILING } from "./mallPlan.ts";
 
@@ -12,6 +12,10 @@ const { width, tread, flat, step } = ESCALATOR;
 const SKIRT = (width - tread) / 2;
 export const HAND = 0.96;
 const DEPTH = 0.62;
+const PANELS = 9;
+const SEAM = 0.05;
+const GLOW = 0.07;
+const SOFFIT = 0xb9774a;
 const LAST = ESCALATOR_RUN;
 const BENDS = [0, 0.35, flat - 0.25, flat + 0.25, LAST - flat - 0.25, LAST - flat + 0.25, LAST - 0.35, LAST] as const;
 
@@ -22,6 +26,26 @@ export function soften(along: number): number {
 function strip(a: Carver, x: number, low: number, high: number, color: number, from = 0, to = LAST): void {
   const spots = [from, ...BENDS.filter((at) => at > from && at < to), to];
   a.sheet([low, high].map((up) => spots.map((at): Vec => [x, at, soften(at) + up])), [x + (x > 0 ? -1 : 1), LAST / 2, MALL.storey / 2], () => ({ color }));
+}
+
+function panelBelow(a: Carver): void {
+  const [from, to] = [0.4, LAST - 0.4];
+  const pitch = (to - from) / PANELS;
+  const seams = Array.from({ length: PANELS + 1 }, (_, i) => from + i * pitch).flatMap((at) => [at - SEAM / 2, at + SEAM / 2]);
+  const spots = [0, ...seams, ...BENDS.filter((at) => at > from && at < to), LAST].sort((one, other) => one - other);
+  const across = [-width / 2, -GLOW, GLOW, width / 2];
+  const isSeam = (at: number) => (at - from + SEAM / 2) % pitch < SEAM;
+  a.sheet(
+    spots.map((at) => across.map((x): Vec => [x, at, soften(at) - (at < from || at > to ? 0.12 : DEPTH)])),
+    [0, LAST / 2, 8],
+    (row, column) => {
+      const [low, high] = [spots[row]!, spots[row + 1]!];
+      const middle = (low + high) / 2;
+      if (column === 1 && low > from && high < to) return { color: WARM, code: GLOW_CODE };
+      if (isSeam(middle)) return { color: NAVY };
+      return { color: Math.floor((middle - from) / pitch) % 2 ? SOFFIT : blend(SOFFIT, 0xffffff, 0.18) };
+    },
+  );
 }
 
 function frame(): Carver {
@@ -39,10 +63,10 @@ function frame(): Carver {
     a.tube(BENDS.map((at): Vec => [(outer + inner) / 2, at, soften(at) + 0.19]), 0.012, WARM, 4, LIT);
     for (const [at, out] of [[0, -1], [LAST, 1]] as const) a.box([SKIRT - 0.02, 0.5, 0.2], [(outer + inner) / 2, at + out * 0.12, soften(at) + 0.08], NAVY, 0.03);
   }
-  a.sheet([-width / 2, width / 2].map((x) => BENDS.map((at): Vec => [x, at, soften(at) - (at < 0.4 || at > LAST - 0.4 ? 0.12 : DEPTH)])), [0, LAST / 2, 8], () => ({ color: 0x8fa58c }));
+  panelBelow(a);
   for (const [at, turn] of [[0.28, 0], [LAST - 0.28, 1]] as const) {
     a.box([tread, 0.62, 0.02], [0, at, soften(at) - 0.004], blend(STEEL, 0, 0.25));
-    for (let i = 0; i < 13; i += 1) a.box([0.02, 0.1, 0.012], [((i + 0.5) / 13 - 0.5) * tread, at + (turn ? -0.36 : 0.36), soften(at) + 0.006], 0xe6c14a);
+    for (let i = 0; i < 13; i += 1) a.quad(0.024, 0.1, [((i + 0.5) / 13 - 0.5) * tread, at + (turn ? -0.36 : 0.36), soften(at) + 0.012], 0xe6c14a, { turn: [-Math.PI / 2, 0, 0] });
   }
   return a;
 }

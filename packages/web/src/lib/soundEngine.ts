@@ -5,7 +5,9 @@ import { pressRecord } from "./audio/pressRecord.ts";
 import { type Broadcast, Loudspeakers } from "./boombox/loudspeakers.ts";
 import { Instruments } from "./guitar/instruments.ts";
 import type { Signal } from "./guitar/phrase.ts";
+import { soundClaw } from "./arcade/clawSound.ts";
 import { ringShopBell } from "./shopBell.ts";
+import { snipHair } from "./world/snip.ts";
 import { type MakeNoise, makeNoise, type NoiseChannels, type NoiseName } from "./soundNoise.ts";
 import type { Material } from "./things/goodKinds.ts";
 import { TOUCHES } from "./things/touches.ts";
@@ -2467,6 +2469,14 @@ export class OfficeSoundEngine {
 
   hushInstrument(id: string): void {
     this.#instruments.hush(id);
+  }
+
+  playClaw(events: number, volume: number): void {
+    this.play((ctx, loudness) => soundClaw(ctx, events, loudness), volume);
+  }
+
+  playSnip(volume: number): void {
+    this.play(snipHair, volume);
   }
 
   play(ring: (ctx: BaseAudioContext, volume: number) => AudioNode, volume: number): void {
