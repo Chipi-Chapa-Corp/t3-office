@@ -18,6 +18,7 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
+import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import { CountThingSchema, FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
@@ -711,6 +712,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
+  WorkBenchSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -1004,6 +1006,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  BenchUpdatedSchema,
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,
@@ -1033,6 +1036,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     things: z.array(ThingStateSchema),
     runs: z.array(RunSchema),
     champions: ChampionsSchema,
+    benches: z.array(BenchSchema),
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,
     janitor: JanitorStateSchema.optional(),
