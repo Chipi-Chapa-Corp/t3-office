@@ -8,7 +8,8 @@ import type { Fixture } from "./kitBatch.ts";
 import { boundsOf, type Quad, toWorldSpot } from "./plan.ts";
 import { Projector } from "./projector.ts";
 import type { Shop } from "./shopPlan.ts";
-import type { RoomLamp, Spot } from "./shops.ts";
+import type { RoomLamp } from "./shopRooms.ts";
+import type { Spot } from "./shops.ts";
 
 const FRAMES_PER_SECOND = 12;
 const SEEN_WITHIN = 14;
@@ -18,7 +19,6 @@ const SCREEN_LAMP = { strength: 2.6, reach: 9, ahead: 0.7 } as const;
 
 export class Cinema implements Fixture {
   readonly root = new THREE.Group();
-  readonly #shop: Shop;
   readonly #hall: Quad;
   readonly #screen: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   readonly #screenLamp: Omit<RoomLamp, "color" | "strength">;
@@ -28,8 +28,7 @@ export class Cinema implements Fixture {
   #time = 0;
   #shown = -1;
 
-  constructor(shop: Shop) {
-    this.#shop = shop;
+  constructor(readonly shop: Shop) {
     this.#hall = boundsOf(shop, [-shop.halfWidth - 0.02, shop.halfWidth + 0.02], [shop.back - 0.02, 0]);
     const canvas = Object.assign(document.createElement("canvas"), FILM);
     this.#pen = canvas.getContext("2d")!;
@@ -45,10 +44,6 @@ export class Cinema implements Fixture {
     this.root.add(this.#screen, this.#projector.root);
   }
 
-  isIn(shop: Shop): boolean {
-    return shop === this.#shop;
-  }
-
   get houseLight(): number {
     return houseLightDuring(this.#time);
   }
@@ -60,7 +55,7 @@ export class Cinema implements Fixture {
   run(clock: number, { x, z }: Spot, isInside: boolean, sounds: OfficeSoundEngine): void {
     this.#time = showTime(clock);
     dimHall(this.#hall, this.houseLight);
-    this.root.visible = Math.hypot(this.#shop.x - x, this.#shop.z - z) < SEEN_WITHIN;
+    this.root.visible = Math.hypot(this.shop.x - x, this.shop.z - z) < SEEN_WITHIN;
     const distance = Math.hypot(this.#screenLamp.x - x, this.#screenLamp.z - z);
     this.#score.play(sounds, this.#time, Math.max(0, 1 - distance / HEARD_WITHIN) ** 1.5 * (isInside ? 1 : THROUGH_THE_WALL));
     if (!this.root.visible) return;
