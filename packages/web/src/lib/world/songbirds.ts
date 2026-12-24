@@ -16,6 +16,7 @@ const SCARED_WITHIN = 3.4;
 const SAFE_BEYOND = 9;
 const RAINS = 0.3;
 const FLIGHT = { shortest: 12, longest: 55, speed: 7.5, rise: 0.07, highest: 2.5 } as const;
+const DASH = { every: 7, reach: 9, speed: 2.6, hops: 5, hop: 0.05 } as const;
 const CHECK_EVERY = 0.25;
 const SEEN_WITHIN = 75;
 const OPENED = 0.35;
@@ -32,6 +33,7 @@ interface Bird {
   leavesAt: number;
   lasts: number;
   isFlying: boolean;
+  isDashing: boolean;
 }
 
 interface Company {
@@ -73,6 +75,8 @@ export class Songbirds {
   #seated: Seated | null = null;
   #time = 0;
   #checksAt = 0;
+  #dashesAt = 0;
+  #daring: Company | null = null;
 
   constructor(kit: Kit, planted: readonly Placement[], { centerX, centerZ }: Pick<Footprint, "centerX" | "centerZ">, canopies: readonly Canopy[]) {
     this.#roosts = canopies.map(roostUnder);
@@ -84,7 +88,7 @@ export class Songbirds {
       const perch = this.#perches[Math.floor(((i + 0.5) / FLOCKS) * this.#perches.length)]!;
       const birds = Array.from({ length: BIRDS_PER_FLOCK }, (_bird, k): Bird => {
         const at = seat(perch, k, new THREE.Vector3());
-        return { first: (i * BIRDS_PER_FLOCK + k) * PARTS, turn: k * GOLDEN + i, from: at.clone(), to: at, leavesAt: 0, lasts: 0, isFlying: false };
+        return { first: (i * BIRDS_PER_FLOCK + k) * PARTS, turn: k * GOLDEN + i, from: at.clone(), to: at, leavesAt: 0, lasts: 0, isFlying: false, isDashing: false };
       });
       return { birds, perch, isOpened: false };
     });
@@ -106,6 +110,7 @@ export class Songbirds {
         const refuges = rain > RAINS ? this.#roosts : this.#perches;
         if (isSettled && (!refuges.includes(company.perch) || walkers.some((walker) => distanceOnGround(walker, company.perch.foot) < SCARED_WITHIN))) this.#scatter(company, refuges, walkers);
       }
+      if (this.#time >= this.#dashesAt) this.#dash(focus, walkers);
     }
     if (!this.#seated) return;
     for (const company of this.#companies) {
@@ -117,6 +122,25 @@ export class Songbirds {
         else if (isChanged) this.#sit(this.#seated, bird, company);
       }
     }
+  }
+
+  #dash(focus: THREE.Vector3, walkers: readonly THREE.Vector3[]): void {
+    this.#dashesAt = this.#time + DASH.every;
+    const isWaiting = ({ perch, birds }: Company) => this.#roosts.includes(perch) && birds.every(({ isFlying }) => !isFlying);
+    const isCalm = ({ foot }: Crown) => walkers.every((walker) => distanceOnGround(walker, foot) >= SCARED_WITHIN);
+    const isBack = this.#daring !== null && isWaiting(this.#daring);
+    const away = (crown: Crown, from: THREE.Vector3) => distanceOnGround(crown.foot, from);
+    const nextTo = (home: Crown) => this.#roosts.filter((roost) => roost !== home && away(roost, home.foot) < DASH.reach && isCalm(roost)).sort((a, b) => away(a, home.foot) - away(b, home.foot))[0];
+    const company = isBack ? this.#daring! : this.#companies.filter((one) => isWaiting(one) && nextTo(one.perch)).sort((a, b) => away(a.perch, focus) - away(b.perch, focus))[0];
+    this.#daring = isBack || !company ? null : company;
+    if (!company) return;
+    const bird = company.birds[0]!;
+    bird.from.copy(bird.to);
+    seat(isBack ? company.perch : nextTo(company.perch)!, 0, bird.to);
+    if (bird.from.distanceTo(bird.to) < FLAT) return;
+    bird.leavesAt = this.#time;
+    bird.lasts = bird.from.distanceTo(bird.to) / DASH.speed;
+    [bird.isFlying, bird.isDashing] = [true, true];
   }
 
   #scatter(company: Company, refuges: readonly Crown[], walkers: readonly THREE.Vector3[]): void {
@@ -137,7 +161,7 @@ export class Songbirds {
       seat(refuge, k, bird.to);
       bird.leavesAt = this.#time + k * 0.09;
       bird.lasts = bird.from.distanceTo(bird.to) / (FLIGHT.speed * (1 + k * 0.06));
-      bird.isFlying = true;
+      [bird.isFlying, bird.isDashing] = [true, false];
     }
   }
 
@@ -146,9 +170,9 @@ export class Songbirds {
     if (t < 0) return;
     if (t >= 1) return this.#sit({ kit, own }, bird, company);
     const length = bird.from.distanceTo(bird.to);
-    const height = Math.min(FLIGHT.highest, length * FLIGHT.rise);
+    const height = bird.isDashing ? 0 : Math.min(FLIGHT.highest, length * FLIGHT.rise);
     spot.lerpVectors(bird.from, bird.to, t);
-    spot.y += Math.sin(Math.PI * t) * height;
+    spot.y += bird.isDashing ? Math.abs(Math.sin(Math.PI * t * Math.ceil(length * DASH.hops))) * DASH.hop : Math.sin(Math.PI * t) * height;
     camera.getWorldDirection(ahead);
     sight.subVectors(spot, camera.position);
     if (ahead.dot(sight) < 0 || sight.length() > SEEN_WITHIN) return;
@@ -157,6 +181,7 @@ export class Songbirds {
     body.compose(spot, heading.setFromEuler(turn), size);
     kit.setVisible(own + bird.first, true);
     kit.pose(own + bird.first, body);
+    if (bird.isDashing) return;
     const beat = Math.sin((this.#time - bird.leavesAt) * FLAPS + bird.turn) * 0.95 + 0.15;
     for (const [i, side] of ([1, -1] as const).entries()) {
       limb.makeTranslation(side * 0.035, 0.11, 0.01);

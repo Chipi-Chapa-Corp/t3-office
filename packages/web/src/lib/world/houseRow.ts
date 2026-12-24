@@ -2,7 +2,7 @@ import type { Address, Building, HouseStyle } from "./plan.ts";
 
 export const HOUSE_DEPTH = 6.6;
 const BACKDROP_DEPTH = 9;
-export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING", "CAR RENTAL", "PETS"] as const;
+export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING", "CAR RENTAL", "POTTERY", "PETS"] as const;
 export const FILM_TITLE = "MOON CAT";
 export const CENTRE_NAME = "THE LANTERN";
 export const MARKET_NAME = "MARKET HALL";
@@ -36,7 +36,7 @@ const BACKDROPS: readonly Shell[] = [
 ];
 
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
-const HALL_SIZES = { BOWLING: { w: 10, d: 26 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
+const HALL_SIZES = { BOWLING: { w: 10, d: 26 }, POTTERY: { w: 8.4, d: 9.6 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
 type LargeTrade = keyof typeof HALL_SIZES;
 const HALLS_IN_HOUSES: ReadonlySet<Trade> = new Set(["PETS"]);
 export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
