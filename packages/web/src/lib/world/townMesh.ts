@@ -6,7 +6,7 @@ import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
-import { type PackedMasonry, type PackedOutline, REACHES, UNPACK_WALL } from "./quadStore.ts";
+import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
 import { windUniforms } from "./wind.ts";
 
 const SIGN_HEIGHT = 64;
@@ -93,7 +93,7 @@ function wrapFacades({ wall, style, plan, index, shown, ...outline }: PackedMaso
   const { center, radius } = geometry.boundingSphere!;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     const gap = mesh.localToWorld(eye.copy(center)).distanceTo(camera.position) - radius * MASONRY_UNIT;
-    geometry.setDrawRange(0, shown[gap < REACHES[2] ? 0 : gap < REACHES[1] ? 1 : 2]);
+    geometry.setDrawRange(0, shown[gap < CLOSE_REACH ? 0 : gap < MIDWAY_REACH ? 1 : 2]);
   };
   return mesh;
 }

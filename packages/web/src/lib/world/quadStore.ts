@@ -9,15 +9,15 @@ export interface PackedOutline {
   readonly radius: number;
 }
 
-export const REACHES = [Infinity, 62, 31] as const;
+export const MIDWAY_REACH = 62;
+export const CLOSE_REACH = 31;
 export type Reach = 0 | 1 | 2;
-export type Shown = readonly [always: number, midway: number, close: number];
 
 export interface PackedMasonry extends PackedOutline {
   readonly wall: Uint16Array<ArrayBuffer>;
   readonly style: Uint8Array<ArrayBuffer>;
   readonly plan: Uint16Array<ArrayBuffer>;
-  readonly shown: Shown;
+  readonly shown: readonly [close: number, midway: number, far: number];
 }
 
 const [SMALL, TINY] = [0.1, 0.05];
