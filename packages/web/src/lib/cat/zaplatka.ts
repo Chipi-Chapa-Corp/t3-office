@@ -118,6 +118,13 @@ export class Zaplatka {
     return Math.atan2(ahead.x, ahead.z);
   }
 
+  appear(moment: Moment): void {
+    this.root.visible = this.#hasBody;
+    this.#shade.visible = true;
+    this.#lie(moment);
+    this.isUnderWay = false;
+  }
+
   get fur(): Fur {
     return this.#fur;
   }

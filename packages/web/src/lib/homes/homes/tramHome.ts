@@ -5,7 +5,7 @@ import { type Fitting, STILL } from "../fittings/fitting.ts";
 import { beside } from "../fittings/household.ts";
 import { hiss, ringOf, tone } from "../fittings/rings.ts";
 import { everyBeat, Glide, switchBy, whenRung } from "../fittings/switches.ts";
-import { DESTINATIONS, ROUTES } from "../props/tramDriver.ts";
+import { DESTINATIONS, ROUTES } from "../props/sizes.ts";
 import type { Railway } from "../railway.ts";
 import { isStanding, NOTCHES, type Order, readOrder, travelledAt, writeOrder } from "./lineFour.ts";
 
@@ -58,7 +58,7 @@ export function lineFour(line: Railway, stop: number, { stool, crank, gong }: Ca
     ...STILL,
     pieces: [stool, map],
     moving: { ...Object.fromEntries(depot.map((parked, i) => [`parked${i}`, parked])), car: onTheRail(0, colorOf(0)), trailer: onTheRail(-COUPLED, colorOf(0)), crank: turned(0), light: onTheMap(0), cord: { asset: "tram_gong_cord", at: gong, turn: Math.PI } },
-    seats: { tram_stool: [pose([0, 0.56, 0])] },
+    seats: { tram_stool: [pose([0, 0.57, -0.03], Math.PI)] },
     keys: {
       tram_stool: [
         { code: "KeyW", label: "W", verb: "Faster" },

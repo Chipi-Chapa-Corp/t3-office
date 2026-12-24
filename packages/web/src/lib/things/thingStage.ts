@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Lamp } from "../world/beam.ts";
-import { KitBatch, UNCUT } from "../world/kitBatch.ts";
+import { type KitBatch, UNCUT } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
@@ -15,7 +15,8 @@ import { otherEndOf } from "./kinds/tugRope.ts";
 import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
-import { Stockroom, type Unknown } from "./stockroom.ts";
+import { KitMix } from "./kitMix.ts";
+import { type Section, Stockroom, type Unknown } from "./stockroom.ts";
 import { Surface } from "./surface.ts";
 import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
@@ -154,11 +155,11 @@ export class ThingStage {
   #racked: readonly ThingHome[] = [];
   readonly #shining = new Map<string, number>();
   #areas: ThingAreas | null = null;
-  #nets = new Nets([]);
+  #nets: Pick<Nets, "catch"> = new Nets([]);
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   readonly goods: Stockroom;
-  #moved: KitBatch | null = null;
+  #moved: KitMix | null = null;
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
   #sunk: readonly FoundThing[] = [];
@@ -239,7 +240,9 @@ export class ThingStage {
     });
   }
 
-  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Nets): void {
+  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Pick<Nets, "catch">): void {
+    const kept = new Set(homes.map(({ id }) => id));
+    for (const id of this.#shelves.keys()) if (!kept.has(id)) this.#shelves.delete(id);
     this.#homes = homes;
     this.#ropeIds = homes.flatMap(({ id }) => {
       const other = otherEndOf(id);
@@ -280,8 +283,18 @@ export class ThingStage {
     this.#drawn = null;
   }
 
-  stock(section: "office" | "town", shelves: Shelves): void {
+  stock(section: Section, shelves: Shelves): void {
     this.goods.stock(section, shelves);
+    this.#drawn = null;
+  }
+
+  clearOut(section: Section, shelves: Shelves): void {
+    this.goods.clearOut(section, shelves);
+    this.#drawn = null;
+  }
+
+  openPack(pack: string, kit: Kit): void {
+    this.goods.open(pack, kit);
     this.#drawn = null;
   }
 
@@ -411,14 +424,14 @@ export class ThingStage {
       settled.push({ ...found, first, place: matrixOf(spot), motion });
       lie(motion);
     }
-    this.goods.seek(kit, [...this.#unknown()]);
+    this.goods.seek([...this.#unknown()]);
     this.#resting = resting;
     this.#sunk = sunk;
     this.#flying = flying;
     this.#carried = carried;
     this.#settled = settled;
     this.#colliders = new ColliderField([...[...resting, ...landed].flatMap(({ colliders }) => colliders), ...this.goods.bodies]);
-    if (kit) this.#draw(kit, placements);
+    this.#draw(placements);
     for (const { spec, first } of carried) spec.pieces(AT_REST).forEach((_, i) => this.#moved?.shine(first + i, UNCUT));
     for (const { spec, first, place, motion } of settled) this.#pose(spec, first, place, motion);
     this.animate();
@@ -548,12 +561,12 @@ export class ThingStage {
     return origin && moveSpot(spot, origin, 1);
   }
 
-  #draw(kit: Kit, placements: readonly Placement[]): void {
+  #draw(placements: readonly Placement[]): void {
     this.#moved?.dispose();
     this.root.clear();
     this.root.add(this.goods.root);
-    this.#moved = placements.length > 0 ? new KitBatch(kit, placements, "street") : null;
-    if (this.#moved) this.root.add(this.#moved.root);
+    this.#moved = new KitMix(this.goods.kitOf, placements, "street");
+    this.root.add(this.#moved.root);
     this.root.updateMatrixWorld(true);
   }
 }

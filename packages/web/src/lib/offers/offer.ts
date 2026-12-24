@@ -3,6 +3,7 @@ import type * as THREE from "three";
 import type { OfficeScene3DProps } from "../../components/OfficeScene3D.tsx";
 import type { Zaplatka } from "../cat/zaplatka.ts";
 import type { ElsewhereGate } from "../elsewhere/gate.ts";
+import type { MailCorner } from "../mail/mailCorner.ts";
 import type { Motors } from "../motoring/motors.ts";
 import type { PageBoards } from "../pages/pageBoards.ts";
 import type { HandsWorld, ThingHint } from "../things/thingHands.ts";
@@ -68,6 +69,7 @@ export interface Surroundings {
   readonly viewpoint: Viewpoint;
   readonly zaplatka: Zaplatka;
   readonly whiteboards: Whiteboards;
+  readonly mailCorner: MailCorner | null;
   readonly pageBoards: PageBoards;
   readonly elsewhere: ElsewhereGate;
 }
