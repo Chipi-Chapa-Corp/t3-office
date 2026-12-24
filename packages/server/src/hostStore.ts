@@ -39,6 +39,7 @@ const PersistedStateSchema = z.object({
   furniture: z.array(PlacedFurnitureSchema).optional(),
   archivedRooms: z.array(ArchivedRoomTemplateSchema).optional(),
   roomSlots: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  cubicleSeats: z.record(z.string(), z.array(z.string())).optional(),
 });
 
 export type PersistedDirectHost = z.infer<typeof PersistedHostSchema>;
@@ -54,6 +55,7 @@ export interface PersistedOfficeData {
   readonly furniture: PlacedFurniture[];
   readonly archivedRooms: ArchivedRoomTemplate[];
   readonly roomSlots: Record<string, number>;
+  readonly cubicleSeats: Record<string, string[]>;
 }
 
 const EMPTY_STATE: PersistedOfficeData = {
@@ -64,6 +66,7 @@ const EMPTY_STATE: PersistedOfficeData = {
   furniture: [],
   archivedRooms: [],
   roomSlots: {},
+  cubicleSeats: {},
 };
 
 function parseStateFile(filePath: string): PersistedOfficeData | null {
@@ -79,6 +82,7 @@ function parseStateFile(filePath: string): PersistedOfficeData | null {
       furniture: parsed.data.furniture ?? [],
       archivedRooms: parsed.data.archivedRooms ?? [],
       roomSlots: parsed.data.roomSlots ?? {},
+      cubicleSeats: parsed.data.cubicleSeats ?? {},
     };
   } catch {
     return null;
