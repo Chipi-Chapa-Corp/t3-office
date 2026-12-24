@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import type { T3HostSummary, T3Message, T3ThreadStatus } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
-import type { TurnRecord, UtteranceDecision } from "./callRecorder.ts";
+import type { UtteranceDecision } from "./callRecorder.ts";
 import { VakhterSession } from "./vakhterSession.ts";
 
 const SILENCE_END_MS = 400;
@@ -30,7 +30,7 @@ export interface SentCommand {
   readonly at: number;
 }
 
-function loudPcm16(durationMs: number): Uint8Array {
+export function loudPcm16(durationMs: number): Uint8Array {
   const samples = new Int16Array(16 * durationMs);
   samples.forEach((_, index) => {
     samples[index] = Math.round(Math.sin(index / 6) * 12_000);
@@ -38,7 +38,7 @@ function loudPcm16(durationMs: number): Uint8Array {
   return new Uint8Array(samples.buffer);
 }
 
-function summaryOf(owner: string): T3HostSummary {
+export function summaryOf(owner: string, more: Partial<T3HostSummary> = {}): T3HostSummary {
   return {
     id: `host-${owner}`,
     name: `${owner} laptop`,
@@ -53,7 +53,25 @@ function summaryOf(owner: string): T3HostSummary {
     providers: [],
     threadsCount: 0,
     lastError: null,
+    ...more,
   };
+}
+
+export function makeMessage(id: string, text: string, role: "user" | "assistant" = "assistant"): T3Message {
+  return {
+    id,
+    role,
+    author: role,
+    text,
+    createdAt: new Date().toISOString(),
+    attachments: [],
+    toolName: null,
+    status: "completed",
+  };
+}
+
+export function hear(session: VakhterSession, speakerId: string, speakerName: string, startedAt: number, pcm16 = loudPcm16(400)): void {
+  session.enqueueUtterance({ speakerId, speakerName, pcm16, startedAt, speechEndedAt: Date.now() });
 }
 
 export function simulateCall(owner: string, turns: readonly (readonly AgentStep[])[]) {
@@ -64,23 +82,13 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
   const played: { readonly text: string; readonly at: number }[] = [];
   const chimes: { readonly kind: string; readonly at: number }[] = [];
   const outcomes: UtteranceDecision[] = [];
-  const turnRecords: Omit<TurnRecord, "at">[] = [];
   const pendingTurns = [...turns];
   const phrases: SpokenPhrase[] = [];
   let threadStatus: T3ThreadStatus = "idle";
   let stopPlayback: () => void = () => undefined;
 
   const addMessage = (role: "user" | "assistant", text: string) => {
-    messages.push({
-      id: `m${messages.length}`,
-      role,
-      author: role,
-      text,
-      createdAt: new Date().toISOString(),
-      attachments: [],
-      toolName: null,
-      status: "completed",
-    });
+    messages.push(makeMessage(`m${messages.length}`, text, role));
   };
   const runTurn = async () => {
     threadStatus = "running";
@@ -145,7 +153,7 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
     },
     recorder: {
       recordUtterance: (_audio, decision) => outcomes.push(decision),
-      recordTurn: (turn) => turnRecords.push(turn),
+      recordTurn: () => undefined,
     },
   });
   session.attachChannel({
@@ -176,8 +184,6 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
     played,
     chimes,
     outcomes,
-    turnRecords,
-    elapsed,
     finishTurn(): void {
       addMessage("assistant", "Готово.");
       threadStatus = "completed";
