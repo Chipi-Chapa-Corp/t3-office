@@ -1,7 +1,7 @@
 import { getOfficeFootprint } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { createMap } from "../../physics/testing/officeMap.ts";
-import { Floors, GROUND_FLOOR, type Standing } from "../floors.ts";
+import { Floors, GROUND_FLOOR, type Foothold } from "../floors.ts";
 import { BLOCK_Y } from "../levels.ts";
 import { planPlace } from "../place.ts";
 import { overlaps, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
@@ -25,8 +25,8 @@ function planAll() {
 
 function doorsReached({ building, plan }: { readonly building: Parameters<typeof floorHouse>[0]; readonly plan: HousePlan }): readonly string[] {
   const floors = new Floors([floorHouse(building, plan)], () => BLOCK_Y);
-  const start: Standing = { ...toWorldSpot(building, plan.stair.entry.x, 1.4), floor: GROUND_FLOOR };
-  const keyOf = (at: Standing) => {
+  const start: Foothold = { ...toWorldSpot(building, plan.stair.entry.x, 1.4), floor: GROUND_FLOOR };
+  const keyOf = (at: Foothold) => {
     const { across, out } = toLocalSpot(building, at.x, at.z);
     return `${Math.round(across / STRIDE)}:${Math.round(out / STRIDE)}:${Math.round(floors.riseOf(at, 0))}`;
   };
@@ -58,8 +58,10 @@ describe("the plan of a house", () => {
   it("covers a good part of the town, of every way to live", () => {
     expect(all.length).toBeGreaterThan(40);
     expect(new Set(all.map(({ building }) => building.style)).size).toBeGreaterThan(4);
-    const terrace = all.find(({ building }) => building.seed === 95094);
-    console.log(JSON.stringify(terrace, null, 1));
+    const t0 = performance.now(); planAll(); const t1 = performance.now();
+    console.log("ALLMS", t1 - t0, all.length);
+    for (const { building: { x, z, rotY, w, d, floors, seed, style, sign, roof }, plan } of all) console.log("HOUSE", style, seed, sign, roof, floors, [x, z, rotY, w, d].map((v) => v.toFixed(2)).join(" "), plan.stair.from, plan.flats.map(({ id, bays, windows }) => `${id}:${windows.length}w${bays.length}b`).join(","));
+    console.log("PLAN", JSON.stringify(all.find(({ building }) => building.seed === 95094)?.plan));
   });
 
   it("keeps rooms and stairwell apart and inside the outer walls", () => {
