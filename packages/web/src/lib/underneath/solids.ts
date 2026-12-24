@@ -1,6 +1,5 @@
 import type { SolidShape } from "@t3-office/protocol";
 import type { Carver } from "../world/carver.ts";
-import type { Recipes } from "../venues/venue.ts";
 
 type Stated<Name extends string> = Readonly<Partial<Record<Name, readonly SolidShape[]>>>;
 
@@ -11,7 +10,7 @@ export const pillar = (round: number, top: number): SolidShape => ({ x: 0, z: 0,
 
 export const airy = <Name extends string>(...names: readonly Name[]): Stated<Name> => Object.fromEntries(names.map((name) => [name, NOTHING])) as unknown as Stated<Name>;
 
-export function stating<const Models extends Recipes>(models: Models, stated: Stated<Extract<keyof Models, string>>): Models {
+export function stating<const Models extends Readonly<Record<string, () => Carver>>>(models: Models, stated: Stated<Extract<keyof Models, string>>): Models {
   return Object.fromEntries(Object.entries(models).map(([name, make]) => {
     const solids = stated[name as Extract<keyof Models, string>];
     return [name, solids ? (): Carver => make().standAs(solids) : make];
