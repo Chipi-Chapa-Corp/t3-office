@@ -255,6 +255,38 @@ function resolveMatchHostId(slots: readonly TableSlot[], fallbackId: string): st
   return firstHuman ? firstHuman.id : fallbackId;
 }
 
+function useIncomingMatchEvents(
+  { matchEvents, furnitureId, kind, myId, matchIdRef }: {
+    readonly matchEvents: readonly MiniGameMatchEvent[] | undefined;
+    readonly furnitureId: string;
+    readonly kind: ActiveMiniGame["kind"];
+    readonly myId: string | null | undefined;
+    readonly matchIdRef?: { readonly current: number };
+  },
+  onEvent: (ev: MiniGameMatchEvent, type: string, senderId: string) => void,
+): void {
+  const lastEventIdRef = useRef<number>(
+    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
+  );
+  const onEventRef = useRef(onEvent);
+  onEventRef.current = onEvent;
+
+  useEffect(() => {
+    if (!matchEvents) return;
+    for (const ev of matchEvents) {
+      if (ev.id <= lastEventIdRef.current) continue;
+      lastEventIdRef.current = ev.id;
+      if (ev.furnitureId !== furnitureId || ev.kind !== kind) continue;
+      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
+      if (senderId === myId || ev.actorId === myId) continue;
+      const matchId = readNumber(ev.payload, "matchId");
+      if (matchIdRef && matchId !== null && Math.trunc(matchId) !== matchIdRef.current) continue;
+      const type = readString(ev.payload, "type");
+      if (type) onEventRef.current(ev, type, senderId);
+    }
+  }, [furnitureId, kind, matchEvents, matchIdRef, myId]);
+}
+
 interface TableMatchState {
   readonly myId: string;
   readonly slots: readonly TableSlot[];
@@ -325,9 +357,6 @@ function useTableMatch(params: {
   const matchIdRef = useRef<number>(matchId);
   const hostActorIdRef = useRef<string>(hostActorId);
   const revRef = useRef(0);
-  const lastEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const sendRef = useRef(onSendMatchEvent);
   const getSubGameRef = useRef(getSubGame);
@@ -357,6 +386,22 @@ function useTableMatch(params: {
     setPhase(next);
   }, []);
 
+  const sendTableState = useCallback(
+    (type: "table_snapshot" | "spectate_sync" | "slot_sync", progress: Record<string, unknown>) => {
+      sendRef.current?.(furnitureId, kind, {
+        type,
+        senderId: myId,
+        phase: phaseRef.current,
+        matchId: matchIdRef.current,
+        hostActorId: hostActorIdRef.current,
+        slots: slotsRef.current,
+        ...progress,
+        subGame: getSubGameRef.current?.(),
+      });
+    },
+    [furnitureId, kind, myId],
+  );
+
   useEffect(() => {
     const empty = createEmptySlots(seatCount);
     slotsRef.current = empty;
@@ -378,83 +423,30 @@ function useTableMatch(params: {
 
     return () => {
       if (phaseRef.current === "playing") {
-        const snapshot = getLiveSnapshotRef.current?.() ?? {};
-        const sub = getSubGameRef.current?.();
-        const syncPayload: Record<string, unknown> = {
-          type: "table_snapshot",
-          senderId: myId,
-          phase: "playing",
-          matchId: matchIdRef.current,
-          hostActorId: hostActorIdRef.current,
-          slots: slotsRef.current,
-          state: snapshot,
-        };
-        if (sub !== undefined) {
-          syncPayload.subGame = sub;
-        }
-        sendRef.current?.(furnitureId, kind, syncPayload);
+        sendTableState("table_snapshot", { state: getLiveSnapshotRef.current?.() ?? {} });
       }
     };
-  }, [furnitureId, kind, myId, playerName, seatCount]);
+  }, [furnitureId, kind, myId, playerName, seatCount, sendTableState]);
 
   useEffect(() => {
     if (phase !== "playing") return;
     const syncToServer = () => {
       if (phaseRef.current !== "playing") return;
-      const snapshot = getLiveSnapshotRef.current?.() ?? {};
-      const sub = getSubGameRef.current?.();
-      const syncPayload: Record<string, unknown> = {
-        type: "table_snapshot",
-        senderId: myId,
-        phase: "playing",
-        matchId: matchIdRef.current,
-        hostActorId: hostActorIdRef.current,
-        slots: slotsRef.current,
-        state: snapshot,
-      };
-      if (sub !== undefined) {
-        syncPayload.subGame = sub;
-      }
-      sendRef.current?.(furnitureId, kind, syncPayload);
+      sendTableState("table_snapshot", { state: getLiveSnapshotRef.current?.() ?? {} });
     };
     syncToServer();
     const timer = window.setInterval(syncToServer, 2000);
     return () => window.clearInterval(timer);
-  }, [furnitureId, kind, myId, phase]);
+  }, [phase, sendTableState]);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-
-    for (const ev of matchEvents) {
-      if (ev.id <= lastEventIdRef.current) continue;
-      lastEventIdRef.current = ev.id;
-      if (ev.furnitureId !== furnitureId || ev.kind !== kind) continue;
-
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === myId || (selfId && ev.actorId === selfId)) continue;
-
-      const type = readString(ev.payload, "type");
-      if (!type) continue;
-
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId, kind, myId },
+    (ev, type, senderId) => {
       if (type === "spectate_request") {
-        const sub = getSubGameRef.current?.();
         if (phaseRef.current === "playing") {
           if (hostActorIdRef.current === myId) {
             onSpectatorJoinedRef.current?.();
-            const snapshot = getLiveSnapshotRef.current?.() ?? {};
-            const syncPayload: Record<string, unknown> = {
-              type: "spectate_sync",
-              senderId: myId,
-              phase: "playing",
-              matchId: matchIdRef.current,
-              hostActorId: myId,
-              slots: slotsRef.current,
-              state: snapshot,
-            };
-            if (sub !== undefined) {
-              syncPayload.subGame = sub;
-            }
-            sendRef.current?.(furnitureId, kind, syncPayload);
+            sendTableState("spectate_sync", { state: getLiveSnapshotRef.current?.() ?? {} });
           }
         } else {
           const firstHuman = slotsRef.current.find((s) => s.kind === "human");
@@ -463,29 +455,17 @@ function useTableMatch(params: {
             (firstHuman !== undefined && firstHuman.id === myId) ||
             (firstHuman === undefined && hasAnyFilled && revRef.current > 0);
           if (shouldReply) {
-            const syncPayload: Record<string, unknown> = {
-              type: "slot_sync",
-              senderId: myId,
-              phase: phaseRef.current,
-              matchId: matchIdRef.current,
-              hostActorId: hostActorIdRef.current,
-              slots: slotsRef.current,
-              rev: revRef.current,
-            };
-            if (sub !== undefined) {
-              syncPayload.subGame = sub;
-            }
-            sendRef.current?.(furnitureId, kind, syncPayload);
+            sendTableState("slot_sync", { rev: revRef.current });
           }
         }
-        continue;
+        return;
       }
 
       if (type === "slot_sync") {
-        if (phaseRef.current !== "lobby") continue;
+        if (phaseRef.current !== "lobby") return;
         const incomingRev = readNumber(ev.payload, "rev") ?? 0;
         const parsed = parseSlots(ev.payload.slots, seatCount);
-        if (!parsed) continue;
+        if (!parsed) return;
         if (revRef.current === 0 || incomingRev >= revRef.current) {
           revRef.current = Math.max(revRef.current, Math.trunc(incomingRev));
           commitSlots(parsed);
@@ -494,16 +474,16 @@ function useTableMatch(params: {
             onSyncSubGameRef.current?.(sub);
           }
         }
-        continue;
+        return;
       }
 
       if (type === "slot_action") {
-        if (phaseRef.current !== "lobby") continue;
+        if (phaseRef.current !== "lobby") return;
         const action = readString(ev.payload, "action");
         const seatIndex = readNumber(ev.payload, "seatIndex");
-        if (!action || seatIndex === null) continue;
+        if (!action || seatIndex === null) return;
         const idx = Math.trunc(seatIndex);
-        if (idx < 0 || idx >= seatCount) continue;
+        if (idx < 0 || idx >= seatCount) return;
         const incomingRev = readNumber(ev.payload, "rev");
         if (incomingRev !== null) {
           revRef.current = Math.max(revRef.current, Math.trunc(incomingRev));
@@ -511,17 +491,17 @@ function useTableMatch(params: {
 
         const cur = slotsRef.current.slice();
         const target = cur[idx];
-        if (!target) continue;
+        if (!target) return;
 
         if (action === "take") {
           const actorId = readString(ev.payload, "actorId") ?? senderId;
           const actorName = readString(ev.payload, "actorName") ?? ev.actorName;
-          if (!actorId) continue;
+          if (!actorId) return;
           const canTake =
             target.kind === "empty" ||
             (target.kind === "human" && target.id === actorId) ||
             (target.kind === "human" && actorId.localeCompare(target.id) < 0);
-          if (!canTake) continue;
+          if (!canTake) return;
           for (let i = 0; i < cur.length; i += 1) {
             const s = cur[i];
             if (s && s.kind === "human" && s.id === actorId) {
@@ -556,14 +536,14 @@ function useTableMatch(params: {
             commitSlots(cur);
           }
         }
-        continue;
+        return;
       }
 
       if (type === "match_start") {
         const parsed = parseSlots(ev.payload.slots, seatCount);
         const nextMatchId = readNumber(ev.payload, "matchId");
         const nextHost = readString(ev.payload, "hostActorId");
-        if (!parsed || nextMatchId === null) continue;
+        if (!parsed || nextMatchId === null) return;
         const sub = readString(ev.payload, "subGame");
         if (sub !== null) {
           onSyncSubGameRef.current?.(sub);
@@ -577,7 +557,7 @@ function useTableMatch(params: {
         commitSlots(parsed);
         commitPhase("playing");
         onMatchStartRef.current?.(parsed, resolvedMatchId);
-        continue;
+        return;
       }
 
       if (type === "match_lobby") {
@@ -591,7 +571,7 @@ function useTableMatch(params: {
         }
         commitPhase("lobby");
         onReturnToLobbyRef.current?.();
-        continue;
+        return;
       }
 
       if (type === "spectate_sync") {
@@ -599,9 +579,9 @@ function useTableMatch(params: {
         const incomingMatchId = readNumber(ev.payload, "matchId");
         const incomingHost = readString(ev.payload, "hostActorId");
         const stateObj = readRecord(ev.payload, "state");
-        if (!parsed || incomingMatchId === null) continue;
+        if (!parsed || incomingMatchId === null) return;
         const resolvedMatchId = Math.trunc(incomingMatchId);
-        if (phaseRef.current === "playing" && resolvedMatchId === matchIdRef.current) continue;
+        if (phaseRef.current === "playing" && resolvedMatchId === matchIdRef.current) return;
         const sub = readString(ev.payload, "subGame");
         if (sub !== null) {
           onSyncSubGameRef.current?.(sub);
@@ -617,8 +597,8 @@ function useTableMatch(params: {
           onApplyLiveSnapshotRef.current?.(stateObj, parsed, resolvedMatchId);
         }
       }
-    }
-  }, [commitPhase, commitSlots, furnitureId, kind, matchEvents, myId, seatCount, selfId]);
+    },
+  );
 
   const applyLocalSlotChange = useCallback(
     (
@@ -1537,9 +1517,6 @@ function BlitzChessGame(props: MiniGameQTEProps) {
   const capturesRef = useRef({ w: 0, b: 0 });
   const finishedRef = useRef(false);
   const botTimerRef = useRef<number | null>(null);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const resetBoard = useCallback(() => {
     if (botTimerRef.current !== null) {
@@ -1719,28 +1696,21 @@ function BlitzChessGame(props: MiniGameQTEProps) {
     [concludeMatch, game.furnitureId, onSendMatchEvent, pushCallout, soundEngine, table.myId],
   );
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "chess_table") continue;
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId || (selfId && ev.actorId === selfId)) continue;
-      if (readString(ev.payload, "type") !== "chess_move") continue;
-      const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: "chess_table", myId: table.myId, matchIdRef },
+    (ev, type) => {
+      if (type !== "chess_move") return;
       const from = readNumber(ev.payload, "from");
       const to = readNumber(ev.payload, "to");
-      if (from === null || to === null) continue;
+      if (from === null || to === null) return;
       const fi = Math.trunc(from);
       const ti = Math.trunc(to);
-      if (fi < 0 || fi >= 36 || ti < 0 || ti >= 36) continue;
+      if (fi < 0 || fi >= 36 || ti < 0 || ti >= 36) return;
       const piece = boardRef.current[fi];
-      if (!piece || piece.color !== turnRef.current) continue;
+      if (!piece || piece.color !== turnRef.current) return;
       commitMove(fi, ti, false);
-    }
-  }, [commitMove, game.furnitureId, matchEvents, selfId, table.myId]);
+    },
+  );
 
   useEffect(() => {
     if (table.phase !== "playing" || !table.isMatchHost || finishedRef.current) return;
@@ -2021,9 +1991,6 @@ function PingPongGame(props: MiniGameQTEProps) {
   const lastPaddleSentXRef = useRef(0.5);
   const lastPaddleVelXRef = useRef(0);
   const lastSpectateBroadcastRef = useRef(0);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const physRef = useRef(createRallyState());
 
@@ -2368,25 +2335,16 @@ function PingPongGame(props: MiniGameQTEProps) {
     });
   }, [game.furnitureId, selfId, subscribeRealtimeMatchEvent, table.myId]);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "ping_pong") continue;
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId || (selfId && ev.actorId === selfId)) continue;
-      const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
-
-      const type = readString(ev.payload, "type");
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: "ping_pong", myId: table.myId, matchIdRef },
+    (ev, type) => {
       if (type === "pp_return" && !isSpectatorRef.current) {
         const x = readNumber(ev.payload, "x");
         const vx = readNumber(ev.payload, "vx");
         const speed = readNumber(ev.payload, "speed");
         const spin = readNumber(ev.payload, "spin") ?? 0;
         const isSmash = readBoolean(ev.payload, "isSmash") ?? false;
-        if (x === null || vx === null || speed === null) continue;
+        if (x === null || vx === null || speed === null) return;
         const p = physRef.current;
         const latencySec = clamp((Date.now() - ev.timestamp) / 1000, 0, 0.14);
         const startX = clamp(1 - x, 0.06, 0.94);
@@ -2418,8 +2376,8 @@ function PingPongGame(props: MiniGameQTEProps) {
           applyPoint(Math.trunc(scorerSlot), false);
         }
       }
-    }
-  }, [applyPoint, game.furnitureId, matchEvents, selfId, soundEngine, table.myId]);
+    },
+  );
 
   useEffect(() => {
     if (!canControl) {
@@ -2959,9 +2917,6 @@ function SynthJamGame(props: MiniGameQTEProps) {
   const rivalScoreRef = useRef(0);
   const laneTimersRef = useRef<Array<number | null>>([null, null, null, null]);
   const oledTimerRef = useRef<number | null>(null);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const simRef = useRef(createSynthRun());
 
@@ -3007,22 +2962,18 @@ function SynthJamGame(props: MiniGameQTEProps) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "synth_station") continue;
-      if (selfId && ev.actorId === selfId) continue;
-      if (readString(ev.payload, "type") === "synth_score") {
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: "synth_station", myId: selfId },
+    (ev, type) => {
+      if (type === "synth_score") {
         const nextRival = readNumber(ev.payload, "score");
         if (nextRival !== null) {
           rivalScoreRef.current = Math.trunc(nextRival);
           setRivalScore(rivalScoreRef.current);
         }
       }
-    }
-  }, [game.furnitureId, matchEvents, selfId]);
+    },
+  );
 
   const flashLane = useCallback((lane: number) => {
     setActiveLanes((prev) => prev.map((v, idx) => (idx === lane ? true : v)));
@@ -3505,9 +3456,6 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
   const rivalScoreRef = useRef(0);
   const keysRef = useRef({ left: false, right: false, fire: false });
   const fireFlashTimerRef = useRef<number | null>(null);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const simRef = useRef(createArcadeRun());
 
@@ -3553,22 +3501,18 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "arcade") continue;
-      if (selfId && ev.actorId === selfId) continue;
-      if (readString(ev.payload, "type") === "arcade_score") {
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: "arcade", myId: selfId },
+    (ev, type) => {
+      if (type === "arcade_score") {
         const nextRival = readNumber(ev.payload, "score");
         if (nextRival !== null) {
           rivalScoreRef.current = Math.trunc(nextRival);
           setRivalScore(rivalScoreRef.current);
         }
       }
-    }
-  }, [game.furnitureId, matchEvents, selfId]);
+    },
+  );
 
   const fireLaser = useCallback(() => {
     if (finishedRef.current) return;
@@ -4492,9 +4436,6 @@ function PartyDuelBoard(props: PartyBoardProps) {
   const myReactedRoundRef = useRef(0);
   const reactionsMapRef = useRef<Map<number, DuelReaction>>(new Map());
   const winsRef = useRef<[number, number, number]>([0, 0, 0]);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const conclude = useCallback(
     (finalWins: readonly [number, number, number], winnerSeat: number) => {
@@ -4788,18 +4729,9 @@ function PartyDuelBoard(props: PartyBoardProps) {
     return () => clearTimers();
   }, [clearCallout, clearTimers, schedule, table.isMatchHost, table.isSpectator, table.matchId, table.phase]);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== furnitureId || ev.kind !== kind) continue;
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId) continue;
-      const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
-
-      const type = readString(ev.payload, "type");
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId, kind, myId: table.myId, matchIdRef },
+    (ev, type) => {
       if (type === "duel_round" && !isHostRef.current) {
         const evRound = readNumber(ev.payload, "round");
         const offsetMs = readNumber(ev.payload, "fireAtOffsetMs");
@@ -4816,11 +4748,11 @@ function PartyDuelBoard(props: PartyBoardProps) {
         const seatIndex = readNumber(ev.payload, "seatIndex");
         const ms = readNumber(ev.payload, "ms");
         const falseStart = readBoolean(ev.payload, "falseStart");
-        if (evRound === null || seatIndex === null || ms === null || falseStart === null) continue;
-        if (Math.trunc(evRound) !== roundRef.current) continue;
+        if (evRound === null || seatIndex === null || ms === null || falseStart === null) return;
+        if (Math.trunc(evRound) !== roundRef.current) return;
         const si = Math.trunc(seatIndex);
-        if (si < 0 || si > 2) continue;
-        if (mySeatRef.current !== null && si === mySeatRef.current) continue;
+        if (si < 0 || si > 2) return;
+        if (mySeatRef.current !== null && si === mySeatRef.current) return;
         recordReaction({
           seatIndex: si,
           name: slotsRef.current[si]?.name || `Seat ${si + 1}`,
@@ -4834,8 +4766,8 @@ function PartyDuelBoard(props: PartyBoardProps) {
           applyRoundResult(Math.trunc(winnerSeat), evWins, false);
         }
       }
-    }
-  }, [applyRoundResult, furnitureId, kind, matchEvents, recordReaction, startRound, table.myId]);
+    },
+  );
 
   const handlePlungerStrike = useCallback(() => {
     if (tablePhaseRef.current !== "playing" || isSpectatorRef.current || finishedRef.current) return;
@@ -5138,9 +5070,6 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const patternRef = useRef<readonly number[]>([]);
   const scoresRef = useRef<[number, number, number]>([0, 0, 0]);
   const progressRef = useRef(NO_PROGRESS);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const conclude = useCallback(
     (finalScores: readonly [number, number, number], winnerSeat: number) => {
@@ -5458,18 +5387,9 @@ function PartyMemoryBoard(props: PartyBoardProps) {
     };
   }, [clearCallout, clearFlash, clearShowingTimers, clearTimers, schedule, table.isMatchHost, table.isSpectator, table.matchId, table.phase]);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== furnitureId || ev.kind !== kind) continue;
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId) continue;
-      const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
-
-      const type = readString(ev.payload, "type");
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId, kind, myId: table.myId, matchIdRef },
+    (ev, type) => {
       if (type === "memory_round" && !isHostRef.current) {
         const round = readNumber(ev.payload, "round");
         const pat = readNumberArray(ev.payload, "pattern");
@@ -5487,11 +5407,11 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         const step = readNumber(ev.payload, "step");
         const done = readBoolean(ev.payload, "done");
         const fault = readBoolean(ev.payload, "fault");
-        if (round === null || seatIndex === null || step === null || done === null || fault === null) continue;
-        if (Math.trunc(round) !== roundRef.current) continue;
+        if (round === null || seatIndex === null || step === null || done === null || fault === null) return;
+        if (Math.trunc(round) !== roundRef.current) return;
         const si = Math.trunc(seatIndex);
-        if (si < 0 || si > 2) continue;
-        if (mySeatRef.current !== null && si === mySeatRef.current) continue;
+        if (si < 0 || si > 2) return;
+        if (mySeatRef.current !== null && si === mySeatRef.current) return;
         updateSeatProgress(si, { step: Math.trunc(step), done, fault });
       } else if (type === "memory_result" && !isHostRef.current) {
         const winnerSeat = readNumber(ev.payload, "winnerSeat");
@@ -5500,8 +5420,8 @@ function PartyMemoryBoard(props: PartyBoardProps) {
           finishRound(Math.trunc(winnerSeat), sc, false);
         }
       }
-    }
-  }, [finishRound, furnitureId, kind, matchEvents, startRound, table.myId, updateSeatProgress]);
+    },
+  );
 
   const handleTileClick = useCallback(
     (tile: number) => {
@@ -5776,25 +5696,18 @@ function PartyTableHub(props: MiniGameQTEProps) {
     },
   });
 
-  const lastSelectEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
-
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastSelectEventIdRef.current) continue;
-      lastSelectEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== partyKind) continue;
-      if (readString(ev.payload, "type") === "party_select") {
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: partyKind, myId: null },
+    (ev, type) => {
+      if (type === "party_select") {
         const nextSub = readString(ev.payload, "subGame");
         if (nextSub && isPartySubGame(nextSub)) {
           subGameRef.current = nextSub;
           setSubGame(nextSub);
         }
       }
-    }
-  }, [game.furnitureId, matchEvents, partyKind]);
+    },
+  );
 
   const selectSubGame = (next: PartySubGame) => {
     if (next === subGame || table.phase !== "lobby") return;
