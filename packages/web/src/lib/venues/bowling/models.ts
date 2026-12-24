@@ -1,8 +1,10 @@
 import type { Answer } from "../../world/register.ts";
 import { LANE_MODELS } from "./laneModels.ts";
+import { LOUNGE_MODELS } from "./loungeModels.ts";
 import { ROOM_MODELS } from "./roomModels.ts";
+import { SIGN_MODELS } from "./signModels.ts";
 
-export const MODELS = { ...LANE_MODELS, ...ROOM_MODELS };
+export const MODELS = { ...LANE_MODELS, ...ROOM_MODELS, ...LOUNGE_MODELS, ...SIGN_MODELS };
 
 export const ANSWERS = {
   lane: "built in",
@@ -32,6 +34,7 @@ export const ANSWERS = {
   pennants: "out of reach",
   league_photo: "built in",
   champion_photo: "built in",
+  neon_disc: "built in",
   neon_pin: "built in",
   neon_star: "built in",
 } satisfies Readonly<Record<keyof typeof MODELS, Answer>>;
