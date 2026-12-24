@@ -12,7 +12,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
     "check-server:test": "node packages/checks/src/test.ts --name server packages --except packages/web --except packages/perf --except packages/checks --workers 8",
-    "check-server:replay": "node packages/checks/src/command.ts --name replay vitest run packages/checks",
+    "check-server:replay": "node packages/checks/src/command.ts --name replay --reads packages/checks --reads vitest.config.ts --reads pnpm-lock.yaml vitest run packages/checks",
     "check-town:test": "node packages/checks/src/test.ts --name town packages/web/src/lib/world packages/web/src/lib/physics --pool threads",
     "check-frontend:types": "pnpm --filter @t3-office/web --filter @t3-office/perf --filter @t3-office/checks typecheck",
     "check-frontend:test": "node packages/checks/src/test.ts --name frontend packages/web --except packages/web/src/lib/world --except packages/web/src/lib/physics --pool threads",
