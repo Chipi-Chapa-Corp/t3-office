@@ -1,0 +1,108 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { type CityPlan, planCity } from "./cityPlan.ts";
+import { UNPAINTED } from "./plan.ts";
+import { PERIOD } from "./streets/timetable.ts";
+import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
+import { Traffic } from "./traffic.ts";
+
+const FRAME = {
+  centerX: 20,
+  centerZ: 14,
+  halfW: 24,
+  halfD: 18,
+  skatepark: { x0: -50.5, x1: -23.3, z0: 2, z1: 26 },
+  walkable: { x0: -55.7, x1: 70.5, z0: -30.5, z1: 58.5 },
+  hallZ: 14,
+};
+const NOON = 1_800_000_000;
+const HARDEST_BRAKING = 8.5;
+const EMERGENCY_BRAKING = 11;
+const BRAKES_FOR_PERSON_WITHIN = 14;
+const RUNS = 13.6;
+
+type Person = ReturnType<typeof person>;
+type Crowd = (time: number) => readonly Person[];
+const person = (x: number, z: number) => ({ x, z, yaw: 0, speed: 0, halfLength: 0.3 });
+const nobody: Crowd = () => [];
+const thereAndBack = (time: number, seconds: number, reach: number) => Math.max(-reach, Math.min(reach, (Math.abs((time % (seconds * 2)) - seconds) - seconds / 2) * RUNS));
+
+describe("cars drive like cars", { timeout: 120_000 }, () => {
+  let plan: CityPlan;
+  let routes: TrafficPlan;
+  let rehearse: Rehearse;
+  beforeAll(() => {
+    plan = planCity(FRAME, UNPAINTED);
+    routes = planTraffic(plan.streets);
+    const log = rehearseTraffic(plan.streets);
+    rehearse = (_, deliver) => deliver(log);
+  });
+
+  const open = () => new Traffic(plan, routes, rehearse);
+  const show = (traffic: Traffic, time: number, people: readonly Person[]) => traffic.step(NOON + time, { x: 0, z: 0 }, { people, vehicles: [], things: [] });
+
+  const watch = (traffic: Traffic, from: number, seconds: number, framesPerSecond: number, crowd: Crowd) => {
+    const last = new Map<object, { x: number; z: number; speed: number }>();
+    const most = { backwards: 0, astray: 0, braking: 0, emergency: 0 };
+    const dt = 1 / framesPerSecond;
+    for (let frame = 0; frame < seconds * framesPerSecond; frame += 1) {
+      const time = from + frame * dt;
+      const people = crowd(time);
+      show(traffic, time, people);
+      const here = new Set<object>(traffic.cars);
+      for (const car of last.keys()) if (!here.has(car)) last.delete(car);
+      for (const car of traffic.cars) {
+        const { x, z, yaw, speed } = car;
+        const before = last.get(car);
+        last.set(car, { x, z, speed });
+        if (!before) continue;
+        const [dx, dz] = [x - before.x, z - before.z];
+        most.backwards = Math.max(most.backwards, -(dx * Math.sin(yaw) + dz * Math.cos(yaw)));
+        most.astray = Math.max(most.astray, Math.hypot(dx, dz) - Math.max(speed, before.speed) * dt);
+        const isStartled = people.some((someone) => Math.hypot(someone.x - x, someone.z - z) < BRAKES_FOR_PERSON_WITHIN);
+        const kind = isStartled ? "emergency" : "braking";
+        if (speed > 0.2) most[kind] = Math.max(most[kind], (before.speed - speed) / dt);
+      }
+    }
+    return most;
+  };
+  const expectSteady = ({ backwards, astray, braking, emergency }: ReturnType<typeof watch>) => {
+    expect(backwards).toBeLessThan(0.0005);
+    expect(astray).toBeLessThan(0.03);
+    expect(braking).toBeLessThan(HARDEST_BRAKING);
+    expect(emergency).toBeLessThan(EMERGENCY_BRAKING + 0.01);
+  };
+  const onTheStreets: Crowd = (time) => {
+    const lane = plan.streets.lanes[0]!;
+    return [
+      ...(time % 40 < 12 ? [person(lane.fixed + 0.3, FRAME.hallZ)] : []),
+      person(lane.fixed + 1.4 + thereAndBack(time, 5, 6), FRAME.hallZ - 25),
+      ...plan.streets.crossings.slice(0, 6).map(({ stripes: { x0, x1, z0, z1 }, walk }, i) => {
+        const along = thereAndBack(time + i * 3, 4 + i, 5);
+        return walk === "x" ? person((x0 + x1) / 2 + along, (z0 + z1) / 2) : person((x0 + x1) / 2, (z0 + z1) / 2 + along);
+      }),
+    ];
+  };
+
+  it.each([[60, "nobody near", nobody], [60, "people running across", onTheStreets], [144, "people running across", onTheStreets]] as const)("at %i frames a second with %s", (framesPerSecond, _, crowd) => {
+    expectSteady(watch(open(), 0, framesPerSecond === 60 ? PERIOD : 60, framesPerSecond, crowd));
+  });
+
+  it("also a car that was held up for so long that its next trip should have begun", () => {
+    const lane = plan.streets.lanes[0]!;
+    const stubborn = person(lane.fixed, FRAME.hallZ);
+    expectSteady(watch(open(), 0, PERIOD * 2.2, 30, (time) => (time < PERIOD * 1.2 ? [stubborn] : [])));
+  });
+
+  it("stands where it stands for everybody else from the first frame, when somebody comes back while a person holds up the street", () => {
+    const stubborn = person(plan.streets.lanes[0]!.fixed, FRAME.hallZ);
+    const [here, away] = [open(), open()];
+    show(away, 0, []);
+    const [walksOn, comesBack] = [60, 105];
+    for (let frame = 0; frame <= comesBack * 30; frame += 1) show(here, frame / 30, frame >= walksOn * 30 ? [stubborn] : []);
+    show(away, comesBack, [stubborn]);
+    expect(away.cars.length).toBeGreaterThan(15);
+    expect(away.cars.length).toBe(here.cars.length);
+    here.cars.forEach(({ x, z }, i) => expect(Math.hypot(x - away.cars[i]!.x, z - away.cars[i]!.z)).toBeLessThan(0.3));
+    expectSteady(watch(away, comesBack + 1 / 60, 20, 60, () => [stubborn]));
+  });
+});
