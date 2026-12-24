@@ -183,7 +183,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   mirror: "use",
   mirror_ball: "out of reach",
   mirror_station: "owes use",
-  moped: "owes use",
   neon_tube: "out of reach",
   neon_tube_off: "out of reach",
   office_sign: "built in",
