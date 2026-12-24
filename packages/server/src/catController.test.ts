@@ -153,8 +153,8 @@ describe("the day of the cat", () => {
     expect(cat.getNews().petters).toEqual([]);
   });
 
-  it("is carried by one person, and lands beside them when put down, when they sit down or when she has had enough", () => {
-    for (const ending of ["put down", "sat down", "enough"] as const) {
+  it("is carried by one person, and lands beside them when put down, when they sit down or go out, or when she has had enough", () => {
+    for (const ending of ["put down", "sat down", "walked out", "enough"] as const) {
       const { cat, plans, live, stand, now } = office(lounge());
       while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
       const { x, y } = cat.getNews().plan.spot;
@@ -171,6 +171,7 @@ describe("the day of the cat", () => {
       expect(cat.getNews().carrierId).toBe("ann");
       if (ending === "put down") cat.carry("ann", false);
       else if (ending === "sat down") stand(bob);
+      else if (ending === "walked out") stand({ ...there, y: hall.y + hall.h + 6 }, bob);
       live(ending === "enough" ? 40_000 : 1_000);
       const landed = plans.find(({ from }) => from.doing === "held")!;
       expect(cat.getNews().carrierId).toBe(null);
@@ -181,12 +182,12 @@ describe("the day of the cat", () => {
 
   it("is not reached through a wall", () => {
     const { cat, plans, live, stand, now } = office([{ ...placed("sofa", "sofa", 0.5), y: hall.y + 12 }]);
-    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
-    const { x } = cat.getPlan().spot;
+    while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+    const { x } = cat.getNews().plan.spot;
     for (const [id, y] of [["behind", hall.y - 3], ["before", hall.y + 30]] as const) {
       stand({ id, x, y });
       cat.pet(id, true);
-      expect(cat.getPetters()).toEqual(id === "before" ? [id] : []);
+      expect(cat.getNews().petters).toEqual(id === "before" ? [id] : []);
     }
   });
 

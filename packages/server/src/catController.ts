@@ -16,8 +16,8 @@ import {
   isCatInReach,
   findNearestWalkablePoint,
   findOfficePath,
-  getOfficeFootprint,
 } from "@t3-office/protocol";
+import { isPointInOffice } from "./layout.ts";
 
 const TICK_MS = 100;
 const CAT_RADIUS = 7;
@@ -145,7 +145,7 @@ export class CatController {
   #findInReach(id: string): Walker | null {
     const { getWalkers, now } = this.#options;
     if (this.#carrier || catStage(this.#plan, now()).kind !== "resting") return null;
-    return getWalkers().find((walker) => walker.id === id && isCatInReach(this.#plan, walker)) ?? null;
+    return getWalkers().find((walker) => walker.id === id && isCatInReach(this.#plan, walker, this.#options.getLayout())) ?? null;
   }
 
   #changePetters(petters: readonly string[]): void {
@@ -165,9 +165,7 @@ export class CatController {
   #rideAlong(carrier: Walker): void {
     const { getWalkers, getLayout, now } = this.#options;
     const person = getWalkers().find(({ id }) => id === carrier.id);
-    const { width, depth, centerX, centerZ } = getOfficeFootprint(getLayout());
-    const isIndoors = person && Math.abs(person.x * WORLD_SCALE - centerX) < width / 2 && Math.abs(person.y * WORLD_SCALE - centerZ) < depth / 2;
-    if (!isIndoors || now() >= this.#restsUntil) return this.#leaveArms(carrier);
+    if (!person || !isPointInOffice(getLayout(), person.x, person.y) || now() >= this.#restsUntil) return this.#leaveArms(carrier);
     this.#carrier = person;
   }
 

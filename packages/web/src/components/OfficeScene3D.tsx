@@ -1155,7 +1155,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const findCat = (): ThingHint | null => {
     const [{ selfId }, pos, zaplatka] = [propsRef.current, localPosRef.current, zaplatkaRef.current];
     const rig = selfId && playerRigsRef.current.get(selfId);
-    return rig && pos && !pos.sittingOnId && zaplatka ? zaplatka.hint(selfId, pos, rig.vehicleKind ? 1 : rig.freeSides.length) : null;
+    return rig && pos && !pos.sittingOnId && zaplatka ? zaplatka.hint(selfId, pos, propsRef.current.layout, rig.vehicleKind ? 1 : rig.freeSides.length) : null;
   };
   const pressCat = (key: "E" | "Q"): boolean => {
     if (!findCat()?.keys.some(([shown]) => shown === key)) return false;

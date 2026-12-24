@@ -1,4 +1,4 @@
-import { type CatNews, catStage, isCatInReach } from "@t3-office/protocol";
+import { type CatNews, type OfficeLayout, catStage, isCatInReach } from "@t3-office/protocol";
 import * as THREE from "three";
 import { publicAssetUrl } from "../appUrl.ts";
 import type { Crowd } from "../people/crowd.ts";
@@ -115,13 +115,13 @@ export class Zaplatka {
     return this.#news?.carrierId === id;
   }
 
-  hint(id: string, { x, y, angle }: { readonly x: number; readonly y: number; readonly angle: number }, freeHands: number): ThingHint | null {
+  hint(id: string, { x, y, angle }: { readonly x: number; readonly y: number; readonly angle: number }, layout: OfficeLayout, freeHands: number): ThingHint | null {
     if (!this.#news) return null;
     const { plan, carrierId } = this.#news;
     const { position } = this.root;
     const hint = (...keys: ThingHint["keys"]): ThingHint => ({ at: [position.x, position.y + HINT_HEIGHT, position.z], keys });
     if (carrierId) return carrierId === id ? hint(["Q", "Put her down"]) : null;
-    if (this.isUnderWay || freeHands === 0 || !isCatInReach(plan, { x, y })) return null;
+    if (this.isUnderWay || freeHands === 0 || !isCatInReach(plan, { x, y }, layout)) return null;
     const isPetting = this.isPettedBy(id);
     if (!isPetting && Math.cos(Math.atan2(plan.spot.x - x, plan.spot.y - y) - angle) < FACED) return null;
     return hint(["E", isPetting ? "Let her be" : "Pet Zaplatka"], ...(freeHands === 2 ? [["Q", "Pick her up"] as const] : []));
