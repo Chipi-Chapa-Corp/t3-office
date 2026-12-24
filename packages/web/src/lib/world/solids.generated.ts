@@ -521,6 +521,13 @@ export const WORLD_SOLIDS = {
     { x: -0.863, z: -0.062, halfW: 0.012, halfD: 0.263, round: 0, bottom: 1.275, top: 1.325 },
     { x: 0.863, z: -0.062, halfW: 0.012, halfD: 0.263, round: 0, bottom: 1.275, top: 1.325 },
   ],
+  cellar_railing: [
+    { x: 1.9, z: -0.425, halfW: 0.325, halfD: 0.2, round: 0, bottom: 0, top: 1.001 },
+    { x: 1.45, z: -3.038, halfW: 0.05, halfD: 2.963, round: 0, bottom: 0, top: 1.001 },
+    { x: 1.3, z: -0.738, halfW: 0.05, halfD: 0.412, round: 0, bottom: 0, top: 1.001 },
+    { x: 0.763, z: -5.95, halfW: 0.738, halfD: 0.05, round: 0, bottom: 0, top: 1.001 },
+    { x: 1.425, z: -5.825, halfW: 0.15, halfD: 0.025, round: 0, bottom: 0, top: 1.001 },
+  ],
   cellar_sofa: [
     { x: 0, z: 0, halfW: 1.05, halfD: 0.425, round: 0, bottom: 0, top: 0.495 },
     { x: 0.313, z: 0.462, halfW: 0.138, halfD: 0.038, round: 0, bottom: 0, top: 0.495 },
@@ -530,11 +537,6 @@ export const WORLD_SOLIDS = {
     { x: -0.9, z: 0.125, halfW: 0.1, halfD: 0.25, round: 0, bottom: 0, top: 0.825 },
   ],
   cellar_steps: [
-    { x: 1.9, z: -0.425, halfW: 0.325, halfD: 0.2, round: 0, bottom: 0, top: 1.001 },
-    { x: 1.45, z: -3.038, halfW: 0.05, halfD: 2.963, round: 0, bottom: 0, top: 1.001 },
-    { x: 1.3, z: -0.738, halfW: 0.05, halfD: 0.412, round: 0, bottom: 0, top: 1.001 },
-    { x: 0.763, z: -5.95, halfW: 0.738, halfD: 0.05, round: 0, bottom: 0, top: 1.001 },
-    { x: 1.425, z: -5.825, halfW: 0.15, halfD: 0.025, round: 0, bottom: 0, top: 1.001 },
   ],
   chain_fence: [
     { x: 0, z: 0, halfW: 1.55, halfD: 0.05, round: 0, bottom: 0, top: 2.481 },

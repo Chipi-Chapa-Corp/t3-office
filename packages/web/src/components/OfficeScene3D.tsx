@@ -3630,11 +3630,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       startBackgroundFurniturePreload();
       if (atmosphere.isSoftwareGpu) return;
       await worldStage.openSky();
-      for (const drawable of renderGraph.allToCompile()) {
-        if (shaderGate.isOpenFor(drawable)) continue;
+      while (true) {
         await new Promise(requestAnimationFrame);
         if (unmounted) return;
-        await shaderGate.request([drawable]);
+        const next = renderGraph.allToCompile().find((drawable) => !shaderGate.isOpenFor(drawable));
+        if (!next) return;
+        await shaderGate.request([next]);
       }
     };
     const worldSwatches = createWorldSwatches();

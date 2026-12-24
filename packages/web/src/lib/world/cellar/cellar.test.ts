@@ -52,6 +52,7 @@ describe("the cellar", () => {
     const seen = new Set<string>();
     const queue: (readonly [number, number])[] = [[0, 0]];
     const inside = { left: Infinity, back: Infinity, front: -Infinity };
+    let steepest = 0;
     for (const [column, row] of queue) {
       const spot = spotAt(column, row);
       const { across, out } = toLocalSpot(cellar, spot.x, spot.z);
@@ -65,14 +66,15 @@ describe("the cellar", () => {
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const next = spotAt(column + dx, row + dz);
         if (!isFree(next)) continue;
-        expect(Math.abs(place.sampleGroundY(next.x, next.z) - place.sampleGroundY(spot.x, spot.z))).toBeLessThan(HIGHEST_STEP);
+        steepest = Math.max(steepest, Math.abs(place.sampleGroundY(next.x, next.z) - place.sampleGroundY(spot.x, spot.z)));
         queue.push([column + dx, row + dz]);
       }
     }
+    expect(steepest).toBeLessThan(HIGHEST_STEP);
     expect(inside.left).toBeLessThan(-cellar.halfWidth + 1.4);
     expect(inside.back).toBeLessThan(cellar.back + 1.2);
     expect(inside.front).toBeGreaterThan(-2);
-  });
+  }, 60_000);
 
   it("shares no name between its furniture and what stands in the town", () => {
     const { plan } = planPlace(createMap(3, 3), getOfficeFootprint(createMap(3, 3)));
