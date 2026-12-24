@@ -1,4 +1,4 @@
-import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture, placeSolids, type SolidCatalog, WORLD_SCALE } from "@t3-office/protocol";
 import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { KEEPER_GIRTH } from "./keeper.ts";
@@ -29,14 +29,14 @@ function isSolidProp(asset: string): asset is SolidProp {
   return asset in WORLD_SOLIDS;
 }
 
-export function collideProps(placements: readonly Placement[]): Collider[] {
+export function collideProps(placements: readonly Placement[], solids: SolidCatalog<string> = WORLD_SOLIDS): Collider[] {
   return placeSolids(
     placements.flatMap(({ asset, x, y, z, rotY, scale }) => {
-      if (!isSolidProp(asset)) return [];
+      if (!(asset in solids)) return [];
       const [sx, sy, sz] = typeof scale === "number" ? [scale, scale, scale] : scale;
       return [{ model: asset, x, y, z, rotY, sx, sy, sz }];
     }),
-    WORLD_SOLIDS,
+    solids,
   );
 }
 

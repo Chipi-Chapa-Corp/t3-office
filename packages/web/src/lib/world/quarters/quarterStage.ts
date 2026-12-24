@@ -4,12 +4,13 @@ import type { ThingStage } from "../../things/thingStage.ts";
 import { FountainJets } from "../fountainJets.ts";
 import { type Fixture, KitBatch } from "../kitBatch.ts";
 import { KIT_UNIT } from "../kitFormat.ts";
-import type { Kit } from "../kitMesh.ts";
+import { Kit } from "../kitMesh.ts";
 import type { Placement } from "../plan.ts";
 import { laySurface } from "../surfaces.ts";
 import { wrapTown } from "../townMesh.ts";
 import type { Ward } from "../ward.ts";
 import type { Quarter, StandingQuarter } from "./quarter.ts";
+import type { QuarterBlueprint } from "./quarterBlueprint.ts";
 
 const SEEN_FROM_AFAR = 3;
 
@@ -60,11 +61,24 @@ function isTall(kit: Kit, { asset, scale }: Placement): boolean {
   return max.y * KIT_UNIT * (typeof scale === "number" ? scale : scale[1]) > SEEN_FROM_AFAR;
 }
 
-function* raiseWalls(kit: Kit, { blueprint: { ground, walls }, ward }: StandingQuarter): Generator<Fixture, void> {
+function standOwn({ kit: packed, placements }: QuarterBlueprint["own"]): Fixture {
+  const kit = new Kit(packed);
+  const batch = new KitBatch(kit, placements, "street");
+  return {
+    root: batch.root,
+    dispose() {
+      batch.dispose();
+      kit.geometry.dispose();
+    },
+  };
+}
+
+function* raiseWalls(kit: Kit, { blueprint: { ground, walls, own }, ward }: StandingQuarter): Generator<Fixture, void> {
   const surface = laySurface(ground);
   yield { root: surface, dispose: () => surface.geometry.dispose() };
   for (const block of walls) yield wrapTown([block]);
   yield new KitBatch(kit, [...walls.flatMap(({ outdoors }) => outdoors), ...ward.placements.filter((placement) => isTall(kit, placement))], "street");
+  yield standOwn(own);
 }
 
 function* furnish(kit: Kit, ward: Ward, things: ThingStage): Generator<Fixture, void> {

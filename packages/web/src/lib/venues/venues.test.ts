@@ -100,7 +100,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
     const shop = shopOf(trade);
     const { pieces, seats, keeper } = venue.furnish(roomOf(shop));
-    const walls = place.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
+    const walls = place.town.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
     const own = collidePieces(shop, pieces, solids);
     const reached = findReachable(shop, [...walls, ...own]);
     const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
