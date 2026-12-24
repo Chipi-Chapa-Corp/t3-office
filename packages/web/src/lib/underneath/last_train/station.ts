@@ -108,7 +108,7 @@ function coachSide(a: Carver): void {
   panel(PANEL.long, PANEL.high);
   for (let i = 0; i < 8; i += 1) panel(PITCH - OPENING, [PANEL.low[1], PANEL.high[0]], (i - 3.5) * PITCH);
   for (const [z, thick] of [[0.82, 0.045], [0.02, 0.018], [0.68, 0.018], [1.79, 0.018], [2.05, 0.03]] as const) a.box([PANEL.long, 0.018, thick], [0, -SKIN - 0.004, z], LINE, 0.005);
-  for (let i = 0; i < 48; i += 1) for (const z of [-0.18, 0.75]) a.lathe([[0.01, 0], [0.006, 0.005], [0, 0.0065]], [(i - 23.5) * 0.216, -SKIN, z], BODY, 5, { turn: [UP, 0, 0], isOpen: true, smooth: 90 });
+  for (let i = 0; i < 40; i += 1) for (const z of [-0.18, 0.75]) a.lathe([[0.011, 0], [0, 0.007]], [(i - 19.5) * 0.26, -SKIN, z], BODY, 5, { turn: [UP, 0, 0], isOpen: true, smooth: 90 });
   for (const x of [-2.84, 2.84]) {
     a.box([0.74, 0.012, 0.42], [x, -SKIN - 0.004, 0.34], BODY_DARK, 0.006);
     for (let i = 0; i < 6; i += 1) a.box([0.66, 0.045, 0.01], [x, -SKIN - 0.014, 0.18 + i * 0.062], BODY, 0, { turn: [0.75, 0, 0] });
