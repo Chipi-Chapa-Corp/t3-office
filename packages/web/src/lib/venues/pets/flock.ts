@@ -17,8 +17,10 @@ const SCATTERS = 2;
 const SHOULDER = { up: 1.55, out: 0.21 } as const;
 const SIZE = 1.3;
 const SINGS_EVERY = 13;
+const SPREAD: Vec = [1, 1, 1];
+const TUCKED: Vec = [0.001, 0.001, 0.001];
 
-export const ON_THE_WING: Record<string, Piece> = troupe("bird", FEATHERS.map((tint) => ({ body: { asset: "budgie", tint }, head: { asset: "budgie_head" }, left: { asset: "budgie_left", tint }, right: { asset: "budgie_right", tint } })));
+export const ON_THE_WING: Record<string, Piece> = troupe("bird", FEATHERS.map((tint) => ({ body: { asset: "budgie", tint }, head: { asset: "budgie_head" }, folded: { asset: "budgie_folded", tint }, left: { asset: "budgie_left", tint }, right: { asset: "budgie_right", tint } })));
 
 function perchOn(guest: Guest, [x, up, z]: Vec, nth: number): Vec {
   if (nth === 0) return [x, up + 0.13, z];
@@ -74,8 +76,9 @@ export class Flock {
     const look: Vec = isAsleep ? [0.2, 2.5, 0] : [peck, Math.sin(Math.floor(clock * 1.6 + i * 0.7) * 3.1) * 0.7 * fold, 0];
     perform(this.#room, `bird_${i}`, "bird", { at, heading, pitch: flap * 0.5, size: SIZE }, {
       head: { turn: look },
-      left: { turn: [fold * 1.25, fold * -1.32, -beat] },
-      right: { turn: [fold * 1.25, fold * 1.32, beat] },
+      folded: { size: flap > 0 ? TUCKED : SPREAD },
+      left: { turn: [0, 0, -beat], size: flap > 0 ? SPREAD : TUCKED },
+      right: { turn: [0, 0, beat], size: flap > 0 ? SPREAD : TUCKED },
     });
   }
 }

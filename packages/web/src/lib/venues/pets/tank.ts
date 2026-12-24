@@ -1,6 +1,6 @@
 import { Carver } from "../../world/carver.ts";
-import { blend } from "../../world/sculptor.ts";
-import { any, BRASS, LEAVES, LIT, OAK, SIDES, UP } from "../../world/shopJoinery.ts";
+import { blend, type Vec } from "../../world/sculptor.ts";
+import { along, any, BRASS, LEAVES, LIT, OAK, SIDES, UP } from "../../world/shopJoinery.ts";
 import type { Pane, Piece, Recipes } from "../venue.ts";
 import { chanceOf } from "./clockwork.ts";
 import { RING } from "./sizes.ts";
@@ -71,26 +71,45 @@ export const TANK = {
   },
   coral: () => {
     const a = new Carver(4306, 0.2);
-    for (let i = 0; i < 7; i += 1) {
-      const [turn, lean, tall] = [(i / 7) * FULL, 0.05 + a.random() * 0.1, 0.16 + a.random() * 0.24];
-      const tip = [Math.sin(turn) * (lean + 0.06), Math.cos(turn) * (lean + 0.06), tall] as const;
-      a.tube([[0, 0, 0], [Math.sin(turn) * lean, Math.cos(turn) * lean, tall * 0.5], tip], 0.017, 0xffffff, 6, { smooth: 80, paint: true });
-      a.ball(0.026, tip, 0xffffff, 1, { paint: true });
+    a.ball(0.075, [0, 0, 0.005], 0xa8978c, 2, { stretch: [1.2, 1, 0.45], rough: 0.16 });
+    for (let i = 0; i < 5; i += 1) {
+      const [turn, lean, tall] = [(i / 5) * FULL + a.random() * 0.5, 0.05 + a.random() * 0.05, 0.2 + a.random() * 0.2];
+      const on = (share: number, up: number, twist = 0): Vec => [Math.sin(turn + twist) * lean * share, Math.cos(turn + twist) * lean * share, tall * up];
+      const twigs: Vec[][] = [[on(0.2, 0), on(1, 0.45), on(1.9, 1)], [on(0.8, 0.35), on(1.7, 0.5, 0.8), on(2.1, 0.78, 0.9)], [on(1.1, 0.5), on(1.3, 0.72, -1.2), on(1.7, 0.94, -1)]];
+      for (const [nth, path] of twigs.entries()) {
+        a.tube(path, 0.015 - nth * 0.002, 0xffffff, 7, { smooth: 80, paint: true });
+        a.ball(0.0185 - nth * 0.002, path[2]!, 0xfff4e2, 1);
+      }
     }
     return a;
   },
   castle: () => {
     const a = new Carver(4307, 0.3);
-    const stone = 0xc9b7d8;
-    a.box([0.34, 0.2, 0.2], [0, 0, 0.1], stone, 0.01);
-    a.box([0.1, 0.03, 0.13], [0, -0.095, 0.065], 0x3a3550, 0.02);
+    const [stone, dark, tile] = [0xc9b7d8, 0x3a3550, 0xd9784e];
+    const block = () => blend(stone, a.random() > 0.5 ? 0xffffff : 0x8f7fa8, 0.25);
+    a.box([0.36, 0.18, 0.22], [0, 0, 0.11], stone, 0.012);
+    for (let i = 0; i < 8; i += 1) a.box([0.052, 0.012, 0.028], [(i % 4) * 0.085 - 0.135 + (Math.floor(i / 4) % 2) * 0.03, -0.09, 0.045 + Math.floor(i / 4) * 0.066], block());
+    const bend = Array.from({ length: 9 }, (_, i): readonly [number, number] => [Math.cos((i / 8) * Math.PI) * 0.045, 0.085 + Math.sin((i / 8) * Math.PI) * 0.045]);
+    a.at([0, -0.094, 0], [UP, 0, 0], () => a.plate([[-0.045, 0], [0.045, 0], ...bend], 0.012, [0, 0, 0], dark));
+    for (const [i, [x, up]] of bend.entries()) a.box([0.024, 0.03, 0.022], [x * 1.25, -0.1, 0.085 + (up - 0.085) * 1.25], block(), 0, { turn: [0, UP - (i / 8) * Math.PI, 0] });
+    for (const x of [-0.026, 0, 0.026]) a.tube([[x, -0.109, 0.002], [x, -0.109, 0.122 - Math.abs(x) * 0.5]], 0.003, BRASS, 4);
     for (const [x, tall] of [[-0.19, 0.42], [0.19, 0.34]] as const) {
-      a.cylinder(0.075, tall, [x, 0, 0], stone, 0.006, 12);
-      a.cylinder(0.09, 0.04, [x, 0, tall - 0.03], blend(stone, 0xffffff, 0.3), 0.005, 12);
-      a.lathe([[0.095, 0], [0.05, 0.09], [0, 0.19]], [x, 0, tall + 0.01], 0xd9784e, 12);
-      a.cylinder(0.02, 0.02, [x, -0.07, tall * 0.62], 0xffe08a, 0, 8, { turn: [UP, 0, 0], glow: true });
+      a.lathe([[0.086, 0], [0.074, 0.05], [0.07, tall - 0.06], [0.086, tall - 0.03], [0.086, tall + 0.005], [0.06, tall + 0.005]], [x, 0, 0], stone, 18, { smooth: 40 });
+      for (let i = 0; i < 6; i += 1) {
+        const turn = i * 2.4;
+        a.box([0.034, 0.01, 0.022], [x + Math.sin(turn) * 0.071, -Math.cos(turn) * 0.071, 0.06 + i * ((tall - 0.14) / 5)], block(), 0, { turn: [0, 0, turn] });
+      }
+      along(8, FULL, (turn) => a.box([0.03, 0.018, 0.03], [x + Math.sin(turn) * 0.078, -Math.cos(turn) * 0.078, tall + 0.018], stone, 0, { turn: [0, 0, turn] }));
+      a.lathe([[0.066, 0], [0.062, 0.02], [0.034, 0.1], [0.008, 0.18], [0, 0.185]], [x, 0, tall + 0.005], tile, 18, { smooth: 60 });
+      for (const [up, radius] of [[0.045, 0.054], [0.085, 0.04], [0.125, 0.0265]] as const) a.ring(radius, 0.0035, [x, 0, tall + up], blend(tile, 0x5a2a1a, 0.35), 18, 4);
+      a.tube([[x, 0, tall + 0.18], [x, 0, tall + 0.25]], 0.003, BRASS, 5);
+      a.quad(0.055, 0.03, [x + 0.029, 0, tall + 0.232], 0xf2c25e);
+      a.quad(0.055, 0.03, [x + 0.029, 0, tall + 0.232], 0xf2c25e, { turn: [0, 0, UP * 2] });
+      a.box([0.024, 0.012, 0.05], [x, -0.072, tall * 0.62], dark, 0.008);
+      a.box([0.015, 0.014, 0.038], [x, -0.073, tall * 0.62], 0xffe08a, 0.006, { glow: true });
     }
-    for (let i = 0; i < 5; i += 1) a.box([0.04, 0.2, 0.04], [-0.12 + i * 0.06, 0, 0.22], stone);
+    for (let i = 0; i < 5; i += 1) a.box([0.042, 0.19, 0.036], [-0.12 + i * 0.06, 0, 0.236], stone, 0.007);
+    for (const [x, y, size] of [[-0.09, -0.1, 0.03], [0.11, -0.105, 0.024], [0.26, -0.02, 0.028], [-0.27, -0.03, 0.022]] as const) a.ball(size, [x, y, 0.004], any(a, LEAVES), 2, { stretch: [1.3, 1, 0.6], rough: 0.2 });
     return a;
   },
   bubble: () => {

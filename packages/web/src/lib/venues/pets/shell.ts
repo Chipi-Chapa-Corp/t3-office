@@ -115,6 +115,7 @@ export const SHELL = {
   },
   den_floor: () => {
     const a = new Carver(4417, 0);
+    a.box([1, 1, 0.002], [0, 0, 0.001], 0x2f251e);
     along(5, 1, (x) => a.box([0.194, 1, 0.012], [x, 0, 0.002], blend(0x4a3a2e, 0x5f4a38, a.random()), 0.003));
     return a;
   },

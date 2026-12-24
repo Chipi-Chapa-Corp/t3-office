@@ -231,10 +231,10 @@ export const FURNITURE = {
     const bark = 0x8a6547;
     a.lathe([[0.36, 0], [0.38, 0.06], [0.36, 0.3], [0.33, 0.32]], [0, 0, 0], TERRACOTTA, 20);
     a.cylinder(0.31, 0.02, [0, 0, 0.3], 0x4a3a2c, 0, 18);
-    a.tube([[0, 0, 0.2], [0.05, 0.02, 0.8], [-0.03, 0, 1.4], [0.04, -0.03, 2.0], [0, 0, 2.62]], 0.062, bark, 9, { smooth: 70 });
+    a.tube([[0, 0, 0.2], [0.05, 0.02, 0.8], [-0.03, 0, 1.4], [0.04, -0.03, 2.0], [0, 0, 2.62]], 0.062, bark, 13, { smooth: 80 });
     for (const [x, up, z] of BRANCHES) {
       const from = up - 0.34;
-      a.tube([[0, 0, from], [x * 0.45, -z * 0.45, from + 0.16], [x, -z, up - 0.017], [x * 1.42, -z * 1.42, up + 0.0]], 0.017, bark, 6, { smooth: 70 });
+      a.tube([[0, 0, from], [x * 0.45, -z * 0.45, from + 0.16], [x, -z, up - 0.017], [x * 1.42, -z * 1.42, up + 0.0]], 0.017, bark, 8, { smooth: 80 });
       for (let i = 0; i < 5; i += 1) {
         const share = 1.15 + a.random() * 0.45;
         a.leaf(0.24 + a.random() * 0.12, 0.11, [x * share, -z * share, up + 0.02], [a.random() * 0.9 - 0.2, 0, a.random() * TAU], any(a, LEAVES), 0x3f6e42, 1);
@@ -387,7 +387,7 @@ export const FURNITURE = {
   bowl: () => {
     const a = new Carver(4619, 0.1);
     a.lathe([[0.1, 0], [0.13, 0.055], [0.12, 0.058], [0.085, 0.02], [0, 0.018]], [0, 0, 0], 0x5b87a8, 18, { smooth: 40 });
-    a.write("MOSS", 0.036, [0, -0.118, 0.03], CREAM, [-0.4, 0, 0], 0.003);
+    for (const [i, letter] of [..."MOSS"].entries()) a.at([0, 0, 0], [0, 0, (i - 1.5) * 0.3], () => a.write(letter, 0.034, [0, -0.1155, 0.028], CREAM, [0.5, 0, 0], 0.003));
     return a;
   },
   bulb: () => bulb(true),

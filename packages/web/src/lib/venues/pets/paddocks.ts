@@ -91,7 +91,7 @@ export const PADDOCKS = {
     for (const y of SIDES) {
       a.box([0.06, 0.06, 0.58], [0, (y * HURDLE) / 2, 0.29], 0xffffff, 0.01, { paint: true });
       a.box([0.24, 0.07, 0.03], [0, (y * HURDLE) / 2, 0.035], CREAM, 0.008);
-      a.ball(0.035, [0, (y * HURDLE) / 2, 0.6], CREAM, 1);
+      a.ball(0.035, [0, (y * HURDLE) / 2, 0.6], CREAM, 2);
     }
     return a;
   },
@@ -171,14 +171,14 @@ export const PADDOCKS = {
     const a = new Carver(4516, 0.1);
     const edge = Array.from({ length: 32 }, (_, i): readonly [number, number] => {
       const [across, along] = [Math.cos((i / 32) * TAU), Math.sin((i / 32) * TAU)];
-      const swell = 0.24 / (Math.abs(across) ** 5 + Math.abs(along) ** 5) ** 0.2;
+      const swell = (0.235 / (Math.abs(across) ** 5 + Math.abs(along) ** 5) ** 0.2) * (1 + (across * along) ** 4 * 1.1);
       return [across * swell, along * swell];
     });
     a.good("cushion", () => {
-      const pillow = [[0.02, 0], [0.86, 0.008], [1, 0.055], [0.93, 0.086], [0.72, 0.11], [0.4, 0.122], [0.12, 0.112], [0.02, 0.1]].map(([size, up]) => [...edge, edge[0]!].map(([x, y]): Vec => [x * size!, y * size!, up!]));
+      const pillow = [[0.02, 0], [0.8, 0.006], [1, 0.064], [0.95, 0.098], [0.8, 0.134], [0.55, 0.156], [0.28, 0.152], [0.1, 0.128], [0.02, 0.116]].map(([size, up]) => [...edge, edge[0]!].map(([x, y], i): Vec => [x * size!, y * size!, up! + Math.cos((i / 32) * TAU * 8) * 0.0045 * Math.sin(size! * Math.PI)]));
       a.sheet(pillow, [0, 0, 0.05], () => ({ color: 0xffffff, code: PAINT_CODE }), 80);
-      a.tube(edge.map(([x, y]): Vec => [x * 1.005, y * 1.005, 0.055]), 0.0065, CREAM, 4, { smooth: 80, isClosed: true });
-      a.ball(0.014, [0, 0, 0.105], CREAM, 2, { stretch: [1, 1, 0.5] });
+      a.tube(edge.map(([x, y]): Vec => [x * 1.005, y * 1.005, 0.064]), 0.0065, CREAM, 4, { smooth: 80, isClosed: true });
+      a.ball(0.014, [0, 0, 0.121], CREAM, 2, { stretch: [1, 1, 0.5] });
     });
     return a;
   },
