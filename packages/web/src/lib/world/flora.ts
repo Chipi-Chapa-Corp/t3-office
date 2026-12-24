@@ -3,7 +3,7 @@ import { blade, PERENNIAL_RECIPES } from "./perennials.ts";
 import { seeded } from "./random.ts";
 import { along, blend, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
 import { SHRUB_RECIPES } from "./shrubs.ts";
-import { growTree, streetTree, TREE_FORMS, treePit } from "./trees.ts";
+import { growTree, streetTree, TREE_FORMS, type TreeForm, treePit } from "./trees.ts";
 
 const GOLDEN = 2.39996;
 
@@ -122,8 +122,12 @@ function petalDrift(): Sculptor {
   return m;
 }
 
-const PLANTS: Readonly<Record<string, () => { build(): PackedGeometry }>> = {
-  ...Object.fromEntries(Object.entries(TREE_FORMS).map(([name, form]) => [name, () => growTree(form)])),
+function mapValues<Name extends string, From, To>(record: Readonly<Record<Name, From>>, turn: (value: From) => To): Record<Name, To> {
+  return Object.fromEntries(Object.entries<From>(record).map(([name, value]) => [name, turn(value)])) as Record<Name, To>;
+}
+
+const PLANTS = {
+  ...mapValues(TREE_FORMS, (form: TreeForm) => () => growTree(form)),
   street_tree: streetTree,
   tree_pit: treePit,
   petal_drift: petalDrift,
@@ -136,6 +140,7 @@ const PLANTS: Readonly<Record<string, () => { build(): PackedGeometry }>> = {
   rocks_b: () => rocks(9, 1),
   mushrooms,
   log_seat: logSeat,
-};
+} satisfies Readonly<Record<string, () => { build(): PackedGeometry }>>;
+export type PlantName = keyof typeof PLANTS;
 
-export const FLORA_RECIPES: Readonly<Record<string, () => PackedGeometry>> = Object.fromEntries(Object.entries(PLANTS).map(([name, grow]) => [name, () => grow().build()]));
+export const FLORA_RECIPES = mapValues(PLANTS, (grow: () => { build(): PackedGeometry }) => () => grow().build());

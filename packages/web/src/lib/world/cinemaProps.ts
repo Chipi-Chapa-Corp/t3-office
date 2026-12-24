@@ -17,7 +17,7 @@ function curtain(a: Carver, from: number, to: number, y: number): void {
   }
 }
 
-export const CINEMA_PROPS: Readonly<Record<string, () => Carver>> = {
+export const CINEMA_PROPS = {
   cinema_screen: () => {
     const a = new Carver(720, 0.1);
     const half = SCREEN.width / 2;
@@ -70,7 +70,7 @@ export const CINEMA_PROPS: Readonly<Record<string, () => Carver>> = {
     a.box([0.16, 0.02, 0.1], [0.18, -0.045, 1.33], CREAM, 0, LIT);
     for (const x of [0.13, 0.23]) turned(a, [[0.012, 0], [0.012, 0.05]], [x, -0.06, 1.2], STEEL, 6);
     a.box([0.2, 0.14, 0.015], [0.18, -0.1, 1], STEEL);
-    for (const [i, x] of [-0.02, 0.32].entries()) for (let k = 0; k < 3 - i; k += 1) turned(a, [[0.03, 0], [0.04, 0.1]], [x, 0.12, 0.99 + k * 0.03], i ? 0x3f7f8c : 0xf0c04c, 9);
+    for (const [i, x] of [-0.02, 0.32].entries()) for (let k = 0; k < 3 - i; k += 1) a.good("paper_cup", () => turned(a, [[0.03, 0], [0.04, 0.1]], [x, 0.12, 0.99 + k * 0.03], i ? 0x3f7f8c : 0xf0c04c, 9));
     return a;
   },
   projector: () => {
@@ -111,4 +111,4 @@ export const CINEMA_PROPS: Readonly<Record<string, () => Carver>> = {
     for (const x of [-0.6, 0]) a.tube([[x, 0, 0.82], [x + 0.15, 0, 0.66], [x + 0.3, 0, 0.6], [x + 0.45, 0, 0.66], [x + 0.6, 0, 0.82]], 0.025, 0x9c2f38, 6);
     return a;
   },
-};
+} satisfies Readonly<Record<string, () => Carver>>;

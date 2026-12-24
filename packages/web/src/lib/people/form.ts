@@ -8,10 +8,10 @@ const PACKED = 32767 / FIGURE_UNIT;
 export const BONES = [
   "body", "spine", "head", "leftArm", "rightArm", "leftElbow", "rightElbow", "leftLeg", "rightLeg",
   "leftKnee", "rightKnee", "leftAnkle", "rightAnkle", "skirtFront", "skirtBack", "mouth", "gaze", "lashes", "smile", "leftFingers", "rightFingers",
-  "leftThumb", "rightThumb",
+  "leftThumb", "rightThumb", "leftWrist", "rightWrist",
 ] as const;
 export type Bone = (typeof BONES)[number];
-export type Bind = readonly [Bone, Bone, number];
+export type Bind<B extends string = Bone> = readonly [B, B, number];
 
 export const FABRICS = ["skin", "cloth", "hair", "knit", "denim", "stripes", "check", "dots", "gloss", "glow"] as const;
 export type Fabric = (typeof FABRICS)[number];
@@ -28,16 +28,24 @@ export interface PackedFigure {
 
 export type Ring = readonly Vec[];
 
-export interface Sheet {
+export interface Sheet<B extends string = Bone> {
   readonly rings: readonly Ring[];
   readonly color: number | readonly number[] | ((ring: number, column: number) => number);
   readonly fabric?: Fabric;
   readonly accent?: 0 | 1;
-  readonly bind: Bind | ((point: Vec) => Bind);
+  readonly bind: Bind<B> | ((point: Vec) => Bind<B>);
   readonly isOpen?: boolean;
 }
 
-export function rigid(bone: Bone): Bind {
+export interface Mesh<B extends string> {
+  readonly points: readonly Vec[];
+  readonly normals: readonly Vec[];
+  readonly binds: readonly Bind<B>[];
+  readonly cloth: readonly (readonly [across: number, along: number])[];
+  readonly triangles: readonly number[];
+}
+
+export function rigid<B extends string>(bone: B): Bind<B> {
   return [bone, bone, 0];
 }
 
@@ -55,7 +63,8 @@ function centerOf(ring: Ring): Vec {
   return [x / ring.length, y / ring.length, z / ring.length];
 }
 
-export class Form {
+export class Form<B extends string = Bone> {
+  readonly #codes: ReadonlyMap<B, number>;
   #position = new Int16Array(FIRST_VERTICES * 4);
   #normal = new Int8Array(FIRST_VERTICES * 4);
   #tone = new Uint8Array(FIRST_VERTICES * 4);
@@ -66,6 +75,10 @@ export class Form {
   #isCovered: ((point: Vec) => boolean) | null = null;
   #vertices = 0;
   #indices = 0;
+
+  constructor(bones: readonly B[]) {
+    this.#codes = new Map(bones.map((bone, code) => [bone, code]));
+  }
 
   shaped(shape: (point: Vec) => Vec, work: () => void): void {
     this.#shape = shape;
@@ -79,7 +92,7 @@ export class Form {
     this.#isCovered = null;
   }
 
-  sheet({ rings: drawn, color, fabric = "cloth", accent = 0, bind, isOpen = false }: Sheet): void {
+  sheet({ rings: drawn, color, fabric = "cloth", accent = 0, bind, isOpen = false }: Sheet<B>): void {
     const shape = this.#shape;
     const rings = shape ? drawn.map((ring) => ring.map(shape)) : drawn;
     const columns = rings[0]!.length;
@@ -107,24 +120,7 @@ export class Form {
         }
         const length = (Math.sqrt(x * x + y * y + z * z) || 1) * facing;
         const hue = typeof color === "number" ? color : typeof color === "function" ? color(ring, column % columns) : color[lastBand]!;
-        const [from, to, share] = typeof bind === "function" ? bind(point) : bind;
-        const at = this.#vertices * 4;
-        this.#position[at] = Math.round(point[0] * PACKED);
-        this.#position[at + 1] = Math.round(point[1] * PACKED);
-        this.#position[at + 2] = Math.round(point[2] * PACKED);
-        this.#normal[at] = Math.round((x / length) * 127);
-        this.#normal[at + 1] = Math.round((y / length) * 127);
-        this.#normal[at + 2] = Math.round((z / length) * 127);
-        this.#tone[at] = (hue >> 16) & 255;
-        this.#tone[at + 1] = (hue >> 8) & 255;
-        this.#tone[at + 2] = hue & 255;
-        this.#tone[at + 3] = code;
-        this.#skin[at] = BONE_CODES[from];
-        this.#skin[at + 1] = BONE_CODES[to];
-        this.#skin[at + 2] = Math.round(share * 255);
-        this.#cloth[at / 2] = Math.round((column / spans) * widest * PACKED);
-        this.#cloth[at / 2 + 1] = Math.round(along * PACKED);
-        this.#vertices += 1;
+        this.#put(point, [x / length, y / length, z / length], hue, code, typeof bind === "function" ? bind(point) : bind, (column / spans) * widest, along);
       }
       return start;
     };
@@ -138,11 +134,18 @@ export class Form {
     }
   }
 
-  tube(path: readonly Vec[], radii: readonly number[], sides: number, look: Omit<Sheet, "rings">, flat = 1, outward?: readonly Vec[]): void {
+  weld({ points, normals, binds, cloth, triangles }: Mesh<B>, fabric: Fabric, colorAt: (vertex: number) => number): void {
+    const start = this.#vertices;
+    this.#makeRoom(points.length, triangles.length);
+    points.forEach((point, i) => this.#put(point, normals[i]!, colorAt(i), FABRICS.indexOf(fabric), binds[i]!, ...cloth[i]!));
+    for (let corner = 0; corner < triangles.length; corner += 3) this.#triangle(start + triangles[corner]!, start + triangles[corner + 1]!, start + triangles[corner + 2]!);
+  }
+
+  tube(path: readonly Vec[], radii: readonly number[], sides: number, look: Omit<Sheet<B>, "rings">, flat = 1, outward?: readonly Vec[]): void {
     this.sheet({ ...look, rings: tubeRings(path, radii, sides, flat, outward) });
   }
 
-  ball(center: Vec, radius: Vec, rings: number, sides: number, look: Omit<Sheet, "rings">, swell: (n: Vec) => number = () => 1): void {
+  ball(center: Vec, radius: Vec, rings: number, sides: number, look: Omit<Sheet<B>, "rings">, swell: (n: Vec) => number = () => 1): void {
     const rows = Array.from({ length: rings + 1 }, (_, i) => {
       const up = -Math.cos((i / rings) * Math.PI);
       const flat = Math.sqrt(Math.max(0, 1 - up * up));
@@ -165,6 +168,22 @@ export class Form {
       cloth: this.#cloth.slice(0, this.#vertices * 2),
       index: this.#index.slice(0, this.#indices),
     };
+  }
+
+  #put(point: Vec, normal: Vec, hue: number, code: number, [from, to, share]: Bind<B>, across: number, along: number): void {
+    const at = this.#vertices * 4;
+    for (let axis = 0; axis < 3; axis += 1) {
+      this.#position[at + axis] = Math.round(point[axis]! * PACKED);
+      this.#normal[at + axis] = Math.round(normal[axis]! * 127);
+      this.#tone[at + axis] = (hue >> (16 - axis * 8)) & 255;
+    }
+    this.#tone[at + 3] = code;
+    this.#skin[at] = this.#codes.get(from)!;
+    this.#skin[at + 1] = this.#codes.get(to)!;
+    this.#skin[at + 2] = Math.round(share * 255);
+    this.#cloth[at / 2] = Math.round(across * PACKED);
+    this.#cloth[at / 2 + 1] = Math.round(along * PACKED);
+    this.#vertices += 1;
   }
 
   #makeRoom(vertices: number, indices: number): void {
@@ -198,8 +217,6 @@ export class Form {
     }
   }
 }
-
-const BONE_CODES = Object.fromEntries(BONES.map((bone, code) => [bone, code])) as Readonly<Record<Bone, number>>;
 
 function widen<T extends { set(from: T): void }>(from: T, to: T): T {
   to.set(from);

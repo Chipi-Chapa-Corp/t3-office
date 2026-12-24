@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
+import type { Vec } from "../../world/sculptor.ts";
 import { boxBody } from "../spots.ts";
-import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
+import { AT_REST, CALM, type Grip, type Hold, type ThingSpec } from "../thing.ts";
 
 const WIDTH = 0.64;
 const HEIGHT = 0.6;
@@ -23,10 +24,15 @@ const PLACES = FACES.map((turn) =>
   [-CARD.apart, CARD.apart].map((aside) => new THREE.Matrix4().makeRotationY(turn).multiply(new THREE.Matrix4().makeTranslation(aside, CARD.up, towards(CARD.up))).multiply(UPSIDE)),
 );
 
+const byTheEdges = (up: number, from: number, fingers: Vec): readonly [Grip, Grip] => {
+  const grip = (side: -1 | 1): Grip => ({ at: [(side * WIDTH) / 2, up, from * (HEIGHT - up) * Math.tan(TILT)], palm: [-side, 0, 0], fingers, fold: 0.15 });
+  return [grip(-1), grip(1)];
+};
+
 const shown: Hold = {
   at: [0, 1.5, 0.34],
   turn: [0.1, 0, 0],
-  hands: [[-WIDTH / 2, 0.06, 0], [WIDTH / 2, 0.06, 0]],
+  hands: byTheEdges(0.06, -1, [0, 1, 0]),
   gaze: 0,
   view: { at: [0, -0.36, 0.95], turn: [0, 0, 0] },
 };
@@ -44,7 +50,7 @@ export const tally: ThingSpec = {
   halfLength: SPREAD / 2,
   rests: { put: rest, fallen: [-1, 1].map((side) => ({ roll: (side * Math.PI) / 2, lift: WIDTH / 2, motion: AT_REST })) },
   body: boxBody([0, HEIGHT / 2, 0], [WIDTH, HEIGHT, SPREAD], 0.2, 0.6),
-  carry: { type: "held", at: [0, 0.74, 0.36], turn: [0, 0, 0], hands: [[-WIDTH / 2, 0.24, 0], [WIDTH / 2, 0.24, 0]], gaze: 0, view: { at: [0, -0.85, 0.72], turn: [0, 0, 0] } },
+  carry: { type: "held", at: [0, 0.94, 0.42], turn: [0, 0, 0], hands: byTheEdges(0.34, -1, [0, 0, 1]), gaze: 0, view: { at: [0, -0.85, 0.72], turn: [0, 0, 0] } },
   use: { type: "raise", start: "Count one", again: "One more", stop: "Lower", seconds: 0.3, burnsOut: false, hold: () => shown },
   sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBookFlip() : sounds.playBallKnock(loudness * 0.2)),
 };
@@ -70,14 +76,6 @@ const carve = (draw: (a: Carver) => void) => () => {
 };
 
 export const carveTally = () => ({
-  tally: carve((a) => {
-    drawFrame(a);
-    for (const turn of FACES) {
-      a.at([0, 0, 0], [0, 0, turn], () => {
-        for (const aside of [-CARD.apart, CARD.apart]) a.at([aside, -towards(CARD.up), CARD.up], [-TILT, 0, 0], () => drawDigit(a, 0));
-      });
-    }
-  }),
   "tally#frame": carve(drawFrame),
   ...Object.fromEntries(DIGITS.map((digit) => [`tally#${digit}`, carve((a) => drawDigit(a, digit))])),
 });
