@@ -11,7 +11,6 @@ MODELS_DIR = os.path.join(
 )
 
 TARGETS = {
-    "player.glb": 0.20,
     "agent-claude.glb": 0.45,
     "agent-codex.glb": 0.28,
     "agent-gemini.glb": 0.42,

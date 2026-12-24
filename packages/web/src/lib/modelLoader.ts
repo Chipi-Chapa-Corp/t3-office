@@ -104,6 +104,7 @@ const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
   "SpinePivot",
   "NeckPivot",
   "HeadPivot",
+  "HairTop",
   "Mouth",
   "LeftLegPivot",
   "RightLegPivot",
