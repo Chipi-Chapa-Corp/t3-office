@@ -9,13 +9,11 @@ const FIRST_SEATS = 8;
 const FIRST_VERTICES = 36_000;
 const FIRST_INDICES = 160_000;
 const GROWTH = 1.5;
-const SEATED_HIP = 0.679;
 
 type Order = (lookCode: string, hasHat: boolean) => Promise<THREE.BufferGeometry>;
 
 export interface Person {
   readonly skeleton: Skeleton;
-  readonly seatedHip: number;
   wear(lookCode: string, hasHat?: boolean): void;
   leave(): void;
 }
@@ -72,9 +70,6 @@ export class Crowd {
     wear(lookCode, false);
     return {
       skeleton: member.skeleton,
-      get seatedHip() {
-        return SEATED_HIP * member.skeleton.root.scale.y;
-      },
       wear: (code, hasHat = false) => {
         if (code !== member.lookCode || hasHat !== member.hasHat) wear(code, hasHat);
       },
