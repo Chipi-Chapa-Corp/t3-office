@@ -24,7 +24,7 @@ export const AT_LOW_TABLE: Posture = { verb: "Kneel down", feet: "free", back: 0
 const SWINGING: Posture = { ...UPRIGHT, verb: "Swing", feet: "free", arm: 1, elbow: -2.4 };
 const AT_CABINET: Posture = { ...UPRIGHT, verb: "Play" };
 const AT_CLAW: Posture = { ...UPRIGHT, verb: "Win a toy" };
-const IN_THE_CHAIR: Posture = { ...UPRIGHT, verb: "New haircut" };
+const IN_THE_CHAIR: Posture = { ...UPRIGHT, verb: "New haircut", feet: "free", thigh: -1.3, shin: -0.3 };
 const ON_THE_PAD: Posture = { ...UPRIGHT, verb: "Dance" };
 export const SWING_ROPE = 0.265;
 

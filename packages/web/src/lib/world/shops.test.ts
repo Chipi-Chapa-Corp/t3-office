@@ -17,11 +17,11 @@ import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { furnishShop } from "./shopFittings.ts";
 import { Shops } from "./shops.ts";
 import { collideProps } from "./solids.ts";
+import { stepsInside } from "./testing/shopFloor.ts";
 import { venueOf } from "../venues/index.ts";
 
 const layout = createMap(3, 3);
 const FRAME = 1 / 60;
-const STRIDE = 0.12;
 let place: Neighbourhood;
 let reachable: readonly Shop[];
 
@@ -65,27 +65,8 @@ describe("a shop", () => {
   });
 
   it("leaves a way from the pavement to the far end of the room", () => {
-    const body = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
     expect(reachable.length).toBeGreaterThan(12);
-    for (const shop of reachable) {
-      const reach = shop.building.w + shop.building.d;
-      const near = place.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < reach);
-      const isFree = (across: number, out: number) => {
-        const { x, z } = toWorldSpot(shop, across, out);
-        return near.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= body);
-      };
-      const seen = new Set<string>();
-      const queue = Array.from({ length: 17 }, (_, i): [number, number] => [i - 8, 0]);
-      let deepest = 0;
-      for (const [column, row] of queue) {
-        const [across, out] = [shop.doorX + column * STRIDE, 0.8 - row * STRIDE];
-        if (seen.has(`${column}:${row}`) || out > 0.8 || Math.abs(across) > shop.building.w / 2 || !isFree(across, out)) continue;
-        seen.add(`${column}:${row}`);
-        deepest = Math.min(deepest, out);
-        queue.push([column + 1, row], [column - 1, row], [column, row + 1], [column, row - 1]);
-      }
-      expect(deepest, shop.trade).toBeLessThan(shop.back + 1.3);
-    }
+    for (const shop of reachable) expect(Math.min(...stepsInside(shop, place.colliders).map(({ out }) => out)), shop.trade).toBeLessThan(shop.back + 1.3);
   });
 
   it("has room for the shopkeeper between the counter and the shelves", () => {

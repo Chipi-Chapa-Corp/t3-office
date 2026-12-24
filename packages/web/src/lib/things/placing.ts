@@ -33,7 +33,7 @@ function standSolid(spec: ThingSpec, rest: ThingRest, { x, z, yaw }: Wish, world
     const stance = standAt(spec, x, z, yaw + turned, world);
     if (!stance) continue;
     const spot = restOn(rest, stance);
-    const own = collideThing(spec.model, spot);
+    const own = collideThing(spec, spot);
     if (!world.colliders.some((other) => own.some((part) => other.top > Math.max(world.rise, stance.y) + EVEN && other.bottom < stance.y + BODY_SLAB.to && overlap(part, other)))) return spot;
   }
   return null;

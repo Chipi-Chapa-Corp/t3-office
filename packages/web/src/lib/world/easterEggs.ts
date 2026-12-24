@@ -189,11 +189,11 @@ function openPortal(mesh: THREE.Group, y: number): Portal {
 
 function makeRoofPizza(building: Building): THREE.Group {
   const group = markPassable(new THREE.Group(), "light");
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.08, 16), new THREE.MeshLambertMaterial({ color: 0xe6ad5c }));
-  const sauce = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.09, 16), new THREE.MeshLambertMaterial({ color: 0xf4c84c }));
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0xe6ad5c }));
+  const sauce = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.09, 16), new THREE.MeshStandardMaterial({ color: 0xf4c84c }));
   sauce.position.y = 0.008;
   group.add(base, sauce);
-  const pepMat = new THREE.MeshLambertMaterial({ color: 0xb82e24 });
+  const pepMat = new THREE.MeshStandardMaterial({ color: 0xb82e24 });
   const pepGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.03, 10);
   for (let i = 0; i < 9; i += 1) {
     const a = (i / 9) * Math.PI * 2;
@@ -211,10 +211,10 @@ function makeRoofPizza(building: Building): THREE.Group {
 
 function makeGoose(): THREE.Group {
   const group = markPassable(new THREE.Group(), "insects");
-  const white = new THREE.MeshLambertMaterial({ color: 0xf7f5ef });
-  const orange = new THREE.MeshLambertMaterial({ color: 0xf27e24 });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1a1c22 });
-  const brass = new THREE.MeshLambertMaterial({ color: 0xf2c94c });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf7f5ef });
+  const orange = new THREE.MeshStandardMaterial({ color: 0xf27e24 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c22 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xf2c94c });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), white);
   body.scale.set(0.8, 0.72, 1.3);
   body.position.set(0, 0.28, 0);
@@ -241,7 +241,7 @@ function makeGoose(): THREE.Group {
 
 function makeUfo(): { readonly root: THREE.Group; readonly beam: THREE.Mesh; readonly cow: THREE.Group; readonly lights: THREE.Group } {
   const root = markPassable(new THREE.Group(), "hologram");
-  const metal = new THREE.MeshLambertMaterial({ color: 0x9aa6b4 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x9aa6b4 });
   const domeMat = new THREE.MeshBasicMaterial({ color: 0x7ef7ff, transparent: true, opacity: 0.72 });
   const saucer = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.3, 0.48, 16), metal);
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 1.5, 0.3, 16), metal);
@@ -262,8 +262,8 @@ function makeUfo(): { readonly root: THREE.Group; readonly beam: THREE.Mesh; rea
   beam.position.y = -6.1;
 
   const cow = new THREE.Group();
-  const white = new THREE.MeshLambertMaterial({ color: 0xf4f1e8 });
-  const spotMat = new THREE.MeshLambertMaterial({ color: 0x22252b });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e8 });
+  const spotMat = new THREE.MeshStandardMaterial({ color: 0x22252b });
   const cowBody = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.42, 1.05), white);
   const cowHead = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.34), white);
   cowHead.position.set(0, 0.14, 0.62);
@@ -471,7 +471,7 @@ export class EasterEggs {
     this.#monolith = monolith;
     if (monolith) {
       const rockGeo = new THREE.OctahedronGeometry(0.085, 0);
-      const rockMat = new THREE.MeshLambertMaterial({ color: 0x1a1d26 });
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x1a1d26 });
       for (let i = 0; i < 8; i += 1) {
         const pebble = markPassable(new THREE.Mesh(rockGeo, rockMat), "insects");
         pebble.position.set(monolith.x, monolith.y + 0.12, monolith.z);

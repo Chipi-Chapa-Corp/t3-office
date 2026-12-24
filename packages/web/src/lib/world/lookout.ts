@@ -1,3 +1,4 @@
+import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
 import { BLANK, type Finish } from "./masonry.ts";
@@ -90,3 +91,8 @@ export function raiseLookout({ stone: m, shade }: Site, { w, color }: Building):
     shade.face([[TERRACE, 0, WIDTH], [end, 0, WIDTH], [end, high, WIDTH], [TERRACE, top, WIDTH]], slope, [end, top], { kind: "plain", color: 0 });
   });
 }
+
+export const offerTelescope: Offering = ({ self, at, place, body }) => {
+  const telescope = self.sittingOnId ? undefined : findTelescope(place.plan.placements, ...at);
+  return telescope ? { label: hintToPeer(telescope), press: () => body.lookThrough(telescope) } : null;
+};
