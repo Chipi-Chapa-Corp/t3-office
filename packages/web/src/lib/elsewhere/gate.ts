@@ -95,7 +95,8 @@ export class ElsewhereGate {
         this.#beyond = { elsewheres, churchyard: new Churchyard(this.#benches, elsewheres) };
         this.root.add(elsewheres.root, this.#beyond.churchyard.root);
       },
-      () => {
+      (failure: unknown) => {
+        console.error("The way to places elsewhere did not load", failure);
         this.#isOrdered = false;
       },
     );
