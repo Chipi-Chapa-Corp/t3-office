@@ -2,8 +2,8 @@ import { smooth } from "../people/form.ts";
 import { type Vec, blend } from "../world/sculptor.ts";
 import { onHead } from "./anatomy.ts";
 
-export const CREAM = 0xf0e3d0;
-const WARM_SHADE = 0xdcc3aa;
+export const CREAM = 0xe8d7be;
+const WARM_SHADE = 0xc8a786;
 const GINGER = 0xe0a068;
 const RUST = 0xc27d48;
 const CHARCOAL = 0x4b474d;
@@ -16,7 +16,7 @@ const fold = (seed: number) => {
   return wave - Math.floor(wave);
 };
 
-function noise(x: number, y: number, z: number): number {
+export function noise(x: number, y: number, z: number): number {
   const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
   const [u, v, w] = [smooth(0, 1, x - i), smooth(0, 1, y - j), smooth(0, 1, z - k)];
   const corner = (a: number, b: number, c: number) => fold((i + a) * 12.9898 + (j + b) * 78.233 + (k + c) * 37.719);
@@ -26,7 +26,7 @@ function noise(x: number, y: number, z: number): number {
 }
 
 const GINGER_PATCHES: readonly Patch[] = [
-  [onHead([0.044, 0.076, 0.034]), [0.043, 0.05, 0.075]],
+  [onHead([0.046, 0.087, 0.03]), [0.044, 0.047, 0.07]],
   [[0.062, 0.29, 0.02], [0.05, 0.062, 0.062]],
   [[-0.045, 0.3, -0.045], [0.05, 0.05, 0.055]],
   [[0.045, 0.21, -0.155], [0.07, 0.15, 0.1]],
@@ -52,7 +52,7 @@ export function calico(point: Vec, normal: Vec): number {
   const ginger = isTail ? 1 : smooth(-0.05, 0.05, within(point, GINGER_PATCHES) + ragged);
   const charcoal = isTail ? smooth(-0.42, -0.45, z + ragged * 0.09) : smooth(-0.05, 0.05, within(point, CHARCOAL_PATCHES) + ragged);
   const stripes = smooth(0.2, 0.8, Math.sin(z * (isTail ? 115 : 190) + Math.abs(x) * 60 + ragged * 5));
-  const white = blend(CREAM, WARM_SHADE, smooth(0.2, -0.9, normal[1]) * 0.7);
+  const white = blend(CREAM, WARM_SHADE, smooth(0.55, -0.8, normal[1]) * 0.8);
   const warm = blend(GINGER, RUST, stripes * 0.6 + smooth(0, 1, ragged * 3) * 0.2);
   const dark = blend(CHARCOAL, SOOT, 0.5 + ragged * 2);
   return blend(blend(white, warm, ginger), dark, charcoal);

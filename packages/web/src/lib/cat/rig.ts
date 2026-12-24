@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mix } from "../world/sculptor.ts";
 import { CAT_BONES, type CatBone, FLANKS, type Flank, JOINTS, SOLE, TAIL } from "./anatomy.ts";
 
-export const PARTS = ["at", "pelvis", "loin", "chest", "neck", "head", "leftFore", "rightFore", "leftHind", "rightHind", ...TAIL, "leftEar", "rightEar", "face", "girth", "belly", "bib"] as const;
+export const PARTS = ["at", "pelvis", "loin", "chest", "neck", "head", "leftFore", "rightFore", "leftHind", "rightHind", ...TAIL, "leftEar", "rightEar", "face", "girth", "bun"] as const;
 export type Pose = Readonly<Record<(typeof PARTS)[number], readonly number[]>>;
 
 type Bones = Readonly<Record<CatBone, THREE.Matrix4>>;
@@ -54,8 +54,8 @@ const LIMBS: readonly Limb[] = FLANKS.flatMap((flank) =>
   }),
 );
 
-function bend(bones: Bones, trunk: THREE.Matrix4, { bones: [upper, lower], rests, lengths: [a, b], unaimed, flank, isFore }: Limb, end: THREE.Vector3, out: number, up: number, trunkRest: THREE.Vector3): void {
-  const top = rests[0].clone().sub(trunkRest).applyMatrix4(trunk);
+function bend(bones: Bones, trunk: THREE.Matrix4, { bones: [upper, lower], rests, lengths: [a, b], unaimed, flank, isFore }: Limb, end: THREE.Vector3, out: number, up: number, trunkRest: THREE.Vector3, size: THREE.Vector3): void {
+  const top = rests[0].clone().sub(trunkRest).multiply(size).applyMatrix4(trunk);
   if (isFore) {
     const slack = top.distanceTo(end) - (a + b) * 0.93;
     top.addScaledVector(toward.subVectors(end, top).normalize(), Math.max(-BLADE_SLIDE, Math.min(BLADE_SLIDE, slack)));
@@ -81,13 +81,15 @@ export function bendCat(bones: Bones, pose: Pose): void {
   const [x, y, z] = pose.at as [number, number, number];
   const [pitch, yaw, roll] = pose.pelvis as [number, number, number];
   bones.pelvis.makeRotationFromEuler(turnOf.set(pitch, yaw, roll)).setPosition(x, y, z);
-  const [girth, height, long] = pose.girth as [number, number, number];
+  const size = new THREE.Vector3().fromArray(pose.girth);
+  const long = size.z;
   hang(bones.loin, bones.pelvis, "pelvis", "loin", pose.loin, long);
   hang(bones.chest, bones.loin, "loin", "chest", pose.chest, long);
   hang(bones.neck, bones.chest, "chest", "neck", pose.neck, long);
   hang(bones.head, bones.neck, "neck", "head", pose.head, long);
-  hang(bones.belly, bones.loin, "loin", "belly", []).scale(side.fromArray(pose.belly));
-  hang(bones.bib, bones.chest, "chest", "bib", []).scale(side.fromArray(pose.bib));
+  const [risen] = pose.bun as [number];
+  place.setFromMatrixPosition(bones.loin);
+  bones.bun.makeScale(risen, risen, risen).setPosition(place.x, place.y * (1 - risen), place.z);
   const [shut, yawn, wide] = pose.face as [number, number, number];
   hang(bones.jaw, bones.head, "head", "jaw", [yawn * JAW]);
   const sunk = Math.max(0, shut) ** 2 * SINK;
@@ -121,13 +123,13 @@ export function bendCat(bones: Bones, pose: Pose): void {
       end.add(restOf(heel).sub(restOf(foot)).applyMatrix4(bones[heel]));
     }
     const wanted = end.clone();
-    bend(bones, isFore ? bones.chest : bones.pelvis, limb, end, out, up, restOf(isFore ? "chest" : "pelvis"));
+    bend(bones, isFore ? bones.chest : bones.pelvis, limb, end, out, up, restOf(isFore ? "chest" : "pelvis"), size);
     joint.add(end).sub(wanted);
     bones[foot].setPosition(joint);
     if (!isFore) bones[heel].setPosition(end);
     if (tuck > 0) for (const bone of [...limb.bones, foot]) bones[bone].scale(side.setScalar(1 - tuck));
   }
-  for (const bone of ["pelvis", "loin", "chest"] as const) bones[bone].scale(side.set(girth, height, long));
+  for (const bone of ["pelvis", "loin", "chest"] as const) bones[bone].scale(size);
 }
 
 const placed = new THREE.Matrix4();

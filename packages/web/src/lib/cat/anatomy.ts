@@ -4,7 +4,7 @@ export const CAT_BONES = [
   "pelvis", "loin", "chest", "neck", "head", "jaw", "lids", "eyes", "leftPupil", "rightPupil", "leftEar", "rightEar",
   "leftArm", "leftForearm", "leftPaw", "rightArm", "rightForearm", "rightPaw",
   "leftThigh", "leftShin", "leftHock", "leftToes", "rightThigh", "rightShin", "rightHock", "rightToes",
-  "tail1", "tail2", "tail3", "tail4", "tail5", "belly", "bib",
+  "tail1", "tail2", "tail3", "tail4", "tail5", "bun",
 ] as const;
 export type CatBone = (typeof CAT_BONES)[number];
 
@@ -21,11 +21,11 @@ export function onHead([x, y, z]: Vec): Vec {
   return [x * HEAD_SIZE, NECK_TOP[1] + y * HEAD_SIZE, NECK_TOP[2] + z * HEAD_SIZE];
 }
 
-const EYE_SPOT: Vec = [0.0272, 0.0325, 0.0731];
+const EYE_SPOT: Vec = [0.0272, 0.0325, 0.0714];
 
 const PAIRED = {
   Pupil: onHead(EYE_SPOT),
-  Ear: onHead([0.036, 0.065, 0.034]),
+  Ear: onHead([0.042, 0.062, 0.03]),
   Arm: [0.042, 0.215, 0.125],
   Forearm: [0.046, 0.135, 0.085],
   Paw: [0.044, 0.042, 0.102],
@@ -39,8 +39,7 @@ type Paired = keyof typeof PAIRED;
 export const TAIL_LINK = 0.062;
 
 export const JOINTS = {
-  belly: [0, 0.225, -0.05],
-  bib: [0, 0.225, 0.07],
+  bun: [0, 0, 0],
   pelvis: [0, 0.262, -0.135],
   loin: [0, 0.272, -0.055],
   chest: [0, 0.268, 0.035],

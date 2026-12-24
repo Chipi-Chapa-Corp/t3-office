@@ -64,10 +64,10 @@ function sewEye(form: Form<CatBone>, flank: Flank, side: number): void {
         return along(center, [side * Math.sin(around), Math.cos(around) * Math.sin(lift), Math.cos(around) * Math.cos(lift)], EYE_RADIUS * size);
       }),
     );
-    form.sheet({ rings: rows, color: (ring, column) => (ring < 3 ? RIM : calico(arch > 0 ? along(rows[3]![column]!, UP, 0.02) : rows[ring]![column]!, UP)), fabric: "hair", bind: rigid(bone), isOpen: true });
+    form.sheet({ rings: rows, color: (ring, column) => (ring < 3 ? RIM : calico(rows[3]![column]!, gaze)), fabric: "hair", bind: rigid(bone), isOpen: true });
   };
-  lid(LID.upper, [0.99, 1.04, 1.048, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05], [-0.02, -0.03, 0.04, 0.1, 0.4, 0.7, 1, 1.4, 1.9, 2.5], "lids");
-  lid(-LID.lower, [0.99, 1.06, 1.072, 1.068, 1.04, 0.98], [0.03, 0.02, -0.07, -0.13, -0.5, -1.1], "head");
+  lid(LID.upper, [0.99, 1.03, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036], [-0.02, -0.03, 0.02, 0.06, 0.4, 0.7, 1, 1.4, 1.9, 2.5], "lids");
+  lid(-LID.lower, [0.99, 1.045, 1.055, 1.05, 1.03, 0.98], [0.03, 0.02, -0.07, -0.13, -0.5, -1.1], "head");
 }
 
 function sewNose(form: Form<CatBone>): void {
@@ -100,7 +100,7 @@ function sewMouth(form: Form<CatBone>): void {
         form.tube([along(point, out, -0.0005), along(point, out, 0.0002)], [0.0009, 0.0007], 4, { color: 0xb99f92, bind: rigid("head") });
       }
     }
-    for (const [aside, rise, long] of [[0.02, 0.9, 0.034], [0.03, 0.6, 0.028]] as const) hair([side * aside, 0.054, 0.08], [side * 0.3, rise * 0.7, 0], long, 0.00025);
+    for (const [aside, rise, long] of [[0.02, 0.9, 0.034], [0.03, 0.6, 0.028]] as const) hair([side * aside, 0.054, 0.08], [side * 0.3, rise * 0.7, 0], long, 0.0004);
   }
 }
 

@@ -1,6 +1,7 @@
 import { smooth } from "../people/form.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { type CatBone, FLANKS, type Flank, JOINTS, HEAD_SIZE, SOLE, TAIL, onHead } from "./anatomy.ts";
+import { noise } from "./coat.ts";
 import { type Lump, melt, rule, surfaceOf } from "./melt.ts";
 
 type Grain = Lump<CatBone>["grain"];
@@ -10,13 +11,16 @@ const ROUND: Vec = [1, 1, 1];
 
 const STRANDS = 0.21;
 const LIMB_STRANDS = 0.07;
+const STRAY = 0.003;
+const SOFTNESS = 3;
 const NOSE = onHead([0, 0.02, 0.1]);
+const strands = (across: number, [x, y, z]: Vec, along: number) => [across + STRAY * noise(x * 60, y * 60, z * 60), along * SOFTNESS] as const;
 const alongTrunk: Grain = ([x, y, z]) => {
   const spine = z < -0.19 ? JOINTS.tail1[1] : 0.24 + 0.075 * smooth(0.08, 0.18, z);
-  return [Math.atan2(x, y - spine) * STRANDS, -z];
+  return strands(Math.atan2(x, y - spine) * STRANDS, [x, y, z], -z);
 };
-const fromNose: Grain = ([x, y, z]) => [Math.atan2(x, y - NOSE[1]) * STRANDS, NOSE[2] - z];
-const downLimb: Grain = ([x, y, z], axis) => [Math.atan2(x - axis[0], z - axis[2]) * LIMB_STRANDS, -y];
+const fromNose: Grain = ([x, y, z]) => strands(Math.atan2(x, y - NOSE[1]) * STRANDS, [x, y, z], NOSE[2] - z);
+const downLimb: Grain = ([x, y, z], axis) => strands(Math.atan2(x - axis[0], z - axis[2]) * LIMB_STRANDS, [x, y, z], -y);
 
 const lump = ([from, to, radii, bones, merge = 0.03, flat = ROUND, grain]: Shape): Lump<CatBone> => ({ from, to, radii, bones, merge, flat, grain: grain ?? alongTrunk });
 
@@ -26,17 +30,18 @@ const TRUNK: readonly Shape[] = [
   [[0, 0.243, -0.155], [0, 0.243, -0.08], [0.057, 0.06], ["pelvis", "loin"], 0.05, [0.98, 1, 1]],
   [[0, 0.24, -0.08], [0, 0.237, 0.01], [0.06, 0.066], ["loin", "chest"], 0.05, [0.98, 1, 1]],
   [[0, 0.237, 0.01], [0, 0.24, 0.095], [0.066, 0.062], ["chest", "chest"], 0.05, [0.92, 1, 1]],
-  [[0, 0.246, 0.092], [0, 0.284, 0.15], [0.06, 0.05], ["chest", "neck"], 0.05],
-  [[0, 0.281, 0.145], [0, 0.31, 0.178], [0.05, 0.047], ["neck", "head"], 0.03],
-  [[0, 0.21, 0.136], [0, 0.256, 0.16], [0.032, 0.035], ["chest", "neck"], 0.035],
-  [[0, 0.232, 0.166], [0, 0.19, 0.162], [0.02, 0.003], ["chest", "bib"], 0.012, [1.1, 1, 0.8]],
-  [[0.024, 0.236, 0.156], [0.024, 0.196, 0.15], [0.018, 0.003], ["chest", "bib"], 0.012, [1, 1, 0.8]],
-  [[-0.024, 0.236, 0.156], [-0.024, 0.2, 0.15], [0.018, 0.003], ["chest", "bib"], 0.012, [1, 1, 0.8]],
-  [[0, 0.212, -0.1], [0, 0.206, 0.0], [0.042, 0.042], ["belly", "belly"], 0.04, [1.1, 1, 1]],
-  [[0, 0.206, 0.03], [0, 0.212, 0.115], [0.041, 0.04], ["bib", "bib"], 0.04, [1.05, 1, 1]],
+  [[0, 0.246, 0.092], [0, 0.284, 0.15], [0.057, 0.043], ["chest", "neck"], 0.045],
+  [[0, 0.281, 0.145], [0, 0.31, 0.178], [0.041, 0.04], ["neck", "head"], 0.02],
+  [[0, 0.206, 0.142], [0, 0.246, 0.16], [0.037, 0.035], ["chest", "neck"], 0.035],
+  [[0, 0.236, 0.178], [0, 0.188, 0.177], [0.021, 0.004], ["chest", "chest"], 0.012, [1.1, 1, 0.8]],
+  [[0.024, 0.236, 0.166], [0.026, 0.194, 0.162], [0.018, 0.003], ["chest", "chest"], 0.012, [1, 1, 0.8]],
+  [[-0.024, 0.236, 0.166], [-0.025, 0.198, 0.163], [0.018, 0.003], ["chest", "chest"], 0.012, [1, 1, 0.8]],
+  [[0, 0.212, -0.1], [0, 0.206, 0.0], [0.042, 0.042], ["loin", "loin"], 0.04, [1.1, 1, 1]],
+  [[0, 0.206, 0.03], [0, 0.212, 0.115], [0.041, 0.04], ["chest", "chest"], 0.04, [1.05, 1, 1]],
 ];
 
 const SKULL: readonly Shape[] = [
+  [[0, 0.049, 0.02], [0, 0.051, 0.038], [0.043, 0.042], ["head", "head"], 0.024, [1.1, 1, 1]],
   [[0, 0.04, 0.03], [0, 0.038, 0.042], [0.05, 0.05], ["head", "head"], 0.02, [1.17, 0.95, 1]],
   [[0, 0.056, 0.064], [0, 0.034, 0.086], [0.019, 0.0115], ["head", "head"], 0.02, [1.1, 0.9, 1]],
   [[0, 0.034, 0.086], [0, 0.0235, 0.1015], [0.0115, 0.0088], ["head", "head"], 0.01, [1, 0.9, 1]],
@@ -45,13 +50,14 @@ const SKULL: readonly Shape[] = [
 
 const HALF_SKULL = (ear: CatBone): readonly Shape[] => [
   [[0.032, 0.014, 0.046], [0.034, 0.015, 0.04], [0.0325, 0.032], ["head", "head"], 0.024, [1, 0.86, 1]],
-  [[0.046, 0.011, 0.038], [0.06, 0.003, 0.022], [0.02, 0.011], ["head", "head"], 0.03],
-  [[0.053, 0.022, 0.034], [0.071, 0.004, 0.006], [0.013, 0.003], ["head", "head"], 0.016, [0.75, 1, 1]],
-  [[0.051, 0.006, 0.042], [0.068, -0.017, 0.016], [0.013, 0.003], ["head", "head"], 0.016, [0.75, 1, 1]],
-  [[0.04, -0.002, 0.046], [0.051, -0.028, 0.028], [0.012, 0.003], ["head", "head"], 0.016, [0.8, 1, 1]],
+  [[0.044, 0.011, 0.036], [0.05, 0.003, 0.016], [0.022, 0.018], ["head", "head"], 0.03],
+  [[0.05, 0.016, 0.026], [0.06, 0.003, 0.002], [0.013, 0.007], ["head", "head"], 0.02],
+  [[0.046, 0.003, 0.03], [0.052, -0.014, 0.008], [0.014, 0.007], ["head", "head"], 0.02],
+  [[0.036, -0.006, 0.034], [0.041, -0.027, 0.014], [0.012, 0.004], ["head", "head"], 0.02],
   [[0.0118, 0.0088, 0.099], [0.0165, 0.0075, 0.092], [0.0136, 0.0152], ["head", "head"], 0.0065, [1, 0.92, 1]],
-  [[0.035, 0.058, 0.03], [0.041, 0.072, 0.026], [0.02, 0.012], ["head", ear], 0.02, [1, 1, 0.7]],
-  [[0.013, 0.0515, 0.0745], [0.043, 0.0505, 0.064], [0.0125, 0.011], ["head", "head"], 0.014],
+  [[0.04, 0.054, 0.027], [0.047, 0.068, 0.023], [0.018, 0.01], ["head", ear], 0.02, [1, 1, 0.7]],
+  [[0.013, 0.053, 0.0715], [0.042, 0.052, 0.061], [0.0145, 0.013], ["head", "head"], 0.014],
+  [[0.0465, 0.044, 0.052], [0.047, 0.024, 0.052], [0.013, 0.013], ["head", "head"], 0.014],
   [[0.017, 0.0132, 0.081], [0.04, 0.015, 0.069], [0.0085, 0.009], ["head", "head"], 0.012],
 ];
 
@@ -89,6 +95,20 @@ function halfOf(flank: Flank): Shape[] {
   return flank === "left" ? shapes : shapes.map(([from, to, ...rest]): Shape => [flip(from), flip(to), ...rest]);
 }
 
+const BUN_FLOOR = 0.002;
+const inBun: Grain = ([x, y, z]) => strands(Math.atan2(x, y - 0.08) * STRANDS, [x, y, z], -z);
+const HALF_BUN = (side: number): readonly Shape[] => [
+  [[side * 0.042, 0.05, -0.078], [side * 0.05, 0.042, -0.02], [0.056, 0.052], ["bun", "bun"], 0.04],
+  [[side * 0.04, 0.06, 0.03], [side * 0.036, 0.034, 0.066], [0.052, 0.05], ["bun", "bun"], 0.04],
+];
+const BUN = ([
+  [[0, 0.083, -0.062], [0, 0.088, 0.03], [0.083, 0.078], ["bun", "bun"], 0.04, [1.06, 1, 1]],
+  [[0, 0.104, -0.04], [0, 0.104, -0.01], [0.074, 0.074], ["bun", "bun"], 0.04],
+  [[0, 0.064, 0.064], [0, 0.108, 0.088], [0.066, 0.056], ["bun", "bun"], 0.04],
+  [[0, 0.12, 0.05], [0, 0.165, 0.09], [0.06, 0.047], ["bun", "bun"], 0.04],
+  ...[1, -1].flatMap(HALF_BUN),
+] as const satisfies readonly Shape[]).map(([from, to, radii, bones, merge, flat]) => lump([from, to, radii, bones, merge, flat, inBun]));
+
 const LUMPS = [...TRUNK, ...SKULL.map(onSkull), ...FLANKS.flatMap(halfOf), ...BRUSH_TAIL].map(lump);
 
 export const settle = surfaceOf(LUMPS);
@@ -99,4 +119,15 @@ export function meltCat(): ReturnType<typeof melt<CatBone>> {
     rule(-0.012, 0.44, (y) => (y < 0.034 ? 0.003 : y < 0.28 ? 0.006 : 0.004)),
     rule(-0.53, 0.32, (z) => (z > 0.16 ? 0.004 : z > 0.09 ? 0.0045 : 0.006)),
   ]);
+}
+
+export function meltBun(): ReturnType<typeof melt<CatBone>> {
+  const marks = [rule(-0.12, 0.12, () => 0.007), rule(-0.03, 0.23, () => 0.007), rule(-0.17, 0.15, () => 0.007)] as const;
+  const { points, normals, ...bun } = melt(BUN, marks);
+  return {
+    ...bun,
+    points: points.map(([x, y, z]): Vec => [x, Math.max(BUN_FLOOR, y), z]),
+    normals: normals.map((normal, v): Vec => (points[v]![1] < BUN_FLOOR ? [0, -1, 0] : normal)),
+    binds: points.map(() => ["bun", "bun", 0]),
+  };
 }

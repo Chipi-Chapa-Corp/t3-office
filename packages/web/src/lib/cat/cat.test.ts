@@ -11,7 +11,7 @@ const TOUCHING = 0.01;
 const RESTING: Readonly<Record<keyof typeof POSES, readonly CatBone[]>> = {
   stand: ["leftPaw", "rightPaw", "leftToes", "rightToes"],
   sit: ["leftPaw", "rightPaw", "leftToes", "rightToes", "pelvis", "tail3"],
-  loaf: ["bib", "leftThigh", "rightThigh", "tail3"],
+  loaf: ["bun", "tail3"],
   curl: ["pelvis", "loin", "chest", "head"],
 };
 

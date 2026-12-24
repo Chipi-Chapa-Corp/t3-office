@@ -12,12 +12,12 @@ const UP: Vec = [0, 1, 0];
 function sewEar(form: Form<CatBone>, flank: Flank, side: number): void {
   const ear = `${flank}Ear` as const;
   const base = JOINTS[ear];
-  const rise = unit([side * 0.4, 1, -0.04]);
+  const rise = unit([side * 0.52, 1, -0.04]);
   const wide = unit(cross(rise, [side * 0.42, 0.05, 1]));
   const deep = cross(wide, rise);
   const spot = (share: number, around: number, thick: number): Vec => {
-    const half = 0.0325 * (1 - share ** 1.55) ** 0.9 * (1 + 0.05 * Math.sin(share * Math.PI));
-    const from = along(base, rise, mix(-0.017, 0.057, share));
+    const half = 0.0285 * (1 - share ** 1.55) ** 0.9 * (1 + 0.05 * Math.sin(share * Math.PI));
+    const from = along(base, rise, mix(-0.016, 0.05, share));
     const reach = around * Math.PI * 0.5;
     return along(along(from, wide, Math.sin(reach) * half), deep, 0.014 - Math.cos(reach) * half * 0.78 * (1 - share * 0.35) + thick - share * 0.007);
   };
