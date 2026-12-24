@@ -699,6 +699,7 @@ export const LaunchTimingsSchema = z.object({
   cachedScripts: z.boolean(),
   renderer: z.string().max(160),
   cores: z.number().int(),
+  pageProtocol: z.string().max(20).optional(),
   pageRequestedMs: z.number().int(),
   pageSentMs: z.number().int().nullable(),
   pageAnsweredMs: z.number().int(),

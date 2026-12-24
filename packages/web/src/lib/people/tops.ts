@@ -7,7 +7,7 @@ import { areSleevesRolled, coatOf, CUTS, makeSkirt, type Paint, placeOn, ROLLED,
 
 const SLEEVELESS_ARM = 0.03;
 
-function makeArms(form: Form, body: Body, from: number): void {
+export function makeArms(form: Form, body: Body, from: number): void {
   const { skin } = body.look;
   for (const side of SIDES) {
     const paint: Paint = { color: skin, fabric: "skin", bind: armBind(side, body) };
@@ -73,20 +73,12 @@ function buttonDown(tailor: Tailor): void {
 }
 
 function openFront(tailor: Tailor): void {
-  const { form, body, cut } = tailor;
+  const { form, cut } = tailor;
   const gap = profile([[0.73, 0.62], [0.8, 0.3], [0.88, 0.05], [0.96, 0.03], [1.05, 0.16], [1.15, 0.36], [1.25, 0.55], [1.31, 0.74], [1.34, 0.95]]);
   const heights = [...steps(cut.hem, 0.99, 9), ...steps(0.99, 1.17, 6).slice(1), 1.2, 1.226, 1.25, 1.272, 1.292, 1.308, 1.322, 1.338];
   tailor.shell(gap, heights);
   for (const side of SIDES) {
-    const edge = heights.filter((height) => height > 0.93).map((height) => {
-      const turn = side * gap(height)[0]!;
-      const wide = 0.05 * smooth(0.935, 1.13, height) * (1 - 0.35 * smooth(1.24, 1.34, height));
-      const reach = Math.max(0.12, body.torso(height, 0, Math.PI / 2)[0]);
-      const spread = side * (wide / reach);
-      const lift = cut.ease(height) + 0.0055;
-      return [body.torso(height, lift - 0.007, turn), body.torso(height, lift + 0.001, turn - side * 0.012), body.torso(height, lift + 0.003, turn + spread * 0.5), body.torso(height, lift, turn + spread), body.torso(height, lift - 0.007, turn + spread * 1.02)];
-    });
-    form.sheet({ color: tailor.shade(0.09), bind: torsoBind, rings: edge, isOpen: true });
+    tailor.facing(side, gap, heights.filter((height) => height > 0.93), (height) => 0.05 * smooth(0.935, 1.13, height) * (1 - 0.35 * smooth(1.24, 1.34, height)));
     const pocket: [number, number][] = [[side * 0.088, 0.885], [side * 0.152, 0.885]];
     tailor.strip(pocket, 0.011, 0.005, tailor.trim(0.09));
   }
@@ -97,6 +89,17 @@ function openFront(tailor: Tailor): void {
   });
   form.sheet({ color: tailor.shade(0.09), bind: torsoBind, rings: [collapse(nape[0]!), ...nape, collapse(nape.at(-1)!)] });
   for (const height of [0.905, 0.955]) tailor.button(-0.016, height, 0.0075, tailor.shade(0.45), 0.005);
+}
+
+export function makeShirtFront(tailor: Tailor): void {
+  const { form, body } = tailor;
+  const { topAccent } = body.look;
+  const under: Paint = { color: topAccent, bind: torsoBind };
+  const rows = [...steps(0.775, 1.17, 9), 1.22, 1.262, 1.294, 1.318, 1.334].map((height) =>
+    turns(36).map((turn) => body.torso(height - 0.012 * Math.max(0, Math.cos(turn)) ** 3 * smooth(1.27, 1.334, height), height < 0.86 ? 0.0065 : 0.0045, turn)),
+  );
+  form.sheet({ ...under, rings: rows });
+  tailor.collarBand(0.0655, 1.334, 0.0085, 0.0058, { ...under, color: blend(topAccent, 0, 0.1) });
 }
 
 const MAKERS: Readonly<Record<Look["top"], (tailor: Tailor) => void>> = {
@@ -152,18 +155,11 @@ const MAKERS: Readonly<Record<Look["top"], (tailor: Tailor) => void>> = {
     }
   },
   blazer(tailor) {
-    const { form, body } = tailor;
-    const { topAccent } = body.look;
-    const under: Paint = { color: topAccent, bind: torsoBind };
-    const rows = [...steps(0.775, 1.17, 9), 1.22, 1.262, 1.294, 1.318, 1.334].map((height) =>
-      turns(36).map((turn) => body.torso(height - 0.012 * Math.max(0, Math.cos(turn)) ** 3 * smooth(1.27, 1.334, height), height < 0.86 ? 0.0065 : 0.0045, turn)),
-    );
-    form.sheet({ ...under, rings: rows });
-    tailor.collarBand(0.0655, 1.334, 0.0085, 0.0058, { ...under, color: blend(topAccent, 0, 0.1) });
+    makeShirtFront(tailor);
     if (tailor.sewsSleeves) openFront(tailor);
     for (const side of SIDES) {
       tailor.sleeve(side);
-      tailor.cuff(side, WRIST_DROP - 0.03, WRIST_DROP - 0.004, 0.0075, false, topAccent);
+      tailor.cuff(side, WRIST_DROP - 0.03, WRIST_DROP - 0.004, 0.0075, false, tailor.body.look.topAccent);
     }
   },
   dress(tailor) {

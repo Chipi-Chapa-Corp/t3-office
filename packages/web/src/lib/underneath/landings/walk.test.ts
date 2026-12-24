@@ -96,8 +96,14 @@ describe("the first chapter from the first step to the door", () => {
     rehearsal.press("Open");
     rehearsal.wait(3);
     expect(rehearsal.sung.get("typing")).toBeGreaterThan(0.9);
-    rehearsal.wait(8);
+    rehearsal.wait(9);
     expect(rehearsal.sung.get("typing")).toBe(0);
-    expect(rehearsal.verbs).toContain("Open");
+    expect(rehearsal.verbs).toEqual(["Knock"]);
+    for (const pause of [0.7, 0.35, 3]) {
+      rehearsal.press("Knock");
+      rehearsal.wait(pause);
+    }
+    rehearsal.press("Go in");
+    expect(rehearsal.wentTo).toBe("congregation");
   });
 });
