@@ -1,7 +1,7 @@
 import type { Piece } from "../../venues/venue.ts";
 import type { Quad } from "../../world/plan.ts";
 import { seeded } from "../../world/random.ts";
-import { CEILING, EARTH_TILE, FLOOR_TILE } from "./sizes.ts";
+import { CEILING, EARTH_TILE, FLOOR_TILE, PENDANT } from "./sizes.ts";
 import { quadOf, type ShiftPlan, WALL, type WallRun } from "./shiftPlan.ts";
 import type { RoomBelow } from "./sketch.ts";
 
@@ -76,7 +76,7 @@ export function dressShift(plan: ShiftPlan): { readonly pieces: Piece[]; readonl
       { asset: "lift_cage", at: [0, 0, 0], turn: QUARTER },
       ...gates.map((gate): Piece => ({ asset: "gate_slot", at: [gate, 0, 0], turn: QUARTER })),
       ...Object.values(stands).map(([across, out]): Piece => ({ asset: "prints", at: [across, 0, out], turn: QUARTER })),
-      ...tables.flatMap(([across, out]): Piece[] => [{ asset: "typing_table", at: [across, 0, out], turn: -QUARTER }, { asset: "typewriter", at: [across, 1.003, out], turn: -QUARTER }]),
+      ...tables.flatMap(([across, out]): Piece[] => [{ asset: "typing_table", at: [across, 0, out], turn: -QUARTER }, { asset: "typewriter", at: [across, 1.003, out], turn: -QUARTER }, { asset: "pendant", at: [across, PENDANT, out] }]),
       { asset: "urn", at: [urn[0], 0, urn[1]] },
       { asset: "crank_post", at: [crank[0], 0, crank[1]], turn: -QUARTER },
       { asset: "cable", at: [(gap[0] + gap[1]) / 2, 2.72, 0], scale: [depth + 1.4, 1, 1] },

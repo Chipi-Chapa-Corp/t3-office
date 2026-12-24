@@ -5,7 +5,7 @@ import type { Quad } from "../../world/plan.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { BRIDGE, dressShift } from "./dress.ts";
 import { ECHO, echoesOf, isWithin, pressedAt, type Span, stepOff, stepOn } from "./echo.ts";
-import { CEILING, GATE } from "./sizes.ts";
+import { CEILING, GATE, PENDANT } from "./sizes.ts";
 import { Guide } from "../guide.ts";
 import { askToWait, carry, HAND, holdOut, inHand, rest, shuffle, sit, standAt, turnCrank, type } from "./figures.ts";
 import { DEEDS, DOWN, giveTo, HELD_OUT, readShift, type Shift } from "./riddles.ts";
@@ -398,11 +398,11 @@ export default {
         lamp([(gates[0] + gates[1]) / 2, 2.4, 0], 8, 0xa9c4e8, 1.8),
         lamp([urn[0] + 0.3, 2.1, urn[1] + 0.7], 8, 0xffb060, 6),
         lamp([(gap[0] + gap[1]) / 2, -3.2, 0], 9, 0x6fd6c8, 3.4),
-        lamp([(tables[0]![0] + tables[2]![0]) / 2, 2.3, 0], 6, 0xb4d2e6, 0.5),
+        ...tables.map(([across, out]) => lamp([across, PENDANT - 0.08, out], 3.2, 0xb4d2e6, 1.1)),
         lamp([sitter[0] + 0.85, 1.25, sitter[1] - 0.6], 12, 0xffb95e, 7.5),
         lamp([length - 0.8, 2.3, -half + 0.8], 4, 0x86a0c8, 0.7),
       ],
-      shafts: cracks,
+      shafts: [...cracks, ...tables.map(([across, out]): Shaft => ({ from: [across, PENDANT, out], to: [across, 0.7, out], wide: 1.5, color: 0xb4d2e6, strength: 0.32 }))],
       voices: VOICES,
     };
   },

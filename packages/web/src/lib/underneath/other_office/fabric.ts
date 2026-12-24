@@ -64,6 +64,7 @@ export const FABRIC = {
     a.box([1, WALL.thick + 0.05, 0.05], [0, 0, 0.485], CAP, 0.012);
     a.box([1, WALL.thick * 0.7, 0.09], [0, 0, WALL.high - 0.045], FRAME);
     a.box([1, 0.02, WALL.high - 0.6], [0, 0, 0.51 + (WALL.high - 0.6) / 2], 0x46493f);
+    for (let i = 0; i < 5; i += 1) for (const side of [-1, 1]) a.box([0.008, 0.012, WALL.high - 0.62], [i / 5 - 0.4, side * 0.013, 0.51 + (WALL.high - 0.6) / 2], 0x3a3d35, 0.003);
     return a;
   },
   wall_post: () => {
