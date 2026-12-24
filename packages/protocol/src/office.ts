@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
 import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
@@ -21,7 +22,7 @@ import {
 } from "./t3.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -646,6 +647,7 @@ export const AvatarStateSchema = z.object({
   holdingMop: z.boolean().default(false),
   stunnedUntil: z.number().nullable().default(null),
   fallsForward: z.boolean().default(false),
+  doNotDisturb: z.boolean().default(false),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
 });
@@ -703,9 +705,13 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   KickThingSchema,
   CountThingSchema,
   MakeThingSchema,
+  ShareThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
+  AnswerAskSchema,
+  SendRobotBackSchema,
+  SetDoNotDisturbSchema,
   WorkBenchSchema,
   z.object({
     type: z.literal("launch_timings"),
@@ -987,6 +993,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  RobotCallsSchema,
+  AsksForYouSchema,
   BenchUpdatedSchema,
   z.object({
     type: z.literal("thing_updated"),

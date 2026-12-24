@@ -146,6 +146,15 @@ describe("what a client believes about things", () => {
     expect(store.get(id)?.made).toHaveLength(2);
   });
 
+  it("puts a shared piece into the hands at once and marks it on the whole, which stays with its holder", () => {
+    const store = new ThingStore(() => 5_000);
+    store.update({ id, step: 0, made: [{ what: "oven", at: 1_000 }], place: { type: "held", by: "bob", isUsed: false } });
+    store.expect({ type: "share_thing", id, kind: "pizza_slice", part: 1, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
+    expect(store.get(store.heldBy("me")!.id)?.made).toEqual([{ what: "oven", at: 1_000 }]);
+    expect(store.get(id)?.made).toEqual([{ what: "oven", at: 1_000 }, { what: "shared1", at: 5_000 }]);
+    expect(store.heldBy("bob")?.id).toBe(id);
+  });
+
   it("draws a thing in the hands from the first frame somebody holds it", () => {
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };

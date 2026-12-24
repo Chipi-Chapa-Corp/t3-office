@@ -215,6 +215,7 @@ export class OfficeState {
         this.#externalIdByAvatar.set(existing.id, options.externalUserId);
       }
       existing.look = this.#looks.lookOf(options.externalUserId ?? options.id, options.name);
+      existing.doNotDisturb = this.#looks.isUndisturbed(options.externalUserId ?? options.id);
       return existing;
     }
     const remembered = options.externalUserId
@@ -263,6 +264,7 @@ export class OfficeState {
       holdingMop: false,
       stunnedUntil: null,
       fallsForward: false,
+      doNotDisturb: this.#looks.isUndisturbed(options.externalUserId ?? options.id),
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: remembered?.personalT3HostId ?? null,
     };
@@ -284,6 +286,7 @@ export class OfficeState {
     const avatar: AvatarState = {
       ...saved,
       look: this.#looks.lookOf(externalUserId, saved.name),
+      doNotDisturb: this.#looks.isUndisturbed(externalUserId),
       holdingPtt: false,
       typing: false,
       drinking: false,
@@ -382,6 +385,14 @@ export class OfficeState {
     avatar.look = look;
     const externalUserId = this.#externalIdByAvatar.get(id);
     if (externalUserId) this.#looks.remember(externalUserId, look);
+    return avatar;
+  }
+
+  setDoNotDisturb(id: string, active: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.doNotDisturb = active;
+    this.#looks.setUndisturbed(this.#externalIdByAvatar.get(id) ?? id, active);
     return avatar;
   }
 
