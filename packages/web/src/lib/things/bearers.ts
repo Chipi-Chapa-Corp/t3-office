@@ -12,6 +12,7 @@ import { AT_REST, type Hold, type ThingCarry, type ThingMotion, type ThingSpec, 
 import { Reaching } from "./reaching.ts";
 import { type Rider, standUp } from "./rider.ts";
 import { riderFor } from "./riding.ts";
+import { Sharing } from "./sharing.ts";
 import type { Carriage, IncomingThing } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 import type { Pull } from "./tugging.ts";
@@ -48,6 +49,7 @@ interface Bearer {
   readonly hasSaddle: boolean;
   readonly matrix: THREE.Matrix4;
   readonly swing: Swing;
+  readonly sharing: Sharing | null;
   readonly dribbling: Dribbling | null;
   motion: ThingMotion;
   grasp: number;
@@ -143,7 +145,8 @@ export class ThingBearers {
 
   isOccupied(avatarId: string): boolean {
     const held = this.#store.heldBy(avatarId);
-    return this.#reaching.isReaching(avatarId) || (Boolean(held?.isUsed) && !LEAVES_TIME_TO_TALK.has(specOf(held!.id)!.use.type));
+    const spec = held?.isUsed ? specOf(held.id) : null;
+    return this.#reaching.isReaching(avatarId) || (spec !== null && !LEAVES_TIME_TO_TALK.has(spec.use.type));
   }
 
   wearsHat(avatarId: string): boolean {
@@ -245,7 +248,7 @@ export class ThingBearers {
       const rider = spec.use.type === "ride" && isRiding ? riderFor(spec.use.on, body, step.yaw) : null;
       const swing = { from: new THREE.Vector2(body.gait.root.position.x, body.gait.root.position.z), at: new THREE.Vector2(), speed: new THREE.Vector2() };
       if (rider) this.#handovers.set(avatarId, new Handover(body, step.yaw, true, hasSaddle));
-      bearer = { id: held.id, body, rider, hasSaddle, matrix: new THREE.Matrix4(), swing, dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
+      bearer = { id: held.id, body, rider, hasSaddle, matrix: new THREE.Matrix4(), swing, sharing: spec.isShelter ? new Sharing() : null, dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
       if (bearer.caughtAt) bearer.grasp = 1;
       this.#reaching.forget(avatarId);
       this.#bearers.set(avatarId, bearer);
@@ -294,23 +297,32 @@ export class ThingBearers {
 
   #hold(bearer: Bearer, { id, step, isUsed }: HeldThing, { use }: ThingSpec, carry: Hold, bearerStep: BearerStep): void {
     const { dt, view, yaw, distance } = bearerStep;
-    const { dribbling } = bearer;
+    const { dribbling, sharing } = bearer;
     const hasBounced = dribbling?.step(distance, dt, !isUsed);
     const signal = this.#store.lastSignal(id);
     const seconds = use.type === "play" ? (signal?.seconds ?? Infinity) : this.#store.secondsSinceStep(id);
     const beat = use.type === "pour" ? (performance.now() / 1000 / use.seconds) % 1 : Math.min(1, seconds / ("seconds" in use ? use.seconds : BEAT_SECONDS[use.type]));
     const drawn = isUsed && signal ? drawnBy(use, signal) : null;
     const isUp = use.type === "consume" ? beat < AT_THE_MOUTH : use.type === "tune" ? step > 0 : isUsed;
-    bearer.used += (Number(isUp) - bearer.used) * (1 - Math.exp(-dt * RAISE_SPEED));
+    bearer.used += (Number(isUp || sharing?.isInOtherHand === true) - bearer.used) * (1 - Math.exp(-dt * RAISE_SPEED));
     bearer.motion = { ...AT_REST, step, beat, used: bearer.used, isDrawing: drawn?.isDown ?? false, swing: swingBehind(bearer.swing, bearerStep) };
-    const used = drawn?.hold ?? usedHold(use, carry, signal?.signal ?? 0, bearer, dt);
-    bearer.isFree = [!carry.hands[0] && !used.hands[0], !carry.hands[1] && !used.hands[1]];
-    holdThing(bearer.body, carry, used, bearer.used, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, bearer.matrix);
+    const own = { from: carry, to: drawn?.hold ?? usedHold(use, carry, signal?.signal ?? 0, bearer, dt), share: bearer.used };
+    const { from, to, share } = sharing ? sharing.step(own, isUsed, bearer.body.gait.root.position, yaw, this.#unsheltered(bearer.body), dt) : own;
+    bearer.isFree = [!from.hands[0] && !to.hands[0], !from.hands[1] && !to.hands[1]];
+    holdThing(bearer.body, from, to, share, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, bearer.matrix);
     dribbling?.pose(bearer.body, yaw, view !== null, bearer.matrix);
     if (hasBounced) this.#onTap(id, spot.setFromMatrixPosition(bearer.matrix));
     if (use.type !== "release") return;
     spot.setFromMatrixPosition(bearer.matrix);
     bearer.matrix.makeRotationY(yaw).setPosition(spot);
+  }
+
+  *#unsheltered(holder: BearerBody): Iterable<THREE.Vector3> {
+    for (const [id, body] of this.#people) {
+      const held = this.#store.heldBy(id);
+      const hasOwn = Boolean(held?.isUsed) && specOf(held!.id)?.isShelter;
+      if (body !== holder && !hasOwn && !this.isRiding(id)) yield body.gait.root.position;
+    }
   }
 
   #walkBeside(bearer: Bearer, { offset: [side, ahead], grip }: Extract<ThingCarry, { type: "beside" }>, { yaw, distance }: BearerStep): void {

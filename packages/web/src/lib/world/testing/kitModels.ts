@@ -4,8 +4,8 @@ import { KINDS } from "../../things/catalog.ts";
 import { AT_REST, type ThingSpec } from "../../things/thing.ts";
 import { carveCellar } from "../cellar/cellarProps.ts";
 import { carveHallway } from "../houses/open/hallwayProps.ts";
-import { KIT_UNIT, LEVEL_SUFFIXES, type PackedGeometry } from "../kitFormat.ts";
-import { type Workshop, WORKSHOPS } from "../workshop.ts";
+import { joinKits, KIT_UNIT, LEVEL_SUFFIXES, type PackedGeometry, type PackedKit } from "../kitFormat.ts";
+import { CARVED_ON_APPROACH, carveOnApproach, packModels, type Workshop, WORKSHOPS } from "../workshop.ts";
 
 export type KitModels = ReadonlyMap<string, THREE.BufferGeometry>;
 
@@ -23,10 +23,13 @@ function assemble(parts: KitModels, { pieces }: ThingSpec): THREE.BufferGeometry
   return mergeGeometries(pieces(AT_REST).flatMap(({ asset, matrix }) => (matrix ? [parts.get(asset)!.clone().applyMatrix4(toKit.clone().multiply(matrix).multiply(fromKit))] : [])));
 }
 
+const carveEverything = (): [string, PackedGeometry][] => [...(Object.keys(WORKSHOPS) as Workshop[]).flatMap((workshop) => WORKSHOPS[workshop]()), ...carveOnApproach([...CARVED_ON_APPROACH])];
+
+export const openEverything = (): PackedKit => joinKits(packModels(carveEverything()));
+
 export function carveGeometries(): KitModels {
   const carved = new Map(
-    (Object.keys(WORKSHOPS) as Workshop[])
-      .flatMap((workshop) => WORKSHOPS[workshop]())
+    carveEverything()
       .concat(carveCellar(), carveHallway())
       .flatMap(([name, model]) => [
         [name, wrapGeometry(model)] as const,
