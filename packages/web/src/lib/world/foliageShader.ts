@@ -1,5 +1,5 @@
 import { BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, TO_UNIT } from "./kitFormat.ts";
-import { NOISE_GLSL } from "./surfaces.ts";
+import { NOISE_GLSL } from "./noiseShader.ts";
 
 export const THINNING = [
   { from: 44, gone: 60, growth: Math.SQRT2 - 1 },

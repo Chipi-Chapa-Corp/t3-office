@@ -6,7 +6,7 @@ import { IRON, STEEL, TAU, UP } from "../../world/shopJoinery.ts";
 
 const HALF_BRICKS = 44;
 const COURSE = 0.112;
-const BRICKS = [0xb4583a, 0xc06a45, 0xa54c35, 0xcb7a52, 0x8f4432, 0xb9623f] as const;
+const BRICKS = [0x9c4a35, 0xa95a40, 0x8a4032, 0xb56c4e, 0x74382e, 0x9f5a46] as const;
 const SOOT = 0x2a1d1a;
 const MORTAR = 0xcdb79c;
 const SHOULDER = 1.42;

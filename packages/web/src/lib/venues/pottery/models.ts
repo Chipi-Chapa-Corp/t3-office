@@ -33,7 +33,7 @@ function tub(a: Carver, x: number, y: number, z: number, radius: number, h: numb
   const staves = 14;
   for (let i = 0; i < staves; i += 1) {
     const turn = (i / staves) * TAU;
-    a.box([(TAU * radius) / staves + 0.004, 0.024, h], [x + Math.cos(turn) * radius, y + Math.sin(turn) * radius, z + h / 2], blend(OAK, WALNUT, a.random() * 0.5), 0.004, { turn: [0, 0, turn + UP] });
+    a.box([(TAU * radius) / staves + 0.004, 0.024, h], [x + Math.cos(turn) * radius, y + Math.sin(turn) * radius, z + h / 2], blend(OAK, WALNUT, a.random() * 0.5), 0, { turn: [0, 0, turn + UP] });
   }
   for (const up of [0.18, 0.78]) a.ring(radius + 0.015, 0.009, [x, y, z + h * up], IRON, 20, 4);
   a.cylinder(radius - 0.008, 0.02, [x, y, z + h * 0.86], fill, 0, 20, isShiny ? { code: 230 } : {});
@@ -118,7 +118,7 @@ export const MODELS: Recipes = {
       const [a0, b0] = [GLAZES[Math.floor(place)]!, GLAZES[Math.min(GLAZES.length - 1, Math.floor(place) + 1)]!];
       const body = blend(a0.fired, b0.fired, place % 1);
       const color = blend(blend(body, blend(a0.thin, b0.thin, place % 1), row / rows), a.random() < 0.12 ? CLAY_TONES.fired : body, 0.35 * a.random());
-      a.box([size, 0.014, size], [(column - (columns - 1) / 2) * (size + 0.022), -0.004, (row - (rows - 1) / 2) * (size + 0.022)], color, 0.004, { code: 230, turn: [0, (a.random() - 0.5) * 0.05, 0] });
+      a.box([size, 0.014, size], [(column - (columns - 1) / 2) * (size + 0.022), -0.004, (row - (rows - 1) / 2) * (size + 0.022)], color, 0, { code: 230, turn: [0, (a.random() - 0.5) * 0.05, 0] });
     }
   }),
   wedging_table: carve(4206, 0.35, (a) => {
@@ -155,6 +155,17 @@ export const MODELS: Recipes = {
       a.box([0.2, 0.006, 0.07], [x, -0.31, 0.2 + row * 0.2], CREAM, 0.002);
     }
   }),
+  splashback: carve(4216, 0, (a) => {
+    const [columns, rows, size] = [34, 6, 0.15];
+    const tones = Array.from({ length: columns * rows }, (_, i) => {
+      const [column, row] = [i % columns, Math.floor(i / columns)];
+      const wave = Math.abs(row - 2.5 - 1.6 * Math.sin(column * 0.55)) < 0.9;
+      return blend(wave ? GLAZES[1].fired : 0xe9e4d4, wave ? GLAZES[1].thin : GLAZES[0].thin, a.random() * 0.6);
+    });
+    const grid = Array.from({ length: rows + 1 }, (_, row) => Array.from({ length: columns + 1 }, (__, column): Vec => [(column - columns / 2) * size, 0, row * size]));
+    a.sheet(grid, [0, 1, 0], (row, column) => ({ color: tones[row * columns + column]!, code: 230 }));
+    a.box([columns * size + 0.06, 0.05, 0.045], [0, 0, rows * size + 0.02], OAK, 0.008);
+  }),
   sink: carve(4209, 0.3, (a) => {
     for (const x of SIDES) a.box([0.14, 0.5, 0.6], [x * 0.38, 0, 0.3], 0xb9b2a4, 0.012);
     a.box([1.02, 0.6, 0.1], [0, 0, 0.62], 0xd9d3c6, 0.02);
@@ -179,7 +190,7 @@ export const MODELS: Recipes = {
   lamp: carve(4211, 0, (a) => {
     a.cylinder(0.05, 0.03, [0, 0, -0.03], IRON, 0, 10);
     a.box([0.01, 0.01, 0.86], [0, 0, -0.44], IRON);
-    a.lathe([[0.17, -1.04], [0.165, -1.0], [0.11, -0.9], [0.045, -0.86], [0.03, -0.84]], [0, 0, 0], 0xb9694a, 20, { smooth: 60, isOpen: true });
+    a.lathe([[0.17, -1.04], [0.165, -1.0], [0.11, -0.9], [0.045, -0.86], [0.03, -0.84]], [0, 0, 0], 0x2f4a5c, 20, { smooth: 60, isOpen: true });
     a.lathe([[0.16, -1.035], [0.156, -1], [0.1, -0.905], [0.03, -0.87]], [0, 0, 0], 0xf6e7cb, 20, { smooth: 60, isOpen: true });
     a.ball(0.05, [0, 0, -0.98], 0xffe2a8, 2, LIT);
   }),
