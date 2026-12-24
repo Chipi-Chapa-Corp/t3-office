@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { hangArms } from "../gait3d.ts";
 import { Crowd, type Person } from "./crowd.ts";
 import { orderFigure } from "./figures.ts";
 
@@ -147,9 +148,11 @@ export class Mirror {
     skeleton.body.rotation.y = this.#turn + twirl * Math.PI * 2;
     skeleton.spine.rotation.set(Math.sin(time * 1.7) * 0.008, Math.sin(time * 0.6) * 0.04, Math.sin(time * 0.85) * 0.012);
     skeleton.head.rotation.set(Math.sin(time * 0.9) * 0.03 + lift * 0.16, Math.sin(time * 0.47) * 0.14, Math.sin(time * 0.7) * 0.02);
+    const [left, right] = hangArms(time);
     for (const [arm, elbow, side] of [[skeleton.leftArm, skeleton.leftElbow, -1], [skeleton.rightArm, skeleton.rightElbow, 1]] as const) {
-      arm.rotation.set(Math.sin(time * 0.85 + side) * 0.03 - lift * 0.12, 0, side * (0.05 + lift * 0.42));
-      elbow.rotation.x = -0.16 - lift * 0.32 + Math.sin(time * 1.1 + side) * 0.02;
+      const hang = side < 0 ? left : right;
+      arm.rotation.set(hang.arm - lift * 0.12, 0, hang.spread + side * lift * 0.42);
+      elbow.rotation.x = hang.elbow - lift * 0.32;
     }
     skeleton.root.updateMatrixWorld(true);
   }

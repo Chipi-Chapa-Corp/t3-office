@@ -23,6 +23,7 @@ mat4 bend = boneAt(skin.x, person) * (1.0 - skin.z / 255.0) + boneAt(skin.y, per
 const POSITION = `vec3 transformed = (bend * vec4(position * ${FIGURE_UNIT}.0, 1.0)).xyz;`;
 
 const FRAGMENT_HEAD = `
+uniform float uNight;
 varying vec3 vTone;
 varying vec2 vCloth;
 flat varying float vCode;
@@ -69,11 +70,21 @@ if ${isFabric("hair")} {
 diffuseColor.rgb = figureTone;
 `;
 
-export function createFigureMaterials(bones: { value: THREE.DataTexture }) {
+const MOONLIT_SKIN = `
+if ${isFabric("skin")} {
+  const vec3 LUMA = vec3(0.3, 0.59, 0.11);
+  float paleness = dot(figureTone, LUMA);
+  float reached = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, LUMA) / paleness;
+  vec3 moonlit = mix(figureTone, vec3(0.72, 1.02, 1.12) * paleness, 0.55);
+  totalEmissiveRadiance += moonlit * uNight * 0.08 / (0.08 + paleness) * exp(-reached);
+}
+`;
+
+export function createFigureMaterials(bones: { value: THREE.DataTexture }, night: { readonly value: number }) {
   const cloth = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, shadowSide: THREE.DoubleSide });
   cloth.customProgramCacheKey = () => "figure";
   cloth.onBeforeCompile = (shader) => {
-    shader.uniforms.uBones = bones;
+    Object.assign(shader.uniforms, { uBones: bones, uNight: night });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute vec4 tone;\nattribute vec2 cloth;\nvarying vec3 vTone;\nvarying vec2 vCloth;\nflat varying float vCode;\nflat varying vec3 vAccent;`)
       .replace("#include <batching_pars_vertex>", `#include <batching_pars_vertex>\n${SKINNING_HEAD}`)
@@ -90,6 +101,7 @@ vAccent = pow(texelFetch(uBones, ivec2(${BONES.length * 3} + int(vCode / ${ACCEN
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <roughnessmap_fragment>", `float roughnessFactor = ${isFabric("gloss")} ? 0.24 : ${isFabric("hair")} ? 0.56 : roughness;`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${MOONLIT_SKIN}`)
       .replace("#include <emissivemap_fragment>", `if ${isFabric("glow")} totalEmissiveRadiance += figureTone * 0.65;`);
   };
   const shadow = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });

@@ -19,6 +19,12 @@ interface LegJoints {
   readonly footprint: readonly GroundPoint[];
 }
 
+interface ArmHang {
+  readonly arm: number;
+  readonly spread: number;
+  readonly elbow: number;
+}
+
 interface Arms {
   readonly leftArm: THREE.Object3D | null;
   readonly rightArm: THREE.Object3D | null;
@@ -179,6 +185,13 @@ export function turnToward(from: number, to: number, dt: number): number {
 export function planArmSwing(legLead: number, running: number): { readonly arm: number; readonly elbow: number } {
   const back = legLead * mix(0.45, 0.8, running);
   return { arm: back - 0.1 * running, elbow: -mix(0.2, 1.35, running) - Math.max(0, -back) * 0.4 };
+}
+
+export function hangArms(seconds: number) {
+  return [-1, 1].map((side) => {
+    const drift = Math.sin(seconds * 0.7 + side) * 0.03;
+    return { arm: 0.1 + drift, spread: side * 0.075, elbow: -0.36 - side * 0.07 + drift };
+  }) as [ArmHang, ArmHang];
 }
 
 export function swingArms({ leftArm, rightArm, leftElbow, rightElbow }: Arms, leftLead: number, running: number): void {

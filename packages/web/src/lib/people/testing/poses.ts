@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createGait, planArmSwing } from "../../gait3d.ts";
+import { createGait, hangArms, planArmSwing } from "../../gait3d.ts";
 import { layDown } from "../../knockdown3d.ts";
 import { type Skeleton, gaitBodyOf } from "../skeleton.ts";
 
@@ -23,7 +23,11 @@ function* stride(skeleton: Skeleton, speed: number): Generator<string> {
 }
 
 const PLAYS: Readonly<Record<string, (skeleton: Skeleton) => Iterable<string>>> = {
-  stand: () => ["still"],
+  stand(skeleton) {
+    const [left, right] = hangArms(0);
+    bend(skeleton, { leftArm: [left.arm, 0, left.spread], rightArm: [right.arm, 0, right.spread], leftElbow: [left.elbow, 0, 0], rightElbow: [right.elbow, 0, 0] });
+    return ["at ease"];
+  },
   walk: (skeleton) => stride(skeleton, 3),
   run: (skeleton) => stride(skeleton, 13.6),
   sit(skeleton) {

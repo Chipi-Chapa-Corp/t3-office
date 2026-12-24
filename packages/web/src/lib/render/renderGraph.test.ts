@@ -180,13 +180,14 @@ describe("RenderGraph", () => {
     expect(graph.scene.children).toContain(mesh);
   });
 
-  it("draws both sides of see-through surfaces without touching their material", () => {
-    const material = new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide });
-    add(source, new THREE.Mesh(box, material));
+  it("draws both sides of see-through surfaces in one pass, also when they become see-through later", () => {
+    const materials = [true, false].map((transparent) => new THREE.MeshBasicMaterial({ transparent, side: THREE.DoubleSide, alphaTest: 0.5 }));
+    const versions = materials.map(({ version }) => version);
+    for (const material of materials) add(source, new THREE.Mesh(box, material));
     draw();
-    const sides = graph.scene.children.map((child) => ((child as THREE.Mesh).material as THREE.Material).side);
-    expect(sides).toEqual([THREE.BackSide, THREE.FrontSide]);
-    expect(material.version).toBe(0);
+    expect(graph.scene.children.map((child) => (child as THREE.Mesh).material)).toEqual(materials);
+    expect(materials.map(({ forceSinglePass }) => forceSinglePass)).toEqual([true, true]);
+    expect(materials.map(({ version }) => version)).toEqual(versions);
   });
 
   it("casts the shadow of see-through furniture from the shared batch, once", () => {
