@@ -2,7 +2,9 @@ import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { print } from "../print.ts";
-import { hooded, mop } from "../typist.ts";
+import { sitting } from "../habit.ts";
+import { HABITS } from "../seat.ts";
+import { mop } from "../typist.ts";
 import { COACH, INSIDE, TABLE } from "./sizes.ts";
 
 const [WHITE, WOOD, WOOD_DARK, BRASS, IRON, INK, PLUSH, PAPER] = [0xffffff, 0x6b4a30, 0x35241a, 0xa8833f, 0x2a2e34, 0x111214, 0x6d2228, 0xd9cfb4] as const;
@@ -76,10 +78,10 @@ export const INTERIOR_MODELS = {
   },
   reader: () => {
     const a = new Carver(5211, 0.4);
-    a.at([0, 0, 0.12], [0, 0, 0], () => hooded(a));
+    a.at([0, 0, 0.12], [0, 0, 0], () => sitting(a, HABITS[1]!, true));
     a.box([0.56, 0.012, 0.36], [0, -0.4, 1.02], PAPER, 0, { turn: [0.24, 0, 0] });
     a.box([0.012, 0.02, 0.36], [0, -0.41, 1.02], 0x9c947e, 0, { turn: [0.24, 0, 0] });
-    for (let i = 0; i < 7; i += 1) for (const side of SIDES) a.box([0.2, 0.003, i === 0 ? 0.04 : 0.012], [side * 0.14, -0.446 + i * 0.011, 1.145 - i * 0.042], 0x55503f, 0, { turn: [0.24, 0, 0] });
+    for (let i = 0; i < 7; i += 1) for (const side of SIDES) a.quad(0.2, i === 0 ? 0.04 : 0.012, [side * 0.14, -0.4475 + i * 0.011, 1.145 - i * 0.042], 0x55503f, { turn: [0.24, 0, 0] });
     return a;
   },
   strap: () => {
@@ -106,7 +108,8 @@ export const INTERIOR_MODELS = {
     const a = new Carver(5221, 0);
     for (let i = 0; i < 50; i += 1) {
       const [x, y, z] = [(a.random() - 0.5) * INSIDE.section, (a.random() - 0.5) * (INSIDE.wide - 0.2), a.random() * INSIDE.high];
-      a.tube([[x, y, z], [x, y, z + 0.12 + a.random() * 0.13]], 0.0032, 0xa9d3da, 3, i % 3 === 0 ? LIT : {});
+      const long = 0.12 + a.random() * 0.13;
+      for (const turn of [0, UP, UP * 2, UP * 3]) a.quad(0.006, long, [x, y, z + long / 2], 0xa9d3da, { turn: [0, 0, turn], ...(i % 3 === 0 && LIT) });
     }
     return a;
   },
@@ -206,7 +209,7 @@ const cloth = [0, 0.4, 0.75, 1].map((share) => Array.from({ length: 9 }, (_, i) 
     for (const z of [0.03, 1.83]) a.box([0.72, 0.66, 0.06], [0, 0, z], ENAMEL, 0.01);
     a.box([0.64, 0.01, 1.74], [0, 0.275, 0.93], COLD, 0, LIT);
     for (const z of [0.45, 0.85, 1.25]) a.box([0.64, 0.5, 0.015], [0, 0.02, z], 0xb9d6dc);
-    for (let i = 0; i < 9; i += 1) a.cylinder(0.035 + a.random() * 0.03, 0.12 + a.random() * 0.12, [-0.24 + (i % 4) * 0.16, 0.02 + a.random() * 0.12, 0.46 + Math.floor(i / 4) * 0.4], blend(0x8c3f38, 0x4f7f55, a.random()), 0.01, 10);
+    for (let i = 0; i < 9; i += 1) a.cylinder(0.035 + a.random() * 0.03, 0.12 + a.random() * 0.12, [-0.24 + (i % 4) * 0.16, 0.02 + a.random() * 0.12, 0.46 + Math.floor(i / 4) * 0.4], blend(0x8c3f38, 0x4f7f55, a.random()), 0, 9);
     a.at([-0.36, -0.34, 0], [0, 0, -1.95], () => {
       a.box([0.7, 0.07, 1.85], [0.35, 0, 0.93], ENAMEL, 0.02);
       a.box([0.16, 0.004, 0.16], [0.36, 0.038, 1.4], 0xf2dc6a, 0, { turn: [0, 0.1, 0] });
