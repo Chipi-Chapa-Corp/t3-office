@@ -1,0 +1,7 @@
+{"inputs":[
+["packages/web/src/lib/audio/orchestra","bd1e254efae6861821809f9a81e1baed48a66767"],
+["packages/web/src/lib/audio/orchestra.wasm","42d899495a6e8aed09321159906c9fd64d2904dc"],
+["the shared configuration","f2cc60914328161c368121cfe3df9682c73b2663"]
+],"passes":{
+"pnpm --filter @t3-office/web orchestra; git diff --exit-code -- \"*.wasm\"":{"seconds":11.695,"inputs":[2,0,1]}
+}}
