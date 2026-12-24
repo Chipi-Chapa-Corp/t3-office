@@ -1,7 +1,8 @@
 import type { Skeleton } from "../../people/skeleton.ts";
 import { mix } from "../../world/sculptor.ts";
 import type { SeatPose } from "../../world/seatPoses.ts";
-import { type Clay, LUMP_OF_CLAY, RINGS } from "./clay.ts";
+import { type Clay, LUMP_OF_CLAY } from "./clay.ts";
+import { clayOf, type Form } from "./forms.ts";
 import type { WheelWork } from "./wheelWork.ts";
 
 const SECONDS = { centring: 5, throwing: 26, admiring: 7 } as const;
@@ -10,7 +11,7 @@ const STROKES = 5;
 
 export const AT_THE_WHEEL: SeatPose = { at: [0, 0.68, -0.6], posture: { verb: "Throw a pot", feet: "free", back: 0.1, thigh: -1.3, shin: -0.12, toes: 0, arm: -0.6, elbow: -0.8 } };
 
-const FORMS: readonly (readonly [number, number][])[] = [
+const FORMS: readonly Form[] = [
   [[0, 0.052], [0.32, 0.108], [0.62, 0.085], [0.82, 0.034], [1, 0.05]],
   [[0, 0.045], [0.3, 0.075], [0.65, 0.112], [0.88, 0.07], [1, 0.078]],
   [[0, 0.06], [0.2, 0.095], [0.45, 0.06], [0.75, 0.045], [1, 0.07]],
@@ -20,16 +21,7 @@ const FORMS: readonly (readonly [number, number][])[] = [
 ];
 
 export function formOf(seed: number): Clay {
-  const form = FORMS[seed % FORMS.length]!;
-  const wide = 0.92 + ((seed * 7) % 5) * 0.04;
-  const radii = Array.from({ length: RINGS }, (_, ring) => {
-    const level = ring / (RINGS - 1);
-    const next = Math.max(1, form.findIndex(([at]) => at >= level));
-    const [[from, low], [to, high]] = [form[next - 1]!, form[next]!];
-    const share = (level - from) / (to - from);
-    return mix(low, high, share * share * (3 - 2 * share)) * wide;
-  });
-  return { radii, raised: 1 };
+  return clayOf(FORMS[seed % FORMS.length]!, 0.92 + ((seed * 7) % 5) * 0.04);
 }
 
 export interface Throwing extends WheelWork {
