@@ -149,8 +149,8 @@ export class Neighbourhood extends Place<Shops> {
     return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.shops.lampsNear(x, z, y);
   }
 
-  coverAt({ x, y, z }: THREE.Vector3): Cover {
-    if (this.office.isIndoor(x, z) || this.shops.coverAt(x, z)) return "room";
+  shelterAt({ x, y, z }: THREE.Vector3): Cover {
+    if (this.office.isIndoor(x, z) || this.coverAt(x, z, y)) return "room";
     return this.canopies.some((canopy) => isUnder(canopy, x, y, z)) ? "awning" : "sky";
   }
 

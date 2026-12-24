@@ -1,8 +1,9 @@
 import { WORLD_SCALE, distanceToCollider, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
+import { KitBatch, UNCUT } from "../world/kitBatch.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { openWorkshop } from "../world/workshop.ts";
@@ -154,7 +155,8 @@ describe("what a client believes about things", () => {
     expect(store.heldBy("bob")?.id).toBe(id);
   });
 
-  it("draws a thing in the hands from the first frame somebody holds it", () => {
+  it("draws a thing in the hands from the first frame somebody holds it, and never slices it open", () => {
+    const shine = vi.spyOn(KitBatch.prototype, "shine");
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
     const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), { bump: () => undefined, launch: () => undefined, swish: () => undefined, hits: () => false, score: () => undefined });
@@ -168,6 +170,8 @@ describe("what a client believes about things", () => {
       for (let i = 0; i < mesh.instanceCount; i += 1) shown.push(new THREE.Vector3().setFromMatrixPosition(mesh.getMatrixAt(i, new THREE.Matrix4())));
     });
     expect(shown.length).toBeGreaterThan(0);
+    expect(shine).toHaveBeenCalledWith(0, UNCUT);
+    shine.mockRestore();
     for (const at of shown) expect(at.distanceTo(new THREE.Vector3(30, 0, 40))).toBeLessThan(2);
   });
 });
