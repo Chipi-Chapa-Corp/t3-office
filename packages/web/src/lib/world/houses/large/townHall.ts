@@ -8,8 +8,9 @@ import type { Site } from "../../site.ts";
 import { balcony, BRASS, IRON, sill, surround } from "../ornaments.ts";
 import { LAMPLIGHT, litHall } from "./hallWindows.ts";
 import { DOOR, EAVES, PORTAL, STEPS, STOREYS, TOWN_HALL } from "./townHallPlan.ts";
+import { raiseTownHallInside } from "./townHallInside.ts";
 import { glazeTownHallTower, raiseTownHallTower } from "./townHallTower.ts";
-import { COPPER, glazeTownHallWalls, hangPortals, JOINERY, raiseTownHallWalls } from "./townHallWalls.ts";
+import { COPPER, glazeTownHallWalls, hangPortalLamps, JOINERY, raiseTownHallWalls } from "./townHallWalls.ts";
 import { banner, nameBoard, TRADE } from "./tradeDress.ts";
 
 const SLATE = 0x4b5661;
@@ -142,7 +143,8 @@ function dressPortal(site: Site): void {
 export function raiseTownHall(site: Site, { seed, color }: Building): void {
   const brick: Finish = { kind: "brick", color, plan: BLANK };
   raiseTownHallWalls(site, brick, seeded(seed));
-  hangPortals(site);
+  hangPortalLamps(site);
+  raiseTownHallInside(site);
   dressPortal(site);
   layApproach(site);
   coverRoof(site);

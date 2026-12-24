@@ -2,14 +2,12 @@ import { BLANK, type Finish, type Opening } from "../../masonry.ts";
 import { brackets } from "../../roofs.ts";
 import type { Site } from "../../site.ts";
 import { BRASS, IRON, keystone, sill, surround } from "../ornaments.ts";
-import { frame, LAMPLIGHT } from "./hallWindows.ts";
-import { EAVES, STOREYS, TOWER, TOWN_HALL } from "./townHallPlan.ts";
+import { frame, glaze, LAMPLIGHT } from "./hallWindows.ts";
+import { BELFRY, BELL_ARCH, BELL_HATCH, DIAL, EAVES, SLAB, SLITS, STOREYS, TOWER, TOWN_HALL } from "./townHallPlan.ts";
+import { without } from "./townHallInside.ts";
 import { COPPER, JOINERY, lightRoom, quoins } from "./townHallWalls.ts";
+import { around, finial, spin } from "./turning.ts";
 
-const DIAL = { y: 23.1, half: 1.6, from: 20.4 } as const;
-const BELFRY = { half: 2.4, y: TOWER.top + 0.3, h: 5, wall: 0.5 } as const;
-const SLITS: readonly Opening[] = [-1.05, 1.05].map((x) => ({ x, y: 14.6, w: 0.75, h: 4.6, arch: 0.37 }));
-const BELL_ARCH: Opening = { x: 0, y: BELFRY.y + 0.6, w: 2.5, h: 3.9, arch: 1.25 };
 const CROWN = BELFRY.y + BELFRY.h;
 const DOME = [[0, 3.05], [0.35, 3], [1.1, 2.75], [1.9, 2.15], [2.6, 1.35], [3, 1.05]] as const;
 const LANTERN = { y: CROWN + 3.3, h: 1.8, reach: 0.78, posts: 8 } as const;
@@ -17,26 +15,6 @@ const SPIRE = [[0, 1.2], [0.4, 0.95], [1.1, 0.42], [1.5, 0.34], [6, 0.03]] as co
 const TIP = LANTERN.y + LANTERN.h + 6;
 const TURRET = { x: -TOWN_HALL.w / 2, z: 0, reach: 1.3, sides: 8, from: 3.6, foot: 5, top: EAVES + 1.2 } as const;
 const HIDDEN = Math.cos((3 * Math.PI) / 8);
-
-function around(site: Site, at: { readonly x: number; readonly z: number }, reach: number, sides: number, draw: (turn: number) => void): void {
-  for (let i = 0; i < sides; i += 1) {
-    const turn = (i * Math.PI * 2) / sides;
-    site.within(at.x + Math.sin(turn) * reach, 0, at.z + Math.cos(turn) * reach, turn, () => draw(turn));
-  }
-}
-
-function spin(site: Site, { x, z }: { readonly x: number; readonly z: number }, y: number, profile: readonly (readonly [number, number])[], sides: number, color: number): void {
-  site.within(x, y, z, Math.PI / sides, () => {
-    for (let i = 1; i < profile.length; i += 1) {
-      const [[low, wide], [high, narrow]] = [profile[i - 1]!, profile[i]!];
-      site.stone.tube(0, low, 0, high - low, wide, narrow, sides, color, i === profile.length - 1);
-    }
-  });
-}
-
-function finial(site: Site, at: { readonly x: number; readonly z: number }, y: number, size: number): void {
-  spin(site, at, y, [[0, 0.03], [0, size], [size * 0.7, size * 1.25], [size * 1.6, size * 0.9], [size * 2, 0.03], [size * 5, 0.02]], 8, BRASS);
-}
 
 function raiseShaft(site: Site, brick: Finish): void {
   const { stone, trim } = site;
@@ -47,6 +25,7 @@ function raiseShaft(site: Site, brick: Finish): void {
     for (const slit of SLITS) {
       surround(site, slit, 0.16, 0.12);
       frame(site, slit, JOINERY);
+      glaze(site, slit);
       sill(site, slit);
     }
     quoins(site, w, EAVES, TOWER.top - 0.7);
@@ -59,7 +38,9 @@ function raiseShaft(site: Site, brick: Finish): void {
     stone.relief(0, TOWER.top + 0.3, w + 0.9, 0.85, 0.45, brick.color, 0, "brick");
     stone.relief(0, TOWER.top + 1.15, w + 1.04, 0.14, 0.52, trim);
   });
-  stone.box(TOWER.x, TOWER.top, TOWER.z, w + 1, 0.3, w + 1, trim);
+  const reach = TOWER.half + 0.5;
+  const deck = { x0: TOWER.x - reach, x1: TOWER.x + reach, z0: TOWER.z - reach, z1: TOWER.z + reach };
+  for (const { x0, x1, z0, z1 } of without(deck, [BELL_HATCH])) stone.box((x0 + x1) / 2, TOWER.top, (z0 + z1) / 2, x1 - x0, SLAB, z1 - z0, trim);
   for (const across of [-1, 1]) for (const deep of [-1, 1]) {
     const at = { x: TOWER.x + across * TOWER.half, z: TOWER.z + deep * TOWER.half };
     spin(site, at, TOWER.top + 0.3, [[0, 0.62], [2.3, 0.62]], 8, trim);
@@ -80,9 +61,13 @@ function raiseBelfry(site: Site, brick: Finish): void {
     stone.relief(0, CROWN - 0.3, half * 2 + 0.5, 0.3, 0.26, trim);
   });
   around(site, TOWER, wall - half, 4, () => stone.pierced({ x0: wall - half, x1: half - wall, y0: y, y1: y + h }, [BELL_ARCH], { ...brick, plan: BLANK }, null));
-  spin(site, TOWER, y + 2.1, [[0, 0.98], [0.12, 0.92], [0.5, 0.66], [1.05, 0.55], [1.3, 0.3], [1.4, 0.05]], 14, 0x9a7338);
-  stone.box(TOWER.x, y + 3.5, TOWER.z, (half - wall) * 2, 0.22, 0.24, IRON);
   stone.box(TOWER.x, CROWN, TOWER.z, half * 2 + 1.1, 0.3, half * 2 + 1.1, trim);
+}
+
+function hangBell(site: Site): void {
+  const { half, y, wall } = BELFRY;
+  spin(site, TOWER, y + 2.1, [[0, 0.98], [0.12, 0.92], [0.5, 0.66], [1.05, 0.55], [1.3, 0.3], [1.4, 0.05]], 14, 0x9a7338);
+  site.stone.box(TOWER.x, y + 3.5, TOWER.z, (half - wall) * 2, 0.22, 0.24, IRON);
 }
 
 function crownTower(site: Site): void {
@@ -135,6 +120,7 @@ export function raiseTownHallTower(site: Site, brick: Finish): void {
 }
 
 export function glazeTownHallTower(site: Site, rnd: () => number): void {
+  hangBell(site);
   around(site, TOWER, TOWER.half, 4, () => SLITS.forEach((slit) => lightRoom(site, slit, rnd)));
   around(site, TURRET, TURRET.reach, TURRET.sides, (turn) => {
     if (isOutside(turn)) for (const opening of TURRET_WINDOWS) lightRoom(site, opening, rnd);
