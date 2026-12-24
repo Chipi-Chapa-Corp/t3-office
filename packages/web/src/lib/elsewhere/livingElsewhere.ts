@@ -31,6 +31,7 @@ const CARRIES = 26;
 const REACHES = { down: 0.5, up: 2.2 } as const;
 const PLAIN = 0xffffff;
 const START = "start";
+const WAY_OUT = ["⌫", "Back to the town"] as const;
 const AJAR = 0.05;
 
 export interface Passage {
@@ -157,7 +158,7 @@ export class LivingElsewhere {
     const [nearest] = this.#deeds.filter((deed) => away(deed) < ARM && deed.at[1] > up - REACHES.down && deed.at[1] < up + REACHES.up).toSorted((a, b) => effort(a) - effort(b));
     if (!nearest) return null;
     const { x, y, z } = this.#toWorld(nearest.at);
-    return { ...nearest, away: away(nearest), hint: { at: [x, y, z], keys: [["E", nearest.verb]] } };
+    return { ...nearest, away: away(nearest), hint: { at: [x, y, z], keys: [["E", nearest.verb], WAY_OUT] } };
   }
 
   press(code: string): void {
