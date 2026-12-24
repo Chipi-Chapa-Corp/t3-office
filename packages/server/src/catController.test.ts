@@ -65,6 +65,23 @@ describe("the day of the cat", () => {
     for (const { path } of plans) for (const [i, to] of path.slice(1).entries()) expect(hasClearLineOfSight(grid, path[i]!.x, path[i]!.y, to.x, to.y), JSON.stringify(path)).toBe(true);
   });
 
+  it("goes through an open door, not through its glass", () => {
+    const { rect, doorRect } = layout.janitorRoom!;
+    for (const aside of [30, rect.w - 30]) {
+      const { cat, live } = office([{ ...placed("bench", "armchair", 0.5), x: rect.x + aside, y: rect.y + rect.h * 0.6 }]);
+      live(1000);
+      const { path } = cat.getPlan();
+      expect(path.at(-1)!.y).toBeLessThan(rect.y + rect.h);
+      for (const [i, to] of path.slice(1).entries()) {
+        for (let share = 0; share <= 1; share += 0.02) {
+          const [x, y] = [path[i]!.x + (to.x - path[i]!.x) * share, path[i]!.y + (to.y - path[i]!.y) * share];
+          if (Math.abs(y - rect.y - rect.h) > doorRect.w / 2) continue;
+          for (const hinge of [doorRect.x, doorRect.x + doorRect.w]) expect(Math.abs(x - hinge), JSON.stringify(path)).toBeGreaterThan(9);
+        }
+      }
+    }
+  });
+
   it("starts every way where the last one ended", () => {
     const { plans, live } = office(lounge());
     live(60 * MINUTE);

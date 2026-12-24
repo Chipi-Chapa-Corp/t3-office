@@ -2,8 +2,10 @@ import {
   type CatDoing,
   type CatPlan,
   type CatSpot,
+  type Collider,
   type FurnitureKind,
   type OfficeLayout,
+  type OfficeNavGrid,
   type PlacedFurniture,
   type Point2D,
   WORLD_SCALE,
@@ -11,6 +13,7 @@ import {
   catArrivesAt,
   catGroundPoint,
   catStage,
+  createCollider,
   hasClearLineOfSight,
   isCatInReach,
   findNearestWalkablePoint,
@@ -20,6 +23,7 @@ import {
 const TICK_MS = 100;
 const CAT_RADIUS = 7;
 const REACHES = 30;
+const DOOR_LEANS = 0.15;
 const STEP_BACK = 0.35;
 const ELBOW_ROOM = 15;
 const TROTS = 0.25;
@@ -85,6 +89,12 @@ function placesOn(item: PlacedFurniture): readonly Place[] {
     doorstep: at(aside, perch.height === 0 ? perch.ahead : perch.front + STEP_BACK),
     doings: perch.doings,
   }));
+}
+
+function openDoorsOf({ janitorRoom }: OfficeLayout): readonly Collider[] {
+  if (!janitorRoom) return [];
+  const { rect, doorRect } = janitorRoom;
+  return [doorRect.x, doorRect.x + doorRect.w].map((hinge) => createCollider(hinge, rect.y + rect.h, (doorRect.w / 2) * DOOR_LEANS, doorRect.w / 2, 1));
 }
 
 export class CatController {
@@ -174,10 +184,13 @@ export class CatController {
     return null;
   }
 
+  #ground(): OfficeNavGrid {
+    const layout = this.#options.getLayout();
+    return buildOfficeNavGrid(layout, this.#options.getFurniture(), { agentRadius: CAT_RADIUS, outdoorColliders: openDoorsOf(layout) });
+  }
+
   #stepAside({ x, y }: Point2D): void {
-    const { getLayout, getFurniture, now } = this.#options;
-    const [startsAt, was] = [now(), this.#plan];
-    const grid = buildOfficeNavGrid(getLayout(), getFurniture(), { agentRadius: CAT_RADIUS });
+    const [startsAt, was, grid] = [this.#options.now(), this.#plan, this.#ground()];
     const here = catGroundPoint(was, startsAt);
     const target = [1, -1].flatMap((side) => ASIDE.steps.map((step) => ({ x: here.x + x * step * side, y: here.y + y * step * side }))).find((to) => hasClearLineOfSight(grid, here.x, here.y, to.x, to.y));
     if (!target) return;
@@ -200,10 +213,9 @@ export class CatController {
   }
 
   #moveOn(places: readonly Place[]): void {
-    const { getLayout, getFurniture, random, now } = this.#options;
-    const [startsAt, was] = [now(), this.#plan];
+    const { random, now } = this.#options;
+    const [startsAt, was, grid] = [now(), this.#plan, this.#ground()];
     const isResting = catStage(was, startsAt).kind === "resting";
-    const grid = buildOfficeNavGrid(getLayout(), getFurniture(), { agentRadius: CAT_RADIUS });
     const ground = catGroundPoint(was, startsAt);
     const start = findNearestWalkablePoint(grid, ground.x, ground.y);
     const from = isResting ? was.spot : { ...ground, height: 0, angle: was.spot.angle, doing: "stand" as const };
