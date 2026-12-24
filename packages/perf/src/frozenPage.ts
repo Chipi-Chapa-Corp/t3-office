@@ -44,12 +44,8 @@ function freezeTime(startMs: number): void {
     }
   };
   window.runFrames = (count) => {
-    isStepping = true;
     Math.random = () => 0.5;
-    for (let frame = 0; frame < count; frame += 1) {
-      elapsed += 1000 / 60;
-      runCallbacks();
-    }
+    window.stepFrames(count);
     isStepping = false;
     return document.querySelector("canvas")!.toDataURL("image/png");
   };
