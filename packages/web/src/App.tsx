@@ -108,6 +108,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
+import { BenchStore } from "./lib/benchStore.ts";
 import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -290,8 +291,10 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
-  const thingStore = useMemo(() => new ThingStore(), []);
+  const serverClockOffsetRef = useRef(0);
+  const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -507,7 +510,6 @@ export function App() {
   const receivedAvailableThreadsRef = useRef(availableThreads);
   const receivedFurnitureRef = useRef(furniture);
   const receivedVakhterRef = useRef(vakhter);
-  const serverClockOffsetRef = useRef(0);
   const furnitureRef = useRef(furniture);
   furnitureRef.current = furniture;
   const layoutRef = useRef(layout);
@@ -770,6 +772,7 @@ export function App() {
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
+          benchStore.setAll(msg.benches, msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -797,6 +800,10 @@ export function App() {
         }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
           arcadeStore.hear(msg);
+          return;
+        }
+        if (msg.type === "bench_updated") {
+          benchStore.hear(msg.bench);
           return;
         }
         if (msg.type === "thing_updated") {
@@ -1423,8 +1430,8 @@ export function App() {
   };
 
   const handleMoveSelf = useCallback(
-    (x: number, y: number, facing: Facing, elev?: number) => {
-      clientRef.current?.send({ type: "move", x, y, facing, elev });
+    (x: number, y: number, facing: Facing, elev: number, floor: number) => {
+      clientRef.current?.send({ type: "move", x, y, facing, elev, floor });
       setActiveMiniGame((curr) => {
         if (!curr) return null;
         const target = furniture.find((f) => f.id === curr.furnitureId);

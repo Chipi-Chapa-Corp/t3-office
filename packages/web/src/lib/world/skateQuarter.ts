@@ -15,7 +15,7 @@ export function laySkateQuarter(town: TownPlan, park: Quad): void {
   const [north, south] = [ni + FRONT, si - FRONT];
   town.row([front, north], [westStreetEast, north], ["loft:BICYCLES", "painted:PHARMACY", "canal"]);
   town.row([westStreetEast, south], [front, south], ["terrace", "timber:ANTIQUES", "loft:BOOKS"]);
-  town.row([front, south - CORNER], [front, north + CORNER], ["loft:ARCADE", "loft", "gap", "deco:PIZZA", "loft:TOYS"]);
+  town.row([front, south - CORNER], [front, north + CORNER], ["loft", "cellar", "deco:PIZZA", "loft:ARCADE", "loft:TOYS"]);
   const east = town.row([westStreetEast, north + CORNER], [westStreetEast, south - CORNER], ["terrace", "gap", "painted", "canal", "timber", "gap"]);
   const west = town.row([westStreetWest, south - CORNER], [westStreetWest, north + CORNER], ["painted", "terrace", "gap", "timber", "canal", "terrace", "gap"]);
   town.row([westStreetWest, north], [westStreetWest - 22, north], ["loft", "gap", "terrace"]);

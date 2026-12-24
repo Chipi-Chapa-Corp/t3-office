@@ -18,8 +18,9 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
+import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -634,6 +635,7 @@ export const AvatarStateSchema = z.object({
   x: z.number(),
   y: z.number(),
   elev: z.number().default(0),
+  floor: z.number().int().nonnegative().default(0),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
@@ -707,9 +709,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PutThingSchema,
   KickThingSchema,
   CountThingSchema,
+  MakeThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
+  WorkBenchSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -733,6 +737,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     y: z.number(),
     facing: FacingSchema,
     elev: z.number().min(0).max(12).optional(),
+    floor: z.number().int().nonnegative().optional(),
   }),
   z.object({
     type: z.literal("smoke_state"),
@@ -1002,6 +1007,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  BenchUpdatedSchema,
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,
@@ -1031,6 +1037,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     things: z.array(ThingStateSchema),
     runs: z.array(RunSchema),
     champions: ChampionsSchema,
+    benches: z.array(BenchSchema),
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,
     janitor: JanitorStateSchema.optional(),

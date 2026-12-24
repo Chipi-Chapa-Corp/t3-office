@@ -51,11 +51,11 @@ describe.each(kinds)("%s", (_kind, spec) => {
   it.runIf(spec.isSolid)("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
     const blocks = [collideThing(spec.model, restOn(spec.rests.put, FLAT)), collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
     const wish = { x: FLAT.x, z: FLAT.z, yaw: 0.2 };
-    const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, groundAt: () => 0 })!;
+    const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, rise: 0, groundAt: () => 0 })!;
     const own = collideThing(spec.model, spot);
     expect(blocks.filter((block) => own.some((part) => overlap(part, block)))).toEqual([]);
     const wall = { ...blocks[0]!, x: wish.x / WORLD_SCALE, y: wish.z / WORLD_SCALE, halfW: 200, halfH: 200, reachX: 400, reachY: 400, top: 3 };
-    expect(findSpot(spec, spec.rests.put, wish, { colliders: [wall], groundAt: () => 0 })).toBeNull();
+    expect(findSpot(spec, spec.rests.put, wish, { colliders: [wall], rise: 0, groundAt: () => 0 })).toBeNull();
   });
 });
 
@@ -130,6 +130,19 @@ describe("what a client believes about things", () => {
     expect(store.heldBy("bob")).toEqual({ id, step: 0, isUsed: true });
     store.forget([id]);
     expect(store.get(id)).toBeNull();
+  });
+
+  it("adds what is done to a thing at once by the clock of the server, and keeps it until it goes home", () => {
+    const store = new ThingStore(() => 5_000);
+    const add = (what: string) => store.expect({ type: "make_thing", id, what, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
+    add("b");
+    expect(store.get(id)?.place.type).toBe("left");
+    store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: false }, "me");
+    add("n");
+    expect(store.heldBy("me")?.id).toBe(id);
+    expect(store.get(id)?.made).toEqual([{ what: "b", at: 5_000 }, { what: "n", at: 5_000 }]);
+    store.expect({ type: "finish_thing", id, departure: null }, "me");
+    expect(store.get(id)?.made).toHaveLength(2);
   });
 
   it("draws a thing in the hands from the first frame somebody holds it", () => {

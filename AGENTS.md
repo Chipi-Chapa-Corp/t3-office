@@ -60,6 +60,7 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - **Notes.** A thing with `isPaper` takes one line of writing (R). The server keeps `note` with the thing until it goes home, and whoever holds it reads it.
 - **Water.** A `fragile` thing bursts on the first person, wall or ground it meets. Every client checks that against the people it sees. `Soaking` knows who is wet, clothes darken through `Person.dampen` and dry by themselves, and an open umbrella keeps its bearer dry.
 - **Music.** Tunes are scores in `lib/boombox/scores.ts`, rendered in a worker the first time somebody hears one. They loop by the server clock, so everybody hears the same beat, and people standing near dance to it (`dancing.ts`).
+- **Made things.** What is done to a thing by several people or over time (a bowl filled, a pizza baked, a pot fired) goes through `make_thing`: the server appends `what` and the time to `made`, so two people at once lose nothing, and does not know what it means. How far something is follows from the clock and those times, nothing ticks. It is forgotten when the thing goes home.
 - **Where it lives.** A plan lists `ThingHome { id, x, y, z, rotY }`, or a prop brings its own goods: add them to `STOCK` in `stock.ts`, in metres from the prop, and every such prop in the plan is stocked, inside the shops too. Goods with a `hung` pose stay in it at home and take `rests` once somebody puts them down. The id is `<kind>:<name>` and must never change or depend on a counter over random things: it is how the server recognises the thing. Things at home are drawn inside the street batch and cost nothing per frame.
 - **The server** (`thingDesk.ts`, `thingRegistry.ts`) knows no kinds and no geometry. It stores only what was moved, is held or worn, allows one holder per thing, one thing in the hands and one worn, and sends home what was abandoned in the street for 10 minutes, eaten 3 minutes ago, what a holder who left for a minute still had, and what lost its room.
 - **Flights** (`flight.ts`) are computed once by whoever throws or kicks and sent as a path of spots 50 ms apart, so everybody sees the same bounces and the same end.
@@ -73,6 +74,14 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - Between rest and hands things glide (`ThingStage`), and people get on and off in one movement (`Handover`). Lamps of ridden things shine through `world/beam.ts` in the paint pass, so they light everything on the screen for one calculation per pixel.
 - `isSolid` things stop people and stand on the ground; the others lie on tables, stalls and floors.
 - `things.test.ts` runs for every kind in the catalogue, `hands.test.ts` plays every use. A new use gets its own test.
+
+# Benches
+
+A bench is the shared state of one work place: clay on a wheel, a lift that was called, a pot on the stove. `BenchStore` (`packages/web/src/lib/benchStore.ts`) reads it with `get(id)` and changes it with `work(id, work)`.
+- `work` is up to 64 characters whose meaning only the place knows. An empty text clears the bench. The server (`benches.ts`) adds who and when, tells everybody, and keeps it across restarts.
+- The id is `<venue>-<building seed>-<name>`.
+- What follows from the time (how far the lift is, how brown the bread) is worked out from `at` and the server clock. Never write every frame of it.
+- The last one to write wins. Who may work there is decided by the place, for example by its seat.
 
 # Records
 
