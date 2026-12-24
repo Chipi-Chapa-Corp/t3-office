@@ -41,7 +41,7 @@ const float WALL_STOP = ${WALL_STOP.toFixed(1)};
 const float HALF_OPEN = 0.81;
 const float DEEPEST_INSIDE = 1.6;
 const float HEADROOM = 0.85;
-const vec3 CUT_TONE = vec3(0.035, 0.045, 0.075);
+const vec3 CUT_SHADE = vec3(0.42, 0.43, 0.5);
 vec3 inRoom(vec3 spot) {
   vec3 d = spot - uRoomAt.xyz;
   return vec3(d.x * uRoomTurn.x - d.z * uRoomTurn.y, d.y, d.x * uRoomTurn.y + d.z * uRoomTurn.x);

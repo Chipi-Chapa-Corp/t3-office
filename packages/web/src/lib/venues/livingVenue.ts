@@ -32,7 +32,9 @@ const PLAIN = 0xffffff;
 
 export interface Visitor {
   readonly id: string;
+  readonly name: string;
   readonly spot: THREE.Vector3;
+  readonly yaw: number;
   readonly seat: string | null;
 }
 
@@ -111,7 +113,7 @@ export class LivingVenue {
   readonly #name: string;
   readonly #stance: Stance;
   readonly #room: Room;
-  readonly #fixtures: readonly Fixture[];
+  readonly #fixtures: Fixture[];
   readonly #running: Running;
   readonly #lamps: RoomLamp[];
   readonly #keys: Furnishing["keys"];
@@ -177,12 +179,11 @@ export class LivingVenue {
 
   step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
-    const guests = visitors.flatMap(({ id, spot, seat }): Guest[] => {
-      const at = this.#inRoom(spot);
-      return isInside(this.#room, at) ? [{ id, at, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
-    });
+    const people = visitors.map(({ id, name, spot, yaw, seat }): Guest => ({ id, name, at: this.#inRoom(spot), facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }));
+    const guests = people.filter(({ at }) => isInside(this.#room, at));
+    const passers = people.filter(({ at }) => !isInside(this.#room, at));
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
-    this.#running.step({ dt, clock, hour, day, guests, held: this.#held });
+    this.#running.step({ dt, clock, hour, day, guests, passers, held: this.#held });
     const knocked = benches.get(`${this.#name}-door`);
     this.#errand = this.resident?.errandAt({ clock, hour, guests, knockedAt: knocked ? knocked.at / 1000 : -Infinity }) ?? null;
     const listener = this.#inRoom(focus);
@@ -261,6 +262,13 @@ export class LivingVenue {
       direct: (at, pose) => {
         this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#stance.rotY + pose.yaw }, pose };
       },
+      hang: (fixture) => {
+        const hook = new THREE.Group().add(fixture.root);
+        inWorld.decompose(hook.position, hook.quaternion, hook.scale);
+        this.#fixtures.push(fixture);
+        this.root.add(hook);
+      },
+      inRoom: (spot) => this.#inRoom(spot),
     };
   }
 

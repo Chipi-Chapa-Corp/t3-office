@@ -40,7 +40,7 @@ function visit() {
   };
   const wait = async (seconds: number, at: readonly [number, number], hour = 12) => {
     const spot = spotAt(at);
-    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", spot, seat: null }], selfId: "you", sounds, benches };
+    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches };
     for (let time = 0; time < seconds; time += 1 / 20) {
       clock += 1 / 20;
       venues.step({ ...frame, clock });
