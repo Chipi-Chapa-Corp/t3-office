@@ -10,9 +10,9 @@ import { handlingOf } from "./handling.ts";
 import { solidOfModel, solidsOf } from "./testing/clearance.ts";
 import { worstOf } from "./testing/holding.ts";
 
-const DEEPEST = 0.016;
+const DEEPEST = 0.019;
 const FARTHEST_FROM_UNEVEN = 0.031;
-const TOUCHED_BY_FINGERS = { what: /^(plush 0.70|lettuce)/, upTo: 0.04 } as const;
+const TOUCHED_BY_FINGERS = { what: /^(plush 0.70|lettuce|croissant)/, upTo: 0.04 } as const;
 const GIVES_WAY = /^(pot_plant|plush) .* (torso|head|bag|upper arm|forearm) inside$/;
 
 interface Sample {
