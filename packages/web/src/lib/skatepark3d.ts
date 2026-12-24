@@ -56,7 +56,7 @@ function layoutToWorldZ(ly: number): number {
   return toWorldZ(ly);
 }
 
-export function getSkateparkWorldRect(layout: OfficeLayout): {
+interface SkateparkWorldRect {
   readonly minX: number;
   readonly maxX: number;
   readonly minZ: number;
@@ -65,22 +65,21 @@ export function getSkateparkWorldRect(layout: OfficeLayout): {
   readonly cz: number;
   readonly width: number;
   readonly depth: number;
-} {
+}
+
+const parkByLayout = new WeakMap<OfficeLayout, SkateparkWorldRect>();
+
+export function getSkateparkWorldRect(layout: OfficeLayout): SkateparkWorldRect {
+  const known = parkByLayout.get(layout);
+  if (known) return known;
   const b: Rect = getSkateparkBounds(layout);
   const minX = layoutToWorldX(b.x);
   const maxX = layoutToWorldX(b.x + b.w);
   const minZ = layoutToWorldZ(b.y);
   const maxZ = layoutToWorldZ(b.y + b.h);
-  return {
-    minX,
-    maxX,
-    minZ,
-    maxZ,
-    cx: (minX + maxX) * 0.5,
-    cz: (minZ + maxZ) * 0.5,
-    width: maxX - minX,
-    depth: maxZ - minZ,
-  };
+  const park = { minX, maxX, minZ, maxZ, cx: (minX + maxX) * 0.5, cz: (minZ + maxZ) * 0.5, width: maxX - minX, depth: maxZ - minZ };
+  parkByLayout.set(layout, park);
+  return park;
 }
 
 function buildRampSpecs(layout: OfficeLayout): RampSpec[] {

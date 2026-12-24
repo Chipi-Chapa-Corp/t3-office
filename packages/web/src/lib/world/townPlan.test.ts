@@ -6,11 +6,15 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { SIGNS } from "./houseRow.ts";
+import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import { boundsOf, type Building, inQuad, type Quad, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, type BuildingKind, inQuad, type Quad, toWorldSpot } from "./plan.ts";
 
 const TOUCHING = 0.12;
 const ARM_REACH = 1.6;
+const BESIDE_ROAD = 14;
+const SPANS_THE_ROAD: ReadonlySet<BuildingKind> = new Set(["gate", "skybridge"]);
+const LANDMARKS: ReadonlySet<BuildingKind> = new Set(["gate", "church", "water_tower", "skybridge", "barn"]);
 const EDGE = EDGE_MARGIN * WORLD_SCALE;
 const USED_ON_FOOT: ReadonlySet<string> = new Set(["bench", "cafe_set", "picnic_table", "bike_rack", "bus_stop", "poster_column", "fountain", "bandstand", "stall_fruit", "stall_craft", "stall_flowers", "stall_bread"]);
 type Spot = readonly [number, number];
@@ -72,7 +76,7 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
     const streets = roads.map(({ x0, x1, z0, z1 }: Quad): Spot[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]);
     const clashes = shapes.flatMap(({ building, corners }, i) => [
       ...shapes.slice(i + 1).filter((other) => measureOverlap(corners, other.corners) > TOUCHING).map((other) => `${building.kind} and ${other.building.kind} at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`),
-      ...streets.filter((street) => measureOverlap(corners, street) > 0).map(() => `${building.kind} on a road at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`),
+      ...(SPANS_THE_ROAD.has(building.kind) ? [] : streets).filter((street) => measureOverlap(corners, street) > 0).map(() => `${building.kind} on a road at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`),
     ]);
     expect(clashes).toEqual([]);
   });
@@ -91,6 +95,24 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
       return !isInside && !isOutside;
     });
     expect(cut.map(({ trade, x, z }) => `${trade} at ${x.toFixed(1)}, ${z.toFixed(1)}`)).toEqual([]);
+  });
+
+  it("keeps the roads and the delivery bays clear of street furniture", () => {
+    const { placements } = place.plan;
+    expect(placements.filter(({ y }) => y === ROAD_Y).map(({ asset, x, z }) => `${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}`)).toEqual([]);
+  });
+
+  it("ends the view down every long street with something tall beside the road", () => {
+    const { buildings, placements, gates } = place.plan;
+    const tall = [...buildings.filter(({ kind }) => LANDMARKS.has(kind)), ...placements.filter(({ asset }) => asset === "windmill")];
+    const plain = gates.filter(({ axis, at, from, to }) => {
+      const outward = at > (axis === "x" ? place.pickupRoad.kerbX : place.pickupRoad.slotZ[0]!) ? 1 : -1;
+      return !tall.some(({ x, z }) => {
+        const [along, aside] = axis === "x" ? [x, z] : [z, x];
+        return (along - at) * outward > 0 && Math.abs(aside - (from + to) / 2) < BESIDE_ROAD;
+      });
+    });
+    expect(plain.map(({ axis, at }) => `${axis} ${at.toFixed(1)}`)).toEqual([]);
   });
 
   it("lets a walker reach every seat and stall and step into every shop from the kerb of the office", () => {

@@ -1,5 +1,6 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
+import { PAVEMENT_PROPS } from "./pavementProps.ts";
 import { mix, type Vec } from "./sculptor.ts";
 
 const { cream, navy, ink, amber, orange, oak, walnut, sky, leaf, teal, red, lemon, stone, pink, sand, white, warm, mint } = PAINT;
@@ -129,4 +130,5 @@ export const TOWN_PROPS: Record<string, () => Carver> = {
   string_lights: stringLights,
   laundry,
   ivy,
+  ...PAVEMENT_PROPS,
 };
