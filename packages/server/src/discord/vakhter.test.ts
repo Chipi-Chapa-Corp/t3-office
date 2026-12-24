@@ -252,7 +252,7 @@ describe("VakhterSession end-to-end orchestration", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
@@ -386,7 +386,7 @@ describe("VakhterSession end-to-end orchestration", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       synthesizeSpeech: vi.fn(async () => {
         throw new Error("T3 host does not expose local voice synthesis");
@@ -574,7 +574,7 @@ describe("VakhterSession end-to-end orchestration", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       settleThread: vi.fn(async () => {}),
       archiveThread: vi.fn(async () => {}),
@@ -820,7 +820,7 @@ describe("Discord voice resilience", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus: "completed" as T3ThreadStatus,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       readThreadLatest: vi.fn(async () => {
         pollCount += 1;
@@ -950,7 +950,7 @@ describe("Discord voice resilience", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus: "completed" as T3ThreadStatus,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
@@ -1078,7 +1078,7 @@ describe("Discord voice resilience", () => {
             devices: [],
             standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
             threadStatus: status,
-            threadConfig: null,
+            threadConfig: null, pendingRequestCount: 0,
           })),
           synthesizeSpeech: vi.fn(async () => ({
             mimeType: "audio/mpeg",
@@ -1256,7 +1256,7 @@ describe("Discord voice resilience", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus: (done ? "completed" : "running") as T3ThreadStatus,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
@@ -1362,7 +1362,7 @@ describe("Discord voice resilience", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus: status,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
@@ -1476,7 +1476,7 @@ describe("Discord voice resilience", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus: status,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",
@@ -1641,7 +1641,7 @@ describe("Discord voice resilience", () => {
         devices: [],
         standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
         threadStatus: status,
-        threadConfig: null,
+        threadConfig: null, pendingRequestCount: 0,
       })),
       synthesizeSpeech: vi.fn(async () => ({
         mimeType: "audio/mpeg",

@@ -22,8 +22,9 @@ import {
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
+  paintOfCan,
+  RIDES,
   SPRAY_PAINT_COLORS,
-  VEHICLE_TRICKS,
   VINYL_TRACKS,
   getSkateparkBounds,
   type AvatarState,
@@ -58,6 +59,7 @@ import {
   resolveT3Credentials,
   startMcpOAuthAuthorization,
   type PendingMcpOAuthFlow,
+  type T3HostAdapter,
 } from "@t3-office/t3-bridge";
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
@@ -84,6 +86,7 @@ import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
+import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { Gestures } from "./gestures.ts";
 import { VoiceLevels } from "./voiceLevels.ts";
@@ -400,8 +403,6 @@ export async function startOfficeServer(
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
-  const trickIndexByAvatar = new Map<string, number>();
-  const lastTrickAtByAvatar = new Map<string, number>();
   const gestures = new Gestures();
   const MAX_GRAFFITI_STROKES = 450;
   const graffitiFilePath = options.stateFile
@@ -1075,13 +1076,8 @@ export async function startOfficeServer(
     if (item.kind === "spray_rack") {
       const pick =
         SPRAY_PAINT_COLORS[Math.floor(Math.random() * SPRAY_PAINT_COLORS.length)]!;
-      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
-      if (recipientId) {
-        const updatedAvatar = office.setHeldSpray(recipientId, pick.hex);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-      }
+      const recipientId = params.targetAvatarId ?? actorId;
+      thingDesk.lend(`spray_${pick.id}`, recipientId, false);
       const label = `${pick.name} spray can`;
       broadcast({
         type: "furniture_interaction",
@@ -1129,16 +1125,10 @@ export async function startOfficeServer(
     }
 
     if (item.kind === "ride_rack") {
-      const vehicles = ["rollerblades", "scooter"] as const;
-      const pick = vehicles[Math.floor(Math.random() * vehicles.length)]!;
-      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
-      if (recipientId) {
-        const updatedAvatar = office.setVehicle(recipientId, pick);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-      }
-      const label = `Equipped ${pick} · Press Ctrl for tricks`;
+      const pick = RIDES[Math.floor(Math.random() * RIDES.length)]!;
+      const recipientId = params.targetAvatarId ?? actorId;
+      thingDesk.lend(pick, recipientId, true);
+      const label = `Took the ${pick} · Press Space for tricks`;
       broadcast({
         type: "furniture_interaction",
         furnitureId: item.id,
@@ -1398,6 +1388,7 @@ export async function startOfficeServer(
               const prev = standSummaryByThread.get(key)?.summary;
               const { standSummary } = collectThreadMedia(hostId, threadId, result);
               recordThreadStandSummary(hostId, threadId, standSummary, false);
+              await robotCalls.notice(hostId, threadId, result.pendingRequestCount);
               if (!standSummaryEqual(prev, standSummary)) {
                 changed = true;
               }
@@ -1659,6 +1650,33 @@ export async function startOfficeServer(
     },
   });
   janitor.start();
+  const robotCalls = new RobotCalls({
+    layout: () => office.getLayout(),
+    furniture: () => hosts.getFurniture(),
+    avatars: () => office.getAvatars(),
+    ownerOf: (hostId) => office.getAvatars().find(({ id, name }) => hosts.isHostOwner(hostId, id, name)) ?? null,
+    angleOf: ({ facing, seatRotation }) => seatRotation ?? FACING_ANGLE[facing],
+    listAsks: (hostId, threadId) => getHost(hostId).listAsks(threadId),
+    answerAsk: (hostId, threadId, askId, answers) => getHost(hostId).answerAsk(threadId, askId, answers),
+    tell: (hostId, threadId, text) => getHost(hostId).sendMessage(threadId, text, "auto"),
+    onChange: () => {
+      broadcast({ type: "robot_calls", calls: robotCalls.list() });
+      for (const [socketId, ws] of clients) sendAsks(socketId, ws);
+    },
+  });
+  const robotCallsTimer = setInterval(() => robotCalls.tick(), 1_000);
+
+  function getHost(hostId: string): T3HostAdapter {
+    const adapter = hosts.getAdapter(hostId);
+    if (!adapter) throw new Error("T3 host not found");
+    return adapter;
+  }
+
+  function sendAsks(socketId: string, ws: WebSocket): void {
+    const avatarId = avatarIdBySocket.get(socketId);
+    if (avatarId) sendTo(ws, { type: "asks_for_you", asks: robotCalls.asksFor(avatarId) });
+  }
+
   const announceCat = (plan: CatPlan) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan });
   const cat = new CatController({
     getLayout: () => office.getLayout(),
@@ -2268,6 +2286,7 @@ export async function startOfficeServer(
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         briefings,
+        robotCalls,
         launchPermissions,
         getVoiceParticipants: () =>
           (vakhterBot?.getVoiceParticipants() ?? []).map(({ userId, displayName }) => ({
@@ -3231,6 +3250,8 @@ export async function startOfficeServer(
         frontendBuild: currentFrontendBuild,
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
+      sendTo(ws, { type: "robot_calls", calls: robotCalls.list() });
+      sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan()));
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
@@ -3291,6 +3312,27 @@ export async function startOfficeServer(
 
     if (msg.type === "change_look") {
       const avatar = office.changeLook(avatarId, msg.look);
+      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "answer_ask") {
+      try {
+        await robotCalls.answer(avatarId, msg.askId, msg.answers);
+      } catch (err) {
+        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "Failed to answer" });
+        sendAsks(socketId, ws);
+      }
+      return;
+    }
+
+    if (msg.type === "send_robot_back") {
+      robotCalls.sendBack(avatarId, msg.askId);
+      return;
+    }
+
+    if (msg.type === "set_do_not_disturb") {
+      const avatar = office.setDoNotDisturb(avatarId, msg.active);
       if (avatar) broadcast({ type: "avatar_updated", avatar });
       return;
     }
@@ -3499,30 +3541,17 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "equip_spray") {
-      if (office.isStunned(avatarId)) return;
-      const actor = office.getAvatar(avatarId);
-      if (!actor) return;
-      if (msg.color !== null) {
-        const allowed = SPRAY_PAINT_COLORS.some((c) => c.hex.toLowerCase() === msg.color!.toLowerCase());
-        if (!allowed) return;
-      }
-      const updated = office.setHeldSpray(avatarId, msg.color);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
-      return;
-    }
-
     if (msg.type === "paint_graffiti") {
       if (office.isStunned(avatarId)) return;
       const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.heldSprayColor) return;
+      const can = thingDesk.things.heldBy(avatarId);
+      const paint = can && paintOfCan(can.id);
+      if (!actor || !paint) return;
       const stroke: GraffitiStroke = {
         id: msg.strokeId,
         authorId: avatarId,
         authorName: actor.name,
-        color: msg.color,
+        color: paint.hex,
         radius: msg.radius ?? 0.14,
         surface: msg.surface,
         nx: msg.nx,
@@ -3580,42 +3609,6 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "equip_vehicle") {
-      if (office.isStunned(avatarId)) return;
-      const updated = office.setVehicle(avatarId, msg.vehicle);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
-      return;
-    }
-
-    if (msg.type === "perform_trick") {
-      if (office.isStunned(avatarId)) return;
-      const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.vehicle || actor.sittingOnId !== null) return;
-      const now = Date.now();
-      const lastAt = lastTrickAtByAvatar.get(avatarId) ?? 0;
-      if (now - lastAt < 580) return;
-      lastTrickAtByAvatar.set(avatarId, now);
-      const tricks = VEHICLE_TRICKS[actor.vehicle];
-      const requested = msg.trick && tricks.includes(msg.trick) ? msg.trick : null;
-      const idx = trickIndexByAvatar.get(avatarId) ?? 0;
-      const chosen = requested ?? tricks[idx % tricks.length]!;
-      trickIndexByAvatar.set(avatarId, (idx + 1) % tricks.length);
-      const durationMs = 920;
-      broadcast({
-        type: "vehicle_trick",
-        id: crypto.randomBytes(6).toString("hex"),
-        avatarId,
-        avatarName: actor.name,
-        vehicle: actor.vehicle,
-        trick: chosen,
-        durationMs,
-        timestamp: now,
-      });
-      return;
-    }
-
     if (msg.type === "gesture") {
       const person = office.getAvatar(avatarId);
       if (!person || office.isStunned(avatarId)) return;
@@ -3630,19 +3623,14 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "vehicle_crash") {
-      const isCyclist = thingDesk.things.heldBy(avatarId) !== null;
-      if (!isCyclist && !office.getAvatar(avatarId)?.vehicle) return;
-      const stun = isCyclist ? office.flingAvatar(avatarId, true) : null;
-      const updated = isCyclist ? stun?.avatar : office.crashVehicle(avatarId, 2200);
-      if (updated) {
-        if (stun) showStun(stun);
-        else broadcast({ type: "avatar_updated", avatar: updated });
-        activityTracker.recordActivity({
-          kind: "vehicle_crash",
-          actorName: updated.name,
-          summary: `${updated.name} wiped out on their ride!`,
-        });
-      }
+      const flung = thingDesk.things.heldBy(avatarId) ? office.flingAvatar(avatarId, true) : null;
+      if (!flung) return;
+      showStun(flung);
+      activityTracker.recordActivity({
+        kind: "vehicle_crash",
+        actorName: flung.avatar.name,
+        summary: `${flung.avatar.name} wiped out on their ride!`,
+      });
       return;
     }
 
@@ -4011,6 +3999,7 @@ export async function startOfficeServer(
         const snapshot = threadSnapshot(msg.hostId, msg.threadId, result, msg.knownMediaCount);
         recordThreadStandSummary(msg.hostId, msg.threadId, snapshot.standSummary);
         sendTo(ws, snapshot);
+        await robotCalls.notice(msg.hostId, msg.threadId, result.pendingRequestCount);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Failed to read thread";
         if (/thread not found|not found/i.test(message)) {
@@ -4108,6 +4097,7 @@ export async function startOfficeServer(
         const result = await adapter.readThread(deliverThreadId);
         const snapshot = threadSnapshot(msg.hostId, deliverThreadId, result);
         recordThreadStandSummary(msg.hostId, deliverThreadId, snapshot.standSummary);
+        await robotCalls.notice(msg.hostId, deliverThreadId, result.pendingRequestCount);
         broadcastToThreadReaders(msg.hostId, deliverThreadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
@@ -4726,6 +4716,7 @@ export async function startOfficeServer(
         cat.stop();
         thingDesk.stop();
         clearInterval(standProbeTimer);
+        clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
@@ -4759,7 +4750,8 @@ export async function startOfficeServer(
         }
         roomWss.close();
         tunnelWss.close();
-        server.close(() => resolve());
+        const deliveries = robotCalls.close();
+        server.close(() => void deliveries.then(resolve));
       }),
   };
 }

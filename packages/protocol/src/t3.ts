@@ -283,4 +283,5 @@ export interface T3ReadThreadResult {
   readonly standSummary: T3StandSummary;
   readonly threadStatus: T3ThreadStatus | null;
   readonly threadConfig: T3ThreadConfig | null;
+  readonly pendingRequestCount: number;
 }

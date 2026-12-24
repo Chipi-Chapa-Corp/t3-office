@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { type ReactNode, memo, useEffect, useState } from "react";
 import { useChatScroll } from "./useChatScroll.ts";
 import {
   CheckCheck,
@@ -36,6 +36,7 @@ export interface WorldBubblesOverlayProps {
   readonly onToggleRoomLock?: () => void;
   readonly onSettleRoom?: () => void;
   readonly expandedChatOpen: boolean;
+  readonly robotAskCard: ReactNode;
   readonly speaker: AgentSpeaker | null;
   readonly onVisitSpeaker: (speaker: AgentSpeaker) => void;
 }
@@ -58,6 +59,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
     onToggleRoomLock,
     onSettleRoom,
     expandedChatOpen,
+    robotAskCard,
     speaker,
     onVisitSpeaker,
   } = props;
@@ -78,6 +80,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
 
   const showAgentBubble =
     !expandedChatOpen &&
+    robotAskCard === null &&
     activeZone !== null &&
     (activeZone.kind === "main_desk" || activeZone.kind === "cubicle" || activeZone.kind === "vakhter");
 
@@ -113,6 +116,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
 
   return (
     <div className="world-bubbles-layer" aria-live="polite">
+      {!expandedChatOpen && robotAskCard}
       {speaker && speaker.zoneId !== activeZone?.id && (
         <button
           key={`speaker-${speaker.zoneId}`}
