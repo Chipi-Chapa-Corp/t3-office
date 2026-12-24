@@ -1,4 +1,5 @@
 import type { Look } from "@t3-office/protocol";
+import type { Girth } from "../things/bearerBody.ts";
 import { type Vec, along, blend, cross, mix, unit } from "../world/sculptor.ts";
 import { type Body, SIDES, type Side, WRIST_DROP, armBind, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Bind, type Fabric, type Form, type Ring, type Sheet, collapse, profile, smooth } from "./form.ts";
@@ -70,6 +71,24 @@ export function reachBehind(body: Body, height: number): number {
   const bag = look.bag === "backpack" ? BACKPACK.deep * smooth(topOfBackpack(look) + 0.05, topOfBackpack(look) - 0.01, height) : 0;
   const wrap = look.scarf === "none" ? 0 : 0.112 * smooth(1.3, 1.325, height);
   return Math.max((height < 1.34 ? back + collar : 0.066) + bag, isHooded && height > 1.14 && height < 1.4 ? HOOD(height)[0]! : 0, wrap);
+}
+
+const HELD_AT = [1.02, 1.2] as const;
+const HEM_SWINGS = 0.07;
+const COAT_SWAYS = 0.02;
+const BARE = { aside: 0.175, ahead: 0.115 } as const;
+
+export function flareOver({ top, bottom }: Look): number {
+  if (top === "dress") return 0.118;
+  return bottom === "skirt" ? 0.09 : 0.034;
+}
+
+export function girthOf(body: Body): Girth {
+  const { outer, bottom, top } = body.look;
+  const { ease } = outermostCut(body.look);
+  const widest = (angle: number, axis: 0 | 2, bare: number) => Math.max(0, ...HELD_AT.map((height) => body.torso(height, ease(height), angle)[axis] - bare));
+  const swings = bottom === "skirt" || top === "dress" || outer === "apron" ? HEM_SWINGS : 0;
+  return { aside: widest(Math.PI / 2, 0, BARE.aside), ahead: widest(0, 2, BARE.ahead), hem: outer === "raincoat" ? flareOver(body.look) + COAT_SWAYS : swings };
 }
 
 export function placeOn(body: Body, ease: (height: number) => number, x: number, height: number, isBack: boolean): { readonly point: Vec; readonly out: Vec } {

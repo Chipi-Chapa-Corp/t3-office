@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { clasp } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
@@ -24,7 +25,7 @@ export const bucket: ThingSpec = {
   halfLength: RIM,
   rests: { put: { roll: 0, lift: 0, motion: AT_REST }, fallen: onItsSide(RIM) },
   body: boxBody([0, HEIGHT / 2, 0], [RIM * 2, HEIGHT, RIM * 2], 0.25, 0.5),
-  carry: { type: "held", at: [-0.3, 0.5, 0.12], turn: [0, 0, 0], hands: [GRIP, null], gaze: 0, view: { at: [-0.26, -0.68, 0.52], turn: [0, 0.1, 0] } },
+  carry: { type: "held", at: [-0.385, 0.44, 0.06], turn: [0, -Math.PI / 2, 0], hands: [clasp(GRIP, 0.012, [0, 0.3, 1]), null], gaze: 0, view: { at: [-0.26, -0.68, 0.52], turn: [0, 0.2 - Math.PI / 2, 0] } },
   use: { type: "wipe", start: "Wash all graffiti off" },
   sound: (sounds, moment, loudness) => (moment === "take" ? sounds.playSlosh(loudness) : sounds.playBallKnock(loudness * 0.4)),
 };
