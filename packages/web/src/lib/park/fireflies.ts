@@ -12,7 +12,7 @@ interface Home extends Disc {
   readonly y: number;
 }
 
-export function flyAt(home: Home, i: number, seconds: number, fly: Fly): void {
+function flyAt(home: Home, i: number, seconds: number, fly: Fly): void {
   const [slow, quick] = [seconds * (0.11 + (i % 5) * 0.02) + i * 2.4, seconds * 0.7 + i * 1.7];
   const reach = home.r * (0.55 + 0.35 * Math.sin(slow * 1.7 + i));
   fly.x = home.x + Math.cos(slow) * reach + Math.sin(quick) * 0.18;
