@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { PackedKit } from "./kitFormat.ts";
+import type { Workshop } from "./workshop.ts";
 
 export type Kit = ReadonlyMap<string, THREE.BufferGeometry>;
 
@@ -17,17 +18,24 @@ export function unpackKit(packed: PackedKit): Kit {
   );
 }
 
-export function orderKit(): Promise<Kit> {
-  delivery ??= new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./carve.worker.ts", import.meta.url), { type: "module" });
+function hire(workshop: Workshop): Promise<PackedKit> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./carve.worker.ts", import.meta.url), { type: "module", name: workshop });
     worker.onmessage = ({ data }: MessageEvent<PackedKit>) => {
       worker.terminate();
-      resolve(unpackKit(data));
+      resolve(data);
     };
-    worker.onerror = ({ message }) => {
-      delivery = null;
-      reject(new Error(`The world kit was not carved: ${message}`));
-    };
+    worker.onerror = ({ message }) => reject(new Error(`The world kit was not carved: ${message}`));
   });
+}
+
+export function orderKit(): Promise<Kit> {
+  delivery ??= Promise.all([hire("town"), hire("shops")]).then(
+    (parts) => unpackKit(new Map(parts.flatMap((part) => [...part]))),
+    (failure: unknown) => {
+      delivery = null;
+      throw failure;
+    },
+  );
   return delivery;
 }

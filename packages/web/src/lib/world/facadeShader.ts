@@ -4,22 +4,27 @@ export const FACADE = {
   stucco: 2,
   stone: 3,
   curtain: 4,
-  shop: 5,
-  porch: 6,
-  slate: 7,
-  gravel: 8,
-  sign: 9,
-  lamp: 10,
-  awning: 11,
-  rail: 12,
-  clock: 13,
-  turf: 14,
-  mural: 15,
+  slate: 5,
+  gravel: 6,
+  sign: 7,
+  lamp: 8,
+  awning: 9,
+  rail: 10,
+  clock: 11,
+  turf: 12,
+  mural: 13,
+  pane: 14,
+  clapboard: 15,
+  inside: 16,
+  planks: 17,
+  tiles: 18,
 } as const;
 
 export type FacadeKind = keyof typeof FACADE;
 
 export const ROOM_DEPTH = 2.8;
+export const GLAZING = { sash: 0, french: 1, grid: 2, single: 3, cross: 4 } as const;
+export type Glazing = keyof typeof GLAZING;
 
 export const FACADE_HEAD = `
 varying vec4 vWall;
@@ -64,43 +69,162 @@ vec3 masonry(vec3 base, vec2 uv, float px) {
   return tone * (1.0 - 0.3 * (1.0 - smoothstep(0.012, 0.012 + px, min(e.x, e.y))));
 }
 
+vec3 clapboards(vec3 base, vec2 uv, float px) {
+  float row = uv.y / 0.17;
+  float near = 1.0 - smoothstep(0.03, 0.12, px);
+  float lap = fract(row);
+  vec3 tone = base * (0.97 + 0.05 * hash21(vec2(floor(row), floor(uv.x / 2.3 + hash21(vec2(floor(row), 1.0))))));
+  return tone * mix(0.92, 1.03 - 0.42 * smoothstep(0.86, 1.0, lap) - 0.06 * lap, near);
+}
+
 vec3 roomTone(float id) {
   return id < 0.25 ? vec3(0.62, 0.54, 0.42) : id < 0.5 ? vec3(0.42, 0.48, 0.44) : id < 0.75 ? vec3(0.55, 0.44, 0.38) : vec3(0.4, 0.44, 0.54);
 }
 
 struct Room { vec3 tone; float glow; };
 
-Room lookInside(vec2 p, vec2 halfRoom, vec3 ray, vec2 id, float isShop) {
+vec3 bookRow(vec2 q, float seed) {
+  vec2 shelf = vec2(q.x / 0.055, q.y / 0.36);
+  float row = floor(shelf.y);
+  float id = hash21(vec2(floor(shelf.x), row + seed * 31.0));
+  float isBook = step(fract(shelf.y), 0.55 + 0.35 * id) * step(0.09, fract(shelf.y)) * step(0.1, id);
+  vec3 spine = mix(roomTone(fract(id * 7.7)), vec3(0.55, 0.16, 0.12), step(0.78, id)) * (0.7 + 0.7 * fract(id * 13.0));
+  return mix(vec3(0.17, 0.1, 0.06), spine, isBook);
+}
+
+vec4 standing(vec2 q, float kind, float seed) {
+  if (kind < 0.24) {
+    float pot = max(abs(q.x) - 0.1 - 0.2 * q.y, abs(q.y - 0.09) - 0.09);
+    vec2 c = q - vec2(0.0, 0.34);
+    float a = atan(c.x, c.y + 0.12);
+    float leaf = length(c) - 0.2 - 0.075 * cos(a * 7.0 + seed * 9.0);
+    if (pot < 0.0) return vec4(0.62, 0.3, 0.18, 1.0);
+    return vec4(vec3(0.16, 0.32, 0.12) * (1.1 + 0.5 * cos(a * 7.0 + 1.6)), step(leaf, 0.0));
+  }
+  if (kind < 0.36) {
+    float body = length((q - vec2(0.0, 0.13)) / vec2(0.1, 0.15)) - 1.0;
+    float head = length(q - vec2(0.03, 0.31)) - 0.068;
+    float ears = max(abs(abs(q.x - 0.03) - 0.043) - 0.024 + (q.y - 0.35) * 0.35, abs(q.y - 0.375) - 0.03);
+    float tail = abs(length(q - vec2(-0.13, 0.08)) - 0.07) - 0.018;
+    return vec4(mix(vec3(0.09, 0.08, 0.09), vec3(0.72, 0.42, 0.18), step(0.5, fract(seed * 17.0))), step(min(min(body, head), min(ears, max(tail, q.y - 0.1))), 0.0));
+  }
+  if (kind < 0.5) {
+    float vase = length((q - vec2(0.0, 0.12)) / vec2(0.085, 0.13)) - 1.0;
+    vec2 c = q - vec2(0.0, 0.36);
+    float blooms = 1.0;
+    for (int i = 0; i < 5; i++) blooms = min(blooms, length(c - 0.11 * vec2(sin(float(i) * 2.4), cos(float(i) * 2.4) * 0.8)) - 0.062);
+    if (vase < 0.0) return vec4(0.35, 0.5, 0.6, 1.0);
+    return vec4(mix(vec3(0.8, 0.28, 0.3), vec3(0.88, 0.7, 0.3), step(0.5, fract(seed * 23.0))), step(blooms, 0.0));
+  }
+  return vec4(0.0);
+}
+
+Room lookInside(vec2 p, vec2 halfRoom, float floorY, vec3 ray, float seed, float isLit) {
   vec3 inv = 1.0 / (abs(ray) + 1e-4);
+  float ceilingY = floorY + halfRoom.y * 2.0;
   float tx = (halfRoom.x - p.x * sign(ray.x)) * inv.x;
-  float ty = (halfRoom.y - p.y * sign(ray.y)) * inv.y;
+  float ty = (ray.y > 0.0 ? ceilingY - p.y : p.y - floorY) * inv.y;
   float tz = ${ROOM_DEPTH.toFixed(1)} * inv.z;
   float t = min(tx, min(ty, tz));
   vec3 hit = vec3(p, 0.0) + ray * t;
   float deep = clamp(-hit.z / ${ROOM_DEPTH.toFixed(1)}, 0.0, 1.0);
-  float seed = hash21(id * 1.37 + 5.1);
-  vec3 wall = roomTone(seed);
-  vec3 tone = wall;
-  if (t == ty) tone = ray.y > 0.0 ? vec3(0.78, 0.75, 0.68) : vec3(0.36, 0.25, 0.17);
-  else if (t == tz) {
-    vec2 q = hit.xy;
-    if (isShop > 0.5) {
-      vec2 shelf = vec2(q.x / 0.21, (q.y + halfRoom.y) / 0.42);
-      float ware = hash21(floor(shelf) + id * 7.0);
-      vec3 good = mix(roomTone(fract(ware * 5.3)), vec3(0.7, 0.42, 0.22), step(0.8, ware)) * (0.75 + 0.5 * ware);
-      float isGood = step(fract(shelf.y), 0.4 + 0.42 * ware) * step(0.12, fract(shelf.x)) * step(0.16, fract(shelf.y));
-      tone = mix(vec3(0.26, 0.17, 0.11), good, isGood);
+  float up = hit.y - floorY;
+  float kind = fract(seed * 5.31);
+  vec3 wall = roomTone(seed) * 1.25;
+  vec3 tone;
+  float side = t == tx ? hit.z : hit.x;
+  float papered = kind < 0.3 ? 0.9 + 0.12 * step(0.5, fract(side * 5.0)) : kind < 0.55 ? 1.0 : 0.94 + 0.1 * step(0.32, length(fract(vec2(side, up) * 4.0) - 0.5));
+  tone = mix(wall * papered, vec3(0.72, 0.68, 0.6), step(up, 0.95) * step(0.55, kind));
+  tone = mix(tone, vec3(0.8, 0.76, 0.68), step(abs(up - 0.97), 0.03) * step(0.55, kind));
+  if (t == ty) {
+    float plank = 0.85 + 0.25 * hash21(vec2(floor(hit.x * 7.0), 3.0));
+    float rug = boxEdge(vec2(hit.x, hit.z + 1.5), vec2(halfRoom.x * 0.62, 0.7));
+    vec3 ground = mix(vec3(0.4, 0.27, 0.17) * plank, mix(roomTone(fract(seed * 3.3)) * 1.2, vec3(0.8, 0.72, 0.6), step(abs(rug + 0.12), 0.03)), step(rug, 0.0));
+    tone = ray.y > 0.0 ? vec3(0.82, 0.79, 0.72) : ground;
+  } else if (t == tz) {
+    vec2 q = vec2(hit.x, up);
+    if (kind < 0.26) tone = mix(tone, bookRow(q, seed), step(q.y, 2.1) * step(abs(q.x - 0.25), 0.95));
+    else if (kind < 0.55) {
+      for (int i = 0; i < 3; i++) {
+        float k = float(i);
+        vec2 frame = q - vec2((k - 1.0) * 0.62 + 0.1, 1.72 + 0.16 * sin(k * 2.0 + seed * 40.0));
+        vec2 canvasHalf = vec2(0.2 + 0.07 * hash21(vec2(k, seed)), 0.2 + 0.08 * hash21(vec2(seed, k)));
+        float e = boxEdge(frame, canvasHalf);
+        vec3 art = mix(roomTone(fract(seed * 9.0 + k * 0.37)) * 1.5, vec3(0.78, 0.45, 0.25), step(frame.y, 0.06 * sin(frame.x * 14.0 + k)));
+        tone = mix(tone, e > -0.045 ? vec3(0.2, 0.14, 0.1) : e > -0.09 ? vec3(0.88, 0.85, 0.78) : art, step(e, 0.0));
+      }
+    } else if (kind < 0.78) {
+      vec3 cupboard = roomTone(fract(seed * 21.0)) * 1.35;
+      float seam = min(abs(fract(q.x / 0.5) - 0.5) * 0.5, 1.0);
+      float isCupboard = step(q.y, 0.9) + step(1.5, q.y) * step(q.y, 2.25);
+      tone = mix(vec3(0.86, 0.84, 0.78) * (0.92 + 0.1 * step(0.06, fract(q.x * 6.0)) * step(0.06, fract(q.y * 6.0))), cupboard * (0.75 + 0.25 * smoothstep(0.0, 0.03, seam)), isCupboard);
+      tone = mix(tone, vec3(0.35, 0.24, 0.16), step(abs(q.y - 0.93), 0.035));
     } else {
-      vec2 art = q - vec2(halfRoom.x * (seed - 0.5), 0.15);
-      float canvasEdge = boxEdge(art, vec2(0.36, 0.26));
-      tone = mix(tone, vec3(0.9, 0.86, 0.78), step(canvasEdge, 0.0));
-      tone = mix(tone, roomTone(fract(seed * 9.0)) * 0.9, step(canvasEdge, -0.05));
-      tone = mix(tone, vec3(0.24, 0.2, 0.2), step(q.y, -halfRoom.y * 0.42) * step(abs(q.x + halfRoom.x * 0.2), halfRoom.x * 0.55));
+      float window = boxEdge(q - vec2(-0.3, 1.55), vec2(0.42, 0.55));
+      tone = mix(tone, mix(vec3(0.9, 0.87, 0.8), uSkyTone * 0.9, step(window, -0.06) * step(0.03, abs(q.x + 0.3))), step(window, 0.0));
     }
-  } else if (isShop > 0.5) tone *= 0.8 + 0.2 * step(0.5, fract(hit.y / 0.42));
-  vec2 lampAt = vec2(hit.x - halfRoom.x * (seed - 0.5) * 0.6, hit.y - halfRoom.y * 0.7);
-  float glow = exp(-dot(lampAt, lampAt) * 1.1) * (0.4 + 0.6 * deep);
-  return Room(tone * (1.0 - 0.42 * deep), glow);
+  }
+  vec3 middle = vec3(p, 0.0) + ray * (1.45 * inv.z);
+  vec2 q = vec2(middle.x - halfRoom.x * 0.3 * (fract(seed * 11.0) - 0.5), middle.y - floorY);
+  if (t > 1.45 * inv.z) {
+    vec3 cloth = mix(roomTone(fract(seed * 13.7)) * 1.35, vec3(0.6, 0.3, 0.22), step(0.6, fract(seed * 19.0)));
+    float sofa = min(boxEdge(q - vec2(0.0, 0.5), vec2(0.72, 0.32)) - 0.08, min(boxEdge(q - vec2(-0.82, 0.36), vec2(0.08, 0.28)), boxEdge(q - vec2(0.82, 0.36), vec2(0.08, 0.28))) - 0.05);
+    float isSofa = step(sofa, 0.0) * step(kind, 0.55);
+    tone = mix(tone, cloth * (0.75 + 0.35 * step(0.45, q.y)), isSofa);
+    float board = max(abs(q.y - 0.78) - 0.035, abs(q.x) - 0.75);
+    board = min(board, max(abs(abs(q.x) - 0.6) - 0.03, abs(q.y - 0.39) - 0.39));
+    tone = mix(tone, vec3(0.42, 0.28, 0.17), step(board, 0.0) * step(0.55, kind));
+    vec2 l = q - vec2(1.12, 1.45);
+    float pole = max(abs(l.x) - 0.015, abs(q.y - 0.7) - 0.7);
+    float shade = max(abs(l.x) - 0.17 + l.y * 0.28, abs(l.y) - 0.14);
+    tone = mix(tone, vec3(0.12), step(pole, 0.0) * step(kind, 0.55));
+    tone = mix(tone, vec3(1.0, 0.86, 0.6) * (0.8 + isLit), step(shade, 0.0) * step(kind, 0.55));
+  }
+  vec3 low = vec3(p, 0.0) + ray * (1.45 * inv.z);
+  vec2 bulb = vec2(low.x, low.y - floorY - 2.05);
+  if (kind >= 0.55 && t > 1.45 * inv.z) {
+    float shade = max(abs(bulb.x) - 0.22 + bulb.y * 0.7, abs(bulb.y) - 0.1);
+    tone = mix(tone, vec3(0.95, 0.7, 0.36) * (0.7 + isLit), step(shade, 0.0));
+    tone = mix(tone, vec3(0.1), step(max(abs(bulb.x) - 0.01, abs(bulb.y - 0.5) - 0.4), 0.0));
+  }
+  vec2 lampAt = kind < 0.55 ? hit.xy - vec2(1.1, floorY + 1.5) : hit.xy - vec2(0.0, floorY + 1.9);
+  float glow = exp(-dot(lampAt, lampAt) * 0.7) * (0.4 + 0.6 * deep);
+  return Room(tone * (1.0 - 0.36 * deep), glow);
+}
+
+vec4 dressing(vec2 q, vec2 hole, vec3 ray, float seed) {
+  float kind = fract(seed * 3.17);
+  vec2 cloth = q + ray.xy / -ray.z * 0.08;
+  if (kind < 0.3) {
+    float edge = abs(cloth.x) - hole.x * (0.42 + 0.18 * smoothstep(-0.2, -hole.y, cloth.y));
+    float fold = 0.8 + 0.2 * sin(cloth.x * 52.0 + sin(cloth.y * 3.0));
+    return vec4(mix(vec3(0.82, 0.76, 0.66), roomTone(fract(seed * 29.0)) * 1.5, step(0.5, fract(seed * 41.0))) * fold, step(0.0, edge));
+  }
+  if (kind < 0.42) {
+    float drop = hole.y * (1.0 - 1.5 * fract(seed * 7.9));
+    float slat = 0.72 + 0.28 * smoothstep(0.1, 0.5, fract(cloth.y / 0.055));
+    return vec4(vec3(0.84, 0.8, 0.72) * slat, step(drop, cloth.y));
+  }
+  if (kind < 0.6) {
+    float drop = hole.y * (0.72 - 0.9 * fract(seed * 7.9));
+    float hem = step(abs(cloth.y - drop - 0.05), 0.012);
+    return vec4(mix(roomTone(fract(seed * 17.0)) * 1.5, vec3(0.85, 0.8, 0.7), 0.4 + hem * 0.6), step(drop, cloth.y));
+  }
+  return vec4(0.0);
+}
+
+float glazingBars(vec2 q, vec2 hole, float kind) {
+  float cross = min(abs(q.x) - 0.02, abs(q.y - hole.y * 0.36) - 0.025);
+  if (kind > 3.5) return min(cross, abs(q.y + hole.y * 0.32) - 0.014);
+  if (kind > 2.5) return abs(q.y - hole.y * 0.42) - 0.022;
+  if (kind > 1.5) {
+    vec2 step2 = hole * 2.0 / max(vec2(1.0), floor(hole * 2.0 / vec2(0.42, 0.46)));
+    vec2 cell = abs(fract((q + hole) / step2 + 0.5) - 0.5) * step2;
+    return min(cell.x, cell.y) - 0.016;
+  }
+  if (kind > 0.5) return min(abs(q.x) - 0.03, abs(fract((q.y + hole.y) / 0.62) - 0.5) * 0.62 - 0.012);
+  vec2 cell = abs(fract((q + hole) / vec2(hole.x * 2.0 / 3.0, hole.y * 0.5) + 0.5) - 0.5) * vec2(hole.x * 2.0 / 3.0, hole.y * 0.5);
+  return min(min(cell.x, cell.y) - 0.011, abs(q.y) - 0.03);
 }
 
 vec3 glassOver(vec3 inside, vec2 uv, vec3 ray, float seed) {
@@ -138,10 +262,11 @@ vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), vFace + vec3(0.0, 0.0, 1e-5))
 vec3 sightline = normalize(vSpot - cameraPosition);
 vec3 ray = vec3(dot(sightline, across), sightline.y, min(dot(sightline, vFace), -0.08));
 float seed = vPlan.w;
-if (kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) {
-  vec3 trim = kind == ${FACADE.stucco} ? base * 1.12 + 0.05 : vec3(0.80, 0.74, 0.64);
+if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.clapboard}) {
+  vec3 trim = kind == ${FACADE.stucco} || kind == ${FACADE.clapboard} ? base * 1.12 + 0.05 : vec3(0.80, 0.74, 0.64);
   if (kind == ${FACADE.brick}) tone = bricks(base, uv, px);
   else if (kind == ${FACADE.stone}) tone = masonry(base, uv, px);
+  else if (kind == ${FACADE.clapboard}) tone = clapboards(base, uv, px);
   else tone = base * (0.95 + 0.08 * softNoise(uv * 1.3 + seed) + 0.04 * softNoise(uv * 9.0));
   float columns = floor(size.x / vPlan.x);
   float bay = size.x / columns;
@@ -181,19 +306,13 @@ if (kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) {
       vec3 joinery = fract(seed * 5.17) < 0.5 ? vec3(0.86, 0.83, 0.76) : vec3(0.09, 0.12, 0.17);
       if (sash < 0.0) pane = joinery * (0.86 + 0.2 * step(-0.02, e));
       else {
-        vec2 roomId = id + floor(seed * 91.0);
-        Room room = lookInside(inner, vec2(bay, storey) * 0.5, ray, roomId, 0.0);
-        float drape = hash21(roomId + 2.2);
-        float cloth = abs(inner.x) - hole.x * mix(0.35, 0.8, drape);
-        float isAwake = step(0.45, hash21(roomId + 8.8)) * smoothstep(0.35, 0.8, uNight + drape * 0.2);
-        vec3 inside = room.tone * mix(0.34, 0.12, uNight);
-        glow = (room.tone * 0.5 + room.glow * 0.9) * mix(vec3(1.0, 0.66, 0.32), vec3(1.0, 0.82, 0.56), drape) * isAwake * 1.25;
-        if (cloth > 0.0 && drape > 0.3) {
-          float fold = 0.82 + 0.18 * sin(inner.x * 46.0);
-          inside = vec3(0.72, 0.67, 0.58) * fold * mix(0.62, 0.2, uNight);
-          glow = vec3(0.95, 0.62, 0.32) * fold * isAwake * 0.4;
-        }
-        pane = glassOver(inside, uv, ray, fract(seed + hash21(roomId)));
+        float roomSeed = hash21(id * 1.7 + floor(seed * 91.0));
+        float isAwake = step(0.45, fract(roomSeed * 57.0)) * smoothstep(0.35, 0.8, uNight + fract(roomSeed * 31.0) * 0.2);
+        Room room = lookInside(inner, vec2(bay, storey) * 0.5, -storey * 0.5, ray, roomSeed, isAwake);
+        vec4 cloth = dressing(inner, hole, ray, roomSeed);
+        vec3 inside = mix(room.tone * mix(0.5, 0.12, uNight), cloth.rgb * mix(0.62, 0.18, uNight), cloth.a);
+        glow = mix(room.tone * 0.5 + room.glow * 0.7, cloth.rgb * 0.4, cloth.a) * vec3(1.0, 0.74, 0.42) * isAwake * 1.2;
+        pane = glassOver(inside, uv, ray, fract(seed + roomSeed));
         pane = mix(joinery, pane, smoothstep(-px, px, bars));
         glow *= smoothstep(-px, px, bars);
         pane *= 1.0 - 0.35 * smoothstep(0.16, 0.0, hole.y - inner.y);
@@ -210,7 +329,7 @@ if (kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) {
   float spandrel = step(p.y, -module.y * 0.5 + 0.5);
   float mull = min(module.x * 0.5 - abs(p.x), module.y * 0.5 - abs(p.y));
   float drape = hash21(id + seed * 40.0);
-  Room room = lookInside(p, module * vec2(0.5, 0.5), ray, floor(id * vec2(0.34, 1.0)), 0.0);
+  Room room = lookInside(p, module * 0.5, -module.y * 0.5, ray, hash21(floor(id * vec2(0.34, 1.0)) * 1.37 + 5.1), 0.0);
   float isAwake = step(0.5, hash21(floor(id * vec2(0.5, 1.0)) + seed * 17.0)) * smoothstep(0.3, 0.8, uNight + drape * 0.2);
   vec3 inside = room.tone * mix(0.42, 0.1, uNight);
   inside = mix(inside, vec3(0.7, 0.72, 0.72) * mix(0.75, 0.25, uNight), step(0.72, drape) * step(module.y * (0.5 - fract(drape * 7.0) * 0.7), p.y));
@@ -220,51 +339,50 @@ if (kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) {
   float isFrame = fill(mull - 0.05, px);
   tone = mix(tone, base * 1.15 + 0.03, isFrame);
   glow *= 1.0 - isFrame;
-} else if (kind == ${FACADE.shop} || kind == ${FACADE.porch}) {
-  bool isShop = kind == ${FACADE.shop};
-  vec3 joinery = base;
-  float columns = max(1.0, floor((size.x - 0.5) / vPlan.x));
-  float bay = (size.x - 0.5) / columns;
-  float x = uv.x - 0.25;
-  float column = clamp(floor(x / bay), 0.0, columns - 1.0);
-  vec2 p = vec2(x - (column + 0.5) * bay, uv.y);
-  bool isDoor = column == floor(fract(seed * 7.3) * columns);
-  tone = isShop ? joinery * (0.94 + 0.08 * softNoise(uv * vec2(3.0, 40.0))) : masonry(vPlan.y > 0.5 ? vec3(0.66, 0.61, 0.53) : base, uv, px);
-  float top = size.y - (isShop ? 0.16 : 0.62);
-  float bottom = isDoor ? 0.06 : isShop ? 0.5 : 0.95;
-  vec2 hole = vec2(isDoor ? min(0.62, bay * 0.42) : isShop ? bay * 0.5 - 0.1 : min(0.6, bay * 0.3), (top - bottom) * 0.5);
-  vec2 q = p - vec2(0.0, (top + bottom) * 0.5);
-  float d = boxEdge(q, hole);
-  if (!isShop) tone = mix(tone, vec3(0.80, 0.74, 0.64), fill(boxEdge(q, hole + 0.11), px));
-  if (isShop && !isDoor) {
-    float panelEdge = boxEdge(p - vec2(0.0, 0.27), vec2(bay * 0.5 - 0.2, 0.13));
-    tone *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.018 + px, abs(panelEdge)));
+} else if (kind == ${FACADE.pane}) {
+  vec2 hole = size * 0.5;
+  vec2 q = uv - hole;
+  float glazing = floor(vPlan.y);
+  float arch = fract(vPlan.y) * 10.0 * hole.x;
+  float edge = q.y > hole.y - arch ? length(vec2(q.x / hole.x, (q.y - hole.y + arch) / max(arch, 0.001))) * hole.x - hole.x : boxEdge(q, hole);
+  float roomSeed = seed;
+  float isAwake = step(0.4, fract(roomSeed * 57.0)) * smoothstep(0.35, 0.8, uNight + fract(roomSeed * 31.0) * 0.2);
+  float floorY = -hole.y - vPlan.z;
+  Room room = lookInside(q, vec2(vPlan.x * 0.5, 1.33), floorY, ray, roomSeed, isAwake);
+  vec3 inside = room.tone * mix(0.58, 0.14, uNight);
+  glow = (room.tone * 0.55 + room.glow * 0.7) * vec3(1.0, 0.74, 0.42) * isAwake * 1.2;
+  vec2 onSill = q + ray.xy / -ray.z * 0.24;
+  vec4 thing = standing(vec2(onSill.x - hole.x * (fract(roomSeed * 43.0) - 0.5), onSill.y + hole.y), fract(roomSeed * 71.0), roomSeed) * step(vPlan.z, 1.2) * step(0.1, vPlan.z);
+  inside = mix(inside, thing.rgb * mix(0.7, 0.1, uNight), thing.a);
+  glow = mix(glow, thing.rgb * isAwake * 0.12, thing.a);
+  vec4 cloth = dressing(q, hole, ray, roomSeed);
+  inside = mix(inside, cloth.rgb * mix(0.66, 0.18, uNight), cloth.a);
+  glow = mix(glow, cloth.rgb * vec3(1.0, 0.7, 0.4) * isAwake * 0.45, cloth.a);
+  tone = glassOver(inside, uv, ray, fract(roomSeed * 7.0));
+  float frame = max(fill(-edge - 0.06, px), fill(glazingBars(q, hole, glazing), px));
+  if (glazing == 1.0) frame = max(frame, fill(q.y + hole.y - 0.42, px));
+  vec3 joinery = base * (0.9 + 0.2 * smoothstep(-0.06, 0.0, edge));
+  tone = mix(tone, joinery, frame);
+  glow *= 1.0 - frame;
+} else if (kind >= ${FACADE.inside} && kind <= ${FACADE.tiles}) {
+  if (kind == ${FACADE.planks}) {
+    vec2 board = vec2(floor(uv.x / 0.19), floor(uv.y / 1.7 + hash21(vec2(floor(uv.x / 0.19), 2.0))));
+    tone = base * (0.8 + 0.34 * hash21(board)) * (1.0 - 0.35 * step(fract(uv.x / 0.19), 0.06));
+  } else if (kind == ${FACADE.tiles}) {
+    vec2 cell = floor(uv / 0.4);
+    tone = mix(base, vec3(0.82, 0.78, 0.7), mod(cell.x + cell.y, 2.0)) * (0.92 + 0.12 * hash21(cell));
+  } else {
+    float pattern = vPlan.x;
+    if (pattern > 2.5) tone = base * (0.92 + 0.12 * step(0.07, fract(uv.x * 5.5 + 0.5 * mod(floor(uv.y * 11.0), 2.0))) * step(0.09, fract(uv.y * 11.0)));
+    else if (pattern > 1.5) tone = base * (0.93 + 0.1 * step(0.5, fract(uv.x * 3.2)));
+    float wainscot = step(uv.y, 0.95) * step(0.5, pattern);
+    tone = mix(tone, vec3(0.42, 0.29, 0.19) * (1.0 - 0.3 * step(abs(fract(uv.x / 0.42) - 0.5), 0.04)), wainscot * step(pattern, 2.5));
+    tone = mix(tone, vec3(0.7, 0.6, 0.46), step(abs(uv.y - 0.97), 0.03) * step(0.5, pattern));
   }
-  if (d < px) {
-    vec2 inner = q + ray.xy / -ray.z * 0.12;
-    float e = boxEdge(inner, hole);
-    vec3 pane;
-    float solid = isDoor ? step(inner.y, -hole.y * 0.3) : 0.0;
-    vec3 leaf = isDoor && !isShop ? roomTone(fract(seed * 11.0)) * vec3(0.5, 0.6, 0.7) : joinery;
-    float bars = isDoor ? abs(inner.y + hole.y * 0.3) - 0.03 : isShop ? abs(inner.y - hole.y * 0.56) - 0.022 : min(abs(inner.x) - 0.02, abs(inner.y - hole.y * 0.3) - 0.02);
-    Room room = lookInside(inner + vec2(0.0, 0.0), vec2(bay * 0.5, size.y * 0.5), ray, vec2(isShop ? 1.0 : column, seed * 50.0), float(isShop));
-    float isAwake = isShop ? 0.24 + 0.76 * smoothstep(0.25, 0.7, uNight) : step(0.4, hash21(vec2(column, seed * 9.0))) * smoothstep(0.35, 0.8, uNight);
-    pane = glassOver(room.tone * mix(0.5, 0.2, uNight), uv, ray, seed);
-    glow = (room.tone * 0.75 + room.glow * 0.7) * vec3(1.0, 0.74, 0.44) * isAwake;
-    float isFrame = max(fill(-e - 0.05, px), fill(bars, px));
-    pane = mix(pane, leaf * 1.05, isFrame);
-    glow *= 1.0 - isFrame;
-    if (solid > 0.5) {
-      float panelEdge = boxEdge(inner - vec2(0.0, -hole.y * 0.64), vec2(hole.x - 0.17, hole.y * 0.24));
-      pane = leaf * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.02 + px, abs(panelEdge))));
-      pane = mix(pane, vec3(0.75, 0.55, 0.22), fill(length(inner - vec2(hole.x - 0.12, -hole.y * 0.22)) - 0.045, px));
-      glow = vec3(0.0);
-    }
-    if (e > 0.0) { pane = joinery * 0.45; glow = vec3(0.0); }
-    tone = mix(tone, pane, fill(d, px));
-  }
-  tone *= 1.0 - 0.3 * smoothstep(0.5, 0.0, uv.y) * 0.5;
-  tone *= 1.0 - 0.4 * smoothstep(0.6, 0.0, size.y - uv.y);
+  float isWall = float(kind == ${FACADE.inside});
+  float corner = min(uv.x, size.x - uv.x);
+  float pool = mix(0.8, 0.55 + 0.45 * smoothstep(0.0, 0.9, corner), isWall) * mix(1.0, 0.7 + 0.45 * smoothstep(0.0, 2.2, uv.y), isWall);
+  glow = tone * vec3(1.0, 0.82, 0.6) * pool * mix(0.34, 0.62, uNight);
 } else if (kind == ${FACADE.slate}) {
   vec2 p = uv / vec2(0.32, 0.22); p.x += 0.5 * mod(floor(p.y), 2.0);
   vec2 f = fract(p); float id = hash21(floor(p) + seed);
@@ -277,7 +395,8 @@ if (kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) {
   float rim = min(min(uv.x, uv.y), min(size.x - uv.x, size.y - uv.y));
   tone *= 0.72 + 0.28 * smoothstep(0.0, 0.7, rim);
 } else if (kind == ${FACADE.sign}) {
-  float ink = textureLod(uSigns, vec2(uv.x / size.x, vPlan.x + uv.y / size.y * vPlan.y), 0.0).r;
+  vec2 letter = vec2((uv.x - size.x * 0.5) / (size.y * 8.0) + 0.5, vPlan.x + uv.y / size.y * vPlan.y);
+  float ink = textureLod(uSigns, letter, 0.0).r * step(abs(letter.x - 0.5), 0.5);
   vec3 letters = vec3(0.93, 0.87, 0.74);
   float rim = min(min(uv.x, uv.y), min(size.x - uv.x, size.y - uv.y));
   tone = mix(base, letters * 0.9, fill(abs(rim - 0.05) - 0.012, px));
