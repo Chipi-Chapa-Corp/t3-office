@@ -1,6 +1,9 @@
 import {
+  type Body,
   type Random,
   type Signal,
+  addGrains,
+  addImpact,
   addMode,
   addNoise,
   between,
@@ -18,10 +21,13 @@ interface AmbienceRecipe {
   readonly seconds: number;
   readonly level: number;
   readonly reach: number;
+  readonly hum?: readonly (readonly [hz: number, gain: number])[];
   readonly render: (out: Signal, random: Random, seconds: number) => void;
 }
 
 const LOOP_FADE_SECONDS = 0.25;
+const SWELL_BLOCK = 64;
+const EMBER: Body = { low: 350, high: 9000, modes: 24, tilt: -2, ring: 0.004, damping: 0.5 };
 
 function addBreath(
   out: Signal,
@@ -35,20 +41,25 @@ function addBreath(
   },
 ): void {
   const next = createNoiseSource(random, low, high);
-  const swell = createBiquad("lowpass", sway);
-  const lift = Math.sqrt(SAMPLE_RATE / sway) * 1.4;
-  for (let i = -SAMPLE_RATE; i < 0; i += 1) swell.process(random() * 2 - 1);
-  for (let i = 0; i < out.length; i += 1) {
-    const moved = 1 + depth * Math.max(-1, Math.min(1.6, swell.process(random() * 2 - 1) * lift));
-    out[i]! += gain * moved * next();
+  const swell = createBiquad("lowpass", sway * SWELL_BLOCK);
+  const lift = Math.sqrt(SAMPLE_RATE / SWELL_BLOCK / sway) * 1.4;
+  const drift = () => gain * (1 + depth * Math.max(-1, Math.min(1.6, swell.process(random() * 2 - 1) * lift)));
+  for (let i = 0; i < SAMPLE_RATE / SWELL_BLOCK; i += 1) swell.process(random() * 2 - 1);
+  let level = drift();
+  for (let block = 0; block < out.length; block += SWELL_BLOCK) {
+    const slope = (drift() - level) / SWELL_BLOCK;
+    for (let i = block; i < Math.min(block + SWELL_BLOCK, out.length); i += 1) {
+      level += slope;
+      out[i]! += level * next();
+    }
   }
 }
 
 export const AMBIENCES = {
   rain: {
     channels: 2,
-    seconds: 8,
-    level: -30,
+    seconds: 11,
+    level: -30.5,
     reach: 400,
     render(out, random, seconds) {
       addBreath(out, random, { low: 350, high: 1600, gain: 0.05, sway: 0.4, depth: 0.12 });
@@ -71,58 +82,50 @@ export const AMBIENCES = {
   },
   breeze: {
     channels: 2,
-    seconds: 10,
-    level: -40,
+    seconds: 11,
+    level: -42.8,
     reach: 400,
     render(out, random) {
-      addBreath(out, random, { low: 140, high: 620, gain: 0.05, sway: 0.18, depth: 0.55 });
-      addBreath(out, random, { low: 1300, high: 5200, gain: 0.014, sway: 0.25, depth: 0.8 });
+      addBreath(out, random, { low: 140, high: 900, gain: 0.05, sway: 0.18, depth: 0.55 });
+      addBreath(out, random, { low: 1400, high: 7000, gain: 0.014, sway: 0.3, depth: 0.7 });
     },
   },
   hearth: {
     channels: 1,
-    seconds: 9,
-    level: -43,
+    seconds: 14,
+    level: -47.5,
     reach: 13,
     render(out, random, seconds) {
-      addBreath(out, random, { low: 60, high: 260, gain: 0.05, sway: 3, depth: 0.45 });
-      addBreath(out, random, { low: 260, high: 1100, gain: 0.018, sway: 5, depth: 0.6 });
-      for (let at = 0; at < seconds; at += between(random, 0.1, 0.9)) {
-        const pops = 1 + Math.floor(random() ** 3 * 6);
-        const loudness = 0.03 / (0.1 + random());
-        for (let pop = 0; pop < pops; pop += 1) {
-          const when = at + random() * 0.12;
-          addNoise(out, random, { low: 900, high: between(random, 2600, 6500), gain: loudness, decay: between(random, 0.0008, 0.0035), at: when });
-          addMode(out, { hz: between(random, 380, 950), gain: loudness * 0.5, decay: 0.006, at: when });
-        }
+      addBreath(out, random, { low: 60, high: 200, gain: 0.05, sway: 3, depth: 0.3 });
+      addBreath(out, random, { low: 200, high: 1400, gain: 0.004, sway: 3, depth: 0.3 });
+      addGrains(out, random, { at: 0, isSteady: true, seconds, low: 1500, high: 11000, gain: 0.12, count: seconds * 40, rough: 5 });
+      for (let at = 0; at < seconds - 0.2; at += between(random, 0.15, 1.1)) {
+        const gain = 0.04 + 0.26 * random() ** 2;
+        addImpact(out, random, EMBER, { at, gain, contact: 0.00005, pitch: between(random, 0.8, 1.25) });
+        addGrains(out, random, { at, seconds: 0.14, peak: 0.1, low: 900, high: 11000, gain, count: random() ** 2 * 16 });
       }
     },
   },
   car: {
     channels: 1,
     seconds: 6,
-    level: -39,
+    level: -40.9,
     reach: 34,
-    render(out, random, seconds) {
+    hum: [[37, 0.02], [74, 0.03], [111, 0.018], [148, 0.014], [222, 0.007]],
+    render(out, random) {
       addBreath(out, random, { low: 110, high: 620, gain: 0.05, sway: 2, depth: 0.2 });
       addBreath(out, random, { low: 620, high: 2400, gain: 0.03, sway: 3, depth: 0.15 });
-      for (const [partial, gain] of [[1, 0.02], [2, 0.03], [3, 0.018], [4, 0.014], [6, 0.007]] as const) {
-        const turn = (2 * Math.PI * Math.round(37 * partial * seconds)) / seconds / SAMPLE_RATE;
-        for (let i = 0; i < out.length; i += 1) out[i]! += gain * Math.sin(turn * i);
-      }
     },
   },
   workstation: {
     channels: 1,
     seconds: 6,
-    level: -56,
+    level: -57.8,
     reach: 11,
-    render(out, random, seconds) {
-      addBreath(out, random, { low: 150, high: 900, gain: 0.05, sway: 1, depth: 0.08 });
-      for (const [hz, gain] of [[118, 0.008], [236, 0.006], [472, 0.002]] as const) {
-        const turn = (2 * Math.PI * Math.round(hz * seconds)) / seconds / SAMPLE_RATE;
-        for (let i = 0; i < out.length; i += 1) out[i]! += gain * Math.sin(turn * i);
-      }
+    hum: [[118, 0.012], [236, 0.008], [826, 0.003], [1180, 0.002]],
+    render(out, random) {
+      addBreath(out, random, { low: 110, high: 480, gain: 0.05, sway: 1, depth: 0.08 });
+      addBreath(out, random, { low: 480, high: 2200, gain: 0.02, sway: 1, depth: 0.05 });
     },
   },
 } as const satisfies Record<string, AmbienceRecipe>;
@@ -134,8 +137,13 @@ export function renderAmbience(name: AmbienceName): Signal[] {
   const recipe: AmbienceRecipe = AMBIENCES[name];
   const channels = Array.from({ length: recipe.channels }, (_, channel) => {
     const out = silence(recipe.seconds + LOOP_FADE_SECONDS);
-    recipe.render(out, createRandom(4099 + channel * 101), recipe.seconds);
-    return closeLoop(out, LOOP_FADE_SECONDS);
+    recipe.render(out, createRandom(4099 + channel * 101), out.length / SAMPLE_RATE);
+    const loop = closeLoop(out, LOOP_FADE_SECONDS);
+    for (const [hz, gain] of recipe.hum ?? []) {
+      const turn = (2 * Math.PI * Math.round(hz * recipe.seconds)) / loop.length;
+      for (let i = 0; i < loop.length; i += 1) loop[i]! += gain * Math.sin(turn * i);
+    }
+    return loop;
   });
   levelTo(channels, recipe.level, 0.4);
   return channels;

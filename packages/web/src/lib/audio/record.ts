@@ -1,184 +1,146 @@
-import {
-  type Random,
-  type Signal,
-  type Strike,
-  SAMPLE_RATE,
-  addNoise,
-  addStrike,
-  between,
-  createRandom,
-  silence,
-} from "./dsp.ts";
+import { type Random, type Signal, type Strike, SAMPLE_RATE, addStrike, between, createBiquad, createRandom, silence } from "./dsp.ts";
+import { renderNoise, renderNote } from "./instrument.ts";
+import { perform } from "./perform.ts";
+import { type Room, type Score, type Timeline, getPasses, getTimeline } from "./score.ts";
 
-export interface Instrument {
-  readonly attack: number;
-  readonly release: number;
-  readonly tail: number;
-  readonly damping: number;
-  readonly octaves: readonly { readonly decay: number; readonly partials: readonly number[] }[];
-  readonly knock: readonly (readonly [gain: number, decay: number])[];
-}
+const DRUM_TAKES = 5;
+const LEGATO_GAP = 0.1;
+const PLAYER_SEED = 1000003;
+const TAPE_DRIVE = 1.35;
+const HISS_BANDS = [[1200, 2700, 1], [2500, 5600, 0.55]] as const;
 
-export interface Score {
-  readonly bpm: number;
-  readonly beatsPerBar: number;
-  readonly bars: number;
-  readonly width: number;
-  readonly gain: number;
-  readonly parts: readonly { readonly instrument: Instrument; readonly notes: string }[];
-  readonly drums: readonly { readonly strike: Strike; readonly hits: string }[];
-}
-
-export interface ScoreNote {
-  readonly tick: number;
-  readonly midi: number;
-  readonly ticks: number;
-  readonly gain: number;
-}
-
-export interface Timeline {
-  readonly barFrames: number;
-  readonly tickFrames: number;
-  readonly frames: number;
-}
-
-export const TICKS_PER_BEAT = 24;
-const LOWEST_MIDI = 24;
-const LOWEST_KNOCK_HZ = 90;
-const KNOCK_TAKES = 4;
-const ENVELOPE_BLOCK = 32;
-const TAIL_PACE = 0.22;
-const SILENT = 0.0005;
-const FIRST_SYMBOL = 35;
-const BACKSLASH = 92;
-const LONG_REST = 90;
-
-function* readSymbols(text: string): Generator<number, undefined> {
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    yield code - FIRST_SYMBOL - (code > BACKSLASH ? 1 : 0);
-  }
-}
-
-function* readEvents(text: string, width: number): Generator<readonly number[], undefined> {
-  const symbols = readSymbols(text);
-  let tick = 0;
-  for (const symbol of symbols) {
-    tick += symbol;
-    if (symbol !== LONG_REST) yield [tick, ...Array.from({ length: width }, () => symbols.next().value!)];
-  }
-}
-
-const toGain = (symbol: number): number => 10 ** (-symbol / 30);
-
-export function readNotes(text: string): ScoreNote[] {
-  return Array.from(readEvents(text, 3), ([tick, pitch, length, gain]) => ({
-    tick: tick!,
-    midi: LOWEST_MIDI + pitch!,
-    ticks: 1.08 ** length!,
-    gain: toGain(gain!),
+function addRoom(channels: readonly Signal[], sends: readonly Signal[], { seconds, bright, gain, low = 240, blend = 0.25 }: Room): void {
+  const lengths = [1031, 1327, 1523, 1871, 2053, 2311, 2539, 2801];
+  const lines = lengths.map((length) => ({
+    memory: new Float32Array(length),
+    at: 0,
+    low: 0,
+    keep: 10 ** ((-3 * length) / SAMPLE_RATE / seconds),
   }));
+  const damp = 1 - Math.exp((-2 * Math.PI * bright) / SAMPLE_RATE);
+  const thin = channels.map(() => createBiquad("highpass", low));
+  const total = channels[0]!.length;
+  const warmUp = Math.min(total, Math.round(seconds * SAMPLE_RATE));
+  for (let i = -warmUp; i < total; i += 1) {
+    const from = (i + total) % total;
+    let sum = 0;
+    for (const line of lines) {
+      line.low += damp * (line.memory[line.at]! - line.low);
+      sum += line.low;
+    }
+    sum *= 2 / lines.length;
+    let left = 0;
+    let right = 0;
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index]!;
+      const heard = line.low;
+      if (index % 2) right += index % 4 === 1 ? heard : -heard;
+      else left += index % 4 === 0 ? heard : -heard;
+      line.memory[line.at] = sends[index % 2]![from]! + (heard - sum) * line.keep;
+      line.at = line.at + 1 === line.memory.length ? 0 : line.at + 1;
+    }
+    if (i < 0) continue;
+    channels[0]![i]! += gain * thin[0]!.process(left + (right - left) * blend);
+    channels[1]![i]! += gain * thin[1]!.process(right + (left - right) * blend);
+  }
 }
 
-export function readHits(text: string): { readonly tick: number; readonly gain: number }[] {
-  return Array.from(readEvents(text, 1), ([tick, gain]) => ({ tick: tick!, gain: toGain(gain!) }));
-}
-
-export function getTimeline({ bpm, beatsPerBar, bars }: Score): Timeline {
-  const barFrames = Math.round((beatsPerBar * 60 * SAMPLE_RATE) / bpm / 4) * 4;
-  return { barFrames, tickFrames: barFrames / beatsPerBar / TICKS_PER_BEAT, frames: barFrames * bars };
-}
-
-export function mixInto(track: Signal, sound: Signal, start: number, gain: number): void {
-  for (let i = 0; i < sound.length; i += 1) track[(start + i) % track.length]! += sound[i]! * gain;
-}
-
-function playNote(
-  channels: readonly Signal[],
-  { attack, release, tail, damping, octaves }: Instrument,
-  { midi, gain }: ScoreNote,
-  start: number,
-  held: number,
-  random: Random,
-  width: number,
-): void {
-  const octave = Math.min(Math.max((midi - LOWEST_MIDI) / 12, 0), octaves.length - 1.001);
-  const low = octaves[Math.floor(octave)]!;
-  const high = octaves[Math.floor(octave) + 1]!;
-  const share = octave % 1;
-  const blend = (from: number, to: number) => from ** (1 - share) * to ** share;
-  const decay = blend(low.decay, high.decay);
-  const hz = 440 * 2 ** ((midi - 69) / 12);
-  const span = Math.min(held + release * 6, 8);
-  const blocks = Math.ceil((span * SAMPLE_RATE) / ENVELOPE_BLOCK);
-  const gate = Float32Array.from({ length: blocks + 1 }, (_, block) => {
-    const seconds = (block * ENVELOPE_BLOCK) / SAMPLE_RATE;
-    return (1 - Math.exp(-seconds / attack)) ** 2 / (1 + Math.exp((seconds - held) / release));
-  });
-  const [left, right] = channels;
-  const total = left!.length;
-  low.partials.forEach((_, index) => {
-    const partialHz = hz * (index + 1);
-    const loudness = gain * blend(low.partials[index]!, high.partials[index]!);
-    if (partialHz > SAMPLE_RATE * 0.45 || loudness < SILENT) return;
-    const turn = (2 * Math.PI * partialHz) / SAMPLE_RATE;
-    const turnSin = Math.sin(turn);
-    const turnCos = Math.cos(turn);
-    const apart = width * between(random, -1, 1);
-    const apartSin = Math.sin(apart);
-    const apartCos = Math.cos(apart);
-    let sin = 0;
-    let cos = 1;
-    const rate = ((index + 1) ** damping * ENVELOPE_BLOCK) / decay / SAMPLE_RATE;
-    let level = 0;
-    for (let block = 0; block < blocks; block += 1) {
-      const fading = loudness * ((1 - tail) * Math.exp(-rate * (block + 1)) + tail * Math.exp(-rate * (block + 1) * TAIL_PACE));
-      if (fading < SILENT) return;
-      const slope = (fading * gate[block + 1]! - level) / ENVELOPE_BLOCK;
-      let target = (start + block * ENVELOPE_BLOCK) % total;
-      for (let i = 0; i < ENVELOPE_BLOCK; i += 1) {
-        left![target]! += level * sin;
-        right![target]! += level * (sin * apartCos + cos * apartSin);
-        level += slope;
-        target = target + 1 === total ? 0 : target + 1;
-        const nextSin = sin * turnCos + cos * turnSin;
-        cos = cos * turnCos - sin * turnSin;
-        sin = nextSin;
+function addHiss(channels: readonly Signal[], score: Score, { beatFrames }: Timeline, random: Random): void {
+  for (const channel of channels) {
+    for (const [low, high, gain] of HISS_BANDS) {
+      const noise = renderNoise(random, low, high);
+      for (const { section, beat } of getPasses(score)) {
+        const from = Math.round(beat * beatFrames);
+        const until = Math.round((beat + section.bars * score.beatsPerBar) * beatFrames);
+        for (let i = from; i < until && section.hiss > 0; i += 1) channel[i]! += section.hiss * gain * noise[i % noise.length]!;
       }
     }
-  });
+  }
 }
 
-function renderKnocks({ knock }: Instrument, random: Random): Signal[] {
-  return Array.from({ length: KNOCK_TAKES }, () => {
-    const out = silence(0.4);
-    knock.forEach(([gain, decay], octave) => {
-      const centre = LOWEST_KNOCK_HZ * 2 ** octave;
-      addNoise(out, random, { low: centre * Math.SQRT1_2, high: centre * Math.SQRT2, gain, decay });
-    });
-    return out;
-  });
+function renderDrum(strike: Strike, seconds: number, wide: number, random: Random): readonly [Signal, Signal] {
+  const left = silence(seconds);
+  addStrike(left, random, strike);
+  if (wide === 0) return [left, left];
+  const other = silence(seconds);
+  addStrike(other, random, strike);
+  const angle = (wide * Math.PI) / 2;
+  return [left, left.map((sample, i) => sample * Math.cos(angle) + other[i]! * Math.sin(angle))];
+}
+
+interface Desk {
+  readonly channels: readonly [Signal, Signal];
+  readonly sends: readonly [Signal, Signal];
+}
+
+function place(
+  { channels, sends }: Desk,
+  sounds: readonly [Signal, Signal],
+  { start, length, gain, pan, send }: { readonly start: number; readonly length: number; readonly gain: number; readonly pan: number; readonly send: number },
+): void {
+  const angle = ((pan + 1) * Math.PI) / 4;
+  const total = channels[0].length;
+  for (const side of [0, 1] as const) {
+    const sound = sounds[side];
+    const channel = channels[side];
+    const room = sends[side];
+    const dry = gain * Math.SQRT2 * (side === 0 ? Math.cos(angle) : Math.sin(angle));
+    const wet = dry * send;
+    let target = ((Math.round(start) % total) + total) % total;
+    for (let i = 0; i < length; i += 1) {
+      channel[target]! += sound[i]! * dry;
+      room[target]! += sound[i]! * wet;
+      target = target + 1 === total ? 0 : target + 1;
+    }
+  }
+}
+
+function addPart(desk: Desk, score: Score, name: string, seed: number): void {
+  const { instrument, touch, pan, wide, send, gain } = score.parts[name]!;
+  const { frames, beatFrames } = getTimeline(score);
+  const scratch = new Float32Array(frames);
+  const breath = instrument.air ? renderNoise(createRandom(seed), instrument.air.low, instrument.air.high) : scratch;
+  for (const { section, beat, pass } of getPasses(score)) {
+    const played = perform(section.notes[name] ?? [], touch, seed + pass);
+    let last = played[0];
+    for (const [order, note] of played.entries()) {
+      const isLegato = last!.beat + last!.beats > note.beat - LEGATO_GAP;
+      const timing = { seconds: (note.beats * beatFrames) / SAMPLE_RATE, slideFrom: isLegato ? last!.midi : note.midi, breath };
+      const length = renderNote(scratch, instrument, { ...note, gain: note.gain * gain }, timing, createRandom(seed + pass * 8191 + order));
+      const start = (beat + note.beat) * beatFrames + note.late * SAMPLE_RATE;
+      place(desk, [scratch, scratch], { start, length, gain: 1, pan: order % 2 ? pan + wide : pan - wide, send });
+      scratch.fill(0, 0, length);
+      last = note;
+    }
+  }
+}
+
+function addDrum(desk: Desk, score: Score, name: string, seed: number): void {
+  const { strike, seconds, pan, wide = 0, send, gain } = score.drums[name]!;
+  const { beatFrames } = getTimeline(score);
+  const random = createRandom(seed);
+  const takes = Array.from({ length: DRUM_TAKES }, () => renderDrum(strike, seconds, wide, random));
+  let last = 0;
+  for (const { section, beat } of getPasses(score)) {
+    for (const hit of section.hits[name] ?? []) {
+      last = (last + 1 + Math.floor(random() * (DRUM_TAKES - 1))) % DRUM_TAKES;
+      const start = (beat + hit.beat) * beatFrames + between(random, 0, 0.004) * SAMPLE_RATE;
+      const force = hit.gain * gain * between(random, 0.92, 1.08);
+      place(desk, takes[last]!, { start, length: takes[last]![0].length, gain: force, pan, send });
+    }
+  }
 }
 
 export function renderRecord(score: Score): Signal[] {
-  const { tickFrames, frames } = getTimeline(score);
-  const random = createRandom(Math.round(score.bpm * 7919) + score.bars);
-  const channels = [new Float32Array(frames), new Float32Array(frames)];
-  for (const { instrument, notes } of score.parts) {
-    const knocks = [renderKnocks(instrument, random), renderKnocks(instrument, random)];
-    for (const note of readNotes(notes)) {
-      const start = Math.round(note.tick * tickFrames);
-      playNote(channels, instrument, note, start, (note.ticks * tickFrames) / SAMPLE_RATE, random, score.width);
-      const take = Math.floor(random() * KNOCK_TAKES);
-      channels.forEach((channel, side) => mixInto(channel, knocks[side]![take]!, start, note.gain));
-    }
+  const { frames } = getTimeline(score);
+  const channels = [new Float32Array(frames), new Float32Array(frames)] as const;
+  const sends = [new Float32Array(frames), new Float32Array(frames)] as const;
+  Object.keys(score.parts).forEach((name, index) => addPart({ channels, sends }, score, name, (index + 1) * PLAYER_SEED));
+  Object.keys(score.drums).forEach((name, index) => addDrum({ channels, sends }, score, name, -(index + 1) * PLAYER_SEED));
+  addRoom(channels, sends, score.room);
+  for (const channel of channels) {
+    for (let i = 0; i < frames; i += 1) channel[i] = (Math.tanh(channel[i]! * TAPE_DRIVE) / TAPE_DRIVE) * score.gain;
   }
-  for (const { strike, hits } of score.drums) {
-    const sound = silence(0.8);
-    addStrike(sound, random, strike);
-    for (const { tick, gain } of readHits(hits)) {
-      for (const channel of channels) mixInto(channel, sound, Math.round(tick * tickFrames), gain);
-    }
-  }
-  return channels.map((channel) => channel.map((sample) => sample * score.gain));
+  addHiss(channels, score, getTimeline(score), createRandom(0));
+  return [...channels];
 }

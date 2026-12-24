@@ -9,6 +9,7 @@ export interface Mode {
   readonly decay: number;
   readonly at?: number;
   readonly attack?: number;
+  readonly hold?: number;
   readonly fromHz?: number;
   readonly glide?: number;
 }
@@ -50,11 +51,12 @@ const GLIDE_BLOCK = 16;
 
 export function addMode(
   out: Signal,
-  { hz, gain, decay, at = 0, attack = 0.0008, fromHz = hz, glide = 0.02 }: Mode,
+  { hz, gain, decay, at = 0, attack = 0.0008, hold = 0, fromHz = hz, glide = 0.02 }: Mode,
 ): void {
   const start = Math.round(at * SAMPLE_RATE);
-  const length = Math.min(out.length - start, Math.ceil((attack + decay * 8) * SAMPLE_RATE));
+  const length = Math.min(out.length - start, Math.ceil((attack + hold + decay * 8) * SAMPLE_RATE));
   const rise = attack * SAMPLE_RATE;
+  const sustain = (attack + hold) * SAMPLE_RATE;
   const fade = Math.exp(-1 / (decay * SAMPLE_RATE));
   const settle = Math.exp(-GLIDE_BLOCK / (glide * SAMPLE_RATE));
   let offset = fromHz - hz;
@@ -70,7 +72,7 @@ export function addMode(
       turnCos = Math.cos(turn);
       offset *= settle;
     }
-    if (i > rise) level *= fade;
+    if (i > sustain) level *= fade;
     out[start + i]! += (i < rise ? i / rise : 1) * level * sin;
     const nextSin = sin * turnCos + cos * turnSin;
     cos = cos * turnCos - sin * turnSin;
@@ -164,13 +166,31 @@ export function fadeEdges(out: Signal, fadeIn: number, fadeOut: number): void {
   for (let i = 0; i < fall; i += 1) out[out.length - 1 - i]! *= i / fall;
 }
 
+const EAR_HIGHPASSES = [41, 92, 818];
+const EAR_LOWPASS = 0.65;
+const EAR_GAIN = 1.47;
+
+function weightLikeEar(channel: Signal): Signal {
+  const [slow, middle, fast] = EAR_HIGHPASSES.map((hz) => 1 - Math.exp((-2 * Math.PI * hz) / SAMPLE_RATE)) as [number, number, number];
+  let deep = 0;
+  let low = 0;
+  let body = 0;
+  let smooth = 0;
+  return channel.map((sample) => {
+    deep += slow * (sample - deep);
+    let heard = sample - deep;
+    low += middle * (heard - low);
+    heard -= low;
+    body += fast * (heard - body);
+    smooth += EAR_LOWPASS * (heard - body - smooth);
+    return smooth * EAR_GAIN;
+  });
+}
+
 export function measureLoudness(channels: readonly Signal[], windowSeconds = 0.05): number {
   const size = Math.round(windowSeconds * SAMPLE_RATE);
   let loudest = 0;
-  const energies = channels.map((channel) => {
-    const weighting = createBiquad("highpass", 160);
-    return channel.map((sample) => weighting.process(sample) ** 2);
-  });
+  const energies = channels.map((channel) => weightLikeEar(channel).map((sample) => sample ** 2));
   let sum = 0;
   const length = energies[0]!.length;
   for (let i = 0; i < length; i += 1) {
@@ -207,4 +227,112 @@ export function resampleImpulse(impulse: Signal, sampleRate: number): Signal {
     resampled[i] = ratio * (impulse[index]! * (1 - share) + impulse[index + 1]! * share);
   }
   return resampled;
+}
+
+export interface Body {
+  readonly low: number;
+  readonly high: number;
+  readonly modes: number;
+  readonly tilt: number;
+  readonly ring: number;
+  readonly damping: number;
+}
+
+export interface Impact {
+  readonly at: number;
+  readonly gain?: number;
+  readonly contact: number;
+  readonly pitch?: number;
+}
+
+export function addImpact(out: Signal, random: Random, body: Body, { at, gain = 1, contact, pitch = 1 }: Impact): void {
+  const shape = createRandom(body.modes);
+  for (let mode = 0; mode < body.modes; mode += 1) {
+    const natural = body.low * (body.high / body.low) ** ((mode + shape()) / body.modes);
+    const hz = natural * pitch;
+    const edge = Math.sqrt(Math.sin((Math.PI * (mode + 0.5)) / body.modes));
+    const colour = (edge * (natural / 1000) ** (body.tilt / 6)) / (1 + (2 * hz * contact) ** 2);
+    addMode(out, {
+      hz,
+      gain: gain * colour * (shape() < 0.5 ? -1 : 1) * between(random, 0.2, 1),
+      decay: body.ring * (1000 / hz) ** body.damping,
+      at,
+    });
+  }
+}
+
+export function getSwell(share: number, peak: number): number {
+  return Math.sin((Math.PI / 2) * (share < peak ? share / peak : (1 - share) / (1 - peak)));
+}
+
+export interface Grains {
+  readonly at: number;
+  readonly seconds: number;
+  readonly peak?: number;
+  readonly isSteady?: boolean;
+  readonly low: number;
+  readonly high: number;
+  readonly gain: number;
+  readonly count: number;
+  readonly rough?: number;
+  readonly cycles?: number;
+}
+
+export function addGrains(
+  out: Signal,
+  random: Random,
+  { at, seconds, peak = 0.5, isSteady = false, low, high, gain, count, rough = 2, cycles = 1.6 }: Grains,
+): void {
+  for (let grain = 0; grain < count; grain += 1) {
+    const share = random();
+    const hz = low * (high / low) ** random();
+    addMode(out, {
+      hz,
+      gain: gain * (isSteady ? 1 : getSwell(share, peak)) * (random() < 0.5 ? -1 : 1) * random() ** rough,
+      decay: cycles / hz,
+      at: at + seconds * share,
+      attack: 1 / hz,
+    });
+  }
+}
+
+export interface Air {
+  readonly at: number;
+  readonly seconds: number;
+  readonly peak?: number;
+  readonly hz: number;
+  readonly sweep: number;
+  readonly focus?: number;
+  readonly gain: number;
+}
+
+const AIR_BLOCK = 32;
+
+export function addAir(
+  out: Signal,
+  random: Random,
+  { at, seconds, peak = 0.5, hz, sweep, focus = 1, gain }: Air,
+): void {
+  const start = Math.round(at * SAMPLE_RATE);
+  const length = Math.min(out.length - start, Math.round(seconds * SAMPLE_RATE));
+  const gust = createBiquad("lowpass", 14 * AIR_BLOCK);
+  let low = 0;
+  let band = 0;
+  let level = 0;
+  let turn = 0;
+  let scale = 0;
+  for (let i = 0; i < length; i += 1) {
+    if (i % AIR_BLOCK === 0) {
+      const speed = getSwell(i / length, peak) ** 2;
+      turn = Math.tan((Math.PI * hz * 2 ** (sweep * (speed - 1))) / SAMPLE_RATE);
+      scale = 1 / (1 + turn * (turn + 1 / focus));
+      level = gain * speed * (1 + 2.1 * gust.process(random() * 2 - 1));
+    }
+    const high = (random() * 2 - 1 - (1 / focus + turn) * band - low) * scale;
+    const pass = turn * high + band;
+    band = turn * high + pass;
+    const floor = turn * pass + low;
+    low = turn * pass + floor;
+    out[start + i]! += level * pass;
+  }
 }

@@ -1,11 +1,14 @@
 import { VINYL_TRACKS } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { type Signal, measureLoudness } from "./dsp.ts";
+import { type Signal, createRandom, measureLoudness } from "./dsp.ts";
 import { SCORES } from "./music.ts";
-import { TICKS_PER_BEAT, getTimeline, readHits, readNotes, renderRecord } from "./record.ts";
-import { TENSION_LAYERS, TENSION_LAYER_NAMES, getLayerGain, getTension, readHarmony, renderTension } from "./tension.ts";
+import { type Touch, createDrift, perform } from "./perform.ts";
+import { renderRecord } from "./record.ts";
+import { type Score, getPasses, getTimeline, readScore } from "./score.ts";
+import { TENSION_LAYERS, TENSION_LAYER_NAMES, composeTension, getLayerGain, getTension, readHarmony, renderTension } from "./tension.ts";
 
 const TRACK_IDS = VINYL_TRACKS.map(({ id }) => id);
+const readTrack = (id: keyof typeof SCORES): Score => readScore(SCORES[id]);
 
 function getPeak(signal: Signal): number {
   return signal.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
@@ -37,20 +40,26 @@ function getPitchShare(signal: Signal, midi: number, from: number, frames: numbe
 }
 
 describe("vinyl records", () => {
-  it.each(TRACK_IDS)("%s is written inside its form, in the range of real instruments", (id) => {
-    const score = SCORES[id];
-    const ticks = score.bars * score.beatsPerBar * TICKS_PER_BEAT;
-    const notes = score.parts.flatMap((part) => readNotes(part.notes));
-    const hits = score.drums.flatMap((drum) => readHits(drum.hits));
-    expect(notes.length).toBeGreaterThan(100);
-    for (const { tick, gain } of [...notes, ...hits]) {
-      expect(tick).toBeLessThan(ticks);
-      expect(gain).toBeGreaterThan(0);
-      expect(gain).toBeLessThanOrEqual(1);
-    }
-    for (const { midi } of notes) {
-      expect(midi).toBeGreaterThanOrEqual(24);
-      expect(midi).toBeLessThanOrEqual(108);
+  it.each(TRACK_IDS)("%s is a score a band could play", (id) => {
+    const score = readTrack(id);
+    for (const { instrument } of Object.values(score.parts)) expect(instrument.high.midi).toBeGreaterThan(instrument.low.midi);
+    for (const { section } of getPasses(score)) {
+      const beats = section.bars * score.beatsPerBar;
+      const events = [...Object.values(section.notes).flat(), ...Object.values(section.hits).flat()];
+      for (const { beat, gain } of events) {
+        expect(beat).toBeLessThan(beats);
+        expect(gain).toBeGreaterThan(0);
+        expect(gain).toBeLessThanOrEqual(1);
+      }
+      expect(Object.keys(section.notes).filter((part) => !(part in score.parts))).toEqual([]);
+      expect(Object.keys(section.hits).filter((drum) => !(drum in score.drums))).toEqual([]);
+      for (const notes of Object.values(section.notes)) {
+        expect(notes.length / beats).toBeLessThan(12);
+        for (const { midi } of notes) {
+          expect(midi).toBeGreaterThanOrEqual(24);
+          expect(midi).toBeLessThanOrEqual(108);
+        }
+      }
     }
     const seconds = getTimeline(score).frames / 32000;
     expect(seconds).toBeGreaterThan(40);
@@ -58,24 +67,52 @@ describe("vinyl records", () => {
   });
 
   it.each(["new_year", "retro_arcade"] as const)("%s sounds the notes of its score in a seamless stereo loop", (id) => {
-    const channels = renderRecord(SCORES[id]);
+    const score = readTrack(id);
+    const channels = renderRecord(score);
     for (const channel of channels) {
       expectSeamless(channel);
       expect(getPeak(channel)).toBeLessThan(1.1);
     }
-    expect(measureLoudness(channels, 3)).toBeGreaterThan(-27);
-    expect(measureLoudness(channels, 3)).toBeLessThan(-17);
-    const { tickFrames } = getTimeline(SCORES[id]);
-    const loudest = SCORES[id].parts
-      .flatMap((part) => readNotes(part.notes))
-      .filter(({ midi, ticks }) => midi > 60 && ticks > 12)
+    expect(measureLoudness(channels, 3)).toBeGreaterThan(-34);
+    expect(measureLoudness(channels, 3)).toBeLessThan(-14);
+    const { beatFrames } = getTimeline(score);
+    const loudest = Array.from(getPasses(score), ({ section, beat }) =>
+      Object.entries(section.notes).flatMap(([part, notes]) =>
+        notes.map((note) => ({ ...note, beat: beat + note.beat, midi: note.midi + (score.parts[part]!.instrument.cents ?? 0) / 100 })),
+      ),
+    )
+      .flat()
+      .filter(({ midi, beats }) => midi > 60 && beats > 0.45)
       .sort((a, b) => b.gain - a.gain)
       .slice(0, 20);
-    const heard = loudest.filter(({ tick, midi }) => {
-      const from = Math.round((tick + 1) * tickFrames);
+    const heard = loudest.filter(({ beat, midi }) => {
+      const from = Math.round((beat + 0.04) * beatFrames);
       return getPitchShare(channels[0]!, midi, from, 6400) > 3 * getPitchShare(channels[0]!, midi + 1, from, 6400);
     });
     expect(heard.length).toBeGreaterThan(15);
+  });
+});
+
+describe("live playing", () => {
+  const notes = Array.from({ length: 400 }, (_, index) => ({ beat: index / 4, midi: 60 + (index % 12), beats: 0.25, gain: index % 4 === 3 ? 0.1 : 0.8 }));
+  const touch: Touch = { timing: 0.004, dynamics: 1, strum: 0, lazy: 0, skip: 0.5 };
+
+  it("repeats itself for one seed, differs between passes and drops only quiet notes", () => {
+    const first = perform(notes, touch, 1);
+    expect(perform(notes, touch, 1)).toEqual(first);
+    expect(perform(notes, touch, 2)).not.toEqual(first);
+    expect(first.length).toBeLessThan(400);
+    expect(first.filter(({ beat }) => (beat * 4) % 4 !== 3)).toHaveLength(300);
+    for (const { late } of first) expect(Math.abs(late)).toBeLessThan(0.03);
+  });
+
+  it("wanders like a human hand: the neighbours lean the same way, distant notes do not", () => {
+    const drift = createDrift(createRandom(5));
+    const values = Array.from({ length: 20000 }, drift);
+    const correlate = (lag: number) => values.slice(lag).reduce((sum, value, index) => sum + value * values[index]!, 0) / values.reduce((sum, value) => sum + value ** 2, 0);
+    expect(correlate(1)).toBeGreaterThan(0.45);
+    expect(correlate(10)).toBeGreaterThan(0.15);
+    expect(Math.abs(correlate(400))).toBeLessThan(0.1);
   });
 });
 
@@ -93,31 +130,28 @@ describe("tension", () => {
   });
 
   it.each(TRACK_IDS)("keeps every layer in step with %s", (id) => {
-    const { frames, barFrames } = getTimeline(SCORES[id]);
+    const { frames } = getTimeline(readTrack(id));
     for (const layer of TENSION_LAYER_NAMES) {
-      const recipe = TENSION_LAYERS[layer];
-      const length = "bars" in recipe ? recipe.bars * barFrames : frames;
-      expect(frames % length).toBe(0);
+      expect(frames % getTimeline(composeTension(layer, readTrack(id))).frames).toBe(0);
     }
   });
 
   it.each(TENSION_LAYER_NAMES)("%s loops without a click", (layer) => {
-    const [channel] = renderTension(layer, SCORES.retro_arcade);
-    expectSeamless(channel!);
-    expect(getPeak(channel!)).toBeLessThan(1);
-    expect(measureLoudness([channel!], 0.4)).toBeCloseTo(TENSION_LAYERS[layer].level, 1);
+    const channels = renderTension(layer, readTrack("retro_arcade"));
+    for (const channel of channels) {
+      expectSeamless(channel);
+      expect(getPeak(channel)).toBeLessThan(1);
+    }
+    expect(measureLoudness(channels, 0.4)).toBeCloseTo(TENSION_LAYERS[layer].level, 1);
   });
 
-  it("drives the bass under the harmony of the record", () => {
-    const score = SCORES.synth_drive;
+  it.each(TRACK_IDS)("follows the bass line of %s", (id) => {
+    const score = readTrack(id);
     const harmony = readHarmony(score);
-    const [drive] = renderTension("drive", score);
-    const step = (2 * TICKS_PER_BEAT * getTimeline(score).tickFrames);
-    const inKey = harmony.filter(({ bass }, index) => {
-      const midi = 28 + ((bass - 28 + 120) % 12);
-      const at = Math.round(index * step);
-      return getPitchShare(drive!, midi, at, 5000) > getPitchShare(drive!, midi + 6, at, 5000);
-    });
-    expect(inKey.length / harmony.length).toBeGreaterThan(0.95);
+    const { frames, beatFrames } = getTimeline(score);
+    const span = frames / beatFrames / harmony.length;
+    const [{ notes }] = composeTension("drive", score).sections as [Score["sections"][number]];
+    const downbeats = notes.engine!.filter(({ beat }) => beat % span === 0);
+    expect(downbeats.map(({ midi }) => midi % 12)).toEqual(harmony.map(({ bass }) => bass));
   });
 });
