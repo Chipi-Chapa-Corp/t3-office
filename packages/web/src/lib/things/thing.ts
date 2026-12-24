@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { Vec } from "../world/sculptor.ts";
+import type { GoalKind } from "./goals.ts";
 
 export interface ThingHome {
   readonly id: string;
@@ -82,11 +83,26 @@ export interface Signals {
   readonly sound: (sounds: OfficeSoundEngine, signal: number, loudness: number, id: string) => void;
 }
 
+export interface Throw {
+  readonly start: string;
+  readonly speed: number;
+  readonly loft: number;
+  readonly aims: GoalKind | "people" | "hoop" | null;
+}
+
 export type ThingUse =
   | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat; readonly signals: Signals }
-  | { readonly type: "throw"; readonly start: string; readonly speed: number; readonly loft: number; readonly windUp: Hold | null }
+  | ({ readonly type: "throw"; readonly windUp: Hold | null } & Throw)
   | { readonly type: "release"; readonly start: string }
-  | { readonly type: "eat"; readonly start: string; readonly bites: number; readonly seconds: number; readonly hold: Hold }
+  | {
+      readonly type: "consume";
+      readonly start: string;
+      readonly portions: number;
+      readonly seconds: number;
+      readonly hold: Hold;
+      readonly isMeal: boolean;
+      readonly leftover: Throw | null;
+    }
   | { readonly type: "read"; readonly start: string; readonly next: string; readonly stop: string; readonly pages: number; readonly hold: Hold }
   | {
       readonly type: "raise";
@@ -98,7 +114,6 @@ export type ThingUse =
       readonly hold: (beat: number) => Hold;
     }
   | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly hush: (sounds: OfficeSoundEngine, id: string) => void; readonly signals: Signals }
-  | { readonly type: "feed"; readonly start: string; readonly bites: number; readonly seconds: number; readonly hold: Hold }
   | { readonly type: "pour"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
   | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly coversHair: boolean; readonly on: Pose };
 
@@ -146,4 +161,11 @@ export interface ThingSpec {
   readonly carry: ThingCarry;
   readonly use: ThingUse;
   readonly sound: (sounds: OfficeSoundEngine, moment: ThingMoment, loudness: number) => void;
+}
+
+export const THROW_AWAY: Throw = { start: "Throw away", speed: 6, loft: 0.5, aims: "bin" };
+
+export function throwOf({ use }: ThingSpec, step: number): Throw | null {
+  if (use.type === "throw") return use;
+  return use.type === "consume" && step >= use.portions ? use.leftover : null;
 }

@@ -4,16 +4,19 @@ import { resolveCircleCollisions } from "../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
-import { isSpringy, shootAt, strike, touchAhead } from "./ballPlay.ts";
+import { isSpringy, shootAt, strike, touch } from "./ballPlay.ts";
 import { GROWING, specOf } from "./catalog.ts";
 import type { Toss } from "./crash.ts";
 import { letFly } from "./falling.ts";
-import type { FlightWorld } from "./flight.ts";
-import { findLean, type LeaningWorld } from "./leaning.ts";
-import { findSpot } from "./placing.ts";
+import type { FlightWorld, Launch } from "./flight.ts";
+import { findAim } from "./goals.ts";
+import { type LeaningWorld, rehearseLean, seekLean } from "./leaning.ts";
+import { arcTo, lob } from "./lob.ts";
+import { findFriend, passTo } from "./pass.ts";
+import { findSpot, type Wish } from "./placing.ts";
 import { collideThing } from "./spots.ts";
-import type { ThingSpec } from "./thing.ts";
-import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
+import { type ThingSpec, throwOf } from "./thing.ts";
+import type { Carriage, FoundThing, IncomingThing, ThingStage } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 
 const REACH = 1.3;
@@ -22,16 +25,17 @@ const HINT_LINGERS_MS = 5_000;
 const IN_FRONT = 0.55;
 const TABLE = 0.2;
 const HIGHEST_THROW = 1.2;
+const SEEKS_MS = 2;
 const WIND_UP_SECONDS = 0.26;
-const FOOT_REACH = 0.24;
-const KICK_SHARE = 1.25;
-const KICK_LIFT = 0.28;
 const SLOWEST_KICK = 1.5;
 const BETWEEN_KICKS_MS = 260;
+const BETWEEN_USES = 0.45;
+const JUST_THROWN_MS = 700;
 const BETWEEN_SPLASHES_MS = 500;
 const SPLASHES = { ahead: 0.75, reach: 1.3 } as const;
 const AS_IT_IS: Toss = { velocity: new THREE.Vector3(), spin: new THREE.Vector3() };
 const CATCHES_FIRE = 0.65;
+const CATCH = { reach: 1.25, foreseen: 1.2, atHand: 0.035 } as const;
 
 export interface OwnBody {
   x: number;
@@ -59,8 +63,11 @@ export interface ThingHint {
   readonly at: readonly [number, number, number];
 }
 
-function hintHeld({ isUsed }: HeldThing, { use }: ThingSpec): HintKeys {
+function hintHeld({ step, isUsed }: HeldThing, spec: ThingSpec): HintKeys {
+  const { use } = spec;
   const down = ["Q", "Put down"] as const;
+  const thrown = throwOf(spec, step);
+  if (thrown) return [["E", thrown.start], down];
   if (!isUsed) return [["E", use.start], down];
   if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
   if (use.type === "raise") return use.again ? [["E", use.again], ["Q", use.stop]] : [["E", use.stop]];
@@ -69,18 +76,24 @@ function hintHeld({ isUsed }: HeldThing, { use }: ThingSpec): HintKeys {
   return [down];
 }
 
-function runningOf({ vx, vy }: OwnBody): THREE.Vector3 {
-  return new THREE.Vector3(vx * WORLD_SCALE, 0, vy * WORLD_SCALE);
-}
-
 function hintLoose(spec: ThingSpec): HintKeys {
   if (spec.use.type === "ride") return [["E", spec.use.start], ["Q", "Take"]];
   const take = ["E", `Take the ${spec.name.toLowerCase()}`] as const;
   return isSpringy(spec) ? [take, ["Q", "Kick"]] : [take];
 }
 
+function runningOf({ vx, vy }: OwnBody): THREE.Vector3 {
+  return new THREE.Vector3(vx * WORLD_SCALE, 0, vy * WORLD_SCALE);
+}
+
 function spinOf(velocity: THREE.Vector3, body: ThingSpec["body"]): THREE.Vector3 {
   return new THREE.Vector3(velocity.z, 0, -velocity.x).multiplyScalar(body.type === "round" ? 0.6 / body.radius : 0.5);
+}
+
+function releasedFrom({ matrix }: Carriage): Pick<Launch, "at" | "turn"> {
+  const [at, turn] = [new THREE.Vector3(), new THREE.Quaternion()];
+  matrix.decompose(at, turn, new THREE.Vector3());
+  return { at, turn };
 }
 
 export class ThingHands {
@@ -89,9 +102,12 @@ export class ThingHands {
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
   readonly #send: (request: ThingRequest | ThingSignal) => void;
   readonly #sounds: () => OfficeSoundEngine;
+  readonly #people: () => Iterable<THREE.Vector3>;
   #changedAt = 0;
-  #kickedAt = 0;
+  #kickedAt = -Infinity;
+  #awaited: string | null = null;
   #splashedAt = 0;
+  #seeking: { readonly id: string; readonly steps: ReturnType<typeof seekLean> } | null = null;
 
   constructor(
     store: ThingStore,
@@ -99,32 +115,34 @@ export class ThingHands {
     carriageOf: (avatarId: string, id: string) => Carriage | null,
     send: (request: ThingRequest | ThingSignal) => void,
     sounds: () => OfficeSoundEngine,
+    people: () => Iterable<THREE.Vector3>,
   ) {
     this.#store = store;
     this.#stage = stage;
     this.#carriageOf = carriageOf;
     this.#send = send;
     this.#sounds = sounds;
+    this.#people = people;
   }
 
   pressUse(world: HandsWorld, rivalDistance: number): boolean {
     const held = this.#store.heldBy(world.selfId);
-    if (!held) return this.#takeNearest(world, rivalDistance, true);
+    if (!held) return this.#awaitCatch(world) || this.#takeNearest(world, rivalDistance, true);
     const spec = specOf(held.id)!;
     const { use, carry } = spec;
     const { id, step, isUsed } = held;
-    if (use.type === "ride") {
-      if (isUsed) return this.putDown(world, false);
+    if (use.type === "throw" && use.windUp) {
+      if (!isUsed) this.#raise(held, world);
+    } else if (throwOf(spec, step)) this.#throw(held, spec, world);
+    else if (use.type === "ride") {
+      if (isUsed) return this.putDown(world);
       if (carry.type === "beside") this.#shift(world.self, carry.offset, 1);
       this.#ask({ type: "use_thing", id, step, isUsed: true }, world);
-    } else if (use.type === "throw") {
-      if (!use.windUp) this.#throw(held, spec, world);
-      else if (!isUsed) this.#raise(held, world);
     } else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
     else if (use.type === "release") this.lose(world, AS_IT_IS);
     else if (use.type === "raise" && (use.again || !isUsed)) this.#raise(held, world);
-    else if (use.type === "eat" || use.type === "feed") {
-      if (step < use.bites) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);
+    else if (use.type === "consume") {
+      if (step < use.portions) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);
     } else if (use.type === "read") this.#ask({ type: "use_thing", id, step: isUsed ? (step + 1) % use.pages : step, isUsed: true }, world);
     else if (isUsed) this.#lower(held, spec, world);
     else this.#ask({ type: "use_thing", id, step, isUsed: true }, world);
@@ -135,8 +153,8 @@ export class ThingHands {
     const held = this.#store.heldBy(world.selfId);
     if (!held) return this.#strikeNearest(world, rivalDistance) || this.#takeNearest(world, rivalDistance, false) || this.#takeOff(world);
     const spec = specOf(held.id)!;
-    if (!held.isUsed || spec.use.type === "ride") return this.putDown(world);
-    this.#lower(held, spec, world);
+    if (held.isUsed && spec.use.type !== "ride") this.#lower(held, spec, world);
+    else this.#seeking = { id: held.id, steps: seekLean(spec, this.#wishFor(held, spec, world), world) };
     return true;
   }
 
@@ -150,18 +168,14 @@ export class ThingHands {
     return true;
   }
 
-  putDown(world: HandsWorld, mayLean = true): boolean {
+  putDown(world: HandsWorld, leaned: ThingSpot | null = null): boolean {
     const { self, selfId, colliders } = world;
     const held = this.#store.heldBy(selfId);
     if (!held) return false;
     const spec = specOf(held.id)!;
-    const from = { ...self };
-    if (spec.carry.type === "held") this.#shift(from, [0, IN_FRONT], 1);
-    else if (!held.isUsed) this.#shift(from, spec.carry.offset, 1);
-    const wish = { x: from.x * WORLD_SCALE, z: from.y * WORLD_SCALE, yaw: self.angle };
-    const laid = findSpot(spec, spec.rests.put, wish, world);
+    const laid = findSpot(spec, spec.rests.put, this.#wishFor(held, spec, world), world);
     const isOnTable = laid !== null && laid.at[1] > world.groundAt(laid.at[0], laid.at[2]) + TABLE;
-    const spot = (mayLean && !isOnTable && findLean(spec, wish, world)) || laid;
+    const spot = isOnTable ? laid : (leaned ?? laid);
     if (!spot) return true;
     this.#ask({ type: "put_thing", id: held.id, ...this.#frame([spot], world), flight: null }, world);
     if (spec.isSolid) this.#stepAside(self, [...colliders, ...collideThing(spec.model, spot)]);
@@ -172,7 +186,7 @@ export class ThingHands {
   lose(world: HandsWorld, { velocity, spin }: Toss): void {
     const held = this.#store.heldBy(world.selfId);
     const carriage = held && this.#carriageOf(world.selfId, held.id);
-    if (carriage) this.#letGo(held.id, carriage, velocity, spin, world);
+    if (carriage) this.#letGo(held.id, letFly(specOf(held.id)!, { ...releasedFrom(carriage), velocity, spin }, world), world);
   }
 
   live(world: HandsWorld): void {
@@ -181,18 +195,21 @@ export class ThingHands {
     const use = spec?.use;
     if (use?.type === "pour" && held!.isUsed) this.#water(held!, world);
     const seconds = held ? this.#store.secondsSinceStep(held.id) : 0;
-    const isEaten = (use?.type === "eat" || use?.type === "feed") && held!.step >= use.bites && seconds > use.seconds;
+    const isEaten = use?.type === "consume" && !use.leftover && held!.step >= use.portions && seconds > use.seconds;
     const isBurnt = use?.type === "raise" && use.burnsOut && held!.isUsed && seconds > use.seconds;
     if (isEaten || isBurnt) this.#finish(held!.id, world);
     else if (use?.type === "raise" && use.burnsOut && !held!.isUsed && this.#isNearFlame(held!, world)) this.pressUse(world, Infinity);
     else if (use?.type === "throw" && held!.isUsed && seconds > WIND_UP_SECONDS) this.#throw(held!, spec!, world);
+    if (!held) this.#catch(world);
     this.#kick(world);
+    this.#settleDown(held, world);
   }
 
   isWishingForSeat({ selfId }: HandsWorld): boolean {
     const held = this.#store.heldBy(selfId);
-    const type = held && !held.isUsed ? specOf(held.id)!.use.type : null;
-    return type === "read" || type === "eat";
+    const use = held && !held.isUsed && specOf(held.id)!.use;
+    if (!use) return false;
+    return use.type === "read" || (use.type === "consume" && use.isMeal && held.step < use.portions);
   }
 
   hint(world: HandsWorld, rivalDistance: number): ThingHint | null {
@@ -201,6 +218,8 @@ export class ThingHands {
     const isFresh = performance.now() - this.#changedAt < HINT_LINGERS_MS;
     const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
     if (held) return isFresh ? { at: overhead, keys: hintHeld(held, specOf(held.id)!) } : null;
+    const incoming = this.#incoming(world);
+    if (incoming) return { at: overhead, keys: this.#awaited === incoming.id ? [] : [["E", "Catch"]] };
     const nearest = this.#nearest(world, rivalDistance);
     if (nearest) {
       const { spec, spot } = nearest;
@@ -210,6 +229,30 @@ export class ThingHands {
     const worn = this.#store.wornBy(selfId);
     const use = worn && specOf(worn)!.use;
     return use && use.type === "wear" && isFresh ? { at: overhead, keys: [["Q", use.stop]] } : null;
+  }
+
+  #incoming({ self, elevation, isBusy }: HandsWorld): IncomingThing | null {
+    if (isBusy || performance.now() - this.#kickedAt < JUST_THROWN_MS) return null;
+    const incoming = this.#stage.incomingTo(new THREE.Vector3(self.x * WORLD_SCALE, elevation, self.y * WORLD_SCALE));
+    return incoming && incoming.gap < CATCH.reach && incoming.seconds < CATCH.foreseen ? incoming : null;
+  }
+
+  #awaitCatch(world: HandsWorld): boolean {
+    const incoming = this.#incoming(world);
+    if (!incoming) return false;
+    this.#awaited = incoming.id;
+    this.#catch(world);
+    return true;
+  }
+
+  #catch(world: HandsWorld): void {
+    if (this.#awaited === null) return;
+    const incoming = this.#incoming(world);
+    if (incoming?.id !== this.#awaited) this.#awaited = null;
+    else if (incoming.seconds <= CATCH.atHand) {
+      this.#awaited = null;
+      this.#take(incoming, world, false);
+    }
   }
 
   #nearest({ self, isBusy }: HandsWorld, rivalDistance: number): FoundThing | null {
@@ -231,22 +274,24 @@ export class ThingHands {
 
   #takeNearest(world: HandsWorld, rivalDistance: number, isUsed: boolean): boolean {
     const thing = this.#nearest(world, rivalDistance);
-    if (!thing) return false;
-    const { id, spec, spot } = thing;
+    if (thing) this.#take(thing, world, isUsed);
+    return thing !== null;
+  }
+
+  #take({ id, spec, spot }: Pick<FoundThing, "id" | "spec" | "spot">, world: HandsWorld, isUsed: boolean): void {
     const { self } = world;
     const [x, , z] = spot.at;
     const isRidden = spec.use.type === "ride" && isUsed;
     this.#ask({ type: "take_thing", id, x: x / WORLD_SCALE, y: z / WORLD_SCALE, isUsed: isRidden }, world);
     spec.sound(this.#sounds(), "take", 1);
-    this.#stage.prepareToLean(spec);
+    rehearseLean(spec, { x, z }, world);
     if (spec.carry.type === "held") {
-      if (!self.sittingOnId) self.angle = Math.atan2(x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y);
-      return true;
+      if (!self.sittingOnId && !this.#store.rallyOf(id)) self.angle = Math.atan2(x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y);
+      return;
     }
     const [, qy, , qw] = spot.turn;
     [self.x, self.y, self.angle] = [x / WORLD_SCALE, z / WORLD_SCALE, 2 * Math.atan2(qy, qw)];
     if (!isRidden) this.#shift(self, spec.carry.offset, -1);
-    return true;
   }
 
   #takeOff(world: HandsWorld): boolean {
@@ -254,6 +299,24 @@ export class ThingHands {
     if (!id || world.isBusy) return false;
     this.#ask({ type: "wear_thing", id, isWorn: false }, world);
     return true;
+  }
+
+  #wishFor({ isUsed }: HeldThing, { carry }: ThingSpec, { self }: HandsWorld): Wish {
+    const from = { ...self };
+    if (carry.type === "held") this.#shift(from, [0, IN_FRONT], 1);
+    else if (!isUsed) this.#shift(from, carry.offset, 1);
+    return { x: from.x * WORLD_SCALE, z: from.y * WORLD_SCALE, yaw: self.angle };
+  }
+
+  #settleDown(held: HeldThing | null, world: HandsWorld): void {
+    if (this.#seeking && this.#seeking.id !== held?.id) this.#seeking = null;
+    if (!this.#seeking) return;
+    const from = performance.now();
+    let step = this.#seeking.steps.next();
+    while (!step.done && performance.now() - from < SEEKS_MS) step = this.#seeking.steps.next();
+    if (!step.done) return;
+    this.#seeking = null;
+    this.putDown(world, step.value);
   }
 
   #shift(self: OwnBody, [side, ahead]: readonly [number, number], sign: 1 | -1): void {
@@ -270,25 +333,38 @@ export class ThingHands {
     return { frame, spot, flight };
   }
 
-  #throw({ id }: HeldThing, { use, body }: ThingSpec, world: HandsWorld): void {
-    const { self, selfId, aim, hoops } = world;
+  #throw({ id, step, isUsed }: HeldThing, spec: ThingSpec, world: HandsWorld): void {
+    const { self, selfId, aim } = world;
     const carriage = this.#carriageOf(selfId, id);
-    if (use.type !== "throw" || !carriage) return;
-    const up = Math.min(HIGHEST_THROW, aim) * use.loft;
-    const [forward, rise] = [Math.cos(up) * use.speed, Math.sin(up) * use.speed];
-    const running = runningOf(self);
-    const shot = use.windUp && shootAt(hoops, new THREE.Vector3().setFromMatrixPosition(carriage.matrix), self.angle, running.length());
-    const velocity = shot ?? running.add(new THREE.Vector3(Math.sin(self.angle) * forward, rise, Math.cos(self.angle) * forward));
+    const thrown = throwOf(spec, step);
+    if (!thrown || !carriage || (!isUsed && this.#store.secondsSinceStep(id) < BETWEEN_USES)) return;
     this.#kickedAt = performance.now();
-    this.#letGo(id, carriage, velocity, spinOf(velocity, body), world);
+    const from = releasedFrom(carriage);
+    const { aims, speed, loft } = thrown;
+    const running = runningOf(self);
+    const shot = aims === "hoop" && shootAt(world.hoops, from.at, self.angle, running.length());
+    if (shot) return this.#fling(id, from, shot, world);
+    if (aims === "people" || aims === "hoop") {
+      const friend = findFriend(this.#people(), from.at, self.angle);
+      if (friend) return this.#letGo(id, letFly(spec, passTo(friend, spec, thrown, from, (velocity) => spinOf(velocity, spec.body), world), world), world);
+    } else if (aims) {
+      const goal = findAim(this.#stage.goals, aims, from.at, self.angle);
+      if (goal?.isIn) return this.#letGo(id, lob(from, goal), world, goal.goal.kind === "bin");
+      if (goal) return this.#fling(id, from, arcTo(from.at, goal.at).velocity, world);
+    }
+    const up = Math.min(HIGHEST_THROW, aim) * loft;
+    const [forward, rise] = [Math.cos(up) * speed, Math.sin(up) * speed];
+    this.#fling(id, from, running.add(new THREE.Vector3(Math.sin(self.angle) * forward, rise, Math.cos(self.angle) * forward)), world);
   }
 
-  #letGo(id: string, { matrix }: Carriage, velocity: THREE.Vector3, spin: THREE.Vector3, world: HandsWorld): void {
-    const launch = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), velocity, spin };
-    matrix.decompose(launch.at, launch.turn, new THREE.Vector3());
+  #fling(id: string, from: Pick<Launch, "at" | "turn">, velocity: THREE.Vector3, world: HandsWorld): void {
     const spec = specOf(id)!;
-    const { frame, spot, flight } = this.#frame(letFly(spec, launch, world), world);
-    this.#ask(spec.body.type === "light" ? { type: "finish_thing", id, departure: { frame, flight } } : { type: "put_thing", id, frame, spot, flight }, world);
+    this.#letGo(id, letFly(spec, { ...from, velocity, spin: spinOf(velocity, spec.body) }, world), world);
+  }
+
+  #letGo(id: string, path: readonly ThingSpot[], world: HandsWorld, isGone = specOf(id)!.body.type === "light"): void {
+    const { frame, spot, flight } = this.#frame(path, world);
+    this.#ask(isGone ? { type: "finish_thing", id, departure: { frame, flight } } : { type: "put_thing", id, frame, spot, flight }, world);
   }
 
   #raise({ id, step }: HeldThing, world: HandsWorld): void {
@@ -325,18 +401,10 @@ export class ThingHands {
 
   #kick(world: HandsWorld): void {
     const { self, elevation } = world;
-    const velocity = runningOf(self);
-    const pace = velocity.length();
-    if (pace < SLOWEST_KICK || performance.now() - this.#kickedAt < BETWEEN_KICKS_MS) return;
-    for (const thing of this.#stage.loose) {
-      const { spec, spot } = thing;
-      if (spec.use.type !== "throw") continue;
-      const away = new THREE.Vector3(spot.at[0] - self.x * WORLD_SCALE, 0, spot.at[2] - self.y * WORLD_SCALE);
-      if (away.length() > FOOT_REACH + spec.halfLength || spot.at[1] - elevation > 0.6 || away.dot(velocity) < 0) continue;
-      const shove = () => velocity.clone().normalize().add(away.normalize()).setLength(pace * KICK_SHARE).setY(pace * KICK_LIFT);
-      this.#sendOff(thing, isSpringy(spec) ? touchAhead(velocity, away) : shove(), world);
-      return;
-    }
+    const running = runningOf(self);
+    if (running.length() < SLOWEST_KICK || performance.now() - this.#kickedAt < BETWEEN_KICKS_MS) return;
+    const touched = touch(this.#stage.loose, new THREE.Vector3(self.x * WORLD_SCALE, elevation, self.y * WORLD_SCALE), running);
+    if (touched) this.#sendOff(touched.thing, touched.push, world);
   }
 
   #strikeNearest(world: HandsWorld, rivalDistance: number): boolean {

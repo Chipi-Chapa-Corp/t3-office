@@ -13,8 +13,10 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import type { Crowd } from "../people/crowd.ts";
 import { shineLamps } from "./beam.ts";
 import { Footfall } from "./footfall.ts";
+import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
 import type { Kit } from "./kitMesh.ts";
@@ -23,6 +25,7 @@ import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
+import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
@@ -37,6 +40,7 @@ export interface StageFrame {
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
   readonly things: ThingStage;
+  readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
   readonly walkers: readonly THREE.Vector3[];
@@ -66,6 +70,7 @@ interface Exterior {
   readonly grass: Grass;
   batches: readonly Fixture[];
   street: KitBatch | null;
+  jets: FountainJets | null;
 }
 
 export function hintToLook({ x, y, z }: Placement): ThingHint {
@@ -93,6 +98,7 @@ export class WorldStage {
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
   readonly #town = new Town();
+  readonly #keepers = new Shopkeepers();
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
     this.#scene = scene;
@@ -140,6 +146,7 @@ export class WorldStage {
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera);
     this.#exterior!.street?.refine(this.#camera.position);
+    this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
@@ -149,6 +156,7 @@ export class WorldStage {
     shineLamps(frame.things.lamps(), frame.focus);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
+    this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
@@ -157,6 +165,7 @@ export class WorldStage {
     this.#clearInterior();
     this.#clearExterior();
     this.#town.dispose();
+    this.#keepers.dispose();
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();
@@ -216,6 +225,7 @@ export class WorldStage {
     this.#exterior = null;
     this.#scene.remove(exterior.root);
     for (const batch of exterior.batches) batch.dispose();
+    exterior.jets?.dispose();
     for (const mesh of exterior.surfaces) mesh.geometry.dispose();
     exterior.grass.dispose();
   }
@@ -245,7 +255,7 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = [place.surfaces.build(), place.yard.build()];
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -253,17 +263,19 @@ export class WorldStage {
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
-    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements], "street");
+    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.nets.placements], "street");
     place.sways.attach(moving, 0);
     place.life.attach(moving, swaying.length);
+    place.nets.attach(moving, swaying.length + place.life.placements.length);
     exterior.street = street;
+    exterior.jets = new FountainJets(outdoors);
     exterior.batches = [
       street,
       moving,
       ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];
-    exterior.root.add(...exterior.batches.map((batch) => batch.root));
+    exterior.root.add(exterior.jets.root, ...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);
     return true;
   }

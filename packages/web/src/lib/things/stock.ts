@@ -17,6 +17,8 @@ const ON_TRAY = 1.21;
 const ON_TABLE = 0.77;
 const BUS_STOP_FLOOR = 0.05;
 const ON_SECOND_ROW = 0.805;
+const COINS = { heaps: 8, each: 2 } as const;
+const ON_THE_RIM = { radius: 2.35, height: 0.632 } as const;
 const LENGTHWAYS = Math.PI / 2;
 
 const STOCK: Readonly<Record<string, readonly Good[]>> = {
@@ -25,9 +27,15 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     ...[0, 2, 4].map((i): Good => ({ kind: "book", at: [crate(i) + 0.085, ON_CRAFTS, FRONT_ROW], rotY: (i - 2) * 0.12 })),
     ...[1, 3].map((i): Good => ({ kind: "straw_hat", at: [crate(i), ON_CRAFTS, FRONT_ROW + 0.02] })),
   ],
+  stall_bread: [1, 3, 5].map((i) => ({ kind: "bread", at: [crate(i), ON_CRAFTS, FRONT_ROW], rotY: LENGTHWAYS + 0.3 - i * 0.1 })),
+  fountain: Array.from({ length: COINS.heaps * COINS.each }, (_, i): Good => {
+    const turn = (Math.floor(i / COINS.each) / COINS.heaps) * Math.PI * 2 + (i % COINS.each) * 0.05;
+    return { kind: "coin", at: [Math.sin(turn) * ON_THE_RIM.radius, ON_THE_RIM.height, Math.cos(turn) * ON_THE_RIM.radius], rotY: i * 2.1 };
+  }),
   balloon_stand: [
     ...[0, 1, 2, 3].map((i): Good => ({ kind: "party_balloon", at: [Math.sin(i * LENGTHWAYS) * 0.26, ON_TRAY, Math.cos(i * LENGTHWAYS) * 0.26], rotY: i * 1.9 })),
     { kind: "party_balloon", at: [0, ON_TRAY + 0.35, 0] },
+    ...[1, 3, 5, 7].map((i): Good => ({ kind: "popper", at: [Math.sin((i * LENGTHWAYS) / 2) * 0.24, ON_TRAY, Math.cos((i * LENGTHWAYS) / 2) * 0.24], rotY: (i * LENGTHWAYS) / 2 })),
   ],
   food_truck: [
     ...[[-0.52, 1.2], [-0.36, 1.12], [-0.2, 1.22]].map(([x, z]): Good => ({ kind: "coffee", at: [x!, ON_COUNTER, z!], rotY: x! * 2 })),
@@ -45,7 +53,10 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
   bleacher: [{ kind: "frisbee", at: [1.15, ON_SECOND_ROW, -0.62] }],
   barrier: [{ kind: "traffic_cone", at: [1.25, 0, 0.25], rotY: 0.2 }],
   site_supplies: [{ kind: "traffic_cone", at: [0.4, 0, 1], rotY: 0.3 }],
-  hoop: [{ kind: "ball", at: [1.1, 0, 1.4] }],
+  hoop: [
+    { kind: "basketball", at: [1.1, 0, 1.4] },
+    { kind: "ball", at: [-2.4, 0, 5.2] },
+  ],
   book_box: [
     { kind: "book", at: [-0.12, 1.29, 0.02], rotY: 0.12 },
     { kind: "book", at: [0.12, 1.29, 0.02], rotY: -0.2 },
@@ -56,8 +67,8 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     { kind: "jack", at: [0.3, 0.03, 5.4] },
   ],
   duck_feed: [
-    { kind: "bread", at: [-0.02, 1.05, 0.07], rotY: 0.15 },
-    { kind: "bread", at: [0.02, 1.05, -0.07], rotY: -0.1 },
+    { kind: "bread", at: [-0.02, 1.05, 0.07], rotY: LENGTHWAYS + 0.15 },
+    { kind: "bread", at: [0.02, 1.05, -0.07], rotY: LENGTHWAYS - 0.1 },
   ],
   vegetable_bed: [0, 1, 2].flatMap((i) => [-1, 1].map((side): Good => ({ kind: "tomato", at: [0.39 + i * 0.3, 0.5 + ((i + side) % 2) * 0.2, side * 0.24] }))),
   picnic_blanket: [

@@ -1,12 +1,10 @@
-import { createCollider, FinishThingSchema, type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import { createCollider, FinishThingSchema, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMap } from "../physics/testing/officeMap.ts";
 import { ParticlePool3D } from "../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
-import { Place } from "../world/place.ts";
 import type { Placement } from "../world/plan.ts";
-import { moveSpot, ThingAreas } from "./areas.ts";
+import { moveSpot } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
 import { type Crash, flyOverTheBar, partAfterHit, slip } from "./crash.ts";
 import { letFly } from "./falling.ts";
@@ -16,67 +14,19 @@ import { findSpot } from "./placing.ts";
 import { collideThing, overlap } from "./spots.ts";
 import { stockOn } from "./stock.ts";
 import { AT_REST } from "./thing.ts";
+import { CELL, Surface } from "./surface.ts";
 import { Things } from "./things.ts";
-import { type HandsWorld, ThingHands } from "./thingHands.ts";
-import { Surface } from "./surface.ts";
-import { ThingStage } from "./thingStage.ts";
+import type { HandsWorld } from "./thingHands.ts";
 import { ThingStore } from "./thingStore.ts";
+import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
-const layout = createMap(3, 3);
-const areas = new ThingAreas(layout, new Place(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
-const CALM_AIR = { dt: 1 / 60, rain: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion() };
-const HERE = { x: 36, z: 60 };
+const CALM_AIR = { dt: 1 / 60, rain: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion(), isForDucks: () => false };
 const wallAt = (x: number, z: number, top: number) => createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0.1 / WORLD_SCALE, 6 / WORLD_SCALE, top);
-const TIP = { columns: [0], rows: [34], outs: [0.15] };
+const TIP = { columns: [0], rows: [Math.round(0.85 / CELL)], outs: [0.15], span: [0, 0] };
 const body = { type: "round", radius: 0.14, bounce: 0.62, drag: 1.5 } as const;
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["performance"] });
-  vi.stubGlobal("Worker", class { postMessage(): void {} });
-});
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
-
-function standWith(kinds: readonly string[]) {
-  const store = new ThingStore();
-  const sounds = new Proxy({}, { get: () => () => undefined }) as OfficeSoundEngine;
-  const carriageOf = (avatarId: string) => {
-    const reach = avatarId === "me" ? 0.3 : 0.7;
-    return { matrix: new THREE.Matrix4().makeTranslation(HERE.x, 1.1, HERE.z + reach), motion: { ...AT_REST, used: store.heldBy(avatarId)?.isUsed ? 1 : 0 } };
-  };
-  const stage = new ThingStage(store, carriageOf, () => undefined);
-  const sent: (ThingRequest | ThingSignal)[] = [];
-  const hands = new ThingHands(store, stage, carriageOf, (request) => sent.push(request), () => sounds);
-  stage.settle(kinds.map((kind, i) => ({ id: `${kind}:home`, x: HERE.x + i * 0.3, y: 0, z: HERE.z + 0.6, rotY: 0 })), areas);
-  const world: HandsWorld = {
-    selfId: "me",
-    self: { x: HERE.x / WORLD_SCALE, y: HERE.z / WORLD_SCALE, vx: 0, vy: 0, angle: 0, facing: "down", sittingOnId: null },
-    elevation: 0,
-    aim: 0.5,
-    areas,
-    isBusy: false,
-    colliders: [],
-    groundAt: () => 0,
-    supports: [],
-    obstaclesNear: (x, z) => stage.bodiesNear(x, z),
-    surfaceIn: (around) => new Surface([], around, new Set()),
-    outlineOf: () => null,
-  };
-  const pass = (ms: number) => {
-    vi.advanceTimersByTime(ms);
-    stage.animate();
-    stage.refresh(null);
-  };
-  const press = (key: "E" | "Q", ms = 1_000) => {
-    pass(0);
-    (key === "E" ? hands.pressUse : hands.pressCarry).call(hands, world, Infinity);
-    pass(ms);
-    hands.live(world);
-  };
-  return { store, stage, hands, world, sent, press, pass };
-}
+beforeEach(stopTheClock);
+afterEach(startTheClock);
 
 describe("using what is in the hands", () => {
   it("waters what was eaten back onto its plant, and nothing that was never planted", () => {
@@ -89,17 +39,18 @@ describe("using what is in the hands", () => {
     expect(store.get("apple:home")).not.toBeNull();
   });
 
-  it("eats an apple bite by bite until it is gone", () => {
-    const { store, press } = standWith(["apple"]);
+  it("eats an apple bite by bite until only the core is left to throw away", () => {
+    const { store, hands, world, press } = standWith(["apple"]);
     press("E");
     expect(store.heldBy("me")).toMatchObject({ id: "apple:home", step: 0 });
     const { use } = KINDS.apple!;
-    for (let bite = 1; use.type === "eat" && bite < use.bites; bite += 1) {
+    for (let bite = 1; use.type === "consume" && bite <= use.portions; bite += 1) {
       press("E");
       expect(store.heldBy("me")?.step).toBe(bite);
     }
-    press("E");
-    expect(store.get("apple:home")?.place.type).toBe("gone");
+    expect(hands.hint(world, Infinity)?.keys[0]).toEqual(["E", "Throw away"]);
+    press("E", 0);
+    expect(store.get("apple:home")).toMatchObject({ step: 4, place: { type: "left", flight: expect.any(Array) } });
   });
 
   it("opens a book, turns its pages, closes it and only then puts it down", () => {
@@ -128,7 +79,7 @@ describe("using what is in the hands", () => {
   it("throws a ball out of the hands, ahead, and lets anybody in its way kick it on", () => {
     const { store, stage, hands, world, sent, press, pass } = standWith(["ball"]);
     press("E");
-    press("E", 0);
+    press("E", 300);
     const thrown = sent.at(-1)!;
     if (thrown.type !== "put_thing") throw new Error("the ball was not let go");
     const origin = areas.originOf(thrown.frame)!;
@@ -158,7 +109,7 @@ describe("using what is in the hands", () => {
     const [x, y, z] = stage.loose[0]!.spot.at;
     expect(y).toBeGreaterThan(1);
     Object.assign(world.self, { x: x / WORLD_SCALE, y: (z + 0.6) / WORLD_SCALE });
-    press("E", 0);
+    press("E", 60);
     expect(store.heldBy("me")?.id).toBe("frisbee:home");
   });
 
@@ -283,6 +234,7 @@ describe("a guitar somebody else plays", () => {
     const sounds = new Proxy({}, { get: (_, name: string) => () => heard.push(name) }) as OfficeSoundEngine;
     const store = new ThingStore();
     const things = new Things(store, () => undefined, () => sounds, () => undefined, () => null);
+    things.listen();
     vi.spyOn(things.bearers, "carriageOf").mockReturnValue({ matrix: new THREE.Matrix4().makeTranslation(HERE.x + distance, 1, HERE.z), motion: AT_REST });
     const { world } = standWith([]);
     things.live(world, CALM_AIR);
@@ -324,7 +276,7 @@ describe("between the hands and the ground", () => {
 
 describe("a flight", () => {
   const throwAt = (vx: number, vy: number, vz: number, colliders: HandsWorld["colliders"], groundAt = (_x: number, _z: number) => 0) =>
-    roll({ at: new THREE.Vector3(0, 1.2, 0), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(vx, vy, vz), spin: new THREE.Vector3() }, body, { colliders, groundAt });
+    roll({ at: new THREE.Vector3(0, 1.2, 0), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(vx, vy, vz), spin: new THREE.Vector3() }, body, { colliders, hoops: [], groundAt });
 
   it("bounces off a wall instead of going through, but clears a low one", () => {
     const high = throwAt(8, 3, 0, [wallAt(4, 0, 3)]);
@@ -356,7 +308,7 @@ describe("a frisbee", () => {
 
   it("stays in the air for longer than a ball, then lies flat on the ground", () => {
     const path = throwAhead(12, []);
-    const thrown = roll(launch(12), { ...body, bounce: 0 }, { colliders: [], groundAt: () => 0 });
+    const thrown = roll(launch(12), { ...body, bounce: 0 }, { colliders: [], hoops: [], groundAt: () => 0 });
     const airborne = (spots: readonly ThingSpot[], floor: number) => spots.findIndex(({ at }) => at[1] <= floor + 0.001);
     expect(airborne(path, 0)).toBeGreaterThan(airborne(thrown, body.radius) * 1.8);
     const last = path.at(-1)!;
@@ -373,9 +325,9 @@ describe("a frisbee", () => {
 
 describe("a crash", () => {
   const bicycle = KINDS.bicycle!;
-  const flat = { colliders: [], groundAt: () => 0 };
+  const flat = { colliders: [], hoops: [], groundAt: () => 0 };
   const heightOf = ({ turn }: ThingSpot) => new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(...turn)).y;
-  const fall = ({ thing }: Pick<Crash, "thing">, yaw: number, world: Pick<HandsWorld, "colliders" | "groundAt"> = flat) =>
+  const fall = ({ thing }: Pick<Crash, "thing">, yaw: number, world: Pick<HandsWorld, "colliders" | "hoops" | "groundAt"> = flat) =>
     letFly(bicycle, { at: new THREE.Vector3(), turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), ...thing }, world);
   const hits = [-1.1, -0.3, 0.2, 1].flatMap((aside) =>
     [4, 7, 10].map((speed) => partAfterHit({ vx: 0, vz: speed * 0.95, up: 2 + speed * 0.45, yaw: 0, aside })),
@@ -406,7 +358,7 @@ describe("a crash", () => {
   it("stays on this side of a wall, on the ground, and out of what stands there", () => {
     for (const hit of hits) {
       const wall = wallAt(-3, 0, 3);
-      const path = fall(hit, 0.6, { colliders: [wall], groundAt: () => -0.2 });
+      const path = fall(hit, 0.6, { colliders: [wall], hoops: [], groundAt: () => -0.2 });
       for (const { at } of path) expect(at[0]).toBeGreaterThan(-3);
       const end = path.at(-1)!;
       expect(end.at[1]).toBeGreaterThan(-0.21);
@@ -418,7 +370,7 @@ describe("a crash", () => {
     const { person, thing } = flyOverTheBar(0, 6);
     expect(person.vz).toBeGreaterThan(2);
     expect(person.up).toBeGreaterThan(3);
-    const end = fall({ thing }, 0, { colliders: [createCollider(0, 1.1 / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3)], groundAt: () => 0 }).at(-1)!;
+    const end = fall({ thing }, 0, { colliders: [createCollider(0, 1.1 / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3)], hoops: [], groundAt: () => 0 }).at(-1)!;
     expect(end.at[2]).toBeLessThan(0.6);
     expect(Math.abs(heightOf(end))).toBeLessThan(0.5);
   });

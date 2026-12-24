@@ -2,7 +2,8 @@ import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, SIDES, WRIST_DROP, armBind, fingersOf, handOf, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Fabric, type Form, type Ring, collapse, profile, rigid, smooth } from "./form.ts";
-import { coatOf, CUTS, makeSkirt, type Paint, placeOn, Tailor } from "./tailor.ts";
+import { printOn } from "./prints.ts";
+import { areSleevesRolled, coatOf, CUTS, makeSkirt, type Paint, placeOn, ROLLED, Tailor } from "./tailor.ts";
 
 const SLEEVELESS_ARM = 0.03;
 
@@ -99,7 +100,8 @@ function openFront(tailor: Tailor): void {
 const MAKERS: Readonly<Record<Look["top"], (tailor: Tailor) => void>> = {
   tee(tailor) {
     tailor.bodice({ slack: 0.004, neck: 0.012 });
-    tailor.collarBand(0.0665, 1.334, 0.0085, 0.0062, tailor.trim(0.1));
+    tailor.collarBand(0.0665, 1.332, 0.0125, 0.0062, tailor.trim(0.1), 0.011);
+    printOn(tailor);
     for (const side of SIDES) tailor.sleeve(side);
   },
   shirt(tailor) {
@@ -141,6 +143,7 @@ const MAKERS: Readonly<Record<Look["top"], (tailor: Tailor) => void>> = {
     tailor.bodice({ slack: 0.005 });
     tailor.ribs(0.768, 0.832, 0.0175);
     tailor.collarBand(0.0685, 1.34, 0.0155, 0.0095, tailor.trim(0.07), 0.009);
+    printOn(tailor);
     for (const side of SIDES) {
       tailor.sleeve(side, 0.425, 0.008);
       tailor.cuff(side, 0.418, WRIST_DROP + 0.004, 0.0105, true);
@@ -193,5 +196,6 @@ export function makeTop(form: Form, body: Body): void {
   const tailor = new Tailor(form, body, { color: topColor, fabric, accent: 0, bind: torsoBind }, CUTS[top], !isCovered);
   if (coat === "puffer" || coat === "raincoat") peekFromCoat(tailor);
   else MAKERS[top](tailor);
-  makeArms(form, body, (isCovered ? WRIST_DROP : tailor.cut.sleeve) - SLEEVELESS_ARM);
+  const sleeve = isCovered ? WRIST_DROP : tailor.cut.sleeve;
+  makeArms(form, body, (areSleevesRolled(body.look) ? ROLLED : sleeve) - SLEEVELESS_ARM);
 }

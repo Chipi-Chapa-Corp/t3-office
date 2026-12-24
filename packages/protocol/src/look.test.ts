@@ -72,5 +72,5 @@ it("dresses a shopkeeper in an apron over a look that stays the same for the sam
 
 it("shows a look saved before a choice existed without that choice", () => {
   const before = encodeLook(lookOfIdentity("someone")).slice(0, LOOK_SLOTS.indexOf("outer"));
-  expect(decodeLook(before)).toMatchObject({ outer: "none", scarf: "none", bag: "none", headphones: "none", pin: "none" });
+  expect(decodeLook(before)).toMatchObject({ outer: "none", scarf: "none", bag: "none", headphones: "none", pin: "none", hat: "none", sleeves: "down", cuffs: "down", print: "none" });
 });

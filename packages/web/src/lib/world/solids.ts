@@ -1,10 +1,12 @@
 import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
 import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
+import { KEEPER_GIRTH } from "./keeper.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import { planGround } from "./houses/groundPlan.ts";
-import { type Building, type Disc, inQuad, type Placement, SHRUBS, toWorldSpot } from "./plan.ts";
+import { fitsShed, planYard, roomBehind } from "./houses/yard.ts";
+import { type Building, type Disc, inQuad, type Placement, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
@@ -51,6 +53,10 @@ function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
   ];
 }
 
+function collideKeeper({ x, z }: Stance): Collider {
+  return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0, 0, 1.75, 0, KEEPER_GIRTH / WORLD_SCALE);
+}
+
 function collideBuilding(building: Building): Collider[] {
   const { kind, w, d, sign } = building;
   const body = collideBlock(building, -w / 2, w / 2, -d, kind === "mural" ? 0 : FRONT_RELIEF, kind === "mural" ? 2.4 : WALL_TOP);
@@ -71,6 +77,12 @@ function collideBuilding(building: Building): Collider[] {
     return [body, steps, collideBlock(building, x - half, x + half, 0, out + FRONT_RELIEF, WALL_TOP), collideBlock(building, x - wing, x + wing, 0, out / 2 + FRONT_RELIEF, WALL_TOP)];
   }
   return [body];
+}
+
+function collideShed(building: Building, buildings: readonly Building[]): Collider[] {
+  if (building.kind !== "shop") return [];
+  const { shed } = planYard(building);
+  return shed && fitsShed(roomBehind(building, buildings)) ? [collideBlock(building, -shed.x - shed.w / 2, -shed.x + shed.w / 2, -building.d - shed.d, -building.d, shed.h)] : [];
 }
 
 function collidePond({ x, z }: Disc): Collider {
@@ -95,12 +107,14 @@ export function collideOutdoors(city: CityPlan, garden: Garden, shops: Shops): O
   const props = [...city.placements, ...city.parked, ...bollards, ...garden.placements].filter(isInReach);
   const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
-  const rooms = shops.list.flatMap((shop, i) => (isBuildingInReach(shop.building) ? [{ shop, fittings: shops.fittings[i]!.map(({ placement }) => placement) }] : []));
+  const nearby = city.buildings.filter(isBuildingInReach);
+  const rooms = shops.list.flatMap((shop, i) => (isBuildingInReach(shop.building) ? [{ shop, post: shops.posts[i]!, fittings: shops.fittings[i]!.map(({ placement }) => placement) }] : []));
   return {
     blocking: [
       ...collideProps(props.filter((prop) => !isShrub(prop) && !isSteppedOver(prop))),
-      ...city.buildings.filter((building) => isBuildingInReach(building) && !hasShop(building)).flatMap(collideBuilding),
-      ...rooms.flatMap(({ shop, fittings }) => [...collideRoom(shop), ...collideProps(fittings)]),
+      ...nearby.filter((building) => !hasShop(building)).flatMap(collideBuilding),
+      ...nearby.flatMap((building) => collideShed(building, city.buildings)),
+      ...rooms.flatMap(({ shop, post, fittings }) => [...collideRoom(shop), ...collideProps(fittings), collideKeeper(post)]),
       ...(garden.pond ? [collidePond(garden.pond)] : []),
     ],
     shrubs: collideProps(props.filter(isShrub)),

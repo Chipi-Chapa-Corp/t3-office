@@ -1,3 +1,4 @@
+import { BOARD, RING } from "../things/hoop.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
@@ -125,11 +126,6 @@ function fountain(): Carver {
   a.ball(0.34, [0, 0, 2.7], 0xf6c64b, 2, { stretch: [1, 1.15, 0.9] });
   a.ball(0.22, [0, -0.24, 3], 0xf6c64b, 2);
   a.ball(0.09, [0, -0.46, 2.98], orange, 1, { stretch: [1.2, 1, 0.5] });
-  for (let i = 0; i < 10; i += 1) {
-    const t = (i / 10) * TAU;
-    const jet = [[1.15, 1.62], [1.4, 1.7], [1.65, 1.4], [1.8, 0.85], [1.85, 0.44]] as const;
-    a.tube(jet.map(([r, z]): Vec => [Math.cos(t) * r, Math.sin(t) * r, z]), 0.05, 0xd4f2fb, 4, { sway: 0.12 });
-  }
   return a;
 }
 
@@ -155,14 +151,10 @@ function hoop(): Carver {
   const a = new Carver(52);
   a.cylinder(0.1, 3.2, [0, 0.6, 0], navy, 0.02, 8);
   a.box([0.1, 0.7, 0.1], [0, 0.3, 3], navy);
-  a.box([1.8, 0.07, 1.15], [0, 0, 3.1], white, 0.03);
+  a.box([BOARD.width, BOARD.thickness, BOARD.height], [0, 0, BOARD.middle], white, 0.03);
   a.box([0.62, 0.08, 0.46], [0, -0.01, 2.95], orange);
   a.box([0.5, 0.09, 0.34], [0, -0.01, 2.95], white);
-  a.ring(0.26, 0.025, [0, -0.34, 2.7], orange, 14, 5);
-  for (let i = 0; i < 10; i += 1) {
-    const t = (i / 10) * TAU;
-    for (const lean of [-0.3, 0.3]) a.tube([[Math.cos(t) * 0.26, -0.34 + Math.sin(t) * 0.26, 2.7], [Math.cos(t + lean) * 0.15, -0.34 + Math.sin(t + lean) * 0.15, 2.3]], 0.01, white, 3, { sway: 0.2 });
-  }
+  a.ring(RING.radius, RING.tube, [0, -RING.ahead, RING.height], orange, 20, 5);
   return a;
 }
 

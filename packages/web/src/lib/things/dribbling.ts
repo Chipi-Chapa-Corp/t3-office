@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { BearerBody } from "./bearerBody.ts";
-import { reachTowards } from "./holding.ts";
+import { reachTo } from "./holding.ts";
 import type { Dribble } from "./thing.ts";
 
 const WALKING = 0.7;
@@ -60,6 +60,6 @@ export class Dribbling {
     held.turn.slerp(loose.setFromEuler(turn.set(this.#spun, yaw, 0)), this.#share);
     matrix.compose(held.at.lerp(at, this.#share), held.turn, held.size);
     at.setY(position.y + THREE.MathUtils.lerp(radius, hand, Math.max(HAND_FOLLOWS, height)) + radius);
-    reachTowards(body.arms[0], RIGHT, at, this.#share);
+    reachTo(body.arms[0], at, this.#share, RIGHT);
   }
 }

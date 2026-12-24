@@ -44,7 +44,7 @@ export function shelfUnder(colliders: readonly Collider[], x: number, z: number,
   return best;
 }
 
-export function nearbyColliders({ colliders }: PlacingWorld, { x, z }: THREE.Vector3, reach: number): Collider[] {
+export function nearbyColliders({ colliders }: Pick<PlacingWorld, "colliders">, { x, z }: Pick<THREE.Vector3, "x" | "z">, reach: number): Collider[] {
   const nearby = reach / WORLD_SCALE;
   return colliders.filter((collider) => Math.abs(collider.x - x / WORLD_SCALE) < collider.reachX + nearby && Math.abs(collider.y - z / WORLD_SCALE) < collider.reachY + nearby);
 }

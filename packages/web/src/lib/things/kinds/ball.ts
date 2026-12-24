@@ -45,7 +45,7 @@ export const ball: ThingSpec = {
   pieces: () => [{ asset: "ball", matrix: CENTRE }],
   paints: [0x2b3a67, 0xd8573f, 0x2f8f83],
   body: { type: "round", radius: RADIUS, bounce: 0.62, drag: 1.5 },
-  use: { type: "throw", start: "Throw", speed: 9.5, loft: 1, windUp: OVERHEAD },
+  use: { type: "throw", start: "Throw", speed: 9.5, loft: 1, aims: "people", windUp: OVERHEAD },
   sound: (sounds, moment, loudness) => {
     if (moment !== "step") sounds.playBallKnock(moment === "knock" ? loudness : loudness * 0.25);
   },
@@ -59,7 +59,7 @@ export const basketball: ThingSpec = {
   paints: [LEATHER],
   body: { type: "round", radius: RADIUS, bounce: 0.76, drag: 1.2 },
   dribble: { beside: [-0.33, 0.4], seenBeside: [-0.34, 0.95], hand: 0.86, radius: RADIUS, seconds: 0.56 },
-  use: { type: "throw", start: "Shoot", speed: 9.5, loft: 1, windUp: OVERHEAD },
+  use: { type: "throw", start: "Shoot", speed: 9.5, loft: 1, aims: "hoop", windUp: OVERHEAD },
   sound: ball.sound,
 };
 

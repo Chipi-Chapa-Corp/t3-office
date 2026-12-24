@@ -7,6 +7,7 @@ import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { KINDS, paintOf, specOf } from "./catalog.ts";
+import { type Goal, goalAt } from "./goals.ts";
 import { homeSpot } from "./homes.ts";
 import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
@@ -20,6 +21,8 @@ const SOFTEST_KNOCK = 1.4;
 const SLOWEST_SCRAPE = 1.6;
 const FASTEST_SCRAPE = 8;
 const LEVEL = 0.5;
+const FORESEEN = 26;
+const WITHIN_ARMS = { low: 0.25, high: 2.35 } as const;
 const LAMP_DIPS = 0.16;
 const GLIDE_MS = 350;
 const LONGEST_GLIDE = 3;
@@ -59,8 +62,21 @@ interface FlyingThing {
   isSettled: boolean;
 }
 
-export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish"> | "launch" | "score";
-export type OnBump = (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
+export interface IncomingThing {
+  readonly id: string;
+  readonly spec: ThingSpec;
+  readonly spot: ThingSpot;
+  readonly seconds: number;
+  readonly gap: number;
+}
+
+export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
+export interface StageEvents {
+  readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
+  readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
+  readonly swish: (thing: Pick<FoundThing, "spot">) => void;
+  readonly score: (thing: Pick<FoundThing, "id" | "spec" | "spot">, goal: Goal, distance: number) => void;
+}
 
 export interface Carriage {
   readonly matrix: THREE.Matrix4;
@@ -102,24 +118,27 @@ export class ThingStage {
   readonly root = new THREE.Group();
   readonly #store: ThingStore;
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
-  readonly #onBump: OnBump;
+  readonly #events: StageEvents;
   #homes: readonly ThingHome[] = [];
   #areas: ThingAreas | null = null;
   #nets = new Nets([]);
+  #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   #moved: KitBatch | null = null;
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
+  #sunk: readonly FoundThing[] = [];
   #carried: readonly CarriedThing[] = [];
+  readonly #caughtAt = new Map<string, THREE.Matrix4>();
   #settled: readonly RestingThing[] = [];
   readonly #glides = new Map<string, { readonly from: THREE.Matrix4; readonly since: number }>();
   #colliders = new ColliderField([]);
   #drawn: { readonly version: number; readonly kit: Kit | null } | null = null;
 
-  constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, onBump: OnBump) {
+  constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, events: StageEvents) {
     this.#store = store;
     this.#carriageOf = carriageOf;
-    this.#onBump = onBump;
+    this.#events = events;
     this.root.userData.staticWorld = true;
   }
 
@@ -144,12 +163,20 @@ export class ThingStage {
     return this.#drawn?.kit ? outlineOf(this.#drawn.kit, spec, way) : null;
   }
 
-  prepareToLean(spec: ThingSpec): void {
-    for (const way of spec.leaning ?? []) setTimeout(() => this.outlineOf(spec, way));
-  }
-
   surfaceIn(roots: readonly THREE.Object3D[], around: THREE.Box3): Surface {
     return new Surface(roots.filter((root) => root !== this.root), around, this.#drawn?.kit?.idsOf((name) => name.split("#")[0]! in KINDS) ?? new Set());
+  }
+
+  get goals(): readonly Goal[] {
+    return this.#goals;
+  }
+
+  get sunk(): readonly FoundThing[] {
+    return this.#sunk;
+  }
+
+  get kit(): Kit | null {
+    return this.#drawn?.kit ?? null;
   }
 
   lamps(): Lamp[] {
@@ -161,9 +188,10 @@ export class ThingStage {
     });
   }
 
-  settle(homes: readonly ThingHome[], areas: ThingAreas, nets: Nets): void {
+  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Nets): void {
     this.#homes = homes;
     this.#areas = areas;
+    this.#goals = goals;
     this.#nets = nets;
     this.#drawn = null;
   }
@@ -177,11 +205,33 @@ export class ThingStage {
     return this.#carried;
   }
 
+  incomingTo({ x, y, z }: THREE.Vector3): IncomingThing | null {
+    let best: IncomingThing | null = null;
+    for (const { id, spec, path, spot, isLeaving } of this.#flying) {
+      if (isLeaving || spec.use.type !== "throw") continue;
+      const age = this.#store.flightAge(id);
+      const last = Math.min(path.length - 1, Math.ceil(age) + FORESEEN);
+      for (let i = Math.min(last, Math.floor(age)); i <= last; i += 1) {
+        const { at } = path[i]!;
+        const gap = Math.hypot(at[0] - x, at[2] - z);
+        if (at[1] - y < WITHIN_ARMS.low || at[1] - y > WITHIN_ARMS.high || (best && gap >= best.gap)) continue;
+        best = { id, spec, spot, gap, seconds: Math.max(0, (i - age) / STEPS_PER_SECOND) };
+      }
+    }
+    return best;
+  }
+
+  caughtAt(id: string): THREE.Matrix4 | null {
+    const flying = this.#flying.find((thing) => thing.id === id);
+    return flying ? matrixOf(flying.spot) : (this.#caughtAt.get(id) ?? null);
+  }
+
   refresh(kit: Kit | null): boolean {
     const { version } = this.#store;
     if (!this.#areas || (this.#drawn?.version === version && this.#drawn.kit === kit)) return false;
     this.#drawn = { version, kit };
     const resting: FoundThing[] = [];
+    const sunk: FoundThing[] = [];
     const flying: FlyingThing[] = [];
     const landed: FoundThing[] = [];
     const carried: CarriedThing[] = [];
@@ -194,6 +244,7 @@ export class ThingStage {
       shelf?.batch.setVisible(shelf.index, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
     }
+    for (const { id, spot, path } of this.#flying) if (this.#store.flightAge(id) < path.length) this.#caughtAt.set(id, matrixOf(spot));
     for (const [id, { place, step }] of this.#store.entries()) {
       const spec = specOf(id);
       if (!spec) continue;
@@ -204,6 +255,7 @@ export class ThingStage {
         lie(AT_REST);
         continue;
       }
+      this.#caughtAt.delete(id);
       const landing = landingOf(place);
       const spot = landing && this.#locate(landing.frame, landing.spot);
       if (!landing || !spot) continue;
@@ -222,11 +274,12 @@ export class ThingStage {
       }
       if (isLeaving) continue;
       const found = this.#rest(id, spec, spot);
-      resting.push(found);
+      (goalAt(this.#goals, spot) ? sunk : resting).push(found);
       settled.push({ ...found, first, place: matrixOf(spot), motion });
       lie(motion);
     }
     this.#resting = resting;
+    this.#sunk = sunk;
     this.#flying = flying;
     this.#carried = carried;
     this.#settled = settled;
@@ -252,7 +305,10 @@ export class ThingStage {
       this.#pose(thing.spec, thing.first, matrixOf(thing.spot), motion(age / STEPS_PER_SECOND, thing.end));
       this.#hearBumps(thing, age);
       if (age < landsAt + (thing.isSettled ? seconds * STEPS_PER_SECOND : 0)) continue;
-      if (thing.isLeaving) this.#onBump(thing, "vanish", 1);
+      const goal = goalAt(this.#goals, thing.spot);
+      const [from, to] = [thing.path[0]!.at, thing.spot.at];
+      if (goal) this.#events.score(thing, goal, Math.hypot(to[0] - from[0], to[2] - from[2]));
+      else if (thing.isLeaving) this.#events.bump(thing, "vanish", 1);
       this.#drawn = null;
     }
     return this.#carried.length + this.#flying.length > 0 || this.#settled.some(({ id }) => this.#glides.has(id));
@@ -287,14 +343,15 @@ export class ThingStage {
     const { path, spec } = thing;
     for (; thing.heard < Math.min(age, path.length); thing.heard += 1) {
       const strength = knockAt(path, thing.heard);
-      if (strength > SOFTEST_KNOCK && strength > knockAt(path, thing.heard + 1)) this.#onBump(thing, "knock", Math.min(1, strength / HARDEST_KNOCK));
+      if (strength > SOFTEST_KNOCK && strength > knockAt(path, thing.heard + 1)) this.#events.bump(thing, "knock", Math.min(1, strength / HARDEST_KNOCK));
       const [now, next] = [path[thing.heard], path[thing.heard + 1]];
-      if (now && next && thing.heard === 0) this.#onBump(thing, "launch", Math.min(1, (Math.hypot(...[0, 1, 2].map((axis) => next.at[axis]! - now.at[axis]!)) * STEPS_PER_SECOND) / HARDEST_KNOCK));
-      if (now && next && spec.body.type === "round" && this.#nets.catch(now.at, next.at)) this.#onBump(thing, "score", 1);
-      if (spec.body.type !== "rigid" || !spec.body.sparks || !now || !next) continue;
+      if (!now || !next) continue;
+      if (thing.heard === 0) this.#events.launch(thing, Math.min(1, (Math.hypot(...[0, 1, 2].map((axis) => next.at[axis]! - now.at[axis]!)) * STEPS_PER_SECOND) / HARDEST_KNOCK));
+      if (spec.body.type === "round" && this.#nets.catch(now.at, next.at)) this.#events.swish(thing);
+      if (spec.body.type !== "rigid" || !spec.body.sparks) continue;
       const slide = Math.hypot(next.at[0] - now.at[0], next.at[2] - now.at[2]) * STEPS_PER_SECOND;
       const rise = Math.abs(next.at[1] - now.at[1]) * STEPS_PER_SECOND;
-      if (slide > SLOWEST_SCRAPE && rise < LEVEL) this.#onBump(thing, "scrape", Math.min(1, slide / FASTEST_SCRAPE));
+      if (slide > SLOWEST_SCRAPE && rise < LEVEL) this.#events.bump(thing, "scrape", Math.min(1, slide / FASTEST_SCRAPE));
     }
   }
 
