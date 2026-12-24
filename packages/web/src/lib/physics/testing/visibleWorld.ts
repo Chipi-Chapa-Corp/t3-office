@@ -21,7 +21,7 @@ import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
 import { type Disc, type Placement, SHRUBS } from "../../world/plan.ts";
-import { collideFurnishing, isSteppedOver, SOFT_PROPS } from "../../world/solids.ts";
+import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";
@@ -68,12 +68,13 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const { plan, garden } = exterior;
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
-  const props = [...plan.placements, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
+  const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
   const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT));
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
   root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
+  root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [stand(placement, parts)])));
   root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && !isSteppedOver(prop)).map((prop) => stand(prop, parts)));
   const world = { offices: [office], exterior, layout };
   for (const item of furniture) {
@@ -112,10 +113,14 @@ function describeMesh(mesh: THREE.Mesh): string {
   mesh.traverseAncestors((node) => {
     if (node.name) ancestors.unshift(node.name);
   });
-  const looks = materials.map((material) =>
-    material instanceof THREE.MeshStandardMaterial ? material.name || `#${material.color.getHexString()}` : material.type,
+  const looks = materials.flatMap((material) =>
+    material instanceof THREE.MeshStandardMaterial ? material.name || `#${material.color.getHexString()}` : [],
   );
   return [...ancestors, mesh.name || mesh.geometry.type, ...looks].join("/");
+}
+
+function isUnseen({ material }: THREE.Mesh): boolean {
+  return !Array.isArray(material) && !material.colorWrite;
 }
 
 export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell: number): VisibleSolids {
@@ -136,7 +141,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
   const box = new THREE.Box3();
   const vertex = new THREE.Vector3();
   world.root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || isPassable(object)) return;
+    if (!(object instanceof THREE.Mesh) || isPassable(object) || isUnseen(object)) return;
     const position = object.geometry.getAttribute("position");
     const index = object.geometry.getIndex()?.array ?? null;
     object.geometry.computeBoundingBox();
@@ -149,6 +154,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
         matrix.multiply(instance);
       }
       box.copy(object.geometry.boundingBox!).applyMatrix4(matrix);
+      if (box.max.x < grid.minX || box.max.z < grid.minZ || box.min.x > grid.x(grid.cols - 1) || box.min.z > grid.z(grid.floor.length - 1)) continue;
       if (box.max.y < LOWEST_FLOOR - 0.1 || box.min.y > HIGHEST_FLOOR + BODY_SLAB.to + CEILING_SLACK) continue;
       const positions = new Float32Array(position.count * 3);
       for (let v = 0; v < position.count; v += 1) {

@@ -46,8 +46,8 @@ function pergola(site: Site, { w, d }: Block, y: number, rnd: () => number): voi
   for (const x of [-1, 1]) for (const dz of [-1, 1]) stone.box((x * deckW) / 2.3, y, z + (dz * deckD) / 2.4, 0.09, 2.15, 0.09, DECK);
   for (let i = 0; i < 6; i += 1) stone.box(0, y + 2.15, z + ((i / 5 - 0.5) * deckD) / 1.1, deckW * 0.98, 0.1, 0.06, DECK);
   for (let i = 0; i < 5; i += 1) stone.box((i / 4 - 0.5) * deckW * 0.8, y + 2.02, z + deckD / 2.4, 0.07, 0.08, 0.07, 0xffc878, "lamp");
-  site.put(site.outdoors, "cafe_table", -deckW * 0.2, y + 0.1, z, rnd() * 3);
-  for (const side of [-1, 1]) site.put(site.outdoors, "bush_a", side * deckW * 0.38, y + 0.1, z + deckD * 0.34, rnd() * 6, 0xffffff, 0.5);
+  site.hang("cafe_table", -deckW * 0.2, y + 0.1, z, 1, rnd() * 3);
+  for (const side of [-1, 1]) site.hang("bush_a", side * deckW * 0.38, y + 0.1, z + deckD * 0.34, 0.5, rnd() * 6);
 }
 
 function tank({ stone }: Site, { w, d }: Block, y: number): void {

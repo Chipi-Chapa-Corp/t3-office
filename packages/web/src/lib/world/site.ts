@@ -1,11 +1,16 @@
 import { Masonry, type Opening } from "./masonry.ts";
-import type { Building, Placement } from "./plan.ts";
+import { type Building, type Placement } from "./plan.ts";
 import { type Glazing, GLAZING } from "./facadeShader.ts";
+import { seeded } from "./random.ts";
 
 export const DOOR_ZONE = 3.1;
 export const STOREY = 2.75;
 export const TRIM = 0xe6dccb;
-export const SHOP_ROOM = { depth: 3.7, height: 2.86, wall: 0.16, floor: 0.05 } as const;
+export const JOINERY = [0x2f3f5c, 0x3d5a4c, 0x743c38, 0x3a3d45, 0xa8743a, 0x54708a, 0x2f5a5e, 0x6a4058] as const;
+
+export function joineryOf({ kind, seed }: Building): number {
+  return kind === "cinema" ? JOINERY[2] : JOINERY[Math.floor(seeded(seed)() * JOINERY.length)]!;
+}
 
 export function heightOf({ kind, floors, roof }: Building): number {
   if (kind === "mural") return 2.4;
@@ -18,13 +23,11 @@ export class Site {
   readonly stone = new Masonry();
   readonly glass = new Masonry();
   readonly shade = new Masonry();
-  indoors: Placement[] = [];
   outdoors: Placement[] = [];
   trim: number = TRIM;
 
   clear(x: number, z: number): void {
     for (const part of [this.stone, this.glass, this.shade]) part.clear(x, z);
-    this.indoors = [];
     this.outdoors = [];
   }
 
@@ -39,9 +42,9 @@ export class Site {
     this.stone.within(x, y, z, turn, inShade, lean);
   }
 
-  put(list: Placement[], asset: string, x: number, y: number, z: number, turn = 0, tint = 0xffffff, scale: Placement["scale"] = 1): void {
+  hang(asset: string, x: number, y: number, z: number, scale: Placement["scale"] = 1, turn = 0): void {
     const spot = this.stone.at(x, y, z);
-    list.push({ asset, x: spot.x, y: spot.y, z: spot.z, rotY: spot.turn + turn, scale, tint, isShadowless: true });
+    this.outdoors.push({ asset, x: spot.x, y: spot.y, z: spot.z, rotY: spot.turn + turn, scale, isShadowless: true });
   }
 
   glaze({ x, y, w, h, arch = 0 }: Opening, z: number, room: { readonly width: number; readonly sill: number; readonly seed: number }, glazing: Glazing, joinery: number): void {

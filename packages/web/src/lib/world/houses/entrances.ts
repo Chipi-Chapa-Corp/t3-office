@@ -45,7 +45,7 @@ function entrance(site: Site, house: House, door: Opening, stoop: Stoop): void {
     stone.relief(x, top + 0.08, w + 0.7, 0.12, 0.3, trim);
     pediment(site, x, top + 0.2, w / 2 + 0.3, 0.3, 0.3);
   }
-  site.put(site.outdoors, "wall_lantern", x - w / 2 - 0.44, y + 1.85, 0);
+  site.hang("wall_lantern", x - w / 2 - 0.44, y + 1.85, 0);
   houseNumber(site, lot.number, x + w / 2 + 0.42, y + 1.52);
   stone.relief(x + w / 2 + 0.42, y + 1.12, 0.11, 0.24, 0.025, BRASS);
   for (let i = 0; i < b.floors; i += 1) stone.relief(x + w / 2 + 0.42, y + 1.15 + i * 0.045, 0.03, 0.025, 0.035, WHITE);
@@ -70,7 +70,7 @@ function passage(site: Site, { b }: House, gate: Opening): void {
     stone.box(x + side * 0.03, 0.02, -0.05, 0.05, open, 0.05, IRON);
   }
   stone.box(x, 1.05, -0.05, w, 0.05, 0.05, IRON);
-  for (const [dx, dz, asset] of [[-0.75, -1.1, "small_plant"], [0.4, -2.4, "cherry"]] as const) site.put(site.outdoors, asset, x + dx, 0, -b.d + dz, dx * 4, 0xffffff, asset === "cherry" ? 0.7 : 1);
+  for (const [dx, dz, asset] of [[-0.75, -1.1, "small_plant"], [0.4, -2.4, "cherry"]] as const) site.hang(asset, x + dx, 0, -b.d + dz, asset === "cherry" ? 0.7 : 1, dx * 4);
 }
 
 export function groundFloor(site: Site, house: House, base: Finish): void {

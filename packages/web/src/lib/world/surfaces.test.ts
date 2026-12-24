@@ -15,6 +15,6 @@ it("lays every flat piece of ground face up, whichever way a path runs", () => {
     .disc(2, 2, 3, 2, 0, "water", 0)
     .path([[0, 0], [5, 0], [5, 5], [0, 5]], 1.4, 0, "gravel", 0)
     .path([[0, 5], [5, 5], [5, 0]], 1.4, 0, "gravel", 0)
-    .field({ x0: 0, x1: 4, z0: 0, z1: 4 }, 3, () => 0, "lawn", 0);
+    .field({ x0: 0, x1: 4, z0: 0, z1: 4 }, 1.5, () => 0, "lawn", 0);
   expect(countFacingDown(ground.build().geometry)).toBe(0);
 });

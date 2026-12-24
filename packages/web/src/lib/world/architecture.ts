@@ -5,7 +5,7 @@ import { raiseHouse } from "./houses.ts";
 import { BLANK, type Finish, type Masonry, type PackedMasonry, type PackedOutline, type Plan, type Point } from "./masonry.ts";
 import { cornice, flatRoof, mansard } from "./roofs.ts";
 import { raiseShopfront, signBand, SIGN_ROW } from "./shopfront.ts";
-import { DOOR_ZONE, heightOf, Site, STOREY, TRIM } from "./site.ts";
+import { DOOR_ZONE, heightOf, joineryOf, Site, STOREY, TRIM } from "./site.ts";
 
 const BLOCK = 48;
 const SKYLINE_BLOCK = 96;
@@ -51,9 +51,9 @@ function raiseCinema(site: Site, b: Building): void {
   const m = site.stone;
   const { w, d, color } = b;
   const h = 8.4;
-  const joinery = 0x743c38;
+  const joinery = joineryOf(b);
   const plaster: Finish = { kind: "stucco", color, plan: BLANK };
-  raiseShopfront(site, b, "arches", joinery, seeded(b.seed));
+  raiseShopfront(site, b);
   m.walls(-w / 2, w / 2, -d, 0, 0, DOOR_ZONE, null, { kind: "stone", color, plan: BLANK }, { kind: "plain", color });
   m.walls(-w / 2, w / 2, -d, 0, DOOR_ZONE, h, plaster, plaster, { kind: "plain", color });
   for (const x of [-w * 0.36, -w * 0.24, w * 0.24, w * 0.36]) m.box(x, DOOR_ZONE, 0.1, 0.34, h - DOOR_ZONE + 0.5, 0.3, TRIM);
@@ -116,7 +116,6 @@ export interface RaisedBlock {
   readonly stone: PackedMasonry;
   readonly glass: PackedOutline;
   readonly shade: PackedOutline;
-  readonly indoors: readonly Placement[];
   readonly outdoors: readonly Placement[];
 }
 
@@ -150,7 +149,7 @@ export function raiseBuildings(buildings: readonly Building[], groundY: number):
   return Array.from(splitIntoBlocks(buildings), ({ x, z, members }) => {
     site.clear(x, z);
     for (const b of members) raise(site, b, lots, groundY);
-    const { stone, glass, shade, indoors, outdoors } = site;
-    return { x, z, stone: stone.pack(), glass: glass.outline(), shade: shade.outline(), indoors, outdoors };
+    const { stone, glass, shade, outdoors } = site;
+    return { x, z, stone: stone.pack(), glass: glass.outline(), shade: shade.outline(), outdoors };
   });
 }

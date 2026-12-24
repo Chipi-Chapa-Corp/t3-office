@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
 import { SIGNS } from "./cityPlan.ts";
+import { cutawayUniforms } from "./cutaway.ts";
 import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
@@ -58,17 +59,16 @@ vFace = normal;
 
 const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
 const signs = { value: null as THREE.Texture | null };
-facadeMaterial.defines = { ...facadeMaterial.defines, FACADE_PEEK: 1 };
 facadeMaterial.customProgramCacheKey = () => "world-facade";
 facadeMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, kitUniforms, windUniforms, { uSigns: signs });
+  Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, windUniforms, { uSigns: signs });
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
     .replace("#include <begin_vertex>", VERTEX_BODY);
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${FACADE_HEAD}`)
     .replace("#include <color_fragment>", FACADE_COLOR)
-    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow;");
+    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow;\nstyleLit += warmth;");
 };
 const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 

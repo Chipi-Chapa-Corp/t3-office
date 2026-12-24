@@ -88,8 +88,8 @@ export function furnish(site: Site, x: number, y: number, w: number, out: number
       const [half, drop, color] = [0.26 + rnd() * 0.16, 0.42 + rnd() * 0.26, LINEN[Math.floor(rnd() * LINEN.length)]!];
       site.stone.relief(at, y + 0.88 - drop, half * 2, drop, 0.03, color, out);
       for (const [from, tall] of [[0.05, 0.07], [0.16, 0.03]] as const) site.stone.relief(at, y + 0.88 - drop + from, half * 2, tall, 0.036, blend(color, 0xfff4e0, 0.7), out);
-    } else if (pick < 0.5) site.put(site.outdoors, pick < 0.36 ? "window_box_red" : "window_box_mixed", at, y + 0.66, out, 0, 0xffffff, [0.82, 1, 1]);
-    else if (pick < 0.68 && out > 0.55) site.put(site.outdoors, "small_plant", at, y, out * 0.5, rnd() * 6, 0xffffff, 0.9);
+    } else if (pick < 0.5) site.hang(pick < 0.36 ? "window_box_red" : "window_box_mixed", at, y + 0.66, out, [0.82, 1, 1]);
+    else if (pick < 0.68 && out > 0.55) site.hang("small_plant", at, y, out * 0.5, 0.9, rnd() * 6);
     else if (pick < 0.84 && out > 0.55) chair(site, at, y, CHAIRS[Math.floor(rnd() * CHAIRS.length)]!);
   }
 }
@@ -103,7 +103,7 @@ export function sunblind({ stone, shade }: Site, { x, y, w, h }: Opening, color:
 }
 
 export function planted(site: Site, { x, y, w }: Opening, out: number, seed: number): void {
-  site.put(site.outdoors, seed < 0.5 ? "window_box_red" : "window_box_mixed", x, y - 0.02, out, 0, 0xffffff, [w / 1.05, 1, 1]);
+  site.hang(seed < 0.5 ? "window_box_red" : "window_box_mixed", x, y - 0.02, out, [w / 1.05, 1, 1]);
 }
 
 export function wallAnchor({ stone }: Site, x: number, y: number): void {

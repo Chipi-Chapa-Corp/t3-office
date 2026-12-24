@@ -17,19 +17,17 @@ import type { Building, HouseStyle } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { brackets, cornice, decoCrown, type Ends, flatRoof, gableWall, mansard, pitched } from "./roofs.ts";
 import { blend } from "./sculptor.ts";
-import { type FrontStyle, raiseShopfront } from "./shopfront.ts";
-import { DOOR_ZONE, type Site, STOREY, TRIM } from "./site.ts";
+import { raiseShopfront } from "./shopfront.ts";
+import { DOOR_ZONE, JOINERY, joineryOf, type Site, STOREY, TRIM } from "./site.ts";
 
 interface Look {
   readonly bay: number;
   readonly glazing: Glazing;
   readonly sashes: readonly number[];
   readonly trims: readonly number[];
-  readonly front: FrontStyle;
   readonly dress: Dress;
 }
 
-const JOINERY = [0x2f3f5c, 0x3d5a4c, 0x743c38, 0x3a3d45, 0xa8743a, 0x54708a, 0x2f5a5e, 0x6a4058] as const;
 const CLOTHS = [0x9c3f38, 0x2f5d50, 0x2f4468, 0xb27a35, 0x7a4a5e, 0x4f6b3c] as const;
 const WASHES: Readonly<Record<Building["wall"], readonly number[]>> = {
   brick: [0x9c4f3c, 0xc79a72, 0x6e4a44, 0xb5714f],
@@ -42,13 +40,13 @@ const LEAFY: ReadonlySet<HouseStyle> = new Set(["terrace", "canal", "painted", "
 const TURRETED: ReadonlySet<HouseStyle> = new Set(["terrace", "boulevard", "painted"]);
 
 const LOOKS: Readonly<Record<HouseStyle, Look>> = {
-  terrace: { bay: 1.9, glazing: "sash", sashes: [WHITE], trims: [TRIM, 0xd2c0a0, 0xf0e8d8], front: "timber", dress: dressTerrace },
-  boulevard: { bay: 1.75, glazing: "french", sashes: [WHITE, 0x6f7f86, 0x4c5f58], trims: [TRIM, 0xefe6d6, 0xc9bda8], front: "arches", dress: dressBoulevard },
-  canal: { bay: 1.68, glazing: "cross", sashes: [WHITE], trims: [0xe9e0cd, 0xd9cdb4], front: "timber", dress: dressCanal },
-  painted: { bay: 2, glazing: "single", sashes: [WHITE], trims: [TRIM, 0xf3ede0], front: "timber", dress: dressPainted },
-  deco: { bay: 2.5, glazing: "grid", sashes: [0x2f5a5e, 0x3a3d45], trims: [TRIM, 0xf3ede0], front: "steel", dress: dressDeco },
-  loft: { bay: 2.5, glazing: "grid", sashes: [0x23272e, 0x2f4a44], trims: [TRIM], front: "steel", dress: dressLoft },
-  timber: { bay: 1.7, glazing: "grid", sashes: [WHITE, 0x5b2f28], trims: [TRIM], front: "timber", dress: dressTimber },
+  terrace: { bay: 1.9, glazing: "sash", sashes: [WHITE], trims: [TRIM, 0xd2c0a0, 0xf0e8d8], dress: dressTerrace },
+  boulevard: { bay: 1.75, glazing: "french", sashes: [WHITE, 0x6f7f86, 0x4c5f58], trims: [TRIM, 0xefe6d6, 0xc9bda8], dress: dressBoulevard },
+  canal: { bay: 1.68, glazing: "cross", sashes: [WHITE], trims: [0xe9e0cd, 0xd9cdb4], dress: dressCanal },
+  painted: { bay: 2, glazing: "single", sashes: [WHITE], trims: [TRIM, 0xf3ede0], dress: dressPainted },
+  deco: { bay: 2.5, glazing: "grid", sashes: [0x2f5a5e, 0x3a3d45], trims: [TRIM, 0xf3ede0], dress: dressDeco },
+  loft: { bay: 2.5, glazing: "grid", sashes: [0x23272e, 0x2f4a44], trims: [TRIM], dress: dressLoft },
+  timber: { bay: 1.7, glazing: "grid", sashes: [WHITE, 0x5b2f28], trims: [TRIM], dress: dressTimber },
 };
 
 function baseOf({ wall, color, style }: Building): Finish {
@@ -71,9 +69,9 @@ function raiseBack(site: Site, { b, finish, top, rnd }: House): void {
 }
 
 function raiseFront(site: Site, house: House, look: Look): void {
-  const { b, joinery, rnd, top, turret } = house;
+  const { b, rnd, top, turret } = house;
   const { w, style } = b;
-  if (b.sign >= 0) raiseShopfront(site, b, look.front, joinery, rnd);
+  if (b.sign >= 0) raiseShopfront(site, b);
   else groundFloor(site, house, baseOf(b));
   const lean = style === "canal" ? CANAL_LEAN : 0;
   const width = turret === 0 ? w : w - TOWER.reach;
@@ -148,7 +146,6 @@ export function raiseHouse(site: Site, building: Building, lot: Lot): void {
   const rnd = seeded(building.seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
   const look = LOOKS[building.style];
-  const joinery = pick(JOINERY);
   const color = blend(building.color, pick(WASHES[building.wall]), 0.6 * rnd());
   const b: Building = { ...building, color };
   const house: House = {
@@ -156,7 +153,7 @@ export function raiseHouse(site: Site, building: Building, lot: Lot): void {
     lot,
     turret: turretSide(b, lot),
     rnd,
-    joinery,
+    joinery: joineryOf(b),
     shutter: pick(JOINERY),
     cloth: pick(CLOTHS),
     sash: pick(look.sashes),

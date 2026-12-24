@@ -3,13 +3,13 @@ import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
 import type { Kit } from "../kit.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
-import { SHOP_PROPS } from "../shopProps.ts";
-import { SOFT_PROPS } from "../solids.ts";
+import { DOOR_LEAVES, OVERHEAD_PROPS, SOFT_PROPS } from "../solids.ts";
 import { FAR } from "../vehicles/catalog.ts";
 
 const TREES: ReadonlySet<string> = new Set(["grand_oak", "oak_a", "oak_b", "maple", "cherry", "birch", "birch_gold", "poplar", "willow", "pine_a", "pine_b"]);
-const ROUND_VOLUMES: ReadonlySet<string> = new Set(["bush_a", "bush_b", "topiary", "small_plant", "fountain", "windmill"]);
-const SQUARE_VOLUMES: ReadonlySet<string> = new Set(["hedge"]);
+const POTTED: ReadonlySet<string> = new Set(["window_plants", "flower_steps", "palm_pot", "till_counter", "cafe_table", "tea_table"]);
+const ROUND_VOLUMES: ReadonlySet<string> = new Set(["bush_a", "bush_b", "topiary", "small_plant", "fountain", "windmill", "hydrant"]);
+const SQUARE_VOLUMES: ReadonlySet<string> = new Set(["hedge", "pavement_menu"]);
 const BRANCHES_FROM = 0.9 / KIT_UNIT;
 
 export function solidTriangles(name: string, geometry: THREE.BufferGeometry): number[] {
@@ -23,7 +23,8 @@ export function solidTriangles(name: string, geometry: THREE.BufferGeometry): nu
   };
   const triangles = Array.from({ length: index.count / 3 }, (_, i) => [0, 1, 2].map((corner) => index.getX(i * 3 + corner)));
   return triangles
-    .filter((corners) => !isTree || (!corners.some(isFoliage) && Math.min(...corners.map((vertex) => position.getY(vertex))) < BRANCHES_FROM))
+    .filter((corners) => !(isTree || POTTED.has(name)) || !corners.some(isFoliage))
+    .filter((corners) => !isTree || Math.min(...corners.map((vertex) => position.getY(vertex))) < BRANCHES_FROM)
     .flatMap((corners) => corners.flatMap((v) => [position.getX(v), position.getY(v), position.getZ(v)].map((value) => value * KIT_UNIT)));
 }
 
@@ -49,7 +50,7 @@ function describeShape(shape: SolidShape): string {
 
 export function writeWorldSolids(kit: Kit): string {
   const rows = [...kit]
-    .filter(([name]) => !name.includes("#") && !SOFT_PROPS.has(name) && !(name in SHOP_PROPS))
+    .filter(([name]) => !name.includes("#") && !SOFT_PROPS.has(name) && !OVERHEAD_PROPS.has(name) && !DOOR_LEAVES.has(name))
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, kit.get(name + FAR) ?? geometry).map(describeShape).join("")}  ],\n`);
   return `import type { SolidShape } from "@t3-office/protocol";
