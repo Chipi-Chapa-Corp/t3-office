@@ -9,6 +9,7 @@ import { chromium, type Browser, type Frame, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startOfficeServer, type RunningOfficeServer } from "../../server/src/index.ts";
 import { TestSocket } from "../../server/src/testSocket.ts";
+import { readHeap, weightOfSurvivors } from "./heap.ts";
 import { Spectator } from "./office.ts";
 import { skipDrawing } from "./skipDrawing.ts";
 
@@ -19,8 +20,8 @@ const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
 const builtFrontend = process.env.LIVE_UPDATE_DIST;
 const DISCORD_HOST = "1.discordsays.com";
 const BUMP_OF_A_PASSER_BY = 40;
-const READINGS = 7;
-const MAX_GROWTH_MB = 15;
+const SETTLES_MS = 3_500;
+const MOST_SURVIVING_MB = 14;
 let browser: Browser;
 let port: number;
 let proxy: http.Server;
@@ -267,17 +268,8 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
 
   const inspector = await page.context().newCDPSession(office);
-  const measureUsualMemory = async (): Promise<number> => {
-    const readings: number[] = [];
-    while (readings.length < READINGS) {
-      await page.waitForTimeout(500);
-      await inspector.send("HeapProfiler.collectGarbage");
-      const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
-      readings.push((usedSize + backingStorageSize) / 1e6);
-    }
-    return readings.toSorted((a, b) => a - b)[Math.floor(READINGS / 2)]!;
-  };
-  const memory = await measureUsualMemory();
+  await page.waitForTimeout(SETTLES_MS);
+  const before = await readHeap(inspector);
   const previousWorkers = page.workers();
   expect(previousWorkers).not.toEqual([]);
 
@@ -300,9 +292,11 @@ it("keeps an open Activity in place while the frontend and then the server are r
   });
   expect(isPreviousGraphicsReleased).toBe(true);
   await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
-  const growth = (await measureUsualMemory()) - memory;
-  console.info(`An update leaves ${growth.toFixed(2)} MB behind`);
-  expect(growth).toBeLessThan(MAX_GROWTH_MB);
+  await page.waitForTimeout(SETTLES_MS);
+  const after = await readHeap(inspector);
+  const survivors = weightOfSurvivors(before, after) / 1e6;
+  console.info(`${survivors.toFixed(2)} MB of data outlive an update, the program grows by ${((after.program - before.program) / 1e6).toFixed(2)} MB`);
+  expect(survivors).toBeLessThan(MOST_SURVIVING_MB);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 
