@@ -369,7 +369,7 @@ export class SceneRenderer {
       if (this.shadowMap.needsUpdate) this.#drawShadows(camera, lights);
       this.#refreshTables(scene.children);
       const { background } = scene;
-      if (background instanceof THREE.Color) this.#clear(true, true, background.r, background.g, background.b, 1);
+      if (background instanceof THREE.Color) this.#clear(true, true, background.r, background.g, background.b, this.#target ? 0 : 1);
       else if (this.autoClear) this.clear(this.autoClearColor, this.autoClearDepth);
     } else if (this.autoClear) this.clear(this.autoClearColor, this.autoClearDepth);
     this.#enterScene(scene, lights);

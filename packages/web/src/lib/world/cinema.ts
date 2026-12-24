@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { drawShow, FILM, FILM_SECONDS, houseLightDuring, screenLightDuring, showTime } from "./cinemaFilm.ts";
 import { LENS, SCREEN } from "./cinemaHall.ts";
+import { buildCinemaPosters } from "./cinemaPosters.ts";
 import { CinemaScore } from "./cinemaScore.ts";
 import { dimHall } from "./houseLights.ts";
 import type { Fixture } from "./kitBatch.ts";
@@ -24,6 +25,7 @@ export class Cinema implements Fixture {
   readonly #screen: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   readonly #screenLamp: Omit<Lamp, "color" | "strength">;
   readonly #projector: Projector;
+  readonly #posters: ReturnType<typeof buildCinemaPosters>;
   readonly #score = new CinemaScore();
   readonly #pen: CanvasRenderingContext2D;
   #time = 0;
@@ -40,9 +42,10 @@ export class Cinema implements Fixture {
     this.#screen.position.copy(middle);
     this.#screenLamp = { ...toWorldSpot(shop, 0, middle.z + SCREEN_LAMP.ahead), y: shop.y + middle.y, reach: SCREEN_LAMP.reach, decay: 1.3, room: wallsAround(shop) };
     this.#projector = new Projector(new THREE.Vector3(...LENS), middle);
+    this.#posters = buildCinemaPosters(shop);
     this.root.position.set(shop.x, shop.y, shop.z);
     this.root.rotation.y = shop.rotY;
-    this.root.add(this.#screen, this.#projector.root);
+    this.root.add(this.#screen, this.#projector.root, this.#posters.root);
   }
 
   get houseLight(): number {
@@ -73,5 +76,6 @@ export class Cinema implements Fixture {
     this.#screen.material.map!.dispose();
     this.#screen.material.dispose();
     this.#projector.dispose();
+    this.#posters.dispose();
   }
 }
