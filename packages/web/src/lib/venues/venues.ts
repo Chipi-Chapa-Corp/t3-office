@@ -34,6 +34,10 @@ export class Venues implements Fixture {
     return this.#addresses.find((address) => address.shop === shop)?.living ?? null;
   }
 
+  get colliders(): readonly Collider[] {
+    return this.#living.flatMap(({ colliders }) => colliders.all);
+  }
+
   collidersNear(x: number, z: number): readonly Collider[] {
     return this.#living.flatMap(({ colliders }) => colliders.around(x / WORLD_SCALE, z / WORLD_SCALE));
   }

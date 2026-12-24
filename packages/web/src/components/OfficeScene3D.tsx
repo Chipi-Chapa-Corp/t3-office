@@ -1012,7 +1012,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       },
       isBusy: Boolean(avatar?.carriedFurnitureKind || avatar?.carriedAgentZoneId || findRide()),
       get colliders() {
-        return [...collidersRef.current.all, ...things.stage.colliders.all];
+        return [...collidersRef.current.all, ...place.shops.venues.colliders, ...things.stage.colliders.all];
       },
       groundAt: (x, z) => sampleGroundHeight(ground, x, z),
       supports: supportsRef.current,
