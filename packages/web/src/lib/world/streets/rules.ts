@@ -56,10 +56,10 @@ export interface Mover extends Driver {
 interface Chase {
   readonly haste: number;
   readonly fastest: number;
-  readonly cleared: number;
+  readonly cleared: number | null;
 }
 
-const AT_LEISURE: Chase = { haste: 1, fastest: Infinity, cleared: 0 };
+const AT_LEISURE: Chase = { haste: 1, fastest: Infinity, cleared: null };
 
 export type Phase = "go" | "clear" | "stop";
 
@@ -227,12 +227,12 @@ function askAgain(me: Mover, cleared: number): void {
 }
 
 export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, { haste, fastest, cleared }: Chase = AT_LEISURE): void {
-  askAgain(me, cleared);
+  askAgain(me, cleared ?? 0);
   lookAround(me, others);
   const gate = me.route.gates[me.granted];
   const call = me.route.calls[me.called];
   if (gate && !(call && call.at < gate.line)) {
-    if (me.granted < cleared || mayEnter(streets, me, gate, others, timeSec)) me.granted += 1;
+    if (cleared === null ? mayEnter(streets, me, gate, others, timeSec) : me.granted < cleared) me.granted += 1;
     else leads.push({ room: gate.line - noseOf(me) + LINE_MARGIN, speed: 0 });
   }
   if (call) {

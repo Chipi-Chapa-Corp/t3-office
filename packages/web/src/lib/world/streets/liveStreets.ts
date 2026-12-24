@@ -217,7 +217,7 @@ export class LiveStreets {
         advance(this.#streets, mover, movers, leads, this.#time, dt, {
           haste: Math.min(1 + HASTE * Math.min(1, Math.max(0, lag) / HASTE_FROM), FASTEST / mover.build.cruise),
           fastest: isLateElsewhere && waitsForOthers(vehicle) ? 0 : isCreeping ? WALKING_PACE : isOver || isLateElsewhere ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
-          cleared: isLateElsewhere ? vehicle.cleared : 0,
+          cleared: isLateElsewhere ? vehicle.cleared : null,
         });
         settle(vehicle, mover, dt);
         const isOnTime = reading.at >= before.at && Math.abs(reading.at - mover.at) < ON_TIME.place && Math.abs(reading.speed - mover.speed) < ON_TIME.speed;
