@@ -42,7 +42,7 @@ function measureVolume(points: readonly number[], isRound: boolean): SolidShape 
 function measureTrunk(triangles: readonly number[]): SolidShape {
   const corner = (at: number): Point => [triangles[at]!, triangles[at + 1]!, triangles[at + 2]!];
   const points = Array.from({ length: triangles.length / 9 }, (_, i) => [corner(i * 9), corner(i * 9 + 3), corner(i * 9 + 6)])
-    .flatMap((triangle) => clip(clip(triangle, 1, BODY_SLAB.from, true), 1, BRANCHES_FROM * KIT_UNIT, false));
+    .flatMap((triangle) => clip(clip(triangle, 1, BODY_SLAB.from, true), 1, BODY_SLAB.to, false));
   const middle = (axis: 0 | 2) => (Math.max(...points.map((p) => p[axis])) + Math.min(...points.map((p) => p[axis]))) / 2;
   const [x, z] = [middle(0), middle(2)];
   return { x, z, halfW: 0, halfD: 0, round: Math.max(...points.map((p) => Math.hypot(p[0] - x, p[2] - z))), bottom: 0, top: BODY_SLAB.to };
