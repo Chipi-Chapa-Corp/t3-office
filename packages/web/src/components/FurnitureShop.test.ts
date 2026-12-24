@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { SPRAY_PAINT_COLORS, VINYL_TRACKS } from "@t3-office/protocol";
-import { RideShop, SprayShop, VinylPlayer } from "./FurnitureShop.tsx";
+import { SprayShop, VinylPlayer } from "./FurnitureShop.tsx";
 
 const controls = { onClose: vi.fn(), onEquip: vi.fn() };
 
@@ -18,12 +18,6 @@ it("offers every paint color and only shows available cleanup actions", () => {
   expect(equipped.match(/aria-pressed="true"/g)).toHaveLength(1);
   expect(equipped).toContain("Put away");
   expect(equipped).toContain("Wipe office graffiti (3)");
-});
-
-it("marks the current ride and provides a way to get off", () => {
-  const rides = renderToStaticMarkup(createElement(RideShop, { ...controls, vehicle: "scooter" }));
-  expect(rides.match(/aria-pressed="true"/g)).toHaveLength(1);
-  expect(rides).toContain("Get off");
 });
 
 it.each([true, false])("shows the playlist and the matching playback control when playing is %s", (playing) => {
