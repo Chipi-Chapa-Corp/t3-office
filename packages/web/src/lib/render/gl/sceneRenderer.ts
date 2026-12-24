@@ -619,7 +619,7 @@ export class SceneRenderer {
     const materials = isGrouped ? groups.map(({ materialIndex }) => caster.material[materialIndex! as never] as THREE.Material) : [caster.material as THREE.Material];
     materials.forEach((material, index) => {
       if (!material?.visible) return;
-      const depthMaterial = this.#depthMaterialFor(material);
+      const depthMaterial = this.#depthMaterialFor(caster, material);
       const group = groups[index] ?? null;
       caster.onBeforeShadow(
         this as unknown as THREE.WebGLRenderer,
@@ -639,14 +639,15 @@ export class SceneRenderer {
     const target = this.#target;
     this.#target = SHADOW_VARIANT_TARGET;
     this.#enterScene(EMPTY_SCENE, NO_LIGHTS);
-    for (const material of [caster.material].flat()) this.#skinOf(caster, this.#depthMaterialFor(material));
+    for (const material of [caster.material].flat()) this.#skinOf(caster, this.#depthMaterialFor(caster, material));
     this.#target = target;
     this.#surroundings = returnTo.surroundings;
     this.#environment = returnTo.environment;
     this.#variant = returnTo.variant;
   }
 
-  #depthMaterialFor(material: THREE.Material): THREE.MeshDepthMaterial {
+  #depthMaterialFor(caster: Drawable, material: THREE.Material): THREE.Material {
+    if (caster.customDepthMaterial) return caster.customDepthMaterial;
     const side = material.shadowSide ?? SHADOW_SIDES[material.side];
     const { map, alphaMap } = material as THREE.MeshBasicMaterial;
     if (material.alphaTest > 0 && (map || alphaMap)) {

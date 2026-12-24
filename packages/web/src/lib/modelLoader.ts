@@ -3,18 +3,10 @@ import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
-import { withBasePath } from "./appUrl.ts";
+import { publicAssetUrl } from "./appUrl.ts";
 import { loadFlapFont } from "./flapBoards3d.ts";
 
-declare const __ASSET_VERSION__: string | undefined;
-const ASSET_QUERY = typeof __ASSET_VERSION__ === "string" && __ASSET_VERSION__.length > 0 ? `?v=${__ASSET_VERSION__}` : "";
-
-export function getAssetVersionQuery(): string {
-  return ASSET_QUERY;
-}
-
 export type ModelKey =
-  | "player"
   | "agent-claude"
   | "agent-codex"
   | "agent-gemini"
@@ -32,7 +24,6 @@ export type ModelKey =
   | "janitor/janitor_cap";
 
 const CORE_MODEL_KEYS: readonly ModelKey[] = [
-  "player",
   "agent-claude",
   "agent-codex",
   "agent-gemini",
@@ -86,8 +77,6 @@ const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
   "SpinePivot",
   "NeckPivot",
   "HeadPivot",
-  "HairTop",
-  "Mouth",
   "LeftLegPivot",
   "RightLegPivot",
   "LeftKneePivot",
@@ -129,7 +118,6 @@ const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 const DYNAMIC_MATERIAL_KEYWORDS: readonly string[] = [
-  "hoodiemat",
   "carpaintmat",
   "monitorscreenmat",
   "water",
@@ -480,7 +468,7 @@ export function loadModel(key: ModelKey): Promise<void> {
   if (existing) return existing;
 
   const task = loader
-    .loadAsync(withBasePath(`/models/${key}.glb${ASSET_QUERY}`))
+    .loadAsync(publicAssetUrl(`/models/${key}.glb`))
     .then((gltf) => {
       prototypeCache.set(key, configurePrototype(key, gltf.scene));
       loadedCount += 1;
@@ -689,25 +677,6 @@ export function buildInstancedGLB(
   if (added === 0) return null;
   group.matrixAutoUpdate = false;
   return group;
-}
-
-const tintScratchColor = new THREE.Color();
-
-export function tintNamedMaterial(root: THREE.Object3D, materialName: string, colorHex: string | number): void {
-  tintScratchColor.set(colorHex);
-  const needle = materialName.toLowerCase();
-  root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh)) return;
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    for (const mat of mats) {
-      if (
-        mat instanceof THREE.MeshStandardMaterial &&
-        mat.name.toLowerCase().includes(needle)
-      ) {
-        mat.color.copy(tintScratchColor);
-      }
-    }
-  });
 }
 
 export function disposeObjectSafe(obj: THREE.Object3D): void {

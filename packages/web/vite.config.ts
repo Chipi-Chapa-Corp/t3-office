@@ -20,6 +20,7 @@ function computePublicAssetsHash(publicDir: string): string {
   };
   walk(path.join(publicDir, "models"));
   walk(path.join(publicDir, "textures"));
+  walk(path.join(publicDir, "sounds"));
   return hash.digest("hex").slice(0, 12);
 }
 
