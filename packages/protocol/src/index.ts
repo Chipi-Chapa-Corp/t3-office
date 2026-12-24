@@ -8,6 +8,8 @@ export * from "./handwriting.ts";
 export * from "./asks.ts";
 export * from "./benches.ts";
 export * from "./cat.ts";
+export * from "./elsewhere.ts";
+export * from "./facing.ts";
 export * from "./look.ts";
 export * from "./office.ts";
 export * from "./pathfinding.ts";

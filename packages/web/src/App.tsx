@@ -114,6 +114,7 @@ import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
 import { BenchStore } from "./lib/benchStore.ts";
+import { ElsewhereStore } from "./lib/elsewhere/chronicle.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -294,6 +295,7 @@ export function App() {
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
+  const elsewhereStore = useMemo(() => new ElsewhereStore((request) => clientRef.current?.send(request)), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -747,6 +749,7 @@ export function App() {
           arcadeStore.setAll(msg.runs, msg.champions);
           boardStore.join(msg.selfId);
           benchStore.setAll(msg.benches, msg.selfId);
+          elsewhereStore.settle(msg.avatars.find(({ id }) => id === msg.selfId)?.elsewhere ?? null);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -778,6 +781,10 @@ export function App() {
         }
         if (msg.type === "board_shown" || msg.type === "line_drawn" || msg.type === "board_written" || msg.type === "mark_undone") {
           boardStore.hear(msg);
+          return;
+        }
+        if (msg.type === "chronicle_opened" || msg.type === "deed_told") {
+          elsewhereStore.hear(msg);
           return;
         }
         if (msg.type === "bench_updated") {
@@ -2534,6 +2541,7 @@ export function App() {
             boardStore={boardStore}
             openBoard={openBoard}
             benchStore={benchStore}
+            elsewhereStore={elsewhereStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}

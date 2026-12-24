@@ -64,7 +64,7 @@ interface Fitted {
   readonly colliders: readonly Collider[];
 }
 
-export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, kit, solids }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
+export function* raiseVenue(name: string, stance: Stance, room: Room, { plan: venue, kit, solids }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
   const furnishing = venue.furnish(room);
   const { pieces, moving, panes } = furnishing;
   const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
@@ -97,7 +97,7 @@ export class LivingVenue {
   #bends = new Map<string, (skeleton: Skeleton) => void>();
   #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
 
-  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
+  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["plan"], benches: BenchStore) {
     const { pieces, moving, seats, keys, keeper, lights } = furnishing;
     this.#name = `${name}-${room.seed}`;
     this.#stance = stance;

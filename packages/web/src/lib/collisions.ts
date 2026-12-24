@@ -1,6 +1,7 @@
 import {
   BODY_SLAB,
   distanceToCollider,
+  isElsewhere,
   getEastGate,
   getOfficeExteriorBounds,
   type Collider,
@@ -319,6 +320,7 @@ export function clampToWalkableOffice(
   layout: OfficeLayout,
   pad = 8,
 ): { x: number; y: number } {
+  if (isElsewhere(x)) return { x, y };
   const rects = getWalkableRects(layout, pad);
   let bestX = x;
   let bestY = y;

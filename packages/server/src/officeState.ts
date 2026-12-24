@@ -2,11 +2,15 @@ import {
   CAR_FLIGHT_MS,
   CAR_KNOCKDOWN_MS,
   colorForUser,
+  ELSEWHERE_REACH,
+  ELSEWHERE_X,
+  type Elsewhere,
   getOfficeExteriorBounds,
   getSkateparkBounds,
   isTownSeat,
   reanchorPointForLayoutShift,
   type AvatarState,
+  type EnterElsewhere,
   type Facing,
   type FurnitureKind,
   type HeldDrink,
@@ -29,6 +33,7 @@ interface RememberedUserState {
   x: number;
   y: number;
   floor: number;
+  elsewhere: Elsewhere | null;
   facing: Facing;
   personalT3HostId: string | null;
 }
@@ -131,6 +136,7 @@ export class OfficeState {
     const hallway = this.#layout.hallwayRect;
     const ext = getOfficeExteriorBounds(this.#layout);
     for (const avatar of this.#avatars.values()) {
+      if (avatar.elsewhere) continue;
       let shifted = false;
       if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId)) {
         const delta = furnitureShifts?.get(avatar.sittingOnId);
@@ -232,12 +238,12 @@ export class OfficeState {
           remembered.x <= ext.x + ext.w &&
           remembered.y >= ext.y &&
           remembered.y <= ext.y + ext.h));
-    const x = rememberedValid
-      ? Math.max(ext.x, Math.min(ext.x + ext.w, remembered.x))
-      : hallway.x + 120 + offset;
-    const y = rememberedValid
-      ? Math.max(ext.y, Math.min(ext.y + ext.h, remembered.y))
-      : hallway.y + Math.floor(hallway.h / 2);
+    const elsewhere = remembered?.elsewhere ?? null;
+    const { x, y } = elsewhere
+      ? remembered!
+      : rememberedValid
+        ? { x: Math.max(ext.x, Math.min(ext.x + ext.w, remembered.x)), y: Math.max(ext.y, Math.min(ext.y + ext.h, remembered.y)) }
+        : { x: hallway.x + 120 + offset, y: hallway.y + Math.floor(hallway.h / 2) };
     const facing = remembered?.facing ?? "down";
     const zone = findZoneAtPoint(this.#layout, x, y);
     const color = options.color ?? colorForUser(options.name);
@@ -250,6 +256,7 @@ export class OfficeState {
       y,
       elev: 0,
       floor: remembered?.floor ?? 0,
+      elsewhere,
       facing,
       activeZoneId: zone ? zone.id : null,
       holdingPtt: false,
@@ -308,6 +315,7 @@ export class OfficeState {
       x: avatar.x,
       y: avatar.y,
       floor: avatar.floor,
+      elsewhere: avatar.elsewhere,
       facing: avatar.facing,
       personalT3HostId: avatar.personalT3HostId,
     });
@@ -316,12 +324,7 @@ export class OfficeState {
   moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0, floor = 0): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
-    const ext = getOfficeExteriorBounds(this.#layout);
-    const skate = getSkateparkBounds(this.#layout);
-    const minX = Math.min(ext.x, skate.x);
-    const maxX = Math.max(ext.x + ext.w, skate.x + skate.w);
-    const minY = Math.min(ext.y, skate.y);
-    const maxY = Math.max(ext.y + ext.h, skate.y + skate.h);
+    const { minX, maxX, minY, maxY } = this.#reachOf(avatar);
     const clampedX = Math.max(minX, Math.min(maxX, x));
     const clampedY = Math.max(minY, Math.min(maxY, y));
     const { stance } = avatar;
@@ -339,6 +342,29 @@ export class OfficeState {
     return avatar;
   }
 
+  enterElsewhere(id: string, { place, copy, at }: EnterElsewhere): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    const { x, y, floor, facing } = avatar;
+    avatar.elsewhere = { place, copy, from: avatar.elsewhere?.from ?? { x, y, floor, facing } };
+    return this.moveAvatar(id, at.x, at.y, at.facing, 0, at.floor);
+  }
+
+  leaveElsewhere(id: string): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar?.elsewhere) return null;
+    const { x, y, floor, facing } = avatar.elsewhere.from;
+    avatar.elsewhere = null;
+    return this.moveAvatar(id, x, y, facing, 0, floor);
+  }
+
+  #reachOf({ elsewhere }: AvatarState): { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number } {
+    if (elsewhere) return { minX: ELSEWHERE_X - ELSEWHERE_REACH, maxX: ELSEWHERE_X + ELSEWHERE_REACH, minY: -ELSEWHERE_REACH, maxY: ELSEWHERE_REACH };
+    const ext = getOfficeExteriorBounds(this.#layout);
+    const skate = getSkateparkBounds(this.#layout);
+    return { minX: Math.min(ext.x, skate.x), maxX: Math.max(ext.x + ext.w, skate.x + skate.w), minY: Math.min(ext.y, skate.y), maxY: Math.max(ext.y + ext.h, skate.y + skate.h) };
+  }
+
   sitAvatar(
     id: string,
     furnitureId: string | null,
@@ -349,9 +375,9 @@ export class OfficeState {
   ): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
-    const ext = getOfficeExteriorBounds(this.#layout);
-    const clampedX = Math.max(ext.x, Math.min(ext.x + ext.w, x));
-    const clampedY = Math.max(ext.y, Math.min(ext.y + ext.h, y));
+    const { minX, maxX, minY, maxY } = this.#reachOf(avatar);
+    const clampedX = Math.max(minX, Math.min(maxX, x));
+    const clampedY = Math.max(minY, Math.min(maxY, y));
     avatar.x = clampedX;
     avatar.y = clampedY;
     this.#getUp(avatar);
