@@ -1,8 +1,9 @@
 import { getOfficeExteriorBounds, getSkateparkBounds, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 import type { PickupRoad } from "../vehicleRide.ts";
+import { cellarLevelAt, isInCellar } from "./cellar/cellarPlan.ts";
 import { type CityFrame, type CityPlan, GROUND_Y, planCity, surveyCity } from "./cityPlan.ts";
 import { toQuad } from "./officePlan.ts";
-import { type GroundPainter, inQuad, type Quad, UNPAINTED } from "./plan.ts";
+import { type GroundPainter, inQuad, type Quad, type Room, UNPAINTED } from "./plan.ts";
 import { ShopRooms } from "./shopRooms.ts";
 
 export interface Footprint {
@@ -43,7 +44,11 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
 
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
-    return this.shops.roomAt(x, z)?.y ?? this.#groundAt(x, z);
+    return cellarLevelAt(this.plan.cellar, x, z) ?? this.shops.roomAt(x, z)?.y ?? this.#groundAt(x, z);
+  }
+
+  roomAt(x: number, z: number): Room | null {
+    return isInCellar(this.plan.cellar, x, z) ? this.plan.cellar : this.shops.roomAt(x, z);
   }
 }
 

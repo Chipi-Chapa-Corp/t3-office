@@ -1,0 +1,90 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { distanceToCollider, getOfficeFootprint, WORLD_SCALE } from "@t3-office/protocol";
+import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
+import { createMap } from "../../physics/testing/officeMap.ts";
+import { stubBrowser } from "../../physics/testing/realModels.ts";
+import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
+import { Neighbourhood } from "../neighbourhood.ts";
+import { OfficePlan } from "../officePlan.ts";
+import { planPlace } from "../place.ts";
+import { boundsOf, inQuad, overlaps, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
+import { SHOP } from "../shopPlan.ts";
+import { type Cellar, HATCH, STAIRS, WELL } from "./cellarPlan.ts";
+
+const OFFICES = [0, 1, 2, 3, 5, 8, 13, 21, 40].flatMap((rooms) => [0, 3, 7].map((subagents) => [rooms, subagents] as const));
+const BODY = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
+const HIGHEST_STEP = 0.2;
+const STRIDE = 0.1;
+
+beforeAll(stubBrowser);
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
+function roomOf(cellar: Cellar): Quad {
+  return boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, SHOP.front]);
+}
+
+describe("the cellar", () => {
+  it.each(OFFICES)("lies outside of everything an office of %i rooms with up to %i helpers covers", (rooms, subagents) => {
+    const layout = createMap(rooms, subagents);
+    const place = planPlace(layout, getOfficeFootprint(layout));
+    const { cellar, garden, roads, buildings, walkable } = place.plan;
+    const { indoor, patio } = new OfficePlan(layout);
+    const room = roomOf(cellar);
+    for (const taken of [...indoor, patio, garden, ...roads, place.skatepark]) {
+      expect(overlaps(cellar.well, taken)).toBe(false);
+      expect(overlaps(room, taken)).toBe(false);
+    }
+    expect(inQuad(walkable, cellar.well.x0, cellar.well.z0) && inQuad(walkable, cellar.well.x1, cellar.well.z1)).toBe(true);
+    const others = buildings.filter((building) => building !== cellar.building).map((b) => boundsOf(b, [-b.w / 2, b.w / 2], [-b.d, 0]));
+    expect(others.filter((other) => overlaps(other, cellar.well) || overlaps(other, room))).toEqual([]);
+  });
+
+  it.each([0, 3, 8])("can be walked down to and through, beside an office of %i rooms", (rooms) => {
+    const layout = createMap(rooms, 7);
+    const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+    const { cellar } = place.plan;
+    const near = place.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - cellar.x, y * WORLD_SCALE - cellar.z) < 16);
+    const spotAt = (column: number, row: number) => toWorldSpot(cellar, cellar.building.w / 2 + STAIRS.width / 2 + column * STRIDE, 0.5 - row * STRIDE);
+    const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => near.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= BODY);
+    const seen = new Set<string>();
+    const queue: (readonly [number, number])[] = [[0, 0]];
+    const inside = { left: Infinity, back: Infinity, front: -Infinity };
+    for (const [column, row] of queue) {
+      const spot = spotAt(column, row);
+      const { across, out } = toLocalSpot(cellar, spot.x, spot.z);
+      if (seen.has(`${column}:${row}`) || out > 0.6 || Math.abs(across) > cellar.building.w / 2 + STAIRS.width || !isFree(spot)) continue;
+      seen.add(`${column}:${row}`);
+      if (place.roomAt(spot.x, spot.z) === cellar) {
+        inside.left = Math.min(inside.left, across);
+        inside.back = Math.min(inside.back, out);
+        inside.front = Math.max(inside.front, out);
+      }
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const next = spotAt(column + dx, row + dz);
+        if (!isFree(next)) continue;
+        expect(Math.abs(place.sampleGroundY(next.x, next.z) - place.sampleGroundY(spot.x, spot.z))).toBeLessThan(HIGHEST_STEP);
+        queue.push([column + dx, row + dz]);
+      }
+    }
+    expect(inside.left).toBeLessThan(-cellar.halfWidth + 1.4);
+    expect(inside.back).toBeLessThan(cellar.back + 1.2);
+    expect(inside.front).toBeGreaterThan(-2);
+  });
+
+  it("has a landing level with the floor behind the door", () => {
+    const layout = createMap(3, 3);
+    const place = planPlace(layout, getOfficeFootprint(layout));
+    const { cellar } = place.plan;
+    const levelAt = (across: number, out: number) => {
+      const { x, z } = toWorldSpot(cellar, across, out);
+      return place.sampleGroundY(x, z);
+    };
+    const wall = cellar.building.w / 2;
+    expect(levelAt(wall + 0.6, HATCH.out)).toBeCloseTo(cellar.y);
+    expect(levelAt(wall - 0.05, HATCH.out)).toBeCloseTo(cellar.y);
+    expect(levelAt(0, cellar.back / 2)).toBeCloseTo(cellar.y);
+    expect(levelAt(wall + 0.6, 0.5) - levelAt(wall + 0.6, -WELL.length + 0.2)).toBeCloseTo(STAIRS.depth);
+  });
+});

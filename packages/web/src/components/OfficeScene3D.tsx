@@ -650,6 +650,7 @@ const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
 const BELL_CARRIES = 18;
+const BELOW_STREET = -0.42;
 const RUSTLE_EVERY_MS = 150;
 const SHRUB_LEAVES = [0x5f8f3a, 0x8fae4c, 0x3f6a2c] as const;
 let lastGhostTintValid: boolean | null = null;
@@ -5063,7 +5064,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           cachedIndoorBoxes = boxes;
         }
-        const shopRoom = exteriorRef.current?.shops.coverAt(cameraTargetRef.current.x, cameraTargetRef.current.z);
+        const shopRoom = exteriorRef.current?.coverAt(cameraTargetRef.current.x, cameraTargetRef.current.z);
         const indoorBoxes = shopRoom ? [...cachedIndoorBoxes, { minX: shopRoom.x0, maxX: shopRoom.x1, minZ: shopRoom.z0, maxZ: shopRoom.z1 }] : cachedIndoorBoxes;
         const fallSpeed = 22 * dt;
         const windX = -3.0 * dt;
@@ -5341,7 +5342,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const catchUp = viewpoint.isInsideHead ? 1 : Math.min(1, dt * 8);
         cameraTargetRef.current.x += (targetWX - cameraTargetRef.current.x) * catchUp;
         cameraTargetRef.current.z += (targetWZ - cameraTargetRef.current.z) * catchUp;
-        const risen = Math.max(0, exteriorRef.current?.sampleGroundY(targetWX, targetWZ) ?? 0);
+        const level = exteriorRef.current?.sampleGroundY(targetWX, targetWZ) ?? 0;
+        const risen = level < BELOW_STREET ? level : Math.max(0, level);
         cameraTargetRef.current.y += (risen - cameraTargetRef.current.y) * catchUp;
       }
 
@@ -5356,7 +5358,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         buildings: exteriorRef.current?.plan.buildings ?? [],
         solids: collidersRef.current,
         floorAt: (x, z) => sampleGroundUnderRamps(getGroundWorld(), x, z),
-        room: exteriorRef.current?.shops.roomAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
+        room: exteriorRef.current?.roomAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
         dt,
       });
       const baseCam = SCRATCH_CAM.copy(viewpoint.position);
@@ -5468,7 +5470,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           const selfWX = pos ? toWorldX(pos.x) : camX;
           const selfWZ = pos ? toWorldZ(pos.y) : camZ;
-        for (const lamp of ext?.shops.lampsNear(selfWX, selfWZ) ?? []) {
+        for (const lamp of ext?.lampsNear(selfWX, selfWZ) ?? []) {
           pushLightCandidate(lamp.x, lamp.y, lamp.z, lamp.color, lamp.reach, 1.3, lamp.strength, camX, camZ);
         }
           const walkersOnRoad = [...pedestrians, { x: selfWX, z: selfWZ }].map(({ x, z }) => ({
@@ -5500,7 +5502,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               Math.max(0, selfWZ - wb.minZ),
               Math.max(0, wb.maxZ - selfWZ),
             );
-          soundEngine.updateRain(rainFactor, ext?.shops.roomAt(selfWX, selfWZ) ? 1 : 0);
+          soundEngine.updateRain(rainFactor, ext?.roomAt(selfWX, selfWZ) ? 1 : 0);
             soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
             soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
           }
@@ -7465,6 +7467,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const volume = 1 - Math.hypot(x - camX, z - camZ) / BELL_CARRIES;
           if (volume > 0) soundEngine.playShopBell(volume);
         }
+        exteriorRef.current?.cellarDoor.step(doorActors, dt);
         }
       };
       stepDoorsAndJanitor();

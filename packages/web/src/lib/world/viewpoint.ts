@@ -5,8 +5,7 @@ import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
 import { heightOf } from "./site.ts";
 import type { Scope } from "./lookout.ts";
-import { type Building, toLocalSpot } from "./plan.ts";
-import type { Shop } from "./shopPlan.ts";
+import { type Building, type Room, toLocalSpot } from "./plan.ts";
 
 const ZOOM = { closest: 0.13, firstPersonBelow: 0.16, steppedBack: 0.24, farthest: 3.3 } as const;
 const ZOOM_PER_WHEEL = 0.0012;
@@ -69,7 +68,7 @@ export interface ViewFrame {
   readonly buildings: readonly Building[];
   readonly solids: ColliderField;
   readonly floorAt: (x: number, z: number) => number;
-  readonly room: Shop | null;
+  readonly room: Room | null;
   readonly dt: number;
 }
 

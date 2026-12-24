@@ -8,11 +8,15 @@ import type { ThingHome } from "../things/thing.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
+import { CellarDoor } from "./cellar/cellarDoor.ts";
+import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
 import { collideProps, openColliders } from "./solids.ts";
+import { boundsOf, type Quad } from "./plan.ts";
+import { lampsIn, type RoomLamp } from "./shopRooms.ts";
 import { type TownSeat, TownSeats } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
@@ -49,6 +53,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly seats: TownSeats;
   readonly sways: Sways;
   readonly nets: Nets;
+  readonly cellarDoor: CellarDoor;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
   readonly #shrubs: ColliderField;
@@ -77,6 +82,7 @@ export class Neighbourhood extends Place<Shops> {
     this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
     this.sways = new Sways(outdoors);
     this.nets = new Nets(outdoors);
+    this.cellarDoor = new CellarDoor(city.cellar);
     this.life = new ParkLife(this.garden);
     this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
     this.footprint = footprint;
@@ -97,8 +103,18 @@ export class Neighbourhood extends Place<Shops> {
 
   seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
     if (this.office.isIndoor(x, z)) return null;
-    const room = this.shops.roomAt(x, z);
-    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.shops.roomAt(seat.x, seat.z) === room);
+    const room = this.roomAt(x, z);
+    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.roomAt(seat.x, seat.z) === room);
+  }
+
+  coverAt(x: number, z: number): Quad | null {
+    const { cellar } = this.plan;
+    return isInCellar(cellar, x, z) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.shops.coverAt(x, z);
+  }
+
+  lampsNear(x: number, z: number): RoomLamp[] {
+    const { cellar } = this.plan;
+    return isInCellar(cellar, x, z) ? lampsIn(cellar) : this.shops.lampsNear(x, z);
   }
 
   thicknessAt(x: number, z: number): number {

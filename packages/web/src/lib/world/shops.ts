@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type DoorActorProximity, type SwingDoor, swingDoor } from "../doorSwing.ts";
+import { type DoorActorProximity, pushedBy, type SwingDoor, swingDoor } from "../doorSwing.ts";
 import type { ArcadeStore } from "../arcade/arcadeStore.ts";
 import { Machines } from "../arcade/machines.ts";
 import { placeHome } from "../things/homes.ts";
@@ -12,7 +12,7 @@ import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
-import { type Building, type Placement, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { type Building, type Footing, type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
 import { type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
@@ -21,8 +21,6 @@ import { joineryOf } from "./site.ts";
 
 const DETAIL_REACH = 15;
 const WARES_REACH = 24;
-const DOOR_REACH = { still: 1.1, moving: 3.4 } as const;
-const PASSAGE = DOOR.w / 2 + 0.15;
 const OPEN_ANGLE = 1.42;
 const STEEL_FRAME = 0x23272e;
 
@@ -32,7 +30,7 @@ export interface Spot {
 }
 
 interface Door extends SwingDoor {
-  readonly shop: Shop;
+  readonly doorway: Footing;
   readonly hinge: 1 | -1;
   readonly leaf: Placement;
 }
@@ -42,7 +40,7 @@ function hangDoor(shop: Shop): Door {
   const spot = toWorldSpot(shop, shop.doorX + hinge * (DOOR.w / 2 - DOOR.jamb), DOOR.z);
   const tint = shop.style === "steel" ? STEEL_FRAME : joineryOf(shop.building);
   return {
-    shop,
+    doorway: { ...toWorldSpot(shop, shop.doorX, DOOR.z), rotY: shop.rotY },
     hinge,
     leaf: { asset: `door_${shop.style}`, ...spot, y: shop.y, rotY: shop.rotY + (hinge > 0 ? Math.PI : 0), scale: 1, tint, isShadowless: true },
     maxOpenRad: OPEN_ANGLE,
@@ -50,20 +48,6 @@ function hangDoor(shop: Shop): Door {
     holdOpenSec: 0,
     lastSwingDir: -1,
   };
-}
-
-function pushDoor({ shop }: Door, actors: readonly DoorActorProximity[]): 1 | -1 | null {
-  for (const { x, z, vx, vz } of actors) {
-    if (Math.abs(x - shop.x) + Math.abs(z - shop.z) > shop.building.w + DOOR_REACH.moving) continue;
-    const { across, out } = toLocalSpot(shop, x, z);
-    const [aside, away] = [across - shop.doorX, out - DOOR.z];
-    const side = away > 0 ? -1 : 1;
-    if (Math.hypot(aside, away) < DOOR_REACH.still) return side;
-    const heading = toLocalSpot({ ...shop, x: 0, z: 0 }, vx, vz);
-    const isApproaching = heading.out * away < 0 && Math.abs(away) < DOOR_REACH.moving;
-    if (isApproaching && Math.abs(aside - (heading.across * away) / heading.out) < PASSAGE) return side;
-  }
-  return null;
 }
 
 function swungLeaf({ leaf, hinge, currentAngle }: Door): Placement {
@@ -172,7 +156,7 @@ export class Shops extends ShopRooms {
     const rung: Spot[] = [];
     for (const [i, door] of this.#doors.entries()) {
       const wasClosed = door.currentAngle === 0;
-      if (!swingDoor(door, pushDoor(door, actors), dt)) continue;
+      if (!swingDoor(door, pushedBy(door.doorway, actors), dt)) continue;
       if (wasClosed) rung.push(door.leaf);
       if (!this.#leaves || !this.#panes) continue;
       const leaf = swungLeaf(door);

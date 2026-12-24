@@ -37,6 +37,7 @@ export class SurfaceBuilder implements GroundPainter {
   readonly #index: number[] = [];
   readonly #color = new Color();
   readonly #drawOrder: number;
+  readonly #holes: Quad[] = [];
 
   constructor(drawOrder: number) {
     this.#drawOrder = drawOrder;
@@ -160,7 +161,60 @@ export class SurfaceBuilder implements GroundPainter {
     return this;
   }
 
+  dig(hole: Quad): void {
+    this.#holes.push(hole);
+  }
+
+  #between(a: number, b: number, share: number): number {
+    const add = (values: number[], size: number) => {
+      for (let i = 0; i < size; i += 1) values.push(values[a * size + i]! + (values[b * size + i]! - values[a * size + i]!) * share);
+    };
+    add(this.#position, 3);
+    add(this.#normal, 3);
+    add(this.#tone, 4);
+    add(this.#local, 4);
+    return this.#position.length / 3 - 1;
+  }
+
+  #cut(corners: readonly number[], axis: 0 | 2, limit: number): readonly [below: number[], above: number[]] {
+    const [below, above]: [number[], number[]] = [[], []];
+    corners.forEach((corner, i) => {
+      const next = corners[(i + 1) % corners.length]!;
+      const [from, to] = [this.#position[corner * 3 + axis]! - limit, this.#position[next * 3 + axis]! - limit];
+      if (from <= 0) below.push(corner);
+      if (from >= 0) above.push(corner);
+      if (from * to >= 0) return;
+      const crossing = this.#between(corner, next, from / (from - to));
+      below.push(crossing);
+      above.push(crossing);
+    });
+    return [below, above];
+  }
+
+  #openHole({ x0, x1, z0, z1 }: Quad): void {
+    const kept: number[] = [];
+    const keep = (corners: readonly number[]) => {
+      for (let i = 2; i < corners.length; i += 1) kept.push(corners[0]!, corners[i - 1]!, corners[i]!);
+    };
+    const index = this.#index.splice(0);
+    for (let i = 0; i < index.length; i += 3) {
+      const triangle = index.slice(i, i + 3);
+      const [xs, zs] = ([0, 2] as const).map((axis) => triangle.map((corner) => this.#position[corner * 3 + axis]!)) as [number[], number[]];
+      if (Math.max(...xs) <= x0 || Math.min(...xs) >= x1 || Math.max(...zs) <= z0 || Math.min(...zs) >= z1) {
+        keep(triangle);
+        continue;
+      }
+      const [west, pastWest] = this.#cut(triangle, 0, x0);
+      const [across, east] = this.#cut(pastWest, 0, x1);
+      const [north, pastNorth] = this.#cut(across, 2, z0);
+      const [, south] = this.#cut(pastNorth, 2, z1);
+      for (const part of [west, east, north, south]) keep(part);
+    }
+    for (const corner of kept) this.#index.push(corner);
+  }
+
   pack(): PackedSurface {
+    for (const hole of this.#holes) this.#openHole(hole);
     return {
       position: new Float32Array(this.#position),
       normal: new Float32Array(this.#normal),

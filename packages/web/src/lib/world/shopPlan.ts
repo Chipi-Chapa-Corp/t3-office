@@ -2,7 +2,7 @@ import { type Trade, TRADES } from "./trades.ts";
 import { SIGNS } from "./houseRow.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
 import type { FacadeKind } from "./facadeShader.ts";
-import { type Building, type HouseStyle, type Stance, toLocalSpot } from "./plan.ts";
+import { type Building, type HouseStyle, type Room, toLocalSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
 
 export type FrontStyle = "timber" | "arches" | "steel";
@@ -34,16 +34,13 @@ export interface Decor {
   readonly paint: number;
 }
 
-export interface Shop extends Stance {
-  readonly building: Building;
+export interface Shop extends Room {
   readonly trade: Trade;
   readonly style: FrontStyle;
   readonly cells: number;
   readonly bay: number;
   readonly door: number;
   readonly doorX: number;
-  readonly halfWidth: number;
-  readonly back: number;
   readonly lampStep: readonly [number, number];
   readonly decor: Decor;
 }

@@ -1,4 +1,4 @@
-import { boundsOf, type Building, inQuad, type Quad, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, inQuad, type Quad, type Room, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
@@ -11,6 +11,11 @@ export interface RoomLamp {
   readonly reach: number;
   readonly color: number;
   readonly strength: number;
+}
+
+export function lampsIn(room: Room): RoomLamp[] {
+  const { height, ...lamp } = LAMPLIGHT;
+  return [0.3, 0.75].map((share) => ({ ...lamp, ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
 }
 
 export class ShopRooms {
@@ -40,8 +45,6 @@ export class ShopRooms {
 
   lampsNear(x: number, z: number): RoomLamp[] {
     const shop = this.roomAt(x, z);
-    if (!shop) return [];
-    const { height, ...lamp } = LAMPLIGHT;
-    return [0.3, 0.75].map((share) => ({ ...lamp, ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + height }));
+    return shop ? lampsIn(shop) : [];
   }
 }

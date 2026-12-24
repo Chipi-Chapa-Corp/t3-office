@@ -14,6 +14,8 @@ import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } fr
 import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
 import { type RaisedBlock, raiseBuildings } from "../../world/architecture.ts";
+import { furnishCellar } from "../../world/cellar/cellarFittings.ts";
+import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
@@ -87,6 +89,9 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), ...exterior.ground].map(laySurface);
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
+  const cellar = wrapTown([raiseCellar(plan.cellar)]);
+  cellar.name = "cellar";
+  root.add(cellar, ...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
   root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
   root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
   root.add(...exterior.shops.posts.map(standKeeper));
@@ -112,7 +117,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   };
 }
 
-const LOWEST_FLOOR = -0.36;
+const LOWEST_FLOOR = -3.25;
 const HIGHEST_FLOOR = 4.5;
 export const CEILING_SLACK = 0.15;
 
