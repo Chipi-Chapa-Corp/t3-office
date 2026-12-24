@@ -560,7 +560,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
 if (night == ${NIGHT.floodlit}) {
   float height = smoothstep(2.0, 48.0, vSpot.y);
   vec3 lamplight = mix(vec3(${LAMPLIGHT}), vec3(1.0, 0.75, 0.5), 0.7 + 0.3 * height) * (0.05 + 1.25 * pow(1.0 - height, 1.9));
-  glow += mix(tone, vec3(0.6, 0.52, 0.42), 0.45) * lamplight * (1.0 - 0.85 * max(vFace.y, 0.0)) * uNight;
+  glow += mix(tone, vec3(0.6, 0.52, 0.42), 0.45) * lamplight * (1.0 - 0.85 * max(vFace.y, 0.0)) * uNight * during(0.32, 0.8, 0.012);
 }
 if (night > 0) beam = glow * uNight;
 diffuseColor.rgb = tone;
