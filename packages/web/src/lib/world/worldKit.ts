@@ -1,5 +1,6 @@
+import type { ThinKit } from "./fillKit.ts";
 import { type Parcel, wrapParcel } from "./parcel.ts";
-import { type ThinKit, thinKit } from "./thinKit.ts";
+import { thinKit } from "./thinKit.ts";
 import { type Workshop, WORKSHOPS } from "./workshop.ts";
 
 export function kit(): Parcel<ThinKit> {

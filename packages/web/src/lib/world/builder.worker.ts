@@ -2,7 +2,7 @@ import { raiseBuildings } from "./architecture.ts";
 import type { BuildOrder, RaisedTown, TownOrder } from "./buildOrder.ts";
 import { openParcel, wrapParcel } from "./parcel.ts";
 import { putOnShelf } from "./shelf.ts";
-import { fillKit } from "./thinKit.ts";
+import { fillKit } from "./fillKit.ts";
 
 function raiseTown(order: string): RaisedTown {
   const { buildings, groundY } = JSON.parse(order) as TownOrder;

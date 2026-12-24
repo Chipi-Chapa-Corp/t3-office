@@ -1,8 +1,8 @@
 import { brotliCompressSync, constants } from "node:zlib";
 import { expect, it } from "vitest";
+import { fillKit } from "./fillKit.ts";
 import { joinKits, type PackedKit } from "./kitFormat.ts";
 import { openParcel } from "./parcel.ts";
-import { fillKit } from "./thinKit.ts";
 import { openWorkshop, type Workshop, WORKSHOPS } from "./workshop.ts";
 import { kit } from "./worldKit.ts";
 

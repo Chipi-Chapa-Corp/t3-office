@@ -1,11 +1,11 @@
 import type { RaisedBlock } from "./architecture.ts";
 import builderUrl from "./builder.worker.ts?worker&url";
 import type { BuildOrder, RaisedTown, TownOrder } from "./buildOrder.ts";
+import type { ThinKit } from "./fillKit.ts";
 import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
 import { takeFromShelf } from "./shelf.ts";
-import type { ThinKit } from "./thinKit.ts";
 import { kit as kitUrl } from "./worldKit.ts?baked";
 
 const LABELS = import.meta.env.PROD ? { kit: `${builderUrl}?kit&${kitUrl}`, town: `${builderUrl}?town` } : { kit: null, town: null };

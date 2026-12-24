@@ -1,7 +1,7 @@
 import type { RaisedBlock } from "./architecture.ts";
+import type { ThinKit } from "./fillKit.ts";
 import type { Parcel } from "./parcel.ts";
 import type { Building } from "./plan.ts";
-import type { ThinKit } from "./thinKit.ts";
 
 export interface TownOrder {
   readonly buildings: readonly Building[];
