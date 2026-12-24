@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { OfficeLayout } from "./office.ts";
 
-export const CatDoingSchema = z.enum(["stand", "sit", "loaf", "curl", "held"]);
+export const CatDoingSchema = z.enum(["stand", "sit", "loaf", "curl", "sprawl", "held"]);
 export type CatDoing = z.infer<typeof CatDoingSchema>;
 
 export const CatSpotSchema = z.object({ x: z.number(), y: z.number(), height: z.number(), angle: z.number(), doing: CatDoingSchema });

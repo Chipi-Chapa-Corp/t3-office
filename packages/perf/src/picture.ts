@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { parseArgs } from "node:util";
+import { DAY_SECONDS, weatherAt } from "@t3-office/protocol";
 import type { Page } from "playwright-core";
 import { OfficeState } from "../../server/src/officeState.ts";
 import { openFrozenPage } from "./frozenPage.ts";
-import { DAY_SECONDS, weatherAt } from "../../web/src/lib/weather/weather.ts";
 import { PERF_WORLDS, startPerfOffice } from "./office.ts";
 
 const { values: options } = parseArgs({

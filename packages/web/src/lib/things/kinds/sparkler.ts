@@ -5,6 +5,7 @@ import { FIGURES } from "../figures.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
+import { SPARKLER_LIGHTS } from "../thingSounds.ts";
 
 const UP = Math.PI / 2;
 const COAT = { from: -0.02, to: 0.2, radius: 0.0085 } as const;
@@ -76,7 +77,7 @@ export const sparkler: ThingSpec = {
       return { ...gripped([-0.24, 1.3, 0.42], turn, GRIP), hands: [fist, null], gaze: 0, view: gripped([-0.2, -0.2, 0.46], [turn[0] + 0.2, turn[1] * 0.6 + 0.12, 0], GRIP) };
     },
   },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playSparklerLight(loudness) : sounds.playBallKnock(loudness * 0.05)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(SPARKLER_LIGHTS, loudness) : sounds.cue("ballKnock", loudness * 0.05)),
 };
 
 const carve = (draw: (a: Carver) => void) => () => {
