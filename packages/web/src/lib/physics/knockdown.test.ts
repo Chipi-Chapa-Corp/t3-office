@@ -20,7 +20,7 @@ afterAll(() => {
 describe("a stunned person", () => {
   it("falls on their back onto the floor, lies there and is standing again when the stun ends", () => {
     const person = cloneModel("player")!;
-    person.scale.set(1.3, 1.12, 1.26);
+    person.scale.setScalar(1.12);
     const bodyPivot = person.getObjectByName("BodyPivot")!;
     bodyPivot.rotation.order = "YXZ";
     bodyPivot.rotation.y = 0.7;

@@ -312,6 +312,21 @@ function cleanFragment(raw: string): string {
     .trim();
 }
 
+export function findCommandEnding(text: string): "send" | "cancel" | null {
+  const ending = tokenizeSpans(text).find(
+    ({ normalized }) => SEND_WORDS.has(normalized) || CANCEL_WORDS.has(normalized),
+  );
+  if (!ending) return null;
+  return CANCEL_WORDS.has(ending.normalized) ? "cancel" : "send";
+}
+
+function extractPayload(command: string, endsWithSendWord: boolean): string {
+  const tokens = tokenizeSpans(command);
+  const start = findWakeMatch(command, tokens)?.endChar ?? 0;
+  const sendWord = tokens.findLast(({ normalized }) => SEND_WORDS.has(normalized));
+  return cleanFragment(command.slice(start, endsWithSendWord ? sendWord?.start : undefined));
+}
+
 export interface UtteranceEntry {
   readonly speakerId: string;
   readonly speakerName: string;
@@ -360,6 +375,7 @@ export class VakhterHotwordAccumulator {
     readonly speakerId: string;
     readonly speakerName: string;
     readonly text: string;
+    readonly wholeCommand?: string | null;
     readonly timestamp: number;
   }): HotwordTransition {
     const raw = input.text.trim();
@@ -429,10 +445,10 @@ export class VakhterHotwordAccumulator {
       return { action: "wake", transcript: this.#formatDisplay() };
     }
 
-    const cancelIdx = tokens.findIndex((t) => CANCEL_WORDS.has(t.normalized));
+    const ending = findCommandEnding(raw);
     const sendIdx = tokens.findIndex((t) => SEND_WORDS.has(t.normalized));
 
-    if (cancelIdx !== -1 && (sendIdx === -1 || cancelIdx < sendIdx)) {
+    if (ending === "cancel") {
       this.reset();
       return { action: "cancel" };
     }
@@ -444,10 +460,12 @@ export class VakhterHotwordAccumulator {
       return { action: "recall" };
     }
 
-    const sliceStart = isWakePrefixToken(tokens);
+    if (input.wholeCommand) this.#entries.length = 0;
+    const payload = input.wholeCommand
+      ? extractPayload(input.wholeCommand, ending === "send")
+      : cleanFragment(raw.slice(isWakePrefixToken(tokens), tokens[sendIdx]?.start));
 
-    if (sendIdx !== -1) {
-      const payload = cleanFragment(raw.slice(sliceStart, tokens[sendIdx]!.start));
+    if (ending === "send") {
       if (payload.length > 0) {
         this.#entries.push({
           speakerId: input.speakerId,
@@ -468,7 +486,6 @@ export class VakhterHotwordAccumulator {
       };
     }
 
-    const payload = cleanFragment(raw.slice(sliceStart));
     if (payload.length > 0) {
       this.#entries.push({
         speakerId: input.speakerId,

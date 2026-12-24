@@ -37,6 +37,32 @@ describe("Вахтёр always listens", () => {
     expect(call.chimes.at(-1)!.kind).toBe("ack");
   });
 
+  it("sends a command said with pauses as the whole phrase was heard, not as its pieces were", async () => {
+    const call = simulateCall("Ann", [[{ afterMs: 1_000, says: "Готово.", finishes: true }]]);
+    void call.say({ speaker: "Ann", text: "Офис. Сделай.", speechMs: 1_000, sttMs: 300 });
+    await sleep(2_000);
+    void call.say({
+      speaker: "Ann",
+      text: "На мэйн и запушвецку.",
+      wholeCommand: "Офис, сделай ребейз на мейн и запушь ветку.",
+      speechMs: 1_500,
+      sttMs: 300,
+    });
+    await sleep(6_000);
+    expect(call.sent).toHaveLength(1);
+    expect(call.sent[0]!.text).toContain("[Ann]: сделай ребейз на мейн и запушь ветку");
+    expect(call.sent[0]!.text).not.toContain("запушвецку");
+  });
+
+  it("keeps every piece of a command that is too long to hear as a whole", async () => {
+    const call = simulateCall("Ann", [[{ afterMs: 1_000, says: "Готово.", finishes: true }]]);
+    void call.say({ speaker: "Ann", text: "Офис, начало рассказа", speechMs: 20_000, sttMs: 300 });
+    await sleep(21_000);
+    void call.say({ speaker: "Ann", text: "конец рассказа", speechMs: 20_000, sttMs: 300 });
+    await sleep(26_000);
+    expect(call.sent[0]!.text).toContain("[Ann]: начало рассказа конец рассказа");
+  });
+
   it("steers during a tool call and still speaks both the announcement and the answer", async () => {
     const call = simulateCall("Ann", [
       [

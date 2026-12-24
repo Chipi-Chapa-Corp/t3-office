@@ -798,7 +798,11 @@ describe("Discord voice resilience", () => {
     let pollCount = 0;
     const synthCalls: string[] = [];
     const played: Uint8Array[] = [];
-    let sttStep = 0;
+    const transcripts = [
+      "офис сделай первую часть",
+      "и еще вторую часть",
+      "офис сделай первую часть и еще вторую часть",
+    ];
 
     const fakeAdapter = {
       id: "host-fast",
@@ -846,10 +850,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
-      transcribeSpeech: vi.fn(async () => {
-        sttStep += 1;
-        return sttStep === 1 ? "офис сделай первую часть" : "и еще вторую часть";
-      }),
+      transcribeSpeech: vi.fn(async () => transcripts.shift()!),
       hosts: {
         getHostSummaries: () => [
           {
