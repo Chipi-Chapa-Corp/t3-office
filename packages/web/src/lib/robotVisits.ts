@@ -1,9 +1,30 @@
-import type { RobotCall, RobotVisit } from "@t3-office/protocol";
+import type { SeatSlotPlacement } from "@t3-office/protocol";
 import * as THREE from "three";
-import { type Sitter, findSpotBesideDesk, leaveChair, mirrorDeskWorker, readBodyPose, stepDeskHop, takeChair } from "./agentRide3d.ts";
+import {
+  type BodyPose,
+  type DeskSeatPose,
+  type Sitter,
+  findSpotBesideDesk,
+  leaveChair,
+  mirrorDeskWorker,
+  readBodyPose,
+  readDeskSeatPose,
+  sitDown,
+  standUp,
+  stepDeskHop,
+  takeChair,
+} from "./agentRide3d.ts";
 import { NO_DETOUR, type WalkPoint, type WalkSurroundings, type Walker, getWalkerLimbs, poseWalk, stepWalk } from "./agentWalk3d.ts";
 import { turnToward } from "./gait3d.ts";
 import { type AnimatedAgentRig, createDepartingAgentMesh, toWorldX, toWorldZ } from "./office3dBuilder.ts";
+
+export interface Errand {
+  readonly zoneId: string;
+  readonly goal: WalkPoint;
+  readonly since: number;
+  readonly facing: WalkPoint | null;
+  readonly seat: SeatSlotPlacement | null;
+}
 
 export interface VisitScene {
   readonly surroundings: WalkSurroundings;
@@ -12,10 +33,11 @@ export interface VisitScene {
   isElsewhere(zoneId: string): boolean;
   findRoute(from: WalkPoint, to: WalkPoint): readonly WalkPoint[];
   floorAt(mesh: THREE.Object3D): number;
-  personAt(personId: string): WalkPoint | null;
 }
 
 interface Visitor extends Sitter {
+  readonly standing: BodyPose;
+  chair: DeskSeatPose | null;
   goal: WalkPoint;
   hasArrived: boolean;
 }
@@ -23,9 +45,12 @@ interface Visitor extends Sitter {
 const WALKING_SPEED = 2.6;
 const LONG_AGO_MS = 25_000;
 const SAME_SPOT = 0.3;
+const CUSHION_TOP = 0.465;
 
-function findGoal({ x, y }: RobotVisit): WalkPoint {
-  return { x: toWorldX(x), z: toWorldZ(y) };
+function findChair({ x, y, rotation, seatY }: SeatSlotPlacement, rig: AnimatedAgentRig): DeskSeatPose {
+  const desk = readDeskSeatPose(rig);
+  const deskSeatY = (CUSHION_TOP + rig.seatLift) * rig.chairScale;
+  return { position: new THREE.Vector3(toWorldX(x), desk.position.y + seatY - deskSeatY, toWorldZ(y)), yaw: rotation, body: desk.body };
 }
 
 export class RobotVisits {
@@ -48,9 +73,9 @@ export class RobotVisits {
     return this.#visitors.get(zoneId)?.mesh.position ?? null;
   }
 
-  step(calls: readonly RobotCall[], scene: VisitScene, dt: number): void {
-    for (const { zoneId, visit } of calls) {
-      if (visit && !this.#visitors.has(zoneId)) this.#send(zoneId, visit, scene);
+  step(errands: readonly Errand[], scene: VisitScene, dt: number): void {
+    for (const errand of errands) {
+      if (!this.#visitors.has(errand.zoneId)) this.#send(errand, scene);
     }
     for (const [zoneId, visitor] of this.#visitors) {
       const rig = scene.rigOf(zoneId);
@@ -58,8 +83,8 @@ export class RobotVisits {
         this.#remove(zoneId, visitor);
         continue;
       }
-      const call = calls.find((candidate) => candidate.zoneId === zoneId);
-      this.#move(zoneId, visitor, rig, call, scene, dt);
+      const errand = errands.find((candidate) => candidate.zoneId === zoneId);
+      this.#move(zoneId, visitor, rig, errand, scene, dt);
       visitor.mesh.updateMatrixWorld();
     }
   }
@@ -68,15 +93,16 @@ export class RobotVisits {
     for (const [zoneId, visitor] of this.#visitors) this.#remove(zoneId, visitor);
   }
 
-  #send(zoneId: string, visit: RobotVisit, scene: VisitScene): void {
+  #send({ zoneId, goal, since }: Errand, scene: VisitScene): void {
     const rig = scene.rigOf(zoneId);
     if (!rig?.worker?.isRolledBack || rig.offline || scene.isElsewhere(zoneId)) return;
     const mesh = createDepartingAgentMesh(rig.brand, rig.isMain);
     const standing = readBodyPose(mesh);
-    const goal = findGoal(visit);
     const visitor: Visitor = {
       ...getWalkerLimbs(mesh),
       mesh,
+      standing,
+      chair: null,
       boarding: { phase: "walking" },
       waypoints: [],
       waypointIdx: 0,
@@ -87,7 +113,7 @@ export class RobotVisits {
       goal,
       hasArrived: false,
     };
-    if (scene.now - visit.since > LONG_AGO_MS) {
+    if (scene.now - since > LONG_AGO_MS) {
       mesh.position.set(goal.x, rig.baseY, goal.z);
     } else {
       mirrorDeskWorker(mesh, standing, rig);
@@ -101,20 +127,29 @@ export class RobotVisits {
     rig.root.visible = false;
   }
 
-  #move(zoneId: string, visitor: Visitor, rig: AnimatedAgentRig, call: RobotCall | undefined, scene: VisitScene, dt: number): void {
+  #move(zoneId: string, visitor: Visitor, rig: AnimatedAgentRig, errand: Errand | undefined, scene: VisitScene, dt: number): void {
     const { boarding, mesh } = visitor;
     if (boarding.phase === "standingUp") {
       if (stepDeskHop(visitor, dt)) visitor.boarding = { phase: "walking" };
       return;
     }
     if (boarding.phase === "sittingDown") {
-      if (stepDeskHop(visitor, dt)) {
-        this.#remove(zoneId, visitor);
-        rig.root.visible = true;
+      if (!stepDeskHop(visitor, dt)) return;
+      if (visitor.chair) {
+        visitor.boarding = { phase: "seated" };
+        return;
       }
+      this.#remove(zoneId, visitor);
+      rig.root.visible = true;
       return;
     }
-    const goal = call?.visit ? findGoal(call.visit) : findSpotBesideDesk(rig, visitor.goal);
+    if (boarding.phase === "seated" && visitor.chair) {
+      if (errand?.seat) return;
+      standUp(visitor, visitor.standing, visitor.chair, new THREE.Vector3(visitor.goal.x, rig.baseY, visitor.goal.z));
+      visitor.chair = null;
+      return;
+    }
+    const goal = errand?.goal ?? findSpotBesideDesk(rig, visitor.goal);
     if (Math.hypot(goal.x - visitor.goal.x, goal.z - visitor.goal.z) > SAME_SPOT) {
       visitor.goal = goal;
       visitor.hasArrived = false;
@@ -122,12 +157,14 @@ export class RobotVisits {
       visitor.waypointIdx = 0;
     }
     if (!visitor.hasArrived) visitor.hasArrived = stepWalk(visitor, visitor.waypoints.at(-1) ?? goal, scene.surroundings, dt);
-    else if (call?.visit) this.#face(visitor, scene.personAt(call.personId), dt);
+    else if (errand) this.#face(visitor, errand.facing, dt);
     poseWalk(visitor, scene.floorAt(mesh), dt);
-    if (visitor.hasArrived && !call?.visit) {
-      visitor.gait?.release();
-      takeChair(visitor, rig);
-    }
+    if (!visitor.hasArrived || (errand && !errand.seat)) return;
+    visitor.gait?.release();
+    if (errand?.seat) {
+      visitor.chair = findChair(errand.seat, rig);
+      sitDown(visitor, visitor.chair);
+    } else takeChair(visitor, rig);
   }
 
   #face(visitor: Visitor, person: WalkPoint | null, dt: number): void {

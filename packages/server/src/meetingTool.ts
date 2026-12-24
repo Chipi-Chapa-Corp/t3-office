@@ -31,12 +31,12 @@ export const MEETING_TOOL = {
   },
 };
 
-function describe({ topic, robots, messages }: Meeting) {
+function describe({ topic, robots, messages, isTalking }: Meeting) {
   return {
     topic,
     robots: robots.map(({ name, state }) => ({ name, state })),
     chat: messages.map(({ author, text }) => `${author}: ${text}`),
-    isRoundOver: robots.every(({ state }) => state !== "answering"),
+    isRoundOver: !isTalking,
   };
 }
 

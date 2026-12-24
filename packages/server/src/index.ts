@@ -1688,6 +1688,7 @@ export async function startOfficeServer(
   const meetings = new Meetings({
     layout: () => office.getLayout(),
     furniture: () => hosts.getFurniture(),
+    avatars: () => office.getAvatars(),
     adapterOf: getHost,
     mayWrite: ({ id, name }, { hostId, targetThreadId }) => {
       if (!hostId || !targetThreadId || !hosts.isHostEnabled(hostId)) return false;

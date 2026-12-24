@@ -33,12 +33,14 @@ export class MeetingRoom {
   readonly #onChange: () => void;
   readonly #plan: MeetingPlan;
   readonly #id = randomUUID();
+  readonly #since = Date.now();
   readonly #seats: readonly Seat[];
   readonly #dismissal = new AbortController();
   #messages: Meeting["messages"] = [];
   #minutes: string | null = null;
   #talk: Promise<void> = Promise.resolve();
   #asked = 0;
+  #talks = 0;
 
   constructor(plan: MeetingPlan, threads: MeetingThreads, onChange: () => void) {
     this.#plan = plan;
@@ -50,7 +52,17 @@ export class MeetingRoom {
   get state(): Meeting {
     const { topic, convenerId, tableId } = this.#plan;
     const robots = this.#seats.map(({ robot }) => robot);
-    return { id: this.#id, topic, convenerId, tableId, robots, messages: this.#messages, minutes: this.#minutes };
+    return {
+      id: this.#id,
+      topic,
+      convenerId,
+      tableId,
+      since: this.#since,
+      isTalking: this.#talks > 0,
+      robots,
+      messages: this.#messages,
+      minutes: this.#minutes,
+    };
   }
 
   say(author: string, text: string): Promise<void> {
@@ -86,7 +98,15 @@ export class MeetingRoom {
   }
 
   #continue(isInvited: (seat: Seat) => boolean): Promise<void> {
-    this.#talk = this.#talk.then(() => this.#holdRound(this.#seats.filter((seat) => seat.heard < this.#asked && isInvited(seat))));
+    const isWaitedFor = (seat: Seat) => seat.heard < this.#asked && isInvited(seat);
+    if (!this.#seats.some(isWaitedFor)) return this.#talk;
+    this.#talks += 1;
+    this.#talk = this.#talk
+      .then(() => this.#holdRound(this.#seats.filter(isWaitedFor)))
+      .finally(() => {
+        this.#talks -= 1;
+        this.#onChange();
+      });
     return this.#talk;
   }
 

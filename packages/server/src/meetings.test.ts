@@ -1,9 +1,10 @@
-import type { PlacedFurniture, T3Message, T3ThreadStatus } from "@t3-office/protocol";
+import { type PlacedFurniture, type T3Message, type T3ThreadStatus, buildOfficeNavGrid, isNavPointWalkable } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findPlacesAround } from "./aroundTable.ts";
 import { buildOfficeLayout } from "./layout.ts";
 import { holdMeeting } from "./meetingTool.ts";
-import { Meetings } from "./meetings.ts";
+import { MAX_ROBOTS, Meetings } from "./meetings.ts";
 
 const layout = buildOfficeLayout(
   ["red", "green", "blue"].map((id) => ({
@@ -21,9 +22,29 @@ const layout = buildOfficeLayout(
     subagents: [],
   })),
 );
-const table = { id: "table", kind: "meeting_table", x: 0, y: 0, rotation: 0, lit: true } as PlacedFurniture;
+const { hallwayRect } = layout;
+const table: PlacedFurniture = {
+  id: "table",
+  kind: "meeting_table",
+  x: hallwayRect.x + hallwayRect.w / 2,
+  y: hallwayRect.y + hallwayRect.h / 2,
+  rotation: 0.4,
+  lit: true,
+};
 const ann = { id: "ann", name: "Ann" };
 const bob = { id: "bob", name: "Bob" };
+
+describe("places around a meeting table", () => {
+  it("are the free chairs first, then spots to stand on, with room for everybody", () => {
+    const places = findPlacesAround(layout, [table], table, new Set([1]), [], MAX_ROBOTS);
+    expect(places.map(({ seatSlot }) => seatSlot)).toEqual([0, 2, null, null, null, null]);
+    const grid = buildOfficeNavGrid(layout, [table]);
+    for (const [i, { x, y }] of places.entries()) {
+      expect(isNavPointWalkable(grid, x, y)).toBe(true);
+      for (const other of places.slice(i + 1)) expect(Math.hypot(other.x - x, other.y - y)).toBeGreaterThan(25);
+    }
+  });
+});
 
 describe("meetings at a table", () => {
   let meetings: Meetings;
@@ -57,6 +78,7 @@ describe("meetings at a table", () => {
     meetings = new Meetings({
       layout: () => layout,
       furniture: () => furniture,
+      avatars: () => [],
       adapterOf: () => threads,
       mayWrite: ({ id }, { targetThreadId }) => id === "ann" || !closedToBob.has(targetThreadId!),
       attachNote: (_, threadId, note) => void notes.push(`${threadId}: ${note}`),

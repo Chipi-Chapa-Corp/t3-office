@@ -4,6 +4,7 @@ import { publicAssetUrl } from "./appUrl.ts";
 import { type GroundWorld, sampleGroundHeight } from "./physics/groundHeight.ts";
 import { cloneModel } from "./modelLoader.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
+import { putBellOn } from "./tableBell.ts";
 
 export const ANIMATED_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
   "plant",
@@ -358,6 +359,7 @@ export function createFurnitureMesh(
   let group: THREE.Group;
   if (loaded) {
     group = loaded;
+    if (kind === "meeting_table") putBellOn(group);
   } else {
     group = new THREE.Group();
     group.userData.isFallback = true;

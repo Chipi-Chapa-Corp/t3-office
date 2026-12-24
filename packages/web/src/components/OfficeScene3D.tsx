@@ -29,6 +29,7 @@ import {
   type GraffitiSurface,
   type JanitorState,
   type OfficeLayout,
+  type Meeting,
   type RobotCall,
   type ThingRequest,
   type ThingSignal,
@@ -119,6 +120,8 @@ import {
   poseWalk,
   stepWalk,
 } from "../lib/agentWalk3d.ts";
+import { isAtBell } from "../lib/tableBell.ts";
+import { listErrands } from "../lib/robotErrands.ts";
 import { RobotVisits } from "../lib/robotVisits.ts";
 import {
   BUS,
@@ -347,6 +350,7 @@ export interface OfficeScene3DProps {
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
   readonly onRemoveFurniture: (id: string) => void;
   readonly onInteractFurniture: (furnitureId: string) => void;
+  readonly onRingBell: (tableId: string) => void;
   readonly onOpenFurnitureMenu: (furnitureId: string) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing, elev?: number) => void;
@@ -395,6 +399,7 @@ export interface OfficeScene3DProps {
   readonly vakhter?: VakhterStatus;
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly robotCallsRef: { readonly current: readonly RobotCall[] };
+  readonly meetingsRef: { readonly current: readonly Meeting[] };
   readonly onSelectVakhter?: () => void;
   readonly bubbleAnchorElsRef?: { readonly current: Map<string, HTMLElement> };
 }
@@ -3870,6 +3875,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           propsRef.current.onPickupFurniture?.(target.id);
           return;
         }
+        const pressed = screenToGround(e.clientX, e.clientY);
+        if (pressed && isAtBell(target, { x: toLayoutX(pressed.x), y: toLayoutY(pressed.z) })) {
+          propsRef.current.soundEngine.playShopBell();
+          propsRef.current.onRingBell(target.id);
+          return;
+        }
         if (SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {
           if (
             (target.kind === "meeting_table" || target.kind === "sofa") &&
@@ -3891,6 +3902,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             ) {
               occupied.add(av.seatSlot);
             }
+          }
+          for (const { tableId, robots } of propsRef.current.meetingsRef.current) {
+            for (const { place } of robots) if (tableId === target.id && place && place.seatSlot !== null) occupied.add(place.seatSlot);
           }
           const placement = pickAvailableSeatSlot(target, clickLX, clickLY, occupied);
           if (placement) {
@@ -6494,7 +6508,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       };
 
       robotVisitsRef.current ??= new RobotVisits(scene);
-      robotVisitsRef.current.step(propsRef.current.robotCallsRef.current, {
+      const { robotCallsRef, meetingsRef } = propsRef.current;
+      const personAt = (id: string) => playerRigsRef.current.get(id)?.root.position ?? null;
+      robotVisitsRef.current.step(listErrands(robotCallsRef.current, meetingsRef.current, furniture, personAt), {
         surroundings,
         now: Date.now() + (propsRef.current.serverClockOffsetMs ?? 0),
         rigOf: (zoneId) => world?.agentRigByZoneId.get(zoneId) ?? null,
@@ -6504,7 +6520,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           [...avatarStore.values()].some(({ carriedAgentZoneId }) => carriedAgentZoneId === zoneId),
         findRoute: (from, to) => findWalkRoute(buildOfficeNavGrid(layout, furniture), from, to),
         floorAt: getWalkerFloorY,
-        personAt: (id) => playerRigsRef.current.get(id)?.root.position ?? null,
       }, dt);
       for (const { mesh } of robotVisitsRef.current.walkers) {
         if (isInShadowBounds(mesh.position.x, mesh.position.z)) shadowCasterMoved = true;

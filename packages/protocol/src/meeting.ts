@@ -1,10 +1,14 @@
 import { z } from "zod";
 
+export const MeetingPlaceSchema = z.object({ x: z.number(), y: z.number(), seatSlot: z.number().int().nonnegative().nullable() });
+export type MeetingPlace = z.infer<typeof MeetingPlaceSchema>;
+
 export const MeetingRobotSchema = z.object({
   hostId: z.string(),
   threadId: z.string(),
   zoneId: z.string(),
   name: z.string(),
+  place: MeetingPlaceSchema.nullable(),
   state: z.enum(["listening", "answering", "busy", "failed"]),
 });
 export type MeetingRobot = z.infer<typeof MeetingRobotSchema>;
@@ -23,6 +27,8 @@ export const MeetingSchema = z.object({
   topic: z.string(),
   convenerId: z.string(),
   tableId: z.string(),
+  since: z.number(),
+  isTalking: z.boolean(),
   robots: z.array(MeetingRobotSchema),
   messages: z.array(MeetingMessageSchema),
   minutes: z.string().nullable(),

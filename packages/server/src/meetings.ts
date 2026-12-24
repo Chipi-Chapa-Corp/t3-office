@@ -1,6 +1,7 @@
-import type { Meeting, OfficeLayout, OfficeZone, PlacedFurniture } from "@t3-office/protocol";
+import type { AvatarState, Meeting, OfficeLayout, OfficeZone, PlacedFurniture } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import type { Person } from "./launchPermissions.ts";
+import { findPlacesAround } from "./aroundTable.ts";
 import { MeetingRoom } from "./meetingRoom.ts";
 import { askThread, isThreadBusy } from "./threadTurn.ts";
 
@@ -10,6 +11,7 @@ const INVITE_EVERY_MS = 5_000;
 export interface MeetingsOffice {
   layout(): OfficeLayout;
   furniture(): readonly PlacedFurniture[];
+  avatars(): readonly AvatarState[];
   adapterOf(hostId: string): T3HostAdapter;
   mayWrite(person: Person, zone: OfficeZone): boolean;
   attachNote(hostId: string, threadId: string, note: string): void;
@@ -46,13 +48,23 @@ export class Meetings {
     const taken = zones.find((zone) => [...this.#open.values()].some((meeting) => !meeting.isOver && meeting.zones.some(({ id }) => id === zone.id)));
     if (taken) throw new Error(`${taken.label} is already at another meeting.`);
 
+    const avatars = this.#office.avatars();
+    const takenSlots = new Set(avatars.flatMap(({ sittingOnId, seatSlot }) => (sittingOnId === table.id && seatSlot !== null ? [seatSlot] : [])));
+    const places = findPlacesAround(this.#office.layout(), this.#office.furniture(), table, takenSlots, avatars, zones.length);
+
     const room = new MeetingRoom(
       {
         topic,
         convenerId: convener.id,
         convenerName: convener.name,
         tableId: table.id,
-        robots: zones.map(({ id, hostId, targetThreadId, label }) => ({ hostId: hostId!, threadId: targetThreadId!, zoneId: id, name: label })),
+        robots: zones.map(({ id, hostId, targetThreadId, label }, i) => ({
+          hostId: hostId!,
+          threadId: targetThreadId!,
+          zoneId: id,
+          name: label,
+          place: places[i] ?? null,
+        })),
       },
       {
         isBusy: ({ hostId, threadId }) => isThreadBusy(this.#office.adapterOf(hostId), threadId),

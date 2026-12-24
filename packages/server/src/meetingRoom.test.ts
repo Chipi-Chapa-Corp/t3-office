@@ -20,7 +20,7 @@ describe("a meeting of robots", () => {
         convenerId: "ann",
         convenerName: "Ann",
         tableId: "table",
-        robots: ["Red", "Green", "Blue"].map((name) => ({ hostId: "host", threadId: name, zoneId: name, name })),
+        robots: ["Red", "Green", "Blue"].map((name) => ({ hostId: "host", threadId: name, zoneId: name, name, place: null })),
       },
       {
         isBusy: async ({ name }) => busy.has(name),
