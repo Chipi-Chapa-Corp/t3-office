@@ -1,7 +1,7 @@
 import type { Bench } from "@t3-office/protocol";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { createSkeleton } from "../../people/skeleton.ts";
+import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Figure } from "../../elsewhere/elsewhere.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece, Room, Traveller } from "../venue.ts";
@@ -23,6 +23,7 @@ class Town {
   #enter(id: string) {
     const seen = new Map<string, Piece>(Object.entries(venue.furnish(ROOM).moving));
     const skeleton = createSkeleton("");
+    const bearer = bearerBodyOf(gaitBodyOf(skeleton.root, skeleton), skeleton);
     const deeds: Deed[] = [];
     const bent = new Set<string>();
     const cast = new Map<string, Figure>();
@@ -41,7 +42,7 @@ class Town {
       offer: (deed) => deeds.push(deed),
       bend: (guest, bend) => {
         bent.add(guest.id);
-        bend(skeleton);
+        bend(skeleton, bearer);
       },
       hang: ignore, prepare: ignore,
       cast: (key, figure) => void (figure ? cast.set(key, figure) : cast.delete(key)),

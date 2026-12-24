@@ -1,12 +1,12 @@
 import { Carver } from "../world/carver.ts";
 import type { Skin } from "../world/mesh.ts";
-import { type BodyPlan, type Cabin, CHROME, CREAM, DARK, lacquer, PAINTED, spot } from "../world/vehicles/bodyPlan.ts";
+import { type BodyPlan, type Cabin, CHROME, CREAM, lacquer, PAINTED, spot } from "../world/vehicles/bodyPlan.ts";
 import { Greenhouse } from "../world/vehicles/cabin.ts";
 import { Coachwork } from "../world/vehicles/coachwork.ts";
 import { CRISP } from "../world/vehicles/design.ts";
 import { carveFarWheels, exhaust, headlamps, indicators, mirrors, plate, slats, tailPanels, wipers } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
-import { bench, bucketSeat, carveDial, carveDoor, carveHelm, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL, WALNUT } from "./interior.ts";
+import { bench, bucketSeat, carveDial, carveDoor, carveHelm, column, fascia, footwell, gearLever, pedals, rearMirror, sideWall, type Trim, WALL, WALNUT } from "./interior.ts";
 import { MODELS } from "./models.ts";
 
 const { wheels, handling, doors, helm, dials, places } = MODELS.woody;
@@ -101,7 +101,7 @@ function cockpit(a: Carver, body: Coachwork): void {
   gearLever(a, 0.5, TRIM.floor + 0.1, 0.3);
   pedals(a, helm, 0.72, TRIM.floor);
   column(a, helm, [0.8, 0.78]);
-  a.box([0.2, 0.02, 0.06], spot(0.52, 0, 1.62), DARK.color, 0.012);
+  rearMirror(a, spot(0.52, 0, 1.62), [0.2, 0.06]);
 }
 
 function dress(body: Coachwork, a: Carver): void {

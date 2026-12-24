@@ -5,7 +5,7 @@ import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../people/skeleton.ts"
 import { ThingBearers } from "./bearers.ts";
 import { KINDS } from "./catalog.ts";
 import type { Hold, ThingSpec } from "./thing.ts";
-import { EMPTY_SKY } from "./testing/standWith.ts";
+import { EMPTY_SKY, IN_THE_OPEN } from "./testing/standWith.ts";
 import { ThingStore } from "./thingStore.ts";
 
 const DT = 1 / 30;
@@ -37,7 +37,7 @@ function standHolding(kind: string, isUsed: boolean) {
       root.position.x += Math.sin(YAW) * pace * DT;
       root.position.z += Math.cos(YAW) * pace * DT;
       root.updateMatrixWorld(true);
-      bearers.pose("me", { body, distance: pace * DT, yaw: YAW, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: false });
+      bearers.pose("me", { body, distance: pace * DT, yaw: YAW, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: false, around: IN_THE_OPEN });
     }
     root.updateMatrixWorld(true);
     return bearers.carriageOf("me", id)!;
@@ -149,7 +149,7 @@ it("a self-portrait shows the face and the hat of whoever takes it, and not the 
   const standAt = (away: number) => {
     friend.root.position.set(root.position.x + Math.sin(YAW) * away, root.position.y, root.position.z + Math.cos(YAW) * away);
     friend.root.updateMatrixWorld(true);
-    const still = { distance: 0, yaw: YAW, slope: 0, isAloft: false, dt: DT, isGesturing: false };
+    const still = { distance: 0, yaw: YAW, slope: 0, isAloft: false, dt: DT, isGesturing: false, around: IN_THE_OPEN };
     bearers.pose("me", { ...still, body, view: new THREE.Matrix4() });
     bearers.pose("friend", { ...still, body: friend.body, view: null });
   };

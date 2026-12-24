@@ -12,7 +12,7 @@ A place that is not in the town: a chapter below the churchyard, the counter of 
 
 **People.** `guests` are those in your copy. `cast` shows a figure that looks like one of them, anywhere, at any size; without a `bend` it does what that person does. `upstairs` are the people in the town, in the town's metres. `overhead` is where people and robots stand in the office above, in metres, positions only. `become` moves you to another copy of the same place between two frames.
 
-**Standing.** `floors` may pass above and below each other, a coil is a row of slopes. `gates` are walls that `bar` opens and shuts. `footings` are floors that `lay` moves or takes away. `pieces` are solid by their own shape, `moving` are not. `borrowed` are models of the office kit.
+**Standing.** `floors` may pass above and below each other, a coil is a row of slopes. `gates` are walls that `bar` opens and shuts. `footings` are floors that `lay` moves or takes away. `pieces` are solid by their own shape, `moving` are not. `borrowed` are solid too, and are models of the venue that `lender` names, or of the office kit where `lender` is null: nobody downloads the same model twice.
 
 **Ways on and out.** `go` leads to another place, `leave` back to the exact spot where you entered; a key does the same at any time and no place can stop it. `wake` puts only you back at an arrival, `rest` remembers one for your next visit.
 

@@ -41,21 +41,34 @@ const theCounter = (put: typeof big, paint: number): Piece[] => [
   ...INGREDIENTS.map(({ color }, jar) => put("counter_jar", onCounter(jarAngle(jar)), { turn: jarAngle(jar), tint: color })),
 ];
 
-export function pieces(paint: number): Piece[] {
+export function borrowed(paint: number): Piece[] {
   return [
     ...theCounter(big, paint).filter(({ asset }) => asset !== "glass_coil"),
     ...theCounter(small, paint),
     small("still_kettle", [0, KETTLE.up, RING.out]),
     small("marble_mortar", MORTAR_AT),
+    ...INGREDIENTS.flatMap((_, jar) => [0, Math.PI].map((turn) => big(`jar_label_${jar}`, onCounter(jarAngle(jar)), { turn: jarAngle(jar) + turn }))),
     ...INGREDIENTS.map((_, jar) => small(`jar_label_${jar}`, onCounter(jarAngle(jar)), { turn: jarAngle(jar) })),
     small("flask_liquid", raised(FLASK_AT, FLASK.foot), { tint: MIDNIGHT }),
+    big("phial_wall", [0, 0, BACK + WALL.out], { tint: paint }),
+    ...MIXTURES.map((mixture, i) => big("phial", [((i % WALL.columns) - (WALL.columns - 1) / 2) * WALL.pitch, WALL.up + (WALL.rows - 1 - Math.floor(i / WALL.columns)) * WALL.pitch, BACK + WALL.out], { tint: colorOf(mixture) })),
+    ...[-1, 1].map((end) => big("drawer_chest", [end * 0.65, 0, BACK + 0.22], { tint: paint })),
+    ...[-1, 1].flatMap((end) => shelfOf([end * (WALL.w / 2 + 0.1 + SHELF_STEP / 2), 0, BACK + SHELF.d / 2], 0, end + 1)),
+    ...[-1, 1].flatMap((end) => [0, 1, 2].flatMap((i) => shelfOf([end * (ASIDE - 0.02), 0, BACK + 1.1 + i * SHELF_STEP], (-end * Math.PI) / 2, i * 2 + end + 1))),
+    ...GLOBES.map(({ tint }, i) => big("show_globe", [1.7 + (i - 1) * 0.42, i === 1 ? 0.8 : 0.64, WINDOW], { tint })),
+    ...LAMPS.map((at) => big("globe_lamp", at)),
+  ];
+}
+
+export function pieces(): Piece[] {
+  return [
     { asset: "matchbox_bed", ...inHome(1.35, 3.15, 1.35) },
     { asset: "spool_table", ...inHome(2.8, 3.3, 2.8) },
     { asset: "coat_pin", ...inHome(-1.1, 3.5, -1.1), tint: 0xe9e4d6 },
   ];
 }
 
-export function backdrop(paint: number): Piece[] {
+export function backdrop(): Piece[] {
   return [
     big("night_shop", [0, 0, RING.out]),
     big("glass_coil", [0, 0, RING.out]),
@@ -66,17 +79,9 @@ export function backdrop(paint: number): Piece[] {
     lay("match_ramp", [RAMP_WAY[1], RAMP_WAY[2]], RAMP_TURN, pitchOf([RAMP_WAY[1], RAMP_WAY[2]])),
     lay("clamp", LANDING, LANDING_TURN, 0),
     ...CANDLES.map((at): Piece => ({ asset: "candle_end", at })),
-    ...INGREDIENTS.flatMap((_, jar) => [0, Math.PI].map((turn) => big(`jar_label_${jar}`, onCounter(jarAngle(jar)), { turn: jarAngle(jar) + turn }))),
     { asset: "chalk_back", at: [0, 0, 18.9] },
     { asset: "chalk_still", at: [CRICKET_HOME[0] * 0.86, 0, CRICKET_HOME[2] * 0.86], turn: Math.atan2(-CRICKET_HOME[0], -CRICKET_HOME[2]) + Math.PI },
     { asset: "chalk_round", at: [RAMP_WAY[0][0] + 3.2, 0, RAMP_WAY[0][2] - 2.2], turn: MORTAR.angle },
-    big("phial_wall", [0, 0, BACK + WALL.out], { tint: paint }),
-    ...MIXTURES.map((mixture, i) => big("phial", [((i % WALL.columns) - (WALL.columns - 1) / 2) * WALL.pitch, WALL.up + (WALL.rows - 1 - Math.floor(i / WALL.columns)) * WALL.pitch, BACK + WALL.out], { tint: colorOf(mixture) })),
-    ...[-1, 1].map((end) => big("drawer_chest", [end * 0.65, 0, BACK + 0.22], { tint: paint })),
-    ...[-1, 1].flatMap((end) => shelfOf([end * (WALL.w / 2 + 0.1 + SHELF_STEP / 2), 0, BACK + SHELF.d / 2], 0, end + 1)),
-    ...[-1, 1].flatMap((end) => [0, 1, 2].flatMap((i) => shelfOf([end * (ASIDE - 0.02), 0, BACK + 1.1 + i * SHELF_STEP], (-end * Math.PI) / 2, i * 2 + end + 1))),
-    ...GLOBES.map(({ tint }, i) => big("show_globe", [1.7 + (i - 1) * 0.42, i === 1 ? 0.8 : 0.64, WINDOW], { tint })),
-    ...LAMPS.map((at) => big("globe_lamp", at)),
   ];
 }
 

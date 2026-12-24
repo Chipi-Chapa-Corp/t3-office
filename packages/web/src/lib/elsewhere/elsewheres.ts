@@ -4,7 +4,8 @@ import type { BenchStore } from "../benchStore.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
-import type { Opened, Package } from "../venues/venuePackage.ts";
+import type { Venue } from "../venues/venue.ts";
+import { type Opened, orderVenue, type Package } from "../venues/venuePackage.ts";
 import { orderKit } from "../world/kit.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import { WORLD_SOLIDS } from "../world/solids.generated.ts";
@@ -14,7 +15,7 @@ import { TEMPO } from "../underneath/motif.ts";
 import { BLINDFOLD, blendAir, type Gloom } from "./air.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
 import type { Arrival, Companion, Elsewhere, Upstairs } from "./elsewhere.ts";
-import { LivingElsewhere, STANCE } from "./livingElsewhere.ts";
+import { type Lent, LivingElsewhere, STANCE } from "./livingElsewhere.ts";
 import { Quiet } from "./quiet.ts";
 import { orderPlace } from "./placePackage.ts";
 
@@ -66,6 +67,7 @@ export class Elsewheres {
   readonly #benches: BenchStore;
   readonly #traveller: Traveller;
   readonly #packages = new Map<string, Package<Elsewhere>>();
+  readonly #lenders = new Map<string, Package<Venue>>();
   readonly #seenAt = new Map<string, Vec>();
   readonly #quiet = new Quiet();
   #kit: Kit | null = null;
@@ -120,7 +122,7 @@ export class Elsewheres {
   step(frame: Journeying): void {
     const { dt, clock, hour, day, visitors, selfId, overhead, sounds, crowd } = frame;
     this.#quiet.keep(this.isAway);
-    for (const delivery of this.#packages.values()) if (delivery.unpack()) break;
+    for (const delivery of [...this.#lenders.values(), ...this.#packages.values()]) if (delivery.unpack()) break;
     const isArrived = this.#raised?.place === this.#store.where?.place && (this.#store.brief === null || this.#raised?.brief === this.#store.brief);
     const isBlind = this.#journey !== null || !isArrived;
     this.#darkness = THREE.MathUtils.clamp(this.#darkness + (isBlind ? dt : -dt) / BLINK, 0, 1);
@@ -141,7 +143,11 @@ export class Elsewheres {
   dispose(): void {
     this.#quiet.keep(false);
     this.#raze();
-    for (const delivery of this.#packages.values()) delivery.dispose();
+    for (const deliveries of [this.#packages, this.#lenders]) {
+      for (const delivery of deliveries.values()) delivery.dispose();
+      deliveries.clear();
+    }
+    this.#kit = null;
   }
 
   #travel({ to, arrival }: Journey): void {
@@ -154,6 +160,7 @@ export class Elsewheres {
     }
     const opened = this.#packages.get(to.place)!.opened;
     if (!opened) return this.prepare(to.place);
+    if (!this.#lentTo(opened)) return;
     this.#journey = null;
     this.#arrival = arrival;
     this.#raze();
@@ -166,9 +173,10 @@ export class Elsewheres {
     if (!where) return;
     this.prepare(where.place);
     const opened: Opened<Elsewhere> | null = this.#packages.get(where.place)!.opened;
-    if (!opened || !this.#kit || brief === null) return;
+    const lent = opened && this.#lentTo(opened);
+    if (!opened || !lent || brief === null) return;
     const floorAt = ({ x, y, z }: THREE.Vector3) => living.floorAt(living.toLocal(x, y, z));
-    const living: LivingElsewhere = new LivingElsewhere(opened, { kit: this.#kit, solids: WORLD_SOLIDS }, this.#store, this.#benches, {
+    const living: LivingElsewhere = new LivingElsewhere(opened, lent, this.#store, this.#benches, {
       shift: (by) => void this.#traveller.shift(by, floorAt),
       become: (copy, by) => {
         this.#store.enter({ type: "enter_elsewhere", place: where.place, copy, brief: opened.plan.brief({ ...this.#traveller.upstairs, door: this.#door }), at: this.#traveller.shift(by, floorAt) });
@@ -183,6 +191,13 @@ export class Elsewheres {
     for (const next of opened.plan.next) this.prepare(next);
     if (this.#arrival !== null) this.#put(living, living.arrival(this.#arrival));
     this.#arrival = null;
+  }
+
+  #lentTo({ plan: { lender } }: Opened<Elsewhere>): Lent | null {
+    if (lender === null) return this.#kit && { kit: this.#kit, solids: WORLD_SOLIDS };
+    const known = this.#lenders.get(lender);
+    if (!known || known.isWorthRetrying) this.#lenders.set(lender, orderVenue(lender));
+    return known?.opened ?? null;
   }
 
   #put(living: LivingElsewhere, { at: [across, up, out], turn }: Arrival): void {

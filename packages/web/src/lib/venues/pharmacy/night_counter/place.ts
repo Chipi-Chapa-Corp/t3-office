@@ -7,7 +7,7 @@ import { MIDNIGHT } from "../secret.ts";
 import { blowBubble, blowFlask } from "../glassware.ts";
 import { FLASK } from "../sizes.ts";
 import { chirp, fallAsleep, firstEver, pourPowder } from "../sounds.ts";
-import { backdrop, CANDLE_TOP, CANDLES, LAMP_GLOW, pieces, SMALL_FLASK, WALLS } from "./furnishing.ts";
+import { backdrop, borrowed, CANDLE_TOP, CANDLES, LAMP_GLOW, pieces, SMALL_FLASK, WALLS } from "./furnishing.ts";
 import { big, GROWN, grown, stand } from "./growth.ts";
 import { VOICES } from "./score.ts";
 import { BOWL, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET, CRICKET_HOME, FLOORS, HOME, intoHome, isHome, MIRROR, MORTAR_FOOT, START, THIMBLE, throughTheWindow } from "./sizes.ts";
@@ -56,7 +56,7 @@ const away = ([ax, , az]: Vec, [bx, , bz]: Vec): number => Math.hypot(ax - bx, a
 
 const flaskFoot = raised(FLASK_AT, FLASK.foot);
 const moving: Readonly<Record<string, Piece>> = {
-  ...Object.fromEntries(backdrop(PAINT).map((piece, i) => [`still${i}`, piece])),
+  ...Object.fromEntries(backdrop().map((piece, i) => [`still${i}`, piece])),
   liquid: big("flask_liquid", flaskFoot, { tint: MIDNIGHT }),
   pestle: big("stone_pestle", raised(MORTAR_AT, 0.12)),
   embers: { asset: "ember_bed", at: raised(MORTAR_FOOT, BOWL.floor - 0.03), tint: EMBER.cold },
@@ -256,6 +256,7 @@ class NightCounter {
 }
 
 export default {
+  lender: "pharmacy",
   next: [],
   brief: ({ door }) => (door ? [door.x, door.y, door.z, door.rotY].map((value) => value.toFixed(3)).join(" ") : ""),
   furnish: () => ({
@@ -269,8 +270,8 @@ export default {
     walls: WALLS,
     gates: {},
     footings: { bubble: BUBBLE_FLOOR },
-    pieces: pieces(PAINT),
-    borrowed: [],
+    pieces: pieces(),
+    borrowed: borrowed(PAINT),
     moving,
     panes: [],
     seats: {},

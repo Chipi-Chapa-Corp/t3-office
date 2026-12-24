@@ -120,6 +120,7 @@ export interface Now extends Omit<Moment, "guests" | "passers" | "away"> {
 }
 
 export interface Elsewhere<N extends Names = Names> {
+  readonly lender: string | null;
   readonly next: readonly string[];
   brief(upstairs: Upstairs): string;
   furnish(brief: string): Setting<N>;

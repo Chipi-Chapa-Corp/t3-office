@@ -56,6 +56,7 @@ export class Package<Plan> {
 
   dispose(): void {
     this.#opened?.kit.geometry.dispose();
+    [this.#delivered, this.#opened] = [null, null];
   }
 }
 

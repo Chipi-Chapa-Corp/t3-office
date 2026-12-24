@@ -23,6 +23,7 @@ import {
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChronicleOpenedSchema, DeedToldSchema, ElsewhereSchema, EnterElsewhereSchema, LeaveElsewhereSchema, RestartElsewhereSchema, TellDeedSchema } from "./elsewhere.ts";
 import { FacingSchema } from "./facing.ts";
+import { StreetReportSchema } from "./streets.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import {
   AddBoardFileSchema,
@@ -786,6 +787,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     perch: PerchSchema.nullable().optional(),
     floor: z.number().int().nonnegative().optional(),
   }),
+  z.object({ type: z.literal("street_report"), report: StreetReportSchema }),
   z.object({
     type: z.literal("smoke_state"),
     inhaling: z.boolean(),
@@ -1028,7 +1030,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
-export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal | DriveThing)["type"] | "clear_graffiti" | "interact_furniture" }>;
+export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal | DriveThing)["type"] | "clear_graffiti" | "interact_furniture" | "work_bench" }>;
 
 export const MinigameEventMessageSchema = z.object({
   type: z.literal("minigame_event"),
@@ -1060,6 +1062,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   BenchUpdatedSchema,
   ChronicleOpenedSchema,
   DeedToldSchema,
+  z.object({ type: z.literal("street_asked") }),
+  z.object({ type: z.literal("street_reported"), report: StreetReportSchema }),
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,

@@ -12,6 +12,7 @@ import { openParcel } from "../../../world/parcel.ts";
 import type { Vec } from "../../../world/sculptor.ts";
 import { collidePieces } from "../../livingVenue.ts";
 import type { Deed, Piece, VenuePack } from "../../venue.ts";
+import { MODELS as LENT } from "../models.ts";
 import { onCounter, RING } from "../sizes.ts";
 import { grown, shrunk } from "./growth.ts";
 import { MODELS } from "./models.ts";
@@ -23,7 +24,8 @@ const EVERYWHERE = { x0: -400, x1: 400, z0: -400, z1: 400 };
 const PACE = 0.06;
 const setting: Setting = place.furnish();
 const { solids } = openParcel<VenuePack>(bakeVenue(MODELS));
-const field = new ColliderField([...setting.walls.map(collideBlock), ...collidePieces(STANCE, setting.pieces, solids)]);
+const { solids: lentSolids } = openParcel<VenuePack>(bakeVenue(LENT));
+const field = new ColliderField([...setting.walls.map(collideBlock), ...collidePieces(STANCE, setting.pieces, solids), ...collidePieces(STANCE, setting.borrowed, lentSolids)]);
 const floors = new Floors([], () => 0);
 floors.stand({ ...STANCE, pits: [EVERYWHERE], pieces: [...setting.floors, BUBBLE_FLOOR] });
 
@@ -47,6 +49,14 @@ const missedBy = (at: Foothold, [across, up, out]: Vec, clock = 0): number => Ma
 const onRing = (from: number, to: number, reach: number): Vec[] => Array.from({ length: 40 }, (_, i) => {
   const angle = from + ((to - from) * (i + 1)) / 40;
   return [Math.sin(angle) * reach, 0, Math.cos(angle) * reach];
+});
+
+describe("the furniture", () => {
+  it("is carved once: what the pharmacy already has is borrowed from it", () => {
+    const missing = (pieces: readonly Piece[], models: object) => pieces.map(({ asset }) => asset).filter((asset) => !(asset in models));
+    expect(missing([...setting.pieces, ...Object.values(setting.moving)], MODELS)).toEqual([]);
+    expect(missing(setting.borrowed, LENT)).toEqual([]);
+  });
 });
 
 describe("the way up", () => {
@@ -94,7 +104,7 @@ describe("the face in the window", () => {
 
 describe("the whole night", () => {
   it("is played on foot from the first step to the drink that leads home", () => {
-    const night = new Rehearsal(place, "7", "", solids);
+    const night = new Rehearsal(place, "7", "", solids, lentSolids);
     const go = (across: number, out: number) => {
       if (!night.walk(across, out)) throw new Error(`Stuck at ${night.at.map((part) => part.toFixed(2)).join(", ")} on the way to ${across.toFixed(2)}, ${out.toFixed(2)}`);
     };
