@@ -2,7 +2,6 @@ import { type CatMood, encodeLook } from "@t3-office/protocol";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveCat } from "../../../bake/bakeCat.ts";
-import { JOINTS } from "../cat/anatomy.ts";
 import { poseInArms } from "../cat/inArms.ts";
 import { POSES } from "../cat/poses.ts";
 import { type Pose, bendCat, createBones } from "../cat/rig.ts";
@@ -19,6 +18,7 @@ const FRAME = 1 / 30;
 const PRESSED = { least: 0.004, most: 0.056 } as const;
 const FARTHEST = 0.015;
 const ELBOW = 0.01;
+const TOES = 0.03;
 
 let cat: PackedFigure;
 beforeAll(async () => {
@@ -67,7 +67,7 @@ describe("carrying the cat", () => {
     const bones = createBones();
     bendCat(bones, POSES.held);
     for (const bone of ["leftPaw", "rightPaw", "rightToes"] as const) {
-      const toes = new THREE.Vector3(0, -JOINTS[bone][1], 0).applyMatrix4(bones[bone]).applyMatrix4(cradling.place);
+      const toes = new THREE.Vector3(0, 0, TOES).applyMatrix4(bones[bone]).applyMatrix4(cradling.place);
       const arm = new THREE.Line3(elbow, wrist).closestPointToPoint(toes, true, new THREE.Vector3());
       expect(toes.z).toBeGreaterThan(arm.z);
       expect(toes.y).toBeLessThan(arm.y);
