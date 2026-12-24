@@ -71,32 +71,34 @@ ${LAMP_VOLUME_GLSL}
 `;
 
 const LIGHTING = `
-mat3 viewToWorld = transpose( mat3( viewMatrix ) );
-vec3 facing = viewToWorld * normal;
-vec3 toEye = normalize( vViewPosition );
-vec3 sunward = directionalLights[ 0 ].direction;
-vec3 sun = directionalLights[ 0 ].color * getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ], vDirectionalShadowCoord[ 0 ] );
-vec3 rim = directionalLights[ 1 ].color;
-Lamplight lamplight = lamplightAt( cameraPosition - viewToWorld * vViewPosition, facing, grainOf( gl_FragCoord.yx ) );
-float sunSlope = FACING_LIGHT( dot( normal, sunward ), sunward );
-float rimSlope = saturate( dot( normal, directionalLights[ 1 ].direction ) );
-float lampSlope = saturate( dot( facing, lamplight.towards ) + 0.25 * ( 1.0 - length( lamplight.towards ) ) );
-styleLit += sunSlope * luminance( sun ) + rimSlope * luminance( rim ) + lampSlope * luminance( lamplight.color );
-vec3 matt = diffuseColor.rgb * ( 0.96 - 0.96 * metalnessFactor );
-ReflectedLight reflectedLight;
-reflectedLight.indirectDiffuse = matt * ( skyLight( facing ) + RECIPROCAL_PI * mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, 0.5 * facing.y + 0.5 ) );
-reflectedLight.directDiffuse = RECIPROCAL_PI * matt * ( sun * inBands( sunSlope ) + rim * inBands( rimSlope ) + lamplight.color * inBands( lampSlope ) );
-float polish = 1.0 - roughnessFactor;
-float sharpness = 1.0 / pow4( max( roughnessFactor, 0.2 ) );
-vec3 mirrored = reflect( - toEye, normal );
-vec3 mirroredWorld = viewToWorld * mirrored;
-vec3 gloss = mix( vec3( 0.04 ), diffuseColor.rgb, metalnessFactor );
-gloss += ( 1.0 - gloss ) * polish * polish * pow4( 1.0 - saturate( dot( normal, toEye ) ) );
-vec3 mirroredLight = skyLight( mirroredWorld )
-  + sun * saturate( sunSlope * 4.0 ) * glintFrom( sunward, mirrored, sharpness )
-  + lamplight.color * saturate( lampSlope * 4.0 ) * glintFrom( lamplight.towards, mirroredWorld, sharpness );
-#include <aomap_fragment>
-vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + GLOSS_SHARE * gloss * mirroredLight + totalEmissiveRadiance;
+ReflectedLight lightUp( vec3 color, vec3 normal, float roughness, float metalness ) {
+  mat3 viewToWorld = transpose( mat3( viewMatrix ) );
+  vec3 facing = viewToWorld * normal;
+  vec3 toEye = normalize( vViewPosition );
+  vec3 sunward = directionalLights[ 0 ].direction;
+  vec3 sun = directionalLights[ 0 ].color * getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ], vDirectionalShadowCoord[ 0 ] );
+  vec3 rim = directionalLights[ 1 ].color;
+  Lamplight lamplight = lamplightAt( cameraPosition - viewToWorld * vViewPosition, facing, grainOf( gl_FragCoord.yx ) );
+  float sunSlope = FACING_LIGHT( dot( normal, sunward ), sunward );
+  float rimSlope = saturate( dot( normal, directionalLights[ 1 ].direction ) );
+  float lampSlope = saturate( dot( facing, lamplight.towards ) + 0.25 * ( 1.0 - length( lamplight.towards ) ) );
+  styleLit += sunSlope * luminance( sun ) + rimSlope * luminance( rim ) + lampSlope * luminance( lamplight.color );
+  vec3 matt = color * ( 0.96 - 0.96 * metalness );
+  ReflectedLight reflectedLight;
+  reflectedLight.indirectDiffuse = matt * ( skyLight( facing ) + RECIPROCAL_PI * mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, 0.5 * facing.y + 0.5 ) );
+  reflectedLight.directDiffuse = RECIPROCAL_PI * matt * ( sun * inBands( sunSlope ) + rim * inBands( rimSlope ) + lamplight.color * inBands( lampSlope ) );
+  float polish = 1.0 - roughness;
+  float sharpness = 1.0 / pow4( max( roughness, 0.2 ) );
+  vec3 mirrored = reflect( - toEye, normal );
+  vec3 mirroredWorld = viewToWorld * mirrored;
+  vec3 gloss = mix( vec3( 0.04 ), color, metalness );
+  gloss += ( 1.0 - gloss ) * polish * polish * pow4( 1.0 - saturate( dot( normal, toEye ) ) );
+  vec3 mirroredLight = skyLight( mirroredWorld )
+    + sun * saturate( sunSlope * 4.0 ) * glintFrom( sunward, mirrored, sharpness )
+    + lamplight.color * saturate( lampSlope * 4.0 ) * glintFrom( lamplight.towards, mirroredWorld, sharpness );
+  reflectedLight.directSpecular = GLOSS_SHARE * gloss * mirroredLight;
+  return reflectedLight;
+}
 `;
 
 export const PAINTED_FRAGMENT = `
@@ -121,6 +123,7 @@ ${LIGHT}
 #include <normalmap_pars_fragment>
 #include <roughnessmap_pars_fragment>
 #include <metalnessmap_pars_fragment>
+${LIGHTING}
 void main() {
   vec4 diffuseColor = vec4( diffuse, opacity );
   vec3 totalEmissiveRadiance = emissive;
@@ -133,7 +136,9 @@ void main() {
   #include <normal_fragment_begin>
   #include <normal_fragment_maps>
   #include <emissivemap_fragment>
-  ${LIGHTING}
+  ReflectedLight reflectedLight = lightUp( diffuseColor.rgb, normal, roughnessFactor, metalnessFactor );
+  #include <aomap_fragment>
+  vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + totalEmissiveRadiance;
   #include <opaque_fragment>
   #ifdef OPAQUE
   gl_FragColor.a = saturate( styleLit * 0.42 );
