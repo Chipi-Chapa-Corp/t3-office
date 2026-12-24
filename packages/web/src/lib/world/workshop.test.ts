@@ -19,7 +19,7 @@ import { coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { FLORA_RECIPES } from "./flora.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
 import { PARK_PROPS } from "./parkProps.ts";
-import { SHOP_PROPS } from "./shopProps.ts";
+import { FACADE_PROPS, SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
 
@@ -128,7 +128,7 @@ describe("models made by code", () => {
   });
 
   it("each have a name of their own, so none replaces another", () => {
-    const names = [OFFICE_PROPS, CITY_PROPS, PARK_PROPS, BIRD_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings(), carvePigeon()].flatMap((recipes) => Object.keys(recipes));
+    const names = [OFFICE_PROPS, CITY_PROPS, PARK_PROPS, BIRD_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, FACADE_PROPS, SHOP_PROPS, carveThings(), carvePigeon()].flatMap((recipes) => Object.keys(recipes));
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 

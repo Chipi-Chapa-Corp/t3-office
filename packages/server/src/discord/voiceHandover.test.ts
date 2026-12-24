@@ -6,7 +6,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, it, type TestContext } from "vitest";
 import { GUILD_ID, startFakeDiscord, type FakeDiscord } from "./fakeDiscord.ts";
 
 const serverDir = fileURLToPath(new URL("../..", import.meta.url));
@@ -18,7 +18,6 @@ const redirectDiscord = (api: string) =>
   )}`;
 
 let compiled: string;
-const cleanups: (() => unknown)[] = [];
 
 beforeAll(() => {
   compiled = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-compiled-"));
@@ -30,10 +29,6 @@ beforeAll(() => {
 
 afterAll(() => fs.rmSync(compiled, { recursive: true, force: true }));
 
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
 async function freePort(): Promise<number> {
   const probe = net.createServer();
   await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -42,7 +37,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-async function deployOffice(discord: FakeDiscord) {
+async function deployOffice(discord: FakeDiscord, { expect, onTestFinished }: TestContext) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-call-"));
   const port = await freePort();
   const addRelease = (name: string, changedFile?: string) => {
@@ -99,7 +94,7 @@ async function deployOffice(discord: FakeDiscord) {
     isStopping = true;
     await Promise.all([app.stop(), voice.stop()]);
   };
-  cleanups.push(async () => {
+  onTestFinished(async () => {
     await stop();
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -125,11 +120,12 @@ async function deployOffice(discord: FakeDiscord) {
   };
 }
 
-describe("deploying the server during a voice call", { timeout: 60_000 }, () => {
-  it("keeps the same voice connection through server versions and replaces the voice line only after the call", async () => {
+describe.concurrent("deploying the server during a voice call", { timeout: 60_000 }, () => {
+  it("keeps the same voice connection through server versions and replaces the voice line only after the call", async (context) => {
+    const { expect } = context;
     const discord = await startFakeDiscord(true);
-    cleanups.push(() => discord.close());
-    const office = await deployOffice(discord);
+    context.onTestFinished(() => discord.close());
+    const office = await deployOffice(discord, context);
     await expect.poll(office.joinedCalls, { timeout: 15_000 }).toBe(1);
     const callStart = ["bot joined", "voice connected"];
     expect(discord.callEvents).toEqual(callStart);
@@ -148,10 +144,11 @@ describe("deploying the server during a voice call", { timeout: 60_000 }, () => 
     await expect.poll(office.voiceLineRelease, { timeout: 5_000 }).toBe("v3");
   });
 
-  it("keeps the same voice connection when the whole container is replaced", async () => {
+  it("keeps the same voice connection when the whole container is replaced", async (context) => {
+    const { expect } = context;
     const discord = await startFakeDiscord(true);
-    cleanups.push(() => discord.close());
-    const office = await deployOffice(discord);
+    context.onTestFinished(() => discord.close());
+    const office = await deployOffice(discord, context);
     await expect.poll(office.joinedCalls, { timeout: 15_000 }).toBe(1);
 
     const packetsBefore = discord.voicePackets();
@@ -161,10 +158,11 @@ describe("deploying the server during a voice call", { timeout: 60_000 }, () => 
     expect(discord.callEvents).toEqual(["bot joined", "voice connected"]);
   });
 
-  it("leaves the call when the office stops", async () => {
+  it("leaves the call when the office stops", async (context) => {
+    const { expect } = context;
     const discord = await startFakeDiscord(true);
-    cleanups.push(() => discord.close());
-    const office = await deployOffice(discord);
+    context.onTestFinished(() => discord.close());
+    const office = await deployOffice(discord, context);
     await expect.poll(office.joinedCalls, { timeout: 15_000 }).toBe(1);
     await office.stop();
     await expect.poll(() => discord.callEvents, { timeout: 5_000 }).toContain("bot left");
