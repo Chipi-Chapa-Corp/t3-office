@@ -68,21 +68,16 @@ it("somebody talking in the call is seen talking by those who share the call, an
   const call = new FakeVoiceCall();
   discord.call = call;
   const office = await startOfficeServer({ port: 0, discordBotToken: "test" });
-  const enter = async (externalUserId: string) => {
-    const socket = await TestSocket.connect(office.port);
-    socket.send({ type: "join", name: externalUserId, externalUserId });
-    return { socket, id: (await socket.waitFor("welcome")).selfId };
-  };
+  const enter = (externalUserId: string) => TestSocket.join(office.port, externalUserId, { externalUserId });
   const [ann, bob, outsider] = [await enter("discord:1"), await enter("discord:2"), await enter("discord:3")];
   const isOverheard = outsider.socket.waitFor("voice_levels", undefined, 1_500).then(() => true, () => false);
 
   await call.talk("1", tone(0.4, 600 * 48 * 2));
   const heard = await bob.socket.waitFor("voice_levels");
-  expect(heard.levels).toEqual({ [ann.id]: expect.any(Number) });
-  expect(heard.levels[ann.id]).toBeGreaterThan(0.3);
+  expect(heard.levels).toEqual({ [ann.welcome.selfId]: expect.any(Number) });
+  expect(heard.levels[ann.welcome.selfId]).toBeGreaterThan(0.3);
   await bob.socket.waitFor("voice_levels", ({ levels }) => Object.keys(levels).length === 0);
   expect(await isOverheard).toBe(false);
 
-  for (const { socket } of [ann, bob, outsider]) socket.close();
   await office.close();
 });

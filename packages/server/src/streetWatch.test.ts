@@ -72,12 +72,7 @@ describe("one page tells the others where the late cars are", () => {
 
 it("passes the late cars of the first page on to a page that comes later, over the wire", async () => {
   const server = await startOfficeServer({ port: 0 });
-  const enter = async (name: string) => {
-    const socket = await TestSocket.connect(server.port);
-    socket.send({ type: "join", name });
-    await socket.waitFor("welcome");
-    return socket;
-  };
+  const enter = async (name: string) => (await TestSocket.join(server.port, name)).socket;
   const [ann, bob] = [await enter("Ann"), await enter("Bob")];
   await ann.waitFor("street_asked");
   const report: StreetReport = { town: 7, time: Date.now() / 1000, late: [{ vehicle: 3, trip: 12, setOff: 100.5, at: 48.25, speed: 0, called: 0, stood: 0, granted: 1 }] };
@@ -85,6 +80,5 @@ it("passes the late cars of the first page on to a page that comes later, over t
   expect(await bob.waitFor("street_reported")).toEqual({ type: "street_reported", report });
   const eve = await enter("Eve");
   expect(await eve.waitFor("street_reported")).toEqual({ type: "street_reported", report });
-  for (const page of [ann, bob, eve]) page.close();
   await server.close();
 });

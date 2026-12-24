@@ -3,21 +3,16 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import WebSocket from "ws";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DirectT3Transport } from "@t3-office/t3-bridge";
 import { buildSessionCookieHeader, extractSessionTokenFromRequest } from "./discord/auth.ts";
 import { HostStore } from "./hostStore.ts";
 import { startOfficeServer, type RunningOfficeServer } from "./index.ts";
 
 const nativeFetch = globalThis.fetch;
-const cleanups: Array<() => Promise<void> | void> = [];
 
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllGlobals();
-  while (cleanups.length > 0) {
-    const fn = cleanups.pop()!;
-    await fn();
-  }
 });
 
 describe("T3 Office security lockdown & durability", () => {
@@ -30,7 +25,7 @@ describe("T3 Office security lockdown & durability", () => {
       discordGuildId: "guild-allowed",
       requireDiscordAuth: true,
     });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const base = `http://127.0.0.1:${office.port}`;
 
     const mcpPing = await nativeFetch(`${base}/mcp`, {
@@ -44,29 +39,19 @@ describe("T3 Office security lockdown & durability", () => {
     expect((await nativeFetch(`${base}/api/connector.mjs`)).status).toBe(401);
     expect((await nativeFetch(`${base}/api/hosts/any/asset?path=/api/assets/x`)).status).toBe(401);
 
-    const unauthWsStatus = await new Promise<number>((resolve) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${office.port}/ws/room`);
-      ws.on("unexpected-response", (_req, res) => {
-        resolve(res.statusCode ?? 0);
+    const statusOf = (route: string) =>
+      new Promise<number>((resolve) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${office.port}${route}`);
+        ws.on("unexpected-response", (_req, res) => {
+          resolve(res.statusCode ?? 0);
+        });
+        ws.on("open", () => {
+          ws.close();
+          resolve(101);
+        });
       });
-      ws.on("open", () => {
-        ws.close();
-        resolve(101);
-      });
-    });
-    expect(unauthWsStatus).toBe(401);
-
-    const tunnelStatus = await new Promise<number>((resolve) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${office.port}/ws/tunnel`);
-      ws.on("unexpected-response", (_req, res) => {
-        resolve(res.statusCode ?? 0);
-      });
-      ws.on("open", () => {
-        ws.close();
-        resolve(101);
-      });
-    });
-    expect(tunnelStatus).toBe(403);
+    expect(await statusOf("/ws/room")).toBe(401);
+    expect(await statusOf("/ws/tunnel")).toBe(403);
 
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input.toString();
@@ -140,10 +125,10 @@ describe("T3 Office security lockdown & durability", () => {
 
   it("answers 404 for a chunk that a newer build replaced instead of caching the page under its name", async () => {
     const staticWebDir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-web-"));
-    cleanups.push(() => fs.rmSync(staticWebDir, { recursive: true, force: true }));
+    onTestFinished(() => fs.rmSync(staticWebDir, { recursive: true, force: true }));
     fs.writeFileSync(path.join(staticWebDir, "index.html"), "<!doctype html>");
     const office = await startOfficeServer({ port: 0, host: "127.0.0.1", staticWebDir });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const base = `http://127.0.0.1:${office.port}`;
     const replaced = await nativeFetch(`${base}/assets/index-old.js`);
     expect(replaced.status).toBe(404);
@@ -153,14 +138,14 @@ describe("T3 Office security lockdown & durability", () => {
 
   it("lets browsers keep versioned models, textures and sounds for good, and asks again for unversioned ones", async () => {
     const staticWebDir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-web-"));
-    cleanups.push(() => fs.rmSync(staticWebDir, { recursive: true, force: true }));
+    onTestFinished(() => fs.rmSync(staticWebDir, { recursive: true, force: true }));
     const files = ["models/desk.glb", "textures/thumbs.webp", "sounds/vinyl/lofi.ogg"];
     for (const file of files) {
       fs.mkdirSync(path.dirname(path.join(staticWebDir, file)), { recursive: true });
       fs.writeFileSync(path.join(staticWebDir, file), "bytes");
     }
     const office = await startOfficeServer({ port: 0, host: "127.0.0.1", staticWebDir });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const cachingOf = async (file: string) =>
       (await nativeFetch(`http://127.0.0.1:${office.port}/${file}`)).headers.get("cache-control");
     for (const file of files) {
@@ -179,7 +164,7 @@ describe("T3 Office security lockdown & durability", () => {
     ).rejects.toThrow(/Invalid T3 request path/i);
 
     const office = await startOfficeServer({ port: 0, host: "127.0.0.1" });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
 
     const status = await new Promise<number>((resolve, reject) => {
       const req = http.request(
@@ -200,7 +185,7 @@ describe("T3 Office security lockdown & durability", () => {
 
   it("backs up corrupt hosts.json, recovers from .bak, and refuses to overwrite corrupt state with empty data", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-store-"));
-    cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+    onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
     const file = path.join(dir, "hosts.json");
     const store = new HostStore(file);
 

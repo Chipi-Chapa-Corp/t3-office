@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   buildOfficeNavGrid,
   isNavPointWalkable,
@@ -128,16 +128,8 @@ describe("JanitorController knockout", () => {
 });
 
 describe("knocking out and carrying the janitor", () => {
-  const cleanups: Array<() => unknown> = [];
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  });
-
   async function joinOffice(port: number, name: string) {
-    const socket = await TestSocket.connect(port);
-    cleanups.push(() => socket.close());
-    socket.send({ type: "join", name });
-    const welcome = await socket.waitFor("welcome");
+    const { socket, welcome } = await TestSocket.join(port, name);
     const moveTo = async (x: number, y: number): Promise<void> => {
       socket.send({ type: "move", x, y, facing: "right" });
       await socket.waitFor(
@@ -190,7 +182,7 @@ describe("knocking out and carrying the janitor", () => {
 
   async function openOffice() {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     return office;
   }
 

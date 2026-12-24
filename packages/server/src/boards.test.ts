@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { BoardElement, BoardPicture } from "@t3-office/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
 
@@ -11,21 +11,10 @@ const picture = (image: string): BoardPicture => ({ x: 0, y: 0, width: 1480, ima
 const photo = { id: "photo", mimeType: "image/png", dataURL: "data:image/png;base64,AAAA", created: 1 };
 
 describe("a whiteboard", () => {
-  const cleanups: Array<() => Promise<void> | void> = [];
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  });
-
   async function openOffice(stateFile?: string) {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true, stateFile });
-    cleanups.push(() => office.close());
-    const join = async (name: string) => {
-      const socket = await TestSocket.connect(office.port);
-      cleanups.push(() => socket.close());
-      socket.send({ type: "join", name });
-      return { socket, welcome: await socket.waitFor("welcome") };
-    };
-    return { office, join };
+    onTestFinished(() => office.close());
+    return { office, join: (name: string) => TestSocket.join(office.port, name) };
   }
 
   async function hangBoard({ socket, welcome }: { socket: TestSocket; welcome: { selfId: string; avatars: readonly { id: string; x: number; y: number }[] } }) {
@@ -37,11 +26,11 @@ describe("a whiteboard", () => {
 
   function stateFile(): string {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "boards-"));
-    cleanups.push(() => fs.rmSync(folder, { recursive: true }));
+    onTestFinished(() => fs.rmSync(folder, { recursive: true }));
     return path.join(folder, "state.json");
   }
 
-  type Person = Awaited<ReturnType<Awaited<ReturnType<typeof openOffice>>["join"]>>;
+  type Person = Awaited<ReturnType<typeof TestSocket.join>>;
 
   async function stepUp({ socket }: Person, board: string) {
     socket.send({ type: "step_to_board", board });

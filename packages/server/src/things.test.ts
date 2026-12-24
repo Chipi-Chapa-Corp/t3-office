@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { type Course, RIDES, spareOf, type ThingRequest, type ThingSpot } from "@t3-office/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
 
@@ -12,23 +12,15 @@ const BICYCLE = "bicycle:entrance-1";
 const SPOT = { at: [2, 0, 1], turn: [0, 0, 0, 1] } as const;
 
 describe("a bicycle shared by the whole office", () => {
-  const cleanups: Array<() => Promise<void> | void> = [];
-  afterEach(async () => {
-    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  });
-
   async function join(port: number, name: string) {
-    const socket = await TestSocket.connect(port);
-    cleanups.push(() => socket.close());
-    socket.send({ type: "join", name });
-    const welcome = await socket.waitFor("welcome");
+    const { socket, welcome } = await TestSocket.join(port, name);
     const { x, y } = welcome.avatars.find(({ id }) => id === welcome.selfId)!;
     return { socket, id: welcome.selfId, x, y, things: welcome.things };
   }
 
   it("is seen by everybody where its rider took it and put it, also by those who come later", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const ann = await join(office.port, "Ann");
     const bob = await join(office.port, "Bob");
     const seen = (by: string) => ({ thing }: { thing: { place: { type: string; by?: string } } }) => thing.place.by === by;
@@ -57,7 +49,7 @@ describe("a bicycle shared by the whole office", () => {
 
   it("flies the same way for everybody, lies where it landed for those who come later, and rings for all", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const ann = await join(office.port, "Ann");
     const bob = await join(office.port, "Bob");
     const frame = { area: "hall", isEast: false, isSouth: false };
@@ -89,7 +81,7 @@ describe("a bicycle shared by the whole office", () => {
 
   it("puts somebody on a ride of their own when an agent asks the rack for one", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const ann = await join(office.port, "Ann");
     ann.socket.send({ type: "place_furniture", kind: "ride_rack", x: ann.x, y: ann.y, rotation: 0 });
     const { furniture } = await ann.socket.waitFor("furniture_sync", (sync) => sync.furniture.some(({ kind }) => kind === "ride_rack"));
@@ -102,7 +94,7 @@ describe("a bicycle shared by the whole office", () => {
 
   it.each([["bookshelf", "book", false], ["coffee_table", "coffee", false], ["plant", "watering_can", true]] as const)("comes from the furniture it belongs to: %s", async (kind, lent, isUsed) => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const ann = await join(office.port, "Ann");
     ann.socket.send({ type: "place_furniture", kind, x: ann.x, y: ann.y, rotation: 0 });
     const { furniture } = await ann.socket.waitFor("furniture_sync", (sync) => sync.furniture.some((item) => item.kind === kind));
@@ -113,7 +105,7 @@ describe("a bicycle shared by the whole office", () => {
 
   it("is made by two cooks at once, and both see the same dish", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const ann = await join(office.port, "Ann");
     const bob = await join(office.port, "Bob");
     const add: Omit<MakeThing, "what"> = { type: "make_thing", id: "ramen:counter-1", isKept: false, x: ann.x, y: ann.y, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null };
@@ -127,7 +119,7 @@ describe("a bicycle shared by the whole office", () => {
 
   it("stays where it was when the driver of a car loses the connection", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const ann = await join(office.port, "Ann");
     const bob = await join(office.port, "Bob");
     const course: Course = { clock: 1, at: [12, 0, 4], turn: [Math.PI / 2, 0, 0], heading: 0, speed: 9, gain: 0, bend: 0, spin: 0, steer: 0, lights: 1 };
@@ -146,7 +138,7 @@ describe("a bicycle shared by the whole office", () => {
 
   it("can be taken when the server starts again and its holder does not come back", async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), "things-"));
-    cleanups.push(() => fs.rmSync(folder, { recursive: true }));
+    onTestFinished(() => fs.rmSync(folder, { recursive: true }));
     const options = { port: 0, allowPrivateHosts: true, stateFile: path.join(folder, "state.json") };
     const before = await startOfficeServer(options);
     const ann = await join(before.port, "Ann");
@@ -155,7 +147,7 @@ describe("a bicycle shared by the whole office", () => {
     await before.close();
 
     const after = await startOfficeServer(options);
-    cleanups.push(() => after.close());
+    onTestFinished(() => after.close());
     const bob = await join(after.port, "Bob");
     expect(bob.things).toMatchObject([{ id: "motor:one", place: { by: ann.id } }]);
     bob.socket.send({ type: "take_thing", id: "motor:one", x: bob.x, y: bob.y, isUsed: true });
@@ -164,7 +156,7 @@ describe("a bicycle shared by the whole office", () => {
 
   it("is shared by two hungry people, who never get the same slice", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const ann = await join(office.port, "Ann");
     const bob = await join(office.port, "Bob");
     for (const { socket, x, y } of [ann, bob]) socket.send({ type: "share_thing", id: "pizza:stone-1", kind: "pizza_slice", part: 2, x, y, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null });
@@ -175,7 +167,7 @@ describe("a bicycle shared by the whole office", () => {
 
   it("hands everybody the photo that was taken and lets nobody print without a camera", async () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
-    cleanups.push(() => office.close());
+    onTestFinished(() => office.close());
     const ann = await join(office.port, "Ann");
     const bob = await join(office.port, "Bob");
     const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5]);

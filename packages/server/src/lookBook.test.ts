@@ -1,36 +1,27 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { type ClientMessage, defaultLook, encodeLook, randomLook } from "@t3-office/protocol";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
-
-const cleanups: (() => unknown)[] = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 
 async function openOffice(stateDir: string) {
   const office = await startOfficeServer({ port: 0, stateFile: path.join(stateDir, "hosts.json") });
   let closing: Promise<void> | null = null;
   const close = () => (closing ??= office.close({ stayInVoiceChannel: true }));
-  cleanups.push(close);
+  onTestFinished(close);
   return { port: office.port, close };
 }
 
 async function join(port: number, name: string) {
-  const socket = await TestSocket.connect(port);
-  cleanups.push(() => socket.close());
-  socket.send({ type: "join", name, externalUserId: name });
-  const { avatars, selfId, isNewToWardrobe } = await socket.waitFor("welcome");
+  const { socket, welcome: { avatars, selfId, isNewToWardrobe } } = await TestSocket.join(port, name, { externalUserId: name });
   return { socket, look: avatars.find(({ id }) => id === selfId)!.look, isNewToWardrobe };
 }
 
 function tempDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-looks-"));
-  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
 
