@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Skeleton } from "../../people/skeleton.ts";
 import { armAt, SWING } from "./swing.ts";
 
-const HOLDS = { over: { shoulder: -0.143, inward: 0.759, elbow: -1.263 }, under: { shoulder: -0.553, inward: 0.396, elbow: -0.113 } } as const;
+const HOLDS = { over: { shoulder: -1.146, inward: 0.541, elbow: -0.872 }, under: { shoulder: -0.842, inward: 0.478, elbow: -0.656 } } as const;
 const EMPTY = { shoulder: 0, inward: 0, elbow: 0 } as const;
 const LEAN = { hips: 0.42, back: 0.12 } as const;
 const SETTLES = 0.16;
