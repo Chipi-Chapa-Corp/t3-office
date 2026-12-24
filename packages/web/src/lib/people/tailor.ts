@@ -7,6 +7,7 @@ import { type Bind, type Fabric, type Form, type Ring, type Sheet, collapse, pro
 export type Paint = Omit<Sheet, "rings">;
 
 export const FOLD = 0.0065;
+const INTO_THE_SKIN = -0.004;
 const SLEEVE_TOP = [-0.034, -0.03, -0.02, -0.006, 0.014, 0.04];
 
 export interface Cut {
@@ -202,7 +203,8 @@ export class Tailor {
         return body.arm(side, drop, sleeveEase + elbow + wrist + flare, turn);
       }),
     );
-    const inside = [end - 0.001, end - 0.03].map((drop, i) => columns.map((turn) => body.arm(side, drop, (end < 0.2 ? sleeveEase + 0.005 : sleeveEase) - FOLD - i * 0.003, turn)));
+    const mouth = (end < 0.2 ? sleeveEase + 0.005 : sleeveEase) - FOLD;
+    const inside = ([[end - 0.001, mouth], [end - 0.03, INTO_THE_SKIN]] as const).map(([drop, ease]) => columns.map((turn) => body.arm(side, drop, ease, turn)));
     form.sheet({ ...this.cloth, bind: armBind(side, body), rings: [collapse(rows[0]!), ...rows, ...inside] });
   }
 
@@ -213,10 +215,10 @@ export class Tailor {
   cuff(side: Side, from: number, to: number, ease: number, isRibbed: boolean, color = this.shade(0.07)): void {
     if (!this.sewsSleeves || areSleevesRolled(this.body.look)) return;
     const columns = turns(isRibbed ? 32 : 16);
-    const rows = ([[from - 0.004, ease - 0.007], [from, ease], [to - 0.003, ease - 0.001], [to, ease - 0.004], [to - 0.02, ease - 0.008]] as const).map(([drop, slack]) =>
+    const rows = ([[from - 0.004, ease - 0.007], [from, ease], [to - 0.003, ease - 0.001], [to, ease - 0.004], [to - 0.02, INTO_THE_SKIN]] as const).map(([drop, slack]) =>
       columns.map((turn, i) => this.body.arm(side, drop, slack + (isRibbed ? (i % 2) * 0.0022 : 0), turn)),
     );
-    this.form.sheet({ color, bind: armBind(side, this.body), rings: rows });
+    this.form.sheet({ color: [color, color, color, blend(color, 0x10131c, 0.45)], bind: armBind(side, this.body), rings: rows });
   }
 
   strip(path: readonly (readonly [number, number])[], width: number, lift: number, paint: Paint, isBack = false, taper = false): void {
