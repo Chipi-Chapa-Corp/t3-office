@@ -34,10 +34,11 @@ import {
   Volume2,
   VolumeX,
   X,
-  Shirt,
 } from "lucide-react";
 import {
   colorForUser,
+  defaultLook,
+  encodeLook,
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
@@ -81,6 +82,7 @@ import {
 import { AgentSpeechConsent, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
+import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
 import { WorldComposer } from "./components/WorldComposer.tsx";
@@ -1604,8 +1606,8 @@ export function App() {
     clientRef.current?.send(request);
   }, []);
 
-  const handleHitByCar = useCallback(() => {
-    clientRef.current?.send({ type: "hit_by_car" });
+  const handleHitByCar = useCallback((fallsForward: boolean) => {
+    clientRef.current?.send({ type: "hit_by_car", fallsForward });
   }, []);
 
   const handlePlaceFurniture = useCallback(
@@ -2606,17 +2608,11 @@ export function App() {
               <span>Build</span>
             </button>
 
-            <button
-              type="button"
-              className="hud-segment"
-              aria-label="Your look"
-              title="Change your look"
-              disabled={selfLook === null}
-              onClick={() => setShowWardrobe(true)}
-            >
-              <Shirt size={18} />
-              <span>Look</span>
-            </button>
+            <LookButton
+              isDefault={identity !== null && selfLook === encodeLook(defaultLook(identity.displayName))}
+              isDisabled={selfLook === null}
+              onOpen={() => setShowWardrobe(true)}
+            />
 
             <span className="hud-divider" />
 

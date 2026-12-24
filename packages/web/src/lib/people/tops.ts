@@ -173,7 +173,7 @@ function makeArms(form: Form, body: Body, from: number): void {
   }
 }
 
-function printMark(tailor: Tailor, color: number): void {
+function printMark(tailor: Tailor, paint: Paint): void {
   const [low, high] = [0.978, 1.118];
   const curl = [0, 35, 70, 105, 140, 180, 220, 245].map((degrees): [number, number] => {
     const a = (-degrees * Math.PI) / 180;
@@ -184,7 +184,7 @@ function printMark(tailor: Tailor, color: number): void {
     [[0.06, high], [0.06, low]],
     [[-0.018, high], [-0.092, high], [-0.052, 1.063], ...curl],
   ];
-  for (const stroke of strokes) tailor.strip(stroke, 0.0125, 0.0035, { color, bind: torsoBind }, true);
+  for (const stroke of strokes) tailor.strip(stroke, 0.0125, 0.0035, paint, true);
 }
 
 function makeHood(tailor: Tailor): void {
@@ -330,7 +330,11 @@ const MAKERS: Readonly<Record<Look["top"], (tailor: Tailor) => void>> = {
       tailor.sleeve(side, 0.425, 0.009);
       tailor.cuff(side, 0.418, WRIST_DROP + 0.004, 0.0105, true);
     }
-    if (body.look.topPattern === "plain") printMark(tailor, body.look.topAccent);
+    if (body.look.topPattern !== "plain") return;
+    const print: Paint = { color: body.look.topAccent, bind: torsoBind };
+    printMark(tailor, print);
+    tailor.strip([[0.084, 1.166], [0.1, 1.155], [0.084, 1.144]], 0.0032, 0.0022, print);
+    tailor.strip([[0.107, 1.143], [0.127, 1.143]], 0.0032, 0.0022, print);
   },
   knit(tailor) {
     tailor.bodice({ slack: 0.005 });

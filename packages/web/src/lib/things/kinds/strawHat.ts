@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { HAT_HEIGHT } from "../../people/hat.ts";
 import { Carver } from "../../world/carver.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { boxCorners } from "../spots.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const BRIM = 0.215;
 const STRAW = 0xe3c580;
@@ -12,10 +13,12 @@ export const strawHat: ThingSpec = {
   name: "Straw hat",
   model: "straw_hat",
   isSolid: false,
+  afloat: CALM,
   pieces: () => [{ asset: "straw_hat", matrix: CENTRE }],
   paints: [0x2b3a67, 0xb8443f, 0x3f6f5a],
   halfLength: BRIM,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest] },
+  body: { type: "rigid", centre: [0, 0.03, 0], size: [BRIM * 2, 0.1, BRIM * 2], corners: [...boxCorners([0, 0, 0], [BRIM * 1.5, 0, BRIM * 1.5]), [0, 0.108, 0]], bounce: 0.25, friction: 0.5, sparks: false },
   carry: { type: "held", at: [-0.24, 1, 0.3], turn: [0.5, 0, 0.15], hands: [[-0.17, 0, 0.04], null], gaze: 0, view: { at: [-0.24, -0.34, 0.6], turn: [0.45, 0, 0.1] } },
   use: { type: "wear", start: "Put on", stop: "Take off", on: { at: [0, HAT_HEIGHT, -0.005], turn: [-0.08, 0, 0] } },
   sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.08),

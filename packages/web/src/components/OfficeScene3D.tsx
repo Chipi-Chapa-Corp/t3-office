@@ -123,9 +123,9 @@ import {
   stepVehicleRides,
 } from "../lib/vehicleRide.ts";
 import { type Gait, createGait, planArmSwing, swingArms, turnToward } from "../lib/gait3d.ts";
-import { CLEARS_CAR_AT, findImpact, getSlideShare } from "../lib/carHit.ts";
+import { CLEARS_CAR_AT, findImpact, getSlideShare, type Push } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
-import { layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
+import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { orderFigure } from "../lib/people/figures.ts";
 import { bearerBodyOf, gaitBodyOf } from "../lib/people/skeleton.ts";
@@ -151,6 +151,7 @@ import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
+import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
 import { Things } from "../lib/things/things.ts";
 import type { ThingStore } from "../lib/things/thingStore.ts";
@@ -341,7 +342,7 @@ export interface OfficeScene3DProps {
   readonly onMopScrub?: (x: number, y: number, radius?: number) => void;
   readonly onPerformTrick?: () => void;
   readonly onVehicleCrash?: () => void;
-  readonly onHitByCar: () => void;
+  readonly onHitByCar: (fallsForward: boolean) => void;
   readonly thingStore: ThingStore;
   readonly onThing: (request: ThingRequest | ThingSignal) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
@@ -425,6 +426,7 @@ const DELETE_RING_MAT = new THREE.MeshBasicMaterial({
 
 const CYCLIST_CRASH_SPEED = 200;
 const THING_HINT_EVERY_MS = 100;
+const SPARKS = [0xfff3b0, 0xffc14d, 0xff8a3d];
 const STUN_STAR_GEO = new THREE.OctahedronGeometry(0.085, 0);
 const STUN_STAR_MAT = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
@@ -932,7 +934,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       tellWhereIAm();
       propsRef.current.onThing(request);
     };
-    return new Things(props.thingStore, send, () => propsRef.current.soundEngine);
+    return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS));
   });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
   const thingHintElRef = useRef<HTMLDivElement | null>(null);
@@ -1031,6 +1033,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   >([]);
   const handledAgentThrowsRef = useRef(new Set<string>());
   const isFlungRef = useRef(false);
+  const fallsForwardRef = useRef(false);
   const activeTricksRef = useRef<
     Map<
       string,
@@ -4977,18 +4980,25 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           !localStunned && airState.airY < CLEARS_CAR_AT
             ? findImpact(roadVehicles, { x: toWorldX(pos.x), z: toWorldZ(pos.y) }, dt)
             : null;
-        if (impact) {
-          pos.vx = impact.vx / WORLD_SCALE;
-          pos.vy = impact.vz / WORLD_SCALE;
-          pos.angle = Math.atan2(-pos.vx, -pos.vy);
-          airState.airVy = impact.up;
+        const flingSelf = ({ vx, vz, up }: Push, fallsForward: boolean) => {
+          [pos.vx, pos.vy, pos.angle] = [vx / WORLD_SCALE, vz / WORLD_SCALE, getFallYaw(vx, vz, fallsForward)];
+          airState.airVy = up;
+          fallsForwardRef.current = fallsForward;
           isFlungRef.current = true;
           crashStunUntilRef.current = performance.now() + CAR_KNOCKDOWN_MS;
           keysRef.current.clear();
-          propsRef.current.onHitByCar();
+        };
+        if (impact) {
+          const { person, thing } = partAfterHit(impact);
+          const push = isRiding ? person : impact;
+          const fallsForward = push.vx * Math.sin(pos.angle) + push.vz * Math.cos(pos.angle) > 0;
+          propsRef.current.onHitByCar(fallsForward);
+          things.hands.lose(getHandsWorld()!, thing);
+          flingSelf(push, fallsForward);
           propsRef.current.soundEngine.playChairBonkSound(true);
           spawnInteractionBurst(toWorldX(pos.x), 1.1, toWorldZ(pos.y), 14, [0xfde047, 0xfbbf24, 0xffffff]);
         }
+        if (localStunned && !isFlungRef.current) things.hands.lose(getHandsWorld()!, slip(pos.vx * WORLD_SCALE, pos.vy * WORLD_SCALE));
         const isFlung = isFlungRef.current;
         if (localStunned || isFlung) {
           dx = 0;
@@ -5066,13 +5076,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             currentSpeed > (isRiding ? CYCLIST_CRASH_SPEED : 335) &&
             (finalPos.hitWall || (pushLen > 2.2 && headOnRatio > 0.56))
           ) {
-            crashStunUntilRef.current = performance.now() + 2200;
             pos.x = prevX - (pos.vx / currentSpeed) * 6;
             pos.y = prevY - (pos.vy / currentSpeed) * 6;
-            pos.vx = 0;
-            pos.vy = 0;
-            keysRef.current.clear();
             propsRef.current.onVehicleCrash?.();
+            if (isRiding) {
+              const { person, thing } = flyOverTheBar(pos.angle, currentSpeed * WORLD_SCALE);
+              things.hands.lose(getHandsWorld()!, thing);
+              flingSelf(person, true);
+            } else {
+              fallsForwardRef.current = false;
+              crashStunUntilRef.current = performance.now() + 2200;
+              pos.vx = 0;
+              pos.vy = 0;
+              keysRef.current.clear();
+            }
             propsRef.current.soundEngine.playChairBonkSound(true);
             spawnInteractionBurst(
               toWorldX(pos.x),
@@ -5124,7 +5141,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
         if (viewpoint.isFirstPerson && !isFlung && !isRiding) pos.angle = cameraYawRef.current + Math.PI;
-        if (localStunned) things.hands.drop(getHandsWorld()!);
         if (localStunned) {
           Object.assign(pos, makeRoomForBody(pos, [...collidersRef.current, ...movingColliders], layout, airState.airY, dt));
         }
@@ -5584,12 +5600,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           isSelf ? crashStunUntilRef.current - performance.now() : 0,
         );
         const isStunned = stunLeftMs > 0;
-        rig.fallen = stepFallen(rig.fallen, stunLeftMs, dt);
+        const fallsForward = isSelf ? fallsForwardRef.current : avatar.fallsForward;
+        rig.fallen = stepFallen(rig.fallen, stunLeftMs, fallsForward, dt);
 
         let desiredYaw = rig.currentYaw;
         if (isStunned) {
           if (isSelf && pos) desiredYaw = pos.angle;
-          else if (speedDist > 0.5 * dt) desiredYaw = Math.atan2(-mvx, -mvz);
+          else if (speedDist > 0.5 * dt) desiredYaw = getFallYaw(mvx, mvz, fallsForward);
         } else if (speakTarget && !moving) {
           desiredYaw = Math.atan2(
             speakTarget.x - rig.root.position.x,
@@ -6095,7 +6112,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetRightElbowX = -0.45;
         }
 
-        layDown(rig.bodyPivot, rig.fallen);
+        layDown(rig.bodyPivot, rig.fallen, fallsForward && stunLeftMs > GET_UP_MS);
         rig.stunStarsGroup.visible = isStunned;
         if (isStunned) {
           rig.stunStarsGroup.rotation.y = t * 5.6;
@@ -6995,6 +7012,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               holdingMop: false,
               vehicle: null,
               stunnedUntil: null,
+              fallsForward: false,
               voiceSource: "browser",
               personalT3HostId: null,
             };

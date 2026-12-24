@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { LookCodeSchema, encodeLook, lookOfIdentity } from "@t3-office/protocol";
+import { LookCodeSchema, defaultLook, encodeLook } from "@t3-office/protocol";
 import { z } from "zod";
 
 const SAVE_AFTER_MS = 400;
@@ -15,8 +15,8 @@ export class LookBook {
     this.#looks = new Map(file && fs.existsSync(file) ? Object.entries(LooksSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")))) : []);
   }
 
-  lookOf(externalUserId: string): string {
-    return this.#looks.get(externalUserId) ?? encodeLook(lookOfIdentity(externalUserId));
+  lookOf(externalUserId: string, name: string): string {
+    return this.#looks.get(externalUserId) ?? encodeLook(defaultLook(name));
   }
 
   remember(externalUserId: string, look: string): void {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { USER_COLORS, userColorOf } from "./userColor.ts";
 
 const CLOTH = [
   0xf5efe2, 0xe4d3b4, 0xc9a26a, 0xe2a63d, 0xd77a45, 0xb9503c, 0x8c3a3f, 0xe59aa0, 0xb79bc9, 0x6f5a8c,
@@ -8,8 +9,8 @@ const CLOTH = [
 
 export const LOOK_OPTIONS = {
   skin: [
-    0xf0c3a0, 0xfbe4d4, 0xf7d3ba, 0xe8b48c, 0xdba274, 0xc98d60, 0xb0754b, 0x955f3d, 0x7a4b31, 0x623b29,
-    0x4c2e23, 0x3a241e,
+    0xf0c3a0, 0xfbe4d4, 0xf7d3ba, 0xe8b48c, 0xdba274, 0xc98d60, 0xb0754b, 0x955f3d, 0x7a4b31, 0x683f2c,
+    0x593629, 0x4c2f27,
   ],
   build: ["medium", "slight", "slim", "curvy", "sturdy", "broad"],
   height: ["average", "short", "petite", "tall", "towering"],
@@ -26,7 +27,7 @@ export const LOOK_OPTIONS = {
     0x9b9aa0, 0xe4e2de, 0xd9839a, 0x5f8fb8, 0x6d9a80, 0x8a6bb0,
   ],
   top: ["hoodie", "tee", "shirt", "knit", "blazer", "dress"],
-  topColor: CLOTH,
+  topColor: [...CLOTH, ...USER_COLORS],
   topPattern: ["plain", "stripes", "check", "dots"],
   topAccent: CLOTH,
   bottom: ["jeans", "chinos", "shorts", "skirt"],
@@ -56,6 +57,10 @@ export function decodeLook(code: string): Look {
       return [slot, options[DIGITS.indexOf(code.charAt(place) || "0")] ?? options[0]];
     }),
   ) as Look;
+}
+
+export function defaultLook(name: string): Look {
+  return { ...decodeLook(""), topColor: userColorOf(name), bottom: "chinos", bottomColor: 0x22252c, shoesColor: 0x24304a };
 }
 
 type Cloth = (typeof CLOTH)[number];

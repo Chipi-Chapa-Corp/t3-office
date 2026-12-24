@@ -40,8 +40,17 @@ const PLAYS: Readonly<Record<string, (skeleton: Skeleton) => Iterable<string>>> 
   },
   "knocked down"(skeleton) {
     bend(skeleton, { leftArm: [0.06, 0, -1.25], rightArm: [0.06, 0, 1.6], leftLeg: [-0.35, 0, 0], rightLeg: [0.02, 0, 0] });
-    layDown(skeleton.body, 1);
+    layDown(skeleton.body, 1, false);
     return ["on the back"];
+  },
+  *"thrown over the handlebar"(skeleton) {
+    bend(skeleton, { leftArm: [0.06, 0, -1.25], rightArm: [0.06, 0, 1.6], leftLeg: [-0.35, 0, 0], rightLeg: [0.02, 0, 0] });
+    for (const fallen of [0.3, 0.6, 1]) {
+      layDown(skeleton.body, fallen, true);
+      yield `${fallen * 100} % of the somersault`;
+      skeleton.body.rotation.x = 0;
+      skeleton.body.position.set(0, 0, 0);
+    }
   },
 };
 

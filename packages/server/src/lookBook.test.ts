@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type ClientMessage, encodeLook, lookOfIdentity, randomLook } from "@t3-office/protocol";
+import { type ClientMessage, defaultLook, encodeLook, randomLook } from "@t3-office/protocol";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
 
@@ -37,13 +37,13 @@ function tempDir(): string {
 const CHOSEN = encodeLook(randomLook(() => 0.42));
 
 describe("a look", () => {
-  it("is given by identity, shown to everyone at once and kept across reconnects and server restarts", async () => {
+  it("starts as the person everybody knows, is shown to everyone at once and kept across reconnects and server restarts", async () => {
     const dir = tempDir();
     const before = await openOffice(dir);
     const ann = await join(before.port, "ann");
     const bob = await join(before.port, "bob");
-    expect(ann.look).toBe(encodeLook(lookOfIdentity("ann")));
-    expect(bob.look).not.toBe(ann.look);
+    expect(ann.look).toBe(encodeLook(defaultLook("ann")));
+    expect(bob.look).toBe(encodeLook(defaultLook("bob")));
 
     ann.socket.send({ type: "change_look", look: CHOSEN });
     await bob.socket.waitFor("avatar_updated", ({ avatar }) => avatar.name === "ann" && avatar.look === CHOSEN);
@@ -62,6 +62,6 @@ describe("a look", () => {
     for (const look of ["<script>", "a".repeat(5000), 7, null, { hair: "long" }]) {
       ann.socket.send({ type: "change_look", look } as unknown as ClientMessage);
     }
-    expect((await join(office.port, "ann")).look).toBe(encodeLook(lookOfIdentity("ann")));
+    expect((await join(office.port, "ann")).look).toBe(encodeLook(defaultLook("ann")));
   });
 });

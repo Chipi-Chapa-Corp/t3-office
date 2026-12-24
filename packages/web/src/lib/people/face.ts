@@ -1,7 +1,7 @@
 import type { Look } from "@t3-office/protocol";
 import { type Vec, along, blend, cross, mix, unit } from "../world/sculptor.ts";
 import { type Body, NECK_BASE, SIDES, type Side, steps, torsoBind, turns } from "./anatomy.ts";
-import { type Form, type Ring, type Sheet, collapse, profile, rigid } from "./form.ts";
+import { type Form, type Ring, type Sheet, collapse, profile, rigid, smooth } from "./form.ts";
 
 export const CROWN = 0.252;
 const SKULL = profile([
@@ -20,6 +20,12 @@ const SKULL = profile([
 ]);
 
 const HEAD = rigid("head");
+const FACE_LIGHT = 0xb9785a;
+
+function depthOf(skin: number): number {
+  const light = ((skin >> 16) * 0.3 + ((skin >> 8) & 255) * 0.59 + (skin & 255) * 0.11) / 255;
+  return smooth(0.36, 0.22, light);
+}
 const INK = 0x17131a;
 
 export function headPoint(turn: number, height: number, lift: number): { readonly point: Vec; readonly out: Vec } {
@@ -182,10 +188,13 @@ function makeGlasses(form: Form, look: Look): void {
 
 export function makeHead(form: Form, body: Body): void {
   const { look } = body;
-  const flush = blend(look.skin, 0xc8553d, 0.16);
+  const flush = blend(look.skin, 0xc8553d, 0.16 + 0.12 * depthOf(look.skin));
   const skin: Paint = { color: look.skin, fabric: "skin", bind: HEAD };
   const skull = [...steps(-0.004, 0.034, 4), ...steps(0.034, CROWN, 12).slice(1)].map((height) => turns(28).map((turn) => headPoint(turn, height, 0).point));
-  form.sheet({ ...skin, rings: [collapse(skull[0]!), ...skull, collapse(skull.at(-1)!)] });
+  const depth = depthOf(look.skin);
+  const lit = (share: number) => blend(look.skin, FACE_LIGHT, share * depth);
+  const faceLight = (column: number) => Math.max(0, Math.cos((column / 28) * Math.PI * 2)) ** 2;
+  form.sheet({ ...skin, rings: [collapse(skull[0]!), ...skull, collapse(skull.at(-1)!)], color: (_ring, column) => lit(0.34 * faceLight(column)) });
   form.sheet({
     ...skin,
     bind: torsoBind,
@@ -193,7 +202,7 @@ export function makeHead(form: Form, body: Body): void {
       turns(16).map((turn): Vec => [Math.sin(turn) * r * body.limbs ** 0.5, height, Math.cos(turn) * r * body.limbs ** 0.5 - 0.01]),
     ),
   });
-  makeNose(form, look, { ...skin, color: blend(look.skin, flush, 0.35) });
+  makeNose(form, look, { ...skin, color: blend(lit(0.62), flush, 0.35 * (1 - depth)) });
   for (const side of SIDES) {
     makeEye(form, side, look);
     spot(form, side * 0.066, 0.074, [0.0155, 0.0088], 0.0006, { ...skin, color: flush }, 0, 12);
@@ -209,7 +218,7 @@ export function makeHead(form: Form, body: Body): void {
   const smile = ([[-0.026, 0.056], [-0.016, 0.0495], [-0.004, 0.047], [0.009, 0.0475], [0.019, 0.0515], [0.027, 0.058]] as const).map(
     ([x, height]): [number, number] => [x, height - 0.006],
   );
-  stroke(form, smile, 0.0027, 0.003, { color: blend(look.skin, 0x5c1f1c, 0.68), bind: HEAD });
+  stroke(form, smile, 0.0027, 0.003, { color: blend(blend(look.skin, 0x5c1f1c, 0.68), 0xc06a5c, depth * 0.85), bind: HEAD });
   spot(form, 0.001, 0.046, [0.0235, 0.014], 0.0075, { color: 0x7e3732, bind: rigid("mouth") });
   spot(form, 0, 0.04, [0.011, 0.005], 0.0095, { color: 0xd9796f, bind: rigid("mouth") }, 0, 10);
   makeBeard(form, look);

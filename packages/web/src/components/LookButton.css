@@ -1,0 +1,63 @@
+.look-button {
+  position: relative;
+}
+
+.look-invitation {
+  position: absolute;
+  top: calc(100% + 1rem);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  border-radius: 1.1rem;
+  background: var(--primary);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  animation: look-invitation-in 260ms ease-out;
+}
+
+.look-invitation::before {
+  content: "";
+  position: absolute;
+  top: -0.35rem;
+  left: calc(50% - 0.4rem);
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.15rem;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.look-invitation-open {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.45rem 0.4rem 0.45rem 0.8rem;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.look-invitation .icon-btn {
+  position: relative;
+  background: none;
+  color: inherit;
+}
+
+@keyframes look-invitation-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .look-invitation {
+    animation: none;
+  }
+}
