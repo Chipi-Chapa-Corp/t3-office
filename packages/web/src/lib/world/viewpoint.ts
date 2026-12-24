@@ -77,7 +77,7 @@ export interface ViewFrame {
   readonly distance: number;
   readonly buildings: readonly Building[];
   readonly solids: ColliderField;
-  readonly floorAt: (x: number, z: number) => number;
+  readonly floorAt: (x: number, z: number, below: number) => number;
   readonly room: Room | null;
   readonly leastPitchAt: (focus: THREE.Vector3, yaw: number) => number;
   readonly rose: number;
@@ -345,7 +345,7 @@ export class Viewpoint {
     const longest = Math.min(distance, aboveGround);
     let arm = room ? clearSeat(this.look, direction, longest, buildings, room.building) : clearArm(this.look, direction, longest, buildings);
     const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
-    const isBuried = ({ x, y, z }: THREE.Vector3) => y < floorAt(x, z) + ABOVE_FLOOR;
+    const isBuried = ({ x, y, z }: THREE.Vector3) => y < floorAt(x, z, y) + ABOVE_FLOOR;
     while (arm > SHORTEST_ARM && leastPitch < 0 && (isInside(reachOut(), solids) || isBuried(this.position))) arm -= ARM_STEP;
     this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
     arm = this.#arm;

@@ -52,7 +52,7 @@ export function soar({ at: start, velocity: push }: Launch, { radius }: SoaringB
       [yaw, speed] = [Math.atan2(away.x, away.z), speed * OFF_THE_WALL];
       if (!hasLanded) [climb, speed] = [-Math.PI / 2, Math.max(SLOWEST, speed)];
     }
-    const floor = Math.max(world.groundAt(at.x, at.z), shelfUnder(colliders, at.x, at.z, at.y + radius));
+    const floor = Math.max(world.groundAt(at.x, at.z, at.y), shelfUnder(colliders, at.x, at.z, at.y + radius));
     if (!hasLanded && at.y > floor) return;
     if (!hasLanded) [climb, speed] = [Math.atan2(Math.sin(climb), Math.cos(climb)), speed * Math.abs(Math.cos(climb))];
     hasLanded = true;

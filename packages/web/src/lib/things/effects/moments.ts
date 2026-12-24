@@ -127,7 +127,7 @@ function bang({ matrix, motion: { step, used }, particles, sounds, loudness, onc
 function draw({ matrix, motion: { used }, world, mark }: Moment): void {
   if (used < OPEN) return mark(null);
   spot.set(...CHALK_TIP).applyMatrix4(matrix);
-  mark(spot.setY(world.groundAt(spot.x, spot.z)));
+  mark(spot.setY(world.groundAt(spot.x, spot.z, spot.y)));
 }
 
 export const EFFECTS: Readonly<Record<string, (moment: Moment) => void>> = { coffee: steam, sparkler: sparkle, umbrella: keepDry, bubbles: blow, bread: toss, popper: bang, chalk: draw };

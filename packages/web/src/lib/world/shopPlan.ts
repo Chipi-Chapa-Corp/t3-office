@@ -77,6 +77,7 @@ export function planShop(building: Building): Shop {
     doorX: cellCentre({ cells, bay }, door),
     halfWidth: w / 2 - SHOP.wall,
     back,
+    height: SHOP.height,
     lampStep: [bay, (SHOP.front - back) / LAMP_ROWS],
     decor: { wall: pick(wall), pattern, floor, ground, paint: pick(paints) },
   };

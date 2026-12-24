@@ -15,7 +15,7 @@ import { SHOP } from "../shopPlan.ts";
 import { lampsIn, type RoomLamp } from "../shopRooms.ts";
 import { furnishCellar } from "./cellarFittings.ts";
 import { type CellarDeed, CellarHandles, leverMatrix, type Pulling, smooth } from "./cellarHandles.ts";
-import { type Cellar, cellarLevelAt, collideCellar, hatchOf, isInCellar, STAIRS } from "./cellarPlan.ts";
+import { type Cellar, collideCellar, hatchOf, isBelowStreet, isInCellar, STAIRS } from "./cellarPlan.ts";
 import { hissSteam, sloshWater } from "./cellarSounds.ts";
 import { BALL, CANS, canSpot, middleOf } from "./leverPlan.ts";
 import { PartyLights, poolsAt } from "./partyLights.ts";
@@ -106,19 +106,19 @@ export class CellarParty implements Concert {
     return isOn ? CELLAR_TUNES[((pulls - 1) / 2) % CELLAR_TUNES.length]! : null;
   }
 
-  beatAt({ x, z }: THREE.Vector3) {
-    if (!this.#tune || !isInCellar(this.#cellar, x, z)) return null;
-    return { beat: this.#beat, closeness: this.#isByTheWall(x, z) ? BY_THE_WALL.closeness : 1 };
+  beatAt(spot: THREE.Vector3) {
+    if (!this.#tune || !this.#holds(spot)) return null;
+    return { beat: this.#beat, closeness: this.#isByTheWall(spot) ? BY_THE_WALL.closeness : 1 };
   }
 
-  stanceAt({ x, z }: THREE.Vector3): Stance | null {
-    return this.#tune && isInCellar(this.#cellar, x, z) && !this.#isByTheWall(x, z) ? "dance" : null;
+  stanceAt(spot: THREE.Vector3): Stance | null {
+    return this.#tune && this.#holds(spot) && !this.#isByTheWall(spot) ? "dance" : null;
   }
 
-  deedNear(x: number, z: number): CellarDeed | null {
+  deedNear(feet: THREE.Vector3): CellarDeed | null {
     const pulling = this.#pulling;
-    if (!pulling || !isInCellar(this.#cellar, x, z)) return null;
-    return this.#handles.deedNear(x, z, this.#state, (handle) => pulling.board.pull(handle, pulling.selfId, this.#now));
+    if (!pulling || !this.#holds(feet)) return null;
+    return this.#handles.deedNear(feet.x, feet.z, this.#state, (handle) => pulling.board.pull(handle, pulling.selfId, this.#now));
   }
 
   furnish(goods: KitBatch, placements: readonly Placement[]): void {
@@ -132,16 +132,16 @@ export class CellarParty implements Concert {
     const { light, ball, fog, music } = this.#state;
     const dark = smooth(shareOf("light", light, now));
     const lowered = smooth(shareOf("ball", ball, now));
-    const level = cellarLevelAt(this.#cellar, listener.x, listener.z);
+    const [isBelow, isInside] = [isBelowStreet(this.#cellar, listener.x, listener.z, listener.y), this.#holds(listener)];
     const guests = this.#guests.splice(0);
-    this.gloom = THREE.MathUtils.damp(this.gloom, isInCellar(this.#cellar, listener.x, listener.z) ? dark : 0, GLOOM_SETTLES, elapsed);
-    if (level !== null) dimHall(this.#hall, THREE.MathUtils.lerp(1, DARK, dark), THREE.MathUtils.lerp(TONE.working, TONE.party, dark));
+    this.gloom = THREE.MathUtils.damp(this.gloom, isInside ? dark : 0, GLOOM_SETTLES, elapsed);
+    if (isBelow) dimHall(this.#hall, THREE.MathUtils.lerp(1, DARK, dark), THREE.MathUtils.lerp(TONE.working, TONE.party, dark));
     const beat = this.#beat;
     this.#lamps = this.#lampsDuring(dark, beat);
-    this.#ring(level !== null, listener, sounds);
-    this.broadcasts = this.#broadcast(shareOf("music", music, now), listener, level, doorOpenness);
+    this.#ring(isBelow, listener, sounds);
+    this.broadcasts = this.#broadcast(shareOf("music", music, now), listener, doorOpenness);
     this.breath = null;
-    if (isInCellar(this.#cellar, listener.x, listener.z) && !isPlain(this.#state) && now - this.#toldAt > STAY_EVERY_MS) {
+    if (isInside && !isPlain(this.#state) && now - this.#toldAt > STAY_EVERY_MS) {
       this.#toldAt = now;
       board.stay();
     }
@@ -163,7 +163,7 @@ export class CellarParty implements Concert {
 
   reach(avatarId: string, body: BearerBody): void {
     const { position } = body.gait.root;
-    if (isInCellar(this.#cellar, position.x, position.z)) this.#guests.push(position);
+    if (this.#holds(position)) this.#guests.push(position);
     this.#handles.reach(avatarId, body, this.#state, this.#now);
   }
 
@@ -172,7 +172,11 @@ export class CellarParty implements Concert {
     this.#lights.dispose();
   }
 
-  #isByTheWall(x: number, z: number): boolean {
+  #holds({ x, y, z }: THREE.Vector3): boolean {
+    return isBelowStreet(this.#cellar, x, z, y) && isInCellar(this.#cellar, x, z, this.#cellar.y);
+  }
+
+  #isByTheWall({ x, z }: THREE.Vector3): boolean {
     const { across, out } = toLocalSpot(this.#cellar, x, z);
     return Math.min(this.#cellar.halfWidth - Math.abs(across), SHOP.front - out, out - this.#cellar.back) < BY_THE_WALL.within;
   }
@@ -267,13 +271,13 @@ export class CellarParty implements Concert {
     particles.spawn({ kind: "smoke", x, y, z, vx: ahead.x + stray(), vy: 0.35 + stray(), vz: ahead.z + stray(), colorHex: 0xf2f5f5, opacity: 0.3, baseScale: 0.1, grow: 2.6, spin: 0.5, maxAge: 0.9 });
   }
 
-  #broadcast(share: number, { x, z }: THREE.Vector3, level: number | null, doorOpenness: number): Broadcast[] {
+  #broadcast(share: number, listener: THREE.Vector3, doorOpenness: number): Broadcast[] {
     const tune = this.#tune;
     if (!tune) return [];
-    if (isInCellar(this.#cellar, x, z)) return [{ id: "cellar", tune, loudness: share, cutoff: OPEN_AIR }];
+    if (this.#holds(listener)) return [{ id: "cellar", tune, loudness: share, cutoff: OPEN_AIR }];
     const door = hatchOf(this.#cellar);
-    const near = Math.max(0, 1 - Math.hypot(door.x - x, door.z - z) / HEARD.within);
-    const down = level === null ? 0 : THREE.MathUtils.clamp((this.#cellar.y + STAIRS.depth - level) / STAIRS.depth, 0, 1);
+    const near = Math.max(0, 1 - Math.hypot(door.x - listener.x, door.z - listener.z) / HEARD.within);
+    const down = isBelowStreet(this.#cellar, listener.x, listener.z, listener.y) ? THREE.MathUtils.clamp((this.#cellar.y + STAIRS.depth - listener.y) / STAIRS.depth, 0, 1) : 0;
     return [{ id: "cellar", tune, loudness: share * near ** 1.2 * THREE.MathUtils.lerp(HEARD.outside, HEARD.below, down), cutoff: THREE.MathUtils.lerp(WALL.street, WALL.door, down) + WALL.ajar * doorOpenness * down }];
   }
 }
