@@ -60,21 +60,28 @@ function paveShelter({ lane, shelter: { x, z } }: TramStop): Quad {
   return { x0: Math.min(inner, outer), x1: Math.max(inner, outer), z0: z - SHELTER_BAY.half, z1: z + SHELTER_BAY.half };
 }
 
-function tramStops(lines: TownLines, parkZ: number): readonly TramStop[] {
-  const { wo, wi, no, so } = lines;
-  const stop = (name: string, lane: 0 | 1, z: number, { before, fromKerb }: typeof BESIDE_DOORS | typeof BEHIND_TRAM): TramStop => ({
+function tramStop({ wo, wi }: TownLines, name: string, lane: 0 | 1, z: number, { before, fromKerb }: typeof BESIDE_DOORS | typeof BEHIND_TRAM): TramStop {
+  return {
     name,
     lane,
     z,
     isSetBack: fromKerb > WALK_WIDTH,
     shelter: lane === 0 ? { x: wo - fromKerb, z: z - before } : { x: wi + fromKerb, z: z + before },
-  });
+  };
+}
+
+export function quarterStops(lines: TownLines): readonly TramStop[] {
+  return streetsOf(lines.quarters, lines).stops.map(({ name, lane, z }) => tramStop(lines, name, lane, z, BEHIND_TRAM));
+}
+
+function tramStops(lines: TownLines, parkZ: number): readonly TramStop[] {
+  const { no, so } = lines;
   return [
-    stop("the park", 0, parkZ + PARK_STOP, BESIDE_DOORS),
-    stop("the High Street", 0, so + HIGH_STREET_STOPS.southbound, BEHIND_TRAM),
-    stop("the High Street", 1, so + HIGH_STREET_STOPS.northbound, BEHIND_TRAM),
-    stop("the market", 1, no + MARKET_STOP, BESIDE_DOORS),
-    ...streetsOf(lines.quarters, lines).stops.map(({ name, lane, z }) => stop(name, lane, z, BEHIND_TRAM)),
+    tramStop(lines, "the park", 0, parkZ + PARK_STOP, BESIDE_DOORS),
+    tramStop(lines, "the High Street", 0, so + HIGH_STREET_STOPS.southbound, BEHIND_TRAM),
+    tramStop(lines, "the High Street", 1, so + HIGH_STREET_STOPS.northbound, BEHIND_TRAM),
+    tramStop(lines, "the market", 1, no + MARKET_STOP, BESIDE_DOORS),
+    ...quarterStops(lines),
   ];
 }
 

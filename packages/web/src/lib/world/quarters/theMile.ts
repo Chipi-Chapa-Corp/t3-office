@@ -1,6 +1,7 @@
 import { designPlot, type Trade } from "../houseRow.ts";
 import { LANE_Y, WALK_WIDTH } from "../levels.ts";
 import { type Footing, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
+import { quarterStops } from "../roads.ts";
 import { isInShopsWay } from "../shopPlan.ts";
 import { nearestOn, pointOn } from "../streets/path.ts";
 import { spotOnLane } from "../streets/streets.ts";
@@ -74,6 +75,8 @@ const STREET_STEP = 13;
 const LAMP_AFTER_TREE = 4.3;
 const BIKE_PAINTS = [0xe0a63a, 0x3f8f8a, 0xc4553f, 0x5b7fa8] as const;
 const AT_WALL = [{ asset: "milk_round", room: 0.3 }, { asset: "painters_ladder", room: 0.95 }, { asset: "flower_buckets", room: 0.55 }] as const;
+const ALONG_WALL = [0.42, 0.5, 0.2, 0.86] as const;
+const SHELTER_ROOM = { across: 2.2, along: 3.6 } as const;
 const HEDGE = 1.5;
 const TREES = ["oak_a", "birch", "cherry", "maple"] as const;
 const ISLAND = { half: 1, fromEnds: 8 } as const;
@@ -211,27 +214,31 @@ function liveOnKerb(town: TownPlan, turn: number, along: Footing, beside: Footin
   if (turn % 3 === 2 && isFree(beside)) town.put("cafe_set", beside.x, beside.z, beside.rotY + EAST);
 }
 
-function liveAtWall(town: TownPlan, turn: number, standAt: (out: number) => Footing, isFree: (spot: Footing) => boolean): void {
+function liveAtWall(town: TownPlan, turn: number, standAt: (share: number, out: number) => Footing, isFree: (spot: Footing) => boolean): void {
   const { asset, room } = AT_WALL[turn % AT_WALL.length]!;
-  const spots = Array.from({ length: 28 }, (_, i) => standAt(WALK_WIDTH + 1.6 + i * 0.1));
-  const wall = spots.findIndex(({ x, z }) => !isClear(town, x, z, room));
-  const [spot, street] = [spots[wall - 1], spots[0]!];
-  if (spot && isFree(spot)) town.put(asset, spot.x, spot.z, Math.atan2(street.x - spot.x, street.z - spot.z));
+  for (const share of ALONG_WALL) {
+    const spots = Array.from({ length: 40 }, (_, i) => standAt(share, WALK_WIDTH + 0.4 + i * 0.1));
+    const wall = spots.findIndex(({ x, z }) => !isClear(town, x, z, room));
+    const [spot, street] = [spots[wall - 1], spots[0]!];
+    if (!spot || !isFree(spot)) continue;
+    return town.put(asset, spot.x, spot.z, Math.atan2(street.x - spot.x, street.z - spot.z));
+  }
 }
 
 function lineMainStreet(town: TownPlan, { centre }: Way): void {
   const { wi, so } = town.lines;
   const [from, to] = [nearestOn(centre, wi - ROAD_HALF, so + 52), nearestOn(centre, wi - 42.8, so + 206)];
+  const shelters = quarterStops(town.lines).map(({ shelter }) => shelter);
   for (const side of [-1, 1]) {
     const stand = (along: number, fromKerb: number) => ({ ...spotOnLane(centre, along, side * (ROAD_HALF + fromKerb)), rotY: pointOn(centre, along).yaw + side * EAST });
-    const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => !isInShopsWay(town.entrances, x, z) && town.buildings.every((house) => Math.hypot(house.x - x, house.z - z) > 2);
+    const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => !isInShopsWay(town.entrances, x, z) && town.buildings.every((house) => Math.hypot(house.x - x, house.z - z) > 2) && shelters.every((shelter) => Math.abs(shelter.x - x) > SHELTER_ROOM.across || Math.abs(shelter.z - z) > SHELTER_ROOM.along);
     for (let i = 0, along = from + (side > 0 ? 1 : 5); along < to; i += 1, along += STREET_STEP) {
       const lamp = stand(along + LAMP_AFTER_TREE, 0.4);
       town.lamp(lamp.x, lamp.z, lamp.rotY);
       const tree = stand(along, WALK_WIDTH + 0.9);
       if (isFree(tree)) town.tree(i % 3 === 2 ? "robinia" : "linden", tree.x, tree.z, i * 2.1, 0.76 + (i % 4) * 0.05);
       liveOnKerb(town, i + (side > 0 ? 1 : 0), stand(along + STREET_STEP * 0.18, 0.95), stand(along + STREET_STEP * 0.87, 1.35), isFree);
-      liveAtWall(town, i * 2 + (side > 0 ? 1 : 0), (out) => stand(along + STREET_STEP * 0.4, out), isFree);
+      liveAtWall(town, i * 2 + (side > 0 ? 1 : 0), (share, out) => stand(along + STREET_STEP * share, out), isFree);
       if (i % 2) {
         const cover = stand(along + STREET_STEP * 0.5, 1.1);
         town.put("manhole_cover", cover.x, cover.z, cover.rotY, 1, { isShadowless: true });
