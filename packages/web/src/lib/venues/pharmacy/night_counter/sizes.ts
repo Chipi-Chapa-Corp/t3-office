@@ -46,7 +46,7 @@ const inTheCoil = Array.from({ length: STEPS }, (_, i): Vec => {
 export const CLIMB: readonly Vec[] = [...trace(LANDING), ...inTheCoil];
 
 export const FLOORS: readonly FloorPiece[] = [
-  ...ring([0, 0, 0], BOARDS.inner, BOARDS.outer, 0.8),
+  ...ring([0, 0, 0], BOARDS.inner, BOARDS.outer, 0.2),
   ...pave(trace(RAMP_WAY), RULER.half, 0.4),
   ...ring([MORTAR_FOOT[0], BOWL.floor, MORTAR_FOOT[2]], 0, BOWL.radius, 0.5),
   ...pave(CLIMB, 0.85, 0.5),
