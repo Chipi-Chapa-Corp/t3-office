@@ -1,7 +1,7 @@
 import { BOARD, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BearerBody } from "../things/bearerBody.ts";
-import type { ThingHint } from "../things/thing.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import { type ArmPose, poseArm } from "../people/armPose.ts";
 import { smooth } from "../people/form.ts";
 import { settleHips } from "../people/hips.ts";
@@ -18,12 +18,13 @@ const STANDS_BEFORE = 0.6;
 const RIGHT_OF_THE_BODY = 0.27;
 const KEEPS_FROM_THE_SIDE = 0.25;
 const PEN_LEANS = new THREE.Vector3(0.3, 0.75, 0.75).normalize();
-const HAND_BEHIND_THE_NIB = new THREE.Vector3(0.012, -0.022, 0.1);
-const GRASP: Omit<ArmPose, "at"> = { on: "spine", elbowOut: 0.35, palm: [0.8, -0.6, 0.2], fold: 0.5, thumb: 0 };
-const AT_REST = { nib: new THREE.Vector3(0.02, -0.12, 0.05), leans: new THREE.Vector3(-0.1, 0.55, -0.6).normalize() } as const;
+const RESTING_PEN = new THREE.Vector3(0, 0.3, -1).normalize();
+const IN_THE_FIST = new THREE.Vector3(0.028, -0.082, 0);
+const FIST_ABOVE_THE_NIB = 0.05;
+const CLOSED = 1.25;
+const GRASP: Omit<ArmPose, "at"> = { on: "spine", elbowOut: 0.35, palm: [1, -0.35, 0], fold: 0, thumb: 0 };
 const LIFTED = 0.035;
 const RESTS_AFTER = 2.2;
-const REACHES_UP = 0.36;
 const REACHES_DOWN = 0.3;
 const DEEPEST_SQUAT = 0.42;
 const EASE = 9;
@@ -60,7 +61,7 @@ export interface BoardView {
 }
 
 const [local, hand, towards, shoulder] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-const rotation = new THREE.Matrix4();
+const [hold, wrist, fist] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const ray = new THREE.Raycaster();
 const plane = new THREE.Plane();
 const pointer = new THREE.Vector2();
@@ -185,14 +186,19 @@ export class Whiteboards {
     if (drawer.drop > 0.004) settleHips(body, { drop: drawer.drop / body.scale, twist: 0, tucked: 0 });
     const share = smooth(0, 1, drawer.reach);
     if (share > 0) {
-      hand.copy(HAND_BEHIND_THE_NIB).applyMatrix4(rotation.extractRotation(mounted.frame)).add(drawer.tip);
-      body.gait.spine.updateWorldMatrix(true, false);
-      poseArm(body, -1, { ...GRASP, at: body.gait.spine.worldToLocal(hand).toArray() }, share, null);
+      hold.copy(drawer.tip).addScaledVector(towards, FIST_ABOVE_THE_NIB);
+      wrist.copy(hold);
+      for (let pass = 0; pass < 2; pass += 1) {
+        body.gait.spine.updateWorldMatrix(true, false);
+        poseArm(body, -1, { ...GRASP, at: body.gait.spine.worldToLocal(fist.copy(wrist)).toArray() }, share, null);
+        wrist.copy(hold).add(right.hand.getWorldPosition(fist)).sub(right.hand.localToWorld(shoulder.copy(IN_THE_FIST)));
+      }
     }
+    right.fingers.rotation.z = CLOSED;
     right.hand.updateWorldMatrix(true, false);
-    shoulder.copy(AT_REST.leans).transformDirection(right.hand.matrixWorld);
-    right.hand.localToWorld(hand.copy(AT_REST.nib));
-    drawer.marker.place(hand.lerp(drawer.tip, share), shoulder.lerp(towards, share).normalize());
+    right.hand.localToWorld(fist.copy(IN_THE_FIST));
+    shoulder.copy(RESTING_PEN).transformDirection(right.hand.matrixWorld).lerp(towards, share).normalize();
+    drawer.marker.place(fist.addScaledVector(shoulder, -FIST_ABOVE_THE_NIB), shoulder);
   }
 
   leave(isPresent: (author: string) => boolean): void {

@@ -131,7 +131,7 @@ export function drawMark(mark: BoardMark): DrawnMark {
   const room = STICKY_NOTE - NOTE_MARGIN * 2;
   let size = NOTE_TEXT;
   let written = writeByHand(mark.text, 0, 0, size, room);
-  while (written.height > room) written = writeByHand(mark.text, 0, 0, (size *= 0.9), room);
+  while (written.height > room || (written.isBroken && size > TEXT_SIZES.small)) written = writeByHand(mark.text, 0, 0, (size *= 0.9), room);
   const turn = tiltOf(mark.id);
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
   const corner = NOTE_MARGIN - STICKY_NOTE / 2;

@@ -87,9 +87,10 @@ export function WhiteboardDesk({ board, store, lockedReason, readers, onSend, on
     if (event.button !== 0) return;
     const spot = track(event);
     if (!spot || !isOnBoard(spot)) return;
-    if (tool.kind === "text" || tool.kind === "note") {
+    const written = tool.kind === "text" ? tool.kind : tool.kind === "note" ? tool.paper : null;
+    if (written) {
       event.preventDefault();
-      setWriting({ mark: tool.kind === "text" ? "text" : tool.paper, at: spot, left: event.clientX, top: event.clientY });
+      setWriting({ mark: written, at: spot, left: event.clientX, top: event.clientY });
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -127,8 +128,8 @@ export function WhiteboardDesk({ board, store, lockedReason, readers, onSend, on
     store.write(board, words);
   };
 
-  const send = async (reader: BoardReader, text: string) => {
-    if (!onSend(reader, text, await photograph(store.marksOn(board)))) return;
+  const send = (reader: BoardReader, text: string) => {
+    if (!onSend(reader, text, photograph(store.marksOn(board)))) return;
     setSending(false);
     setSaid(`Sent to ${reader.title}`);
   };
@@ -228,12 +229,12 @@ function Words({ writing: { mark, left, top }, onDone, onCancel }: { readonly wr
   );
 }
 
-function Letter({ readers, onSend, onClose }: { readonly readers: readonly BoardReader[]; readonly onSend: (reader: BoardReader, text: string) => Promise<void>; readonly onClose: () => void }) {
+function Letter({ readers, onSend, onClose }: { readonly readers: readonly BoardReader[]; readonly onSend: (reader: BoardReader, text: string) => void; readonly onClose: () => void }) {
   const [text, setText] = useState(REQUEST);
   const [chosen, setChosen] = useState(0);
   const send = (event: FormEvent | ReactKeyboardEvent) => {
     event.preventDefault();
-    if (text.trim()) void onSend(readers[chosen]!, text.trim());
+    if (text.trim()) onSend(readers[chosen]!, text.trim());
   };
   return (
     <form className="board-letter" onSubmit={send}>

@@ -90,16 +90,12 @@ export class InkSheet {
   }
 }
 
-export async function photograph(marks: readonly BoardMark[]): Promise<string> {
+export function photograph(marks: readonly BoardMark[]): string {
   const ink = openPage(1);
   for (const mark of marks) drawPart(ink, { drawn: drawMark(mark) }, 0, Infinity);
   const page = openPage(1);
   page.fillStyle = BOARD_WHITE;
   page.fillRect(0, 0, BOARD.width, BOARD.height);
   page.drawImage(ink.canvas, 0, 0);
-  const { promise, resolve } = Promise.withResolvers<string>();
-  const reader = new FileReader();
-  reader.onload = () => resolve((reader.result as string).split(",")[1]!);
-  page.canvas.toBlob((blob) => reader.readAsDataURL(blob!), "image/png");
-  return promise;
+  return page.canvas.toDataURL("image/png").split(",")[1]!;
 }

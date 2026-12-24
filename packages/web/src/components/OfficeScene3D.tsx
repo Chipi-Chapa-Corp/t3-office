@@ -653,7 +653,7 @@ interface SceneView {
 const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
-const BOARD_STRIDE = 34;
+const BOARD_STRIDE = 60;
 const BELL_CARRIES = 18;
 const RUSTLE_EVERY_MS = 150;
 const SHRUB_LEAVES = [0x5f8f3a, 0x8fae4c, 0x3f6a2c] as const;

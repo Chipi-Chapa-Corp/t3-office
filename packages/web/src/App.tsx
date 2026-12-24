@@ -2488,7 +2488,7 @@ export function App() {
         boardAtHand
           ? async () => {
               const { photograph } = await import("./lib/whiteboard/inkSheet.ts");
-              const picture = boardPicture(await photograph(boardStore.marksOn(boardAtHand)));
+              const picture = boardPicture(photograph(boardStore.marksOn(boardAtHand)));
               handleChangeDraftAttachments((prev) => [...prev, picture].slice(0, 8));
             }
           : null

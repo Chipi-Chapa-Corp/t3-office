@@ -44,6 +44,7 @@ export interface Handwriting {
   readonly lines: readonly string[];
   readonly width: number;
   readonly height: number;
+  readonly isBroken: boolean;
 }
 
 const known = new Map<string, Glyph>();
@@ -97,5 +98,6 @@ export function writeByHand(text: string, x: number, y: number, size: number, wi
       along += advanceOf(character);
     }
   });
-  return { strokes, lines, width: Math.max(...lines.map(widthOf)) * scale, height: (lines.length - 1) * LINE * scale + size };
+  const isBroken = readable.split(/\s/).some((word) => widthOf(word) * scale > widest);
+  return { strokes, lines, isBroken, width: Math.max(...lines.map(widthOf)) * scale, height: (lines.length - 1) * LINE * scale + size };
 }
