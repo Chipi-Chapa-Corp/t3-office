@@ -30,7 +30,8 @@ function solidFor(asset: string): Solid {
 }
 
 function handsOn({ carry, use }: ThingSpec, isUsed: boolean): readonly [right: boolean, left: boolean] {
-  if (carry.type === "beside") return [isUsed, true];
+  if (isUsed && use.type === "ride") return [use.seat !== null, use.seat !== null];
+  if (carry.type === "beside") return [false, true];
   const hold = !isUsed ? carry : use.type === "play" ? use.hold(0, 1) : use.type === "raise" ? use.hold(0) : use.type === "throw" ? use.windUp! : "hold" in use ? use.hold : carry;
   return [hold.hands[0] !== null, hold.hands[1] !== null];
 }
@@ -61,7 +62,7 @@ function worstOf(kind: string, spec: ThingSpec): Map<string, Worst> {
       const { matrix, motion } = actor.bearers.carriageOf("me", id)!;
       const shown = spec.pieces(motion).flatMap(({ asset, matrix: offset }) => (offset ? [{ solid: solidFor(asset), place: matrix.clone().multiply(offset) }] : []));
       const doing = `${kind} ${isUsed ? "used" : "carried"}`;
-      for (const { solid, place } of shown) for (const { limb, side, depth } of cutsBetween(solid, place, actor, doll)) note(`${doing}: ${side && `${side} `}${limb} inside`, depth);
+      for (const { solid, place } of shown) for (const { limb, side, depth } of cutsBetween(solid, place, actor.body, doll)) note(`${doing}: ${side && `${side} `}${limb} inside`, depth);
       handsOn(spec, isUsed).forEach((isOn, i) => {
         if (isOn && !(spec.dribble && pace)) note(`${doing}: ${i ? "left" : "right"} hand off`, Math.min(...shown.map(({ solid, place }) => gapBetween(solid, place, actor.body, i as 0 | 1))));
       });

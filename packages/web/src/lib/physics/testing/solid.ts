@@ -9,6 +9,13 @@ export interface Grid {
 const AXES = [0, 1, 2] as const;
 const FAR = 1e6;
 const NUDGE = 1e-5;
+const LOOKS_AROUND = 12;
+
+const span = Array.from({ length: LOOKS_AROUND * 2 + 1 }, (_, i) => i - LOOKS_AROUND);
+const outwards = span
+  .flatMap((x) => span.flatMap((y) => span.map((z) => ({ step: [x, y, z] as const, away: Math.hypot(x, y, z) }))))
+  .filter(({ away }) => away > 0 && away <= LOOKS_AROUND)
+  .sort((a, b) => a.away - b.away);
 
 export function gridAround(triangles: Float32Array, cell: number, margin: number): Grid {
   const [low, high] = [[FAR, FAR, FAR], [-FAR, -FAR, -FAR]];
@@ -20,41 +27,31 @@ export function gridAround(triangles: Float32Array, cell: number, margin: number
   return { low: from, cell, size: AXES.map((axis) => Math.ceil((high[axis]! + margin - from[axis]) / cell)) as unknown as Point };
 }
 
-export function centreOf({ low, size, cell }: Grid, index: number): Point {
-  const x = index % size[0];
-  const y = Math.floor(index / size[0]) % size[1];
-  const z = Math.floor(index / (size[0] * size[1]));
-  return [low[0] + (x + 0.5) * cell, low[1] + (y + 0.5) * cell, low[2] + (z + 0.5) * cell];
-}
-
 export interface Window {
   readonly grid: Grid;
   readonly from: Point;
 }
 
-export function windowOn({ low, size, cell }: Grid, from: Point, to: Point): Window | null {
-  const start = AXES.map((axis) => Math.max(0, from[axis])) as unknown as Point;
-  const wide = AXES.map((axis) => Math.min(size[axis] - 1, to[axis]) - start[axis] + 1) as unknown as Point;
-  return wide.some((length) => length < 1) ? null : { from: start, grid: { low: AXES.map((axis) => low[axis] + start[axis] * cell) as unknown as Point, size: wide, cell } };
-}
-
-export function windowAround(grid: Grid, points: Float32Array): Window | null {
+export function windowAround({ low, size, cell }: Grid, points: Float32Array): Window | null {
   const [from, to] = [[FAR, FAR, FAR], [-FAR, -FAR, -FAR]];
   for (let i = 0; i < points.length; i += 1) {
     const axis = (i % 3) as 0 | 1 | 2;
-    const at = (points[i]! - grid.low[axis]) / grid.cell;
+    const at = (points[i]! - low[axis]) / cell;
     if (at < from[axis]!) from[axis] = at;
     if (at > to[axis]!) to[axis] = at;
   }
-  return windowOn(grid, from.map((value) => Math.floor(value) - 1) as unknown as Point, to.map((value) => Math.ceil(value) + 1) as unknown as Point);
+  const start = AXES.map((axis) => Math.max(0, Math.floor(from[axis]!) - 1)) as unknown as Point;
+  const wide = AXES.map((axis) => Math.min(size[axis] - 1, Math.ceil(to[axis]!) + 1) - start[axis] + 1) as unknown as Point;
+  return wide.some((length) => length < 1) ? null : { from: start, grid: { low: AXES.map((axis) => low[axis] + start[axis] * cell) as unknown as Point, size: wide, cell } };
 }
 
-export function spotOf({ size }: Grid, index: number): Point {
-  return [index % size[0], Math.floor(index / size[0]) % size[1], Math.floor(index / (size[0] * size[1]))];
-}
-
-export function indexOf({ size }: Grid, [x, y, z]: Point, from: Point = [0, 0, 0]): number {
-  return x + from[0] + size[0] * (y + from[1] + size[1] * (z + from[2]));
+export function sharedCells({ size }: Grid, isFull: Uint8Array, { grid, from }: Window, isPart: Uint8Array): Point[] {
+  const shared: Point[] = [];
+  for (let z = 0, at = 0; z < grid.size[2]; z += 1) for (let y = 0; y < grid.size[1]; y += 1) {
+    const row = from[0] + size[0] * (y + from[1] + size[1] * (z + from[2]));
+    for (let x = 0; x < grid.size[0]; x += 1, at += 1) if (isPart[at] && isFull[row + x]) shared.push([x, y, z]);
+  }
+  return shared;
 }
 
 export function fill({ low, size, cell }: Grid, triangles: Float32Array): Uint8Array {
@@ -114,37 +111,11 @@ export function fill({ low, size, cell }: Grid, triangles: Float32Array): Uint8A
   return votes.map((count) => (count > 1 ? 1 : 0));
 }
 
-export function depthsOf({ size, cell }: Grid, isFull: Uint8Array): Float32Array {
-  const squares = Float32Array.from(isFull, (full) => (full ? FAR : 0));
-  const strides = [1, size[0], size[0] * size[1]] as const;
-  for (const axis of AXES) {
-    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3] as [0 | 1 | 2, 0 | 1 | 2];
-    const length = size[axis];
-    const [line, hulls, bounds] = [new Float64Array(length), new Int32Array(length), new Float64Array(length + 1)];
-    for (let i = 0; i < size[u] * size[v]; i += 1) {
-      const base = (i % size[u]) * strides[u] + Math.floor(i / size[u]) * strides[v];
-      let isEmpty = true;
-      for (let q = 0; q < length; q += 1) if ((line[q] = squares[base + q * strides[axis]]!) > 0) isEmpty = false;
-      if (isEmpty) continue;
-      let top = 0;
-      hulls[0] = 0;
-      [bounds[0], bounds[1]] = [-Infinity, Infinity];
-      for (let q = 1; q < length; q += 1) {
-        const meet = () => (line[q]! + q * q - line[hulls[top]!]! - hulls[top]! ** 2) / (2 * (q - hulls[top]!));
-        let from = meet();
-        while (from <= bounds[top]!) {
-          top -= 1;
-          from = meet();
-        }
-        top += 1;
-        hulls[top] = q;
-        [bounds[top], bounds[top + 1]] = [from, Infinity];
-      }
-      for (let q = 0, hull = 0; q < length; q += 1) {
-        while (bounds[hull + 1]! < q) hull += 1;
-        squares[base + q * strides[axis]] = (q - hulls[hull]!) ** 2 + line[hulls[hull]!]!;
-      }
-    }
+export function depthAt({ size, cell }: Grid, isFull: Uint8Array, [x, y, z]: Point): number {
+  for (const { step, away } of outwards) {
+    const [i, j, k] = [x + step[0], y + step[1], z + step[2]];
+    if (i < 0 || j < 0 || k < 0 || i >= size[0] || j >= size[1] || k >= size[2]) continue;
+    if (!isFull[i + size[0] * (j + size[1] * k)]) return (away - 0.5) * cell;
   }
-  return squares.map((square) => (square > 0 ? (Math.sqrt(square) - 0.5) * cell : 0));
+  return LOOKS_AROUND * cell;
 }
