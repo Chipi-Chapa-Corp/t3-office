@@ -82,16 +82,10 @@ function installProbe(): void {
     neverUsed.set(program, source);
     linkProgram.call(this, program);
   };
-  const noteGeometry = (bytes: number) => void probe.geometry.push([performance.now(), bytes]);
-  const { bufferData, bufferSubData } = gl;
+  const bufferData = gl.bufferData;
   gl.bufferData = function (...args: unknown[]) {
-    if (typeof args[1] !== "number") noteGeometry((args[1] as ArrayBufferView).byteLength);
+    probe.geometry.push([performance.now(), typeof args[1] === "number" ? args[1] : (args[1] as ArrayBufferView).byteLength]);
     Reflect.apply(bufferData, this, args);
-  };
-  gl.bufferSubData = function (...args: unknown[]) {
-    const [, , data, , length] = args as [number, number, ArrayBufferView & { readonly BYTES_PER_ELEMENT: number }, number?, number?];
-    noteGeometry(length ? length * data.BYTES_PER_ELEMENT : data.byteLength);
-    Reflect.apply(bufferSubData, this, args);
   };
   const getProgramParameter = gl.getProgramParameter;
   gl.getProgramParameter = function (program, name) {
