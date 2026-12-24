@@ -15,7 +15,7 @@ import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../offic
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
 import { raiseBuildings } from "../../world/architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
-import type { Kit } from "../../world/kit.ts";
+import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
@@ -36,7 +36,7 @@ export interface VisibleWorld {
 
 export type SolidParts = ReadonlyMap<string, THREE.BufferGeometry>;
 
-export function extractSolidParts(kit: Kit): SolidParts {
+export function extractSolidParts(kit: KitModels): SolidParts {
   return new Map(
     [...kit]
       .filter(([name]) => !name.includes("#"))

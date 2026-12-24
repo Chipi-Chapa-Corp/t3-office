@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
 import { VIEW_MARGIN } from "../render/viewVolume.ts";
-import { KitMesh } from "./kitMesh.ts";
+import { type Kit, KitMesh } from "./kitMesh.ts";
 
 let seed = 5;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -13,21 +13,26 @@ function drawn(mesh: KitMesh | THREE.BatchedMesh): number[][] {
   return Array.from({ length: _multiDrawCount }, (_, draw) => [instances[draw]!, _multiDrawStarts[draw]!, _multiDrawCounts[draw]!]);
 }
 
+function stockOf(store: THREE.BatchedMesh): Pick<Kit, "geometry" | "ranges"> {
+  const { _geometryInfo: ranges } = store as unknown as { readonly _geometryInfo: readonly object[] };
+  return { geometry: store.geometry, ranges };
+}
+
 it("draws everything Three.js would from any place, and nothing far outside, while the camera drifts and pieces move, change shape and hide", () => {
   const shapes = [new THREE.BoxGeometry(2, 1, 4), new THREE.SphereGeometry(1.5), new THREE.ConeGeometry(1, 5)];
   const vertices = shapes.reduce((total, shape) => total + shape.attributes.position!.count, 0);
   const indices = shapes.reduce((total, shape) => total + shape.index!.count, 0);
   const material = new THREE.MeshBasicMaterial();
-  const kit = new KitMesh(200, vertices, indices, material);
   const reference = new THREE.BatchedMesh(200, vertices, indices, material);
   reference.sortObjects = false;
+  shapes.forEach((shape) => reference.addGeometry(shape));
+  const kit = new KitMesh(stockOf(reference), 200, material);
   const matrix = new THREE.Matrix4();
   const place = () => {
     const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(between(0, 6), between(0, 6), between(0, 6)));
     const spot = new THREE.Vector3(between(-60, 60), between(-5, 5), between(-60, 60));
     return matrix.compose(spot, turn, new THREE.Vector3(between(0.2, 3), between(0.2, 3), between(0.2, 3)));
   };
-  for (const mesh of [kit, reference]) shapes.forEach((shape) => mesh.addGeometry(shape));
   for (let instance = 0; instance < 200; instance += 1) {
     place();
     for (const mesh of [kit, reference]) mesh.setMatrixAt(mesh.addInstance(instance % shapes.length), matrix);
@@ -74,21 +79,12 @@ it("draws everything Three.js would from any place, and nothing far outside, whi
   expect(extras).toBeLessThan(total * 0.1);
 });
 
-it("bounds a packed shape exactly as Three.js does", () => {
-  const shape = new THREE.BufferGeometry();
-  shape.setAttribute("position", new THREE.BufferAttribute(Int16Array.from([-20000, 500, 90, 1, 12000, -31000, 4, 1, 77, 8000, 32000, 1]), 4, true));
-  shape.setIndex([0, 1, 2]);
-  const [ours, theirs] = [KitMesh, THREE.BatchedMesh].map((Mesh) => {
-    const mesh = new Mesh(1, 3, 3, new THREE.MeshBasicMaterial());
-    return mesh.getBoundingSphereAt(mesh.addGeometry(shape), new THREE.Sphere())!;
-  });
-  expect(ours!.center.distanceTo(theirs!.center)).toBeCloseTo(0, 4);
-  expect(ours!.radius).toBeCloseTo(theirs!.radius, 4);
-});
-
 it("sends its order to the graphics card even when only the first piece is drawn", () => {
   const shape = new THREE.BoxGeometry();
-  const kit = new KitMesh(1, shape.attributes.position!.count, shape.index!.count, new THREE.MeshBasicMaterial());
-  kit.setMatrixAt(kit.addInstance(kit.addGeometry(shape)), new THREE.Matrix4());
+  const material = new THREE.MeshBasicMaterial();
+  const store = new THREE.BatchedMesh(1, shape.attributes.position!.count, shape.index!.count, material);
+  store.addGeometry(shape);
+  const kit = new KitMesh(stockOf(store), 1, material);
+  kit.setMatrixAt(kit.addInstance(0), new THREE.Matrix4());
   expect(kit._indirectTexture.version).toBeGreaterThan(0);
 });

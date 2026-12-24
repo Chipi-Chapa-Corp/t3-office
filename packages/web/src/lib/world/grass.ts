@@ -26,17 +26,19 @@ export const GRASS_LEVELS = [
   { from: 128, steps: 1 },
 ].map(({ from, steps }) => ({ from, steps, blades: Math.ceil(neededBlades(from)) }));
 
-type GrassLevel = (typeof GRASS_LEVELS)[number];
-
 export function levelAt(distance: number): number {
   return GRASS_LEVELS.findLastIndex(({ from }) => distance >= from);
 }
 
-function patchGeometry({ steps, blades }: GrassLevel, capacity: number): THREE.InstancedBufferGeometry {
+type Tuft = Pick<THREE.InstancedBufferGeometry, "attributes" | "index">;
+
+function growTuft(steps: number, blades: number): Tuft {
   const rnd = seeded(77);
-  const blade: number[] = [];
-  const root: number[] = [];
-  const index: number[] = [];
+  const corners = steps * 2 + 1;
+  const triangles = steps * 2 - 1;
+  const blade = new Float32Array(blades * corners * 4);
+  const root = new Float32Array(blades * corners * 4);
+  const index = new Uint16Array(blades * triangles * 3);
   const clumps = Array.from({ length: Math.ceil(BLADES / 9) }, () => [rnd() * PATCH, rnd() * PATCH, rnd()] as const);
   for (let i = 0; i < blades; i += 1) {
     const [cx, cz, hue] = clumps[i % clumps.length]!;
@@ -45,32 +47,53 @@ function patchGeometry({ steps, blades }: GrassLevel, capacity: number): THREE.I
     const x = (cx + Math.cos(angle) * spread + PATCH) % PATCH;
     const z = (cz + Math.sin(angle) * spread + PATCH) % PATCH;
     const seed = rnd();
-    const first = blade.length / 4;
-    for (let k = 0; k <= steps; k += 1) {
-      const t = k / steps;
-      for (const side of k === steps ? [0] : [-1, 1]) {
-        blade.push(side, t, angle, seed);
-        root.push(x, z, hue, i / BLADES);
-      }
+    const first = i * corners;
+    for (let corner = 0; corner < corners; corner += 1) {
+      const at = (first + corner) * 4;
+      const isTip = corner === corners - 1;
+      blade[at] = isTip ? 0 : (corner % 2) * 2 - 1;
+      blade[at + 1] = Math.floor(corner / 2) / steps;
+      blade[at + 2] = angle;
+      blade[at + 3] = seed;
+      root[at] = x;
+      root[at + 1] = z;
+      root[at + 2] = hue;
+      root[at + 3] = i / BLADES;
     }
-    for (let k = 0; k < steps; k += 1) {
-      const a = first + k * 2;
-      if (k === steps - 1) index.push(a, a + 1, a + 2);
-      else index.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    for (let k = 0, to = i * triangles * 3; k < triangles; k += 1, to += 3) {
+      const low = first + k - (k % 2);
+      index[to] = low;
+      index[to + 1] = k % 2 ? low + 3 : low + 1;
+      index[to + 2] = k % 2 || k === triangles - 1 ? low + 2 : low + 3;
     }
   }
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array((blade.length / 4) * 3), 3));
-  geometry.setAttribute("normal", new THREE.Int8BufferAttribute(new Int8Array((blade.length / 4) * 3), 3));
-  geometry.setAttribute("blade", new THREE.Float32BufferAttribute(blade, 4));
-  geometry.setAttribute("root", new THREE.Float32BufferAttribute(root, 4));
-  geometry.setIndex(index);
-  const cells = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
-  cells.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute("cell", cells);
-  geometry.instanceCount = 0;
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-  return geometry;
+  return {
+    attributes: {
+      position: new THREE.BufferAttribute(new Float32Array(blades * corners * 3), 3),
+      normal: new THREE.BufferAttribute(new Int8Array(blades * corners * 3), 3),
+      blade: new THREE.BufferAttribute(blade, 4),
+      root: new THREE.BufferAttribute(root, 4),
+    },
+    index: new THREE.BufferAttribute(index, 1),
+  };
+}
+
+export function growPatches(capacity: number): THREE.InstancedBufferGeometry[] {
+  const tufts = new Map<number, Tuft>();
+  return GRASS_LEVELS.map(({ steps, blades }) => {
+    const tuft = tufts.get(steps) ?? growTuft(steps, blades);
+    tufts.set(steps, tuft);
+    const geometry = new THREE.InstancedBufferGeometry();
+    for (const [name, attribute] of Object.entries(tuft.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setIndex(tuft.index);
+    geometry.setDrawRange(0, blades * (steps * 2 - 1) * 3);
+    const cells = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
+    cells.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("cell", cells);
+    geometry.instanceCount = 0;
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+    return geometry;
+  });
 }
 
 const grassUniforms = {
@@ -181,8 +204,7 @@ export class Grass {
     grassUniforms.uMaskArea.value.set(area.x0, area.z0, 1 / (area.x1 - area.x0), 1 / (area.z1 - area.z0));
     grassUniforms.uGround.value = ground;
     const lawnCount = this.#lawnCells.reduce((sum, isLawn) => sum + isLawn, 0);
-    this.#levels = GRASS_LEVELS.map((level) => {
-      const geometry = patchGeometry(level, lawnCount);
+    this.#levels = growPatches(lawnCount).map((geometry) => {
       const mesh = new THREE.Mesh(geometry, grassMaterial);
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Kit } from "./kit.ts";
+import { type Kit, KitMesh } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
 import { BARKS, BRANCH_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
@@ -8,7 +8,6 @@ import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
-import { KitMesh } from "./kitMesh.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
@@ -231,6 +230,7 @@ const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const matrix = new THREE.Matrix4();
 const tint = new THREE.Color();
 const livery = new THREE.Vector4();
+const box = new THREE.Box3();
 
 function composeMatrix(p: Placement): THREE.Matrix4 {
   position.set(p.x, p.y, p.z);
@@ -238,19 +238,6 @@ function composeMatrix(p: Placement): THREE.Matrix4 {
   if (typeof p.scale === "number") scaling.setScalar(p.scale);
   else scaling.set(...p.scale);
   return matrix.compose(position, rotation, scaling.multiplyScalar(KIT_UNIT));
-}
-
-function buildMesh(geometries: readonly { readonly name: string; readonly geometry: THREE.BufferGeometry }[], count: number, material: THREE.Material) {
-  let vertices = 0;
-  let indices = 0;
-  for (const { geometry } of geometries) {
-    vertices += geometry.attributes.position!.count;
-    indices += geometry.index!.count;
-  }
-  const mesh = new KitMesh(count, vertices, indices, material);
-  mesh.userData.sharedMaterial = true;
-  const ids = new Map(geometries.map(({ name, geometry }) => [name, mesh.addGeometry(geometry)]));
-  return { mesh, ids };
 }
 
 interface Detailed {
@@ -272,50 +259,51 @@ export interface Fixture {
 
 export class KitBatch implements Fixture {
   readonly root = new THREE.Group();
+  readonly #kit: Kit;
   readonly #mesh: KitMesh;
   readonly #caster: KitMesh | null;
   readonly #casterIds: (number | null)[];
   readonly #detailed: Detailed[] = [];
   readonly #grown: Grown[] = [];
   readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
-  readonly #ids: ReadonlyMap<string, number>;
 
-  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material, spares: readonly string[] = []) {
-    const levelsOf = (asset: string) => (kit.has(asset + LEVEL_SUFFIXES[0]) ? PLANT_LEVELS : PROP_LEVELS);
-    const used = [...new Set([...placements.flatMap(({ asset }) => levelsOf(asset).map(({ suffix }) => asset + suffix)), ...spares])].filter((name) => kit.has(name)).map((name) => ({ name, geometry: kit.get(name)! }));
-    const { mesh, ids } = buildMesh(used, placements.length, typeof setting === "string" ? kitMaterials[setting] : setting);
+  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
+    const mesh = new KitMesh(kit, placements.length, typeof setting === "string" ? kitMaterials[setting] : setting);
     mesh.receiveShadow = true;
     for (const p of placements) {
-      const id = mesh.addInstance(ids.get(p.asset)!);
-      const levels = levelsOf(p.asset).filter(({ suffix }) => ids.has(p.asset + suffix)).map(({ suffix, from }) => ({ geometry: ids.get(p.asset + suffix)!, from }));
+      const id = mesh.addInstance(kit.idOf(p.asset)!);
+      const isPlant = kit.idOf(p.asset + LEVEL_SUFFIXES[0]) !== undefined;
+      const levels = (isPlant ? PLANT_LEVELS : PROP_LEVELS).flatMap(({ suffix, from }) => {
+        const geometry = kit.idOf(p.asset + suffix);
+        return geometry === undefined ? [] : [{ geometry, from }];
+      });
       if (levels.length > 1) this.#detailed.push({ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels });
-      if (levels.length === PLANT_LEVELS.length) this.#grown.push({ id, crown: crownOf(kit.get(p.asset + LEVEL_SUFFIXES[1])!, composeMatrix(p)), fade: 0 });
+      if (isPlant) this.#grown.push({ id, crown: crownOf(mesh.getBoundingBoxAt(levels.at(-1)!.geometry, box)!, composeMatrix(p)), fade: 0 });
       mesh.setMatrixAt(id, composeMatrix(p));
       mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
     }
+    this.#kit = kit;
     this.#mesh = mesh;
-    this.#ids = ids;
     this.root.add(mesh);
 
-    const casting = placements.filter((p) => !p.isShadowless);
-    if (casting.length === 0) {
+    const castingCount = placements.filter((p) => !p.isShadowless).length;
+    if (castingCount === 0) {
       this.#caster = null;
       this.#casterIds = [];
       return;
     }
-    const casters = [...new Set(casting.map((p) => p.asset))].map((name) => ({ name, geometry: kit.get(name + SHADOW_SUFFIX) ?? kit.get(name + LEVEL_SUFFIXES[0]) ?? kit.get(name)! }));
-    const shadow = buildMesh(casters, casting.length, casterDepth);
-    shadow.mesh.castShadow = true;
-    shadow.mesh.customDepthMaterial = casterDepth;
-    shadow.mesh.layers.set(SHADOW_ONLY_LAYER);
+    const caster = new KitMesh(kit, castingCount, casterDepth);
+    caster.castShadow = true;
+    caster.customDepthMaterial = casterDepth;
+    caster.layers.set(SHADOW_ONLY_LAYER);
     this.#casterIds = placements.map((p) => {
       if (p.isShadowless) return null;
-      const id = shadow.mesh.addInstance(shadow.ids.get(p.asset)!);
-      shadow.mesh.setMatrixAt(id, composeMatrix(p));
+      const id = caster.addInstance(kit.idOf(p.asset + SHADOW_SUFFIX) ?? kit.idOf(p.asset + LEVEL_SUFFIXES[0]) ?? kit.idOf(p.asset)!);
+      caster.setMatrixAt(id, composeMatrix(p));
       return id;
     });
-    this.#caster = shadow.mesh;
-    this.root.add(shadow.mesh);
+    this.#caster = caster;
+    this.root.add(caster);
   }
 
   refine(eye: THREE.Vector3): void {
@@ -351,7 +339,7 @@ export class KitBatch implements Fixture {
   }
 
   reshape(index: number, asset: string): void {
-    this.#mesh.setGeometryIdAt(index, this.#ids.get(asset)!);
+    this.#mesh.setGeometryIdAt(index, this.#kit.idOf(asset)!);
   }
 
   signal(index: number, color: number, state: number): void {
