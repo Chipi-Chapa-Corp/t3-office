@@ -1678,6 +1678,7 @@ export async function startOfficeServer(
     angleOf: ({ facing, seatRotation }) => seatRotation ?? FACING_ANGLE[facing],
     listAsks: (hostId, threadId) => getHost(hostId).listAsks(threadId),
     answerAsk: (hostId, threadId, askId, answers) => getHost(hostId).answerAsk(threadId, askId, answers),
+    tell: (hostId, threadId, text) => getHost(hostId).sendMessage(threadId, text, "auto"),
     onChange: () => {
       broadcast({ type: "robot_calls", calls: robotCalls.list() });
       for (const [socketId, ws] of clients) sendAsks(socketId, ws);
@@ -2252,6 +2253,7 @@ export async function startOfficeServer(
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         briefings,
+        robotCalls,
         launchPermissions,
         getVoiceParticipants: () =>
           (vakhterBot?.getVoiceParticipants() ?? []).map(({ userId, displayName }) => ({
@@ -4759,7 +4761,8 @@ export async function startOfficeServer(
         }
         roomWss.close();
         tunnelWss.close();
-        server.close(() => resolve());
+        const deliveries = robotCalls.close();
+        server.close(() => void deliveries.then(resolve));
       }),
   };
 }

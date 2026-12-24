@@ -26,12 +26,14 @@ import {
   type AgentSpeechQueue,
   type SayResult,
 } from "./discord/agentSpeechQueue.ts";
+import { CALL_PERSON_TOOL, callPerson } from "./callPersonTool.ts";
 import { timingSafeEqualString } from "./discord/auth.ts";
 import type { LaunchPermission, LaunchPermissions, Person } from "./launchPermissions.ts";
 import type { FaultLog } from "./faultLog.ts";
 import type { RecordedLaunch } from "./launchLog.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import type { OfficeBriefings } from "./officeBriefing.ts";
+import type { RobotCalls } from "./robotCalls.ts";
 import {
   formatChessBoardAscii,
   GAME_FURNITURE_KINDS,
@@ -60,6 +62,7 @@ export interface OfficeMcpContext {
   readonly getAdapter: (hostId: string) => T3HostAdapter | null;
   readonly refreshHost: (hostId: string) => Promise<void>;
   readonly briefings: OfficeBriefings;
+  readonly robotCalls: RobotCalls;
   readonly launchPermissions: LaunchPermissions;
   readonly getVoiceParticipants: () => readonly Person[];
   readonly openPrivateRoom: (hostId: string, threadId: string) => void;
@@ -1000,9 +1003,10 @@ const SPEECH_STATUS_NOTES: Record<SayResult["status"], string> = {
 };
 
 function listTools(ctx: OfficeMcpContext, requester: McpRequester): readonly McpToolDef[] {
-  if (!ctx.agentSpeech.isEnabled) return MCP_TOOLS;
+  const tools = requester.hostId === null ? MCP_TOOLS : [...MCP_TOOLS, CALL_PERSON_TOOL];
+  if (!ctx.agentSpeech.isEnabled) return tools;
   const canSpeak = requester.hostId !== null && ctx.agentSpeech.isAllowed(requester.hostId);
-  return [...MCP_TOOLS, SPEECH_QUEUE_TOOL, SPEECH_PAUSE_TOOL, ...(canSpeak ? [SPEAK_TOOL] : [])];
+  return [...tools, SPEECH_QUEUE_TOOL, SPEECH_PAUSE_TOOL, ...(canSpeak ? [SPEAK_TOOL] : [])];
 }
 
 function describeSpeechQueue({ agentSpeech }: OfficeMcpContext) {
@@ -1758,6 +1762,13 @@ async function executeTool(
     const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 25;
     const events = ctx.tracker.getRecentActivity(limit);
     return { ok: true, data: { count: events.length, events, recentLaunches: ctx.getRecentLaunches(), recentFaults: ctx.getRecentFaults() } };
+  }
+
+  if (name === CALL_PERSON_TOOL.name) {
+    if (requester.hostId === null) {
+      return { ok: false, errorMessage: "Access denied: only agents of a connected T3 host can call people." };
+    }
+    return callPerson(ctx.robotCalls, ctx.getAvatars(), requester.hostId, rawArgs);
   }
 
   if (name === SPEECH_QUEUE_TOOL.name) {
