@@ -67,8 +67,8 @@ export class Venues implements Fixture {
     return this.#living.map(({ seats }) => seats.get(id)).find((seat) => seat !== null) ?? null;
   }
 
-  deedNear(x: number, z: number): ReturnType<LivingVenue["deedNear"]> {
-    return this.#living.map((living) => living.deedNear(x, z)).find((deed) => deed !== null) ?? null;
+  deedNear(feet: THREE.Vector3, facing: number): ReturnType<LivingVenue["deedNear"]> {
+    return this.#living.map((living) => living.deedNear(feet, facing)).find((deed) => deed !== null) ?? null;
   }
 
   hintInSeat(id: string): ThingHint | null {

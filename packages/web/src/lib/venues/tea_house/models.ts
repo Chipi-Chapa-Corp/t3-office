@@ -116,7 +116,7 @@ export const MODELS = {
     a.ball(0.42, [-0.1, 0.004, 0.14], 0x7d9a58, 2, { stretch: [1, 0.03, 0.32] });
     a.ball(0.2, [0.24, 0, 0.2], GRANITE, 2, { stretch: [1, 0.05, 0.6] });
     for (const [x, length] of [[-0.3, 1.7], [-0.18, 1.5], [0.05, 1.62]] as const) bamboo(a, [x, 0, 0.16], length, 0.018, [0, 0, 0]);
-    for (let i = 0; i < 12; i += 1) a.leaf(0.24, 0.05, [-0.3 + (i % 3) * 0.17, -0.004, 0.9 + (i % 4) * 0.26], [-0.2, 0, i % 2 ? 1.9 : -1.9], LEAVES[1], LEAVES[0], 0);
+    for (let i = 0; i < 12; i += 1) a.leaf(0.17, 0.04, [-0.22 + (i % 3) * 0.2, -0.004, 0.9 + (i % 4) * 0.26], [-0.2, 0, i % 2 ? 1.9 : -1.9], LEAVES[1], LEAVES[0], 0);
     return a;
   },
   paper_lantern: () => {

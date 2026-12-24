@@ -16,6 +16,7 @@ const FROM_THE_BACK = 1.62;
 const KEEPER_BEHIND = 0.66;
 const LAMPLIGHT = { color: 0xffc98a, strength: 3, reach: 8 } as const;
 const LANTERN_DROP = 0.7;
+const HANDLE_BEHIND = 1.4;
 
 type Moving = "spout" | "screen";
 
@@ -128,7 +129,7 @@ export default {
         if (slidAt !== null && movedAt !== slidAt) play(slideOnWood, screen.at);
         slidAt = movedAt;
         const isOpen = note?.work === "open";
-        offer({ at: [screen.at[0], 1.1, screen.at[2]], verb: isOpen ? "Slide shut" : "Slide open", press: () => notes.write("screen", isOpen ? "shut" : "open") });
+        offer({ at: [screen.at[0], 1.1, room.front - HANDLE_BEHIND], verb: isOpen ? "Slide shut" : "Slide open", press: () => notes.write("screen", isOpen ? "shut" : "open") });
       },
     };
   },

@@ -19,7 +19,9 @@ import type { OpenVenue } from "./venuePackage.ts";
 
 const CARRIES = 14;
 const THROUGH_THE_WALL = 0.3;
-const ARM = 1.3;
+export const ARM = 1.3;
+const REACHES = { down: 0.3, up: 2.2 } as const;
+const TURNING_ROUND = 0.3;
 const ABOVE_THE_SEAT = 1.35;
 const PLAIN = 0xffffff;
 
@@ -136,13 +138,16 @@ export class LivingVenue {
     this.#rung = [];
   }
 
-  deedNear(x: number, z: number): (Deed & { readonly hint: ThingHint }) | null {
-    const { across, out } = toLocalSpot(this.#stance, x, z);
+  deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
+    const [across, up, out] = this.#inRoom(feet);
+    const ahead = facing - this.#stance.rotY;
     const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
-    const nearest = this.#deeds.filter((deed) => away(deed) < ARM).toSorted((a, b) => away(a) - away(b))[0];
+    const isAtHand = (deed: Deed) => away(deed) < ARM && deed.at[1] > up - REACHES.down && deed.at[1] < up + REACHES.up;
+    const effort = (deed: Deed) => away(deed) + TURNING_ROUND * (1 - Math.cos(Math.atan2(deed.at[0] - across, deed.at[2] - out) - ahead));
+    const nearest = this.#deeds.filter(isAtHand).toSorted((a, b) => effort(a) - effort(b))[0];
     if (!nearest) return null;
     const { x: worldX, y, z: worldZ } = this.#toWorld(nearest.at);
-    return { ...nearest, hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb]] } };
+    return { ...nearest, away: away(nearest), hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb]] } };
   }
 
   hintInSeat(id: string): ThingHint | null {
