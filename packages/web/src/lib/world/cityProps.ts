@@ -162,10 +162,13 @@ function swingSet(): Carver {
   const a = new Carver(53);
   for (const x of [-1.5, 1.5]) for (const s of SIDES) a.tube([[x, s * 0.75, 0], [x, 0, 2.4]], 0.06, orange, 6);
   a.tube([[-1.6, 0, 2.4], [1.6, 0, 2.4]], 0.07, navy, 6);
-  for (const x of [-0.7, 0.7]) {
-    for (const s of SIDES) a.tube([[x + s * 0.22, 0, 2.4], [x + s * 0.22, 0.1, 0.6]], 0.015, ink, 3);
-    a.box([0.56, 0.24, 0.05], [x, 0.1, 0.58], x < 0 ? red : teal, 0.01);
-  }
+  return a;
+}
+
+function swing(): Carver {
+  const a = new Carver(57);
+  for (const s of SIDES) a.tube([[s * 0.22, 0, 2.4], [s * 0.22, 0, 0.6]], 0.015, ink, 3);
+  a.box([0.56, 0.24, 0.05], [0, 0, 0.58], 0xffffff, 0.01, { paint: true });
   return a;
 }
 
@@ -370,6 +373,7 @@ export const CITY_PROPS: Record<string, () => Carver> = {
   bandstand,
   hoop,
   swing_set: swingSet,
+  swing,
   slide,
   bike_rack: bikeRack,
   office_sign: officeSign,

@@ -72,7 +72,9 @@ function layPlayground(town: TownPlan, play: Quad): void {
   surfaces.rect(sand, BLOCK_Y - 0.01, "gravel", 0xf0d8a4);
   town.paved.push(court, sand);
   town.put("hoop", (court.x0 + court.x1) / 2, court.z0 + 0.3);
-  town.put("swing_set", sand.x0 + 3, sand.z0 + 2.6, 0.2);
+  const swings = { x: sand.x0 + 3, z: sand.z0 + 2.6, turn: 0.2 };
+  town.put("swing_set", swings.x, swings.z, swings.turn);
+  for (const [side, tint] of [[-0.7, 0xe0574a], [0.7, 0x3e9f9b]] as const) town.put("swing", swings.x + side * Math.cos(swings.turn), swings.z - side * Math.sin(swings.turn), swings.turn, 1, { tint });
   town.put("slide", sand.x0 + 7.6, sand.z0 + 3, -0.5);
   town.put("picnic_table", sand.x1 + 1.9, play.z0 + 5, 0.2);
   town.put("bench", sand.x0 + 4.5, sand.z1 + 0.6, Math.PI);

@@ -122,7 +122,7 @@ import {
   getRidePose,
   stepVehicleRides,
 } from "../lib/vehicleRide.ts";
-import { type Gait, createGait, planArmSwing, swingArms, turnToward } from "../lib/gait3d.ts";
+import { type Gait, createGait, hangArms, planArmSwing, swingArms, turnToward } from "../lib/gait3d.ts";
 import { CLEARS_CAR_AT, findImpact, getSlideShare, type Push } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
@@ -143,10 +143,12 @@ import { PLAYER_COLLISION_RADIUS, characterCollider, movePlayer } from "../lib/p
 import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
+import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { type CarRig, Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import { hintToSit, type Seated, type TownSeat } from "../lib/world/seats.ts";
+import { STILL } from "../lib/world/sways.ts";
 import { WorldStage } from "../lib/world/worldStage.ts";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
@@ -3342,7 +3344,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     askExtensionsEarly(renderer);
     const renderGraph = new RenderGraph(scene);
-    const crowd = new Crowd(orderFigure, () => (renderer.shadowMap.needsUpdate = true));
+    const crowd = new Crowd(orderFigure, () => (renderer.shadowMap.needsUpdate = true), kitUniforms.uNight);
     crowdRef.current = crowd;
     scene.add(crowd.mesh);
     const cameraView = new CameraView();
@@ -5667,6 +5669,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         const attentiveStand = Boolean(listenerTarget && seat && !townSeat && !moving);
         const sitsOn = attentiveStand ? null : seat;
+        const sway = townSeat ? exteriorRef.current!.sways.carry(townSeat) : STILL;
         const seatOffset = sitsOn ? headDrop(sitsOn, rig.person.skeleton) : 0;
 
         if (shouting && !inhaling) {
@@ -5755,7 +5758,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         let targetRightKneeX = 0;
 
         if (sitsOn) {
-          const { leg, knee } = bendLegs(sitsOn);
+          const { leg, knee } = bendLegs(sitsOn, sway);
           [targetLeftLegX, targetRightLegX, targetLeftKneeX, targetRightKneeX] = [leg, leg, knee, knee];
           if (shouting && !inhaling) {
             targetLeftArmX = -1.25 + Math.sin(t * 16) * 0.35;
@@ -5777,8 +5780,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetRightElbowX = -0.62;
           rig.bodyPivot.position.y = Math.abs(Math.sin(t * 12)) * 0.05;
         } else {
-          targetLeftElbowX = -0.14;
-          targetRightElbowX = -0.14;
+          const [left, right] = hangArms(t);
+          ({ arm: targetLeftArmX, spread: targetLeftArmZ, elbow: targetLeftElbowX } = left);
+          ({ arm: targetRightArmX, spread: targetRightArmZ, elbow: targetRightElbowX } = right);
           rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
         }
 
@@ -5833,7 +5837,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.cigLightIntensity = 0;
           rig.bodyPivot.rotation.x = 0;
         }
-        if (sitsOn) lowerOnto(sitsOn, rig.person.skeleton, rig.currentYaw, townSeat ? exteriorRef.current!.life.swayOf(townSeat) : 0);
+        if (sitsOn) lowerOnto(sitsOn, rig.person.skeleton, rig.currentYaw, sway);
         else [rig.bodyPivot.position.x, rig.bodyPivot.position.z] = [0, 0];
 
         if (heldDrink) {
@@ -6240,8 +6244,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       if (things.stage.animate()) shadowCasterMoved = true;
-      const onQuack = (x: number, z: number) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24));
-      if (exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, onQuack)) shadowCasterMoved = true;
+      if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
+      exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();
       if (handsWorld) things.live(handsWorld);
       if (now - thingHintAt > THING_HINT_EVERY_MS) {

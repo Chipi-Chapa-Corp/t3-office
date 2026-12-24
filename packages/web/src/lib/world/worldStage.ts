@@ -237,7 +237,8 @@ export class WorldStage {
     const homes = place.things.map(placeHome);
     const street = new KitBatch(this.#kit, [...outdoors, ...homes, ...place.life.placements], "street");
     things.attachHomes(street, outdoors.length);
-    place.life.attach(street, place.plan.placements.length, outdoors.length + homes.length);
+    place.sways.attach(street);
+    place.life.attach(street, outdoors.length + homes.length);
     exterior.street = street;
     exterior.batches = [
       street,
