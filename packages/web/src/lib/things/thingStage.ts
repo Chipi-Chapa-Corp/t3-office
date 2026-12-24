@@ -20,7 +20,7 @@ import { Surface } from "./surface.ts";
 import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 import { Usables } from "./usables.ts";
-import type { Use } from "./uses.ts";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { BenchStore } from "../benchStore.ts";
 
 const HARDEST_KNOCK = 9;
@@ -99,7 +99,7 @@ export interface IncomingThing {
 
 export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
-  readonly switched: (use: Use, state: number, at: ThingSpot["at"]) => void;
+  readonly heard: (at: ThingSpot["at"], sound: (sounds: OfficeSoundEngine, loudness: number) => void) => void;
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
   readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
   readonly swish: (thing: Pick<FoundThing, "id" | "spot">) => void;
@@ -170,7 +170,7 @@ export class ThingStage {
   #drawn: { readonly version: number; readonly kit: Kit | null; readonly models: number | undefined } | null = null;
 
   constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, benches: BenchStore, events: StageEvents) {
-    this.uses = new Usables(benches, events.switched);
+    this.uses = new Usables(benches, events.heard);
     this.#store = store;
     this.goods = new Stockroom(store);
     this.#carriageOf = carriageOf;

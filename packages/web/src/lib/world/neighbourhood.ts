@@ -151,12 +151,12 @@ export class Neighbourhood extends Place<Shops> {
 
   coverAt(x: number, z: number, y: number): Quad | null {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.#open.shops.coverAt(x, z, y);
+    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : (this.#open.shops.coverAt(x, z, y) ?? this.houses.coverAt(x, z, y));
   }
 
   lampsNear(x: number, z: number, y: number): readonly Lamp[] {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.#open.shops.lampsNear(x, z, y);
+    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : [...this.#open.shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y)];
   }
 
   rainCoverAt({ x, y, z }: THREE.Vector3): Cover {

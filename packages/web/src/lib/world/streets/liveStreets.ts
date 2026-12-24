@@ -1,5 +1,7 @@
 import { type Lead, type MovingPose, drive } from "../../driving.ts";
-import type { Collider } from "@t3-office/protocol";
+import type { Collider, StreetReport } from "@t3-office/protocol";
+import type { Quad } from "../plan.ts";
+import { Accord, isBehindOthers, settle, waitsForOthers } from "./accord.ts";
 import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
 import { Askings, CrossingWatch, findHazard, findHazards, findSpans, type Hazard, type Span, STEERS_ROUND, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
@@ -38,6 +40,10 @@ export interface Driven {
   trip: number;
   setOff: number;
   isLate: boolean;
+  lateUntil: number;
+  owes: number;
+  cleared: number;
+  standsElsewhere: boolean;
   braking: number;
   aside: number;
   drift: number;
@@ -72,6 +78,7 @@ export class LiveStreets {
   readonly #spans = new Map<Route, readonly Span[]>();
   readonly #unmeasured: Route[];
   readonly #askings = new Askings();
+  readonly #accord: Accord;
   #rehearse: Rehearse | null;
   #recordings: readonly (Recording | null)[] | null = null;
   #watch: CrossingWatch;
@@ -85,7 +92,8 @@ export class LiveStreets {
     this.#detours = new Detours(streets.plan.roads);
     this.#watch = new CrossingWatch(streets.plan.crossings);
     this.#unmeasured = [...new Set(roster.services.map(({ route }) => route))];
-    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, braking: 0, aside: 0, drift: 0, isPassing: false, isPlaced: false, waited: 0, creepsTo: 0 }));
+    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, lateUntil: -Infinity, owes: 0, cleared: 0, standsElsewhere: false, braking: 0, aside: 0, drift: 0, isPassing: false, isPlaced: false, waited: 0, creepsTo: 0 }));
+    this.#accord = new Accord(this.driven, this.#roster.services);
   }
 
   get isOpen(): boolean {
@@ -128,16 +136,26 @@ export class LiveStreets {
     this.#rehearse = null;
   }
 
+  report(): StreetReport | null {
+    return this.#recordings && this.#accord.report(this.#time);
+  }
+
+  hear(report: StreetReport): void {
+    this.#accord.hear(report);
+  }
+
   follow(clockSec: number, { people, vehicles, things }: Surroundings): void {
     this.#askOnce();
     if (!this.#recordings) return;
     this.#detours.look(things);
     const hazards = toHazards([...people, ...vehicles], this.#streets.plan.roads);
     if (Math.abs(clockSec - this.#time) > LONGEST_GAP) {
-      const remembered = hazards.length > 0 ? REMEMBERS_SECONDS : 0;
-      this.#openAt(clockSec - remembered - (hazards.length > 0 ? SETTLES_SECONDS : LONGEST_STEP), this.#recordings);
-      this.#runTo(clockSec - remembered, this.#recordings, [], []);
+      const from = this.#accord.newsBefore(clockSec) ?? clockSec - (hazards.length > 0 ? REMEMBERS_SECONDS : 0);
+      this.#openAt(from - (from < clockSec ? SETTLES_SECONDS : LONGEST_STEP), this.#recordings);
+      this.#runTo(from, this.#recordings, [], []);
+      this.#accord.forget();
     }
+    this.#accord.agree(this.#time);
     this.#runTo(clockSec, this.#recordings, people, hazards);
     const next = this.#unmeasured.pop();
     if (next) this.#spansOf(next);
@@ -149,11 +167,13 @@ export class LiveStreets {
       this.#time += dt;
       this.#watch.update(people, dt);
       this.#step(recordings, hazards, dt);
+      this.#accord.remember(this.#time);
     }
   }
 
   #openAt(time: number, recordings: readonly (Recording | null)[]): void {
     this.#time = time;
+    this.#accord.forget();
     this.#watch = new CrossingWatch(this.#streets.plan.crossings);
     for (const vehicle of this.driven) vehicle.mover = null;
     this.#seat(recordings, true);
@@ -177,6 +197,8 @@ export class LiveStreets {
       const reading = recording.read(since);
       const before = { at: mover.at, speed: mover.speed };
       const isBeside = this.#losePatience(vehicle, hazards, asked, dt);
+      const isLateElsewhere = this.#time < vehicle.lateUntil;
+      const isCatchingUp = isLateElsewhere && isBehindOthers(vehicle);
       const isCreeping = isBeside && !mover.build.hugsKerb;
       const leads: Lead[] = [...findHazards(mover, hazards, asked), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
       const detour = this.#detours.find(mover);
@@ -185,19 +207,21 @@ export class LiveStreets {
       if (detour && !isClear) leads.push({ room: Math.max(0, roomToWait(detour)), speed: 0 });
       leads.push(...findStrays(mover, astray), ...findTraffic(mover, swerving, false));
       if (detour) leads.push(...findTraffic(mover, movers.filter(({ build }) => build.hugsKerb), false));
-      if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
-      if (isStanding(mover) && mover.route.calls[mover.called]!.isAside && !mayPullOut(mover, late)) leads.push({ room: 0, speed: 0 });
+      if (late.length > 0 && !isCatchingUp) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
+      if (!isCatchingUp && isStanding(mover) && mover.route.calls[mover.called]!.isAside && !mayPullOut(mover, late)) leads.push({ room: 0, speed: 0 });
       const isHeld = isOver || isCreeping || (leads.length > 0 && isHeldBack(mover, reading, leads, dt));
       vehicle.isLate ||= isHeld && !isOver;
       if (vehicle.isLate) {
         const lag = isOver ? HASTE_FROM : reading.at - mover.at;
-        leads.push(...findTraffic(mover, movers));
+        if (!isCatchingUp) leads.push(...findTraffic(mover, movers));
         advance(this.#streets, mover, movers, leads, this.#time, dt, {
           haste: Math.min(1 + HASTE * Math.min(1, Math.max(0, lag) / HASTE_FROM), FASTEST / mover.build.cruise),
-          fastest: isCreeping ? WALKING_PACE : isOver ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
+          fastest: isLateElsewhere && waitsForOthers(vehicle) ? 0 : isCreeping ? WALKING_PACE : isOver || isLateElsewhere ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
+          cleared: isLateElsewhere ? vehicle.cleared : 0,
         });
+        settle(vehicle, mover, dt);
         const isOnTime = reading.at >= before.at && Math.abs(reading.at - mover.at) < ON_TIME.place && Math.abs(reading.speed - mover.speed) < ON_TIME.speed;
-        if (!isHeld && isOnTime && reading.called >= mover.called) vehicle.isLate = false;
+        if (!isLateElsewhere && !isHeld && isOnTime && reading.called >= mover.called) vehicle.isLate = false;
       }
       if (!vehicle.isLate) {
         Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
@@ -233,7 +257,7 @@ export class LiveStreets {
       const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(reading.at), ...reading };
       const others = this.driven.flatMap((other) => other.mover ?? []);
       if (!isOpening && findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM)) return;
-      Object.assign(vehicle, { mover, trip, setOff: this.#time - since, isLate: false, isPlaced: false, waited: 0, creepsTo: 0 });
+      Object.assign(vehicle, { mover, trip, setOff: this.#time - since, isLate: false, isPlaced: false, owes: 0, cleared: 0, waited: 0, creepsTo: 0 });
     });
   }
 

@@ -22,6 +22,7 @@ import {
   UploadAttachmentInputSchema,
 } from "./t3.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
+import { StreetReportSchema } from "./streets.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import { reanchorInQuarter } from "./walkable.ts";
 import {
@@ -785,6 +786,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     perch: PerchSchema.nullable().optional(),
     floor: z.number().int().nonnegative().optional(),
   }),
+  z.object({ type: z.literal("street_report"), report: StreetReportSchema }),
   z.object({
     type: z.literal("smoke_state"),
     inhaling: z.boolean(),
@@ -1057,6 +1059,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   AsksForYouSchema,
   MeetingsSchema,
   BenchUpdatedSchema,
+  z.object({ type: z.literal("street_asked") }),
+  z.object({ type: z.literal("street_reported"), report: StreetReportSchema }),
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,

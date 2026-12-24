@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -15,6 +16,7 @@ concurrency:
 jobs:
   build:
     name: Build and server tests
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -141,6 +143,7 @@ jobs:
 
   frontend:
     name: ${{ matrix.name }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -169,6 +172,7 @@ jobs:
 
   browser:
     name: Launch budget and an update in a real browser
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

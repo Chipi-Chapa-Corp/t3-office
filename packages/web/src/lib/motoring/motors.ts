@@ -28,8 +28,7 @@ const EDGE_THICKNESS = 4;
 const HINT_SECONDS = 9;
 const WALKS_AHEAD = 0.5;
 const TICKET = new RegExp(`^${TOWN_SEAT}(motor)-([a-z0-9_-]+)-(\\d)$`);
-const DRIVES: ThingHint["keys"] = [["W A S D", "Drive"], ["Space", "Handbrake"], ["H", "Horn"], ["E", "Get out"]];
-const RIDES: ThingHint["keys"] = [["E", "Get out"]];
+const DRIVES: ThingHint["keys"] = [["W A S D", "Drive"], ["Space", "Handbrake"], ["H", "Horn"]];
 const HEADLAMP = { strength: 1.5, side: 0.5, up: 0.6 } as const;
 
 export interface MotorWorld {
@@ -152,8 +151,9 @@ export class Motors implements Carrier {
 
   hintFor(id: string): ThingHint["keys"] {
     const { motor, index } = this.read(id)!;
-    if (index !== 0) return motor.isStanding ? RIDES : [];
-    return this.#world!.now - this.#boardedAt < HINT_SECONDS * 1000 ? DRIVES : motor.isStanding ? RIDES : [];
+    const leaves = [["E", motor.model.handling.leansIn ? "Get off" : "Get out"]] as const;
+    if (index === 0 && this.#world!.now - this.#boardedAt < HINT_SECONDS * 1000) return [...DRIVES, ...leaves];
+    return motor.isStanding ? leaves : [];
   }
 
   step(world: MotorWorld): void {

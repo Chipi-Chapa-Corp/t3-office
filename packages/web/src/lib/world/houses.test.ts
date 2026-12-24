@@ -7,7 +7,7 @@ import type { Building, HouseStyle } from "./plan.ts";
 import { Stance } from "./stance.ts";
 
 const STYLES: readonly HouseStyle[] = ["terrace", "boulevard", "canal", "painted", "deco", "loft", "timber"];
-const HOUSE: Building = { kind: "shop", x: 0, z: 0, rotY: 0, w: 6, d: 6.6, floors: 3, seed: 1, color: 0xffffff, wall: "brick", style: "terrace", roof: "flat", sign: -1 };
+const HOUSE: Building = { kind: "shop", x: 0, z: 0, rotY: 0, w: 6, d: 6.6, floors: 3, seed: 1, color: 0xffffff, wall: "brick", style: "terrace", roof: "flat", sign: -1, address: null };
 
 it("keeps doors, gates, bays and windows of a ground floor clear of each other", () => {
   for (const style of STYLES) {

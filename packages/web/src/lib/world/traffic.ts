@@ -1,3 +1,4 @@
+import type { StreetReport } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { MovingPose } from "../driving.ts";
 import type { HiredVehicle, TrafficCar, VehiclePose } from "../vehicleRide.ts";
@@ -138,6 +139,7 @@ export class Traffic {
   #cars: readonly Body["pose"][] = [];
   #shownPhases: Phase[] = [];
   #bells: Bell[] = [];
+  #called: readonly HiredVehicle[] = [];
 
   constructor(plan: CityPlan, { conflicts, roster }: TrafficPlan, rehearse: Rehearse) {
     const rnd = seeded(77);
@@ -201,6 +203,14 @@ export class Traffic {
     return bells;
   }
 
+  report(): StreetReport | null {
+    return this.#streets.report();
+  }
+
+  hear(report: StreetReport): void {
+    this.#streets.hear(report);
+  }
+
   step(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {
     const dt = Math.min(LONGEST_STEP, Math.max(0, clockSec - this.#clock));
     this.#clock = clockSec;
@@ -208,11 +218,12 @@ export class Traffic {
     const { vehicles } = surroundings;
     for (const body of this.#bodies) this.#place(body, dt);
     this.#cars = this.#bodies.flatMap(({ driven, pose }) => (driven.mover ? [pose] : []));
-    this.#moveGates(dt, vehicles);
+    this.#moveGates(dt);
     return [...this.#cars, ...vehicles].reduce((least, { x, z }) => Math.min(least, Math.hypot(x - listener.x, z - listener.z)), Infinity);
   }
 
   hire(vehicles: readonly HiredVehicle[]): void {
+    this.#called = vehicles;
     const isBlinkOn = this.#clock % BLINK_SECONDS < BLINK_SECONDS / 2;
     for (const name of HIRED_NAMES) {
       const called = vehicles.filter(({ model }) => model === name);
@@ -286,11 +297,11 @@ export class Traffic {
     this.#bells.push({ isTram, x: pose.x, z: pose.z });
   }
 
-  #moveGates(dt: number, vehicles: readonly VehiclePose[]): void {
+  #moveGates(dt: number): void {
     const fleet = this.#fleet;
     if (!fleet) return;
     for (const gate of this.#gates) {
-      const isOpen = this.#cars.some((car) => isApproaching(gate, car)) || vehicles.some((other) => isApproaching(gate, other));
+      const isOpen = this.#cars.some((car) => isApproaching(gate, car)) || this.#called.some((other) => isApproaching(gate, other));
       const turn = Math.max(-BOLLARD_SPEED * dt, Math.min(BOLLARD_SPEED * dt, (isOpen ? BOLLARD_SINK : 0) - gate.sunk));
       if (turn === 0) continue;
       gate.sunk += turn;

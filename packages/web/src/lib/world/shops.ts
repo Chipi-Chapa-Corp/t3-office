@@ -18,7 +18,7 @@ import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
 import { BLOCK_Y } from "./levels.ts";
-import { type Building, type Footing, type Placement, type Stance, toWorldSpot } from "./plan.ts";
+import { type Building, type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
 import { BLIND, type Fitting, postOf } from "./shopFittings.ts";
 import type { Hall } from "./halls.ts";
@@ -43,7 +43,7 @@ export interface Spot {
 
 interface Door extends SwingDoor {
   readonly shop: Shop;
-  readonly doorway: Footing;
+  readonly doorway: Stance;
   readonly hinge: 1 | -1;
   readonly leaf: Placement;
 }
@@ -75,7 +75,7 @@ function hangDoor(shop: Shop): Door {
   const tint = shop.style === "steel" ? STEEL_FRAME : joineryOf(shop.building);
   return {
     shop,
-    doorway: { ...toWorldSpot(shop, shop.doorX, DOOR.z), rotY: shop.rotY },
+    doorway: { ...toWorldSpot(shop, shop.doorX, DOOR.z), y: shop.y, rotY: shop.rotY },
     hinge,
     leaf: { asset: `door_${shop.style}`, ...spot, y: shop.y, rotY: shop.rotY + (hinge > 0 ? Math.PI : 0), scale: 1, tint, isShadowless: true },
     maxOpenRad: OPEN_ANGLE,
@@ -180,9 +180,10 @@ export class Shops extends ShopRooms {
 
   *attach(kit: Kit, things: ThingStage): Generator<Fixture | null, void> {
     const placements = this.fittings.flat().map(({ placement }) => placement);
-    this.detach();
+    this.detach(things);
     this.#isDetailed.fill(true);
     const goods = yield* KitBatch.raise(kit, [...placements, ...this.#curtains.map(({ placement }) => placement)], "shop");
+    things.uses.attach(`${this.place}shops`, placements, goods, (piece, x, z) => this.roomAt(x, z) === this.roomAt(piece.x, piece.z));
     for (const blind of this.#blinds) goods.move(blind.index, unrolled(blind));
     yield (this.#goods = goods);
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
@@ -212,7 +213,8 @@ export class Shops extends ShopRooms {
     }
   }
 
-  detach(): void {
+  detach(things: ThingStage): void {
+    if (this.#goods) things.uses.detach(this.#goods);
     this.#goods = this.#shelved = this.#leaves = this.#panes = this.#machines = this.#claws = null;
     this.#cinemas.length = 0;
   }

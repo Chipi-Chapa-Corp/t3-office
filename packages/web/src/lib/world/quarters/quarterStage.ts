@@ -175,7 +175,7 @@ function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, s
     root: new THREE.Group(),
     dispose() {
       things.clearOut(name, shelves);
-      shops.detach();
+      shops.detach(things);
     },
   };
   const small = placements.filter((placement) => !isTall(kit, placement) && !sways.placements.includes(placement));

@@ -59,6 +59,8 @@ export type BuildingKind = "shop" | "hall" | "civic" | "cinema" | "backdrop" | "
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 
+export type Address = "south_street_63";
+
 export interface Building {
   readonly kind: BuildingKind;
   readonly x: number;
@@ -73,6 +75,7 @@ export interface Building {
   readonly style: HouseStyle;
   readonly roof: "flat" | "mansard" | "gable" | "step" | "bell" | "crown";
   readonly sign: number;
+  readonly address: Address | null;
 }
 
 export interface Room extends Stance {
@@ -80,6 +83,7 @@ export interface Room extends Stance {
   readonly halfWidth: number;
   readonly back: number;
   readonly height: number;
+  readonly canopy: number;
 }
 
 export interface Glow {
@@ -119,7 +123,7 @@ export interface GroundPainter {
   dig(hole: Quad): void;
 }
 
-export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "hedge"]);
+export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "hydrangea", "dogwood", "hedge"]);
 
 export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {}, dig() {} };
 
