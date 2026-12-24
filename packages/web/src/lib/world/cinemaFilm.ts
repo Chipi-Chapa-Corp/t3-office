@@ -1,10 +1,13 @@
+import * as THREE from "three";
 import { FILM_TITLE } from "./houseRow.ts";
 import { seeded } from "./random.ts";
 
-export const FILM = { width: 320, height: 152, seconds: 52 } as const;
+export const FILM = { width: 320, height: 152 } as const;
+const INTERVAL = 18;
+const LIGHTS = { down: 3, up: 3, least: 0.05 } as const;
 
 type Pen = CanvasRenderingContext2D;
-type Scene = readonly [seconds: number, draw: (pen: Pen, time: number, share: number) => void];
+type Scene = readonly [seconds: number, light: number, draw: (pen: Pen, time: number, share: number) => void];
 
 const { width: W, height: H } = FILM;
 const INK = "#171a2c";
@@ -200,12 +203,43 @@ function ending(pen: Pen): void {
   caption(pen, "THE END", H / 2, 30);
 }
 
-const REEL: readonly Scene[] = [[3, countdown], [5, title], [13, town], [11, ascent], [16, moonlight], [4, ending]];
+function interval(pen: Pen, time: number): void {
+  block(pen, "#7a2a2c", 0, 0, W, H);
+  for (let i = 0; i < 24; i += 1) disc(pen, (i + Math.floor(time * 2)) % 3 ? "#a8583c" : GOLD, 14 + (i % 12) * 26.5, i < 12 ? 12 : H - 12, 3);
+  caption(pen, "NEXT SHOW IN", H / 2 - 27, 20);
+  caption(pen, String(Math.ceil(INTERVAL - time)), H / 2 + 13, 52, GOLD);
+}
 
-export function drawFilm(pen: Pen, clock: number): void {
-  let time = clock % FILM.seconds;
-  for (const [seconds, draw] of REEL) {
-    if (time < seconds) return draw(pen, time, time / seconds);
-    time -= seconds;
+const REEL: readonly Scene[] = [
+  [3, 0xd9cba6, countdown],
+  [5, 0xb9b08f, title],
+  [13, 0x6a78b8, town],
+  [11, 0x5668ad, ascent],
+  [16, 0x9c946f, moonlight],
+  [4, 0x3a3f58, ending],
+  [INTERVAL, 0xa8564a, interval],
+];
+const SHOW_SECONDS = REEL.reduce((sum, [seconds]) => sum + seconds, 0);
+export const FILM_SECONDS = SHOW_SECONDS - INTERVAL;
+
+export function showTime(clock: number): number {
+  return clock % SHOW_SECONDS;
+}
+
+export function houseLightDuring(time: number): number {
+  const lit = Math.max(1 - time / LIGHTS.down, 1 - (FILM_SECONDS - time) / LIGHTS.up);
+  return THREE.MathUtils.clamp(lit, LIGHTS.least, 1);
+}
+
+export function screenLightDuring(time: number): number {
+  let left = time;
+  return REEL.find(([seconds]) => (left -= seconds) < 0)![1];
+}
+
+export function drawShow(pen: Pen, time: number): void {
+  let since = time;
+  for (const [seconds, , draw] of REEL) {
+    if (since < seconds) return draw(pen, since, since / seconds);
+    since -= seconds;
   }
 }

@@ -2,6 +2,7 @@ import { type OfficeLayout, type OfficeZone, isRoomFacingSouth, planWorkstation 
 import * as THREE from "three";
 import {
   CAB,
+  type HiredVehicle,
   type KerbSpot,
   type PickupRoad,
   type VehicleRide,
@@ -12,7 +13,7 @@ import {
   planVehicles,
 } from "./vehicleRide.ts";
 import { type WalkPoint, type Walker, poseWalk } from "./agentWalk3d.ts";
-import type { CarRig } from "./world/neighbourhood.ts";
+import { ROAD_Y } from "./world/levels.ts";
 import type { AnimatedAgentRig } from "./office3dBuilder.ts";
 
 interface SeatPose {
@@ -206,19 +207,25 @@ function getSeatedY({ mesh, ride }: Passenger): number {
   return ride.vehicle.seatHeight - HIP_HEIGHT * mesh.scale.y;
 }
 
-function getVehicleSeatPose(agent: Passenger, { group }: CarRig): VehicleSeatPose {
+function getVehicleSeatPose(agent: Passenger, vehicle: THREE.Group): VehicleSeatPose {
   return {
-    position: group.localToWorld(new THREE.Vector3(agent.seat.x, getSeatedY(agent), agent.seat.z)),
-    yaw: group.rotation.y,
+    position: vehicle.localToWorld(new THREE.Vector3(agent.seat.x, getSeatedY(agent), agent.seat.z)),
+    yaw: vehicle.rotation.y,
     hopHeight: agent.ride.vehicle.seatHeight + HOP_HEADROOM,
   };
 }
 
-export function sitDown(agent: Passenger, { group }: CarRig): void {
+export function moveSeats(vehicle: THREE.Group, { x, z, yaw, pitch }: HiredVehicle): void {
+  vehicle.position.set(x, ROAD_Y, z);
+  vehicle.rotation.set(pitch, yaw, 0, "YXZ");
+  vehicle.updateMatrixWorld();
+}
+
+export function sitDown(agent: Passenger, vehicle: THREE.Group): void {
   const { mesh, seat } = agent;
   agent.boarding = { phase: "seated" };
   setPose(agent, SEATED_LEG_PITCH, SEATED_ARM_PITCH);
-  group.add(mesh);
+  vehicle.add(mesh);
   mesh.position.set(seat.x, getSeatedY(agent), seat.z);
   mesh.rotation.y = 0;
   mesh.updateMatrixWorld();
@@ -265,7 +272,7 @@ export function stepDeskHop(agent: Sitter, dt: number): boolean {
 export function stepBoarding(
   agent: Passenger,
   spot: KerbSpot,
-  vehicle: CarRig | undefined,
+  vehicle: THREE.Group | undefined,
   others: readonly Passenger[],
   groundY: number,
   dt: number,
@@ -290,15 +297,15 @@ export function stepBoarding(
 export function stepAlighting(
   agent: Passenger,
   landing: THREE.Vector3,
-  vehicle: CarRig,
+  vehicle: THREE.Group,
   others: readonly Passenger[],
   dt: number,
 ): void {
   const { mesh, boarding } = agent;
   if (boarding.phase === "seated") {
-    if (mesh.parent !== vehicle.group) sitDown(agent, vehicle);
+    if (mesh.parent !== vehicle) sitDown(agent, vehicle);
     if (agent.ride.phase !== "atKerb" || !hasRoomToHop(agent, others)) return;
-    vehicle.group.parent!.add(mesh);
+    vehicle.parent!.add(mesh);
     const hop = { phase: "hoppingOut", ground: landing, groundYaw: Math.PI / 2, progress: 0 } as const;
     agent.boarding = hop;
     poseVehicleHop(agent, getVehicleSeatPose(agent, vehicle), hop, 1);

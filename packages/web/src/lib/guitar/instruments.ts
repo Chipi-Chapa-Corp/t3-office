@@ -27,6 +27,11 @@ export class Instruments {
     this.#sounding.set(id, { gain, source });
   }
 
+  level(id: string, loudness: number): void {
+    const sounding = this.#sounding.get(id);
+    if (sounding) sounding.gain.gain.setTargetAtTime(loudness * VOLUME, sounding.gain.context.currentTime, CHOKE_SECONDS);
+  }
+
   hush(id: string): void {
     this.#asked.delete(id);
     this.#choke(id);
