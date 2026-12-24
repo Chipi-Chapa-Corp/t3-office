@@ -16,7 +16,7 @@ export const SIDE_AISLE = 20.6;
 export const BAY = 16;
 export const TUBE = { length: 32, across: [-15, -9, 9, 15], up: 11 } as const;
 export const HOOKS: readonly Vec[] = Array.from({ length: 6 }, (_, i): Vec => [-5.8 + i * 0.64, 0, -0.17]);
-export const MUSIC_STAND: Vec = [0, HALL.floor + DAIS.rise, -94.7];
+export const MUSIC_STAND: Vec = [-3.05, HALL.floor + DAIS.rise, -94.7];
 export const LAMPS = [{ name: "foot", out: -31.6 }, { name: "first", out: -52.2 }, { name: "second", out: -71.7 }] as const;
 export type Lamp = (typeof LAMPS)[number]["name"];
 
@@ -56,6 +56,7 @@ export const WALLS: readonly Block[] = [
   ...MIRRORED.map((side) => block(side < 0 ? [-HALL.halfWidth - WALL, -HALL.halfWidth] : [HALL.halfWidth, HALL.halfWidth + WALL], GROUND, [HALL.far, 0])),
   ...MIRRORED.map((side) => block(side < 0 ? [-GALLERY.halfWidth - WALL, -GALLERY.halfWidth] : [GALLERY.halfWidth, GALLERY.halfWidth + WALL], [0, RAIL], [-GALLERY.depth, 0])),
   ...MIRRORED.map((side) => block(side < 0 ? [-GALLERY.halfWidth, -STAIR.halfWidth] : [STAIR.halfWidth, GALLERY.halfWidth], [0, RAIL], [-GALLERY.depth - WALL, -GALLERY.depth])),
+  block([MUSIC_STAND[0] - 0.4, MUSIC_STAND[0] + 0.4], [MUSIC_STAND[1], MUSIC_STAND[1] + 1.4], [MUSIC_STAND[2] - 0.25, MUSIC_STAND[2] + 0.25]),
   ...rails,
   ...pews,
   ...PILLARS.map(([across, , out]) => block([across - PILLAR_RADIUS * 0.8, across + PILLAR_RADIUS * 0.8], GROUND, [out - PILLAR_RADIUS * 0.8, out + PILLAR_RADIUS * 0.8])),

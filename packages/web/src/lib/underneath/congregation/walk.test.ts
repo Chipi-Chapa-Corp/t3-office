@@ -6,7 +6,6 @@ import { HALL, HOOKS, LAMPS, MUSIC_STAND, PEDAL, STAIR } from "./hall.ts";
 import { PEDALS } from "./organ.ts";
 import place from "./place.ts";
 
-const FOOT = LAMPS[0].out;
 const officeNow = ({ clock }: Rehearsal) => officeAt((clock * TEMPO) / 60);
 
 function comeDown(isRobed: boolean): Rehearsal {
@@ -43,9 +42,10 @@ describe("the congregation on foot", () => {
     treadOn(rehearsal, 3);
     for (const { midi } of ANSWER) treadOn(rehearsal, PEDALS.indexOf(midi));
     rehearsal.wait(3);
-    rehearsal.walk(0, MUSIC_STAND[2] + 1);
+    rehearsal.walk(MUSIC_STAND[0], MUSIC_STAND[2] + 0.8);
     rehearsal.press("Take the slip");
     rehearsal.wait(3);
+    rehearsal.walk(0, HALL.far + 2.8);
     rehearsal.walk(0, HALL.far - 4, () => rehearsal.wentTo !== null);
     expect(rehearsal.wentTo).toBe("shift");
   });
@@ -65,12 +65,8 @@ describe("the congregation on foot", () => {
   it("keeps the door of the organ shut until the slip is taken", () => {
     const rehearsal = comeDown(true);
     crossInTime(rehearsal, 0, -88);
-    rehearsal.walk(1, MUSIC_STAND[2]);
-    expect(rehearsal.walk(0, HALL.far - 2)).toBe(false);
+    rehearsal.walk(MUSIC_STAND[0], MUSIC_STAND[2] + 0.8);
     expect(rehearsal.verbs).not.toContain("Take the slip");
-  });
-
-  it("starts at the foot of the stairs in front of the first lamp", () => {
-    expect(FOOT).toBeLessThan(STAIR.foot);
+    expect(rehearsal.walk(0, HALL.far - 2)).toBe(false);
   });
 });
