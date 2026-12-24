@@ -48,7 +48,6 @@ export interface DeviceStreamParams {
   readonly platform: DeviceHubPlatform;
   readonly deviceId: string;
   readonly hostId?: string;
-  readonly baseUrl?: string;
   readonly signal?: AbortSignal;
 }
 
@@ -56,7 +55,6 @@ export interface DeviceScreenshotParams {
   readonly platform: DeviceHubPlatform;
   readonly deviceId: string;
   readonly hostId?: string;
-  readonly baseUrl?: string;
 }
 
 export interface DeviceActionParams {
@@ -83,10 +81,12 @@ export class DeviceHubError extends Error {
 
 const DEVICE_HUB_PREFIX = "/api/device-hub";
 const MJPEG_BOUNDARY = "frame";
+const JPEG_START = Buffer.from([0xff, 0xd8]);
+const JPEG_END = Buffer.from([0xff, 0xd9]);
 const SEMU_MAGIC = 0x53454d55;
 const SEMU_HEADER_BYTES = 16;
 const ANDROID_MAX_TEXT_BYTES = 300;
-const ANDROID_MAX_TEXT_CHUNKS = 64;
+const ANDROID_TOUCH_ACTIONS = { begin: "down", move: "move", end: "up" };
 const INPUT_POOL_IDLE_MS = 45_000;
 const IOS_MSG_TOUCH = 0x03;
 const IOS_MSG_BUTTON = 0x04;
@@ -174,24 +174,14 @@ function parseSemuPayload(raw: Uint8Array): Uint8Array {
   return raw;
 }
 
-function utf8ByteLength(codePoint: number): number {
-  if (codePoint <= 0x7f) return 1;
-  if (codePoint <= 0x7ff) return 2;
-  if (codePoint <= 0xffff) return 3;
-  return 4;
-}
-
 function chunkUtf8Text(text: string): string[] {
   const chunks: string[] = [];
   let chunk = "";
   let chunkBytes = 0;
   for (const character of text) {
-    const codePoint = character.codePointAt(0);
-    if (codePoint === undefined) continue;
-    const characterBytes = utf8ByteLength(codePoint);
+    const characterBytes = Buffer.byteLength(character);
     if (chunkBytes + characterBytes > ANDROID_MAX_TEXT_BYTES) {
       chunks.push(chunk);
-      if (chunks.length >= ANDROID_MAX_TEXT_CHUNKS) return chunks;
       chunk = "";
       chunkBytes = 0;
     }
@@ -246,26 +236,11 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function clampUnit(value: number): number {
-  if (!Number.isFinite(value)) return 0.5;
-  return Math.min(1, Math.max(0, value));
-}
-
-function extractFirstJpegFrame(buffer: Uint8Array): Uint8Array | null {
-  let start = -1;
-  for (let i = 0; i + 1 < buffer.byteLength; i += 1) {
-    if (buffer[i] === 0xff && buffer[i + 1] === 0xd8) {
-      start = i;
-      break;
-    }
-  }
+function extractFirstJpegFrame(buffer: Buffer): Uint8Array | null {
+  const start = buffer.indexOf(JPEG_START);
   if (start < 0) return null;
-  for (let i = start + 2; i + 1 < buffer.byteLength; i += 1) {
-    if (buffer[i] === 0xff && buffer[i + 1] === 0xd9) {
-      return buffer.slice(start, i + 2);
-    }
-  }
-  return null;
+  const end = buffer.indexOf(JPEG_END, start + 2);
+  return end < 0 ? null : buffer.subarray(start, end + 2);
 }
 
 function extractErrorMessageFromExit(exit: Record<string, unknown> | undefined): string {
@@ -292,13 +267,10 @@ interface PooledInputSocket {
 
 export class T3DeviceHubClient {
   readonly #transport: T3Transport;
-  readonly #baseUrl: string | null;
   readonly #inputSockets = new Map<string, PooledInputSocket>();
 
-  constructor(transport: T3Transport, baseUrl?: string) {
+  constructor(transport: T3Transport) {
     this.#transport = transport;
-    const trimmed = baseUrl?.trim().replace(/\/+$/, "");
-    this.#baseUrl = trimmed && trimmed.length > 0 ? trimmed : null;
   }
 
   async #mintTicket(use: "media" | "rpc"): Promise<string> {
@@ -335,12 +307,11 @@ export class T3DeviceHubClient {
   async openMjpegStream(params: DeviceStreamParams): Promise<Response> {
     const ticket = await this.mintMediaTicket();
     const hostId = normalizeHostId(params.hostId);
-    const resolvedBaseUrl = (params.baseUrl?.trim().replace(/\/+$/, "") || this.#baseUrl) ?? null;
 
     if (params.platform === "ios") {
-      if (resolvedBaseUrl) {
+      if (this.#transport.baseUrl) {
         const qs = buildHubQuery({ ticket, hostId });
-        const url = `${resolvedBaseUrl}${DEVICE_HUB_PREFIX}/vendor/serve-sim/helper/${encodeURIComponent(params.deviceId)}/stream.mjpeg?${qs}`;
+        const url = `${this.#transport.baseUrl}${DEVICE_HUB_PREFIX}/vendor/serve-sim/helper/${encodeURIComponent(params.deviceId)}/stream.mjpeg?${qs}`;
         const response = await fetch(url, {
           headers: { "User-Agent": "t3-office/1.0" },
           signal: params.signal,
@@ -537,39 +508,25 @@ export class T3DeviceHubClient {
         };
 
         const drainJpegs = (chunk: Uint8Array) => {
-          const combined = new Uint8Array(pendingBuffer.byteLength + chunk.byteLength);
-          combined.set(pendingBuffer, 0);
-          combined.set(chunk, pendingBuffer.byteLength);
+          const combined = Buffer.concat([pendingBuffer, chunk]);
           let scanFrom = 0;
 
           while (scanFrom + 3 < combined.byteLength) {
-            let soi = -1;
-            for (let i = scanFrom; i + 1 < combined.byteLength; i += 1) {
-              if (combined[i] === 0xff && combined[i + 1] === 0xd8) {
-                soi = i;
-                break;
-              }
-            }
+            const soi = combined.indexOf(JPEG_START, scanFrom);
             if (soi < 0) {
               pendingBuffer = new Uint8Array(0);
               return;
             }
-            let eoi = -1;
-            for (let i = soi + 2; i + 1 < combined.byteLength; i += 1) {
-              if (combined[i] === 0xff && combined[i + 1] === 0xd9) {
-                eoi = i + 2;
-                break;
-              }
-            }
+            const eoi = combined.indexOf(JPEG_END, soi + 2);
             if (eoi < 0) {
-              pendingBuffer = combined.slice(soi);
+              pendingBuffer = combined.subarray(soi);
               return;
             }
-            emitFrame(combined.slice(soi, eoi), "image/jpeg");
-            scanFrom = eoi;
+            scanFrom = eoi + 2;
+            emitFrame(combined.subarray(soi, scanFrom), "image/jpeg");
           }
 
-          pendingBuffer = scanFrom < combined.byteLength ? combined.slice(scanFrom) : new Uint8Array(0);
+          pendingBuffer = scanFrom < combined.byteLength ? combined.subarray(scanFrom) : new Uint8Array(0);
         };
 
         ffmpeg.stdout.on("data", (chunk: Buffer) => {
@@ -592,29 +549,11 @@ export class T3DeviceHubClient {
           } catch {
             void 0;
           }
-          void (async () => {
-            let failures = 0;
-            while (!closed) {
-              try {
-                const shot = await this.captureScreenshot({
-                  platform: "android",
-                  deviceId: params.deviceId,
-                  hostId: params.hostId,
-                });
-                if (closed) break;
-                failures = 0;
-                emitFrame(shot.bytes, shot.contentType);
-              } catch (err) {
-                if (err instanceof DeviceHubError && (err.status === 401 || err.status === 403)) {
-                  break;
-                }
-                failures += 1;
-                if (failures >= 5) break;
-              }
-              await sleep(220);
-            }
-            cleanup();
-          })();
+          void this.#pollScreenshots(
+            { platform: "android", deviceId: params.deviceId, hostId: params.hostId },
+            () => closed,
+            emitFrame,
+          ).then(cleanup);
         };
 
         ffmpeg.on("error", () => {
@@ -712,6 +651,27 @@ export class T3DeviceHubClient {
     });
   }
 
+  async #pollScreenshots(
+    params: DeviceScreenshotParams,
+    isStopped: () => boolean,
+    emit: (bytes: Uint8Array, contentType: string) => void,
+  ): Promise<void> {
+    let failures = 0;
+    while (!isStopped()) {
+      try {
+        const shot = await this.captureScreenshot(params);
+        if (isStopped()) return;
+        failures = 0;
+        emit(shot.bytes, shot.contentType);
+      } catch (err) {
+        if (err instanceof DeviceHubError && (err.status === 401 || err.status === 403)) return;
+        failures += 1;
+        if (failures >= 5) return;
+      }
+      await sleep(220);
+    }
+  }
+
   #createScreenshotMjpegStream(params: {
     readonly platform: DeviceHubPlatform;
     readonly deviceId: string;
@@ -738,34 +698,15 @@ export class T3DeviceHubClient {
         }
 
         void (async () => {
-          let consecutiveFailures = 0;
           let sentFirst = false;
-          while (!cancelled) {
-            try {
-              const shot = await this.captureScreenshot({
-                platform: params.platform,
-                deviceId: params.deviceId,
-                hostId: params.hostId,
-              });
-              if (cancelled) break;
-              consecutiveFailures = 0;
-              const part = encodeMultipartFrame(shot.bytes, shot.contentType);
+          await this.#pollScreenshots(params, () => cancelled, (bytes, contentType) => {
+            const part = encodeMultipartFrame(bytes, contentType);
+            controller.enqueue(part);
+            if (!sentFirst) {
+              sentFirst = true;
               controller.enqueue(part);
-              if (!sentFirst) {
-                sentFirst = true;
-                controller.enqueue(part);
-              }
-            } catch (err) {
-              if (err instanceof DeviceHubError && (err.status === 401 || err.status === 403)) {
-                break;
-              }
-              consecutiveFailures += 1;
-              if (consecutiveFailures >= 5) {
-                break;
-              }
             }
-            await sleep(220);
-          }
+          });
           if (params.signal) {
             params.signal.removeEventListener("abort", onAbort);
           }
@@ -816,10 +757,9 @@ export class T3DeviceHubClient {
       };
     }
 
-    const resolvedBaseUrl = (params.baseUrl?.trim().replace(/\/+$/, "") || this.#baseUrl) ?? null;
-    if (params.platform === "ios" && resolvedBaseUrl) {
+    if (params.platform === "ios" && this.#transport.baseUrl) {
       const mjpegQs = buildHubQuery({ ticket, hostId });
-      const url = `${resolvedBaseUrl}${DEVICE_HUB_PREFIX}/vendor/serve-sim/helper/${encodeURIComponent(params.deviceId)}/stream.mjpeg?${mjpegQs}`;
+      const url = `${this.#transport.baseUrl}${DEVICE_HUB_PREFIX}/vendor/serve-sim/helper/${encodeURIComponent(params.deviceId)}/stream.mjpeg?${mjpegQs}`;
       const abort = new AbortController();
       const timeout = setTimeout(() => abort.abort(), 8_000);
       try {
@@ -839,13 +779,7 @@ export class T3DeviceHubClient {
             if (done || !value) break;
             chunks.push(value);
             totalBytes += value.byteLength;
-            const merged = new Uint8Array(totalBytes);
-            let offset = 0;
-            for (const c of chunks) {
-              merged.set(c, offset);
-              offset += c.byteLength;
-            }
-            const frame = extractFirstJpegFrame(merged);
+            const frame = extractFirstJpegFrame(Buffer.concat(chunks));
             if (frame) {
               await reader.cancel().catch(() => undefined);
               return { bytes: frame, contentType: "image/jpeg" };
@@ -1086,6 +1020,31 @@ export class T3DeviceHubClient {
 
     const socket = await this.#getInputSocket(platform, deviceId, hostId);
 
+    if (action.type === "tap" || action.type === "swipe") {
+      const touch = (phase: keyof typeof ANDROID_TOUCH_ACTIONS, x: number, y: number) =>
+        platform === "ios"
+          ? socket.sendBinary(taggedJson(IOS_MSG_TOUCH, { type: phase, x, y }))
+          : socket.sendText(JSON.stringify({ type: "touch", action: ANDROID_TOUCH_ACTIONS[phase], x, y }));
+      if (action.type === "tap") {
+        touch("begin", action.x, action.y);
+        await sleep(35);
+        touch("end", action.x, action.y);
+        return { ok: true };
+      }
+      const { x1, y1, x2, y2 } = action;
+      const steps = 8;
+      const stepDelay = Math.max(12, Math.round((action.durationMs ?? 220) / steps));
+      touch("begin", x1, y1);
+      for (let i = 1; i <= steps; i += 1) {
+        await sleep(stepDelay);
+        const t = i / steps;
+        touch("move", x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+      }
+      await sleep(16);
+      touch("end", x2, y2);
+      return { ok: true };
+    }
+
     if (platform === "ios") {
       switch (action.type) {
         case "home":
@@ -1122,37 +1081,6 @@ export class T3DeviceHubClient {
           }
           return { ok: true };
         }
-        case "tap": {
-          const x = clampUnit(action.x);
-          const y = clampUnit(action.y);
-          socket.sendBinary(taggedJson(IOS_MSG_TOUCH, { type: "begin", x, y }));
-          await sleep(35);
-          socket.sendBinary(taggedJson(IOS_MSG_TOUCH, { type: "end", x, y }));
-          return { ok: true };
-        }
-        case "swipe": {
-          const x1 = clampUnit(action.x1);
-          const y1 = clampUnit(action.y1);
-          const x2 = clampUnit(action.x2);
-          const y2 = clampUnit(action.y2);
-          const steps = 8;
-          const stepDelay = Math.max(12, Math.round((action.durationMs ?? 220) / steps));
-          socket.sendBinary(taggedJson(IOS_MSG_TOUCH, { type: "begin", x: x1, y: y1 }));
-          for (let i = 1; i <= steps; i += 1) {
-            await sleep(stepDelay);
-            const t = i / steps;
-            socket.sendBinary(
-              taggedJson(IOS_MSG_TOUCH, {
-                type: "move",
-                x: x1 + (x2 - x1) * t,
-                y: y1 + (y2 - y1) * t,
-              }),
-            );
-          }
-          await sleep(16);
-          socket.sendBinary(taggedJson(IOS_MSG_TOUCH, { type: "end", x: x2, y: y2 }));
-          return { ok: true };
-        }
       }
     }
 
@@ -1170,38 +1098,6 @@ export class T3DeviceHubClient {
         for (const chunk of chunkUtf8Text(action.text)) {
           socket.sendText(JSON.stringify({ type: "text", text: chunk }));
         }
-        return { ok: true };
-      }
-      case "tap": {
-        const x = clampUnit(action.x);
-        const y = clampUnit(action.y);
-        socket.sendText(JSON.stringify({ type: "touch", action: "down", x, y }));
-        await sleep(35);
-        socket.sendText(JSON.stringify({ type: "touch", action: "up", x, y }));
-        return { ok: true };
-      }
-      case "swipe": {
-        const x1 = clampUnit(action.x1);
-        const y1 = clampUnit(action.y1);
-        const x2 = clampUnit(action.x2);
-        const y2 = clampUnit(action.y2);
-        const steps = 8;
-        const stepDelay = Math.max(12, Math.round((action.durationMs ?? 220) / steps));
-        socket.sendText(JSON.stringify({ type: "touch", action: "down", x: x1, y: y1 }));
-        for (let i = 1; i <= steps; i += 1) {
-          await sleep(stepDelay);
-          const t = i / steps;
-          socket.sendText(
-            JSON.stringify({
-              type: "touch",
-              action: "move",
-              x: x1 + (x2 - x1) * t,
-              y: y1 + (y2 - y1) * t,
-            }),
-          );
-        }
-        await sleep(16);
-        socket.sendText(JSON.stringify({ type: "touch", action: "up", x: x2, y: y2 }));
         return { ok: true };
       }
     }

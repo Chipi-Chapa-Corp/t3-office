@@ -124,7 +124,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     const rpc = new T3Rpc(options.transport);
     this.#assets = new T3AssetClient(rpc);
     this.#preview = new T3PreviewClient(options.transport, rpc);
-    this.#deviceHub = new T3DeviceHubClient(options.transport, options.transport.baseUrl);
+    this.#deviceHub = new T3DeviceHubClient(options.transport);
   }
 
   async #readProjects(): Promise<T3Project[]> {
