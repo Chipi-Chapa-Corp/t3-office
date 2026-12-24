@@ -1002,6 +1002,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+export type CatRequest = Extract<ClientMessage, { readonly type: "pet_cat" | "carry_cat" }>;
 export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal)["type"] | "clear_graffiti" | "interact_furniture" }>;
 
 export const MinigameEventMessageSchema = z.object({
