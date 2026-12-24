@@ -43,7 +43,7 @@ describe("a robot that comes over", () => {
   const step = () => {
     now += FRAME * 1000;
     visits.step(calls, {
-      surroundings: { walkers: visits.walkers, people: [person], isFree: () => true },
+      surroundings: { walkers: visits.walkers, people: [person], isFree: () => true, stepAside: () => ({ x: 0, z: 0 }) },
       now,
       rigOf: (id) => world.agentRigByZoneId.get(id) ?? null,
       isElsewhere: () => false,
