@@ -71,6 +71,11 @@ export function knob(a: Carver, at: Vec, size = 1): void {
   a.at(at, [UP, 0, 0], () => turned(a, ([[0.014, 0], [0.014, 0.002], [0.005, 0.004], [0.0045, 0.009], [0.01, 0.013], [0.012, 0.018], [0.009, 0.023], [0, 0.0245]] as const).map(([r, z]) => [r * size, z * size] as const), [0, 0, 0], BRASS, 12, POLISHED));
 }
 
+export function spun(a: Carver, profile: readonly (readonly [radius: number, up: number, color: number])[], sides: number, code: number): void {
+  const rows = profile.map(([radius, up]) => Array.from({ length: sides + 1 }, (_, i): Vec => [Math.cos((i / sides) * TAU) * radius, Math.sin((i / sides) * TAU) * radius, up]));
+  a.sheet(rows, [0, 0, 0], (row) => ({ color: profile[row + 1]![2], code }), 60);
+}
+
 export function hoop(a: Carver, radius: number, thick: number, up: number): void {
   a.tube(Array.from({ length: 36 }, (_, i): Vec => [Math.cos((i / 36) * TAU) * radius, Math.sin((i / 36) * TAU) * radius, up]), thick, BRASS, 8, { ...POLISHED, isClosed: true });
 }

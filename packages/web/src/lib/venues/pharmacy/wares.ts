@@ -1,7 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, GLOW_CODE, type Vec } from "../../world/sculptor.ts";
-import { BRASS, disc, LIT, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
-import { flatAt, grain, hoop, knob, paper, print, radiusOf, roundAt, stroke } from "./handwork.ts";
+import { BRASS, LIT, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { flatAt, grain, hoop, knob, paper, print, radiusOf, roundAt, spun, stroke } from "./handwork.ts";
 import { INGREDIENTS, SIPS } from "./mixtures.ts";
 import { CORK, GILT, GLASS, GLAZED, INK, LABEL, MARBLE, POLISHED, PORCELAIN, THICK_GLASS, VEIN } from "./palette.ts";
 import { FLASK, MORTAR } from "./sizes.ts";
@@ -56,9 +56,11 @@ export const WARES = {
   marble_mortar: () => {
     const a = new Carver(9122, 0.1);
     const { rim, up } = MORTAR;
-    turned(a, BOWL, [0, 0, 0], MARBLE, 44, { ...GLAZED, foot: blend(MARBLE, VEIN, 0.6) });
-    turned(a, [[0.203, 0.222], [rim, 0.228], [rim + 0.002, up - 0.004], [rim - 0.006, up + 0.004], [rim - 0.022, up + 0.004], [rim - 0.031, up - 0.004]], [0, 0, 0], 0xf8f4ea, 44, GLAZED);
-    turned(a, [[0, 0.095], [0.06, 0.097], [0.105, 0.112], [0.143, 0.146], [0.168, 0.19], [rim - 0.031, up - 0.004]], [0, 0, 0], MARBLE, 44, { foot: blend(MARBLE, VEIN, 0.75) });
+    const worn = (share: number) => blend(MARBLE, VEIN, share);
+    const outside = BOWL.map(([r, z], i) => [r, z, worn(0.6 - i * 0.07)] as const);
+    const lip = ([[rim, 0.228], [rim + 0.002, up - 0.004], [rim - 0.006, up + 0.004], [rim - 0.022, up + 0.004], [rim - 0.031, up - 0.004]] as const).map(([r, z]) => [r, z, 0xf8f4ea] as const);
+    const inside = ([[0.168, 0.19], [0.143, 0.146], [0.105, 0.112], [0.06, 0.097], [0, 0.095]] as const).map(([r, z], i) => [r, z, worn(0.15 + i * 0.15)] as const);
+    spun(a, [[0, 0, MARBLE], ...outside, ...lip, ...inside], 44, GLAZED.code);
     for (let i = 0; i < 4; i += 1) a.at([0, 0, 0], [0, 0, LUG + (i / 4) * TAU], () => a.box([0.05, 0.062, 0.056], [rim - 0.002, 0, up - 0.03], MARBLE, 0.02, GLAZED));
     const sheet = roundAt(radiusOf(BOWL, 0.0014), 0.12);
     for (let i = 0; i < 11; i += 1) {
