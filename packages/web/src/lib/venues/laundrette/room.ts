@@ -1,4 +1,4 @@
-import { DYES, dyedTogether } from "./dye.ts";
+import { DYES } from "./dye.ts";
 import { CORAL, SAGE } from "./palette.ts";
 import type { Piece } from "../venue.ts";
 import { BAR, DOORWAY, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WHEEL } from "./sizes.ts";
@@ -12,6 +12,7 @@ const FLOOR_FOAMS = 9;
 const DOOR_OPEN = 1.9;
 const DRUM_AT = 0.1;
 const OVERFLOWS = 1.2;
+const RAIL_DYES = [0, 6, 0, 11, 8, 0, 9, 0, 5, 11, 0, 1, 0, 6, 3] as const;
 const PUSH = { reach: 0.75, tilt: 0.62 } as const;
 const TIER = { from: INSIDE.side - STAND.tiers * STAND.tread, into: STAND.from + STAND.length / 2 } as const;
 const SHEETS = LINES.into.flatMap((into, row) => [0, 1].map((i) => ({ x: LINES.from + 0.66 + i * 1.2, into, dye: [5, 0, 0, 8, 3, 0][row * 2 + i]! })));
@@ -20,6 +21,7 @@ export interface Wash {
   readonly since: number;
   readonly load: readonly number[];
   readonly soap: number;
+  readonly dyed: number;
 }
 
 function stand(asset: string, x: number, into: number, up = 0, turn = 0, tint = 0xffffff, size = 1): Piece {
@@ -33,7 +35,8 @@ export function furnish(): Piece[] {
   const cushions = [[0, -1.7, CORAL], [0, 0.35, SAGE], [1, -0.6, 0xf1d9a8], [1, 1.6, CORAL], [2, -1.5, SAGE], [2, 0.2, 0xf1d9a8], [2, 1.75, SAGE]] as const;
   const socks = [1, 6, 7, 5, 3, 8, 4] as const;
   const [bar, table] = [INSIDE.back - BAR.out, { x: -2.95, into: 1.12 }];
-  const trolley = { x: 0.7, into: 6.1, turn: 0.5 };
+  const trolley = { x: 1.55, into: 8.25, turn: 0.5 };
+  const bench = { x: -0.9, into: 5.1 };
   return [
     stand("laundrette_hull", 0, 0),
     stand("laundrette_front", 0, 0),
@@ -62,6 +65,12 @@ export function furnish(): Piece[] {
     stand("laundry_trolley", trolley.x, trolley.into, 0, trolley.turn),
     ...[0, 3, 0, 8].map((dye, i) => stand("wash_lump", trolley.x + (i % 2) * 0.28 - 0.14, trolley.into + Math.floor(i / 2) * 0.16 - 0.08, 0.24 + i * 0.06, i * 1.9, tone(dye))),
     ...([[-0.24, "hung_tee", 4], [0.02, "hung_dress", 8], [0.28, "hung_tee", 6]] as const).map(([along, asset, dye], i) => stand(asset, trolley.x + along * Math.cos(trolley.turn), trolley.into + along * Math.sin(trolley.turn), 1.56, trolley.turn + QUARTER - 0.25 + i * 0.2, tone(dye))),
+    stand("wash_bench", bench.x, bench.into, 0, QUARTER),
+    stand("laundry_basket", bench.x + 0.95, bench.into - 1.1, 0, 1.1),
+    ...[8, 0, 3].map((dye, i) => stand(i === 1 ? "wash_twist" : "wash_lump", bench.x + 0.95 + (i % 2) * 0.06, bench.into - 1.1 + (i - 1) * 0.11, 0.23 + (i % 2) * 0.05, i * 1.4, tone(dye))),
+    stand("soap_box", bench.x, bench.into + 0.95, 0.465, QUARTER + 0.3),
+    stand("magazine", bench.x + 0.03, bench.into - 0.85, 0.465, QUARTER - 0.4, tone(7)),
+    stand("care_signs", INSIDE.side, TIER.into, 2.62, -QUARTER),
     stand("sock_board", INSIDE.side, 1.45, 1.75, -QUARTER),
     ...socks.map((dye, i) => stand("odd_sock", INSIDE.side - 0.075, 1.45 + ((i % 4) - 1.5) * 0.33, 1.915 - Math.floor(i / 4) * 0.36, -QUARTER, tone(dye))),
     ...[0, 1].flatMap((row) => [
@@ -91,35 +100,37 @@ function lumpSpot(seconds: number, i: number, press: number): readonly [across: 
   return [x + (Math.cos(pressed) * 0.27 - x) * press, y + (Math.sin(pressed) * 0.27 - y) * press, beat * 2.2 * (1 - press) + pressed * press];
 }
 
-export function moving(seconds: number, washes: readonly (Wash | null)[], run: number, guests: readonly Vec[]): Record<string, Piece> {
+export function drumPieces(k: number, wash: Wash | null, seconds: number): Record<string, Piece> {
   const pieces: Record<string, Piece> = {};
-  PORTHOLES.forEach(({ x, into, up }, k) => {
-    const wash = washes[k]!;
-    const age = wash ? seconds - wash.since : 0;
-    const shake = wash ? Math.sin(seconds * 83 + k) * 0.007 * rattleAt(age) : 0;
-    const isShut = wash !== null && phaseAt(age) !== "done";
-    pieces[`drum${k}`] = { ...stand("washer_drum", x - DRUM_AT, into, up + shake, QUARTER), roll: drumAngle(age) };
-    pieces[`door${k}`] = stand("washer_door", x + 0.005, into + 0.345, up + shake, QUARTER + (isShut ? 0 : -DOOR_OPEN - (k % 3) * 0.12));
-    const dyed = wash && dyedTogether(wash.load).getHex();
-    for (let i = 0; i < LUMPS; i += 1) {
-      const dye = wash?.load[i];
-      const isIn = wash !== null && dye !== undefined;
-      const [across, high, roll] = isIn ? lumpSpot(age, i, pressAt(age)) : [0, 0, 0];
-      const isDyed = isIn && age > (CYCLE.fill + CYCLE.wash) / 2;
-      pieces[`lump${k}_${i}`] = { ...stand(i % 3 === 1 ? "wash_twist" : "wash_lump", x - DRUM_AT - 0.16 - (i % 3) * 0.12, into - across, up + high, QUARTER, isIn ? (isDyed ? dyed! : DYES[dye]!) : undefined, isIn ? 0.86 : 0), roll };
-    }
-    const foam = wash ? foamAt(age, wash.soap) : 0;
-    for (let i = 0; i < FOAMS; i += 1) {
-      const swell = Math.min(1, foam) * (0.8 + 0.2 * Math.sin(seconds * 2 + i * 2));
-      pieces[`foam${k}_${i}`] = stand("foam", x - DRUM_AT - 0.03, into + (i - 1.5) * 0.12, up - 0.27 + Math.min(1, foam) * 0.06 * (i % 2), i * 1.7, undefined, swell * 0.72);
-    }
-    for (let i = 0; i < FLOOR_FOAMS; i += 1) {
-      const spilt = Math.min(1, Math.max(0, (foam - OVERFLOWS) * 2.4 - i * 0.12));
-      const isClinging = i < 3;
-      const [out, aside] = isClinging ? [0.06, (i - 1) * 0.16] : [0.2 + (i % 3) * 0.24, (i - 5.5) * 0.17];
-      pieces[`spill${k}_${i}`] = stand("foam", x + out, into + aside, isClinging ? (up - 0.33) * (1 - i * 0.28) : 0, i * 2.1, undefined, spilt * (1.1 + (i % 3) * 0.35));
-    }
-  });
+  const { x, into, up } = PORTHOLES[k]!;
+  const age = wash ? seconds - wash.since : 0;
+  const shake = wash ? Math.sin(seconds * 83 + k) * 0.007 * rattleAt(age) : 0;
+  const isShut = wash !== null && phaseAt(age) !== "done";
+  pieces[`drum${k}`] = { ...stand("washer_drum", x - DRUM_AT, into, up + shake, QUARTER), roll: drumAngle(age) };
+  pieces[`door${k}`] = stand("washer_door", x + 0.005, into + 0.345, up + shake, QUARTER + (isShut ? 0 : -DOOR_OPEN - (k % 3) * 0.12));
+  for (let i = 0; i < LUMPS; i += 1) {
+    const dye = wash?.load[i];
+    const isIn = wash !== null && dye !== undefined;
+    const [across, high, roll] = isIn ? lumpSpot(age, i, pressAt(age)) : [0, 0, 0];
+    const isDyed = isIn && age > (CYCLE.fill + CYCLE.wash) / 2;
+    pieces[`lump${k}_${i}`] = { ...stand(i % 3 === 1 ? "wash_twist" : "wash_lump", x - DRUM_AT - 0.16 - (i % 3) * 0.12, into - across, up + high, QUARTER, isIn ? (isDyed ? wash.dyed : DYES[dye]!) : undefined, isIn ? 0.86 : 0), roll };
+  }
+  const foam = wash ? foamAt(age, wash.soap) : 0;
+  for (let i = 0; i < FOAMS; i += 1) {
+    const swell = Math.min(1, foam) * (0.8 + 0.2 * Math.sin(seconds * 2 + i * 2));
+    pieces[`foam${k}_${i}`] = stand("foam", x - DRUM_AT - 0.03, into + (i - 1.5) * 0.12, up - 0.27 + Math.min(1, foam) * 0.06 * (i % 2), i * 1.7, undefined, swell * 0.72);
+  }
+  for (let i = 0; i < FLOOR_FOAMS; i += 1) {
+    const spilt = Math.min(1, Math.max(0, (foam - OVERFLOWS) * 2.4 - i * 0.12));
+    const isClinging = i < 3;
+    const [out, aside] = isClinging ? [0.06, (i - 1) * 0.16] : [0.2 + (i % 3) * 0.24, (i - 5.5) * 0.17];
+    pieces[`spill${k}_${i}`] = stand("foam", x + out, into + aside, isClinging ? (up - 0.33) * (1 - i * 0.28) : 0, i * 2.1, undefined, spilt * (1.1 + (i % 3) * 0.35));
+  }
+  return pieces;
+}
+
+export function alwaysMoving(seconds: number, run: number, guests: readonly Vec[]): Record<string, Piece> {
+  const pieces: Record<string, Piece> = {};
   pieces.wheel = { ...stand("dryer_wheel", WHEEL.x, INSIDE.back - WHEEL.house + 0.06, WHEEL.up), roll: run };
   const straight = RAIL.to - RAIL.from - RAIL.half * 2;
   const bend = Math.PI * RAIL.half;
@@ -130,7 +141,7 @@ export function moving(seconds: number, washes: readonly (Wash | null)[], run: n
     const angle = Math.max(0, along - straight) / RAIL.half;
     const [side, into] = [Math.cos(angle) * RAIL.half, Math.min(along, straight) + Math.sin(angle) * RAIL.half];
     const sign = half === 0 ? 1 : -1;
-    pieces[`hanger${i}`] = stand(["hung_tee", "hung_coat", "hung_dress"][(i * 5) % 3]!, RAIL.x + side * sign, (RAIL.from + RAIL.to) / 2 + sign * (into - straight / 2), RAIL.up - 0.19, sign * (QUARTER - angle) + Math.sin(seconds * 1.7 + i) * 0.05, DYES[(i * 7) % DYES.length]!);
+    pieces[`hanger${i}`] = stand(["hung_tee", "hung_coat", "hung_dress"][(i * 5) % 3]!, RAIL.x + side * sign, (RAIL.from + RAIL.to) / 2 + sign * (into - straight / 2), RAIL.up - 0.19, sign * (QUARTER - angle) + Math.sin(seconds * 1.7 + i) * 0.05, DYES[RAIL_DYES[i % RAIL_DYES.length]!]!);
   }
   SHEETS.forEach(({ x, into, dye }, i) => {
     const push = guests.reduce((sum, [across, , out]) => {
@@ -143,12 +154,16 @@ export function moving(seconds: number, washes: readonly (Wash | null)[], run: n
   return pieces;
 }
 
+export function moving(seconds: number, washes: readonly (Wash | null)[], run: number, guests: readonly Vec[]): Record<string, Piece> {
+  return Object.assign({}, ...washes.map((wash, k) => drumPieces(k, wash, seconds)), alwaysMoving(seconds, run, guests));
+}
+
 export function lights(night: number) {
   const lamp = (x: number, into: number, up: number, reach: number, color: number, strength: number) => ({ at: [x, up, -into] as const, reach, color, strength });
   return [
-    lamp(-0.4, 2.4, 2.7, 9, 0xffd9a8, 3.2 - night * 1.4),
-    lamp(0.6, 8.4, 2.6, 9, 0xffcf94, 3 - night * 0.8),
-    lamp(-2.9, 5.1, 1.3, 6, 0x9fe6e0, night * 3.4),
+    lamp(-0.4, 2.4, 2.7, 9, 0xffd9a8, 3.2 - night * 2.1),
+    lamp(0.6, 8.4, 2.6, 9, 0xffcf94, 3 - night * 1.2),
+    lamp(-3.2, 5.1, 1.3, 7, 0x8fe8e0, night * 5),
     lamp(WHEEL.x, 9.6, 1.4, 4.5, 0xff9a45, 0.7 + night * 2.2),
   ];
 }

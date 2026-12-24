@@ -9,7 +9,7 @@ export const STAND = { tiers: 3, tread: 0.74, rise: 0.4, from: 2.6, length: 4.9 
 export const WHEEL = { x: -3.4, radius: 1.2, up: 1.34, depth: 0.98, house: 1.12 } as const;
 export const BAR = { x: 0.35, w: 3.2, out: 1.9 } as const;
 export const LINES = { from: 2.62, to: INSIDE.side, up: 2.12, into: [8.7, 9.7, 10.7], sheet: 1.12, drop: 1.72 } as const;
-export const RAIL = { up: 3.3, x: -0.7, half: 0.75, from: 2.1, to: 8.7, hangers: 26 } as const;
+export const RAIL = { up: 3.3, x: -0.7, half: 0.75, from: 2.1, to: 8.7, hangers: 15 } as const;
 
 export interface Porthole {
   readonly x: number;

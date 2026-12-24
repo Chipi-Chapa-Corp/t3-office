@@ -1,3 +1,4 @@
+import { dyedTogether } from "./dye.ts";
 import type { Wash } from "./room.ts";
 
 export const MOST_IN_A_DRUM = 6;
@@ -34,5 +35,5 @@ export function start(drum: Drum): Drum {
 }
 
 export function washOf({ isRunning, spoons, load }: Drum, startedAt: number): Wash | null {
-  return isRunning ? { since: startedAt, load, soap: spoons * FOAM_PER_SPOON } : null;
+  return isRunning ? { since: startedAt, load, soap: spoons * FOAM_PER_SPOON, dyed: dyedTogether(load).getHex() } : null;
 }

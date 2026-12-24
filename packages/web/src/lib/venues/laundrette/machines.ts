@@ -6,7 +6,7 @@ import { CORAL, DRUM_STEEL, ENAMEL, HONEY, NAVY, PINE } from "./palette.ts";
 
 const INWARD: Vec = [-UP, 0, 0];
 const CHROME: Finish = { code: CHROME_CODE, smooth: 60 };
-const ROUND = 40;
+const ROUND = 32;
 
 function pierced(a: Carver, w: number, h: number, hole: number, up: number, y: number, color: number, lip: number): void {
   const corners = SIDES.flatMap((x) => [-up, h - up].map((z) => (Math.atan2(z, (x * w) / 2) + TAU) % TAU));
@@ -25,7 +25,8 @@ export const MACHINES = {
   washer_front: () => {
     const a = new Carver(9011, 0.18);
     const { w, h } = WASHERS;
-    a.box([w - 0.02, 0.05, h - 0.02], [0, 0.09, h / 2], NAVY);
+    for (const side of SIDES) a.box([0.03, 0.12, h], [side * (w / 2 - 0.008), 0.055, h / 2], NAVY);
+    for (const z of [0.012, h - 0.012]) a.box([w, 0.12, 0.03], [0, 0.055, z], NAVY);
     pierced(a, w - 0.03, h - 0.03, PORTHOLE.radius + 0.015, PORTHOLE.up, 0, ENAMEL, 0.09);
     a.box([w - 0.03, 0.045, 0.17], [0, -0.01, h - 0.115], PINE, 0.018);
     a.at([-0.27, -0.035, h - 0.115], INWARD, () => a.lathe([[0.052, 0], [0.052, -0.008], [0.04, -0.03], [0, -0.032]], [0, 0, 0], ENAMEL, 18, { smooth: 40 }));
@@ -34,6 +35,7 @@ export const MACHINES = {
     a.box([0.25, 0.014, 0.1], [0.25, -0.036, h - 0.115], ENAMEL, 0.006);
     a.box([0.09, 0.02, 0.018], [0.25, -0.05, h - 0.1], IRON, 0.006);
     for (const x of SIDES) for (const z of [0.05, h - 0.24]) a.cylinder(0.011, 0.008, [x * (w / 2 - 0.05), -0.002, z], DRUM_STEEL, 0.002, 8, { turn: [UP, 0, 0] });
+    a.at([0, 0.075, PORTHOLE.up], INWARD, () => a.lathe([[PORTHOLE.radius + 0.004, 0], [PORTHOLE.radius + 0.03, 0.02]], [0, 0, 0], 0x9fe6e0, ROUND, { isOpen: true, glow: true }));
     a.at([0, 0, PORTHOLE.up], INWARD, () => {
       a.lathe([[PORTHOLE.radius + 0.03, 0.02], [PORTHOLE.radius + 0.035, -0.012], [PORTHOLE.radius + 0.015, -0.03], [PORTHOLE.radius - 0.004, -0.02], [PORTHOLE.radius - 0.004, 0.09]], [0, 0, 0], 0xffffff, ROUND, { ...CHROME, isOpen: true });
     });
@@ -98,12 +100,12 @@ export const MACHINES = {
   dryer_wheel: () => {
     const a = new Carver(9016, 0);
     const { radius, depth } = WHEEL;
-    const treads = 28;
-    for (let i = 0; i < treads; i += 1) a.at([0, 0, 0], [0, (i / treads) * TAU, 0], () => a.box([(TAU * radius) / treads - 0.018, depth - 0.14, 0.035], [0, depth / 2 + 0.02, -radius + 0.02], i % 4 ? HONEY : 0xe3b578, 0.008));
-    for (const y of [0.05, depth - 0.02]) a.at([0, y, 0], INWARD, () => a.lathe([[radius - 0.05, -0.02], [radius - 0.05, 0.02], [radius + 0.008, 0.02], [radius + 0.008, -0.02], [radius - 0.05, -0.02]], [0, 0, 0], BRASS, 48, { smooth: 40, isOpen: true }));
+    const treads = 24;
+    for (let i = 0; i < treads; i += 1) a.at([0, 0, 0], [0, (i / treads) * TAU, 0], () => a.box([(TAU * radius) / treads - 0.018, depth - 0.14, 0.035], [0, depth / 2 + 0.02, -radius + 0.02], i % 4 ? HONEY : 0xe3b578));
+    for (const y of [0.05, depth - 0.02]) a.at([0, y, 0], INWARD, () => a.lathe([[radius - 0.05, -0.02], [radius - 0.05, 0.02], [radius + 0.008, 0.02], [radius + 0.008, -0.02], [radius - 0.05, -0.02]], [0, 0, 0], BRASS, 36, { smooth: 40, isOpen: true }));
     a.at([0, depth, 0], INWARD, () => {
       a.lathe([[radius, 0], [0, 0.01]], [0, 0, 0], 0x8c3a2c, 40, { isOpen: true });
-      for (const [r, count, size] of [[0.35, 8, 0.05], [0.62, 14, 0.055], [0.9, 20, 0.05]] as const) for (let i = 0; i < count; i += 1) a.cylinder(size, 0.012, [Math.cos((i / count) * TAU) * r, Math.sin((i / count) * TAU) * r, -0.016], 0xffa24a, 0, 10, LIT);
+      for (const [r, count, size] of [[0.35, 8, 0.05], [0.62, 14, 0.055], [0.9, 20, 0.05]] as const) for (let i = 0; i < count; i += 1) a.cylinder(size, 0.012, [Math.cos((i / count) * TAU) * r, Math.sin((i / count) * TAU) * r, -0.016], 0xffa24a, 0, 6, LIT);
       a.cylinder(0.14, 0.05, [0, 0, -0.05], BRASS, 0.02, 20);
     });
     return a;

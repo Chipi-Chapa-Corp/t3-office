@@ -15,7 +15,12 @@ export const FITTINGS = {
       along(5, tread + 0.02, (plank, i) => a.box([length + 0.06, (tread + 0.02) / 5 - 0.008, 0.05], [0, y + plank - 0.01, top - 0.03], blend(HONEY, i % 2 ? 0xffffff : 0x8a5a2c, 0.05 + a.random() * 0.1), 0.012));
     }
     along(4, length - 0.2, (x) => a.box([0.98, 0.02, 0.24], [x, 0.012, 0.18], 0x1f3d3a, 0.02));
-    for (const side of SIDES) a.tube([[side * (length / 2 + 0.07), 0.12, 0], [side * (length / 2 + 0.07), 0.12, 0.95], [side * (length / 2 + 0.07), tread * tiers - 0.1, rise * tiers + 0.62]], 0.024, BRASS, 8, { smooth: 60 });
+    for (const side of SIDES) {
+      const x = side * (length / 2 + 0.07);
+      const [low, high] = [[x, 0.1, 0.92], [x, tread * tiers - 0.08, rise * tiers + 0.62]] as const;
+      a.tube([[x, 0.1, 0], low, high, [x, tread * tiers - 0.08, 0]], 0.022, BRASS, 7);
+      a.cylinder(0.02, (low[2] + high[2]) / 2, [x, (low[1] + high[1]) / 2, 0], BRASS, 0, 7);
+    }
     return a;
   },
   soap_bar: () => {
@@ -23,7 +28,7 @@ export const FITTINGS = {
     const { w } = BAR;
     a.box([w - 0.3, 0.62, 0.94], [0, 0.02, 0.47], PINE, 0.01);
     for (const side of SIDES) a.cylinder(0.31, 0.94, [side * (w / 2 - 0.15), 0.02, 0], PINE, 0.01, 24);
-    along(16, w - 0.34, (x) => a.cylinder(0.075, 0.76, [x, -0.27, 0.1], blend(PINE, 0xffffff, 0.09), 0.01, 10));
+    along(16, w - 0.34, (x) => a.lathe([[0.075, 0], [0.075, 0.76]], [x, -0.27, 0.1], blend(PINE, 0xffffff, 0.09), 8, { isOpen: true, smooth: 60 }));
     a.box([w - 0.3, 0.84, 0.06], [0, 0, 0.97], HONEY, 0.02);
     for (const side of SIDES) a.cylinder(0.42, 0.06, [side * (w / 2 - 0.15), 0, 0.94], HONEY, 0.02, 28);
     a.tube([[-w / 2 + 0.2, -0.38, 0.16], [w / 2 - 0.2, -0.38, 0.16]], 0.022, BRASS, 8);
@@ -92,6 +97,15 @@ export const FITTINGS = {
     a.tube(loop, 0.03, BRASS, 8, { isClosed: true, smooth: 60 });
     for (const y of [-1, 0, 1]) for (const side of SIDES) a.tube([[side * RAIL.half, y * straight, 0.02], [side * RAIL.half, y * straight, 0.3]], 0.012, IRON, 6);
     a.box([0.4, 0.26, 0.2], [0, straight + RAIL.half + 0.05, 0.08], PINE, 0.03);
+    return a;
+  },
+  wash_bench: () => {
+    const a = new Carver(9063, 0.3);
+    for (let i = 0; i < 5; i += 1) a.box([2.6, 0.11, 0.045], [0, (i - 2) * 0.122, 0.44], blend(HONEY, i % 2 ? 0xffffff : 0x8a5a2c, 0.08), 0.012);
+    for (const x of [-1.05, 0, 1.05]) {
+      a.tube([[x, -0.24, 0], [x, -0.24, 0.41], [x, 0.24, 0.41], [x, 0.24, 0]], 0.02, PINE, 7);
+      a.tube([[x, -0.24, 0.1], [x, 0.24, 0.1]], 0.014, PINE, 6);
+    }
     return a;
   },
   drying_lines: () => {

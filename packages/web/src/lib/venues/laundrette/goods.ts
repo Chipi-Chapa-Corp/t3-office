@@ -2,23 +2,36 @@ import { Carver } from "../../world/carver.ts";
 import { blend, CHROME_CODE, PAINT_CODE, type Vec } from "../../world/sculptor.ts";
 import { along, BRASS, disc, IRON, PAINTED, SIDES, TAU, turned, UP, WHITE } from "../../world/shopJoinery.ts";
 import { LINES } from "./sizes.ts";
-import { CORAL, DRUM_STEEL, ENAMEL, HONEY, NAVY, POWDERS } from "./palette.ts";
+import { CORAL, DRUM_STEEL, ENAMEL, HONEY, NAVY, PINE, POWDERS } from "./palette.ts";
 
-type Outline = readonly (readonly [number, number])[];
+type Ring = readonly [z: number, halfWidth: number, halfDepth: number, pleat?: number];
 
-const mirroredOutline = (half: Outline): Outline => [...half, ...half.toReversed().map(([x, y]) => [-x, y] as const)];
-const TEE = mirroredOutline([[0.17, -0.62], [0.18, -0.2], [0.27, -0.27], [0.33, -0.16], [0.2, -0.03], [0.07, 0]]);
-const DRESS = mirroredOutline([[0.27, -0.98], [0.13, -0.42], [0.15, -0.16], [0.17, -0.04], [0.08, 0], [0.04, -0.08]]);
-const COAT = mirroredOutline([[0.23, -0.95], [0.2, -0.3], [0.31, -0.62], [0.37, -0.6], [0.28, -0.1], [0.1, 0]]);
+const AROUND = 26;
+const TEE: readonly Ring[] = [[0, 0.075, 0.05], [-0.035, 0.18, 0.062], [-0.2, 0.185, 0.082], [-0.44, 0.18, 0.08, 0.006], [-0.62, 0.195, 0.088, 0.012]];
+const DRESS: readonly Ring[] = [[0, 0.11, 0.045], [-0.1, 0.15, 0.07], [-0.36, 0.105, 0.062], [-0.42, 0.125, 0.07, 0.008], [-0.7, 0.21, 0.1, 0.02], [-0.96, 0.28, 0.12, 0.03]];
+const COAT: readonly Ring[] = [[0, 0.09, 0.06], [-0.04, 0.2, 0.075], [-0.3, 0.19, 0.09], [-0.6, 0.21, 0.1, 0.006], [-0.94, 0.25, 0.11, 0.014]];
 
 function hanger(a: Carver): void {
-  a.tube([[-0.19, 0, -0.03], [0, 0, 0.05], [0.19, 0, -0.03]], 0.008, HONEY, 5);
+  a.tube([[-0.17, 0, -0.03], [0, 0, 0.05], [0.17, 0, -0.03]], 0.008, HONEY, 5);
   a.tube([[0, 0, 0.05], [0, 0, 0.11], [0.03, 0, 0.14], [0, 0, 0.17], [-0.02, 0, 0.16]], 0.004, DRUM_STEEL, 4, { smooth: 90 });
 }
 
-function hung(a: Carver, outline: Outline, thick: number): void {
+function hung(a: Carver, rings: readonly Ring[], sleeve: { readonly length: number; readonly out: number }): void {
   hanger(a);
-  a.plate(outline, thick, [0, thick / 2, 0], WHITE, thick * 0.42, { ...PAINTED, turn: [UP, 0, 0], smooth: 70 });
+  a.sheet(
+    rings.map(([z, halfWidth, halfDepth, pleat = 0]) =>
+      Array.from({ length: AROUND + 1 }, (_, i): Vec => {
+        const angle = (i / AROUND) * TAU;
+        const swell = 1 + pleat * 6 * Math.cos(angle * 8);
+        return [Math.cos(angle) * halfWidth * swell, Math.sin(angle) * halfDepth * swell, z + pleat * 0.5 * Math.cos(angle * 8)];
+      }),
+    ),
+    [0, 0, -0.3],
+    () => ({ color: WHITE, code: PAINT_CODE }),
+    75,
+  );
+  if (sleeve.length === 0) return;
+  for (const side of SIDES) a.lathe([[0.056, 0], [0.066, -sleeve.length * 0.5], [0.07, -sleeve.length]], [side * 0.165, 0, -0.055], WHITE, 12, { ...PAINTED, isOpen: true, smooth: 70, turn: [0, -side * sleeve.out, 0], stretch: [1, 0.8, 1] });
 }
 
 export const GOODS = {
@@ -99,6 +112,27 @@ export const GOODS = {
     a.box([0.005, 0.004, 0.05], [0.012, -0.122, 0.058], NAVY, 0, { turn: [0, 0.5, 0] });
     return a;
   },
+  care_signs: () => {
+    const a = new Carver(9050, 0);
+    const line = 0.022;
+    const mark = (points: readonly (readonly [number, number])[], isClosed = false) => a.tube(points.map(([x, z]): Vec => [x, 0, z]), line, PINE, 5, { isClosed });
+    a.at([-1.6, -0.02, 0], [0, 0, 0], () => {
+      mark([[-0.34, 0.22], [-0.24, -0.24], [0.24, -0.24], [0.34, 0.22]]);
+      mark(Array.from({ length: 13 }, (_, i) => [-0.32 + i * 0.0533, 0.12 + Math.sin(i * 1.05) * 0.035]));
+      a.write("30", 0.17, [0, 0, -0.08], CORAL, [0, 0, 0], 0.018);
+    });
+    a.at([-0.53, -0.02, 0], [0, 0, 0], () => mark([[-0.32, -0.24], [0.32, -0.24], [0, 0.3]], true));
+    a.at([0.53, -0.02, 0], [0, 0, 0], () => {
+      mark([[-0.28, -0.26], [0.28, -0.26], [0.28, 0.26], [-0.28, 0.26]], true);
+      a.ring(0.2, line, [0, 0, 0], CORAL, 26, 5, [UP, 0, 0]);
+    });
+    a.at([1.6, -0.02, 0], [0, 0, 0], () => {
+      mark([[-0.36, -0.2], [0.36, -0.2], [0.28, 0.06], [-0.18, 0.06]], true);
+      mark([[0.28, 0.06], [0.22, 0.24], [-0.14, 0.24]]);
+      for (const x of [-0.08, 0.06, 0.2]) a.ball(0.026, [x, 0, -0.08], CORAL, 1);
+    });
+    return a;
+  },
   soap_box: () => {
     const a = new Carver(9034, 0.08);
     a.box([0.19, 0.075, 0.26], [0, 0, 0.13], CORAL, 0.006);
@@ -127,21 +161,20 @@ export const GOODS = {
   },
   hung_tee: () => {
     const a = new Carver(9039, 0.1);
-    hung(a, TEE, 0.075);
-    a.box([0.16, 0.004, 0.05], [0, -0.04, -0.24], ENAMEL, 0.001);
+    hung(a, TEE, { length: 0.2, out: 0.62 });
     return a;
   },
   hung_dress: () => {
     const a = new Carver(9040, 0.1);
-    hung(a, DRESS, 0.1);
-    a.box([0.27, 0.112, 0.03], [0, 0, -0.42], ENAMEL, 0.01);
+    hung(a, DRESS, { length: 0, out: 0 });
+    a.lathe([[0.109, -0.018], [0.109, 0.018]], [0, 0, -0.37], ENAMEL, 20, { isOpen: true, stretch: [1, 0.62, 1], smooth: 70 });
     return a;
   },
   hung_coat: () => {
     const a = new Carver(9041, 0.1);
-    hung(a, COAT, 0.11);
-    for (const z of [-0.2, -0.36, -0.52]) a.cylinder(0.014, 0.008, [0.02, -0.052, z], BRASS, 0, 8, { turn: [UP, 0, 0] });
-    for (const x of SIDES) a.box([0.1, 0.006, 0.02], [x * 0.12, -0.056, -0.56], IRON, 0.002);
+    hung(a, COAT, { length: 0.52, out: 0.2 });
+    for (const z of [-0.2, -0.36, -0.52]) a.cylinder(0.014, 0.008, [0.02, -0.094, z], BRASS, 0, 8, { turn: [UP, 0, 0] });
+    for (const x of SIDES) a.box([0.1, 0.006, 0.02], [x * 0.1, -0.092, -0.56], IRON, 0.002);
     return a;
   },
   foam: () => {
@@ -155,17 +188,18 @@ export const GOODS = {
   },
   soap_silos: () => {
     const a = new Carver(9043, 0.25);
+    const round = 16;
     a.box([2.3, 0.36, 0.08], [0, 0, 0.98], HONEY, 0.02);
     for (const x of [-1, 0, 1]) for (const side of SIDES) a.tube([[x * 0.76 + side * 0.24, 0.16, 0.96], [x * 0.76 + side * 0.24, -0.1, 0.96], [x * 0.76 + side * 0.24, 0.16, 0.7]], 0.014, BRASS, 6);
     along(3, 2.28, (x, i) => {
       const tone = POWDERS[i]!;
       const level = [0.5, 0.36, 0.6][i]!;
-      turned(a, [[0.05, 0], [0.15, 0.1], [0.19, 0.17], [0.19, 0.17 + level]], [x, 0, 1.06], tone, 24);
-      turned(a, [[0.185, 0], [0.18, 0.012], [0, 0.03]], [x, 0, 1.23 + level], blend(tone, 0xffffff, 0.3), 24);
-      turned(a, [[0.19, 0], [0.19, 0.82 - level]], [x, 0, 1.23 + level], blend(tone, 0xf4fbfb, 0.78), 24);
-      for (const z of [1.22, 2.05]) turned(a, [[0.2, -0.02], [0.205, 0], [0.2, 0.02]], [x, 0, z], BRASS, 24);
-      a.lathe([[0.2, 0], [0.19, 0.05], [0.07, 0.13], [0.03, 0.15], [0.045, 0.19], [0, 0.215]], [x, 0, 2.06], BRASS, 24, { smooth: 50 });
-      a.tube([[x, -0.02, 1.08], [x, -0.12, 1.06], [x, -0.17, 1], [x, -0.17, 0.93]], 0.027, 0xffffff, 10, { code: CHROME_CODE, smooth: 60 });
+      turned(a, [[0.05, 0], [0.15, 0.1], [0.19, 0.17], [0.19, 0.17 + level]], [x, 0, 1.06], tone, round);
+      turned(a, [[0.185, 0], [0.18, 0.012], [0, 0.03]], [x, 0, 1.23 + level], blend(tone, 0xffffff, 0.3), round);
+      turned(a, [[0.19, 0], [0.19, 0.82 - level]], [x, 0, 1.23 + level], blend(tone, 0xf4fbfb, 0.78), round);
+      for (const z of [1.22, 2.05]) turned(a, [[0.2, -0.02], [0.205, 0], [0.2, 0.02]], [x, 0, z], BRASS, round);
+      a.lathe([[0.2, 0], [0.19, 0.05], [0.07, 0.13], [0.03, 0.15], [0.045, 0.19], [0, 0.215]], [x, 0, 2.06], BRASS, round, { smooth: 50 });
+      a.tube([[x, -0.02, 1.08], [x, -0.12, 1.06], [x, -0.17, 1], [x, -0.17, 0.93]], 0.027, 0xffffff, 7, { code: CHROME_CODE, smooth: 60 });
       a.tube([[x, -0.12, 1.08], [x + 0.03, -0.14, 1.17]], 0.009, BRASS, 6);
       a.ball(0.022, [x + 0.032, -0.142, 1.18], CORAL, 2);
       a.box([0.2, 0.012, 0.09], [x, -0.195, 1.42], ENAMEL, 0.01);

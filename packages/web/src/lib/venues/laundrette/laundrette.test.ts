@@ -52,7 +52,7 @@ describe("the dye", () => {
 
 describe("the room", () => {
   const load = [0, 1, 6, 3, 0, 8];
-  const washes = PORTHOLES.map((_, i): Wash => ({ since: -i * 3, load, soap: 2 }));
+  const washes = PORTHOLES.map((_, i): Wash => ({ since: -i * 3, load, soap: 2, dyed: 0xffffff }));
   const pieces = [...furnish(), ...[0, 9, 18, 27, 40].flatMap((clock) => Object.values(moving(clock, washes, clock, [[3, 0, -9]])))];
 
   it("uses only its own models and keeps everything within its walls", () => {
@@ -67,7 +67,7 @@ describe("the room", () => {
 
   it("keeps the washing inside its drum", () => {
     for (let clock = 0; clock < CYCLE.end; clock += 0.1) {
-      const now = moving(clock, [{ since: 0, load, soap: 1 }, ...PORTHOLES.slice(1).map(() => null)], 0, []);
+      const now = moving(clock, [{ since: 0, load, soap: 1, dyed: 0xffffff }, ...PORTHOLES.slice(1).map(() => null)], 0, []);
       load.forEach((_, i) => {
         const [, up, out] = now[`lump0_${i}`]!.at;
         expect(Math.hypot(up - PORTHOLES[0]!.up, -out - PORTHOLES[0]!.into)).toBeLessThan(0.29);
