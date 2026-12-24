@@ -104,6 +104,7 @@ export class Cutaway {
     const wide = building.w / 2 + 0.06;
     const deep = building.d + 0.35;
     uRoomSize.value.set(halfWidth, wide, back, deep);
-    if (this.#open > 0) uRoomReach.value = Math.hypot(wide, Math.max(deep, CANOPY.reach));
+    const shell = Math.hypot(wide, Math.max(deep, CANOPY.reach));
+    if (this.#open > 0) uRoomReach.value = Math.max(shell, Math.hypot(camera.x - x, camera.z - z)) + CAP;
   }
 }
