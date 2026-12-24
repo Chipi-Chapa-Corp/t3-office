@@ -176,7 +176,12 @@ it("keeps an open Activity in place while the frontend and then the server are r
   );
   await takeScreenshot("after-frontend");
   await expectSameOffice();
-  expect(await office.evaluate(() => Reflect.get(globalThis, "previousGraphics").isContextLost())).toBe(true);
+  const isPreviousGraphicsReleased = await office.evaluate(() => {
+    const previousGraphics = Reflect.get(globalThis, "previousGraphics") as WebGL2RenderingContext;
+    Reflect.deleteProperty(globalThis, "previousGraphics");
+    return previousGraphics.isContextLost();
+  });
+  expect(isPreviousGraphicsReleased).toBe(true);
   await expect.poll(() => page.workers().length).toBe(workers);
   await expect.poll(async () => (await measureMemory()) - memory, { timeout: 30_000, interval: 1_000 }).toBeLessThan(10);
   expect(spectator.departures("Player")).toBe(0);
