@@ -479,8 +479,9 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   cell.x += 0.5 * mod(floor(cell.y), 2.0);
   float id = hash21(floor(cell) + layer * 17.0 + seed * 50.0);
   vec2 f = fract(cell) - 0.5 + 0.3 * (vec2(fract(id * 7.0), fract(id * 11.0)) - 0.5);
-  float edge = min(min(uv.x, size.x - uv.x), (size.y - uv.y) * 0.45);
-  float density = 0.42 + 0.85 * smoothstep(0.0, 0.26, edge) + 0.9 * (softNoise(uv * 1.9 + seed * 40.0) - 0.62) - 0.1 * layer;
+  float ragged = softNoise(uv * 1.9 + seed * 40.0);
+  float edge = min(min(uv.x, size.x - uv.x), (size.y - uv.y) * 0.3) - 0.3 * smoothstep(0.35, 0.8, softNoise(uv * 1.2 + seed * 70.0)) * smoothstep(0.7, 1.6, size.x);
+  float density = 0.36 + 0.95 * smoothstep(0.0, 0.3, edge) + 0.9 * (ragged - 0.62) - 0.1 * layer;
   float leaf = length(vec2(f.x * (1.3 + 0.9 * f.y), f.y)) - 0.44;
   if (id > density || leaf > px * 4.0) discard;
   tone = base * (0.5 + 0.55 * fract(id * 5.0)) * (0.5 + 0.25 * layer);

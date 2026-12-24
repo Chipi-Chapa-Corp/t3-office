@@ -8,13 +8,13 @@ import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 const SASH: Hole = { w: 1, h: 1.74, sill: 0.6, arch: 0 };
 
 function terraceBay({ b, character }: House, { w, isStreet }: Front): Bay | null {
-  if (!isStreet || w < 5.4 || b.floors < 3) return null;
+  if (!isStreet) return null;
   const highest = b.floors - (character < 0.5 ? 1 : 2);
   if (b.sign < 0) {
     const bay = planGround(b).bay;
     return bay && { ...bay, levels: [{ y: 0, h: DOOR_ZONE, sill: 0.86, hole: 1.72 }, ...upperLevels(1, highest)], cap: "hip" };
   }
-  if (b.wall !== "brick" || character > 0.66) return null;
+  if (w < 5.4 || b.floors < 3 || b.wall !== "brick" || character > 0.66) return null;
   return { x: (character < 0.33 ? -1 : 1) * (w / 2 - 1.7), half: 0.72, out: 0.56, levels: upperLevels(1, highest), cap: highest === b.floors - 1 ? "hip" : "balcony" };
 }
 

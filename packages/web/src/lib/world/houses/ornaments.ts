@@ -20,15 +20,15 @@ export function shutters({ stone }: Site, { x, y, w, h }: Opening, color: number
   }
 }
 
-export function sill({ stone, trim }: Site, { x, y, w }: Opening, color = trim): void {
-  stone.relief(x, y - 0.1, w + 0.26, 0.1, 0.16, color);
+export function sill({ stone, trim }: Site, { x, y, w }: Opening, color = trim, out = 0.16): void {
+  stone.relief(x, y - 0.1, w + 0.26, 0.1, out, color);
 }
 
 export function surround({ stone, trim }: Site, opening: Opening, width: number, out: number, color = trim): void {
   const { x, y, w, h, arch = 0 } = opening;
+  if (arch === 0) return stone.lining(opening, width, out, color);
   for (const side of [-1, 1]) stone.relief(x + side * (w / 2 + width / 2), y, width, h - arch, out, color);
-  if (arch > 0) stone.archway(opening, width, out, color);
-  else stone.relief(x, y + h, w + width * 2, width, out, color);
+  stone.archway(opening, width, out, color);
 }
 
 export function keystone({ stone, trim }: Site, { x, y, w, h }: Opening): void {
@@ -76,7 +76,7 @@ export function balcony(site: Site, x: number, y: number, w: number, out = 0.68)
 function chair({ stone }: Site, x: number, y: number, color: number): void {
   stone.box(x, y + 0.42, 0.34, 0.42, 0.04, 0.38, color);
   stone.box(x, y + 0.46, 0.16, 0.42, 0.44, 0.03, color);
-  for (const side of [-1, 1]) for (const z of [0.18, 0.5]) stone.box(x + side * 0.18, y, z, 0.03, 0.42, 0.03, IRON);
+  for (const side of [-0.19, 0.19]) for (const [from, to] of [[0.16, 0.5], [0.5, 0.16]] as const) stone.quad([x + side, y, from], [x + side, y, from + 0.04], [x + side, y + 0.44, to + 0.04], [x + side, y + 0.44, to], "plain", IRON);
 }
 
 export function furnish(site: Site, x: number, y: number, w: number, out: number, rnd: () => number): void {
@@ -107,7 +107,7 @@ export function planted(site: Site, { x, y, w }: Opening, out: number, seed: num
 }
 
 export function wallAnchor({ stone }: Site, x: number, y: number): void {
-  for (const lean of [-0.13, 0.13]) stone.beam([x - lean, y - 0.22], [x + lean, y + 0.22], 0.055, 0.035, IRON);
+  for (const lean of [-0.13, 0.13]) stone.quad([x - lean - 0.03, y - 0.22, 0.03], [x - lean + 0.03, y - 0.22, 0.03], [x + lean + 0.03, y + 0.22, 0.03], [x + lean - 0.03, y + 0.22, 0.03], "plain", IRON);
 }
 
 export function houseNumber({ stone }: Site, number: number, x: number, y: number): void {

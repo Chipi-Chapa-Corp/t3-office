@@ -13,7 +13,7 @@ export function stack({ stone, trim }: Site, x: number, y: number, z: number, h:
   const pots = Math.max(2, Math.round(length / 0.36));
   for (let i = 0; i < pots; i += 1) {
     const tall = 0.3 + 0.16 * ((i * 7) % 3);
-    stone.tube(x, y + h + 0.1, z + ((i + 0.5) / pots - 0.5) * (length - 0.1), tall, 0.1, 0.085, 6, POTS[i % POTS.length]!);
+    stone.tube(x, y + h + 0.1, z + ((i + 0.5) / pots - 0.5) * (length - 0.1), tall, 0.1, 0.085, 5, POTS[i % POTS.length]!);
   }
 }
 

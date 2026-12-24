@@ -2,8 +2,8 @@ import type { Site } from "../site.ts";
 import { DOOR_ZONE, STOREY } from "../site.ts";
 import type { Front, House } from "./house.ts";
 
-const LAYERS = [0.05, 0.1, 0.16] as const;
-const LEAVES = [0x4c6b34, 0x5b7a3a, 0x3f5f3a, 0x8a4a30] as const;
+const LAYERS = [0.03, 0.065, 0.1] as const;
+const LEAVES = [0x4c6b34, 0x5b7a3a, 0x3f5f3a, 0x74823c] as const;
 
 export function climb({ stone }: Site, x0: number, x1: number, y0: number, y1: number, seed: number): void {
   const color = LEAVES[Math.floor(seed * LEAVES.length)]!;

@@ -61,7 +61,7 @@ export const UNPACK_WALL = `/ ${SPOTS_PER_METRE}.0`;
 export const UNPACK_PLAN = `/ vec4(vec3(${PLAN_STEPS}.0), ${SEED_STEPS}.0)`;
 const ROUND_INT16 = 0x10000 + 0.5;
 const FINE_WIDTH = 0.1;
-const ARCH_STEPS = 8;
+const ARCH_STEPS = 6;
 const ARCH_COS = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.cos(Math.PI * (1 - i / ARCH_STEPS)));
 const ARCH_SIN = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.sin(Math.PI * (1 - i / ARCH_STEPS)));
 
@@ -288,8 +288,21 @@ export class Masonry {
     this.#lay(x0, y, front, x1, y, front, x1, y1, front, x0, y1, front, kind, color, FLAT);
     this.#lay(x1, y, front, x1, y, z, x1, y1, z, x1, y1, front, "plain", color, FLAT);
     this.#lay(x0, y, z, x0, y, front, x0, y1, front, x0, y1, z, "plain", color, FLAT);
-    this.#lay(x0, y1, front, x1, y1, front, x1, y1, z, x0, y1, z, "plain", color, FLAT);
     this.#lay(x0, y, z, x1, y, z, x1, y, front, x0, y, front, "plain", color, FLAT);
+    if (out > FINE_WIDTH) this.#lay(x0, y1, front, x1, y1, front, x1, y1, z, x0, y1, z, "plain", color, FLAT);
+  }
+
+  lining({ x, y, w, h }: Opening, width: number, out: number, color: number): void {
+    const [x0, x1, y1] = [x - w / 2, x + w / 2, y + h];
+    const [a, b, top] = [x0 - width, x1 + width, y1 + width];
+    this.#lay(a, y, out, x0, y, out, x0, y1, out, a, y1, out, "plain", color, FLAT);
+    this.#lay(x1, y, out, b, y, out, b, y1, out, x1, y1, out, "plain", color, FLAT);
+    this.#lay(a, y1, out, b, y1, out, b, top, out, a, top, out, "plain", color, FLAT);
+    this.#lay(a, y, 0, a, y, out, a, top, out, a, top, 0, "plain", color, FLAT);
+    this.#lay(b, y, out, b, y, 0, b, top, 0, b, top, out, "plain", color, FLAT);
+    this.#lay(x0, y, out, x0, y, 0, x0, y1, 0, x0, y1, out, "plain", color, FLAT);
+    this.#lay(x1, y, 0, x1, y, out, x1, y1, out, x1, y1, 0, "plain", color, FLAT);
+    this.#lay(x0, y1, 0, x1, y1, 0, x1, y1, out, x0, y1, out, "plain", color, FLAT);
   }
 
   archway({ x, y, w, h, arch = 0 }: Opening, width: number, out: number, color: number, z = 0): void {
@@ -365,19 +378,19 @@ export class Masonry {
 
   #shape(): Omit<PackedOutline, "index"> {
     const position = this.#position.slice(0, this.#count * 16);
-    const center: [number, number, number] = [0, 0, 0];
-    let reach = 0;
-    for (const axis of [0, 1, 2] as const) {
-      let [low, high] = [Infinity, -Infinity];
-      for (let at = axis; at < position.length; at += 4) {
-        const value = position[at]!;
-        if (value < low) low = value;
-        if (value > high) high = value;
-      }
-      center[axis] = (low + high) / 2;
-      reach += ((high - low) / 2) ** 2;
+    let [west, low, north, east, high, south] = [32767, 32767, 32767, -32768, -32768, -32768];
+    for (let at = 0; at < position.length; at += 4) {
+      const [x, y, z] = [position[at]!, position[at + 1]!, position[at + 2]!];
+      if (x < west) west = x;
+      if (x > east) east = x;
+      if (y < low) low = y;
+      if (y > high) high = y;
+      if (z < north) north = z;
+      if (z > south) south = z;
     }
-    return { position, normal: new Int8Array(this.#normal.slice(0, this.#count * 4).buffer), center, radius: Math.sqrt(reach) };
+    const center: Point = [(west + east) / 2, (low + high) / 2, (north + south) / 2];
+    const radius = Math.sqrt((east - west) ** 2 + (high - low) ** 2 + (south - north) ** 2) / 2;
+    return { position, normal: new Int8Array(this.#normal.slice(0, this.#count * 4).buffer), center, radius };
   }
 
   #order(): Pick<PackedMasonry, "index" | "coarseCount"> {

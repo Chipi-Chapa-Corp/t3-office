@@ -8,6 +8,7 @@ export const TOWER = { reach: 1.95, inset: 0.8, apothem: 1.4 } as const;
 const TOUCHING = 0.3;
 const PASSAGE = 4.6;
 const OVERLAP = 0.4;
+const NEARBY = 32;
 
 export type Side = -1 | 1;
 
@@ -73,13 +74,15 @@ function flankOf(b: Building, rows: readonly Building[], side: Side): Flank {
   const [cos, sin] = [Math.cos(b.rotY), Math.sin(b.rotY)];
   let flank: Flank = { gap: Infinity, height: 0 };
   for (const other of rows) {
-    if (other === b) continue;
-    const [turnCos, turnSin] = [Math.cos(other.rotY - b.rotY), Math.sin(other.rotY - b.rotY)];
+    if (other === b || Math.abs(other.x - b.x) + Math.abs(other.z - b.z) > NEARBY) continue;
+    const [turnCos, turnSin] = [Math.abs(Math.cos(other.rotY - b.rotY)), Math.abs(Math.sin(other.rotY - b.rotY))];
     const [dx, dz] = [other.x - (Math.sin(other.rotY) * other.d) / 2 - b.x, other.z - (Math.cos(other.rotY) * other.d) / 2 - b.z];
     const [along, away] = [dx * cos - dz * sin, dx * sin + dz * cos + b.d / 2];
-    const gap = along * side - b.w / 2 - (Math.abs(turnCos) * other.w + Math.abs(turnSin) * other.d) / 2;
-    const isBeside = Math.abs(away) < (b.d + Math.abs(turnSin) * other.w + Math.abs(turnCos) * other.d) / 2 - OVERLAP;
-    if (isBeside && gap > -TOUCHING && gap < flank.gap) flank = { gap, height: eavesOf(other) };
+    const between = along * side - b.w / 2 - (turnCos * other.w + turnSin * other.d) / 2;
+    const overlap = (b.d + turnSin * other.w + turnCos * other.d) / 2 - Math.abs(away);
+    if (overlap < OVERLAP || between < -TOUCHING) continue;
+    const gap = overlap > b.d - OVERLAP ? between : Math.max(between, TOUCHING);
+    if (gap < flank.gap) flank = { gap, height: eavesOf(other) };
   }
   return flank;
 }

@@ -35,7 +35,7 @@ function sideStreet(site: Site, { b, rnd, glazing, sash }: House, w: number, bas
   for (const opening of openings) {
     site.glaze(opening, -SHALLOW, { width: 2.8, sill: 0.9, seed: rnd() }, glazing, sash);
     surround(site, opening, 0.12, 0.05);
-    sill(site, opening);
+    sill(site, opening, trim, 0.06);
   }
   stone.relief(0, 0, w, 0.42, 0.06, PLINTH);
   stone.relief(0, DOOR_ZONE - 0.1, w, 0.16, 0.14, trim);

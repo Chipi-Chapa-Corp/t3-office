@@ -37,6 +37,7 @@ it.each([0, Math.PI / 2, Math.PI, -Math.PI / 2])("sees the neighbours of a house
   const corner = lotOf(beside(6.06, 0), beside(-14, 0), beside(0, 9));
   expect(isOpen(corner.left)).toBe(true);
   expect(isTouching(corner.right)).toBe(true);
-  expect(isTouching(lotOf(beside(3.02, 3, Math.PI / 2)).right)).toBe(false);
-  expect(isTouching(lotOf(beside(9.7, 3, Math.PI / 2)).right)).toBe(true);
+  const crossed = lotOf(beside(9.7, 6, Math.PI / 2));
+  expect(isTouching(crossed.right)).toBe(false);
+  expect(isOpen(crossed.right)).toBe(false);
 });

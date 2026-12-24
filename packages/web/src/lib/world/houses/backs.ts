@@ -18,7 +18,7 @@ export function raiseBack(site: Site, { b, finish, top, rnd, joinery, glazing, s
     stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, kitchen, ...(gate ? [gate] : [])], { kind: "stucco", color, plan: BLANK }, { depth: DEPTH, color: trim });
     stone.upright(door.x - door.w / 2, door.x + door.w / 2, 0, door.h, -DEPTH, { kind: "planks", color: joinery });
     site.glaze(kitchen, -DEPTH, { width: 2.8, sill: 1, seed: rnd() }, glazing, sash);
-    sill(site, kitchen);
+    sill(site, kitchen, trim, 0.06);
     stone.upright(-w / 2, w / 2, DOOR_ZONE, top, 0, { ...finish, plan: [2.4, STOREY, 0.2, rnd()] });
     const pick = rnd();
     if (pick < 0.3) return climb(site, side > 0 ? -w * 0.1 : -w / 2, side > 0 ? w / 2 : w * 0.1, DOOR_ZONE - 0.5, top * 0.85, rnd());
