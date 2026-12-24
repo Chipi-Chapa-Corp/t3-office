@@ -39,7 +39,7 @@ export function glazeRoom(shop: Stance, panes: readonly Pane[], sheets: readonly
     { shape: round, own: panes.filter(({ isRound }) => isRound) },
   ].flatMap(({ shape, own }) => (own.length > 0 ? [glaze(shop, own, shape)] : []));
   const joined = sheets.length > 0 ? [joinSheets(shop, sheets)] : [];
-  root.add(...meshes, ...joined);
+  for (const mesh of [...meshes, ...joined]) root.add(mesh);
   return {
     root,
     dispose() {
