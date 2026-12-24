@@ -16,6 +16,7 @@ import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.t
 import { raiseBuildings } from "../../world/architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
 import type { Kit } from "../../world/kit.ts";
+import { wrapTown } from "../../world/townMesh.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
@@ -68,7 +69,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
   const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
-  const buildings = raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).root;
+  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT));
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));

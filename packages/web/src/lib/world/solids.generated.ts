@@ -1,6 +1,10 @@
 import type { SolidShape } from "@t3-office/protocol";
 
 export const WORLD_SOLIDS = {
+  apple: [
+  ],
+  ball: [
+  ],
   bandstand: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 2.45, bottom: 0, top: 0.49 },
     { x: 0, z: 0, halfW: 1.875, halfD: 1.875, round: 0, bottom: 0, top: 0.49 },
@@ -116,6 +120,8 @@ export const WORLD_SOLIDS = {
   bollard: [
     { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.903 },
   ],
+  book: [
+  ],
   bookcase: [
     { x: 0, z: -0.012, halfW: 0.7, halfD: 0.213, round: 0, bottom: 0, top: 1.965 },
     { x: 0.338, z: -0.012, halfW: 0.088, halfD: 0.063, round: 0, bottom: 0, top: 2.26 },
@@ -137,6 +143,15 @@ export const WORLD_SOLIDS = {
   ],
   bush_b: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.871, bottom: 0, top: 0.973 },
+  ],
+  cafe_set: [
+    { x: -0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.416, bottom: 0, top: 0.745 },
+    { x: -0.8, z: -0.013, halfW: 0.225, halfD: 0.213, round: 0, bottom: 0, top: 0.745 },
+    { x: 0.8, z: -0.013, halfW: 0.225, halfD: 0.213, round: 0, bottom: 0, top: 0.745 },
+    { x: 0.162, z: -0.063, halfW: 0.062, halfD: 0.062, round: 0, bottom: 0, top: 0.835 },
+    { x: -0.163, z: 0.063, halfW: 0.063, halfD: 0.063, round: 0, bottom: 0, top: 0.835 },
+    { x: -1.013, z: -0.05, halfW: 0.062, halfD: 0.2, round: 0, bottom: 0, top: 0.835 },
+    { x: 1.013, z: -0.05, halfW: 0.063, halfD: 0.2, round: 0, bottom: 0, top: 0.835 },
   ],
   car_baker: [
     { x: 0, z: 0.25, halfW: 0.925, halfD: 1.875, round: 0, bottom: 0, top: 1.147 },
@@ -374,8 +389,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.525, halfW: 0.1, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
   ],
   hydrant: [
-    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.213, bottom: 0, top: 0.629 },
-    { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 0.73 },
+    { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.25, bottom: 0, top: 0.73 },
   ],
   lamp: [
     { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.195, bottom: 0, top: 0.343 },
@@ -432,6 +446,9 @@ export const WORLD_SOLIDS = {
   ],
   parasol: [
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
+  ],
+  pavement_menu: [
+    { x: 0, z: 0, halfW: 0.28, halfD: 0.184, round: 0, bottom: 0, top: 0.913 },
   ],
   picnic_blanket: [
     { x: 0, z: -0.1, halfW: 0.25, halfD: 0.175, round: 0, bottom: 0, top: 0.232 },
@@ -493,6 +510,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.1, halfW: 0.15, halfD: 0.05, round: 0, bottom: 0, top: 0.248 },
     { x: 0, z: 0.012, halfW: 0.15, halfD: 0.138, round: 0, bottom: 0, top: 0.599 },
     { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.99 },
+  ],
+  poster_column: [
+    { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.695, bottom: 0, top: 2.4 },
   ],
   printer: [
     { x: 0, z: 0.013, halfW: 0.475, halfD: 0.313, round: 0, bottom: 0, top: 0.63 },
@@ -595,7 +615,17 @@ export const WORLD_SOLIDS = {
   small_plant: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.51, bottom: 0, top: 0.666 },
   ],
+  stall_bread: [
+    { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
+    { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
+    { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
+  ],
   stall_craft: [
+    { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
+    { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
+    { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
+  ],
+  stall_flowers: [
     { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
     { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
     { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
@@ -604,6 +634,8 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
     { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
     { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
+  ],
+  straw_hat: [
   ],
   swing_set: [
     { x: -0.7, z: -0.1, halfW: 0.3, halfD: 0.125, round: 0, bottom: 0, top: 0.335 },

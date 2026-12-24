@@ -1,10 +1,10 @@
 import * as THREE from "three";
+import type { RaisedBlock } from "./architecture.ts";
 import type { PackedKit } from "./kitFormat.ts";
+import type { Building } from "./plan.ts";
 import type { Workshop } from "./workshop.ts";
 
 export type Kit = ReadonlyMap<string, THREE.BufferGeometry>;
-
-let delivery: Promise<Kit> | null = null;
 
 export function unpackKit(packed: PackedKit): Kit {
   return new Map(
@@ -18,24 +18,61 @@ export function unpackKit(packed: PackedKit): Kit {
   );
 }
 
-function hire(workshop: Workshop): Promise<PackedKit> {
+export interface TownOrder {
+  readonly buildings: readonly Building[];
+  readonly groundY: number;
+}
+
+interface Crew {
+  readonly kit: Promise<Kit>;
+  readonly builder: Worker;
+}
+
+let crew: Crew | null = null;
+let lastTown: Promise<unknown> = Promise.resolve();
+
+function hire(workshop: Workshop): Worker {
+  return new Worker(new URL("./carve.worker.ts", import.meta.url), { type: "module", name: workshop });
+}
+
+function reply<T>(worker: Worker): Promise<T> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./carve.worker.ts", import.meta.url), { type: "module", name: workshop });
-    worker.onmessage = ({ data }: MessageEvent<PackedKit>) => {
-      worker.terminate();
-      resolve(data);
-    };
-    worker.onerror = ({ message }) => reject(new Error(`The world kit was not carved: ${message}`));
+    worker.addEventListener("message", ({ data }: MessageEvent<T>) => resolve(data), { once: true });
+    worker.addEventListener("error", ({ message }) => reject(new Error(`The world was not built: ${message}`)), { once: true });
   });
 }
 
-export function orderKit(): Promise<Kit> {
-  delivery ??= Promise.all([hire("town"), hire("shops"), hire("fleet")]).then(
-    (parts) => unpackKit(new Map(parts.flatMap((part) => [...part]))),
+function assemble(): Crew {
+  const builder = hire("town");
+  const carvers = [hire("shops"), hire("fleet")];
+  const deliveries = [builder, ...carvers].map((worker) => reply<PackedKit>(worker));
+  const kit = Promise.all(deliveries).then(
+    (parts) => {
+      for (const carver of carvers) carver.terminate();
+      return unpackKit(new Map(parts.flatMap((part) => [...part])));
+    },
     (failure: unknown) => {
-      delivery = null;
+      for (const worker of [builder, ...carvers]) worker.terminate();
+      crew = null;
       throw failure;
     },
   );
-  return delivery;
+  lastTown = deliveries[0]!;
+  return { kit, builder };
+}
+
+export function orderKit(): Promise<Kit> {
+  crew ??= assemble();
+  return crew.kit;
+}
+
+export function orderTown(order: TownOrder): Promise<readonly RaisedBlock[]> {
+  crew ??= assemble();
+  const { builder } = crew;
+  const town = lastTown.then(() => {
+    builder.postMessage(order);
+    return reply<readonly RaisedBlock[]>(builder);
+  });
+  lastTown = town;
+  return town;
 }

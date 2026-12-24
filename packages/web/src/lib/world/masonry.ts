@@ -1,5 +1,5 @@
-import * as THREE from "three";
 import { FACADE, type FacadeKind } from "./facadeShader.ts";
+import { grown, type PackedGeometry } from "./kitFormat.ts";
 
 export type Point = readonly [number, number, number];
 export type Plan = readonly [number, number, number, number];
@@ -27,217 +27,353 @@ export interface Wall {
   readonly z?: number;
 }
 
+export interface PackedOutline {
+  readonly position: Int16Array<ArrayBuffer>;
+  readonly normal: Int8Array<ArrayBuffer>;
+  readonly index: PackedGeometry["index"];
+  readonly center: Point;
+  readonly radius: number;
+}
+
+export interface PackedMasonry extends PackedOutline {
+  readonly wall: Uint16Array<ArrayBuffer>;
+  readonly style: Uint8Array<ArrayBuffer>;
+  readonly plan: Uint16Array<ArrayBuffer>;
+  readonly coarseCount: number;
+}
+
 export const FLAT: Plan = [1, 1, 0, 0];
 export const BLANK: Plan = [99, 99, 1, 0];
+const PER_METRE = 512;
+const SPOTS_PER_METRE = 512;
+const PLAN_STEPS = 512;
+const SEED_STEPS = 65535;
+export const MASONRY_UNIT = 1 / PER_METRE;
+export const UNPACK_WALL = `/ ${SPOTS_PER_METRE}.0`;
+export const UNPACK_PLAN = `/ vec4(vec3(${PLAN_STEPS}.0), ${SEED_STEPS}.0)`;
+const ROUND_INT16 = 0x10000 + 0.5;
+const FINE_WIDTH = 0.1;
 const ARCH_STEPS = 8;
-const CORNERS = 4;
-const STRIDE = 18;
-const FIRST_FACES = 256;
-const LAYOUT = [["position", 3, 0], ["normal", 3, 3], ["wall", 4, 6], ["style", 4, 10], ["plan", 4, 14]] as const;
+const ARCH_COS = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.cos(Math.PI * (1 - i / ARCH_STEPS)));
+const ARCH_SIN = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.sin(Math.PI * (1 - i / ARCH_STEPS)));
 
-const tints = new Map<number, THREE.Color>();
-
-function linearTint(color: number): THREE.Color {
-  const known = tints.get(color);
-  if (known) return known;
-  const tint = new THREE.Color(color);
-  tints.set(color, tint);
-  return tint;
+function pair(low: number, high: number): number {
+  return (low + 0.5) | ((high + 0.5) << 16);
 }
 
-interface Stance {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly turn: number;
-}
-
-export function archPoints({ x, y, w, h, arch = 0 }: Opening, grow = 0): Spot[] {
-  const half = w / 2 + grow;
-  const spring = y + h - arch;
-  const rise = arch + (arch > 0 ? grow : 0);
-  return Array.from({ length: ARCH_STEPS + 1 }, (_, i) => {
-    const angle = Math.PI * (1 - i / ARCH_STEPS);
-    return [x + Math.cos(angle) * half, spring + Math.sin(angle) * rise];
-  });
-}
+const FLAT_BAYS = pair(PLAN_STEPS, PLAN_STEPS);
 
 export class Masonry {
-  #vertices = new Float32Array(FIRST_FACES * CORNERS * STRIDE);
-  #faces = 0;
-  #stance: Stance = { x: 0, y: 0, z: 0, turn: 0 };
+  #originX = 0;
+  #originZ = 0;
+  #room = 1024;
+  #position = new Int16Array(this.#room * 16);
+  #normal = new Uint32Array(this.#room * 4);
+  #wall = new Uint32Array(this.#room * 8);
+  #style = new Uint32Array(this.#room * 4);
+  #plan = new Uint32Array(this.#room * 8);
+  #isFine = new Uint8Array(this.#room);
+  #count = 0;
+  #x = 0;
+  #y = 0;
+  #z = 0;
+  #turn = 0;
+  #cos = 1;
+  #sin = 0;
 
-  get isEmpty(): boolean {
-    return this.#faces === 0;
+  clear(originX: number, originZ: number): void {
+    this.#originX = originX;
+    this.#originZ = originZ;
+    this.#count = 0;
   }
 
   stand(x: number, y: number, z: number, turn: number): void {
-    this.#stance = { x, y, z, turn };
+    this.#x = x - this.#originX;
+    this.#y = y;
+    this.#z = z - this.#originZ;
+    this.#turn = turn;
+    this.#cos = Math.cos(turn);
+    this.#sin = Math.sin(turn);
   }
 
   within(x: number, y: number, z: number, turn: number, draw: () => void): void {
-    const outer = this.#stance;
-    const [cos, sin] = [Math.cos(outer.turn), Math.sin(outer.turn)];
-    this.stand(outer.x + x * cos + z * sin, outer.y + y, outer.z - x * sin + z * cos, outer.turn + turn);
+    const [fromX, fromY, fromZ, fromTurn, cos, sin] = [this.#x, this.#y, this.#z, this.#turn, this.#cos, this.#sin];
+    this.#x = fromX + x * cos + z * sin;
+    this.#y = fromY + y;
+    this.#z = fromZ - x * sin + z * cos;
+    this.#turn = fromTurn + turn;
+    this.#cos = Math.cos(this.#turn);
+    this.#sin = Math.sin(this.#turn);
     draw();
-    this.#stance = outer;
+    this.#x = fromX;
+    this.#y = fromY;
+    this.#z = fromZ;
+    this.#turn = fromTurn;
+    this.#cos = cos;
+    this.#sin = sin;
   }
 
-  face(corners: readonly [Point, Point, Point, Point], spots: readonly [Spot, Spot, Spot, Spot], size: Spot, { kind, color, plan = FLAT }: Finish): void {
-    const [a, b, , d] = corners;
-    const c = corners[2];
-    const [ux, uy, uz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const [vx, vy, vz] = [d[0] - b[0], d[1] - b[1], d[2] - b[2]];
-    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const n = Math.hypot(nx, ny, nz);
-    const { x, y, z, turn } = this.#stance;
-    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    const tint = linearTint(color);
-    let at = this.#faces * CORNERS * STRIDE;
-    if (at === this.#vertices.length) {
-      const larger = new Float32Array(at * 2);
-      larger.set(this.#vertices);
-      this.#vertices = larger;
+  #grow(): void {
+    this.#room *= 2;
+    this.#position = grown(this.#position, new Int16Array(this.#room * 16));
+    this.#normal = grown(this.#normal, new Uint32Array(this.#room * 4));
+    this.#wall = grown(this.#wall, new Uint32Array(this.#room * 8));
+    this.#style = grown(this.#style, new Uint32Array(this.#room * 4));
+    this.#plan = grown(this.#plan, new Uint32Array(this.#room * 8));
+    this.#isFine = grown(this.#isFine, new Uint8Array(this.#room));
+  }
+
+  #lay(
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    dx: number, dy: number, dz: number,
+    kind: FacadeKind, color: number, plan: Plan,
+  ): void {
+    const width = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay) + (bz - az) * (bz - az));
+    const height = Math.sqrt((dx - ax) * (dx - ax) + (dy - ay) * (dy - ay) + (dz - az) * (dz - az));
+    this.#mark(width, height, 0, 0, width, 0, width, height, 0, height);
+    this.#isFine[this.#count] = width < FINE_WIDTH || height < FINE_WIDTH ? 1 : 0;
+    this.#place(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, kind, color, plan);
+  }
+
+  #mark(w: number, h: number, au: number, av: number, bu: number, bv: number, cu: number, cv: number, du: number, dv: number): void {
+    if (this.#count === this.#room) this.#grow();
+    const wall = this.#wall;
+    const at = this.#count * 8;
+    const size = pair(w * SPOTS_PER_METRE, h * SPOTS_PER_METRE);
+    wall[at] = pair(au * SPOTS_PER_METRE, av * SPOTS_PER_METRE);
+    wall[at + 1] = size;
+    wall[at + 2] = pair(bu * SPOTS_PER_METRE, bv * SPOTS_PER_METRE);
+    wall[at + 3] = size;
+    wall[at + 4] = pair(cu * SPOTS_PER_METRE, cv * SPOTS_PER_METRE);
+    wall[at + 5] = size;
+    wall[at + 6] = pair(du * SPOTS_PER_METRE, dv * SPOTS_PER_METRE);
+    wall[at + 7] = size;
+  }
+
+  #place(
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    dx: number, dy: number, dz: number,
+    kind: FacadeKind, color: number, plan: Plan,
+  ): void {
+    const quad = this.#count;
+    this.#count = quad + 1;
+    const east = this.#x * PER_METRE + ROUND_INT16;
+    const up = this.#y * PER_METRE + ROUND_INT16;
+    const south = this.#z * PER_METRE + ROUND_INT16;
+    const cos = this.#cos;
+    const sin = this.#sin;
+    const cosine = cos * PER_METRE;
+    const sine = sin * PER_METRE;
+    const position = this.#position;
+    const at = quad * 16;
+    position[at] = (east + ax * cosine + az * sine) | 0;
+    position[at + 1] = (up + ay * PER_METRE) | 0;
+    position[at + 2] = (south - ax * sine + az * cosine) | 0;
+    position[at + 4] = (east + bx * cosine + bz * sine) | 0;
+    position[at + 5] = (up + by * PER_METRE) | 0;
+    position[at + 6] = (south - bx * sine + bz * cosine) | 0;
+    position[at + 8] = (east + cx * cosine + cz * sine) | 0;
+    position[at + 9] = (up + cy * PER_METRE) | 0;
+    position[at + 10] = (south - cx * sine + cz * cosine) | 0;
+    position[at + 12] = (east + dx * cosine + dz * sine) | 0;
+    position[at + 13] = (up + dy * PER_METRE) | 0;
+    position[at + 14] = (south - dx * sine + dz * cosine) | 0;
+    const nx = (cy - ay) * (dz - bz) - (cz - az) * (dy - by);
+    const ny = (cz - az) * (dx - bx) - (cx - ax) * (dz - bz);
+    const nz = (cx - ax) * (dy - by) - (cy - ay) * (dx - bx);
+    const scale = 127 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+    const facing = (Math.round((nx * cos + nz * sin) * scale) & 255) | ((Math.round(ny * scale) & 255) << 8) | ((Math.round((nz * cos - nx * sin) * scale) & 255) << 16);
+    const style = (color >> 16) | (color & 0xff00) | ((color & 255) << 16) | (FACADE[kind] << 24);
+    const isFlat = plan === FLAT;
+    const bays = isFlat ? FLAT_BAYS : pair(plan[0] * PLAN_STEPS, plan[1] * PLAN_STEPS);
+    const seeds = isFlat ? 0 : pair(plan[2] * PLAN_STEPS, plan[3] * SEED_STEPS);
+    const normal = this.#normal;
+    const styles = this.#style;
+    const plans = this.#plan;
+    for (let vertex = quad * 4; vertex < quad * 4 + 4; vertex += 1) {
+      normal[vertex] = facing;
+      styles[vertex] = style;
+      plans[vertex * 2] = bays;
+      plans[vertex * 2 + 1] = seeds;
     }
-    const out = this.#vertices;
-    for (let i = 0; i < CORNERS; i += 1) {
-      const corner = corners[i]!;
-      const spot = spots[i]!;
-      out[at] = x + corner[0] * cos + corner[2] * sin;
-      out[at + 1] = y + corner[1];
-      out[at + 2] = z - corner[0] * sin + corner[2] * cos;
-      out[at + 3] = (nx * cos + nz * sin) / n;
-      out[at + 4] = ny / n;
-      out[at + 5] = (nz * cos - nx * sin) / n;
-      out[at + 6] = spot[0];
-      out[at + 7] = spot[1];
-      out[at + 8] = size[0];
-      out[at + 9] = size[1];
-      out[at + 10] = tint.r;
-      out[at + 11] = tint.g;
-      out[at + 12] = tint.b;
-      out[at + 13] = FACADE[kind];
-      out[at + 14] = plan[0];
-      out[at + 15] = plan[1];
-      out[at + 16] = plan[2];
-      out[at + 17] = plan[3];
-      at += STRIDE;
-    }
-    this.#faces += 1;
+  }
+
+  face([a, b, c, d]: readonly [Point, Point, Point, Point], spots: readonly [Spot, Spot, Spot, Spot], size: Spot, { kind, color, plan = FLAT }: Finish): void {
+    this.#mark(size[0], size[1], spots[0][0], spots[0][1], spots[1][0], spots[1][1], spots[2][0], spots[2][1], spots[3][0], spots[3][1]);
+    this.#isFine[this.#count] = 0;
+    this.#place(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2], kind, color, plan);
   }
 
   quad(a: Point, b: Point, c: Point, d: Point, kind: FacadeKind, color: number, plan: Plan = FLAT): void {
-    const width = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const height = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]);
-    this.face([a, b, c, d], [[0, 0], [width, 0], [width, height], [0, height]], [width, height], { kind, color, plan });
+    this.#lay(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2], kind, color, plan);
   }
 
-  upright(x0: number, x1: number, y0: number, y1: number, z: number, finish: Finish): void {
-    this.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], finish.kind, finish.color, finish.plan);
+  upright(x0: number, x1: number, y0: number, y1: number, z: number, { kind, color, plan = FLAT }: Finish): void {
+    this.#lay(x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z, kind, color, plan);
+  }
+
+  #patch({ x0, x1, y0, y1, z = 0 }: Wall, { kind, color, plan = FLAT }: Finish, left: number, low: number, right: number, high: number, leftTop: number, rightTop: number): void {
+    this.#mark(x1 - x0, y1 - y0, left - x0, low - y0, right - x0, high - y0, right - x0, rightTop - y0, left - x0, leftTop - y0);
+    this.#isFine[this.#count] = 0;
+    this.#place(left, low, z, right, high, z, right, rightTop, z, left, leftTop, z, kind, color, plan);
+  }
+
+  #panel(wall: Wall, finish: Finish, left: number, right: number, low: number, high: number): void {
+    if (right - left > 0.001 && high - low > 0.001) this.#patch(wall, finish, left, low, right, low, high, high);
   }
 
   pierced(wall: Wall, openings: readonly Opening[], finish: Finish, reveal: { readonly depth: number; readonly color: number }): void {
     const { x0, x1, y0, y1, z = 0 } = wall;
-    const size: Spot = [x1 - x0, y1 - y0];
-    const patch = (corners: readonly [Spot, Spot, Spot, Spot]) => {
-      const [a, b, c, d] = corners;
-      const at = ([x, y]: Spot): Point => [x, y, z];
-      const spot = ([x, y]: Spot): Spot => [x - x0, y - y0];
-      this.face([at(a), at(b), at(c), at(d)], [spot(a), spot(b), spot(c), spot(d)], size, finish);
-    };
-    const rect = (left: number, right: number, low: number, high: number) => {
-      if (right - left > 0.001 && high - low > 0.001) patch([[left, low], [right, low], [right, high], [left, high]]);
-    };
+    const far = z - reveal.depth;
+    const jamb = (ax: number, ay: number, bx: number, by: number) => this.#lay(ax, ay, z, bx, by, z, bx, by, far, ax, ay, far, "plain", reveal.color, FLAT);
     let from = x0;
-    for (const opening of openings.toSorted((a, b) => a.x - b.x)) {
-      const { x, y, w, h, arch = 0 } = opening;
+    for (const { x, y, w, h, arch = 0 } of openings.toSorted((a, b) => a.x - b.x)) {
       const [left, right, top] = [x - w / 2, x + w / 2, y + h];
-      rect(from, left, y0, y1);
-      rect(left, right, y0, y);
-      const [near, far] = [z, z - reveal.depth];
-      const side = (a: Spot, b: Spot) => this.quad([...a, near], [...b, near], [...b, far], [...a, far], "plain", reveal.color);
-      side([left, y], [left, top - arch]);
-      side([right, top - arch], [right, y]);
-      side([right, y], [left, y]);
+      const spring = top - arch;
+      this.#panel(wall, finish, from, left, y0, y1);
+      this.#panel(wall, finish, left, right, y0, y);
+      jamb(left, y, left, spring);
+      jamb(right, spring, right, y);
+      jamb(right, y, left, y);
       if (arch > 0) {
-        const curve = archPoints(opening);
-        for (let i = 1; i < curve.length; i += 1) {
-          const [a, b] = [curve[i - 1]!, curve[i]!];
-          patch([a, b, [b[0], y1], [a[0], y1]]);
-          side(a, b);
+        for (let i = 1; i <= ARCH_STEPS; i += 1) {
+          const [ax, ay] = [x + (ARCH_COS[i - 1]! * w) / 2, spring + ARCH_SIN[i - 1]! * arch];
+          const [bx, by] = [x + (ARCH_COS[i]! * w) / 2, spring + ARCH_SIN[i]! * arch];
+          this.#patch(wall, finish, ax, ay, bx, by, y1, y1);
+          jamb(ax, ay, bx, by);
         }
       } else {
-        rect(left, right, top, y1);
-        side([left, top], [right, top]);
+        this.#panel(wall, finish, left, right, top, y1);
+        jamb(left, top, right, top);
       }
       from = right;
     }
-    rect(from, x1, y0, y1);
+    this.#panel(wall, finish, from, x1, y0, y1);
   }
 
   relief(x: number, y: number, w: number, h: number, out: number, color: number, z = 0, kind: FacadeKind = "plain"): void {
-    const [x0, x1, y1, front] = [x - w / 2, x + w / 2, y + h, z + out];
-    this.quad([x0, y, front], [x1, y, front], [x1, y1, front], [x0, y1, front], kind, color);
-    this.quad([x1, y, front], [x1, y, z], [x1, y1, z], [x1, y1, front], "plain", color);
-    this.quad([x0, y, z], [x0, y, front], [x0, y1, front], [x0, y1, z], "plain", color);
-    this.quad([x0, y1, front], [x1, y1, front], [x1, y1, z], [x0, y1, z], "plain", color);
-    this.quad([x0, y, z], [x1, y, z], [x1, y, front], [x0, y, front], "plain", color);
+    const x0 = x - w / 2;
+    const x1 = x + w / 2;
+    const y1 = y + h;
+    const front = z + out;
+    this.#lay(x0, y, front, x1, y, front, x1, y1, front, x0, y1, front, kind, color, FLAT);
+    this.#lay(x1, y, front, x1, y, z, x1, y1, z, x1, y1, front, "plain", color, FLAT);
+    this.#lay(x0, y, z, x0, y, front, x0, y1, front, x0, y1, z, "plain", color, FLAT);
+    this.#lay(x0, y1, front, x1, y1, front, x1, y1, z, x0, y1, z, "plain", color, FLAT);
+    this.#lay(x0, y, z, x1, y, z, x1, y, front, x0, y, front, "plain", color, FLAT);
   }
 
-  archway(opening: Opening, width: number, out: number, color: number, z = 0): void {
-    const [inner, outer] = [archPoints(opening), archPoints(opening, width)];
-    const front = z + out;
-    for (let i = 1; i < inner.length; i += 1) {
-      const [a, b, c, d] = [inner[i - 1]!, inner[i]!, outer[i]!, outer[i - 1]!];
-      this.quad([...a, front], [...b, front], [...c, front], [...d, front], "plain", color);
-      this.quad([...d, front], [...c, front], [...c, z], [...d, z], "plain", color);
+  archway({ x, y, w, h, arch = 0 }: Opening, width: number, out: number, color: number, z = 0): void {
+    const [half, spring, front] = [w / 2, y + h - arch, z + out];
+    const [wide, high] = [half + width, arch > 0 ? arch + width : 0];
+    for (let i = 1; i <= ARCH_STEPS; i += 1) {
+      const [cosA, sinA, cosB, sinB] = [ARCH_COS[i - 1]!, ARCH_SIN[i - 1]!, ARCH_COS[i]!, ARCH_SIN[i]!];
+      const [cx, cy, dx, dy] = [x + cosB * wide, spring + sinB * high, x + cosA * wide, spring + sinA * high];
+      this.#lay(x + cosA * half, spring + sinA * arch, front, x + cosB * half, spring + sinB * arch, front, cx, cy, front, dx, dy, front, "plain", color, FLAT);
+      this.#lay(dx, dy, front, cx, cy, front, cx, cy, z, dx, dy, z, "plain", color, FLAT);
     }
   }
 
   beam([ax, ay]: Spot, [bx, by]: Spot, width: number, out: number, color: number, z = 0): void {
-    const length = Math.hypot(bx - ax, by - ay);
-    const [nx, ny] = [((ay - by) / length) * (width / 2), ((bx - ax) / length) * (width / 2)];
+    const half = width / 2 / Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+    const nx = (ay - by) * half;
+    const ny = (bx - ax) * half;
     const front = z + out;
-    const [p, q, r, s] = [[ax - nx, ay - ny], [bx - nx, by - ny], [bx + nx, by + ny], [ax + nx, ay + ny]] as const;
-    this.quad([...p, front], [...q, front], [...r, front], [...s, front], "plain", color);
-    this.quad([...s, front], [...r, front], [...r, z], [...s, z], "plain", color);
-    this.quad([...p, z], [...q, z], [...q, front], [...p, front], "plain", color);
+    this.#lay(ax - nx, ay - ny, front, bx - nx, by - ny, front, bx + nx, by + ny, front, ax + nx, ay + ny, front, "plain", color, FLAT);
+    this.#lay(ax + nx, ay + ny, front, bx + nx, by + ny, front, bx + nx, by + ny, z, ax + nx, ay + ny, z, "plain", color, FLAT);
+    this.#lay(ax - nx, ay - ny, z, bx - nx, by - ny, z, bx - nx, by - ny, front, ax - nx, ay - ny, front, "plain", color, FLAT);
   }
 
   walls(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, front: Finish | null, side: Finish, back: Finish): void {
     if (front) this.upright(x0, x1, y0, y1, z1, front);
-    this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], side.kind, side.color, side.plan);
-    this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], side.kind, side.color, side.plan);
-    this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], back.kind, back.color, back.plan);
+    const plan = side.plan ?? FLAT;
+    this.#lay(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, side.kind, side.color, plan);
+    this.#lay(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, side.kind, side.color, plan);
+    this.#lay(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, back.kind, back.color, back.plan ?? FLAT);
   }
 
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: number, kind: FacadeKind = "plain", top: FacadeKind = kind): void {
-    const [x0, x1, z0, z1] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
-    const finish = { kind, color };
-    this.walls(x0, x1, z0, z1, y, y + h, finish, finish, finish);
-    this.quad([x0, y + h, z1], [x1, y + h, z1], [x1, y + h, z0], [x0, y + h, z0], top, color);
-    this.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], "plain", color);
+    const x0 = x - w / 2;
+    const x1 = x + w / 2;
+    const z0 = z - d / 2;
+    const z1 = z + d / 2;
+    const y1 = y + h;
+    this.#lay(x0, y, z1, x1, y, z1, x1, y1, z1, x0, y1, z1, kind, color, FLAT);
+    this.#lay(x1, y, z1, x1, y, z0, x1, y1, z0, x1, y1, z1, kind, color, FLAT);
+    this.#lay(x0, y, z0, x0, y, z1, x0, y1, z1, x0, y1, z0, kind, color, FLAT);
+    this.#lay(x1, y, z0, x0, y, z0, x0, y1, z0, x1, y1, z0, kind, color, FLAT);
+    this.#lay(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, top, color, FLAT);
+    this.#lay(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1, "plain", color, FLAT);
   }
 
   tube(x: number, y: number, z: number, h: number, low: number, high: number, sides: number, color: number, isCapped = true): void {
-    for (let i = 0; i < sides; i += 1) {
-      const a = (i / sides) * Math.PI * 2;
-      const b = ((i + 1) / sides) * Math.PI * 2;
-      const at = (angle: number, r: number, level: number): Point => [x + Math.sin(angle) * r, level, z + Math.cos(angle) * r];
-      this.quad(at(a, low, y), at(b, low, y), at(b, high, y + h), at(a, high, y + h), "plain", color);
-      if (isCapped && high > 0.02) this.quad([x, y + h, z], at(a, high, y + h), at(b, high, y + h), [x, y + h, z], "plain", color);
+    const top = y + h;
+    let [sinA, cosA] = [0, 1];
+    for (let i = 1; i <= sides; i += 1) {
+      const angle = (i / sides) * Math.PI * 2;
+      const [sinB, cosB] = [Math.sin(angle), Math.cos(angle)];
+      const [ax, az, bx, bz] = [x + sinA * high, z + cosA * high, x + sinB * high, z + cosB * high];
+      this.#lay(x + sinA * low, y, z + cosA * low, x + sinB * low, y, z + cosB * low, bx, top, bz, ax, top, az, "plain", color, FLAT);
+      if (isCapped && high > 0.02) this.#lay(x, top, z, ax, top, az, bx, top, bz, x, top, z, "plain", color, FLAT);
+      [sinA, cosA] = [sinB, cosB];
     }
   }
 
-  build(): THREE.BufferGeometry {
-    const geometry = new THREE.BufferGeometry();
-    const vertices = new THREE.InterleavedBuffer(this.#vertices.slice(0, this.#faces * CORNERS * STRIDE), STRIDE);
-    for (const [name, size, offset] of LAYOUT) geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(vertices, size, offset));
-    const index = new Uint32Array(this.#faces * 6);
-    for (let face = 0; face < this.#faces; face += 1) {
-      const first = face * CORNERS;
-      index.set([first, first + 1, first + 2, first, first + 2, first + 3], face * 6);
+  outline(): PackedOutline {
+    return { ...this.#shape(), index: this.#order().index };
+  }
+
+  pack(): PackedMasonry {
+    const vertices = this.#count * 4;
+    return {
+      ...this.#shape(),
+      ...this.#order(),
+      wall: new Uint16Array(this.#wall.slice(0, vertices * 2).buffer),
+      style: new Uint8Array(this.#style.slice(0, vertices).buffer),
+      plan: new Uint16Array(this.#plan.slice(0, vertices * 2).buffer),
+    };
+  }
+
+  #shape(): Omit<PackedOutline, "index"> {
+    const position = this.#position.slice(0, this.#count * 16);
+    const center: [number, number, number] = [0, 0, 0];
+    let reach = 0;
+    for (const axis of [0, 1, 2] as const) {
+      let [low, high] = [Infinity, -Infinity];
+      for (let at = axis; at < position.length; at += 4) {
+        const value = position[at]!;
+        if (value < low) low = value;
+        if (value > high) high = value;
+      }
+      center[axis] = (low + high) / 2;
+      reach += ((high - low) / 2) ** 2;
     }
-    return geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    return { position, normal: new Int8Array(this.#normal.slice(0, this.#count * 4).buffer), center, radius: Math.sqrt(reach) };
+  }
+
+  #order(): Pick<PackedMasonry, "index" | "coarseCount"> {
+    const count = this.#count;
+    const index = count * 4 < 65536 ? new Uint16Array(count * 6) : new Uint32Array(count * 6);
+    let to = 0;
+    let coarseCount = 0;
+    for (const fine of [0, 1]) {
+      for (let quad = 0; quad < count; quad += 1) {
+        if (this.#isFine[quad] !== fine) continue;
+        const first = quad * 4;
+        index[to] = first;
+        index[to + 1] = first + 1;
+        index[to + 2] = first + 2;
+        index[to + 3] = first;
+        index[to + 4] = first + 2;
+        index[to + 5] = first + 3;
+        to += 6;
+      }
+      if (fine === 0) coarseCount = to;
+    }
+    return { index, coarseCount };
   }
 }

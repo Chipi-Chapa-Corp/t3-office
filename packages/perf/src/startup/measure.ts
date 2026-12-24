@@ -183,7 +183,7 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
     return walking !== undefined && loaderGone !== undefined;
   }, null, { timeout: Number(options.timeout) }).catch(async (error: unknown) => {
     await page.screenshot({ path: `${os.tmpdir()}/t3-office-startup-stuck.png` });
-    const stuck = await activity.evaluate(() => ({ marks: window.startupProbe.marks, percent: window.startupProbe.percents.at(-1) }));
+    const stuck = await activity.evaluate(() => ({ marks: window.startupProbe.marks, percent: window.startupProbe.percents.at(-1), longTasks: window.startupProbe.longTasks.filter(([, duration]) => duration > 1000), page: document.body.innerText }));
     console.error(`${name} never became playable:`, JSON.stringify(stuck));
     throw error;
   });
