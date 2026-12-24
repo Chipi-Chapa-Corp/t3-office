@@ -14,6 +14,8 @@ const ABOVE_THE_DOORSTEP = 0.5;
 const DOORWAY = 0.22;
 const BEHIND_THE_ROOM = 0.35 + SHOP.wall;
 
+export const WHOLE = { unit: 16, steps: 15 } as const;
+
 export type Peek = keyof typeof PEEK_STOPS | "shut";
 
 export const cutawayUniforms = {
@@ -26,6 +28,8 @@ export const cutawayUniforms = {
   uRoomSize: { value: new THREE.Vector4(1, 1, 1, 1) },
   uRoomReach: { value: 0 },
 };
+
+export const isPeeking = (): boolean => cutawayUniforms.uPeek.value.w > PEEK_OFF;
 
 export const CUTAWAY_GLSL = `
 uniform vec4 uPeek;
@@ -86,6 +90,8 @@ bool isCutAway(vec3 spot, float peekFrom, float stop, float isBetween) {
   if (distance(spot.xz, uRoomAt.xz) < uRoomReach) faded = hidesRoom(spot) * uRoomAt.w;
   return open > 0.5 || faded > 0.02 + peekGrain() * 0.97;
 }
+float wholeness(float state) { return mod(floor(max(state, 0.0) / ${WHOLE.unit}.0), ${2 * (WHOLE.steps + 1)}.0); }
+float shareGone(float whole) { return max(0.0, whole - 1.0) / ${WHOLE.steps}.0; }
 float isSeenThroughCut(vec3 spot) {
   vec2 beside = besideSight(spot);
   float away = distance(cameraPosition, uPeek.xyz) - beside.y;

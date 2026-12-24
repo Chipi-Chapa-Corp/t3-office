@@ -3,7 +3,8 @@ import { type Placement, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
 import type { Cellar } from "./cellarPlan.ts";
 
-export const LEVER = { pivot: 1.3, out: 0.13, length: 0.4, up: 0.35, down: 2.6, lamp: 1.86 } as const;
+export const LEVER = { pivot: 1.34, out: 0.165, length: 0.34, up: 0.12, down: Math.PI - 0.12, lamp: 1.86 } as const;
+export const FACE = { panel: 0.077, plank: 0.03 } as const;
 export const LEVER_ACROSS: Readonly<Record<Lever, number>> = { light: -1.2, music: -0.4, ball: 0.4, fog: 1.2, laundry: 2.05 };
 export const CEILING = SHOP.height - SHOP.floor;
 export const BALL = { radius: 0.27, hidden: CEILING + 0.3, low: CEILING - 0.78 } as const;
@@ -18,7 +19,7 @@ export function equipCellar(cellar: Cellar): Placement[] {
   return [
     ...LEVERS.flatMap((lever) => [
       hang("lever_handle", LEVER_ACROSS[lever], back + LEVER.out, LEVER.pivot),
-      hang("lever_lamp", LEVER_ACROSS[lever], back + 0.05, LEVER.lamp),
+      hang("lever_lamp", LEVER_ACROSS[lever], back + 0.01 + (lever === "laundry" ? FACE.plank : FACE.panel), LEVER.lamp),
     ]),
     hang("mirror_ball", 0, middleOf(cellar), BALL.hidden),
     ...CANS.map((corner, i) => {

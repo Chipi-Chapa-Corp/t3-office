@@ -22,7 +22,7 @@ export const flower: ThingSpec = {
   body: { type: "rigid", centre: MIDDLE, size: SIZE, corners: boxCorners(MIDDLE, SIZE), bounce: 0.1, friction: 0.7, sparks: false },
   carry: { type: "held", at: [-0.19, 0.98, 0.34], turn: [0.25, 0, 0.08], hands: [clasp([0, 0.1, 0], 0.006, [-0.8, 0, -0.6], [-0.6, 0, 0.8]), null], gaze: 0.1, view: { at: [-0.14, -0.34, 0.42], turn: [0.1, 0, 0.1] } },
   use: { type: "wear", start: "Put in your hair", stop: "Take the flower out", coversHair: false, on: { at: [0.106, 0.15, 0.008], turn: [0.45, 0, -1] } },
-  sound: (sounds, moment, loudness) => sounds.playBite(moment === "take" ? loudness * 0.35 : loudness * 0.12),
+  sound: (sounds, moment, loudness) => sounds.cue("bite", moment === "take" ? loudness * 0.35 : loudness * 0.12),
 };
 
 function bloom(a: Carver, height: number): Carver {
