@@ -23,10 +23,6 @@ export type SheetName = keyof typeof SHEETS;
 export const SHEET_NAMES = Object.keys(SHEETS) as SheetName[];
 export type Painted = Readonly<Record<SheetName, Uint8ClampedArray<ArrayBuffer>>>;
 
-export function packOf(name: SheetName): string {
-  return `models/${name}.bin`;
-}
-
 export class Ink {
   red = 0;
   green = 0;
