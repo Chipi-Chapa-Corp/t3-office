@@ -7,6 +7,7 @@ const TOWARDS_THE_FRONT = Math.PI;
 const HIDDEN: Vec = [0, -60, 0];
 const SEEN_FINE_WITHIN = 6;
 const [MACHINES, GLINTS] = [16, 14] as const;
+const POOLED = ["machine", "carriage", "page"] as const;
 const GLINTS_WITHIN = 26;
 const STROKES_A_LINE = 8;
 const LINES_A_PAGE = 10;
@@ -45,7 +46,7 @@ export const crewOf = (seats: readonly Seat[]): Readonly<Record<string, Piece>> 
     [`sitter_${i}`, { asset: `sitter_${habitOf(i)}`, at, turn: TOWARDS_THE_FRONT }],
     ...(hasDesk ? [[`desk_${i}`, { asset: "desk", at, turn: TOWARDS_THE_FRONT }] as [string, Piece]] : []),
   ])),
-  ...Object.fromEntries(upTo(MACHINES).flatMap((k): [string, Piece][] => ["carriage", "page"].map((asset) => [`${asset}_${k}`, { asset, at: HIDDEN }]))),
+  ...Object.fromEntries(upTo(MACHINES).flatMap((k): [string, Piece][] => POOLED.map((asset) => [`${asset}_${k}`, { asset, at: HIDDEN }]))),
   ...Object.fromEntries(upTo(GLINTS).map((k) => [`eyes_${k}`, { asset: "eyes", at: HIDDEN }])),
 });
 
@@ -94,12 +95,13 @@ export class Crew {
     const near = you ? upTo(this.#seats.length).filter((i) => this.#isFine[i] && this.#seats[i]!.hasDesk).toSorted((a, b) => distance(this.#seats[a]!.at, you.at) - distance(this.#seats[b]!.at, you.at)) : [];
     for (const k of upTo(MACHINES)) {
       const seat = near[k];
-      for (const asset of ["carriage", "page"]) this.#live.show(`${asset}_${k}`, seat !== undefined);
+      for (const asset of POOLED) this.#live.show(`${asset}_${k}`, seat !== undefined);
       if (seat === undefined) continue;
       const { at } = this.#seats[seat]!;
       const typed = this.#typed[seat]!;
       const [x, y, z] = [((typed % STROKES_A_LINE) / STROKES_A_LINE - 0.4) * CARRIAGE_RUNS, CARRIAGE[1], CARRIAGE[2]];
       const line = (Math.floor(typed / STROKES_A_LINE) + seat * 3) % LINES_A_PAGE;
+      this.#live.move(`machine_${k}`, { asset: "machine", at, turn: TOWARDS_THE_FRONT });
       this.#live.move(`carriage_${k}`, { asset: "carriage", at: stood(at, TOWARDS_THE_FRONT, [x, y, z]), turn: TOWARDS_THE_FRONT });
       this.#live.move(`page_${k}`, { asset: "page", at: stood(at, TOWARDS_THE_FRONT, [x, y - PAGE_BEHIND, z + (line - LINES_A_PAGE) * PAGE_RISES]) });
     }

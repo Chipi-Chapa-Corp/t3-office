@@ -25,10 +25,8 @@ export const WALKERS: Recipes = Object.fromEntries(HABITS.flatMap((habit, i): Na
 ]));
 
 export const DESKWORK: Recipes = {
-  ...Object.fromEntries(TASKS.map((task, i) => [`desk_${task}`, drawn(9640 + i, 0.2, (a) => {
-    desk(a, task);
-    machine(a, MACHINE);
-  })])),
+  ...Object.fromEntries(TASKS.map((task, i) => [`desk_${task}`, drawn(9640 + i, 0.2, (a) => desk(a, task))])),
+  machine: drawn(9648, 0.15, (a) => machine(a, MACHINE)),
   desk: drawn(9643, 0.25, (a) => plainDesk(a, false)),
   "desk#far": drawn(9644, 0.25, (a) => plainDesk(a, true)),
   carriage: drawn(9645, 0.05, carriage),

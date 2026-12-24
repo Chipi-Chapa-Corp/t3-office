@@ -9,10 +9,9 @@ export interface Habit {
 }
 
 export const HABITS: readonly Habit[] = [
-  { seed: 9601, girth: 0.95, stoop: 0.02, hoodFalls: 0.5, hoodDepth: 0.045 },
-  { seed: 9611, girth: 1.08, stoop: 0.07, hoodFalls: -0.7, hoodDepth: 0.03 },
-  { seed: 9621, girth: 0.9, stoop: 0.05, hoodFalls: 0.9, hoodDepth: 0.06 },
-  { seed: 9631, girth: 1.02, stoop: 0, hoodFalls: -0.35, hoodDepth: 0.05 },
+  { seed: 9601, girth: 0.95, stoop: 0.02, hoodFalls: 0.05, hoodDepth: 0.045 },
+  { seed: 9611, girth: 1.08, stoop: 0.07, hoodFalls: -0.075, hoodDepth: 0.03 },
+  { seed: 9621, girth: 0.9, stoop: 0.05, hoodFalls: 0.095, hoodDepth: 0.06 },
 ];
 export const TASKS = ["stamps", "photograph", "papers"] as const;
 export type Task = (typeof TASKS)[number];

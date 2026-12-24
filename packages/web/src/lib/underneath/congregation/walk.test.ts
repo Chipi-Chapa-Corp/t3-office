@@ -3,6 +3,7 @@ import { Rehearsal } from "../../elsewhere/testing/rehearse.ts";
 import { ANSWER, TEMPO } from "../motif.ts";
 import { officeAt } from "./chant.ts";
 import { HALL, HOOKS, LAMPS, MUSIC_STAND, PEDAL, STAIR } from "./hall.ts";
+import { MODELS } from "./models.ts";
 import { PEDALS } from "./organ.ts";
 import place from "./place.ts";
 
@@ -48,6 +49,7 @@ describe("the congregation on foot", () => {
     rehearsal.walk(0, HALL.far + 2.8);
     rehearsal.walk(0, HALL.far - 4, () => rehearsal.wentTo !== null);
     expect(rehearsal.wentTo).toBe("shift");
+    expect([...rehearsal.models].filter((asset) => !(asset in MODELS))).toEqual([]);
   });
 
   it.each([["runs", true], ["comes without a robe", false]] as const)("puts whoever %s back at the last lamp", (_, isRobed) => {

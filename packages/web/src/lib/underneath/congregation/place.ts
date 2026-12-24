@@ -9,7 +9,7 @@ import { QUESTION, TEMPO } from "../motif.ts";
 import { BEATS, STROKES_PER_BEAT } from "../pipes.ts";
 import { HABITS, walkingHood } from "../seat.ts";
 import { suspect } from "./chant.ts";
-import { AISLE, BAY, CLOSED_DOOR, CONSOLE, DAIS, DESKS, DOOR, FLOORS, HALL, HOOKS, isInTheHall, type Lamp, LAMPS, MUSIC_STAND, PEDAL, pedalUnder, PEW, PILLARS, STAIR, THROUGH_THE_DOOR, TUBE, VOICES_OUT, WALLS, WINDOW, WITHOUT_A_DESK } from "./hall.ts";
+import { AISLE, BAY, CASE_BAYS, CLOSED_DOOR, CONSOLE, DAIS, DESKS, DOOR, FLOORS, GALLERY, HALL, HOOKS, isInTheHall, type Lamp, LAMPS, MUSIC_STAND, PEDAL, pedalUnder, PEW, PILLARS, STAIR, STAIR_FLIGHTS, THROUGH_THE_DOOR, TUBE, VOICES_OUT, WALLS, WINDOW, WITHOUT_A_DESK } from "./hall.ts";
 import { answered, isAnswered, PEDALS, TREAD, tread } from "./organ.ts";
 import { turnTowards, walkerAt, WALKERS_A_SIDE } from "./procession.ts";
 import { VOICES } from "./score.ts";
@@ -74,17 +74,19 @@ const flues = (count: number, apart: number, back: number, [wide, tall]: readonl
 
 const PIECES: readonly Piece[] = [
   { asset: "gallery", at: [0, 0, 0] },
-  { asset: "stairs", at: [0, 0, -6] },
+  { asset: "stair_walls", at: [0, 0, -GALLERY.depth] },
+  ...upTo(STAIR_FLIGHTS).map((flight): Piece => ({ asset: "stairs", at: [0, (HALL.floor / (STAIR.steps - 1)) * (STAIR.steps / STAIR_FLIGHTS) * flight, -GALLERY.depth + ((STAIR.foot + GALLERY.depth) / STAIR_FLIGHTS) * flight] })),
   { asset: "mop", at: [6.4, 0, -0.6] },
   { asset: "dais", at: [0, HALL.floor, DAIS.foot] },
   { asset: "organ_case", at: [0, HALL.floor, HALL.far] },
+  ...upTo(CASE_BAYS.count).flatMap((bay) => SIDES.flatMap((side) => CASE_BAYS.up.map((up): Piece => ({ asset: "case_panel", at: [side * (DOOR.halfWidth + 0.5 + (bay + 0.5) * CASE_BAYS.wide), HALL.floor + up, HALL.far] })))),
   ...flues(27, 1.04, 0.75, [1, 0.95], 5),
   ...flues(17, 1.72, 2.1, [1.7, 1.7], 40),
   { asset: "console", at: CONSOLE },
   { asset: "music_stand", at: MUSIC_STAND },
   { asset: "window", at: [0, WINDOW.up, WINDOW.out], scale: GIANT },
   ...upTo(AISLE.bays).map((bay): Piece => ({ asset: "aisle", at: [0, HALL.floor + AISLE_LIES, STAIR.foot - bay * AISLE.long] })),
-  ...upTo(6).map((bay): Piece => ({ asset: "floor_bay", at: [0, HALL.floor, -bay * BAY] })),
+  ...upTo(12).flatMap((bay) => SIDES.map((side): Piece => ({ asset: "floor_bay", at: [(side * HALL.halfWidth) / 2, HALL.floor, (-bay * BAY) / 2] }))),
   ...upTo(6).flatMap((bay) => SIDES.map((side): Piece => ({ asset: "wall_bay", at: [side * HALL.halfWidth, HALL.floor, -(bay + 0.5) * BAY], turn: -side * (Math.PI / 2), scale: GIANT }))),
   ...across(4, BAY).flatMap((at): Piece[] => [{ asset: "wall_bay", at: [at, HALL.floor, 0.4], turn: Math.PI, scale: GIANT }, { asset: "wall_bay", at: [at, HALL.floor, HALL.far - DOOR.depth - 0.5], scale: GIANT }]),
   ...PILLARS.flatMap(([at, up, out]): Piece[] => [

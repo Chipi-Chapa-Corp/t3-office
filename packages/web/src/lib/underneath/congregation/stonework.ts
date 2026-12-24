@@ -70,6 +70,6 @@ export function coping(a: Carver, size: Vec, at: Vec): void {
     const along = ((from + to) / 2 / stones - 0.5) * long;
     const length = ((to - from) / stones) * long - 0.016;
     const tall = size[2] / courses - 0.016;
-    a.box(isAcross ? [length, size[1], tall] : [size[0], length, tall], [at[0] + (isAcross ? along : 0), at[1] + (isAcross ? 0 : along), at[2] - size[2] / 2 + ((course + 0.5) * size[2]) / courses], blend(DARK, STONE, a.random()), 0.018);
+    a.box(isAcross ? [length, size[1], tall] : [size[0], length, tall], [at[0] + (isAcross ? along : 0), at[1] + (isAcross ? 0 : along), at[2] - size[2] / 2 + ((course + 0.5) * size[2]) / courses], blend(DARK, STONE, a.random()));
   }
 }

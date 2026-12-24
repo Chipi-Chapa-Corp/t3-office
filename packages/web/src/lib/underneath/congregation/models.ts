@@ -7,8 +7,8 @@ import { flame, hanging, mantle, taper, waiting } from "../habit.ts";
 import { HABITS } from "../seat.ts";
 import { airy, stating } from "../solids.ts";
 import { mop } from "../typist.ts";
-import { AISLE, BAY, DAIS, DESKS, DOOR, GALLERY, HALL, HOOKS, PEDAL, RAIL, STAIR, TUBE, WINDOW } from "./hall.ts";
-import { console, doorLeaf, filingPipe, flue, organCase, voicePipe } from "./organCase.ts";
+import { AISLE, BAY, DAIS, DESKS, DOOR, GALLERY, HALL, HOOKS, PEDAL, RAIL, STAIR, STAIR_FLIGHTS, TUBE, WINDOW } from "./hall.ts";
+import { casePanel, console, doorLeaf, filingPipe, flue, organCase, voicePipe } from "./organCase.ts";
 import { column, coping, paving, shaft, tread } from "./stonework.ts";
 
 const [FLAG, FLAG_DARK, WALL, SHELF, NICHE, TICKET, OAK, FLAME, WAX, GLOW, BRONZE, INK, SOOT, MOONLIGHT] = [
@@ -44,7 +44,7 @@ const CARVED = {
   },
   floor_bay: () => {
     const a = new Carver(9301, 0.4);
-    paving(a, HALL.halfWidth * 2, BAY, 28, 8, 0);
+    paving(a, HALL.halfWidth, BAY / 2, 14, 4, 0);
     return a;
   },
   wall_bay: () => {
@@ -83,15 +83,22 @@ const CARVED = {
     const a = new Carver(9304, 0.4);
     const long = -STAIR.foot - GALLERY.depth;
     const [run, rise] = [long / STAIR.steps, -HALL.floor / (STAIR.steps - 1)];
-    for (let i = 0; i < STAIR.steps; i += 1) tread(a, STAIR.halfWidth * 2, run + 0.06, 0.26, [0, (i + 0.5) * run, -i * rise], i);
-    const blocks = 24;
+    for (let i = 0; i < STAIR.steps / STAIR_FLIGHTS; i += 1) tread(a, STAIR.halfWidth * 2, run + 0.06, 0.26, [0, (i + 0.5) * run, -i * rise], i);
+    return a;
+  },
+  stair_walls: () => {
+    const a = new Carver(9334, 0.4);
+    const long = -STAIR.foot - GALLERY.depth;
+    const blocks = 20;
+    const topAt = (y: number) => (HALL.floor * y) / long + RAIL;
     for (let i = 0; i < blocks; i += 1) {
-      const top = -(i / blocks) * -HALL.floor + RAIL;
-      const height = top - HALL.floor;
+      const [y0, y1] = [(i / blocks) * long + 0.006, ((i + 1) / blocks) * long - 0.006];
+      const slab = (under: number, over: number): [number, number][] => [[y0, topAt(y0) - under], [y1, topAt(y1) - under], [y1, topAt(y1) - over], [y0, topAt(y0) - over]];
       for (const side of SIDES) {
-        a.box([0.4, long / blocks, height - 0.62], [side * (STAIR.halfWidth + 0.2), ((i + 0.5) * long) / blocks, HALL.floor + (height - 0.62) / 2], WALL);
-        a.box([0.4, long / blocks - 0.02, 0.6], [side * (STAIR.halfWidth + 0.2), ((i + 0.5) * long) / blocks, top - 0.31], i % 3 ? FLAG : FLAG_DARK, 0.025);
-        a.box([0.54, long / blocks - 0.012, 0.13], [side * (STAIR.halfWidth + 0.2), ((i + 0.5) * long) / blocks, top + 0.045], SHELF, 0.03);
+        const wall = (outline: readonly (readonly [number, number])[], thick: number, color: number, bevel: number) => a.plate(outline, thick, [side * (STAIR.halfWidth + 0.2) - thick / 2, 0, 0], color, bevel, { turn: [UP, 0, UP] });
+        wall([[y0, HALL.floor], [y1, HALL.floor], [y1, topAt(y1) - 0.62], [y0, topAt(y0) - 0.62]], 0.4, WALL, 0);
+        wall(slab(0.61, 0), 0.4, i % 3 ? FLAG : FLAG_DARK, 0.02);
+        wall(slab(-0.005, -0.12), 0.54, SHELF, 0.028);
       }
     }
     return a;
@@ -113,6 +120,11 @@ const CARVED = {
   organ_case: () => {
     const a = new Carver(9306, 0.8);
     organCase(a);
+    return a;
+  },
+  case_panel: () => {
+    const a = new Carver(9333, 0.5);
+    casePanel(a);
     return a;
   },
   flue: () => {

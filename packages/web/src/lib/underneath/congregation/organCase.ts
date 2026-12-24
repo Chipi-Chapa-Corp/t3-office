@@ -1,15 +1,14 @@
 import type { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { BRASS, SIDES, UP } from "../../world/shopJoinery.ts";
-import { DAIS, DOOR } from "./hall.ts";
+import { CASE, CASE_BAYS, DAIS, DOOR } from "./hall.ts";
 
 const [PANEL, FRAME, MOULD, GAP, BRONZE, TARNISH, LIP, IVORY, EBONY, STOP, PAPER, INK, IRON] = [
   0x3a271b, 0x54392a, 0x6d4d36, 0x070504, 0x8f7040, 0x5f4a2c, 0xb08d52, 0xe4d9bd, 0x191512, 0xd8ccae, 0xcfc29c, 0x2a2622, 0x26282a,
 ] as const;
-export const CASE = { halfWidth: 15, deep: 4, high: 5.4 } as const;
 
-function panelled(a: Carver, x: number, width: number, from: number, to: number): void {
-  const [middle, height] = [(from + to) / 2, to - from];
+export function casePanel(a: Carver): void {
+  const [x, width, middle, height] = [0, CASE_BAYS.wide - 0.1, CASE_BAYS.high / 2, CASE_BAYS.high];
   a.box([width, 0.08, height], [x, 0.04, middle], PANEL);
   for (const side of SIDES) {
     a.box([0.16, 0.1, height], [x + side * (width / 2 - 0.08), -0.03, middle], FRAME, 0.02);
@@ -29,12 +28,6 @@ export function organCase(a: Carver): void {
   const doorTop = DAIS.rise + DOOR.height;
   for (const side of SIDES) {
     a.box([halfWidth - DOOR.halfWidth, deep - 0.1, high], [side * (halfWidth + DOOR.halfWidth) * 0.5, deep / 2 + 0.1, high / 2], PANEL);
-    for (let i = 0; i < 6; i += 1) {
-      const wide = (halfWidth - DOOR.halfWidth - 0.5) / 6;
-      const x = side * (DOOR.halfWidth + 0.5 + (i + 0.5) * wide);
-      panelled(a, x, wide - 0.1, 0.5, 2.9);
-      panelled(a, x, wide - 0.1, 3.02, high - 0.1);
-    }
     for (const x of [DOOR.halfWidth + 0.26, halfWidth - 0.1]) {
       a.box([0.56, 0.42, 0.5], [side * x, -0.1, 0.25], MOULD, 0.04);
       a.lathe([[0.2, 0], [0.24, 0.1], [0.185, 0.2], [0.17, 2], [0.155, high - 1], [0.2, high - 0.92], [0.22, high - 0.8], [0.27, high - 0.62]], [side * x, -0.12, 0.5], FRAME, 18, { smooth: 40 });
@@ -44,7 +37,7 @@ export function organCase(a: Carver): void {
   a.box([DOOR.halfWidth * 2, deep - 0.1, high - doorTop], [0, deep / 2 + 0.1, (high + doorTop) / 2], PANEL);
   a.box([DOOR.halfWidth * 2 + 0.3, 0.2, 0.2], [0, -0.02, doorTop + 0.1], MOULD, 0.03);
   a.box([1.3, 0.04, 0.34], [0, -0.05, doorTop + 0.45], BRASS, 0.012);
-  a.write("READ IT BACK", 0.15, [0, -0.078, doorTop + 0.45], INK, [0, 0, 0], 0.012);
+  a.write("READ IT BACK", 0.125, [0, -0.078, doorTop + 0.45], INK, [0, 0, 0], 0.012);
   moulding(a, halfWidth * 2, high, -0.02);
 }
 
@@ -83,24 +76,26 @@ export function voicePipe(a: Carver): void {
 export function console(a: Carver): void {
   a.box([1.7, 0.62, 0.86], [0, 0.14, 0.43], PANEL, 0.02);
   for (const side of SIDES) {
-    a.box([0.09, 0.86, 1.3], [side * 0.88, 0.06, 0.65], FRAME, 0.03);
-    a.ball(0.085, [side * 0.88, -0.37, 1.24], MOULD, 2, { stretch: [0.55, 1, 1] });
+    a.plate([[-0.3, 0], [0.46, 0], [0.46, 1.66], [0.22, 1.66], [-0.38, 1.04], [-0.38, 0.84]], 0.07, [side * 0.885 - 0.035, 0, 0], FRAME, 0.014, { turn: [UP, 0, UP] });
+    a.box([0.012, 0.44, 0.5], [side * 0.923, 0.12, 0.42], MOULD, 0.005);
+    a.box([0.72, 0.03, 0.56], [side * 0.4, -0.172, 0.42], blend(PANEL, FRAME, 0.4), 0.012);
   }
-  a.box([1.7, 0.1, 0.62], [0, 0.42, 1.3], FRAME, 0.02);
+  a.box([1.72, 0.1, 0.9], [0, 0.42, 1.21], FRAME, 0.02);
+  a.box([1.82, 0.4, 0.05], [0, 0.31, 1.68], MOULD, 0.018);
   for (let bank = 0; bank < 2; bank += 1) {
     const [y, z] = [-0.24 + bank * 0.15, 0.9 + bank * 0.085];
     a.box([1.5, 0.2, 0.05], [0, y + 0.02, z - 0.03], FRAME, 0.008);
     for (let key = 0; key < 35; key += 1) {
       const x = (key - 17) * 0.0405;
-      a.box([0.0375, 0.135, 0.018], [x, y, z + (key === 11 && bank === 0 ? -0.006 : 0)], blend(IVORY, 0xb8a87e, a.random() ** 3), 0.003);
-      if (![2, 6].includes(key % 7)) a.box([0.02, 0.085, 0.02], [x + 0.0203, y + 0.027, z + 0.016], EBONY, 0.004);
+      a.box([0.0375, 0.135, 0.018], [x, y, z + (key === 11 && bank === 0 ? -0.006 : 0)], blend(IVORY, 0xb8a87e, a.random() ** 3));
+      if (![2, 6].includes(key % 7)) a.box([0.02, 0.085, 0.02], [x + 0.0203, y + 0.027, z + 0.016], EBONY);
     }
   }
   for (const side of SIDES) for (let row = 0; row < 4; row += 1) for (let i = 0; i < 3; i += 1) {
     const pulled = a.random() < 0.3 ? 0.05 : 0.015;
     a.at([side * (0.6 + i * 0.09), 0.36, 1.12 + row * 0.115], [UP, 0, 0], () => {
-      a.cylinder(0.012, pulled + 0.01, [0, 0, 0], EBONY, 0, 8);
-      a.lathe([[0.014, 0], [0.032, 0.008], [0.034, 0.018], [0.028, 0.026], [0.0005, 0.028]], [0, 0, pulled], STOP, 14, { smooth: 60 });
+      a.cylinder(0.012, pulled + 0.01, [0, 0, 0], EBONY, 0, 6);
+      a.lathe([[0.014, 0], [0.034, 0.012], [0.028, 0.026], [0.0001, 0.028]], [0, 0, pulled], STOP, 11, { smooth: 60, isOpen: true });
       a.box([0.03, 0.004, 0.0015], [0, 0, pulled + 0.0285], INK);
     });
   }

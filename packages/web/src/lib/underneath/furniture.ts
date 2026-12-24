@@ -99,16 +99,16 @@ export function machine(a: Carver, at: Vec): void {
   a.at(at, [0, 0, 0], () => {
     for (const x of SIDES) for (const y of [-0.14, 0.13]) a.cylinder(0.014, 0.012, [x * 0.135, y, 0], RUBBER, 0.003, 10);
     const cheek = [[-0.165, 0.012], [0.155, 0.012], [0.16, 0.03], [0.14, 0.05], [0.03, 0.082], [-0.02, 0.118], [-0.13, 0.128], [-0.165, 0.11]] as const;
-    for (const side of SIDES) a.plate(cheek, 0.022, [side * 0.145 + 0.011, 0, 0], ENAMEL, 0.005, { turn: [UP, 0, UP] });
+    for (const side of SIDES) a.plate(cheek, 0.022, [side * 0.145 - 0.011, 0, 0], ENAMEL, 0.005, { turn: [UP, 0, UP] });
     a.box([0.27, 0.3, 0.02], [0, -0.005, 0.022], ENAMEL, 0.004);
     a.box([0.27, 0.13, 0.006], [0, 0.075, 0.046], GAP, 0, { turn: [-0.24, 0, 0] });
     for (let row = 0; row < 4; row += 1) for (let key = 0; key < 10; key += 1) {
       const [x, y, z] = [(key - 4.5) * 0.0255 + (row % 2) * 0.009 - 0.004, 0.128 - row * 0.0285, 0.05 + row * 0.0115];
-      a.cylinder(0.0021, 0.018, [x, y, z - 0.014], STEEL, 0, 4);
-      a.lathe([[0.0098, 0], [0.0104, 0.0028], [0.0092, 0.0044], [0.0005, 0.0034]], [x, y, z], STEEL, 9, { smooth: 50 });
-      a.cylinder(0.0078, 0.0012, [x, y, z + 0.0036], KEY, 0, 9);
-      a.box([0.0042, 0.0014, 0.0006], [x, y, z + 0.0051], LEGEND);
-      if ((key + row) % 2) a.box([0.0013, 0.005, 0.0006], [x, y, z + 0.0051], LEGEND);
+      a.box([0.0035, 0.0035, 0.018], [x, y, z - 0.005], STEEL);
+      a.lathe([[0.0098, 0], [0.0104, 0.0028], [0.009, 0.0046]], [x, y, z], STEEL, 8, { smooth: 50, isOpen: true });
+      a.lathe([[0.009, 0.0046], [0.0001, 0.0036]], [x, y, z], KEY, 8, { isOpen: true });
+      a.quad(0.0044, 0.0014, [x, y, z + 0.0048], LEGEND, { turn: [-UP, 0, 0] });
+      if ((key + row) % 2) a.quad(0.0013, 0.005, [x, y, z + 0.0049], LEGEND, { turn: [-UP, 0, 0] });
     }
     a.box([0.15, 0.016, 0.008], [0, 0.158, 0.046], RUBBER, 0.0035);
     a.lathe([[0.075, 0], [0.078, 0.006], [0.074, 0.013], [0.058, 0.014], [0.052, 0.002]], [0, -0.012, 0.094], ENAMEL, 26, { smooth: 45, isOpen: true, stretch: [1.25, 0.72, 1] });
@@ -185,8 +185,8 @@ export function digit(a: Carver, value: number): void {
 
 export function sconce(a: Carver): void {
   const reach = 1.42;
-  a.ring(reach, 0.03, [0, 0, 0], ENAMEL, 40, 7);
-  a.ring(reach, 0.018, [0, 0, 0.1], ENAMEL, 40, 6);
+  a.ring(reach, 0.03, [0, 0, 0], ENAMEL, 30, 5);
+  a.ring(reach, 0.018, [0, 0, 0.1], ENAMEL, 30, 4);
   for (let i = 0; i < 12; i += 1) {
     const angle = (i / 12) * TAU;
     const [x, y, tall] = [Math.cos(angle) * reach, Math.sin(angle) * reach, 0.18 + (i % 3) * 0.07];

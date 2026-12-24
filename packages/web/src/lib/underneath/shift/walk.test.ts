@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Rehearsal } from "../../elsewhere/testing/rehearse.ts";
+import { MODELS } from "./models.ts";
 import { BESIDE_YOURS, LIFT, ROOM, TUBE_AT, URN } from "./office.ts";
 import place from "./place.ts";
 import { aroundAt, FIRST_ORDER, PATIENCE, readShift, SLIPS, tubeFor } from "./post.ts";
@@ -45,6 +46,7 @@ describe("the shift on foot", () => {
     rehearsal.walk(-ROOM.halfWidth + 1, LIFT.out);
     rehearsal.walk(-ROOM.halfWidth - 1.2, LIFT.out, () => rehearsal.wentTo !== null || rehearsal.isLeft);
     expect(rehearsal.wentTo === "other_office" || rehearsal.isLeft).toBe(true);
+    expect([...rehearsal.models].filter((asset) => !(asset in MODELS))).toEqual([]);
   });
 
   it("returns a slip from the wrong tube as often as it is sent there", () => {

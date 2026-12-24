@@ -20,6 +20,7 @@ export class Rehearsal {
   readonly log: Told[] = [];
   readonly shown = new Map<string, boolean>();
   readonly pieces = new Map<string, Piece>();
+  readonly models = new Set<string>();
   readonly sung = new Map<string, number>();
   clock = 1_000;
   isLeft = false;
@@ -49,6 +50,7 @@ export class Rehearsal {
   #raise(brief: string): void {
     const setting = this.#plan.furnish(brief);
     this.#setting = setting;
+    for (const { asset } of [...setting.pieces, ...Object.values(setting.moving)]) this.models.add(asset);
     this.#furniture = this.#solidsOf ? collidePieces(STANCE, setting.pieces, this.#solidsOf) : [];
     this.#shut = new Set(Object.keys(setting.gates));
     this.#footings = new Map(Object.entries(setting.footings));
@@ -68,7 +70,10 @@ export class Rehearsal {
         },
       },
       notes: { read: () => null, write: () => undefined },
-      move: (name, piece) => void this.pieces.set(name, piece),
+      move: (name, piece) => {
+        this.pieces.set(name, piece);
+        this.models.add(piece.asset);
+      },
       show: (name, isShown) => void this.shown.set(name, isShown),
       pose: () => undefined,
       signal: () => undefined,
