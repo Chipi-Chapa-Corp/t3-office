@@ -1,6 +1,6 @@
 import type { Carver } from "../carver.ts";
 import type { Skin } from "../mesh.ts";
-import { CHROME_CODE, LACQUER_CODE, mix, PAINT_CODE, type Vec } from "../sculptor.ts";
+import { mix, type Vec } from "../sculptor.ts";
 import { type Arch, type BodyPlan, type Corner, DARK, type End, follow, type Hoop, mirror, PAINTED, RUBBER, spot } from "./bodyPlan.ts";
 
 export const WELL_DEPTH = 0.3;
@@ -259,7 +259,8 @@ export class Coachwork {
     const deep = edge.map(([side, y, z]): Vec => [side - WELL_DEPTH, y, z]);
     const base = deep.map(([side, y]): Vec => [side, y, up - 0.05]);
     this.#a.sheet([edge, deep, base], spot(at, this.plan.half, up), () => DARK, 60);
-    if (!this.isFar) this.#a.tube(edge, 0.014, PAINTED.color, 4, { code: PAINT_CODE });
+    const lip = this.plan.skinAt(0, at);
+    if (!this.isFar) this.#a.tube(edge, 0.014, lip.color, 4, { code: lip.code });
   }
 
   deckAt(ahead: number, share: number): number {
