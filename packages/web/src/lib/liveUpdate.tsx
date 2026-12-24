@@ -6,12 +6,13 @@ import { pageValue } from "./pageState.ts";
 import { releaseAll } from "./releases.ts";
 
 const QUIET_MS = 10_000;
+const HIDDEN_MS = 1_000;
 const READY_TIMEOUT_MS = 60_000;
 const STILL_FADE_MS = 200;
 const INPUT_EVENTS = ["pointerdown", "pointermove", "wheel", "keydown", "visibilitychange"] as const;
 
 interface HotRuntime {
-  registerApp?(App: ComponentType): void;
+  registerApp?(App: ComponentType, prepared: Promise<unknown>): void;
   applyUpdate(build: FrontendBuildInfo): void;
 }
 
@@ -52,8 +53,11 @@ export function useLiveUpdate(build: FrontendBuildInfo | null, isBusy: boolean):
     const waitForQuiet = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(
-        () => window.__T3_OFFICE_HOT__?.applyUpdate(build),
-        document.hidden ? 0 : QUIET_MS,
+        () => {
+          window.__T3_OFFICE_HOT__?.applyUpdate(build);
+          waitForQuiet();
+        },
+        document.hidden ? HIDDEN_MS : QUIET_MS,
       );
     };
     waitForQuiet();
@@ -124,7 +128,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   let currentEntry = fileName(entryUrl);
   const loadedApps = new Map([[currentEntry, App]]);
   const refusedEntries = new Set<string>();
-  let registered: ComponentType | null = null;
+  let registered: { readonly App: ComponentType; readonly prepared: Promise<unknown> } | null = null;
   let isUpdating = false;
 
   const render = (next: ComponentType) => {
@@ -170,11 +174,15 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
     }
   };
 
-  const update = async (build: FrontendBuildInfo) => {
-    await import(/* @vite-ignore */ build.entryJs);
+  const load = async ({ entryJs }: FrontendBuildInfo) => {
+    await import(/* @vite-ignore */ entryJs);
+    const { App: next, prepared } = registered!;
+    await prepared;
+    loadedApps.set(fileName(entryJs), next);
+  };
+
+  const update = async (build: FrontendBuildInfo, next: ComponentType) => {
     const entry = fileName(build.entryJs);
-    const next = loadedApps.get(entry) ?? registered!;
-    loadedApps.set(entry, next);
     const working = shown;
     const workingStyles = styleLinks().map((link) => link.getAttribute("href")!);
     await Promise.all(build.cssFiles.map(loadStylesheet));
@@ -201,15 +209,16 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   };
 
   window.__T3_OFFICE_HOT__ = {
-    registerApp(next) {
-      registered = next;
+    registerApp(App, prepared) {
+      registered = { App, prepared };
     },
     applyUpdate(build) {
       if (isUpdating || !build.entryJs) return;
       const entry = fileName(build.entryJs);
       if (entry === currentEntry || refusedEntries.has(entry)) return;
       isUpdating = true;
-      update(build)
+      const next = loadedApps.get(entry);
+      (next ? update(build, next) : load(build))
         .catch((error: unknown) => console.error("[t3-office] live update failed:", error))
         .finally(() => (isUpdating = false));
     },
