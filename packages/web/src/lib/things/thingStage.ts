@@ -14,7 +14,7 @@ import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
 import { Surface } from "./surface.ts";
-import { AT_REST, type Leaning, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
+import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 
 const HARDEST_KNOCK = 9;
@@ -29,6 +29,7 @@ const LAMP_STRENGTH = 0.9;
 const GLIDE_MS = 350;
 const LONGEST_GLIDE = 3;
 const NEAR = 3;
+const SHINE = { full: 0.9, perSecond: 8 } as const;
 const STEPS_PER_SECOND = 1000 / FLIGHT_STEP_MS;
 
 export interface FoundThing {
@@ -36,6 +37,8 @@ export interface FoundThing {
   readonly spec: ThingSpec;
   readonly spot: ThingSpot;
   readonly colliders: readonly Collider[];
+  readonly isVacant: boolean;
+  readonly press?: Press | undefined;
 }
 
 export interface PlayingThing {
@@ -129,6 +132,8 @@ export class ThingStage {
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
   readonly #events: StageEvents;
   #homes: readonly ThingHome[] = [];
+  #racked: readonly ThingHome[] = [];
+  readonly #shining = new Map<string, number>();
   #areas: ThingAreas | null = null;
   #nets = new Nets([]);
   #goals: readonly Goal[] = [];
@@ -152,7 +157,15 @@ export class ThingStage {
   }
 
   get loose(): readonly FoundThing[] {
-    return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [] }]))];
+    return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [], isVacant: false }]))];
+  }
+
+  get vacancies(): readonly FoundThing[] {
+    return this.#racked.flatMap((home) => (this.#store.get(home.id) ? [{ id: home.id, spec: specOf(home.id)!, spot: homeSpot(home), colliders: [], isVacant: true }] : []));
+  }
+
+  isRacked(id: string): boolean {
+    return this.#store.get(id) === null && this.#racked.some((home) => home.id === id);
   }
 
   bodiesNear(x: number, z: number): Collider[] {
@@ -191,9 +204,9 @@ export class ThingStage {
   lamps(): Lamp[] {
     return this.#carried.flatMap(({ by, id, spec: { use }, shown }) => {
       const carriage = this.#carriageOf(by, id);
-      if (use.type !== "ride" || !use.seat || !carriage || !this.#store.heldBy(by)?.isUsed) return [];
+      if (use.type !== "ride" || use.on.type !== "bicycle" || !carriage || !this.#store.heldBy(by)?.isUsed) return [];
       const { steer } = carriage.motion;
-      return [{ at: new THREE.Vector3(...use.seat.lamp).applyMatrix4(shown), ahead: new THREE.Vector3(Math.sin(steer), -LAMP_DIPS, Math.cos(steer)).transformDirection(shown), strength: LAMP_STRENGTH }];
+      return [{ at: new THREE.Vector3(...use.on.lamp).applyMatrix4(shown), ahead: new THREE.Vector3(Math.sin(steer), -LAMP_DIPS, Math.cos(steer)).transformDirection(shown), strength: LAMP_STRENGTH }];
     });
   }
 
@@ -203,6 +216,21 @@ export class ThingStage {
     this.#goals = goals;
     this.#nets = nets;
     this.#drawn = null;
+  }
+
+  furnish(racked: readonly ThingHome[]): void {
+    this.#racked = racked;
+    this.#drawn = null;
+  }
+
+  shine(noticed: string | null, dt: number): void {
+    if (noticed && !this.#shining.has(noticed)) this.#shining.set(noticed, 0);
+    for (const [id, strength] of this.#shining) {
+      const next = id === noticed ? Math.min(SHINE.full, strength + dt * SHINE.perSecond) : Math.max(0, strength - dt * SHINE.perSecond);
+      this.#light(id, next);
+      if (next === 0 && id !== noticed) this.#shining.delete(id);
+      else this.#shining.set(id, next);
+    }
   }
 
   attachHomes(homes: readonly ThingHome[], batch: KitBatch, first: number): void {
@@ -264,6 +292,14 @@ export class ThingStage {
       const shelf = this.#shelves.get(home.id);
       shelf?.batch.setVisible(shelf.index, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
+    }
+    for (const home of this.#racked) {
+      if (this.#store.get(home.id) !== null) continue;
+      const [spec, spot, first] = [specOf(home.id)!, homeSpot(home), placements.length];
+      placements.push(...spec.pieces(AT_REST).map(({ asset }) => lay(asset, home.id, spec)));
+      const found = { ...this.#rest(home.id, spec, spot), press: home.press };
+      resting.push(found);
+      settled.push({ ...found, first, place: matrixOf(spot), motion: AT_REST });
     }
     for (const { id, spot, path } of this.#flying) if (this.#store.flightAge(id) < path.length) this.#caughtAt.set(id, matrixOf(spot));
     for (const [id, { place, step }] of this.#store.entries()) {
@@ -387,6 +423,13 @@ export class ThingStage {
     }
   }
 
+  #light(id: string, strength: number): void {
+    const shelf = this.#store.get(id) === null && this.#shelves.get(id);
+    if (shelf) return shelf.batch.shine(shelf.index, strength);
+    const settled = this.#settled.find((thing) => thing.id === id);
+    settled?.spec.pieces(settled.motion).forEach((_, i) => this.#moved?.shine(settled.first + i, strength));
+  }
+
   #pose(spec: ThingSpec, first: number, place: THREE.Matrix4 | null, motion: ThingMotion): void {
     spec.pieces(motion).forEach(({ matrix }, i) => {
       this.#moved?.setVisible(first + i, place !== null && matrix !== null);
@@ -395,7 +438,7 @@ export class ThingStage {
   }
 
   #rest(id: string, spec: ThingSpec, spot: ThingSpot): FoundThing {
-    return { id, spec, spot, colliders: spec.isSolid ? collideThing(spec.model, spot) : [] };
+    return { id, spec, spot, isVacant: false, colliders: spec.isSolid ? collideThing(spec.model, spot) : [] };
   }
 
   #locate(frame: ThingFrame, spot: ThingSpot): ThingSpot | null {

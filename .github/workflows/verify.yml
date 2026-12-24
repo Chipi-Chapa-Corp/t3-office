@@ -9,28 +9,16 @@ on:
       publish:
         type: boolean
         required: true
-      merge-pull-request:
-        type: number
-        default: 0
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: ${{ inputs.merge-pull-request != 0 }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-          fetch-depth: ${{ inputs.merge-pull-request && '0' || '1' }}
-          filter: ${{ inputs.merge-pull-request && 'blob:none' || '' }}
-
-      - name: Merge pull request
-        if: inputs.merge-pull-request
-        run: |
-          git fetch -q origin "refs/pull/${{ inputs.merge-pull-request }}/head"
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com merge -q --no-edit FETCH_HEAD
 
       - name: Look for a published build of exactly this content
         id: content

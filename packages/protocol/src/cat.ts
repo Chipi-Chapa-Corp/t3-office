@@ -16,7 +16,11 @@ export const CatPlanSchema = z.object({
 export type CatPlan = z.infer<typeof CatPlanSchema>;
 
 export const CAT_SPEED = { walk: 15.5, trot: 40 } as const satisfies Readonly<Record<CatPlan["pace"], number>>;
-export const CAT_HOP_MS = 900;
+
+export function catHopMs({ height, doing }: CatSpot): number {
+  if (height > 0) return 900;
+  return doing === "stand" ? 0 : 380;
+}
 
 export type CatStage =
   | { readonly kind: "leaving"; readonly share: number }
@@ -29,17 +33,19 @@ export function catPathLength({ path }: CatPlan): number {
 }
 
 export function catArrivesAt(plan: CatPlan): number {
-  return plan.startsAt + CAT_HOP_MS * 2 + (catPathLength(plan) / CAT_SPEED[plan.pace]) * 1000;
+  return plan.startsAt + catHopMs(plan.from) + catHopMs(plan.spot) + (catPathLength(plan) / CAT_SPEED[plan.pace]) * 1000;
 }
 
 export function catStage(plan: CatPlan, now: number): CatStage {
   const sinceStart = Math.max(0, now - plan.startsAt);
-  if (sinceStart < CAT_HOP_MS) return { kind: "leaving", share: sinceStart / CAT_HOP_MS };
+  const leavesFor = catHopMs(plan.from);
+  if (sinceStart < leavesFor) return { kind: "leaving", share: sinceStart / leavesFor };
   const arrivesAt = catArrivesAt(plan);
   if (now >= arrivesAt) return { kind: "resting", sinceMs: now - arrivesAt };
   const left = arrivesAt - now;
-  if (left < CAT_HOP_MS) return { kind: "arriving", share: 1 - left / CAT_HOP_MS };
-  return { kind: "walking", walked: ((sinceStart - CAT_HOP_MS) / 1000) * CAT_SPEED[plan.pace] };
+  const arrivesFor = catHopMs(plan.spot);
+  if (left < arrivesFor) return { kind: "arriving", share: 1 - left / arrivesFor };
+  return { kind: "walking", walked: ((sinceStart - leavesFor) / 1000) * CAT_SPEED[plan.pace] };
 }
 
 export function catGroundPoint(plan: CatPlan, now: number): { readonly x: number; readonly y: number } {
