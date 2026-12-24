@@ -22,7 +22,8 @@ function line({ stone }: Site, x: number, z: number, turn: number, reach: number
   stone.within(x, 0, z, turn, () => {
     const dado = floor + DADO;
     stone.pierced({ x0: -reach, x1: reach, y0: floor, y1: dado }, openings.map((opening) => ({ ...opening, h: Math.min(opening.h, dado - opening.y) })).filter(({ h }) => h > 0), planks, null);
-    stone.pierced({ x0: -reach, x1: reach, y0: dado, y1: HALL.height }, openings.map((opening) => ({ ...opening, y: Math.max(opening.y, dado), h: opening.y + opening.h - Math.max(opening.y, dado) })), plaster, { depth: THICK, color: TIMBER.honey });
+    stone.pierced({ x0: -reach, x1: reach, y0: dado, y1: HALL.height }, openings.map((opening) => ({ ...opening, y: Math.max(opening.y, dado), h: opening.y + opening.h - Math.max(opening.y, dado) })), plaster, null);
+    for (const opening of openings) stone.pierced({ x0: opening.x - opening.w / 2, x1: opening.x + opening.w / 2, y0: opening.y, y1: opening.y + opening.h }, [opening], plaster, { depth: THICK, color: TIMBER.honey });
     if (openings.length === 0) stone.relief(0, dado - 0.03, reach * 2, 0.06, 0.03, TIMBER.honey);
   });
 }
