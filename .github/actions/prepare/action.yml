@@ -1,0 +1,27 @@
+name: Look for a published build of exactly this content, otherwise install the dependencies
+
+outputs:
+  tree:
+    value: ${{ steps.content.outputs.tree }}
+  published:
+    value: ${{ steps.content.outputs.published }}
+
+runs:
+  using: composite
+  steps:
+    - id: content
+      shell: bash
+      run: |
+        tree=$(git rev-parse 'HEAD^{tree}')
+        echo "tree=$tree" >>"$GITHUB_OUTPUT"
+        if git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/builds/$tree"; then
+          echo "published=true" >>"$GITHUB_OUTPUT"
+        else
+          git fetch -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '+refs/checked/*:refs/checked/*'
+        fi
+
+    - uses: pnpm/setup@v3
+      if: steps.content.outputs.published != 'true'
+      with:
+        cache: true
+        require-lockfile: true
