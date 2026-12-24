@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
+import { VIEW_MARGIN } from "../render/viewVolume.ts";
 import { KitMesh } from "./kitMesh.ts";
 
 let seed = 5;
@@ -12,7 +13,7 @@ function drawn(mesh: KitMesh | THREE.BatchedMesh): number[][] {
   return Array.from({ length: _multiDrawCount }, (_, draw) => [instances[draw]!, _multiDrawStarts[draw]!, _multiDrawCounts[draw]!]);
 }
 
-it("draws exactly what Three.js would from any place, also after pieces move and hide", () => {
+it("draws everything Three.js would from any place, and nothing far outside, while the camera drifts and pieces move and hide", () => {
   const shapes = [new THREE.BoxGeometry(2, 1, 4), new THREE.SphereGeometry(1.5), new THREE.ConeGeometry(1, 5)];
   const vertices = shapes.reduce((total, shape) => total + shape.attributes.position!.count, 0);
   const indices = shapes.reduce((total, shape) => total + shape.index!.count, 0);
@@ -32,21 +33,42 @@ it("draws exactly what Three.js would from any place, also after pieces move and
     for (const mesh of [kit, reference]) mesh.setMatrixAt(mesh.addInstance(instance % shapes.length), matrix);
   }
   const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 80);
-  for (let step = 0; step < 60; step += 1) {
-    if (step % 3 === 0) {
+  let extras = 0;
+  let total = 0;
+  const sphere = new THREE.Sphere();
+  const wide = new THREE.Frustum();
+  for (let step = 0; step < 200; step += 1) {
+    if (step % 30 === 0) {
       camera.position.set(between(-40, 40), between(1, 30), between(-40, 40));
       camera.lookAt(between(-40, 40), 0, between(-40, 40));
-      camera.updateMatrixWorld();
     }
+    camera.position.x += between(-0.5, 0.5);
+    camera.rotateY(between(-0.01, 0.01));
+    camera.fov = Math.min(70, Math.max(20, camera.fov + between(-1, 1)));
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
     if (step % 3 === 1) {
       place();
-      for (const mesh of [kit, reference]) mesh.setMatrixAt(step, matrix);
+      for (const mesh of [kit, reference]) mesh.setMatrixAt(step % 200, matrix);
     }
     if (step % 3 === 2) for (const mesh of [kit, reference]) mesh.setVisibleAt(step, false);
     for (const mesh of [kit, reference]) {
       mesh.onBeforeRender({} as never, undefined as never, camera, mesh.geometry, material, undefined as never);
     }
-    expect(drawn(kit).length).toBeGreaterThan(0);
-    expect(drawn(kit)).toEqual(drawn(reference));
+    const mine = drawn(kit);
+    expect(mine).toEqual(expect.arrayContaining(drawn(reference)));
+    wide.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const known = new Set(drawn(reference).map(([instance]) => instance));
+    for (const [instance] of mine) {
+      if (known.has(instance)) continue;
+      kit.getMatrixAt(instance!, matrix);
+      kit.getBoundingSphereAt(kit.getGeometryIdAt(instance!), sphere)!.applyMatrix4(matrix);
+      sphere.radius += 4 * VIEW_MARGIN;
+      expect(wide.intersectsSphere(sphere)).toBe(true);
+      extras += 1;
+    }
+    total += mine.length;
   }
+  expect(total).toBeGreaterThan(2000);
+  expect(extras).toBeLessThan(total * 0.1);
 });

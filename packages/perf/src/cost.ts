@@ -9,6 +9,9 @@ const { values: options } = parseArgs({
     world: { type: "string", default: "crowd" },
     rounds: { type: "string", default: "5" },
     chrome: { type: "string" },
+    record: { type: "string" },
+    stacks: { type: "boolean", default: false },
+    jsFlags: { type: "string", default: "" },
   },
 });
 
@@ -29,7 +32,8 @@ async function countInstructions(threadId: number, work: () => Promise<void>): P
 }
 
 const office = await startPerfOffice(PERF_WORLDS[options.world as keyof typeof PERF_WORLDS], false);
-const { browser, page } = await openFrozenPage({ port: office.port, chrome: options.chrome, startMs: Date.UTC(2026, 11, 24) });
+const flags = [`--js-flags=${options.record ? "--perf-basic-prof " : ""}${options.jsFlags}`];
+const { browser, page } = await openFrozenPage({ port: office.port, chrome: options.chrome, startMs: Date.UTC(2026, 11, 24), flags });
 const cdp = await browser.newBrowserCDPSession();
 const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
 const [renderer] = processInfo.filter(({ type }) => type === "renderer").sort((a, b) => b.cpuTime - a.cpuTime);
@@ -43,6 +47,15 @@ async function step(count: number): Promise<void> {
 }
 
 await step(WARM_UP_STEPS);
+if (options.record) {
+  const perf = spawn("perf", ["record", "--no-inherit", "-q", ...(options.stacks ? ["--call-graph", "fp"] : []), "-e", "instructions:u", "-c", "100003", "-t", String(renderer!.id), "-o", options.record]);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await step(STEPS * 4);
+  perf.kill("SIGINT");
+  await once(perf, "close");
+  console.log(`${STEPS * 4 * FRAMES_PER_STEP} frames recorded`);
+  process.exit(0);
+}
 const results: Record<string, number[]> = { idle: [], walk: [] };
 for (let round = 0; round < Number(options.rounds); round += 1) {
   results.idle!.push(await countInstructions(renderer!.id, () => step(STEPS)));

@@ -59,14 +59,15 @@ interface FrozenPageOptions {
   readonly port: number;
   readonly chrome: string | undefined;
   readonly startMs: number;
+  readonly flags?: readonly string[];
   readonly prepare?: (page: Page) => Promise<void>;
 }
 
-export async function openFrozenPage({ port, chrome, startMs, prepare }: FrozenPageOptions): Promise<{ readonly browser: Browser; readonly page: Page }> {
+export async function openFrozenPage({ port, chrome, startMs, flags = [], prepare }: FrozenPageOptions): Promise<{ readonly browser: Browser; readonly page: Page }> {
   const browser = await chromium.launch({
     executablePath: chrome,
     headless: true,
-    args: ["--headless=new", "--no-sandbox", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--enable-gpu", "--mute-audio"],
+    args: ["--headless=new", "--no-sandbox", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--enable-gpu", "--mute-audio", ...flags],
   });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.on("pageerror", (error) => console.error("page error:", error.message));

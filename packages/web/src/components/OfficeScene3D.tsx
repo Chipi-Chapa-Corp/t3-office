@@ -5166,992 +5166,998 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         lastAudioUpdateRef.current = now;
       }
 
-      if (world) {
-        world.setWeather(nightFactor, rainFactor, cloudFactor, t);
-        const ext = exteriorRef.current;
-        ext?.setNightFactor(nightFactor);
-        const clampedNight = Math.max(0, Math.min(1, nightFactor));
-        const warmBoost = Math.max(clampedNight, rainFactor * 0.45);
-        const vakhterState = propsRef.current.vakhter;
-        if (vakhterState) {
-          const vakhterOffline = vakhterState.phase === "offline";
-          if (lastVakhterOffline !== vakhterOffline) {
-            lastVakhterOffline = vakhterOffline;
-            if (isInShadowBounds(world.vakhterBooth.worldX, world.vakhterBooth.worldZ)) {
-              shadowCasterMoved = true;
-            }
-          }
-          world.vakhterBooth.update(vakhterState, t, dt);
-          const vLight = world.vakhterBooth.getLightSpec(vakhterState, t);
-          pushLightCandidate(
-            vLight.x,
-            vLight.y,
-            vLight.z,
-            vLight.color,
-            vLight.distance,
-            1.6,
-            vLight.intensity,
-            camX,
-            camZ,
-          );
-        }
-
-        const hallInt = warmBoost * warmBoost * 2.4;
-        if (hallInt > 0.04) {
-          pushLightCandidate(
-            world.hallLightPos.x,
-            world.hallLightPos.y,
-            world.hallLightPos.z,
-            0xffe7c2,
-            22,
-            1.5,
-            hallInt,
-            camX,
-            camZ,
-          );
-        }
-        const roomInt = warmBoost * warmBoost * 3.2;
-        if (roomInt > 0.04) {
-          for (let i = 0; i < world.roomLightSpecs.length; i += 1) {
-            const spec = world.roomLightSpecs[i]!;
-            if (!spec.offline) {
-              pushLightCandidate(spec.x, spec.y, spec.z, 0xffd296, 19, 1.15, roomInt, camX, camZ);
-            }
-          }
-        }
-        const selfWX = pos ? toWorldX(pos.x) : camX;
-        const selfWZ = pos ? toWorldZ(pos.y) : camZ;
-        const walkersOnRoad = [...pedestrians, { x: selfWX, z: selfWZ }].map(({ x, z }) => ({
-          x,
-          z,
-          yaw: 0,
-          speed: 0,
-          halfLength: PLAYER_COLLISION_RADIUS * WORLD_SCALE,
-        }));
-        const vehiclePoses = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
-        const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, [...vehiclePoses, ...walkersOnRoad]) : Infinity;
-        if (ext) {
-          roadVehicles = [...ext.traffic, ...vehiclePoses];
-          visibleVehicles = vehiclePoses.map((vehicle) => placeVehicle(vehicle.model, vehicle));
-        }
-        if (vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z))) {
-          shadowCasterMoved = true;
-        }
-        if (shouldUpdateAudio) {
-          const wb = world.bounds;
-          const distToOuterEdge = Math.min(
-            Math.max(0, selfWX - wb.minX),
-            Math.max(0, wb.maxX - selfWX),
-            Math.max(0, selfWZ - wb.minZ),
-            Math.max(0, wb.maxZ - selfWZ),
-          );
-          soundEngine.updateRain(rainFactor);
-          soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
-          soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
-        }
-
-        for (const speaker of avatarStore.values()) {
-          const isSelf = speaker.id === selfId;
-          const speakingNow = isSelf
-            ? isSelfTyping || isSelfTalking || Boolean(speaker.holdingPtt)
-            : Boolean(speaker.typing || speaker.holdingPtt);
-          if (!speakingNow) continue;
-          const sx = isSelf && pos ? toWorldX(pos.x) : toWorldX(speaker.x);
-          const sz = isSelf && pos ? toWorldZ(pos.y) : toWorldZ(speaker.y);
-          const spZone = isSelf ? activeZoneId : speaker.activeZoneId;
-
-          const agentTarget = spZone ? world.agentRigByZoneId.get(spZone) ?? null : null;
-          let nearestOther: { id: string; x: number; z: number; dist: number } | null = null;
-          for (const other of avatarStore.values()) {
-            if (other.id === speaker.id) continue;
-            const ox = other.id === selfId && pos ? toWorldX(pos.x) : toWorldX(other.x);
-            const oz = other.id === selfId && pos ? toWorldZ(pos.y) : toWorldZ(other.y);
-            const d = Math.hypot(ox - sx, oz - sz);
-            if (d < 5.5 && (!nearestOther || d < nearestOther.dist)) {
-              nearestOther = { id: other.id, x: ox, z: oz, dist: d };
-            }
-          }
-
-          if (agentTarget && (!nearestOther || nearestOther.dist > 2.2)) {
-            speakerTargets.set(speaker.id, { x: agentTarget.worldX, z: agentTarget.worldZ });
-            listeningAgents.set(agentTarget.zoneId, { x: sx, z: sz });
-          } else if (nearestOther) {
-            speakerTargets.set(speaker.id, { x: nearestOther.x, z: nearestOther.z });
-            listeningPlayers.set(nearestOther.id, { x: sx, z: sz });
-          }
-        }
-
-        world.newRoomSpinner.rotation.y = t * 1.5;
-        world.newRoomSpinner.position.y = 1.45 + Math.sin(t * 2.8) * 0.14;
-        world.newRoomSpinner.updateMatrixWorld();
-
-        world.setActiveZone(activeZoneId, t);
-
-        let closestWorkingAgentDist = Infinity;
-        let workingAgentsNearby = 0;
-        const carriedAgentZones = new Set<string>();
-        for (const av of avatarStore.values()) {
-          if (av.carriedAgentZoneId) carriedAgentZones.add(av.carriedAgentZoneId);
-        }
-        for (const thrown of activeAgentThrowsRef.current) {
-          carriedAgentZones.add(thrown.zoneId);
-        }
-        for (const rig of world.agentRigs) {
-          if (rig.offline) {
-            continue;
-          }
-          const displaced = carriedAgentZones.has(rig.zoneId) || arrivingZoneIdsRef.current.has(rig.zoneId);
-          if (displaced && rig.root.visible) rig.worker?.sitDown();
-          rig.root.visible = !displaced;
-          if (displaced) {
-            world.updateRigChair(rig);
-            continue;
-          }
-          const isWorking =
-            rig.status === "running" || rig.status === "starting" || rig.status === "preparing";
-          const isFailed = rig.status === "failed";
-          const isWaiting = rig.status === "waiting" || rig.status === "queued";
-          const speakerPos = listeningAgents.get(rig.zoneId) ?? null;
-
-          if (isWorking && !speakerPos) {
-            const dist = Math.hypot(rig.worldX - selfWX, rig.worldZ - selfWZ);
-            if (dist < closestWorkingAgentDist) closestWorkingAgentDist = dist;
-            if (dist < 15.5) workingAgentsNearby += 1;
-          }
-
-          if (!speakerPos && !cameraView.seesActorAt(rig.worldX, rig.worldZ)) {
-            continue;
-          }
-
-          const { worker } = rig;
-          if (worker) {
-            const activity = speakerPos
-              ? "listening"
-              : isWorking
-                ? "typing"
-                : isWaiting
-                  ? "waiting"
-                  : isFailed
-                    ? "failed"
-                    : "resting";
-            const speakerYaw = speakerPos
-              ? Math.atan2(speakerPos.x - rig.worldX, speakerPos.z - rig.worldZ) - rig.baseRotY
-              : 0;
-            worker.step(dt, activity, speakerYaw);
-            world.updateRigChair(rig);
-            if (worker.isShifting && isInShadowBounds(rig.worldX, rig.worldZ)) shadowCasterMoved = true;
-          }
-
-          if (rig.brandEmblem) {
-            rig.brandEmblem.rotation.y = t * (isWorking ? 5.4 : isFailed ? 7.5 : 0.9);
-          }
-
-          if (isFailed && !speakerPos) {
-            for (const mat of rig.monitorMaterials) {
-              mat.emissive.setHex(0xff4444);
-              mat.emissiveIntensity = 0.65 + Math.abs(Math.sin(t * 16)) * 0.75;
-            }
-            if (now - rig.lastErrorSmokeAt > 240) {
-              rig.lastErrorSmokeAt = now;
-              spawnErrorSmoke(rig.deskWorldX, rig.deskWorldZ);
-              const dist = Math.hypot(rig.deskWorldX - selfWX, rig.deskWorldZ - selfWZ);
-              if (dist < 14.5 && now - lastErrorSoundRef.current > 550 + Math.random() * 400) {
-                lastErrorSoundRef.current = now;
-                const vol = Math.min(0.95, 0.2 + Math.pow(1 - dist / 14.5, 1.3) * 0.75);
-                soundEngine.playErrorSparkSound(vol);
+      const stepWorld = () => {
+        if (world) {
+          world.setWeather(nightFactor, rainFactor, cloudFactor, t);
+          const ext = exteriorRef.current;
+          ext?.setNightFactor(nightFactor);
+          const clampedNight = Math.max(0, Math.min(1, nightFactor));
+          const warmBoost = Math.max(clampedNight, rainFactor * 0.45);
+          const vakhterState = propsRef.current.vakhter;
+          if (vakhterState) {
+            const vakhterOffline = vakhterState.phase === "offline";
+            if (lastVakhterOffline !== vakhterOffline) {
+              lastVakhterOffline = vakhterOffline;
+              if (isInShadowBounds(world.vakhterBooth.worldX, world.vakhterBooth.worldZ)) {
+                shadowCasterMoved = true;
               }
             }
-          } else if (isWorking && !speakerPos) {
-            for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = 1.05 + nightFactor * 1.55 + Math.sin(t * 18) * 0.24;
-            }
-            if (now - rig.lastErrorSmokeAt > 360) {
-              rig.lastErrorSmokeAt = now;
-              spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
-            }
-            if (worker?.hasSlammed) {
-              for (let i = 0; i < 6; i += 1) spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
-            }
-          } else if (!speakerPos) {
-            const glow = isWaiting ? 0.8 + nightFactor * 1.2 : 0.72 + nightFactor * 1.15;
-            for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = glow;
-            }
-          }
-          renderGraph.pose(rig.root);
-        }
-        world.flushDynamicInstances();
-
-        if (shouldUpdateAudio) {
-          soundEngine.updateOfficeMurmur(workingAgentsNearby, closestWorkingAgentDist);
-        }
-        if (workingAgentsNearby > 0 && closestWorkingAgentDist < 15.5 && now >= nextAgentClickAtRef.current) {
-          const falloff = Math.max(0, 1 - closestWorkingAgentDist / 15.5);
-          const vol = Math.min(0.82, 0.16 + Math.pow(falloff, 1.35) * 0.66) * (0.85 + Math.random() * 0.3);
-          const isBurstEnd = agentBurstLeftRef.current <= 1;
-          if (isBurstEnd) {
-            soundEngine.playKeyClick(vol, Math.random() < 0.6 ? "enter" : "space");
-            agentBurstLeftRef.current = 3 + Math.floor(Math.random() * 7);
-            const pauseScale = workingAgentsNearby > 2 ? 0.55 : workingAgentsNearby === 2 ? 0.75 : 1.0;
-            nextAgentClickAtRef.current = now + (210 + Math.random() * 440) * pauseScale;
-          } else {
-            agentBurstLeftRef.current -= 1;
-            soundEngine.playKeyClick(vol);
-            const stepScale = workingAgentsNearby > 2 ? 0.72 : 1.0;
-            nextAgentClickAtRef.current = now + (48 + Math.random() * 68) * stepScale;
-          }
-        }
-
-        for (const anchor of world.labels) {
-          const el = worldLabelElsRef.current.get(anchor.id);
-          if (el) {
-            const project = anchor.kind === "room" || anchor.kind === "subagent" ? projectAltLabel : projectLabel;
-            project(el, anchor.x, anchor.y, anchor.z);
-          }
-        }
-      }
-
-      for (const avatar of avatarStore.values()) {
-        const rig = playerRigsRef.current.get(avatar.id);
-        if (!rig) continue;
-        const isSelf = avatar.id === selfId;
-        const sittingId = isSelf && pos ? pos.sittingOnId : avatar.sittingOnId;
-        const seatRot = isSelf && pos ? pos.seatRotation : avatar.seatRotation;
-        const seatItem = sittingId ? furnitureByIdRef.current.get(sittingId) ?? null : null;
-        const shouting = isSelf
-          ? isSelfTyping || isSelfTalking || Boolean(avatar.holdingPtt)
-          : Boolean(avatar.typing || avatar.holdingPtt);
-        const speakTarget = speakerTargets.get(avatar.id) ?? null;
-        const listenerTarget = listeningPlayers.get(avatar.id) ?? null;
-        const prevYaw = rig.currentYaw;
-        const prevBodyY = rig.bodyPivot.position.y;
-
-        if (isSelf && pos) {
-          rig.root.position.x = toWorldX(pos.x);
-          rig.root.position.z = toWorldZ(pos.y);
-        } else {
-          rig.root.position.x += (rig.targetX - rig.root.position.x) * Math.min(1, dt * 12);
-          rig.root.position.z += (rig.targetZ - rig.root.position.z) * Math.min(1, dt * 12);
-        }
-
-        const rigLayoutX = isSelf && pos ? pos.x : toLayoutX(rig.root.position.x);
-        const rigLayoutY = isSelf && pos ? pos.y : toLayoutY(rig.root.position.z);
-        const insideBuildingNow = Boolean(sittingId || isPointInsideBuilding(rigLayoutX, rigLayoutY, layout, 0));
-        const skateSurf =
-          !insideBuildingNow
-            ? sampleSkateparkSurface(rigLayoutX, rigLayoutY, layout)
-            : null;
-        const furnSupportY = sittingId
-          ? 0
-          : sampleColliderSupportY(
-              rigLayoutX,
-              rigLayoutY,
-              PLAYER_COLLISION_RADIUS,
-              collidersRef.current.around(rigLayoutX, rigLayoutY),
-              isSelf ? skateparkAirRef.current.airY : (avatar.elev ?? 0),
+            world.vakhterBooth.update(vakhterState, t, dt);
+            const vLight = world.vakhterBooth.getLightSpec(vakhterState, t);
+            pushLightCandidate(
+              vLight.x,
+              vLight.y,
+              vLight.z,
+              vLight.color,
+              vLight.distance,
+              1.6,
+              vLight.intensity,
+              camX,
+              camZ,
             );
-        let rampExtraY = Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY);
-        let rampSlopePitch = 0;
-        if (isSelf && pos) {
-          const air = skateparkAirRef.current;
-          const groundSurfY = Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY);
-          const speedLayout = Math.hypot(pos.vx, pos.vy);
-          const speedRatio = Math.min(1.35, speedLayout / 440);
-          if (air.airY > groundSurfY + 0.02 || air.airVy > 0) {
-            air.airVy -= 20.5 * dt;
-            air.airY += air.airVy * dt;
-            if (air.airY <= groundSurfY) {
-              air.airY = groundSurfY;
-              air.airVy = 0;
+          }
+
+          const hallInt = warmBoost * warmBoost * 2.4;
+          if (hallInt > 0.04) {
+            pushLightCandidate(
+              world.hallLightPos.x,
+              world.hallLightPos.y,
+              world.hallLightPos.z,
+              0xffe7c2,
+              22,
+              1.5,
+              hallInt,
+              camX,
+              camZ,
+            );
+          }
+          const roomInt = warmBoost * warmBoost * 3.2;
+          if (roomInt > 0.04) {
+            for (let i = 0; i < world.roomLightSpecs.length; i += 1) {
+              const spec = world.roomLightSpecs[i]!;
+              if (!spec.offline) {
+                pushLightCandidate(spec.x, spec.y, spec.z, 0xffd296, 19, 1.15, roomInt, camX, camZ);
+              }
             }
-          } else {
-            const droppedFromRamp =
-              air.prevSurfaceY > 0.35 && groundSurfY < air.prevSurfaceY - 0.18;
-            const hitVertLip =
-              Boolean(skateSurf?.isLip) &&
-              groundSurfY > 0.85 &&
-              speedRatio > 0.45 &&
-              air.prevSurfaceY <= groundSurfY;
-            if ((droppedFromRamp || hitVertLip) && speedRatio > 0.35) {
-              const vehicleBonus = avatar.vehicle ? 1.25 : 0.85;
-              const factor = Math.max(air.prevLaunchFactor, skateSurf?.launchSpeedFactor ?? 1.2);
-              air.airY = Math.max(air.prevSurfaceY, groundSurfY);
-              air.airVy = Math.min(12.2, Math.max(4.4, speedRatio * factor * vehicleBonus * 5.6));
-              propsRef.current.soundEngine.playVehicleTrickSound();
+          }
+          const selfWX = pos ? toWorldX(pos.x) : camX;
+          const selfWZ = pos ? toWorldZ(pos.y) : camZ;
+          const walkersOnRoad = [...pedestrians, { x: selfWX, z: selfWZ }].map(({ x, z }) => ({
+            x,
+            z,
+            yaw: 0,
+            speed: 0,
+            halfLength: PLAYER_COLLISION_RADIUS * WORLD_SCALE,
+          }));
+          const vehiclePoses = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
+          const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, [...vehiclePoses, ...walkersOnRoad]) : Infinity;
+          if (ext) {
+            roadVehicles = [...ext.traffic, ...vehiclePoses];
+            visibleVehicles = vehiclePoses.map((vehicle) => placeVehicle(vehicle.model, vehicle));
+          }
+          if (vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z))) {
+            shadowCasterMoved = true;
+          }
+          if (shouldUpdateAudio) {
+            const wb = world.bounds;
+            const distToOuterEdge = Math.min(
+              Math.max(0, selfWX - wb.minX),
+              Math.max(0, wb.maxX - selfWX),
+              Math.max(0, selfWZ - wb.minZ),
+              Math.max(0, wb.maxZ - selfWZ),
+            );
+            soundEngine.updateRain(rainFactor);
+            soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
+            soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
+          }
+
+          for (const speaker of avatarStore.values()) {
+            const isSelf = speaker.id === selfId;
+            const speakingNow = isSelf
+              ? isSelfTyping || isSelfTalking || Boolean(speaker.holdingPtt)
+              : Boolean(speaker.typing || speaker.holdingPtt);
+            if (!speakingNow) continue;
+            const sx = isSelf && pos ? toWorldX(pos.x) : toWorldX(speaker.x);
+            const sz = isSelf && pos ? toWorldZ(pos.y) : toWorldZ(speaker.y);
+            const spZone = isSelf ? activeZoneId : speaker.activeZoneId;
+
+            const agentTarget = spZone ? world.agentRigByZoneId.get(spZone) ?? null : null;
+            let nearestOther: { id: string; x: number; z: number; dist: number } | null = null;
+            for (const other of avatarStore.values()) {
+              if (other.id === speaker.id) continue;
+              const ox = other.id === selfId && pos ? toWorldX(pos.x) : toWorldX(other.x);
+              const oz = other.id === selfId && pos ? toWorldZ(pos.y) : toWorldZ(other.y);
+              const d = Math.hypot(ox - sx, oz - sz);
+              if (d < 5.5 && (!nearestOther || d < nearestOther.dist)) {
+                nearestOther = { id: other.id, x: ox, z: oz, dist: d };
+              }
+            }
+
+            if (agentTarget && (!nearestOther || nearestOther.dist > 2.2)) {
+              speakerTargets.set(speaker.id, { x: agentTarget.worldX, z: agentTarget.worldZ });
+              listeningAgents.set(agentTarget.zoneId, { x: sx, z: sz });
+            } else if (nearestOther) {
+              speakerTargets.set(speaker.id, { x: nearestOther.x, z: nearestOther.z });
+              listeningPlayers.set(nearestOther.id, { x: sx, z: sz });
+            }
+          }
+
+          world.newRoomSpinner.rotation.y = t * 1.5;
+          world.newRoomSpinner.position.y = 1.45 + Math.sin(t * 2.8) * 0.14;
+          world.newRoomSpinner.updateMatrixWorld();
+
+          world.setActiveZone(activeZoneId, t);
+
+          let closestWorkingAgentDist = Infinity;
+          let workingAgentsNearby = 0;
+          const carriedAgentZones = new Set<string>();
+          for (const av of avatarStore.values()) {
+            if (av.carriedAgentZoneId) carriedAgentZones.add(av.carriedAgentZoneId);
+          }
+          for (const thrown of activeAgentThrowsRef.current) {
+            carriedAgentZones.add(thrown.zoneId);
+          }
+          for (const rig of world.agentRigs) {
+            if (rig.offline) {
+              continue;
+            }
+            const displaced = carriedAgentZones.has(rig.zoneId) || arrivingZoneIdsRef.current.has(rig.zoneId);
+            if (displaced && rig.root.visible) rig.worker?.sitDown();
+            rig.root.visible = !displaced;
+            if (displaced) {
+              world.updateRigChair(rig);
+              continue;
+            }
+            const isWorking =
+              rig.status === "running" || rig.status === "starting" || rig.status === "preparing";
+            const isFailed = rig.status === "failed";
+            const isWaiting = rig.status === "waiting" || rig.status === "queued";
+            const speakerPos = listeningAgents.get(rig.zoneId) ?? null;
+
+            if (isWorking && !speakerPos) {
+              const dist = Math.hypot(rig.worldX - selfWX, rig.worldZ - selfWZ);
+              if (dist < closestWorkingAgentDist) closestWorkingAgentDist = dist;
+              if (dist < 15.5) workingAgentsNearby += 1;
+            }
+
+            if (!speakerPos && !cameraView.seesActorAt(rig.worldX, rig.worldZ)) {
+              continue;
+            }
+
+            const { worker } = rig;
+            if (worker) {
+              const activity = speakerPos
+                ? "listening"
+                : isWorking
+                  ? "typing"
+                  : isWaiting
+                    ? "waiting"
+                    : isFailed
+                      ? "failed"
+                      : "resting";
+              const speakerYaw = speakerPos
+                ? Math.atan2(speakerPos.x - rig.worldX, speakerPos.z - rig.worldZ) - rig.baseRotY
+                : 0;
+              worker.step(dt, activity, speakerYaw);
+              world.updateRigChair(rig);
+              if (worker.isShifting && isInShadowBounds(rig.worldX, rig.worldZ)) shadowCasterMoved = true;
+            }
+
+            if (rig.brandEmblem) {
+              rig.brandEmblem.rotation.y = t * (isWorking ? 5.4 : isFailed ? 7.5 : 0.9);
+            }
+
+            if (isFailed && !speakerPos) {
+              for (const mat of rig.monitorMaterials) {
+                mat.emissive.setHex(0xff4444);
+                mat.emissiveIntensity = 0.65 + Math.abs(Math.sin(t * 16)) * 0.75;
+              }
+              if (now - rig.lastErrorSmokeAt > 240) {
+                rig.lastErrorSmokeAt = now;
+                spawnErrorSmoke(rig.deskWorldX, rig.deskWorldZ);
+                const dist = Math.hypot(rig.deskWorldX - selfWX, rig.deskWorldZ - selfWZ);
+                if (dist < 14.5 && now - lastErrorSoundRef.current > 550 + Math.random() * 400) {
+                  lastErrorSoundRef.current = now;
+                  const vol = Math.min(0.95, 0.2 + Math.pow(1 - dist / 14.5, 1.3) * 0.75);
+                  soundEngine.playErrorSparkSound(vol);
+                }
+              }
+            } else if (isWorking && !speakerPos) {
+              for (const mat of rig.monitorMaterials) {
+                mat.emissiveIntensity = 1.05 + nightFactor * 1.55 + Math.sin(t * 18) * 0.24;
+              }
+              if (now - rig.lastErrorSmokeAt > 360) {
+                rig.lastErrorSmokeAt = now;
+                spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
+              }
+              if (worker?.hasSlammed) {
+                for (let i = 0; i < 6; i += 1) spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
+              }
+            } else if (!speakerPos) {
+              const glow = isWaiting ? 0.8 + nightFactor * 1.2 : 0.72 + nightFactor * 1.15;
+              for (const mat of rig.monitorMaterials) {
+                mat.emissiveIntensity = glow;
+              }
+            }
+            renderGraph.pose(rig.root);
+          }
+          world.flushDynamicInstances();
+
+          if (shouldUpdateAudio) {
+            soundEngine.updateOfficeMurmur(workingAgentsNearby, closestWorkingAgentDist);
+          }
+          if (workingAgentsNearby > 0 && closestWorkingAgentDist < 15.5 && now >= nextAgentClickAtRef.current) {
+            const falloff = Math.max(0, 1 - closestWorkingAgentDist / 15.5);
+            const vol = Math.min(0.82, 0.16 + Math.pow(falloff, 1.35) * 0.66) * (0.85 + Math.random() * 0.3);
+            const isBurstEnd = agentBurstLeftRef.current <= 1;
+            if (isBurstEnd) {
+              soundEngine.playKeyClick(vol, Math.random() < 0.6 ? "enter" : "space");
+              agentBurstLeftRef.current = 3 + Math.floor(Math.random() * 7);
+              const pauseScale = workingAgentsNearby > 2 ? 0.55 : workingAgentsNearby === 2 ? 0.75 : 1.0;
+              nextAgentClickAtRef.current = now + (210 + Math.random() * 440) * pauseScale;
             } else {
-              air.airY = groundSurfY;
-              air.airVy = 0;
+              agentBurstLeftRef.current -= 1;
+              soundEngine.playKeyClick(vol);
+              const stepScale = workingAgentsNearby > 2 ? 0.72 : 1.0;
+              nextAgentClickAtRef.current = now + (48 + Math.random() * 68) * stepScale;
             }
           }
-          if (skateSurf?.isRail && speedLayout > 90) {
-            const nowMs = performance.now();
-            if (nowMs - air.lastRailSparkAt > 55) {
-              air.lastRailSparkAt = nowMs;
-              spawnInteractionBurst(
-                rig.root.position.x,
-                -0.28 + groundSurfY + 0.08,
-                rig.root.position.z,
-                3,
-                [0xfbbf24, 0x38bdf8, 0xfef08a],
-              );
+
+          for (const anchor of world.labels) {
+            const el = worldLabelElsRef.current.get(anchor.id);
+            if (el) {
+              const project = anchor.kind === "room" || anchor.kind === "subagent" ? projectAltLabel : projectLabel;
+              project(el, anchor.x, anchor.y, anchor.z);
             }
           }
-          air.prevSurfaceY = groundSurfY;
-          air.prevWasLip = Boolean(skateSurf?.isLip);
-          air.prevLaunchFactor = skateSurf?.launchSpeedFactor ?? 0;
-          rampExtraY = air.airY;
-        } else if (!sittingId && (avatar.elev ?? 0) > rampExtraY) {
-          rampExtraY = avatar.elev ?? 0;
         }
-        if (skateSurf && rampExtraY <= skateSurf.surfaceY + 0.08 && (skateSurf.slopeWorldX !== 0 || skateSurf.slopeWorldZ !== 0)) {
-          const forwardX = Math.sin(rig.currentYaw);
-          const forwardZ = Math.cos(rig.currentYaw);
-          const alongSlope = skateSurf.slopeWorldX * forwardX + skateSurf.slopeWorldZ * forwardZ;
-          rampSlopePitch = -Math.max(-0.55, Math.min(0.55, Math.atan(alongSlope)));
-        }
-        const targetFloorY = sittingId ? 0 : getWalkerFloorY(rig.root) + rampExtraY;
-        if (isSelf && (rampExtraY > 0.01 || skateparkAirRef.current.airVy > 0)) {
-          rig.root.position.y = targetFloorY;
-        } else {
-          rig.root.position.y += (targetFloorY - rig.root.position.y) * Math.min(1, dt * 18);
-        }
+      };
+      stepWorld();
 
-        const mvx = rig.root.position.x - rig.lastX;
-        const mvz = rig.root.position.z - rig.lastZ;
-        const speedDist = Math.hypot(mvx, mvz);
-        const moving = !sittingId && (isSelf ? selfMoving : speedDist > 0.6 * dt);
-        rig.lastX = rig.root.position.x;
-        rig.lastZ = rig.root.position.z;
+      const stepAvatars = () => {
+        for (const avatar of avatarStore.values()) {
+          const rig = playerRigsRef.current.get(avatar.id);
+          if (!rig) continue;
+          const isSelf = avatar.id === selfId;
+          const sittingId = isSelf && pos ? pos.sittingOnId : avatar.sittingOnId;
+          const seatRot = isSelf && pos ? pos.seatRotation : avatar.seatRotation;
+          const seatItem = sittingId ? furnitureByIdRef.current.get(sittingId) ?? null : null;
+          const shouting = isSelf
+            ? isSelfTyping || isSelfTalking || Boolean(avatar.holdingPtt)
+            : Boolean(avatar.typing || avatar.holdingPtt);
+          const speakTarget = speakerTargets.get(avatar.id) ?? null;
+          const listenerTarget = listeningPlayers.get(avatar.id) ?? null;
+          const prevYaw = rig.currentYaw;
+          const prevBodyY = rig.bodyPivot.position.y;
 
-        const stunLeftMs = Math.max(
-          (avatar.stunnedUntil ?? 0) - Date.now() - (propsRef.current.serverClockOffsetMs ?? 0),
-          isSelf ? crashStunUntilRef.current - performance.now() : 0,
-        );
-        const isStunned = stunLeftMs > 0;
-        rig.fallen = stepFallen(rig.fallen, stunLeftMs, dt);
-
-        let desiredYaw = rig.currentYaw;
-        if (isStunned) {
-          if (isSelf && pos) desiredYaw = pos.angle;
-          else if (speedDist > 0.5 * dt) desiredYaw = Math.atan2(-mvx, -mvz);
-        } else if (speakTarget && !moving) {
-          desiredYaw = Math.atan2(
-            speakTarget.x - rig.root.position.x,
-            speakTarget.z - rig.root.position.z,
-          );
-          if (isSelf && pos) pos.angle = desiredYaw;
-        } else if (listenerTarget && !moving) {
-          desiredYaw = Math.atan2(
-            listenerTarget.x - rig.root.position.x,
-            listenerTarget.z - rig.root.position.z,
-          );
-        } else if (sittingId && seatRot !== null) {
-          desiredYaw = seatRot;
-        } else if (isSelf && pos) {
-          desiredYaw = pos.angle;
-        } else if (speedDist > 0.5 * dt) {
-          desiredYaw = Math.atan2(mvx, mvz);
-        }
-
-        rig.currentYaw = turnToward(rig.currentYaw, desiredYaw, dt);
-        rig.bodyPivot.rotation.y = rig.currentYaw;
-        rig.bodyPivot.rotation.z = 0;
-        const usesLegs =
-          !sittingId &&
-          !avatar.vehicle &&
-          !activeTricksRef.current.has(avatar.id) &&
-          rig.fallen === 0 &&
-          !isStunned;
-        if (!usesLegs) {
-          rig.gait?.release();
-          rig.running = 0;
-        }
-
-        const inhaling = isSelf ? smokingLocalRef.current.active : avatar.smoking;
-        rig.cigarette.visible = inhaling;
-        if (rig.mouth) {
-          rig.mouth.visible = shouting && !inhaling;
-        }
-
-        const attentiveStand = Boolean(listenerTarget && seatItem && !moving);
-        const seatOffset =
-          seatItem && !attentiveStand ? getSeatHeight(seatItem.kind) - 0.76 : 0;
-
-        if (shouting && !inhaling) {
-          const pulse = Math.abs(Math.sin(t * 18));
-          if (rig.mouth) {
-            rig.mouth.scale.set(1.2 + pulse * 0.35, 0.55 + pulse * 1.15, 0.5);
-          }
-          rig.headPivot.rotation.x = -0.14 - pulse * 0.12;
-          rig.headPivot.rotation.y = Math.sin(t * 9) * 0.14;
-          if (now - rig.lastShoutAt > 210) {
-            rig.lastShoutAt = now;
-            spawnSpeechSymbol(
-              rig.root.position.x,
-              1.44 + seatOffset,
-              rig.root.position.z,
-              rig.currentYaw,
-              rig.color,
-            );
-          }
-        } else if (listenerTarget && !moving) {
-          rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
-          rig.headPivot.rotation.y = 0;
-        } else {
-          rig.headPivot.rotation.x *= 0.84;
-          rig.headPivot.rotation.y *= 0.84;
-        }
-
-        const jointLerp = Math.min(1, dt * 14);
-        const lerpJoint = (obj: THREE.Object3D | null, tx: number, ty: number, tz: number) => {
-          if (!obj) return;
-          obj.rotation.x += (tx - obj.rotation.x) * jointLerp;
-          obj.rotation.y += (ty - obj.rotation.y) * jointLerp;
-          obj.rotation.z += (tz - obj.rotation.z) * jointLerp;
-        };
-
-        const heldDrink = avatar.heldDrink ?? null;
-        let isDrinking = false;
-        if (isSelf) {
-          const drinkKey = heldDrink ? `${heldDrink.kind}:${heldDrink.name}` : "";
-          if (!heldDrink) {
-            drinkingLocalRef.current.active = false;
-            drinkingLocalRef.current.level = 0;
-            drinkingLocalRef.current.drinkKey = "";
+          if (isSelf && pos) {
+            rig.root.position.x = toWorldX(pos.x);
+            rig.root.position.z = toWorldZ(pos.y);
           } else {
-            if (
-              drinkingLocalRef.current.drinkKey !== drinkKey ||
-              heldDrink.sipsLeft > drinkingLocalRef.current.level + 2
-            ) {
-              drinkingLocalRef.current.drinkKey = drinkKey;
-              drinkingLocalRef.current.level = heldDrink.sipsLeft;
-            }
-            const wantsDrink =
-              drinkingLocalRef.current.active || Boolean(propsRef.current.externalDrinking);
-            if (wantsDrink && drinkingLocalRef.current.level > 0) {
-              isDrinking = true;
-              drinkingLocalRef.current.level = Math.max(
-                0,
-                drinkingLocalRef.current.level - dt * 34,
+            rig.root.position.x += (rig.targetX - rig.root.position.x) * Math.min(1, dt * 12);
+            rig.root.position.z += (rig.targetZ - rig.root.position.z) * Math.min(1, dt * 12);
+          }
+
+          const rigLayoutX = isSelf && pos ? pos.x : toLayoutX(rig.root.position.x);
+          const rigLayoutY = isSelf && pos ? pos.y : toLayoutY(rig.root.position.z);
+          const insideBuildingNow = Boolean(sittingId || isPointInsideBuilding(rigLayoutX, rigLayoutY, layout, 0));
+          const skateSurf =
+            !insideBuildingNow
+              ? sampleSkateparkSurface(rigLayoutX, rigLayoutY, layout)
+              : null;
+          const furnSupportY = sittingId
+            ? 0
+            : sampleColliderSupportY(
+                rigLayoutX,
+                rigLayoutY,
+                PLAYER_COLLISION_RADIUS,
+                collidersRef.current.around(rigLayoutX, rigLayoutY),
+                isSelf ? skateparkAirRef.current.airY : (avatar.elev ?? 0),
               );
-              const rounded = Math.ceil(drinkingLocalRef.current.level);
-              if (drinkingLocalRef.current.level <= 0) {
-                drinkingLocalRef.current.active = false;
-                isDrinking = false;
-                propsRef.current.onDrinkState?.(false, 0);
-              } else if (now - drinkingLocalRef.current.lastSyncAt >= 90) {
-                drinkingLocalRef.current.lastSyncAt = now;
-                propsRef.current.onDrinkState?.(true, rounded);
+          let rampExtraY = Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY);
+          let rampSlopePitch = 0;
+          if (isSelf && pos) {
+            const air = skateparkAirRef.current;
+            const groundSurfY = Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY);
+            const speedLayout = Math.hypot(pos.vx, pos.vy);
+            const speedRatio = Math.min(1.35, speedLayout / 440);
+            if (air.airY > groundSurfY + 0.02 || air.airVy > 0) {
+              air.airVy -= 20.5 * dt;
+              air.airY += air.airVy * dt;
+              if (air.airY <= groundSurfY) {
+                air.airY = groundSurfY;
+                air.airVy = 0;
+              }
+            } else {
+              const droppedFromRamp =
+                air.prevSurfaceY > 0.35 && groundSurfY < air.prevSurfaceY - 0.18;
+              const hitVertLip =
+                Boolean(skateSurf?.isLip) &&
+                groundSurfY > 0.85 &&
+                speedRatio > 0.45 &&
+                air.prevSurfaceY <= groundSurfY;
+              if ((droppedFromRamp || hitVertLip) && speedRatio > 0.35) {
+                const vehicleBonus = avatar.vehicle ? 1.25 : 0.85;
+                const factor = Math.max(air.prevLaunchFactor, skateSurf?.launchSpeedFactor ?? 1.2);
+                air.airY = Math.max(air.prevSurfaceY, groundSurfY);
+                air.airVy = Math.min(12.2, Math.max(4.4, speedRatio * factor * vehicleBonus * 5.6));
+                propsRef.current.soundEngine.playVehicleTrickSound();
+              } else {
+                air.airY = groundSurfY;
+                air.airVy = 0;
+              }
+            }
+            if (skateSurf?.isRail && speedLayout > 90) {
+              const nowMs = performance.now();
+              if (nowMs - air.lastRailSparkAt > 55) {
+                air.lastRailSparkAt = nowMs;
+                spawnInteractionBurst(
+                  rig.root.position.x,
+                  -0.28 + groundSurfY + 0.08,
+                  rig.root.position.z,
+                  3,
+                  [0xfbbf24, 0x38bdf8, 0xfef08a],
+                );
+              }
+            }
+            air.prevSurfaceY = groundSurfY;
+            air.prevWasLip = Boolean(skateSurf?.isLip);
+            air.prevLaunchFactor = skateSurf?.launchSpeedFactor ?? 0;
+            rampExtraY = air.airY;
+          } else if (!sittingId && (avatar.elev ?? 0) > rampExtraY) {
+            rampExtraY = avatar.elev ?? 0;
+          }
+          if (skateSurf && rampExtraY <= skateSurf.surfaceY + 0.08 && (skateSurf.slopeWorldX !== 0 || skateSurf.slopeWorldZ !== 0)) {
+            const forwardX = Math.sin(rig.currentYaw);
+            const forwardZ = Math.cos(rig.currentYaw);
+            const alongSlope = skateSurf.slopeWorldX * forwardX + skateSurf.slopeWorldZ * forwardZ;
+            rampSlopePitch = -Math.max(-0.55, Math.min(0.55, Math.atan(alongSlope)));
+          }
+          const targetFloorY = sittingId ? 0 : getWalkerFloorY(rig.root) + rampExtraY;
+          if (isSelf && (rampExtraY > 0.01 || skateparkAirRef.current.airVy > 0)) {
+            rig.root.position.y = targetFloorY;
+          } else {
+            rig.root.position.y += (targetFloorY - rig.root.position.y) * Math.min(1, dt * 18);
+          }
+
+          const mvx = rig.root.position.x - rig.lastX;
+          const mvz = rig.root.position.z - rig.lastZ;
+          const speedDist = Math.hypot(mvx, mvz);
+          const moving = !sittingId && (isSelf ? selfMoving : speedDist > 0.6 * dt);
+          rig.lastX = rig.root.position.x;
+          rig.lastZ = rig.root.position.z;
+
+          const stunLeftMs = Math.max(
+            (avatar.stunnedUntil ?? 0) - Date.now() - (propsRef.current.serverClockOffsetMs ?? 0),
+            isSelf ? crashStunUntilRef.current - performance.now() : 0,
+          );
+          const isStunned = stunLeftMs > 0;
+          rig.fallen = stepFallen(rig.fallen, stunLeftMs, dt);
+
+          let desiredYaw = rig.currentYaw;
+          if (isStunned) {
+            if (isSelf && pos) desiredYaw = pos.angle;
+            else if (speedDist > 0.5 * dt) desiredYaw = Math.atan2(-mvx, -mvz);
+          } else if (speakTarget && !moving) {
+            desiredYaw = Math.atan2(
+              speakTarget.x - rig.root.position.x,
+              speakTarget.z - rig.root.position.z,
+            );
+            if (isSelf && pos) pos.angle = desiredYaw;
+          } else if (listenerTarget && !moving) {
+            desiredYaw = Math.atan2(
+              listenerTarget.x - rig.root.position.x,
+              listenerTarget.z - rig.root.position.z,
+            );
+          } else if (sittingId && seatRot !== null) {
+            desiredYaw = seatRot;
+          } else if (isSelf && pos) {
+            desiredYaw = pos.angle;
+          } else if (speedDist > 0.5 * dt) {
+            desiredYaw = Math.atan2(mvx, mvz);
+          }
+
+          rig.currentYaw = turnToward(rig.currentYaw, desiredYaw, dt);
+          rig.bodyPivot.rotation.y = rig.currentYaw;
+          rig.bodyPivot.rotation.z = 0;
+          const usesLegs =
+            !sittingId &&
+            !avatar.vehicle &&
+            !activeTricksRef.current.has(avatar.id) &&
+            rig.fallen === 0 &&
+            !isStunned;
+          if (!usesLegs) {
+            rig.gait?.release();
+            rig.running = 0;
+          }
+
+          const inhaling = isSelf ? smokingLocalRef.current.active : avatar.smoking;
+          rig.cigarette.visible = inhaling;
+          if (rig.mouth) {
+            rig.mouth.visible = shouting && !inhaling;
+          }
+
+          const attentiveStand = Boolean(listenerTarget && seatItem && !moving);
+          const seatOffset =
+            seatItem && !attentiveStand ? getSeatHeight(seatItem.kind) - 0.76 : 0;
+
+          if (shouting && !inhaling) {
+            const pulse = Math.abs(Math.sin(t * 18));
+            if (rig.mouth) {
+              rig.mouth.scale.set(1.2 + pulse * 0.35, 0.55 + pulse * 1.15, 0.5);
+            }
+            rig.headPivot.rotation.x = -0.14 - pulse * 0.12;
+            rig.headPivot.rotation.y = Math.sin(t * 9) * 0.14;
+            if (now - rig.lastShoutAt > 210) {
+              rig.lastShoutAt = now;
+              spawnSpeechSymbol(
+                rig.root.position.x,
+                1.44 + seatOffset,
+                rig.root.position.z,
+                rig.currentYaw,
+                rig.color,
+              );
+            }
+          } else if (listenerTarget && !moving) {
+            rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
+            rig.headPivot.rotation.y = 0;
+          } else {
+            rig.headPivot.rotation.x *= 0.84;
+            rig.headPivot.rotation.y *= 0.84;
+          }
+
+          const jointLerp = Math.min(1, dt * 14);
+          const lerpJoint = (obj: THREE.Object3D | null, tx: number, ty: number, tz: number) => {
+            if (!obj) return;
+            obj.rotation.x += (tx - obj.rotation.x) * jointLerp;
+            obj.rotation.y += (ty - obj.rotation.y) * jointLerp;
+            obj.rotation.z += (tz - obj.rotation.z) * jointLerp;
+          };
+
+          const heldDrink = avatar.heldDrink ?? null;
+          let isDrinking = false;
+          if (isSelf) {
+            const drinkKey = heldDrink ? `${heldDrink.kind}:${heldDrink.name}` : "";
+            if (!heldDrink) {
+              drinkingLocalRef.current.active = false;
+              drinkingLocalRef.current.level = 0;
+              drinkingLocalRef.current.drinkKey = "";
+            } else {
+              if (
+                drinkingLocalRef.current.drinkKey !== drinkKey ||
+                heldDrink.sipsLeft > drinkingLocalRef.current.level + 2
+              ) {
+                drinkingLocalRef.current.drinkKey = drinkKey;
+                drinkingLocalRef.current.level = heldDrink.sipsLeft;
+              }
+              const wantsDrink =
+                drinkingLocalRef.current.active || Boolean(propsRef.current.externalDrinking);
+              if (wantsDrink && drinkingLocalRef.current.level > 0) {
+                isDrinking = true;
+                drinkingLocalRef.current.level = Math.max(
+                  0,
+                  drinkingLocalRef.current.level - dt * 34,
+                );
+                const rounded = Math.ceil(drinkingLocalRef.current.level);
+                if (drinkingLocalRef.current.level <= 0) {
+                  drinkingLocalRef.current.active = false;
+                  isDrinking = false;
+                  propsRef.current.onDrinkState?.(false, 0);
+                } else if (now - drinkingLocalRef.current.lastSyncAt >= 90) {
+                  drinkingLocalRef.current.lastSyncAt = now;
+                  propsRef.current.onDrinkState?.(true, rounded);
+                }
+              }
+            }
+          } else {
+            isDrinking = Boolean(heldDrink && avatar.drinking);
+          }
+
+          let targetLeftArmX = 0;
+          let targetLeftArmY = 0;
+          let targetLeftArmZ = 0;
+          let targetLeftElbowX = 0;
+          let targetLeftElbowZ = 0;
+          let targetRightArmX = 0;
+          let targetRightArmY = 0;
+          let targetRightArmZ = 0;
+          let targetRightElbowX = 0;
+          let targetRightElbowZ = 0;
+          let targetLeftLegX = 0;
+          let targetRightLegX = 0;
+          let targetLeftKneeX = 0;
+          let targetRightKneeX = 0;
+
+          if (seatItem && !attentiveStand) {
+            rig.bodyPivot.position.y = seatOffset;
+            targetLeftLegX = -1.44;
+            targetRightLegX = -1.44;
+            targetLeftKneeX = 1.44;
+            targetRightKneeX = 1.44;
+            if (shouting && !inhaling) {
+              targetLeftArmX = -1.25 + Math.sin(t * 16) * 0.35;
+              targetRightArmX = -1.25 - Math.sin(t * 16) * 0.35;
+              targetLeftElbowX = -0.55;
+              targetRightElbowX = -0.55;
+            } else {
+              targetLeftArmX = -0.22;
+              targetRightArmX = -0.22;
+              targetLeftElbowX = -0.68;
+              targetRightElbowX = -0.68;
+            }
+          } else if (moving) {
+            ({ arm: targetLeftArmX, elbow: targetLeftElbowX } = planArmSwing(rig.leftLead, rig.running));
+            ({ arm: targetRightArmX, elbow: targetRightElbowX } = planArmSwing(-rig.leftLead, rig.running));
+            rig.bodyPivot.position.y = 0;
+          } else if (shouting && !inhaling) {
+            targetLeftArmX = -1.35 + Math.sin(t * 17) * 0.38;
+            targetRightArmX = -1.35 - Math.sin(t * 17) * 0.38;
+            targetLeftElbowX = -0.62;
+            targetRightElbowX = -0.62;
+            rig.bodyPivot.position.y = Math.abs(Math.sin(t * 12)) * 0.05;
+          } else {
+            targetLeftElbowX = -0.14;
+            targetRightElbowX = -0.14;
+            rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
+          }
+
+          if (inhaling) {
+            const charge = isSelf
+              ? Math.min(1, (now - smokingLocalRef.current.startedAt) / 2000)
+              : 0.7;
+            targetRightArmX = -1.1;
+            targetRightArmY = 0.1;
+            targetRightArmZ = -0.2;
+            targetRightElbowX = -2.05;
+            targetRightElbowZ = -0.6;
+            rig.bodyPivot.rotation.x = -0.03 - charge * 0.035;
+            rig.headPivot.rotation.x = -0.06 - charge * 0.08;
+            rig.emberMat.emissiveIntensity = 1.2 + charge * 1.6 + Math.sin(t * 22) * 0.2;
+            rig.cigLightIntensity = 0.14 + charge * 0.28 + Math.sin(t * 22) * 0.04;
+            const fwdX = Math.sin(rig.currentYaw);
+            const fwdZ = Math.cos(rig.currentYaw);
+            pushLightCandidate(
+              rig.root.position.x + fwdX * 0.2,
+              1.42 + seatOffset,
+              rig.root.position.z + fwdZ * 0.2,
+              0xff6b2b,
+              1.35,
+              2.0,
+              rig.cigLightIntensity,
+              camX,
+              camZ,
+            );
+            if (Math.random() < 0.24 && particlePool.totalActive < 180) {
+              const rightX = Math.cos(rig.currentYaw);
+              const rightZ = -Math.sin(rig.currentYaw);
+              const baseScale = 0.13 + Math.random() * 0.06;
+              particlePool.spawn({
+                kind: "smoke",
+                x: rig.root.position.x + fwdX * 0.2 + rightX * 0.05 + (Math.random() - 0.5) * 0.02,
+                y: 1.44 + seatOffset + (Math.random() - 0.5) * 0.02,
+                z: rig.root.position.z + fwdZ * 0.2 + rightZ * 0.05 + (Math.random() - 0.5) * 0.02,
+                vx: fwdX * 0.08 + (Math.random() - 0.5) * 0.08,
+                vy: 0.42 + Math.random() * 0.2,
+                vz: fwdZ * 0.08 + (Math.random() - 0.5) * 0.08,
+                colorHex: 0xe2e8f0,
+                opacity: 0.16,
+                baseScale,
+                grow: 1.25,
+                spin: (Math.random() - 0.5) * 0.8,
+                windCurl: Math.random() * Math.PI * 2,
+                maxAge: 0.85 + Math.random() * 0.25,
+              });
+            }
+          } else {
+            rig.cigLightIntensity = 0;
+            rig.bodyPivot.rotation.x = 0;
+          }
+
+          if (heldDrink) {
+            rig.drinkGroup.visible = true;
+            rig.drinkBodyMat.color.set(heldDrink.color);
+            rig.drinkBodyMat.metalness = heldDrink.kind === "soda" ? 0.65 : 0.12;
+            rig.drinkBodyMat.roughness = heldDrink.kind === "soda" ? 0.22 : 0.48;
+            rig.drinkRim.visible = heldDrink.kind === "soda";
+          } else {
+            rig.drinkGroup.visible = false;
+          }
+          if (isDrinking && heldDrink && (!rig.wasDrinking || now - rig.lastSipSoundAt > 680)) {
+            rig.lastSipSoundAt = now;
+            soundEngine.playDrinkSip(heldDrink.kind);
+            const fwdX = Math.sin(rig.currentYaw);
+            const fwdZ = Math.cos(rig.currentYaw);
+            const sipX = rig.root.position.x + fwdX * 0.16;
+            const sipZ = rig.root.position.z + fwdZ * 0.16;
+            const isCoffee = heldDrink.kind === "coffee";
+            const sipColors = isCoffee
+              ? [0xf8fafc, 0xd6d3d1]
+              : [0xe0f2fe, 0xfef08a, 0x38bdf8];
+            const sipCount = isCoffee ? 4 : 6;
+            for (let si = 0; si < sipCount; si += 1) {
+              if (particlePool.totalActive >= 220) break;
+              const opacity = isCoffee ? 0.22 : 0.62;
+              const baseScale = isCoffee ? 0.08 + Math.random() * 0.04 : 0.07 + Math.random() * 0.03;
+              particlePool.spawn({
+                kind: isCoffee ? "smoke" : "spark",
+                x: sipX + (Math.random() - 0.5) * 0.07,
+                y: 1.44 + seatOffset + (Math.random() - 0.5) * 0.04,
+                z: sipZ + (Math.random() - 0.5) * 0.07,
+                vx: fwdX * 0.1 + (Math.random() - 0.5) * 0.22,
+                vy: isCoffee ? 0.36 + Math.random() * 0.18 : 0.42 + Math.random() * 0.3,
+                vz: fwdZ * 0.1 + (Math.random() - 0.5) * 0.22,
+                colorHex: sipColors[si % sipColors.length]!,
+                opacity,
+                baseScale,
+                grow: isCoffee ? 1.05 : -0.35,
+                spin: isCoffee ? 0.4 : 4.2,
+                windCurl: isCoffee ? Math.random() * Math.PI * 2 : undefined,
+                maxAge: isCoffee ? 0.8 + Math.random() * 0.24 : 0.4 + Math.random() * 0.16,
+              });
+            }
+          }
+          rig.wasDrinking = isDrinking;
+          if (isDrinking) {
+            targetLeftArmX = -1.1;
+            targetLeftArmY = 0.05;
+            targetLeftArmZ = 0.2;
+            targetLeftElbowX = -2.0;
+            targetLeftElbowZ = 0.55;
+            rig.drinkGroup.rotation.set(2.15, 0, -0.25);
+            if (!inhaling) {
+              rig.headPivot.rotation.x = -0.14;
+            }
+          } else if (heldDrink && !shouting) {
+            targetLeftArmX = -0.25;
+            targetLeftArmY = 0;
+            targetLeftArmZ = 0.05;
+            targetLeftElbowX = -1.15;
+            targetLeftElbowZ = 0;
+            rig.drinkGroup.rotation.set(Math.PI / 2, 0, 0);
+          } else {
+            rig.drinkGroup.rotation.set(Math.PI / 2, 0, 0);
+          }
+
+          const carriedKind = avatar.carriedFurnitureKind ?? null;
+          const carriedAgentZoneId = avatar.carriedAgentZoneId ?? null;
+          if (rig.carriedKind !== carriedKind || rig.carriedAgentZoneId !== carriedAgentZoneId) {
+            while (rig.carryMount.children.length > 0) {
+              const oldChild = rig.carryMount.children[0]!;
+              rig.carryMount.remove(oldChild);
+              disposeObjectSafe(oldChild);
+            }
+            rig.carriedKind = carriedKind;
+            rig.carriedAgentZoneId = carriedAgentZoneId;
+            if (carriedKind) {
+              const carriedMesh = createFurnitureMesh(carriedKind, false);
+              carriedMesh.scale.setScalar(0.68);
+              carriedMesh.position.set(0, 0, 0);
+              carriedMesh.updateMatrixWorld(true);
+              rig.carryMount.add(carriedMesh);
+            } else if (carriedAgentZoneId && carriedAgentZoneId !== JANITOR_ID) {
+              const carriedZone = layout.zones.find((z) => z.id === carriedAgentZoneId) ?? null;
+              const brand = detectAgentBrand(
+                carriedZone?.provider ?? null,
+                carriedZone?.subtitle ?? null,
+              );
+              const agentMesh = createDepartingAgentMesh(brand, carriedZone?.kind !== "cubicle");
+              agentMesh.scale.setScalar(0.84);
+              agentMesh.position.set(0, -0.05, 0);
+              agentMesh.rotation.z = 0.28;
+              agentMesh.updateMatrixWorld(true);
+              rig.carryMount.add(agentMesh);
+            }
+          }
+          const carryingSomething = carriedKind !== null || carriedAgentZoneId !== null;
+          rig.carryMount.visible = carryingSomething;
+
+          const heldSprayColor = avatar.heldSprayColor ?? null;
+          if (heldSprayColor && !carryingSomething) {
+            rig.sprayCanGroup.visible = true;
+            rig.sprayCanBodyMat.color.set(heldSprayColor);
+          } else {
+            rig.sprayCanGroup.visible = false;
+          }
+
+          const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !heldSprayColor && !seatItem;
+          const isScrubbingMop =
+            holdingMop &&
+            ((isSelf && activeMopScrubRef.current.active) || now < rig.mopScrubUntil);
+          rig.mop.root.visible = holdingMop;
+
+          const vehicleKind: VehicleKind | null = seatItem ? null : (avatar.vehicle ?? null);
+          if (rig.vehicleKind !== vehicleKind) {
+            rig.vehicleKind = vehicleKind;
+            rig.vehicles.setVehicle(vehicleKind);
+          }
+          const vehicleLift = vehicleKind ? VEHICLE_RIDE_LIFT[vehicleKind] : 0;
+          let activeTrickPose: ReturnType<typeof computeVehicleTrickPose> | null = null;
+          const activeTrick = activeTricksRef.current.get(avatar.id);
+          if (activeTrick) {
+            activeTrick.age += dt;
+            const tp = Math.min(1, activeTrick.age / activeTrick.durationSec);
+            if (vehicleKind === activeTrick.vehicle && tp < 1) {
+              activeTrickPose = computeVehicleTrickPose(vehicleKind, activeTrick.trick, tp);
+              if (activeTrick.combo >= 2 && activeTrick.age - activeTrick.lastSparkAt > 0.055) {
+                activeTrick.lastSparkAt = activeTrick.age;
+                const sparkCount = Math.min(5, activeTrick.combo);
+                spawnInteractionBurst(
+                  rig.root.position.x,
+                  rig.root.position.y +
+                    0.25 +
+                    activeTrickPose.jumpY * 0.7 +
+                    computeTrickComCompensationY(activeTrickPose) * 0.5,
+                  rig.root.position.z,
+                  sparkCount,
+                  [0x38bdf8, 0xfacc15, 0xe879f9],
+                );
+              }
+            } else {
+              if (tp >= 1 && activeTrick.combo >= 2) {
+                spawnInteractionBurst(
+                  rig.root.position.x,
+                  rig.root.position.y + 0.14,
+                  rig.root.position.z,
+                  Math.min(14, 6 + activeTrick.combo * 2),
+                  [0x38bdf8, 0xfacc15, 0x4ade80],
+                );
+              }
+              activeTricksRef.current.delete(avatar.id);
+            }
+          }
+
+          rig.root.visible = !(isSelf && viewpoint.isInsideHead);
+
+          if (isSelf) {
+            const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
+            if (isStunned) {
+              selfRingMat.color.setHex(0xfacc15);
+            } else if (heldSprayColor) {
+              selfRingMat.color.set(heldSprayColor);
+            } else {
+              selfRingMat.color.setHex(PLAYER_SELF_RING_COLOR);
+            }
+          }
+
+          if (vehicleKind) {
+            const comCompY = activeTrickPose ? computeTrickComCompensationY(activeTrickPose) : 0;
+            rig.bodyPivot.position.y += vehicleLift + (activeTrickPose?.jumpY ?? 0) + comCompY;
+            if (!activeTrickPose && rampSlopePitch !== 0) {
+              rig.bodyPivot.rotation.x += rampSlopePitch;
+            }
+            rig.vehicles.root.position.set(0, -vehicleLift, 0);
+            rig.vehicles.skateboardBoardPivot.position.set(
+              activeTrickPose?.boardOffsetX ?? 0,
+              0.094 + (activeTrickPose?.boardOffsetY ?? 0),
+              0.04,
+            );
+            rig.vehicles.skateboardBoardPivot.rotation.set(
+              activeTrickPose?.boardRotX ?? 0,
+              activeTrickPose?.boardRotY ?? 0,
+              activeTrickPose?.boardRotZ ?? 0,
+            );
+            rig.vehicles.scooterDeckPivot.rotation.set(0, activeTrickPose?.scooterDeckRotY ?? 0, 0);
+            rig.vehicles.scooterBarPivot.rotation.set(0, activeTrickPose?.scooterBarRotY ?? 0, 0);
+            rig.vehicles.scooterRoot.rotation.set(
+              activeTrickPose?.scooterWholeRotX ?? 0,
+              0,
+              activeTrickPose?.scooterWholeRotZ ?? 0,
+            );
+            const wheelSpin = speedDist * 14;
+            if (wheelSpin > 0.001) {
+              const wheelList =
+                vehicleKind === "skateboard"
+                  ? rig.vehicles.skateboardWheels
+                  : vehicleKind === "scooter"
+                    ? rig.vehicles.scooterWheels
+                    : rig.vehicles.skateWheels;
+              for (let wi = 0; wi < wheelList.length; wi += 1) {
+                wheelList[wi]!.rotation.x += wheelSpin;
+              }
+            }
+            if (vehicleKind === "skateboard" && !activeTrickPose) {
+              targetLeftLegX = -0.16;
+              targetRightLegX = 0.16;
+              targetLeftKneeX = 0.18;
+              targetRightKneeX = 0.18;
+              if (!carryingSomething && !isDrinking && !inhaling) {
+                targetLeftArmZ = -0.32;
+                targetRightArmZ = 0.32;
+              }
+            } else if (vehicleKind === "scooter" && !activeTrickPose) {
+              targetLeftLegX = -0.1;
+              targetRightLegX = 0.1;
+              targetLeftKneeX = 0.1;
+              targetRightKneeX = 0.1;
+              if (!carryingSomething && !isDrinking && !inhaling) {
+                targetLeftArmX = -0.82;
+                targetRightArmX = -0.82;
+                targetLeftElbowX = -0.22;
+                targetRightElbowX = -0.22;
               }
             }
           }
-        } else {
-          isDrinking = Boolean(heldDrink && avatar.drinking);
-        }
 
-        let targetLeftArmX = 0;
-        let targetLeftArmY = 0;
-        let targetLeftArmZ = 0;
-        let targetLeftElbowX = 0;
-        let targetLeftElbowZ = 0;
-        let targetRightArmX = 0;
-        let targetRightArmY = 0;
-        let targetRightArmZ = 0;
-        let targetRightElbowX = 0;
-        let targetRightElbowZ = 0;
-        let targetLeftLegX = 0;
-        let targetRightLegX = 0;
-        let targetLeftKneeX = 0;
-        let targetRightKneeX = 0;
-
-        if (seatItem && !attentiveStand) {
-          rig.bodyPivot.position.y = seatOffset;
-          targetLeftLegX = -1.44;
-          targetRightLegX = -1.44;
-          targetLeftKneeX = 1.44;
-          targetRightKneeX = 1.44;
-          if (shouting && !inhaling) {
-            targetLeftArmX = -1.25 + Math.sin(t * 16) * 0.35;
-            targetRightArmX = -1.25 - Math.sin(t * 16) * 0.35;
-            targetLeftElbowX = -0.55;
-            targetRightElbowX = -0.55;
-          } else {
-            targetLeftArmX = -0.22;
-            targetRightArmX = -0.22;
-            targetLeftElbowX = -0.68;
-            targetRightElbowX = -0.68;
-          }
-        } else if (moving) {
-          ({ arm: targetLeftArmX, elbow: targetLeftElbowX } = planArmSwing(rig.leftLead, rig.running));
-          ({ arm: targetRightArmX, elbow: targetRightElbowX } = planArmSwing(-rig.leftLead, rig.running));
-          rig.bodyPivot.position.y = 0;
-        } else if (shouting && !inhaling) {
-          targetLeftArmX = -1.35 + Math.sin(t * 17) * 0.38;
-          targetRightArmX = -1.35 - Math.sin(t * 17) * 0.38;
-          targetLeftElbowX = -0.62;
-          targetRightElbowX = -0.62;
-          rig.bodyPivot.position.y = Math.abs(Math.sin(t * 12)) * 0.05;
-        } else {
-          targetLeftElbowX = -0.14;
-          targetRightElbowX = -0.14;
-          rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
-        }
-
-        if (inhaling) {
-          const charge = isSelf
-            ? Math.min(1, (now - smokingLocalRef.current.startedAt) / 2000)
-            : 0.7;
-          targetRightArmX = -1.1;
-          targetRightArmY = 0.1;
-          targetRightArmZ = -0.2;
-          targetRightElbowX = -2.05;
-          targetRightElbowZ = -0.6;
-          rig.bodyPivot.rotation.x = -0.03 - charge * 0.035;
-          rig.headPivot.rotation.x = -0.06 - charge * 0.08;
-          rig.emberMat.emissiveIntensity = 1.2 + charge * 1.6 + Math.sin(t * 22) * 0.2;
-          rig.cigLightIntensity = 0.14 + charge * 0.28 + Math.sin(t * 22) * 0.04;
-          const fwdX = Math.sin(rig.currentYaw);
-          const fwdZ = Math.cos(rig.currentYaw);
-          pushLightCandidate(
-            rig.root.position.x + fwdX * 0.2,
-            1.42 + seatOffset,
-            rig.root.position.z + fwdZ * 0.2,
-            0xff6b2b,
-            1.35,
-            2.0,
-            rig.cigLightIntensity,
-            camX,
-            camZ,
-          );
-          if (Math.random() < 0.24 && particlePool.totalActive < 180) {
-            const rightX = Math.cos(rig.currentYaw);
-            const rightZ = -Math.sin(rig.currentYaw);
-            const baseScale = 0.13 + Math.random() * 0.06;
-            particlePool.spawn({
-              kind: "smoke",
-              x: rig.root.position.x + fwdX * 0.2 + rightX * 0.05 + (Math.random() - 0.5) * 0.02,
-              y: 1.44 + seatOffset + (Math.random() - 0.5) * 0.02,
-              z: rig.root.position.z + fwdZ * 0.2 + rightZ * 0.05 + (Math.random() - 0.5) * 0.02,
-              vx: fwdX * 0.08 + (Math.random() - 0.5) * 0.08,
-              vy: 0.42 + Math.random() * 0.2,
-              vz: fwdZ * 0.08 + (Math.random() - 0.5) * 0.08,
-              colorHex: 0xe2e8f0,
-              opacity: 0.16,
-              baseScale,
-              grow: 1.25,
-              spin: (Math.random() - 0.5) * 0.8,
-              windCurl: Math.random() * Math.PI * 2,
-              maxAge: 0.85 + Math.random() * 0.25,
-            });
-          }
-        } else {
-          rig.cigLightIntensity = 0;
-          rig.bodyPivot.rotation.x = 0;
-        }
-
-        if (heldDrink) {
-          rig.drinkGroup.visible = true;
-          rig.drinkBodyMat.color.set(heldDrink.color);
-          rig.drinkBodyMat.metalness = heldDrink.kind === "soda" ? 0.65 : 0.12;
-          rig.drinkBodyMat.roughness = heldDrink.kind === "soda" ? 0.22 : 0.48;
-          rig.drinkRim.visible = heldDrink.kind === "soda";
-        } else {
-          rig.drinkGroup.visible = false;
-        }
-        if (isDrinking && heldDrink && (!rig.wasDrinking || now - rig.lastSipSoundAt > 680)) {
-          rig.lastSipSoundAt = now;
-          soundEngine.playDrinkSip(heldDrink.kind);
-          const fwdX = Math.sin(rig.currentYaw);
-          const fwdZ = Math.cos(rig.currentYaw);
-          const sipX = rig.root.position.x + fwdX * 0.16;
-          const sipZ = rig.root.position.z + fwdZ * 0.16;
-          const isCoffee = heldDrink.kind === "coffee";
-          const sipColors = isCoffee
-            ? [0xf8fafc, 0xd6d3d1]
-            : [0xe0f2fe, 0xfef08a, 0x38bdf8];
-          const sipCount = isCoffee ? 4 : 6;
-          for (let si = 0; si < sipCount; si += 1) {
-            if (particlePool.totalActive >= 220) break;
-            const opacity = isCoffee ? 0.22 : 0.62;
-            const baseScale = isCoffee ? 0.08 + Math.random() * 0.04 : 0.07 + Math.random() * 0.03;
-            particlePool.spawn({
-              kind: isCoffee ? "smoke" : "spark",
-              x: sipX + (Math.random() - 0.5) * 0.07,
-              y: 1.44 + seatOffset + (Math.random() - 0.5) * 0.04,
-              z: sipZ + (Math.random() - 0.5) * 0.07,
-              vx: fwdX * 0.1 + (Math.random() - 0.5) * 0.22,
-              vy: isCoffee ? 0.36 + Math.random() * 0.18 : 0.42 + Math.random() * 0.3,
-              vz: fwdZ * 0.1 + (Math.random() - 0.5) * 0.22,
-              colorHex: sipColors[si % sipColors.length]!,
-              opacity,
-              baseScale,
-              grow: isCoffee ? 1.05 : -0.35,
-              spin: isCoffee ? 0.4 : 4.2,
-              windCurl: isCoffee ? Math.random() * Math.PI * 2 : undefined,
-              maxAge: isCoffee ? 0.8 + Math.random() * 0.24 : 0.4 + Math.random() * 0.16,
-            });
-          }
-        }
-        rig.wasDrinking = isDrinking;
-        if (isDrinking) {
-          targetLeftArmX = -1.1;
-          targetLeftArmY = 0.05;
-          targetLeftArmZ = 0.2;
-          targetLeftElbowX = -2.0;
-          targetLeftElbowZ = 0.55;
-          rig.drinkGroup.rotation.set(2.15, 0, -0.25);
-          if (!inhaling) {
-            rig.headPivot.rotation.x = -0.14;
-          }
-        } else if (heldDrink && !shouting) {
-          targetLeftArmX = -0.25;
-          targetLeftArmY = 0;
-          targetLeftArmZ = 0.05;
-          targetLeftElbowX = -1.15;
-          targetLeftElbowZ = 0;
-          rig.drinkGroup.rotation.set(Math.PI / 2, 0, 0);
-        } else {
-          rig.drinkGroup.rotation.set(Math.PI / 2, 0, 0);
-        }
-
-        const carriedKind = avatar.carriedFurnitureKind ?? null;
-        const carriedAgentZoneId = avatar.carriedAgentZoneId ?? null;
-        if (rig.carriedKind !== carriedKind || rig.carriedAgentZoneId !== carriedAgentZoneId) {
-          while (rig.carryMount.children.length > 0) {
-            const oldChild = rig.carryMount.children[0]!;
-            rig.carryMount.remove(oldChild);
-            disposeObjectSafe(oldChild);
-          }
-          rig.carriedKind = carriedKind;
-          rig.carriedAgentZoneId = carriedAgentZoneId;
-          if (carriedKind) {
-            const carriedMesh = createFurnitureMesh(carriedKind, false);
-            carriedMesh.scale.setScalar(0.68);
-            carriedMesh.position.set(0, 0, 0);
-            carriedMesh.updateMatrixWorld(true);
-            rig.carryMount.add(carriedMesh);
-          } else if (carriedAgentZoneId && carriedAgentZoneId !== JANITOR_ID) {
-            const carriedZone = layout.zones.find((z) => z.id === carriedAgentZoneId) ?? null;
-            const brand = detectAgentBrand(
-              carriedZone?.provider ?? null,
-              carriedZone?.subtitle ?? null,
-            );
-            const agentMesh = createDepartingAgentMesh(brand, carriedZone?.kind !== "cubicle");
-            agentMesh.scale.setScalar(0.84);
-            agentMesh.position.set(0, -0.05, 0);
-            agentMesh.rotation.z = 0.28;
-            agentMesh.updateMatrixWorld(true);
-            rig.carryMount.add(agentMesh);
-          }
-        }
-        const carryingSomething = carriedKind !== null || carriedAgentZoneId !== null;
-        rig.carryMount.visible = carryingSomething;
-
-        const heldSprayColor = avatar.heldSprayColor ?? null;
-        if (heldSprayColor && !carryingSomething) {
-          rig.sprayCanGroup.visible = true;
-          rig.sprayCanBodyMat.color.set(heldSprayColor);
-        } else {
-          rig.sprayCanGroup.visible = false;
-        }
-
-        const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !heldSprayColor && !seatItem;
-        const isScrubbingMop =
-          holdingMop &&
-          ((isSelf && activeMopScrubRef.current.active) || now < rig.mopScrubUntil);
-        rig.mop.root.visible = holdingMop;
-
-        const vehicleKind: VehicleKind | null = seatItem ? null : (avatar.vehicle ?? null);
-        if (rig.vehicleKind !== vehicleKind) {
-          rig.vehicleKind = vehicleKind;
-          rig.vehicles.setVehicle(vehicleKind);
-        }
-        const vehicleLift = vehicleKind ? VEHICLE_RIDE_LIFT[vehicleKind] : 0;
-        let activeTrickPose: ReturnType<typeof computeVehicleTrickPose> | null = null;
-        const activeTrick = activeTricksRef.current.get(avatar.id);
-        if (activeTrick) {
-          activeTrick.age += dt;
-          const tp = Math.min(1, activeTrick.age / activeTrick.durationSec);
-          if (vehicleKind === activeTrick.vehicle && tp < 1) {
-            activeTrickPose = computeVehicleTrickPose(vehicleKind, activeTrick.trick, tp);
-            if (activeTrick.combo >= 2 && activeTrick.age - activeTrick.lastSparkAt > 0.055) {
-              activeTrick.lastSparkAt = activeTrick.age;
-              const sparkCount = Math.min(5, activeTrick.combo);
-              spawnInteractionBurst(
-                rig.root.position.x,
-                rig.root.position.y +
-                  0.25 +
-                  activeTrickPose.jumpY * 0.7 +
-                  computeTrickComCompensationY(activeTrickPose) * 0.5,
-                rig.root.position.z,
-                sparkCount,
-                [0x38bdf8, 0xfacc15, 0xe879f9],
-              );
+          let targetLeftLegZ = 0;
+          let targetRightLegZ = 0;
+          if (activeTrickPose) {
+            rig.bodyPivot.rotation.x += activeTrickPose.bodyPitch;
+            rig.bodyPivot.rotation.z += activeTrickPose.bodyRoll;
+            rig.bodyPivot.rotation.y += activeTrickPose.bodyYaw;
+            targetLeftLegX = activeTrickPose.leftLegX;
+            targetRightLegX = activeTrickPose.rightLegX;
+            targetLeftLegZ = activeTrickPose.leftLegZ;
+            targetRightLegZ = activeTrickPose.rightLegZ;
+            targetLeftKneeX = activeTrickPose.leftKneeX;
+            targetRightKneeX = activeTrickPose.rightKneeX;
+            targetLeftArmX = activeTrickPose.leftArmX;
+            targetRightArmX = activeTrickPose.rightArmX;
+            targetLeftArmZ = activeTrickPose.leftArmZ;
+            targetRightArmZ = activeTrickPose.rightArmZ;
+            if (activeTrickPose.leftElbowX !== undefined) {
+              targetLeftElbowX = activeTrickPose.leftElbowX;
             }
-          } else {
-            if (tp >= 1 && activeTrick.combo >= 2) {
-              spawnInteractionBurst(
-                rig.root.position.x,
-                rig.root.position.y + 0.14,
-                rig.root.position.z,
-                Math.min(14, 6 + activeTrick.combo * 2),
-                [0x38bdf8, 0xfacc15, 0x4ade80],
-              );
+            if (activeTrickPose.rightElbowX !== undefined) {
+              targetRightElbowX = activeTrickPose.rightElbowX;
             }
-            activeTricksRef.current.delete(avatar.id);
           }
-        }
 
-        rig.root.visible = !(isSelf && viewpoint.isInsideHead);
+          if (carryingSomething) {
+            targetLeftArmX = -2.65;
+            targetRightArmX = -2.65;
+            targetLeftElbowX = -0.35;
+            targetRightElbowX = -0.35;
+            targetLeftArmZ = 0.14;
+            targetRightArmZ = -0.14;
+          } else if (holdingMop && !inhaling && !activeTrickPose) {
+            let reachT = 0;
+            if (isScrubbingMop) {
+              const targetWX =
+                isSelf && activeMopScrubRef.current.active
+                  ? activeMopScrubRef.current.worldX
+                  : rig.mopTargetWorldX;
+              const targetWZ =
+                isSelf && activeMopScrubRef.current.active
+                  ? activeMopScrubRef.current.worldZ
+                  : rig.mopTargetWorldZ;
+              if (targetWX !== null && targetWZ !== null) {
+                const distW = Math.hypot(
+                  targetWX - rig.root.position.x,
+                  targetWZ - rig.root.position.z,
+                );
+                reachT = Math.max(0, Math.min(1, (distW - 0.55) / 0.8));
+              }
+            }
+            const sweep = isScrubbingMop
+              ? Math.sin(t * 14)
+              : moving
+                ? Math.sin(t * 7.5) * 0.25
+                : Math.sin(t * 2.1) * 0.05;
+            targetRightArmX = -1.02 - reachT * 0.16 + sweep * 0.14;
+            targetRightArmY = -0.18 + sweep * 0.26;
+            targetRightArmZ = 0.28 - reachT * 0.12;
+            targetRightElbowX = -0.82 + reachT * 0.64;
+            targetLeftArmX = -0.58 - reachT * 0.34 - sweep * 0.18;
+            targetLeftArmY = 0.28 + sweep * 0.28;
+            targetLeftArmZ = -0.22 + reachT * 0.08;
+            targetLeftElbowX = -0.42 + reachT * 0.27;
+          } else if (heldSprayColor && !inhaling && !activeTrickPose) {
+            targetRightArmX = -1.05;
+            targetRightElbowX = -0.45;
+          }
 
-        if (isSelf) {
-          const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
+          layDown(rig.bodyPivot, rig.fallen);
+          rig.stunStarsGroup.visible = isStunned;
           if (isStunned) {
-            selfRingMat.color.setHex(0xfacc15);
-          } else if (heldSprayColor) {
-            selfRingMat.color.set(heldSprayColor);
+            rig.stunStarsGroup.rotation.y = t * 5.6;
+            rig.headPivot.getWorldPosition(rig.stunStarsGroup.position);
+            rig.root.worldToLocal(rig.stunStarsGroup.position);
+            rig.stunStarsGroup.position.y += 0.42;
+            rig.headPivot.rotation.z = Math.sin(t * 5) * 0.12;
+            targetLeftArmX = 0.06;
+            targetLeftArmZ = -1.25;
+            targetRightArmX = 0.06;
+            targetRightArmZ = 1.6;
+            targetLeftLegX = -0.35;
+            targetRightLegX = 0.02;
+          } else if (!activeTrickPose) {
+            rig.headPivot.rotation.z *= 0.82;
+            rig.bodyPivot.rotation.z *= 0.82;
+          }
+
+          if (rig.leftLeg) rig.leftLeg.scale.y = 1;
+          if (rig.rightLeg) rig.rightLeg.scale.y = 1;
+          if (rig.leftArm) rig.leftArm.scale.y = 1;
+          if (rig.rightArm) rig.rightArm.scale.y = 1;
+
+          lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
+          lerpJoint(rig.leftElbow, targetLeftElbowX, 0, targetLeftElbowZ);
+          lerpJoint(rig.rightArm, targetRightArmX, targetRightArmY, targetRightArmZ);
+          lerpJoint(rig.rightElbow, targetRightElbowX, 0, targetRightElbowZ);
+          if (rig.gait && usesLegs) {
+            const isAirborne = isSelf
+              ? skateparkAirRef.current.airY > skateparkAirRef.current.prevSurfaceY + 0.02
+              : (avatar.elev ?? 0) > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
+            const gaitFrame = rig.gait.step(dt, !isAirborne);
+            rig.leftLead = gaitFrame.leftLead;
+            rig.running = gaitFrame.running;
+            if (isSelf && gaitFrame.landed && moving) {
+              const hall = layout.hallwayRect;
+              const isInHall =
+                rigLayoutX >= hall.x && rigLayoutX <= hall.x + hall.w && rigLayoutY >= hall.y && rigLayoutY <= hall.y + hall.h;
+              soundEngine.playFootstep(isInHall ? "stone" : "wood");
+            }
           } else {
-            selfRingMat.color.setHex(PLAYER_SELF_RING_COLOR);
+            lerpJoint(rig.leftLeg, targetLeftLegX, 0, targetLeftLegZ);
+            lerpJoint(rig.rightLeg, targetRightLegX, 0, targetRightLegZ);
+            lerpJoint(rig.leftKnee, targetLeftKneeX, 0, 0);
+            lerpJoint(rig.rightKnee, targetRightKneeX, 0, 0);
           }
-        }
 
-        if (vehicleKind) {
-          const comCompY = activeTrickPose ? computeTrickComCompensationY(activeTrickPose) : 0;
-          rig.bodyPivot.position.y += vehicleLift + (activeTrickPose?.jumpY ?? 0) + comCompY;
-          if (!activeTrickPose && rampSlopePitch !== 0) {
-            rig.bodyPivot.rotation.x += rampSlopePitch;
+          const voiceActive = isSelf
+            ? Boolean(avatar.holdingPtt || isSelfTalking)
+            : Boolean(avatar.holdingPtt);
+          if (voiceActive) {
+            rig.pttRing.visible = true;
+            rig.pttRing.scale.setScalar(1 + Math.sin(t * 10) * 0.16);
+          } else {
+            rig.pttRing.visible = false;
           }
-          rig.vehicles.root.position.set(0, -vehicleLift, 0);
-          rig.vehicles.skateboardBoardPivot.position.set(
-            activeTrickPose?.boardOffsetX ?? 0,
-            0.094 + (activeTrickPose?.boardOffsetY ?? 0),
-            0.04,
-          );
-          rig.vehicles.skateboardBoardPivot.rotation.set(
-            activeTrickPose?.boardRotX ?? 0,
-            activeTrickPose?.boardRotY ?? 0,
-            activeTrickPose?.boardRotZ ?? 0,
-          );
-          rig.vehicles.scooterDeckPivot.rotation.set(0, activeTrickPose?.scooterDeckRotY ?? 0, 0);
-          rig.vehicles.scooterBarPivot.rotation.set(0, activeTrickPose?.scooterBarRotY ?? 0, 0);
-          rig.vehicles.scooterRoot.rotation.set(
-            activeTrickPose?.scooterWholeRotX ?? 0,
-            0,
-            activeTrickPose?.scooterWholeRotZ ?? 0,
-          );
-          const wheelSpin = speedDist * 14;
-          if (wheelSpin > 0.001) {
-            const wheelList =
-              vehicleKind === "skateboard"
-                ? rig.vehicles.skateboardWheels
-                : vehicleKind === "scooter"
-                  ? rig.vehicles.scooterWheels
-                  : rig.vehicles.skateWheels;
-            for (let wi = 0; wi < wheelList.length; wi += 1) {
-              wheelList[wi]!.rotation.x += wheelSpin;
-            }
-          }
-          if (vehicleKind === "skateboard" && !activeTrickPose) {
-            targetLeftLegX = -0.16;
-            targetRightLegX = 0.16;
-            targetLeftKneeX = 0.18;
-            targetRightKneeX = 0.18;
-            if (!carryingSomething && !isDrinking && !inhaling) {
-              targetLeftArmZ = -0.32;
-              targetRightArmZ = 0.32;
-            }
-          } else if (vehicleKind === "scooter" && !activeTrickPose) {
-            targetLeftLegX = -0.1;
-            targetRightLegX = 0.1;
-            targetLeftKneeX = 0.1;
-            targetRightKneeX = 0.1;
-            if (!carryingSomething && !isDrinking && !inhaling) {
-              targetLeftArmX = -0.82;
-              targetRightArmX = -0.82;
-              targetLeftElbowX = -0.22;
-              targetRightElbowX = -0.22;
-            }
-          }
-        }
-
-        let targetLeftLegZ = 0;
-        let targetRightLegZ = 0;
-        if (activeTrickPose) {
-          rig.bodyPivot.rotation.x += activeTrickPose.bodyPitch;
-          rig.bodyPivot.rotation.z += activeTrickPose.bodyRoll;
-          rig.bodyPivot.rotation.y += activeTrickPose.bodyYaw;
-          targetLeftLegX = activeTrickPose.leftLegX;
-          targetRightLegX = activeTrickPose.rightLegX;
-          targetLeftLegZ = activeTrickPose.leftLegZ;
-          targetRightLegZ = activeTrickPose.rightLegZ;
-          targetLeftKneeX = activeTrickPose.leftKneeX;
-          targetRightKneeX = activeTrickPose.rightKneeX;
-          targetLeftArmX = activeTrickPose.leftArmX;
-          targetRightArmX = activeTrickPose.rightArmX;
-          targetLeftArmZ = activeTrickPose.leftArmZ;
-          targetRightArmZ = activeTrickPose.rightArmZ;
-          if (activeTrickPose.leftElbowX !== undefined) {
-            targetLeftElbowX = activeTrickPose.leftElbowX;
-          }
-          if (activeTrickPose.rightElbowX !== undefined) {
-            targetRightElbowX = activeTrickPose.rightElbowX;
-          }
-        }
-
-        if (carryingSomething) {
-          targetLeftArmX = -2.65;
-          targetRightArmX = -2.65;
-          targetLeftElbowX = -0.35;
-          targetRightElbowX = -0.35;
-          targetLeftArmZ = 0.14;
-          targetRightArmZ = -0.14;
-        } else if (holdingMop && !inhaling && !activeTrickPose) {
-          let reachT = 0;
-          if (isScrubbingMop) {
-            const targetWX =
-              isSelf && activeMopScrubRef.current.active
-                ? activeMopScrubRef.current.worldX
-                : rig.mopTargetWorldX;
-            const targetWZ =
-              isSelf && activeMopScrubRef.current.active
-                ? activeMopScrubRef.current.worldZ
-                : rig.mopTargetWorldZ;
-            if (targetWX !== null && targetWZ !== null) {
-              const distW = Math.hypot(
-                targetWX - rig.root.position.x,
-                targetWZ - rig.root.position.z,
+          if (cameraView.seesActor(rig.root)) renderGraph.pose(rig.root);
+          if (holdingMop) {
+            rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
+            rig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
+            rig.bodyPivot.worldToLocal(SCRATCH_MOP_RIGHT);
+            rig.bodyPivot.worldToLocal(SCRATCH_MOP_LEFT);
+            let floorTarget: THREE.Vector3 | null = null;
+            if (isSelf && activeMopScrubRef.current.active) {
+              SCRATCH_MOP_TARGET.set(
+                activeMopScrubRef.current.worldX,
+                rig.root.position.y,
+                activeMopScrubRef.current.worldZ,
               );
-              reachT = Math.max(0, Math.min(1, (distW - 0.55) / 0.8));
+              rig.bodyPivot.worldToLocal(SCRATCH_MOP_TARGET);
+              floorTarget = SCRATCH_MOP_TARGET;
+            } else if (
+              now < rig.mopScrubUntil &&
+              rig.mopTargetWorldX !== null &&
+              rig.mopTargetWorldZ !== null
+            ) {
+              SCRATCH_MOP_TARGET.set(rig.mopTargetWorldX, rig.root.position.y, rig.mopTargetWorldZ);
+              rig.bodyPivot.worldToLocal(SCRATCH_MOP_TARGET);
+              floorTarget = SCRATCH_MOP_TARGET;
             }
-          }
-          const sweep = isScrubbingMop
-            ? Math.sin(t * 14)
-            : moving
-              ? Math.sin(t * 7.5) * 0.25
-              : Math.sin(t * 2.1) * 0.05;
-          targetRightArmX = -1.02 - reachT * 0.16 + sweep * 0.14;
-          targetRightArmY = -0.18 + sweep * 0.26;
-          targetRightArmZ = 0.28 - reachT * 0.12;
-          targetRightElbowX = -0.82 + reachT * 0.64;
-          targetLeftArmX = -0.58 - reachT * 0.34 - sweep * 0.18;
-          targetLeftArmY = 0.28 + sweep * 0.28;
-          targetLeftArmZ = -0.22 + reachT * 0.08;
-          targetLeftElbowX = -0.42 + reachT * 0.27;
-        } else if (heldSprayColor && !inhaling && !activeTrickPose) {
-          targetRightArmX = -1.05;
-          targetRightElbowX = -0.45;
-        }
-
-        layDown(rig.bodyPivot, rig.fallen);
-        rig.stunStarsGroup.visible = isStunned;
-        if (isStunned) {
-          rig.stunStarsGroup.rotation.y = t * 5.6;
-          rig.headPivot.getWorldPosition(rig.stunStarsGroup.position);
-          rig.root.worldToLocal(rig.stunStarsGroup.position);
-          rig.stunStarsGroup.position.y += 0.42;
-          rig.headPivot.rotation.z = Math.sin(t * 5) * 0.12;
-          targetLeftArmX = 0.06;
-          targetLeftArmZ = -1.25;
-          targetRightArmX = 0.06;
-          targetRightArmZ = 1.6;
-          targetLeftLegX = -0.35;
-          targetRightLegX = 0.02;
-        } else if (!activeTrickPose) {
-          rig.headPivot.rotation.z *= 0.82;
-          rig.bodyPivot.rotation.z *= 0.82;
-        }
-
-        if (rig.leftLeg) rig.leftLeg.scale.y = 1;
-        if (rig.rightLeg) rig.rightLeg.scale.y = 1;
-        if (rig.leftArm) rig.leftArm.scale.y = 1;
-        if (rig.rightArm) rig.rightArm.scale.y = 1;
-
-        lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
-        lerpJoint(rig.leftElbow, targetLeftElbowX, 0, targetLeftElbowZ);
-        lerpJoint(rig.rightArm, targetRightArmX, targetRightArmY, targetRightArmZ);
-        lerpJoint(rig.rightElbow, targetRightElbowX, 0, targetRightElbowZ);
-        if (rig.gait && usesLegs) {
-          const isAirborne = isSelf
-            ? skateparkAirRef.current.airY > skateparkAirRef.current.prevSurfaceY + 0.02
-            : (avatar.elev ?? 0) > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
-          const gaitFrame = rig.gait.step(dt, !isAirborne);
-          rig.leftLead = gaitFrame.leftLead;
-          rig.running = gaitFrame.running;
-          if (isSelf && gaitFrame.landed && moving) {
-            const hall = layout.hallwayRect;
-            const isInHall =
-              rigLayoutX >= hall.x && rigLayoutX <= hall.x + hall.w && rigLayoutY >= hall.y && rigLayoutY <= hall.y + hall.h;
-            soundEngine.playFootstep(isInHall ? "stone" : "wood");
-          }
-        } else {
-          lerpJoint(rig.leftLeg, targetLeftLegX, 0, targetLeftLegZ);
-          lerpJoint(rig.rightLeg, targetRightLegX, 0, targetRightLegZ);
-          lerpJoint(rig.leftKnee, targetLeftKneeX, 0, 0);
-          lerpJoint(rig.rightKnee, targetRightKneeX, 0, 0);
-        }
-
-        const voiceActive = isSelf
-          ? Boolean(avatar.holdingPtt || isSelfTalking)
-          : Boolean(avatar.holdingPtt);
-        if (voiceActive) {
-          rig.pttRing.visible = true;
-          rig.pttRing.scale.setScalar(1 + Math.sin(t * 10) * 0.16);
-        } else {
-          rig.pttRing.visible = false;
-        }
-        if (cameraView.seesActor(rig.root)) renderGraph.pose(rig.root);
-        if (holdingMop) {
-          rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
-          rig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
-          rig.bodyPivot.worldToLocal(SCRATCH_MOP_RIGHT);
-          rig.bodyPivot.worldToLocal(SCRATCH_MOP_LEFT);
-          let floorTarget: THREE.Vector3 | null = null;
-          if (isSelf && activeMopScrubRef.current.active) {
-            SCRATCH_MOP_TARGET.set(
-              activeMopScrubRef.current.worldX,
-              rig.root.position.y,
-              activeMopScrubRef.current.worldZ,
+            rig.mop.updateFromHands(
+              SCRATCH_MOP_RIGHT,
+              SCRATCH_MOP_LEFT,
+              floorTarget,
+              !floorTarget && moving,
             );
-            rig.bodyPivot.worldToLocal(SCRATCH_MOP_TARGET);
-            floorTarget = SCRATCH_MOP_TARGET;
-          } else if (
-            now < rig.mopScrubUntil &&
-            rig.mopTargetWorldX !== null &&
-            rig.mopTargetWorldZ !== null
-          ) {
-            SCRATCH_MOP_TARGET.set(rig.mopTargetWorldX, rig.root.position.y, rig.mopTargetWorldZ);
-            rig.bodyPivot.worldToLocal(SCRATCH_MOP_TARGET);
-            floorTarget = SCRATCH_MOP_TARGET;
+            rig.mop.root.updateMatrixWorld(true);
           }
-          rig.mop.updateFromHands(
-            SCRATCH_MOP_RIGHT,
-            SCRATCH_MOP_LEFT,
-            floorTarget,
-            !floorTarget && moving,
-          );
-          rig.mop.root.updateMatrixWorld(true);
-        }
-        let yawDelta = Math.abs(rig.currentYaw - prevYaw);
-        if (yawDelta > Math.PI) yawDelta = Math.PI * 2 - yawDelta;
-        if (
-          isInShadowBounds(rig.root.position.x, rig.root.position.z) &&
-          (speedDist > 0.0008 ||
-            moving ||
-            shouting ||
-            Boolean(activeTrickPose) ||
-            yawDelta > 0.012 ||
-            Math.abs(rig.bodyPivot.position.y - prevBodyY) > 0.012)
-        ) {
-          shadowCasterMoved = true;
-        }
+          let yawDelta = Math.abs(rig.currentYaw - prevYaw);
+          if (yawDelta > Math.PI) yawDelta = Math.PI * 2 - yawDelta;
+          if (
+            isInShadowBounds(rig.root.position.x, rig.root.position.z) &&
+            (speedDist > 0.0008 ||
+              moving ||
+              shouting ||
+              Boolean(activeTrickPose) ||
+              yawDelta > 0.012 ||
+              Math.abs(rig.bodyPivot.position.y - prevBodyY) > 0.012)
+          ) {
+            shadowCasterMoved = true;
+          }
 
-        const labelEl = playerLabelElsRef.current.get(avatar.id);
-        if (labelEl) {
-          labelEl.style.visibility = "";
-          const labelY = 2.02 + seatOffset + vehicleLift + (activeTrickPose?.jumpY ?? 0);
-          projectAltLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
+          const labelEl = playerLabelElsRef.current.get(avatar.id);
+          if (labelEl) {
+            labelEl.style.visibility = "";
+            const labelY = 2.02 + seatOffset + vehicleLift + (activeTrickPose?.jumpY ?? 0);
+            projectAltLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
+          }
         }
-      }
+      };
+      stepAvatars();
 
       const throwsList = activeThrowsRef.current;
       let throwWrite = 0;
@@ -6870,283 +6876,285 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       arrList.length = arrWrite;
 
       const doorWorld = worldRef.current;
-      if (doorWorld && doorWorld.animatedDoors.length > 0) {
-        const doorActors: DoorActorProximity[] = [];
-        for (let i = 0; i < departingAgentsRef.current.length; i += 1) {
-          const ag = departingAgentsRef.current[i]!;
-          if (ag.boarding.phase !== "walking") continue;
-          doorActors.push({
-            x: ag.mesh.position.x,
-            z: ag.mesh.position.z,
-            vx: Math.sin(ag.yaw),
-            vz: Math.cos(ag.yaw),
-          });
-        }
-        for (let i = 0; i < arrList.length; i += 1) {
-          const ag = arrList[i]!;
-          if (ag.boarding.phase !== "walking") continue;
-          doorActors.push({
-            x: ag.mesh.position.x,
-            z: ag.mesh.position.z,
-            vx: Math.sin(ag.yaw),
-            vz: Math.cos(ag.yaw),
-          });
-        }
-        for (const [avatarId, rig] of playerRigsRef.current.entries()) {
-          const isSelfActor = avatarId === selfId && pos !== null;
-          doorActors.push({
-            x: rig.root.position.x,
-            z: rig.root.position.z,
-            vx: isSelfActor ? pos.vx * WORLD_SCALE : rig.targetX - rig.lastX,
-            vz: isSelfActor ? pos.vy * WORLD_SCALE : rig.targetZ - rig.lastZ,
-          });
-        }
-        const jState = propsRef.current.janitorRef?.current ?? null;
-        if (doorWorld.janitorBucketMop) {
-          doorWorld.janitorBucketMop.visible = !jState?.holdingMop && !jState?.droppedMop;
-        }
-        if (jState && shadowTexRef.current) {
-          let jEntry = janitorRigRef.current;
-          if (!jEntry) {
-            const jAvatar: AvatarState = {
-              id: JANITOR_ID,
-              name: "Уборщик",
-              color: "#0284c7",
-              x: jState.x,
-              y: jState.y,
-              elev: 0,
-              facing: "down",
-              activeZoneId: null,
-              typing: false,
-              holdingPtt: false,
-              smoking: false,
-              drinking: false,
-              heldDrink: null,
-              sittingOnId: null,
-              seatSlot: null,
-              seatRotation: null,
-              carriedFurnitureKind: null,
-              carriedAgentZoneId: null,
-              heldSprayColor: null,
-              holdingMop: false,
-              vehicle: null,
-              stunnedUntil: null,
-              voiceSource: "browser",
-              personalT3HostId: null,
-            };
-            const jRig = createPlayerRig(jAvatar, false, shadowTexRef.current);
-            const janitorCap = cloneModel("janitor/janitor_cap");
-            if (janitorCap) {
-              jRig.headPivot.getObjectByName("HairTop")?.removeFromParent();
-              jRig.headPivot.add(janitorCap);
-            }
-            jRig.selfRing.visible = false;
-            jRig.pttRing.visible = false;
-            scene.add(jRig.root);
-            const labelEl = document.createElement("div");
-            labelEl.className = "world-tag world-tag-player";
-            labelLayerRef.current?.appendChild(labelEl);
-            const droppedMop = createDroppedMop();
-            scene.add(droppedMop);
-            jEntry = {
-              rig: jRig,
-              labelEl,
-              body: createJanitorBodyAnimator(jRig),
-              droppedMop,
-              lastZzzAt: 0,
-            };
-            janitorRigRef.current = jEntry;
-          }
-          const jRig = jEntry.rig;
-          const jTargetX = toWorldX(jState.x);
-          const jTargetZ = toWorldZ(jState.y);
-          const jServerNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
-          stepDroppedMop(jEntry.droppedMop, jState, jServerNow);
-          if (!jState.knockout) {
-            const jLerp = Math.min(1, dt * 10);
-            jRig.root.position.x += (jTargetX - jRig.root.position.x) * jLerp;
-            jRig.root.position.z += (jTargetZ - jRig.root.position.z) * jLerp;
-          }
-          const jvx = jRig.root.position.x - jRig.lastX;
-          const jvz = jRig.root.position.z - jRig.lastZ;
-          const jSpeed = Math.hypot(jvx, jvz);
-          jRig.lastX = jRig.root.position.x;
-          jRig.lastZ = jRig.root.position.z;
-          jRig.targetX = jTargetX;
-          jRig.targetZ = jTargetZ;
-
-          const isSleeping = jState.phase === "sleeping";
-          let labelY = isSleeping ? 1.38 : 2.02;
-          const isScrubbing = jState.phase === "scrubbing";
-          const isWalking = !isSleeping && jSpeed > 0.4 * dt;
-
-          if (jState.knockout || isSleeping) jRig.gait?.release();
-          if (jState.knockout) {
-            const carrier = [...propsRef.current.avatarStore.values()].find(
-              (a) => a.carriedAgentZoneId === JANITOR_ID,
-            );
-            const carrierRig = carrier ? playerRigsRef.current.get(carrier.id) : undefined;
-            const bodyFrame = jEntry.body.step({
-              state: jState,
-              serverNow: jServerNow,
-              dt,
-              time: t,
-              carrier: carrierRig
-                ? {
-                    mount: carrierRig.carryMount,
-                    yaw: carrierRig.currentYaw,
-                    speed: jSpeed / Math.max(0.016, dt),
-                  }
-                : null,
+      const stepDoorsAndJanitor = () => {
+        if (doorWorld && doorWorld.animatedDoors.length > 0) {
+          const doorActors: DoorActorProximity[] = [];
+          for (let i = 0; i < departingAgentsRef.current.length; i += 1) {
+            const ag = departingAgentsRef.current[i]!;
+            if (ag.boarding.phase !== "walking") continue;
+            doorActors.push({
+              x: ag.mesh.position.x,
+              z: ag.mesh.position.z,
+              vx: Math.sin(ag.yaw),
+              vz: Math.cos(ag.yaw),
             });
-            jRig.currentYaw = jState.knockout.angle + Math.PI;
-            jRig.mop.root.visible = false;
-            labelY = bodyFrame.labelY;
-            if (bodyFrame.hitFloor) {
-              soundEngine.playBodyFallSound();
-              spawnInteractionBurst(
-                jRig.root.position.x,
-                0.12,
-                jRig.root.position.z,
-                3,
-                [0xd6d3d1, 0xe7e5e4],
-                true,
+          }
+          for (let i = 0; i < arrList.length; i += 1) {
+            const ag = arrList[i]!;
+            if (ag.boarding.phase !== "walking") continue;
+            doorActors.push({
+              x: ag.mesh.position.x,
+              z: ag.mesh.position.z,
+              vx: Math.sin(ag.yaw),
+              vz: Math.cos(ag.yaw),
+            });
+          }
+          for (const [avatarId, rig] of playerRigsRef.current.entries()) {
+            const isSelfActor = avatarId === selfId && pos !== null;
+            doorActors.push({
+              x: rig.root.position.x,
+              z: rig.root.position.z,
+              vx: isSelfActor ? pos.vx * WORLD_SCALE : rig.targetX - rig.lastX,
+              vz: isSelfActor ? pos.vy * WORLD_SCALE : rig.targetZ - rig.lastZ,
+            });
+          }
+          const jState = propsRef.current.janitorRef?.current ?? null;
+          if (doorWorld.janitorBucketMop) {
+            doorWorld.janitorBucketMop.visible = !jState?.holdingMop && !jState?.droppedMop;
+          }
+          if (jState && shadowTexRef.current) {
+            let jEntry = janitorRigRef.current;
+            if (!jEntry) {
+              const jAvatar: AvatarState = {
+                id: JANITOR_ID,
+                name: "Уборщик",
+                color: "#0284c7",
+                x: jState.x,
+                y: jState.y,
+                elev: 0,
+                facing: "down",
+                activeZoneId: null,
+                typing: false,
+                holdingPtt: false,
+                smoking: false,
+                drinking: false,
+                heldDrink: null,
+                sittingOnId: null,
+                seatSlot: null,
+                seatRotation: null,
+                carriedFurnitureKind: null,
+                carriedAgentZoneId: null,
+                heldSprayColor: null,
+                holdingMop: false,
+                vehicle: null,
+                stunnedUntil: null,
+                voiceSource: "browser",
+                personalT3HostId: null,
+              };
+              const jRig = createPlayerRig(jAvatar, false, shadowTexRef.current);
+              const janitorCap = cloneModel("janitor/janitor_cap");
+              if (janitorCap) {
+                jRig.headPivot.getObjectByName("HairTop")?.removeFromParent();
+                jRig.headPivot.add(janitorCap);
+              }
+              jRig.selfRing.visible = false;
+              jRig.pttRing.visible = false;
+              scene.add(jRig.root);
+              const labelEl = document.createElement("div");
+              labelEl.className = "world-tag world-tag-player";
+              labelLayerRef.current?.appendChild(labelEl);
+              const droppedMop = createDroppedMop();
+              scene.add(droppedMop);
+              jEntry = {
+                rig: jRig,
+                labelEl,
+                body: createJanitorBodyAnimator(jRig),
+                droppedMop,
+                lastZzzAt: 0,
+              };
+              janitorRigRef.current = jEntry;
+            }
+            const jRig = jEntry.rig;
+            const jTargetX = toWorldX(jState.x);
+            const jTargetZ = toWorldZ(jState.y);
+            const jServerNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
+            stepDroppedMop(jEntry.droppedMop, jState, jServerNow);
+            if (!jState.knockout) {
+              const jLerp = Math.min(1, dt * 10);
+              jRig.root.position.x += (jTargetX - jRig.root.position.x) * jLerp;
+              jRig.root.position.z += (jTargetZ - jRig.root.position.z) * jLerp;
+            }
+            const jvx = jRig.root.position.x - jRig.lastX;
+            const jvz = jRig.root.position.z - jRig.lastZ;
+            const jSpeed = Math.hypot(jvx, jvz);
+            jRig.lastX = jRig.root.position.x;
+            jRig.lastZ = jRig.root.position.z;
+            jRig.targetX = jTargetX;
+            jRig.targetZ = jTargetZ;
+
+            const isSleeping = jState.phase === "sleeping";
+            let labelY = isSleeping ? 1.38 : 2.02;
+            const isScrubbing = jState.phase === "scrubbing";
+            const isWalking = !isSleeping && jSpeed > 0.4 * dt;
+
+            if (jState.knockout || isSleeping) jRig.gait?.release();
+            if (jState.knockout) {
+              const carrier = [...propsRef.current.avatarStore.values()].find(
+                (a) => a.carriedAgentZoneId === JANITOR_ID,
               );
-            }
-            if (isInShadowBounds(jRig.root.position.x, jRig.root.position.z)) {
-              shadowCasterMoved = true;
-            }
-          } else if (isSleeping) {
-            jRig.root.position.y = 0.69;
-            jRig.currentYaw = Math.PI / 2;
-            jRig.bodyPivot.rotation.set(-Math.PI / 2, 0.085, Math.PI / 2);
-            jRig.bodyPivot.position.set(0.56, Math.sin(t * 1.9) * 0.01, 0.46);
-            jRig.headPivot.rotation.set(0.1, 0, 0);
-            if (jRig.leftLeg) jRig.leftLeg.rotation.set(0, 0, 0.04);
-            if (jRig.rightLeg) jRig.rightLeg.rotation.set(0, 0, -0.04);
-            if (jRig.leftKnee) jRig.leftKnee.rotation.set(0.08, 0, 0);
-            if (jRig.rightKnee) jRig.rightKnee.rotation.set(0.08, 0, 0);
-            if (jRig.leftArm) jRig.leftArm.rotation.set(0.05, 0, 0.2);
-            if (jRig.rightArm) jRig.rightArm.rotation.set(0.05, 0, -0.2);
-            if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.22, 0, 0);
-            if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.22, 0, 0);
-            jRig.mop.root.visible = false;
-            if (now - jEntry.lastZzzAt > 1100) {
-              jEntry.lastZzzAt = now;
-              spawnInteractionBurst(
-                jRig.root.position.x - 0.92,
-                1.08,
-                jRig.root.position.z + 0.46,
-                2,
-                [0xbae6fd, 0xf8fafc],
-                true,
-              );
-            }
-          } else {
-            jRig.root.position.y = 0;
-            jRig.headPivot.rotation.set(0, 0, 0);
-            jRig.currentYaw = turnToward(jRig.currentYaw, jState.angle, dt);
-            jRig.bodyPivot.rotation.set(0, jRig.currentYaw, 0);
-            jRig.bodyPivot.position.set(0, 0, 0);
-            jRig.root.updateMatrixWorld(true);
-            const jGait = jRig.gait?.step(dt, true);
-            const leftLead = jGait?.leftLead ?? 0;
-            jRig.running = jGait?.running ?? 0;
-            const stride = leftLead * -0.6;
-            if (jState.holdingMop) {
-              const activelyScrubbing = isScrubbing && !isWalking;
-              if (activelyScrubbing) {
-                const sweep = Math.sin(t * 15);
-                if (jRig.rightArm) jRig.rightArm.rotation.set(-1.0 + sweep * 0.14, -0.18 + sweep * 0.25, 0.26);
-                if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.8, 0, 0);
-                if (jRig.leftArm) jRig.leftArm.rotation.set(-0.58 - sweep * 0.18, 0.28 + sweep * 0.26, -0.2);
-                if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.42, 0, 0);
-              } else {
-                const bob = stride * 0.12;
-                if (jRig.rightArm) jRig.rightArm.rotation.set(-0.42 + bob, 0, 0.08);
-                if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.65, 0, 0);
-                if (jRig.leftArm) jRig.leftArm.rotation.set(-stride * 0.45, 0, 0);
-                if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.2, 0, 0);
+              const carrierRig = carrier ? playerRigsRef.current.get(carrier.id) : undefined;
+              const bodyFrame = jEntry.body.step({
+                state: jState,
+                serverNow: jServerNow,
+                dt,
+                time: t,
+                carrier: carrierRig
+                  ? {
+                      mount: carrierRig.carryMount,
+                      yaw: carrierRig.currentYaw,
+                      speed: jSpeed / Math.max(0.016, dt),
+                    }
+                  : null,
+              });
+              jRig.currentYaw = jState.knockout.angle + Math.PI;
+              jRig.mop.root.visible = false;
+              labelY = bodyFrame.labelY;
+              if (bodyFrame.hitFloor) {
+                soundEngine.playBodyFallSound();
+                spawnInteractionBurst(
+                  jRig.root.position.x,
+                  0.12,
+                  jRig.root.position.z,
+                  3,
+                  [0xd6d3d1, 0xe7e5e4],
+                  true,
+                );
+              }
+              if (isInShadowBounds(jRig.root.position.x, jRig.root.position.z)) {
+                shadowCasterMoved = true;
+              }
+            } else if (isSleeping) {
+              jRig.root.position.y = 0.69;
+              jRig.currentYaw = Math.PI / 2;
+              jRig.bodyPivot.rotation.set(-Math.PI / 2, 0.085, Math.PI / 2);
+              jRig.bodyPivot.position.set(0.56, Math.sin(t * 1.9) * 0.01, 0.46);
+              jRig.headPivot.rotation.set(0.1, 0, 0);
+              if (jRig.leftLeg) jRig.leftLeg.rotation.set(0, 0, 0.04);
+              if (jRig.rightLeg) jRig.rightLeg.rotation.set(0, 0, -0.04);
+              if (jRig.leftKnee) jRig.leftKnee.rotation.set(0.08, 0, 0);
+              if (jRig.rightKnee) jRig.rightKnee.rotation.set(0.08, 0, 0);
+              if (jRig.leftArm) jRig.leftArm.rotation.set(0.05, 0, 0.2);
+              if (jRig.rightArm) jRig.rightArm.rotation.set(0.05, 0, -0.2);
+              if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.22, 0, 0);
+              if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.22, 0, 0);
+              jRig.mop.root.visible = false;
+              if (now - jEntry.lastZzzAt > 1100) {
+                jEntry.lastZzzAt = now;
+                spawnInteractionBurst(
+                  jRig.root.position.x - 0.92,
+                  1.08,
+                  jRig.root.position.z + 0.46,
+                  2,
+                  [0xbae6fd, 0xf8fafc],
+                  true,
+                );
               }
             } else {
-              for (const joint of [jRig.leftArm, jRig.rightArm, jRig.leftElbow, jRig.rightElbow]) joint?.rotation.set(0, 0, 0);
-              swingArms(jRig, leftLead, jRig.running);
+              jRig.root.position.y = 0;
+              jRig.headPivot.rotation.set(0, 0, 0);
+              jRig.currentYaw = turnToward(jRig.currentYaw, jState.angle, dt);
+              jRig.bodyPivot.rotation.set(0, jRig.currentYaw, 0);
+              jRig.bodyPivot.position.set(0, 0, 0);
+              const jGait = jRig.gait?.step(dt, true);
+              const leftLead = jGait?.leftLead ?? 0;
+              jRig.running = jGait?.running ?? 0;
+              const stride = leftLead * -0.6;
+              if (jState.holdingMop) {
+                const activelyScrubbing = isScrubbing && !isWalking;
+                if (activelyScrubbing) {
+                  const sweep = Math.sin(t * 15);
+                  if (jRig.rightArm) jRig.rightArm.rotation.set(-1.0 + sweep * 0.14, -0.18 + sweep * 0.25, 0.26);
+                  if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.8, 0, 0);
+                  if (jRig.leftArm) jRig.leftArm.rotation.set(-0.58 - sweep * 0.18, 0.28 + sweep * 0.26, -0.2);
+                  if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.42, 0, 0);
+                } else {
+                  const bob = stride * 0.12;
+                  if (jRig.rightArm) jRig.rightArm.rotation.set(-0.42 + bob, 0, 0.08);
+                  if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.65, 0, 0);
+                  if (jRig.leftArm) jRig.leftArm.rotation.set(-stride * 0.45, 0, 0);
+                  if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.2, 0, 0);
+                }
+              } else {
+                for (const joint of [jRig.leftArm, jRig.rightArm, jRig.leftElbow, jRig.rightElbow]) joint?.rotation.set(0, 0, 0);
+                swingArms(jRig, leftLead, jRig.running);
+              }
+              jRig.mop.root.visible = jState.holdingMop;
             }
-            jRig.mop.root.visible = jState.holdingMop;
-          }
 
-          jRig.root.updateMatrixWorld(true);
-          if (!jState.knockout) jEntry.body.reset(isSleeping);
-          if (!isSleeping && jState.holdingMop) {
-            jRig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
-            jRig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
-            jRig.bodyPivot.worldToLocal(SCRATCH_MOP_RIGHT);
-            jRig.bodyPivot.worldToLocal(SCRATCH_MOP_LEFT);
-            const activelyScrubbing =
-              !isWalking && isScrubbing && jState.scrubTargetX !== null && jState.scrubTargetY !== null;
-            let targetLocal: THREE.Vector3 | null = null;
-            if (activelyScrubbing && jState.scrubTargetX !== null && jState.scrubTargetY !== null) {
-              const sweepOff = Math.sin(t * 15) * 0.16;
-              SCRATCH_MOP_TARGET.set(
-                toWorldX(jState.scrubTargetX) + Math.cos(jRig.currentYaw) * sweepOff,
-                0,
-                toWorldZ(jState.scrubTargetY) - Math.sin(jRig.currentYaw) * sweepOff,
+            renderGraph.pose(jRig.root);
+            if (!jState.knockout) jEntry.body.reset(isSleeping);
+            if (!isSleeping && jState.holdingMop) {
+              jRig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
+              jRig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
+              jRig.bodyPivot.worldToLocal(SCRATCH_MOP_RIGHT);
+              jRig.bodyPivot.worldToLocal(SCRATCH_MOP_LEFT);
+              const activelyScrubbing =
+                !isWalking && isScrubbing && jState.scrubTargetX !== null && jState.scrubTargetY !== null;
+              let targetLocal: THREE.Vector3 | null = null;
+              if (activelyScrubbing && jState.scrubTargetX !== null && jState.scrubTargetY !== null) {
+                const sweepOff = Math.sin(t * 15) * 0.16;
+                SCRATCH_MOP_TARGET.set(
+                  toWorldX(jState.scrubTargetX) + Math.cos(jRig.currentYaw) * sweepOff,
+                  0,
+                  toWorldZ(jState.scrubTargetY) - Math.sin(jRig.currentYaw) * sweepOff,
+                );
+                jRig.bodyPivot.worldToLocal(SCRATCH_MOP_TARGET);
+                targetLocal = SCRATCH_MOP_TARGET;
+              }
+              jRig.mop.updateFromHands(
+                SCRATCH_MOP_RIGHT,
+                SCRATCH_MOP_LEFT,
+                targetLocal,
+                !activelyScrubbing,
               );
-              jRig.bodyPivot.worldToLocal(SCRATCH_MOP_TARGET);
-              targetLocal = SCRATCH_MOP_TARGET;
+              jRig.mop.root.updateMatrixWorld(true);
             }
-            jRig.mop.updateFromHands(
-              SCRATCH_MOP_RIGHT,
-              SCRATCH_MOP_LEFT,
-              targetLocal,
-              !activelyScrubbing,
+
+            if (!isSleeping && !jState.knockout) {
+              doorActors.push({
+                x: jRig.root.position.x,
+                z: jRig.root.position.z,
+                vx: jvx / Math.max(0.016, dt),
+                vz: jvz / Math.max(0.016, dt),
+              });
+            }
+
+            const phaseLabel =
+              jState.phase === "sleeping"
+                ? `Уборщик · Zzz ${Math.max(1, Math.ceil(jState.sleepRemainingMs / 1000))}с`
+                : jState.phase === "unconscious" && jState.knockout
+                  ? `Уборщик · Без сознания ${Math.max(1, Math.ceil((jState.knockout.wakeAt - jServerNow) / 1000))}с`
+                  : jState.phase === "recovering"
+                    ? "Уборщик · Приходит в себя"
+                    : jState.phase === "scrubbing"
+                      ? "Уборщик · Моет граффити"
+                      : jState.phase === "grabbing_mop"
+                        ? "Уборщик · Берёт швабру"
+                        : jState.phase === "returning_mop"
+                          ? "Уборщик · Ставит швабру"
+                          : jState.phase === "returning_bed"
+                            ? "Уборщик · Идёт спать"
+                            : "Уборщик · Обход";
+            setPlayerLabelContent(jEntry.labelEl, phaseLabel, "#38bdf8", false);
+            projectAltLabel(
+              jEntry.labelEl,
+              jRig.root.position.x,
+              labelY,
+              jRig.root.position.z,
             );
-            jRig.mop.root.updateMatrixWorld(true);
+            if (isInShadowBounds(jRig.root.position.x, jRig.root.position.z) && jSpeed > 0.001) {
+              shadowCasterMoved = true;
+            }
           }
-
-          if (!isSleeping && !jState.knockout) {
-            doorActors.push({
-              x: jRig.root.position.x,
-              z: jRig.root.position.z,
-              vx: jvx / Math.max(0.016, dt),
-              vz: jvz / Math.max(0.016, dt),
-            });
-          }
-
-          const phaseLabel =
-            jState.phase === "sleeping"
-              ? `Уборщик · Zzz ${Math.max(1, Math.ceil(jState.sleepRemainingMs / 1000))}с`
-              : jState.phase === "unconscious" && jState.knockout
-                ? `Уборщик · Без сознания ${Math.max(1, Math.ceil((jState.knockout.wakeAt - jServerNow) / 1000))}с`
-                : jState.phase === "recovering"
-                  ? "Уборщик · Приходит в себя"
-                  : jState.phase === "scrubbing"
-                    ? "Уборщик · Моет граффити"
-                    : jState.phase === "grabbing_mop"
-                      ? "Уборщик · Берёт швабру"
-                      : jState.phase === "returning_mop"
-                        ? "Уборщик · Ставит швабру"
-                        : jState.phase === "returning_bed"
-                          ? "Уборщик · Идёт спать"
-                          : "Уборщик · Обход";
-          setPlayerLabelContent(jEntry.labelEl, phaseLabel, "#38bdf8", false);
-          projectAltLabel(
-            jEntry.labelEl,
-            jRig.root.position.x,
-            labelY,
-            jRig.root.position.z,
-          );
-          if (isInShadowBounds(jRig.root.position.x, jRig.root.position.z) && jSpeed > 0.001) {
-            shadowCasterMoved = true;
+          for (let i = 0; i < doorWorld.animatedDoors.length; i += 1) {
+            const d = doorWorld.animatedDoors[i]!;
+            if (stepAnimatedDoubleDoor(d, doorActors, dt) && isInShadowBounds(d.cx, d.cz)) {
+              shadowCasterMoved = true;
+            }
           }
         }
-        for (let i = 0; i < doorWorld.animatedDoors.length; i += 1) {
-          const d = doorWorld.animatedDoors[i]!;
-          if (stepAnimatedDoubleDoor(d, doorActors, dt) && isInShadowBounds(d.cx, d.cz)) {
-            shadowCasterMoved = true;
-          }
-        }
-      }
+      };
+      stepDoorsAndJanitor();
 
       if (
         stepShadowSync(
