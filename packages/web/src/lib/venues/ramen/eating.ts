@@ -1,8 +1,8 @@
-import type { KeeperPose } from "../../world/keeper.ts";
 import { turnAbout } from "../../bodySway3d.ts";
 import { HIP_HEIGHT } from "../../people/anatomy.ts";
 import { type ArmPose, poseArm } from "../../people/armPose.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { CHEER } from "../kitchen/cheer.ts";
 import { pointed } from "../kitchen/inHand.ts";
 import { bubble, slurp } from "../kitchen/sounds.ts";
 import { type Source, steam, type Wisp } from "../kitchen/steam.ts";
@@ -25,7 +25,6 @@ const LEANS = { by: 0.4, hurry: 9 } as const;
 const EATS: ArmPose = { on: "head", at: [0.075, -0.03, 0.23], elbowOut: 0.35, palm: null, fold: 0.85, thumb: 0 };
 const PINCHED = 0.07;
 const SWING = { far: 0.3, fast: 4.2, calms: 0.9, for: 6 } as const;
-const CHEER: KeeperPose = { yaw: 0, headYaw: 0, headPitch: -0.1, isWaving: false, right: [-2.7, 0.1, -0.35], left: [-2.7, -0.35] };
 const POTS: Readonly<Record<"broth" | "noodles", Vec>> = { broth: [0.5, HEARTH.top + 0.5, -4.51], noodles: [-0.5, HEARTH.top + 0.4, -4.51] };
 const TRAY_OF: Partial<Readonly<Record<Item, number>>> = { scallions: 0, egg: 1, pork: 2, naruto: 3, corn: 4, bamboo: 5, seaweed: 6 };
 
