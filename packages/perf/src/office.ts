@@ -124,7 +124,7 @@ function installPerfAdapter(world: PerfWorld): { toggleSubagent(): void } {
   };
 }
 
-function writeState(world: PerfWorld): string {
+function writeState(): string {
   const lines = [HALLWAY_FURNITURE, ROOM_FURNITURE].flatMap((block) => block.split("|"));
   const furniture = lines.map((line, index) => {
     const [kind, x, y, degrees] = line.split(" ");
@@ -180,7 +180,7 @@ export interface PerfOffice {
 
 export async function startPerfOffice(world: PerfWorld, paced = true): Promise<PerfOffice> {
   const { toggleSubagent } = installPerfAdapter(world);
-  const server = await startOfficeServer({ port: 0, demoMode: true, stateFile: writeState(world) });
+  const server = await startOfficeServer({ port: 0, demoMode: true, stateFile: writeState() });
   const walkers: Walker[] = [];
   for (let index = 0; index < world.walkers; index += 1) walkers.push(await startWalker(server.port, index));
   const stepWalkers = () => {
