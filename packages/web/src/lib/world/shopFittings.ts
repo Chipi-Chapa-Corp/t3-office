@@ -21,7 +21,7 @@ const ROW_STARTS = { besideWindow: 1.35, besideDoor: 1.75 } as const;
 const CORNER = 0.5;
 const KEEPER = { behind: 0.74, aside: 0.7, out: 1.1 } as const;
 const DEEP = -3.4;
-export const BLIND = { asset: "paper_blind", z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
+export const BLIND = { asset: "paper_blind", behind: 0.07, z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
 
 export function furnishShop(shop: Shop): Fitting[] {
   const { building, trade, halfWidth, cells, bay, door, doorX, back, lampStep, decor } = shop;

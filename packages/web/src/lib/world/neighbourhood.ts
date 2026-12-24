@@ -15,12 +15,13 @@ import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import { SAME_STOREY } from "./floors.ts";
 import type { Garden } from "./gardener.ts";
+import type { Hall } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
 import { boundsOf, inQuad, type Quad } from "./plan.ts";
 import { orderQuarter } from "./quarters/orderQuarter.ts";
-import { Quarter } from "./quarters/quarter.ts";
+import { Quarter, type StandingQuarter } from "./quarters/quarter.ts";
 import { collideProps, openColliders } from "./solids.ts";
 import type { Shop } from "./shopPlan.ts";
 import { lampsIn, type RoomLamp } from "./shopRooms.ts";
@@ -57,6 +58,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly town: Ward;
   readonly quarters: readonly Quarter[];
   #open: Wards;
+  #floored: readonly StandingQuarter[] = [];
 
   constructor(layout: OfficeLayout, footprint: Footprint, { draw, rehearse }: Drafting = DRAFTING, drawQuarter = orderQuarter) {
     const { outline, city, traffic, fittings, garden, solids, ground } = draw(layout, footprint);
@@ -93,10 +95,18 @@ export class Neighbourhood extends Place<Shops> {
 
   approach(x: number, z: number): boolean {
     for (const quarter of this.quarters) quarter.approach(x, z);
+    this.#layFloors();
     const wards = [this.town, ...this.quarters.flatMap(({ open }) => open ?? [])];
     if (wards.length === this.#open.all.length && wards.every((ward, i) => ward === this.#open.all[i])) return false;
     this.#open = new Wards(wards);
     return true;
+  }
+
+  #layFloors(): void {
+    const standing = this.quarters.flatMap((quarter) => quarter.standing ?? []);
+    if (standing.length === this.#floored.length && standing.every((quarter, i) => quarter === this.#floored[i])) return;
+    this.#floored = standing;
+    this.floors.extend(standing.flatMap(({ floors }) => floors));
   }
 
   override sampleGroundY(x: number, z: number): number {
@@ -135,8 +145,8 @@ export class Neighbourhood extends Place<Shops> {
     return null;
   }
 
-  protected override shopAt(x: number, z: number, y: number): Shop | null {
-    return this.#open.shops.roomAt(x, z, y);
+  protected override premisesAt(x: number, z: number, y: number): Shop | Hall | null {
+    return this.#open.shops.premisesAt(x, z, y);
   }
 
   coverAt(x: number, z: number, y: number): Quad | null {
