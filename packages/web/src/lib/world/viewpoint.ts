@@ -37,6 +37,8 @@ const CAPTION = { ahead: 3, below: 0.75, overhead: 3.3 } as const;
 const THROW_ANGLE = 0.62;
 const THROW_ABOVE_LOOK = 0.24;
 const UP = new THREE.Vector3(0, 1, 0);
+const MIDDLE = new THREE.Vector2();
+const caster = new THREE.Raycaster();
 const FACE_AHEAD = new THREE.Matrix4().makeRotationY(Math.PI);
 
 export interface Held<T> {
@@ -143,6 +145,7 @@ export class Viewpoint {
   readonly caption: [number, number, number] = [0, 0, 0];
   readonly reach = REACH;
   readonly #canvas: HTMLCanvasElement;
+  readonly #camera: THREE.Camera;
   readonly #pose: CameraPose;
   readonly #report: (mode: MouseMode) => void;
   readonly #isMouseLent: () => boolean;
@@ -155,11 +158,13 @@ export class Viewpoint {
   #otherPitch: number;
   #isRunning = false;
   #refusedPresses = 0;
+  #pointed: THREE.Vector2 | null = null;
   #before: View | null = null;
   #peering: Peering | null = null;
 
-  constructor(canvas: HTMLCanvasElement, pose: CameraPose, report: (mode: MouseMode) => void, isMouseLent: () => boolean) {
+  constructor(canvas: HTMLCanvasElement, camera: THREE.Camera, pose: CameraPose, report: (mode: MouseMode) => void, isMouseLent: () => boolean) {
     this.#canvas = canvas;
+    this.#camera = camera;
     this.#pose = pose;
     this.#report = report;
     this.#isMouseLent = isMouseLent;
@@ -179,6 +184,7 @@ export class Viewpoint {
     window.addEventListener("keyup", ({ key }) => key === "Shift" && (this.#isRunning = false), { signal });
     window.addEventListener("blur", () => (this.#isRunning = false), { signal });
     canvas.addEventListener("pointermove", ({ movementX, movementY }) => this.#turn(movementX, movementY), { signal });
+    for (const move of ["pointermove", "pointerdown"] as const) canvas.addEventListener(move, (event) => this.#point(event), { signal });
     this.#tell();
   }
 
@@ -281,6 +287,17 @@ export class Viewpoint {
     if (this.isFirstPerson) this.#hold().catch(() => undefined);
   }
 
+  get sight(): THREE.Ray | null {
+    const spot = this.isFirstPerson ? MIDDLE : this.#pointed;
+    if (!spot) return null;
+    caster.setFromCamera(spot, this.#camera);
+    return caster.ray;
+  }
+
+  forgetPointer(): void {
+    this.#pointed = null;
+  }
+
   aim(event: PointerEvent): PointerAim {
     return this.isHoldingMouse ? this.aimAhead(event.button, event) : event;
   }
@@ -372,6 +389,11 @@ export class Viewpoint {
     if (!this.isHoldingMouse) return;
     this.#pose.yaw.current -= right * TURN_PER_PIXEL * this.steadiness;
     this.#pose.pitch.current = this.limitPitch(this.#pose.pitch.current + down * TURN_PER_PIXEL * this.steadiness);
+  }
+
+  #point({ clientX, clientY }: PointerEvent): void {
+    const { left, top, width, height } = this.#canvas.getBoundingClientRect();
+    this.#pointed = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
   }
 
   async #hold(): Promise<void> {

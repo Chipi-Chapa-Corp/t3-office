@@ -29,6 +29,7 @@ const LAMP_STRENGTH = 0.9;
 const GLIDE_MS = 350;
 const LONGEST_GLIDE = 3;
 const NEAR = 3;
+const SHINE = { full: 0.9, perSecond: 8 } as const;
 const STEPS_PER_SECOND = 1000 / FLIGHT_STEP_MS;
 
 export interface FoundThing {
@@ -129,6 +130,8 @@ export class ThingStage {
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
   readonly #events: StageEvents;
   #homes: readonly ThingHome[] = [];
+  #racked: readonly ThingHome[] = [];
+  readonly #shining = new Map<string, number>();
   #areas: ThingAreas | null = null;
   #nets = new Nets([]);
   #goals: readonly Goal[] = [];
@@ -205,6 +208,21 @@ export class ThingStage {
     this.#drawn = null;
   }
 
+  furnish(racked: readonly ThingHome[]): void {
+    this.#racked = racked;
+    this.#drawn = null;
+  }
+
+  shine(noticed: string | null, dt: number): void {
+    if (noticed && !this.#shining.has(noticed)) this.#shining.set(noticed, 0);
+    for (const [id, strength] of this.#shining) {
+      const next = id === noticed ? Math.min(SHINE.full, strength + dt * SHINE.perSecond) : Math.max(0, strength - dt * SHINE.perSecond);
+      this.#light(id, next);
+      if (next === 0 && id !== noticed) this.#shining.delete(id);
+      else this.#shining.set(id, next);
+    }
+  }
+
   attachHomes(homes: readonly ThingHome[], batch: KitBatch, first: number): void {
     homes.forEach(({ id }, i) => this.#shelves.set(id, { batch, index: first + i }));
     this.#drawn = null;
@@ -264,6 +282,14 @@ export class ThingStage {
       const shelf = this.#shelves.get(home.id);
       shelf?.batch.setVisible(shelf.index, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
+    }
+    for (const home of this.#racked) {
+      if (this.#store.get(home.id) !== null) continue;
+      const [spec, spot, first] = [specOf(home.id)!, homeSpot(home), placements.length];
+      placements.push(...spec.pieces(AT_REST).map(({ asset }) => lay(asset, home.id, spec)));
+      const found = this.#rest(home.id, spec, spot);
+      resting.push(found);
+      settled.push({ ...found, first, place: matrixOf(spot), motion: AT_REST });
     }
     for (const { id, spot, path } of this.#flying) if (this.#store.flightAge(id) < path.length) this.#caughtAt.set(id, matrixOf(spot));
     for (const [id, { place, step }] of this.#store.entries()) {
@@ -380,6 +406,13 @@ export class ThingStage {
       const rise = Math.abs(next.at[1] - now.at[1]) * STEPS_PER_SECOND;
       if (slide > SLOWEST_SCRAPE && rise < LEVEL) this.#events.bump(thing, "scrape", Math.min(1, slide / FASTEST_SCRAPE));
     }
+  }
+
+  #light(id: string, strength: number): void {
+    const shelf = this.#store.get(id) === null && this.#shelves.get(id);
+    if (shelf) return shelf.batch.shine(shelf.index, strength);
+    const settled = this.#settled.find((thing) => thing.id === id);
+    settled?.spec.pieces(settled.motion).forEach((_, i) => this.#moved?.shine(settled.first + i, strength));
   }
 
   #pose(spec: ThingSpec, first: number, place: THREE.Matrix4 | null, motion: ThingMotion): void {

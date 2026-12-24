@@ -10,6 +10,7 @@ export interface ThingHome {
   readonly y: number;
   readonly z: number;
   readonly rotY: number;
+  readonly pitch?: number;
 }
 
 export interface ThingMotion {

@@ -12,7 +12,7 @@ import type { FlightWorld } from "./flight.ts";
 import { Footwork, runningOf } from "./footwork.ts";
 import { advance, type LeaningWorld, rehearseLean, type Search, seekLean } from "./leaning.ts";
 import { findSpot, type Wish } from "./placing.ts";
-import { collideThing } from "./spots.ts";
+import { collideThing, matrixOf } from "./spots.ts";
 import { Skating } from "./skating.ts";
 import { type ThingSpec, throwOf } from "./thing.ts";
 import type { Carriage, FoundThing, IncomingThing, ThingStage } from "./thingStage.ts";
@@ -21,6 +21,8 @@ import { releasedFrom, spinOf, throwFrom } from "./throwing.ts";
 
 const REACH = 1.3;
 const FACING_COUNTS = 0.6;
+const LOOKING_COUNTS = 4;
+const SPREAD = [-0.8, 0, 0.8] as const;
 const HINT_LINGERS_MS = 5_000;
 const IN_FRONT = 0.55;
 const TABLE = 0.2;
@@ -48,6 +50,7 @@ export interface HandsWorld extends LeaningWorld, FlightWorld {
   readonly self: OwnBody;
   readonly elevation: number;
   readonly aim: number;
+  readonly sight: THREE.Ray | null;
   readonly areas: ThingAreas;
   readonly isBusy: boolean;
 }
@@ -78,6 +81,18 @@ function hintLoose(spec: ThingSpec): HintKeys {
   if (spec.use.type === "ride") return [["E", spec.use.start], ["Q", "Take"]];
   const take = ["E", `Take the ${spec.name.toLowerCase()}`] as const;
   return isSpringy(spec) ? [take, ["Q", "Kick"]] : [take];
+}
+
+const point = new THREE.Vector3();
+const towards = new THREE.Vector3();
+
+function missOf({ origin, direction }: THREE.Ray, { spec: { body, halfLength }, spot }: FoundThing): number {
+  const [centre, girth] = body.type === "rigid" ? [body.centre, body.size.toSorted((a, b) => a - b)[1]! / 2] : [[0, 0, 0] as const, halfLength];
+  const place = matrixOf(spot);
+  return Math.min(...SPREAD.map((share) => {
+    towards.copy(point.set(centre[0], centre[1], centre[2] + share * (halfLength - Math.min(halfLength, girth))).applyMatrix4(place)).sub(origin);
+    return Math.max(0, towards.angleTo(direction) - Math.atan2(girth, towards.length()));
+  }));
 }
 
 export class ThingHands {
@@ -220,6 +235,10 @@ export class ThingHands {
     return use.type === "read" || (use.type === "consume" && use.isMeal && held.step < use.portions);
   }
 
+  noticed(world: HandsWorld, rivalDistance: number): string | null {
+    return this.#store.heldBy(world.selfId) ? null : (this.#nearest(world, rivalDistance)?.id ?? null);
+  }
+
   hint(world: HandsWorld, rivalDistance: number): ThingHint | null {
     const { self, selfId, elevation } = world;
     const held = this.#store.heldBy(selfId);
@@ -263,7 +282,7 @@ export class ThingHands {
     }
   }
 
-  #nearest({ self, isBusy }: HandsWorld, rivalDistance: number): FoundThing | null {
+  #nearest({ self, sight, isBusy }: HandsWorld, rivalDistance: number): FoundThing | null {
     if (isBusy) return null;
     let best: FoundThing | null = null;
     let least = Infinity;
@@ -274,7 +293,7 @@ export class ThingHands {
       const gap = Math.min(away, ...thing.colliders.map((collider) => distanceToCollider(collider, self.x, self.y))) * WORLD_SCALE;
       if (gap > REACH) continue;
       const facing = (dx * Math.sin(self.angle) + dy * Math.cos(self.angle)) / Math.max(1, away);
-      const score = gap - facing * FACING_COUNTS;
+      const score = gap - facing * FACING_COUNTS + (sight ? missOf(sight, thing) * LOOKING_COUNTS : 0);
       if (score < least) [best, least] = [thing, score];
     }
     return best;

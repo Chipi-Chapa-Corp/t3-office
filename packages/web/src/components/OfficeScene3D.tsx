@@ -172,6 +172,7 @@ import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
 import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
+import { stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
 import { PUSHED_SPEED } from "../lib/things/skating.ts";
@@ -1003,6 +1004,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       self,
       elevation: skateparkAirRef.current.airY,
       aim: viewpointRef.current!.throwAngle,
+      sight: viewpointRef.current!.sight,
       get areas() {
         return new ThingAreas(layout, place);
       },
@@ -2819,6 +2821,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         syncFurnitureMeshTransform(existing, item, baseY);
       }
     }
+    things.stage.furnish(stockRacks(furniture, ({ x, y }) => getFurnitureBaseY(x, y, getGroundWorld())));
     if (hoveredDeleteIdRef.current && deleteRingRef.current?.visible) {
       const hoveredItem = byId.get(hoveredDeleteIdRef.current);
       if (hoveredItem) {
@@ -3376,6 +3379,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (e.code in HEADINGS) {
         e.preventDefault();
         keysRef.current.add(e.code);
+        viewpointRef.current!.forgetPointer();
         cameraFollowSelfRef.current = true;
         leaveTelescope();
         propsRef.current.onCancelMiniGame?.();
@@ -3536,6 +3540,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const walkerSpot = new THREE.Vector3();
     const viewpoint = new Viewpoint(
       renderer.domElement,
+      camera,
       { yaw: cameraYawRef, pitch: cameraPitchRef, zoom: zoomRef },
       setMouseMode,
       () => propsRef.current.needsCursor,
@@ -4799,6 +4804,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let thingHintAt = 0;
     let townClock: TownClock | null = null;
     let thingHintAnchor: ThingHint["at"] | null = null;
+    let noticedThing: string | null = null;
 
     const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
       sampleGroundUnderRamps(getGroundWorld(), position.x, position.z) +
@@ -6507,7 +6513,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : findNotice());
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
+        noticedThing = thingAtHand && hint === thingAtHand ? things.hands.noticed(handsWorld!, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
       }
+      things.stage.shine(noticedThing, dt);
       if (thingHintElRef.current && thingHintAnchor) projectLabel(thingHintElRef.current, ...thingHintAnchor);
 
       const throwsList = activeThrowsRef.current;

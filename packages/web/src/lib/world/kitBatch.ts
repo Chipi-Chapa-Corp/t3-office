@@ -182,6 +182,10 @@ if (isGlass > 0.5) {
   kitTone *= mix(1.0, 0.45, uNight);
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
+if (fract(vState) > 0.0) {
+  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 2.0);
+  kitGlow += fract(vState) * (kitTone * 0.55 + vec3(1.0, 0.92, 0.78) * (0.05 + 0.4 * edge)) * mix(1.0, 0.4, uNight);
+}
 if (uIsLamplit) {
   float houseLight = houseLightAt(vSpot.xz);
   kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight)) * houseLight;
@@ -370,6 +374,12 @@ export class KitBatch implements Fixture {
   signal(index: number, color: number, state: number): void {
     tint.set(color);
     this.#mesh.setColorAt(index, livery.set(tint.r, tint.g, tint.b, 1 + state));
+  }
+
+  shine(index: number, strength: number): void {
+    this.#mesh.getColorAt(index, livery);
+    livery.w = Math.floor(livery.w) + strength;
+    this.#mesh.setColorAt(index, livery);
   }
 
   pose(index: number, place: THREE.Matrix4): void {

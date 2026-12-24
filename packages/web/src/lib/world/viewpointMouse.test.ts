@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PerspectiveCamera } from "three";
 import { Viewpoint } from "./viewpoint.ts";
 
 const FIRST_PERSON = 0.13;
@@ -21,7 +22,7 @@ beforeEach(() => {
   Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => holder });
   document.exitPointerLock = () => hold(null);
   canvas.requestPointerLock = async () => hold(canvas);
-  viewpoint = new Viewpoint(canvas, { yaw: { current: 0 }, pitch: { current: 0 }, zoom }, vi.fn(), () => isWindowOpen);
+  viewpoint = new Viewpoint(canvas, new PerspectiveCamera(), { yaw: { current: 0 }, pitch: { current: 0 }, zoom }, vi.fn(), () => isWindowOpen);
 });
 afterEach(() => viewpoint.dispose());
 
