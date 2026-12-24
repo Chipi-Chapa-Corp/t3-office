@@ -354,7 +354,7 @@ tone = mix(tone, uSkyTone * 0.9, puddle * 0.55);
 diffuseColor.rgb = tone;
 `;
 
-const surfaceMaterial = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
+export const surfaceMaterial = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
 surfaceMaterial.customProgramCacheKey = () => "world-surface";
 surfaceMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, surfaceUniforms, windUniforms, { uNight: kitUniforms.uNight, uSkyTone: kitUniforms.uSkyTone });

@@ -28,8 +28,10 @@ interface Probe {
   longTasks: Array<readonly [number, number]>;
   programs: Array<readonly [number, string]>;
   rushed: Array<readonly [number, string]>;
+  unused: string[];
   shaderWaits: Array<readonly [number, number]>;
   shaderWaitMs: number;
+  geometry: Array<readonly [number, number]>;
   frames: number[];
 }
 
@@ -42,7 +44,7 @@ declare global {
 
 function installProbe(): void {
   if (!location.hostname.endsWith(".discordsays.com")) return;
-  const probe: Probe = { marks: {}, percents: [], longTasks: [], programs: [], rushed: [], shaderWaits: [], shaderWaitMs: 0, frames: [] };
+  const probe: Probe = { marks: {}, percents: [], longTasks: [], programs: [], rushed: [], unused: [], shaderWaits: [], shaderWaitMs: 0, geometry: [], frames: [] };
   window.startupProbe = probe;
   const mark = (name: string) => void (probe.marks[name] ??= performance.now());
   new PerformanceObserver((list) => {
@@ -64,13 +66,26 @@ function installProbe(): void {
   const gl = WebGL2RenderingContext.prototype;
   const COMPLETION_STATUS = 0x91b1;
   const requestedInThisTask = new Map<WebGLProgram, string>();
+  const neverUsed = new Map<WebGLProgram, string>();
+  Object.defineProperty(probe, "unused", { enumerable: true, get: () => [...neverUsed.values()] });
+  const useProgram = gl.useProgram;
+  gl.useProgram = function (program) {
+    if (program) neverUsed.delete(program);
+    useProgram.call(this, program);
+  };
   const linkProgram = gl.linkProgram;
   gl.linkProgram = function (program) {
     const source = this.getAttachedShaders(program)!.map((shader) => this.getShaderSource(shader)).join("\n");
     probe.programs.push([performance.now(), source]);
     if (requestedInThisTask.size === 0) setTimeout(() => requestedInThisTask.clear());
     requestedInThisTask.set(program, source);
+    neverUsed.set(program, source);
     linkProgram.call(this, program);
+  };
+  const bufferData = gl.bufferData;
+  gl.bufferData = function (...args: unknown[]) {
+    probe.geometry.push([performance.now(), typeof args[1] === "number" ? args[1] : (args[1] as ArrayBufferView).byteLength]);
+    Reflect.apply(bufferData, this, args);
   };
   const getProgramParameter = gl.getProgramParameter;
   gl.getProgramParameter = function (program, name) {
@@ -119,9 +134,11 @@ interface Launch {
   readonly shaderWaitMs: number;
   readonly programs: number;
   readonly rushed: Probe["rushed"];
+  readonly unused: Probe["unused"];
   readonly shaderBytes: number;
   readonly shaders: Probe["programs"];
   readonly shaderWaits: Probe["shaderWaits"];
+  readonly geometry: Probe["geometry"];
   readonly frames: readonly number[];
   readonly requests: number;
   readonly bytes: number;
@@ -220,10 +237,12 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
     shaderWaitMs: probe.shaderWaitMs,
     programs: probe.programs.length,
     rushed: probe.rushed.map(([at, source]) => [at + offset, describeProgram(source)]),
+    unused: probe.unused.map(describeProgram),
     shaderBytes: probe.programs.reduce((total, [, source]) => total + source.length, 0),
     shaders: probe.programs.map(([at, source]) => [at + offset, describeProgram(source)]),
     frames: probe.frames.map((at) => at + offset),
     shaderWaits: probe.shaderWaits.map(([at, waited]) => [at + offset, waited]),
+    geometry: probe.geometry.map(([at, bytes]) => [at + offset, bytes]),
     requests: transfers.length,
     bytes: transfers.reduce((total, transfer) => total + transfer.bytes, 0),
     rejected: transfers.filter((transfer) => transfer.status >= 400).length,
@@ -259,7 +278,9 @@ function report(name: string, launches: readonly Launch[]): void {
       `shader wait ${spread((run) => run.shaderWaitMs)}`,
       `programs ${spread((run) => run.programs)}`,
       `rushed programs ${spread((run) => run.rushed.length)}`,
+      `unused programs ${spread((run) => run.unused.length)}`,
       `shader KB ${spread((run) => run.shaderBytes / 1024)}`,
+      `geometry KB ${spread((run) => run.geometry.reduce((total, [, bytes]) => total + bytes, 0) / 1024)}`,
       `requests ${spread((run) => run.requests)}`,
       `KB ${spread((run) => run.bytes / 1024)}`,
       `rejected ${spread((run) => run.rejected)}`,
