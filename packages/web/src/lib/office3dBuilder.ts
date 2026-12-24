@@ -309,7 +309,7 @@ export interface BuiltOfficeWorld {
   setActiveZone(zoneId: string | null, timeSec: number): void;
   setZoneStatusColor(zoneId: string, hex: number): void;
   setTaskTitles(layout: OfficeLayout): void;
-  updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void;
+  updateRigChair(rig: AnimatedAgentRig): void;
   flushDynamicInstances(): void;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
@@ -319,21 +319,14 @@ export interface BuiltOfficeWorld {
 export interface DissolvingRoomSnapshot {
   readonly root: THREE.Group;
   readonly materials: Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }>;
-  readonly agents: Array<{
-    readonly zoneId: string;
-    readonly mesh: THREE.Group;
-    readonly brand: AgentBrand;
-    readonly worldX: number;
-    readonly worldZ: number;
-    readonly baseY: number;
-    readonly isMain: boolean;
-  }>;
+  readonly rigs: readonly AnimatedAgentRig[];
   beginDissolve(): void;
   dispose(): void;
 }
 
 export interface DissolvingCubicleSnapshot {
   readonly root: THREE.Group;
+  readonly rig: AnimatedAgentRig;
   readonly materials: readonly { readonly mat: THREE.Material; readonly baseOpacity: number }[];
   readonly worldX: number;
   readonly worldZ: number;
@@ -2935,10 +2928,14 @@ export function buildOfficeWorld3D(
         }
       }
     },
-    updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void {
+    updateRigChair(rig: AnimatedAgentRig): void {
+      if (!rig.worker) return;
+      const scootZ = rig.worker.scoot * rig.scootDir;
+      const rotY = rig.baseRotY + rig.worker.yaw;
       if (rig.chair) {
         rig.chair.position.z = rig.baseChairZ + scootZ;
         rig.chairSeat!.rotation.y = rotY - rig.baseRotY;
+        rig.chair.updateMatrixWorld();
         return;
       }
       if (rig.chairBatchIdx < 0 || chairInstMeshes.length === 0) return;
@@ -3127,7 +3124,7 @@ export function buildDissolvingRoomSnapshot(
 
   const sharedMats = createStationSharedMaterials();
 
-  const agents: DissolvingRoomSnapshot["agents"] = [];
+  const rigs: AnimatedAgentRig[] = [];
   const unusedLabels: WorldLabelAnchor[] = [];
   for (const zone of zones) {
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
@@ -3141,20 +3138,8 @@ export function buildDissolvingRoomSnapshot(
       sharedMats,
     );
     group.remove(rig.root);
-    disposeObjectSafe(rig.root);
     root.add(group);
-    const agentGroup = createDepartingAgentMesh(rig.brand, isMain);
-    agentGroup.position.set(rig.worldX, rig.baseY, rig.worldZ);
-    agentGroup.rotation.y = rig.baseRotY;
-    agents.push({
-      zoneId: zone.id,
-      mesh: agentGroup,
-      brand: rig.brand,
-      worldX: rig.worldX,
-      worldZ: rig.worldZ,
-      baseY: rig.baseY,
-      isMain,
-    });
+    rigs.push(rig);
   }
 
   const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
@@ -3162,7 +3147,7 @@ export function buildDissolvingRoomSnapshot(
   return {
     root,
     materials,
-    agents,
+    rigs,
     beginDissolve() {
       enableMaterialsTransparency(materials);
     },
@@ -3189,7 +3174,6 @@ export function buildDissolvingCubicleSnapshot(
     sharedMats,
   );
   group.remove(rig.root);
-  disposeObjectSafe(rig.root);
   root.add(group);
 
   const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
@@ -3201,6 +3185,7 @@ export function buildDissolvingCubicleSnapshot(
 
   return {
     root,
+    rig,
     materials,
     worldX,
     worldZ,
