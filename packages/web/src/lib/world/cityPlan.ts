@@ -76,11 +76,11 @@ interface Heading {
 }
 
 export const VEHICLES = [
-  { asset: "tram", length: 12, speed: 4.6 },
-  { asset: "car_hatch", length: 3, speed: 6.2 },
-  { asset: "car_taxi", length: 3.4, speed: 7 },
-  { asset: "car_wagon", length: 3.4, speed: 5.8 },
-  { asset: "car_van", length: 3.6, speed: 5.4 },
+  { asset: "tram", length: 12, speed: 6.6 },
+  { asset: "car_hatch", length: 3, speed: 9.4 },
+  { asset: "car_taxi", length: 3.4, speed: 10.4 },
+  { asset: "car_wagon", length: 3.4, speed: 8.8 },
+  { asset: "car_van", length: 3.6, speed: 8.2 },
 ] as const;
 export { CARS as CAR_PAINTS };
 
@@ -329,11 +329,12 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
       put(pick(["mailbox", "hydrant"]), x + 1.4, no - 0.4, 0, 1, { y: WALK_Y });
     }
   }
+  const busStopZ = square.z1 - 4.5;
   for (let i = 0, z = ni + 4.6; z < si - 4; i += 1, z += 4.4) {
     if (Math.abs(z - hallZ) > bayHalf + 1.8) verge(wi + WALK_WIDTH / 2, z, i, [1, 0]);
-    if (i % 2 === 0) lampAt(wo - 0.35, z + 1, Math.PI / 2);
+    if (i % 2 === 0 && Math.abs(z + 1 - busStopZ) > 3.4) lampAt(wo - 0.35, z + 1, Math.PI / 2);
   }
-  put("bus_stop", wo - WALK_WIDTH / 2 - 0.1, square.z1 - 4.5, Math.PI / 2, 1, { y: WALK_Y });
+  put("bus_stop", wo - WALK_WIDTH / 2 - 0.1, busStopZ, Math.PI / 2, 1, { y: WALK_Y });
   put("hydrant", wi + 0.5, si - 3.4, 0, 1, { y: WALK_Y });
   put("mailbox", wi + 1.1, ni + 1.1, 0, 1, { y: WALK_Y });
 

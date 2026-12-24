@@ -1,4 +1,3 @@
-import type * as THREE from "three";
 import { blend, GLOW_CODE, Sculptor, type Vec } from "./sculptor.ts";
 
 const STEEL = 0x3a414d;
@@ -110,7 +109,7 @@ function bollard(): Sculptor {
   return m;
 }
 
-const PIECES: Record<string, () => Sculptor> = {
+export const STREET_PROPS: Record<string, () => Sculptor> = {
   bollard,
   bus_stop: busStop,
   planter,
@@ -118,7 +117,3 @@ const PIECES: Record<string, () => Sculptor> = {
   chain_fence: chainFence,
   picnic_table: picnicTable,
 };
-
-export function buildStreetFurniture(): Map<string, THREE.BufferGeometry> {
-  return new Map(Object.entries(PIECES).map(([name, make]) => [name, make().build()]));
-}

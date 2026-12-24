@@ -61,6 +61,7 @@ interface Voice {
 interface Loop {
   readonly strip: Strip;
   readonly source: AudioBufferSourceNode;
+  heard: HeardSound;
 }
 
 interface Mixer {
@@ -459,7 +460,8 @@ export class OfficeSoundEngine {
     const source = mixer.ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    const loop: Loop = { strip: this.#createStrip(mixer, bus), source };
+    const strip = this.#createStrip(mixer, bus);
+    const loop: Loop = { strip, source, heard: { gain: 0, pan: 0, cutoff: strip.tone.frequency.value, echo: 0, delay: 0 } };
     source.connect(loop.strip.tone);
     source.onended = () => {
       source.disconnect();
@@ -471,13 +473,15 @@ export class OfficeSoundEngine {
     return loop;
   }
 
-  #tuneLoop({ strip }: Loop, heard: HeardSound): void {
+  #tuneLoop(loop: Loop, heard: HeardSound): void {
     if (!this.#mixer) return;
     const now = this.#mixer.ctx.currentTime;
-    strip.tone.frequency.setTargetAtTime(heard.cutoff, now, 0.1);
-    strip.level.gain.setTargetAtTime(heard.gain, now, 0.12);
-    strip.pan.pan.setTargetAtTime(heard.pan, now, 0.1);
-    strip.echo.gain.setTargetAtTime(heard.echo, now, 0.12);
+    const { strip, heard: previous } = loop;
+    if (heard.cutoff !== previous.cutoff) strip.tone.frequency.setTargetAtTime(heard.cutoff, now, 0.1);
+    if (heard.gain !== previous.gain) strip.level.gain.setTargetAtTime(heard.gain, now, 0.12);
+    if (heard.pan !== previous.pan) strip.pan.pan.setTargetAtTime(heard.pan, now, 0.1);
+    if (heard.echo !== previous.echo) strip.echo.gain.setTargetAtTime(heard.echo, now, 0.12);
+    loop.heard = heard;
   }
 
   #stopLoop(name: AmbienceName | "jukebox"): void {

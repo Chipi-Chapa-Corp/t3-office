@@ -182,9 +182,9 @@ function addBubble(out: Signal, hz: number, at: number, gain: number): void {
   addMode(out, { hz: hz * 1.7, fromHz: hz, glide: 0.028, gain, decay: 0.022, at, attack: 0.004 });
 }
 
-function renderFootstep(strike: Strike, toeGap: readonly [number, number], toeGain: number) {
+function renderFootstep(strike: Strike, spread: number, toeGap: readonly [number, number], toeGain: number) {
   return (out: Signal, random: Random): void => {
-    const pitch = between(random, 0.94, 1.07);
+    const pitch = between(random, 1 - spread, 1 + spread);
     addStrike(out, random, strike, 0.002, 1, pitch);
     addStrike(out, random, strike, between(random, ...toeGap), toeGain * between(random, 0.7, 1.2), pitch * 1.12);
   };
@@ -231,8 +231,8 @@ export const SOUNDS = {
       addStrike(out, random, PLASTIC_CLICK, 0.001, 0.2);
     },
   },
-  stepWood: { variants: 8, seconds: 0.2, level: -32.5, reach: 17, render: renderFootstep(CARTOON_BOARD, [0.038, 0.055], 0.08) },
-  stepStone: { variants: 8, seconds: 0.26, level: -33.5, reach: 19, render: renderFootstep(RUBBER_ON_STONE, [0.042, 0.07], 0.2) },
+  stepWood: { variants: 8, seconds: 0.2, level: -32.5, reach: 17, render: renderFootstep(CARTOON_BOARD, 0.2, [0.038, 0.055], 0.08) },
+  stepStone: { variants: 8, seconds: 0.26, level: -33.5, reach: 19, render: renderFootstep(RUBBER_ON_STONE, 0.07, [0.042, 0.07], 0.2) },
   stepGrass: {
     variants: 8,
     seconds: 0.24,

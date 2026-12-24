@@ -3,26 +3,24 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
 import { type Garden, planGarden } from "./gardenPlan.ts";
-import { findZones, furnishOffice, OfficePlan, paveOffice, type ThemedZone, WORK_WALLS, ZONE_WALLS } from "./officePlan.ts";
-import type { Glow, Placement, Quad } from "./plan.ts";
+import { findZones, furnishOffice, OfficePlan, paveOffice } from "./officePlan.ts";
+import type { Glow, Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import { type BuiltOfficeWorld, getOfficeSharedMaterials } from "../office3dBuilder.ts";
 import { getBacksideInkOutlineMaterial, getInkOutlineMaterial } from "../stylizedToon.ts";
 import { type Architecture, raiseBuildings } from "./architecture.ts";
-import { growFlora } from "./flora.ts";
+import { partitionGlass } from "./glass.ts";
 import { Grass } from "./grass.ts";
-import { type Kit, KitBatch, kitUniforms, loadKits } from "./kitBatch.ts";
-import { buildStreetFurniture } from "./street.ts";
+import { type Kit, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
-import { PaletteSnap } from "./paletteSnap.ts";
 import { SurfaceBuilder, surfaceUniforms } from "./surfaces.ts";
 import { windUniforms } from "./wind.ts";
+import { makeOfficeKit, makeOutdoorKit } from "./workshop.ts";
 
 const MAX_ANISOTROPY = 8;
-const MODULE_WIDTH = 1.6;
 const PARK_PAINT = new Map([
   [0x334155, 0xc9c4bb],
   [0x1e293b, 0xc7a27a],
@@ -34,20 +32,12 @@ const LIGHT_REACH = 74;
 const PEEK_RADIUS = 2.1;
 const HAZE_CLEARANCE = 24;
 const BUILDING_LIFT = 0.05;
-const SKIP_SNAP = ["skin", "hair", "eye", "hoodie", "logo", "screen", "glow", "neon", "glass", "water", "mouth", "ink"];
-
-interface CharacterRig {
-  readonly root: THREE.Object3D;
-  readonly headPivot: THREE.Object3D;
-}
 
 export interface StageFrame {
   readonly world: BuiltOfficeWorld;
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
-  readonly furniture: ReadonlyMap<string, THREE.Object3D>;
   readonly placed: readonly PlacedFurniture[];
-  readonly characters: Iterable<CharacterRig>;
   readonly focus: THREE.Vector3;
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
@@ -56,20 +46,11 @@ export interface StageFrame {
   readonly timeSec: number;
 }
 
-interface FacingWall {
-  readonly nx: number;
-  readonly nz: number;
-  readonly tall: readonly number[];
-  readonly low: readonly number[];
-  isTall: boolean | null;
-}
-
 interface Interior {
   readonly world: BuiltOfficeWorld;
   readonly furnitureKey: string;
   readonly root: THREE.Group;
-  readonly shell: KitBatch;
-  readonly walls: readonly FacingWall[];
+  readonly props: KitBatch;
   readonly floor: THREE.Mesh;
   readonly glows: readonly Glow[];
 }
@@ -92,14 +73,10 @@ export class WorldStage {
   readonly #atmosphere: ProductionAtmospherePipeline;
   readonly #light = new LightField();
   readonly #pass: PaintPass;
-  readonly #snap = new PaletteSnap();
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
   readonly #undo: (() => void)[] = [];
-  readonly #fixtures = new Set<THREE.Material>(Object.values(getOfficeSharedMaterials(MAX_ANISOTROPY)).filter((m) => m instanceof THREE.Material));
-  #snapQueue: THREE.Object3D[] = [];
-  readonly #direction = new THREE.Vector3();
-  #officeKit: Kit | null = null;
+  readonly #officeKit = makeOfficeKit();
   #outdoorKit: Kit | null = null;
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
@@ -122,39 +99,26 @@ export class WorldStage {
         ink.visible = true;
       });
     }
-    this.#paintFixtures();
-    void this.#loadKits();
+    void makeOutdoorKit(this.#officeKit).then((kit) => {
+      this.#outdoorKit = kit;
+    });
   }
 
   get isReady(): boolean {
     return this.#interior !== null;
   }
 
-  async #loadKits(): Promise<void> {
-    this.#officeKit = await loadKits(["office"]);
-    this.#outdoorKit = new Map([...this.#officeKit, ...(await loadKits(["city"])), ...growFlora(), ...buildStreetFurniture()]);
-  }
-
   sync(frame: StageFrame): void {
-    if (!this.#officeKit) return;
     const isInteriorStale = this.#refreshInterior(this.#officeKit, frame);
     const isExteriorStale = this.#refreshExterior(frame);
     if (isInteriorStale || isExteriorStale) {
       this.#paintLight();
-      this.#snapQueue = [frame.world.root, ...frame.furniture.values()];
-      for (const object of this.#snapQueue.splice(0)) object.traverse(this.#snapMesh);
       this.#renderer.shadowMap.needsUpdate = true;
     }
-    this.#snapNext(frame);
     this.#setAir(frame);
-    this.#faceWalls(this.#interior!);
     this.#exterior!.grass.update(this.#camera, frame.focus);
     kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, PEEK_RADIUS);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
-    for (const rig of frame.characters) {
-      rig.headPivot.scale.setScalar(THEME.headScale);
-      rig.root.scale.set(...THEME.bodyScale);
-    }
   }
 
   dispose(): void {
@@ -162,8 +126,14 @@ export class WorldStage {
     this.#clearExterior();
     this.#light.dispose();
     this.#pass.dispose();
-    this.#snap.restore();
     for (const undo of this.#undo) undo();
+  }
+
+  #glaze(world: BuiltOfficeWorld): void {
+    const { wallGlassMat } = getOfficeSharedMaterials(MAX_ANISOTROPY);
+    world.root.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.material === wallGlassMat) object.material = partitionGlass;
+    });
   }
 
   #paintPark(world: BuiltOfficeWorld): void {
@@ -175,42 +145,6 @@ export class WorldStage {
       object.material.emissiveIntensity *= 0.25;
       object.material.metalness = 0;
     });
-  }
-
-  #paintFixtures(): void {
-    const office = getOfficeSharedMaterials(MAX_ANISOTROPY);
-    const paints = [
-      [office.plinthMat, THEME.ink],
-      [office.doorFrameMat, THEME.navy],
-      [office.cubicleBackMat, 0x66788f],
-      [office.slatFeltMat, THEME.navy],
-      [office.slatWoodMat, THEME.oak],
-      [office.stepMat, THEME.stone],
-    ] as const;
-    for (const [material, paint] of paints) {
-      const original = material.color.getHex();
-      material.color.set(paint);
-      this.#undo.push(() => {
-        material.color.set(original);
-      });
-    }
-  }
-
-  readonly #snapMesh = (object: THREE.Object3D): void => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
-    for (const material of materials) {
-      if (!(material instanceof THREE.MeshStandardMaterial) || this.#fixtures.has(material) || material.transparent || material.map) continue;
-      const name = material.name.toLowerCase();
-      if (SKIP_SNAP.some((word) => name.includes(word)) || material.emissiveIntensity * material.emissive.r > 0.3) continue;
-      if (material.vertexColors) this.#snap.applyGeometry(object.geometry as THREE.BufferGeometry);
-      else this.#snap.applyMaterial(material);
-    }
-  };
-
-  #snapNext(frame: StageFrame): void {
-    if (this.#snapQueue.length === 0) this.#snapQueue = [...frame.world.root.children, ...frame.furniture.values()];
-    this.#snapQueue.pop()?.traverse(this.#snapMesh);
   }
 
   #setAir(frame: StageFrame): void {
@@ -239,24 +173,12 @@ export class WorldStage {
     }
   }
 
-  #faceWalls(interior: Interior): void {
-    this.#camera.getWorldDirection(this.#direction);
-    for (const wall of interior.walls) {
-      const isTall = wall.nx * this.#direction.x + wall.nz * this.#direction.z < -0.05;
-      if (isTall === wall.isTall) continue;
-      wall.isTall = isTall;
-      for (const id of wall.tall) interior.shell.setVisible(id, isTall);
-      for (const id of wall.low) interior.shell.setVisible(id, !isTall);
-      this.#renderer.shadowMap.needsUpdate = true;
-    }
-  }
-
   #clearInterior(): void {
     const interior = this.#interior;
     if (!interior) return;
     this.#interior = null;
     this.#scene.remove(interior.root);
-    interior.shell.dispose();
+    interior.props.dispose();
     interior.floor.geometry.dispose();
   }
 
@@ -275,19 +197,18 @@ export class WorldStage {
     const furnitureKey = placed.map((p) => `${p.id}:${p.x}:${p.y}`).join("|");
     if (this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey) return false;
     this.#clearInterior();
-    world.shell.visible = false;
+    world.floors.visible = false;
+    this.#glaze(world);
     this.#paintPark(world);
     const plan = new OfficePlan(layout);
     const zones = findZones(plan, placed);
-    const shellPlacements: Placement[] = [];
-    const walls = this.#raiseWalls(world, plan, zones, shellPlacements);
     const furnishing = furnishOffice(plan, zones, placed);
     const surfaces = new SurfaceBuilder();
     paveOffice(plan, zones, surfaces);
     const floor = surfaces.build();
-    const shell = new KitBatch(kit, [...shellPlacements, ...furnishing.placements]);
-    const root = this.#addStatic(floor, shell.root);
-    this.#interior = { world, furnitureKey, root, shell, walls, floor, glows: furnishing.glows };
+    const props = new KitBatch(kit, furnishing.placements);
+    const root = this.#addStatic(floor, props.root);
+    this.#interior = { world, furnitureKey, root, props, floor, glows: furnishing.glows };
     return true;
   }
 
@@ -376,45 +297,5 @@ export class WorldStage {
         context.fill();
       }
     });
-  }
-
-  #raiseWalls(world: BuiltOfficeWorld, plan: OfficePlan, zones: readonly ThemedZone[], shell: Placement[]): FacingWall[] {
-    const walls: FacingWall[] = [];
-    let decorIndex = 0;
-    const add = (placement: Placement) => shell.push(placement) - 1;
-    for (const segment of world.wallSegments) {
-      const modules = Math.max(1, Math.round(segment.length / MODULE_WIDTH));
-      const step = segment.length / modules;
-      const scale: Placement["scale"] = [step / MODULE_WIDTH, 1, 1];
-      const wall = plan.outsideWall(segment);
-      const along = (t: number) => ({ x: segment.x + (segment.isHorizontal ? t : 0), z: segment.z + (segment.isHorizontal ? 0 : t) });
-      if (!wall) {
-        for (let i = 0; i < modules; i += 1) {
-          add({ asset: "wall_mid", ...along((i + 0.5) * step - segment.length / 2), y: 0, rotY: segment.isHorizontal ? 0 : Math.PI / 2, scale });
-        }
-        continue;
-      }
-      const rotY = Math.atan2(wall.nx, wall.nz);
-      const tall: number[] = [];
-      const low: number[] = [];
-      for (let i = 0; i < modules; i += 1) {
-        const p = along((i + 0.5) * step - segment.length / 2);
-        const isWindow = i % 3 !== 1 || modules < 3;
-        tall.push(add({ asset: isWindow ? "wall_window" : "wall_tall", ...p, y: 0, rotY, scale }));
-        low.push(add({ asset: "wall_low", ...p, y: 0, rotY, scale }));
-        if (isWindow) continue;
-        const zone = zones.find(({ quad }) => p.x > quad.x0 - 1.2 && p.x < quad.x1 + 1.2 && p.z > quad.z0 - 2.2 && p.z < quad.z1 + 2.2);
-        const pool: readonly string[] = zone ? ZONE_WALLS[zone.theme] : WORK_WALLS;
-        decorIndex += 1;
-        tall.push(add({ asset: pool[decorIndex % pool.length]!, x: p.x + wall.nx * 0.1, y: 0, z: p.z + wall.nz * 0.1, rotY, scale: 1, isShadowless: true }));
-      }
-      walls.push({ nx: wall.nx, nz: wall.nz, tall, low, isTall: null });
-    }
-    const corners = new Map<string, readonly [number, number]>();
-    for (const q of [plan.hall, ...plan.rooms.map((room) => room.quad)]) {
-      for (const x of [q.x0, q.x1]) for (const z of [q.z0, q.z1]) corners.set(`${x.toFixed(1)}:${z.toFixed(1)}`, [x, z]);
-    }
-    for (const [x, z] of corners.values()) add({ asset: "post", x, y: 0, z, rotY: 0, scale: 1 });
-    return walls;
   }
 }

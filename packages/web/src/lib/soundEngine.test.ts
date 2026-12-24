@@ -4,6 +4,7 @@ import { SOUNDS, SOUND_NAMES } from "./audio/sounds.ts";
 import { OfficeSoundEngine, type Surroundings } from "./soundEngine.ts";
 
 class FakeParam {
+  static glides = 0;
   value = 0;
   setValueAtTime(value: number): void {
     this.value = value;
@@ -12,6 +13,7 @@ class FakeParam {
     this.value = value;
   }
   setTargetAtTime(value: number): void {
+    FakeParam.glides += 1;
     this.value = value;
   }
   cancelScheduledValues(): void {}
@@ -259,6 +261,20 @@ describe("OfficeSoundEngine", () => {
     expect(loops).toHaveLength(1);
     engine.updateSurroundings({ ...byTheFire, fire: null });
     expect(loops[0]!.isStopped).toBe(true);
+  });
+
+  it("follows the listener past a crackling fire and costs nothing while they stand still", () => {
+    const { engine, deliver } = start();
+    const byTheFire = { ...QUIET_DAY, rain: 0.7, fire: { x: 6, z: 5 } };
+    engine.updateSurroundings(byTheFire);
+    deliver({ kind: "ambience", name: "hearth", channels: [new Float32Array(3200)] });
+    engine.updateSurroundings(byTheFire);
+    const settled = FakeParam.glides;
+    engine.updateSurroundings(byTheFire);
+    expect(FakeParam.glides).toBe(settled);
+    engine.listenFrom({ x: 9, z: 5, yaw: 0 });
+    engine.updateSurroundings(byTheFire);
+    expect(FakeParam.glides).toBeGreaterThan(settled);
   });
 
   it("plays the record chosen last, even if an earlier one arrives after it", () => {

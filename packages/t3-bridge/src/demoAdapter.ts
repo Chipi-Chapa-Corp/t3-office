@@ -538,11 +538,6 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     };
   }
 
-  async transcribePcm16(pcm16: Uint8Array): Promise<string> {
-    const seconds = (pcm16.byteLength / 32_000).toFixed(1);
-    return `[Demo STT captured ${seconds}s]`;
-  }
-
   async synthesizeSpeech(): Promise<{ mimeType: string; bytes: Uint8Array }> {
     throw new Error("TTS requires a live T3 Code host with Read Aloud configured.");
   }
