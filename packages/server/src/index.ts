@@ -1733,6 +1733,7 @@ export async function startOfficeServer(
       return !room?.isPrivate || ownsHost(room.hostId, avatarId);
     },
     canDraw: (avatarId, { x, y }) => canFurnish(avatarId, x, y),
+    present: () => avatarIdBySocket,
     send: (socketId, message) => {
       const socket = clients.get(socketId);
       if (socket) sendTo(socket, message);
