@@ -8,13 +8,13 @@ import { windUniforms } from "./wind.ts";
 const SHADE_LENGTH = 1.1;
 
 const CAST_SHADE = VERTEX_PROJECT.replace(
-  "vSpot = mvPosition.xyz;",
+  "kitSpot = spot;",
   `if (vCode == ${MATTE_CODE}.0) {
   vec2 away = -uSunward.xz / max(0.45, uSunward.y);
-  vec2 outward = normalize(mvPosition.xz - batchingMatrix[3].xz + 0.0001);
-  mvPosition.xz += away * ${SHADE_LENGTH} * (1.0 - uNight) * smoothstep(-0.25, 0.35, dot(outward, normalize(away + 0.0001)));
+  vec2 outward = normalize(spot.xz - foot.xz + 0.0001);
+  spot.xz += away * ${SHADE_LENGTH} * (1.0 - uNight) * smoothstep(-0.25, 0.35, dot(outward, normalize(away + 0.0001)));
 }
-vSpot = mvPosition.xyz;`,
+kitSpot = spot;`,
 );
 
 const FRAGMENT_HEAD = `

@@ -3,7 +3,7 @@ import { type GaitBody, type Leg, measureLeg } from "../gait3d.ts";
 
 const STRETCHED = 0.995;
 
-export interface Arm {
+interface Arm {
   readonly shoulder: THREE.Object3D;
   readonly elbow: THREE.Object3D;
   readonly hand: THREE.Object3D;
@@ -20,15 +20,8 @@ const measured = new THREE.Vector3();
 const bent = new THREE.Vector3();
 const swivel = new THREE.Quaternion();
 
-export function findBearerBody(gait: GaitBody): BearerBody {
-  const joint = (name: string) => gait.root.getObjectByName(name)!;
-  const arm = (side: string): Arm => ({ shoulder: joint(`${side}ArmPivot`), elbow: joint(`${side}ElbowPivot`), hand: joint(`${side}HandAttach`) });
-  return {
-    gait,
-    legs: [measureLeg(gait.legs[0]), measureLeg(gait.legs[1])],
-    arms: [arm("Left"), arm("Right")],
-    scale: gait.bodyPivot.getWorldScale(measured).y,
-  };
+export function measureBearer(gait: GaitBody, arms: BearerBody["arms"]): BearerBody {
+  return { gait, legs: [measureLeg(gait.legs[0]), measureLeg(gait.legs[1])], arms, scale: gait.bodyPivot.getWorldScale(measured).y };
 }
 
 export function showHead({ gait }: BearerBody, isShown: boolean): void {
