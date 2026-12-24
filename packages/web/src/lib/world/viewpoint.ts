@@ -22,6 +22,8 @@ const SCOPE_SIGHT = 45;
 const ABOVE_FLOOR = 0.4;
 const CHEST = 1.5;
 const LOWEST_CAMERA = 1.1;
+const MIDRIFF = 0.7;
+const SHOULDER = 0.3;
 const CAMERA_RADIUS = 0.3;
 const ARM_STEP = 0.3;
 const SHORTEST_ARM = 1.4;
@@ -31,6 +33,7 @@ const ARM_SPEED = 12;
 const STROLL = 0.52;
 const REACH = 5.5;
 const PATIENCE = 2;
+const CAPTION = { ahead: 3, below: 0.75, overhead: 3.3 } as const;
 const THROW_ANGLE = 0.62;
 const THROW_ABOVE_LOOK = 0.24;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -70,11 +73,14 @@ export interface ViewFrame {
   readonly solids: ColliderField;
   readonly floorAt: (x: number, z: number) => number;
   readonly room: Shop | null;
+  readonly rose: number;
   readonly dt: number;
 }
 
 const direction = new THREE.Vector3();
 const headAt = new THREE.Vector3();
+const midriff = new THREE.Vector3();
+const toCamera = new THREE.Vector3();
 
 type Crossing = readonly [enter: number, leave: number];
 
@@ -109,6 +115,14 @@ export function clearSeat(from: THREE.Vector3, along: THREE.Vector3, length: num
   return crossings.toSorted((a, b) => b[1] - a[1]).reduce((clear, [enter, leave]) => (enter < clear && clear <= leave ? enter : clear), length);
 }
 
+export function isBehindBuilding(focus: THREE.Vector3, camera: THREE.Vector3, buildings: readonly Building[]): boolean {
+  midriff.copy(focus).setY(focus.y + MIDRIFF);
+  toCamera.copy(camera).sub(midriff);
+  const away = toCamera.length();
+  toCamera.divideScalar(away);
+  return buildings.some((building) => crossBuilding(midriff, toCamera, away, building, SHOULDER) !== null);
+}
+
 function isInside(spot: THREE.Vector3, solids: ColliderField): boolean {
   const [x, y] = [spot.x / WORLD_SCALE, spot.z / WORLD_SCALE];
   const free = resolveCircleCollisions(x, y, CAMERA_RADIUS / WORLD_SCALE, solids.around(x, y), spot.y);
@@ -126,6 +140,7 @@ export class Viewpoint {
   readonly position = new THREE.Vector3();
   readonly look = new THREE.Vector3();
   readonly frame = new THREE.Matrix4();
+  readonly caption: [number, number, number] = [0, 0, 0];
   readonly reach = REACH;
   readonly #canvas: HTMLCanvasElement;
   readonly #pose: CameraPose;
@@ -269,7 +284,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, distance, buildings, solids, floorAt, room, dt }: ViewFrame): void {
+  update({ focus, head, distance, buildings, solids, floorAt, room, rose, dt }: ViewFrame): void {
     if (this.#peering) {
       this.#peer(this.#peering);
       return;
@@ -286,7 +301,7 @@ export class Viewpoint {
 
     const chest = CHEST * Math.max(THREE.MathUtils.smoothstep(-shown, -0.6, -0.1), 1 - THREE.MathUtils.smoothstep(distance, 5, 13));
     this.look.set(focus.x, focus.y + chest, focus.z);
-    const aboveGround = direction.y < 0 ? Math.max(SHORTEST_ARM, (chest - LOWEST_CAMERA) / -direction.y) : distance;
+    const aboveGround = direction.y < 0 ? Math.max(SHORTEST_ARM, (this.look.y - LOWEST_CAMERA) / -direction.y) : distance;
     const longest = Math.min(distance, aboveGround);
     let arm = room ? clearSeat(this.look, direction, longest, buildings, room.building) : clearArm(this.look, direction, longest, buildings);
     const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
@@ -300,11 +315,15 @@ export class Viewpoint {
       head.localToWorld(headAt.set(0, 0.2, 0.06));
       this.#eye.x = focus.x;
       this.#eye.z = focus.z;
-      this.#eye.y += (headAt.y - this.#eye.y) * (closeness === 0 ? 1 : Math.min(1, dt * 14));
+      this.#eye.y += rose;
+      this.#eye.y += (headAt.y + rose - this.#eye.y) * (closeness === 0 ? 1 : Math.min(1, dt * 14));
       this.position.lerp(this.#eye, closeness);
     }
     this.look.copy(this.position).sub(direction);
     this.frame.lookAt(this.position, this.look, UP).multiply(FACE_AHEAD).setPosition(this.position);
+    const { x, y, z } = this.position;
+    if (this.isInsideHead) [this.caption[0], this.caption[1], this.caption[2]] = [x - direction.x * CAPTION.ahead, y - direction.y * CAPTION.ahead - CAPTION.below, z - direction.z * CAPTION.ahead];
+    else [this.caption[0], this.caption[1], this.caption[2]] = [focus.x, focus.y + CAPTION.overhead, focus.z];
     this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, closeness);
     this.#near = THREE.MathUtils.clamp(arm * (1 - closeness) * 0.06, 0.08, 0.5);
   }

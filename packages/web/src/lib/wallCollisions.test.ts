@@ -17,7 +17,7 @@ import { buildOfficeWorld3D, toLayoutX, toLayoutY } from "./office3dBuilder.ts";
 
 const PLAYER_RADIUS = 9;
 const FRAME_RATES = [144, 60, 30, 20];
-const SPEEDS = { walking: 340, skateboard: 500 };
+const SPEEDS = { walking: 340, rollerblades: 470 };
 const WALL_BASE_COLOR = 0xebe4d8;
 
 interface VisibleWall {

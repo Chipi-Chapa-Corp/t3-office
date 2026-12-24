@@ -1,4 +1,5 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
+import type { Lead } from "../../driving.ts";
 import { inQuad, type Quad } from "../plan.ts";
 import type { Path } from "./path.ts";
 import type { Route } from "./route.ts";
@@ -90,7 +91,7 @@ export class Detours {
     const before = Math.min(...group.map(({ along, radius }) => along - radius)) - nose;
     const after = tail - Math.max(...group.map(({ along, radius }) => along + radius));
     return {
-      aside: right > build.halfWidth + KERB_ROOM - LANE_WIDTH / 2 ? right : left,
+      aside: !build.hugsKerb && right > build.halfWidth + KERB_ROOM - LANE_WIDTH / 2 ? right : left,
       room: before,
       share: Math.max(0, Math.min(1, (SHIFTS_WITHIN + SHIFTED_BEFORE - Math.max(before, after)) / SHIFTS_WITHIN)),
     };
@@ -118,6 +119,20 @@ export function mustWait({ aside, room }: Detour, me: Mover, others: readonly Mo
       const ahead = oncomingAt(here, other.route.path.pointAt(other.at + pace * later));
       return ahead !== null && ahead > -other.build.length && ahead < stretch;
     });
+  });
+}
+
+export function strays({ aside, isPassing, mover }: { readonly aside: number; readonly isPassing: boolean; readonly mover: Mover }): boolean {
+  return isPassing && mover.speed < STANDING && aside > LANE_WIDTH / 2 - mover.build.halfWidth;
+}
+
+export function findStrays(me: Mover, others: readonly Mover[]): Lead[] {
+  if (me.build.hugsKerb) return [];
+  const here = me.route.path.pointAt(me.at);
+  return others.flatMap((other) => {
+    const ahead = oncomingAt(here, other.route.path.pointAt(other.at)) ?? 0;
+    const room = ahead - (me.build.length + other.build.length) / 2;
+    return room > 0 && room < LOOK_AHEAD ? [{ room, speed: 0 }] : [];
   });
 }
 

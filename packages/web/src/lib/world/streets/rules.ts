@@ -111,7 +111,7 @@ export function isBarred(streets: Streets, me: Mover, others: readonly Mover[]):
   return isTaken ? [{ room: gate.line - noseOf(me) + LINE_MARGIN, speed: 0 }] : [];
 }
 
-function mayPullOut(me: Mover, others: readonly Mover[]): boolean {
+export function mayPullOut(me: Mover, others: readonly Mover[]): boolean {
   return others.every((other) => {
     const spot = other === me ? null : whereIs(other, me.route);
     if (spot === null) return true;
@@ -161,12 +161,12 @@ export function oncomingAt({ x, z, yaw }: PathPoint, spot: PathPoint): number | 
   return isOncoming ? dx * Math.sin(yaw) + dz * Math.cos(yaw) : null;
 }
 
-export function findTraffic(me: Mover, others: Iterable<Mover>): Lead[] {
+export function findTraffic(me: Mover, others: Iterable<Mover>, canPass = true): Lead[] {
   const leads: Lead[] = [];
   for (const other of others) {
     if (other === me) continue;
     const spot = whereIs(other, me.route);
-    if (spot === null || spot <= me.at || isPassable(me, other, spot - me.at)) continue;
+    if (spot === null || spot <= me.at || (canPass && isPassable(me, other, spot - me.at))) continue;
     const room = spot - me.at - (me.build.length + other.build.length) / 2;
     if (me.build.hugsKerb && !other.build.hugsKerb && (room < -0.5 || other.speed > me.speed + 0.3)) continue;
     leads.push({ room, speed: other.speed });

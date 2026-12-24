@@ -22,6 +22,7 @@ export class ThingStore {
   readonly #stepped = new Map<string, number>();
   readonly #signals = new Map<string, { readonly signal: number; readonly at: number }>();
   readonly #rallies = new Map<string, number>();
+  readonly #awaited: Omit<ThingSignal, "type">[] = [];
   #listener: (id: string, what: Heard) => void = () => undefined;
   #version = 0;
 
@@ -64,6 +65,17 @@ export class ThingStore {
   signal({ id, signal }: Omit<ThingSignal, "type">): void {
     this.#signals.set(id, { signal, at: performance.now() });
     this.#listener(id, signal);
+  }
+
+  expectSignal(signal: Omit<ThingSignal, "type">): void {
+    this.signal(signal);
+    this.#awaited.push(signal);
+  }
+
+  hearSignal(signal: Omit<ThingSignal, "type">): void {
+    const own = this.#awaited.findIndex((awaited) => awaited.id === signal.id && awaited.signal === signal.signal);
+    if (own < 0) this.signal(signal);
+    else this.#awaited.splice(0, own + 1);
   }
 
   expect(request: ThingRequest, selfId: string): void {

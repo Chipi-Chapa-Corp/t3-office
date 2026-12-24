@@ -13,6 +13,7 @@ import { Footwork, runningOf } from "./footwork.ts";
 import { advance, type LeaningWorld, rehearseLean, type Search, seekLean } from "./leaning.ts";
 import { findSpot, type Wish } from "./placing.ts";
 import { collideThing } from "./spots.ts";
+import { Skating } from "./skating.ts";
 import { type ThingSpec, throwOf } from "./thing.ts";
 import type { Carriage, FoundThing, IncomingThing, ThingStage } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
@@ -91,6 +92,7 @@ export class ThingHands {
   readonly #footwork = new Footwork();
   #awaited: string | null = null;
   #splashedAt = 0;
+  #skating: { readonly id: string; readonly skating: Skating } | null = null;
   #seeking: { readonly id: string; readonly search: Search } | null = null;
 
   constructor(
@@ -119,9 +121,9 @@ export class ThingHands {
       if (!isUsed) this.#raise(held, world);
     } else if (throwOf(spec, step)) this.#throw(held, spec, world);
     else if (use.type === "ride") {
-      if (isUsed) return this.putDown(world);
+      if (isUsed && carry.type === "beside") return this.putDown(world);
       if (carry.type === "beside") this.#shift(world.self, carry.offset, 1);
-      this.#ask({ type: "use_thing", id, step, isUsed: true }, world);
+      this.#ask({ type: "use_thing", id, step, isUsed: !isUsed }, world);
     } else if (use.type === "tune") this.#ask({ type: "use_thing", id, step: (step + 1) % (use.tunes.length + 1), isUsed: false }, world);
     else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
     else if (use.type === "release") this.lose(world, AS_IT_IS);
@@ -149,8 +151,20 @@ export class ThingHands {
     if (!use || (use.type !== "ride" && use.type !== "play")) return false;
     const signal = use.signals.keys[code];
     if (signal === undefined) return false;
-    this.#send({ type: "signal_thing", id: held.id, signal });
+    const skating = this.skatingOf(selfId);
+    const shown = skating ? skating.jump() : signal;
+    if (shown === null) return true;
+    if (skating) this.#store.expectSignal({ id: held.id, signal: shown });
+    this.#send({ type: "signal_thing", id: held.id, signal: shown });
     return true;
+  }
+
+  skatingOf(avatarId: string): Skating | null {
+    const held = this.#store.heldBy(avatarId);
+    const use = held?.isUsed ? specOf(held.id)!.use : null;
+    if (use?.type !== "ride" || use.seat) this.#skating = null;
+    else if (this.#skating?.id !== held!.id) this.#skating = { id: held!.id, skating: new Skating() };
+    return this.#skating?.skating ?? null;
   }
 
   putDown(world: HandsWorld, leaned: ThingSpot | null = null): boolean {
@@ -279,13 +293,13 @@ export class ThingHands {
     this.#ask({ type: "take_thing", id, x: x / WORLD_SCALE, y: z / WORLD_SCALE, isUsed: isRidden }, world);
     spec.sound(this.#sounds(), "take", 1);
     rehearseLean(spec, { x, z }, world);
-    if (spec.carry.type === "held") {
+    if (spec.carry.type === "held" && !isRidden) {
       if (!self.sittingOnId && !this.#store.rallyOf(id)) self.angle = Math.atan2(x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y);
       return;
     }
     const [, qy, , qw] = spot.turn;
     [self.x, self.y, self.angle] = [x / WORLD_SCALE, z / WORLD_SCALE, 2 * Math.atan2(qy, qw)];
-    if (!isRidden) this.#shift(self, spec.carry.offset, -1);
+    if (spec.carry.type === "beside" && !isRidden) this.#shift(self, spec.carry.offset, -1);
   }
 
   #takeOff(world: HandsWorld): boolean {

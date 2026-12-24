@@ -81,6 +81,8 @@ export interface T3HostAdapter {
   sendDeviceAction(params: DeviceActionParams): Promise<DeviceActionResult>;
 }
 
+const PROJECTS_KEPT_MS = 60_000;
+
 export class LiveT3HostAdapter implements T3HostAdapter {
   readonly id: string;
   readonly name: string;
@@ -92,6 +94,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   readonly #assets: T3AssetClient;
   readonly #deviceHub: T3DeviceHubClient;
   #projects: T3Project[] = [];
+  #projectsReadAt = 0;
   #providers: T3ProviderDescriptor[] = [];
   #speechAvailable = false;
   #localSpeechReady = false;
@@ -115,10 +118,17 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     this.#deviceHub = new T3DeviceHubClient(options.transport, options.transport.baseUrl);
   }
 
+  async #readProjects(): Promise<T3Project[]> {
+    if (Date.now() - this.#projectsReadAt < PROJECTS_KEPT_MS) return this.#projects;
+    const projects = await this.#mcp.listProjects();
+    this.#projectsReadAt = Date.now();
+    return projects;
+  }
+
   async refresh(): Promise<{ summary: T3HostSummary; threads: T3ThreadSummary[] }> {
     try {
       const [projects, voiceCaps, providers] = await Promise.all([
-        this.#mcp.listProjects(),
+        this.#readProjects(),
         this.#voice.probeCapabilities(),
         this.#mcp.getCapabilities(),
       ]);

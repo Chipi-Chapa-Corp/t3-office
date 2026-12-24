@@ -63,6 +63,8 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     ...[0, 1, 2, 3, 4].map((i): Good => ({ kind: "water_balloon", at: [2.35 + (i % 2) * 0.16, 0, 0.15 + i * 0.13], rotY: i })),
   ],
   bleacher: [
+    { kind: "skateboard", at: [0.45, 0, 1.2], rotY: LENGTHWAYS - 0.25 },
+    { kind: "skateboard", at: [-0.75, 0, 1.45], rotY: 0.5 },
     { kind: "frisbee", at: [1.15, ON_SECOND_ROW, -0.62] },
     { kind: "boombox", at: [-1.15, ON_SECOND_ROW, -0.6] },
   ],
