@@ -57,8 +57,9 @@ export class Things {
     );
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
     this.stage = new ThingStage(store, carriageOf, benches, {
-      switched: ({ sound }, state, [x, , z]) => {
-        if (this.#loudnessAt(x, z) > 0) sound(sounds(), state);
+      heard: ([x, , z], sound) => {
+        const loudness = this.#loudnessAt(x, z);
+        if (loudness > 0) sound(sounds(), loudness);
       },
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
         if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
