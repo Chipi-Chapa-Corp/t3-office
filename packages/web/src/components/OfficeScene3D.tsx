@@ -168,6 +168,7 @@ import { inQuad } from "../lib/world/plan.ts";
 import { type MouseMode, ORBIT_FOV, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import type { BenchStore } from "../lib/benchStore.ts";
+import type { StreetNews } from "../lib/streetNews.ts";
 import { Controls } from "../lib/arcade/controls.ts";
 import { Barber } from "../lib/world/barber.ts";
 import { hintToServe, serviceAt } from "../lib/world/services.ts";
@@ -382,6 +383,7 @@ export interface OfficeScene3DProps {
   readonly pageStore: PageStore;
   readonly openBoard: string | null;
   readonly benchStore: BenchStore;
+  readonly streetNews: StreetNews;
   readonly onThing: (request: HandsRequest) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
@@ -1982,6 +1984,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const cellarBefore = exteriorRef.current?.plan.cellar;
     const levelBefore = localPosRef.current && levelOfSelf();
     exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current, KEPT_DRAFTING);
+    propsRef.current.streetNews.attach(exteriorRef.current.flow);
     things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals, exteriorRef.current.nets);
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {

@@ -117,6 +117,7 @@ import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
 import { BenchStore } from "./lib/benchStore.ts";
+import { StreetNews } from "./lib/streetNews.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -298,6 +299,7 @@ export function App() {
   const serverClockOffsetRef = useRef(0);
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const streetNews = useMemo(() => new StreetNews(), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
@@ -789,6 +791,15 @@ export function App() {
         }
         if (msg.type === "pages_shown" || msg.type === "page_pictured") {
           pageStore.hear(msg);
+          return;
+        }
+        if (msg.type === "street_asked") {
+          const report = streetNews.report();
+          if (report) clientRef.current?.send({ type: "street_report", report });
+          return;
+        }
+        if (msg.type === "street_reported") {
+          streetNews.hear(msg.report);
           return;
         }
         if (msg.type === "bench_updated") {
@@ -2566,6 +2577,7 @@ export function App() {
             pageStore={pageStore}
             openBoard={openBoard}
             benchStore={benchStore}
+            streetNews={streetNews}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}

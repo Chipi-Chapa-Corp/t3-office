@@ -16,6 +16,7 @@ export * from "./pages.ts";
 export * from "./pathfinding.ts";
 export * from "./seats.ts";
 export * from "./solids.ts";
+export * from "./streets.ts";
 export * from "./thingAreas.ts";
 export * from "./things.ts";
 export * from "./tunnel.ts";
