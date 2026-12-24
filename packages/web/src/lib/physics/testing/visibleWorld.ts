@@ -105,6 +105,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
+      ...exterior.parked,
       ...collideHomes(exterior.things),
       ...collideFurnishing(layout, furniture),
     ],

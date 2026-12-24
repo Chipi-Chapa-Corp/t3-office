@@ -9,6 +9,7 @@ import type { Roster, VehicleName } from "./services.ts";
 import type { BayName, Streets } from "./streets.ts";
 import { PERIOD, type Reading, Recording } from "./timetable.ts";
 import type { Rehearse } from "./trafficPlan.ts";
+import { TRAM } from "../vehicles/catalog.ts";
 
 const LONGEST_STEP = 0.1;
 export const LONGEST_GAP = 2;
@@ -16,6 +17,7 @@ const REMEMBERS_SECONDS = 45;
 const NOTICEABLE = 0.5;
 const ENTERS_WITHIN = 0.5;
 const ENTRY_ROOM = 2;
+const MOST_LATE = 8;
 const HASTE = 0.4;
 const HASTE_FROM = 8;
 const CLOSES_PER_SECOND = 1.2;
@@ -207,8 +209,9 @@ export class LiveStreets {
   }
 
   #seat(recordings: readonly (Recording | null)[], isOpening: boolean): void {
+    const isJammed = !isOpening && this.driven.filter(({ mover, isLate }) => mover && isLate).length > MOST_LATE;
     this.driven.forEach((vehicle, index) => {
-      if (vehicle.mover) return;
+      if (vehicle.mover || (isJammed && vehicle.name !== TRAM)) return;
       const trip = this.#trips[index]!.find((i) => wrap(this.#time - this.#roster.services[i]!.at) < Math.min(isOpening ? Infinity : ENTERS_WITHIN, recordings[i]?.seconds ?? 0));
       if (trip === undefined) return;
       const { route, build, at } = this.#roster.services[trip]!;
