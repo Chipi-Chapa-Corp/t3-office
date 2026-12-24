@@ -41,6 +41,7 @@ export class LightField {
     for (const [blend, glows] of [["lighten", lamps], ["lighter", spills]] as const) {
       context.globalCompositeOperation = blend;
       for (const glow of glows) {
+        if (glow.x + glow.radius < area.x0 || glow.x - glow.radius > area.x1 || glow.z + glow.radius < area.z0 || glow.z - glow.radius > area.z1) continue;
         const gradient = context.createRadialGradient(glow.x, glow.z, 0, glow.x, glow.z, glow.radius);
         for (const [stop, level] of FALLOFF) {
           gradient.addColorStop(stop, shade.set(glow.color).multiplyScalar(level * glow.strength).getStyle());

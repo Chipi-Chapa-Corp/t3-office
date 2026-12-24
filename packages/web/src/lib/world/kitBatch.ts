@@ -307,45 +307,48 @@ export interface Fixture {
   dispose(): void;
 }
 
+const LAID_PER_STEP = 80;
+
 export class KitBatch implements Fixture, Customer {
   readonly root = new THREE.Group();
   readonly #kit: Kit;
   readonly #mesh: KitMesh;
   readonly #caster: KitMesh | null;
-  readonly #casterIds: (number | null)[];
+  readonly #casterIds: (number | null)[] = [];
+  readonly #forms = new Map<string, Form>();
+  readonly #placements: readonly Placement[];
   readonly #detailed: Detailed[] = [];
   readonly #grown: Grown[] = [];
   readonly #awaited = new Map<number, string>();
   readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
 
-  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
+  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material, atOnce = placements.length) {
     const mesh = new KitMesh(kit, placements.length, typeof setting === "string" ? kitMaterials[setting] : setting);
     mesh.receiveShadow = true;
     const castingCount = placements.filter((p) => !p.isShadowless).length;
     const caster = castingCount > 0 ? createCaster(kit, castingCount) : null;
-    const forms = new Map<string, Form>();
-    this.#casterIds = placements.map((p) => {
-      let form = forms.get(p.asset);
-      if (!form) forms.set(p.asset, (form = findForm(kit, p.asset)));
-      const { geometry, levels, bounds, shade } = form;
-      const spot = composeMatrix(p);
-      const id = mesh.addInstance(geometry);
-      if (geometry === NOTHING_ID) this.#awaited.set(id, p.asset);
-      mesh.setMatrixAt(id, spot);
-      mesh.setColorAt(id, p.tint === undefined ? WHITE : tint.set(p.tint));
-      if (levels.length > 1) this.#detailed.push({ id, foot: p, levels });
-      if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), steps: ROOFS.has(p.asset) ? FADE.entire : FADE.steps, fade: 0 });
-      if (!caster || p.isShadowless) return null;
-      const shadow = caster.addInstance(shade);
-      caster.setMatrixAt(shadow, spot);
-      return shadow;
-    });
     this.#kit = kit;
+    this.#placements = placements;
     this.#mesh = mesh;
     this.#caster = caster;
-    this.root.add(mesh);
+    if (placements.length > 0) this.root.add(mesh);
     if (caster) this.root.add(caster);
-    if (!this.isServed) kit.await(this);
+    this.lay(atOnce);
+  }
+
+  static *raise(kit: Kit, placements: readonly Placement[], setting: KitSetting): Generator<null, KitBatch> {
+    const batch = new KitBatch(kit, placements, setting, 0);
+    while (batch.lay(LAID_PER_STEP)) yield null;
+    return batch;
+  }
+
+  lay(count: number): boolean {
+    const laid = this.#casterIds.length;
+    for (const placement of this.#placements.slice(laid, laid + count)) this.#casterIds.push(this.#put(placement));
+    if (this.#casterIds.length < this.#placements.length) return true;
+    this.fill();
+    if (!this.isServed) this.#kit.await(this);
+    return false;
   }
 
   get isServed(): boolean {
@@ -445,5 +448,23 @@ export class KitBatch implements Fixture, Customer {
     this.#kit.forget(this);
     this.#mesh.dispose();
     this.#caster?.dispose();
+  }
+
+  #put(placement: Placement): number | null {
+    const { asset, tint: paint, isShadowless } = placement;
+    let form = this.#forms.get(asset);
+    if (!form) this.#forms.set(asset, (form = findForm(this.#kit, asset)));
+    const { geometry, levels, bounds, shade } = form;
+    const spot = composeMatrix(placement);
+    const id = this.#mesh.addInstance(geometry);
+    if (geometry === NOTHING_ID) this.#awaited.set(id, asset);
+    this.#mesh.setMatrixAt(id, spot);
+    this.#mesh.setColorAt(id, paint === undefined ? WHITE : tint.set(paint));
+    if (levels.length > 1) this.#detailed.push({ id, foot: placement, levels });
+    if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), steps: ROOFS.has(asset) ? FADE.entire : FADE.steps, fade: 0 });
+    if (!this.#caster || isShadowless) return null;
+    const shadow = this.#caster.addInstance(shade);
+    this.#caster.setMatrixAt(shadow, spot);
+    return shadow;
   }
 }

@@ -31,7 +31,7 @@ class Leaf {
     doorLeaf(site, panel, 0, color);
     site.within(w, 0, -LEAF.thick, Math.PI, () => doorLeaf(site, panel, 0, color));
     if (number !== null) houseNumber(site, number, w / 2, LEAF.number, 0);
-    this.root.add(wrapTown([{ x: 0, z: 0, stone: stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: [] }], "outdoors"));
+    this.root.add(wrapTown([{ x: 0, z: 0, stone: stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: [] }]).root);
     const hinge = toWorldSpot(doorway, -w / 2, 0);
     this.root.position.set(hinge.x, doorway.y, hinge.z);
     this.swing();
@@ -48,7 +48,7 @@ class RaisedHouse {
   readonly root = new THREE.Group();
   readonly #house: OpenHouse;
   readonly #entrance: Leaf;
-  #inside: { readonly root: THREE.Group; readonly leaves: readonly Leaf[] } | null = null;
+  #inside: { readonly root: THREE.Object3D; readonly leaves: readonly Leaf[] } | null = null;
 
   constructor(house: OpenHouse, number: number) {
     this.#house = house;
@@ -61,7 +61,7 @@ class RaisedHouse {
     const distance = Math.hypot(building.x - x, building.z - z);
     if (!this.#inside && distance < RAISED_WITHIN) {
       const leaves = flatDoors.map((door) => new Leaf(door, null));
-      const root = wrapTown([raiseStairwell(building, plan)], "indoors");
+      const { root } = wrapTown([raiseStairwell(building, plan)], "indoors");
       root.add(...leaves.map((leaf) => leaf.root));
       this.root.add(root);
       root.updateMatrixWorld(true);

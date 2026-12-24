@@ -21,7 +21,7 @@ it("parks every car where it can pull out into the street without touching anyth
   const lane = town.plan.garden.z1 + LANE;
   const report = homes.map((home) => {
     const others = homes.filter((other) => other !== home).map((other) => new Chassis(MODELS[other.model].handling, { ...other, y: ROAD_Y, pitch: 0, roll: 0 }).block);
-    const still = [...town.colliders.filter(({ x, y, top }) => top > CLIMBS && Math.hypot(x * WORLD_SCALE - home.x, y * WORLD_SCALE - home.z) < 40).map(blockOf), ...others];
+    const still = [...town.open.colliders.filter(({ x, y, top }) => top > CLIMBS && Math.hypot(x * WORLD_SCALE - home.x, y * WORLD_SCALE - home.z) < 40).map(blockOf), ...others];
     const chassis = new Chassis(MODELS[home.model].handling, { ...home, y: ROAD_Y, pitch: 0, roll: 0 });
     const { body } = chassis;
     let hit = 0;
