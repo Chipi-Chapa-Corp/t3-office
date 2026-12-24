@@ -73,15 +73,14 @@ class Address {
     return isInside(room, [across, y - stance.y, out]);
   }
 
-  answer({ benches, clock, hour, visitors, focus, sounds }: Pick<VenueFrame, "benches" | "clock" | "hour" | "focus" | "sounds"> & { readonly visitors: readonly Visitor[] }): boolean {
+  answer({ benches, clock, hour, visitors, sounds }: Pick<VenueFrame, "benches" | "clock" | "hour" | "sounds"> & { readonly visitors: readonly Visitor[] }): boolean {
     const { knockAt, stance } = this.premises;
     if (!knockAt) return true;
     this.#hour = hour;
     const knocked = benches.get(this.#note);
     const since = knocked ? clock - knocked.at / 1000 : Infinity;
     if (knocked && knocked.at !== this.#heardAt && since < KNOCK.answeredAfter) {
-      const volume = 1 - Math.hypot(focus.x - stance.x, focus.y - stance.y, focus.z - stance.z) / KNOCK.heardWithin;
-      if (volume > 0) sounds.play(RINGS[knocked.work as Entry], volume);
+      sounds.at(stance, KNOCK.heardWithin).play(RINGS[knocked.work as Entry]);
       this.#heardAt = knocked.at;
     }
     const isSomebodyIn = visitors.some(({ spot }) => this.holds(spot));

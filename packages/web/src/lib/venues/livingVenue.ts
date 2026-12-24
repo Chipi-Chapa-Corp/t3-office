@@ -27,7 +27,6 @@ import type { OpenVenue } from "./venuePackage.ts";
 import { type Spot, Ways } from "./ways.ts";
 
 const CARRIES = 14;
-const THROUGH_THE_WALL = 0.3;
 export const ARM = 1.3;
 const REACHES = { down: 0.3, up: 2.2 } as const;
 const TURNING_ROUND = 0.3;
@@ -218,7 +217,7 @@ export class LivingVenue {
     return isInside(this.#room, this.#inRoom(spot));
   }
 
-  step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
+  step({ dt, clock, hour, day, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
     const people = visitors.map(({ id, name, spot, yaw, seat }): Guest => ({ id, name, at: this.#inRoom(spot), facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }));
     const guests = people.filter(({ at }) => isInside(this.#room, at));
@@ -227,12 +226,7 @@ export class LivingVenue {
     this.#running.step({ dt, clock, hour, day, guests, passers, held: this.#held });
     const knocked = benches.get(`${this.#name}-door`);
     this.#errand = this.tenant?.resident.errandAt({ clock, hour, guests, knockedAt: knocked ? knocked.at / 1000 : -Infinity }) ?? null;
-    const listener = this.#inRoom(focus);
-    const loudness = isInside(this.#room, listener) ? 1 : THROUGH_THE_WALL;
-    for (const { ring, at } of this.#rung) {
-      const volume = loudness * (1 - Math.hypot(at[0] - listener[0], at[1] - listener[1], at[2] - listener[2]) / CARRIES);
-      if (volume > 0) sounds.play(ring, volume);
-    }
+    for (const { ring, at } of this.#rung) sounds.at(this.#toWorld(at), CARRIES).play(ring);
     this.#rung = [];
   }
 

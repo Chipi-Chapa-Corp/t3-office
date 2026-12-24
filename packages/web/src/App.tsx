@@ -152,7 +152,6 @@ import { RoomClient } from "./lib/roomClient.ts";
 import { releaseAll } from "./lib/releases.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine, startBrowserAudioService } from "./lib/soundEngine.ts";
-import { makeNoiseAside } from "./lib/soundNoiseWorker.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
 const SOUND_DELAY_MS = 300;
@@ -322,7 +321,7 @@ export function App() {
   const streetNews = useMemo(() => new StreetNews(), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const elsewhereStore = useMemo(() => new ElsewhereStore((request) => clientRef.current?.send(request)), []);
-  const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
+  const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);

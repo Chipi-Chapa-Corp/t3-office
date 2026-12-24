@@ -36,7 +36,7 @@ const till = (across: number, front: number): Use => ({
   centre: [across, 1.12, 0],
   size: [0.4, 0.36, 0.36],
   states: again({ action: "Ring it" }),
-  sound: (sounds, _, loudness) => sounds.play(heard.KA_CHING, loudness),
+  sound: (sounds) => sounds.play(heard.KA_CHING),
   moves: {
     lasts: DRAWER.stays + DRAWER.shuts,
     parts: [{ asset: "till_counter#drawer", at: [across, 1.03, front], pose: ({ seconds }) => ({ shift: [0, 0, DRAWER.out * (runOut(seconds / 0.12) - ease((seconds - DRAWER.stays) / DRAWER.shuts))] }) }],
@@ -48,7 +48,7 @@ const wheel = (across: number): Use => ({
   centre: [across, 1.72, -0.08],
   size: [0.56, 0.56, 0.12],
   states: again({ action: "Spin it" }),
-  sound: (sounds, _, loudness) => sounds.play(tickWheel, loudness),
+  sound: (sounds) => sounds.play(tickWheel),
   moves: { lasts: WHEEL.lasts, parts: [{ asset: "wheel_wall#wheel", at: [across, 1.72, -0.08], pose: spinning(WHEEL) }] },
 });
 
@@ -57,7 +57,7 @@ const smallDrawer = ([across, up]: readonly [number, number], i: number): Use =>
   centre: [across, up, 0.17],
   size: [0.36, 0.2, 0.06],
   states: [{ action: "Pull it open" }, { action: "Push it shut" }],
-  sound: (sounds, _, loudness) => sounds.play(heard.DRAWER_NOTES[i]!, loudness),
+  sound: (sounds) => sounds.play(heard.DRAWER_NOTES[i]!),
   moves: { lasts: 0.35, parts: [{ asset: "guitar_wall_small#drawer", at: [across, up, 0.165], pose: ({ state, seconds }) => ({ shift: [0, 0, 0.2 * (state ? ease(seconds / 0.35) : 1 - ease(seconds / 0.35))] }) }] },
 });
 
@@ -66,7 +66,7 @@ const drum = (title: string, voice: keyof typeof heard.DRUMS, centre: Vec, size:
   centre,
   size,
   states: again({ action: "Hit it" }),
-  sound: (sounds, _, loudness) => sounds.play(heard.DRUMS[voice], loudness),
+  sound: (sounds) => sounds.play(heard.DRUMS[voice]),
   moves: { lasts: 1.8, parts },
 });
 
@@ -92,7 +92,7 @@ export const SHOP_USES = {
     centre: [-0.2, 0.95, 0],
     size: [1, 0.8, 0.3],
     states: again({ action: "Turn the pedals" }),
-    sound: (sounds, _, loudness) => sounds.play(pedal, loudness),
+    sound: (sounds) => sounds.play(pedal),
     moves: {
       lasts: REAR_WHEEL.lasts,
       parts: [
@@ -106,7 +106,7 @@ export const SHOP_USES = {
     centre: [0, 0.98, 0],
     size: [0.44, 0.5, 0.44],
     states: again({ action: "Drop the needle" }),
-    sound: (sounds, _, loudness) => sounds.play(heard.GRAMOPHONE, loudness),
+    sound: (sounds) => sounds.play(heard.GRAMOPHONE),
     moves: { lasts: GRAMOPHONE.lasts, parts: [{ asset: "window_records#disc", at: [0, 0.86, 0], pose: ({ seconds }) => ({ turn: [0, -TAU * GRAMOPHONE.turns * ease(seconds / GRAMOPHONE.lasts), 0] }) }] },
   }],
   guitar_bench: [{
@@ -114,7 +114,7 @@ export const SHOP_USES = {
     centre: [0.08, 1.02, 0.08],
     size: [0.14, 0.24, 0.12],
     states: again({ action: "Strike it" }),
-    sound: (sounds, _, loudness) => sounds.play(heard.CONCERT_PITCH, loudness),
+    sound: (sounds) => sounds.play(heard.CONCERT_PITCH),
     moves: { lasts: 4, parts: [{ asset: "guitar_bench#fork", at: [0.08, 0.955, 0.08], pose: ({ seconds }) => ({ turn: [0, 0, trembling(seconds, 4, 95, 0.07)] }) }] },
   }],
   guitar_wall_small: SMALL_DRAWERS.map(smallDrawer),
@@ -123,7 +123,7 @@ export const SHOP_USES = {
     centre: [0.86, 1.1, 0.04],
     size: [0.14, 0.24, 0.14],
     states: [{ action: "Start it" }, { action: "Stop it", isRunning: true }],
-    sound: (sounds, _, loudness) => sounds.play(heard.TICK, loudness),
+    sound: (sounds) => sounds.play(heard.TICK),
     moves: {
       lasts: METRONOME.starts,
       parts: [{
@@ -132,7 +132,7 @@ export const SHOP_USES = {
         pose: ({ state, seconds, clock }) => ({ turn: [0, 0, METRONOME.swing * (state ? ease(seconds / METRONOME.starts) : 1 - ease(seconds / METRONOME.starts)) * Math.cos((clock / METRONOME.beat) * Math.PI)] }),
       }],
     },
-    beat: { every: METRONOME.beat, sound: (sounds, count, loudness) => sounds.play(count % 4 ? heard.TICK : heard.FIRST_BEAT, loudness) },
+    beat: { every: METRONOME.beat, sound: (sounds, count) => sounds.play(count % 4 ? heard.TICK : heard.FIRST_BEAT) },
   }],
   drum_kit: [
     drum("Kick drum", "kick", [0, 0.3, 0.17], [0.5, 0.5, 0.1]),
@@ -149,7 +149,7 @@ export const SHOP_USES = {
     centre: [0, 1.1, 0.05],
     size: [0.5, 2.1, 0.4],
     states: again({ action: "Let it strike the hour", isRunning: true }),
-    sound: (sounds, _, loudness, hour) => sounds.play(heard.strikesOf(hour), loudness),
+    sound: (sounds, _, hour) => sounds.play(heard.strikesOf(hour)),
     moves: {
       lasts: 0,
       parts: [
@@ -158,14 +158,14 @@ export const SHOP_USES = {
         handOf("grand_clock#minute", 0.19, (hour) => hour % 1),
       ],
     },
-    beat: { every: 1, sound: (sounds, count, loudness) => sounds.play(heard.PENDULUM[count % 2]!, loudness * loudness) },
+    beat: { every: 1, sound: (sounds, count) => sounds.play(heard.PENDULUM[count % 2]!) },
   }],
   window_train: [{
     title: "Train",
     centre: [0, 0.74, 0],
     size: [1, 0.3, 1],
     states: again({ action: "Send it round" }),
-    sound: (sounds, _, loudness) => sounds.play(whistleAndRun, loudness),
+    sound: (sounds) => sounds.play(whistleAndRun),
     moves: { lasts: TRAIN.lasts, parts: [{ asset: "window_train#train", at: [0, 0.65, 0], pose: ({ seconds }) => ({ turn: [0, TAU * TRAIN.laps * ease((seconds - 0.9) / (TRAIN.lasts - 0.9)), 0] }) }] },
   }],
   rope: [{
@@ -173,7 +173,7 @@ export const SHOP_USES = {
     centre: [-0.3, 0.74, 0],
     size: [0.6, 0.34, 0.1],
     states: [{ action: "Unhook it" }, { action: "Hook it back" }],
-    sound: (sounds, state, loudness) => sounds.play(heard.CLASP[state ? 0 : 1], loudness),
+    sound: (sounds, state) => sounds.play(heard.CLASP[state ? 0 : 1]),
     moves: { lasts: ROPE.lasts, parts: [{ asset: "rope#rope", at: [-0.6, 0.82, 0], pose: hangingRope }] },
   }],
   snack_counter: [{
@@ -181,7 +181,7 @@ export const SHOP_USES = {
     centre: [0.18, 1.2, -0.02],
     size: [0.24, 0.46, 0.32],
     states: again({ action: "Pour a soda", lends: "soda" }),
-    sound: (sounds, _, loudness) => sounds.play(heard.FIZZ, loudness),
+    sound: (sounds) => sounds.play(heard.FIZZ),
   }],
   popcorn: [{
     title: "Popcorn machine",
@@ -189,7 +189,7 @@ export const SHOP_USES = {
     centre: [0, 1.1, 0],
     size: [0.8, 1.2, 0.46],
     states: again({ action: "Fill a tub", lends: "popcorn" }),
-    sound: (sounds, _, loudness) => sounds.play(heard.POPPING, loudness),
+    sound: (sounds) => sounds.play(heard.POPPING),
     moves: {
       lasts: 1.8,
       parts: POPS.map(([across, waits]) => ({ asset: "popcorn#puffs", at: [across, 0.9, 0], pose: ({ seconds }) => ({ shift: [0, Math.abs(trembling(Math.max(0, seconds - waits), 1.8 - waits, 13, 0.26)), 0] }) })),
@@ -200,7 +200,7 @@ export const SHOP_USES = {
     centre: [0, 1.6, -0.05],
     size: [1.2, 0.2, 0.1],
     states: again({ action: "Run a finger along" }),
-    sound: (sounds, _, loudness) => sounds.play(heard.JINGLE, loudness),
+    sound: (sounds) => sounds.play(heard.JINGLE),
     moves: {
       lasts: KEYS.lasts,
       parts: Array.from({ length: KEYS.count }, (_, i) => ({
@@ -216,7 +216,7 @@ export const SHOP_USES = {
     centre: [0, 0.82, 0],
     size: [1.5, 0.3, 0.66],
     states: again({ action: "Scoop a cone", lends: "soft_ice" }),
-    sound: (sounds, _, loudness) => sounds.play(heard.SCOOP, loudness),
+    sound: (sounds) => sounds.play(heard.SCOOP),
     moves: { lasts: 0.6, parts: [{ asset: "gelato_case#scoop", at: [0.58, 0.9, 0.12], pose: ({ seconds }) => ({ shift: [0, -0.07 * Math.sin(Math.PI * Math.min(1, seconds / 0.6)), 0], turn: [1.1 * Math.sin(Math.PI * Math.min(1, seconds / 0.6)), 0, 0] }) }] },
   }],
   espresso_counter: [{
@@ -224,6 +224,6 @@ export const SHOP_USES = {
     centre: [-0.4, 1.22, -0.06],
     size: [0.76, 0.5, 0.44],
     states: again({ action: "Pull a coffee", lends: "coffee" }),
-    sound: (sounds, _, loudness) => sounds.play(heard.STEAM, loudness),
+    sound: (sounds) => sounds.play(heard.STEAM),
   }],
 } as const satisfies Readonly<Record<string, readonly Use[]>>;
