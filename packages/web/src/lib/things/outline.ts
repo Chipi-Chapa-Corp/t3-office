@@ -6,6 +6,7 @@ import type { Leaning, ThingSpec } from "./thing.ts";
 
 const HALF = 120;
 const SIDE = HALF * 2;
+const AT_ONCE = 256 * 3;
 
 const TILT = new THREE.Euler(0, 0, 0, "YXZ");
 const outlines = new WeakMap<Leaning, Outline>();
@@ -17,7 +18,7 @@ export interface Outline {
   readonly span: readonly [first: number, last: number];
 }
 
-function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, motion } }: Leaning): Outline {
+function* trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, motion } }: Leaning): Generator<null, Outline> {
   const tilt = new THREE.Matrix4().makeRotationFromEuler(TILT.set(0, -toward, roll)).setPosition(0, lift, 0);
   const outermost = new Float32Array(SIDE * SIDE).fill(-Infinity);
   const { array, itemSize } = kit.geometry.attributes.position!;
@@ -31,7 +32,11 @@ function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, mo
     const { start, count } = kit.modelOf(asset);
     const corners = kit.geometry.index!.array.subarray(start, start + count);
     let [first, last] = [Infinity, 0];
-    for (const corner of corners) [first, last] = [Math.min(first, corner), Math.max(last, corner)];
+    for (const corner of corners) {
+      if (corner < first) first = corner;
+      if (corner > last) last = corner;
+    }
+    yield null;
     const points = new Float32Array((last - first + 1) * 3);
     const { elements: m } = tilt.clone().multiply(matrix);
     for (let to = 0, from = first * itemSize; to < points.length; to += 3, from += itemSize) {
@@ -42,6 +47,7 @@ function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, mo
       mark(points[to]!, points[to + 1]!, points[to + 2]!);
     }
     for (let at = 0; at < count; at += 3) {
+      if (at % AT_ONCE === 0) yield null;
       const i = (corners[at]! - first) * 3;
       const j = (corners[at + 1]! - first) * 3;
       const k = (corners[at + 2]! - first) * 3;
@@ -53,15 +59,17 @@ function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, mo
       for (let v = 0; v <= steps; v += 1) for (let w = 0; w <= steps - v; w += 1) mark(x + (bx * v + cx * w) / steps, y + (by * v + cy * w) / steps, z + (bz * v + cz * w) / steps);
     }
   }
-  const cells = Array.from(outermost.keys()).filter((cell) => outermost[cell]! > -Infinity).sort((a, b) => outermost[b]! - outermost[a]!);
+  const cells: number[] = [];
+  for (let cell = 0; cell < outermost.length; cell += 1) if (outermost[cell]! > -Infinity) cells.push(cell);
+  yield null;
+  cells.sort((a, b) => outermost[b]! - outermost[a]!);
+  yield null;
   const columns = cells.map((cell) => Math.floor(cell / SIDE) - HALF);
   return { columns, rows: cells.map((cell) => cell % SIDE), outs: cells.map((cell) => outermost[cell]! * CELL), span: [Math.min(...columns), Math.max(...columns)] };
 }
 
-export function outlineOf(kit: Kit, spec: ThingSpec, way: Leaning): Outline {
-  const known = outlines.get(way);
-  if (known) return known;
-  const outline = trace(kit, spec, way);
+export function* outlineOf(kit: Kit, spec: ThingSpec, way: Leaning): Generator<null, Outline> {
+  const outline = outlines.get(way) ?? (yield* trace(kit, spec, way));
   outlines.set(way, outline);
   return outline;
 }

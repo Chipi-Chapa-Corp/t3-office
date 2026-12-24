@@ -7,6 +7,7 @@ export const PACKED = 1 / 32767;
 const COLUMNS = 176;
 const ROWS = 120;
 const RUN = 64 * 3;
+const RUNS_AT_ONCE = 32;
 const DEEPEST = 1.6;
 export const MIDDLE = COLUMNS / 2;
 
@@ -126,14 +127,16 @@ export class Relief {
 const sphere = new THREE.Sphere();
 const runs = new WeakMap<THREE.BufferGeometry, readonly THREE.Sphere[]>();
 
-function runsOf(geometry: THREE.BufferGeometry): readonly THREE.Sphere[] {
+function* runsOf(geometry: THREE.BufferGeometry): Generator<null, readonly THREE.Sphere[]> {
   const known = runs.get(geometry);
   if (known) return known;
   const { index, attributes } = geometry;
   const { array, itemSize, normalized, count: corners } = attributes.position!;
   const unit = normalized ? PACKED : 1;
   const count = index?.count ?? corners;
-  const spheres = Array.from({ length: Math.ceil(count / RUN) }, (_, run) => {
+  const spheres: THREE.Sphere[] = [];
+  for (let run = 0; run * RUN < count; run += 1) {
+    if (run % RUNS_AT_ONCE === RUNS_AT_ONCE - 1) yield null;
     const [low, high] = [new THREE.Vector3(Infinity, Infinity, Infinity), new THREE.Vector3(-Infinity, -Infinity, -Infinity)];
     for (let at = run * RUN; at < Math.min(count, (run + 1) * RUN); at += 1) {
       const i = (index ? index.array[at]! : at) * itemSize;
@@ -147,21 +150,33 @@ function runsOf(geometry: THREE.BufferGeometry): readonly THREE.Sphere[] {
       if (y > high.y) high.y = y;
       if (z > high.z) high.z = z;
     }
-    return new THREE.Sphere(low.clone().add(high).divideScalar(2), low.distanceTo(high) / 2);
-  });
+    spheres.push(new THREE.Sphere(low.clone().add(high).divideScalar(2), low.distanceTo(high) / 2));
+  }
   runs.set(geometry, spheres);
   return spheres;
 }
 
 export class Surface {
   readonly #parts: Part[] = [];
+  readonly #meshes: THREE.Mesh[] = [];
+  readonly #around: THREE.Box3;
 
   constructor(roots: readonly THREE.Object3D[], around: THREE.Box3, ignored: ReadonlySet<number>) {
+    this.#around = around;
     for (const root of roots) {
       root.traverseVisible((object) => {
         if (object instanceof KitMesh) this.#addKit(object, around, ignored);
         else if (object instanceof THREE.Mesh) this.#addMesh(object, around);
       });
+    }
+  }
+
+  *cut(): Generator<null, void> {
+    for (const { geometry, matrixWorld } of this.#meshes) {
+      const { count } = geometry.index ?? geometry.getAttribute("position");
+      for (const [run, bounds] of (yield* runsOf(geometry)).entries()) {
+        if (sphere.copy(bounds).applyMatrix4(matrixWorld).intersectsBox(this.#around)) this.#parts.push({ geometry, place: matrixWorld, start: run * RUN, count: Math.min(RUN, count - run * RUN) });
+      }
     }
   }
 
@@ -173,10 +188,7 @@ export class Surface {
     const { geometry, matrixWorld } = mesh;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     if (!sphere.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld).intersectsBox(around) || isPassable(mesh)) return;
-    const { count } = geometry.index ?? geometry.getAttribute("position");
-    for (const [run, bounds] of runsOf(geometry).entries()) {
-      if (sphere.copy(bounds).applyMatrix4(matrixWorld).intersectsBox(around)) this.#parts.push({ geometry, place: matrixWorld, start: run * RUN, count: Math.min(RUN, count - run * RUN) });
-    }
+    this.#meshes.push(mesh);
   }
 
   #addKit(kit: KitMesh, around: THREE.Box3, ignored: ReadonlySet<number>): void {

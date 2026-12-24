@@ -9,7 +9,7 @@ import { collideProps } from "../world/solids.ts";
 import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
 import { openWorkshop } from "../world/workshop.ts";
 import { KINDS } from "./catalog.ts";
-import { findLean, type LeaningWorld } from "./leaning.ts";
+import { findLean, type LeaningWorld, seekLean } from "./leaning.ts";
 import { outlineOf } from "./outline.ts";
 import { matrixOf, restingAs } from "./spots.ts";
 import { Surface } from "./surface.ts";
@@ -136,6 +136,25 @@ describe("a leaning bicycle", () => {
       expect(Math.abs(Math.min(...corners.map(({ y }) => y)))).toBeLessThan(0.015);
       expect(new THREE.Vector3(0, 1, 0).transformDirection(place).dot(outwards)).toBeGreaterThan(0.95);
     }
+  });
+
+  it("finds the same place when another search goes on in between", () => {
+    const searches = [["bench", 0.3], ["mailbox", 1.9], ["poster_column", 3.5]].map(([asset, angle]) => {
+      const placement = { asset: asset as string, x: 0, y: 0, z: 0, rotY: 0, scale: 1 };
+      const supports = collideProps([placement]);
+      const wish = { x: Math.sin(angle as number), z: Math.cos(angle as number), yaw: angle as number };
+      return { wish, world: worldOf(standProp(placement, parts), supports, () => 0) };
+    });
+    const alone = searches.map(({ wish, world }) => findLean(bicycle, wish, world));
+    const together = searches.map(({ wish, world }) => ({ steps: seekLean(bicycle, wish, world), found: undefined as ReturnType<typeof findLean> | undefined }));
+    while (together.some(({ found }) => found === undefined)) {
+      for (const search of together) {
+        const step = search.found === undefined ? search.steps.next() : null;
+        if (step?.done) search.found = step.value;
+      }
+    }
+    expect(alone.filter(Boolean).length).toBeGreaterThan(1);
+    expect(together.map(({ found }) => found)).toEqual(alone);
   });
 
   it("leaves the open field alone", () => {

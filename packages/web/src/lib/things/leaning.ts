@@ -14,7 +14,8 @@ const OUT = 0.5;
 const MOST_SUPPORTS = 6;
 const TOUCHING = 0.0005;
 const ATTEMPTS = 4;
-const REHEARSALS = 4;
+const REHEARSALS = 3;
+const AT_ONCE_MS = 2;
 const FREE = 0.06;
 const EVEN = 0.03;
 const STEADY = 0.45;
@@ -26,7 +27,7 @@ export interface LeaningWorld extends PlacingWorld {
   readonly supports: readonly Collider[];
   obstaclesNear(x: number, z: number): readonly Collider[];
   surfaceIn(around: THREE.Box3): Surface;
-  outlineOf(spec: ThingSpec, way: Leaning): Outline | null;
+  outlineOf(spec: ThingSpec, way: Leaning): Generator<null, Outline | null>;
 }
 
 const toward = new THREE.Vector3();
@@ -90,30 +91,39 @@ function boxAround({ x, z }: Pick<Wish, "x" | "z">, ground: number): THREE.Box3 
   return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, ground + HIGH / 2, z), new THREE.Vector3(REACH * 3, HIGH, REACH * 3));
 }
 
-export function* seekLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Generator<null, ThingSpot | null> {
+export type Search = Generator<null, ThingSpot | null>;
+
+export function advance(search: Search): IteratorResult<null, ThingSpot | null> {
+  const from = performance.now();
+  let step = search.next();
+  while (!step.done && performance.now() - from < AT_ONCE_MS) step = search.next();
+  return step;
+}
+
+export function* seekLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Search {
   const { leaning } = spec;
   if (!leaning) return null;
   const ground = world.groundAt(wish.x, wish.z);
   const supports = supportsNear(wish, world);
   if (supports.length === 0) return null;
   const surface = world.surfaceIn(boxAround(wish, ground));
+  yield* surface.cut();
   for (const support of supports) {
     colliderAt([support], wish.x, ground, wish.z, REACH, toward);
-    toward.negate();
-    const facing = Math.atan2(toward.x, toward.z);
+    const ahead = toward.negate().clone();
+    const facing = Math.atan2(ahead.x, ahead.z);
     const turnFrom = (way: Leaning) => Math.cos(facing - way.toward - wish.yaw);
     const way = leaning.reduce((best, other) => (turnFrom(other) > turnFrom(best) ? other : best));
     const yaw = facing - way.toward;
-    const [alongX, alongZ] = [toward.z, -toward.x];
+    const [alongX, alongZ] = [ahead.z, -ahead.x];
     const [side, forward] = way.hold;
     const hold = side * Math.cos(way.toward) - forward * Math.sin(way.toward);
     const middle = (support.x * WORLD_SCALE - wish.x) * alongX + (support.y * WORLD_SCALE - wish.z) * alongZ;
     const half = (reachAlong(support, alongX, alongZ) - support.round) * WORLD_SCALE;
-    const outline = world.outlineOf(spec, way);
+    const outline = yield* world.outlineOf(spec, way);
     if (!outline) return null;
     const near = distanceToCollider(support, wish.x / WORLD_SCALE, wish.z / WORLD_SCALE) * WORLD_SCALE - OUT;
-    const front = wish.x * toward.x + wish.z * toward.z + near - OUT;
-    const ahead = toward.clone();
+    const front = wish.x * ahead.x + wish.z * ahead.z + near - OUT;
     for (const slide of new Set(ALONG.map((shift) => THREE.MathUtils.clamp(hold + shift, middle - half, middle + half) - hold))) {
       const [x, z] = [wish.x + alongX * slide, wish.z + alongZ * slide];
       toward.copy(ahead);
@@ -138,5 +148,9 @@ export function rehearseLean(spec: ThingSpec, { x, z }: Pick<Wish, "x" | "z">, w
   const wall = createCollider(x / WORLD_SCALE, (z + OUT) / WORLD_SCALE, REACH / WORLD_SCALE, FREE / WORLD_SCALE, groundAt(x, z) + HIGH);
   const stage = { colliders: [], supports: [wall], obstaclesNear: () => [], groundAt, surfaceIn, outlineOf };
   const turns = Array.from({ length: REHEARSALS }, () => (spec.leaning ?? []).map((way) => -way.toward)).flat();
-  for (const yaw of turns) setTimeout(() => findLean(spec, { x, z, yaw }, stage));
+  const goOn = (steps: Search | null) => {
+    const search = steps ?? (turns.length > 0 ? seekLean(spec, { x, z, yaw: turns.pop()! }, stage) : null);
+    if (search) setTimeout(() => goOn(advance(search).done ? null : search));
+  };
+  goOn(null);
 }
