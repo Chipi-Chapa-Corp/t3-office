@@ -39,7 +39,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Bowling", x: 7.5, z: 83.4, rotY: WEST, w: 10, d: 26, floors: 2, style: "loft", trade: null },
   { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: null, hall: "shopping_centre" },
   { name: "Department store", x: 4.5, z: 165, rotY: WEST, w: 24, d: 26, floors: 4, style: "deco", trade: null },
-  { name: "Town hall", x: -6, z: 188, rotY: NORTH, w: 30, d: 19.5, floors: 4, style: "boulevard", trade: null },
+  { name: "Town hall", x: -6, z: 188, rotY: NORTH, w: 30, d: 19.5, floors: 3, style: "boulevard", trade: null, hall: "town_hall" },
   { name: "Library", x: 17.4, z: 188, rotY: NORTH, w: 16, d: 16, floors: 3, style: "terrace", trade: "BOOKS" },
   { name: "Post office", x: 32.8, z: 207.5, rotY: SOUTH, w: 14, d: 14, floors: 3, style: "terrace", trade: null },
   { name: "Mile flats 1", x: -68, z: 48, rotY: NORTH, w: 24, d: 12, floors: 4, style: "terrace", trade: null },
@@ -247,7 +247,7 @@ function layTownHallSquare(town: TownPlan, main: Way, at: (x: number, z: number)
   for (const [i, [x, z]] of ([[1.4, 158], [1.4, 166], [1.4, 174], [1.4, 182], [-18, 183.5], [-24, 185]] as const).entries()) town.tree(i % 2 ? "plane" : "linden", ...at(x, z), i * 1.7, 0.9);
   for (const [x, z] of [[-2, 162], [-3, 170], [-3, 183], [-14, 184]] as const) town.lamp(...at(x, z));
   town.put("poster_column", ...at(0, 153.5), 0.2);
-  town.parkBikes("town-hall", ...at(-1, 185.6), 0);
+  town.parkBikes("town-hall", ...at(5.6, 185.6), 0);
 }
 
 function layBakersCourt(town: TownPlan, court: Quad): void {

@@ -1,5 +1,6 @@
 import { DECK, RAILING } from "../venues/mall/mallPlan.ts";
 import { GALLERY } from "../venues/market_hall/marketPlan.ts";
+import { EAVES } from "./houses/large/townHallPlan.ts";
 import { Masonry, type Opening } from "./masonry.ts";
 import { type Heading, Stance } from "./stance.ts";
 import { type AccentKind, type Building, type LandmarkKind, type Placement } from "./plan.ts";
@@ -29,6 +30,7 @@ export function heightOf({ kind, floors, roof }: Building): number {
   if (kind === "mural") return 2.4;
   if (kind === "shopping_centre") return DECK + RAILING;
   if (kind === "market_hall") return GALLERY.height;
+  if (kind === "town_hall") return EAVES;
   if (kind === "backdrop" || kind === "horizon") return floors * STOREY;
   if (kind === "civic" || kind === "cinema") return 8.4;
   return DOOR_ZONE + (floors - 1) * STOREY + (roof === "flat" ? 0.4 : 1.9);

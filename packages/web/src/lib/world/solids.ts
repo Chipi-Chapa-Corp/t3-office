@@ -15,6 +15,7 @@ import { fitsShed, planYard, roomBehind } from "./houses/yard.ts";
 import { type Address, type Building, type Disc, inQuad, type Placement, type Quad, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
 import { HOUSES } from "./houses/open/addresses.ts";
 import { wallsOf } from "./houses/open/houseWalls.ts";
+import { BUMPS } from "./houses/large/townHallPlan.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
@@ -117,6 +118,7 @@ function collideBuilding(building: Building): Collider[] {
       body,
     ];
   }
+  if (kind === "town_hall") return [body, ...BUMPS.map(({ x0, x1, out, top }) => collideBlock(building, x0, x1, 0, out, top))];
   if (kind === "shop" && sign < 0) {
     return [body, ...collideStoop(building)];
   }

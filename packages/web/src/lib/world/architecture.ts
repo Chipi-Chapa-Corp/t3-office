@@ -1,6 +1,6 @@
 import { ACCENTS } from "./accents.ts";
 import { raiseBackdrop } from "./backdrop.ts";
-import type { Building, BuildingKind, Placement } from "./plan.ts";
+import type { Building, BuildingKind, HallKind, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { HALL_WALLS } from "../venues/hallWalls.ts";
 import { planHalls } from "./halls.ts";
@@ -18,7 +18,8 @@ import { layUplights } from "./uplights.ts";
 const BLOCK = 32;
 const SKYLINE_BLOCK = 96;
 const MONUMENTS = { ...LANDMARKS, ...ACCENTS };
-const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church", "civic"]);
+const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church", "civic", "town_hall"]);
+const isLarge = (kind: BuildingKind): kind is HallKind => kind in HALLS;
 
 function raiseCivic(site: Site, b: Building): void {
   const m = site.stone;
@@ -110,7 +111,7 @@ function raise(site: Site, b: House, lots: ReadonlyMap<Building, Lot>, groundY: 
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);
   else if (b.kind === "mural") raiseMural(site.stone, b);
-  else if (b.kind === "shopping_centre" || b.kind === "market_hall") {
+  else if (isLarge(b.kind)) {
     HALLS[b.kind].raise(site, b);
     HALLS[b.kind].glaze(site);
   } else return MONUMENTS[b.kind](site, b);
