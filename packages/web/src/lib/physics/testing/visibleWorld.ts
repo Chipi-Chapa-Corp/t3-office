@@ -33,6 +33,8 @@ import { HeightGrid } from "../heightGrid.ts";
 import { sampleGroundHeight } from "../groundHeight.ts";
 import { isPassable } from "../passable.ts";
 
+const FLOORS: ReadonlySet<string> = new Set(["cellar_steps"]);
+
 export interface VisibleWorld {
   readonly root: THREE.Object3D;
   readonly colliders: readonly Collider[];
@@ -95,7 +97,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
   root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
   root.add(...exterior.shops.posts.map(standKeeper));
-  root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && !isSteppedOver(prop)).map((prop) => standProp(prop, parts)));
+  root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && (FLOORS.has(prop.asset) || !isSteppedOver(prop))).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
   for (const item of furniture) {
     const mesh = createFurnitureMesh(item.kind);

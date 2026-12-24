@@ -4,8 +4,7 @@ import { furnishCellar } from "./cellar/cellarFittings.ts";
 import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { KEEPER_GIRTH } from "./keeper.ts";
-import { CHURCH_TOWER } from "./landmarks.ts";
-import { ARCHWAY } from "./levels.ts";
+import { ARCHWAY, CHURCH_TOWER } from "./levels.ts";
 import { parapetsOf } from "./lookout.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
@@ -112,7 +111,7 @@ function collidePond({ x, z }: Disc): Collider {
 
 export function isSteppedOver({ asset, scale }: Placement): boolean {
   const height = typeof scale === "number" ? scale : scale[1];
-  return isSolidProp(asset) && WORLD_SOLIDS[asset].length > 0 && WORLD_SOLIDS[asset].every(({ top }) => top * height <= STEP_OVER);
+  return isSolidProp(asset) && WORLD_SOLIDS[asset].every(({ top }) => top * height <= STEP_OVER);
 }
 
 export interface OutdoorSolids {

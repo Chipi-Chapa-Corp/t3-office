@@ -109,6 +109,7 @@ import {
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { Switchboard } from "./lib/world/cellar/switchboard.ts";
+import { BenchStore } from "./lib/benchStore.ts";
 import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -294,6 +295,8 @@ export function App() {
   const thingStore = useMemo(() => new ThingStore(), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const switchboard = useMemo(() => new Switchboard((request) => clientRef.current?.send(request)), []);
+  const serverClockOffsetRef = useRef(0);
+  const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -509,7 +512,6 @@ export function App() {
   const receivedAvailableThreadsRef = useRef(availableThreads);
   const receivedFurnitureRef = useRef(furniture);
   const receivedVakhterRef = useRef(vakhter);
-  const serverClockOffsetRef = useRef(0);
   const furnitureRef = useRef(furniture);
   furnitureRef.current = furniture;
   const layoutRef = useRef(layout);
@@ -773,6 +775,7 @@ export function App() {
           thingStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
           switchboard.hear(msg.cellar);
+          benchStore.setAll(msg.benches, msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -804,6 +807,10 @@ export function App() {
         }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
           arcadeStore.hear(msg);
+          return;
+        }
+        if (msg.type === "bench_updated") {
+          benchStore.hear(msg.bench);
           return;
         }
         if (msg.type === "thing_updated") {
