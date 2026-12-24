@@ -29,6 +29,7 @@ const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
 export const LAMP = { radius: 3.5, apart: 4.9 } as const;
 const STREET_TREES = ["linden", "robinia", "cherry", "birch"] as const;
+const NARROW_TREE = "poplar";
 
 export type Spot = readonly [number, number];
 
@@ -306,7 +307,8 @@ export class TownPlan implements Relief {
       if (typeof item === "string") {
         const taken = item === "cellar" ? WELL_WIDTH + 0.06 : 0;
         const [x, z] = at(along + (GAP_WIDTH + taken) / 2, 1.8);
-        this.put(this.pick(STREET_TREES), x, z, this.rnd() * 6, 0.86);
+        const tree = this.pick(STREET_TREES);
+        this.put(item === "cellar" ? NARROW_TREE : tree, x, z, this.rnd() * 6, 0.86);
         this.fence(at(along + (item === "cellar" ? BESIDE_THE_CABINET : 0), 0.3), at(along + GAP_WIDTH, 0.3));
         if (item === "cellar") this.#dig(this.buildings.at(-1)!);
         along += GAP_WIDTH;
