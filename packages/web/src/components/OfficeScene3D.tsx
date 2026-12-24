@@ -4404,8 +4404,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
+    let areAltLabelsFollowing = false;
     const projectAltLabel = (el: HTMLDivElement, wx: number, wy: number, wz: number) => {
-      if (performance.now() < altLabelsFollowUntilRef.current) projectLabel(el, wx, wy, wz);
+      if (areAltLabelsFollowing) projectLabel(el, wx, wy, wz);
     };
 
     const listeningAgents = new Map<string, { x: number; z: number }>();
@@ -4683,6 +4684,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const t = now * 0.001;
       if (rawFrameMs > 5000) clearRides();
       frameIndex += 1;
+      areAltLabelsFollowing = performance.now() < altLabelsFollowUntilRef.current;
       pendingAvatarSyncRef.current?.();
       pendingAvatarSyncRef.current = null;
 
@@ -5378,7 +5380,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           }
           renderGraph.pose(rig.root);
-          if (rig.chair) rig.chair.updateMatrixWorld();
         }
         world.flushDynamicInstances();
 

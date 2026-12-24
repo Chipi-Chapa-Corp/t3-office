@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import { ColliderField } from "../colliderField.ts";
 import { cloneModel } from "../modelLoader.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
@@ -27,8 +28,8 @@ const lampGeometry = new THREE.BoxGeometry(1.3, 0.07, 0.04);
 const headlight = new THREE.MeshBasicMaterial({ color: 0xffe3ae });
 const taillight = new THREE.MeshBasicMaterial({ color: 0xc8453a });
 
-function near(solids: readonly Collider[], x: number, z: number, reach: number): { readonly solid: Collider; readonly distance: number }[] {
-  return solids.flatMap((solid) => {
+function near(field: ColliderField, x: number, z: number, reach: number): { readonly solid: Collider; readonly distance: number }[] {
+  return field.around(x / WORLD_SCALE, z / WORLD_SCALE).flatMap((solid) => {
     const distance = distanceToCollider(solid, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE;
     return distance < reach ? [{ solid, distance }] : [];
   });
@@ -46,8 +47,8 @@ export class Neighbourhood extends Place {
   readonly walkInnerHalfD: number;
   readonly surfaces: SurfaceBuilder;
   readonly flow: Traffic;
-  readonly #shrubs: readonly Collider[];
-  readonly #stones: readonly Collider[];
+  readonly #shrubs: ColliderField;
+  readonly #stones: ColliderField;
   #night = 0;
 
   constructor(layout: OfficeLayout, footprint: Footprint, surfaces = new SurfaceBuilder(GROUND_ORDER)) {
@@ -59,8 +60,8 @@ export class Neighbourhood extends Place {
     const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden);
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];
-    this.#shrubs = shrubs;
-    this.#stones = stones;
+    this.#shrubs = new ColliderField(shrubs);
+    this.#stones = new ColliderField(stones);
     this.centerX = footprint.centerX;
     this.centerZ = footprint.centerZ;
     this.walkInnerHalfW = footprint.width / 2 + 1.45;

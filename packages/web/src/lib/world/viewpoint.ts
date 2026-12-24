@@ -62,6 +62,8 @@ const headAt = new THREE.Vector3();
 export function clearArm(from: THREE.Vector3, along: THREE.Vector3, length: number, buildings: readonly Building[]): number {
   let clear = length;
   for (const building of buildings) {
+    const furthest = clear + Math.hypot(building.w / 2 + BUILDING_GAP, building.d + BUILDING_GAP);
+    if (Math.hypot(from.x - building.x, from.z - building.z) > furthest) continue;
     const [cos, sin] = [Math.cos(building.rotY), Math.sin(building.rotY)];
     const [dx, dz] = [from.x - building.x, from.z - building.z];
     const start = [dx * cos - dz * sin, from.y, dx * sin + dz * cos] as const;
