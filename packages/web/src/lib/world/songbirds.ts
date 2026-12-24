@@ -67,8 +67,8 @@ const distanceOnGround = (a: THREE.Vector3, b: THREE.Vector3) => Math.sqrt((a.x 
 const roostUnder = ({ x, z, radius, floor }: Canopy): Crown => ({ center: new THREE.Vector3(x, floor, z), radius: new THREE.Vector3(radius, FLAT, radius), foot: new THREE.Vector3(x, floor, z) });
 
 const TABLES: Readonly<Record<string, readonly Vec[]>> = {
-  bird_bath: Array.from({ length: BIRDS_PER_FLOCK }, (_, k): Vec => [Math.cos(k * GOLDEN) * 0.45, 0.87, Math.sin(k * GOLDEN) * 0.45]),
-  bird_house: [[-0.08, 2.11, 0.26], [0.09, 2.11, 0.26], [0, 2.55, 0.11], [0, 2.55, -0.1], [0.55, 0, 0.5], [-0.4, 0, 0.75]],
+  bird_bath: Array.from({ length: BIRDS_PER_FLOCK }, (_, k): Vec => [Math.cos((k / BIRDS_PER_FLOCK) * Math.PI * 2) * 0.45, 0.87, Math.sin((k / BIRDS_PER_FLOCK) * Math.PI * 2) * 0.45]),
+  bird_house: [[0, 2.11, 0.3], [0, 2.55, 0], [0.6, 0, 0.45], [-0.45, 0, 0.7], [0.1, 0, 1.05], [-0.85, 0, 0.1]],
 };
 
 interface Table {
