@@ -46,7 +46,6 @@ import {
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
-  type Gesture,
   type ThingRequest,
   type ThingSignal,
   type GraffitiPoint,
@@ -81,7 +80,7 @@ import {
 import { AgentSpeechConsent, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
-import { GestureMenu } from "./components/GestureMenu.tsx";
+import { type GestureChoice, GestureMenu } from "./components/GestureMenu.tsx";
 import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
@@ -1630,8 +1629,8 @@ export function App() {
     clientRef.current?.send({ type: "perform_trick" });
   }, []);
 
-  const handleGesture = useCallback((gesture: Gesture) => {
-    clientRef.current?.send({ type: "gesture", gesture });
+  const handleGesture = useCallback((choice: GestureChoice) => {
+    clientRef.current?.send(choice);
   }, []);
 
   const handleVehicleCrash = useCallback(() => {

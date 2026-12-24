@@ -56,7 +56,7 @@ bool isCutAway(vec3 spot, float peekFrom) {
   vec3 offset = spot - cameraPosition;
   float along = dot(offset, sight);
   float gap = length(offset - sight * along);
-  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y);
+  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * smoothstep(0.6, 1.3, reach - along) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y);
   if (distance(spot.xz, uRoomAt.xz) < uRoomReach) open = max(open, hidesRoom(spot) * uRoomAt.w);
   return open > 0.02 + peekGrain() * 0.97;
 }
