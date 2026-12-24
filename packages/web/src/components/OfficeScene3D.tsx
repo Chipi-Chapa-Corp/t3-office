@@ -6,6 +6,8 @@ import { pageValue, setPageValue } from "../lib/pageState.ts";
 import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
+  gameOf,
+  isMachine,
   isTownSeat,
   CAR_KNOCKDOWN_MS,
   FURNITURE_FOOTPRINTS,
@@ -153,6 +155,8 @@ import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
+import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
+import { Controls, VIEWS } from "../lib/arcade/controls.ts";
 import { hintToSit, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { TownClock } from "../lib/world/townClock.ts";
@@ -357,6 +361,7 @@ export interface OfficeScene3DProps {
   readonly onVehicleCrash?: () => void;
   readonly onHitByCar: (fallsForward: boolean) => void;
   readonly thingStore: ThingStore;
+  readonly arcadeStore: ArcadeStore;
   readonly onThing: (request: ThingRequest | ThingSignal) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
@@ -989,6 +994,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       outlineOf: (spec, way) => things.stage.outlineOf(spec, way),
     };
   };
+  const [controls] = useState(() => new Controls(props.arcadeStore));
   const pressSignal = (code: string): boolean => {
     const world = getHandsWorld();
     return world !== null && things.hands.pressSignal(code, world);
@@ -1038,6 +1044,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const pos = localPosRef.current!;
     cameBeforeSittingRef.current = { x: pos.x, y: pos.y };
     sitDown(id, 0, toLayoutX(x), toLayoutY(z), yaw);
+    if (isMachine(id)) viewpointRef.current!.watch(VIEWS[gameOf(id)], yaw);
   };
   const standUp = (): void => {
     const pos = localPosRef.current!;
@@ -3145,6 +3152,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         return;
       }
+      if (controls.press(e, localPosRef.current?.sittingOnId ?? null, propsRef.current.selfId)) {
+        e.preventDefault();
+        return;
+      }
       if (!e.repeat && pressSignal(e.code)) {
         e.preventDefault();
         return;
@@ -3329,6 +3340,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      controls.release(e.code);
       if (keysRef.current.delete(e.code) && localPosRef.current && !localPosRef.current.sittingOnId) {
         propsRef.current.onMoveSelf(
           Math.round(localPosRef.current.x),
@@ -3355,6 +3367,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const onBlur = () => {
       syncAltLabels(false);
+      controls.releaseAll();
       if (drinkingLocalRef.current.active) {
         drinkingLocalRef.current.active = false;
         propsRef.current.onDrinkState?.(false, Math.max(0, Math.round(drinkingLocalRef.current.level)));
@@ -5401,6 +5414,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const hired = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
           const closestCarDist = ext ? ext.updateCars(epochSec, { x: selfWX, z: selfWZ }, { people: walkersOnRoad, vehicles: hired, things: things.stage.colliders.all }) : Infinity;
           ext?.shops.runCinemas(epochSec, { x: selfWX, z: selfWZ }, soundEngine);
+          const playerAt = (machine: string) => (pos?.sittingOnId === machine ? selfId : [...avatarStore.values()].find(({ id, sittingOnId }) => id !== selfId && sittingOnId === machine)?.id ?? null);
+          if (!pos?.sittingOnId) {
+            props.arcadeStore.leave();
+            viewpoint.lookAway();
+          }
+          ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, z: selfWZ }, dt, soundEngine);
           for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
           if (ext) roadVehicles = [...ext.traffic, ...hired];
           if (hired.some((cab) => isInShadowBounds(cab.x, cab.z))) {
@@ -5757,7 +5776,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.person.voice = inhaling ? 0 : voice || (shouting ? Math.abs(Math.sin(t * 18)) : 0);
 
         const attentiveStand = Boolean(listenerTarget && seat && !townSeat && !moving);
-        const sitsOn = attentiveStand ? null : seat;
+        const sitsOn = attentiveStand || seat?.height === 0 ? null : seat;
         const sway = townSeat ? exteriorRef.current!.sways.carry(townSeat) : STILL;
         const seatOffset = sitsOn ? headDrop(sitsOn, rig.person.skeleton) : 0;
 
@@ -6271,6 +6290,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
         things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view: isSelf && viewpoint.isInsideHead ? viewpoint.frame : null });
+          if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)
             : Boolean(avatar.holdingPtt);

@@ -72,6 +72,7 @@ import {
 } from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
+import { Arcade } from "./arcade.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { LaunchLog } from "./launchLog.ts";
 import { LookBook } from "./lookBook.ts";
@@ -1667,6 +1668,7 @@ export async function startOfficeServer(
     office,
     broadcast,
   );
+  const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -3146,6 +3148,8 @@ export async function startOfficeServer(
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
         things: thingDesk.things.list(),
+        runs: arcade.runs,
+        champions: arcade.champions,
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3174,6 +3178,11 @@ export async function startOfficeServer(
     if (thingDesk.needsFreeHands(msg) && thingDesk.things.heldBy(avatarId)) return;
     if (thingDesk.isAbout(msg)) {
       thingDesk.handle(msg, avatarId, (message) => sendTo(ws, message));
+      return;
+    }
+
+    if (msg.type === "start_run" || msg.type === "play_run") {
+      arcade.handle(msg, avatarId);
       return;
     }
 
