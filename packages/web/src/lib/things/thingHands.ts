@@ -76,7 +76,7 @@ function hintHeld({ step, isUsed }: HeldThing, spec: ThingSpec): HintKeys {
   const thrown = throwOf(spec, step);
   if (thrown) return [["E", thrown.start], ...(spec.isPaper ? [["R", "Write on it"] as const] : []), down];
   if (use.type === "tune") return [["E", step === 0 ? use.start : step < use.tunes.length ? use.next : use.stop], down];
-  if (use.type === "spray") return [["Click", "Paint"], down];
+  if (use.type === "spray") return [["E", "Paint"], down];
   if (use.type === "fixed") return [down];
   if (!isUsed) return [["E", use.start], down];
   if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
@@ -170,12 +170,11 @@ export class ThingHands {
     } else if (use.type === "tune") this.#ask({ type: "use_thing", id, step: (step + 1) % (use.tunes.length + 1), isUsed: false }, world);
     else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
     else if (use.type === "release") this.lose(world, AS_IT_IS);
-    else if (use.type === "spray" || use.type === "fixed") return true;
+    else if (use.type === "spray") return false;
     else if (use.type === "wipe") {
       this.#send({ type: "clear_graffiti" });
       this.#sounds().playSplash(1);
-    }
-    else if (use.type === "raise" && (use.again || !isUsed)) this.#raise(held, world);
+    } else if (use.type === "raise" && (use.again || !isUsed)) this.#raise(held, world);
     else if (use.type === "consume") {
       if (step < use.portions) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);
     } else if (use.type === "read") this.#ask({ type: "use_thing", id, step: isUsed ? (step + 1) % use.pages : step, isUsed: true }, world);
