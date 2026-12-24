@@ -64,7 +64,7 @@ function raiseTownGate(site: Site, { w, d, color }: Building): void {
       m.relief(0, ARCHWAY.h - 0.1, 0.5, 0.75, 0.2, TRIM);
     });
   }
-  m.walls(-w / 2, w / 2, -d, 0, 0, top, null, wall, wall);
+  m.walls(-w / 2, w / 2, -d, 0, 0, top, null, wall, null);
   cornice(site, { w, d }, top);
   for (const x of [-1, 1]) for (const z of [-0.2, -d + 0.2]) for (let i = 0; i < 2; i += 1) m.box(x * (w / 2 - 0.35 - i * 0.95), top, z, 0.55, 0.6, 0.4, color, "brick");
   m.walls(-half, half, -d / 2 - half, -d / 2 + half, top, high, wall, wall, wall);

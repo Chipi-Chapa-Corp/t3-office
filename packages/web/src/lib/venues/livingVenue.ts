@@ -65,10 +65,10 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
 }
 
 function standWalls(stance: Stance, block: RaisedBlock): Fixture {
-  const root = wrapTown([block]);
-  root.position.set(stance.x, stance.y, stance.z);
-  root.rotation.y = stance.rotY;
-  return { root, dispose: () => root.traverse((part) => part instanceof THREE.Mesh && part.geometry.dispose()) };
+  const walls = wrapTown([block]);
+  walls.root.position.set(stance.x, stance.y, stance.z);
+  walls.root.rotation.y = stance.rotY;
+  return walls;
 }
 
 function catchSun(stance: Stance, letSunIn: NonNullable<OpenVenue["venue"]["letSunIn"]>): Fixture {
@@ -255,6 +255,10 @@ export class LivingVenue {
 
   bend(guest: string, skeleton: Skeleton, bearer: BearerBody): void {
     this.#bends.get(guest)?.(skeleton, bearer);
+  }
+
+  isBending(guest: string): boolean {
+    return this.#bends.has(guest);
   }
 
   dispose(): void {

@@ -3,21 +3,18 @@ import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { RaisedBlock } from "../world/architecture.ts";
-import type { Carver } from "../world/carver.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
-import type { PackedKit } from "../world/kitFormat.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement, Quad } from "../world/plan.ts";
+import type { PropPack } from "../world/propPack.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { Posture, SeatPose } from "../world/seatPoses.ts";
 import type { Site } from "../world/site.ts";
 
-export type Recipes = Readonly<Record<string, () => Carver>>;
+export type { Recipes } from "../world/propPack.ts";
 
-export interface VenuePack {
-  readonly kit: PackedKit;
-  readonly solids: Readonly<Record<string, readonly SolidShape[]>>;
+export interface VenuePack extends PropPack {
   readonly walls: RaisedWalls | null;
 }
 
