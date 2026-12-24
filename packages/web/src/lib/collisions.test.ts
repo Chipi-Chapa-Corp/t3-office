@@ -19,6 +19,7 @@ import {
 } from "./collisions.ts";
 import { freezeStaticFurniture, getFurnitureBaseY, syncFurnitureMeshTransform } from "./furniture3d.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
+import { sampleGroundUnderRamps } from "./physics/groundHeight.ts";
 
 function createTestLayout(): OfficeLayout {
   return {
@@ -93,7 +94,7 @@ describe("office collisions", () => {
       id: "sofa", kind: "sofa", x: 260, y: 290, rotation: 0, lit: true,
       anchor: { area: "room", roomId: "room-1", rx: 0.5, ry: 0.75 },
     };
-    const groundWith = (floorY: number | null) => ({ office: { sampleFloorY: () => floorY }, exterior: null, layout });
+    const groundWith = (floorY: number | null) => ({ offices: [{ sampleFloorY: () => floorY }], exterior: null, layout });
     const furniture = [sofa];
     expect(furnitureForLayout(dissolving, furniture)).toEqual([]);
     const restored = furnitureForLayout(layout, furniture);
@@ -104,6 +105,14 @@ describe("office collisions", () => {
     expect(mesh.matrixWorld.elements[13]).toBe(-0.36);
     syncFurnitureMeshTransform(mesh, restored[0]!, getFurnitureBaseY(sofa.x, sofa.y, groundWith(0)));
     expect(mesh.matrixWorld.elements[13]).toBe(0);
+  });
+
+  it("holds up whoever is still leaving a room that is already gone from the layout", () => {
+    const withoutRoom = { sampleFloorY: () => null };
+    const whileOpen = { sampleFloorY: () => 0 };
+    const ground = { exterior: null, layout: createTestLayout() };
+    expect(sampleGroundUnderRamps({ ...ground, offices: [withoutRoom] }, 0, 0)).toBe(-0.36);
+    expect(sampleGroundUnderRamps({ ...ground, offices: [withoutRoom, whileOpen] }, 0, 0)).toBe(0);
   });
 
   it("blocks walking through room walls while letting avatars walk cleanly through open doorways", () => {

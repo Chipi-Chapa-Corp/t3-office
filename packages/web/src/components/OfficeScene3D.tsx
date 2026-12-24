@@ -80,7 +80,7 @@ import {
   getSkateparkWorldRect,
   sampleSkateparkSurface,
 } from "../lib/skatepark3d.ts";
-import { type GroundWorld, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
+import { type GroundWorld, type OfficeFloors, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
 import {
   type DepartingAgent,
   type Passenger,
@@ -431,6 +431,7 @@ interface DissolvingRoomEntry {
   readonly roomId: string;
   readonly rect: Rect;
   readonly snapshot: DissolvingRoomSnapshot;
+  readonly floors: OfficeFloors | null;
   readonly cx: number;
   readonly cz: number;
   readonly halfW: number;
@@ -943,7 +944,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const exteriorRef = useRef<BuiltExteriorWorld | null>(null);
   const exteriorKeyRef = useRef<string | null>(null);
   const getGroundWorld = (): GroundWorld => ({
-    office: worldRef.current,
+    offices: [worldRef.current, ...dissolvingRoomsRef.current.map(({ floors }) => floors)].filter((office) => office !== null),
     exterior: exteriorRef.current,
     layout: propsRef.current.layout,
   });
@@ -1499,6 +1500,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           roomId: room.id,
           rect: room.rect,
           snapshot,
+          floors: worldRef.current,
           cx: toWorldX(room.rect.x + room.rect.w / 2),
           cz: toWorldZ(room.rect.y + room.rect.h / 2),
           halfW: (room.rect.w * WORLD_SCALE) / 2,
