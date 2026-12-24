@@ -1,5 +1,6 @@
 import type { QuarterName } from "@t3-office/protocol";
 import * as THREE from "three";
+import { Shelves } from "../../things/goods.ts";
 import { placeHome } from "../../things/homes.ts";
 import type { ThingStage } from "../../things/thingStage.ts";
 import { FountainJets } from "../fountainJets.ts";
@@ -14,6 +15,9 @@ import type { Ward } from "../ward.ts";
 import type { Quarter, StandingQuarter } from "./quarter.ts";
 import type { QuarterBlueprint } from "./quarterBlueprint.ts";
 
+type Steps = Generator<Fixture | null, void>;
+type Progress = "preparing" | "raised" | "done";
+
 const SEEN_FROM_AFAR = 3;
 const offset = new THREE.Vector3();
 
@@ -25,12 +29,15 @@ export interface StageView {
 }
 
 class Furniture implements Fixture {
-  readonly batch: KitBatch;
   readonly #bystanders: Bystanders;
 
-  constructor(kit: Kit, props: readonly Placement[], things: readonly Placement[] = []) {
-    this.batch = new KitBatch(kit, [...props, ...things], "street");
-    this.#bystanders = new Bystanders(kit, this.batch, props, things);
+  constructor(
+    readonly batch: KitBatch,
+    kit: Kit,
+    props: readonly Placement[],
+    things: readonly Placement[] = [],
+  ) {
+    this.#bystanders = new Bystanders(kit, batch, props, things);
   }
 
   get root(): THREE.Object3D {
@@ -51,23 +58,24 @@ class Furniture implements Fixture {
 
 class Site<T> implements Fixture {
   readonly root = new THREE.Group();
-  readonly #works: Iterator<Fixture, void>;
+  readonly #works: Steps;
   readonly #fixtures: Fixture[] = [];
 
   constructor(
     readonly origin: T,
-    works: Iterator<Fixture, void>,
+    works: Steps,
   ) {
     this.#works = works;
   }
 
-  build(): boolean {
+  build(): Progress {
     const step = this.#works.next();
-    if (step.done) return false;
+    if (step.done) return "done";
+    if (!step.value) return "preparing";
     this.#fixtures.push(step.value);
     this.root.add(step.value.root);
     step.value.root.updateMatrixWorld(true);
-    return true;
+    return "raised";
   }
 
   view({ eye, focus, seconds, dt }: StageView, isNear: boolean): void {
@@ -88,29 +96,30 @@ class Site<T> implements Fixture {
 
 class Layer<T> {
   readonly #parent: THREE.Group;
-  readonly #raise: (origin: T, kit: Kit, things: ThingStage) => Iterator<Fixture, void>;
+  readonly #raise: (origin: T, kit: Kit, things: ThingStage) => Steps;
   #shown: Site<T> | null = null;
   #rising: Site<T> | null = null;
 
-  constructor(parent: THREE.Group, raise: (origin: T, kit: Kit, things: ThingStage) => Iterator<Fixture, void>) {
+  constructor(parent: THREE.Group, raise: (origin: T, kit: Kit, things: ThingStage) => Steps) {
     this.#parent = parent;
     this.#raise = raise;
   }
 
-  build(origin: T, kit: Kit, things: ThingStage): boolean {
+  build(origin: T, kit: Kit, things: ThingStage): Progress {
     if ((this.#rising ?? this.#shown)?.origin !== origin) {
       this.#rising?.dispose();
       this.#rising = new Site(origin, this.#raise(origin, kit, things));
       this.#rising.root.visible = this.#shown === null;
       this.#parent.add(this.#rising.root);
     }
-    if (!this.#rising) return false;
-    if (this.#rising.build()) return true;
+    if (!this.#rising) return "done";
+    const progress = this.#rising.build();
+    if (progress !== "done") return progress;
     this.#shown?.dispose();
     this.#shown = this.#rising;
     this.#shown.root.visible = true;
     this.#rising = null;
-    return true;
+    return "raised";
   }
 
   view(view: StageView, isNear: boolean): void {
@@ -134,8 +143,8 @@ class Layer<T> {
 }
 
 function isTall(kit: Kit, { asset, scale }: Placement): boolean {
-  const { max } = kit.ranges[kit.idOf(asset)!]!.boundingBox;
-  return max.y * KIT_UNIT * (typeof scale === "number" ? scale : scale[1]) > SEEN_FROM_AFAR;
+  const id = kit.idOf(asset);
+  return id !== undefined && kit.ranges[id]!.boundingBox.max.y * KIT_UNIT * (typeof scale === "number" ? scale : scale[1]) > SEEN_FROM_AFAR;
 }
 
 function standOwn({ kit: packed, placements }: QuarterBlueprint["own"]): Fixture {
@@ -150,19 +159,31 @@ function standOwn({ kit: packed, placements }: QuarterBlueprint["own"]): Fixture
   };
 }
 
-function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarter, kit: Kit): Generator<Fixture, void> {
+function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarter, kit: Kit): Steps {
   const surface = laySurface(ground);
   yield { root: surface, dispose: () => surface.geometry.dispose() };
   for (const block of walls) yield wrapTown([block]);
-  yield new Furniture(kit, [...walls.flatMap(({ outdoors }) => outdoors), ...ward.placements.filter((placement) => isTall(kit, placement))]);
+  const tall = [...walls.flatMap(({ outdoors }) => outdoors), ...ward.placements.filter((placement) => isTall(kit, placement))];
+  const batch = yield* KitBatch.raise(kit, tall, "street");
+  yield new Furniture(batch, kit, tall);
   yield standOwn(own);
 }
 
-function* furnish({ placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage): Generator<Fixture, void> {
-  yield { root: new THREE.Group(), dispose: () => shops.detach() };
+function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage): Steps {
+  const shelves = new Shelves(kit, (x, z) => shops.roomAt(x, z));
+  yield {
+    root: new THREE.Group(),
+    dispose() {
+      things.clearOut(name, shelves);
+      shops.detach(things);
+    },
+  };
   const small = placements.filter((placement) => !isTall(kit, placement) && !sways.placements.includes(placement));
-  const street = new Furniture(kit, small, outdoorThings.map(placeHome));
+  const homes = outdoorThings.map(placeHome);
+  const batch = yield* KitBatch.raise(kit, [...small, ...homes], "street");
+  const street = new Furniture(batch, kit, small, homes);
   things.attachHomes(outdoorThings, street.batch, small.length);
+  shelves.add(small, street.batch);
   yield street;
   const moving = new KitBatch(kit, [...sways.placements, ...nets.placements], "street");
   sways.attach(moving, 0);
@@ -170,12 +191,14 @@ function* furnish({ placements, outdoorThings, sways, nets, shops }: Ward, kit: 
   yield moving;
   yield new FountainJets(placements);
   yield* shops.attach(kit, things);
+  shops.stock(shelves);
+  things.stock(name, shelves);
 }
 
 export class QuarterStage {
   readonly root = new THREE.Group();
   readonly #walls = new Layer(this.root, raiseWalls);
-  readonly #insides = new Layer(this.root, furnish);
+  readonly #insides = new Layer(this.root, (ward: Ward, kit, things) => furnish(this.name, ward, kit, things));
   #quarter: Quarter;
 
   constructor(quarter: Quarter) {
@@ -200,8 +223,9 @@ export class QuarterStage {
     if (!isAwaited) {
       if (!open) isChanged = this.#insides.clear();
       if (!standing) isChanged = this.#walls.clear() || isChanged;
-      const isBuilding = (standing && this.#walls.build(standing, kit, things)) || (open && this.#insides.build(open, kit, things));
-      isChanged ||= isNear && isBuilding === true;
+      let progress = standing ? this.#walls.build(standing, kit, things) : "done";
+      if (progress === "done" && open) progress = this.#insides.build(open, kit, things);
+      isChanged ||= isNear && progress === "raised";
     }
     this.#walls.view(view, isNear);
     this.#insides.view(view, true);

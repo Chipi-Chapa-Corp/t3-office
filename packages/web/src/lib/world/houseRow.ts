@@ -1,10 +1,12 @@
-import type { Building, HouseStyle } from "./plan.ts";
+import type { Address, Building, HouseStyle } from "./plan.ts";
 
 export const HOUSE_DEPTH = 6.6;
 const BACKDROP_DEPTH = 9;
 export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "CAR RENTAL"] as const;
 export const FILM_TITLE = "MOON CAT";
-export const BOARDS = [...SIGNS, FILM_TITLE] as const;
+export const CENTRE_NAME = "THE LANTERN";
+export const MARKET_NAME = "MARKET HALL";
+export const BOARDS = [...SIGNS, FILM_TITLE, CENTRE_NAME, MARKET_NAME] as const;
 const BRICKS = [0xa8674f, 0xb98767, 0x8d5f52, 0xc39a7a, 0x9c7a68] as const;
 const STONES = [0xcfc5b3, 0xbfb6a6] as const;
 const PLASTERS = [0xd8cbb3, 0xe3d3b4] as const;
@@ -34,14 +36,23 @@ const BACKDROPS: readonly Shell[] = [
 ];
 
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
-export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | "civic" | "cinema" | "backdrop" | "gap" | "cellar";
+export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
 export type Design = Omit<Building, "x" | "z" | "rotY">;
+
+export const OPEN_HOUSES: Readonly<Record<Address, Design>> = {
+  south_street_63: { kind: "shop", style: "terrace", wall: "brick", roof: "mansard", color: BRICKS[0], w: 7.3, d: HOUSE_DEPTH, floors: 3, seed: 95094, sign: -1, address: "south_street_63" },
+};
+
+export function isAddress(plot: Plot): plot is Address {
+  return plot in OPEN_HOUSES;
+}
 
 export function designPlot(plot: Exclude<Plot, "gap" | "cellar">, rnd: () => number): Design {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
+  if (isAddress(plot)) return OPEN_HOUSES[plot];
   const seed = 1 + Math.floor(rnd() * 99991);
   if (plot === "civic" || plot === "cinema") {
-    const hall = { kind: plot, style: "deco", seed, d: 7.8 + rnd() * 0.4, floors: 3, roof: "flat" } as const;
+    const hall = { kind: plot, style: "deco", seed, d: 7.8 + rnd() * 0.4, floors: 3, roof: "flat", address: null } as const;
     if (plot === "civic") return { ...hall, w: 12, wall: "stone", color: pick(STONES), sign: -1 };
     return { ...hall, w: 9.6, wall: "stucco", color: pick(PLASTERS), sign: SIGNS.indexOf("CINEMA") };
   }
@@ -58,5 +69,6 @@ export function designPlot(plot: Exclude<Plot, "gap" | "cellar">, rnd: () => num
     d: isBackdrop ? BACKDROP_DEPTH : HOUSE_DEPTH,
     floors: floors[0] + Math.round(rnd() * (floors[1] - floors[0])),
     sign: trade ? SIGNS.indexOf(trade) : -1,
+    address: null,
   };
 }

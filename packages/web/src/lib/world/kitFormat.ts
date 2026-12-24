@@ -4,6 +4,7 @@ export const KIT_UNIT = 32;
 const FULL_REACH = 32767;
 export const TO_UNIT = FULL_REACH / KIT_UNIT;
 export const MATTE_CODE = 240;
+export const STILL_LEAF = 1;
 export const SHADOW_SUFFIX = "#shadow";
 export const LEVEL_SUFFIXES = ["#mid", "#far"] as const;
 
@@ -24,10 +25,13 @@ export interface Level {
   readonly corners: number;
 }
 
+type Spot = readonly [number, number, number];
+
 export interface GoodShape {
   readonly foot: readonly [number, number, number];
   readonly turn: readonly [number, number, number, number];
   readonly size: readonly [number, number, number];
+  readonly girth: { readonly at: Spot; readonly half: Spot; readonly outside: Spot; readonly under: Spot; readonly ends: readonly [Spot, Spot] };
 }
 
 export interface PackedGood extends GoodShape {
@@ -56,6 +60,8 @@ export interface PackedModel {
 }
 
 export interface PackedKit extends Omit<PackedGeometry, "levels" | "goods"> {
+  readonly vertices: number;
+  readonly corners: number;
   readonly models: readonly PackedModel[];
 }
 
@@ -86,11 +92,14 @@ function boundsOf(position: Int16Array, corners: PackedGeometry["index"] | null 
 }
 
 export const goodName = (model: string, i: number): string => `${model}#${i + 1}`;
+export const shelfOf = (good: string): string => good.slice(0, good.lastIndexOf("#"));
 
 export function packModel(name: string, { levels = [], goods = [], ...geometry }: PackedGeometry): PackedKit {
   const { position, index } = geometry;
   return {
     ...geometry,
+    vertices: position.length / 4,
+    corners: index.length,
     models: [
       { name, start: 0, count: index.length, ...boundsOf(position) },
       ...levels.map(({ vertices, corners }, i) => ({ name: name + LEVEL_SUFFIXES[i], start: 0, count: corners, ...boundsOf(position.subarray(0, vertices * 4)) })),
@@ -108,13 +117,14 @@ export function carveRecipes(recipes: Readonly<Record<string, () => Carver>>): [
   });
 }
 
-export function joinKits(kits: readonly PackedKit[]): PackedKit {
-  const numbers = kits.reduce((sum, { position }) => sum + position.length, 0);
-  const corners = kits.reduce((sum, { index }) => sum + index.length, 0);
+export function joinKits(kits: readonly PackedKit[], roomToGrow = 1): PackedKit {
+  const vertices = kits.reduce((sum, kit) => sum + kit.vertices, 0);
+  const corners = kits.reduce((sum, kit) => sum + kit.corners, 0);
+  const numbers = Math.ceil(vertices * roomToGrow) * 4;
   const position = new Int16Array(numbers);
   const normal = new Int8Array(numbers);
   const tone = new Uint8Array(numbers);
-  const index = new Uint32Array(corners);
+  const index = new Uint32Array(Math.ceil(corners * roomToGrow));
   let at = 0;
   let start = 0;
   const models = kits.flatMap((kit) => {
@@ -128,7 +138,7 @@ export function joinKits(kits: readonly PackedKit[]): PackedKit {
     start += kit.index.length;
     return kit.models.map((model) => ({ ...model, start: model.start + first }));
   });
-  return { position, normal, tone, index, models };
+  return { position, normal, tone, index, vertices, corners, models };
 }
 
 export function grown<T extends Int16Array | Int8Array | Uint8Array | Uint32Array | Float64Array>(from: T, to: T): T {

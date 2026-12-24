@@ -4,7 +4,7 @@ import { describeShader, type ShaderDescription } from "./shaderSource.ts";
 
 const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
 
-function describe(material: THREE.Material, lamps = 4): ShaderDescription {
+function describe(material: THREE.Material): ShaderDescription {
   const geometry = new THREE.BoxGeometry();
   return describeShader(
     {
@@ -14,9 +14,8 @@ function describe(material: THREE.Material, lamps = 4): ShaderDescription {
       object: new THREE.Mesh(geometry, material),
       placement: "object",
       fog: true,
-      environment: null,
       shadows: true,
-      lights: { directional: 1, point: lamps, hemisphere: 1, shadowed: 1 },
+      lights: { directional: 1, hemisphere: 1, shadowed: 1 },
       toneMapping: THREE.NoToneMapping,
       outputColorSpace: THREE.LinearSRGBColorSpace,
     },
@@ -37,9 +36,4 @@ it("compiles one program for materials that differ only in the sides and values 
 
 it("still turns the normals of a material seen from behind", () => {
   expect(programKey(new THREE.MeshStandardMaterial({ side: THREE.BackSide }))).not.toBe(programKey(new THREE.MeshStandardMaterial()));
-});
-
-it("shades any number of lamps with the same code", () => {
-  const countShadings = (lamps: number) => describe(new THREE.MeshStandardMaterial(), lamps).assemble().fragmentShader.split("addLampLight( lampLight,").length;
-  expect(countShadings(16)).toBe(countShadings(1));
 });

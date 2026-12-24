@@ -40,8 +40,8 @@ export class Wards {
   }
 
   seatsFrom(x: number, z: number, y: number): readonly TownSeats[] {
-    const shop = this.shops.roomAt(x, z, y);
-    const venue = shop && this.shops.venues.livingIn(shop);
+    const room = this.shops.premisesAt(x, z, y);
+    const venue = room && this.shops.venues.livingIn(room);
     return (venue ? [venue] : this.all).map(({ seats }) => seats);
   }
 

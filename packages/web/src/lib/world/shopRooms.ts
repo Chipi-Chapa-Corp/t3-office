@@ -1,47 +1,61 @@
-import { STEP } from "./floors.ts";
+import type { Lamp } from "../render/lampVolume.ts";
+import type { SharedNotes } from "../venues/venue.ts";
+import { type FloorPlan, STEP } from "./floors.ts";
+import { coverOf, type Hall, isInHall, planHalls } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
-import { boundsOf, type Building, inQuad, type Quad, type Room, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
 const LOOKS_IN_FROM = 7;
 const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
 
-export interface RoomLamp {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly reach: number;
-  readonly color: number;
-  readonly strength: number;
+export function behindWalls(room: Stance & Pick<Room, "halfWidth" | "back" | "height">): Pick<Lamp, "decay" | "room"> {
+  const { rotY, halfWidth, back, height, y } = room;
+  return { decay: 1.3, room: { ...toWorldSpot(room, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + height } };
 }
 
-export function lampsIn(room: Room): RoomLamp[] {
+export function lampsIn(room: Room): Lamp[] {
   const { height, ...lamp } = LAMPLIGHT;
-  return [0.3, 0.75].map((share) => ({ ...lamp, ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
+  return [0.3, 0.75].map((share) => ({ ...lamp, ...behindWalls(room), ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
 }
 
 const isOnStoreyOf = (room: Room, y: number): boolean => y >= room.y - STEP && y <= room.y + room.height;
 
 export class ShopRooms {
   readonly list: readonly Shop[];
-  readonly #covers: readonly Quad[];
+  readonly halls: readonly Hall[];
+  readonly #covers: ReadonlyMap<Shop | Hall, Quad>;
 
   constructor(buildings: readonly Building[]) {
     this.list = buildings.filter(hasShop).map(planShop);
-    this.#covers = this.list.map((shop) => boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 0]));
+    this.halls = planHalls(buildings);
+    this.#covers = new Map<Shop | Hall, Quad>([
+      ...this.list.map((shop) => [shop, boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 0])] as const),
+      ...this.halls.map((hall) => [hall, coverOf(hall)] as const),
+    ]);
   }
 
   roomAt(x: number, z: number, y = BLOCK_Y): Shop | null {
-    for (let i = 0; i < this.list.length; i += 1) {
-      if (!inQuad(this.#covers[i]!, x, z, DOORSTEP)) continue;
-      const shop = this.list[i]!;
-      if (!isOnStoreyOf(shop, y)) continue;
+    for (const shop of this.list) {
+      if (!inQuad(this.#covers.get(shop)!, x, z, DOORSTEP) || !isOnStoreyOf(shop, y)) continue;
       const { across, out } = toLocalSpot(shop, x, z);
       const isInDoorway = out > SHOP.front && out < DOORSTEP && Math.abs(across - shop.doorX) < DOOR.w / 2;
       if (isInDoorway || (out <= SHOP.front && out > shop.back && Math.abs(across) < shop.halfWidth)) return shop;
     }
     return null;
+  }
+
+  premisesAt(x: number, z: number, y = BLOCK_Y): Shop | Hall | null {
+    return this.roomAt(x, z, y) ?? this.halls.find((hall) => isInHall(hall, x, z, y)) ?? null;
+  }
+
+  notesIn(_: Hall): Pick<SharedNotes, "read"> {
+    return { read: () => null };
+  }
+
+  planFloors(): FloorPlan[] {
+    return this.halls.map((hall) => hall.plan.floors(hall, this.notesIn(hall)));
   }
 
   windowAt(x: number, z: number, y = BLOCK_Y): { readonly shop: Shop; readonly closeness: number } | null {
@@ -54,12 +68,12 @@ export class ShopRooms {
   }
 
   coverAt(x: number, z: number, y = BLOCK_Y): Quad | null {
-    const shop = this.roomAt(x, z, y);
-    return shop && this.#covers[this.list.indexOf(shop)]!;
+    const room = this.premisesAt(x, z, y);
+    return room && this.#covers.get(room)!;
   }
 
-  lampsNear(x: number, z: number, y = BLOCK_Y): readonly RoomLamp[] {
-    const shop = this.roomAt(x, z, y);
-    return shop ? lampsIn(shop) : [];
+  lampsNear(x: number, z: number, y = BLOCK_Y): readonly Lamp[] {
+    const room = this.premisesAt(x, z, y);
+    return room ? lampsIn(room) : [];
   }
 }

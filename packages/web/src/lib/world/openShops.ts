@@ -3,6 +3,7 @@ import type { DoorActorProximity } from "../doorSwing.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { OpenVenues } from "../venues/openVenues.ts";
+import type { Hall } from "./halls.ts";
 import type { Quad, Stance } from "./plan.ts";
 import type { Shop } from "./shopPlan.ts";
 import type { RoomLamp } from "./shopRooms.ts";
@@ -10,16 +11,18 @@ import type { Shops, Spot } from "./shops.ts";
 
 export class OpenShops {
   readonly list: readonly Shop[];
+  readonly halls: readonly Hall[];
   readonly venues: OpenVenues;
 
   constructor(readonly all: readonly Shops[]) {
     this.list = all.flatMap(({ list }) => list);
+    this.halls = all.flatMap(({ halls }) => halls);
     this.venues = new OpenVenues(all.map(({ venues }) => venues));
   }
 
-  roomAt(x: number, z: number, y: number): Shop | null {
+  premisesAt(x: number, z: number, y: number): Shop | Hall | null {
     for (const shops of this.all) {
-      const room = shops.roomAt(x, z, y);
+      const room = shops.premisesAt(x, z, y);
       if (room) return room;
     }
     return null;
@@ -33,8 +36,8 @@ export class OpenShops {
     return null;
   }
 
-  postIn(shop: Shop): Stance | null {
-    return this.all.find(({ list }) => list.includes(shop))!.postIn(shop);
+  postIn(room: Shop | Hall): Stance | null {
+    return this.all.find(({ list, halls }) => [...list, ...halls].includes(room))!.postIn(room);
   }
 
   lampsNear(x: number, z: number, y: number): RoomLamp[] {

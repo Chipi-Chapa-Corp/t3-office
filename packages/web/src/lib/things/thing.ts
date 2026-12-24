@@ -1,4 +1,4 @@
-import type { HandsRequest } from "@t3-office/protocol";
+import type { HandsRequest, SolidShape, WorkBench } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
@@ -18,7 +18,7 @@ export interface ThingHome {
 export interface Press {
   readonly title: string;
   readonly action: string;
-  readonly request: HandsRequest;
+  readonly request: HandsRequest | { readonly type: "lend"; readonly kind: string; readonly told: WorkBench | null };
 }
 
 export interface ThingMotion {
@@ -70,7 +70,7 @@ export interface Grip {
 export interface Hold extends Pose {
   readonly hands: readonly [right: Grip | null, left: Grip | null];
   readonly gaze: number;
-  readonly view: Pose;
+  readonly view: Pose & Partial<Pick<Hold, "hands">>;
 }
 
 export interface Dribble {
@@ -196,6 +196,7 @@ export interface ThingSpec {
   readonly name: string;
   readonly model: string;
   readonly isSolid: boolean;
+  readonly shapes?: readonly SolidShape[];
   readonly pieces: (motion: ThingMotion) => readonly ThingPiece[];
   readonly afloat: { readonly seconds: number; readonly motion: (seconds: number, end: ThingMotion) => ThingMotion };
   readonly paints: readonly number[];
@@ -203,6 +204,7 @@ export interface ThingSpec {
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
   readonly hung?: ThingRest;
   readonly isPaper?: true;
+  readonly isShelter?: true;
   readonly isPinned?: true;
   readonly leaning?: readonly Leaning[];
   readonly dribble?: Dribble;

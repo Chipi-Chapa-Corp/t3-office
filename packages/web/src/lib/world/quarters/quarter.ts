@@ -1,5 +1,6 @@
 import type { QuarterName } from "@t3-office/protocol";
 import type { QuarterPlan, Survey } from "../cityPlan.ts";
+import type { FloorPlan } from "../floors.ts";
 import type { Quad } from "../plan.ts";
 import { Shops } from "../shops.ts";
 import { Ward } from "../ward.ts";
@@ -14,6 +15,7 @@ export interface StandingQuarter {
   readonly blueprint: QuarterBlueprint;
   readonly ward: Ward;
   readonly groundAt: Survey;
+  readonly floors: readonly FloorPlan[];
 }
 
 export interface QuarterOffice {
@@ -27,7 +29,9 @@ function* settle(name: QuarterName, blueprint: QuarterBlueprint, survey: Quarter
   yield;
   const ward = new Ward({ ...plan, solids, pond: null, indoors: [] }, shops);
   yield;
-  return { blueprint, ward, groundAt: survey(plan) };
+  const floors = shops.planFloors();
+  yield;
+  return { blueprint, ward, groundAt: survey(plan), floors };
 }
 
 export function gapTo({ x0, x1, z0, z1 }: Quad, x: number, z: number): number {

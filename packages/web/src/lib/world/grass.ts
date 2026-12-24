@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { findLawn, type LawnPatch, PATCH } from "./lawn.ts";
 import type { Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
-import { type Edge, isBeyond } from "./surfaceCut.ts";
 import { NOISE_GLSL } from "./noiseShader.ts";
+import { type Edge, isBeyond } from "./surfaceCut.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
@@ -158,7 +158,7 @@ const NORMAL = `
 vec3 objectNormal = normalize(vec3(cos(blade.z) * 0.28, 1.0, sin(blade.z) * 0.28));
 `;
 
-export const grassMaterial = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+export const grassMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
 grassMaterial.customProgramCacheKey = () => "world-grass";
 grassMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, grassUniforms, windUniforms, footfallUniforms);
@@ -167,7 +167,7 @@ grassMaterial.onBeforeCompile = (shader) => {
     .replace("#include <beginnormal_vertex>", NORMAL)
     .replace("#include <begin_vertex>", BEGIN);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vBlade;")
+    .replace("#include <common>", "#define BANDING 0.0\n#define GLOSS_SHARE 0.0\n#include <common>\nvarying vec3 vBlade;")
     .replace("#include <color_fragment>", "diffuseColor.rgb = vBlade;")
     .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
 };

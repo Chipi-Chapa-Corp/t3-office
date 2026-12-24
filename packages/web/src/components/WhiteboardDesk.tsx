@@ -1,24 +1,29 @@
-import { BOARD, ERASER_WIDTH, type Ink, INKS, LONGEST_BOARD_TEXT, LONGEST_STICKY_NOTE, type NewWriting, type Paper, PAPERS, PEN_WIDTHS, STICKY_NOTE, TEXT_SIZES } from "@t3-office/protocol";
-import { ArrowUp, Eraser, Send, Trash2, Type, Undo2, X } from "lucide-react";
-import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { isEditableKeyboardEvent } from "../lib/keyboardShortcuts.ts";
-import type { BoardStore, Nib, Spot } from "../lib/whiteboard/boardStore.ts";
-import { photograph } from "../lib/whiteboard/inkSheet.ts";
-import { ToolButton } from "./ToolButton.tsx";
+import "../lib/whiteboard/excalidrawAssets.ts";
+import { Excalidraw, MainMenu, useHandleLibrary } from "@excalidraw/excalidraw";
+import type { AppState, Collaborator, ExcalidrawImperativeAPI, LibraryItems, SocketId } from "@excalidraw/excalidraw/types";
+import "@excalidraw/excalidraw/index.css";
+import { BOARD } from "@t3-office/protocol";
+import { ArrowUp, Send, X } from "lucide-react";
+import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { AvatarStore } from "../lib/avatarStore.ts";
+import { isEditableElement } from "../lib/keyboardShortcuts.ts";
+import { BoardLink } from "../lib/whiteboard/boardLink.ts";
+import { regionOf } from "../lib/whiteboard/boardPicture.ts";
+import type { BoardStore } from "../lib/whiteboard/boardStore.ts";
+import { idWithHue } from "../lib/whiteboard/cursorHue.ts";
+import { filesById, readElements, readFiles } from "../lib/whiteboard/scene.ts";
 import "./WhiteboardDesk.css";
 
-const inks = Object.keys(INKS) as Ink[];
-const papers = Object.keys(PAPERS) as Paper[];
-const widths = Object.keys(PEN_WIDTHS) as (keyof typeof PEN_WIDTHS)[];
 const REQUEST = "Do it like on the whiteboard.";
 const SAID_FOR_MS = 2600;
-
-const TEXT_OF = { thin: "small", medium: "medium", thick: "large" } as const;
-const DOT_OF = { thin: "0.375rem", medium: "0.625rem", thick: "1rem" } as const;
-
-const stickAt = (middle: number, size: number): number => Math.round(Math.max(0, Math.min(size - STICKY_NOTE, middle - STICKY_NOTE / 2)));
-const isOnBoard = ({ x, y }: Spot): boolean => x >= 0 && y >= 0 && x <= BOARD.width && y <= BOARD.height;
-const keepOnBoard = ({ x, y }: Spot): Spot => ({ x: Math.max(0, Math.min(BOARD.width, x)), y: Math.max(0, Math.min(BOARD.height, y)) });
+const COVERS_AFTER_MS = 700;
+const LIBRARY_KEY = "t3-office:board-library";
+const ROOM_AROUND = 0.86;
+const LIBRARY = {
+  load: () => ({ libraryItems: JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? "[]") as LibraryItems }),
+  save: ({ libraryItems }: { readonly libraryItems: LibraryItems }) => localStorage.setItem(LIBRARY_KEY, JSON.stringify(libraryItems)),
+};
+const UI_OPTIONS = { canvasActions: { changeViewBackgroundColor: false, saveToActiveFile: false, toggleTheme: true } } as const;
 
 export interface BoardReader {
   readonly hostId: string;
@@ -29,48 +34,107 @@ export interface BoardReader {
 interface WhiteboardDeskProps {
   readonly board: string;
   readonly store: BoardStore;
+  readonly people: AvatarStore;
   readonly lockedReason: string | null;
   readonly readers: readonly BoardReader[];
-  readonly onSend: (reader: BoardReader, text: string, picture: string) => boolean;
+  readonly onSend: (reader: BoardReader, text: string, board: string) => boolean;
   readonly onClose: () => void;
 }
 
-type Tool = { readonly kind: "pen" | "eraser" | "text" } | { readonly kind: "note"; readonly paper: Paper };
-
-interface Writing {
-  readonly mark: "text" | Paper;
-  readonly at: Spot;
-  readonly left: number;
-  readonly top: number;
+function isAtRest(state: AppState): boolean {
+  const { activeTool, editingTextElement, editingLinearElement, newElement, multiElement, croppingElementId, openDialog, openMenu, openPopup, openSidebar, contextMenu, activeEmbeddable } = state;
+  const busy = [editingTextElement, editingLinearElement, newElement, multiElement, croppingElementId, openDialog, openMenu, openPopup, openSidebar, contextMenu, activeEmbeddable];
+  return activeTool.type === "selection" && busy.every((each) => !each);
 }
 
-export function WhiteboardDesk({ board, store, lockedReason, readers, onSend, onClose }: WhiteboardDeskProps) {
-  const [tool, setTool] = useState<Tool>({ kind: "pen" });
-  const [ink, setInk] = useState<Ink>("black");
-  const [width, setWidth] = useState<keyof typeof PEN_WIDTHS>("medium");
-  const [writing, setWriting] = useState<Writing | null>(null);
+function openScene(store: BoardStore, board: string) {
+  const scene = store.sceneOn(board);
+  const elements = readElements(scene.elements);
+  const region = regionOf(elements.filter(({ isDeleted }) => !isDeleted));
+  const zoom = Math.min(innerWidth / region.width, innerHeight / ((region.width * BOARD.height) / BOARD.width)) * ROOM_AROUND;
+  const appState = {
+    viewBackgroundColor: "#ffffff",
+    zoom: { value: zoom as AppState["zoom"]["value"] },
+    scrollX: (innerWidth / zoom - region.width) / 2 - region.x,
+    scrollY: (innerHeight / zoom - (region.width * BOARD.height) / BOARD.width) / 2 - region.y,
+  };
+  return { elements, files: filesById(readFiles(scene.files)), appState };
+}
+
+export function WhiteboardDesk(props: WhiteboardDeskProps) {
+  const isOpened = useSyncExternalStore(props.store.subscribe, () => props.store.isOpened(props.board));
+  return isOpened ? <Desk {...props} /> : null;
+}
+
+function Desk({ board, store, people, lockedReason, readers, onSend, onClose }: WhiteboardDeskProps) {
+  const [scene] = useState(() => openScene(store, board));
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [isSending, setSending] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const isPressed = useRef(false);
+  const link = useRef<BoardLink | null>(null);
   const isBlank = useSyncExternalStore(store.subscribe, () => store.isBlank(board));
-  const canDraw = lockedReason === null;
-  const nib: Nib = tool.kind === "eraser" ? { ink: "eraser", width: ERASER_WIDTH } : { ink, width: PEN_WIDTHS[width] };
 
-  const undo = useCallback(() => store.undo(board), [store, board]);
+  useHandleLibrary({ excalidrawAPI: api, adapter: LIBRARY });
 
   useEffect(() => {
+    const timer = setTimeout(() => (store.isCoveringWorld = true), COVERS_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      store.isCoveringWorld = false;
+    };
+  }, [store]);
+
+  useEffect(() => {
+    if (!api) return;
+    link.current = new BoardLink(store, board, api);
+    return () => link.current!.stop();
+  }, [api, store, board]);
+
+  useEffect(() => {
+    if (!api) return;
+    let shown = "";
+    let frame = 0;
+    const show = () => {
+      const present = [...people.values()].filter(({ id, atBoard }) => atBoard === board && id !== store.selfId);
+      const hands = present.map(({ id, name, color }) => ({ id, name, color, hand: store.handOf(board, id) }));
+      const next = JSON.stringify(hands);
+      if (next === shown) return;
+      shown = next;
+      const collaborators = hands.map(({ id, name, color, hand }): [SocketId, Collaborator] => [
+        id as SocketId,
+        {
+          id: idWithHue(id, color),
+          username: name,
+          ...(hand && { pointer: { x: hand.x, y: hand.y, tool: hand.tool }, button: hand.isDown ? "down" : "up", selectedElementIds: Object.fromEntries(hand.selected.map((element) => [element, true as const])) }),
+        },
+      ]);
+      api.updateScene({ collaborators: new Map(collaborators) });
+    };
+    const showNextFrame = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(show);
+    };
+    show();
+    const unfollow = [store.subscribeHands(showNextFrame), people.subscribe(showNextFrame)];
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const stop of unfollow) stop();
+    };
+  }, [api, store, people, board]);
+
+  useEffect(() => {
+    if (!api) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isEditableKeyboardEvent(event)) return;
-      const isUndo = event.code === "KeyZ" && (event.ctrlKey || event.metaKey);
-      if (!isUndo && event.key !== "Escape") return;
+      if (event.key !== "Escape" || isSending || isEditableElement(event.target) || !isAtRest(api.getAppState())) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!isUndo) onClose();
-      else if (canDraw) undo();
+      const { selectedElementIds, editingGroupId } = api.getAppState();
+      if (Object.keys(selectedElementIds).length === 0 && !editingGroupId) onClose();
+      else api.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: null } });
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [canDraw, undo, onClose]);
+  }, [api, isSending, onClose]);
 
   useEffect(() => {
     if (!said) return;
@@ -78,139 +142,51 @@ export function WhiteboardDesk({ board, store, lockedReason, readers, onSend, on
     return () => clearTimeout(timer);
   }, [said]);
 
-  const track = (event: ReactPointerEvent): Spot | null => {
-    const spot = canDraw ? store.aim!(board, event.clientX, event.clientY) : null;
-    store.ownPen = spot && isOnBoard(spot) && (tool.kind === "pen" || tool.kind === "eraser") ? { ...spot, ink: nib.ink, isDown: isPressed.current } : null;
-    return spot;
-  };
-
-  const press = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    const spot = track(event);
-    if (!spot || !isOnBoard(spot)) return;
-    const written = tool.kind === "text" ? tool.kind : tool.kind === "note" ? tool.paper : null;
-    if (written) {
-      event.preventDefault();
-      setWriting({ mark: written, at: spot, left: event.clientX, top: event.clientY });
-      return;
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    isPressed.current = true;
-    store.press(board, nib, spot);
-    track(event);
-  };
-
-  const drag = (event: ReactPointerEvent) => {
-    if (isPressed.current) {
-      for (const { clientX, clientY } of event.nativeEvent.getCoalescedEvents()) {
-        const spot = store.aim!(board, clientX, clientY);
-        if (spot) store.drag(keepOnBoard(spot));
-      }
-    }
-    track(event);
-  };
-
-  const lift = (event: ReactPointerEvent) => {
-    if (!isPressed.current) return;
-    isPressed.current = false;
-    store.lift();
-    track(event);
-  };
-
-  const write = (text: string) => {
-    const { mark, at } = writing!;
-    setWriting(null);
-    if (!text) return;
-    const id = crypto.randomUUID().slice(0, 13);
-    const words: NewWriting =
-      mark === "text"
-        ? { kind: "text", id, x: at.x, y: Math.max(0, Math.round(at.y - TEXT_SIZES[TEXT_OF[width]] / 2)), ink, size: TEXT_OF[width], text }
-        : { kind: "note", id, x: stickAt(at.x, BOARD.width), y: stickAt(at.y, BOARD.height), paper: mark, text };
-    store.write(board, words);
-  };
-
   const send = (reader: BoardReader, text: string) => {
-    if (!onSend(reader, text, photograph(store.marksOn(board)))) return;
+    if (!onSend(reader, text, board)) return;
     setSending(false);
     setSaid(`Sent to ${reader.title}`);
   };
 
-  const choose = (next: Tool) => {
-    setTool(next);
-    setWriting(null);
-  };
-
   return (
-    <>
-      <div
-        className="board-surface"
-        style={{ cursor: !canDraw ? "default" : tool.kind === "text" ? "text" : tool.kind === "note" ? "copy" : "crosshair" }}
-        onPointerDown={press}
-        onPointerMove={drag}
-        onPointerUp={lift}
-        onPointerCancel={lift}
-        onPointerLeave={() => (store.ownPen = null)}
-        onContextMenu={(event) => event.preventDefault()}
-      />
-      {writing && <Words key={`${writing.left}:${writing.top}`} writing={writing} onDone={write} onCancel={() => setWriting(null)} />}
-      {isSending && <Letter readers={readers} onSend={send} onClose={() => setSending(false)} />}
-      {(said ?? lockedReason) && <div className="board-said">{said ?? lockedReason}</div>}
-      <div className="board-tools" role="toolbar" aria-label="Whiteboard">
-        {canDraw && (
+    <div className="board-desk" data-takes-all-keys>
+      <Excalidraw
+        excalidrawAPI={setApi}
+        initialData={scene}
+        isCollaborating
+        autoFocus
+        handleKeyboardGlobally
+        aiEnabled={false}
+        viewModeEnabled={lockedReason !== null}
+        UIOptions={UI_OPTIONS}
+        onChange={(elements, _, files) => link.current?.change(elements, files)}
+        onPointerUpdate={({ pointer, button }) => store.point(board, { ...pointer, isDown: button === "down", selected: Object.keys(api!.getAppState().selectedElementIds).slice(0, 200) })}
+        renderTopRightUI={() => (
           <>
-            {inks.map((each) => (
-              <ToolButton key={each} label={`${each} pen`} isChosen={ink === each && (tool.kind === "pen" || tool.kind === "text")} onClick={() => { setInk(each); if (tool.kind !== "text") choose({ kind: "pen" }); }}>
-                <Dot colour={INKS[each]} size="1.375rem" />
-              </ToolButton>
-            ))}
-            <span className="board-gap" />
-            {widths.map((each) => (
-              <ToolButton key={each} label={`${each} line`} isChosen={width === each} onClick={() => setWidth(each)}>
-                <Dot colour="currentColor" size={DOT_OF[each]} />
-              </ToolButton>
-            ))}
-            <span className="board-gap" />
-            <ToolButton label="Eraser" isChosen={tool.kind === "eraser"} onClick={() => choose({ kind: "eraser" })}><Eraser size={20} /></ToolButton>
-            <ToolButton label="Write text" isChosen={tool.kind === "text"} onClick={() => choose({ kind: "text" })}><Type size={20} /></ToolButton>
-            {papers.map((paper) => (
-              <ToolButton key={paper} label={`${paper} sticky note`} isChosen={tool.kind === "note" && tool.paper === paper} onClick={() => choose({ kind: "note", paper })}>
-                <span style={{ width: "1.25rem", height: "1.25rem", borderRadius: "0.125rem", background: PAPERS[paper], transform: "rotate(-4deg)" }} />
-              </ToolButton>
-            ))}
-            <span className="board-gap" />
-            <ToolButton label="Undo (Ctrl+Z)" onClick={undo}><Undo2 size={20} /></ToolButton>
-            <ToolButton label="Wipe the board" isDisabled={isBlank} onClick={() => store.wipe(board)}><Trash2 size={20} /></ToolButton>
+            <button type="button" className="btn primary" disabled={isBlank || readers.length === 0} title={readers.length === 0 ? "There is no robot here you may write to" : "Send the drawing to a robot"} onClick={() => setSending((open) => !open)}>
+              <Send size={18} /> To a robot
+            </button>
+            <button type="button" className="btn" title="Step back (Esc)" aria-label="Step back (Esc)" onClick={onClose}>
+              <X size={18} />
+            </button>
           </>
         )}
-        <button type="button" className="btn primary" disabled={isBlank || readers.length === 0} title={readers.length === 0 ? "There is no robot here you may write to" : "Send the drawing to a robot"} onClick={() => setSending((open) => !open)}>
-          <Send size={18} /> To a robot
-        </button>
-        <ToolButton label="Step back (Esc)" onClick={onClose}><X size={20} /></ToolButton>
-      </div>
-    </>
-  );
-}
-
-function Dot({ colour, size }: { readonly colour: string; readonly size: string }) {
-  return <span style={{ width: size, height: size, borderRadius: "50%", background: colour, boxShadow: "0 0 0 0.0625rem rgb(255 255 255 / 35%)" }} />;
-}
-
-function Words({ writing: { mark, left, top }, onDone, onCancel }: { readonly writing: Writing; readonly onDone: (text: string) => void; readonly onCancel: () => void }) {
-  return (
-    <input
-      autoFocus
-      className="board-words"
-      aria-label={mark === "text" ? "Text for the board" : "Text for the sticky note"}
-      placeholder={mark === "text" ? "Write, then Enter" : "Sticky note, then Enter"}
-      maxLength={mark === "text" ? LONGEST_BOARD_TEXT : LONGEST_STICKY_NOTE}
-      style={{ left: `clamp(0.75rem, ${left}px, calc(100% - 17rem))`, top, width: "16rem", transform: "translateY(-50%)" }}
-      onBlur={({ target }) => onDone(target.value.trim())}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape") onCancel();
-      }}
-    />
+      >
+        <MainMenu>
+          <MainMenu.DefaultItems.LoadScene />
+          <MainMenu.DefaultItems.Export />
+          <MainMenu.DefaultItems.SaveAsImage />
+          <MainMenu.DefaultItems.CommandPalette />
+          <MainMenu.DefaultItems.SearchMenu />
+          <MainMenu.DefaultItems.Help />
+          <MainMenu.DefaultItems.ClearCanvas />
+          <MainMenu.Separator />
+          <MainMenu.DefaultItems.ToggleTheme />
+        </MainMenu>
+      </Excalidraw>
+      {isSending && <Letter readers={readers} onSend={send} onClose={() => setSending(false)} />}
+      {(said ?? lockedReason) && <div className="board-said">{said ?? lockedReason}</div>}
+    </div>
   );
 }
 

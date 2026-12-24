@@ -1,4 +1,4 @@
-import { type Footing, toLocalSpot } from "./world/plan.ts";
+import { type Stance, toLocalSpot } from "./world/plan.ts";
 
 export interface SwingDoor {
   readonly maxOpenRad: number;
@@ -9,6 +9,7 @@ export interface SwingDoor {
 
 export interface DoorActorProximity {
   readonly x: number;
+  readonly y: number;
   readonly z: number;
   readonly vx: number;
   readonly vz: number;
@@ -16,13 +17,15 @@ export interface DoorActorProximity {
 
 const REACH = { still: 1.1, moving: 3.4 } as const;
 const PASSAGE = 0.85;
+const SAME_LEVEL = 1.5;
 const HOLD_OPEN_SECONDS = 0.28;
 const NEARLY_CLOSED = 0.18;
 const OPENING_RATE = 9.5;
 const CLOSING_RATE = 3.8;
 
-export function pushedBy(doorway: Footing, actors: readonly DoorActorProximity[]): 1 | -1 | null {
-  for (const { x, z, vx, vz } of actors) {
+export function pushedBy(doorway: Stance, actors: readonly DoorActorProximity[]): 1 | -1 | null {
+  for (const { x, y, z, vx, vz } of actors) {
+    if (Math.abs(y - doorway.y) > SAME_LEVEL) continue;
     if (Math.abs(x - doorway.x) + Math.abs(z - doorway.z) > (REACH.moving + PASSAGE) * 2) continue;
     const { across, out } = toLocalSpot(doorway, x, z);
     const side = out > 0 ? -1 : 1;

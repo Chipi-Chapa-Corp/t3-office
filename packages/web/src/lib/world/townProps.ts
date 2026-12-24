@@ -3,7 +3,7 @@ import { PAINT } from "./paints.ts";
 import { PAVEMENT_PROPS } from "./pavementProps.ts";
 import { mix, type Vec } from "./sculptor.ts";
 
-const { cream, navy, ink, amber, orange, oak, walnut, sky, leaf, teal, red, lemon, stone, pink, sand, white, warm, mint } = PAINT;
+const { cream, navy, ink, amber, orange, oak, walnut, sky, teal, red, lemon, stone, pink, sand, white, warm, mint } = PAINT;
 const TAU = Math.PI * 2;
 const SIDES = [-1, 1] as const;
 const ROPE = { half: 3.2, high: 5, sag: 0.65 } as const;
@@ -56,13 +56,15 @@ function posterColumn(): Carver {
 
 function pavementMenu(): Carver {
   const a = new Carver(83, 0.4);
-  for (const s of SIDES) {
-    a.at([0, s * 0.17, 0], [s * 0.2, 0, 0], () => {
-      a.box([0.56, 0.035, 0.92], [0, 0, 0.47], walnut, 0.01);
-      a.box([0.46, 0.012, 0.74], [0, s * 0.02, 0.5], ink);
-      for (const [z, w] of [[0.76, 0.3], [0.62, 0.36], [0.53, 0.24], [0.44, 0.34], [0.35, 0.2]] as const) a.box([w, 0.008, z > 0.7 ? 0.05 : 0.02], [0, s * 0.028, z], z > 0.7 ? lemon : white);
-    });
-  }
+  a.good("signboard", () => {
+    for (const s of SIDES) {
+      a.at([0, s * 0.17, 0], [s * 0.2, 0, 0], () => {
+        a.box([0.56, 0.035, 0.92], [0, 0, 0.47], walnut, 0.01);
+        a.box([0.46, 0.012, 0.74], [0, s * 0.02, 0.5], ink);
+        for (const [z, w] of [[0.76, 0.3], [0.62, 0.36], [0.53, 0.24], [0.44, 0.34], [0.35, 0.2]] as const) a.box([w, 0.008, z > 0.7 ? 0.05 : 0.02], [0, s * 0.028, z], z > 0.7 ? lemon : white);
+      });
+    }
+  });
   return a;
 }
 
@@ -106,22 +108,6 @@ function laundry(): Carver {
   }, sheets.length);
 }
 
-function ivy(): Carver {
-  const a = new Carver(87, 0.4);
-  const greens = [leaf, 0x4f9a4c, 0x7fae4e] as const;
-  for (let i = 0; i < 30; i += 1) {
-    const rise = (i + 0.5) / 30;
-    const [x, z] = [(a.random() - 0.5) * 2.4 * (1 - rise * 0.7) + Math.sin(rise * 5) * 0.25, 0.1 + rise * 2.7];
-    const size = 0.3 - rise * 0.13 + a.random() * 0.07;
-    a.ball(size, [x, 0, z], greens[i % greens.length]!, 1, { stretch: [1, 0.32, 1], rough: 0.3, sway: 0.08 });
-    for (let k = 0; k < 2; k += 1) {
-      const t = a.random() * TAU;
-      a.leaf(0.17, 0.12, [x + Math.cos(t) * size * 0.9, -0.05, z + Math.sin(t) * size * 0.9], [-0.7, 0, (a.random() - 0.5) * 2], greens[(i + k) % greens.length]!, 0x3f7f42, 0.12);
-    }
-  }
-  return a;
-}
-
 export const TOWN_PROPS = {
   cafe_set: cafeSet,
   poster_column: posterColumn,
@@ -129,6 +115,5 @@ export const TOWN_PROPS = {
   bunting,
   string_lights: stringLights,
   laundry,
-  ivy,
   ...PAVEMENT_PROPS,
 } satisfies Record<string, () => Carver>;

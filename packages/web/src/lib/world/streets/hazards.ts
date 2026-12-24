@@ -9,6 +9,8 @@ const LOOK_STEP = 0.6;
 const PERSON_LENGTH = 0.8;
 const BODY_RADIUS = 0.9;
 const SIDE_MARGIN = 0.2;
+export const SHOULDERS = 0.26;
+export const STEERS_ROUND = 0.35;
 const KERB_REACH = 1.2;
 const BESIDE_STRIPES = 0.2;
 const PATIENCE_SECONDS = 8;
@@ -16,6 +18,7 @@ const FORGIVEN_AFTER = 1.5;
 const STOPS_SHORT = 0.6;
 const BUMPER_GAP = 0.9;
 const STRIPE_STEP = 0.2;
+const STAYS_WITHIN = 0.5;
 
 export interface Hazard {
   readonly x: number;
@@ -49,22 +52,38 @@ function seesAhead(speed: number): number {
   return Math.max(LOOK_AHEAD, (speed * speed) / (2 * UNHURRIED_BRAKING));
 }
 
-export function findHazards({ route, at, build, speed }: Mover, hazards: readonly Hazard[]): Lead[] {
+export function findHazard({ route, at, build, speed }: Mover, hazard: Hazard, isSqueezing = false): Lead | null {
   const { x, z } = route.path.pointAt(at);
-  const nose = at + build.length / 2;
   const furthest = seesAhead(speed);
-  const seen = (furthest + build.length) ** 2;
-  return hazards.filter((hazard) => (hazard.x - x) ** 2 + (hazard.z - z) ** 2 < seen).flatMap((hazard): Lead[] => {
-    const reach = build.halfWidth + hazard.radius + (hazard.isOnRoad ? SIDE_MARGIN : build.swing);
-    for (let ahead = nose - build.halfWidth, apart = 0; ahead < nose + furthest; ahead += Math.max(LOOK_STEP, apart - reach)) {
-      const point = route.path.pointAt(ahead);
-      apart = Math.hypot(hazard.x - point.x, hazard.z - point.z);
-      if (apart > reach) continue;
-      const further = (hazard.x - point.x) * Math.sin(point.yaw) + (hazard.z - point.z) * Math.cos(point.yaw);
-      return [{ room: ahead + further - nose - hazard.radius, speed: Math.max(0, hazard.speed * Math.cos(hazard.yaw - point.yaw)) }];
-    }
-    return [];
-  });
+  if ((hazard.x - x) ** 2 + (hazard.z - z) ** 2 > (furthest + build.length) ** 2) return null;
+  const nose = at + build.length / 2;
+  const reach = build.halfWidth + (isSqueezing ? SHOULDERS - (build.hugsKerb ? STEERS_ROUND : 0) : hazard.radius + (hazard.isOnRoad ? SIDE_MARGIN : build.swing));
+  for (let ahead = nose - build.halfWidth, apart = 0; ahead < nose + furthest; ahead += Math.max(LOOK_STEP, apart - reach)) {
+    const point = route.path.pointAt(ahead);
+    apart = Math.hypot(hazard.x - point.x, hazard.z - point.z);
+    if (apart > reach) continue;
+    const further = (hazard.x - point.x) * Math.sin(point.yaw) + (hazard.z - point.z) * Math.cos(point.yaw);
+    return { room: ahead + further - nose - hazard.radius, speed: Math.max(0, hazard.speed * Math.cos(hazard.yaw - point.yaw)) };
+  }
+  return null;
+}
+
+export function findHazards(mover: Mover, hazards: readonly Hazard[], asked: ReadonlySet<Hazard>): Lead[] {
+  return hazards.flatMap((hazard) => findHazard(mover, hazard, asked.has(hazard) || (mover.build.hugsKerb && !hazard.isOnRoad)) ?? []);
+}
+
+export class Askings {
+  #spots: readonly Hazard[] = [];
+
+  add(idlers: readonly Hazard[]): void {
+    this.#spots = [...this.#spots, ...idlers];
+  }
+
+  stillThere(hazards: readonly Hazard[]): ReadonlySet<Hazard> {
+    const isNear = (one: Hazard, other: Hazard) => Math.hypot(one.x - other.x, one.z - other.z) < STAYS_WITHIN;
+    this.#spots = this.#spots.filter((spot) => hazards.some((hazard) => isNear(spot, hazard)));
+    return new Set(hazards.filter((hazard) => !hazard.isOnRoad && this.#spots.some((spot) => isNear(spot, hazard))));
+  }
 }
 
 export function findSpans({ path }: Route, crossings: readonly Box[]): Span[] {
