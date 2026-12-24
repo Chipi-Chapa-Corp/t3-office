@@ -212,12 +212,12 @@ const SYNTH_VOICINGS = [
 ] as const;
 
 export const SOUNDS = {
-  key: { variants: 10, seconds: 0.15, level: -37, reach: 15, crowd: "keys", render: renderKey(1, 1) },
-  keyWide: { variants: 5, seconds: 0.16, level: -35.5, reach: 15, crowd: "keys", render: renderKey(0.8, 1.25) },
+  key: { variants: 10, seconds: 0.15, level: -43, reach: 15, crowd: "keys", render: renderKey(1, 1) },
+  keyWide: { variants: 5, seconds: 0.16, level: -41.5, reach: 15, crowd: "keys", render: renderKey(0.8, 1.25) },
   mouse: {
     variants: 5,
     seconds: 0.12,
-    level: -39,
+    level: -45,
     reach: 11,
     crowd: "keys",
     render(out, random) {
@@ -228,19 +228,19 @@ export const SOUNDS = {
   button: {
     variants: 3,
     seconds: 0.09,
-    level: -34,
+    level: -40,
     reach: 14,
     render(out, random) {
       addStrike(out, random, WOODEN_BLOCK, 0.001, 0.8, 1.7);
       addStrike(out, random, PLASTIC_CLICK, 0.001, 0.2);
     },
   },
-  stepWood: { variants: 8, seconds: 0.2, level: -36, reach: 17, crowd: "steps", render: renderFootstep(CARTOON_BOARD, 0.2, [0.038, 0.055], 0.08) },
-  stepStone: { variants: 8, seconds: 0.26, level: -36.5, reach: 19, crowd: "steps", render: renderFootstep(RUBBER_ON_STONE, 0.07, [0.042, 0.07], 0.2) },
+  stepWood: { variants: 8, seconds: 0.2, level: -48, reach: 17, crowd: "steps", render: renderFootstep(CARTOON_BOARD, 0.2, [0.038, 0.055], 0.08) },
+  stepStone: { variants: 8, seconds: 0.26, level: -48.5, reach: 19, crowd: "steps", render: renderFootstep(RUBBER_ON_STONE, 0.07, [0.042, 0.07], 0.2) },
   stepGrass: {
     variants: 8,
     seconds: 0.24,
-    level: -39,
+    level: -51,
     reach: 13,
     crowd: "steps",
     render(out, random) {
@@ -254,7 +254,7 @@ export const SOUNDS = {
   sit: {
     variants: 3,
     seconds: 0.62,
-    level: -30,
+    level: -36,
     reach: 13,
     render(out, random) {
       addMode(out, { hz: 96, fromHz: 128, gain: 0.32, decay: 0.045, attack: 0.012 });
@@ -267,7 +267,7 @@ export const SOUNDS = {
   stand: {
     variants: 3,
     seconds: 0.46,
-    level: -32,
+    level: -38,
     reach: 13,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.36, low: 380, high: 2300, gain: 0.13, grain: 110 });
@@ -278,7 +278,7 @@ export const SOUNDS = {
   doorOpen: {
     variants: 3,
     seconds: 0.62,
-    level: -30,
+    level: -36,
     reach: 21,
     render(out, random) {
       addStrike(out, random, LATCH, 0.002, 0.8);
@@ -289,7 +289,7 @@ export const SOUNDS = {
   doorClose: {
     variants: 3,
     seconds: 0.5,
-    level: -27.5,
+    level: -33.5,
     reach: 22,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.14, low: 160, high: 700, gain: 0.05, grain: 40 });
@@ -301,7 +301,7 @@ export const SOUNDS = {
   teleport: {
     variants: 2,
     seconds: 1.5,
-    level: -31,
+    level: -37,
     reach: 24,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.62, low: 260, high: 1500, gain: 0.22, grain: 60 });
@@ -312,7 +312,7 @@ export const SOUNDS = {
   throw: {
     variants: 3,
     seconds: 0.42,
-    level: -30,
+    level: -36,
     reach: 20,
     render(out, random) {
       const pitch = between(random, 0.9, 1.1);
@@ -323,7 +323,7 @@ export const SOUNDS = {
   bodyFall: {
     variants: 3,
     seconds: 0.6,
-    level: -24,
+    level: -30,
     reach: 24,
     render(out, random) {
       addMode(out, { hz: 74, fromHz: 128, gain: 0.55, decay: 0.07, attack: 0.004 });
@@ -336,7 +336,7 @@ export const SOUNDS = {
   furnitureCrash: {
     variants: 3,
     seconds: 0.75,
-    level: -24,
+    level: -30,
     reach: 26,
     render(out, random) {
       let at = 0.002;
@@ -351,7 +351,7 @@ export const SOUNDS = {
   bonk: {
     variants: 3,
     seconds: 0.7,
-    level: -24,
+    level: -30,
     reach: 26,
     render(out, random) {
       const pitch = between(random, 0.94, 1.06);
@@ -363,7 +363,7 @@ export const SOUNDS = {
   error: {
     variants: 3,
     seconds: 1.1,
-    level: -32,
+    level: -38,
     reach: 15,
     render(out, random) {
       for (let spark = 0; spark < 7; spark += 1) {
@@ -376,7 +376,7 @@ export const SOUNDS = {
   slotSpin: {
     variants: 1,
     seconds: 1.05,
-    level: -28,
+    level: -34,
     reach: 20,
     render(out, random) {
       addStrike(out, random, LATCH, 0.002, 1, 0.6);
@@ -387,7 +387,7 @@ export const SOUNDS = {
   slotTick: {
     variants: 4,
     seconds: 0.07,
-    level: -36,
+    level: -42,
     reach: 15,
     render(out, random) {
       addStrike(out, random, WOODEN_BLOCK, 0.001, 0.8, 1.6);
@@ -396,7 +396,7 @@ export const SOUNDS = {
   slotJackpot: {
     variants: 1,
     seconds: 2.4,
-    level: -25,
+    level: -31,
     reach: 32,
     isTuned: true,
     render(out, random) {
@@ -412,7 +412,7 @@ export const SOUNDS = {
   slotWin: {
     variants: 1,
     seconds: 1.1,
-    level: -27,
+    level: -33,
     reach: 22,
     isTuned: true,
     render(out) {
@@ -422,7 +422,7 @@ export const SOUNDS = {
   slotLose: {
     variants: 1,
     seconds: 0.95,
-    level: -30,
+    level: -36,
     reach: 16,
     isTuned: true,
     render(out) {
@@ -432,7 +432,7 @@ export const SOUNDS = {
   steam: {
     variants: 2,
     seconds: 1.7,
-    level: -31,
+    level: -37,
     reach: 17,
     render(out, random) {
       addStrike(out, random, LATCH, 0.002, 0.7, 0.8);
@@ -444,7 +444,7 @@ export const SOUNDS = {
   paper: {
     variants: 3,
     seconds: 0.62,
-    level: -33,
+    level: -39,
     reach: 11,
     render(out, random) {
       let at = 0;
@@ -459,7 +459,7 @@ export const SOUNDS = {
   page: {
     variants: 3,
     seconds: 0.5,
-    level: -33,
+    level: -39,
     reach: 11,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.32, low: 600, high: 3400, gain: 0.1, grain: 180 });
@@ -469,7 +469,7 @@ export const SOUNDS = {
   leaves: {
     variants: 3,
     seconds: 0.6,
-    level: -33,
+    level: -39,
     reach: 11,
     render(out, random) {
       for (let leaf = 0; leaf < 8; leaf += 1) {
@@ -482,7 +482,7 @@ export const SOUNDS = {
   lampOn: {
     variants: 2,
     seconds: 0.12,
-    level: -31,
+    level: -37,
     reach: 14,
     render(out, random) {
       addStrike(out, random, PLASTIC_CLICK, 0.001, 0.4, 0.9);
@@ -492,7 +492,7 @@ export const SOUNDS = {
   lampOff: {
     variants: 2,
     seconds: 0.12,
-    level: -32,
+    level: -38,
     reach: 14,
     render(out, random) {
       addStrike(out, random, PLASTIC_CLICK, 0.001, 0.3, 0.7);
@@ -502,7 +502,7 @@ export const SOUNDS = {
   marker: {
     variants: 3,
     seconds: 0.72,
-    level: -34,
+    level: -40,
     reach: 11,
     render(out, random) {
       let at = 0;
@@ -518,7 +518,7 @@ export const SOUNDS = {
   coin: {
     variants: 2,
     seconds: 0.95,
-    level: -29,
+    level: -35,
     reach: 18,
     render(out, random) {
       addStrike(out, random, TIN_CAN, 0.002, 0.5, 1.9);
@@ -530,7 +530,7 @@ export const SOUNDS = {
   laser: {
     variants: 3,
     seconds: 0.2,
-    level: -33,
+    level: -39,
     reach: 15,
     render(out, random) {
       const pitch = between(random, 0.93, 1.07);
@@ -541,7 +541,7 @@ export const SOUNDS = {
   paddle: {
     variants: 6,
     seconds: 0.11,
-    level: -31,
+    level: -37,
     reach: 17,
     render(out, random) {
       addStrike(out, random, PADDLE, 0.001, 1, between(random, 0.88, 1.12));
@@ -550,7 +550,7 @@ export const SOUNDS = {
   rally: {
     variants: 2,
     seconds: 1.5,
-    level: -31,
+    level: -37,
     reach: 17,
     render(out, random) {
       for (let hit = 0; hit < 3; hit += 1) {
@@ -563,7 +563,7 @@ export const SOUNDS = {
   bubbles: {
     variants: 3,
     seconds: 1.2,
-    level: -32,
+    level: -38,
     reach: 13,
     render(out, random) {
       addNoise(out, random, { low: 350, high: 2200, gain: 0.07, decay: 0.05, attack: 0.01 });
@@ -575,7 +575,7 @@ export const SOUNDS = {
   fireLight: {
     variants: 2,
     seconds: 1,
-    level: -29,
+    level: -35,
     reach: 17,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.16, low: 1200, high: 4500, gain: 0.1, grain: 500 });
@@ -588,7 +588,7 @@ export const SOUNDS = {
   fireOut: {
     variants: 2,
     seconds: 1,
-    level: -32,
+    level: -38,
     reach: 15,
     render(out, random) {
       addNoise(out, random, { low: 1200, high: 5200, gain: 0.12, decay: 0.2, attack: 0.03 });
@@ -598,7 +598,7 @@ export const SOUNDS = {
   chess: {
     variants: 5,
     seconds: 0.18,
-    level: -31,
+    level: -37,
     reach: 13,
     render(out, random) {
       const pitch = between(random, 0.9, 1.12);
@@ -610,7 +610,7 @@ export const SOUNDS = {
   vending: {
     variants: 2,
     seconds: 1.5,
-    level: -28,
+    level: -34,
     reach: 18,
     render(out, random) {
       addStrike(out, random, PLASTIC_CLICK, 0.002, 0.5, 0.8);
@@ -628,7 +628,7 @@ export const SOUNDS = {
   synth: {
     variants: SYNTH_VOICINGS.length,
     seconds: 2.6,
-    level: -28,
+    level: -34,
     reach: 22,
     isTuned: true,
     render(out, _random, variant) {
@@ -645,7 +645,7 @@ export const SOUNDS = {
   sipSoda: {
     variants: 3,
     seconds: 0.5,
-    level: -35,
+    level: -41,
     reach: 8,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.26, low: 500, high: 2400, gain: 0.1, grain: 60 });
@@ -656,7 +656,7 @@ export const SOUNDS = {
   sipCoffee: {
     variants: 3,
     seconds: 0.5,
-    level: -35,
+    level: -41,
     reach: 8,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.34, low: 650, high: 2900, gain: 0.12, grain: 45 });
@@ -666,7 +666,7 @@ export const SOUNDS = {
   hit: {
     variants: 1,
     seconds: 0.45,
-    level: -30,
+    level: -36,
     reach: 15,
     isTuned: true,
     render(out) {
@@ -677,7 +677,7 @@ export const SOUNDS = {
   miss: {
     variants: 1,
     seconds: 0.35,
-    level: -31,
+    level: -37,
     reach: 13,
     render(out, random) {
       addMode(out, { hz: 175, fromHz: 290, glide: 0.05, gain: 0.3, decay: 0.06, attack: 0.004 });
@@ -688,7 +688,7 @@ export const SOUNDS = {
   mop: {
     variants: 5,
     seconds: 0.28,
-    level: -33,
+    level: -39,
     reach: 13,
     rest: 0.16,
     render(out, random) {
@@ -699,7 +699,7 @@ export const SOUNDS = {
   spray: {
     variants: 4,
     seconds: 0.17,
-    level: -34,
+    level: -40,
     reach: 13,
     render(out, random) {
       addNoise(out, random, { low: 1700, high: 7500, gain: 0.12, attack: 0.012, hold: 0.08, decay: 0.018 });
@@ -709,7 +709,7 @@ export const SOUNDS = {
   jump: {
     variants: 3,
     seconds: 0.3,
-    level: -32,
+    level: -38,
     reach: 15,
     render(out, random) {
       const pitch = between(random, 0.93, 1.07);
@@ -720,7 +720,7 @@ export const SOUNDS = {
   trick: {
     variants: 3,
     seconds: 1.05,
-    level: -26,
+    level: -32,
     reach: 24,
     render(out, random) {
       addStrike(out, random, WOODEN_BLOCK, 0.002, 1, 0.95);
@@ -732,7 +732,7 @@ export const SOUNDS = {
   needleDrop: {
     variants: 2,
     seconds: 0.9,
-    level: -33,
+    level: -39,
     reach: 15,
     render(out, random) {
       addStrike(out, random, PLASTIC_CLICK, 0.002, 0.3, 0.7);
@@ -746,7 +746,7 @@ export const SOUNDS = {
   needleLift: {
     variants: 1,
     seconds: 0.5,
-    level: -34,
+    level: -40,
     reach: 15,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.13, low: 500, high: 2600, gain: 0.12, grain: 90 });
@@ -756,7 +756,7 @@ export const SOUNDS = {
   thunder: {
     variants: 3,
     seconds: 6.5,
-    level: -24,
+    level: -30,
     bus: "weather",
     reach: 400,
     render(out, random) {
@@ -778,7 +778,7 @@ export const SOUNDS = {
   bird: {
     variants: 7,
     seconds: 1.3,
-    level: -31,
+    level: -37,
     bus: "weather",
     reach: 60,
     render(out, random) {
@@ -800,7 +800,7 @@ export const SOUNDS = {
   cricket: {
     variants: 4,
     seconds: 0.7,
-    level: -38,
+    level: -44,
     bus: "weather",
     reach: 60,
     render(out, random) {
