@@ -70,6 +70,7 @@ export class Sculptor {
   }
 
   triangle(a: number, b: number, c: number): void {
+    if (a === b || b === c || c === a) return;
     const at = this.#cornerCount;
     if (at + 3 > this.#index.length) this.#index = grown(this.#index, new Uint32Array(this.#index.length * 2));
     this.#index[at] = a;
@@ -127,12 +128,13 @@ export class Sculptor {
       const axis = unit([next[0] - last[0], next[1] - last[1], next[2] - last[2]]);
       const right = unit(cross(Math.abs(axis[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0], axis));
       const front = cross(axis, right);
-      const row = Array.from({ length: sides + 1 }, (_, i) => {
+      const row = Array.from({ length: sides }, (_, i) => {
         const a = (i / sides) * Math.PI * 2;
         const n: Vec = [right[0] * Math.cos(a) + front[0] * Math.sin(a), right[1] * Math.cos(a) + front[1] * Math.sin(a), right[2] * Math.cos(a) + front[2] * Math.sin(a)];
         const r = radii[ring]! * (1 + lobes * Math.max(0, Math.cos(a * 5)) * Math.max(0, 1 - ring / 2));
-        return this.vertex(along(p, n, r), n, color(ring, i % sides), sway(ring));
+        return this.vertex(along(p, n, r), n, color(ring, i), sway(ring));
       });
+      row.push(row[0]!);
       for (let i = 0; i < sides && previous.length > 0; i += 1) {
         this.triangle(previous[i]!, previous[i + 1]!, row[i + 1]!);
         this.triangle(previous[i]!, row[i + 1]!, row[i]!);
@@ -146,12 +148,13 @@ export class Sculptor {
     for (let j = 0; j <= rings; j += 1) {
       const y = mix(from, 1, j / rings);
       const flat = Math.sqrt(Math.max(0, 1 - y * y));
-      const row = Array.from({ length: sides + 1 }, (_, i) => {
+      const row = Array.from({ length: flat === 0 ? 1 : sides }, (_, i) => {
         const a = (i / sides) * Math.PI * 2;
         const n: Vec = [Math.cos(a) * flat, y, -Math.sin(a) * flat];
-        const k = wobble([Math.cos(a) * flat, y, -Math.sin((i % sides) / sides * Math.PI * 2) * flat]);
+        const k = wobble(n);
         return this.vertex([center[0] + n[0] * radius[0] * k, center[1] + y * radius[1] * k, center[2] + n[2] * radius[2] * k], unit([n[0] / radius[0], n[1] / radius[1], n[2] / radius[2]]), color(y * 0.5 + 0.5), sway);
       });
+      while (row.length <= sides) row.push(row[0]!);
       for (let i = 0; i < sides && previous.length > 0; i += 1) {
         this.triangle(previous[i]!, previous[i + 1]!, row[i + 1]!);
         this.triangle(previous[i]!, row[i + 1]!, row[i]!);
