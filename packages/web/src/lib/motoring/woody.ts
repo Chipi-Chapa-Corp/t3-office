@@ -96,7 +96,7 @@ function cockpit(a: Carver, body: Coachwork): void {
   bucketSeat(a, places[1]!, TRIM);
   bench(a, places[2]!, TRIM);
   a.box([half * 2, 0.44, 0.22], spot(-0.94, 0, TRIM.floor + 0.12), TRIM.seam, 0.03);
-  for (let i = 0; i < 9; i += 1) a.box([0.13, LOAD_FROM - BULKHEAD + 0.06, 0.025], spot((LOAD_FROM + BULKHEAD) / 2, (i - 4) * 0.148, LOAD_FLOOR), PANEL.color, 0.006, { code: PANEL.code });
+  for (let i = 0; i < 7; i += 1) a.box([0.17, LOAD_FROM - BULKHEAD + 0.06, 0.025], spot((LOAD_FROM + BULKHEAD) / 2, (i - 3) * 0.19, LOAD_FLOOR), PANEL.color, 0.006, { code: PANEL.code });
   a.box([half * 2, 0.04, LOAD_FLOOR - TRIM.floor], spot(LOAD_FROM, 0, (LOAD_FLOOR + TRIM.floor) / 2), CARPET);
   a.box([0.6, 0.4, 0.24], spot(-1.62, 0.34, LOAD_FLOOR + 0.13), 0x7a4530, 0.03);
   for (const across of [0.16, 0.52]) a.box([0.05, 0.41, 0.25], spot(-1.62, across, LOAD_FLOOR + 0.13), 0xd8b069, 0.008);

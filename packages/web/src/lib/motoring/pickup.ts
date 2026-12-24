@@ -80,7 +80,7 @@ function bale(a: Carver, ahead: number, across: number): void {
   const base = BED.floor + 0.022;
   a.box([long, deep, tall - 0.02], spot(ahead, across, base + tall / 2), STRAW, 0.045);
   for (const k of [-0.22, 0.22]) a.box([0.014, deep + 0.012, tall - 0.006], spot(ahead, across + k, base + tall / 2), TWINE, 0.004);
-  for (let i = 0; i < 26; i += 1) {
+  for (let i = 0; i < 14; i += 1) {
     const [u, v, w] = [a.random(), a.random(), a.random()];
     const isOnTop = i % 2 === 0;
     const at = isOnTop ? spot(ahead + (u - 0.5) * deep * 0.9, across + (v - 0.5) * long * 0.9, base + tall - 0.008) : spot(ahead + (i % 4 === 1 ? 1 : -1) * deep * 0.5, across + (v - 0.5) * long * 0.9, base + 0.05 + u * (tall - 0.1));
@@ -118,7 +118,7 @@ function dress(body: Coachwork, a: Carver): void {
   plate(body, a, "nose", 0.47, 0.09);
   plate(body, a, "tail", 0.62, 0.03);
   body.strip(0.6, 1.95, () => 0.97, 0.013, CHROME);
-  mirrors(body, a, spot(1.76, 0.83, 1.26), [0.18, 0, 0.2], false);
+  mirrors(body, a, spot(1.76, 0.83, 1.26), [0.12, 0, 0.2], false);
 }
 
 export function carvePickup(isFar: boolean): CarvedMotor {
