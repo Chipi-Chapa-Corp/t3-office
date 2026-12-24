@@ -14,7 +14,7 @@ import { DOOR_ZONE, heightOf, joineryOf, Site, TRIM } from "./site.ts";
 const BLOCK = 32;
 const SKYLINE_BLOCK = 96;
 const MONUMENTS = { ...LANDMARKS, ...ACCENTS };
-const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera"]);
+const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church"]);
 
 function raiseCivic(site: Site, b: Building): void {
   const m = site.stone;

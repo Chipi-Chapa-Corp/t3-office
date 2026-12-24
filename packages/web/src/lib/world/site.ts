@@ -1,12 +1,13 @@
 import { Masonry, type Opening } from "./masonry.ts";
 import { Stance } from "./stance.ts";
 import { type AccentKind, type Building, type LandmarkKind, type Placement } from "./plan.ts";
-import { type Glazing, GLAZING } from "./facadeShader.ts";
+import { type Glazing, GLAZING, NIGHT_OWLS } from "./facadeShader.ts";
 import { seeded } from "./random.ts";
 
 export const DOOR_ZONE = 3.1;
 export const STOREY = 2.75;
 export const TRIM = 0xe6dccb;
+const GOLDEN = (Math.sqrt(5) - 1) / 2;
 export const JOINERY = [0x2f3f5c, 0x3d5a4c, 0x743c38, 0x3a3d45, 0xa8743a, 0x54708a, 0x2f5a5e, 0x6a4058] as const;
 
 export function joineryOf({ kind, seed }: Building): number {
@@ -33,6 +34,8 @@ export class Site {
   readonly glass = new Masonry(this.stance);
   readonly shade = new Masonry(this.stance);
   outdoors: Placement[] = [];
+  #rooms = 0;
+  #room = NaN;
   trim: number = TRIM;
 
   clear(x: number, z: number): void {
@@ -41,8 +44,10 @@ export class Site {
     this.outdoors = [];
   }
 
-  open({ x, z, rotY }: Building, groundY: number): void {
+  open({ x, z, rotY, seed }: Building, groundY: number): void {
     this.trim = TRIM;
+    this.#rooms = seed;
+    this.#room = NaN;
     this.stance.stand(x, groundY, z, rotY);
   }
 
@@ -56,10 +61,13 @@ export class Site {
   }
 
   glaze({ x, y, w, h, arch = 0 }: Opening, z: number, room: { readonly width: number; readonly sill: number; readonly seed: number }, glazing: Glazing, joinery: number): void {
+    if (room.seed !== this.#room) this.#rooms += 1;
+    this.#room = room.seed;
+    const isOwl = (this.#rooms * GOLDEN) % 1 < NIGHT_OWLS;
     this.stone.upright(x - w / 2, x + w / 2, y, y + h, z, {
       kind: "pane",
       color: joinery,
-      plan: [room.width, GLAZING[glazing] + Math.min(0.099, arch / (w / 2) / 10), room.sill, room.seed],
+      plan: [room.width, GLAZING[glazing] + Math.min(0.099, arch / (w / 2) / 10), room.sill, isOwl ? 1 - NIGHT_OWLS * (1 - room.seed) : room.seed * (1 - NIGHT_OWLS)],
     });
   }
 }
