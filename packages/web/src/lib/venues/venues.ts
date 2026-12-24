@@ -1,20 +1,21 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
-import type { Offering } from "../offers/offer.ts";
+import { offerNearest, type Offering } from "../offers/offer.ts";
 import { onRelease } from "../releases.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { TownSeat } from "../world/seats.ts";
 import { type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
 import type { Premises } from "./premises.ts";
-import type { SharedNotes } from "./venue.ts";
-import { VenuePackage } from "./venuePackage.ts";
+import type { SharedNotes, Venue } from "./venue.ts";
+import { orderVenue, type Package } from "./venuePackage.ts";
 
 const REACH = { open: 45, close: 70 } as const;
 
-const packages = new Map<string, VenuePackage>();
+const packages = new Map<string, Package<Venue>>();
 
 onRelease(() => {
   for (const delivery of packages.values()) delivery.dispose();
@@ -87,8 +88,12 @@ export class Venues implements Fixture {
     for (const living of this.#living) living.release(code);
   }
 
-  bend(guest: string, skeleton: Skeleton): void {
-    for (const living of this.#living) living.bend(guest, skeleton);
+  bend(guest: string, skeleton: Skeleton, bearer: BearerBody): void {
+    for (const living of this.#living) living.bend(guest, skeleton, bearer);
+  }
+
+  isBending(guest: string): boolean {
+    return this.#living.some((living) => living.isBending(guest));
   }
 
   step(frame: VenueFrame): void {
@@ -97,18 +102,24 @@ export class Venues implements Fixture {
     for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
     for (const [name, delivery] of packages) {
       const isWanted = this.#addresses.some((address) => address.name === name && awayFrom(address) < REACH.close);
-      if (isWanted && !delivery.isWorthRetrying) continue;
+      if (isWanted) delivery.users.add(this);
+      else delivery.users.delete(this);
+      if (delivery.users.size > 0 && !delivery.isWorthRetrying) continue;
       delivery.dispose();
       packages.delete(name);
     }
     const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
-    for (const { name } of awaited) if (!packages.has(name)) packages.set(name, new VenuePackage(name));
+    for (const { name } of awaited) {
+      if (!packages.has(name)) packages.set(name, orderVenue(name));
+      packages.get(name)!.users.add(this);
+    }
     this.#prepareNext(awaited, frame.benches);
     for (const living of this.#living) living.step(frame);
   }
 
   dispose(): void {
     for (const address of this.#addresses) this.#close(address);
+    for (const { users } of packages.values()) users.delete(this);
   }
 
   get #living(): LivingVenue[] {
@@ -120,7 +131,8 @@ export class Venues implements Fixture {
       const delivery = packages.get(address.name)!;
       if (delivery.unpack()) return;
       if (!delivery.opened) continue;
-      address.raising ??= raiseVenue(address.name, address.stance, address.room, delivery.opened, benches);
+      const { plan: venue, ...pack } = delivery.opened;
+      address.raising ??= raiseVenue(address.name, address.stance, address.room, { venue, ...pack }, benches);
       let raised = address.raising.next();
       while (address.wasReady && !raised.done) raised = address.raising.next();
       if (!raised.done) return;
@@ -145,9 +157,4 @@ export const offerVenueKeys: Offering = ({ self, place: { shops }, body }) => {
   return label && { label, press: body.standUp };
 };
 
-export const offerDeed: Offering = ({ self, feet, freeSeat, place: { shops } }) => {
-  if (!feet || self.sittingOnId) return null;
-  const deed = shops.venues.deedNear(feet, self.angle);
-  const toSeat = freeSeat ? Math.hypot(freeSeat.x - feet.x, freeSeat.z - feet.z) : Infinity;
-  return deed && toSeat > deed.away ? { label: deed.hint, press: () => deed.press() } : null;
-};
+export const offerDeed: Offering = (around) => offerNearest(around, around.place.shops.venues);

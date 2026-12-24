@@ -4,6 +4,7 @@ import { cellCentre, DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { TRADES } from "./trades.ts";
+import { partsOf } from "../things/uses.ts";
 import { venueOf } from "../venues/index.ts";
 
 export interface Fitting {
@@ -32,7 +33,7 @@ export function furnishShop(shop: Shop): Fitting[] {
   const fittings: Fitting[] = [];
   const stand = (asset: string, x: number, z: number, turn = 0, stretch = 1, up = 0) => {
     const placement = { asset, ...toWorldSpot(shop, x, z), y: shop.y + up, rotY: shop.rotY + turn, scale: [stretch, 1, 1], tint: decor.paint, isShadowless: true } as const;
-    fittings.push({ placement, isDeep: z < DEEP });
+    for (const piece of [placement, ...partsOf(placement)]) fittings.push({ placement: piece, isDeep: z < DEEP });
   };
 
   const farSide = doorX < 0 ? 1 : -1;

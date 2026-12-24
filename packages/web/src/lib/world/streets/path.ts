@@ -10,7 +10,7 @@ export interface PathPoint {
   readonly yaw: number;
 }
 
-interface Piece {
+export interface Piece {
   readonly from: number;
   readonly x: number;
   readonly z: number;
@@ -29,13 +29,50 @@ export interface PathPlan {
   readonly pieces: readonly Piece[];
 }
 
+function pieceAt(pieces: readonly Piece[], at: number): Piece {
+  let i = pieces.length - 1;
+  while (i > 0 && pieces[i]!.from > at) i -= 1;
+  return pieces[i]!;
+}
+
+function advance({ x, z, yaw, bend }: Piece, length: number): PathPoint {
+  if (bend === 0) return { x: x + Math.sin(yaw) * length, z: z + Math.cos(yaw) * length, yaw };
+  const end = yaw + bend * length;
+  return { x: x + (Math.cos(yaw) - Math.cos(end)) / bend, z: z + (Math.sin(end) - Math.sin(yaw)) / bend, yaw: end };
+}
+
+export function pointOn({ pieces }: PathPlan, at: number): PathPoint {
+  const piece = pieceAt(pieces, at);
+  return advance(piece, at - piece.from);
+}
+
+function alongPiece({ x, z, yaw, bend }: Piece, toX: number, toZ: number): number {
+  const [dx, dz] = [toX - x, toZ - z];
+  if (bend === 0) return dx * Math.sin(yaw) + dz * Math.cos(yaw);
+  const [centreX, centreZ] = [Math.cos(yaw) / bend, -Math.sin(yaw) / bend];
+  const outward = Math.sign(bend);
+  return turnFrom(yaw, Math.atan2(outward * (dz - centreZ), -outward * (dx - centreX))) / bend;
+}
+
+export function nearestOn({ pieces, length }: PathPlan, x: number, z: number): number {
+  let [nearest, least] = [0, Infinity];
+  pieces.forEach((piece, i) => {
+    const long = (pieces[i + 1]?.from ?? length) - piece.from;
+    const along = Math.max(0, Math.min(long, alongPiece(piece, x, z)));
+    const spot = advance(piece, along);
+    const distance = Math.hypot(spot.x - x, spot.z - z);
+    if (distance < least) [nearest, least] = [piece.from + along, distance];
+  });
+  return nearest;
+}
+
 export class Path {
   readonly length: number;
-  readonly #pieces: readonly Piece[];
+  readonly pieces: readonly Piece[];
 
   constructor({ length, pieces }: PathPlan) {
     this.length = length;
-    this.#pieces = pieces;
+    this.pieces = pieces;
   }
 
   static plan(waypoints: readonly Waypoint[]): PathPlan & { readonly marks: readonly number[] } {
@@ -64,31 +101,23 @@ export class Path {
   }
 
   pointAt(at: number): PathPoint {
-    const piece = this.#pieceAt(at);
-    return advance(piece, at - piece.from);
+    return pointOn(this, at);
   }
 
   yawAt(at: number): number {
-    const piece = this.#pieceAt(at);
+    const piece = pieceAt(this.pieces, at);
     return piece.yaw + piece.bend * (at - piece.from);
   }
 
+  pieceAround(at: number): readonly [number, number] {
+    const next = this.pieces.findIndex(({ from }) => from > at);
+    return next < 0 ? [this.pieces.at(-1)!.from, this.length] : [this.pieces[next - 1]!.from, this.pieces[next]!.from];
+  }
+
   sharpestBend(from: number, to: number): number {
-    return this.#pieces.reduce((most, piece, i) => {
-      const end = this.#pieces[i + 1]?.from ?? this.length;
+    return this.pieces.reduce((most, piece, i) => {
+      const end = this.pieces[i + 1]?.from ?? this.length;
       return end < from || piece.from > to ? most : Math.max(most, Math.abs(piece.bend));
     }, 0);
   }
-
-  #pieceAt(at: number): Piece {
-    let i = this.#pieces.length - 1;
-    while (i > 0 && this.#pieces[i]!.from > at) i -= 1;
-    return this.#pieces[i]!;
-  }
-}
-
-function advance({ x, z, yaw, bend }: Piece, length: number): PathPoint {
-  if (bend === 0) return { x: x + Math.sin(yaw) * length, z: z + Math.cos(yaw) * length, yaw };
-  const end = yaw + bend * length;
-  return { x: x + (Math.cos(yaw) - Math.cos(end)) / bend, z: z + (Math.sin(end) - Math.sin(yaw)) / bend, yaw: end };
 }

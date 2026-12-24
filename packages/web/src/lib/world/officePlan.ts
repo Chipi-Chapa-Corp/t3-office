@@ -269,8 +269,11 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
   const glows: Glow[] = [];
   const taken = findBlockers(plan, furniture);
   const rnd = seeded(41);
-  const put = (asset: string, x: number, y: number, z: number, rotY: number, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}) =>
-    placements.push({ asset, x, y, z, rotY, scale, ...extra });
+  const put = (asset: string, x: number, y: number, z: number, rotY: number, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}) => {
+    const placement = { asset, x, y, z, rotY, scale, ...extra };
+    placements.push(placement);
+    return placement;
+  };
   const cursor = { tall: { set: 0, item: 0 }, low: { set: 0, item: 0 } };
 
   const spot = findMirrorSpot(plan, taken);
@@ -309,8 +312,8 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
           continue;
         }
         taken.push({ x, z, r: item.r });
-        put(item.asset, x, 0.012, z, Math.atan2(wall.nx, wall.nz) + (rnd() - 0.5) * 0.14);
-        if (item.asset === "floor_lamp") glows.push({ x, z, radius: 3.4, color: 0xffb060, strength: 0.7, clip: area });
+        const placed = put(item.asset, x, 0.012, z, Math.atan2(wall.nx, wall.nz) + (rnd() - 0.5) * 0.14);
+        if (item.asset === "floor_lamp") glows.push({ x, z, radius: 3.4, color: 0xffb060, strength: 0.7, clip: area, from: placed });
         t += item.r * 1.2;
         state.item += 1;
         if (state.item === set.length) {

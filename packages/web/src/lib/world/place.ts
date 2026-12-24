@@ -1,11 +1,15 @@
 import { getOfficeExteriorBounds, getSkateparkBounds, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import type { OpenGround } from "../audio/acoustics.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
-import { ANY_PITCH, floorCellar, isBelowStreet, isInCellar, leastPitchOnSteps } from "./cellar/cellarPlan.ts";
-import { type CityFrame, type CityPlan, GROUND_Y, planCity, surveyCity } from "./cityPlan.ts";
+import { ANY_PITCH, floorCellar, isBelowStreet, isInCellar, leastPitchOnSteps, moveWithCellar } from "./cellar/cellarPlan.ts";
+import { type CityFrame, type CityPlan, GROUND_Y, type GroundSurvey, planCity, surveyCity } from "./cityPlan.ts";
 import { Floors } from "./floors.ts";
+import type { Hall } from "./halls.ts";
+import { OpenHouses } from "./houses/open/openHouses.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { toQuad } from "./officePlan.ts";
-import { type GroundPainter, inQuad, type Quad, type Room, UNPAINTED } from "./plan.ts";
+import { type GroundPainter, inQuad, type Quad, type Room, type Stance, UNPAINTED } from "./plan.ts";
+import type { Shop } from "./shopPlan.ts";
 import { ShopRooms } from "./shopRooms.ts";
 
 export interface Footprint {
@@ -24,13 +28,16 @@ export function frameCity(layout: OfficeLayout, { width, depth, centerX, centerZ
     skatepark: toQuad(getSkateparkBounds(layout)),
     walkable: toQuad(getOfficeExteriorBounds(layout)),
     hallZ: (layout.hallwayRect.y + layout.hallwayRect.h / 2) * WORLD_SCALE,
+    quarters: layout.quarters,
   };
 }
 
 export class Place<Rooms extends ShopRooms = ShopRooms> {
   readonly skatepark: Quad;
+  readonly houses: OpenHouses;
   readonly floors: Floors;
-  readonly #groundAt: (x: number, z: number) => number;
+  protected readonly survey: ReturnType<typeof surveyCity>;
+  readonly #ground: GroundSurvey;
 
   constructor(
     frame: CityFrame,
@@ -38,8 +45,10 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
     readonly shops: Rooms,
   ) {
     this.skatepark = frame.skatepark;
-    this.#groundAt = surveyCity(frame, plan);
-    this.floors = new Floors([floorCellar(plan.cellar), ...shops.halls.map((hall) => hall.plan.floors(hall, shops.notesIn(hall)))], (x, z) => this.sampleGroundY(x, z));
+    this.survey = surveyCity(frame);
+    this.#ground = this.survey(plan);
+    this.houses = new OpenHouses(plan.buildings);
+    this.floors = new Floors([floorCellar(plan.cellar), ...this.houses.list.map(({ floors }) => floors), ...shops.planFloors()], (x, z) => this.sampleGroundY(x, z));
   }
 
   get pickupRoad(): PickupRoad {
@@ -48,11 +57,25 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
 
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
-    return this.shops.roomAt(x, z)?.y ?? this.#groundAt(x, z);
+    return this.shops.roomAt(x, z)?.y ?? this.#ground.levelAt(x, z);
   }
 
   isTiledAt(x: number, z: number, y = BLOCK_Y): boolean {
-    return isBelowStreet(this.plan.cellar, x, z, y) || this.shops.premisesAt(x, z, y)?.decor.floor === "tiles";
+    return isBelowStreet(this.plan.cellar, x, z, y) || this.premisesAt(x, z, y)?.decor.floor === "tiles";
+  }
+
+  protected premisesAt(x: number, z: number, y: number): Shop | Hall | null {
+    return this.shops.premisesAt(x, z, y);
+  }
+
+  getGround(x: number, z: number, y = BLOCK_Y): OpenGround {
+    if (this.isTiledAt(x, z, y)) return "stone";
+    if (this.roomAt(x, z, y)) return "wood";
+    return inQuad(this.skatepark, x, z) || this.isPavedAt(x, z) ? "stone" : "grass";
+  }
+
+  protected isPavedAt(x: number, z: number): boolean {
+    return this.#ground.isPavedAt(x, z);
   }
 
   isInWell(x: number, z: number, y: number): boolean {
@@ -68,7 +91,11 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
   }
 
   roomAt(x: number, z: number, y = BLOCK_Y): Room | null {
-    return isInCellar(this.plan.cellar, x, z, y) ? this.plan.cellar : this.shops.premisesAt(x, z, y);
+    return isInCellar(this.plan.cellar, x, z, y) ? this.plan.cellar : (this.premisesAt(x, z, y) ?? this.houses.roomAt(x, z, y));
+  }
+
+  follow(before: Place, spot: Pick<Stance, "x" | "y" | "z">): Pick<Stance, "x" | "z"> {
+    return this.houses.follow(before.houses, spot) ?? moveWithCellar(before.plan.cellar, this.plan.cellar, spot);
   }
 }
 

@@ -1,11 +1,14 @@
 import { type House, REVEAL } from "./house.ts";
 import { BLANK, type Finish, fromLeft, type Opening } from "../masonry.ts";
+import { alcoveBehind } from "./bays.ts";
 import { planGround, STEP, type Stoop } from "./groundPlan.ts";
-import { BRASS, houseNumber, IRON, pediment, planted, sill, surround, WHITE } from "./ornaments.ts";
+import { BRASS, houseNumber, IRON, ironGate, pediment, planted, sill, surround, WHITE } from "./ornaments.ts";
 import { DOOR_ZONE, type Site } from "../site.ts";
 
-function doorLeaf({ stone }: Site, { x, y, w }: Opening, z: number, color: number): void {
-  stone.upright(x - w / 2, x + w / 2, y, y + 2.02, z, { kind: "plain", color });
+export const LEAF_HEIGHT = 2.02;
+
+export function doorLeaf({ stone }: Site, { x, y, w }: Opening, z: number, color: number): void {
+  stone.upright(x - w / 2, x + w / 2, y, y + LEAF_HEIGHT, z, { kind: "plain", color });
   for (const side of [-1, 1]) for (const [from, tall] of [[0.14, 0.62], [0.96, 0.88]] as const) stone.relief(x + side * w * 0.23, y + from, w * 0.32, tall, 0.03, color, z);
   stone.relief(x, y + 0.84, w * 0.28, 0.05, 0.05, BRASS, z);
   stone.relief(x + w / 2 - 0.12, y + 0.96, 0.07, 0.07, 0.09, BRASS, z);
@@ -34,8 +37,8 @@ function entrance(site: Site, house: House, door: Opening, stoop: Stoop): void {
   const top = y + h;
   site.keepClear(door, 0);
   flight(site, stoop);
-  doorLeaf(site, door, -REVEAL, joinery);
-  stone.relief(x, y + 2.02, w, 0.07, 0.06, WHITE, -REVEAL);
+  if (!b.address) doorLeaf(site, door, -REVEAL, joinery);
+  stone.relief(x, y + LEAF_HEIGHT, w, 0.07, 0.06, WHITE, -REVEAL);
   site.glaze({ x, y: y + 2.09, w, h: h - 2.09 }, -REVEAL, { width: 1.6, sill: 0, seed: rnd() }, "single", WHITE);
   for (const side of [-1, 1]) {
     stone.relief(x + side * (w / 2 + 0.13), y, 0.18, h + 0.02, 0.11, trim);
@@ -47,7 +50,7 @@ function entrance(site: Site, house: House, door: Opening, stoop: Stoop): void {
     pediment(site, x, top + 0.2, w / 2 + 0.3, 0.3, 0.3);
   }
   site.hang("wall_lantern", x - w / 2 - 0.44, y + 1.85, 0);
-  houseNumber(site, lot.number, x, y + 1.42, -REVEAL);
+  if (!b.address) houseNumber(site, lot.number, x, y + 1.42, -REVEAL);
   stone.relief(x + w / 2 + 0.42, y + 1.12, 0.11, 0.24, 0.025, BRASS);
   for (let i = 0; i < b.floors; i += 1) stone.relief(x + w / 2 + 0.42, y + 1.15 + i * 0.045, 0.03, 0.025, 0.035, WHITE);
   stone.relief(x - w / 2 - 0.44, y + 1.0, 0.3, 0.36, 0.09, 0x2f4468);
@@ -66,12 +69,7 @@ function passage(site: Site, { b }: House, gate: Opening): void {
   stone.box(x, h - 0.5, -b.d / 2, 0.22, 0.3, 0.22, 0xffc878, "lamp");
   surround(site, { ...gate, arch }, 0.2, 0.09);
   stone.relief(x, h - 0.04, 0.32, 0.42, 0.16, trim);
-  const open = h - arch;
-  for (const side of [-1, 1]) {
-    stone.quad([x, 0.04, -0.05], [x + (side * w) / 2, 0.04, -0.05], [x + (side * w) / 2, open, -0.05], [x, open, -0.05], "rail", IRON);
-    stone.box(x + side * 0.03, 0.02, -0.05, 0.05, open, 0.05, IRON);
-  }
-  stone.box(x, 1.05, -0.05, w, 0.05, 0.05, IRON);
+  ironGate(stone, gate);
   for (const [dx, dz, asset] of [[-0.75, -1.1, "small_plant"], [0.4, -2.4, "cherry"]] as const) site.hang(asset, x + dx, 0, -b.d + dz, asset === "cherry" ? 0.7 : 1, dx * 4);
 }
 
@@ -79,8 +77,8 @@ export function groundFloor(site: Site, house: House, base: Finish): void {
   const { b, rnd, sash, glazing } = house;
   const { w } = b;
   const { stone, trim } = site;
-  const { door, stoop, windows, gate } = planGround(b);
-  stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, ...windows, ...(gate ? [gate] : [])].toSorted(fromLeft), base, { depth: REVEAL, color: trim });
+  const { door, stoop, windows, bay, gate } = planGround(b);
+  stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, ...windows, ...(gate ? [gate] : []), ...(bay ? [alcoveBehind(bay, stoop.top)] : [])].toSorted(fromLeft), base, { depth: REVEAL, color: trim });
   if (gate) passage(site, house, gate);
   entrance(site, house, door, stoop);
   for (const opening of windows) {

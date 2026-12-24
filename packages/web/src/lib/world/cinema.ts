@@ -17,6 +17,7 @@ const FRAMES_PER_SECOND = 12;
 const SEEN_WITHIN = 14;
 const HEARD_WITHIN = 15;
 const THROUGH_THE_WALL = 0.2;
+const UNLIT_TONE = 0.45;
 const SCREEN_LAMP = { strength: 2.6, reach: 9, ahead: 0.7 } as const;
 
 export class Cinema implements Fixture {
@@ -58,7 +59,7 @@ export class Cinema implements Fixture {
 
   run(clock: number, { x, z }: Spot, isInside: boolean, sounds: OfficeSoundEngine): void {
     this.#time = showTime(clock);
-    dimHall(this.#hall, this.houseLight);
+    dimHall(this.#hall, this.houseLight, UNLIT_TONE);
     this.root.visible = Math.hypot(this.shop.x - x, this.shop.z - z) < SEEN_WITHIN;
     const distance = Math.hypot(this.#screenLamp.x - x, this.#screenLamp.z - z);
     this.#score.play(sounds, this.#time, Math.max(0, 1 - distance / HEARD_WITHIN) ** 1.5 * (isInside ? 1 : THROUGH_THE_WALL));

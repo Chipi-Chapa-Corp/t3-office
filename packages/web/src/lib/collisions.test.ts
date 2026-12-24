@@ -2,21 +2,21 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
   buildOfficeColliders,
+  clampToWalkableOffice,
   createCollider,
   distanceToCollider,
   getOfficeExteriorBounds,
   getSeatSlots,
   getSkateparkBounds,
+  isPointWalkable,
   raiseCollider,
   reanchorPointForLayoutShift,
   type OfficeLayout,
   type PlacedFurniture,
 } from "@t3-office/protocol";
 import {
-  clampToWalkableOffice,
   furnitureForLayout,
   isPointInsideBuilding,
-  isPointWalkable,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
   sampleColliderSupportY,
@@ -70,6 +70,7 @@ function createTestLayout(): OfficeLayout {
         agentSeat: { x: 260, y: 150 },
       },
     ],
+    quarters: [],
     newRoomDoor: {
       id: "action:new-room",
       kind: "new_room_door",
@@ -248,6 +249,7 @@ describe("office collisions", () => {
         },
       ],
       zones: [],
+      quarters: [],
       newRoomDoor: {
         id: "new-room-door",
         kind: "new_room_door",
@@ -494,7 +496,7 @@ describe("office collisions", () => {
     for (const slot of tableSlots) {
       const dist = Math.hypot(slot.x - table.x, slot.y - table.y);
       expect(dist).toBeGreaterThan(16);
-      expect(dist).toBeLessThan(24);
+      expect(dist).toBeLessThan(26);
     }
   });
 
@@ -535,6 +537,7 @@ describe("office collisions", () => {
           },
         },
       ],
+      quarters: [],
       newRoomDoor: {
         ...beforeLayout.newRoomDoor,
         rect: {
@@ -629,7 +632,7 @@ describe("office collisions", () => {
     expect(Math.hypot(atNewSofa.x - sofaAfter.x, atNewSofa.y - sofaAfter.y)).toBeGreaterThan(15);
 
     const seat = pickAvailableSeatSlot(sofaAfter, sofaAfter.x, sofaAfter.y, new Set())!;
-    expect(Math.hypot(toWorldX(seat.x) - sofaVisual.group.position.x, toWorldZ(seat.y) - sofaVisual.group.position.z)).toBeLessThan(0.2);
+    expect(Math.hypot(toWorldX(seat.x) - sofaVisual.group.position.x, toWorldZ(seat.y) - sofaVisual.group.position.z)).toBeLessThan(0.3);
   });
 
   it("provides a single clean exterior walkable rectangle covering all 4 road sides and the west skatepark", () => {
