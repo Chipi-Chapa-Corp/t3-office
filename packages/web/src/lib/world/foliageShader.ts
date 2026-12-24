@@ -245,15 +245,13 @@ if (leafLit > 0.5) {
 }
 `;
 
-const GLINT = "vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );";
 const MIRRORED = "vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );";
-const forLeaf = (statement: string, value: string) => `${statement.replace(/ = .*/, ` = ${value};`)}\n\tif ( leafLit < 0.5 ) ${statement.replace("vec3 ", "")}`;
 
-export const LEAF_MATTE = { glint: [GLINT, forLeaf(GLINT, "vec3( 0.0 )")], sky: [MIRRORED, forLeaf(MIRRORED, "iblIrradiance * RECIPROCAL_PI")] } as const;
+export const LEAF_SKY = [
+  MIRRORED,
+  "vec3 iblRadiance = iblIrradiance * RECIPROCAL_PI;\n\tif ( leafLit < 0.5 ) iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );",
+] as const;
 
-export const LEAF_LIGHT = {
-  plain: "float dotNL = saturate( dot( geometryNormal, directLight.direction ) );",
-  through: `float slope = dot( geometryNormal, directLight.direction );
-	float dotNL = saturate( slope );
-	if ( leafLit > 0.5 ) dotNL = saturate( slope * 0.68 + 0.32 ) + 0.55 * pow( saturate( - dot( geometryViewDir, directLight.direction ) ), 3.0 );`,
-} as const;
+export const LEAF_LIGHT = `#define GLINT_SHARE ( 1.0 - leafLit )
+#define FACING_LIGHT( slope, toLight ) mix( saturate( slope ), saturate( slope * 0.68 + 0.32 ) + 0.55 * pow( saturate( - dot( lampView.toEye, toLight ) ), 3.0 ), leafLit )
+`;

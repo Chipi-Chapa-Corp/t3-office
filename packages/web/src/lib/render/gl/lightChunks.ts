@@ -1,3 +1,14 @@
+import { CEL_GLSL } from "../../stylizedToon.ts";
+
+const SHADE = `#ifdef STANDARD
+  addLampLight( lampLight, lampView, geometryNormal, directLight.direction, directLight.color );
+  #ifdef USE_CLEARCOAT
+  clearcoatSpecularDirect += saturate( dot( geometryClearcoatNormal, directLight.direction ) ) * directLight.color * BRDF_GGX_Clearcoat( directLight.direction, geometryViewDir, geometryClearcoatNormal, material );
+  #endif
+  #else
+  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #endif`;
+
 export const LIGHT_CHUNKS = {
   shadowmap_pars_vertex: `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];
@@ -50,6 +61,36 @@ vec3 getHemisphereLightIrradiance( const in HemisphereLight light, const in vec3
 float getDistanceAttenuation( const in float lightDistance, const in float cutoffDistance, const in float decayExponent ) {
   float falloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );
   return cutoffDistance > 0.0 ? falloff * pow2( saturate( 1.0 - pow4( lightDistance / cutoffDistance ) ) ) : falloff;
+}
+#ifndef FACING_LIGHT
+#define FACING_LIGHT( slope, toLight ) saturate( slope )
+#endif
+#ifndef GLINT_SHARE
+#define GLINT_SHARE 1.0
+#endif
+struct LampView { vec3 toEye; float slope; float alpha2; float mask; };
+struct LampLight { vec3 matt; vec3 mattEdge; vec3 glint; vec3 glintEdge; float lit; };
+LampView describeLampView( const in vec3 normal, const in vec3 toEye, const in float roughness ) {
+  float slope = saturate( dot( normal, toEye ) );
+  float alpha2 = pow4( max( roughness, 0.045 ) );
+  return LampView( toEye, slope, alpha2, sqrt( alpha2 + ( 1.0 - alpha2 ) * pow2( slope ) ) );
+}
+void addLampLight( inout LampLight lampLight, const in LampView lampView, const in vec3 normal, const in vec3 toLight, const in vec3 color ) {
+  float slope = dot( normal, toLight );
+  float dotNL = FACING_LIGHT( slope, toLight );
+  ${CEL_GLSL}
+  vec3 halfway = normalize( toLight + lampView.toEye );
+  float edge = saturate( dot( lampView.toEye, halfway ) );
+  edge = exp2( ( - 5.55473 * edge - 6.98316 ) * edge );
+  float hidden = 0.5 / max( saturate( slope ) * lampView.mask + lampView.slope * sqrt( lampView.alpha2 + ( 1.0 - lampView.alpha2 ) * pow2( saturate( slope ) ) ), EPSILON );
+  float spread = RECIPROCAL_PI * lampView.alpha2 / pow2( pow2( saturate( dot( normal, halfway ) ) ) * ( lampView.alpha2 - 1.0 ) + 1.0 );
+  vec3 matt = celLight * color;
+  vec3 glint = dotNL * hidden * spread * color;
+  lampLight.matt += matt;
+  lampLight.mattEdge += matt * edge;
+  lampLight.glint += glint;
+  lampLight.glintEdge += glint * edge;
+  lampLight.lit += dotNL * luminance( color );
 }`,
 
   lights_fragment_begin: `vec3 geometryPosition = - vViewPosition;
@@ -62,6 +103,8 @@ geometryClearcoatNormal = clearcoatNormal;
 #ifdef STANDARD
 material.dfg = texture2D( dfgLUT, vec2( material.roughness, saturate( dot( geometryNormal, geometryViewDir ) ) ) ).rg;
 material.multiScatteringCompensation = 1.0 + material.specularColorBlended * ( 1.0 / ( material.dfg.x + material.dfg.y ) - 1.0 );
+LampView lampView = describeLampView( geometryNormal, geometryViewDir, material.roughness );
+LampLight lampLight = LampLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), 0.0 );
 #endif
 IncidentLight directLight;
 directLight.visible = true;
@@ -73,7 +116,7 @@ for ( int lamp = 0; lamp < int( litPointLights ); lamp ++ ) {
   if ( pointLight.distance > 0.0 && lightDistance >= pointLight.distance ) continue;
   directLight.direction = toLight / lightDistance;
   directLight.color = pointLight.color * getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );
-  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  ${SHADE}
 }
 #endif
 #pragma unroll_loop_start
@@ -83,9 +126,14 @@ for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
   #if defined( USE_SHADOWMAP ) && UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS
   directLight.color *= getShadow( directionalShadowMap[ i ], directionalLightShadows[ i ], vDirectionalShadowCoord[ i ] );
   #endif
-  RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  ${SHADE}
 }
 #pragma unroll_loop_end
+#ifdef STANDARD
+reflectedLight.directDiffuse += BRDF_Lambert( material.diffuseContribution ) * ( lampLight.matt - material.specularColor * ( lampLight.matt - lampLight.mattEdge ) - material.specularF90 * lampLight.mattEdge );
+reflectedLight.directSpecular += GLINT_SHARE * material.multiScatteringCompensation * ( material.specularColorBlended * ( lampLight.glint - lampLight.glintEdge ) + material.specularF90 * lampLight.glintEdge );
+styleLit += lampLight.lit;
+#endif
 vec3 iblIrradiance = vec3( 0.0 );
 vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );
 #pragma unroll_loop_start

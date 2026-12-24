@@ -40,6 +40,6 @@ it("still turns the normals of a material seen from behind", () => {
 });
 
 it("shades any number of lamps with the same code", () => {
-  const countShadings = (lamps: number) => describe(new THREE.MeshStandardMaterial(), lamps).assemble().fragmentShader.split("RE_Direct( directLight").length;
+  const countShadings = (lamps: number) => describe(new THREE.MeshStandardMaterial(), lamps).assemble().fragmentShader.split("addLampLight( lampLight,").length;
   expect(countShadings(16)).toBe(countShadings(1));
 });
