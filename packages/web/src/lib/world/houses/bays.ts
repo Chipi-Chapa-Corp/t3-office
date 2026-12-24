@@ -65,6 +65,7 @@ export function raiseBay(site: Site, house: House, bay: Bay, slate: number): voi
     if (b.sign < 0) for (const side of [-1, 1]) stone.relief(x + side * half * 0.8, low - 0.56, 0.14, 0.44, out * 0.7, trim);
   }
   for (const level of levels) {
+    site.alcoves.push({ ...site.stance.at(x, level.y, 0), half, out, sill: level.sill, hole: level.hole });
     const seed = rnd();
     const face = (width: number, hole: number) => {
       const opening: Opening = { x: 0, y: level.y + level.sill, w: hole, h: level.hole, arch: 0 };

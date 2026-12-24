@@ -6,7 +6,8 @@ export const STEP = { rise: 0.17, tread: 0.2 } as const;
 const MARGIN = 0.25;
 const WINDOW_ROOM = 1.25;
 const RAISED: Readonly<Record<HouseStyle, number>> = { terrace: 0.34, boulevard: 0.17, canal: 0.51, painted: 0.34, deco: 0.17, loft: 0.17, timber: 0.17 };
-const CENTRED: ReadonlySet<HouseStyle> = new Set(["deco", "painted", "loft"]);
+const CENTRED: ReadonlySet<HouseStyle> = new Set(["deco", "loft"]);
+const TWO_FLATS_WIDE = 7.8;
 
 export interface Stoop {
   readonly x: number;
@@ -29,6 +30,10 @@ export interface GroundPlan {
   readonly gate: Opening | null;
 }
 
+export function isCentred({ style, w }: Building): boolean {
+  return CENTRED.has(style) && w > TWO_FLATS_WIDE;
+}
+
 export function gateOf({ style, sign, w }: Building): Opening | null {
   return style === "boulevard" && sign < 0 && w > 7 ? { x: 0, y: 0, w: 1.9, h: 2.78, arch: 0.5 } : null;
 }
@@ -39,7 +44,7 @@ export function planGround(b: Building): GroundPlan {
   const side = seeded(seed + 7)() < 0.5 ? -1 : 1;
   const gate = gateOf(b);
   const bay = style === "terrace" && w > 5.4 && floors > 1 ? { x: -side * (w / 2 - 1.62), half: 0.72, out: 0.56 } : null;
-  const x = CENTRED.has(style) ? 0 : side * (w / 2 - (gate ? 1.18 : 1.35));
+  const x = isCentred(b) ? 0 : side * (w / 2 - (gate ? 1.18 : 1.35));
   const taken: (readonly [number, number])[] = [[x - 1, x + 1]];
   if (gate) taken.push([-1.3, 1.3]);
   if (bay) taken.push([bay.x - 1.6, bay.x + 1.6]);
