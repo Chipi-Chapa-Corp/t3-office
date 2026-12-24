@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { type Foothold, Floors, GROUND_FLOOR } from "../../world/floors.ts";
 import { toWorldSpot } from "../../world/plan.ts";
-import { digOldKiln, sunkAt } from "./oldKiln.ts";
-import { KILN, KILN_AT } from "./sizes.ts";
-import { MISSING, OLD_POTS } from "./song.ts";
+import { digOldKiln, sunkAt } from "./plan.ts";
+import { KILN, KILN_AT } from "../pottery/sizes.ts";
+import { MISSING, OLD_POTS } from "../pottery/song.ts";
 
 const YARD = { x: 40, y: 0.12, z: -25, rotY: 0.7 };
 const PACE = 0.05;
