@@ -6,7 +6,7 @@ import { MARBLE_STONE } from "./sizes.ts";
 
 const TAU = Math.PI * 2;
 const STEEL = 0xc3c9cc;
-const FLOUR = 0xfdf8ec;
+const FLOUR = 0xe6dfd0;
 const RED = 0xb5382a;
 const PAPER = 0xfaf3e2;
 const CARD = 0xe2c79c;
@@ -68,9 +68,9 @@ const cloth = (): Carver => {
   const rows = Array.from({ length: along }, (_, line) => Array.from({ length: across }, (__, i): Vec => {
     const [u, v] = [i / (across - 1) - 0.5, line / (along - 1) - 0.5];
     const fold = Math.sin(u * 17 + v * 5) * 0.5 + Math.sin(v * 13 - u * 6 + 1) * 0.5;
-    return [u * 0.3 + 0.022 * Math.sin(v * 9), v * 0.2 + 0.02 * Math.sin(u * 8 + 1), Math.max(0, 0.017 + 0.017 * fold * (1 - 1.2 * Math.max(Math.abs(u), Math.abs(v)))) + 0.002];
+    return [u * 0.3 + 0.022 * Math.sin(v * 9), v * 0.2 + 0.02 * Math.sin(u * 8 + 1), Math.max(0.004, 0.021 + 0.015 * fold * (1 - 1.2 * Math.max(Math.abs(u), Math.abs(v)))) + 0.002];
   }));
-  a.sheet(rows, [0, 0, -1000], (_, column) => ({ color: column === 1 || column === 3 || column === 10 || column === 12 ? RED : blend(PAPER, 0xe8dcc4, a.random() * 0.3) }), 80);
+  a.sheet(rows, [0, 0, -1000], (_, column) => ({ color: column === 1 || column === 3 || column === 10 || column === 12 ? RED : blend(0xb9cbb8, 0x9fb7a2, a.random() * 0.6) }), 80);
   return a;
 };
 

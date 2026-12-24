@@ -3,6 +3,7 @@ import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchem
 import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
 import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
+import { QuarterNameSchema } from "./quarters.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
@@ -20,8 +21,13 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
+import { CellarChangedSchema, CellarStateSchema, PullLeverSchema, StayInCellarSchema } from "./cellar.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
+import { ChronicleOpenedSchema, DeedToldSchema, ElsewhereSchema, EnterElsewhereSchema, LeaveElsewhereSchema, RestartElsewhereSchema, TellDeedSchema } from "./elsewhere.ts";
+import { FacingSchema } from "./facing.ts";
+import { StreetReportSchema } from "./streets.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
+import { reanchorInQuarter } from "./walkable.ts";
 import {
   AddBoardFileSchema,
   BoardChangedSchema,
@@ -53,9 +59,6 @@ export const RectSchema = z.object({
   h: z.number(),
 });
 export type Rect = z.infer<typeof RectSchema>;
-
-export const FacingSchema = z.enum(["up", "down", "left", "right"]);
-export type Facing = z.infer<typeof FacingSchema>;
 
 export const ZoneKindSchema = z.enum(["hallway", "main_desk", "cubicle", "new_room_door", "vakhter"]);
 export type ZoneKind = z.infer<typeof ZoneKindSchema>;
@@ -162,8 +165,9 @@ export const OfficeLayoutSchema = z.object({
   zones: z.array(OfficeZoneSchema),
   newRoomDoor: OfficeZoneSchema,
   janitorRoom: JanitorRoomSchema.optional(),
+  quarters: z.array(QuarterNameSchema).readonly(),
 });
-export type OfficeLayout = z.infer<typeof OfficeLayoutSchema>;
+export type OfficeLayout= z.infer<typeof OfficeLayoutSchema>;
 
 export const VoiceSourceKindSchema = z.enum(["browser", "discord"]);
 export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
@@ -416,7 +420,7 @@ export function reanchorPointForLayoutShift(
     if (nx === x && ny === y) return null;
     return { x: nx, y: ny };
   }
-  return null;
+  return reanchorInQuarter(x, y, prevLayout, nextLayout);
 }
 
 export const FurnitureKindSchema = z.enum([
@@ -659,6 +663,7 @@ export const AvatarStateSchema = z.object({
   elev: z.number().default(0),
   perch: PerchSchema.nullable().default(null),
   floor: z.number().int().nonnegative().default(0),
+  elsewhere: ElsewhereSchema.nullable().default(null),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
@@ -752,10 +757,16 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
+  PullLeverSchema,
+  StayInCellarSchema,
   ConveneMeetingSchema,
   SayAtMeetingSchema,
   DismissMeetingSchema,
   WorkBenchSchema,
+  EnterElsewhereSchema,
+  LeaveElsewhereSchema,
+  TellDeedSchema,
+  RestartElsewhereSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -782,6 +793,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     perch: PerchSchema.nullable().optional(),
     floor: z.number().int().nonnegative().optional(),
   }),
+  z.object({ type: z.literal("street_report"), report: StreetReportSchema }),
   z.object({
     type: z.literal("smoke_state"),
     inhaling: z.boolean(),
@@ -1024,7 +1036,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
-export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal | DriveThing)["type"] | "clear_graffiti" | "interact_furniture" }>;
+export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal | DriveThing)["type"] | "clear_graffiti" | "interact_furniture" | "work_bench" }>;
 
 export const MinigameEventMessageSchema = z.object({
   type: z.literal("minigame_event"),
@@ -1052,8 +1064,13 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   SketchWantedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
+  CellarChangedSchema,
   MeetingsSchema,
   BenchUpdatedSchema,
+  ChronicleOpenedSchema,
+  DeedToldSchema,
+  z.object({ type: z.literal("street_asked") }),
+  z.object({ type: z.literal("street_reported"), report: StreetReportSchema }),
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,
@@ -1089,6 +1106,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     things: z.array(ThingStateSchema),
     runs: z.array(RunSchema),
     champions: ChampionsSchema,
+    cellar: CellarStateSchema,
     benches: z.array(BenchSchema),
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,

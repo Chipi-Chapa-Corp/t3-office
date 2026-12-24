@@ -1,6 +1,7 @@
 import type { Answer } from "../../world/register.ts";
 import { wisp } from "../kitchen/steam.ts";
 import type { Recipes } from "../venue.ts";
+import { DINING_MODELS } from "./dining.ts";
 import { sodaBottle, sodaFridge } from "./fridge.ts";
 import { basilPot, floorMat, lamp, marble, oilCan, TUBS, turntable } from "./marble.ts";
 import { flame, gauge, oven, ovenDoor, peel } from "./oven.ts";
@@ -30,6 +31,7 @@ export const MODELS = {
   ...SLICE,
   ...STORES,
   ...WORK,
+  ...DINING_MODELS,
   wisp,
 } satisfies Recipes;
 
@@ -78,6 +80,10 @@ export const ANSWERS = {
   tally: "use",
   peel_rack: "built in",
   cheese_wheel: "owes take",
+  dining_table: "built in",
+  dining_bench: "use",
+  candle_bottle: "owes take",
+  chili_shaker: "owes take",
   flour: "built in",
   hand_print: "built in",
   scraper: "owes take",

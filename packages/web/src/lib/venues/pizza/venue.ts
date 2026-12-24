@@ -1,14 +1,15 @@
 import type { Vec } from "../../world/sculptor.ts";
-import { pose, type Posture, UPRIGHT } from "../../world/seatPoses.ts";
+import { AT_TABLE, pose, type Posture, UPRIGHT } from "../../world/seatPoses.ts";
 import { DISH_SCALE, SMALL } from "../kitchen/ingredients.ts";
 import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
-import { type Counter, cook, equipment, MARBLE_KEYS, type Mover, OVEN_KEYS } from "./kitchen.ts";
+import { type Counter, cook, equipment, MARBLE_KEYS, type Mover, OVEN_KEYS, TABLE_KEYS } from "./kitchen.ts";
+import { furnishDining } from "./dining.ts";
 import { DOUGH_COLOR, type Layer, layerAt, sizeOf } from "./drawing.ts";
 import { TALLIES } from "./feast.ts";
 import { crateful, fillTub, HEAPS, on, pile, stand } from "./layout.ts";
 import { BALL, FULL, type Pie } from "./pie.ts";
 import { ovenAt, PLACES } from "./places.ts";
-import { BENCH, FRIDGE, MARBLE, OVEN } from "./sizes.ts";
+import { BENCH, DINING, FRIDGE, MARBLE, OVEN } from "./sizes.ts";
 
 const QUARTER = Math.PI / 2;
 const TAU = Math.PI * 2;
@@ -72,62 +73,90 @@ const chalkUp = ({ halfWidth }: Room): Piece[] =>
 
 const counterOf = (room: Room): Counter => ({ table: onTheTable, tallies: chalkUp(room) });
 
+function furnishKitchen(room: Room): Furnishing<Mover> {
+  const { halfWidth, back, height } = room;
+  const wall = -back;
+  const bench = wall - BENCH.depth / 2 - 0.02;
+  const [ovenAcross, , ovenOut] = ovenAt(room);
+  const [fridge, chill] = [halfWidth - FRIDGE.width / 2 - 0.04, wall - 0.31];
+  const pantry = 0.93 - halfWidth;
+  return {
+    pieces: [
+      stand("marble", MARBLE.across, MARBLE.deep),
+      ...PLACES.map(({ at: [across, up, out], turn }) => stand("floor_mat", across, -out, up, turn)),
+      stand("oven_mat", ovenAcross + 0.1, -ovenOut - OVEN.depth / 2 - 0.36),
+      stand("oven", ovenAcross, -ovenOut),
+      stand("gauge", ovenAcross, -ovenOut - OVEN.depth / 2 - 0.012, 1.82, 0, { scale: SMALL }),
+      stand("oven_door", -1.2, wall - 0.1, 1.518, 0, { pitch: -0.16 }),
+      ...pile(ovenAcross, -ovenOut - 0.5, 0.11, { lines: 4, step: 0.165, rise: 0.145, length: 0.5 }),
+      ...[0, 1, 2, 3].map((i) => stand("log", ovenAcross - 0.54 + (i % 2) * 0.03, -ovenOut - 0.42 + i * 0.18, OVEN.floor + 0.045 + (i % 2) * 0.04, (i - 1.5) * 0.35, { roll: i * 2, tint: 0x5a4038, scale: [0.5, 0.5, 0.62] })),
+      stand("lamp", MARBLE.across, MARBLE.deep, height, 0, { scale: [1.35, 1, 1.35] }),
+      stand("lamp", pantry, bench - 0.5, height),
+      stand("wood_rack", -1.2, wall - 0.24),
+      ...pile(-1.2, wall - 0.42, 0.137, { lines: 9, step: 0.148, rise: 0.132, length: 0.36 }),
+      ...pantryBench(stand("prep_bench", pantry, bench)),
+      stand("wall_shelf", pantry, wall - 0.13, 1.8),
+      ...Array.from({ length: 13 }, (_, i) => stand("tomato_can", pantry - 0.62 + (i % 7) * 0.17 + (i > 6 ? 0.085 : 0), wall - 0.13, 1.818 + (i > 6 ? 0.172 : 0), (i % 5) * 0.12 - 0.2, { tint: LABELS[(i + (i > 6 ? 1 : 0)) % 3]! })),
+      ...[-0.66, -0.44, -0.2, 0.3, 0.52].map((aside, i) => stand("salami_string", pantry + aside, wall - 0.13, 1.784, i * 1.3, { scale: [1, 0.86 + (i % 3) * 0.12, 1] })),
+      ...[0, 1, 2].map((i): Piece => stand("tomato_crate", 0.2 - halfWidth, 3.45 + (i === 2 ? 0.05 : 0) + (i === 1 ? 0.62 : 0), i === 2 ? 0.182 : 0, QUARTER + (i - 1) * 0.04)).flatMap((crate, i) => (i === 0 ? [crate] : crateful(crate))),
+      stand("flour_sack", 0.22 - halfWidth, 4.82, 0, QUARTER),
+      stand("peel_rack", 1.86, wall - 0.02, 1.8),
+      ...[-0.24, 0.24].map((aside) => stand("peel", 1.86 + aside, wall - 0.075, 0.53, 0, { pitch: -QUARTER })),
+      stand("soda_fridge", fridge, chill),
+      ...Array.from({ length: FRIDGE.shelves * 6 }, (_, i) => stand("soda_bottle", fridge - 0.255 + (i % 6) * 0.102, chill - 0.14 + ((i * 3) % 4) * 0.012, FRIDGE.floor + 0.004 + Math.floor(i / 6) * FRIDGE.step, i * 1.9, { tint: SODAS[(Math.floor(i / 6) + Math.floor((i % 6) / 2)) % SODAS.length]!, scale: SMALL })),
+      ...[0, 1].map((i) => stand("flour_sack", halfWidth - 0.2, 5.05 - i * 0.44, 0, -QUARTER + i * 0.12)),
+      ...takeaway(stand("prep_bench", halfWidth - BENCH.depth / 2 - 0.02, BOXES, 0, -QUARTER)),
+      stand("menu_board", halfWidth - 0.03, BOXES, 1.95, -QUARTER),
+    ],
+    moving: equipment(room, counterOf(room)),
+    panes: [{ at: [fridge, 0.9, FRIDGE.depth / 2 + 0.012 - chill], size: [0.56, 1.27] }],
+    seats: { floor_mat: [pose([0, 0, 0], Math.PI, STANDING)], oven_mat: [pose([0, 0, 0], Math.PI, STANDING)] },
+    keys: { floor_mat: MARBLE_KEYS, oven_mat: OVEN_KEYS },
+    keeper: { at: KEEPER, turn: 0 },
+    lights: [
+      { ...LAMPLIGHT, at: [MARBLE.across, 2.05, -MARBLE.deep] },
+      { ...FIRELIGHT, at: [ovenAcross - 0.2, OVEN.floor + 0.3, ovenOut + OVEN.depth / 2 + 0.15] },
+    ],
+  };
+}
+
+const BUILT_FOR = 6.44;
+const spareOf = ({ back }: Room): number => -back - BUILT_FOR;
+const kitchenOf = (room: Room): Room => ({ ...room, back: -BUILT_FOR });
+const inward = ([across, up, out]: Vec, spare: number): Vec => [across, up, out - spare];
+
 export default {
   furnish(room): Furnishing<Mover> {
-    const { halfWidth, back, height } = room;
-    const wall = -back;
-    const bench = wall - BENCH.depth / 2 - 0.02;
-    const [ovenAcross, , ovenOut] = ovenAt(room);
-    const [fridge, chill] = [halfWidth - FRIDGE.width / 2 - 0.04, wall - 0.31];
-    const pantry = 0.93 - halfWidth;
-    const awayFromDoor = -Math.sign(room.doorX);
+    const spare = spareOf(room);
+    const { pieces, moving, panes, seats, keys, keeper, lights } = furnishKitchen(kitchenOf(room));
+    const sunk = <Placed extends { readonly at: Vec }>(placed: Placed): Placed => ({ ...placed, at: inward(placed.at, spare) });
+    const dining = furnishDining(room, spare);
+    const tables = dining.filter(({ asset }) => asset === "dining_table");
     return {
-      pieces: [
-        stand("marble", MARBLE.across, MARBLE.deep),
-        ...PLACES.map(({ at: [across, up, out], turn }) => stand("floor_mat", across, -out, up, turn)),
-        stand("oven_mat", ovenAcross + 0.1, -ovenOut - OVEN.depth / 2 - 0.36),
-        stand("oven", ovenAcross, -ovenOut),
-        stand("gauge", ovenAcross, -ovenOut - OVEN.depth / 2 - 0.012, 1.82, 0, { scale: SMALL }),
-        stand("oven_door", -1.2, wall - 0.1, 1.518, 0, { pitch: -0.16 }),
-        ...pile(ovenAcross, -ovenOut - 0.5, 0.11, { lines: 4, step: 0.165, rise: 0.145, length: 0.5 }),
-        ...[0, 1, 2, 3].map((i) => stand("log", ovenAcross - 0.54 + (i % 2) * 0.03, -ovenOut - 0.42 + i * 0.18, OVEN.floor + 0.045 + (i % 2) * 0.04, (i - 1.5) * 0.35, { roll: i * 2, tint: 0x5a4038, scale: [0.5, 0.5, 0.62] })),
-        stand("lamp", MARBLE.across, MARBLE.deep, height, 0, { scale: [1.35, 1, 1.35] }),
-        stand("lamp", pantry, bench - 0.5, height),
-        stand("lamp", awayFromDoor * (halfWidth - 1.2), 0.8, height),
-
-        stand("wood_rack", -1.2, wall - 0.24),
-        ...pile(-1.2, wall - 0.42, 0.137, { lines: 9, step: 0.148, rise: 0.132, length: 0.36 }),
-        ...pantryBench(stand("prep_bench", pantry, bench)),
-        stand("wall_shelf", pantry, wall - 0.13, 1.8),
-        ...Array.from({ length: 13 }, (_, i) => stand("tomato_can", pantry - 0.62 + (i % 7) * 0.17 + (i > 6 ? 0.085 : 0), wall - 0.13, 1.818 + (i > 6 ? 0.172 : 0), (i % 5) * 0.12 - 0.2, { tint: LABELS[(i + (i > 6 ? 1 : 0)) % 3]! })),
-        ...[-0.66, -0.44, -0.2, 0.3, 0.52].map((aside, i) => stand("salami_string", pantry + aside, wall - 0.13, 1.784, i * 1.3, { scale: [1, 0.86 + (i % 3) * 0.12, 1] })),
-
-        ...[0, 1, 2].map((i): Piece => stand("tomato_crate", 0.2 - halfWidth, 3.45 + (i === 2 ? 0.05 : 0) + (i === 1 ? 0.62 : 0), i === 2 ? 0.182 : 0, QUARTER + (i - 1) * 0.04)).flatMap((crate, i) => (i === 0 ? [crate] : crateful(crate))),
-        stand("flour_sack", 0.22 - halfWidth, 4.82, 0, QUARTER),
-
-        stand("peel_rack", 1.86, wall - 0.02, 1.8),
-        ...[-0.24, 0.24].map((aside) => stand("peel", 1.86 + aside, wall - 0.075, 0.53, 0, { pitch: -QUARTER })),
-        stand("soda_fridge", fridge, chill),
-        ...Array.from({ length: FRIDGE.shelves * 6 }, (_, i) => stand("soda_bottle", fridge - 0.255 + (i % 6) * 0.102, chill - 0.14 + ((i * 3) % 4) * 0.012, FRIDGE.floor + 0.004 + Math.floor(i / 6) * FRIDGE.step, i * 1.9, { tint: SODAS[(Math.floor(i / 6) + Math.floor((i % 6) / 2)) % SODAS.length]!, scale: SMALL })),
-        ...[0, 1].map((i) => stand("flour_sack", halfWidth - 0.2, 5.05 - i * 0.44, 0, -QUARTER + i * 0.12)),
-
-        ...takeaway(stand("prep_bench", halfWidth - BENCH.depth / 2 - 0.02, BOXES, 0, -QUARTER)),
-        stand("menu_board", halfWidth - 0.03, BOXES, 1.95, -QUARTER),
-
-        stand("prep_bench", awayFromDoor * (halfWidth - 1.2), 0.65, 0, Math.PI),
-        ...[0, 1, 2].map((i) => stand("basil_pot", awayFromDoor * (halfWidth - 1.78 + i * 0.36), 0.66, BENCH.top, i * 2, { scale: [0.42, 0.42, 0.42] })),
-        ...[0, 1, 2, 3].map((i) => stand("pizza_box", awayFromDoor * (halfWidth - 0.64), 0.65, BENCH.top + i * 0.0372, Math.PI + (i % 2) * 0.05)),
-      ],
-      moving: equipment(room, counterOf(room)),
-      panes: [{ at: [fridge, 0.9, FRIDGE.depth / 2 + 0.012 - chill], size: [0.56, 1.27] }],
-      seats: { floor_mat: [pose([0, 0, 0], Math.PI, STANDING)], oven_mat: [pose([0, 0, 0], Math.PI, STANDING)] },
-      keys: { floor_mat: MARBLE_KEYS, oven_mat: OVEN_KEYS },
-      keeper: { at: KEEPER, turn: 0 },
-      lights: [
-        { ...LAMPLIGHT, at: [MARBLE.across, 2.05, -MARBLE.deep] },
-        { ...FIRELIGHT, at: [ovenAcross - 0.2, OVEN.floor + 0.3, ovenOut + OVEN.depth / 2 + 0.15] },
-      ],
+      pieces: [...pieces.map(sunk), ...dining, ...tables.map(({ at: [across, , out] }) => stand("lamp", across, -out, room.height))],
+      moving: Object.fromEntries(Object.entries(moving).map(([name, piece]) => [name, sunk(piece)])) as Record<Mover, Piece>,
+      panes: panes.map(sunk),
+      seats: { ...seats, dining_bench: [-0.32, 0.32].map((side) => pose([side, DINING.seat, 0], Math.PI, AT_TABLE)) },
+      keys: { ...keys, dining_bench: TABLE_KEYS },
+      keeper: keeper && sunk(keeper),
+      lights: [...lights.map(sunk), ...tables.filter((_, i) => i % 2 === 0).map(({ at: [across, , out] }) => ({ ...LAMPLIGHT, strength: 2, at: [across, 2.05, out] as const }))],
     };
   },
-  run: (live) => cook(live, KEEPER, counterOf(live.room)),
+  run(live) {
+    const { room, move, play, direct } = live;
+    const spare = spareOf(room);
+    const kitchen = kitchenOf(room);
+    const running = cook(
+      {
+        ...live,
+        room: kitchen,
+        move: (name, piece) => move(name, { ...piece, at: inward(piece.at, spare) }),
+        play: (ring, at) => play(ring, inward(at, spare)),
+        direct: (at, pose, bend) => direct(inward(at, spare), pose, bend),
+      },
+      KEEPER,
+      counterOf(kitchen),
+    );
+    return { ...running, step: (moment) => running.step({ ...moment, guests: moment.guests.map((guest) => ({ ...guest, at: inward(guest.at, -spare) })) }) };
+  },
 } satisfies Venue<Mover>;

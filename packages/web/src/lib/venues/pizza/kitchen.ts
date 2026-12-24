@@ -12,7 +12,8 @@ import { BOARDS, byDistance, PLACES } from "./places.ts";
 
 const FLAMES = 7;
 const CHOICES: readonly Move[] = [...TOPPING_NAMES, "oven"];
-const MOUTH_UP = 1.42;
+const MOUTH_UP = { standing: 1.42, sitting: 1.14 } as const;
+const CLOSEST_TO_TABLES = 2;
 const FIRE = 2;
 const ARMS_QUICK = 12;
 const PARTS = SLICES * LAYERS.length;
@@ -35,6 +36,8 @@ export const OVEN_KEYS: readonly SeatKey[] = [
   { code: "Space", label: "Space", verb: "Take out" },
 ];
 
+export const TABLE_KEYS: readonly SeatKey[] = [{ code: "Space", label: "Space", verb: "Eat" }];
+
 const baked = (seconds: number, uneven: number): Pie => ({ ...BALL, phase: "board", size: FULL, baked: seconds, uneven });
 const HOUSE: readonly Pie[] = [
   { ...baked(16.5, 0), toppings: ["sauce", "cheese", "basil"] },
@@ -44,6 +47,7 @@ const HOUSE: readonly Pie[] = [
   { ...baked(16, 1.5), toppings: ["sauce", "cheese", "salami", "mushrooms", "olives"], eaten: 2 },
 ];
 const isHeld = ({ phase, size }: Pie): boolean => phase === "air" || (phase === "dough" && size > FULL);
+const isDining = ({ seat }: Guest): boolean => seat !== null && seat.startsWith("dining_bench-");
 const HOT: readonly Source[] = BOARDS.flatMap(({ at: [x, y, z] }) => [0, 1].map(() => ({ at: [x, y + 0.03, z], size: 0.55, reach: 0.08 }) as const));
 const NOTHING_HUGE = feastAt({ count: 0, eaten: 0, since: -Infinity }, 0, Infinity);
 
@@ -103,7 +107,7 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
   };
   const mouthOf = (guests: readonly Guest[], by: string | null): Vec | null => {
     const guest = guests.find(({ id }) => id === by);
-    return guest ? [guest.at[0], MOUTH_UP, guest.at[2]] : null;
+    return guest ? [guest.at[0], isDining(guest) ? MOUTH_UP.sitting : MOUTH_UP.standing, guest.at[2]] : null;
   };
 
   function draw(which: number, clock: number, guests: readonly Guest[], isCleared: boolean): void {
@@ -199,8 +203,12 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
     else if (pressed("Space")) put(tended, clock, "out");
   }
 
-  function lift(guest: Guest, which: number, clock: number, dt: number): void {
-    const { now, seconds } = look(which, clock);
+  function eatAtTable(clock: number, pressed: (code: string) => boolean): void {
+    if (pressed("Space")) byDistance(CLOSEST_TO_TABLES).some((near) => put(near, clock, "eat"));
+  }
+
+  function lift(guest: Guest, which: number | null, clock: number, dt: number): void {
+    const { now, seconds } = which === null ? { now: BALL, seconds: Infinity } : look(which, clock);
     const feast = lookAtFeast(clock);
     const isHolding = feast.cleared < 0.5 && isHeld(now);
     const isEating = (feast.by === guest.id && feast.sinceBite < TIMES.eats) || BOARDS.some((_, i) => {
@@ -228,8 +236,9 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
       const { feast, isReady, cleared } = lookAtFeast(clock);
       const isCleared = cleared > 0.5;
       if (feast && isCleared) {
-        if (yours !== null && isReady && pressed("Space")) notes.write("feast", writeFeast({ ...feast, eaten: feast.eaten + 1 }));
+        if (you && (yours !== null || isDining(you)) && isReady && pressed("Space")) notes.write("feast", writeFeast({ ...feast, eaten: feast.eaten + 1 }));
       } else if (yours !== null) workAtMarble(yours, clock, pressed);
+      else if (you && isDining(you)) eatAtTable(clock, pressed);
       else if (you) workAtOven(clock, pressed);
       for (const which of BOARDS.keys()) {
         draw(which, clock, guests, isCleared);
@@ -239,7 +248,7 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
       hover(isCleared ? null : yours, clock);
       for (const guest of guests) {
         const which = placeOf(guest);
-        if (which !== null) lift(guest, which, clock, dt);
+        if (which !== null || isDining(guest)) lift(guest, which, clock, dt);
       }
       for (const [i, [name, piece]] of steam(HOT, clock).entries()) {
         const { now, seconds } = look(i >> 1, clock);

@@ -5,16 +5,20 @@ const VOLUME = 0.28;
 const EASES_IN = 0.06;
 const LEAD = 0.04;
 
+export const OPEN_AIR = 20_000;
+
 export interface Broadcast {
   readonly id: string;
   readonly tune: TuneName;
   readonly loudness: number;
+  readonly cutoff: number;
 }
 
 interface Speaker {
   readonly tune: TuneName;
   readonly source: AudioBufferSourceNode;
   readonly gain: GainNode;
+  readonly wall: BiquadFilterNode;
 }
 
 function record(tune: TuneName): Promise<Signal> {
@@ -40,9 +44,10 @@ export class Loudspeakers {
   play(ctx: BaseAudioContext, broadcasts: readonly Broadcast[], clock: number, connect: (node: AudioNode) => void): void {
     const audible = broadcasts.filter(({ loudness }) => loudness > 0);
     for (const [id, { tune }] of this.#speakers) if (!audible.some((each) => each.id === id && each.tune === tune)) this.#stop(id);
-    for (const { id, tune, loudness } of audible) {
+    for (const { id, tune, loudness, cutoff } of audible) {
       const speaker = this.#speakers.get(id) ?? this.#start(ctx, id, tune, clock, connect);
       speaker?.gain.gain.setTargetAtTime(loudness * VOLUME, ctx.currentTime, EASES_IN);
+      speaker?.wall.frequency.setTargetAtTime(cutoff, ctx.currentTime, EASES_IN);
     }
   }
 
@@ -59,13 +64,13 @@ export class Loudspeakers {
     if (!loop) return null;
     const buffer = ctx.createBuffer(1, loop.length, SAMPLE_RATE);
     buffer.copyToChannel(loop, 0);
-    const [source, gain] = [ctx.createBufferSource(), ctx.createGain()];
+    const [source, gain, wall] = [ctx.createBufferSource(), ctx.createGain(), ctx.createBiquadFilter()];
     source.buffer = buffer;
     source.loop = true;
     gain.gain.value = 0;
-    connect(source.connect(gain));
+    connect(source.connect(wall).connect(gain));
     source.start(ctx.currentTime + LEAD, (clock + LEAD) % buffer.duration);
-    const speaker = { tune, source, gain };
+    const speaker = { tune, source, gain, wall };
     this.#speakers.set(id, speaker);
     return speaker;
   }

@@ -82,10 +82,10 @@ export const basilPot = (): Carver => {
   const a = new Carver(1656, 0.4);
   a.lathe([[0.27, 0], [0.35, 0.34], [0.4, 0.34], [0.41, 0.46], [0.36, 0.46], [0.34, 0.4], [0, 0.4]], [0, 0, 0], 0xc8683f, 20, { isOpen: true, smooth: 40 });
   a.lathe([[0.345, 0.41], [0, 0.43]], [0, 0, 0], 0x4a3226, 14, { isOpen: true });
-  for (let i = 0; i < 18; i += 1) {
-    const [turn, up] = [i * 2.4, i / 17];
-    const away = 0.4 * Math.sqrt(1 - up * 0.92);
-    basil(a, [Math.sin(-turn) * away * 0.55, Math.cos(turn) * away * 0.55, 0.52 + up * 0.36], [0.35 + up * 0.5, 0, turn], 0.34 + (1 - up) * 0.08);
+  for (let i = 0; i < 46; i += 1) {
+    const [turn, up] = [i * 2.4, i / 45];
+    const away = 0.4 * Math.sqrt(1 - up * 0.9);
+    basil(a, [Math.sin(-turn) * away * 0.6, Math.cos(turn) * away * 0.6, 0.5 + up * 0.4], [0.15 + up * 0.45, 0, turn], 0.2 + (1 - up) * 0.06);
   }
   for (let i = 0; i < 6; i += 1) a.tube([[Math.cos(i) * 0.08, Math.sin(i) * 0.08, 0.4], [Math.cos(i) * 0.16, Math.sin(i) * 0.16, 0.8]], 0.012, any(a, LEAVES), 4);
   return a;

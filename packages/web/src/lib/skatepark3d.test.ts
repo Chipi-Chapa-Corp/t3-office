@@ -16,6 +16,7 @@ function makeLayout(): OfficeLayout {
     hallwayRect: { x: 100, y: 400, w: 860, h: 130 },
     rooms: [],
     zones: [],
+    quarters: [],
     newRoomDoor: {
       id: "new-room-door",
       kind: "new_room_door",

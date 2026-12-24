@@ -1,13 +1,16 @@
+import type { QuarterName } from "@t3-office/protocol";
 import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
-import { type Design, designPlot, type Plot } from "./houseRow.ts";
-import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
+import { pitsOf, planHalls } from "./halls.ts";
+import { type Design, designPlot, isAddress, OPEN_HOUSES, type Plot } from "./houseRow.ts";
+import { type AccentKind, boundsOf, type Building, type Glow, type GroundPainter, inQuad, type LandmarkKind, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
+import { type Band, isInBand, paintBand } from "./quarters/bands.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
 import { climbAt } from "./lookout.ts";
-import { hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
+import { type Entrance, hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
 import { THEME } from "./theme.ts";
 import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
@@ -54,6 +57,8 @@ export interface TownLines {
   readonly westStreetEast: number;
   readonly westStreetWest: number;
   readonly gardenSouth: number;
+  readonly roadEnd: number;
+  readonly quarters: readonly QuarterName[];
 }
 
 export function around(outer: Quad, hole: Quad): Quad[] {
@@ -63,6 +68,14 @@ export function around(outer: Quad, hole: Quad): Quad[] {
     { x0: outer.x0, x1: hole.x0, z0: hole.z0, z1: hole.z1 },
     { x0: hole.x1, x1: outer.x1, z0: hole.z0, z1: hole.z1 },
   ];
+}
+
+export function carveOut(quads: readonly Quad[], holes: readonly Quad[]): readonly Quad[] {
+  return holes.reduce<readonly Quad[]>((rest, hole) => rest.flatMap((quad) => {
+    if (!overlaps(quad, hole)) return [quad];
+    const inside = { x0: Math.max(quad.x0, hole.x0), x1: Math.min(quad.x1, hole.x1), z0: Math.max(quad.z0, hole.z0), z1: Math.min(quad.z1, hole.z1) };
+    return around(quad, inside).filter(({ x0, x1, z0, z1 }) => x0 < x1 && z0 < z1);
+  }), quads);
 }
 
 function plotOf({ x, z, rotY, w, d }: Building): Quad {
@@ -88,17 +101,22 @@ export interface Relief {
   readonly roads: Pick<Roads, "heightOn">;
   readonly paved: readonly Quad[];
   readonly blocks: readonly Quad[];
+  readonly bands: readonly Band[];
   readonly climbs: readonly Building[];
   readonly heightAt: (x: number, z: number) => number;
 }
 
-export function levelAt({ roads, paved, blocks, climbs, heightAt }: Relief, x: number, z: number): number {
+export function levelAt({ roads, paved, blocks, bands, climbs, heightAt }: Relief, x: number, z: number): number {
   for (const climb of climbs) {
     const height = climbAt(climb, x, z);
     if (height !== null) return height;
   }
   const isOn = (q: Quad) => inQuad(q, x, z);
-  return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) ? BLOCK_Y : heightAt(x, z));
+  return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) || bands.some((band) => isInBand(band, x, z)) ? BLOCK_Y : heightAt(x, z));
+}
+
+function isStretched({ kind, address }: Design): boolean {
+  return kind === "shop" && address === null;
 }
 
 export class TownPlan implements Relief {
@@ -106,8 +124,10 @@ export class TownPlan implements Relief {
   readonly barriers: Placement[] = [];
   readonly buildings: Building[] = [];
   readonly shops: Shop[] = [];
+  readonly entrances: Entrance[] = [];
   readonly glows: Glow[] = [];
   readonly blocks: Quad[] = [];
+  readonly bands: Band[] = [];
   readonly paved: Quad[] = [];
   readonly climbs: Building[] = [];
   readonly lawns: Quad[] = [];
@@ -141,7 +161,7 @@ export class TownPlan implements Relief {
   }
 
   lamp(x: number, z: number, rotY = 0): void {
-    if (isInShopsWay(this.shops, x, z) || this.placements.some((other) => other.asset === "lamp" && Math.hypot(other.x - x, other.z - z) < LAMP.apart)) return;
+    if (isInShopsWay(this.entrances, x, z) || this.placements.some((other) => other.asset === "lamp" && Math.hypot(other.x - x, other.z - z) < LAMP.apart)) return;
     this.put("lamp", x, z, rotY);
     this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6 });
   }
@@ -149,6 +169,11 @@ export class TownPlan implements Relief {
   block(quad: Quad): void {
     this.blocks.push(quad);
     this.surfaces.rect(quad, BLOCK_Y, "pavers", THEME.stone);
+  }
+
+  band(band: Band): void {
+    this.bands.push(band);
+    paintBand(this.surfaces, band, BLOCK_Y, "pavers", THEME.stone);
   }
 
   courtyard(quad: Quad, trees: number): void {
@@ -190,6 +215,28 @@ export class TownPlan implements Relief {
     });
   }
 
+  build(building: Building): void {
+    this.buildings.push(building);
+    if (hasShop(building)) {
+      const shop = planShop(building);
+      this.shops.push(shop);
+      this.entrances.push(shop);
+    }
+    for (const hall of planHalls([building])) {
+      this.entrances.push(...hall.plan.blinds.filter(({ isDoor }) => isDoor).map(({ x: doorX }) => ({ ...hall, doorX })));
+      for (const pit of pitsOf(hall)) this.surfaces.dig(pit);
+    }
+    if (building.sign < 0 && building.kind !== "civic") return;
+    const reach = building.w * 0.6;
+    this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
+  }
+
+  landmark(kind: LandmarkKind | AccentKind, x: number, z: number, rotY: number, w: number, d: number, color: number): Building {
+    const building: Building = { ...designPlot("civic", this.rnd), kind, x, z, rotY, w, d, color };
+    this.buildings.push(building);
+    return building;
+  }
+
   row(from: Spot, to: Spot, plots: readonly Plot[]): readonly Joint[] {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
     const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
@@ -199,7 +246,8 @@ export class TownPlan implements Relief {
     let spare = length;
     for (let i = 0; spare >= NARROWEST; i += 1) {
       const wanted = plots[i % plots.length]!;
-      const plot = wanted === "cellar" && line.includes("cellar") ? "gap" : wanted;
+      const isBuilt = line.some((item) => item === wanted || (typeof item !== "string" && item.address === wanted));
+      const plot = !isBuilt ? wanted : wanted === "cellar" ? "gap" : isAddress(wanted) ? OPEN_HOUSES[wanted].style : wanted;
       if (plot === "gap" || plot === "cellar") {
         if (plot === "gap" && spare < GAP_WIDTH + NARROWEST) continue;
         line.push(plot);
@@ -207,13 +255,12 @@ export class TownPlan implements Relief {
         continue;
       }
       const design = designPlot(plot, this.rnd);
-      const isLandmark = design.kind !== "shop";
-      if (isLandmark && design.w + PARTY_GAP > spare) continue;
+      if (!isStretched(design) && design.w + PARTY_GAP > spare) continue;
       const w = Math.min(design.w, spare - PARTY_GAP);
       line.push({ ...design, w });
       spare -= w + PARTY_GAP;
     }
-    const houses = line.filter((item) => typeof item !== "string" && item.kind === "shop").length;
+    const houses = line.filter((item) => typeof item !== "string" && isStretched(item)).length;
     const joints: Joint[] = [];
     let along = 0;
     for (const item of line) {
@@ -229,15 +276,9 @@ export class TownPlan implements Relief {
         along += GAP_WIDTH;
         continue;
       }
-      const w = item.kind === "shop" ? item.w + spare / houses : item.w;
+      const w = isStretched(item) ? item.w + spare / houses : item.w;
       const [x, z] = at(along + (w + PARTY_GAP) / 2);
-      const building = { ...item, w, x, z, rotY };
-      this.buildings.push(building);
-      if (hasShop(building)) this.shops.push(planShop(building));
-      if (item.sign >= 0 || item.kind === "civic") {
-        const reach = w * 0.6;
-        this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
-      }
+      this.build({ ...item, w, x, z, rotY });
       along += w + PARTY_GAP;
     }
     return joints;
@@ -256,7 +297,7 @@ export class TownPlan implements Relief {
       const asset = assets[i % assets.length]!;
       if (!asset) return;
       const [px, pz] = [x + Math.sin(rotY) * out, z + Math.cos(rotY) * out];
-      if (isInShopsWay(this.shops, px, pz)) return;
+      if (isInShopsWay(this.entrances, px, pz)) return;
       if (asset === "lamp") this.lamp(px, pz, rotY);
       else if (asset === "planter") {
         if (!this.placements.some((other) => other.asset !== "fence" && Math.hypot(other.x - px, other.z - pz) < ROOM_FOR_PLANTER)) this.plant(px, pz, rotY, 0.62);
@@ -290,7 +331,7 @@ export class TownPlan implements Relief {
     this.put(asset, (near[0] + far[0]) / 2, (near[1] + far[1]) / 2, Math.atan2(near[1] - far[1], far[0] - near[0]), [span / ROPE_SPAN, 1, 1], { isShadowless: true });
   }
 
-  skyline(from: Spot, to: Spot, lift: number): void {
+  skyline(from: Spot, to: Spot, lift: number, closed = 0.7): void {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
     const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
     let along = 0;
@@ -302,7 +343,7 @@ export class TownPlan implements Relief {
       const plot = plotOf({ ...design, ...footing });
       const isTaken = this.buildings.some((b) => overlaps(plotOf(b), plot));
       if (!isTaken) this.buildings.push({ ...design, ...footing, kind: lift === 0 ? "backdrop" : "horizon", floors: design.floors + lift });
-      along += isTaken ? STEP_ASIDE : design.w + (this.rnd() < 0.7 ? PARTY_GAP : 2 + this.rnd() * 4);
+      along += isTaken ? STEP_ASIDE : design.w + (this.rnd() < closed ? PARTY_GAP : 2 + this.rnd() * 4);
     }
   }
 }

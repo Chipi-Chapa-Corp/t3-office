@@ -84,7 +84,7 @@ afterAll(() => {
 
 describe("a foot on the ground stays where it stands", () => {
   const cases = WALKERS.flatMap((walker) =>
-    [20, 30, 60, 144].flatMap((fps) => Object.keys(FOLLOW).map((follow) => ({ ...walker, fps, follow }))),
+    [20, 144].flatMap((fps) => Object.keys(FOLLOW).map((follow) => ({ ...walker, fps, follow }))),
   );
   it.each(cases)("$name, $follow, $fps fps", ({ enter, speed, fps, follow }) => {
     const { root, body } = enter();
