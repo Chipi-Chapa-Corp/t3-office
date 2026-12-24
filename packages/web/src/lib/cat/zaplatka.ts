@@ -1,4 +1,4 @@
-import { type CatNews, type OfficeLayout, catStage, isCatInReach } from "@t3-office/protocol";
+import { type CatNews, type ClientMessage, type OfficeLayout,catStage, isCatInReach } from "@t3-office/protocol";
 import * as THREE from "three";
 import { publicAssetUrl } from "../appUrl.ts";
 import type { Offering } from "../offers/offer.ts";
@@ -151,11 +151,18 @@ export class Zaplatka {
   }
 }
 
-export const offerCat: Offering = ({ selfId, self, hasFreeHand, zaplatka, props, body }) => {
-  const label = hasFreeHand && !self.sittingOnId ? zaplatka.hint(selfId, self, props.layout) : null;
-  const press = () => {
-    body.tellWhereIAm();
-    props.send({ type: "pet_cat", isPetting: !zaplatka.isPettedBy(selfId) });
+export const offerCat: Offering = ({ selfId, self, freeHands, zaplatka, props, body }) => {
+  const label = self.sittingOnId ? null : zaplatka.hint(selfId, self, props.layout, freeHands);
+  const asking = (key: string, request: ClientMessage) => {
+    if (!label?.keys.some(([shown]) => shown === key)) return null;
+    return () => {
+      body.tellWhereIAm();
+      props.send(request);
+    };
   };
-  return label && { label, press };
+  return label && {
+    label,
+    press: asking("E", { type: "pet_cat", isPetting: !zaplatka.isPettedBy(selfId) }),
+    lift: asking("Q", { type: "carry_cat", isCarrying: !zaplatka.isCarriedBy(selfId) }),
+  };
 };

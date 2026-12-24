@@ -58,7 +58,6 @@ import {
   type GraffitiStroke,
   type GraffitiSurface,
   type CatNews,
-  type CatRequest,
   type JanitorState,
   type MinigameLeaderboard,
   type OfficeLayout,
@@ -2603,8 +2602,7 @@ export function App() {
             onSelectStand={handleSelectStand}
             onOpenMediaLightbox={handleOpenMediaLightbox}
             vakhter={sceneVakhter}
-            catPlanRef={catPlanRef}
-            catPettersRef={catPettersRef}
+            catNewsRef={catNewsRef}
             send={sendToOffice}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
