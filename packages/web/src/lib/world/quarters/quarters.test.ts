@@ -87,7 +87,7 @@ describe("a quarter that people come near and leave", () => {
 
   const stand = () => {
     const deliveries: ((drawn: QuarterBlueprint) => void)[] = [];
-    const quarter = new Quarter("the-mile", ground, { draw: () => new Promise((resolve) => deliveries.push(resolve)), survey: () => () => 0 });
+    const quarter = new Quarter("the-mile", ground, { draw: () => new Promise((resolve) => deliveries.push(resolve)), survey: () => ({ levelAt: () => 0, isPavedAt: () => true }) });
     const deliver = async (order: number) => {
       deliveries[order]!(blueprint);
       await Promise.resolve();
