@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
 const SLOTS = 4;
+const REACH = 13;
 
 export interface Lamp {
   readonly at: THREE.Vector3;
@@ -19,12 +20,13 @@ uniform vec3 uAhead[${SLOTS}];
 vec3 beamAt(vec3 spot, vec3 normal) {
   float light = 0.0;
   for (int i = 0; i < ${SLOTS}; i++) {
-    if (uLamps[i].w == 0.0) break;
     vec3 offset = spot - uLamps[i].xyz;
     float away = length(offset);
-    offset /= away;
-    float core = dot(offset, uAhead[i]);
-    light += uLamps[i].w * (0.4 + 0.6 * max(0.0, -dot(offset, normal))) * (smoothstep(0.86, 0.985, core) + 0.18 * smoothstep(0.4, 0.95, core)) * (1.0 - smoothstep(6.0, 13.0, away)) / (1.0 + away * away * 0.035);
+    if (away < ${REACH.toFixed(1)} * sign(uLamps[i].w)) {
+      offset /= away;
+      float core = dot(offset, uAhead[i]);
+      light += uLamps[i].w * (0.4 + 0.6 * max(0.0, -dot(offset, normal))) * (smoothstep(0.86, 0.985, core) + 0.18 * smoothstep(0.4, 0.95, core)) * (1.0 - smoothstep(6.0, ${REACH.toFixed(1)}, away)) / (1.0 + away * away * 0.035);
+    }
   }
   return vec3(1.0, 0.84, 0.58) * light;
 }

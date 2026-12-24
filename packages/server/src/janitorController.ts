@@ -1,6 +1,7 @@
 import {
   WORLD_SCALE,
   buildOfficeNavGrid,
+  createCollider,
   findNearestWalkablePoint,
   findOfficePath,
   hasClearLineOfSight,
@@ -28,6 +29,7 @@ const GRAB_PAUSE_MS = 550;
 const WAKE_PAUSE_MS = 600;
 const URGENT_WAKE_PAUSE_MS = 220;
 const BODY_LENGTH = 38;
+const CAT_ROUND = 7;
 const FALL_TURNS = [0, 1, -1, 2, -2, 3, -3, 4].map((eighth) => (eighth * Math.PI) / 4);
 
 interface PatrolArea {
@@ -42,6 +44,7 @@ export interface JanitorControllerOptions {
   readonly sleepDurationMs?: number;
   readonly getLayout: () => OfficeLayout;
   readonly getFurniture?: () => readonly PlacedFurniture[];
+  readonly getLyingCat?: () => Point2D | null;
   readonly getGraffitiStrokes: () => readonly GraffitiStroke[];
   readonly eraseGraffitiAt: (x: number, y: number, radiusLayout: number) => number;
   readonly onStateChange: (state: JanitorState) => void;
@@ -192,6 +195,7 @@ export class JanitorController {
   readonly #sleepDurationMs: number;
   readonly #getLayout: () => OfficeLayout;
   readonly #getFurniture: () => readonly PlacedFurniture[];
+  readonly #getLyingCat: () => Point2D | null;
   readonly #getGraffitiStrokes: () => readonly GraffitiStroke[];
   readonly #eraseGraffitiAt: (x: number, y: number, radiusLayout: number) => number;
   readonly #onStateChange: (state: JanitorState) => void;
@@ -215,6 +219,7 @@ export class JanitorController {
     this.#sleepDurationMs = options.sleepDurationMs ?? 10_000;
     this.#getLayout = options.getLayout;
     this.#getFurniture = options.getFurniture ?? (() => []);
+    this.#getLyingCat = options.getLyingCat ?? (() => null);
     this.#getGraffitiStrokes = options.getGraffitiStrokes;
     this.#eraseGraffitiAt = options.eraseGraffitiAt;
     this.#onStateChange = options.onStateChange;
@@ -322,7 +327,9 @@ export class JanitorController {
   }
 
   #buildGridAround(layout: OfficeLayout, point: Point2D): OfficeNavGrid {
+    const cat = this.#getLyingCat();
     return buildOfficeNavGrid(layout, this.#getFurniture(), {
+      outdoorColliders: cat ? [createCollider(cat.x, cat.y, 0, 0, 0.3, 0, CAT_ROUND)] : [],
       includeExterior: !isPointInOffice(layout, point.x, point.y),
     });
   }
@@ -382,7 +389,8 @@ export class JanitorController {
   #getNavGrid(layout: OfficeLayout): OfficeNavGrid {
     const furniture = this.#getFurniture();
     const indoors = isPointInOffice(layout, this.#state.x, this.#state.y);
-    const sig = `${indoors}|${computeFurnitureSignature(furniture)}`;
+    const cat = this.#getLyingCat();
+    const sig = `${indoors}|${cat ? `${cat.x}:${cat.y}` : ""}|${computeFurnitureSignature(furniture)}`;
     if (
       this.#cachedNavGrid &&
       this.#cachedLayout === layout &&

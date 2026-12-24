@@ -9,6 +9,7 @@ import { book, carveBook } from "./kinds/book.ts";
 import { boombox, carveBoombox } from "./kinds/boombox.ts";
 import { boule, carveBoule, jack } from "./kinds/boule.ts";
 import { bread, carveBread } from "./kinds/bread.ts";
+import { bucket, carveBucket } from "./kinds/bucket.ts";
 import { bubbles, carveBubbles } from "./kinds/bubbles.ts";
 import { carveChalk, chalk } from "./kinds/chalk.ts";
 import { carveCoffee, coffee } from "./kinds/coffee.ts";
@@ -21,8 +22,12 @@ import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
 import { plushes } from "./kinds/plush.ts";
 import { carvePopcorn, popcorn } from "./kinds/popcorn.ts";
 import { carvePopper, popper } from "./kinds/popper.ts";
+import { carveRecords, records } from "./kinds/records.ts";
+import { carveRollerblades, rollerblades } from "./kinds/rollerblades.ts";
+import { carveScooter, scooter } from "./kinds/scooter.ts";
 import { carveSkateboard, skateboard } from "./kinds/skateboard.ts";
 import { carveSoftIce, softIce } from "./kinds/softIce.ts";
+import { carveSprayCan, sprayCans } from "./kinds/sprayCans.ts";
 import { carveSparkler, sparkler } from "./kinds/sparkler.ts";
 import { carveStrawHat, strawHat } from "./kinds/strawHat.ts";
 import { carveTally, tally } from "./kinds/tally.ts";
@@ -44,6 +49,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   boule,
   bread,
   bubbles,
+  bucket,
   chalk,
   coffee,
   coin,
@@ -54,6 +60,8 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   party_balloon: partyBalloon,
   popcorn,
   popper,
+  rollerblades,
+  scooter,
   skateboard,
   soft_ice: softIce,
   sparkler,
@@ -66,6 +74,8 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   watering_can: wateringCan,
   ...guitars,
   ...plushes,
+  ...records,
+  ...sprayCans,
 };
 export const GROWING: ReadonlySet<ThingSpec> = new Set([flower, tomato]);
 
@@ -78,6 +88,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveBoule(),
   ...carveBread(),
   ...carveBubbles(),
+  ...carveBucket(),
   ...carveChalk(),
   ...carveCoffee(),
   ...carveCoin(),
@@ -89,9 +100,13 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carvePartyBalloon(),
   ...carvePopcorn(),
   ...carvePopper(),
+  ...carveRecords(),
+  ...carveRollerblades(),
+  ...carveScooter(),
   ...carveSkateboard(),
   ...carveSoftIce(),
   ...carveSparkler(),
+  ...carveSprayCan(),
   ...carveStrawHat(),
   ...carveTally(),
   ...carveTomato(),

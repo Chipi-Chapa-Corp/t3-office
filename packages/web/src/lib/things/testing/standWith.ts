@@ -1,4 +1,4 @@
-import { type ThingRequest, type ThingSignal, WORLD_SCALE } from "@t3-office/protocol";
+import { type HandsRequest, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { vi } from "vitest";
 import { createMap } from "../../physics/testing/officeMap.ts";
@@ -55,7 +55,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     hits: (at) => people.some(({ x, z }) => Math.hypot(at[0] - x, at[2] - z) < 0.34),
     score: ({ id }, { kind }) => scored.push(`${id} ${kind}`),
   });
-  const sent: (ThingRequest | ThingSignal)[] = [];
+  const sent: HandsRequest[] = [];
   const hands = new ThingHands(store, stage, carriageOf, (request) => sent.push(request), () => sounds, () => people);
   stage.settle(kinds.map((kind, i) => ({ id: `${kind}:home`, x: HERE.x + i * 0.3, y: 0, z: HERE.z + 0.6, rotY: 0 })), areas, goals, nets);
   const world: HandsWorld = {
@@ -63,6 +63,8 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     self: { x: HERE.x / WORLD_SCALE, y: HERE.z / WORLD_SCALE, vx: 0, vy: 0, angle: 0, facing: "down", sittingOnId: null },
     elevation: 0,
     aim: 0.5,
+    sight: null,
+    isByTouch: false,
     areas,
     isBusy: false,
     colliders: [],
