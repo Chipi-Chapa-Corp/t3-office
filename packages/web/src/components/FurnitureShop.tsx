@@ -1,16 +1,9 @@
-import { Check, Disc3, Footprints, Paintbrush, Pause, Play, Trash2 } from "lucide-react";
-import { SPRAY_PAINT_COLORS, VINYL_TRACKS, type VehicleKind, type VinylTrackId } from "@t3-office/protocol";
-import type { Ride } from "../lib/things/ownBoard.ts";
+import { Check, Disc3, Paintbrush, Pause, Play, Trash2 } from "lucide-react";
+import { SPRAY_PAINT_COLORS, VINYL_TRACKS, type VinylTrackId } from "@t3-office/protocol";
 import { ChoiceDialog } from "./ChoiceDialog.tsx";
 import "./FurnitureShop.css";
 
 const atlas = new URL("./shop.webp", import.meta.url).href;
-const rides = [
-  { id: "rollerblades", name: "Rollerblades", crop: "58 0 417 329" },
-  { id: "skateboard", name: "Skateboard", crop: "493 23 553 308" },
-  { id: "scooter", name: "Scooter", crop: "1125 0 342 338" },
-] as const;
-
 const canCenters = {
   red: 176, blue: 473, green: 769, yellow: 1064, magenta: 1360,
 };
@@ -28,25 +21,6 @@ function Product({ crop }: { readonly crop: string }) {
 interface ShopProps<T> {
   readonly onEquip: (item: T | null) => void;
   readonly onClose: () => void;
-}
-
-export function RideShop({ vehicle, onEquip, onClose }: ShopProps<Ride> & {
-  readonly vehicle: VehicleKind | null;
-}) {
-  return (
-    <ChoiceDialog title="Rides" icon={<Footprints />} onClose={onClose}>
-      <div className="shop-display shop-rides">
-        {rides.map(({ id, name, crop }) => (
-          <button key={id} type="button" aria-pressed={vehicle === id} onClick={() => onEquip(id)}>
-            <Product crop={crop} />
-            {name}
-            {vehicle === id && <Check size={18} />}
-          </button>
-        ))}
-      </div>
-      {vehicle && <button className="btn" type="button" onClick={() => onEquip(null)}>Get off</button>}
-    </ChoiceDialog>
-  );
 }
 
 export function SprayShop({ color, graffitiCount, onEquip, onClear, onClose }: ShopProps<string> & {
