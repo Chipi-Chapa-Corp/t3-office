@@ -63,6 +63,8 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     self: { x: HERE.x / WORLD_SCALE, y: HERE.z / WORLD_SCALE, vx: 0, vy: 0, angle: 0, facing: "down", sittingOnId: null },
     elevation: 0,
     aim: 0.5,
+    sight: null,
+    isByTouch: false,
     areas,
     isBusy: false,
     colliders: [],

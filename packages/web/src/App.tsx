@@ -19,7 +19,6 @@ import {
   CheckCheck,
   CloudRain,
   Disc3,
-  Footprints,
   GitBranch,
   Home,
   Layers,
@@ -72,7 +71,6 @@ import {
   type T3ThreadConfig,
   type T3ThreadStatus,
   type T3ThreadSummary,
-  type VehicleKind,
   type VinylTrackId,
   type UploadAttachmentInput,
   type VakhterStatus,
@@ -104,12 +102,11 @@ import {
   type SmokePuffEvent,
   type ThrownAgentEvent,
   type ThrownFurnitureEvent,
-  type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { BenchStore } from "./lib/benchStore.ts";
-import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
+import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -157,9 +154,6 @@ const MediaLightbox = lazy(() =>
   import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
 );
 const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
-const RideShop = lazy(() =>
-  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.RideShop })),
-);
 const SprayShop = lazy(() =>
   import("./components/FurnitureShop.tsx").then((m) => ({ default: m.SprayShop })),
 );
@@ -384,7 +378,6 @@ export function App() {
   );
   const [thrownFurnitureEvents, setThrownFurnitureEvents] = useState<ThrownFurnitureEvent[]>([]);
   const [thrownAgentEvents, setThrownAgentEvents] = useState<ThrownAgentEvent[]>([]);
-  const [vehicleTrickEvents, setVehicleTrickEvents] = useState<VehicleTrickEvent[]>([]);
   const [mopScrubEvents, setMopScrubEvents] = useState<
     Array<{
       readonly id: string;
@@ -399,7 +392,6 @@ export function App() {
   const [leaderboard, setLeaderboard] = useState<MinigameLeaderboard>({});
   const [selfSprayColor, setSelfSprayColor] = useState<string | null>(null);
   const [selfHoldingMop, setSelfHoldingMop] = useState(false);
-  const [selfVehicle, setSelfVehicle] = useState<VehicleKind | null>(null);
   const [showHostModal, setShowHostModal] = useState(false);
   const [oauthAuthorizeUrl, setOauthAuthorizeUrl] = useState<string | null>(null);
   const [matchEvents, setMatchEvents] = useState<MiniGameMatchEvent[]>([]);
@@ -416,19 +408,6 @@ export function App() {
   const [menuItemId, setMenuItemId] = useSurvivingState<string | null>("furniture-menu", null);
   const menuItem = menuItemId ? furniture.find((item) => item.id === menuItemId) : null;
   const closeFurnitureMenu = () => setMenuItemId(null);
-  const lastVehicleRef = useRef<Ride | null>(
-    (() => {
-      try {
-        const saved = localStorage.getItem("t3-office:last-vehicle");
-        return saved === "rollerblades" || saved === "skateboard" || saved === "scooter"
-          ? saved
-          : null;
-      } catch {
-        return null;
-      }
-    })(),
-  );
-  const selfVehicleRef = useRef<VehicleKind | null>(null);
   const [buildMode, setBuildMode] = useSurvivingState("build-mode", false);
   const [buildTool, setBuildTool] = useSurvivingState<FurnitureKind | "delete">("build-tool", "sofa");
   const handleToggleBuildDelete = useCallback(
@@ -702,17 +681,6 @@ export function App() {
       setSelfSprayColor((prev) => (prev === nextSpray ? prev : nextSpray));
       const nextMop = Boolean(self?.holdingMop);
       setSelfHoldingMop((prev) => (prev === nextMop ? prev : nextMop));
-      const nextVehicle = self?.vehicle ?? null;
-      selfVehicleRef.current = nextVehicle;
-      if (nextVehicle) {
-        lastVehicleRef.current = nextVehicle;
-        try {
-          localStorage.setItem("t3-office:last-vehicle", nextVehicle);
-        } catch {
-          void 0;
-        }
-      }
-      setSelfVehicle((prev) => (prev === nextVehicle ? prev : nextVehicle));
       const colorEntries: [string, string][] = [];
       for (const av of avatarStore.values()) {
         const key = av.name.trim().toLowerCase();
@@ -886,21 +854,6 @@ export function App() {
               x: msg.x,
               y: msg.y,
               erasedCount: msg.erasedCount,
-              timestamp: msg.timestamp,
-            },
-          ]);
-          return;
-        }
-        if (msg.type === "vehicle_trick") {
-          setVehicleTrickEvents((prev) => [
-            ...prev.slice(-24),
-            {
-              id: msg.id,
-              avatarId: msg.avatarId,
-              avatarName: msg.avatarName,
-              vehicle: msg.vehicle,
-              trick: msg.trick,
-              durationMs: msg.durationMs,
               timestamp: msg.timestamp,
             },
           ]);
@@ -1614,27 +1567,6 @@ export function App() {
     [],
   );
 
-  const handleEquipVehicle = useCallback((vehicle: Ride | null) => {
-    setMenuItemId(null);
-    if (vehicle) {
-      lastVehicleRef.current = vehicle;
-      try {
-        localStorage.setItem("t3-office:last-vehicle", vehicle);
-      } catch {
-        void 0;
-      }
-    }
-    if (vehicle !== "skateboard") {
-      clientRef.current?.send({ type: "equip_vehicle", vehicle });
-      return;
-    }
-    const self = selfIdRef.current ? avatarStore.get(selfIdRef.current) : null;
-    const request = self && boardUnderFeet(self, thingStore.heldBy(self.id));
-    if (!request) return;
-    thingStore.expect(request, self.id);
-    clientRef.current?.send(request);
-  }, [avatarStore, thingStore]);
-
   const handleEquipMop = useCallback((active: boolean) => {
     clientRef.current?.send({ type: "equip_mop", active });
   }, []);
@@ -1643,19 +1575,17 @@ export function App() {
     clientRef.current?.send({ type: "mop_scrub", x, y, radius });
   }, []);
 
-  const handlePerformTrick = useCallback(() => {
-    clientRef.current?.send({ type: "perform_trick" });
-  }, []);
-
   const handleGesture = useCallback((choice: GestureChoice) => {
     clientRef.current?.send(choice);
   }, []);
 
-  const handleVehicleCrash = useCallback(() => {
+  const handleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
   const handleThing = useCallback((request: ThingRequest | ThingSignal) => {
+    const ride = rideOf(request);
+    if (ride) localStorage.setItem(LAST_RIDE_KEY, ride);
     clientRef.current?.send(request);
   }, []);
 
@@ -1753,19 +1683,17 @@ export function App() {
         !e.altKey &&
         !isEditableKeyboardEvent(e)
       ) {
-        const current = selfVehicleRef.current;
-        if (current) {
-          e.preventDefault();
-          handleEquipVehicle(null);
-        } else if (lastVehicleRef.current) {
-          e.preventDefault();
-          handleEquipVehicle(lastVehicleRef.current);
-        }
+        const self = selfIdRef.current ? avatarStore.get(selfIdRef.current) : null;
+        const request = self && rideUnderFeet(self, thingStore.heldBy(self.id), localStorage.getItem(LAST_RIDE_KEY));
+        if (!request) return;
+        e.preventDefault();
+        thingStore.expect(request, self.id);
+        handleThing(request);
       }
     };
     window.addEventListener("keydown", onGlobalVakhterKey, true);
     return () => window.removeEventListener("keydown", onGlobalVakhterKey, true);
-  }, [joined, soundEngine, handleEquipVehicle]);
+  }, [joined, soundEngine, avatarStore, thingStore, handleThing]);
 
   const handleToggleMute = useCallback(() => {
     const next = !soundEngine.isMuted();
@@ -2494,7 +2422,6 @@ export function App() {
             furnitureInteractions={furnitureInteractions}
             thrownFurnitureEvents={thrownFurnitureEvents}
             thrownAgentEvents={thrownAgentEvents}
-            vehicleTrickEvents={vehicleTrickEvents}
             mopScrubEvents={mopScrubEvents}
             graffitiStrokes={graffitiStrokes}
             buildMode={buildMode}
@@ -2517,8 +2444,7 @@ export function App() {
             onThrowAgent={handleThrowAgent}
             onPaintGraffiti={handlePaintGraffiti}
             onMopScrub={handleMopScrub}
-            onPerformTrick={handlePerformTrick}
-            onVehicleCrash={handleVehicleCrash}
+            onCrash={handleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
             arcadeStore={arcadeStore}
@@ -2796,11 +2722,8 @@ export function App() {
                 onClose={closeFurnitureMenu}
               />
             )}
-            {menuItem?.kind === "ride_rack" && (
-              <RideShop vehicle={selfVehicle} onEquip={handleEquipVehicle} onClose={closeFurnitureMenu} />
-            )}
           </Suspense>
-          {(selfSprayColor || selfHoldingMop || selfVehicle) && !buildMode && !activeMiniGame && (
+          {(selfSprayColor || selfHoldingMop) && !buildMode && !activeMiniGame && (
             <div className="equipped-gear-hud">
               {selfSprayColor && (
                 <button
@@ -2826,19 +2749,6 @@ export function App() {
                     <path d="M5 15h9l1.5 5H3.5L5 15z" />
                   </svg>
                   <span>Mop</span>
-                  <X size={14} />
-                </button>
-              )}
-              {selfVehicle && (
-                <button
-                  type="button"
-                  className="equipped-gear-pill"
-                  onClick={() => handleEquipVehicle(null)}
-                >
-                  <Footprints size={15} />
-                  <span>
-                    {selfVehicle === "rollerblades" ? "Rollerblades" : "Scooter"}
-                  </span>
                   <X size={14} />
                 </button>
               )}

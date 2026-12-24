@@ -20,7 +20,7 @@ import {
 } from "./t3.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -427,19 +427,11 @@ export const FurnitureKindSchema = z.enum([
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
-export const VehicleKindSchema = z.enum(["rollerblades", "scooter"]);
-export type VehicleKind = z.infer<typeof VehicleKindSchema>;
-
 export const GestureSchema = z.enum(["wave", "clap", "highFive", "thumbsUp"]);
 export type Gesture = z.infer<typeof GestureSchema>;
 export const HAND_WAITS_MS = 8_000;
 export const StanceSchema = z.enum(["dance", "floor"]);
 export type Stance = z.infer<typeof StanceSchema>;
-
-export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
-  rollerblades: ["backflip_360", "tornado_spin", "moonwalk_glide", "splits_jump"],
-  scooter: ["tailwhip", "barspin_flip", "superman_grab", "bri_flip"],
-};
 
 export const CHAIR_STUN_DURATION_MS = 2_000;
 export const AGENT_DIZZY_DURATION_MS = 2_600;
@@ -650,7 +642,6 @@ export const AvatarStateSchema = z.object({
   carriedAgentZoneId: z.string().nullable().default(null),
   heldSprayColor: z.string().nullable().default(null),
   holdingMop: z.boolean().default(false),
-  vehicle: VehicleKindSchema.nullable().default(null),
   stunnedUntil: z.number().nullable().default(null),
   fallsForward: z.boolean().default(false),
   voiceSource: VoiceSourceKindSchema,
@@ -705,6 +696,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   WriteThingSchema,
   FinishThingSchema,
   WaterThingsSchema,
+  ReturnThingSchema,
   PutThingSchema,
   KickThingSchema,
   CountThingSchema,
@@ -798,14 +790,6 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     x: z.number(),
     y: z.number(),
     radius: z.number().min(8).max(80).optional(),
-  }),
-  z.object({
-    type: z.literal("equip_vehicle"),
-    vehicle: VehicleKindSchema.nullable(),
-  }),
-  z.object({
-    type: z.literal("perform_trick"),
-    trick: z.string().min(1).max(40).optional(),
   }),
   z.object({
     type: z.literal("gesture"),
@@ -1206,16 +1190,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     x: z.number(),
     y: z.number(),
     erasedCount: z.number().int().nonnegative(),
-    timestamp: z.number(),
-  }),
-  z.object({
-    type: z.literal("vehicle_trick"),
-    id: z.string(),
-    avatarId: z.string(),
-    avatarName: z.string(),
-    vehicle: VehicleKindSchema,
-    trick: z.string(),
-    durationMs: z.number().int().positive(),
     timestamp: z.number(),
   }),
   z.object({

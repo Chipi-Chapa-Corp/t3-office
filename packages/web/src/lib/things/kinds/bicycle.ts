@@ -193,7 +193,7 @@ export const bicycle: ThingSpec = {
     type: "ride",
     start: "Ride",
     stop: "Get off",
-    seat: { hip: [-0.27, 0.985], grips: [0.21, 1.042, 0.27], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
+    on: { type: "bicycle", hip: [-0.27, 0.985], grips: [0.21, 1.042, 0.27], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
     signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.playBicycleBell(loudness) },
   },
 };

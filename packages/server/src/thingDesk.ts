@@ -3,6 +3,7 @@ import {
   type ClientMessage,
   type FurnitureKind,
   type ServerMessage,
+  spareOf,
   THING_REACH,
   type ThingRequest,
   type ThingSignal,
@@ -20,13 +21,14 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "write_thing",
   "finish_thing",
   "water_things",
+  "return_thing",
   "put_thing",
   "kick_thing",
   "count_thing",
   "make_thing",
   "signal_thing",
 ]);
-const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop", "equip_vehicle"]);
+const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop"]);
 const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "spray_rack", "mop_bucket", "ride_rack"]);
 
 export class ThingDesk {
@@ -61,8 +63,8 @@ export class ThingDesk {
       if (this.things.heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
       return;
     }
-    if (request.type === "water_things") {
-      const ids = this.things.water(request, avatarId);
+    if (request.type === "water_things" || request.type === "return_thing") {
+      const ids = request.type === "water_things" ? this.things.water(request, avatarId) : this.things.bringBack(request.id, avatarId);
       if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
       return;
     }
@@ -73,6 +75,13 @@ export class ThingDesk {
     }
     const thing = this.things.get(request.id);
     reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [request.id] });
+  }
+
+  lend(kind: string, avatarId: string): void {
+    const actor = this.#office.getAvatar(avatarId);
+    if (!actor || actor.sittingOnId) return;
+    const { x, y } = actor;
+    this.handle({ type: "take_thing", id: spareOf(kind, avatarId), x, y, isUsed: true }, avatarId, this.#broadcast);
   }
 
   tidy(): void {
@@ -87,7 +96,7 @@ export class ThingDesk {
     clearInterval(this.#timer);
   }
 
-  #carryOut(request: Exclude<ThingRequest, { type: "water_things" }>, avatarId: string): ThingState | null {
+  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" }>, avatarId: string): ThingState | null {
     if (request.type === "put_thing") return this.things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
     if (request.type === "use_thing") return this.things.use(request, avatarId);

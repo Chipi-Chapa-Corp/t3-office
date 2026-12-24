@@ -50,6 +50,15 @@ afterEach(() => {
 });
 
 describe("things people move", () => {
+  it("lets only the holder bring a thing back, and it is home again", () => {
+    const { things } = open(["ann", "bob"]);
+    things.take(BICYCLE, "ann", true);
+    expect(things.bringBack(BICYCLE, "bob")).toEqual([]);
+    expect(things.heldBy("ann")?.id).toBe(BICYCLE);
+    expect(things.bringBack(BICYCLE, "ann")).toEqual([BICYCLE]);
+    expect(things.get(BICYCLE)).toBeNull();
+  });
+
   it("grow back at once under a running watering can, and only what was picked and eaten", () => {
     const { things } = open(["ann", "bob"]);
     const [can, eaten, dropped] = ["watering_can:park-1", "tomato:vegetable_bed-1-1", "tomato:vegetable_bed-1-2"];
