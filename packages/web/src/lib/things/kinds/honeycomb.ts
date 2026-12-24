@@ -16,7 +16,7 @@ const TAKEN_AT = 0.4;
 const STILL = new THREE.Matrix4();
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 const assetAfter = (bites: number) => (bites === 0 ? "honeycomb" : `honeycomb#${bites}`);
-const palm = clasp([0, THICK / 2, LENGTH / 2 - 0.02], 0.03, [-0.5, -0.75, 0.3]);
+const palm = clasp([0, THICK / 2, LENGTH / 2 - 0.02], 0.024, [-0.7, -0.6, 0.3]);
 
 export const honeycomb: ThingSpec = {
   name: "Honeycomb",
