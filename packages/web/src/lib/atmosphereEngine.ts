@@ -3,6 +3,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { whenProgramsReady } from "./shaderPrograms.ts";
 
 function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
   const skyScene = new THREE.Scene();
@@ -52,10 +53,17 @@ function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRe
   return rt;
 }
 
+interface GlowUniforms {
+  readonly tBlur0: { readonly value: THREE.Texture };
+  readonly tBlur1: { readonly value: THREE.Texture };
+  readonly uGlow: { readonly value: THREE.Vector2 };
+}
+
 class FastBloomPass extends Pass {
   threshold: number;
   strength: number;
   radius: number;
+  readonly glow: GlowUniforms;
 
   readonly #nMips = 2;
   readonly #brightRT: THREE.WebGLRenderTarget;
@@ -63,7 +71,6 @@ class FastBloomPass extends Pass {
   readonly #vRTs: THREE.WebGLRenderTarget[] = [];
   readonly #highPassMat: THREE.ShaderMaterial;
   readonly #blurMats: THREE.ShaderMaterial[] = [];
-  readonly #compositeMat: THREE.ShaderMaterial;
   readonly #fsQuad: FullScreenQuad;
 
   constructor(width: number, height: number, strength: number, radius: number, threshold: number) {
@@ -142,39 +149,11 @@ class FastBloomPass extends Pass {
       depthWrite: false,
     });
 
-    this.#compositeMat = new THREE.ShaderMaterial({
-      uniforms: {
-        tBlur0: { value: this.#vRTs[0]!.texture },
-        tBlur1: { value: this.#vRTs[1]!.texture },
-        uStrength: { value: strength },
-        uRadius: { value: radius },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform sampler2D tBlur0;
-        uniform sampler2D tBlur1;
-        uniform float uStrength;
-        uniform float uRadius;
-        varying vec2 vUv;
-        void main() {
-          float f0 = mix(1.0, 0.48, uRadius);
-          float f1 = mix(0.55, 1.0, uRadius);
-          vec3 bloom = texture2D(tBlur0, vUv).rgb * f0
-                     + texture2D(tBlur1, vUv).rgb * f1;
-          gl_FragColor = vec4(bloom * uStrength, 1.0);
-        }
-      `,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    });
+    this.glow = {
+      tBlur0: { value: this.#vRTs[0]!.texture },
+      tBlur1: { value: this.#vRTs[1]!.texture },
+      uGlow: { value: new THREE.Vector2() },
+    };
 
     this.#fsQuad = new FullScreenQuad(this.#highPassMat);
   }
@@ -231,6 +210,10 @@ class FastBloomPass extends Pass {
     });
   }
 
+  get materials(): readonly THREE.ShaderMaterial[] {
+    return [this.#highPassMat, ...this.#blurMats];
+  }
+
   override setSize(width: number, height: number): void {
     (this.#highPassMat.uniforms.uInvSrcSize!.value as THREE.Vector2).set(
       1 / Math.max(1, width),
@@ -253,7 +236,6 @@ class FastBloomPass extends Pass {
     _writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget,
   ): void {
-    if (this.strength < 0.015) return;
     const oldAutoClear = renderer.autoClear;
     renderer.autoClear = false;
 
@@ -284,11 +266,9 @@ class FastBloomPass extends Pass {
       inputTex = this.#vRTs[i]!.texture;
     }
 
-    this.#compositeMat.uniforms.uStrength!.value = this.strength;
-    this.#compositeMat.uniforms.uRadius!.value = this.radius;
-    this.#fsQuad.material = this.#compositeMat;
-    renderer.setRenderTarget(readBuffer);
-    this.#fsQuad.render(renderer);
+    this.glow.uGlow.value
+      .set(THREE.MathUtils.lerp(1, 0.48, this.radius), THREE.MathUtils.lerp(0.55, 1, this.radius))
+      .multiplyScalar(this.strength);
 
     renderer.autoClear = oldAutoClear;
   }
@@ -301,10 +281,14 @@ class FastBloomPass extends Pass {
       this.#blurMats[i]!.dispose();
     }
     this.#highPassMat.dispose();
-    this.#compositeMat.dispose();
     this.#fsQuad.dispose();
   }
 }
+
+const SCREEN_TRIANGLE = new THREE.BufferGeometry().setAttribute(
+  "position",
+  new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3),
+);
 
 const CrispOutputShader = {
   uniforms: {
@@ -325,6 +309,9 @@ const CrispOutputShader = {
   `,
   fragmentShader: `
     uniform sampler2D tDiffuse;
+    uniform sampler2D tBlur0;
+    uniform sampler2D tBlur1;
+    uniform vec2 uGlow;
     uniform vec3 uShadowTint;
     uniform vec3 uHighlightTint;
     uniform float uContrast;
@@ -335,7 +322,8 @@ const CrispOutputShader = {
 
     void main() {
       vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 col = tex.rgb * uExposure;
+      vec3 glow = texture2D(tBlur0, vUv).rgb * uGlow.x + texture2D(tBlur1, vUv).rgb * uGlow.y;
+      vec3 col = (tex.rgb + glow) * uExposure;
 
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       float shadowMask = 1.0 - smoothstep(0.02, 0.38, luma);
@@ -373,6 +361,8 @@ export interface ProductionAtmospherePipeline {
   setQualityTier(tier: 0 | 1 | 2): void;
   resize(width: number, height: number): void;
   render(): void;
+  compile(drawables: readonly THREE.Object3D[]): Promise<void>;
+  compilePostProcessing(): void;
   dispose(): void;
 }
 
@@ -416,6 +406,7 @@ export function createProductionAtmospherePipeline(
   const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
     type: isSoftwareGpu ? THREE.UnsignedByteType : THREE.HalfFloatType,
     samples: isSoftwareGpu ? 0 : 4,
+    resolveDepthBuffer: false,
   });
   const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(pr);
@@ -433,6 +424,7 @@ export function createProductionAtmospherePipeline(
 
   const outputGradePass = new ShaderPass(CrispOutputShader);
   outputGradePass.material.toneMapped = true;
+  Object.assign(outputGradePass.uniforms, bloomPass.glow);
 
   composer.addPass(renderPass);
   composer.addPass(bloomPass);
@@ -481,6 +473,7 @@ export function createProductionAtmospherePipeline(
     },
     setQualityTier(tier) {
       bloomPass.enabled = !isSoftwareGpu && tier === 0;
+      bloomPass.glow.uGlow.value.set(0, 0);
     },
     resize(w: number, h: number) {
       const rw = Math.max(1, w);
@@ -502,6 +495,22 @@ export function createProductionAtmospherePipeline(
         return;
       }
       composer.render();
+    },
+    compilePostProcessing() {
+      if (directRenderMode) return;
+      renderer.setRenderTarget(composer.readBuffer);
+      for (const material of bloomPass.materials) {
+        renderer.compile(new THREE.Mesh(SCREEN_TRIANGLE, material), camera);
+      }
+      renderer.setRenderTarget(null);
+      renderer.compile(new THREE.Mesh(SCREEN_TRIANGLE, outputGradePass.material), camera);
+    },
+    compile(drawables) {
+      const group = new THREE.Object3D();
+      group.children = [...drawables];
+      renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
+      renderer.compile(group, camera, scene);
+      return whenProgramsReady(renderer);
     },
     dispose() {
       composer.dispose();

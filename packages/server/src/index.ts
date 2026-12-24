@@ -94,7 +94,8 @@ import {
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
 import { warmUpLocalRecognition } from "./discord/localStt.ts";
-import { warmUpLocalSpeech } from "./discord/localTts.ts";
+import { stopLocalSpeech, warmUpLocalSpeech } from "./discord/localTts.ts";
+import { VOICE_LINE_SOCKET_ENV } from "./discord/voiceLineSocket.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
@@ -807,6 +808,15 @@ export async function startOfficeServer(
     if (avatar && hosts.isHostOwner(hostId, avatar.id, avatar.name)) return true;
     const room = resolveRoomForThread(hostId, threadId);
     return room !== null && !room.isPrivate;
+  }
+
+  function showStun(stun: ReturnType<OfficeState["stunAvatar"]>): void {
+    if (!stun) return;
+    const { avatar, droppedKind } = stun;
+    broadcast({ type: "avatar_updated", avatar });
+    if (!droppedKind) return;
+    hosts.placeFurniture(droppedKind, Math.round(avatar.x), Math.round(avatar.y), 0, office.getLayout());
+    broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
   }
 
   function broadcastToThreadReaders(hostId: string, threadId: string, message: ServerMessage): void {
@@ -3143,9 +3153,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "move") {
-      if (office.isStunned(avatarId)) {
-        return;
-      }
+      if (!office.canMove(avatarId)) return;
       const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
@@ -3269,13 +3277,8 @@ export async function startOfficeServer(
       const zoneId = actor.carriedAgentZoneId;
       const layout = office.getLayout();
       const zone = layout.zones.find((z) => z.id === zoneId) ?? null;
-      const bodyGrid =
-        zoneId === JANITOR_ID
-          ? buildOfficeNavGrid(layout, hosts.getFurniture(), { includeExterior: true })
-          : null;
-      const { x: fromX, y: fromY } = bodyGrid
-        ? findNearestWalkablePoint(bodyGrid, actor.x, actor.y)
-        : actor;
+      const bodyGrid = buildOfficeNavGrid(layout, hosts.getFurniture(), { includeExterior: true });
+      const { x: fromX, y: fromY } = findNearestWalkablePoint(bodyGrid, actor.x, actor.y);
       let dx = msg.targetX - fromX;
       let dy = msg.targetY - fromY;
       let dist = Math.hypot(dx, dy);
@@ -3306,7 +3309,7 @@ export async function startOfficeServer(
         if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
           break;
         }
-        if (bodyGrid && !isNavPointWalkable(bodyGrid, px, py)) {
+        if (!isNavPointWalkable(bodyGrid, px, py)) {
           break;
         }
         toX = px;
@@ -3361,20 +3364,7 @@ export async function startOfficeServer(
         const timer = setTimeout(() => {
           throwTimers.delete(timer);
           if (closed) return;
-          const stunResult = office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS);
-          if (stunResult) {
-            broadcast({ type: "avatar_updated", avatar: stunResult.avatar });
-            if (stunResult.droppedKind) {
-              hosts.placeFurniture(
-                stunResult.droppedKind,
-                Math.round(stunResult.avatar.x),
-                Math.round(stunResult.avatar.y),
-                0,
-                office.getLayout(),
-              );
-              broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-            }
-          }
+          showStun(office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS));
         }, flightMs);
         timer.unref?.();
         throwTimers.add(timer);
@@ -3511,6 +3501,18 @@ export async function startOfficeServer(
           summary: `${updated.name} wiped out on their ride!`,
         });
       }
+      return;
+    }
+
+    if (msg.type === "hit_by_car") {
+      const flung = office.flingAvatar(avatarId);
+      if (!flung) return;
+      showStun(flung);
+      activityTracker.recordActivity({
+        kind: "vehicle_crash",
+        actorName: flung.avatar.name,
+        summary: `${flung.avatar.name} was hit by a car`,
+      });
       return;
     }
 
@@ -3673,19 +3675,7 @@ export async function startOfficeServer(
         let landX = toX;
         let landY = toY;
         if (hitAvatar) {
-          const stunResult = office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS);
-          if (stunResult) {
-            broadcast({ type: "avatar_updated", avatar: stunResult.avatar });
-            if (stunResult.droppedKind) {
-              hosts.placeFurniture(
-                stunResult.droppedKind,
-                Math.round(stunResult.avatar.x),
-                Math.round(stunResult.avatar.y),
-                0,
-                curLayout,
-              );
-            }
-          }
+          showStun(office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS));
           const bounceX = toX - nx * 18;
           const bounceY = toY - ny * 18;
           if (isPointInWalkableMap(curLayout, bounceX, bounceY, 12)) {
@@ -4610,6 +4600,7 @@ export async function startOfficeServer(
         hosts.stopPolling();
         agentSpeech.dispose();
         vakhterSession.dispose();
+        stopLocalSpeech();
         if (vakhterBot && !closeOptions?.stayInVoiceChannel) {
           void vakhterBot.stop().catch(() => undefined);
         }
@@ -4726,6 +4717,7 @@ if (isEntrypoint) {
     publishActivity();
     const activityTimer = setInterval(publishActivity, ACTIVITY_PUBLISH_INTERVAL_MS);
 
+    const hasVoiceLine = process.env[VOICE_LINE_SOCKET_ENV] !== undefined;
     let shuttingDown = false;
     const shutdown = (stayInVoiceChannel: boolean) => {
       if (shuttingDown) return;
@@ -4735,8 +4727,8 @@ if (isEntrypoint) {
       force.unref();
       void running.close({ stayInVoiceChannel }).finally(() => process.exit(0));
     };
-    process.once("SIGTERM", () => shutdown(false));
-    process.once("SIGINT", () => shutdown(false));
+    process.once("SIGTERM", () => shutdown(hasVoiceLine));
+    process.once("SIGINT", () => shutdown(hasVoiceLine));
     if (isStandby) {
       announceStarted(() => shutdown(true));
     }

@@ -152,9 +152,9 @@ const STANDING: LimbPose = {
   rightKnee: [0, 0, 0],
 };
 
-const HIP_LOCAL_Y = 0.82;
+export const HIP_LOCAL_Y = 0.82;
 const HIP_STANDING = 0.92;
-const HIP_ON_FLOOR = 0.17;
+export const HIP_ON_FLOOR = 0.17;
 const HIP_ABOVE_MOUNT = 0.2;
 const DROP_SEC = 0.35;
 const FALL_SEC = JANITOR_FALL_MS / 1000;

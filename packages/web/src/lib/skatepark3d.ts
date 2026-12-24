@@ -1,10 +1,23 @@
 import * as THREE from "three";
-import { getSkateparkBounds, type OfficeLayout, type Rect } from "@t3-office/protocol";
+import {
+  WORLD_SCALE,
+  createCollider,
+  getSkateparkBounds,
+  type Collider,
+  type OfficeLayout,
+  type Rect,
+} from "@t3-office/protocol";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 const GROUND_Y = -0.36;
 const SLAB_TOP_OFFSET = 0.06;
 const MAX_STEP_UP_HEIGHT = 0.44;
+const BODY_REACH = 10;
+const BODY_DIRECTIONS = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)] as const);
+const PUSH_STEP = 2;
+const MAX_PUSHES = 9;
+const DECK_DEPTH = 0.95;
+const COPING_SUNK = 0.06;
 
 export interface SkateparkSurfaceSample {
   readonly insidePlaza: boolean;
@@ -153,7 +166,7 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
       cx: cx - 0.4,
       cz: cz + 6.9,
       halfW: 3.3,
-      halfD: 0.34,
+      halfD: 0.12,
       height: 1.46,
       dirX: 0,
       dirZ: 0,
@@ -180,6 +193,14 @@ function evalCurvedRampHeight(t: number, height: number, kind: "spine" | "quarte
   const h = height * Math.pow(clamped, power);
   const dhdt = clamped > 0.001 ? height * power * Math.pow(clamped, power - 1) : 0;
   return { h, dhdt };
+}
+
+function evalFunboxHeight(s: RampSpec, dx: number, dz: number) {
+  const flatHalfW = s.halfW * 0.44;
+  const flatHalfD = s.halfD * 0.46;
+  const rx = Math.min(1, Math.max(0, 1 - (Math.abs(dx) - flatHalfW) / (s.halfW - flatHalfW)));
+  const rz = Math.min(1, Math.max(0, 1 - (Math.abs(dz) - flatHalfD) / (s.halfD - flatHalfD)));
+  return { flatHalfW, flatHalfD, rx, rz, h: s.height * Math.min(rx, rz) };
 }
 
 export function sampleSkateparkSurface(
@@ -219,6 +240,15 @@ export function sampleSkateparkSurface(
   for (const s of specs) {
     const dx = wx - s.cx;
     const dz = wz - s.cz;
+    const pastLip = dx * s.dirX - s.halfW;
+    if (s.kind === "quarter" && pastLip > 0 && pastLip <= DECK_DEPTH && Math.abs(dz) <= s.halfD && s.height > bestY) {
+      bestY = s.height;
+      bestSlopeX = 0;
+      bestSlopeZ = 0;
+      bestLaunch = 0;
+      isRail = false;
+      isLip = false;
+    }
     if (Math.abs(dx) > s.halfW || Math.abs(dz) > s.halfD) continue;
 
     if (s.kind === "rail") {
@@ -234,17 +264,7 @@ export function sampleSkateparkSurface(
     }
 
     if (s.kind === "funbox") {
-      const flatHalfW = s.halfW * 0.44;
-      const flatHalfD = s.halfD * 0.46;
-      const rx =
-        Math.abs(dx) <= flatHalfW
-          ? 1
-          : Math.max(0, 1 - (Math.abs(dx) - flatHalfW) / (s.halfW - flatHalfW));
-      const rz =
-        Math.abs(dz) <= flatHalfD
-          ? 1
-          : Math.max(0, 1 - (Math.abs(dz) - flatHalfD) / (s.halfD - flatHalfD));
-      const h = s.height * Math.min(rx, rz);
+      const { flatHalfW, flatHalfD, rx, rz, h } = evalFunboxHeight(s, dx, dz);
       if (h > bestY) {
         bestY = h;
         const slopeX =
@@ -311,6 +331,25 @@ export function sampleSkateparkSurface(
   };
 }
 
+function keepBodyBesideRamps(x: number, y: number, currentElevY: number, layout: OfficeLayout): SkateparkWallResolution {
+  for (let pushes = 0; pushes < MAX_PUSHES; pushes += 1) {
+    const standing = Math.max(currentElevY, sampleSkateparkSurface(x, y, layout).surfaceY);
+    let awayX = 0;
+    let awayY = 0;
+    for (const [dirX, dirY] of BODY_DIRECTIONS) {
+      const beside = sampleSkateparkSurface(x + dirX * BODY_REACH, y + dirY * BODY_REACH, layout);
+      if (beside.surfaceY - standing <= MAX_STEP_UP_HEIGHT) continue;
+      awayX -= dirX;
+      awayY -= dirY;
+    }
+    const strength = Math.hypot(awayX, awayY);
+    if (strength < 0.01) return { x, y, hitWall: pushes > 0 };
+    x += (awayX / strength) * PUSH_STEP;
+    y += (awayY / strength) * PUSH_STEP;
+  }
+  return { x, y, hitWall: true };
+}
+
 export function resolveSkateparkWallCollision(
   prevLayoutX: number,
   prevLayoutY: number,
@@ -331,8 +370,12 @@ export function resolveSkateparkWallCollision(
     }
   }
   if (nextSample.surfaceY - climbBase <= MAX_STEP_UP_HEIGHT) {
-    return { x: nextLayoutX, y: nextLayoutY, hitWall: false };
+    return keepBodyBesideRamps(nextLayoutX, nextLayoutY, currentElevY, layout);
   }
+  const slideTo = (x: number, y: number): SkateparkWallResolution => ({
+    ...keepBodyBesideRamps(x, y, currentElevY, layout),
+    hitWall: true,
+  });
 
   const tryX = sampleSkateparkSurface(nextLayoutX, prevLayoutY, layout);
   const canX = tryX.surfaceY - climbBase <= MAX_STEP_UP_HEIGHT;
@@ -340,19 +383,17 @@ export function resolveSkateparkWallCollision(
   const canY = tryY.surfaceY - climbBase <= MAX_STEP_UP_HEIGHT;
 
   if (canX && !canY) {
-    return { x: nextLayoutX, y: prevLayoutY, hitWall: true };
+    return slideTo(nextLayoutX, prevLayoutY);
   }
   if (canY && !canX) {
-    return { x: prevLayoutX, y: nextLayoutY, hitWall: true };
+    return slideTo(prevLayoutX, nextLayoutY);
   }
   if (canX && canY) {
     const moveX = Math.abs(nextLayoutX - prevLayoutX);
     const moveY = Math.abs(nextLayoutY - prevLayoutY);
-    return moveX >= moveY
-      ? { x: nextLayoutX, y: prevLayoutY, hitWall: true }
-      : { x: prevLayoutX, y: nextLayoutY, hitWall: true };
+    return moveX >= moveY ? slideTo(nextLayoutX, prevLayoutY) : slideTo(prevLayoutX, nextLayoutY);
   }
-  return { x: prevLayoutX, y: prevLayoutY, hitWall: true };
+  return slideTo(prevLayoutX, prevLayoutY);
 }
 
 function createCurvedRampGeometry(
@@ -456,13 +497,102 @@ function createFunboxGeometry(width: number, depth: number, height: number): THR
   return geo;
 }
 
+const LAMP_INSET = 0.5;
+const LAMP_RADIUS = 0.12;
+const BACK_RAIL_OFFSET = 0.88;
+const BACK_RAIL_HALF_THICKNESS = 0.06;
+
+function lampSpots(park: ReturnType<typeof getSkateparkWorldRect>): ReadonlyArray<readonly [number, number]> {
+  return [
+    [park.minX + LAMP_INSET, park.minZ + LAMP_INSET],
+    [park.maxX - LAMP_INSET, park.minZ + LAMP_INSET],
+    [park.minX + LAMP_INSET, park.maxZ - LAMP_INSET],
+    [park.maxX - LAMP_INSET, park.maxZ - LAMP_INSET],
+  ];
+}
+
+export function buildSkateparkColliders(layout: OfficeLayout): Collider[] {
+  const place = (x: number, z: number, halfW: number, halfD: number, round: number, top: number) =>
+    createCollider(
+      x / WORLD_SCALE,
+      z / WORLD_SCALE,
+      halfW / WORLD_SCALE,
+      halfD / WORLD_SCALE,
+      top,
+      0,
+      round / WORLD_SCALE,
+    );
+  return [
+    ...lampSpots(getSkateparkWorldRect(layout)).map(([x, z]) => place(x, z, 0, 0, LAMP_RADIUS, 5.4)),
+    ...buildRampSpecs(layout)
+      .filter((ramp) => ramp.kind === "quarter")
+      .map((ramp) =>
+        place(
+          ramp.cx + ramp.dirX * (ramp.halfW + BACK_RAIL_OFFSET),
+          ramp.cz,
+          BACK_RAIL_HALF_THICKNESS,
+          ramp.halfD,
+          0,
+          ramp.height + 1,
+        ),
+      ),
+  ];
+}
+
+interface Slab {
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+  readonly height: number;
+  readonly isCurb: boolean;
+}
+
+const CURB_LIP = 0.02;
+
+const slabsByLayout = new WeakMap<OfficeLayout, readonly Slab[]>();
+
+function getSlabs(layout: OfficeLayout): readonly Slab[] {
+  const known = slabsByLayout.get(layout);
+  if (known) return known;
+  const slabs = planSlabs(layout);
+  slabsByLayout.set(layout, slabs);
+  return slabs;
+}
+
+function planSlabs(layout: OfficeLayout): readonly Slab[] {
+  const park = getSkateparkWorldRect(layout);
+  const { hallwayRect } = layout;
+  const width = park.width + 0.8;
+  const apronWidth = Math.min(2.6, Math.max(1.2, layoutToWorldX(hallwayRect.x) - park.maxX));
+  const curb = { x: park.cx, width, depth: 0.22, height: 0.16, isCurb: true };
+  return [
+    { x: park.cx, z: park.cz, width, depth: park.depth + 0.8, height: 0.12, isCurb: false },
+    {
+      x: park.maxX + apronWidth / 2 - 0.2,
+      z: layoutToWorldZ(hallwayRect.y + hallwayRect.h / 2),
+      width: apronWidth,
+      depth: 3.6,
+      height: 0.08,
+      isCurb: false,
+    },
+    { ...curb, z: park.minZ - 0.24 },
+    { ...curb, z: park.maxZ + 0.24 },
+  ];
+}
+
+export function sampleSkateparkGround(worldX: number, worldZ: number, layout: OfficeLayout): number | null {
+  const isInside = getSlabs(layout).some(
+    ({ x, z, width, depth }) => Math.abs(worldX - x) <= width / 2 && Math.abs(worldZ - z) <= depth / 2,
+  );
+  return isInside ? GROUND_Y + SLAB_TOP_OFFSET : null;
+}
+
 export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
   const group = new THREE.Group();
   group.name = "Skatepark";
 
   const park = getSkateparkWorldRect(layout);
-  const hallMinX = layoutToWorldX(layout.hallwayRect.x);
-  const hallCZ = layoutToWorldZ(layout.hallwayRect.y + layout.hallwayRect.h / 2);
 
   const concreteMat = new THREE.MeshStandardMaterial({
     color: 0x334155,
@@ -508,32 +638,12 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
     metalness: 0.65,
   });
 
-  const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(park.width + 0.8, 0.12, park.depth + 0.8),
-    concreteMat,
-  );
-  slab.position.set(park.cx, GROUND_Y, park.cz);
-  slab.receiveShadow = true;
-  group.add(slab);
-
-  const apronLen = Math.min(2.6, Math.max(1.2, hallMinX - park.maxX));
-  const apron = new THREE.Mesh(
-    new THREE.BoxGeometry(apronLen, 0.08, 3.6),
-    concreteMat,
-  );
-  apron.position.set(park.maxX + apronLen * 0.5 - 0.2, GROUND_Y + 0.02, hallCZ);
-  apron.receiveShadow = true;
-  group.add(apron);
-
-  for (const sz of [park.minZ - 0.24, park.maxZ + 0.24]) {
-    const curb = new THREE.Mesh(
-      new THREE.BoxGeometry(park.width + 0.8, 0.16, 0.22),
-      hazardYellowMat,
-    );
-    curb.position.set(park.cx, GROUND_Y + 0.08, sz);
-    curb.castShadow = true;
-    curb.receiveShadow = true;
-    group.add(curb);
+  for (const { x, z, width, depth, height, isCurb } of getSlabs(layout)) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), isCurb ? hazardYellowMat : concreteMat);
+    slab.position.set(x, GROUND_Y + SLAB_TOP_OFFSET - height / 2 + (isCurb ? CURB_LIP : 0), z);
+    slab.castShadow = isCurb;
+    slab.receiveShadow = true;
+    group.add(slab);
   }
 
   const specs = buildRampSpecs(layout);
@@ -550,25 +660,25 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
 
       const lipX = s.cx + dirX * s.halfW;
       const coping = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.065, 0.065, s.halfD * 2 + 0.08, 10),
+        new THREE.CylinderGeometry(0.065, 0.065, s.halfD * 2, 10),
         copingMat,
       );
       coping.rotation.x = Math.PI / 2;
-      coping.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height, s.cz);
+      coping.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height - COPING_SUNK, s.cz);
       coping.castShadow = true;
       group.add(coping);
 
       const accentMat =
         s.id === "center-mega-kicker" || s.id === "west-mega-quarter" ? neonPinkMat : neonCyanMat;
       for (const side of [-1, 1]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.height, 0.12), accentMat);
-        bar.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height / 2, s.cz + side * (s.halfD + 0.04));
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.height - 0.1, 0.12), accentMat);
+        bar.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height / 2 - 0.05, s.cz + side * (s.halfD + 0.04));
         group.add(bar);
       }
 
       if (s.kind === "quarter") {
         const deck = new THREE.Mesh(
-          new THREE.BoxGeometry(0.95, s.height, s.halfD * 2),
+          new THREE.BoxGeometry(DECK_DEPTH, s.height, s.halfD * 2),
           rampDeckMat,
         );
         deck.position.set(lipX + dirX * 0.47, GROUND_Y + SLAB_TOP_OFFSET + s.height / 2, s.cz);
@@ -582,14 +692,14 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
           copingMat,
         );
         backRail.rotation.x = Math.PI / 2;
-        backRail.position.set(lipX + dirX * 0.88, GROUND_Y + SLAB_TOP_OFFSET + s.height + railPostH, s.cz);
+        backRail.position.set(lipX + dirX * BACK_RAIL_OFFSET, GROUND_Y + SLAB_TOP_OFFSET + s.height + railPostH, s.cz);
         group.add(backRail);
 
         const postCount = Math.max(3, Math.round(s.halfD));
         for (let pi = 0; pi <= postCount; pi += 1) {
           const pz = s.cz - s.halfD + (pi / postCount) * s.halfD * 2;
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, railPostH, 8), poleMat);
-          post.position.set(lipX + dirX * 0.88, GROUND_Y + SLAB_TOP_OFFSET + s.height + railPostH / 2, pz);
+          post.position.set(lipX + dirX * BACK_RAIL_OFFSET, GROUND_Y + SLAB_TOP_OFFSET + s.height + railPostH / 2, pz);
           group.add(post);
         }
       }
@@ -605,11 +715,11 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
       group.add(mesh);
 
       const apexCoping = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.07, 0.07, s.halfD * 2 + 0.1, 10),
+        new THREE.CylinderGeometry(0.07, 0.07, s.halfD * 2, 10),
         copingMat,
       );
       apexCoping.rotation.x = Math.PI / 2;
-      apexCoping.position.set(s.cx, GROUND_Y + SLAB_TOP_OFFSET + s.height, s.cz);
+      apexCoping.position.set(s.cx, GROUND_Y + SLAB_TOP_OFFSET + s.height - COPING_SUNK, s.cz);
       apexCoping.castShadow = true;
       group.add(apexCoping);
       continue;
@@ -635,22 +745,20 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
       railTop.castShadow = true;
       group.add(railTop);
       for (const ox of [-s.halfW * 0.72, 0, s.halfW * 0.72]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.5, 8), poleMat);
-        leg.position.set(s.cx + ox, GROUND_Y + SLAB_TOP_OFFSET + s.height - 0.25, s.cz);
+        const footY = Math.max(
+          ...specs.filter((ramp) => ramp.kind === "funbox").map((ramp) => evalFunboxHeight(ramp, s.cx + ox - ramp.cx, s.cz - ramp.cz).h),
+        );
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, s.height - footY, 8), poleMat);
+        leg.position.set(s.cx + ox, GROUND_Y + SLAB_TOP_OFFSET + (s.height + footY) / 2, s.cz);
         group.add(leg);
       }
     }
   }
 
-  const corners: ReadonlyArray<readonly [number, number]> = [
-    [park.minX + 0.5, park.minZ + 0.5],
-    [park.maxX - 0.5, park.minZ + 0.5],
-    [park.minX + 0.5, park.maxZ - 0.5],
-    [park.maxX - 0.5, park.maxZ - 0.5],
-  ];
+  const corners = lampSpots(park);
   for (let i = 0; i < corners.length; i += 1) {
     const [tx, tz] = corners[i]!;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 5.2, 10), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, LAMP_RADIUS, 5.2, 10), poleMat);
     pole.position.set(tx, GROUND_Y + 2.6, tz);
     pole.castShadow = true;
     group.add(pole);

@@ -16,6 +16,36 @@ function snowflakeTime(id: string | null): number | null {
   return digits ? Number((BigInt(digits) >> 22n) + DISCORD_EPOCH_MS) : null;
 }
 
+interface LongFrame extends PerformanceEntry {
+  readonly scripts: ReadonlyArray<{
+    readonly duration: number;
+    readonly invoker: string;
+    readonly sourceFunctionName: string;
+    readonly sourceCharPosition: number;
+  }>;
+}
+
+function describeLongFrames(): LaunchTimings["longFrames"] {
+  const observer = new PerformanceObserver(() => undefined);
+  observer.observe({ type: "long-animation-frame", buffered: true });
+  const frames = observer.takeRecords() as LongFrame[];
+  observer.disconnect();
+  return frames
+    .sort((a, b) => b.duration - a.duration)
+    .slice(0, 20)
+    .sort((a, b) => a.startTime - b.startTime)
+    .map(({ startTime, duration, scripts }) => ({
+      at: Math.round(startTime),
+      ms: Math.round(duration),
+      scripts: [...scripts]
+        .sort((a, b) => b.duration - a.duration)
+        .slice(0, 3)
+        .map((script) =>
+          `${Math.round(script.duration)} ms ${script.sourceFunctionName}@${script.sourceCharPosition} ${script.invoker}`.slice(0, 120),
+        ),
+    }));
+}
+
 function describeRenderer(): string {
   const gl = document.querySelector("canvas")?.getContext("webgl2");
   const info = gl?.getExtension("WEBGL_debug_renderer_info");
@@ -43,7 +73,11 @@ export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | 
     cachedScripts: scripts.length > 0 && scripts.every((entry) => entry.transferSize === 0),
     renderer: describeRenderer().slice(0, 160),
     cores: navigator.hardwareConcurrency,
+    pageRequestedMs: Math.round(page?.requestStart ?? 0),
+    pageAnsweredMs: Math.round(page?.responseStart ?? 0),
     pageMs: Math.round(page?.responseEnd ?? 0),
+    scriptsMs: Math.round(Math.max(0, ...scripts.map((entry) => entry.responseEnd))),
     stages: Object.fromEntries(reachedAt),
+    longFrames: describeLongFrames(),
   };
 }

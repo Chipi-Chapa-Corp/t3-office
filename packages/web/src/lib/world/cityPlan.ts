@@ -1,6 +1,6 @@
 import { getPickupBayHalfLength, layoutPickupSlots, PICKUP_BAY, type PickupRoad } from "../vehicleRide.ts";
 import { seeded } from "./random.ts";
-import type { Building, BuildingKind, Glow, GroundPainter, Placement, Quad } from "./plan.ts";
+import { type Building, type BuildingKind, type Glow, type GroundPainter, inQuad, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 
 export const GROUND_Y = -0.36;
@@ -12,10 +12,12 @@ const CITY_EAST = 30;
 const LANE_INSET = 1.4;
 const FENCE_PANEL = 3;
 const BOLLARD_STEP = 0.9;
+const KERB_MITRE = 0.64;
 const GAP_WIDTH = 3.2;
 export const ROAD_Y = GROUND_Y + 0.045;
 export const WALK_Y = GROUND_Y + 0.085;
 export const BLOCK_Y = GROUND_Y + 0.06;
+export const BUILDING_LIFT = 0.05;
 
 export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY"] as const;
 const BRICKS = [0xa8674f, 0xb98767, 0x8d5f52, 0xc39a7a, 0x9c7a68] as const;
@@ -64,7 +66,8 @@ export interface CityPlan {
   readonly lanes: readonly Lane[];
   readonly gates: readonly RoadGate[];
   readonly pickupRoad: PickupRoad;
-  heightAt(x: number, z: number): number;
+  readonly walkable: Quad;
+  surfaceAt(x: number, z: number): number;
 }
 
 interface Heading {
@@ -116,7 +119,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const glows: Glow[] = [];
   const buildings: Building[] = [];
   const put = (asset: string, x: number, z: number, rotY = 0, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}) =>
-    placements.push({ asset, x, y: heightAt(x, z), z, rotY, scale, ...extra });
+    placements.push({ asset, x, y: surfaceAt(x, z), z, rotY, scale, ...extra });
 
   const heightAt = (x: number, z: number): number => {
     const away = Math.max(0, x - (cityEnd + 6)) * Math.min(1, Math.max(0, Math.max(no - 8 - z, z - so - 8, x - eastEnd + 70)) / 26);
@@ -152,6 +155,12 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     { x0: wo - WALK_WIDTH, x1: wo, z0: so, z1: southEnd },
     { x0: wi, x1: wi + WALK_WIDTH, z0: so, z1: southEnd },
   ];
+  const kerbHeightAt = (x: number, z: number): number | null => {
+    if (x < wi || x > kerbX + WALK_WIDTH || z < ni + WALK_WIDTH || z > si - WALK_WIDTH) return null;
+    const edgeAt = (pad: number) => wi + Math.max(0, Math.min(PICKUP_BAY.depth, z - bayStart + pad, bayEnd - z + pad));
+    if (x < edgeAt(0)) return ROAD_Y;
+    return x < edgeAt(KERB_MITRE) + WALK_WIDTH ? WALK_Y : GROUND_Y;
+  };
   const squareWest = skatepark.x0 - 1.4;
   const square: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: ni + WALK_WIDTH, z1: skatepark.z0 - 1.2 };
   const play: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: skatepark.z1 + 1.2, z1: si - WALK_WIDTH };
@@ -163,6 +172,11 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     { x0: westEnd, x1: squareWest, z0: ni + WALK_WIDTH, z1: si - WALK_WIDTH },
   ];
   const apron: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: square.z1, z1: play.z0 };
+  const paved: Quad[] = [square, apron];
+  const surfaceAt = (x: number, z: number): number => {
+    const isOn = (quads: readonly Quad[]) => quads.some((q) => inQuad(q, x, z));
+    return kerbHeightAt(x, z) ?? (isOn(raised) ? WALK_Y : isOn(roads) ? ROAD_Y : isOn(paved) || isOn(blocks) ? BLOCK_Y : heightAt(x, z));
+  };
 
   surfaces.field({ x0: westEnd, x1: eastEnd + 40, z0: northEnd, z1: southEnd }, 64, heightAt, "lawn", THEME.lawn);
   for (const road of roads) surfaces.rect(road, ROAD_Y, "asphalt", THEME.asphalt);
@@ -170,7 +184,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   surfaces.strip([[wi, bayStart], [wi, bayStart + bend], [wi, bayEnd - bend], [wi, bayEnd]], [[wi, bayStart], [kerbX, bayStart + bend], [kerbX, bayEnd - bend], [wi, bayEnd]], ROAD_Y, "asphalt", THEME.asphalt);
   surfaces.strip(
     [[wi, ni], [wi, bayStart], [kerbX, bayStart + bend], [kerbX, bayEnd - bend], [wi, bayEnd], [wi, si]],
-    [[wi + WALK_WIDTH, ni], [wi + WALK_WIDTH, bayStart - 0.64], [kerbX + WALK_WIDTH, bayStart + bend - 0.64], [kerbX + WALK_WIDTH, bayEnd - bend + 0.64], [wi + WALK_WIDTH, bayEnd + 0.64], [wi + WALK_WIDTH, si]],
+    [[wi + WALK_WIDTH, ni], [wi + WALK_WIDTH, bayStart - KERB_MITRE], [kerbX + WALK_WIDTH, bayStart + bend - KERB_MITRE], [kerbX + WALK_WIDTH, bayEnd - bend + KERB_MITRE], [wi + WALK_WIDTH, bayEnd + KERB_MITRE], [wi + WALK_WIDTH, si]],
     WALK_Y,
     "pavers",
     THEME.paving,
@@ -178,7 +192,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   );
   for (const walk of raised) surfaces.rect(walk, WALK_Y, "pavers", THEME.paving, 0.09);
   for (const block of blocks) surfaces.rect(block, BLOCK_Y, "pavers", THEME.stone);
-  surfaces.rect(apron, GROUND_Y + 0.03, "pavers", THEME.stone);
+  surfaces.rect(apron, BLOCK_Y, "pavers", THEME.stone);
   surfaces.rect(square, BLOCK_Y, "herringbone", THEME.brick);
 
   const dash = (x0: number, x1: number, z0: number, z1: number) => surfaces.rect({ x0, x1, z0, z1 }, ROAD_Y + 0.008, "flat", 0xf6efdf);
@@ -373,16 +387,18 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     put("planter", park.x1 - 0.2, z, Math.PI / 2, 1, onPark);
     for (const dz of [-0.6, 0.6]) put("bush_a", park.x1 - 0.2, z + dz, dz * 5, 0.62, { y: GROUND_Y + 0.46 });
   }
-  put("picnic_table", park.x1 - 2.2, park.z0 + 2, 0.2, 1, onPark);
   for (const z of [park.z0 + 2.4, park.z0 + 8, park.z1 - 6, park.z1 - 1.6]) put("poplar", park.x0 - 2.2, z, z, 0.8, onSquare);
 
   const court: Quad = { x0: play.x1 - 9.4, x1: play.x1 - 1, z0: play.z0 + 1, z1: Math.min(play.z1 - 1, play.z0 + 12) };
   surfaces.rect(court, BLOCK_Y, "court", 0xe08a58);
   put("hoop", (court.x0 + court.x1) / 2, court.z0 + 0.3, 0, 1, onSquare);
+  paved.push(court);
   const sand: Quad = { x0: play.x0 + 2, x1: play.x0 + 13, z0: play.z0 + 1.6, z1: Math.min(play.z1 - 2, play.z0 + 10) };
   surfaces.rect(sand, BLOCK_Y - 0.01, "gravel", 0xf0d8a4);
+  paved.push(sand);
   put("swing_set", sand.x0 + 3, sand.z0 + 2.6, 0.2, 1, onSquare);
   put("slide", sand.x0 + 7.6, sand.z0 + 3, -0.5, 1, onSquare);
+  put("picnic_table", sand.x1 + 1.9, play.z0 + 5, 0.2);
   put("bench", sand.x0 + 4.5, sand.z1 + 0.6, Math.PI);
   put("bench", court.x0 - 1.2, (court.z0 + court.z1) / 2, Math.PI / 2);
   for (const [asset, x, z, s] of [["oak_b", play.x0 + 1, play.z0 + 2, 0.9], ["maple", sand.x1 + 1.6, play.z0 + 1.6, 0.85], ["poplar", play.x0 + 0.8, sand.z1 + 0.4, 0.95], ["birch", sand.x1 + 1.4, sand.z1 + 0.2, 0.9], ["pine_a", play.x0 + 3.4, play.z1 - 0.9, 0.8]] as const) put(asset, x, z, x * 1.3, s);
@@ -419,7 +435,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   return {
     garden: { x0: wi + WALK_WIDTH, x1: east + ROAD_GAP - WALK_WIDTH, z0: ni + WALK_WIDTH, z1: si - WALK_WIDTH },
     blocks,
-    paved: [square, court, sand, apron],
+    paved,
     raised: [...raised, ...kerbside],
     roads: [...roads, bay],
     placements,
@@ -428,6 +444,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     lanes,
     gates,
     pickupRoad,
-    heightAt,
+    walkable,
+    surfaceAt,
   };
 }

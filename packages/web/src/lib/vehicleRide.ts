@@ -15,8 +15,13 @@ export interface VehiclePose {
   readonly halfLength: number;
 }
 
-export interface TrafficCar extends VehiclePose {
+export interface RoadUser extends VehiclePose {
   readonly sharesPickupLane: boolean;
+}
+
+export interface TrafficCar extends RoadUser {
+  readonly speed: number;
+  readonly halfWidth: number;
 }
 
 export interface VehicleSeat {
@@ -225,7 +230,7 @@ export function createVehicleRide(
   };
 }
 
-function isJunctionBusy(road: PickupRoad, minZ: number, maxZ: number, traffic: readonly TrafficCar[]): boolean {
+function isJunctionBusy(road: PickupRoad, minZ: number, maxZ: number, traffic: readonly RoadUser[]): boolean {
   return traffic.some(
     (car) =>
       car.x > road.laneX - JUNCTION_REACH_WEST &&
@@ -235,7 +240,7 @@ function isJunctionBusy(road: PickupRoad, minZ: number, maxZ: number, traffic: r
   );
 }
 
-function distanceToYieldLine(ride: VehicleRide, road: PickupRoad, traffic: readonly TrafficCar[]): number {
+function distanceToYieldLine(ride: VehicleRide, road: PickupRoad, traffic: readonly RoadUser[]): number {
   const nose = ride.z - ride.vehicle.halfLength;
   if (ride.phase === "arriving") {
     const line = road.ringSouthZ + 1;
@@ -270,7 +275,7 @@ function getSpeedLimit(ride: VehicleRide, road: PickupRoad): number {
 function driveRide(
   ride: VehicleRide,
   road: PickupRoad,
-  traffic: readonly TrafficCar[],
+  traffic: readonly RoadUser[],
   laneVehicles: readonly VehiclePose[],
   dt: number,
 ): void {
@@ -295,7 +300,7 @@ function getPosesOnRoad(rides: readonly VehicleRide[], road: PickupRoad): Vehicl
 
 export interface RideSurroundings {
   readonly road: PickupRoad;
-  readonly traffic: readonly TrafficCar[];
+  readonly traffic: readonly RoadUser[];
   hasPendingPassengers(ride: VehicleRide): boolean;
   findEntryZ(): number;
 }

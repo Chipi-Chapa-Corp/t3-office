@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
-import { GROUND_Y } from "./cityPlan.ts";
-import { type Garden, planGarden } from "./gardenPlan.ts";
+import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
+import type { Garden } from "./gardenPlan.ts";
 import { findZones, furnishOffice, OfficePlan, paveOffice } from "./officePlan.ts";
 import type { Glow, Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
@@ -31,7 +31,6 @@ const PARK_PAINT = new Map([
 const LIGHT_REACH = 74;
 const PEEK_RADIUS = 2.1;
 const HAZE_CLEARANCE = 24;
-const BUILDING_LIFT = 0.05;
 
 export interface StageFrame {
   readonly world: BuiltOfficeWorld;
@@ -90,6 +89,7 @@ export class WorldStage {
     this.#pass = new PaintPass(camera, this.#light);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
+      target.resolveDepthBuffer = true;
     }
     atmosphere.composer.insertPass(this.#pass, 1);
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -212,15 +212,13 @@ export class WorldStage {
     return true;
   }
 
-  #refreshExterior({ world, place, layout }: StageFrame): boolean {
+  #refreshExterior({ world, place }: StageFrame): boolean {
     const isCurrent = this.#exterior?.world === world && this.#exterior.place === place;
     if (!isCurrent) {
       this.#clearExterior();
-      const plan = new OfficePlan(layout);
-      const yard = new SurfaceBuilder();
-      const garden = planGarden(plan, place, yard);
-      const surfaces = [place.surfaces.build(), yard.build()];
-      const grass = this.#sow(plan, place, garden);
+      const { garden } = place;
+      const surfaces = [place.surfaces.build(), place.yard.build()];
+      const grass = this.#sow(place.office, place, garden);
       const city = raiseBuildings(place.plan.buildings, GROUND_Y + BUILDING_LIFT);
       this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, city.root), garden, surfaces, grass, city, batches: [] };
     }
@@ -275,9 +273,7 @@ export class WorldStage {
       for (const q of [...city.roads, ...city.raised]) fill(q, 0.02);
       for (const q of [...city.blocks, ...city.paved]) fill(q);
       fill(place.skatepark, 0.3);
-      fill(plan.hall, 0.2);
-      fill(plan.patio, 0.2);
-      for (const { quad, isNorth } of plan.rooms) fill({ ...quad, z0: isNorth ? quad.z0 : plan.hall.z1, z1: isNorth ? plan.hall.z0 : quad.z1 }, 0.2);
+      for (const q of [plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)]) fill(q, 0.2);
       fill(garden.site, -0.7);
       const gate = { x0: yard.x0 - 0.2, x1: plan.hall.x0, z0: (plan.hall.z0 + plan.hall.z1) / 2 - 1.55, z1: (plan.hall.z0 + plan.hall.z1) / 2 + 1.55 };
       fill(gate);

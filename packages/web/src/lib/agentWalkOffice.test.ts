@@ -1,9 +1,9 @@
-import { type OfficeLayout, buildOfficeNavGrid } from "@t3-office/protocol";
+import { type OfficeLayout, buildOfficeColliders, buildOfficeNavGrid } from "@t3-office/protocol";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { findChairSpot, findSpotBesideChair } from "./agentRide3d.ts";
 import { NO_DETOUR, type WalkPoint, type Walker, findWalkRoute, getWalkerLimbs, stepWalk } from "./agentWalk3d.ts";
-import { buildOfficeColliders, resolveCircleCollisions } from "./collisions.ts";
+import { resolveCircleCollisions } from "./collisions.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 import { createMap } from "./physics/testing/officeMap.ts";
 
@@ -30,7 +30,6 @@ function createWalker(waypoints: readonly WalkPoint[], i: number): Walker {
     waypointIdx: 0,
     speed: 4.4 + (i % 4) * 0.2,
     pace: 0,
-    stride: 0,
     yaw: 0,
     detour: NO_DETOUR,
   };

@@ -1,22 +1,16 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
-import { VOICE_LINE_SOCKET_ENV } from "./discord/voiceLineSocket.ts";
 import { STANDBY_ENV, type SupervisorMessage, type WorkerMessage } from "./handover.ts";
+import { distOf, readRelease, releasesDir, writeAtomically } from "./releases.ts";
 
-const releasesDir = process.env.T3_OFFICE_RELEASES_DIR ?? "/releases";
-const bundledDist = path.dirname(fileURLToPath(import.meta.url));
-const voiceLineSocket = path.join(os.tmpdir(), `t3-office-voice-${process.pid}.sock`);
 const healthUrl = `http://127.0.0.1:${process.env.PORT ?? "4100"}/api/health`;
 
 const BOOT_TIMEOUT_MS = 30_000;
 const TAKEOVER_TIMEOUT_MS = 10_000;
 const PROBATION_MS = 5_000;
-const VOICE_LINE_RESTART_MS = 500;
 
 interface Version {
   readonly release: string | null;
@@ -25,17 +19,6 @@ interface Version {
 
 function log(message: string): void {
   process.stdout.write(`[t3-office:supervisor] ${message}\n`);
-}
-
-function readRelease(name: "current" | "next"): string | null {
-  const file = path.join(releasesDir, name);
-  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim() : null;
-}
-
-function writeAtomically(name: string, content: string): void {
-  const file = path.join(releasesDir, name);
-  fs.writeFileSync(`${file}.tmp`, content);
-  fs.renameSync(`${file}.tmp`, file);
 }
 
 function expectMessage(worker: ChildProcess, expected: WorkerMessage, timeoutMs: number): Promise<void> {
@@ -64,13 +47,9 @@ function send(worker: ChildProcess, message: SupervisorMessage): void {
   worker.send(message);
 }
 
-function distOf(release: string | null): string {
-  return release ? path.join(releasesDir, release, "packages/server/dist") : bundledDist;
-}
-
 async function boot(release: string | null): Promise<Version> {
   const worker = fork(path.join(distOf(release), "index.js"), {
-    env: { ...process.env, [STANDBY_ENV]: "1", [VOICE_LINE_SOCKET_ENV]: voiceLineSocket },
+    env: { ...process.env, [STANDBY_ENV]: "1" },
   });
   try {
     await expectMessage(worker, "ready", BOOT_TIMEOUT_MS);
@@ -105,49 +84,7 @@ async function passProbation(version: Version): Promise<void> {
   if (hasExited(version)) throw new Error("exited during probation");
 }
 
-function voiceLineCode(release: string | null): string {
-  const dist = distOf(release);
-  return ["discord/voiceLine.js", "discord/voiceLineProcess.js", "../package.json"]
-    .map((file) => fs.readFileSync(path.join(dist, file), "utf8"))
-    .join("");
-}
-
-class VoiceLineKeeper {
-  #line: ChildProcess;
-  #code: string;
-
-  constructor() {
-    this.#line = this.#start();
-    this.#code = voiceLineCode(active.release);
-  }
-
-  replaceAfterCall(): void {
-    if (this.#line.connected && voiceLineCode(active.release) !== this.#code) this.#line.send("retire");
-  }
-
-  stop(): void {
-    this.#line.kill("SIGTERM");
-  }
-
-  #start(): ChildProcess {
-    const { release } = active;
-    const line = fork(path.join(distOf(release), "discord/voiceLineProcess.js"), {
-      env: { ...process.env, [VOICE_LINE_SOCKET_ENV]: voiceLineSocket },
-    });
-    if (fs.existsSync(releasesDir)) writeAtomically("voice-line", release ?? "");
-    line.once("exit", async (code) => {
-      if (stopping) return;
-      log(`voice line exited with code ${code}, starting it from ${active.release ?? "the image"}`);
-      await setTimeout(VOICE_LINE_RESTART_MS);
-      this.#code = voiceLineCode(active.release);
-      this.#line = this.#start();
-    });
-    return line;
-  }
-}
-
 let active: Version;
-let voiceLine: VoiceLineKeeper | null = null;
 let switching = false;
 let stopping = false;
 
@@ -175,7 +112,6 @@ async function switchTo(next: string): Promise<void> {
     writeAtomically("result", `live ${next}`);
     await passProbation(candidate);
     writeAtomically("current", next);
-    voiceLine?.replaceAfterCall();
     writeAtomically("result", `ok ${next}`);
   } catch (error) {
     candidate.worker.kill("SIGKILL");
@@ -206,13 +142,11 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
     stopping = true;
     active.worker.kill(signal);
-    voiceLine?.stop();
   });
 }
 
 const initial = await boot(readRelease("current"));
 adopt(initial);
-if (process.env.DISCORD_BOT_TOKEN) voiceLine = new VoiceLineKeeper();
 try {
   await activate(initial);
 } catch (error) {

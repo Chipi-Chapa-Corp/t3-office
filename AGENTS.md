@@ -12,6 +12,14 @@ Everything must look like high-end Pixar-level production work and at the same t
 - Use Blender for all modeling. Re-import the exported `.glb`, render tight macro close-ups of every joint, surface, foliage cluster, and character seam, and interrogate every element ruthlessly (*is it physically logical? what will players roast?*) until zero clipping, zero plastic/clay surfaces, and zero out-of-place parts remain.
 - Never build models out of stacked primitive shapes, flat untextured paper leaves, or 2D clipart FX. Every material must use packed PBR maps (`images > 0`: albedo + normal + roughness) catching light naturally, and repeated elements must be genuinely varied.
 
+# Physical plausibility
+
+These hold everywhere, for players, agents, the janitor and every object. `packages/web/src/lib/physics/*.test.ts` checks them in CI on real maps and models.
+- A foot on the ground stays where it stands: walkers move their legs with `createGait`, never with a sine of the time. Legs keep their length: every limb bends only at its joints, and a body with limbs is scaled evenly. Agents get on and off chairs with `takeChair` and `leaveChair`.
+- Whatever looks solid is solid, and whatever stops a player is visible. Collision shapes come from the model itself: after adding or changing a `.glb` run `npx vitest run packages/web/src/lib/physics/modelSolids.test.ts -u`, and place objects through `PlacedObject` and `placeSolids`. Never type a footprint by hand.
+- Things a player may pass through (grass, light, doors that swing open) are listed in `physics/passable.ts` and marked with `markPassable`. There are no other exceptions.
+- Nothing cuts into anything else, and nothing hangs or slides in the air: heights come from the drawn ground (`sampleGroundHeight`), never from a constant.
+
 # Experimental artstyle
 
 `packages/web/src/lib/world/` holds the new artstyle (city, vegetation, lighting, interior shell). It is off by default behind the "Experimental artstyle WIP" checkbox and is loaded only when chosen; the classic look must stay unchanged while it is off.

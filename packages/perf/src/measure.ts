@@ -248,7 +248,7 @@ async function record(
 }
 
 function formatResult(scenario: string, result: Awaited<ReturnType<typeof record>>): string {
-  const spread = ({ p50, p95, p99 }: Distribution) => [p50, p95, p99].map((value) => value.toFixed(2)).join("/");
+  const spread = ({ p50, p95, p99, max }: Distribution) => [p50, p95, p99, max].map((value) => value.toFixed(2)).join("/");
   const phases = Object.entries(result.perFrameMs).map(([phase, ms]) => `${phase} ${ms.toFixed(2)}`);
   return [
     `${scenario}: ${(1000 / result.frameIntervalMs.mean).toFixed(1)} fps, interval ${spread(result.frameIntervalMs)}`,
@@ -311,6 +311,10 @@ async function main(): Promise<void> {
       await page.keyboard.down(key);
       await sleep(700);
       await page.keyboard.up(key);
+    },
+    agents: async () => {
+      office.toggleSubagent();
+      await sleep(4500);
     },
     chat: () => sleep(250),
     type: async () => {

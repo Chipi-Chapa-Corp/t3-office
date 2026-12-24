@@ -55,33 +55,62 @@ async function deployOffice(discord: FakeDiscord) {
   addRelease("v1");
   fs.writeFileSync(path.join(root, "current"), "v1");
   let log = "";
-  const supervisor: ChildProcess = spawn(
-    process.execPath,
-    ["--import", redirectDiscord(discord.api), path.join(root, "v1/packages/server/dist/supervisor.js")],
-    {
-      env: {
-        ...process.env,
-        NODE_NO_WARNINGS: "1",
-        NODE_TLS_REJECT_UNAUTHORIZED: "0",
-        PORT: String(port),
-        T3_OFFICE_RELEASES_DIR: root,
-        T3_OFFICE_STATE_FILE: path.join(root, "state/hosts.json"),
-        DISCORD_BOT_TOKEN: "token",
-        DISCORD_GUILD_ID: GUILD_ID,
+  let isStopping = false;
+  const startContainer = (entry: string, isRestarted: boolean) => {
+    let main: ChildProcess;
+    let exited: Promise<unknown>;
+    const start = () => {
+      const release = fs.readFileSync(path.join(root, "current"), "utf8");
+      main = spawn(
+        process.execPath,
+        ["--import", redirectDiscord(discord.api), path.join(root, release, "packages/server/dist", entry)],
+        {
+          env: {
+            ...process.env,
+            NODE_NO_WARNINGS: "1",
+            NODE_TLS_REJECT_UNAUTHORIZED: "0",
+            PORT: String(port),
+            T3_OFFICE_RELEASES_DIR: root,
+            T3_OFFICE_STATE_FILE: path.join(root, "state/hosts.json"),
+            T3_OFFICE_VOICE_LINE: path.join(root, "voice-line.sock"),
+            DISCORD_BOT_TOKEN: "token",
+            DISCORD_GUILD_ID: GUILD_ID,
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      main.stdout!.on("data", (chunk) => (log += String(chunk)));
+      main.stderr!.on("data", (chunk) => (log += String(chunk)));
+      exited = once(main, "close");
+      if (isRestarted) main.once("close", () => isStopping || start());
+    };
+    start();
+    return {
+      start,
+      stop: async () => {
+        main.kill("SIGTERM");
+        await exited;
       },
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  supervisor.stdout!.on("data", (chunk) => (log += String(chunk)));
-  supervisor.stderr!.on("data", (chunk) => (log += String(chunk)));
-  const everyProcessExited = once(supervisor, "close");
+    };
+  };
+  const app = startContainer("supervisor.js", false);
+  const voice = startContainer("discord/voiceLineProcess.js", true);
+  const stop = async () => {
+    isStopping = true;
+    await Promise.all([app.stop(), voice.stop()]);
+  };
   cleanups.push(async () => {
-    supervisor.kill("SIGTERM");
-    await everyProcessExited;
+    await stop();
     fs.rmSync(root, { recursive: true, force: true });
   });
   return {
-    supervisor,
+    stop,
+    async replaceContainer(name: string) {
+      addRelease(name);
+      await app.stop();
+      fs.writeFileSync(path.join(root, "current"), name);
+      app.start();
+    },
     joinedCalls: () => log.split("Joined voice channel").length - 1,
     voiceLineRelease: () => fs.readFileSync(path.join(root, "voice-line"), "utf8"),
     async deploy(name: string, changedFile?: string) {
@@ -119,12 +148,25 @@ describe("deploying the server during a voice call", { timeout: 60_000 }, () => 
     await expect.poll(office.voiceLineRelease, { timeout: 5_000 }).toBe("v3");
   });
 
+  it("keeps the same voice connection when the whole container is replaced", async () => {
+    const discord = await startFakeDiscord(true);
+    cleanups.push(() => discord.close());
+    const office = await deployOffice(discord);
+    await expect.poll(office.joinedCalls, { timeout: 15_000 }).toBe(1);
+
+    const packetsBefore = discord.voicePackets();
+    await office.replaceContainer("v2");
+    await expect.poll(office.joinedCalls, { timeout: 15_000 }).toBe(2);
+    await expect.poll(discord.voicePackets).toBeGreaterThan(packetsBefore);
+    expect(discord.callEvents).toEqual(["bot joined", "voice connected"]);
+  });
+
   it("leaves the call when the office stops", async () => {
     const discord = await startFakeDiscord(true);
     cleanups.push(() => discord.close());
     const office = await deployOffice(discord);
     await expect.poll(office.joinedCalls, { timeout: 15_000 }).toBe(1);
-    office.supervisor.kill("SIGTERM");
+    await office.stop();
     await expect.poll(() => discord.callEvents, { timeout: 5_000 }).toContain("bot left");
   });
 });

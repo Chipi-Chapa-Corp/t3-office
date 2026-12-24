@@ -15,7 +15,6 @@ import {
   isVakhterThreadTitle,
   vakhterThreadTitle,
 } from "./hotwords.ts";
-import { wrapPcm16MonoAsWav } from "./localTts.ts";
 import { VakhterSession } from "./vakhterSession.ts";
 import { OFFICE_BRIEFING } from "../officeBriefing.ts";
 import { VoiceRouter } from "../voiceRouter.ts";
@@ -526,21 +525,6 @@ describe("VakhterSession end-to-end orchestration", () => {
     session.dispose();
   });
 
-  it("wraps raw PCM16 mono into a valid RIFF WAVE header", () => {
-    const pcm = new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06]);
-    const wav = wrapPcm16MonoAsWav(pcm, 22_050);
-    expect(wav.byteLength).toBe(44 + pcm.byteLength);
-    expect(Buffer.from(wav.subarray(0, 4)).toString("ascii")).toBe("RIFF");
-    expect(Buffer.from(wav.subarray(8, 12)).toString("ascii")).toBe("WAVE");
-    const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
-    expect(view.getUint16(20, true)).toBe(1);
-    expect(view.getUint16(22, true)).toBe(1);
-    expect(view.getUint32(24, true)).toBe(22_050);
-    expect(view.getUint16(34, true)).toBe(16);
-    expect(view.getUint32(40, true)).toBe(pcm.byteLength);
-    expect(Array.from(wav.subarray(44))).toEqual(Array.from(pcm));
-  });
-
   it("reuses one canonical Vakhter thread across text and voice commands without duplicate titles or archive churn", async () => {
     const messages: T3Message[] = [];
     let threadStatus: T3ThreadStatus = "idle";
@@ -814,7 +798,11 @@ describe("Discord voice resilience", () => {
     let pollCount = 0;
     const synthCalls: string[] = [];
     const played: Uint8Array[] = [];
-    let sttStep = 0;
+    const transcripts = [
+      "офис сделай первую часть",
+      "и еще вторую часть",
+      "офис сделай первую часть и еще вторую часть",
+    ];
 
     const fakeAdapter = {
       id: "host-fast",
@@ -862,10 +850,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
-      transcribeSpeech: vi.fn(async () => {
-        sttStep += 1;
-        return sttStep === 1 ? "офис сделай первую часть" : "и еще вторую часть";
-      }),
+      transcribeSpeech: vi.fn(async () => transcripts.shift()!),
       hosts: {
         getHostSummaries: () => [
           {

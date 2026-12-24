@@ -22,6 +22,7 @@ import {
 import type { CallRecorder, UtteranceDecision, UtteranceOutcome } from "./callRecorder.ts";
 import {
   VakhterHotwordAccumulator,
+  findCommandEnding,
   hasWakeHotword,
   isBargeInCancel,
   isEchoOf,
@@ -32,7 +33,11 @@ import {
   vakhterThreadTitle,
 } from "./hotwords.ts";
 import { transcribeSpeechLocally } from "./localStt.ts";
-import { synthesizeSpeechLocally } from "./localTts.ts";
+import {
+  openFirstVoice,
+  openOfficeVoicePcm48kStereoStream,
+  synthesizeBackupSpeech,
+} from "./localTts.ts";
 import { decodeToPcm48kStereo } from "./pcmDecoder.ts";
 import {
   openPollyTtsPcm48kStereoStream,
@@ -44,6 +49,8 @@ import { VakhterThreads } from "./vakhterThreads.ts";
 
 const MIN_UTTERANCE_BYTES = 6_400;
 const MIN_UTTERANCE_RMS = 0.007;
+const MANUAL_SUBMIT_TIMEOUT_MS = 6_000;
+const MAX_COMMAND_AUDIO_BYTES = 30 * 16_000 * 2;
 const DEFAULT_LISTEN_TIMEOUT_MS = 10_000;
 const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 2_000;
 const UNFINISHED_PAYLOAD_SUBMIT_TIMEOUT_MS = 4_500;
@@ -151,6 +158,7 @@ interface SpeakerLane {
   speakerName: string;
   readonly hotwords: VakhterHotwordAccumulator;
   readonly queue: SpeakerUtterance[];
+  commandAudio: readonly Uint8Array[];
   draining: boolean;
   speaking: boolean;
   buffering: boolean;
@@ -210,6 +218,11 @@ interface ThreadSnapshot {
 type PreparedSpeech =
   | { readonly kind: "stream"; readonly stream: Readable }
   | { readonly kind: "audio"; readonly mimeType: string; readonly bytes: Uint8Array };
+
+function bufferSpeech(speech: Readable): PreparedSpeech {
+  const buffered = new PassThrough({ highWaterMark: SPEECH_BUFFER_BYTES });
+  return { kind: "stream", stream: pipeline(speech, buffered, () => undefined) };
+}
 
 function buildOwnerGuardLine(ownerName: string): string {
   return [
@@ -311,7 +324,7 @@ export class VakhterSession {
     this.#maxWaitForQuietMs = options.maxWaitForQuietMs ?? DEFAULT_MAX_WAIT_FOR_QUIET_MS;
     this.#transcribeSpeech = options.transcribeSpeech ?? transcribeSpeechLocally;
     this.#fallbackSynthesizeSpeech =
-      options.fallbackSynthesizeSpeech ?? synthesizeSpeechLocally;
+      options.fallbackSynthesizeSpeech ?? synthesizeBackupSpeech;
     this.#pollyTts = options.pollyTts ?? null;
     this.#azureSpeech = options.azureSpeech ?? null;
     this.#recorder = options.recorder ?? null;
@@ -417,6 +430,7 @@ export class VakhterSession {
         speakerName,
         hotwords: new VakhterHotwordAccumulator(),
         queue: [],
+        commandAudio: [],
         draining: false,
         speaking: false,
         buffering: false,
@@ -527,7 +541,7 @@ export class VakhterSession {
 
     if (!lane.hotwords.isListening) {
       lane.pendingManualSubmit = false;
-      lane.hotwords.startListening();
+      this.#startCommand(lane);
       lane.speechEndedAt = Date.now();
       this.#interruptSpeech(speakerId);
       this.#warmSpeech();
@@ -544,7 +558,7 @@ export class VakhterSession {
     this.#clearLaneListenTimer(lane);
     lane.pendingManualSubmit = true;
     flushUserAudio?.();
-    const waitDeadline = Date.now() + 2_200;
+    const waitDeadline = Date.now() + MANUAL_SUBMIT_TIMEOUT_MS;
     while (
       !this.#disposed &&
       lane.pendingManualSubmit &&
@@ -883,7 +897,7 @@ export class VakhterSession {
     let decision: Pick<UtteranceDecision, "outcome" | "turnId">;
     try {
       text = (await this.#transcribeSpeech(utterance.pcm16)).trim();
-      decision = this.#handleTranscript(lane, utterance, text);
+      decision = await this.#handleTranscript(lane, utterance, text);
     } catch (err) {
       this.#updateStatus({ lastError: err instanceof Error ? err.message : String(err) });
       if (lane.hotwords.isListening) void this.#playChimeSafe("error");
@@ -897,11 +911,11 @@ export class VakhterSession {
     this.#recorder?.recordUtterance(utterance, { ...decision, text, phase, endpointMs, sttMs });
   }
 
-  #handleTranscript(
+  async #handleTranscript(
     lane: SpeakerLane,
     utterance: SpeakerUtterance,
     text: string,
-  ): Pick<UtteranceDecision, "outcome" | "turnId"> {
+  ): Promise<Pick<UtteranceDecision, "outcome" | "turnId">> {
     const without = (outcome: UtteranceOutcome) => ({ outcome, turnId: null });
     const { speakerId, speakerName, startedAt, speechEndedAt } = utterance;
     if (this.#disposed || !this.#status.connected) return without("disconnected");
@@ -918,8 +932,19 @@ export class VakhterSession {
     }
 
     const continuesCommand = this.#continuesSubmittedCommand(lane, utterance, text);
-    if (continuesCommand) lane.hotwords.startListening();
-    const transition = lane.hotwords.ingest({ speakerId, speakerName, text, timestamp: startedAt });
+    if (continuesCommand) this.#startCommand(lane);
+    const ending = findCommandEnding(text);
+    if (lane.hotwords.isListening && !ending && hasWakeHotword(text)) this.#signalListening();
+    const wholeCommand =
+      ending === "cancel" ? null : await this.#transcribeWholeCommand(lane, utterance.pcm16);
+    if (this.#disposed || !this.#status.connected) return without("disconnected");
+    const transition = lane.hotwords.ingest({
+      speakerId,
+      speakerName,
+      text,
+      wholeCommand,
+      timestamp: startedAt,
+    });
     if (transition.action !== "ignore") lane.speechEndedAt = speechEndedAt;
 
     switch (transition.action) {
@@ -939,11 +964,9 @@ export class VakhterSession {
         return without("wake");
       }
       case "recall":
-        this.#signalListening();
         return without("recall");
       case "append":
         this.#syncStatus({ lastError: null });
-        if (hasWakeHotword(text)) this.#signalListening();
         return without(continuesCommand ? "continuation" : "append");
       case "cancel":
         this.#clearLaneListenTimer(lane);
@@ -961,6 +984,18 @@ export class VakhterSession {
         return { outcome: "submit", turnId: this.#submitVoiceCommand(lane, adapter, transition) };
       }
     }
+  }
+
+  #startCommand(lane: SpeakerLane): void {
+    lane.hotwords.startListening();
+    lane.commandAudio = [];
+  }
+
+  async #transcribeWholeCommand(lane: SpeakerLane, pcm16: Uint8Array): Promise<string | null> {
+    lane.commandAudio = lane.hotwords.isListening ? [...lane.commandAudio, pcm16] : [pcm16];
+    const audio = Buffer.concat(lane.commandAudio);
+    if (lane.commandAudio.length === 1 || audio.byteLength > MAX_COMMAND_AUDIO_BYTES) return null;
+    return (await this.#transcribeSpeech(audio)).trim() || null;
   }
 
   #continuesSubmittedCommand(lane: SpeakerLane, utterance: SpeakerUtterance, text: string): boolean {
@@ -1334,7 +1369,7 @@ export class VakhterSession {
   }
 
   #enqueueSpeech(speech: Speech): Promise<boolean> {
-    const prepared = this.#prepareSpeech(speech);
+    const prepared = this.#prepareSpeech(speech, this.#playback);
     prepared.catch(() => undefined);
     const run = this.#playback.then(async () => {
       try {
@@ -1357,7 +1392,7 @@ export class VakhterSession {
     return run;
   }
 
-  #cloudVoices(text: string, signal?: AbortSignal) {
+  #cloudVoices(text: string, signal: AbortSignal) {
     const polly = this.#pollyTts;
     const azure = this.#azureSpeech;
     return [
@@ -1373,32 +1408,45 @@ export class VakhterSession {
   }
 
   async synthesizeAgentSpeech(hostId: string, text: string): Promise<Uint8Array> {
-    for (const { name, open } of this.#cloudVoices(text)) {
-      try {
-        const { stream } = await open();
-        return await buffer(stream);
-      } catch (cloudErr) {
-        const msg = cloudErr instanceof Error ? cloudErr.message : String(cloudErr);
-        process.stderr.write(`[t3-office:vakhter] ${name} TTS failed for an agent (${msg})\n`);
-      }
-    }
-    const { bytes } = await this.#synthesizeSpeechWithFallback(this.#hosts.getAdapter(hostId), text);
-    return decodeToPcm48kStereo(bytes);
+    const prepared = await this.#openVoice(this.#hosts.getAdapter(hostId), text, new AbortController().signal);
+    return prepared.kind === "stream" ? buffer(prepared.stream) : decodeToPcm48kStereo(prepared.bytes);
   }
 
-  async #prepareSpeech({ adapter, text, abort: { signal } }: Speech): Promise<PreparedSpeech> {
-    if (this.#output?.playPcm48kStereoStream) {
-      for (const { name, open } of this.#cloudVoices(text, signal)) {
-        try {
-          const { stream } = await open();
-          const buffered = new PassThrough({ highWaterMark: SPEECH_BUFFER_BYTES });
-          pipeline(stream, buffered, () => undefined);
-          return { kind: "stream", stream: buffered };
-        } catch (err) {
-          signal.throwIfAborted();
-          const msg = err instanceof Error ? err.message : String(err);
-          process.stderr.write(`[t3-office:vakhter] ${name} TTS failed (${msg}); trying the next one\n`);
-        }
+  async #prepareSpeech(
+    { adapter, text, abort: { signal } }: Speech,
+    turnToSpeak?: Promise<void>,
+  ): Promise<PreparedSpeech> {
+    return this.#output?.playPcm48kStereoStream
+      ? this.#openVoice(adapter, text, signal, turnToSpeak)
+      : { kind: "audio", ...(await this.#synthesizeSpeechWithFallback(adapter, text)) };
+  }
+
+  #openVoice(
+    adapter: T3HostAdapter | null,
+    text: string,
+    signal: AbortSignal,
+    turnToSpeak?: Promise<void>,
+  ): Promise<PreparedSpeech> {
+    return openFirstVoice(
+      async (mainSignal) => bufferSpeech(await openOfficeVoicePcm48kStereoStream(text, mainSignal)),
+      (backupSignal) => this.#openBackupVoice(adapter, text, backupSignal),
+      signal,
+      turnToSpeak,
+    );
+  }
+
+  async #openBackupVoice(
+    adapter: T3HostAdapter | null,
+    text: string,
+    signal: AbortSignal,
+  ): Promise<PreparedSpeech> {
+    for (const { name, open } of this.#cloudVoices(text, signal)) {
+      try {
+        return bufferSpeech((await open()).stream);
+      } catch (err) {
+        signal.throwIfAborted();
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[t3-office:vakhter] ${name} TTS failed (${msg}); trying the next one\n`);
       }
     }
     return { kind: "audio", ...(await this.#synthesizeSpeechWithFallback(adapter, text)) };

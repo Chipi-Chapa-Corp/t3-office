@@ -9,7 +9,6 @@ import { NO_DETOUR, type Walker, getWalkerLimbs } from "./agentWalk3d.ts";
 import { DESK_MODEL, type DeskActivity } from "./deskWorker3d.ts";
 import { getModelPrototypeParts, preloadOfficeModels } from "./modelLoader.ts";
 import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh } from "./office3dBuilder.ts";
-import { CAB, createVehicleRide } from "./vehicleRide.ts";
 
 const MODELS_DIR = path.resolve(import.meta.dirname, "../../public/models");
 const FRAME = 1 / 60;
@@ -326,14 +325,11 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
       waypointIdx: 0,
       speed: 4,
       pace: 0,
-      stride: 0,
       yaw: 0,
       detour: NO_DETOUR,
     };
     const agent: Parameters<typeof takeChair>[0] = {
       ...walker,
-      ride: createVehicleRide(CAB, [], 3),
-      seat: CAB.seats[0]!,
       boarding: { phase: "atDesk" },
     };
     const joints = ["HeadPivot", "LeftHandPivot", "RightHandPivot", "LeftKneePivot"].map(
@@ -476,6 +472,31 @@ it("continues the same movement after the office is rebuilt", () => {
   rebuilt.rig.worker!.resume(main.rig.worker!.springs);
   rebuilt.step(FRAME, "typing");
   expect(hand(rebuilt).distanceTo(before)).toBeLessThan(0.09);
+});
+
+it("keeps every robot whose desk is still there when an agent leaves", () => {
+  const office = createOffice();
+  const gone = office.zones.find(({ kind }) => kind === "cubicle")!;
+  const before = buildOfficeWorld3D(office);
+  const smaller = { ...office, zones: office.zones.filter((zone) => zone !== gone) };
+  const after = buildOfficeWorld3D(smaller, 8, [], undefined, undefined, before);
+  expect(after.agentRigByZoneId.has(gone.id)).toBe(false);
+  expect(after.agentRigs).toHaveLength(before.agentRigs.length - 1);
+  for (const { zoneId, root, worker, stationGroup } of after.agentRigs) {
+    const previous = before.agentRigByZoneId.get(zoneId)!;
+    expect(root).toBe(previous.root);
+    expect(worker).toBe(previous.worker);
+    expect(root.parent).toBe(stationGroup);
+  }
+});
+
+it("seats a different robot when the agent changes", () => {
+  const office = createOffice();
+  const [first] = office.zones.filter(({ kind }) => kind === "main_desk");
+  const before = buildOfficeWorld3D(office);
+  const zones = office.zones.map((zone) => (zone === first ? { ...zone, provider: "codex" } : zone));
+  const after = buildOfficeWorld3D({ ...office, zones }, 8, [], undefined, undefined, before);
+  expect(after.agentRigByZoneId.get(first!.id)!.root).not.toBe(before.agentRigByZoneId.get(first!.id)!.root);
 });
 
 it("knows where the keys of the desk model are", () => {
