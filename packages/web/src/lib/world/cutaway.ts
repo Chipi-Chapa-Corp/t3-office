@@ -4,7 +4,7 @@ import { SHOP, type Shop } from "./shopPlan.ts";
 
 const PEEK_RADIUS = { outside: 2.1, inside: 0.75 } as const;
 const PEEK_OFF = 0.01;
-const PEEK_STOPS = { onFoot: 1.1, inBasket: 2.2, inCar: 3.6 } as const;
+const PEEK_STOPS = { onFoot: { around: 1.1, overhead: 0.3 }, inBasket: { around: 2.2, overhead: 2.2 }, inCar: { around: 3.6, overhead: 3.6 } } as const;
 const WALL_STOP = 0.2;
 const FADE_PER_SECOND = 5;
 export const CLOSE_UP = 3.5;
@@ -17,7 +17,7 @@ export type Peek = keyof typeof PEEK_STOPS | "shut";
 
 export const cutawayUniforms = {
   uPeek: { value: new THREE.Vector4() },
-  uPeekStop: { value: PEEK_STOPS.onFoot as number },
+  uPeekStop: { value: new THREE.Vector2(PEEK_STOPS.onFoot.around, PEEK_STOPS.onFoot.overhead) },
   uIsHidden: { value: 0 },
   uRoomAt: { value: new THREE.Vector4() },
   uRoomTurn: { value: new THREE.Vector2(1, 0) },
@@ -26,7 +26,7 @@ export const cutawayUniforms = {
 
 export const CUTAWAY_GLSL = `
 uniform vec4 uPeek;
-uniform float uPeekStop;
+uniform vec2 uPeekStop;
 uniform float uIsHidden;
 uniform vec4 uRoomAt;
 uniform vec2 uRoomTurn;
@@ -35,6 +35,7 @@ const float OPEN_SKY = 40.0;
 const float WALL_STOP = ${WALL_STOP.toFixed(1)};
 const float HALF_OPEN = 0.81;
 const float DEEPEST_INSIDE = 1.6;
+const float HEADROOM = 1.15;
 const vec3 CUT_TONE = vec3(0.035, 0.045, 0.075);
 vec3 inRoom(vec3 spot) {
   vec3 d = spot - uRoomAt.xyz;
@@ -68,6 +69,11 @@ vec2 besideSight(vec3 spot) {
   float along = dot(offset, sight);
   return vec2(length(offset - sight * along), reach - along);
 }
+float stopAt(vec3 spot) {
+  vec3 toEye = cameraPosition - uPeek.xyz;
+  float above = spot.y - uPeek.y;
+  return above > HEADROOM ? min(uPeekStop.x, uPeekStop.y + above * toEye.y / length(toEye)) : uPeekStop.x;
+}
 bool isCutAway(vec3 spot, float peekFrom, float stop, float isBetween) {
   vec2 beside = besideSight(spot);
   float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, beside.x)) * smoothstep(stop - 0.5, stop + 0.2, beside.y) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y) * isBetween;
@@ -78,7 +84,7 @@ bool isCutAway(vec3 spot, float peekFrom, float stop, float isBetween) {
 float isSeenThroughCut(vec3 spot) {
   vec2 beside = besideSight(spot);
   float away = distance(cameraPosition, uPeek.xyz) - beside.y;
-  return step(beside.x * max(0.0, away - DEEPEST_INSIDE), uPeek.w * HALF_OPEN * away) * step(uPeekStop - DEEPEST_INSIDE, beside.y);
+  return step(beside.x * max(0.0, away - DEEPEST_INSIDE), uPeek.w * HALF_OPEN * away) * step(stopAt(spot) - DEEPEST_INSIDE, beside.y);
 }
 `;
 
@@ -103,7 +109,7 @@ export class Cutaway {
     this.#hidden = THREE.MathUtils.clamp(this.#hidden + (isHidden ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
     const { uPeek, uPeekStop, uIsHidden, uRoomAt, uRoomTurn, uRoomSize } = cutawayUniforms;
     uPeek.value.set(focus.x, focus.y + 0.7, focus.z, isShut ? PEEK_OFF : room ? PEEK_RADIUS.inside : PEEK_RADIUS.outside);
-    if (peek !== "shut") uPeekStop.value = PEEK_STOPS[peek];
+    if (peek !== "shut") uPeekStop.value.set(PEEK_STOPS[peek].around, PEEK_STOPS[peek].overhead);
     uIsHidden.value = this.#hidden;
     uRoomAt.value.w = this.#open;
     if (!this.#shop) return;

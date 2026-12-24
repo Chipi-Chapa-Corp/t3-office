@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
 import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
@@ -654,6 +655,7 @@ export const AvatarStateSchema = z.object({
   vehicle: VehicleKindSchema.nullable().default(null),
   stunnedUntil: z.number().nullable().default(null),
   fallsForward: z.boolean().default(false),
+  doNotDisturb: z.boolean().default(false),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
 });
@@ -715,6 +717,9 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
+  AnswerAskSchema,
+  SendRobotBackSchema,
+  SetDoNotDisturbSchema,
   WorkBenchSchema,
   z.object({
     type: z.literal("launch_timings"),
@@ -1008,6 +1013,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  RobotCallsSchema,
+  AsksForYouSchema,
   BenchUpdatedSchema,
   z.object({
     type: z.literal("thing_updated"),

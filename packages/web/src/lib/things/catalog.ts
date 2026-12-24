@@ -1,5 +1,7 @@
 import { carveGuitars } from "../guitar/luthier.ts";
+import { assemble } from "../world/assembly.ts";
 import type { Carver } from "../world/carver.ts";
+import type { PackedGeometry } from "../world/kitFormat.ts";
 import { apple, carveApple } from "./kinds/apple.ts";
 import { ball, basketball, carveBall } from "./kinds/ball.ts";
 import { bicycle, carveBicycle } from "./kinds/bicycle.ts";
@@ -96,6 +98,18 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveWaterBalloon(),
   ...carveWateringCan(),
 });
+
+export function assembleThings(carved: readonly (readonly [string, PackedGeometry])[]): [string, PackedGeometry][] {
+  const parts = new Map(carved);
+  const whole = Object.values(KINDS).filter(({ model }) => !parts.has(model));
+  return [
+    ...parts,
+    ...whole.map(({ model, pieces, rests }): [string, PackedGeometry] => {
+      const shown = pieces(rests.put.motion).filter(({ matrix }) => matrix !== null);
+      return [model, assemble(shown.map(({ asset, matrix }) => ({ geometry: parts.get(asset)!, matrix })))];
+    }),
+  ];
+}
 
 export const kindOf = (id: string): string => id.slice(0, id.indexOf(":"));
 
