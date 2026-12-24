@@ -1,0 +1,88 @@
+import type { Decor, Room, Shell } from "../rooms.ts";
+import { Furnishing } from "../furnishing.ts";
+import type { Window } from "../flat.ts";
+import { Railway } from "../railway.ts";
+
+const HALF_PI = Math.PI / 2;
+const WARM = 0xffcf90;
+const CREAM: Decor = { wall: 0xe9d9b4, pattern: 2, floor: "planks", ground: 0xb07a48, joinery: 0xf1e9d8, ceiling: 0xf2ead8 };
+const ROOMS = {
+  living: { x0: -1.5, x1: 3.5, z0: -3.75, z1: -0.3, decor: CREAM },
+  kitchen: { x0: -3.5, x1: -1.6, z0: -2.65, z1: -0.3, decor: { ...CREAM, wall: 0xc9d8c4, pattern: 3, floor: "tiles", ground: 0x7d9a86 } },
+  bedroom: { x0: 0.55, x1: 3.5, z0: -6.3, z1: -3.85, decor: { ...CREAM, wall: 0xb9cbd6, pattern: 2 } },
+  bath: { x0: -1.5, x1: 0.45, z0: -6.3, z1: -3.85, decor: { ...CREAM, wall: 0xe6ece6, pattern: 3, floor: "tiles", ground: 0x4f7f78 } },
+} as const satisfies Readonly<Record<string, Room>>;
+const PARTITIONS = [
+  { x0: -1.6, x1: -1.5, z0: -2.7, z1: -0.3 },
+  { x0: -1.5, x1: 3.5, z0: -3.85, z1: -3.75 },
+];
+const SHELF_HEIGHT = 2.2;
+export const LINE_FOUR = new Railway([[3.39, -0.41], [-3.39, -0.41], [-3.39, -2.54], [-1.39, -2.54], [-1.39, -3.64], [0.68, -3.64], [0.68, -6.19], [3.39, -6.19]], SHELF_HEIGHT);
+
+export function shapeTramDriver(windows: readonly Window[]): Shell {
+  const door = { w: 0.86, h: 2.05 };
+  return {
+    rooms: Object.values(ROOMS),
+    doors: [
+      { x: -1.55, z: -3.2, turn: HALF_PI, w: 0.9, h: 2.05 },
+      { x: -1.55, z: -1.6, turn: HALF_PI, ...door },
+      { x: 1.3, z: -3.8, turn: 0, ...door },
+      { x: -0.35, z: -3.8, turn: 0, ...door },
+    ],
+    windows,
+  };
+}
+
+export function furnishTramDriver(windows: readonly Window[]): Furnishing {
+  const home = new Furnishing();
+  const { living, kitchen, bedroom, bath } = ROOMS;
+  home.stand("tram_front", 1.98, 0.2);
+  home.stand("tram_controller", 1.72, -0.28);
+  home.stand("tram_crank", 1.72, -0.28, { up: 0.83, turn: 2.4 });
+  home.stand("tram_stool", 1.98, -0.92);
+  home.stand("tram_bench", 2.92, -1.12, { turn: Math.PI });
+  home.stand("tram_bench", 2.92, -2.92);
+  home.stand("home_table", 3.02, -2.02, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] });
+  home.stand("home_mug", 2.94, -1.94, { up: 0.665, tint: 0x2f5d46 });
+  home.against(living, "right", 1.73, "tram_map", { up: 1.6 });
+  home.stand("tram_stop", 3.2, -3.72);
+  home.against(living, "street", 4.1, "tram_workbench");
+  home.stand("home_chair", -0.66, -1.32, { tint: 0x7a3b2e, turn: Math.PI });
+  home.against(living, "left", 2.1, "tram_clock", { up: 1.72 });
+  home.against(living, "back", 1.92, "tram_uniform", { up: 1.72 });
+  home.stand("tram_cap", 0.47, -3.62, { up: 1.75, turn: 0.2 });
+  home.stand("home_shoes", 0.47, -3.58, { tint: 0x17181c, turn: Math.PI });
+  home.stand("home_rug", 0.75, -2.35, { tint: 0x2f5d46, scale: [1.15, 1, 1] });
+  home.stand("home_doormat", -1.02, -3.2, { turn: HALF_PI });
+  home.stand("home_ceiling_lamp", 0.75, -2.2, { up: 2.55, tint: 0x2f5d46 });
+  for (const x of [-1.32, -0.48]) home.stand("home_curtain", x, -0.31, { turn: Math.PI, tint: 0xb0503c, scale: [0.42, 1, 1] });
+
+  home.against(kitchen, "left", 0.62, "home_sink", { tint: 0x7d9a86 });
+  home.against(kitchen, "left", 1.5, "home_stove");
+  home.against(kitchen, "left", 1.52, "home_kettle", { up: 0.92, out: 0.4, tint: 0xb0322c });
+  home.against(kitchen, "back", -0.34, "home_fridge", { tint: 0xe9e2d2 });
+  home.stand("home_geranium", -2.62, -0.33, { up: 0.6 });
+  home.stand("home_geranium", -2.9, -0.32, { up: 0.6, turn: 2, scale: 0.86 });
+  home.stand("home_table", -2.02, -0.72, { scale: [0.62, 1, 0.86] });
+  home.stand("home_plates", -2.05, -0.7, { up: 0.753 });
+  home.stand("home_ceiling_lamp", -2.5, -1.5, { up: 2.55, tint: 0xf1e9d8 });
+
+  home.against(bedroom, "right", 0.54, "home_bed", { tint: 0x3f6b5a });
+  home.against(bedroom, "right", 1.3, "home_nightstand");
+  home.against(bedroom, "street", 0.75, "home_wardrobe", { tint: 0xd9c9a4 });
+  home.against(bedroom, "left", 1.5, "home_radiator", { scale: 0.8 });
+  home.stand("home_rug", 1.9, -4.85, { tint: 0xb0503c, scale: [0.7, 1, 0.5] });
+  home.stand("home_ceiling_lamp", 2, -5, { up: 2.55, tint: 0xb9cbd6 });
+
+  home.against(bath, "left", 1.55, "home_tub");
+  home.against(bath, "right", 1.15, "home_basin");
+  home.against(bath, "back", -0.42, "home_toilet");
+  home.stand("home_ceiling_lamp", -0.5, -5, { up: 2.55, tint: 0xf1e9d8 });
+
+  LINE_FOUR.lay(home, windows, PARTITIONS);
+  home.light(0.75, 2.0, -2.2, WARM, 3.4, 7);
+  home.light(-0.7, 1.15, -0.7, WARM, 1.6, 2.6);
+  home.light(-2.5, 2.0, -1.5, WARM, 1.8, 3.6);
+  home.light(1.98, 2.0, -5, WARM, 1.6, 4);
+  return home;
+}
