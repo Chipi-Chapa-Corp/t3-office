@@ -1,4 +1,5 @@
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import type * as THREE from "three";
 import { ColliderField } from "../colliderField.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import { type Goal, goalsOn } from "../things/goals.ts";
@@ -8,12 +9,14 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import { canopiesOf } from "../weather/canopies.ts";
-import type { Canopy } from "../weather/rainfall.ts";
+import { type Canopy, type Cover, isUnder } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";
 import { furnishCellar } from "./cellar/cellarFittings.ts";
+import { CellarParty } from "./cellar/cellarParty.ts";
 import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import { SAME_STOREY } from "./floors.ts";
@@ -22,8 +25,8 @@ import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
 import { collideProps, openColliders } from "./solids.ts";
+import type { Vehicle } from "./vehicles/roofWalk.ts";
 import { boundsOf, type Quad } from "./plan.ts";
-import { lampsIn, type RoomLamp } from "./shopRooms.ts";
 import { type Carrier, type TownSeat, TownSeats } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
@@ -50,6 +53,7 @@ function encloses({ centerX, centerZ, width, depth }: Footprint, { minX, maxX, m
 
 export class Neighbourhood extends Place<Shops> {
   readonly colliders: readonly Collider[];
+  readonly parked: readonly Collider[];
   readonly detours: readonly Collider[];
   readonly office: OfficePlan;
   readonly garden: Garden;
@@ -63,6 +67,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly sways: Sways;
   readonly nets: Nets;
   readonly cellarDoor: CellarDoor;
+  readonly cellarParty: CellarParty;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
   readonly canopies: readonly Canopy[];
@@ -80,9 +85,10 @@ export class Neighbourhood extends Place<Shops> {
     this.flow = new Traffic(city, traffic, rehearse);
     this.office = new OfficePlan(layout);
     this.garden = garden;
-    const [blocking, shrubs, stones] = [solids.blocking, solids.shrubs, solids.stones].map(openColliders) as [Collider[], Collider[], Collider[]];
+    const [blocking, parked, shrubs, stones] = [solids.blocking, solids.parked, solids.shrubs, solids.stones].map(openColliders) as [Collider[], Collider[], Collider[], Collider[]];
     this.colliders = blocking;
-    this.detours = [...shrubs, ...stones];
+    this.parked = parked;
+    this.detours = [...parked, ...shrubs, ...stones];
     this.#shrubs = new ColliderField(shrubs);
     this.#stones = new ColliderField(stones);
     const outdoors = [...this.plan.placements, ...this.garden.placements];
@@ -95,6 +101,7 @@ export class Neighbourhood extends Place<Shops> {
     this.sways = new Sways(outdoors);
     this.nets = new Nets(outdoors);
     this.cellarDoor = new CellarDoor(city.cellar);
+    this.cellarParty = new CellarParty(city.cellar);
     this.life = new ParkLife(this.garden);
     this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
     this.canopies = canopiesOf(outdoors);
@@ -133,8 +140,8 @@ export class Neighbourhood extends Place<Shops> {
       const seat = carrier.seatNear([x, z], isTaken);
       if (seat) return seat;
     }
-    const shop = this.shops.roomAt(x, z, y);
-    const seats = (shop && this.shops.venues.livingIn(shop)?.seats) ?? this.seats;
+    const venue = this.shops.premisesAt(x, z, y);
+    const seats = (venue && this.shops.venues.livingIn(venue)?.seats) ?? this.seats;
     return seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && Math.abs(seat.floor - y) < SAME_STOREY && this.roomAt(seat.x, seat.z, seat.floor) === room);
   }
 
@@ -143,9 +150,13 @@ export class Neighbourhood extends Place<Shops> {
     return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : (this.shops.coverAt(x, z, y) ?? this.houses.coverAt(x, z, y));
   }
 
-  lampsNear(x: number, z: number, y: number): readonly RoomLamp[] {
-    const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : [...this.shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y)];
+  lampsNear(x: number, z: number, y: number): readonly Lamp[] {
+    return isInCellar(this.plan.cellar, x, z, y) ? this.cellarParty.lamps : [...this.shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y)];
+  }
+
+  rainCoverAt({ x, y, z }: THREE.Vector3): Cover {
+    if (this.office.isIndoor(x, z) || this.coverAt(x, z, y)) return "room";
+    return this.canopies.some((canopy) => isUnder(canopy, x, y, z)) ? "awning" : "sky";
   }
 
   thicknessAt(x: number, z: number): number {
@@ -158,9 +169,10 @@ export class Neighbourhood extends Place<Shops> {
     return Math.max(0, ...heights);
   }
 
-  trafficNear(x: number, z: number): readonly Collider[] {
-    const rides = [...this.flow.placements, ...this.balloon.obstacles].filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH);
-    return [...collideProps(rides), ...this.shops.venues.collidersNear(x, z)];
+  trafficNear(x: number, z: number, elevation: number, ridden: Vehicle | null): readonly Collider[] {
+    const vehicles = this.flow.obstaclesFor([x, z], this.sampleGroundY(x, z) + elevation, ridden, TRAFFIC_REACH);
+    const balloon = this.balloon.obstacles.filter((part) => Math.hypot(part.x - x, part.z - z) < TRAFFIC_REACH);
+    return [...collideProps([...vehicles, ...balloon]), ...this.shops.venues.collidersNear(x, z)];
   }
 
   updateCars(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {

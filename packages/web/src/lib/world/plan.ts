@@ -53,7 +53,9 @@ export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "ba
 
 export type AccentKind = "cathedral" | "minster" | "belfry" | "opera" | "brewery";
 
-export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | LandmarkKind | AccentKind;
+export type HallKind = "shopping_centre" | "market_hall";
+
+export type BuildingKind = "shop" | "hall" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | HallKind | LandmarkKind | AccentKind;
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 
@@ -91,6 +93,7 @@ export interface Glow {
   readonly color: number;
   readonly strength: number;
   readonly clip?: Quad;
+  readonly from?: Placement;
 }
 
 export type SurfaceKind =
@@ -120,7 +123,7 @@ export interface GroundPainter {
   dig(hole: Quad): void;
 }
 
-export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "hedge"]);
+export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "hydrangea", "dogwood", "hedge"]);
 
 export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {}, dig() {} };
 

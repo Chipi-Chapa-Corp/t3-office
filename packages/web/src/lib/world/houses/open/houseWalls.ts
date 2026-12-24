@@ -2,7 +2,11 @@ import { type Collider, createCollider, UNDER_THE_STREET, WORLD_SCALE } from "@t
 import { type Building, type Quad, toWorldSpot } from "../../plan.ts";
 import { eavesOf } from "../house.ts";
 import type { Tenants } from "./addresses.ts";
+<<<<<<< feature/yard-stairs
 import { fenceYardStair, planYardStair } from "../yardStair.ts";
+=======
+import { thingsIn } from "./hallThings.ts";
+>>>>>>> feature/hall-craft
 import { layStairs } from "../houseFloors.ts";
 import { type Doorway, type HousePlan, PARTITION, type Storey, THICK } from "../housePlan.ts";
 
@@ -58,5 +62,10 @@ export function wallsOf(building: Building, { storeys, stair, flats }: HousePlan
   const { up, down } = layStairs(stair);
   const cupboard = { x0: Math.min(down.x0, up.x1), x1: Math.max(down.x1, up.x0), z0: down.z0 - NEWEL, z1: down.z1 + NEWEL };
   const [{ y }, above] = storeys.slice(stair.lowest) as [Storey, Storey];
+<<<<<<< feature/yard-stairs
   return [...outer, closed, ...entered, ...perch, ...inner, raiseWall(building, cupboard, [y, (y + above.y) / 2])];
+=======
+  const things = stair.from === "street" ? thingsIn(stair).map(({ cover, h }) => raiseWall(building, cover, [y, y + h])) : [];
+  return [...outer, ...front, ...inner, ...things, raiseWall(building, cupboard, [y, (y + above.y) / 2])];
+>>>>>>> feature/hall-craft
 }

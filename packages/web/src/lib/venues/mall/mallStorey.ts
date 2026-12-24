@@ -79,12 +79,6 @@ function part(a: Carver, level: Level): void {
     }
   }
   wall(a, [INSIDE.x0, INSIDE.z0 - 0.05], [INSIDE.x1, INSIDE.z0 - 0.05], low, high, shell);
-  for (const side of [-1, 1]) {
-    const [near, far] = [side * 6.5, side * INSIDE.x1];
-    wall(a, [near, 0], [far, 0], low, low + 0.5, shell);
-    wall(a, [near, 0], [far, 0], high - 0.6, high, shell);
-    for (const x of [near, (near + far) / 2, far]) a.box([0.34, 0.24, high - low], [x, 0, (low + high) / 2], shell);
-  }
 }
 
 function paintUnits(a: Carver, level: Level, y: number): void {
@@ -98,7 +92,7 @@ function paintUnits(a: Carver, level: Level, y: number): void {
     if (opens !== "left") a.quad(deep, high - low, [x0 + inset, -z, up], paint, { turn: [0, 0, UP] });
     else a.quad(deep, high - low, [x1 - inset, -z, up], paint, { turn: [0, 0, -UP] });
     if (opens === "front") a.quad(deep, high - low, [x1 - inset, -z, up], paint, { turn: [0, 0, -UP] });
-    else a.quad(wide, high - low, [x, -z1 + inset, up], paint, { turn: [0, 0, Math.PI] });
+    else if (z1 < INSIDE.z1) a.quad(wide, high - low, [x, -z1 + inset, up], paint, { turn: [0, 0, Math.PI] });
     a.quad(wide, high - low, [x, -z0 - inset, up], paint);
   }
 }

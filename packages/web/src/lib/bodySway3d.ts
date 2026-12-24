@@ -50,6 +50,11 @@ export function turnAbout(node: THREE.Object3D, height: number, x: number, y: nu
   node.position.y += height;
 }
 
+export function turnFurther(node: THREE.Object3D, turn: number): void {
+  node.rotation.y += turn;
+  node.position.applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn);
+}
+
 export function createSway({ bodyPivot, spine, neck }: SwayBody, hipHeight: number, neckHeight: number): Sway {
   const hip = new THREE.Vector3();
   const mix = THREE.MathUtils.lerp;

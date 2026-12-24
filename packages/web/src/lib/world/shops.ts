@@ -7,9 +7,11 @@ import { Machines } from "../arcade/machines.ts";
 import { poseAt } from "../arcade/poses.ts";
 import { placeHome } from "../things/homes.ts";
 import { stockOn } from "../things/stock.ts";
+import type { Shelves } from "../things/goods.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
@@ -19,9 +21,12 @@ import { BLOCK_Y } from "./levels.ts";
 import { type Building, type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
 import { BLIND, type Fitting, postOf } from "./shopFittings.ts";
+import type { Hall } from "./halls.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
-import { type RoomLamp, ShopRooms } from "./shopRooms.ts";
+import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
+import type { SharedNotes } from "../venues/venue.ts";
+import { hallPremisesOf, premisesOf } from "../venues/premises.ts";
 import { Venues } from "../venues/venues.ts";
 
 const DETAIL_REACH = 15;
@@ -44,15 +49,24 @@ interface Door extends SwingDoor {
 }
 
 interface Blind {
-  readonly shop: Shop;
+  readonly shop: Shop | Hall;
+  readonly long: number;
   readonly index: number;
   readonly placement: Placement;
   down: number;
 }
 
-function unrolled({ placement, down }: Blind): Placement {
+function unrolled({ placement, long, down }: Blind): Placement {
   const [wide] = placement.scale as readonly [number, number, number];
-  return { ...placement, scale: [wide, BLIND.long * Math.max(ROLLED_UP, down * down * (3 - 2 * down)), 1] };
+  return { ...placement, scale: [wide, long * Math.max(ROLLED_UP, down * down * (3 - 2 * down)), 1] };
+}
+
+function hangBlinds(hall: Hall): { readonly shop: Hall; readonly long: number; readonly placement: Placement }[] {
+  return hall.plan.blinds.map(({ x, y, w, h }) => ({
+    shop: hall,
+    long: h,
+    placement: { asset: BLIND.asset, ...toWorldSpot(hall, x, hall.plan.front - BLIND.behind), y: hall.y + y + h, rotY: hall.rotY, scale: [w, 1, 1], tint: hall.decor.paint, isShadowless: true },
+  }));
 }
 
 function hangDoor(shop: Shop): Door {
@@ -88,6 +102,7 @@ export class Shops extends ShopRooms {
   readonly wares: readonly ThingHome[];
   readonly #stocked: readonly Shop[];
   readonly #doors: readonly Door[];
+  readonly #curtains: readonly Pick<Blind, "shop" | "long" | "placement">[];
   readonly #blinds: readonly Blind[];
   readonly #isDetailed: boolean[];
   #goods: KitBatch | null = null;
@@ -105,20 +120,29 @@ export class Shops extends ShopRooms {
     super(buildings);
     this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement));
-    this.venues = new Venues(this.list);
+    this.venues = new Venues([...premisesOf(this.list), ...hallPremisesOf(this.halls)]);
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
     const owners = fittings.flatMap((own, i) => own.map(({ placement }) => ({ placement, shop: this.list[i]! })));
-    this.#blinds = owners.flatMap(({ placement, shop }, index) => (placement.asset === BLIND.asset ? [{ shop, index, placement, down: this.venues.isAtHand(shop) ? 0 : 1 }] : []));
+    this.#curtains = this.halls.flatMap(hangBlinds);
+    this.#blinds = [
+      ...owners.flatMap(({ placement, shop }, index) => (placement.asset === BLIND.asset ? [{ shop, index, placement, long: BLIND.long }] : [])),
+      ...this.#curtains.map((blind, i) => ({ ...blind, index: owners.length + i })),
+    ].map((blind) => ({ ...blind, down: this.venues.isAtHand(blind.shop) ? 0 : 1 }));
     this.#isDetailed = this.list.map(() => true);
   }
 
-  postIn(shop: Shop): Stance | null {
-    return this.venues.livingIn(shop)?.post ?? this.posts[this.list.indexOf(shop)]!;
+  postIn(shop: Shop | Hall): Stance | null {
+    const living = this.venues.livingIn(shop);
+    return living ? living.post : (this.posts[this.list.findIndex((one) => one === shop)] ?? null);
   }
 
-  override lampsNear(x: number, z: number, y = BLOCK_Y): readonly RoomLamp[] {
-    const room = this.roomAt(x, z, y);
+  override notesIn(hall: Hall): Pick<SharedNotes, "read"> {
+    return this.venues.notesIn(hall);
+  }
+
+  override lampsNear(x: number, z: number, y = BLOCK_Y): readonly Lamp[] {
+    const room = this.premisesAt(x, z, y);
     const venue = room && this.venues.livingIn(room);
     if (venue) return venue.lamps;
     if (!room) return this.#lampsBehindWindow(x, z, y);
@@ -127,7 +151,7 @@ export class Shops extends ShopRooms {
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
   }
 
-  #lampsBehindWindow(x: number, z: number, y: number): readonly RoomLamp[] {
+  #lampsBehindWindow(x: number, z: number, y: number): readonly Lamp[] {
     const seen = this.windowAt(x, z, y);
     const venue = seen && this.venues.livingIn(seen.shop);
     return venue ? venue.lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * seen.closeness })) : [];
@@ -154,7 +178,9 @@ export class Shops extends ShopRooms {
   }
 
   attach(kit: Kit, things: ThingStage): Fixture[] {
-    const goods = new KitBatch(kit, this.fittings.flat().map(({ placement }) => placement), "shop");
+    const placements = this.fittings.flat().map(({ placement }) => placement);
+    const goods = new KitBatch(kit, [...placements, ...this.#curtains.map(({ placement }) => placement)], "shop");
+    things.uses.attach("shops", placements, goods, (piece, x, z) => this.roomAt(x, z) === this.roomAt(piece.x, piece.z));
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
     things.attachHomes(this.wares, shelved, 0);
     const leaves = new KitBatch(kit, this.#doors.map(swungLeaf), "street");
@@ -165,7 +191,6 @@ export class Shops extends ShopRooms {
     this.#doors.forEach((door, i) => turnPane(panes, i, swungLeaf(door)));
     const cinemas = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new Cinema(shop));
     this.#cinemas = cinemas;
-    const placements = this.fittings.flat().map(({ placement }) => placement);
     const machines = new Machines(placements);
     const claws = new ClawMachines(kit, placements, (toy, isShown) => things.showHome(toy, isShown));
     [this.#machines, this.#claws] = [machines, claws];
@@ -188,6 +213,10 @@ export class Shops extends ShopRooms {
         },
       },
     ];
+  }
+
+  stock(shelves: Shelves): void {
+    shelves.add(this.fittings.flat().map(({ placement }) => placement), this.#goods!);
   }
 
   showDetailsNear({ x, z }: Spot): void {

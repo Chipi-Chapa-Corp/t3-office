@@ -341,7 +341,6 @@ export class RenderGraph {
     const { scene } = this;
     scene.background = this.#source.background;
     scene.fog = this.#source.fog;
-    scene.environment = this.#source.environment;
     scene.environmentIntensity = this.#source.environmentIntensity;
     if (this.#sourceChanged) this.#reconcileUnits();
     const visible = scene.children;

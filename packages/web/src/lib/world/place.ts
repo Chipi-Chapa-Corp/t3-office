@@ -42,7 +42,7 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
     this.skatepark = frame.skatepark;
     this.#groundAt = surveyCity(frame, plan);
     this.houses = new OpenHouses(plan.buildings);
-    this.floors = new Floors([floorCellar(plan.cellar), ...this.houses.list.map(({ floors }) => floors)], (x, z) => this.sampleGroundY(x, z));
+    this.floors = new Floors([floorCellar(plan.cellar), ...this.houses.list.map(({ floors }) => floors), ...shops.halls.map((hall) => hall.plan.floors(hall, shops.notesIn(hall)))], (x, z) => this.sampleGroundY(x, z));
   }
 
   get pickupRoad(): PickupRoad {
@@ -55,7 +55,7 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
   }
 
   isTiledAt(x: number, z: number, y = BLOCK_Y): boolean {
-    return isBelowStreet(this.plan.cellar, x, z, y) || this.shops.roomAt(x, z, y)?.decor.floor === "tiles";
+    return isBelowStreet(this.plan.cellar, x, z, y) || this.shops.premisesAt(x, z, y)?.decor.floor === "tiles";
   }
 
   isInWell(x: number, z: number, y: number): boolean {
@@ -71,7 +71,7 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
   }
 
   roomAt(x: number, z: number, y = BLOCK_Y): Room | null {
-    return isInCellar(this.plan.cellar, x, z, y) ? this.plan.cellar : (this.shops.roomAt(x, z, y) ?? this.houses.roomAt(x, z, y));
+    return isInCellar(this.plan.cellar, x, z, y) ? this.plan.cellar : (this.shops.premisesAt(x, z, y) ?? this.houses.roomAt(x, z, y));
   }
 
   follow(before: Place, spot: Pick<Stance, "x" | "y" | "z">): Pick<Stance, "x" | "z"> {

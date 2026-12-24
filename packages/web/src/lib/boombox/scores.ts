@@ -52,4 +52,23 @@ export const SCORES: Readonly<Record<TuneName, Score>> = {
       { voice: "clav", level: 0.16, bars: Array.from({ length: 2 }, () => ["C4 E4 G4 E4 C4 E4 G4 E4 C4 E4 G4 E4 C4 E4 G4 E4", "B3 D4 G4 D4 B3 D4 G4 D4 B3 D4 G4 D4 B3 D4 G4 D4", "C4 E4 A4 E4 C4 E4 A4 E4 C4 E4 A4 E4 C4 E4 A4 E4", "C4 F4 A4 F4 C4 F4 A4 F4 B3 D4 G4 D4 B3 D4 G4 D4"]).flat() },
     ],
   },
+  "Cellar disco": {
+    swing: 0.06,
+    drums: { kick: "x...x...x...x...", clap: "....x.......x...", hat: "x.o.x.o.x.o.x.oo", open: "..x...x...x...x." },
+    parts: [
+      { voice: "slap", level: 0.95, bars: ["A2 . A3 . A2 . A3 A2 . A3 A2 . G2 G3 . G#2", "A2 . A3 . A2 . A3 A2 . A3 A2 . C3 . B2 .", "F2 . F3 . F2 . F3 F2 . F3 F2 . E2 E3 . F2", "G2 . G3 . G2 . G3 G2 . G3 G2 . G#2 . G#3 .", "A2 . A3 . A2 . A3 A2 . A3 A2 . G2 G3 . G#2", "A2 . A3 . A2 . A3 A2 . A3 A2 . C3 . D3 .", "F2 . F3 . F2 . F3 F2 . G2 . G3 G2 . G3 .", "E2 . E3 . E2 . E3 E2 . E3 . E3 G#2 . B2 ."] },
+      { voice: "clav", level: 0.3, bars: Array.from({ length: 2 }, () => [". . C5+E5+A5 . . C5+E5+A5 . . . . C5+E5+A5 . . C5+E5+A5 . .", ". . C5+E5+G5 . . C5+E5+G5 . . . . C5+E5+A5 . C5+E5+A5 . . .", ". . C5+F5+A5 . . C5+F5+A5 . . . . C5+F5+A5 . . C5+F5+A5 . .", ". . B4+D5+G5 . . B4+D5+G5 . . . . B4+E5+G#5 . B4+E5+G#5 . . ."]).flat() },
+      { voice: "brass", level: 0.32, bars: [". . . . . . . . . . . . . . . .", ". . . . . . . . . . E5 G5 A5 - . .", "C6 - - A5 - . . . . . . . . . . .", ". . . . . . B5 . D6 . B5 . G#5 - - .", ". . . . . . . . . . . . . . . .", ". . . . . . . . . . E5 G5 A5 - C6 .", "A5 - - F5 - . . . B5 - - G5 - . . .", "E5 . E5 . G#5 . B5 . E6 - - - . . . ."] },
+      { voice: "keys", level: 0.24, bars: Array.from({ length: 2 }, () => ["A3+C4+E4 - - - - - - - - - - - - - - -", "A3+C4+G4 - - - - - - - - - - - - - - -", "F3+A3+C4 - - - - - - - - - - - - - - -", "G3+B3+D4 - - - - - - - E3+G#3+B3 - - - - - - -"]).flat() },
+    ],
+  },
+  "Boiler house": {
+    swing: 0,
+    drums: { kick: "x...x...x...x..o", clap: "....x.......x...", hat: "..x...x...x...x.", shaker: "o.oxo.oxo.oxo.ox" },
+    parts: [
+      { voice: "round", level: 1.05, bars: Array.from({ length: 2 }, () => [". . D2 D2 . . D2 . . D2 . D2 . . F2 .", ". . D2 D2 . . D2 . . D2 . D2 . . C2 .", ". . A#2 A#2 . . A#2 . . A#2 . A#2 . . A2 .", ". . C3 C3 . . C3 . . C3 . C3 . . E2 ."]).flat() },
+      { voice: "skank", level: 0.42, bars: Array.from({ length: 2 }, () => ["D4+F4+A4 . . D4+F4+A4 . . D4+F4+A4 . . . . . . . . .", "D4+F4+C5 . . D4+F4+C5 . . D4+F4+C5 . . . . . D4+F4+A4 . . .", "D4+F4+A#4 . . D4+F4+A#4 . . D4+F4+A#4 . . . . . . . . .", "E4+G4+C5 . . E4+G4+C5 . . E4+G4+C5 . . E4+G4+C5 . . E4+G4+C5 . . ."]).flat() },
+      { voice: "pulse", level: 0.2, bars: [...Array.from({ length: 4 }, () => ". . . . . . . . . . . . . . . ."), "A4 . D5 . F5 . A5 . F5 . D5 . A4 . F5 .", "C5 . D5 . F5 . C6 . A5 . F5 . D5 . C5 .", "A#4 . D5 . F5 . A#5 . F5 . D5 . A#4 . F5 .", "C5 . E5 . G5 . C6 . G5 . E5 . C5 . E5 ."] },
+    ],
+  },
 };

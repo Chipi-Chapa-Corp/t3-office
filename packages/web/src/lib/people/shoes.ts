@@ -6,6 +6,7 @@ import { type Form, type Ring, type Sheet, collapse, profile, trace } from "./fo
 const HEEL = 0.0855;
 const TOE = -0.1655;
 const RUBBER = 0x3a4254;
+export const SOCK = 0xf4f1ea;
 
 const UPPER = profile([
   [-0.155, 0.016, 0.041],
@@ -67,8 +68,9 @@ class Cobbler {
     readonly form: Form,
     readonly side: Side,
     readonly body: Body,
+    color: number = body.look.shoesColor,
   ) {
-    this.leather = { color: body.look.shoesColor, fabric: "cloth", bind: ankleBind(side) };
+    this.leather = { color, fabric: "cloth", bind: ankleBind(side) };
   }
 
   sole(top: number, bottom: number): void {
@@ -76,9 +78,9 @@ class Cobbler {
     this.form.sheet({ ...this.leather, rings: [collapse(rings[0]!), ...rings, collapse(rings.at(-1)!)], color: [bottom, bottom, bottom, bottom, top, top, top, top, top] });
   }
 
-  upper(low = 1, dark = blend(this.leather.color, 0x10131c, 0.22), toe = dark): void {
+  upper(low = 1, dark = blend(this.leather.color, 0x10131c, 0.22), toe = dark, grow = 0): void {
     const backs = steps(-0.155, 0.079, 16);
-    const rings = backs.map((back) => arch(this.side, back, 0, low));
+    const rings = backs.map((back) => arch(this.side, back, grow, low));
     const { color } = this.leather;
     this.form.sheet({
       ...this.leather,
@@ -153,6 +155,15 @@ const MAKERS: Readonly<Record<Look["shoes"], (cobbler: Cobbler) => void>> = {
   },
 };
 
-export function makeShoes(form: Form, body: Body): void {
-  for (const side of SIDES) MAKERS[body.look.shoes](new Cobbler(form, side, body));
+export function makeShoes(form: Form, body: Body, sides = SIDES): void {
+  for (const side of sides) MAKERS[body.look.shoes](new Cobbler(form, side, body));
+}
+
+export function makeSocks(form: Form, body: Body): void {
+  for (const side of SIDES) {
+    const cobbler = new Cobbler(form, side, body, SOCK);
+    cobbler.upper(1, SOCK, SOCK, -0.007);
+    const cuff = ([[0.07, -0.004], [0.1, 0.001], [0.15, 0.002], [0.176, 0.002], [0.17, -0.004]] as const).map(([height, ease]) => turns(16).map((turn) => body.leg(side, HIP_HEIGHT - height, ease, turn)));
+    form.sheet({ ...cobbler.leather, rings: cuff });
+  }
 }

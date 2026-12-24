@@ -15,9 +15,10 @@ import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../offic
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
 import { type RaisedBlock, raiseBuildings } from "../../world/architecture.ts";
 import { furnishCellar } from "../../world/cellar/cellarFittings.ts";
+import { isBelowStreet } from "../../world/cellar/cellarPlan.ts";
 import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
-import { HouseStage } from "../../world/houses/open/houseStage.ts";
+import { raiseStairwell } from "../../world/houses/open/stairwell.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
@@ -26,7 +27,7 @@ import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
 import { type Disc, type Placement, type Stance, SHRUBS } from "../../world/plan.ts";
-import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
+import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
@@ -97,12 +98,13 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
   const cellar = wrapTown([raiseCellar(plan.cellar)]);
   cellar.name = "cellar";
-  const houses = new HouseStage(exterior.houses, plan.buildings);
-  for (const { rooms: [ground] } of exterior.houses.list) houses.approach(ground!, null);
-  houses.root.name = "open houses";
-  root.add(cellar, ...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
-  root.add(office.root, buildSkateparkMesh(layout), buildings, houses.root, fillPond(garden.pond!), ...ground);
-  root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
+  const stairwells = exterior.houses.list.map(({ building, plan }) => raiseStairwell(building, plan));
+  const houses = wrapTown(stairwells);
+  houses.name = "open houses";
+  root.add(cellar, ...[...furnishCellar(plan.cellar), ...stairwells.flatMap(({ outdoors }) => outdoors)].filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
+  root.add(office.root, buildSkateparkMesh(layout), buildings, houses, fillPond(garden.pond!), ...ground);
+  const fittings = exterior.shops.fittings.flat().map(({ placement }) => placement);
+  root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
   root.add(...exterior.shops.posts.flatMap((post) => (post ? [standKeeper(post)] : [])));
   root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && (FLOORS.has(prop.asset) || !isSteppedOver(prop))).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
@@ -119,12 +121,14 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
+      ...exterior.parked,
       ...collideHomes(exterior.things),
+      ...collideLoose([...props, ...fittings]),
       ...collideFurnishing(layout, furniture),
     ],
     floorYAt: (x, z) => {
-      const deepest = exterior.floors.under(x, plan.cellar.y, z, 0);
-      return deepest.floor === GROUND_FLOOR ? sampleFloorUnder(world, x, 0, z, 0) : deepest.y;
+      const deepest = isBelowStreet(plan.cellar, x, z, plan.cellar.y) ? exterior.floors.under(x, plan.cellar.y, z, 0) : null;
+      return deepest && deepest.floor !== GROUND_FLOOR ? deepest.y : sampleFloorUnder(world, x, 0, z, 0);
     },
     floors: exterior.floors,
     isUpstairs: (spot) => {
