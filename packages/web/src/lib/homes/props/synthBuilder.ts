@@ -3,6 +3,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { along, any, BRASS, CREAM, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, STEEL, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import { legs, made, type Recipes } from "./common.ts";
 import { SYNTH_CLUTTER } from "./synthClutter.ts";
+import { SYNTH_TAPES } from "./synthTapes.ts";
 
 const PANELS = [0xd9d6cc, 0x2a2d35, 0xc7cbd0, 0x37506b, 0xe3dccb, 0x24272e] as const;
 const LEDS = [0xff4f6d, 0x40e0c8, 0xffb13c, 0x7f8cff] as const;
@@ -233,4 +234,5 @@ export const SYNTH_BUILDER_PROPS: Recipes = {
   synth_drawers: made(75, drawers, 0.2),
   synth_drawer: made(77, partsDrawer, 0),
   ...SYNTH_CLUTTER,
+  ...SYNTH_TAPES,
 };

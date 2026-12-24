@@ -3,6 +3,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import { made, type Recipes } from "./common.ts";
 import { TRAM_KEEPSAKES } from "./tramKeepsakes.ts";
+import { TRAM_SALVAGE } from "./tramSalvage.ts";
 import { BENCH_DRAWERS, DESTINATIONS, ROUTES, SHELF } from "./sizes.ts";
 
 const GREEN = 0x2f5d46;
@@ -241,4 +242,5 @@ export const TRAM_DRIVER_PROPS: Recipes = {
   tram_workbench: made(55, workBench, 0.4),
   tram_workbench_bulb: made(56, (a) => a.cylinder(0.08, 0.004, [0.2, -0.27, 1.172], 0xffe2ae, 0, 14, LIT), 0),
   ...TRAM_KEEPSAKES,
+  ...TRAM_SALVAGE,
 };

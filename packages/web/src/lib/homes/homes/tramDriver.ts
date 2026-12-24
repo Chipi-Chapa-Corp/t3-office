@@ -10,6 +10,7 @@ import { Railway } from "../railway.ts";
 import type { Decor, Room, Shell } from "../rooms.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { AT_TABLE, pose } from "../../world/seatPoses.ts";
+import { stopSignal, tramWheel, trunk } from "./salvage.ts";
 import { lineFour, paintJob, photo, secondCap, stationClock, testBench, ticketBoard } from "./tramHome.ts";
 
 const HALF_PI = Math.PI / 2;
@@ -105,12 +106,16 @@ export function tramDriver(windows: readonly Window[]): Household {
       motor: testBench(against(living, "street", 4.12, "tram_open", { up: 0.776, out: 0.36, turn: 0.12, scale: [1.1, 1.1, 1.1] }), [-0.85, 0.9, -1]),
       paint: paintJob(against(living, "street", 3.74, "tram_shell", { up: 0.768, out: 0.44, turn: -0.5, scale: [1.1, 1.1, 1.1] }), FLEET, [-0.25, 0.9, -1]),
       desk: stand(put("home_table", 3.02, -1.93, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] }), against(living, "back", 1.975, "tram_rail", { up: 1.72 }), against(living, "back", 4, "tram_display", { up: 1.3 }), put("home_rug", 0.75, -2.35, { tint: GREEN, scale: [1.15, 1, 1] })),
+      wheel: tramWheel(against(living, "street", 2.5, "tram_wheel")),
+      signal: stopSignal(against(living, "street", 3.1, "tram_signal", { out: 0.24 })),
+      trunk: trunk(against(living, "back", 1.975, "tram_trunk", { out: 0.05 })),
+      salvage: stand(against(living, "right", 1.73, "tram_numbers", { up: 0.98 }), against(living, "left", 2.1, "tram_umbrellas")),
       things: stand(
         put("home_mug", 2.94, -1.94, { up: 0.665, tint: GREEN }),
         against(living, "back", 1.95, "tram_uniform", { up: 1.7, out: 0.04 }),
         against(living, "left", 0.65, "tram_bag", { up: 1.6 }),
         against(living, "back", 2.1, "tram_cap", { up: 1.849, out: 0.11, turn: 0.2 }),
-        put("home_shoes", 0.47, -3.58, { tint: 0x17181c, turn: Math.PI }),
+        put("home_shoes", 2.25, -3.56, { tint: 0x17181c, turn: Math.PI }),
         against(living, "street", 4.5, "tram_tools", { up: 0.768, out: 0.42, turn: 0.2 }),
         put("home_geranium", -2.62, -0.33, { up: 0.6 }),
         put("home_geranium", -2.9, -0.32, { up: 0.6, turn: 2, scale: [0.86, 0.86, 0.86] }),
@@ -118,7 +123,7 @@ export function tramDriver(windows: readonly Window[]): Household {
       ),
       mat: doormat(put("home_doormat", -1.02, -3.2, { turn: HALF_PI })),
       chair: sitOn({ home_chair: SEATS.home_chair }, chair),
-      ceiling: hung(0.75, -2.2, GREEN, 3.2, 5.5, [-1.35, 1.2, -2.6]),
+      ceiling: hung(0.75, -2.2, GREEN, 4.6, 4.2, [-1.35, 1.2, -2.6]),
       bench: drawers(
         bench,
         [-0.4, 0.4].flatMap((across) => BENCH_DRAWERS.map((up) => ({ at: [across, up, 0.585] as const, scale: [0.94, 1, 1.5] as const, tint: 0xb98a5a }))),

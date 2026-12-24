@@ -8,7 +8,7 @@ import { hiss, ringOf, tone } from "../../audio/rings.ts";
 import { everyBeat, Glide, switchBy, whenRung } from "../fittings/switches.ts";
 import { STEP_PADS } from "../props/sizes.ts";
 
-const PENTATONIC = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33] as const;
+export const PENTATONIC = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33] as const;
 const TEMPI = [0.32, 0.24, 0.18, 0.44] as const;
 const LEVELS = [0.5, 1, 0.12] as const;
 const FIRST_PATTERN = 0b10010101;

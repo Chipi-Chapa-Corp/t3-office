@@ -43,4 +43,8 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   synth_solder: "owes take",
   synth_crate: "owes take",
   synth_panel: "owes take",
+  synth_tapes: "use",
+  synth_tape: "use",
+  synth_poster_0: "built in",
+  synth_poster_1: "built in",
 };

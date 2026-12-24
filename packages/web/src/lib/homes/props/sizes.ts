@@ -13,3 +13,6 @@ export const ROUTES: readonly (readonly (readonly [number, number])[])[] = [
 export const BENCH_DRAWERS = [0.2, 0.4, 0.6] as const;
 export const DISPLAY = { long: 1.16, rows: [0, 0.27], deep: 0.14 } as const;
 export const STEP_PADS = 8;
+export const SIGNAL = { stop: 1.12, go: 0.95 } as const;
+export const TRUNK = { wide: 0.74, deep: 0.4, high: 0.42 } as const;
+export const TAPES = { wide: 1.12, rows: 4, row: 40, tall: 0.128 } as const;

@@ -8,6 +8,7 @@ import { STEP_PADS } from "../props/sizes.ts";
 import type { Decor, Room, Shell } from "../rooms.ts";
 import { LYING, pose } from "../../world/seatPoses.ts";
 import { JUNO } from "./juno.ts";
+import { tapeShelf } from "./tapes.ts";
 import { glowing, keyboard, partsWall, sequencer, solderIron } from "./synthHome.ts";
 
 const HALF_PI = Math.PI / 2;
@@ -108,6 +109,8 @@ export function synthBuilder(): Household {
       sink: tap(against(kitchen, "back", 1.22, "home_sink", { tint: 0x2f3a52 }), [-0.2, 1.16, 0.23], 0.23, [-0.2, 1.05, 0.55]),
       stove: stove(against(kitchen, "back", 2.1, "home_stove"), { asset: "home_kettle", tint: 0xf4c430 }),
       counter: drawers(against(kitchen, "back", 2.6, "home_counter", { tint: 0x2f3a52, scale: [0.66, 1, 1] }), [{ at: [0, 0.72, 0.575], scale: [1.07, 1.1, 1.6], tint: 0x2f3a52 }], [0, 0.8, 0.7]),
+      tapes: tapeShelf(against(kitchen, "right", 1.1, "synth_tapes", { up: 1.32 })),
+      posters: stand(...[3.47, 2.97].map((along, i) => against(studio, "street", along, `synth_poster_${i}`, { up: 1.55 - i * 0.05 }))),
       cords: stand(against(kitchen, "right", 1.3, "synth_cords")),
       kitchen: lamp(put("home_ceiling_lamp", 2, -5.1, { up: CEILING.underCornice, tint: 0xf08a3c }), glow(2, 1.8, -5.1, 0xffb070, 1.5, 3.4), [0.75, 1.2, -4.45]),
 
