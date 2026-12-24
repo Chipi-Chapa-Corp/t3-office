@@ -34,6 +34,7 @@ export interface Spot {
 }
 
 interface Door extends SwingDoor {
+  readonly shop: Shop;
   readonly doorway: Footing;
   readonly hinge: 1 | -1;
   readonly leaf: Placement;
@@ -56,6 +57,7 @@ function hangDoor(shop: Shop): Door {
   const spot = toWorldSpot(shop, shop.doorX + hinge * (DOOR.w / 2 - DOOR.jamb), DOOR.z);
   const tint = shop.style === "steel" ? STEEL_FRAME : joineryOf(shop.building);
   return {
+    shop,
     doorway: { ...toWorldSpot(shop, shop.doorX, DOOR.z), rotY: shop.rotY },
     hinge,
     leaf: { asset: `door_${shop.style}`, ...spot, y: shop.y, rotY: shop.rotY + (hinge > 0 ? Math.PI : 0), scale: 1, tint, isShadowless: true },
@@ -203,7 +205,7 @@ export class Shops extends ShopRooms {
     const rung: Spot[] = [];
     for (const [i, door] of this.#doors.entries()) {
       const wasClosed = door.currentAngle === 0;
-      if (!swingDoor(door, this.venues.isLocked(this.list[i]!) ? null : pushedBy(door.doorway, actors), dt)) continue;
+      if (!swingDoor(door, this.venues.isLocked(door.shop) ? null : pushedBy(door.doorway, actors), dt)) continue;
       if (wasClosed) rung.push(door.leaf);
       if (!this.#leaves || !this.#panes) continue;
       const leaf = swungLeaf(door);

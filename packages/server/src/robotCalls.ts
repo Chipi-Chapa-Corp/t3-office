@@ -59,6 +59,7 @@ export interface RobotCallsOffice {
   avatars(): readonly AvatarState[];
   ownerOf(hostId: string): AvatarState | null;
   angleOf(avatar: AvatarState): number;
+  isRiding(avatar: AvatarState): boolean;
   listAsks(hostId: string, threadId: string): Promise<readonly Ask[]>;
   answerAsk(hostId: string, threadId: string, askId: string, answers: AskAnswers): Promise<void>;
   tell(hostId: string, threadId: string, text: string): Promise<void>;
@@ -245,7 +246,7 @@ export class RobotCalls {
   }
 
   #welcomes(person: AvatarState): boolean {
-    return !person.doNotDisturb && person.vehicle === null && findArea(this.#office.layout(), person) !== null;
+    return !person.doNotDisturb && !this.#office.isRiding(person) && findArea(this.#office.layout(), person) !== null;
   }
 
   #spotBeside(person: AvatarState) {
