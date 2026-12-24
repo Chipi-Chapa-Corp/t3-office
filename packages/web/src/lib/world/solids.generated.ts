@@ -467,6 +467,8 @@ export const WORLD_SOLIDS = {
   coffee: [
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.15 },
   ],
+  coin: [
+  ],
   compost_bin: [
     { x: -0.013, z: -0.012, halfW: 0, halfD: 0, round: 0.444, bottom: 0, top: 0.578 },
     { x: 0, z: -0.462, halfW: 0.55, halfD: 0.038, round: 0, bottom: 0, top: 0.578 },
@@ -657,7 +659,7 @@ export const WORLD_SOLIDS = {
     { x: 0.5, z: 1.925, halfW: 1.3, halfD: 0.05, round: 0, bottom: 1.855, top: 2.044 },
   ],
   fountain: [
-    { x: 0, z: 0, halfW: 0, halfD: 0, round: 2.6, bottom: 0, top: 1.746 },
+    { x: 0, z: 0, halfW: 0, halfD: 0, round: 2.6, bottom: 0, top: 1.6 },
   ],
   frisbee: [
   ],
@@ -882,6 +884,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.7, halfW: 0.925, halfD: 0.2, round: 0, bottom: 0, top: 0.48 },
     { x: 0, z: 0, halfW: 0.925, halfD: 0.4, round: 0, bottom: 0, top: 0.77 },
   ],
+  pigeon: [
+    { x: 0, z: 0, halfW: 0.075, halfD: 0.125, round: 0, bottom: 0, top: 0.221 },
+  ],
   pine_a: [
     { x: 0.001, z: -0.001, halfW: 0, halfD: 0, round: 0.234, bottom: 0, top: 1.9 },
   ],
@@ -925,6 +930,9 @@ export const WORLD_SOLIDS = {
   ],
   poplar: [
     { x: 0, z: 0.004, halfW: 0, halfD: 0, round: 0.158, bottom: 0, top: 1.9 },
+  ],
+  popper: [
+    { x: 0, z: 0, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 0.188 },
   ],
   porter: [
     { x: 0, z: 0.05, halfW: 0.3, halfD: 0.125, round: 0, bottom: 0, top: 1.126 },

@@ -3,6 +3,7 @@ import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } fro
 import { ColliderField } from "../colliderField.ts";
 import { cloneModel } from "../modelLoader.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
+import { type Goal, goalsOn } from "../things/goals.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { ParkLife } from "../park/parkLife.ts";
@@ -71,6 +72,7 @@ export class Neighbourhood extends Place {
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
   readonly outdoorThings: readonly ThingHome[];
+  readonly goals: readonly Goal[];
   readonly #things: readonly ThingHome[];
   #night = 0;
 
@@ -87,6 +89,7 @@ export class Neighbourhood extends Place {
     this.#stones = new ColliderField(stones);
     const outdoors = [...this.plan.placements, ...this.garden.placements];
     this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
+    this.goals = goalsOn(outdoors);
     this.#things = [...this.outdoorThings, ...this.shops.wares];
     this.seats = new TownSeats([...outdoors, ...this.shops.fittings.flatMap((fittings) => fittings.map(({ placement }) => placement))]);
     this.sways = new Sways(outdoors);

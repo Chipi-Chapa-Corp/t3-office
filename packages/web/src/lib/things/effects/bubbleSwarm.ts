@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { createInstancedParticleMaterial } from "../../particlePool3d.ts";
 import { kitUniforms } from "../../world/kitBatch.ts";
 import { seeded } from "../../world/random.ts";
+import { Sheets } from "../../sheets.ts";
 
 const MOST = 160;
 const PER_BREATH = 20;
@@ -45,35 +46,6 @@ const ARCS = RAINBOW.length + GLINTS.length;
 const SWIRLS = 6;
 const SWIRL_SPEED = 0.8;
 const DARKEST = 0.4;
-
-class Sheets {
-  readonly mesh: THREE.InstancedMesh;
-  readonly #opacity: THREE.InstancedBufferAttribute;
-
-  constructor(shape: THREE.BufferGeometry, material: THREE.Material, most: number) {
-    this.#opacity = new THREE.InstancedBufferAttribute(new Float32Array(most), 1);
-    this.mesh = new THREE.InstancedMesh(shape.setAttribute("aOpacity", this.#opacity), material, most);
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-  }
-
-  lay(i: number, matrix: THREE.Matrix4, color: THREE.Color, opacity: number): void {
-    this.mesh.setMatrixAt(i, matrix);
-    this.mesh.setColorAt(i, color);
-    this.#opacity.setX(i, opacity);
-  }
-
-  show(count: number): void {
-    this.mesh.count = count;
-    for (const buffer of [this.mesh.instanceMatrix, this.mesh.instanceColor!, this.#opacity]) buffer.needsUpdate = true;
-  }
-
-  dispose(): void {
-    this.mesh.geometry.dispose();
-    this.mesh.dispose();
-  }
-}
 
 function isBlocked(at: THREE.Vector3, colliders: readonly Collider[]): boolean {
   return colliders.some((collider) => at.y < collider.top && distanceToCollider(collider, at.x / WORLD_SCALE, at.z / WORLD_SCALE) <= 0);

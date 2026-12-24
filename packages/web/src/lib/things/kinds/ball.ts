@@ -27,7 +27,7 @@ export const ball: ThingSpec = {
     gaze: 0,
     view: { at: [0, -0.34, 0.52], turn: [0, 0, 0] },
   },
-  use: { type: "throw", start: "Throw", speed: 9.5, loft: 1 },
+  use: { type: "throw", start: "Throw", speed: 9.5, loft: 1, aims: "people" },
   sound: (sounds, moment, loudness) => sounds.playBallKnock(moment === "knock" ? loudness : loudness * 0.25),
 };
 

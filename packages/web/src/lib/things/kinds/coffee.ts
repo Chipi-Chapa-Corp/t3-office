@@ -3,11 +3,11 @@ import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { gripped } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
-import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
 
 const HEIGHT = 0.15;
 const RIM = 0.047;
-const SIPS = 6;
+export const SIPS = 6;
 const STILL = new THREE.Matrix4();
 const TIPPED: Vec = [-0.8, 0, 0];
 const LIP: Vec = [0, HEIGHT, -RIM * 0.8];
@@ -26,9 +26,11 @@ export const coffee: ThingSpec = {
   body: boxBody([0, HEIGHT / 2, 0], [RIM * 2, HEIGHT, RIM * 2], 0.25, 0.6),
   carry: { type: "held", at: [-0.2, 1.02, 0.34], turn: [0, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.18, -0.25, 0.44], turn: [0, 0, 0] } },
   use: {
-    type: "eat",
+    type: "consume",
     start: "Sip",
-    bites: SIPS,
+    portions: SIPS,
+    isMeal: true,
+    leftover: THROW_AWAY,
     seconds: 1.3,
     hold: { ...gripped([0, 1.54, 0.19], TIPPED, LIP), hands: [palm, null], gaze: -0.14, view: gripped([0, -0.12, 0.17], TIPPED, LIP) },
   },
