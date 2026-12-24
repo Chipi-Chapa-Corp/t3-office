@@ -1,9 +1,10 @@
-import { type FurnitureKind, type OfficeLayout, type PlacedFurniture, type Rect, WORLD_SCALE } from "@t3-office/protocol";
+import { type FurnitureKind, getVakhterBoothRect, type OfficeLayout, type PlacedFurniture, type Rect, WORLD_SCALE } from "@t3-office/protocol";
 import { FLOOR_ORDER } from "../render/drawOrder.ts";
 import { type Disc, type Glow, inQuad, overlaps, type Placement, type Quad, type SurfaceKind } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type PackedSurface, SurfaceBuilder } from "./surfaceBuilder.ts";
 import { THEME } from "./theme.ts";
+import { FINE } from "./vakhterPlan.ts";
 
 export interface OutsideWall {
   readonly x: number;
@@ -88,6 +89,7 @@ export interface RoomPlan {
 
 export class OfficePlan {
   readonly hall: Quad;
+  readonly booth: Quad;
   readonly rooms: readonly RoomPlan[];
   readonly desks: readonly { readonly quad: Quad; readonly isMain: boolean }[];
   readonly patio: Quad;
@@ -96,6 +98,7 @@ export class OfficePlan {
 
   constructor(layout: OfficeLayout) {
     this.hall = toQuad(layout.hallwayRect);
+    this.booth = toQuad(getVakhterBoothRect(layout.hallwayRect));
     this.patio = toQuad(layout.newRoomDoor.rect);
     const room = (rect: Rect, doorRect: Rect, isJanitor: boolean, isAwake: boolean): RoomPlan => {
       const quad = toQuad(rect);
@@ -281,6 +284,9 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
     taken.push({ x: spot.x, z: spot.z, r: MIRROR.room });
     put("mirror", spot.x, 0.012, spot.z, spot.rotY);
   }
+
+  const { booth } = plan;
+  for (const [asset, scale] of [["vakhter_booth", 1 / FINE], ["vakhter_desk", 1]] as const) put(asset, (booth.x0 + booth.x1) / 2, 0, (booth.z0 + booth.z1) / 2, 0, scale);
 
   const areas = [{ quad: plan.hall, isHall: true, isNorth: false }, ...plan.rooms.map(({ quad, isNorth }) => ({ quad, isHall: false, isNorth }))];
   for (const { quad: area, isHall, isNorth } of areas) {

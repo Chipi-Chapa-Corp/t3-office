@@ -1,9 +1,12 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { BRASS, CREAM, IRON, SIDES, TAU, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { plainDesk } from "../furniture.ts";
 import { organPipes, pillar } from "../giants.ts";
+import { sitting } from "../habit.ts";
+import { HABITS } from "../seat.ts";
 import { airy, stating } from "../solids.ts";
-import { hooded, typewriter, writingDesk } from "../typist.ts";
+import { mop, typewriter } from "../typist.ts";
 import { ROOM, RUN, STAIR } from "./sizes.ts";
 
 const STONES = [0x6b655d, 0x746d63, 0x625c55, 0x7b7469, 0x6e675c] as const;
@@ -199,10 +202,7 @@ const CARVED = {
   },
   mop: () => {
     const a = new Carver(9218, 0.25);
-    a.lathe([[0.11, 0], [0.145, 0.26]], [0, 0, 0], 0x5d7480, 14, { smooth: 60, isOpen: true });
-    a.cylinder(0.128, 0.01, [0, 0, 0.19], 0x39454a, 0, 14);
-    a.tube([[0.02, 0.02, 0.12], [0.09, 0.17, 1.42]], 0.014, PINE, 6);
-    for (let i = 0; i < 9; i += 1) a.tube([[0.02, 0.02, 0.26], [0.02 + Math.cos(i) * 0.06, 0.02 + Math.sin(i) * 0.06, 0.13]], 0.016, 0xcfc6ae, 4);
+    mop(a);
     return a;
   },
   sign: () => {
@@ -248,12 +248,12 @@ const CARVED = {
   },
   typist: () => {
     const a = new Carver(9226, 0.25);
-    hooded(a);
+    sitting(a, HABITS[0]!, false);
     return a;
   },
   desk: () => {
     const a = new Carver(9229, 0.25);
-    writingDesk(a);
+    plainDesk(a, false);
     return a;
   },
   organ: () => {
@@ -265,6 +265,12 @@ const CARVED = {
   pillar: () => {
     const a = new Carver(9228, 0.8);
     pillar(a);
+    return a;
+  },
+  read_it_back: () => {
+    const a = new Carver(9230, 0.1);
+    a.box([1.1, 0.02, 0.16], [0, 0, 0], BRASS, 0.006);
+    a.write("READ IT BACK", 0.075, [0, -0.013, 0], INK, [0, 0, 0], 0.006);
     return a;
   },
 } satisfies Recipes;

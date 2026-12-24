@@ -1,6 +1,7 @@
 import { type Game, MoonCat, MoonStep, TOWN_SEAT } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import { type Perch, type Perched, perchOn } from "../world/perches.ts";
@@ -82,8 +83,8 @@ class Machine {
     this.#sounds.hush(sounds);
   }
 
-  pose(skeleton: Skeleton, seconds: number): void {
-    poseAt(this.name, skeleton, this.#game, this.#leaptAt, seconds);
+  pose(skeleton: Skeleton, bearer: BearerBody, seconds: number): void {
+    poseAt(this.name, skeleton, bearer, this.#game, this.#leaptAt, seconds);
   }
 
   dispose(): void {
@@ -118,8 +119,8 @@ export class Machines implements Fixture {
     }
   }
 
-  pose(seat: string, skeleton: Skeleton): void {
-    this.#list.find(({ id }) => id === seat)?.pose(skeleton, this.#seconds);
+  pose(seat: string, skeleton: Skeleton, bearer: BearerBody): void {
+    this.#list.find(({ id }) => id === seat)?.pose(skeleton, bearer, this.#seconds);
   }
 
   dispose(): void {
