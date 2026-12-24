@@ -552,7 +552,7 @@ export class ThingStage {
     this.#moved?.dispose();
     this.root.clear();
     this.root.add(this.goods.root);
-    this.#moved = placements.length > 0 ? new KitBatch(kit, placements, "street") : null;
+    this.#moved = placements.length > 0 ? new KitBatch(kit, placements, "sheltered") : null;
     if (this.#moved) this.root.add(this.#moved.root);
     this.root.updateMatrixWorld(true);
   }

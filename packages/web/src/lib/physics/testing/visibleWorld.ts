@@ -92,11 +92,11 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
   const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
-  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy));
+  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy), "outdoors");
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), ...exterior.ground].map(laySurface);
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
-  const cellar = wrapTown([raiseCellar(plan.cellar)]);
+  const cellar = wrapTown([raiseCellar(plan.cellar)], "indoors");
   cellar.name = "cellar";
   const houses = new HouseStage(exterior.houses, plan.buildings);
   for (const { rooms: [ground] } of exterior.houses.list) houses.approach(ground!, null);

@@ -23,7 +23,7 @@ export class Town {
     if (this.#ordered !== buildings) this.#order(buildings);
     if (!this.#delivered || !kit) return false;
     this.#raze();
-    this.#walls = wrapTown(this.#delivered);
+    this.#walls = wrapTown(this.#delivered, "outdoors");
     this.#props = new KitBatch(kit, this.#delivered.flatMap(({ outdoors }) => outdoors), "street");
     this.root.add(this.#walls, this.#props.root);
     this.root.updateMatrixWorld(true);

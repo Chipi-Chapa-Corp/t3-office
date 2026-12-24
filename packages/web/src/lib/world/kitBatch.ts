@@ -9,7 +9,7 @@ import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
-import { WETNESS_GLSL, soakBy } from "./wetness.ts";
+import { DRY, WETNESS_GLSL, soakBy } from "./wetness.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
@@ -202,7 +202,7 @@ diffuseColor.rgb = kitTone;
 `;
 
 export const UNCUT = -1;
-export type KitSetting = "office" | "street" | "shop";
+export type KitSetting = "office" | "street" | "shop" | "sheltered";
 
 function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
@@ -210,6 +210,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
     uIsPeekable: { value: setting !== "office" },
     uPaleness: { value: setting === "office" ? 0.42 : 0 },
     uLamplight: { value: setting === "shop" ? 1 : 0 },
+    uWet: setting === "street" ? kitUniforms.uWet : DRY,
   };
   material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
@@ -223,12 +224,12 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <common>", `${LEAF_LIGHT}#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
-      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;${soakBy("step(0.0, dot(normal, vViewPosition)) * (1.0 - uLamplight) * (1.0 - leafLit)", "vFoot.xz")}`);
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;${soakBy("step(0.0, dot(normal, vViewPosition)) * (1.0 - leafLit)", "vFoot.xz")}`);
   };
   return material;
 }
 
-export const kitMaterials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
+export const kitMaterials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop"), sheltered: createKitMaterial("sheltered") };
 const casterDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 casterDepth.defines = { KIT_CASTER: 1 };
 casterDepth.customProgramCacheKey = () => "world-kit-caster";

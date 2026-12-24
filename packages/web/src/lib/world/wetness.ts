@@ -1,3 +1,5 @@
+export const DRY = { value: 0 } as const;
+
 export const WETNESS_GLSL = `
 uniform float uWet;
 const float SOAKED_TONE = 0.5;
