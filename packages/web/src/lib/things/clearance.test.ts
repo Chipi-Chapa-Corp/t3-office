@@ -50,7 +50,7 @@ function limitOf(name: string): number {
 function worstOf(kind: string, spec: ThingSpec): Map<string, number> {
   const worst = new Map<string, number>();
   const note = (name: string, depth: number) => worst.set(name, Math.max(depth, worst.get(name) ?? 0));
-  for (const [dress, look] of Object.entries(LOOKS)) for (const isUsed of isEverUsed(spec) ? [false, true] : [false]) for (const act of isUsed && spec.use.type === "ride" ? [...ACTS, TURNING] : ACTS) {
+  for (const [dress, look] of Object.entries(LOOKS)) for (const isUsed of isEverUsed(spec) ? [false, true] : [false]) for (const act of isUsed && spec.use.type === "ride" && handsOn(spec, isUsed)[0] ? [...ACTS, TURNING] : ACTS) {
     const actor = new Actor(look);
     const doll = new Doll(look, actor.skeleton);
     const id = actor.hold(kind, isUsed, isUsed ? 1 : 0);
