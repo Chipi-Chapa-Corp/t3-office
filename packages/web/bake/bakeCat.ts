@@ -6,7 +6,7 @@ import { FABRICS, type PackedFigure } from "../src/lib/people/form.ts";
 
 const NEAR_TRIANGLES = 9_900;
 const FAR_TRIANGLES = 1_400;
-const WEIGHTS = [1, 1, 1, 1, 1, 1];
+const WEIGHTS = [0.6, 0.6, 0.6, 1.8, 1.8, 1.8];
 
 const EYE_FABRICS = [FABRICS.indexOf("gloss"), FABRICS.indexOf("glow")];
 const WHOLE_BONES = [CAT_BONES.indexOf("lids"), CAT_BONES.indexOf("bun")];

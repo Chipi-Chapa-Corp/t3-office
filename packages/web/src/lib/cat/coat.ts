@@ -47,7 +47,7 @@ function within([x, y, z]: Vec, patches: readonly Patch[]): number {
 
 export function calico(point: Vec, normal: Vec): number {
   const [x, y, z] = point;
-  const ragged = 0.14 * noise(x * 42, y * 42, z * 26 + 5) + 0.13 * noise(x * 70, y * 70, z * 34) + 0.07 * noise(x * 190, y * 190, z * 80);
+  const ragged = 0.3 * noise(x * 42, y * 42, z * 26 + 5) + 0.13 * noise(x * 70, y * 70, z * 34) + 0.07 * noise(x * 190, y * 190, z * 80);
   const isTail = z < TAIL_STARTS;
   const ginger = isTail ? 1 : smooth(-0.05, 0.05, within(point, GINGER_PATCHES) + ragged);
   const charcoal = isTail ? smooth(-0.42, -0.45, z + ragged * 0.09) : smooth(-0.05, 0.05, within(point, CHARCOAL_PATCHES) + ragged);
