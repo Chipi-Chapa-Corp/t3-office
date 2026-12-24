@@ -5,6 +5,7 @@ import {
   planJanitorRoom,
   CHAIR_ROLL_BACK,
   planWorkstation,
+  type DeskSeating,
   type JanitorRoom,
   type OfficeLayout,
   type OfficeRoom,
@@ -24,7 +25,7 @@ import {
   getModelPrototypeParts,
   getPbrTextureSet,
 } from "./modelLoader.ts";
-import { type DeskSeating, type DeskWorker, createDeskWorker } from "./deskWorker3d.ts";
+import { type DeskWorker, createDeskWorker } from "./deskWorker3d.ts";
 import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from "./flapBoards3d.ts";
 import { markPassable } from "./physics/passable.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
