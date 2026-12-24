@@ -3,7 +3,8 @@ import { type Beat, Decks, ON_THE_DECKS } from "./decks.ts";
 import { Digging, IN_THE_BINS } from "./digging.ts";
 import { Drum, ON_THE_DRUM } from "./drum.ts";
 import { CARRIED, Hands } from "./hands.ts";
-import { DANCER, furnishRecords, KEEPER } from "./layout.ts";
+import { DANCER, furnishRecords, KEEPER, REGISTER } from "./layout.ts";
+import { ringTill } from "./noises.ts";
 import { ListeningShells } from "./shells.ts";
 import { PIT } from "./sizes.ts";
 
@@ -46,6 +47,7 @@ export default {
         hands.step(moment);
         digging.step(moment);
         drum.step(moment);
+        room.offer({ at: REGISTER, verb: "Ring the till", press: () => room.play(ringTill, REGISTER) });
         const beat = decks.step(moment, shells.step(moment));
         if (beat) moveToTheBeat(room, beat, moment.guests);
       },

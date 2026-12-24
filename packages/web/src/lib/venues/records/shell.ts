@@ -74,10 +74,10 @@ export const SHELL = {
   },
   neon: () => {
     const a = new Carver(1306, 0);
-    a.write("SLOW", 0.44, [-1.65, -0.05, 0], 0xff7a5c, [0, 0, 0], 0.021, LIT);
-    a.write("NEEDLE", 0.44, [0.4, -0.05, 0], 0xffc27a, [0, 0, 0], 0.021, LIT);
+    a.write("SLOW", 0.44, [-1.65, -0.05, 0], 0xff7a5c, [0, 0, 0], 0.03, LIT);
+    a.write("NEEDLE", 0.44, [0.4, -0.05, 0], 0xffc27a, [0, 0, 0], 0.03, LIT);
     a.at([2, -0.05, 0], [UP, 0, 0], () => {
-      for (const radius of [0.27, 0.19, 0.08]) a.ring(radius, 0.016, [0, 0, 0], 0x7fe0e0, 28, 5);
+      for (const radius of [0.27, 0.19, 0.08]) a.ring(radius, 0.02, [0, 0, 0], 0x7fe0e0, 28, 5);
       a.ball(0.03, [0, 0, 0], 0xff7a5c, 1, { glow: true });
     });
     a.tube([[2.42, -0.07, 0.27], [2.36, -0.07, 0.12], [2.16, -0.07, 0.04]], 0.014, 0xfff3d6, 5, LIT);

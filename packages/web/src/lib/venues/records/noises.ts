@@ -27,4 +27,5 @@ export const pluckTooth = (tooth: number): Ring => sound(PLUCKED.map(([times, lo
 export const flickSleeve: Ring = sound([[210, 0.32, 0.045, 2.6], [940, 0.1, 0.02, 1.8], [2900, 0.05, 0.012]]);
 export const dropNeedle: Ring = sound([[92, 0.5, 0.09, 1.6], [1700, 0.07, 0.018], [3400, 0.05, 0.03, 0.7]]);
 export const stampRecord: Ring = sound([[68, 0.8, 0.22, 2.2], [310, 0.25, 0.08, 1.5], [1240, 0.12, 0.05]]);
+export const ringTill: Ring = sound([[150, 0.4, 0.05, 1.8], [2093, 0.3, 0.7], [3136, 0.16, 0.5], [4186, 0.06, 0.3]]);
 export const setPin: Ring = sound([[1650, 0.2, 0.03, 1.3], [420, 0.18, 0.03]]);

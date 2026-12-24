@@ -47,8 +47,10 @@ export const PIT_MODELS = {
   },
   cushion: () => {
     const a = new Carver(1312, 0);
-    a.box([0.4, 0.15, 0.4], [0, 0, 0], 0xffffff, 0.07, { smooth: 80, paint: true });
-    a.ball(0.016, [0, -0.078, 0], 0xefe2c8, 1);
+    a.good("cushion", () => {
+      a.box([0.4, 0.15, 0.4], [0, 0, 0], 0xffffff, 0.07, { smooth: 80, paint: true });
+      a.ball(0.016, [0, -0.078, 0], 0xefe2c8, 1);
+    });
     return a;
   },
   console: () => {
@@ -61,6 +63,8 @@ export const PIT_MODELS = {
     for (const [x, , z] of DECKS) {
       a.box([0.52, 0.44, 0.055], [x, -z, h + 0.055], 0x2a2d35, 0.014);
       a.cylinder(0.168, 0.014, [x - 0.03, -z, h + 0.082], STEEL, 0.004, 28);
+      a.cylinder(0.156, 0.003, [x - 0.03, -z, h + 0.096], 0x2f7a78, 0, 28);
+      a.ring(0.11, 0.004, [x - 0.03, -z, h + 0.098], RUG, 28, 3);
       a.cylinder(0.026, 0.05, [x + 0.2, -z + 0.14, h + 0.08], STEEL, 0.004, 12);
       a.box([0.03, 0.012, 0.09], [x + 0.21, -z - 0.13, h + 0.09], BRASS, 0.003, { turn: [UP, 0, 0] });
     }

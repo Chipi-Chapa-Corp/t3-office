@@ -32,11 +32,13 @@ export const FITTINGS = {
   },
   gold: () => {
     const a = new Carver(1338, 0);
-    a.box([0.5, 0.03, 0.62], [0, -0.015, 0], WALNUT, 0.012);
-    a.box([0.43, 0.012, 0.55], [0, -0.028, 0], 0x23262f);
-    a.cylinder(0.165, 0.012, [0, -0.034, 0.07], 0xffffff, 0.003, 32, { turn: [UP, 0, 0], paint: true });
-    a.cylinder(0.055, 0.004, [0, -0.047, 0.07], CREAM, 0, 18, { turn: [UP, 0, 0] });
-    a.box([0.2, 0.006, 0.07], [0, -0.037, -0.19], BRASS);
+    a.good("picture", () => {
+      a.box([0.5, 0.03, 0.62], [0, -0.015, 0], WALNUT, 0.012);
+      a.box([0.43, 0.012, 0.55], [0, -0.028, 0], 0x23262f);
+      a.cylinder(0.165, 0.012, [0, -0.034, 0.07], 0xffffff, 0.003, 32, { turn: [UP, 0, 0], paint: true });
+      a.cylinder(0.055, 0.004, [0, -0.047, 0.07], CREAM, 0, 18, { turn: [UP, 0, 0] });
+      a.box([0.2, 0.006, 0.07], [0, -0.037, -0.19], BRASS);
+    });
     return a;
   },
   rail: () => {
@@ -82,11 +84,13 @@ export const FITTINGS = {
   },
   headphones: () => {
     const a = new Carver(1326, 0);
-    a.tube(Array.from({ length: 11 }, (_, i): Vec => [Math.cos((i / 10) * Math.PI) * 0.085, 0, Math.sin((i / 10) * Math.PI) * 0.095]), 0.009, IRON, 6, { smooth: 60 });
-    for (const side of SIDES) {
-      a.cylinder(0.042, 0.034, [side * 0.085 - 0.017, 0, -0.012], 0xffffff, 0.008, 16, { turn: [0, UP, 0], paint: true });
-      a.cylinder(0.036, 0.02, [side * 0.062 - 0.01, 0, -0.012], IRON, 0.008, 14, { turn: [0, UP, 0] });
-    }
+    a.good("headphones", () => {
+      a.tube(Array.from({ length: 11 }, (_, i): Vec => [Math.cos((i / 10) * Math.PI) * 0.085, 0, Math.sin((i / 10) * Math.PI) * 0.095]), 0.009, IRON, 6, { smooth: 60 });
+      for (const side of SIDES) {
+        a.cylinder(0.042, 0.034, [side * 0.085 - 0.017, 0, -0.012], 0xffffff, 0.008, 16, { turn: [0, UP, 0], paint: true });
+        a.cylinder(0.036, 0.02, [side * 0.062 - 0.01, 0, -0.012], IRON, 0.008, 14, { turn: [0, UP, 0] });
+      }
+    });
     return a;
   },
   till: () => {
@@ -103,8 +107,10 @@ export const FITTINGS = {
       a.tube([[0.22, 0, 0.16], [0.3, 0, 0.2], [0.3, -0.06, 0.34]], 0.012, IRON, 6);
       a.ball(0.024, [0.3, -0.07, 0.36], 0xe2603d, 1);
     });
-    a.cylinder(0.05, 0.11, [-0.1, -0.12, 0.957], 0x2f7a78, 0.006, 14);
-    for (let i = 0; i < 4; i += 1) a.tube([[-0.1 + Math.cos(i * 2) * 0.02, -0.12 + Math.sin(i * 2) * 0.02, 1.0], [-0.1 + Math.cos(i * 2) * 0.05, -0.12 + Math.sin(i * 2) * 0.05, 1.15]], 0.006, any(a, SPINES), 5);
+    a.good("pencil_cup", () => {
+      a.cylinder(0.05, 0.11, [-0.1, -0.12, 0.957], 0x2f7a78, 0.006, 14);
+      for (let i = 0; i < 4; i += 1) a.tube([[-0.1 + Math.cos(i * 2) * 0.02, -0.12 + Math.sin(i * 2) * 0.02, 1.0], [-0.1 + Math.cos(i * 2) * 0.05, -0.12 + Math.sin(i * 2) * 0.05, 1.15]], 0.006, any(a, SPINES), 5);
+    });
     return a;
   },
   drum: () => {
@@ -120,7 +126,7 @@ export const FITTINGS = {
     a.cylinder(0.2, 0.05, [-0.42, 0, 0.39], IRON, 0.01, 22);
     a.cylinder(0.155, 0.012, [-0.42, 0, 0.44], 0x17181d, 0.002, 28);
     a.tube([[-0.05, 0.14, 0.4], [-0.05, 0.12, 0.62], [-0.4, 0.02, 0.6], [-0.4, 0.02, 0.47]], 0.014, BRASS, 7);
-    for (let i = 0; i < 8; i += 1) a.box([0.33, 0.33, 0.007], [0.45, 0.01, 0.4 + i * 0.008], i % 2 ? CREAM : 0xd8c6a4, 0, { turn: [0, 0, (a.random() - 0.5) * 0.1] });
+    for (let i = 0; i < 8; i += 1) a.good("record", () => a.box([0.33, 0.33, 0.007], [0.45, 0.01, 0.4 + i * 0.008], i % 2 ? CREAM : 0xd8c6a4, 0, { turn: [0, 0, (a.random() - 0.5) * 0.1] }));
     return a;
   },
   barrel: () => {
@@ -173,16 +179,20 @@ export const FITTINGS = {
   },
   bag: () => {
     const a = new Carver(1331, 0);
-    a.box([0.4, 0.08, 0.4], [0, 0, 0.2], 0xffffff, 0.02, PAINTED);
-    a.cylinder(0.1, 0.004, [0, -0.041, 0.2], 0x17181d, 0, 20, { turn: [UP, 0, 0] });
-    a.cylinder(0.035, 0.004, [0, -0.045, 0.2], 0xffc27a, 0, 14, { turn: [UP, 0, 0] });
-    for (const y of [-0.03, 0.03]) a.tube([[-0.11, y, 0.38], [-0.08, y, 0.6], [0.08, y, 0.6], [0.11, y, 0.38]], 0.009, CREAM, 5);
+    a.good("tote", () => {
+      a.box([0.4, 0.08, 0.4], [0, 0, 0.2], 0xffffff, 0.02, PAINTED);
+      a.cylinder(0.1, 0.004, [0, -0.041, 0.2], 0x17181d, 0, 20, { turn: [UP, 0, 0] });
+      a.cylinder(0.035, 0.004, [0, -0.045, 0.2], 0xffc27a, 0, 14, { turn: [UP, 0, 0] });
+      for (const y of [-0.03, 0.03]) a.tube([[-0.11, y, 0.38], [-0.08, y, 0.6], [0.08, y, 0.6], [0.11, y, 0.38]], 0.009, CREAM, 5);
+    });
     return a;
   },
   brush: () => {
     const a = new Carver(1332, 0);
-    a.box([0.13, 0.045, 0.026], [0, 0, 0.026], WALNUT, 0.01);
-    a.box([0.125, 0.04, 0.014], [0, 0, 0.007], IRON);
+    a.good("brush", () => {
+      a.box([0.13, 0.045, 0.026], [0, 0, 0.026], WALNUT, 0.01);
+      a.box([0.125, 0.04, 0.014], [0, 0, 0.007], IRON);
+    });
     return a;
   },
   poster_bin: () => {
@@ -191,7 +201,7 @@ export const FITTINGS = {
     for (let i = 0; i < 6; i += 1) {
       const turn = i * 2.4;
       const at: Vec = [Math.cos(turn) * 0.045 * Math.sqrt(i), Math.sin(turn) * 0.045 * Math.sqrt(i), 0.05];
-      a.cylinder(0.026, 0.66 + a.random() * 0.12, at, any(a, [CREAM, 0xe2603d, 0x2f7a78, 0xf0a63c]), 0.003, 10, { turn: [Math.sin(turn) * -0.12, Math.cos(turn) * 0.12, 0] });
+      a.good("poster", () => a.cylinder(0.026, 0.66 + a.random() * 0.12, at, any(a, [CREAM, 0xe2603d, 0x2f7a78, 0xf0a63c]), 0.003, 10, { turn: [Math.sin(turn) * -0.12, Math.cos(turn) * 0.12, 0] }));
     }
     return a;
   },

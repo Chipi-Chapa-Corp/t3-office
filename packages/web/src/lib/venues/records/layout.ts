@@ -55,6 +55,8 @@ export const STOOL: Vec = [-2.5, 0, -1.72];
 export const SHELLS = [-5.7, -7.6, -9.5].map((out, i) => ({ at: [RIGHT - 0.02, 0, out] as Vec, tint: [RED, HONEY, TEAL][i]! }));
 export const MADE_HERE = Array.from({ length: 4 }, (_, i): Vec => [LEFT + 0.05, 1.3, -0.62 - i * RAIL.pitch]);
 export const DANCER: Vec = [3.2, TABLE.till, -3.15];
+const TILL: Vec = [3.15, 0, -2.45];
+export const REGISTER: Vec = [TILL[0], 1.2, TILL[2] + 0.55];
 export const KEEPER = { at: [4.25, 0, -2.45] as Vec, turn: -UP } as const;
 
 export const ON_THE_WALL = RAIL_HEIGHTS.flatMap((up, row) =>
@@ -97,7 +99,7 @@ export function furnishRecords(): Omit<Furnishing, "moving"> {
       ...[1, 4, 7].flatMap((album, i) => hangFrame(ALBUMS[album]!, [RIGHT - 0.03, 2.75, -5.65 - i * 1.9])),
       ...SIDES.map((side): Piece => ({ asset: "horn", at: [PIT.x + side * 3.15, 0, BACK + 1], turn: -side * 0.42, tint: RED })),
       ...SHELLS.flatMap(({ at, tint }): Piece[] => [{ asset: "shell", at, turn: -UP, tint }, { asset: "headphones", at: [RIGHT - 0.42, TABLE.shell, at[2] - 0.26], turn: -UP, tint, pitch: -1.2 }]),
-      { asset: "till", at: [3.15, 0, -2.45], turn: -UP },
+      { asset: "till", at: TILL, turn: -UP },
       { asset: "drum", at: DRUM.at, turn: DRUM.turn },
       { asset: "stool", at: STOOL, tint: RED },
       { asset: "made_here", at: [LEFT, 1.28, (MADE_HERE[0]![2] + MADE_HERE.at(-1)![2]) / 2], turn: UP },
