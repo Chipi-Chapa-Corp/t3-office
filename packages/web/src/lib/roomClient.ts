@@ -74,7 +74,7 @@ export class RoomClient {
     return false;
   }
 
-  sendAudioChunk(pcm16: Uint8Array): void {
+  sendAudioChunk(pcm16: Uint8Array<ArrayBuffer>): void {
     if (this.#ws && this.#ws.readyState === WebSocket.OPEN) {
       this.#ws.send(pcm16);
     }

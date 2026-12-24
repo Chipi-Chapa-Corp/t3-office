@@ -85,7 +85,7 @@ function seededRandom(seed: number): () => number {
 function hideMultiDraw(): void {
   const { getExtension } = WebGL2RenderingContext.prototype;
   WebGL2RenderingContext.prototype.getExtension = function hiding(this: WebGL2RenderingContext, name: string) {
-    return name === "WEBGL_multi_draw" ? null : getExtension.call(this, name);
+    return name === "WEBGL_multi_draw" ? null : Reflect.apply(getExtension, this, [name]);
   } as typeof getExtension;
 }
 

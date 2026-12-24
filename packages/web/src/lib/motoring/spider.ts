@@ -78,8 +78,8 @@ function dress(body: Coachwork, a: Carver): void {
   body.band("tail", 0.34, 0.4, 0.05, 0.04, CHROME, 0.9);
   plate(body, a, "tail", 0.47, 0.03, 0.36);
   a.mirrored(() => roundLamp(a, body.isFar, "nose", body.face("nose", 0.27, 0.37, 0.075), 0.05, { color: 0xffe9a8 }, CHROME, 0.04));
-  body.bonnetSeam([[0.7, 0.8], [1.1, 0.74], [1.55, 0.6], [1.66, 0.3], [1.68, 0]]);
-  body.bonnetSeam([[-1, 0.72], [-1.45, 0.66], [-1.62, 0.4], [-1.65, 0]]);
+  body.bonnetSeam([[0.7, 0.8], [0.9, 0.78], [1.1, 0.74], [1.33, 0.68], [1.55, 0.6], [1.63, 0.46], [1.66, 0.3], [1.68, 0]]);
+  body.bonnetSeam([[-1, 0.72], [-1.16, 0.71], [-1.31, 0.69], [-1.45, 0.66], [-1.56, 0.56], [-1.62, 0.4], [-1.64, 0.2], [-1.65, 0]]);
   if (body.isFar) return;
   for (const share of [-0.16, -0.05, 0.05, 0.16]) a.box([0.05, 0.22, 0.014], spot(1.02, share * 1.3, body.deckAt(1.02, share) + 0.004), DARK.color, 0.005);
   body.strip(-1.35, 1.35, (ahead) => mix(follow(PLAN.sill, ahead), follow(PLAN.deck, ahead), 0.09), 0.014, CHROME);

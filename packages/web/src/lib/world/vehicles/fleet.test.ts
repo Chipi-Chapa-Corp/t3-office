@@ -29,7 +29,7 @@ function statesOf(fleet: Fleet): Map<string, number> {
 it.each([[TRAM, TRAM_COACHES[0]!.crew], ["car_wagon", `car_wagon${DRIVER}`]])("takes glass, crew and wheels along when %s gives way to the view, and leaves its shade on the road", (asset, crew) => {
   const ride: Ride = { asset, crew, isAway: false, x: 0, y: 0, z: 4, yaw: Math.PI / 2, pitch: 0, roll: 0, lights: 0, tint: 0xffffff, steer: 0, travelled: 0, doors: 0 };
   const fleet = new Fleet(kit, [ride], []);
-  new Cutaway().update(EYE, new THREE.Vector3(), false, null, "onFoot", 1);
+  new Cutaway().update(EYE, new THREE.Vector3(), false, null, [], "onFoot", 1);
   fleet.draw([ride], EYE, 1);
   const states = statesOf(fleet);
   expect(states.get(GROUND)).toBe(0);
