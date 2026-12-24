@@ -19,6 +19,7 @@ import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
+import { wakeHouseholds } from "./households.ts";
 import type { Kit } from "./kitMesh.ts";
 import { Cutaway } from "./cutaway.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
@@ -167,6 +168,7 @@ export class WorldStage {
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), frame.isPeering, dt);
     windUniforms.uWindTime.value = frame.clockSec % 3600;
+    wakeHouseholds(1 - frame.day, frame.hour, windUniforms.uWindTime.value);
   }
 
   dispose(): void {

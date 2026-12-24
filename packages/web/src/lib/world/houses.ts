@@ -1,4 +1,4 @@
-import type { Glazing } from "./facadeShader.ts";
+import type { Glazing } from "./windows.ts";
 import { raiseBack } from "./houses/backs.ts";
 import { dressBoulevard } from "./houses/boulevard.ts";
 import { CANAL_LEAN, dressCanal } from "./houses/canal.ts";
