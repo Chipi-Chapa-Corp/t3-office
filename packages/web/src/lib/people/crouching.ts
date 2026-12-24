@@ -19,5 +19,5 @@ export function stepTowards(position: THREE.Vector3, spot: THREE.Vector3, share:
 
 export function crouchTo(body: BearerBody, spot: THREE.Vector3, share: number): void {
   const low = lowOf(spot);
-  settleHips(body, { drop: DROP * low * share, twist: 0, lean: mix(LEAN.least, LEAN.most, low) * share, tucked: 0 });
+  settleHips(body, { drop: DROP * low * share, twist: 0, lean: mix(LEAN.least, LEAN.most, low) * share, tucked: 0, lifts: [0, 0] });
 }
