@@ -15,6 +15,7 @@ import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, type Placement, SHRUBS, toLocalSpot } from "./plan.ts";
 import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
+import { venueOf } from "../venues/index.ts";
 
 const PLANTED: ReadonlySet<string> = new Set(["bush_a", "hydrangea"]);
 const HANGS_FROM_A_BALLOON = "balloon_basket";
@@ -48,7 +49,7 @@ describe("the neighbourhood is built the way it looks", () => {
         expect(out).toBeGreaterThan(shop.back);
         expect(out).toBeLessThan(0);
       }
-      stock.set(shop.trade, new Set([...(stock.get(shop.trade) ?? []), ...goods.map(({ asset }) => asset)]));
+      if (!venueOf(shop.trade)) stock.set(shop.trade, new Set([...(stock.get(shop.trade) ?? []), ...goods.map(({ asset }) => asset)]));
     }
     const wares = [...stock.values()].map((assets) => [...assets].sort().join());
     expect(stock.size).toBeGreaterThan(12);

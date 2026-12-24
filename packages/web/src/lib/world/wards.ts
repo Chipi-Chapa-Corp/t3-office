@@ -41,7 +41,8 @@ export class Wards {
 
   seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
     const room = this.shops.roomAt(x, z);
-    for (const { seats } of this.all) {
+    const venue = room && this.shops.livingIn(room);
+    for (const { seats } of venue ? [venue] : this.all) {
       const seat = seats.nearest(x, z, angle, ({ id, x: seatX, z: seatZ }) => !isTaken(id) && this.shops.roomAt(seatX, seatZ) === room);
       if (seat) return seat;
     }

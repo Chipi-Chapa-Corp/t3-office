@@ -1,4 +1,4 @@
-import { type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, distanceToCollider, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import { ColliderField } from "../colliderField.ts";
 import { type Goal, goalsOn } from "../things/goals.ts";
 import { Nets } from "../things/nets.ts";
@@ -7,6 +7,7 @@ import type { ThingHome } from "../things/thing.ts";
 import { canopiesOf } from "../weather/canopies.ts";
 import type { Canopy } from "../weather/rainfall.ts";
 import type { Building, Disc, Placement } from "./plan.ts";
+import { SEAT_POSES } from "./seatPoses.ts";
 import { TownSeats } from "./seats.ts";
 import type { Shops } from "./shops.ts";
 import { openColliders, type OutdoorSolids } from "./solids.ts";
@@ -56,7 +57,7 @@ export class Ward {
     this.outdoorThings = [...things, ...stockOn(placements, shops.place)];
     this.things = [...this.outdoorThings, ...shops.wares];
     this.goals = goalsOn(placements, pond);
-    this.seats = new TownSeats([...placements, ...shops.fittings.flat().map(({ placement }) => placement)], shops.place);
+    this.seats = new TownSeats([...placements, ...shops.fittings.flat().map(({ placement }) => placement)], SEAT_POSES, TOWN_SEAT + shops.place);
     this.sways = new Sways(placements);
     this.nets = new Nets(placements);
     this.canopies = canopiesOf(placements);

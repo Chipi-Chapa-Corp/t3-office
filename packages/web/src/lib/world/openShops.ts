@@ -1,19 +1,20 @@
+import type { Collider } from "@t3-office/protocol";
 import type { ArcadeStore } from "../arcade/arcadeStore.ts";
 import type { DoorActorProximity } from "../doorSwing.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { LivingVenue, VenueFrame } from "../venues/livingVenue.ts";
 import type { Quad, Stance } from "./plan.ts";
 import type { Shop } from "./shopPlan.ts";
 import type { RoomLamp } from "./shopRooms.ts";
 import type { Shops, Spot } from "./shops.ts";
+import type { TownSeat } from "./seats.ts";
 
 export class OpenShops {
   readonly list: readonly Shop[];
-  readonly posts: readonly Stance[];
 
   constructor(readonly all: readonly Shops[]) {
     this.list = all.flatMap(({ list }) => list);
-    this.posts = all.flatMap(({ posts }) => posts);
   }
 
   roomAt(x: number, z: number): Shop | null {
@@ -30,6 +31,26 @@ export class OpenShops {
       if (cover) return cover;
     }
     return null;
+  }
+
+  postIn(shop: Shop): Stance | null {
+    return this.all.find(({ list }) => list.includes(shop))!.postIn(shop);
+  }
+
+  livingIn(shop: Shop): LivingVenue | null {
+    return this.all.map(({ venues }) => venues.livingIn(shop)).find((venue) => venue !== null) ?? null;
+  }
+
+  venueSeatOf(id: string): TownSeat | null {
+    return this.all.map(({ venues }) => venues.seatOf(id)).find((seat) => seat !== null) ?? null;
+  }
+
+  collidersNear(x: number, z: number): readonly Collider[] {
+    return this.all.flatMap(({ venues }) => venues.collidersNear(x, z));
+  }
+
+  stepVenues(frame: VenueFrame): void {
+    for (const { venues } of this.all) venues.step(frame);
   }
 
   lampsNear(x: number, z: number): RoomLamp[] {

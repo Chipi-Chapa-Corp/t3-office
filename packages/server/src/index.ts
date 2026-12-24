@@ -73,6 +73,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
+import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1673,6 +1674,7 @@ export async function startOfficeServer(
     broadcast,
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
+  const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -3172,6 +3174,7 @@ export async function startOfficeServer(
         things: thingDesk.things.list(),
         runs: arcade.runs,
         champions: arcade.champions,
+        benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3205,6 +3208,12 @@ export async function startOfficeServer(
 
     if (msg.type === "start_run" || msg.type === "play_run") {
       arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (msg.type === "work_bench") {
+      const bench = benches.work(msg, avatarId);
+      if (bench) broadcast({ type: "bench_updated", bench });
       return;
     }
 
@@ -4676,6 +4685,7 @@ export async function startOfficeServer(
           });
         }
         lookBook.flush();
+        benches.save();
         janitor.stop();
         thingDesk.stop();
         clearInterval(standProbeTimer);

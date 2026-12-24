@@ -102,27 +102,41 @@ interface SizedRoomPlan {
   readonly isTop: boolean;
   readonly width: number;
   readonly height: number;
-  readonly cubiclesPerRow: number;
-  readonly cubicleRows: number;
+  readonly cubicleCells: readonly CubicleCell[];
 }
 
-function sizeRoom(thread: T3ThreadSummary, index: number, slot?: number): SizedRoomPlan {
-  const count = thread.subagents.length;
+interface CubicleCell {
+  readonly column: number;
+  readonly row: number;
+}
+
+function cubicleCell(seat: number): CubicleCell {
+  const columns = Math.floor((1 + Math.sqrt(1 + 4 * seat)) / 2);
+  const rows = columns - 1;
+  const step = seat - columns * rows;
+  return step < rows ? { column: columns, row: step } : { column: step - rows, row: rows };
+}
+
+function sizeRoom(
+  thread: T3ThreadSummary,
+  index: number,
+  slot?: number,
+  seats: readonly string[] = thread.subagents.map(({ id }) => id),
+): SizedRoomPlan {
   const isTop = (slot ?? index) % 2 === 0;
-  if (count === 0) {
+  if (thread.subagents.length === 0) {
     return {
       thread,
       index,
       isTop,
       width: MIN_ROOM_WIDTH,
       height: MIN_ROOM_HEIGHT,
-      cubiclesPerRow: 0,
-      cubicleRows: 0,
+      cubicleCells: [],
     };
   }
-  const cubiclesPerRow =
-    count <= 2 ? count : count <= 6 ? 3 : count <= 16 ? 4 : count <= 25 ? 5 : 6;
-  const cubicleRows = Math.ceil(count / cubiclesPerRow);
+  const cubicleCells = thread.subagents.map(({ id }) => cubicleCell(seats.indexOf(id)));
+  const cubiclesPerRow = Math.max(...cubicleCells.map(({ column }) => column)) + 1;
+  const cubicleRows = Math.max(...cubicleCells.map(({ row }) => row)) + 1;
   const neededWidth =
     ROOM_PAD_X * 2 + cubiclesPerRow * CUBICLE_WIDTH + (cubiclesPerRow - 1) * CUBICLE_GAP_X;
   const neededHeight =
@@ -134,8 +148,7 @@ function sizeRoom(thread: T3ThreadSummary, index: number, slot?: number): SizedR
     isTop,
     width: Math.max(MIN_ROOM_WIDTH, neededWidth),
     height: Math.max(MIN_ROOM_HEIGHT, neededHeight),
-    cubiclesPerRow,
-    cubicleRows,
+    cubicleCells,
   };
 }
 
@@ -154,10 +167,12 @@ export function buildOfficeLayout(
   unlockedThreadKeys?: ReadonlySet<string>,
   minHallwayWidth?: number,
   privateThreadKeys?: ReadonlySet<string>,
+  cubicleSeats?: ReadonlyMap<string, readonly string[]>,
 ): OfficeLayout {
-  const plans = threads.map((thread, index) =>
-    sizeRoom(thread, index, slotByThreadKey?.get(`${thread.hostId}:${thread.id}`)),
-  );
+  const plans = threads.map((thread, index) => {
+    const key = `${thread.hostId}:${thread.id}`;
+    return sizeRoom(thread, index, slotByThreadKey?.get(key), cubicleSeats?.get(key));
+  });
 
   let maxTopHeight = MIN_ROOM_HEIGHT;
   let maxBottomHeight = MIN_ROOM_HEIGHT;
@@ -179,7 +194,7 @@ export function buildOfficeLayout(
   const zones: OfficeZone[] = [];
 
   for (const plan of plans) {
-    const { thread, index, isTop, width: roomW, height: roomH, cubiclesPerRow } = plan;
+    const { thread, index, isTop, width: roomW, height: roomH, cubicleCells } = plan;
     const roomX = isTop ? topCursorX : bottomCursorX;
     if (isTop) {
       topCursorX += roomW + ROOM_GAP_X;
@@ -232,43 +247,34 @@ export function buildOfficeLayout(
     });
 
     const cubicleZoneIds: string[] = [];
-    if (thread.subagents.length > 0 && cubiclesPerRow > 0) {
-      const startY = isTop ? mainDeskY + mainDeskH + 54 : roomY + 52;
+    for (const [index, { column, row }] of cubicleCells.entries()) {
+      const sub = thread.subagents[index]!;
+      const cubX = roomX + ROOM_PAD_X + column * (CUBICLE_WIDTH + CUBICLE_GAP_X);
+      const rowOffset = row * (CUBICLE_HEIGHT + CUBICLE_GAP_Y);
+      const cubY = isTop ? roomY + roomH - 76 - CUBICLE_HEIGHT - rowOffset : roomY + 52 + rowOffset;
+      const cubZoneId = `cubicle:${thread.hostId}:${thread.id}:${sub.id}`;
+      cubicleZoneIds.push(cubZoneId);
 
-      for (let s = 0; s < thread.subagents.length; s += 1) {
-        const sub = thread.subagents[s]!;
-        const row = Math.floor(s / cubiclesPerRow);
-        const col = s % cubiclesPerRow;
-        const itemsInRow = Math.min(cubiclesPerRow, thread.subagents.length - row * cubiclesPerRow);
-        const rowTotalW = itemsInRow * CUBICLE_WIDTH + (itemsInRow - 1) * CUBICLE_GAP_X;
-        const rowStartX = roomX + Math.floor((roomW - rowTotalW) / 2);
-
-        const cubX = rowStartX + col * (CUBICLE_WIDTH + CUBICLE_GAP_X);
-        const cubY = startY + row * (CUBICLE_HEIGHT + CUBICLE_GAP_Y);
-        const cubZoneId = `cubicle:${thread.hostId}:${thread.id}:${sub.id}`;
-        cubicleZoneIds.push(cubZoneId);
-
-        zones.push({
-          id: cubZoneId,
-          kind: "cubicle",
-          rect: { x: cubX, y: cubY, w: CUBICLE_WIDTH, h: CUBICLE_HEIGHT },
-          roomId,
-          hostId: thread.hostId,
-          threadId: thread.id,
-          targetThreadId: sub.childThreadId ?? thread.id,
-          subagentId: sub.id,
-          label: sub.title,
-          subtitle: sub.role,
-          status: sub.status,
-          writable: sub.writable,
-          accentColor: accent,
-          provider: sub.provider ?? thread.provider ?? thread.model ?? null,
-          agentSeat: {
-            x: cubX + CUBICLE_WIDTH / 2,
-            y: isTop ? cubY + 32 : cubY + CUBICLE_HEIGHT - 32,
-          },
-        });
-      }
+      zones.push({
+        id: cubZoneId,
+        kind: "cubicle",
+        rect: { x: cubX, y: cubY, w: CUBICLE_WIDTH, h: CUBICLE_HEIGHT },
+        roomId,
+        hostId: thread.hostId,
+        threadId: thread.id,
+        targetThreadId: sub.childThreadId ?? thread.id,
+        subagentId: sub.id,
+        label: sub.title,
+        subtitle: sub.role,
+        status: sub.status,
+        writable: sub.writable,
+        accentColor: accent,
+        provider: sub.provider ?? thread.provider ?? thread.model ?? null,
+        agentSeat: {
+          x: cubX + CUBICLE_WIDTH / 2,
+          y: isTop ? cubY + 32 : cubY + CUBICLE_HEIGHT - 32,
+        },
+      });
     }
 
     rooms.push({

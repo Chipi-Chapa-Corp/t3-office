@@ -2,7 +2,7 @@ import { TOWN_SEAT } from "@t3-office/protocol";
 import type { ThingHint } from "../things/thingHands.ts";
 import { perchOn } from "./perches.ts";
 import type { Placement } from "./plan.ts";
-import { type Posture, SEAT_POSES } from "./seatPoses.ts";
+import { type Posture, SEAT_POSES, type SeatPose } from "./seatPoses.ts";
 import type { Spot } from "./townPlan.ts";
 
 const REACH = 1.35;
@@ -46,9 +46,9 @@ export class TownSeats {
   readonly #byId = new Map<string, TownSeat>();
   readonly #cells = new Map<string, TownSeat[]>();
 
-  constructor(placements: readonly Placement[], place = "") {
-    for (const { name, perch, spot: { x, y, z, rotY } } of perchOn(SEAT_POSES, placements, place)) {
-      const seat = { id: TOWN_SEAT + name, x, z, yaw: rotY, floor: y - perch.at[1], height: perch.at[1], posture: perch.posture, moved: FIXED, rose: 0 };
+  constructor(placements: readonly Placement[], poses: Readonly<Record<string, readonly SeatPose[]>> = SEAT_POSES, prefix = TOWN_SEAT) {
+    for (const { name, perch, spot: { x, y, z, rotY } } of perchOn(poses, placements)) {
+      const seat = { id: prefix + name, x, z, yaw: rotY, floor: y - perch.at[1], height: perch.at[1], posture: perch.posture, moved: FIXED, rose: 0 };
       this.#byId.set(seat.id, seat);
       const key = keyOf(cellOf(x), cellOf(z));
       const cell = this.#cells.get(key);

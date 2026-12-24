@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildOfficeNavGrid, type OfficeNavGrid, WORLD_SCALE } from "@t3-office/protocol";
+import { buildOfficeNavGrid, WORLD_SCALE } from "@t3-office/protocol";
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
@@ -9,6 +9,7 @@ import { ACCENTS } from "./accents.ts";
 import { SIGNS } from "./houseRow.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
+import { walkFrom } from "./testing/walkFrom.ts";
 import { LAMP } from "./townPlan.ts";
 import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot } from "./plan.ts";
 
@@ -48,23 +49,6 @@ function measureOverlap(a: readonly Spot[], b: readonly Spot[]): number {
       }),
     ),
   );
-}
-
-function walkFrom(grid: OfficeNavGrid, x: number, z: number): (x: number, z: number, reach: number) => boolean {
-  const cellAt = (value: number, from: number) => Math.floor((value / WORLD_SCALE - from) / grid.cellSize);
-  const reached = new Set<number>();
-  const queue = [cellAt(z, grid.minY) * grid.cols + cellAt(x, grid.minX)];
-  for (let cell = queue.pop(); cell !== undefined; cell = queue.pop()) {
-    if (reached.has(cell) || !grid.cells[cell]) continue;
-    reached.add(cell);
-    queue.push(cell - 1, cell + 1, cell - grid.cols, cell + grid.cols);
-  }
-  return (px, pz, reach) => {
-    const [col, row] = [cellAt(px, grid.minX), cellAt(pz, grid.minY)];
-    const span = Math.ceil(reach / WORLD_SCALE / grid.cellSize);
-    for (let i = -span; i <= span; i += 1) for (let j = -span; j <= span; j += 1) if (reached.has((row + i) * grid.cols + col + j)) return true;
-    return false;
-  };
 }
 
 describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as const)("the town around %s", (_name, rooms) => {
@@ -137,8 +121,8 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
   });
 
   it("lets a walker reach every seat and stall and step into every shop from the kerb of the office", () => {
-    const { plan, pickupRoad, colliders, shops } = place;
-    const canReach = walkFrom(buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: colliders, cellSize: 4, agentRadius: PLAYER_COLLISION_RADIUS }), pickupRoad.kerbX + 0.5, pickupRoad.slotZ[0]!);
+    const { plan, pickupRoad, town, shops } = place;
+    const canReach = walkFrom(buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: town.colliders, cellSize: 4, agentRadius: PLAYER_COLLISION_RADIUS }), pickupRoad.kerbX + 0.5, pickupRoad.slotZ[0]!);
     const things = plan.placements.filter(({ asset, x, z }) => USED_ON_FOOT.has(asset) && inQuad(plan.walkable, x, z, -1));
     const doors = shops.list.map((shop) => ({ trade: shop.trade, pavement: toWorldSpot(shop, shop.doorX, 1), room: toWorldSpot(shop, shop.doorX, -1.4) })).filter(({ pavement }) => inQuad(plan.walkable, pavement.x, pavement.z, -1));
     const stranded = things.filter(({ asset, x, z }) => !canReach(x, z, asset === "fountain" || asset === "bandstand" ? 3.4 : ARM_REACH)).map(({ asset, x, z }) => `${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}`);

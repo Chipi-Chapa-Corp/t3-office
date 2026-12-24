@@ -1,19 +1,19 @@
-import { buildOfficeNavGrid, isNavPointWalkable, type OfficeLayout, type OfficeNavGrid, type QuarterName, QuarterNameSchema, WORLD_SCALE } from "@t3-office/protocol";
+import { buildOfficeNavGrid, type OfficeLayout, type QuarterName, QuarterNameSchema } from "@t3-office/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
+import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { ROAD_Y } from "../levels.ts";
 import { Neighbourhood } from "../neighbourhood.ts";
 import { boundsOf, type Building, inQuad, overlaps, toWorldSpot } from "../plan.ts";
+import { walkFrom } from "../testing/walkFrom.ts";
 import { Quarter } from "./quarter.ts";
 import { drawQuarter, type QuarterBlueprint } from "./quarterBlueprint.ts";
 
 const DOORSTEP = 1.2;
 const PARTY_WALL = 0.1;
 const FRAMES_TO_SETTLE = 4;
-const STRIDE = 8;
-const ROWS = 4096;
 
 beforeAll(stubBrowser);
 afterAll(() => {
@@ -36,23 +36,6 @@ async function walkInto(place: Neighbourhood, { ground }: Quarter): Promise<void
 
 function groundPlanOf({ x, z, rotY, w, d }: Building) {
   return boundsOf({ x, z, rotY }, [-w / 2 + PARTY_WALL, w / 2 - PARTY_WALL], [-d + PARTY_WALL, -PARTY_WALL]);
-}
-
-function spreadFrom(grid: OfficeNavGrid, start: { readonly x: number; readonly y: number }): (x: number, y: number) => boolean {
-  const keyOf = (column: number, row: number) => (column + ROWS / 2) * ROWS + row + ROWS / 2;
-  const cellOf = (at: number, from: number) => Math.round((at - from) / STRIDE);
-  const seen = new Set([keyOf(0, 0)]);
-  const edge: [number, number][] = [[0, 0]];
-  for (let cell = edge.pop(); cell; cell = edge.pop()) {
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const [column, row] = [cell[0] + dx, cell[1] + dy];
-      const key = keyOf(column, row);
-      if (seen.has(key) || !isNavPointWalkable(grid, start.x + column * STRIDE, start.y + row * STRIDE)) continue;
-      seen.add(key);
-      edge.push([column, row]);
-    }
-  }
-  return (x, y) => [-2, -1, 0, 1, 2].some((dx) => [-2, -1, 0, 1, 2].some((dy) => seen.has(keyOf(cellOf(x, start.x) + dx, cellOf(y, start.y) + dy))));
 }
 
 const isSquare = ({ rotY }: Building) => Math.abs(Math.sin(rotY * 2)) < 0.01;
@@ -91,15 +74,14 @@ describe.each(QuarterNameSchema.options)("the quarter %s", (name) => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("can be walked from the kerb at the office to every shop door", () => {
-    const grid = buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: place.open.colliders });
-    const { kerbX, slotZ } = place.pickupRoad;
-    const canReach = spreadFrom(grid, { x: (kerbX + 0.5) / WORLD_SCALE, y: slotZ[0]! / WORLD_SCALE });
+  it("can be walked from the kerb at the office into every shop", () => {
+    const grid = buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: place.open.colliders, cellSize: 4, agentRadius: PLAYER_COLLISION_RADIUS });
+    const canReach = walkFrom(grid, place.pickupRoad.kerbX + 0.5, place.pickupRoad.slotZ[0]!);
     const { list } = quarter.open!.shops;
-    const shut = list.filter((shop) => {
-      const { x, z } = toWorldSpot(shop, shop.doorX, DOORSTEP);
-      return !canReach(x / WORLD_SCALE, z / WORLD_SCALE);
-    });
+    const shut = list.filter((shop) => [DOORSTEP, -DOORSTEP].some((out) => {
+      const { x, z } = toWorldSpot(shop, shop.doorX, out);
+      return !canReach(x, z, 0.3);
+    }));
     expect(list.length).toBeGreaterThan(0);
     expect(shut.map(({ trade, x, z }) => `${trade} at ${x.toFixed(1)}, ${z.toFixed(1)}`)).toEqual([]);
   }, 60_000);

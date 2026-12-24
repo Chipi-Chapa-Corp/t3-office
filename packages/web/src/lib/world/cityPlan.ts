@@ -16,6 +16,7 @@ import type { StreetPlan } from "./streets/streets.ts";
 import { paveWays } from "./streets/ways.ts";
 import { THEME } from "./theme.ts";
 import { levelAt, type ParkedCar, type Relief, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
+import { glowUplights } from "./uplights.ts";
 
 export { BOARDS, FILM_TITLE, SIGNS } from "./houseRow.ts";
 export { BLOCK_Y, BUILDING_LIFT, GROUND_Y, ROAD_Y, WALK_Y } from "./levels.ts";
@@ -111,7 +112,7 @@ export function raiseHills({ no, so, cityEnd, eastEnd }: TownLines): (x: number,
 }
 
 export function finishPlan({ blocks, bands, paved, climbs, placements, barriers, shops, things, buildings, glows }: TownPlan): QuarterPlan {
-  return { blocks, bands, paved, climbs, placements: [...placements.filter(({ x, z }) => !isInShopsWay(shops, x, z)), ...barriers], things, buildings, glows };
+  return { blocks, bands, paved, climbs, placements: [...placements.filter(({ x, z }) => !isInShopsWay(shops, x, z)), ...barriers], things, buildings, glows: [...glows, ...buildings.flatMap(glowUplights)] };
 }
 
 export function layMeadows(surfaces: GroundPainter, { cityEnd, westEnd, eastEnd }: TownLines, heightAt: (x: number, z: number) => number, z0: number, z1: number): void {
