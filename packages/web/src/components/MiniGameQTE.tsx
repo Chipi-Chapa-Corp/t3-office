@@ -1879,6 +1879,122 @@ function BlitzChessGame(props: MiniGameQTEProps) {
   );
 }
 
+const SWALLOWED_WHILE_CAPTURED = ["mousedown", "mouseup", "click", "dblclick", "dragstart", "selectstart", "wheel"] as const;
+
+function useCapturedPlayfield(controls: {
+  readonly surfaceRef: { readonly current: HTMLElement | null };
+  readonly sceneSelector: string;
+  readonly trackingRef: { current: boolean };
+  readonly setTrackingActive: (active: boolean) => void;
+  readonly canControl: () => boolean;
+  readonly steerTo: (x: number) => void;
+  readonly steerBy: (delta: number) => void;
+  readonly onPress: () => void;
+  readonly onRelease?: () => void;
+}): void {
+  const { surfaceRef, sceneSelector, trackingRef, setTrackingActive } = controls;
+  const controlsRef = useRef(controls);
+  controlsRef.current = controls;
+
+  useEffect(() => {
+    const steerToPointer = (e: globalThis.PointerEvent) => {
+      const rect = surfaceRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      controlsRef.current.steerTo(clamp((e.clientX - rect.left) / rect.width, 0.06, 0.94));
+    };
+
+    const release = () => {
+      controlsRef.current.onRelease?.();
+      if (trackingRef.current) {
+        trackingRef.current = false;
+        setTrackingActive(false);
+        exitPointerLockSafe();
+      }
+    };
+
+    const onPointerMove = (e: globalThis.PointerEvent) => {
+      if (!controlsRef.current.canControl() || !trackingRef.current) return;
+      if (document.pointerLockElement) {
+        const width = Math.max(420, surfaceRef.current?.getBoundingClientRect().width ?? 640);
+        controlsRef.current.steerBy(e.movementX / width);
+      } else {
+        steerToPointer(e);
+      }
+    };
+
+    const swallowWhileCaptured = (e: Event) => {
+      if (!controlsRef.current.canControl() || !trackingRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
+    const onPointerDown = (e: globalThis.PointerEvent) => {
+      if (!controlsRef.current.canControl()) return;
+      if (e.button === 2) {
+        e.preventDefault();
+        e.stopPropagation();
+        release();
+        return;
+      }
+      if (trackingRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.button === 0) {
+          requestPointerLockSafe(surfaceRef.current);
+          if (!document.pointerLockElement) {
+            steerToPointer(e);
+          }
+          controlsRef.current.onPress();
+        }
+        return;
+      }
+      const target = e.target;
+      if (e.button !== 0 || !(target instanceof Element) || !target.closest(sceneSelector)) return;
+      const isFireButton = target.closest(".qte-arcade-fire-btn") !== null;
+      if (!isFireButton && target.closest("button, a, input, textarea")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      trackingRef.current = true;
+      setTrackingActive(true);
+      if (!isFireButton) {
+        steerToPointer(e);
+      }
+      requestPointerLockSafe(surfaceRef.current);
+      controlsRef.current.onPress();
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      if (!controlsRef.current.canControl()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      release();
+    };
+
+    let wasPointerLocked = false;
+    const onPointerLockChange = () => {
+      const locked = Boolean(document.pointerLockElement);
+      if (wasPointerLocked && !locked && trackingRef.current) {
+        release();
+      }
+      wasPointerLocked = locked;
+    };
+
+    const listeners = new AbortController();
+    const captured = { capture: true, passive: false, signal: listeners.signal };
+    window.addEventListener("pointermove", onPointerMove, captured);
+    window.addEventListener("pointerdown", onPointerDown, captured);
+    window.addEventListener("contextmenu", onContextMenu, captured);
+    for (const type of SWALLOWED_WHILE_CAPTURED) {
+      window.addEventListener(type, swallowWhileCaptured, captured);
+    }
+    document.addEventListener("pointerlockchange", onPointerLockChange, { signal: listeners.signal });
+    return () => {
+      exitPointerLockSafe();
+      listeners.abort();
+    };
+  }, [sceneSelector, setTrackingActive, surfaceRef, trackingRef]);
+}
+
 function PingPongPaddleSvg(props: { readonly tone: "player" | "rival" }) {
   const isPlayer = props.tone === "player";
   const gradId = isPlayer ? "qtePaddleRed" : "qtePaddleNavy";
@@ -2385,83 +2501,22 @@ function PingPongGame(props: MiniGameQTEProps) {
     }
   }, [canControl]);
 
+  useCapturedPlayfield({
+    surfaceRef: playfieldRef,
+    sceneSelector: ".qte-pp-scene",
+    trackingRef,
+    setTrackingActive,
+    canControl: () => canControlRef.current,
+    steerTo: (x) => {
+      physRef.current.playerX = x;
+    },
+    steerBy: (delta) => {
+      physRef.current.playerX = clamp(physRef.current.playerX + delta, 0.06, 0.94);
+    },
+    onPress: triggerSmash,
+  });
+
   useEffect(() => {
-    const updatePaddleFromClientX = (clientX: number) => {
-      const el = playfieldRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const normX = (clientX - rect.left) / rect.width;
-      physRef.current.playerX = clamp(normX, 0.06, 0.94);
-    };
-
-    const onWindowPointerMove = (e: globalThis.PointerEvent) => {
-      if (!canControlRef.current || !trackingRef.current) return;
-      if (document.pointerLockElement) {
-        const el = playfieldRef.current;
-        const width = Math.max(420, el?.getBoundingClientRect().width ?? 640);
-        physRef.current.playerX = clamp(physRef.current.playerX + e.movementX / width, 0.06, 0.94);
-      } else {
-        updatePaddleFromClientX(e.clientX);
-      }
-    };
-
-    const swallowWhileCaptured = (e: Event) => {
-      if (!canControlRef.current || !trackingRef.current) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
-    const onWindowPointerDown = (e: globalThis.PointerEvent) => {
-      if (!canControlRef.current) return;
-      if (e.button === 2) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (trackingRef.current) {
-          trackingRef.current = false;
-          setTrackingActive(false);
-          exitPointerLockSafe();
-        }
-        return;
-      }
-      if (trackingRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.button === 0) {
-          requestPointerLockSafe(playfieldRef.current);
-          if (!document.pointerLockElement) {
-            updatePaddleFromClientX(e.clientX);
-          }
-          triggerSmash();
-        }
-        return;
-      }
-      const target = e.target;
-      if (target instanceof Element && target.closest("button, a, input, textarea")) {
-        return;
-      }
-      if (e.button === 0 && target instanceof Element && target.closest(".qte-pp-scene")) {
-        e.preventDefault();
-        e.stopPropagation();
-        trackingRef.current = true;
-        setTrackingActive(true);
-        updatePaddleFromClientX(e.clientX);
-        requestPointerLockSafe(playfieldRef.current);
-        triggerSmash();
-      }
-    };
-
-    const onContextMenu = (e: MouseEvent) => {
-      if (!canControlRef.current) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (trackingRef.current) {
-        trackingRef.current = false;
-        setTrackingActive(false);
-        exitPointerLockSafe();
-      }
-    };
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === "Escape") {
         e.preventDefault();
@@ -2491,42 +2546,9 @@ function PingPongGame(props: MiniGameQTEProps) {
       }
     };
 
-    let wasPointerLocked = false;
-    const onPointerLockChange = () => {
-      const locked = Boolean(document.pointerLockElement);
-      if (wasPointerLocked && !locked && trackingRef.current) {
-        trackingRef.current = false;
-        setTrackingActive(false);
-      }
-      wasPointerLocked = locked;
-    };
-
-    window.addEventListener("pointermove", onWindowPointerMove, true);
-    window.addEventListener("pointerdown", onWindowPointerDown, true);
-    window.addEventListener("mousedown", swallowWhileCaptured, true);
-    window.addEventListener("mouseup", swallowWhileCaptured, true);
-    window.addEventListener("click", swallowWhileCaptured, true);
-    window.addEventListener("dblclick", swallowWhileCaptured, true);
-    window.addEventListener("dragstart", swallowWhileCaptured, true);
-    window.addEventListener("selectstart", swallowWhileCaptured, true);
-    window.addEventListener("wheel", swallowWhileCaptured, { capture: true, passive: false });
-    window.addEventListener("contextmenu", onContextMenu, true);
     const stopGameKeys = listenForGameKeys(onKeyDown);
     window.addEventListener("keyup", onKeyUp, true);
-    document.addEventListener("pointerlockchange", onPointerLockChange);
     return () => {
-      exitPointerLockSafe();
-      document.removeEventListener("pointerlockchange", onPointerLockChange);
-      window.removeEventListener("pointermove", onWindowPointerMove, true);
-      window.removeEventListener("pointerdown", onWindowPointerDown, true);
-      window.removeEventListener("mousedown", swallowWhileCaptured, true);
-      window.removeEventListener("mouseup", swallowWhileCaptured, true);
-      window.removeEventListener("click", swallowWhileCaptured, true);
-      window.removeEventListener("dblclick", swallowWhileCaptured, true);
-      window.removeEventListener("dragstart", swallowWhileCaptured, true);
-      window.removeEventListener("selectstart", swallowWhileCaptured, true);
-      window.removeEventListener("wheel", swallowWhileCaptured, true);
-      window.removeEventListener("contextmenu", onContextMenu, true);
       stopGameKeys();
       window.removeEventListener("keyup", onKeyUp, true);
     };
@@ -3568,104 +3590,38 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
     }
   }, [doneSummary]);
 
-  useEffect(() => {
-    const updateShipFromClientX = (clientX: number) => {
-      const el = crtRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const nextX = clamp((clientX - rect.left) / rect.width, 0.06, 0.94);
-      const delta = nextX - simRef.current.shipX;
+  useCapturedPlayfield({
+    surfaceRef: crtRef,
+    sceneSelector: ".qte-arcade-scene",
+    trackingRef,
+    setTrackingActive,
+    canControl: () => !finishedRef.current,
+    steerTo: (x) => {
+      const delta = x - simRef.current.shipX;
       if (Math.abs(delta) > 0.004) {
         setStickTilt(delta > 0 ? 1 : -1);
       }
-      simRef.current.shipX = nextX;
-    };
+      simRef.current.shipX = x;
+    },
+    steerBy: (delta) => {
+      if (Math.abs(delta) > 0.003) {
+        setStickTilt(delta > 0 ? 1 : -1);
+      }
+      simRef.current.shipX = clamp(simRef.current.shipX + delta, 0.06, 0.94);
+    },
+    onPress: () => {
+      keysRef.current.fire = true;
+      fireLaser();
+    },
+    onRelease: () => {
+      keysRef.current.fire = false;
+    },
+  });
 
-    const onWindowPointerMove = (e: globalThis.PointerEvent) => {
-      if (finishedRef.current || !trackingRef.current) return;
-      if (document.pointerLockElement) {
-        const el = crtRef.current;
-        const width = Math.max(420, el?.getBoundingClientRect().width ?? 640);
-        const delta = e.movementX / width;
-        if (Math.abs(delta) > 0.003) {
-          setStickTilt(delta > 0 ? 1 : -1);
-        }
-        simRef.current.shipX = clamp(simRef.current.shipX + delta, 0.06, 0.94);
-      } else {
-        updateShipFromClientX(e.clientX);
-      }
-    };
-
-    const swallowWhileCaptured = (e: Event) => {
-      if (finishedRef.current || !trackingRef.current) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
-    const onWindowPointerDown = (e: globalThis.PointerEvent) => {
-      if (finishedRef.current) return;
-      if (e.button === 2) {
-        e.preventDefault();
-        e.stopPropagation();
-        keysRef.current.fire = false;
-        if (trackingRef.current) {
-          trackingRef.current = false;
-          setTrackingActive(false);
-          exitPointerLockSafe();
-        }
-        return;
-      }
-      if (trackingRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.button === 0) {
-          requestPointerLockSafe(crtRef.current);
-          if (!document.pointerLockElement) {
-            updateShipFromClientX(e.clientX);
-          }
-          keysRef.current.fire = true;
-          fireLaser();
-        }
-        return;
-      }
-      const target = e.target;
-      if (
-        target instanceof Element &&
-        target.closest("button, a, input, textarea") &&
-        !target.closest(".qte-arcade-fire-btn")
-      ) {
-        return;
-      }
-      if (e.button === 0 && target instanceof Element && target.closest(".qte-arcade-scene")) {
-        e.preventDefault();
-        e.stopPropagation();
-        trackingRef.current = true;
-        setTrackingActive(true);
-        if (!target.closest(".qte-arcade-fire-btn")) {
-          updateShipFromClientX(e.clientX);
-        }
-        requestPointerLockSafe(crtRef.current);
-        keysRef.current.fire = true;
-        fireLaser();
-      }
-    };
-
+  useEffect(() => {
     const onWindowPointerUp = (e: globalThis.PointerEvent) => {
       if (e.button === 0) {
         keysRef.current.fire = false;
-      }
-    };
-
-    const onContextMenu = (e: MouseEvent) => {
-      if (finishedRef.current) return;
-      e.preventDefault();
-      e.stopPropagation();
-      keysRef.current.fire = false;
-      if (trackingRef.current) {
-        trackingRef.current = false;
-        setTrackingActive(false);
-        exitPointerLockSafe();
       }
     };
 
@@ -3709,45 +3665,11 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       }
     };
 
-    let wasPointerLocked = false;
-    const onPointerLockChange = () => {
-      const locked = Boolean(document.pointerLockElement);
-      if (wasPointerLocked && !locked && trackingRef.current) {
-        keysRef.current.fire = false;
-        trackingRef.current = false;
-        setTrackingActive(false);
-      }
-      wasPointerLocked = locked;
-    };
-
-    window.addEventListener("pointermove", onWindowPointerMove, true);
-    window.addEventListener("pointerdown", onWindowPointerDown, true);
     window.addEventListener("pointerup", onWindowPointerUp, true);
-    window.addEventListener("mousedown", swallowWhileCaptured, true);
-    window.addEventListener("mouseup", swallowWhileCaptured, true);
-    window.addEventListener("click", swallowWhileCaptured, true);
-    window.addEventListener("dblclick", swallowWhileCaptured, true);
-    window.addEventListener("dragstart", swallowWhileCaptured, true);
-    window.addEventListener("selectstart", swallowWhileCaptured, true);
-    window.addEventListener("wheel", swallowWhileCaptured, { capture: true, passive: false });
-    window.addEventListener("contextmenu", onContextMenu, true);
     const stopGameKeys = listenForGameKeys(onKeyDown);
     window.addEventListener("keyup", onKeyUp, true);
-    document.addEventListener("pointerlockchange", onPointerLockChange);
     return () => {
-      exitPointerLockSafe();
-      document.removeEventListener("pointerlockchange", onPointerLockChange);
-      window.removeEventListener("pointermove", onWindowPointerMove, true);
-      window.removeEventListener("pointerdown", onWindowPointerDown, true);
       window.removeEventListener("pointerup", onWindowPointerUp, true);
-      window.removeEventListener("mousedown", swallowWhileCaptured, true);
-      window.removeEventListener("mouseup", swallowWhileCaptured, true);
-      window.removeEventListener("click", swallowWhileCaptured, true);
-      window.removeEventListener("dblclick", swallowWhileCaptured, true);
-      window.removeEventListener("dragstart", swallowWhileCaptured, true);
-      window.removeEventListener("selectstart", swallowWhileCaptured, true);
-      window.removeEventListener("wheel", swallowWhileCaptured, true);
-      window.removeEventListener("contextmenu", onContextMenu, true);
       stopGameKeys();
       window.removeEventListener("keyup", onKeyUp, true);
     };
