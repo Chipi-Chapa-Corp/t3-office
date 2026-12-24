@@ -144,7 +144,10 @@ export class ThingDesk {
     if (request.type === "wear_thing") return this.things.wear(request.id, avatarId, request.isWorn);
     if (request.type === "write_thing") return this.things.write(request, avatarId);
     if (request.type === "finish_thing") return this.things.finish(request, avatarId);
-    if (request.type === "snap_thing") return this.things.heldBy(avatarId)?.id === request.id ? this.things.snap({ ...request, picture: this.#keepJpeg(Buffer.from(request.jpeg, "base64")) }, avatarId) : null;
+    if (request.type === "snap_thing") {
+      const { type: _type, jpeg, ...print } = request;
+      return this.things.heldBy(avatarId)?.id === print.id ? this.things.snap({ ...print, picture: this.#keepJpeg(Buffer.from(jpeg, "base64")) }, avatarId) : null;
+    }
     const actor = this.#office.getAvatar(avatarId);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
     if (request.type === "kick_thing") return this.things.kick(request);
