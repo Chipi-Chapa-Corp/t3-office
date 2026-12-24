@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import { SAME_STOREY } from "../world/floors.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { isSpringy, strike } from "./ballPlay.ts";
 import { GROWING, kindOf, specOf } from "./catalog.ts";
@@ -243,7 +244,7 @@ export class ThingHands {
   }
 
   putDown(world: HandsWorld, leaned: ThingSpot | null = null): boolean {
-    const { self, selfId, colliders } = world;
+    const { selfId, colliders } = world;
     const held = this.#store.heldBy(selfId);
     if (!held) return false;
     const spec = specOf(held.id)!;
@@ -252,7 +253,7 @@ export class ThingHands {
     const spot = isOnTable && !spec.isPinned ? laid : (leaned ?? laid);
     if (!spot) return true;
     this.#ask({ type: "put_thing", id: held.id, ...this.#frame([spot], world), flight: null }, world);
-    if (spec.isSolid) this.#stepAside(self, [...colliders, ...collideThing(spec.model, spot)]);
+    if (spec.isSolid) this.#stepAside(world, [...colliders, ...collideThing(spec.model, spot)]);
     spec.sound(this.#sounds(), "put", 1);
     return true;
   }
@@ -343,11 +344,12 @@ export class ThingHands {
     if (caught) this.#take(caught, world, false);
   }
 
-  #nearest({ self, sight, isBusy }: HandsWorld, rivalDistance: number, among: readonly FoundThing[], isSeen = false): FoundThing | null {
+  #nearest({ self, elevation, sight, isBusy }: HandsWorld, rivalDistance: number, among: readonly FoundThing[], isSeen = false): FoundThing | null {
     if (isBusy) return null;
     let best: FoundThing | null = null;
     let least = Infinity;
     for (const thing of among) {
+      if (Math.abs(thing.spot.at[1] - elevation) > SAME_STOREY) continue;
       const [dx, dy] = [thing.spot.at[0] / WORLD_SCALE - self.x, thing.spot.at[2] / WORLD_SCALE - self.y];
       const away = Math.hypot(dx, dy);
       if (away * WORLD_SCALE > SIGHT_REACH || away > rivalDistance) continue;
@@ -524,8 +526,8 @@ export class ThingHands {
     tally.spec.sound(this.#sounds(), "step", 1);
   }
 
-  #stepAside(self: OwnBody, colliders: readonly Collider[]): void {
-    const { x, y } = resolveCircleCollisions(self.x, self.y, PLAYER_COLLISION_RADIUS, colliders);
+  #stepAside({ self, elevation }: HandsWorld, colliders: readonly Collider[]): void {
+    const { x, y } = resolveCircleCollisions(self.x, self.y, PLAYER_COLLISION_RADIUS, colliders, elevation);
     self.x = x;
     self.y = y;
     self.vx = self.vy = 0;

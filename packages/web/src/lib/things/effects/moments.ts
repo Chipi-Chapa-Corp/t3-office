@@ -155,7 +155,7 @@ function flash({ matrix, motion: { step, beat }, particles, oncePerStep, shine }
 function draw({ matrix, motion: { used }, world, mark }: Moment): void {
   if (used < OPEN) return mark(null);
   spot.set(...CHALK_TIP).applyMatrix4(matrix);
-  mark(spot.setY(world.groundAt(spot.x, spot.z)));
+  mark(spot.setY(world.groundAt(spot.x, spot.z, spot.y)));
 }
 
 export const EFFECTS: Readonly<Record<string, (moment: Moment) => void>> = { coffee: steam, sparkler: sparkle, umbrella: keepDry, bubbles: blow, bread: toss, popper: bang, chalk: draw, instant_camera: flash, bubble_hoop: sweep, kite: flyAbove };

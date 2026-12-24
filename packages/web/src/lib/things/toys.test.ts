@@ -7,7 +7,7 @@ import { Soaking } from "./effects/soaking.ts";
 import { letFly } from "./falling.ts";
 import { HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
-const OPEN_GROUND = { colliders: [], hoops: [], groundAt: () => 0 };
+const OPEN_GROUND = { colliders: [], hoops: [], rise: 0, groundAt: () => 0 };
 const person = (x: number, z: number) => new THREE.Vector3(x, 0, z);
 
 beforeEach(stopTheClock);
