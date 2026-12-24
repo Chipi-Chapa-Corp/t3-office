@@ -60,10 +60,11 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
     if (sunk > MAX_OFF_GROUND) return -sunk;
     return Math.max(0, floorY - Math.max(...cellsAround(at, FOOT_REACH).map((cell) => grid.underfoot[cell]!)));
   };
-  const findOverlap = (at: number, floorY: number): string | null => {
+  const findOverlap = (at: number, x: number, z: number, floorY: number): string | null => {
     const depth = radius - BODY_OVERLAP;
-    if (distance[at]! >= depth) return null;
-    const inTheWay = cellsAround(at, depth).find((cell) => {
+    if (distance[at]! >= depth + grid.cell) return null;
+    const inTheWay = cellsAround(at, depth + grid.cell).find((cell) => {
+      if (Math.hypot(grid.x(cell) - x, grid.z(cell) - z) >= depth) return false;
       if (grid.bottom[cell]! > floorY + BODY_SLAB.to - CEILING_SLACK) return false;
       const rise = grid.top[cell]! - floorY;
       return rise > HIGHEST_STEP || (rise > BODY_SLAB.from && !isLedge(cell));
@@ -98,7 +99,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   for (let from = queue.pop(); from; from = queue.pop()) {
     const at = grid.indexAt(toWorldX(from.x), toWorldZ(from.y));
     const floorY = world.floorYAt(toWorldX(from.x), toWorldZ(from.y));
-    const overlap = findOverlap(at, floorY);
+    const overlap = findOverlap(at, toWorldX(from.x), toWorldZ(from.y), floorY);
     const offGround = measureOffGround(at, floorY);
     if (Math.abs(offGround) > MAX_OFF_GROUND) {
       offTheGround.push({ x: toWorldX(from.x), z: toWorldZ(from.y), what: `feet ${offGround.toFixed(2)} m above ${names[grid.underfootOwner[at]!]}` });

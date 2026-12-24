@@ -1,10 +1,10 @@
 import { BODY_SLAB } from "@t3-office/protocol";
 
-type Point = readonly [x: number, y: number, z: number];
+export type Point = readonly [x: number, y: number, z: number];
 type Polygon = readonly Point[];
 type Triangle = readonly [Point, Point, Point];
 
-function clip(polygon: Polygon, axis: 0 | 1 | 2, limit: number, keepsAbove: boolean): Polygon {
+export function clip(polygon: Polygon, axis: 0 | 1 | 2, limit: number, keepsAbove: boolean): Polygon {
   const clipped: Point[] = [];
   for (let i = 0; i < polygon.length; i += 1) {
     const a = polygon[i]!;

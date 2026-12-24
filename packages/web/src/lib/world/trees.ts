@@ -83,7 +83,7 @@ export function growTree(form: TreeForm): Plant {
     const a = phase + (i / roots) * Math.PI * 2 + (rnd() - 0.5) * 0.5;
     const reach = girth * mix(2.6, 3.6, rnd());
     const spot = (r: number, y: number, bend = 0): Vec => [Math.cos(a + bend) * r, y, Math.sin(a + bend) * r];
-    plant.twigs.tube([spot(girth * 0.7, girth * 0.95), spot(girth * 1.7, girth * 0.24), spot(reach, -girth * 0.22, 0.2)], [girth * 0.42, girth * 0.32, girth * 0.12], 5, (_, side) => barkAt(0, side));
+    plant.twigs.tube([spot(girth * 0.7, girth * 0.95), spot(girth * 1.7, girth * 0.1), spot(reach, -girth * 0.22, 0.2)], [girth * 0.42, girth * 0.27, girth * 0.12], 5, (_, side) => barkAt(0, side));
   }
 
   const masses = raiseMasses(tiers, stem, rnd);
