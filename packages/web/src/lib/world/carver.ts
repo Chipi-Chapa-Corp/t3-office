@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { Draft } from "./draft.ts";
+import type { GoodKind } from "../things/goodKinds.ts";
+import { measureGood } from "./goodShape.ts";
 import { MATTE_CODE, type PackedGeometry } from "./kitFormat.ts";
 import { advanceOf, STROKES } from "./lettering.ts";
 import { Mesh, type Skin } from "./mesh.ts";
@@ -36,6 +38,13 @@ export interface Finish {
   readonly smooth?: number;
   readonly turn?: Vec;
   readonly code?: number;
+}
+
+interface Noted {
+  readonly kind: GoodKind;
+  readonly start: number;
+  readonly count: number;
+  readonly frame: THREE.Matrix4;
 }
 
 interface BoxForm {
@@ -139,6 +148,7 @@ export class Carver {
   readonly #mesh = new Mesh();
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
+  readonly #goods: Noted[] = [];
   #caster: Carver | null = null;
   #half: Mesh | null = null;
   #isMirrored = false;
@@ -165,6 +175,12 @@ export class Carver {
     this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn)));
     draw();
     this.#stack.pop();
+  }
+
+  good(kind: GoodKind, draw: () => void, turn: Vec = UNTURNED): void {
+    const start = this.#mesh.cornerCount;
+    draw();
+    this.#goods.push({ kind, start, count: this.#mesh.cornerCount - start, frame: this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn)) });
   }
 
   box(dimensions: Vec, at: Vec, color: number, bevel = 0, finish: Finish & { readonly taper?: number } = {}): void {
@@ -410,7 +426,9 @@ export class Carver {
 
   build(): PackedGeometry {
     if (this.#half) this.#mesh.reflect(this.#half);
-    return this.#mesh.pack(this.#reach);
+    const packed = this.#mesh.pack(this.#reach);
+    if (this.#goods.length === 0) return packed;
+    return { ...packed, goods: this.#goods.map(({ kind, start, count, frame }) => ({ kind, start, count, ...measureGood(packed, start, count, frame) })) };
   }
 
   buildCaster(): PackedGeometry | null {

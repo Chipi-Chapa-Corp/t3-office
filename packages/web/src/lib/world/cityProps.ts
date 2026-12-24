@@ -1,3 +1,4 @@
+import type { GoodKind } from "../things/goodKinds.ts";
 import { BOARD, RING } from "../things/hoop.ts";
 import { BALLOON_PROPS } from "./balloonProps.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
@@ -74,7 +75,7 @@ function trafficLight(): Carver {
   return a;
 }
 
-function stall(seed: number, color: number, goods: readonly number[]): Carver {
+function stall(seed: number, color: number, kind: GoodKind, goods: readonly number[]): Carver {
   const a = new Carver(seed, 0.9);
   const w = 2.6;
   a.box([w, 1.1, 0.8], [0, 0, 0.4], oak, 0.02);
@@ -86,10 +87,13 @@ function stall(seed: number, color: number, goods: readonly number[]): Carver {
       for (const k of [0, 1]) {
         const [x, y] = [0.2 + i * 0.4, -0.25 + k * 0.45];
         a.box([0.36, 0.4, 0.12], [x, y, 0.86 + k * 0.08], walnut);
-        for (let j = 0; j < 4; j += 1) a.ball(0.085, [x - 0.08 + (j % 2) * 0.16, y - 0.08 + Math.floor(j / 2) * 0.16, 0.95 + k * 0.08], goods[(i + k) % goods.length]!, 1);
       }
     }
   });
+  for (const s of SIDES) for (let i = 0; i < 3; i += 1) for (const k of [0, 1]) for (let j = 0; j < 4; j += 1) {
+    const at: Vec = [s * (0.12 + i * 0.4 + (j % 2) * 0.16), -0.33 + k * 0.45 + Math.floor(j / 2) * 0.16, 0.95 + k * 0.08];
+    a.good(kind, () => a.ball(0.085, at, goods[(i + k) % goods.length]!, 1));
+  }
   a.caster.box([w, 1.6, 0.2], [0, 0, 2.2], 0);
   a.caster.box([w, 1, 0.9], [0, 0, 0.45], 0);
   return a;
@@ -268,18 +272,18 @@ function scaffold(): Carver {
     for (const y of [-0.5, 0.5]) a.box([2.5, 0.05, 0.05], [0, y, z + 0.55], orange);
   }
   a.box([2.8, 0.04, 0.05], [0, 0.5, 0.6], slate, 0, { turn: [0, 0.45, 0] });
-  a.cylinder(0.16, 0.24, [0.6, 0, 1.24], amber, 0, 9);
-  a.box([0.5, 0.3, 0.22], [-0.6, 0.1, 2.55], red, 0.03);
+  a.good("bucket", () => a.cylinder(0.16, 0.24, [0.6, 0, 1.24], amber, 0, 9));
+  a.good("toolbox", () => a.box([0.5, 0.3, 0.22], [-0.6, 0.1, 2.55], red, 0.03));
   return a;
 }
 
 function siteSupplies(): Carver {
   const a = new Carver(60, 0.8);
-  for (let z = 0; z < 3; z += 1) for (let i = 0; i < 4 - z; i += 1) a.box([2.2, 0.22, 0.12], [0, -0.4 + i * 0.26, 0.08 + z * 0.14], z === 1 ? sand : oak);
+  for (let z = 0; z < 3; z += 1) for (let i = 0; i < 4 - z; i += 1) a.good("plank", () => a.box([2.2, 0.22, 0.12], [0, -0.4 + i * 0.26, 0.08 + z * 0.14], z === 1 ? sand : oak));
   for (let z = 0; z < 4; z += 1) {
-    for (let i = 0; i < 3; i += 1) for (const k of [0, 1]) a.box([0.32, 0.2, 0.13], [1.56 + i * 0.34, -0.12 + k * 0.24, 0.07 + z * 0.14], blend(brick, orange, ((i + z + k) % 3) / 4));
+    for (let i = 0; i < 3; i += 1) for (const k of [0, 1]) a.good("brick", () => a.box([0.32, 0.2, 0.13], [1.56 + i * 0.34, -0.12 + k * 0.24, 0.07 + z * 0.14], blend(brick, orange, ((i + z + k) % 3) / 4)));
   }
-  for (let i = 0; i < 3; i += 1) a.box([0.62, 0.4, 0.17], [-1.9 + (i % 2) * 0.1, 0.1, 0.09 + i * 0.17], cream, 0.06);
+  for (let i = 0; i < 3; i += 1) a.good("sack", () => a.box([0.62, 0.4, 0.17], [-1.9 + (i % 2) * 0.1, 0.1, 0.09 + i * 0.17], cream, 0.06));
   return a;
 }
 
@@ -290,9 +294,9 @@ function blueprintTable(): Carver {
   a.box([1.8, 1, 0.06], [0, 0, 0.83], oak, 0.01);
   a.box([1.35, 0.78, 0.012], [-0.08, 0, 0.87], paper);
   for (const [x, y, w, d] of [[-0.3, 0, 0.5, 0.02], [-0.3, 0.2, 0.5, 0.02], [0.15, 0.1, 0.02, 0.42], [-0.55, 0.05, 0.02, 0.4], [0.35, -0.1, 0.4, 0.02]] as const) a.box([w, d, 0.006], [x, y, 0.879], white);
-  a.cylinder(0.05, 0.9, [-0.45, 0.42, 0.92], paper, 0, 8, { turn: [0, UP, 0] });
-  a.lathe([[0.24, 0], [0.2, 0.02], [0.19, 0.12], [0.1, 0.2], [0, 0.21]], [0.66, -0.22, 0.86], amber, 12, { smooth: 50 });
-  a.cylinder(0.06, 0.12, [0.7, 0.25, 0.86], white, 0, 8);
+  a.good("paper_roll", () => a.cylinder(0.05, 0.9, [-0.45, 0.42, 0.92], paper, 0, 8, { turn: [0, UP, 0] }));
+  a.good("helmet", () => a.lathe([[0.24, 0], [0.2, 0.02], [0.19, 0.12], [0.1, 0.2], [0, 0.21]], [0.66, -0.22, 0.86], amber, 12, { smooth: 50 }));
+  a.good("mug", () => a.cylinder(0.06, 0.12, [0.7, 0.25, 0.86], white, 0, 8));
   return a;
 }
 
@@ -348,16 +352,16 @@ function hay(): Carver {
   return a;
 }
 
-export const CITY_PROPS: Record<string, () => Carver> = {
+export const CITY_PROPS = {
   lamp,
   bench,
   hydrant,
   mailbox,
   traffic_light: trafficLight,
-  stall_fruit: () => stall(47, orange, [red, lemon, 0x8cc859, orange]),
-  stall_craft: () => stall(48, teal, [lilac, cream, pink, sky]),
-  stall_flowers: () => stall(67, pink, [pink, lemon, lilac, white]),
-  stall_bread: () => stall(68, amber, [oak, sand, walnut, oak]),
+  stall_fruit: () => stall(47, orange, "fruit", [red, lemon, 0x8cc859, orange]),
+  stall_craft: () => stall(48, teal, "yarn", [lilac, cream, pink, sky]),
+  stall_flowers: () => stall(67, pink, "bloom", [pink, lemon, lilac, white]),
+  stall_bread: () => stall(68, amber, "bun", [oak, sand, walnut, oak]),
   balloon_stand: balloonStand,
   food_truck: foodTruck,
   fountain,
@@ -378,4 +382,4 @@ export const CITY_PROPS: Record<string, () => Carver> = {
   ...BALLOON_PROPS,
   fence,
   hay,
-};
+} satisfies Record<string, () => Carver>;

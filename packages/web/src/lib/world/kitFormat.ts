@@ -22,12 +22,25 @@ export interface Level {
   readonly corners: number;
 }
 
+export interface GoodShape {
+  readonly foot: readonly [number, number, number];
+  readonly turn: readonly [number, number, number, number];
+  readonly size: readonly [number, number, number];
+}
+
+export interface PackedGood extends GoodShape {
+  readonly kind: string;
+  readonly start: number;
+  readonly count: number;
+}
+
 export interface PackedGeometry {
   readonly position: Int16Array<ArrayBuffer>;
   readonly normal: Int8Array<ArrayBuffer>;
   readonly tone: Uint8Array<ArrayBuffer>;
   readonly index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   readonly levels?: readonly Level[];
+  readonly goods?: readonly PackedGood[];
 }
 
 export interface PackedModel {
@@ -37,15 +50,18 @@ export interface PackedModel {
   readonly low: readonly [number, number, number];
   readonly high: readonly [number, number, number];
   readonly radius: number;
+  readonly good?: PackedGood;
 }
 
-export interface PackedKit extends Omit<PackedGeometry, "levels"> {
+export interface PackedKit extends Omit<PackedGeometry, "levels" | "goods"> {
   readonly models: readonly PackedModel[];
 }
 
-function boundsOf(position: Int16Array): Pick<PackedModel, "low" | "high" | "radius"> {
+function boundsOf(position: Int16Array, corners: PackedGeometry["index"] | null = null): Pick<PackedModel, "low" | "high" | "radius"> {
   let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < position.length; i += 4) {
+  const { length } = corners ?? { length: position.length / 4 };
+  for (let k = 0; k < length; k += 1) {
+    const i = (corners ? corners[k]! : k) * 4;
     const x = position[i]!;
     const y = position[i + 1]!;
     const z = position[i + 2]!;
@@ -58,7 +74,8 @@ function boundsOf(position: Int16Array): Pick<PackedModel, "low" | "high" | "rad
   }
   const [x, y, z] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
   let reach = 0;
-  for (let i = 0; i < position.length; i += 4) {
+  for (let k = 0; k < length; k += 1) {
+    const i = (corners ? corners[k]! : k) * 4;
     const [dx, dy, dz] = [position[i]! - x, position[i + 1]! - y, position[i + 2]! - z];
     const distance = dx * dx + dy * dy + dz * dz;
     if (distance > reach) reach = distance;
@@ -66,13 +83,16 @@ function boundsOf(position: Int16Array): Pick<PackedModel, "low" | "high" | "rad
   return { low: [x0 / FULL_REACH, y0 / FULL_REACH, z0 / FULL_REACH], high: [x1 / FULL_REACH, y1 / FULL_REACH, z1 / FULL_REACH], radius: Math.sqrt(reach) / FULL_REACH };
 }
 
-export function packModel(name: string, { levels = [], ...geometry }: PackedGeometry): PackedKit {
+export const goodName = (model: string, i: number): string => `${model}#${i + 1}`;
+
+export function packModel(name: string, { levels = [], goods = [], ...geometry }: PackedGeometry): PackedKit {
   const { position, index } = geometry;
   return {
     ...geometry,
     models: [
       { name, start: 0, count: index.length, ...boundsOf(position) },
       ...levels.map(({ vertices, corners }, i) => ({ name: name + LEVEL_SUFFIXES[i], start: 0, count: corners, ...boundsOf(position.subarray(0, vertices * 4)) })),
+      ...goods.map((good, i) => ({ name: goodName(name, i), start: good.start, count: good.count, ...boundsOf(position, index.subarray(good.start, good.start + good.count)), good })),
     ],
   };
 }

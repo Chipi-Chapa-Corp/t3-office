@@ -11,8 +11,8 @@ import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
 const FRAME = 1 / 60;
 const ON_THE_FLOOR = 0.012;
 
-const chairOf = (asset: string): Chair => {
-  const { at, posture } = SEAT_POSES[asset]![0]!;
+const chairOf = (asset: keyof typeof SEAT_POSES): Chair => {
+  const { at, posture } = SEAT_POSES[asset][0]!;
   return { x: 0, z: 0, yaw: 0.6, floor: 0, height: at[1], posture };
 };
 
@@ -64,7 +64,7 @@ function person(x: number, z: number) {
   return { skeleton, root, seating, live, at, target, standing, measured: () => ({ slid, highestStep, fastest }) };
 }
 
-const UPRIGHT_SEATS = ["bench", "picnic_table", "armchair", "sofa_set", "cafe_table", "ramen_bar", "barber_chair"];
+const UPRIGHT_SEATS = ["bench", "picnic_table", "armchair", "sofa_set", "cafe_table", "ramen_bar", "barber_chair"] as const;
 
 it.each(UPRIGHT_SEATS)("somebody walks up to a %s, sits down on planted feet and gets up again", (asset) => {
   const { live, at, seating, target, root, standing, measured } = person(0.9, 0.7);
@@ -95,7 +95,7 @@ it("sits down on a blanket without a jerk and without throwing the feet up", () 
   expect(measured().fastest).toBeLessThan(3);
 });
 
-it.each(["deck_chair", "hammock", "tea_table"])("feet leave the floor for a %s one after the other", (asset) => {
+it.each(["deck_chair", "hammock", "tea_table"] as const)("feet leave the floor for a %s one after the other", (asset) => {
   const { live, seating, measured } = person(0.6, 0.9);
   live(null, 0.5);
   live(chairOf(asset), 3);
