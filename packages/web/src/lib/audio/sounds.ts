@@ -57,7 +57,7 @@ const CARTOON_BOARD: Strike = {
 const LAPTOP_CASE: Body = { low: 60, high: 3400, modes: 18, tilt: 0, ring: 0.006, damping: 0.41 };
 const KEYCAP: Body = { low: 1700, high: 12600, modes: 36, tilt: 2.4, ring: 0.0035, damping: 0.21 };
 const SWITCH: Body = { low: 500, high: 14000, modes: 36, tilt: 8, ring: 0.0028, damping: 0.3 };
-const STONE_FLOOR: Body = { low: 130, high: 1700, modes: 28, tilt: -3, ring: 0.06, damping: 0.3 };
+const STONE_FLOOR: Body = { low: 130, high: 1700, modes: 28, tilt: -3, ring: 0.009, damping: 0.3 };
 const RUBBER_SOLE: Body = { low: 160, high: 8100, modes: 36, tilt: -2.3, ring: 0.003, damping: 0.56 };
 const WOOD: Body = { low: 330, high: 7000, modes: 16, tilt: -2.5, ring: 0.007, damping: 1 };
 const DOOR: Body = { low: 60, high: 12000, modes: 50, tilt: 1.7, ring: 0.015, damping: 0.75 };
@@ -221,19 +221,18 @@ export const SOUNDS = {
   },
   stepStone: {
     variants: 8,
-    seconds: 0.26,
-    level: -54.9,
+    seconds: 0.2,
+    level: -59.5,
     reach: 19,
+    echo: 0.15,
     crowd: "steps",
     render(out, random) {
-      const pitch = between(random, 0.84, 1.08);
-      const toe = between(random, 0.055, 0.08);
-      addImpact(out, random, STONE_FLOOR, { at: 0.002, gain: 0.14, contact: 0.00014, pitch });
-      addImpact(out, random, RUBBER_SOLE, { at: 0.002, gain: 1.8, contact: 0.000078, pitch });
-      addImpact(out, random, RUBBER_SOLE, { at: toe, gain: between(random, 0.11, 0.3), contact: 0.000073, pitch: pitch * 1.8 });
-      addImpact(out, random, STONE_FLOOR, { at: toe, gain: 0.14, contact: 0.00031, pitch });
-      addFriction(out, random, { at: 0.02, seconds: between(random, 0.07, 0.11), peak: 0.4, low: 1800, high: 3800, gain: 0.02, grain: 200 });
-      addFriction(out, random, { at: 0, seconds: 0.25, peak: 0.15, low: 900, high: 8000, gain: 0.014, grain: 90 });
+      const pitch = between(random, 0.88, 1.08);
+      const toe = between(random, 0.05, 0.07);
+      addImpact(out, random, STONE_FLOOR, { at: 0.002, gain: 0.14, contact: 0.0003, pitch });
+      addImpact(out, random, RUBBER_SOLE, { at: 0.002, gain: 1.9, contact: 0.00009, pitch });
+      addImpact(out, random, RUBBER_SOLE, { at: toe, gain: between(random, 0.1, 0.22), contact: 0.00008, pitch: pitch * 1.8 });
+      addFriction(out, random, { at: 0.004, seconds: between(random, 0.05, 0.08), peak: 0.2, low: 1800, high: 5200, gain: 0.012, grain: 200 });
     },
   },
   stepGrass: {
