@@ -177,6 +177,7 @@ import {
 } from "../lib/shadowSync.ts";
 import { CameraView } from "../lib/render/cameraView.ts";
 import { skipUnreachedLights } from "../lib/render/lightReach.ts";
+import { ProgramKeeper } from "../lib/render/programKeeper.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
@@ -926,6 +927,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const rimRef = useRef<THREE.DirectionalLight | null>(null);
   const shadowTexRef = useRef<THREE.CanvasTexture | null>(null);
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
+  const skateparkRef = useRef<{ readonly key: string; readonly mesh: THREE.Group } | null>(null);
   const exteriorRef = useRef<BuiltExteriorWorld | null>(null);
   const exteriorKeyRef = useRef<string | null>(null);
   const getGroundWorld = (): GroundWorld => ({
@@ -1635,10 +1637,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   ) => {
     const scene = sceneRef.current;
     if (!scene) return;
-    if (worldRef.current) {
-      scene.remove(worldRef.current.root);
-      worldRef.current.dispose();
-    }
+    const replaced = worldRef.current;
+    if (replaced) scene.remove(replaced.root);
     const activeLayout =
       (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
         ? frozenLayoutRef.current
@@ -1656,10 +1656,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       reservedRects,
       unbatchedIds,
       prevWalkMaxZ,
+      replaced ?? undefined,
     );
     for (const rig of built.agentRigs) {
-      const previousWorker = worldRef.current?.agentRigByZoneId.get(rig.zoneId)?.worker;
-      if (previousWorker) rig.worker?.resume(previousWorker.springs);
+      const previousWorker = replaced?.agentRigByZoneId.get(rig.zoneId)?.worker;
+      if (previousWorker && previousWorker !== rig.worker) rig.worker?.resume(previousWorker.springs);
       if (arrivingZoneIdsRef.current.has(rig.zoneId)) {
         rig.root.visible = false;
       }
@@ -1707,15 +1708,19 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       exteriorRef.current = nextExterior;
       exteriorKeyRef.current = fp.key;
     }
-    const skateparkMesh = buildSkateparkMesh(activeLayout);
-    built.root.add(skateparkMesh);
-    skateparkMesh.updateMatrixWorld(true);
+    const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
+    if (skateparkRef.current?.key !== skateparkKey) {
+      skateparkRef.current = { key: skateparkKey, mesh: buildSkateparkMesh(activeLayout) };
+      skateparkRef.current.mesh.updateMatrixWorld(true);
+    }
+    built.root.add(skateparkRef.current.mesh);
     boundaryRef.current?.dispose();
     boundaryRef.current = buildBoundary(activeLayout, exteriorRef.current!);
     if (boundaryRef.current) {
       built.root.add(boundaryRef.current.root);
       boundaryRef.current.root.updateMatrixWorld(true);
     }
+    replaced?.dispose(built);
     worldRef.current = built;
     syncSceneFurniture(activeLayout);
     scene.add(built.root);
@@ -3280,6 +3285,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const renderGraph = new RenderGraph(scene);
     const cameraView = new CameraView();
+    const programKeeper = new ProgramKeeper();
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
       scene,
@@ -7114,6 +7120,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       renderGraph.update(camera);
       atmosphere.render();
+      programKeeper.keepNew(renderer.info.programs!);
       if (!sceneReadyReported && worldRef.current && modelsRebuilt && (!worldStage || worldStage.isReady)) {
         sceneReadyReported = true;
         propsRef.current.onSceneReady?.();
@@ -7157,6 +7164,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       activeFxRef.current = [];
       worldRef.current?.dispose();
       worldRef.current = null;
+      skateparkRef.current = null;
       if (exteriorRef.current) {
         scene.remove(exteriorRef.current.root);
         exteriorRef.current.dispose();
