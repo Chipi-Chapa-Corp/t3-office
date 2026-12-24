@@ -248,7 +248,7 @@ export class WorldStage {
   #sow(plan: OfficePlan, place: Neighbourhood, garden: Garden): Grass {
     const { plan: city } = place;
     const yard = city.garden;
-    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 30, z1: yard.z1 + 30 };
+    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 30, z1: yard.z1 + 44 };
     return new Grass(area, GROUND_Y, (context) => {
       const fill = (q: Quad, pad = 0) => context.fillRect(q.x0 - pad, q.z0 - pad, q.x1 - q.x0 + pad * 2, q.z1 - q.z0 + pad * 2);
       context.fillStyle = "rgb(176, 40, 0)";
@@ -271,7 +271,7 @@ export class WorldStage {
       const middle = (gate.x0 + 0.2 + gate.x1) / 2;
       fill({ x0: middle - 2.05, x1: middle + 2.05, z0: gate.z0 - 1.7, z1: gate.z1 + 1.7 });
       context.lineJoin = context.lineCap = "round";
-      for (const { points, width } of garden.paths) {
+      for (const { points, width } of [...garden.paths, ...city.paths]) {
         context.lineWidth = width - 0.3;
         context.beginPath();
         points.forEach(([x, z], i) => (i === 0 ? context.moveTo(x, z) : context.lineTo(x, z)));

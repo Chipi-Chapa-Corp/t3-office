@@ -30,6 +30,20 @@ export interface Wall {
 export const FLAT: Plan = [1, 1, 0, 0];
 export const BLANK: Plan = [99, 99, 1, 0];
 const ARCH_STEPS = 8;
+const CORNERS = 4;
+const STRIDE = 18;
+const FIRST_FACES = 256;
+const LAYOUT = [["position", 3, 0], ["normal", 3, 3], ["wall", 4, 6], ["style", 4, 10], ["plan", 4, 14]] as const;
+
+const tints = new Map<number, THREE.Color>();
+
+function linearTint(color: number): THREE.Color {
+  const known = tints.get(color);
+  if (known) return known;
+  const tint = new THREE.Color(color);
+  tints.set(color, tint);
+  return tint;
+}
 
 interface Stance {
   readonly x: number;
@@ -49,17 +63,12 @@ export function archPoints({ x, y, w, h, arch = 0 }: Opening, grow = 0): Spot[] 
 }
 
 export class Masonry {
-  readonly #position: number[] = [];
-  readonly #normal: number[] = [];
-  readonly #wall: number[] = [];
-  readonly #style: number[] = [];
-  readonly #plan: number[] = [];
-  readonly #index: number[] = [];
-  readonly #tint = new THREE.Color();
+  #vertices = new Float32Array(FIRST_FACES * CORNERS * STRIDE);
+  #faces = 0;
   #stance: Stance = { x: 0, y: 0, z: 0, turn: 0 };
 
   get isEmpty(): boolean {
-    return this.#index.length === 0;
+    return this.#faces === 0;
   }
 
   stand(x: number, y: number, z: number, turn: number): void {
@@ -83,16 +92,38 @@ export class Masonry {
     const n = Math.hypot(nx, ny, nz);
     const { x, y, z, turn } = this.#stance;
     const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    this.#tint.set(color);
-    const first = this.#position.length / 3;
-    corners.forEach(([px, py, pz], i) => {
-      this.#position.push(x + px * cos + pz * sin, y + py, z - px * sin + pz * cos);
-      this.#normal.push((nx * cos + nz * sin) / n, ny / n, (nz * cos - nx * sin) / n);
-      this.#wall.push(...spots[i]!, ...size);
-      this.#style.push(this.#tint.r, this.#tint.g, this.#tint.b, FACADE[kind]);
-      this.#plan.push(...plan);
-    });
-    this.#index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    const tint = linearTint(color);
+    let at = this.#faces * CORNERS * STRIDE;
+    if (at === this.#vertices.length) {
+      const larger = new Float32Array(at * 2);
+      larger.set(this.#vertices);
+      this.#vertices = larger;
+    }
+    const out = this.#vertices;
+    for (let i = 0; i < CORNERS; i += 1) {
+      const corner = corners[i]!;
+      const spot = spots[i]!;
+      out[at] = x + corner[0] * cos + corner[2] * sin;
+      out[at + 1] = y + corner[1];
+      out[at + 2] = z - corner[0] * sin + corner[2] * cos;
+      out[at + 3] = (nx * cos + nz * sin) / n;
+      out[at + 4] = ny / n;
+      out[at + 5] = (nz * cos - nx * sin) / n;
+      out[at + 6] = spot[0];
+      out[at + 7] = spot[1];
+      out[at + 8] = size[0];
+      out[at + 9] = size[1];
+      out[at + 10] = tint.r;
+      out[at + 11] = tint.g;
+      out[at + 12] = tint.b;
+      out[at + 13] = FACADE[kind];
+      out[at + 14] = plan[0];
+      out[at + 15] = plan[1];
+      out[at + 16] = plan[2];
+      out[at + 17] = plan[3];
+      at += STRIDE;
+    }
+    this.#faces += 1;
   }
 
   quad(a: Point, b: Point, c: Point, d: Point, kind: FacadeKind, color: number, plan: Plan = FLAT): void {
@@ -200,12 +231,13 @@ export class Masonry {
 
   build(): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(this.#position, 3));
-    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(this.#normal, 3));
-    geometry.setAttribute("wall", new THREE.Float32BufferAttribute(this.#wall, 4));
-    geometry.setAttribute("style", new THREE.Float32BufferAttribute(this.#style, 4));
-    geometry.setAttribute("plan", new THREE.Float32BufferAttribute(this.#plan, 4));
-    geometry.setIndex(this.#index);
-    return geometry;
+    const vertices = new THREE.InterleavedBuffer(this.#vertices.slice(0, this.#faces * CORNERS * STRIDE), STRIDE);
+    for (const [name, size, offset] of LAYOUT) geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(vertices, size, offset));
+    const index = new Uint32Array(this.#faces * 6);
+    for (let face = 0; face < this.#faces; face += 1) {
+      const first = face * CORNERS;
+      index.set([first, first + 1, first + 2, first, first + 2, first + 3], face * 6);
+    }
+    return geometry.setIndex(new THREE.BufferAttribute(index, 1));
   }
 }

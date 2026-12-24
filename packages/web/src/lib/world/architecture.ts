@@ -13,6 +13,7 @@ import { DOOR_ZONE, Site, STOREY, TRIM } from "./site.ts";
 
 const SIGN_HEIGHT = 64;
 const SIGN_WIDTH = 512;
+const QUARTER = 50;
 
 function paintSigns(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -166,6 +167,25 @@ export function heightOf({ kind, floors, roof }: Building): number {
 
 export function raiseBuildings(buildings: readonly Building[], groundY: number): Architecture {
   signs.value ??= paintSigns();
+  const root = new THREE.Group();
+  const plots = new Map<string, Building[]>();
+  for (const b of buildings) {
+    const key = `${Math.floor(b.x / QUARTER)}:${Math.floor(b.z / QUARTER)}`;
+    plots.set(key, [...(plots.get(key) ?? []), b]);
+  }
+  const quarters = [...plots.values()].map((quarter) => raiseQuarter(quarter, groundY));
+  for (const { parts } of quarters) root.add(...parts);
+  return {
+    root,
+    indoors: quarters.flatMap(({ site }) => site.indoors),
+    outdoors: quarters.flatMap(({ site }) => site.outdoors),
+    dispose() {
+      for (const { parts } of quarters) for (const part of parts) part.geometry.dispose();
+    },
+  };
+}
+
+function raiseQuarter(buildings: readonly Building[], groundY: number): { readonly site: Site; readonly parts: readonly THREE.Mesh[] } {
   const site = new Site();
   for (const b of buildings) {
     site.open(b, groundY);
@@ -184,18 +204,7 @@ export function raiseBuildings(buildings: readonly Building[], groundY: number):
   mesh.receiveShadow = true;
   const caster = new THREE.Mesh(site.shade.build(), casterMaterial);
   caster.castShadow = true;
-  const panes = new THREE.Mesh(site.glass.build(), shopGlass);
-  const root = new THREE.Group();
-  for (const part of [mesh, caster, panes]) {
-    part.userData.sharedMaterial = true;
-    root.add(part);
-  }
-  return {
-    root,
-    indoors: site.indoors,
-    outdoors: site.outdoors,
-    dispose() {
-      for (const part of [mesh, caster, panes]) part.geometry.dispose();
-    },
-  };
+  const parts = [mesh, ...(site.shade.isEmpty ? [] : [caster]), ...(site.glass.isEmpty ? [] : [new THREE.Mesh(site.glass.build(), shopGlass)])];
+  for (const part of parts) part.userData.sharedMaterial = true;
+  return { site, parts };
 }

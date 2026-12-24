@@ -236,8 +236,6 @@ export function getVakhterBoothRect(hallwayRect: Rect): Rect {
   };
 }
 
-export const EXTERIOR_WALK_MARGIN = 460;
-
 export const WORLD_SCALE = 0.04;
 const ROAD_OUTER_SIDEWALK_OFFSET_WORLD = 9.4 + 5.6 + 1.55;
 
@@ -302,32 +300,15 @@ export function getSkateparkBounds(layout: OfficeLayout): Rect {
   };
 }
 
-export function getOfficeExteriorBounds(
-  layout: OfficeLayout,
-  _margin = EXTERIOR_WALK_MARGIN,
-): Rect {
+const TOWN_REACH_WORLD = { north: 43, south: 33, east: 10, westOfSkatepark: 28.5 } as const;
+
+export function getOfficeExteriorBounds(layout: OfficeLayout): Rect {
   const frame = computeExteriorRoadFrameWorld(layout);
-  const skate = getSkateparkBounds(layout);
-  const lawnExtraWorld = 10;
-  const minX = Math.min(
-    Math.round((frame.qCX - frame.outerHalfW - lawnExtraWorld) / WORLD_SCALE),
-    skate.x - 130,
-  );
-  const maxX = Math.round((frame.qCX + frame.outerHalfW + lawnExtraWorld) / WORLD_SCALE);
-  const minY = Math.min(
-    Math.round((frame.qCZ - frame.outerHalfD - lawnExtraWorld) / WORLD_SCALE),
-    skate.y - 120,
-  );
-  const maxY = Math.max(
-    Math.round((frame.qCZ + frame.outerHalfD + lawnExtraWorld) / WORLD_SCALE),
-    skate.y + skate.h + 120,
-  );
-  return {
-    x: minX,
-    y: minY,
-    w: maxX - minX,
-    h: maxY - minY,
-  };
+  const minX = getSkateparkBounds(layout).x - Math.round(TOWN_REACH_WORLD.westOfSkatepark / WORLD_SCALE);
+  const maxX = Math.round((frame.qCX + frame.outerHalfW + TOWN_REACH_WORLD.east) / WORLD_SCALE);
+  const minY = Math.round((frame.qCZ - frame.outerHalfD - TOWN_REACH_WORLD.north) / WORLD_SCALE);
+  const maxY = Math.round((frame.qCZ + frame.outerHalfD + TOWN_REACH_WORLD.south) / WORLD_SCALE);
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
 export function reanchorPointInRect(
