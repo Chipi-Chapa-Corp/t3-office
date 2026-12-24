@@ -222,10 +222,10 @@ if (wet > 0.01 && kind != ${SURFACE.water}) {
     slant += rings * 0.3;
     sheen = mix(sheen, 1.0, puddle);
   }
-  tone *= (1.0 - wet * 0.68) * (1.0 - puddle * 0.7);
+  tone *= (1.0 - wet * 0.68) * (1.0 - puddle * 0.55);
   vec3 lamps = lampsAlong(w, slant) / 3.0;
   float nearest = max(lamps.r, max(lamps.g, lamps.b));
-  mirrored = sheen * (0.04 + 0.7 * pow(1.0 + sight.y, 3.0)) * (seen + lamps * pow(nearest, 3.0) * 9.0 * uNight);
+  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * (seen + lamps * pow(nearest, 3.0) * 9.0 * uNight);
 }
 diffuseColor.rgb = tone;
 `;
