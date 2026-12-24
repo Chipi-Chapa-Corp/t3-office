@@ -40,7 +40,7 @@ async function standBefore(asset: string) {
     kit.serve(eye);
   };
   const cornersDrawn = () => {
-    mesh.onBeforeRender({} as THREE.WebGLRenderer, new THREE.Scene(), eyeCamera, mesh.geometry, mesh.material as THREE.Material, new THREE.Group());
+    mesh.onBeforeRender({} as THREE.WebGLRenderer, new THREE.Scene(), eyeCamera);
     return Array.from({ length: mesh._multiDrawCount }, (_, i) => mesh._multiDrawCounts[i]!).reduce((sum, count) => sum + count, 0);
   };
   return { kit, batch, mesh, look, cornersDrawn };

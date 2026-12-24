@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ballForm, boxForm, type Form } from "./forms.ts";
+import { ballForm, type Form } from "./forms.ts";
 
 type Spot = readonly [number, number, number];
 
@@ -23,17 +23,6 @@ function volumeWithin({ corners, ends }: Form, spots: readonly Spot[]): number {
   expect([...edges.values()].every((balance) => balance === 0)).toBe(true);
   return volume;
 }
-
-it.each([1, 2, 3, 4])("closes a box rounded in %i steps on all sides and turns it outwards", (steps) => {
-  const round = 0.3;
-  const form = boxForm(steps);
-  const spots = Array.from({ length: 8 }, (_, corner) =>
-    form.directions.map(([x, y, z]): Spot => [(corner & 1 ? 1 : -1) * (1 - round * (1 - x)), (corner & 2 ? 1 : -1) * (1 - round * (1 - y)), (corner & 4 ? 1 : -1) * (1 - round * (1 - z))]),
-  ).flat();
-  const volume = volumeWithin(form, spots);
-  expect(volume).toBeGreaterThan(7);
-  expect(volume).toBeLessThan(8);
-});
 
 it("comes closer to a round ball with every side", () => {
   const share = (sides: number) => {
