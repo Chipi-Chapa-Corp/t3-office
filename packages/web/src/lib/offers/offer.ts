@@ -8,7 +8,6 @@ import type { PageBoards } from "../pages/pageBoards.ts";
 import type { HandsWorld, ThingHint } from "../things/thingHands.ts";
 import type { Things } from "../things/things.ts";
 import type { Whiteboards } from "../whiteboard/whiteboards.ts";
-import type { EasterEggBurst } from "../world/easterEggs.ts";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import type { Placement } from "../world/plan.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
@@ -44,7 +43,6 @@ export interface Body {
   readonly aimPaint: () => Press | null;
   readonly lookThrough: (telescope: Placement) => void;
   readonly operate: (item: PlacedFurniture) => void;
-  readonly burst: EasterEggBurst;
 }
 
 export interface Surroundings {

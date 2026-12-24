@@ -39,6 +39,8 @@ export function layTownEasterEggs(town: TownPlan): void {
   town.put("companion_cube", x1 - 9.4, z1 - 6.7, -0.4);
   town.put("change_my_mind_desk", x0 + 14.3, z1 - 3.4, 0);
   town.put("red_balloon_grate", x0 + 0.7, z1 - 7.2, Math.PI / 2);
+  town.put("payphone", x0 + 16.2, z1 - 0.9, Math.PI);
+  town.put("payphone", x0 + 0.8, z0 + 14.2, Math.PI / 2);
 }
 
 export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
@@ -104,6 +106,12 @@ export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
     ],
     0.75,
   );
+
+  for (const corner of [
+    [[meadow.x0 + 1.4, meadow.z1 - 1.6, 0.6], [meadow.x0 + 1.4, meadow.z0 + 1.8, 0.6]],
+    [[meadow.x1 - 1.6, mz + 1.2, -1.2], [meadow.x1 - 1.4, meadow.z1 - 1.4, -1.2]],
+    [[lookout.x + 3.4, lookout.z - 1.6, -0.5], [lookout.x - 3.4, lookout.z - 1.6, 0.5]],
+  ] as const) placeIfFree("payphone", corner, 0.6);
 
   placeIfFree(
     "forrest_gump_case",

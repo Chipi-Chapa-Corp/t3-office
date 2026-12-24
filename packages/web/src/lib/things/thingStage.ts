@@ -182,6 +182,10 @@ export class ThingStage {
     return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [], isVacant: false }]))];
   }
 
+  get airborne(): readonly { readonly id: string; readonly x: number; readonly y: number; readonly z: number }[] {
+    return this.#flying.map(({ id, spot: { at: [x, y, z] } }) => ({ id, x, y, z }));
+  }
+
   get vacancies(): readonly FoundThing[] {
     return this.#racked.flatMap((home) => (this.#store.get(home.id) ? [{ id: home.id, spec: specOf(home.id)!, spot: homeSpot(home), colliders: [], isVacant: true }] : []));
   }

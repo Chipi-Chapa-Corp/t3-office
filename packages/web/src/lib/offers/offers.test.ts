@@ -9,6 +9,7 @@ import { offersAround } from "./offers.ts";
 const STANDING = [
   ["tram seat", "Sit down", "got on"],
   ["cat", "Pet Zaplatka", "petted"],
+  ["gift", "Share it", "shared"],
   ["thing", "Take", "took"],
   ["handle", "Let off steam", "let off steam"],
   ["deed", "Ring the bell", "rang"],
@@ -67,7 +68,6 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       aimPaint: () => (has("paint") ? does("painted") : null),
       lookThrough: does("looked through"),
       operate: ({ id }: PlacedFurniture) => done.push(`used ${id}`),
-      burst: () => undefined,
     },
     things: {
       hands: {
@@ -89,11 +89,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     motors: null,
     stage: {
       mirrorNear: () => (has("mirror") ? { x: 0, y: 0, z: 0 } : undefined),
-      easterEggHintNear: () => (has("egg") ? says("Honk") : null),
-      interactEasterEggNear: () => {
-        done.push("honked");
-        return {};
-      },
+      eggs: { offerNear: ({ isForGifts }: { isForGifts: boolean }) => (has(isForGifts ? "gift" : "egg") ? { label: says(isForGifts ? "Share it" : "Honk"), press: does(isForGifts ? "shared" : "honked") } : null) },
     },
     viewpoint: { caption: [0, 0, 0] },
     zaplatka: { hint: () => (has("cat") ? says("Pet Zaplatka") : null), isPettedBy: () => false },

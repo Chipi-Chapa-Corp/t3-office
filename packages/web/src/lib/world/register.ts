@@ -1,3 +1,4 @@
+import type { EGG_SPOTS } from "../eggs/spots.ts";
 import type { MOUTHS } from "../things/goals.ts";
 import type { USES } from "../things/uses.ts";
 import type { BIRD_PROPS } from "./birdProps.ts";
@@ -7,7 +8,6 @@ import type { CENTRE_PIECES } from "./centrePieces.ts";
 import type { CINEMA_PROPS } from "./cinemaProps.ts";
 import type { CITY_PROPS } from "./cityProps.ts";
 import type { SHOP_EASTER_EGG_PROPS, TOWN_EASTER_EGG_PROPS } from "./easterEggProps.ts";
-import type { INTERACT_META } from "./easterEggs.ts";
 import type { PlantName } from "./flora.ts";
 import type { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
 import type { OFFICE_PROPS } from "./officeProps.ts";
@@ -48,7 +48,7 @@ export type Reason = "built in" | "grown" | "out of reach" | "backdrop" | "alive
 export type Owed = "owes take" | "owes use";
 export type Answer = "take" | "use" | Reason | Owed;
 
-type Answered = keyof typeof SEAT_POSES | keyof typeof MOUTHS | keyof typeof USES | keyof typeof INTERACT_META;
+type Answered = keyof typeof SEAT_POSES | keyof typeof MOUTHS | keyof typeof USES | keyof typeof EGG_SPOTS;
 type Plant = keyof typeof TREE_FORMS | keyof typeof SHRUB_RECIPES | keyof typeof PERENNIAL_RECIPES;
 
 export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | VehicleName>, Answer>> = {
