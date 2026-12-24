@@ -1,5 +1,4 @@
-import type * as THREE from "three";
-import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
+import type { SolidShape } from "@t3-office/protocol";
 
 export const WORLD_SOLIDS = {
   bandstand: [

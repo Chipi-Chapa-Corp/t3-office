@@ -272,9 +272,7 @@ export class WorldStage {
       for (const q of [...city.roads, ...city.raised]) fill(q, 0.02);
       for (const q of [...city.blocks, ...city.paved]) fill(q);
       fill(place.skatepark, 0.3);
-      fill(plan.hall, 0.2);
-      fill(plan.patio, 0.2);
-      for (const { quad, isNorth } of plan.rooms) fill({ ...quad, z0: isNorth ? quad.z0 : plan.hall.z1, z1: isNorth ? plan.hall.z0 : quad.z1 }, 0.2);
+      for (const q of [plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)]) fill(q, 0.2);
       fill(garden.site, -0.7);
       const gate = { x0: yard.x0 - 0.2, x1: plan.hall.x0, z0: (plan.hall.z0 + plan.hall.z1) / 2 - 1.55, z1: (plan.hall.z0 + plan.hall.z1) / 2 + 1.55 };
       fill(gate);
