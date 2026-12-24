@@ -143,8 +143,8 @@ class Layer<T> {
 }
 
 function isTall(kit: Kit, { asset, scale }: Placement): boolean {
-  const { max } = kit.ranges[kit.idOf(asset)!]!.boundingBox;
-  return max.y * KIT_UNIT * (typeof scale === "number" ? scale : scale[1]) > SEEN_FROM_AFAR;
+  const id = kit.idOf(asset);
+  return id !== undefined && kit.ranges[id]!.boundingBox.max.y * KIT_UNIT * (typeof scale === "number" ? scale : scale[1]) > SEEN_FROM_AFAR;
 }
 
 function standOwn({ kit: packed, placements }: QuarterBlueprint["own"]): Fixture {

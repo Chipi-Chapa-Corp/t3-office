@@ -1,6 +1,7 @@
 import type { Bench, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
@@ -86,7 +87,7 @@ export interface LiveRoom<Moving extends string = string> {
   shine(light: number, strength: number): void;
   play(ring: Ring, at: Vec): void;
   offer(deed: Deed): void;
-  bend(guest: Guest, bend: (skeleton: Skeleton) => void): void;
+  bend(guest: Guest, bend: (skeleton: Skeleton, bearer: BearerBody) => void): void;
   direct(at: Vec, pose: KeeperPose, bend?: (skeleton: Skeleton) => void): void;
   hang(fixture: Fixture): void;
   inRoom(spot: THREE.Vector3): Vec;

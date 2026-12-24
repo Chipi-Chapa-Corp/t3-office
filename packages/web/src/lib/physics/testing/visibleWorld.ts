@@ -16,6 +16,7 @@ import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../offic
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
 import { type RaisedBlock, raiseBuildings } from "../../world/architecture.ts";
 import { furnishCellar } from "../../world/cellar/cellarFittings.ts";
+import { isBelowStreet } from "../../world/cellar/cellarPlan.ts";
 import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
@@ -141,8 +142,8 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
       ...collideFurnishing(layout, furniture),
     ],
     floorYAt: (x, z) => {
-      const deepest = exterior.floors.under(x, plan.cellar.y, z, 0);
-      return deepest.floor === GROUND_FLOOR ? sampleFloorUnder(world, x, 0, z, 0) : deepest.y;
+      const deepest = isBelowStreet(plan.cellar, x, z, plan.cellar.y) ? exterior.floors.under(x, plan.cellar.y, z, 0) : null;
+      return deepest && deepest.floor !== GROUND_FLOOR ? deepest.y : sampleFloorUnder(world, x, 0, z, 0);
     },
     floors: exterior.floors,
   };

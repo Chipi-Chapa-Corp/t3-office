@@ -14,7 +14,7 @@ it("steps", async () => {
   const place = drawTown(layout);
   const quarter = place.quarters[0]!;
   await walkInto(place, quarter);
-  const kit = new Kit(joinKits((["town","greenery","shops","fleet"] as const).map((w) => openWorkshop(w))));
+  const kit = new Kit(joinKits((["town","greenery","fleet"] as const).map((w) => openWorkshop(w))));
   const things = { attachHomes() {}, showHome() {} } as never;
   const view = { eye: new THREE.Vector3(quarter.ground.x0, 30, quarter.ground.z0), focus: new THREE.Vector3(quarter.ground.x0, 0, quarter.ground.z0), seconds: 0, dt: 0.016 };
   const best: number[] = []; const first: number[] = [];

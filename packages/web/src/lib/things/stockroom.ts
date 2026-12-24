@@ -1,7 +1,7 @@
 import type { Collider, QuarterName, ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { KitBatch } from "../world/kitBatch.ts";
-import type { Kit } from "../world/kitMesh.ts";
+import type { Customer, Kit } from "../world/kitMesh.ts";
 import { GOODS, goodSpec, type LooseGood, type Shelves } from "./goods.ts";
 import { matrixOf } from "./spots.ts";
 import { AT_REST } from "./thing.ts";
@@ -9,15 +9,23 @@ import type { ThingStore } from "./thingStore.ts";
 
 export type Section = "office" | "town" | QuarterName;
 
+export interface Unknown {
+  readonly id: string;
+  readonly at: ThingSpot["at"] | null;
+}
+
+const point = new THREE.Vector3();
 const isGood = (id: string): boolean => id.startsWith(`${GOODS}:`);
 
-export class Stockroom {
+export class Stockroom implements Customer {
   readonly root = new THREE.Group();
   readonly #store: ThingStore;
   readonly #sections = new Map<Section, Shelves>();
   readonly #isAway = (id: string): boolean => this.#store.get(id) !== null;
   #lit: readonly string[] = [];
   #batch: KitBatch | null = null;
+  #kit: Kit | null = null;
+  #sought: readonly { readonly asset: string; readonly at: ThingSpot["at"] | null }[] = [];
 
   constructor(store: ThingStore) {
     this.#store = store;
@@ -25,6 +33,31 @@ export class Stockroom {
 
   get isOpen(): boolean {
     return this.#sections.has("town");
+  }
+
+  isLost(id: string): boolean {
+    return this.isOpen && this.#awaitedFor(id) === null;
+  }
+
+  get isServed(): boolean {
+    return this.#sought.length === 0;
+  }
+
+  *wishesFrom(eye: THREE.Vector3): Generator<readonly [asset: string, distance: number]> {
+    for (const { asset, at } of this.#sought) yield [asset, at ? point.set(...at).distanceTo(eye) : 0];
+  }
+
+  fill(): void {
+    this.#sought = this.#sought.filter(({ asset }) => this.#kit!.idOf(asset) === undefined);
+  }
+
+  seek(kit: Kit | null, unknown: readonly Unknown[]): void {
+    this.#kit = kit;
+    this.#sought = unknown.flatMap(({ id, at }) => {
+      const asset = this.#awaitedFor(id);
+      return asset ? [{ asset, at }] : [];
+    });
+    if (!this.isServed) kit?.await(this);
   }
 
   get bodies(): readonly Collider[] {
@@ -41,6 +74,15 @@ export class Stockroom {
 
   near(x: number, z: number, reach: number): readonly LooseGood[] {
     return [...this.#sections.values()].flatMap((shelves) => shelves.around(x, z, reach, this.#isAway));
+  }
+
+  #awaitedFor(id: string): string | null {
+    if (!isGood(id)) return null;
+    for (const shelves of this.#sections.values()) {
+      const asset = shelves.awaitedFor(id);
+      if (asset) return asset;
+    }
+    return null;
   }
 
   homeOf(id: string): ThingSpot | null {
@@ -75,6 +117,7 @@ export class Stockroom {
   }
 
   dispose(): void {
+    this.#kit?.forget(this);
     this.#batch?.dispose();
   }
 }

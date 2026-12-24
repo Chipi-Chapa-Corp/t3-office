@@ -49,7 +49,7 @@ interface Solid {
 interface Workplace {
   readonly rig: AnimatedAgentRig;
   readonly desk: THREE.Matrix4;
-  readonly armPoints: ReadonlyArray<{ readonly mesh: THREE.Mesh; readonly points: readonly THREE.Vector3[] }>;
+  readonly armPoints: ReadonlyArray<{ readonly mesh: THREE.Mesh; readonly points: readonly THREE.Vector3[]; readonly extent: THREE.Box3 }>;
   step(dt: number, activity: DeskActivity): void;
   fingertip(side: "Left" | "Right"): THREE.Vector3;
   findClipping(): string | null;
@@ -96,7 +96,7 @@ function setUpWorkplace(rig: AnimatedAgentRig, isMain: boolean): Workplace {
     ...solidsIn(find("HeadPivot").matrixWorld, HEAD_SOLIDS),
   ];
 
-  const armPoints: { mesh: THREE.Mesh; points: THREE.Vector3[] }[] = [];
+  const armPoints: { mesh: THREE.Mesh; points: THREE.Vector3[]; extent: THREE.Box3 }[] = [];
   for (const shoulder of [find("LeftArmPivot"), find("RightArmPivot")]) {
     shoulder.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
@@ -107,12 +107,15 @@ function setUpWorkplace(rig: AnimatedAgentRig, isMain: boolean): Workplace {
         if (object.parent === shoulder && point.y > -0.08) continue;
         unique.set(point.toArray().map((value) => value.toFixed(3)).join(), point);
       }
-      armPoints.push({ mesh: object, points: [...unique.values()] });
+      const points = [...unique.values()];
+      armPoints.push({ mesh: object, points, extent: new THREE.Box3().setFromPoints(points) });
     });
   }
 
   const local = new THREE.Vector3();
   const inverse = new THREE.Matrix4();
+  const toSolid = new THREE.Matrix4();
+  const reached = new THREE.Box3();
   return {
     rig,
     desk,
@@ -139,9 +142,11 @@ function setUpWorkplace(rig: AnimatedAgentRig, isMain: boolean): Workplace {
     findClipping() {
       for (const solid of solids) {
         inverse.copy(solid.space).invert();
-        for (const { mesh, points } of armPoints) {
+        for (const { mesh, points, extent } of armPoints) {
+          toSolid.multiplyMatrices(inverse, mesh.matrixWorld);
+          if (!reached.copy(extent).applyMatrix4(toSolid).intersectsBox(solid.box)) continue;
           for (const point of points) {
-            local.copy(point).applyMatrix4(mesh.matrixWorld).applyMatrix4(inverse);
+            local.copy(point).applyMatrix4(toSolid);
             if (solid.box.containsPoint(local)) {
               return `${mesh.parent!.name} is inside the ${solid.name} at ${local.toArray().map((v) => v.toFixed(3)).join(", ")}`;
             }

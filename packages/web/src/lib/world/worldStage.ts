@@ -1,20 +1,23 @@
 import * as THREE from "three";
 import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
-import { type OfficeLayout, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
+import { type OfficeLayout, type PlacedFurniture, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
 import { CellarLid } from "./cellar/cellarLid.ts";
 import { CellarRoom } from "./cellar/cellarRoom.ts";
 import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
-import { type Glow, padded, type Placement, type Quad } from "./plan.ts";
+import { type Glow, inQuad, padded, type Placement, type Quad } from "./plan.ts";
+import { SEAT_POSES } from "./seatPoses.ts";
+import { type TownSeat, TownSeats } from "./seats.ts";
 import { THEME } from "./theme.ts";
 import { Shelves } from "../things/goods.ts";
 import { placeHome } from "../things/homes.ts";
 import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
+import type { Usables } from "../things/usables.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
@@ -83,6 +86,8 @@ interface Interior {
   readonly placements: readonly Placement[];
   readonly floor: THREE.Mesh;
   readonly glows: readonly Glow[];
+  readonly seats: TownSeats;
+  readonly plan: OfficePlan;
   props: KitBatch | null;
 }
 
@@ -166,7 +171,7 @@ export class WorldStage {
   }
 
   get isReady(): boolean {
-    return this.#isKitSettled && this.#town.isSettled && this.#interior !== null;
+    return this.#isKitSettled && this.#town.isSettled && this.#interior !== null && !this.#kit?.isShort;
   }
 
   get paintMaterial(): THREE.Material {
@@ -182,10 +187,12 @@ export class WorldStage {
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
-    this.#paintLight(frame, this.#interior !== interior || this.#exterior !== exterior);
+    const isSwitched = frame.things.uses.refresh();
+    this.#paintLight(frame, isSwitched || this.#interior !== interior || this.#exterior !== exterior);
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     const isQuarterNew = this.#raiseQuarters(frame, dt);
-    if (frame.things.refresh(this.#kit) || isTownNew || isQuarterNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
+    const isKitLarger = this.#kit?.serve(frame.focus);
+    if (frame.things.refresh(this.#kit) || isKitLarger || isTownNew || isQuarterNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
@@ -194,7 +201,7 @@ export class WorldStage {
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     this.#exterior!.bystanders?.react(this.#camera.position, frame.focus, dt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
-    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
+    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
     const { shops } = frame.place.open;
@@ -290,6 +297,16 @@ export class WorldStage {
     return this.#interior?.placements.find((prop) => prop.asset === "mirror" && Math.hypot(prop.x - x, prop.z - z) < MIRROR_REACH);
   }
 
+  seatOf(id: string): TownSeat | null {
+    return this.#interior?.seats.get(id) ?? null;
+  }
+
+  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
+    if (!this.#interior) return null;
+    const { seats, plan } = this.#interior;
+    return seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && plan.indoor.some((area) => inQuad(area, x, z) && inQuad(area, seat.x, seat.z)));
+  }
+
   easterEggHintNear(x: number, z: number): ThingHint | null {
     return this.#exterior?.easterEggs?.hintNear(x, z) ?? null;
   }
@@ -335,11 +352,13 @@ export class WorldStage {
       const plan = new OfficePlan(layout);
       const zones = findZones(plan, placed);
       const floor = laySurface(layOfficeFloor(plan, zones));
-      this.#interior = { world, furnitureKey, root: this.#addStatic(floor), floor, ...furnishOffice(plan, zones, placed), props: null };
+      const furnishing = furnishOffice(plan, zones, placed);
+      this.#interior = { world, furnitureKey, root: this.#addStatic(floor), floor, ...furnishing, seats: new TownSeats(furnishing.placements, SEAT_POSES, `${TOWN_SEAT}office-`), plan, props: null };
     }
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
     interior.props = new KitBatch(this.#kit, interior.placements, "office");
+    things.uses.attach(interior.placements, interior.props);
     const shelves = new Shelves(this.#kit, () => null);
     shelves.add(interior.placements, interior.props);
     things.stock("office", shelves);
@@ -368,7 +387,7 @@ export class WorldStage {
     things.attachHomes(town.outdoorThings, street, outdoors.length);
     const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
     shelves.add(outdoors, street);
-    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
+    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint, town.canopies);
     const movers = [town.sways, place.life, place.fireflies, town.nets, place.balloon, songbirds, place.cellarDoor];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
     let first = 0;
@@ -432,13 +451,13 @@ export class WorldStage {
     for (const stage of kept.values()) stage.dispose();
   }
 
-  #paintLight({ place, focus }: StageFrame, isStale: boolean): void {
+  #paintLight({ place, focus, things: { uses } }: StageFrame, isStale: boolean): void {
     const standing = place.quarters.flatMap((quarter) => quarter.standing ?? []);
     const area = standing.length === 0 ? place.plan.walkable : litAround(focus);
     const lit = [area.x0, area.z0, standing.length].join(" ");
     if (!isStale && lit === this.#lit) return;
     this.#lit = lit;
-    this.#light.paint(area, [...place.plan.glows, ...place.garden.glows, ...standing.flatMap(({ blueprint }) => blueprint.plan.glows)], this.#interior!.glows);
+    this.#light.paint(area, [...place.plan.glows, ...place.garden.glows, ...standing.flatMap(({ blueprint }) => blueprint.plan.glows)], this.#interior!.glows.filter(({ from }) => !from || !uses.isDark(from)));
   }
 
   #sow(plan: OfficePlan, place: Neighbourhood, garden: Garden): Grass {
