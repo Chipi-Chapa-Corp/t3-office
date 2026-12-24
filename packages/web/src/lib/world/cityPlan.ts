@@ -1,6 +1,6 @@
 import { getPickupBayHalfLength, layoutPickupSlots, PICKUP_BAY, type PickupRoad } from "../vehicleRide.ts";
 import { seeded } from "./random.ts";
-import { keepDoorsClear } from "./shopPlan.ts";
+import { clearShops } from "./shopPlan.ts";
 import { boundsOf, type Building, type BuildingKind, type Glow, type GroundPainter, type HouseStyle, inQuad, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import { THEME } from "./theme.ts";
 
@@ -467,7 +467,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     paved,
     raised: [...raised, ...kerbside],
     roads: [...roads, bay],
-    placements: keepDoorsClear(placements, buildings),
+    placements: clearShops(placements, buildings),
     buildings,
     glows,
     lanes,

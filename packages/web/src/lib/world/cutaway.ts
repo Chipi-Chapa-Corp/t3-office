@@ -8,6 +8,8 @@ const FADE_PER_SECOND = 5;
 const CLOSE_UP = 3.5;
 const CUT_HEIGHT = SHOP.cut - SHOP.floor;
 const CAP = 0.01;
+const CANOPY = { reach: 2.1, above: 0.5 } as const;
+const DOORWAY = 0.22;
 
 export const cutawayUniforms = {
   uPeek: { value: new THREE.Vector4() },
@@ -31,11 +33,11 @@ float hidesRoom(vec3 spot) {
   vec3 eye = inRoom(cameraPosition);
   vec3 ray = p - eye;
   ray += (1.0 - step(vec3(1e-5), abs(ray))) * 1e-5;
-  float isShell = step(abs(p.x), uRoomSize.y) * step(p.z, 1.3) * step(-uRoomSize.w, p.z);
-  float isAbove = isShell * step(${(CUT_HEIGHT + CAP).toFixed(3)}, p.y);
+  float isShell = step(abs(p.x), uRoomSize.y) * step(p.z, ${CANOPY.reach.toFixed(1)}) * step(-uRoomSize.w, p.z);
+  float isAbove = isShell * max(step(${(CUT_HEIGHT + CAP).toFixed(3)}, p.y), step(0.02, p.z) * step(${CANOPY.above.toFixed(1)}, p.y));
   float isStub = isShell * step(p.y, 0.16);
   vec3 a = (vec3(-uRoomSize.x, 0.0, uRoomSize.z) - eye) / ray;
-  vec3 b = (vec3(uRoomSize.x, mix(OPEN_SKY, ${CUT_HEIGHT.toFixed(3)}, isShell), ${SHOP.front.toFixed(3)}) - eye) / ray;
+  vec3 b = (vec3(uRoomSize.x, mix(OPEN_SKY, ${CUT_HEIGHT.toFixed(3)}, isShell), ${(SHOP.front - DOORWAY).toFixed(3)}) - eye) / ray;
   vec3 near = min(a, b);
   vec3 far = max(a, b);
   float enter = max(near.x, max(near.y, near.z));

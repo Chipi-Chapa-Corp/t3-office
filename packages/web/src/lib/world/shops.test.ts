@@ -79,6 +79,11 @@ describe("a shop", () => {
     }
   });
 
+  it("has nothing of the street standing inside it", () => {
+    const intruders = place.plan.placements.filter(({ x, z }) => place.shops.roomAt(x, z));
+    expect(intruders).toEqual([]);
+  });
+
   it("has a floor to stand on in the room and in the doorway, level with what is drawn", () => {
     for (const shop of reachable) {
       const floorAt = (across: number, out: number) => {

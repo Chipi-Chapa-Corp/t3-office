@@ -19,6 +19,7 @@ const MARGIN = 0.2;
 const CELL = 2.15;
 const LAMP_ROWS = 3;
 const APPROACH = { aside: 1.5, out: 1.4 } as const;
+const FACADE_GAP = 0.6;
 
 export const REVEAL = 0.3;
 export const SHOP = { wall: 0.16, floor: 0.05, height: 2.86, cut: 2.7, front: -REVEAL } as const;
@@ -83,12 +84,14 @@ export function planShop(building: Building): Shop {
   };
 }
 
-export function keepDoorsClear(placements: readonly Placement[], buildings: readonly Building[]): Placement[] {
+export function clearShops(placements: readonly Placement[], buildings: readonly Building[]): Placement[] {
   const shops = buildings.filter(hasShop).map(planShop);
   return placements.filter(({ x, z }) =>
     shops.every((shop) => {
       const { across, out } = toLocalSpot(shop, x, z);
-      return Math.abs(across - shop.doorX) > APPROACH.aside || out < 0 || out > APPROACH.out;
+      const isAtDoor = Math.abs(across - shop.doorX) < APPROACH.aside && out < APPROACH.out;
+      const isAtWall = Math.abs(across) < shop.building.w / 2 && out < FACADE_GAP;
+      return out < -shop.building.d || !(isAtDoor || isAtWall);
     }),
   );
 }
