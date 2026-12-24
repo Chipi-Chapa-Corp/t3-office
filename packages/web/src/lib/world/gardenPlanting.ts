@@ -38,21 +38,21 @@ const plant = (asset: string, step: number, rows: 1 | 2, count: number, scale: n
 export const SUNNY_BED: readonly Plant[] = [
   plant("tulips_a", 0.68, 2, 7, 1.25),
   plant("bush_b", 1.5, 1, 1, 0.8),
-  plant("lavender", 0.7, 1, 4, 1.3),
+  plant("lavender", 0.75, 1, 3, 1.35),
   plant("hedge", 1.5, 1, 2, 0.76),
   plant("tulips_b", 0.68, 2, 7, 1.25),
-  plant("bush_a", 1.4, 1, 2, 0.72),
+  plant("hedge", 1.5, 1, 3, 0.76),
   plant("tulips_a", 0.68, 2, 5, 1.25),
-  plant("lavender", 0.7, 1, 5, 1.25),
+  plant("bush_a", 1.4, 1, 1, 0.75),
 ];
 export const SHADY_BED: readonly Plant[] = [
   plant("hedge", 1.5, 1, 3, 0.76),
   plant("fern", 1.05, 2, 5, 0.85),
-  plant("bush_a", 1.4, 1, 2, 0.75),
+  plant("bush_a", 1.4, 1, 1, 0.75),
   plant("fern", 1.05, 2, 3, 0.95),
   plant("tulips_b", 0.68, 2, 5, 1.2),
 ];
-export const PATH_DRIFTS: readonly Plant[] = [plant("lavender", 0.72, 1, 4, 1.3), plant("tulips_b", 0.68, 2, 6, 1.15), plant("lavender", 0.72, 1, 6, 1.2), plant("tulips_a", 0.68, 2, 7, 1.15)];
+export const PATH_DRIFTS: readonly Plant[] = [plant("lavender", 0.75, 1, 3, 1.35), plant("tulips_b", 0.68, 2, 6, 1.15), plant("tulips_a", 0.68, 2, 7, 1.15)];
 
 export interface Bloom {
   readonly asset: string;

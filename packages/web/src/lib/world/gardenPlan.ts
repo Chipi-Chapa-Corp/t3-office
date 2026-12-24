@@ -16,6 +16,7 @@ const LAMP_STEP = 9.5;
 const BED = 1.75;
 const WALL_CLEARANCE = 0.45;
 const STRIDE = 0.25;
+const DRIFT_GAP = 7;
 const ROOM_AROUND = { lamp: 0.25, bench: 1, picnic_table: 1.2, log_seat: 1, litter_bin: 0.35, picnic_blanket: 1.4, hammock: 1.8, vegetable_bed: 1 } as const;
 const PARASOLS = [0xf3e6cf, 0xd98663, 0x9fb79a] as const;
 
@@ -115,10 +116,10 @@ class Gardener {
   }
 
   grove(species: Species, spots: readonly Spot[]): void {
-    for (const [x, z] of spots) {
+    for (const [i, [x, z]] of spots.entries()) {
       if (!this.tree(species, x, z)) continue;
       this.shaggy.push({ x, z, r: species.r });
-      for (const [asset, reach] of [["fern", 0.9], ["bush_a", 1.7], ["fern", 1.4]] as const) {
+      for (const [asset, reach] of [[i % 3 === 0 ? "bush_a" : "fern", 1.6], ["fern", 0.9], ["fern", 1.3]] as const) {
         const angle = this.#random() * Math.PI * 2;
         this.bloom(asset, x + Math.cos(angle) * reach, z + Math.sin(angle) * reach, 0.75 + this.#random() * 0.2);
       }
@@ -155,7 +156,7 @@ class Gardener {
   fringe({ points, width }: Walk): void {
     const steps = [...pace(points, STRIDE)];
     for (const side of [-1, 1]) {
-      for (const { asset, at, row, scale } of sowDrifts((steps.length - 1) * STRIDE, PATH_DRIFTS, side + 1, 4.6)) {
+      for (const { asset, at, row, scale } of sowDrifts((steps.length - 1) * STRIDE, PATH_DRIFTS, side + 1, DRIFT_GAP)) {
         const step = steps[Math.min(steps.length - 1, Math.round(at / STRIDE))]!;
         const out = side * (width / 2 + 0.42 + row * 0.5);
         this.bloom(asset, step.x + step.nx * out, step.z + step.nz * out, scale);
