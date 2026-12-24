@@ -37,7 +37,7 @@ const LIGHTING = {
   },
 } as const;
 
-const UNUSED = /#include <(?:lights_physical_pars|lights_lambert_pars|iridescence|iridescence_pars|envmap_physical_pars|transmission_pars|shadowmap_pars|clearcoat_pars|bsdfs|lights_pars_begin)(?:_fragment)?>/g;
+const UNUSED = /struct PhysicalMaterial \{[\s\S]*?float computeSpecularOcclusion\([^)]*\) \{[^}]*\}|#include <(?:lights_physical_pars|lights_lambert_pars|iridescence|iridescence_pars|envmap_physical_pars|transmission_pars|shadowmap_pars|clearcoat_pars|bsdfs|lights_pars_begin)(?:_fragment)?>/g;
 
 function swapAll(source: string, swaps: NonNullable<SimpleLook["swaps"]>): string {
   return swaps.reduce((shader, [detailed, simple]) => {
