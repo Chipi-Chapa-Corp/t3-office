@@ -1,4 +1,4 @@
-import { type Collider, createCollider, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, createCollider, distanceToCollider, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
 import type { Block } from "../../elsewhere/elsewhere.ts";
 import type { Piece } from "../../venues/venue.ts";
 import type { Quad } from "../../world/plan.ts";
@@ -12,6 +12,8 @@ const SHARE = { lobby: 0.15, pair: 0.5, coffee: 0.1, gap: 0.1 } as const;
 const SLIDES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5, 3, -3, 3.5, -3.5, 4] as const;
 const DOOR_ROOM = 0.5;
 const PASSAGE = 0.2;
+const ROOM_TO_STAND = 0.6;
+const INTO_ROOM = [[0, 1.6], [0, 1.1], [0.7, 1.1], [-0.7, 1.1], [0, 2.2], [1.4, 1.1], [-1.4, 1.1]] as const;
 export const WALL = { thick: 0.24, high: 2.11 } as const;
 export const DECK = { long: 2, wide: 2.2 } as const;
 export const SIZE = { urn: [1, 0.6], table: [0.6, 1.1], crank: [0.4, 0.5] } as const;
@@ -99,10 +101,14 @@ function cutHall({ length, rooms }: OfficeBelow): { readonly gates: readonly [nu
   return { gates: [first, second, third], gap: [from, from + wide] };
 }
 
-function standsForTwo(rooms: readonly RoomBelow[], from: number, to: number, half: number): readonly [Spot, Spot] {
+function standsForTwo(rooms: readonly RoomBelow[], desks: readonly Collider[], from: number, to: number, half: number): readonly [Spot, Spot] {
   const inRooms = rooms
     .filter(({ door, isJanitors }) => !isJanitors && door[0] - PASSAGE > from && door[1] + PASSAGE < to)
-    .map(({ door, quad, side }): Spot => [(door[0] + door[1]) / 2, side > 0 ? quad.z0 + 1.6 : quad.z1 - 1.6]);
+    .flatMap(({ door, quad, side }): Spot[] => {
+      const spots = INTO_ROOM.map(([aside, deep]): Spot => [(door[0] + door[1]) / 2 + aside, side > 0 ? quad.z0 + deep : quad.z1 - deep]);
+      const free = spots.find(([across, out]) => across > quad.x0 + 0.6 && across < quad.x1 - 0.6 && desks.every((desk) => distanceToCollider(desk, across / WORLD_SCALE, out / WORLD_SCALE) * WORLD_SCALE > ROOM_TO_STAND));
+      return free ? [free] : [];
+    });
   const inHall: readonly Spot[] = [[from + 1.4, -half + 1], [to - 1.8, half - 1]];
   const [first = inHall[0]!, second = inHall[1]!] = inRooms;
   return [first, second];
@@ -116,7 +122,8 @@ export function planShift(office: OfficeBelow): ShiftPlan {
   const isOpen = ({ door }: RoomBelow) => zones.some(([from, to]) => door[0] - PASSAGE > from && door[1] + PASSAGE < to);
   const open = rooms.filter(isOpen);
   const buried = rooms.filter((room) => !isOpen(room));
-  const [q, r] = standsForTwo(open, first, second, half);
+  const desks = office.desks.flatMap(collideSheet);
+  const [q, r] = standsForTwo(open, desks, first, second, half);
   const rows = [length - 8, length - 5.6] as const;
   const stands: ShiftPlan["stands"] = { p: [1.8, half - 1.1], q, r, c: [gap[0] - 1, half - 0.9], w: [rows[0], -1.5], x: [rows[0], 1.5], y: [rows[1], -1.5], z: [rows[1], 1.5] };
   const urn: Spot = [second + 1.4, -half + 0.55];
@@ -149,7 +156,7 @@ export function planShift(office: OfficeBelow): ShiftPlan {
   ];
   const all = [...rooms.map(({ quad }) => quad), { x0: 0, x1: length, z0: -half, z1: half }];
   const extent = { x0: Math.min(...all.map(({ x0 }) => x0)), x1: Math.max(...all.map(({ x1 }) => x1)), z0: Math.min(...all.map(({ z0 }) => z0)), z1: Math.max(...all.map(({ z1 }) => z1)) };
-  const reach = new Reach(extent, [...[...walls.map(quadOf), ...reserved].map(solid), ...office.desks.flatMap(collideSheet)]);
+  const reach = new Reach(extent, [...[...walls.map(quadOf), ...reserved].map(solid), ...desks]);
   const fits = reach.keepOpen(places);
   const inTheWay = reserved.map(solid);
   const furniture = office.furniture.filter((piece) => {

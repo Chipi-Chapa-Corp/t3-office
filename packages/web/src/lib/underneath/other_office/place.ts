@@ -9,7 +9,7 @@ import { CEILING } from "./fabric.ts";
 import { askToWait, carry, HAND, holdOut, inHand, rest, shuffle, sit, standAt, turnCrank, type } from "./figures.ts";
 import { GATE } from "./fittings.ts";
 import { DEEDS, giveTo, HELD_OUT, readShift, type Shift } from "./riddles.ts";
-import { blockOf, DECK, planShift, type ShiftPlan, type Stand, travelOf, TYPISTS, WALL } from "./shiftPlan.ts";
+import { blockOf, DECK, planShift, quadOf, type ShiftPlan, type Stand, travelOf, TYPISTS, WALL } from "./shiftPlan.ts";
 import { digBelow, readSketch, sketchOffice, writeSketch } from "./sketch.ts";
 import { chime, CRANK_CLICKS, FLAP_TURNS, GATE_FALLS, GATE_LIFTS, LIFT_BELL, PLANK_FALLS, POURS, STEP_OVERHEAD } from "./sounds.ts";
 import { VOICES } from "./voices.ts";
