@@ -156,10 +156,7 @@ export const T3SubagentNodeSchema = z.object({
   writable: z.boolean(),
   provider: z.string().nullable().default(null),
   lastActivity: z.string().nullable(),
-  mediaCount: z.number().int().nonnegative().optional(),
-  browserTabCount: z.number().int().nonnegative().optional(),
-  deviceCount: z.number().int().nonnegative().optional(),
-  stands: z.array(AgentStandKindSchema).optional(),
+  ...T3StandSummarySchema.partial().shape,
 });
 export type T3SubagentNode = z.infer<typeof T3SubagentNodeSchema>;
 
@@ -178,10 +175,7 @@ export const T3ThreadSummarySchema = z.object({
   runtimeMode: T3RuntimeModeSchema.optional(),
   interactionMode: T3InteractionModeSchema.optional(),
   subagents: z.array(T3SubagentNodeSchema),
-  mediaCount: z.number().int().nonnegative().optional(),
-  browserTabCount: z.number().int().nonnegative().optional(),
-  deviceCount: z.number().int().nonnegative().optional(),
-  stands: z.array(AgentStandKindSchema).optional(),
+  ...T3StandSummarySchema.partial().shape,
 });
 export type T3ThreadSummary = z.infer<typeof T3ThreadSummarySchema>;
 
