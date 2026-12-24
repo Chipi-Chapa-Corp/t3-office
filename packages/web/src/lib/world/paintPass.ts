@@ -107,7 +107,7 @@ void main() {
   glow *= exp(-max(0.0, wp.y - 0.4) * 0.42) * (0.75 + 0.25 * wn.y);
   glow += beamAt(wp, wn);
   float bright = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  float moonlit = uNight * exp(-bright * 9.0 - max(glow.r, glow.b) * 5.0);
+  float moonlit = uNight * exp(-bright * 9.0 - max(glow.r, glow.b) * 5.0) * smoothstep(0.32, 0.2, lit);
   col = mix(col, vec3(0.8, 1.35, 1.9) * bright + col * 0.6, moonlit * 0.75);
   col += lamplight(col, bright, glow, amber, lit) * uNight * (1.0 - ao * 0.5);
 

@@ -118,7 +118,7 @@ flat varying vec4 vGlow;
 flat varying vec4 vRoom;
 flat varying vec4 vStorey;
 varying vec3 vSpot;
-bool isCast( int cast ) { return int( vStorey.y ) == cast; }
+bool isCast( int kind ) { return int( vStorey.y ) == kind; }
 void main() {
   vec2 across = vec2( cos( vStorey.x ), - sin( vStorey.x ) );
   vec2 inRoom = vSpot.xz - vRoom.xy;
@@ -139,7 +139,7 @@ void main() {
   float away = max( length( toLamp ), isCast( ${CASTS.window} ) ? 0.7 : 0.2 );
   float fade = max( 0.0, 1.0 - pow4( away / vLamp.w ) );
   vec3 light = vGlow.rgb * fade * fade * pow( away, - vGlow.w ) * smoothstep( 0.1 * vCell, 0.7 * vCell, nearest );
-  if ( isCast( ${CASTS.shaded} ) ) light *= mix( 0.14, 1.0, smoothstep( - 0.1, 0.6, toLamp.y / away ) );
+  if ( isCast( ${CASTS.shaded} ) ) light *= mix( 0.1, 1.0, smoothstep( 0.1, 0.85, toLamp.y / away ) );
   gl_FragColor = vec4( mix( light, toLamp / away * dot( light, vec3( 0.2126, 0.7152, 0.0722 ) ), vIsTowards ), 0.0 );
 }
 `;

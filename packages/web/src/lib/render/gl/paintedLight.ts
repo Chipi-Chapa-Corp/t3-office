@@ -46,6 +46,8 @@ float getShadow( sampler2DShadow shadowMap, DirectionalLightShadow light, vec4 s
 }`,
 } as const;
 
+const SUN_INDOORS = "2.0";
+
 const LIGHT = `
 #ifndef FACING_LIGHT
 #define FACING_LIGHT( slope, toLight ) saturate( slope )
@@ -79,7 +81,7 @@ float sunlightAt( vec3 spot, vec3 sunward ) {
   if ( abs( at.x ) < uSunRoomShape.z && at.z > uSunRoomShape.w && at.z < uSunRoomDepth.y && abs( at.y - 0.5 * uSunRoomDepth.x ) < 0.5 * uSunRoomDepth.x ) {
     vec3 way = inSunRoom( sunward );
     float reach = ( uSunRoomDepth.y - at.z ) / max( way.z, 0.02 );
-    through = throughPanes( at.xy + way.xy * reach, min( 0.008 + 0.022 * reach, uSunRoomDepth.z ) ) * step( 0.02, way.z ) * uSunRoom.w;
+    through = throughPanes( at.xy + way.xy * reach, min( 0.006 + 0.011 * reach, uSunRoomDepth.z ) ) * step( 0.02, way.z ) * uSunRoom.w * ${SUN_INDOORS};
     coord = directionalShadowMatrix[ 0 ] * vec4( spot + sunward * ( reach + 0.35 ), 1.0 );
   }
   return through * getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ], coord );
@@ -101,7 +103,7 @@ ReflectedLight lightUp( vec3 color, vec3 normal, vec4 finish ) {
   float sunSlope = FACING_LIGHT( dot( normal, sunward ), sunward );
   float rimSlope = saturate( dot( normal, directionalLights[ 1 ].direction ) );
   float lampSlope = saturate( dot( facing, lamplight.towards ) + 0.25 * ( 1.0 - length( lamplight.towards ) ) );
-  styleLit += sunSlope * luminance( sun ) + rimSlope * luminance( rim ) + lampSlope * luminance( lamplight.color );
+  styleLit += 0.7 * lamplight.indoors + sunSlope * luminance( sun ) + rimSlope * luminance( rim ) + lampSlope * luminance( lamplight.color );
   float roughness = finish.x;
   vec3 matt = color * ( 1.0 - finish.y * mix( 0.16, 1.0, finish.z ) );
   ReflectedLight reflectedLight;

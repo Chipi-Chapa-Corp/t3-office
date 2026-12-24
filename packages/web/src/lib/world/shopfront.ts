@@ -54,7 +54,7 @@ export function raiseShopfront(site: Site, b: Building): void {
   const { stone } = site;
   const rnd = seeded(b.seed + 5);
   const shop = planShop(b);
-  const { style, cells, door, panes } = shop;
+  const { style, cells, bay, door, panes } = shop;
   const joinery = joineryOf(b);
   const isTimber = style === "timber";
   const front = isTimber ? joinery : style === "steel" ? 0x2c3038 : wall === "stone" ? color : 0xcfc5b3;
