@@ -2,6 +2,8 @@ import * as THREE from "three";
 import type { Glow, Quad } from "./plan.ts";
 
 const SIZE = 512;
+const DARK_RIM = 8;
+const REACH = 8;
 
 const FALLOFF = [
   [0, 1],
@@ -25,8 +27,9 @@ export class LightField {
     this.texture.flipY = false;
   }
 
-  paint(area: Quad, lamps: readonly Glow[], spills: readonly Glow[]): void {
+  paint({ x0, z0, x1, z1 }: Quad, lamps: readonly Glow[], spills: readonly Glow[]): void {
     const context = this.#context;
+    const area: Quad = { x0: x0 - REACH, z0: z0 - REACH, x1: x1 + REACH, z1: z1 + REACH };
     const sx = SIZE / (area.x1 - area.x0);
     const sz = SIZE / (area.z1 - area.z0);
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -52,6 +55,11 @@ export class LightField {
         context.restore();
       }
     }
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalCompositeOperation = "source-over";
+    context.strokeStyle = "#000";
+    context.lineWidth = DARK_RIM;
+    context.strokeRect(0, 0, SIZE, SIZE);
     this.area.set(area.x0, area.z0, 1 / (area.x1 - area.x0), 1 / (area.z1 - area.z0));
     this.texture.needsUpdate = true;
   }

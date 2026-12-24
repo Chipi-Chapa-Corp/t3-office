@@ -2,8 +2,8 @@ import { VINYL_TRACKS, type VinylTrackId } from "@t3-office/protocol";
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { boxBody } from "../spots.ts";
-import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { fixedSpec } from "../fixed.ts";
+import type { ThingSpec } from "../thing.ts";
 
 export const SLEEVE = 0.21;
 const HALF = SLEEVE / 2;
@@ -13,7 +13,6 @@ const BLACK = 0x1b1c22;
 const STEEL = 0xd5dade;
 const PLATTER = 0.232;
 const STILL = new THREE.Matrix4();
-const rest = { roll: 0, lift: 0, motion: AT_REST };
 
 type Spot = readonly [across: number, up: number];
 type Draw = (a: Carver) => void;
@@ -43,35 +42,12 @@ const COVERS: Readonly<Record<VinylTrackId, { readonly back: number; readonly ar
   retro_arcade: { back: BLACK, art: [...INVADER.flatMap((line, row) => [...line.matchAll(/#+/g)].map(({ 0: { length }, index }) => bar([(index + length / 2 - 4.5) * 0.018, 0.054 - row * 0.018], length * 0.018, 0.018, 0x5fe08a))), bar([0, -0.088], 0.16, 0.006, 0xf25c54)] },
 };
 
-const FIXED = {
-  isSolid: false,
-  afloat: CALM,
-  paints: [0xffffff],
-  rests: { put: rest, fallen: [rest] },
-  carry: { type: "held", at: [0, 1, 0.3], turn: [0, 0, 0], hands: [null, null], gaze: 0, view: { at: [0, 0, 0.5], turn: [0, 0, 0] } },
-  use: { type: "fixed" },
-  sound: (sounds) => sounds.playBookFlip(),
-} as const satisfies Partial<ThingSpec>;
-
-const sleeveOf = (id: VinylTrackId, title: string): ThingSpec => ({
-  ...FIXED,
-  name: title,
-  model: `sleeve_${id}`,
-  pieces: () => [{ asset: `sleeve_${id}`, matrix: STILL }],
-  halfLength: HALF,
-  body: boxBody([0, HALF, 0], [SLEEVE, SLEEVE, 0.03], 0, 1),
-});
+const flip: ThingSpec["sound"] = (sounds) => sounds.playBookFlip();
+const pieceOf = (asset: string) => ({ model: asset, pieces: () => [{ asset, matrix: STILL }] });
 
 export const records: Readonly<Record<string, ThingSpec>> = {
-  turntable: {
-    ...FIXED,
-    name: "Turntable",
-    model: "turntable",
-    pieces: () => [{ asset: "turntable", matrix: STILL }],
-    halfLength: PLATTER,
-    body: boxBody([0.05, 0.03, 0], [0.56, 0.1, 0.48], 0, 1),
-  },
-  ...Object.fromEntries(VINYL_TRACKS.map(({ id, title }) => [`sleeve_${id}`, sleeveOf(id, title)])),
+  turntable: fixedSpec({ name: "Turntable", ...pieceOf("turntable"), centre: [0.05, 0.03, 0], size: [0.56, 0.1, 0.48], sound: flip }),
+  ...Object.fromEntries(VINYL_TRACKS.map(({ id, title }) => [`sleeve_${id}`, fixedSpec({ name: title, ...pieceOf(`sleeve_${id}`), centre: [0, HALF, 0], size: [SLEEVE, SLEEVE, 0.03], sound: flip })])),
 };
 
 const carve = (draw: Draw) => () => {
