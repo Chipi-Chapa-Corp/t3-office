@@ -1,0 +1,54 @@
+import type { Furnishing, LiveRoom, Moment, Running, Venue } from "../../venues/venue.ts";
+
+export interface Fitting extends Omit<Furnishing, "keeper"> {
+  run(live: LiveRoom): (moment: Moment) => void;
+}
+
+export interface Household {
+  readonly fittings: Readonly<Record<string, Fitting>>;
+  readonly keeper: Furnishing["keeper"];
+}
+
+export const STILL: Fitting = { pieces: [], moving: {}, panes: [], seats: {}, keys: {}, lights: [], run: () => () => undefined };
+
+function prefixed<T>(key: string, record: Readonly<Record<string, T>>): [string, T][] {
+  return Object.entries(record).map(([name, value]) => [`${key}_${name}`, value]);
+}
+
+function narrowTo(live: LiveRoom, key: string, firstLight: number): LiveRoom {
+  const own = (name: string) => `${key}_${name}`;
+  return {
+    ...live,
+    notes: { read: (name) => live.notes.read(own(name)), write: (name, note) => live.notes.write(own(name), note) },
+    move: (name, piece) => live.move(own(name), piece),
+    pose: (name, place) => live.pose(own(name), place),
+    signal: (name, color, state) => live.signal(own(name), color, state),
+    show: (name, isShown) => live.show(own(name), isShown),
+    shine: (light, strength) => live.shine(firstLight + light, strength),
+  };
+}
+
+export function moveIn({ fittings, keeper }: Household): Venue {
+  const own = Object.entries(fittings);
+  const all = own.map(([, fitting]) => fitting);
+  return {
+    furnish: () => ({
+      pieces: all.flatMap(({ pieces }) => pieces),
+      moving: Object.fromEntries(own.flatMap(([key, { moving }]) => prefixed(key, moving))),
+      panes: all.flatMap(({ panes }) => panes),
+      seats: Object.assign({}, ...all.map(({ seats }) => seats)),
+      keys: Object.assign({}, ...all.map(({ keys }) => keys)),
+      keeper,
+      lights: all.flatMap(({ lights }) => lights),
+    }),
+    run(live): Running {
+      let firstLight = 0;
+      const steps = own.map(([key, { lights, run }]) => {
+        const step = run(narrowTo(live, key, firstLight));
+        firstLight += lights.length;
+        return step;
+      });
+      return { step: (moment) => steps.forEach((step) => step(moment)) };
+    },
+  };
+}

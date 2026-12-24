@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Object3D, PerspectiveCamera, Vector3 } from "three";
 import { ColliderField } from "../colliderField.ts";
+import { ANY_PITCH } from "./cellar/cellarPlan.ts";
 import { Viewpoint } from "./viewpoint.ts";
 
 const FIRST_PERSON = 0.13;
@@ -71,7 +72,7 @@ it("looks out of the head of someone who leans over a ride, and out of the middl
   body.rotation.y = Math.PI / 2;
   const settle = (ridingBody: Object3D | null) => {
     for (let frame = 0; frame < 90; frame++) {
-      viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, rose: 0, dt: 1 / 30 });
+      viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, leastPitchAt: () => ANY_PITCH, rose: 0, dt: 1 / 30 });
     }
     return viewpoint.position;
   };

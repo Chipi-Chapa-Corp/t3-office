@@ -41,6 +41,11 @@ export class ThingAreas {
     return quad && cornerOf(quad, frame);
   }
 
+  isUnderRoof(x: number, z: number): boolean {
+    const { area, quad } = this.#nearest(x, z);
+    return (area === "hall" || area.startsWith("room:")) && inQuad(quad, x, z);
+  }
+
   #nearest(x: number, z: number): { readonly area: string; readonly quad: Quad } {
     const lot = { area: STREET, quad: this.#lot };
     if (inQuad(this.#skatepark, x, z, 1)) return { area: "skatepark", quad: this.#skatepark };
