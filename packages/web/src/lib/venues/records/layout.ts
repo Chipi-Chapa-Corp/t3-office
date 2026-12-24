@@ -105,7 +105,7 @@ export function furnishRecords(): Omit<Furnishing, "moving"> {
       { asset: "brush", at: [3.05, TABLE.till, -2.35], turn: 0.5 },
       ...[TEAL, RED, HONEY].map((tint, i): Piece => ({ asset: "bag", at: [RIGHT - 0.06, 1.3, -3.7 - i * 0.48], turn: -UP, tint })),
       { asset: "plant", at: [RIGHT - 0.8, 0, -0.82], tint: CLOTH },
-      { asset: "plant", at: [LEFT + 1.02, 0, -7.5], tint: RED, turn: 1.2 },
+      { asset: "plant", at: [LEFT + 1.1, 0, -7.5], tint: RED, turn: 1.2 },
       ...PENDANTS.map(([across, out, tint]): Piece => ({ asset: "pendant", at: [across, 2.75, out], tint })),
     ],
     panes: [],
