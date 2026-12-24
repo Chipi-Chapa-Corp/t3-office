@@ -18,7 +18,7 @@ import { Drone, grind, knock } from "./sounds.ts";
 
 const FELT_WITHIN = 7;
 const AT_ITS_DARKEST = 1.6;
-const DEEPEST = 0.72;
+const DEEPEST = 0.84;
 const STAYS_OPEN = 90;
 const SLIDES_FOR = 2.6;
 const THINKS_FOR = 1.1;
@@ -26,7 +26,7 @@ const BEAT = 60 / TEMPO;
 const NOTE = "underneath-stone";
 const OPEN_FROM = 0.35;
 
-const GRAVE_AIR: Air = { dark: 0.86, colour: 0.18, fog: { color: 0x10161b, from: 3, to: 42 }, ambient: { color: 0x55636c, strength: 0.34 } };
+const GRAVE_AIR: Air = { dark: 0.9, moon: 0.75, colour: 0.12, fog: { color: 0x10161b, from: 3, to: 42 }, ambient: { color: 0x55636c, strength: 0.34 } };
 
 export interface Mourner {
   readonly id: string;

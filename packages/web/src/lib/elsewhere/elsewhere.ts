@@ -23,6 +23,7 @@ export interface Space extends Block {
 
 export interface Air {
   readonly dark: number;
+  readonly moon: number;
   readonly colour: number;
   readonly fog: { readonly color: number; readonly from: number; readonly to: number };
   readonly ambient: { readonly color: number; readonly strength: number };

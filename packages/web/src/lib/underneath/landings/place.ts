@@ -32,9 +32,9 @@ const TYPISTS = Array.from({ length: HALL.rows * HALL.columns }, (_, i): Vec => 
 });
 const PILLARS = [-34, -52, -70].flatMap((out) => [-27, 27].map((across): Vec => [across, HALL.floor, out]));
 
-const CELLAR_AIR: Air = { dark: 1, colour: 0.95, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.2 } };
+const CELLAR_AIR: Air = { dark: 1, moon: 0, colour: 0.88, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.16 } };
 const SNUFFED: Air = { ...CELLAR_AIR, fog: { color: 0, from: 0, to: 0.6 }, ambient: { color: 0, strength: 0 } };
-const HALL_AIR: Air = { dark: 1, colour: 1, fog: { color: 0x120904, from: 12, to: 130 }, ambient: { color: 0x7a5236, strength: 0.32 } };
+const HALL_AIR: Air = { dark: 1, moon: 0, colour: 1, fog: { color: 0x8a4316, from: 14, to: 118 }, ambient: { color: 0x7a5236, strength: 0.2 } };
 
 const CANDLE = { reach: 7.5, color: 0xffae62, strength: 5.2 } as const;
 const LIGHTS = [
@@ -42,11 +42,14 @@ const LIGHTS = [
   { at: [-halfWidth + 1.15, 0.55, -1.35], reach: 2.6, color: 0xff6a24, strength: 1.6 },
   { ...CANDLE, at: [-0.5, 1.12 - STOREY.down, 0.1 - STOREY.out] },
   { ...CANDLE, at: [-0.5, 1.12 + STOREY.down, 0.1 + STOREY.out] },
+  { at: [0, 0.4 - STOREY.down / 2 + 1.2, -halfDepth - RUN / 2], reach: 3.4, color: 0xffa255, strength: 1.5 },
+  { at: [0, 0.4 + STOREY.down / 2 + 1.2, halfDepth + RUN / 2], reach: 3.4, color: 0xffa255, strength: 1.5 },
+  { at: [0, 1.5, -halfDepth - 0.7], reach: 6.5, color: 0xff8a3a, strength: 0 },
   { at: [-12, HALL.floor + 5, -38], reach: 42, color: 0xffa050, strength: 0 },
   { at: [12, HALL.floor + 5, -60], reach: 46, color: 0xffa050, strength: 0 },
   { at: [0, HALL.floor + 16, -84], reach: 60, color: 0xff7a30, strength: 0 },
 ] as const;
-const [MAIN, EMBER, BELOW, ABOVE, ...IN_THE_HALL] = LIGHTS.map((_, i) => i) as [number, number, number, number, ...number[]];
+const [MAIN, EMBER, BELOW, ABOVE, FLIGHT_DOWN, FLIGHT_UP, SPILL, ...IN_THE_HALL] = LIGHTS.map((_, i) => i) as [number, number, number, number, number, number, number, ...number[]];
 
 const block = (x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]): Block => ({ from: [x[0], y[0], z[0]], to: [x[1], y[1], z[1]] });
 const raised = ({ from, to }: Block, [across, up, out]: Vec): Block => ({ from: [from[0] + across, from[1] + up, from[2] + out], to: [to[0] + across, to[1] + up, to[2] + out] });
@@ -218,6 +221,9 @@ export default {
         live.shine(EMBER, furniture.main?.boiler && !isBlackout ? 1.6 + 0.4 * Math.sin(clock * 2.3) : 0);
         live.shine(BELOW, furniture.below ? CANDLE.strength * flicker : 0);
         live.shine(ABOVE, furniture.above ? CANDLE.strength * flicker : 0);
+        live.shine(FLIGHT_DOWN, isLast || turn === 0 && aside === 0 ? 0 : 1.5 * flicker);
+        live.shine(FLIGHT_UP, 1.5 * flicker);
+        live.shine(SPILL, 14 * openness * flicker);
         for (const light of IN_THE_HALL) live.shine(light, 46 * openness);
         if (openness > 0) live.breathe(HALL_AIR, GREAT_DOOR.opens);
         else live.breathe(isBlackout ? SNUFFED : CELLAR_AIR, isBlackout ? 0.12 : 0.5);

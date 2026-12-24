@@ -15,7 +15,7 @@ export function writingDesk(a: Carver): void {
   for (const side of SIDES) a.box([0.05, 0.46, 0.7], [side * 0.41, -0.44, 0.35], DESK);
   typewriter(a, [0, -0.44, 0.745]);
   a.cylinder(0.022, 0.1, [0.34, -0.5, 0.742], WAX, 0, 7);
-  a.lathe([[0.004, 0], [0.013, 0.018], [0.009, 0.036], [0.001, 0.062]], [0.34, -0.5, 0.845], FLAME, 6, { glow: true });
+  a.lathe([[0.004, 0], [0.024, 0.03], [0.017, 0.066], [0.001, 0.115]], [0.34, -0.5, 0.845], FLAME, 6, { glow: true });
 }
 
 export function typewriter(a: Carver, at: readonly [number, number, number]): void {
