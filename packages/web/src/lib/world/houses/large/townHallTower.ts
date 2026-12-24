@@ -2,9 +2,9 @@ import { BLANK, type Finish, type Opening } from "../../masonry.ts";
 import { brackets } from "../../roofs.ts";
 import type { Site } from "../../site.ts";
 import { BRASS, IRON, keystone, sill, surround } from "../ornaments.ts";
-import { frame, LAMPLIGHT, paint } from "./hallWindows.ts";
+import { frame, LAMPLIGHT } from "./hallWindows.ts";
 import { EAVES, STOREYS, TOWER, TOWN_HALL } from "./townHallPlan.ts";
-import { COPPER, JOINERY, quoins } from "./townHallWalls.ts";
+import { COPPER, JOINERY, lightRoom, quoins } from "./townHallWalls.ts";
 
 const DIAL = { y: 23.1, half: 1.6, from: 20.4 } as const;
 const BELFRY = { half: 2.4, y: TOWER.top + 0.3, h: 5, wall: 0.5 } as const;
@@ -45,7 +45,7 @@ function raiseShaft(site: Site, brick: Finish): void {
     stone.pierced({ x0: -w / 2, x1: w / 2, y0: EAVES, y1: DIAL.from }, SLITS, brick, { depth: TOWN_HALL.wall, color: trim });
     stone.upright(-w / 2, w / 2, DIAL.from, TOWER.top, 0, brick);
     for (const slit of SLITS) {
-      surround(site, slit, 0.16, 0.08);
+      surround(site, slit, 0.16, 0.12);
       frame(site, slit, JOINERY);
       sill(site, slit);
     }
@@ -73,7 +73,7 @@ function raiseBelfry(site: Site, brick: Finish): void {
   const { half, y, h, wall } = BELFRY;
   around(site, TOWER, half, 4, () => {
     stone.pierced({ x0: -half, x1: half, y0: y, y1: y + h }, [BELL_ARCH], brick, { depth: wall, color: trim });
-    surround(site, BELL_ARCH, 0.24, 0.1);
+    surround(site, BELL_ARCH, 0.24, 0.12);
     keystone(site, BELL_ARCH);
     quoins(site, half * 2, y, y + h - 0.3);
     stone.quad([-BELL_ARCH.w / 2, BELL_ARCH.y, -0.1], [BELL_ARCH.w / 2, BELL_ARCH.y, -0.1], [BELL_ARCH.w / 2, BELL_ARCH.y + 0.95, -0.1], [-BELL_ARCH.w / 2, BELL_ARCH.y + 0.95, -0.1], "rail", IRON);
@@ -134,9 +134,9 @@ export function raiseTownHallTower(site: Site, brick: Finish): void {
   site.shade.box(TOWER.x, EAVES, TOWER.z, TOWER.half * 2, CROWN - EAVES + 3, TOWER.half * 2, 0);
 }
 
-export function glazeTownHallTower(site: Site): void {
-  around(site, TOWER, TOWER.half, 4, () => SLITS.forEach((slit) => paint(site, slit, JOINERY)));
+export function glazeTownHallTower(site: Site, rnd: () => number): void {
+  around(site, TOWER, TOWER.half, 4, () => SLITS.forEach((slit) => lightRoom(site, slit, rnd)));
   around(site, TURRET, TURRET.reach, TURRET.sides, (turn) => {
-    if (isOutside(turn)) for (const opening of TURRET_WINDOWS) paint(site, opening, JOINERY);
+    if (isOutside(turn)) for (const opening of TURRET_WINDOWS) lightRoom(site, opening, rnd);
   });
 }

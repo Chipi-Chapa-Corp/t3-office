@@ -80,7 +80,8 @@ it("lights the monuments from below at night and leaves the horizon drowsy", () 
       nights.set(building.kind, seen);
     }
   }
-  for (const kind of ["cathedral", "minster", "belfry", "opera", "gate", "church", "civic"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
+  for (const kind of ["cathedral", "minster", "belfry", "opera", "gate", "church"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
+  expect(nights.get("civic")).toEqual(new Set([NIGHT.dimmed]));
   for (const kind of ["backdrop", "horizon"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.drowsy]));
   for (const kind of ["shop", "brewery", "water_tower"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.homely]));
 });

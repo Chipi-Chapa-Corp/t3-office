@@ -18,7 +18,8 @@ import { layUplights } from "./uplights.ts";
 const BLOCK = 32;
 const SKYLINE_BLOCK = 96;
 const MONUMENTS = { ...LANDMARKS, ...ACCENTS };
-const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church", "civic", "town_hall"]);
+const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church"]);
+const DIMMED: ReadonlySet<BuildingKind> = new Set(["civic", "town_hall"]);
 const isLarge = (kind: BuildingKind): kind is HallKind => kind in HALLS;
 
 function raiseCivic(site: Site, b: Building): void {
@@ -104,7 +105,7 @@ const isHouse = (building: Building): building is House => building.kind !== "ha
 
 function raise(site: Site, b: House, lots: ReadonlyMap<Building, Lot>, groundY: number): void {
   site.open(b, groundY);
-  site.stone.lightAtNight(FLOODLIT.has(b.kind) ? "floodlit" : b.kind === "backdrop" || b.kind === "horizon" ? "drowsy" : "homely");
+  site.stone.lightAtNight(FLOODLIT.has(b.kind) ? "floodlit" : DIMMED.has(b.kind) ? "dimmed" : b.kind === "backdrop" || b.kind === "horizon" ? "drowsy" : "homely");
   layUplights(site, b);
   if (b.kind === "shop") return raiseHouse(site, b, lots.get(b)!);
   if (b.kind === "backdrop" || b.kind === "horizon") return raiseBackdrop(site.stone, b);

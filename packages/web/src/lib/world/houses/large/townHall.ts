@@ -20,6 +20,7 @@ const [HALF, MIDDLE] = [TOWN_HALL.w / 2, -TOWN_HALL.d / 2];
 const PITCH = (ROOF.ridge - EAVES) / -MIDDLE;
 const HIP_PITCH = (ROOF.ridge - EAVES) / ROOF.hip;
 const DORMER = { half: 0.68, h: 1.35, setBack: 1.7, rise: 0.75 } as const;
+const LIGHTS = 41;
 const BALCONY = { w: 8.3, out: 1.05 } as const;
 
 function coverRoof(site: Site): void {
@@ -151,6 +152,7 @@ export function raiseTownHall(site: Site, { seed, color }: Building): void {
 }
 
 export function glazeTownHall(site: Site): void {
-  glazeTownHallWalls(site);
-  glazeTownHallTower(site);
+  const rnd = seeded(LIGHTS);
+  glazeTownHallWalls(site, rnd);
+  glazeTownHallTower(site, rnd);
 }

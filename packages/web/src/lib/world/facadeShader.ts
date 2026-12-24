@@ -51,7 +51,7 @@ const FABRICS: ReadonlyMap<number, Fabric> = new Map<number, Fabric>([
 ]);
 
 export const UPLIGHT_GAP = 2.4;
-export const NIGHT = { homely: 0, drowsy: 32, floodlit: 64 } as const;
+export const NIGHT = { homely: 0, drowsy: 32, floodlit: 64, dimmed: 96 } as const;
 
 export const FACADE_HEAD = `
 varying vec4 vWall;
@@ -261,12 +261,12 @@ if (isWall) {
   tone = mix(pane, joinery, frame);
   glow = view.glow * (1.0 - frame);
 }
-if (night == ${NIGHT.floodlit}) {
+if (night >= ${NIGHT.floodlit}) {
   float height = smoothstep(2.0, 48.0, vSpot.y);
   float lift = max(0.0, vSpot.y - ${GROUND_Y.toFixed(2)});
   float aside = abs(fract((uv.x - size.x * 0.5) / ${UPLIGHT_GAP.toFixed(1)}) - 0.5) * ${UPLIGHT_GAP.toFixed(1)};
   float pool = mix(1.0, 0.14 + 2.0 * smoothstep(0.3 + 0.42 * lift, 0.0, aside), exp(-0.3 * lift));
-  vec3 lamplight = mix(vec3(${LAMPLIGHT}), vec3(1.0, 0.75, 0.5), 0.7 + 0.3 * height) * (0.05 + 0.62 * pow(1.0 - height, 1.2)) * pool;
+  vec3 lamplight = mix(vec3(${LAMPLIGHT}), vec3(1.0, 0.75, 0.5), 0.7 + 0.3 * height) * (0.05 + (night == ${NIGHT.dimmed} ? 0.36 : 0.62) * pow(1.0 - height, 1.2)) * pool;
   glow += mix(tone, vec3(0.6, 0.52, 0.42), 0.45) * lamplight * (1.0 - 0.7 * opening) * (1.0 - 0.85 * max(vFace.y, 0.0)) * uNight * during(0.32, 0.8, 0.012);
 }
 if (night > 0) beam = glow * uNight;

@@ -245,7 +245,7 @@ function layTownHallSquare(town: TownPlan, main: Way, at: (x: number, z: number)
     town.put("bench", ...at(-9 + Math.cos(turn) * 4.6, 176 + Math.sin(turn) * 4.6), Math.atan2(-Math.cos(turn), -Math.sin(turn)));
   }
   for (const [i, [x, z]] of ([[1.4, 158], [1.4, 166], [1.4, 174], [1.4, 182], [-18, 183.5], [-24, 185]] as const).entries()) town.tree(i % 2 ? "plane" : "linden", ...at(x, z), i * 1.7, 0.9);
-  for (const [x, z] of [[-2, 162], [-3, 170], [-3, 183], [-14, 184]] as const) town.lamp(...at(x, z));
+  for (const [x, z] of [[-2, 162], [-3, 170], [2.8, 183.4], [-14, 184]] as const) town.lamp(...at(x, z));
   town.put("poster_column", ...at(0, 153.5), 0.2);
   town.parkBikes("town-hall", ...at(5.6, 185.6), 0);
 }

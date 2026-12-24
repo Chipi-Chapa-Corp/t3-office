@@ -3,7 +3,7 @@ import { brackets } from "../../roofs.ts";
 import { blend } from "../../sculptor.ts";
 import type { Site } from "../../site.ts";
 import { BRASS, keystone, planted, sill, surround } from "../ornaments.ts";
-import { frame, paint } from "./hallWindows.ts";
+import { frame, GLASS, paint } from "./hallWindows.ts";
 import { DOOR, EAVES, PORTAL, STOREYS, TOWN_HALL, TOWER } from "./townHallPlan.ts";
 
 export const COPPER = 0x74a08e;
@@ -60,7 +60,7 @@ function raiseFace(site: Site, face: Face, brick: Finish, rnd: () => number): vo
     storeys.forEach((openings, i) => {
       stone.pierced({ x0: -w / 2, x1: w / 2, y0: i === 0 ? 0 : STOREYS[i - 1]!.top, y1: STOREYS[i]!.top }, openings.toSorted(fromLeft), brick, { depth: TOWN_HALL.wall, color: trim });
       for (const opening of openings) {
-        surround(site, opening, i === 2 ? 0.12 : 0.2, i === 2 ? 0.06 : 0.1);
+        surround(site, opening, i === 2 ? 0.12 : 0.2, i === 2 ? 0.06 : 0.12);
         if (opening.y === STOREYS[0].y) continue;
         frame(site, opening, JOINERY);
         sill(site, opening);
@@ -88,9 +88,13 @@ export function raiseTownHallWalls(site: Site, brick: Finish, rnd: () => number)
   for (const { x, z, w } of [CENTRE, FOOT]) site.stone.walls(x - w / 2, x + w / 2, 0, z, 0, EAVES, null, { ...brick, plan: BLANK }, null);
 }
 
-export function glazeTownHallWalls(site: Site): void {
+export function lightRoom(site: Site, opening: Opening, rnd: () => number): void {
+  site.glaze(opening, GLASS - 0.02, { width: opening.w * 1.7, sill: 0.95, seed: rnd() }, "single", JOINERY);
+}
+
+export function glazeTownHallWalls(site: Site, rnd: () => number): void {
   for (const { x, z, turn, storeys } of [...FACES, CENTRE, FOOT]) site.within(x, 0, z, turn, () => {
-    for (const opening of storeys.flat()) if (opening.y !== STOREYS[0].y) paint(site, opening, JOINERY);
+    for (const opening of storeys.flat()) if (opening.y !== STOREYS[0].y) lightRoom(site, opening, rnd);
   });
 }
 
@@ -111,7 +115,7 @@ export function hangPortals(site: Site): void {
           stone.relief(at, y + from, LEAF.panel, tall, 0.045, blend(JOINERY, 0xffffff, 0.1), LEAF.deep);
           stone.relief(at, y + from + 0.07, LEAF.panel - 0.14, tall - 0.14, 0.06, JOINERY, LEAF.deep);
         }
-        stone.relief(at, y + 0.04, LEAF.panel + 0.14, 0.2, 0.03, BRASS, LEAF.deep);
+        stone.relief(at, y + 0.04, LEAF.panel + 0.14, 0.2, 0.055, BRASS, LEAF.deep);
         stone.relief(x + half * 0.13, y + 0.95, 0.05, 0.62, 0.1, BRASS, LEAF.deep);
       }
       stone.box(x, y, LEAF.deep + 0.03, 0.05, LEAF.h, 0.06, blend(JOINERY, 0, 0.3));

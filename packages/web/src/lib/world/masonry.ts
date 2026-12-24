@@ -285,6 +285,7 @@ export class Masonry {
       const dy = spring + sinA * high;
       this.#lay(x + cosA * half, spring + sinA * arch, front, x + cosB * half, spring + sinB * arch, front, cx, cy, front, dx, dy, front, plain);
       this.#lay(dx, dy, front, cx, cy, front, cx, cy, z, dx, dy, z, plain, FLAT_BAYS, 0, side);
+      if (out > THIN) this.#lay(x + cosB * half, spring + sinB * arch, front, x + cosA * half, spring + sinA * arch, front, x + cosA * half, spring + sinA * arch, z, x + cosB * half, spring + sinB * arch, z, plain, FLAT_BAYS, 0, side);
     }
   }
 
