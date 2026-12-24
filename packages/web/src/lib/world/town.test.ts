@@ -22,7 +22,7 @@ afterAll(() => {
 });
 
 function planTown(rooms: number): readonly Building[] {
-  const layout = createMap(rooms, 7);
+  const layout = { ...createMap(rooms, 7), quarters: [] };
   return new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan.buildings;
 }
 

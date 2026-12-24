@@ -102,18 +102,24 @@ export class Venues implements Fixture {
     for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
     for (const [name, delivery] of packages) {
       const isWanted = this.#addresses.some((address) => address.name === name && awayFrom(address) < REACH.close);
-      if (isWanted && !delivery.isWorthRetrying) continue;
+      if (isWanted) delivery.users.add(this);
+      else delivery.users.delete(this);
+      if (delivery.users.size > 0 && !delivery.isWorthRetrying) continue;
       delivery.dispose();
       packages.delete(name);
     }
     const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
-    for (const { name } of awaited) if (!packages.has(name)) packages.set(name, orderVenue(name));
+    for (const { name } of awaited) {
+      if (!packages.has(name)) packages.set(name, orderVenue(name));
+      packages.get(name)!.users.add(this);
+    }
     this.#prepareNext(awaited, frame.benches);
     for (const living of this.#living) living.step(frame);
   }
 
   dispose(): void {
     for (const address of this.#addresses) this.#close(address);
+    for (const { users } of packages.values()) users.delete(this);
   }
 
   get #living(): LivingVenue[] {

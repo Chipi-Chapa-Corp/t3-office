@@ -1,38 +1,34 @@
 import { layChurchyard } from "./churchyard.ts";
 import { designPlot } from "./houseRow.ts";
 import { FRONT } from "./levels.ts";
-import type { AccentKind, Building, LandmarkKind } from "./plan.ts";
 import type { TownPlan } from "./townPlan.ts";
 
 export function layOutskirts(town: TownPlan, centerZ: number): void {
-  const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest } = town.lines;
+  const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest, quarters } = town.lines;
   const { rnd } = town;
   const back = upperNorth - 13;
-  const landmark = (kind: LandmarkKind | AccentKind, x: number, z: number, rotY: number, w: number, d: number, color: number): Building => {
-    const building: Building = { ...designPlot("civic", rnd), kind, x, z, rotY, w, d, color };
-    town.buildings.push(building);
-    return building;
-  };
-  landmark("gate", westStreetWest - 1.6, (no + ni) / 2, Math.PI / 2, 9.2, 3.6, 0xb98767);
-  layChurchyard(town, landmark("church", wi + FRONT + 1.6, back + 1.2, -Math.PI / 2, 7, 13, 0xcfc5b3));
-  landmark("water_tower", wo - 5.8, gardenSouth + 6.4, 0, 5.6, 5.6, 0xa8674f);
-  landmark("skybridge", westStreetWest - 3, (si + so) / 2, Math.PI / 2, 9.4, 2.8, 0x9c7a68);
-  landmark("barn", cityEnd + 30, si - 9, 0, 8, 11, 0xa8473a);
-  landmark("cathedral", (westStreetWest + wo) / 2, back, 0, 18, 30, 0xcfc5b3);
-  landmark("opera", wi + 52, back - 2, 0, 24, 18, 0xd8d0c4);
-  landmark("belfry", westStreetWest - 14, (ni + si) / 2, Math.PI / 2, 12, 10, 0x9c5a44);
-  landmark("minster", wi + 30, gardenSouth + 14, Math.PI, 17, 30, 0xa05a45);
-  landmark("brewery", (westStreetWest + wo) / 2, so + 30, Math.PI, 18, 10, 0x8d5545);
+  const endsHere = quarters.length === 0;
+  town.landmark("gate", westStreetWest - 1.6, (no + ni) / 2, Math.PI / 2, 9.2, 3.6, 0xb98767);
+  layChurchyard(town, town.landmark("church", wi + FRONT + 1.6, back + 1.2, -Math.PI / 2, 7, 13, 0xcfc5b3));
+  if (endsHere) town.landmark("water_tower", wo - 5.8, gardenSouth + 6.4, 0, 5.6, 5.6, 0xa8674f);
+  town.landmark("skybridge", westStreetWest - 3, (si + so) / 2, Math.PI / 2, 9.4, 2.8, 0x9c7a68);
+  town.landmark("barn", cityEnd + 30, si - 9, 0, 8, 11, 0xa8473a);
+  town.landmark("cathedral", (westStreetWest + wo) / 2, back, 0, 18, 30, 0xcfc5b3);
+  town.landmark("opera", wi + 52, back - 2, 0, 24, 18, 0xd8d0c4);
+  town.landmark("belfry", westStreetWest - 14, (ni + si) / 2, Math.PI / 2, 12, 10, 0x9c5a44);
+  if (endsHere) town.landmark("minster", wi + 30, gardenSouth + 14, Math.PI, 17, 30, 0xa05a45);
+  town.landmark("brewery", (westStreetWest + wo) / 2, so + 30, Math.PI, 18, 10, 0x8d5545);
   town.skyline([wi + 19, back], [wi + 58, back], 0);
   town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], 0);
   town.skyline([westStreetWest + 6, back], [wo - 6, back], 0);
   town.skyline([westStreetWest - 14, si - 11], [westStreetWest - 14, ni + 11], 0);
-  town.skyline([cityEnd - 26, gardenSouth + 14], [wi + 8, gardenSouth + 14], 0);
+  if (endsHere) town.skyline([cityEnd - 26, gardenSouth + 14], [wi + 8, gardenSouth + 14], 0);
   town.skyline([wo - 14, so + 24], [westStreetWest, so + 24], 0);
   for (const [i, depth] of [15, 31].entries()) {
     town.skyline([wi + 8 + i * 5, back - 9 - depth], [cityEnd - 26 - i * 18, back - 9 - depth], i + 1);
     town.skyline([westStreetWest - 20, back - depth], [wo - 5, back - depth], i + 1);
     for (const [from, to] of [[si - 3, ni + 3], [no - 3, no - 50]] as const) town.skyline([westStreetWest - 16 - depth, from], [westStreetWest - 16 - depth, to], i + 1);
+    if (!endsHere) continue;
     town.skyline([cityEnd - 34 - i * 12, gardenSouth + 16 + depth], [wi + 8, gardenSouth + 16 + depth], i + 1);
     town.skyline([wo - 10, so + 26 + depth], [squareWest - 40, so + 26 + depth], i + 1);
   }
