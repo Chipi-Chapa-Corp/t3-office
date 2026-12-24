@@ -1,18 +1,18 @@
 import { Carver } from "../../world/carver.ts";
 import { advanceOf, STROKES } from "../../world/lettering.ts";
-import { type Placement, toWorldSpot } from "../../world/plan.ts";
+import type { Placement } from "../../world/plan.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { OAK, UP } from "../../world/shopJoinery.ts";
-import { assetOf, frontOf, HEAD, HIGH, standsAt } from "./mallFronts.ts";
+import { assetOf, frontOf, HEAD, HIGH } from "./mallFronts.ts";
 import { INSIDE, MALL, type Unit, UNITS } from "./mallPlan.ts";
+import { SHEET } from "./mallSlots.ts";
 import { PAINT } from "./mallStorey.ts";
 
 const PAPER = 0xf6ecd6;
 const NAVY = 0x2b3a57;
 const CORAL = 0xd9553a;
 const SLAT = 0.15;
-const SET_BACK = 0.16;
-const POSTER = { wide: 1.5, high: 1.9, up: 1.2, out: 0.14 } as const;
+export const POSTER = { wide: 1.5, high: 1.9, up: 1.2, out: 0.14 } as const;
 const STREET = { z: -0.55, window: 12.125, up: 1.8 } as const;
 
 function rollDown(seed: number, wide: number, high: number, paint: number): Carver {
@@ -20,11 +20,11 @@ function rollDown(seed: number, wide: number, high: number, paint: number): Carv
   const color = blend(paint, 0xffffff, 0.3);
   const rows = Math.round(high / SLAT);
   a.sheet(
-    Array.from({ length: rows * 2 }, (_, i) => [-wide / 2, wide / 2].map((x): Vec => [x, SET_BACK + (i % 2 ? 0 : 0.035), (Math.ceil(i / 2) / rows) * high])),
+    Array.from({ length: rows * 2 }, (_, i) => [-wide / 2, wide / 2].map((x): Vec => [x, SHEET + (i % 2 ? 0 : 0.035), (Math.ceil(i / 2) / rows) * high])),
     [0, 4, high / 2],
     (row) => ({ color: row % 2 ? blend(color, 0, 0.25) : color }),
   );
-  a.box([wide, 0.07, 0.1], [0, SET_BACK - 0.02, 0.05], blend(color, 0, 0.45));
+  a.box([wide, 0.07, 0.1], [0, SHEET - 0.02, 0.05], blend(color, 0, 0.45));
   return a;
 }
 
@@ -63,17 +63,6 @@ export const SHUTTER_PROPS: Readonly<Record<string, () => Carver>> = {
   ...Object.fromEntries(UNITS.filter(facesStreet).map((unit, i) => [assetOf("blind", unit), () => rollDown(3630 + i, unit.quad.x1 - unit.quad.x0, HIGH, PAINT[unit.name]![0])])),
   poster_soon: poster,
 };
-
-export function placeShutters(): Placement[] {
-  return UNITS.flatMap((unit) => {
-    const stance = standsAt(unit);
-    const across = unit.name === "CLOTHES" ? frontOf(unit).wide / 12 : frontOf(unit).door;
-    return [
-      { ...stance, asset: assetOf("shutter", unit), scale: 1, isShadowless: true },
-      { ...stance, ...toWorldSpot(stance, across, POSTER.out), y: stance.y + POSTER.up, asset: "poster_soon", scale: 1, isShadowless: true },
-    ];
-  });
-}
 
 export function placeBlinds(): Placement[] {
   return UNITS.filter(facesStreet).flatMap((unit) => {

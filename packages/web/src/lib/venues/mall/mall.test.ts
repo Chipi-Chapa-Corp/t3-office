@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { KIT_UNIT } from "../../world/kitFormat.ts";
+import { ACROSS_SUFFIX, KIT_UNIT } from "../../world/kitFormat.ts";
 import { inQuad, type Placement, type Quad } from "../../world/plan.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { wrapGeometry } from "../../world/testing/kitModels.ts";
@@ -9,7 +9,8 @@ import { BASIN, POST, postAt } from "./ballPosts.ts";
 import { BRIDGE, climbAlong, ENTRANCE, ESCALATOR_RUN, ESCALATORS, floorsAt, footprintOf, HALL, holesAt, type Level, LEVELS, LIFT, LIFT_BRIDGE, MALL, UNITS, WELL } from "./mallPlan.ts";
 import { placeFronts } from "./mallFronts.ts";
 import { MALL_PROPS } from "./mallProps.ts";
-import { placeBlinds, placeShutters } from "./mallShutters.ts";
+import { SHUT } from "./mallKnocks.ts";
+import { placeBlinds } from "./mallShutters.ts";
 import { edgesOf, railsAt } from "./mallEdges.ts";
 
 const BODY = 0.36;
@@ -53,6 +54,8 @@ describe("the ball machine", () => {
 });
 
 const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+
+const SHUTTERS = Object.values(SHUT).flatMap(({ asset, at: [x, y, z], turn = 0, scale }) => (scale?.[0] === 0 ? [] : [{ asset, x, y, z, rotY: turn }]));
 
 function raise({ asset, x, y, z, rotY }: Pick<Placement, "asset" | "x" | "y" | "z" | "rotY">): THREE.Mesh<THREE.BufferGeometry> {
   const mesh = new THREE.Mesh(wrapGeometry(MALL_PROPS[asset]!().build()), material);
@@ -133,7 +136,7 @@ describe("the shopping centre", () => {
     const normal = new THREE.Vector3();
     for (const level of LEVELS) {
       const y = level * MALL.storey;
-      const placed = [...["storey", "trim"].map((part) => ({ asset: `mall_${part}_${level}`, x: 0, y: 0, z: 0, rotY: 0 })), ...[...placeFronts(), ...placeShutters(), ...placeBlinds()].filter((front) => Math.floor(front.y / MALL.storey) === level)];
+      const placed = [...["storey", "trim"].map((part) => ({ asset: `mall_${part}_${level}`, x: 0, y: 0, z: 0, rotY: 0 })), ...[...placeFronts(), ...SHUTTERS, ...placeBlinds()].filter((front) => Math.floor(front.y / MALL.storey) === level)];
       const meshes = placed.map(raise);
       const turned = new Set<string>();
       for (const [x, z] of [[-8.6, -4], [-8.4, -19], [8.6, -12], [0.4, -2], [2, -24.3]] as const) {
@@ -168,11 +171,12 @@ describe("the shopping centre", () => {
 
   it("stays light enough for a modest computer, storey by storey", () => {
     const corners = new Map(Object.entries(MALL_PROPS).map(([name, make]) => [name, make().build().index.length]));
-    const weigh = (names: readonly string[]) => names.reduce((sum, name) => sum + corners.get(name)!, 0);
+    const weigh = (names: readonly string[]) => names.reduce((sum, name) => sum + (corners.get(name + ACROSS_SUFFIX) ?? corners.get(name)!), 0);
     for (const level of LEVELS) {
-      const fronts = [...placeFronts(), ...placeShutters(), ...placeBlinds()].filter(({ y }) => Math.floor(y / MALL.storey) === level).map(({ asset }) => asset);
+      const fronts = [...placeFronts(), ...SHUTTERS, ...placeBlinds()].filter(({ y }) => Math.floor(y / MALL.storey) === level).map(({ asset }) => asset);
       expect(weigh([`mall_storey_${level}`, `mall_trim_${level}`, ...fronts]), `storey ${level}`).toBeLessThan(30_000);
     }
+    expect(["shutter_grip", "shutter_slot", "shutter_flap", "shutter_eyes_person"].reduce((sum, name) => sum + corners.get(name)!, 0), "one door up close").toBeLessThan(7_000);
     expect(weigh(["ball_track", "ball_basin", "ball_hopper", "mall_vault", "lift_shaft", "lift_car", "escalator", "escalator_step"]), "what all storeys share").toBeLessThan(45_000);
   });
 });

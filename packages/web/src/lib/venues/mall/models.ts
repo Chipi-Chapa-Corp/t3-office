@@ -9,11 +9,12 @@ import { FRONT_PROPS } from "./mallFronts.ts";
 import { FURNITURE_PROPS } from "./mallFurniture.ts";
 import { MALL_SEATS } from "./mallSeats.ts";
 import { SHUTTER_PROPS } from "./mallShutters.ts";
+import { SLOT_PROPS } from "./mallSlots.ts";
 import { STOREY_PROPS } from "./mallStorey.ts";
 import { TRIM_PROPS } from "./mallTrim.ts";
 
 const PLANTS: readonly PlantName[] = ["linden", "cherry", "fern", "salvia", "moor_grass"];
-const IN_USE = new Set([...Object.keys(MALL_SEATS), "ball_hopper", "run_ball", "escalator", "escalator_step", "lift_shaft", "lift_car", "lift_gate"]);
+const IN_USE = new Set([...Object.keys(MALL_SEATS), "ball_hopper", "run_ball", "escalator", "escalator_step", "lift_shaft", "lift_car", "lift_gate", "shutter_grip", "shutter_slot", "shutter_flap"]);
 
 const mapModels = (models: Readonly<Record<string, () => Carver>>, turn: (carver: Carver) => Carver): Recipes => Object.fromEntries(Object.entries(models).map(([name, make]) => [name, () => turn(make())]));
 const { ball_basin, run_ball, ...hanging } = BALL_TRACK_PROPS;
@@ -22,7 +23,7 @@ const GROWN: Recipes = Object.fromEntries(
 );
 
 export const MODELS: Recipes = {
-  ...mapModels({ ...STOREY_PROPS, ...TRIM_PROPS, ...FRONT_PROPS, ...SHUTTER_PROPS, ...ESCALATOR_PROPS, ...hanging }, (carver) => carver.standAs([])),
+  ...mapModels({ ...STOREY_PROPS, ...TRIM_PROPS, ...FRONT_PROPS, ...SHUTTER_PROPS, ...SLOT_PROPS, ...ESCALATOR_PROPS, ...hanging }, (carver) => carver.standAs([])),
   ...FURNITURE_PROPS,
   ball_basin: ball_basin!,
   run_ball: run_ball!,

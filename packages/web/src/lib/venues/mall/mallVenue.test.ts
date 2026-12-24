@@ -108,7 +108,7 @@ describe("the shopping centre as a place", () => {
 
   it("sends the lift where somebody asks, for everybody alike, and leaves it alone on its way", () => {
     const world = open();
-    const verbs = () => world.deeds.filter(({ verb }) => verb !== "Drop a ball").map(({ verb }) => verb);
+    const verbs = () => world.deeds.filter(({ verb }) => verb.includes("lift") || verb.startsWith("Go ")).map(({ verb }) => verb);
     const press = (verb: string) => world.deeds.find((deed) => deed.verb === verb)!.press();
     const wide = (level: number) => world.moved.get(`gate_${level * 2}`)!.scale![0];
     const height = () => world.moved.get("lift_car")!.at[1];
