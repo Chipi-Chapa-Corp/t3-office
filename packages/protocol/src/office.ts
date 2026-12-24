@@ -300,7 +300,7 @@ export function getSkateparkBounds(layout: OfficeLayout): Rect {
   };
 }
 
-const TOWN_REACH_WORLD = { north: 43, south: 33, east: 10, westOfSkatepark: 28.5 } as const;
+const TOWN_REACH_WORLD = { north: 43, south: 33, east: 10, westOfSkatepark: 28.6 } as const;
 
 export function getOfficeExteriorBounds(layout: OfficeLayout): Rect {
   const frame = computeExteriorRoadFrameWorld(layout);

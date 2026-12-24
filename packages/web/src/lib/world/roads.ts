@@ -113,6 +113,10 @@ export function layRoads(lines: TownLines, hallZ: number, surfaces: GroundPainte
     }
   }
 
+  for (const [x, [a, b]] of [[wi + WALK_WIDTH + 21, crossings[0]!], [wi + 47, crossings[1]!]] as const) {
+    for (let z = a + 0.3; z < b - 0.4; z += 0.66) dash(x - 1.1, x + 1.1, z, z + 0.36);
+  }
+
   const raised = [...walks, ...kerbside];
   const bay: Quad = { x0: wi, x1: kerbX, z0: bayStart, z1: bayEnd };
   return {

@@ -1,9 +1,10 @@
-import { BLOCK_Y, FRONT, LANE_Y, WALK_WIDTH } from "./levels.ts";
+import { FRONT, LANE_Y, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import { LAMP_GLOW, type Town } from "./town.ts";
 
 export const MARKET_WIDTH = 32;
+const PARASOLS = [0xe9605a, 0xf6ae45, 0x3e9f9b] as const;
 
 export function layMarketSquare(town: Town): void {
   const { wi, no, upperSouth } = town.lines;
@@ -20,28 +21,27 @@ export function layMarketSquare(town: Town): void {
     else town.put("topiary", x + cos * 4.3, z + sin * 4.3);
   }
 
-  const market = square.z0 + 3.4;
-  for (const [i, asset] of ["stall_fruit", "stall_craft", "stall_fruit"].entries()) town.put(asset, square.x0 + 4 + i * 3.7, market, Math.PI + (i - 1) * 0.05);
-  for (const [i, asset] of ["stall_craft", "stall_fruit", "stall_craft"].entries()) town.put(asset, square.x0 + 4 + i * 3.7, market + 5.4, (i - 1) * 0.06);
-  town.put("car_van", square.x0 + 17.4, market - 0.6, Math.PI / 2 + 0.05, 1, { tint: 0xfff6e6 });
+  const alley = square.z0 + 4.4;
+  for (const [i, asset] of ["stall_fruit", "stall_bread", "stall_craft"].entries()) town.put(asset, square.x0 + 5 + i * 3.6, alley - 2.5, (i - 1) * 0.04);
+  for (const [i, asset] of ["stall_flowers", "stall_fruit", "stall_craft"].entries()) town.put(asset, square.x0 + 5 + i * 3.6, alley + 2.5, Math.PI - (i - 1) * 0.04);
+  town.put("car_van", square.x0 + 15.6, upperSouth - 1.3, Math.PI / 2, 1, { tint: 0xfff6e6 });
   town.put("food_truck", square.x1 - 9, square.z1 - 2.6, Math.PI + 0.06);
-  town.glows.push({ x: square.x0 + 7.7, z: market + 2.7, radius: 7, color: LAMP_GLOW, strength: 0.9 }, { x: square.x1 - 9, z: square.z1 - 4, radius: 5, color: LAMP_GLOW, strength: 1 });
+  town.glows.push({ x: square.x0 + 8.6, z: alley, radius: 7.5, color: LAMP_GLOW, strength: 1 }, { x: square.x1 - 9, z: square.z1 - 1, radius: 5, color: LAMP_GLOW, strength: 1 });
 
-  const terrace = square.x1 - 2.6;
-  for (const [i, dz] of [6.2, 9.2, 12.2, 15.2].entries()) {
-    town.put("picnic_table", terrace - (i % 2) * 0.5, square.z0 + dz, Math.PI / 2 + (i - 1.5) * 0.05, 0.92);
+  const front = square.x1 + 0.35;
+  town.furnish(town.row([front, upperSouth], [front, no - FRONT], ["canal:TEA HOUSE", "painted:GELATO", "timber:CAFÉ"]), 0.8, ["menu_board", "bench"]);
+  for (let i = 0; i < 5; i += 1) {
+    const at = square.z0 + 3.6 + i * 2.9;
+    town.put("cafe_set", front - 2.7, at, Math.PI / 2 + (i - 2) * 0.12);
+    town.put("cafe_set", front - 5.1, at + 1.2, i * 0.5);
+    if (i % 2 === 0) town.put("parasol", front - 3.8, at + 0.5, i, 1, { tint: PARASOLS[i / 2]! });
   }
-  for (const dz of [4.4, 17]) {
-    town.put("planter", terrace, square.z0 + dz);
-    for (const dx of [-0.6, 0.6]) town.put("bush_a", terrace + dx, square.z0 + dz, dx * 3, 0.62, { y: BLOCK_Y + 0.4 });
-  }
-  town.glows.push({ x: terrace, z: square.z0 + 10.7, radius: 7, color: LAMP_GLOW, strength: 0.8 });
+  for (const dz of [1.4, 18.6]) town.plant(front - 3.6, square.z0 + dz, 0);
+  town.glows.push({ x: front - 3.6, z: square.z0 + 9.6, radius: 7.5, color: LAMP_GLOW, strength: 0.9 });
+  town.put("poster_column", square.x0 + 21.6, square.z1 - 1.8, 0.2);
 
   for (const [i, dz] of [4.6, 10.6, 16.6].entries()) town.put("cherry", square.x0 + 1.9, square.z0 + dz + 1, i * 2.1, 0.92);
   for (const [i, dx] of [6, 12, 18].entries()) town.put("cherry", square.x0 + dx - 1.5, square.z1 - 1.6, i * 1.7 + 1, 0.92);
   for (const dx of [2.2, 9, 15, 29]) town.lamp(square.x0 + dx - 1.2, square.z1 - 0.7);
   town.put("bike_rack", square.x1 - 2.4, square.z1 - 1.4, 0);
-
-  const east = square.x1 + 0.35;
-  town.row([east, upperSouth], [east, no - FRONT], ["canal:TEA HOUSE", "painted:GELATO", "timber:CAFÉ"]);
 }

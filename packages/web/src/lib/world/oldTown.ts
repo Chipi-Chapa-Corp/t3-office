@@ -21,9 +21,12 @@ export function layOldTown(town: Town): void {
   town.block({ x0: wi + WALK_WIDTH, x1: cityEnd, z0: no - 66, z1: no - WALK_WIDTH });
   town.block({ x0: westStreetWest - 40, x1: wo - WALK_WIDTH, z0: no - 66, z1: no - WALK_WIDTH });
 
-  town.row([start, high], [lane, high], ["cinema", "boulevard:BOOKS", "terrace:RECORDS", "loft:GUITARS"]);
-  town.row([lane + LANE_WIDTH, high], [cityEnd, high], ["deco:BICYCLES", "terrace:DELI", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]);
-  town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:RAMEN", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]);
+  const shops = [
+    ...town.row([start, high], [lane, high], ["cinema", "boulevard:BOOKS", "terrace:RECORDS", "loft:GUITARS"]),
+    ...town.row([lane + LANE_WIDTH, high], [cityEnd, high], ["deco:BICYCLES", "terrace:DELI", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]),
+    ...town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:RAMEN", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]),
+  ];
+  town.furnish(shops, 0.75, ["bench", "menu_board", "planter"]);
   town.row([westStreetWest - 22, high], [westStreetWest, high], ["terrace", "gap", "loft", "canal"]);
 
   const bend = start + 2;
@@ -33,13 +36,15 @@ export function layOldTown(town: Town): void {
   const south = (x: number): Spot => [x, upperSouth - risen(x)];
   const middle = (x: number): Spot => [x, (upperNorth + upperSouth) / 2 - risen(x)];
   town.row([wi + FRONT, upperNorth], [bend - 1.6, upperNorth], ["terrace", "boulevard:TEA HOUSE", "civic", "deco:RECORDS"]);
-  town.row(north(bend), north(knee), ["painted", "timber", "gap", "terrace", "canal", "painted", "gap"]);
-  town.row(north(knee), north(cityEnd), ["terrace", "timber", "gap", "canal", "painted"]);
-  town.row(south(green.x0), south(start), ["terrace", "canal", "timber"]);
+  const upper = [
+    ...town.row(north(bend), north(knee), ["painted", "timber", "gap", "terrace", "canal", "painted", "gap"]),
+    ...town.row(north(knee), north(cityEnd), ["terrace", "timber", "gap", "canal", "painted"]),
+  ];
+  const lower = town.row(south(green.x0), south(start), ["terrace", "canal", "timber"]);
   town.row(south(cityEnd), south(Math.max(knee, green.x1)), ["painted", "gap", "terrace", "canal"]);
   town.row(south(Math.max(knee, green.x1) - 1), south(green.x1), ["timber", "canal"]);
-  town.row([wo - FRONT, upperSouth], [westStreetEast, upperSouth], ["canal", "painted", "gap", "terrace", "timber", "terrace", "gap"]);
-  town.row([westStreetWest, upperNorth], [wo - FRONT, upperNorth], ["timber", "gap", "terrace", "painted", "canal", "gap", "terrace", "loft"]);
+  const sunny = town.row([wo - FRONT, upperSouth], [westStreetEast, upperSouth], ["canal", "painted", "gap", "terrace", "timber", "terrace", "gap"]);
+  const shady = town.row([westStreetWest, upperNorth], [wo - FRONT, upperNorth], ["timber", "gap", "terrace", "painted", "canal", "gap", "terrace", "loft"]);
   town.row([wo - FRONT, high - CORNER], [wo - FRONT, upperSouth + CORNER], ["canal:FLOWERS"]);
   town.row([westStreetEast, upperSouth + CORNER], [westStreetEast, high - CORNER], ["timber"]);
   town.row([westStreetWest, high - CORNER], [westStreetWest, upperNorth], ["terrace", "gap", "canal", "painted"]);
@@ -55,20 +60,23 @@ export function layOldTown(town: Town): void {
   town.lane([[lane + LANE_WIDTH / 2, no - WALK_WIDTH], [lane + LANE_WIDTH / 2, high - CORNER], [lane + LANE_WIDTH / 2 + 1, middle(lane)[1] + road / 2]], LANE_WIDTH - 0.8);
   town.placements.push(...town.bollards(north(eastEdge), south(eastEdge)), ...town.bollards([lane, high], [lane + LANE_WIDTH, high]).filter((_, i) => i % 2 === 1));
 
-  for (let i = 0, x = bend + 3; x < eastEdge - 3; i += 1, x += 6.2) {
-    if (x > green.x0 - 2 && x < green.x1 + 1) continue;
-    if (i % 2 === 0) town.lamp(x, south(x)[1] - 0.8);
-    else town.put(town.pick(["car_hatch", "car_wagon"]), x, south(x)[1] - 2.3, Math.PI / 2 + Math.atan(RISE), 1, { tint: CAR_TINTS[i % CAR_TINTS.length]! });
-  }
-  for (let i = 0, x = wo - 8; x > westStreetEast + 3; i += 1, x -= 5.8) {
-    if (i % 2 === 0) town.lamp(x, upperNorth + 0.8);
-    else town.put("cherry", x, upperNorth + 1, i, 0.74);
-  }
+  town.furnish(upper, 0.85, ["lamp", "planter", "bench"]);
+  town.furnish(lower, 0.85, ["planter", "lamp"]);
+  town.furnish(shady, 1.05, ["cherry", "lamp", "bench"]);
+  town.furnish(sunny, 0.85, ["lamp", "planter"]);
+  for (let i = 0, x = green.x1 + 4; x < eastEdge - 3; i += 1, x += 6.2) town.put(i % 2 ? "car_wagon" : "car_hatch", x, middle(x)[1] + 1.6, Math.PI / 2, 1, { tint: CAR_TINTS[i % CAR_TINTS.length]! });
+  for (let i = 0, x = bend + 5; x < cityEnd; i += 1, x += 6.4) town.overhead(i % 2 ? "string_lights" : "bunting", north(x), south(x));
+  for (let i = 0, x = westStreetEast + 5; x < wo - 4; i += 1, x += 8.2) town.overhead(i % 3 === 1 ? "laundry" : "string_lights", [x, upperNorth], [x, upperSouth]);
 
+  for (const back of [1.7, 4.6]) {
+    town.put("ivy", lane + 0.02, high - back, Math.PI / 2, [1, 0.8 + back * 0.06, 1]);
+    town.put("ivy", lane + LANE_WIDTH - 0.02, high - 6.4 + back, -Math.PI / 2, [0.9, 1.1 - back * 0.05, 1]);
+  }
   const [x, z] = [(lane + LANE_WIDTH + green.x1) / 2, (green.z0 + green.z1) / 2 - 1];
   town.put("oak_b", x, z, 1, 1.15);
   for (const [dx, dz] of [[0, -2.7], [-2.7, 0], [2.7, 0], [0, 2.7]] as const) town.put("bench", x + dx, z + dz, Math.atan2(dx, dz));
   for (const [asset, dx, dz, scale] of [["birch", 4.4, 5, 0.9], ["cherry", -4, 5.4, 0.85], ["birch_gold", 4.8, -4.6, 0.85]] as const) town.put(asset, x + dx, z + dz, dx, scale);
   town.lamp(lane + LANE_WIDTH + 0.6, z + 3.6);
   town.put("bike_rack", lane + LANE_WIDTH + 1.6, z - 5.4, Math.PI / 2);
+  town.put("poster_column", lane + LANE_WIDTH + 1.2, z + 6.6, 0.3);
 }

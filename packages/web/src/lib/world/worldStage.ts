@@ -20,7 +20,6 @@ import { Sky } from "./sky.ts";
 import { surfaceUniforms } from "./surfaces.ts";
 import { windUniforms } from "./wind.ts";
 
-const LIGHT_REACH = 74;
 const PEEK_RADIUS = 2.1;
 const CLOSE_UP = 3.5;
 const HAZE_CLEARANCE = 24;
@@ -235,10 +234,7 @@ export class WorldStage {
 
   #paintLight(): void {
     const { place, garden } = this.#exterior!;
-    const { x0, x1, z0, z1 } = place.plan.garden;
-    const x = (x0 + x1) / 2;
-    const z = (z0 + z1) / 2;
-    this.#light.paint({ x0: x - LIGHT_REACH, x1: x + LIGHT_REACH, z0: z - LIGHT_REACH, z1: z + LIGHT_REACH }, [
+    this.#light.paint(place.plan.walkable, [
       ...place.plan.glows,
       ...garden.glows,
       ...this.#interior!.glows,

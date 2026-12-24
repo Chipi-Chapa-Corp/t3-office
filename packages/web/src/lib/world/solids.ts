@@ -5,7 +5,7 @@ import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { type Building, type Disc, inQuad, type Placement } from "./plan.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
-export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon"]);
+export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon", "bunting", "string_lights", "laundry", "ivy"]);
 export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hedge"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;

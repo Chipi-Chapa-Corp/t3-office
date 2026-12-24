@@ -16,8 +16,8 @@ export function laySkateQuarter(town: Town, park: Quad): void {
   town.row([front, north], [westStreetEast, north], ["loft:BICYCLES", "painted:DELI", "canal"]);
   town.row([westStreetEast, south], [front, south], ["terrace", "timber:BARBER", "loft:RECORDS"]);
   town.row([front, south - CORNER], [front, north + CORNER], ["loft:ARCADE", "loft", "gap", "deco:PIZZA", "loft:TOYS"]);
-  town.row([westStreetEast, north + CORNER], [westStreetEast, south - CORNER], ["terrace", "gap", "painted", "canal", "timber", "gap"]);
-  town.row([westStreetWest, south - CORNER], [westStreetWest, north + CORNER], ["painted", "terrace", "gap", "timber", "canal", "terrace", "gap"]);
+  const east = town.row([westStreetEast, north + CORNER], [westStreetEast, south - CORNER], ["terrace", "gap", "painted", "canal", "timber", "gap"]);
+  const west = town.row([westStreetWest, south - CORNER], [westStreetWest, north + CORNER], ["painted", "terrace", "gap", "timber", "canal", "terrace", "gap"]);
   town.row([westStreetWest, north], [westStreetWest - 22, north], ["loft", "gap", "terrace"]);
   town.row([westStreetWest - 22, south], [westStreetWest, south], ["terrace", "gap", "loft"]);
 
@@ -25,10 +25,9 @@ export function laySkateQuarter(town: Town, park: Quad): void {
 
   const middle = (westStreetEast + westStreetWest) / 2;
   town.lane([[middle, ni + WALK_WIDTH], [middle, si - WALK_WIDTH]], 3.6);
-  for (let i = 0, z = north + 4; z < south - 3; i += 1, z += 5.6) {
-    if (i % 2 === 0) town.lamp(westStreetEast - 0.8, z, Math.PI / 2);
-    else town.put(i % 4 === 1 ? "cherry" : "birch", westStreetWest + 1.1, z, i, 0.74);
-  }
+  town.furnish(east, 0.8, ["lamp", "planter", "lamp", "bench"]);
+  town.furnish(west, 1.1, ["cherry", "bench", "birch", "planter"]);
+  for (let i = 0, z = north + 9; z < south - 6; i += 1, z += 7.3) town.overhead(i % 3 === 1 ? "laundry" : "string_lights", [westStreetWest, z], [westStreetEast, z]);
 
   const grove: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: ni + WALK_WIDTH, z1: park.z0 - 1.2 };
   const play: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: park.z1 + 1.2, z1: si - WALK_WIDTH };
@@ -61,12 +60,8 @@ function laySkatepark(town: Town, park: Quad): void {
   town.buildings.push({ ...MURAL, x: x - 1, z: park.z0 - 0.62, rotY: 0, w: park.x1 - park.x0 - 5 });
   for (let z = park.z0 + 1.6; z < park.z1; z += 3) town.put("chain_fence", park.x0 - 0.9, z, Math.PI / 2);
   for (const dx of [7.4, -8.6]) town.put("bleacher", x + dx, park.z1 - 0.7, Math.PI);
-  const plant = (px: number, pz: number, rotY: number) => {
-    town.put("planter", px, pz, rotY);
-    for (const side of [-0.6, 0.6]) town.put("bush_a", px + side * Math.cos(rotY), pz + side * Math.sin(rotY), side * 3, 0.62, { y: BLOCK_Y + 0.4 });
-  };
-  for (const dx of [-3.2, 2]) plant(x + dx, park.z1 + 0.62, 0);
-  plant(park.x1 - 0.05, park.z0 + 11.8, Math.PI / 2);
+  for (const dx of [-3.2, 2]) town.plant(x + dx, park.z1 + 0.62, 0);
+  town.plant(park.x1 - 0.05, park.z0 + 11.8, Math.PI / 2);
 }
 
 function layPlayground(town: Town, play: Quad): void {

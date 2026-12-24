@@ -4,6 +4,7 @@ import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
 import { THEME } from "./theme.ts";
+import { ROPE_SPAN } from "./townProps.ts";
 
 export const LAMP_GLOW = 0xffb765;
 const FENCE_PANEL = 3;
@@ -14,6 +15,12 @@ const NARROWEST = 4.6;
 const STREET_TREES = ["oak_a", "maple", "cherry", "birch"] as const;
 
 export type Spot = readonly [number, number];
+
+export interface Joint {
+  readonly x: number;
+  readonly z: number;
+  readonly rotY: number;
+}
 
 export interface TownLines {
   readonly wo: number;
@@ -43,6 +50,12 @@ export function around(outer: Quad, hole: Quad): Quad[] {
     { x0: outer.x0, x1: hole.x0, z0: hole.z0, z1: hole.z1 },
     { x0: hole.x1, x1: outer.x1, z0: hole.z0, z1: hole.z1 },
   ];
+}
+
+function touchesFront({ x, z, rotY, w }: Building, px: number, pz: number): boolean {
+  const [dx, dz] = [px - x, pz - z];
+  const [across, ahead] = [dx * Math.cos(rotY) - dz * Math.sin(rotY), dx * Math.sin(rotY) + dz * Math.cos(rotY)];
+  return Math.abs(across) < w / 2 - 0.3 && Math.abs(ahead) < 0.4;
 }
 
 export class Town {
@@ -120,7 +133,7 @@ export class Town {
     });
   }
 
-  row(from: Spot, to: Spot, plots: readonly Plot[]): void {
+  row(from: Spot, to: Spot, plots: readonly Plot[]): readonly Joint[] {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
     const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
     const rotY = Math.atan2(-dz, dx);
@@ -143,8 +156,11 @@ export class Town {
       spare -= w + PARTY_GAP;
     }
     const houses = line.filter((item) => item !== "gap" && item.kind === "shop").length;
+    const joints: Joint[] = [];
     let along = 0;
     for (const item of line) {
+      const [jointX, jointZ] = at(along);
+      if (along > 0) joints.push({ x: jointX, z: jointZ, rotY });
       if (item === "gap") {
         const [x, z] = at(along + GAP_WIDTH / 2, 1.8);
         this.put(this.pick(STREET_TREES), x, z, this.rnd() * 6, 0.86);
@@ -161,6 +177,29 @@ export class Town {
       }
       along += w + PARTY_GAP;
     }
+    return joints;
+  }
+
+  furnish(joints: readonly Joint[], out: number, assets: readonly (string | null)[]): void {
+    joints.forEach(({ x, z, rotY }, i) => {
+      const asset = assets[i % assets.length]!;
+      if (!asset) return;
+      const [px, pz] = [x + Math.sin(rotY) * out, z + Math.cos(rotY) * out];
+      if (asset === "lamp") this.lamp(px, pz, rotY);
+      else if (asset === "planter") this.plant(px, pz, rotY, 0.62);
+      else this.put(asset, px, pz, rotY, STREET_TREES.some((tree) => tree === asset) ? 0.74 : 1);
+    });
+  }
+
+  plant(x: number, z: number, rotY: number, scale = 1): void {
+    this.put("planter", x, z, rotY, scale);
+    for (const side of [-0.6, 0.6]) this.put("bush_a", x + side * scale * Math.cos(rotY), z - side * scale * Math.sin(rotY), side * 3, 0.62 * scale, { y: this.groundAt(x, z) + 0.4 * scale });
+  }
+
+  overhead(asset: string, near: Spot, far: Spot): void {
+    if (![near, far].every(([x, z]) => this.buildings.some((b) => touchesFront(b, x, z)))) return;
+    const span = Math.hypot(far[0] - near[0], far[1] - near[1]);
+    this.put(asset, (near[0] + far[0]) / 2, (near[1] + far[1]) / 2, Math.atan2(near[1] - far[1], far[0] - near[0]), [span / ROPE_SPAN, 1, 1], { isShadowless: true });
   }
 
   skyline(from: Spot, to: Spot, plot: "tower" | "far"): void {
