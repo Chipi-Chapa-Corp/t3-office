@@ -144,6 +144,41 @@ function addCreak(
   }
 }
 
+function addSqueak(
+  out: Signal,
+  random: Random,
+  { at, seconds, path, rough, overtones, gain }: {
+    readonly at: number;
+    readonly seconds: number;
+    readonly path: readonly [number, number, number];
+    readonly rough: number;
+    readonly overtones: readonly number[];
+    readonly gain: number;
+  },
+): void {
+  const start = Math.round(at * SAMPLE_RATE);
+  const length = Math.round(seconds * SAMPLE_RATE);
+  const shares = overtones.map((share) => share * between(random, 0.5, 1));
+  let phase = 0;
+  let drift = 1;
+  let grip = 1;
+  let nextGrip = 1;
+  for (let i = 0; i < length; i += 1) {
+    const share = (i / length) * 2;
+    const hz = share < 1 ? path[0] + (path[1] - path[0]) * share : path[1] + (path[2] - path[1]) * (share - 1);
+    phase += (hz * drift) / SAMPLE_RATE;
+    if (phase >= 1) {
+      phase -= 1;
+      drift = between(random, 1 - rough, 1 + rough);
+      grip = nextGrip;
+      nextGrip = between(random, 1 - rough * 4, 1);
+    }
+    const edge = Math.min(1, i / (0.006 * SAMPLE_RATE), (length - i) / (0.012 * SAMPLE_RATE));
+    const wave = shares.reduce((sum, overtone, index) => sum + overtone * Math.sin(2 * Math.PI * (index + 1) * phase), 0);
+    out[start + i]! += gain * edge * (grip + (nextGrip - grip) * phase) * wave;
+  }
+}
+
 function addBounces(
   out: Signal,
   random: Random,
@@ -527,17 +562,21 @@ export const SOUNDS = {
     },
   },
   marker: {
-    variants: 3,
-    seconds: 0.72,
-    level: -39.6,
+    variants: 4,
+    seconds: 0.62,
+    level: -58,
     reach: 11,
+    echo: 0.2,
     render(out, random) {
-      let at = 0.002;
-      for (let stroke = 0; stroke < 4; stroke += 1) {
-        const seconds = between(random, 0.09, 0.16);
-        addImpact(out, random, WOOD, { at, gain: between(random, 0.03, 0.08), contact: 0.0002 });
-        addFriction(out, random, { at, seconds, peak: between(random, 0.3, 0.7), low: 900, high: 7500, gain: 0.1, grain: 180 });
-        at += seconds + between(random, 0.02, 0.05);
+      const paths = [[3900, 2700, 1500], [2100, 2700, 3000], [3200, 3150, 2900], [2900, 3600, 2300]] as const;
+      const first = Math.floor(random() * paths.length);
+      let at = 0.004;
+      for (const [stroke, weight] of [1, 0.45, 0.8].entries()) {
+        const seconds = (stroke === 1 ? 0.5 : 1) * between(random, 0.065, 0.1);
+        addImpact(out, random, GROUND, { at, gain: 0.004 * weight, contact: 0.0012 });
+        addSqueak(out, random, { at, seconds, path: paths[(first + stroke) % paths.length]!, rough: 0.06, overtones: [0.6, 1, 0.55, 0.4], gain: 0.02 * weight });
+        addFriction(out, random, { at, seconds: seconds * 1.15, peak: 0.35, low: 2200, high: 12000, gain: 0.009 * weight, grain: 150 });
+        at += seconds + (stroke === 1 ? 0.12 : 0.04) * between(random, 0.7, 1.3);
       }
     },
   },
