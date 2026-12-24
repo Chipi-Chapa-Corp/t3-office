@@ -77,7 +77,7 @@ function createHarness(options: {
   readonly connected: boolean;
   readonly allowedChatIds?: readonly string[];
 }) {
-  const playedAudio: Array<{ bytes: Uint8Array; mimeType: string }> = [];
+  const playedAudio: Uint8Array[] = [];
   const spokenTexts: string[] = [];
   const phases: string[] = [];
 
@@ -101,8 +101,8 @@ function createHarness(options: {
       guildId: "g1",
       channelName: "Dev Call",
       output: {
-        playEncodedAudio: async (bytes, mimeType) => {
-          playedAudio.push({ bytes, mimeType });
+        playEncodedAudio: async (bytes) => {
+          playedAudio.push(bytes);
         },
         playChime: async () => undefined,
       },

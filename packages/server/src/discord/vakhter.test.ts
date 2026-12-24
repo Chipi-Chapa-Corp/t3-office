@@ -18,7 +18,7 @@ import {
 import { VakhterSession } from "./vakhterSession.ts";
 import { OFFICE_BRIEFING } from "../officeBriefing.ts";
 import { VoiceRouter } from "../voiceRouter.ts";
-import { countHumansInVoiceChannel, PerSpeakerDictationRouter } from "./voiceBot.ts";
+import { humansInVoiceChannel, PerSpeakerDictationRouter } from "./voiceBot.ts";
 
 function makeLoudPcm16(durationMs: number, sampleRate = 16_000): Uint8Array {
   const samples = Math.floor((sampleRate * durationMs) / 1000);
@@ -437,7 +437,7 @@ describe("VakhterSession end-to-end orchestration", () => {
       },
     ];
 
-    const played: Array<{ bytes: Uint8Array; mimeType: string }> = [];
+    const played: Uint8Array[] = [];
     const fallbackSynthesizeSpeech = vi.fn(async () => ({
       mimeType: "audio/wav",
       bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
@@ -459,8 +459,8 @@ describe("VakhterSession end-to-end orchestration", () => {
       guildId: "g1",
       channelName: "Dev Call",
       output: {
-        playEncodedAudio: async (bytes, mimeType) => {
-          played.push({ bytes, mimeType });
+        playEncodedAudio: async (bytes) => {
+          played.push(bytes);
         },
         playChime: async () => {},
       },
@@ -479,7 +479,7 @@ describe("VakhterSession end-to-end orchestration", () => {
       expect(session.getStatus().phase).toBe("idle");
     });
     expect(ttsHost.synthesizeSpeech).toHaveBeenCalledWith("Всё работает отлично.");
-    expect(played[0]?.mimeType).toBe("audio/mpeg");
+    expect(played[0]).toEqual(new Uint8Array([0x49, 0x44, 0x33, 0x01]));
     expect(fallbackSynthesizeSpeech).not.toHaveBeenCalled();
 
     ttsHost.synthesizeSpeech = vi.fn(async () => {
@@ -515,7 +515,7 @@ describe("VakhterSession end-to-end orchestration", () => {
       expect(session.getStatus().phase).toBe("idle");
     });
     expect(fallbackSynthesizeSpeech).toHaveBeenCalledWith("Переключился на локальный голос.");
-    expect(played[1]?.mimeType).toBe("audio/wav");
+    expect(played[1]).toEqual(new Uint8Array([0x52, 0x49, 0x46, 0x46]));
     expect(sttHost.archiveThread).not.toHaveBeenCalled();
 
     session.updateChannelName("Moved Room");
@@ -638,8 +638,8 @@ describe("Discord voice resilience", () => {
       { id: "uncached-human", channelId: "ch-1", member: null },
       { id: "other-channel-human", channelId: "ch-2", member: null },
     ];
-    expect(countHumansInVoiceChannel(voiceStates, "ch-1", "bot-self")).toBe(1);
-    expect(countHumansInVoiceChannel(voiceStates, "ch-3", "bot-self")).toBe(0);
+    expect(humansInVoiceChannel(voiceStates, "ch-1", "bot-self")).toHaveLength(1);
+    expect(humansInVoiceChannel(voiceStates, "ch-3", "bot-self")).toHaveLength(0);
   });
 
   it("handles concurrent prism Opus encoders and decoders without WASM heap corruption", () => {

@@ -211,7 +211,7 @@ interface HostLane {
 
 type PreparedSpeech =
   | { readonly kind: "stream"; readonly stream: Readable }
-  | { readonly kind: "audio"; readonly mimeType: string; readonly bytes: Uint8Array };
+  | { readonly kind: "audio"; readonly bytes: Uint8Array };
 
 function bufferSpeech(speech: Readable): PreparedSpeech {
   const buffered = new PassThrough({ highWaterMark: SPEECH_BUFFER_BYTES });
@@ -1495,7 +1495,7 @@ export class VakhterSession {
       if (prepared.kind === "stream") {
         await this.#output?.playPcm48kStereoStream?.(prepared.stream, speech.onStart);
       } else {
-        await this.#output?.playEncodedAudio(prepared.bytes, prepared.mimeType, speech.onStart);
+        await this.#output?.playEncodedAudio(prepared.bytes, speech.onStart);
       }
     } finally {
       this.#isAudible = false;

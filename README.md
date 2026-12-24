@@ -7,7 +7,7 @@ Multiplayer 2D virtual office for [T3 Code](https://github.com/pingdotgg/t3code)
 - **Spatial routing instead of tab switching:** Each T3 thread is a room with a **Main Agent Desk** and individual **Subagent Cubicles** around it. Walk into a desk or cubicle (WASD / Arrow keys / click-to-walk) to open its live chat, inline images, and route Push-to-Talk straight into that agent's composer. Step into the **Hallway** for a neutral zone where no agent listens.
 - **Zero duplicated AI/STT/TTS stack:** Reuses T3 Code's own `/mcp` (projects, threads, subagents, `steer`/`queue`, image uploads), `/ws/voice` (live streaming 16 kHz PCM16 transcription straight into the editable composer), and `/api/voice/synthesis` (Read Aloud).
 - **BYO-T3 hosts:** Anyone in the room can connect their own T3 Code instance — either directly over Tailscale (`*.ts.net`) / LAN or behind NAT via the built-in 1-command connector CLI (`packages/connector`) — and optionally route their own voice through **their own local T3 STT**.
-- **Discord-ready architecture:** `VoiceAudioIngress` (`speakerId`, `pcm16`), `IdentityProvider`, and `DiscordVoiceBridge` seams are decoupled from browser transport so Discord Voice Bot + Discord Activity plug in without rewriting office, layout, or T3 bridge logic.
+- **Discord-ready architecture:** `VoiceAudioIngress` (`speakerId`, `pcm16`), `IdentityProvider`, and `DiscordVoiceOutput` seams are decoupled from browser transport so Discord Voice Bot + Discord Activity plug in without rewriting office, layout, or T3 bridge logic.
 
 ## Quick start
 
