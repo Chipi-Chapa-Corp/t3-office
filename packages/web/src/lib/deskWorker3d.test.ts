@@ -111,6 +111,7 @@ const CHAIR_SOLIDS = {
   "right armrest": box([0.285, 0.685, -0.12], [0.35, 0.715, 0.17]),
 };
 const BODY_SOLIDS = { torso: box([-0.145, 0.42, -0.105], [0.145, 0.635, 0.105]) };
+const NECK_COLLAR = { top: 0.7325, radius: 0.066 };
 const HEAD_SOLIDS = { head: box([-0.25, 0.045, -0.17], [0.25, 0.415, 0.165]) };
 
 function setUpWorkplace(rig: AnimatedAgentRig, isMain: boolean): Workplace {
@@ -401,6 +402,28 @@ it("celebrates finished work with one full turn of the chair, then sits calmly",
   expect(farthestTurn).toBeGreaterThan(6);
   expect(highest).toBeGreaterThan(typingHeight + 0.15);
   run(main, "resting", 20, () => expect(Math.abs(worker.yaw)).toBeLessThan(0.4));
+});
+
+it("never lets the head fly off the neck", () => {
+  const { main } = openOffice();
+  const { root } = main.rig;
+  const head = root.getObjectByName("HeadPivot")!;
+  const lowestNeckPoint = Math.min(
+    ...head.children
+      .filter((child) => child instanceof THREE.Mesh)
+      .map(({ geometry }) => {
+        geometry.computeBoundingBox();
+        return geometry.boundingBox!.min.y;
+      }),
+  );
+  const neckEnd = new THREE.Vector3();
+  for (const activity of [...ACTIVITIES, "typing"] as const) {
+    run(main, activity, 20, () => {
+      neckEnd.set(0, lowestNeckPoint, 0).applyMatrix4(head.matrix);
+      expect(neckEnd.y).toBeLessThan(NECK_COLLAR.top);
+      expect(Math.hypot(neckEnd.x, neckEnd.z)).toBeLessThan(NECK_COLLAR.radius * 0.7);
+    });
+  }
 });
 
 it("throws the whole body into the work", () => {
