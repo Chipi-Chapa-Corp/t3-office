@@ -2988,20 +2988,10 @@ export async function startOfficeServer(
       socketAlive.set(socketId, true);
     });
 
-    ws.on("message", (raw, isBinary) => {
-      if (closed) return;
-      socketAlive.set(socketId, true);
-      if (isBinary) {
-        const bytes = new Uint8Array(
-          Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
-        );
-        voiceRouter.feedPcm16(socketId, bytes);
-        return;
-      }
-
+    const receive = (text: string) => {
       let parsedJson: unknown;
       try {
-        parsedJson = JSON.parse(raw.toString());
+        parsedJson = JSON.parse(text);
       } catch {
         sendTo(ws, { type: "error", message: "Invalid JSON payload" });
         return;
@@ -3039,6 +3029,19 @@ export async function startOfficeServer(
           set.add(socketId);
         },
       );
+    };
+
+    ws.on("message", (raw, isBinary) => {
+      if (closed) return;
+      socketAlive.set(socketId, true);
+      if (isBinary) {
+        const bytes = new Uint8Array(
+          Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
+        );
+        voiceRouter.feedPcm16(socketId, bytes);
+        return;
+      }
+      receive(raw.toString());
     });
 
     ws.on("close", () => {
@@ -3089,6 +3092,9 @@ export async function startOfficeServer(
         }
       }
     });
+
+    const join = safeParseRequestUrl(req)?.searchParams.get("join");
+    if (join) receive(join);
   });
 
   async function handleClientMessage(
