@@ -16,7 +16,7 @@ export interface Sheet {
 export const WEAVES = { size: 512, layers: 2, channels: 2, brick: 0, noise: 1 } as const;
 export const PATTERN_PACK = "models/patterns.pack";
 export const ROOMS = 8;
-export const PICTURES = { size: 512, layers: ROOMS + 6, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1, murals: ROOMS + 2 } as const;
+export const PICTURES = { size: 256, layers: ROOMS + 6, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1, murals: ROOMS + 2 } as const;
 
 export interface Painted {
   readonly weaves: Uint8ClampedArray<ArrayBuffer>;
