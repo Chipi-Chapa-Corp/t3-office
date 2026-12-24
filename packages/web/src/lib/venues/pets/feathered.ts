@@ -1,10 +1,10 @@
 import { surfaceOf } from "../../cat/melt.ts";
 import { Carver } from "../../world/carver.ts";
-import { LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
+import { along, LACQUER_CODE, mix, type Vec } from "../../world/sculptor.ts";
 import { SIDES } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
 import { fade } from "./coat.ts";
-import { eyes, limb, lobe, pelt, web } from "./pelt.ts";
+import { eyes, limb, lobe, pelt } from "./pelt.ts";
 import { beak, blade, grip, type Plume, plumes, wingOf } from "./plumage.ts";
 
 const INK = 0x23222a;
@@ -56,13 +56,24 @@ function budgieHead(): Carver {
   return a;
 }
 
-const SPAN = [[0, 0.026], [0.012, 0.034], [0.026, 0.045], [0.04, 0.06], [0.052, 0.074], [0.062, 0.084], [0.068, 0.088]] as const;
-const CHORD = [0, 0.12, 0.26, 0.42, 0.7, 1] as const;
+const [QUILLS, COVERTS_OUT] = [8, 6];
+const FOREARM: readonly [Vec, Vec] = [[0.002, -0.008, 0], [0.044, -0.013, 0.002]];
 
 function budgieWing(side: -1 | 1): Carver {
   const a = new Carver(4203, 0);
-  const quills = SPAN.flatMap(([out, long], i) => (i + 1 < SPAN.length ? [[out, long, 0.002], [(out + SPAN[i + 1]![0]) / 2, long * 0.9, 0]] : [[out, long, 0.002]]) as [number, number, number][]);
-  web(a, quills.map(([out, long, lift]) => CHORD.map((share): Vec => [side * (0.004 + out), -0.014 + out * 0.12 + share * long, lift * share + Math.sin(share * 2.6) * 0.0055 * (1 - out * 8)])), (row, column) => (column < 4 ? (column % 2 ? INK : LEMON) : row % 2 ? 0x2e3a52 : 0x8fa078), () => true);
+  const [shoulder, wrist] = FOREARM.map(([x, y, z]): Vec => [side * x, y, z]) as [Vec, Vec];
+  const fan = (count: number, lift: number, sizeOf: (share: number) => readonly [long: number, wide: number], heart: number, rim: number) => {
+    for (let i = 0; i < count; i += 1) {
+      const share = i / (count - 1);
+      const [turn, [long, wide]] = [mix(0.06, 1.22, share ** 1.25), sizeOf(share)];
+      const root = along(along([0, 0, lift + i * 0.0005], shoulder, 1 - share), wrist, share);
+      blade(a, root, along(root, [side * Math.sin(turn), Math.cos(turn), -0.09], long), [0, 0, 1], wide, heart, rim);
+    }
+  };
+  fan(QUILLS, 0, (share) => [0.046 + 0.034 * Math.sin(share * 2.2), 0.0098], 0x2e3a52, 0xa9b86a);
+  fan(COVERTS_OUT, 0.0036, (share) => [0.026 + share * 0.008, 0.0092], INK, LEMON);
+  fan(COVERTS_OUT, 0.0066, () => [0.0145, 0.0078], INK, LEMON);
+  pelt(a, [limb(shoulder, wrist, 0.0068, 0.0036)], { from: [shoulder[0] - side * 0.007, shoulder[1], shoulder[2]], to: [wrist[0] + side * 0.0036, wrist[1], wrist[2]], girth: 0.007, rows: 6, columns: 7, coat: "soft" }, () => LEMON);
   return a;
 }
 

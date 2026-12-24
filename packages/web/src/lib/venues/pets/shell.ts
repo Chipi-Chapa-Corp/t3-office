@@ -53,36 +53,6 @@ export const SHELL = {
     for (const x of [-1.1, 1.1]) a.tube([[x, 0.02, 0.21], [x, 0.02, 0.36]], 0.008, IRON, 6);
     return a;
   },
-  mural: () => {
-    const a = new Carver(4416, 0);
-    const [wide, low, high] = [7.4, 1.1, 3.14];
-    a.box([wide, 0.012, high - low], [0, 0, (high + low) / 2], 0x9cc4c4);
-    a.cylinder(0.34, 0.008, [1.9, -0.006, 2.55], 0xf2c25e, 0, 24, { turn: [UP, 0, 0] });
-    for (const [layer, color] of [0x7aa38c, 0x5f8f6c, 0x477a52].entries()) {
-      const top = Array.from({ length: 31 }, (_, i): [number, number] => {
-        const x = (i / 30 - 0.5) * wide;
-        return [x, 0.62 - layer * 0.17 + Math.sin(x * (0.9 + layer * 0.35) + layer * 2.1) * 0.19 + Math.sin(x * 2.3 + layer) * 0.05];
-      });
-      a.at([0, -0.004 - layer * 0.005, low], [UP, 0, 0], () => {
-        a.plate([[-wide / 2, 0], [wide / 2, 0], ...top.toReversed()], 0.006, [0, 0, 0], color);
-      });
-    }
-    for (const [x, up, size] of [[-2.9, 2.75, 1], [-0.6, 2.9, 0.7], [0.7, 2.62, 0.85]] as const) for (const [dx, dz, r] of [[-0.24, 0, 0.13], [0, 0.05, 0.19], [0.24, 0, 0.14]] as const) a.cylinder(r * size, 0.006, [x + dx * size, -0.006, up + dz * size], 0xf0ead8, 0, 12, { turn: [UP, 0, 0] });
-    for (const [x, up] of [[-1.7, 2.6], [-1.45, 2.72], [-1.2, 2.58]] as const) for (const side of SIDES) a.tube([[x, -0.012, up], [x + side * 0.05, -0.012, up + 0.035], [x + side * 0.1, -0.012, up + 0.01]], 0.0075, 0x3a4a52, 5, { smooth: 80 });
-    a.at([-2.5, -0.022, 1.42], [0, 0, 0], () => {
-      a.ball(0.16, [0, 0, 0], 0x6b4a34, 2, { stretch: [1.5, 0.05, 0.8] });
-      a.ball(0.11, [0.25, 0, 0.12], 0x6b4a34, 2, { stretch: [1, 0.06, 0.95] });
-      a.ball(0.06, [0.35, -0.002, 0.09], 0x8a6547, 2, { stretch: [1.2, 0.06, 0.75] });
-      a.ball(0.05, [0.19, -0.006, 0.13], 0x4a3226, 2, { stretch: [0.6, 0.08, 1.4] });
-      a.tube([[-0.22, 0, 0.05], [-0.33, 0, 0.15], [-0.34, 0, 0.27]], 0.022, 0x6b4a34, 7, { smooth: 80 });
-      for (const x of [-0.15, -0.07, 0.1, 0.17]) a.box([0.045, 0.012, 0.17], [x, 0, -0.17], 0x6b4a34, 0.005);
-      a.ball(0.0125, [0.28, -0.01, 0.15], 0x1c1a20, 1, { stretch: [1, 0.3, 1] });
-      a.ball(0.018, [0.41, -0.008, 0.1], 0x1c1a20, 1, { stretch: [1, 0.3, 0.8] });
-      a.ball(0.055, [0.72, 0, 0.36], 0xd9503a, 2, { stretch: [1, 0.1, 1] });
-    });
-    a.box([wide + 0.06, 0.03, 0.04], [0, -0.005, low], OAK, 0.008);
-    return a;
-  },
   den_floor: () => {
     const a = new Carver(4417, 0);
     a.box([1, 1, 0.002], [0, 0, 0.001], 0x2f251e);

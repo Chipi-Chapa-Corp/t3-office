@@ -69,10 +69,10 @@ function longHair(isGroomed: boolean): Carver {
   return a;
 }
 
-function paws(seed: number, [x, y, z]: Vec, { wide, long, pad }: { readonly wide: number; readonly long: number; readonly pad: number }, color: number): Carver {
+function paws(seed: number, [x, y, z]: Vec, { wide, long, pad }: { readonly wide: number; readonly long: number; readonly pad: number }, color: number, sock = Infinity): Carver {
   const a = new Carver(seed, 0.02);
   for (const side of SIDES) {
-    pelt(a, [limb([side * x, y, z + 0.012], [side * x, y - long * 0.3, -pad * 1.9 + z], wide * 1.12, wide * 0.72)], { from: [side * x, y + 0.004, z + 0.012 + wide], to: [side * x, y - long * 0.34, z - pad * 1.9 - wide * 0.6], girth: wide * 1.1, rows: 7, columns: 9 }, () => color);
+    pelt(a, [limb([side * x, y, z + 0.012], [side * x, y - long * 0.3, -pad * 1.9 + z], wide * 1.12, wide * 0.72)], { from: [side * x, y + 0.004, z + 0.012 + wide], to: [side * x, y - long * 0.34, z - pad * 1.9 - wide * 0.6], girth: wide * 1.1, rows: 7, columns: 9, coat: "soft", isBareAt: (point) => point[2] < sock }, (point) => (point[2] < sock ? color : 0xffffff));
     a.ball(wide, [side * x, y - long * 0.5, z - pad * 2], color, 2, { stretch: [0.95, long / wide * 0.62, 0.7] });
     for (const toe of [-0.55, 0, 0.55]) {
       const at: Vec = [side * x + toe * wide, y - long * 0.98, z - pad * 2.15];
@@ -89,7 +89,7 @@ const SPOTS = [[0.08, 0.09, 0.066, 0.028], [0.092, 0.026, 0.056, 0.0225], [0.105
 const dot: Tone = ([x, y, z], out) => ((Math.abs(x) < 0.013 + Math.sin(y * 70) * 0.004 && out[2] > 0.2 && y > -0.12) || SPOTS.some(([sx, sy, sz, size]) => Math.hypot(Math.abs(x) - sx, y - sy - Math.sign(x) * 0.012, z - sz) < size) ? 0x2f2a30 : 0xfbf7ef);
 const button: Tone = (point) => fur(point, fade(CREAM, fade(0x86808a, 0x5b5662, point[2], 0.02, 0.12), Math.min(point[1] + 0.135, point[2] + 0.05), -0.012, 0.012));
 
-const RABBIT = [lobe([0, 0.03, 0.03], [0.09, 0.115, 0.1]), lobe([0, -0.085, 0.048], [0.066, 0.085, 0.078], 0.05), lobe([0, -0.135, 0.085], [0.045, 0.045, 0.05], 0.04), ...SIDES.map((side) => lobe([side * 0.066, 0.04, 0.0], [0.042, 0.082, 0.07], 0.022)), ...SIDES.map((side) => lobe([side * 0.034, -0.12, 0.018], [0.03, 0.036, 0.05], 0.025))];
+const RABBIT = [lobe([0, 0.03, 0.03], [0.09, 0.115, 0.1]), lobe([0, -0.085, 0.048], [0.066, 0.085, 0.078], 0.05), lobe([0, -0.135, 0.085], [0.045, 0.045, 0.05], 0.04), ...SIDES.map((side) => limb([side * 0.026, -0.128, 0.062], [side * 0.031, -0.15, -0.012], 0.036, 0.021, 0.035)), ...SIDES.map((side) => lobe([side * 0.066, 0.04, 0.0], [0.042, 0.082, 0.07], 0.022)), ...SIDES.map((side) => lobe([side * 0.034, -0.12, 0.018], [0.03, 0.036, 0.05], 0.025))];
 
 function rabbitBody(tone: Tone, coat: "soft" | "cut" = "soft"): Carver {
   const a = new Carver(4111, 0.06);
@@ -258,7 +258,7 @@ export const FURRY = {
     for (const side of SIDES) for (let i = 0; i < 4; i += 1) a.tube([[side * 0.02, -0.1, 0.001 + i * 0.002], [side * 0.086, -0.098, i * 0.014 - 0.02]], 0.0006, 0xffffff, 3);
     return a;
   },
-  rabbit_fore: () => paws(4115, [0.031, -0.004, 0], { wide: 0.018, long: 0.036, pad: 0.036 }, CREAM),
+  rabbit_fore: () => paws(4115, [0.031, -0.002, 0], { wide: 0.0165, long: 0.036, pad: 0.036 }, CREAM, -0.036),
   rabbit_hind: () => paws(4116, [0.07, 0.02, -0.004], { wide: 0.022, long: 0.082, pad: 0.018 }, CREAM),
   hamster: () => {
     const a = new Carver(4121, 0.03);

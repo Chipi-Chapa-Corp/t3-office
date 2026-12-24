@@ -1,4 +1,5 @@
 import type { Vec } from "../../world/sculptor.ts";
+import { CREAM } from "../../world/shopJoinery.ts";
 import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { sinceOf } from "./clockwork.ts";
 import type { Hands } from "./hands.ts";
@@ -11,6 +12,7 @@ import { drawTo } from "./stroll.ts";
 
 const NOTES = { course: "course", alarm: "scare" } as const;
 const BREEDS = ["thistle", "dot", "button"] as const;
+const LEGS = { thistle: 0x9a7a5d, dot: 0xfbf7ef, button: CREAM } as const;
 const BARS = [0xd4544a, 0x3f86b8, 0xf0c04c, 0x5aa36a] as const;
 const TRUSTS_AFTER = 3;
 const SCARED = { within: 2.4, every: 14 } as const;
@@ -19,7 +21,7 @@ export const BELL_POST: Vec = [-1.25, 0, RUN.z1 + 0.16];
 export const SEATS: readonly Vec[] = [[-3.5, 0, -9.25], [-0.2, 0, -9.25]];
 
 export const IN_THE_RUN: Record<string, Piece> = {
-  ...troupe("rabbit", BREEDS.map((breed) => ({ body: { asset: `rabbit_${breed}` }, head: { asset: `rabbit_${breed}_head` }, left_ear: { asset: `rabbit_${breed}_left` }, right_ear: { asset: `rabbit_${breed}_right` }, eyes: { asset: "rabbit_eyes" }, snout: { asset: "rabbit_snout" }, fore: { asset: "rabbit_fore" }, hind: { asset: "rabbit_hind" } }))),
+  ...troupe("rabbit", BREEDS.map((breed) => ({ body: { asset: `rabbit_${breed}` }, head: { asset: `rabbit_${breed}_head` }, left_ear: { asset: `rabbit_${breed}_left` }, right_ear: { asset: `rabbit_${breed}_right` }, eyes: { asset: "rabbit_eyes" }, snout: { asset: "rabbit_snout" }, fore: { asset: "rabbit_fore", tint: LEGS[breed] }, hind: { asset: "rabbit_hind" } }))),
   ...several(HURDLES.length, "bar", (i) => ({ asset: "bar", tint: BARS[i]! })),
 };
 
