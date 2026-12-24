@@ -3,6 +3,7 @@ import {
   type ClientMessage,
   type FurnitureKind,
   type ServerMessage,
+  shareOf,
   spareOf,
   THING_REACH,
   type ThingRequest,
@@ -28,6 +29,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "kick_thing",
   "count_thing",
   "make_thing",
+  "share_thing",
   "signal_thing",
 ]);
 const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop"]);
@@ -72,15 +74,17 @@ export class ThingDesk {
       if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
       return;
     }
-    const updated = this.#carryOut(request, avatarId);
-    if (updated) {
-      const actor = this.#office.getAvatar(avatarId);
-      if (actor) this.#leftAround.set(updated.id, { x: actor.x, y: actor.y });
-      this.#broadcast({ type: "thing_updated", thing: updated });
-      return;
+    const actor = this.#office.getAvatar(avatarId);
+    const updated = [this.#carryOut(request, avatarId) ?? []].flat();
+    for (const thing of updated) {
+      if (actor) this.#leftAround.set(thing.id, { x: actor.x, y: actor.y });
+      this.#broadcast({ type: "thing_updated", thing });
     }
-    const thing = this.things.get(request.id);
-    reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [request.id] });
+    if (updated.length > 0) return;
+    for (const id of request.type === "share_thing" ? [request.id, shareOf(request).piece] : [request.id]) {
+      const thing = this.things.get(id);
+      reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [id] });
+    }
   }
 
   lend(kind: string, avatarId: string): void {
@@ -120,7 +124,7 @@ export class ThingDesk {
     clearInterval(this.#timer);
   }
 
-  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" }>, avatarId: string): ThingState | null {
+  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" }>, avatarId: string): ThingState | readonly ThingState[] | null {
     if (request.type === "put_thing") return this.things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
     if (request.type === "use_thing") return this.things.use(request, avatarId);
@@ -133,7 +137,8 @@ export class ThingDesk {
     if (request.type === "count_thing") return this.things.count(request);
     if (request.type === "make_thing") return this.things.make(request, avatarId);
     const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
-    const taken = isBusy ? null : this.things.take(request.id, avatarId, request.isUsed);
+    if (isBusy) return null;
+    const taken = request.type === "share_thing" ? this.things.share(request, avatarId) : this.things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);
     return taken;
   }

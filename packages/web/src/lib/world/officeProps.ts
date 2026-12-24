@@ -122,14 +122,16 @@ function benchSeat(): Carver {
 function rubberDuck(): Carver {
   const a = new Carver(31, 0.5);
   const yellow = 0xffcb3d;
-  a.ball(0.42, [0, 0.06, 0.36], yellow, 3, { stretch: [1, 1.2, 0.8] });
-  a.ball(0.29, [0, -0.24, 0.86], yellow, 3);
-  a.ball(0.17, [0, 0.54, 0.56], yellow, 2, { stretch: [0.8, 1, 0.8], turn: [0.6, 0, 0] });
-  for (const s of SIDES) {
-    a.ball(0.22, [s * 0.38, 0.14, 0.42], blend(yellow, orange, 0.3), 2, { stretch: [0.35, 1.2, 0.7], turn: [-0.3, 0, 0] });
-    a.ball(0.045, [s * 0.13, -0.49, 0.94], ink, 1);
-  }
-  a.ball(0.12, [0, -0.52, 0.82], orange, 2, { stretch: [1.3, 1, 0.42] });
+  a.good("duck", () => {
+    a.ball(0.42, [0, 0.06, 0.36], yellow, 3, { stretch: [1, 1.2, 0.8] });
+    a.ball(0.29, [0, -0.24, 0.86], yellow, 3);
+    a.ball(0.17, [0, 0.54, 0.56], yellow, 2, { stretch: [0.8, 1, 0.8], turn: [0.6, 0, 0] });
+    for (const s of SIDES) {
+      a.ball(0.22, [s * 0.38, 0.14, 0.42], blend(yellow, orange, 0.3), 2, { stretch: [0.35, 1.2, 0.7], turn: [-0.3, 0, 0] });
+      a.ball(0.045, [s * 0.13, -0.49, 0.94], ink, 1);
+    }
+    a.ball(0.12, [0, -0.52, 0.82], orange, 2, { stretch: [1.3, 1, 0.42] });
+  });
   return a;
 }
 

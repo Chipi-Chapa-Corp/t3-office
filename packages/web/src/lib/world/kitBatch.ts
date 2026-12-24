@@ -4,6 +4,7 @@ import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_MATTE, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
 import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, type PackedGood, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
+import { type Bystander, bystanderAt, isLeftWhole, UNCUT } from "./stepAside.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
@@ -115,7 +116,7 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 
 const FRAGMENT_COLOR = `
 if (uIsPeekable) {
-  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15, uPeekStop, 1.0)) discard;
+  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 || vState < -0.5 ? BEYOND_PEEK : 0.15, uPeekStop, 1.0)) discard;
 }
 vec3 kitTone = vTone;
 if (!uIsPeekable) kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
@@ -294,6 +295,12 @@ interface Grown {
   fade: number;
 }
 
+interface Slim {
+  readonly id: number;
+  readonly placement: Placement;
+  readonly bystander: Bystander;
+}
+
 export interface Fixture {
   readonly root: THREE.Object3D;
   dispose(): void;
@@ -307,6 +314,7 @@ export class KitBatch implements Fixture {
   readonly #casterIds: (number | null)[];
   readonly #detailed: Detailed[] = [];
   readonly #grown: Grown[] = [];
+  readonly #slim: Slim[] = [];
   readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
@@ -322,7 +330,10 @@ export class KitBatch implements Fixture {
       const spot = composeMatrix(p);
       const id = mesh.addInstance(geometry);
       mesh.setMatrixAt(id, spot);
-      mesh.setColorAt(id, p.tint === undefined ? WHITE : tint.set(p.tint));
+      const { r, g, b } = p.tint === undefined ? WHITE : tint.set(p.tint);
+      mesh.setColorAt(id, livery.set(r, g, b, isLeftWhole(p.asset) ? 1 + UNCUT : 1));
+      const bystander = bystanderAt(p.asset, kit.ranges[geometry]!.boundingBox, spot);
+      if (bystander) this.#slim.push({ id, placement: p, bystander });
       if (levels.length > 1) this.#detailed.push({ id, foot: p, levels });
       if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), fade: 0 });
       if (!caster || p.isShadowless) return null;
@@ -354,7 +365,7 @@ export class KitBatch implements Fixture {
     if (this.#caster && caster !== null && caster !== undefined) this.#caster.setVisibleAt(caster, isVisible);
   }
 
-  clearSight(eye: THREE.Vector3, focus: THREE.Vector3): void {
+  clearSight(eye: THREE.Vector3, focus: THREE.Vector3, dt: number): void {
     const isCloseUp = eye.distanceTo(focus) < CLOSE_UP;
     for (const tree of this.#grown) {
       const fade = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * FADE.steps) + Math.round(trunkCoverOf(tree.crown, eye, focus) * FADE.steps) * FADE.base;
@@ -363,6 +374,9 @@ export class KitBatch implements Fixture {
       this.#mesh.getColorAt(tree.id, livery);
       livery.w = 1 + fade;
       this.#mesh.setColorAt(tree.id, livery);
+    }
+    for (const { id, placement, bystander } of this.#slim) {
+      if (bystander.react(eye, focus, !isCloseUp, dt)) this.#mesh.setMatrixAt(id, composeMatrix(placement).scale(scaling.setScalar(bystander.size)));
     }
   }
 
