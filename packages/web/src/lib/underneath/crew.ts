@@ -11,8 +11,9 @@ const CANDLES = 14;
 const CANDLE_STRENGTH = 1.5;
 const CANDLE_SEEN_WITHIN = 11;
 const CANDLE: Vec = [0.42, -0.65, 1.02];
-const POOLED = ["machine", "carriage", "page"] as const;
+const POOLED = { machine: "machine", carriage: "carriage", page: "page", top: `top_${TASKS[0]}` } as const;
 const GLINTS_WITHIN = 26;
+const LEANS_IN = { from: 2.3, over: 0.9, deep: 0.06 } as const;
 const STROKES_A_LINE = 8;
 const LINES_A_PAGE = 10;
 const NODS = 0.028;
@@ -43,15 +44,16 @@ const cube = (size: number): Vec => [size, size, size];
 const distance = (from: Vec, to: Vec): number => Math.hypot(to[0] - from[0], to[2] - from[2]);
 export const habitOf = (i: number): number => (i * 3 + Math.floor(i / 7)) % HABITS.length;
 export const sizeOf = (i: number): number => 1 + (((i * 5) % 7) - 3) * 0.009;
-const taskOf = (i: number): string => `desk_${TASKS[(i * 5 + Math.floor(i / 4)) % TASKS.length]!}`;
+const topOf = (i: number): string => `top_${TASKS[(i * 5 + Math.floor(i / 4)) % TASKS.length]!}`;
 
 export const crewOf = (seats: readonly Seat[]): Readonly<Record<string, Piece>> => ({
   ...Object.fromEntries(seats.flatMap(({ at, hasDesk }, i): [string, Piece][] => [
     [`sitter_${i}`, { asset: `sitter_${habitOf(i)}`, at, turn: TOWARDS_THE_FRONT }],
     ...(hasDesk ? [[`desk_${i}`, { asset: "desk", at, turn: TOWARDS_THE_FRONT }] as [string, Piece]] : []),
   ])),
-  ...Object.fromEntries(upTo(MACHINES).flatMap((k): [string, Piece][] => POOLED.map((asset) => [`${asset}_${k}`, { asset, at: HIDDEN }]))),
+  ...Object.fromEntries(upTo(MACHINES).flatMap((k): [string, Piece][] => Object.entries(POOLED).map(([name, asset]) => [`${name}_${k}`, { asset, at: HIDDEN }]))),
   ...Object.fromEntries(upTo(GLINTS).map((k) => [`eyes_${k}`, { asset: "eyes", at: HIDDEN }])),
+  chin: { asset: "chin", at: HIDDEN },
 });
 
 export const CANDLELIGHT: readonly RoomLight[] = Array.from({ length: CANDLES }, () => ({ at: HIDDEN, reach: 2.8, color: 0xffa95c, strength: 0 }));
@@ -67,6 +69,13 @@ export function burn(live: LiveElsewhere, first: number, you: Companion | undefi
 }
 
 export function glint(live: LiveElsewhere, you: Companion | undefined, watchers: readonly Watcher[]): void {
+  const closest = you && watchers.reduce<Watcher | null>((least, watcher) => (least && distance(least.at, you.at) <= distance(watcher.at, you.at) ? least : watcher), null);
+  const lit = you && closest && closest.stares < 0.2 ? Math.min(1, (LEANS_IN.from - distance(closest.at, you.at)) / LEANS_IN.over) : 0;
+  live.show("chin", lit > 0);
+  if (closest && lit > 0) {
+    const [x, y, z] = closest.hood;
+    live.move("chin", { asset: "chin", at: stood(closest.at, closest.turn, [x, y + (1 - lit) * LEANS_IN.deep, z], closest.size), turn: closest.turn });
+  }
   const staring = you ? watchers.filter(({ at, stares }) => stares > 0.8 && distance(at, you.at) < GLINTS_WITHIN).toSorted((a, b) => distance(a.at, you.at) - distance(b.at, you.at)) : [];
   for (const k of upTo(GLINTS)) {
     const watcher = staring[k];
@@ -103,7 +112,7 @@ export class Crew {
       const { turn, bow, isTyping, stares } = postureOf(at, i);
       if (isTyping) this.#typed[i] = stroke;
       const isFine = you !== undefined && distance(at, you.at) < SEEN_FINE_WITHIN;
-      if (hasDesk && isFine !== this.#isFine[i]) this.#live.move(`desk_${i}`, { asset: isFine ? taskOf(i) : "desk", at, turn: TOWARDS_THE_FRONT });
+      if (hasDesk && isFine !== this.#isFine[i]) this.#live.move(`desk_${i}`, { asset: isFine ? "desk_fine" : "desk", at, turn: TOWARDS_THE_FRONT });
       this.#isFine[i] = isFine;
       const [habit, size] = [habitOf(i), sizeOf(i)];
       this.#live.move(`sitter_${i}`, { asset: `sitter_${habit}${isFine ? "_fine" : ""}`, at, turn, pitch: bow + (isTyping ? NODS * ((stroke + i) % 2) : 0), scale: cube(size) });
@@ -117,13 +126,14 @@ export class Crew {
     const near = you ? upTo(this.#seats.length).filter((i) => this.#isFine[i] && this.#seats[i]!.hasDesk).toSorted((a, b) => distance(this.#seats[a]!.at, you.at) - distance(this.#seats[b]!.at, you.at)) : [];
     for (const k of upTo(MACHINES)) {
       const seat = near[k];
-      for (const asset of POOLED) this.#live.show(`${asset}_${k}`, seat !== undefined);
+      for (const name of Object.keys(POOLED)) this.#live.show(`${name}_${k}`, seat !== undefined);
       if (seat === undefined) continue;
       const { at } = this.#seats[seat]!;
       const typed = this.#typed[seat]!;
       const [x, y, z] = [((typed % STROKES_A_LINE) / STROKES_A_LINE - 0.4) * CARRIAGE_RUNS, CARRIAGE[1], CARRIAGE[2]];
       const line = (Math.floor(typed / STROKES_A_LINE) + seat * 3) % LINES_A_PAGE;
       this.#live.move(`machine_${k}`, { asset: "machine", at, turn: TOWARDS_THE_FRONT });
+      this.#live.move(`top_${k}`, { asset: topOf(seat), at, turn: TOWARDS_THE_FRONT });
       this.#live.move(`carriage_${k}`, { asset: "carriage", at: stood(at, TOWARDS_THE_FRONT, [x, y, z]), turn: TOWARDS_THE_FRONT });
       this.#live.move(`page_${k}`, { asset: "page", at: stood(at, TOWARDS_THE_FRONT, [x, y - PAGE_BEHIND, z + (line - LINES_A_PAGE) * PAGE_RISES]) });
     }

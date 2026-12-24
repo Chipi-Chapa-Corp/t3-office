@@ -27,16 +27,16 @@ const BLINK = { who: 8, from: 0.74, to: 0.88 } as const;
 const DARK_FOR = 0.8;
 const EIGHT_NOTES = 16;
 const CEILING_LIGHT = 0xe9e6c0;
-const LAMP_STRENGTH = 10;
+const LAMP_STRENGTH = { aisle: 10, rows: 6.5 } as const;
 
 const OFFICE_AIR: Air = { dark: 1, moon: 0.4, colour: 0.72, fog: { color: 0x0b0e0c, from: 7, to: 32 }, ambient: { color: 0x6c7568, strength: 0.2 }, edge: { color: 0x9fc4a8, strength: 0.25 } };
 const OUT: Air = { ...OFFICE_AIR, fog: { color: 0, from: 0, to: 0.5 }, ambient: { color: 0, strength: 0 }, edge: { color: 0, strength: 0 } };
 
-const LIT_LAMPS = CEILING_LAMPS.filter(([across], i) => across === 0 || i < 3);
+const LAMPS_GIVE = CEILING_LAMPS.map(([across], i) => (across === 0 || i < 3 ? LAMP_STRENGTH.aisle : LAMP_STRENGTH.rows));
 const LIGHTS: readonly RoomLight[] = [
   { at: [0, 2.2, CONSOLE.out + 1.5], reach: 6, color: 0xffdfa0, strength: 6 },
   { at: [-ROOM.halfWidth - 1, 1.9, LIFT.out], reach: 7, color: 0xfff0c4, strength: 0 },
-  ...LIT_LAMPS.map(([across, up, out]) => ({ at: [across, up - 0.9, out] as const, reach: 9, color: CEILING_LIGHT, strength: LAMP_STRENGTH })),
+  ...CEILING_LAMPS.map(([across, up, out], i) => ({ at: [across, up - 0.9, out] as const, reach: 9, color: CEILING_LIGHT, strength: LAMPS_GIVE[i]! })),
   ...CANDLELIGHT,
 ];
 const LIFT_LIGHT = 1;
@@ -210,7 +210,7 @@ export default {
         for (const [name, side] of [["leaf_near", 1], ["leaf_far", -1]] as const) live.move(name, { asset: "lift_leaf", at: [-ROOM.halfWidth - 0.12, 0, LIFT.out + side * LIFT.halfWidth * (0.5 + 0.96 * openness)] });
         live.bar("lift", openness < 0.8);
         live.shine(LIFT_LIGHT, 9 * openness);
-        for (const i of LIT_LAMPS.keys()) live.shine(LIFT_LIGHT + 1 + i, LAMP_STRENGTH * (isLiftHere ? 0.25 : order === "ignore" ? 1 - 0.7 * share : 1));
+        for (const [i, given] of LAMPS_GIVE.entries()) live.shine(LIFT_LIGHT + 1 + i, given * (isLiftHere ? 0.25 : order === "ignore" ? 1 - 0.7 * share : 1));
         if (you && isInTheLift(you.at) && !hasGone) {
           hasGone = true;
           if (!isOver) finish();
