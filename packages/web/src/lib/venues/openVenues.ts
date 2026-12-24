@@ -5,7 +5,7 @@ import type { Shop } from "../world/shopPlan.ts";
 import type { LivingVenue, VenueFrame } from "./livingVenue.ts";
 import type { Venues } from "./venues.ts";
 
-export class OpenVenues implements Omit<Venues, "root" | "dispose"> {
+export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" | "isLocked"> {
   readonly #all: readonly Venues[];
 
   constructor(all: readonly Venues[]) {
@@ -28,8 +28,8 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose"> {
     return this.#first((venues) => venues.seatOf(id));
   }
 
-  deedNear(x: number, z: number): ReturnType<Venues["deedNear"]> {
-    return this.#first((venues) => venues.deedNear(x, z));
+  deedNear(...near: Parameters<Venues["deedNear"]>): ReturnType<Venues["deedNear"]> {
+    return this.#first((venues) => venues.deedNear(...near));
   }
 
   hintInSeat(id: string): ReturnType<Venues["hintInSeat"]> {

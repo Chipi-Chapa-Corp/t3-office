@@ -1,8 +1,12 @@
 import { getOfficeExteriorBounds, getSkateparkBounds, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 import type { PickupRoad } from "../vehicleRide.ts";
+import { ANY_PITCH, floorCellar, isBelowStreet, isInCellar, leastPitchOnSteps } from "./cellar/cellarPlan.ts";
 import { type CityFrame, type CityPlan, GROUND_Y, planCity, type Survey, surveyCity } from "./cityPlan.ts";
+import { Floors } from "./floors.ts";
+import { BLOCK_Y } from "./levels.ts";
 import { toQuad } from "./officePlan.ts";
-import { type GroundPainter, inQuad, type Quad, UNPAINTED } from "./plan.ts";
+import { type GroundPainter, inQuad, type Quad, type Room, UNPAINTED } from "./plan.ts";
+import type { Shop } from "./shopPlan.ts";
 import { ShopRooms } from "./shopRooms.ts";
 
 export interface Footprint {
@@ -27,6 +31,7 @@ export function frameCity(layout: OfficeLayout, { width, depth, centerX, centerZ
 
 export class Place<Rooms extends ShopRooms = ShopRooms> {
   readonly skatepark: Quad;
+  readonly floors: Floors;
   protected readonly survey: ReturnType<typeof surveyCity>;
   readonly #groundAt: Survey;
 
@@ -38,6 +43,7 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
     this.skatepark = frame.skatepark;
     this.survey = surveyCity(frame);
     this.#groundAt = this.survey(plan);
+    this.floors = new Floors([floorCellar(plan.cellar)], (x, z) => this.sampleGroundY(x, z));
   }
 
   get pickupRoad(): PickupRoad {
@@ -47,6 +53,30 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
     return this.shops.roomAt(x, z)?.y ?? this.#groundAt(x, z);
+  }
+
+  isTiledAt(x: number, z: number, y = BLOCK_Y): boolean {
+    return isBelowStreet(this.plan.cellar, x, z, y) || this.shopAt(x, z, y)?.decor.floor === "tiles";
+  }
+
+  protected shopAt(x: number, z: number, y: number): Shop | null {
+    return this.shops.roomAt(x, z, y);
+  }
+
+  isInWell(x: number, z: number, y: number): boolean {
+    return isBelowStreet(this.plan.cellar, x, z, y) && !isInCellar(this.plan.cellar, x, z, y);
+  }
+
+  leastPitchAt(eye: { readonly x: number; readonly y: number; readonly z: number }, yaw: number): number {
+    return this.isInWell(eye.x, eye.z, eye.y) ? leastPitchOnSteps(this.plan.cellar, eye, yaw) : ANY_PITCH;
+  }
+
+  shelterAt(x: number, z: number, y: number): Room | null {
+    return this.isInWell(x, z, y) ? this.plan.cellar : this.roomAt(x, z, y);
+  }
+
+  roomAt(x: number, z: number, y = BLOCK_Y): Room | null {
+    return isInCellar(this.plan.cellar, x, z, y) ? this.plan.cellar : this.shopAt(x, z, y);
   }
 }
 

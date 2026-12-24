@@ -59,7 +59,7 @@ export function drawQuarter(name: QuarterName, layout: OfficeLayout, footprint: 
   return {
     plan: { ...plan, placements: common },
     fittings,
-    solids: collideGrounds([groundOf(name, drawLines(frame))], common, plan.buildings, { list, fittings, posts }, collideProps(own, solids)),
+    solids: collideGrounds([groundOf(name, drawLines(frame))], common, plan.buildings, { list, fittings, posts }, collideProps(own, solids), null),
     ground: ground.pack(),
     walls: raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT),
     own: { kit, placements: own },

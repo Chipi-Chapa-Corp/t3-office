@@ -1,4 +1,5 @@
 import { QUARTER_GROUNDS, type QuarterName } from "@t3-office/protocol";
+import type { Cellar } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
 import { layGardenQuarter } from "./gardenQuarter.ts";
@@ -60,6 +61,7 @@ export interface CityPlan extends QuarterPlan {
   readonly pickupRoad: PickupRoad;
   readonly walkable: Quad;
   readonly quarters: readonly { readonly name: QuarterName; readonly ground: Quad }[];
+  readonly cellar: Cellar;
 }
 
 export function groundOf(name: QuarterName, { wi, so }: Pick<TownLines, "wi" | "so">): Quad {
@@ -154,6 +156,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     pickupRoad,
     walkable,
     quarters: frame.quarters.map((name) => ({ name, ground: groundOf(name, lines) })),
+    cellar: town.cellar!,
   };
 }
 

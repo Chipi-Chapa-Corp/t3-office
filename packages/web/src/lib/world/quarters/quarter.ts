@@ -25,7 +25,7 @@ function* settle(name: QuarterName, blueprint: QuarterBlueprint, survey: Quarter
   const { plan, solids, fittings } = blueprint;
   const shops = new Shops(plan.buildings, fittings, `${name}-`);
   yield;
-  const ward = new Ward({ ...plan, solids, pond: null }, shops);
+  const ward = new Ward({ ...plan, solids, pond: null, indoors: [] }, shops);
   yield;
   return { blueprint, ward, groundAt: survey(plan) };
 }

@@ -20,6 +20,7 @@ async function fetchVenue(name: string): Promise<VenuePack & Pick<OpenVenue, "ve
 }
 
 export class VenuePackage {
+  readonly users = new Set<object>();
   #delivered: Awaited<ReturnType<typeof fetchVenue>> | null = null;
   #opened: OpenVenue | null = null;
   #failedAt = Infinity;

@@ -5,14 +5,21 @@ import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
+import { CellarDoor } from "./cellar/cellarDoor.ts";
+import { furnishCellar } from "./cellar/cellarFittings.ts";
+import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
+import { SAME_STOREY } from "./floors.ts";
 import type { Garden } from "./gardener.ts";
+import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
-import { inQuad } from "./plan.ts";
+import { boundsOf, inQuad, type Quad } from "./plan.ts";
 import { orderQuarter } from "./quarters/orderQuarter.ts";
 import { Quarter } from "./quarters/quarter.ts";
 import { collideProps } from "./solids.ts";
+import type { Shop } from "./shopPlan.ts";
+import { lampsIn, type RoomLamp } from "./shopRooms.ts";
 import type { Carrier, TownSeat } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import type { PackedSurface } from "./surfaceBuilder.ts";
@@ -38,6 +45,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly flow: Traffic;
   readonly carriers: readonly Carrier[];
   readonly balloon: Balloon;
+  readonly cellarDoor: CellarDoor;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
   readonly town: Ward;
@@ -52,13 +60,14 @@ export class Neighbourhood extends Place<Shops> {
     this.flow = new Traffic(city, traffic, rehearse);
     this.office = new OfficePlan(layout);
     this.garden = garden;
-    this.town = new Ward({ buildings: city.buildings, placements: [...city.placements, ...garden.placements], things: [...city.things, ...garden.things], solids, pond: garden.pond }, this.shops);
+    this.town = new Ward({ buildings: city.buildings, placements: [...city.placements, ...garden.placements], things: [...city.things, ...garden.things], solids, pond: garden.pond, indoors: furnishCellar(city.cellar) }, this.shops);
     this.#open = new Wards([this.town]);
     this.quarters = city.quarters.map(({ name, ground: quad }) => new Quarter(name, quad, { draw: () => drawQuarter(name, layout, footprint), survey: this.survey }));
     this.balloon = new Balloon(garden.mooring);
     this.carriers = [this.flow.trams, this.balloon];
     this.life = new ParkLife(garden);
     this.fireflies = new Fireflies(city.garden, garden.shaggy, GROUND_Y);
+    this.cellarDoor = new CellarDoor(city.cellar);
     this.footprint = footprint;
   }
 
@@ -104,13 +113,33 @@ export class Neighbourhood extends Place<Shops> {
     return this.#open.shops.venues.seatOf(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
   }
 
-  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
+  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean, y = BLOCK_Y): TownSeat | null {
     if (this.office.isIndoor(x, z)) return null;
+    const room = this.roomAt(x, z, y);
     for (const carrier of this.carriers) {
       const seat = carrier.seatNear([x, z], isTaken);
       if (seat) return seat;
     }
-    return this.#open.seatNear(x, z, angle, isTaken);
+    const isFree = (seat: TownSeat) => !isTaken(seat.id) && Math.abs(seat.floor - y) < SAME_STOREY && this.roomAt(seat.x, seat.z, seat.floor) === room;
+    for (const seats of this.#open.seatsFrom(x, z, y)) {
+      const seat = seats.nearest(x, z, angle, isFree);
+      if (seat) return seat;
+    }
+    return null;
+  }
+
+  protected override shopAt(x: number, z: number, y: number): Shop | null {
+    return this.#open.shops.roomAt(x, z, y);
+  }
+
+  coverAt(x: number, z: number, y: number): Quad | null {
+    const { cellar } = this.plan;
+    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.#open.shops.coverAt(x, z, y);
+  }
+
+  lampsNear(x: number, z: number, y: number): readonly RoomLamp[] {
+    const { cellar } = this.plan;
+    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.#open.shops.lampsNear(x, z, y);
   }
 
   trafficNear(x: number, z: number): readonly Collider[] {

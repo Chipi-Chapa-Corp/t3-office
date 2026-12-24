@@ -31,7 +31,7 @@ export const paperPlane: ThingSpec = {
 
 export const carvePaperPlane = () => ({
   paper_plane: () => {
-    const a = new Carver(1041, 0.04);
+    const a = new Carver(1041, 0);
     const nose: Vec = [0, -NOSE, KEEL];
     for (const side of [-1, 1]) {
       const root: Vec = [side * 0.004, -TAIL, KEEL];

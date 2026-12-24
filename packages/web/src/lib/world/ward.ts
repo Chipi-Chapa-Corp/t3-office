@@ -22,6 +22,7 @@ export interface Outdoors {
   readonly things: readonly ThingHome[];
   readonly solids: OutdoorSolids;
   readonly pond: Disc | null;
+  readonly indoors: readonly Placement[];
 }
 
 function near(field: ColliderField, x: number, z: number, reach: number): { readonly solid: Collider; readonly distance: number }[] {
@@ -46,7 +47,7 @@ export class Ward {
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
 
-  constructor({ buildings, placements, things, solids, pond }: Outdoors, readonly shops: Shops) {
+  constructor({ buildings, placements, things, solids, pond, indoors }: Outdoors, readonly shops: Shops) {
     const [blocking, shrubs, stones] = [solids.blocking, solids.shrubs, solids.stones].map(openColliders) as [Collider[], Collider[], Collider[]];
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];
@@ -57,7 +58,7 @@ export class Ward {
     this.outdoorThings = [...things, ...stockOn(placements, shops.place)];
     this.things = [...this.outdoorThings, ...shops.wares];
     this.goals = goalsOn(placements, pond);
-    this.seats = new TownSeats([...placements, ...shops.fittings.flat().map(({ placement }) => placement)], SEAT_POSES, TOWN_SEAT + shops.place);
+    this.seats = new TownSeats([...placements, ...shops.fittings.flat().map(({ placement }) => placement), ...indoors], SEAT_POSES, TOWN_SEAT + shops.place);
     this.sways = new Sways(placements);
     this.nets = new Nets(placements);
     this.canopies = canopiesOf(placements);

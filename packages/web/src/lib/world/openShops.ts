@@ -17,17 +17,17 @@ export class OpenShops {
     this.venues = new OpenVenues(all.map(({ venues }) => venues));
   }
 
-  roomAt(x: number, z: number): Shop | null {
+  roomAt(x: number, z: number, y: number): Shop | null {
     for (const shops of this.all) {
-      const room = shops.roomAt(x, z);
+      const room = shops.roomAt(x, z, y);
       if (room) return room;
     }
     return null;
   }
 
-  coverAt(x: number, z: number): Quad | null {
+  coverAt(x: number, z: number, y: number): Quad | null {
     for (const shops of this.all) {
-      const cover = shops.coverAt(x, z);
+      const cover = shops.coverAt(x, z, y);
       if (cover) return cover;
     }
     return null;
@@ -37,15 +37,15 @@ export class OpenShops {
     return this.all.find(({ list }) => list.includes(shop))!.postIn(shop);
   }
 
-  lampsNear(x: number, z: number): RoomLamp[] {
-    return this.all.flatMap((shops) => shops.lampsNear(x, z));
+  lampsNear(x: number, z: number, y: number): RoomLamp[] {
+    return this.all.flatMap((shops) => shops.lampsNear(x, z, y));
   }
 
-  runCinemas(clock: number, listener: Spot, sounds: OfficeSoundEngine): void {
+  runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {
     for (const shops of this.all) shops.runCinemas(clock, listener, sounds);
   }
 
-  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Spot, dt: number, sounds: OfficeSoundEngine): void {
+  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): void {
     store.advance(dt);
     for (const shops of this.all) shops.runMachines(store, playerAt, visitor, dt, sounds);
   }
@@ -56,6 +56,10 @@ export class OpenShops {
 
   showDetailsNear(spot: Spot): void {
     for (const shops of this.all) shops.showDetailsNear(spot);
+  }
+
+  stepBlinds(dt: number): void {
+    for (const shops of this.all) shops.stepBlinds(dt);
   }
 
   stepDoors(actors: readonly DoorActorProximity[], dt: number): Spot[] {

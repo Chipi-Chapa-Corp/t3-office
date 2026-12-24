@@ -8,6 +8,7 @@ import {
   getOfficeExteriorBounds,
   getSkateparkBounds,
   isPointWalkable,
+  raiseCollider,
   reanchorPointForLayoutShift,
   type OfficeLayout,
   type PlacedFurniture,
@@ -141,6 +142,18 @@ describe("office collisions", () => {
     expect(atPatioGateCenter.x).toBe(980);
     expect(atPatioGateCenter.y).toBe(465);
     expect(isPointWalkable(980, 465, layout, 8)).toBe(true);
+  });
+
+  it("lets a table stop and carry only those who are on its own storey", () => {
+    const [cellar, street, above] = [-2.8, 0, 3];
+    const table = createCollider(0, 0, 20, 20, 0.8);
+    const upstairs = raiseCollider(table, above);
+    const isStopped = (rise: number, by: typeof table) => resolveCircleCollisions(25, 0, 9, [by], rise).x > 25;
+    expect([cellar, street, above].map((rise) => isStopped(rise, table))).toEqual([false, true, false]);
+    expect([cellar, street, above].map((rise) => isStopped(rise, upstairs))).toEqual([false, false, true]);
+    expect(sampleColliderSupportY(0, 0, 9, [table, upstairs], above + 0.8, above)).toBeCloseTo(above + 0.8);
+    expect(sampleColliderSupportY(0, 0, 9, [table, upstairs], above, above)).toBe(above);
+    expect(sampleColliderSupportY(0, 0, 9, [table, upstairs], 0.8)).toBeCloseTo(0.8);
   });
 
   it("lets avatars walk straight out through the open west park door and south entrance while blocking solid exterior walls", () => {

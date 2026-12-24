@@ -6,7 +6,7 @@ import type { Canopy } from "../weather/rainfall.ts";
 import { OpenShops } from "./openShops.ts";
 import type { Building } from "./plan.ts";
 import type { Vec } from "./sculptor.ts";
-import type { TownSeat } from "./seats.ts";
+import type { TownSeat, TownSeats } from "./seats.ts";
 import { STILL, type Sway } from "./sways.ts";
 import type { Ward } from "./ward.ts";
 
@@ -39,14 +39,10 @@ export class Wards {
     return Math.max(...this.all.map((ward) => ward.footingAt(x, z)));
   }
 
-  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
-    const room = this.shops.roomAt(x, z);
-    const venue = room && this.shops.venues.livingIn(room);
-    for (const { seats } of venue ? [venue] : this.all) {
-      const seat = seats.nearest(x, z, angle, ({ id, x: seatX, z: seatZ }) => !isTaken(id) && this.shops.roomAt(seatX, seatZ) === room);
-      if (seat) return seat;
-    }
-    return null;
+  seatsFrom(x: number, z: number, y: number): readonly TownSeats[] {
+    const shop = this.shops.roomAt(x, z, y);
+    const venue = shop && this.shops.venues.livingIn(shop);
+    return (venue ? [venue] : this.all).map(({ seats }) => seats);
   }
 
   carry(seat: TownSeat): Sway {

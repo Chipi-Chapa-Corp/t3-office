@@ -7,7 +7,7 @@ const DT = 1 / 60;
 
 function popUnder(ground: (x: number, z: number) => number, seconds: number) {
   const table = createCollider(0, 1 / WORLD_SCALE, 3 / WORLD_SCALE, 0.4 / WORLD_SCALE, 0.8);
-  const world = { colliders: [table], groundAt: ground };
+  const world = { colliders: [table], rise: 0, groundAt: ground };
   const confetti = new Confetti();
   confetti.pop({ seed: 5, mouth: new THREE.Vector3(0, 1.6, 0), ahead: new THREE.Vector3(0, 0.8, 0.6), world }, 0);
   let highest = 0;

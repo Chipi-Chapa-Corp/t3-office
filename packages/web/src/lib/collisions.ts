@@ -1,5 +1,6 @@
 import {
   clampToWalkableOffice,
+  BODY_SLAB,
   distanceToCollider,
   getEastGate,
   type Collider,
@@ -111,9 +112,10 @@ export function sampleColliderSupportY(
   radius: number,
   colliders: readonly Collider[],
   currentElevY: number,
+  floorY = 0,
 ): number {
   const footPad = radius * 0.55;
-  let best = 0;
+  let best = floorY;
   for (const collider of colliders) {
     if (collider.top <= best || collider.top > currentElevY + 0.24) continue;
     if (Math.abs(x - collider.x) > collider.reachX + footPad || Math.abs(y - collider.y) > collider.reachY + footPad) continue;
@@ -137,7 +139,7 @@ export function resolveCircleCollisions(
       const dx = px - collider.x;
       const dy = py - collider.y;
       if (Math.abs(dx) >= collider.reachX + radius || Math.abs(dy) >= collider.reachY + radius) continue;
-      if (currentElevY >= collider.top - STEP_UP_HEIGHT) continue;
+      if (currentElevY >= collider.top - STEP_UP_HEIGHT || currentElevY + BODY_SLAB.to <= collider.bottom) continue;
       const { cos, sin, halfW, halfH } = collider;
       const localX = dx * cos - dy * sin;
       const localY = dx * sin + dy * cos;
