@@ -206,7 +206,7 @@ export function findZones(plan: OfficePlan, furniture: readonly PlacedFurniture[
 
 export function paveOffice(plan: OfficePlan, zones: readonly ThemedZone[], surfaces: GroundPainter): void {
   const { hall } = plan;
-  surfaces.rect(hall, 0.004, "tile", 0xe8e4dc);
+  surfaces.rect(hall, 0.004, "tile", 0xe0dcd3);
   for (const room of plan.rooms) {
     const { quad, isNorth } = room;
     surfaces.rect(quad, 0.005, "oak", room.isJanitor ? 0xc9ab84 : THEME.oak);
@@ -309,13 +309,13 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
   }
   const lamps = Math.max(2, Math.round((hall.x1 - hall.x0) / 6));
   for (let i = 0; i < lamps; i += 1) {
-    glows.push({ x: hall.x0 + ((i + 0.5) / lamps) * (hall.x1 - hall.x0), z: middle, radius: 6, color: 0xffcb8c, strength: 0.5, clip: hall });
+    glows.push({ x: hall.x0 + ((i + 0.5) / lamps) * (hall.x1 - hall.x0), z: middle, radius: 6, color: 0xffcb8c, strength: 0.34, clip: hall });
   }
   for (const { theme, quad } of zones) {
     const x = (quad.x0 + quad.x1) / 2;
     const z = (quad.z0 + quad.z1) / 2;
     const color = theme === "arcade" ? 0x8b7bff : theme === "music" ? 0xff7da6 : 0xffb560;
-    glows.push({ x, z, radius: Math.max(quad.x1 - quad.x0, quad.z1 - quad.z0) * 0.8, color, strength: 0.6 });
+    glows.push({ x, z, radius: Math.max(quad.x1 - quad.x0, quad.z1 - quad.z0) * 0.8, color, strength: 0.34 });
   }
   return { placements, glows };
 }

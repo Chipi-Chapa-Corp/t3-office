@@ -71,8 +71,7 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   const site: Quad = { x0: patio.x0 - 0.2, x1: patio.x1 + 7.6, z0: patio.z0 - 2.4, z1: patio.z1 + 2.4 };
   surfaces.rect(site, GROUND_Y + 0.02, "soil", THEME.soil);
   surfaces.rect({ x0: hall.x1, x1: patio.x1 + 0.1, z0: patio.z0 - 0.1, z1: patio.z1 + 0.1 }, -0.01, "deck", THEME.oak, 0.34);
-  const onDeck = { y: -0.01 };
-  put("blueprint_table", patio.x0 + 1, patio.z0 + 0.8, 0.3, 0.95, onDeck);
+  put("blueprint_table", patio.x1 + 5.2, patio.z1 - 0.4, 0.3 - Math.PI / 2, 0.95);
   for (let z = patio.z0 + 0.3; z < patio.z1; z += 2.1) put("site_frame", patio.x1 + 2.2, z + 0.8, Math.PI / 2, [0.66, 1, 1]);
   put("site_frame", patio.x0 + 2.2, patio.z0 - 1.3, 0, 1);
   put("site_frame", patio.x0 + 5.4, patio.z0 - 1.3, 0, 1);
