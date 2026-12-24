@@ -36,6 +36,20 @@ it("links every program only after the last one compiled", async () => {
   expect(slow.link).toHaveBeenCalledOnce();
 });
 
+it("counts the shaders asked for later before it calls the work done", async () => {
+  vi.resetModules();
+  const fresh = await import("./shaderPrograms.ts");
+  let isFirstCompiled = false;
+  const programs = [program(() => isFirstCompiled)];
+  const { renderer } = rendererWith(programs);
+  const first = fresh.whenProgramsReady(renderer);
+  programs.push(program(() => false), program(() => false), program(() => false));
+  void fresh.whenProgramsReady(renderer);
+  isFirstCompiled = true;
+  await first;
+  expect(fresh.getShaderProgress()).toBe(0.25);
+});
+
 it("answers at once when every program was used before", async () => {
   const { renderer } = rendererWith([program()]);
   await whenProgramsReady(renderer);
