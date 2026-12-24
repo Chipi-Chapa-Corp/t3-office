@@ -41,6 +41,7 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   pizza_table: faceToFace(0.54, 0.473),
   tea_table: [-0.35, 0.35].map((side) => pose([side, 0.13, 0.52], Math.PI, AT_LOW_TABLE)),
   ramen_bar: row([-0.48, 0, 0.48], 0.69, 0.34, Math.PI),
+  guitar_corner: row([0.4], 0.69, 0.3),
   sofa_set: row([-0.3, 0.3], 0.48, 0.02),
   armchair: row([0], 0.51, 0.06),
   barber_chair: row([0], 0.59, 0),

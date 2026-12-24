@@ -1,6 +1,7 @@
 import type { Carver } from "./carver.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { FLORA_RECIPES } from "./flora.ts";
+import { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
 import { joinKits, type PackedGeometry, type PackedKit, packModel, SHADOW_SUFFIX } from "./kitFormat.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
 import { PARK_PROPS } from "./parkProps.ts";
@@ -26,7 +27,7 @@ export const WORKSHOPS = {
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],
-  shops: () => carve({ ...SHOP_PROPS, ...SHOP_DOOR_PROPS }),
+  shops: () => carve({ ...SHOP_PROPS, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS }),
   fleet: carveFleet,
 } as const;
 
