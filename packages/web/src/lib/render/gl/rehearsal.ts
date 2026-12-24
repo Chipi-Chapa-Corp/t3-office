@@ -9,6 +9,7 @@ const lengthOf = ({ vertexShader, fragmentShader }: RawShader): number => vertex
 
 export async function rehearse(shaders: readonly RawShader[], powerPreference: WebGLPowerPreference): Promise<void> {
   const gl = openContext(document.createElement("canvas"), powerPreference);
+  if (!gl) return;
   const state = new GlState(gl);
   for (const shader of shaders.toSorted((left, right) => lengthOf(left) - lengthOf(right))) {
     const program = new SceneProgram(state, shader, false);

@@ -272,6 +272,7 @@ export class SceneRenderer {
     this.domElement = document.createElement("canvas");
     this.domElement.style.display = "block";
     const gl = openContext(this.domElement, options.powerPreference);
+    if (!gl) throw new Error("WebGL 2 is not available");
     this.domElement.addEventListener("webglcontextlost", () => (this.#isLost = true));
     this.#gl = gl;
     this.#loss = gl.getExtension("WEBGL_lose_context")!;

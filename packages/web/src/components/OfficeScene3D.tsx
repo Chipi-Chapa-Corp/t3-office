@@ -3573,7 +3573,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       for (;;) {
         const drawable = [...worldSwatches, ...renderGraph.firstToCompile()].find(isWaiting);
         if (!drawable || unmounted) break;
-        await fullGate.request([drawable]);
+        const compiling = fullGate.request([drawable]);
+        if (!compiling) continue;
+        await compiling;
         await new Promise(requestAnimationFrame);
         atmosphere.drawUnseen(drawable, "full");
       }
