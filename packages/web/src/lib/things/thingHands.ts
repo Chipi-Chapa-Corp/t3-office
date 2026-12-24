@@ -10,6 +10,7 @@ import { GROWING, kindOf, specOf } from "./catalog.ts";
 import { Catching } from "./catching.ts";
 import { Counting } from "./counting.ts";
 import type { Toss } from "./crash.ts";
+import { type PushedAlong, pushedAlong } from "./cycling.ts";
 import { letFly } from "./falling.ts";
 import type { FlightWorld } from "./flight.ts";
 import { Footwork, runningOf } from "./footwork.ts";
@@ -233,6 +234,11 @@ export class ThingHands {
     if (skating) this.#store.expectSignal({ id: held.id, signal: shown });
     this.#send({ type: "signal_thing", id: held.id, signal: shown });
     return true;
+  }
+
+  pushedBy(avatarId: string): PushedAlong | null {
+    const held = this.#held(avatarId);
+    return held && !held.isUsed ? pushedAlong(specOf(held.id)!) : null;
   }
 
   skatingOf(avatarId: string): Skating | null {
