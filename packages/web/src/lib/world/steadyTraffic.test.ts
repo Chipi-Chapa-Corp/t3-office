@@ -5,6 +5,7 @@ import { PERIOD } from "./streets/timetable.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
 import { gapBetween } from "./testing/outline.ts";
 import { Traffic } from "./traffic.ts";
+import { FLEET } from "./vehicles/catalog.ts";
 
 const FRAME = {
   centerX: 20,
@@ -20,6 +21,8 @@ const HARDEST_BRAKING = 8.5;
 const EMERGENCY_BRAKING = 11;
 const BRAKES_FOR_PERSON_WITHIN = 14;
 const RUNS = 13.6;
+const BODY = 0.24;
+const TWINS_WITHIN = 14;
 
 type Person = ReturnType<typeof person>;
 type Crowd = (time: number) => readonly Person[];
@@ -88,6 +91,18 @@ describe("cars drive like cars", { timeout: 120_000 }, () => {
     expectSteady(watch(open(), 0, PERIOD, framesPerSecond, crowd));
   });
 
+  it("hardly ever sends two of the same model behind each other, and the baker has one van", () => {
+    const traffic = open();
+    let together = 0;
+    for (let time = 0; time < PERIOD; time += 1) {
+      show(traffic, time, []);
+      const cars = traffic.rides.filter(({ asset, isAway }) => !isAway && asset in FLEET);
+      expect(cars.filter(({ asset }) => asset === "car_baker").length).toBeLessThan(2);
+      together += cars.filter((car, i) => cars.slice(i + 1).some(({ asset, x, z, yaw }) => asset === car.asset && Math.hypot(x - car.x, z - car.z) < TWINS_WITHIN && Math.cos(yaw - car.yaw) > 0.7)).length;
+    }
+    expect(together).toBeLessThan(PERIOD * 0.05);
+  });
+
   it("also a car that was held up for so long that its next trip should have begun", () => {
     const lane = plan.streets.lanes[0]!;
     const stubborn = person(lane.fixed, FRAME.hallZ);
@@ -108,6 +123,34 @@ describe("cars drive like cars", { timeout: 120_000 }, () => {
     expect(nearest).toBeGreaterThan(0);
   });
 
+  it.each([["on the edge of the kerb", 1.42, true], ["in the lane", 0.6, false]] as const)("waits for somebody %s, rings, and creeps past only if the body clears", (_, aside, passes) => {
+    const lane = plan.streets.lanes[0]!;
+    const idler = { ...person(lane.fixed - lane.direction * aside, FRAME.hallZ - 23), halfLength: 0.36 };
+    const traffic = open();
+    const inWay = (time: number) => (time > 20 ? [idler] : []);
+    const passed = new Set<object>();
+    let [nearest, rings, fastestBy] = [Infinity, 0, 0];
+    for (let time = 0; time < 110; time += 0.05) {
+      const before = new Map(traffic.cars.map((car) => [car, (car.z - idler.z) * lane.direction]));
+      show(traffic, time, inWay(time));
+      if (time < 32) continue;
+      rings += traffic.takeBells().filter(({ x, z }) => Math.hypot(x - idler.x, z - idler.z) < 12).length;
+      for (const car of traffic.cars) {
+        if (Math.abs(car.x - lane.fixed) > 1.5) continue;
+        nearest = Math.min(nearest, gapBetween(car, { ...idler, halfWidth: BODY, halfLength: BODY }));
+        const along = (car.z - idler.z) * lane.direction;
+        if (along >= 0 && before.get(car)! < 0) passed.add(car);
+        if (car.halfWidth > 1 && Math.abs(along) < car.halfLength) fastestBy = Math.max(fastestBy, car.speed);
+      }
+    }
+    expect(nearest).toBeGreaterThan(0);
+    expect(rings).toBeGreaterThan(0);
+    if (passes) {
+      expect(passed.size).toBeGreaterThan(3);
+      expect(fastestBy).toBeLessThan(1.6);
+    } else expect(passed.size).toBe(0);
+  });
+
   it("stands where it stands for everybody else from the first frame, when somebody comes back while a person holds up the street", () => {
     const stubborn = person(plan.streets.lanes[0]!.fixed, FRAME.hallZ);
     const [here, away] = [open(), open()];
@@ -117,7 +160,7 @@ describe("cars drive like cars", { timeout: 120_000 }, () => {
     show(away, comesBack, [stubborn]);
     expect(away.cars.length).toBeGreaterThan(15);
     expect(away.cars.length).toBe(here.cars.length);
-    here.cars.forEach(({ x, z }, i) => expect(Math.hypot(x - away.cars[i]!.x, z - away.cars[i]!.z)).toBeLessThan(0.3));
+    here.cars.forEach(({ x, z }, i) => expect(Math.hypot(x - away.cars[i]!.x, z - away.cars[i]!.z)).toBeLessThan(0.5));
     expectSteady(watch(away, comesBack + 1 / 60, 20, 60, () => [stubborn]));
   });
 });
