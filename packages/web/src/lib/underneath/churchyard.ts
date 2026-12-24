@@ -45,18 +45,23 @@ export class Churchyard {
     const { opened } = this.#package;
     if (!opened || !frame) return;
     if (this.#stone?.on !== headstone) {
-      this.dispose();
+      this.#raze();
       const stone = new opened.plan(opened, headstone, this.#benches, (copy) => this.#descend(copy));
       this.#stone = { on: headstone, stone };
       this.root.add(stone.root);
       this.root.updateMatrixWorld(true);
     }
-    this.#elsewheres.prepare(FIRST_CHAPTER);
     const { visitors, you, clock, sounds } = frame;
     this.#stone.stone.step({ feet: you.spot, you: mourn(you), others: visitors.filter(({ id }) => id !== you.id).map(mourn), clock, sounds });
+    if (this.#stone.stone.gloom.share > 0) this.#elsewheres.prepare(FIRST_CHAPTER);
   }
 
   dispose(): void {
+    this.#raze();
+    this.#package.dispose();
+  }
+
+  #raze(): void {
     if (!this.#stone) return;
     this.root.remove(this.#stone.stone.root);
     this.#stone.stone.dispose();

@@ -85,6 +85,7 @@ export class ElsewhereGate {
   dispose(): void {
     this.#beyond?.elsewheres.dispose();
     this.#beyond?.churchyard.dispose();
+    this.#beyond = null;
   }
 
   #order(): void {
