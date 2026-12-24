@@ -133,6 +133,7 @@ export class WorldStage {
     this.#exterior!.street?.refine(this.#camera.position);
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
+    this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;

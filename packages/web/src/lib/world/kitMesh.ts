@@ -8,11 +8,14 @@ export class Kit {
 
   constructor({ position, normal, tone, index, models }: PackedKit) {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
-    this.geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 4, true));
+    this.geometry.setAttribute("facing", new THREE.BufferAttribute(normal, 4, true));
     this.geometry.setAttribute("tone", new THREE.BufferAttribute(tone, 4, true));
     this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
     this.#ids = new Map(models.map(({ name }, id) => [name, id]));
-    this.ranges = models.map(({ start, count, center, radius }) => ({ start, count, active: true, boundingSphere: new THREE.Sphere(new THREE.Vector3(...center), radius) }));
+    this.ranges = models.map(({ start, count, low, high, radius }) => {
+      const boundingBox = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high));
+      return { start, count, active: true, boundingBox, boundingSphere: new THREE.Sphere(boundingBox.getCenter(new THREE.Vector3()), radius) };
+    });
   }
 
   idOf(name: string): number | undefined {
