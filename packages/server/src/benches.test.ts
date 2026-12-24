@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { LONGEST_WORK } from "@t3-office/protocol";
+import { LONGEST_WORK, SKETCH_LINES } from "@t3-office/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Benches, MOST_BENCHES, MOST_WRITES_BETWEEN_SAVES, SAVED_AFTER_MS } from "./benches.ts";
 import { startOfficeServer } from "./index.ts";
@@ -33,6 +33,12 @@ describe("what lies on the benches", () => {
     for (let i = 0; i <= MOST_BENCHES; i += 1) benches.work({ id: `lift-${i}`, work: "1" }, `person-${i}`);
     expect(benches.list()).toHaveLength(MOST_BENCHES);
     expect(benches.list()[0]!.id).toBe("lift-1");
+  });
+
+  it("gains one line of a sketch at a time and is wiped after the last", () => {
+    const benches = new Benches(null);
+    const works = Array.from({ length: SKETCH_LINES + 2 }, () => benches.sketch("furn-1", "ann")!.work);
+    expect(works).toEqual([...Array.from({ length: SKETCH_LINES }, (_, i) => `${i + 1}`), "", "1"]);
   });
 
   it("cannot be flooded by one person, who is heard again a moment later", () => {

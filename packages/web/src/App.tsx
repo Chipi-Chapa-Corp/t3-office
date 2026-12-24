@@ -1609,7 +1609,8 @@ export function App() {
   const handleThing = useCallback((request: HandsRequest) => {
     const ride = rideOf(request);
     if (ride) localStorage.setItem(LAST_RIDE_KEY, ride);
-    clientRef.current?.send(request);
+    if (request.type === "work_bench") benchStore.work(request.id, request.work);
+    else clientRef.current?.send(request);
   }, []);
 
   const handleHitByCar = useCallback((fallsForward: boolean) => {
@@ -2530,6 +2531,7 @@ export function App() {
             onCrash={handleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
+            benchStore={benchStore}
             arcadeStore={arcadeStore}
             boardStore={boardStore}
             openBoard={openBoard}

@@ -1,4 +1,5 @@
 import type { MOUTHS } from "../things/goals.ts";
+import type { USES } from "../things/uses.ts";
 import type { BIRD_PROPS } from "./birdProps.ts";
 import type { CENTRE_PIECES } from "./centrePieces.ts";
 import type { CINEMA_PROPS } from "./cinemaProps.ts";
@@ -42,7 +43,7 @@ export type Reason = "built in" | "grown" | "out of reach" | "backdrop" | "alive
 export type Owed = "owes take" | "owes use";
 export type Answer = "take" | "use" | Reason | Owed;
 
-type Answered = keyof typeof SEAT_POSES | keyof typeof MOUTHS | keyof typeof INTERACT_META;
+type Answered = keyof typeof SEAT_POSES | keyof typeof MOUTHS | keyof typeof USES | keyof typeof INTERACT_META;
 type Plant = keyof typeof TREE_FORMS | keyof typeof SHRUB_RECIPES | keyof typeof PERENNIAL_RECIPES;
 
 export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | VehicleName>, Answer>> = {
@@ -57,7 +58,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   bandstand: "built in",
   barrier: "owes use",
   bee_hive: "owes use",
-  bench_seat: "owes use",
   bike_rack: "built in",
   bike_shed: "built in",
   bird_bath: "owes use",
@@ -90,7 +90,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   fence: "built in",
   fern: "grown",
   firefly: "alive",
-  floor_lamp: "owes use",
   flower_buckets: "built in",
   flower_steps: "built in",
   food_truck: "owes use",
@@ -145,7 +144,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   porter: "in traffic",
   poster_column: "built in",
   poster_wall: "built in",
-  printer: "owes use",
   projector: "out of reach",
   record_bin: "built in",
   reeds: "grown",
@@ -156,7 +154,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   rope: "owes use",
   rubber_duck: "owes use",
   scaffold: "built in",
-  server_rack: "owes use",
   shelf_books: "built in",
   shelf_bottles: "built in",
   shelf_bread: "built in",
@@ -190,7 +187,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   turntable_counter: "owes use",
   vegetable_bed: "built in",
   wall_lantern: "out of reach",
-  water_cooler: "owes use",
   wheel_wall: "owes use",
   wheelbarrow: "owes use",
   windmill: "backdrop",

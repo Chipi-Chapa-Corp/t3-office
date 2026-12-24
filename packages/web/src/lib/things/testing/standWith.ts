@@ -1,6 +1,7 @@
 import { type HandsRequest, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { vi } from "vitest";
+import { BenchStore } from "../../benchStore.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import type { OfficeSoundEngine } from "../../soundEngine.ts";
 import { planPlace } from "../../world/place.ts";
@@ -38,6 +39,7 @@ interface Company {
 
 export function standWith(kinds: readonly string[], { goals = [], people = [], hoops = [] }: Company = {}) {
   const store = new ThingStore();
+  const benches = new BenchStore(() => undefined, () => 0);
   const sounds = new Proxy({}, { get: () => () => undefined }) as OfficeSoundEngine;
   const carriageOf = (avatarId: string) => {
     const reach = avatarId === "me" ? 0.3 : 0.7;
@@ -45,7 +47,8 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
   };
   const [scored, bumps]: [string[], string[]] = [[], []];
   const nets = new Nets(hoops);
-  const stage = new ThingStage(store, carriageOf, {
+  const stage = new ThingStage(store, carriageOf, benches, {
+    switched: () => undefined,
     bump: ({ id }, bump) => bumps.push(`${id} ${bump}`),
     launch: () => undefined,
     swish: ({ id, spot: { at } }) => {

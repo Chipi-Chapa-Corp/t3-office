@@ -66,6 +66,7 @@ import {
 } from "../lib/collisions.ts";
 import { ColliderField } from "../lib/colliderField.ts";
 import { createGraffitiStrokeObject } from "../lib/graffiti3d.ts";
+import { drawSketch } from "../lib/sketch3d.ts";
 import {
   aimAtJanitor,
   createDroppedMop,
@@ -180,7 +181,7 @@ import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
 import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
-import { isRack, stockRacks } from "../lib/things/racks.ts";
+import { isRack, stockDesks, stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
 import { PUSHED_SPEED } from "../lib/things/skating.ts";
@@ -189,6 +190,7 @@ import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
 import { Things } from "../lib/things/things.ts";
 import type { ThingStore } from "../lib/things/thingStore.ts";
+import type { BenchStore } from "../lib/benchStore.ts";
 import {
   cloneModel,
   disposeObjectSafe,
@@ -587,6 +589,7 @@ const SCRATCH_MOP_RIGHT = new THREE.Vector3();
 const SCRATCH_MOP_LEFT = new THREE.Vector3();
 const SCRATCH_MOP_TARGET = new THREE.Vector3();
 const SCRATCH_SPOT = new THREE.Vector3();
+const SCRATCH_FOOD = new THREE.Vector3();
 const CLAP_LOUDNESS = { clap: 0.7, palms: 1.4, pat: 0.35 } as const;
 
 interface PooledLightCandidate {
@@ -978,7 +981,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       tellWhereIAm();
       propsRef.current.onThing(request);
     };
-    return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current);
+    return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current, props.benchStore);
   });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
   const [easterEggBanner, setEasterEggBanner] = useState<EasterEggBanner | null>(null);
@@ -1058,7 +1061,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     cameraTargetRef.current.set(x, exteriorRef.current?.sampleGroundY(x, z) ?? 0, z);
     setIsPeering(false);
   };
-  const findTownSeat = (id: string): TownSeat | null => exteriorRef.current?.seatOf(id) ?? null;
+  const findTownSeat = (id: string): TownSeat | null => exteriorRef.current?.seatOf(id) ?? worldStageRef.current?.seatOf(id) ?? null;
   const findSeat = (id: string): Seated | null => {
     const item = furnitureByIdRef.current.get(id);
     return item ? sitOnFurniture(item.kind) : findTownSeat(id);
@@ -1068,7 +1071,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const [pos, place] = [localPosRef.current, exteriorRef.current];
     const avatar = selfId ? avatarStore.get(selfId) : null;
     if (!pos || !place || !avatar || pos.sittingOnId || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId || things.bearers.isRiding(avatar.id)) return null;
-    return place.seatNear(toWorldX(pos.x), toWorldZ(pos.y), pos.angle, isSeatTaken);
+    const [x, z] = [toWorldX(pos.x), toWorldZ(pos.y)];
+    return place.seatNear(x, z, pos.angle, isSeatTaken) ?? worldStageRef.current!.seatNear(x, z, pos.angle, isSeatTaken);
   };
   const isSeatTaken = (id: string): boolean => {
     const { selfId, avatarStore } = propsRef.current;
@@ -1272,6 +1276,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const smoothSunRef = useRef({ az: -0.82, el: 24 });
   const synthStepRef = useRef(0);
   const chessMoveStepRef = useRef(0);
+  const fishFedAtRef = useRef(new Map<string, number>());
   const smoothAtmoRef = useRef({ day: 1, dusk: 0, rain: 0, cloud: 0.32 });
   const hoveredDeleteIdRef = useRef<string | null>(null);
   const deleteRingRef = useRef<THREE.Mesh | null>(null);
@@ -2523,7 +2528,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           spawnInteractionBurst(wx, 1.05, wz, 7, [0xf8fafc, 0xfb923c]);
         } else if (ev.kind === "aquarium") {
           soundEngine.playAquariumFeed();
-          spawnInteractionBurst(wx, 1.32, wz, 12, [0x38bdf8, 0x67e8f9, 0xe0f2fe]);
+          fishFedAtRef.current.set(ev.furnitureId, performance.now());
+          spawnInteractionBurst(wx, 1.5, wz, 12, [0xf59e0b, 0xfde68a, 0xb45309]);
         } else if (ev.kind === "fireplace") {
           soundEngine.playFireplaceToggle(ev.lit ?? true);
           if (ev.lit ?? true) {
@@ -2780,7 +2786,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
     whiteboardsRef.current?.hang(furniture, (item) => getFurnitureBaseY(item.x, item.y, getGroundWorld()));
-    things.stage.furnish(stockRacks(furniture, ({ x, y }) => getFurnitureBaseY(x, y, getGroundWorld())));
+    things.stage.furnish([...stockRacks(furniture, ({ x, y }) => getFurnitureBaseY(x, y, getGroundWorld())), ...stockDesks(activeLayout)]);
     if (hoveredDeleteIdRef.current && deleteRingRef.current?.visible) {
       const hoveredItem = byId.get(hoveredDeleteIdRef.current);
       if (hoveredItem) {
@@ -6600,6 +6606,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else if (item.kind === "aquarium") {
           const fishList = animNodes?.fish;
           if (fishList) {
+            const sinceFed = (performance.now() - (fishFedAtRef.current.get(item.id) ?? -Infinity)) / 1000;
+            const appetite = THREE.MathUtils.smoothstep(sinceFed, 0.3, 1.5) * (1 - THREE.MathUtils.smoothstep(sinceFed, 6, 8));
             for (let fi = 0; fi < fishList.length; fi += 1) {
               const fish = fishList[fi]!;
               const phase = t * (0.75 + fi * 0.22) + fi * 2.1 + item.x * 0.05;
@@ -6608,11 +6616,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               const fy = 1.02 + (fi - 1) * 0.11 + Math.cos(phase * 1.4) * 0.04;
               const dx = Math.cos(phase) * 0.42;
               const dz = Math.cos(phase * 2) * 0.24;
-              fish.position.set(fx, fy, fz);
+              fish.position.set(fx, fy, fz).lerp(SCRATCH_FOOD.set((fi - 1) * 0.12 + Math.sin(t * 3 + fi) * 0.03, 1.28 + Math.sin(t * 6 + fi * 2) * 0.012, 0.02), appetite);
               fish.rotation.y = Math.atan2(dx, dz);
               fish.updateMatrixWorld();
             }
           }
+        } else if (item.kind === "whiteboard") {
+          drawSketch(mesh, Number(propsRef.current.benchStore.get(item.id)?.work ?? 0));
         } else if (item.kind === "jukebox" && lit) {
           const disc = animNodes?.vinylDisc ?? null;
           if (disc) {
