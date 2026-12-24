@@ -3,7 +3,7 @@ import type { Offering } from "../offers/offer.ts";
 
 export const offerThing: Offering = ({ self, feet, freeSeat, handsWorld, rivalDistance: toFurniture, place, things: { hands }, body }) => {
   if ((self.sittingOnId && isMachine(self.sittingOnId)) || (freeSeat && hands.isWishingForSeat(handsWorld))) return null;
-  const deed = feet && place.shops.venues.deedNear(feet, self.angle);
+  const deed = feet && place.open.shops.venues.deedNear(feet, self.angle);
   const rivalDistance = deed ? Math.min(toFurniture, deed.away / WORLD_SCALE) : toFurniture;
   const press = () => {
     hands.pressUse(handsWorld, rivalDistance);

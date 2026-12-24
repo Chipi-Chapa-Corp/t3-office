@@ -140,7 +140,7 @@ describe("what one can do here", () => {
   it("lets a thing that is only somewhere near give way to a nearer deed", () => {
     const reaches: number[] = [];
     const hands = { isWishingForSeat: () => false, hint: (_: unknown, reach: number) => void reaches.push(reach), isUsable: () => false, noticed: () => null };
-    const beside = (away: number | null) => ({ self: { angle: 0, sittingOnId: null }, feet: new THREE.Vector3(), rivalDistance: 25, place: { shops: { venues: { deedNear: () => away && { away } } } }, things: { hands } }) as unknown as Surroundings;
+    const beside = (away: number | null) => ({ self: { angle: 0, sittingOnId: null }, feet: new THREE.Vector3(), rivalDistance: 25, place: { open: { shops: { venues: { deedNear: () => away && { away } } } } }, things: { hands } }) as unknown as Surroundings;
     for (const away of [null, 0.4, 2]) offerThing(beside(away));
     expect(reaches.map((reach) => reach * WORLD_SCALE)).toEqual([1, 0.4, 1].map((metres) => expect.closeTo(metres)));
   });
