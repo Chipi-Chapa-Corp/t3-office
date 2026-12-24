@@ -5,7 +5,7 @@ export const BELONGINGS = ["cap", "key", "coffee"] as const;
 export type Belonging = (typeof BELONGINGS)[number];
 export const PUT_BACK_AFTER = 20;
 
-export const DEEDS = { show: "show", brake: "brake", liftEngine: "lift engine", board: "board" } as const;
+export const DEEDS = { show: "show", brake: "brake", liftEngine: "lift engine", fourth: "line 4", showFourth: "show line 4" } as const;
 export const find = (thing: Belonging): string => `find ${thing}`;
 export const lift = (carriage: Carriage): string => `lift ${carriage}`;
 export const setDown = (place: number): string => `down ${place}`;
@@ -20,7 +20,9 @@ export interface Ride {
 export interface Journey extends Ride {
   readonly lifted: { readonly carriage: Carriage; readonly by: string; readonly since: number } | null;
   readonly wanted: Train | null;
-  readonly boardedSince: number | null;
+  readonly shownSince: number | null;
+  readonly fourthTaken: string | null;
+  readonly fourthShownSince: number | null;
   readonly arrivedSince: number | null;
 }
 
@@ -41,7 +43,7 @@ export function isWithinReach(thing: Belonging, train: Train): boolean {
 
 export function readJourney(ride: Ride, deeds: readonly Deed[], clock: number): Journey {
   const found = new Set(ride.found);
-  let journey: Omit<Journey, "found"> = { ...ride, lifted: null, wanted: null, boardedSince: null, arrivedSince: null };
+  let journey: Omit<Journey, "found"> = { ...ride, lifted: null, wanted: null, shownSince: null, fourthTaken: null, fourthShownSince: null, arrivedSince: null };
   for (const { who, what, at } of deeds) {
     const now = at / 1000;
     const { lifted } = journey;
@@ -49,8 +51,9 @@ export function readJourney(ride: Ride, deeds: readonly Deed[], clock: number): 
     const carriage = CARRIAGES.find((name) => what === lift(name));
     const thing = BELONGINGS.find((name) => what === find(name));
     const place = ride.train.findIndex((_, i) => what === setDown(i));
-    if (what === DEEDS.board) journey = { ...journey, boardedSince: journey.boardedSince ?? now };
-    else if (what === DEEDS.show) journey = { ...journey, hasShown: true };
+    if (what === DEEDS.show) journey = { ...journey, hasShown: true, shownSince: journey.shownSince ?? now };
+    else if (what === DEEDS.fourth) journey = { ...journey, fourthTaken: journey.fourthTaken ?? who };
+    else if (what === DEEDS.showFourth) journey = { ...journey, fourthShownSince: now };
     else if (thing && isWithinReach(thing, ride.train)) found.add(thing);
     else if (what === DEEDS.brake && found.size === BELONGINGS.length) journey = { ...journey, hasBraked: true };
     else if (what === DEEDS.liftEngine && journey.hasBraked) journey = { ...journey, arrivedSince: journey.arrivedSince ?? now };

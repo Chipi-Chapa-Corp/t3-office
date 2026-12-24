@@ -1,9 +1,9 @@
-import { type Collider, createCollider, MODEL_SOLIDS, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, createCollider, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
 import type { Block } from "../../elsewhere/elsewhere.ts";
 import type { Piece } from "../../venues/venue.ts";
 import type { Quad } from "../../world/plan.ts";
 import { Reach, type Spot } from "./reach.ts";
-import { HEM, modelUnder } from "./sheets.ts";
+import { SHEET_SOLIDS } from "./sheets.ts";
 import type { OfficeBelow, RoomBelow } from "./sketch.ts";
 
 const LEAST = { lobby: 7, pair: 7, coffee: 6, brink: 1.6, gap: 5.4, typists: 8.8 } as const;
@@ -39,6 +39,8 @@ export interface ShiftPlan {
   readonly sitter: Spot;
   readonly walls: readonly WallRun[];
   readonly buried: readonly RoomBelow[];
+  readonly visitor: Spot;
+  readonly fittings: readonly Quad[];
   readonly furniture: readonly Piece[];
 }
 
@@ -49,9 +51,7 @@ const solid = ({ x0, x1, z0, z1 }: Quad): Collider =>
 export const blockOf = ({ x0, x1, z0, z1 }: Quad, high: number): Block => ({ from: [x0, 0, z0], to: [x1, high, z1] });
 
 export function collideSheet({ asset, at, turn = 0, scale = [1, 1, 1] }: Piece): Collider[] {
-  const solids = placeSolids([{ model: modelUnder(asset), x: at[0], y: at[1], z: at[2], rotY: turn, sx: scale[0], sy: scale[1], sz: scale[2] }], MODEL_SOLIDS);
-  const hem = HEM / WORLD_SCALE;
-  return solids.map((one) => ({ ...one, round: one.round + hem, reachX: one.reachX + hem, reachY: one.reachY + hem }));
+  return placeSolids([{ model: asset, x: at[0], y: at[1], z: at[2], rotY: turn, sx: scale[0], sy: scale[1], sz: scale[2] }], SHEET_SOLIDS);
 }
 
 function cut(from: number, to: number, holes: readonly (readonly [number, number])[]): [number, number][] {
@@ -89,10 +89,11 @@ function slide(rooms: readonly RoomBelow[], wanted: number, width: number, least
 function cutHall({ length, rooms }: OfficeBelow): { readonly gates: readonly [number, number, number]; readonly gap: readonly [number, number] } {
   const spare = length - LEAST.lobby - LEAST.pair - LEAST.coffee - LEAST.brink - LEAST.gap - LEAST.typists;
   const long = (part: keyof typeof SHARE) => LEAST[part] + Math.min(MOST_SPARE[part], Math.max(0, spare) * SHARE[part]);
-  const first = slide(rooms, long("lobby"), 0, LEAST.lobby, Infinity);
-  const second = slide(rooms, first + long("pair"), 0, first + LEAST.pair, Infinity);
-  const third = slide(rooms, second + long("coffee"), 0, second + LEAST.coffee, Infinity);
   const wide = long("gap");
+  const beforeGap = length - LEAST.typists - wide - LEAST.brink;
+  const first = slide(rooms, long("lobby"), 0, LEAST.lobby, beforeGap - LEAST.coffee - LEAST.pair);
+  const second = slide(rooms, first + long("pair"), 0, first + LEAST.pair, beforeGap - LEAST.coffee);
+  const third = slide(rooms, second + long("coffee"), 0, second + LEAST.coffee, beforeGap);
   const from = slide(rooms, third + LEAST.brink, wide, third + LEAST.brink, length - LEAST.typists);
   return { gates: [first, second, third], gap: [from, from + wide] };
 }
@@ -116,18 +117,22 @@ export function planShift(office: OfficeBelow): ShiftPlan {
   const buried = rooms.filter((room) => !isOpen(room));
   const [q, r] = standsForTwo(open, first, second, half);
   const rows = [length - 8, length - 5.6] as const;
-  const stands: ShiftPlan["stands"] = { p: [1.8, half - 1.1], q, r, c: [gap[0] - 0.8, half - 0.9], w: [rows[0], -1.5], x: [rows[0], 1.5], y: [rows[1], -1.5], z: [rows[1], 1.5] };
+  const stands: ShiftPlan["stands"] = { p: [1.8, half - 1.1], q, r, c: [gap[0] - 1, half - 0.9], w: [rows[0], -1.5], x: [rows[0], 1.5], y: [rows[1], -1.5], z: [rows[1], 1.5] };
   const urn: Spot = [second + 1.4, -half + 0.55];
   const clerks = [-1.3, 0, 1.3].map((out): Spot => [third - 0.75, out]);
-  const tables = TYPISTS.map((typist): Spot => [stands[typist][0] + 0.72, stands[typist][1]]);
+  const tables = TYPISTS.map((typist): Spot => [stands[typist][0] + 0.85, stands[typist][1]]);
   const crank: Spot = [gap[0] - 0.25, half - 0.9];
   const sitter: Spot = [length - 3.5, 0.7];
   const walls = raiseWalls(office);
-  const reserved: Quad[] = [
+  const visitor: Spot = [length - 4.6, 0];
+  const fittings: Quad[] = [
     boxOf(urn, SIZE.urn),
     ...tables.map((table) => boxOf(table, SIZE.table)),
     boxOf(crank, SIZE.crank),
     { x0: length - 3.9, x1: length - 1.5, z0: -0.4, z1: 1.8 },
+  ];
+  const reserved: Quad[] = [
+    ...fittings,
     { x0: length - 3, x1: length - 0.4, z0: -half, z1: -1.2 },
     { x0: third - 1.2, x1: third + 0.15, z0: -half, z1: half },
     ...[first, second].map((gate) => ({ x0: gate - 0.15, x1: gate + 0.15, z0: -half, z1: half })),
@@ -138,8 +143,8 @@ export function planShift(office: OfficeBelow): ShiftPlan {
     [[1, 0], stands.p, [first - 0.7, 0]],
     [[first + 0.7, 0], stands.q, stands.r, [second - 0.7, 0]],
     [[second + 0.7, 0], [second + 1.4, -half + 1.4], ...clerks.map(([at, out]): Spot => [at - 1, out])],
-    [[third + 0.7, 0], stands.c, [gap[0] - 0.5, 0]],
-    [[gap[1] + 0.5, 0], ...TYPISTS.map((typist) => stands[typist]), [length - 4.6, 0.7]],
+    [[third + 0.7, 0], stands.c, [gap[0] - 0.6, 0]],
+    [[gap[1] + 0.5, 0], ...TYPISTS.map((typist) => stands[typist]), visitor],
   ];
   const all = [...rooms.map(({ quad }) => quad), { x0: 0, x1: length, z0: -half, z1: half }];
   const quad = { x0: Math.min(...all.map(({ x0 }) => x0)), x1: Math.max(...all.map(({ x1 }) => x1)), z0: Math.min(...all.map(({ z0 }) => z0)), z1: Math.max(...all.map(({ z1 }) => z1)) };
@@ -153,7 +158,7 @@ export function planShift(office: OfficeBelow): ShiftPlan {
     takeBack();
     return false;
   });
-  return { office, gates, gap, stands, urn, clerks, tables, crank, sitter, walls, buried, furniture };
+  return { office, gates, gap, stands, urn, clerks, tables, crank, sitter, visitor, fittings, walls, buried, furniture };
 }
 
 function touches(a: Collider, b: Collider): boolean {

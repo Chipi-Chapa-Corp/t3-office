@@ -18,7 +18,7 @@ const LONGEST_BRIEF = 8_192;
 const planFor = (seed: number) => planShift(digBelow(readSketch(writeSketch(sketchOffice(imagineOffice(seed))))));
 
 function collidersOf(plan: ShiftPlan) {
-  const walls = plan.walls.map(quadOf).map(({ x0, x1, z0, z1 }) => createCollider((x0 + x1) / 2 / WORLD_SCALE, (z0 + z1) / 2 / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, 2));
+  const walls = [...plan.walls.map(quadOf), ...plan.fittings].map(({ x0, x1, z0, z1 }) => createCollider((x0 + x1) / 2 / WORLD_SCALE, (z0 + z1) / 2 / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, 2));
   return [...walls, ...[...plan.furniture, ...plan.office.desks].flatMap(collideSheet)];
 }
 
@@ -91,7 +91,7 @@ function solve(night: Night, walker: Walker): void {
   walker.at = [third + 0.7, 0];
   if (!night.shift.isAcross) {
     stand("c", 8);
-    go([plan.gap[0] - 0.4, 0]);
+    go([plan.gap[0] - 0.6, 0]);
     night.waitUntil(({ deck }) => deck > 0.1, 10);
     night.waitUntil(({ deck }) => deck === plan.gap[1] - plan.gap[0] - 2, 8);
     night.tell(DEEDS.brink);
@@ -103,7 +103,7 @@ function solve(night: Night, walker: Walker): void {
     if (i < 3) go(plan.stands[TYPISTS[i + 1]!]);
   }
   night.waitUntil(({ doneSince }) => doneSince !== null, 30);
-  go([plan.sitter[0] - 1.1, plan.sitter[1]]);
+  go(plan.visitor);
 }
 
 describe("the other office", () => {
@@ -125,8 +125,10 @@ describe("the other office", () => {
   });
 
   it("keeps nearly all the furniture where it stands upstairs", () => {
-    const kept = Array.from({ length: OFFICES }, (_, seed) => planFor(seed)).reduce(([left, all], { furniture, office }) => [left + furniture.length, all + office.furniture.length], [0, 0]);
-    expect(kept[0]! / kept[1]!).toBeGreaterThan(0.75);
+    const plans = Array.from({ length: OFFICES }, (_, seed) => planFor(seed));
+    const kept = plans.reduce((sum, { furniture }) => sum + furniture.length, 0);
+    const all = plans.reduce((sum, { office }) => sum + office.furniture.length, 0);
+    expect(kept / all).toBeGreaterThan(0.75);
   });
 
   it("can be solved after any mess somebody made of it", () => {

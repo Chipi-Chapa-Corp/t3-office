@@ -5,7 +5,7 @@ import { blend, type Vec } from "../../world/sculptor.ts";
 
 const [CLOTH, SHADE] = [0xa9a496, 0x5f5c55] as const;
 const CELL = 0.11;
-export const HEM = 0.16;
+const HEM = 0.16;
 const STEEP = 5.5;
 const FOLDS = { every: 11, deep: 0.028 } as const;
 const SHEET = "sheet_";
@@ -14,8 +14,7 @@ const MODELS_UNDER = ["desk", "ergo-chair", ...FurnitureKindSchema.options.map((
 export type Covered = (typeof MODELS_UNDER)[number];
 
 export const sheetOver = (model: Covered): string => SHEET + model.replace("furniture/", "").replace("-", "_");
-const UNDER = new Map(MODELS_UNDER.map((model) => [sheetOver(model), model]));
-export const modelUnder = (sheet: string): Covered => UNDER.get(sheet)!;
+export const SHEET_SOLIDS: Readonly<Record<string, readonly SolidShape[]>> = Object.fromEntries(MODELS_UNDER.map((model) => [sheetOver(model), MODEL_SOLIDS[model].map((shape: SolidShape) => ({ ...shape, round: shape.round + HEM }))]));
 
 function distanceTo({ x, z, halfW, halfD, round }: SolidShape, px: number, pz: number): number {
   return Math.max(0, Math.hypot(Math.max(0, Math.abs(px - x) - halfW), Math.max(0, Math.abs(pz - z) - halfD)) - round);
@@ -46,4 +45,4 @@ function drape(model: Covered, seed: number): Carver {
   return a;
 }
 
-export const SHEETS: Recipes = Object.fromEntries(MODELS_UNDER.map((model, i) => [sheetOver(model), () => drape(model, 4300 + i)]));
+export const SHEETS: Recipes = Object.fromEntries(MODELS_UNDER.map((model, i) => [sheetOver(model), () => drape(model, 4300 + i).standAs(SHEET_SOLIDS[sheetOver(model)]!)]));

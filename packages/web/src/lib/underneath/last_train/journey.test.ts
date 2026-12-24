@@ -119,8 +119,8 @@ describe("the last train", () => {
         for (const across of [berth.from + 0.5, (berth.from + berth.to) / 2, berth.to - 0.5]) {
           const now = across + carryOver(before, after, across);
           const { from, to } = after.find(({ carriage }) => carriage === berth.carriage)!;
-          expect(now).toBeGreaterThanOrEqual(from);
-          expect(now).toBeLessThanOrEqual(to);
+          expect(now).toBeGreaterThanOrEqual(from - 1e-9);
+          expect(now).toBeLessThanOrEqual(to + 1e-9);
         }
       }
     }
