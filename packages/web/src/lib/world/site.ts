@@ -12,13 +12,25 @@ export function joineryOf({ kind, seed }: Building): number {
   return kind === "cinema" ? JOINERY[2] : JOINERY[Math.floor(seeded(seed)() * JOINERY.length)]!;
 }
 
+export function heightOf({ kind, floors, roof }: Building): number {
+  if (kind === "mural") return 2.4;
+  if (kind === "tower" || kind === "far") return (floors + 1) * STOREY;
+  if (kind === "civic" || kind === "cinema") return 8.4;
+  return DOOR_ZONE + (floors - 1) * STOREY + (roof === "flat" ? 0.4 : 1.9);
+}
+
 export class Site {
   readonly stone = new Masonry();
   readonly glass = new Masonry();
   readonly shade = new Masonry();
-  readonly outdoors: Placement[] = [];
+  outdoors: Placement[] = [];
   #building: Building | null = null;
   #groundY = 0;
+
+  clear(x: number, z: number): void {
+    for (const part of [this.stone, this.glass, this.shade]) part.clear(x, z);
+    this.outdoors = [];
+  }
 
   open(building: Building, groundY: number): void {
     this.#building = building;

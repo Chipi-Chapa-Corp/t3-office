@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import { expect, it } from "vitest";
-import { heightOf } from "./architecture.ts";
+import { heightOf } from "./site.ts";
 import type { Building } from "./plan.ts";
 import { clearArm, clearSeat } from "./viewpoint.ts";
 

@@ -30,10 +30,10 @@ export type Glazing = keyof typeof GLAZING;
 
 export const FACADE_HEAD = `
 varying vec4 vWall;
-varying vec4 vStyle;
-varying vec4 vPlan;
+flat varying vec4 vStyle;
+flat varying vec4 vPlan;
 varying vec3 vSpot;
-varying vec3 vFace;
+flat varying vec3 vFace;
 uniform float uNight;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
