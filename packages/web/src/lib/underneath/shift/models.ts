@@ -1,9 +1,10 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { BRASS, CREAM, IRON, SIDES, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { DESKS } from "../congregation/hall.ts";
 import { airy, stating } from "../solids.ts";
 import { hooded, mop, typewriter, writingDesk } from "../typist.ts";
-import { CONSOLE, DESKS, LIFT, ROOM } from "./office.ts";
+import { CONSOLE, LIFT, ROOM } from "./office.ts";
 import { SLIPS } from "./post.ts";
 
 const [LINO, LINO_WORN, PLASTER, DADO, CEILING, INK, SHADE, BULB, SOOT, STEEL, COFFEE, GLOW, RED, CHAIR] = [

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DESKS } from "../congregation/hall.ts";
 import { ANSWER, QUESTION } from "../motif.ts";
 import { TONES } from "./melody.ts";
 import { aroundAt, done, FIRST_CLAIM, FIRST_ORDER, obey, PATIENCE, readShift, SLIPS, TOWARDS_THE_TUBES, tubeFor } from "./post.ts";
@@ -7,6 +8,10 @@ const DT = 1 / 60;
 const told = (...what: string[]) => what.map((deed, i) => ({ what: deed, at: i * 1000 }));
 
 describe("the post of the shift", () => {
+  it("comes from the desk beside the one the congregation gave you", () => {
+    expect(SLIPS.flatMap(({ lines }) => [...lines])).toContain(`DESK ${DESKS.length}`);
+  });
+
   it("has exactly one tube for every slip that is posted, by day and by night", () => {
     for (const isNight of [true, false]) {
       SLIPS.forEach((slip, i) => expect(tubeFor(slip, aroundAt(i, isNight)) === null).toBe(i >= FIRST_ORDER));
