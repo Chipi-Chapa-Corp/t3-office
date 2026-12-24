@@ -89,7 +89,16 @@ import {
   stepDeskHop,
   takeChair,
 } from "../lib/agentRide3d.ts";
-import { type WalkPoint, findWalkRoute, getRouteLength, getWalkerLimbs, poseWalk, stepWalk } from "../lib/agentWalk3d.ts";
+import {
+  NO_DETOUR,
+  type WalkPoint,
+  type WalkSurroundings,
+  findWalkRoute,
+  getRouteLength,
+  getWalkerLimbs,
+  poseWalk,
+  stepWalk,
+} from "../lib/agentWalk3d.ts";
 import {
   BUS,
   type VehiclePose,
@@ -536,6 +545,7 @@ const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
 const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
 const MAX_ARRIVAL_SPEED = 5.9;
 const UNHURRIED_ARRIVAL_SEC = 6;
+const AGENT_BODY_RADIUS = 9;
 const SCENE_VIEW_KEY = "scene-view";
 
 interface SceneView {
@@ -1345,6 +1355,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         waypointIdx: 0,
         exitedRoom: !isInRoomRect(room, mesh.position),
         yaw: mesh.rotation.y,
+        detour: NO_DETOUR,
         pace: 0,
         stride: 0,
       };
@@ -1576,6 +1587,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         enteredRoom: false,
         baseY: 0.04,
         yaw: Math.PI / 2,
+        detour: NO_DETOUR,
         speed: 4.4 + (i % 4) * 0.2,
         pace: 0,
         stride: 0,
@@ -6390,7 +6402,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       const depList = departingAgentsRef.current;
-      const walkers = [...depList, ...arrivingAgentsRef.current];
+      const people = [...playerRigsRef.current.values(), ...(janitorRigRef.current ? [janitorRigRef.current.rig] : [])];
+      const surroundings: WalkSurroundings = {
+        walkers: [...depList, ...arrivingAgentsRef.current],
+        people: people.map(({ root }) => root.position),
+        isFree: (worldX, worldZ) => {
+          const x = toLayoutX(worldX);
+          const y = toLayoutY(worldZ);
+          const free = resolveCircleCollisions(x, y, AGENT_BODY_RADIUS, collidersRef.current);
+          return free.x === x && free.y === y;
+        },
+      };
       let depWrite = 0;
       for (let i = 0; i < depList.length; i += 1) {
         const ag = depList[i]!;
@@ -6430,7 +6452,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           depList[depWrite++] = ag;
           continue;
         }
-        stepWalk(ag, kerb, walkers, dt);
+        stepWalk(ag, kerb, surroundings, dt);
         ag.exitedRoom ||= ag.waypointIdx > ag.doorWaypointIndex;
         poseWalk(ag, ag.exitedRoom ? getWalkerFloorY(ag.mesh, ag.baseY) : ag.baseY, dt);
         ag.mesh.updateMatrixWorld();
@@ -6659,7 +6681,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           continue;
         }
         if (ag.boarding.phase === "walking") {
-          const hasArrived = stepWalk(ag, ag.waypoints.at(-1)!, walkers, dt);
+          const hasArrived = stepWalk(ag, ag.waypoints.at(-1)!, surroundings, dt);
           ag.enteredRoom ||= ag.waypointIdx > ag.doorWaypointIndex;
           poseWalk(ag, ag.enteredRoom ? ag.baseY : getWalkerFloorY(ag.mesh, ag.baseY), dt);
           const rig = worldRef.current?.agentRigByZoneId.get(ag.zoneId);

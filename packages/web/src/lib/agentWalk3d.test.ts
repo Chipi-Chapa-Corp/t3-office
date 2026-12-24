@@ -1,20 +1,25 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { type WalkPoint, type Walker, getWalkerLimbs, stepWalk } from "./agentWalk3d.ts";
+import { NO_DETOUR, type WalkPoint, type Walker, getWalkerLimbs, stepWalk } from "./agentWalk3d.ts";
 
 const DT = 1 / 60;
 
 function createWalker(start: WalkPoint, waypoints: readonly WalkPoint[], speed = 4.4): Walker {
   const mesh = new THREE.Group();
   mesh.position.set(start.x, 0, start.z);
-  return { ...getWalkerLimbs(mesh), mesh, waypoints, waypointIdx: 0, speed, pace: 0, stride: 0, yaw: 0 };
+  return { ...getWalkerLimbs(mesh), mesh, waypoints, waypointIdx: 0, speed, pace: 0, stride: 0, yaw: 0, detour: NO_DETOUR };
 }
 
-function walkAll(walkers: readonly Walker[], onStep: () => void = () => {}): number {
+function walkAll(
+  walkers: readonly Walker[],
+  onStep: () => void = () => {},
+  people: readonly WalkPoint[] = [],
+  isFree: (x: number, z: number) => boolean = () => true,
+): number {
   const arrived = new Set<Walker>();
   for (let time = 0; time < 120; time += DT) {
     for (const walker of walkers) {
-      if (!arrived.has(walker) && stepWalk(walker, walker.waypoints.at(-1)!, walkers, DT)) arrived.add(walker);
+      if (!arrived.has(walker) && stepWalk(walker, walker.waypoints.at(-1)!, { walkers, people, isFree }, DT)) arrived.add(walker);
     }
     onStep();
     if (arrived.size === walkers.length) return time;
@@ -90,5 +95,53 @@ describe("walking agents", () => {
     const there = createWalker({ x: 0, z: 0 }, [{ x: 0, z: 12 }]);
     const back = createWalker({ x: 0, z: 12 }, [{ x: 0, z: 0 }]);
     expect(walkAll([there, back])).toBeLessThan(12 / 4.4 + 1.5);
+  });
+
+  it.each([0, 0.3, -0.6])("walk around somebody standing %f beside their route and come back to it", (beside) => {
+    const person = { x: beside, z: 8 };
+    const walker = createWalker({ x: 0, z: 0 }, [{ x: 0, z: 16 }]);
+    const previous = walker.mesh.position.clone();
+    let closest = Infinity;
+    walkAll(
+      [walker],
+      () => {
+        const { position } = walker.mesh;
+        closest = Math.min(closest, Math.hypot(position.x - person.x, position.z - person.z));
+        expect(position.distanceTo(previous) / DT).toBeLessThan(5.5);
+        previous.copy(position);
+      },
+      [person],
+    );
+    expect(closest).toBeGreaterThan(0.8);
+    expect(walker.mesh.position.x).toBeCloseTo(0);
+  });
+
+  it("pass on the free side of somebody standing by a wall", () => {
+    const walker = createWalker({ x: 0, z: 0 }, [{ x: 0, z: 16 }]);
+    let furthest = 0;
+    walkAll(
+      [walker],
+      () => {
+        furthest = Math.max(furthest, walker.mesh.position.x);
+      },
+      [{ x: 0.2, z: 8 }],
+      (x) => x > -0.4,
+    );
+    expect(furthest).toBeGreaterThan(1);
+  });
+
+  it("do not twitch when somebody runs across their way", () => {
+    const person = { x: -6, z: 8 };
+    const walker = createWalker({ x: 0, z: 0 }, [{ x: 0, z: 16 }]);
+    const previous = walker.mesh.position.clone();
+    walkAll(
+      [walker],
+      () => {
+        person.x += 5 * DT;
+        expect(walker.mesh.position.distanceTo(previous) / DT).toBeLessThan(5.5);
+        previous.copy(walker.mesh.position);
+      },
+      [person],
+    );
   });
 });

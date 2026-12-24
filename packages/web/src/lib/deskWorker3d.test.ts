@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { OfficeLayout } from "@t3-office/protocol";
 import { buildOfficeLayout } from "../../../server/src/layout.ts";
 import { findChairSpot, leaveChair, mirrorDeskWorker, readBodyPose, stepDeskHop, takeChair } from "./agentRide3d.ts";
-import { type Walker, getWalkerLimbs } from "./agentWalk3d.ts";
+import { NO_DETOUR, type Walker, getWalkerLimbs } from "./agentWalk3d.ts";
 import { DESK_MODEL, type DeskActivity } from "./deskWorker3d.ts";
 import { getModelPrototypeParts, preloadOfficeModels } from "./modelLoader.ts";
 import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh } from "./office3dBuilder.ts";
@@ -327,6 +327,7 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
       pace: 0,
       stride: 0,
       yaw: 0,
+      detour: NO_DETOUR,
     };
     const agent: Parameters<typeof takeChair>[0] = {
       ...walker,
