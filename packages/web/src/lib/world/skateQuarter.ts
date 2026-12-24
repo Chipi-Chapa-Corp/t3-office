@@ -5,6 +5,8 @@ import { THEME } from "./theme.ts";
 import type { TownPlan } from "./townPlan.ts";
 
 const CORNER = HOUSE_DEPTH + 0.1;
+const STANDS = 2.7;
+const PLAYGROUND = 14;
 const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, d: 0.3, floors: 1 } as const;
 
 export function laySkateQuarter(town: TownPlan, park: Quad): void {
@@ -30,13 +32,13 @@ export function laySkateQuarter(town: TownPlan, park: Quad): void {
   for (let i = 0, z = north + 9; z < south - 6; i += 1, z += 7.3) town.overhead(i % 3 === 1 ? "laundry" : "string_lights", [westStreetWest, z], [westStreetEast, z]);
 
   const grove: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: ni + WALK_WIDTH, z1: park.z0 - 1.2 };
-  const play: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: park.z1 + 1.2, z1: si - WALK_WIDTH };
+  const play: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: Math.min(park.z1 + STANDS, si - WALK_WIDTH), z1: si - WALK_WIDTH };
   const apron: Quad = { ...grove, z0: grove.z1, z1: play.z0 };
   town.paved.push(apron);
   surfaces.rect(apron, BLOCK_Y, "pavers", THEME.stone);
   layGrove(town, grove);
-  laySkatepark(town, park);
-  layPlayground(town, play);
+  laySkatepark(town, park, play.z0 - park.z1 >= STANDS);
+  if (play.z1 - play.z0 > PLAYGROUND) layPlayground(town, play);
 }
 
 function layGrove(town: TownPlan, grove: Quad): void {
@@ -53,21 +55,22 @@ function layGrove(town: TownPlan, grove: Quad): void {
   town.lamp(grove.x1 - 8.2, z + 2.2);
 }
 
-function laySkatepark(town: TownPlan, park: Quad): void {
+function laySkatepark(town: TownPlan, park: Quad, hasStands: boolean): void {
   const { surfaces } = town;
   const x = (park.x0 + park.x1) / 2;
   surfaces.rect({ x0: park.x0 - 0.38, x1: park.x1 + 0.38, z0: park.z0 - 0.12, z1: park.z1 + 0.12 }, GROUND_Y + 0.066, "skate", 0xb7b1a6);
   town.buildings.push({ ...MURAL, x: x - 1, z: park.z0 - 0.62, rotY: 0, w: park.x1 - park.x0 - 5 });
-  for (let z = park.z0 + 1.6; z < park.z1; z += 3) town.put("chain_fence", park.x0 - 0.9, z, Math.PI / 2);
-  for (const dx of [7.4, -8.6]) town.put("bleacher", x + dx, park.z1 - 0.7, Math.PI);
-  for (const dx of [-3.2, 2]) town.plant(x + dx, park.z1 + 0.62, 0);
-  town.plant(park.x1 - 0.05, park.z0 + 11.8, Math.PI / 2);
+  for (let z = park.z0 + 1.6; z < park.z1; z += 3.1) town.put("chain_fence", park.x0 - 0.9, z, Math.PI / 2);
+  town.plant(park.x1 + 0.98, park.z0 + 11.8, Math.PI / 2);
+  if (!hasStands) return;
+  for (const dx of [7.4, -8.6]) town.put("bleacher", x + dx, park.z1 + 0.55, Math.PI);
+  for (const dx of [-3.2, 2]) town.plant(x + dx, park.z1 + 0.8, 0);
 }
 
 function layPlayground(town: TownPlan, play: Quad): void {
   const { surfaces } = town;
-  const court: Quad = { x0: play.x1 - 9.4, x1: play.x1 - 1, z0: play.z0 + 1, z1: Math.min(play.z1 - 1, play.z0 + 12) };
-  const sand: Quad = { x0: play.x0 + 2, x1: play.x0 + 13, z0: play.z0 + 1.6, z1: Math.min(play.z1 - 2, play.z0 + 10) };
+  const court: Quad = { x0: play.x1 - 9.4, x1: play.x1 - 1, z0: play.z0 + 1, z1: play.z0 + 12 };
+  const sand: Quad = { x0: play.x0 + 2, x1: play.x0 + 13, z0: play.z0 + 1.6, z1: play.z0 + 10 };
   surfaces.rect(court, BLOCK_Y, "court", 0xe08a58);
   surfaces.rect(sand, BLOCK_Y - 0.01, "gravel", 0xf0d8a4);
   town.paved.push(court, sand);

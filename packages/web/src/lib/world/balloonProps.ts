@@ -63,10 +63,10 @@ function mooring(): Carver {
   return a;
 }
 
-export const BALLOON_PROPS: Record<string, () => Carver> = {
+export const BALLOON_PROPS = {
   balloon_basket: basket,
   balloon_canopy: canopy,
   balloon_flame: flame,
   balloon_rope: rope,
   balloon_mooring: mooring,
-};
+} satisfies Record<string, () => Carver>;

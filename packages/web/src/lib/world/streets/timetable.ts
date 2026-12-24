@@ -10,6 +10,7 @@ const PERIOD_TICKS = Math.round(PERIOD / TICK);
 const ENTRY_ROOM = 3;
 const SAME_PLACE = 0.05;
 const MOST_PERIODS = 12;
+const STEEPEST_WITHOUT_TURNING_BACK = 3;
 
 export interface Departure {
   readonly route: Route;
@@ -56,9 +57,10 @@ export class Recording {
     const field = (sample: number, k: number) => this.log[(i + sample) * FIELDS + k]!;
     const [at0, at1, v0, v1] = [field(0, 0), field(1, 0), field(0, 1) * SAMPLE_SECONDS, field(1, 1) * SAMPLE_SECONDS];
     const u = 1 - t;
+    const steepest = (at1 - at0) * STEEPEST_WITHOUT_TURNING_BACK;
     const stood = field(0, 4);
     return {
-      at: at0 * (1 + 2 * t) * u * u + v0 * t * u * u + at1 * t * t * (3 - 2 * t) - v1 * t * t * u,
+      at: at0 * (1 + 2 * t) * u * u + Math.min(v0, steepest) * t * u * u + at1 * t * t * (3 - 2 * t) - Math.min(v1, steepest) * t * t * u,
       speed: (v0 * u + v1 * t) / SAMPLE_SECONDS,
       granted: field(0, 2),
       called: field(0, 3),
