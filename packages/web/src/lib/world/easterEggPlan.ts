@@ -18,6 +18,10 @@ export const SHOP_EASTER_EGGS: Readonly<Partial<Record<Shop["trade"], string>>> 
   TOYS: "doge_shrine",
 };
 
+const SEARCHED = 900;
+const SPREAD = 0.5;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
 export function layTownEasterEggs(town: TownPlan): void {
   const { wi, no, upperSouth } = town.lines;
   const x0 = wi + WALK_WIDTH;
@@ -45,89 +49,23 @@ export function layTownEasterEggs(town: TownPlan): void {
 
 export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
   const { orchard, meadow, crossing, southWalk, lookout } = park;
-  const placeIfFree = (asset: string, candidates: readonly (readonly [number, number, number])[], radius: number) => {
-    for (const [x, z, rotY] of candidates) {
-      if (!gardener.isFree(x, z, radius)) continue;
-      gardener.put(asset, x, z, rotY);
-      gardener.keep(x, z, radius);
-      return { x, z };
-    }
-    return null;
+  const [mx, mz] = [(meadow.x0 + meadow.x1) / 2, (meadow.z0 + meadow.z1) / 2];
+  const put = (asset: string, x: number, z: number, rotY: number, radius: number) => {
+    gardener.put(asset, x, z, rotY);
+    gardener.keep(x, z, radius);
   };
-
-  placeIfFree(
-    "dark_souls_bonfire",
-    [
-      [orchard[0] - 2.6, orchard[1] - 0.4, 0.4],
-      [orchard[0] - 1.8, orchard[1] + 2.4, 0.4],
-      [meadow.x0 + 2.8, (meadow.z0 + meadow.z1) / 2 + 2.5, 0.4],
-    ],
-    0.85,
-  );
-
-  const mx = (meadow.x0 + meadow.x1) / 2;
-  const mz = (meadow.z0 + meadow.z1) / 2;
-  placeIfFree(
-    "monolith_2001",
-    [
-      [mx + 1.2, mz - 2.8, 0.3],
-      [mx - 1.6, mz + 1.8, 0.3],
-      [meadow.x1 - 3.6, mz, 0.3],
-    ],
-    0.9,
-  );
-
-  placeIfFree(
-    "shrek_outhouse",
-    [
-      [meadow.x1 - 2.6, meadow.z0 + 3.4, -0.4],
-      [meadow.x1 - 2.8, meadow.z1 - 3.2, -0.4],
-      [orchard[0] + 3.2, orchard[1] - 1.2, -0.4],
-    ],
-    1.1,
-  );
-
-  placeIfFree(
-    "valheim_portal",
-    [
-      [mx - 2.4, mz - 3.6, 0.25],
-      [meadow.x0 + 3.2, meadow.z0 + 3.8, 0.25],
-      [meadow.x1 - 3.6, meadow.z1 - 4.2, 0.25],
-    ],
-    1.35,
-  );
-
-  placeIfFree(
-    "valheim_runestone",
-    [
-      [orchard[0] - 0.8, orchard[1] - 2.5, 0.15],
-      [orchard[0] + 3.2, orchard[1] - 2.2, -0.2],
-      [mx + 2.8, mz + 2.4, 0.2],
-    ],
-    0.75,
-  );
-
-  for (const corner of [
-    [[meadow.x0 + 1.4, meadow.z1 - 1.6, 0.6], [meadow.x0 + 1.4, meadow.z0 + 1.8, 0.6]],
-    [[meadow.x1 - 1.6, mz + 1.2, -1.2], [meadow.x1 - 1.4, meadow.z1 - 1.4, -1.2]],
-    [[lookout.x + 3.4, lookout.z - 1.6, -0.5], [lookout.x - 3.4, lookout.z - 1.6, 0.5]],
-  ] as const) placeIfFree("payphone", corner, 0.6);
-
-  placeIfFree(
-    "forrest_gump_case",
-    [
-      [crossing.x - 1.35, southWalk + 1.05, Math.PI - 0.2],
-      [crossing.x + 2.35, southWalk + 1.05, Math.PI + 0.2],
-    ],
-    0.45,
-  );
-
-  placeIfFree(
-    "sad_keanu_snack",
-    [
-      [lookout.x + 2.25, lookout.z + 0.55, Math.PI + 0.15],
-      [lookout.x - 0.55, lookout.z + 0.7, Math.PI - 0.15],
-    ],
-    0.4,
-  );
+  const putNear = (asset: string, x: number, z: number, rotY: number, radius: number) => {
+    const spot = Array.from({ length: SEARCHED }, (_, i) => ({ x: x + Math.sqrt(i) * SPREAD * Math.cos(i * GOLDEN_ANGLE), z: z + Math.sqrt(i) * SPREAD * Math.sin(i * GOLDEN_ANGLE) })).find((each) => gardener.isFree(each.x, each.z, radius));
+    if (spot) put(asset, spot.x, spot.z, rotY, radius);
+  };
+  putNear("dark_souls_bonfire", orchard[0] - 2.6, orchard[1] - 0.4, 0.4, 0.85);
+  putNear("monolith_2001", mx + 1.2, mz - 2.8, 0.3, 0.9);
+  putNear("shrek_outhouse", meadow.x1 - 2.6, meadow.z0 + 3.4, -0.4, 1.1);
+  putNear("valheim_portal", mx - 2.4, mz - 3.6, 0.25, 1.35);
+  putNear("valheim_runestone", orchard[0] - 0.8, orchard[1] - 2.5, 0.15, 0.75);
+  putNear("payphone", meadow.x0 + 1.4, meadow.z1 - 1.6, 0.6, 0.6);
+  putNear("payphone", meadow.x1 - 1.6, mz + 1.2, -1.2, 0.6);
+  putNear("payphone", lookout.x + 3.4, lookout.z - 1.6, -0.5, 0.6);
+  put("forrest_gump_case", crossing.x - 1.35, southWalk + 1.05, Math.PI - 0.2, 0.45);
+  put("sad_keanu_snack", lookout.x - 0.55, lookout.z + 0.7, Math.PI - 0.15, 0.4);
 }
