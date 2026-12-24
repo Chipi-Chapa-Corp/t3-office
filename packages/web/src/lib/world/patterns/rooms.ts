@@ -4,7 +4,7 @@ import { type Color, type Ink, picture, PICTURES, ROOMS } from "./sheet.ts";
 export const ROOM = { width: 3, height: 2.66, depth: 2.8, focus: 4.2 } as const;
 
 const BACK_SHARE = ROOM.focus / (ROOM.focus + ROOM.depth);
-const TEXEL = 0.012;
+const TEXEL = 6.1 / PICTURES.size;
 const HALF = ROOM.width / 2;
 
 const OAK: Color = [0.36, 0.22, 0.12];

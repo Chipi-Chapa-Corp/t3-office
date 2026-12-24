@@ -5,7 +5,7 @@ export const CLOTHS = 8;
 export const KEEPSAKES = 8;
 export const KEEPSAKE_SIZE = 0.6;
 
-const TEXEL = 0.005;
+const TEXEL = 2.6 / PICTURES.size;
 const LINEN: Color = [0.82, 0.76, 0.66];
 
 type Draw = (u: number, v: number, ink: Ink) => void;

@@ -4,7 +4,7 @@ import { ROOM, SET_SIZE } from "./rooms.ts";
 import { PICTURES, WEAVES } from "./sheet.ts";
 import { BRICKWORK, EDGE_RAMP, NOISE_CELLS, TONE_RANGE } from "./weaves.ts";
 
-const PICTURE_TEXELS = 120;
+const PICTURE_TEXELS = Math.round(PICTURES.size * 0.234);
 
 export const WEAVES_GLSL = `
 uniform sampler2DArray uWeaves;
