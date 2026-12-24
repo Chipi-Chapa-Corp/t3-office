@@ -14,9 +14,11 @@ function measureSolids({ position, tone, index }: PackedGeometry): SolidShape[] 
 }
 
 export function bakeVenue(recipes: Recipes): Parcel<VenuePack> {
-  const carved = carveRecipes(recipes);
+  const models = Object.entries(recipes).map(([name, make]) => [name, make()] as const);
+  const shells = new Set(models.filter(([, { isShell }]) => isShell).map(([name]) => name));
+  const carved = carveRecipes(Object.fromEntries(models.map(([name, model]) => [name, () => model])));
   return wrapParcel({
     kit: joinKits(carved.map(([name, geometry]) => packModel(name, geometry))),
-    solids: Object.fromEntries(carved.filter(([name]) => !name.includes("#")).map(([name, geometry]) => [name, measureSolids(geometry)])),
+    solids: Object.fromEntries(carved.filter(([name]) => !name.includes("#")).map(([name, geometry]) => [name, shells.has(name) ? [] : measureSolids(geometry)])),
   });
 }

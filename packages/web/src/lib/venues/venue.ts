@@ -10,7 +10,11 @@ import type { Placement, Quad } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
 
-export type Recipes = Readonly<Record<string, () => Carver>>;
+export interface Model extends Pick<Carver, "build" | "buildCaster"> {
+  readonly isShell?: true;
+}
+
+export type Recipes = Readonly<Record<string, () => Model>>;
 
 export interface VenuePack {
   readonly kit: PackedKit;
@@ -44,6 +48,8 @@ export interface Pane {
   readonly isRound?: boolean;
 }
 
+export type Sheet = readonly [Vec, Vec, Vec, Vec];
+
 export interface SeatKey {
   readonly code: string;
   readonly label: string;
@@ -61,6 +67,7 @@ export interface Furnishing<Moving extends string = string> {
   readonly pieces: readonly Piece[];
   readonly moving: Readonly<Record<Moving, Piece>>;
   readonly panes: readonly Pane[];
+  readonly sheets?: readonly Sheet[];
   readonly seats: Readonly<Record<string, readonly SeatPose[]>>;
   readonly keys: Readonly<Record<string, readonly SeatKey[]>>;
   readonly keeper: { readonly at: Vec; readonly turn: number } | null;

@@ -75,12 +75,12 @@ interface Fitted {
 
 export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, kit, solids }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
   const furnishing = venue.furnish(room);
-  const { pieces, moving, panes } = furnishing;
+  const { pieces, moving, panes, sheets = [] } = furnishing;
   const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
   yield;
   const batch = new KitBatch(kit, placements, "shop");
   yield;
-  const glass = glazeRoom(stance, panes);
+  const glass = glazeRoom(stance, panes, sheets);
   yield;
   const colliders = collidePieces(stance, pieces, solids).map((collider) => raiseCollider(collider, stance.y - BLOCK_Y));
   yield;

@@ -104,7 +104,7 @@ export function packModel(name: string, { levels = [], goods = [], ...geometry }
   };
 }
 
-export function carveRecipes(recipes: Readonly<Record<string, () => Carver>>): [string, PackedGeometry][] {
+export function carveRecipes(recipes: Readonly<Record<string, () => Pick<Carver, "build" | "buildCaster">>>): [string, PackedGeometry][] {
   return Object.entries(recipes).flatMap(([name, make]) => {
     const carver = make();
     const caster = carver.buildCaster();
