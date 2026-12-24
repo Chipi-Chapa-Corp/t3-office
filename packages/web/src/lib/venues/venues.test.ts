@@ -193,7 +193,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const isWithinReach = ({ at }: Deed) =>
       reached.some(([across, out]) => {
         const { x, z } = toWorldSpot(shop, across, out);
-        const found = living.deedNear(new THREE.Vector3(x, shop.y, z), shop.rotY + Math.atan2(at[0] - across, at[2] - out));
+        const found = living.deedNear(new THREE.Vector3(x, shop.y, z), shop.rotY + Math.atan2(at[0] - across, at[2] - out), { missOf: () => Infinity });
         const isSeatNearer = living.seats.all.some((seat) => Math.hypot(seat.x - x, seat.z - z) <= (found?.away ?? 0));
         return found !== null && !isSeatNearer && new THREE.Vector3(...found.at).distanceTo(new THREE.Vector3(...at)) < 0.001;
       });

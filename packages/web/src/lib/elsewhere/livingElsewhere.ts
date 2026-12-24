@@ -8,7 +8,8 @@ import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
-import { ARM, collidePieces, standPiece } from "../venues/livingVenue.ts";
+import { findAtHand } from "../venues/atHand.ts";
+import { collidePieces, standPiece } from "../venues/livingVenue.ts";
 import { glazeRoom } from "../venues/panes.ts";
 import type { Deed, Piece, Ring } from "../venues/venue.ts";
 import type { Opened } from "../venues/venuePackage.ts";
@@ -17,6 +18,7 @@ import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import { inQuad, type Quad, type Stance } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
+import type { Gaze } from "../world/viewpoint.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import { blendAir } from "./air.ts";
 import { Cast } from "./cast.ts";
@@ -31,7 +33,7 @@ const EVERYWHERE: Quad = { x0: -REACH, x1: REACH, z0: -REACH, z1: REACH };
 const NOWHERE: FloorPiece = { quad: { x0: 1, x1: -1, z0: 1, z1: -1 }, rise: [0, 0, 0, 0] };
 const IN_WORLD = new THREE.Matrix4().makeTranslation(STANCE.x, STANCE.y, STANCE.z);
 const CARRIES = 26;
-const REACHES = { down: 0.5, up: 2.2 } as const;
+const STOOPS = 0.5;
 const PLAIN = 0xffffff;
 const START = "start";
 const WAY_OUT = ["⌫", "Back to the town"] as const;
@@ -155,14 +157,9 @@ export class LivingElsewhere {
     this.#cast.step(crowd, IN_WORLD, lookOf);
   }
 
-  deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
-    const [across, up, out] = this.toLocal(feet.x, feet.y, feet.z);
-    const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
-    const effort = (deed: Deed) => away(deed) - 0.3 * Math.cos(Math.atan2(deed.at[0] - across, deed.at[2] - out) - facing);
-    const [nearest] = this.#deeds.filter((deed) => away(deed) < ARM && deed.at[1] > up - REACHES.down && deed.at[1] < up + REACHES.up).toSorted((a, b) => effort(a) - effort(b));
-    if (!nearest) return null;
-    const { x, y, z } = this.#toWorld(nearest.at);
-    return { ...nearest, away: away(nearest), hint: { at: [x, y, z], keys: [["E", nearest.verb], WAY_OUT] } };
+  deedNear({ x, y, z }: THREE.Vector3, facing: number, gaze: Gaze): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
+    const nearest = findAtHand(this.#deeds, { feet: this.toLocal(x, y, z), ahead: facing, stoops: STOOPS, toWorld: (at) => this.#toWorld(at) }, gaze);
+    return nearest && { ...nearest, hint: { at: nearest.spot, keys: [["E", nearest.verb], WAY_OUT] } };
   }
 
   press(code: string): void {

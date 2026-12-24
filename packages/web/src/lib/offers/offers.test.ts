@@ -7,6 +7,7 @@ import { chooseLift, choosePress, chooseTag, type Surroundings } from "./offer.t
 import { hintToUse } from "./furniture.ts";
 import { offersAround } from "./offers.ts";
 
+const GUARD_HEIGHT = 2.05;
 const STANDING = [
   ["tram seat", "Sit down", "got on"],
   ["cat", "Pet Zaplatka", "petted"],
@@ -37,13 +38,17 @@ const SILENT =["paint", "sofa", "lamp", "notice", "full hands"] as const;
 
 type Feature = (typeof STANDING | typeof SEATED | typeof LIFTED)[number][0] | (typeof SILENT)[number];
 
-const says = (verb: string): ThingHint => ({ at: [0, 0, 0], keys: [["E", verb]] });
+const spotOf = (feature: Feature): ThingHint["at"] => [0, 0, 10 + COUNTER.indexOf(feature)];
+const says = (verb: string, at: ThingHint["at"] = [0, 0, 0]): ThingHint => ({ at, keys: [["E", verb]] });
 const furniture = (id: string, kind: PlacedFurniture["kind"]): PlacedFurniture => ({ id, kind, x: 0, y: 0, rotation: 0, lit: true });
+
+const COUNTER: readonly Feature[] = ["cat", "handle", "deed", "letter", "egg"];
 
 interface Eyes {
   readonly sees: (spot: { readonly x: number; readonly z: number }) => boolean;
   readonly aimsAt: PlacedFurniture | null;
   readonly isRoomOpen?: boolean;
+  readonly isOn?: Feature;
 }
 
 function standAmong(features: readonly Feature[], sittingOnId: string | null = null, eyes: Eyes | null = null, isNewlySeated = false) {
@@ -53,6 +58,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
   const seat: TownSeat = { id: "seat:barber_chair-0-0", x: 0, z: 0, yaw: 0, floor: 0, height: 0.5, posture: { verb: "Sit down" } as TownSeat["posture"], moved: [0, 0], rose: 0 };
   const carrier = { doorstep: () => (has("doorstep") ? [0, 0] : null) } as unknown as Carrier;
   const placed = [has("sofa") && furniture("sofa", "sofa"), has("lamp") && furniture("lamp", "neon_sign")].filter((item) => item !== false);
+  const isThingOffered = (rivalDistance: number) => has("thing") && (rivalDistance > 0 || eyes?.isOn === "thing");
   const aimedLabel = eyes?.aimsAt ? hintToUse(eyes.aimsAt, eyes.isRoomOpen ?? true) : null;
   const around = {
     selfId: "me",
@@ -92,38 +98,38 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     things: {
       hands: {
         isWishingForSeat: () => false,
-        hint: () => (has("thing") ? says("Take") : null),
-        isUsable: () => has("thing") || has("full hands"),
-        noticed: () => (has("thing") ? "ball:1" : null),
+        hint: (_: unknown, rivalDistance: number) => (isThingOffered(rivalDistance) ? says("Take") : null),
+        isUsable: (_: unknown, rivalDistance: number) => isThingOffered(rivalDistance) || has("full hands"),
+        noticed: (_: unknown, rivalDistance: number) => (isThingOffered(rivalDistance) ? "ball:1" : null),
         pressUse: does("took"),
       },
     },
     place: {
       balloon: null,
-      cellarParty: { deedNear: () => (has("handle") ? { hint: says("Let off steam"), press: does("let off steam") } : null) },
+      cellarParty: { deedNear: () => (has("handle") ? { hint: says("Let off steam", spotOf("handle")), press: does("let off steam") } : null) },
       seatOf: () => (has("barber") ? seat : null),
       noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
       plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
       shops: { venues: { hintInSeat: () => null, deedNear: () => null } },
-      open: { shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } } },
+      open: { shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell", spotOf("deed")), press: does("rang") } : null) } } },
     },
     motors: has("spring") ? { keyholeNear: () => ({ motor: { keyhole: { x: 0, y: 0, z: 0 } }, spring: { hasKey: true, isFull: false } }), lockedNear: () => null, crank: does("wound it up") } : null,
     stage: {
       mirrorNear: () => (has("mirror") ? { x: 0, y: 0, z: 0 } : undefined),
-      easterEggHintNear: () => (has("egg") ? says("Honk") : null),
+      easterEggHintNear: () => (has("egg") ? says("Honk", spotOf("egg")) : null),
       interactEasterEggNear: () => {
         done.push("honked");
         return {};
       },
     },
-    viewpoint: { caption: [0, 0, 0], isFirstPerson: eyes !== null, isAhead: eyes?.sees ?? (() => true) },
+    viewpoint: { caption: [0, 0, 0], isFirstPerson: eyes !== null, isAhead: eyes?.sees ?? (() => true), missOf: ([, y, z]: ThingHint["at"]) => (eyes?.isOn && (eyes.isOn === "guard" ? y === GUARD_HEIGHT : z === spotOf(eyes.isOn)[2]) ? 0 : Infinity) },
     zaplatka: {
-      hint: () => (has("cat in arms") ? { at: [0, 0, 0], keys: [["Q", "Put her down"]] } : has("cat") ? { at: [0, 0, 0], keys: [["E", "Pet Zaplatka"], ["Q", "Pick her up"]] } : null),
+      hint: () => (has("cat in arms") ? { at: [0, 0, 0], keys: [["Q", "Put her down"]] } : has("cat") ? { at: spotOf("cat"), keys: [["E", "Pet Zaplatka"], ["Q", "Pick her up"]] } : null),
       isPettedBy: () => false,
       isCarriedBy: () => has("cat in arms"),
     },
     whiteboards: { near: () => (has("whiteboard") ? furniture("board", "whiteboard") : null) },
-    mailCorner: { canTake: () => has("letter"), hint: says("Take your letter") },
+    mailCorner: { canTake: () => has("letter"), hint: says("Take your letter", spotOf("letter")) },
     pageBoards: { near: () => (has("page") ? { placement: { x: 0, z: 0, scale: 1 }, hit: {} } : null), open: () => true },
     elsewhere: { deedNear: () => null },
   } as unknown as Surroundings;
@@ -192,6 +198,15 @@ describe("what one can do here", () => {
       expect(standAmong(["thing", "seat"], null, tank)).toMatchObject({ verb: "Take", done: ["took"] });
       for (const feature of ["handle", "deed", "seat", "mirror", "whiteboard", "page", "telescope", "egg"] as const) expect(standAmong([feature], null, tank), feature).toMatchObject({ verb: "Feed the fish", done: ["used tank"] });
     });
+  });
+
+  it.each(STANDING.filter(([feature]) => ["thing", "guard", ...COUNTER].includes(feature)))("does what the eye is on at a counter where everything is within reach: %s", (isOn, verb, deed) => {
+    const counter = [...STANDING.map(([feature]) => feature), "paint", "lamp"] as const;
+    for (const aimsAt of [null, furniture("tank", "aquarium")]) expect(standAmong(counter, null, { sees: () => true, aimsAt, isOn })).toMatchObject({ verb, done: [deed] });
+  });
+
+  it("goes on with what is in the hands, whoever the eye is on", () => {
+    expect(standAmong(["full hands", "guard"], null, { sees: () => true, aimsAt: null, isOn: "guard" }).done).toEqual(["took"]);
   });
 
   it("tells somebody who has just sat down how to get up again, and then keeps quiet", () => {

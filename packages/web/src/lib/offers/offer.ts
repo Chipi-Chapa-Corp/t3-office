@@ -14,7 +14,7 @@ import type { Neighbourhood } from "../world/neighbourhood.ts";
 import type { Placement } from "../world/plan.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
 import type { Spot } from "../world/townPlan.ts";
-import type { Viewpoint } from "../world/viewpoint.ts";
+import type { Gaze, Viewpoint } from "../world/viewpoint.ts";
 import type { WorldStage } from "../world/worldStage.ts";
 
 type Press = () => void;
@@ -79,14 +79,14 @@ export interface Surroundings {
 export type Offering = (around: Surroundings) => Offer | null;
 
 interface Doing {
-  deedNear(feet: THREE.Vector3, facing: number): { readonly hint: ThingHint; readonly away: number; press(): void } | null;
+  deedNear(feet: THREE.Vector3, facing: number, gaze: Gaze): { readonly hint: ThingHint; readonly away: number; press(): void } | null;
 }
 
-export function offerNearest({ self, feet, freeSeat }: Surroundings, where: Doing): Offer | null {
+export function offerNearest({ self, feet, freeSeat, viewpoint }: Surroundings, where: Doing): Offer | null {
   if (!feet || self.sittingOnId) return null;
-  const deed = where.deedNear(feet, self.angle);
+  const deed = where.deedNear(feet, self.angle, viewpoint);
   const toSeat = freeSeat ? Math.hypot(freeSeat.x - feet.x, freeSeat.z - feet.z) : Infinity;
-  return deed && toSeat > deed.away ? { label: deed.hint, press: () => deed.press() } : null;
+  return deed && (toSeat > deed.away || viewpoint.missOf(deed.hint.at) < Infinity) ? { label: deed.hint, press: () => deed.press() } : null;
 }
 
 const USE = "E";
