@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type Kit, KitMesh } from "./kitMesh.ts";
+import { type Customer, type Kit, KitMesh, NOTHING_ID } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
 import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
@@ -12,8 +12,11 @@ import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
+const ROOFS: ReadonlySet<string> = new Set(["wisteria_gate"]);
 const PLANT_LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + RESORT_AFTER }))];
 const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from: 42 }];
+
+const DARK = 4096;
 
 export const kitUniforms = {
   uNight: { value: 0 },
@@ -180,10 +183,10 @@ if (isGlass > 0.5) {
   kitGlow += lamp * isAwake * 0.95;
   kitTone *= mix(1.0, 0.45, uNight);
 }
-kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
+kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow * (1.0 - step(${DARK}.0 - 0.5, vState));
 if (fract(vState) > 0.0) {
-  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 1.3);
-  kitGlow += fract(vState) * vec3(1.0, 0.72, 0.36) * (kitTone * 0.5 + 0.12 + edge) * mix(0.8, 0.5, uNight);
+  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 2.0);
+  kitGlow += fract(vState) * (kitTone * 0.42 + vec3(1.0, 0.5, 0.12) * edge * 1.3) * mix(1.0, 0.7, uNight);
 }
 float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
@@ -259,7 +262,8 @@ interface Form {
 }
 
 function findForm(kit: Kit, asset: string): Form {
-  const geometry = kit.idOf(asset)!;
+  const geometry = kit.idOf(asset);
+  if (geometry === undefined) return { geometry: NOTHING_ID, levels: [], bounds: null, shade: NOTHING_ID };
   const isPlant = kit.idOf(asset + LEVEL_SUFFIXES[0]) !== undefined;
   const levels = (isPlant ? PLANT_LEVELS : PROP_LEVELS).flatMap(({ suffix, from }) => {
     const level = kit.idOf(asset + suffix);
@@ -290,6 +294,7 @@ interface Detailed extends Pick<Form, "levels"> {
 interface Grown {
   readonly id: number;
   readonly crown: Crown;
+  readonly steps: number;
   fade: number;
 }
 
@@ -298,7 +303,7 @@ export interface Fixture {
   dispose(): void;
 }
 
-export class KitBatch implements Fixture {
+export class KitBatch implements Fixture, Customer {
   readonly root = new THREE.Group();
   readonly #kit: Kit;
   readonly #mesh: KitMesh;
@@ -306,6 +311,7 @@ export class KitBatch implements Fixture {
   readonly #casterIds: (number | null)[];
   readonly #detailed: Detailed[] = [];
   readonly #grown: Grown[] = [];
+  readonly #awaited = new Map<number, string>();
   readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
@@ -320,10 +326,11 @@ export class KitBatch implements Fixture {
       const { geometry, levels, bounds, shade } = form;
       const spot = composeMatrix(p);
       const id = mesh.addInstance(geometry);
+      if (geometry === NOTHING_ID) this.#awaited.set(id, p.asset);
       mesh.setMatrixAt(id, spot);
       mesh.setColorAt(id, p.tint === undefined ? WHITE : tint.set(p.tint));
       if (levels.length > 1) this.#detailed.push({ id, foot: p, levels });
-      if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), fade: 0 });
+      if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), steps: ROOFS.has(p.asset) ? FADE.entire : FADE.steps, fade: 0 });
       if (!caster || p.isShadowless) return null;
       const shadow = caster.addInstance(shade);
       caster.setMatrixAt(shadow, spot);
@@ -334,6 +341,26 @@ export class KitBatch implements Fixture {
     this.#caster = caster;
     this.root.add(mesh);
     if (caster) this.root.add(caster);
+    if (!this.isServed) kit.await(this);
+  }
+
+  get isServed(): boolean {
+    return this.#awaited.size === 0;
+  }
+
+  *wishesFrom(eye: THREE.Vector3): Generator<readonly [asset: string, distance: number]> {
+    for (const [index, asset] of this.#awaited) yield [asset, this.#mesh.distanceTo(index, eye)];
+  }
+
+  fill(): void {
+    for (const [index, asset] of this.#awaited) {
+      const { geometry, shade } = findForm(this.#kit, asset);
+      if (geometry === NOTHING_ID) continue;
+      this.#awaited.delete(index);
+      this.#mesh.setGeometryIdAt(index, geometry);
+      const caster = this.#casterIds[index];
+      if (this.#caster && caster !== null && caster !== undefined) this.#caster.setGeometryIdAt(caster, shade);
+    }
   }
 
   refine(eye: THREE.Vector3): void {
@@ -356,7 +383,7 @@ export class KitBatch implements Fixture {
   clearSight(eye: THREE.Vector3, focus: THREE.Vector3): void {
     const isCloseUp = eye.distanceTo(focus) < CLOSE_UP;
     for (const tree of this.#grown) {
-      const fade = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * FADE.steps) + Math.round(trunkCoverOf(tree.crown, eye, focus) * FADE.steps) * FADE.base;
+      const fade = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * tree.steps) + Math.round(trunkCoverOf(tree.crown, eye, focus) * FADE.steps) * FADE.base;
       if (fade === tree.fade) continue;
       tree.fade = fade;
       this.#mesh.getColorAt(tree.id, livery);
@@ -376,7 +403,14 @@ export class KitBatch implements Fixture {
   }
 
   reshape(index: number, asset: string): void {
-    this.#mesh.setGeometryIdAt(index, this.#kit.idOf(asset)!);
+    const geometry = this.#kit.idOf(asset);
+    if (geometry !== undefined) {
+      this.#awaited.delete(index);
+      this.#mesh.setGeometryIdAt(index, geometry);
+      return;
+    }
+    this.#awaited.set(index, asset);
+    this.#kit.await(this);
   }
 
   signal(index: number, color: number, state: number): void {
@@ -390,6 +424,12 @@ export class KitBatch implements Fixture {
     this.#mesh.setColorAt(index, livery);
   }
 
+  darken(index: number, isDark: boolean): void {
+    this.#mesh.getColorAt(index, livery);
+    livery.w = 1 + (isDark ? DARK : 0) + (livery.w % 1);
+    this.#mesh.setColorAt(index, livery);
+  }
+
   pose(index: number, place: THREE.Matrix4): void {
     matrix.copy(place).scale(scaling.setScalar(KIT_UNIT));
     this.#mesh.setMatrixAt(index, matrix);
@@ -398,6 +438,7 @@ export class KitBatch implements Fixture {
   }
 
   dispose(): void {
+    this.#kit.forget(this);
     this.#mesh.dispose();
     this.#caster?.dispose();
   }
