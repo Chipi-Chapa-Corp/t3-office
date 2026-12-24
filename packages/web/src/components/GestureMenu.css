@@ -1,0 +1,51 @@
+.gesture-menu {
+  position: absolute;
+  top: calc(100% + 0.625rem);
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.25rem;
+  padding: 0.375rem;
+  border-radius: 1.25rem;
+  background: var(--glass);
+  backdrop-filter: var(--frost);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+
+.gesture-choice {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  min-width: 5.25rem;
+  padding: 0.5rem 0.625rem;
+  border: none;
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gesture-choice:hover {
+  background: var(--hover);
+}
+
+.gesture-sign {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.gesture-choice kbd {
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+@media (hover: none) {
+  .gesture-choice kbd {
+    display: none;
+  }
+}
