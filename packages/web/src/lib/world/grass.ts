@@ -1,11 +1,11 @@
 import * as THREE from "three";
+import { findLawn, type LawnPatch, PATCH } from "./lawn.ts";
 import type { Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { NOISE_GLSL } from "./surfaces.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
-const PATCH = 4;
 const MASK_SIZE = 1024;
 
 const BLADES = 1500;
@@ -178,24 +178,20 @@ export type MaskPainter = (context: CanvasRenderingContext2D) => void;
 export class Grass {
   readonly root = new THREE.Group();
   readonly #levels: readonly { readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; readonly cells: THREE.InstancedBufferAttribute }[];
-  readonly #area: Quad;
   readonly #ground: number;
   readonly #mask: THREE.CanvasTexture;
-  readonly #lawnCells: Uint8Array;
-  readonly #columns: number;
+  readonly #lawn: readonly LawnPatch[];
   readonly #seen = new THREE.Matrix4();
 
-  constructor(area: Quad, ground: number, paint: MaskPainter) {
-    this.#area = area;
+  constructor(area: Quad, covered: readonly Quad[], ground: number, paint: MaskPainter) {
     this.#ground = ground;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = MASK_SIZE;
-    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const context = canvas.getContext("2d")!;
     context.scale(MASK_SIZE / (area.x1 - area.x0), MASK_SIZE / (area.z1 - area.z0));
     context.translate(-area.x0, -area.z0);
     paint(context);
-    this.#columns = Math.ceil((area.x1 - area.x0) / PATCH) + 1;
-    this.#lawnCells = this.#findLawn(context);
+    this.#lawn = findLawn(area, covered);
     this.#mask = new THREE.CanvasTexture(canvas);
     this.#mask.flipY = false;
     this.#mask.generateMipmaps = false;
@@ -203,8 +199,7 @@ export class Grass {
     grassUniforms.uMask.value = this.#mask;
     grassUniforms.uMaskArea.value.set(area.x0, area.z0, 1 / (area.x1 - area.x0), 1 / (area.z1 - area.z0));
     grassUniforms.uGround.value = ground;
-    const lawnCount = this.#lawnCells.reduce((sum, isLawn) => sum + isLawn, 0);
-    this.#levels = growPatches(lawnCount).map((geometry) => {
+    this.#levels = growPatches(this.#lawn.length).map((geometry) => {
       const mesh = new THREE.Mesh(geometry, grassMaterial);
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
@@ -214,46 +209,21 @@ export class Grass {
     });
   }
 
-  #findLawn(context: CanvasRenderingContext2D): Uint8Array {
-    const { data } = context.getImageData(0, 0, MASK_SIZE, MASK_SIZE);
-    const rows = Math.ceil((this.#area.z1 - this.#area.z0) / PATCH) + 1;
-    const cells = new Uint8Array(this.#columns * rows);
-    const firstX = Math.floor(this.#area.x0 / PATCH);
-    const firstZ = Math.floor(this.#area.z0 / PATCH);
-    const unitX = (this.#area.x1 - this.#area.x0) / MASK_SIZE;
-    const unitZ = (this.#area.z1 - this.#area.z0) / MASK_SIZE;
-    for (let j = 0; j < MASK_SIZE; j += 2) {
-      for (let i = 0; i < MASK_SIZE; i += 2) {
-        if (data[(j * MASK_SIZE + i) * 4]! < 48) continue;
-        const column = Math.floor((this.#area.x0 + i * unitX) / PATCH) - firstX;
-        const row = Math.floor((this.#area.z0 + j * unitZ) / PATCH) - firstZ;
-        cells[row * this.#columns + column] = 1;
-      }
-    }
-    return cells;
-  }
-
   update(camera: THREE.PerspectiveCamera): void {
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (viewProjection.equals(this.#seen)) return;
     this.#seen.copy(viewProjection);
     frustum.setFromProjectionMatrix(viewProjection);
     const counts = this.#levels.map(() => 0);
-    const rows = this.#lawnCells.length / this.#columns;
-    const firstX = Math.floor(this.#area.x0 / PATCH);
-    const firstZ = Math.floor(this.#area.z0 / PATCH);
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < this.#columns; column += 1) {
-        if (this.#lawnCells[row * this.#columns + column] === 0) continue;
-        const x = (firstX + column) * PATCH;
-        const z = (firstZ + row) * PATCH;
-        box.min.set(x - 0.3, this.#ground, z - 0.3);
-        box.max.set(x + PATCH + 0.3, this.#ground + 0.8, z + PATCH + 0.3);
-        if (!frustum.intersectsBox(box)) continue;
-        const level = levelAt(box.distanceToPoint(camera.position));
-        this.#levels[level]!.cells.setXY(counts[level]!, firstX + column, firstZ + row);
-        counts[level]! += 1;
-      }
+    for (const [column, row] of this.#lawn) {
+      const x = column * PATCH;
+      const z = row * PATCH;
+      box.min.set(x - 0.3, this.#ground, z - 0.3);
+      box.max.set(x + PATCH + 0.3, this.#ground + 0.8, z + PATCH + 0.3);
+      if (!frustum.intersectsBox(box)) continue;
+      const level = levelAt(box.distanceToPoint(camera.position));
+      this.#levels[level]!.cells.setXY(counts[level]!, column, row);
+      counts[level]! += 1;
     }
     this.#levels.forEach(({ mesh, cells }, level) => {
       const count = counts[level]!;

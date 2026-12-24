@@ -4,10 +4,11 @@ import { resolveCircleCollisions } from "../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
-import { specOf } from "./catalog.ts";
+import { GROWING, specOf } from "./catalog.ts";
 import type { Toss } from "./crash.ts";
 import { letFly } from "./falling.ts";
-import { findSpot, type PlacingWorld } from "./placing.ts";
+import { findLean, type LeaningWorld } from "./leaning.ts";
+import { findSpot } from "./placing.ts";
 import { collideThing } from "./spots.ts";
 import type { ThingSpec } from "./thing.ts";
 import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
@@ -17,12 +18,15 @@ const REACH = 1.3;
 const FACING_COUNTS = 0.6;
 const HINT_LINGERS_MS = 5_000;
 const IN_FRONT = 0.55;
+const TABLE = 0.2;
 const HIGHEST_THROW = 1.2;
 const FOOT_REACH = 0.24;
 const KICK_SHARE = 1.25;
 const KICK_LIFT = 0.28;
 const SLOWEST_KICK = 1.5;
 const BETWEEN_KICKS_MS = 260;
+const BETWEEN_SPLASHES_MS = 500;
+const SPLASHES = { ahead: 0.75, reach: 1.3 } as const;
 const AS_IT_IS: Toss = { velocity: new THREE.Vector3(), spin: new THREE.Vector3() };
 const CATCHES_FIRE = 0.65;
 
@@ -36,7 +40,7 @@ export interface OwnBody {
   readonly sittingOnId: string | null;
 }
 
-export interface HandsWorld extends PlacingWorld {
+export interface HandsWorld extends LeaningWorld {
   readonly selfId: string;
   readonly self: OwnBody;
   readonly elevation: number;
@@ -58,6 +62,7 @@ function hintHeld({ isUsed }: HeldThing, { use }: ThingSpec): HintKeys {
   if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
   if (use.type === "raise") return use.again ? [["E", use.again], ["Q", use.stop]] : [["E", use.stop]];
   if (use.type === "ride" || use.type === "play") return [["E", use.stop], use.signals.hint];
+  if (use.type === "pour") return [["E", use.stop]];
   return [down];
 }
 
@@ -73,6 +78,7 @@ export class ThingHands {
   readonly #sounds: () => OfficeSoundEngine;
   #changedAt = 0;
   #kickedAt = 0;
+  #splashedAt = 0;
 
   constructor(
     store: ThingStore,
@@ -95,14 +101,14 @@ export class ThingHands {
     const { use, carry } = spec;
     const { id, step, isUsed } = held;
     if (use.type === "ride") {
-      if (isUsed) return this.putDown(world);
+      if (isUsed) return this.putDown(world, false);
       if (carry.type === "beside") this.#shift(world.self, carry.offset, 1);
       this.#ask({ type: "use_thing", id, step, isUsed: true }, world);
     } else if (use.type === "throw") this.#throw(held, spec, world);
     else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
     else if (use.type === "release") this.lose(world, AS_IT_IS);
     else if (use.type === "raise" && (use.again || !isUsed)) this.#ask({ type: "use_thing", id, step: (step % LAST_STEP) + 1, isUsed: true }, world);
-    else if (use.type === "eat") {
+    else if (use.type === "eat" || use.type === "feed") {
       if (step < use.bites) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);
     } else if (use.type === "read") this.#ask({ type: "use_thing", id, step: isUsed ? (step + 1) % use.pages : step, isUsed: true }, world);
     else if (isUsed) this.#lower(held, spec, world);
@@ -129,7 +135,7 @@ export class ThingHands {
     return true;
   }
 
-  putDown(world: HandsWorld): boolean {
+  putDown(world: HandsWorld, mayLean = true): boolean {
     const { self, selfId, colliders } = world;
     const held = this.#store.heldBy(selfId);
     if (!held) return false;
@@ -137,7 +143,10 @@ export class ThingHands {
     const from = { ...self };
     if (spec.carry.type === "held") this.#shift(from, [0, IN_FRONT], 1);
     else if (!held.isUsed) this.#shift(from, spec.carry.offset, 1);
-    const spot = findSpot(spec, spec.rests.put, { x: from.x * WORLD_SCALE, z: from.y * WORLD_SCALE, yaw: self.angle }, world);
+    const wish = { x: from.x * WORLD_SCALE, z: from.y * WORLD_SCALE, yaw: self.angle };
+    const laid = findSpot(spec, spec.rests.put, wish, world);
+    const isOnTable = laid !== null && laid.at[1] > world.groundAt(laid.at[0], laid.at[2]) + TABLE;
+    const spot = (mayLean && !isOnTable && findLean(spec, wish, world)) || laid;
     if (!spot) return true;
     this.#ask({ type: "put_thing", id: held.id, ...this.#frame([spot], world), flight: null }, world);
     if (spec.isSolid) this.#stepAside(self, [...colliders, ...collideThing(spec.model, spot)]);
@@ -154,8 +163,9 @@ export class ThingHands {
   live(world: HandsWorld): void {
     const held = this.#store.heldBy(world.selfId);
     const use = held && specOf(held.id)!.use;
+    if (use?.type === "pour" && held!.isUsed) this.#water(held!, world);
     const seconds = held ? this.#store.secondsSinceStep(held.id) : 0;
-    const isEaten = use?.type === "eat" && held!.step >= use.bites && seconds > use.seconds;
+    const isEaten = (use?.type === "eat" || use?.type === "feed") && held!.step >= use.bites && seconds > use.seconds;
     const isBurnt = use?.type === "raise" && use.burnsOut && held!.isUsed && seconds > use.seconds;
     if (isEaten || isBurnt) this.#finish(held!.id, world);
     else if (use?.type === "raise" && use.burnsOut && !held!.isUsed && this.#isNearFlame(held!, world)) this.pressUse(world, Infinity);
@@ -277,6 +287,16 @@ export class ThingHands {
 
   #finish(id: string, world: HandsWorld): void {
     this.#ask({ type: "finish_thing", id, departure: null }, world);
+  }
+
+  #water({ id }: HeldThing, world: HandsWorld): void {
+    const now = performance.now();
+    if (now - this.#splashedAt < BETWEEN_SPLASHES_MS) return;
+    this.#splashedAt = now;
+    const { x, y, angle } = world.self;
+    const [spotX, spotZ] = [x * WORLD_SCALE + Math.sin(angle) * SPLASHES.ahead, y * WORLD_SCALE + Math.cos(angle) * SPLASHES.ahead];
+    const ids = this.#stage.eaten.filter((home) => GROWING.has(specOf(home.id)!) && Math.hypot(home.x - spotX, home.z - spotZ) < SPLASHES.reach).map((home) => home.id);
+    if (ids.length > 0) this.#ask({ type: "water_things", id, ids }, world);
   }
 
   #kick(world: HandsWorld): void {

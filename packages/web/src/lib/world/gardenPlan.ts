@@ -102,6 +102,8 @@ function digPond(gardener: Gardener, { x, z, r }: Disc, shore: Disc, surfaces: G
     if (Math.sin(angle) < 0.1 || !SHRUBS.has(asset)) gardener.bloom(asset, x + Math.cos(angle) * (r + out), z + Math.sin(angle) * (r + out), scale);
   }
   const toWater = Math.atan2(x - shore.x, z - shore.z);
+  const beside = toWater + 1.35;
+  gardener.stand("duck_feed", shore.x + Math.sin(beside) * 1.5, shore.z + Math.cos(beside) * 1.5, beside + Math.PI);
   for (const turn of [-0.62, 0.62]) gardener.stand("bench", shore.x - Math.sin(toWater + turn) * 1.15, shore.z - Math.cos(toWater + turn) * 1.15, toWater + turn * 0.5);
 }
 
@@ -110,6 +112,7 @@ function growVegetables(gardener: Gardener, { bicycles, westWalk, southWalk }: P
   const slots = [0, 3, 6, 9].map((along) => bicycles.z1 + 2.2 + along).filter((z) => z < southWalk && gardener.isFree(x, z, 0.9));
   const beds = slots.slice(0, Math.max(1, slots.length - 1));
   for (const z of beds) gardener.stand("vegetable_bed", x, z, Math.PI / 2);
+  for (const z of beds.slice(0, 1)) gardener.things.push({ id: "watering_can:park-1", x: x - 0.1, y: GROUND_Y, z: z - 1.5, rotY: 0.6 });
   for (const z of slots.slice(beds.length)) {
     gardener.stand("compost_bin", x + 0.6, z - 0.7, -Math.PI / 2);
     gardener.stand("tool_rack", x + 0.9, z + 1.1, -Math.PI / 2);
@@ -131,7 +134,7 @@ function furnishReadingCorner(gardener: Gardener, { x, z, r }: Disc): void {
 function playBoules(gardener: Gardener, { x0, x1, z0, z1 }: Quad, surfaces: GroundPainter): void {
   surfaces.rect({ x0: x0 - 0.12, x1: x1 + 0.12, z0: z0 - 0.12, z1: z1 + 0.12 }, PAVED_Y - 0.012, "flat", THEME.oak, 0.1);
   gardener.pave({ x0, x1, z0, z1 }, "gravel", THEME.gravel);
-  gardener.put("boules", (x0 + x1) / 2, z0 + 2.4, 0, 1, ON_PAVING);
+  gardener.stand("boule_rack", (x0 + x1) / 2, z0 - 0.6);
   gardener.stand("bench", x1 + 0.9, (z0 + z1) / 2, -Math.PI / 2);
 }
 
@@ -144,6 +147,7 @@ function seatPeople(gardener: Gardener, park: ParkLayout): void {
   gardener.stand("picnic_blanket", blanket.x, blanket.z, 0.12);
   gardener.bare.push({ x0: blanket.x - 1.05, x1: blanket.x + 1.05, z0: blanket.z - 0.9, z1: blanket.z + 0.9 });
   gardener.stand("hammock", lawnX + 2.6, lawnZ + 1, -0.7);
+  gardener.put("hammock_sling", lawnX + 2.6, lawnZ + 1, -0.7);
   gardener.stand("litter_bin", forecourt.x0 + 1.3, forecourt.z0 + 0.5, 0, ON_PAVING);
   gardener.stand("litter_bin", lookout.x - 1.5, lookout.z + 1.4);
   if (shore) gardener.stand("litter_bin", shore.x - 1.5, shore.z + 1.5);

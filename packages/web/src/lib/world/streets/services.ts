@@ -1,0 +1,124 @@
+import { seeded } from "../random.ts";
+import { type CarName, CARS, FLEET, kindOf, TRAM, TRAM_COUPLING, TRAM_SECTION, TRAM_SPEED, TWO_WHEELERS, type TwoWheelerName } from "../vehicles/catalog.ts";
+import { type Journey, Route, type Stay } from "./route.ts";
+import type { Build } from "./rules.ts";
+import { BICYCLE_HANDLING, CAR_HANDLING, crosses, type Halt, laneYaw, type Streets } from "./streets.ts";
+import { type Departure, PERIOD } from "./timetable.ts";
+
+const HEADWAY = 16.5;
+const TRAMS = 2;
+const CLEARANCE = 6.5;
+const TRAM_CLEARANCE = 10;
+const RESERVE = 1.15;
+const RESERVE_SECONDS = 62;
+const LONGEST_ERRAND = 90;
+const STRAIGHT_SHARE = 0.62;
+const OUT_FOR_A_RIDE = Object.keys(TWO_WHEELERS) as TwoWheelerName[];
+
+export type VehicleName = CarName | typeof TRAM | TwoWheelerName;
+
+export interface Vehicle {
+  readonly name: VehicleName;
+  readonly build: Build;
+}
+
+export interface Service extends Departure {
+  readonly vehicle: number;
+  readonly until: number;
+}
+
+export interface Roster {
+  readonly vehicles: readonly Vehicle[];
+  readonly services: readonly Service[];
+}
+
+function buildOf(name: VehicleName): Build {
+  if (name === TRAM) return { length: (TRAM_SECTION.length + TRAM_COUPLING) * 2, halfWidth: TRAM_SECTION.halfWidth, cruise: TRAM_SPEED, hugsKerb: false };
+  const { length, halfWidth, speed } = kindOf(name);
+  return { length, halfWidth, cruise: speed, hugsKerb: name in TWO_WHEELERS && TWO_WHEELERS[name as TwoWheelerName].pedals !== null };
+}
+
+const wrap = (time: number) => ((time % PERIOD) + PERIOD) % PERIOD;
+const apart = (a: number, b: number) => Math.min(wrap(a - b), wrap(b - a));
+
+class Dispatcher {
+  readonly vehicles: Vehicle[] = [];
+  readonly services: Service[] = [];
+  readonly #streets: Streets;
+  readonly #routes = new Map<string, Route>();
+
+  constructor(streets: Streets) {
+    this.#streets = streets;
+  }
+
+  send(name: VehicleName, at: number, lanes: readonly number[], stays: readonly Stay[] = []): void {
+    const build = buildOf(name);
+    const route = this.#routeFor({ lanes, stays, handling: build.hugsKerb ? BICYCLE_HANDLING : CAR_HANDLING });
+    const until = at + (route.path.length / build.cruise) * RESERVE + RESERVE_SECONDS + stays.reduce((sum, { hold }) => sum + hold, 0);
+    const isFree = (vehicle: number) => this.services.every((other) => other.vehicle !== vehicle || (wrap(at - other.at) >= other.until - other.at && wrap(other.at - at) >= until - at));
+    const free = this.vehicles.findIndex((vehicle, i) => vehicle.name === name && isFree(i));
+    const vehicle = free >= 0 ? free : this.vehicles.push({ name, build }) - 1;
+    this.services.push({ vehicle, route, build, at, until });
+  }
+
+  borrow(at: number, rnd: () => number): CarName | null {
+    const idle = this.vehicles.flatMap(({ name }, i) => (name in FLEET && this.services.every((other) => other.vehicle !== i || (wrap(at - other.at) >= other.until - other.at && wrap(other.at - at) >= LONGEST_ERRAND)) ? [name as CarName] : []));
+    return idle[Math.floor(rnd() * idle.length)] ?? null;
+  }
+
+  #routeFor(journey: Journey): Route {
+    const key = JSON.stringify(journey);
+    const route = this.#routes.get(key) ?? new Route(this.#streets, journey);
+    this.#routes.set(key, route);
+    return route;
+  }
+}
+
+function wander({ plan }: Streets, entry: number, rnd: () => number): number[] {
+  const lanes = [entry];
+  let from = 0;
+  for (;;) {
+    const lane = plan.lanes[lanes.at(-1)!]!;
+    const junction = plan.junctions
+      .filter((quad) => crosses(lane, quad))
+      .map((quad) => ({ quad, along: ((lane.axis === "x" ? quad.x0 + quad.x1 : quad.z0 + quad.z1) / 2 - lane.from) * lane.direction }))
+      .filter(({ along }) => along > from + 1)
+      .sort((a, b) => a.along - b.along)[0];
+    if (!junction) return lanes;
+    from = junction.along;
+    if (rnd() < STRAIGHT_SHARE) continue;
+    const side = rnd() < 0.5 ? 1 : -1;
+    const next = plan.lanes.findIndex((other) => crosses(other, junction.quad) && Math.sin(laneYaw(other) - laneYaw(lane)) * side > 0.5);
+    from = ((lane.axis === "x" ? junction.quad.z0 + junction.quad.z1 : junction.quad.x0 + junction.quad.x1) / 2 - plan.lanes[next]!.from) * plan.lanes[next]!.direction;
+    lanes.push(next);
+  }
+}
+
+export function planServices(streets: Streets): Roster {
+  const rnd = seeded(515);
+  const { bays, halts, lanes } = streets.plan;
+  const dispatcher = new Dispatcher(streets);
+  const stop = (halt: Halt): Stay => ({ lane: halt.lane, along: halt.at, hold: 8 });
+
+  halts.forEach((halt, i) => {
+    for (let k = 0; k < TRAMS; k += 1) dispatcher.send(TRAM, ((k + i * 0.5) * PERIOD) / TRAMS + 4, [halt.lane], [stop(halt)]);
+  });
+  dispatcher.send("car_baker", 20, [bays.market.lane], [{ bay: "market", spot: 0, halfWidth: FLEET.car_baker.halfWidth, hold: 75 }]);
+  for (const [name, at, spot, hold] of [["car_bambino", 30, 1, 85], ["car_cooper", 72, 0, 85], ["car_escargot", 172, 1, 60]] as const) {
+    dispatcher.send(name, at, [bays.park.lane], [{ bay: "park", spot, halfWidth: FLEET[name].halfWidth, hold }]);
+  }
+  const quiet = lanes.flatMap((_, i) => (i === bays.market.lane ? [] : [i]));
+  for (let k = 0; k < 12; k += 1) {
+    const round = Math.floor(k / OUT_FOR_A_RIDE.length);
+    const name = OUT_FOR_A_RIDE[k % OUT_FOR_A_RIDE.length]!;
+    dispatcher.send(name, wrap(((k + rnd() * 0.4) * PERIOD) / 12), [quiet[(k + round * 2) % quiet.length]!]);
+  }
+
+  lanes.forEach((_, entry) => {
+    for (let at = rnd() * HEADWAY; at < PERIOD - CLEARANCE; at += HEADWAY * (0.75 + rnd() * 0.5)) {
+      const isBusy = dispatcher.services.some((other) => other.route.segments[0]!.id === `${entry}/0` && apart(other.at, at) < (other.build.halfWidth > 1 ? TRAM_CLEARANCE : CLEARANCE));
+      if (!isBusy) dispatcher.send(dispatcher.borrow(at, rnd) ?? CARS[Math.floor(rnd() * CARS.length)]!, at, wander(streets, entry, rnd));
+    }
+  });
+  return dispatcher;
+}
