@@ -15,7 +15,7 @@ import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import { inQuad, type Quad, type Stance } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
-import type { RoomLamp } from "../world/shopRooms.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import { blendAir } from "./air.ts";
 import { Cast, type Original } from "./cast.ts";
 import { Shafts } from "./shafts.ts";
@@ -34,6 +34,7 @@ const PLAIN = 0xffffff;
 const START = "start";
 const WAY_OUT = ["⌫", "Back to the town"] as const;
 const AJAR = 0.05;
+const DECAY = 1.3;
 
 export interface Passage {
   shift(by: Vec): void;
@@ -63,14 +64,14 @@ export class LivingElsewhere {
   readonly root = new THREE.Group();
   readonly seats: TownSeats;
   readonly #setting: Setting;
-  readonly #fixtures: readonly Fixture[];
+  readonly #fixtures: Fixture[];
   readonly #shafts: Shafts;
   readonly #still: readonly Collider[];
   readonly #shut: Set<string>;
   readonly #footings: Map<string, FloorPiece>;
   readonly #voices: Voices;
   readonly #running: ReturnType<Elsewhere["run"]>;
-  readonly #lamps: RoomLamp[];
+  readonly #lamps: Lamp[];
   readonly #held = new Set<string>();
   readonly #cast = new Cast();
   #solids: ColliderField;
@@ -95,7 +96,7 @@ export class LivingElsewhere {
     this.#solids = this.#collide();
     this.#footings = new Map(Object.entries(setting.footings));
     this.#plan = this.#lay();
-    this.#lamps = lights.map(({ at, ...lamp }) => ({ ...lamp, ...this.#toWorld(at) }));
+    this.#lamps = lights.map(({ at, ...lamp }) => ({ ...lamp, ...this.#toWorld(at), decay: DECAY }));
     this.#voices = new Voices(voices);
     this.#breath = { from: air, to: air, seconds: 1, passed: 1 };
     this.seats = new TownSeats(pieces.map((piece) => standPiece(STANCE, piece)), setting.seats);
@@ -110,7 +111,7 @@ export class LivingElsewhere {
     return this.#solids;
   }
 
-  get lamps(): readonly RoomLamp[] {
+  get lamps(): readonly Lamp[] {
     return this.#lamps;
   }
 
@@ -232,6 +233,12 @@ export class LivingElsewhere {
       },
       wake: (name) => passage.wake(arrival(name)),
       rest: (name) => passage.rest(name),
+      hang: (fixture) => {
+        const hook = new THREE.Group().add(fixture.root);
+        hook.position.set(STANCE.x, STANCE.y, STANCE.z);
+        this.#fixtures.push(fixture);
+        this.root.add(hook);
+      },
       cast: (key, figure) => this.#cast.set(key, figure),
       inRoom: ({ x, y, z }) => this.toLocal(x, y, z),
       shift: passage.shift,

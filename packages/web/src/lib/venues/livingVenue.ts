@@ -6,6 +6,7 @@ import { Cast } from "../elsewhere/cast.ts";
 import type { ElsewhereGate } from "../elsewhere/gate.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { KeeperPose } from "../world/keeper.ts";
@@ -13,10 +14,10 @@ import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
-import { SHOP, type Shop } from "../world/shopPlan.ts";
-import type { RoomLamp } from "../world/shopRooms.ts";
+import { behindWalls } from "../world/shopRooms.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { glazeRoom } from "./panes.ts";
+import { isWithin } from "./premises.ts";
 import type { Deed, Furnishing, Guest, LiveRoom, Moment, Piece, Ring, Room, Running, Traveller } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 
@@ -50,10 +51,6 @@ export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"
   readonly gate: Pick<ElsewhereGate, "prepare" | "enter">;
 }
 
-export function roomOf({ halfWidth, back, doorX, decor, building }: Shop): Room {
-  return { halfWidth, back, front: SHOP.front, height: SHOP.height - SHOP.floor, doorX, paint: decor.paint, seed: building.seed };
-}
-
 export function standPiece(shop: Stance, { at: [across, up, out], turn = 0, scale = [1, 1, 1], ...piece }: Piece): Placement {
   return { ...piece, ...toWorldSpot(shop, across, out), y: shop.y + up, rotY: shop.rotY + turn, scale, isShadowless: true };
 }
@@ -67,6 +64,12 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
   });
 }
 
+interface Direction {
+  readonly spot: Stance;
+  readonly pose: KeeperPose;
+  bend(skeleton: Skeleton): void;
+}
+
 interface Fitted {
   readonly furnishing: Furnishing;
   readonly placements: readonly Placement[];
@@ -75,7 +78,7 @@ interface Fitted {
   readonly colliders: readonly Collider[];
 }
 
-export function* raiseVenue(name: string, stance: Stance, room: Room, { plan: venue, kit, solids }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
+export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, kit, solids }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
   const furnishing = venue.furnish(room);
   const { pieces, moving, panes } = furnishing;
   const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
@@ -91,7 +94,7 @@ export function* raiseVenue(name: string, stance: Stance, room: Room, { plan: ve
 
 export class LivingVenue {
   readonly root = new THREE.Group();
-  readonly post: Stance;
+  readonly post: Stance | null;
   readonly seats: TownSeats;
   readonly colliders: ColliderField;
   readonly #name: string;
@@ -99,7 +102,7 @@ export class LivingVenue {
   readonly #room: Room;
   readonly #fixtures: Fixture[];
   readonly #running: Running;
-  readonly #lamps: RoomLamp[];
+  readonly #lamps: Lamp[];
   readonly #keys: Furnishing["keys"];
   readonly #held = new Set<string>();
   readonly #cast = new Cast();
@@ -109,9 +112,9 @@ export class LivingVenue {
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
   #deeds: Deed[] = [];
   #bends = new Map<string, (skeleton: Skeleton) => void>();
-  #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
+  #direction: Direction | null = null;
 
-  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["plan"], benches: BenchStore) {
+  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
     const { pieces, moving, seats, keys, keeper, lights } = furnishing;
     this.#name = `${name}-${room.seed}`;
     this.#stance = stance;
@@ -120,20 +123,24 @@ export class LivingVenue {
     this.#benches = benches;
     this.#keys = keys;
     this.#fixtures = [batch, glass];
-    this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...this.#toWorld(at) }));
-    this.post = { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
+    this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...behindWalls({ ...stance, ...room }), ...this.#toWorld(at) }));
+    this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
-    this.colliders = new ColliderField([...colliders, collideKeeper(this.post)]);
+    this.colliders = new ColliderField([...colliders, ...(this.post ? [collideKeeper(this.post)] : [])]);
     this.root.add(...this.#fixtures.map(({ root }) => root));
     this.#running = venue.run(this.#open(batch, pieces.length, moving));
   }
 
-  get lamps(): readonly RoomLamp[] {
+  get lamps(): readonly Lamp[] {
     return this.#lamps;
   }
 
-  get direction(): { readonly spot: Stance; readonly pose: KeeperPose } | null {
+  get direction(): Direction | null {
     return this.#direction;
+  }
+
+  holds(spot: Pick<THREE.Vector3, "x" | "y" | "z">): boolean {
+    return this.#isInside(this.#inRoom(spot));
   }
 
   step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches, crowd, gate }: VenueFrame): void {
@@ -158,6 +165,7 @@ export class LivingVenue {
   }
 
   deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
+    if (!this.holds(feet)) return null;
     const [across, up, out] = this.#inRoom(feet);
     const ahead = facing - this.#stance.rotY;
     const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
@@ -200,6 +208,7 @@ export class LivingVenue {
     const indexOf = (mover: string) => movers.get(mover)!.index;
     return {
       room: this.#room,
+      inWorld: this.#inWorld,
       notes: {
         read: (note) => this.#benches.get(`${this.#name}-${note}`),
         write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
@@ -212,6 +221,12 @@ export class LivingVenue {
         movers.set(mover, { index, piece });
       },
       pose: (mover, spot) => batch.pose(indexOf(mover), place.multiplyMatrices(this.#inWorld, spot)),
+      sculpt: (kit, asset) => {
+        const sculpture = new KitBatch(kit, [standPiece(this.#stance, { asset, at: [0, 0, 0] })], "shop");
+        this.root.add(sculpture.root);
+        this.#fixtures.push(sculpture, { root: sculpture.root, dispose: () => kit.geometry.dispose() });
+        return (spot) => sculpture.pose(0, place.multiplyMatrices(this.#inWorld, spot));
+      },
       signal: (mover, color, state) => batch.signal(indexOf(mover), color, state),
       show: (mover, isShown) => batch.setVisible(indexOf(mover), isShown),
       shine: (light, strength) => {
@@ -220,8 +235,8 @@ export class LivingVenue {
       play: (ring, at) => this.#rung.push({ ring, at }),
       offer: (deed) => this.#deeds.push(deed),
       bend: ({ id }, bend) => this.#bends.set(id, bend),
-      direct: (at, pose) => {
-        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#stance.rotY + pose.yaw }, pose };
+      direct: (at, pose, bend = () => undefined) => {
+        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#stance.rotY + pose.yaw }, pose, bend };
       },
       hang: (fixture) => {
         const hook = new THREE.Group().add(fixture.root);
@@ -250,12 +265,13 @@ export class LivingVenue {
     return { ...toWorldSpot(this.#stance, across, out), y: this.#stance.y + up };
   }
 
-  #inRoom({ x, y, z }: THREE.Vector3): Vec {
+  #inRoom({ x, y, z }: Pick<THREE.Vector3, "x" | "y" | "z">): Vec {
     const { across, out } = toLocalSpot(this.#stance, x, z);
     return [across, y - this.#stance.y, out];
   }
 
-  #isInside([across, , out]: Vec): boolean {
-    return Math.abs(across) < this.#room.halfWidth && out > this.#room.back && out < this.#room.front;
+  #isInside([across, up, out]: Vec): boolean {
+    const { deep, height, parts } = this.#room;
+    return up > -deep && up < height && isWithin(parts, across, out);
   }
 }

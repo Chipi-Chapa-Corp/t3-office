@@ -78,7 +78,7 @@ export interface Setting<N extends Names = Names> {
   readonly voices: Readonly<Record<N["voice"], Score>>;
 }
 
-export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "direct" | "hang" | "prepare" | "enter"> {
+export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "inWorld" | "sculpt" | "direct" | "prepare" | "enter"> {
   readonly copy: string;
   readonly brief: string;
   readonly log: Log;

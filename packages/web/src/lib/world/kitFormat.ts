@@ -5,6 +5,7 @@ export const KIT_UNIT = 32;
 const FULL_REACH = 32767;
 export const TO_UNIT = FULL_REACH / KIT_UNIT;
 export const MATTE_CODE = 240;
+export const STILL_LEAF = 1;
 export const SHADOW_SUFFIX = "#shadow";
 export const LEVEL_SUFFIXES = ["#mid", "#far"] as const;
 
@@ -25,10 +26,13 @@ export interface Level {
   readonly corners: number;
 }
 
+type Spot = readonly [number, number, number];
+
 export interface GoodShape {
   readonly foot: readonly [number, number, number];
   readonly turn: readonly [number, number, number, number];
   readonly size: readonly [number, number, number];
+  readonly girth: { readonly at: Spot; readonly half: Spot; readonly outside: Spot; readonly under: Spot; readonly ends: readonly [Spot, Spot] };
 }
 
 export interface PackedGood extends GoodShape {
@@ -88,6 +92,7 @@ function boundsOf(position: Int16Array, corners: PackedGeometry["index"] | null 
 }
 
 export const goodName = (model: string, i: number): string => `${model}#${i + 1}`;
+export const shelfOf = (good: string): string => good.slice(0, good.lastIndexOf("#"));
 
 export function packModel(name: string, { levels = [], goods = [], ...geometry }: PackedGeometry): PackedKit {
   const { position, index } = geometry;

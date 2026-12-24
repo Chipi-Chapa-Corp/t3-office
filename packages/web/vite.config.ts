@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -47,6 +48,29 @@ function serveModelPacks(): Plugin {
       server.middlewares.use((request, response, next) => {
         const pack = modelPacks.get(request.url!.slice(1).split("?")[0]!);
         if (pack) response.end(pack);
+        else next();
+      });
+    },
+  };
+}
+
+const EXCALIDRAW_FONTS = path.join(path.dirname(createRequire(import.meta.url).resolve("@excalidraw/excalidraw")), "fonts");
+const CHINESE_FONT = "Xiaolai";
+
+function serveExcalidrawFonts(): Plugin {
+  const fonts = fs
+    .readdirSync(EXCALIDRAW_FONTS)
+    .filter((family) => family !== CHINESE_FONT)
+    .flatMap((family) => fs.readdirSync(path.join(EXCALIDRAW_FONTS, family)).map((name) => `${family}/${name}`));
+  return {
+    name: "serve-excalidraw-fonts",
+    generateBundle() {
+      for (const font of fonts) this.emitFile({ type: "asset", fileName: `assets/excalidraw/fonts/${font}`, source: fs.readFileSync(path.join(EXCALIDRAW_FONTS, font)) });
+    },
+    configureServer(server) {
+      server.middlewares.use("/assets/excalidraw/fonts/", (request, response, next) => {
+        const font = fonts.find((name) => request.url === `/${name}`);
+        if (font) response.end(fs.readFileSync(path.join(EXCALIDRAW_FONTS, font)));
         else next();
       });
     },
@@ -110,7 +134,7 @@ export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), serveModelPacks(), venuePacks(), emitFrontendBuildManifest(), runEarlyScriptFirst()],
+  plugins: [react(), serveModelPacks(), venuePacks(), serveExcalidrawFonts(), emitFrontendBuildManifest(), runEarlyScriptFirst()],
   esbuild: { charset: "ascii" },
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],

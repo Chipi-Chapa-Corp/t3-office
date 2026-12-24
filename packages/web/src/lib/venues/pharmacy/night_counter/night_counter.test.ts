@@ -172,7 +172,7 @@ class Night {
       cast: (key, figure) => void (figure ? this.cast.set(key, figure) : this.cast.delete(key)),
       leave: () => void (this.hasLeft = true),
       inRoom: ({ x, y, z }) => [x, y, z],
-      pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, bar: ignore, sing: ignore, breathe: ignore, wake: ignore, rest: ignore, shift: ignore, become: ignore, go: ignore,
+      pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, hang: ignore, bar: ignore, sing: ignore, breathe: ignore, wake: ignore, rest: ignore, shift: ignore, become: ignore, go: ignore,
     };
     this.#running = place.run(live);
   }
