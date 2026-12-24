@@ -9,7 +9,7 @@ const fountain = createCollider(20 / WORLD_SCALE, 20 / WORLD_SCALE, 2.6 / WORLD_
 const world = { colliders: [fountain], groundAt: () => 0 };
 const silent = { flutter: () => undefined, peck: () => undefined };
 
-function live(flock: Flock, seconds: number, people: (time: number) => readonly THREE.Vector3[] = () => [], each = () => undefined as void): void {
+function live(flock: Flock, seconds: number, people: (time: number) => readonly (readonly [string, THREE.Vector3])[] = () => [], each = () => undefined as void): void {
   for (let time = 0; time < seconds; time += DT) {
     flock.update(DT, people(time), world);
     each();
@@ -50,7 +50,7 @@ it("pigeons crowding round the same crumbs do not stand inside each other", () =
 it("pigeons come flying to crumbs across the town, eat them all and go home again", () => {
   const flock = new Flock(16, HOME, world, silent);
   const hand = new THREE.Vector3(70, 1.1, 50);
-  const feeder = [new THREE.Vector3(70, 0, 50)];
+  const feeder = [["feeder", new THREE.Vector3(70, 0, 50)]] as const;
   flock.scatter(3, hand, 0, world);
   expect(flock.crumbs.length).toBeGreaterThan(5);
   live(flock, 14, () => feeder);
@@ -61,15 +61,32 @@ it("pigeons come flying to crumbs across the town, eat them all and go home agai
   expect(flock.pigeons.filter(({ at }) => at.distanceTo(HOME.at) < HOME.furthest + 1).length).toBe(16);
 });
 
-it("a runner scares them up, somebody standing still does not", () => {
-  const flying = (flock: Flock) => flock.pigeons.filter(({ mood }) => mood.type === "fly").length;
-  const calm = new Flock(16, HOME, world, silent);
-  const beside = calm.pigeons[0]!.at.clone().add(new THREE.Vector3(0.9, 0, 0));
-  live(calm, 1, () => [beside]);
-  expect(calm.pigeons[0]!.mood.type).not.toBe("fly");
-  const scared = new Flock(16, HOME, world, silent);
-  const { x, z } = scared.pigeons[0]!.at;
+const flying = (flock: Flock) => flock.pigeons.filter(({ mood }) => mood.type === "fly").length;
+
+it("somebody standing still does not scare them", () => {
+  const flock = new Flock(16, HOME, world, silent);
+  const beside = flock.pigeons[0]!.at.clone().add(new THREE.Vector3(0.9, 0, 0));
+  live(flock, 1, () => [["friend", beside]]);
+  expect(flock.pigeons[0]!.mood.type).not.toBe("fly");
+});
+
+it.each([
+  ["jogging", 5],
+  ["at full speed", 340 * WORLD_SCALE],
+  ["at full speed after a coffee", 390 * WORLD_SCALE],
+])("somebody running %s scares up whoever is on the way", (_, pace) => {
+  const flock = new Flock(16, HOME, world, silent);
+  const [first] = flock.pigeons;
+  const { x, z } = first!.at;
   let most = 0;
-  live(scared, 1.2, (time) => [new THREE.Vector3(x - 3 + time * 5, 0, z)], () => (most = Math.max(most, flying(scared))));
+  live(flock, 6 / pace, (time) => [["runner", new THREE.Vector3(x - 3 + time * pace, 0, z)]], () => (most = Math.max(most, flying(flock))));
   expect(most).toBeGreaterThan(0);
+  expect(first!.mood.type).toBe("fly");
+});
+
+it("somebody who appears beside them out of nowhere, or leaves a friend behind, does not", () => {
+  const flock = new Flock(16, HOME, world, silent);
+  const [ann, bob] = [new THREE.Vector3(1.2, 0, 0), new THREE.Vector3(1.2, 0, 1.4)].map((aside) => flock.pigeons[0]!.at.clone().add(aside));
+  const away = new THREE.Vector3(60, 0, 60);
+  live(flock, 0.4, (time) => (time < 0.2 ? [["ann", away], ["bob", bob!]] : time < 0.3 ? [["ann", ann!], ["bob", bob!]] : [["bob", bob!]]), () => expect(flying(flock)).toBe(0));
 });

@@ -26,6 +26,8 @@ export interface Skeleton {
   readonly rightElbow: THREE.Object3D;
   readonly leftFingers: THREE.Object3D;
   readonly rightFingers: THREE.Object3D;
+  readonly leftThumb: THREE.Object3D;
+  readonly rightThumb: THREE.Object3D;
   readonly leftHand: THREE.Object3D;
   readonly rightHand: THREE.Object3D;
   readonly leftLeg: THREE.Object3D;
@@ -56,6 +58,8 @@ const PARENTS: ReadonlyArray<readonly [Limb, Limb]> = [
   ["smile", "head"],
   ["leftFingers", "leftElbow"],
   ["rightFingers", "rightElbow"],
+  ["leftThumb", "leftElbow"],
+  ["rightThumb", "rightElbow"],
 ];
 
 export function createSkeleton(lookCode: string): Skeleton {
@@ -110,8 +114,8 @@ export function gaitBodyOf(root: THREE.Object3D, skeleton: Skeleton): GaitBody {
   };
 }
 
-export function bearerBodyOf(gait: GaitBody, { leftArm, leftElbow, leftHand, leftFingers, rightArm, rightElbow, rightHand, rightFingers }: Skeleton): BearerBody {
-  return measureBearer(gait, [{ shoulder: leftArm, elbow: leftElbow, hand: leftHand, fingers: leftFingers }, { shoulder: rightArm, elbow: rightElbow, hand: rightHand, fingers: rightFingers }]);
+export function bearerBodyOf(gait: GaitBody, { leftArm, leftElbow, leftHand, leftFingers, leftThumb, rightArm, rightElbow, rightHand, rightFingers, rightThumb }: Skeleton): BearerBody {
+  return measureBearer(gait, [{ shoulder: leftArm, elbow: leftElbow, hand: leftHand, fingers: leftFingers, thumb: leftThumb }, { shoulder: rightArm, elbow: rightElbow, hand: rightHand, fingers: rightFingers, thumb: rightThumb }]);
 }
 
 const hidden = new THREE.Matrix4();

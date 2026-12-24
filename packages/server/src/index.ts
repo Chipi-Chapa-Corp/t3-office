@@ -3553,6 +3553,12 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "take_stance") {
+      const avatar = office.takeStance(avatarId, msg.stance);
+      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
     if (msg.type === "vehicle_crash") {
       const isCyclist = thingDesk.things.heldBy(avatarId) !== null;
       if (!isCyclist && !office.getAvatar(avatarId)?.vehicle) return;

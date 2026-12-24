@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import type { Gesture } from "@t3-office/protocol";
+import type { ClientMessage } from "@t3-office/protocol";
 import { Hand } from "lucide-react";
 import { hasShortcutModifier, isEditableKeyboardEvent } from "../lib/keyboardShortcuts.ts";
 import "./GestureMenu.css";
 
-const CHOICES: readonly { readonly gesture: Gesture; readonly sign: string; readonly label: string }[] = [
-  { gesture: "wave", sign: "👋", label: "Wave" },
-  { gesture: "clap", sign: "👏", label: "Clap" },
-  { gesture: "highFive", sign: "🖐️", label: "High five" },
+export type GestureChoice = Extract<ClientMessage, { type: "gesture" | "take_stance" }>;
+
+const CHOICES: readonly { readonly choice: GestureChoice; readonly sign: string; readonly label: string }[] = [
+  { choice: { type: "gesture", gesture: "wave" }, sign: "👋", label: "Wave" },
+  { choice: { type: "gesture", gesture: "clap" }, sign: "👏", label: "Clap" },
+  { choice: { type: "gesture", gesture: "highFive" }, sign: "🖐️", label: "High five" },
+  { choice: { type: "gesture", gesture: "thumbsUp" }, sign: "👍", label: "Thumbs up" },
+  { choice: { type: "take_stance", stance: "dance" }, sign: "🕺", label: "Dance" },
+  { choice: { type: "take_stance", stance: "floor" }, sign: "🧘", label: "Sit down" },
 ];
 
 interface GestureMenuProps {
   readonly isDisabled: boolean;
-  readonly onGesture: (gesture: Gesture) => void;
+  readonly onGesture: (choice: GestureChoice) => void;
 }
 
 export function GestureMenu({ isDisabled, onGesture }: GestureMenuProps) {
@@ -25,12 +30,12 @@ export function GestureMenu({ isDisabled, onGesture }: GestureMenuProps) {
       if (event.repeat || hasShortcutModifier(event) || isEditableKeyboardEvent(event)) return;
       if (event.code === "KeyH") setOpen((open) => !open);
       if (!isOpen) return;
-      const choice = CHOICES[Number(event.code.replace("Digit", "")) - 1];
-      if (choice) {
+      const chosen = CHOICES[Number(event.code.replace("Digit", "")) - 1];
+      if (chosen) {
         event.stopPropagation();
-        onGesture(choice.gesture);
+        onGesture(chosen.choice);
       }
-      if (choice || event.key === "Escape") setOpen(false);
+      if (chosen || event.key === "Escape") setOpen(false);
     };
     const onPointerDown = ({ target }: PointerEvent) => {
       if (!root.current!.contains(target as Node)) setOpen(false);
@@ -59,14 +64,14 @@ export function GestureMenu({ isDisabled, onGesture }: GestureMenuProps) {
       </button>
       {isOpen && (
         <div className="gesture-menu" role="menu" aria-label="Gestures">
-          {CHOICES.map(({ gesture, sign, label }, i) => (
+          {CHOICES.map(({ choice, sign, label }, i) => (
             <button
-              key={gesture}
+              key={label}
               type="button"
               role="menuitem"
               className="gesture-choice"
               onClick={() => {
-                onGesture(gesture);
+                onGesture(choice);
                 setOpen(false);
               }}
             >

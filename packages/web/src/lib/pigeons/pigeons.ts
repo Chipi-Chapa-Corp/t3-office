@@ -47,7 +47,7 @@ export class Pigeons {
     this.#flock.scatter(seed, hand, yaw, world);
   }
 
-  update(dt: number, eye: THREE.Vector3, people: Iterable<THREE.Vector3>, world: PlacingWorld): boolean {
+  update(dt: number, eye: THREE.Vector3, people: Iterable<readonly [id: string, at: THREE.Vector3]>, world: PlacingWorld): boolean {
     const { pigeons, crumbs } = this.#flock;
     const isSeen = crumbs.length > 0 || pigeons.some(({ at }) => at.distanceTo(eye) < SEEN_WITHIN);
     this.#batch.root.visible = isSeen;

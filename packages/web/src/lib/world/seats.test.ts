@@ -26,7 +26,7 @@ describe("seats of the town", () => {
     expect(seats.length).toBeGreaterThan(0);
     for (const { x, z, height } of seats) {
       const under = WORLD_SOLIDS[asset].filter((solid) => Math.hypot(Math.max(0, Math.abs(x - solid.x) - solid.halfW), Math.max(0, Math.abs(z - solid.z) - solid.halfD)) <= solid.round);
-      expect(Math.abs(Math.max(...under.map(({ top }) => top)) - height), `${asset} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(0.07);
+      expect(Math.abs(Math.max(...under.map(({ top }) => top)) - height!), `${asset} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(0.07);
     }
   });
 
