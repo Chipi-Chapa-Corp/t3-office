@@ -38,8 +38,8 @@ import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
 import { wakeHouseholds } from "./households.ts";
 import type { Kit } from "./kitMesh.ts";
-import { Cutaway, type Peek } from "./cutaway.ts";
-import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
+import { Cutaway, dissolved, type Peek } from "./cutaway.ts";
+import { type Fixture, KitBatch, kitUniforms, UNCUT } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { Residents } from "../venues/residents.ts";
@@ -55,6 +55,7 @@ import { Town } from "./town.ts";
 import { hourAt } from "./townClock.ts";
 import { windUniforms } from "./wind.ts";
 
+const PLAIN = 0xffffff;
 const HAZE_CLEARANCE = 24;
 const CLEARER_ALOFT = 2.4;
 const MIRROR_REACH = 1.6;
@@ -87,7 +88,7 @@ export interface StageFrame {
   readonly hour: number;
   readonly gloom: Gloom;
   readonly isAway: boolean;
-  readonly eggs: (Pick<EggFrame, "you" | "others" | "flying" | "cars"> & { readonly outside: Outside }) | null;
+  readonly eggs: (Pick<EggFrame, "you" | "others" | "flying" | "cars"> & { readonly outside: Omit<Outside, "fade"> }) | null;
   readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches"> | null;
 }
 
@@ -112,6 +113,7 @@ interface Exterior {
   readonly grass: Grass;
   batches: readonly Fixture[];
   street: KitBatch | null;
+  outdoors: readonly Placement[];
   bystanders: Bystanders | null;
   readonly cellar: CellarRoom;
   readonly houses: HouseStage;
@@ -357,13 +359,18 @@ export class WorldStage {
     if (!exterior.eggs) {
       const { garden: { pond }, plan: { buildings } } = place;
       const lot = surveyLot(place, layout);
-      exterior.eggs = new opened.plan(opened, { lot, pond: pond && { ...pond, y: lot.groundAt(pond.x, pond.z) }, buildings }, venues.benches, ownMemory, eggs.outside);
+      exterior.eggs = new opened.plan(opened, { lot, pond: pond && { ...pond, y: lot.groundAt(pond.x, pond.z) }, buildings }, venues.benches, ownMemory, { ...eggs.outside, fade: (prop, gone) => this.#fade(prop, gone) });
       exterior.root.add(exterior.eggs.root);
       exterior.root.updateMatrixWorld(true);
     }
     exterior.eggs.step({ ...eggs, dt, clock: clockSec, clockMinute: Math.round(kitUniforms.uClock.value), night: 1 - day, rain, eye: this.#camera.position, focus });
     const { matrix, golden, wasted, chaos } = exterior.eggs.fx;
     this.#pass.setFx(matrix, golden, wasted, chaos);
+  }
+
+  #fade(prop: Placement, gone: number): void {
+    const { street, outdoors } = this.#exterior!;
+    street?.signal(outdoors.indexOf(prop), PLAIN, gone === 0 ? UNCUT : dissolved(gone));
   }
 
   #clearExterior(): void {
@@ -411,7 +418,7 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar, place.cellarParty), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, eggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, outdoors: [], bystanders: null, cellar: new CellarRoom(place.plan.cellar, place.cellarParty), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, eggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -431,6 +438,7 @@ export class WorldStage {
       first += mover.placements.length;
     }
     exterior.street = street;
+    exterior.outdoors = outdoors;
     exterior.bystanders = new Bystanders(this.#kit, street, outdoors, homes);
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;

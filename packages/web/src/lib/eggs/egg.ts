@@ -1,4 +1,4 @@
-import type { Bench } from "@t3-office/protocol";
+import type { Bench, Whereabouts } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Ring } from "../audio/rings.ts";
 import type { Crowd } from "../people/crowd.ts";
@@ -119,6 +119,13 @@ export interface Egg {
   dispose?(): void;
 }
 
+export interface Beyond {
+  prepare(place: string): void;
+  enter(place: string, copy: string): void;
+  takeFarewell(place: string): string | null;
+  readNote(where: Whereabouts, name: string): Bench | null;
+}
+
 export interface Outside {
   play(ring: Ring, at: Spot, reach?: number): void;
   burst(at: Spot, count: number, colors: readonly number[]): void;
@@ -126,6 +133,8 @@ export interface Outside {
   leap(push: Spot): void;
   fling(push: Spot): void;
   useUp(thing: string): void;
+  fade(prop: Placement, gone: number): void;
+  readonly beyond: Beyond;
   readonly crowd: Crowd;
 }
 
@@ -140,7 +149,7 @@ export interface Memory {
 }
 
 export interface Troupe {
-  show(piece: string, place: THREE.Matrix4 | null): void;
+  show(piece: string, place: THREE.Matrix4 | null, gone?: number): void;
 }
 
 export interface Stage extends Outside {

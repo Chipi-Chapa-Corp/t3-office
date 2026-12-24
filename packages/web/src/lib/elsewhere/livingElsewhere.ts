@@ -21,7 +21,7 @@ import type { Lamp } from "../render/lampVolume.ts";
 import { blendAir } from "./air.ts";
 import { Cast } from "./cast.ts";
 import { Shafts } from "./shafts.ts";
-import type { ElsewhereStore } from "./chronicle.ts";
+import { type ElsewhereStore, noteOf } from "./chronicle.ts";
 import type { Air, Arrival, Block, Companion, Elsewhere, LiveElsewhere, Now, Setting } from "./elsewhere.ts";
 import { Voices } from "./voices.ts";
 
@@ -43,6 +43,7 @@ export interface Passage {
   become(copy: string, shift: Vec): void;
   go(place: string, arrival: string): void;
   leave(): void;
+  bid(farewell: string | null): void;
   wake(arrival: Arrival): void;
   rest(arrival: string): void;
 }
@@ -66,6 +67,7 @@ export class LivingElsewhere {
   readonly root = new THREE.Group();
   readonly seats: TownSeats;
   cat: CatMoment | null = null;
+  tilt = 0;
   readonly #setting: Setting;
   readonly #fixtures: readonly Fixture[];
   readonly #shafts: Shafts;
@@ -189,7 +191,7 @@ export class LivingElsewhere {
     const movers = new Map(Object.entries(moving).map(([name, piece], i) => [name, { index: pieces.length + i, piece }]));
     const place = new THREE.Matrix4();
     const indexOf = (name: string) => movers.get(name)!.index;
-    const noteOf = (name: string) => `${store.where!.place}-${store.where!.copy}-${name}`;
+    const note = (name: string) => noteOf(store.where!, name);
     const arrival = (name: string) => this.arrival(name);
     return {
       get copy() {
@@ -199,7 +201,7 @@ export class LivingElsewhere {
         return store.brief ?? "";
       },
       log: store,
-      notes: { read: (name) => benches.get(noteOf(name)), write: (name, note) => benches.work(noteOf(name), note) },
+      notes: { read: (name) => benches.get(note(name)), write: (name, what) => benches.work(note(name), what) },
       move: (name, piece: Piece) => {
         const { index, piece: before } = movers.get(name)!;
         if (piece.asset !== before.asset) batch.reshape(index, piece.asset);
@@ -235,6 +237,8 @@ export class LivingElsewhere {
       rest: (name) => passage.rest(name),
       cast: (key, figure) => this.#cast.set(key, figure),
       lead: (cat) => (this.cat = cat && { ...cat, ...this.#toWorld([cat.x, cat.y, cat.z]) }),
+      tilt: (by) => (this.tilt = by),
+      bid: passage.bid,
       shift: passage.shift,
       become: passage.become,
       go: passage.go,

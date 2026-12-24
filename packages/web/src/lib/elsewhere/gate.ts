@@ -1,10 +1,10 @@
-import type { Collider } from "@t3-office/protocol";
+import type { Bench, Collider, Whereabouts } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { offerNearest, type Offering } from "../offers/offer.ts";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import type { Gloom } from "./air.ts";
-import type { ElsewhereStore } from "./chronicle.ts";
+import { type ElsewhereStore, noteOf } from "./chronicle.ts";
 import type { Elsewheres, Journeying, Traveller, Visitor } from "./elsewheres.ts";
 import type { LivingElsewhere } from "./livingElsewhere.ts";
 import type { Churchyard } from "../underneath/churchyard.ts";
@@ -59,6 +59,19 @@ export class ElsewhereGate {
 
   deedNear(feet: THREE.Vector3, facing: number): ReturnType<LivingElsewhere["deedNear"]> | ReturnType<Churchyard["deedNear"]> {
     return this.isAway ? (this.living?.deedNear(feet, facing) ?? null) : (this.#beyond?.churchyard.deedNear() ?? null);
+  }
+
+  prepare(place: string): void {
+    if (this.#beyond) this.#beyond.elsewheres.prepare(place);
+    else this.#order();
+  }
+
+  readNote(where: Whereabouts, name: string): Bench | null {
+    return this.#benches.get(noteOf(where, name));
+  }
+
+  takeFarewell(place: string): string | null {
+    return this.#beyond?.elsewheres.takeFarewell(place) ?? null;
   }
 
   enter(place: string, copy: string): void {

@@ -70,6 +70,7 @@ export class Elsewheres {
   #arrival: string | null = null;
   #raised: Raised | null = null;
   #darkness = 0;
+  #farewell: { readonly from: string; readonly word: string } | null = null;
 
   constructor(store: ElsewhereStore, benches: BenchStore, traveller: Traveller) {
     this.#store = store;
@@ -106,6 +107,13 @@ export class Elsewheres {
   enter(place: string, copy: string, arrival: string): void {
     this.prepare(place);
     this.#journey ??= { to: { place, copy }, arrival };
+  }
+
+  takeFarewell(place: string): string | null {
+    if (this.isAway || this.#farewell?.from !== place) return null;
+    const { word } = this.#farewell;
+    this.#farewell = null;
+    return word;
   }
 
   leave(): void {
@@ -172,6 +180,7 @@ export class Elsewheres {
       },
       go: (place, arrival) => this.enter(place, this.#store.where!.copy, arrival),
       leave: () => this.leave(),
+      bid: (word) => (this.#farewell = word === null ? null : { from: where.place, word }),
       wake: (arrival) => this.#put(living, arrival),
       rest: (arrival) => this.#benches.work(`rest-${this.#store.where!.copy}`, `${where.place}:${arrival}`),
     });

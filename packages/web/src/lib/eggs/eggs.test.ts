@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BOX, LONGEST_FLIGHT, type Parting, writeParting, writeSighting } from "./box/ports.ts";
 import { headingTo } from "./egg.ts";
 import { Chassis } from "../motoring/chassis.ts";
 import { TIME_MACHINE } from "../motoring/homes.ts";
@@ -583,25 +584,59 @@ describe("the log", () => {
 });
 
 describe("the police box", () => {
-  const fly = (pull: (faulty: number) => number) => {
-    const ground = new Playground([place("telescope", 80, 0), place("bandstand", 0, 80), place("fountain", -80, 0), place("dark_souls_bonfire", 0, -80)]);
-    const box = ground.open(new PoliceBox(ground.stage, place("box"), ground.lot));
-    ground.stand(1, 0);
-    ground.press("Take the controls");
-    ground.choose(1);
-    while (ground.said.length === 0) {
-      const { title, lines } = box.hud!;
-      ground.wait(0.3);
-      ground.choose(pull(lines!.findIndex(({ text }) => text === title)) + 1);
-    }
+  const open = () => {
+    const ground = new Playground([place("telescope", 80, 0), place("bandstand", 0, 80), place("fountain", -80, 0)]);
+    ground.open(new PoliceBox(ground.stage, place("box"), ground.lot));
     return ground;
   };
+  const comeOut = (ground: Playground, parting: Parting) => {
+    ground.farewell = writeParting(parting);
+    ground.wait(0.1);
+  };
 
-  it("lands where it was told in steady hands, and somewhere else in others", () => {
-    const steady = fly((faulty) => faulty);
-    expect(Math.hypot(steady.you.x - 80, steady.you.z)).toBeLessThan(3);
-    const shaky = fly((faulty) => (faulty + 1) % 4);
-    expect(Math.hypot(shaky.you.x - 80, shaky.you.z)).toBeGreaterThan(50);
+  it("fetches its inside only for somebody near, and lets them in", () => {
+    const ground = open();
+    ground.stand(40, 0);
+    expect(ground.prepared).toBeNull();
+    ground.stand(1, 0);
+    expect(ground.prepared).toBe(BOX.place);
+    expect(ground.entered).toBeNull();
+    ground.press("Step inside");
+    expect(ground.entered).toBe(`${BOX.place}:${BOX.copy}`);
+  });
+
+  it("puts whoever flew where the box has landed, and pays for every flight they were aboard", () => {
+    const ground = open();
+    ground.stand(1, 0);
+    ground.press("Step inside");
+    comeOut(ground, { port: 0, isCrash: false, wins: [ground.clock - 500, ground.clock + 1] });
+    expect(Math.hypot(ground.you.x - 80, ground.you.z)).toBeLessThan(3);
+    const souls = ground.purse.souls;
+    expect(souls).toBeGreaterThan(0);
+    comeOut(ground, { port: 1, isCrash: false, wins: [ground.clock - 500] });
+    expect(Math.hypot(ground.you.x, ground.you.z - 80)).toBeLessThan(3);
+    expect(ground.purse.souls).toBe(souls);
+  });
+
+  it("throws out the crew of a crash with nothing", () => {
+    const ground = open();
+    comeOut(ground, { port: 2, isCrash: true, wins: [] });
+    expect(Math.hypot(ground.you.x + 80, ground.you.z)).toBeLessThan(3);
+    expect(ground.flung).toHaveLength(1);
+    expect(ground.purse.souls).toBe(0);
+  });
+
+  it("fades in and out for people outside while it flies, and stops by itself", () => {
+    const ground = open();
+    const seen = new Set<boolean>();
+    ground.notes.set(`${BOX.place}-${BOX.copy}-${BOX.flightNote}`, { id: "", work: writeSighting({ isUp: true, since: ground.clock }), by: "other", at: 0 });
+    ground.stand(1, 0);
+    ground.wait(5, () => void seen.add(ground.faded > 0.5));
+    expect([...seen].toSorted()).toEqual([false, true]);
+    expect(ground.verbs).toEqual(["Jump aboard, it is leaving"]);
+    ground.wait(LONGEST_FLIGHT);
+    expect(ground.faded).toBe(0);
+    expect(ground.verbs).toEqual(["Step inside"]);
   });
 });
 

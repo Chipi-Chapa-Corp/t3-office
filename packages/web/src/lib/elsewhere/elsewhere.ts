@@ -91,6 +91,8 @@ export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N[
   become(copy: string, shift: Vec): void;
   cast(key: string, figure: Figure | null): void;
   lead(cat: CatMoment | null): void;
+  tilt(by: number): void;
+  bid(farewell: string | null): void;
   go(place: string, arrival: string): void;
   leave(): void;
 }

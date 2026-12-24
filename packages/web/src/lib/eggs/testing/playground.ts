@@ -1,4 +1,4 @@
-import type { Bench } from "@t3-office/protocol";
+import type { Bench, Whereabouts } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Crowd } from "../../people/crowd.ts";
 import { createSkeleton } from "../../people/skeleton.ts";
@@ -18,6 +18,10 @@ export class Playground {
   readonly shown = new Map<string, THREE.Vector3>();
   readonly flung: Spot[] = [];
   readonly usedUp: string[] = [];
+  faded = 0;
+  prepared: string | null = null;
+  entered: string | null = null;
+  farewell: string | null = null;
   readonly stage: Stage;
   readonly lot: Lot;
   readonly purse: SoulPurse;
@@ -52,6 +56,17 @@ export class Playground {
       useUp: (thing: string) => {
         this.usedUp.push(thing);
         this.you.holding = null;
+      },
+      fade: (_: Placement, gone: number) => void (this.faded = gone),
+      beyond: {
+        prepare: (place: string) => void (this.prepared = place),
+        enter: (place: string, copy: string) => void (this.entered = `${place}:${copy}`),
+        takeFarewell: () => {
+          const word = this.farewell;
+          this.farewell = null;
+          return word;
+        },
+        readNote: ({ place, copy }: Whereabouts, name: string) => this.notes.get(`${place}-${copy}-${name}`) ?? null,
       },
       crowd: { enter: (look: string) => ({ skeleton: createSkeleton(look), leave: () => undefined }) } as unknown as Crowd,
     };

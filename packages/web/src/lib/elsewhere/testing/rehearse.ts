@@ -1,4 +1,4 @@
-import { type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
+import { type Bench, type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
 import type { Moment as CatMoment } from "../../cat/journey.ts";
 import { ColliderField } from "../../colliderField.ts";
 import { resolveCircleCollisions } from "../../collisions.ts";
@@ -23,8 +23,11 @@ export class Rehearsal {
   readonly shown = new Map<string, boolean>();
   readonly pieces = new Map<string, Piece>();
   readonly sung = new Map<string, number>();
+  readonly notes = new Map<string, Bench>();
   clock = 1_000;
   isLeft = false;
+  farewell: string | null = null;
+  tilt = 0;
   cat: CatMoment | null = null;
   wentTo: string | null = null;
   readonly #plan: Elsewhere;
@@ -71,7 +74,10 @@ export class Rehearsal {
           this.#raise(next);
         },
       },
-      notes: { read: () => null, write: () => undefined },
+      notes: {
+        read: (name) => this.notes.get(name) ?? null,
+        write: (name, work) => void this.notes.set(name, { id: name, work, by: YOU, at: this.clock * 1000 }),
+      },
       move: (name, piece) => void this.pieces.set(name, piece),
       show: (name, isShown) => void this.shown.set(name, isShown),
       pose: () => undefined,
@@ -82,6 +88,8 @@ export class Rehearsal {
       cast: () => undefined,
       lead: (cat) => void (this.cat = cat),
       breathe: () => undefined,
+      tilt: (by) => void (this.tilt = by),
+      bid: (word) => void (this.farewell = word),
       offer: (deed) => void this.#offered.push(deed),
       sing: (voice, loudness) => void this.sung.set(voice, loudness),
       bar: (gate, isShut) => {

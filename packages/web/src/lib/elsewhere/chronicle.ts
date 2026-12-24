@@ -3,6 +3,8 @@ import type { Log } from "./elsewhere.ts";
 
 type News = Extract<ServerMessage, { readonly type: "chronicle_opened" | "deed_told" }>;
 
+export const noteOf = ({ place, copy }: Whereabouts, name: string): string => `${place}-${copy}-${name}`;
+
 const NOTHING: readonly Deed[] = [];
 
 export class ElsewhereStore implements Log {

@@ -15,6 +15,7 @@ const DOORWAY = 0.22;
 const BEHIND_THE_ROOM = 0.35 + SHOP.wall;
 
 export const WHOLE = { unit: 16, steps: 15 } as const;
+export const dissolved = (gone: number): number => WHOLE.unit * (1 + Math.round(gone * WHOLE.steps));
 
 export type Peek = keyof typeof PEEK_STOPS | "shut";
 

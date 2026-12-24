@@ -5,11 +5,13 @@ import { describe, expect, it } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
 import type { Elsewhere } from "../elsewhere/elsewhere.ts";
 import type { Recipes } from "../venues/venue.ts";
+import { ROOMS } from "../eggs/rooms.ts";
 import { CHAPTERS } from "./index.ts";
 import { imagineOffice } from "./other_office/testing/offices.ts";
 
 const MOST_KILOBYTES = 400;
-const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>("./*/models.ts");
+const PLACES = Object.entries({ "": CHAPTERS, "../eggs": ROOMS }).flatMap(([folder, places]) => Object.entries(places).map(([file, open]) => ({ file: path.join(folder, file), open })));
+const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>(["./*/models.ts", "../eggs/*/models.ts"]);
 
 const WORKSHOP = path.resolve(import.meta.dirname, "../world/carver.ts");
 const IMPORTS = /^import (?!type )([^;]*?) from "(\.[^"?]+\.ts)";/gm;
@@ -24,19 +26,19 @@ function shippedWith(file: string, seen = new Set<string>()): ReadonlySet<string
   return seen;
 }
 
-describe.each(Object.keys(CHAPTERS))("the chapter %s", (chapter) => {
+describe.each(PLACES)("the place $file", ({ file, open }) => {
   it("is carved from its own models and stays light to download", async () => {
-    const place: Elsewhere = (await CHAPTERS[chapter]!()).default;
-    const { MODELS } = await modelsOf[chapter.replace("place.ts", "models.ts")]!();
+    const place: Elsewhere = (await open()).default;
+    const { MODELS } = await modelsOf[`${file.startsWith("..") ? "" : "./"}${file.replace("place.ts", "models.ts")}`]!();
     const { pieces, moving } = place.furnish(place.brief(imagineOffice(7)));
     const unknown = [...pieces, ...Object.values(moving)].filter(({ asset }) => !(asset in MODELS)).map(({ asset }) => asset);
     expect([...new Set(unknown)]).toEqual([]);
     const kilobytes = gzipSync(new Uint8Array(bakeVenue(MODELS))).length / 1024;
-    console.info(`${chapter}: ${kilobytes.toFixed(0)} kB, ${pieces.length} pieces`);
+    console.info(`${file}: ${kilobytes.toFixed(0)} kB, ${pieces.length} pieces`);
     expect(kilobytes).toBeLessThan(MOST_KILOBYTES);
   });
 
   it("leaves the workshop that carves its models at home", () => {
-    expect(shippedWith(path.resolve(import.meta.dirname, chapter))).not.toContain(WORKSHOP);
+    expect(shippedWith(path.resolve(import.meta.dirname, file))).not.toContain(WORKSHOP);
   });
 });

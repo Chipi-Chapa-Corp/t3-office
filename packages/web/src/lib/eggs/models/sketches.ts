@@ -69,5 +69,6 @@ export const SKETCHES = {
     a.box([0.211, 0.021, 0.06], [0, 0, 0.21], RED);
     return a;
   },
+  box_lamp: lump(0.13, [0, 0, 0], 0xdff6ff, [1, 1, 1.2], true),
   raven: lump(0.1, [0, 0, 0.18], INK, [0.8, 1.6, 1]),
 } satisfies Recipes;

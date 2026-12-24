@@ -15,6 +15,8 @@ import { packProps } from "../world/propPack.ts";
 import { drawTown } from "../world/testing/openTown.ts";
 import type { EggFrame, Lot, Spot } from "./egg.ts";
 import { Eggs } from "./eggs.ts";
+import { PORTS } from "./box/ports.ts";
+import { landingAt } from "./games/policeBox.ts";
 import { surveyLot } from "./lot.ts";
 import { MODELS } from "./models.ts";
 import { EGG_SPOTS, type EggSpot } from "./spots.ts";
@@ -75,6 +77,10 @@ describe("the hidden games in the real town", () => {
     }
     expect(hit).toBe(0);
     expect(Math.hypot(chassis.body.x - home!.x, chassis.body.z - home!.z)).toBeGreaterThan(5);
+  });
+
+  it("land whoever flies on free ground near every port", () => {
+    expect(PORTS.filter((port) => !landingAt(lot, port))).toEqual([]);
   });
 
   it("leave whoever walks elsewhere alone", () => {

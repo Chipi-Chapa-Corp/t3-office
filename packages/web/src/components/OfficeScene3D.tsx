@@ -3668,8 +3668,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.environmentIntensity = 0.6;
     const worldStage = new WorldStage(scene, camera, renderer, atmosphere);
     worldStageRef.current = worldStage;
-    const outsideEggs: Outside = {
+    const outsideEggs: Omit<Outside, "fade"> = {
       crowd,
+      beyond: gate,
       play: (ring, at, reach) => propsRef.current.soundEngine.at(at, reach).play(ring),
       burst: ({ x, y, z }, count, colors) => spawnInteractionBurst(x, y, z, count, colors),
       put: ({ x, z }) => {
@@ -5471,6 +5472,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         camera.lookAt(baseLook);
         viewpoint.applyLens(camera, 1);
       }
+      camera.rotateZ(gate.living?.tilt ?? 0);
       camera.updateMatrixWorld();
       cameraView.update(camera);
 
