@@ -96,9 +96,24 @@ export function isSteppedOver({ asset, scale }: Placement): boolean {
 }
 
 export interface OutdoorSolids {
-  readonly blocking: readonly Collider[];
-  readonly shrubs: readonly Collider[];
-  readonly stones: readonly Collider[];
+  readonly blocking: Float64Array;
+  readonly shrubs: Float64Array;
+  readonly stones: Float64Array;
+}
+
+const COLLIDER_SIZE = 10;
+
+function packColliders(colliders: readonly Collider[]): Float64Array {
+  const packed = new Float64Array(colliders.length * COLLIDER_SIZE);
+  colliders.forEach(({ x, y, halfW, halfH, round, cos, sin, reachX, reachY, top }, i) => packed.set([x, y, halfW, halfH, round, cos, sin, reachX, reachY, top], i * COLLIDER_SIZE));
+  return packed;
+}
+
+export function openColliders(packed: Float64Array): Collider[] {
+  return Array.from({ length: packed.length / COLLIDER_SIZE }, (_, i) => {
+    const at = (side: number) => packed[i * COLLIDER_SIZE + side]!;
+    return { x: at(0), y: at(1), halfW: at(2), halfH: at(3), round: at(4), cos: at(5), sin: at(6), reachX: at(7), reachY: at(8), top: at(9) };
+  });
 }
 
 export function collideOutdoors(city: CityPlan, garden: Garden, shops: Pick<Shops, "list" | "fittings" | "posts">): OutdoorSolids {
@@ -110,15 +125,15 @@ export function collideOutdoors(city: CityPlan, garden: Garden, shops: Pick<Shop
   const nearby = city.buildings.filter(isBuildingInReach);
   const rooms = shops.list.flatMap((shop, i) => (isBuildingInReach(shop.building) ? [{ shop, post: shops.posts[i]!, fittings: shops.fittings[i]!.map(({ placement }) => placement) }] : []));
   return {
-    blocking: [
+    blocking: packColliders([
       ...collideProps(props.filter((prop) => !isShrub(prop) && !isSteppedOver(prop))),
       ...nearby.filter((building) => !hasShop(building)).flatMap(collideBuilding),
       ...nearby.flatMap((building) => collideShed(building, city.buildings)),
       ...rooms.flatMap(({ shop, post, fittings }) => [...collideRoom(shop), ...collideProps(fittings), collideKeeper(post)]),
       ...(garden.pond ? [collidePond(garden.pond)] : []),
-    ],
-    shrubs: collideProps(props.filter(isShrub)),
-    stones: collideProps(props.filter(isSteppedOver)),
+    ]),
+    shrubs: packColliders(collideProps(props.filter(isShrub))),
+    stones: packColliders(collideProps(props.filter(isSteppedOver))),
   };
 }
 
