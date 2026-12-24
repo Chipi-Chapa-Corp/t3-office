@@ -1,6 +1,6 @@
 import type { OfficeLayout } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { createAcousticMap, getFloor, hearSound, pickSpotOutside } from "./acoustics.ts";
+import { createAcousticMap, getFloor, hearSound, pickSpotOutside, type HeardSound } from "./acoustics.ts";
 
 const REACH = 20;
 const room = (id: string, x: number, y: number, doorY: number): OfficeLayout["rooms"][number] => ({
