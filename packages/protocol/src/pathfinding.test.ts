@@ -69,6 +69,7 @@ function makeTestLayout(): OfficeLayout {
         rect: { x: room1Rect.x + 40, y: room1Rect.y + 18, w: 180, h: 96 },
       },
     ],
+    quarters: [],
     newRoomDoor: {
       id: "new-room-door",
       kind: "new_room_door",

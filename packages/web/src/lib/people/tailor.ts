@@ -75,7 +75,7 @@ export function reachBehind(body: Body, height: number): number {
 
 const HELD_AT = [1.02, 1.2] as const;
 const HEM_SWINGS = 0.07;
-const COAT_SWAYS = 0.02;
+const COAT_SWAYS = 0.006;
 const BARE = { aside: 0.175, ahead: 0.115, behind: 0.16 } as const;
 
 export function flareOver({ top, bottom }: Look): number {
@@ -301,13 +301,16 @@ export interface Skirt {
   readonly reach?: number;
 }
 
+const BETWEEN_THE_KNEES = 0.08;
+
 export function skirtBind(point: Vec): Bind {
   const [x, height, depth] = point;
   if (height > 0.835) return torsoBind(point);
   const hold = smooth(0.835, 0.7, height);
   const around = Math.atan2(depth, Math.abs(x));
   if (hold < 1) return ["body", depth > 0 ? "skirtFront" : "skirtBack", hold * smooth(0, 0.5, Math.abs(around))];
-  return ["skirtBack", "skirtFront", smooth(-0.95, 0.75, around)];
+  if (depth > 0 && Math.abs(x) < BETWEEN_THE_KNEES) return ["leftSkirt", "rightSkirt", smooth(-BETWEEN_THE_KNEES, BETWEEN_THE_KNEES, x)];
+  return ["skirtBack", x < 0 ? "leftSkirt" : "rightSkirt", smooth(-0.95, 0.75, around)];
 }
 
 export function makeSkirt(form: Form, body: Body, cloth: Paint, { hem, flare, waist, opens, ease, pleats, reach }: Skirt): (turn: number, height: number, slack: number) => Vec {

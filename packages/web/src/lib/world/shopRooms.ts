@@ -1,7 +1,7 @@
 import type { AcousticRoom } from "../audio/acoustics.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { SharedNotes } from "../venues/venue.ts";
-import { STEP } from "./floors.ts";
+import { type FloorPlan, STEP } from "./floors.ts";
 import { coverOf, type Hall, isInHall, planHalls } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { boundsOf, type Building, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
@@ -60,6 +60,10 @@ export class ShopRooms {
 
   notesIn(_: Hall): Pick<SharedNotes, "read"> {
     return { read: () => null };
+  }
+
+  planFloors(): FloorPlan[] {
+    return this.halls.map((hall) => hall.plan.floors(hall, this.notesIn(hall)));
   }
 
   windowAt(x: number, z: number, y = BLOCK_Y): { readonly shop: Shop; readonly closeness: number } | null {

@@ -78,7 +78,7 @@ export class Rehearsal {
       signal: () => undefined,
       shine: () => undefined,
       play: () => undefined,
-      bend: (_, bend) => bend(this.#body),
+      bend: (_, bend) => bend(this.#body, this.#body),
       cast: () => undefined,
       lead: (cat) => void (this.cat = cat),
       breathe: () => undefined,

@@ -28,14 +28,20 @@ const needsBoth = ({ hands: [right, left] }: Hold) => right !== null && left !==
 
 const metresFrom = (wall: Collider, x: number, z: number) => distanceToCollider(wall, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE;
 
-function depthIn({ walls, rise }: Surroundings, points: readonly THREE.Vector3[], { gait: { root }, scale }: BearerBody, yaw: number): number {
+export function within({ walls, rise }: Surroundings, { gait: { root: { position } } }: BearerBody, reach: number): Surroundings {
+  return { walls: walls.filter((wall) => metresFrom(wall, position.x, position.z) < reach), rise };
+}
+
+export function depthAt({ walls, rise }: Surroundings, { x, y, z }: THREE.Vector3, { gait: { root }, scale }: BearerBody, yaw: number): number {
   const [sin, cos] = [Math.sin(yaw) * scale, Math.cos(yaw) * scale];
   let deepest = 0;
-  for (const { x, y, z } of points) for (const wall of walls) {
+  for (const wall of walls) {
     if (wall.bottom < rise + y * scale && wall.top > rise + y * scale) deepest = Math.max(deepest, -metresFrom(wall, root.position.x + x * cos + z * sin, root.position.z - x * sin + z * cos));
   }
   return deepest;
 }
+
+const depthIn = (around: Surroundings, points: readonly THREE.Vector3[], body: BearerBody, yaw: number): number => points.reduce((deepest, point) => Math.max(deepest, depthAt(around, point, body, yaw)), 0);
 
 interface Way {
   readonly turn: number;
@@ -44,13 +50,11 @@ interface Way {
 
 const STRAIGHT: Way = { turn: 0, draw: 0 };
 
-function awayFrom({ walls: all, rise }: Surroundings, spec: ThingSpec, held: THREE.Matrix4, hold: Hold, body: BearerBody, yaw: number): Way {
-  const { x, z } = body.gait.root.position;
+function awayFrom(around: Surroundings, spec: ThingSpec, held: THREE.Matrix4, hold: Hold, body: BearerBody, yaw: number): Way {
   middle.setFromMatrixPosition(held);
   const reach = (Math.hypot(middle.x, middle.z) + spec.halfLength * 2) * body.scale;
-  const walls = all.filter((wall) => metresFrom(wall, x, z) < reach);
-  if (walls.length === 0) return STRAIGHT;
-  const near = { walls, rise };
+  const near = within(around, body, reach);
+  if (near.walls.length === 0) return STRAIGHT;
   const points = outline(spec, held);
   let [best, least] = [0, depthIn(near, points, body, yaw)];
   const furthest = needsBoth(hold) ? FURTHEST.bothHands : FURTHEST.oneHand;
