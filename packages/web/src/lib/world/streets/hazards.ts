@@ -67,20 +67,25 @@ export function findHazards({ route, at, build, speed }: Mover, hazards: readonl
   });
 }
 
-export function findSpans(route: Route, crossings: readonly Box[]): Span[] {
-  const spans: Span[] = [];
-  const open = new Map<number, number>();
-  for (let at = 0; at < route.path.length; at += STRIPE_STEP) {
-    const { x, z } = route.path.pointAt(at);
-    crossings.forEach((stripes, crossing) => {
-      const isOn = inBox(stripes, x, z);
-      if (isOn && !open.has(crossing)) open.set(crossing, at);
-      if (isOn || !open.has(crossing)) return;
-      spans.push({ crossing, from: open.get(crossing)!, to: at });
-      open.delete(crossing);
-    });
-  }
-  return spans;
+export function findSpans({ path }: Route, crossings: readonly Box[]): Span[] {
+  return crossings.flatMap((stripes, crossing) => {
+    const spans: Span[] = [];
+    const reach = Math.hypot(stripes.halfW, stripes.halfD);
+    let from: number | null = null;
+    for (let step = 0; step * STRIPE_STEP < path.length; ) {
+      const at = step * STRIPE_STEP;
+      const { x, z } = path.pointAt(at);
+      if (inBox(stripes, x, z)) {
+        from ??= at;
+        step += 1;
+        continue;
+      }
+      if (from !== null) spans.push({ crossing, from, to: at });
+      from = null;
+      step += Math.max(1, Math.floor((Math.hypot(stripes.x - x, stripes.z - z) - reach) / STRIPE_STEP));
+    }
+    return spans;
+  });
 }
 
 export class CrossingWatch {

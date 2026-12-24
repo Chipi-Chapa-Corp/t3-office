@@ -62,6 +62,7 @@ export class LiveStreets {
   readonly #trips: readonly (readonly number[])[];
   readonly #detours: Detours;
   readonly #spans = new Map<Route, readonly Span[]>();
+  readonly #unmeasured: Route[];
   #rehearse: Rehearse | null;
   #recordings: readonly (Recording | null)[] | null = null;
   #watch: CrossingWatch;
@@ -74,6 +75,7 @@ export class LiveStreets {
     this.#trips = this.#roster.vehicles.map((_, index) => this.#roster.services.flatMap(({ vehicle }, i) => (vehicle === index ? [i] : [])));
     this.#detours = new Detours(streets.plan.roads);
     this.#watch = new CrossingWatch(streets.plan.crossings);
+    this.#unmeasured = [...new Set(roster.services.map(({ route }) => route))];
     this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, braking: 0, aside: 0, drift: 0, isPassing: false, isPlaced: false }));
   }
 
@@ -128,6 +130,8 @@ export class LiveStreets {
       this.#runTo(clockSec - remembered, this.#recordings, [], []);
     }
     this.#runTo(clockSec, this.#recordings, people, hazards);
+    const next = this.#unmeasured.pop();
+    if (next) this.#spansOf(next);
   }
 
   #runTo(time: number, recordings: readonly (Recording | null)[], people: Surroundings["people"], hazards: readonly Hazard[]): void {

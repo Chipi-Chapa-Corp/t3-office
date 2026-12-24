@@ -4,11 +4,12 @@ import {
   WORLD_SCALE,
   MODEL_SOLIDS,
   buildOfficeColliders,
-  getOfficeExteriorBounds,
+  getWalkableRects,
   placeSolids,
   type Collider,
   type OfficeLayout,
   type PlacedFurniture,
+  type Rect,
 } from "@t3-office/protocol";
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
 import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
@@ -21,13 +22,14 @@ import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
-import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
 import { type Disc, type Placement, type Stance, SHRUBS } from "../../world/plan.ts";
 import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
+import type { PackedSurface } from "../../world/surfaceBuilder.ts";
 import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
+import { drawTown, walkInto } from "../../world/testing/openTown.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";
 import { type Floors, GROUND_FLOOR } from "../../world/floors.ts";
@@ -81,24 +83,42 @@ function standKeeper({ x, y, z }: Stance): THREE.Mesh {
   return keeper;
 }
 
-export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[], parts: SolidParts): VisibleWorld {
+function standWalls(name: string, blocks: readonly RaisedBlock[]): THREE.Object3D {
+  const { root } = wrapTown(blocks.map(stripIvy));
+  root.name = name;
+  return root;
+}
+
+function standGround(name: string, surface: PackedSurface): THREE.Mesh {
+  const ground = laySurface(surface);
+  ground.name = name;
+  return ground;
+}
+
+export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[], parts: SolidParts): Promise<VisibleWorld> {
   const root = new THREE.Group();
   const office = buildOfficeWorld3D(layout);
-  const exterior = new Neighbourhood(layout, office.exteriorFootprint);
+  const exterior = drawTown(layout);
+  for (const quarter of exterior.quarters) await walkInto(exterior, quarter);
+  const { open } = exterior;
+  const quarters = exterior.quarters.map(({ standing }) => standing!.blueprint);
   const { plan, garden } = exterior;
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
-  const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.town.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
-  const { root: buildings } = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy));
-  buildings.name = "buildings";
-  const ground = [layOfficeFloor(exterior.office, zones), ...exterior.ground].map(laySurface);
-  ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
-  const cellar = wrapTown([raiseCellar(plan.cellar)]);
-  cellar.name = "cellar";
-  root.add(cellar, ...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
-  root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
-  root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
-  root.add(...exterior.shops.posts.flatMap((post) => (post ? [standKeeper(post)] : [])));
+  const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...quarters.flatMap(({ plan: { placements }, own }) => [...placements, ...own.placements]), ...open.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
+  const [cityGround, gardenGround] = exterior.ground;
+  root.add(
+    standWalls("buildings", raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT)),
+    standWalls("cellar", [raiseCellar(plan.cellar)]),
+    standGround("office floor", layOfficeFloor(exterior.office, zones)),
+    standGround("city ground", cityGround!),
+    standGround("garden ground", gardenGround!),
+    ...quarters.flatMap(({ walls, ground }) => [standWalls("quarter buildings", walls), standGround("quarter ground", ground)]),
+  );
+  root.add(...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
+  root.add(office.root, buildSkateparkMesh(layout), fillPond(garden.pond!));
+  root.add(...open.shops.all.flatMap(({ fittings }) => fittings.flat()).flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
+  root.add(...open.shops.all.flatMap(({ posts }) => posts).flatMap((post) => (post ? [standKeeper(post)] : [])));
   root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && (FLOORS.has(prop.asset) || !isSteppedOver(prop))).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
   for (const item of furniture) {
@@ -113,8 +133,8 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...buildOfficeColliders(layout, furniture),
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
-      ...exterior.town.colliders,
-      ...collideHomes(exterior.town.things),
+      ...open.colliders,
+      ...collideHomes(open.things),
       ...collideFurnishing(layout, furniture),
     ],
     floorYAt: (x, z) => {
@@ -151,8 +171,14 @@ function isUnseen({ material }: THREE.Mesh): boolean {
   return !Array.isArray(material) && !material.colorWrite;
 }
 
+export function boundsOfWalk(layout: OfficeLayout): Rect {
+  const rects = getWalkableRects(layout);
+  const [x, y] = [Math.min(...rects.map((rect) => rect.x)), Math.min(...rects.map((rect) => rect.y))];
+  return { x, y, w: Math.max(...rects.map((rect) => rect.x + rect.w)) - x, h: Math.max(...rects.map((rect) => rect.y + rect.h)) - y };
+}
+
 export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell: number): VisibleSolids {
-  const bounds = getOfficeExteriorBounds(layout);
+  const bounds = boundsOfWalk(layout);
   const margin = 3;
   const grid = new HeightGrid(
     toWorldX(bounds.x) - margin,

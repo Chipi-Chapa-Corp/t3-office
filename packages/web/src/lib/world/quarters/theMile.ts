@@ -67,6 +67,7 @@ const PANEL = 3.25;
 const SKYLINE = {
   south: 219.3,
   fronts: [[52, -38.2], [-47.4, -108.2], [-117.4, -160]],
+  behind: [[52, -38.2], [-47.4, -66.5], [-89.5, -108.2], [-117.4, -160]],
   west: [[208, 192], [191.5, 179], [178.5, 166], [165.5, 134.5], [134, 110], [109.5, 78.5], [78, 66], [65.5, 52], [51.5, 26]],
 } as const;
 const STREET_STEP = 13;
@@ -117,9 +118,11 @@ function layEdges(town: TownPlan, west: Edge, at: (x: number, z: number) => Spot
   const { so } = town.lines;
   for (const [storey, behind] of [0, 16, 32].entries()) {
     const south = SKYLINE.south + behind;
-    for (const [from, to] of SKYLINE.fronts) town.skyline(at(from, south), at(to, south), storey, 1);
+    for (const [from, to] of storey === 0 ? SKYLINE.fronts : SKYLINE.behind) town.skyline(at(from, south), at(to, south), storey, 1);
     for (const [from, to] of SKYLINE.west) town.skyline([west(so + from) - behind, so + from], [west(so + to) - behind, so + to], storey, 1);
   }
+  for (const [x, z] of [[-42.8, 226], [-112.8, 226], [-115.2, 37]] as const) town.landmark("gate", ...at(x, z), SOUTH, 9.2, 3.6, 0xb98767);
+  town.landmark("minster", ...at(-78, 234), NORTH, 17, 30, 0xa05a45);
   const { buildings } = town;
   const isOpen = (x: number, z: number) => buildings.every((house) => {
     const { across, out } = toLocalSpot(house, x, z);

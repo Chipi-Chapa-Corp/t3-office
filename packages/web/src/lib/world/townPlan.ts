@@ -3,7 +3,7 @@ import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cel
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
-import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
+import { type AccentKind, boundsOf, type Building, type Glow, type GroundPainter, inQuad, type LandmarkKind, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import { type Band, isInBand, paintBand } from "./quarters/bands.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
@@ -206,6 +206,12 @@ export class TownPlan implements Relief {
     if (building.sign < 0 && building.kind !== "civic") return;
     const reach = building.w * 0.6;
     this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
+  }
+
+  landmark(kind: LandmarkKind | AccentKind, x: number, z: number, rotY: number, w: number, d: number, color: number): Building {
+    const building: Building = { ...designPlot("civic", this.rnd), kind, x, z, rotY, w, d, color };
+    this.buildings.push(building);
+    return building;
   }
 
   row(from: Spot, to: Spot, plots: readonly Plot[]): readonly Joint[] {

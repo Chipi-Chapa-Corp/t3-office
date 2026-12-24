@@ -7,12 +7,15 @@ import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { ACCENTS } from "./accents.ts";
 import { SIGNS } from "./houseRow.ts";
+import type { RoadGate } from "./cityPlan.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
+import { frameCity } from "./place.ts";
 import { measureOverlap, type Spot } from "./testing/footprints.ts";
 import { walkFrom } from "./testing/walkFrom.ts";
 import { LAMP } from "./townPlan.ts";
-import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot, UNPAINTED } from "./plan.ts";
+import { planQuarter } from "./quarters/quarterBlueprint.ts";
 
 const TOUCHING = 0.12;
 const ARM_REACH = 1.6;
@@ -40,9 +43,14 @@ function cornersOf({ x, z, rotY, w, d }: Pick<Building, "x" | "z" | "rotY" | "w"
 describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as const)("the town around %s", (_name, rooms) => {
   const layout = createMap(rooms, 7);
   let place: Neighbourhood;
+  let skyline: readonly Building[];
   beforeAll(() => {
-    place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+    const footprint = buildOfficeWorld3D(layout).exteriorFootprint;
+    place = new Neighbourhood(layout, footprint);
+    skyline = [...place.plan.buildings, ...layout.quarters.flatMap((name) => planQuarter(name, frameCity(layout, footprint), UNPAINTED).buildings)];
   });
+
+  const outwardAt = ({ axis, at }: Pick<RoadGate, "axis" | "at">) => (at > (axis === "x" ? place.pickupRoad.kerbX : place.pickupRoad.slotZ[0]!) ? 1 : -1);
 
   it("has no building inside another or on a road", () => {
     const { buildings, roads } = place.plan;
@@ -86,10 +94,10 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
   });
 
   it("ends the view down every long street with something tall beside the road", () => {
-    const { buildings, placements, gates } = place.plan;
-    const tall = [...buildings.filter(({ kind }) => LANDMARKS.has(kind)), ...placements.filter(({ asset }) => asset === "windmill")];
+    const { placements, gates } = place.plan;
+    const tall = [...skyline.filter(({ kind }) => LANDMARKS.has(kind)), ...placements.filter(({ asset }) => asset === "windmill")];
     const plain = gates.filter(({ axis, at, from, to }) => {
-      const outward = at > (axis === "x" ? place.pickupRoad.kerbX : place.pickupRoad.slotZ[0]!) ? 1 : -1;
+      const outward = outwardAt({ axis, at });
       return !tall.some(({ x, z }) => {
         const [along, aside] = axis === "x" ? [x, z] : [z, x];
         return (along - at) * outward > -BESIDE_GATE && Math.abs(aside - (from + to) / 2) < BESIDE_ROAD;
@@ -99,9 +107,12 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
   });
 
   it("keeps the tall accents of the skyline out of the view down every long street", () => {
-    const { buildings, gates } = place.plan;
-    const accents = buildings.filter(({ kind }) => kind in ACCENTS);
-    const views = gates.map(({ axis, from, to }): Quad => padded(axis === "x" ? { x0: -Infinity, x1: Infinity, z0: from, z1: to } : { x0: from, x1: to, z0: -Infinity, z1: Infinity }, CLEAR_OF_VIEW));
+    const { gates } = place.plan;
+    const accents = skyline.filter(({ kind }) => kind in ACCENTS);
+    const views = gates.map(({ axis, at, from, to }): Quad => {
+      const [near, far] = outwardAt({ axis, at }) > 0 ? [at, Infinity] : [-Infinity, at];
+      return padded(axis === "x" ? { x0: near, x1: far, z0: from, z1: to } : { x0: from, x1: to, z0: near, z1: far }, CLEAR_OF_VIEW);
+    });
     expect(accents.length).toBe(Object.keys(ACCENTS).length);
     expect(accents.filter((b) => views.some((view) => overlaps(boundsOf(b, [-b.w / 2, b.w / 2], [-b.d, 0]), view))).map(({ kind }) => kind)).toEqual([]);
   });

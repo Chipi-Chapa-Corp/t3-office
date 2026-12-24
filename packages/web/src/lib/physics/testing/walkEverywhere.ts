@@ -1,10 +1,10 @@
-import { BODY_SLAB, getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
+import { BODY_SLAB, type OfficeLayout } from "@t3-office/protocol";
 import { ColliderField } from "../../colliderField.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
 import { sampleSkateparkSurface } from "../../skatepark3d.ts";
 import { GROUND_FLOOR } from "../../world/floors.ts";
-import { CEILING_SLACK, rasterizeVisible, toWorldDistance, type VisibleWorld } from "./visibleWorld.ts";
+import { boundsOfWalk, CEILING_SLACK, rasterizeVisible, toWorldDistance, type VisibleWorld } from "./visibleWorld.ts";
 
 const STEP = 10;
 const CELL = 0.1;
@@ -36,7 +36,7 @@ function summarize(findings: readonly Finding[]): string[] {
 
 export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const { grid, distance, names } = rasterizeVisible(world, layout, CELL);
-  const bounds = getOfficeExteriorBounds(layout);
+  const bounds = boundsOfWalk(layout);
   const hall = layout.hallwayRect;
   const radius = toWorldDistance(PLAYER_COLLISION_RADIUS);
   const cols = Math.ceil(bounds.w / STEP);

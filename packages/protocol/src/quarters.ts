@@ -13,5 +13,5 @@ export interface QuarterGround {
 }
 
 export const QUARTER_GROUNDS: Readonly<Record<QuarterName, QuarterGround>> = {
-  "the-mile": { west: -119, east: 53, north: 32, south: 219 },
+  "the-mile": { west: -119, east: 53, north: 32, south: 222 },
 };

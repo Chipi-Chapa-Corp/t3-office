@@ -1,17 +1,18 @@
-import { buildOfficeNavGrid, type OfficeLayout, type QuarterName, QuarterNameSchema } from "@t3-office/protocol";
+import { buildOfficeNavGrid, type OfficeLayout, QuarterNameSchema } from "@t3-office/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { ROAD_Y } from "../levels.ts";
-import { Neighbourhood } from "../neighbourhood.ts";
+import type { Neighbourhood } from "../neighbourhood.ts";
 import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, toWorldSpot } from "../plan.ts";
+import { drawTown, walkInto } from "../testing/openTown.ts";
 import { walkFrom } from "../testing/walkFrom.ts";
 import { Quarter } from "./quarter.ts";
 import { drawQuarter, type QuarterBlueprint } from "./quarterBlueprint.ts";
 
-const SKYLINE: ReadonlySet<BuildingKind> = new Set(["backdrop", "horizon"]);
+const SKYLINE: ReadonlySet<BuildingKind> = new Set(["backdrop", "horizon", "gate", "minster"]);
 const DOORSTEP = 1.2;
 const PARTY_WALL = 0.1;
 const FRAMES_TO_SETTLE = 4;
@@ -20,20 +21,6 @@ beforeAll(stubBrowser);
 afterAll(() => {
   vi.unstubAllGlobals();
 });
-
-function openTown(quarters: readonly QuarterName[], rooms = 4): { readonly layout: OfficeLayout; readonly place: Neighbourhood } {
-  const layout = { ...createMap(rooms, 7), quarters };
-  const draw = (name: QuarterName, ...town: [OfficeLayout, Parameters<typeof drawQuarter>[2]]) => Promise.resolve(drawQuarter(name, ...town));
-  return { layout, place: new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint, undefined, draw) };
-}
-
-async function walkInto(place: Neighbourhood, { ground }: Quarter): Promise<void> {
-  const [x, z] = [(ground.x0 + ground.x1) / 2, (ground.z0 + ground.z1) / 2];
-  place.approach(x, z);
-  await Promise.resolve();
-  await Promise.resolve();
-  for (let frame = 0; frame < FRAMES_TO_SETTLE; frame += 1) place.approach(x, z);
-}
 
 function groundPlanOf({ x, z, rotY, w, d }: Building) {
   return boundsOf({ x, z, rotY }, [-w / 2 + PARTY_WALL, w / 2 - PARTY_WALL], [-d + PARTY_WALL, -PARTY_WALL]);
@@ -48,7 +35,8 @@ describe.each(QuarterNameSchema.options)("the quarter %s", (name) => {
   let blueprint: QuarterBlueprint;
 
   beforeAll(async () => {
-    ({ layout, place } = openTown([name]));
+    layout = { ...createMap(4, 7), quarters: [name] };
+    place = drawTown(layout);
     quarter = place.quarters[0]!;
     await walkInto(place, quarter);
     blueprint = quarter.standing!.blueprint;
