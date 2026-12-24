@@ -1,4 +1,4 @@
-import { FACADE, type FacadeKind } from "./facadeShader.ts";
+import { FACADE, type FacadeKind, NIGHT } from "./facadeShader.ts";
 import { edgeReach, FLAT_BAYS, type PackedMasonry, type PackedOutline, pair, PLAN_STEPS, QuadStore, type Reach, spot } from "./quadStore.ts";
 import { PER_METRE, Stance } from "./stance.ts";
 
@@ -67,6 +67,10 @@ export class Masonry {
 
   open(): void {
     this.#store.open();
+  }
+
+  lightAtNight(night: keyof typeof NIGHT): void {
+    this.#store.night = NIGHT[night] << 24;
   }
 
   pack(): PackedMasonry {
@@ -186,16 +190,17 @@ export class Masonry {
     const wide = right - left;
     const high = spring - y;
     this.#block(left, right, y, spring, z - depth, z);
-    store.put(0, 3, 7, 4, high, depth, stance.left, look);
-    store.put(2, 1, 5, 6, high, depth, stance.right, look);
-    store.put(1, 0, 4, 5, wide, depth, Stance.DOWN, look);
-    if (arch === 0) return store.put(3, 2, 6, 7, wide, depth, Stance.UP, look);
+    store.edge(0, 3, 7, 4, high, depth, depth, stance.left, look);
+    store.edge(2, 1, 5, 6, high, depth, depth, stance.right, look);
+    store.edge(1, 0, 4, 5, wide, depth, depth, Stance.DOWN, look);
+    if (arch === 0) return store.edge(3, 2, 6, 7, wide, depth, depth, Stance.UP, look);
+    const side = edgeReach(depth, 1, 1);
     for (let i = 1; i <= ARCH_STEPS; i += 1) {
       const ax = x + (ARCH_COS[i - 1]! * wide) / 2;
       const ay = spring + ARCH_SIN[i - 1]! * arch;
       const bx = x + (ARCH_COS[i]! * wide) / 2;
       const by = spring + ARCH_SIN[i]! * arch;
-      this.#lay(ax, ay, z, bx, by, z, bx, by, z - depth, ax, ay, z - depth, look);
+      this.#lay(ax, ay, z, bx, by, z, bx, by, z - depth, ax, ay, z - depth, look, FLAT_BAYS, 0, side);
     }
   }
 

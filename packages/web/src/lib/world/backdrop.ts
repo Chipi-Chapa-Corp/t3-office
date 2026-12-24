@@ -23,8 +23,12 @@ export function loft(m: Masonry, z: number, tiers: readonly Tier[], along: Finis
   });
 }
 
-function stepped(m: Masonry, { w, color, wall }: Building, eaves: number, h: number): void {
-  for (let i = 0; i < STEPS; i += 1) m.box(0, eaves + (i * h) / STEPS, -0.2, w * (1 - i / (STEPS + 0.4)), h / STEPS + 0.35, 0.44, color, wall, "plain");
+function stepped(m: Masonry, { kind, w, color, wall }: Building, eaves: number, h: number): void {
+  for (let i = 0; i < STEPS; i += 1) {
+    const [y, wide, tall] = [eaves + (i * h) / STEPS, w * (1 - i / (STEPS + 0.4)), h / STEPS + 0.35];
+    if (kind === "horizon") m.upright(-wide / 2, wide / 2, y, y + tall, 0.02, { kind: wall, color, plan: BLANK });
+    else m.box(0, y, -0.2, wide, tall, 0.44, color, wall, "plain");
+  }
 }
 
 function dormers(m: Masonry, w: number, y: number, roof: Finish): void {
@@ -46,22 +50,24 @@ export function raiseBackdrop(m: Masonry, b: Building): void {
   const covers = form === "mansard" || rnd() < 0.3 ? SLATES : TILES;
   const roof: Finish = { kind: "slate", color: covers[Math.floor(rnd() * covers.length)]!, plan: [1, 1, 0, rnd()] };
   const [half, deep] = [w / 2, d / 2];
+  const isClose = b.kind === "backdrop";
   const shape = rnd();
   m.walls(-half, half, -d, 0, 0, eaves, front, blank, front);
-  m.box(0, eaves - 0.2, -deep, w, 0.3, d + 0.5, TRIM);
+  if (isClose) m.box(0, eaves - 0.2, -deep, w, 0.3, d + 0.5, TRIM);
   let ridge = eaves + d * 0.52;
   if (form === "mansard") {
     ridge = eaves + 3.6;
     loft(m, -deep, [[half, deep, eaves], [half - 0.8, deep - 0.9, eaves + 2.5], [half - 2.2, 0, ridge]], roof);
-    dormers(m, w, eaves + 0.3, roof);
+    if (isClose) dormers(m, w, eaves + 0.3, roof);
   } else if (form === "step" || shape < 0.3) {
     ridge = eaves + w * 0.56;
     loft(m, -deep, [[half + EAVE, deep, eaves], [0, deep, ridge]], blank, roof);
     if (form === "step") stepped(m, b, eaves, ridge - eaves);
+    m.upright(-0.45, 0.45, eaves + 1, eaves + 2.4, 0.04, { kind: "pane", color: TRIM, plan: [1.8, GLAZING.sash, 0.9, rnd()] });
   } else {
     const isHipped = shape > 0.72;
     loft(m, -deep, [[half, deep + EAVE, eaves], [isHipped ? half - deep * 0.7 : half, 0, ridge]], roof, isHipped ? roof : blank);
-    if (rnd() < 0.6) dormers(m, w, eaves + 0.5, roof);
+    if (isClose && rnd() < 0.6) dormers(m, w, eaves + 0.5, roof);
   }
-  for (const side of rnd() < 0.5 ? [-1, 1] : [1]) m.box(side * (half - 0.7), eaves, -d * 0.62, 0.7, ridge - eaves + 0.6 + rnd(), 1.1 + rnd() * 0.8, CHIMNEY, "brick");
+  for (const side of isClose && rnd() < 0.5 ? [-1, 1] : [1]) m.box(side * (half - 0.7), eaves, -d * 0.62, 0.7, ridge - eaves + 0.6 + rnd(), 1.1 + rnd() * 0.8, CHIMNEY, "brick");
 }

@@ -23,9 +23,7 @@ function turn(m: Masonry, z: number, y: number, profile: readonly Bulge[], color
 function lancets(site: Site, z: number, half: number, y: number, h: number): void {
   fourSided(site.stone, z, () => {
     for (const side of [-1, 1]) {
-      const opening = { x: side * half * 0.42, y, w: half * 0.5, h, arch: half * 0.25 };
-      site.glaze(opening, half + 0.03, { width: 3, sill: 0.4, seed: 0.4 }, "grid", LEAD);
-      site.stone.archway(opening, 0.2, 0.16, TRIM, half);
+      site.glaze({ x: side * half * 0.42, y, w: half * 0.5, h, arch: half * 0.25 }, half + 0.03, { width: 3, sill: 0.4, seed: 0.4 }, "grid", LEAD);
     }
   });
 }
@@ -61,6 +59,27 @@ function raiseCathedral(site: Site, { w, d, color }: Building): void {
       m.tube(0, high + 19.8, 0, 2, 0.1, 0.02, 5, GILT);
     });
   }
+}
+
+function raiseMinster(site: Site, { w, d, color }: Building): void {
+  const m = site.stone;
+  const wall: Finish = { kind: "brick", color, plan: BLANK };
+  const [eaves, ridge, half, high] = [15, 27, 4.4, 31];
+  const z = 1 - half;
+  m.walls(-w / 2, w / 2, -d, -1, 0, eaves, wall, { ...wall, plan: [3.2, eaves, 0, 0.2] }, wall);
+  loft(m, -d / 2 - 0.5, [[w / 2 + 0.3, d / 2 - 0.5, eaves], [0, d / 2 - 0.5, ridge]], wall, TILE);
+  m.walls(-half, half, z - half, z + half, 0, high, wall, wall, wall);
+  for (const y of [eaves, 23, high - 0.4]) m.box(0, y, z, half * 2 + 0.6, 0.45, half * 2 + 0.6, TRIM);
+  for (const y of [eaves + 1.6, 24.4]) lancets(site, z, half, y, 5);
+  for (const x of [-half, half]) {
+    for (const deep of [-half, half]) {
+      m.tube(x, high - 4, z + deep, 8, 1.1, 1.1, 8, color, false);
+      m.tube(x, high + 4, z + deep, 0.3, 1.35, 1.35, 8, TRIM);
+      m.tube(x, high + 4.3, z + deep, 5.4, 1.3, 0.05, 8, VERDIGRIS, false);
+    }
+  }
+  turn(m, z, high, [[half, 0], [2.7, 4], [2.3, 4.6], [0.06, 17]], VERDIGRIS);
+  m.tube(0, high + 16.8, z, 1.6, 0.1, 0.02, 5, GILT);
 }
 
 function raiseBelfry(site: Site, { w, d, color, floors }: Building): void {
@@ -117,4 +136,4 @@ function raiseBrewery(site: Site, { w, d, color, floors }: Building): void {
   });
 }
 
-export const ACCENTS: Readonly<Record<AccentKind, (site: Site, building: Building) => void>> = { cathedral: raiseCathedral, belfry: raiseBelfry, opera: raiseOpera, brewery: raiseBrewery };
+export const ACCENTS: Readonly<Record<AccentKind, (site: Site, building: Building) => void>> = { cathedral: raiseCathedral, minster: raiseMinster, belfry: raiseBelfry, opera: raiseOpera, brewery: raiseBrewery };
