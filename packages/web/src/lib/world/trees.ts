@@ -12,7 +12,7 @@ interface Tier {
   readonly flat: number;
 }
 
-interface TreeForm {
+export interface TreeForm {
   readonly seed: number;
   readonly foliage: Foliage;
   readonly bark: { readonly skin: Bark; readonly low: number; readonly high: number };

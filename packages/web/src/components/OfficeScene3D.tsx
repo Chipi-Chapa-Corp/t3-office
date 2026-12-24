@@ -27,6 +27,7 @@ import {
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
+  type CatPlan,
   type JanitorState,
   type OfficeLayout,
   type ThingRequest,
@@ -131,6 +132,7 @@ import { CLEARS_CAR_AT, findImpact, getSlideShare, type Push } from "../lib/carH
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { SIDES, type Side } from "../lib/people/anatomy.ts";
+import { Zaplatka } from "../lib/cat/zaplatka.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { ownBeat } from "../lib/people/dancing.ts";
 import { orderFigure } from "../lib/people/figures.ts";
@@ -167,6 +169,7 @@ import { Controls, VIEWS } from "../lib/arcade/controls.ts";
 import { type Carrier, hintToSit, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import type { Spot } from "../lib/world/townPlan.ts";
 import { TOP as BALLOON_TOP } from "../lib/world/balloonFlight.ts";
+import { LONGEST_GAP } from "../lib/world/streets/liveStreets.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { TownClock } from "../lib/world/townClock.ts";
 import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
@@ -390,6 +393,7 @@ export interface OfficeScene3DProps {
   readonly onSelectStand?: (hit: AgentStandHitData) => void;
   readonly onOpenMediaLightbox?: (items: readonly StandMediaItem[], index: number) => void;
   readonly vakhter?: VakhterStatus;
+  readonly catPlanRef: { readonly current: CatPlan | null };
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly onSelectVakhter?: () => void;
   readonly bubbleAnchorElsRef?: { readonly current: Map<string, HTMLElement> };
@@ -3612,6 +3616,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(rainfall.root);
 
     const shadowTex = createSoftShadowTexture();
+    const zaplatka = new Zaplatka(shadowTex);
+    scene.add(zaplatka.root);
     shadowTexRef.current = shadowTex;
 
     let sceneReadyReported = false;
@@ -4943,6 +4949,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       areAltLabelsFollowing = performance.now() < altLabelsFollowUntilRef.current;
       pendingAvatarSyncRef.current?.();
       pendingAvatarSyncRef.current = null;
+      if (rawFrameMs > LONGEST_GAP * 1000) for (const { root, targetX, targetZ } of playerRigsRef.current.values()) root.position.set(targetX, root.position.y, targetZ);
 
       if (isSettled && !document.hidden) {
         qualityGovernor.observe(rawFrameMs);
@@ -5476,6 +5483,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (!speakingNow) continue;
             const sx = isSelf && pos ? toWorldX(pos.x) : toWorldX(speaker.x);
             const sz = isSelf && pos ? toWorldZ(pos.y) : toWorldZ(speaker.y);
+            if (speaker.holdingPtt || (isSelf && isSelfTalking)) zaplatka.hear(sx, sz);
             const spZone = isSelf ? activeZoneId : speaker.activeZoneId;
 
             const agentTarget = spZone ? world.agentRigByZoneId.get(spZone) ?? null : null;
@@ -5503,7 +5511,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           world.newRoomSpinner.position.y = 1.45 + Math.sin(t * 2.8) * 0.14;
           world.newRoomSpinner.updateMatrixWorld();
 
-          world.setActiveZone(activeZoneId, t);
+          world.highlightDesk(activeZoneId, { x: selfWX, z: selfWZ }, t);
 
           let closestWorkingAgentDist = Infinity;
           let workingAgentsNearby = 0;
@@ -6404,6 +6412,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
+      const catPlan = propsRef.current.catPlanRef.current;
+      if (catPlan && zaplatka.follow(catPlan, Date.now() + (propsRef.current.serverClockOffsetMs ?? 0))) shadowCasterMoved = true;
       const balloon = exteriorRef.current?.balloon;
       if (balloon?.live() && isInShadowBounds(...balloon.spot)) shadowCasterMoved = true;
       if (balloon?.takeRoar()) soundEngine.playBurner(Math.hypot(balloon.spot[0] - camX, balloon.spot[1] - camZ));
@@ -7504,6 +7514,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         });
       }
 
+      zaplatka.step(camera, kitUniforms.uNight.value, dt);
       crowd.update(dt);
       renderGraph.update(camera);
       const drawsFrame =
@@ -7524,7 +7535,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
           return finishBehindTheScenes();
-        }).then(() => (isSettled = true));
+        }).then(() => {
+          isSettled = true;
+          return zaplatka.enter(crowd);
+        });
       }
     };
 
