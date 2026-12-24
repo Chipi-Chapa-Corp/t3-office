@@ -1,56 +1,68 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { buildOfficeWorld3D } from "../office3dBuilder.ts";
+import { flatsIn } from "../homes/flats/index.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { stockDesks } from "../things/racks.ts";
 import { VENUES } from "../venues/index.ts";
 import { standPiece } from "../venues/livingVenue.ts";
-import { roomOf } from "../venues/premises.ts";
+import { hallPremisesOf, type Premises, premisesOf } from "../venues/premises.ts";
 import type { Recipes, Venue } from "../venues/venue.ts";
 import { furnishCellar } from "./cellar/cellarFittings.ts";
 import { carveCellar } from "./cellar/cellarProps.ts";
 import { type Counted, takeCensus } from "./census.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
-import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad } from "./plan.ts";
 import { carveRecipes, joinKits, packModel } from "./kitFormat.ts";
+import { MILE_PROPS } from "./quarters/mileProps.ts";
 import type { Answer } from "./register.ts";
 import { openEverything } from "./testing/kitModels.ts";
+import { drawTown, walkInto } from "./testing/openTown.ts";
 
-const modelsOf = import.meta.glob<{ readonly MODELS: Recipes; readonly ANSWERS: Readonly<Record<string, Answer>> }>("../venues/*/models.ts");
-const venueOf = import.meta.glob<{ readonly default: Venue }>("../venues/*/venue.ts");
+const modelsOf = import.meta.glob<{ readonly MODELS: Recipes; readonly ANSWERS: Readonly<Record<string, Answer>> }>(["../venues/*/models.ts", "../homes/flats/*/models.ts"]);
+const venueOf = import.meta.glob<{ readonly default: Venue }>(["../venues/*/venue.ts", "../homes/flats/*/venue.ts"]);
+const FOLDERS = { venues: "../venues", flats: "../homes/flats" } as const;
+const kitOf = (recipes: Recipes) => joinKits(carveRecipes(recipes).map(([model, geometry]) => packModel(model, geometry)));
 let rows: readonly Counted[];
 
 beforeAll(async () => {
   stubBrowser();
-  const layout = createMap(8, 7);
-  const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  const layout = { ...createMap(8, 7), quarters: ["the-mile" as const] };
+  const place = drawTown(layout);
+  for (const quarter of place.quarters) await walkInto(place, quarter);
   const plan = new OfficePlan(layout);
-  const { town } = place;
-  const { garden, walkable } = place.plan;
+  const { town, open, plan: { garden, walkable, cellar } } = place;
   const isInGarden = ({ x, z }: { readonly x: number; readonly z: number }) => inQuad(garden, x, z);
   const sites = [
     { place: "office", placements: furnishOffice(plan, findZones(plan, []), []).placements, things: stockDesks(layout) },
-    { place: "park", placements: [...place.garden.placements, ...place.plan.placements.filter(isInGarden)], things: town.outdoorThings.filter(isInGarden) },
-    { place: "street", placements: place.plan.placements.filter((prop) => !isInGarden(prop)), things: town.outdoorThings.filter((home) => !isInGarden(home)) },
-    ...town.shops.list.map((shop, i) => ({
-      place: `shop ${shop.trade}`,
-      placements: town.shops.fittings[i]!.map(({ placement }) => placement),
-      things: town.shops.wares.filter(({ x, z }) => town.shops.roomAt(x, z) === shop),
-    })),
+    { place: "park", placements: town.placements.filter(isInGarden), things: town.outdoorThings.filter(isInGarden) },
+    { place: "street", placements: town.placements.filter((prop) => !isInGarden(prop)), things: town.outdoorThings.filter((home) => !isInGarden(home)) },
+    ...open.all.filter((ward) => ward !== town).map(({ placements, outdoorThings }) => ({ place: "the mile", placements, things: outdoorThings })),
+    ...open.all.flatMap(({ shops }) =>
+      shops.list.map((shop, i) => ({
+        place: `shop ${shop.trade}`,
+        placements: shops.fittings[i]!.map(({ placement }) => placement),
+        things: shops.wares.filter(({ x, z }) => shops.roomAt(x, z) === shop),
+      })),
+    ),
   ];
-  const venues = await Promise.all(VENUES.map(async ({ name, trade }) => {
-    const [{ MODELS, ANSWERS }, { default: venue }] = await Promise.all([modelsOf[`../venues/${name}/models.ts`]!(), venueOf[`../venues/${name}/venue.ts`]!()]);
-    const rooms = town.shops.list.filter((shop) => shop.trade === trade).map((shop) => {
-      const { pieces, moving } = venue.furnish(roomOf(shop));
-      return { place: `shop ${trade}`, placements: [...pieces, ...Object.values(moving)].map((piece) => standPiece(shop, piece)), things: [] };
-    });
-    return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!);
-  }));
-  const cellar = { place: "cellar", placements: furnishCellar(place.plan.cellar), things: [] };
-  rows = [...takeCensus([cellar], joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry))), walkable), ...takeCensus(sites, openEverything(), walkable), ...venues.flat()];
-}, 60_000);
+  const premises = open.all.flatMap(({ shops, buildings }) => [...premisesOf(shops.list), ...hallPremisesOf(shops.halls), ...flatsIn(buildings)]);
+  const furnished = premises.map(async ({ name, quarter, stance, room }: Premises) => {
+    const folder = `${FOLDERS[quarter]}/${name}`;
+    const [{ MODELS, ANSWERS }, { default: venue }] = await Promise.all([modelsOf[`${folder}/models.ts`]!(), venueOf[`${folder}/venue.ts`]!()]);
+    const { pieces, moving } = venue.furnish(room);
+    const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
+    return takeCensus([{ place: `${quarter} ${name}`, placements, things: [] }], kitOf(MODELS), walkable, (model) => ANSWERS[model]!);
+  });
+  const indoors = joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry)));
+  const own = place.quarters.map(({ standing }) => ({ place: "the mile", placements: standing!.blueprint.own.placements, things: [] }));
+  rows = [
+    ...takeCensus([{ place: "cellar", placements: furnishCellar(cellar), things: [] }], indoors, walkable),
+    ...takeCensus(own, kitOf(MILE_PROPS), walkable),
+    ...takeCensus(sites, openEverything(), walkable),
+    ...(await Promise.all(furnished)).flat(),
+  ];
+}, 90_000);
 
 describe("the census of the world", () => {
   it.each(VENUES)("has an answer for every model of the venue $name, in the venue's own models.ts", async ({ name }) => {
