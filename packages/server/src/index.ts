@@ -94,7 +94,7 @@ import {
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
 import { warmUpLocalRecognition } from "./discord/localStt.ts";
-import { warmUpLocalSpeech } from "./discord/localTts.ts";
+import { stopLocalSpeech, warmUpLocalSpeech } from "./discord/localTts.ts";
 import { VOICE_LINE_SOCKET_ENV } from "./discord/voiceLineSocket.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
@@ -4606,6 +4606,7 @@ export async function startOfficeServer(
         hosts.stopPolling();
         agentSpeech.dispose();
         vakhterSession.dispose();
+        stopLocalSpeech();
         if (vakhterBot && !closeOptions?.stayInVoiceChannel) {
           void vakhterBot.stop().catch(() => undefined);
         }

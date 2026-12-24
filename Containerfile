@@ -55,7 +55,7 @@ ENV STT_MODELS_DIR=/opt/stt
 
 FROM stt-models AS runner
 COPY --from=speech-builder /opt/office-speech /opt/office-speech
-RUN test "$(echo 'Готово, проверяй.' | /opt/office-speech/office-speech /opt/office-speech/model/text/ru /opt/office-speech/voice ru_m5 | wc -c)" -gt 44100
+RUN test "$(printf '1\tГотово, проверяй.\n' | /opt/office-speech/office-speech /opt/office-speech/model/text/ru /opt/office-speech/voice ru_m5 | wc -c)" -gt 88200
 ENV NODE_ENV=production
 ENV PORT=4100
 ENV T3_OFFICE_STATE_FILE=/data/hosts.json
