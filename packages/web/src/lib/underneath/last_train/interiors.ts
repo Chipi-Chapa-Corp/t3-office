@@ -130,7 +130,7 @@ export const INTERIOR_MODELS = {
   wheat: () => {
     const a = new Carver(5230, 0.4);
     a.box([INSIDE.section, INSIDE.section, 0.12], [0, 0, -0.06], 0x2b2114);
-    for (let i = 0; i < 46; i += 1) {
+    for (let i = 0; i < 44; i += 1) {
       const [x, y, high] = [(a.random() - 0.5) * 2.6, (a.random() - 0.5) * 2.6, 0.62 + a.random() * 0.36];
       const [bx, by] = [(a.random() - 0.5) * 0.24, (a.random() - 0.5) * 0.24];
       const tip: Vec = [x + bx, y + by, high];

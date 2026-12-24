@@ -310,8 +310,8 @@ export const STATION_MODELS = {
     const nose = (x: number) => (x < 4.2 ? 1 : Math.sqrt(Math.max(0.04, 1 - ((x - 4.2) / 4.4) ** 2)));
     hull(a, -6.5, 8.55, nose, 22);
     for (const y of SIDES) {
-      for (const [z, thick] of [[0.55, 0.05], [0.75, 0.03], [0.9, 0.03]] as const) a.tube(Array.from({ length: 16 }, (_, i): Vec => {
-        const x = -6.4 + i * 0.985;
+      for (const [z, thick] of [[0.55, 0.05], [0.75, 0.03], [0.9, 0.03]] as const) a.tube(Array.from({ length: 12 }, (_, i): Vec => {
+        const x = -6.4 + i * 1.343;
         return [x, y * (1.515 * nose(x) + 0.02), z];
       }), thick, LINE, 4);
       sideOf(a, y, () => {

@@ -9,7 +9,7 @@ const FACING: Vec = [UP, 0, 0];
 const ALONG: Vec = [0, UP, 0];
 const LETTERS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"] as const;
 const [ROW, PITCH] = [0.031, 0.031] as const;
-const BARS = 21;
+const BARS = 19;
 const PLATEN: Vec = [0, 0.085, 0.205];
 const LINES = [0.15, 0.128, 0.15, 0.09, 0.15, 0.141, 0.062] as const;
 
@@ -46,7 +46,7 @@ function typeBars(a: Carver): void {
   for (let i = 0; i < BARS; i += 1) {
     const angle = Math.PI * (0.06 + (0.88 * i) / (BARS - 1));
     const [x, y] = [Math.cos(angle), Math.sin(angle)];
-    if (i === 12) {
+    if (i === 11) {
       a.tube([[x * across * 0.5, 0.05 - y * deep * 0.5, 0.14], [x * 0.012, 0.055, 0.2]], 0.0018, STEEL, 3);
       a.box([0.007, 0.012, 0.01], [x * 0.012, 0.055, 0.203], STEEL, 0.001);
       continue;

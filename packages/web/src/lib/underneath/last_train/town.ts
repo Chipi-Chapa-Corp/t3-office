@@ -97,7 +97,7 @@ export const TOWN_MODELS = {
     }
     for (const [x, y, size] of knots) for (let ring = 1; ring < 4; ring += 1) stripe(a, sweep(15, (share) => [x + Math.cos(share * TAU) * size * 0.2 * ring, y + Math.sin(share * TAU) * size * 0.13 * ring]), () => 0.05, 0.005, GRAIN);
     stripe(a, sweep(40, (share) => [-22 + share * 44, 4]), () => 18, 0.007, GREEN);
-    for (let i = 0; i < 34; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       const isEdge = i < 27;
       const at: Spot = isEdge ? [-21 + i * 1.6 + a.random() * 0.5, -5 + (a.random() - 0.5) * 1.3] : [(a.random() - 0.5) * 32, -3.5 + a.random() * 13];
       brush(a, at, 3 + a.random() * 2, 1.3 + a.random() * 0.8, STREET.lean + UP + (a.random() - 0.5) * 0.5, 0.01 + i * 0.0004, blend(GREEN, GREEN_PALE, isEdge ? a.random() * 0.25 : 0.2 + a.random() * 0.5));
