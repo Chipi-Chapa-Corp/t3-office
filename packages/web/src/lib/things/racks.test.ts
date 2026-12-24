@@ -61,6 +61,21 @@ describe("a rack one can take from", () => {
     }
   });
 
+  it("hands over the thing it names, even when something else to use stands closer", () => {
+    const { lookAt, hands, world, store } = standAtRack();
+    const { id } = homes[1]!;
+    lookAt(middleOf(id));
+    expect(hands.noticed(world, 0)).toBe(id);
+    expect(hands.pressUse(world, 0)).toBe(true);
+    expect(store.heldBy(world.selfId)?.id).toBe(id);
+  });
+
+  it("names nothing it would not hand over, when something else stands closer and nothing is looked at", () => {
+    const { hands, world } = standAtRack();
+    expect(hands.noticed(world, 0)).toBeNull();
+    expect(hands.pressUse(world, 0)).toBe(false);
+  });
+
   it("offers the one in front of somebody who has no pointer", () => {
     const { stepTo, hands, world } = standAtRack();
     world.self.angle = Math.PI;

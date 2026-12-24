@@ -1,5 +1,6 @@
 import { LANE, PIN_SPOTS } from "@t3-office/protocol/bowling";
 import * as THREE from "three";
+import type { Fixture } from "../../world/kitBatch.ts";
 import { FOUL_LINE, LANES } from "./hall.ts";
 
 const PIXELS = { width: 96, height: 768 } as const;
@@ -32,7 +33,7 @@ function paint(): THREE.CanvasTexture {
   return map;
 }
 
-export function polishLanes(): THREE.Group {
+export function polishLanes(): Fixture {
   const root = new THREE.Group();
   const material = new THREE.MeshBasicMaterial({ map: paint(), transparent: true, depthWrite: false });
   const geometry = new THREE.PlaneGeometry(LANE.halfWidth * 2, LANE.deckEnd - FROM).rotateX(-Math.PI / 2);
@@ -41,5 +42,12 @@ export function polishLanes(): THREE.Group {
     sheen.position.set(across, PROUD, FOUL_LINE - (LANE.deckEnd + FROM) / 2);
     root.add(sheen);
   }
-  return root;
+  return {
+    root,
+    dispose() {
+      geometry.dispose();
+      material.map!.dispose();
+      material.dispose();
+    },
+  };
 }

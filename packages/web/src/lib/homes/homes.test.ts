@@ -1,0 +1,251 @@
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+import { BenchStore } from "../benchStore.ts";
+import { OfficeSoundEngine } from "../soundEngine.ts";
+import type { Deed, Guest, LiveRoom, Moment, Piece, Room } from "../venues/venue.ts";
+import { type LivingVenue, raiseVenue, standPiece } from "../venues/livingVenue.ts";
+import { joinKits, KIT_UNIT, packModel } from "../world/kitFormat.ts";
+import { Kit } from "../world/kitMesh.ts";
+import { type Household, moveIn } from "./fittings/fitting.ts";
+import type { Window } from "./flat.ts";
+import { DAYLIGHT } from "./furnishing.ts";
+import { shapeSynthBuilder, synthBuilder } from "./homes/synthBuilder.ts";
+import { LINE_FOUR, shapeTramDriver, tramDriver } from "./homes/tramDriver.ts";
+import { HOME_PROPS } from "./props/common.ts";
+import { STAIRWELL_PROPS } from "./props/stairwell.ts";
+import { SYNTH_BUILDER_PROPS } from "./props/synthBuilder.ts";
+import { TRAM_DRIVER_PROPS } from "./props/tramDriver.ts";
+import { type Bounds, depthOf, footprintsOf, walkFrom } from "./testing/floorPlan.ts";
+
+const TOUCH = 0.07;
+const STANDING = 0.35;
+const MOST_CORNERS = 30_000;
+const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, doorX: -1.5, paint: 0, seed: 1 };
+const benches = new BenchStore(() => undefined, () => 0);
+const OUT_OF_EARSHOT = new THREE.Vector3(0, 100, 0);
+const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
+
+const packs = { shared: HOME_PROPS, tram: TRAM_DRIVER_PROPS, synth: SYNTH_BUILDER_PROPS, stairwell: STAIRWELL_PROPS };
+const models = Object.fromEntries(Object.entries(packs).map(([pack, recipes]) => [pack, Object.entries(recipes).map(([name, make]) => ({ name, geometry: make().build() }))]));
+const scaled = ([x, y, z]: Bounds["low"]): Bounds["low"] => [x * KIT_UNIT, y * KIT_UNIT, z * KIT_UNIT];
+const packed = Object.values(models)
+  .flat()
+  .map(({ name, geometry }) => packModel(name, geometry));
+const kit = new Kit(joinKits(packed));
+const solids = Object.fromEntries(packed.map(({ models: [model] }) => [model!.name, []]));
+const bounds = new Map(packed.map(({ models: [model] }): [string, Bounds] => [model!.name, { low: scaled(model!.low), high: scaled(model!.high) }]));
+
+const isPartOf = (part: string, whole: string) => part.startsWith(whole) || (whole === "tram_front" && ["tram_controller", "tram_stool"].includes(part)) || (whole.startsWith("synth_wall") && ["synth_speaker", "synth_sequencer"].includes(part));
+const WINDOW: Window = { x: -0.91, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0, balcony: null };
+const OPENINGS = [{ x: -2.75, z: -0.2 }, { x: -0.92, z: -0.2 }, { x: 2.05, z: -0.2 }] as const;
+
+function live(household: Household) {
+  const venue = moveIn(household);
+  const { pieces, moving } = venue.furnish(ROOM);
+  const notes = new Map<string, { readonly id: string; readonly work: string; readonly by: string; readonly at: number }>();
+  const shown = new Map<string, Piece | boolean>(Object.entries(moving));
+  const play = vi.fn<LiveRoom["play"]>();
+  let clock = 1000;
+  let deeds: Deed[] = [];
+  const running = venue.run({
+    room: ROOM,
+    notes: {
+      read: (name) => notes.get(name) ?? null,
+      write: (name, work) => void (work === "" ? notes.delete(name) : notes.set(name, { id: name, work, by: "you", at: clock * 1000 })),
+    },
+    move: (name, piece) => void shown.set(name, piece),
+    pose: () => undefined,
+    signal: () => undefined,
+    show: (name, isShown) => void shown.set(`${name} is shown`, isShown),
+    shine: () => undefined,
+    play,
+    offer: (deed) => void deeds.push(deed),
+    bend: () => undefined,
+    direct: () => undefined,
+    hang: () => undefined,
+    inRoom: ({ x, y, z }) => [x, y, z],
+  });
+  const step = (seconds: number, rest: Partial<Moment> = {}) => {
+    for (const end = clock + seconds; clock < end - 1e-6; ) {
+      clock += 1 / 60;
+      deeds = [];
+      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], held: new Set(), ...rest });
+    }
+  };
+  step(1);
+  const press = (verb: string) => deeds.find((deed) => deed.verb === verb)!.press();
+  return { placed: [...pieces, ...Object.values(moving)], notes, shown, play, step, press, deeds: () => deeds };
+}
+
+function raise(household: Household): LivingVenue {
+  const raising = raiseVenue("home", HERE, ROOM, { venue: moveIn(household), kit, solids }, benches);
+  let raised = raising.next();
+  while (!raised.done) raised = raising.next();
+  return raised.value;
+}
+
+const you = (at: Guest["at"], seat: string | null = null): Pick<Moment, "guests"> => ({ guests: [{ id: "you", name: "you", at, facing: 0, seat, isYou: true }] });
+
+describe.each([
+  { who: "tram driver", shell: shapeTramDriver([]), household: tramDriver([WINDOW]), pack: "tram" },
+  { who: "synth builder", shell: shapeSynthBuilder([]), household: synthBuilder(), pack: "synth" },
+])("the home of the $who", ({ shell, household, pack }) => {
+  const placements = live(household).placed.map((piece) => standPiece(HERE, piece));
+  const furniture = footprintsOf(placements, (asset) => bounds.get(asset)!);
+  const [entrance, ...doors] = shell.doors;
+  const reaches = walkFrom([entrance!.x + STANDING, entrance!.z], shell, furniture);
+
+  it("has no piece of furniture inside another", () => {
+    const clashes = furniture.flatMap((a, i) => furniture.slice(i + 1).flatMap((b) => (depthOf(a, b) > TOUCH && !isPartOf(a.asset, b.asset) && !isPartOf(b.asset, a.asset) ? [`${a.asset} in ${b.asset}`] : [])));
+    expect(clashes).toEqual([]);
+  });
+
+  it("can be walked through every door from both sides", () => {
+    const blocked = doors.flatMap(({ x, z, turn }) => [-1, 1].flatMap((side) => (reaches([x + Math.sin(turn) * STANDING * side, z + Math.cos(turn) * STANDING * side], 0.15) ? [] : [`${x}, ${z} from side ${side}`])));
+    expect(blocked).toEqual([]);
+  });
+
+  it("offers everything it can do to somebody who stands in front of it", () => {
+    const placeOf = ({ verb, at }: Deed) => `${verb} at ${at.map((v) => v.toFixed(2)).join(", ")}`;
+    const missed = new Map(live(household).deeds().map((deed) => [placeOf(deed), deed.at]));
+    const home = raise(household);
+    const sounds = new OfficeSoundEngine();
+    for (const { x0, x1, z0, z1 } of shell.rooms) {
+      for (let x = x0 + 0.1; x < x1; x += 0.1) {
+        for (let z = z0 + 0.1; z < z1; z += 0.1) {
+          if (!reaches([x, z], 0.08)) continue;
+          const spot = new THREE.Vector3(x, 0, z);
+          const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches });
+          for (const at of [...missed.values()]) {
+            const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z));
+            if (found && found.away < nearestSeat) missed.delete(placeOf(found));
+          }
+        }
+      }
+    }
+    expect([...missed.keys()]).toEqual([]);
+  });
+
+  it("answers everything one can press, for the eye and the ear", () => {
+    const silent = live(household)
+      .deeds()
+      .flatMap(({ verb }, i) => {
+        const room = live(household);
+        const before = JSON.stringify([...room.shown]);
+        room.play.mockClear();
+        room.deeds()[i]!.press();
+        room.step(0.6);
+        return room.play.mock.calls.length > 0 || JSON.stringify([...room.shown]) !== before ? [] : [verb];
+      });
+    expect(silent).toEqual([]);
+  });
+
+  it("never loses a moving piece to a number that is none", () => {
+    const room = live(household);
+    const lost = () => [...room.shown].flatMap(([name, piece]) => (typeof piece === "boolean" || [...piece.at, piece.turn ?? 0, piece.roll ?? 0, piece.pitch ?? 0].every(Number.isFinite) ? [] : [name]));
+    const untouched = lost();
+    room.deeds().forEach(({ press }) => press());
+    room.step(3);
+    expect([...untouched, ...lost()]).toEqual([]);
+  });
+
+  it("lets steam and smoke rise without a puff that jumps or bursts", () => {
+    const room = live(household);
+    const puffs = () => new Map([...room.shown].flatMap(([name, piece]): [string, Piece][] => (typeof piece !== "boolean" && piece.asset === "home_puff" ? [[name, piece]] : [])));
+    const burst: string[] = [];
+    let before = puffs();
+    for (let frame = 0; frame < 240; frame += 1) {
+      room.step(1 / 60);
+      const now = puffs();
+      for (const [name, { at, scale }] of now) {
+        const last = before.get(name)!;
+        const jumped = Math.hypot(...at.map((v, i) => v - last.at[i]!));
+        if (jumped > 0.03 && Math.max(scale![0], last.scale![0]) > 0.01) burst.push(`${name} by ${jumped.toFixed(2)}`);
+      }
+      before = now;
+    }
+    expect(before.size).toBeGreaterThan(0);
+    expect(burst).toEqual([]);
+  });
+
+  it("lets daylight in only where the street front has an opening", () => {
+    const { lights } = moveIn(household).furnish(ROOM);
+    const daylights = lights.filter(({ color }) => color === DAYLIGHT);
+    expect(daylights.length).toBeGreaterThan(0);
+    expect(daylights.filter(({ at: [x, , z] }) => !OPENINGS.some((opening) => Math.hypot(opening.x - x, opening.z - z) < 1)).map(({ at }) => at)).toEqual([]);
+  });
+
+  it("keeps every piece of furniture under the ceiling", () => {
+    const tooTall = placements.filter(({ asset, y, scale }) => y + bounds.get(asset)!.high[1] * (typeof scale === "number" ? scale : scale[1]) > shell.height + 0.005);
+    expect(tooTall.map(({ asset }) => asset)).toEqual([]);
+  });
+
+  it("uses only models it brings, and brings no more than one place in town may", () => {
+    const own = new Set(placements.map(({ asset }) => asset));
+    const brought = [...models.shared!, ...models[pack]!];
+    expect([...own].filter((asset) => !brought.some(({ name }) => name === asset))).toEqual([]);
+    expect(models[pack]!.filter(({ name }) => !own.has(name) && !/_pad_/.test(name)).map(({ name }) => name)).toEqual([]);
+    expect(brought.filter(({ name }) => own.has(name) || /_pad_/.test(name)).reduce((sum, { geometry }) => sum + geometry.position.length / 4, 0)).toBeLessThan(MOST_CORNERS);
+  });
+});
+
+describe("line four", () => {
+  const carOf = (room: ReturnType<typeof live>) => room.shown.get("line_car") as Piece;
+  const inTheCab = you([1.98, 0, -0.92], "tram_stool-0");
+
+  it("runs by itself, faster in a higher notch, and stands still in none", () => {
+    const room = live(tramDriver([]));
+    const gone = (seconds: number) => {
+      const from = carOf(room).at;
+      room.step(seconds, inTheCab);
+      const to = carOf(room).at;
+      return Math.hypot(to[0] - from[0], to[2] - from[2]);
+    };
+    const press = (code: string) => {
+      room.step(1 / 60, { ...inTheCab, held: new Set([code]) });
+      room.step(1 / 60, inTheCab);
+    };
+    const usual = gone(0.5);
+    expect(usual).toBeGreaterThan(0.05);
+    press("KeyW");
+    expect(gone(0.5)).toBeGreaterThan(usual);
+    for (let i = 0; i < 9; i += 1) press("KeyS");
+    expect(gone(2)).toBe(0);
+  });
+
+  it("halts at the pole for somebody who presses there, and goes on", () => {
+    const room = live(tramDriver([]));
+    room.press("Press for a stop");
+    let stoodAt: Piece["at"] | null = null;
+    for (let second = 0; second < 90 && !stoodAt; second += 1) {
+      const before = carOf(room).at;
+      room.step(1);
+      const now = carOf(room).at;
+      if (Math.hypot(now[0] - before[0], now[2] - before[2]) < 1e-6) stoodAt = now;
+    }
+    expect(Math.hypot(stoodAt![0] - 3.39, stoodAt![2] + 3.53)).toBeLessThan(0.05);
+    room.step(8);
+    expect(carOf(room).at).not.toEqual(stoodAt);
+  });
+});
+
+it("carves no model whose top faces the floor", () => {
+  const upsideDown = Object.values(models)
+    .flat()
+    .filter(({ geometry: { position, normal } }) => {
+      const corners = Array.from({ length: position.length / 4 }, (_, i) => ({ y: position[i * 4 + 1]!, up: normal[i * 4 + 1]! }));
+      const top = corners.reduce((highest, { y }) => Math.max(highest, y), -Infinity);
+      return corners.some(({ y, up }) => y === top && up < -100);
+    });
+  expect(upsideDown.map(({ name }) => name)).toEqual([]);
+});
+
+it("runs the model tram round its line without a jump", () => {
+  const step = 0.02;
+  for (let travelled = 0; travelled < LINE_FOUR.length; travelled += step) {
+    const [here, next] = [LINE_FOUR.at(travelled), LINE_FOUR.at(travelled + step)];
+    expect(Math.hypot(next.x - here.x, next.z - here.z)).toBeLessThan(step * 1.01);
+    expect(Math.cos(next.turn - here.turn)).toBeGreaterThan(0.99);
+  }
+});
