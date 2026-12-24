@@ -1,8 +1,9 @@
 import { flat, type FloorPiece, type FloorPlan, slope } from "../floors.ts";
 import { BLOCK_Y } from "../levels.ts";
 import type { Building, Quad } from "../plan.ts";
+import { STAIR } from "./stairSize.ts";
 import { planGround, STEP, type Stoop } from "./groundPlan.ts";
-import { type Doorway, type HousePlan, PARTITION, STAIR, type Stairwell, type Storey, THICK } from "./housePlan.ts";
+import { type Doorway, type HousePlan, PARTITION, type Stairwell, type Storey, THICK } from "./housePlan.ts";
 
 const HALF_CLIMB = STAIR.risers / 2;
 
