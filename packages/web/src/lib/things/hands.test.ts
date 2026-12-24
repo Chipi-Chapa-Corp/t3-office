@@ -1,6 +1,7 @@
 import { createCollider, FinishThingSchema, TakeThingSchema, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AcousticPoint } from "../audio/acoustics.ts";
 import { BenchStore } from "../benchStore.ts";
 import { ParticlePool3D } from "../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
@@ -293,12 +294,13 @@ it("leans the next thing beside the one that already leans there", () => {
 });
 
 describe("a guitar somebody else plays", () => {
+  const EARSHOT = 16;
   const id = "dreadnought:home";
   const heldBy = (by: string, isUsed: boolean) => ({ id, step: 0, place: { type: "held", by, isUsed } }) as const;
 
   function listenTo(distance: number) {
     const heard: string[] = [];
-    const sounds = new Proxy({}, { get: (_, name: string) => () => heard.push(name) }) as OfficeSoundEngine;
+    const sounds = { at: ({ x }: AcousticPoint) => ({ isHeard: x < HERE.x + EARSHOT, sing: () => heard.push("sing") }), hush: () => heard.push("hush") } as unknown as OfficeSoundEngine;
     const store = new ThingStore();
     const things = new Things(store, () => undefined, () => sounds, () => undefined, () => null, new BenchStore(() => undefined, () => 0));
     things.listen();
@@ -312,7 +314,7 @@ describe("a guitar somebody else plays", () => {
   }
 
   it("is heard nearby and not across the town", () => {
-    expect(listenTo(3).heard).toEqual(["playInstrument"]);
+    expect(listenTo(3).heard).toEqual(["sing"]);
     expect(listenTo(60).heard).toEqual([]);
   });
 
@@ -322,7 +324,7 @@ describe("a guitar somebody else plays", () => {
       store.update(next);
       things.live(world, CALM_AIR);
       things.live(world, CALM_AIR);
-      expect(heard).toEqual(["playInstrument", "hushInstrument"]);
+      expect(heard).toEqual(["sing", "hush"]);
     }
   });
 });

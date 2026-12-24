@@ -43,7 +43,7 @@ export const popcorn: ThingSpec = {
     seconds: 1,
     hold: { at: [-0.1, 1.16, 0.3], turn: [0, 0, 0], hands: [palm, atTheMouth], gaze: 0.05, view: { at: [-0.1, -0.24, 0.42], turn: [0.1, 0, 0] } },
   },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBite(loudness) : sounds.playBallKnock(loudness * 0.06)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.cue("bite", loudness) : sounds.cue("ballKnock", loudness * 0.06)),
 };
 
 function carveAfter(handfuls: number): Carver {
