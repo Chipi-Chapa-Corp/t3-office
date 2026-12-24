@@ -86,14 +86,14 @@ describe("a rack one can take from", () => {
     expect(stage.vacancies).toEqual([]);
   });
 
-  it("names a thing on the side where nothing else hangs, whatever lies far behind it", () => {
+  it("names a thing on the side where nothing else hangs, above it between two others, whatever lies far behind it", () => {
     const { lookAt, hands, world, stage } = standAtRack();
     stage.settle([{ id: "book:far", x: RACK_AT.x - 0.9, y: 0, z: RACK_AT.z - 4, rotY: 0 }], areas, [], new Nets([]));
     const sides = homes.map(({ id }) => {
       lookAt(middleOf(id));
       return hands.hint(world, Infinity)!.side;
     });
-    expect(sides).toEqual([-1, 1, 1]);
+    expect(sides).toEqual([-1, undefined, 1]);
   });
 
   it("has another one for everybody who comes to an empty place", () => {
