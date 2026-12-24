@@ -4,8 +4,9 @@ import type { Hold, Pose } from "./thing.ts";
 
 const NEARBY = 1.15;
 const SAME_FLOOR = 0.6;
-const FURTHEST = { body: 0.26, view: 0.1 } as const;
-const STEEPEST = 0.32;
+const FURTHEST = { body: 0.35, view: 0.1 } as const;
+const RISE = 0.35;
+const STEEPEST = 0.15;
 const ALONE = 0.01;
 
 const turn = new THREE.Quaternion();
@@ -28,21 +29,22 @@ export function leanOver({ at, turn: held, hands }: Hold, { x, y, z }: THREE.Vec
     const away = Math.hypot(dx, dz);
     if (away >= nearest || Math.abs(guest.y - y) > SAME_FLOOR) continue;
     nearest = away;
-    lean.set((dx * cos - dz * sin) / 2 - hand.x, (dx * sin + dz * cos) / 2 - hand.z);
+    const [side, ahead] = [dx * cos - dz * sin, dx * sin + dz * cos];
+    lean.set((side / 2 - hand.x) * Math.abs(side / away), ahead / 2 - hand.z);
   }
   return lean;
 }
 
 function lend({ at, turn: held }: Pose, over: THREE.Vector2, furthest: number): Pose {
-  const away = over.length();
-  const shift = Math.min(furthest, away);
+  const [side, ahead] = [THREE.MathUtils.clamp(over.x, -furthest, furthest), THREE.MathUtils.clamp(over.y, 0, furthest)];
+  const [asideLeft, aheadLeft] = [over.x - side, over.y - ahead];
   const reach = CANOPY.apex - grip.z;
-  tilt.setFromAxisAngle(axis.set(over.y / away, 0, -over.x / away), Math.min(STEEPEST, Math.asin(Math.min(1, (away - shift) / reach))));
+  tilt.setFromAxisAngle(axis.set(aheadLeft, 0, -asideLeft).normalize(), Math.min(STEEPEST, Math.hypot(asideLeft, aheadLeft) / reach));
   hand.copy(grip).applyQuaternion(turnOf(held));
   angles.setFromQuaternion(tilt.multiply(turn));
   const raised = axis.copy(grip).applyQuaternion(tilt);
   return {
-    at: [at[0] + hand.x - raised.x + (over.x / away) * shift, at[1] + hand.y - raised.y, at[2] + hand.z - raised.z + (over.y / away) * shift],
+    at: [at[0] + hand.x - raised.x + side, at[1] + hand.y - raised.y + Math.hypot(side, ahead) * RISE, at[2] + hand.z - raised.z + ahead],
     turn: [angles.x, angles.y, angles.z],
   };
 }

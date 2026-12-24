@@ -180,6 +180,7 @@ export class WorldStage {
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
+    shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), shops.roomAt(frame.focus.x, frame.focus.z), frame.peek, dt);
     const eggs = this.#exterior!.easterEggs;
