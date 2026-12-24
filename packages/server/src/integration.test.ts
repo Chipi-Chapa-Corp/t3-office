@@ -1537,6 +1537,12 @@ describe("t3-office end-to-end integration", () => {
     const imposterErr = await imposter.waitFor("error");
     expect(imposterErr.message).toMatch(/locked|owner/i);
 
+    const otherT3 = await startFakeT3Server("meanwhile", "tok-meanwhile");
+    cleanups.push(() => otherT3.close());
+    imposter.send({ type: "register_direct_host", name: "Other Host", baseUrl: `http://127.0.0.1:${otherT3.port}`, token: "tok-meanwhile", ownerName: "Artem" });
+    const whileAway = await imposter.waitFor("state_sync", (m) => m.hosts.some((h) => h.name === "Other Host" && h.connected));
+    expect(whileAway.layout.rooms).toEqual([]);
+
     const ownerReloaded = await TestRoomSocket.connect(office.port);
     cleanups.push(() => ownerReloaded.close());
     ownerReloaded.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
