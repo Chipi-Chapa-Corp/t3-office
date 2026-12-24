@@ -66,7 +66,7 @@ function drawPage(a: Carver, side: -1 | 1, hasPicture: boolean): void {
 function drawHalf(a: Carver, side: -1 | 1): void {
   const middle = (side * WIDTH) / 2;
   a.box([WIDTH, HEIGHT, COVER], [middle, 0, COVER / 2 - THICK], 0xffffff, 0.0015, { paint: true });
-  a.box([WIDTH - RIM, HEIGHT - RIM * 2, THICK - COVER], [middle - (side * RIM) / 2, 0, (COVER - THICK) / 2 + COVER / 2], PAPER);
+  a.box([WIDTH - RIM, HEIGHT - RIM * 2, THICK - COVER], [middle - (side * RIM) / 2, 0, (COVER - THICK) / 2], PAPER);
 }
 
 const carve = (draw: (a: Carver) => void) => () => {
