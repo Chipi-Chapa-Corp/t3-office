@@ -75,13 +75,13 @@ export function stride(track: Track, way: number, pace: Pace, effort: number): P
       const folds = Math.sin(Math.PI * Math.min(1, swing * 1.15)) * HEEL_RISES[isFore ? "fore" : "hind"] * effort;
       return [foot, [mix(from.x, to.x, moved), 0.002 + Math.sin(Math.PI * swing ** 0.8) * lift * effort, mix(from.z, to.z, moved), mix(0.52 * effort, 0, moved) + folds, mix(from.turn, to.turn, moved), 0.15, 0.25, 0]];
     }),
-  ) as Pick<Pose, (typeof FEET)[number][0]>;
+  ) as unknown as Pick<Pose, (typeof FEET)[number][0]>;
   const beat = (way / length) * Math.PI * 2;
   const roll = Math.sin(beat - 0.6) * effort;
   const bends = turned(track.at(Math.max(0, way - HALF_BODY)).heading, track.at(Math.min(track.length, way + HALF_BODY)).heading);
   const nod = Math.cos(beat * 2 + 0.7) * effort;
   const { stand } = POSES;
-  const [x, y, z] = stand.at;
+  const [x, y, z] = stand.at as [number, number, number];
   return {
     ...stand,
     ...feet,
