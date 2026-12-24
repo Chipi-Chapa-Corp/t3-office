@@ -27,8 +27,8 @@ export function layOldTown(town: TownPlan): void {
 
   const shops = [
     ...town.row([start, high], [lane, high], ["cinema", "loft:GUITARS", "boulevard:BOOKS", "terrace:RECORDS"]),
-    ...town.row([lane + LANE_WIDTH, high], [eastEdge, high], ["deco:RAMEN", "terrace:DELI", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]),
-    ...town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:BICYCLES", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]),
+    ...town.row([lane + LANE_WIDTH, high], [eastEdge, high], ["deco:RAMEN", "terrace:BICYCLES", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]),
+    ...town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:DELI", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]),
   ];
   layHighStreet(town, [lane, lane + LANE_WIDTH]);
   town.furnish(shops, 0.75, ["planter", null]);
