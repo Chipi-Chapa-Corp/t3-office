@@ -23,6 +23,7 @@ export class Rehearsal {
   readonly shown = new Map<string, boolean>();
   readonly pieces = new Map<string, Piece>();
   readonly sung = new Map<string, number>();
+  readonly satchel = new Map<string, string>();
   clock = 1_000;
   isLeft = false;
   cat: CatMoment | null = null;
@@ -72,6 +73,10 @@ export class Rehearsal {
         },
       },
       notes: { read: () => null, write: () => undefined },
+      satchel: {
+        read: (name) => (this.satchel.has(name) ? { id: name, work: this.satchel.get(name)!, by: YOU, at: 0 } : null),
+        write: (name, note) => void this.satchel.set(name, note),
+      },
       move: (name, piece) => void this.pieces.set(name, piece),
       show: (name, isShown) => void this.shown.set(name, isShown),
       pose: () => undefined,

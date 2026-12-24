@@ -81,6 +81,7 @@ export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N[
   readonly copy: string;
   readonly brief: string;
   readonly log: Log;
+  readonly satchel: LiveRoom["notes"];
   bar(gate: N["gate"], isShut: boolean): void;
   lay(footing: N["footing"], piece: FloorPiece | null): void;
   sing(voice: N["voice"], loudness: number): void;
