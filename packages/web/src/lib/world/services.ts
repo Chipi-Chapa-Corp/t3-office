@@ -15,7 +15,7 @@ const FROM_THE_FRONT = Math.PI;
 const SERVICES: Readonly<Record<string, Service>> = {
   moon_cat_cabinet: { view: { zoom: 0.13, pitch: 0.5 }, turn: FROM_BEHIND, keys: [], label: [0, 0] },
   dance_machine: { view: { zoom: 0.27, pitch: 0.58 }, turn: FROM_BEHIND, keys: [], label: [0, 0] },
-  claw_machine: { view: { zoom: 0.13, pitch: 0.42 }, turn: FROM_BEHIND, keys: [["← ↑ ↓ →", "Steer"], ["Space", "Grab"]], label: [0.4, 0.95] },
+  claw_machine: { view: { zoom: 0.13, pitch: 0.7 }, turn: FROM_BEHIND, keys: [["← ↑ ↓ →", "Steer"], ["Space", "Grab"]], label: [0.4, 0.95] },
   barber_chair: { view: { zoom: 0.17, pitch: 0.06 }, turn: FROM_THE_FRONT, keys: [["← →", "Cut"], ["↑ ↓", "Colour"], ["B", "Beard"], ["E", "Done"]], label: [0.3, 0.85] },
 };
 
