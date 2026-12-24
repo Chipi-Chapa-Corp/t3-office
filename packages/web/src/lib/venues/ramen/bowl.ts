@@ -4,6 +4,7 @@ import { bambooShoot, cornKernel, fishCake, GLOSSY, halfEgg, noodleStrand, porkS
 
 const TAU = Math.PI * 2;
 export const SURFACE = 0.268;
+export const BOWL_INSIDE = [[0, 0.075], [0.25, 0.1], [0.37, 0.18], [0.43, 0.268], [0.468, 0.356]] as const;
 const BROTH_REACH = 0.424;
 const GOLD = 0xd9ad5a;
 const INSIDE = 0xf3e6cd;
@@ -29,7 +30,7 @@ export const DISHES = {
   bowl: carve(1201, 0.5, (a) => {
     a.lathe([[0.19, 0], [0.196, 0.032], [0.178, 0.04], [0.27, 0.066], [0.362, 0.126], [0.425, 0.204], [0.468, 0.29], [0.488, 0.348]], FLAT, 0xffffff, 32, { smooth: 60, paint: true, isOpen: true });
     a.lathe([[0.488, 0.348], [0.489, 0.357], [0.48, 0.362], [0.468, 0.356]], FLAT, GOLD, 32, { ...GLOSSY, isOpen: true });
-    a.lathe([[0.468, 0.356], [0.43, 0.268], [0.37, 0.18], [0.25, 0.1], [0, 0.075]], FLAT, INSIDE, 32, { ...GLOSSY, isOpen: true });
+    a.lathe(BOWL_INSIDE.toReversed(), FLAT, INSIDE, 32, { ...GLOSSY, isOpen: true });
     goldBand(a);
   }),
   broth: carve(1202, 0.5, (a) => {
