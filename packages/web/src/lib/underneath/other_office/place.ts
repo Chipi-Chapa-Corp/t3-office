@@ -4,15 +4,16 @@ import { flat } from "../../world/floors.ts";
 import type { Quad } from "../../world/plan.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { BRIDGE, dressShift } from "./dress.ts";
-import { ECHO, echoesOf, isWithin, pressedAt, type Span, stepOff, stepOn, Trail } from "./echo.ts";
+import { ECHO, echoesOf, isWithin, pressedAt, type Span, stepOff, stepOn } from "./echo.ts";
 import { CEILING } from "./fabric.ts";
-import { askToWait, carry, HAND, holdOut, inHand, standAt, turnCrank, type } from "./figures.ts";
+import { askToWait, carry, HAND, holdOut, inHand, rest, shuffle, sit, standAt, turnCrank, type } from "./figures.ts";
 import { GATE } from "./fittings.ts";
 import { DEEDS, giveTo, HELD_OUT, readShift, type Shift } from "./riddles.ts";
 import { blockOf, DECK, planShift, type ShiftPlan, type Stand, travelOf, TYPISTS, WALL } from "./shiftPlan.ts";
 import { digBelow, readSketch, sketchOffice, writeSketch } from "./sketch.ts";
 import { chime, CRANK_CLICKS, FLAP_TURNS, GATE_FALLS, GATE_LIFTS, LIFT_BELL, PLANK_FALLS, POURS, STEP_OVERHEAD } from "./sounds.ts";
 import { VOICES } from "./voices.ts";
+import { Moves } from "../moves.ts";
 
 const QUARTER = Math.PI / 2;
 const [MOST_GUESTS, MOST_SELVES, MOST_CUPS, MOST_DUST] = [4, 3, 8, 6] as const;
@@ -58,12 +59,13 @@ class LiveShift {
   readonly #live: LiveElsewhere<ShiftNames>;
   readonly #plan: ShiftPlan;
   readonly #travel: number;
-  readonly #trails = new Map<string, Trail>();
+  readonly #moves = new Map<string, Moves>();
   readonly #lift = [0, 0, 0];
   readonly #wasOpen = [false, false, false];
   readonly #told = new Map<string, number>();
   #before = -Infinity;
   #count = 0;
+  #size = 1;
   #turned = 0;
   #bridge = 0;
   #dust: { readonly at: Vec; readonly since: number }[] = [];
@@ -78,7 +80,6 @@ class LiveShift {
     const { clock, guests, dt } = now;
     const deeds = this.#live.log.read();
     const shift = readShift(deeds, new Set(guests.map(({ id }) => id)), this.#travel, clock);
-    for (const { id, at, turn, speed, seat } of guests) this.#trailOf(id).leave({ clock, at, turn, speed, isSeated: seat !== null });
     this.#moveGates(shift, dt);
     this.#moveDeck(shift, now);
     this.#light(shift, clock);
@@ -94,9 +95,9 @@ class LiveShift {
     this.#before = clock;
   }
 
-  #trailOf(id: string): Trail {
-    const known = this.#trails.get(id) ?? new Trail(MOST_SELVES * ECHO + 2);
-    this.#trails.set(id, known);
+  #movesOf(id: string): Moves {
+    const known = this.#moves.get(id) ?? new Moves(MOST_SELVES * ECHO + 1);
+    this.#moves.set(id, known);
     return known;
   }
 
@@ -131,7 +132,7 @@ class LiveShift {
   #offered({ holds, selves }: Shift, clock: number): { readonly at: Vec; readonly turn: number }[] {
     return holds.filter(({ at }) => at === HELD_OUT).flatMap((hold) =>
       Array.from({ length: selves }, (_, i) => (i + 1) * ECHO).flatMap((late) => {
-        const print = hold.from + late <= clock && clock < hold.to + late ? this.#trailOf(hold.who).at(clock - late) : null;
+        const print = hold.from + late <= clock && clock < hold.to + late ? this.#movesOf(hold.who).at(clock - late) : null;
         return print ? [{ at: inHand(print.at, print.turn, HAND.offering), turn: print.turn }] : [];
       }),
     );
@@ -212,7 +213,7 @@ class LiveShift {
 
   #countStaff(shift: Shift, { clock, guests }: Now): void {
     const isFifthHere = this.#isFifthHere(shift, clock);
-    const firstEcho = guests.some(({ id }) => this.#trailOf(id).at(clock - ECHO) !== null);
+    const firstEcho = guests.some(({ id }) => this.#movesOf(id).at(clock - ECHO) !== null);
     const count = isFifthHere ? 5 : firstEcho || shift.isFirstPassed ? 1 + shift.selves : 1;
     if (count !== this.#count) {
       const at: Vec = [this.#plan.gates[0] - 0.58, 2.6, -0.82];
@@ -222,26 +223,33 @@ class LiveShift {
       this.#count = count;
     }
     const you = guests.find(({ isYou }) => isYou);
-    this.#live.cast("fifth", isFifthHere && you ? { like: you.id, place: standAt([1.1, 0, 0], QUARTER), speed: 0, isSeated: false } : null);
+    this.#live.cast("fifth", isFifthHere && you ? { like: you.id, place: standAt([1.1, 0, 0], QUARTER, this.#size) } : null);
   }
 
-  #poseOf(who: string, late: number, shift: Shift, clock: number): Figure["bend"] {
-    const at = shift.holds.find((hold) => hold.who === who && hold.from + late <= clock && clock < hold.to + late)?.at;
+  #poseOf(who: string, shift: Shift, clock: number): Figure["bend"] {
+    const at = shift.holds.findLast((hold) => hold.who === who && hold.from <= clock && clock < hold.to)?.at;
     if (at === HELD_OUT) return holdOut;
     if (at === "c") return turnCrank(this.#turned);
-    return at !== undefined && (TYPISTS as readonly string[]).includes(at) ? type(clock, 1) : undefined;
+    if (at !== undefined && (TYPISTS as readonly string[]).includes(at)) return type(clock, 1);
+    return shift.cups.has(who) ? carry : undefined;
   }
 
   #walkEchoes(shift: Shift, { clock, guests }: Now): void {
-    guests.forEach((guest) => {
-      const bend = this.#poseOf(guest.id, 0, shift, clock) ?? (shift.cups.has(guest.id) ? carry : undefined);
-      if (bend) this.#live.bend(guest, bend);
-    });
+    for (const guest of guests) {
+      const pose = this.#poseOf(guest.id, shift, clock);
+      this.#live.bend(guest, (skeleton) => {
+        pose?.(skeleton);
+        this.#size = guest.isYou ? skeleton.root.scale.y : this.#size;
+        this.#movesOf(guest.id).record(clock, guest.at, guest.turn, skeleton);
+      });
+    }
     for (let i = 0; i < MOST_GUESTS; i += 1) {
       for (let nth = 1; nth <= MOST_SELVES; nth += 1) {
         const guest = guests[i];
-        const print = guest && nth <= shift.selves ? this.#trailOf(guest.id).at(clock - nth * ECHO) : null;
-        this.#live.cast(`echo${i}${nth}`, guest && print ? { like: guest.id, place: standAt(print.at, print.turn), speed: print.speed, isSeated: print.isSeated, bend: this.#poseOf(guest.id, nth * ECHO, shift, clock) } : null);
+        const then = clock - nth * ECHO;
+        const moves = guest && nth <= shift.selves ? this.#movesOf(guest.id) : null;
+        const presence = moves?.at(then);
+        this.#live.cast(`echo${i}${nth}`, guest && moves && presence ? { like: guest.id, place: standAt(presence.at, 0, presence.size), bend: (skeleton) => moves.replay(then, skeleton) } : null);
       }
     }
   }
@@ -254,9 +262,8 @@ class LiveShift {
       const side = i === 0 ? -1 : 1;
       const at: Vec = [across - aside * (i === 1 ? 1.1 : 0.2), 0, out + aside * (side * 2.55 - out)];
       const turn = -QUARTER * (1 - aside) + aside * (side > 0 ? Math.PI : 0);
-      const isWalking = aside > 0 && aside < 1;
       const hand = inHand(at, turn, HAND.offering);
-      this.#live.cast(`clerk${i}`, you ? { like: you.id, place: standAt(at, turn), speed: isWalking ? 1.4 : 0, isSeated: false, bend: holdOut } : null);
+      this.#live.cast(`clerk${i}`, you ? { like: you.id, place: standAt(at, turn, this.#size), bend: aside > 0 && aside < 1 ? shuffle(clock) : holdOut } : null);
       this.#live.move(`saucer${i}`, { asset: "saucer", at: hand });
       this.#live.move(`cup${i}`, { asset: "cup", at: shift.drinksUntil[i]! > clock || shift.thirdGateSince !== null ? [hand[0], hand[1] + 0.016, hand[2]] : HIDDEN });
     });
@@ -276,8 +283,8 @@ class LiveShift {
     const hasRisen = since > 0.8;
     const at: Vec = hasRisen ? [across - 0.55 * turned, 0, out] : [across, 0, out];
     const turn = QUARTER - Math.PI * turned * turned * (3 - 2 * turned);
-    const bend = hasRisen ? (turned === 1 && shift.ticketSince === null ? holdOut : undefined) : isClose ? askToWait(clock) : type(clock, 1);
-    this.#live.cast("sitter", isGone ? null : { like: you.id, place: standAt(at, turn), speed: 0, isSeated: !hasRisen, bend });
+    const bend = hasRisen ? (turned < 1 ? shuffle(clock) : shift.ticketSince === null ? holdOut : rest) : sit(isClose ? askToWait(clock) : type(clock, 1));
+    this.#live.cast("sitter", isGone ? null : { like: you.id, place: standAt(at, turn, this.#size), bend });
     this.#live.move("ticket", { asset: "ticket", at: turned === 1 && shift.ticketSince === null ? inHand(at, turn, HAND.offering) : HIDDEN, turn: turn + Math.PI });
   }
 
@@ -327,7 +334,7 @@ export default {
     const plan = read(brief);
     const { office, gates, gap, stands, urn, clerks, tables, sitter } = plan;
     const { length, half } = office;
-    const { pieces, borrowed, grounds } = dressShift(plan);
+    const { pieces, grounds } = dressShift(plan);
     const lamp = (at: Vec, reach: number, color: number, strength: number) => ({ at, reach, color, strength });
     const names = Object.keys(stands) as Stand[];
     return {
@@ -348,7 +355,7 @@ export default {
       },
       footings: { deck: flat(deckQuad(plan, 0), 0), bridge: flat(bridgeQuad(plan), 0.03) },
       pieces,
-      borrowed: [...borrowed, { asset: "desk", at: [sitter[0] + 1.1, 0, sitter[1]], turn: -QUARTER, scale: [0.5, 1, 0.9] }, { asset: "ergo-chair", at: [sitter[0] - 0.05, 0, sitter[1]], turn: QUARTER, scale: [0.95, 0.95, 0.95] }],
+      borrowed: [],
       moving: {
         gate0: { asset: "gate", at: [gates[0], 0, 0], turn: QUARTER },
         gate1: { asset: "gate", at: [gates[1], 0, 0], turn: QUARTER },

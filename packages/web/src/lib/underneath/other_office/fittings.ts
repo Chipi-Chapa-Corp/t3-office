@@ -167,6 +167,32 @@ export const FITTINGS = {
     a.ball(0.045, [0, -0.13, 0.355], LAMP, 2, LIT);
     return a;
   },
+  old_desk: () => {
+    const a = new Carver(4219, 0.3);
+    a.box([1.9, 0.95, 0.045], [0, 0, 0.737], WOOD, 0.012);
+    a.box([1.5, 0.6, 0.004], [0, -0.05, 0.761], 0x2f4a3b);
+    for (const x of SIDES) {
+      a.box([0.46, 0.85, 0.7], [x * 0.68, 0, 0.36], WOOD_DARK, 0.012);
+      for (let drawer = 0; drawer < 3; drawer += 1) {
+        a.box([0.4, 0.02, 0.19], [x * 0.68, -0.43, 0.15 + drawer * 0.215], WOOD, 0.008);
+        a.ball(0.016, [x * 0.68, -0.45, 0.15 + drawer * 0.215], BRASS, 1);
+      }
+    }
+    a.box([0.95, 0.03, 0.55], [0, 0.4, 0.44], WOOD_DARK);
+    for (let i = 0; i < 9; i += 1) a.box([0.21, 0.29, 0.006], [0.66 + a.random() * 0.03, 0.1 + a.random() * 0.03, 0.765 + i * 0.006], PAPER, 0, { turn: [0, 0, (a.random() - 0.5) * 0.3] });
+    return a;
+  },
+  old_chair: () => {
+    const a = new Carver(4244, 0.3);
+    a.cylinder(0.235, 0.05, [0, 0, 0.425], WOOD, 0.015, 18);
+    for (let i = 0; i < 4; i += 1) {
+      const angle = Math.PI / 4 + (i * Math.PI) / 2;
+      a.tube([[Math.cos(angle) * 0.18, Math.sin(angle) * 0.18, 0.43], [Math.cos(angle) * 0.24, Math.sin(angle) * 0.24, 0]], 0.02, WOOD_DARK, 7);
+    }
+    a.tube(Array.from({ length: 9 }, (_, i): Vec => [Math.cos((i / 8) * Math.PI) * 0.22, -0.08 - Math.sin((i / 8) * Math.PI) * 0.15, 0.62 + Math.sin((i / 8) * Math.PI) * 0.3]), 0.018, WOOD_DARK, 7);
+    for (const x of [-0.12, 0, 0.12]) a.tube([[x, -0.17, 0.45], [x * 0.9, -0.215, 0.86]], 0.011, WOOD, 6);
+    return a;
+  },
   pendant: () => {
     const a = new Carver(4217, 0.2);
     a.tube([[0, 0, 0.12], [0, 0, 1.2]], 0.008, INK, 5);

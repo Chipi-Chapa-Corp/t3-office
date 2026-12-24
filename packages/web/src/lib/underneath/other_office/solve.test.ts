@@ -5,7 +5,7 @@ import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { seeded } from "../../world/random.ts";
 import { Reach, type Spot } from "./reach.ts";
 import { COFFEE, DEEDS, giveTo, HELD_OUT } from "./riddles.ts";
-import { collideBorrowed, planShift, quadOf, type ShiftPlan, type Stand, TYPISTS } from "./shiftPlan.ts";
+import { collideSheet, planShift, quadOf, type ShiftPlan, type Stand, TYPISTS } from "./shiftPlan.ts";
 import { digBelow, readSketch, sketchOffice, writeSketch } from "./sketch.ts";
 import { imagineOffice } from "./testing/offices.ts";
 import { lengthOf, Night } from "./testing/night.ts";
@@ -19,7 +19,7 @@ const planFor = (seed: number) => planShift(digBelow(readSketch(writeSketch(sket
 
 function collidersOf(plan: ShiftPlan) {
   const walls = plan.walls.map(quadOf).map(({ x0, x1, z0, z1 }) => createCollider((x0 + x1) / 2 / WORLD_SCALE, (z0 + z1) / 2 / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, 2));
-  return [...walls, ...[...plan.furniture, ...plan.office.desks].flatMap(collideBorrowed)];
+  return [...walls, ...[...plan.furniture, ...plan.office.desks].flatMap(collideSheet)];
 }
 
 class Walker {

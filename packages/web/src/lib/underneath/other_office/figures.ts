@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import type { Skeleton } from "../../people/skeleton.ts";
+import { bendLegs, lowerOnto } from "../../sitting3d.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { UPRIGHT } from "../../world/seatPoses.ts";
+import { STILL } from "../../world/sways.ts";
 
 const SHOULDER = { up: 1.4, aside: 0.19 } as const;
 const [UPPER_ARM, FOREARM] = [0.27, 0.32] as const;
@@ -47,6 +50,18 @@ export const type = (clock: number, eagerness: number) => (skeleton: Skeleton): 
   skeleton.head.rotation.x = 0.24 + Math.sin(clock * 0.7) * 0.03;
 };
 
+const STOOL = { floor: 0, height: 0.475, posture: UPRIGHT } as const;
+
+export const sit = (busy: (skeleton: Skeleton) => void) => (skeleton: Skeleton): void => {
+  lowerOnto(STOOL, skeleton, 0, STILL);
+  const { leg, knee } = bendLegs(STOOL, STILL);
+  for (const [hip, shin] of [[skeleton.leftLeg, skeleton.leftKnee], [skeleton.rightLeg, skeleton.rightKnee]] as const) {
+    hip.rotation.x = leg;
+    shin.rotation.x = knee;
+  }
+  busy(skeleton);
+};
+
 export const askToWait = (clock: number) => (skeleton: Skeleton): void => {
   type(clock, 0)(skeleton);
   moveRight(skeleton, WAIT_A_MOMENT);
@@ -57,4 +72,19 @@ export const turnCrank = (turned: number) => (skeleton: Skeleton): void => {
   skeleton.rightArm.rotation.set(-0.85 + Math.sin(round) * 0.35, 0, 0);
   skeleton.rightElbow.rotation.x = -0.65 + Math.cos(round) * 0.35;
   skeleton.spine.rotation.x = 0.16 + Math.sin(round) * 0.07;
+};
+
+export const rest = ({ body, leftArm, rightArm, leftElbow, rightElbow, leftLeg, rightLeg, leftKnee, rightKnee }: Skeleton): void => {
+  body.position.set(0, 0, 0);
+  body.rotation.set(0, 0, 0);
+  for (const joint of [leftArm, rightArm, leftElbow, rightElbow, leftLeg, rightLeg, leftKnee, rightKnee]) joint.rotation.set(0, 0, 0);
+};
+
+export const shuffle = (clock: number) => (skeleton: Skeleton): void => {
+  rest(skeleton);
+  const step = Math.sin(clock * 7);
+  skeleton.leftLeg.rotation.x = -Math.max(0, step) * 0.32;
+  skeleton.leftKnee.rotation.x = Math.max(0, step) * 0.5;
+  skeleton.rightLeg.rotation.x = -Math.max(0, -step) * 0.32;
+  skeleton.rightKnee.rotation.x = Math.max(0, -step) * 0.5;
 };

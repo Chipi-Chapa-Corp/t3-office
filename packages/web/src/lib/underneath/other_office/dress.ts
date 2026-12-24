@@ -41,7 +41,7 @@ function buildWall(run: WallRun): Piece[] {
 
 const withPassage = ({ quad, side }: RoomBelow, half: number): Quad => (side > 0 ? { ...quad, z0: half } : { ...quad, z1: -half });
 
-export function dressShift(plan: ShiftPlan): { readonly pieces: Piece[]; readonly borrowed: Piece[]; readonly grounds: Quad[] } {
+export function dressShift(plan: ShiftPlan): { readonly pieces: Piece[]; readonly grounds: Quad[] } {
   const { office, gap, buried, walls, gates, stands, tables, urn, crank, sitter, furniture } = plan;
   const { length, half } = office;
   const random = seeded(Math.round(length * 100) + 17);
@@ -81,11 +81,13 @@ export function dressShift(plan: ShiftPlan): { readonly pieces: Piece[]; readonl
       { asset: "crank_post", at: [crank[0], 0, crank[1]], turn: -QUARTER },
       { asset: "cable", at: [(gap[0] + gap[1]) / 2, 2.72, 0], scale: [depth + 1.4, 1, 1] },
       { asset: "staff_board", at: [gates[0] - 0.5, 2.62, 0], turn: -QUARTER },
-      { asset: "typewriter", at: [sitter[0] + 1, 0.76, sitter[1]], turn: -QUARTER },
-      { asset: "desk_lamp", at: [sitter[0] + 0.95, 0.76, sitter[1] - 0.62], turn: -QUARTER },
+      { asset: "old_desk", at: [sitter[0] + 1.02, 0, sitter[1]], turn: -QUARTER },
+      { asset: "old_chair", at: [sitter[0], 0, sitter[1]], turn: -QUARTER },
+      { asset: "typewriter", at: [sitter[0] + 0.85, 0.76, sitter[1]], turn: -QUARTER },
+      { asset: "desk_lamp", at: [sitter[0] + 1.05, 0.76, sitter[1] - 0.72], turn: -QUARTER },
       { asset: "clock_face", at: [length - WALL.thick / 2, 2.35, sitter[1]], turn: -QUARTER },
       { asset: "mop", at: [length - 0.35, 0, half - 0.5], turn: -QUARTER },
+      ...[...furniture, ...office.desks].filter(({ at }) => !buried.some(({ quad }) => inside(quad, at))),
     ],
-    borrowed: [...furniture.filter(({ at }) => !buried.some(({ quad }) => inside(quad, at))), ...office.desks.filter(({ at }) => !buried.some(({ quad }) => inside(quad, at)))],
   };
 }

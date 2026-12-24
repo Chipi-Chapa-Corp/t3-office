@@ -1,8 +1,9 @@
-import { type Collider, createCollider, MODEL_SOLIDS, placeSolids, type SolidModel, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, createCollider, MODEL_SOLIDS, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
 import type { Block } from "../../elsewhere/elsewhere.ts";
 import type { Piece } from "../../venues/venue.ts";
 import type { Quad } from "../../world/plan.ts";
 import { Reach, type Spot } from "./reach.ts";
+import { HEM, modelUnder } from "./sheets.ts";
 import type { OfficeBelow, RoomBelow } from "./sketch.ts";
 
 const LEAST = { lobby: 7, pair: 7, coffee: 6, brink: 1.6, gap: 5.4, typists: 8.8 } as const;
@@ -47,8 +48,10 @@ const solid = ({ x0, x1, z0, z1 }: Quad): Collider =>
 
 export const blockOf = ({ x0, x1, z0, z1 }: Quad, high: number): Block => ({ from: [x0, 0, z0], to: [x1, high, z1] });
 
-export function collideBorrowed({ asset, at, turn = 0, scale = [1, 1, 1] }: Piece): Collider[] {
-  return placeSolids([{ model: asset as SolidModel, x: at[0], y: at[1], z: at[2], rotY: turn, sx: scale[0], sy: scale[1], sz: scale[2] }], MODEL_SOLIDS);
+export function collideSheet({ asset, at, turn = 0, scale = [1, 1, 1] }: Piece): Collider[] {
+  const solids = placeSolids([{ model: modelUnder(asset), x: at[0], y: at[1], z: at[2], rotY: turn, sx: scale[0], sy: scale[1], sz: scale[2] }], MODEL_SOLIDS);
+  const hem = HEM / WORLD_SCALE;
+  return solids.map((one) => ({ ...one, round: one.round + hem, reachX: one.reachX + hem, reachY: one.reachY + hem }));
 }
 
 function cut(from: number, to: number, holes: readonly (readonly [number, number])[]): [number, number][] {
@@ -140,10 +143,10 @@ export function planShift(office: OfficeBelow): ShiftPlan {
   ];
   const all = [...rooms.map(({ quad }) => quad), { x0: 0, x1: length, z0: -half, z1: half }];
   const quad = { x0: Math.min(...all.map(({ x0 }) => x0)), x1: Math.max(...all.map(({ x1 }) => x1)), z0: Math.min(...all.map(({ z0 }) => z0)), z1: Math.max(...all.map(({ z1 }) => z1)) };
-  const reach = new Reach(quad, [...[...walls.map(quadOf), ...reserved].map(solid), ...office.desks.flatMap(collideBorrowed)]);
+  const reach = new Reach(quad, [...[...walls.map(quadOf), ...reserved].map(solid), ...office.desks.flatMap(collideSheet)]);
   const inTheWay = reserved.map(solid);
   const furniture = office.furniture.filter((piece) => {
-    const solids = collideBorrowed(piece);
+    const solids = collideSheet(piece);
     if (solids.some((one) => inTheWay.some((other) => touches(one, other)))) return false;
     const takeBack = reach.put(solids);
     if (places.every((spots) => reach.connects(spots))) return true;

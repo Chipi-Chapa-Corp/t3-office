@@ -2,6 +2,7 @@ import { type FurnitureKind, isRoomFacingSouth, type OfficeZone, planWorkstation
 import type { Quad } from "../../world/plan.ts";
 import type { Piece } from "../../venues/venue.ts";
 import type { Upstairs } from "../../elsewhere/elsewhere.ts";
+import { sheetOver } from "./sheets.ts";
 
 type Corner = readonly [x: number, y: number, w: number, h: number];
 type Side = "north" | "south";
@@ -105,9 +106,9 @@ export function digBelow({ hall: [hallX, hallY, hallW, hallH], rooms, janitor, d
     desks: desks.flatMap(({ rect: [x, y, w, h], side, isMain }) => {
       const zone: Pick<OfficeZone, "kind" | "rect"> = { kind: isMain ? "main_desk" : "cubicle", rect: { x, y, w, h } };
       const { desk, chair } = planWorkstation(zone, side === "south");
-      return [desk, chair].map((piece): Piece => ({ asset: piece.model, at: [originX - piece.x, 0, originZ + piece.z], turn: -piece.rotY, scale: [piece.sx, piece.sy, piece.sz] }));
+      return [desk, chair].map((piece): Piece => ({ asset: sheetOver(piece.model), at: [originX - piece.x, 0, originZ + piece.z], turn: -piece.rotY, scale: [piece.sx, piece.sy, piece.sz] }));
     }),
-    furniture: furniture.map(([kind, x, y, turn]) => ({ asset: `furniture/${kind}`, at: [across(x), 0, out(y)], turn: -turn })),
+    furniture: furniture.map(([kind, x, y, turn]) => ({ asset: sheetOver(`furniture/${kind}`), at: [across(x), 0, out(y)], turn: -turn })),
   };
 }
 
