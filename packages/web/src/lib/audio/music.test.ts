@@ -154,4 +154,22 @@ describe("tension", () => {
     const downbeats = notes.engine!.filter(({ beat }) => beat % span === 0);
     expect(downbeats.map(({ midi }) => midi % 12)).toEqual(harmony.map(({ bass }) => bass));
   });
+
+  it("swings with a record that swings and stays off its cymbals when it has none", () => {
+    const getTicks = (id: keyof typeof SCORES) => {
+      const { sections, drums } = composeTension("pulse", readTrack(id));
+      return { places: new Set(sections[0]!.hits.tick!.map(({ beat }) => beat % 1)), top: Math.max(...drums.tick!.strike.noise.map(({ high }) => high)) };
+    };
+    expect(getTicks("new_year").places).not.toContain(0.5);
+    expect(getTicks("retro_arcade").places).toContain(0.5);
+    expect(getTicks("snowfall_piano").top).toBeLessThan(getTicks("retro_arcade").top / 3);
+  });
+
+  it("does not make up a third the record never plays", () => {
+    const score = readTrack("retro_arcade");
+    const silentThirds = readHarmony(score).filter(({ third }) => third === 0);
+    expect(silentThirds.length).toBeGreaterThan(0);
+    const played = new Set(score.sections.flatMap(({ notes }) => Object.values(notes).flat()).map(({ midi }) => midi % 12));
+    for (const { bass, third } of readHarmony(score)) expect(played).toContain((bass + third) % 12);
+  });
 });

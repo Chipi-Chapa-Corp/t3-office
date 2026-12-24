@@ -492,7 +492,7 @@ export class OfficeSoundEngine {
   #syncJukebox(): void {
     if (!this.#mixer || !this.#jukebox) return;
     const { track, at } = this.#jukebox;
-    const gains = new Map<RecordLayer, number>([["record", 1 - this.#tension * 0.3]]);
+    const gains = new Map<RecordLayer, number>([["record", 1 - this.#tension * 0.15]]);
     for (const layer of TENSION_LAYER_NAMES) gains.set(layer, getLayerGain(layer, this.#tension));
     for (const [layer, gain] of gains) {
       if (gain === 0 || this.#orderedLayers.has(layer)) continue;
