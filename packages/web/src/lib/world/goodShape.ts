@@ -6,26 +6,34 @@ const RAISED = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0
 const LAID = RAISED.clone().invert();
 const QUARTER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
 const HALF_A_HAND = 0.035;
+const WRIST_OUT = 0.06;
 const box = new THREE.Box3();
 const point = new THREE.Vector3();
-const [near, far] = [new THREE.Vector3(), new THREE.Vector3()];
 
-function sliceAt(corners: readonly THREE.Vector3[], axis: "y" | "z", at: number): THREE.Box3 {
-  const slice = new THREE.Box3();
+function sliceAt(corners: readonly THREE.Vector3[], axis: "y" | "z", at: number): THREE.Vector3[] {
+  const cuts: THREE.Vector3[] = [];
   for (let i = 0; i < corners.length; i += 3) {
     for (let k = 0; k < 3; k += 1) {
       const [a, b] = [corners[i + k]!, corners[i + ((k + 1) % 3)]!];
-      if (a[axis] > at === b[axis] > at) continue;
-      slice.expandByPoint(point.lerpVectors(near.copy(a), far.copy(b), (at - a[axis]) / (b[axis] - a[axis])));
+      if (a[axis] > at !== b[axis] > at) cuts.push(new THREE.Vector3().lerpVectors(a, b, (at - a[axis]) / (b[axis] - a[axis])));
     }
   }
-  return slice;
+  return cuts;
 }
 
+const bandAround = (corners: readonly THREE.Vector3[], axis: "y" | "z", at: number): THREE.Box3 => new THREE.Box3().setFromPoints([-HALF_A_HAND, 0, HALF_A_HAND].flatMap((off) => sliceAt(corners, axis, at + off)));
 const widthOf = ({ min, max }: THREE.Box3): number => max.x - min.x;
 
-function bandAround(corners: readonly THREE.Vector3[], axis: "y" | "z", at: number): THREE.Box3 {
-  return [-HALF_A_HAND, 0, HALF_A_HAND].map((off) => sliceAt(corners, axis, at + off)).reduce((all, slice) => all.union(slice));
+function touchedBy(corners: readonly THREE.Vector3[], slice: THREE.Box3, axis: "x" | "z", middle: number): THREE.Box3 {
+  const cuts = [-HALF_A_HAND, 0, HALF_A_HAND].flatMap((off) => sliceAt(corners, "y", (slice.min.y + slice.max.y) / 2 + off));
+  const [from, to] = [middle - HALF_A_HAND, middle + HALF_A_HAND];
+  const touched = new THREE.Box3();
+  for (let i = 0; i < cuts.length; i += 2) {
+    const [a, b] = cuts[i]![axis] < cuts[i + 1]![axis] ? [cuts[i]!, cuts[i + 1]!] : [cuts[i + 1]!, cuts[i]!];
+    if (b[axis] < from || a[axis] > to || a[axis] === b[axis]) continue;
+    for (const edge of [Math.max(from, a[axis]), Math.min(to, b[axis])]) touched.expandByPoint(point.lerpVectors(a, b, (edge - a[axis]) / (b[axis] - a[axis])));
+  }
+  return touched.isEmpty() ? slice : touched;
 }
 
 export function measureGood({ position, index }: Pick<PackedGeometry, "position" | "index">, start: number, count: number, frame: THREE.Matrix4): GoodShape {
@@ -48,6 +56,10 @@ export function measureGood({ position, index }: Pick<PackedGeometry, "position"
   const isAcross = isSlicedAcross(measures);
   const slices = (isAcross ? [0] : gripHeights(measures)).map((at) => bandAround(corners, isAcross ? "z" : "y", at)).filter((slice) => !slice.isEmpty());
   const slice = slices.reduce((least, next) => (widthOf(next) < widthOf(least) ? next : least));
-  const girth = { at: slice.getCenter(new THREE.Vector3()).toArray(), half: slice.getSize(new THREE.Vector3()).divideScalar(2).toArray() };
+  const at = slice.getCenter(new THREE.Vector3()).toArray();
+  const half = slice.getSize(new THREE.Vector3()).divideScalar(2).toArray();
+  const [back, near] = [slice.min.z + Math.min(half[2], WRIST_OUT), slice.max.x - Math.min(half[0], WRIST_OUT)];
+  const [behind, beside] = [touchedBy(corners, slice, "z", back), touchedBy(corners, slice, "x", near)];
+  const girth: GoodShape["girth"] = { at, half, outside: [behind.min.x, at[1], back], ends: [[near, at[1], beside.min.z], [near, at[1], beside.max.z]] };
   return { foot: foot.applyQuaternion(turn).toArray(), turn: turn.toArray(), size: measures, girth };
 }

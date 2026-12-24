@@ -17,10 +17,11 @@ const HANDS_APART = 0.28;
 const FLAT_HAND = 0.1;
 const HAND = 0.05;
 const EDGE = 0.035;
+const LOOSELY = 0.004;
 const CANOPY_GIVES = 0.3;
 const ARM_DOWN: Vec = [-0.36, 0.9, 0.12];
-const ON_A_TRAY = 1.18;
-const ON_THE_FOREARMS = 1.15;
+const FOREARM_BELOW = 0.2;
+const ON_A_TRAY = 1.26;
 
 const HOLLOW = 0.5;
 const DENSITY: Readonly<Record<Material, number>> = { paper: 700, crust: 250, glass: 900, china: 900, wood: 450, metal: 900, cloth: 150, plastic: 150, flesh: 900, leaf: 150, stone: 1900 };
@@ -46,10 +47,10 @@ const CARRIED: Readonly<Record<Handling, Carry>> = {
     hands: [clasp([...at], half[0], [-1, 0, 0], [0, 0, 1]), null],
     view: { at: [-0.18, -0.17 - h * 0.6, 0.46], turn: [0, 0, 0] },
   }),
-  "at the side": ({ size: [, h, d], girth: { at, half } }) => ({
+  "at the side": ({ size: [, h, d], girth: { at, outside } }) => ({
     at: [-0.2, ELBOW_HEIGHT - at[1], 0.3 + d * 0.2],
     turn: [0, 0, 0],
-    hands: [{ at: [-half[0], at[1], at[2] - half[2] + HAND], palm: [1, 0, 0], fingers: [0, 0, 1], fold: FLAT_HAND }, null],
+    hands: [{ at: outside, palm: [1, 0, 0], fingers: [0, 0, 1], fold: FLAT_HAND }, null],
     view: { at: [-0.18, -0.17 - h * 0.6, 0.44 + d * 0.3], turn: [0, 0.2, 0] },
   }),
   "like a staff": ({ girth: { at, half } }) => ({
@@ -63,25 +64,23 @@ const CARRIED: Readonly<Record<Handling, Carry>> = {
     view: gripped([-0.2, -0.28, 0.5], [-0.25, 0.35, 0], [...at]),
   }),
   "on the palm": ({ size: [, , d] }) => ({
-    at: [-0.17, ON_A_TRAY, CLEAR_OF_THE_CHEST + Math.max(0.1, d / 2)],
+    at: [-0.17, d > FOREARM_BELOW ? ON_A_TRAY : ELBOW_HEIGHT, CLEAR_OF_THE_CHEST + Math.max(0.1, d / 2)],
     turn: [0, 0, 0],
-    hands: [{ at: [0, 0, 0], palm: [0, 1, 0], fingers: null, fold: 0 }, null],
+    hands: [{ at: [0, 0, -Math.max(0, d / 2 - HAND * 2)], palm: [0, 1, 0], fingers: null, fold: 0 }, null],
     view: { at: [-0.12, -0.24, 0.42 + d * 0.4], turn: [0.1, 0, 0] },
   }),
   "by the edge": ({ size: [w, h] }) => ({
     ...gripped(ARM_DOWN, [0, 0, 0], [-w / 2, h - EDGE, 0]),
-    hands: [{ at: [-w / 2, h - EDGE, 0], palm: [1, 0, 0], fingers: [0, -1, 0], fold: FLAT_HAND }, null],
+    hands: [{ at: [-w / 2 - LOOSELY, h - EDGE, 0], palm: [1, 0, 0], fingers: [0, -1, 0], fold: FLAT_HAND }, null],
     view: { at: [-0.14, -0.2 - h * 0.5, 0.5], turn: [-0.1, 1.2, 0] },
   }),
-  "with both hands": ({ size: [w, h], girth: { at, half } }) => {
+  "with both hands": ({ size: [w, h], girth: { at, half, ends } }) => {
     const isWide = half[2] * 2 > WIDEST_SPAN;
     const ahead = CLEAR_OF_THE_CHEST + Math.min(CANOPY_GIVES, w / 2);
     const end = (side: -1 | 1): Grip =>
-      isWide
-        ? { at: [0, 0, side * HANDS_APART], palm: [0, 1, 0], fingers: null, fold: 0 }
-        : { at: [at[0], at[1], at[2] + side * half[2]], palm: [0, 0, -side], fingers: [-1, 0, 0], fold: FLAT_HAND };
+      isWide ? { at: [w / 2 - HAND, 0, side * HANDS_APART], palm: [0, 1, 0], fingers: [-1, 0, 0], fold: 0 } : { at: ends[side < 0 ? 0 : 1], palm: [0, 0, -side], fingers: [-1, 0, 0], fold: FLAT_HAND };
     return {
-      at: [0, isWide ? ON_THE_FOREARMS : Math.max(ABOVE_THE_THIGHS, ELBOW_HEIGHT - at[1]), ahead],
+      at: [0, Math.max(ABOVE_THE_THIGHS, ELBOW_HEIGHT - at[1]), ahead],
       turn: [0, QUARTER, 0],
       hands: [end(-1), end(1)],
       view: { at: [0, -0.18 - Math.max(h, 0.2), 0.42 + w / 2], turn: [0, QUARTER, 0] },

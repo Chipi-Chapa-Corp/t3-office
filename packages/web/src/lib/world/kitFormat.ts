@@ -24,11 +24,13 @@ export interface Level {
   readonly corners: number;
 }
 
+type Spot = readonly [number, number, number];
+
 export interface GoodShape {
   readonly foot: readonly [number, number, number];
   readonly turn: readonly [number, number, number, number];
   readonly size: readonly [number, number, number];
-  readonly girth: { readonly at: readonly [number, number, number]; readonly half: readonly [number, number, number] };
+  readonly girth: { readonly at: Spot; readonly half: Spot; readonly outside: Spot; readonly ends: readonly [Spot, Spot] };
 }
 
 export interface PackedGood extends GoodShape {

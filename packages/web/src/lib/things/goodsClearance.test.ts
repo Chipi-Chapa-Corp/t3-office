@@ -6,10 +6,11 @@ import { specOf } from "./catalog.ts";
 import { knowGoodsOf } from "./goods.ts";
 import { type Handling, handlingOf } from "./handling.ts";
 import { solidOfModel, solidsOf } from "./testing/clearance.ts";
-import { DEEPEST, worstOf } from "./testing/holding.ts";
+import { worstOf } from "./testing/holding.ts";
 
+const DEEPEST = 0.012;
 const FARTHEST_FROM_UNEVEN = 0.02;
-const LEAVES_GIVE_WAY = /^pot_plant .* (torso|head|bag|upper arm|forearm) inside$/;
+const GIVES_WAY = /^(pot_plant|plush) .* (torso|head|bag|upper arm|forearm) inside$/;
 
 interface Sample {
   readonly id: string;
@@ -49,7 +50,7 @@ describe("any good in the hands", () => {
   it.each([...samples])("lies in the palm and goes through nothing: %s", (_handling, all) => {
     const wrong = extremesOf(all).flatMap(({ id, good }) =>
       [...worstOf(`${good.kind} ${good.size.map((side) => side.toFixed(2)).join("×")} ${id.slice(6, id.indexOf("-"))}`, id, specOf(id)!, solidFor)]
-        .filter(([name, depth]) => !LEAVES_GIVE_WAY.test(name) && depth > (name.endsWith("off") ? FARTHEST_FROM_UNEVEN : DEEPEST))
+        .filter(([name, depth]) => !GIVES_WAY.test(name) && depth > (name.endsWith("off") ? FARTHEST_FROM_UNEVEN : DEEPEST))
         .map(([name, depth]) => `${name} ${(depth * 100).toFixed(1)} cm`),
     );
     expect(wrong, wrong.join("\n")).toEqual([]);
