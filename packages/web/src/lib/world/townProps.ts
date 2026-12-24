@@ -56,13 +56,15 @@ function posterColumn(): Carver {
 
 function pavementMenu(): Carver {
   const a = new Carver(83, 0.4);
-  for (const s of SIDES) {
-    a.at([0, s * 0.17, 0], [s * 0.2, 0, 0], () => {
-      a.box([0.56, 0.035, 0.92], [0, 0, 0.47], walnut, 0.01);
-      a.box([0.46, 0.012, 0.74], [0, s * 0.02, 0.5], ink);
-      for (const [z, w] of [[0.76, 0.3], [0.62, 0.36], [0.53, 0.24], [0.44, 0.34], [0.35, 0.2]] as const) a.box([w, 0.008, z > 0.7 ? 0.05 : 0.02], [0, s * 0.028, z], z > 0.7 ? lemon : white);
-    });
-  }
+  a.good("signboard", () => {
+    for (const s of SIDES) {
+      a.at([0, s * 0.17, 0], [s * 0.2, 0, 0], () => {
+        a.box([0.56, 0.035, 0.92], [0, 0, 0.47], walnut, 0.01);
+        a.box([0.46, 0.012, 0.74], [0, s * 0.02, 0.5], ink);
+        for (const [z, w] of [[0.76, 0.3], [0.62, 0.36], [0.53, 0.24], [0.44, 0.34], [0.35, 0.2]] as const) a.box([w, 0.008, z > 0.7 ? 0.05 : 0.02], [0, s * 0.028, z], z > 0.7 ? lemon : white);
+      });
+    }
+  });
   return a;
 }
 

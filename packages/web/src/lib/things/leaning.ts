@@ -83,7 +83,7 @@ function leanAt(spec: ThingSpec, { rest }: Leaning, { columns, rows, outs, span 
 
 function isClear(spec: ThingSpec, spot: ThingSpot, support: Collider, { obstaclesNear, groundAt }: LeaningWorld): boolean {
   const [x, y, z] = spot.at;
-  const own = collideThing(spec.model, { ...spot, at: [x - toward.x * FREE, y, z - toward.z * FREE] });
+  const own = collideThing(spec, { ...spot, at: [x - toward.x * FREE, y, z - toward.z * FREE] });
   const floor = Math.max(0, groundAt(x, z)) + EVEN;
   return !obstaclesNear(x, z).some((other) => other !== support && other.top > floor && own.some((part) => overlap(part, other)));
 }
