@@ -43,7 +43,7 @@ beforeAll(async () => {
     });
     return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!);
   }));
-  rows = [...takeCensus(sites, joinKits([openWorkshop("town"), openWorkshop("shops")]), walkable), ...venues.flat()];
+  rows = [...takeCensus(sites, joinKits([openWorkshop("town"), openWorkshop("greenery"), openWorkshop("shops")]), walkable), ...venues.flat()];
 }, 60_000);
 
 describe("the census of the world", () => {
