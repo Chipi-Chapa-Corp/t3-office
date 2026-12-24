@@ -35,6 +35,7 @@ export interface BearerStep {
   readonly yaw: number;
   readonly slope: number;
   readonly isAloft: boolean;
+  readonly isSeated: boolean;
   readonly dt: number;
   readonly view: THREE.Matrix4 | null;
   readonly isGesturing: boolean;
@@ -184,10 +185,10 @@ export class ThingBearers {
     this.#poseHat(avatarId, step);
   }
 
-  #dance(avatarId: string, { body, distance, yaw, dt, isGesturing }: BearerStep): void {
+  #dance(avatarId: string, { body, distance, yaw, dt, isSeated, isGesturing }: BearerStep): void {
     const beat = distance < STROLLS * dt && !isGesturing ? this.#sky.beatAt(body.gait.root.position) : null;
     const held = this.#store.heldBy(avatarId);
-    if (beat && (!held || specOf(held.id)?.use.type === "tune")) dance(body, yaw, beat, held === null);
+    if (beat && (!held || specOf(held.id)?.use.type === "tune")) dance(body, yaw, beat, isSeated, held === null);
   }
 
   #poseHeld(avatarId: string, step: BearerStep): void {

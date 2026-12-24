@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../people/skeleton.ts";
 import { ThingBearers } from "./bearers.ts";
 import { KINDS } from "./catalog.ts";
+import { dance } from "./dancing.ts";
 import type { Hold, ThingSpec } from "./thing.ts";
 import { EMPTY_SKY } from "./testing/standWith.ts";
 import { ThingStore } from "./thingStore.ts";
@@ -37,7 +38,7 @@ function standHolding(kind: string, isUsed: boolean) {
       root.position.x += Math.sin(YAW) * pace * DT;
       root.position.z += Math.cos(YAW) * pace * DT;
       root.updateMatrixWorld(true);
-      bearers.pose("me", { body, distance: pace * DT, yaw: YAW, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: false });
+      bearers.pose("me", { body, distance: pace * DT, yaw: YAW, slope: 0, isAloft: false, isSeated: false, dt: DT, view: null, isGesturing: false });
     }
     root.updateMatrixWorld(true);
     return bearers.carriageOf("me", id)!;
@@ -137,4 +138,22 @@ it("the arm follows a throw through and is down again half a second later, howev
   handAfter(0.3);
   expect(bearers.hasHandsOut("me")).toBe(false);
   expect(store.isAirborne(id)).toBe(true);
+});
+
+it("whoever dances puts every foot down again, moves the arms, and keeps the legs still on a seat", () => {
+  const { body, pose, root } = standHolding("apple", false);
+  pose(1, 0);
+  const [hip, knee] = [body.legs[0].hip.rotation, body.legs[0].knee.rotation];
+  const danceAt = (beat: number, isSeated: boolean) => {
+    hip.x = knee.x = 0;
+    dance(body, YAW, { beat, closeness: 1 }, isSeated, true);
+    root.updateMatrixWorld(true);
+    return { lifted: -hip.x, hand: body.arms[0].hand.getWorldPosition(new THREE.Vector3()).sub(root.position) };
+  };
+  const steps = Array.from({ length: 128 }, (_, i) => danceAt(i / 4, false));
+  expect(Math.max(...steps.map(({ lifted }) => lifted))).toBeGreaterThan(0.3);
+  expect(steps.filter(({ lifted }) => Math.abs(lifted) < 0.01).length).toBeGreaterThan(steps.length / 2);
+  const heights = steps.map(({ hand }) => hand.y);
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(0.4);
+  expect(Math.abs(danceAt(0.5, true).lifted)).toBe(0);
 });
