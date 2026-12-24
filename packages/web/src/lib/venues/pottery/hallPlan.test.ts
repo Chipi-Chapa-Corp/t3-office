@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STEP_UP_HEIGHT } from "../../collisions.ts";
 import { Floors, type Foothold } from "../../world/floors.ts";
 import { POTTERY_HALL } from "./hallPlan.ts";
 import { DOOR, PLATFORM, SHOP_ROOM, WHEELS } from "./sizes.ts";
@@ -23,6 +24,7 @@ describe("the floor of the pottery", () => {
     const up = walk(door, [DOOR.x, behind], [-1.3, behind], [-1.3, -2.4], [wheel[0], -2.4]);
     expect(up.x).toBeCloseTo(wheel[0]);
     expect(floors.levelOf(up, 0)).toBeCloseTo(PLATFORM.height);
+    expect(PLATFORM.height / 2, "a higher step is an obstacle").toBeLessThan(STEP_UP_HEIGHT);
   });
 
   it("does not let them walk through the edge of the platform", () => {
