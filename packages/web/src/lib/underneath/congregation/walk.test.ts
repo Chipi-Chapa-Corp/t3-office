@@ -15,7 +15,7 @@ function comeDown(isRobed: boolean): Rehearsal {
     rehearsal.press("Put on a robe");
   }
   rehearsal.walk(0, -3);
-  rehearsal.walk(0, STAIR.foot + 1);
+  rehearsal.walk(0, STAIR.foot + 0.1);
   return rehearsal;
 }
 
