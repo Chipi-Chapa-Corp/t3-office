@@ -1,10 +1,9 @@
 import type * as THREE from "three";
 import type { Draft } from "./draft.ts";
-import { KIT_UNIT, type PackedGeometry } from "./kitFormat.ts";
+import { grown, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
 import { blend, GLOW_CODE } from "./sculptor.ts";
 import { VoxelShade } from "./voxelShade.ts";
 
-const TO_UNIT = 32767 / KIT_UNIT;
 const AMBIENT = 0.42;
 const OPEN_ENOUGH = 1.25;
 const BLUE_LIFT = 0.1;
@@ -44,19 +43,13 @@ export class Mesh {
   #reserve(vertices: number, corners: number): void {
     if (this.#count + vertices > this.#paint.length) {
       const size = Math.max(this.#paint.length * 2, this.#count + vertices);
-      const grow = <T extends Float64Array | Uint32Array | Uint8Array>(from: T, to: T): T => {
-        to.set(from);
-        return to;
-      };
-      this.#spot = grow(this.#spot, new Float64Array(size * 3));
-      this.#facing = grow(this.#facing, new Float64Array(size * 3));
-      this.#paint = grow(this.#paint, new Uint32Array(size));
-      this.#code = grow(this.#code, new Uint8Array(size));
+      this.#spot = grown(this.#spot, new Float64Array(size * 3));
+      this.#facing = grown(this.#facing, new Float64Array(size * 3));
+      this.#paint = grown(this.#paint, new Uint32Array(size));
+      this.#code = grown(this.#code, new Uint8Array(size));
     }
     if (this.#cornerCount + corners > this.#index.length) {
-      const index = new Uint32Array(Math.max(this.#index.length * 2, this.#cornerCount + corners));
-      index.set(this.#index);
-      this.#index = index;
+      this.#index = grown(this.#index, new Uint32Array(Math.max(this.#index.length * 2, this.#cornerCount + corners)));
     }
   }
 
