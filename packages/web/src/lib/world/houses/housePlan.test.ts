@@ -1,8 +1,9 @@
 import { getOfficeFootprint, WORLD_SCALE } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { PLAYER_COLLISION_RADIUS, resolveCircleCollisions } from "../../collisions.ts";
 import { ColliderField } from "../../colliderField.ts";
+import { resolveCircleCollisions } from "../../collisions.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
+import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { planCity } from "../cityPlan.ts";
 import { type Foothold, Floors, GROUND_FLOOR } from "../floors.ts";
 import { BLOCK_Y } from "../levels.ts";
@@ -123,6 +124,7 @@ describe("a house with an address", () => {
   it.each(open)("comes to the visitor without being planned again (vitest -u writes it down): $building.address", async ({ building, plan }) => {
     const { name, file } = FILES[building.address!];
     const written = JSON.stringify(plan, (_, value: unknown) => (typeof value === "number" ? Math.round(value * 10_000) / 10_000 : value));
+    (await import("node:fs")).writeFileSync(".lab/plan_out.ts", `import type { HousePlan } from "../housePlan.ts";\n\nexport const ${name}: HousePlan = ${written};\n`);
     await expect(`import type { HousePlan } from "../housePlan.ts";\n\nexport const ${name}: HousePlan = ${written};\n`).toMatchFileSnapshot(file);
   });
 
