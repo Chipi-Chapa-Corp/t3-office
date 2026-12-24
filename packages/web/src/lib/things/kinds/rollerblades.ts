@@ -72,7 +72,7 @@ export const rollerblades: ThingSpec = {
   afloat: { seconds: 0, motion: (_seconds, end) => end },
   rests: { put: { roll: 0, lift: 0, motion: AT_REST }, fallen: [{ roll: 0, lift: 0, motion: AT_REST }] },
   body: boxBody([0, 0.17, 0], [0.27, 0.33, 0.28], 0.2, 0.5),
-  carry: { type: "held", at: [-0.24, 0.62, 0.22], turn: [0, 0, 0], hands: [{ at: [0, SOLE + 0.236, -0.05], palm: [0, -1, 0], fingers: [0, 0, 1], fold: 0.5 }, null], gaze: 0, view: { at: [-0.3, -0.62, 0.55], turn: [0, 0.2, 0] } },
+  carry: { type: "held", at: [-0.4, 0.48, 0.06], turn: [0, 0, 0], hands: [{ at: [0.031, SOLE + 0.19, -0.05], palm: [1, 0, 0], fingers: [0, -1, 0], fold: 0.05 }, null], gaze: 0, view: { at: [-0.3, -0.62, 0.55], turn: [0, 0.2, 0] } },
   use: { type: "ride", start: "Put on", stop: "Take off", on: { type: "blades" }, signals: { keys: { Space: 0 }, hint: ["Space", "Jump"], sound: (sounds, _signal, loudness) => sounds.playSkateboardPop(loudness * 0.6) } },
   sound: (sounds, moment, loudness) => sounds.playSkateboardPop(loudness * (moment === "knock" ? 0.7 : 0.35)),
 };
