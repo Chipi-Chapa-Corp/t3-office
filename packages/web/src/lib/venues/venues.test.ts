@@ -1,5 +1,5 @@
 import { gzipSync } from "node:zlib";
-import { BODY_SLAB, type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, distanceToCollider, ThingIdSchema, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
@@ -8,7 +8,10 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
+import { releaseAll } from "../releases.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
+import { Darkroom } from "../things/darkroom.ts";
+import { standWith } from "../things/testing/standWith.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
@@ -55,9 +58,9 @@ function shopOf(trade: string): Shop {
   return place.shops.list.find((shop) => shop.trade === trade)!;
 }
 
-function frameAt(shop: Shop, away: number): VenueFrame {
+function frameAt(shop: Shop, away: number, things = standWith([]).stage): VenueFrame {
   const { x, z } = toWorldSpot(shop, 0, away);
-  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0) };
+  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0), things };
 }
 
 function raise(name: string, shop: Shop, room: Room, opened: OpenVenue): LivingVenue {
@@ -196,8 +199,9 @@ describe("the venues of the town", () => {
     const shop = shopOf(trade);
     const fetched = vi.fn(async () => new Response(packs.get(name)!.bytes.slice(0)));
     vi.stubGlobal("fetch", fetched);
+    const { stage } = standWith([]);
     const town = new Venues(premisesOf([shop]));
-    const frame = (away: number) => frameAt(shop, away);
+    const frame = (away: number) => frameAt(shop, away, stage);
     town.step(frame(80));
     expect(fetched).not.toHaveBeenCalled();
     town.step(frame(20));
@@ -229,5 +233,51 @@ describe("the venues of the town", () => {
     expect(rebuilt.isLocked(shop)).toBe(true);
     rebuilt.step(frame(20));
     expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("lend their goods to people who carry them out, and bring the models along after a reload", async () => {
+    const { name, trade } = VENUES.find((venue) => venue.name === "tea_house")!;
+    const shop = shopOf(trade);
+    vi.stubGlobal("fetch", async () => new Response(packs.get(name)!.bytes.slice(0)));
+    const carry = (stand: ReturnType<typeof standWith>, id: string) => stand.store.update({ id, step: 0, place: { type: "held", by: "me", isUsed: false } });
+    const inside = standWith([]);
+    const town = new Venues(premisesOf([shop]));
+    await vi.waitFor(() => {
+      town.step(frameAt(shop, 20, inside.stage));
+      expect(town.livingIn(shop)).not.toBeNull();
+    });
+    const middle = toWorldSpot(shop, 0, shop.back / 2);
+    const goods = inside.stage.goods.near(middle.x, middle.z, 12);
+    expect(goods.length).toBeGreaterThan(20);
+    expect(goods.filter(({ id }) => !ThingIdSchema.safeParse(id).success)).toEqual([]);
+    expect(new Set(goods.map(({ spec }) => spec.paints[0])).size).toBeGreaterThan(3);
+    const { id } = goods[0]!;
+    carry(inside, id);
+    inside.stage.refresh(null);
+    town.step(frameAt(shop, 80, inside.stage));
+    expect(town.livingIn(shop)).toBeNull();
+    expect(inside.stage.goods.kitOf(name)).not.toBeNull();
+    inside.store.forget([id]);
+    inside.stage.refresh(null);
+    town.step(frameAt(shop, 80, inside.stage));
+    expect(inside.stage.goods.kitOf(name)).toBeNull();
+
+    const gone = `goods:${name}__sold_yesterday-0-0-0-1`;
+    for (const [carried, answer] of [[id, []], [gone, [{ type: "return_thing", id: gone }]]] as const) {
+      releaseAll();
+      const outside = standWith([]);
+      carry(outside, carried);
+      outside.stage.refresh(null);
+      outside.hands.live(outside.world);
+      expect(outside.sent).toEqual([]);
+      expect(new Darkroom(outside.store, () => null).look("me", new THREE.PerspectiveCamera())).toBe(false);
+      const farTown = new Venues(premisesOf([shop]));
+      await vi.waitFor(() => {
+        farTown.step(frameAt(shop, 80, outside.stage));
+        expect(outside.stage.goods.kitOf(name)).not.toBeNull();
+      });
+      outside.hands.live(outside.world);
+      expect(outside.sent).toEqual(answer);
+    }
   });
 });

@@ -9,6 +9,7 @@ const YARD = { west: 72.6, east: 83, north: 9.1, south: 30 } as const;
 const LANE_WEST = 79.6;
 const OFFICE = { kind: "shop", style: "deco", wall: "stucco", roof: "crown", color: 0xefe0bf, floors: 1, w: 8, d: 7, seed: 11109 } as const;
 const OFFICE_WEST = 71.2;
+const GATE = { west: 79.8, south: 6.6 } as const;
 const PLACE = { width: 2.6, length: 5, count: 8 } as const;
 const LINE = { half: 0.05, color: 0xf6efdf } as const;
 const HEDGE = { west: 72.15, east: 83.42, south: 30.45, beside: 0.6 } as const;
@@ -20,6 +21,7 @@ export interface RentalPlot {
   readonly lane: Quad;
   readonly office: Footing;
   readonly places: readonly Footing[];
+  readonly gate: Footing;
 }
 
 export function plotRental({ wi, so }: Pick<TownLines, "wi" | "so">): RentalPlot {
@@ -30,6 +32,7 @@ export function plotRental({ wi, so }: Pick<TownLines, "wi" | "so">): RentalPlot
     lane: area(LANE_WEST, YARD.east, 0, YARD.north),
     office: { x: wi + OFFICE_WEST + OFFICE.w / 2, z: so + FRONT, rotY: Math.PI },
     places: Array.from({ length: PLACE.count }, (_, i) => ({ x: wi + YARD.west + PLACE.length / 2, z: so + YARD.south - (i + 0.5) * PLACE.width, rotY: Math.PI / 2 })),
+    gate: { x: wi + GATE.west, z: so + GATE.south, rotY: 0 },
   };
 }
 

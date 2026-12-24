@@ -211,7 +211,7 @@ export class WorldStage {
     houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
-    if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
+    if (frame.venues) shops.venues.step({ ...frame.venues, things: frame.things, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     const { cellar: below } = frame.place.plan;

@@ -182,8 +182,8 @@ export class Carver {
     this.#isMirrored = wasMirrored;
   }
 
-  at(at: Vec, turn: Vec, draw: () => void): void {
-    this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn)));
+  at(at: Vec, turn: Vec, draw: () => void, scale = 1): void {
+    this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn, [scale, scale, scale])));
     draw();
     this.#stack.pop();
   }
@@ -393,16 +393,35 @@ export class Carver {
   }
 
   write(text: string, size: number, at: Vec, color: number, turn: Vec, thickness: number, finish: Finish = {}): void {
+    this.#spell(text, size, at, turn, (stroke) => this.tube(stroke, thickness, color, 4, finish));
+  }
+
+  print(text: string, size: number, at: Vec, color: number, turn: Vec, thickness: number, finish: Finish = {}): void {
+    this.#spell(text, size, at, turn, (stroke) => this.ribbon(stroke, thickness, color, finish));
+  }
+
+  #spell(text: string, size: number, at: Vec, turn: Vec, draw: (stroke: readonly Vec[]) => void): void {
     const total = [...text].reduce((sum, letter) => sum + advanceOf(letter), 0) - 0.22;
     this.at(at, turn, () => {
       let from = -total / 2;
       for (const letter of text) {
-        for (const stroke of letter === " " ? [] : STROKES[letter]!) {
-          this.tube(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]), thickness, color, 4, finish);
-        }
+        for (const stroke of letter === " " ? [] : STROKES[letter]!) draw(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]));
         from += advanceOf(letter);
       }
     });
+  }
+
+  ribbon(path: readonly Vec[], half: number, color: number, finish: Finish = {}): void {
+    draft.clear();
+    path.forEach(([x, y, z], i) => {
+      const [last, next] = [path[Math.max(0, i - 1)]!, path[Math.min(path.length - 1, i + 1)]!];
+      const [ahead, up] = [next[0] - last[0], next[2] - last[2]];
+      const reach = half / Math.hypot(ahead, up);
+      draft.point(x + up * reach, y, z - ahead * reach);
+      draft.point(x - up * reach, y, z + ahead * reach);
+      if (i > 0) draft.quad(i * 2 - 2, i * 2, i * 2 + 1, i * 2 - 1);
+    });
+    this.#emit(IN_PLACE, color, finish);
   }
 
   sheet(rows: readonly (readonly Vec[])[], inside: Vec, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {

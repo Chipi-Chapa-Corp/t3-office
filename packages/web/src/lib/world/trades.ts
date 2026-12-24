@@ -41,5 +41,5 @@ export const TRADES: Readonly<Record<Trade, TradeLook>> = {
   BICYCLES: { wall: [0xd9d3c6, 0x4f6b78], pattern: 0, ...PLANKS, back: ["wheel_wall"], side: ["wheel_wall"], window: ["window_bike"], middle: ["repair_stand"], counter: ["till_counter"], hang: ["lamp_dome"], paints: [0x3f7f8c, 0xc25a46, 0xd9a441] },
   ARCADE: { wall: [0x2b2946, 0x33264a], pattern: 0, floor: "tiles", ground: 0x3c3560, back: ["arcade_row"], side: ["arcade_row"], window: ["arcade_row", "claw_machine"], middle: ["dance_machine", "moon_cat_cabinet"], counter: [], hang: ["lamp_neon"], paints: [0x6a4fb0, 0xc2486a, 0x2f9a9a] },
   ANTIQUES: { wall: [0x6d5a48, 0x4b5b52], pattern: 2, ...DARK_PLANKS, back: ["shelf_curios", "grand_clock"], side: ["shelf_curios"], window: ["window_curios"], middle: ["carousel_horse", "armchair", "globe_stand"], counter: ["till_counter"], hang: ["chandelier"], paints: [0x6b4430, 0x3a4d46] },
-  "CAR RENTAL": { wall: [0xdfe6df], pattern: 1, floor: "tiles", ground: 0x4c5a66, back: ["key_wall", "shelf_books", "menu_board"], side: ["shelf_books"], window: ["window_plants", "sofa_set"], middle: ["globe_stand"], counter: ["till_counter"], hang: ["lamp_globe"], paints: [0x2f5d74] },
+  "CAR RENTAL": { wall: [0xdfe6df], pattern: 1, floor: "tiles", ground: 0x4c5a66, ...FROM_ITS_VENUE, paints: [0x2f5d74] },
 };
