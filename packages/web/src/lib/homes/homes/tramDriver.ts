@@ -1,9 +1,11 @@
+import { defaultLook, type Look } from "@t3-office/protocol";
 import { CEILING, type Window } from "../flat.ts";
 import type { Household } from "../fittings/fitting.ts";
 import { bareWindow, curtains, doormat, drawers, fridge, lamp, radiator, SEATS, sitOn, stand, stove, tap, toilet, wardrobe } from "../fittings/household.ts";
+import { atWork, livesBy, RESTING, seatedAt, standing } from "../fittings/resident.ts";
+import { OUT } from "../flats/outings.ts";
 import { against, daylight, glow, put } from "../furnishing.ts";
-import { BENCH_DRAWERS } from "../props/tramDriver.ts";
-import { DISPLAY } from "../props/tramKeepsakes.ts";
+import { BENCH_DRAWERS, DISPLAY } from "../props/sizes.ts";
 import { Railway } from "../railway.ts";
 import type { Decor, Room, Shell } from "../rooms.ts";
 import type { Vec } from "../../world/sculptor.ts";
@@ -25,6 +27,26 @@ const PARTITIONS = [
   { x0: -1.6, x1: -1.5, z0: -2.7, z1: -0.3 },
   { x0: -1.5, x1: 3.5, z0: -3.85, z1: -3.75 },
 ];
+const PLATFORM_SEATS = [-0.24, 0.24].map((across) => pose([across, 0.46, 0.28]));
+const EMIL: Look = {
+  ...defaultLook("Emil"),
+  skin: 0xf7d3ba,
+  build: "sturdy",
+  brows: "thick",
+  nose: "broad",
+  facialHair: "moustache",
+  glasses: "round",
+  hair: "sidePart",
+  hairColor: 0xe4e2de,
+  top: "knit",
+  topColor: 0x2f5647,
+  topAccent: 0xe2a63d,
+  bottom: "chinos",
+  bottomColor: 0x24304a,
+  shoes: "loafers",
+  shoesColor: 0x5a4336,
+  sleeves: "rolled",
+};
 const SHELF_HEIGHT = 2.2;
 const STOP_ON_THE_LINE = 21;
 export const LINE_FOUR = new Railway([[3.39, -0.41], [-3.39, -0.41], [-3.39, -2.54], [-1.39, -2.54], [-1.39, -3.64], [0.68, -3.64], [0.68, -6.19], [3.39, -6.19]], SHELF_HEIGHT);
@@ -51,22 +73,38 @@ export function tramDriver(windows: readonly Window[]): Household {
   const crank = put("tram_crank", 1.72, -0.28, { up: 0.83 });
   const depot = FLEET.map((tint, i) => against(living, "back", 3.62 + (i % 3) * 0.38, "tram_model", { up: 1.3 + DISPLAY.rows[Math.floor(i / 3)]!, out: DISPLAY.deep / 2, tint }));
   const hung = (x: number, z: number, tint: number, strength: number, reach: number, handle: Vec) => lamp(put("home_ceiling_lamp", x, z, { up: CEILING.storey, tint }), glow(x, 1.95, z, WARM, strength, reach), handle);
+  const chair = put("home_chair", -0.66, -1.32, { tint: 0x7a3b2e });
+  const platform = put("tram_bench", 2.92, -2.92);
+  const bed = against(bedroom, "right", 0.54, "home_bed", { tint: 0x3f6b5a });
   return {
-    keeper: { at: [0.2, 0, -1.7], turn: 2.6 },
+    rooms: Object.values(ROOMS),
+    resident: livesBy({
+      look: EMIL,
+      door: standing(-0.3, -3.4, -1.41),
+      bed: seatedAt(bed, SEATS.home_bed[0]),
+      out: OUT.tram_driver,
+      asleep: [22, 5.2],
+      tasks: [
+        { ...seatedAt(chair, SEATS.home_chair[0]), hands: atWork(3.1) },
+        { ...seatedAt(platform, PLATFORM_SEATS[0]!), hands: RESTING },
+        { ...seatedAt(chair, SEATS.home_chair[0]), hands: atWork(3.1) },
+        { ...standing(-2.5, -1.8, -HALF_PI), hands: atWork(1.7) },
+      ],
+    }),
     fittings: {
       line: lineFour(LINE_FOUR, STOP_ON_THE_LINE, { stool: put("tram_stool", 1.98, -0.92, { turn: Math.PI }), crank, gong: against(living, "street", 2.755, "tram_gong", { up: 1.6 }).at }, [2.75, 1.4, -3.25], map, depot, [2.2, 1.5, -3.4]),
       track: stand(...LINE_FOUR.lay(windows, PARTITIONS)),
       cab: stand(put("tram_front", 1.98, 0.2), put("tram_controller", 1.72, -0.28), put("tram_stop", 3.2, -3.62, { turn: -0.7 }), against(living, "street", 2.755, "tram_gong", { up: 1.6 })),
       roll: destinationRoll([1.98, 2.12, 0.2], [1.38, 1.5, -0.55]),
       clock: stationClock(against(living, "left", 2.1, "tram_clock", { up: 1.72 })),
-      benches: sitOn({ tram_bench: [-0.24, 0.24].map((across) => pose([across, 0.46, 0.28])) }, put("tram_bench", 2.92, -1.12, { turn: Math.PI }), put("tram_bench", 2.92, -2.92)),
+      benches: sitOn({ tram_bench: PLATFORM_SEATS }, put("tram_bench", 2.92, -1.12, { turn: Math.PI }), platform),
       photo_a: photo(against(living, "right", 0.72, "tram_photo_0", { up: 1.72 })),
       photo_b: photo(against(living, "back", 0.42, "tram_photo_1", { up: 1.72 })),
       photo_c: photo(against(bedroom, "left", 0.72, "tram_photo_2", { up: 1.55 })),
       tickets: ticketBoard(against(living, "street", 3.2, "tram_tickets", { up: 1.72 }), 6),
       motor: testBench(against(living, "street", 4.12, "tram_open", { up: 0.776, out: 0.36, turn: 0.12, scale: [1.1, 1.1, 1.1] }), [-0.85, 0.9, -1]),
       paint: paintJob(against(living, "street", 3.74, "tram_shell", { up: 0.768, out: 0.44, turn: -0.5, scale: [1.1, 1.1, 1.1] }), FLEET, [-0.25, 0.9, -1]),
-      desk: stand(put("home_table", 3.02, -2.02, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] }), against(living, "back", 1.975, "tram_rail", { up: 1.72 }), against(living, "back", 4, "tram_display", { up: 1.3 }), put("home_rug", 0.75, -2.35, { tint: GREEN, scale: [1.15, 1, 1] }), put("home_door", -1.55, -3.2, { turn: HALF_PI, tint: GREEN })),
+      desk: stand(put("home_table", 3.02, -2.02, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] }), against(living, "back", 1.975, "tram_rail", { up: 1.72 }), against(living, "back", 4, "tram_display", { up: 1.3 }), put("home_rug", 0.75, -2.35, { tint: GREEN, scale: [1.15, 1, 1] })),
       things: stand(
         put("home_mug", 2.94, -1.94, { up: 0.665, tint: GREEN }),
         against(living, "back", 1.95, "tram_uniform", { up: 1.7, out: 0.04 }),
@@ -79,7 +117,7 @@ export function tramDriver(windows: readonly Window[]): Household {
         put("home_plates", -2.05, -0.7, { up: 0.753 }),
       ),
       mat: doormat(put("home_doormat", -1.02, -3.2, { turn: HALF_PI })),
-      chair: sitOn({ home_chair: SEATS.home_chair }, put("home_chair", -0.66, -1.32, { tint: 0x7a3b2e })),
+      chair: sitOn({ home_chair: SEATS.home_chair }, chair),
       ceiling: hung(0.75, -2.2, GREEN, 3.2, 5.5, [-1.35, 1.2, -2.6]),
       bench: drawers(
         bench,
@@ -97,7 +135,7 @@ export function tramDriver(windows: readonly Window[]): Household {
       kitchen: hung(-2.5, -1.5, 0xf1e9d8, 1.6, 3.4, [-1.7, 1.2, -1.05]),
       kitchen_window: bareWindow(daylight(-2.75, -0.7, 1, 4)),
 
-      bed: sitOn({ home_bed: SEATS.home_bed }, against(bedroom, "right", 0.54, "home_bed", { tint: 0x3f6b5a })),
+      bed: sitOn({ home_bed: SEATS.home_bed }, bed),
       wardrobe: wardrobe(against(bedroom, "street", 0.75, "home_wardrobe", { tint: 0xd9c9a4 }), [0x24324f, 0x24324f, 0xe9e2d2, 0x7a3b2e, 0x24324f]),
       heating: radiator(against(bedroom, "left", 1.5, "home_radiator", { scale: [0.8, 0.8, 0.8] })),
       nightstand: drawers(against(bedroom, "right", 1.3, "home_nightstand"), [{ at: [0, 0.43, 0.385], scale: [1.02, 1, 1.1], tint: 0x6f4a33 }], [0, 0.5, 0.45]),

@@ -125,6 +125,7 @@ export function shapeBody(look: Look): Body {
     joints[`${name}Fingers`] = [wrist[0], wrist[1] - KNUCKLE_DROP, wrist[2]];
     joints[`${name}Thumb`] = [wrist[0], wrist[1] - THUMB_DROP, wrist[2] + 0.018];
     joints[`${name}Leg`] = [side * 0.0952, HIP_HEIGHT, 0];
+    joints[`${name}Skirt`] = [0, HIP_HEIGHT, 0];
     joints[`${name}Knee`] = [side * 0.0952, HIP_HEIGHT - KNEE_DROP, 0.0068];
     joints[`${name}Ankle`] = [side * 0.0952, HIP_HEIGHT - ANKLE_DROP, -0.0067];
   }

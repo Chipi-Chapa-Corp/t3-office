@@ -5,7 +5,7 @@ import { type Fitting, STILL } from "../fittings/fitting.ts";
 import { beside } from "../fittings/household.ts";
 import { hiss, ringOf, tone } from "../fittings/rings.ts";
 import { everyBeat, Glide, switchBy, whenRung } from "../fittings/switches.ts";
-import { DESTINATIONS, ROUTES } from "../props/tramDriver.ts";
+import { DESTINATIONS, ROUTES } from "../props/sizes.ts";
 import type { Railway } from "../railway.ts";
 import { isStanding, NOTCHES, type Order, readOrder, travelledAt, writeOrder } from "./lineFour.ts";
 
