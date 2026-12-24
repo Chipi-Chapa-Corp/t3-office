@@ -100,7 +100,7 @@ function carveOut(whole: Quad, cuts: readonly Quad[]): Quad[] {
 }
 
 export function holesAt(level: Level | 3): readonly Quad[] {
-  return level === 3 ? [{ ...WELL, z1: 0 }] : carveOut(WELL, CUTS[level]);
+  return level === 3 ? carveOut({ ...WELL, z1: 0 }, [LIFT_BRIDGE]) : carveOut(WELL, CUTS[level]);
 }
 
 export function floorsAt(level: Level | 3): readonly Quad[] {
