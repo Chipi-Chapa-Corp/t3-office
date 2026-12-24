@@ -2,7 +2,7 @@ import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { Collider } from "@t3-office/protocol";
 import type { Quad } from "../plan.ts";
 import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
-import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
+import { Askings, CrossingWatch, findHazard, findHazards, findSpans, type Hazard, type Span, STEERS_ROUND, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
 import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, lookAround, mayPullOut, type Mover } from "./rules.ts";
 import type { Roster, VehicleName } from "./services.ts";
@@ -22,6 +22,7 @@ const CLOSES_PER_SECOND = 1.2;
 export const PATIENCE_SECONDS = 8;
 const MAKES_WAY_SECONDS = 1.5;
 const HELD_WITHIN = 2.5;
+const CREEPS_WITHIN = 11;
 const STANDS_BELOW = 0.2;
 const WALKING_PACE = 1.3;
 const ON_TIME = { place: 0.02, speed: 0.03 } as const;
@@ -64,6 +65,7 @@ export class LiveStreets {
   readonly #trips: readonly (readonly number[])[];
   readonly #detours: Detours;
   readonly #spans = new Map<Route, readonly Span[]>();
+  readonly #askings = new Askings();
   #rehearse: Rehearse | null;
   #recordings: readonly (Recording | null)[] | null = null;
   #watch: CrossingWatch;
@@ -144,6 +146,7 @@ export class LiveStreets {
   #step(recordings: readonly (Recording | null)[], hazards: readonly Hazard[], dt: number): void {
     const { services } = this.#roster;
     this.#seat(recordings, false);
+    const asked = this.#askings.stillThere(hazards);
     const running = this.driven.filter((vehicle): vehicle is Occupied => vehicle.mover !== null);
     const movers = running.map(({ mover }) => mover);
     const astray = running.filter(strays).map(({ mover }) => mover);
@@ -156,8 +159,9 @@ export class LiveStreets {
       const isOver = since >= recording.seconds;
       const reading = recording.read(since);
       const before = { at: mover.at, speed: mover.speed };
-      const isCreeping = this.#losePatience(vehicle, findHazards(mover, hazards), dt);
-      const leads: Lead[] = [...findHazards(mover, hazards, isCreeping), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
+      const isBeside = this.#losePatience(vehicle, hazards, asked, dt);
+      const isCreeping = isBeside && !mover.build.hugsKerb;
+      const leads: Lead[] = [...findHazards(mover, hazards, asked), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
       const detour = this.#detours.find(mover);
       const isClear = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers));
       vehicle.isPassing = isClear && detour.share > 0;
@@ -166,7 +170,7 @@ export class LiveStreets {
       if (detour) leads.push(...findTraffic(mover, movers.filter(({ build }) => build.hugsKerb), false));
       if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
       if (isStanding(mover) && mover.route.calls[mover.called]!.isAside && !mayPullOut(mover, late)) leads.push({ room: 0, speed: 0 });
-      const isHeld = isOver || (leads.length > 0 && isHeldBack(mover, reading, leads, dt));
+      const isHeld = isOver || isCreeping || (leads.length > 0 && isHeldBack(mover, reading, leads, dt));
       vehicle.isLate ||= isHeld && !isOver;
       if (vehicle.isLate) {
         const lag = isOver ? HASTE_FROM : reading.at - mover.at;
@@ -183,18 +187,22 @@ export class LiveStreets {
         lookAround(mover, movers);
       }
       vehicle.braking = (before.speed - mover.speed) / dt;
-      vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover);
+      vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover) + (isBeside && !isCreeping ? STEERS_ROUND : 0);
       if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) (vehicle as Driven).mover = null;
     }
   }
 
-  #losePatience(vehicle: Occupied, inTheWay: readonly Lead[], dt: number): boolean {
+  #losePatience(vehicle: Occupied, hazards: readonly Hazard[], asked: ReadonlySet<Hazard>, dt: number): boolean {
     const { mover } = vehicle;
-    if (inTheWay.length > 0 && vehicle.waited > PATIENCE_SECONDS + MAKES_WAY_SECONDS) vehicle.creepsTo = mover.at + mover.build.length;
-    const isCreeping = mover.at < vehicle.creepsTo;
-    if (mover.speed < STANDS_BELOW && inTheWay.some(({ room }) => room < HELD_WITHIN)) vehicle.waited += dt;
-    else if (inTheWay.length === 0 && !isCreeping) vehicle.waited = 0;
-    return isCreeping;
+    const met = hazards.flatMap((hazard) => {
+      const lead = findHazard(mover, hazard);
+      return lead ? [{ hazard, room: lead.room, isPassable: asked.has(hazard) || (mover.build.hugsKerb && !hazard.isOnRoad) }] : [];
+    });
+    if (met.some(({ room, isPassable }) => isPassable && room < CREEPS_WITHIN)) vehicle.creepsTo = mover.at + mover.build.length;
+    const inTheWay = met.filter(({ room, isPassable }) => !isPassable && room < HELD_WITHIN);
+    vehicle.waited = inTheWay.length === 0 ? 0 : vehicle.waited + (mover.speed < STANDS_BELOW ? dt : 0);
+    if (vehicle.waited > PATIENCE_SECONDS + MAKES_WAY_SECONDS) this.#askings.add(inTheWay.flatMap(({ hazard }) => (hazard.isOnRoad ? [] : [hazard])));
+    return mover.at < vehicle.creepsTo;
   }
 
   #seat(recordings: readonly (Recording | null)[], isOpening: boolean): void {

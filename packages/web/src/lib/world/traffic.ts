@@ -285,7 +285,7 @@ export class Traffic {
   #ring(body: Body, isTram: boolean, isLeaving: boolean): void {
     const { driven, pose } = body;
     const isScolding = driven.isLate && driven.braking > BRAKES_FROM;
-    const isAsking = driven.waited > PATIENCE_SECONDS && driven.creepsTo === 0;
+    const isAsking = driven.waited > PATIENCE_SECONDS;
     if (!isAsking && !(isTram && (isLeaving || isScolding))) return;
     if (this.#clock - body.rangAt < (isAsking ? PATIENCE_SECONDS : BELL_EVERY)) return;
     body.rangAt = this.#clock;
