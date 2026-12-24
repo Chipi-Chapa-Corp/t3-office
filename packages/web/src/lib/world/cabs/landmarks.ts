@@ -5,7 +5,7 @@ import { hasShop } from "../shopPlan.ts";
 import type { Spot } from "../townPlan.ts";
 
 const NAMED_WITHIN = 9;
-export const SIGNPOST = { aside: 14, apart: 22, up: 2.6 } as const;
+const SIGNPOST = { aside: 0.048, up: 0.0085, apart: 0.0135 } as const;
 
 export interface Landmark {
   readonly name: string;
@@ -17,13 +17,14 @@ export interface Landmark {
 const middleOf = ({ x0, x1, z0, z1 }: Quad): Spot => [(x0 + x1) / 2, (z0 + z1) / 2];
 export const isInside = ({ x0, x1, z0, z1 }: Quad, [x, z]: Spot): boolean => x > x0 && x < x1 && z > z0 && z < z1;
 
-export function landmarksOf({ buildings, streets: { halts }, pickupRoad, walkable }: CityPlan): Landmark[] {
+export function landmarksOf({ buildings, streets: { halts }, pickupRoad, walkable }: CityPlan, chart: Chart): Landmark[] {
   const near: Quad = { x0: walkable.x0 - NAMED_WITHIN, x1: walkable.x1 + NAMED_WITHIN, z0: walkable.z0 - NAMED_WITHIN, z1: walkable.z1 + NAMED_WITHIN };
   const here = (name: string, at: Spot): Landmark => ({ name, at, isAway: false, on: [Math.max(walkable.x0, Math.min(walkable.x1, at[0])), Math.max(walkable.z0, Math.min(walkable.z1, at[1]))] });
   const shops = buildings.filter(hasShop).map(({ sign, x, z }) => here(`the ${SIGNS[sign]!.toLowerCase()}`, [x, z]));
   const stops = halts.map(({ name, shelter }) => here(name, [shelter.x, shelter.z]));
   const outside = [...new Map(stops.filter(({ at }) => !isInside(near, at)).map((stop) => [stop.name, stop])).values()];
-  const signs = outside.map((stop, i): Landmark => ({ ...stop, isAway: true, on: [pickupRoad.kerbX + SIGNPOST.aside + i * SIGNPOST.apart, walkable.z1 - SIGNPOST.up] }));
+  const [road] = ontoChart(chart, [pickupRoad.kerbX, walkable.z1]);
+  const signs = outside.map((stop, i): Landmark => ({ ...stop, isAway: true, on: offChart(chart, [road + SIGNPOST.aside, SIGNPOST.up + (outside.length - 1 - i) * SIGNPOST.apart - chart.halfHeight]) }));
   return [here("the office", [pickupRoad.kerbX, pickupRoad.slotZ[0]!]), ...shops, ...stops].filter(({ at }) => isInside(near, at)).concat(signs);
 }
 

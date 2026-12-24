@@ -96,7 +96,7 @@ export class CabRides implements Carrier {
     this.#streets = streets;
     this.#plan = plan;
     this.chart = chartOf(plan);
-    this.landmarks = landmarksOf(plan);
+    this.landmarks = landmarksOf(plan, this.chart);
     this.#kerb = this.landmarks[0]!.at;
   }
 

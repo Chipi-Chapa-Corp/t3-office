@@ -11,7 +11,7 @@ import { pointOn } from "../streets/path.ts";
 import { spotOnLane } from "../streets/streets.ts";
 import type { Spot } from "../townPlan.ts";
 import { CHROME, lacquer, RUBBER } from "../vehicles/bodyPlan.ts";
-import { type Chart, isInside, type Landmark, ontoChart, SHEET } from "./landmarks.ts";
+import { type Chart, isInside, type Landmark, offChart, ontoChart, SHEET } from "./landmarks.ts";
 
 export const SHEET_SCALE = 0.1;
 export const SHEET_PARTS = { board: "cab#board", pointer: "cab#pointer", flag: "cab#flag", ring: "cab#ring" } as const;
@@ -27,9 +27,14 @@ const LARGEST_PRINT = 0.0052;
 const SIGN_PRINT = 0.0046;
 const TILE_GAP = 0.7;
 const DOTS = 6;
+const SKYLIGHTS = 6;
+const EDGE = 0.012;
+const ROOF = 0xd9805a;
+const HOUSE = 0xe2d2ae;
 
 const at = (across: number, up: number, out: number): Vec => [across * BIG, -out * BIG, up * BIG];
 const sized = (width: number, height: number, depth: number): Vec => [width * BIG, depth * BIG, height * BIG];
+const isPale = (color: number) => ((color >> 16) & 255) * 0.3 + ((color >> 8) & 255) * 0.59 + (color & 255) * 0.11 > 140;
 const plain = (text: string) => text.toUpperCase().replaceAll("É", "E");
 
 function print(a: Carver, text: string, size: number, [across, up]: Spot, out: number, color: number): void {
@@ -39,7 +44,9 @@ function print(a: Carver, text: string, size: number, [across, up]: Spot, out: n
 function carveBoard({ roads, lawns, garden, buildings, streets: { halts, lanes }, walkable }: CityPlan, chart: Chart, landmarks: readonly Landmark[]): Carver {
   const a = new Carver(71, 0.15);
   const { halfWidth, halfHeight } = SHEET;
-  const clip = ({ x0, x1, z0, z1 }: Quad): Quad => ({ x0: Math.max(x0, walkable.x0), x1: Math.min(x1, walkable.x1), z0: Math.max(z0, walkable.z0), z1: Math.min(z1, walkable.z1) });
+  const [[west, south], [east, north]] = [offChart(chart, [-halfWidth, -halfHeight]), offChart(chart, [halfWidth, halfHeight])];
+  const drawn: Quad = { x0: west, x1: east, z0: north, z1: south };
+  const clip = ({ x0, x1, z0, z1 }: Quad): Quad => ({ x0: Math.max(x0, west), x1: Math.min(x1, east), z0: Math.max(z0, north), z1: Math.min(z1, south) });
   const lay = (quad: Quad, layer: number, color: number, wider = 0) => {
     const { x0, x1, z0, z1 } = clip(quad);
     if (x1 <= x0 || z1 <= z0) return;
@@ -83,21 +90,31 @@ function carveBoard({ roads, lawns, garden, buildings, streets: { halts, lanes }
   }
   for (const line of new Set(halts.map(({ lane }) => lane))) {
     const { x } = pointOn(lanes[line]!, halts.find(({ lane }) => lane === line)!.at);
-    a.tube([walkable.z0, walkable.z1].map((z) => at(...ontoChart(chart, [x, z]), LAYER * 3)), 0.0006 * BIG, RAIL, 4);
+    a.tube([north, south].map((z) => at(...ontoChart(chart, [x, z]), LAYER * 3)), 0.0006 * BIG, RAIL, 4);
   }
 
   const office: Quad = { x0: garden.x0 + 8, x1: garden.x1 - 8, z0: garden.z0 + 8, z1: garden.z1 - 8 };
   lay(office, 4, INK, 0.002);
-  lay(office, 6, TERRACOTTA);
-  print(a, "OFFICE", 0.011, ontoChart(chart, [(garden.x0 + garden.x1) / 2, (garden.z0 + garden.z1) / 2]), LAYER * 6.2, STREET);
+  const [[left, bottom], [right, top]] = [ontoChart(chart, [office.x0, office.z1]), ontoChart(chart, [office.x1, office.z0])];
+  const [middle, across, deep]: [Spot, number, number] = [[(left + right) / 2, (bottom + top) / 2], right - left, top - bottom];
+  a.box(sized(across, deep, 0.004), at(...middle, 0.002), TERRACOTTA, 0.0012 * BIG);
+  a.box(sized(across - 0.007, deep - 0.007, 0.0012), at(...middle, 0.0044), ROOF, 0.0004 * BIG);
+  for (const side of [-1, 1]) for (let i = 0; i < SKYLIGHTS; i += 1) a.box(sized(0.005, 0.0034, 0.0012), at(middle[0] + ((i + 0.5) / SKYLIGHTS - 0.5) * (across - 0.016), middle[1] + side * (deep / 2 - 0.0095), 0.0054), POND, 0.0003 * BIG);
+  print(a, "OFFICE", 0.011, middle, 0.0052, STREET);
 
-  for (const { x, z, rotY, w, d, sign, color } of buildings.filter(hasShop).filter((shop) => isInside(walkable, [shop.x, shop.z]))) {
+  for (const building of buildings.filter(({ x, z }) => isInside(drawn, [x, z]))) {
+    const { x, z, rotY, w, d, sign, color } = building;
     const isSideways = Math.abs(Math.sin(rotY)) > 0.5;
     const middle: Spot = ontoChart(chart, [x - Math.sin(rotY) * (d / 2), z - Math.cos(rotY) * (d / 2)]);
+    if (Math.abs(middle[0]) > halfWidth - EDGE || Math.abs(middle[1]) > halfHeight - EDGE) continue;
     const [wide, high] = (isSideways ? [d, w] : [w, d]).map((size) => (size - TILE_GAP) * chart.scale) as [number, number];
+    if (!hasShop(building)) {
+      a.box(sized(wide, high, 0.0016), at(...middle, 0.0008), HOUSE, 0.0005 * BIG);
+      continue;
+    }
     a.box(sized(wide, high, 0.003), at(...middle, 0.0015), color, 0.0008 * BIG);
     const text = plain(SIGNS[sign]!);
-    print(a, text, Math.min(LARGEST_PRINT, (wide * 1.12) / (text.length + 0.4)), middle, 0.0031, STREET);
+    print(a, text, Math.min(LARGEST_PRINT, (wide * 1.12) / (text.length + 0.4)), middle, 0.0031, isPale(color) ? INK : STREET);
   }
 
   for (const { name, on: [x, z] } of landmarks.filter(({ isAway }) => isAway)) {
