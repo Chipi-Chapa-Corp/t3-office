@@ -1,18 +1,23 @@
 import * as THREE from "three";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import type { Kit } from "../world/kitMesh.ts";
+import { CELL } from "./surface.ts";
 import type { Leaning, ThingSpec } from "./thing.ts";
 
-const CELL = 0.025;
 const HALF = 60;
 const SIDE = HALF * 2;
 
 const TILT = new THREE.Euler(0, 0, 0, "YXZ");
-const outlines = new WeakMap<Leaning, readonly THREE.Vector3[]>();
+const outlines = new WeakMap<Leaning, Outline>();
 
-function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, motion } }: Leaning): readonly THREE.Vector3[] {
+export interface Outline {
+  readonly columns: readonly number[];
+  readonly rows: readonly number[];
+  readonly outs: readonly number[];
+}
+
+function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, motion } }: Leaning): Outline {
   const tilt = new THREE.Matrix4().makeRotationFromEuler(TILT.set(0, -toward, roll)).setPosition(0, lift, 0);
-  const untilt = tilt.clone().invert();
   const outermost = new Float32Array(SIDE * SIDE).fill(-Infinity);
   const { index, attributes: { position } } = kit.geometry;
   const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -36,12 +41,11 @@ function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, mo
       }
     }
   }
-  return Array.from(outermost).flatMap((out, cell) =>
-    out === -Infinity ? [] : [new THREE.Vector3((Math.floor(cell / SIDE) - HALF) * CELL, (cell % SIDE) * CELL, out).applyMatrix4(untilt)],
-  );
+  const cells = Array.from(outermost.keys()).filter((cell) => outermost[cell]! > -Infinity);
+  return { columns: cells.map((cell) => Math.floor(cell / SIDE) - HALF), rows: cells.map((cell) => cell % SIDE), outs: cells.map((cell) => outermost[cell]!) };
 }
 
-export function outlineOf(kit: Kit, spec: ThingSpec, way: Leaning): readonly THREE.Vector3[] {
+export function outlineOf(kit: Kit, spec: ThingSpec, way: Leaning): Outline {
   const known = outlines.get(way);
   if (known) return known;
   const outline = trace(kit, spec, way);

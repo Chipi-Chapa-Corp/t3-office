@@ -2,8 +2,9 @@ import { type Collider, distanceToCollider, type ThingSpot, WORLD_SCALE } from "
 import * as THREE from "three";
 import { colliderAt } from "./flight.ts";
 import { type PlacingWorld, standAt, type Wish } from "./placing.ts";
-import { collideThing, matrixOf, overlap, reachAlong, restOn, type Stance } from "./spots.ts";
-import type { Relief, Surface } from "./surface.ts";
+import type { Outline } from "./outline.ts";
+import { collideThing, overlap, reachAlong, restOn, type Stance } from "./spots.ts";
+import { CELL, MIDDLE, type Relief, type Surface } from "./surface.ts";
 import type { Leaning, ThingSpec } from "./thing.ts";
 
 const REACH = 1.5;
@@ -21,14 +22,12 @@ const ALONG = [0, 0.4, -0.4, 0.8, -0.8] as const;
 
 export interface LeaningWorld extends PlacingWorld {
   readonly supports: readonly Collider[];
-  readonly obstacles: readonly Collider[];
+  obstaclesNear(x: number, z: number): readonly Collider[];
   surfaceIn(around: THREE.Box3): Surface;
-  outlineOf(spec: ThingSpec, way: Leaning): readonly THREE.Vector3[];
+  outlineOf(spec: ThingSpec, way: Leaning): Outline | null;
 }
 
-const from = new THREE.Vector3();
 const toward = new THREE.Vector3();
-const place = new THREE.Matrix4();
 
 function supportsNear({ x, z }: Pick<Wish, "x" | "z">, { supports, groundAt }: Pick<LeaningWorld, "supports" | "groundAt">): Collider[] {
   const gapTo = (support: Collider) => distanceToCollider(support, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE;
@@ -36,33 +35,37 @@ function supportsNear({ x, z }: Pick<Wish, "x" | "z">, { supports, groundAt }: P
   return supports.filter((support) => support.top > high && gapTo(support) < REACH).sort((a, b) => gapTo(a) - gapTo(b)).slice(0, MOST_SUPPORTS);
 }
 
-function leanAt(spec: ThingSpec, { rest }: Leaning, outline: readonly THREE.Vector3[], start: Wish, relief: Relief, world: LeaningWorld): ThingSpot | null {
+function leanAt(spec: ThingSpec, { rest }: Leaning, { columns, rows, outs }: Outline, start: Wish, column: number, ground: number, relief: Relief, world: LeaningWorld): ThingSpot | null {
+  const [sin, cos] = [Math.sin(start.yaw), Math.cos(start.yaw)];
+  const [aheadAcross, aheadOut] = [sin * toward.z - cos * toward.x, sin * toward.x + cos * toward.z];
   let stance = standAt(spec, start.x, start.z, start.yaw, world);
   for (let i = 0; stance && i < ATTEMPTS; i += 1) {
-    matrixOf(restOn(rest, stance), place);
+    const { x, y, z, pitch }: Stance = stance;
+    const [away, drop, raised] = [x * toward.x + z * toward.z, Math.sin(pitch), (y - ground) / CELL];
     let gap = Infinity;
     let touchesAt = 0;
-    for (const point of outline) {
-      from.copy(point).applyMatrix4(place).addScaledVector(toward, -OUT);
-      const height = from.y - stance.y;
-      if (height < OVER_KERBS) continue;
-      const room = relief.distanceFrom(from, gap + OUT) - OUT;
-      if (room < gap) [gap, touchesAt] = [room, height];
+    let behind = Infinity;
+    for (let point = 0; point < outs.length; point += 1) {
+      const height = rows[point]! - drop * (aheadAcross * columns[point]! + (aheadOut * outs[point]!) / CELL);
+      if (height * CELL < OVER_KERBS) continue;
+      const [cell, row] = [column + columns[point]!, Math.round(height + raised)];
+      const room = relief.ahead(cell, row) - away - outs[point]!;
+      behind = Math.min(behind, away + outs[point]! - relief.behind(cell, row));
+      if (room < gap) [gap, touchesAt] = [room, height * CELL];
     }
-    if (touchesAt < STEADY) return null;
-    const { y, pitch }: Stance = stance;
-    stance = standAt(spec, stance.x + toward.x * gap, stance.z + toward.z * gap, start.yaw, world);
+    if (touchesAt < STEADY || behind + gap < OUT) return null;
+    stance = standAt(spec, x + toward.x * gap, z + toward.z * gap, start.yaw, world);
     if (!stance || Math.hypot(stance.x - start.x, stance.z - start.z) > REACH) return null;
-    if (Math.abs(gap) < TOUCHING || (gap > 0 && stance.y === y && stance.pitch === pitch)) return restOn(rest, stance);
+    if (Math.abs(gap) < TOUCHING || (stance.y === y && stance.pitch === pitch)) return restOn(rest, stance);
   }
   return null;
 }
 
-function isClear(spec: ThingSpec, spot: ThingSpot, support: Collider, { obstacles, groundAt }: LeaningWorld): boolean {
+function isClear(spec: ThingSpec, spot: ThingSpot, support: Collider, { obstaclesNear, groundAt }: LeaningWorld): boolean {
   const [x, y, z] = spot.at;
   const own = collideThing(spec.model, { ...spot, at: [x - toward.x * FREE, y, z - toward.z * FREE] });
   const floor = Math.max(0, groundAt(x, z)) + EVEN;
-  return !obstacles.some((other) => other !== support && other.top > floor && own.some((part) => overlap(part, other)));
+  return !obstaclesNear(x, z).some((other) => other !== support && other.top > floor && own.some((part) => overlap(part, other)));
 }
 
 export function findLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): ThingSpot | null {
@@ -77,7 +80,6 @@ export function findLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Thin
     colliderAt([support], wish.x, ground, wish.z, REACH, toward);
     toward.negate();
     const facing = Math.atan2(toward.x, toward.z);
-    const relief = surface.facing(toward);
     const turnFrom = (way: Leaning) => Math.cos(facing - way.toward - wish.yaw);
     const way = leaning.reduce((best, other) => (turnFrom(other) > turnFrom(best) ? other : best));
     const yaw = facing - way.toward;
@@ -87,10 +89,14 @@ export function findLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Thin
     const middle = (support.x * WORLD_SCALE - wish.x) * alongX + (support.y * WORLD_SCALE - wish.z) * alongZ;
     const half = (reachAlong(support, alongX, alongZ) - support.round) * WORLD_SCALE;
     const outline = world.outlineOf(spec, way);
+    if (!outline) return null;
     const near = distanceToCollider(support, wish.x / WORLD_SCALE, wish.z / WORLD_SCALE) * WORLD_SCALE - OUT;
-    const slides = new Set(ALONG.map((shift) => THREE.MathUtils.clamp(hold + shift, middle - half, middle + half) - hold));
-    for (const slide of slides) {
-      const spot = leanAt(spec, way, outline, { x: wish.x + alongX * slide + toward.x * near, z: wish.z + alongZ * slide + toward.z * near, yaw }, relief, world);
+    const front = wish.x * toward.x + wish.z * toward.z + near - OUT;
+    const relief = surface.facing({ toward, from: new THREE.Vector3(wish.x, ground, wish.z), front });
+    const slides = new Set(ALONG.map((shift) => Math.round((THREE.MathUtils.clamp(hold + shift, middle - half, middle + half) - hold) / CELL)));
+    for (const cells of slides) {
+      const slide = cells * CELL;
+      const spot = leanAt(spec, way, outline, { x: wish.x + alongX * slide + toward.x * near, z: wish.z + alongZ * slide + toward.z * near, yaw }, MIDDLE + cells, ground, relief, world);
       if (spot && isClear(spec, spot, support, world)) return spot;
     }
   }

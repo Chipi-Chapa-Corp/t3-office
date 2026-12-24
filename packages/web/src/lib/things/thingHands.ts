@@ -221,6 +221,7 @@ export class ThingHands {
     const isRidden = spec.use.type === "ride" && isUsed;
     this.#ask({ type: "take_thing", id, x: x / WORLD_SCALE, y: z / WORLD_SCALE, isUsed: isRidden }, world);
     spec.sound(this.#sounds(), "take", 1);
+    this.#stage.prepareToLean(spec);
     if (spec.carry.type === "held") {
       if (!self.sittingOnId) self.angle = Math.atan2(x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y);
       return true;
