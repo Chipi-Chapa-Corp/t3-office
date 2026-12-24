@@ -114,6 +114,8 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveInstantCamera(),
   ...carveKite(),
   ...carveNet(),
+  ...carvePage(),
+  ...carvePaperCup(),
   ...carvePaperPlane(),
   ...carvePartyBalloon(),
   ...carvePhoto(),
