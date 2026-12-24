@@ -1,6 +1,6 @@
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { along, any, BRASS, CREAM, disc, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, SPINES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { along, any, BRASS, CREAM, disc, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, STEEL, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 
 export type Recipes = Readonly<Record<string, () => Carver>>;
 
@@ -168,31 +168,6 @@ function geranium(a: Carver): void {
   for (let i = 0; i < 6; i += 1) a.ball(0.034, [Math.cos(i * 1.9) * 0.09, Math.sin(i * 1.9) * 0.09, 0.33 + (i % 2) * 0.05], i % 3 ? 0xd9434a : 0xec6d6a, 1, { sway: 0.15 });
 }
 
-function monstera(a: Carver): void {
-  turned(a, [[0.13, 0], [0.17, 0.3], [0.18, 0.3], [0, 0.28]], [0, 0, 0], WHITE, 14, PAINTED);
-  for (let i = 0; i < 11; i += 1) {
-    const [turn, up, reach] = [i * 2.4, 0.62 + (i % 5) * 0.19, 0.2 + (i % 3) * 0.09];
-    const tip: Vec = [Math.cos(turn) * reach, Math.sin(turn) * reach, up];
-    a.tube([[0, 0, 0.28], [tip[0] * 0.4, tip[1] * 0.4, up * 0.8], tip], 0.009, 0x55703f, 4, { sway: 0.08 });
-    a.leaf(0.34, 0.27, tip, [0.35, 0, turn - UP], 0x7cab58, 0x2f6238, 0.2);
-  }
-}
-
-function bookcase(a: Carver): void {
-  a.box([0.9, 0.02, 1.9], [0, -0.01, 0.95], WALNUT);
-  for (const x of SIDES) a.box([0.03, 0.28, 1.9], [x * 0.44, -0.14, 0.95], OAK);
-  for (let row = 0; row < 6; row += 1) {
-    const z = 0.06 + row * 0.362;
-    a.box([0.86, 0.28, 0.025], [0, -0.14, z], OAK);
-    if (row === 5) break;
-    for (let x = -0.42; x < 0.36; ) {
-      const [t, h] = [0.028 + a.random() * 0.035, 0.2 + a.random() * 0.1];
-      if (a.random() < 0.86) a.box([t - 0.003, 0.2, h], [x + t / 2, -0.13, z + 0.013 + h / 2], any(a, SPINES));
-      x += t;
-    }
-  }
-}
-
 function doormat(a: Carver): void {
   a.box([0.72, 0.44, 0.02], [0, 0, 0.01], 0x8a6a44, 0.006);
   a.box([0.62, 0.34, 0.004], [0, 0, 0.021], 0x5c452c);
@@ -250,8 +225,6 @@ export const HOME_PROPS: Recipes = {
   home_floor_lamp: made(17, floorLamp),
   home_ceiling_lamp: made(18, ceilingLamp, 0),
   home_geranium: made(19, geranium),
-  home_monstera: made(20, monstera),
-  home_bookcase: made(21, bookcase),
   home_doormat: made(22, doormat, 0),
   home_door: made(23, flatDoor, 0),
   home_mug: made(24, mug, 0.1),
@@ -259,4 +232,3 @@ export const HOME_PROPS: Recipes = {
   home_shoes: made(26, shoes, 0.2),
 };
 
-export { TAU };
