@@ -63,7 +63,8 @@ describe("full hands beside a wall", () => {
       const actor = new Actor(LOOKS.tee!);
       const doll = new Doll(LOOKS.tee!, actor.skeleton);
       actor.walls = WALLS[place];
-      const id = actor.hold(kind, isUsed, isUsed ? 1 : 0);
+      const id = `${kind}:one`;
+      actor.hold(id, isUsed, isUsed ? 1 : 0);
       for (const _ of actor.play({ pace: 0 }, SETTLED));
       const { matrix, motion } = actor.bearers.carriageOf("me", id)!;
       const { "right arm": right, "left arm": left } = doll.trianglesIn(new THREE.Matrix4());
