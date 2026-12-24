@@ -1,6 +1,7 @@
 import { HOUSE_DEPTH } from "./houseRow.ts";
 import { FRONT, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
+import { layRental, plotRental } from "./rentalPlot.ts";
 import { around, type TownPlan } from "./townPlan.ts";
 
 const CORNER = HOUSE_DEPTH + 0.1;
@@ -13,8 +14,10 @@ export function layGardenQuarter(town: TownPlan): void {
   const front = so + FRONT;
   const x0 = wi + 30;
   const x1 = x0 + GREEN_WIDTH;
+  const { yard, lane } = plotRental(town.lines);
+  const asphalt = [yard, lane];
   const green: Quad = { x0: x0 + PAVEMENT, x1: x1 - PAVEMENT, z0: so + WALK_WIDTH + 0.4, z1: gardenSouth - PAVEMENT };
-  for (const quad of around({ x0: wi + WALK_WIDTH, x1: cityEnd, z0: so + WALK_WIDTH, z1: Math.min(gardenSouth + 30, roadEnd) }, green)) town.block(quad);
+  for (const quad of around({ x0: wi + WALK_WIDTH, x1: cityEnd, z0: so + WALK_WIDTH, z1: Math.min(gardenSouth + 30, roadEnd) }, green)) town.block(quad, asphalt);
   town.block({ x0: westStreetWest - 40, x1: wo - WALK_WIDTH, z0: so + WALK_WIDTH, z1: Math.min(gardenSouth + 30, roadEnd) });
 
   town.row([x0, front], [wi + FRONT, front], ["painted", "terrace", "boulevard", "canal:BAKERY"]);
@@ -35,7 +38,8 @@ export function layGardenQuarter(town: TownPlan): void {
   town.row([x0 - CORNER, mewsSouth], [wi + FRONT + CORNER, mewsSouth], ["timber", "terrace", "gap"]);
   town.fence([wi + FRONT + CORNER, mewsNorth], [x0 - CORNER, mewsNorth]);
 
-  town.courtyard({ x0: x1 + CORNER + 1.2, x1: cityEnd, z0: front + CORNER + 1.2, z1: gardenSouth }, 4);
+  town.courtyard({ x0: x1 + CORNER + 1.2, x1: cityEnd, z0: front + CORNER + 1.2, z1: gardenSouth }, 4, asphalt);
+  layRental(town);
   town.courtyard({ x0: westStreetWest, x1: wo - FRONT - CORNER - 1.2, z0: front + CORNER + 1.2, z1: so + 21 }, 7);
 
   const mews = (mewsNorth + mewsSouth) / 2;
