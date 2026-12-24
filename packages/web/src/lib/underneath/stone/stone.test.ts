@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { copyOf } from "../copyOf.ts";
 import { KNOCK_BEATS } from "../motif.ts";
-import { answerTo, PATIENCE } from "./knocks.ts";
-import { copyOf, spellName } from "./inscription.ts";
+import { answerTo, PATIENCE, READ_BACK } from "./knocks.ts";
+import { spellName } from "./inscription.ts";
 
 const knockAt = (pace: number, late = [0, 0, 0]) => KNOCK_BEATS.map((beat, i) => 100 + beat * pace + late[i]!);
 
@@ -17,6 +18,13 @@ describe("knocking on the stone", () => {
 
   it("does not open to three even knocks, but repeats itself", () => {
     expect(answerTo([100, 100.4, 100.8], 1)).toBe("repeats");
+  });
+
+  it("tells its rhythm from the same one read back", () => {
+    const back = [100, 100.65, 101];
+    expect(answerTo(back, 1)).toBe("repeats");
+    expect(answerTo(back, 1, READ_BACK)).toBe("opens");
+    expect(answerTo(knockAt(0.625), 1, READ_BACK)).toBe("repeats");
   });
 
   it("lets in whoever has no ear for rhythm in the end", () => {

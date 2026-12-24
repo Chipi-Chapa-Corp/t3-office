@@ -260,6 +260,12 @@ const CARVED = {
     pillar(a);
     return a;
   },
+  read_it_back: () => {
+    const a = new Carver(9230, 0.1);
+    a.box([1.1, 0.02, 0.16], [0, 0, 0], BRASS, 0.006);
+    a.write("READ IT BACK", 0.075, [0, -0.013, 0], INK, [0, 0, 0], 0.006);
+    return a;
+  },
 } satisfies Recipes;
 
 export const MODELS: Recipes = stating(CARVED, airy(...(Object.keys(CARVED) as (keyof typeof CARVED)[])));

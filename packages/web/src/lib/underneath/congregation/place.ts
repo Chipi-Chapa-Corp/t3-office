@@ -1,6 +1,7 @@
 import type { Air, Arrival, Elsewhere } from "../../elsewhere/elsewhere.ts";
 import type { Piece, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { copyOf } from "../copyOf.ts";
 import { GIANT } from "../giants.ts";
 import { Ledger } from "../ledger.ts";
 import { QUESTION, TEMPO } from "../motif.ts";
@@ -12,7 +13,7 @@ import { turnTowards, walkerAt, WALKERS_A_SIDE } from "./procession.ts";
 import { VOICES } from "./score.ts";
 import { pipe } from "./sounds.ts";
 
-const putOn = (id: string): string => `robe:${id}`;
+const putOn = (id: string): string => `robe:${copyOf(id)}`;
 const TAKE_THE_SLIP = "slip";
 const NEXT = "shift";
 const TOWARDS_THE_ORGAN = Math.PI;
