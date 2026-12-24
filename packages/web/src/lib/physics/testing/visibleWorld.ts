@@ -15,12 +15,12 @@ import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../offic
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
 import { raiseBuildings } from "../../world/architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
-import { POND } from "../../world/gardenPlan.ts";
 import type { Kit } from "../../world/kit.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
-import type { Disc, Placement } from "../../world/plan.ts";
-import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SHRUBS, SOFT_PROPS } from "../../world/solids.ts";
+import { POND } from "../../world/parkLayout.ts";
+import { type Disc, type Placement, SHRUBS } from "../../world/plan.ts";
+import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";

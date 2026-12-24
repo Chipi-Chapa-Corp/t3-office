@@ -12,8 +12,8 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import { inQuad, type Placement, toLocalSpot } from "./plan.ts";
-import { collideFurnishing, isSteppedOver, SHRUBS, SOFT_PROPS, STEP_OVER } from "./solids.ts";
+import { inQuad, type Placement, SHRUBS, toLocalSpot } from "./plan.ts";
+import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
 import { carveKit } from "./workshop.ts";
 
