@@ -42,6 +42,7 @@ export function leverMatrix(cellar: Cellar, lever: Lever, { isOn, at }: LeverSta
 
 export interface CellarDeed {
   readonly hint: ThingHint;
+  readonly away: number;
   press(): void;
 }
 
@@ -71,7 +72,7 @@ export class CellarHandles {
     const nearest = HANDLES.filter((handle) => away(handle) < ARM).toSorted((a, b) => away(a) - away(b))[0];
     if (!nearest) return null;
     const { x: hintX, y, z: hintZ } = this.spotOf(nearest);
-    return { hint: { at: [hintX, y + ABOVE_THE_HAND, hintZ], keys: [["E", WORDS[nearest][state[nearest].isOn ? 1 : 0]]] }, press: () => pull(nearest) };
+    return { away: away(nearest), hint: { at: [hintX, y + ABOVE_THE_HAND, hintZ], keys: [["E", WORDS[nearest][state[nearest].isOn ? 1 : 0]]] }, press: () => pull(nearest) };
   }
 
   reach(avatarId: string, body: BearerBody, state: CellarState, now: number): void {

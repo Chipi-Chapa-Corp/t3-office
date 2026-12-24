@@ -152,6 +152,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   neon_tube_off: "out of reach",
   office_sign: "built in",
   palm_pot: "owes take",
+  paper_blind: "built in",
   parasol: "owes use",
   party_can_0: "out of reach",
   party_can_1: "out of reach",

@@ -7,9 +7,9 @@ const STEP = { seconds: 0.2, lift: 0.045, liftPerMetre: 0.14 } as const;
 const [wanted, reached] = [new THREE.Vector3(), new THREE.Vector3()];
 const correction = new THREE.Quaternion();
 
-export function placeAnkle(leg: Leg, ankleFromHip: THREE.Vector3): THREE.Vector3 {
+export function placeAnkle(leg: Leg, ankleFromHip: THREE.Vector3, deepestKnee?: number): THREE.Vector3 {
   const { hip, knee, ankle } = leg;
-  bendLeg(leg, ankleFromHip);
+  bendLeg(leg, ankleFromHip, deepestKnee);
   wanted.copy(ankleFromHip).normalize();
   reached.copy(ankle.position).applyQuaternion(knee.quaternion).add(knee.position).applyQuaternion(hip.quaternion).normalize();
   hip.quaternion.premultiply(correction.setFromUnitVectors(reached, wanted));
