@@ -1,7 +1,7 @@
 import type { KitBatch } from "../world/kitBatch.ts";
 import { type Disc, inQuad, type Placement, type Quad } from "../world/plan.ts";
 
-const FLIES = 60;
+const FLIES = 240;
 const COME_OUT = 0.45;
 const ALL_OUT = 0.85;
 const SEEN_FROM = 30;

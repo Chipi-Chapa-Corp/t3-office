@@ -98,7 +98,7 @@ function digPond(gardener: Gardener, { x, z, r }: Disc, shore: Disc, surfaces: G
   gardener.put("lily", x - 1.2, z - 0.6, 0.4, 1.2, { y: GROUND_Y + 0.045 });
   gardener.put("lily", x + 1.3, z - 0.7, 2.4, 1, { y: GROUND_Y + 0.045 });
   gardener.put("rubber_duck", x + 0.5, z + 0.5, 0.7, 0.95, { y: GROUND_Y - 0.06 });
-  gardener.glows.push({ x, z, radius: 5, color: 0x7fd8ff, strength: 0.4 });
+  for (const a of [-2.3, -0.85]) gardener.stand("lantern", x + Math.cos(a) * POND.halfLength * 1.5, z + Math.sin(a) * POND.halfWidth * 1.5, a);
   gardener.keep(x, z, r);
   for (const { asset, at, out, scale } of plantBed(Math.PI * 2 * r, POND_BED, 0, 3.4)) {
     const angle = at / r;
@@ -173,7 +173,7 @@ function seatPeople(gardener: Gardener, park: ParkLayout): void {
   for (const [i, [x, z]] of ([[lawn.x1 - 0.8, lawn.z0 + 1.2], [glade.x - 4.2, glade.z - 0.6], [orchard[0] - 2.2, orchard[1] + 7], [orchard[0] + 2, orchard[1] - 5]] as const).entries()) {
     if (gardener.isFree(x, z, 0.3)) gardener.stand("bird_house", x, z, 0.5 - i * 0.7, { tint: BIRD_HOUSES[i]! });
   }
-  for (const walk of walks) if (!walk.isMown) gardener.light(walk);
+  for (const walk of walks) gardener.light(walk);
 }
 
 function keepOrchard(gardener: Gardener, { orchard: [x, z] }: ParkLayout): void {

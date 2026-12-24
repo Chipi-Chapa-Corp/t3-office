@@ -11,8 +11,8 @@ import { THEME } from "./theme.ts";
 
 export const PAVED_Y = GROUND_Y + 0.036;
 export const ON_PAVING = { y: PAVED_Y } as const;
-export const LAMP_GLOW = 0xffab52;
-const CANDLE_GLOW = 0xff9a3c;
+export const LAMP_GLOW = 0xff9440;
+const CANDLE_GLOW = 0xff8630;
 const PATH_Y = GROUND_Y + 0.028;
 const MOWN = 0xb4de7c;
 const EDGING = { y: GROUND_Y + 0.022, width: 0.13 } as const;
@@ -142,8 +142,8 @@ export class Gardener {
   stand(asset: keyof typeof ROOM_AROUND, x: number, z: number, rotY = 0, extra: Partial<Placement> = {}): void {
     this.put(asset, x, z, rotY, asset === "lamp" ? 0.8 : 1, extra);
     this.keep(x, z, ROOM_AROUND[asset]);
-    if (asset === "lamp") this.glows.push({ x, z, radius: 4.2, color: LAMP_GLOW, strength: 1.25 });
-    if (asset === "lantern") this.glows.push({ x, z, radius: 1.9, color: CANDLE_GLOW, strength: 1.1 });
+    if (asset === "lamp") this.glows.push({ x, z, radius: 5.6, color: LAMP_GLOW, strength: 1 });
+    if (asset === "lantern") this.glows.push({ x, z, radius: 2.6, color: CANDLE_GLOW, strength: 0.9 });
   }
 
   tree({ asset, r, height, scale }: Species, x: number, z: number): boolean {
@@ -210,10 +210,12 @@ export class Gardener {
     }
   }
 
-  light({ points, width }: Walk): void {
-    for (const { x, z, nx, nz } of pace(points, LAMP_STEP, 7)) {
-      const [lx, lz] = [x + nx * (width / 2 + 0.45), z + nz * (width / 2 + 0.45)];
-      if (this.isFree(lx, lz, 0.2)) this.stand("lamp", lx, lz, Math.atan2(nx, nz));
+  light({ points, width, isMown }: Walk): void {
+    for (const [asset, side, from] of [[isMown ? "lantern" : "lamp", 1, LAMP_STEP * 0.6], ["lantern", -1, LAMP_STEP * 0.1]] as const) {
+      const out = side * (width / 2 + 0.45);
+      for (const { x, z, nx, nz } of pace(points, LAMP_STEP, from)) {
+        if (this.isFree(x + nx * out, z + nz * out, 0.2)) this.stand(asset, x + nx * out, z + nz * out, Math.atan2(nx, nz));
+      }
     }
   }
 

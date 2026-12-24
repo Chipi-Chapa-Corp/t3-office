@@ -293,7 +293,7 @@ function lightPole(): Carver {
 
 function firefly(): Carver {
   const a = new Carver(92, 0);
-  a.box([0.034, 0.034, 0.034], [0, 0, 0], 0xe4ff8a, 0, { glow: true });
+  a.ball(0.045, [0, 0, 0], 0xe4ff8a, 1, { glow: true });
   return a;
 }
 

@@ -93,6 +93,8 @@ export class WorldStage {
     this.#atmosphere = atmosphere;
     this.#sky = new Sky();
     this.#pass = new PaintPass(camera, this.#light, this.#sky);
+    surfaceUniforms.tGlow.value = this.#light.texture;
+    surfaceUniforms.uGlowArea.value = this.#light.area;
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
       target.resolveDepthBuffer = true;
@@ -267,9 +269,8 @@ export class WorldStage {
 
   #paintLight(): void {
     const { place, garden } = this.#exterior!;
-    this.#light.paint(place.plan.walkable, [
+    this.#light.paint(place.plan.walkable, garden.glows, [
       ...place.plan.glows,
-      ...garden.glows,
       ...this.#interior!.glows,
     ]);
   }

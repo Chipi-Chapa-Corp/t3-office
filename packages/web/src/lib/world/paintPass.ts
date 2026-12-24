@@ -108,9 +108,12 @@ void main() {
 
   vec2 glowUv = (wp.xz - uGlowArea.xy) * uGlowArea.zw;
   vec3 glow = texture2D(tGlow, glowUv).rgb;
+  float amber = max(0.0, 1.0 - glow.b / max(glow.r, 0.001));
   glow *= exp(-max(0.0, wp.y - 0.4) * 0.42) * (0.75 + 0.25 * wn.y);
   float bright = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col += (col * 5.2 + glow * bright * 0.8 + 0.012) * glow * uNight * (1.0 - ao * 0.5);
+  float moonlit = uNight * exp(-bright * 9.0 - max(glow.r, glow.b) * 5.0);
+  col = mix(col, vec3(0.8, 1.35, 1.9) * bright + col * 0.6, moonlit * 0.75);
+  col += (mix(col, vec3(bright), amber * 0.7) * 5.2 + glow * bright * 0.8 + 0.012) * glow * uNight * (1.0 - ao * 0.5);
 
   float edge = smoothstep(0.3, 0.85, jump) * (1.0 - smoothstep(48.0, 105.0, dist));
   col = mix(col, col * uInk * 1.9, edge * 0.5);

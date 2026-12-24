@@ -70,7 +70,12 @@ if ${isFabric("hair")} {
 diffuseColor.rgb = figureTone;
 `;
 
-const MOONLIT_SKIN = `
+const MOONLIGHT = `
+{
+  float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);
+  float reached = dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11));
+  totalEmissiveRadiance += vec3(0.1, 0.17, 0.26) * rim * uNight * exp(-reached * 12.0);
+}
 if ${isFabric("skin")} {
   const vec3 LUMA = vec3(0.3, 0.59, 0.11);
   float paleness = dot(figureTone, LUMA);
@@ -101,7 +106,7 @@ vAccent = pow(texelFetch(uBones, ivec2(${BONES.length * 3} + int(vCode / ${ACCEN
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <roughnessmap_fragment>", `float roughnessFactor = ${isFabric("gloss")} ? 0.24 : ${isFabric("hair")} ? 0.56 : roughness;`)
-      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${MOONLIT_SKIN}`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${MOONLIGHT}`)
       .replace("#include <emissivemap_fragment>", `if ${isFabric("glow")} totalEmissiveRadiance += figureTone * 0.65;`);
   };
   const shadow = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
