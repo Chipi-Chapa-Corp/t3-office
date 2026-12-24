@@ -455,6 +455,17 @@ export class OfficeState {
     return avatar;
   }
 
+  emptyHands(id: string): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId) return null;
+    avatar.heldDrink = null;
+    avatar.drinking = false;
+    avatar.heldSprayColor = null;
+    avatar.holdingMop = false;
+    avatar.vehicle = null;
+    return avatar;
+  }
+
   crashVehicle(id: string, durationMs = 2200, now = Date.now()): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;

@@ -38,7 +38,7 @@ export interface Gait {
   release(): void;
 }
 
-interface Leg extends LegJoints {
+export interface Leg extends LegJoints {
   readonly thigh: number;
   readonly shin: number;
   readonly shinLean: number;
@@ -210,7 +210,7 @@ function measureSole(footprint: readonly GroundPoint[]): SolePoint[] {
   return outline.map(({ z, y }, index) => ({ z, y, rolled: rolled[index]! - rolled[lowest]! + outline[lowest]!.z }));
 }
 
-function measureLeg(joints: LegJoints): Leg {
+export function measureLeg(joints: LegJoints): Leg {
   const { knee, ankle } = joints;
   const sole = measureSole(joints.footprint);
   return {
@@ -221,6 +221,17 @@ function measureLeg(joints: LegJoints): Leg {
     soleHeight: -Math.min(...sole.map(({ y }) => y)),
     sole,
   };
+}
+
+export function bendLeg({ hip, knee, thigh, shin, shinLean }: Leg, target: THREE.Vector3): void {
+  const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(DEEPEST_KNEE));
+  const roll = Math.atan2(target.x, Math.max(-target.y, LOWEST_ROLL * (thigh + shin)));
+  const down = target.x * Math.sin(roll) - target.y * Math.cos(roll);
+  const distance = Math.min((thigh + shin) * LONGEST_REACH, Math.max(folded, Math.hypot(down, target.z)));
+  const kneeAngle = Math.acos((thigh * thigh + shin * shin - distance * distance) / (2 * thigh * shin));
+  const pitch = -Math.atan2(target.z, down) - Math.asin(Math.min(1, (shin * Math.sin(kneeAngle)) / distance));
+  hip.rotation.set(pitch, 0, roll, "ZXY");
+  knee.rotation.set(Math.PI - kneeAngle + shinLean, 0, 0);
 }
 
 function planStyle(pace: number): Style {
@@ -459,16 +470,8 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
   };
 
   const reachAnkle = (foot: Foot) => {
-    const { hip, knee, ankle, thigh, shin, shinLean } = foot.leg;
-    const target = bodyPivot.worldToLocal(ankleSpot(foot)).sub(hip.position);
-    const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(DEEPEST_KNEE));
-    const roll = Math.atan2(target.x, Math.max(-target.y, LOWEST_ROLL * (thigh + shin)));
-    const down = target.x * Math.sin(roll) - target.y * Math.cos(roll);
-    const distance = Math.min((thigh + shin) * LONGEST_REACH, Math.max(folded, Math.hypot(down, target.z)));
-    const kneeAngle = Math.acos((thigh * thigh + shin * shin - distance * distance) / (2 * thigh * shin));
-    const pitch = -Math.atan2(target.z, down) - Math.asin(Math.min(1, (shin * Math.sin(kneeAngle)) / distance));
-    hip.rotation.set(pitch, 0, roll, "ZXY");
-    knee.rotation.set(Math.PI - kneeAngle + shinLean, 0, 0);
+    const { hip, knee, ankle } = foot.leg;
+    bendLeg(foot.leg, bodyPivot.worldToLocal(ankleSpot(foot)).sub(hip.position));
     footTurn.setFromAxisAngle(UP, foot.yaw).multiply(turn.setFromAxisAngle(RIGHT, foot.tilt));
     bodyPivot.getWorldQuaternion(shinTurn).multiply(hip.quaternion).multiply(knee.quaternion);
     ankle.quaternion.copy(shinTurn.invert().multiply(footTurn));

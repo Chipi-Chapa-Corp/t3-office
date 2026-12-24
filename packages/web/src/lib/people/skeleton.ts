@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type Look, decodeLook } from "@t3-office/protocol";
 import type { GaitBody } from "../gait3d.ts";
+import { type CyclistBody, measureCyclist } from "../things/cyclist3d.ts";
 import { type Body, STATURES, WRIST_DROP, shapeBody } from "./anatomy.ts";
 import { BONES, type Bone } from "./form.ts";
 import { FOOTPRINT } from "./shoes.ts";
@@ -96,6 +97,10 @@ export function gaitBodyOf(root: THREE.Object3D, skeleton: Skeleton): GaitBody {
       { hip: skeleton.rightLeg, knee: skeleton.rightKnee, ankle: skeleton.rightAnkle, footprint: FOOTPRINT },
     ],
   };
+}
+
+export function cyclistBodyOf(gait: GaitBody, { leftArm, leftElbow, leftHand, rightArm, rightElbow, rightHand }: Skeleton): CyclistBody {
+  return measureCyclist(gait, [{ shoulder: leftArm, elbow: leftElbow, hand: leftHand }, { shoulder: rightArm, elbow: rightElbow, hand: rightHand }]);
 }
 
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
