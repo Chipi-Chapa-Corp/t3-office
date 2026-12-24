@@ -6233,7 +6233,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
-      if (things.stage.carry((avatarId) => things.bearers.carriageOf(avatarId))) shadowCasterMoved = true;
+      if (things.stage.carry()) shadowCasterMoved = true;
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
         const handsWorld = getHandsWorld();

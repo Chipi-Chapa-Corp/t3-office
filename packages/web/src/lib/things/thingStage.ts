@@ -37,6 +37,7 @@ function lay(asset: string, id: string, spec: ThingSpec): Placement {
 export class ThingStage {
   readonly root = new THREE.Group();
   readonly #store: ThingStore;
+  readonly #carriageOf: (avatarId: string) => Carriage | null;
   #homes: readonly ThingHome[] = [];
   #areas: ThingAreas | null = null;
   #homeBatch: { readonly batch: KitBatch; readonly first: number } | null = null;
@@ -46,8 +47,9 @@ export class ThingStage {
   #colliders: readonly Collider[] = [];
   #drawn: { readonly version: number; readonly kit: Kit | null } | null = null;
 
-  constructor(store: ThingStore) {
+  constructor(store: ThingStore, carriageOf: (avatarId: string) => Carriage | null) {
     this.#store = store;
+    this.#carriageOf = carriageOf;
     this.root.userData.staticWorld = true;
   }
 
@@ -104,12 +106,13 @@ export class ThingStage {
     this.#held = held;
     if (kit) this.#draw(kit, placements);
     for (const { first, matrices } of still) matrices.forEach((matrix, i) => this.#moved?.pose(first + i, matrix));
+    this.carry();
     return true;
   }
 
-  carry(carriageOf: (avatarId: string) => Carriage | null): boolean {
+  carry(): boolean {
     for (const { by, spec, first } of this.#held) {
-      const carriage = carriageOf(by);
+      const carriage = this.#carriageOf(by);
       spec.pieces(carriage?.motion ?? AT_REST).forEach(({ matrix }, i) => {
         this.#moved?.setVisible(first + i, carriage !== null);
         if (carriage) this.#moved?.pose(first + i, pieceMatrix.multiplyMatrices(carriage.matrix, matrix));

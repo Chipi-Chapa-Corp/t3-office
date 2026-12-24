@@ -11,8 +11,8 @@ export class Things {
   readonly hands: ThingHands;
 
   constructor(store: ThingStore, send: (request: ThingRequest) => void, sounds: () => OfficeSoundEngine) {
-    this.stage = new ThingStage(store);
     this.bearers = new ThingBearers(store);
+    this.stage = new ThingStage(store, (avatarId) => this.bearers.carriageOf(avatarId));
     this.hands = new ThingHands(store, this.stage, send, sounds);
   }
 }

@@ -11,6 +11,8 @@ import { KINDS } from "./catalog.ts";
 import { pedal, TIGHTEST_TURN } from "./cycling.ts";
 import { findSpot } from "./placing.ts";
 import { collideThing, matrixOf, overlap, restOn } from "./spots.ts";
+import { AT_REST } from "./thing.ts";
+import { ThingStage } from "./thingStage.ts";
 import { ThingStore } from "./thingStore.ts";
 
 const kinds = Object.entries(KINDS);
@@ -54,13 +56,13 @@ describe.each(kinds)("%s", (_kind, spec) => {
   });
 });
 
-describe("where things stand", () => {
-  const inWorld = (count: number) => {
-    const layout = createMap(count, 3);
-    const extent = 12 * (3 + count);
-    return { layout, areas: new ThingAreas(layout, new Place(layout, { width: extent, depth: 36, centerX: extent / 2, centerZ: 84 })) };
-  };
+function inWorld(count: number) {
+  const layout = createMap(count, 3);
+  const extent = 12 * (3 + count);
+  return { layout, areas: new ThingAreas(layout, new Place(layout, { width: extent, depth: 36, centerX: extent / 2, centerZ: 84 })) };
+}
 
+describe("where things stand", () => {
   it("keeps its distance to the nearest wall or street when the office grows", () => {
     const [small, large] = [inWorld(2), inWorld(8)];
     const room = small.layout.rooms[1]!;
@@ -125,6 +127,23 @@ describe("what a client believes about things", () => {
     expect(store.heldBy("bob")).toEqual({ id, isUsed: true });
     store.forget([id]);
     expect(store.get(id)).toBeNull();
+  });
+
+  it("draws a thing in the hands from the first frame somebody holds it", () => {
+    const store = new ThingStore();
+    const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
+    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null));
+    const { areas } = inWorld(2);
+    stage.settle([], areas);
+    store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");
+    stage.refresh(kit);
+    const shown: THREE.Vector3[] = [];
+    stage.root.traverse((mesh) => {
+      if (!(mesh instanceof THREE.BatchedMesh)) return;
+      for (let i = 0; i < mesh.instanceCount; i += 1) shown.push(new THREE.Vector3().setFromMatrixPosition(mesh.getMatrixAt(i, new THREE.Matrix4())));
+    });
+    expect(shown.length).toBeGreaterThan(0);
+    for (const at of shown) expect(at.distanceTo(new THREE.Vector3(30, 0, 40))).toBeLessThan(2);
   });
 });
 
