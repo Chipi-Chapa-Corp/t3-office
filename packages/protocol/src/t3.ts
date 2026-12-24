@@ -279,7 +279,7 @@ export interface T3ReadThreadResult {
   readonly subagents: T3SubagentNode[];
   readonly activity: T3ActivityItem[];
   readonly devices: T3DeviceSession[];
-  readonly standSummary: T3StandSummary;
+  readonly standSummary: Pick<T3StandSummary, "browserTabCount" | "deviceCount">;
   readonly threadStatus: T3ThreadStatus | null;
   readonly threadConfig: T3ThreadConfig | null;
   readonly pendingRequestCount: number;

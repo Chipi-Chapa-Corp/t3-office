@@ -1,7 +1,6 @@
 import {
   type Ask,
   type AskAnswers,
-  createStandSummary,
   type OpenPage,
   type T3HostMode,
   type T3HostSummary,
@@ -175,7 +174,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   async readThread(threadId: string): Promise<T3ReadThreadResult> {
     this.listPages(threadId).catch(() => this.#pageCounts.delete(threadId));
     const thread = await this.#mcp.readThread(threadId);
-    return { ...thread, standSummary: createStandSummary({ ...thread.standSummary, browserTabCount: this.#pageCounts.get(threadId) ?? 0 }) };
+    return { ...thread, standSummary: { ...thread.standSummary, browserTabCount: this.#pageCounts.get(threadId) ?? 0 } };
   }
 
   async listPages(threadId: string): Promise<OpenPage[]> {

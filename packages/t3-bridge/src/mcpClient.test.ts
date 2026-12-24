@@ -591,12 +591,7 @@ describe("T3McpClient.readThread", () => {
     expect(toolSteps[11]?.id).toBe("tool-12");
     expect(toolSteps[11]?.position).toBe(31);
     expect(result.devices).toEqual([]);
-    expect(result.standSummary).toEqual({
-      mediaCount: 1,
-      browserTabCount: 0,
-      deviceCount: 0,
-      stands: [],
-    });
+    expect(result.standSummary).toEqual({ browserTabCount: 0, deviceCount: 0 });
   });
 
   it("keeps media across runs and beyond 48 activity entries", async () => {
@@ -726,9 +721,7 @@ describe("T3McpClient.readThread", () => {
       screenshotUrl: "/tmp/device/pixel-screen.png",
     });
 
-    expect(result.standSummary.mediaCount).toBeGreaterThanOrEqual(2);
     expect(result.standSummary.deviceCount).toBe(1);
-    expect(result.standSummary.stands).toEqual(["media", "device"]);
   });
 
   it("extracts stand summary counts from top-level fields in listThreads", async () => {
@@ -855,7 +848,7 @@ describe("T3McpClient.readThread", () => {
       osVersion: "Android 14.0",
       status: "booted",
     });
-    expect(result.standSummary.stands).toEqual(["device"]);
+    expect(result.standSummary.deviceCount).toBe(1);
   });
 
   it("filters killed provider subagents matched via child tool UUID or killed role, and marks actively progressing provider subagents as running", async () => {
