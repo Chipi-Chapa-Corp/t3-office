@@ -20,7 +20,7 @@ const builtFrontend = process.env.LIVE_UPDATE_DIST;
 const DISCORD_HOST = "1.discordsays.com";
 const BUMP_OF_A_PASSER_BY = 40;
 const READINGS = 7;
-const MAX_GROWTH_MB = 20;
+const MAX_GROWTH_MB = 15;
 let browser: Browser;
 let port: number;
 let proxy: http.Server;
