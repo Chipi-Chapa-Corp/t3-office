@@ -1,12 +1,12 @@
 import { Carver } from "../carver.ts";
 import type { Vec } from "../sculptor.ts";
 import { TRAM_SECTION } from "./catalog.ts";
-import { type BodyPlan, CHROME, Coachwork, DARK, lacquer, mirror, spot } from "./coachwork.ts";
+import { type BodyPlan, CHROME, CREAM, DARK, lacquer, mirror, spot } from "./bodyPlan.ts";
+import { Coachwork } from "./coachwork.ts";
 import { carveDriver, carveHead, type Person, TOWNSPEOPLE } from "./people.ts";
 import { carveFarWheel, LENS, roundLamp, SIDES, STOP, TURN } from "./trim.ts";
 import type { CarvedCar } from "./cars.ts";
 
-const CREAM = lacquer(0xf6eedc);
 const LIVERY = lacquer(0xe0703a);
 const FLOOR = 0.62;
 const BELT = 1.42;

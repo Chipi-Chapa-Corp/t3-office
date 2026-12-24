@@ -1,7 +1,7 @@
 import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
-import { CARS, FAR, TRAM } from "./vehicles/catalog.ts";
+import { CARS, FAR, FLEET, TRAM, TRAM_SECTION } from "./vehicles/catalog.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
@@ -103,6 +103,22 @@ describe("models made by code", () => {
     }
     for (const name of ["bench", "lamp", "tram", "crane", "fountain", "hydrant", "bookcase", "fence"]) {
       expect(volumeOf(kit.get(name)!), name).toBeGreaterThan(0.01);
+    }
+  });
+
+  it("are vehicles as long and wide as the traffic believes, standing on the road", () => {
+    const sizes = [...CARS.map((name) => ({ name, ...FLEET[name] })), { name: TRAM, ...TRAM_SECTION }];
+    for (const { name, length, halfWidth } of sizes) {
+      for (const model of [name, name + FAR]) {
+        const geometry = kit.get(model)!;
+        geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox!;
+        expect((max.z - min.z) * KIT_UNIT - length, model).toBeGreaterThan(-0.02);
+        expect((max.z - min.z) * KIT_UNIT - length, model).toBeLessThan(0.4);
+        expect(Math.min(max.x, -min.x) * KIT_UNIT - halfWidth, model).toBeGreaterThan(-0.02);
+        expect(Math.max(max.x, -min.x) * KIT_UNIT - halfWidth, model).toBeLessThan(0.3);
+        expect(min.y * KIT_UNIT, model).toBeGreaterThan(-0.01);
+      }
     }
   });
 

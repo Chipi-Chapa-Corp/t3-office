@@ -160,7 +160,8 @@ export class Traffic {
         const z = lane.axis === "x" ? lane.fixed : along;
         const yaw = lane.axis === "x" ? (lane.direction * Math.PI) / 2 : lane.direction === 1 ? 0 : Math.PI;
         Object.assign(vehicle.pose, { x, z, yaw, speed: vehicle.speed });
-        const lights = LIGHTS.on + (braking > BRAKES_FROM || vehicle.speed < HOLDS_BELOW ? LIGHTS.brake : 0);
+        const isHeld = braking > BRAKES_FROM || vehicle.speed < HOLDS_BELOW;
+        const isTrain = vehicle.coaches.length > 1;
         for (const { ride, ahead, isTurned } of vehicle.coaches) {
           const facing = isTurned ? -1 : 1;
           Object.assign(ride, {
@@ -170,7 +171,7 @@ export class Traffic {
             pitch: vehicle.lean * facing,
             roll: vehicle.speed < HOLDS_BELOW ? Math.sin(this.#clock * IDLE_BEAT + vehicle.at) * IDLE_SHUDDER * vehicle.softness : 0,
             travelled: ride.travelled + step * facing,
-            lights,
+            lights: isTurned ? LIGHTS.brake : LIGHTS.on + (isHeld && !isTrain ? LIGHTS.brake : 0),
           });
         }
         nearest = Math.min(nearest, Math.hypot(x - listenerX, z - listenerZ));

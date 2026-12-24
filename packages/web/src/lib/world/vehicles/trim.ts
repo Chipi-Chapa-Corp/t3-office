@@ -2,7 +2,8 @@ import type { Carver } from "../carver.ts";
 import type { Skin } from "../mesh.ts";
 import { LAMP_CODES, mix, type Vec } from "../sculptor.ts";
 import { WHEEL_RADIUS, WHEEL_WIDTH, type WheelStyle } from "./catalog.ts";
-import { CHROME, type Coachwork, DARK, type End, mirror, PAINTED, RUBBER, spot } from "./coachwork.ts";
+import { CHROME, DARK, type End, mirror, PAINTED, RUBBER, spot } from "./bodyPlan.ts";
+import type { Coachwork } from "./coachwork.ts";
 
 const UP = Math.PI / 2;
 const TAU = Math.PI * 2;
@@ -87,12 +88,12 @@ export function exhaust(body: Coachwork, a: Carver, tail: number, side: number, 
 }
 
 export function slats(body: Coachwork, end: End, half: number, low: number, high: number, count: number, skin: Skin = CHROME, backing: Skin = DARK): void {
-  body.patch(end, [-half, half], [low, high], 0.004, backing, 6);
+  body.patch(end, [-half, half], [low, high], 0.014, backing, 6);
   if (body.isFar) return;
   const pitch = (high - low) / count;
   for (let i = 0; i < count; i += 1) {
     const up = low + (i + 0.5) * pitch;
-    body.patch(end, [-half * 0.97, half * 0.97], [up - pitch * 0.24, up + pitch * 0.24], 0.016, skin, 6);
+    body.patch(end, [-half * 0.97, half * 0.97], [up - pitch * 0.24, up + pitch * 0.24], 0.026, skin, 6);
   }
 }
 

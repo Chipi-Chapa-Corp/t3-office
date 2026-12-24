@@ -3,6 +3,8 @@ import { planCity, type CityFrame } from "./cityPlan.ts";
 import { UNPAINTED } from "./plan.ts";
 import { drive } from "../driving.ts";
 import { isGreen, Traffic } from "./traffic.ts";
+import { TRAM } from "./vehicles/catalog.ts";
+import { LIGHTS } from "./vehicles/fleet.ts";
 
 const FRAME: CityFrame = {
   centerX: 20,
@@ -44,6 +46,31 @@ describe("city traffic", () => {
     const stopped = traffic.cars.filter((car) => car.x === lane.fixed && car.z < person.z && car.z > person.z - 60);
     expect(stopped.length).toBeGreaterThan(1);
     for (const car of stopped) expect(person.z - car.z).toBeGreaterThan(car.halfLength + person.halfLength);
+  });
+
+  it("turns the wheels exactly as far as the car has rolled and lights the brake lamps when it slows down", () => {
+    const plan = planCity(FRAME, UNPAINTED);
+    const traffic = new Traffic(plan);
+    const cars = traffic.rides.filter(({ asset }) => asset !== TRAM);
+    let braked = 0;
+    for (let frame = 0; frame < 40 / STEP; frame += 1) {
+      const before = traffic.rides.map((ride) => ({ ...ride }));
+      const speeds = traffic.cars.map(({ speed }) => speed);
+      traffic.step(STEP, 0, 0, []);
+      traffic.rides.forEach((ride, i) => {
+        const last = before[i]!;
+        const moved = (ride.x - last.x) * Math.sin(ride.yaw) + (ride.z - last.z) * Math.cos(ride.yaw);
+        if (Math.abs(moved) < 5) expect(ride.travelled - last.travelled).toBeCloseTo(moved, 6);
+      });
+      traffic.cars.forEach((car, i) => {
+        if (speeds[i]! - car.speed < 2 * STEP) return;
+        const ride = cars.find(({ x, z }) => x === car.x && z === car.z);
+        if (!ride) return;
+        braked += 1;
+        expect(ride.lights & LIGHTS.brake).toBe(LIGHTS.brake);
+      });
+    }
+    expect(braked).toBeGreaterThan(20);
   });
 
   it("never gives both streets of a crossing a green light", () => {

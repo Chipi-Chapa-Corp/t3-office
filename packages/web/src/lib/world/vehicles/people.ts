@@ -1,6 +1,6 @@
 import type { Carver } from "../carver.ts";
 import type { Vec } from "../sculptor.ts";
-import { spot } from "./coachwork.ts";
+import { spot } from "./bodyPlan.ts";
 
 export interface Person {
   readonly skin: number;
