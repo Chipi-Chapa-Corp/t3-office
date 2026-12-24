@@ -18,6 +18,7 @@ export const UPRIGHT: Posture = { verb: "Sit down", back: 0, thigh: -1.44, shin:
 const RECLINED: Posture = { verb: "Lean back", back: -0.56, thigh: -1.72, shin: -0.4, arm: -0.3, elbow: -0.75 };
 const LYING: Posture = { verb: "Lie down", back: -1.3, thigh: -1.8, shin: -1.85, arm: -2.75, elbow: -2.1 };
 const GROUNDED: Posture = { verb: "Sit down", back: -0.24, thigh: -2.15, shin: -0.6, arm: 0.62, elbow: 0 };
+const AT_LOW_TABLE: Posture = { verb: "Sit down", back: 0, thigh: -1.62, shin: -1.5, arm: -0.35, elbow: -0.85 };
 
 const pose = (at: Vec, rotY = 0, posture = UPRIGHT): SeatPose => ({ at, rotY, posture });
 const row = (sides: readonly number[], height: number, ahead: number, rotY = 0) => sides.map((side) => pose([side, height, ahead], rotY));
@@ -38,7 +39,7 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   cafe_set: faceToFace(0.76, 0.48, 0.18),
   cafe_table: faceToFace(0.52, 0.473),
   pizza_table: faceToFace(0.54, 0.473),
-  tea_table: [-0.35, 0.35].map((side) => pose([side, 0.13, 0.52], Math.PI, GROUNDED)),
+  tea_table: [-0.35, 0.35].map((side) => pose([side, 0.13, 0.52], Math.PI, AT_LOW_TABLE)),
   ramen_bar: row([-0.48, 0, 0.48], 0.69, 0.34, Math.PI),
   sofa_set: row([-0.3, 0.3], 0.48, 0.02),
   armchair: row([0], 0.51, 0.06),

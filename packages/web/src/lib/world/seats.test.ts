@@ -40,23 +40,35 @@ describe("seats of the town", () => {
       const near = place.colliders.filter((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE < SURROUNDINGS);
       return !STEPS_BACK.some((away) => DIRECTIONS.some((angle) => {
         const [fromX, fromZ] = [x - Math.sin(angle) * away, z - Math.cos(angle) * away];
-        return near.every((collider) => distanceToCollider(collider, fromX / WORLD_SCALE, fromZ / WORLD_SCALE) >= PLAYER_COLLISION_RADIUS) && place.seats.nearest(fromX, fromZ, angle, (other) => other !== id)?.id === id;
+        return near.every((collider) => distanceToCollider(collider, fromX / WORLD_SCALE, fromZ / WORLD_SCALE) >= PLAYER_COLLISION_RADIUS) && place.seatNear(fromX, fromZ, angle, (other) => other !== id)?.id === id;
       }));
     });
     expect(outOfReach.map(({ id }) => id)).toEqual([]);
+  });
+
+  it("cannot be taken through a wall or a window", () => {
+    const layout = createMap(3, 3);
+    const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+    const inShops = place.seats.all.filter(({ x, z }) => place.shops.roomAt(x, z));
+    expect(inShops.length).toBeGreaterThan(10);
+    for (const { x, z } of inShops) for (const angle of DIRECTIONS) {
+      const [fromX, fromZ] = [x - Math.sin(angle) * 1.3, z - Math.cos(angle) * 1.3];
+      const seat = place.seatNear(fromX, fromZ, angle, () => false);
+      if (seat) expect(place.shops.roomAt(seat.x, seat.z)).toBe(place.shops.roomAt(fromX, fromZ));
+    }
   });
 
   it("offer the next seat when the nearest is taken, and none out of reach", () => {
     const bench = seatsOf("bench");
     const taken = new Set<string>();
     const sitDown = () => {
-      const seat = bench.nearest(-0.4, 0.7, Math.PI, (id) => taken.has(id));
+      const seat = bench.nearest(-0.4, 0.7, Math.PI, ({ id }) => !taken.has(id));
       if (seat) taken.add(seat.id);
       return seat;
     };
     expect(sitDown()!.x).toBeLessThan(0);
     expect(sitDown()!.x).toBeGreaterThan(0);
     expect(sitDown()).toBeNull();
-    expect(bench.nearest(0, 3, Math.PI, () => false)).toBeNull();
+    expect(bench.nearest(0, 3, Math.PI, () => true)).toBeNull();
   });
 });
