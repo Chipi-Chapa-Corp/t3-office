@@ -55,7 +55,7 @@ export const TOWN_EASTER_EGG_PROPS = {
     a.tube([[-0.07, -0.37, 0.92], [0, -0.37, 0.82], [0.07, -0.37, 0.92]], 0.014, FLUX_GOLD, 5, LIT);
     a.tube([[0, -0.37, 0.82], [0, -0.37, 0.7]], 0.014, FLUX_GOLD, 5, LIT);
     a.box([0.44, 0.03, 0.16], [0, -2.15, 0.36], WHITE, 0.005);
-    a.write("OUTATIME", 0.065, [0, -2.17, 0.36], 0xd9581e, [0, 0, Math.PI], 0.007);
+    a.write("OUTATIME", 0.065, [0, -2.17, 0.36], 0xd9581e, [0, 0, 0], 0.007);
     return a;
   },
   tardis: () => {
