@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LookCodeSchema } from "./look.ts";
+import { QuarterNameSchema } from "./quarters.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
@@ -20,6 +21,7 @@ import {
 } from "./t3.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import { CountThingSchema, FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import { reanchorInQuarter } from "./walkable.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -140,8 +142,9 @@ export const OfficeLayoutSchema = z.object({
   zones: z.array(OfficeZoneSchema),
   newRoomDoor: OfficeZoneSchema,
   janitorRoom: JanitorRoomSchema.optional(),
+  quarters: z.array(QuarterNameSchema).readonly(),
 });
-export type OfficeLayout = z.infer<typeof OfficeLayoutSchema>;
+export type OfficeLayout= z.infer<typeof OfficeLayoutSchema>;
 
 export const VoiceSourceKindSchema = z.enum(["browser", "discord"]);
 export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
@@ -394,7 +397,7 @@ export function reanchorPointForLayoutShift(
     if (nx === x && ny === y) return null;
     return { x: nx, y: ny };
   }
-  return null;
+  return reanchorInQuarter(x, y, prevLayout, nextLayout);
 }
 
 export const FurnitureKindSchema = z.enum([

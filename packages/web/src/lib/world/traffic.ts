@@ -9,7 +9,7 @@ import { seeded } from "./random.ts";
 import { type Driven, LiveStreets, type Surroundings } from "./streets/liveStreets.ts";
 import { isStanding, lightFor, type Phase } from "./streets/rules.ts";
 import { openRoster } from "./streets/services.ts";
-import { Streets } from "./streets/streets.ts";
+import { type Phasing, Streets } from "./streets/streets.ts";
 import type { Rehearse, TrafficPlan } from "./streets/trafficPlan.ts";
 import type { Spot } from "./townPlan.ts";
 import { DOOR_SECONDS, isBoarding, TramRides } from "./tramRides.ts";
@@ -126,6 +126,7 @@ export class Traffic {
   readonly #bodies: readonly Body[];
   readonly #shown: readonly Ride[];
   readonly #signals: readonly Placement[];
+  readonly #phasings: readonly Phasing[];
   readonly #hired: readonly MovingRide[] = HIRED_NAMES.flatMap((name) => Array.from({ length: HIRED[name].count }, () => ({ ...parkedRide(name, null), tint: HIRED_PAINT })));
   readonly #porter = { ...parkedRide(PORTER, null), lights: 0 };
   readonly #delivery: Delivery;
@@ -139,7 +140,7 @@ export class Traffic {
 
   constructor(plan: CityPlan, { conflicts, roster }: TrafficPlan, rehearse: Rehearse) {
     const rnd = seeded(77);
-    this.#streets = new LiveStreets(new Streets(plan.streets, conflicts), plan.roads, openRoster(roster), rehearse);
+    this.#streets = new LiveStreets(new Streets(plan.streets, conflicts), openRoster(roster), rehearse);
     this.#bodies = this.#streets.driven.map((driven) => assemble(driven, rnd));
     this.trams = new TramRides(this.#bodies.filter(({ driven }) => driven.name === TRAM), this.#streets, plan.streets.halts);
     this.#laneX = plan.pickupRoad.laneX;
@@ -148,6 +149,11 @@ export class Traffic {
     this.#shown = [...this.rides, ...this.#hired, ...parked, this.#porter];
     this.#delivery = new Delivery(plan.streets);
     this.#signals = plan.placements.filter(({ asset }) => asset === TRAFFIC_LIGHT).map((post) => ({ ...post, asset: SIGNAL_LAMPS.stop }));
+    const { junctions } = plan.streets;
+    this.#phasings = this.#signals.map(({ x, z, rotY }) => {
+      const nearest = junctions.reduce((best, other) => (Math.hypot(other.x - x, other.z - z) < Math.hypot(best.x - x, best.z - z) ? other : best));
+      return Math.abs(Math.sin(rotY - nearest.rotY)) > 0.5 ? "x" : "z";
+    });
     let firstBollard = this.#signals.length + this.#delivery.crates.length;
     this.#gates = plan.gates.map((gate) => {
       const placed = { ...gate, firstBollard, sunk: 0 };
@@ -168,8 +174,8 @@ export class Traffic {
     const crates = this.#delivery.update(this.#streets, this.#porter);
     this.#delivery.crates.forEach((_, i) => fleet.showExtra(this.#signals.length + i, i < crates));
     fleet.draw(this.#shown, eye);
-    this.#signals.forEach(({ rotY }, i) => {
-      const phase = lightFor(Math.abs(Math.sin(rotY)) > 0.5 ? "x" : "z", this.#clock);
+    this.#phasings.forEach((phasing, i) => {
+      const phase = lightFor(phasing, this.#clock);
       if (this.#shownPhases[i] === phase) return;
       this.#shownPhases[i] = phase;
       fleet.reshapeExtra(i, SIGNAL_LAMPS[phase]);

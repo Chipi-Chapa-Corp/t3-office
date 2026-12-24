@@ -6,7 +6,7 @@ import { MoonStep } from "./moonStep.ts";
 const LARGEST_SEED = 2147483646;
 const MOST_BUTTONS = 15;
 const MOST_PRESSES = 64;
-const MACHINE = /^seat:(moon_cat_cabinet|dance_machine)-\d{1,3}-1$/;
+const MACHINE = /^seat:(?:[a-z-]{1,24}-)?(moon_cat_cabinet|dance_machine)-\d{1,3}-1$/;
 
 export const GameNameSchema = z.enum(["moon_cat", "moon_step"]);
 export type GameName = z.infer<typeof GameNameSchema>;

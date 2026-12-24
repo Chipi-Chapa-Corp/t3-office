@@ -130,7 +130,7 @@ export class ThingStage {
   readonly #events: StageEvents;
   #homes: readonly ThingHome[] = [];
   #areas: ThingAreas | null = null;
-  #nets = new Nets([]);
+  #nets: Pick<Nets, "catch"> = new Nets([]);
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   #moved: KitBatch | null = null;
@@ -197,7 +197,9 @@ export class ThingStage {
     });
   }
 
-  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Nets): void {
+  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Pick<Nets, "catch">): void {
+    const kept = new Set(homes.map(({ id }) => id));
+    for (const id of this.#shelves.keys()) if (!kept.has(id)) this.#shelves.delete(id);
     this.#homes = homes;
     this.#areas = areas;
     this.#goals = goals;

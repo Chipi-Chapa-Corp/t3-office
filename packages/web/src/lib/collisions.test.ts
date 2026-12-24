@@ -2,20 +2,20 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
   buildOfficeColliders,
+  clampToWalkableOffice,
   createCollider,
   distanceToCollider,
   getOfficeExteriorBounds,
   getSkateparkBounds,
+  isPointWalkable,
   reanchorPointForLayoutShift,
   type OfficeLayout,
   type PlacedFurniture,
 } from "@t3-office/protocol";
 import {
-  clampToWalkableOffice,
   furnitureForLayout,
   getSeatSlots,
   isPointInsideBuilding,
-  isPointWalkable,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
   sampleColliderSupportY,
@@ -69,6 +69,7 @@ function createTestLayout(): OfficeLayout {
         agentSeat: { x: 260, y: 150 },
       },
     ],
+    quarters: [],
     newRoomDoor: {
       id: "action:new-room",
       kind: "new_room_door",
@@ -235,6 +236,7 @@ describe("office collisions", () => {
         },
       ],
       zones: [],
+      quarters: [],
       newRoomDoor: {
         id: "new-room-door",
         kind: "new_room_door",
@@ -522,6 +524,7 @@ describe("office collisions", () => {
           },
         },
       ],
+      quarters: [],
       newRoomDoor: {
         ...beforeLayout.newRoomDoor,
         rect: {

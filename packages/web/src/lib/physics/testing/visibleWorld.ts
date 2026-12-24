@@ -82,8 +82,8 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const { plan, garden } = exterior;
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
-  const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
-  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy));
+  const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.town.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
+  const { root: buildings } = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy));
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), ...exterior.ground].map(laySurface);
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
@@ -104,8 +104,8 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...buildOfficeColliders(layout, furniture),
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
-      ...exterior.colliders,
-      ...collideHomes(exterior.things),
+      ...exterior.town.colliders,
+      ...collideHomes(exterior.town.things),
       ...collideFurnishing(layout, furniture),
     ],
     floorYAt: (x, z) => sampleGroundHeight(world, x, z),

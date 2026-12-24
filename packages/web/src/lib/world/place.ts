@@ -1,6 +1,6 @@
 import { getOfficeExteriorBounds, getSkateparkBounds, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 import type { PickupRoad } from "../vehicleRide.ts";
-import { type CityFrame, type CityPlan, GROUND_Y, planCity, surveyCity } from "./cityPlan.ts";
+import { type CityFrame, type CityPlan, GROUND_Y, planCity, type Survey, surveyCity } from "./cityPlan.ts";
 import { toQuad } from "./officePlan.ts";
 import { type GroundPainter, inQuad, type Quad, UNPAINTED } from "./plan.ts";
 import { ShopRooms } from "./shopRooms.ts";
@@ -21,12 +21,14 @@ export function frameCity(layout: OfficeLayout, { width, depth, centerX, centerZ
     skatepark: toQuad(getSkateparkBounds(layout)),
     walkable: toQuad(getOfficeExteriorBounds(layout)),
     hallZ: (layout.hallwayRect.y + layout.hallwayRect.h / 2) * WORLD_SCALE,
+    quarters: layout.quarters,
   };
 }
 
 export class Place<Rooms extends ShopRooms = ShopRooms> {
   readonly skatepark: Quad;
-  readonly #groundAt: (x: number, z: number) => number;
+  protected readonly survey: ReturnType<typeof surveyCity>;
+  readonly #groundAt: Survey;
 
   constructor(
     frame: CityFrame,
@@ -34,7 +36,8 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
     readonly shops: Rooms,
   ) {
     this.skatepark = frame.skatepark;
-    this.#groundAt = surveyCity(frame, plan);
+    this.survey = surveyCity(frame);
+    this.#groundAt = this.survey(plan);
   }
 
   get pickupRoad(): PickupRoad {

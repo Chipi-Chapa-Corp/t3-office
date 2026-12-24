@@ -1,6 +1,6 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import type { Lead } from "../../driving.ts";
-import { inQuad, type Quad } from "../plan.ts";
+import { type Box, inBox } from "../plan.ts";
 import type { Path } from "./path.ts";
 import type { Route } from "./route.ts";
 import { type Mover, oncomingAt } from "./rules.ts";
@@ -62,19 +62,19 @@ function findSpots(path: Path, obstacles: readonly Obstacle[]): Spot[] {
 }
 
 export class Detours {
-  readonly #roads: readonly Quad[];
+  readonly #roads: readonly Box[];
   #things: readonly Collider[] = [];
   #obstacles: readonly Obstacle[] = [];
   readonly #spots = new Map<Route, readonly Spot[]>();
 
-  constructor(roads: readonly Quad[]) {
+  constructor(roads: readonly Box[]) {
     this.#roads = roads;
   }
 
   look(things: readonly Collider[]): void {
     if (things === this.#things) return;
     this.#things = things;
-    this.#obstacles = things.flatMap(toObstacles).filter(({ x, z }) => this.#roads.some((road) => inQuad(road, x, z)));
+    this.#obstacles = things.flatMap(toObstacles).filter(({ x, z }) => this.#roads.some((road) => inBox(road, x, z)));
     this.#spots.clear();
   }
 

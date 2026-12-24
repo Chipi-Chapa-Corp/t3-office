@@ -100,6 +100,6 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
   ...GUITARS_ON,
 };
 
-export function stockOn(placements: readonly Placement[]): ThingHome[] {
-  return perchOn(STOCK, placements).map(({ name, perch: { kind }, spot }) => ({ id: `${kind}:${name}`, ...spot }));
+export function stockOn(placements: readonly Placement[], place = ""): ThingHome[] {
+  return perchOn(STOCK, placements, place).map(({ name, perch: { kind }, spot }) => ({ id: `${kind}:${name}`, ...spot }));
 }

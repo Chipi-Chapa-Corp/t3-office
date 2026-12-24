@@ -1,7 +1,7 @@
 import { type Driver, drive, type Lead } from "../../driving.ts";
 import type { PathPoint } from "./path.ts";
 import type { Gate, Route, Segment } from "./route.ts";
-import { type Lane, LANE_WIDTH, STOP_SETBACK, type Streets, SWING_FROM, SWING_FULL } from "./streets.ts";
+import { LANE_WIDTH, type Phasing, STOP_SETBACK, type Streets, SWING_FROM, SWING_FULL } from "./streets.ts";
 
 const PHASE_SECONDS = 12;
 const CLEAR_SECONDS = 2.4;
@@ -59,7 +59,7 @@ const AT_LEISURE: Chase = { haste: 1, fastest: Infinity };
 
 export type Phase = "go" | "clear" | "stop";
 
-export function lightFor(axis: Lane["axis"], timeSec: number): Phase {
+export function lightFor(axis: Phasing, timeSec: number): Phase {
   const cycle = timeSec % LIGHTS_CYCLE;
   if (cycle < PHASE_SECONDS !== (axis === "z")) return "stop";
   return cycle % PHASE_SECONDS < PHASE_SECONDS - CLEAR_SECONDS ? "go" : "clear";
@@ -196,6 +196,9 @@ function paceThroughCorners({ route, at, cruise, build }: Mover): number {
   for (const { line, clear, turn, pace: corner } of route.gates) {
     if (turn === "straight" || clear + build.length / 3 < at || line > at + CORNER_LOOKAHEAD) continue;
     pace = Math.min(pace, Math.sqrt(corner * corner + 2 * CORNER_BRAKING * Math.max(0, line - at)));
+  }
+  for (const { from, to, pace: limit } of route.limits) {
+    if (at - build.length / 2 < to) pace = Math.min(pace, Math.sqrt(limit * limit + 2 * CORNER_BRAKING * Math.max(0, from - at)));
   }
   for (const { at: place, isAside } of route.calls) {
     if (isAside && Math.abs(place - at) < 10) pace = Math.min(pace, 3.4);

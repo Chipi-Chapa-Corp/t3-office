@@ -1,7 +1,9 @@
+import type { QuarterName } from "@t3-office/protocol";
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
 import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
+import { type Band, isInBand, paintBand } from "./quarters/bands.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
@@ -48,6 +50,8 @@ export interface TownLines {
   readonly westStreetEast: number;
   readonly westStreetWest: number;
   readonly gardenSouth: number;
+  readonly roadEnd: number;
+  readonly quarters: readonly QuarterName[];
 }
 
 export function around(outer: Quad, hole: Quad): Quad[] {
@@ -78,17 +82,18 @@ export interface Relief {
   readonly roads: Pick<Roads, "heightOn">;
   readonly paved: readonly Quad[];
   readonly blocks: readonly Quad[];
+  readonly bands: readonly Band[];
   readonly climbs: readonly Building[];
   readonly heightAt: (x: number, z: number) => number;
 }
 
-export function levelAt({ roads, paved, blocks, climbs, heightAt }: Relief, x: number, z: number): number {
+export function levelAt({ roads, paved, blocks, bands, climbs, heightAt }: Relief, x: number, z: number): number {
   for (const climb of climbs) {
     const height = climbAt(climb, x, z);
     if (height !== null) return height;
   }
   const isOn = (q: Quad) => inQuad(q, x, z);
-  return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) ? BLOCK_Y : heightAt(x, z));
+  return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) || bands.some((band) => isInBand(band, x, z)) ? BLOCK_Y : heightAt(x, z));
 }
 
 export class TownPlan implements Relief {
@@ -98,6 +103,7 @@ export class TownPlan implements Relief {
   readonly shops: Shop[] = [];
   readonly glows: Glow[] = [];
   readonly blocks: Quad[] = [];
+  readonly bands: Band[] = [];
   readonly paved: Quad[] = [];
   readonly climbs: Building[] = [];
   readonly lawns: Quad[] = [];
@@ -140,6 +146,11 @@ export class TownPlan implements Relief {
     this.surfaces.rect(quad, BLOCK_Y, "pavers", THEME.stone);
   }
 
+  band(band: Band): void {
+    this.bands.push(band);
+    paintBand(this.surfaces, band, BLOCK_Y, "pavers", THEME.stone);
+  }
+
   courtyard(quad: Quad, trees: number): void {
     this.surfaces.rect(quad, LANE_Y, "lawn", THEME.lawn);
     const isWide = quad.x1 - quad.x0 > quad.z1 - quad.z0;
@@ -174,6 +185,14 @@ export class TownPlan implements Relief {
       const [x, z] = [x0 + ((x1 - x0) * i) / count, z0 + ((z1 - z0) * i) / count];
       return { asset: "bollard", x, y: this.groundAt(x, z), z, rotY: 0, scale: 1, isShadowless: true };
     });
+  }
+
+  build(building: Building): void {
+    this.buildings.push(building);
+    if (hasShop(building)) this.shops.push(planShop(building));
+    if (building.sign < 0 && building.kind !== "civic") return;
+    const reach = building.w * 0.6;
+    this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
   }
 
   row(from: Spot, to: Spot, plots: readonly Plot[]): readonly Joint[] {
@@ -213,13 +232,7 @@ export class TownPlan implements Relief {
       }
       const w = item.kind === "shop" ? item.w + spare / houses : item.w;
       const [x, z] = at(along + (w + PARTY_GAP) / 2);
-      const building = { ...item, w, x, z, rotY };
-      this.buildings.push(building);
-      if (hasShop(building)) this.shops.push(planShop(building));
-      if (item.sign >= 0 || item.kind === "civic") {
-        const reach = w * 0.6;
-        this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
-      }
+      this.build({ ...item, w, x, z, rotY });
       along += w + PARTY_GAP;
     }
     return joints;

@@ -21,8 +21,8 @@ export interface Blueprint {
   readonly ground: readonly PackedSurface[];
 }
 
-export function outlineOf({ hallwayRect, newRoomDoor, rooms, janitorRoom }: OfficeLayout, { width, depth, centerX, centerZ }: Footprint): string {
-  return JSON.stringify([[width, depth, centerX, centerZ], hallwayRect, newRoomDoor.rect, janitorRoom?.rect, ...rooms.map(({ rect }) => rect)]);
+export function outlineOf({ hallwayRect, newRoomDoor, rooms, janitorRoom, quarters }: OfficeLayout, { width, depth, centerX, centerZ }: Footprint): string {
+  return JSON.stringify([[width, depth, centerX, centerZ], quarters, hallwayRect, newRoomDoor.rect, janitorRoom?.rect, ...rooms.map(({ rect }) => rect)]);
 }
 
 export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Blueprint {

@@ -1,9 +1,9 @@
 import {
   CAR_FLIGHT_MS,
   CAR_KNOCKDOWN_MS,
+  clampToWalkableOffice,
   colorForUser,
-  getOfficeExteriorBounds,
-  getSkateparkBounds,
+  isPointWalkable,
   isTownSeat,
   reanchorPointForLayoutShift,
   type AvatarState,
@@ -127,15 +127,11 @@ export class OfficeState {
       : null;
     const nextRoomById = new Map(this.#layout.rooms.map((r) => [r.id, r]));
     const hallway = this.#layout.hallwayRect;
-    const ext = getOfficeExteriorBounds(this.#layout);
     for (const avatar of this.#avatars.values()) {
       let shifted = false;
       if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId)) {
         const delta = furnitureShifts?.get(avatar.sittingOnId);
-        if (delta) {
-          avatar.x = Math.max(ext.x, Math.min(ext.x + ext.w, Math.round(avatar.x + delta.dx)));
-          avatar.y = Math.max(ext.y, Math.min(ext.y + ext.h, Math.round(avatar.y + delta.dy)));
-        }
+        if (delta) Object.assign(avatar, clampToWalkableOffice(Math.round(avatar.x + delta.dx), Math.round(avatar.y + delta.dy), this.#layout, 0));
         shifted = true;
       }
       if (!shifted) {
@@ -147,22 +143,11 @@ export class OfficeState {
           nextRoomById,
         );
         if (nextPos) {
-          avatar.x = Math.max(ext.x, Math.min(ext.x + ext.w, nextPos.x));
-          avatar.y = Math.max(ext.y, Math.min(ext.y + ext.h, nextPos.y));
+          Object.assign(avatar, clampToWalkableOffice(nextPos.x, nextPos.y, this.#layout, 0));
           shifted = true;
         }
       }
-      const skate = getSkateparkBounds(this.#layout);
-      const inExterior =
-        (avatar.x >= ext.x &&
-          avatar.x <= ext.x + ext.w &&
-          avatar.y >= ext.y &&
-          avatar.y <= ext.y + ext.h) ||
-        (avatar.x >= skate.x &&
-          avatar.x <= skate.x + skate.w &&
-          avatar.y >= skate.y &&
-          avatar.y <= skate.y + skate.h);
-      if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12) && !inExterior) {
+      if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12) && !isPointWalkable(avatar.x, avatar.y, this.#layout, 0)) {
         avatar.x = Math.round(hallway.x + Math.min(180, hallway.w / 2));
         avatar.y = Math.round(hallway.y + hallway.h / 2);
         this.#getUp(avatar);
@@ -220,21 +205,13 @@ export class OfficeState {
       ? this.#rememberedByExternalId.get(options.externalUserId)
       : undefined;
     const hallway = this.#layout.hallwayRect;
-    const ext = getOfficeExteriorBounds(this.#layout);
     const offset = (this.#avatars.size % 6) * 44;
     const rememberedValid =
       remembered !== undefined &&
-      (isPointInOffice(this.#layout, remembered.x, remembered.y, 8) ||
-        (remembered.x >= ext.x &&
-          remembered.x <= ext.x + ext.w &&
-          remembered.y >= ext.y &&
-          remembered.y <= ext.y + ext.h));
-    const x = rememberedValid
-      ? Math.max(ext.x, Math.min(ext.x + ext.w, remembered.x))
-      : hallway.x + 120 + offset;
-    const y = rememberedValid
-      ? Math.max(ext.y, Math.min(ext.y + ext.h, remembered.y))
-      : hallway.y + Math.floor(hallway.h / 2);
+      (isPointInOffice(this.#layout, remembered.x, remembered.y, 8) || isPointWalkable(remembered.x, remembered.y, this.#layout, 0));
+    const { x, y } = rememberedValid
+      ? clampToWalkableOffice(remembered.x, remembered.y, this.#layout, 0)
+      : { x: hallway.x + 120 + offset, y: hallway.y + Math.floor(hallway.h / 2) };
     const facing = remembered?.facing ?? "down";
     const zone = findZoneAtPoint(this.#layout, x, y);
     const color = options.color ?? colorForUser(options.name);
@@ -310,14 +287,7 @@ export class OfficeState {
   moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
-    const ext = getOfficeExteriorBounds(this.#layout);
-    const skate = getSkateparkBounds(this.#layout);
-    const minX = Math.min(ext.x, skate.x);
-    const maxX = Math.max(ext.x + ext.w, skate.x + skate.w);
-    const minY = Math.min(ext.y, skate.y);
-    const maxY = Math.max(ext.y + ext.h, skate.y + skate.h);
-    const clampedX = Math.max(minX, Math.min(maxX, x));
-    const clampedY = Math.max(minY, Math.min(maxY, y));
+    const { x: clampedX, y: clampedY } = clampToWalkableOffice(x, y, this.#layout, 0);
     const { stance } = avatar;
     const isStaying = avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev;
     avatar.x = clampedX;
@@ -342,9 +312,7 @@ export class OfficeState {
   ): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
-    const ext = getOfficeExteriorBounds(this.#layout);
-    const clampedX = Math.max(ext.x, Math.min(ext.x + ext.w, x));
-    const clampedY = Math.max(ext.y, Math.min(ext.y + ext.h, y));
+    const { x: clampedX, y: clampedY } = clampToWalkableOffice(x, y, this.#layout, 0);
     avatar.x = clampedX;
     avatar.y = clampedY;
     this.#getUp(avatar);

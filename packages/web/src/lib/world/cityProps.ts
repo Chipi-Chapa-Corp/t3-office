@@ -258,6 +258,21 @@ function siteFrame(): Carver {
   return a;
 }
 
+function siteHoarding(): Carver {
+  const a = new Carver(71, 0.9);
+  const [plank, height, hole] = [0.4, 2.2, 0.32];
+  const peepholes = new Map([[2, 1.52], [5, 0.98]]);
+  for (let i = 0; i < 8; i += 1) {
+    const x = (i - 3.5) * plank;
+    const eye = peepholes.get(i);
+    for (const [low, high] of eye ? [[0, eye - hole / 2], [eye + hole / 2, height]] as const : [[0, height]] as const) a.box([plank, 0.05, high - low], [x, 0, (low + high) / 2], i % 2 ? sky : cream);
+    if (eye) a.ring(hole / 2 + 0.02, 0.035, [x, 0, eye], amber, 10, 4, [UP, 0, 0]);
+  }
+  a.box([8 * plank, 0.1, 0.09], [0, 0, height], oak);
+  for (const s of SIDES) a.box([0.09, 0.5, 0.09], [s * 1.2, -0.27, 0.05], oak);
+  return a;
+}
+
 function scaffold(): Carver {
   const a = new Carver(59, 0.9);
   a.mirrored(() => {
@@ -370,6 +385,7 @@ export const CITY_PROPS: Record<string, () => Carver> = {
   office_sign: officeSign,
   crane,
   site_frame: siteFrame,
+  site_hoarding: siteHoarding,
   scaffold,
   site_supplies: siteSupplies,
   blueprint_table: blueprintTable,

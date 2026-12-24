@@ -87,16 +87,17 @@ export class Shops extends ShopRooms {
   #shelved: KitBatch | null = null;
   #leaves: KitBatch | null = null;
   #panes: THREE.InstancedMesh | null = null;
-  #cinemas: readonly Cinema[] = [];
+  readonly #cinemas: Cinema[] = [];
   #machines: Machines | null = null;
 
   constructor(
     buildings: readonly Building[],
     readonly fittings: readonly (readonly Fitting[])[],
+    readonly place = "",
   ) {
     super(buildings);
     this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
-    this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement));
+    this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement), place);
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
     this.#isDetailed = this.list.map(() => true);
@@ -122,41 +123,44 @@ export class Shops extends ShopRooms {
     this.#machines?.pose(seat, skeleton);
   }
 
-  attach(kit: Kit, things: ThingStage): Fixture[] {
-    const goods = new KitBatch(kit, this.fittings.flat().map(({ placement }) => placement), "shop");
+  *attach(kit: Kit, things: ThingStage): Generator<Fixture, void> {
+    const placements = this.fittings.flat().map(({ placement }) => placement);
+    this.detach();
+    this.#isDetailed.fill(true);
+    yield (this.#goods = new KitBatch(kit, placements, "shop"));
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
     things.attachHomes(this.wares, shelved, 0);
-    const leaves = new KitBatch(kit, this.#doors.map(swungLeaf), "street");
+    yield (this.#shelved = shelved);
+    yield (this.#leaves = new KitBatch(kit, this.#doors.map(swungLeaf), "street"));
     const pane = new THREE.PlaneGeometry(PANE.w, PANE.y1 - PANE.y0).translate(PANE.x, (PANE.y0 + PANE.y1) / 2, 0);
     const panes = new THREE.InstancedMesh(pane, shopGlass, this.#doors.length);
     panes.userData.sharedMaterial = true;
     panes.frustumCulled = false;
     this.#doors.forEach((door, i) => turnPane(panes, i, swungLeaf(door)));
-    const cinemas = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new Cinema(shop));
-    this.#cinemas = cinemas;
-    const machines = new Machines(this.fittings.flat().map(({ placement }) => placement));
-    this.#machines = machines;
-    [this.#goods, this.#shelved, this.#leaves, this.#panes] = [goods, shelved, leaves, panes];
-    this.#isDetailed.fill(true);
-    return [
-      goods,
-      shelved,
-      leaves,
-      ...cinemas,
-      machines,
-      {
-        root: panes,
-        dispose() {
-          panes.dispose();
-          pane.dispose();
-        },
+    this.#panes = panes;
+    yield {
+      root: panes,
+      dispose() {
+        panes.dispose();
+        pane.dispose();
       },
-    ];
+    };
+    yield (this.#machines = new Machines(placements, this.place));
+    for (const shop of this.list.filter(({ trade }) => trade === "CINEMA")) {
+      const cinema = new Cinema(shop);
+      this.#cinemas.push(cinema);
+      yield cinema;
+    }
+  }
+
+  detach(): void {
+    this.#goods = this.#shelved = this.#leaves = this.#panes = this.#machines = null;
+    this.#cinemas.length = 0;
   }
 
   showDetailsNear({ x, z }: Spot): void {
-    if (!this.#goods || !this.#shelved) return;
-    this.#shelved.root.visible = this.#stocked.some((shop) => Math.hypot(shop.x - x, shop.z - z) < WARES_REACH);
+    if (this.#shelved) this.#shelved.root.visible = this.#stocked.some((shop) => Math.hypot(shop.x - x, shop.z - z) < WARES_REACH);
+    if (!this.#goods) return;
     let first = 0;
     for (const [i, shop] of this.list.entries()) {
       const isNear = Math.hypot(shop.x - x, shop.z - z) < DETAIL_REACH;

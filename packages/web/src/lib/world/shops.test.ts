@@ -66,7 +66,7 @@ describe("a shop", () => {
     expect(reachable.length).toBeGreaterThan(12);
     for (const shop of reachable) {
       const reach = shop.building.w + shop.building.d;
-      const near = place.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < reach);
+      const near = place.town.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < reach);
       const isFree = (across: number, out: number) => {
         const { x, z } = toWorldSpot(shop, across, out);
         return near.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= body);

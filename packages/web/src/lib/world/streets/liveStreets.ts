@@ -1,6 +1,5 @@
 import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { Collider } from "@t3-office/protocol";
-import type { Quad } from "../plan.ts";
 import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
 import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
@@ -18,6 +17,7 @@ const ENTERS_WITHIN = 0.5;
 const ENTRY_ROOM = 2;
 const HASTE = 0.4;
 const HASTE_FROM = 8;
+const FASTEST = 14.3;
 const CLOSES_PER_SECOND = 1.2;
 const ON_TIME = { place: 0.02, speed: 0.03 } as const;
 
@@ -52,7 +52,6 @@ const wrap = (time: number) => ((time % PERIOD) + PERIOD) % PERIOD;
 export class LiveStreets {
   readonly driven: readonly Driven[];
   readonly #streets: Streets;
-  readonly #roads: readonly Quad[];
   readonly #roster: Roster;
   readonly #trips: readonly (readonly number[])[];
   readonly #detours: Detours;
@@ -62,13 +61,12 @@ export class LiveStreets {
   #watch: CrossingWatch;
   #time = Number.NEGATIVE_INFINITY;
 
-  constructor(streets: Streets, roads: readonly Quad[], roster: Roster, rehearse: Rehearse) {
+  constructor(streets: Streets, roster: Roster, rehearse: Rehearse) {
     this.#streets = streets;
-    this.#roads = roads;
     this.#roster = roster;
     this.#rehearse = rehearse;
     this.#trips = this.#roster.vehicles.map((_, index) => this.#roster.services.flatMap(({ vehicle }, i) => (vehicle === index ? [i] : [])));
-    this.#detours = new Detours(roads);
+    this.#detours = new Detours(streets.plan.roads);
     this.#watch = new CrossingWatch(streets.plan.crossings);
     this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, braking: 0, aside: 0, isPassing: false }));
   }
@@ -117,7 +115,7 @@ export class LiveStreets {
     this.#askOnce();
     if (!this.#recordings) return;
     this.#detours.look(things);
-    const hazards = toHazards([...people, ...vehicles], this.#roads);
+    const hazards = toHazards([...people, ...vehicles], this.#streets.plan.roads);
     if (Math.abs(clockSec - this.#time) > LONGEST_GAP) this.#openAt(clockSec - (hazards.length > 0 ? REMEMBERS_SECONDS : LONGEST_STEP), this.#recordings);
     while (this.#time < clockSec) {
       const dt = Math.min(LONGEST_STEP, clockSec - this.#time);
@@ -164,7 +162,7 @@ export class LiveStreets {
         const lag = isOver ? HASTE_FROM : reading.at - mover.at;
         leads.push(...findTraffic(mover, movers));
         advance(this.#streets, mover, movers, leads, this.#time, dt, {
-          haste: 1 + HASTE * Math.min(1, Math.max(0, lag) / HASTE_FROM),
+          haste: Math.min(1 + HASTE * Math.min(1, Math.max(0, lag) / HASTE_FROM), FASTEST / mover.build.cruise),
           fastest: isOver ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
         });
         const isOnTime = reading.at >= before.at && Math.abs(reading.at - mover.at) < ON_TIME.place && Math.abs(reading.speed - mover.speed) < ON_TIME.speed;

@@ -1,0 +1,59 @@
+import type { ArcadeStore } from "../arcade/arcadeStore.ts";
+import type { DoorActorProximity } from "../doorSwing.ts";
+import type { Skeleton } from "../people/skeleton.ts";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { Quad, Stance } from "./plan.ts";
+import type { Shop } from "./shopPlan.ts";
+import type { RoomLamp } from "./shopRooms.ts";
+import type { Shops, Spot } from "./shops.ts";
+
+export class OpenShops {
+  readonly list: readonly Shop[];
+  readonly posts: readonly Stance[];
+
+  constructor(readonly all: readonly Shops[]) {
+    this.list = all.flatMap(({ list }) => list);
+    this.posts = all.flatMap(({ posts }) => posts);
+  }
+
+  roomAt(x: number, z: number): Shop | null {
+    for (const shops of this.all) {
+      const room = shops.roomAt(x, z);
+      if (room) return room;
+    }
+    return null;
+  }
+
+  coverAt(x: number, z: number): Quad | null {
+    for (const shops of this.all) {
+      const cover = shops.coverAt(x, z);
+      if (cover) return cover;
+    }
+    return null;
+  }
+
+  lampsNear(x: number, z: number): RoomLamp[] {
+    return this.all.flatMap((shops) => shops.lampsNear(x, z));
+  }
+
+  runCinemas(clock: number, listener: Spot, sounds: OfficeSoundEngine): void {
+    for (const shops of this.all) shops.runCinemas(clock, listener, sounds);
+  }
+
+  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Spot, dt: number, sounds: OfficeSoundEngine): void {
+    store.advance(dt);
+    for (const shops of this.all) shops.runMachines(store, playerAt, visitor, dt, sounds);
+  }
+
+  poseAtMachine(seat: string, skeleton: Skeleton): void {
+    for (const shops of this.all) shops.poseAtMachine(seat, skeleton);
+  }
+
+  showDetailsNear(spot: Spot): void {
+    for (const shops of this.all) shops.showDetailsNear(spot);
+  }
+
+  stepDoors(actors: readonly DoorActorProximity[], dt: number): Spot[] {
+    return this.all.flatMap((shops) => shops.stepDoors(actors, dt));
+  }
+}

@@ -1,3 +1,4 @@
+import { type QuarterName, QuarterNameSchema } from "@t3-office/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
@@ -15,12 +16,17 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-describe.each([0, 1, 2, 3, 5, 8, 12])("the timetable around an office with %i rooms", (rooms) => {
+const TOWNS: readonly (readonly [rooms: number, quarters: readonly QuarterName[]])[] = [
+  ...[0, 1, 2, 3, 5, 8, 12].map((rooms) => [rooms, []] as const),
+  ...[1, 4, 12].map((rooms) => [rooms, QuarterNameSchema.options] as const),
+];
+
+describe.each(TOWNS)("the timetable around an office with %i rooms and the quarters %j", (rooms, quarters) => {
   let plan: StreetPlan;
   let roster: Roster;
   let recordings: readonly (Recording | null)[];
   beforeAll(() => {
-    const layout = createMap(rooms, 7);
+    const layout = { ...createMap(rooms, 7), quarters };
     plan = planPlace(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan.streets;
     const streets = new Streets(plan);
     roster = planServices(streets);

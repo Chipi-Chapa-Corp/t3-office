@@ -4,7 +4,7 @@ import type { Crowd, Person } from "../people/crowd.ts";
 import { Keeper } from "./keeper.ts";
 import type { Stance } from "./plan.ts";
 import type { Shop } from "./shopPlan.ts";
-import type { Shops } from "./shops.ts";
+import type { OpenShops } from "./openShops.ts";
 
 const SEEN_WITHIN = 13;
 
@@ -23,7 +23,7 @@ function clothLike(paint: number): Look["outerColor"] {
 export class Shopkeepers {
   readonly #staff = new Map<Shop, Employee>();
 
-  step(shops: Shops, crowd: Crowd, people: readonly THREE.Vector3[], focus: THREE.Vector3, seconds: number, dt: number): void {
+  step(shops: OpenShops, crowd: Crowd, people: readonly THREE.Vector3[], focus: THREE.Vector3, seconds: number, dt: number): void {
     for (const shop of this.#staff.keys()) if (!shops.list.includes(shop)) this.#dismiss(shop);
     for (const [i, shop] of shops.list.entries()) {
       if (Math.hypot(shop.x - focus.x, shop.z - focus.z) > SEEN_WITHIN) {
