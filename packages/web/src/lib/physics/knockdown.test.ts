@@ -34,7 +34,7 @@ describe("a stunned person", () => {
       return new THREE.Box3().setFromObject(person, true);
     };
     const standing = measure(0);
-    expect(bodyPivot.position.toArray()).toEqual([0, 0, 0]);
+    expect(bodyPivot.position.length()).toBe(0);
 
     let fallen = 0;
     for (let stunLeftMs = 2_600; stunLeftMs > 0; stunLeftMs -= DT * 1000) {
