@@ -51,6 +51,8 @@ export interface StageFrame {
   readonly day: number;
   readonly rain: number;
   readonly timeSec: number;
+  readonly clockSec: number;
+  readonly hour: number;
 }
 
 interface Interior {
@@ -164,7 +166,7 @@ export class WorldStage {
     shops.showDetailsNear(frame.focus);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), frame.isPeering, dt);
-    windUniforms.uWindTime.value = frame.timeSec % 3600;
+    windUniforms.uWindTime.value = frame.clockSec % 3600;
   }
 
   dispose(): void {
@@ -195,6 +197,7 @@ export class WorldStage {
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
     this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
+    kitUniforms.uSkyHour.value = frame.hour;
     kitUniforms.uSunward.value.copy(this.#sunward);
     kitUniforms.uSkyTone.value.copy(background);
     surfaceUniforms.uWet.value = rain;

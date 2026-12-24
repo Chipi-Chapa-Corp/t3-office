@@ -3,7 +3,7 @@ import { DOOR_ZONE, STOREY } from "../site.ts";
 import type { Front, House } from "./house.ts";
 
 const LAYERS = [0.03, 0.065, 0.1] as const;
-const SHORTEST = 0.4;
+const SHORTEST = 1.2;
 const LEAVES = [0x4c6b34, 0x5b7a3a, 0x3f5f3a, 0x74823c] as const;
 
 export function climb({ stone }: Site, x0: number, x1: number, y0: number, y1: number, seed: number): void {
@@ -23,7 +23,4 @@ export function climbFront(site: Site, { rnd, b }: House, { w, columns }: Front,
     const top = reach - column * 1.1;
     if (top > DOOR_ZONE + SHORTEST) strip(w / 2 - column * bay, pier * 1.15, DOOR_ZONE, top);
   }
-  const across = bay * (1.4 + rnd());
-  strip(w / 2 - across / 2, across, DOOR_ZONE - 0.12, DOOR_ZONE + 0.62);
-  if (b.floors > 3) strip(w / 2 - across * 0.4, across * 0.8, DOOR_ZONE + STOREY - 0.42, DOOR_ZONE + STOREY + 0.5);
 }
