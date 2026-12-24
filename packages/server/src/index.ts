@@ -3336,7 +3336,7 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }

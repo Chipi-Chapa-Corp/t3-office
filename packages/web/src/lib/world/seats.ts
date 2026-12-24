@@ -82,7 +82,7 @@ export class TownSeats {
   }
 }
 
-export function slideOnto({ x, z }: { readonly x: number; readonly z: number }, seat: TownSeat, dt: number): Spot {
+export function slideOnto({ x, z }: { readonly x: number; readonly z: number }, seat: Pick<TownSeat, "x" | "z" | "moved">, dt: number): Spot {
   const [fromX, fromZ] = [x + seat.moved[0], z + seat.moved[1]];
   const [dx, dz] = [seat.x - fromX, seat.z - fromZ];
   const share = Math.hypot(dx, dz) < SLIDES_WITHIN ? Math.min(1, dt * SLIDE_RATE) : 1;
