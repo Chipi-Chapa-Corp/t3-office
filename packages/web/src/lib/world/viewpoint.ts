@@ -144,6 +144,7 @@ export class Viewpoint {
   readonly #canvas: HTMLCanvasElement;
   readonly #pose: CameraPose;
   readonly #report: (mode: MouseMode) => void;
+  readonly #isMouseLent: () => boolean;
   readonly #listeners = new AbortController();
   readonly #eye = new THREE.Vector3();
   #fov = ORBIT_FOV;
@@ -156,10 +157,11 @@ export class Viewpoint {
   #before: View | null = null;
   #peering: Peering | null = null;
 
-  constructor(canvas: HTMLCanvasElement, pose: CameraPose, report: (mode: MouseMode) => void) {
+  constructor(canvas: HTMLCanvasElement, pose: CameraPose, report: (mode: MouseMode) => void, isMouseLent: () => boolean) {
     this.#canvas = canvas;
     this.#pose = pose;
     this.#report = report;
+    this.#isMouseLent = isMouseLent;
     this.#closeness = this.isFirstPerson ? 1 : 0;
     this.#otherPitch = this.isFirstPerson ? Math.PI / 5 : LOOK_AHEAD;
     const { signal } = this.#listeners;
@@ -244,7 +246,7 @@ export class Viewpoint {
     const pitchBefore = pitch.current;
     pitch.current = this.isFirstPerson ? LOOK_AHEAD : this.#otherPitch;
     this.#otherPitch = pitchBefore;
-    if (this.isFirstPerson) this.#hold().catch(() => undefined);
+    if (this.isFirstPerson) this.resume();
     else {
       zoom.current = ZOOM.steppedBack;
       this.release();
@@ -265,13 +267,17 @@ export class Viewpoint {
   }
 
   takesPress(button: number): boolean {
-    if (!this.isFirstPerson || this.isHoldingMouse || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
+    if (!this.isFirstPerson || this.isHoldingMouse || this.#isMouseLent() || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
     void this.#hold().catch(() => (this.#refusedPresses += 1));
     return true;
   }
 
   release(): void {
     if (this.isHoldingMouse) document.exitPointerLock();
+  }
+
+  resume(): void {
+    if (this.isFirstPerson) this.#hold().catch(() => undefined);
   }
 
   aim(event: PointerEvent): PointerAim {
@@ -347,7 +353,7 @@ export class Viewpoint {
     [zoom.current, pitch.current] = [view.zoom, view.pitch];
     if (this.isFirstPerson === wasFirstPerson) return;
     this.#otherPitch = pitchBefore;
-    if (this.isFirstPerson) this.#hold().catch(() => undefined);
+    if (this.isFirstPerson) this.resume();
     else this.release();
     this.#tell();
   }
@@ -368,7 +374,7 @@ export class Viewpoint {
   }
 
   async #hold(): Promise<void> {
-    await this.#canvas.requestPointerLock();
+    if (!this.#isMouseLent()) await this.#canvas.requestPointerLock();
   }
 
   #tell(): void {
