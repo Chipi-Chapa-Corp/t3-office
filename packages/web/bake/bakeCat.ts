@@ -6,6 +6,7 @@ import { FABRICS, type PackedFigure } from "../src/lib/people/form.ts";
 
 const NEAR_TRIANGLES = 9_900;
 const FAR_TRIANGLES = 1_400;
+const SAME_SIDE = 0.5 * 127 ** 2;
 const WEIGHTS = [0.6, 0.6, 0.6, 1.8, 1.8, 1.8];
 
 const EYE_FABRICS = [FABRICS.indexOf("gloss"), FABRICS.indexOf("glow")];
@@ -22,12 +23,13 @@ function averageNormals({ normal, index }: PackedFigure, kept: Uint32Array): Int
     nextEdge[corner] = firstEdge[index[corner]!]!;
     firstEdge[index[corner]!] = corner;
   }
+  const isSameSide = (a: number, b: number) => normal[a * 4]! * normal[b * 4]! + normal[a * 4 + 1]! * normal[b * 4 + 1]! + normal[a * 4 + 2]! * normal[b * 4 + 2]! > SAME_SIDE;
   const reached = [...new Set(kept)];
   for (const corner of reached) owners[corner] = corner;
   for (const from of reached) {
     for (let edge = firstEdge[from]!; edge >= 0; edge = nextEdge[edge]!) {
       const to = index[edge % 3 === 2 ? edge - 2 : edge + 1]!;
-      if (owners[to]! >= 0) continue;
+      if (owners[to]! >= 0 || !isSameSide(owners[from]!, to)) continue;
       owners[to] = owners[from]!;
       reached.push(to);
     }
