@@ -33,7 +33,7 @@ class PartsForm extends Form {
 
   override sheet(sheet: Sheet): void {
     super.sheet(sheet);
-    const alone = new Form();
+    const alone = new Form(BONES);
     alone.sheet(sheet);
     const { position, normal, skin, index } = alone.build();
     this.parts.push({
@@ -127,7 +127,7 @@ export interface Fitting {
 }
 
 export function fit(look: Look): Fitting {
-  const form = new PartsForm();
+  const form = new PartsForm(BONES);
   const body = shapeBody(look);
   dressForm(form, body);
   const { parts } = form;

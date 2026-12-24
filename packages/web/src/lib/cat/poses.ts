@@ -1,0 +1,98 @@
+import { mix } from "../world/sculptor.ts";
+import { JOINTS, SOLE } from "./anatomy.ts";
+import { PARTS, type Pose } from "./rig.ts";
+
+interface Foot {
+  readonly at: readonly [x: number, y: number, z: number];
+  readonly lean?: number;
+  readonly turn?: number;
+  readonly out?: number;
+  readonly up?: number;
+  readonly tuck?: number;
+}
+
+const foot = ({ at, lean = 0, turn = 0, out = 0.15, up = 0.25, tuck = 0 }: Foot): readonly number[] => [...at, lean, turn, out, up, tuck];
+const flip = ({ at: [x, y, z], turn = 0, ...rest }: Foot): Foot => ({ ...rest, at: [-x, y, z], turn: -turn });
+const feet = (leftFore: Foot, rightFore: Foot, leftHind: Foot, rightHind: Foot) => ({ leftFore: foot(leftFore), rightFore: foot(rightFore), leftHind: foot(leftHind), rightHind: foot(rightHind) });
+const both = (fore: Foot, hind: Foot) => feet(fore, flip(fore), hind, flip(hind));
+const tail = (...turns: readonly (readonly [climb: number, heading: number])[]) =>
+  Object.fromEntries(turns.map((turn, i) => [`tail${i + 1}`, turn])) as unknown as Pick<Pose, "tail1" | "tail2" | "tail3" | "tail4" | "tail5">;
+
+const STAND: Pose = {
+  at: JOINTS.pelvis,
+  pelvis: [0, 0, 0],
+  loin: [0, 0, 0],
+  chest: [0, 0, 0],
+  neck: [0, 0, 0],
+  head: [0.02, 0, 0],
+  ...both({ at: [SOLE.fore[0], 0.002, SOLE.fore[2]] }, { at: [SOLE.hind[0], 0.002, SOLE.hind[2]] }),
+  ...tail([0.5, 0], [0.85, 0.05], [1.1, 0.1], [1.2, 0.15], [0.8, 0.3]),
+  leftEar: [0, 0, 0],
+  rightEar: [0, 0, 0],
+  face: [0.04, 0, 0.78],
+  girth: [1, 1, 1],
+  bun: [0.01],
+};
+
+export const POSES = {
+  stand: STAND,
+  sit: {
+    ...STAND,
+    at: [0, 0.097, -0.1],
+    pelvis: [-0.88, 0, 0],
+    loin: [0.24, 0, 0],
+    chest: [0.06, 0, 0],
+    neck: [0.4, 0, 0],
+    head: [0.18, 0, 0],
+    ...both({ at: [0.03, 0.002, 0.062], turn: 0.06, out: 0.1 }, { at: [0.064, 0.001, 0], lean: -1.16, turn: 0.25, out: 0.55 }),
+    ...tail([-0.45, 0.35], [-0.05, 1], [0, 1.75], [0, 2.35], [0.05, 2.7]),
+  },
+  loaf: {
+    ...STAND,
+    at: [0, 0.112, -0.045],
+    pelvis: [0, 0, 0],
+    loin: [-0.1, 0, 0],
+    chest: [0.05, 0, 0],
+    neck: [-0.6, 0, 0],
+    head: [0.68, 0, 0],
+    ...both({ at: [0.02, 0.04, -0.01], tuck: 0.85 }, { at: [0.03, 0.05, -0.02], tuck: 0.8 }),
+    ...tail([-1.35, 1.2], [-0.85, 1.3], [0, 1.95], [0, 3], [0.02, 3.35]),
+    face: [0.8, 0, 0.78],
+    girth: [0.82, 0.88, 0.46],
+    bun: [1],
+  },
+  curl: {
+    ...STAND,
+    at: [-0.1, 0.078, -0.01],
+    pelvis: [0, -0.35, 1.563],
+    loin: [0.75, 0.067, 0],
+    chest: [0.85, 0.097, 0],
+    neck: [0.9, 0.11, 0],
+    head: [0.75, 0.032, -0.5],
+    ...feet(
+      { at: [0.03, 0.03, 0.03], lean: 0.4, turn: 1.8, tuck: 0.2 },
+      { at: [0.02, 0.045, 0.03], lean: 0.4, turn: 1.8, tuck: 0.45, out: -0.48 },
+      { at: [0.02, 0.02, -0.02], turn: 1.2 },
+      { at: [0.02, 0.045, -0.03], turn: 1.2, out: -0.3 },
+    ),
+    ...tail([-0.56, 1.1], [-0.3, 1.7], [0, 2.3], [0, 2.85], [0, 3.4]),
+    face: [1, 0, 0.2],
+  },
+  leap: {
+    ...STAND,
+    at: [0, 0.262, -0.12],
+    pelvis: [-0.3, 0, 0],
+    loin: [0.12, 0, 0],
+    chest: [0.1, 0, 0],
+    neck: [0, 0, 0],
+    head: [0.1, 0, 0],
+    ...both({ at: [0.034, 0.09, 0.24], lean: 0.5 }, { at: [0.045, 0.05, -0.3], lean: 0.9 }),
+    ...tail([0.1, 0], [0.2, 0], [0.3, 0.05], [0.3, 0.1], [0.2, 0.1]),
+    leftEar: [-0.2, 0, 0],
+    rightEar: [-0.2, 0, 0],
+  },
+} as const satisfies Readonly<Record<string, Pose>>;
+
+export function blendPoses(from: Pose, to: Pose, share: number): Pose {
+  return Object.fromEntries(PARTS.map((part) => [part, from[part].map((value, i) => mix(value, to[part][i]!, share))])) as unknown as Pose;
+}
