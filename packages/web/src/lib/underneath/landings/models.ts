@@ -11,14 +11,18 @@ const COURSE = 0.325;
 const STONE = 0.72;
 const THICK = 0.3;
 
-function wallOf(a: Carver, length: number, rise: number, isOpen: (x: number, z: number, half: number) => boolean): void {
+function wallOf(a: Carver, length: number, rise: number, doorway: number): void {
   for (let course = 0; course * COURSE < rise - 0.01; course += 1) {
     const z = (course + 0.5) * COURSE;
     for (let x = -length / 2 - (course % 2 ? STONE / 2 : 0); x < length / 2; x += STONE) {
-      const [from, to] = [Math.max(-length / 2, x), Math.min(length / 2, x + STONE)];
-      if (to - from < 0.06 || isOpen((from + to) / 2, z, (to - from) / 2)) continue;
-      const tone = STONES[Math.floor(a.random() * STONES.length)]!;
-      a.box([to - from - 0.014, THICK, COURSE - 0.014], [(from + to) / 2, THICK / 2 + a.random() * 0.028, z], tone, 0.022);
+      const [start, end] = [Math.max(-length / 2, x), Math.min(length / 2, x + STONE)];
+      const isBeside = z < STAIR.headroom;
+      const parts = isBeside ? [[start, Math.min(end, -doorway / 2)], [Math.max(start, doorway / 2), end]] as const : [[start, end]] as const;
+      for (const [from, to] of parts) {
+        if (to - from < 0.06) continue;
+        const tone = STONES[Math.floor(a.random() * STONES.length)]!;
+        a.box([to - from - 0.014, THICK, COURSE - 0.014], [(from + to) / 2, THICK / 2 + a.random() * 0.028, z], tone, 0.022);
+      }
     }
   }
 }
@@ -49,9 +53,8 @@ function framed(a: Carver, isSomebodyIn: boolean): void {
 export const MODELS = {
   room: () => {
     const a = new Carver(9201, 0.3);
-    const isDoorway = (x: number, z: number, half: number) => Math.abs(x) - half < STAIR.width / 2 - 0.02 && z < STAIR.headroom;
-    for (const [length, away, turn] of [[halfWidth * 2, halfDepth, 0], [halfWidth * 2, halfDepth, Math.PI]] as const) a.at([0, 0, 0], [0, 0, turn], () => a.at([0, away, 0], [0, 0, 0], () => wallOf(a, length, height, isDoorway)));
-    for (const turn of [UP, -UP]) a.at([0, 0, 0], [0, 0, turn], () => a.at([0, halfWidth, 0], [0, 0, 0], () => wallOf(a, halfDepth * 2, height, () => false)));
+    for (const [length, away, turn] of [[halfWidth * 2, halfDepth, 0], [halfWidth * 2, halfDepth, Math.PI]] as const) a.at([0, 0, 0], [0, 0, turn], () => a.at([0, away, 0], [0, 0, 0], () => wallOf(a, length, height, STAIR.width)));
+    for (const turn of [UP, -UP]) a.at([0, 0, 0], [0, 0, turn], () => a.at([0, halfWidth, 0], [0, 0, 0], () => wallOf(a, halfDepth * 2, height, 0)));
     for (let x = -halfWidth; x < halfWidth - 0.1; x += 1.034) for (let y = -halfDepth; y < halfDepth - 0.1; y += 0.867) a.box([1.02, 0.853, 0.1], [x + 0.517, y + 0.433, -0.05 - a.random() * 0.012], a.random() < 0.3 ? MORTAR : SLAB, 0.014);
     a.box([halfWidth * 2, halfDepth * 2, 0.08], [0, 0, height + 0.2], 0x2c221a);
     for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) a.box([0.2, halfDepth * 2, 0.2], [x, 0, height + 0.08], OAK, 0.02);
@@ -70,6 +73,10 @@ export const MODELS = {
       for (const side of SIDES) for (let course = -1; course < 8; course += 1) a.box([THICK, STAIR.tread - 0.01, COURSE - 0.012], [side * (STAIR.width / 2 + THICK / 2 + a.random() * 0.02), y, z + (course + 0.5) * COURSE], STONES[Math.floor(a.random() * STONES.length)]!, 0.018);
       a.box([STAIR.width + 0.3, STAIR.tread + 0.02, 0.14], [0, y, z + STAIR.headroom + 0.32], i % 4 ? 0x2c221a : OAK);
     }
+    const [lampY, lampZ] = [RUN / 2, -STAIR.drop / 2 + 1.55];
+    a.box([0.1, 0.12, 0.03], [STAIR.width / 2 - 0.05, lampY, lampZ - 0.03], IRON, 0.008);
+    a.cylinder(0.035, 0.07, [STAIR.width / 2 - 0.07, lampY, lampZ], IRON, 0.008, 9);
+    a.lathe([[0.003, 0], [0.012, 0.018], [0.009, 0.04], [0.001, 0.07]], [STAIR.width / 2 - 0.07, lampY, lampZ + 0.07], FLAME, 7, { glow: true, smooth: 80 });
     return a;
   },
   cupboard: () => {
@@ -242,7 +249,7 @@ export const MODELS = {
       const [x, tall] = [i * 1.15, 34 - Math.abs(i) * 1.9 + (i % 2 ? 2.6 : 0)];
       a.cylinder(0.42, tall, [x, Math.abs(i) * 0.24, 4], i % 3 ? 0x8a6a38 : 0x5f4a2c, 0.05, 10);
       a.box([0.5, 0.06, 1.1], [x, Math.abs(i) * 0.24 - 0.42, 6], 0x0a0806);
-      a.box([0.34, 0.05, 0.34], [x, Math.abs(i) * 0.24 - 0.44, 6 + tall * 0.55], EMBER, 0, { glow: true });
+      a.box([0.5, 0.05, 0.62], [x, Math.abs(i) * 0.24 - 0.44, 6 + tall * 0.55], EMBER, 0, { glow: true });
     }
     a.box([30, 4, 4], [0, 2.4, 2], 0x2a1e17, 0.2);
     return a;
@@ -251,7 +258,7 @@ export const MODELS = {
     const a = new Carver(9228, 0.8);
     a.cylinder(1.1, 46, [0, 0, 0], 0x4a433b, 0.1, 12);
     a.cylinder(1.6, 1.4, [0, 0, 0], 0x554d44, 0.2, 12);
-    for (let i = 0; i < 6; i += 1) a.ball(0.16, [Math.cos((i / 6) * TAU) * 1.25, Math.sin((i / 6) * TAU) * 1.25, 3.4], FLAME, 1, { glow: true });
+    for (let i = 0; i < 6; i += 1) a.ball(0.26, [Math.cos((i / 6) * TAU) * 1.25, Math.sin((i / 6) * TAU) * 1.25, 3.4], FLAME, 1, { glow: true });
     return a;
   },
 } satisfies Recipes;

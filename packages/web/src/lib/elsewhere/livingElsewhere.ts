@@ -82,8 +82,8 @@ export class LivingElsewhere {
     const { pieces, moving, panes, lights, voices, air } = setting;
     this.#setting = setting;
     const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "street");
-    const lent = new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "street");
-    this.#fixtures = [batch, lent, glazeRoom(STANCE, panes)];
+    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "street")] : [];
+    this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes)];
     this.root.add(...this.#fixtures.map(({ root }) => root));
     this.root.updateMatrixWorld(true);
     this.#still = [...setting.walls.map(collideBlock), ...collidePieces(STANCE, pieces, solids), ...collidePieces(STANCE, setting.borrowed, borrowed.solids)];
