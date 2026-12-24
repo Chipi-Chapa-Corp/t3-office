@@ -658,6 +658,7 @@ export const AvatarStateSchema = z.object({
   holdingMop: z.boolean().default(false),
   vehicle: VehicleKindSchema.nullable().default(null),
   stunnedUntil: z.number().nullable().default(null),
+  fallsForward: z.boolean().default(false),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
 });
@@ -797,6 +798,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("hit_by_car"),
+    fallsForward: z.boolean(),
   }),
   z.object({
     type: z.literal("vakhter_toggle"),
