@@ -1,6 +1,6 @@
 import { raiseBuildings } from "./architecture.ts";
 import { joinKits, type PackedKit } from "./kitFormat.ts";
-import type { CarveJob, RaisedTown, TownOrder } from "./kitOrder.ts";
+import type { CarveJob, CarveWork, RaisedTown, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel, wrapParcel } from "./parcel.ts";
 import { putOnShelf } from "./shelf.ts";
 import { carveModels, openWorkshop } from "./workshop.ts";
@@ -22,23 +22,22 @@ function raiseTown(order: string): RaisedTown {
   return { order, blocks: raiseBuildings(buildings, groundY) };
 }
 
-function send(desk: MessagePort, goods: unknown, label: string | null): void {
-  const parcel = wrapParcel(goods);
-  desk.postMessage(parcel, [parcel]);
-  if (label) putOnShelf(label, wrapParcel(goods)).catch(() => undefined);
+async function carve(work: CarveWork, helpers: readonly MessagePort[]): Promise<unknown> {
+  switch (work.kind) {
+    case "workshop":
+      return openWorkshop(work.workshop);
+    case "kit":
+      return carveKit(helpers);
+    case "town":
+      return raiseTown(work.order);
+  }
 }
 
-self.addEventListener("message", async ({ data: job, ports }: MessageEvent<CarveJob>) => {
+self.addEventListener("message", async ({ data: { work, label, isLast }, ports }: MessageEvent<CarveJob>) => {
   const [desk, ...helpers] = ports as [MessagePort, ...MessagePort[]];
-  switch (job.kind) {
-    case "workshop":
-      send(desk, openWorkshop(job.workshop), null);
-      self.close();
-      return;
-    case "kit":
-      send(desk, await carveKit(helpers), job.label);
-      return;
-    case "town":
-      send(desk, raiseTown(job.order), job.label);
-  }
+  const goods = await carve(work, helpers);
+  const parcel = wrapParcel(goods);
+  desk.postMessage(parcel, [parcel]);
+  if (label) await putOnShelf(label, wrapParcel(goods)).catch(() => undefined);
+  if (isLast) self.close();
 });
