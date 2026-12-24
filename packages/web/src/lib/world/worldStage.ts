@@ -518,6 +518,7 @@ export class WorldStage {
       ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
       ...city.blocks,
       ...city.paved,
+      ...city.yards,
       padded(place.skatepark, 0.3),
       ...[plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)].map((q) => padded(q, 0.2)),
       padded(garden.site, -0.7),

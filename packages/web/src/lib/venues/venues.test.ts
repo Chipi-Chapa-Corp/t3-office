@@ -12,7 +12,6 @@ import { releaseAll } from "../releases.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
 import { Darkroom } from "../things/darkroom.ts";
 import { standWith } from "../things/testing/standWith.ts";
-import type { ThingStage } from "../things/thingStage.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { collideSpaces } from "../world/halls.ts";
 import { Kit } from "../world/kitMesh.ts";
@@ -22,7 +21,7 @@ import type { Shop } from "../world/shopPlan.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
 import { HALL_WALLS } from "./hallWalls.ts";
 import { VENUES, type VenueFront } from "./index.ts";
-import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
+import { collidePieces, type LivingVenue, raiseVenue } from "./livingVenue.ts";
 import { hallPremisesOf, premisesOf, roomOf } from "./premises.ts";
 import type { Deed, Moment, Piece, Recipes, Room, Venue } from "./venue.ts";
 import { openVenue } from "./venuePack.ts";
@@ -258,6 +257,7 @@ describe("the venues of the town", () => {
     expect(rebuilt.isLocked(shop)).toBe(true);
     rebuilt.step(frame(20));
     expect(fetched).toHaveBeenCalledTimes(2);
+    rebuilt.dispose();
   });
 
   it("lend their goods to people who carry them out, and bring the models along after a reload", async () => {

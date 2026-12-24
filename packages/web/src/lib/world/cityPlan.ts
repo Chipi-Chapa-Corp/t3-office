@@ -9,6 +9,7 @@ import { layMarketSquare } from "./marketSquare.ts";
 import { layOldTown } from "./oldTown.ts";
 import { layOutskirts } from "./outskirts.ts";
 import { type Building, type Glow, type GroundPainter, type Placement, type Quad, UNPAINTED } from "./plan.ts";
+import { plotRental, type RentalPlot } from "./rentalPlot.ts";
 import { closeRoads, layRoads, lineRoads, type RoadGate } from "./roads.ts";
 import { findRoadEnd } from "./quarters/quarterStreets.ts";
 import { isInShopsWay } from "./shopPlan.ts";
@@ -42,7 +43,7 @@ export interface CityFrame {
   readonly quarters: readonly QuarterName[];
 }
 
-export interface QuarterPlan extends Pick<Relief, "blocks" | "bands" | "paved" | "climbs"> {
+export interface QuarterPlan extends Pick<Relief, "blocks" | "bands" | "paved" | "climbs" | "yards"> {
   readonly placements: readonly Placement[];
   readonly things: readonly ThingHome[];
   readonly buildings: readonly Building[];
@@ -62,6 +63,7 @@ export interface CityPlan extends QuarterPlan {
   readonly walkable: Quad;
   readonly quarters: readonly { readonly name: QuarterName; readonly ground: Quad }[];
   readonly cellar: Cellar;
+  readonly rental: RentalPlot;
 }
 
 export function groundOf(name: QuarterName, { wi, so }: Pick<TownLines, "wi" | "so">): Quad {
@@ -113,8 +115,8 @@ export function raiseHills({ no, so, cityEnd, eastEnd }: TownLines): (x: number,
   };
 }
 
-export function finishPlan({ blocks, bands, paved, climbs, placements, barriers, entrances, things, buildings, glows }: TownPlan): QuarterPlan {
-  return { blocks, bands, paved, climbs, placements: [...placements.filter(({ x, z }) => !isInShopsWay(entrances, x, z)), ...barriers], things, buildings, glows: [...glows, ...buildings.flatMap(glowUplights)] };
+export function finishPlan({ blocks, bands, paved, climbs, yards, placements, barriers, entrances, things, buildings, glows }: TownPlan): QuarterPlan {
+  return { blocks, bands, paved, climbs, yards, placements: [...placements.filter(({ x, z }) => !isInShopsWay(entrances, x, z)), ...barriers], things, buildings, glows: [...glows, ...buildings.flatMap(glowUplights)] };
 }
 
 export function layMeadows(surfaces: GroundPainter, { cityEnd, westEnd, eastEnd }: TownLines, heightAt: (x: number, z: number) => number, z0: number, z1: number): void {
@@ -157,6 +159,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     walkable,
     quarters: frame.quarters.map((name) => ({ name, ground: groundOf(name, lines) })),
     cellar: town.cellar!,
+    rental: plotRental(lines),
   };
 }
 
@@ -165,11 +168,11 @@ export interface GroundSurvey {
   isPavedAt(x: number, z: number): boolean;
 }
 
-export function surveyCity(frame: CityFrame): (plan: Pick<QuarterPlan, "paved" | "blocks" | "bands" | "climbs">) => GroundSurvey {
+export function surveyCity(frame: CityFrame): (plan: Pick<QuarterPlan, "paved" | "blocks" | "bands" | "climbs" | "yards">) => GroundSurvey {
   const lines = drawLines(frame);
   const [roads, heightAt] = [layRoads(lines, frame.hallZ, frame.skatepark.z0, UNPAINTED), raiseHills(lines)];
-  return ({ paved, blocks, bands, climbs }) => {
-    const relief = { roads, heightAt, paved, blocks, bands, climbs };
+  return ({ paved, blocks, bands, climbs, yards }) => {
+    const relief = { roads, heightAt, paved, blocks, bands, climbs, yards };
     return {
       levelAt: (x, z) => levelAt(relief, x, z),
       isPavedAt: (x, z) => levelAt(relief, x, z) !== heightAt(x, z),

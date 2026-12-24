@@ -276,6 +276,15 @@ export class ThingHands {
     if (carriage) this.#letGo(held.id, letFly(specOf(held.id)!, { ...releasedFrom(carriage), velocity, spin }, world), world);
   }
 
+  carries(name: string, { selfId }: HandsWorld): boolean {
+    const held = this.#held(selfId);
+    return held !== null && specOf(held.id)!.name === name;
+  }
+
+  useUp(world: HandsWorld): void {
+    this.#finish(this.#held(world.selfId)!.id, world);
+  }
+
   isWritable({ selfId }: HandsWorld): boolean {
     const held = this.#held(selfId);
     return held !== null && specOf(held.id)!.isPaper === true;
