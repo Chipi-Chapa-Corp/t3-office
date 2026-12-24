@@ -127,12 +127,11 @@ const STAND_FOOT: Point = [-0.11, 0.04, 0.24];
 const drawLoweredStand = drawStand(STAND_FOOT);
 const drawFoldedStand = drawStand([-0.42, 0.235, 0.085]);
 
-const carve = (...parts: readonly ((a: Carver) => void)[]) => () => {
+const carve = (draw: (a: Carver) => void) => () => {
   const a = new Carver(901, 0.16);
-  for (const draw of parts) draw(a);
+  draw(a);
   return a;
 };
-const move = (at: Point, draw: (a: Carver) => void) => (a: Carver) => a.at(p(at), [0, 0, 0], () => draw(a));
 
 const place = (forward: number, height: number, side = 0) => new THREE.Matrix4().makeTranslation(side, height, forward);
 const pitch = (angle: number) => new THREE.Matrix4().makeRotationX(angle);
@@ -199,16 +198,6 @@ export const bicycle: ThingSpec = {
 };
 
 export const carveBicycle = () => ({
-  bicycle: carve(
-    drawFrame,
-    drawFork,
-    move(FRONT, drawWheel),
-    move(REAR, drawWheel),
-    move(CRANK, drawCrank),
-    move([CRANK[0], CRANK[1] + CRANK_LENGTH, PEDAL_SPREAD], drawPedal),
-    move([CRANK[0], CRANK[1] - CRANK_LENGTH, -PEDAL_SPREAD], drawPedal),
-    drawLoweredStand,
-  ),
   "bicycle#frame": carve(drawFrame),
   "bicycle#fork": carve(drawFork),
   "bicycle#wheel": carve(drawWheel),
