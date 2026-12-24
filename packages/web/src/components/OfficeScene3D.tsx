@@ -29,6 +29,7 @@ import {
   type GraffitiStroke,
   type GraffitiSurface,
   type CatPlan,
+  type ClientMessage,
   type JanitorState,
   type OfficeLayout,
   type Meeting,
@@ -158,31 +159,31 @@ import { Seating } from "../lib/people/seating.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { ANY_PITCH, moveWithCellar } from "../lib/world/cellar/cellarPlan.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
-import { findTelescope, hintToPeer, scopeOf } from "../lib/world/lookout.ts";
+import { scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
 import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
 import { type Foothold, GROUND_FLOOR } from "../lib/world/floors.ts";
 import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
-import { inQuad } from "../lib/world/plan.ts";
+import { inQuad, type Placement } from "../lib/world/plan.ts";
 import { type MouseMode, ORBIT_FOV, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import type { BenchStore } from "../lib/benchStore.ts";
 import { Controls } from "../lib/arcade/controls.ts";
 import { Barber } from "../lib/world/barber.ts";
-import { hintToServe, serviceAt } from "../lib/world/services.ts";
-import { PageBoards, hintToOpen } from "../lib/pages/pageBoards.ts";
+import { serviceAt } from "../lib/world/services.ts";
+import { PageBoards } from "../lib/pages/pageBoards.ts";
 import type { PageStore } from "../lib/pages/pageStore.ts";
 import type { BoardStore } from "../lib/whiteboard/boardStore.ts";
-import { Whiteboards, hintToDraw } from "../lib/whiteboard/whiteboards.ts";
-import { type Carrier, hintToSit, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
+import { Whiteboards } from "../lib/whiteboard/whiteboards.ts";
+import { type Carrier, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import type { Spot } from "../lib/world/townPlan.ts";
 import { TOP as BALLOON_TOP } from "../lib/world/balloonFlight.ts";
 import { LONGEST_GAP } from "../lib/world/streets/liveStreets.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { TownClock } from "../lib/world/townClock.ts";
-import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
+import { WorldStage } from "../lib/world/worldStage.ts";
 import type { Visitor } from "../lib/venues/livingVenue.ts";
 import { Rainfall } from "../lib/weather/rainfall.ts";
 import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
@@ -199,6 +200,8 @@ import { PUSHED_SPEED } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
+import { choosePress, chooseTag, type Offer } from "../lib/offers/offer.ts";
+import { offersAround } from "../lib/offers/offers.ts";
 import { Things } from "../lib/things/things.ts";
 import type { ThingStore } from "../lib/things/thingStore.ts";
 import {
@@ -398,7 +401,7 @@ export interface OfficeScene3DProps {
   readonly vakhter?: VakhterStatus;
   readonly catPlanRef: { readonly current: CatPlan | null };
   readonly catPettersRef: { readonly current: readonly string[] };
-  readonly onPetCat: (isPetting: boolean) => void;
+  readonly send: (message: ClientMessage) => void;
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly robotCallsRef: { readonly current: readonly RobotCall[] };
   readonly meetingsRef: { readonly current: readonly Meeting[] };
@@ -680,8 +683,6 @@ const NO_DRIFT = { x: 0, z: 0 } as const;
 const WALL_EAVES = 0.35;
 const RUSTLE_EVERY_MS = 150;
 const CABIN_LAMP = { height: 2.2, color: 0xffd9a0, reach: 5, strength: 2.2 } as const;
-const GETS_OFF: ThingHint["keys"] = [["E", "Get off"], ["W", "Walk on"]];
-const PULLS_CORD: ThingHint["keys"] = [["Space", "Pull the cord"]];
 const HEADINGS: Readonly<Record<string, number>> = { KeyW: Math.PI, ArrowUp: Math.PI, KeyS: 0, ArrowDown: 0, KeyA: -Math.PI / 2, ArrowLeft: -Math.PI / 2, KeyD: Math.PI / 2, ArrowRight: Math.PI / 2 };
 const SHRUB_LEAVES = [0x5f8f3a, 0x8fae4c, 0x3f6a2c] as const;
 let lastGhostTintValid: boolean | null = null;
@@ -1084,11 +1085,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const operate = (item: PlacedFurniture): void => {
     if (!isRack(item)) propsRef.current.onInteractFurniture(item.id);
   };
-  const findTelescopeNear = () => {
-    const pos = localPosRef.current;
-    const exterior = exteriorRef.current;
-    return pos && exterior && !pos.sittingOnId ? findTelescope(exterior.plan.placements, toWorldX(pos.x), toWorldZ(pos.y)) : undefined;
-  };
   const leaveTelescope = () => {
     const [viewpoint, pos] = [viewpointRef.current, localPosRef.current];
     if (!viewpoint?.isPeering || !pos) return;
@@ -1170,71 +1166,52 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onSitSelf(null, pos.x, pos.y, null, null);
   };
   const worldStageRef = useRef<WorldStage | null>(null);
-  const findWhiteboard = () => {
-    const pos = localPosRef.current;
-    return pos && !pos.sittingOnId && propsRef.current.openBoard === null ? whiteboardsRef.current?.near(toWorldX(pos.x), toWorldZ(pos.y)) : null;
-  };
-
-  const findPageBoard = () => {
-    const pos = localPosRef.current;
-    return pos && !pos.sittingOnId && !propsRef.current.focusedStand ? pageBoards.near(toWorldX(pos.x), toWorldZ(pos.y)) : null;
-  };
-
-  const findMirror = () => {
-    const pos = localPosRef.current;
-    return pos && !pos.sittingOnId && worldStageRef.current?.mirrorNear(toWorldX(pos.x), toWorldZ(pos.y));
-  };
   const zaplatkaRef = useRef<Zaplatka | null>(null);
-  const findCat = (): ThingHint | null => {
-    const [{ selfId }, pos, zaplatka] = [propsRef.current, localPosRef.current, zaplatkaRef.current];
-    return selfId && pos && !pos.sittingOnId && zaplatka && playerRigsRef.current.get(selfId)?.freeSides.length ? zaplatka.hint(selfId, pos, propsRef.current.layout) : null;
-  };
-  const pressCat = (): boolean => {
-    if (!findCat()) return false;
-    tellWhereIAm();
-    propsRef.current.onPetCat(!zaplatkaRef.current!.isPettedBy(propsRef.current.selfId!));
-    return true;
-  };
-  const findDeed = () => {
-    const [pos, place, selfId] = [localPosRef.current, exteriorRef.current, propsRef.current.selfId];
-    const feet = selfId && playerRigsRef.current.get(selfId)?.root.position;
-    if (!pos || !place || !feet || pos.sittingOnId) return null;
-    const [deed, seat] = [place.shops.venues.deedNear(feet, pos.angle), findFreeSeat()];
-    return deed && seat && Math.hypot(seat.x - feet.x, seat.z - feet.z) <= deed.away ? null : deed;
-  };
   const findVisitors = (): Visitor[] => {
     const { avatarStore, selfId } = propsRef.current;
     return [...playerRigsRef.current].map(([id, { root, currentYaw }]) => ({ id, name: avatarStore.get(id)?.name ?? "", spot: root.position, yaw: currentYaw, seat: (id === selfId ? localPosRef.current?.sittingOnId : avatarStore.get(id)?.sittingOnId) ?? null }));
   };
-  const pressSeat = (): boolean => {
-    const ride = findRide();
-    if (ride) {
-      const doorstep = ride.carrier.doorstep(ride.id);
-      if (doorstep) getOff(doorstep);
-      return true;
-    }
-    const seat = findFreeSeat();
-    const carrier = seat && carrierOf(seat.id);
-    if (carrier) getOn(seat, carrier);
-    else if (seat) takeTownSeat(seat);
-    else if (localPosRef.current?.sittingOnId && isTownSeat(localPosRef.current.sittingOnId)) standUp();
-    else return false;
-    return true;
-  };
   const isAtMachine = (): boolean => isMachine(localPosRef.current?.sittingOnId ?? "");
   const nearestRival = ({ self }: HandsWorld, seat: TownSeat | null): number =>
     Math.min(seat ? distanceTo(seat) : Infinity, ...[...furnitureByIdRef.current.values()].filter((item) => !isRack(item)).map((item) => Math.hypot(item.x - self.x, item.y - self.y)));
-  const pressThing = (key: "pressUse" | "pressCarry"): boolean => {
+  const pressCarry = (): boolean => {
     const world = getHandsWorld();
-    if (!world || isAtMachine()) return false;
-    const ride = findRide();
-    const seat = key === "pressUse" ? findFreeSeat() : null;
-    if (ride && (key === "pressCarry" || ride.carrier.doorstep(ride.id))) return false;
-    if (seat && carrierOf(seat.id)) return false;
-    if (seat && things.hands.isWishingForSeat(world)) return false;
-    if (!things.hands[key](world, nearestRival(world, seat))) return false;
+    if (!world || isAtMachine() || findRide() || !things.hands.pressCarry(world, nearestRival(world, null))) return false;
     tellWhereIAm();
     return true;
+  };
+  const lookThrough = (telescope: Placement): void => {
+    propsRef.current.soundEngine.playCoin(0.6);
+    viewpointRef.current!.peer(scopeOf(telescope));
+    cameraFollowSelfRef.current = true;
+    setIsPeering(true);
+  };
+  const findOffers = (): Iterable<Offer> => {
+    const [handsWorld, stage, zaplatka] = [getHandsWorld(), worldStageRef.current, zaplatkaRef.current];
+    if (!handsWorld || !stage || !zaplatka) return [];
+    const { selfId } = handsWorld;
+    const [self, rig, freeSeat] = [localPosRef.current!, playerRigsRef.current.get(selfId), findFreeSeat()];
+    return offersAround({
+      props: propsRef.current,
+      selfId,
+      self,
+      at: [toWorldX(self.x), toWorldZ(self.y)],
+      body: { tellWhereIAm, getOn, getOff, sitDown: takeTownSeat, standUp, aimPaint: aimPaintRef.current, lookThrough, operate, burst: spawnInteractionBurst },
+      feet: rig?.root.position ?? null,
+      hasFreeHand: rig !== undefined && rig.freeSides.length > 0,
+      freeSeat,
+      ride: findRide(),
+      handsWorld,
+      rivalDistance: nearestRival(handsWorld, freeSeat),
+      furniture: furnitureByIdRef.current,
+      things,
+      place: exteriorRef.current!,
+      stage,
+      viewpoint: viewpointRef.current!,
+      zaplatka,
+      whiteboards: whiteboardsRef.current!,
+      pageBoards,
+    });
   };
   const sceneLightPoolRef = useRef<THREE.PointLight[]>([]);
   const particlePoolRef = useRef<ParticlePool3D | null>(null);
@@ -1326,7 +1303,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     new Map(),
   );
   const activeSprayStrokeRef = useRef<SprayStroke | null>(null);
-  const paintAheadRef = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  const aimPaintRef = useRef<() => (() => void) | null>(() => null);
   const throwAimRingRef = useRef<THREE.Mesh | null>(null);
   const smoothSunRef = useRef({ az: -0.82, el: 24 });
   const synthStepRef = useRef(0);
@@ -3289,7 +3266,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           propsRef.current.onThrowAgent?.(tx, ty);
           return;
         }
-        if (pressThing("pressCarry")) {
+        if (pressCarry()) {
           e.preventDefault();
           return;
         }
@@ -3346,82 +3323,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           leaveTelescope();
           return;
         }
-        const pos = localPosRef.current;
-        if (pos.sittingOnId) {
-          const sat = furnitureByIdRef.current.get(pos.sittingOnId);
-          if (sat && (sat.kind === "meeting_table" || sat.kind === "sofa")) {
-            e.preventDefault();
-            propsRef.current.onInteractFurniture(sat.id);
-            return;
-          }
-        }
-        const deed = findDeed();
-        if (pressCat() || pressThing("pressUse") || paintAheadRef.current(e) || (deed ? (deed.press(), true) : pressSeat())) {
+        const press = choosePress(findOffers());
+        if (press) {
           e.preventDefault();
-          return;
-        }
-        if (findMirror()) {
-          e.preventDefault();
-          propsRef.current.onUseMirror();
-          return;
-        }
-        const whiteboard = findWhiteboard();
-        if (whiteboard) {
-          e.preventDefault();
-          propsRef.current.onInteractFurniture(whiteboard.id);
-          return;
-        }
-        const pageBoard = findPageBoard();
-        if (pageBoard) {
-          e.preventDefault();
-          if (pageBoards.open(pageBoard.hit)) propsRef.current.onSelectStand?.(pageBoard.hit);
-          return;
-        }
-        const telescope = findTelescopeNear();
-        if (telescope) {
-          e.preventDefault();
-          propsRef.current.soundEngine.playCoin(0.6);
-          viewpointRef.current?.peer(scopeOf(telescope));
-          cameraFollowSelfRef.current = true;
-          setIsPeering(true);
-          return;
-        }
-        const eggResult = worldStageRef.current?.interactEasterEggNear(
-          toWorldX(pos.x),
-          toWorldZ(pos.y),
-          performance.now(),
-          (x, y, z, count, colors) => spawnInteractionBurst(x, y, z, count, colors),
-        );
-        if (eggResult) {
-          e.preventDefault();
-          if (eggResult.teleportTo && localPosRef.current) {
-            localPosRef.current.x = toLayoutX(eggResult.teleportTo.x);
-            localPosRef.current.y = toLayoutY(eggResult.teleportTo.z);
-            localPosRef.current.floor = GROUND_FLOOR;
-            localPosRef.current.vx = 0;
-            localPosRef.current.vy = 0;
-          }
-          return;
-        }
-        let nearest: PlacedFurniture | null = null;
-        let nearestDist = pos.sittingOnId ? 118 : 96;
-        for (const item of furnitureByIdRef.current.values()) {
-          if (
-            SITTABLE_FURNITURE.has(item.kind) &&
-            item.kind !== "meeting_table" &&
-            item.kind !== "sofa"
-          ) {
-            continue;
-          }
-          const d = Math.hypot(item.x - pos.x, item.y - pos.y);
-          if (d < nearestDist) {
-            nearestDist = d;
-            nearest = item;
-          }
-        }
-        if (nearest) {
-          e.preventDefault();
-          operate(nearest);
+          press();
           return;
         }
       }
@@ -3450,7 +3355,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         cameraFollowSelfRef.current = true;
         leaveTelescope();
         propsRef.current.onCancelMiniGame?.();
-        if (zaplatkaRef.current?.isPettedBy(propsRef.current.selfId!)) propsRef.current.onPetCat(false);
+        if (zaplatkaRef.current?.isPettedBy(propsRef.current.selfId!)) propsRef.current.send({ type: "pet_cat", isPetting: false });
         if (findRide()) {
           if (!e.repeat) walkAboard(e.code);
         } else if (localPosRef.current?.sittingOnId) standUp();
@@ -3851,18 +3756,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       propsRef.current.onPaintGraffiti?.({ strokeId, surface, nx, ny, nz, points: [...points] });
     };
 
-    const startStroke = (at: PointerAim, isByKey: boolean): boolean => {
-      const { selfId, soundEngine } = propsRef.current;
+    const aimStroke = (at: PointerAim, isByKey: boolean): (() => void) | null => {
+      const { selfId } = propsRef.current;
       const spot = selfId && paintHeldBy(selfId) ? findPaintable(at, null) : null;
-      if (!spot) return false;
-      const { point, ...surface } = spot;
+      return spot && (() => startStroke(spot, isByKey));
+    };
+
+    const startStroke = ({ point, ...surface }: PaintableSpot, isByKey: boolean): void => {
+      const { soundEngine } = propsRef.current;
       const strokeId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
       const stroke: SprayStroke = { strokeId, ...surface, points: [point], lastSentCount: 0, lastSentAt: 0, lastSoundAt: performance.now(), isByKey };
       activeSprayStrokeRef.current = stroke;
       soundEngine.unlock();
       soundEngine.playSprayBurst();
       sendStroke(stroke);
-      return true;
     };
 
     const continueStroke = (stroke: SprayStroke, at: PointerAim | PointerEvent) => {
@@ -4096,7 +4003,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         return;
       }
 
-      if (!selfStunnedLmb && startStroke(e, false)) {
+      const paint = selfStunnedLmb ? null : aimStroke(e, false);
+      if (paint) {
+        paint();
         capturePointer(e.pointerId);
         return;
       }
@@ -4547,7 +4456,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       press(ahead);
     };
     window.addEventListener("keydown", onUseKey, true);
-    paintAheadRef.current = (e) => startStroke(viewpoint.aimAhead(0, e), true);
+    aimPaintRef.current = () => aimStroke(viewpoint.aimAhead(0, { shiftKey: false }), true);
     const liftKey = (e: Event) => {
       if (activeSprayStrokeRef.current?.isByKey && (!(e instanceof KeyboardEvent) || e.code === "KeyE")) finishStroke(activeSprayStrokeRef.current);
     };
@@ -4847,21 +4756,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const [x, z] = slideOnto({ x: toWorldX(pos.x), z: toWorldZ(pos.y) }, seat, dt);
       [pos.x, pos.y] = [toLayoutX(x), toLayoutY(z)];
       return seat;
-    };
-
-    const findRideHint = (freeSeat: TownSeat | null): ThingHint | null => {
-      const ride = findRide();
-      if (ride) {
-        const balloon = exteriorRef.current?.balloon;
-        const keys = [...(ride.carrier.doorstep(ride.id) ? GETS_OFF : []), ...(ride.carrier === balloon && balloon.isWaitingForCord ? PULLS_CORD : [])];
-        return keys.length > 0 ? { at: viewpoint.caption, keys } : null;
-      }
-      return freeSeat && carrierOf(freeSeat.id) ? hintToSit(freeSeat) : null;
-    };
-
-    const findNotice = (): ThingHint | null => {
-      const pos = localPosRef.current;
-      return pos && !findRide() ? (exteriorRef.current?.noticeNear(toWorldX(pos.x), toWorldZ(pos.y)) ?? null) : null;
     };
 
     const stepVehicles = (
@@ -6338,23 +6232,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
-        const freeSeat = findFreeSeat();
-        const mirror = findMirror();
-        const whiteboard = findWhiteboard();
-        const pageBoard = findPageBoard();
-        const telescope = findTelescopeNear();
-        const easterEgg = localPosRef.current
-          ? worldStage.easterEggHintNear(toWorldX(localPosRef.current.x), toWorldZ(localPosRef.current.y))
-          : null;
-        const sittingOnId = localPosRef.current?.sittingOnId;
-        const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
-        const thingAtHand = handsWorld && !wantsSeat && !isAtMachine() ? things.hands.hint(handsWorld, nearestRival(handsWorld, freeSeat)) : null;
-        const served = sittingOnId ? findTownSeat(sittingOnId) : null;
-        const service = served && !(isMachine(served.id) && selfId && props.arcadeStore.runAt(served.id, selfId)) ? hintToServe(served) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? service ?? (sittingOnId ? exteriorRef.current!.shops.venues.hintInSeat(sittingOnId) : null) ?? findCat() ?? thingAtHand ?? findDeed()?.hint ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : pageBoard ? hintToOpen(pageBoard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
+        const tag = propsRef.current.needsCursor || viewpoint.isPeering ? null : chooseTag(findOffers());
+        const hint = tag?.label ?? null;
         setThingHint((shown) => (JSON.stringify({ ...shown, at: null }) === JSON.stringify({ ...hint, at: null }) ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
-        noticedThing = thingAtHand && hint === thingAtHand ? things.hands.noticed(handsWorld!, nearestRival(handsWorld!, freeSeat)) : null;
+        noticedThing = tag?.shines ?? null;
         const nextBanner = worldStage.easterEggBanner;
         setEasterEggBanner((prev) => (prev?.id === nextBanner?.id ? prev : nextBanner));
         const nextMatrix = worldStage.easterEggFx.matrix > 0.02;
