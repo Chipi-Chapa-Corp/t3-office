@@ -58,7 +58,7 @@ export const SEAT_POSES = {
   cellar_sofa: [pose([-0.32, 0.495, 0.05]), pose([0.46, 0.505, 0.08])],
   armchair: row([0], 0.51, 0.06),
   barber_chair: [pose([0, 0.6, 0.07], 0, IN_THE_CHAIR, 0.24)],
-  claw_machine: [pose([0, 0, 0.68], Math.PI, AT_CLAW)],
+  claw_machine: [pose([0, 0, 0.76], Math.PI, AT_CLAW)],
   moon_cat_cabinet: [pose([0, 0, 0.66], Math.PI, AT_CABINET)],
   dance_machine: [pose([0, 0.043, 0.3], Math.PI, ON_THE_PAD, 0.043)],
 } satisfies Readonly<Record<string, readonly SeatPose[]>>;

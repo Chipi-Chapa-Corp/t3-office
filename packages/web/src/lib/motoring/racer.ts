@@ -1,7 +1,7 @@
 import { Carver } from "../world/carver.ts";
 import type { Skin } from "../world/mesh.ts";
 import { mix, type Vec } from "../world/sculptor.ts";
-import { CHROME, CREAM, type Curve, DARK, follow, lacquer, PAINTED, spot } from "../world/vehicles/bodyPlan.ts";
+import { CHROME, CREAM, type Curve, DARK, type End, follow, lacquer, PAINTED, spot } from "../world/vehicles/bodyPlan.ts";
 import { between } from "../world/vehicles/coachwork.ts";
 import { carveFarWheels, LENS, roundLamp, SIDES, STOP, TURN } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
@@ -11,11 +11,20 @@ import { MODELS } from "./models.ts";
 const { wheels, handling, helm, dials, places, clockwork } = MODELS.racer;
 const { key } = clockwork!;
 const UP = Math.PI / 2;
+const FACE_UP: Vec = [-UP, 0, 0];
 const TRIM: Trim = { floor: 0.21, hide: 0xe8d5a6, seam: 0xb08a4e };
 const NAVY = lacquer(0x23365c);
 const BRASS: Skin = { color: 0xe2b34f, code: CHROME.code };
 const WORN = 0xf6d98a;
 const ENGRAVED = 0x6b4a1c;
+const HEADLAMP = {
+  at: spot(1.24, 0.31, 0.8),
+  sides: 28,
+  shell: [[0, -0.158], [0.045, -0.15], [0.084, -0.114], [0.107, -0.054], [0.112, 0.012]],
+  reflector: [[0.109, 0.014], [0.09, -0.034], [0.05, -0.067], [0.014, -0.077]],
+  lens: [[0.107, 0.018], [0.094, 0.0252], [0.066, 0.0375], [0.033, 0.0465], [0, 0.0495]],
+  flutes: [-0.075, -0.05, -0.025, 0, 0.025, 0.05, 0.075],
+} as const;
 const STRAP = { ahead: 0.42, wide: 0.055, hide: 0x7a4a2b } as const;
 const MANIFOLDS = [1.02, 0.88, 0.74, 0.6] as const;
 const PIPE = { side: 0.5, up: 0.345, end: -0.52 } as const;
@@ -93,20 +102,59 @@ function wings(a: Carver, isFar: boolean): void {
   });
 }
 
-function lamps(a: Carver, isFar: boolean): void {
+function headlamp(a: Carver, glass: Carver): void {
+  const { at, sides, shell: bowl, reflector, lens, flutes } = HEADLAMP;
+  const finish = { code: BRASS.code, smooth: 70 } as const;
+  const around = (radius: number, out: number, count: number) => Array.from({ length: count }, (_, i): Vec => [Math.cos((i / sides) * Math.PI * 2) * radius, Math.sin((i / sides) * Math.PI * 2) * radius, out]);
   a.mirrored(() => {
-    roundLamp(a, isFar, "nose", spot(1.24, 0.31, 0.8), 0.105, LENS, BRASS, 0.12);
-    roundLamp(a, isFar, "nose", spot(1.32, 0.56, 0.62), 0.032, TURN, BRASS, 0.05);
-    roundLamp(a, isFar, "tail", spot(-1.3, 0.56, 0.52), 0.032, TURN, BRASS, 0.05);
-    if (!isFar) a.tube([spot(1.15, 0.31, 0.75), spot(1.12, 0.26, 0.6)], 0.016, BRASS.color, 6, { code: BRASS.code });
+    a.at(at, [UP, 0, 0], () => {
+      a.lathe(bowl, [0, 0, 0], BRASS.color, sides, { ...finish, isOpen: true });
+      a.tube(around(0.115, 0.014, sides), 0.0098, BRASS.color, 5, { ...finish, isClosed: true });
+      a.sheet(reflector.map(([radius, out]) => around(radius, out, sides + 1)), [0, 0, -1], (row) => (row === 0 ? CHROME : LENS), 70);
+      a.ball(0.019, [0, 0, -0.045], LENS.color, 1, { code: LENS.code });
+      a.box([0.022, 0.02, 0.03], [0, 0.122, 0.004], BRASS.color, 0.005, { code: BRASS.code });
+    });
+    a.tube([spot(1.17, 0.31, 0.71), spot(1.155, 0.3, 0.665), spot(1.12, 0.26, 0.6)], 0.015, BRASS.color, 8, { code: BRASS.code });
+    a.lathe([[0.03, -0.012], [0.03, 0], [0.021, 0.008], [0.017, 0.022]], spot(1.171, 0.31, 0.683), BRASS.color, 12, finish);
   });
-  roundLamp(a, isFar, "tail", spot(-1.42, 0, 0.56), 0.045, STOP, BRASS, 0.05);
+  glass.mirrored(() => glass.at(at, [UP, 0, 0], () => {
+    glass.lathe(lens, [0, 0, 0], 0xffffff, sides, { code: CHROME.code, smooth: 70, isOpen: true });
+    for (const x of flutes) {
+      const tall = Math.sqrt(0.1 ** 2 - x ** 2);
+      glass.tube([-1, -0.5, 0, 0.5, 1].map((share): Vec => [x, share * tall, 0.0495 - 2.75 * (x ** 2 + (share * tall) ** 2)]), 0.0012, 0xffffff, 3);
+    }
+  }));
+}
+
+function marker(a: Carver, end: End, at: Vec, radius: number, { color, code }: Skin): void {
+  a.at(at, [end === "nose" ? UP : -UP, 0, 0], () => {
+    a.lathe([[0, -1.45], [0.88, -0.95], [1.15, 0.1], [0.98, 0.2]].map(([wide, out]) => [wide! * radius, out! * radius] as const), [0, 0, 0], BRASS.color, 14, { code: BRASS.code, smooth: 60 });
+    a.lathe([[0.99, 0.18], [0.7, 0.5], [0, 0.65]].map(([wide, out]) => [wide! * radius, out! * radius] as const), [0, 0, 0], color, 14, { code, smooth: 70 });
+  });
+}
+
+function lamps(a: Carver, glass: Carver, isFar: boolean): void {
+  if (isFar) {
+    a.mirrored(() => {
+      roundLamp(a, isFar, "nose", HEADLAMP.at, 0.105, LENS);
+      roundLamp(a, isFar, "nose", spot(1.32, 0.56, 0.62), 0.032, TURN);
+      roundLamp(a, isFar, "tail", spot(-1.3, 0.56, 0.52), 0.032, TURN);
+    });
+    roundLamp(a, isFar, "tail", spot(-1.42, 0, 0.56), 0.045, STOP);
+    return;
+  }
+  headlamp(a, glass);
+  a.mirrored(() => {
+    marker(a, "nose", spot(1.32, 0.56, 0.62), 0.032, TURN);
+    marker(a, "tail", spot(-1.3, 0.56, 0.52), 0.032, TURN);
+  });
+  marker(a, "tail", spot(-1.42, 0, 0.56), 0.045, STOP);
 }
 
 function joinHalves(a: Carver): void {
   const seam = (from: number, to: number) => {
     const steps = 9;
-    a.tube(Array.from({ length: steps + 1 }, (_, i) => hullAt(mix(from, to, i / steps), UP, 0.003)), 0.0075, PAINTED.color, 5, { paint: true });
+    a.tube(Array.from({ length: steps + 1 }, (_, i) => hullAt(mix(from, to, i / steps), UP, 0.003)), 0.0075, PAINTED.color, 4, { paint: true });
   };
   seam(1.38, HATCH.front + 0.04);
   seam(HATCH.rear - 0.05, key.ahead + 0.12);
@@ -115,7 +163,7 @@ function joinHalves(a: Carver): void {
     const [x, y, z] = hullAt(ahead, UP, 0.007);
     const s = i % 2 ? 1 : -1;
     a.box([0.05, 0.028, 0.006], [x + s * 0.026, y, z], CHROME.color, 0.002, { code: CHROME.code, turn: [0, s * 0.12, 0] });
-    a.box([0.012, 0.04, 0.003], [x, y, z - 0.002], DARK.color);
+    a.quad(0.012, 0.04, [x, y, z - 0.0012], DARK.color, { turn: FACE_UP });
   }
 }
 
@@ -136,7 +184,7 @@ function pipework(a: Carver): void {
   for (const s of SIDES) {
     for (const ahead of MANIFOLDS) {
       a.cylinder(0.034, 0.012, spot(ahead, s * (follow(HALF, ahead) * 0.985), 0.44), CHROME.color, 0.004, 12, { ...polish, turn: [0, s * UP, 0] });
-      a.tube([spot(ahead, s * (follow(HALF, ahead) - 0.01), 0.44), spot(ahead - 0.02, s * 0.45, 0.435), spot(ahead - 0.09, s * PIPE.side, PIPE.up + 0.03), spot(ahead - 0.16, s * PIPE.side, PIPE.up)], 0.02, CHROME.color, 8, polish);
+      a.tube([spot(ahead, s * (follow(HALF, ahead) - 0.01), 0.44), spot(ahead - 0.02, s * 0.45, 0.435), spot(ahead - 0.09, s * PIPE.side, PIPE.up + 0.03), spot(ahead - 0.16, s * PIPE.side, PIPE.up)], 0.02, CHROME.color, 7, polish);
     }
     a.tube([spot(MANIFOLDS[0] - 0.12, s * PIPE.side, PIPE.up), spot(-0.2, s * PIPE.side, PIPE.up), spot(-0.42, s * (PIPE.side + 0.03), PIPE.up - 0.01), spot(PIPE.end, s * (PIPE.side + 0.09), PIPE.up - 0.03)], 0.028, CHROME.color, 10, polish);
     a.lathe([[0.03, 0], [0.036, 0.03], [0.033, 0.035], [0.024, 0.03], [0.022, 0.004]], spot(PIPE.end + 0.015, s * (PIPE.side + 0.085), PIPE.up - 0.028), CHROME.color, 12, { ...polish, turn: [-UP, 0, 0], smooth: 60 });
@@ -146,11 +194,8 @@ function pipework(a: Carver): void {
 }
 
 function running(a: Carver): void {
-  for (const { at, track } of [wheels.front, wheels.rear]) {
-    a.tube([spot(at, -track, wheels.radius), spot(at, track, wheels.radius)], 0.022, DARK.color, 8);
-    const spring = (lift: number, half: number) => a.box([half * 2, 0.05, 0.012], spot(at + 0.07, 0, wheels.radius - 0.05 - lift), CHROME.color, 0.003, { code: CHROME.code });
-    [[0, 0.44], [0.014, 0.34], [0.028, 0.22]].forEach(([lift, half]) => spring(lift!, half!));
-  }
+  for (const { at, track } of [wheels.front, wheels.rear]) a.tube([spot(at, -track, wheels.radius), spot(at, track, wheels.radius)], 0.022, DARK.color, 8);
+  for (const [lift, half] of [[0, 0.44], [0.014, 0.34], [0.028, 0.22]] as const) a.box([half * 2, 0.05, 0.012], spot(wheels.front.at + 0.07, 0, wheels.radius - 0.05 - lift), CHROME.color, 0.003, { code: CHROME.code });
 }
 
 function printed(a: Carver): void {
@@ -159,12 +204,12 @@ function printed(a: Carver): void {
     a.at([x, y, z], [0, -s * ROUNDEL.lean, 0], () => {
       a.cylinder(ROUNDEL.radius, 0.012, [s * -0.004, 0, 0], CREAM.color, 0.003, 32, { turn: [0, s * UP, 0], code: CREAM.code });
       a.ring(ROUNDEL.radius - 0.012, 0.004, [s * 0.009, 0, 0], NAVY.color, 32, 4, [0, UP, 0]);
-      a.write("7", 0.15, [s * 0.01, 0, 0], NAVY.color, [0, 0, s * UP], 0.013);
+      a.print("7", 0.15, [s * 0.0095, 0, 0], NAVY.color, [0, 0, s * UP], 0.013);
     });
-    for (const ahead of [-1.05, -0.75, -0.3, 0.25, 0.95]) a.box([0.012, 0.05, 0.03], spot(ahead, s * (follow(HALF, ahead) + 0.004), follow(BELLY, ahead) + 0.012), CHROME.color, 0.003, { code: CHROME.code });
+    for (const ahead of [-0.95, -0.1, 0.85]) a.box([0.012, 0.05, 0.03], spot(ahead, s * (follow(HALF, ahead) + 0.004), follow(BELLY, ahead) + 0.012), CHROME.color, 0.003, { code: CHROME.code });
     for (let k = 0; k < 6; k += 1) {
       const [vx, vy, vz] = hullAt(1.06 - k * 0.058, s > 0 ? 0.95 : Math.PI - 0.95, 0.001);
-      a.box([0.13, 0.024, 0.012], [vx, vy, vz], DARK.color, 0.005, { turn: [0.3, s * 0.5, 0] });
+      a.at([vx, vy, vz], [0.3, s * 0.5, 0], () => a.quad(0.13, 0.026, [0, 0, 0.004], DARK.color, { turn: FACE_UP }));
       a.box([0.13, 0.012, 0.014], [vx, vy - 0.014, vz + 0.004], PAINTED.color, 0.004, { paint: true, turn: [0.3, s * 0.5, 0] });
     }
   }
@@ -190,7 +235,7 @@ function cockpit(a: Carver): void {
   carveDial(a, dials[1], clockwork!.turns);
   a.at(spot(0.128, 0, 0.71), [-0.3, 0, 0], () => {
     a.box([0.19, 0.006, 0.045], [0, 0, 0], BRASS.color, 0.004, { code: BRASS.code });
-    a.write("8 TURNS", 0.024, [0, -0.005, 0], DARK.color, [0, 0, 0], 0.0022);
+    a.print("8 TURNS", 0.024, [0, -0.0042, 0], DARK.color, [0, 0, 0], 0.0022);
   });
   pedals(a, helm, 0.44, TRIM.floor);
   column(a, helm, [0.42, 0.58]);
@@ -255,7 +300,7 @@ export function carveRacer(isFar: boolean): CarvedMotor {
   const [body, glass] = [new Carver(81, isFar ? 0 : 0.3), new Carver(82, 0)];
   shell(body, isFar);
   wings(body, isFar);
-  lamps(body, isFar);
+  lamps(body, glass, isFar);
   const pane = [0, 0.5, 1].map((t) => [-1, -0.5, 0, 0.5, 1].map((share): Vec => spot(0.24 - t * 0.07 - 0.07 * share * share, share * (0.22 - t * 0.04), 0.85 + t * 0.15 - 0.03 * share * share)));
   glass.sheet(pane, spot(0, 0, 0.9), () => ({ color: 0xffffff, code: CHROME.code }), 60);
   if (isFar) {
