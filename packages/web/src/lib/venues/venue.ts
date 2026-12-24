@@ -108,6 +108,7 @@ export interface Moment {
   readonly hour: number;
   readonly day: number;
   readonly guests: readonly Guest[];
+  readonly passers: readonly Guest[];
   readonly held: ReadonlySet<string>;
 }
 
