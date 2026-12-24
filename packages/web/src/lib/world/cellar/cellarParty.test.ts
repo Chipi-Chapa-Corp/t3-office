@@ -1,7 +1,6 @@
 import { distanceToCollider, getOfficeFootprint, type Handle, HANDLES, PLAIN_CELLAR, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
-import { ParticlePool3D } from "../../particlePool3d.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { OfficeSoundEngine } from "../../soundEngine.ts";
@@ -19,7 +18,7 @@ const { cellar } = planPlace(layout, getOfficeFootprint(layout)).plan;
 const NOW = 100_000;
 const STRIDE = 0.2;
 const JUMP = 1.2;
-const calm = { sounds: new OfficeSoundEngine(), particles: new ParticlePool3D(new THREE.Scene()) };
+const calm = { sounds: new OfficeSoundEngine() };
 const played = vi.spyOn(calm.sounds, "at");
 
 function visit(...used: Handle[]) {

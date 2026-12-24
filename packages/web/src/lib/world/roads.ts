@@ -7,7 +7,8 @@ import { layKerbBay } from "./streets/kerbBay.ts";
 import { alongLane, type Lane, LANE_WIDTH, layLane, type Phasing, type StreetPlan } from "./streets/streets.ts";
 import { boxesOf, crossingsOn, heightOnWays, lanesOf, layWay, ROAD_HALF, type Way } from "./streets/ways.ts";
 import { THEME } from "./theme.ts";
-import type { Spot, TownPlan, TownLines } from "./townPlan.ts";
+import { plotRental } from "./rentalPlot.ts";
+import { carveOut, type Spot, type TownPlan, type TownLines } from "./townPlan.ts";
 import { TRAM_CRUISE, TRAM_SPEED } from "./vehicles/catalog.ts";
 
 const LANE_INSET = LANE_WIDTH / 2;
@@ -110,7 +111,7 @@ export function layRoads(lines: TownLines, hallZ: number, parkZ: number, surface
   const walks: readonly Quad[] = [
     { x0: wi, x1: eastEnd, z0: ni, z1: ni + WALK_WIDTH },
     { x0: wi, x1: eastEnd, z0: si - WALK_WIDTH, z1: si },
-    { x0: wi, x1: cityEnd, z0: so, z1: so + WALK_WIDTH },
+    ...carveOut([{ x0: wi, x1: cityEnd, z0: so, z1: so + WALK_WIDTH }], [plotRental(lines).lane]),
     { x0: westEnd, x1: wo, z0: no - WALK_WIDTH, z1: no },
     { x0: westEnd, x1: wo, z0: so, z1: so + WALK_WIDTH },
     { x0: westEnd, x1: wo, z0: ni, z1: ni + WALK_WIDTH },

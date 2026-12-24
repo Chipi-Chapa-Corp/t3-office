@@ -3,6 +3,7 @@ import type * as THREE from "three";
 import type { OfficeScene3DProps } from "../../components/OfficeScene3D.tsx";
 import type { Zaplatka } from "../cat/zaplatka.ts";
 import type { ElsewhereGate } from "../elsewhere/gate.ts";
+import type { MailCorner } from "../mail/mailCorner.ts";
 import type { Motors } from "../motoring/motors.ts";
 import type { PageBoards } from "../pages/pageBoards.ts";
 import type { HandsWorld, ThingHint } from "../things/thingHands.ts";
@@ -21,6 +22,7 @@ type Press = () => void;
 export interface Offer {
   readonly label: ThingHint | null;
   readonly press: Press | null;
+  readonly lift?: Press | null;
   readonly shines?: string | null;
 }
 
@@ -54,11 +56,12 @@ export interface Surroundings {
   readonly at: Spot;
   readonly body: Body;
   readonly feet: THREE.Vector3 | null;
-  readonly hasFreeHand: boolean;
+  readonly freeHands: number;
   readonly freeSeat: TownSeat | null;
   readonly ride: { readonly id: string; readonly carrier: Carrier } | null;
   readonly handsWorld: HandsWorld;
   readonly rivalDistance: number;
+  readonly aimed: Offer | null;
   readonly furniture: ReadonlyMap<string, PlacedFurniture>;
   readonly things: Things;
   readonly place: Neighbourhood;
@@ -67,6 +70,7 @@ export interface Surroundings {
   readonly viewpoint: Viewpoint;
   readonly zaplatka: Zaplatka;
   readonly whiteboards: Whiteboards;
+  readonly mailCorner: MailCorner | null;
   readonly pageBoards: PageBoards;
   readonly elsewhere: ElsewhereGate;
 }
@@ -98,5 +102,10 @@ export function chooseTag(offers: Iterable<Offer>): { readonly label: ThingHint;
 
 export function choosePress(offers: Iterable<Offer>): Press | null {
   for (const { press } of offers) if (press) return press;
+  return null;
+}
+
+export function chooseLift(offers: Iterable<Offer>): Press | null {
+  for (const { lift } of offers) if (lift) return lift;
   return null;
 }

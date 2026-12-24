@@ -25,6 +25,7 @@ import type { Hall } from "./halls.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
 import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
+import { emptyFlatsIn, flatsIn } from "../homes/flats/index.ts";
 import type { SharedNotes } from "../venues/venue.ts";
 import { hallPremisesOf, premisesOf } from "../venues/premises.ts";
 import { Venues } from "../venues/venues.ts";
@@ -121,7 +122,7 @@ export class Shops extends ShopRooms {
     super(buildings);
     this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement), place);
-    this.venues = new Venues([...premisesOf(this.list), ...hallPremisesOf(this.halls)]);
+    this.venues = new Venues([...premisesOf(this.list), ...hallPremisesOf(this.halls), ...flatsIn(buildings)], emptyFlatsIn(buildings));
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
     const owners = fittings.flatMap((own, i) => own.map(({ placement }) => ({ placement, shop: this.list[i]! })));

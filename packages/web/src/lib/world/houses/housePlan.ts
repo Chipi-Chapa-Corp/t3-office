@@ -3,12 +3,12 @@ import type { Building, HouseStyle, Quad } from "../plan.ts";
 import { type Alcove, DOOR_ZONE, type Ledge, type Pane, Site, STOREY } from "../site.ts";
 import { gateOf, isCentred, planGround } from "./groundPlan.ts";
 import type { Lot, Side } from "./house.ts";
+import { STAIR } from "./stairSize.ts";
 import { isYard, planYard } from "./yard.ts";
 
 export const SLAB = 0.2;
 export const PARTITION = 0.1;
 export const THICK = { street: 0.3, party: 0.15 } as const;
-export const STAIR = { risers: 16, tread: 0.25, flight: 0.9, landing: 0.9 } as const;
 const STAIR_DEPTH = STAIR.landing * 2 + (STAIR.risers / 2 - 1) * STAIR.tread;
 const STRIPS = [1.9, 1.95, 1.85, 2, 2.05, 2.1, 2.15, 2.2, 2.25, 2.3] as const;
 const FLAT_DOOR = { w: 0.86, h: 2.05 } as const;

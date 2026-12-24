@@ -19,7 +19,7 @@ import {
   isNavPointWalkable,
   isPointWalkable,
   isTownSeat,
-  type CatPlan,
+  type CatNews,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   paintOfCan,
@@ -88,6 +88,8 @@ import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
+import { sumUp } from "./digest.ts";
+import { Mail } from "./mail.ts";
 import { Meetings } from "./meetings.ts";
 import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -1661,10 +1663,38 @@ export async function startOfficeServer(
       for (const [socketId, ws] of clients) sendMeetings(socketId, ws);
     },
   });
+  const mail = new Mail(options.stateFile ? path.join(path.dirname(options.stateFile), "mail.json") : null, {
+    isPresent: (personId) => socketsByAvatarId.has(personId),
+    newsFor: async (personId, since) => {
+      const owned = new Set(hosts.getOwnedHostIds(personId, office.getAvatar(personId)?.name ?? ""));
+      const threads = hosts.getVisibleThreads().filter(({ hostId }) => owned.has(hostId));
+      if (threads.length === 0) return "not yet";
+      const asks = new Map(
+        await Promise.all(
+          threads
+            .filter(({ status }) => status === "waiting")
+            .map(async (thread) => [thread, await getHost(thread.hostId).listAsks(thread.id).catch(() => [])] as const),
+        ),
+      );
+      return sumUp(threads, (thread) => asks.get(thread)?.map((ask) => (ask.kind === "approval" ? ask.prompt : ask.questions[0]!.question))[0], since);
+    },
+    tell: (personId, message) => {
+      for (const socketId of socketsByAvatarId.get(personId) ?? []) {
+        const socket = clients.get(socketId);
+        if (socket) sendTo(socket, message);
+      }
+    },
+    broadcast,
+  });
   const robotCallsTimer = setInterval(() => {
     robotCalls.tick();
     meetings.tick();
   }, 1_000);
+
+  function showReading(avatarId: string, isReading: boolean): void {
+    const avatar = office.setReading(avatarId, isReading);
+    if (avatar) broadcast({ type: "avatar_updated", avatar });
+  }
 
   function getHost(hostId: string): T3HostAdapter {
     const adapter = hosts.getAdapter(hostId);
@@ -1683,13 +1713,13 @@ export async function startOfficeServer(
     if (avatarId) sendTo(ws, { type: "asks_for_you", asks: robotCalls.asksFor(avatarId) });
   }
 
-  const announceCat = (plan: CatPlan, petters: readonly string[]) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan, petters: [...petters] });
+  const announceCat = (news: CatNews) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), news });
   const cat: CatController = new CatController({
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
-    getWalkers: () => [...office.getAvatars().filter(({ sittingOnId }) => sittingOnId === null).map(({ id, x, y }) => ({ id, x, y })), { id: JANITOR_ID, ...janitor.getState() }],
-    onChange: (plan, petters) => broadcast(announceCat(plan, petters)),
+    getWalkers: () => [...office.getAvatars().filter(({ id, sittingOnId }) => sittingOnId === null && !office.isStunned(id)).map(({ id, x, y, facing }) => ({ id, x, y, angle: FACING_ANGLE[facing] })), { id: JANITOR_ID, ...janitor.getState() }],
+    onChange: (news) => broadcast(announceCat(news)),
   });
   cat.start();
   const thingDesk = new ThingDesk(
@@ -1781,6 +1811,7 @@ export async function startOfficeServer(
     cat.tick();
     thingDesk.tidy();
     boards.showAllowed();
+    mail.writeDigests();
     openPages.recheck();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
@@ -2757,7 +2788,7 @@ export async function startOfficeServer(
         const relPath = path.relative(staticDir, filePath).replace(/\\/g, "/");
         const isImmutableAsset =
           (relPath.startsWith("assets/") &&
-            (ext === ".js" || ext === ".css" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
+            (ext === ".js" || ext === ".css" || ext === ".bin" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
           (/^(models|textures|sounds)\//.test(relPath) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
@@ -3156,6 +3187,7 @@ export async function startOfficeServer(
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
           thingDesk.leave(leavingId);
+          if (!closed) mail.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
@@ -3273,7 +3305,10 @@ export async function startOfficeServer(
       sendTo(ws, { type: "robot_calls", calls: robotCalls.list() });
       sendMeetings(socketId, ws);
       sendAsks(socketId, ws);
-      sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
+      sendTo(ws, { type: "rack_shown", holes: mail.rack() });
+      sendTo(ws, { type: "your_envelopes", envelopes: mail.envelopesOf(targetAvatarId) });
+      if (effectiveExternalUserId && !isReturning) mail.arrive(targetAvatarId, avatar.name);
+      sendTo(ws, announceCat(cat.getNews()));
       elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
       streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
@@ -3346,6 +3381,17 @@ export async function startOfficeServer(
     if (msg.type === "change_look") {
       const avatar = office.changeLook(avatarId, msg.look);
       if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "open_letter") {
+      if (mail.open(avatarId, msg.id)) showReading(avatarId, true);
+      return;
+    }
+
+    if (msg.type === "throw_letter_away") {
+      mail.throwAway(avatarId, msg.id);
+      showReading(avatarId, false);
       return;
     }
 
@@ -3669,6 +3715,11 @@ export async function startOfficeServer(
 
     if (msg.type === "pet_cat") {
       cat.pet(avatarId, msg.isPetting && !office.isStunned(avatarId));
+      return;
+    }
+
+    if (msg.type === "carry_cat") {
+      cat.carry(avatarId, msg.isCarrying && !office.isStunned(avatarId));
       return;
     }
 
@@ -4779,6 +4830,7 @@ export async function startOfficeServer(
         streetWatch.stop();
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
+        mail.flush();
         openPages.close();
         if (graffitiSaveTimer) {
           clearTimeout(graffitiSaveTimer);
