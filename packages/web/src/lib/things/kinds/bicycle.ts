@@ -166,13 +166,13 @@ export const bicycle: ThingSpec = {
   halfLength: 0.9,
   rests: {
     put: { roll: -0.12, lift: 0, motion: { ...AT_REST, stands: true } },
-    fallen: SIDES.map((side) => ({ roll: side * 1.21, lift: 0.03, motion: { ...AT_REST, steer: FALLEN_STEER } })),
+    fallen: SIDES.map((side) => ({ roll: side * 1.21, lift: 0.03, motion: { ...AT_REST, steer: -side * FALLEN_STEER, pedalling: side === 1 ? Math.PI : 0 } })),
   },
   body: { type: "rigid", centre: [0, 0.52, 0], size: [0.36, 1, 1.7], corners: EDGES, bounce: 0.28, friction: 0.42, sparks: true },
   isSolid: true,
   afloat: {
     seconds: 5,
-    motion: (seconds) => ({ ...AT_REST, travel: SPUN * (1 - Math.exp(-seconds / SPINS_DOWN)), steer: FALLEN_STEER * Math.min(1, seconds) }),
+    motion: (seconds, end) => ({ ...end, travel: SPUN * (1 - Math.exp(-seconds / SPINS_DOWN)), steer: end.steer * Math.min(1, seconds) }),
   },
   carry: { type: "beside", offset: [0.46, 0.1], grip: [-0.27, 1.03, 0.2] },
   sound: (sounds, moment, loudness) => {

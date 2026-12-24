@@ -98,7 +98,7 @@ export interface ThingSpec {
   readonly model: string;
   readonly isSolid: boolean;
   readonly pieces: (motion: ThingMotion) => readonly ThingPiece[];
-  readonly afloat: { readonly seconds: number; readonly motion: (seconds: number) => ThingMotion };
+  readonly afloat: { readonly seconds: number; readonly motion: (seconds: number, end: ThingMotion) => ThingMotion };
   readonly paints: readonly number[];
   readonly halfLength: number;
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;

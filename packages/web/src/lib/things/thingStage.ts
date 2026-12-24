@@ -37,6 +37,7 @@ interface FlyingThing {
   readonly first: number;
   readonly path: readonly ThingSpot[];
   readonly spot: { at: [number, number, number]; turn: [number, number, number, number] };
+  readonly end: ThingMotion;
   heard: number;
   isSettled: boolean;
 }
@@ -146,7 +147,7 @@ export class ThingStage {
       if (place.flight && age < landsAt + spec.afloat.seconds * STEPS_PER_SECOND) {
         const path = place.flight.map((point) => this.#locate(place, point)!);
         const isSettled = age >= landsAt;
-        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, heard: Math.floor(age), isSettled });
+        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, end: restingAs(spot, spec).motion, heard: Math.floor(age), isSettled });
         if (isSettled) landed.push(this.#rest(id, spec, spot));
         lie(AT_REST);
         continue;
@@ -176,7 +177,7 @@ export class ThingStage {
       const landsAt = thing.path.length - 1;
       const { seconds, motion } = thing.spec.afloat;
       follow(thing, Math.min(age, landsAt));
-      this.#pose(thing.spec, thing.first, matrixOf(thing.spot), motion(age / STEPS_PER_SECOND));
+      this.#pose(thing.spec, thing.first, matrixOf(thing.spot), motion(age / STEPS_PER_SECOND, thing.end));
       this.#hearBumps(thing, age);
       if (age >= landsAt + (thing.isSettled ? seconds * STEPS_PER_SECOND : 0)) this.#drawn = null;
     }

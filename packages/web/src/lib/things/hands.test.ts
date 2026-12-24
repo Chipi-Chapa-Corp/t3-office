@@ -190,7 +190,7 @@ describe("a crash", () => {
   });
 
   it("falls on either side, and tumbles without jumps on the way", () => {
-    const paths = hits.map((hit) => fall(hit, 1.5));
+    const paths = hits.flatMap((hit) => [1.5, -1.6].map((yaw) => fall(hit, yaw)));
     const sides = paths.map((path) => Math.sign(new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(...path.at(-1)!.turn)).y));
     expect(new Set(sides)).toEqual(new Set([-1, 1]));
     for (const path of paths) {

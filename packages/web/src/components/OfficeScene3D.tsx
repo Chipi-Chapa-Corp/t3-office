@@ -7059,6 +7059,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               holdingMop: false,
               vehicle: null,
               stunnedUntil: null,
+              fallsForward: false,
               voiceSource: "browser",
               personalT3HostId: null,
             };
