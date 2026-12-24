@@ -136,7 +136,7 @@ class LiveShift {
     if (!hasCup) for (const { at } of this.#offered(shift, clock)) if (near(you.at, [at[0], at[2]], ARM + 0.3)) this.#live.offer({ at, verb: "Take it from yourself", press: () => this.#live.log.tell(DEEDS.take) });
     if (shift.doneSince !== null && shift.ticketSince === null && clock > shift.doneSince + 3) this.#live.offer({ at: [sitter[0] - 0.5, 1.1, sitter[1]], verb: "Take the Ticket", press: () => this.#live.log.tell(DEEDS.ticket) });
     if (shift.ticketSince !== null && this.#descent(shift, clock) === 0 && this.#isOnDeck(you.at)) this.#tell(DEEDS.down, clock);
-    if (shift.downSince !== null && clock - shift.downSince > DOWN.seconds && clock - shift.downSince < DOWN.seconds + 1 && you.at[1] < -DOWN.depth / 2) this.#live.go("last_train", "platform");
+    if (shift.downSince !== null && clock - shift.downSince > DOWN.seconds && clock - shift.downSince < DOWN.seconds + 1 && you.at[1] < -DOWN.depth / 2) this.#live.leave();
   }
 
   #offered({ holds, selves }: Shift, clock: number): { readonly at: Vec; readonly turn: number }[] {
@@ -346,7 +346,7 @@ class LiveShift {
 }
 
 export default {
-  next: ["last_train"],
+  next: [],
   brief: (upstairs) => writeSketch(sketchOffice(upstairs)),
   furnish(brief) {
     const plan = read(brief);
