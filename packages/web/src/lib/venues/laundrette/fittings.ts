@@ -1,7 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, CHROME_CODE, type Vec } from "../../world/sculptor.ts";
 import { along, BRASS, disc, IRON, LEAVES, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
-import { BAR, RAIL, STAND } from "./laundrettePlan.ts";
+import { BAR, LINES, RAIL, STAND } from "./sizes.ts";
 import { CORAL, DRUM_STEEL, HONEY, NAVY, PINE } from "./palette.ts";
 
 export const FITTINGS = {
@@ -94,6 +94,19 @@ export const FITTINGS = {
     a.box([0.4, 0.26, 0.2], [0, straight + RAIL.half + 0.05, 0.08], PINE, 0.03);
     return a;
   },
+  drying_lines: () => {
+    const a = new Carver(9062, 0.2);
+    const { from, to, up, into } = LINES;
+    const middle = into[1];
+    for (const y of into) {
+      a.cylinder(0.035, up + 0.12, [from, y - middle, 0], PINE, 0.008, 10);
+      a.ball(0.05, [from, y - middle, up + 0.13], BRASS, 2);
+      a.box([0.05, 0.12, 0.12], [to - 0.025, y - middle, up], BRASS, 0.01);
+      a.tube([[from, y - middle, up], [(from + to) / 2, y - middle, up - 0.015], [to, y - middle, up]], 0.006, DRUM_STEEL, 4);
+    }
+    a.tube([[from, into[0] - middle, up + 0.05], [from, into[2] - middle, up + 0.05]], 0.02, PINE, 8);
+    return a;
+  },
   towel_board: () => {
     const a = new Carver(9061, 0.15);
     a.box([1.5, 0.32, 0.04], [0, -0.16, 0], HONEY, 0.012);
@@ -102,8 +115,8 @@ export const FITTINGS = {
   },
   floor_drain: () => {
     const a = new Carver(9060, 0);
-    a.box([4.6, 0.16, 0.012], [0, 0, 0.004], 0x59646b, 0.003);
-    along(46, 4.5, (x) => a.box([0.05, 0.12, 0.004], [x, 0, 0.011], DRUM_STEEL));
+    a.box([5.6, 0.16, 0.012], [0, 0, 0.004], 0x59646b, 0.003);
+    along(56, 5.5, (x) => a.box([0.05, 0.12, 0.004], [x, 0, 0.011], DRUM_STEEL));
     return a;
   },
 } as const;

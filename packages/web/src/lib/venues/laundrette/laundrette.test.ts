@@ -1,6 +1,9 @@
 import { Color } from "three";
 import { describe, expect, it } from "vitest";
 import { DYES, dyedTogether } from "./dye.ts";
+import { MODELS } from "./models.ts";
+import { INSIDE, PORTHOLES, ROOM } from "./sizes.ts";
+import { furnish, moving, type Wash } from "./venue.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 
 const STEP = 1 / 60;
@@ -43,5 +46,37 @@ describe("the dye", () => {
     const green = dyedTogether([6, 3]);
     expect(green.g).toBeGreaterThan(green.r);
     expect(green.g).toBeGreaterThan(green.b);
+  });
+});
+
+describe("the room", () => {
+  const load = [0, 1, 6, 3, 0, 8];
+  const washes = PORTHOLES.map((_, i): Wash => ({ since: -i * 3, load, soap: 2 }));
+  const pieces = [...furnish(), ...[0, 9, 18, 27, 40].flatMap((clock) => Object.values(moving(clock, washes, clock, [[3, 0, -9]])))];
+
+  it("uses only its own models and keeps everything within its walls", () => {
+    for (const { asset, at: [across, up, out] } of pieces) {
+      expect(Object.keys(MODELS)).toContain(asset);
+      expect(Math.abs(across)).toBeLessThanOrEqual(INSIDE.side);
+      expect(-out).toBeLessThanOrEqual(INSIDE.back);
+      expect(up).toBeGreaterThanOrEqual(0);
+      expect(up).toBeLessThanOrEqual(ROOM.height);
+    }
+  });
+
+  it("keeps the washing inside its drum", () => {
+    for (let clock = 0; clock < CYCLE.end; clock += 0.1) {
+      const now = moving(clock, [{ since: 0, load, soap: 1 }, ...PORTHOLES.slice(1).map(() => null)], 0, []);
+      load.forEach((_, i) => {
+        const [, up, out] = now[`lump0_${i}`]!.at;
+        expect(Math.hypot(up - PORTHOLES[0]!.up, -out - PORTHOLES[0]!.into)).toBeLessThan(0.29);
+      });
+    }
+  });
+
+  it("swings a sheet away from whoever pushes through it", () => {
+    const tilt = (into: number) => moving(0, PORTHOLES.map(() => null), 0, [[3.28, 0, -into]]).sheet0!.pitch!;
+    expect(tilt(8.5)).toBeGreaterThan(0.2);
+    expect(tilt(8.9)).toBeLessThan(-0.2);
   });
 });

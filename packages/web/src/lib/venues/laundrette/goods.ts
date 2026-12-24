@@ -1,6 +1,7 @@
 import { Carver } from "../../world/carver.ts";
-import { blend, CHROME_CODE, type Vec } from "../../world/sculptor.ts";
-import { along, BRASS, disc, IRON, LIT, PAINTED, SIDES, TAU, turned, UP, WHITE } from "../../world/shopJoinery.ts";
+import { blend, CHROME_CODE, PAINT_CODE, type Vec } from "../../world/sculptor.ts";
+import { along, BRASS, disc, IRON, PAINTED, SIDES, TAU, turned, UP, WHITE } from "../../world/shopJoinery.ts";
+import { LINES } from "./sizes.ts";
 import { CORAL, DRUM_STEEL, ENAMEL, HONEY, NAVY, POWDERS } from "./palette.ts";
 
 type Outline = readonly (readonly [number, number])[];
@@ -54,6 +55,18 @@ export const GOODS = {
     a.ball(0.032, [0.1, 0, -0.21], 0xfbf3e2, 1);
     for (const z of [-0.075, -0.115]) a.cylinder(0.0325, 0.014, [0, 0, z], 0xfbf3e2, 0, 10);
     a.box([0.018, 0.075, 0.045], [0, 0, 0.012], HONEY, 0.005);
+    return a;
+  },
+  wet_sheet: () => {
+    const a = new Carver(9049, 0.2);
+    const { sheet, drop } = LINES;
+    const rows = Array.from({ length: 9 }, (_, row) => Array.from({ length: 25 }, (__, i): Vec => {
+      const [across, down] = [i / 24 - 0.5, row / 8];
+      const fold = Math.sin(across * 21) * 0.032 + Math.sin(across * 9 + 1) * 0.03;
+      return [across * sheet * (1 - down * 0.03), fold * (0.35 + down * 0.65), -down * drop - Math.cos(across * 12) * 0.012 * down];
+    }));
+    a.sheet(rows, [0, 9, 0], (row) => ({ color: row === 7 ? 0xe4ded0 : WHITE, code: PAINT_CODE }), 80);
+    for (const x of [-0.46, 0, 0.46]) a.box([0.02, 0.05, 0.09], [x * sheet, 0, -0.01], HONEY, 0.005);
     return a;
   },
   cushion: () => {

@@ -1,7 +1,7 @@
 import { Carver, type Finish } from "../../world/carver.ts";
 import { CHROME_CODE, type Vec } from "../../world/sculptor.ts";
 import { BRASS, IRON, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
-import { DRUM, PORTHOLE, WASHERS, WHEEL } from "./laundrettePlan.ts";
+import { DRUM, PORTHOLE, WASHERS, WHEEL } from "./sizes.ts";
 import { CORAL, DRUM_STEEL, ENAMEL, HONEY, NAVY, PINE } from "./palette.ts";
 
 const INWARD: Vec = [-UP, 0, 0];
