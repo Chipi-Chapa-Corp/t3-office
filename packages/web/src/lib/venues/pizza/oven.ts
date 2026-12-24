@@ -6,7 +6,7 @@ import { OVEN } from "./sizes.ts";
 
 const PLASTER = 0xf0e3cc;
 const BRICKS = [0xb5573c, 0xa34a33, 0xc46a4a, 0x96432f] as const;
-const TILES = [0xd2502f, 0xc4452a, 0xdd6a3a, 0xb83c26] as const;
+const TILES = [0x2f6a5c, 0x28594e, 0x3b7d6a, 0x245046] as const;
 const BARK = [0x6b4a33, 0x5c3f2c, 0x7a5639] as const;
 const HEART = [0xe2bd84, 0xd6ab6e, 0xeacb98] as const;
 const COLUMNS = 22;
@@ -55,7 +55,7 @@ export const oven = (): Carver => {
       const [inner, outer] = [archAt(t, mouth.half, mouth.straight, mouth.arch, FRONT), domeAt(t, FRONT)];
       const [x, z] = [inner[0] + (outer[0] - inner[0]) * share, inner[2] + (outer[2] - inner[2]) * share];
       if (z < SHOULDER + 0.05) continue;
-      a.quad(0.066, 0.066, [x, FRONT - 0.006, z], ring === 3 ? (i % 2 ? 0xf4e6cb : 0x2f5a4c) : blend(any(a, TILES), 0xf0935a, a.random() ** 3 * 0.7), { code: LACQUER_CODE, turn: [(a.random() - 0.5) * 0.08, Math.PI * (t - 0.5), (a.random() - 0.5) * 0.08] });
+      a.quad(0.066, 0.066, [x, FRONT - 0.006, z], ring === 3 ? (i % 2 ? 0xf4e6cb : 0xc4452a) : blend(any(a, TILES), 0x7fb8a0, a.random() ** 3 * 0.7), { code: LACQUER_CODE, turn: [(a.random() - 0.5) * 0.08, Math.PI * (t - 0.5), (a.random() - 0.5) * 0.08] });
     }
   }
   for (let i = 0; i < 17; i += 1) {

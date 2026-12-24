@@ -125,7 +125,13 @@ const menuBoard = (): Carver => {
   a.box([1.3, 0.04, 0.92], [0, 0, 0], WALNUT, 0.01, GLOSSY);
   a.box([1.2, 0.012, 0.82], [0, -0.018, 0], 0x23352f);
   a.write("PIZZA", 0.15, [0, -0.03, 0.27], 0xf3c25a, [0, 0, 0], 0.009);
-  for (const [i, dish] of DISHES.entries()) a.write(dish, 0.062, [0, -0.028, 0.105 - i * 0.107], 0xf6ead2, [0, 0, 0], 0.0034);
+  for (const [i, dish] of DISHES.entries()) a.write(dish, 0.062, [0, -0.028, 0.125 - i * 0.096], 0xf6ead2, [0, 0, 0], 0.0034);
+  return a;
+};
+
+const tally = (): Carver => {
+  const a = new Carver(1683, 0);
+  a.box([0.01, 0.004, 0.062], [0, 0, 0], 0xf6ead2);
   return a;
 };
 
@@ -155,6 +161,7 @@ export const STORES = {
   tomato_crate: tomatoCrate,
   soda_fridge: sodaFridge,
   menu_board: menuBoard,
+  tally,
   peel_rack: peelRack,
   cheese_wheel: cheeseWheel,
 } as const;

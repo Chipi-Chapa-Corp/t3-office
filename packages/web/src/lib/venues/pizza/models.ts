@@ -26,7 +26,7 @@ export const MODELS = {
 
 export const ANSWERS = {
   marble: "built in",
-  turntable: "owes use",
+  turntable: "use",
   tub_sauce: "use",
   tub_cheese: "use",
   tub_salami: "use",
@@ -60,6 +60,7 @@ export const ANSWERS = {
   tomato_crate: "owes take",
   soda_fridge: "owes use",
   menu_board: "built in",
+  tally: "use",
   peel_rack: "built in",
   cheese_wheel: "owes take",
   wisp: "backdrop",

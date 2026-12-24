@@ -6,11 +6,12 @@ import { MARBLE } from "./sizes.ts";
 import { basil, mozzarella, mushroom, olive, salami } from "./slices.ts";
 
 const TAU = Math.PI * 2;
-const STONE = 0xf3eee6;
-const VEINS = [0xc7c1ba, 0xb7b0aa, 0xd6cfc6] as const;
-const GLAZES = [0xd2502f, 0xc4452a, 0xdd6a3a] as const;
+const STONE = 0x4f7466;
+const VEINS = [0x9dbcab, 0x7fa392, 0xc3d6c6] as const;
+const GLAZES = [0xb94a2e, 0xa53f28, 0xc65f38] as const;
 const FERN = 0x2f5a4c;
 const MILK = 0xf6ead2;
+const DEEP = 4;
 
 export const marble = (): Carver => {
   const a = new Carver(1641, 0.45);
@@ -36,7 +37,7 @@ export const marble = (): Carver => {
   }
   scattered(a, 90, radius * 0.92, (x, y) => {
     if (Math.hypot(x, y) < 0.44) return;
-    a.lathe([[0.003 + a.random() ** 3 * 0.016, 0], [0, 0.0016]], [x + (a.random() - 0.5) * 0.08, y + (a.random() - 0.5) * 0.08, top], 0xffffff, 5, { isOpen: true });
+    a.lathe([[0.003 + a.random() ** 3 * 0.016, 0], [0, 0.0016]], [x + (a.random() - 0.5) * 0.08, y + (a.random() - 0.5) * 0.08, top], 0xf0ead8, 5, { isOpen: true });
   });
   a.ring(drum + 0.07, 0.018, [0, 0, 0.2], BRASS, 44, 6);
   for (let i = 0; i < 10; i += 1) a.box([0.016, 0.08, 0.016], [Math.sin((i / 10) * TAU) * (drum + 0.035), -Math.cos((i / 10) * TAU) * (drum + 0.035), 0.2], BRASS, 0, { turn: [0, 0, (i / 10) * TAU] });
@@ -54,7 +55,7 @@ export const turntable = (): Carver => {
 const tub = (seed: number, fill: (a: Carver) => void) => (): Carver => {
   const a = new Carver(seed, 0.35);
   a.lathe([[0.24, 0], [0.26, 0.02], [0.4, 0.16], [0.44, 0.3], [0.455, 0.315], [0.44, 0.325], [0.425, 0.31]], [0, 0, 0], MILK, 26, { ...GLOSSY, isOpen: true });
-  a.lathe([[0.425, 0.31], [0.38, 0.17], [0, 0.15]], [0, 0, 0], 0xe6d6b6, 26, { ...GLOSSY, isOpen: true });
+  a.lathe([[0.425, DEEP + 0.31], [0.38, DEEP + 0.17], [0, DEEP + 0.15]], [0, 0, -DEEP], 0xe6d6b6, 26, { ...GLOSSY, isOpen: true });
   a.lathe([[0.412, 0.19], [0.429, 0.222]], [0, 0, 0.0], FERN, 26, { ...GLOSSY, isOpen: true });
   fill(a);
   return a;

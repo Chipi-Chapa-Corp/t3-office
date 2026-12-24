@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { after, BALL, FLIGHT, FULL, heatOf, isCaught, isPerfect, make, type Move, type Pie, readPie, SLICES, TOPPING_NAMES, writePie } from "./pie.ts";
+import { after, BALL, catchAt, FLIGHT, FULL, heatOf, HUGE, isPerfect, make, type Move, type Pie, readPie, SLICES, TOPPING_NAMES, writePie } from "./pie.ts";
 
 const all = (pie: Pie, moves: readonly Move[]): Pie => moves.reduce((made, move) => make(made, move)!, pie);
 const thrown = (times: number): Move[] => Array.from({ length: times }, () => ["throw", "catch"] as const).flat();
@@ -24,8 +24,15 @@ describe("a pizza", () => {
     const flying = make(all(BALL, thrown(2)), "throw")!;
     expect(after(flying, FLIGHT)).toEqual(flying);
     expect(after(flying, FLIGHT * 2)).toMatchObject({ phase: "dough", size: 1 });
-    expect(isCaught(FLIGHT / 2)).toBe(false);
-    expect(isCaught(FLIGHT)).toBe(true);
+    expect([FLIGHT / 2, FLIGHT - 0.2, FLIGHT, FLIGHT + 0.15, FLIGHT + 0.3].map(catchAt)).toEqual([null, "catch", "clean", "catch", null]);
+  });
+
+  it("does not tear for hands that catch it exactly in time, and then it has no toppings and nothing but the sky above it", () => {
+    let pie = all(BALL, thrown(FULL));
+    while (pie.size < HUGE) pie = all(pie, ["throw", "clean"]);
+    expect(make(all(BALL, thrown(FULL)), "sauce")).not.toBeNull();
+    expect(make(all(BALL, [...thrown(FULL), "throw", "clean"]), "sauce")).toBeNull();
+    expect(all(BALL, [...thrown(FULL), "throw", "clean", "throw", "catch"]).size).toBe(0);
   });
 
   it("takes no topping before it is wide enough, each only once, and is not thrown with toppings on", () => {

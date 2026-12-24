@@ -17,12 +17,13 @@ export interface Pie {
   readonly eaten: number;
 }
 
-export type Move = Topping | "oven" | "throw" | "catch" | "turn" | "out" | "eat" | "again";
+export type Move = Topping | "oven" | "throw" | "catch" | "clean" | "turn" | "out" | "eat" | "again";
 
 export const SLICES = 8;
 export const FULL = 4;
+export const HUGE = 9;
 export const FLIGHT = 1.15;
-const CATCH = { early: 0.24, late: 0.2 } as const;
+const CATCH = { early: 0.24, late: 0.2, clean: 0.085 } as const;
 const HOLDS_TOPPINGS = 2;
 const GOLDEN = 12;
 const FIRE = { all: 0.72, near: 0.28, from: Math.PI / 2 } as const;
@@ -49,7 +50,7 @@ export function readPie({ work }: Pick<Bench, "work">): Pie {
 }
 
 export function after(pie: Pie, seconds: number): Pie {
-  if (pie.phase === "air" && seconds > FLIGHT + CATCH.late) return { ...pie, phase: "dough", size: Math.max(0, pie.size - 1) };
+  if (pie.phase === "air" && seconds > FLIGHT + CATCH.late) return { ...pie, phase: "dough", size: pie.size > FULL ? 0 : Math.max(0, pie.size - 1) };
   if (pie.phase !== "oven") return pie;
   const inside = Math.min(seconds, CHARCOAL - pie.baked);
   return { ...pie, baked: pie.baked + inside, uneven: pie.uneven + inside * pie.side };
@@ -58,7 +59,10 @@ export function after(pie: Pie, seconds: number): Pie {
 export const towards = (slice: number): number => (slice / SLICES) * Math.PI * 2;
 export const heatOf = ({ baked, uneven }: Pie, slice: number): number => (FIRE.all * baked + FIRE.near * Math.cos(towards(slice) - FIRE.from) * uneven) / GOLDEN;
 export const isPerfect = (pie: Pie): boolean => Array.from({ length: SLICES }, (_, slice) => heatOf(pie, slice)).every((heat) => heat > 0.8 && heat < 1.3);
-export const isCaught = (seconds: number): boolean => seconds > FLIGHT - CATCH.early && seconds < FLIGHT + CATCH.late;
+export function catchAt(seconds: number): "clean" | "catch" | null {
+  if (seconds < FLIGHT - CATCH.early || seconds > FLIGHT + CATCH.late) return null;
+  return Math.abs(seconds - FLIGHT) < CATCH.clean ? "clean" : "catch";
+}
 
 export function make(pie: Pie, move: Move): Pie | null {
   const isDough = pie.phase === "dough";
@@ -67,7 +71,9 @@ export function make(pie: Pie, move: Move): Pie | null {
     case "throw":
       return isDough && !isLaid ? { ...pie, phase: "air" } : null;
     case "catch":
-      return pie.phase === "air" ? { ...pie, phase: "dough", size: pie.size === FULL ? 0 : pie.size + 1 } : null;
+      return pie.phase === "air" ? { ...pie, phase: "dough", size: pie.size >= FULL ? 0 : pie.size + 1 } : null;
+    case "clean":
+      return pie.phase === "air" ? { ...pie, phase: "dough", size: pie.size + 1 } : null;
     case "oven":
       return isDough && isLaid ? { ...pie, phase: "oven" } : null;
     case "turn":
@@ -79,6 +85,6 @@ export function make(pie: Pie, move: Move): Pie | null {
     case "again":
       return pie.phase === "board" ? BALL : null;
     default:
-      return isDough && pie.size >= HOLDS_TOPPINGS && !pie.toppings.includes(move) ? { ...pie, toppings: [...pie.toppings, move] } : null;
+      return isDough && pie.size >= HOLDS_TOPPINGS && pie.size <= FULL && !pie.toppings.includes(move) ? { ...pie, toppings: [...pie.toppings, move] } : null;
   }
 }
