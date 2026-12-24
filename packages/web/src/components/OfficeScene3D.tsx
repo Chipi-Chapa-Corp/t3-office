@@ -120,6 +120,7 @@ import {
 import { type Boundary, buildBoundary } from "../lib/boundary3d.ts";
 import { CLEARS_CAR_AT, findImpact, getSlideShare } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
+import { layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { type Gait, createGait, findGaitBody } from "../lib/gait3d.ts";
 import { type BuiltExteriorWorld, type CarRig, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
 import {
@@ -384,6 +385,7 @@ interface PlayerMeshRig {
   lastZ: number;
   lastShoutAt: number;
   leftLead: number;
+  fallen: number;
   currentYaw: number;
 }
 
@@ -852,6 +854,7 @@ function createPlayerRig(
     lastZ: wz,
     lastShoutAt: 0,
     leftLead: 0,
+    fallen: 0,
     currentYaw: initYaw,
   };
 }
@@ -5027,6 +5030,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             onMoveSelf(Math.round(x), Math.round(y), pos.facing);
           }
         }
+        if (localStunned) {
+          Object.assign(pos, makeRoomForBody(pos, [...collidersRef.current, ...movingColliders], layout, airState.airY, dt));
+        }
       }
 
       const selfSitting = Boolean(pos?.sittingOnId);
@@ -5493,8 +5499,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rig.lastX = rig.root.position.x;
         rig.lastZ = rig.root.position.z;
 
+        const stunLeftMs = Math.max(
+          (avatar.stunnedUntil ?? 0) - Date.now() - (propsRef.current.serverClockOffsetMs ?? 0),
+          isSelf ? crashStunUntilRef.current - performance.now() : 0,
+        );
+        const isStunned = stunLeftMs > 0;
+        rig.fallen = stepFallen(rig.fallen, stunLeftMs, dt);
+
         let desiredYaw = rig.currentYaw;
-        if (speakTarget && !moving) {
+        if (isStunned) {
+          if (isSelf && pos) desiredYaw = pos.angle;
+          else if (speedDist > 0.5 * dt) desiredYaw = Math.atan2(-mvx, -mvz);
+        } else if (speakTarget && !moving) {
           desiredYaw = Math.atan2(
             speakTarget.x - rig.root.position.x,
             speakTarget.z - rig.root.position.z,
@@ -5520,8 +5536,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           !sittingId &&
           !avatar.vehicle &&
           !activeTricksRef.current.has(avatar.id) &&
-          !(avatar.stunnedUntil && Date.now() + (propsRef.current.serverClockOffsetMs ?? 0) < avatar.stunnedUntil) &&
-          !(isSelf && performance.now() < crashStunUntilRef.current);
+          rig.fallen === 0 &&
+          !isStunned;
         if (!usesLegs) rig.gait?.release();
 
         const inhaling = isSelf ? smokingLocalRef.current.active : avatar.smoking;
@@ -5862,8 +5878,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
 
-        const serverNowAv = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
-        const isStunned = Boolean(avatar.stunnedUntil && serverNowAv < avatar.stunnedUntil);
         rig.root.visible = true;
 
         if (isSelf) {
@@ -6004,22 +6018,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetRightElbowX = -0.45;
         }
 
-        const isAvatarStunned =
-          isStunned || (isSelf && performance.now() < crashStunUntilRef.current);
-        rig.stunStarsGroup.visible = isAvatarStunned;
-        if (isAvatarStunned) {
+        layDown(rig.bodyPivot, rig.fallen);
+        rig.stunStarsGroup.visible = isStunned;
+        if (isStunned) {
           rig.stunStarsGroup.rotation.y = t * 5.6;
-          rig.stunStarsGroup.position.set(0, 0.72, -0.35);
-          rig.headPivot.rotation.z = Math.sin(t * 14) * 0.28;
-          rig.bodyPivot.rotation.x += (-1.22 - rig.bodyPivot.rotation.x) * Math.min(1, dt * 12);
-          rig.bodyPivot.rotation.z = Math.sin(t * 7) * 0.14;
-          rig.bodyPivot.position.y += (0.24 - rig.bodyPivot.position.y) * Math.min(1, dt * 12);
-          targetLeftArmX = -1.4 + Math.sin(t * 8) * 0.25;
-          targetRightArmX = -1.2 - Math.sin(t * 8) * 0.25;
-          targetLeftLegX = 0.25;
-          targetRightLegX = -0.2;
+          rig.headPivot.getWorldPosition(rig.stunStarsGroup.position);
+          rig.root.worldToLocal(rig.stunStarsGroup.position);
+          rig.stunStarsGroup.position.y += 0.42;
+          rig.headPivot.rotation.z = Math.sin(t * 5) * 0.12;
+          targetLeftArmX = 0.06;
+          targetLeftArmZ = -1.25;
+          targetRightArmX = 0.06;
+          targetRightArmZ = 1.6;
+          targetLeftLegX = -0.35;
+          targetRightLegX = 0.02;
         } else if (!activeTrickPose) {
-          rig.stunStarsGroup.position.set(0, 1.88, 0);
           rig.headPivot.rotation.z *= 0.82;
           rig.bodyPivot.rotation.z *= 0.82;
         }

@@ -5,8 +5,8 @@ const KNOCKDOWN_SPEED = 2.2;
 const NOSE_DEPTH = 0.9;
 const PUSH_SHARE = 0.95;
 const SIDE_PUSH = 2.4;
-const LIFT = 1.4;
-const LIFT_SHARE = 0.38;
+const LIFT = 2;
+const LIFT_SHARE = 0.45;
 const SLIDE_FRICTION = 9;
 
 export const CLEARS_CAR_AT = 0.9;
