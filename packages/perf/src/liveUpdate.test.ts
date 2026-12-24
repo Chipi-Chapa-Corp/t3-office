@@ -155,6 +155,15 @@ it("keeps an open Activity in place while the frontend and then the server are r
     expect(await office.evaluate(() => Reflect.get(globalThis, "seen"))).toEqual({ blankFrames: 0 });
   };
 
+  const inspector = await page.context().newCDPSession(office);
+  const measureMemory = async (): Promise<number> => {
+    await inspector.send("HeapProfiler.collectGarbage");
+    const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
+    return (usedSize + backingStorageSize) / 1e6;
+  };
+  const memory = await measureMemory();
+  const workers = page.workers().length;
+
   deployNextFrontend();
   await office.waitForFunction(
     () => {
@@ -168,6 +177,8 @@ it("keeps an open Activity in place while the frontend and then the server are r
   await takeScreenshot("after-frontend");
   await expectSameOffice();
   expect(await office.evaluate(() => Reflect.get(globalThis, "previousGraphics").isContextLost())).toBe(true);
+  await expect.poll(() => page.workers().length).toBe(workers);
+  expect((await measureMemory()) - memory).toBeLessThan(10);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 

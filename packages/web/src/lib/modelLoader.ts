@@ -4,6 +4,7 @@ import { publicAssetUrl } from "./appUrl.ts";
 import { loadFlapFont } from "./flapBoards3d.ts";
 import { type ModelKey, type PackName, packHolding } from "./models/modelKeys.ts";
 import { unpackModels } from "./models/modelPack.ts";
+import { onReplaced } from "./versionLife.ts";
 
 export type { ModelKey } from "./models/modelKeys.ts";
 
@@ -28,7 +29,16 @@ const listeners = new Set<() => void>();
 const furnitureModelListeners = new Set<(kind: FurnitureKind) => void>();
 const progressListeners = new Set<(progress: ModelLoadProgress) => void>();
 let preloadPromise: Promise<void> | null = null;
-let progressSnapshot: ModelLoadProgress = { loaded: 0, total: 2, done: false };
+const NOT_STARTED: ModelLoadProgress = { loaded: 0, total: 2, done: false };
+let progressSnapshot = NOT_STARTED;
+
+onReplaced(() => {
+  prototypeCache.clear();
+  prototypePartsCache.clear();
+  packLoads.clear();
+  preloadPromise = null;
+  progressSnapshot = NOT_STARTED;
+});
 
 function advanceProgress(done: boolean): void {
   progressSnapshot = { ...progressSnapshot, loaded: done ? progressSnapshot.total : progressSnapshot.loaded + 1, done };

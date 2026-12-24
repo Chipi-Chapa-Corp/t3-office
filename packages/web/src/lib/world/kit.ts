@@ -6,6 +6,7 @@ import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
 import type { CarveJob, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
+import { onReplaced } from "../versionLife.ts";
 import { takeFromShelf } from "./shelf.ts";
 
 const LABELS = import.meta.env.PROD
@@ -18,6 +19,16 @@ let keptBlueprint: Promise<Blueprint | null> = Promise.resolve(null);
 let blueprint: Blueprint | null = null;
 let rehearsal: Promise<Rehearsal | null> = Promise.resolve(null);
 let raiser: Worker | null = null;
+
+onReplaced(() => {
+  raiser?.terminate();
+  raiser = null;
+  kit = null;
+  keptTown = Promise.resolve(null);
+  keptBlueprint = Promise.resolve(null);
+  blueprint = null;
+  rehearsal = Promise.resolve(null);
+});
 
 function hire(): Worker {
   return new Worker(carverUrl, { type: "module" });
