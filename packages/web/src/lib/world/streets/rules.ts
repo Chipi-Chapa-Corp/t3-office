@@ -53,9 +53,10 @@ export interface Mover extends Driver {
 interface Chase {
   readonly haste: number;
   readonly fastest: number;
+  readonly cleared: number;
 }
 
-const AT_LEISURE: Chase = { haste: 1, fastest: Infinity };
+const AT_LEISURE: Chase = { haste: 1, fastest: Infinity, cleared: 0 };
 
 export type Phase = "go" | "clear" | "stop";
 
@@ -69,7 +70,7 @@ export function enter(route: Route, build: Build): Mover {
   return { build, route, cruise: build.cruise, at: 0, speed: build.cruise, alarm: 0, granted: 0, called: 0, stood: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segments[0]! };
 }
 
-const noseOf = ({ at, build }: Mover) => at + build.length / 2;
+export const noseOf = ({ at, build }: Mover) => at + build.length / 2;
 const tailOf = ({ at, build }: Mover) => at - build.length / 2;
 export const isStanding = ({ stood }: Mover) => stood > 0;
 
@@ -204,18 +205,19 @@ function paceThroughCorners({ route, at, cruise, build }: Mover): number {
   return pace;
 }
 
-function askAgain(me: Mover): void {
+function askAgain(me: Mover, cleared: number): void {
+  if (me.granted <= cleared) return;
   const entered = me.route.gates[me.granted - 1];
   if (entered && entered.line - noseOf(me) > (me.speed * me.speed) / (2 * GENTLE_BRAKING)) me.granted -= 1;
 }
 
-export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, { haste, fastest }: Chase = AT_LEISURE): void {
-  askAgain(me);
+export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, { haste, fastest, cleared }: Chase = AT_LEISURE): void {
+  askAgain(me, cleared);
   lookAround(me, others);
   const gate = me.route.gates[me.granted];
   const call = me.route.calls[me.called];
   if (gate && !(call && call.at < gate.line)) {
-    if (mayEnter(streets, me, gate, others, timeSec)) me.granted += 1;
+    if (me.granted < cleared || mayEnter(streets, me, gate, others, timeSec)) me.granted += 1;
     else leads.push({ room: gate.line - noseOf(me) + LINE_MARGIN, speed: 0 });
   }
   if (call) {
