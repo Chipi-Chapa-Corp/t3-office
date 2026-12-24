@@ -4,7 +4,7 @@ import { NOISE_GLSL } from "./noiseShader.ts";
 import { type PackedSurface, SURFACE } from "./surfaceBuilder.ts";
 import { windUniforms } from "./wind.ts";
 
-export const surfaceUniforms = { uWet: { value: 0 }, uRain: { value: 0 }, tGlow: { value: new THREE.Texture() }, uGlowArea: { value: new THREE.Vector4() } };
+export const surfaceUniforms = { uWet: kitUniforms.uWet, uRain: { value: 0 }, tGlow: { value: new THREE.Texture() }, uGlowArea: { value: new THREE.Vector4() } };
 
 const FRAGMENT_HEAD = `
 varying vec4 vToneKind;
@@ -12,6 +12,7 @@ varying vec4 vLocal;
 varying vec3 vSpot;
 uniform float uWet;
 uniform float uRain;
+const float LAMP_HEIGHT = 2.95;
 uniform sampler2D tGlow;
 uniform vec4 uGlowArea;
 uniform float uNight;
@@ -20,6 +21,16 @@ uniform vec3 uSkyTone;
 ${NOISE_GLSL}
 vec3 lampAbove(vec2 spot, vec2 slope, float height) { return textureLod(tGlow, (spot + slope * height - uGlowArea.xy) * uGlowArea.zw, 1.0).rgb; }
 vec3 lampsAlong(vec2 spot, vec2 slope) { return lampAbove(spot, slope, 0.9) + lampAbove(spot, slope, 1.8) + lampAbove(spot, slope, 2.7); }
+vec3 lampImage(vec2 spot, vec2 slope, float blur) {
+  vec3 glow = textureLod(tGlow, (spot + slope * LAMP_HEIGHT - uGlowArea.xy) * uGlowArea.zw, 0.0).rgb;
+  return glow * smoothstep(mix(0.9, 0.72, blur), mix(0.96, 0.98, blur), max(glow.r, max(glow.g, glow.b)));
+}
+vec3 lampStreak(vec2 spot, vec2 slope, float px) {
+  float grain = mix(softNoise(spot * 26.0), softNoise(spot * 5.0), smoothstep(0.01, 0.03, px));
+  vec3 streak = vec3(0.0);
+  for (int i = 0; i < 4; i++) streak += lampImage(spot, slope * exp2((float(i) + grain) * 0.45 - 0.9), 1.0);
+  return streak * 0.25;
+}
 float ringsAt(vec2 p) {
   float rings = 0.0;
   for (int i = 0; i < 2; i++) {
@@ -212,9 +223,7 @@ if (wet > 0.01 && kind != ${SURFACE.water}) {
     sheen = mix(sheen, 1.0, puddle);
   }
   tone *= (1.0 - wet * 0.68) * (1.0 - puddle * 0.55);
-  vec3 lamps = lampsAlong(w, slant) / 3.0;
-  float nearest = max(lamps.r, max(lamps.g, lamps.b));
-  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * (seen + lamps * pow(nearest, 3.0) * 9.0 * uNight);
+  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * seen + mix(lampStreak(w, slant, px) * paved * wet * 0.5, lampImage(w, slant, 0.0) * 1.2, puddle) * uNight;
 }
 diffuseColor.rgb = tone;
 `;

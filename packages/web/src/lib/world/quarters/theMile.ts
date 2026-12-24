@@ -27,7 +27,6 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Shoes", x: -10.1, z: 52, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "terrace", trade: null },
   { name: "Coffee roaster", x: -10.1, z: 60.42, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "canal", trade: "CAFÉ" },
   { name: "Spices", x: -10.1, z: 68.84, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "painted", trade: "DELI" },
-  { name: "Boutique", x: -10.1, z: 77.26, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "deco", trade: null },
   { name: "Market hall", x: -10.1, z: 113, rotY: EAST, w: 24, d: 34, floors: 2, style: "loft", trade: null, hall: "market_hall" },
   { name: "Bistro", x: -10.14, z: 129.6, rotY: 1.56, w: 8.4, d: 12, floors: 3, style: "terrace", trade: "PIZZA" },
   { name: "Hairdresser", x: -11.51, z: 140.67, rotY: 1.32, w: 8.4, d: 12, floors: 3, style: "painted", trade: "BARBER" },
@@ -58,6 +57,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Mile flats 3", x: -66.78, z: 207.5, rotY: SOUTH, w: 20, d: 12, floors: 4, style: "boulevard", trade: null },
   { name: "Mile flats 7", x: -75, z: 171, rotY: NORTH, w: 26, d: 12, floors: 4, style: "loft", trade: null },
 ];
+const HALLS = [{ plot: "hall:POTTERY", x: -10.1, z: 77.26, rotY: EAST }] as const;
 
 const WIDEST_GABLE = 12;
 const BLOCK = { north: 46, south: 212, east: 46, corner: 7.2 } as const;
@@ -93,6 +93,7 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
     const design = { ...designPlot(trade ? `${style}:${trade}` : style, town.rnd), ...(address && OPEN_HOUSES[address]), ...(hall && LARGE_HOUSES[hall]) };
     town.build({ ...design, x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
   }
+  for (const { plot, x, z, rotY } of HALLS) town.build({ ...designPlot(plot, town.rnd), x: wi + x, z: so + z, rotY });
 
   lineMainStreet(town, main!);
   lineLanes(town, ring!, at);

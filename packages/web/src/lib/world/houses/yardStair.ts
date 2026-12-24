@@ -1,3 +1,4 @@
+import { BODY_SLAB } from "@t3-office/protocol";
 import { flat, type FloorPiece } from "../floors.ts";
 import type { Building, Quad } from "../plan.ts";
 import { DOOR_ZONE } from "../site.ts";
@@ -77,6 +78,6 @@ export function fenceYardStair(stair: YardStair): readonly Barrier[] {
     upright(outer, landing.z0, landing.z1),
     upright(inner, landing.z0, flight.z0 - RAIL),
     ...banisters,
-    ...steps.filter(({ top }) => top > SHOULDERS).map(({ top, ...quad }) => ({ ...quad, bottom: 0, top: top - SHOULDERS })),
+    ...steps.filter(({ top }) => top > SHOULDERS && top < BODY_SLAB.to + SHOULDERS).map(({ top, ...quad }) => ({ ...quad, bottom: 0, top: top - SHOULDERS })),
   ];
 }

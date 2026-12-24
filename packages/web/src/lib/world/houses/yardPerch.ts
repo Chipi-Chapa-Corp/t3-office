@@ -118,9 +118,12 @@ export function furnishYardPerch(b: Building): readonly Placement[] {
 }
 
 export function coverYardPerch(b: Building): readonly Barrier[] {
-  const { side, outer, deep } = frameOf(b);
-  return FURNITURE.map(({ aside, off, half, h }) => {
-    const [x, z] = [side * aside - outer, off - deep - b.d];
-    return { x0: x - half, x1: x + half, z0: z - half, z1: z + half, bottom: DOOR_ZONE, top: DOOR_ZONE + h };
-  });
+  const perch = frameOf(b);
+  const { side, outer, inner, foot, deep } = perch;
+  const stand = (x: number, z: number, half: number, bottom: number, h: number): Barrier => ({ x0: -x - half, x1: half - x, z0: -b.d - z - half, z1: half - b.d - z, bottom, top: bottom + h });
+  return [
+    ...FURNITURE.map(({ aside, off, half, h }) => stand(outer - side * aside, deep - off, half, DOOR_ZONE, h)),
+    ...[outer, inner].map((x) => stand(x, deep, POST / 2, 0, DOOR_ZONE)),
+    stand(foot, lineOf(perch).z, LINE.post / 2, 0, DOOR_ZONE + LINE.up),
+  ];
 }

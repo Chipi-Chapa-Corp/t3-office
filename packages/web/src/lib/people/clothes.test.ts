@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Look, lookOfIdentity } from "@t3-office/protocol";
-import { fit } from "./testing/pokes.ts";
+import { LOOSE, fit } from "./testing/pokes.ts";
 import { POSES, play } from "./testing/poses.ts";
 
 const DEEP = 0.012;
@@ -40,3 +40,21 @@ describe("nothing worn cuts through what is worn over it", () => {
     }
   }, 40_000);
 });
+
+const UNDER_THE_RAINCOAT: readonly Partial<Look>[] = [
+  { top: "knit", bottom: "overalls", build: "medium" },
+  { top: "knit", bottom: "overalls", build: "slim" },
+  { top: "knit", bottom: "overalls", build: "sturdy" },
+  { top: "dress", bottom: "jeans", build: "curvy" },
+  { top: "tee", bottom: "skirt", build: "medium" },
+];
+
+it.each(UNDER_THE_RAINCOAT)("a raised knee stays under a raincoat: $top, $bottom, $build", (outfit) => {
+  const look = { ...lookOfIdentity("model"), ...PLAIN, ...outfit, outer: "raincoat" } as const;
+  const { skeleton, findPokes } = fit(look, LOOSE);
+  const coat = `gloss ${look.outerColor.toString(16)}`;
+  for (const pace of ["walk", "run"]) {
+    const spots = Array.from(play(pace, skeleton), () => findPokes().filter(({ inner, outer, at }) => outer === coat && !/^(skin|gloss)/.test(inner) && at[1]! < 0.8).length);
+    expect(spots.reduce((sum, count) => sum + count, 0) / spots.length, pace).toBeLessThan(1);
+  }
+}, 40_000);

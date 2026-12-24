@@ -98,7 +98,7 @@ class RaisedHouse {
 
   #raise(kit: Kit): Inside {
     const stairwell = raiseStairwell(this.#house.building, this.#house.plan);
-    const walls = wrapTown([stairwell]);
+    const walls = wrapTown([stairwell], "indoors");
     const [fittings, leaves] = [stairwell.outdoors, [...this.#leaves(), ...dressEntrance(this.#house)]].map((placements) => new KitBatch(kit, placements, "shop")) as [KitBatch, KitBatch];
     markPassable(leaves.root, "door");
     this.root.add(walls.root, fittings.root, leaves.root);
