@@ -246,10 +246,12 @@ class Surface {
 
 const instanceMatrix = new THREE.Matrix4();
 
+function compiledForm(drawable: THREE.Object3D): THREE.Object3D {
+  return drawable instanceof DrawBatch ? drawable.compiledAs : drawable;
+}
+
 function toCompile(drawables: readonly THREE.Object3D[]): readonly THREE.Object3D[] {
-  return drawables
-    .filter((drawable) => !(drawable instanceof THREE.Light))
-    .map((drawable) => (drawable instanceof DrawBatch ? drawable.compiledAs : drawable));
+  return drawables.filter((drawable) => !(drawable instanceof THREE.Light)).map(compiledForm);
 }
 
 export class RenderGraph {
@@ -288,6 +290,19 @@ export class RenderGraph {
     for (const batch of this.#batches.values()) {
       if (batch.prepare(camera)) visible.push(batch);
     }
+  }
+
+  visibleToCompile(): readonly THREE.Object3D[] {
+    return toCompile(this.scene.children);
+  }
+
+  keepVisible(isCompiled: (drawable: THREE.Object3D) => boolean): void {
+    const visible = this.scene.children;
+    let kept = 0;
+    for (const drawable of visible) {
+      if (drawable instanceof THREE.Light || isCompiled(compiledForm(drawable))) visible[kept++] = drawable;
+    }
+    visible.length = kept;
   }
 
   firstToCompile(): readonly THREE.Object3D[] {
