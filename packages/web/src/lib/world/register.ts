@@ -14,7 +14,7 @@ import type { PARK_PROPS } from "./parkProps.ts";
 import type { PERENNIAL_RECIPES } from "./perennials.ts";
 import type { SEAT_POSES } from "./seatPoses.ts";
 import type { SHOP_DOOR_PROPS } from "./shopDoorProps.ts";
-import type { SHOP_PROPS } from "./shopProps.ts";
+import type { FACADE_PROPS, SHOP_PROPS } from "./shopProps.ts";
 import type { SHRUB_RECIPES } from "./shrubs.ts";
 import type { STREET_PROPS } from "./street.ts";
 import type { TOWN_PROPS } from "./townProps.ts";
@@ -28,6 +28,7 @@ type Carved =
   | typeof CENTRE_PIECES
   | typeof CINEMA_PROPS
   | typeof CITY_PROPS
+  | typeof FACADE_PROPS
   | typeof GUITAR_SHOP_PROPS
   | typeof OFFICE_PROPS
   | typeof PARK_PROPS

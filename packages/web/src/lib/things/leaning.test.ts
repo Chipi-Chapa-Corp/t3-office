@@ -6,8 +6,7 @@ import { extractSolidParts, type SolidParts, standProp } from "../physics/testin
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { collideProps } from "../world/solids.ts";
-import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
-import { openWorkshop } from "../world/workshop.ts";
+import { carveGeometries, type KitModels, openEverything } from "../world/testing/kitModels.ts";
 import { KINDS } from "./catalog.ts";
 import { findLean, type LeaningWorld, seekLean } from "./leaning.ts";
 import { outlineOf } from "./outline.ts";
@@ -27,7 +26,7 @@ let parts: SolidParts;
 
 beforeAll(() => {
   stubBrowser();
-  kit = new Kit(openWorkshop("town"));
+  kit = new Kit(openEverything());
   models = carveGeometries();
   parts = extractSolidParts(models);
 }, 120_000);
