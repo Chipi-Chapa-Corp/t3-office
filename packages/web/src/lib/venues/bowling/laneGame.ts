@@ -51,7 +51,21 @@ export class LaneGame {
   get sinceRest(): number {
     const latest = this.#latest;
     if (!latest?.played.last.isOver) return 0;
-    return Math.min(CYCLE[this.rack], Math.max(0, this.#now - latest.at / 1000 - secondsOf(latest.played.last) - PAUSE));
+    return Math.min(CYCLE[this.rack], Math.max(0, this.sinceOver - PAUSE));
+  }
+
+  get sinceOver(): number {
+    const latest = this.#latest;
+    return latest?.played.last.isOver ? this.#now - latest.at / 1000 - secondsOf(latest.played.last) : -Infinity;
+  }
+
+  get sinceThrow(): number {
+    const latest = this.#latest;
+    return latest ? this.#now - latest.at / 1000 : Infinity;
+  }
+
+  get ball(): number | null {
+    return this.#latest?.played.card.shots.at(-1)!.ball ?? null;
   }
 
   get isReady(): boolean {
@@ -63,12 +77,17 @@ export class LaneGame {
     const latest = this.#latest;
     if (!latest) return null;
     const { last } = latest.played;
-    if (!last.isOver || last.standing.length > 0 || this.#now - latest.at / 1000 - secondsOf(last) > CALLED_FOR) return null;
+    if (!last.isOver || last.standing.length > 0 || this.sinceOver > CALLED_FOR) return null;
     return last.pins.length === 10 ? "STRIKE!" : "SPARE!";
   }
 
   get seats(): readonly (Seat | null)[] {
     return this.#seats.map((seat) => seat && { by: seat.by, at: seat.at, rolls: seat.played.last.isOver ? rollsAfter(seat.played) : seat.played.before });
+  }
+
+  dueSeat(present: ReadonlySet<string>): number {
+    const seats = this.seats;
+    return seats.findIndex((seat) => seat && seatToThrow(seat.by, seats, present, this.#now * 1000) !== null);
   }
 
   seatFor(id: string, present: ReadonlySet<string>): number | null {

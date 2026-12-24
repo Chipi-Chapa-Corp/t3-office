@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
-import { LIGHT_CHUNKS } from "../render/gl/lightChunks.ts";
+import { PAINTED_FRAGMENT, SHADOW_CHUNKS } from "../render/gl/paintedLight.ts";
 import { BEAM_GLSL } from "./beam.ts";
 import { SKY_GLSL } from "./sky.ts";
 import { createWorldSwatches } from "./swatches.ts";
@@ -19,7 +19,7 @@ function branchesOfUniforms(source: string): string[] {
 
 function sourceOf(drawable: THREE.Object3D): string {
   const material = (drawable as THREE.Mesh).material as THREE.Material;
-  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: PAINTED_FRAGMENT };
   material.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null!);
   return shader.fragmentShader;
 }
@@ -31,6 +31,6 @@ it("recognises a branch that graphics drivers compile once more for every value"
 });
 
 it("lets no uniform decide a branch of the world on its own", () => {
-  const sources = [...createWorldSwatches().map(sourceOf), ...Object.values(LIGHT_CHUNKS), SKY_GLSL, BEAM_GLSL];
+  const sources = [...createWorldSwatches().map(sourceOf), ...PAINTED_FRAGMENT, ...Object.values(SHADOW_CHUNKS), SKY_GLSL, BEAM_GLSL];
   expect(sources.flatMap(branchesOfUniforms)).toEqual([]);
 });
