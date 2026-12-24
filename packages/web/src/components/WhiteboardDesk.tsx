@@ -4,6 +4,7 @@ import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerE
 import { isEditableKeyboardEvent } from "../lib/keyboardShortcuts.ts";
 import type { BoardStore, Nib, Spot } from "../lib/whiteboard/boardStore.ts";
 import { photograph } from "../lib/whiteboard/inkSheet.ts";
+import { ToolButton } from "./ToolButton.tsx";
 import "./WhiteboardDesk.css";
 
 const inks = Object.keys(INKS) as Ink[];
@@ -187,22 +188,6 @@ export function WhiteboardDesk({ board, store, lockedReason, readers, onSend, on
         <ToolButton label="Step back (Esc)" onClick={onClose}><X size={20} /></ToolButton>
       </div>
     </>
-  );
-}
-
-interface ToolButtonProps {
-  readonly label: string;
-  readonly isChosen?: boolean;
-  readonly isDisabled?: boolean;
-  readonly onClick: () => void;
-  readonly children: React.ReactNode;
-}
-
-function ToolButton({ label, isChosen = false, isDisabled = false, onClick, children }: ToolButtonProps) {
-  return (
-    <button type="button" className={`board-tool ${isChosen ? "is-chosen" : ""}`} aria-label={label} title={label} aria-pressed={isChosen} disabled={isDisabled} onClick={onClick}>
-      {children}
-    </button>
   );
 }
 

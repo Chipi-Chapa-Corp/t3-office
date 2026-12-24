@@ -151,7 +151,7 @@ export class Confetti {
     else [at.x, at.z] = [x, z];
     at.y += velocity.y * dt;
     turn.premultiply(spun.setFromAxisAngle(axis, spin * dt));
-    const floor = Math.max(world.groundAt(at.x, at.z), shelfUnder(near, at.x, at.z, at.y + 0.1)) + ABOVE_GROUND + phase * 0.001;
+    const floor = Math.max(world.groundAt(at.x, at.z, at.y), shelfUnder(near, at.x, at.z, at.y + 0.1)) + ABOVE_GROUND + phase * 0.001;
     if (at.y > floor) return;
     at.y = floor;
     turn.setFromAxisAngle(UP, phase * 5);

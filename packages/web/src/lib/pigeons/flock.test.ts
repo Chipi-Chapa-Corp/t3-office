@@ -6,7 +6,7 @@ import { Flock } from "./flock.ts";
 const DT = 1 / 30;
 const HOME = { at: new THREE.Vector3(20, 0, 20), nearest: 3.4, furthest: 7.5 };
 const fountain = createCollider(20 / WORLD_SCALE, 20 / WORLD_SCALE, 2.6 / WORLD_SCALE, 2.6 / WORLD_SCALE, 1.7);
-const world = { colliders: [fountain], groundAt: () => 0 };
+const world = { colliders: [fountain], rise: 0, groundAt: () => 0 };
 const silent = { flutter: () => undefined, peck: () => undefined };
 
 function live(flock: Flock, seconds: number, people: (time: number) => readonly (readonly [string, THREE.Vector3])[] = () => [], each = () => undefined as void): void {

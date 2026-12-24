@@ -1,19 +1,19 @@
-import { CAT_EVENTS, type Game, type GameName, MoonCat } from "@t3-office/protocol";
+import { CAT_EVENTS, type Game, MoonCat } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
-import { type CatCall, catCall, TICKS_PER_BAR } from "./chiptune.ts";
+import { type CatCall, catCall, type SongName, TICKS_PER_BAR } from "./chiptune.ts";
 import { barOf } from "./songbook.ts";
 
 const LATEST_ENTRY = 8;
-const MUSIC: Readonly<Record<GameName, number>> = { moon_step: 1, moon_cat: 0.55 };
+const MUSIC: Readonly<Record<SongName, number>> = { moon_step: 1, moon_cat: 0.55 };
 const CALL_VOLUME = 1;
 const CALLS = Object.keys(CAT_EVENTS) as CatCall[];
 
 export class MachineSounds {
   readonly #id: string;
-  readonly #name: GameName;
+  readonly #name: SongName;
   #bar = -1;
 
-  constructor(machine: string, game: GameName) {
+  constructor(machine: string, game: SongName) {
     this.#id = `arcade:${machine}`;
     this.#name = game;
   }
