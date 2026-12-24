@@ -3,15 +3,21 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      afresh:
+        description: Repeat even what passed before
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: true
+  group: ci-${{ inputs.afresh && 'afresh' || github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ !inputs.afresh }}
+
+env:
+  CHECKS_AFRESH: ${{ inputs.afresh && '1' || '' }}
 
 jobs:
   build:
@@ -21,7 +27,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       tree: ${{ steps.prepare.outputs.tree }}
-      published: ${{ steps.prepare.outputs.published }}
+      needed: ${{ steps.prepare.outputs.needed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,34 +36,11 @@ jobs:
       - uses: ./.github/actions/prepare
         id: prepare
 
-      - name: Identify what is built only when it changes
-        if: steps.prepare.outputs.published != 'true'
-        id: content
-        run: |
-          echo "deploy=$(git ls-tree HEAD Containerfile compose.yml .dockerignore scripts/ packages/server/src/supervisor.ts packages/server/src/handover.ts packages/server/src/releases.ts | grep -v '\.py$' | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
-          echo "orchestra=$(git ls-tree HEAD packages/web/src/lib/audio/orchestra packages/web/src/lib/audio/orchestra.wasm | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
-
-      - name: Was this deploy code tested before?
-        if: steps.prepare.outputs.published != 'true'
-        id: deploy-tested
-        uses: actions/cache@v6
-        with:
-          path: .deploy-tested
-          key: deploy-tested-${{ steps.content.outputs.deploy }}
-
-      - name: Was this orchestra module built from this source before?
-        if: steps.prepare.outputs.published != 'true'
-        id: orchestra-built
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/orchestra-built
-          key: orchestra-built-${{ steps.content.outputs.orchestra }}
-
-      - if: steps.prepare.outputs.published != 'true'
+      - if: steps.prepare.outputs.needed
         run: pnpm build
 
       - name: Start the server and wait for /api/health
-        if: steps.prepare.outputs.published != 'true'
+        if: steps.prepare.outputs.needed
         run: |
           T3_OFFICE_STATE_FILE=$RUNNER_TEMP/hosts.json PORT=4199 node packages/server/dist/index.js >server.log 2>&1 &
           curl -fsS --retry 50 --retry-delay 0 --retry-max-time 20 --retry-all-errors http://127.0.0.1:4199/api/health || { cat server.log; exit 1; }
@@ -65,7 +48,7 @@ jobs:
           kill $!
 
       - name: Hand the build over
-        if: steps.prepare.outputs.published != 'true'
+        if: steps.prepare.outputs.needed && !inputs.afresh
         uses: actions/upload-artifact@v7
         with:
           name: build
@@ -76,27 +59,36 @@ jobs:
           compression-level: 1
 
       - name: Launch budget and an update in a real browser
-        if: steps.prepare.outputs.published != 'true'
+        if: steps.prepare.outputs.needed
         env:
           LIVE_UPDATE_DIST: packages/web/dist
         run: pnpm run --no-bail '/^check-browser:/'
 
       - name: The orchestra module is built from its source
-        if: steps.prepare.outputs.published != 'true' && steps.orchestra-built.outputs.cache-hit != 'true'
-        run: |
-          pnpm --filter @t3-office/web orchestra
-          git diff --exit-code -- '*.wasm'
-          touch ~/.cache/orchestra-built
+        if: steps.prepare.outputs.needed
+        run: >-
+          node packages/checks/src/command.ts --name orchestra
+          --reads packages/web/src/lib/audio/orchestra --reads packages/web/src/lib/audio/orchestra.wasm
+          'pnpm --filter @t3-office/web orchestra; git diff --exit-code -- "*.wasm"'
 
       - name: Test the deploy scripts and the container image
-        if: steps.prepare.outputs.published != 'true' && steps.deploy-tested.outputs.cache-hit != 'true'
-        run: |
-          shellcheck -S warning scripts/*.sh
-          pipx install podman-compose
-          ./scripts/auto-deploy.test.sh
-          touch .deploy-tested
+        if: steps.prepare.outputs.needed
+        run: >-
+          node packages/checks/src/command.ts --name deploy
+          --reads Containerfile --reads compose.yml --reads .dockerignore --reads scripts
+          --reads packages/server/src/supervisor.ts --reads packages/server/src/handover.ts --reads packages/server/src/releases.ts
+          'shellcheck -S warning scripts/*.sh; pipx install podman-compose; ./scripts/auto-deploy.test.sh'
         env:
           PODMAN_COMPOSE_PROVIDER: podman-compose
+
+      - name: Hand over what passed
+        if: steps.prepare.outputs.needed && !inputs.afresh
+        uses: actions/upload-artifact@v7
+        with:
+          name: checked-build
+          path: node_modules/.checked
+          include-hidden-files: true
+          retention-days: 1
 
   tests:
     name: ${{ matrix.name }}
@@ -105,6 +97,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.afresh && 1 || 3 }}
       matrix:
         include:
           - name: Tests of the town
@@ -121,88 +114,15 @@ jobs:
       - uses: ./.github/actions/prepare
         id: prepare
 
-      - name: Remember what passed in earlier runs of this pull request, and how long it took
-        if: steps.prepare.outputs.published != 'true'
-        uses: actions/cache/restore@v6
+      - if: steps.prepare.outputs.needed
+        uses: ./.github/actions/test
         with:
-          path: |
-            node_modules/.checked
-            node_modules/.vite/vitest
-          key: ${{ matrix.check }}-passed-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ${{ matrix.check }}-passed-
-
-      - name: Does a test need ffmpeg or the speech recognition models?
-        if: steps.prepare.outputs.published != 'true' && matrix.check == 'check-server'
-        id: needs
-        run: |
-          pnpm --silent check-server:test --plan | tee plan
-          if grep -q packages/server plan; then echo "ffmpeg=ffmpeg-$ImageVersion" >>"$GITHUB_OUTPUT"; fi
-          if grep -q localStt plan; then echo "models=true" >>"$GITHUB_OUTPUT"; fi
-
-      - name: Restore the speech recognition models
-        if: steps.needs.outputs.models
-        id: stt-models
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/stt-models
-          key: stt-models-${{ hashFiles('Containerfile') }}
-
-      - name: Take the speech recognition models from the container image
-        if: steps.needs.outputs.models && steps.stt-models.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/.cache/stt-models
-          podman build --target stt-models -t stt-models .
-          podman run --rm stt-models tar -cC /opt/stt . | tar -xC ~/.cache/stt-models
-
-      - name: Restore ffmpeg, which decodes every voice in a call
-        if: steps.needs.outputs.ffmpeg
-        id: ffmpeg
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ffmpeg
-          key: ${{ steps.needs.outputs.ffmpeg }}
-
-      - name: Download ffmpeg
-        if: steps.needs.outputs.ffmpeg && steps.ffmpeg.outputs.cache-hit != 'true'
-        timeout-minutes: 3
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends --download-only ffmpeg
-          mkdir -p ~/.cache/ffmpeg
-          cp /var/cache/apt/archives/*.deb ~/.cache/ffmpeg
-
-      - name: Install ffmpeg
-        if: steps.needs.outputs.ffmpeg
-        run: |
-          sudo dpkg --force-unsafe-io --no-triggers -i ~/.cache/ffmpeg/*.deb >/dev/null
-          sudo ldconfig
-
-      - if: steps.prepare.outputs.published != 'true'
-        env:
-          STT_MODELS_DIR: /home/runner/.cache/stt-models
-        run: pnpm run --no-bail '/^${{ matrix.check }}:/'
-
-      - if: always() && steps.prepare.outputs.published != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            node_modules/.checked
-            node_modules/.vite/vitest
-          key: ${{ matrix.check }}-passed-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Hand over what passed
-        if: steps.prepare.outputs.published != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: checked-${{ matrix.check }}
-          path: node_modules/.checked
-          include-hidden-files: true
-          retention-days: 1
+          check: ${{ matrix.check }}
 
   publish:
     name: Publish the build
     needs: [build, tests]
-    if: needs.build.outputs.published != 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.build.outputs.needed && !inputs.afresh && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -228,18 +148,3 @@ jobs:
           files=$(for file in *; do printf '100644 blob %s\t%s\n' "$(git hash-object -w "$file")" "$file"; done | git mktree)
           checked=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$files" -m "What passed on $TREE")
           git push -q origin "$build:refs/builds/$TREE" "$checked:refs/checked/$TREE" || git ls-remote --exit-code origin "refs/builds/$TREE"
-
-  forget-old-builds:
-    needs: publish
-    if: ${{ !cancelled() && github.event_name == 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          git fetch -q --depth=1 --filter=tree:0 origin '+refs/builds/*:refs/builds/*' '+refs/checked/*:refs/checked/*'
-          for kind in builds checked; do
-            git for-each-ref --sort=-creatordate --format=':%(refname)' refs/$kind | tail -n +101 | xargs -r git push -q origin
-          done

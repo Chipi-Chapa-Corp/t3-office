@@ -7,7 +7,7 @@ import { ROOT } from "./trace.ts";
 
 export const EVERYTHING = ".";
 const IMAGE = "the image of the machine";
-const CONFIGURATION = "the shared configuration";
+export const CONFIGURATION = "the shared configuration";
 const GLOB = "glob:";
 const GLOB_CALLS = /import\.meta\.glob[^(]*\(\s*(\[[^\]]*\]|"[^"]*")/g;
 const CONFIGURES = /^(\.github|patches|packages\/checks)$|^(packages\/[^/]+\/)?(package|tsconfig[^/]*)\.json$|^(pnpm-|\.npmrc|\.env|vite)[^/]*$/;

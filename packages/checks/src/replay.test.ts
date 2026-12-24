@@ -47,11 +47,9 @@ const write = (file: string, content: string) => {
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), content);
 };
-const check = (...options: string[]) => {
-  const { NODE_OPTIONS, CHECKS_TRACE, CHECKS_TRACES, ...env } = process.env;
-  return execFileSync(process.execPath, ["packages/checks/src/test.ts", "--name", "lab", lab, ...options], { cwd: root, encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"] });
-};
-const planned = () => check("--plan").split("\n").filter(Boolean).map((file) => path.basename(file, ".test.ts")).sort();
+const check = (option: string[], afresh = "") =>
+  execFileSync(process.execPath, ["packages/checks/src/test.ts", "--name", "lab", lab, ...option], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, CHECKS_AFRESH: afresh } });
+const planned = (afresh?: string) => check(["--plan"], afresh).split("\n").filter(Boolean).map((file) => path.basename(file, ".test.ts")).sort();
 
 beforeAll(() => {
   for (const [file, content] of Object.entries(FILES)) write(file, content);
@@ -61,8 +59,8 @@ beforeAll(() => {
   for (const name of ["vitest", ".bin"]) fs.symlinkSync(path.join(SOURCE, "node_modules", name), path.join(root, "node_modules", name));
   git("init", "-q");
   commit();
-  expect(() => check()).toThrow();
-});
+  expect(() => check([])).toThrow();
+}, 60_000);
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -90,7 +88,5 @@ it.each<[change: string, file: string, reruns: string[]]>([
 });
 
 it("runs every test again when asked to start afresh", () => {
-  process.env.CHECKS_AFRESH = "1";
-  expect(planned()).toEqual([...ALL].sort());
-  delete process.env.CHECKS_AFRESH;
+  expect(planned("1")).toEqual([...ALL].sort());
 });
