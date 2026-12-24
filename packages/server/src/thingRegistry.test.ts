@@ -50,6 +50,23 @@ afterEach(() => {
 });
 
 describe("things people move", () => {
+  it("grow back at once under a running watering can, and only what was picked and eaten", () => {
+    const { things } = open(["ann", "bob"]);
+    const [can, eaten, dropped] = ["watering_can:park-1", "tomato:vegetable_bed-1-1", "tomato:vegetable_bed-1-2"];
+    things.take(eaten, "ann", false);
+    things.finish({ id: eaten, departure: null }, "ann");
+    things.take(dropped, "ann", false);
+    things.put({ ...put("hall"), id: dropped }, "ann");
+    const water = (by: string) => things.water({ id: can, ids: [eaten, dropped] }, by);
+    things.take(can, "bob", false);
+    expect(water("bob")).toEqual([]);
+    things.use({ id: can, step: 0, isUsed: true }, "bob");
+    expect(water("ann")).toEqual([]);
+    expect(water("bob")).toEqual([eaten]);
+    expect(things.get(eaten)).toBeNull();
+    expect(things.get(dropped)?.place.type).toBe("left");
+  });
+
   it("belong to one person at a time, and a person has one pair of hands", () => {
     const { things } = open(["ann", "bob"]);
     expect(things.take(BICYCLE, "ann", true)?.place).toEqual({ type: "held", by: "ann", isUsed: true });
@@ -127,12 +144,13 @@ describe("things people move", () => {
     expect(things.list().map(({ id }) => id)).toEqual(["bicycle:entrance-2"]);
   });
 
-  it("go home from the street after a while but stay in the office", () => {
+  it("go home from the street and the lawn after a while but stay in the office", () => {
     const room = roomArea(layout.rooms[0]!.id);
-    for (const [area, isLeft] of [["street", true], ["skatepark", true], ["hall", false], ["patio", false], [room, false]] as const) {
+    const onTheLawn = [-2, 0, 1] as [number, number, number];
+    for (const [area, isLeft, at] of [["street", true], ["skatepark", true], ["hall", false], ["patio", false], [room, false], ["hall", true, onTheLawn], [room, true, onTheLawn]] as const) {
       const { things, after } = open(["ann"]);
       things.take(BICYCLE, "ann", false);
-      things.put(put(area), "ann");
+      things.put(put(area, at), "ann");
       expect(after(ABANDONED_AFTER_MS - 1)).toEqual([]);
       expect(after(1)).toEqual(isLeft ? [BICYCLE] : []);
     }

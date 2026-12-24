@@ -21,7 +21,7 @@ afterAll(() => {
 describe("seats of the town", () => {
   const seatsOf = (asset: string) => new TownSeats([{ asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1 }]);
 
-  it.each(["bench", "picnic_table", "log_seat", "sitting_steps", "bleacher", "swing_set", "sofa_set", "armchair", "barber_chair"] as const satisfies readonly SolidProp[])("carry the sitter on a %s, neither above it nor inside it", (asset) => {
+  it.each(["bench", "picnic_table", "log_seat", "sitting_steps", "bleacher", "swing", "sofa_set", "armchair", "barber_chair"] as const satisfies readonly SolidProp[])("carry the sitter on a %s, neither above it nor inside it", (asset) => {
     const seats = seatsOf(asset).all;
     expect(seats.length).toBeGreaterThan(0);
     for (const { x, z, height } of seats) {

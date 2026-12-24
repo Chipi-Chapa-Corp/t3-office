@@ -236,12 +236,17 @@ export class WorldStage {
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
-    const outdoors = [...place.plan.placements, ...exterior.garden.placements];
+    const swaying = place.sways.placements;
+    const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
+    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements], "street");
+    place.sways.attach(moving, 0);
+    place.life.attach(moving, swaying.length);
     exterior.street = street;
     exterior.batches = [
       street,
+      moving,
       ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];

@@ -64,6 +64,7 @@ export class ThingStore {
     if (request.type === "take_thing") this.update({ id, step, place: held(request.isUsed) });
     else if (request.type === "use_thing") this.update({ id, step: request.step, place: held(request.isUsed) });
     else if (request.type === "wear_thing") this.update({ id, step, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
+    else if (request.type === "water_things") this.forget(request.ids);
     else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
     else this.update({ id, step, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
   }
@@ -88,6 +89,10 @@ export class ThingStore {
   heldBy(avatarId: string): HeldThing | null {
     for (const [id, { step, place }] of this.#moved) if (place.type === "held" && place.by === avatarId) return { id, step, isUsed: place.isUsed };
     return null;
+  }
+
+  *heldOf(kind: string): Generator<{ readonly id: string; readonly by: string; readonly step: number }> {
+    for (const [id, { step, place }] of this.#moved) if (place.type === "held" && id.startsWith(`${kind}:`)) yield { id, by: place.by, step };
   }
 
   wornBy(avatarId: string): string | null {
