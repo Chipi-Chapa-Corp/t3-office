@@ -14,6 +14,7 @@ const LAMPLIGHT = 0xffd9a0;
 const CUSHION = 0xc4553f;
 const CORD = 0xd8d2c4;
 const LINE = { up: 1.75, sag: 0.12, out: 0.35, post: 0.06 } as const;
+const BULBS = 9;
 const TABLE = { h: 0.5, r: 0.24 } as const;
 
 export function raiseYardPerch(site: Site, b: Building): void {
@@ -36,7 +37,7 @@ export function raiseYardPerch(site: Site, b: Building): void {
   rail([outer, 0], [outer, deep]);
   rail([inner, flight.z1], [inner, deep]);
   for (const [x, z] of [[outer, deep], [inner, deep], [inner, flight.z1]] as const) stone.box(x, z === deep ? 0 : DOOR_ZONE, z, POST, z === deep ? DOOR_ZONE + RAILING + 0.08 : RAILING + 0.08, POST, IRON);
-  for (const x of [outer, inner]) stone.box(x + (x === outer ? -side : side) * 0.3, DOOR_ZONE - 0.34, deep, 0.7, 0.05, 0.05, IRON);
+  for (let i = 0; i < BULBS; i += 1) stone.box(landing.x0 + ((i + 0.5) * (landing.x1 - landing.x0)) / BULBS, DOOR_ZONE + RAILING - 0.05 * (2 - (i % 2)), deep + 0.05, 0.05, 0.06, 0.05, LAMPLIGHT, "lamp");
 
   for (const { x0, x1, top } of steps) {
     stone.box((x0 + x1) / 2, top - STEP.thick, flight.z1 / 2, x1 - x0 + STEP.over, STEP.thick, flight.z1 - 0.04, GRATING);
