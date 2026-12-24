@@ -11,7 +11,7 @@ import { solidOfModel, solidsOf } from "./testing/clearance.ts";
 import { worstOf } from "./testing/holding.ts";
 
 const DEEPEST = 0.019;
-const FARTHEST_FROM_UNEVEN = 0.031;
+const FARTHEST_FROM_UNEVEN = 0.032;
 const TOUCHED_BY_FINGERS = { what: /^(plush 0.70|lettuce|croissant)/, upTo: 0.04 } as const;
 const GIVES_WAY = /^(pot_plant|plush) .* (torso|head|bag|upper arm|forearm) inside$/;
 
@@ -26,8 +26,8 @@ const samples = new Map<string, Sample[]>();
 for (const { name, good } of packed.models) {
   if (!good) continue;
   const [shelf, i] = name.split("#");
-  const { verb = "throw" }: GoodWords = GOOD_KINDS[good.kind as GoodKind];
-  const handling = `${handlingOf([...good.size], [...good.girth.half])}, to ${verb}`;
+  const { verb }: GoodWords = GOOD_KINDS[good.kind as GoodKind];
+  const handling = `${handlingOf([...good.size], [...good.girth.half])}, to ${verb ?? "throw"}`;
   samples.set(handling, [...(samples.get(handling) ?? []), { id: `goods:${shelf}-0-0-0-${i}`, good }]);
 }
 

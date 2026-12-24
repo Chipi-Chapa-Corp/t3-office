@@ -105,7 +105,7 @@ export class Usables {
     const seconds = usable.struckAt === 0 ? Infinity : this.#benches.secondsSince(offers[0]!.id);
     usable.isSwaying = seconds < knock.seconds;
     if (!usable.isSwaying && !isSwaying) return;
-    batch.tilt(index, usable.isSwaying ? swayed(placement, knock, seconds) : placement);
+    batch.move(index, usable.isSwaying ? swayed(placement, knock, seconds) : placement);
     if (knock.isFlickering) batch.darken(index, usable.isSwaying && isOut(knock, seconds));
   }
 }
