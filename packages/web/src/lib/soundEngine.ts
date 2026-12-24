@@ -1,6 +1,7 @@
 import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
 import { pageValue, setPageValue } from "./pageState.ts";
+import { ringShopBell } from "./shopBell.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
 const THUNDER_SAMPLE_PATHS: readonly string[] = [
@@ -2530,6 +2531,11 @@ export class OfficeSoundEngine {
       attack: 0.001,
       reverb: true,
     });
+  }
+
+  playShopBell(volume: number): void {
+    const ctx = this.#activeContext();
+    if (ctx) this.#routeOutput(ringShopBell(ctx, volume), true);
   }
 
   playSitSound(): void {

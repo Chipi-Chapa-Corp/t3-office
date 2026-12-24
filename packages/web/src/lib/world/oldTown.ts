@@ -58,7 +58,7 @@ export function layOldTown(town: TownPlan): void {
   town.lane([[(westStreetEast + westStreetWest) / 2, middle(0)[1]], [wo - WALK_WIDTH, middle(0)[1]]], road);
   town.lane([[wi + WALK_WIDTH, middle(0)[1]], middle(bend - 4), middle(bend), middle(bend + 4), middle(knee), middle(cityEnd)], road);
   town.lane([[lane + LANE_WIDTH / 2, no - WALK_WIDTH], [lane + LANE_WIDTH / 2, high - CORNER], [lane + LANE_WIDTH / 2 + 1, middle(lane)[1] + road / 2]], LANE_WIDTH - 0.8);
-  town.placements.push(...town.bollards(north(eastEdge), south(eastEdge)), ...town.bollards([lane, high], [lane + LANE_WIDTH, high]).filter((_, i) => i % 2 === 1));
+  town.barriers.push(...town.bollards(north(eastEdge), south(eastEdge)), ...town.bollards([lane, high], [lane + LANE_WIDTH, high]).filter((_, i) => i % 2 === 1));
 
   town.furnish(upper, 0.85, ["lamp", "planter", "bench"]);
   town.furnish(lower, 0.85, ["planter", "lamp"]);

@@ -7,6 +7,7 @@ import { layOldTown } from "./oldTown.ts";
 import { layOutskirts } from "./outskirts.ts";
 import type { Building, Glow, GroundPainter, Placement, Quad } from "./plan.ts";
 import { closeRoads, layRoads, lineRoads, type RoadGate } from "./roads.ts";
+import { isInShopsWay } from "./shopPlan.ts";
 import { laySkateQuarter } from "./skateQuarter.ts";
 import type { StreetPlan } from "./streets/streets.ts";
 import { THEME } from "./theme.ts";
@@ -116,7 +117,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     raised,
     roads,
     paths: town.paths,
-    placements: town.placements,
+    placements: [...town.placements.filter(({ x, z }) => !isInShopsWay(town.shops, x, z)), ...town.barriers],
     things: town.things,
     buildings: town.buildings,
     glows: town.glows,

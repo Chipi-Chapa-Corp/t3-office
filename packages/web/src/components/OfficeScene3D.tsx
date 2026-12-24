@@ -83,6 +83,7 @@ import {
   getSkateparkWorldRect,
   sampleSkateparkSurface,
 } from "../lib/skatepark3d.ts";
+import type { DoorActorProximity } from "../lib/doorSwing.ts";
 import { type GroundWorld, type OfficeFloors, sampleGroundHeight, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
 import {
   type DepartingAgent,
@@ -165,7 +166,6 @@ import {
   type BuiltOfficeWorld,
   type DissolvingCubicleSnapshot,
   type DissolvingRoomSnapshot,
-  type DoorActorProximity,
   WORLD_SCALE,
   type WorldLabelAnchor,
   buildDissolvingCubicleSnapshot,
@@ -603,6 +603,8 @@ interface SceneView {
 const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
+const SHOP_LAMPLIGHT = 3;
+const BELL_CARRIES = 18;
 const RUSTLE_EVERY_MS = 150;
 const SHRUB_LEAVES = [0x5f8f3a, 0x8fae4c, 0x3f6a2c] as const;
 let lastGhostTintValid: boolean | null = null;
@@ -4923,7 +4925,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           cachedIndoorBoxes = boxes;
         }
-        const indoorBoxes = cachedIndoorBoxes;
+        const shopRoom = exteriorRef.current?.shops.coverAt(cameraTargetRef.current.x, cameraTargetRef.current.z);
+        const indoorBoxes = shopRoom ? [...cachedIndoorBoxes, { minX: shopRoom.x0, maxX: shopRoom.x1, minZ: shopRoom.z0, maxZ: shopRoom.z1 }] : cachedIndoorBoxes;
         const fallSpeed = 22 * dt;
         const windX = -3.0 * dt;
         const windZ = 1.2 * dt;
@@ -5197,6 +5200,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         distance: BASE_CAM_DIST * zScale,
         buildings: exteriorRef.current?.plan.buildings ?? [],
         solids: collidersRef.current,
+        room: exteriorRef.current?.shops.roomAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
         dt,
       });
       const baseCam = SCRATCH_CAM.copy(viewpoint.position);
@@ -5308,6 +5312,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const selfWX = pos ? toWorldX(pos.x) : camX;
         const selfWZ = pos ? toWorldZ(pos.y) : camZ;
+        for (const lamp of ext?.shops.lampsNear(selfWX, selfWZ) ?? []) {
+          pushLightCandidate(lamp.x, lamp.y, lamp.z, 0xffd296, lamp.reach, 1.3, SHOP_LAMPLIGHT, camX, camZ);
+        }
         const walkersOnRoad = [...pedestrians, { x: selfWX, z: selfWZ }].map(({ x, z }) => ({
           x,
           z,
@@ -5334,7 +5341,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             Math.max(0, selfWZ - wb.minZ),
             Math.max(0, wb.maxZ - selfWZ),
           );
-          soundEngine.updateRain(rainFactor);
+          soundEngine.updateRain(rainFactor, ext?.shops.roomAt(selfWX, selfWZ) ? 1 : 0);
           soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
           soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
         }
@@ -6173,7 +6180,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const hall = layout.hallwayRect;
             const isInHall =
               rigLayoutX >= hall.x && rigLayoutX <= hall.x + hall.w && rigLayoutY >= hall.y && rigLayoutY <= hall.y + hall.h;
-            soundEngine.playFootstep(isInHall ? "stone" : "wood");
+            const shop = exteriorRef.current?.shops.roomAt(rig.root.position.x, rig.root.position.z);
+            soundEngine.playFootstep(isInHall || shop?.decor.floor === "tiles" ? "stone" : "wood");
           }
         } else {
           lerpJoint(rig.leftLeg, targetLeftLegX, 0, targetLeftLegZ);
@@ -7250,6 +7258,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (stepAnimatedDoubleDoor(d, doorActors, dt) && isInShadowBounds(d.cx, d.cz)) {
             shadowCasterMoved = true;
           }
+        }
+        for (const { x, z } of exteriorRef.current?.shops.stepDoors(doorActors, dt) ?? []) {
+          const volume = 1 - Math.hypot(x - camX, z - camZ) / BELL_CARRIES;
+          if (volume > 0) soundEngine.playShopBell(volume);
         }
       }
 

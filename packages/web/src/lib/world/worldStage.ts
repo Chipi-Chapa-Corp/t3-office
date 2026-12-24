@@ -13,8 +13,9 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
+import { Cutaway } from "./cutaway.ts";
 import { type Kit, orderFleet, orderKit } from "./kit.ts";
-import { KitBatch, kitUniforms } from "./kitBatch.ts";
+import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Fleet } from "./vehicles/fleet.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
@@ -24,8 +25,6 @@ import { surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
-const PEEK_RADIUS = 2.1;
-const CLOSE_UP = 3.5;
 const HAZE_CLEARANCE = 24;
 
 export interface StageFrame {
@@ -60,6 +59,7 @@ interface Exterior {
   readonly garden: Garden;
   readonly surfaces: readonly THREE.Mesh[];
   readonly grass: Grass;
+  batches: readonly Fixture[];
   fleet: Fleet | null;
   street: KitBatch | null;
 }
@@ -73,6 +73,7 @@ export class WorldStage {
   readonly #pass: PaintPass;
   readonly #sky: Sky;
   readonly #footfall = new Footfall();
+  readonly #cutaway = new Cutaway();
   #seenAt = 0;
   readonly #sunward = new THREE.Vector3(0, 1, 0);
   readonly #sight = new THREE.Vector3();
@@ -136,10 +137,12 @@ export class WorldStage {
     this.#exterior!.street?.refine(this.#camera.position);
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
-    this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
+    const dt = Math.max(0, frame.timeSec - this.#seenAt);
+    this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;
-    const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;
-    kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, isCloseUp ? 0.01 : PEEK_RADIUS);
+    const { shops } = frame.place;
+    shops.showDetailsNear(frame.focus);
+    this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
 
@@ -201,7 +204,7 @@ export class WorldStage {
     if (!exterior) return;
     this.#exterior = null;
     this.#scene.remove(exterior.root);
-    exterior.street?.dispose();
+    for (const batch of exterior.batches) batch.dispose();
     exterior.fleet?.dispose();
     for (const mesh of exterior.surfaces) mesh.geometry.dispose();
     exterior.grass.dispose();
@@ -232,7 +235,7 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = [place.surfaces.build(), place.yard.build()];
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, street: null, fleet: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, fleet: null };
     }
     const exterior = this.#exterior!;
     if (this.#fleetKit && !exterior.fleet) {
@@ -245,7 +248,11 @@ export class WorldStage {
     const street = new KitBatch(this.#kit, [...outdoors, ...place.things.map(placeHome)], "street");
     things.attachHomes(street, outdoors.length);
     exterior.street = street;
-    exterior.root.add(street.root);
+    exterior.batches = [
+      street,
+      ...place.shops.attach(this.#kit),
+    ];
+    exterior.root.add(...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);
     return true;
   }

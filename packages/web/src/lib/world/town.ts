@@ -11,7 +11,7 @@ export class Town {
   #ordered: readonly Building[] | null = null;
   #delivered: readonly RaisedBlock[] | null = null;
   #walls: THREE.Group | null = null;
-  #props: readonly KitBatch[] = [];
+  #props: KitBatch | null = null;
   #isSettled = false;
 
   get isSettled(): boolean {
@@ -23,11 +23,8 @@ export class Town {
     if (!this.#delivered || !kit) return false;
     this.#raze();
     this.#walls = wrapTown(this.#delivered);
-    this.#props = [
-      new KitBatch(kit, this.#delivered.flatMap(({ outdoors }) => outdoors), "street"),
-      new KitBatch(kit, this.#delivered.flatMap(({ indoors }) => indoors), "shop"),
-    ];
-    this.root.add(this.#walls, ...this.#props.map((batch) => batch.root));
+    this.#props = new KitBatch(kit, this.#delivered.flatMap(({ outdoors }) => outdoors), "street");
+    this.root.add(this.#walls, this.#props.root);
     this.root.updateMatrixWorld(true);
     this.#delivered = null;
     this.#isSettled = true;
@@ -35,7 +32,7 @@ export class Town {
   }
 
   refine(eye: THREE.Vector3): void {
-    for (const batch of this.#props) batch.refine(eye);
+    this.#props?.refine(eye);
   }
 
   dispose(): void {
@@ -59,7 +56,7 @@ export class Town {
 
   #raze(): void {
     this.root.clear();
-    for (const batch of this.#props) batch.dispose();
+    this.#props?.dispose();
     this.#walls?.traverse((part) => part instanceof THREE.Mesh && part.geometry.dispose());
   }
 }
