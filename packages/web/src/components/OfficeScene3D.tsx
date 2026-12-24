@@ -13,7 +13,6 @@ import {
   isTownSeat,
   CAR_KNOCKDOWN_MS,
   FURNITURE_FOOTPRINTS,
-  CHAIR_ROLL_BACK,
   MODEL_SOLIDS,
   buildOfficeColliders,
   buildOfficeNavGrid,
@@ -69,7 +68,6 @@ import {
   SITTABLE_FURNITURE,
   furnitureForLayout,
   isPointInsideBuilding,
-  moveCircleThroughOffice,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
   sampleColliderSupportY,
@@ -168,7 +166,7 @@ import { EDGE_MARGIN, type MapPoint, PLAYER_COLLISION_RADIUS, movePlayer } from 
 import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { Seating } from "../lib/people/seating.ts";
-import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
+import { shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { CLAP, COIN, DRINKS } from "../lib/things/thingSounds.ts";
 import { findAcousticRooms } from "../lib/world/acousticRooms.ts";
 import { ANY_PITCH } from "../lib/world/cellar/cellarPlan.ts";
@@ -1535,7 +1533,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   }, [needsCursor]);
   const lastAudioUpdateRef = useRef(0);
   const nextErrorSoundAtRef = useRef(performance.now() + 1800);
-  const doorTriggeredRef = useRef(false);
 
   const smokingLocalRef = useRef<{ active: boolean; startedAt: number }>({
     active: false,
@@ -3667,7 +3664,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const cameraView = new CameraView();
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
-      scene,
       renderGraph.scene,
       camera,
       container.clientWidth,
@@ -3778,11 +3774,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const unsubFurnitureModel = onFurnitureModelReady((readyKind) => {
       const activeScene = sceneRef.current;
       if (!activeScene) return;
-      const activeLayout =
-        (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
-        frozenLayoutRef.current
-          ? frozenLayoutRef.current
-          : propsRef.current.layout;
       let swapped = false;
       for (const [id, mesh] of furnitureMeshesRef.current) {
         if (!mesh.userData.isFallback) continue;
@@ -5139,7 +5130,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         activeZoneId,
         isSelfTyping,
         isSelfTalking,
-        onEnterConnectTile,
         furniture,
       } = propsRef.current;
 

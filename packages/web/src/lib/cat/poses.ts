@@ -1,6 +1,6 @@
 import type { CatDoing } from "@t3-office/protocol";
 import type { Fur } from "../people/petting.ts";
-import { type Vec, mix } from "../world/sculptor.ts";
+import { mix } from "../world/sculptor.ts";
 import { JOINTS, SOLE } from "./anatomy.ts";
 import { PARTS, type Pose } from "./rig.ts";
 
