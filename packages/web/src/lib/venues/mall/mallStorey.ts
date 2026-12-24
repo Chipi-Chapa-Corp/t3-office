@@ -1,18 +1,15 @@
 import { Carver } from "../../world/carver.ts";
 import { blend } from "../../world/sculptor.ts";
 import { LIT, UP } from "../../world/shopJoinery.ts";
-import { RUN } from "./ballRun.ts";
-import { BACK_PASSAGE, DECK, floorsAt, HALL, INSIDE, type Level, MALL, SIDE_DOOR, SIDE_PASSAGE, STAIRWELL, UNITS } from "./mallPlan.ts";
+import { pave } from "./mallPaving.ts";
+import { DECK, floorsAt, HALL, INSIDE, type Level, MALL, SIDE_DOOR, STAIRWELL, UNITS } from "./mallPlan.ts";
 
-const TILE = 1.25;
-const STONES = [0xbfb09a, 0xb7a78f, 0xc6b8a3, 0xb2a28b] as const;
-const BRASS = 0xc9a053;
 const NAVY = 0x2b3a57;
 const CREAM = 0xf1e6d0;
 const LATH = 0xc3925c;
 const BOARD = 0x6e4c33;
 const WALL = 0xd6c9b2;
-const PAINT: Readonly<Record<string, readonly [number, number]>> = {
+export const PAINT: Readonly<Record<string, readonly [number, number]>> = {
   STRIDE: [0x55677c, 0x6b747c],
   "SEVEN NOTES": [0x94697f, 0x7a5a4a],
   FLOWERS: [0x7f9a78, 0x9b8a6c],
@@ -27,30 +24,6 @@ const PAINT: Readonly<Record<string, readonly [number, number]>> = {
   "BALL WORKSHOP": [0x8c5f45, 0x9b7048],
 };
 const WARM = 0xffd9a0;
-const RINGS = [[3.0, 3.2, 0x2f4a5c], [3.2, 4.7, 0x5f8079], [4.7, 4.86, BRASS], [4.86, 5.5, 0x2f4a5c], [7.3, 7.45, BRASS], [7.45, 7.9, 0xa85f43]] as const;
-
-function pave(a: Carver, level: Level, y: number): void {
-  for (const piece of floorsAt(level)) {
-    const [x0, x1, z0, z1] = [Math.max(piece.x0, HALL.x0), Math.min(piece.x1, HALL.x1), Math.max(piece.z0, HALL.z0), Math.min(piece.z1, HALL.z1)];
-    for (let x = Math.floor(x0 / TILE) * TILE; x < x1; x += TILE) {
-      for (let z = Math.floor(z0 / TILE) * TILE; z < z1; z += TILE) {
-        const [l, r, n, f] = [Math.max(x, x0), Math.min(x + TILE, x1), Math.max(z, z0), Math.min(z + TILE, z1)];
-        if (r - l < 0.01 || f - n < 0.01) continue;
-        const stone = STONES[(((Math.round(x / TILE) * 7 + Math.round(z / TILE) * 5) % 4) + 4) % 4]!;
-        a.quad(r - l, f - n, [(l + r) / 2, -(n + f) / 2, y], stone, { turn: [-UP, 0, 0] });
-      }
-    }
-  }
-}
-
-function inlay(a: Carver): void {
-  for (const [low, high, color] of RINGS) a.lathe([[high, 0], [low, 0]], [RUN.x, -RUN.z, 0.005], color, 56, { isOpen: true });
-  for (let i = 0; i < 16; i += 1) {
-    const turn = ((i + 0.5) / 16) * Math.PI * 2;
-    a.at([RUN.x, -RUN.z, 0.008], [0, 0, turn], () => a.quad(0.09, 1.52, [0, 3.95, 0], BRASS, { turn: [-UP, 0, 0] }));
-  }
-  a.quad(5.4, 1.5, [0, 1.5, 0.006], 0x4b5560, { turn: [-UP, 0, 0] });
-}
 
 function ceil(a: Carver, level: Level): void {
   const y = (level + 1) * MALL.storey - MALL.slab;
@@ -63,13 +36,13 @@ function ceil(a: Carver, level: Level): void {
       for (const side of [-1, 1]) a.quad(0.09, z1 - z0, [x + side * 0.125, -(z0 + z1) / 2, y - 0.045], blend(LATH, 0, 0.3), { turn: [UP, -side * UP, 0] });
     }
   }
-  for (const side of [-1, 1]) for (let z = -4.6; z > -25; z -= 2.6) a.cylinder(0.15, 0.03, [side * 8.3, -z, y - 0.12], WARM, 0, 12, LIT);
+  for (const side of [-1, 1]) for (let z = -4.6; z > -25; z -= 2.6) a.lathe([[0, 0], [0.15, 0]], [side * 8.3, -z, y - 0.12], WARM, 12, { ...LIT, isOpen: true });
 }
 
 function clock(a: Carver): void {
   const [y, z] = [-HALL.z0 - 0.11, 2.35];
-  a.lathe([[0, 0], [0.72, 0], [0.8, 0.05], [0.72, 0.1]], [0, y + 0.02, z], NAVY, 32, { isOpen: true, turn: [UP, 0, 0] });
-  a.cylinder(0.7, 0.03, [0, y - 0.05, z], CREAM, 0, 32, { turn: [UP, 0, 0] });
+  a.lathe([[0, 0], [0.72, 0], [0.8, 0.05], [0.72, 0.1]], [0, y + 0.02, z], NAVY, 24, { isOpen: true, turn: [UP, 0, 0] });
+  a.lathe([[0.7, 0], [0, 0]], [0, y - 0.085, z], CREAM, 24, { isOpen: true, turn: [UP, 0, 0] });
   for (let i = 0; i < 12; i += 1) a.at([0, y - 0.09, z], [0, (i / 12) * Math.PI * 2, 0], () => a.box([i % 3 ? 0.025 : 0.05, 0.01, 0.12], [0, 0, 0.58], NAVY));
   for (const side of [-1, 1]) {
     for (let i = 0; i < 9; i += 1) a.box([0.62, 0.05, 0.14 + 2.5 * Math.abs(Math.sin(i * 1.7 + side))], [side * (1.9 + i * 0.72), y, 0.6 + 1.25 * Math.abs(Math.sin(i * 1.7 + side))], [0x7f9a78, 0x5f8079, 0xc9a053, 0xb9654c][(i + (side + 1)) % 4]!);
@@ -130,20 +103,11 @@ function paintUnits(a: Carver, level: Level, y: number): void {
   }
 }
 
-function paveRest(a: Carver, level: Level, y: number): void {
-  for (const { x0, x1, z0, z1 } of [SIDE_PASSAGE, BACK_PASSAGE, STAIRWELL, { ...HALL, z0: INSIDE.z0, z1: HALL.z0 }]) {
-    if (level > 0 && x0 === SIDE_PASSAGE.x0 && z1 === SIDE_PASSAGE.z1) continue;
-    a.quad(x1 - x0, z1 - z0, [(x0 + x1) / 2, -(z0 + z1) / 2, y - 0.004], STONES[1], { turn: [-UP, 0, 0] });
-  }
-}
-
 const storeyAt = (level: Level) => () => {
   const a = new Carver(3400 + level, 0);
   const y = level * MALL.storey;
   pave(a, level, y);
-  if (level === 0) inlay(a);
   paintUnits(a, level, y);
-  paveRest(a, level, y);
   ceil(a, level);
   part(a, level);
   return a;
