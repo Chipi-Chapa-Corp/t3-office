@@ -1,20 +1,23 @@
 import { expect, it, vi } from "vitest";
 import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
-import { getShaderProgress, whenProgramsReady } from "./shaderPrograms.ts";
+import { getShaderProgress, whenGpuFinishes, whenProgramsReady } from "./shaderPrograms.ts";
 
 function program(isReady = () => true) {
   return { isReady, link: vi.fn() };
 }
 
-function rendererWith(programs: readonly ReturnType<typeof program>[]) {
+function rendererWith(programs: readonly ReturnType<typeof program>[], fence: object | null = {}) {
   const gpu = { isBusy: false };
   const gl = {
     SIGNALED: 1,
     UNSIGNALED: 0,
-    fenceSync: () => ({}),
+    fenceSync: () => fence,
     flush: () => {},
     deleteSync: () => {},
-    getSyncParameter: () => (gpu.isBusy ? gl.UNSIGNALED : gl.SIGNALED),
+    getSyncParameter: (asked: object | null) => {
+      if (!asked) throw new TypeError("parameter 1 is not of type 'WebGLSync'");
+      return gpu.isBusy ? gl.UNSIGNALED : gl.SIGNALED;
+    },
   };
   return { gpu, renderer: { programs, getContext: () => gl } as unknown as SceneRenderer };
 }
@@ -56,4 +59,8 @@ it("never moves the shader progress back when more shaders are requested", async
   const before = getShaderProgress();
   void whenProgramsReady(rendererWith([program(), program(() => false)]).renderer);
   expect(getShaderProgress()).toBe(before);
+});
+
+it("stops waiting for a graphics context that is gone", async () => {
+  await expect(whenGpuFinishes(rendererWith([], null).renderer)).resolves.toBeUndefined();
 });

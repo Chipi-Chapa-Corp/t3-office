@@ -253,6 +253,7 @@ export class SceneRenderer {
   readonly #depthMaterials = new Map<THREE.Side, THREE.MeshDepthMaterial>();
   readonly #cutoutDepthMaterials = new WeakMap<THREE.Material, THREE.MeshDepthMaterial>();
   readonly #clearColor = new THREE.Color(0x000000);
+  readonly #loss: WEBGL_lose_context;
   #isLost = false;
   #pixelRatio = 1;
   #width = 0;
@@ -282,6 +283,7 @@ export class SceneRenderer {
       this.#isLost = true;
     });
     this.#gl = gl;
+    this.#loss = gl.getExtension("WEBGL_lose_context")!;
     this.#multiDraw = gl.getExtension("WEBGL_multi_draw") as MultiDraw | null;
     gl.getExtension("OES_texture_float_linear");
     gl.getExtension("KHR_parallel_shader_compile");
@@ -403,6 +405,7 @@ export class SceneRenderer {
     this.#programs.clear();
     this.#programList.length = 0;
     this.#blocks.clear();
+    this.#loss.loseContext();
   }
 
   #resize(): void {
