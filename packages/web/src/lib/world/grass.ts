@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { findLawn, type LawnPatch, PATCH } from "./lawn.ts";
 import type { Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
+import { type Edge, isBeyond } from "./surfaceCut.ts";
 import { NOISE_GLSL } from "./surfaces.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
@@ -184,6 +185,7 @@ export class Grass {
   readonly #mask: THREE.CanvasTexture;
   readonly #lawn: readonly LawnPatch[];
   readonly #seen = new THREE.Matrix4();
+  #hole: readonly Edge[] | null = null;
 
   constructor(area: Quad, covered: readonly Quad[], lawns: readonly Quad[], ground: number, paint: MaskPainter) {
     this.#ground = ground;
@@ -211,9 +213,10 @@ export class Grass {
     });
   }
 
-  update(camera: THREE.PerspectiveCamera): void {
+  update(camera: THREE.PerspectiveCamera, hole: readonly Edge[] | null): void {
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (viewProjection.equals(this.#seen)) return;
+    if (viewProjection.equals(this.#seen) && hole === this.#hole) return;
+    this.#hole = hole;
     this.#seen.copy(viewProjection);
     frustum.setFromProjectionMatrix(viewProjection);
     const counts = this.#levels.map(() => 0);
@@ -223,6 +226,7 @@ export class Grass {
       box.min.set(x - 0.3, this.#ground, z - 0.3);
       box.max.set(x + PATCH + 0.3, this.#ground + 0.8, z + PATCH + 0.3);
       if (!frustum.intersectsBox(box)) continue;
+      if (hole && !isBeyond([[x, z], [x + PATCH, z], [x + PATCH, z + PATCH], [x, z + PATCH]], hole)) continue;
       const level = levelAt(box.distanceToPoint(camera.position));
       this.#levels[level]!.cells.setXY(counts[level]!, column, row);
       counts[level]! += 1;

@@ -3,6 +3,8 @@ import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
+import { CellarLid } from "./cellar/cellarLid.ts";
+import { CellarRoom } from "./cellar/cellarRoom.ts";
 import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
@@ -87,6 +89,8 @@ interface Exterior {
   batches: readonly Fixture[];
   street: KitBatch | null;
   bystanders: Bystanders | null;
+  readonly cellar: CellarRoom;
+  readonly lid: CellarLid;
   jets: FountainJets | null;
   songbirds: Songbirds | null;
   easterEggs: EasterEggs | null;
@@ -164,7 +168,6 @@ export class WorldStage {
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
-    this.#exterior!.grass.update(this.#camera);
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
@@ -176,12 +179,19 @@ export class WorldStage {
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps()], frame.focus);
+    const { cellar, lid } = this.#exterior!;
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
-    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), shops.roomAt(frame.focus.x, frame.focus.z), frame.peek, dt);
+    const { cellar: below } = frame.place.plan;
+    if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
+    const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
+    const isReady = room !== below || cellar.isFitted;
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), isReady ? room : null, frame.peek, dt);
+    lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
+    this.#exterior!.grass.update(this.#camera, lid.hole);
     const eggs = this.#exterior!.easterEggs;
     if (eggs) {
       const triggered = eggs.update({
@@ -294,6 +304,7 @@ export class WorldStage {
     exterior.jets?.dispose();
     exterior.easterEggs?.dispose();
     for (const mesh of exterior.surfaces) mesh.geometry.dispose();
+    exterior.lid.dispose();
     exterior.grass.dispose();
   }
 
@@ -322,7 +333,8 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, bystanders: null, jets: null, songbirds: null, easterEggs: null };
+      const lid = new CellarLid(place.plan.cellar, surfaces);
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -332,7 +344,7 @@ export class WorldStage {
     const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
-    const movers = [place.sways, place.life, place.fireflies, place.nets, place.balloon, songbirds];
+    const movers = [place.sways, place.life, place.fireflies, place.nets, place.balloon, songbirds, place.cellarDoor];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
     let first = 0;
     for (const mover of movers) {
@@ -345,6 +357,7 @@ export class WorldStage {
     exterior.songbirds = songbirds;
     exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);
     exterior.batches = [
+      exterior.cellar,
       street,
       moving,
       ...place.shops.attach(this.#kit, things),
