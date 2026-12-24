@@ -7362,7 +7362,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           focus: localPosRef.current && !viewpoint.isPeering
             ? walkerSpot.set(toWorldX(localPosRef.current.x), cameraTargetRef.current.y, toWorldZ(localPosRef.current.y))
             : cameraTargetRef.current,
-          peek: viewpoint.isPeering ? "shut" : findRide()?.carrier === place.balloon ? "inBasket" : "onFoot",
+          peek: viewpoint.isPeering || roofWalk.vehicle ? "shut" : findRide()?.carrier === place.balloon ? "inBasket" : "onFoot",
           sun,
           hemi,
           day: dayFactor,
