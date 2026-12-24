@@ -47,6 +47,7 @@ import {
   type FrontendBuildInfo,
   type FurnitureKind,
   type ThingRequest,
+  type ThingSignal,
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
@@ -762,6 +763,10 @@ export function App() {
         }
         if (msg.type === "thing_updated") {
           thingStore.update(msg.thing);
+          return;
+        }
+        if (msg.type === "thing_signalled") {
+          thingStore.signal(msg);
           return;
         }
         if (msg.type === "things_went_home") {
@@ -1585,7 +1590,7 @@ export function App() {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
-  const handleThing = useCallback((request: ThingRequest) => {
+  const handleThing = useCallback((request: ThingRequest | ThingSignal) => {
     clientRef.current?.send(request);
   }, []);
 

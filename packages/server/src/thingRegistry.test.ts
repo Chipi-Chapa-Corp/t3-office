@@ -2,9 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type PutThing, roomArea, type ThingFrame, WORLD_SCALE } from "@t3-office/protocol";
+import { type Landing, roomArea, type ThingFrame, WORLD_SCALE } from "@t3-office/protocol";
 import { buildOfficeLayout } from "./layout.ts";
-import { ABANDONED_AFTER_MS, HOLDER_GRACE_MS, ThingRegistry } from "./thingRegistry.ts";
+import { ABANDONED_AFTER_MS, HOLDER_GRACE_MS, REFILLED_AFTER_MS, ThingRegistry } from "./thingRegistry.ts";
 
 const BICYCLE = "bicycle:entrance-1";
 const layoutOf = (count: number) =>
@@ -27,8 +27,8 @@ const layoutOf = (count: number) =>
 const layout = layoutOf(2);
 const folders: string[] = [];
 
-function put(area: string, at: PutThing["spot"]["at"] = [1, 0, 1], corner: Partial<ThingFrame> = {}): PutThing {
-  return { type: "put_thing", id: BICYCLE, frame: { area, isEast: false, isSouth: false, ...corner }, spot: { at, turn: [0, 0, 0, 1] } };
+function put(area: string, at: Landing["spot"]["at"] = [1, 0, 1], corner: Partial<ThingFrame> = {}): Landing & { readonly id: string } {
+  return { id: BICYCLE, frame: { area, isEast: false, isSouth: false, ...corner }, spot: { at, turn: [0, 0, 0, 1] }, flight: null };
 }
 
 function open(present: readonly string[], stateFile: string | null = null) {
@@ -55,7 +55,7 @@ describe("things people move", () => {
     expect(things.take(BICYCLE, "ann", true)?.place).toEqual({ type: "held", by: "ann", isUsed: true });
     expect(things.take(BICYCLE, "bob", true)).toBeNull();
     expect(things.take("bicycle:entrance-2", "ann", true)).toBeNull();
-    expect(things.use(BICYCLE, "bob", false)).toBeNull();
+    expect(things.use({ id: BICYCLE, step: 0, isUsed: false }, "bob")).toBeNull();
     expect(things.put(put("hall"), "bob")).toBeNull();
     expect(things.put(put("hall"), "ann")?.place.type).toBe("left");
     expect(things.take(BICYCLE, "bob", false)?.place).toMatchObject({ by: "bob" });
@@ -70,6 +70,51 @@ describe("things people move", () => {
     before.take(BICYCLE, "ann", true);
     before.put(left, "ann");
     expect(open([], file).things.get(BICYCLE)?.place).toMatchObject({ type: "left", frame: left.frame, spot: left.spot });
+  });
+
+  it("remember how far somebody got with them, whoever has them next", () => {
+    const { things } = open(["ann", "bob"]);
+    things.take("book:one", "ann", false);
+    things.use({ id: "book:one", step: 7, isUsed: true }, "ann");
+    things.put({ ...put("hall"), id: "book:one" }, "ann");
+    expect(things.take("book:one", "bob", false)?.step).toBe(7);
+  });
+
+  it("are gone once finished, for everybody, until the shelf is filled again", () => {
+    const { things, after } = open(["ann", "bob"]);
+    const apple = "apple:one";
+    expect(things.finish(apple, "ann")).toBeNull();
+    things.take(apple, "ann", false);
+    expect(things.finish(apple, "bob")).toBeNull();
+    expect(things.finish(apple, "ann")?.place.type).toBe("gone");
+    expect(things.take(apple, "bob", false)).toBeNull();
+    expect(things.kick({ ...put("street"), id: apple })).toBeNull();
+    expect(after(REFILLED_AFTER_MS - 1)).toEqual([]);
+    expect(after(1)).toEqual([apple]);
+    expect(things.take(apple, "bob", false)?.step).toBe(0);
+  });
+
+  it("leave the hands free while worn, one at a time", () => {
+    const { things, after } = open(["ann"]);
+    things.take("hat:one", "ann", false);
+    expect(things.wear("hat:one", "bob", true)).toBeNull();
+    expect(things.wear("hat:one", "ann", true)?.place).toEqual({ type: "worn", by: "ann" });
+    expect(things.take("hat:one", "bob", false)).toBeNull();
+    things.take("hat:two", "ann", false);
+    expect(things.wear("hat:two", "ann", true)).toBeNull();
+    expect(things.wear("hat:one", "ann", false)).toBeNull();
+    things.put({ ...put("hall"), id: "hat:two" }, "ann");
+    expect(things.wear("hat:one", "ann", false)?.place).toMatchObject({ type: "held", by: "ann" });
+    expect(after(HOLDER_GRACE_MS)).toEqual([]);
+  });
+
+  it("can be kicked by anybody unless somebody holds them", () => {
+    const { things } = open(["ann", "bob"]);
+    const kicked = { ...put("street"), id: "ball:one" };
+    expect(things.kick(kicked)?.place.type).toBe("left");
+    things.take("ball:one", "ann", false);
+    expect(things.kick(kicked)).toBeNull();
+    expect(things.heldBy("ann")?.id).toBe("ball:one");
   });
 
   it("wait for a holder who lost the connection, then go home", () => {
