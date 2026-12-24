@@ -145,6 +145,7 @@ import {
   getModelLoadProgress,
   onModelsReady,
   preloadOfficeModels,
+  preloadPbrTextures,
   prioritizeFurnitureModels,
   tintNamedMaterial,
 } from "../lib/modelLoader.ts";
@@ -3408,6 +3409,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
     scene.updateMatrixWorld(true);
     void preloadOfficeModels();
+    if (!experiment) preloadPbrTextures(renderer);
     const unsubModels = onModelsReady(() => {
       rebuildAllWorldAndAssets(true);
       reachLaunchStage("world");
