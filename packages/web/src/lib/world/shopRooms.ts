@@ -5,7 +5,6 @@ import { boundsOf, type Building, inQuad, type Quad, type Room, toLocalSpot } fr
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
-const LOOKS_IN_FROM = 7;
 const SUN_SEEN_FROM = 18;
 const SUN_FADES_OVER = 6;
 const HANDOVER = 1.5;
@@ -31,15 +30,6 @@ export class ShopRooms {
       if (isInDoorway || (out <= SHOP.front && out > shop.back && Math.abs(across) < shop.halfWidth)) return shop;
     }
     return null;
-  }
-
-  windowAt(x: number, z: number, y = BLOCK_Y): { readonly shop: Shop; readonly closeness: number } | null {
-    const inFront = this.list.flatMap((shop) => {
-      const { across, out } = toLocalSpot(shop, x, z);
-      const away = Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, out));
-      return out > SHOP.front && away < LOOKS_IN_FROM && isOnStoreyOf(shop, y) ? [{ shop, closeness: 1 - away / LOOKS_IN_FROM }] : [];
-    });
-    return inFront.toSorted((a, b) => b.closeness - a.closeness)[0] ?? null;
   }
 
   sunniestNear({ x, z }: THREE.Vector3): readonly [room: Shop | null, share: number] {

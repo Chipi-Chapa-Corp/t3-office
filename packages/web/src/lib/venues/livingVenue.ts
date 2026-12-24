@@ -11,7 +11,7 @@ import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
-import { airOf, behindWalls } from "../world/roomLight.ts";
+import { behindWalls, RoomAir } from "../world/roomLight.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { glazeRoom } from "./panes.ts";
 import { isWithin } from "./premises.ts";
@@ -113,7 +113,7 @@ export class LivingVenue {
     this.#keys = keys;
     this.#fixtures = [batch, glass];
     const walls = { ...stance, ...room };
-    this.#air = airOf(walls, { wall: room.paint, floor: BOARDS }, 1, null);
+    this.#air = new RoomAir(walls, { wall: room.paint, floor: BOARDS }).lightAt(0);
     this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...behindWalls(walls), ...this.#toWorld(at) }));
     this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);

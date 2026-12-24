@@ -17,12 +17,11 @@ import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
-import { BLOCK_Y } from "./levels.ts";
 import { type Building, type Footing, type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
 import { BLIND, type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
-import { airOf, hungIn } from "./roomLight.ts";
+import { dimmed, hungIn, RoomAir } from "./roomLight.ts";
 import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
 import { premisesOf } from "../venues/premises.ts";
@@ -96,6 +95,7 @@ export class Shops extends ShopRooms {
   readonly #blinds: readonly Blind[];
   readonly #isDetailed: boolean[];
   readonly #lamps: readonly (readonly Lamp[])[];
+  readonly #air: readonly RoomAir[];
   #goods: KitBatch | null = null;
   #shelved: KitBatch | null = null;
   #leaves: KitBatch | null = null;
@@ -117,6 +117,7 @@ export class Shops extends ShopRooms {
     const owners = fittings.flatMap((own, i) => own.map(({ placement }) => ({ placement, shop: this.list[i]! })));
     this.#blinds = owners.flatMap(({ placement, shop }, index) => (placement.asset === BLIND.asset ? [{ shop, index, placement, down: this.venues.isAtHand(shop) ? 0 : 1 }] : []));
     this.#isDetailed = this.list.map(() => true);
+    this.#air = this.list.map((shop) => new RoomAir(shop, { wall: shop.decor.wall, floor: shop.decor.ground }));
     this.#lamps = this.list.map((shop, i) => hungIn(shop, fittings[i]!.map(({ placement }) => placement)));
   }
 
@@ -125,17 +126,15 @@ export class Shops extends ShopRooms {
   }
 
   lampsNear(x: number, z: number, daylight: number): readonly Lamp[] {
-    const lit = this.list.flatMap((shop, i) => (Math.hypot(shop.x - x, shop.z - z) < LIT_WITHIN ? this.#lightOf(shop, this.#lamps[i]!, daylight) : []));
+    const lit = this.list.flatMap((shop, i) => (Math.hypot(shop.x - x, shop.z - z) < LIT_WITHIN ? this.#lightOf(shop, this.#lamps[i]!, this.#air[i]!.lightAt(daylight)) : []));
     return [...lit, ...this.venues.lightBeside(this.list)];
   }
 
-  #lightOf(shop: Shop, lamps: readonly Lamp[], daylight: number): readonly Lamp[] {
+  #lightOf(shop: Shop, lamps: readonly Lamp[], air: readonly Lamp[]): readonly Lamp[] {
     const venue = this.venues.livingIn(shop);
     const cinema = this.#cinemas.find((own) => own.shop === shop);
-    const brightness = cinema?.houseLight ?? 1;
-    const air = airOf(shop, { wall: shop.decor.wall, floor: shop.decor.ground }, brightness, daylight);
     if (venue) return [...venue.lamps, ...air];
-    return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * brightness })), cinema.screenLamp, ...air] : [...lamps, ...air];
+    return cinema ? [...dimmed([...lamps, ...air], cinema.houseLight), cinema.screenLamp] : [...lamps, ...air];
   }
 
   runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {

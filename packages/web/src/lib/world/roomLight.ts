@@ -45,21 +45,37 @@ export function hungIn(room: Walls, placements: readonly Placement[]): Lamp[] {
 export function lampsIn(room: Walls): Lamp[] {
   const { height, ...lamp } = PLAIN;
   const lamps = [0.3, 0.75].map((share): Lamp => ({ ...lamp, ...behindWalls(room), ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
-  return [...lamps, ...airOf(room, BRICK, 1, null)];
+  return [...lamps, ...new RoomAir(room, BRICK).lightAt(0)];
 }
 
-const paled = (color: number): number => tint.setHex(color).lerp(PLASTER, 0.45).getHex();
-const inSteps = (share: number): number => Math.ceil(share * STEPS) / STEPS;
+export class RoomAir {
+  readonly #shineAt: (day: number) => readonly Lamp[];
+  #day = -1;
+  #light: readonly Lamp[] = [];
 
-export function airOf(room: Walls, { wall, floor }: RoomTones, brightness: number, daylight: number | null): Lamp[] {
-  const walls = behindWalls(room);
-  const middle = { ...toWorldSpot(room, 0, room.back / 2), y: room.y + room.height / 2 };
-  const day = daylight === null ? 0 : inSteps(daylight);
-  const light = brightness * (DUSKY + (1 - DUSKY) * day);
-  const around = Math.hypot(room.halfWidth, room.back / 2) + 1;
-  return [
-    { ...walls, ...middle, reach: around, color: paled(wall), strength: FROM_WALLS * light, cast: "room" },
-    { ...walls, ...middle, reach: around, color: floor, decay: BOUNCE.decay, strength: BOUNCE.strength * light, cast: "floor" },
-    ...(day > 0 ? [{ ...walls, ...toWorldSpot(room, 0, -DAYLIGHT.inwards), y: room.y + DAYLIGHT.height, color: DAYLIGHT.color, reach: DAYLIGHT.reach, decay: DAYLIGHT.decay, strength: DAYLIGHT.strength * day, cast: "window" } as const] : []),
-  ];
+  constructor(room: Walls, { wall, floor }: RoomTones) {
+    const walls = behindWalls(room);
+    const middle = { ...walls, ...toWorldSpot(room, 0, room.back / 2), y: room.y + room.height / 2, reach: Math.hypot(room.halfWidth, room.back / 2) + 1 };
+    const window = { ...walls, ...toWorldSpot(room, 0, -DAYLIGHT.inwards), y: room.y + DAYLIGHT.height, color: DAYLIGHT.color, reach: DAYLIGHT.reach, decay: DAYLIGHT.decay };
+    const plaster = tint.setHex(wall).lerp(PLASTER, 0.45).getHex();
+    this.#shineAt = (day) => {
+      const light = DUSKY + (1 - DUSKY) * day;
+      return [
+        { ...middle, color: plaster, strength: FROM_WALLS * light, cast: "room" },
+        { ...middle, color: floor, decay: BOUNCE.decay, strength: BOUNCE.strength * light, cast: "floor" },
+        { ...window, strength: DAYLIGHT.strength * day, cast: "window" },
+      ];
+    };
+  }
+
+  lightAt(daylight: number): readonly Lamp[] {
+    const day = Math.ceil(daylight * STEPS) / STEPS;
+    if (day !== this.#day) {
+      this.#day = day;
+      this.#light = this.#shineAt(day);
+    }
+    return this.#light;
+  }
 }
+
+export const dimmed = (lamps: readonly Lamp[], share: number): Lamp[] => lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * share }));

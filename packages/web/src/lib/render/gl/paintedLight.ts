@@ -58,6 +58,7 @@ const LIGHT = `
 #endif
 float styleLit = 0.0;
 vec4 finish = vec4( 0.82, 0.25, 0.0, 0.0 );
+float cavity = 1.0;
 vec3 skyLight( vec3 facing ) {
   float towardsSun = max( dot( facing, vec3( -0.4811, 0.6815, 0.5512 ) ), 0.0 );
   vec3 ramp = vec3( 0.3273, 0.5334, 0.6895 ) + facing.y * ( vec3( -0.0279, 0.0980, 0.3501 ) - facing.y * vec3( 0.0790, 0.0780, 0.0593 ) );
@@ -93,7 +94,8 @@ ReflectedLight lightUp( vec3 color, vec3 normal, vec4 finish ) {
   vec3 sunward = directionalLights[ 0 ].direction;
   vec3 spot = cameraPosition - viewToWorld * vViewPosition;
   Lamplight lamplight = lamplightAt( spot, facing, grainOf( gl_FragCoord.yx ) );
-  float openness = 1.0 - 0.94 * lamplight.indoors;
+  float openness = cavity * ( 1.0 - 0.94 * lamplight.indoors );
+  lamplight.color *= 0.5 + 0.5 * cavity;
   vec3 sun = directionalLights[ 0 ].color * sunlightAt( spot, viewToWorld * sunward );
   vec3 rim = directionalLights[ 1 ].color * openness;
   float sunSlope = FACING_LIGHT( dot( normal, sunward ), sunward );
@@ -116,7 +118,7 @@ ReflectedLight lightUp( vec3 color, vec3 normal, vec4 finish ) {
   vec3 mirroredLight = skyLight( mirroredWorld ) * mix( 0.35, 1.0, openness )
     + sun * saturate( sunSlope * 4.0 ) * glintFrom( sunward, mirrored, sharpness )
     + lamplight.color * saturate( lampSlope * 4.0 ) * glintFrom( lamplight.towards, mirroredWorld, sharpness );
-  reflectedLight.directSpecular = GLOSS_SHARE * gloss * mirroredLight;
+  reflectedLight.directSpecular = GLOSS_SHARE * cavity * gloss * mirroredLight;
   return reflectedLight;
 }
 `;

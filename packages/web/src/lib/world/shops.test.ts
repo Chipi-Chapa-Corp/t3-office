@@ -13,6 +13,7 @@ import { matrixOf } from "../things/spots.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
+import { hungIn } from "./roomLight.ts";
 import { furnishShop } from "./shopFittings.ts";
 import { Shops } from "./shops.ts";
 import { collideProps } from "./solids.ts";
@@ -80,17 +81,25 @@ describe("a shop", () => {
     }
   });
 
-  it("is seen through its window from the pavement, the closer the better, and not from behind the house", () => {
+  it("has a lamp to see by, hanging inside its own walls", () => {
+    for (const [i, shop] of place.shops.list.entries()) {
+      const lamps = hungIn(shop, place.shops.fittings[i]!.map(({ placement }) => placement));
+      expect(lamps.length > 0 || venueOf(shop.trade) !== undefined, shop.trade).toBe(true);
+      for (const { x, y, z } of lamps) expect(place.shops.roomAt(x, z, y), shop.trade).toBe(shop);
+    }
+  });
+
+  it("lets the sun in fully around a visitor, and moves it to the next shop only while nobody could see a jump", () => {
     for (const shop of place.shops.list) {
-      const seenFrom = (out: number, y = shop.y) => {
-        const { x, z } = toWorldSpot(shop, 0, out);
-        return place.shops.windowAt(x, z, y);
-      };
-      expect(seenFrom(1)?.shop, shop.trade).toBe(shop);
-      expect(seenFrom(1)!.closeness).toBeGreaterThan(seenFrom(3)!.closeness);
-      expect(seenFrom(shop.back - 1)?.shop).not.toBe(shop);
-      expect(seenFrom(20)?.shop).not.toBe(shop);
-      expect(seenFrom(1, shop.y - 3)).toBeNull();
+      const middle = toWorldSpot(shop, 0, shop.back / 2);
+      expect(place.shops.sunniestNear(new THREE.Vector3(middle.x, shop.y, middle.z))).toEqual([shop, 1]);
+      let [last, share] = [shop as Shop | null, 1];
+      for (let along = 0; along < 30; along += 0.05) {
+        const { x, z } = toWorldSpot(shop, along, 1.5);
+        const [next, now] = place.shops.sunniestNear(new THREE.Vector3(x, shop.y, z));
+        if (next !== last && along > 0) expect(Math.max(share, now)).toBeLessThan(0.02);
+        [last, share] = [next, now];
+      }
     }
   });
 
