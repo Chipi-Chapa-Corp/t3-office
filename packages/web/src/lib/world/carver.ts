@@ -3,7 +3,7 @@ import { assemble } from "./assembly.ts";
 import { Draft } from "./draft.ts";
 import type { GoodKind } from "../things/goodKinds.ts";
 import { measureGood } from "./goodShape.ts";
-import { MATTE_CODE, type PackedGeometry } from "./kitFormat.ts";
+import { MATTE_CODE, type PackedGeometry, STILL_LEAF } from "./kitFormat.ts";
 import { advanceOf, STROKES } from "./lettering.ts";
 import { Mesh, type Skin } from "./mesh.ts";
 import { seeded } from "./random.ts";
@@ -153,6 +153,7 @@ export class Carver {
   readonly #stack: THREE.Matrix4[];
   readonly #goods: Noted[] = [];
   #isLackingSole = false;
+  #isGood = false;
   #caster: Carver | null = null;
   #trim: Carver | null = null;
   #half: Mesh | null = null;
@@ -189,9 +190,9 @@ export class Carver {
 
   good(kind: GoodKind, draw: () => void, turn: Vec = UNTURNED): void {
     const [start, startOfHalf] = [this.#mesh.cornerCount, this.#half?.cornerCount ?? 0];
-    this.#isLackingSole = true;
+    this.#isLackingSole = this.#isGood = true;
     draw();
-    this.#isLackingSole = false;
+    this.#isLackingSole = this.#isGood = false;
     const count = this.#mesh.cornerCount - start;
     const frame = this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn));
     this.#goods.push(count > 0 ? { kind, start, count, isHalf: false, frame } : { kind, start: startOfHalf, count: this.#half!.cornerCount - startOfHalf, isHalf: true, frame });
@@ -427,7 +428,8 @@ export class Carver {
     if (paint) return PAINT_CODE;
     if (glass) return GLASS_CODE + Math.floor(this.random() * GLASS_SHADES);
     if (code !== undefined) return code;
-    return MATTE_CODE + (sway === undefined ? 0 : Math.round(Math.min(1, sway) * 15));
+    if (sway === undefined) return MATTE_CODE;
+    return MATTE_CODE + (this.#isGood ? STILL_LEAF : Math.round(Math.min(1, sway) * 15));
   }
 
   #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: Skin[] | null = null): void {
