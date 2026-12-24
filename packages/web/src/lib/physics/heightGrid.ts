@@ -77,6 +77,7 @@ export class HeightGrid {
   readonly floor: Float32Array;
   readonly underfoot: Float32Array;
   readonly underfootOwner: Int32Array;
+  readonly #highestReach: number;
 
   constructor(
     readonly minX: number,
@@ -95,6 +96,7 @@ export class HeightGrid {
     this.underfoot = new Float32Array(this.cols * this.rows).fill(-Infinity);
     this.underfootOwner = new Int32Array(this.cols * this.rows).fill(-1);
     this.floor = Float32Array.from(this.owner, (_, index) => floorYAt(this.x(index), this.z(index)));
+    this.#highestReach = this.floor.reduce((highest, floor) => Math.max(highest, floor), -Infinity) + ceiling;
   }
 
   x(index: number): number {
@@ -126,6 +128,7 @@ export class HeightGrid {
   }
 
   addTriangle(triangle: Triangle, owner: number): void {
+    if (triangle.every(([, y]) => y > this.#highestReach)) return;
     let lowestFloor = Infinity;
     let highestFloor = -Infinity;
     const surfaceAt = heightRangeOver(triangle, triangle, 0);

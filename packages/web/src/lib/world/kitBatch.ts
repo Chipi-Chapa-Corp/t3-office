@@ -7,6 +7,9 @@ import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const FAR_SUFFIX = "#far";
+const FAR_FROM = 42;
+const FAR_SLACK = 4;
+const RESORT_AFTER = 2;
 
 export const kitUniforms = {
   uNight: { value: 0 },
@@ -204,20 +207,33 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
   return { mesh, ids };
 }
 
+interface Detailed {
+  readonly id: number;
+  readonly near: number;
+  readonly far: number | null;
+  readonly x: number;
+  readonly z: number;
+  isFar: boolean;
+}
+
 export class KitBatch {
   readonly root = new THREE.Group();
   readonly #mesh: THREE.BatchedMesh;
   readonly #caster: THREE.BatchedMesh | null;
   readonly #casterIds: (number | null)[];
+  readonly #detailed: Detailed[] = [];
+  readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
   readonly #ids: ReadonlyMap<string, number>;
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material, spares: readonly string[] = []) {
-    const modelOf = (p: Placement) => (p.isShadowless && kit.has(p.asset + FAR_SUFFIX) ? p.asset + FAR_SUFFIX : p.asset);
-    const used = [...new Set([...placements.map(modelOf), ...spares])].map((name) => ({ name, geometry: kit.get(name)! }));
+    const used = [...new Set([...placements.flatMap(({ asset }) => [asset, asset + FAR_SUFFIX]), ...spares])].filter((name) => kit.has(name)).map((name) => ({ name, geometry: kit.get(name)! }));
     const { mesh, ids } = buildMesh(used, placements.length, typeof setting === "string" ? materials[setting] : setting);
     mesh.receiveShadow = true;
     for (const p of placements) {
-      const id = mesh.addInstance(ids.get(modelOf(p))!);
+      const near = ids.get(p.asset)!;
+      const id = mesh.addInstance(near);
+      const far = setting === "shop" ? null : (ids.get(p.asset + FAR_SUFFIX) ?? near);
+      if (far !== near) this.#detailed.push({ id, near, far, x: p.x, z: p.z, isFar: false });
       mesh.setMatrixAt(id, composeMatrix(p));
       mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
     }
@@ -242,6 +258,19 @@ export class KitBatch {
     });
     this.#caster = shadow.mesh;
     this.root.add(shadow.mesh);
+  }
+
+  refine(eye: THREE.Vector3): void {
+    if (eye.distanceTo(this.#sortedFrom) < RESORT_AFTER) return;
+    this.#sortedFrom.copy(eye);
+    for (const item of this.#detailed) {
+      const distance = Math.hypot(item.x - eye.x, eye.y, item.z - eye.z);
+      const isFar = distance > FAR_FROM + (item.isFar ? -FAR_SLACK : FAR_SLACK);
+      if (isFar === item.isFar) continue;
+      item.isFar = isFar;
+      if (item.far === null) this.#mesh.setVisibleAt(item.id, !isFar);
+      else this.#mesh.setGeometryIdAt(item.id, isFar ? item.far : item.near);
+    }
   }
 
   setVisible(index: number, isVisible: boolean): void {

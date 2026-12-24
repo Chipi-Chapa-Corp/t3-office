@@ -6,7 +6,7 @@ import { POND } from "./parkLayout.ts";
 import { type Building, type Disc, inQuad, type Placement, SHRUBS } from "./plan.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
-export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon"]);
+export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon", "bunting", "string_lights", "laundry", "ivy"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
 const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
@@ -77,7 +77,7 @@ export interface OutdoorSolids {
 export function collideOutdoors(city: CityPlan, garden: Garden): OutdoorSolids {
   const isInReach = ({ x, z }: Placement) => inQuad(city.walkable, x, z, REACH_BEYOND_EDGE);
   const bollards = city.gates.flatMap((gate) => gate.bollards);
-  const props = [...city.placements, ...bollards, ...garden.placements].filter(isInReach);
+  const props = [...city.placements, ...city.parked, ...bollards, ...garden.placements].filter(isInReach);
   const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
   return {

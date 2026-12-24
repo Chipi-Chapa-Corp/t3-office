@@ -6,6 +6,7 @@ import { OFFICE_PROPS } from "./officeProps.ts";
 import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
+import { TOWN_PROPS } from "./townProps.ts";
 import { carveFleet } from "./vehicles/fleetProps.ts";
 import { carveThings } from "../things/catalog.ts";
 
@@ -20,7 +21,7 @@ function carve(recipes: Readonly<Record<string, () => Carver>>): [string, Packed
 
 export const WORKSHOPS = {
   town: () => [
-    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...carveThings() }),
+    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...TOWN_PROPS, ...carveThings() }),
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],

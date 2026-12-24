@@ -73,7 +73,7 @@ export class Neighbourhood extends Place {
     this.detours = [...shrubs, ...stones];
     this.#shrubs = shrubs;
     this.#stones = stones;
-    this.#things = [...this.garden.things, ...stockOn([...this.plan.placements, ...this.garden.placements])];
+    this.#things = [...this.plan.things, ...this.garden.things, ...stockOn([...this.plan.placements, ...this.garden.placements])];
     this.footprint = footprint;
     this.outline = outlineOf(layout);
   }
