@@ -34,7 +34,7 @@ import { orderKit } from "./kit.ts";
 import { wakeHouseholds } from "./households.ts";
 import type { Kit } from "./kitMesh.ts";
 import { Cutaway, type Peek } from "./cutaway.ts";
-import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult } from "./easterEggs.ts";
+import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult, type PlayRing } from "./easterEggs.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
@@ -134,6 +134,7 @@ export class WorldStage {
   readonly #camera: THREE.PerspectiveCamera;
   readonly #renderer: SceneRenderer;
   readonly #atmosphere: ProductionAtmospherePipeline;
+  readonly #playRing: PlayRing;
   readonly #light = new LightField();
   readonly #pass: PaintPass;
   readonly #sky: Sky;
@@ -157,7 +158,8 @@ export class WorldStage {
   readonly #keepers = new Shopkeepers();
   readonly #residents = new Residents();
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline, playRing: PlayRing) {
+    this.#playRing = playRing;
     this.#scene = scene;
     this.#camera = camera;
     this.#renderer = renderer;
@@ -448,7 +450,7 @@ export class WorldStage {
     exterior.bystanders = new Bystanders(this.#kit, street, outdoors, homes);
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;
-    exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);
+    exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops, this.#playRing);
     exterior.batches = [
       exterior.cellar,
       exterior.houses,

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { SLOSH, SPLASH } from "../thingSounds.ts";
 
 const RADIUS = 0.062;
 const WOBBLE = 0.14;
@@ -23,7 +24,7 @@ export const waterBalloon: ThingSpec = {
   body: { type: "fragile", radius: RADIUS },
   carry: { type: "held", at: [-0.24, 1.14, 0.34], turn: [0, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.2, -0.22, 0.46], turn: [0.2, 0, 0] } },
   use: { type: "throw", start: "Splash!", speed: 10, loft: 0.9, aims: "people", windUp: null },
-  sound: (sounds, moment, loudness) => (moment === "vanish" ? sounds.playSplash(loudness) : sounds.playSlosh(loudness)),
+  sound: (sounds, moment, loudness) => (moment === "vanish" ? sounds.play(SPLASH, loudness) : sounds.play(SLOSH, loudness)),
 };
 
 export const carveWaterBalloon = () => ({

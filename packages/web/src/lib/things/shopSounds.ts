@@ -1,4 +1,4 @@
-import { hiss, ringOf, tone } from "../homes/fittings/rings.ts";
+import { hiss, ringOf, tone } from "../audio/rings.ts";
 
 const SEMITONE = 2 ** (1 / 12);
 const MIDDLE_C = 261.63;
