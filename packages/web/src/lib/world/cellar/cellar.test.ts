@@ -9,7 +9,7 @@ import { OfficePlan } from "../officePlan.ts";
 import { planPlace } from "../place.ts";
 import { boundsOf, inQuad, overlaps, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
-import { type Cellar, HATCH, STAIRS, WELL } from "./cellarPlan.ts";
+import { type Cellar, HATCH, moveWithCellar, STAIRS, WELL } from "./cellarPlan.ts";
 
 const OFFICES = [0, 1, 2, 3, 5, 8, 13, 21, 40].flatMap((rooms) => [0, 3, 7].map((subagents) => [rooms, subagents] as const));
 const BODY = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
@@ -86,5 +86,18 @@ describe("the cellar", () => {
     expect(levelAt(wall - 0.05, HATCH.out)).toBeCloseTo(cellar.y);
     expect(levelAt(0, cellar.back / 2)).toBeCloseTo(cellar.y);
     expect(levelAt(wall + 0.6, 0.5) - levelAt(wall + 0.6, -WELL.length + 0.2)).toBeCloseTo(STAIRS.depth);
+  });
+
+  it("takes its visitors along when the town moves for a bigger office", () => {
+    const [before, after] = [3, 21].map((rooms) => {
+      const layout = createMap(rooms, 3);
+      return planPlace(layout, getOfficeFootprint(layout)).plan.cellar;
+    }) as [Cellar, Cellar];
+    expect([after.x, after.z]).not.toEqual([before.x, before.z]);
+    const moved = moveWithCellar(before, after, toWorldSpot(before, 1, -4));
+    expect(toLocalSpot(after, moved.x, moved.z).across).toBeCloseTo(1);
+    expect(toLocalSpot(after, moved.x, moved.z).out).toBeCloseTo(-4);
+    const passerBy = toWorldSpot(before, 1, 3);
+    expect(moveWithCellar(before, after, passerBy)).toEqual(passerBy);
   });
 });

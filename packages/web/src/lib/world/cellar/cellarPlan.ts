@@ -49,6 +49,12 @@ export function cellarLevelAt(cellar: Cellar, x: number, z: number): number | nu
   return BLOCK_Y - Math.min(STAIRS.risers, steps) * WELL.rise;
 }
 
+export function moveWithCellar(from: Cellar, to: Cellar, spot: Pick<Footing, "x" | "z">): Pick<Footing, "x" | "z"> {
+  if (cellarLevelAt(from, spot.x, spot.z) === null) return spot;
+  const { across, out } = toLocalSpot(from, spot.x, spot.z);
+  return toWorldSpot(to, across, out);
+}
+
 export function hatchOf(cellar: Cellar): Footing {
   return { ...toWorldSpot(cellar, cellar.building.w / 2 - SHOP.wall / 2, HATCH.out), rotY: cellar.rotY + Math.PI / 2 };
 }

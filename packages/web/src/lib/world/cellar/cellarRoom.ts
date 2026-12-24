@@ -34,6 +34,10 @@ export class CellarRoom implements Fixture {
     this.#cellar = cellar;
   }
 
+  get isFitted(): boolean {
+    return this.#goods !== null;
+  }
+
   approach({ x, z }: { readonly x: number; readonly z: number }): boolean {
     const distance = Math.hypot(this.#cellar.x - x, this.#cellar.z - z);
     this.root.visible = distance < SEEN_WITHIN;

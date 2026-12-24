@@ -47,6 +47,10 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
     return cellarLevelAt(this.plan.cellar, x, z) ?? this.shops.roomAt(x, z)?.y ?? this.#groundAt(x, z);
   }
 
+  isTiledAt(x: number, z: number): boolean {
+    return cellarLevelAt(this.plan.cellar, x, z) !== null || this.shops.roomAt(x, z)?.decor.floor === "tiles";
+  }
+
   roomAt(x: number, z: number): Room | null {
     return isInCellar(this.plan.cellar, x, z) ? this.plan.cellar : this.shops.roomAt(x, z);
   }

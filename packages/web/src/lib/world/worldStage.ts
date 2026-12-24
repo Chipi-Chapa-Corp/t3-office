@@ -164,11 +164,14 @@ export class WorldStage {
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, dt);
     this.#seenAt = frame.timeSec;
     shineLamps(frame.things.lamps(), frame.focus);
-    if (this.#exterior!.cellar.approach(frame.focus)) this.#renderer.shadowMap.needsUpdate = true;
+    const { cellar } = this.#exterior!;
+    if (cellar.approach(frame.focus)) this.#renderer.shadowMap.needsUpdate = true;
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
-    this.#cutaway.update(this.#camera.position, frame.focus, frame.place.roomAt(frame.focus.x, frame.focus.z), frame.isPeering, dt);
+    const room = frame.place.roomAt(frame.focus.x, frame.focus.z);
+    const isOpen = room !== frame.place.plan.cellar || cellar.isFitted;
+    this.#cutaway.update(this.#camera.position, frame.focus, isOpen ? room : null, frame.isPeering, dt);
     windUniforms.uWindTime.value = frame.clockSec % 3600;
   }
 
