@@ -1,4 +1,4 @@
-import { FLIGHT_STEP_MS, LAST_STEP, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
+import { FLIGHT_STEP_MS, LAST_STEP, shareOf, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
 
 export type Situation = Omit<ThingState, "id">;
 export type HeldThing = Pick<ThingState, "id" | "step" | "note"> & { readonly isUsed: boolean };
@@ -93,11 +93,17 @@ export class ThingStore {
     else if (request.type === "wear_thing") this.update({ ...known, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
     else if (request.type === "write_thing") this.update({ ...known, note: request.note, place: held(false) });
     else if (request.type === "water_things") this.forget(request.ids);
+    else if (request.type === "return_thing") this.forget([id]);
     else if (request.type === "finish_thing") this.update({ ...known, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
     else {
       const left = { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } as const;
       if (request.type === "count_thing") this.update({ ...known, step: (known.step % LAST_STEP) + 1, place: left });
-      else if (request.type === "make_thing") this.update({ ...known, made: [...(known.made ?? []), { what: request.what, at: this.#serverNow() }], place: known.place?.type === "held" ? known.place : left });
+      else if (request.type === "make_thing" || request.type === "share_thing") {
+        const { piece, what } = request.type === "share_thing" ? shareOf(request) : { piece: null, what: request.what };
+        const made = known.made ?? [];
+        this.update({ ...known, made: [...made, { what, at: this.#serverNow() }], place: known.place?.type === "held" ? known.place : left });
+        if (piece) this.update({ id: piece, step: 0, made, place: held(false) });
+      }
       else this.update({ ...known, place: left });
     }
   }

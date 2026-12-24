@@ -1,6 +1,6 @@
 import { distanceToCollider, getOfficeFootprint, type Handle, HANDLES, PLAIN_CELLAR, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ParticlePool3D } from "../../particlePool3d.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
@@ -19,6 +19,7 @@ const { cellar } = planPlace(layout, getOfficeFootprint(layout)).plan;
 const NOW = 100_000;
 const STRIDE = 0.2;
 const calm = { sounds: new OfficeSoundEngine(() => undefined), particles: new ParticlePool3D(new THREE.Scene()) };
+const played = vi.spyOn(calm.sounds, "play").mockReturnValue();
 
 function visit(...used: Handle[]) {
   const pulled: Handle[] = [];
@@ -45,6 +46,7 @@ describe("the party in the cellar", () => {
       }
     }
     expect(new Set(pulled)).toEqual(new Set(HANDLES));
+    expect(played).toHaveBeenCalled();
     expect(standAt(0, (SHOP.front + cellar.back) / 2).deed).toBeNull();
   });
 
