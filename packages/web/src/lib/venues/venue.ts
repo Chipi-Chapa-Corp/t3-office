@@ -4,7 +4,7 @@ import type { Skeleton } from "../people/skeleton.ts";
 import type { Carver } from "../world/carver.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
-import type { Placement } from "../world/plan.ts";
+import type { Placement, Quad } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
 
@@ -20,9 +20,11 @@ export interface Room {
   readonly back: number;
   readonly front: number;
   readonly height: number;
+  readonly deep: number;
   readonly doorX: number;
   readonly paint: number;
   readonly seed: number;
+  readonly parts: readonly Quad[];
 }
 
 export interface Piece extends Pick<Placement, "pitch" | "roll" | "tint"> {
@@ -59,7 +61,7 @@ export interface Furnishing<Moving extends string = string> {
   readonly panes: readonly Pane[];
   readonly seats: Readonly<Record<string, readonly SeatPose[]>>;
   readonly keys: Readonly<Record<string, readonly SeatKey[]>>;
-  readonly keeper: { readonly at: Vec; readonly turn: number };
+  readonly keeper: { readonly at: Vec; readonly turn: number } | null;
   readonly lights: readonly RoomLight[];
 }
 
