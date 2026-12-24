@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 import { cloneModel } from "../modelLoader.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
+import type { ThingHome } from "../things/thing.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
 import { type Garden, planGarden } from "./gardenPlan.ts";
@@ -77,6 +78,10 @@ export class Neighbourhood extends Place {
   static around(layout: OfficeLayout, footprint: Footprint, bounds: WorldBounds, previous: Neighbourhood | null): Neighbourhood {
     if (!previous || !encloses(previous.footprint, bounds)) return new Neighbourhood(layout, footprint);
     return previous.outline === outlineOf(layout) ? previous : new Neighbourhood(layout, previous.footprint);
+  }
+
+  get things(): readonly ThingHome[] {
+    return this.garden.things;
   }
 
   get traffic(): readonly TrafficCar[] {

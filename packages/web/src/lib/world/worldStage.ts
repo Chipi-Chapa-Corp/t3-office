@@ -7,6 +7,8 @@ import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePl
 import { POND } from "./parkLayout.ts";
 import type { Glow, Placement, Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
+import { placeHome } from "../things/homes.ts";
+import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { type Architecture, raiseBuildings } from "./architecture.ts";
@@ -30,6 +32,7 @@ export interface StageFrame {
   readonly world: BuiltOfficeWorld;
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
+  readonly things: ThingStage;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
   readonly walkers: readonly THREE.Vector3[];
@@ -110,6 +113,7 @@ export class WorldStage {
   sync(frame: StageFrame): void {
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
+    if (frame.things.refresh(this.#kit)) this.#renderer.shadowMap.needsUpdate = true;
     if (isInteriorStale || isExteriorStale) {
       this.#paintLight();
       this.#renderer.shadowMap.needsUpdate = true;
@@ -203,7 +207,7 @@ export class WorldStage {
     return true;
   }
 
-  #refreshExterior({ world, place }: StageFrame): boolean {
+  #refreshExterior({ world, place, things }: StageFrame): boolean {
     const isCurrent = this.#exterior?.world === world && this.#exterior.place === place;
     if (!isCurrent) {
       this.#clearExterior();
@@ -215,8 +219,11 @@ export class WorldStage {
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
+    const outdoors = [...place.plan.placements, ...exterior.garden.placements, ...exterior.city.outdoors];
+    const street = new KitBatch(this.#kit, [...outdoors, ...place.things.map(placeHome)], "street");
+    things.attachHomes(street, outdoors.length);
     exterior.batches = [
-      new KitBatch(this.#kit, [...place.plan.placements, ...exterior.garden.placements, ...exterior.city.outdoors], "street"),
+      street,
       new KitBatch(this.#kit, exterior.city.indoors, "shop"),
       place.flow.attach(this.#kit),
     ];

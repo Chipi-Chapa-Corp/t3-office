@@ -1,3 +1,5 @@
+import type { ThingHome } from "../things/thing.ts";
+import { BIKE_RACK } from "./bikeRack.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import { GroundGrid } from "./groundGrid.ts";
 import { hidesOffice, lineAvenues, PATH_DRIFTS, plantGroves, SHADY_BED, sowDrifts, type Species, SPECIES, SUNNY_BED } from "./gardenPlanting.ts";
@@ -30,6 +32,7 @@ export interface Garden {
   readonly walks: readonly Walk[];
   readonly site: Quad;
   readonly pond: Disc | null;
+  readonly things: readonly ThingHome[];
 }
 
 function* pace(points: readonly Spot[], step: number, from = 0): Generator<{ readonly x: number; readonly z: number; readonly nx: number; readonly nz: number }> {
@@ -50,6 +53,7 @@ class Gardener {
   readonly bare: Quad[] = [];
   readonly paved: Quad[] = [];
   readonly clearings: Disc[] = [];
+  readonly things: ThingHome[] = [];
   readonly #taken: GroundGrid;
   readonly #random = seeded(97);
   readonly #plan: OfficePlan;
@@ -195,7 +199,12 @@ function furnishEntrance(gardener: Gardener, { hall }: OfficePlan, { gate, forec
   gardener.pave({ x0: gate - 0.1, x1: hall.x0 - 0.1, z0: hallZ - 1.7, z1: hallZ + 1.7 }, "herringbone", THEME.brick);
   gardener.pave(bicycles, "herringbone", THEME.brick);
   const rackX = bicycles.x1 - 1;
-  for (const z of [bicycles.z0 - 1.05, bicycles.z0 + 1.85]) gardener.put("bike_rack", rackX, z, Math.PI / 2, 1, paving);
+  for (const z of [bicycles.z0 - 0.35, bicycles.z0 + 2.55]) {
+    gardener.put("bike_rack", rackX, z, Math.PI / 2, 1, paving);
+    for (const [i, slot] of BIKE_RACK.slots.entries()) {
+      gardener.things.push({ id: `bicycle:entrance-${gardener.things.length + 1}`, x: rackX, ...paving, z: z - slot, rotY: i === 1 ? -Math.PI / 2 : Math.PI / 2 });
+    }
+  }
   gardener.put("office_sign", gate + 0.9, hallZ - 3.6, -Math.PI / 2 + 0.2, 0.9);
   gardener.keep(gate + 0.9, hallZ - 3.6, 1.7);
   gardener.stand("bench", forecourt.x1 - 0.55, hallZ - 3.2, -Math.PI / 2, true);
@@ -284,6 +293,6 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   for (const { species, spots } of plantGroves(park)) gardener.grove(species, spots);
   gardener.border();
   for (const walk of walks) gardener.fringe(walk);
-  const { placements, glows, shaggy, bare, paved, clearings } = gardener;
-  return { placements, glows, shaggy, bare, paved, clearings, walks, site, pond };
+  const { placements, glows, shaggy, bare, paved, clearings, things } = gardener;
+  return { placements, glows, shaggy, bare, paved, clearings, walks, site, pond, things };
 }

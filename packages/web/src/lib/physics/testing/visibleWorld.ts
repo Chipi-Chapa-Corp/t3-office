@@ -22,6 +22,7 @@ import { POND } from "../../world/parkLayout.ts";
 import { type Disc, type Placement, SHRUBS } from "../../world/plan.ts";
 import { collideFurnishing, isSteppedOver, SOFT_PROPS } from "../../world/solids.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
+import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";
 import { sampleGroundHeight } from "../groundHeight.ts";
 import { isPassable } from "../passable.ts";
@@ -42,11 +43,11 @@ export function extractSolidParts(kit: Kit): SolidParts {
   );
 }
 
-function stand({ asset, x, y, z, rotY, scale }: Placement, parts: SolidParts): THREE.Mesh {
+function stand({ asset, x, y, z, rotY, roll = 0, scale }: Placement, parts: SolidParts): THREE.Mesh {
   const mesh = new THREE.Mesh(parts.get(asset)!, new THREE.MeshBasicMaterial());
   mesh.name = asset;
   mesh.position.set(x, y, z);
-  mesh.rotation.y = rotY;
+  mesh.rotation.set(0, rotY, roll, "YXZ");
   mesh.scale.set(...(typeof scale === "number" ? ([scale, scale, scale] as const) : scale));
   return mesh;
 }
@@ -66,7 +67,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const { plan, garden } = exterior;
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
-  const props = [...plan.placements, ...bollards, ...garden.placements, ...furnishOffice(exterior.office, zones, furniture).placements];
+  const props = [...plan.placements, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
   const buildings = raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).root;
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
@@ -87,6 +88,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
+      ...collideHomes(exterior.things),
       ...collideFurnishing(layout, furniture),
     ],
     floorYAt: (x, z) => sampleGroundHeight(world, x, z),
