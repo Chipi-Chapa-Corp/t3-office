@@ -110,12 +110,3 @@ export function forgetFields(target: object): void {
   }
   delete (target as Partial<Fielded>)[FIELDS];
 }
-
-export function updateShownMatrices(node: THREE.Object3D): void {
-  if (!node.visible) return;
-  if (node.matrixAutoUpdate) node.updateMatrix();
-  node.matrixWorld.multiplyMatrices(node.parent!.matrixWorld, node.matrix);
-  node.matrixWorldNeedsUpdate = false;
-  (node as Partial<MovingMesh>)[MOTION]?.onMove();
-  for (const child of node.children) updateShownMatrices(child);
-}

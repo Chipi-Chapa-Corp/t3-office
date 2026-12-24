@@ -17,9 +17,4 @@ export class CameraView {
     this.#actor.center.set(x, ACTOR_CENTER_HEIGHT, z);
     return this.#frustum.intersectsSphere(this.#actor);
   }
-
-  seesActor(root: THREE.Object3D): boolean {
-    const drawn = root.matrixWorld.elements;
-    return this.seesActorAt(root.position.x, root.position.z) || this.seesActorAt(drawn[12]!, drawn[14]!);
-  }
 }
