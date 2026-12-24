@@ -33,7 +33,7 @@ export class Actor {
   readonly root = new THREE.Group();
   readonly store = new ThingStore();
   walls: readonly Collider[] = [];
-  readonly bearers = new ThingBearers(this.store, { caughtAt: () => null, incomingTo: () => null, beatAt: () => null }, () => undefined);
+  readonly bearers = new ThingBearers(this.store, { caughtAt: () => null, incomingTo: () => null, beatAt: () => null, pullOn: () => null }, () => undefined);
   readonly #gait;
   readonly #idle: Idle;
   readonly #standing = new Standing();
