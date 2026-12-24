@@ -1,6 +1,6 @@
 import { type Collider, createCollider, WORLD_SCALE } from "@t3-office/protocol";
 import { HOUSE_DEPTH } from "../houseRow.ts";
-import { BLOCK_Y } from "../levels.ts";
+import { BLOCK_Y, GROUND_Y } from "../levels.ts";
 import { boundsOf, type Building, type Footing, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { flat, type FloorPlan, slope, STEP } from "../floors.ts";
 import { SHOP } from "../shopPlan.ts";
@@ -15,6 +15,7 @@ const STEEPEST = 1.36;
 export const ANY_PITCH = -Math.PI / 2;
 
 export const STAIRS = { width: 1.36, lead: 0.15, tread: 0.26, risers: 17, landing: 1.55, wall: 0.18, depth: DEPTH } as const;
+export const LAWN_OVER_FLOOR = DEPTH - (BLOCK_Y - GROUND_Y);
 const RUN = STAIRS.lead + STAIRS.tread * (STAIRS.risers - 1);
 export const WELL = { length: RUN + STAIRS.landing, rise: DEPTH / STAIRS.risers, landingFrom: RUN } as const;
 export const WELL_WIDTH = STAIRS.width + STAIRS.wall;
@@ -36,6 +37,7 @@ export function digCellar(building: Building): Cellar {
     halfWidth: w / 2 - SHOP.wall,
     back: -(HOUSE_DEPTH + BEHIND_THE_HOUSE),
     height: SHOP.height,
+    canopy: SHOP.canopy,
     well: boundsOf(building, [w / 2, w / 2 + WELL_WIDTH - 0.04], [-WELL.length - STAIRS.wall + 0.04, -0.04]),
   };
 }
@@ -89,8 +91,8 @@ export function moveWithCellar(from: Cellar, to: Cellar, spot: Pick<Stance, "x" 
   return toWorldSpot(to, across, out);
 }
 
-export function hatchOf(cellar: Cellar): Footing {
-  return { ...toWorldSpot(cellar, cellar.building.w / 2 - SHOP.wall / 2, HATCH.out), rotY: cellar.rotY + Math.PI / 2 };
+export function hatchOf(cellar: Cellar): Stance {
+  return { y: cellar.y, ...toWorldSpot(cellar, cellar.building.w / 2 - SHOP.wall / 2, HATCH.out), rotY: cellar.rotY + Math.PI / 2 };
 }
 
 export function hingeOf(cellar: Cellar): Footing {

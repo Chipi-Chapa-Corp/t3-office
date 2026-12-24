@@ -1,12 +1,12 @@
 import { Carver } from "../world/carver.ts";
 import { mix, type Vec } from "../world/sculptor.ts";
-import { type BodyPlan, CHROME, CREAM, DARK, PAINTED, spot } from "../world/vehicles/bodyPlan.ts";
+import { type BodyPlan, CHROME, CREAM, PAINTED, spot } from "../world/vehicles/bodyPlan.ts";
 import { Coachwork } from "../world/vehicles/coachwork.ts";
 import { RAILS } from "../world/vehicles/design.ts";
 import { windscreen } from "../world/vehicles/openTop.ts";
 import { carveFarWheels, headlamps, indicators, mirrors, plate, SIDES, tailLamps } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
-import { bench, bucketSeat, carveDial, carveHelm, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL } from "./interior.ts";
+import { bench, bucketSeat, carveDial, carveHelm, column, fascia, footwell, gearLever, pedals, rearMirror, sideWall, type Trim, WALL } from "./interior.ts";
 import { MODELS } from "./models.ts";
 
 const { wheels, handling, helm, dials, places } = MODELS.riviera;
@@ -88,7 +88,7 @@ function cockpit(a: Carver, body: Coachwork): void {
   gearLever(a, 0.34, TRIM.floor, 0.32);
   pedals(a, helm, 0.72, TRIM.floor);
   column(a, helm, [0.72, 0.62]);
-  a.box([0.15, 0.02, 0.05], spot(0.7, 0, 1.36), DARK.color, 0.012);
+  rearMirror(a, spot(0.7, 0, 1.36), [0.15, 0.05]);
 }
 
 function dress(body: Coachwork, a: Carver): void {

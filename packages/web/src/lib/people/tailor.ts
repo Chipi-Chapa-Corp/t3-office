@@ -76,7 +76,7 @@ export function reachBehind(body: Body, height: number): number {
 const HELD_AT = [1.02, 1.2] as const;
 const HEM_SWINGS = 0.07;
 const COAT_SWAYS = 0.02;
-const BARE = { aside: 0.175, ahead: 0.115 } as const;
+const BARE = { aside: 0.175, ahead: 0.115, behind: 0.16 } as const;
 
 export function flareOver({ top, bottom }: Look): number {
   if (top === "dress") return 0.118;
@@ -88,7 +88,8 @@ export function girthOf(body: Body): Girth {
   const { ease } = outermostCut(body.look);
   const widest = (angle: number, axis: 0 | 2, bare: number) => Math.max(0, ...HELD_AT.map((height) => body.torso(height, ease(height), angle)[axis] - bare));
   const swings = bottom === "skirt" || top === "dress" || outer === "apron" ? HEM_SWINGS : 0;
-  return { aside: widest(Math.PI / 2, 0, BARE.aside), ahead: widest(0, 2, BARE.ahead), hem: outer === "raincoat" ? flareOver(body.look) + COAT_SWAYS : swings };
+  const behind = Math.max(0, reachBehind(body, HELD_AT[0]) - BARE.behind);
+  return { aside: widest(Math.PI / 2, 0, BARE.aside), ahead: widest(0, 2, BARE.ahead), behind, hem: outer === "raincoat" ? flareOver(body.look) + COAT_SWAYS : swings };
 }
 
 export function placeOn(body: Body, ease: (height: number) => number, x: number, height: number, isBack: boolean): { readonly point: Vec; readonly out: Vec } {

@@ -1,4 +1,5 @@
 import { BLANK, type Finish, type Plan } from "./masonry.ts";
+import type { Bulge } from "./houses/groundPlan.ts";
 import { liveOnRoof, stack } from "./houses/roofLife.ts";
 import type { Site } from "./site.ts";
 
@@ -31,9 +32,12 @@ export function cornice({ stone, trim }: Site, block: Block, y: number, scale = 
   }
 }
 
-export function brackets({ stone, trim }: Site, w: number, y: number, step: number, h: number, out: number): void {
+export function brackets({ stone, trim }: Site, w: number, y: number, step: number, h: number, out: number, behind: Bulge | null = null): void {
   const count = Math.round(w / step);
-  for (let i = 0; i < count; i += 1) stone.relief(-w / 2 + ((i + 0.5) * w) / count, y - h, Math.min(0.12, step * 0.42), h, out, trim);
+  for (let i = 0; i < count; i += 1) {
+    const x = -w / 2 + ((i + 0.5) * w) / count;
+    if (behind === null || Math.abs(x - behind.x) > behind.half + behind.out) stone.relief(x, y - h, Math.min(0.12, step * 0.42), h, out, trim);
+  }
 }
 
 function firewalls(site: Site, { w, d }: Block, y: number, h: number, ends: Ends, rnd: () => number): void {

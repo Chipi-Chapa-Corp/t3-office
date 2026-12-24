@@ -8,7 +8,7 @@ import { depthAt } from "../physics/testing/solid.ts";
 import { ThingBearers } from "./bearers.ts";
 import { CANOPY, carveUmbrella } from "./kinds/umbrella.ts";
 import { cutsBetween, solidOf, solidOfCarving } from "./testing/clearance.ts";
-import { EMPTY_SKY } from "./testing/standWith.ts";
+import { EMPTY_SKY, IN_THE_OPEN } from "./testing/standWith.ts";
 import { ThingStore } from "./thingStore.ts";
 
 const DT = 1 / 30;
@@ -50,7 +50,7 @@ function under(yaw: number, guestAt: readonly [side: number, ahead: number] | nu
   const live = (seconds: number) => {
     for (let time = 0; time < seconds; time += DT) {
       vi.advanceTimersByTime(DT * 1000);
-      for (const { id, body, yaw: facing } of [holder, ...guests]) bearers.pose(id, { body, distance: 0, yaw: facing, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: false });
+      for (const { id, body, yaw: facing } of [holder, ...guests]) bearers.pose(id, { body, distance: 0, yaw: facing, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: false, around: IN_THE_OPEN });
     }
     return bearers.carriageOf("holder", "umbrella:one")!.matrix;
   };
