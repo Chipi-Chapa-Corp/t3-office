@@ -6,7 +6,6 @@ import { type Broadcast, Loudspeakers } from "./boombox/loudspeakers.ts";
 import { Instruments } from "./guitar/instruments.ts";
 import type { Signal } from "./guitar/phrase.ts";
 import { ringShopBell } from "./shopBell.ts";
-import { strikeSteel } from "./steelSound.ts";
 import { type MakeNoise, makeNoise, type NoiseChannels, type NoiseName } from "./soundNoise.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
@@ -2466,10 +2465,6 @@ export class OfficeSoundEngine {
 
   hushInstrument(id: string): void {
     this.#instruments.hush(id);
-  }
-
-  playSteel(volume: number, pitch: number): void {
-    this.play((ctx, loudness) => strikeSteel(ctx, loudness, pitch), volume);
   }
 
   play(ring: (ctx: BaseAudioContext, volume: number) => AudioNode, volume: number): void {

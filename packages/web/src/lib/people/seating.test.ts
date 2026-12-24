@@ -12,7 +12,7 @@ const FRAME = 1 / 60;
 const ON_THE_FLOOR = 0.012;
 
 const chairAt = ({ at, posture }: SeatPose): Chair => ({ x: 0, z: 0, yaw: 0.6, floor: 0, height: at[1], posture });
-const chairOf = (asset: string) => chairAt(SEAT_POSES[asset]![0]!);
+const chairOf = (asset: keyof typeof SEAT_POSES) => chairAt(SEAT_POSES[asset][0]!);
 
 function person(x: number, z: number) {
   const skeleton = createSkeleton(encodeLook(defaultLook("ann")));
@@ -62,7 +62,7 @@ function person(x: number, z: number) {
   return { skeleton, root, seating, live, at, target, standing, measured: () => ({ slid, highestStep, fastest }) };
 }
 
-const UPRIGHT_SEATS = ["bench", "picnic_table", "armchair", "sofa_set", "cafe_table", "ramen_bar", "barber_chair"];
+const UPRIGHT_SEATS = ["bench", "picnic_table", "armchair", "sofa_set", "cafe_table", "ramen_bar", "barber_chair"] as const;
 
 it.each(UPRIGHT_SEATS)("somebody walks up to a %s, sits down on planted feet and gets up again", (asset) => {
   const { live, at, seating, target, root, standing, measured } = person(0.9, 0.7);

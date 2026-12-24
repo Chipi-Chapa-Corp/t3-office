@@ -8,17 +8,9 @@ export const LEVER_ACROSS: Readonly<Record<Lever, number>> = { light: -1.2, musi
 export const CEILING = SHOP.height - SHOP.floor;
 export const BALL = { radius: 0.27, hidden: CEILING + 0.3, low: CEILING - 0.78 } as const;
 export const CANS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
-const REACH = 0.62;
-const STANDS_OFF = 1.5;
 
 export const middleOf = ({ back }: Cellar): number => (SHOP.front + back) / 2;
 export const canSpot = ({ halfWidth, back }: Cellar, [aside, deep]: readonly [number, number]) => ({ x: aside * (halfWidth - 1), y: CEILING - 0.24, z: (SHOP.front + back) / 2 + deep * ((SHOP.front - back) / 2 - 1.5) });
-
-export function leverNear(cellar: Cellar, across: number, out: number): Lever | null {
-  if (out - cellar.back > STANDS_OFF) return null;
-  const nearest = LEVERS.toSorted((a, b) => Math.abs(LEVER_ACROSS[a] - across) - Math.abs(LEVER_ACROSS[b] - across))[0]!;
-  return Math.abs(LEVER_ACROSS[nearest] - across) < REACH ? nearest : null;
-}
 
 export function equipCellar(cellar: Cellar): Placement[] {
   const { back, y, rotY, halfWidth } = cellar;

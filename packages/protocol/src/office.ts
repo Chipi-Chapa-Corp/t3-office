@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
   T3ActivityItemSchema,
@@ -1070,6 +1071,11 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("agent_speech_state"),
     state: AgentSpeechStateSchema,
+  }),
+  z.object({
+    type: z.literal("cat_plan"),
+    serverTimeMs: z.number(),
+    plan: CatPlanSchema,
   }),
   z.object({
     type: z.literal("janitor_updated"),

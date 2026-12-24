@@ -15,6 +15,7 @@ const GOLDEN_ANGLE = 2.4;
 const MEADOW_ISLAND = { gap: 13, r: 1.6, plants: 18, grasses: 6 } as const;
 const PATIO_POST = 1;
 const CANOPY_ROOM = 5;
+const ROOM_FOR_PLANTERS = 3.1;
 const DECK = 1.25;
 const COURT_ROPE_Y = GROUND_Y - 2.12;
 const PARASOLS = [0xf3e6cf, 0xd98663, 0x9fb79a] as const;
@@ -26,10 +27,10 @@ function furnishSite(gardener: Gardener, { patio, hall }: OfficePlan, site: Quad
   surfaces.rect(site, GROUND_Y + 0.02, "soil", THEME.soil);
   surfaces.rect(patio, -0.01, "deck", THEME.oak, 0.34);
   surfaces.rect({ x0: hall.x1, x1: patio.x0, z0: patio.z0 + PATIO_POST, z1: patio.z1 - PATIO_POST }, -0.01, "deck", THEME.oak, 0.34);
-  gardener.put("blueprint_table", patio.x1 + 5.2, patio.z1 - 0.4, 0.3 - Math.PI / 2, 0.95);
-  for (let z = patio.z0 + 0.3; z < patio.z1; z += 2.1) gardener.put("site_frame", patio.x1 + 2.2, z + 0.8, Math.PI / 2, [0.66, 1, 1]);
+  gardener.put("blueprint_table", patio.x1 + 5.2, patio.z1 - 1.1, 0.3 - Math.PI / 2, 0.95);
+  for (let z = patio.z0 + 0.3; z < patio.z1; z += 2.1) gardener.put("site_frame", patio.x1 + 2.2, z + 0.8, Math.PI / 2, [0.62, 1, 1]);
   gardener.put("site_frame", patio.x0 + 2.2, patio.z0 - 1.3, 0, 1);
-  gardener.put("site_frame", patio.x0 + 5.4, patio.z0 - 1.3, 0, 1);
+  gardener.put("site_frame", patio.x0 + 5.6, patio.z0 - 1.3, 0, 1);
   gardener.put("scaffold", patio.x1 + 3.4, patio.z0 + 0.5, Math.PI / 2);
   gardener.put("site_supplies", patio.x1 + 3.4, patio.z1 + 0.7, 0.15);
   gardener.put("crane", patio.x1 + 5.8, patio.z0 - 0.6, -0.55, 0.92);
@@ -52,8 +53,8 @@ function furnishEntrance(gardener: Gardener, { hall }: OfficePlan, { gate, forec
   }
   gardener.put("office_sign", gate + 0.9, hallZ - 3.6, -Math.PI / 2 + 0.2, 0.9);
   gardener.keep(gate + 0.9, hallZ - 3.6, 1.7);
-  gardener.stand("bench", forecourt.x1 - 0.55, hallZ - 3.2, -Math.PI / 2, ON_PAVING);
-  gardener.things.push({ id: "umbrella:entrance", x: forecourt.x1 - 0.9, y: PAVED_Y, z: hallZ - 3.2, rotY: 0.06 });
+  gardener.stand("bench", forecourt.x1 - 0.55, hallZ - 3.36, -Math.PI / 2, ON_PAVING);
+  gardener.things.push({ id: "umbrella:entrance", x: forecourt.x1 - 0.9, y: PAVED_Y, z: hallZ - 3.36, rotY: 0.06 });
   for (const side of [-1, 1]) {
     gardener.put("topiary", hall.x0 - 0.9, hallZ + side * 1.95, 0, 1, ON_PAVING);
     gardener.stand("lamp", forecourt.x0 + 0.5, hallZ + side * 2.2, 0, ON_PAVING);
@@ -70,7 +71,7 @@ function furnishTerrace(gardener: Gardener, plan: OfficePlan, { terrace }: ParkL
     gardener.put("parasol", middle + dx, tableZ, dx, 1, { ...ON_PAVING, tint: PARASOLS[i % PARASOLS.length]! });
     gardener.glows.push({ x: middle + dx, z: tableZ, radius: 2.6, color: THEME.lamplight, strength: 0.9 });
   }
-  for (const side of [-1, 1]) {
+  if (z1 - z0 > ROOM_FOR_PLANTERS) for (const side of [-1, 1]) {
     const planterX = middle + side * 3;
     gardener.put("planter", planterX, z1 - 0.55, 0, 1, ON_PAVING);
     for (const dx of [-0.6, 0.6]) gardener.put("bush_a", planterX + dx, z1 - 0.55, dx * 3, 0.62, { y: PAVED_Y + 0.4 });
@@ -117,7 +118,7 @@ function digPond(gardener: Gardener, { x, z, r }: Disc, shore: Disc, surfaces: G
   const toWater = Math.atan2(x - shore.x, z - shore.z);
   const beside = toWater + 1.35;
   gardener.stand("duck_feed", shore.x + Math.sin(beside) * 1.5, shore.z + Math.cos(beside) * 1.5, beside + Math.PI);
-  for (const turn of [-0.62, 0.62]) gardener.stand("bench", shore.x - Math.sin(toWater + turn) * 1.15, shore.z - Math.cos(toWater + turn) * 1.15, toWater + turn * 0.5);
+  for (const turn of [-0.92, 0.92]) gardener.stand("bench", shore.x - Math.sin(toWater + turn) * 1.15, shore.z - Math.cos(toWater + turn) * 1.15, toWater + turn * 0.5);
 }
 
 function growVegetables(gardener: Gardener, { bicycles, westWalk, southWalk }: ParkLayout): void {
@@ -171,7 +172,7 @@ function seatPeople(gardener: Gardener, park: ParkLayout): void {
   gardener.bare.push({ x0: blanket.x - 1.05, x1: blanket.x + 1.05, z0: blanket.z - 0.9, z1: blanket.z + 0.9 });
   gardener.stand("hammock", lawnX + 2.6, lawnZ + 1, -0.7);
   gardener.put("hammock_sling", lawnX + 2.6, lawnZ + 1, -0.7);
-  for (const [x, z] of [[blanket.x - 1.3, blanket.z - 0.6], [lawnX + 3.7, lawnZ + 0.6], [lookout.x + 2, lookout.z + 0.5], [orchard[0] + 3.4, orchard[1] + 2.9]] as const) gardener.stand("lantern", x, z, x);
+  for (const [x, z] of [[blanket.x - 1.3, blanket.z - 0.6], [lawnX + 3.7, lawnZ + 0.6], [lookout.x + 2, lookout.z + 0.5], [orchard[0] + 3.9, orchard[1] + 2.9]] as const) gardener.stand("lantern", x, z, x);
   gardener.stand("litter_bin", forecourt.x0 + 1.3, forecourt.z0 + 0.5, 0, ON_PAVING);
   gardener.stand("litter_bin", lookout.x - 1.5, lookout.z + 1.4);
   if (shore) gardener.stand("litter_bin", shore.x - 1.5, shore.z + 1.5);

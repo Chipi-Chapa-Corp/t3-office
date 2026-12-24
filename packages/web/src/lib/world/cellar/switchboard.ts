@@ -1,4 +1,4 @@
-import { type CellarRequest, type CellarState, type Lever, PLAIN_CELLAR, pullLever } from "@t3-office/protocol";
+import { type CellarRequest, type CellarState, type Handle, PLAIN_CELLAR, pullLever } from "@t3-office/protocol";
 
 export class Switchboard {
   readonly #send: (request: CellarRequest) => void;
@@ -16,7 +16,7 @@ export class Switchboard {
     this.#state = state;
   }
 
-  pull(lever: Lever, by: string, now: number): void {
+  pull(lever: Handle, by: string, now: number): void {
     const next = pullLever(this.#state, lever, by, now);
     if (next === this.#state) return;
     this.#state = next;

@@ -1,4 +1,4 @@
-import { type CellarRequest, type CellarState, isPlain, LEVERS, PARTY_OUTLASTS_GUESTS_MS, PLAIN_CELLAR, pullLever, type ServerMessage } from "@t3-office/protocol";
+import { type CellarRequest, type CellarState, HANDLES, isPlain, PARTY_OUTLASTS_GUESTS_MS, PLAIN_CELLAR, pullLever, type ServerMessage } from "@t3-office/protocol";
 
 export class CellarSwitchboard {
   readonly #broadcast: (message: ServerMessage) => void;
@@ -25,7 +25,7 @@ export class CellarSwitchboard {
 
   #rest(): void {
     const at = Date.now();
-    this.#show(LEVERS.reduce((state, lever) => (state[lever].isOn ? { ...state, [lever]: { ...state[lever], isOn: false, at, by: null } } : state), this.#state));
+    this.#show(HANDLES.reduce((state, handle) => (state[handle].isOn ? { ...state, [handle]: { ...state[handle], isOn: false, at, by: null } } : state), this.#state));
   }
 
   #show(state: CellarState): void {

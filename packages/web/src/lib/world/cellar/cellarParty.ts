@@ -1,4 +1,4 @@
-import { type CellarState, isPlain, type Lever, LEVERS, type LeverState, PLAIN_CELLAR, STAY_EVERY_MS, type Stance } from "@t3-office/protocol";
+import { type CellarState, isPlain, type Handle, HANDLES, LEVERS, type LeverState, PLAIN_CELLAR, STAY_EVERY_MS, type Stance } from "@t3-office/protocol";
 import * as THREE from "three";
 import { type Broadcast, OPEN_AIR } from "../../boombox/loudspeakers.ts";
 import { beatOf, CELLAR_TUNES, TUNES } from "../../boombox/tunes.ts";
@@ -6,21 +6,22 @@ import type { OfficeSoundEngine } from "../../soundEngine.ts";
 import type { BearerBody } from "../../things/bearerBody.ts";
 import type { Breath } from "../../things/effects/bubbleSwarm.ts";
 import type { Concert } from "../../things/effects/moments.ts";
-import { reachTo } from "../../things/holding.ts";
-import type { ThingHint } from "../../things/thingHands.ts";
+import type { ParticlePool3D } from "../../particlePool3d.ts";
+import { strikeSteel } from "../../steelSound.ts";
 import { dimHall } from "../houseLights.ts";
 import type { KitBatch } from "../kitBatch.ts";
 import { boundsOf, type Placement, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
 import { lampsIn, type RoomLamp } from "../shopRooms.ts";
+import { furnishCellar } from "./cellarFittings.ts";
+import { type CellarDeed, CellarHandles, leverMatrix, type Pulling, smooth } from "./cellarHandles.ts";
 import { type Cellar, cellarLevelAt, collideCellar, hatchOf, isInCellar, STAIRS } from "./cellarPlan.ts";
-import { BALL, CANS, canSpot, LEVER, LEVER_ACROSS, leverNear, middleOf } from "./leverPlan.ts";
+import { hissSteam, sloshWater } from "./cellarSounds.ts";
+import { BALL, CANS, canSpot, middleOf } from "./leverPlan.ts";
 import { PartyLights, poolsAt } from "./partyLights.ts";
 import type { Switchboard } from "./switchboard.ts";
 
-const TAKES_MS: Readonly<Record<Lever, number>> = { light: 900, music: 300, ball: 1700, fog: 5000, laundry: 600 };
-const SWING_MS = 260;
-const HAND_MS = 620;
+const TAKES_MS: Readonly<Record<Handle, number>> = { light: 900, music: 300, ball: 1700, fog: 5000, laundry: 600, wash: 1400, steam: 0 };
 const SETTLES_MS = 5200;
 const DARK = 0.08;
 const GLOOM_SETTLES = 5;
@@ -33,22 +34,26 @@ const HEARD = { within: 15, outside: 0.6, below: 0.95 } as const;
 const WALL = { street: 130, door: 340, ajar: 2600 } as const;
 const BREATH_EVERY_MS = 1500;
 const SPIN = { hop: 0.045, sway: 0.035, perSecond: 2.4 } as const;
+const WASH_SHAKES = 0.25;
+const SLOSH_EVERY_MS = 1100;
+const STEAM = { lastsMs: 1500, speed: 1.3 } as const;
 const JUST_NOW_MS = 900;
 
 export interface PartyFrame {
   readonly board: Switchboard;
+  readonly selfId: string | null;
   readonly now: number;
   readonly listener: THREE.Vector3;
   readonly eye: THREE.Vector3;
   readonly doorOpenness: number;
   readonly sounds: OfficeSoundEngine;
+  readonly particles: ParticlePool3D;
 }
 
 const [matrix, turn, grip] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3()];
-const smooth = (share: number) => share * share * (3 - 2 * share);
 
-function shareOf(lever: Lever, { isOn, at }: LeverState, now: number): number {
-  const done = THREE.MathUtils.clamp((now - at) / TAKES_MS[lever], 0, 1);
+function shareOf(handle: Handle, { isOn, at }: LeverState, now: number): number {
+  const done = THREE.MathUtils.clamp((now - at) / TAKES_MS[handle], 0, 1);
   return isOn ? done : 1 - done;
 }
 
@@ -56,7 +61,10 @@ export class CellarParty implements Concert {
   readonly #cellar: Cellar;
   readonly #hall: Quad;
   readonly #lights: PartyLights;
-  readonly #heardAt = new Map<Lever, number>();
+  readonly #handles: CellarHandles;
+  readonly #heardAt = new Map<Handle, number>();
+  #pulling: Pulling | null = null;
+  #sloshes = 0;
   #state: CellarState = PLAIN_CELLAR;
   #now = 0;
   #goods: KitBatch | null = null;
@@ -75,6 +83,7 @@ export class CellarParty implements Concert {
     this.#cellar = cellar;
     this.#hall = boundsOf(cellar, [-cellar.halfWidth - 0.02, cellar.halfWidth + 0.02], [cellar.back - 0.02, 0]);
     this.#lights = new PartyLights(cellar);
+    this.#handles = new CellarHandles(cellar, furnishCellar(cellar));
     this.#lamps = lampsIn(cellar);
   }
 
@@ -105,17 +114,10 @@ export class CellarParty implements Concert {
     return this.#tune && isInCellar(this.#cellar, x, z) && !this.#isByTheWall(x, z) ? "dance" : null;
   }
 
-  leverNear(x: number, z: number): Lever | null {
-    if (!isInCellar(this.#cellar, x, z)) return null;
-    const { across, out } = toLocalSpot(this.#cellar, x, z);
-    return leverNear(this.#cellar, across, out);
-  }
-
-  hintNear(x: number, z: number): ThingHint | null {
-    const lever = this.leverNear(x, z);
-    if (!lever) return null;
-    const spot = toWorldSpot(this.#cellar, LEVER_ACROSS[lever], this.#cellar.back + LEVER.out);
-    return { at: [spot.x, this.#cellar.y + LEVER.lamp + 0.2, spot.z], keys: [["E", this.#state[lever].isOn ? "Push up" : "Pull"]] };
+  deedNear(x: number, z: number): CellarDeed | null {
+    const pulling = this.#pulling;
+    if (!pulling || !isInCellar(this.#cellar, x, z)) return null;
+    return this.#handles.deedNear(x, z, this.#state, (handle) => pulling.board.pull(handle, pulling.selfId, this.#now));
   }
 
   furnish(goods: KitBatch, placements: readonly Placement[]): void {
@@ -123,9 +125,9 @@ export class CellarParty implements Concert {
     placements.forEach(({ asset }, i) => this.#indices.set(asset, [...(this.#indices.get(asset) ?? []), i]));
   }
 
-  live({ board, now, listener, eye, doorOpenness, sounds }: PartyFrame): void {
+  live({ board, selfId, now, listener, eye, doorOpenness, sounds, particles }: PartyFrame): void {
     const elapsed = (now - this.#now) / 1000;
-    [this.#state, this.#now] = [board.state, now];
+    [this.#state, this.#now, this.#pulling] = [board.state, now, selfId ? { board, selfId } : null];
     const { light, ball, fog, music } = this.#state;
     const dark = smooth(shareOf("light", light, now));
     const lowered = smooth(shareOf("ball", ball, now));
@@ -135,7 +137,7 @@ export class CellarParty implements Concert {
     if (level !== null) dimHall(this.#hall, THREE.MathUtils.lerp(1, DARK, dark), THREE.MathUtils.lerp(TONE.working, TONE.party, dark));
     const beat = this.#beat;
     this.#lamps = this.#lampsDuring(dark, beat);
-    this.#clunk(level !== null, listener, sounds);
+    this.#ring(level !== null, listener, sounds);
     this.broadcasts = this.#broadcast(shareOf("music", music, now), listener, level, doorOpenness);
     this.breath = null;
     if (isInCellar(this.#cellar, listener.x, listener.z) && !isPlain(this.#state) && now - this.#toldAt > STAY_EVERY_MS) {
@@ -143,7 +145,8 @@ export class CellarParty implements Concert {
       board.stay();
     }
     if (!this.#goods || !this.root.parent!.visible) return;
-    const isSettled = LEVERS.every((lever) => now - this.#state[lever].at > SETTLES_MS);
+    this.#letOffSteam(particles);
+    const isSettled = HANDLES.every((handle) => now - this.#state[handle].at > SETTLES_MS);
     const isPosed = isSettled && this.#posed === this.#state;
     if (isPosed && isPlain(this.#state)) return;
     if (!isPosed) {
@@ -160,13 +163,7 @@ export class CellarParty implements Concert {
   reach(avatarId: string, body: BearerBody): void {
     const { position } = body.gait.root;
     if (isInCellar(this.#cellar, position.x, position.z)) this.#guests.push(position);
-    for (const lever of LEVERS) {
-      const { by, at } = this.#state[lever];
-      const since = this.#now - at;
-      if (by !== avatarId || since > HAND_MS) continue;
-      grip.set(0, LEVER.length, 0).applyMatrix4(this.#leverMatrix(lever));
-      reachTo(body.arms[0], grip, Math.sin((since / HAND_MS) * Math.PI) ** 0.5, -1);
-    }
+    this.#handles.reach(avatarId, body, this.#state, this.#now);
   }
 
   dispose(): void {
@@ -188,17 +185,10 @@ export class CellarParty implements Concert {
     return matrix.makeRotationY(this.#cellar.rotY).setPosition(x, this.#cellar.y + up, z);
   }
 
-  #leverMatrix(lever: Lever): THREE.Matrix4 {
-    const { isOn, at } = this.#state[lever];
-    const swung = smooth(THREE.MathUtils.clamp((this.#now - at) / SWING_MS, 0, 1));
-    const share = isOn ? swung : 1 - swung;
-    return this.#place(LEVER_ACROSS[lever], LEVER.pivot, this.#cellar.back + LEVER.out).multiply(turn.makeRotationX(THREE.MathUtils.lerp(LEVER.up, LEVER.down, share)));
-  }
-
   #moveLevers(goods: KitBatch): void {
     const [handles, lamps] = [this.#indicesOf("lever_handle"), this.#indicesOf("lever_lamp")];
     LEVERS.forEach((lever, i) => {
-      goods.pose(handles[i]!, this.#leverMatrix(lever));
+      goods.pose(handles[i]!, leverMatrix(this.#cellar, lever, this.#state[lever], this.#now));
       goods.reshape(lamps[i]!, this.#state[lever].isOn ? "lever_lamp_lit" : "lever_lamp");
     });
   }
@@ -227,10 +217,10 @@ export class CellarParty implements Concert {
   }
 
   #washClothes(goods: KitBatch): void {
-    const { laundry } = this.#state;
+    const { laundry, wash } = this.#state;
     const [index] = this.#indicesOf("washing_machines");
     const machines = this.#placements[index!]!;
-    const wild = shareOf("laundry", laundry, this.#now);
+    const wild = Math.max(shareOf("laundry", laundry, this.#now), WASH_SHAKES * shareOf("wash", wash, this.#now));
     const swing = this.#tune ? this.#beat * Math.PI : (this.#now / 1000) * SPIN.perSecond * Math.PI;
     matrix.makeRotationY(machines.rotY).setPosition(machines.x, machines.y + Math.abs(Math.sin(swing)) * SPIN.hop * wild, machines.z);
     goods.pose(index!, matrix.multiply(turn.makeRotationZ(Math.sin(swing) * SPIN.sway * wild)));
@@ -250,15 +240,31 @@ export class CellarParty implements Concert {
     return [...work, ...party].filter(({ strength }) => strength > 0);
   }
 
-  #clunk(isBelow: boolean, listener: THREE.Vector3, sounds: OfficeSoundEngine): void {
-    for (const lever of LEVERS) {
-      const { at, isOn } = this.#state[lever];
-      if (this.#heardAt.get(lever) === at) continue;
-      this.#heardAt.set(lever, at);
+  #ring(isBelow: boolean, listener: THREE.Vector3, sounds: OfficeSoundEngine): void {
+    const near = (handle: Handle) => {
+      const spot = this.#handles.spotOf(handle);
+      return Math.max(0.15, 1 - Math.hypot(spot.x - listener.x, spot.z - listener.z) / 12);
+    };
+    for (const handle of HANDLES) {
+      const { at, isOn } = this.#state[handle];
+      if (this.#heardAt.get(handle) === at) continue;
+      this.#heardAt.set(handle, at);
       if (!isBelow || this.#now - at > JUST_NOW_MS) continue;
-      const spot = toWorldSpot(this.#cellar, LEVER_ACROSS[lever], this.#cellar.back);
-      sounds.playSteel(Math.max(0.15, 1 - Math.hypot(spot.x - listener.x, spot.z - listener.z) / 12), isOn ? 1 : 1.18);
+      if (handle === "steam") sounds.play(hissSteam, near(handle));
+      else sounds.play((ctx, volume) => strikeSteel(ctx, volume, (handle === "wash" ? 1.7 : 1) * (isOn ? 1 : 1.18)), near(handle));
     }
+    const sloshes = Math.floor(this.#now / SLOSH_EVERY_MS);
+    if (sloshes === this.#sloshes) return;
+    this.#sloshes = sloshes;
+    if (isBelow && this.#state.wash.isOn) sounds.play(sloshWater, near("wash"));
+  }
+
+  #letOffSteam(particles: ParticlePool3D): void {
+    const { at, by } = this.#state.steam;
+    if (by === null || this.#now - at > STEAM.lastsMs) return;
+    const { x, y, z } = this.#handles.spotOf("steam");
+    const [ahead, stray] = [new THREE.Vector3(0, 0, -STEAM.speed).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.#cellar.rotY), () => (Math.random() - 0.5) * 0.3];
+    particles.spawn({ kind: "smoke", x, y, z, vx: ahead.x + stray(), vy: 0.35 + stray(), vz: ahead.z + stray(), colorHex: 0xf2f5f5, opacity: 0.3, baseScale: 0.1, grow: 2.6, spin: 0.5, maxAge: 0.9 });
   }
 
   #broadcast(share: number, { x, z }: THREE.Vector3, level: number | null, doorOpenness: number): Broadcast[] {

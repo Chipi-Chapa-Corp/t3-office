@@ -1,4 +1,4 @@
-import { type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
+import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
@@ -13,10 +13,13 @@ import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
 
 const FENCE_PANEL = 3;
+const ROOM_FOR_PLANTER = 1.8;
 const BOLLARD_STEP = 0.88;
+const BOLLARD_INSET = 0.3;
 const GAP_WIDTH = 3.2;
 const HATCH_LIGHT = { radius: 2.6, strength: 0.8 } as const;
 const PARTY_GAP = 0.06;
+const BESIDE_THE_CABINET = CABINET.x + CABINET.halfWidth + 0.05;
 const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
 export const LAMP = { radius: 3.5, apart: 4.9 } as const;
@@ -176,9 +179,12 @@ export class TownPlan implements Relief {
   }
 
   bollards([x0, z0]: Spot, [x1, z1]: Spot): Placement[] {
-    const count = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / BOLLARD_STEP);
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    const count = Math.ceil(length / BOLLARD_STEP);
+    const inset = BOLLARD_INSET / length;
     return Array.from({ length: count + 1 }, (_, i): Placement => {
-      const [x, z] = [x0 + ((x1 - x0) * i) / count, z0 + ((z1 - z0) * i) / count];
+      const t = inset + ((1 - 2 * inset) * i) / count;
+      const [x, z] = [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
       return { asset: "bollard", x, y: this.groundAt(x, z), z, rotY: 0, scale: 1, isShadowless: true };
     });
   }
@@ -216,7 +222,7 @@ export class TownPlan implements Relief {
         const taken = item === "cellar" ? WELL_WIDTH + 0.06 : 0;
         const [x, z] = at(along + (GAP_WIDTH + taken) / 2, 1.8);
         this.put(this.pick(STREET_TREES), x, z, this.rnd() * 6, 0.86);
-        this.fence(at(along + taken, 0.3), at(along + GAP_WIDTH, 0.3));
+        this.fence(at(along + (item === "cellar" ? BESIDE_THE_CABINET : 0), 0.3), at(along + GAP_WIDTH, 0.3));
         if (item === "cellar") this.#dig(this.buildings.at(-1)!);
         along += GAP_WIDTH;
         continue;
@@ -250,7 +256,9 @@ export class TownPlan implements Relief {
       const [px, pz] = [x + Math.sin(rotY) * out, z + Math.cos(rotY) * out];
       if (isInShopsWay(this.shops, px, pz)) return;
       if (asset === "lamp") this.lamp(px, pz, rotY);
-      else if (asset === "planter") this.plant(px, pz, rotY, 0.62);
+      else if (asset === "planter") {
+        if (!this.placements.some((other) => other.asset !== "fence" && Math.hypot(other.x - px, other.z - pz) < ROOM_FOR_PLANTER)) this.plant(px, pz, rotY, 0.62);
+      }
       else if (STREET_TREES.some((tree) => tree === asset)) this.tree(asset, px, pz, rotY, 0.74);
       else this.put(asset, px, pz, rotY);
     });

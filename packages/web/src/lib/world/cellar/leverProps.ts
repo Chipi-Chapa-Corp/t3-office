@@ -121,12 +121,15 @@ function speaker(): Carver {
   return a;
 }
 
-export const LEVER_PROPS: Readonly<Record<string, () => Carver>> = {
+export const LEVER_PROPS = {
   lever_board: leverBoard,
   lever_handle: handle,
   lever_lamp: () => lamp(false),
   lever_lamp_lit: () => lamp(true),
   mirror_ball: mirrorBall,
   speaker,
-  ...Object.fromEntries(PARTY_COLORS.map((color, i) => [`party_can_${i}`, () => partyCan(color)])),
-};
+  party_can_0: () => partyCan(PARTY_COLORS[0]),
+  party_can_1: () => partyCan(PARTY_COLORS[1]),
+  party_can_2: () => partyCan(PARTY_COLORS[2]),
+  party_can_3: () => partyCan(PARTY_COLORS[3]),
+} satisfies Readonly<Record<string, () => Carver>>;

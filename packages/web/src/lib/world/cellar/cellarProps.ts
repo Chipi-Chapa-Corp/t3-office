@@ -86,7 +86,7 @@ function neonTube(isLit: boolean): Carver {
   return a;
 }
 
-const CELLAR_ROOM_PROPS: Readonly<Record<string, () => Carver>> = {
+export const CELLAR_ROOM_PROPS = {
   boiler: () => {
     const a = new Carver(950, 0.45);
     a.cylinder(0.52, 0.09, [0, 0, 0], IRON, 0.02, 24);
@@ -269,7 +269,7 @@ const CELLAR_ROOM_PROPS: Readonly<Record<string, () => Carver>> = {
   neon_tube: () => neonTube(true),
   neon_tube_off: () => neonTube(false),
   ...LEVER_PROPS,
-};
+} satisfies Readonly<Record<string, () => Carver>>;
 
 export function carveCellar(): [string, PackedGeometry][] {
   return Object.entries(CELLAR_ROOM_PROPS).map(([name, make]) => [name, make().build()]);
