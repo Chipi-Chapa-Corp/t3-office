@@ -63,5 +63,11 @@ export const SKETCHES = {
     a.plate([[-0.3, 0], [-0.1, -0.2], [0.25, -0.1], [0.3, 0.12], [0, 0.22]], 0.008, [0, 0, 0], 0xc8ffd0, 0, LIT);
     return a;
   },
+  almanac: () => {
+    const a = new Carver(1, 0);
+    a.box([0.21, 0.02, 0.28], [0, 0, 0.14], 0xd9d8d2, 0.003);
+    a.box([0.211, 0.021, 0.06], [0, 0, 0.21], RED);
+    return a;
+  },
   raven: lump(0.1, [0, 0, 0.18], INK, [0.8, 1.6, 1]),
 } satisfies Recipes;
