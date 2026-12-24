@@ -25,7 +25,7 @@ function tub(a: Carver, x: number, y: number, z: number, radius: number, h: numb
   const wood = Array.from({ length: staves }, () => blend(OAK, WALNUT, a.random() * 0.5));
   const hoop = (reach: number, up: number) => Array.from({ length: staves + 1 }, (_, i): Vec => [x + Math.cos((i / staves) * TAU) * reach, y + Math.sin((i / staves) * TAU) * reach, z + up]);
   a.sheet([hoop(radius - 0.004, 0), hoop(radius + 0.012, h - 0.006), hoop(radius + 0.006, h), hoop(radius - 0.006, h), hoop(radius - 0.012, h - 0.006), hoop(radius - 0.012, h * 0.8)], [x, y, z + h * 0.9], (_, i) => ({ color: wood[i]! }), 10);
-  for (const up of [0.18, 0.72]) a.ring(radius + 0.01 * up + 0.004, 0.008, [x, y, z + h * up], IRON, 24, 4);
+  for (const up of [0.18, 0.72]) a.ring(radius + 0.01 * up + 0.004, 0.008, [x, y, z + h * up], IRON, 20, 4);
   a.lathe([[radius - 0.012, 0], [radius * 0.6, 0.004], [radius * 0.52, 0.001], [radius * 0.3, 0.003], [0, 0]], [x, y, z + h * 0.88], fill, 24, { code: 230, smooth: 60, isOpen: true });
 }
 
@@ -34,10 +34,10 @@ function wheelFrame(a: Carver): void {
     a.box([0.07, 0.07, 0.56], [x * 0.4, -0.36, 0.28], WALNUT, 0.008);
     a.box([0.07, 0.07, 0.66], [x * 0.36, 0.72, 0.33], WALNUT, 0.008);
     a.box([0.06, 1.05, 0.08], [x * 0.4, 0.13, 0.1], WALNUT, 0.008);
-    a.box([0.07, 1.05, 0.07], [x * 0.4, 0.13, 0.52], OAK, 0.008);
+    a.box([0.078, 1.05, 0.07], [x * 0.4, 0.13, 0.52], OAK, 0.008);
     for (const [y, z] of [[-0.36, 0.52], [-0.36, 0.1], [0.24, 0.52], [0.62, 0.52]] as const) {
-      bolt(a, 0.017, 0.004, [x * 0.434, y, z], [0, x * UP, 0], IRON);
-      bolt(a, 0.01, 0.01, [x * 0.434, y, z], [0, x * UP, 0]);
+      bolt(a, 0.017, 0.004, [x * 0.438, y, z], [0, x * UP, 0], IRON);
+      bolt(a, 0.01, 0.01, [x * 0.438, y, z], [0, x * UP, 0]);
     }
     for (const y of [-0.408, 0.668]) a.box([0.036, 0.024, 0.05], [x * 0.4, y, 0.52], WALNUT, 0.004);
   }
@@ -162,7 +162,7 @@ export const MODELS = {
     a.box([columns * size, 0.01, rows * size], [0, 0.0055, (rows * size) / 2], blend(PLASTER, INK, 0.16));
     tones.forEach((color, i) => {
       const [column, row] = [i % columns, Math.floor(i / columns)];
-      a.quad(size - 0.007, size - 0.007, [(column + 0.5 - columns / 2) * size, -0.001 - a.random() * 0.0015, (row + 0.5) * size], color, { code: 230 });
+      a.quad(size - 0.007, size - 0.007, [(column + 0.5 - columns / 2) * size, -0.001, (row + 0.5) * size], color, { code: 230 });
     });
     a.box([columns * size + 0.06, 0.05, 0.045], [0, 0, rows * size + 0.02], OAK, 0.008);
   }),

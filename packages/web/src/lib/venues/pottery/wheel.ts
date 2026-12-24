@@ -35,7 +35,7 @@ const turnWet = (clay: Clay) => turnPot({ clay, dips: [], state: "wet", heat: 0,
 function kitOf(clay: Clay): Kit {
   const geometry = turnWet(clay);
   const reach = FURTHEST / KIT_UNIT;
-  return new Kit({ ...geometry, models: [{ name: "clay", start: 0, count: geometry.index.length, low: [-reach, 0, -reach], high: [reach, reach, reach], radius: reach }] });
+  return new Kit({ ...geometry, vertices: geometry.position.length / 4, corners: geometry.index.length, models: [{ name: "clay", start: 0, count: geometry.index.length, low: [-reach, 0, -reach], high: [reach, reach, reach], radius: reach }] });
 }
 
 export class PottersWheel {
