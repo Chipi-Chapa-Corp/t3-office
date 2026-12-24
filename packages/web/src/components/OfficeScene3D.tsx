@@ -2384,7 +2384,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         map.delete(id);
       }
     }
-  }, [props.graffitiStrokes]);
+  }, [props.graffitiStrokes, isPlanned]);
 
   useEffect(() => {
     for (const puff of props.smokePuffs) {
@@ -2908,7 +2908,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (geometryChanged) {
       renderer.shadowMap.needsUpdate = true;
     }
-  }, [props.layout, props.layoutKey, props.threads, props.standSummaryByKey, props.mediaItemsByKey]);
+  }, [props.layout, props.layoutKey, props.threads, props.standSummaryByKey, props.mediaItemsByKey, isPlanned]);
 
   useEffect(() => {
     const scene = sceneRef.current;
