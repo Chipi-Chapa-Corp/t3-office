@@ -1,4 +1,5 @@
 import type { ArcadeStore } from "../arcade/arcadeStore.ts";
+import type { AcousticRoom } from "../audio/acoustics.ts";
 import type { DoorActorProximity } from "../doorSwing.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { Lamp } from "../render/lampVolume.ts";
@@ -18,6 +19,10 @@ export class OpenShops {
     this.list = all.flatMap(({ list }) => list);
     this.halls = all.flatMap(({ halls }) => halls);
     this.venues = new OpenVenues(all.map(({ venues }) => venues));
+  }
+
+  get acousticRooms(): AcousticRoom[] {
+    return this.all.flatMap(({ acousticRooms }) => acousticRooms);
   }
 
   premisesAt(x: number, z: number, y: number): Shop | Hall | null {
