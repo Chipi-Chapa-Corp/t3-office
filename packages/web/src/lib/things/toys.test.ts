@@ -6,6 +6,7 @@ import { Pavement } from "./effects/pavement.ts";
 import { Soaking } from "./effects/soaking.ts";
 import { letFly } from "./falling.ts";
 import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
+import { Nets } from "./nets.ts";
 
 const OPEN_GROUND = { colliders: [], hoops: [], groundAt: () => 0 };
 const person = (x: number, z: number) => new THREE.Vector3(x, 0, z);
@@ -172,7 +173,7 @@ describe("a boombox", () => {
 it("gives a toy behind glass only to whoever won it, and puts down what was in the hands", () => {
   const { stage, store, hands, world, press, pass } = standWith(["apple"]);
   const prize = "plush_bear:claw_machine-1-2";
-  stage.settle([{ id: "apple:home", x: HERE.x, y: 0, z: HERE.z + 0.6, rotY: 0 }, { id: prize, x: HERE.x, y: 0.7, z: HERE.z + 0.4, rotY: 0 }], areas, []);
+  stage.settle([{ id: "apple:home", x: HERE.x, y: 0, z: HERE.z + 0.6, rotY: 0 }, { id: prize, x: HERE.x, y: 0.7, z: HERE.z + 0.4, rotY: 0 }], areas, [], new Nets([]));
   press("E");
   expect(store.heldBy("me")?.id).toBe("apple:home");
   hands.receive(prize, world);
