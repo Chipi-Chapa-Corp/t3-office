@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Kit } from "./kit.ts";
 import { KIT_UNIT, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
+import { CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
@@ -10,7 +11,6 @@ const FAR_SUFFIX = "#far";
 export const kitUniforms = {
   uNight: { value: 0 },
   uGlow: { value: 1 },
-  uPeek: { value: new THREE.Vector4(0, 0, 0, 0) },
   uSkyTone: { value: new THREE.Color() },
 };
 
@@ -21,6 +21,7 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
+flat varying float vFooting;
 ${WIND_GLSL}
 ${FOOTFALL_GLSL}
 `;
@@ -31,15 +32,15 @@ vTone = pow(tone.rgb, vec3(2.2));
 vCode = floor(tone.a * 255.0 + 0.5);
 vSeed = fract(sin(kitId * 12.9898 + batchingMatrix[3].x * 3.17) * 43758.5453);
 vTint = getBatchingColor(kitId).rgb;
+vFooting = batchingMatrix[3].y;
 vec4 mvPosition = batchingMatrix * vec4(transformed, 1.0);
 float bendable = max(0.0, vCode - ${MATTE_CODE}.0) / 15.0;
 if (bendable > 0.0) {
   mvPosition.xyz += swayAt(mvPosition.xz, vSeed) * bendable * 0.22;
   vec3 parted = partAround(mvPosition.xyz, 0.95) * min(1.0, bendable * 5.0);
   mvPosition.xz += parted.xy * 0.22;
-  float footing = batchingMatrix[3].y;
-  float isLow = 1.0 - smoothstep(0.8, 1.3, mvPosition.y - footing);
-  mvPosition.y = mix(mvPosition.y, footing + 0.1, min(1.0, length(parted.xy)) * 0.72 * isLow);
+  float isLow = 1.0 - smoothstep(0.8, 1.3, mvPosition.y - vFooting);
+  mvPosition.y = mix(mvPosition.y, vFooting + 0.1, min(1.0, length(parted.xy)) * 0.72 * isLow);
   mvPosition.xyz += sin(uWindTime * 26.0 + mvPosition.yzx * 9.0) * 0.045 * parted.z;
 }
 vSpot = mvPosition.xyz;
@@ -53,10 +54,11 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
+flat varying float vFooting;
 uniform float uNight;
 uniform float uGlow;
-uniform vec4 uPeek;
 uniform vec3 uSkyTone;
+${CUTAWAY_GLSL}
 vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
 float leafage(vec2 p) {
   vec2 i = floor(p); float top = -1.0; float shade = 0.62;
@@ -73,23 +75,14 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 
 const FRAGMENT_COLOR = `
 #ifdef KIT_PEEK
-{
-  vec3 toFocus = uPeek.xyz - cameraPosition;
-  float reach = length(toFocus);
-  vec3 ray = toFocus / reach;
-  vec3 offset = vSpot - cameraPosition;
-  float along = dot(offset, ray);
-  float gap = length(offset - ray * along);
-  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(-0.2, 0.5, vSpot.y);
-  float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-  if (open > grain + 0.02) discard;
-}
+if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), 0.15)) discard;
 #endif
 vec3 kitTone = vTone;
 #ifndef KIT_PEEK
 kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
 #endif
 vec3 kitGlow = vec3(0.0);
+float warmth = 0.0;
 if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
@@ -113,7 +106,8 @@ if (isGlass > 0.5) {
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
 #ifdef KIT_LAMPLIT
-kitGlow += kitTone * vec3(1.0, 0.84, 0.64) * mix(0.36, 0.66, uNight);
+kitGlow += kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight);
+warmth = 0.9;
 #endif
 diffuseColor.rgb = kitTone;
 `;
@@ -126,7 +120,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   if (setting === "shop") material.defines = { ...material.defines, KIT_LAMPLIT: 1 };
   material.customProgramCacheKey = () => `world-kit-${setting}`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, windUniforms, footfallUniforms);
+    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <project_vertex>", VERTEX_PROJECT);
@@ -134,7 +128,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;")
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;");
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
   };
   return material;
 }
@@ -171,7 +165,12 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
   return { mesh, ids };
 }
 
-export class KitBatch {
+export interface Fixture {
+  readonly root: THREE.Object3D;
+  dispose(): void;
+}
+
+export class KitBatch implements Fixture {
   readonly root = new THREE.Group();
   readonly #mesh: THREE.BatchedMesh;
   readonly #caster: THREE.BatchedMesh | null;

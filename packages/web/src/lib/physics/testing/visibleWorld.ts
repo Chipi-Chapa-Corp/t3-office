@@ -20,7 +20,7 @@ import type { Kit } from "../../world/kit.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import type { Disc, Placement } from "../../world/plan.ts";
-import { collideFurnishing, isSteppedOver, SHRUBS, SOFT_PROPS } from "../../world/solids.ts";
+import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SHRUBS, SOFT_PROPS } from "../../world/solids.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { HeightGrid } from "../heightGrid.ts";
 import { sampleGroundHeight } from "../groundHeight.ts";
@@ -72,6 +72,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
   root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
+  root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [stand(placement, parts)])));
   root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && !isSteppedOver(prop)).map((prop) => stand(prop, parts)));
   const world = { offices: [office], exterior, layout };
   for (const item of furniture) {
@@ -115,6 +116,10 @@ function describeMesh(mesh: THREE.Mesh): string {
   return [...ancestors, mesh.name || mesh.geometry.type, ...looks].join("/");
 }
 
+function isUnseen({ material }: THREE.Mesh): boolean {
+  return !Array.isArray(material) && !material.colorWrite;
+}
+
 export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell: number): VisibleSolids {
   const bounds = getOfficeExteriorBounds(layout);
   const margin = 3;
@@ -133,7 +138,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
   const box = new THREE.Box3();
   const vertex = new THREE.Vector3();
   world.root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || isPassable(object)) return;
+    if (!(object instanceof THREE.Mesh) || isPassable(object) || isUnseen(object)) return;
     const position = object.geometry.getAttribute("position");
     const index = object.geometry.getIndex()?.array ?? null;
     object.geometry.computeBoundingBox();
@@ -146,6 +151,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
         matrix.multiply(instance);
       }
       box.copy(object.geometry.boundingBox!).applyMatrix4(matrix);
+      if (box.max.x < grid.minX || box.max.z < grid.minZ || box.min.x > grid.x(grid.cols - 1) || box.min.z > grid.z(grid.floor.length - 1)) continue;
       if (box.max.y < LOWEST_FLOOR - 0.1 || box.min.y > HIGHEST_FLOOR + BODY_SLAB.to + CEILING_SLACK) continue;
       const positions = new Float32Array(position.count * 3);
       for (let v = 0; v < position.count; v += 1) {

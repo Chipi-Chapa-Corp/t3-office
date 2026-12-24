@@ -1,6 +1,7 @@
 import { getPickupBayHalfLength, layoutPickupSlots, PICKUP_BAY, type PickupRoad } from "../vehicleRide.ts";
 import { seeded } from "./random.ts";
-import { type Building, type BuildingKind, type Glow, type GroundPainter, type HouseStyle, inQuad, type Placement, type Quad } from "./plan.ts";
+import { keepDoorsClear } from "./shopPlan.ts";
+import { boundsOf, type Building, type BuildingKind, type Glow, type GroundPainter, type HouseStyle, inQuad, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import { THEME } from "./theme.ts";
 
 export const GROUND_Y = -0.36;
@@ -308,7 +309,9 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
       const z = start.z + start.dz * at;
       buildings.push({ ...shape, x, z, rotY: start.rotY });
       if (shape.sign >= 0 || kind === "civic") {
-        glows.push({ x: x + Math.sin(start.rotY) * 1.1, z: z + Math.cos(start.rotY) * 1.1, radius: shape.w * 0.95, color: 0xffa95c, strength: 0.8 });
+        const reach = shape.w * 0.95;
+        const footing = { x, z, rotY: start.rotY };
+        glows.push({ ...toWorldSpot(footing, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.8, clip: boundsOf(footing, [-reach, reach], [0, reach + 1.1]) });
       }
       along += shape.w + (kind === "far" ? 1 + rnd() * 5 : kind === "tower" ? 3 + rnd() * 4 : 0.06);
     }
@@ -464,7 +467,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     paved,
     raised: [...raised, ...kerbside],
     roads: [...roads, bay],
-    placements,
+    placements: keepDoorsClear(placements, buildings),
     buildings,
     glows,
     lanes,

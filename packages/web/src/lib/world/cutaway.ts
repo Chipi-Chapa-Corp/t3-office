@@ -1,0 +1,87 @@
+import * as THREE from "three";
+import { toLocalSpot } from "./plan.ts";
+import { SHOP, type Shop } from "./shopPlan.ts";
+
+const PEEK_RADIUS = { outside: 2.1, inside: 0.75 } as const;
+const PEEK_OFF = 0.01;
+const FADE_PER_SECOND = 5;
+const CLOSE_UP = 3.5;
+const CUT_HEIGHT = SHOP.cut - SHOP.floor;
+const CAP = 0.01;
+
+export const cutawayUniforms = {
+  uPeek: { value: new THREE.Vector4() },
+  uRoomAt: { value: new THREE.Vector4() },
+  uRoomTurn: { value: new THREE.Vector2(1, 0) },
+  uRoomSize: { value: new THREE.Vector4(1, 1, 1, 1) },
+};
+
+export const CUTAWAY_GLSL = `
+uniform vec4 uPeek;
+uniform vec4 uRoomAt;
+uniform vec2 uRoomTurn;
+uniform vec4 uRoomSize;
+const float OPEN_SKY = 40.0;
+vec3 inRoom(vec3 spot) {
+  vec3 d = spot - uRoomAt.xyz;
+  return vec3(d.x * uRoomTurn.x - d.z * uRoomTurn.y, d.y, d.x * uRoomTurn.y + d.z * uRoomTurn.x);
+}
+float hidesRoom(vec3 spot) {
+  vec3 p = inRoom(spot);
+  vec3 eye = inRoom(cameraPosition);
+  vec3 ray = p - eye;
+  ray += (1.0 - step(vec3(1e-5), abs(ray))) * 1e-5;
+  float isShell = step(abs(p.x), uRoomSize.y) * step(p.z, 1.3) * step(-uRoomSize.w, p.z);
+  float isAbove = isShell * step(${(CUT_HEIGHT + CAP).toFixed(3)}, p.y);
+  float isStub = isShell * step(p.y, 0.16);
+  vec3 a = (vec3(-uRoomSize.x, 0.0, uRoomSize.z) - eye) / ray;
+  vec3 b = (vec3(uRoomSize.x, mix(OPEN_SKY, ${CUT_HEIGHT.toFixed(3)}, isShell), ${SHOP.front.toFixed(3)}) - eye) / ray;
+  vec3 near = min(a, b);
+  vec3 far = max(a, b);
+  float enter = max(near.x, max(near.y, near.z));
+  float leave = min(far.x, min(far.y, far.z));
+  float reach = length(ray);
+  float isBefore = step(0.0, enter) * step(0.08, (leave - enter) * reach) * step(reach * (1.0 - enter), 0.03);
+  return max(isAbove, isBefore * (1.0 - isStub));
+}
+bool isCutAway(vec3 spot, float peekFrom) {
+  vec3 toFocus = uPeek.xyz - cameraPosition;
+  float reach = length(toFocus);
+  vec3 sight = toFocus / reach;
+  vec3 offset = spot - cameraPosition;
+  float along = dot(offset, sight);
+  float gap = length(offset - sight * along);
+  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y);
+  if (uRoomAt.w > 0.0) open = max(open, hidesRoom(spot) * uRoomAt.w);
+  float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+  return open > 0.02 + grain * 0.97;
+}
+`;
+
+function isWithin(shop: Shop, { x, y, z }: THREE.Vector3): boolean {
+  const { across, out } = toLocalSpot(shop, x, z);
+  return Math.abs(across) < shop.halfWidth && out < SHOP.front && out > shop.back && y - shop.y < CUT_HEIGHT;
+}
+
+export class Cutaway {
+  #shop: Shop | null = null;
+  #open = 0;
+
+  update(camera: THREE.Vector3, focus: THREE.Vector3, room: Shop | null, dt: number): void {
+    const isCloseUp = camera.distanceTo(focus) < CLOSE_UP;
+    const wanted = room && !isWithin(room, camera) && Math.hypot(camera.x - focus.x, camera.z - focus.z) > 0.3 ? room : null;
+    if (wanted && wanted !== this.#shop) {
+      this.#shop = wanted;
+      this.#open = 0;
+    }
+    this.#open = THREE.MathUtils.clamp(this.#open + (wanted ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
+    const { uPeek, uRoomAt, uRoomTurn, uRoomSize } = cutawayUniforms;
+    uPeek.value.set(focus.x, focus.y + 0.7, focus.z, isCloseUp ? PEEK_OFF : room ? PEEK_RADIUS.inside : PEEK_RADIUS.outside);
+    uRoomAt.value.w = this.#open;
+    if (!this.#shop) return;
+    const { x, y, z, rotY, halfWidth, back, building } = this.#shop;
+    uRoomAt.value.set(x, y, z, this.#open);
+    uRoomTurn.value.set(Math.cos(rotY), Math.sin(rotY));
+    uRoomSize.value.set(halfWidth, building.w / 2 + 0.06, back, building.d + 0.35);
+  }
+}

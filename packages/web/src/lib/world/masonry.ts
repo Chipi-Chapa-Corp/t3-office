@@ -105,7 +105,7 @@ export class Masonry {
     this.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], finish.kind, finish.color, finish.plan);
   }
 
-  pierced(wall: Wall, openings: readonly Opening[], finish: Finish, reveal: { readonly depth: number; readonly color: number }): void {
+  pierced(wall: Wall, openings: readonly Opening[], finish: Finish, reveal: { readonly depth: number; readonly color: number } | null): void {
     const { x0, x1, y0, y1, z = 0 } = wall;
     const size: Spot = [x1 - x0, y1 - y0];
     const patch = (corners: readonly [Spot, Spot, Spot, Spot]) => {
@@ -123,8 +123,9 @@ export class Masonry {
       const [left, right, top] = [x - w / 2, x + w / 2, y + h];
       rect(from, left, y0, y1);
       rect(left, right, y0, y);
-      const [near, far] = [z, z - reveal.depth];
-      const side = (a: Spot, b: Spot) => this.quad([...a, near], [...b, near], [...b, far], [...a, far], "plain", reveal.color);
+      const side = (a: Spot, b: Spot) => {
+        if (reveal) this.quad([...a, z], [...b, z], [...b, z - reveal.depth], [...a, z - reveal.depth], "plain", reveal.color);
+      };
       side([left, y], [left, top - arch]);
       side([right, top - arch], [right, y]);
       side([right, y], [left, y]);
