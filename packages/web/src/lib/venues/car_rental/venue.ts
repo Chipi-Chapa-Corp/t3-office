@@ -56,7 +56,7 @@ export default {
         { asset: "toy_stand", at: stand },
         ...FOR_HIRE.map(({ model, paint }, nth): Piece => {
           const turn = bayTurn(nth);
-          return { asset: `toy_${model}`, at: [stand[0] + Math.sin(turn) * STAND.out, STAND.top + 0.003, stand[2] + Math.cos(turn) * STAND.out], turn, scale: [STAND.toy, STAND.toy, STAND.toy], tint: paint };
+          return { asset: `toy_${model}`, at: [stand[0] + Math.sin(turn) * STAND.out, STAND.top + 0.003, stand[2] + Math.cos(turn) * STAND.out], turn, tint: paint };
         }),
         { asset: "town_map", at: [side * (room.halfWidth - 0.03), 1.58, settee[2]], turn: toTheRight },
         { asset: "petrol_pump", at: pump, turn: toTheLeft },

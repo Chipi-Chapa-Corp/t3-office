@@ -6,8 +6,9 @@ import { carveSpider } from "../../motoring/spider.ts";
 import { carveWoody } from "../../motoring/woody.ts";
 import type { Carver } from "../../world/carver.ts";
 import type { Recipes } from "../venue.ts";
+import { STAND } from "./sizes.ts";
 
-const toyOf = (carve: (isFar: boolean) => CarvedMotor) => (): Carver => carve(true).body.asGood("toy_car");
+const toyOf = (carve: (isFar: boolean) => CarvedMotor) => (): Carver => carve(true).body.asModel("toy_car", STAND.toy);
 
 export const TOYS = {
   toy_spider: toyOf(carveSpider),
