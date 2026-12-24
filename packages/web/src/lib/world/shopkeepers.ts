@@ -32,10 +32,14 @@ export class Shopkeepers {
         continue;
       }
       const { keeper, person } = this.#staff.get(shop) ?? this.#employ(shop, post, crowd);
-      const { yaw, headYaw, headPitch, isWaving, right, left } = keeper.step(people.filter(({ x, y, z }) => shops.roomAt(x, z, y) === shop), seconds, dt);
+      const idle = keeper.step(people.filter(({ x, y, z }) => shops.roomAt(x, z, y) === shop), seconds, dt);
+      const direction = shops.venues.livingIn(shop)?.direction;
+      const { headYaw, headPitch, isWaving, right, left } = direction?.pose ?? idle;
+      const { x, y, z } = direction?.spot ?? post;
       const { root, body, head, rightArm, rightElbow, leftArm, leftElbow } = person.skeleton;
       person.isWaving = isWaving;
-      body.rotation.y = yaw;
+      root.position.set(x, y, z);
+      body.rotation.y = direction?.spot.rotY ?? idle.yaw;
       head.rotation.set(headPitch, headYaw, 0, "YXZ");
       rightArm.rotation.set(right[0], 0, -right[1]);
       rightElbow.rotation.x = right[2];
