@@ -1,4 +1,5 @@
 import { Readable, Transform, pipeline } from "node:stream";
+import type { ReadableStream } from "node:stream/web";
 import { started } from "./speechStream.ts";
 
 export interface AzureSpeechConfig {
@@ -100,5 +101,6 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
     const detail = await res.text().catch(() => "");
     throw new Error(`Azure Neural TTS HTTP ${res.status}: ${detail.slice(0, 180)}`);
   }
-  return started(pipeline(Readable.fromWeb(res.body), pcm16Doubler(), () => undefined), signal);
+  const mono = Readable.fromWeb(res.body as ReadableStream<Uint8Array>);
+  return started(pipeline(mono, pcm16Doubler(), () => undefined), signal);
 }

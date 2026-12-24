@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { Readable } from "node:stream";
+import type { ReadableStream } from "node:stream/web";
 import { started } from "./speechStream.ts";
 
 export interface PollyTtsConfig {
@@ -180,7 +181,7 @@ async function fetchPollyPiece(
     const detail = await res.text().catch(() => "");
     throw new Error(`Amazon Polly HTTP ${res.status}: ${detail.slice(0, 180)}`);
   }
-  return Readable.fromWeb(res.body, { signal });
+  return Readable.fromWeb(res.body as ReadableStream<Uint8Array>, { signal });
 }
 
 async function* sayPieces(
