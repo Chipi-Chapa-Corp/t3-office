@@ -190,6 +190,7 @@ export class LivingElsewhere {
     const place = new THREE.Matrix4();
     const indexOf = (name: string) => movers.get(name)!.index;
     const noteOf = (name: string) => `${store.where!.place}-${store.where!.copy}-${name}`;
+    const keptAs = (name: string) => `kept-${store.where!.copy}-${name}`;
     const arrival = (name: string) => this.arrival(name);
     return {
       get copy() {
@@ -200,6 +201,7 @@ export class LivingElsewhere {
       },
       log: store,
       notes: { read: (name) => benches.get(noteOf(name)), write: (name, note) => benches.work(noteOf(name), note) },
+      satchel: { read: (name) => benches.get(keptAs(name)), write: (name, note) => benches.work(keptAs(name), note) },
       move: (name, piece: Piece) => {
         const { index, piece: before } = movers.get(name)!;
         if (piece.asset !== before.asset) batch.reshape(index, piece.asset);
