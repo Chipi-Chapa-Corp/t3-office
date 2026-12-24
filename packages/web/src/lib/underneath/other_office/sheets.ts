@@ -4,10 +4,11 @@ import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { type Covered, HEM, MODELS_UNDER, SHEET_SOLIDS, sheetOver } from "./covered.ts";
 
-const [CLOTH, SHADE] = [0xa9a496, 0x5f5c55] as const;
+const [CLOTH, SHADE] = [0xd9d5c8, 0x8f8b80] as const;
 const CELL = 0.11;
-const STEEP = 5.5;
-const FOLDS = { every: 11, deep: 0.028 } as const;
+const STEEP = 7;
+const SMOOTH = 180;
+const FOLDS = { every: 26, deep: 0.035 } as const;
 
 function distanceTo({ x, z, halfW, halfD, round }: SolidShape, px: number, pz: number): number {
   return Math.max(0, Math.hypot(Math.max(0, Math.abs(px - x) - halfW), Math.max(0, Math.abs(pz - z) - halfD)) - round);
@@ -33,8 +34,8 @@ function drape(model: Covered, seed: number): Carver {
     const corners = [grid[row]![column]!, grid[row]![column + 1]!, grid[row + 1]![column]!, grid[row + 1]![column + 1]!];
     const heights = corners.map(([, , up]) => up);
     if (Math.max(...heights) < 0.02) return null;
-    return { color: blend(CLOTH, SHADE, Math.min(1, (Math.max(...heights) - Math.min(...heights)) * 1.1 + (((row * 7 + column * 3) % 5) / 5) * 0.12)) };
-  }, 75);
+    return { color: blend(SHADE, CLOTH, Math.min(1, 0.25 + Math.max(...heights))) };
+  }, SMOOTH);
   return a;
 }
 

@@ -204,7 +204,7 @@ export const FITTINGS = {
     const a = new Carver(4218, 0.2);
     a.box([2.1, 0.12, 0.74], [0, 0, 0], IRON, 0.02);
     a.box([2.16, 0.14, 0.05], [0, 0, 0.38], BRASS, 0.012);
-    a.write("STAFF ON SHIFT", 0.125, [-0.2, -0.066, 0.03], ENAMEL, [0, 0, 0], 0.008);
+    a.write("STAFF ON SHIFT", 0.125, [-0.2, -0.066, 0.03], LAMP, [0, 0, 0], 0.008, LIT);
     for (const x of SIDES) a.tube([[x * 0.9, 0, 0.38], [x * 0.9, 0, 1.1]], 0.014, IRON, 6);
     return a;
   },

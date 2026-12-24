@@ -206,7 +206,7 @@ class LiveShift {
     const isFifthHere = this.#isFifthHere(shift, clock);
     this.#live.shine(0, isFifthHere ? 0.3 : 3);
     this.#live.shine(6, 7.5 * flicker);
-    this.#live.shine(3, shift.urnReadyAt <= clock ? 2.6 : 1.1);
+    this.#live.shine(3, shift.urnReadyAt <= clock ? 6 : 3.5);
     this.#live.shine(5, 0.5 + shift.typing.length * 1.1);
     this.#live.move("hand", { asset: "clock_hand", at: [this.#plan.office.length - WALL.thick / 2, 2.35, sitter[1]], turn: -QUARTER, roll: -((clock % ECHO) / ECHO) * Math.PI * 2 });
   }
@@ -384,7 +384,7 @@ export default {
         lamp([0.4, 2.1, 0], 8, 0xffd9a0, 3),
         lamp([stands.p[0], 2.3, stands.p[1] - 0.3], 5, 0xffb870, 3),
         lamp([(gates[0] + gates[1]) / 2, 2.4, 0], 8, 0xa9c4e8, 1.8),
-        lamp([urn[0] + 0.3, 2.1, urn[1] + 0.7], 5.5, 0xffb060, 2.6),
+        lamp([urn[0] + 0.3, 2.1, urn[1] + 0.7], 8, 0xffb060, 6),
         lamp([(gap[0] + gap[1]) / 2, -3.2, 0], 9, 0x6fd6c8, 3.4),
         lamp([(tables[0]![0] + tables[2]![0]) / 2, 2.3, 0], 6, 0xffc88a, 0.5),
         lamp([sitter[0] + 0.85, 1.25, sitter[1] - 0.6], 12, 0xffb95e, 7.5),
