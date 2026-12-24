@@ -13,16 +13,17 @@ interface Shape {
   readonly waist: number;
   readonly hips: number;
   readonly limbs: number;
+  readonly arms: number;
   readonly belly: number;
 }
 
 const SHAPES: Readonly<Record<Look["build"], Shape>> = {
-  medium: { shoulders: 1, chest: 1, waist: 1, hips: 1, limbs: 1, belly: 0 },
-  slight: { shoulders: 0.92, chest: 0.91, waist: 0.88, hips: 0.92, limbs: 0.86, belly: -0.004 },
-  slim: { shoulders: 0.96, chest: 0.95, waist: 0.92, hips: 0.95, limbs: 0.92, belly: -0.002 },
-  curvy: { shoulders: 0.94, chest: 1.02, waist: 0.95, hips: 1.11, limbs: 1, belly: 0.002 },
-  sturdy: { shoulders: 1.05, chest: 1.06, waist: 1.12, hips: 1.06, limbs: 1.07, belly: 0.014 },
-  broad: { shoulders: 1.1, chest: 1.12, waist: 1.22, hips: 1.12, limbs: 1.13, belly: 0.032 },
+  medium: { shoulders: 1, chest: 1, waist: 1, hips: 1, limbs: 1, arms: 1, belly: 0 },
+  slight: { shoulders: 0.92, chest: 0.91, waist: 0.88, hips: 0.92, limbs: 0.86, arms: 0.88, belly: -0.004 },
+  slim: { shoulders: 0.96, chest: 0.95, waist: 0.92, hips: 0.95, limbs: 0.92, arms: 0.94, belly: -0.002 },
+  curvy: { shoulders: 0.94, chest: 1.02, waist: 0.95, hips: 1.11, limbs: 1, arms: 0.98, belly: 0.002 },
+  sturdy: { shoulders: 1.03, chest: 1.06, waist: 1.12, hips: 1.06, limbs: 1.07, arms: 1.03, belly: 0.014 },
+  broad: { shoulders: 1.05, chest: 1.12, waist: 1.22, hips: 1.12, limbs: 1.13, arms: 1.06, belly: 0.032 },
 };
 
 export const STATURES: Readonly<Record<Look["height"], number>> = {
@@ -52,14 +53,14 @@ const TORSO = profile([
 
 const ARM = profile([
   [-0.034, 0.01],
-  [-0.026, 0.025],
-  [-0.01, 0.037],
-  [0.02, 0.0435],
-  [0.08, 0.044],
-  [0.16, 0.0415],
-  [0.24, 0.039],
-  [0.29, 0.039],
-  [0.36, 0.034],
+  [-0.026, 0.024],
+  [-0.01, 0.0345],
+  [0.02, 0.039],
+  [0.08, 0.038],
+  [0.16, 0.0355],
+  [0.24, 0.0345],
+  [0.29, 0.0355],
+  [0.36, 0.0325],
   [0.43, 0.027],
   [0.46, 0.0235],
 ]);
@@ -136,7 +137,7 @@ export function shapeBody(look: Look): Body {
     arm(side, drop, ease, turn) {
       const forearm = Math.max(0, drop - ELBOW_DROP);
       const upper = Math.min(1, Math.max(0, drop / ELBOW_DROP));
-      const radius = ARM(drop)[0]! * shape.limbs + ease;
+      const radius = ARM(drop)[0]! * shape.arms + ease;
       const cap = Math.max(0, 0.045 - drop);
       return [
         side * (shoulder[0] + elbow[0] * upper + forearm * 0.022 - cap * 0.75) + Math.sin(turn) * radius,

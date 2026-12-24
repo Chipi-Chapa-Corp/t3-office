@@ -46,10 +46,10 @@ export class Crowd {
   readonly #members = new Set<Member>();
   readonly #onChange: () => void;
 
-  constructor(order: Order, onChange: () => void = () => undefined) {
+  constructor(order: Order, onChange: () => void = () => undefined, night: { readonly value: number } = { value: 0 }) {
     this.#order = order;
     this.#onChange = onChange;
-    const { cloth, shadow } = createFigureMaterials(this.#bones);
+    const { cloth, shadow } = createFigureMaterials(this.#bones, night);
     this.mesh = new THREE.BatchedMesh(FIRST_SEATS, FIRST_VERTICES, FIRST_INDICES, cloth);
     this.mesh.customDepthMaterial = shadow;
     this.mesh.sortObjects = false;

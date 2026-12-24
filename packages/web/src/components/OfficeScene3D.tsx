@@ -122,7 +122,7 @@ import {
   getRidePose,
   stepVehicleRides,
 } from "../lib/vehicleRide.ts";
-import { type Gait, createGait, planArmSwing, swingArms, turnToward } from "../lib/gait3d.ts";
+import { type Gait, createGait, hangArms, planArmSwing, swingArms, turnToward } from "../lib/gait3d.ts";
 import { CLEARS_CAR_AT, findImpact, getSlideShare, type Push } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
@@ -142,6 +142,7 @@ import {
 import { PLAYER_COLLISION_RADIUS, characterCollider, movePlayer } from "../lib/playerMotion.ts";
 import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
+import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { type CarRig, Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
@@ -3312,7 +3313,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     askExtensionsEarly(renderer);
     const renderGraph = new RenderGraph(scene);
-    const crowd = new Crowd(orderFigure, () => (renderer.shadowMap.needsUpdate = true));
+    const crowd = new Crowd(orderFigure, () => (renderer.shadowMap.needsUpdate = true), kitUniforms.uNight);
     crowdRef.current = crowd;
     scene.add(crowd.mesh);
     const cameraView = new CameraView();
@@ -5762,8 +5763,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetRightElbowX = -0.62;
           rig.bodyPivot.position.y = Math.abs(Math.sin(t * 12)) * 0.05;
         } else {
-          targetLeftElbowX = -0.14;
-          targetRightElbowX = -0.14;
+          const [left, right] = hangArms(t);
+          ({ arm: targetLeftArmX, spread: targetLeftArmZ, elbow: targetLeftElbowX } = left);
+          ({ arm: targetRightArmX, spread: targetRightArmZ, elbow: targetRightElbowX } = right);
           rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
         }
 
