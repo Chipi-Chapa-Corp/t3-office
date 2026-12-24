@@ -1595,8 +1595,8 @@ export function App() {
     clientRef.current?.send(request);
   }, []);
 
-  const handleHitByCar = useCallback(() => {
-    clientRef.current?.send({ type: "hit_by_car" });
+  const handleHitByCar = useCallback((fallsForward: boolean) => {
+    clientRef.current?.send({ type: "hit_by_car", fallsForward });
   }, []);
 
   const handlePlaceFurniture = useCallback(
