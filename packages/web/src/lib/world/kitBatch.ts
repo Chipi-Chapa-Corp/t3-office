@@ -123,9 +123,11 @@ if (vSkin > ${LEAF_SKIN - 0.5}) {
   leafTilt = leaf.zw;
   kitTone *= mix(leaf.y, 0.96, smoothstep(0.16, 0.4, blur));
   kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
+  kitGlow += vec3(0.004, 0.011, 0.016) * uNight;
 } else if (vSkin > 0.5 && vSkin < ${BARKS.leafy - 0.5}) {
   kitTone = barkTone(kitTone, int(vSkin), vSpot, vNormal * mat3(viewMatrix));
 } else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
+  if (vSkin > 0.5 && distance(cameraPosition, vSpot) < 7.0 + 3.0 * hash21(floor(gl_FragCoord.xy))) discard;
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
   float grainSize = length(fwidth(bed)) * 7.0;

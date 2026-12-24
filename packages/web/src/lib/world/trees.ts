@@ -211,7 +211,7 @@ export const TREE_FORMS = {
   },
   cherry: {
     seed: 249, bark: CHERRY_BARK, girth: 0.15, fork: 0.95, top: 2.3, lean: 0.2, crook: 0.22, limbs: 5, slope: 0.7,
-    foliage: { shades: GREENS.blossom, kind: "petal", size: 0.2, cover: 1.55, flex: 0.65 },
+    foliage: { shades: GREENS.blossom, kind: "petal", size: 0.17, cover: 1.55, flex: 0.65 },
     tiers: [
       { y: 2.1, reach: 1.3, count: 7, size: 0.52, flat: 0.6 },
       { y: 2.75, reach: 0.8, count: 5, size: 0.56, flat: 0.66 },

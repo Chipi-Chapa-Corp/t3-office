@@ -110,19 +110,16 @@ float leafShape(vec2 q, int kind) {
     float ray = fiveRays(s);
     return 0.5 + 0.82 * ray * sqrt(ray + 0.0001) - length(s);
   }
+  if (${kindIs("needle")}) {
+    float reach = length(q);
+    float ray = abs(fract(atan(q.x, q.y) * 2.7056) - 0.5) * 2.0;
+    return max(0.3 - reach, min(1.2 - ray - reach * 0.78, 1.28 - reach));
+  }
   if (${kindIs("petal")}) return 0.52 + 0.34 * sqrt(fiveRays(q) + 0.0001) - length(q);
   if (${kindIs("feather")}) return 0.62 * taper * (0.35 + 0.65 * smoothstep(0.2, 0.5, abs(fract(q.y * 3.0 + across) - 0.5) * 2.0)) - across;
   return 0.56 * taper * (1.0 - 0.32 * q.y) - across;
 }
 vec4 leafCard(vec2 p, int kind, float seed, float blur) {
-  if (${kindIs("needle")}) {
-    float ray = atan(p.y, p.x) * 4.9338 + seed * 6.0;
-    float pick = fract(sin(floor(ray) * 78.233 + seed * 37.0) * 43758.5453);
-    float reach = length(p);
-    float needle = 1.0 - abs(fract(ray) - 0.5) * 2.0 - reach * 0.62 + 0.12;
-    float body = max(0.36 - reach, min(needle, 0.6 + 0.38 * pick - reach));
-    return vec4(body + blur, 0.72 + 0.3 * pick + 0.3 * reach, 0.0, 0.0);
-  }
   if (${kindIs("sprig")}) {
     vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
     for (int i = 0; i < 2; i++) {
@@ -206,8 +203,10 @@ vec3 barkTone(vec3 tone, int bark, vec3 spot, vec3 normal) {
     return tone * mix(0.6 + 0.55 * smoothstep(0.02, 0.12, crack), 1.0, calm);
   }
   if (bark == 5) {
-    float band = hash21(vec2(floor(up * 24.0), floor(turn * 1.3)));
-    return tone * mix(1.0 + 0.5 * step(0.74, band), 1.0, calm);
+    float row = floor(up * 26.0);
+    float dash = hash21(vec2(row, floor(turn * 1.8 + hash21(vec2(row, 7.0)) * 6.0)));
+    float slit = step(0.6, dash) * smoothstep(0.32, 0.12, abs(fract(up * 26.0) - 0.5));
+    return tone * (0.9 + 0.2 * softNoise(vec2(turn * 2.0, up * 3.0))) * (1.0 + 0.7 * slit * (1.0 - calm));
   }
   return tone * (0.88 + 0.24 * softNoise(vec2(turn * 2.0, up * 2.4)));
 }
