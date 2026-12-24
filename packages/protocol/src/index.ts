@@ -4,6 +4,8 @@ export * from "./arcade/game.ts";
 export * from "./arcade/moonCat.ts";
 export * from "./arcade/moonStep.ts";
 export * from "./arcade/run.ts";
+export * from "./benches.ts";
+export * from "./cat.ts";
 export * from "./look.ts";
 export * from "./office.ts";
 export * from "./pathfinding.ts";

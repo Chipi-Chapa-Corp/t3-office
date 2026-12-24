@@ -91,7 +91,7 @@ describe("T3McpClient lists", () => {
 });
 
 describe("T3McpClient.listThreads", () => {
-  it("passes settled: false and filters settled, archived, and stale subagents while sorting and capping at 12", async () => {
+  it("passes settled: false and filters settled, archived, and stale subagents in the order of their creation", async () => {
     const now = Date.now();
     const fiveMinAgo = new Date(now - 5 * 60_000).toISOString();
     const tenMinAgo = new Date(now - 10 * 60_000).toISOString();
@@ -102,6 +102,7 @@ describe("T3McpClient.listThreads", () => {
       parentThreadId: "main-1",
       title: `Recent Worker ${idx}`,
       status: "completed",
+      createdAt: new Date(now - (idx + 60) * 60_000).toISOString(),
       updatedAt: new Date(now - (idx + 1) * 30_000).toISOString(),
     }));
 
@@ -159,6 +160,7 @@ describe("T3McpClient.listThreads", () => {
               parentThreadId: "main-1",
               title: "Old Failed Subagent",
               status: "error",
+              createdAt: thirtyMinAgo,
               updatedAt: thirtyMinAgo,
             },
             {
@@ -166,6 +168,7 @@ describe("T3McpClient.listThreads", () => {
               parentThreadId: "main-1",
               title: "Active Subagent Old",
               status: "in_progress",
+              createdAt: fiveMinAgo,
               updatedAt: tenMinAgo,
             },
             {
@@ -173,6 +176,7 @@ describe("T3McpClient.listThreads", () => {
               parentThreadId: "main-1",
               title: "Active Subagent New",
               status: "running",
+              createdAt: tenMinAgo,
               updatedAt: fiveMinAgo,
             },
             ...extraRecentSubs,
@@ -199,13 +203,12 @@ describe("T3McpClient.listThreads", () => {
     const main = threads[0]!;
     expect(main.id).toBe("main-1");
     expect(main.status).toBe("running");
-    expect(main.subagents).toHaveLength(12);
-    expect(main.subagents[0]?.id).toBe("sub-active-new");
-    expect(main.subagents[1]?.id).toBe("sub-active-old");
-    expect(main.subagents.some((s) => s.id === "sub-settled")).toBe(false);
-    expect(main.subagents.some((s) => s.id === "sub-stale-done")).toBe(false);
-    expect(main.subagents.some((s) => s.id === "sub-stale-cancelled")).toBe(false);
-    expect(main.subagents[2]?.id).toBe("sub-recent-0");
+    expect(main.subagents.map(({ id }) => id)).toEqual([
+      ...extraRecentSubs.map(({ id }) => id).reverse(),
+      "sub-failed-old",
+      "sub-active-new",
+      "sub-active-old",
+    ]);
   });
 
   it("keeps all failed subagents visible regardless of age while pruning stale done subagents", async () => {
@@ -257,9 +260,9 @@ describe("T3McpClient.listThreads", () => {
     const client = new T3McpClient("host-1", transport);
     const threads = await client.listThreads([]);
     const subIds = threads[0]?.subagents.map((s) => s.id);
-    expect(subIds).toEqual(["sub-recent", "sub-failed-recent", "sub-failed-stale"]);
+    expect(subIds).toEqual(["sub-failed-recent", "sub-failed-stale", "sub-recent"]);
+    expect(threads[0]?.subagents[0]?.status).toBe("failed");
     expect(threads[0]?.subagents[1]?.status).toBe("failed");
-    expect(threads[0]?.subagents[2]?.status).toBe("failed");
   });
 });
 

@@ -18,7 +18,7 @@ function cafeSet(): Carver {
   a.cylinder(0.2, 0.03, [0, 0, 0], navy, 0, 10);
   a.cylinder(0.03, 0.7, [0, 0, 0.02], navy, 0, 6);
   a.cylinder(0.38, 0.035, [0, 0, 0.71], cream, 0.01, 16);
-  for (const s of SIDES) a.cylinder(0.045, 0.07, [s * 0.16, 0.06 * s, 0.745], s < 0 ? white : teal, 0, 8);
+  for (const s of SIDES) a.good("mug", () => a.cylinder(0.045, 0.07, [s * 0.16, 0.06 * s, 0.745], s < 0 ? white : teal, 0, 8));
   a.mirrored(() => {
     a.at([0.78, 0, 0], [0, 0, 0.18], () => {
       a.box([0.4, 0.4, 0.04], [0, 0, 0.45], oak, 0.01);
@@ -122,7 +122,7 @@ function ivy(): Carver {
   return a;
 }
 
-export const TOWN_PROPS: Record<string, () => Carver> = {
+export const TOWN_PROPS = {
   cafe_set: cafeSet,
   poster_column: posterColumn,
   pavement_menu: pavementMenu,
@@ -131,4 +131,4 @@ export const TOWN_PROPS: Record<string, () => Carver> = {
   laundry,
   ivy,
   ...PAVEMENT_PROPS,
-};
+} satisfies Record<string, () => Carver>;

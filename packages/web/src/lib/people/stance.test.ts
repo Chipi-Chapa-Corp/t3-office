@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { type Stance, defaultLook, encodeLook } from "@t3-office/protocol";
 import { createGait } from "../gait3d.ts";
 import { SIDES } from "./anatomy.ts";
-import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
+import { type Joint, bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
 import { Standing } from "./stance.ts";
 
 const FRAME = 1 / 60;
@@ -27,7 +27,7 @@ function person() {
       watch();
     }
   };
-  const at = (joint: Exclude<keyof typeof skeleton, "fit">) => skeleton[joint].getWorldPosition(new THREE.Vector3());
+  const at = (joint: Joint) => skeleton[joint].getWorldPosition(new THREE.Vector3());
   return { standing, live, at };
 }
 

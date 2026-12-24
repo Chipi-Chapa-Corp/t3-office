@@ -51,6 +51,7 @@ import {
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
+  type CatPlan,
   type JanitorState,
   type MinigameLeaderboard,
   type OfficeLayout,
@@ -108,6 +109,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
+import { BenchStore } from "./lib/benchStore.ts";
 import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -290,8 +292,10 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
-  const thingStore = useMemo(() => new ThingStore(), []);
+  const serverClockOffsetRef = useRef(0);
+  const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -326,6 +330,7 @@ export function App() {
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
   const janitorStateRef = useRef<JanitorState | null>(null);
+  const catPlanRef = useRef<CatPlan | null>(null);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
   const [browserTabsByKey, setBrowserTabsByKey] = useState<Record<string, T3BrowserTab[]>>({});
@@ -507,7 +512,6 @@ export function App() {
   const receivedAvailableThreadsRef = useRef(availableThreads);
   const receivedFurnitureRef = useRef(furniture);
   const receivedVakhterRef = useRef(vakhter);
-  const serverClockOffsetRef = useRef(0);
   const furnitureRef = useRef(furniture);
   furnitureRef.current = furniture;
   const layoutRef = useRef(layout);
@@ -770,6 +774,7 @@ export function App() {
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
+          benchStore.setAll(msg.benches, msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -797,6 +802,10 @@ export function App() {
         }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
           arcadeStore.hear(msg);
+          return;
+        }
+        if (msg.type === "bench_updated") {
+          benchStore.hear(msg.bench);
           return;
         }
         if (msg.type === "thing_updated") {
@@ -927,6 +936,11 @@ export function App() {
           if (msg.janitor) {
             janitorStateRef.current = msg.janitor;
           }
+          return;
+        }
+        if (msg.type === "cat_plan") {
+          refineServerClock(msg.serverTimeMs);
+          catPlanRef.current = msg.plan;
           return;
         }
         if (msg.type === "janitor_updated") {
@@ -2515,6 +2529,7 @@ export function App() {
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
             arcadeStore={arcadeStore}
+            benchStore={benchStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
@@ -2528,6 +2543,7 @@ export function App() {
             onSelectStand={handleSelectStand}
             onOpenMediaLightbox={handleOpenMediaLightbox}
             vakhter={sceneVakhter}
+            catPlanRef={catPlanRef}
             janitorRef={janitorStateRef}
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={handleSelectVakhter}
