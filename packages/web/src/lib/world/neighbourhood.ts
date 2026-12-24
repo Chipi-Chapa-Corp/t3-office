@@ -5,6 +5,8 @@ import type { WorldBounds } from "../office3dBuilder.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
+import { ParkLife } from "../park/parkLife.ts";
+import { ParkSeats } from "../park/seats.ts";
 import { ROAD_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { planGarden } from "./gardenPlan.ts";
@@ -58,6 +60,8 @@ export class Neighbourhood extends Place {
   readonly outline: string;
   readonly surfaces: SurfaceBuilder;
   readonly flow: Traffic;
+  readonly seats: ParkSeats;
+  readonly life: ParkLife;
   readonly #shrubs: readonly Collider[];
   readonly #stones: readonly Collider[];
   readonly #things: readonly ThingHome[];
@@ -74,7 +78,10 @@ export class Neighbourhood extends Place {
     this.detours = [...shrubs, ...stones];
     this.#shrubs = shrubs;
     this.#stones = stones;
-    this.#things = [...this.garden.things, ...stockOn([...this.plan.placements, ...this.garden.placements])];
+    const outdoors = [...this.plan.placements, ...this.garden.placements];
+    this.#things = [...this.garden.things, ...stockOn(outdoors)];
+    this.seats = new ParkSeats(outdoors);
+    this.life = new ParkLife(this.garden);
     this.footprint = footprint;
     this.outline = outlineOf(layout);
   }

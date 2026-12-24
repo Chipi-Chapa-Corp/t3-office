@@ -20,6 +20,7 @@ const BED_DEPTH = 2.25;
 const WALL_CLEARANCE = 0.45;
 const STRIDE = 0.31;
 const DRIFT_GAP = 7;
+const PICKED_EVERY = 9;
 const ROOM_AROUND = {
   lamp: 0.25,
   bench: 1,
@@ -38,6 +39,8 @@ const ROOM_AROUND = {
   tool_rack: 0.8,
   wheelbarrow: 0.8,
   sitting_steps: 3.6,
+  boule_rack: 0.6,
+  duck_feed: 0.45,
 } as const;
 
 export interface Garden {
@@ -190,12 +193,16 @@ export class Gardener {
   }
 
   fringe({ points, width }: Walk): void {
+    let slot = 0;
     const steps = [...pace(points, STRIDE)];
     for (const side of [-1, 1]) {
       for (const { asset, at, out, scale } of plantBed((steps.length - 1) * STRIDE, PATH_DRIFTS, side + 1, DRIFT_GAP)) {
         const { x, z, nx, nz } = steps[Math.round(at / STRIDE)]!;
         const away = side * (width / 2 + out);
-        this.bloom(asset, x + nx * away, z + nz * away, scale);
+        const isForPicking = asset !== "lavender" && slot % PICKED_EVERY === 0 && this.isFree(x + nx * away, z + nz * away, 0.12);
+        slot += 1;
+        if (isForPicking) this.things.push({ id: `flower:path-${this.things.length}`, x: x + nx * away, y: GROUND_Y, z: z + nz * away, rotY: slot });
+        else this.bloom(asset, x + nx * away, z + nz * away, scale);
       }
     }
   }

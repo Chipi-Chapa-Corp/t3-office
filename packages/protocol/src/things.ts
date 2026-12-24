@@ -6,6 +6,7 @@ export const LAST_STEP = 999;
 const LONGEST_FLIGHT = 160;
 const LONGEST_FLIGHT_STEP = 3;
 const FURTHEST = 400;
+const MOST_WATERED = 40;
 
 const coordinate = z.number().min(-FURTHEST).max(FURTHEST);
 const share = z.number().min(-1.001).max(1.001);
@@ -58,6 +59,7 @@ export const TakeThingSchema = z.object({ type: z.literal("take_thing"), id: Thi
 export const UseThingSchema = z.object({ type: z.literal("use_thing"), id: ThingIdSchema, isUsed: z.boolean(), step: stepSchema });
 export const WearThingSchema = z.object({ type: z.literal("wear_thing"), id: ThingIdSchema, isWorn: z.boolean() });
 export const FinishThingSchema = z.object({ type: z.literal("finish_thing"), id: ThingIdSchema });
+export const WaterThingsSchema = z.object({ type: z.literal("water_things"), id: ThingIdSchema, ids: z.array(ThingIdSchema).min(1).max(MOST_WATERED) });
 export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: ThingIdSchema, ...landing });
 export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
@@ -68,6 +70,7 @@ export type ThingRequest =
   | z.infer<typeof UseThingSchema>
   | z.infer<typeof WearThingSchema>
   | z.infer<typeof FinishThingSchema>
+  | z.infer<typeof WaterThingsSchema>
   | z.infer<typeof PutThingSchema>
   | z.infer<typeof KickThingSchema>;
 export type ThingSignal = z.infer<typeof SignalThingSchema>;

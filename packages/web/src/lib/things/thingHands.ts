@@ -4,7 +4,7 @@ import { resolveCircleCollisions } from "../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
-import { specOf } from "./catalog.ts";
+import { GROWING, specOf } from "./catalog.ts";
 import { type Launch, letFly } from "./flight.ts";
 import { findSpot, type PlacingWorld } from "./placing.ts";
 import { collideThing, restOn } from "./spots.ts";
@@ -23,6 +23,8 @@ const KICK_LIFT = 0.28;
 const SLOWEST_KICK = 1.5;
 const BETWEEN_KICKS_MS = 260;
 const EATEN_AFTER = 0.7;
+const BETWEEN_SPLASHES_MS = 500;
+const SPLASHES = { ahead: 0.75, reach: 1.3 } as const;
 
 export interface OwnBody {
   x: number;
@@ -55,6 +57,7 @@ function hintHeld({ isUsed }: HeldThing, { use }: ThingSpec): HintKeys {
   if (!isUsed) return [["E", use.start], down];
   if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
   if (use.type === "ride" || use.type === "play") return [["E", use.stop], use.signals.hint];
+  if (use.type === "pour") return [["E", use.stop]];
   return [down];
 }
 
@@ -66,6 +69,7 @@ export class ThingHands {
   readonly #sounds: () => OfficeSoundEngine;
   #changedAt = 0;
   #kickedAt = 0;
+  #splashedAt = 0;
 
   constructor(
     store: ThingStore,
@@ -93,7 +97,7 @@ export class ThingHands {
       this.#ask({ type: "use_thing", id, step, isUsed: true }, world);
     } else if (use.type === "throw") this.#throw(held, spec, world);
     else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
-    else if (use.type === "eat") {
+    else if (use.type === "eat" || use.type === "feed") {
       if (step < use.bites) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);
     } else if (use.type === "read") this.#ask({ type: "use_thing", id, step: isUsed ? (step + 1) % use.pages : step, isUsed: true }, world);
     else this.#ask({ type: "use_thing", id, step, isUsed: !isUsed }, world);
@@ -129,17 +133,24 @@ export class ThingHands {
   live(world: HandsWorld): void {
     const held = this.#store.heldBy(world.selfId);
     const use = held && specOf(held.id)!.use;
-    if (use?.type === "eat" && held!.step >= use.bites && this.#store.secondsSinceStep(held!.id) > EATEN_AFTER) this.#ask({ type: "finish_thing", id: held!.id }, world);
+    if (use?.type === "pour" && held!.isUsed) this.#water(held!, world);
+    if ((use?.type === "eat" || use?.type === "feed") && held!.step >= use.bites && this.#store.secondsSinceStep(held!.id) > EATEN_AFTER) this.#ask({ type: "finish_thing", id: held!.id }, world);
     this.#kick(world);
   }
 
-  hint(world: HandsWorld): ThingHint | null {
+  isWishingForSeat({ selfId }: HandsWorld): boolean {
+    const held = this.#store.heldBy(selfId);
+    const type = held && !held.isUsed ? specOf(held.id)!.use.type : null;
+    return type === "read" || type === "eat";
+  }
+
+  hint(world: HandsWorld, rivalDistance: number): ThingHint | null {
     const { self, selfId, elevation } = world;
     const held = this.#store.heldBy(selfId);
     const isFresh = performance.now() - this.#changedAt < HINT_LINGERS_MS;
     const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
     if (held) return isFresh ? { at: overhead, keys: hintHeld(held, specOf(held.id)!) } : null;
-    const nearest = this.#nearest(world, Infinity);
+    const nearest = this.#nearest(world, rivalDistance);
     if (nearest) {
       const { spec, spot } = nearest;
       const above = spec.isSolid ? 1.35 : 0.45;
@@ -237,6 +248,16 @@ export class ThingHands {
     carriage.matrix.decompose(launch.at, launch.turn, new THREE.Vector3());
     this.#kickedAt = performance.now();
     this.#ask({ type: "put_thing", id, ...this.#frame(letFly(launch, use.body, world), world) }, world);
+  }
+
+  #water({ id }: HeldThing, world: HandsWorld): void {
+    const now = performance.now();
+    if (now - this.#splashedAt < BETWEEN_SPLASHES_MS) return;
+    this.#splashedAt = now;
+    const { x, y, angle } = world.self;
+    const [spotX, spotZ] = [x * WORLD_SCALE + Math.sin(angle) * SPLASHES.ahead, y * WORLD_SCALE + Math.cos(angle) * SPLASHES.ahead];
+    const ids = this.#stage.eaten.filter((home) => GROWING.has(specOf(home.id)!) && Math.hypot(home.x - spotX, home.z - spotZ) < SPLASHES.reach).map((home) => home.id);
+    if (ids.length > 0) this.#ask({ type: "water_things", id, ids }, world);
   }
 
   #kick(world: HandsWorld): void {

@@ -18,6 +18,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "use_thing",
   "wear_thing",
   "finish_thing",
+  "water_things",
   "put_thing",
   "kick_thing",
   "signal_thing",
@@ -57,6 +58,11 @@ export class ThingDesk {
       if (this.things.heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
       return;
     }
+    if (request.type === "water_things") {
+      const ids = this.things.water(request, avatarId);
+      if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
+      return;
+    }
     const updated = this.#carryOut(request, avatarId);
     if (updated) {
       this.#broadcast({ type: "thing_updated", thing: updated });
@@ -78,7 +84,7 @@ export class ThingDesk {
     clearInterval(this.#timer);
   }
 
-  #carryOut(request: ThingRequest, avatarId: string): ThingState | null {
+  #carryOut(request: Exclude<ThingRequest, { type: "water_things" }>, avatarId: string): ThingState | null {
     if (request.type === "put_thing") return this.things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
     if (request.type === "use_thing") return this.things.use(request, avatarId);

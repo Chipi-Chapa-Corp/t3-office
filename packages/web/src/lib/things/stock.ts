@@ -21,6 +21,20 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     ...[1, 3].map((i): Good => ({ kind: "straw_hat", at: [crate(i), ON_CRAFTS, FRONT_ROW + 0.02] })),
   ],
   hoop: [{ kind: "ball", at: [1.1, 0, 1.4] }],
+  book_box: [
+    { kind: "book", at: [-0.12, 1.29, 0.02], rotY: 0.12 },
+    { kind: "book", at: [0.12, 1.29, 0.02], rotY: -0.2 },
+    { kind: "book", at: [0, 1.33, 0.02], rotY: 1.5 },
+  ],
+  boule_rack: [
+    ...[0, 1, 2, 3, 4, 5].map((i): Good => ({ kind: "boule", at: [-0.32 + (i % 3) * 0.15, 0.44, i < 3 ? 0.08 : -0.08] })),
+    { kind: "jack", at: [0.32, 0.44, 0] },
+  ],
+  duck_feed: [
+    { kind: "bread", at: [-0.02, 1.05, 0.07], rotY: 0.15 },
+    { kind: "bread", at: [0.02, 1.05, -0.07], rotY: -0.1 },
+  ],
+  vegetable_bed: [0, 1, 2].flatMap((i) => [-1, 1].map((side): Good => ({ kind: "tomato", at: [0.39 + i * 0.3, 0.5 + ((i + side) % 2) * 0.2, side * 0.24] }))),
   picnic_blanket: [
     { kind: "ball", at: [1.4, 0, 0.5] },
     { kind: "book", at: [0.72, BLANKET, 0.5], rotY: 0.5 },

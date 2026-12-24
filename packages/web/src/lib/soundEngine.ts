@@ -3566,6 +3566,26 @@ export class OfficeSoundEngine {
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start, duration: 0.05, freqStart: 1400, freqEnd: 300, q: 0.8, peak: 0.1 * loudness, attack: 0.001, reverb: true });
   }
 
+  playBouleClack(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playTone({ ctx, type: "triangle", start, duration: 0.09, freqStart: 1850, freqEnd: 1620, peak: 0.1 * loudness, attack: 0.001, reverb: true });
+    this.#playTone({ ctx, type: "sine", start, duration: 0.1, freqStart: 180, freqEnd: 95, peak: 0.2 * loudness, attack: 0.002, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.07, freqStart: 2600, freqEnd: 1200, q: 0.9, peak: 0.06 * loudness, attack: 0.001, reverb: false });
+  }
+
+  playQuack(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    for (let i = 0; i < 3; i += 1) {
+      const start = ctx.currentTime + 0.35 + i * 0.17 + Math.random() * 0.03;
+      const pitch = 300 + Math.random() * 40 - i * 12;
+      this.#playTone({ ctx, type: "sawtooth", start, duration: 0.11, freqStart: pitch * 1.25, freqEnd: pitch * 0.8, peak: 0.045 * loudness, attack: 0.008, reverb: true });
+      this.#playTone({ ctx, type: "square", start, duration: 0.1, freqStart: pitch * 2.5, freqEnd: pitch * 1.7, peak: 0.018 * loudness, attack: 0.008, reverb: true });
+    }
+  }
+
   playBookFlip(): void {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;

@@ -10,6 +10,7 @@ import type { ThingStore } from "./thingStore.ts";
 const HEARD_WITHIN = 16;
 
 export class Things {
+  readonly store: ThingStore;
   readonly stage: ThingStage;
   readonly bearers: ThingBearers;
   readonly hands: ThingHands;
@@ -18,6 +19,7 @@ export class Things {
 
   constructor(store: ThingStore, send: (request: ThingRequest | ThingSignal) => void, sounds: () => OfficeSoundEngine) {
     const carriageOf = (avatarId: string, id: string) => this.bearers.carriageOf(avatarId, id);
+    this.store = store;
     this.#sounds = sounds;
     this.bearers = new ThingBearers(store);
     this.stage = new ThingStage(store, carriageOf, ({ spec, spot: { at } }, strength) => {

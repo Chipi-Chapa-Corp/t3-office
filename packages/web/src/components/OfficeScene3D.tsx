@@ -6,6 +6,7 @@ import { pageValue, setPageValue } from "../lib/pageState.ts";
 import { askExtensionsEarly, whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
+  isParkSeat,
   CAR_KNOCKDOWN_MS,
   FURNITURE_FOOTPRINTS,
   CHAIR_ROLL_BACK,
@@ -52,7 +53,6 @@ import {
   SITTABLE_FURNITURE,
   clampToWalkableOffice,
   furnitureForLayout,
-  getSeatHeight,
   isPointInsideBuilding,
   isPointWalkable,
   moveCircleThroughOffice,
@@ -148,6 +148,7 @@ import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
 import { Things } from "../lib/things/things.ts";
+import { bendLegs, headDrop, hintSeat, lowerOnto, type ParkSeat, type Seated, sitOnFurniture } from "../lib/park/seats.ts";
 import type { ThingStore } from "../lib/things/thingStore.ts";
 import {
   cloneModel,
@@ -1007,12 +1008,56 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const world = getHandsWorld();
     return world !== null && things.hands.pressSignal(code, world);
   };
+  const cameBeforeSittingRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const findParkSeat = (id: string): ParkSeat | null => exteriorRef.current?.seats.get(id) ?? null;
+  const findSeat = (id: string): Seated | null => {
+    const item = furnitureByIdRef.current.get(id);
+    return item ? sitOnFurniture(item.kind) : findParkSeat(id);
+  };
+  const findFreeSeat = (): ParkSeat | null => {
+    const { selfId, avatarStore } = propsRef.current;
+    const [pos, place] = [localPosRef.current, exteriorRef.current];
+    const avatar = selfId ? avatarStore.get(selfId) : null;
+    if (!pos || !place || !avatar || pos.sittingOnId || avatar.vehicle || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId || things.bearers.isRiding(avatar.id)) return null;
+    return place.seats.nearest(toWorldX(pos.x), toWorldZ(pos.y), pos.angle, new Set(Array.from(avatarStore.values(), (other) => other.sittingOnId)));
+  };
+  const distanceTo = (seat: ParkSeat): number => Math.hypot(toLayoutX(seat.x) - localPosRef.current!.x, toLayoutY(seat.z) - localPosRef.current!.y);
+  const takeParkSeat = ({ id, x, z, yaw }: ParkSeat): void => {
+    const pos = localPosRef.current!;
+    cameBeforeSittingRef.current = { x: pos.x, y: pos.y };
+    Object.assign(pos, { x: toLayoutX(x), y: toLayoutY(z), vx: 0, vy: 0, sittingOnId: id, seatRotation: yaw, angle: yaw });
+    propsRef.current.soundEngine.playSitSound();
+    propsRef.current.onSitSelf(id, Math.round(pos.x), Math.round(pos.y), yaw, 0);
+  };
+  const standUp = (): void => {
+    const pos = localPosRef.current!;
+    const activeLayout =
+      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
+        ? frozenLayoutRef.current
+        : propsRef.current.layout;
+    const from = (isParkSeat(pos.sittingOnId!) && cameBeforeSittingRef.current) || pos;
+    const resolved = resolveCircleCollisions(from.x, from.y, PLAYER_COLLISION_RADIUS, collidersRef.current);
+    const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
+    Object.assign(pos, { x: safe.x, y: safe.y, sittingOnId: null, seatRotation: null });
+    cameBeforeSittingRef.current = null;
+    propsRef.current.soundEngine.playStandSound();
+    propsRef.current.onSitSelf(null, pos.x, pos.y, null, null);
+  };
+  const pressSeat = (): boolean => {
+    const seat = findFreeSeat();
+    if (seat) takeParkSeat(seat);
+    else if (localPosRef.current?.sittingOnId && isParkSeat(localPosRef.current.sittingOnId)) standUp();
+    else return false;
+    return true;
+  };
   const pressThing = (key: "pressUse" | "pressCarry"): boolean => {
     const world = getHandsWorld();
     if (!world) return false;
     const { self } = world;
     const toFurniture = [...furnitureByIdRef.current.values()].map((item) => Math.hypot(item.x - self.x, item.y - self.y));
-    if (!things.hands[key](world, Math.min(...toFurniture))) return false;
+    const seat = key === "pressUse" ? findFreeSeat() : null;
+    if (seat && things.hands.isWishingForSeat(world)) return false;
+    if (!things.hands[key](world, Math.min(...toFurniture, seat ? distanceTo(seat) : Infinity))) return false;
     tellWhereIAm();
     return true;
   };
@@ -1976,10 +2021,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             ? localPosRef.current.sittingOnId
             : propsRef.current.avatarStore.get(id)?.sittingOnId ?? null;
         if (sittingId) {
-          const seatItem = furnitureByIdRef.current.get(sittingId);
-          if (seatItem) {
-            seatOffset = getSeatHeight(seatItem.kind) - 0.76;
-          }
+          const seat = findSeat(sittingId);
+          if (seat) seatOffset = headDrop(seat);
         }
       }
     }
@@ -2631,7 +2674,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           pos.x += dx;
           pos.y += dy;
         }
-      } else if (!nextSittingItem) {
+      } else if (!nextSittingItem && !isParkSeat(pos.sittingOnId)) {
         pos.sittingOnId = null;
         pos.seatRotation = null;
       }
@@ -2965,6 +3008,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const localSitting = localPosRef.current.sittingOnId;
           if (
             localSitting &&
+            !isParkSeat(localSitting) &&
             !furnitureByIdRef.current.has(localSitting)
           ) {
             localPosRef.current.sittingOnId = null;
@@ -3152,7 +3196,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             return;
           }
         }
-        if (pressThing("pressUse")) {
+        if (pressThing("pressUse") || pressSeat()) {
           e.preventDefault();
           return;
         }
@@ -3201,26 +3245,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         keysRef.current.add(e.code);
         cameraFollowSelfRef.current = true;
         propsRef.current.onCancelMiniGame?.();
-        if (localPosRef.current?.sittingOnId) {
-          const activeLayout =
-            (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
-            frozenLayoutRef.current
-              ? frozenLayoutRef.current
-              : propsRef.current.layout;
-          localPosRef.current.sittingOnId = null;
-          localPosRef.current.seatRotation = null;
-          const resolved = resolveCircleCollisions(
-            localPosRef.current.x,
-            localPosRef.current.y,
-            PLAYER_COLLISION_RADIUS,
-            collidersRef.current,
-          );
-          const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
-          localPosRef.current.x = safe.x;
-          localPosRef.current.y = safe.y;
-          propsRef.current.soundEngine.playStandSound();
-          propsRef.current.onSitSelf(null, localPosRef.current.x, localPosRef.current.y, null, null);
-        }
+        if (localPosRef.current?.sittingOnId) standUp();
         return;
       }
       if (e.code === "Space" && !e.repeat) {
@@ -5512,7 +5537,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const isSelf = avatar.id === selfId;
         const sittingId = isSelf && pos ? pos.sittingOnId : avatar.sittingOnId;
         const seatRot = isSelf && pos ? pos.seatRotation : avatar.seatRotation;
-        const seatItem = sittingId ? furnitureByIdRef.current.get(sittingId) ?? null : null;
+        const parkSeat = sittingId ? findParkSeat(sittingId) : null;
+        const seat = sittingId ? findSeat(sittingId) : null;
+        if (parkSeat && isSelf && pos) [pos.x, pos.y] = [toLayoutX(parkSeat.x), toLayoutY(parkSeat.z)];
+        else if (parkSeat) [rig.targetX, rig.targetZ] = [parkSeat.x, parkSeat.z];
         const shouting = isSelf
           ? isSelfTyping || isSelfTalking || Boolean(avatar.holdingPtt)
           : Boolean(avatar.typing || avatar.holdingPtt);
@@ -5605,7 +5633,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const alongSlope = skateSurf.slopeWorldX * forwardX + skateSurf.slopeWorldZ * forwardZ;
           rampSlopePitch = -Math.max(-0.55, Math.min(0.55, Math.atan(alongSlope)));
         }
-        const targetFloorY = sittingId ? 0 : getWalkerFloorY(rig.root) + rampExtraY;
+        const targetFloorY = sittingId ? seat?.floor ?? 0 : getWalkerFloorY(rig.root) + rampExtraY;
         if (isSelf && (rampExtraY > 0.01 || skateparkAirRef.current.airVy > 0)) {
           rig.root.position.y = targetFloorY;
         } else {
@@ -5630,6 +5658,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (isStunned) {
           if (isSelf && pos) desiredYaw = pos.angle;
           else if (speedDist > 0.5 * dt) desiredYaw = Math.atan2(-mvx, -mvz);
+        } else if (parkSeat) {
+          desiredYaw = parkSeat.yaw;
         } else if (speakTarget && !moving) {
           desiredYaw = Math.atan2(
             speakTarget.x - rig.root.position.x,
@@ -5670,9 +5700,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.mouth.visible = shouting && !inhaling;
         }
 
-        const attentiveStand = Boolean(listenerTarget && seatItem && !moving);
-        const seatOffset =
-          seatItem && !attentiveStand ? getSeatHeight(seatItem.kind) - 0.76 : 0;
+        const attentiveStand = Boolean(listenerTarget && seat && !parkSeat && !moving);
+        const sitsOn = attentiveStand ? null : seat;
+        const seatOffset = sitsOn ? headDrop(sitsOn) : 0;
 
         if (shouting && !inhaling) {
           const pulse = Math.abs(Math.sin(t * 18));
@@ -5761,12 +5791,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         let targetLeftKneeX = 0;
         let targetRightKneeX = 0;
 
-        if (seatItem && !attentiveStand) {
-          rig.bodyPivot.position.y = seatOffset;
-          targetLeftLegX = -1.44;
-          targetRightLegX = -1.44;
-          targetLeftKneeX = 1.44;
-          targetRightKneeX = 1.44;
+        if (sitsOn) {
+          const { leg, knee } = bendLegs(sitsOn);
+          [targetLeftLegX, targetRightLegX, targetLeftKneeX, targetRightKneeX] = [leg, leg, knee, knee];
           if (shouting && !inhaling) {
             targetLeftArmX = -1.25 + Math.sin(t * 16) * 0.35;
             targetRightArmX = -1.25 - Math.sin(t * 16) * 0.35;
@@ -5845,6 +5872,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.cigLightIntensity = 0;
           rig.bodyPivot.rotation.x = 0;
         }
+        if (sitsOn) lowerOnto(rig.bodyPivot, rig.currentYaw, sitsOn, parkSeat ? exteriorRef.current!.life.swayOf(parkSeat) : 0);
+        else [rig.bodyPivot.position.x, rig.bodyPivot.position.z] = [0, 0];
 
         if (heldDrink) {
           rig.drinkGroup.visible = true;
@@ -5952,13 +5981,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.sprayCanGroup.visible = false;
         }
 
-        const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !heldSprayColor && !seatItem;
+        const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !heldSprayColor && !seat;
         const isScrubbingMop =
           holdingMop &&
           ((isSelf && activeMopScrubRef.current.active) || now < rig.mopScrubUntil);
         rig.mop.root.visible = holdingMop;
 
-        const vehicleKind: VehicleKind | null = seatItem ? null : (avatar.vehicle ?? null);
+        const vehicleKind: VehicleKind | null = seat ? null : (avatar.vehicle ?? null);
         if (rig.vehicleKind !== vehicleKind) {
           rig.vehicleKind = vehicleKind;
           rig.vehicles.setVehicle(vehicleKind);
@@ -6254,11 +6283,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       if (things.stage.animate()) shadowCasterMoved = true;
+      const onQuack = (x: number, z: number) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24));
+      if (exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, onQuack)) shadowCasterMoved = true;
       const handsWorld = getHandsWorld();
       if (handsWorld) things.live(handsWorld);
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
-        const hint = handsWorld && !propsRef.current.needsCursor ? things.hands.hint(handsWorld) : null;
+        const freeSeat = findFreeSeat();
+        const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
+        const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
+        const hint = propsRef.current.needsCursor ? null : thingAtHand ?? (freeSeat && hintSeat(freeSeat));
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
       }

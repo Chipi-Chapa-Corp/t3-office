@@ -70,6 +70,8 @@ export type ThingUse =
   | { readonly type: "eat"; readonly start: string; readonly bites: number; readonly hold: Hold }
   | { readonly type: "read"; readonly start: string; readonly next: string; readonly stop: string; readonly pages: number; readonly hold: Hold }
   | { readonly type: "play"; readonly start: string; readonly stop: string; readonly hold: (signal: number, beat: number) => Hold; readonly signals: Signals }
+  | { readonly type: "feed"; readonly start: string; readonly bites: number; readonly hold: Hold }
+  | { readonly type: "pour"; readonly start: string; readonly stop: string; readonly hold: Hold }
   | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly on: Pose };
 
 export interface RollingBody {

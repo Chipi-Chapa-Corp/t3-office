@@ -91,6 +91,10 @@ export class ThingStage {
     return [...this.#resting, ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, spot, colliders: [] }))];
   }
 
+  get eaten(): readonly ThingHome[] {
+    return this.#homes.filter(({ id }) => this.#store.get(id)?.place.type === "gone");
+  }
+
   get colliders(): readonly Collider[] {
     return this.#colliders;
   }

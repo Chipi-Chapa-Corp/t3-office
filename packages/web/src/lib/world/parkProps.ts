@@ -1,6 +1,6 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
-import type { Vec } from "./sculptor.ts";
+import { blend, type Vec } from "./sculptor.ts";
 
 const { cream, navy, ink, oak, walnut, red, lemon, leaf, lime, amber, orange, white, stone, brick } = PAINT;
 const TAU = Math.PI * 2;
@@ -47,6 +47,13 @@ function hammock(): Carver {
   for (const s of SIDES) {
     a.box([0.09, 1.1, 0.08], [s * 1.1, 0, 0.05], oak, 0.02);
     a.box([0.09, 0.09, 1.35], [s * 1.52, 0, 0.66], oak, 0.02, { turn: [0, s * 0.33, 0] });
+  }
+  return a;
+}
+
+function hammockSling(): Carver {
+  const a = new Carver(86, 0.6);
+  for (const s of SIDES) {
     for (const y of [-0.34, -0.12, 0.12, 0.34]) a.tube([[s * 1.72, 0, 1.24], [s * 1.18, y, 0.94]], 0.01, cream, 4);
     a.tube([[s * 1.18, -0.42, 0.95], [s * 1.18, 0.42, 0.95]], 0.022, walnut, 5);
   }
@@ -91,8 +98,6 @@ function vegetableBed(): Carver {
     for (const y of [-0.2, 0.2]) {
       a.tube([[x, y, 0.32], [x, y * 0.55, 1.12]], 0.012, walnut, 4);
       for (let k = 0; k < 4; k += 1) a.leaf(0.24, 0.13, [x, y * (1 - k * 0.11), 0.42 + k * 0.17], [0.3, 0, k * 2.2 + i], leaf, 0x3f7a3a, 0.2);
-      a.ball(0.045, [x + 0.07, y * 0.85, 0.56], red, 1);
-      a.ball(0.04, [x - 0.06, y * 0.7, 0.78], i === 1 ? orange : red, 1);
     }
   }
   a.box([0.14, 0.02, 0.1], [-0.3, -0.36, 0.47], stone);
@@ -127,11 +132,9 @@ function bookBox(): Carver {
   }
   a.box([0.56, 0.32, 0.02], [0, 0, 1.25], oak);
   const spines = [red, cream, navy, amber, leaf, brick, white, orange, 0x5f7f86] as const;
-  for (const [row, z] of [[0, 0.98], [1, 1.26]] as const) {
-    for (let i = 0; i < 9; i += 1) {
-      const h = 0.17 + ((i * 7 + row * 3) % 5) * 0.012;
-      a.box([0.046, 0.2, h], [-0.23 + i * 0.056, 0.02, z + h / 2], spines[(i * 4 + row * 2) % spines.length]!, 0.004, { turn: [0, i === 8 ? 0.16 : 0, 0] });
-    }
+  for (const [i, color] of spines.entries()) {
+    const h = 0.17 + ((i * 7) % 5) * 0.012;
+    a.box([0.046, 0.2, h], [-0.23 + i * 0.056, 0.02, 0.98 + h / 2], color, 0.004, { turn: [0, i === 8 ? 0.16 : 0, 0] });
   }
   return a;
 }
@@ -229,17 +232,51 @@ function sittingSteps(): Carver {
   return a;
 }
 
-function boules(): Carver {
+function bouleRack(): Carver {
   const a = new Carver(85, 0.3);
-  a.ball(0.026, [0.1, 0.4, 0.026], red, 1);
-  for (const [i, [x, y]] of ([[-0.15, 0.2], [0.22, 0.62], [0.35, 0.05], [-0.4, 0.75], [0.02, -1.3], [0.16, -1.42]] as const).entries()) a.ball(0.05, [x, y, 0.05], i % 2 ? 0x9aa3ad : 0xb08a5a, 2);
+  for (const x of [-0.42, 0.42]) for (const y of [-0.15, 0.15]) a.box([0.05, 0.05, 0.42], [x, y, 0.21], walnut);
+  a.box([0.94, 0.38, 0.03], [0, 0, 0.42], oak, 0.008);
+  for (const s of SIDES) {
+    a.box([0.94, 0.025, 0.09], [0, s * 0.18, 0.46], navy, 0.006);
+    a.box([0.025, 0.36, 0.09], [s * 0.46, 0, 0.46], navy, 0.006);
+  }
+  a.box([0.02, 0.34, 0.05], [0.14, 0, 0.455], navy);
   return a;
+}
+
+function duckFeed(): Carver {
+  const a = new Carver(87, 0.4);
+  a.box([0.09, 0.09, 1], [0, 0, 0.5], walnut, 0.01);
+  a.box([0.46, 0.36, 0.03], [0, 0, 1.01], oak, 0.008);
+  for (const x of [-0.2, 0.2]) for (const y of [-0.15, 0.15]) a.box([0.03, 0.03, 0.34], [x, y, 1.18], walnut);
+  for (const s of SIDES) a.box([0.56, 0.27, 0.03], [0, s * 0.12, 1.41], leaf, 0.006, { turn: [-s * 0.5, 0, 0] });
+  a.box([0.3, 0.02, 0.2], [0, -0.06, 0.8], cream, 0.008);
+  a.ball(0.045, [0.01, -0.075, 0.78], lemon, 1, { stretch: [1.5, 0.3, 0.85] });
+  a.ball(0.026, [-0.05, -0.075, 0.825], lemon, 1, { stretch: [1, 0.4, 1] });
+  a.ball(0.012, [-0.083, -0.075, 0.822], orange, 1, { stretch: [1.4, 0.5, 0.6] });
+  return a;
+}
+
+function duck(seed: number, body: number, head: number, breast: number): () => Carver {
+  return () => {
+    const a = new Carver(seed, 0.2);
+    a.ball(0.13, [0, 0.03, 0.05], body, 2, { stretch: [0.85, 1.55, 0.72] });
+    a.ball(0.09, [0, -0.13, 0.07], breast, 2, { stretch: [0.95, 0.9, 0.9] });
+    a.ball(0.045, [0, 0.23, 0.1], body, 1, { stretch: [0.9, 1.5, 0.6], turn: [0.5, 0, 0] });
+    for (const s of SIDES) a.ball(0.085, [s * 0.085, 0.05, 0.08], blend(body, ink, 0.25), 1, { stretch: [0.4, 1.5, 0.65] });
+    a.cylinder(0.034, 0.12, [0, -0.17, 0.1], head, 0, 7);
+    a.ball(0.058, [0, -0.19, 0.245], head, 2, { stretch: [0.9, 1.1, 0.95] });
+    a.ball(0.03, [0, -0.262, 0.232], amber, 1, { stretch: [0.85, 1.4, 0.42] });
+    for (const s of SIDES) a.ball(0.008, [s * 0.043, -0.222, 0.262], ink, 0);
+    return a;
+  };
 }
 
 export const PARK_PROPS: Record<string, () => Carver> = {
   parasol,
   picnic_blanket: picnicBlanket,
   hammock,
+  hammock_sling: hammockSling,
   litter_bin: litterBin,
   vegetable_bed: vegetableBed,
   deck_chair: deckChair,
@@ -251,5 +288,8 @@ export const PARK_PROPS: Record<string, () => Carver> = {
   tool_rack: toolRack,
   wheelbarrow,
   sitting_steps: sittingSteps,
-  boules,
+  boule_rack: bouleRack,
+  duck_feed: duckFeed,
+  duck_drake: duck(88, 0xb9b4a9, 0x2c6b4a, 0x6e4632),
+  duck_hen: duck(89, 0xa9845a, 0x9a754c, 0xb08c62),
 };
