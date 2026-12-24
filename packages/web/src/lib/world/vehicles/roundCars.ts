@@ -121,6 +121,7 @@ export const ESCARGOT: Design = {
     tailLamps(body, a, 0.46, 0.62, 0.045);
     indicators(body, a, "tail", 0.46, 0.72, 0.034);
     plate(body, a, "tail", 0.56, 0.02);
+    mirrors(body, a, spot(0.52, 0.6, 0.98), [0.16, 0, 0.08], true);
     if (body.isFar) return;
     for (let i = 0; i < 9; i += 1) {
       const ahead = 0.32 - i * 0.16;
@@ -136,6 +137,5 @@ export const ESCARGOT: Design = {
     body.door(-0.95, 0.42);
     handles(body, a, -0.08, 0.8);
     handles(body, a, -0.8, 0.8);
-    mirrors(body, a, spot(0.52, 0.6, 0.98), [0.16, 0, 0.08], true);
   },
 };

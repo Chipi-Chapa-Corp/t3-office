@@ -307,7 +307,7 @@ function buildRoomWalls(layout: OfficeLayout): Collider[] {
     return [
       wallAlongY(rect.x, top, bottom),
       wallAlongY(right, top, bottom),
-      wallAlongX(rect.x, right, isNorthOfHall ? rect.y : rect.y + rect.h),
+      wallAlongX(rect.x - WALL_THICKNESS / 2, right + WALL_THICKNESS / 2, isNorthOfHall ? rect.y : rect.y + rect.h),
       ...subtractSegments(rect.x, right, [[doorRect.x, doorRect.x + doorRect.w]]).map(([a, b]) =>
         wallAlongX(a, b, doorWallY),
       ),
