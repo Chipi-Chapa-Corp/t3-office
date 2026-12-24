@@ -160,13 +160,19 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   };
 }
 
-export type Survey = (x: number, z: number) => number;
+export interface GroundSurvey {
+  levelAt(x: number, z: number): number;
+  isPavedAt(x: number, z: number): boolean;
+}
 
-export function surveyCity(frame: CityFrame): (plan: QuarterPlan) => Survey {
+export function surveyCity(frame: CityFrame): (plan: Pick<QuarterPlan, "paved" | "blocks" | "bands" | "climbs">) => GroundSurvey {
   const lines = drawLines(frame);
   const [roads, heightAt] = [layRoads(lines, frame.hallZ, frame.skatepark.z0, UNPAINTED), raiseHills(lines)];
   return ({ paved, blocks, bands, climbs }) => {
     const relief = { roads, heightAt, paved, blocks, bands, climbs };
-    return (x, z) => levelAt(relief, x, z);
+    return {
+      levelAt: (x, z) => levelAt(relief, x, z),
+      isPavedAt: (x, z) => levelAt(relief, x, z) !== heightAt(x, z),
+    };
   };
 }
