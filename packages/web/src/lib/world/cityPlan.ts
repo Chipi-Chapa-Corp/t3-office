@@ -243,6 +243,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     }
   };
   const gates: RoadGate[] = [];
+  const barriers: Placement[] = [];
   const closeStreet = (axis: Lane["axis"], at: number, from: number, to: number, road: readonly [number, number]) => {
     const count = Math.ceil((to - from) / BOLLARD_STEP);
     const bollards = Array.from({ length: count + 1 }, (_, i): Placement => {
@@ -251,7 +252,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
       return { asset: "bollard", x: axis === "x" ? at : side, y: isOnRoad ? ROAD_Y : WALK_Y, z: axis === "x" ? side : at, rotY: 0, scale: 1, isShadowless: true };
     });
     const isInTraffic = (p: Placement) => p.y === ROAD_Y;
-    placements.push(...bollards.filter((p) => !isInTraffic(p)));
+    barriers.push(...bollards.filter((p) => !isInTraffic(p)));
     gates.push({ axis, at, from: road[0], to: road[1], bollards: bollards.filter(isInTraffic) });
   };
 
@@ -467,7 +468,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     paved,
     raised: [...raised, ...kerbside],
     roads: [...roads, bay],
-    placements: clearShops(placements, buildings),
+    placements: [...clearShops(placements, buildings), ...barriers],
     buildings,
     glows,
     lanes,

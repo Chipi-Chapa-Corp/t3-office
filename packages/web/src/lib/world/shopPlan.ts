@@ -89,7 +89,7 @@ export function clearShops(placements: readonly Placement[], buildings: readonly
   return placements.filter(({ x, z }) =>
     shops.every((shop) => {
       const { across, out } = toLocalSpot(shop, x, z);
-      const isAtDoor = Math.abs(across - shop.doorX) < APPROACH.aside && out < APPROACH.out;
+      const isAtDoor = Math.abs(across - shop.doorX) < APPROACH.aside && out > 0 && out < APPROACH.out;
       const isAtWall = Math.abs(across) < shop.building.w / 2 && out < FACADE_GAP;
       return out < -shop.building.d || !(isAtDoor || isAtWall);
     }),
