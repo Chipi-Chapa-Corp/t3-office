@@ -285,7 +285,7 @@ export const SHOP_PROPS = {
     chalk(a, 1.16, 1.1, 1.72);
     a.box([1.2, 0.3, 0.9], [0, 0.02, 0.45], WHITE, 0.01, PAINTED);
     a.box([1.26, 0.36, 0.045], [0, 0.01, 0.92], OAK, 0.01);
-    along(4, 1, (x) => jar(a, x, 0, 0.94, 0.14, any(a, SPINES)));
+    along(4, 1, (x) => jar(a, x, -0.09, 0.94, 0.14, any(a, SPINES)));
     return a;
   },
   till_counter: () => {
