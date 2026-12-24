@@ -38,6 +38,7 @@ const BLEND_SPEED = 9;
 const ARM_SPEED = 12;
 const LEAN_SPEED = 9;
 const STROLL = 0.52;
+const TURN_SPEED = 7;
 const REACH = 5.5;
 const ARM = 2.6;
 const AHEAD = Math.cos(0.85);
@@ -196,6 +197,7 @@ export class Viewpoint {
   #pointed: THREE.Vector2 | null = null;
   #isByTouch = false;
   #before: View | null = null;
+  #stillToTurn = 0;
   #peering: Peering | null = null;
 
   constructor(canvas: HTMLCanvasElement, camera: THREE.Camera, pose: CameraPose, report: (mode: MouseMode) => void, isMouseLent: () => boolean) {
@@ -315,7 +317,13 @@ export class Viewpoint {
     this.#tell();
   }
 
+  turnTo(facing: number): void {
+    const { yaw } = this.#pose;
+    if (this.isFirstPerson) this.#stillToTurn = Math.atan2(Math.sin(facing + Math.PI - yaw.current), Math.cos(facing + Math.PI - yaw.current));
+  }
+
   watch(view: View, facing: number): void {
+    this.#stillToTurn = 0;
     const { yaw, zoom, pitch } = this.#pose;
     this.#before = { zoom: zoom.current, pitch: pitch.current };
     yaw.current = facing - Math.PI;
@@ -386,6 +394,9 @@ export class Viewpoint {
 
   update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, space, leastPitchAt, rose, eye, widens, dt }: ViewFrame): void {
     if (this.#loose) this.#pose.yaw.current -= this.#loose.spin(dt) * this.steadiness;
+    const turned = this.#stillToTurn * Math.min(1, dt * TURN_SPEED);
+    this.#stillToTurn -= turned;
+    this.#pose.yaw.current += turned;
     if (this.#peering) {
       this.#peer(this.#peering);
       return;

@@ -1149,6 +1149,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   };
   const sitDown = (seatId: string, slot: number, x: number, y: number, rotation: number): void => {
     Object.assign(localPosRef.current!, { x, y, vx: 0, vy: 0, sittingOnId: seatId, seatRotation: rotation, angle: rotation });
+    viewpointRef.current!.turnTo(rotation);
     cameraFollowSelfRef.current = true;
     propsRef.current.soundEngine.playSitSound();
     propsRef.current.onSitSelf(seatId, Math.round(x), Math.round(y), rotation, slot);

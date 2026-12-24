@@ -254,6 +254,24 @@ describe("what one's own eyes see", () => {
     expect(viewpoint.isAhead({ x: 0, z: 5 })).toBe(true);
   });
 
+  it("turns round to where the seat looks, the short way, and lets the mouse look elsewhere meanwhile", () => {
+    yaw.current = 0.3;
+    viewpoint.turnTo(0);
+    wait(0.1);
+    expect(yaw.current).toBeGreaterThan(0.6);
+    wait(2);
+    expect(yaw.current).toBeCloseTo(Math.PI, 3);
+    viewpoint.turnTo(-0.5);
+    wait(0.1);
+    yaw.current += 1;
+    wait(2);
+    expect(yaw.current).toBeCloseTo(Math.PI - 0.5 + 1, 3);
+    zoom.current = 1;
+    viewpoint.turnTo(2);
+    wait(1);
+    expect(yaw.current).toBeCloseTo(Math.PI + 0.5, 3);
+  });
+
   it("keeps a label on the screen when what it names is at one's feet or overhead", () => {
     const seen = [0.2, 0.1, -3] as const;
     expect(new Vector3(...viewpoint.keepInSight(seen)).distanceTo(new Vector3(...seen))).toBeLessThan(1e-6);
