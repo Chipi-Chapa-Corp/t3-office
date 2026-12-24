@@ -1604,6 +1604,10 @@ export function App() {
     clientRef.current?.send(choice);
   }, []);
 
+  const handlePetCat = useCallback((isPetting: boolean) => {
+    clientRef.current?.send({ type: "pet_cat", isPetting });
+  }, []);
+
   const handleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
