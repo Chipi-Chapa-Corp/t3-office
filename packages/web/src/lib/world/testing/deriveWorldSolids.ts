@@ -1,7 +1,8 @@
 import type * as THREE from "three";
 import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
-import { type Kit, KIT_UNIT, MATTE_CODE } from "../kitBatch.ts";
+import type { Kit } from "../kit.ts";
+import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
 import { SOFT_PROPS } from "../solids.ts";
 
 const TREES: ReadonlySet<string> = new Set(["grand_oak", "oak_a", "oak_b", "maple", "cherry", "birch", "birch_gold", "poplar", "willow", "pine_a", "pine_b"]);

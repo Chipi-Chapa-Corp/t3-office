@@ -4,8 +4,9 @@ import { gapAhead, type TrafficCar, type VehiclePose } from "../vehicleRide.ts";
 import { CAR_PAINTS, type CityPlan, type Lane, ROAD_Y, type RoadGate, VEHICLES } from "./cityPlan.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
+import type { Kit } from "./kit.ts";
+import { KitBatch } from "./kitBatch.ts";
 import { WORLD_SOLIDS } from "./solids.generated.ts";
-import { type Kit, KitBatch } from "./kitBatch.ts";
 
 const PHASE_SECONDS = 9;
 const CLEAR_SECONDS = 2.2;

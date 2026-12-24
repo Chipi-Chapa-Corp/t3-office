@@ -1,13 +1,11 @@
 import * as THREE from "three";
+import type { Kit } from "./kit.ts";
+import { KIT_UNIT, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
-export const KIT_UNIT = 32;
-export const SHADOW_SUFFIX = "#shadow";
 const FAR_SUFFIX = "#far";
-export const MATTE_CODE = 240;
 
-export type Kit = ReadonlyMap<string, THREE.BufferGeometry>;
 export const kitUniforms = {
   uNight: { value: 0 },
   uGlow: { value: 1 },
