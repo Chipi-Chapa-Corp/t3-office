@@ -41,7 +41,6 @@ import {
   type T3Attachment,
   type UploadAttachmentInput,
   type T3AttachmentKind,
-  type T3BrowserTab,
   type T3DeviceSession,
   type T3StandSummary,
   type T3ThreadSummary,
@@ -74,6 +73,7 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
+import { OpenPages } from "./openPages.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1251,17 +1251,6 @@ export async function startOfficeServer(
     return `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(normalized)}`;
   }
 
-  function proxyBrowserTabs(
-    hostId: string,
-    threadId: string,
-    tabs: readonly T3BrowserTab[],
-  ): T3BrowserTab[] {
-    return tabs.map((tab) => ({
-      ...tab,
-      screenshotUrl: proxyAssetUrl(hostId, threadId, tab.screenshotUrl),
-    }));
-  }
-
   function proxyDevices(
     hostId: string,
     threadId: string,
@@ -1297,7 +1286,6 @@ export async function startOfficeServer(
       messages,
       media: history.size > knownMediaCount ? [...history.values()].reverse() : undefined,
       standSummary,
-      browserTabs: proxyBrowserTabs(hostId, threadId, result.browserTabs),
       devices: proxyDevices(hostId, threadId, result.devices),
     };
   }
@@ -1692,6 +1680,17 @@ export async function startOfficeServer(
     broadcast,
   });
 
+  const openPages = new OpenPages(options.stateFile ? path.join(path.dirname(options.stateFile), "shared-pages.json") : null, {
+    ownsHost: (socketId, hostId) => ownsHost(hostId, avatarIdBySocket.get(socketId) ?? ""),
+    mayRead: canReadThread,
+    list: async (hostId, threadId) => (await hosts.getAdapter(hostId)?.listPages(threadId)) ?? [],
+    watch: (hostId, threadId, ...watching) => hosts.getAdapter(hostId)!.watchPage(threadId, ...watching),
+    send: (socketId, message) => {
+      const socket = clients.get(socketId);
+      if (socket) sendTo(socket, message);
+    },
+  });
+
   function findRoomAt({ x, y }: Pick<AvatarState, "x" | "y">): OfficeRoom | null {
     return office.getLayout().rooms.find(({ rect }) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) ?? null;
   }
@@ -1736,6 +1735,7 @@ export async function startOfficeServer(
     janitor.onLayoutChanged();
     thingDesk.tidy();
     boards.showAllowed();
+    openPages.recheck();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
@@ -3086,6 +3086,7 @@ export async function startOfficeServer(
       socketAlive.delete(socketId);
       socketOriginById.delete(socketId);
       boards.leave(socketId);
+      openPages.leave(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -3246,6 +3247,11 @@ export async function startOfficeServer(
 
     if (boards.isAbout(msg)) {
       boards.handle(msg, { socketId, avatarId });
+      return;
+    }
+
+    if (openPages.isAbout(msg)) {
+      openPages.handle(msg, socketId);
       return;
     }
 
@@ -4701,6 +4707,7 @@ export async function startOfficeServer(
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
+        openPages.close();
         if (graffitiSaveTimer) {
           clearTimeout(graffitiSaveTimer);
           saveGraffiti();

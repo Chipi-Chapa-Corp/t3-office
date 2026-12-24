@@ -84,24 +84,6 @@ export type T3Project = z.infer<typeof T3ProjectSchema>;
 export const AgentStandKindSchema = z.enum(["media", "browser", "device"]);
 export type AgentStandKind = z.infer<typeof AgentStandKindSchema>;
 
-export const T3BrowserTabViewportSchema = z.object({
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
-});
-export type T3BrowserTabViewport = z.infer<typeof T3BrowserTabViewportSchema>;
-
-export const T3BrowserTabSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  url: z.string(),
-  screenshotUrl: z.string().nullable().default(null),
-  active: z.boolean().default(false),
-  loading: z.boolean().default(false),
-  viewport: T3BrowserTabViewportSchema.nullable().optional(),
-  updatedAt: z.string(),
-});
-export type T3BrowserTab = z.infer<typeof T3BrowserTabSchema>;
-
 export const T3DevicePlatformSchema = z.enum(["ios", "android", "other"]);
 export type T3DevicePlatform = z.infer<typeof T3DevicePlatformSchema>;
 
@@ -297,7 +279,6 @@ export interface T3ReadThreadResult {
   readonly messages: T3Message[];
   readonly subagents: T3SubagentNode[];
   readonly activity: T3ActivityItem[];
-  readonly browserTabs: T3BrowserTab[];
   readonly devices: T3DeviceSession[];
   readonly standSummary: T3StandSummary;
   readonly threadStatus: T3ThreadStatus | null;

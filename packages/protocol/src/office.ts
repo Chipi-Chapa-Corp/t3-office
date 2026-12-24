@@ -3,7 +3,6 @@ import { LookCodeSchema } from "./look.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
-  T3BrowserTabSchema,
   T3DeviceSessionSchema,
   T3HostSummarySchema,
   T3InteractionModeSchema,
@@ -32,6 +31,7 @@ import {
   WipeBoardSchema,
   WriteOnBoardSchema,
 } from "./whiteboard.ts";
+import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -729,6 +729,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   WriteOnBoardSchema,
   UndoOnBoardSchema,
   WipeBoardSchema,
+  WatchPagesSchema,
+  SharePagesSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -1021,6 +1023,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  PagesShownSchema,
+  PagePicturedSchema,
   BoardShownSchema,
   LineDrawnSchema,
   BoardWrittenSchema,
@@ -1152,7 +1156,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     messages: z.array(T3MessageSchema),
     subagents: z.array(T3SubagentNodeSchema),
     activity: z.array(T3ActivityItemSchema).default([]),
-    browserTabs: z.array(T3BrowserTabSchema).default([]),
     devices: z.array(T3DeviceSessionSchema).default([]),
     standSummary: T3StandSummarySchema.optional(),
     threadStatus: T3ThreadStatusSchema.nullable().default(null),

@@ -1,18 +1,20 @@
-import type {
-  T3HostMode,
-  T3HostSummary,
-  T3InteractionMode,
-  T3ModelSelection,
-  T3Project,
-  T3ProviderDescriptor,
-  T3ReadThreadResult,
-  T3RuntimeMode,
-  T3SendMode,
-  T3ThreadSummary,
-  UploadAttachmentInput,
+import {
+  createStandSummary,
+  type OpenPage,
+  type T3HostMode,
+  type T3HostSummary,
+  type T3InteractionMode,
+  type T3ModelSelection,
+  type T3Project,
+  type T3ProviderDescriptor,
+  type T3ReadThreadResult,
+  type T3RuntimeMode,
+  type T3SendMode,
+  type T3ThreadSummary,
+  type UploadAttachmentInput,
 } from "@t3-office/protocol";
 import { T3AssetClient, type T3AssetLookup } from "./assetClient.ts";
-import { type PageWatch, type PreviewPage, T3PreviewClient } from "./previewClient.ts";
+import { type PageWatch, T3PreviewClient } from "./previewClient.ts";
 import { T3Rpc } from "./rpc.ts";
 import {
   T3DeviceHubClient,
@@ -39,6 +41,8 @@ export interface T3HostAdapter {
     threads: T3ThreadSummary[];
   }>;
   readThread(threadId: string): Promise<T3ReadThreadResult>;
+  listPages(threadId: string): Promise<OpenPage[]>;
+  watchPage(threadId: string, pageId: string, width: number, onPicture: (jpeg: Uint8Array) => void, onGone: () => void): Promise<PageWatch>;
   readThreadLatest?(threadId: string): Promise<{
     readonly messages: readonly import("@t3-office/protocol").T3Message[];
     readonly threadStatus: import("@t3-office/protocol").T3ThreadStatus | null;
@@ -184,8 +188,17 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     }
   }
 
-  readThread(threadId: string): Promise<T3ReadThreadResult> {
-    return this.#mcp.readThread(threadId);
+  async readThread(threadId: string): Promise<T3ReadThreadResult> {
+    const [thread, pages] = await Promise.all([this.#mcp.readThread(threadId), this.listPages(threadId).catch(() => [])]);
+    return { ...thread, standSummary: createStandSummary({ ...thread.standSummary, browserTabCount: pages.length }) };
+  }
+
+  listPages(threadId: string): Promise<OpenPage[]> {
+    return this.#preview.list(threadId);
+  }
+
+  watchPage(threadId: string, pageId: string, width: number, onPicture: (jpeg: Uint8Array) => void, onGone: () => void): Promise<PageWatch> {
+    return this.#preview.watch(threadId, pageId, width, onPicture, onGone);
   }
 
   readThreadLatest(threadId: string): Promise<{

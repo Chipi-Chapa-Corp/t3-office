@@ -587,7 +587,6 @@ describe("T3McpClient.readThread", () => {
     expect(toolSteps[0]?.position).toBe(20);
     expect(toolSteps[11]?.id).toBe("tool-12");
     expect(toolSteps[11]?.position).toBe(31);
-    expect(result.browserTabs).toEqual([]);
     expect(result.devices).toEqual([]);
     expect(result.standSummary).toEqual({
       mediaCount: 1,
@@ -613,7 +612,7 @@ describe("T3McpClient.readThread", () => {
       .toEqual(items.map((item) => item.text));
   });
 
-  it("extracts browser tabs, device sessions, closes removed ones, and computes standSummary accurately", async () => {
+  it("extracts device sessions, closes removed ones, and computes standSummary accurately", async () => {
     const nowIso = new Date().toISOString();
     const { transport } = createMockTransport((name, args) => {
       if (name === "t3_thread_configure") return {};
@@ -643,63 +642,6 @@ describe("T3McpClient.readThread", () => {
         return {
           thread: { status: "running", latestRunId: "run-2" },
           items: [
-            {
-              itemId: "act-browser-1",
-              position: 2,
-              runId: "run-2",
-              type: "mcp_tool",
-              toolName: "preview_open",
-              title: "preview_open",
-              status: "completed",
-              text: JSON.stringify({
-                tabId: "tab-app",
-                url: "http://localhost:5173",
-                title: "T3 Office",
-                viewport: { width: 1280, height: 800 },
-              }),
-              updatedAt: nowIso,
-            },
-            {
-              itemId: "act-browser-2",
-              position: 3,
-              runId: "run-2",
-              type: "mcp_tool",
-              toolName: "preview_open",
-              title: "preview_open",
-              status: "completed",
-              text: JSON.stringify({
-                tabId: "tab-temp",
-                target: { kind: "environment-port", port: 4173, path: "/preview" },
-              }),
-              updatedAt: nowIso,
-            },
-            {
-              itemId: "act-browser-snap",
-              position: 4,
-              runId: "run-2",
-              type: "mcp_tool",
-              toolName: "preview_snapshot",
-              title: "preview_snapshot",
-              status: "completed",
-              text: JSON.stringify({
-                tabId: "tab-app",
-                title: "T3 Office · Studio",
-                url: "http://localhost:5173/studio",
-                screenshotPath: "/tmp/snaps/studio.png",
-              }),
-              updatedAt: nowIso,
-            },
-            {
-              itemId: "act-browser-close",
-              position: 5,
-              runId: "run-2",
-              type: "mcp_tool",
-              toolName: "t3_preview_close",
-              title: "t3_preview_close",
-              status: "completed",
-              text: JSON.stringify({ tabId: "tab-temp" }),
-              updatedAt: nowIso,
-            },
             {
               itemId: "act-dev-list",
               position: 6,
@@ -770,16 +712,6 @@ describe("T3McpClient.readThread", () => {
     const client = new T3McpClient("host-1", transport);
     const result = await client.readThread("thread-stands");
 
-    expect(result.browserTabs).toHaveLength(1);
-    expect(result.browserTabs[0]).toMatchObject({
-      id: "tab-app",
-      title: "T3 Office · Studio",
-      url: "http://localhost:5173/studio",
-      screenshotUrl: "/tmp/snaps/studio.png",
-      active: true,
-      viewport: { width: 1280, height: 800 },
-    });
-
     expect(result.devices).toHaveLength(1);
     expect(result.devices[0]).toMatchObject({
       id: "emulator-5554",
@@ -792,9 +724,8 @@ describe("T3McpClient.readThread", () => {
     });
 
     expect(result.standSummary.mediaCount).toBeGreaterThanOrEqual(2);
-    expect(result.standSummary.browserTabCount).toBe(1);
     expect(result.standSummary.deviceCount).toBe(1);
-    expect(result.standSummary.stands).toEqual(["media", "browser", "device"]);
+    expect(result.standSummary.stands).toEqual(["media", "device"]);
   });
 
   it("extracts stand summary counts from top-level fields in listThreads", async () => {
@@ -810,7 +741,6 @@ describe("T3McpClient.readThread", () => {
               status: "running",
               updatedAt: nowIso,
               mediaCount: 3,
-              previewTabs: [{ tabId: "tab-1", url: "http://localhost:3000" }],
               openDevices: [{ id: "sim-1", name: "iPhone 16 Pro", platform: "ios" }],
             },
             {
@@ -832,9 +762,8 @@ describe("T3McpClient.readThread", () => {
 
     const rich = threads.find((t) => t.id === "t-rich");
     expect(rich?.mediaCount).toBe(3);
-    expect(rich?.browserTabCount).toBe(1);
     expect(rich?.deviceCount).toBe(1);
-    expect(rich?.stands).toEqual(["media", "browser", "device"]);
+    expect(rich?.stands).toEqual(["media", "device"]);
 
     const single = threads.find((t) => t.id === "t-one-media");
     expect(single?.mediaCount).toBe(1);

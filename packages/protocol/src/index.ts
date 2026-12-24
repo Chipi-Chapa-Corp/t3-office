@@ -7,6 +7,7 @@ export * from "./arcade/run.ts";
 export * from "./handwriting.ts";
 export * from "./look.ts";
 export * from "./office.ts";
+export * from "./pages.ts";
 export * from "./pathfinding.ts";
 export * from "./seats.ts";
 export * from "./solids.ts";

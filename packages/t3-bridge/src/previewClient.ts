@@ -1,3 +1,4 @@
+import type { OpenPage } from "@t3-office/protocol";
 import { z } from "zod";
 import { type T3Rpc, mintTicket } from "./rpc.ts";
 import type { T3Transport } from "./transport.ts";
@@ -20,15 +21,6 @@ const SessionSchema = z.object({
 });
 const ListSchema = z.object({ sessions: z.array(SessionSchema) });
 
-export interface PreviewPage {
-  readonly id: string;
-  readonly title: string;
-  readonly address: string;
-  readonly state: "loading" | "open" | "failed";
-  readonly hasStream: boolean;
-  readonly updatedAt: string;
-}
-
 export interface PageWatch {
   next(): void;
   stop(): void;
@@ -50,10 +42,10 @@ export class T3PreviewClient {
     this.#rpc = rpc;
   }
 
-  async list(threadId: string): Promise<PreviewPage[]> {
+  async list(threadId: string): Promise<OpenPage[]> {
     const { sessions } = ListSchema.parse(await this.#rpc.call("preview.list", { threadId }));
     return sessions
-      .flatMap(({ tabId, navStatus, runtime, headless, updatedAt }): PreviewPage[] => {
+      .flatMap(({ tabId, navStatus, runtime, headless, updatedAt }): OpenPage[] => {
         if (navStatus._tag === "Idle") return [];
         const address = withoutSecrets(navStatus.url);
         const title = navStatus.url.includes(navStatus.title) ? address : navStatus.title.slice(0, LONGEST_TITLE);
