@@ -1293,7 +1293,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const standCamBlendRef = useRef(0);
   const standCamTargetPosRef = useRef(new THREE.Vector3());
   const standCamTargetLookRef = useRef(new THREE.Vector3());
-  const collidersRef = useRef(new ColliderField(buildOfficeColliders(props.layout, props.furniture)));
+  const [firstColliders] = useState(() => new ColliderField(buildOfficeColliders(props.layout, props.furniture)));
+  const collidersRef = useRef(firstColliders);
   const supportsRef = useRef<readonly Collider[]>([]);
   const indoorsRef = useRef(new ColliderField([]));
 
