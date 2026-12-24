@@ -1,40 +1,32 @@
-import fs from "node:fs";
-import path from "node:path";
-import {
-  type BoardMark,
-  BoardMarkSchema,
-  type BoardNews,
-  type BoardRequest,
-  type ClientMessage,
-  type LineMark,
-  type PlacedFurniture,
-  type ServerMessage,
-  WRITING_PACE,
-  drawMark,
-  inkLength,
-} from "@t3-office/protocol";
-import { z } from "zod";
+import { randomUUID } from "node:crypto";
+import { type BoardElement, type BoardFile, type BoardNews, type BoardPicture, type BoardRequest, type ClientMessage, MOST_BOARD_ELEMENTS, type PlacedFurniture, type ServerMessage, type Sketch, type SketchResult, isNewer } from "@t3-office/protocol";
+import { BoardFolder } from "./boardFolder.ts";
 import { DRAW_EVERY_MS } from "./mcpBoards.ts";
 import type { OfficeState } from "./officeState.ts";
 
 const SAVE_AFTER_MS = 800;
-const LOST_FOR_MS = 30 * 24 * 60 * 60 * 1000;
-const MOST_MARKS = 1500;
-const MOST_NUMBERS = 90_000;
-const PEN_LIFT = 0.12;
+const MOST_LETTERS = 6_000_000;
+const MOST_FILE_LETTERS = 30_000_000;
 const STEP_UP_WITHIN = 130;
-const ABOUT_BOARDS: ReadonlySet<ClientMessage["type"]> = new Set<BoardRequest["type"]>([
-  "watch_boards",
-  "step_to_board",
-  "draw_line",
-  "write_on_board",
-  "undo_on_board",
-  "wipe_board",
-]);
+const SKETCH_WITHIN_MS = 15_000;
+const HANDS_ASKED = 3;
+const PICTURE_IS_LATE_MS = 4_000;
+const FULL = "The whiteboard is full. Take something away first.";
+const ABOUT_BOARDS: ReadonlySet<ClientMessage["type"]> = new Set<BoardRequest["type"]>(["watch_boards", "step_to_board", "change_board", "add_board_file", "point_on_board", "picture_board", "finish_sketch"]);
+
+interface Drawn {
+  readonly by: string;
+  readonly element: BoardElement;
+  readonly letters: number;
+}
 
 interface Board {
-  marks: BoardMark[];
-  wiped: BoardMark[];
+  readonly drawn: Map<string, Drawn>;
+  readonly files: Map<string, BoardFile>;
+  picture: BoardPicture | null;
+  isPictured: boolean;
+  picturing: ReturnType<typeof setTimeout> | null;
+  letters: number;
   saving: ReturnType<typeof setTimeout> | null;
 }
 
@@ -43,18 +35,10 @@ export interface BoardSurroundings {
   readonly boardAt: (id: string) => PlacedFurniture | null;
   readonly canSee: (avatarId: string, board: PlacedFurniture) => boolean;
   readonly canDraw: (avatarId: string, board: PlacedFurniture) => boolean;
+  readonly present: () => Iterable<readonly [socketId: string, avatarId: string]>;
   readonly send: (socketId: string, message: ServerMessage) => void;
   readonly broadcast: (message: ServerMessage) => void;
 }
-
-interface Performance {
-  readonly board: string;
-  readonly rest: BoardMark[];
-  readonly nextAt: number;
-  timer: ReturnType<typeof setTimeout> | null;
-}
-
-type Performed = { readonly seconds: number } | { readonly refusal: string };
 
 interface Watcher {
   readonly avatarId: string;
@@ -62,122 +46,115 @@ interface Watcher {
   readonly shown: Set<string>;
 }
 
+interface Opened {
+  readonly avatarId: string;
+  readonly board: string;
+}
+
+interface Asked {
+  readonly socketId: string;
+  readonly answer: (result: SketchResult | null) => void;
+}
+
 export interface Drawer {
   readonly socketId: string;
   readonly avatarId: string;
 }
 
-const secondsFor = (mark: BoardMark): number => PEN_LIFT + inkLength(drawMark(mark)) / WRITING_PACE;
-const numbersOn = (marks: readonly BoardMark[]): number => marks.reduce((sum, mark) => sum + (mark.kind === "line" ? mark.points.length : mark.text.length), 0);
+const drawnBy = (by: string, element: BoardElement): Drawn => ({ by, element, letters: JSON.stringify(element).length });
 
 export class Boards {
-  readonly #folder: string | null;
+  readonly #folder: BoardFolder | null;
   readonly #around: BoardSurroundings;
   readonly #boards = new Map<string, Board>();
-  readonly #performances = new Map<string, Performance>();
   readonly #watchers = new Map<string, Watcher>();
+  readonly #openBy = new Map<string, Opened>();
+  readonly #asked = new Map<string, Asked>();
+  readonly #sketchedAt = new Map<string, number>();
 
   constructor(folder: string | null, around: BoardSurroundings) {
-    this.#folder = folder;
     this.#around = around;
-    if (folder && fs.existsSync(folder)) this.#clearLost(folder);
+    this.#folder = folder === null ? null : new BoardFolder(folder, (id) => around.boardAt(id) !== null);
   }
 
   isAbout(message: ClientMessage): message is BoardRequest {
     return ABOUT_BOARDS.has(message.type);
   }
 
-  marksOn(id: string): readonly BoardMark[] {
-    return this.#open(id).marks;
+  drawnOn(id: string): readonly Pick<Drawn, "by" | "element">[] {
+    return [...this.#board(id).drawn.values()].filter(({ element }) => !element.isDeleted);
+  }
+
+  pictureOf(id: string): BoardPicture | null {
+    return this.#board(id).picture;
   }
 
   handle(request: BoardRequest, by: Drawer): void {
     if (request.type === "watch_boards") return this.#watch(request.boards, by);
-    if (request.type === "step_to_board") return this.#step(request.board, by.avatarId);
-    const item = this.#around.boardAt(request.board);
-    if (!item) return;
-    if (!this.#around.canDraw(by.avatarId, item)) return this.#refuse(by.socketId, request.board, "This room is locked or offline. You can look at its whiteboard but not draw on it.");
-    const board = this.#open(request.board);
-    if (request.type === "undo_on_board") return this.#undo(request.board, by.avatarId);
-    if (request.type === "wipe_board") {
-      if (board.marks.length === 0) return;
-      [board.wiped, board.marks] = [board.marks, []];
-      this.#keep(request.board);
-      return this.#tell({ type: "board_shown", board: request.board, marks: [] });
-    }
-    if (request.type === "write_on_board") {
-      this.write(request.board, { ...request.mark, by: by.avatarId }, by.socketId);
+    if (request.type === "step_to_board") return this.#step(request.board, by);
+    if (request.type === "finish_sketch") {
+      const asked = this.#asked.get(request.sketch);
+      if (asked?.socketId === by.socketId) asked.answer(request.result);
       return;
     }
-    const { ink, width, points, isDone, id } = request;
-    const drawn = board.marks.findLast((mark): mark is LineMark => mark.id === id && mark.by === by.avatarId && mark.kind === "line");
-    if (!drawn && points.length === 0) return;
-    if (this.#isFull(board, points.length)) return this.#refuse(by.socketId, request.board, "The whiteboard is full. Wipe it or undo something first.");
-    if (drawn) drawn.points.push(...points);
-    else board.marks.push({ kind: "line", id, by: by.avatarId, ink, width, points });
-    this.#keep(request.board);
-    this.#tell({ ...request, type: "line_drawn", by: by.avatarId }, by.socketId);
-  }
-
-  write(id: string, mark: BoardMark, from?: string): boolean {
-    const board = this.#open(id);
-    if (this.#isFull(board, 1)) {
-      if (from) this.#refuse(from, id, "The whiteboard is full. Wipe it or undo something first.");
-      return false;
+    const { board: id } = request;
+    if (!this.#isSeenBy(by.avatarId, id)) return;
+    if (request.type === "point_on_board") return this.#tellWatchers({ ...request, type: "board_pointed", by: by.avatarId }, by.socketId);
+    if (!this.#around.canDraw(by.avatarId, this.#around.boardAt(id)!)) return this.#refuse(by.socketId, id, "This room is locked or offline. You can look at its whiteboard but not draw on it.");
+    if (request.type === "picture_board") return this.#hang(id, request.picture, by.socketId);
+    if (request.type === "add_board_file") {
+      if (!this.#addFile(id, request.file, by.socketId)) this.#refuse(by.socketId, id, "There is no more room for pictures on this whiteboard. Take one away first.");
+      return;
     }
-    board.marks.push(mark);
-    this.#keep(id);
-    this.#tell({ type: "board_written", board: id, mark }, from);
-    return true;
+    if (!this.#draw(id, request.elements, by.avatarId, by.socketId)) this.#refuse(by.socketId, id, FULL);
   }
 
-  perform(id: string, by: string, marks: readonly BoardMark[], replacesOwn: boolean): Performed {
-    const last = this.#performances.get(by);
-    const wait = Math.ceil(((last?.nextAt ?? 0) - Date.now()) / 1000);
+  async sketch(id: string, by: string, drawing: Sketch, replacesOwn: boolean): Promise<{ readonly drawn: number } | { readonly refusal: string }> {
+    const wait = Math.ceil(((this.#sketchedAt.get(by) ?? -Infinity) + DRAW_EVERY_MS - Date.now()) / 1000);
     if (wait > 0) return { refusal: `Your last drawing is still fresh. Draw again in ${wait} seconds.` };
-    if (this.#isFull(this.#open(id), numbersOn(marks))) return { refusal: "The whiteboard is full. Ask the people there to wipe it." };
-    if (replacesOwn) this.#eraseAllBy(id, by);
-    const seconds = marks.reduce((sum, mark) => sum + secondsFor(mark), 0);
-    const performance: Performance = { board: id, rest: [...marks], timer: null, nextAt: Date.now() + Math.max(DRAW_EVERY_MS, seconds * 1000) };
-    this.#performances.set(by, performance);
-    this.#continue(performance);
-    return { seconds: Math.ceil(seconds) };
-  }
-
-  #continue(performance: Performance): void {
-    const mark = performance.rest.shift();
-    performance.timer = null;
-    if (!mark || !this.#around.boardAt(performance.board) || !this.write(performance.board, mark)) return;
-    performance.timer = setTimeout(() => this.#continue(performance), secondsFor(mark) * 1000);
-  }
-
-  #eraseAllBy(id: string, author: string): void {
-    const board = this.#open(id);
-    board.marks = board.marks.filter(({ by }) => by !== author);
-    this.#keep(id);
-    this.#tell({ type: "board_shown", board: id, marks: board.marks });
+    this.#sketchedAt.set(by, Date.now());
+    const hands = this.#handsFor(id);
+    if (hands.length === 0) return { refusal: "Nobody who may see this whiteboard is in the office now, and a drawing is made in the browser of somebody who is. Try again when a person is there." };
+    const board = this.#board(id);
+    for (const socketId of hands) {
+      const stays = this.drawnOn(id).filter((each) => !replacesOwn || each.by !== by);
+      const result = await this.#ask(socketId, drawing, { elements: stays.map(({ element }) => element), files: [...board.files.values()] });
+      if (result === null) continue;
+      if ("failure" in result) return { refusal: `Excalidraw could not draw this: ${result.failure}` };
+      if (!this.#around.boardAt(id)) break;
+      const removed = replacesOwn ? this.drawnOn(id).filter((each) => each.by === by) : [];
+      const added = result.elements.filter((element) => !board.drawn.has(element.id));
+      for (const file of result.files) this.#addFile(id, file);
+      if (!this.#draw(id, [...removed.map(({ element }) => ({ ...element, isDeleted: true, version: element.version + 1 })), ...added], by)) return { refusal: "The whiteboard is full. Ask the people there to clear it." };
+      this.#hang(id, result.picture);
+      return { drawn: added.length };
+    }
+    return { refusal: "Nobody's browser finished the drawing in time. Try again in a moment." };
   }
 
   carry(from: string, to: string): void {
-    const board = this.#open(from);
+    const board = this.#board(from);
+    if (board.saving) this.#save(from);
+    if (board.picturing) clearTimeout(board.picturing);
+    board.picturing = null;
     this.#boards.delete(from);
-    if (board.saving) clearTimeout(board.saving);
-    if (this.#folder) fs.rmSync(this.#fileOf(this.#folder, from), { force: true });
-    if (board.marks.length === 0) return;
-    this.#boards.set(to, { ...board, saving: null });
-    this.#keep(to);
-    this.#tell({ type: "board_shown", board: to, marks: board.marks });
+    this.#boards.set(to, board);
+    this.#folder?.move(from, to);
+    this.showAllowed();
   }
 
   forget(id: string): void {
     const board = this.#boards.get(id);
     if (board?.saving) clearTimeout(board.saving);
+    if (board?.picturing) clearTimeout(board.picturing);
     this.#boards.delete(id);
-    if (this.#folder) fs.rmSync(this.#fileOf(this.#folder, id), { force: true });
+    this.#folder?.drop(id);
   }
 
   leave(socketId: string): void {
     this.#watchers.delete(socketId);
+    this.#close(socketId);
+    for (const asked of this.#asked.values()) if (asked.socketId === socketId) asked.answer(null);
   }
 
   showAllowed(): void {
@@ -187,17 +164,87 @@ export class Boards {
         if (isSeen === shown.has(board)) continue;
         if (isSeen) shown.add(board);
         else shown.delete(board);
-        this.#around.send(socketId, { type: "board_shown", board, marks: isSeen ? this.#open(board).marks : [] });
+        this.#around.send(socketId, { type: "board_pictured", board, picture: isSeen ? this.#board(board).picture : null });
+        if (isSeen && !this.#board(board).isPictured) this.#board(board).picturing ??= setTimeout(() => void this.#pictureAgain(board), 0);
       }
     }
   }
 
   flush(): void {
-    for (const performance of this.#performances.values()) {
-      if (performance.timer) clearTimeout(performance.timer);
-      for (const mark of performance.rest.splice(0)) this.write(performance.board, mark);
+    for (const [id, { saving, picturing }] of this.#boards) {
+      if (picturing) clearTimeout(picturing);
+      if (saving) this.#save(id);
     }
-    for (const [id, { saving }] of this.#boards) if (saving) this.#save(id);
+  }
+
+  #draw(id: string, elements: readonly BoardElement[], by: string, from?: string): boolean {
+    const board = this.#board(id);
+    const changes = elements.filter((element) => isNewer(element, board.drawn.get(element.id)?.element)).map((element) => drawnBy(by, element));
+    const added = changes.filter(({ element }) => !board.drawn.has(element.id)).length;
+    const letters = changes.reduce((sum, change) => sum + change.letters - (board.drawn.get(change.element.id)?.letters ?? 0), 0);
+    if (letters > 0 && (board.letters + letters > MOST_LETTERS || board.drawn.size + added > MOST_BOARD_ELEMENTS)) return false;
+    if (changes.length === 0) return true;
+    for (const change of changes) board.drawn.set(change.element.id, { ...change, by: board.drawn.get(change.element.id)?.by ?? by });
+    board.letters += letters;
+    board.isPictured = false;
+    if (board.picturing) clearTimeout(board.picturing);
+    board.picturing = setTimeout(() => void this.#pictureAgain(id), PICTURE_IS_LATE_MS);
+    this.#keep(id);
+    this.#tellOpen({ type: "board_changed", board: id, elements: changes.map(({ element }) => element) }, from);
+    return true;
+  }
+
+  #addFile(id: string, file: BoardFile, from?: string): boolean {
+    const { files } = this.#board(id);
+    if (files.has(file.id)) return true;
+    if ([...files.values()].reduce((sum, { dataURL }) => sum + dataURL.length, file.dataURL.length) > MOST_FILE_LETTERS) return false;
+    files.set(file.id, file);
+    this.#folder?.keepFile(id, file);
+    this.#tellOpen({ type: "board_file_added", board: id, file }, from);
+    return true;
+  }
+
+  #hang(id: string, picture: BoardPicture | null, from?: string): void {
+    const board = this.#board(id);
+    board.picture = picture;
+    board.isPictured = true;
+    if (board.picturing) clearTimeout(board.picturing);
+    board.picturing = null;
+    this.#keep(id);
+    this.#tellWatchers({ type: "board_pictured", board: id, picture }, from);
+  }
+
+  async #pictureAgain(id: string): Promise<void> {
+    const board = this.#board(id);
+    board.picturing = null;
+    for (const socketId of this.#handsFor(id)) {
+      const result = await this.#ask(socketId, { elements: [] }, { elements: this.drawnOn(id).map(({ element }) => element), files: [...board.files.values()] });
+      if (board.isPictured || board.picturing || this.#boards.get(id) !== board) return;
+      if (result && "picture" in result) return this.#hang(id, result.picture);
+    }
+  }
+
+  #ask(socketId: string, drawing: Sketch, scene: { readonly elements: BoardElement[]; readonly files: BoardFile[] }): Promise<SketchResult | null> {
+    const id = randomUUID();
+    return new Promise((resolve) => {
+      const answer = (result: SketchResult | null) => {
+        clearTimeout(timer);
+        this.#asked.delete(id);
+        resolve(result);
+      };
+      const timer = setTimeout(answer, SKETCH_WITHIN_MS, null);
+      this.#asked.set(id, { socketId, answer });
+      this.#around.send(socketId, { type: "sketch_wanted", id, drawing, ...scene });
+    });
+  }
+
+  #handsFor(id: string): string[] {
+    const distance = (socketId: string) => (this.#openBy.get(socketId)?.board === id ? 0 : this.#watchers.get(socketId)?.shown.has(id) ? 1 : 2);
+    return [...this.#around.present()]
+      .filter(([, avatarId]) => this.#isSeenBy(avatarId, id))
+      .map(([socketId]) => socketId)
+      .toSorted((a, b) => distance(a) - distance(b))
+      .slice(0, HANDS_ASKED);
   }
 
   #watch(ids: readonly string[], { socketId, avatarId }: Drawer): void {
@@ -206,36 +253,55 @@ export class Boards {
     this.showAllowed();
   }
 
-  #step(id: string | null, avatarId: string): void {
+  #step(id: string | null, { socketId, avatarId }: Drawer): void {
     const { office, boardAt, canSee, broadcast } = this.#around;
+    this.#close(socketId);
     const actor = office.getAvatar(avatarId);
     const item = id === null ? null : boardAt(id);
     if (!actor || (id !== null && (!item || !canSee(avatarId, item) || Math.hypot(actor.x - item.x, actor.y - item.y) > STEP_UP_WITHIN))) return;
     const avatar = office.stepToBoard(avatarId, id);
     if (avatar) broadcast({ type: "avatar_updated", avatar });
+    if (id === null) return;
+    this.#openBy.set(socketId, { avatarId, board: id });
+    this.#show(socketId, id, false);
   }
 
-  #undo(id: string, avatarId: string): void {
-    const board = this.#open(id);
-    if (board.marks.length === 0) {
-      [board.marks, board.wiped] = [board.wiped, []];
-      this.#keep(id);
-      return this.#tell({ type: "board_shown", board: id, marks: board.marks });
+  #close(socketId: string): void {
+    const left = this.#openBy.get(socketId)?.board;
+    this.#openBy.delete(socketId);
+    if (left !== undefined && this.#boards.has(left) && ![...this.#openBy.values()].some(({ board }) => board === left)) this.#tidy(left);
+  }
+
+  #tidy(id: string): void {
+    const board = this.#board(id);
+    const used = new Set<unknown>();
+    for (const [elementId, { element, letters }] of board.drawn) {
+      if (!element.isDeleted) used.add(element.fileId);
+      else if (board.drawn.delete(elementId)) board.letters -= letters;
     }
-    const last = board.marks.findLastIndex(({ by }) => by === avatarId);
-    if (last < 0) return;
-    const [undone] = board.marks.splice(last, 1);
+    for (const file of board.files.keys()) {
+      if (used.has(file)) continue;
+      board.files.delete(file);
+      this.#folder?.dropFile(id, file);
+    }
     this.#keep(id);
-    this.#tell({ type: "mark_undone", board: id, id: undone!.id });
   }
 
-  #refuse(socketId: string, board: string, message: string): void {
-    const { send } = this.#around;
-    send(socketId, { type: "error", message });
-    send(socketId, { type: "board_shown", board, marks: this.#open(board).marks });
+  #show(socketId: string, id: string, isRefusal: boolean): void {
+    const { drawn, files } = this.#board(id);
+    this.#around.send(socketId, { type: "board_opened", board: id, elements: [...drawn.values()].map(({ element }) => element), files: [...files.values()], isRefusal });
   }
 
-  #tell(news: BoardNews, except?: string): void {
+  #refuse(socketId: string, id: string, message: string): void {
+    this.#around.send(socketId, { type: "error", message });
+    this.#show(socketId, id, true);
+  }
+
+  #tellOpen(news: BoardNews & { readonly board: string }, except?: string): void {
+    for (const [socketId, { avatarId, board }] of this.#openBy) if (socketId !== except && board === news.board && this.#isSeenBy(avatarId, board)) this.#around.send(socketId, news);
+  }
+
+  #tellWatchers(news: BoardNews & { readonly board: string }, except?: string): void {
     this.showAllowed();
     for (const [socketId, { shown }] of this.#watchers) if (socketId !== except && shown.has(news.board)) this.#around.send(socketId, news);
   }
@@ -245,44 +311,25 @@ export class Boards {
     return item !== null && this.#around.canSee(avatarId, item);
   }
 
-  #isFull({ marks }: Board, more: number): boolean {
-    return marks.length >= MOST_MARKS || numbersOn(marks) + more > MOST_NUMBERS;
-  }
-
-  #open(id: string): Board {
+  #board(id: string): Board {
     const known = this.#boards.get(id);
     if (known) return known;
-    const file = this.#folder && this.#fileOf(this.#folder, id);
-    const marks = file && fs.existsSync(file) ? z.array(BoardMarkSchema).parse(JSON.parse(fs.readFileSync(file, "utf8"))) : [];
-    const board: Board = { marks, wiped: [], saving: null };
+    const kept = this.#folder?.read(id) ?? { elements: [], picture: null, isPictured: true };
+    const drawn = new Map(kept.elements.map(({ by, element }) => [element.id, drawnBy(by, element)]));
+    const files = new Map((this.#folder?.readFiles(id) ?? []).map((file) => [file.id, file]));
+    const board: Board = { drawn, files, picture: kept.picture, isPictured: kept.isPictured, picturing: null, letters: [...drawn.values()].reduce((sum, { letters }) => sum + letters, 0), saving: null };
     this.#boards.set(id, board);
     return board;
   }
 
   #keep(id: string): void {
-    this.#boards.get(id)!.saving ??= setTimeout(() => this.#save(id), SAVE_AFTER_MS);
+    this.#board(id).saving ??= setTimeout(() => this.#save(id), SAVE_AFTER_MS);
   }
 
   #save(id: string): void {
-    const board = this.#boards.get(id)!;
+    const board = this.#board(id);
     if (board.saving) clearTimeout(board.saving);
     board.saving = null;
-    if (!this.#folder) return;
-    fs.mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
-    const file = this.#fileOf(this.#folder, id);
-    fs.writeFileSync(`${file}.next`, JSON.stringify(board.marks), { mode: 0o600 });
-    fs.renameSync(`${file}.next`, file);
-  }
-
-  #fileOf(folder: string, id: string): string {
-    return path.join(folder, `${encodeURIComponent(id)}.json`);
-  }
-
-  #clearLost(folder: string): void {
-    for (const name of fs.readdirSync(folder)) {
-      const file = path.join(folder, name);
-      const id = decodeURIComponent(name.slice(0, name.indexOf(".json")));
-      if (!this.#around.boardAt(id) && Date.now() - fs.statSync(file).mtimeMs > LOST_FOR_MS) fs.rmSync(file);
-    }
+    this.#folder?.keep(id, { elements: [...board.drawn.values()].map(({ by, element }) => ({ by, element })), picture: board.picture, isPictured: board.isPictured });
   }
 }

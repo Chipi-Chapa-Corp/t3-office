@@ -173,7 +173,7 @@ import { hintToServe, serviceAt } from "../lib/world/services.ts";
 import { PageBoards, hintToOpen } from "../lib/pages/pageBoards.ts";
 import type { PageStore } from "../lib/pages/pageStore.ts";
 import type { BoardStore } from "../lib/whiteboard/boardStore.ts";
-import { Whiteboards, hintToDraw } from "../lib/whiteboard/whiteboards.ts";
+import { Whiteboards, hintToDraw, stepAlongBoard } from "../lib/whiteboard/whiteboards.ts";
 import { type Carrier, hintToSit, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import type { Spot } from "../lib/world/townPlan.ts";
 import { TOP as BALLOON_TOP } from "../lib/world/balloonFlight.ts";
@@ -669,6 +669,7 @@ const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
 const BOARD_STRIDE = 36;
+const COVERED_STEP_MS = 100;
 const BELL_CARRIES = 18;
 const BELOW_STREET = -0.42;
 const NO_DRIFT = { x: 0, z: 0 } as const;
@@ -3578,7 +3579,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.environmentIntensity = 0.6;
     const worldStage = new WorldStage(scene, camera, renderer, atmosphere);
     worldStageRef.current = worldStage;
-    const whiteboards = new Whiteboards(propsRef.current.boardStore, camera, renderer.domElement);
+    const whiteboards = new Whiteboards(propsRef.current.boardStore);
     whiteboardsRef.current = whiteboards;
     scene.add(things.stage.root, things.effects.root, whiteboards.root);
     things.listen();
@@ -4895,6 +4896,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const animate = (now: number) => {
       frameId = requestAnimationFrame(animate);
+      const { isCoveringWorld } = props.boardStore;
+      if (isCoveringWorld && now - prevTime < COVERED_STEP_MS) return;
       const rawFrameMs = now - prevTime;
       const dt = Math.min(rawFrameMs / 1000, 0.05);
       prevTime = now;
@@ -4906,7 +4909,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       pendingAvatarSyncRef.current = null;
       if (rawFrameMs > LONGEST_GAP * 1000) for (const { root, targetX, targetZ } of playerRigsRef.current.values()) root.position.set(targetX, root.position.y, targetZ);
 
-      if (isSettled && !document.hidden) {
+      if (isSettled && !document.hidden && !isCoveringWorld) {
         qualityGovernor.observe(rawFrameMs);
         applyQualityTier(qualityGovernor.tier);
       }
@@ -5227,17 +5230,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             tellMove();
           }
           const pushed = things.tugging.pullIn(resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, [...things.stage.colliders.around(pos.x, pos.y), ...movingColliders], elevation), selfId, dt);
-          if (Math.hypot(pushed.x - pos.x, pushed.y - pos.y) > 0.5) {
+          if (!openBoard && Math.hypot(pushed.x - pos.x, pushed.y - pos.y) > 0.5) {
             const { x, y } = movePlayer(pos, pushed, [...collidersRef.current.all, ...things.stage.colliders.all, ...movingColliders], layout, elevation);
             Object.assign(pos, walkTo({ x, y }));
             tellMove();
           }
         }
         if (openBoard && !selfMoving && !isFlung) {
-          const { x, y } = whiteboards.placeFor(openBoard, selfId!);
-          const [away, stride] = [Math.hypot(x - pos.x, y - pos.y), BOARD_STRIDE * dt];
-          if (away > stride) {
-            Object.assign(pos, walkTo(movePlayer(pos, { x: pos.x + ((x - pos.x) / away) * stride, y: pos.y + ((y - pos.y) / away) * stride }, collidersRef.current.all, layout, 0)));
+          const others = pedestrians.map(({ x, z }) => ({ x: toLayoutX(x), y: toLayoutY(z) }));
+          const step = stepAlongBoard(pos, whiteboards.placeFor(openBoard, selfId!), others, BOARD_STRIDE * dt);
+          if (step) {
+            Object.assign(pos, walkTo(movePlayer(pos, step, collidersRef.current.all, layout, 0)));
             if (now - lastBroadcastRef.current >= 90) {
               lastBroadcastRef.current = now;
               tellMove();
@@ -6291,7 +6294,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       whiteboards.leave((avatarId) => playerRigsRef.current.has(avatarId));
-      whiteboards.live(cameraTargetRef.current, openBoard, nightFactor, dt);
+      whiteboards.live(cameraTargetRef.current, dt);
       pageBoards.live(cameraTargetRef.current, viewpoint.isHoldingMouse ? camera : null, dt);
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
@@ -7443,6 +7446,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const isExposing = handsWorld !== null && things.darkroom.look(handsWorld.selfId, camera);
       if (isExposing) things.poseForPhoto(camera.position);
       crowd.update(dt);
+      if (isCoveringWorld) return;
       renderGraph.update(camera);
       const drawsFrame =
         sceneReadyReported ||

@@ -5,15 +5,13 @@ import type { ThingHint } from "../things/thingHands.ts";
 import { type ArmPose, poseArm } from "../people/armPose.ts";
 import { smooth } from "../people/form.ts";
 import { settleHips } from "../people/hips.ts";
-import type { BoardStore } from "./boardStore.ts";
-import { InkSheet } from "./inkSheet.ts";
+import type { BoardStore, HungPicture, Pen } from "./boardStore.ts";
 import { Marker } from "./markers.ts";
 
 const METRES = 0.001;
 const FACE = { y: 1.274, z: 0.0495 } as const;
 const SEEN_WITHIN = 30;
 const LOOKS_EVERY = 0.4;
-const SHARPNESS = { near: 1.5, far: 0.5 } as const;
 const STANDS_BEFORE = 0.52;
 const RIGHT_OF_THE_BODY = 0.27;
 const STEPS_AFTER = 0.2;
@@ -31,23 +29,30 @@ const REACHES_DOWN = 0.3;
 const DEEPEST_SQUAT = 0.42;
 const LEANS_IN = 0.5;
 const EASE = 9;
+const FOLLOWS = 18;
 const NEAR_ENOUGH = { across: 1.15, before: 1.7 } as const;
+const ELBOW_ROOM = 22;
+const TOO_CLOSE = 18;
 const HINT_HEIGHT = 2.02;
 const FRAME = { height: 1.56, width: 1.75, below: 0.07 } as const;
-const NIGHT_DIMS = 0.38;
+const EMPTY_BOARD = { x: 0, y: 0, width: BOARD.width } as const;
+
+interface Place {
+  readonly x: number;
+  readonly y: number;
+}
 
 interface Mounted {
   readonly item: PlacedFurniture;
   readonly ground: number;
   readonly frame: THREE.Matrix4;
   readonly intoFrame: THREE.Matrix4;
-  readonly outwards: THREE.Vector3;
   page: Page | null;
 }
 
 interface Page {
-  readonly ink: InkSheet;
-  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  readonly shown: HungPicture;
+  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial & { map: THREE.CanvasTexture<HTMLCanvasElement> }>;
 }
 
 interface Drawer {
@@ -63,11 +68,8 @@ export interface BoardView {
   readonly look: THREE.Vector3;
 }
 
-const [local, hand, towards, shoulder] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const [local, towards, shoulder] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const [hold, wrist, fist] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-const ray = new THREE.Raycaster();
-const plane = new THREE.Plane();
-const pointer = new THREE.Vector2();
 
 export class Whiteboards {
   readonly root = new THREE.Group();
@@ -77,18 +79,8 @@ export class Whiteboards {
   #sinceLook = LOOKS_EVERY;
   #stand = { board: "", across: 0 };
 
-  constructor(store: BoardStore, camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement) {
+  constructor(store: BoardStore) {
     this.#store = store;
-    store.aim = (id, clientX, clientY) => {
-      const board = this.#mounted.get(id);
-      if (!board) return null;
-      const { left, top, width, height } = canvas.getBoundingClientRect();
-      ray.setFromCamera(pointer.set(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2), camera);
-      const { frame, intoFrame, outwards } = board;
-      if (!ray.ray.intersectPlane(plane.setFromNormalAndCoplanarPoint(outwards, local.set(0, FACE.y, FACE.z).applyMatrix4(frame)), hand)) return null;
-      const { x, y } = hand.applyMatrix4(intoFrame);
-      return { x: Math.round(x / METRES + BOARD.width / 2), y: Math.round(BOARD.height / 2 - (y - FACE.y) / METRES) };
-    };
   }
 
   hang(furniture: readonly PlacedFurniture[], groundAt: (item: PlacedFurniture) => number): void {
@@ -98,7 +90,7 @@ export class Whiteboards {
       if (this.#mounted.has(item.id)) continue;
       const ground = groundAt(item);
       const frame = new THREE.Matrix4().makeRotationY(item.rotation).setPosition(item.x * WORLD_SCALE, ground, item.y * WORLD_SCALE);
-      this.#mounted.set(item.id, { item, ground, frame, intoFrame: frame.clone().invert(), outwards: new THREE.Vector3(Math.sin(item.rotation), 0, Math.cos(item.rotation)), page: null });
+      this.#mounted.set(item.id, { item, ground, frame, intoFrame: frame.clone().invert(), page: null });
     }
     this.#sinceLook = LOOKS_EVERY;
   }
@@ -120,9 +112,9 @@ export class Whiteboards {
     return null;
   }
 
-  placeFor(id: string, author: string): { readonly x: number; readonly y: number } {
+  placeFor(id: string, author: string): Place {
     const { frame } = this.#mounted.get(id)!;
-    const pen = this.#store.board(id)?.penOf(author) ?? this.#store.ownPen;
+    const pen = this.#penOf(id, author);
     const widest = (BOARD.width / 2) * METRES - KEEPS_FROM_THE_SIDE;
     const across = pen ? THREE.MathUtils.clamp((pen.x - BOARD.width / 2) * METRES - RIGHT_OF_THE_BODY, -widest - RIGHT_OF_THE_BODY, widest) : 0;
     if (this.#stand.board !== id || Math.abs(across - this.#stand.across) > STEPS_AFTER) this.#stand = { board: id, across };
@@ -138,7 +130,7 @@ export class Whiteboards {
     return { position: new THREE.Vector3(0, height, FACE.z + distance).applyMatrix4(frame), look: new THREE.Vector3(0, height, FACE.z).applyMatrix4(frame) };
   }
 
-  live({ x, z }: { readonly x: number; readonly z: number }, open: string | null, night: number, dt: number): void {
+  live({ x, z }: { readonly x: number; readonly z: number }, dt: number): void {
     this.#sinceLook += dt;
     if (this.#sinceLook > LOOKS_EVERY) {
       this.#sinceLook = 0;
@@ -146,20 +138,10 @@ export class Whiteboards {
       this.#store.watch(seen.toSorted());
     }
     for (const [id, mounted] of this.#mounted) {
-      const board = this.#store.board(id);
-      board?.advance(dt);
-      if (!board || (board.entries.length === 0 && !mounted.page)) {
-        this.#clean(mounted);
-        continue;
-      }
-      const scale = id === open ? SHARPNESS.near : SHARPNESS.far;
-      if (mounted.page?.ink.scale !== scale) {
-        this.#clean(mounted);
-        mounted.page = this.#openPage(mounted, scale);
-      }
-      const { ink, mesh } = mounted.page!;
-      if (ink.follow(board)) mesh.material.map!.needsUpdate = true;
-      mesh.material.color.setScalar(1 - night * NIGHT_DIMS);
+      const picture = this.#store.pictureOn(id);
+      if (mounted.page?.shown === picture) continue;
+      if (picture) mounted.page = this.#showOn(mounted, picture);
+      else this.#clean(mounted);
     }
   }
 
@@ -171,18 +153,14 @@ export class Whiteboards {
       return;
     }
     const drawer = known ?? this.#pickUp(author);
-    const pen = isOwnView ? this.#store.ownPen : (this.#store.board(id)?.penOf(author) ?? null);
+    const pen = this.#penOf(id, author);
     drawer.restedFor = pen?.isDown ? 0 : drawer.restedFor + dt;
-    drawer.marker.root.visible = !isOwnView || pen !== null;
-    drawer.marker.take(pen?.ink ?? "black");
+    drawer.marker.root.visible = !isOwnView;
+    if (isOwnView) return;
     towards.copy(PEN_LEANS).transformDirection(mounted.frame);
     if (pen) local.set((pen.x - BOARD.width / 2) * METRES, FACE.y + (BOARD.height / 2 - pen.y) * METRES, FACE.z + (pen.isDown ? 0 : LIFTED)).applyMatrix4(mounted.frame);
-    if (isOwnView) {
-      if (pen) drawer.marker.place(local, towards);
-      return;
-    }
     const isWriting = pen !== null && drawer.restedFor < RESTS_AFTER;
-    if (pen) drawer.tip.lerp(local, drawer.reach === 0 || pen.isDown ? 1 : 1 - Math.exp(-EASE * dt));
+    if (pen) drawer.tip.lerp(local, drawer.reach === 0 ? 1 : 1 - Math.exp(-(pen.isDown ? FOLLOWS : EASE) * dt));
     drawer.reach = THREE.MathUtils.clamp(drawer.reach + (isWriting ? dt : -dt) * 3.5, 0, 1);
     const [right] = body.arms;
     right.shoulder.getWorldPosition(shoulder);
@@ -212,7 +190,6 @@ export class Whiteboards {
   }
 
   dispose(): void {
-    this.#store.aim = null;
     for (const id of [...this.#mounted.keys()]) this.#takeDown(id);
     for (const [author, drawer] of this.#drawers) this.#letGo(author, drawer);
   }
@@ -230,19 +207,34 @@ export class Whiteboards {
     this.#drawers.delete(author);
   }
 
-  #openPage({ frame }: Mounted, scale: number): Page {
-    const ink = new InkSheet(scale);
-    const map = new THREE.CanvasTexture(ink.canvas);
+  #penOf(id: string, author: string): Pen | null {
+    const hand = this.#store.handOf(id, author);
+    if (!hand) return null;
+    const { x, y, width } = this.#store.pictureOn(id) ?? EMPTY_BOARD;
+    const scale = BOARD.width / width;
+    return { x: THREE.MathUtils.clamp((hand.x - x) * scale, 0, BOARD.width), y: THREE.MathUtils.clamp((hand.y - y) * scale, 0, BOARD.height), isDown: hand.isDown };
+  }
+
+  #showOn(mounted: Mounted, shown: HungPicture): Page {
+    const mesh = mounted.page?.mesh ?? this.#hangSheet(mounted);
+    const { image } = mesh.material.map;
+    image.getContext("2d")!.drawImage(shown.bitmap, 0, 0);
+    mesh.material.map.needsUpdate = true;
+    return { shown, mesh };
+  }
+
+  #hangSheet({ frame }: Mounted): Page["mesh"] {
+    const map = new THREE.CanvasTexture(Object.assign(document.createElement("canvas"), BOARD));
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(BOARD.width * METRES, BOARD.height * METRES),
-      new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      Object.assign(new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { map }),
     );
     mesh.applyMatrix4(new THREE.Matrix4().makeTranslation(0, FACE.y, FACE.z).premultiply(frame));
     mesh.updateMatrixWorld();
     this.root.add(mesh);
-    return { ink, mesh };
+    return mesh;
   }
 
   #clean(mounted: Mounted): void {
@@ -250,7 +242,7 @@ export class Whiteboards {
     const { mesh } = mounted.page;
     this.root.remove(mesh);
     mesh.geometry.dispose();
-    mesh.material.map!.dispose();
+    mesh.material.map.dispose();
     mesh.material.dispose();
     mounted.page = null;
   }
@@ -259,6 +251,18 @@ export class Whiteboards {
     this.#clean(this.#mounted.get(id)!);
     this.#mounted.delete(id);
   }
+}
+
+const between = (a: Place, b: Place): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function stepAlongBoard(from: Place, place: Place, others: readonly Place[], stride: number): Place | null {
+  const crowding = others.find((other) => between(other, from) < TOO_CLOSE);
+  const [goal, start] = crowding ? [from, crowding] : [place, from];
+  const away = between(goal, start);
+  if (away <= (crowding ? 0 : stride)) return null;
+  const next = { x: from.x + ((goal.x - start.x) / away) * stride, y: from.y + ((goal.y - start.y) / away) * stride };
+  const isBlocked = !crowding && others.some((other) => between(other, next) < ELBOW_ROOM && between(other, next) < between(other, from));
+  return isBlocked ? null : next;
 }
 
 export function hintToDraw({ x, y }: PlacedFurniture): ThingHint {
