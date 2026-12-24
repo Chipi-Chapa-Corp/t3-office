@@ -22,7 +22,7 @@ export const waterBalloon: ThingSpec = {
   rests: { put: rest, fallen: [rest] },
   body: { type: "fragile", radius: RADIUS },
   carry: { type: "held", at: [-0.24, 1.14, 0.34], turn: [0, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.2, -0.22, 0.46], turn: [0.2, 0, 0] } },
-  use: { type: "throw", start: "Splash!", speed: 10, loft: 0.9, aims: "people" },
+  use: { type: "throw", start: "Splash!", speed: 10, loft: 0.9, aims: "people", windUp: null },
   sound: (sounds, moment, loudness) => (moment === "vanish" ? sounds.playSplash(loudness) : sounds.playSlosh(loudness)),
 };
 

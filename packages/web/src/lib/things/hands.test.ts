@@ -79,7 +79,7 @@ describe("using what is in the hands", () => {
   it("throws a ball out of the hands, ahead, and lets anybody in its way kick it on", () => {
     const { store, stage, hands, world, sent, press, pass } = standWith(["ball"]);
     press("E");
-    press("E", 0);
+    press("E", 300);
     const thrown = sent.at(-1)!;
     if (thrown.type !== "put_thing") throw new Error("the ball was not let go");
     const origin = areas.originOf(thrown.frame)!;
@@ -276,7 +276,7 @@ describe("between the hands and the ground", () => {
 
 describe("a flight", () => {
   const throwAt = (vx: number, vy: number, vz: number, colliders: HandsWorld["colliders"], groundAt = (_x: number, _z: number) => 0) =>
-    roll({ at: new THREE.Vector3(0, 1.2, 0), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(vx, vy, vz), spin: new THREE.Vector3() }, body, { colliders, groundAt });
+    roll({ at: new THREE.Vector3(0, 1.2, 0), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(vx, vy, vz), spin: new THREE.Vector3() }, body, { colliders, hoops: [], groundAt });
 
   it("bounces off a wall instead of going through, but clears a low one", () => {
     const high = throwAt(8, 3, 0, [wallAt(4, 0, 3)]);
@@ -308,7 +308,7 @@ describe("a frisbee", () => {
 
   it("stays in the air for longer than a ball, then lies flat on the ground", () => {
     const path = throwAhead(12, []);
-    const thrown = roll(launch(12), { ...body, bounce: 0 }, { colliders: [], groundAt: () => 0 });
+    const thrown = roll(launch(12), { ...body, bounce: 0 }, { colliders: [], hoops: [], groundAt: () => 0 });
     const airborne = (spots: readonly ThingSpot[], floor: number) => spots.findIndex(({ at }) => at[1] <= floor + 0.001);
     expect(airborne(path, 0)).toBeGreaterThan(airborne(thrown, body.radius) * 1.8);
     const last = path.at(-1)!;
@@ -325,9 +325,9 @@ describe("a frisbee", () => {
 
 describe("a crash", () => {
   const bicycle = KINDS.bicycle!;
-  const flat = { colliders: [], groundAt: () => 0 };
+  const flat = { colliders: [], hoops: [], groundAt: () => 0 };
   const heightOf = ({ turn }: ThingSpot) => new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(...turn)).y;
-  const fall = ({ thing }: Pick<Crash, "thing">, yaw: number, world: Pick<HandsWorld, "colliders" | "groundAt"> = flat) =>
+  const fall = ({ thing }: Pick<Crash, "thing">, yaw: number, world: Pick<HandsWorld, "colliders" | "hoops" | "groundAt"> = flat) =>
     letFly(bicycle, { at: new THREE.Vector3(), turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), ...thing }, world);
   const hits = [-1.1, -0.3, 0.2, 1].flatMap((aside) =>
     [4, 7, 10].map((speed) => partAfterHit({ vx: 0, vz: speed * 0.95, up: 2 + speed * 0.45, yaw: 0, aside })),
@@ -358,7 +358,7 @@ describe("a crash", () => {
   it("stays on this side of a wall, on the ground, and out of what stands there", () => {
     for (const hit of hits) {
       const wall = wallAt(-3, 0, 3);
-      const path = fall(hit, 0.6, { colliders: [wall], groundAt: () => -0.2 });
+      const path = fall(hit, 0.6, { colliders: [wall], hoops: [], groundAt: () => -0.2 });
       for (const { at } of path) expect(at[0]).toBeGreaterThan(-3);
       const end = path.at(-1)!;
       expect(end.at[1]).toBeGreaterThan(-0.21);
@@ -370,7 +370,7 @@ describe("a crash", () => {
     const { person, thing } = flyOverTheBar(0, 6);
     expect(person.vz).toBeGreaterThan(2);
     expect(person.up).toBeGreaterThan(3);
-    const end = fall({ thing }, 0, { colliders: [createCollider(0, 1.1 / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3)], groundAt: () => 0 }).at(-1)!;
+    const end = fall({ thing }, 0, { colliders: [createCollider(0, 1.1 / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3)], hoops: [], groundAt: () => 0 }).at(-1)!;
     expect(end.at[2]).toBeLessThan(0.6);
     expect(Math.abs(heightOf(end))).toBeLessThan(0.5);
   });

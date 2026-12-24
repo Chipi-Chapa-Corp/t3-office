@@ -1,7 +1,7 @@
 import { carveGuitars } from "../guitar/luthier.ts";
 import type { Carver } from "../world/carver.ts";
 import { apple, carveApple } from "./kinds/apple.ts";
-import { ball, carveBall } from "./kinds/ball.ts";
+import { ball, basketball, carveBall } from "./kinds/ball.ts";
 import { bicycle, carveBicycle } from "./kinds/bicycle.ts";
 import { book, carveBook } from "./kinds/book.ts";
 import { boombox, carveBoombox } from "./kinds/boombox.ts";
@@ -26,11 +26,13 @@ import { carveTrafficCone, trafficCone } from "./kinds/trafficCone.ts";
 import { carveUmbrella, umbrella } from "./kinds/umbrella.ts";
 import { carveWaterBalloon, waterBalloon } from "./kinds/waterBalloon.ts";
 import { carveWateringCan, wateringCan } from "./kinds/wateringCan.ts";
+import { carveNet } from "./nets.ts";
 import type { ThingSpec } from "./thing.ts";
 
 export const KINDS: Readonly<Record<string, ThingSpec>> = {
   apple,
   ball,
+  basketball,
   bicycle,
   book,
   boombox,
@@ -74,6 +76,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveFlower(),
   ...carveFrisbee(),
   ...carveGuitars(),
+  ...carveNet(),
   ...carvePaperPlane(),
   ...carvePartyBalloon(),
   ...carvePopcorn(),

@@ -4,7 +4,7 @@ import { GRAVITY, type Launch, spotOf } from "./flight.ts";
 import type { Aim, GoalKind } from "./goals.ts";
 
 const STEP = FLIGHT_STEP_MS / 1000;
-const RISES = { least: 0.3, perMetre: 0.12 } as const;
+const RISES = { least: 0.3, perMetre: 0.12 };
 const FLIPS_PER_SECOND: Readonly<Record<GoalKind, number>> = { bin: 1.4, pool: 4 };
 const DROP = { steps: 4, depth: 0.5 } as const;
 
@@ -12,8 +12,8 @@ const across = new THREE.Vector3();
 const flip = new THREE.Quaternion();
 const FLAT = new THREE.Quaternion();
 
-export function arcTo(from: THREE.Vector3, to: THREE.Vector3): { readonly velocity: THREE.Vector3; readonly seconds: number } {
-  const apex = Math.max(from.y, to.y) + RISES.least + Math.hypot(to.x - from.x, to.z - from.z) * RISES.perMetre;
+export function arcTo(from: THREE.Vector3, to: THREE.Vector3, { least, perMetre } = RISES): { readonly velocity: THREE.Vector3; readonly seconds: number } {
+  const apex = Math.max(from.y, to.y) + least + Math.hypot(to.x - from.x, to.z - from.z) * perMetre;
   const rise = Math.sqrt(2 * GRAVITY * (apex - from.y));
   const seconds = rise / GRAVITY + Math.sqrt((2 * (apex - to.y)) / GRAVITY);
   return { velocity: new THREE.Vector3((to.x - from.x) / seconds, rise, (to.z - from.z) / seconds), seconds };

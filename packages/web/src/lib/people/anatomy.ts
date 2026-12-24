@@ -89,6 +89,7 @@ export const WRIST_DROP = 0.46;
 export const KNEE_DROP = 0.385;
 const ANKLE_DROP = 0.735;
 const FINGERTIP_DROP = 0.576;
+const KNUCKLE_DROP = 0.064;
 
 export interface Body {
   readonly look: Look;
@@ -118,6 +119,7 @@ export function shapeBody(look: Look): Body {
     const name = side < 0 ? "left" : "right";
     joints[`${name}Arm`] = [side * shoulder[0], shoulder[1], shoulder[2]];
     joints[`${name}Elbow`] = [side * (shoulder[0] + elbow[0]), shoulder[1] + elbow[1], shoulder[2] + elbow[2]];
+    joints[`${name}Fingers`] = [side * (shoulder[0] + elbow[0] + (WRIST_DROP - ELBOW_DROP) * 0.022), shoulder[1] - WRIST_DROP - KNUCKLE_DROP, shoulder[2] + elbow[2] + (WRIST_DROP - ELBOW_DROP) * 0.166 - 0.0245];
     joints[`${name}Leg`] = [side * 0.0952, HIP_HEIGHT, 0];
     joints[`${name}Knee`] = [side * 0.0952, HIP_HEIGHT - KNEE_DROP, 0.0068];
     joints[`${name}Ankle`] = [side * 0.0952, HIP_HEIGHT - ANKLE_DROP, -0.0067];
@@ -185,6 +187,12 @@ export function armBind(side: Side, body: Body): (point: Vec) => Bind {
   return ([, height]) => [arm, elbow, smooth(ELBOW_DROP - 0.05, ELBOW_DROP + 0.05, top - height)];
 }
 
+export function fingerBind(side: Side, body: Body): (point: Vec) => Bind {
+  const [elbow, fingers]: readonly [Bone, Bone] = side < 0 ? ["leftElbow", "leftFingers"] : ["rightElbow", "rightFingers"];
+  const knuckles = body.joint(fingers)[1];
+  return ([, height]) => [elbow, fingers, smooth(0, 0.042, knuckles - height)];
+}
+
 export function legBind(side: Side): (point: Vec) => Bind {
   const [leg, knee]: readonly [Bone, Bone] = side < 0 ? ["leftLeg", "leftKnee"] : ["rightLeg", "rightKnee"];
   return ([, height]) => [leg, knee, smooth(KNEE_DROP - 0.06, KNEE_DROP + 0.06, HIP_HEIGHT - height)];
@@ -215,13 +223,13 @@ export function handOf(body: Body, side: Side): Ring[] {
 export function fingersOf(body: Body, side: Side): { readonly path: readonly Vec[]; readonly radii: readonly number[] }[] {
   const wrist = body.arm(side, WRIST_DROP, 0, 0);
   const at = (across: number, drop: number, ahead: number): Vec => [wrist[0] - side * across, wrist[1] - drop, wrist[2] - 0.0245 + ahead];
-  const reach = FINGERTIP_DROP - WRIST_DROP - 0.064;
+  const reach = FINGERTIP_DROP - WRIST_DROP - KNUCKLE_DROP;
   const fingers = ([[0.92, 0.01], [1, 0.013], [0.95, 0.016], [0.78, 0.018]] as const).map(([length, curl], i) => {
     const ahead = 0.0245 - i * 0.0148;
     const spread = (1.5 - i) * 0.002;
     const l = length * reach;
     return {
-      path: [at(0, 0.064, ahead), at(curl * 0.15, 0.064 + l * 0.45, ahead + spread * 0.5), at(curl * 0.6, 0.064 + l * 0.8, ahead + spread), at(curl * 1.1, 0.064 + l, ahead + spread)],
+      path: [at(0, KNUCKLE_DROP, ahead), at(curl * 0.15, KNUCKLE_DROP + l * 0.45, ahead + spread * 0.5), at(curl * 0.6, KNUCKLE_DROP + l * 0.8, ahead + spread), at(curl * 1.1, KNUCKLE_DROP + l, ahead + spread)],
       radii: [0.0082, 0.008, 0.0072, 0.0042],
     };
   });

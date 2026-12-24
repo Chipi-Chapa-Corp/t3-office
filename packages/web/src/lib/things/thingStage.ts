@@ -10,6 +10,7 @@ import { moveSpot, type ThingAreas } from "./areas.ts";
 import { KINDS, paintOf, specOf } from "./catalog.ts";
 import { type Goal, goalAt } from "./goals.ts";
 import { homeSpot } from "./homes.ts";
+import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
 import { Surface } from "./surface.ts";
@@ -79,6 +80,8 @@ export interface IncomingThing {
 export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
+  readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
+  readonly swish: (thing: Pick<FoundThing, "spot">) => void;
   readonly hits: (at: ThingSpot["at"], from: ThingSpot["at"]) => boolean;
   readonly score: (thing: Pick<FoundThing, "id" | "spec" | "spot">, goal: Goal, distance: number) => void;
 }
@@ -126,6 +129,7 @@ export class ThingStage {
   readonly #events: StageEvents;
   #homes: readonly ThingHome[] = [];
   #areas: ThingAreas | null = null;
+  #nets = new Nets([]);
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   #moved: KitBatch | null = null;
@@ -192,10 +196,11 @@ export class ThingStage {
     });
   }
 
-  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[]): void {
+  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Nets): void {
     this.#homes = homes;
     this.#areas = areas;
     this.#goals = goals;
+    this.#nets = nets;
     this.#drawn = null;
   }
 
@@ -366,7 +371,10 @@ export class ThingStage {
       const strength = knockAt(path, thing.heard);
       if (strength > SOFTEST_KNOCK && strength > knockAt(path, thing.heard + 1)) this.#events.bump(thing, "knock", Math.min(1, strength / HARDEST_KNOCK));
       const [now, next] = [path[thing.heard], path[thing.heard + 1]];
-      if (spec.body.type !== "rigid" || !spec.body.sparks || !now || !next) continue;
+      if (!now || !next) continue;
+      if (thing.heard === 0) this.#events.launch(thing, Math.min(1, (Math.hypot(...[0, 1, 2].map((axis) => next.at[axis]! - now.at[axis]!)) * STEPS_PER_SECOND) / HARDEST_KNOCK));
+      if (spec.body.type === "round" && this.#nets.catch(now.at, next.at)) this.#events.swish(thing);
+      if (spec.body.type !== "rigid" || !spec.body.sparks) continue;
       const slide = Math.hypot(next.at[0] - now.at[0], next.at[2] - now.at[2]) * STEPS_PER_SECOND;
       const rise = Math.abs(next.at[1] - now.at[1]) * STEPS_PER_SECOND;
       if (slide > SLOWEST_SCRAPE && rise < LEVEL) this.#events.bump(thing, "scrape", Math.min(1, slide / FASTEST_SCRAPE));
