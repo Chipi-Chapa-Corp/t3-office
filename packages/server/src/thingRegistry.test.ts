@@ -144,12 +144,13 @@ describe("things people move", () => {
     expect(things.list().map(({ id }) => id)).toEqual(["bicycle:entrance-2"]);
   });
 
-  it("go home from the street after a while but stay in the office", () => {
+  it("go home from the street and the lawn after a while but stay in the office", () => {
     const room = roomArea(layout.rooms[0]!.id);
-    for (const [area, isLeft] of [["street", true], ["skatepark", true], ["hall", false], ["patio", false], [room, false]] as const) {
+    const onTheLawn = [-2, 0, 1] as [number, number, number];
+    for (const [area, isLeft, at] of [["street", true], ["skatepark", true], ["hall", false], ["patio", false], [room, false], ["hall", true, onTheLawn], [room, true, onTheLawn]] as const) {
       const { things, after } = open(["ann"]);
       things.take(BICYCLE, "ann", false);
-      things.put(put(area), "ann");
+      things.put(put(area, at), "ann");
       expect(after(ABANDONED_AFTER_MS - 1)).toEqual([]);
       expect(after(1)).toEqual(isLeft ? [BICYCLE] : []);
     }

@@ -7,7 +7,6 @@ import {
   type LeftPlace,
   locateInArea,
   type OfficeLayout,
-  roomArea,
   type ThingPlace,
   type ThingState,
   ThingStateSchema,
@@ -24,13 +23,11 @@ export interface Surroundings {
   isPresent(avatarId: string): boolean;
 }
 
-function isSwallowed({ frame, spot }: LeftPlace, layout: OfficeLayout): boolean {
+function isIndoors({ frame, spot }: LeftPlace, layout: OfficeLayout): boolean {
   const area = findOfficeArea(layout, frame.area);
-  if (!area) return true;
+  if (!area) return false;
   const { x, y } = locateInArea(frame, spot, area);
-  return layout.rooms.some(
-    ({ id, rect }) => roomArea(id) !== frame.area && x > rect.x && x < rect.x + rect.w && y > rect.y && y < rect.y + rect.h,
-  );
+  return x > area.x && x < area.x + area.w && y > area.y && y < area.y + area.h;
 }
 
 type Situation = Pick<ThingState, "place" | "step">;
@@ -44,7 +41,7 @@ function whenLeaves(place: ThingPlace, adriftSince: number): number {
 function isAdrift(place: ThingPlace, { layout, isPresent }: Surroundings): boolean {
   if (place.type === "gone") return true;
   if (place.type !== "left") return !isPresent(place.by);
-  return !isOfficeArea(place.frame.area) || isSwallowed(place, layout);
+  return !isOfficeArea(place.frame.area) || !isIndoors(place, layout);
 }
 
 function readThings(filePath: string): ThingState[] {

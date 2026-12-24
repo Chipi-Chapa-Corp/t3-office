@@ -2,6 +2,7 @@ import { BIKE_RACK } from "./bikeRack.ts";
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { blend, type Vec } from "./sculptor.ts";
+import { SWING_ROPE } from "./seatPoses.ts";
 import { carveWheel } from "./vehicles/trim.ts";
 
 const { cream, navy, ink, amber, orange, oak, walnut, sky, teal, red, lemon, stone, slate, glass, glassFoot, brick, leaf, lime, pink, lilac, sand, white, warm } = PAINT;
@@ -167,8 +168,8 @@ function swingSet(): Carver {
 
 function swing(): Carver {
   const a = new Carver(57);
-  for (const s of SIDES) a.tube([[s * 0.22, 0, 2.4], [s * 0.22, 0, 0.6]], 0.015, ink, 3);
-  a.box([0.56, 0.24, 0.05], [0, 0, 0.58], 0xffffff, 0.01, { paint: true });
+  for (const s of SIDES) a.tube([[s * SWING_ROPE, 0, 2.4], [s * SWING_ROPE, 0, 0.6]], 0.015, ink, 3);
+  a.box([0.62, 0.24, 0.05], [0, 0, 0.58], 0xffffff, 0.01, { paint: true });
   return a;
 }
 

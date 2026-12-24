@@ -11,6 +11,7 @@ const HAND_OUT = 0.25;
 const GRASP_SECONDS = 0.18;
 const RAISE_SPEED = 9;
 const GLIDE_SPEED = 22;
+const WORN: ThingMotion = { ...AT_REST, used: 1 };
 const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "ride" | "play">, number>> = { throw: 0.3, eat: 0.75, feed: 0.6, pour: 0.4, read: 0.65, wear: 0.3 };
 
 export interface BearerStep {
@@ -112,7 +113,7 @@ export class ThingBearers {
     const bearer = this.#bearers.get(avatarId);
     if (bearer?.id === id) return bearer;
     const hat = this.#hats.get(avatarId);
-    return hat?.id === id && hat.isSeen ? { matrix: hat.matrix, motion: AT_REST } : null;
+    return hat?.id === id && hat.isSeen ? { matrix: hat.matrix, motion: WORN } : null;
   }
 
   forget(isPresent: (avatarId: string) => boolean): void {
