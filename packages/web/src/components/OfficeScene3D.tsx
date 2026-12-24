@@ -6999,7 +6999,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             });
           }
           for (const { mesh, pace, yaw } of robotVisitsRef.current?.walkers ?? []) {
-            if (pace > 0) doorActors.push({ x: mesh.position.x, z: mesh.position.z, vx: Math.sin(yaw), vz: Math.cos(yaw) });
+            if (pace > 0) doorActors.push({ x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, vx: Math.sin(yaw), vz: Math.cos(yaw) });
           }
           for (const [avatarId, rig] of playerRigsRef.current.entries()) {
             const isSelfActor = avatarId === selfId && pos !== null;
