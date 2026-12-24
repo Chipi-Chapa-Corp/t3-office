@@ -23,7 +23,7 @@ LOG="$WORK_DIR/deploy.log"
 cleanup() {
   (cd "$APP" && podman compose down -v) >/dev/null 2>&1 || true
   podman volume rm -f "$VOLUME" >/dev/null 2>&1 || true
-  podman images --format '{{.Repository}}:{{.Tag}}' | grep -E '^localhost/t3-office(-deps)?:' | xargs -r podman rmi -f >/dev/null 2>&1 || true
+  podman images --format '{{.Repository}}:{{.Tag}}' | grep -E '^localhost/t3-office(-deps|-speech)?:' | xargs -r podman rmi -f >/dev/null 2>&1 || true
   rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT

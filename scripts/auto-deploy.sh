@@ -57,6 +57,7 @@ build_runtime() {
   git archive "refs/builds/$1" | tar -x -C "$context"
   build() { nice podman build --layers=true --label "$BUILD_LABEL" --layer-label "$BUILD_LABEL" -f "$context/Containerfile" "$@" "$context" 9>&-; }
   build --target deps -t "$IMAGE-deps:latest"
+  build --target speech-builder -t "$IMAGE-speech:latest"
   build -t "$IMAGE:$key"
   rm -rf "$context"
 }
