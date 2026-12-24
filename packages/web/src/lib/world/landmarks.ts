@@ -16,18 +16,18 @@ const GILT = 0xc09a4e;
 const FOOTING = 0xb9ae9c;
 const IRON = 0x2a2e36;
 
-function spire(m: Masonry, half: number, y: number, z: number, h: number, color: number): void {
+export function spire(m: Masonry, half: number, y: number, z: number, h: number, color: number): void {
   for (let side = 0; side < 4; side += 1) {
     m.within(0, 0, z, (side * Math.PI) / 2, () => m.quad([-half, y, half], [half, y, half], [0, y + h, 0], [0, y + h, 0], "slate", color, [1, 1, 0, 0.6]));
   }
   m.tube(0, y + h - 0.1, z, 1.1, 0.05, 0.01, 5, GILT);
 }
 
-function fourSided(m: Masonry, z: number, draw: () => void): void {
+export function fourSided(m: Masonry, z: number, draw: () => void): void {
   for (let side = 0; side < 4; side += 1) m.within(0, 0, z, (side * Math.PI) / 2, draw);
 }
 
-function clocks(m: Masonry, z: number, y: number, half: number, size: number): void {
+export function clocks(m: Masonry, z: number, y: number, half: number, size: number): void {
   fourSided(m, z, () => m.upright(-size, size, y - size, y + size, half + 0.05, { kind: "clock", color: 0xffffff }));
 }
 
@@ -113,7 +113,7 @@ function raiseChurch(site: Site, b: Building): void {
   shade.box(0, 0, front - half, half * 2, high + 2.6, half * 2, 0);
 }
 
-function drum(m: Masonry, z: number, r: number, y0: number, y1: number, finish: Finish): void {
+export function drum(m: Masonry, z: number, r: number, y0: number, y1: number, finish: Finish): void {
   const half = r * Math.tan(Math.PI / 12);
   const h = y1 - y0;
   for (let i = 0; i < 12; i += 1) {

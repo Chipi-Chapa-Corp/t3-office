@@ -1,4 +1,4 @@
-import { CIVIC_DEPTH, HOUSE_DEPTH } from "./houseRow.ts";
+import { HOUSE_DEPTH } from "./houseRow.ts";
 import { FRONT, LANE_Y } from "./levels.ts";
 import { LOOKOUT, telescopeOn } from "./lookout.ts";
 import type { Building, Quad } from "./plan.ts";
@@ -7,6 +7,7 @@ import type { TownPlan } from "./townPlan.ts";
 
 export const CHURCHYARD = 19;
 const GATE_WIDTH = 2.4;
+const TOWN_HALL_DEPTH = 7.8;
 
 export function layChurchyard(town: TownPlan, church: Building): void {
   const { wo, wi, upperNorth, northGate } = town.lines;
@@ -21,7 +22,7 @@ export function layChurchyard(town: TownPlan, church: Building): void {
   town.fence([lawn.x0, lawn.z0], [lawn.x0, south]);
   town.fence([lawn.x0, south], [lawn.x1, south]);
   town.fence([lawn.x1 + GATE_WIDTH, south], [east, south]);
-  town.fence([east, upperNorth - CIVIC_DEPTH], [east, northGate]);
+  town.fence([east, upperNorth - TOWN_HALL_DEPTH], [east, northGate]);
   town.fence([church.x + church.d, northGate], [east, northGate]);
   town.fence([wo - FRONT, upperNorth - HOUSE_DEPTH], [wo - FRONT, northGate]);
   town.put("oak_b", lawn.x1 - 2.2, (lawn.z0 + south) / 2, 0.7, 0.9);

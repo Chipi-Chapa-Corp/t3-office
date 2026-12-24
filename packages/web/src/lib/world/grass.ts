@@ -135,7 +135,8 @@ float width = keep * 0.026 * (1.0 - t * 0.55) * (0.8 + 0.5 * seed) / min(1.0, sh
 float facing = blade.z + turn;
 vec2 side = vec2(cos(facing + 1.57), sin(facing + 1.57));
 vec2 lean = vec2(cos(facing), sin(facing)) * (0.22 + 0.5 * seed);
-vec3 wind = swayAt(spot, seed) * 0.62;
+float gust = gustAt(spot);
+vec3 wind = swayIn(gust, spot, seed) * (0.62 + 0.55 * mask.g);
 vec2 parted = share > 1.0 ? partAround(vec3(spot.x, uGround, spot.y), 0.85).xy : vec2(0.0);
 float pressed = min(1.0, length(parted));
 vec2 push = parted * 1.3;
@@ -147,8 +148,9 @@ vec3 low = lawnTone(spot) * 0.62;
 vec3 high = lawnTone(spot + 1.3) * 1.42 + vec3(0.05, 0.05, 0.0);
 high = mix(high, vec3(0.50, 0.66, 0.20), root.z * 0.35);
 high = mix(high, vec3(0.80, 0.62, 0.26), step(0.93, hash21(vec2(seed, root.z) * 91.0)) * 0.7);
-float gleam = gustAt(spot);
-vBlade = mix(low, high, t * (0.75 + 0.25 * clump)) * (0.94 + gleam * 0.18 * t);
+float gleam = gust * t;
+vBlade = mix(low, high, t * (0.75 + 0.25 * clump)) * (0.88 + gleam * 0.5);
+vBlade = mix(vBlade, vec3(0.8, 0.88, 0.5), gleam * (0.24 + 0.36 * mask.g));
 `;
 
 const NORMAL = `

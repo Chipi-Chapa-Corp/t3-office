@@ -4,7 +4,8 @@ import { placeHome } from "../things/homes.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
-import { CinemaScreen } from "./cinemaScreen.ts";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
+import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
@@ -12,7 +13,7 @@ import { type Building, type Placement, type Stance, toLocalSpot, toWorldSpot } 
 import { PANE } from "./shopDoorProps.ts";
 import { type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
-import { ShopRooms } from "./shopRooms.ts";
+import { type RoomLamp, ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
 
 const DETAIL_REACH = 15;
@@ -83,7 +84,7 @@ export class Shops extends ShopRooms {
   #shelved: KitBatch | null = null;
   #leaves: KitBatch | null = null;
   #panes: THREE.InstancedMesh | null = null;
-  #screens: readonly CinemaScreen[] = [];
+  #cinemas: readonly Cinema[] = [];
 
   constructor(
     buildings: readonly Building[],
@@ -97,6 +98,17 @@ export class Shops extends ShopRooms {
     this.#isDetailed = this.list.map(() => true);
   }
 
+  override lampsNear(x: number, z: number): RoomLamp[] {
+    const lamps = super.lampsNear(x, z);
+    const cinema = this.#cinemas.find(({ shop }) => shop === this.roomAt(x, z));
+    return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
+  }
+
+  runCinemas(clock: number, listener: Spot, sounds: OfficeSoundEngine): void {
+    const room = this.roomAt(listener.x, listener.z);
+    for (const cinema of this.#cinemas) cinema.run(clock, listener, cinema.shop === room, sounds);
+  }
+
   attach(kit: Kit, things: ThingStage): Fixture[] {
     const goods = new KitBatch(kit, this.fittings.flat().map(({ placement }) => placement), "shop");
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
@@ -107,15 +119,15 @@ export class Shops extends ShopRooms {
     panes.userData.sharedMaterial = true;
     panes.frustumCulled = false;
     this.#doors.forEach((door, i) => turnPane(panes, i, swungLeaf(door)));
-    const screens = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new CinemaScreen(shop));
-    this.#screens = screens;
+    const cinemas = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new Cinema(shop));
+    this.#cinemas = cinemas;
     [this.#goods, this.#shelved, this.#leaves, this.#panes] = [goods, shelved, leaves, panes];
     this.#isDetailed.fill(true);
     return [
       goods,
       shelved,
       leaves,
-      ...screens,
+      ...cinemas,
       {
         root: panes,
         dispose() {
@@ -129,7 +141,6 @@ export class Shops extends ShopRooms {
   showDetailsNear({ x, z }: Spot): void {
     if (!this.#goods || !this.#shelved) return;
     this.#shelved.root.visible = this.#stocked.some((shop) => Math.hypot(shop.x - x, shop.z - z) < WARES_REACH);
-    for (const screen of this.#screens) screen.playFor({ x, z });
     let first = 0;
     for (const [i, shop] of this.list.entries()) {
       const isNear = Math.hypot(shop.x - x, shop.z - z) < DETAIL_REACH;

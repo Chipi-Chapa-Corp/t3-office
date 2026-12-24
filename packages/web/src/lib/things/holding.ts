@@ -32,12 +32,12 @@ export function frameOf(joint: THREE.Object3D, scale: number): THREE.Matrix4 {
   return frame.copy(joint.matrixWorld).scale(scaling.setScalar(1 / scale));
 }
 
-export function reachTo(arm: Arm, spot: THREE.Vector3, share: number, side: -1 | 1): void {
+export function reachTo(arm: Arm, spot: THREE.Vector3, share: number, side: -1 | 1, elbowsOut = ELBOWS_OUT): void {
   swing.shoulder.copy(arm.shoulder.quaternion);
   swing.elbow.copy(arm.elbow.quaternion);
   arm.shoulder.parent!.updateWorldMatrix(true, false);
   arm.shoulder.parent!.worldToLocal(grip.copy(spot)).sub(arm.shoulder.position);
-  reachWithArm(arm, grip, side * ELBOWS_OUT);
+  reachWithArm(arm, grip, side * elbowsOut);
   arm.shoulder.quaternion.copy(swing.shoulder.slerp(arm.shoulder.quaternion, share));
   arm.elbow.quaternion.copy(swing.elbow.slerp(arm.elbow.quaternion, share));
 }

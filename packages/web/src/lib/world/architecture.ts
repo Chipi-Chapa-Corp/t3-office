@@ -1,16 +1,19 @@
+import { ACCENTS } from "./accents.ts";
+import { raiseBackdrop } from "./backdrop.ts";
 import type { Building, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Lot, surveyLots } from "./houses/house.ts";
 import { raiseHouse } from "./houses.ts";
 import { LANDMARKS } from "./landmarks.ts";
-import { BLANK, type Finish, type Masonry, type Plan, type Point } from "./masonry.ts";
+import { BLANK, type Finish, type Masonry, type Point } from "./masonry.ts";
 import type { PackedMasonry, PackedOutline } from "./quadStore.ts";
 import { cornice, flatRoof, mansard } from "./roofs.ts";
 import { raiseShopfront, signBand, SIGN_ROW } from "./shopfront.ts";
-import { DOOR_ZONE, heightOf, joineryOf, Site, STOREY, TRIM } from "./site.ts";
+import { DOOR_ZONE, heightOf, joineryOf, Site, TRIM } from "./site.ts";
 
 const BLOCK = 32;
 const SKYLINE_BLOCK = 96;
+const MONUMENTS = { ...LANDMARKS, ...ACCENTS };
 
 function raiseCivic(site: Site, b: Building): void {
   const m = site.stone;
@@ -75,38 +78,6 @@ function raiseCinema(site: Site, b: Building): void {
   flatRoof(site, b, h, seeded(b.seed), TRIM);
 }
 
-function raiseTower({ stone: m, stance }: Site, b: Building, groundY: number): void {
-  const rnd = seeded(b.seed);
-  const { w, d, floors, color } = b;
-  const isGlass = b.wall === "curtain";
-  let y = 0;
-  let [tw, td] = [w, d];
-  const tiers = floors > 9 ? 3 : 2;
-  for (let tier = 0; tier < tiers; tier += 1) {
-    const share = tier === 0 ? 0.56 : tier === 1 ? 0.3 : 0.18;
-    const h = Math.max(2, Math.round(floors * share)) * STOREY;
-    const plan: Plan = isGlass ? [1.35, STOREY, 0, rnd()] : [1.9, STOREY, 0, rnd()];
-    const inset = (d - td) / 2;
-    stance.stand(b.x - Math.sin(b.rotY) * inset, groundY, b.z - Math.cos(b.rotY) * inset, b.rotY);
-    const finish: Finish = { kind: b.wall, color, plan };
-    m.walls(-tw / 2, tw / 2, -td, 0, y, y + h, finish, finish, finish);
-    y += h;
-    m.box(0, y - 0.1, -td / 2, tw + 0.24, 0.42, td + 0.24, isGlass ? 0xb9bcc0 : TRIM, "plain", "gravel");
-    tw -= 1.7;
-    td -= 1.7;
-  }
-  m.box(0, y + 0.3, -td / 2 - 0.4, tw * 0.5, 1.5, td * 0.4, 0xa9a59d);
-  m.tube(tw * 0.2, y + 0.3, -td * 0.5, 5.2, 0.09, 0.02, 5, 0x8a8d93);
-}
-
-function raiseFar(m: Masonry, b: Building): void {
-  const h = b.floors * STOREY;
-  const plan: Plan = [b.wall === "curtain" ? 1.6 : 2.1, STOREY, 0, (b.seed * 0.00013) % 1];
-  const finish: Finish = { kind: b.wall, color: b.color, plan };
-  m.walls(-b.w / 2, b.w / 2, -b.d, 0, 0, h, finish, finish, finish);
-  m.box(0, h - 0.1, -b.d / 2, b.w + 0.2, 0.5, b.d + 0.2, TRIM, "plain", "gravel");
-}
-
 function raiseMural(m: Masonry, b: Building): void {
   m.walls(-b.w / 2, b.w / 2, -b.d, 0, 0, 2.3, { kind: "mural", color: b.color }, { kind: "plain", color: b.color }, { kind: "brick", color: b.color, plan: BLANK });
   m.box(0, 2.3, -b.d / 2, b.w + 0.1, 0.1, b.d + 0.12, TRIM);
@@ -124,19 +95,18 @@ export interface RaisedBlock {
 function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, groundY: number): void {
   site.open(b, groundY);
   if (b.kind === "shop") return raiseHouse(site, b, lots.get(b)!);
-  if (b.kind === "tower") return raiseTower(site, b, groundY);
-  if (b.kind === "far") return raiseFar(site.stone, b);
+  if (b.kind === "backdrop") return raiseBackdrop(site.stone, b);
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);
   else if (b.kind === "mural") raiseMural(site.stone, b);
-  else return LANDMARKS[b.kind](site, b);
+  else return MONUMENTS[b.kind](site, b);
   site.shade.box(0, 0, -b.d / 2, b.w, heightOf(b), b.d, 0);
 }
 
 function splitIntoBlocks(buildings: readonly Building[]): Iterable<{ readonly x: number; readonly z: number; readonly members: readonly Building[] }> {
   const blocks = new Map<string, { readonly x: number; readonly z: number; readonly members: Building[] }>();
   for (const b of buildings) {
-    const size = b.kind === "tower" || b.kind === "far" ? SKYLINE_BLOCK : BLOCK;
+    const size = b.kind === "backdrop" ? SKYLINE_BLOCK : BLOCK;
     const [x, z] = [(Math.floor(b.x / size) + 0.5) * size, (Math.floor(b.z / size) + 0.5) * size];
     const key = `${size}:${x}:${z}`;
     const block = blocks.get(key);

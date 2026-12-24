@@ -15,6 +15,7 @@ const crate = (i: number) => -1 + i * 0.4;
 const ON_COUNTER = 1.09;
 const ON_TRAY = 1.21;
 const ON_TABLE = 0.77;
+const ON_SHOP_COUNTER = 0.993;
 const BUS_STOP_FLOOR = 0.05;
 const ON_SECOND_ROW = 0.805;
 const COINS = { heaps: 8, each: 2 } as const;
@@ -74,6 +75,7 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     { kind: "apple", at: [0.34, BLANKET, 0.62] },
     { kind: "frisbee", at: [-1.35, 0, 0.75] },
   ],
+  snack_counter: [0, 1, 2, 3].map((i): Good => ({ kind: "popcorn", at: [-0.68 + i * 0.17, ON_SHOP_COUNTER, 0.14 + (i % 2) * 0.05], rotY: i * 0.4 })),
   ...GUITARS_ON,
 };
 

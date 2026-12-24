@@ -1,7 +1,7 @@
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
-import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, type Placement, type Quad, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
@@ -16,6 +16,7 @@ const FENCE_PANEL = 3;
 const BOLLARD_STEP = 0.88;
 const GAP_WIDTH = 3.2;
 const PARTY_GAP = 0.06;
+const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
 const STREET_TREES = ["oak_a", "maple", "cherry", "birch"] as const;
 
@@ -56,6 +57,10 @@ export function around(outer: Quad, hole: Quad): Quad[] {
     { x0: outer.x0, x1: hole.x0, z0: hole.z0, z1: hole.z1 },
     { x0: hole.x1, x1: outer.x1, z0: hole.z0, z1: hole.z1 },
   ];
+}
+
+function plotOf({ x, z, rotY, w, d }: Building): Quad {
+  return boundsOf({ x, z, rotY }, [-w / 2, w / 2], [-d, 0]);
 }
 
 function touchesFront({ x, z, rotY, w }: Building, px: number, pz: number): boolean {
@@ -249,16 +254,19 @@ export class TownPlan implements Relief {
     this.put(asset, (near[0] + far[0]) / 2, (near[1] + far[1]) / 2, Math.atan2(near[1] - far[1], far[0] - near[0]), [span / ROPE_SPAN, 1, 1], { isShadowless: true });
   }
 
-  skyline(from: Spot, to: Spot, plot: "tower" | "far"): void {
+  skyline(from: Spot, to: Spot, lift: number): void {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
     const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
     let along = 0;
     for (;;) {
-      const design = designPlot(plot, this.rnd);
+      const design = designPlot("backdrop", this.rnd);
       if (along + design.w > length) return;
       const middle = along + design.w / 2;
-      this.buildings.push({ ...design, x: from[0] + dx * middle, z: from[1] + dz * middle, rotY: Math.atan2(-dz, dx) });
-      along += design.w + 1.5 + this.rnd() * 5;
+      const footing = { x: from[0] + dx * middle, z: from[1] + dz * middle, rotY: Math.atan2(-dz, dx) };
+      const plot = plotOf({ ...design, ...footing });
+      const isTaken = this.buildings.some((b) => overlaps(plotOf(b), plot));
+      if (!isTaken) this.buildings.push({ ...design, ...footing, floors: design.floors + lift });
+      along += isTaken ? STEP_ASIDE : design.w + (this.rnd() < 0.7 ? PARTY_GAP : 2 + this.rnd() * 4);
     }
   }
 }

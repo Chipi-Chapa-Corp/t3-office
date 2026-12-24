@@ -1,6 +1,6 @@
 import { type FurnitureKind, type OfficeLayout, type PlacedFurniture, type Rect, WORLD_SCALE } from "@t3-office/protocol";
 import { FLOOR_ORDER } from "../render/drawOrder.ts";
-import { type Disc, type Glow, inQuad, type Placement, type Quad, type SurfaceKind } from "./plan.ts";
+import { type Disc, type Glow, inQuad, overlaps, type Placement, type Quad, type SurfaceKind } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type PackedSurface, SurfaceBuilder } from "./surfaceBuilder.ts";
 import { THEME } from "./theme.ts";
@@ -72,10 +72,6 @@ const LOW_VIGNETTES: readonly (readonly Prop[])[] = [[prop("bench_seat", 0.8, 0.
 
 export function toQuad(r: Rect): Quad {
   return { x0: r.x * WORLD_SCALE, x1: (r.x + r.w) * WORLD_SCALE, z0: r.y * WORLD_SCALE, z1: (r.y + r.h) * WORLD_SCALE };
-}
-
-function overlaps(a: Quad, b: Quad): boolean {
-  return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
 }
 
 const RUN_STEP = 0.5;
