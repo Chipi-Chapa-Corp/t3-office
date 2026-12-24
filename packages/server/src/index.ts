@@ -3190,14 +3190,13 @@ export async function startOfficeServer(
           return discordUid ? vakhterBot.isUserInVoiceChannel(discordUid) : false;
         })();
       if (canRestorePresence) {
-        let restoredAny = false;
-        for (const hostId of hosts.getOwnedHostIds(targetAvatarId, avatar.name)) {
-          if (absentHostIds.delete(hostId)) {
-            restoredAny = true;
-          }
+        const ownedHostIds = hosts.getOwnedHostIds(targetAvatarId, avatar.name);
+        for (const hostId of ownedHostIds) {
+          absentHostIds.delete(hostId);
         }
-        if (restoredAny) {
+        if (ownedHostIds.length > 0 && !isReturning) {
           hosts.notifyPresenceChanged();
+          syncAll();
         }
       }
       sendTo(ws, {
