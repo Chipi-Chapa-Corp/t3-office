@@ -1,6 +1,7 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
+import { usesOf } from "../../things/uses.ts";
 import { clip, type Point } from "../../physics/heightGrid.ts";
 import type { KitModels } from "./kitModels.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
@@ -48,9 +49,18 @@ function measureTrunk(triangles: readonly number[]): SolidShape {
   return { x, z, halfW: 0, halfD: 0, round: Math.max(...points.map((p) => Math.hypot(p[0] - x, p[2] - z))), bottom: 0, top: BODY_SLAB.to };
 }
 
-function solidShapes(name: string, geometry: THREE.BufferGeometry): SolidShape[] {
+function partsAtRest(name: string, kit: KitModels): number[] {
+  return usesOf(name).flatMap(({ moves }) => (moves?.parts ?? []).flatMap(({ asset, at, pose }) => {
+    const { shift = [0, 0, 0], turn = [0, 0, 0] } = pose({ state: 0, seconds: moves!.lasts, clock: 0, hour: 0 });
+    const resting = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(new THREE.Vector3(...at).add(new THREE.Vector3(...shift)));
+    const triangles = solidTriangles(asset, kit.get(asset)!);
+    return Array.from({ length: triangles.length / 3 }, (_, i) => new THREE.Vector3().fromArray(triangles, i * 3).applyMatrix4(resting).toArray()).flat();
+  }));
+}
+
+function solidShapes(name: string, geometry: THREE.BufferGeometry, kit: KitModels): SolidShape[] {
   const isRound = ROUND_VOLUMES.has(name);
-  const triangles = solidTriangles(name, geometry);
+  const triangles = [...solidTriangles(name, geometry), ...partsAtRest(name, kit)];
   if (TREES.has(name)) return [measureTrunk(triangles)];
   if (isRound || SQUARE_VOLUMES.has(name)) return [measureVolume(triangles, isRound)];
   return shapesFromTriangles(triangles, null).filter(({ bottom, top }) => bottom < BODY_SLAB.to && top > BODY_SLAB.from);
@@ -65,7 +75,7 @@ export function writeWorldSolids(kit: KitModels): string {
   const rows = [...kit]
     .filter(([name]) => !name.includes("#") && !SOFT_PROPS.has(name) && !OVERHEAD_PROPS.has(name) && !DOOR_LEAVES.has(name))
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, kit.get(name + FAR) ?? geometry).map(describeShape).join("")}  ],\n`);
+    .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, kit.get(name + FAR) ?? geometry, kit).map(describeShape).join("")}  ],\n`);
   return `import type { SolidShape } from "@t3-office/protocol";
 
 export const WORLD_SOLIDS = {
