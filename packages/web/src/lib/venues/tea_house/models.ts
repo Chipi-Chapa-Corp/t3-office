@@ -1,8 +1,9 @@
 import { Carver } from "../../world/carver.ts";
-import { along, BRASS, CREAM, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { along, CREAM, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import type { Answer } from "../../world/register.ts";
 import type { Recipes } from "../venue.ts";
 import { ALCOVE, BASIN, CABINET, COUNTER, MAT, STAND, TABLE } from "./sizes.ts";
+import { TABLEWARE } from "./tableware.ts";
 
 const [STRAW, STRAW_EDGE, INK, PAPER] = [0xb9b57c, 0x3f5140, 0x2a2624, 0xf3ead2] as const;
 const [GRANITE, PEBBLE, WATER, BAMBOO, BAMBOO_KNOT] = [0x8d9290, 0xb4b3a8, 0x6fa3a8, 0x8f9c52, 0x6c7a3c] as const;
@@ -15,6 +16,7 @@ function bamboo(a: Carver, from: readonly [number, number, number], length: numb
 }
 
 export const MODELS = {
+  ...TABLEWARE,
   tatami: () => {
     const a = new Carver(701, 0.1);
     a.box([MAT.width, MAT.length, MAT.thickness], [0, 0, MAT.thickness / 2], STRAW);
@@ -34,32 +36,6 @@ export const MODELS = {
     a.ball(0.02, [0, 0, 0.092], CREAM, 1, { stretch: [1, 1, 0.4] });
     return a;
   },
-  teapot: () => {
-    const a = new Carver(704, 0.1);
-    a.good("teapot", () => {
-      a.lathe([[0.05, 0], [0.095, 0.05], [0.09, 0.1], [0.04, 0.135], [0.012, 0.15], [0.016, 0.17]], [0, 0, 0], 0x54707a, 12, { smooth: 60 });
-      a.tube([[0.08, 0, 0.055], [0.135, 0, 0.09], [0.155, 0, 0.13]], 0.012, 0x54707a, 6);
-      a.ring(0.075, 0.009, [0, 0, 0.14], WALNUT, 10, 5, [UP, 0, 0], Math.PI);
-    });
-    return a;
-  },
-  tea_cup: () => {
-    const a = new Carver(705, 0.05);
-    a.good("cup", () => {
-      a.lathe([[0.022, 0], [0.036, 0.02], [0.04, 0.07]], [0, 0, 0], WHITE, 10, { smooth: 60, isOpen: true, paint: true });
-      a.cylinder(0.034, 0.004, [0, 0, 0.052], 0x8fa04c, 0, 10);
-    });
-    return a;
-  },
-  tea_tin: () => {
-    const a = new Carver(706, 0.1);
-    a.good("tin", () => {
-      a.cylinder(0.062, 0.17, [0, 0, 0], WHITE, 0.006, 12, PAINTED);
-      a.cylinder(0.064, 0.05, [0, 0, 0.125], BRASS, 0.006, 12);
-      a.box([0.07, 0.004, 0.07], [0, -0.0605, 0.065], PAPER);
-    });
-    return a;
-  },
   tea_cabinet: () => {
     const a = new Carver(707, 0.4);
     const { width, depth, rows } = CABINET;
@@ -75,17 +51,6 @@ export const MODELS = {
     a.box([width, depth, top - 0.06], [0, 0, (top - 0.06) / 2], WALNUT);
     a.box([width + 0.1, depth + 0.1, 0.06], [0, 0, top - 0.03], OAK, 0.015);
     along(Math.round(width / 0.06), width - 0.04, (x) => a.box([0.03, 0.03, top - 0.12], [x, -depth / 2 - 0.012, (top - 0.06) / 2], 0x86603f));
-    return a;
-  },
-  iron_kettle: () => {
-    const a = new Carver(709, 0.2);
-    a.cylinder(0.15, 0.09, [0, 0, 0], 0x5a4a40, 0.02, 14);
-    a.cylinder(0.1, 0.012, [0, 0, 0.09], 0xe8622c, 0, 12, LIT);
-    a.good("kettle", () => {
-      a.lathe([[0.09, 0.1], [0.14, 0.16], [0.13, 0.24], [0.06, 0.28], [0.016, 0.295], [0.022, 0.32]], [0, 0, 0], IRON, 14, { smooth: 60 });
-      a.tube([[0.12, 0, 0.2], [0.18, 0, 0.23], [0.2, 0, 0.28]], 0.016, IRON, 6);
-      a.ring(0.11, 0.009, [0, 0, 0.27], IRON, 12, 5, [UP, 0, 0], Math.PI);
-    });
     return a;
   },
   alcove: () => {
