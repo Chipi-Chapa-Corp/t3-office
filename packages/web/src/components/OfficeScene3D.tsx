@@ -3560,6 +3560,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const switchToFullLook = async () => {
       const isWaiting = (drawable: THREE.Object3D) => !fullGate.isOpenFor(drawable);
+      await atmosphere.rehearse([...worldSwatches, ...renderGraph.firstToCompile()], "full");
       for (;;) {
         const drawable = [...worldSwatches, ...renderGraph.firstToCompile()].find(isWaiting);
         if (!drawable || unmounted) break;
@@ -7505,7 +7506,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         reachLaunchStage("shaders");
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
-          return renderer.look === "simple" ? switchToFullLook().then(finishBehindTheScenes) : finishBehindTheScenes();
+          if (renderer.look === "full") return finishBehindTheScenes();
+          return switchToFullLook()
+            .then(() => atmosphere.rehearse(renderGraph.allToCompile(), "full"))
+            .then(finishBehindTheScenes);
         }).then(() => {
           isSettled = true;
           keepFullLook();

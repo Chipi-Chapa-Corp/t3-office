@@ -4,6 +4,7 @@ import { countLights, FrameBlock, type FrameSurroundings, type SceneLights } fro
 import { GeometryStore } from "./geometryStore.ts";
 import { GlState, type WebGL } from "./glState.ts";
 import { readerOf } from "./materialReaders.ts";
+import { openContext } from "./openContext.ts";
 import { SceneProgram } from "./program.ts";
 import { reflectanceTable } from "./reflectance.ts";
 import { describeShader, hasBatchColors, isLitMaterial, type RawShader } from "./shaderSource.ts";
@@ -270,22 +271,11 @@ export class SceneRenderer {
   constructor(options: { readonly powerPreference: WebGLPowerPreference }) {
     this.domElement = document.createElement("canvas");
     this.domElement.style.display = "block";
-    const gl = this.domElement.getContext("webgl2", {
-      alpha: true,
-      antialias: false,
-      depth: true,
-      stencil: false,
-      premultipliedAlpha: true,
-      preserveDrawingBuffer: false,
-      powerPreference: options.powerPreference,
-    });
-    if (!gl) throw new Error("WebGL 2 is not available");
+    const gl = openContext(this.domElement, options.powerPreference);
     this.domElement.addEventListener("webglcontextlost", () => (this.#isLost = true));
     this.#gl = gl;
     this.#loss = gl.getExtension("WEBGL_lose_context")!;
     this.#multiDraw = gl.getExtension("WEBGL_multi_draw") as MultiDraw | null;
-    gl.getExtension("OES_texture_float_linear");
-    gl.getExtension("KHR_parallel_shader_compile");
     this.#state = new GlState(gl);
     this.#textures = new TextureStore(this.#state);
     this.#targets = new TargetStore(this.#state, this.#textures);
@@ -383,14 +373,32 @@ export class SceneRenderer {
   }
 
   compile(root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Object3D = root): void {
+    this.#visitLooks(root, camera, scene, (object, material) => this.#skinOf(object, material));
+  }
+
+  missingShaders(root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Object3D): readonly RawShader[] {
+    const missing = new Map<string, RawShader>();
+    this.#visitLooks(root, camera, scene, (object, material) => {
+      const { key, assemble } = this.#describe(object, material, this.#bodyOf(material).body);
+      if (!this.#programs.has(key) && !missing.has(key)) missing.set(key, assemble());
+    });
+    return [...missing.values()];
+  }
+
+  #visitLooks(
+    root: THREE.Object3D,
+    camera: THREE.Camera,
+    scene: THREE.Object3D,
+    visit: (object: Drawable, material: THREE.Material) => void,
+  ): void {
     const lights = this.#sortLights(this.#findLights(scene));
     this.#enterScene(scene, lights);
     root.traverse((object) => {
       if (!isDrawable(object)) return;
       if (object.layers.test(camera.layers)) {
-        for (const material of [object.material].flat().filter(isDrawn)) this.#skinOf(object, material);
+        for (const material of [object.material].flat().filter(isDrawn)) visit(object, material);
       }
-      if (object.castShadow && this.look === "full") this.#compileShadow(object);
+      if (object.castShadow && this.look === "full") this.#visitShadow(object, visit);
     });
   }
 
@@ -616,12 +624,12 @@ export class SceneRenderer {
     });
   }
 
-  #compileShadow(caster: Drawable): void {
+  #visitShadow(caster: Drawable, visit: (object: Drawable, material: THREE.Material) => void): void {
     const returnTo = { surroundings: this.#surroundings, environment: this.#environment, variant: this.#variant };
     const target = this.#target;
     this.#target = SHADOW_VARIANT_TARGET;
     this.#enterScene(EMPTY_SCENE, NO_LIGHTS);
-    for (const material of [caster.material].flat()) this.#skinOf(caster, this.#depthMaterialFor(caster, material));
+    for (const material of [caster.material].flat()) visit(caster, this.#depthMaterialFor(caster, material));
     this.#target = target;
     this.#surroundings = returnTo.surroundings;
     this.#environment = returnTo.environment;
@@ -777,10 +785,21 @@ export class SceneRenderer {
 
   #createSkin(object: Drawable, material: THREE.Material): Skin {
     const { uniforms, body } = this.#bodyOf(material);
+    const description = this.#describe(object, material, body);
+    let program = this.#programs.get(description.key);
+    if (!program) {
+      program = new SceneProgram(this.#state, description.assemble(), isLitMaterial(material));
+      this.#programs.set(description.key, program);
+      this.#programList.push(program);
+    }
+    return { program, uniforms, binding: null };
+  }
+
+  #describe(object: Drawable, material: THREE.Material, body: RawShader): ReturnType<typeof describeShader> {
     const isLit = isLitMaterial(material);
     const isSimple = isLit && this.look === "simple";
     const { lights, fog } = this.#surroundings;
-    const description = describeShader(
+    return describeShader(
       {
         type: material.type,
         material,
@@ -797,13 +816,6 @@ export class SceneRenderer {
       },
       isSimple ? simplify(body, material) : body,
     );
-    let program = this.#programs.get(description.key);
-    if (!program) {
-      program = new SceneProgram(this.#state, description.assemble(), isLit);
-      this.#programs.set(description.key, program);
-      this.#programList.push(program);
-    }
-    return { program, uniforms, binding: null };
   }
 
   #bodyOf(material: THREE.Material): { readonly uniforms: Uniforms; readonly body: RawShader } {

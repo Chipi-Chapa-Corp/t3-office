@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { noteGraphicsCard } from "./launchTimings.ts";
+import { rehearse } from "./render/gl/rehearsal.ts";
 import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 import { FullScreenQuad, Pass, PassChain, RenderPass, ShaderPass } from "./render/gl/screenPasses.ts";
 import { createSkyEnvironment } from "./skyEnvironment.ts";
@@ -301,6 +302,7 @@ export interface ProductionAtmospherePipeline {
   resize(width: number, height: number): void;
   render(): void;
   compile(drawables: readonly THREE.Object3D[], look: SceneRenderer["look"]): Promise<void> | null;
+  rehearse(drawables: readonly THREE.Object3D[], look: SceneRenderer["look"]): Promise<void>;
   compilePostProcessing(paintMaterial: THREE.Material): void;
   dispose(): void;
 }
@@ -317,6 +319,12 @@ function detectSoftwareWebGL(renderer: SceneRenderer): boolean {
   } catch {
     return false;
   }
+}
+
+function groupOf(drawables: readonly THREE.Object3D[]): THREE.Object3D {
+  const group = new THREE.Object3D();
+  group.children = [...drawables];
+  return group;
 }
 
 export function createProductionAtmospherePipeline(
@@ -376,6 +384,15 @@ export function createProductionAtmospherePipeline(
   const highCol = new THREE.Color();
   const directRenderMode = isSoftwareGpu;
 
+  const inLook = <Result>(look: SceneRenderer["look"], act: () => Result): Result => {
+    const shown = renderer.look;
+    renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
+    renderer.look = look;
+    const result = act();
+    renderer.look = shown;
+    return result;
+  };
+
   return {
     composer,
     isSoftwareGpu,
@@ -428,14 +445,11 @@ export function createProductionAtmospherePipeline(
       compileScreenMaterials(renderer, null, [outputGradePass.material]);
     },
     compile(drawables, look) {
-      const group = new THREE.Object3D();
-      group.children = [...drawables];
-      renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
-      const shown = renderer.look;
-      renderer.look = look;
-      renderer.compile(group, camera, renderScene);
-      renderer.look = shown;
+      inLook(look, () => renderer.compile(groupOf(drawables), camera, renderScene));
       return whenProgramsReady(renderer);
+    },
+    rehearse(drawables, look) {
+      return rehearse(inLook(look, () => renderer.missingShaders(groupOf(drawables), camera, renderScene)), "high-performance");
     },
     dispose() {
       composer.dispose();
