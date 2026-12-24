@@ -7,6 +7,7 @@ import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
+import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
@@ -88,6 +89,7 @@ uniform float uNight;
 uniform float uGlow;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
+${HOUSE_LIGHTS_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
@@ -180,7 +182,7 @@ if (isGlass > 0.5) {
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
 #ifdef KIT_LAMPLIT
-kitGlow += kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight);
+kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight)) * houseLightAt(vSpot.xz);
 warmth = 0.9;
 #endif
 diffuseColor.rgb = kitTone;
@@ -194,7 +196,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   if (setting === "shop") material.defines = { ...material.defines, KIT_LAMPLIT: 1 };
   material.customProgramCacheKey = () => `world-kit-${setting}`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, windUniforms, footfallUniforms);
+    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, houseLights, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing.xyz;")

@@ -620,7 +620,6 @@ interface SceneView {
 const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
-const SHOP_LAMPLIGHT = 3;
 const BELL_CARRIES = 18;
 const RUSTLE_EVERY_MS = 150;
 const SHRUB_LEAVES = [0x5f8f3a, 0x8fae4c, 0x3f6a2c] as const;
@@ -5339,7 +5338,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const selfWX = pos ? toWorldX(pos.x) : camX;
           const selfWZ = pos ? toWorldZ(pos.y) : camZ;
         for (const lamp of ext?.shops.lampsNear(selfWX, selfWZ) ?? []) {
-          pushLightCandidate(lamp.x, lamp.y, lamp.z, 0xffd296, lamp.reach, 1.3, SHOP_LAMPLIGHT, camX, camZ);
+          pushLightCandidate(lamp.x, lamp.y, lamp.z, lamp.color, lamp.reach, 1.3, lamp.strength, camX, camZ);
         }
           const walkersOnRoad = [...pedestrians, { x: selfWX, z: selfWZ }].map(({ x, z }) => ({
             x,
@@ -5350,6 +5349,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }));
           const vehiclePoses = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
           const closestCarDist = ext ? ext.updateCars(epochSec, { x: selfWX, z: selfWZ }, { people: walkersOnRoad, vehicles: vehiclePoses, things: things.stage.colliders.all }) : Infinity;
+          ext?.shops.runCinemas(epochSec, { x: selfWX, z: selfWZ }, soundEngine);
           for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
           if (ext) {
             roadVehicles = [...ext.traffic, ...vehiclePoses];

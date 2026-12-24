@@ -4,7 +4,8 @@ import { placeHome } from "../things/homes.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
-import { CinemaScreen } from "./cinemaScreen.ts";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
+import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
@@ -21,11 +22,18 @@ const DOOR_REACH = { still: 1.1, moving: 3.4 } as const;
 const PASSAGE = DOOR.w / 2 + 0.15;
 const OPEN_ANGLE = 1.42;
 const STEEL_FRAME = 0x23272e;
-const LAMPLIGHT = { height: 2.2, reach: 9 } as const;
+const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
 
 export interface Spot {
   readonly x: number;
   readonly z: number;
+}
+
+export interface RoomLamp extends Spot {
+  readonly y: number;
+  readonly reach: number;
+  readonly color: number;
+  readonly strength: number;
 }
 
 interface Door extends SwingDoor {
@@ -87,7 +95,7 @@ export class Shops {
   #shelved: KitBatch | null = null;
   #leaves: KitBatch | null = null;
   #panes: THREE.InstancedMesh | null = null;
-  #screens: readonly CinemaScreen[] = [];
+  #cinemas: readonly Cinema[] = [];
 
   constructor(buildings: readonly Building[]) {
     this.list = buildings.filter(hasShop).map(planShop);
@@ -116,10 +124,18 @@ export class Shops {
     return shop && this.#covers[this.list.indexOf(shop)]!;
   }
 
-  lampsNear(x: number, z: number): { readonly x: number; readonly y: number; readonly z: number; readonly reach: number }[] {
+  lampsNear(x: number, z: number): RoomLamp[] {
     const shop = this.roomAt(x, z);
     if (!shop) return [];
-    return [0.3, 0.75].map((share) => ({ ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + LAMPLIGHT.height, reach: LAMPLIGHT.reach }));
+    const cinema = this.#cinemas.find((other) => other.isIn(shop));
+    const { height, reach, color, strength } = LAMPLIGHT;
+    const lamps = [0.3, 0.75].map((share) => ({ ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + height, reach, color, strength: strength * (cinema?.houseLight ?? 1) }));
+    return cinema ? [...lamps, cinema.screenLamp] : lamps;
+  }
+
+  runCinemas(clock: number, listener: Spot, sounds: OfficeSoundEngine): void {
+    const room = this.roomAt(listener.x, listener.z);
+    for (const cinema of this.#cinemas) cinema.run(clock, listener, room !== null && cinema.isIn(room), sounds);
   }
 
   attach(kit: Kit, things: ThingStage): Fixture[] {
@@ -132,15 +148,15 @@ export class Shops {
     panes.userData.sharedMaterial = true;
     panes.frustumCulled = false;
     this.#doors.forEach((door, i) => turnPane(panes, i, swungLeaf(door)));
-    const screens = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new CinemaScreen(shop));
-    this.#screens = screens;
+    const cinemas = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new Cinema(shop));
+    this.#cinemas = cinemas;
     [this.#goods, this.#shelved, this.#leaves, this.#panes] = [goods, shelved, leaves, panes];
     this.#isDetailed.fill(true);
     return [
       goods,
       shelved,
       leaves,
-      ...screens,
+      ...cinemas,
       {
         root: panes,
         dispose() {
@@ -154,7 +170,6 @@ export class Shops {
   showDetailsNear({ x, z }: Spot): void {
     if (!this.#goods || !this.#shelved) return;
     this.#shelved.root.visible = this.#stocked.some((shop) => Math.hypot(shop.x - x, shop.z - z) < WARES_REACH);
-    for (const screen of this.#screens) screen.playFor({ x, z });
     let first = 0;
     for (const [i, shop] of this.list.entries()) {
       const isNear = Math.hypot(shop.x - x, shop.z - z) < DETAIL_REACH;
