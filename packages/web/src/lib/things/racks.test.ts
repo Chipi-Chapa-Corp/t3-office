@@ -2,8 +2,9 @@ import { type PlacedFurniture, spareOf, WORLD_SCALE } from "@t3-office/protocol"
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { homeSpot } from "./homes.ts";
+import { Nets } from "./nets.ts";
 import { stockRacks } from "./racks.ts";
-import { HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
+import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
 const EYES = 1.62;
 const HALF_DEPTH = 0.3;
@@ -83,6 +84,16 @@ describe("a rack one can take from", () => {
     press("E");
     expect(store.get(board)).toBeNull();
     expect(stage.vacancies).toEqual([]);
+  });
+
+  it("names a thing on the side where nothing else hangs, whatever lies far behind it", () => {
+    const { lookAt, hands, world, stage } = standAtRack();
+    stage.settle([{ id: "book:far", x: RACK_AT.x - 0.9, y: 0, z: RACK_AT.z - 4, rotY: 0 }], areas, [], new Nets([]));
+    const sides = homes.map(({ id }) => {
+      lookAt(middleOf(id));
+      return hands.hint(world, Infinity)!.side;
+    });
+    expect(sides).toEqual([-1, 1, 1]);
   });
 
   it("has another one for everybody who comes to an empty place", () => {

@@ -104,7 +104,7 @@ function labelFor(thing: FoundThing, sight: THREE.Ray | null, among: readonly Fo
   if (!sight) return { title, at: [x, around.max.y + LABEL_GAP, z] };
   const side = new THREE.Vector3(-sight.direction.z, 0, sight.direction.x).normalize();
   const along = (spotX: number, spotZ: number) => (spotX - x) * side.x + (spotZ - z) * side.z;
-  const neighbours = among.flatMap(({ id, spot: { at } }) => (id === thing.id ? [] : [along(at[0], at[2])])).filter((away) => Math.abs(away) < LABEL_NEEDS);
+  const neighbours = among.flatMap(({ id, spot: { at } }) => (id === thing.id || Math.hypot(at[0] - x, at[2] - z) > LABEL_NEEDS ? [] : [along(at[0], at[2])]));
   const way = neighbours.length > 0 && neighbours.every((away) => away > 0) ? -1 : 1;
   const reach = way * Math.max(...cornersOf(thing).map((corner) => way * along(corner.x, corner.z)));
   return { title, side: way, at: [x + side.x * reach, y, z + side.z * reach] };
