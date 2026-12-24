@@ -78,6 +78,7 @@ export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | 
     cachedScripts: scripts.length > 0 && scripts.every((entry) => entry.transferSize === 0),
     renderer: graphicsCard,
     cores: navigator.hardwareConcurrency,
+    pageProtocol: page?.nextHopProtocol,
     pageRequestedMs: Math.round(page?.requestStart ?? 0),
     pageSentMs: sentAt === undefined ? null : Math.round(sentAt - openedAt),
     pageAnsweredMs: Math.round(page?.responseStart ?? 0),

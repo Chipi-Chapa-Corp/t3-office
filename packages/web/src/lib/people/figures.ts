@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { decodeLook } from "@t3-office/protocol";
 import { onRelease } from "../releases.ts";
 import type { PackedFigure } from "./form.ts";
+import { VAKHTER_LOOK } from "./uniforms.ts";
 
 const REMEMBERED = 48;
 
@@ -57,7 +58,7 @@ export function orderFigure(lookCode: string, hasHat = false, isShoeless = false
     new Promise<PackedFigure>((resolve) => {
       waiting.set(order, resolve);
       worker ??= hire();
-      worker.postMessage({ order, look: decodeLook(lookCode), hasHat, isShoeless });
+      worker.postMessage({ order, look: decodeLook(lookCode), hasHat, isShoeless, isOnDuty: lookCode === VAKHTER_LOOK });
     }).then(unpackFigure);
   orders.set(order, figure);
   if (orders.size > REMEMBERED) orders.delete(orders.keys().next().value!);

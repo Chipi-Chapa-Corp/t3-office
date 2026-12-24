@@ -4,7 +4,7 @@ import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { pitsOf, planHalls } from "./halls.ts";
 import { BOARDS, type Design, designPlot, type Gate, isAddress, OPEN_HOUSES, type Plot } from "./houseRow.ts";
-import { type AccentKind, boundsOf, type Building, type Glow, type GroundPainter, inQuad, type LandmarkKind, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
+import { type AccentKind, boundsOf, type Building, type Footing, type Glow, type GroundPainter, inQuad, type LandmarkKind, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import { type Band, isInBand, paintBand } from "./quarters/bands.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
@@ -29,6 +29,7 @@ const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
 export const LAMP = { radius: 3.5, apart: 4.9 } as const;
 const STREET_TREES = ["linden", "robinia", "cherry", "birch"] as const;
+const NARROW_TREE = "poplar";
 
 export type Spot = readonly [number, number];
 
@@ -107,6 +108,10 @@ export interface ParkedCar extends Placement {
   readonly tint: number;
 }
 
+export interface Moped extends Footing {
+  readonly paint: number;
+}
+
 export interface Relief {
   readonly roads: Pick<Roads, "heightOn">;
   readonly paved: readonly Quad[];
@@ -146,6 +151,7 @@ export class TownPlan implements Relief {
   readonly lawns: Quad[] = [];
   readonly things: ThingHome[] = [];
   readonly parked: ParkedCar[] = [];
+  readonly mopeds: Moped[] = [];
   cellar: Cellar | null = null;
   readonly paths: { readonly points: readonly Spot[]; readonly width: number }[] = [];
   readonly rnd = seeded(2027);
@@ -176,7 +182,7 @@ export class TownPlan implements Relief {
   lamp(x: number, z: number, rotY = 0): void {
     if (isInShopsWay(this.entrances, x, z) || this.placements.some((other) => other.asset === "lamp" && Math.hypot(other.x - x, other.z - z) < LAMP.apart)) return;
     this.put("lamp", x, z, rotY);
-    this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6 });
+    this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6, isLamp: true });
   }
 
   block(quad: Quad, holes: readonly Quad[] = []): void {
@@ -311,7 +317,8 @@ export class TownPlan implements Relief {
       if (typeof item === "string") {
         const taken = item === "cellar" ? WELL_WIDTH + 0.06 : 0;
         const [x, z] = at(along + (GAP_WIDTH + taken) / 2, 1.8);
-        this.put(this.pick(STREET_TREES), x, z, this.rnd() * 6, 0.86);
+        const tree = this.pick(STREET_TREES);
+        this.put(item === "cellar" ? NARROW_TREE : tree, x, z, this.rnd() * 6, 0.86);
         this.fence(at(along + (item === "cellar" ? BESIDE_THE_CABINET : 0), 0.3), at(along + GAP_WIDTH, 0.3));
         if (item === "cellar") this.#dig(this.buildings.at(-1)!);
         along += GAP_WIDTH;

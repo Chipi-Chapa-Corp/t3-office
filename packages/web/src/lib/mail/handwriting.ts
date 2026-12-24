@@ -49,12 +49,25 @@ export interface Handwriting {
 
 const known = new Map<string, Glyph>();
 
+function soften(stroke: readonly number[]): number[] {
+  if (stroke.length < 6) return [...stroke];
+  const last = stroke.length - 2;
+  const isClosed = stroke[0] === stroke[last] && stroke[1] === stroke[last + 1];
+  const soft = isClosed ? [] : stroke.slice(0, 2);
+  for (let i = 0; i < last; i += 2) {
+    const at = (share: number) => [0, 1].map((axis) => stroke[i + axis]! * (1 - share) + stroke[i + 2 + axis]! * share);
+    if (i > 0 || isClosed) soft.push(...at(0.27));
+    if (i < last - 2 || isClosed) soft.push(...at(0.73));
+  }
+  return [...soft, ...(isClosed ? soft.slice(0, 2) : stroke.slice(last))];
+}
+
 function readGlyph(character: string): Glyph {
   const ready = known.get(character);
   if (ready) return ready;
   const plain = character.normalize("NFD")[0]!;
   const [width, ...strokes] = (GLYPHS[character] ?? GLYPHS[plain] ?? GLYPHS["□"]!).split(" ");
-  const glyph = { width: parseInt(width!, 36), strokes: strokes.map((stroke) => [...stroke].map((digit, i) => parseInt(digit, 36) - (i % 2 ? BASELINE : 0))) };
+  const glyph = { width: parseInt(width!, 36), strokes: strokes.map((stroke) => soften(soften([...stroke].map((digit, i) => parseInt(digit, 36) - (i % 2 ? BASELINE : 0))))) };
   known.set(character, glyph);
   return glyph;
 }

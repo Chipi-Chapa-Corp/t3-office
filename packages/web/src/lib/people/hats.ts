@@ -1,9 +1,9 @@
 import type { Look } from "@t3-office/protocol";
-import { type Vec, blend, mix } from "../world/sculptor.ts";
+import { type Vec, blend, mix, unit } from "../world/sculptor.ts";
 import { NECK_BASE, steps, turns } from "./anatomy.ts";
 import { type Form, type Ring, type Sheet, collapse, rigid, smooth } from "./form.ts";
 
-export type Hat = Exclude<Look["hat"], "none">;
+export type Hat = Exclude<Look["hat"], "none"> | "service";
 
 interface Crown {
   readonly wide: number;
@@ -17,6 +17,7 @@ interface Crown {
 
 const MIDDLE = NECK_BASE + 0.135;
 const STRAW = 0xe3c580;
+export const GOLD = 0xd8a640;
 const INSIDE = 0.95;
 const HIDDEN_FROM = 0.02;
 
@@ -25,6 +26,7 @@ const CROWNS: Readonly<Record<Hat, Crown>> = {
   cap: { wide: 0.13, long: 0.129, tall: 0.133, roundness: 0.88, level: 0.17, tilt: 0.15, shelter: 0.03 },
   bucket: { wide: 0.128, long: 0.127, tall: 0.128, roundness: 0.5, level: 0.186, tilt: 0.1, shelter: 0.07 },
   straw: { wide: 0.129, long: 0.128, tall: 0.136, roundness: 0.6, level: 0.186, tilt: 0.08, shelter: 0.05 },
+  service: { wide: 0.122, long: 0.124, tall: 0.125, roundness: 0.5, level: 0.18, tilt: 0.12, shelter: 0.04 },
 };
 
 function heightOver({ level, tilt }: Crown, [, height, depth]: Vec): number {
@@ -142,6 +144,60 @@ const MAKERS: Readonly<Record<Hat, (hatter: Hatter) => void>> = {
     hatter.dome();
     hatter.band(0.05, 0.002, hatter.shade(0.14));
     hatter.brim([0, 0.014, 0.032, 0.05], (out) => out * 0.85, hatter.shade(0.05));
+  },
+  service({ form, felt, crown }) {
+    const [gold, piping] = [{ ...felt, color: GOLD, fabric: "gloss" }, { ...felt, color: 0xa8323a }] as const;
+    const at = (turn: number, grow: number, up: number): Vec => {
+      const [side, ahead] = [Math.sin(turn), Math.cos(turn)];
+      const front = smooth(0.042, 0.085, up) * (0.013 + 0.017 * ahead);
+      const depth = ahead * (crown.long + grow);
+      return [side * (crown.wide + grow), NECK_BASE + crown.level + crown.tilt * depth + up + front, depth];
+    };
+    const loop = turns(44);
+    const ring = (grow: number, up: number) => loop.map((turn) => at(turn, grow, up));
+    const cord = (grow: number, up: number, radius: number, paint: Omit<Sheet, "rings">) => form.tube([...loop, 0, loop[1]!].map((turn) => at(turn, grow, up)), Array.from({ length: loop.length + 2 }, () => radius), 6, paint);
+    form.sheet({ ...felt, color: blend(felt.color, 0x05070c, 0.62), rings: [ring(-0.008, 0.004), ring(0.002, -0.001), ring(0.0045, 0.0015), ring(0.0055, 0.022), ring(0.0045, 0.043)] });
+    const cloth = [[0.003, 0.041], [0.011, 0.046], [0.024, 0.056], [0.035, 0.067], [0.0405, 0.0765], [0.0385, 0.083], [0.031, 0.0865], [0.014, 0.0885], [-0.02, 0.088], [-0.07, 0.0865]] as const;
+    const soft = cloth.map(([grow, up], row) => loop.map((turn) => at(turn, grow + 0.0012 * Math.sin(turn * 7 + row) * smooth(0.043, 0.06, up), up)));
+    form.sheet({ ...felt, rings: [...soft, collapse(soft.at(-1)!)] });
+    cord(0.0055, 0.0435, 0.0021, piping);
+    cord(0.0405, 0.0785, 0.0024, piping);
+    for (const turn of turns(4, Math.PI / 4, (Math.PI * 7) / 4)) {
+      const seam = cloth.slice(1, 6).map(([grow, up]) => at(turn, grow + 0.0006, up));
+      form.tube(seam, seam.map(() => 0.0014), 4, { ...felt, color: blend(felt.color, 0x05070c, 0.35) });
+    }
+    const columns = turns(21, -1.12, 1.12);
+    const peak = (out: number, thick: number): Ring =>
+      columns.map((turn) => {
+        const [x, y, z] = at(turn, 0.003, 0.004);
+        const reach = out * Math.cos((turn / 1.12) * (Math.PI / 2)) ** 0.6;
+        return [x * (1 + reach * 0.7), y - thick - reach * 0.4 - reach * reach * 2.2 - reach * x * x * 26, z + reach];
+      });
+    const outs = [0, 0.016, 0.034, 0.05, 0.06];
+    form.sheet({ ...felt, color: 0x14171f, fabric: "gloss", rings: [...outs.map((out) => peak(out, 0)), ...outs.toReversed().map((out) => peak(out, 0.0045)), peak(0, 0)], isOpen: true });
+    const edge = peak(0.0605, 0.002);
+    form.tube(edge, edge.map(() => 0.0027), 6, { ...felt, color: 0x0c0e14, fabric: "gloss" });
+    for (const strand of [0, 1]) {
+      const path = turns(58, -1.2, 1.2).map((turn, i) => {
+        const wind = i * 0.62 + strand * Math.PI;
+        return at(turn, 0.0092 + 0.0021 * Math.cos(wind), 0.0125 + 0.0021 * Math.sin(wind));
+      });
+      form.tube(path, path.map(() => 0.0023), 5, gold);
+    }
+    for (const side of [-1, 1]) form.ball(at(side * 1.22, 0.0095, 0.0125), [0.0058, 0.0058, 0.0058], 5, 10, gold);
+    const middle = at(0, 0.0205, 0.0535);
+    const [out, right] = [unit([0, 0.62, 1]), [1, 0, 0] as Vec];
+    const above: Vec = [0, out[2], -out[1]];
+    const pinned = (x: number, y: number, lift: number): Vec => [middle[0] + right[0] * x + out[0] * lift, middle[1] + above[1] * y + out[1] * lift, middle[2] + above[2] * y + out[2] * lift];
+    const oval = (scale: number, lift: number) => turns(22).map((turn) => pinned(Math.sin(turn) * 0.0165 * scale, Math.cos(turn) * 0.0195 * scale, lift));
+    const plate = [oval(1, -0.012), oval(1, 0.003), oval(0.92, 0.0042), oval(0.74, 0.0044), oval(0.7, 0.0032)];
+    form.sheet({ ...gold, rings: plate });
+    form.sheet({ ...gold, color: 0x24407a, rings: [oval(0.72, 0.0034), oval(0.4, 0.0042), collapse(oval(0.4, 0.0042))] });
+    const bow = turns(13).map((turn) => pinned(Math.sin(turn) * 0.0036, 0.0055 + Math.cos(turn) * 0.0036, 0.0052));
+    form.tube(bow, bow.map(() => 0.0011), 5, gold);
+    form.tube([pinned(0, 0.002, 0.0052), pinned(0, -0.0095, 0.0052)], [0.0012, 0.0012], 5, gold);
+    for (const y of [-0.0055, -0.009]) form.tube([pinned(0, y, 0.0052), pinned(0.0042, y, 0.0052)], [0.001, 0.001], 4, gold);
+    for (const side of [-1, 1]) for (const turn of steps(0.7, 2.5, 6)) form.ball(pinned(side * Math.sin(turn) * 0.0185, -Math.cos(turn) * 0.0215, 0.002), [0.0032, 0.0032, 0.0026], 4, 6, gold);
   },
   straw(hatter) {
     hatter.dome(STRAW, "knit");

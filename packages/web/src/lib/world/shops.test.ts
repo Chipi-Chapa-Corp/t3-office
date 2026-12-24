@@ -10,9 +10,11 @@ import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { homeSpot } from "../things/homes.ts";
 import { matrixOf } from "../things/spots.ts";
+import { SPECIES } from "./gardenPlanting.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
+import { TownSeats } from "./seats.ts";
 import { furnishShop } from "./shopFittings.ts";
 import { Shops } from "./shops.ts";
 import { collideProps } from "./solids.ts";
@@ -68,6 +70,12 @@ describe("a shop", () => {
     for (const shop of reachable) expect(Math.min(...stepsInside(shop, place.town.colliders).map(({ out }) => out)), shop.trade).toBeLessThan(shop.back + 1.3);
   });
 
+  it("keeps everybody who sits or plays in it on the inner side of its window", () => {
+    const seats = place.shops.list.flatMap((shop, i) => new TownSeats(place.shops.fittings[i]!.map(({ placement }) => placement)).all.map(({ id, x, z }) => ({ id, trade: shop.trade, out: toLocalSpot(shop, x, z).out })));
+    expect(seats.length).toBeGreaterThan(10);
+    expect(seats.filter(({ out }) => out > SHOP.front - PLAYER_COLLISION_RADIUS * WORLD_SCALE)).toEqual([]);
+  });
+
   it("has room for the shopkeeper between the counter and the shelves", () => {
     for (const [i, shop] of place.shops.list.entries()) {
       const post = place.shops.posts[i];
@@ -96,6 +104,19 @@ describe("a shop", () => {
 
   it("has nothing of the street standing inside it", () => {
     const intruders = place.plan.placements.filter(({ x, z }) => place.shops.roomAt(x, z));
+    expect(intruders).toEqual([]);
+  });
+
+  it("has no tree growing through its walls", () => {
+    const crowns = new Map<string, number>(Object.values(SPECIES).map(({ asset, r }) => [asset, r]));
+    const intruders = place.plan.placements.flatMap(({ asset, x, z, scale }) => {
+      const crown = (crowns.get(asset) ?? 0) * (typeof scale === "number" ? scale : scale[0]);
+      return place.shops.list.flatMap((shop) => {
+        const { across, out } = toLocalSpot(shop, x, z);
+        const away = Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, shop.back - out, out));
+        return away < crown ? [`${asset} in ${shop.trade}`] : [];
+      });
+    });
     expect(intruders).toEqual([]);
   });
 
