@@ -5,6 +5,7 @@ import { LEVEL_SUFFIXES } from "./kitFormat.ts";
 import type { Kit } from "./kitMesh.ts";
 import type { Footprint } from "./place.ts";
 import type { Placement } from "./plan.ts";
+import type { Canopy } from "../weather/rainfall.ts";
 
 const FLOCKS = 9;
 const HOME_REACH = 62;
@@ -13,12 +14,14 @@ const PARTS = 3;
 const SIZE = 2;
 const SCARED_WITHIN = 3.4;
 const SAFE_BEYOND = 9;
+const RAINS = 0.3;
 const FLIGHT = { shortest: 12, longest: 55, speed: 7.5, rise: 0.07, highest: 2.5 } as const;
 const CHECK_EVERY = 0.25;
 const SEEN_WITHIN = 75;
 const OPENED = 0.35;
 const FLAPS = 26;
 const GOLDEN = 2.39996;
+const FLAT = 0.01;
 const PERCHES: ReadonlySet<string> = new Set(["grand_oak", "oak_a", "maple", "linden", "plane", "cherry", "birch", "robinia"]);
 
 interface Bird {
@@ -55,6 +58,8 @@ function seat({ center, radius }: Crown, order: number, into: THREE.Vector3): TH
 const lay = (asset: string): Placement => ({ asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1, isShadowless: true });
 const distanceOnGround = (a: THREE.Vector3, b: THREE.Vector3) => Math.sqrt((a.x - b.x) ** 2 + (a.z - b.z) ** 2);
 
+const roostUnder = ({ x, z, radius, floor }: Canopy): Crown => ({ center: new THREE.Vector3(x, floor, z), radius: new THREE.Vector3(radius, FLAT, radius), foot: new THREE.Vector3(x, floor, z) });
+
 interface Seated {
   readonly kit: KitBatch;
   readonly own: number;
@@ -63,12 +68,14 @@ interface Seated {
 export class Songbirds {
   readonly placements: readonly Placement[];
   readonly #perches: readonly Crown[];
+  readonly #roosts: readonly Crown[];
   readonly #companies: readonly Company[];
   #seated: Seated | null = null;
   #time = 0;
   #checksAt = 0;
 
-  constructor(kit: Kit, planted: readonly Placement[], { centerX, centerZ }: Pick<Footprint, "centerX" | "centerZ">) {
+  constructor(kit: Kit, planted: readonly Placement[], { centerX, centerZ }: Pick<Footprint, "centerX" | "centerZ">, canopies: readonly Canopy[]) {
+    this.#roosts = canopies.map(roostUnder);
     this.#perches = planted.filter((p) => PERCHES.has(p.asset) && Math.hypot(p.x - centerX, p.z - centerZ) < HOME_REACH).map((p) => {
       const { low, high } = kit.modelOf(p.asset + LEVEL_SUFFIXES[1]);
       return crownOf(new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)), composeMatrix(p));
@@ -90,13 +97,14 @@ export class Songbirds {
     for (const company of this.#companies) for (const bird of company.birds) this.#sit(seated, bird, company);
   }
 
-  update(walkers: readonly THREE.Vector3[], camera: THREE.Camera, focus: THREE.Vector3, dt: number): void {
+  update(walkers: readonly THREE.Vector3[], camera: THREE.Camera, focus: THREE.Vector3, rain: number, dt: number): void {
     this.#time += dt;
     if (this.#time >= this.#checksAt) {
       this.#checksAt = this.#time + CHECK_EVERY;
       for (const company of this.#companies) {
         const isSettled = company.birds.every(({ isFlying }) => !isFlying);
-        if (isSettled && walkers.some((walker) => distanceOnGround(walker, company.perch.foot) < SCARED_WITHIN)) this.#scatter(company, walkers);
+        const refuges = rain > RAINS ? this.#roosts : this.#perches;
+        if (isSettled && (!refuges.includes(company.perch) || walkers.some((walker) => distanceOnGround(walker, company.perch.foot) < SCARED_WITHIN))) this.#scatter(company, refuges, walkers);
       }
     }
     if (!this.#seated) return;
@@ -111,13 +119,14 @@ export class Songbirds {
     }
   }
 
-  #scatter(company: Company, walkers: readonly THREE.Vector3[]): void {
+  #scatter(company: Company, refuges: readonly Crown[], walkers: readonly THREE.Vector3[]): void {
     const taken = new Set(this.#companies.map(({ perch }) => perch));
+    const least = refuges.includes(company.perch) ? FLIGHT.shortest : 0;
     let refuge: Crown | null = null;
     let nearest: number = FLIGHT.longest;
-    for (const perch of this.#perches) {
+    for (const perch of refuges) {
       const away = distanceOnGround(perch.foot, company.perch.foot);
-      if (away < FLIGHT.shortest || away > nearest || taken.has(perch) || walkers.some((walker) => distanceOnGround(walker, perch.foot) < SAFE_BEYOND)) continue;
+      if (away < least || away > nearest || taken.has(perch) || walkers.some((walker) => distanceOnGround(walker, perch.foot) < SAFE_BEYOND)) continue;
       refuge = perch;
       nearest = away;
     }

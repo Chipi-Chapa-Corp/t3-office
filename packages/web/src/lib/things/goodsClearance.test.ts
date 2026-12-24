@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { joinKits, type PackedGood } from "../world/kitFormat.ts";
+import type { Recipes } from "../venues/venue.ts";
+import { carveRecipes, joinKits, type PackedGood, packModel } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
-import { openWorkshop } from "../world/workshop.ts";
+import { openEverything } from "../world/testing/kitModels.ts";
 import { specOf } from "./catalog.ts";
 import { knowGoodsOf } from "./goods.ts";
 import { type Handling, handlingOf } from "./handling.ts";
@@ -18,7 +19,8 @@ interface Sample {
   readonly good: PackedGood;
 }
 
-const packed = joinKits([openWorkshop("town"), openWorkshop("shops")]);
+const venues = Object.values(import.meta.glob<{ readonly MODELS: Recipes }>("../venues/*/models.ts", { eager: true }));
+const packed = joinKits([openEverything(), ...venues.flatMap(({ MODELS }) => carveRecipes(MODELS).map(([name, model]) => packModel(name, model)))]);
 const samples = new Map<Handling, Sample[]>();
 for (const { name, good } of packed.models) {
   if (!good) continue;

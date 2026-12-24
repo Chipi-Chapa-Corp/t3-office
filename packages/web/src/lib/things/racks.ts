@@ -1,4 +1,4 @@
-import { DEFAULT_VINYL_TRACK_ID, type PlacedFurniture, SPRAY_PAINT_COLORS, VINYL_TRACKS, type VinylTrackId, WORLD_SCALE } from "@t3-office/protocol";
+import { DEFAULT_VINYL_TRACK_ID, type ObjectTransform, type OfficeLayout, type PlacedFurniture, planWorkstations, SPRAY_PAINT_COLORS, VINYL_TRACKS, type VinylTrackId, WORLD_SCALE } from "@t3-office/protocol";
 import { toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { Press, ThingHome } from "./thing.ts";
@@ -22,7 +22,13 @@ export const RAIL = { rows: [1.18, 1.43], z: -0.285, apart: 0.11, half: 0.62 } a
 const PLATTER: Vec = [-0.17, 0.984, -0.015];
 const LEANS_BACK = -0.08;
 
+const ON_DESK: Vec = [1.17, 0.845, 0.235];
+
 const RACKED: Readonly<Partial<Record<PlacedFurniture["kind"], readonly Place[]>>> = {
+  coffee_table: [
+    { kind: "coffee", at: [0.28, 0.41, 0.1], rotY: 0.6 },
+    { kind: "book", at: [-0.18, 0.4, 0.05], rotY: 0.15 },
+  ],
   ride_rack: [
     { kind: "skateboard", at: [RACK.board.x, RACK.board.y, -0.06], rotY: 0, pitch: -1.5 },
     { kind: "rollerblades", at: [RACK.shelf.x, RACK.shelf.y, RACK.shelf.z], rotY: RACK.shelf.turn },
@@ -47,15 +53,17 @@ const placesOf = (item: PlacedFurniture): readonly Place[] => (item.kind === "ju
 
 export const isRack = (item: PlacedFurniture): boolean => placesOf(item).length > 0;
 
+const stockPlaces = (places: readonly Place[], name: string, footing: Pick<ObjectTransform, "x" | "y" | "z" | "rotY">): ThingHome[] =>
+  places.map(({ kind, at: [side, up, ahead], rotY, ...rest }, i) => ({ id: `${kind}:${name}-${i + 1}`, ...toWorldSpot(footing, side, ahead), y: footing.y + up, rotY: footing.rotY + rotY, ...rest }));
+
 export function stockRacks(furniture: readonly PlacedFurniture[], floorAt: (item: PlacedFurniture) => number): ThingHome[] {
-  return furniture.flatMap((item) => {
-    const footing = { x: item.x * WORLD_SCALE, z: item.y * WORLD_SCALE, rotY: item.rotation };
-    return placesOf(item).map(({ kind, at: [side, up, ahead], rotY, ...rest }, i) => ({
-      id: `${kind}:${item.id}-${i + 1}`,
-      ...toWorldSpot(footing, side, ahead),
-      y: floorAt(item) + up,
-      rotY: item.rotation + rotY,
-      ...rest,
-    }));
+  return furniture.flatMap((item) => stockPlaces(placesOf(item), item.id, { x: item.x * WORLD_SCALE, y: floorAt(item), z: item.y * WORLD_SCALE, rotY: item.rotation }));
+}
+
+export function stockDesks(layout: OfficeLayout): ThingHome[] {
+  return planWorkstations(layout).flatMap(({ desk }) => {
+    const [side, up, ahead] = ON_DESK;
+    const name = ["desk", desk.x, desk.z].map((part) => (typeof part === "number" ? Math.round(part * 100) : part)).join("-");
+    return stockPlaces([{ kind: "coffee", at: [side * desk.sx, up, ahead * desk.sz], rotY: 0 }], name, desk);
   });
 }

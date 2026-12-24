@@ -396,8 +396,7 @@ export class ThingHands {
   }
 
   #returnUnknown(world: HandsWorld): void {
-    if (!this.#stage.goods.isOpen) return;
-    for (const id of [this.#store.heldBy(world.selfId)?.id, this.#store.wornBy(world.selfId)]) if (id && !specOf(id)) this.#ask({ type: "return_thing", id }, world);
+    for (const id of [this.#store.heldBy(world.selfId)?.id, this.#store.wornBy(world.selfId)]) if (id && !specOf(id) && this.#stage.goods.isLost(id)) this.#ask({ type: "return_thing", id }, world);
   }
 
   #loose(): readonly FoundThing[] {
@@ -405,7 +404,7 @@ export class ThingHands {
   }
 
   #offered({ self }: HandsWorld): readonly FoundThing[] {
-    return [...this.#loose(), ...this.#stage.vacancies, ...this.#stage.goods.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
+    return [...this.#loose(), ...this.#stage.vacancies, ...this.#stage.uses.offered, ...this.#stage.goods.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
   }
 
   #placeFor({ id }: HeldThing, world: HandsWorld, isSeen = false): FoundThing | null {
@@ -423,13 +422,14 @@ export class ThingHands {
   #takeNearest(world: HandsWorld, rivalDistance: number, isUsed: boolean, isSeen = false): boolean {
     const thing = this.#nearest(world, rivalDistance, this.#offered(world), isSeen);
     if (!thing) return false;
-    if (thing.press) this.#send(thing.press.request);
-    else if (!thing.isVacant) this.#take(thing, world, isUsed);
-    else {
+    const request = thing.press?.request;
+    const spare = thing.isVacant ? kindOf(thing.id) : request?.type === "lend" ? request.kind : null;
+    if (spare) {
       const { x, y } = world.self;
-      this.#ask({ type: "take_thing", id: spareOf(kindOf(thing.id), world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);
+      this.#ask({ type: "take_thing", id: spareOf(spare, world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);
       thing.spec.sound(this.#sounds(), "take", 1);
-    }
+    } else if (request && request.type !== "lend") this.#send(request);
+    else this.#take(thing, world, isUsed);
     return true;
   }
 

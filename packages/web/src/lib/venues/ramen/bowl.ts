@@ -1,9 +1,11 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, LACQUER_CODE, PAINT_CODE, type Vec } from "../../world/sculptor.ts";
+import { LIT } from "../../world/shopJoinery.ts";
 import { bambooShoot, cornKernel, fishCake, GLOSSY, halfEgg, noodleStrand, porkSlice, scallionRing, scattered, seaweedSheet } from "../kitchen/ingredients.ts";
 
 const TAU = Math.PI * 2;
 export const SURFACE = 0.268;
+export const BOWL_INSIDE = [[0, 0.075], [0.25, 0.1], [0.37, 0.18], [0.43, 0.268], [0.468, 0.356]] as const;
 const BROTH_REACH = 0.424;
 const GOLD = 0xd9ad5a;
 const INSIDE = 0xf3e6cd;
@@ -29,7 +31,7 @@ export const DISHES = {
   bowl: carve(1201, 0.5, (a) => {
     a.lathe([[0.19, 0], [0.196, 0.032], [0.178, 0.04], [0.27, 0.066], [0.362, 0.126], [0.425, 0.204], [0.468, 0.29], [0.488, 0.348]], FLAT, 0xffffff, 32, { smooth: 60, paint: true, isOpen: true });
     a.lathe([[0.488, 0.348], [0.489, 0.357], [0.48, 0.362], [0.468, 0.356]], FLAT, GOLD, 32, { ...GLOSSY, isOpen: true });
-    a.lathe([[0.468, 0.356], [0.43, 0.268], [0.37, 0.18], [0.25, 0.1], [0, 0.075]], FLAT, INSIDE, 32, { ...GLOSSY, isOpen: true });
+    a.lathe(BOWL_INSIDE.toReversed(), FLAT, INSIDE, 32, { ...GLOSSY, isOpen: true });
     goldBand(a);
   }),
   broth: carve(1202, 0.5, (a) => {
@@ -80,6 +82,13 @@ export const DISHES = {
     for (let i = 0; i < 16; i += 1) {
       const [x, y, turn] = [(a.random() - 0.5) * 0.1, (a.random() - 0.5) * 0.1, a.random() * TAU];
       a.tube([-1, -0.2, 0.5, 1].map((t): Vec => [x + Math.cos(turn) * t * 0.09, y + Math.sin(turn) * t * 0.09 + 0.02 * Math.sin(t * 5 + i), 0.05 * (1 - t * t) + a.random() * 0.02]), 0.0042, blend(0x9c1c14, 0xe23c1c, a.random()), 3, GLOSSY);
+    }
+  }),
+  moon: carve(1216, 0, (a) => {
+    a.ball(0.1, FLAT, 0xf6efcf, 2, LIT);
+    for (const [turn, up, r] of [[0.4, 0.3, 0.03], [1.5, -0.2, 0.022], [2.6, 0.5, 0.018], [3.7, 0.1, 0.034], [5.1, -0.4, 0.024], [5.4, 0.45, 0.016]] as const) {
+      const flat = Math.sqrt(1 - up * up);
+      a.ball(r, [Math.cos(turn) * flat * 0.096, Math.sin(turn) * flat * 0.096, up * 0.096], 0xd8cfae, 1, { ...LIT, stretch: [1 - 0.6 * Math.abs(Math.cos(turn) * flat), 1 - 0.6 * Math.abs(Math.sin(turn) * flat), 1 - 0.6 * Math.abs(up)] });
     }
   }),
   tray: carve(1215, 0.4, (a) => {
