@@ -11,9 +11,10 @@ interface Foot {
   readonly out?: number;
   readonly up?: number;
   readonly tuck?: number;
+  readonly droop?: number;
 }
 
-const foot = ({ at, lean = 0, turn = 0, out = 0.15, up = 0.25, tuck = 0 }: Foot): readonly number[] => [...at, lean, turn, out, up, tuck];
+const foot = ({ at, lean = 0, turn = 0, out = 0.15, up = 0.25, tuck = 0, droop = 0 }: Foot): readonly number[] => [...at, lean, turn, out, up, tuck, droop];
 const flip = ({ at: [x, y, z], turn = 0, ...rest }: Foot): Foot => ({ ...rest, at: [-x, y, z], turn: -turn });
 const feet = (leftFore: Foot, rightFore: Foot, leftHind: Foot, rightHind: Foot) => ({ leftFore: foot(leftFore), rightFore: foot(rightFore), leftHind: foot(leftHind), rightHind: foot(rightHind) });
 const both = (fore: Foot, hind: Foot) => feet(fore, flip(fore), hind, flip(hind));
@@ -95,13 +96,42 @@ export const RESTS = {
   },
 } as const satisfies Readonly<Record<string, Pose>>;
 
+const HELD: Pose = {
+  ...STAND,
+  at: [0.005, 0.075, -0.1],
+  pelvis: [-0.3, 0.15, -0.3],
+  loin: [-0.12, 0.08, 0],
+  chest: [-0.05, 0.08, 0.05],
+  neck: [0.05, -0.5, 0],
+  head: [0.4, -1, -0.3],
+  ...feet(
+    { at: [-0.088, -0.085, 0.158], lean: 1.25, turn: -0.3, out: 0 },
+    { at: [-0.098, -0.1, 0.11], lean: 1.25, turn: -0.3, out: 0 },
+    { at: [0, -0.005, -0.03], lean: -0.9 },
+    { at: [-0.09, -0.185, -0.16], lean: 0.5, droop: 1.1 },
+  ),
+  ...tail([-0.9, 0], [-1.35, 0], [-1.3, 0.1], [-1, 0.2], [-0.3, 0.3]),
+  face: [0.35, 0, 0.78],
+};
+
 export const POSES = {
   ...RESTS,
-  held: {
-    ...RESTS.loaf,
-    head: [0.5, 0.35, 0],
-    ...tail([-1, 0.5], [-1.35, 0.9], [-1.35, 0.9], [-1.05, 0.9], [-0.5, 0.9]),
-    face: [0.3, 0, 0.78],
+  held: HELD,
+  slumped: {
+    ...HELD,
+    at: [0.005, 0.07, -0.1],
+    pelvis: [-0.22, 0.15, -0.36],
+    loin: [-0.2, 0.1, 0],
+    neck: [0.42, -0.45, -0.1],
+    head: [0.5, -0.75, -0.55],
+    ...feet(
+      { at: [-0.088, -0.1, 0.15], lean: 1.45, turn: -0.3, out: 0 },
+      { at: [-0.098, -0.112, 0.1], lean: 1.45, turn: -0.3, out: 0 },
+      { at: [0, -0.005, -0.03], lean: -0.9 },
+      { at: [-0.09, -0.2, -0.15], lean: 0.35, droop: 1.3 },
+    ),
+    ...tail([-1, 0], [-1.5, 0], [-1.55, 0], [-1.5, 0.05], [-1.3, 0.1]),
+    face: [1, 0, 0.2],
   },
 } as const satisfies Readonly<Record<string, Pose>>;
 

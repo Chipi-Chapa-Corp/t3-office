@@ -180,21 +180,43 @@ describe("the day of the cat", () => {
       cat.carry("ann", true);
       cat.carry("bob", true);
       cat.pet("bob", true);
-      expect(cat.getNews()).toMatchObject({ carrierId: "ann", petters: [] });
+      expect(cat.getNews()).toMatchObject({ carrier: { id: "ann", mood: "content" }, petters: [] });
       expect(cat.getLyingPoint()).toBe(null);
       const there = { ...ann, x: hall.x + hall.w * 0.5, y: hall.y + hall.h * 0.7 };
       stand(there, bob);
       live(5_000);
-      expect(cat.getNews().carrierId).toBe("ann");
+      expect(cat.getNews().carrier?.id).toBe("ann");
       if (ending === "put down") cat.carry("ann", false);
       else if (ending === "sat down") stand(bob);
       else if (ending === "walked out") stand({ ...there, y: hall.y + hall.h + 6 }, bob);
-      live(ending === "enough" ? 40_000 : 1_000);
+      live(ending === "enough" ? 10 * MINUTE : 1_000);
       const landed = plans.find(({ from }) => from.doing === "held")!;
-      expect(cat.getNews().carrierId).toBe(null);
+      expect(cat.getNews().carrier).toBe(null);
       expect(Math.hypot(landed.spot.x - there.x, landed.spot.y - there.y)).toBeLessThan(30);
       expect(landed.spot.height).toBe(0);
     }
+  });
+
+  it("dozes off in the arms or asks to be let down, and jumps only after asking", () => {
+    const endings = new Set<string>();
+    for (let round = 0; round < 12; round += 1) {
+      const { cat, plans, live, stand, now } = office(lounge());
+      live(round * 5 * MINUTE);
+      while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+      const { x, y } = cat.getNews().plan.spot;
+      stand({ id: "ann", angle: 0, x: x + 20, y });
+      cat.carry("ann", true);
+      const moods: string[] = [];
+      for (let second = 0; cat.getNews().carrier; second += 1) {
+        const { mood } = cat.getNews().carrier!;
+        if (mood !== moods.at(-1)) moods.push(mood);
+        if (second < 16) expect(mood).toBe("content");
+        live(1000);
+      }
+      expect(moods.at(-1)).toBe("restless");
+      endings.add(moods.join(" "));
+    }
+    expect([...endings].toSorted()).toEqual(["content asleep restless", "content restless"]);
   });
 
   it("is not reached through a wall", () => {

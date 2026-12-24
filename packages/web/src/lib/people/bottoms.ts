@@ -2,10 +2,10 @@ import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, KNEE_DROP, SIDES, type Side, ankleBind, legBind, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Form, collapse, rigid, smooth } from "./form.ts";
+import { SOCK } from "./shoes.ts";
 import { CUTS, FOLD, type Paint, Tailor, hemOf, makeSkirt } from "./tailor.ts";
 
 const ROLLED_END = 0.655;
-const SOCK = 0xf4f1ea;
 const BIB = 0.0085;
 
 interface Trousers {

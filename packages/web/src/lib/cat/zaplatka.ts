@@ -1,6 +1,7 @@
-import { type CatNews, type OfficeLayout, catStage, isCatInReach } from "@t3-office/protocol";
+import { type CatMood, type CatNews, type ClientMessage, type OfficeLayout,catStage, isCatInReach } from "@t3-office/protocol";
 import * as THREE from "three";
 import { publicAssetUrl } from "../appUrl.ts";
+import type { Offering } from "../offers/offer.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { unpackFigure } from "../people/figures.ts";
 import { smooth } from "../people/form.ts";
@@ -8,14 +9,16 @@ import type { Fur } from "../people/petting.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import { CAT } from "./beast.ts";
 import { CAT_PACK, unpackCat } from "./catPack.ts";
+import { type Arms, poseInArms } from "./inArms.ts";
 import { type Moment, blendMoments, journey } from "./journey.ts";
 import { Manner } from "./manner.ts";
-import { POSES, STROKES, blendPoses } from "./poses.ts";
+import { POSES, STROKES } from "./poses.ts";
 import { PURR_SECONDS } from "./purr.ts";
 import { type Pose, Rig } from "./rig.ts";
 
 const NEAR = 7;
 const EARSHOT = 8;
+const COMES_NEAR = 2.6;
 const SETTLED_AFTER_MS = 2000;
 const WATCHED = { from: 5, within: Math.cos(0.16) } as const;
 const HEAD_HEIGHT = 0.3;
@@ -26,11 +29,6 @@ const HINT_HEIGHT = 0.55;
 const sight = new THREE.Vector3();
 const between = new THREE.Vector3();
 const ahead = new THREE.Vector3();
-
-interface Arms {
-  readonly place: THREE.Matrix4;
-  readonly lifted: number;
-}
 
 export class Zaplatka {
   readonly root = new THREE.Object3D();
@@ -45,6 +43,7 @@ export class Zaplatka {
   #isNear = true;
   #hasBody = false;
   #voice: number | null = null;
+  readonly #company = new Set<string>();
   #news: CatNews | null = null;
   #now: Moment | null = null;
   #before: { readonly moment: Moment; readonly at: number } | null = null;
@@ -83,7 +82,7 @@ export class Zaplatka {
     this.root.updateMatrix();
     this.bed.copy(this.root.matrix);
     this.#shade.visible = !arms;
-    if (arms) this.#restIn(arms, this.#now.pose);
+    if (arms) this.#restIn(arms, this.#now.pose, now);
     const stage = catStage(plan, now);
     this.#fur = { place: this.root.matrixWorld, ...STROKES[(stage.kind === "leaving" ? plan.from : plan.spot).doing] };
     this.isUnderWay = stage.kind !== "resting" || stage.sinceMs < SETTLED_AFTER_MS;
@@ -96,12 +95,16 @@ export class Zaplatka {
     this.pose = pose;
   }
 
-  #restIn({ place, lifted }: Arms, lying: Pose): void {
-    place.decompose(this.root.position, this.root.quaternion, this.root.scale);
-    this.pose = blendPoses(lying, POSES.held, lifted);
+  #restIn(arms: Arms, lying: Pose, now: number): void {
+    arms.place.decompose(this.root.position, this.root.quaternion, this.root.scale);
+    this.pose = poseInArms(lying, arms, now / 1000);
     const { x, y, z } = this.root.position;
-    ahead.setFromMatrixColumn(place, 2);
-    this.#now = { x, y, z, heading: Math.atan2(ahead.x, ahead.z), pose: this.pose };
+    this.#now = { x, y, z, heading: this.#heading(), pose: this.pose };
+  }
+
+  #heading(): number {
+    ahead.set(0, 0, 1).applyQuaternion(this.root.quaternion);
+    return Math.atan2(ahead.x, ahead.z);
   }
 
   get fur(): Fur {
@@ -112,16 +115,20 @@ export class Zaplatka {
     return this.#news !== null && this.#news.petters.includes(id);
   }
 
+  moodWith(id: string): CatMood | null {
+    return this.#news?.carrier?.id === id ? this.#news.carrier.mood : null;
+  }
+
   isCarriedBy(id: string): boolean {
-    return this.#news?.carrierId === id;
+    return this.moodWith(id) !== null;
   }
 
   hint(id: string, { x, y, angle }: { readonly x: number; readonly y: number; readonly angle: number }, layout: OfficeLayout, freeHands: number): ThingHint | null {
     if (!this.#news) return null;
-    const { plan, carrierId } = this.#news;
+    const { plan, carrier } = this.#news;
     const { position } = this.root;
     const hint = (...keys: ThingHint["keys"]): ThingHint => ({ at: [position.x, position.y + HINT_HEIGHT, position.z], keys });
-    if (carrierId) return carrierId === id ? hint(["Q", "Put her down"]) : null;
+    if (carrier) return carrier.id === id ? hint(["Q", "Put her down"]) : null;
     if (this.isUnderWay || freeHands === 0 || !isCatInReach(plan, { x, y }, layout)) return null;
     const isPetting = this.isPettedBy(id);
     if (!isPetting && Math.cos(Math.atan2(plan.spot.x - x, plan.spot.y - y) - angle) < FACED) return null;
@@ -129,10 +136,17 @@ export class Zaplatka {
   }
 
   hear(x: number, z: number): void {
-    const { position, rotation } = this.root;
+    const { position } = this.root;
     if (Math.hypot(x - position.x, z - position.z) > EARSHOT) return;
-    const bearing = Math.atan2(x - position.x, z - position.z) - rotation.y;
+    const bearing = Math.atan2(x - position.x, z - position.z) - this.#heading() - this.pose.neck[1]! - this.pose.head[1]!;
     this.#voice = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+  }
+
+  notice(id: string, { x, z }: THREE.Vector3): void {
+    const isNear = Math.hypot(x - this.root.position.x, z - this.root.position.z) < COMES_NEAR;
+    if (isNear && !this.#company.has(id)) this.hear(x, z);
+    if (isNear) this.#company.add(id);
+    else this.#company.delete(id);
   }
 
   step(camera: THREE.Camera, night: number, dt: number): void {
@@ -145,8 +159,24 @@ export class Zaplatka {
     this.#rig.bend(this.#manner.enliven(this.pose, { night, isWatched, isPetted, voice: this.#voice }, dt));
     this.#voice = null;
     this.#purrsFor = Math.max(0, this.#purrsFor - dt);
-    if ((!isPetted && !this.#news?.carrierId) || this.#purrsFor > 0) return;
+    if ((!isPetted && (!this.#news?.carrier || this.#news.carrier.mood === "restless")) || this.#purrsFor > 0) return;
     this.#purrsFor = PURR_SECONDS;
     this.#purrs(this.root.position);
   }
 }
+
+export const offerCat: Offering = ({ selfId, self, freeHands, zaplatka, props, body }) => {
+  const label = self.sittingOnId ? null : zaplatka.hint(selfId, self, props.layout, freeHands);
+  const asking = (key: string, request: ClientMessage) => {
+    if (!label?.keys.some(([shown]) => shown === key)) return null;
+    return () => {
+      body.tellWhereIAm();
+      props.send(request);
+    };
+  };
+  return label && {
+    label,
+    press: asking("E", { type: "pet_cat", isPetting: !zaplatka.isPettedBy(selfId) }),
+    lift: asking("Q", { type: "carry_cat", isCarrying: !zaplatka.isCarriedBy(selfId) }),
+  };
+};

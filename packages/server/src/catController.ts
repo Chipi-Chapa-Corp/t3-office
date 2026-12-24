@@ -1,5 +1,6 @@
 import {
   type CatDoing,
+  type CatMood,
   type CatNews,
   type CatPlan,
   type CatSpot,
@@ -32,7 +33,8 @@ const TROTS = 0.25;
 const FEET = { looks: 17, stepMs: 50, passWithin: 12, treadWithin: 14, slowest: 0.02 } as const;
 const PATIENCE = { least: 14_000, most: 40_000, lingers: 6_000, slack: 8 } as const;
 const ASIDE = { steps: [32, 22], waitsMs: 1500, calmMs: 900 } as const;
-const LEAPS_OFF = { far: 20, held: 7, height: 1.2, turns: [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI] } as const;
+const IN_ARMS = { calmMs: 17_000, upToMs: 6_000, dozes: 0.6, wrigglesMs: 2_600 } as const;
+const LEAPS_OFF = { far: 20, held: 4.75, height: 1.07,turns: [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI] } as const;
 const MINUTE = 60_000;
 
 type Rest = Exclude<CatDoing, "stand" | "held">;
@@ -111,6 +113,7 @@ export class CatController {
   #petters: readonly string[] = [];
   #enoughAt = 0;
   #carrier: Walker | null = null;
+  #mood: CatMood = "content";
   #seen: { readonly at: number; readonly walkers: ReadonlyMap<string, Point2D> } = { at: 0, walkers: new Map() };
   #timer: ReturnType<typeof setInterval> | null = null;
 
@@ -124,7 +127,7 @@ export class CatController {
   }
 
   getNews(): CatNews {
-    return { plan: this.#plan, petters: this.#petters, carrierId: this.#carrier && this.#carrier.id };
+    return { plan: this.#plan, petters: this.#petters, carrier: this.#carrier && { id: this.#carrier.id, mood: this.#mood } };
   }
 
   pet(id: string, isPetting: boolean): void {
@@ -143,7 +146,12 @@ export class CatController {
     this.#carrier = person;
     this.#place = null;
     this.#petters = [];
-    this.#restsUntil = this.#patience();
+    this.#feel("content", IN_ARMS.calmMs + this.#options.random() * IN_ARMS.upToMs);
+  }
+
+  #feel(mood: CatMood, lasts: number): void {
+    this.#mood = mood;
+    this.#restsUntil = this.#options.now() + lasts;
     this.#options.onChange(this.getNews());
   }
 
@@ -173,10 +181,14 @@ export class CatController {
   }
 
   #rideAlong(carrier: Walker): void {
-    const { getWalkers, getLayout, now } = this.#options;
+    const { getWalkers, getLayout, now, random } = this.#options;
     const person = getWalkers().find(({ id }) => id === carrier.id);
-    if (!person || !isPointInOffice(getLayout(), person.x, person.y) || now() >= this.#restsUntil) return this.#leaveArms(carrier);
+    const isMoved = now() >= this.#restsUntil;
+    if (!person || !isPointInOffice(getLayout(), person.x, person.y) || (isMoved && this.#mood === "restless")) return this.#leaveArms(carrier);
     this.#carrier = person;
+    if (!isMoved) return;
+    if (this.#mood === "content" && random() < IN_ARMS.dozes) this.#feel("asleep", RESTS.curl[0] + random() * (RESTS.curl[1] - RESTS.curl[0]));
+    else this.#feel("restless", IN_ARMS.wrigglesMs);
   }
 
   #leaveArms({ x, y, angle }: Walker): void {
