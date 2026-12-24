@@ -121,10 +121,8 @@ const TRIVIAL_NOISE_WORDS = new Set([
   "ага",
   "нет",
   "не",
-  "ну",
   "вот",
   "типа",
-  "короче",
   "дело",
   "сука",
   "пиздец",
@@ -161,21 +159,11 @@ function normalizeToken(raw: string): string {
 }
 
 function tokenizeSpans(text: string): TokenSpan[] {
-  const spans: TokenSpan[] = [];
-  const regex = /[A-Za-zА-Яа-яЁё0-9-]+/g;
-  let match = regex.exec(text);
-  while (match !== null) {
-    const normalized = normalizeToken(match[0]);
-    if (normalized.length > 0) {
-      spans.push({
-        normalized,
-        start: match.index,
-        end: match.index + match[0].length,
-      });
-    }
-    match = regex.exec(text);
-  }
-  return spans;
+  return Array.from(text.matchAll(/[A-Za-zА-Яа-яЁё0-9-]+/g), (match) => ({
+    normalized: normalizeToken(match[0]),
+    start: match.index,
+    end: match.index + match[0].length,
+  })).filter(({ normalized }) => normalized.length > 0);
 }
 
 function editDistance(a: string, b: string): number {
@@ -195,14 +183,7 @@ function editDistance(a: string, b: string): number {
 function isMultiWordWakeAt(tokens: readonly TokenSpan[], idx: number): boolean {
   const first = tokens[idx]?.normalized;
   const second = tokens[idx + 1]?.normalized;
-  if (!first || !second) return false;
-  if ((first === "в" || first === "во") && second === "актер") {
-    return true;
-  }
-  if (first === "вах" && second === "тер") {
-    return true;
-  }
-  return false;
+  return ((first === "в" || first === "во") && second === "актер") || (first === "вах" && second === "тер");
 }
 
 function startsAddress(raw: string, tokens: readonly TokenSpan[], idx: number): boolean {
@@ -230,7 +211,6 @@ function findWakeMatch(
 }
 
 function isWakePrefixToken(tokens: readonly TokenSpan[]): number {
-  if (tokens.length === 0) return 0;
   if (isMultiWordWakeAt(tokens, 0)) {
     return tokens[1]!.end;
   }
@@ -253,7 +233,6 @@ export function isBargeInCancel(text: string): boolean {
   if (wake && wake.endTokenIdx <= 2) {
     start = wake.endTokenIdx + 1;
   }
-  if (start >= tokens.length) return false;
   const rest = tokens.slice(start);
   if (rest.length === 0 || rest.length > 2) return false;
   return rest.every((t) => BARGE_IN_CANCEL_WORDS.has(t.normalized) || WAKE_LEADING_FILLERS.has(t.normalized)) &&
@@ -409,39 +388,14 @@ export class VakhterHotwordAccumulator {
       this.#entries.length = 0;
 
       if (sendAfterWakeIdx !== -1) {
-        const payload = cleanFragment(raw.slice(afterWakeStart, tokens[sendAfterWakeIdx]!.start));
-        if (payload.length > 0) {
-          this.#entries.push({
-            speakerId: input.speakerId,
-            speakerName: input.speakerName,
-            text: payload,
-            timestamp: input.timestamp,
-          });
-        }
-        const flushed = this.#flush();
-        this.reset();
-        if (!flushed) {
-          return { action: "cancel" };
-        }
-        return {
-          action: "submit",
-          prompt: flushed.prompt,
-          displayCommand: flushed.displayCommand,
-        };
+        this.#keep(input, cleanFragment(raw.slice(afterWakeStart, tokens[sendAfterWakeIdx]!.start)));
+        return this.#submit();
       }
 
       const isOnlyCalling = tokens
         .slice(wake.endTokenIdx + 1)
         .every((t) => WAKE_WORDS.has(t.normalized) || CALL_FILLERS.has(t.normalized));
-      const payload = isOnlyCalling ? "" : cleanFragment(raw.slice(afterWakeStart));
-      if (payload.length > 0) {
-        this.#entries.push({
-          speakerId: input.speakerId,
-          speakerName: input.speakerName,
-          text: payload,
-          timestamp: input.timestamp,
-        });
-      }
+      this.#keep(input, isOnlyCalling ? "" : cleanFragment(raw.slice(afterWakeStart)));
       return { action: "wake", transcript: this.#formatDisplay() };
     }
 
@@ -461,40 +415,24 @@ export class VakhterHotwordAccumulator {
     }
 
     if (input.wholeCommand) this.#entries.length = 0;
-    const payload = input.wholeCommand
-      ? extractPayload(input.wholeCommand, ending === "send")
-      : cleanFragment(raw.slice(isWakePrefixToken(tokens), tokens[sendIdx]?.start));
-
-    if (ending === "send") {
-      if (payload.length > 0) {
-        this.#entries.push({
-          speakerId: input.speakerId,
-          speakerName: input.speakerName,
-          text: payload,
-          timestamp: input.timestamp,
-        });
-      }
-      const flushed = this.#flush();
-      this.reset();
-      if (!flushed) {
-        return { action: "cancel" };
-      }
-      return {
-        action: "submit",
-        prompt: flushed.prompt,
-        displayCommand: flushed.displayCommand,
-      };
-    }
-
-    if (payload.length > 0) {
-      this.#entries.push({
-        speakerId: input.speakerId,
-        speakerName: input.speakerName,
-        text: payload,
-        timestamp: input.timestamp,
-      });
-    }
+    this.#keep(
+      input,
+      input.wholeCommand
+        ? extractPayload(input.wholeCommand, ending === "send")
+        : cleanFragment(raw.slice(isWakePrefixToken(tokens), tokens[sendIdx]?.start)),
+    );
+    if (ending === "send") return this.#submit();
     return { action: "append", transcript: this.#formatDisplay() };
+  }
+
+  #keep({ speakerId, speakerName, timestamp }: Omit<UtteranceEntry, "text">, text: string): void {
+    if (text.length > 0) this.#entries.push({ speakerId, speakerName, text, timestamp });
+  }
+
+  #submit(): HotwordTransition {
+    const flushed = this.#flush();
+    this.reset();
+    return flushed ? { action: "submit", ...flushed } : { action: "cancel" };
   }
 
   #formatDisplay(): string {

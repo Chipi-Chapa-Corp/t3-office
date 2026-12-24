@@ -4,7 +4,6 @@ export function downsample48kStereoTo16kMono(pcm48kStereo: Uint8Array): Uint8Arr
   const bytesPerStereoFrame = 4;
   const stereoFrames = Math.floor(pcm48kStereo.byteLength / bytesPerStereoFrame);
   const outSamples = Math.floor(stereoFrames / 3);
-  if (outSamples <= 0) return new Uint8Array(0);
 
   const inView = new DataView(
     pcm48kStereo.buffer,
@@ -23,8 +22,7 @@ export function downsample48kStereoTo16kMono(pcm48kStereo: Uint8Array): Uint8Arr
       const right = inView.getInt16(byteOffset + 2, true);
       sum += (left + right) * 0.5;
     }
-    const sample = Math.max(-32768, Math.min(32767, Math.round(sum / 3)));
-    outView.setInt16(i * 2, sample, true);
+    outView.setInt16(i * 2, Math.round(sum / 3), true);
   }
 
   return out;
@@ -91,8 +89,7 @@ export function generateIntercomChimePcm48kStereo(kind: IntercomChimeKind): Uint
       const env = attack * release;
       value += Math.sin(2 * Math.PI * note.freqHz * local) * note.gain * env;
     }
-    const clamped = Math.max(-0.95, Math.min(0.95, value));
-    const sample = Math.round(clamped * 32767);
+    const sample = Math.round(value * 32767);
     const offset = i * 4;
     view.setInt16(offset, sample, true);
     view.setInt16(offset + 2, sample, true);
