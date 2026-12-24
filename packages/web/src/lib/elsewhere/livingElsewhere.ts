@@ -210,8 +210,8 @@ export class LivingElsewhere {
       pose: (name, spot) => batch.pose(indexOf(name), place.multiplyMatrices(IN_WORLD, spot)),
       signal: (name, color, state) => batch.signal(indexOf(name), color, state),
       show: (name, isShown) => batch.setVisible(indexOf(name), isShown),
-      shine: (light, strength) => {
-        this.#lamps[light] = { ...this.#lamps[light]!, strength };
+      shine: (light, strength, at) => {
+        this.#lamps[light] = { ...this.#lamps[light]!, ...(at && this.#toWorld(at)), strength };
       },
       play: (ring, at) => this.#rung.push({ ring, at }),
       offer: (deed) => this.#deeds.push(deed),

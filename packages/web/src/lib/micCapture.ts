@@ -1,6 +1,6 @@
 import { VOICE_SAMPLE_RATE } from "@t3-office/protocol";
 
-function downsampleToPcm16(input: Float32Array, inputSampleRate: number): Uint8Array {
+function downsampleToPcm16(input: Float32Array, inputSampleRate: number): Uint8Array<ArrayBuffer> {
   const ratio = inputSampleRate / VOICE_SAMPLE_RATE;
   const outputLength = Math.max(1, Math.floor(input.length / ratio));
   const pcm = new Int16Array(outputLength);
@@ -25,7 +25,7 @@ export interface MicCaptureSession {
 }
 
 export async function startBrowserMicCapture(
-  onPcm16Chunk: (chunk: Uint8Array) => void,
+  onPcm16Chunk: (chunk: Uint8Array<ArrayBuffer>) => void,
   onAudioLevel?: (rms: number) => void,
 ): Promise<MicCaptureSession> {
   const stream = await navigator.mediaDevices.getUserMedia({
