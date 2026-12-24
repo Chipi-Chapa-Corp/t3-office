@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
@@ -20,6 +21,8 @@ function openBar() {
   let clock = 1000;
   const live: LiveRoom<Mover> = {
     room: ROOM,
+    inWorld: new THREE.Matrix4(),
+    sculpt: () => () => undefined,
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "you", at: clock * 1000 }) },
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),
