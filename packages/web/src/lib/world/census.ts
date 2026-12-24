@@ -1,5 +1,6 @@
 import { GOOD_KINDS, type GoodKind } from "../things/goodKinds.ts";
 import { MOUTHS } from "../things/goals.ts";
+import { ARM_REACH } from "../things/goods.ts";
 import { kindOf, specOf } from "../things/catalog.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { USES } from "../things/uses.ts";
@@ -12,8 +13,6 @@ import { SEAT_POSES } from "./seatPoses.ts";
 import { SHRUB_RECIPES } from "./shrubs.ts";
 import { TREE_FORMS } from "./trees.ts";
 import { FLEET, HIRED, TWO_WHEELERS } from "./vehicles/catalog.ts";
-
-const ARM = 2.35;
 
 export function answerTo(model: string): Answer {
   if (model in SEAT_POSES || model in MOUTHS || model in USES || model in INTERACT_META) return "use";
@@ -36,7 +35,7 @@ export interface Site {
   readonly things: readonly ThingHome[];
 }
 
-export function takeCensus(sites: readonly Site[], { models }: PackedKit, within: Quad, answerOf: (model: string) => Answer = answerTo): Counted[] {
+export function takeCensus(sites: readonly Site[], { models }: PackedKit, within: Quad, answerOf: (model: string) => Answer = answerTo, goodsAnswer: "take" | "owes take" = "take"): Counted[] {
   const byName = new Map(models.map((model) => [model.name, model]));
   const goodsOf = (asset: string): PackedModel[] => {
     const goods: PackedModel[] = [];
@@ -56,7 +55,7 @@ export function takeCensus(sites: readonly Site[], { models }: PackedKit, within
       if (!isWhole) count({ place, what: asset, on: null, answer: answerOf(asset) });
       for (const { good } of goods) {
         const height = y + good!.foot[1];
-        count({ place, what: GOOD_KINDS[good!.kind as GoodKind].name, on: asset, answer: height > ARM ? "out of reach" : "owes take" });
+        count({ place, what: GOOD_KINDS[good!.kind as GoodKind].name, on: asset, answer: height > ARM_REACH ? "out of reach" : goodsAnswer });
       }
     }
     for (const { id } of things) count({ place, what: specOf(id)!.name, on: kindOf(id), answer: "take" });

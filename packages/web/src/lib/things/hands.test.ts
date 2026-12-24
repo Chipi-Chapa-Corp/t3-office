@@ -4,13 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BenchStore } from "../benchStore.ts";
 import { ParticlePool3D } from "../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
+import { openWorkshop } from "../world/workshop.ts";
 import { moveSpot } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
 import { type Crash, flyOverTheBar, partAfterHit, slip } from "./crash.ts";
 import { letFly } from "./falling.ts";
 import { roll } from "./flight.ts";
 import { glide } from "./glide.ts";
+import { Shelves } from "./goods.ts";
 import { rideOf, rideUnderFeet } from "./ownRide.ts";
 import { findSpot } from "./placing.ts";
 import { collideThing, overlap } from "./spots.ts";
@@ -31,6 +34,24 @@ beforeEach(stopTheClock);
 afterEach(startTheClock);
 
 describe("using what is in the hands", () => {
+  it("waits with empty hands for the shape of a good, and gives it back when no shelf knows it", () => {
+    const { store, stage, hands, world, press, pass, sent } = standWith(["apple"]);
+    const lost = "goods:shelf_of_yesterday-0-0-0-1";
+    store.update({ id: lost, step: 0, place: { type: "held", by: "me", isUsed: true } });
+    pass(100);
+    hands.live(world);
+    expect(hands.hint(world, Infinity)).toBeNull();
+    press("E");
+    press("Q");
+    expect(sent).toEqual([]);
+    expect(store.heldBy("me")?.id).toBe(lost);
+    stage.stock("town", new Shelves(new Kit(openWorkshop("shops")), () => null));
+    hands.live(world);
+    expect(sent).toEqual([{ type: "return_thing", id: lost }]);
+    press("E");
+    expect(store.heldBy("me")?.id).toBe("apple:home");
+  }, 20_000);
+
   it("waters what was eaten back onto its plant, and nothing that was never planted", () => {
     const { store, press, sent } = standWith(["watering_can", "tomato", "apple"]);
     for (const id of ["tomato:home", "apple:home"]) store.update({ id, step: 0, place: { type: "gone", since: 0, departure: null } });
@@ -266,7 +287,7 @@ it("leans the next thing beside the one that already leans there", () => {
     store.update({ id: `${kind}:home`, step: 0, place: { type: "held", by: "me", isUsed: false } });
     press("Q");
   }
-  const [first, second] = stage.loose.map(({ spec, spot }) => collideThing(spec.model, spot));
+  const [first, second] = stage.loose.map(({ spec, spot }) => collideThing(spec, spot));
   expect(stage.loose.map(({ spot }) => new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(...spot.turn)).y > 0.9)).toEqual([true, true]);
   expect(first!.some((part) => second!.some((other) => overlap(part, other)))).toBe(false);
 });

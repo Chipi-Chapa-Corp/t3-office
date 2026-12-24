@@ -43,6 +43,7 @@ import { carveUmbrella, umbrella } from "./kinds/umbrella.ts";
 import { carveWaterBalloon, waterBalloon } from "./kinds/waterBalloon.ts";
 import { carveWateringCan, wateringCan } from "./kinds/wateringCan.ts";
 import { carveNet } from "./nets.ts";
+import { GOODS, goodSpec } from "./goods.ts";
 import type { ThingSpec } from "./thing.ts";
 
 export const KINDS: Readonly<Record<string, ThingSpec>> = {
@@ -159,7 +160,7 @@ export function assembleThings(carved: readonly (readonly [string, PackedGeometr
 export const kindOf = (id: string): string => id.slice(0, id.indexOf(":"));
 
 export function specOf(id: string): ThingSpec | null {
-  return KINDS[kindOf(id)] ?? null;
+  return kindOf(id) === GOODS ? goodSpec(id) : (KINDS[kindOf(id)] ?? null);
 }
 
 export function paintOf(id: string, { paints }: ThingSpec): number {

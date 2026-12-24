@@ -1,59 +1,53 @@
-import type { BoardMark, PlacedFurniture } from "@t3-office/protocol";
+import type { BoardElement, BoardPicture, PlacedFurniture, Sketch } from "@t3-office/protocol";
 import { z } from "zod";
-import { pictureOf } from "./boardImage.ts";
-import { ShapeSchema, sketch } from "./boardSketch.ts";
 
-const MOST_SHAPES = 60;
+const MOST_SHAPES = 200;
+const MOST_LISTED = 400;
+const LONGEST_MERMAID = 20_000;
 export const DRAW_EVERY_MS = 10_000;
 
+const SHAPES = ["rectangle", "ellipse", "diamond", "arrow", "line", "text", "frame"] as const;
 const LookSchema = z.object({ boardId: z.string().optional() }).strict();
 const DrawSchema = z
-  .object({ boardId: z.string().optional(), shapes: z.array(ShapeSchema).min(1).max(MOST_SHAPES), replaceMine: z.boolean().default(false) })
-  .strict();
+  .object({
+    boardId: z.string().optional(),
+    elements: z.array(z.object({ type: z.enum(SHAPES) }).passthrough()).min(1).max(MOST_SHAPES).optional(),
+    mermaid: z.string().trim().min(1).max(LONGEST_MERMAID).optional(),
+    replaceMine: z.boolean().default(false),
+  })
+  .strict()
+  .refine(({ elements, mermaid }) => (elements === undefined) !== (mermaid === undefined), "give either elements or mermaid");
 
-const frame = { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } };
 const boardId = { type: "string", description: "Which whiteboard, from the list that office_whiteboard_look returns. Leave out if the office has only one." };
 
 export const LOOK_AT_BOARD = {
   name: "office_whiteboard_look",
   description:
-    "See a whiteboard of the office as a picture, together with the words written on it and who wrote them. Use it when somebody says \"like on the board\". Without boardId it lists the boards you may see, and shows the picture if there is only one.",
+    "See a whiteboard of the office: a picture of it and its Excalidraw elements with who drew them. Use it when somebody says \"like on the board\". Without boardId it lists the boards you may see, and shows the board if there is only one.",
   inputSchema: { type: "object", properties: { boardId }, additionalProperties: false },
 };
 
 export const DRAW_ON_BOARD = {
   name: "office_whiteboard_draw",
   description: [
-    "Draw on a whiteboard in the office: people there watch the lines appear one after another, as if by a pen. Good for a small diagram while you explain something. Look at the board first and draw where it is free.",
-    "The board is 1480 wide and 1040 high, 0,0 is the top left corner. A box or ellipse may carry a text, which is centred and wrapped inside; a medium letter is about 35 wide and 42 high, so 160 by 110 holds one short word. Points of lines and arrows are [x, y]; an arrow points at its last point. A sticky note is 210 square. Text is a pen, not a page: a few words, no emoji.",
-    `At most ${MOST_SHAPES} shapes per call and one call per ${DRAW_EVERY_MS / 1000} seconds. You cannot erase what others drew; replaceMine takes away what you drew there before.`,
+    "Draw on a whiteboard in the office; people there see it at once and can go on with it in Excalidraw. Good for a small diagram while you explain something. Look at the board first and draw where it is free.",
+    "Give either mermaid (placed to the right of what is there) or elements in Excalidraw's skeleton format, x to the right and y down, in the same coordinates office_whiteboard_look returns. The empty board shows 0,0 to 1480,1040.",
+    'Example: [{"type":"rectangle","id":"a","x":0,"y":0,"width":200,"height":90,"label":{"text":"queue"}},{"type":"ellipse","id":"b","x":400,"y":0,"width":200,"height":90,"backgroundColor":"#a5d8ff","label":{"text":"worker"}},{"type":"arrow","x":205,"y":45,"width":190,"height":0,"start":{"id":"a"},"end":{"id":"b"},"label":{"text":"job"}},{"type":"text","x":0,"y":140,"text":"twice at most","fontSize":28}]',
+    `At most ${MOST_SHAPES} elements per call and one call per ${DRAW_EVERY_MS / 1000} seconds. A person who may see the board has to be in the office. You cannot erase what others drew; replaceMine takes away what agents of your host drew there before.`,
   ].join("\n"),
   inputSchema: {
     type: "object",
     properties: {
       boardId,
-      shapes: {
+      elements: {
         type: "array",
         minItems: 1,
         maxItems: MOST_SHAPES,
-        description: "Drawn in this order. box, ellipse: x, y, w, h and maybe text. line, arrow: points. text: x, y, text, size. note: x, y, text, paper.",
-        items: {
-          type: "object",
-          properties: {
-            shape: { type: "string", enum: ["box", "ellipse", "line", "arrow", "text", "note"] },
-            ...frame,
-            points: { type: "array", items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 } },
-            text: { type: "string" },
-            size: { type: "string", enum: ["small", "medium", "large"] },
-            ink: { type: "string", enum: ["black", "blue", "red", "green"] },
-            paper: { type: "string", enum: ["yellow", "pink", "blue", "green"] },
-          },
-          required: ["shape"],
-        },
+        items: { type: "object", properties: { type: { type: "string", enum: SHAPES } }, required: ["type"], additionalProperties: true },
       },
+      mermaid: { type: "string", description: "A mermaid diagram instead of elements." },
       replaceMine: { type: "boolean", description: "Take away your earlier drawing on this board first (default false)." },
     },
-    required: ["shapes"],
     additionalProperties: false,
   },
 };
@@ -68,14 +62,32 @@ export interface McpBoard {
 }
 
 export interface BoardArtist {
-  marksOn(id: string): readonly BoardMark[];
-  perform(id: string, by: string, marks: readonly BoardMark[], replacesOwn: boolean): { readonly seconds: number } | { readonly refusal: string };
+  drawnOn(id: string): readonly { readonly by: string; readonly element: BoardElement }[];
+  pictureOf(id: string): BoardPicture | null;
+  sketch(id: string, by: string, drawing: Sketch, replacesOwn: boolean): Promise<{ readonly drawn: number } | { readonly refusal: string }>;
 }
 
-type Outcome = { readonly ok: true; readonly data: unknown; readonly image?: Buffer } | { readonly ok: false; readonly errorMessage: string };
+export interface ToolImage {
+  readonly data: string;
+  readonly mimeType: string;
+}
+
+type Outcome = { readonly ok: true; readonly data: unknown; readonly image?: ToolImage } | { readonly ok: false; readonly errorMessage: string };
 
 const refuse = (errorMessage: string): Outcome => ({ ok: false, errorMessage });
 const explain = ({ issues }: z.ZodError): string => issues.slice(0, 3).map(({ path, message }) => `${path.join(".") || "arguments"}: ${message}`).join("; ");
+const DESCRIBES = ["text", "containerId", "name", "link", "strokeColor", "backgroundColor", "startBinding", "endBinding", "frameId", "points"] as const;
+
+function describe({ by, element }: { readonly by: string; readonly element: BoardElement }, nameOf: (author: string) => string): Record<string, unknown> {
+  const { id, type, x, y, width, height } = element;
+  const told = DESCRIBES.filter((key) => element[key] && !(key === "points" && type === "freedraw") && element[key] !== "transparent").map((key) => [key, element[key]] as const);
+  return { id, type, by: nameOf(by), x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height), ...Object.fromEntries(told) };
+}
+
+function openPicture({ image }: BoardPicture): ToolImage {
+  const [head, data] = image.split(",") as [string, string];
+  return { data, mimeType: head.slice("data:".length, head.indexOf(";")) };
+}
 
 function pick(boards: readonly McpBoard[], id: string | undefined): McpBoard | string {
   if (boards.length === 0) return "There is no whiteboard in the office. office_place_furniture can put one up (kind whiteboard).";
@@ -83,7 +95,7 @@ function pick(boards: readonly McpBoard[], id: string | undefined): McpBoard | s
   return boards.length === 1 ? boards[0]! : `Say which whiteboard with boardId: ${boards.map(({ item, room }) => `${item.id} (${room})`).join(", ")}.`;
 }
 
-export function useBoards(tool: string, args: unknown, all: readonly McpBoard[], artist: BoardArtist, by: string, nameOf: (author: string) => string): Outcome {
+export async function useBoards(tool: string, args: unknown, all: readonly McpBoard[], artist: BoardArtist, by: string, nameOf: (author: string) => string): Promise<Outcome> {
   const boards = all.filter(({ refusesSight }) => refusesSight === null);
   if (tool === LOOK_AT_BOARD.name) {
     const parsed = LookSchema.safeParse(args);
@@ -91,21 +103,21 @@ export function useBoards(tool: string, args: unknown, all: readonly McpBoard[],
     const { boardId } = parsed.data;
     const hidden = all.find(({ item, refusesSight }) => item.id === boardId && refusesSight !== null);
     if (hidden) return refuse(hidden.refusesSight!);
-    const list = boards.map(({ item, room }) => ({ boardId: item.id, room, isBlank: artist.marksOn(item.id).length === 0 }));
-    if (boardId === undefined && boards.length !== 1) return { ok: true, data: { boards: list } };
+    if (boardId === undefined && boards.length !== 1) return { ok: true, data: { boards: boards.map(({ item, room }) => ({ boardId: item.id, room, isBlank: artist.drawnOn(item.id).length === 0 })) } };
     const board = pick(boards, boardId);
     if (typeof board === "string") return refuse(board);
-    const marks = artist.marksOn(board.item.id);
-    const words = marks.flatMap((mark) => (mark.kind === "line" ? [] : [{ by: nameOf(mark.by), kind: mark.kind, x: mark.x, y: mark.y, text: mark.text }]));
-    return { ok: true, data: { boardId: board.item.id, room: board.room, drawnBy: [...new Set(marks.map((mark) => nameOf(mark.by)))], words }, image: pictureOf(marks) };
+    const drawn = artist.drawnOn(board.item.id);
+    const picture = artist.pictureOf(board.item.id);
+    const elements = drawn.slice(0, MOST_LISTED).map((each) => describe(each, nameOf));
+    return { ok: true, data: { boardId: board.item.id, room: board.room, elements, notListed: drawn.length - elements.length }, ...(picture && { image: openPicture(picture) }) };
   }
   const parsed = DrawSchema.safeParse(args);
   if (!parsed.success) return refuse(explain(parsed.error));
-  const board = pick(boards, parsed.data.boardId);
+  const { boardId, elements, mermaid, replaceMine } = parsed.data;
+  const board = pick(boards, boardId);
   if (typeof board === "string") return refuse(board);
   if (board.refusesInk) return refuse(board.refusesInk);
-  const marks = sketch(parsed.data.shapes, by, Date.now().toString(36));
-  const performed = artist.perform(board.item.id, by, marks, parsed.data.replaceMine);
-  if ("refusal" in performed) return refuse(performed.refusal);
-  return { ok: true, data: { boardId: board.item.id, room: board.room, drawn: marks.length, takesSeconds: performed.seconds, note: "The lines appear one after another. Look at the board afterwards to check it." } };
+  const sketched = await artist.sketch(board.item.id, by, elements ? { elements } : { mermaid: mermaid! }, replaceMine);
+  if ("refusal" in sketched) return refuse(sketched.refusal);
+  return { ok: true, data: { boardId: board.item.id, room: board.room, drawn: sketched.drawn, note: "It hangs on the board now. Look at the board to check it." } };
 }

@@ -4,8 +4,8 @@ import { BenchStore } from "../benchStore.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import type { KitBatch } from "../world/kitBatch.ts";
 import { findZones, furnishOffice, OfficePlan } from "../world/officePlan.ts";
-import { nameOfPlace } from "../world/plan.ts";
 import { KINDS } from "./catalog.ts";
+import { nameOfPlace } from "./goods.ts";
 import { Usables } from "./usables.ts";
 import { usesOf } from "./uses.ts";
 

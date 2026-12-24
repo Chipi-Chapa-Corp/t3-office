@@ -1607,7 +1607,7 @@ export async function startOfficeServer(
   }
 
   const janitor: JanitorController = new JanitorController({
-    sleepDurationMs: 10_000,
+    sleepDurationMs: 45_000,
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getLyingCat: () => cat.getLyingPoint(),
@@ -1623,6 +1623,7 @@ export async function startOfficeServer(
       broadcast({ type: "avatar_updated", avatar: carrier });
       return { x: carrier.x, y: carrier.y };
     },
+    onCannotReach: (area) => console.warn(`[janitor] cannot reach "${area}": furniture is in the way`),
   });
   janitor.start();
   const robotCalls = new RobotCalls({
@@ -1688,7 +1689,7 @@ export async function startOfficeServer(
   });
   cat.start();
   const thingDesk = new ThingDesk(
-    options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
+    options.stateFile ? path.dirname(options.stateFile) : null,
     office,
     broadcast,
     (bytes) => storeOfficeAttachment("image/jpeg", bytes),
@@ -1705,6 +1706,7 @@ export async function startOfficeServer(
       return !room?.isPrivate || ownsHost(room.hostId, avatarId);
     },
     canDraw: (avatarId, { x, y }) => canFurnish(avatarId, x, y),
+    present: () => avatarIdBySocket,
     send: (socketId, message) => {
       const socket = clients.get(socketId);
       if (socket) sendTo(socket, message);
@@ -3142,6 +3144,7 @@ export async function startOfficeServer(
             boards.carry(leavingId, id);
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
+          thingDesk.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
@@ -3241,7 +3244,7 @@ export async function startOfficeServer(
         threads: getSharedThreads(),
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
-        things: thingDesk.things.list(),
+        things: thingDesk.all,
         runs: arcade.runs,
         champions: arcade.champions,
         benches: benches.list(),
@@ -3308,7 +3311,7 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }

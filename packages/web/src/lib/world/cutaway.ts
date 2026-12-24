@@ -4,7 +4,7 @@ import { SHOP } from "./shopPlan.ts";
 
 const PEEK_RADIUS = { outside: 2.1, inside: 0.75 } as const;
 const PEEK_OFF = 0.01;
-const PEEK_STOPS = { onFoot: { around: 1.1, overhead: 0.3 }, inBasket: { around: 2.2, overhead: 2.2 } } as const;
+const PEEK_STOPS = { onFoot: { around: 1.1, overhead: 0.3 }, inBasket: { around: 2.2, overhead: 2.2 }, inCar: { around: 3.6, overhead: 3.6 } } as const;
 const WALL_STOP = 0.2;
 const FADE_PER_SECOND = 5;
 export const CLOSE_UP = 3.5;
