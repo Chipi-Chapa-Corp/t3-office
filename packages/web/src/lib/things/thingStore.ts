@@ -1,45 +1,95 @@
-import type { ThingPlace, ThingRequest, ThingState } from "@t3-office/protocol";
+import { FLIGHT_STEP_MS, type LeftPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
+
+export type Situation = Omit<ThingState, "id">;
+export type HeldThing = Pick<ThingState, "id" | "step"> & { readonly isUsed: boolean };
+
+function isSameFlight(known: Situation | undefined, { flight, spot }: LeftPlace): boolean {
+  if (known?.place.type !== "left" || !known.place.flight || !flight) return false;
+  return known.place.flight.length === flight.length && known.place.spot.at.join() === spot.at.join();
+}
 
 export class ThingStore {
-  readonly #places = new Map<string, ThingPlace>();
+  readonly #moved = new Map<string, Situation>();
+  readonly #tookOff = new Map<string, number>();
+  readonly #stepped = new Map<string, number>();
+  readonly #signals = new Map<string, { readonly signal: number; readonly at: number }>();
+  #listener: (id: string, what: "step" | number) => void = () => undefined;
   #version = 0;
 
   get version(): number {
     return this.#version;
   }
 
+  listen(listener: (id: string, what: "step" | number) => void): void {
+    this.#listener = listener;
+  }
+
   setAll(things: readonly ThingState[]): void {
-    this.#places.clear();
-    for (const { id, place } of things) this.#places.set(id, place);
+    for (const known of [this.#moved, this.#tookOff, this.#stepped, this.#signals]) known.clear();
+    for (const { id, ...situation } of things) this.#moved.set(id, situation);
     this.#version += 1;
   }
 
-  update({ id, place }: ThingState): void {
-    this.#places.set(id, place);
+  update({ id, step, place }: ThingState): void {
+    const known = this.#moved.get(id);
+    const hasStepped = place.type === "held" && (known?.step ?? 0) !== step;
+    if (place.type === "left" && place.flight && !isSameFlight(known, place)) this.#tookOff.set(id, performance.now());
+    this.#moved.set(id, { step, place });
     this.#version += 1;
+    if (!hasStepped) return;
+    this.#stepped.set(id, performance.now());
+    this.#listener(id, "step");
   }
 
   forget(ids: readonly string[]): void {
-    for (const id of ids) this.#places.delete(id);
+    for (const id of ids) for (const known of [this.#moved, this.#tookOff, this.#stepped, this.#signals]) known.delete(id);
     this.#version += 1;
+  }
+
+  signal({ id, signal }: Omit<ThingSignal, "type">): void {
+    this.#signals.set(id, { signal, at: performance.now() });
+    this.#listener(id, signal);
   }
 
   expect(request: ThingRequest, selfId: string): void {
     const { id } = request;
-    if (request.type === "put_thing") this.update({ id, place: { ...request, type: "left", since: 0 } });
-    else this.update({ id, place: { type: "held", by: selfId, isUsed: request.isUsed } });
+    const step = this.get(id)?.step ?? 0;
+    const held = (isUsed: boolean) => ({ type: "held", by: selfId, isUsed }) as const;
+    if (request.type === "take_thing") this.update({ id, step, place: held(request.isUsed) });
+    else if (request.type === "use_thing") this.update({ id, step: request.step, place: held(request.isUsed) });
+    else if (request.type === "wear_thing") this.update({ id, step, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
+    else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0 } });
+    else this.update({ id, step, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
   }
 
-  get(id: string): ThingPlace | null {
-    return this.#places.get(id) ?? null;
+  get(id: string): Situation | null {
+    return this.#moved.get(id) ?? null;
   }
 
-  heldBy(avatarId: string): { readonly id: string; readonly isUsed: boolean } | null {
-    for (const [id, place] of this.#places) if (place.type === "held" && place.by === avatarId) return { id, isUsed: place.isUsed };
+  flightAge(id: string): number {
+    return (performance.now() - this.#tookOff.get(id)!) / FLIGHT_STEP_MS;
+  }
+
+  secondsSinceStep(id: string): number {
+    return (performance.now() - (this.#stepped.get(id) ?? -Infinity)) / 1000;
+  }
+
+  lastSignal(id: string): { readonly signal: number; readonly seconds: number } | null {
+    const last = this.#signals.get(id);
+    return last ? { signal: last.signal, seconds: (performance.now() - last.at) / 1000 } : null;
+  }
+
+  heldBy(avatarId: string): HeldThing | null {
+    for (const [id, { step, place }] of this.#moved) if (place.type === "held" && place.by === avatarId) return { id, step, isUsed: place.isUsed };
     return null;
   }
 
-  entries(): IterableIterator<[string, ThingPlace]> {
-    return this.#places.entries();
+  wornBy(avatarId: string): string | null {
+    for (const [id, { place }] of this.#moved) if (place.type === "worn" && place.by === avatarId) return id;
+    return null;
+  }
+
+  entries(): IterableIterator<[string, Situation]> {
+    return this.#moved.entries();
   }
 }

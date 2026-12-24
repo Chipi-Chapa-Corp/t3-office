@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 import { cloneModel } from "../modelLoader.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
+import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
@@ -58,6 +59,7 @@ export class Neighbourhood extends Place {
   readonly flow: Traffic;
   readonly #shrubs: readonly Collider[];
   readonly #stones: readonly Collider[];
+  readonly #things: readonly ThingHome[];
   #night = 0;
 
   constructor(layout: OfficeLayout, footprint: Footprint, surfaces = new SurfaceBuilder(GROUND_ORDER)) {
@@ -71,6 +73,7 @@ export class Neighbourhood extends Place {
     this.detours = [...shrubs, ...stones];
     this.#shrubs = shrubs;
     this.#stones = stones;
+    this.#things = [...this.garden.things, ...stockOn([...this.plan.placements, ...this.garden.placements])];
     this.footprint = footprint;
     this.outline = outlineOf(layout);
   }
@@ -81,7 +84,7 @@ export class Neighbourhood extends Place {
   }
 
   get things(): readonly ThingHome[] {
-    return this.garden.things;
+    return this.#things;
   }
 
   get traffic(): readonly TrafficCar[] {

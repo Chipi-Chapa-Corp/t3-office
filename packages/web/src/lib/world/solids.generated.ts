@@ -1,6 +1,10 @@
 import type { SolidShape } from "@t3-office/protocol";
 
 export const WORLD_SOLIDS = {
+  apple: [
+  ],
+  ball: [
+  ],
   bandstand: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 2.45, bottom: 0, top: 0.49 },
     { x: 0, z: 0, halfW: 1.875, halfD: 1.875, round: 0, bottom: 0, top: 0.49 },
@@ -115,6 +119,8 @@ export const WORLD_SOLIDS = {
   ],
   bollard: [
     { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.903 },
+  ],
+  book: [
   ],
   bookcase: [
     { x: 0, z: -0.012, halfW: 0.7, halfD: 0.213, round: 0, bottom: 0, top: 1.965 },
@@ -604,6 +610,8 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
     { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
     { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
+  ],
+  straw_hat: [
   ],
   swing_set: [
     { x: -0.7, z: -0.1, halfW: 0.3, halfD: 0.125, round: 0, bottom: 0, top: 0.335 },

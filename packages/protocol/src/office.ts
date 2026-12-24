@@ -17,7 +17,7 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
-import { PutThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema } from "./things.ts";
+import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WearThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -705,7 +705,11 @@ export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
 export const ClientMessageSchema = z.discriminatedUnion("type", [
   TakeThingSchema,
   UseThingSchema,
+  WearThingSchema,
+  FinishThingSchema,
   PutThingSchema,
+  KickThingSchema,
+  SignalThingSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -988,6 +992,11 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("things_went_home"),
     ids: z.array(z.string()),
+  }),
+  z.object({
+    type: z.literal("thing_signalled"),
+    id: z.string(),
+    signal: z.number(),
   }),
   z.object({
     type: z.literal("welcome"),

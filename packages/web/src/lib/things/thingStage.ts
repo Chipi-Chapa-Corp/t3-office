@@ -1,4 +1,4 @@
-import type { Collider, ThingPlace, ThingSpot } from "@t3-office/protocol";
+import type { Collider, LeftPlace, ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Kit } from "../world/kit.ts";
 import { KitBatch } from "../world/kitBatch.ts";
@@ -10,17 +10,30 @@ import { collideThing, matrixOf, restingAs } from "./spots.ts";
 import { AT_REST, type ThingHome, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 
-export interface RestingThing {
+const HARDEST_KNOCK = 9;
+const SOFTEST_KNOCK = 1.4;
+
+export interface FoundThing {
   readonly id: string;
   readonly spec: ThingSpec;
   readonly spot: ThingSpot;
   readonly colliders: readonly Collider[];
 }
 
-interface HeldThing {
+interface CarriedThing {
+  readonly id: string;
   readonly by: string;
   readonly spec: ThingSpec;
   readonly first: number;
+}
+
+interface FlyingThing {
+  readonly id: string;
+  readonly spec: ThingSpec;
+  readonly first: number;
+  readonly path: readonly ThingSpot[];
+  readonly spot: { at: [number, number, number]; turn: [number, number, number, number] };
+  knocked: number;
 }
 
 export interface Carriage {
@@ -29,32 +42,53 @@ export interface Carriage {
 }
 
 const pieceMatrix = new THREE.Matrix4();
+const [from, to] = [new THREE.Quaternion(), new THREE.Quaternion()];
 
 function lay(asset: string, id: string, spec: ThingSpec): Placement {
   return { asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1, tint: paintOf(id, spec) };
 }
 
+function follow({ path, spot }: FlyingThing, age: number): void {
+  const last = path.length - 1;
+  const before = Math.min(last - 1, Math.floor(age));
+  const share = Math.min(1, age - before);
+  const [a, b] = [path[before]!, path[before + 1]!];
+  from.set(...a.turn).slerp(to.set(...b.turn), share);
+  spot.at = [0, 1, 2].map((axis) => THREE.MathUtils.lerp(a.at[axis]!, b.at[axis]!, share)) as [number, number, number];
+  spot.turn = [from.x, from.y, from.z, from.w];
+}
+
+function knockAt(path: readonly ThingSpot[], i: number): number {
+  const [a, b, c] = [path[i - 1], path[i], path[i + 1]];
+  if (!a || !b || !c) return 0;
+  const change = [0, 1, 2].map((axis) => (c.at[axis]! - b.at[axis]! - (b.at[axis]! - a.at[axis]!)) * 20);
+  return Math.hypot(...change);
+}
+
 export class ThingStage {
   readonly root = new THREE.Group();
   readonly #store: ThingStore;
-  readonly #carriageOf: (avatarId: string) => Carriage | null;
+  readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
+  readonly #onKnock: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
   #homes: readonly ThingHome[] = [];
   #areas: ThingAreas | null = null;
   #homeBatch: { readonly batch: KitBatch; readonly first: number } | null = null;
   #moved: KitBatch | null = null;
-  #resting: readonly RestingThing[] = [];
-  #held: readonly HeldThing[] = [];
+  #resting: readonly FoundThing[] = [];
+  #flying: readonly FlyingThing[] = [];
+  #carried: readonly CarriedThing[] = [];
   #colliders: readonly Collider[] = [];
   #drawn: { readonly version: number; readonly kit: Kit | null } | null = null;
 
-  constructor(store: ThingStore, carriageOf: (avatarId: string) => Carriage | null) {
+  constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, onKnock: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void) {
     this.#store = store;
     this.#carriageOf = carriageOf;
+    this.#onKnock = onKnock;
     this.root.userData.staticWorld = true;
   }
 
-  get resting(): readonly RestingThing[] {
-    return this.#resting;
+  get loose(): readonly FoundThing[] {
+    return [...this.#resting, ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, spot, colliders: [] }))];
   }
 
   get colliders(): readonly Collider[] {
@@ -76,60 +110,87 @@ export class ThingStage {
     const { version } = this.#store;
     if (!this.#areas || (this.#drawn?.version === version && this.#drawn.kit === kit)) return false;
     this.#drawn = { version, kit };
-    const resting: RestingThing[] = [];
-    const held: HeldThing[] = [];
+    const resting: FoundThing[] = [];
+    const flying: FlyingThing[] = [];
+    const carried: CarriedThing[] = [];
     const placements: Placement[] = [];
-    const still: { readonly first: number; readonly matrices: readonly THREE.Matrix4[] }[] = [];
+    const still: { readonly spec: ThingSpec; readonly first: number; readonly place: THREE.Matrix4; readonly motion: ThingMotion }[] = [];
     this.#homes.forEach((home, i) => {
       const isHome = this.#store.get(home.id) === null;
       this.#homeBatch?.batch.setVisible(this.#homeBatch.first + i, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
     });
-    for (const [id, place] of this.#store.entries()) {
+    for (const [id, { place, step }] of this.#store.entries()) {
       const spec = specOf(id);
-      if (!spec) continue;
+      if (!spec || place.type === "gone") continue;
       const first = placements.length;
-      if (place.type === "held") {
-        held.push({ by: place.by, spec, first });
-        placements.push(...spec.pieces(AT_REST).map(({ asset }) => lay(asset, id, spec)));
+      const lie = (motion: ThingMotion) => placements.push(...spec.pieces(motion).map(({ asset }) => lay(asset, id, spec)));
+      if (place.type !== "left") {
+        carried.push({ id, by: place.by, spec, first });
+        lie(AT_REST);
         continue;
       }
-      const spot = this.#locate(place);
+      const spot = this.#locate(place, place.spot);
       if (!spot) continue;
+      if (place.flight && this.#store.flightAge(id) < place.flight.length - 1) {
+        const path = place.flight.map((point) => this.#locate(place, point)!);
+        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, knocked: Math.floor(this.#store.flightAge(id)) });
+        lie(AT_REST);
+        continue;
+      }
+      const motion = { ...restingAs(spot, spec).motion, step };
       resting.push(this.#rest(id, spec, spot));
-      const pieces = spec.pieces(restingAs(spot, spec).motion);
-      placements.push(...pieces.map(({ asset }) => lay(asset, id, spec)));
-      still.push({ first, matrices: pieces.map(({ matrix }) => matrixOf(spot).multiply(matrix)) });
+      still.push({ spec, first, place: matrixOf(spot), motion });
+      lie(motion);
     }
     this.#resting = resting;
+    this.#flying = flying;
+    this.#carried = carried;
     this.#colliders = resting.flatMap(({ colliders }) => colliders);
-    this.#held = held;
     if (kit) this.#draw(kit, placements);
-    for (const { first, matrices } of still) matrices.forEach((matrix, i) => this.#moved?.pose(first + i, matrix));
-    this.carry();
+    for (const { spec, first, place, motion } of still) this.#pose(spec, first, place, motion);
+    this.animate();
     return true;
   }
 
-  carry(): boolean {
-    for (const { by, spec, first } of this.#held) {
-      const carriage = this.#carriageOf(by);
-      spec.pieces(carriage?.motion ?? AT_REST).forEach(({ matrix }, i) => {
-        this.#moved?.setVisible(first + i, carriage !== null);
-        if (carriage) this.#moved?.pose(first + i, pieceMatrix.multiplyMatrices(carriage.matrix, matrix));
-      });
+  animate(): boolean {
+    for (const { id, by, spec, first } of this.#carried) {
+      const carriage = this.#carriageOf(by, id);
+      this.#pose(spec, first, carriage?.matrix ?? null, carriage?.motion ?? AT_REST);
     }
-    return this.#held.length > 0;
+    for (const thing of this.#flying) {
+      const age = this.#store.flightAge(thing.id);
+      follow(thing, age);
+      this.#pose(thing.spec, thing.first, matrixOf(thing.spot), AT_REST);
+      this.#hearKnocks(thing, age);
+      if (age >= thing.path.length - 1) this.#drawn = null;
+    }
+    return this.#carried.length + this.#flying.length > 0;
   }
 
   dispose(): void {
     this.#moved?.dispose();
   }
 
-  #rest(id: string, spec: ThingSpec, spot: ThingSpot): RestingThing {
-    return { id, spec, spot, colliders: collideThing(spec.model, spot) };
+  #hearKnocks(thing: FlyingThing, age: number): void {
+    for (; thing.knocked < Math.min(age, thing.path.length); thing.knocked += 1) {
+      const strength = knockAt(thing.path, thing.knocked);
+      if (strength > SOFTEST_KNOCK && strength > knockAt(thing.path, thing.knocked + 1)) this.#onKnock(thing, Math.min(1, strength / HARDEST_KNOCK));
+    }
   }
 
-  #locate({ frame, spot }: Extract<ThingPlace, { type: "left" }>): ThingSpot | null {
+  #pose(spec: ThingSpec, first: number, place: THREE.Matrix4 | null, motion: ThingMotion): void {
+    spec.pieces(motion).forEach(({ matrix }, i) => {
+      this.#moved?.setVisible(first + i, place !== null && matrix !== null);
+      if (place && matrix) this.#moved?.pose(first + i, pieceMatrix.multiplyMatrices(place, matrix));
+    });
+  }
+
+  #rest(id: string, spec: ThingSpec, spot: ThingSpot): FoundThing {
+    return { id, spec, spot, colliders: spec.isSolid ? collideThing(spec.model, spot) : [] };
+  }
+
+  #locate({ frame }: LeftPlace, spot: ThingSpot): ThingSpot | null {
     const origin = this.#areas!.originOf(frame);
     return origin && moveSpot(spot, origin, 1);
   }

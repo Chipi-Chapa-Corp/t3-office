@@ -1,10 +1,20 @@
 import type { Carver } from "../world/carver.ts";
+import { apple, carveApple } from "./kinds/apple.ts";
+import { ball, carveBall } from "./kinds/ball.ts";
 import { bicycle, carveBicycle } from "./kinds/bicycle.ts";
+import { book, carveBook } from "./kinds/book.ts";
+import { carveStrawHat, strawHat } from "./kinds/strawHat.ts";
 import type { ThingSpec } from "./thing.ts";
 
-export const KINDS: Readonly<Record<string, ThingSpec>> = { bicycle };
+export const KINDS: Readonly<Record<string, ThingSpec>> = { apple, ball, bicycle, book, straw_hat: strawHat };
 
-export const carveThings = (): Readonly<Record<string, () => Carver>> => ({ ...carveBicycle() });
+export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
+  ...carveApple(),
+  ...carveBall(),
+  ...carveBicycle(),
+  ...carveBook(),
+  ...carveStrawHat(),
+});
 
 export function specOf(id: string): ThingSpec | null {
   return KINDS[id.slice(0, id.indexOf(":"))] ?? null;
