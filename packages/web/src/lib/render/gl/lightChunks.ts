@@ -113,10 +113,11 @@ for ( int lamp = 0; lamp < int( litPointLights ); lamp ++ ) {
   PointLight pointLight = pointLights[ lamp ];
   vec3 toLight = pointLight.position - geometryPosition;
   float lightDistance = length( toLight );
-  if ( pointLight.distance > 0.0 && lightDistance >= pointLight.distance ) continue;
-  directLight.direction = toLight / lightDistance;
-  directLight.color = pointLight.color * getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );
-  ${SHADE}
+  if ( pointLight.distance == 0.0 || lightDistance < pointLight.distance ) {
+    directLight.direction = toLight / lightDistance;
+    directLight.color = pointLight.color * getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );
+    ${SHADE}
+  }
 }
 #endif
 #pragma unroll_loop_start
