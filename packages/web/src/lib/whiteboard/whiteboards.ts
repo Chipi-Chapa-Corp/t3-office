@@ -29,6 +29,7 @@ const LIFTED = 0.035;
 const RESTS_AFTER = 2.2;
 const REACHES_DOWN = 0.3;
 const DEEPEST_SQUAT = 0.42;
+const LEANS_IN = 0.5;
 const EASE = 9;
 const NEAR_ENOUGH = { across: 1.15, before: 1.7 } as const;
 const HINT_HEIGHT = 2.02;
@@ -187,7 +188,7 @@ export class Whiteboards {
     right.shoulder.getWorldPosition(shoulder);
     const wanted = isWriting ? THREE.MathUtils.clamp(shoulder.y - REACHES_DOWN - drawer.tip.y, 0, DEEPEST_SQUAT) : 0;
     drawer.drop += (wanted - drawer.drop) * (1 - Math.exp(-EASE * dt));
-    if (drawer.drop > 0.004) settleHips(body, { drop: drawer.drop / body.scale, twist: 0, tucked: 0 });
+    if (drawer.drop > 0.004) settleHips(body, { drop: drawer.drop / body.scale, twist: 0, lean: (LEANS_IN * drawer.drop) / DEEPEST_SQUAT, tucked: 0 });
     const share = smooth(0, 1, drawer.reach);
     if (share > 0) {
       hold.copy(drawer.tip).addScaledVector(towards, FIST_ABOVE_THE_NIB);

@@ -174,6 +174,8 @@ import { TownClock } from "../lib/world/townClock.ts";
 import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
 import { Rainfall } from "../lib/weather/rainfall.ts";
 import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
+import type { EasterEggBanner, EasterEggTriggerResult } from "../lib/world/easterEggs.ts";
+import { EasterEggOverlay } from "./EasterEggOverlay.tsx";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
 import { TelescopeView } from "./TelescopeView.tsx";
@@ -987,6 +989,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current);
   });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
+  const [easterEggBanner, setEasterEggBanner] = useState<EasterEggBanner | null>(null);
+  const [matrixOverlayActive, setMatrixOverlayActive] = useState(false);
   const [isWriting, setIsWriting] = useState(false);
   const thingHintElRef = useRef<HTMLDivElement | null>(null);
   const getGroundWorld = (): GroundWorld => ({
@@ -3218,6 +3222,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       if (shouldIgnoreSceneKeyDown(e)) return;
       propsRef.current.soundEngine.unlock();
+      if (!e.repeat) {
+        const pos = localPosRef.current;
+        worldStageRef.current?.onEasterEggKey(
+          e.code,
+          performance.now(),
+          pos ? { x: toWorldX(pos.x), z: toWorldZ(pos.y) } : undefined,
+          (x, y, z, count, colors) => spawnInteractionBurst(x, y, z, count, colors),
+        );
+      }
       if (isLocalStunned()) {
         if (e.code in HEADINGS || e.code === "KeyQ" || e.code === "KeyE") {
           e.preventDefault();
@@ -3343,6 +3356,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           viewpointRef.current?.peer(scopeOf(telescope));
           cameraFollowSelfRef.current = true;
           setIsPeering(true);
+          return;
+        }
+        const eggResult = worldStageRef.current?.interactEasterEggNear(
+          toWorldX(pos.x),
+          toWorldZ(pos.y),
+          performance.now(),
+          (x, y, z, count, colors) => spawnInteractionBurst(x, y, z, count, colors),
+        );
+        if (eggResult) {
+          e.preventDefault();
+          if (eggResult.teleportTo && localPosRef.current) {
+            localPosRef.current.x = toLayoutX(eggResult.teleportTo.x);
+            localPosRef.current.y = toLayoutY(eggResult.teleportTo.z);
+            localPosRef.current.vx = 0;
+            localPosRef.current.vy = 0;
+          }
           return;
         }
         let nearest: PlacedFurniture | null = null;
@@ -5119,6 +5148,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           flingSelf(push, fallsForward);
           propsRef.current.soundEngine.playChairBonkSound(true);
           spawnInteractionBurst(toWorldX(pos.x), 1.1, toWorldZ(pos.y), 14, [0xfde047, 0xfbbf24, 0xffffff]);
+          worldStage.triggerWasted(now, "Look both ways next time...");
         }
         if (localStunned && !isFlungRef.current) things.hands.lose(getHandsWorld()!, slip(pos.vx * WORLD_SCALE, pos.vy * WORLD_SCALE));
         const isFlung = isFlungRef.current;
@@ -6356,6 +6386,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           } else {
             rig.pttRing.visible = false;
           }
+          rig.person.skeleton.head.scale.setScalar(worldStage.easterEggFx.bigHeadScale);
           renderGraph.pose(rig.root);
           if (holdingMop) {
             rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
@@ -6436,11 +6467,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const mirror = findMirror();
         const whiteboard = findWhiteboard();
         const telescope = findTelescopeNear();
+        const easterEgg = localPosRef.current
+          ? worldStage.easterEggHintNear(toWorldX(localPosRef.current.x), toWorldZ(localPosRef.current.y))
+          : null;
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : telescope ? hintToPeer(telescope) : findNotice());
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
+        const nextBanner = worldStage.easterEggBanner;
+        setEasterEggBanner((prev) => (prev?.id === nextBanner?.id ? prev : nextBanner));
+        const nextMatrix = worldStage.easterEggFx.matrix > 0.02;
+        setMatrixOverlayActive((prev) => (prev === nextMatrix ? prev : nextMatrix));
       }
       if (thingHintElRef.current && thingHintAnchor) projectLabel(thingHintElRef.current, ...thingHintAnchor);
 
@@ -6464,6 +6502,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           scene.remove(th.mesh);
           disposeObjectSafe(th.mesh);
           soundEngine.playChairBonkSound(th.hitPlayer);
+          if (th.hitPlayer) worldStage.triggerWasted(now, "Bonked by flying office furniture");
           spawnInteractionBurst(
             th.toX,
             th.hitPlayer ? 1.35 : 0.45,
@@ -7495,6 +7534,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           timeSec: now * 0.001,
           clockSec: epochSec,
           hour,
+          nowMs: now,
+          playerSpot: localPosRef.current ? { x: toWorldX(localPosRef.current.x), z: toWorldZ(localPosRef.current.y) } : null,
+          burst: (x, y, z, count, colors) => spawnInteractionBurst(x, y, z, count, colors),
+          onEasterEggTrigger: (result: EasterEggTriggerResult) => {
+            if (result.teleportTo && localPosRef.current) {
+              localPosRef.current.x = toLayoutX(result.teleportTo.x);
+              localPosRef.current.y = toLayoutY(result.teleportTo.z);
+              localPosRef.current.vx = 0;
+              localPosRef.current.vy = 0;
+            }
+          },
         });
       }
 
@@ -7624,6 +7674,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       {thingHint && !isWriting && <ThingHintLabel ref={thingHintElRef} {...thingHint} />}
       {isWriting && <NotePad onWrite={writeNote} onClose={() => setIsWriting(false)} />}
       {mouseMode !== "orbit" && !needsCursor && !isPeering && <FirstPersonHud isHoldingMouse={mouseMode === "held"} />}
+      <EasterEggOverlay banner={easterEggBanner} matrixActive={matrixOverlayActive} />
     </div>
   );
 });
