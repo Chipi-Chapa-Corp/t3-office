@@ -1,9 +1,12 @@
+import { grow } from "./houses/greenery.ts";
+import { gonfalon, TRADE } from "./houses/large/tradeDress.ts";
 import { ARCHWAY, CHURCH_TOWER } from "./levels.ts";
 import { LOOKOUT, raiseLookout } from "./lookout.ts";
-import { BLANK, type Finish, type Masonry } from "./masonry.ts";
+import { BLANK, type Finish, type Masonry, type Opening } from "./masonry.ts";
 import type { Building, LandmarkKind } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { cornice, FREE, gableWall, pitched } from "./roofs.ts";
+import { signBand } from "./shopfront.ts";
 import { type Site, TRIM } from "./site.ts";
 
 const SILO = 15.4;
@@ -14,6 +17,10 @@ const FAR_FROM_CORNERS = 30;
 const GILT = 0xc09a4e;
 const FOOTING = 0xb9ae9c;
 const IRON = 0x2a2e36;
+const JOINT = 0xa89d8a;
+const TABLET = 0x6f675c;
+const RING = { width: 0.42, out: 0.13, stones: 17 } as const;
+const PIER_STONE = { h: 0.34, long: 0.58, short: 0.36, out: 0.05 } as const;
 
 export function spire(m: Masonry, half: number, y: number, z: number, h: number, color: number): void {
   for (let side = 0; side < 4; side += 1) {
@@ -49,7 +56,39 @@ function coverHall(site: Site, hall: Building, eaves: number, wall: Finish, pitc
   return h;
 }
 
-function raiseTownGate(site: Site, { w, d, color }: Building): void {
+function dressArch(m: Masonry, arch: Opening & { readonly arch: number }): void {
+  const { width, out, stones } = RING;
+  const spring = arch.y + arch.h - arch.arch;
+  const wider = (by: number) => ({ ...arch, w: arch.w + by * 2, h: arch.h + by, arch: arch.arch + by });
+  m.archway(arch, width, out, TRIM);
+  m.archway(wider(width), 0.1, 0.24, TRIM);
+  for (let i = 1; i < stones; i += 1) {
+    const turn = (Math.PI * i) / stones;
+    const at = (by: number) => [Math.cos(turn) * (arch.w / 2 + by), spring + Math.sin(turn) * (arch.arch + by)] as const;
+    m.beam(at(0.01), at(width), 0.025, out + 0.004, JOINT);
+  }
+  m.relief(0, arch.y + arch.h - 0.12, 0.44, 0.78, 0.3, TRIM);
+  m.relief(0, arch.y + arch.h + 0.66, 0.6, 0.1, 0.34, TRIM);
+}
+
+function dressPiers(site: Site, arch: Opening & { readonly arch: number }, w: number, top: number): void {
+  const { stone: m } = site;
+  const spring = arch.y + arch.h - arch.arch;
+  const [inner, outer] = [arch.w / 2, w / 2];
+  for (const side of [-1, 1]) {
+    m.relief(side * (inner + RING.width / 2), 0, RING.width, spring, RING.out, TRIM);
+    m.relief((side * (inner + outer)) / 2, 0, outer - inner, 0.62, 0.14, FOOTING, 0, "stone");
+    m.relief((side * (inner + outer)) / 2, spring - 0.1, outer - inner, 0.2, 0.2, TRIM);
+    const { h, long, short, out } = PIER_STONE;
+    for (let i = 0; 0.62 + (i + 1) * h < top - 0.34; i += 1) {
+      const wide = i % 2 ? short : long;
+      m.relief(side * (outer - wide / 2), 0.62 + i * h + 0.012, wide, h - 0.024, out, TRIM);
+    }
+    site.hang("wall_lantern", side * (inner + 0.86), spring - 0.42, 0);
+  }
+}
+
+function raiseTownGate(site: Site, { w, d, color, sign, seed }: Building): void {
   const { stone: m, shade } = site;
   const wall: Finish = { kind: "brick", color, plan: BLANK };
   const [top, half, high] = [7.6, 2.9, 18];
@@ -59,14 +98,23 @@ function raiseTownGate(site: Site, { w, d, color }: Building): void {
   m.within(0, 0, -d, Math.PI, () => m.pierced(face, [arch], wall, null));
   for (const [z, turn] of [[0, 0], [-d, Math.PI]] as const) {
     m.within(0, 0, z, turn, () => {
-      m.archway(arch, 0.34, 0.12, TRIM);
-      for (const side of [-1, 1]) m.relief(side * (arch.w / 2 + 0.17), 0, 0.34, ARCHWAY.h - 2, 0.12, TRIM);
-      m.relief(0, ARCHWAY.h - 0.1, 0.5, 0.75, 0.2, TRIM);
+      dressArch(m, arch);
+      dressPiers(site, arch, w, top);
+      signBand(site, sign, 0, 6.02, 5.6, 0.7, 0.16, TABLET);
+      for (const y of [5.92, 6.72]) m.relief(0, y, 5.9, 0.1, 0.24, TRIM);
     });
+  }
+  grow(site, { x0: ARCHWAY.w / 2 + 0.5, x1: w / 2, y0: 0, y1: 6.4 }, (seed % 89) / 89, PIER_STONE.out);
+  for (const side of [-1, 1]) {
+    site.within((side * ARCHWAY.w) / 2, 0, -d / 2, (-side * Math.PI) / 2, () => site.hang("wall_lantern", 0, 2.5, 0));
+    gonfalon(site, side * (w / 2 - 0.82), top, -0.2, side < 0 ? TRADE.teal : TRADE.coral);
   }
   m.walls(-w / 2, w / 2, -d, 0, 0, top, null, wall, null);
   cornice(site, { w, d }, top);
-  for (const x of [-1, 1]) for (const z of [-0.2, -d + 0.2]) for (let i = 0; i < 2; i += 1) m.box(x * (w / 2 - 0.35 - i * 0.95), top, z, 0.55, 0.6, 0.4, color, "brick");
+  for (const x of [-1, 1]) for (const z of [-0.2, -d + 0.2]) for (let i = 0; i < 2; i += 1) {
+    m.box(x * (w / 2 - 0.35 - i * 0.95), top, z, 0.55, 0.6, 0.4, color, "brick");
+    m.box(x * (w / 2 - 0.35 - i * 0.95), top + 0.6, z, 0.65, 0.09, 0.5, TRIM);
+  }
   m.walls(-half, half, -d / 2 - half, -d / 2 + half, top, high, wall, wall, wall);
   m.box(0, high - 0.1, -d / 2, half * 2 + 0.7, 0.34, half * 2 + 0.7, TRIM);
   for (const y of [top + 0.9, top + 5]) belfry(site, -d / 2, half, y, 0.4);

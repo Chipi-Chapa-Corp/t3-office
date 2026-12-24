@@ -121,7 +121,7 @@ function layEdges(town: TownPlan, west: Edge, at: (x: number, z: number) => Spot
     for (const [from, to] of storey === 0 ? SKYLINE.fronts : SKYLINE.behind) town.skyline(at(from, south), at(to, south), storey, 1);
     for (const [from, to] of SKYLINE.west) town.skyline([west(so + from) - behind, so + from], [west(so + to) - behind, so + to], storey, 1);
   }
-  for (const [x, z] of [[-42.8, 226], [-112.8, 226], [-115.2, 37]] as const) town.landmark("gate", ...at(x, z), SOUTH, 9.2, 3.6, 0xb98767);
+  for (const [name, x, z] of [["SOUTH END", -42.8, 226], ["SOUTH END", -112.8, 226], ["OLD TOWN", -115.2, 37]] as const) town.gate(name, ...at(x, z), SOUTH);
   town.landmark("minster", ...at(-78, 234), NORTH, 17, 30, 0xa05a45);
   const { buildings } = town;
   const isOpen = (x: number, z: number) => buildings.every((house) => {
