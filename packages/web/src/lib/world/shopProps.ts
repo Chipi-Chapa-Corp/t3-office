@@ -13,6 +13,7 @@ const STEEL = 0xb4bac0;
 const BRASS = 0xc9a053;
 const CRUST = [0xc98a45, 0xb8763a, 0xd9a35a] as const;
 const SPINES = [0x8c3f38, 0x2f5d58, 0x35507a, 0xc99a45, 0x6d5080, 0xd8ccb4, 0x486b3f, 0xa8623a, 0x2f3340] as const;
+const REDS = [0xd4443f, 0xe8635a, 0xf0a0a0] as const;
 const BLOOMS = [0xd9536a, 0xf0c04c, 0xe88a4a, 0xf4e9dc, 0x9a78c8, 0xe89ab4] as const;
 const TOYS = [0xd4544a, 0x3f86b8, 0xf0c04c, 0x5aa36a, 0xe88a4a, 0x8a68b8] as const;
 const LEAVES = [0x4d8040, 0x6b9a4c, 0x3f6e42] as const;
@@ -258,6 +259,14 @@ const windowBox = (bloom: readonly number[], seed: number) => () => {
   a.box([1.05, 0.2, 0.19], [0, -0.02, 0.095], WALNUT, 0.015);
   along(6, 0.96, (x) => sprig(a, x, -0.04 + (a.random() - 0.5) * 0.05, 0.16, 0.11, bloom));
   for (let i = 0; i < 9; i += 1) a.leaf(0.24, 0.07, [-0.48 + i * 0.12, -0.1, 0.2], [-0.9, 0, (a.random() - 0.5) * 0.8 + Math.PI], LEAVES[1], LEAVES[2], 0.2);
+  return a;
+};
+
+const distantWindowBox = (bloom: readonly number[], seed: number) => () => {
+  const a = new Carver(seed, 0.3);
+  a.box([1.05, 0.2, 0.19], [0, -0.02, 0.095], WALNUT);
+  along(4, 0.8, (x) => a.ball(0.13, [x, -0.05, 0.21], LEAVES[1], 1, { stretch: [1.1, 0.8, 0.7], sway: 0.15 }));
+  along(6, 0.9, (x) => a.ball(0.075, [x, -0.06 + (a.random() - 0.5) * 0.08, 0.33], any(a, bloom), 1));
   return a;
 };
 
@@ -929,8 +938,10 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
     a.box([0.012, 0.1, 0.11], [0, 0.2, -0.01], 0xf0c04c);
     a.box([0.26, 0.012, 0.03], [0, -0.25, -0.08], WALNUT, 0, { turn: [0, 0.6, 0] });
   }),
-  window_box_red: windowBox([0xd4443f, 0xe8635a, 0xf0a0a0], 380),
+  window_box_red: windowBox(REDS, 380),
   window_box_mixed: windowBox(BLOOMS, 381),
+  "window_box_red#far": distantWindowBox(REDS, 380),
+  "window_box_mixed#far": distantWindowBox(BLOOMS, 381),
   wall_lantern: () => {
     const a = new Carver(382, 0);
     a.box([0.1, 0.03, 0.24], [0, -0.015, 0], IRON, 0.008);

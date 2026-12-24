@@ -122,10 +122,15 @@ function laundry(): Carver {
 function ivy(): Carver {
   const a = new Carver(87, 0.4);
   const greens = [leaf, 0x4f9a4c, 0x7fae4e] as const;
-  for (let i = 0; i < 15; i += 1) {
-    const rise = (i + 0.5) / 15;
-    const [x, z] = [(a.random() - 0.5) * 2.3 * (1 - rise * 0.55), 0.15 + rise * 2.5];
-    a.ball(0.34 + a.random() * 0.2, [x, -0.02, z], greens[i % greens.length]!, 1, { stretch: [1, 0.3, 0.9], rough: 0.25, sway: 0.08 });
+  for (let i = 0; i < 30; i += 1) {
+    const rise = (i + 0.5) / 30;
+    const [x, z] = [(a.random() - 0.5) * 2.4 * (1 - rise * 0.7) + Math.sin(rise * 5) * 0.25, 0.1 + rise * 2.7];
+    const size = 0.3 - rise * 0.13 + a.random() * 0.07;
+    a.ball(size, [x, 0, z], greens[i % greens.length]!, 1, { stretch: [1, 0.32, 1], rough: 0.3, sway: 0.08 });
+    for (let k = 0; k < 2; k += 1) {
+      const t = a.random() * TAU;
+      a.leaf(0.17, 0.12, [x + Math.cos(t) * size * 0.9, -0.05, z + Math.sin(t) * size * 0.9], [-0.7, 0, (a.random() - 0.5) * 2], greens[(i + k) % greens.length]!, 0x3f7f42, 0.12);
+    }
   }
   return a;
 }

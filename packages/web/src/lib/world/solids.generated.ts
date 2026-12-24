@@ -145,6 +145,15 @@ export const WORLD_SOLIDS = {
   bush_b: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.871, bottom: 0, top: 0.973 },
   ],
+  cafe_set: [
+    { x: -0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.416, bottom: 0, top: 0.745 },
+    { x: -0.8, z: -0.013, halfW: 0.225, halfD: 0.213, round: 0, bottom: 0, top: 0.745 },
+    { x: 0.8, z: -0.013, halfW: 0.225, halfD: 0.213, round: 0, bottom: 0, top: 0.745 },
+    { x: 0.162, z: -0.063, halfW: 0.062, halfD: 0.062, round: 0, bottom: 0, top: 0.835 },
+    { x: -0.163, z: 0.063, halfW: 0.063, halfD: 0.063, round: 0, bottom: 0, top: 0.835 },
+    { x: -1.013, z: -0.05, halfW: 0.062, halfD: 0.2, round: 0, bottom: 0, top: 0.835 },
+    { x: 1.013, z: -0.05, halfW: 0.063, halfD: 0.2, round: 0, bottom: 0, top: 0.835 },
+  ],
   car_hatch: [
     { x: 0, z: 0, halfW: 0.7, halfD: 1.525, round: 0, bottom: 0, top: 0.81 },
     { x: 0, z: -0.9, halfW: 0.8, halfD: 0.325, round: 0, bottom: 0, top: 0.81 },
@@ -333,6 +342,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 1.75, halfD: 0.175, round: 0, bottom: 0, top: 1.763 },
     { x: 0, z: 0, halfW: 1.775, halfD: 0.125, round: 0, bottom: 0, top: 2.045 },
   ],
+  parasol: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
+  ],
   picnic_table: [
     { x: 0, z: 0, halfW: 0.925, halfD: 0.425, round: 0, bottom: 0, top: 0.48 },
     { x: 0, z: -0.7, halfW: 0.925, halfD: 0.2, round: 0, bottom: 0, top: 0.48 },
@@ -390,6 +402,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.1, halfW: 0.15, halfD: 0.05, round: 0, bottom: 0, top: 0.248 },
     { x: 0, z: 0.012, halfW: 0.15, halfD: 0.138, round: 0, bottom: 0, top: 0.599 },
     { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.99 },
+  ],
+  poster_column: [
+    { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.695, bottom: 0, top: 2.4 },
   ],
   printer: [
     { x: 0, z: 0.013, halfW: 0.475, halfD: 0.313, round: 0, bottom: 0, top: 0.63 },
@@ -492,7 +507,17 @@ export const WORLD_SOLIDS = {
   small_plant: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.51, bottom: 0, top: 0.666 },
   ],
+  stall_bread: [
+    { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
+    { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
+    { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
+  ],
   stall_craft: [
+    { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
+    { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
+    { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
+  ],
+  stall_flowers: [
     { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
     { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
     { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },

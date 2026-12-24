@@ -114,6 +114,7 @@ export class WorldStage {
     }
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera);
+    for (const batch of this.#exterior!.batches) batch.refine(this.#camera.position);
     this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
     this.#seenAt = frame.timeSec;
     const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;

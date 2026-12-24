@@ -1,5 +1,6 @@
 import { getPickupBayHalfLength, layoutPickupSlots, PICKUP_BAY, type PickupRoad } from "../vehicleRide.ts";
 import { FRONT, ROAD_Y, GROUND_Y, WALK_WIDTH, WALK_Y } from "./levels.ts";
+import { MARKET_WIDTH } from "./marketSquare.ts";
 import { type GroundPainter, inQuad, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import type { Spot, Town, TownLines } from "./town.ts";
@@ -113,7 +114,7 @@ export function layRoads(lines: TownLines, hallZ: number, surfaces: GroundPainte
     }
   }
 
-  for (const [x, [a, b]] of [[wi + WALK_WIDTH + 21, crossings[0]!], [wi + 47, crossings[1]!]] as const) {
+  for (const [x, [a, b]] of [[wi + (WALK_WIDTH + MARKET_WIDTH) / 2, crossings[0]!], [wi + 47, crossings[1]!]] as const) {
     for (let z = a + 0.3; z < b - 0.4; z += 0.66) dash(x - 1.1, x + 1.1, z, z + 0.36);
   }
 

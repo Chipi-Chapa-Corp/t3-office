@@ -25,8 +25,8 @@ export function layMarketSquare(town: Town): void {
   for (const [i, asset] of ["stall_fruit", "stall_bread", "stall_craft"].entries()) town.put(asset, square.x0 + 5 + i * 3.6, alley - 2.5, (i - 1) * 0.04);
   for (const [i, asset] of ["stall_flowers", "stall_fruit", "stall_craft"].entries()) town.put(asset, square.x0 + 5 + i * 3.6, alley + 2.5, Math.PI - (i - 1) * 0.04);
   town.put("car_van", square.x0 + 15.6, upperSouth - 1.3, Math.PI / 2, 1, { tint: 0xfff6e6 });
-  town.put("food_truck", square.x1 - 9, square.z1 - 2.6, Math.PI + 0.06);
-  town.glows.push({ x: square.x0 + 8.6, z: alley, radius: 7.5, color: LAMP_GLOW, strength: 1 }, { x: square.x1 - 9, z: square.z1 - 1, radius: 5, color: LAMP_GLOW, strength: 1 });
+  town.put("food_truck", square.x1 - 6.2, square.z1 - 2.8, Math.PI + 0.06);
+  town.glows.push({ x: square.x0 + 8.6, z: alley, radius: 7.5, color: LAMP_GLOW, strength: 1 }, { x: square.x1 - 6.2, z: square.z1 - 5, radius: 5, color: LAMP_GLOW, strength: 1 });
 
   const front = square.x1 + 0.35;
   town.furnish(town.row([front, upperSouth], [front, no - FRONT], ["canal:TEA HOUSE", "painted:GELATO", "timber:CAFÉ"]), 0.8, ["menu_board", "bench"]);
@@ -38,10 +38,10 @@ export function layMarketSquare(town: Town): void {
   }
   for (const dz of [1.4, 18.6]) town.plant(front - 3.6, square.z0 + dz, 0);
   town.glows.push({ x: front - 3.6, z: square.z0 + 9.6, radius: 7.5, color: LAMP_GLOW, strength: 0.9 });
-  town.put("poster_column", square.x0 + 21.6, square.z1 - 1.8, 0.2);
+  town.put("poster_column", square.x0 + 8.8, square.z1 - 3.4, 0.2);
 
   for (const [i, dz] of [4.6, 10.6, 16.6].entries()) town.put("cherry", square.x0 + 1.9, square.z0 + dz + 1, i * 2.1, 0.92);
-  for (const [i, dx] of [6, 12, 18].entries()) town.put("cherry", square.x0 + dx - 1.5, square.z1 - 1.6, i * 1.7 + 1, 0.92);
-  for (const dx of [2.2, 9, 15, 29]) town.lamp(square.x0 + dx - 1.2, square.z1 - 0.7);
-  town.put("bike_rack", square.x1 - 2.4, square.z1 - 1.4, 0);
+  for (const [i, dx] of [4.4, 10.2, 20.4].entries()) town.put("cherry", square.x0 + dx, square.z1 - 1.6, i * 1.7 + 1, 0.92);
+  for (const dx of [1.2, 7.3, 12.4, 18.2, 28.4]) town.lamp(square.x0 + dx, square.z1 - 0.7);
+  town.put("bike_rack", square.x0 + 2.4, square.z0 + 21, Math.PI / 2);
 }

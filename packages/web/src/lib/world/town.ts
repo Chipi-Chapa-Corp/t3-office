@@ -103,7 +103,7 @@ export class Town {
     for (let i = 0; i < trees; i += 1) {
       const t = (i + 0.3 + this.rnd() * 0.4) / trees;
       const [u, v] = isWide ? [t, 0.35 + this.rnd() * 0.3] : [0.35 + this.rnd() * 0.3, t];
-      this.put(this.pick(STREET_TREES), quad.x0 + (quad.x1 - quad.x0) * u, quad.z0 + (quad.z1 - quad.z0) * v, this.rnd() * 6, 0.75 + this.rnd() * 0.2);
+      this.put(this.pick(STREET_TREES), quad.x0 + (quad.x1 - quad.x0) * u, quad.z0 + (quad.z1 - quad.z0) * v, this.rnd() * 6, 0.75 + this.rnd() * 0.2, { isShadowless: true });
     }
   }
 
