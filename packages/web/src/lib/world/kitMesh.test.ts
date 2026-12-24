@@ -14,7 +14,7 @@ function drawn(mesh: KitMesh | THREE.BatchedMesh): number[][] {
 }
 
 function stockOf(store: THREE.BatchedMesh): Pick<Kit, "geometry" | "ranges"> {
-  const { _geometryInfo: ranges } = store as unknown as { readonly _geometryInfo: readonly object[] };
+  const { _geometryInfo: ranges } = store as unknown as { readonly _geometryInfo: Kit["ranges"] };
   return { geometry: store.geometry, ranges };
 }
 
