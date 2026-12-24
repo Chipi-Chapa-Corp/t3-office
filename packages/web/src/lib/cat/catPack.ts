@@ -1,0 +1,44 @@
+import type { PackedFigure } from "../people/form.ts";
+
+export const CAT_PACK = "cat.pack";
+export interface CatForms {
+  readonly near: PackedFigure;
+  readonly far: PackedFigure;
+}
+
+const FORMS = ["near", "far"] as const;
+const LAYOUT = [
+  ["position", Int16Array, 4],
+  ["cloth", Int16Array, 2],
+  ["index", Uint16Array, 1],
+  ["normal", Int8Array, 4],
+  ["tone", Uint8Array, 4],
+  ["skin", Uint8Array, 4],
+] as const;
+
+export function packCat(forms: CatForms): Uint8Array<ArrayBuffer> {
+  const counts = FORMS.flatMap((form) => [forms[form].position.length / 4, forms[form].index.length + (forms[form].index.length % 2)]);
+  const parts = [Uint32Array.from(counts), ...FORMS.flatMap((form) => LAYOUT.map(([name]) => forms[form][name]))].map(({ buffer, byteOffset, byteLength }) => new Uint8Array(buffer, byteOffset, byteLength));
+  const padded = parts.map((part) => part.length + ((4 - (part.length % 4)) % 4));
+  const pack = new Uint8Array(padded.reduce((sum, length) => sum + length, 0));
+  let at = 0;
+  parts.forEach((part, i) => {
+    pack.set(part, at);
+    at += padded[i]!;
+  });
+  return pack;
+}
+
+export function unpackCat(pack: ArrayBuffer): CatForms {
+  const counts = new Uint32Array(pack, 0, FORMS.length * 2);
+  let at = counts.byteLength;
+  const read = (vertices: number, corners: number) =>
+    Object.fromEntries(
+      LAYOUT.map(([name, Numbers, size]) => {
+        const numbers = new Numbers(pack, at, name === "index" ? corners : vertices * size);
+        at += numbers.byteLength;
+        return [name, numbers];
+      }),
+    ) as unknown as PackedFigure;
+  return { near: read(counts[0]!, counts[1]!), far: read(counts[2]!, counts[3]!) };
+}

@@ -2,26 +2,26 @@ import * as THREE from "three";
 import { mix } from "../world/sculptor.ts";
 import { CAT_BONES, type CatBone, FLANKS, type Flank, JOINTS, SOLE, TAIL } from "./anatomy.ts";
 
-export const PARTS = ["at", "pelvis", "loin", "chest", "neck", "head", "leftFore", "rightFore", "leftHind", "rightHind", ...TAIL, "leftEar", "rightEar", "face", "breath"] as const;
+export const PARTS = ["at", "pelvis", "loin", "chest", "neck", "head", "leftFore", "rightFore", "leftHind", "rightHind", ...TAIL, "leftEar", "rightEar", "face", "girth", "belly", "bib"] as const;
 export type Pose = Readonly<Record<(typeof PARTS)[number], readonly number[]>>;
 
 type Bones = Readonly<Record<CatBone, THREE.Matrix4>>;
 
 const LONGEST_REACH = 0.998;
-const LID = { open: -0.78, shut: 0.64 };
+const LID_TRAVEL = 1.08;
 const JAW = 0.62;
 const BLADE_SLIDE = 0.022;
 
 const turnOf = new THREE.Euler(0, 0, 0, "YXZ");
 const spin = new THREE.Matrix4();
-const pole = new THREE.Vector3();
+const [pole, place] = [new THREE.Vector3(), new THREE.Vector3()];
 const [side, ahead, toward] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
 const restOf = (bone: CatBone) => new THREE.Vector3(...JOINTS[bone]);
 
-function hang(target: THREE.Matrix4, parent: THREE.Matrix4, from: CatBone, bone: CatBone, [pitch = 0, yaw = 0, roll = 0]: readonly number[]): THREE.Matrix4 {
+function hang(target: THREE.Matrix4, parent: THREE.Matrix4, from: CatBone, bone: CatBone, [pitch = 0, yaw = 0, roll = 0]: readonly number[], long = 1): THREE.Matrix4 {
   const [a, b] = [JOINTS[from], JOINTS[bone]];
-  spin.makeRotationFromEuler(turnOf.set(pitch, yaw, roll)).setPosition(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  spin.makeRotationFromEuler(turnOf.set(pitch, yaw, roll)).setPosition(b[0] - a[0], b[1] - a[1], (b[2] - a[2]) * long);
   return target.multiplyMatrices(parent, spin);
 }
 
@@ -53,7 +53,7 @@ const LIMBS: readonly Limb[] = FLANKS.flatMap((flank) =>
   }),
 );
 
-function bend(bones: Bones, trunk: THREE.Matrix4, { bones: [upper, lower], rests, lengths: [a, b], unaimed, flank, isFore }: Limb, end: THREE.Vector3, out: number, trunkRest: THREE.Vector3): void {
+function bend(bones: Bones, trunk: THREE.Matrix4, { bones: [upper, lower], rests, lengths: [a, b], unaimed, flank, isFore }: Limb, end: THREE.Vector3, out: number, up: number, trunkRest: THREE.Vector3): void {
   const top = rests[0].clone().sub(trunkRest).applyMatrix4(trunk);
   if (isFore) {
     const slack = top.distanceTo(end) - (a + b) * 0.93;
@@ -64,7 +64,7 @@ function bend(bones: Bones, trunk: THREE.Matrix4, { bones: [upper, lower], rests
   way.normalize();
   end.copy(top).addScaledVector(way, reach);
   const shift = (reach * reach + a * a - b * b) / (2 * reach);
-  pole.set((flank === "left" ? 1 : -1) * out, isFore ? 0.2 : 0.35, isFore ? -1 : 1).transformDirection(trunk);
+  pole.set((flank === "left" ? 1 : -1) * out, up, isFore ? -1 : 1).transformDirection(trunk);
   pole.addScaledVector(way, -pole.dot(way)).normalize();
   const middle = top.clone().addScaledVector(way, shift).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - shift * shift)));
   const hinge = hingeOf(top, middle, end);
@@ -80,45 +80,51 @@ export function bendCat(bones: Bones, pose: Pose): void {
   const [x, y, z] = pose.at as [number, number, number];
   const [pitch, yaw, roll] = pose.pelvis as [number, number, number];
   bones.pelvis.makeRotationFromEuler(turnOf.set(pitch, yaw, roll)).setPosition(x, y, z);
-  hang(bones.loin, bones.pelvis, "pelvis", "loin", pose.loin);
-  hang(bones.chest, bones.loin, "loin", "chest", pose.chest);
-  hang(bones.neck, bones.chest, "chest", "neck", pose.neck);
-  hang(bones.head, bones.neck, "neck", "head", pose.head);
+  const [girth, height, long] = pose.girth as [number, number, number];
+  hang(bones.loin, bones.pelvis, "pelvis", "loin", pose.loin, long);
+  hang(bones.chest, bones.loin, "loin", "chest", pose.chest, long);
+  hang(bones.neck, bones.chest, "chest", "neck", pose.neck, long);
+  hang(bones.head, bones.neck, "neck", "head", pose.head, long);
+  hang(bones.belly, bones.loin, "loin", "belly", []).scale(side.fromArray(pose.belly));
+  hang(bones.bib, bones.chest, "chest", "bib", []).scale(side.fromArray(pose.bib));
   const [shut, yawn, wide] = pose.face as [number, number, number];
   hang(bones.jaw, bones.head, "head", "jaw", [yawn * JAW]);
-  hang(bones.lids, bones.head, "head", "lids", [mix(LID.open, LID.shut, shut)]);
+  hang(bones.lids, bones.head, "head", "lids", [shut * LID_TRAVEL]);
   let parent: CatBone = "pelvis";
   for (const bone of TAIL) {
-    hang(bones[bone], bones[parent], parent, bone, pose[bone]);
+    const [climb, heading] = pose[bone] as [number, number];
+    hang(bones[bone], bones[parent], parent, bone, []);
+    place.setFromMatrixPosition(bones[bone]);
+    bones[bone].makeRotationFromEuler(turnOf.set(climb, -heading, 0)).setPosition(place);
     parent = bone;
   }
   for (const flank of FLANKS) {
     hang(bones[`${flank}Ear`], bones.head, "head", `${flank}Ear`, pose[`${flank}Ear`]);
-    hang(bones[`${flank}Pupil`], bones.head, "head", `${flank}Pupil`, []).scale(side.set(mix(0.4, 1.55, wide), mix(0.96, 1.02, wide), 1));
+    hang(bones[`${flank}Pupil`], bones.head, "head", `${flank}Pupil`, []).scale(side.set(mix(0.2, 1.4, wide), mix(1.05, 1.32, wide), 1));
   }
   for (const limb of LIMBS) {
     const { flank, isFore } = limb;
-    const [px, py, pz, lean, turn, out, curl] = pose[`${flank}${isFore ? "Fore" : "Hind"}`] as [number, number, number, number, number, number, number];
+    const [px, py, pz, lean, turn, out, up, tuck] = pose[`${flank}${isFore ? "Fore" : "Hind"}`] as [number, number, number, number, number, number, number, number];
     const sole = new THREE.Vector3(...SOLE[isFore ? "fore" : "hind"]);
     if (flank === "right") sole.x *= -1;
     const [foot, heel] = isFore ? ([`${flank}Paw`, `${flank}Paw`] as const) : ([`${flank}Toes`, `${flank}Hock`] as const);
     const joint = restOf(foot).sub(sole);
-    bones[foot].makeRotationFromEuler(turnOf.set(isFore ? lean + curl : curl, turn, 0));
+    bones[foot].makeRotationFromEuler(turnOf.set(isFore ? lean : 0, turn, 0));
     joint.applyMatrix4(bones[foot]).add(side.set(px, py, pz));
     bones[foot].setPosition(joint);
     const end = joint.clone();
     if (!isFore) {
-      bones[heel].makeRotationFromEuler(turnOf.set(lean + curl, turn, 0));
+      bones[heel].makeRotationFromEuler(turnOf.set(lean, turn, 0));
       end.add(restOf(heel).sub(restOf(foot)).applyMatrix4(bones[heel]));
     }
     const wanted = end.clone();
-    bend(bones, isFore ? bones.chest : bones.pelvis, limb, end, out, restOf(isFore ? "chest" : "pelvis"));
+    bend(bones, isFore ? bones.chest : bones.pelvis, limb, end, out, up, restOf(isFore ? "chest" : "pelvis"));
     joint.add(end).sub(wanted);
     bones[foot].setPosition(joint);
     if (!isFore) bones[heel].setPosition(end);
+    if (tuck > 0) for (const bone of [...limb.bones, foot]) bones[bone].scale(side.setScalar(1 - tuck));
   }
-  const [breath] = pose.breath as [number];
-  for (const bone of ["loin", "chest"] as const) bones[bone].scale(side.set(1 + breath, 1 + breath * 0.7, 1));
+  for (const bone of ["pelvis", "loin", "chest"] as const) bones[bone].scale(side.set(girth, height, long));
 }
 
 const placed = new THREE.Matrix4();

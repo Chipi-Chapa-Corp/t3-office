@@ -8,11 +8,20 @@ export interface Lump<Bone extends string> {
   readonly flat: Vec;
   readonly merge: number;
   readonly bones: readonly [Bone, Bone];
+  readonly grain: (point: Vec, axis: Vec) => readonly [across: number, along: number];
 }
+
+export interface Skin {
+  readonly point: Vec;
+  readonly out: Vec;
+}
+
+export type Settle = (near: Vec, lift?: number) => Skin;
 
 const BLOCK = 4;
 const REACH = 0.006;
-const SPREADS = 11;
+const SPREADS = 16;
+const OPEN = 0.014;
 const CORNERS = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]] as const;
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]] as const;
 
@@ -91,7 +100,17 @@ class Field {
   }
 }
 
-export function melt<Bone extends string>(lumps: readonly Lump<Bone>[], [xs, ys, zs]: readonly [readonly number[], readonly number[], readonly number[]]): Mesh<Bone> {
+export function surfaceOf(lumps: readonly Lump<string>[]): Settle {
+  const field = new Field(lumps);
+  return (near, lift = 0) => {
+    let point = near;
+    for (let round = 0; round < 6; round += 1) point = along(point, field.slope(field.all, ...point), -field.depth(field.all, ...point));
+    const out = field.slope(field.all, ...point);
+    return { point: along(point, out, lift), out };
+  };
+}
+
+export function melt<Bone extends string>(lumps: readonly Lump<Bone>[], [xs, ys, zs]: readonly [readonly number[], readonly number[], readonly number[]]): Mesh<Bone> & { readonly crevice: readonly number[] } {
   const field = new Field(lumps);
   const [width, height] = [xs.length, ys.length];
   const at = (i: number, j: number, k: number) => i + width * (j + height * k);
@@ -100,6 +119,7 @@ export function melt<Bone extends string>(lumps: readonly Lump<Bone>[], [xs, ys,
   const cells = new Map<number, number>();
   const points: Vec[] = [];
   const normals: Vec[] = [];
+  const crevice: number[] = [];
   const spots: (readonly [number, number, number])[] = [];
   const last = (marks: readonly number[], from: number) => Math.min(from + BLOCK, marks.length - 1);
   for (let k0 = 0; k0 < zs.length - 1; k0 += BLOCK) {
@@ -142,7 +162,9 @@ export function melt<Bone extends string>(lumps: readonly Lump<Bone>[], [xs, ys,
               const settled = along(spot, field.slope(near, ...spot), -field.depth(near, ...spot));
               cells.set(at(i, j, k), points.length);
               points.push(settled);
-              normals.push(field.slope(near, ...settled));
+              const out = field.slope(near, ...settled);
+              normals.push(out);
+              crevice.push(Math.max(0, 1 - field.depth(field.all, ...along(settled, out, OPEN)) / OPEN));
               spots.push([i, j, k]);
             }
           }
@@ -164,7 +186,7 @@ export function melt<Bone extends string>(lumps: readonly Lump<Bone>[], [xs, ys,
     }
   }
 
-  return { points, normals, ...bindTo(lumps, field, points, triangles), triangles };
+  return { points, normals, crevice, ...bindTo(lumps, field, points, triangles), triangles };
 }
 
 function bindTo<Bone extends string>(lumps: readonly Lump<Bone>[], field: Field, points: readonly Vec[], triangles: readonly number[]) {
@@ -173,14 +195,16 @@ function bindTo<Bone extends string>(lumps: readonly Lump<Bone>[], field: Field,
   const count = bones.length;
   let weights = new Float32Array(points.length * count);
   const cloth = points.map(([x, y, z], v) => {
-    const hits = lumps.map((_, i) => ({ distance: field.distance(i, x, y, z), share: smooth(0, 1, field.share) }));
+    const hits = lumps.map((_, i) => ({ distance: field.distance(i, x, y, z), along: field.share, share: smooth(0, 1, field.share) }));
     const nearest = Math.min(...hits.map(({ distance }) => distance));
     hits.forEach(({ distance, share }, i) => {
       const weight = Math.exp((nearest - distance) / REACH);
       weights[v * count + codes[i]![0]]! += weight * (1 - share);
       weights[v * count + codes[i]![1]]! += weight * share;
     });
-    return turnAround(lumps[hits.findIndex(({ distance }) => distance === nearest)]!, x, y, z);
+    const { from, to, grain } = lumps[hits.findIndex(({ distance }) => distance === nearest)]!;
+    const { along: t } = hits.find(({ distance }) => distance === nearest)!;
+    return grain([x, y, z], [mix(from[0], to[0], t), mix(from[1], to[1], t), mix(from[2], to[2], t)]);
   });
   for (let round = 0; round < SPREADS; round += 1) {
     const next = weights.slice();
@@ -209,11 +233,4 @@ function bindTo<Bone extends string>(lumps: readonly Lump<Bone>[], field: Field,
     return [bones[first]!, bones[second]!, weightOf(second) / (weightOf(first) + weightOf(second))];
   });
   return { binds, cloth };
-}
-
-function turnAround({ from, to, radii }: Lump<string>, x: number, y: number, z: number): readonly [number, number] {
-  const [dx, dy, dz] = [Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]), Math.abs(to[2] - from[2])];
-  const isUpright = dy > dz && dy > dx;
-  const turn = isUpright ? Math.atan2(x - from[0], z - from[2]) : Math.atan2(x - from[0], y - from[1]);
-  return [turn * Math.max(...radii), isUpright ? -y : -z];
 }

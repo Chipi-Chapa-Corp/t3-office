@@ -70,12 +70,6 @@ if ${isFabric("hair")} {
   float strand = sin(vCloth.x * 900.0) * 0.5 + sin(vCloth.x * 2300.0 + 1.7) * 0.5;
   figureTone *= 1.0 + 0.1 * strand * fine;
 }
-if ${isFabric("fur")} {
-  vec2 lock = vCloth / vec2(0.0036, 0.024);
-  float strand = floor(lock.x);
-  float lie = fract(lock.y + fract(sin(strand * 12.9898) * 437.5453));
-  figureTone *= mix(1.0, 0.95 + 0.09 * lie * smoothstep(1.0, 0.7, lie), fine);
-}
 if (!${isFabric("skin")}) figureTone *= mix(0.42, 1.0, vDry);
 diffuseColor.rgb = figureTone;
 `;
@@ -117,7 +111,7 @@ vDry = accent.a;`,
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
-      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = (${isFabric("gloss")} ? 0.24 : ${isFabric("hair")} ? 0.56 : ${isFabric("fur")} ? 0.95 : roughness) * mix(0.4, 1.0, vDry);`)
+      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = (${isFabric("gloss")} ? 0.24 : ${isFabric("hair")} ? 0.56 : roughness) * mix(0.4, 1.0, vDry);`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${NIGHT_LIGHT}`)
       .replace("#include <emissivemap_fragment>", `if ${isFabric("glow")} totalEmissiveRadiance += figureTone * 0.65;`);
   };

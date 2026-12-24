@@ -4,7 +4,7 @@ export const CAT_BONES = [
   "pelvis", "loin", "chest", "neck", "head", "jaw", "lids", "leftPupil", "rightPupil", "leftEar", "rightEar",
   "leftArm", "leftForearm", "leftPaw", "rightArm", "rightForearm", "rightPaw",
   "leftThigh", "leftShin", "leftHock", "leftToes", "rightThigh", "rightShin", "rightHock", "rightToes",
-  "tail1", "tail2", "tail3", "tail4", "tail5",
+  "tail1", "tail2", "tail3", "tail4", "tail5", "belly", "bib",
 ] as const;
 export type CatBone = (typeof CAT_BONES)[number];
 
@@ -14,14 +14,14 @@ export const TAIL = ["tail1", "tail2", "tail3", "tail4", "tail5"] as const;
 
 const mirrored = ([x, y, z]: Vec, flank: Flank): Vec => [flank === "left" ? x : -x, y, z];
 
-const NECK_TOP: Vec = [0, 0.31, 0.18];
-const HEAD_SIZE = 1.1;
+const NECK_TOP: Vec = [0, 0.302, 0.168];
+export const HEAD_SIZE = 1.1;
 
 export function onHead([x, y, z]: Vec): Vec {
   return [x * HEAD_SIZE, NECK_TOP[1] + y * HEAD_SIZE, NECK_TOP[2] + z * HEAD_SIZE];
 }
 
-const EYE_SPOT: Vec = [0.0275, 0.0335, 0.0785];
+const EYE_SPOT: Vec = [0.0272, 0.0325, 0.0742];
 
 const PAIRED = {
   Pupil: onHead(EYE_SPOT),
@@ -39,10 +39,12 @@ type Paired = keyof typeof PAIRED;
 export const TAIL_LINK = 0.062;
 
 export const JOINTS = {
+  belly: [0, 0.225, -0.05],
+  bib: [0, 0.225, 0.07],
   pelvis: [0, 0.262, -0.135],
   loin: [0, 0.272, -0.055],
   chest: [0, 0.268, 0.035],
-  neck: [0, 0.27, 0.13],
+  neck: [0, 0.262, 0.118],
   head: NECK_TOP,
   jaw: onHead([0, 0.007, 0.045]),
   lids: onHead([0, EYE_SPOT[1], EYE_SPOT[2]]),
@@ -50,5 +52,5 @@ export const JOINTS = {
   ...(Object.fromEntries(TAIL.map((bone, i) => [bone, [0, 0.283, -0.2 - i * TAIL_LINK]])) as unknown as Record<(typeof TAIL)[number], Vec>),
 } as const satisfies Readonly<Record<CatBone, Vec>>;
 
-export const EYE_RADIUS = 0.0185;
+export const EYE_RADIUS = 0.0195;
 export const SOLE = { fore: [0.044, 0, 0.12], hind: [0.048, 0, -0.156] } as const satisfies Readonly<Record<string, Vec>>;

@@ -13,7 +13,7 @@ export const BONES = [
 export type Bone = (typeof BONES)[number];
 export type Bind<B extends string = Bone> = readonly [B, B, number];
 
-export const FABRICS = ["skin", "cloth", "hair", "knit", "denim", "stripes", "check", "dots", "gloss", "glow", "fur"] as const;
+export const FABRICS = ["skin", "cloth", "hair", "knit", "denim", "stripes", "check", "dots", "gloss", "glow"] as const;
 export type Fabric = (typeof FABRICS)[number];
 export const ACCENTS_FROM = 16;
 
@@ -134,10 +134,10 @@ export class Form<B extends string = Bone> {
     }
   }
 
-  weld({ points, normals, binds, cloth, triangles }: Mesh<B>, fabric: Fabric, colorAt: (point: Vec, normal: Vec) => number): void {
+  weld({ points, normals, binds, cloth, triangles }: Mesh<B>, fabric: Fabric, colorAt: (vertex: number) => number): void {
     const start = this.#vertices;
     this.#makeRoom(points.length, triangles.length);
-    points.forEach((point, i) => this.#put(point, normals[i]!, colorAt(point, normals[i]!), FABRICS.indexOf(fabric), binds[i]!, ...cloth[i]!));
+    points.forEach((point, i) => this.#put(point, normals[i]!, colorAt(i), FABRICS.indexOf(fabric), binds[i]!, ...cloth[i]!));
     for (let corner = 0; corner < triangles.length; corner += 3) this.#triangle(start + triangles[corner]!, start + triangles[corner + 1]!, start + triangles[corner + 2]!);
   }
 
