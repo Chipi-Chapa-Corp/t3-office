@@ -112,7 +112,12 @@ export class Neighbourhood extends Place<Shops> {
 
   override sampleGroundY(x: number, z: number): number {
     const standing = this.quarters.find(({ ground }) => inQuad(ground, x, z))?.standing;
-    return standing ? (standing.ward.shops.roomAt(x, z)?.y ?? Math.max(standing.groundAt(x, z), super.sampleGroundY(x, z))) : super.sampleGroundY(x, z);
+    return standing ? (standing.ward.shops.roomAt(x, z)?.y ?? Math.max(standing.survey.levelAt(x, z), super.sampleGroundY(x, z))) : super.sampleGroundY(x, z);
+  }
+
+  protected override isPavedAt(x: number, z: number): boolean {
+    const standing = this.quarters.find(({ ground }) => inQuad(ground, x, z))?.standing;
+    return standing?.survey.isPavedAt(x, z) || super.isPavedAt(x, z);
   }
 
   carrierOf(id: string): Carrier | null {
