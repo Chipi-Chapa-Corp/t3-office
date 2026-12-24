@@ -7,8 +7,7 @@ import { toLocalSpot, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
 import { SurfaceBuilder } from "../surfaceBuilder.ts";
 import { laySurface } from "../surfaces.ts";
-import { CellarLid, holeOver } from "./cellarLid.ts";
-import { STAIRS } from "./cellarPlan.ts";
+import { CellarLid, holeOver, LAWN_OVER_FLOOR } from "./cellarLid.ts";
 
 const layout = createMap(3, 3);
 const painter = new SurfaceBuilder(0);
@@ -23,7 +22,7 @@ const eyeAt = ([across, up, out]: readonly [number, number, number]) => {
 };
 
 function floorSeenThrough(eye: THREE.Vector3, x: number, z: number, margin: number): boolean {
-  const deeper = STAIRS.depth / (eye.y - cellar.y - STAIRS.depth);
+  const deeper = LAWN_OVER_FLOOR / (eye.y - cellar.y - LAWN_OVER_FLOOR);
   const [top, floor] = [toLocalSpot(cellar, x, z), toLocalSpot(cellar, x + (x - eye.x) * deeper, z + (z - eye.z) * deeper)];
   const walls = [
     [top.across, floor.across, -cellar.halfWidth, cellar.halfWidth],

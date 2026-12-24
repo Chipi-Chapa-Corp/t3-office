@@ -157,7 +157,6 @@ export class WorldStage {
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
-    this.#exterior!.grass.update(this.#camera);
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
@@ -178,6 +177,7 @@ export class WorldStage {
     const isReady = room !== below || cellar.isFitted;
     this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), isReady ? room : null, frame.peek, dt);
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
+    this.#exterior!.grass.update(this.#camera, lid.hole);
     windUniforms.uWindTime.value = frame.clockSec % 3600;
   }
 

@@ -9,6 +9,9 @@ const BEHIND_THE_HOUSE = 1.7;
 const WALL_TOP = 6;
 const FRONT_RELIEF = 0.14;
 const LEAF_GAP = 0.02;
+const OVER_THE_RIM = 0.3;
+const STEEPEST = 1.36;
+export const ANY_PITCH = -Math.PI / 2;
 
 export const STAIRS = { width: 1.36, lead: 0.15, tread: 0.26, risers: 17, landing: 1.55, wall: 0.18, depth: DEPTH } as const;
 const RUN = STAIRS.lead + STAIRS.tread * (STAIRS.risers - 1);
@@ -49,6 +52,15 @@ export function cellarLevelAt(cellar: Cellar, x: number, z: number): number | nu
   return BLOCK_Y - Math.min(STAIRS.risers, steps) * WELL.rise;
 }
 
+export function leastPitchOnSteps(cellar: Cellar, eye: { readonly x: number; readonly y: number; readonly z: number }, yaw: number): number {
+  const { across, out } = toLocalSpot(cellar, eye.x, eye.z);
+  const way = toLocalSpot({ x: 0, z: 0, rotY: cellar.rotY }, Math.sin(yaw), Math.cos(yaw));
+  const beside = across - cellar.building.w / 2;
+  const toSide = (way.across > 0 ? STAIRS.width - beside : beside) / Math.abs(way.across);
+  const toEnd = (way.out > 0 ? -out : WELL.length + out) / Math.abs(way.out);
+  return Math.min(STEEPEST, Math.atan2(BLOCK_Y + OVER_THE_RIM - eye.y, Math.max(0.1, Math.min(toSide, toEnd))));
+}
+
 export function moveWithCellar(from: Cellar, to: Cellar, spot: Pick<Footing, "x" | "z">): Pick<Footing, "x" | "z"> {
   if (cellarLevelAt(from, spot.x, spot.z) === null) return spot;
   const { across, out } = toLocalSpot(from, spot.x, spot.z);
@@ -77,5 +89,7 @@ export function collideCellar({ building, halfWidth, back }: Cellar): Collider[]
     wall(-half, half, SHOP.front, FRONT_RELIEF),
     wall(halfWidth, half, near, FRONT_RELIEF),
     wall(halfWidth, half, back - SHOP.wall, far),
+    wall(half + STAIRS.width, half + WELL_WIDTH, -WELL.length - STAIRS.wall, 0),
+    wall(half, half + WELL_WIDTH, -WELL.length - STAIRS.wall, -WELL.length),
   ];
 }

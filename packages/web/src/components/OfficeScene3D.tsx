@@ -160,6 +160,7 @@ import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
 import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
+import { ANY_PITCH } from "../lib/world/cellar/cellarPlan.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import { Controls, VIEWS } from "../lib/arcade/controls.ts";
@@ -5428,7 +5429,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         buildings: exteriorRef.current?.plan.buildings ?? [],
         solids: collidersRef.current,
         floorAt: (x, z) => sampleGroundUnderRamps(getGroundWorld(), x, z),
-        room: exteriorRef.current?.roomAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
+        room: exteriorRef.current?.shelterAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
+        leastPitchAt: (focus, yaw) => exteriorRef.current?.leastPitchAt(focus, yaw) ?? ANY_PITCH,
         rose: carriedUp,
         dt,
       });

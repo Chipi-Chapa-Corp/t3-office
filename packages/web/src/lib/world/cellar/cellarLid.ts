@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { BLOCK_Y, GROUND_Y } from "../levels.ts";
 import { boundsOf, overlaps, padded, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
 import { cutHole, type Edge, SURFACE_PARTS, type SurfaceVertices } from "../surfaceCut.ts";
@@ -6,6 +7,7 @@ import { type Cellar, STAIRS } from "./cellarPlan.ts";
 
 const REACH = 7;
 const ABOVE_STREET = 0.4;
+export const LAWN_OVER_FLOOR = STAIRS.depth - (BLOCK_Y - GROUND_Y);
 const SPARE = 1.5;
 
 type Point = readonly [number, number];
@@ -34,7 +36,7 @@ export function holeOver(cellar: Cellar, eye: THREE.Vector3, share: number): Edg
   const { front } = SHOP;
   const { across, out } = toLocalSpot(cellar, eye.x, eye.z);
   const rise = Math.max(eye.y - cellar.y, STAIRS.depth + ABOVE_STREET);
-  const toFloor = 1 - STAIRS.depth / rise;
+  const toFloor = 1 - LAWN_OVER_FLOOR / rise;
   const rim = [[-halfWidth, front], [halfWidth, front], [halfWidth, back], [-halfWidth, back]] as const;
   const seen = rim.map(([x, z]): Point => [across + (x - across) * toFloor, out + (z - out) * toFloor]);
   const middle = (front + back) / 2;
@@ -122,6 +124,7 @@ export class CellarLid {
   readonly #grounds: readonly THREE.Mesh[];
   readonly #seenFrom = new THREE.Vector3();
   #share = 0;
+  #hole: readonly Edge[] | null = null;
   #patches: readonly Patch[] = [];
 
   constructor(cellar: Cellar, grounds: readonly THREE.Mesh[]) {
@@ -129,14 +132,18 @@ export class CellarLid {
     this.#grounds = grounds;
   }
 
+  get hole(): readonly Edge[] | null {
+    return this.#hole;
+  }
+
   lift(eye: THREE.Vector3, share: number): void {
     if (share === this.#share && (share === 0 || eye.equals(this.#seenFrom))) return;
     this.#share = share;
     this.#seenFrom.copy(eye);
     if (this.#patches.length === 0) this.#loosen();
-    const hole = share > 0 ? holeOver(this.#cellar, eye, share) : null;
+    this.#hole = share > 0 ? holeOver(this.#cellar, eye, share) : null;
     for (const patch of this.#patches) {
-      if (hole) patch.open(hole);
+      if (this.#hole) patch.open(this.#hole);
       else patch.shut();
     }
   }

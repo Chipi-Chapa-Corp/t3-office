@@ -10,6 +10,10 @@ export function edgesOf({ x0, x1, z0, z1 }: Quad): Edge[] {
   return [[-1, 0, -x0], [1, 0, x1], [0, -1, -z0], [0, 1, z1]];
 }
 
+export function isBeyond(corners: readonly (readonly [x: number, z: number])[], hole: readonly Edge[]): boolean {
+  return hole.some(([awayX, awayZ, limit]) => corners.every(([x, z]) => x * awayX + z * awayZ >= limit));
+}
+
 function between(vertices: SurfaceVertices, a: number, b: number, share: number): number {
   for (const [part, size] of PARTS) {
     const values = vertices[part];
@@ -42,7 +46,7 @@ export function cutHole(vertices: SurfaceVertices, index: readonly number[], hol
   };
   for (let i = 0; i < index.length; i += 3) {
     const triangle = index.slice(i, i + 3);
-    if (hole.some(([awayX, awayZ, limit]) => triangle.every((corner) => position[corner * 3]! * awayX + position[corner * 3 + 2]! * awayZ >= limit))) {
+    if (isBeyond(triangle.map((corner) => [position[corner * 3]!, position[corner * 3 + 2]!] as const), hole)) {
       keep(triangle);
       continue;
     }
