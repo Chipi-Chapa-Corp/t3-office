@@ -17,6 +17,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "take_thing",
   "use_thing",
   "wear_thing",
+  "write_thing",
   "finish_thing",
   "water_things",
   "put_thing",
@@ -89,6 +90,7 @@ export class ThingDesk {
     if (this.#office.isStunned(avatarId)) return null;
     if (request.type === "use_thing") return this.things.use(request, avatarId);
     if (request.type === "wear_thing") return this.things.wear(request.id, avatarId, request.isWorn);
+    if (request.type === "write_thing") return this.things.write(request, avatarId);
     if (request.type === "finish_thing") return this.things.finish(request, avatarId);
     const actor = this.#office.getAvatar(avatarId);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;

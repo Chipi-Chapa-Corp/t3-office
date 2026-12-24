@@ -156,6 +156,7 @@ import { hintToSit, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
+import { NotePad } from "./NotePad.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
@@ -949,6 +950,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current);
   });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
+  const [isWriting, setIsWriting] = useState(false);
   const thingHintElRef = useRef<HTMLDivElement | null>(null);
   const getGroundWorld = (): GroundWorld => ({
     offices: [worldRef.current, ...dissolvingRoomsRef.current.map(({ floors }) => floors)].filter((office) => office !== null),
@@ -983,6 +985,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const pressSignal = (code: string): boolean => {
     const world = getHandsWorld();
     return world !== null && things.hands.pressSignal(code, world);
+  };
+  const hasPaperInHand = (): boolean => {
+    const world = getHandsWorld();
+    return world !== null && things.hands.isWritable(world);
+  };
+  const writeNote = (note: string): void => {
+    const world = getHandsWorld();
+    if (world) things.hands.write(note, world);
   };
   const sitDown = (seatId: string, slot: number, x: number, y: number, rotation: number): void => {
     Object.assign(localPosRef.current!, { x, y, vx: 0, vy: 0, sittingOnId: seatId, seatRotation: rotation, angle: rotation });
@@ -3116,6 +3126,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
       if (!e.repeat && pressSignal(e.code)) {
         e.preventDefault();
+        return;
+      }
+      if (e.code === "KeyR" && hasPaperInHand()) {
+        e.preventDefault();
+        setIsWriting(true);
         return;
       }
       if (e.code === "KeyQ" && !e.repeat && !propsRef.current.buildMode && localPosRef.current) {
@@ -6209,6 +6224,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         rig.idle.reach(rig.bearer);
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
+        rig.person.wetness = things.effects.wetnessOf(avatar.id);
         things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view: isSelf && viewpoint.isInsideHead ? viewpoint.frame : null });
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)
@@ -6281,7 +6297,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       exteriorRef.current?.fireflies.live(nightFactor, { x: camX, z: camZ });
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();
-      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
+      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, clock: (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
         const freeSeat = findFreeSeat();
@@ -6289,7 +6305,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
         const hint = propsRef.current.needsCursor ? null : thingAtHand ?? (freeSeat ? hintToSit(freeSeat) : mirror ? hintToLook(mirror) : null);
-        setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() ? shown : hint));
+        setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
       }
       if (thingHintElRef.current && thingHintAnchor) projectLabel(thingHintElRef.current, ...thingHintAnchor);
@@ -7461,7 +7477,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   return (
     <div className="stage-wrap" ref={containerRef}>
       <div className="world-label-layer" ref={labelLayerRef} />
-      {thingHint && <ThingHintLabel ref={thingHintElRef} keys={thingHint.keys} />}
+      {thingHint && !isWriting && <ThingHintLabel ref={thingHintElRef} {...thingHint} />}
+      {isWriting && <NotePad onWrite={writeNote} onClose={() => setIsWriting(false)} />}
       {mouseMode !== "orbit" && !needsCursor && <FirstPersonHud isHoldingMouse={mouseMode === "held"} />}
     </div>
   );

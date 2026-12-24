@@ -60,6 +60,7 @@ type HintKeys = readonly (readonly [key: string, action: string])[];
 
 export interface ThingHint {
   readonly keys: HintKeys;
+  readonly note?: string | undefined;
   readonly at: readonly [number, number, number];
 }
 
@@ -67,7 +68,8 @@ function hintHeld({ step, isUsed }: HeldThing, spec: ThingSpec): HintKeys {
   const { use } = spec;
   const down = ["Q", "Put down"] as const;
   const thrown = throwOf(spec, step);
-  if (thrown) return [["E", thrown.start], down];
+  if (thrown) return [["E", thrown.start], ...(spec.isPaper ? [["R", "Write on it"] as const] : []), down];
+  if (use.type === "tune") return [["E", step === 0 ? use.start : step < use.tunes.length ? use.next : use.stop], down];
   if (!isUsed) return [["E", use.start], down];
   if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
   if (use.type === "raise") return use.again ? [["E", use.again], ["Q", use.stop]] : [["E", use.stop]];
@@ -126,7 +128,8 @@ export class ThingHands {
       if (isUsed) return this.putDown(world);
       if (carry.type === "beside") this.#shift(world.self, carry.offset, 1);
       this.#ask({ type: "use_thing", id, step, isUsed: true }, world);
-    } else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
+    } else if (use.type === "tune") this.#ask({ type: "use_thing", id, step: (step + 1) % (use.tunes.length + 1), isUsed: false }, world);
+    else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
     else if (use.type === "release") this.lose(world, AS_IT_IS);
     else if (use.type === "raise" && (use.again || !isUsed)) this.#ask({ type: "use_thing", id, step: (step % LAST_STEP) + 1, isUsed: true }, world);
     else if (use.type === "consume") {
@@ -177,6 +180,15 @@ export class ThingHands {
     if (carriage) this.#letGo(held.id, letFly(specOf(held.id)!, { ...releasedFrom(carriage), velocity, spin }, world), world);
   }
 
+  isWritable({ selfId }: HandsWorld): boolean {
+    const held = this.#store.heldBy(selfId);
+    return held !== null && specOf(held.id)!.isPaper === true;
+  }
+
+  write(note: string, world: HandsWorld): void {
+    if (this.isWritable(world)) this.#ask({ type: "write_thing", id: this.#store.heldBy(world.selfId)!.id, note }, world);
+  }
+
   live(world: HandsWorld): void {
     const held = this.#store.heldBy(world.selfId);
     const use = held && specOf(held.id)!.use;
@@ -203,7 +215,7 @@ export class ThingHands {
     const held = this.#store.heldBy(selfId);
     const isFresh = performance.now() - this.#changedAt < HINT_LINGERS_MS;
     const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
-    if (held) return isFresh ? { at: overhead, keys: hintHeld(held, specOf(held.id)!) } : null;
+    if (held) return isFresh || held.note ? { at: overhead, note: held.note, keys: isFresh ? hintHeld(held, specOf(held.id)!) : [] } : null;
     const incoming = this.#incoming(world);
     if (incoming) return { at: overhead, keys: this.#awaited === incoming.id ? [] : [["E", "Catch"]] };
     const nearest = this.#nearest(world, rivalDistance);
@@ -326,7 +338,7 @@ export class ThingHands {
     const { aims, speed, loft } = thrown;
     if (aims === "people") {
       const friend = findFriend(this.#people(), from.at, self.angle);
-      if (friend) return this.#letGo(id, letFly(spec, passTo(friend, spec, thrown, from, (velocity) => spinOf(velocity, spec.body), world), world), world);
+      if (friend) return this.#letGo(id, letFly(spec, passTo(friend, spec, from, (velocity) => spinOf(velocity, spec.body), world), world), world);
     } else if (aims) {
       const goal = findAim(this.#stage.goals, aims, from.at, self.angle);
       if (goal?.isIn) return this.#letGo(id, lob(from, goal), world, goal.goal.kind === "bin");
@@ -342,7 +354,7 @@ export class ThingHands {
     this.#letGo(id, letFly(spec, { ...from, velocity, spin: spinOf(velocity, spec.body) }, world), world);
   }
 
-  #letGo(id: string, path: readonly ThingSpot[], world: HandsWorld, isGone = specOf(id)!.body.type === "light"): void {
+  #letGo(id: string, path: readonly ThingSpot[], world: HandsWorld, isGone = ["light", "fragile"].includes(specOf(id)!.body.type)): void {
     const { frame, spot, flight } = this.#frame(path, world);
     this.#ask(isGone ? { type: "finish_thing", id, departure: { frame, flight } } : { type: "put_thing", id, frame, spot, flight }, world);
   }
@@ -381,7 +393,7 @@ export class ThingHands {
     const pace = velocity.length();
     if (pace < SLOWEST_KICK || performance.now() - this.#kickedAt < BETWEEN_KICKS_MS) return;
     for (const { id, spec, spot } of this.#stage.loose) {
-      if (spec.use.type !== "throw") continue;
+      if (spec.use.type !== "throw" || spec.body.type === "fragile" || spec.isPaper) continue;
       const away = new THREE.Vector3(spot.at[0] - self.x * WORLD_SCALE, 0, spot.at[2] - self.y * WORLD_SCALE);
       if (away.length() > FOOT_REACH + spec.halfLength || spot.at[1] - elevation > 0.6 || away.dot(velocity) < 0) continue;
       const push = velocity.clone().normalize().add(away.normalize()).normalize().multiplyScalar(pace * KICK_SHARE);
