@@ -357,7 +357,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
   ],
   picnic_blanket: [
-    { x: 0.55, z: -0.425, halfW: 0.25, halfD: 0.175, round: 0, bottom: 0, top: 0.232 },
+    { x: 0, z: -0.1, halfW: 0.25, halfD: 0.175, round: 0, bottom: 0, top: 0.232 },
   ],
   picnic_table: [
     { x: 0, z: 0, halfW: 0.925, halfD: 0.425, round: 0, bottom: 0, top: 0.48 },
