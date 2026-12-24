@@ -87,13 +87,25 @@ export class LiveStreets {
     return Math.floor((this.#time - this.#roster.services[trip]!.at) / PERIOD);
   }
 
+  dueIn(name: VehicleName, lane: number, call: number): number {
+    const waits = this.#roster.services.flatMap(({ at, vehicle, route }, trip) => {
+      const arrival = this.#recordings?.[trip]?.arrivals[call];
+      if (arrival === undefined || this.driven[vehicle]!.name !== name || route.segments[0]!.id !== `${lane}/0`) return [];
+      const { mover, trip: running } = this.driven[vehicle]!;
+      const wait = wrap(at + arrival - this.#time);
+      const isOverdue = mover !== null && running === trip && mover.called === call && !isStanding(mover) && wait > PERIOD / 2;
+      return [isOverdue ? 0 : wait];
+    });
+    return Math.min(...waits);
+  }
+
   visit(bay: BayName): Visit | null {
     const trip = this.#roster.services.findIndex(({ route }) => route.segments.some(({ id }) => id.startsWith(`${bay}=`)));
     const recording = this.#recordings?.[trip];
     if (!recording) return null;
     const { at, route } = this.#roster.services[trip]!;
     const { mover } = this.driven[this.#roster.services[trip]!.vehicle]!;
-    return { since: wrap(this.#time - at - recording.arrival), hold: route.calls[0]!.hold, isHere: mover !== null && mover.route === route && isStanding(mover) };
+    return { since: wrap(this.#time - at - recording.arrivals[0]!), hold: route.calls[0]!.hold, isHere: mover !== null && mover.route === route && isStanding(mover) };
   }
 
   #askOnce(): void {

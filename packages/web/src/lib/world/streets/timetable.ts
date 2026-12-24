@@ -40,11 +40,13 @@ const FIELDS = 5;
 
 export class Recording {
   readonly seconds: number;
-  readonly arrival: number;
+  readonly arrivals: readonly number[];
 
   constructor(readonly log: Float32Array) {
-    this.arrival = Math.floor(log.findIndex((value, i) => i % FIELDS === FIELDS - 1 && value > 0) / FIELDS) * SAMPLE_SECONDS;
     this.seconds = (log.length / FIELDS - 1) * SAMPLE_SECONDS;
+    const arrivals: number[] = [];
+    for (let i = 0; i < log.length; i += FIELDS) if (log[i + FIELDS - 1]! > 0) arrivals[log[i + FIELDS - 2]!] ??= (i / FIELDS) * SAMPLE_SECONDS;
+    this.arrivals = arrivals;
   }
 
   read(sinceSec: number): Reading {

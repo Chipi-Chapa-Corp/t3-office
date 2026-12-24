@@ -33,7 +33,7 @@ function sinksFrom({ launched, lowered }: Flight): number {
   return lowered > 0 ? lowered : launched + RISE + HOVER;
 }
 
-function landsAt(flight: Flight): number {
+export function landsAt(flight: Flight): number {
   return flight.launched > 0 ? sinksFrom(flight) + FALL : 0;
 }
 

@@ -1,7 +1,8 @@
 import { TOWN_SEAT } from "@t3-office/protocol";
 import * as THREE from "three";
-import { agreeOn, type Flight, flameIn, isFlying, isWaitingForCord, MOORED, poseIn, pullCord } from "./balloonFlight.ts";
+import { agreeOn, type Flight, flameIn, isFlying, isWaitingForCord, landsAt, MOORED, poseIn, pullCord } from "./balloonFlight.ts";
 import { BASKET } from "./balloonProps.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import type { Lamp } from "./beam.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import type { KitBatch } from "./kitBatch.ts";
@@ -17,6 +18,9 @@ const STANDS_AT = 0.52;
 const STEPS_OUT = 1.65;
 const CLIMBS_WITHIN = 2.3;
 const WALKS_AHEAD = 0.5;
+const READS_WITHIN = 4;
+const NOTICE_STEP = 5;
+const NOTICE_HEIGHT = 1.9;
 const OVERHEAD = 2.4;
 const GLARE = 1.5;
 const FLICKER = 0.13;
@@ -118,6 +122,12 @@ export class Balloon implements Carrier {
 
   isAboard(id: string): boolean {
     return readTicket(id) !== null;
+  }
+
+  noticeNear([x, z]: Spot): ThingHint | null {
+    if (!this.isFlying || Math.hypot(x - this.#x, z - this.#z) > READS_WITHIN) return null;
+    const wait = Math.ceil((landsAt(this.#flight) - this.#now) / NOTICE_STEP) * NOTICE_STEP;
+    return { at: [this.#x, NOTICE_HEIGHT, this.#z], keys: [], note: `The balloon is back in ${wait} s` };
   }
 
   seatAt(id: string): TownSeat {

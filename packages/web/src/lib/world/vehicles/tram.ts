@@ -3,7 +3,7 @@ import type { Vec } from "../sculptor.ts";
 import { Greenhouse } from "./cabin.ts";
 import { TRAM_CREWS, TRAM_SECTION } from "./catalog.ts";
 import { type BodyPlan, type Cabin, CHROME, CREAM, DARK, lacquer, spot } from "./bodyPlan.ts";
-import { Coachwork } from "./coachwork.ts";
+import { Coachwork, PASSAGE } from "./coachwork.ts";
 import { carveDriver, carveHead, TOWNSPEOPLE } from "./people.ts";
 import { BENCH_HEIGHT, BENCH_SIDE, BENCHES, PASSENGERS, POLES, TRAM_FLOOR } from "./tramPlaces.ts";
 import { carveFarWheels, LENS, roundLamp, SIDES, STOP, TURN } from "./trim.ts";
@@ -13,6 +13,7 @@ const LIVERY = lacquer(0xe0703a);
 const BELT = 1.42;
 const HALF = TRAM_SECTION.length / 2;
 const OAK = 0xc98f55;
+const BELLOWS = { half: 0.84, low: 0.64, high: 2.56 } as const;
 
 const DOORS = { at: TRAM_SECTION.doors, half: 0.41 } as const;
 
@@ -43,7 +44,7 @@ const PLAN: BodyPlan & { readonly cabin: Cabin } = {
     bulge: 0.015,
     sash: [0.06, 0.78],
     windscreen: 0.62,
-    backlight: 0.02,
+    backlight: PASSAGE,
     windows: [[0.02, 0.115], [0.145, 0.275], [0.32, 0.455], [0.49, 0.625], [0.66, 0.79], [0.825, 0.975]],
     roof: LIVERY,
     pillars: CREAM,
@@ -120,20 +121,32 @@ function dressRoof(a: Carver, isFar: boolean): void {
   a.tube([spot(-0.8, -0.75, 3.98), spot(-0.8, -0.5, 4.06), spot(-0.8, 0.5, 4.06), spot(-0.8, 0.75, 3.98)], 0.026, DARK.color, 5);
 }
 
+function carveBellows(a: Carver): void {
+  const middle = -HALF - 0.1;
+  a.mirrored(() => a.box([0.04, 0.36, 1.9], spot(middle, BELLOWS.half, 1.6), 0x39435e));
+  a.box([BELLOWS.half * 2, 0.36, 0.04], spot(middle, 0, BELLOWS.high), 0x39435e);
+  a.box([BELLOWS.half * 2, 0.4, 0.05], spot(middle, 0, TRAM_FLOOR), 0x7d6a58);
+  for (let i = 0; i < 4; i += 1) {
+    const ahead = -HALF - 0.02 - i * 0.075;
+    const ring = [[1, BELLOWS.low], [1, BELLOWS.high], [-1, BELLOWS.high], [-1, BELLOWS.low]].map(([side, up]) => spot(ahead, side! * (BELLOWS.half + 0.02), up!));
+    a.tube(ring, 0.03, 0x2b344c, 4, { isClosed: true });
+  }
+}
+
 export function carveTramSection(isFar: boolean): CarvedCar {
   const [body, glass] = [new Carver(35, isFar ? 0 : 0.7), new Carver(36, 0)];
-  const shell = new Coachwork(body, { ...PLAN, doorways: DOORS }, isFar);
+  const shell = new Coachwork(body, { ...PLAN, doorways: DOORS, isCoupled: true }, isFar);
   shell.build();
   new Greenhouse(body, glass, shell, PLAN.cabin).build();
   dressFace(shell, body);
   dressRoof(body, isFar);
-  body.box([1.7, 0.36, 1.9], spot(-HALF - 0.1, 0, 1.6), 0x39435e, 0.02);
   body.box([1.5, 1.9, 0.3], spot(-0.9, 0, 0.42), DARK.color, 0.04);
   if (isFar) {
+    body.box([1.7, 0.36, 1.9], spot(-HALF - 0.1, 0, 1.6), 0x39435e, 0.02);
     carveFarWheels(body, TRAM_SECTION.wheels, 0.1);
     return { body, glass };
   }
-  for (let i = 0; i < 4; i += 1) body.box([1.78, 0.05, 1.98], spot(-HALF - 0.02 - i * 0.075, 0, 1.6), 0x2b344c, 0.015);
+  carveBellows(body);
   const [fore, aft] = DOORS.at;
   for (const [from, to] of [[-HALF + 0.02, aft - DOORS.half], [aft + DOORS.half, fore - DOORS.half], [fore + DOORS.half, HALF - 0.75]] as const) shell.strip(from, to, () => 1.11, 0.016, CHROME);
   furnish(body);

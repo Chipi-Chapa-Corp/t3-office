@@ -103,6 +103,21 @@ describe("riding the tram", { timeout: 60_000 }, () => {
     waitFor(() => flow.rides.some(({ asset, doors, x, z }) => asset === TRAM && Math.abs(doors) > 0.95 && between(stops[last]!, { x, z }) < 4));
   });
 
+  it("says at the stop when the next tram comes, and is right about it", () => {
+    const { trams, now, waitFor, wait } = town();
+    const at = (stop: number): Spot => [plan.streets.halts[stop]!.shelter.x, plan.streets.halts[stop]!.shelter.z];
+    waitFor(() => trams.seatNear(stops[0]!, NOBODY));
+    wait(15);
+    const [, seconds] = /^Tram to the High Street in (\d+) s$/.exec(trams.noticeNear(at(0))!.note!)!;
+    const asked = now();
+    waitFor(() => trams.seatNear(stops[0]!, NOBODY));
+    expect(now() - asked).toBeGreaterThan(Number(seconds) - 10);
+    expect(now() - asked).toBeLessThan(Number(seconds) + 4);
+    expect(trams.noticeNear(at(1))!.note).toBe("Last stop. Trams leave across the street");
+    expect(trams.noticeNear(at(3))!.note).toBe("Last stop. Trams leave from the park");
+    expect(trams.noticeNear([0, 0])).toBeNull();
+  });
+
   it("gives everybody a place of their own, benches first, until the tram is full", () => {
     const { trams, waitFor } = town();
     waitFor(() => trams.seatNear(stops[0]!, NOBODY));

@@ -632,6 +632,7 @@ const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
 const BELL_CARRIES = 18;
 const RUSTLE_EVERY_MS = 150;
+const CABIN_LAMP = { height: 2.2, color: 0xffd9a0, reach: 5, strength: 2.2 } as const;
 const GETS_OFF: ThingHint["keys"] = [["E", "Get off"], ["W", "Walk on"]];
 const PULLS_CORD: ThingHint["keys"] = [["Space", "Pull the cord"]];
 const HEADINGS: Readonly<Record<string, number>> = { KeyW: Math.PI, ArrowUp: Math.PI, KeyS: 0, ArrowDown: 0, KeyA: -Math.PI / 2, ArrowLeft: -Math.PI / 2, KeyD: Math.PI / 2, ArrowRight: Math.PI / 2 };
@@ -4840,6 +4841,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       return freeSeat && carrierOf(freeSeat.id) ? hintToSit(freeSeat) : null;
     };
 
+    const findNotice = (): ThingHint | null => {
+      const pos = localPosRef.current;
+      return pos && !findRide() ? (exteriorRef.current?.noticeNear(toWorldX(pos.x), toWorldZ(pos.y)) ?? null) : null;
+    };
+
     const stepVehicles = (
       exterior: Neighbourhood,
       walkersOnRoad: readonly MovingPose[],
@@ -5480,6 +5486,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         for (const lamp of ext?.shops.lampsNear(selfWX, selfWZ) ?? []) {
           pushLightCandidate(lamp.x, lamp.y, lamp.z, lamp.color, lamp.reach, 1.3, lamp.strength, camX, camZ);
         }
+          if (findRide()) pushLightCandidate(selfWX, CABIN_LAMP.height, selfWZ, CABIN_LAMP.color, CABIN_LAMP.reach, 1.3, CABIN_LAMP.strength * warmBoost, camX, camZ);
           ext?.shops.runCinemas(epochSec, { x: selfWX, z: selfWZ }, soundEngine);
           for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
           if (hired.some((cab) => isInShadowBounds(cab.x, cab.z))) {
@@ -5670,6 +5677,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const sittingId = lastSeatId && carrierOf(lastSeatId)?.isOver(lastSeatId) ? null : lastSeatId;
           const seatRot = isSelf && pos ? pos.seatRotation : avatar.seatRotation;
         const townSeat = sittingId ? findTownSeat(sittingId) : null;
+        const isCarried = sittingId !== null && carrierOf(sittingId) !== null;
         const seat = sittingId ? findSeat(sittingId) : null;
           const shouting = isSelf
             ? isSelfTyping || isSelfTalking || Boolean(avatar.holdingPtt)
@@ -6355,7 +6363,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)
             : Boolean(avatar.holdingPtt);
-          if (voiceActive) {
+          rig.selfRing.visible = !isCarried;
+          if (voiceActive && !isCarried) {
             rig.pttRing.visible = true;
             rig.pttRing.scale.setScalar(1 + Math.sin(t * 10) * 0.16);
           } else {
@@ -6439,7 +6448,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const telescope = findTelescopeNear();
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? hintToSit(freeSeat) : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : null);
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : findNotice());
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
       }

@@ -3,8 +3,10 @@ import type { Carrier, TownSeat } from "./seats.ts";
 import type { Driven, LiveStreets } from "./streets/liveStreets.ts";
 import type { Route } from "./streets/route.ts";
 import { isStanding, type Mover } from "./streets/rules.ts";
+import type { ThingHint } from "../things/thingHands.ts";
+import type { Halt } from "./streets/streets.ts";
 import type { Spot } from "./townPlan.ts";
-import { TRAM_COACHES, TRAM_SECTION } from "./vehicles/catalog.ts";
+import { TRAM, TRAM_COACHES, TRAM_SECTION } from "./vehicles/catalog.ts";
 import type { MovingRide } from "./vehicles/fleet.ts";
 import { TRAM_FLOOR, TRAM_PLACES, type TramPlace } from "./vehicles/tramPlaces.ts";
 
@@ -12,6 +14,9 @@ export const DOOR_SECONDS = 1.3;
 const OPEN = 0.9;
 const STEPS_DOWN = 0.75;
 const BOARDS_WITHIN = 1.4;
+const READS_WITHIN = 4.5;
+const NOTICE_HEIGHT = 2.75;
+const NOTICE_STEP = 10;
 const WALKS_AHEAD = 0.5;
 const RATHER_SITS = 3;
 const RATHER_HERE = 10;
@@ -59,14 +64,29 @@ export function isBoarding(mover: Mover): boolean {
 export class TramRides implements Carrier {
   readonly #trams: readonly Tram[];
   readonly #streets: LiveStreets;
+  readonly #halts: readonly Halt[];
 
-  constructor(trams: readonly Tram[], streets: LiveStreets) {
+  constructor(trams: readonly Tram[], streets: LiveStreets, halts: readonly Halt[]) {
+    this.#halts = halts;
     this.#trams = trams;
     this.#streets = streets;
   }
 
   isAboard(id: string): boolean {
     return readTicket(id) !== null;
+  }
+
+  noticeNear(at: Spot): ThingHint | null {
+    const halt = this.#halts.find(({ shelter }) => apart(at, [shelter.x, shelter.z]) < READS_WITHIN);
+    if (!halt || !this.#streets.isUpToDate) return null;
+    const line = this.#halts.filter(({ lane }) => lane === halt.lane);
+    const next = line[line.indexOf(halt) + 1];
+    const start = this.#halts.find(({ lane }) => lane !== halt.lane)!;
+    const wait = Math.ceil(this.#streets.dueIn(TRAM, halt.lane, line.indexOf(halt)) / NOTICE_STEP) * NOTICE_STEP;
+    const note = next
+      ? `Tram to ${next.name} ${wait > NOTICE_STEP ? `in ${wait} s` : "is coming"}`
+      : `Last stop. Trams leave ${start.name === halt.name ? "across the street" : `from ${start.name}`}`;
+    return { at: [halt.shelter.x, NOTICE_HEIGHT, halt.shelter.z], keys: [], note };
   }
 
   seatAt(id: string): TownSeat | null {

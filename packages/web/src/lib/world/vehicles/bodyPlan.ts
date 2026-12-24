@@ -67,6 +67,7 @@ export interface BodyPlan {
   readonly arches: readonly Arch[];
   readonly cabin: Opening;
   readonly doorways?: Doorways;
+  readonly isCoupled?: boolean;
   readonly skinAt: (rail: number, ahead: number) => Skin;
 }
 

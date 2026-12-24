@@ -3,6 +3,7 @@ import { ColliderField } from "../colliderField.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import { type Goal, goalsOn } from "../things/goals.ts";
 import { stockOn } from "../things/stock.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
@@ -99,6 +100,10 @@ export class Neighbourhood extends Place<Shops> {
 
   carrierOf(id: string): Carrier | null {
     return this.carriers.find((carrier) => carrier.isAboard(id)) ?? null;
+  }
+
+  noticeNear(x: number, z: number): ThingHint | null {
+    return this.carriers.map((carrier) => carrier.noticeNear([x, z])).find((notice) => notice !== null) ?? null;
   }
 
   seatOf(id: string): TownSeat | null {
