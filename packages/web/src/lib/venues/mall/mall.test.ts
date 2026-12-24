@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { KIT_UNIT } from "../../world/kitFormat.ts";
-import { inQuad, type Quad } from "../../world/plan.ts";
+import { inQuad, type Placement, type Quad } from "../../world/plan.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { wrapGeometry } from "../../world/testing/kitModels.ts";
 import { BALL, ballAt, rollBall, RUN } from "./ballRun.ts";
@@ -9,7 +9,7 @@ import { BASIN, POST, postAt } from "./ballTrack.ts";
 import { BRIDGE, climbAlong, ENTRANCE, ESCALATOR_RUN, ESCALATORS, floorsAt, footprintOf, HALL, holesAt, type Level, LEVELS, LIFT, LIFT_BRIDGE, MALL, UNITS, WELL } from "./mallPlan.ts";
 import { placeFronts } from "./mallFronts.ts";
 import { MALL_PROPS } from "./mallProps.ts";
-import { placeShutters } from "./mallShutters.ts";
+import { placeBlinds, placeShutters } from "./mallShutters.ts";
 import { edgesOf, railsAt } from "./mallTrim.ts";
 
 const BODY = 0.36;
@@ -51,6 +51,18 @@ describe("the ball machine", () => {
     expect([...new Set(near)]).toEqual([]);
   });
 });
+
+const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+
+function raise({ asset, x, y, z, rotY }: Pick<Placement, "asset" | "x" | "y" | "z" | "rotY">): THREE.Mesh<THREE.BufferGeometry> {
+  const mesh = new THREE.Mesh(wrapGeometry(MALL_PROPS[asset]!().build()), material);
+  mesh.name = asset;
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = rotY;
+  mesh.scale.setScalar(KIT_UNIT);
+  mesh.updateMatrixWorld(true);
+  return mesh;
+}
 
 describe("the shopping centre", () => {
   it("has a railing along every edge, open only where an escalator, the lift or the ball machine closes it", () => {
@@ -117,20 +129,12 @@ describe("the shopping centre", () => {
   });
 
   it("turns every surface towards the people in the hall, so that none is painted as cut open", () => {
-    const [ray, material] = [new THREE.Raycaster(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })];
+    const ray = new THREE.Raycaster();
     const normal = new THREE.Vector3();
     for (const level of LEVELS) {
       const y = level * MALL.storey;
-      const placed = [...["storey", "trim"].map((part) => ({ asset: `mall_${part}_${level}`, x: 0, y: 0, z: 0, rotY: 0 })), ...[...placeFronts(), ...placeShutters()].filter((front) => Math.floor(front.y / MALL.storey) === level)];
-      const meshes = placed.map(({ asset, ...at }) => {
-        const mesh = new THREE.Mesh(wrapGeometry(MALL_PROPS[asset]!().build()), material);
-        mesh.name = asset;
-        mesh.position.set(at.x, at.y, at.z);
-        mesh.rotation.y = at.rotY;
-        mesh.scale.setScalar(KIT_UNIT);
-        mesh.updateMatrixWorld(true);
-        return mesh;
-      });
+      const placed = [...["storey", "trim"].map((part) => ({ asset: `mall_${part}_${level}`, x: 0, y: 0, z: 0, rotY: 0 })), ...[...placeFronts(), ...placeShutters(), ...placeBlinds()].filter((front) => Math.floor(front.y / MALL.storey) === level)];
+      const meshes = placed.map(raise);
       const turned = new Set<string>();
       for (const [x, z] of [[-8.6, -4], [-8.4, -19], [8.6, -12], [0.4, -2], [2, -24.3]] as const) {
         for (let i = 0; i < 64; i += 1) {
@@ -139,7 +143,7 @@ describe("the shopping centre", () => {
           ray.set(new THREE.Vector3(x, y + 1.65, z), new THREE.Vector3(Math.cos(turn) * flat, up, Math.sin(turn) * flat));
           const [hit] = ray.intersectObjects(meshes);
           if (!hit) continue;
-          const facing = (hit.object as (typeof meshes)[number]).geometry.getAttribute("facing");
+          const facing = (hit.object as THREE.Mesh).geometry.getAttribute("facing");
           const isTurned = [hit.face!.a, hit.face!.b, hit.face!.c].every((corner) => normal.fromBufferAttribute(facing, corner).transformDirection(hit.object.matrixWorld).dot(ray.ray.direction) > 0.08);
           if (!isTurned) continue;
           turned.add(`${hit.object.name} at ${hit.point.toArray().map((side) => side.toFixed(1)).join(", ")} seen from ${x}, ${z}`);
@@ -149,11 +153,24 @@ describe("the shopping centre", () => {
     }
   });
 
+  it("shows nothing of a closed shop through the windows to the street", () => {
+    const ray = new THREE.Raycaster();
+    for (const level of LEVELS) {
+      const standing = [...["storey", "trim"].map((part) => ({ asset: `mall_${part}_${level}`, x: 0, y: 0, z: 0, rotY: 0 })), ...placeBlinds().filter(({ y }) => Math.floor(y / MALL.storey) === level)].map(raise);
+      for (const x of [-19, -16, -12, -10.5, 10.5, 12, 16, 19]) {
+        for (const up of [0.5, 1.7, 3.3]) {
+          ray.set(new THREE.Vector3(x, level * MALL.storey + up, 4), new THREE.Vector3(0, 0, -1));
+          expect(ray.intersectObjects(standing)[0]?.object.name, `${x}, ${up} on storey ${level}`).toMatch(/^(blind|poster)_/);
+        }
+      }
+    }
+  });
+
   it("stays light enough for a modest computer, storey by storey", () => {
     const corners = new Map(Object.entries(MALL_PROPS).map(([name, make]) => [name, make().build().index.length]));
     const weigh = (names: readonly string[]) => names.reduce((sum, name) => sum + corners.get(name)!, 0);
     for (const level of LEVELS) {
-      const fronts = [...placeFronts(), ...placeShutters()].filter(({ y }) => Math.floor(y / MALL.storey) === level).map(({ asset }) => asset);
+      const fronts = [...placeFronts(), ...placeShutters(), ...placeBlinds()].filter(({ y }) => Math.floor(y / MALL.storey) === level).map(({ asset }) => asset);
       expect(weigh([`mall_storey_${level}`, `mall_trim_${level}`, ...fronts]), `storey ${level}`).toBeLessThan(30_000);
     }
     expect(weigh(["ball_track", "ball_basin", "ball_hopper", "mall_vault", "lift_shaft", "lift_car", "escalator", "escalator_step"]), "what all storeys share").toBeLessThan(45_000);

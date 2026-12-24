@@ -513,8 +513,8 @@ export const SHOP_PROPS = {
   },
   ramen_bar: () => {
     const a = new Carver(345, 0.35);
-    a.box([1.5, 0.4, 0.9], [0, 0.16, 0.45], WHITE, 0.01, PAINTED);
-    a.box([1.54, 0.54, 0.06], [0, 0.1, 0.93], OAK, 0.012);
+    a.box([1.5, 0.28, 0.9], [0, 0.22, 0.45], WHITE, 0.01, PAINTED);
+    a.box([1.54, 0.5, 0.06], [0, 0.12, 0.93], OAK, 0.012);
     for (const x of [-0.48, 0, 0.48]) {
       stool(a, x, -0.34, 0xb83c30);
       a.good("ramen", () => {
@@ -525,19 +525,6 @@ export const SHOP_PROPS = {
         for (const k of [-0.01, 0.015]) a.box([0.008, 0.26, 0.008], [x + 0.08 + k, 0, 1.06], WALNUT, 0, { turn: [0.12, 0, 0.3] });
       });
     }
-    return a;
-  },
-  cafe_table: () => {
-    const a = new Carver(346, 0.35);
-    table(a, 0.33, 0.74, 0xd9d3c6);
-    chair(a, -0.52, 0, UP, 0xb98a5a);
-    chair(a, 0.52, 0, -UP, 0xb98a5a);
-    cup(a, -0.14, 0.02, 0.74);
-    cup(a, 0.13, -0.06, 0.74, 0x6f8c94);
-    a.good("posy", () => {
-      a.lathe([[0.03, 0], [0.045, 0.08], [0.025, 0.13]], [0.02, 0.14, 0.74], 0x6f8c94, 9, { smooth: 60 });
-      sprig(a, 0.02, 0.14, 0.84, 0.06, BLOOMS);
-    });
     return a;
   },
   pizza_table: () => {
@@ -629,12 +616,12 @@ export const SHOP_PROPS = {
       a.good("cushion", () => a.box([0.26, 0.1, 0.26], [s * 0.42, 0.14, 0.6], BRASS, 0.045, { turn: [-0.25, 0, 0.1 * s] }), [-0.25, 0, 0.1 * s]);
     }
     a.good("suitcase", () => {
-      a.box([0.42, 0.24, 0.32], [0.1, -0.42, 0.16], 0x8a5a34, 0.025);
-      a.box([0.03, 0.26, 0.32], [0, -0.42, 0.16], BRASS);
+      a.box([0.24, 0.42, 0.32], [0, -0.48, 0.16], 0x8a5a34, 0.025);
+      a.box([0.26, 0.03, 0.33], [0, -0.58, 0.16], BRASS);
     });
     a.good("suitcase", () => {
-      a.box([0.36, 0.2, 0.22], [0.08, -0.42, 0.43], 0x54707a, 0.025);
-      a.box([0.03, 0.26, 0.22], [0, -0.42, 0.43], BRASS);
+      a.box([0.2, 0.36, 0.22], [0, -0.48, 0.43], 0x54707a, 0.025);
+      a.box([0.22, 0.03, 0.22], [0, -0.56, 0.43], BRASS);
     });
     return a;
   },
@@ -777,6 +764,22 @@ export const SHOP_PROPS = {
     a.box([0.012, 0.1, 0.11], [0, 0.2, -0.01], 0xf0c04c);
     a.box([0.26, 0.012, 0.03], [0, -0.25, -0.08], WALNUT, 0, { turn: [0, 0.6, 0] });
   }),
+} satisfies Readonly<Record<string, () => Carver>>;
+
+export const FACADE_PROPS = {
+  cafe_table: () => {
+    const a = new Carver(346, 0.35);
+    table(a, 0.33, 0.74, 0xd9d3c6);
+    chair(a, -0.52, 0, UP, 0xb98a5a);
+    chair(a, 0.52, 0, -UP, 0xb98a5a);
+    cup(a, -0.14, 0.02, 0.74);
+    cup(a, 0.13, -0.06, 0.74, 0x6f8c94);
+    a.good("posy", () => {
+      a.lathe([[0.03, 0], [0.045, 0.08], [0.025, 0.13]], [0.02, 0.14, 0.74], 0x6f8c94, 9, { smooth: 60 });
+      sprig(a, 0.02, 0.14, 0.84, 0.06, BLOOMS);
+    });
+    return a;
+  },
   window_box_red: windowBox(REDS, 380),
   window_box_mixed: windowBox(BLOOMS, 381),
   "window_box_red#far": distantWindowBox(REDS, 380),

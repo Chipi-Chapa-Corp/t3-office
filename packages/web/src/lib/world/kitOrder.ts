@@ -26,6 +26,7 @@ export type CarveWork =
   | { readonly kind: "kit" }
   | { readonly kind: "patterns"; readonly urls: Readonly<Record<SheetName, string>> }
   | { readonly kind: "textures"; readonly url: string }
+  | { readonly kind: "models"; readonly names: readonly string[] }
   | { readonly kind: "blueprint"; readonly layout: OfficeLayout; readonly footprint: Footprint }
   | { readonly kind: "town" | "rehearsal"; readonly order: string };
 

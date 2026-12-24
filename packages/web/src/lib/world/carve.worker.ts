@@ -8,7 +8,9 @@ import { openParcel, type Parcel, wrapParcel } from "./parcel.ts";
 import { putOnShelf } from "./shelf.ts";
 import type { StreetPlan } from "./streets/streets.ts";
 import { rehearseTraffic } from "./streets/trafficPlan.ts";
-import { carveModels, openWorkshop } from "./workshop.ts";
+import { openOnApproach, openWorkshop, packModels, WORKSHOPS } from "./workshop.ts";
+
+const ROOM_TO_GROW = 1.6;
 
 function receive(helper: MessagePort): Promise<PackedKit> {
   return new Promise((resolve) => {
@@ -18,8 +20,8 @@ function receive(helper: MessagePort): Promise<PackedKit> {
 
 async function carveKit(helpers: readonly MessagePort[]): Promise<PackedKit> {
   const helped = helpers.map(receive);
-  const own = carveModels("town");
-  return joinKits([...own, ...(await Promise.all(helped))]);
+  const own = packModels(WORKSHOPS.town());
+  return joinKits([...own, ...(await Promise.all(helped))], ROOM_TO_GROW);
 }
 
 function raiseTown(order: string): RaisedTown {
@@ -52,6 +54,8 @@ async function carve(work: CarveWork, helpers: readonly MessagePort[]): Promise<
       return fetchPatterns(work.urls);
     case "textures":
       return fetchSheet(TEXTURES, work.url);
+    case "models":
+      return openOnApproach(work.names);
     case "blueprint":
       return drawBlueprint(work.layout, work.footprint);
     case "town":
