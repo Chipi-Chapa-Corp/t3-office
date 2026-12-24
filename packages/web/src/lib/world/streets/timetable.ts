@@ -1,8 +1,8 @@
 import type { Route } from "./route.ts";
-import { advance, type Build, enter, findTraffic, isStanding, LIGHTS_CYCLE, type Mover } from "./rules.ts";
+import { advance, type Build, enter, findTraffic, LIGHTS_CYCLE, type Mover } from "./rules.ts";
 import type { Streets } from "./streets.ts";
 
-export const PERIOD = LIGHTS_CYCLE * 14;
+export const PERIOD = LIGHTS_CYCLE * 10;
 const TICK = 0.1;
 const TICKS_PER_SAMPLE = 2;
 const SAMPLE_SECONDS = TICK * TICKS_PER_SAMPLE;
@@ -64,14 +64,20 @@ export class Recording {
 export class Timetable {
   readonly #streets: Streets;
   readonly #departures: readonly Departure[];
+  readonly #leaving = new Map<number, number[]>();
   readonly #recordings: (Recording | null)[];
   #running: Running[] = [];
+  #movers: Mover[] = [];
   #tick = PERIOD_TICKS - Math.round(WARM_UP / TICK);
 
   constructor(streets: Streets, departures: readonly Departure[]) {
     this.#streets = streets;
     this.#departures = departures;
     this.#recordings = departures.map(() => null);
+    departures.forEach(({ at }, departure) => {
+      const tick = (Math.round(at / SAMPLE_SECONDS) * TICKS_PER_SAMPLE) % PERIOD_TICKS;
+      this.#leaving.set(tick, [...(this.#leaving.get(tick) ?? []), departure]);
+    });
   }
 
   get recordings(): readonly Recording[] | null {
@@ -85,25 +91,29 @@ export class Timetable {
   #step(): void {
     this.#tick += 1;
     const isRecorded = this.#tick >= PERIOD_TICKS && this.#tick < PERIOD_TICKS * 2;
-    this.#departures.forEach(({ route, build, at }, departure) => {
-      if (Math.round(at / SAMPLE_SECONDS) * TICKS_PER_SAMPLE !== this.#tick % PERIOD_TICKS) return;
+    for (const departure of this.#leaving.get(this.#tick % PERIOD_TICKS) ?? []) {
+      const { route, build } = this.#departures[departure]!;
       const mover = enter(route, build);
       if (findTraffic(mover, this.#movers).some(({ room }) => room < ENTRY_ROOM)) throw new Error(`Departure ${departure} finds its street full`);
       this.#running.push({ mover, departure, log: isRecorded ? [] : null });
-    });
-    const movers = this.#movers;
-    for (const mover of movers) advance(this.#streets, mover, movers, findTraffic(mover, movers), this.#tick * TICK, TICK);
-    for (const { mover, log } of this.#running) {
-      if (log && this.#tick % TICKS_PER_SAMPLE === 0) log.push(mover.at, mover.speed, mover.granted, mover.called, isStanding(mover) ? mover.stood : 0);
+      this.#movers.push(mover);
     }
+    const isSampled = this.#tick % TICKS_PER_SAMPLE === 0;
+    let hasArrived = false;
+    for (const { mover, log } of this.#running) {
+      advance(this.#streets, mover, this.#movers, findTraffic(mover, this.#movers), this.#tick * TICK, TICK);
+      if (log && isSampled) log.push(mover.at, mover.speed, mover.granted, mover.called, mover.stood);
+      hasArrived ||= mover.at >= mover.route.path.length;
+    }
+    if (hasArrived) this.#clearArrived();
+  }
+
+  #clearArrived(): void {
     this.#running = this.#running.filter(({ mover, log, departure }) => {
       if (mover.at < mover.route.path.length) return true;
       if (log) this.#recordings[departure] = new Recording(log);
       return false;
     });
-  }
-
-  get #movers(): readonly Mover[] {
-    return this.#running.map(({ mover }) => mover);
+    this.#movers = this.#running.map(({ mover }) => mover);
   }
 }

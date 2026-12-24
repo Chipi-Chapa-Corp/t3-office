@@ -7,7 +7,8 @@ import { planServices, type Roster, type VehicleName } from "./services.ts";
 import type { BayName, Streets } from "./streets.ts";
 import { PERIOD, type Reading, type Recording, Timetable } from "./timetable.ts";
 
-const REHEARSED_PER_FRAME = 8;
+const REHEARSAL_MS = 1.5;
+const REHEARSED_AT_ONCE = 2;
 const LONGEST_STEP = 0.1;
 const LONGEST_GAP = 2;
 const REMEMBERS_SECONDS = 45;
@@ -30,7 +31,7 @@ export interface Driven {
   aside: number;
 }
 
-type LiveMover = Mover & { -readonly [Key in keyof Reading]: Reading[Key] };
+type Occupied = Driven & { mover: Mover };
 
 export interface Visit {
   readonly since: number;
@@ -60,12 +61,8 @@ export class LiveStreets {
     this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, isLate: false, braking: 0, aside: 0 }));
   }
 
-  get isOpen(): boolean {
-    return this.#recordings !== null;
-  }
-
   visit(bay: BayName): Visit | null {
-    const trip = this.#roster.services.findIndex(({ route }) => route.segments.some(({ id }) => id === `${bay}=`));
+    const trip = this.#roster.services.findIndex(({ route }) => route.segments.some(({ id }) => id.startsWith(`${bay}=`)));
     const recording = this.#recordings?.[trip];
     if (!recording) return null;
     const { at, route } = this.#roster.services[trip]!;
@@ -73,13 +70,16 @@ export class LiveStreets {
     return { since: wrap(this.#time - at - recording.arrival), hold: route.calls[0]!.hold, isHere: mover !== null && mover.route === route && isStanding(mover) };
   }
 
-  rehearse(seconds: number): void {
-    this.#timetable.rehearse(seconds);
-    this.#recordings = this.#timetable.recordings;
+  #rehearse(): void {
+    const until = performance.now() + REHEARSAL_MS;
+    while (!this.#recordings && performance.now() < until) {
+      this.#timetable.rehearse(REHEARSED_AT_ONCE);
+      this.#recordings = this.#timetable.recordings;
+    }
   }
 
   follow(clockSec: number, people: readonly MovingPose[], vehicles: readonly MovingPose[]): void {
-    if (!this.#recordings) this.rehearse(REHEARSED_PER_FRAME);
+    if (!this.#recordings) this.#rehearse();
     if (!this.#recordings) return;
     const hazards = toHazards([...people, ...vehicles], this.#roads);
     if (Math.abs(clockSec - this.#time) > LONGEST_GAP) {
@@ -98,7 +98,7 @@ export class LiveStreets {
   #step(recordings: readonly Recording[], hazards: readonly Hazard[], dt: number): void {
     const { services } = this.#roster;
     this.#seat(recordings, false);
-    const running = this.driven.filter((vehicle): vehicle is Driven & { mover: LiveMover } => vehicle.mover !== null);
+    const running = this.driven.filter((vehicle): vehicle is Occupied => vehicle.mover !== null);
     const movers = running.map(({ mover }) => mover);
     const late = running.filter(({ isLate }) => isLate).map(({ mover }) => mover);
     for (const vehicle of running) {
@@ -122,10 +122,10 @@ export class LiveStreets {
         if (lag < DRIFT_WITHIN) mover.at += Math.min(lag, 1) * DRIFT_RATE * dt * Math.min(1, mover.speed);
         if (!isOver && reading.at - mover.at < ON_TIME && reading.called >= mover.called) vehicle.isLate = false;
       }
-      if (!vehicle.isLate) Object.assign(mover, reading);
+      if (!vehicle.isLate) Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
       vehicle.braking = (before - mover.speed) / dt;
       vehicle.aside = asideFor(mover, movers);
-      if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) vehicle.mover = null;
+      if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) (vehicle as Driven).mover = null;
     }
   }
 
@@ -135,7 +135,8 @@ export class LiveStreets {
       const trip = this.#roster.services.findIndex((service, i) => service.vehicle === index && wrap(this.#time - service.at) < (isOpening ? recordings[i]!.seconds : ENTERS_WITHIN));
       if (trip < 0) return;
       const { route, build, at } = this.#roster.services[trip]!;
-      const mover: LiveMover = { route, build, cruise: build.cruise, alarm: 0, ...recordings[trip]!.read(wrap(this.#time - at)) };
+      const reading = recordings[trip]!.read(wrap(this.#time - at));
+      const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, segment: route.segmentAt(reading.at), ...reading };
       const others = this.driven.flatMap((other) => other.mover ?? []);
       if (!isOpening && findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM)) return;
       Object.assign(vehicle, { mover, trip, isLate: false });

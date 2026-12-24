@@ -1,18 +1,19 @@
 import { type Driver, drive, type Lead } from "../../driving.ts";
-import type { Gate, Route } from "./route.ts";
+import type { Gate, Route, Segment } from "./route.ts";
 import type { Lane, Streets } from "./streets.ts";
 
-const PHASE_SECONDS = 9;
-const CLEAR_SECONDS = 2.2;
+const PHASE_SECONDS = 12;
+const CLEAR_SECONDS = 2.4;
 export const LIGHTS_CYCLE = PHASE_SECONDS * 2;
-const LATE_ENTRY = 1;
+const SETS_OFF_SECONDS = 0.8;
 const DECIDES_WITHIN = 26;
 const SLOWEST_APPROACH = 4;
 const ONCOMING_SECONDS = 3.6;
 const ONCOMING_ROOM = 6;
+const LET_THROUGH_AFTER = 7;
+const YIELDS_FIRST = 1.5;
 const QUEUE_SPEED = 1.5;
 const LINE_MARGIN = 0.7;
-const SIDE_PULL = 2.6;
 const CORNER_BRAKING = 2;
 const CORNER_LOOKAHEAD = 26;
 const OVERTAKES_UNTIL = 25;
@@ -37,6 +38,8 @@ export interface Mover extends Driver {
   granted: number;
   called: number;
   stood: number;
+  waited: number;
+  segment: Segment;
 }
 
 export type Phase = "go" | "clear" | "stop";
@@ -48,7 +51,7 @@ export function lightFor(axis: Lane["axis"], timeSec: number): Phase {
 }
 
 export function enter(route: Route, build: Build): Mover {
-  return { build, route, cruise: build.cruise, at: 0, speed: build.cruise, alarm: 0, granted: 0, called: 0, stood: 0 };
+  return { build, route, cruise: build.cruise, at: 0, speed: build.cruise, alarm: 0, granted: 0, called: 0, stood: 0, waited: 0, segment: route.segments[0]! };
 }
 
 const noseOf = ({ at, build }: Mover) => at + build.length / 2;
@@ -56,7 +59,7 @@ const tailOf = ({ at, build }: Mover) => at - build.length / 2;
 export const isStanding = ({ stood }: Mover) => stood > 0;
 
 function whereIs(other: Mover, route: Route): number | null {
-  return route.locate(other.route.segmentAt(other.at), other.at, other.build.length / 2);
+  return route.locate(other.segment, other.at, other.build.length / 2);
 }
 
 function crossesPath(streets: Streets, one: { readonly gate: Gate; readonly mover: Mover }, other: { readonly gate: Gate; readonly mover: Mover }): boolean {
@@ -72,7 +75,8 @@ function mayEnter(streets: Streets, me: Mover, gate: Gate, others: readonly Move
   const now = lightFor(gate.axis, timeSec);
   const isLate = gate.turn === "left" || room < 0;
   if (now !== "go" && !(now === "clear" && isLate)) return false;
-  if (now === "go" && lightFor(gate.axis, timeSec + Math.max(0, arrival - LATE_ENTRY)) === "stop") return false;
+  const then = lightFor(gate.axis, timeSec + arrival + (isLate ? SETS_OFF_SECONDS : 0));
+  if (then === "stop" || (then === "clear" && !isLate)) return false;
   const mine = { gate, mover: me };
   return others.every((other) => {
     if (other === me) return true;
@@ -82,8 +86,10 @@ function mayEnter(streets: Streets, me: Mover, gate: Gate, others: readonly Move
     const inside = other.route.gates[other.granted - 1];
     if (inside && tailOf(other) < inside.clear && crossesPath(streets, mine, { gate: inside, mover: other })) return false;
     const coming = other.route.gates[other.granted];
-    if (gate.turn !== "left" || !coming || coming.turn === "left" || now !== "go") return true;
-    if (!crossesPath(streets, mine, { gate: coming, mover: other })) return true;
+    if (!coming || now !== "go" || !crossesPath(streets, mine, { gate: coming, mover: other })) return true;
+    if (gate.turn === "left" && other.speed < STANDS_BELOW && lightFor(gate.axis, timeSec - YIELDS_FIRST) === "go") return true;
+    if (Math.max(me.waited, other.waited) > LET_THROUGH_AFTER && coming.axis === gate.axis) return me.waited >= other.waited;
+    if (gate.turn !== "left" || coming.turn === "left") return true;
     return coming.line - noseOf(other) > ONCOMING_ROOM + other.speed * ONCOMING_SECONDS;
   });
 }
@@ -139,9 +145,8 @@ export function asideFor(me: Mover, others: Iterable<Mover>): number {
 
 function paceThroughCorners({ route, at, cruise, build }: Mover): number {
   let pace = cruise;
-  for (const { line, clear, turn } of route.gates) {
+  for (const { line, clear, turn, pace: corner } of route.gates) {
     if (turn === "straight" || clear + build.length / 3 < at || line > at + CORNER_LOOKAHEAD) continue;
-    const corner = Math.sqrt(SIDE_PULL / route.path.sharpestBend(line, clear));
     pace = Math.min(pace, Math.sqrt(corner * corner + 2 * CORNER_BRAKING * Math.max(0, line - at)));
   }
   for (const { at: place, isAside } of route.calls) {
@@ -152,11 +157,11 @@ function paceThroughCorners({ route, at, cruise, build }: Mover): number {
 
 export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, haste = 1): void {
   const gate = me.route.gates[me.granted];
-  if (gate) {
+  const call = me.route.calls[me.called];
+  if (gate && !(call && call.at < gate.line)) {
     if (mayEnter(streets, me, gate, others, timeSec)) me.granted += 1;
     else leads.push({ room: gate.line - noseOf(me) + LINE_MARGIN, speed: 0 });
   }
-  const call = me.route.calls[me.called];
   if (call) {
     const room = call.at - me.at;
     if (me.stood > 0 || (room < ARRIVED_WITHIN && me.speed < STANDS_BELOW)) {
@@ -172,4 +177,6 @@ export function advance(streets: Streets, me: Mover, others: readonly Mover[], l
   me.speed = pace.speed;
   me.alarm = pace.alarm;
   me.at += me.speed * dt;
+  me.segment = me.route.segmentAt(me.at);
+  me.waited = gate && me.speed < STANDS_BELOW && gate.line - noseOf(me) < 1 ? me.waited + dt : 0;
 }

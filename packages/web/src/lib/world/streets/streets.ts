@@ -99,6 +99,7 @@ export function layTurn(from: Lane, to: Lane, junction: Quad, { aside, swing, ri
 export class Streets {
   readonly plan: StreetPlan;
   readonly #conflicts = new Set<string>();
+  readonly #numbers = new Map<string, number>();
 
   constructor(plan: StreetPlan) {
     this.plan = plan;
@@ -116,6 +117,12 @@ export class Streets {
         }
       }
     });
+  }
+
+  numberOf(id: string): number {
+    const number = this.#numbers.get(id) ?? this.#numbers.size;
+    this.#numbers.set(id, number);
+    return number;
   }
 
   isConflict(one: string, other: string): boolean {

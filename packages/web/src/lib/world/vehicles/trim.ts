@@ -1,7 +1,7 @@
 import type { Carver } from "../carver.ts";
 import type { Skin } from "../mesh.ts";
 import { LAMP_CODES, mix, type Vec } from "../sculptor.ts";
-import { WHEEL_RADIUS, WHEEL_WIDTH, type WheelStyle } from "./catalog.ts";
+import { WHEEL_RADIUS, WHEEL_WIDTH, type WHEEL_STYLES } from "./catalog.ts";
 import { CHROME, DARK, type End, mirror, PAINTED, RUBBER, spot } from "./bodyPlan.ts";
 import type { Coachwork } from "./coachwork.ts";
 
@@ -143,13 +143,15 @@ interface WheelLook {
   readonly slots: number;
 }
 
-const WHEEL_LOOKS: Readonly<Record<WheelStyle, WheelLook>> = {
+type CarvedWheel = (typeof WHEEL_STYLES)[number];
+
+const WHEEL_LOOKS: Readonly<Record<CarvedWheel, WheelLook>> = {
   dish: { rim: 0.62, wall: WHITEWALL, dish: PAINTED, cap: 0.62, slots: 0 },
   steel: { rim: 0.64, wall: RUBBER, dish: STEEL, cap: 0.4, slots: 10 },
   van: { rim: 0.6, wall: RUBBER, dish: PAINTED, cap: 0.5, slots: 6 },
 };
 
-export function carveWheel(a: Carver, style: WheelStyle): void {
+export function carveWheel(a: Carver, style: CarvedWheel): void {
   const { wall, dish, cap, slots, ...look } = WHEEL_LOOKS[style];
   const half = WHEEL_WIDTH / 2;
   const rim = WHEEL_RADIUS * look.rim;

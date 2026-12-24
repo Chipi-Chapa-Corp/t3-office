@@ -4,7 +4,7 @@ import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { Place } from "../place.ts";
 import { gapBetween } from "../testing/outline.ts";
-import { lightFor } from "./rules.ts";
+import { asideFor, enter, lightFor } from "./rules.ts";
 import { planServices, type Roster } from "./services.ts";
 import { type StreetPlan, Streets } from "./streets.ts";
 import { PERIOD, type Recording, Timetable } from "./timetable.ts";
@@ -39,14 +39,19 @@ describe.each([0, 3, 8])("the timetable around an office with %i rooms", (rooms)
   it("never lets two bodies touch, not even where the period starts again", () => {
     const touching: string[] = [];
     for (let time = 0; time < PERIOD; time += 0.2) {
-      const bodies = roster.services.flatMap(({ route, build, at: leaves, vehicle }, i) => {
+      const movers = roster.services.flatMap(({ route, build, at: leaves }, i) => {
         const since = (time - leaves + PERIOD) % PERIOD;
         if (since >= recordings[i]!.seconds) return [];
-        const { at, speed } = recordings[i]!.read(since);
+        const reading = recordings[i]!.read(since);
+        return [{ ...enter(route, build), ...reading, segment: route.segmentAt(reading.at), service: i }];
+      });
+      const bodies = movers.map((mover) => {
+        const { route, build, at, speed, segment, service } = mover;
         const axle = -build.length * 0.28;
+        const aside = asideFor(mover, movers);
         const { x, z, yaw } = route.path.pointAt(at + axle);
-        const body = { x: x - Math.sin(yaw) * axle, z: z - Math.cos(yaw) * axle, yaw, halfLength: build.length / 2, halfWidth: build.halfWidth };
-        return [{ ...body, name: `${roster.vehicles[vehicle]!.name}#${i} on ${route.segmentAt(at).id} at ${at.toFixed(1)} v${speed.toFixed(1)}` }];
+        const body = { x: x - Math.sin(yaw) * axle + Math.cos(yaw) * aside, z: z - Math.cos(yaw) * axle - Math.sin(yaw) * aside, yaw, halfLength: build.length / 2, halfWidth: build.halfWidth };
+        return { ...body, name: `${roster.vehicles[roster.services[service]!.vehicle]!.name}#${service} on ${segment.id} at ${at.toFixed(1)} v${speed.toFixed(1)}` };
       });
       bodies.forEach((one, k) => {
         for (const other of bodies.slice(k + 1)) {

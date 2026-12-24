@@ -9,7 +9,7 @@ import { seeded } from "./random.ts";
 import { type Driven, LiveStreets } from "./streets/liveStreets.ts";
 import { isStanding, lightFor, type Phase } from "./streets/rules.ts";
 import { Streets } from "./streets/streets.ts";
-import { kindOf, PORTER, TRAM, SIGNAL_LAMPS, TRAM_COUPLING, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
+import { kindOf, PORTER, SIGNAL_LAMPS, TRAM, TRAM_COUPLING, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
 import { Fleet, LIGHTS, type MovingRide, type Ride } from "./vehicles/fleet.ts";
 
 const LEAN_PER_ACCELERATION = 0.006;
@@ -89,6 +89,7 @@ function assemble(driven: Driven, rnd: () => number): Body {
     pitch: 0,
     roll: 0,
     aside: 0,
+    doors: 0,
     rangAt: 0,
   };
   if (name === TRAM) {
@@ -198,7 +199,7 @@ export class Traffic {
     const bend = (path.yawAt(at + axle + STEER_TO) - path.yawAt(at + axle - STEER_FROM)) / (STEER_TO + STEER_FROM);
     const sideways = speed * speed * bend;
     const heave = isLeaning ? -Math.atan(sideways / GRAVITY) : sideways * ROLL_PER_ACCELERATION * softness;
-    body.pitch += (driven.braking * LEAN_PER_ACCELERATION * softness - body.pitch) * ease;
+    body.pitch += (braking * LEAN_PER_ACCELERATION * softness - body.pitch) * ease;
     body.roll += (heave - body.roll) * ease;
     const shift = (driven.aside - body.aside) * Math.min(1, dt * ASIDE_RATE) * Math.min(1, speed);
     body.aside += shift;
@@ -210,7 +211,7 @@ export class Traffic {
 
     const signal = route.signals.find(({ from, to }) => at >= from && at < to);
     const isBlinking = signal !== undefined && this.#clock % BLINK_SECONDS < BLINK_SECONDS / 2;
-    const isHeld = driven.braking > BRAKES_FROM || speed < HOLDS_BELOW;
+    const isHeld = braking > BRAKES_FROM || speed < HOLDS_BELOW;
     const lights = LIGHTS.on + (isHeld && coaches.length === 1 ? LIGHTS.brake : 0) + (isBlinking ? LIGHTS[signal.side] : 0);
     for (const { ride, ahead, isTurned } of coaches) {
       const rear = path.pointAt(at + ahead + axle);

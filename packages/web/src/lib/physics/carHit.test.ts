@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CAR_FLIGHT_MS, type Collider, WORLD_SCALE, buildOfficeColliders, distanceToCollider } from "@t3-office/protocol";
 import { findImpact, getSlideShare } from "../carHit.ts";
+import type { MovingPose } from "../driving.ts";
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D, toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../playerMotion.ts";
@@ -13,16 +14,26 @@ import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
 const GRAVITY = 20.5;
 const PERSON = { yaw: 0, speed: 0, halfLength: 0.36 } as const;
 const MAP = createMap(3, 3);
-const FAR_AWAY = 1e6;
+const FAR_AWAY = { x: 1e6, z: 1e6 };
+const NOON = 1_800_000_000;
 
 interface Street {
   readonly exterior: Neighbourhood;
   readonly colliders: readonly Collider[];
+  readonly pass: (dt: number, people: readonly MovingPose[]) => void;
 }
 
 function buildStreet(): Street {
   const exterior = new Neighbourhood(MAP, buildOfficeWorld3D(MAP).exteriorFootprint);
-  return { exterior, colliders: [...buildOfficeColliders(MAP, []), ...buildSkateparkColliders(MAP), ...exterior.colliders] };
+  let clock = NOON;
+  return {
+    exterior,
+    colliders: [...buildOfficeColliders(MAP, []), ...buildSkateparkColliders(MAP), ...exterior.colliders],
+    pass: (dt, people) => {
+      clock += dt;
+      exterior.updateCars(clock, FAR_AWAY, people, []);
+    },
+  };
 }
 
 beforeAll(async () => {
@@ -40,9 +51,9 @@ function findSpotAhead({ x, z, yaw, halfLength }: VehiclePose, room: number) {
   };
 }
 
-function pickCarOnStraight({ exterior, colliders }: Street, room: number) {
+function pickCarOnStraight({ exterior, colliders, pass }: Street, room: number) {
   for (let i = 0; i < 1200; i += 1) {
-    exterior.updateCars(1 / 30, FAR_AWAY, FAR_AWAY, []);
+    pass(1 / 30, []);
     const car = exterior.traffic.find((candidate) => {
       const { yaw, speed, x, z } = candidate;
       const spot = findSpotAhead(candidate, room);
@@ -66,7 +77,7 @@ describe.each([20, 60])("cars and people on the street at %i fps", (fps) => {
     const person = { ...PERSON, x: toWorldX(spot.x), z: toWorldZ(spot.y) };
     let lastSpeed = car.speed;
     for (let time = 0; time < 40; time += dt) {
-      exterior.updateCars(dt, FAR_AWAY, FAR_AWAY, [person]);
+      world.pass(dt, [person]);
       expect(lastSpeed - car.speed).toBeLessThan(11.01 * dt);
       lastSpeed = car.speed;
       expect(findImpact(exterior.traffic, person, dt)).toBeNull();
@@ -116,7 +127,7 @@ describe.each([20, 60])("cars and people on the street at %i fps", (fps) => {
         height = Math.max(0, height + rise * dt);
         if (height === 0) rise = 0;
       }
-      exterior.updateCars(dt, FAR_AWAY, FAR_AWAY, [person]);
+      world.pass(dt, [person]);
     }
     expect(restsAt - hitAt).toBeLessThan(CAR_FLIGHT_MS / 1000);
     expect(Math.hypot(at.x - start.x, at.y - start.y) * WORLD_SCALE).toBeGreaterThan(3);

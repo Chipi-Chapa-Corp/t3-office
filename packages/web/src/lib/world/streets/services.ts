@@ -5,12 +5,14 @@ import type { Build } from "./rules.ts";
 import { BICYCLE_HANDLING, CAR_HANDLING, crosses, type Halt, laneYaw, type Streets } from "./streets.ts";
 import { type Departure, PERIOD } from "./timetable.ts";
 
-const HEADWAY = 12.6;
+const HEADWAY = 16.5;
+const TRAMS = 2;
 const CLEARANCE = 6.5;
 const TRAM_CLEARANCE = 10;
 const RESERVE = 1.15;
 const RESERVE_SECONDS = 42;
-const STRAIGHT_SHARE = 0.55;
+const LONGEST_ERRAND = 90;
+const STRAIGHT_SHARE = 0.62;
 const OUT_FOR_A_RIDE = Object.keys(TWO_WHEELERS) as TwoWheelerName[];
 
 export type VehicleName = CarName | typeof TRAM | TwoWheelerName;
@@ -59,6 +61,11 @@ class Dispatcher {
     this.services.push({ vehicle, route, build, at, until });
   }
 
+  borrow(at: number, rnd: () => number): CarName | null {
+    const idle = this.vehicles.flatMap(({ name }, i) => (name in FLEET && this.services.every((other) => other.vehicle !== i || (wrap(at - other.at) >= other.until - other.at && wrap(other.at - at) >= LONGEST_ERRAND)) ? [name as CarName] : []));
+    return idle[Math.floor(rnd() * idle.length)] ?? null;
+  }
+
   #routeFor(journey: Journey): Route {
     const key = JSON.stringify(journey);
     const route = this.#routes.get(key) ?? new Route(this.#streets, journey);
@@ -91,10 +98,10 @@ export function planServices(streets: Streets): Roster {
   const rnd = seeded(515);
   const { bays, halts, lanes } = streets.plan;
   const dispatcher = new Dispatcher(streets);
-  const stop = (halt: Halt): Stay => ({ lane: halt.lane, along: halt.at, hold: 9 });
+  const stop = (halt: Halt): Stay => ({ lane: halt.lane, along: halt.at, hold: 8 });
 
   halts.forEach((halt, i) => {
-    for (let k = 0; k < 3; k += 1) dispatcher.send(TRAM, ((k + i * 0.5) * PERIOD) / 3 + 4, [halt.lane], [stop(halt)]);
+    for (let k = 0; k < TRAMS; k += 1) dispatcher.send(TRAM, ((k + i * 0.5) * PERIOD) / TRAMS + 4, [halt.lane], [stop(halt)]);
   });
   dispatcher.send("car_baker", 20, [bays.market.lane], [{ bay: "market", spot: 0, halfWidth: FLEET.car_baker.halfWidth, hold: 75 }]);
   for (const [name, at, spot, hold] of [["car_bambino", 30, 1, 85], ["car_cooper", 72, 0, 85], ["car_escargot", 172, 1, 60]] as const) {
@@ -109,7 +116,7 @@ export function planServices(streets: Streets): Roster {
   lanes.forEach((_, entry) => {
     for (let at = rnd() * HEADWAY; at < PERIOD - CLEARANCE; at += HEADWAY * (0.75 + rnd() * 0.5)) {
       const isBusy = dispatcher.services.some((other) => other.route.segments[0]!.id === `${entry}/0` && apart(other.at, at) < (other.build.halfWidth > 1 ? TRAM_CLEARANCE : CLEARANCE));
-      if (!isBusy) dispatcher.send(CARS[Math.floor(rnd() * CARS.length)]!, at, wander(streets, entry, rnd));
+      if (!isBusy) dispatcher.send(dispatcher.borrow(at, rnd) ?? CARS[Math.floor(rnd() * CARS.length)]!, at, wander(streets, entry, rnd));
     }
   });
   return dispatcher;
