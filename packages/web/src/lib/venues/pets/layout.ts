@@ -1,5 +1,5 @@
 import type { Vec } from "../../world/sculptor.ts";
-import { GROUNDED, pose } from "../../world/seatPoses.ts";
+import { GROUNDED, pose, STOOL_RING, UPRIGHT } from "../../world/seatPoses.ts";
 import { SIDES, UP } from "../../world/shopJoinery.ts";
 import type { Furnishing, Piece } from "../venue.ts";
 import { BULB, DEN_LIGHT } from "./backroom.ts";
@@ -143,7 +143,7 @@ export function furnishPets(): Omit<Furnishing, "moving"> {
   return {
     pieces: [...buildShell(), ...furnishTank(), ...buildPaddocks(), ...buildShop(), ...buildDen()],
     panes: glazeTank(),
-    seats: { stool: [pose([0, 0.69, 0], 0)], cushion: [pose([0, 0.12, 0], 0, GROUNDED)] },
+    seats: { stool: [pose([0, 0.69, 0], 0, UPRIGHT, STOOL_RING)], cushion: [pose([0, 0.12, 0], 0, GROUNDED)] },
     keys: { stool: WHISTLES },
     keeper: { at: [4.25, 0, TILL[2] + 0.1], turn: -UP },
     lights: [
