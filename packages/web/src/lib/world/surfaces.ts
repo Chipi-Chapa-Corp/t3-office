@@ -26,7 +26,7 @@ vec3 lampImage(vec2 spot, vec2 slope, float blur) {
   return glow * smoothstep(mix(0.9, 0.72, blur), mix(0.96, 0.98, blur), max(glow.r, max(glow.g, glow.b)));
 }
 vec3 lampStreak(vec2 spot, vec2 slope, float px) {
-  float grain = mix(softNoise(spot * 26.0), 0.5, smoothstep(0.01, 0.03, px));
+  float grain = mix(softNoise(spot * 26.0), softNoise(spot * 5.0), smoothstep(0.01, 0.03, px));
   vec3 streak = vec3(0.0);
   for (int i = 0; i < 4; i++) streak += lampImage(spot, slope * exp2((float(i) + grain) * 0.45 - 0.9), 1.0);
   return streak * 0.25;
