@@ -49,6 +49,8 @@ const SKIRT = ["skirtFront", "skirtBack", "leftSkirt", "rightSkirt"] as const;
 type Panel = (typeof SKIRT)[number];
 type Limb = Exclude<Bone, Panel>;
 
+const POSED: readonly Joint[] = [...BONES.filter((bone): bone is Limb => bone !== "skirtFront" && bone !== "skirtBack"), "neck", "leftHand", "rightHand"];
+
 const PARENTS: ReadonlyArray<readonly [Limb, Limb]> = [
   ["leftArm", "spine"],
   ["rightArm", "spine"],
@@ -105,6 +107,20 @@ export function createSkeleton(lookCode: string): Skeleton {
   };
   fit(decodeLook(lookCode));
   return { ...limbs, root, neck, leftHand, rightHand, girth, fit };
+}
+
+const UPWARDS = new THREE.Vector3(0, 1, 0);
+const [ahead, unturned] = [new THREE.Vector3(), new THREE.Quaternion()];
+
+export function mimic(original: Skeleton, copy: Skeleton): void {
+  for (const joint of POSED) {
+    const { position, quaternion, scale } = original[joint];
+    copy[joint].position.copy(position);
+    copy[joint].quaternion.copy(quaternion);
+    copy[joint].scale.copy(scale);
+  }
+  ahead.set(0, 0, 1).applyQuaternion(copy.body.quaternion);
+  copy.body.quaternion.premultiply(unturned.setFromAxisAngle(UPWARDS, -Math.atan2(ahead.x, ahead.z)));
 }
 
 function gripOf(body: Body, from: Bone, side: -1 | 1): THREE.Vector3 {

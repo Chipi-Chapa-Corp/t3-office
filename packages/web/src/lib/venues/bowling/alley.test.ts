@@ -26,14 +26,14 @@ class Client {
       offer: (deed) => void this.deeds.push(deed),
       inRoom: ({ x, y, z }) => [x, y, z],
       sculpt: () => ignore,
-      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore,
+      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore, cast: ignore, prepare: ignore, enter: ignore,
     };
     this.#running = ALLEY.run(room);
   }
 
   step(clock: number, guests: readonly Omit<Guest, "isYou">[]): void {
     this.deeds = [];
-    const moment: Moment = { dt: FRAME, clock, hour: 12, day: 1, held: new Set(), passers: [], guests: guests.map((guest) => ({ ...guest, isYou: guest.id === this.#id })) };
+    const moment: Moment = { dt: FRAME, clock, hour: 12, day: 1, held: new Set(), passers: [], away: [], guests: guests.map((guest) => ({ ...guest, isYou: guest.id === this.#id })) };
     this.#running.step(moment);
   }
 

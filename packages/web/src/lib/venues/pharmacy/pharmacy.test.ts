@@ -3,10 +3,12 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import type { Deed, Guest, LiveRoom, Moment, Piece, Room } from "../venue.ts";
+import type { Figure } from "../../elsewhere/elsewhere.ts";
+import type { Deed, Guest, LiveRoom, Moment, Piece, Room, Traveller } from "../venue.ts";
 import { drawDose, SPECKS } from "./effects.ts";
-import { BREWS, colorOf, EMPTY_MORTAR, GRINDS, INGREDIENTS, isFound, LASTS, MIXTURES, readMortar, SIPS, withFound, writeMortar } from "./mixtures.ts";
-import { coilAt, FLASK, onCounter } from "./sizes.ts";
+import { BREWS, colorOf, EMPTY_MORTAR, GRINDS, INGREDIENTS, isFound, LASTS, MIXTURES, readMortar, SECRET, SIPS, withFound, writeMortar } from "./mixtures.ts";
+import { GLOBES, globesInTurn, NIGHT_COUNTER, shineOf } from "./secret.ts";
+import { coilAt, FLASK, onCounter, RING } from "./sizes.ts";
 import venue from "./venue.ts";
 
 const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, deep: 0.5, doorX: -1.2, paint: 0x4d7d68, seed: 7, parts: [{ x0: -2.6, x1: 2.6, z0: -6.44, z1: -0.3 }] };
@@ -24,6 +26,8 @@ class Town {
     const bearer = bearerBodyOf(gaitBodyOf(skeleton.root, skeleton), skeleton);
     const deeds: Deed[] = [];
     const bent = new Set<string>();
+    const cast = new Map<string, Figure>();
+    const entered: string[] = [];
     const ignore = () => undefined;
     const room: LiveRoom = {
       room: ROOM,
@@ -40,13 +44,15 @@ class Town {
         bent.add(guest.id);
         bend(skeleton, bearer);
       },
-      hang: ignore,
+      hang: ignore, prepare: ignore,
+      cast: (key, figure) => void (figure ? cast.set(key, figure) : cast.delete(key)),
+      enter: (place) => entered.push(place),
       inRoom: ({ x, y, z }) => [x, y, z],
     };
-    return { id, seen, deeds, bent, running: venue.run(room) };
+    return { id, seen, deeds, bent, cast, entered, running: venue.run(room) };
   }
 
-  wait(seconds: number, isOutside: (id: string) => boolean = () => false): void {
+  wait(seconds: number, isOutside: (id: string) => boolean = () => false, away: readonly Traveller[] = []): void {
     const dt = 0.1;
     for (let left = seconds; left > 0; left -= dt) {
       this.clock += dt;
@@ -54,7 +60,7 @@ class Town {
         deeds.length = 0;
         bent.clear();
         const people = [ANN, BOB].map((guest) => ({ ...guest, isYou: guest.id === id }));
-        const moment: Moment = { dt, clock: this.clock, hour: 12, day: 1, held: new Set(), guests: people.filter((guest) => !isOutside(guest.id)), passers: people.filter((guest) => isOutside(guest.id)) };
+        const moment: Moment = { dt, clock: this.clock, hour: 12, day: 1, held: new Set(), guests: people.filter((guest) => !isOutside(guest.id)), passers: people.filter((guest) => isOutside(guest.id)), away };
         running.step(moment);
       }
     }
@@ -81,7 +87,7 @@ describe("the mixtures", () => {
   });
 
   it("fit into the notes everybody shares", () => {
-    const fullest = { jars: "876", grinds: GRINDS, sips: SIPS };
+    const fullest = { jars: "876", grinds: GRINDS, sips: SIPS, isSecret: true };
     expect(readMortar({ work: writeMortar(fullest) })).toEqual(fullest);
     expect(readMortar(null)).toEqual(EMPTY_MORTAR);
     const all = MIXTURES.reduce((found, _, i) => withFound(found, i), "");
@@ -174,5 +180,76 @@ describe("a round at the counter", () => {
     town.press(0, "Drink");
     town.press(0, "Drink");
     expect([...town.notes.keys()].filter((name) => name.startsWith("cup"))).toHaveLength(1);
+  });
+});
+
+describe("the mixture in nobody's book", () => {
+  const DAY = 86_400;
+  const asShown = (clock: number): string => {
+    const lit = Array.from({ length: 110 }, (_, i) => GLOBES.findIndex((_globe, globe) => shineOf(globe, clock - (clock % 11) + i / 10) > 0.5)).filter((globe) => globe >= 0);
+    return lit.filter((globe, i) => globe !== lit[i - 1]).map((globe) => GLOBES[globe]!.jar).join("");
+  };
+
+  function brewed(jars: string, clock: number): Town {
+    const town = new Town();
+    town.clock = clock;
+    town.wait(0.2);
+    town.mix(jars);
+    return town;
+  }
+
+  it("is poured in the order in which the globes in the window light up, which is another one the next day", () => {
+    for (let day = 0; day < 12; day += 1) {
+      const clock = day * DAY + 40_000;
+      expect(asShown(clock)).toHaveLength(GLOBES.length);
+      expect(asShown(clock)).not.toBe(asShown(clock + DAY));
+      expect(brewed(asShown(clock), clock).seats[0]!.deeds.map(({ verb }) => verb)).toEqual(["Drink what ran up the glass"]);
+      expect(globesInTurn(clock)).toHaveLength(3);
+    }
+  });
+
+  it("is only the ordinary tonic in any other order", () => {
+    const right = asShown(40_000);
+    for (const jars of ["640", "604", "460", "406", "064", "046"].filter((order) => order !== right)) expect(brewed(jars, 40_000).seats[0]!.deeds.map(({ verb }) => verb)).toEqual(["Drink the bubbly, steaming, chirping tonic"]);
+  });
+
+  it("runs up the coil instead of down", () => {
+    const heightsOf = (jars: string) => {
+      const town = new Town();
+      town.clock = 40_000;
+      town.wait(0.2);
+      [...jars].forEach((jar) => town.press(0, `Add ${INGREDIENTS[Number(jar)]!.name}`));
+      for (let i = 0; i < GRINDS; i += 1) town.press(0, "Grind");
+      return Array.from({ length: 5 }, () => {
+        town.wait(0.2);
+        return town.seats[0]!.seen.get("drop0")!.at[1];
+      });
+    };
+    const [secret, ordinary] = [heightsOf(asShown(40_000)), heightsOf("012")];
+    expect(secret).toEqual(secret.toSorted((a, b) => a - b));
+    expect(ordinary).toEqual(ordinary.toSorted((a, b) => b - a));
+  });
+
+  it("takes only whoever drinks it to the counter at night, and leaves a phial above the others", () => {
+    const town = brewed(asShown(40_000), 40_000);
+    town.press(1, "Drink");
+    town.wait(2);
+    expect(town.seats.map(({ entered }) => entered)).toEqual([[], [NIGHT_COUNTER]]);
+    expect(town.seats[0]!.seen.get(`phial${SECRET}`)!.scale![0]).toBe(1);
+    expect(MIXTURES.some((_, i) => town.seats[0]!.seen.get(`phial${i}`)!.scale![0] > 0)).toBe(false);
+  });
+
+  it("shows whoever is down there on the counter, a twentieth of their size, until they come back", () => {
+    const town = new Town();
+    const small: Traveller = { ...BOB, place: NIGHT_COUNTER, copy: String(ROOM.seed), at: [0, 0, 21] };
+    town.wait(0.2, () => false, [small, { ...small, id: "eve", copy: "8" }]);
+    const { cast } = town.seats[0]!;
+    expect([...cast.keys()]).toEqual(["small_bob"]);
+    const { elements } = cast.get("small_bob")!.place;
+    expect(elements[13]).toBeCloseTo(RING.top);
+    expect(Math.hypot(elements[12]!, elements[14]! - RING.out)).toBeCloseTo(21 / 20);
+    expect(elements[5]).toBeCloseTo(1 / 20);
+    town.wait(0.2);
+    expect(cast.size).toBe(0);
   });
 });

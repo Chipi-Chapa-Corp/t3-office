@@ -1253,14 +1253,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const zaplatkaRef = useRef<Zaplatka | null>(null);
   const findTravellers = () => {
     const { avatarStore } = propsRef.current;
-    return [...playerRigsRef.current].flatMap(([id, { root, currentYaw }]) => {
+    return [...playerRigsRef.current].flatMap(([id, { root, currentYaw, person }]) => {
       const avatar = avatarStore.get(id);
-      return avatar ? [{ id, name: avatar.name, look: avatar.look, elsewhere: avatar.elsewhere, spot: root.position, turn: currentYaw, seat: avatar.sittingOnId }] : [];
+      return avatar ? [{ id, name: avatar.name, look: avatar.look, skeleton: person.skeleton, elsewhere: avatar.elsewhere, spot: root.position, turn: currentYaw, seat: avatar.sittingOnId }] : [];
     });
   };
   const findVisitors = (): Visitor[] => {
-    const { avatarStore, selfId } = propsRef.current;
-    return [...playerRigsRef.current].map(([id, { root, currentYaw }]) => ({ id, name: avatarStore.get(id)?.name ?? "", spot: root.position, yaw: currentYaw, seat: (id === selfId ? localPosRef.current?.sittingOnId : avatarStore.get(id)?.sittingOnId) ?? null }));
+    const { selfId } = propsRef.current;
+    return findTravellers().map(({ turn, seat, ...traveller }) => ({ ...traveller, yaw: turn, seat: traveller.id === selfId ? (localPosRef.current?.sittingOnId ?? null) : seat }));
   };
   const isAtMachine = (): boolean => isMachine(localPosRef.current?.sittingOnId ?? "");
   const nearestRival = ({ self }: HandsWorld, seat: TownSeat | null): number =>
@@ -7433,7 +7433,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               localPosRef.current.vy = 0;
             }
           },
-          venues: isSettled ? { visitors: findVisitors(), selfId: propsRef.current.selfId, sounds: soundEngine, benches: props.benchStore } : null,
+          venues: isSettled ? { visitors: findVisitors(), selfId: propsRef.current.selfId, sounds: soundEngine, benches: props.benchStore, crowd, gate } : null,
         });
       }
 

@@ -3,6 +3,7 @@ import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { offerNearest, type Offering } from "../offers/offer.ts";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
+import type { Stance } from "../world/plan.ts";
 import type { Gloom } from "./air.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
 import type { Elsewheres, Journeying, Traveller, Visitor } from "./elsewheres.ts";
@@ -29,6 +30,7 @@ export class ElsewhereGate {
   readonly #traveller: Traveller;
   #isOrdered = false;
   #beyond: Beyond | null = null;
+  #wish: ((elsewheres: Elsewheres) => void) | null = null;
 
   constructor(store: ElsewhereStore, benches: BenchStore, traveller: Traveller) {
     this.#store = store;
@@ -61,8 +63,14 @@ export class ElsewhereGate {
     return this.isAway ? (this.living?.deedNear(feet, facing) ?? null) : (this.#beyond?.churchyard.deedNear() ?? null);
   }
 
-  enter(place: string, copy: string): void {
-    this.#beyond?.elsewheres.enter(place, copy, "start");
+  prepare(place: string): void {
+    this.#open();
+    this.#beyond?.elsewheres.prepare(place);
+  }
+
+  enter(place: string, copy: string, door: Stance): void {
+    this.#open();
+    this.#wish = (elsewheres) => elsewheres.enter(place, copy, "start", door);
   }
 
   leave(): void {
@@ -74,10 +82,12 @@ export class ElsewhereGate {
     const you = frame.visitors.find(({ id }) => id === frame.selfId);
     const isNear = you && Math.hypot(headstone.x - you.spot.x, headstone.z - you.spot.z) < READY_WITHIN;
     if (!this.#beyond) {
-      if (isNear || this.isAway) this.#order();
+      if (isNear || this.isAway) this.#open();
       return;
     }
     const { elsewheres, churchyard } = this.#beyond;
+    this.#wish?.(elsewheres);
+    this.#wish = null;
     elsewheres.step(frame);
     churchyard.step(headstone, you && isNear && !this.isAway ? { ...frame, you } : null);
   }
@@ -88,7 +98,7 @@ export class ElsewhereGate {
     this.#beyond = null;
   }
 
-  #order(): void {
+  #open(): void {
     if (this.#isOrdered) return;
     this.#isOrdered = true;
     void Promise.all([import("./elsewheres.ts"), import("../underneath/churchyard.ts")]).then(

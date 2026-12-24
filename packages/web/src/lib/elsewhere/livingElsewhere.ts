@@ -18,7 +18,7 @@ import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import { blendAir } from "./air.ts";
-import { Cast } from "./cast.ts";
+import { Cast, type Original } from "./cast.ts";
 import { Shafts } from "./shafts.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
 import type { Air, Arrival, Block, Companion, Elsewhere, LiveElsewhere, Now, Setting } from "./elsewhere.ts";
@@ -37,6 +37,8 @@ const WAY_OUT = ["⌫", "Back to the town"] as const;
 const AJAR = 0.05;
 const DECAY = 1.3;
 
+export type Lent = Pick<Opened<unknown>, "kit" | "solids">;
+
 export interface Passage {
   shift(by: Vec): void;
   become(copy: string, shift: Vec): void;
@@ -50,7 +52,7 @@ export interface ElsewhereFrame extends Omit<Now, "held" | "guests"> {
   readonly guests: readonly Companion[];
   readonly sounds: OfficeSoundEngine;
   readonly crowd: Crowd;
-  lookOf(guest: string): string;
+  originalOf(guest: string): Original | undefined;
 }
 
 export function collideBlock({ from, to }: Block): Collider {
@@ -65,7 +67,7 @@ export class LivingElsewhere {
   readonly root = new THREE.Group();
   readonly seats: TownSeats;
   readonly #setting: Setting;
-  readonly #fixtures: readonly Fixture[];
+  readonly #fixtures: Fixture[];
   readonly #shafts: Shafts;
   readonly #still: readonly Collider[];
   readonly #shut: Set<string>;
@@ -82,7 +84,7 @@ export class LivingElsewhere {
   #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
   #breath: { readonly from: Air; readonly to: Air; readonly seconds: number; passed: number };
 
-  constructor({ plan, kit, solids }: Opened<Elsewhere>, borrowed: Pick<Opened<unknown>, "kit" | "solids">, store: ElsewhereStore, benches: BenchStore, passage: Passage) {
+  constructor({ plan, kit, solids }: Opened<Elsewhere>, borrowed: Lent, store: ElsewhereStore, benches: BenchStore, passage: Passage) {
     const setting = plan.furnish(store.brief!);
     const { pieces, moving, panes, lights, voices, air } = setting;
     this.#setting = setting;
@@ -142,7 +144,7 @@ export class LivingElsewhere {
     return [x - STANCE.x, y - STANCE.y, z - STANCE.z];
   }
 
-  step({ sounds, crowd, lookOf, ...now }: ElsewhereFrame): void {
+  step({ sounds, crowd, originalOf, ...now }: ElsewhereFrame): void {
     [this.#deeds, this.#bends] = [[], new Map()];
     this.#breath.passed = Math.min(this.#breath.seconds, this.#breath.passed + now.dt);
     this.#running.step({ ...now, held: this.#held });
@@ -153,7 +155,7 @@ export class LivingElsewhere {
     }
     this.#rung = [];
     this.#voices.step(sounds, now.clock);
-    this.#cast.step(crowd, IN_WORLD, lookOf);
+    this.#cast.step(crowd, IN_WORLD, originalOf);
   }
 
   deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
@@ -234,7 +236,14 @@ export class LivingElsewhere {
       },
       wake: (name) => passage.wake(arrival(name)),
       rest: (name) => passage.rest(name),
+      hang: (fixture) => {
+        const hook = new THREE.Group().add(fixture.root);
+        hook.position.set(STANCE.x, STANCE.y, STANCE.z);
+        this.#fixtures.push(fixture);
+        this.root.add(hook);
+      },
       cast: (key, figure) => this.#cast.set(key, figure),
+      inRoom: ({ x, y, z }) => this.toLocal(x, y, z),
       shift: passage.shift,
       become: passage.become,
       go: passage.go,

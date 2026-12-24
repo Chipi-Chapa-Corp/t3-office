@@ -27,6 +27,7 @@ export class Rehearsal {
   readonly #plan: Elsewhere;
   readonly #copy: string;
   readonly #solidsOf: VenuePack["solids"] | null;
+  readonly #lentSolids: VenuePack["solids"];
   #setting!: Setting;
   #shut!: Set<string>;
   #footings!: Map<string, FloorPiece | null>;
@@ -39,8 +40,8 @@ export class Rehearsal {
   #turn = 0;
   #speed = 0;
 
-  constructor(plan: Elsewhere, copy: string, brief = "", solidsOf: VenuePack["solids"] | null = null) {
-    [this.#plan, this.#copy, this.#solidsOf] = [plan, copy, solidsOf];
+  constructor(plan: Elsewhere, copy: string, brief = "", solidsOf: VenuePack["solids"] | null = null, lentSolids: VenuePack["solids"] = {}) {
+    [this.#plan, this.#copy, this.#solidsOf, this.#lentSolids] = [plan, copy, solidsOf, lentSolids];
     this.#raise(brief);
     this.#put(this.#setting.arrivals.start!);
     this.wait(DT);
@@ -49,7 +50,7 @@ export class Rehearsal {
   #raise(brief: string): void {
     const setting = this.#plan.furnish(brief);
     this.#setting = setting;
-    this.#furniture = this.#solidsOf ? collidePieces(STANCE, setting.pieces, this.#solidsOf) : [];
+    this.#furniture = this.#solidsOf ? [...collidePieces(STANCE, setting.pieces, this.#solidsOf), ...collidePieces(STANCE, setting.borrowed, this.#lentSolids)] : [];
     this.#shut = new Set(Object.keys(setting.gates));
     this.#footings = new Map(Object.entries(setting.footings));
     this.#collide();
@@ -75,7 +76,9 @@ export class Rehearsal {
       shine: () => undefined,
       play: () => undefined,
       bend: () => undefined,
+      hang: () => undefined,
       cast: () => undefined,
+      inRoom: ({ x, y, z }) => [x - STANCE.x, y - STANCE.y, z - STANCE.z],
       breathe: () => undefined,
       offer: (deed) => void this.#offered.push(deed),
       sing: (voice, loudness) => void this.sung.set(voice, loudness),
@@ -141,7 +144,7 @@ export class Rehearsal {
     this.clock += DT;
     this.#offered = [];
     const you = { id: YOU, name: YOU, at: this.at, turn: this.#turn, facing: this.#turn - Math.PI, speed: this.#speed, seat: null, isYou: true };
-    this.#running.step({ dt: DT, clock: this.clock, hour: 0, day: 0, held: new Set(), beat: (this.clock * 96) / 60, overhead: [], guests: [you] });
+    this.#running.step({ dt: DT, clock: this.clock, hour: 0, day: 0, held: new Set(), beat: (this.clock * 96) / 60, overhead: [], upstairs: [], guests: [you] });
   }
 
   #within(): Deed[] {

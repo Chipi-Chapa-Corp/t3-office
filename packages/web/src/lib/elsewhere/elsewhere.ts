@@ -4,6 +4,7 @@ import type { Score } from "../audio/score.ts";
 import type { Guest, LiveRoom, Moment, Pane, Piece, RoomLight, SeatKey } from "../venues/venue.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { FloorPiece } from "../world/floors.ts";
+import type { Stance } from "../world/plan.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
 import type { Vec } from "../world/sculptor.ts";
 
@@ -39,6 +40,7 @@ export interface Shaft {
 }
 
 export interface Upstairs {
+  readonly door: Stance | null;
   readonly layout: OfficeLayout;
   readonly furniture: readonly PlacedFurniture[];
 }
@@ -76,7 +78,7 @@ export interface Setting<N extends Names = Names> {
   readonly voices: Readonly<Record<N["voice"], Score>>;
 }
 
-export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "direct" | "inWorld" | "inRoom" | "sculpt" | "hang"> {
+export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "inWorld" | "sculpt" | "direct" | "prepare" | "enter"> {
   readonly copy: string;
   readonly brief: string;
   readonly log: Log;
@@ -104,13 +106,21 @@ export interface Companion extends Guest {
   readonly speed: number;
 }
 
-export interface Now extends Omit<Moment, "guests" | "passers"> {
+export interface Neighbour {
+  readonly id: string;
+  readonly at: Vec;
+  readonly turn: number;
+}
+
+export interface Now extends Omit<Moment, "guests" | "passers" | "away"> {
   readonly guests: readonly Companion[];
   readonly beat: number;
   readonly overhead: readonly (readonly [x: number, z: number])[];
+  readonly upstairs: readonly Neighbour[];
 }
 
 export interface Elsewhere<N extends Names = Names> {
+  readonly lender: string | null;
   readonly next: readonly string[];
   brief(upstairs: Upstairs): string;
   furnish(brief: string): Setting<N>;

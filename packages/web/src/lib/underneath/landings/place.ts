@@ -112,6 +112,7 @@ function waysOut([, up, out]: Vec): Way | null {
 const isInRoom = ([, , out]: Vec): boolean => Math.abs(out) < halfDepth;
 
 export default {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: () => ({

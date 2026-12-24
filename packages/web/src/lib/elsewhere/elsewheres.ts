@@ -2,17 +2,20 @@ import { type AvatarState, type EnterElsewhere, WORLD_SCALE, type Whereabouts } 
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import type { Crowd } from "../people/crowd.ts";
+import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
-import type { Opened, Package } from "../venues/venuePackage.ts";
+import type { Venue } from "../venues/venue.ts";
+import { type Opened, orderVenue, type Package } from "../venues/venuePackage.ts";
 import { orderKit } from "../world/kit.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import { WORLD_SOLIDS } from "../world/solids.generated.ts";
+import type { Stance } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TEMPO } from "../underneath/motif.ts";
 import { BLINDFOLD, blendAir, type Gloom } from "./air.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
 import type { Arrival, Companion, Elsewhere, Upstairs } from "./elsewhere.ts";
-import { LivingElsewhere, STANCE } from "./livingElsewhere.ts";
+import { type Lent, LivingElsewhere, STANCE } from "./livingElsewhere.ts";
 import { Quiet } from "./quiet.ts";
 import { orderPlace } from "./placePackage.ts";
 
@@ -22,6 +25,7 @@ export interface Visitor {
   readonly id: string;
   readonly name: string;
   readonly look: string;
+  readonly skeleton: Skeleton;
   readonly elsewhere: AvatarState["elsewhere"];
   readonly spot: THREE.Vector3;
   readonly turn: number;
@@ -32,7 +36,7 @@ export interface Traveller {
   put(x: number, z: number, floor: number, turn: number): void;
   shift(by: Vec, floorAt: (at: THREE.Vector3) => number): EnterElsewhere["at"];
   comeBack(): void;
-  readonly upstairs: Upstairs;
+  readonly upstairs: Omit<Upstairs, "door">;
 }
 
 export interface Journeying {
@@ -63,11 +67,13 @@ export class Elsewheres {
   readonly #benches: BenchStore;
   readonly #traveller: Traveller;
   readonly #packages = new Map<string, Package<Elsewhere>>();
+  readonly #lenders = new Map<string, Package<Venue>>();
   readonly #seenAt = new Map<string, Vec>();
   readonly #quiet = new Quiet();
   #kit: Kit | null = null;
   #journey: Journey | null = null;
   #arrival: string | null = null;
+  #door: Stance | null = null;
   #raised: Raised | null = null;
   #darkness = 0;
 
@@ -103,8 +109,9 @@ export class Elsewheres {
     if (!this.#kit) void orderKit().then((kit) => (this.#kit = kit));
   }
 
-  enter(place: string, copy: string, arrival: string): void {
+  enter(place: string, copy: string, arrival: string, door = this.#door): void {
     this.prepare(place);
+    this.#door = door;
     this.#journey ??= { to: { place, copy }, arrival };
   }
 
@@ -115,7 +122,7 @@ export class Elsewheres {
   step(frame: Journeying): void {
     const { dt, clock, hour, day, visitors, selfId, overhead, sounds, crowd } = frame;
     this.#quiet.keep(this.isAway);
-    for (const delivery of this.#packages.values()) if (delivery.unpack()) break;
+    for (const delivery of [...this.#lenders.values(), ...this.#packages.values()]) if (delivery.unpack()) break;
     const isArrived = this.#raised?.place === this.#store.where?.place && (this.#store.brief === null || this.#raised?.brief === this.#store.brief);
     const isBlind = this.#journey !== null || !isArrived;
     this.#darkness = THREE.MathUtils.clamp(this.#darkness + (isBlind ? dt : -dt) / BLINK, 0, 1);
@@ -123,21 +130,23 @@ export class Elsewheres {
     if (!isArrived && !this.#journey) this.#raise();
     const { living } = this;
     if (!living) return;
-    const looks = new Map(visitors.map(({ id, look }) => [id, look]));
+    const originals = new Map(visitors.map((visitor) => [visitor.id, visitor]));
     const guests = visitors.filter((visitor) => this.isWithYou(visitor)).map(({ id, name, spot, turn, seat }): Companion => {
       const at = living.toLocal(spot.x, spot.y, spot.z);
       const before = this.#seenAt.get(id) ?? at;
       this.#seenAt.set(id, at);
       return { id, name, at, turn, facing: turn - Math.PI, seat, isYou: id === selfId, speed: dt > 0 ? Math.hypot(at[0] - before[0], at[2] - before[2]) / dt : 0 };
     });
-    living.step({ dt, clock, hour, day, guests, beat: (clock * TEMPO) / 60, overhead: overhead.map(({ x, z }) => [x, z] as const), sounds, crowd, lookOf: (guest) => looks.get(guest) ?? "" });
+    living.step({ dt, clock, hour, day, guests, beat: (clock * TEMPO) / 60, overhead: overhead.map(({ x, z }) => [x, z] as const), upstairs: visitors.filter(({ elsewhere }) => !elsewhere).map(({ id, spot: { x, y, z }, turn }) => ({ id, at: [x, y, z], turn })), sounds, crowd, originalOf: (guest) => originals.get(guest) });
   }
 
   dispose(): void {
     this.#quiet.keep(false);
     this.#raze();
-    for (const delivery of this.#packages.values()) delivery.dispose();
-    this.#packages.clear();
+    for (const deliveries of [this.#packages, this.#lenders]) {
+      for (const delivery of deliveries.values()) delivery.dispose();
+      deliveries.clear();
+    }
     this.#kit = null;
   }
 
@@ -151,10 +160,11 @@ export class Elsewheres {
     }
     const opened = this.#packages.get(to.place)!.opened;
     if (!opened) return this.prepare(to.place);
+    if (!this.#lentTo(opened)) return;
     this.#journey = null;
     this.#arrival = arrival;
     this.#raze();
-    this.#store.enter({ type: "enter_elsewhere", ...to, brief: opened.plan.brief(this.#traveller.upstairs), at: { x: STANCE.x / WORLD_SCALE, y: STANCE.z / WORLD_SCALE, floor: 0, facing: "up" } });
+    this.#store.enter({ type: "enter_elsewhere", ...to, brief: opened.plan.brief({ ...this.#traveller.upstairs, door: this.#door }), at: { x: STANCE.x / WORLD_SCALE, y: STANCE.z / WORLD_SCALE, floor: 0, facing: "up" } });
   }
 
   #raise(): void {
@@ -163,12 +173,13 @@ export class Elsewheres {
     if (!where) return;
     this.prepare(where.place);
     const opened: Opened<Elsewhere> | null = this.#packages.get(where.place)!.opened;
-    if (!opened || !this.#kit || brief === null) return;
+    const lent = opened && this.#lentTo(opened);
+    if (!opened || !lent || brief === null) return;
     const floorAt = ({ x, y, z }: THREE.Vector3) => living.floorAt(living.toLocal(x, y, z));
-    const living: LivingElsewhere = new LivingElsewhere(opened, { kit: this.#kit, solids: WORLD_SOLIDS }, this.#store, this.#benches, {
+    const living: LivingElsewhere = new LivingElsewhere(opened, lent, this.#store, this.#benches, {
       shift: (by) => void this.#traveller.shift(by, floorAt),
       become: (copy, by) => {
-        this.#store.enter({ type: "enter_elsewhere", place: where.place, copy, brief: opened.plan.brief(this.#traveller.upstairs), at: this.#traveller.shift(by, floorAt) });
+        this.#store.enter({ type: "enter_elsewhere", place: where.place, copy, brief: opened.plan.brief({ ...this.#traveller.upstairs, door: this.#door }), at: this.#traveller.shift(by, floorAt) });
       },
       go: (place, arrival) => this.enter(place, this.#store.where!.copy, arrival),
       leave: () => this.leave(),
@@ -180,6 +191,13 @@ export class Elsewheres {
     for (const next of opened.plan.next) this.prepare(next);
     if (this.#arrival !== null) this.#put(living, living.arrival(this.#arrival));
     this.#arrival = null;
+  }
+
+  #lentTo({ plan: { lender } }: Opened<Elsewhere>): Lent | null {
+    if (lender === null) return this.#kit && { kit: this.#kit, solids: WORLD_SOLIDS };
+    const known = this.#lenders.get(lender);
+    if (!known || known.isWorthRetrying) this.#lenders.set(lender, orderVenue(lender));
+    return known?.opened ?? null;
   }
 
   #put(living: LivingElsewhere, { at: [across, up, out], turn }: Arrival): void {
