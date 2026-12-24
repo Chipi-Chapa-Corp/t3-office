@@ -1,7 +1,6 @@
 import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
 import { publicAssetUrl } from "./appUrl.ts";
 import { pageValue, setPageValue } from "./pageState.ts";
-import { SAMPLE_RATE as RECORD_SAMPLE_RATE } from "./audio/dsp.ts";
 import { pressRecord } from "./audio/pressRecord.ts";
 import { type Broadcast, Loudspeakers } from "./boombox/loudspeakers.ts";
 import { Instruments } from "./guitar/instruments.ts";
@@ -394,6 +393,10 @@ export class OfficeSoundEngine {
     if (this.#natureConfigured) {
       this.#syncNatureAmbience();
     }
+  }
+
+  warmUp(): void {
+    if (this.#vinylPlaying && !this.#muted) void this.#pressRecord(this.#vinylTrackId);
   }
 
   unlock(): void {
@@ -1514,21 +1517,20 @@ export class OfficeSoundEngine {
     }, delayMs);
   }
 
-  async #pressRecord(ctx: AudioContext, trackId: VinylTrackId): Promise<void> {
-    if (this.#pressing.has(trackId)) return;
+  async #pressRecord(trackId: VinylTrackId): Promise<void> {
+    if (this.#records.has(trackId) || this.#pressing.has(trackId)) return;
     this.#pressing.add(trackId);
-    const channels = await pressRecord(trackId);
+    const record = await pressRecord(trackId);
     this.#pressing.delete(trackId);
-    if (this.#ctx !== ctx) return;
-    const isWaiting = this.#vinylTrackId === trackId && this.#vinylSource !== null;
-    if (!channels) {
-      if (isWaiting) void this.#ensureVinylLoopBuffer(ctx.sampleRate);
+    if (record) this.#records.set(trackId, record);
+    const ctx = this.#ctx;
+    if (!ctx || !this.#vinylSource || this.#vinylTrackId !== trackId) return;
+    if (record) {
+      this.#startVinylRecord(ctx, record, 0.04);
       return;
     }
-    const record = ctx.createBuffer(channels.length, channels[0]!.length, RECORD_SAMPLE_RATE);
-    channels.forEach((samples, channel) => record.getChannelData(channel).set(samples));
-    this.#records.set(trackId, record);
-    if (isWaiting) this.#startVinylRecord(ctx, record, 0.04);
+    this.#startVinylProceduralFallback(ctx, 0.04);
+    void this.#ensureVinylLoopBuffer(ctx.sampleRate);
   }
 
   #startVinylRecord(ctx: AudioContext, buffer: AudioBuffer, initialDelay: number): void {
@@ -1635,13 +1637,8 @@ export class OfficeSoundEngine {
     this.#vinylGain.gain.setTargetAtTime(1, now, 0.22);
 
     const record = this.#records.get(this.#vinylTrackId);
-    if (record) {
-      this.#startVinylRecord(ctx, record, initialDelay);
-      return;
-    }
-
-    this.#startVinylProceduralFallback(ctx, initialDelay);
-    void this.#pressRecord(ctx, this.#vinylTrackId);
+    if (record) this.#startVinylRecord(ctx, record, initialDelay);
+    else void this.#pressRecord(this.#vinylTrackId);
   }
 
   #stopVinylSourceImmediately(): void {

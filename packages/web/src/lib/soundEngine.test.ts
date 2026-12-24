@@ -665,6 +665,16 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
+class FakePressedRecord extends FakeAudioBuffer {
+  constructor({ length, numberOfChannels, sampleRate }: Required<AudioBufferOptions>) {
+    super(numberOfChannels, length, sampleRate);
+  }
+
+  copyToChannel(samples: Float32Array, channel: number): void {
+    this.getChannelData(channel).set(samples);
+  }
+}
+
 class FakeRecordWorker {
   static instances: FakeRecordWorker[] = [];
 
@@ -760,6 +770,7 @@ describe("OfficeSoundEngine", () => {
     LegacyFakeAudioContext.instances = [];
     FakeRecordWorker.instances = [];
     vi.stubGlobal("Worker", FakeRecordWorker);
+    vi.stubGlobal("AudioBuffer", FakePressedRecord);
     fakeDocument = new FakeDocument();
     fakeWindow = new FakeWindow();
     vi.stubGlobal("document", fakeDocument);
@@ -3147,7 +3158,7 @@ describe("OfficeSoundEngine", () => {
   });
 
   describe("lo-fi jazz vinyl music player", () => {
-    it("continuously schedules warm 8-bar lo-fi jazz Rhodes chords, upright bass, melody, and subtle crackle", () => {
+    it("falls back to warm 8-bar lo-fi jazz Rhodes chords, upright bass, melody, and subtle crackle when no record can be pressed", async () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
       const ctx = getUnlockedContext();
@@ -3155,8 +3166,10 @@ describe("OfficeSoundEngine", () => {
       const vinylGain = getVinylGain(ctx);
 
       engine.playVinylToggle(true);
+      const oscillatorsBefore = ctx.oscillators.length;
+      await FakeRecordWorker.instances[0]!.fail();
 
-      const bar0Oscs = ctx.oscillators.slice();
+      const bar0Oscs = ctx.oscillators.slice(oscillatorsBefore);
       expect(bar0Oscs.length).toBeGreaterThanOrEqual(24);
       for (const osc of bar0Oscs) {
         expect(osc.type === "sine" || osc.type === "triangle").toBe(true);
@@ -3238,13 +3251,14 @@ describe("OfficeSoundEngine", () => {
       engine.dispose();
     });
 
-    it("cleans up vinyl bar timers and silences music on stop, mute, hidden, and resumes cleanly", () => {
+    it("cleans up vinyl bar timers and silences music on stop, mute, hidden, and resumes cleanly", async () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
       const ctx = getUnlockedContext();
       const vinylGain = getVinylGain(ctx);
 
       engine.playVinylToggle(true);
+      await FakeRecordWorker.instances[0]!.fail();
       expect(vinylGain.gain.value).toBeGreaterThan(0);
 
       engine.setMuted(true);
@@ -3254,6 +3268,7 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.totalCreatedNodes()).toBe(mutedNodeCount);
 
       engine.setMuted(false);
+      await FakeRecordWorker.instances[1]!.fail();
       expect(vinylGain.gain.value).toBeGreaterThan(0);
       expect(ctx.oscillators.length).toBeGreaterThan(0);
       const oscsAfterUnmute = ctx.oscillators.length;
@@ -3268,6 +3283,7 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.totalCreatedNodes()).toBe(hiddenNodeCount);
 
       fakeDocument.setVisibility(false);
+      await FakeRecordWorker.instances[2]!.fail();
       expect(vinylGain.gain.value).toBeGreaterThan(0);
       const oscsAfterVisible = ctx.oscillators.length;
       ctx.currentTime += 3.16;
@@ -3291,7 +3307,7 @@ describe("OfficeSoundEngine", () => {
       const vinylGain = getVinylGain(ctx);
 
       expect(vinylGain.gain.value).toBeGreaterThan(0);
-      expect(ctx.oscillators.length).toBeGreaterThan(0);
+      expect(FakeRecordWorker.instances).toHaveLength(1);
 
       engine.syncVinylState(false);
       expect(vinylGain.gain.value).toBe(0);
@@ -3329,9 +3345,9 @@ describe("OfficeSoundEngine", () => {
         engine.unlock();
         engine.syncVinylState(true);
         const liveCtx = getUnlockedContext();
-        expect(liveCtx.oscillators.length).toBeGreaterThan(0);
         expect(offlineRenderCount).toBe(0);
         await FakeRecordWorker.instances[0]!.fail();
+        expect(liveCtx.oscillators.length).toBeGreaterThan(0);
 
         expect(offlineRenderCount).toBe(1);
         const loopingMusicSrc = liveCtx.bufferSources[liveCtx.bufferSources.length - 1]!;
@@ -3368,6 +3384,22 @@ describe("OfficeSoundEngine", () => {
       engine.syncVinylState(true, "retro_arcade");
       expect(getSpinningRecords(ctx)).toHaveLength(1);
       expect(ctx.oscillators).toHaveLength(oscillators);
+      expect(FakeRecordWorker.instances).toHaveLength(1);
+      engine.dispose();
+    });
+
+    it("has the record ready before the first click", async () => {
+      const engine = new OfficeSoundEngine();
+      engine.setMuted(true);
+      engine.syncVinylState(true, "retro_arcade");
+      engine.warmUp();
+      expect(FakeRecordWorker.instances).toHaveLength(0);
+
+      engine.setMuted(false);
+      engine.warmUp();
+      await FakeRecordWorker.instances[0]!.deliver();
+      engine.unlock();
+      expect(getSpinningRecords(getUnlockedContext())).toHaveLength(1);
       expect(FakeRecordWorker.instances).toHaveLength(1);
       engine.dispose();
     });
