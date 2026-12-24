@@ -47,7 +47,7 @@ function freezeTime(startMs: number): void {
     isStepping = true;
     Math.random = () => 0.5;
     for (let frame = 0; frame < count; frame += 1) {
-      elapsed += frame < count - 60 ? 50 : 1000 / 60;
+      elapsed += 1000 / 60;
       runCallbacks();
     }
     isStepping = false;
