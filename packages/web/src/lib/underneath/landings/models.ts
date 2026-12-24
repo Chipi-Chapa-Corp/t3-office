@@ -241,6 +241,10 @@ const CARVED = {
   typist: () => {
     const a = new Carver(9226, 0.25);
     hooded(a);
+    return a;
+  },
+  desk: () => {
+    const a = new Carver(9229, 0.25);
     writingDesk(a);
     return a;
   },

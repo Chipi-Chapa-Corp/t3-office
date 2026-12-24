@@ -30,6 +30,7 @@ const TYPISTS = Array.from({ length: HALL.rows * HALL.columns }, (_, i): Vec => 
   const aisle = column < HALL.columns / 2 ? -1.6 : 1.6;
   return [((column + 0.5) / HALL.columns - 0.5) * HALL.width + aisle, HALL.floor, HALL.near + ((HALL.far - HALL.near) * row) / (HALL.rows - 1)];
 });
+const TOWARDS_THE_ORGAN = Math.PI;
 const PILLARS = [-34, -52, -70].flatMap((out) => [-27, 27].map((across): Vec => [across, HALL.floor, out]));
 
 const CELLAR_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.16 } };
@@ -86,9 +87,9 @@ const moving: Readonly<Record<string, Piece>> = {
   leaf_right: HIDDEN,
   organ: { asset: "organ", at: [0, HALL.floor, -96] },
   ...Object.fromEntries(PILLARS.map((at, i) => [`pillar_${i}`, { asset: "pillar", at }])),
-  ...Object.fromEntries(TYPISTS.map((at, i) => [`typist_${i}`, { asset: "typist", at }])),
+  ...Object.fromEntries(TYPISTS.flatMap((at, i) => [[`typist_${i}`, { asset: "typist", at }], [`desk_${i}`, { asset: "desk", at, turn: TOWARDS_THE_ORGAN }]])),
 };
-const IN_VIEW = ["organ", ...PILLARS.map((_, i) => `pillar_${i}`), ...TYPISTS.map((_, i) => `typist_${i}`)];
+const IN_VIEW = ["organ", ...PILLARS.map((_, i) => `pillar_${i}`), ...TYPISTS.flatMap((_, i) => [`typist_${i}`, `desk_${i}`])];
 
 const ease = (share: number): number => {
   const s = Math.min(1, Math.max(0, share));
@@ -203,7 +204,9 @@ export default {
         }
 
         const openedAt = isLast ? deeds.findLast(({ what }) => what === OPEN_THE_DOOR)?.at : undefined;
-        const openness = openedAt === undefined ? 0 : doorOpenness(clock - openedAt / 1000);
+        const openFor = openedAt === undefined ? Infinity : clock - openedAt / 1000;
+        const openness = doorOpenness(openFor);
+        const isNoticed = openFor > GREAT_DOOR.noticed;
         const swing = Math.acos(1 - GREAT_DOOR.ajar / STAIR.width) * openness;
         put("leaf_left", isLast ? { asset: "door_leaf", at: [-HALF_STAIR, 0, -halfDepth - 0.14], turn: swing } : null);
         put("leaf_right", isLast ? { asset: "door_leaf", at: [HALF_STAIR, 0, -halfDepth - 0.14], turn: -swing, scale: [-1, 1, 1] } : null);
@@ -213,7 +216,8 @@ export default {
         for (const name of IN_VIEW) show(name, openness > 0);
         if (openness > 0) {
           const stroke = Math.floor(clock * 12.8);
-          for (const [i, at] of TYPISTS.entries()) live.move(`typist_${i}`, { asset: "typist", at, pitch: stroke % 16 === 7 ? 0 : 0.028 * ((stroke + (i % 2)) % 2) });
+          const turn = TOWARDS_THE_ORGAN * (1 - ease((openFor - GREAT_DOOR.noticed) / GREAT_DOOR.turnsIn));
+          for (const [i, at] of TYPISTS.entries()) live.move(`typist_${i}`, { asset: "typist", at, turn, pitch: isNoticed || stroke % 16 === 7 ? 0 : 0.028 * ((stroke + (i % 2)) % 2) });
         }
 
         const lit = isBlackout ? 0 : flicker;
@@ -229,8 +233,8 @@ export default {
         else live.breathe(isBlackout ? SNUFFED : CELLAR_AIR, isBlackout ? 0.12 : 0.5);
         live.sing("hum", isBlackout ? 0 : 0.5 + streak * 0.05);
         for (let i = 0; i < RIGHT_ANSWERS; i += 1) live.sing(`tone_${i}`, i < streak && !isBlackout ? 0.6 : 0);
-        live.sing("typing", openness);
-        live.sing("choir", openness);
+        live.sing("typing", isNoticed ? 0 : openness);
+        live.sing("choir", isNoticed ? 0 : openness);
 
         if (turn === 0 && pushedAt === undefined) live.offer({ at: [0, 1.2, -halfDepth + 0.6], verb: "Push the cupboard", press: () => tell(pushShelf, clock) });
         if (isLast && openness === 0) live.offer({ at: [0, 1.1, -halfDepth + 0.4], verb: "Open", press: () => tell(OPEN_THE_DOOR, clock) });
