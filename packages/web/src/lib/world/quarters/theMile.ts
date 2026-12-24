@@ -239,10 +239,8 @@ function lineMainStreet(town: TownPlan, { centre }: Way): void {
       if (isFree(tree)) town.tree(i % 3 === 2 ? "robinia" : "linden", tree.x, tree.z, i * 2.1, 0.76 + (i % 4) * 0.05);
       liveOnKerb(town, i + (side > 0 ? 1 : 0), stand(along + STREET_STEP * 0.18, 0.95), stand(along + STREET_STEP * 0.87, 1.35), isFree);
       liveAtWall(town, i * 2 + (side > 0 ? 1 : 0), (share, out) => stand(along + STREET_STEP * share, out), isFree);
-      if (i % 2) {
-        const cover = stand(along + STREET_STEP * 0.5, 1.1);
-        town.put("manhole_cover", cover.x, cover.z, cover.rotY, 1, { isShadowless: true });
-      }
+      const cover = stand(along + STREET_STEP * 0.5, 1.1);
+      if (i % 2 && isFree(cover)) town.put("manhole_cover", cover.x, cover.z, cover.rotY, 1, { isShadowless: true });
       const beside = stand(along + STREET_STEP * 0.62, WALK_WIDTH + 0.7);
       if (!isFree(beside)) continue;
       if (i % 2) town.put("bench", beside.x, beside.z, beside.rotY);

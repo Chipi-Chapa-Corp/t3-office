@@ -6,7 +6,7 @@ import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { ROAD_Y } from "../levels.ts";
 import type { Neighbourhood } from "../neighbourhood.ts";
-import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, toWorldSpot } from "../plan.ts";
+import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { drawTown, walkInto } from "../testing/openTown.ts";
 import { walkFrom } from "../testing/walkFrom.ts";
 import { Quarter } from "./quarter.ts";
@@ -14,6 +14,7 @@ import { drawQuarter, type QuarterBlueprint } from "./quarterBlueprint.ts";
 
 const SKYLINE: ReadonlySet<BuildingKind> = new Set(["backdrop", "horizon", "gate", "minster"]);
 const DOORSTEP = 1.2;
+const SHELTER = { along: 3.5, across: 1 } as const;
 const PARTY_WALL = 0.1;
 const FRAMES_TO_SETTLE = 4;
 
@@ -54,6 +55,19 @@ describe.each(QuarterNameSchema.options)("the quarter %s", (name) => {
       }
       const clashes = all.filter((other) => other !== building && isSquare(other) && isSquare(building) && overlaps(groundPlanOf(other), groundPlanOf(building)));
       expect(clashes.map(({ kind, x, z }) => `${kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`), label).toEqual([]);
+    }
+  });
+
+  it("keeps what stands on its pavements out of the tram shelters", () => {
+    const { plan, own } = blueprint;
+    const shelters = plan.placements.filter(({ asset }) => asset === "bus_stop");
+    expect(shelters.length).toBeGreaterThan(0);
+    for (const { asset, x, z } of own.placements) {
+      const inside = shelters.filter((shelter) => {
+        const { across, out } = toLocalSpot(shelter, x, z);
+        return Math.abs(across) < SHELTER.along && Math.abs(out) < SHELTER.across;
+      });
+      expect(inside, `${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toEqual([]);
     }
   });
 
