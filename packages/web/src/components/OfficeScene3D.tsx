@@ -2542,6 +2542,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const el = worldLabelElsRef.current.get(`sub:${zone.id}`);
       if (el) el.textContent = subagentLabelText(zone);
     }
+    world.setTaskTitles(props.layout);
   }, [props.layout]);
 
   function syncSceneFurniture(activeLayout: OfficeLayout) {

@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
+import { loadFlapFont } from "./flapBoards3d.ts";
 import { attachAutoInkOutlines, getInkOutlineMaterial } from "./stylizedToon.ts";
 
 declare const __ASSET_VERSION__: string | undefined;
@@ -610,8 +611,9 @@ export function onFurnitureModelReady(cb: (kind: FurnitureKind) => void): () => 
 
 export function preloadOfficeModels(): Promise<void> {
   if (preloadPromise) return preloadPromise;
-  preloadPromise = Promise.all(
-    CORE_MODEL_KEYS.map(async (key) => {
+  preloadPromise = Promise.all([
+    loadFlapFont(),
+    ...CORE_MODEL_KEYS.map(async (key) => {
       try {
         await loadModel(key);
       } finally {
@@ -621,7 +623,7 @@ export function preloadOfficeModels(): Promise<void> {
         }
       }
     }),
-  ).then(() => {
+  ]).then(() => {
     preloadDone = true;
     emitProgress(true);
     for (const cb of listeners) {
