@@ -8,16 +8,16 @@ import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import type { VehiclePose, VehicleSpec } from "../vehicleRide.ts";
+import { drawBlueprint, outlineOf } from "./blueprint.ts";
 import { ROAD_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
-import { planGarden } from "./gardenPlan.ts";
 import { OfficePlan } from "./officePlan.ts";
-import { type Footprint, Place } from "./place.ts";
-import { collideOutdoors, collideProps } from "./solids.ts";
+import { type Footprint, frameCity, Place } from "./place.ts";
+import { collideProps } from "./solids.ts";
 import { type TownSeat, TownSeats } from "./seats.ts";
+import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
-import { SurfaceBuilder } from "./surfaces.ts";
-import { GROUND_ORDER } from "../render/drawOrder.ts";
+import type { PackedSurface } from "./surfaceBuilder.ts";
 import type { Surroundings } from "./streets/liveStreets.ts";
 import { Traffic } from "./traffic.ts";
 
@@ -52,19 +52,14 @@ function encloses({ centerX, centerZ, width, depth }: Footprint, { minX, maxX, m
   return minX >= centerX - reachX && maxX <= centerX + reachX && minZ >= centerZ - reachZ && maxZ <= centerZ + reachZ;
 }
 
-function outlineOf({ hallwayRect, newRoomDoor, rooms, janitorRoom }: OfficeLayout): string {
-  return JSON.stringify([hallwayRect, newRoomDoor.rect, janitorRoom?.rect, ...rooms.map(({ rect }) => rect)]);
-}
-
-export class Neighbourhood extends Place {
+export class Neighbourhood extends Place<Shops> {
   readonly colliders: readonly Collider[];
   readonly detours: readonly Collider[];
   readonly office: OfficePlan;
   readonly garden: Garden;
-  readonly yard = new SurfaceBuilder(GROUND_ORDER);
+  readonly ground: readonly PackedSurface[];
   readonly footprint: Footprint;
   readonly outline: string;
-  readonly surfaces: SurfaceBuilder;
   readonly flow: Traffic;
   readonly seats: TownSeats;
   readonly sways: Sways;
@@ -76,13 +71,14 @@ export class Neighbourhood extends Place {
   readonly #things: readonly ThingHome[];
   #night = 0;
 
-  constructor(layout: OfficeLayout, footprint: Footprint, surfaces = new SurfaceBuilder(GROUND_ORDER)) {
-    super(layout, footprint, surfaces);
-    this.surfaces = surfaces;
-    this.flow = new Traffic(this.plan);
+  constructor(layout: OfficeLayout, footprint: Footprint, { outline, city, fittings, garden, solids, ground } = drawBlueprint(layout, footprint)) {
+    super(frameCity(layout, footprint), city, new Shops(city.buildings, fittings));
+    this.outline = outline;
+    this.ground = ground;
+    this.flow = new Traffic(city);
     this.office = new OfficePlan(layout);
-    this.garden = planGarden(this.office, this, this.yard);
-    const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden, this.shops);
+    this.garden = garden;
+    const { blocking, shrubs, stones } = solids;
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];
     this.#shrubs = new ColliderField(shrubs);
@@ -91,16 +87,15 @@ export class Neighbourhood extends Place {
     this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
     this.goals = goalsOn(outdoors);
     this.#things = [...this.outdoorThings, ...this.shops.wares];
-    this.seats = new TownSeats([...outdoors, ...this.shops.fittings.flatMap((fittings) => fittings.map(({ placement }) => placement))]);
+    this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
     this.sways = new Sways(outdoors);
     this.life = new ParkLife(this.garden);
     this.footprint = footprint;
-    this.outline = outlineOf(layout);
   }
 
-  static around(layout: OfficeLayout, footprint: Footprint, bounds: WorldBounds, previous: Neighbourhood | null): Neighbourhood {
-    if (!previous || !encloses(previous.footprint, bounds)) return new Neighbourhood(layout, footprint);
-    return previous.outline === outlineOf(layout) ? previous : new Neighbourhood(layout, previous.footprint);
+  static around(layout: OfficeLayout, latest: Footprint, bounds: WorldBounds, previous: Neighbourhood | null, draw = drawBlueprint): Neighbourhood {
+    const footprint = previous && encloses(previous.footprint, bounds) ? previous.footprint : latest;
+    return previous?.outline === outlineOf(layout, footprint) ? previous : new Neighbourhood(layout, footprint, draw(layout, footprint));
   }
 
   get things(): readonly ThingHome[] {

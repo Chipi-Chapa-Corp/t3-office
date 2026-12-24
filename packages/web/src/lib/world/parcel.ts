@@ -1,8 +1,26 @@
-const ARRAYS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Uint32Array } as const;
+const ARRAYS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Uint32Array, Float32Array } as const;
 const ALIGNMENT = 4;
 
 type ArrayKind = keyof typeof ARRAYS;
-type Stowed = readonly [kind: ArrayKind, offset: number, length: number];
+type Packed = InstanceType<(typeof ARRAYS)[ArrayKind]>;
+type Path = readonly [string, ...string[]];
+type Branch = { [key: string]: unknown };
+
+interface Found {
+  readonly path: Path;
+  readonly array: Packed;
+}
+
+interface Stowed {
+  readonly path: Path;
+  readonly kind: ArrayKind;
+  readonly offset: number;
+  readonly length: number;
+}
+
+interface Label extends Branch {
+  readonly stowed: readonly Stowed[];
+}
 
 declare const contents: unique symbol;
 
@@ -14,33 +32,36 @@ function aligned(size: number): number {
   return Math.ceil(size / ALIGNMENT) * ALIGNMENT;
 }
 
-export function wrapParcel<T>(value: T): Parcel<T> {
-  const arrays: { readonly from: Uint8Array; readonly offset: number }[] = [];
+function findArrays(part: unknown, path: Path): Found[] {
+  if (ArrayBuffer.isView(part)) return [{ path, array: part as Packed }];
+  if (typeof part !== "object" || part === null) return [];
+  return Object.entries(part).flatMap(([key, inner]) => (typeof inner === "object" ? findArrays(inner, [...path, key]) : []));
+}
+
+export function wrapParcel<T>(goods: T): Parcel<T> {
+  const arrays = findArrays(goods, ["goods"]);
   let size = 0;
-  const label = new TextEncoder().encode(
-    JSON.stringify(value, (_key, part: unknown) => {
-      if (!ArrayBuffer.isView(part)) return part;
-      const array = part as InstanceType<(typeof ARRAYS)[ArrayKind]>;
-      const stowed: Stowed = [array.constructor.name as ArrayKind, size, array.length];
-      arrays.push({ from: new Uint8Array(array.buffer, array.byteOffset, array.byteLength), offset: size });
-      size += aligned(array.byteLength);
-      return { stowed };
-    }),
-  );
+  const stowed = arrays.map(({ path, array }): Stowed => {
+    const offset = size;
+    size += aligned(array.byteLength);
+    return { path, kind: array.constructor.name as ArrayKind, offset, length: array.length };
+  });
+  const label = new TextEncoder().encode(JSON.stringify({ stowed, goods }, (_key, part: unknown) => (ArrayBuffer.isView(part) ? null : part)));
   const start = ALIGNMENT + aligned(label.length);
   const bytes = new Uint8Array(start + size);
   new Uint32Array(bytes.buffer, 0, 1)[0] = label.length;
   bytes.set(label, ALIGNMENT);
-  for (const { from, offset } of arrays) bytes.set(from, start + offset);
+  arrays.forEach(({ array }, i) => bytes.set(new Uint8Array(array.buffer, array.byteOffset, array.byteLength), start + stowed[i]!.offset));
   return bytes.buffer;
 }
 
 export function openParcel<T>(parcel: Parcel<T>): T {
   const labelSize = new Uint32Array(parcel, 0, 1)[0]!;
   const start = ALIGNMENT + aligned(labelSize);
-  return JSON.parse(new TextDecoder().decode(new Uint8Array(parcel, ALIGNMENT, labelSize)), (_key, part: unknown) => {
-    if (typeof part !== "object" || part === null || !("stowed" in part)) return part;
-    const [kind, offset, length] = part.stowed as Stowed;
-    return new ARRAYS[kind](parcel, start + offset, length);
-  }) as T;
+  const label = JSON.parse(new TextDecoder().decode(new Uint8Array(parcel, ALIGNMENT, labelSize))) as Label;
+  for (const { path, kind, offset, length } of label.stowed) {
+    const holder = path.slice(0, -1).reduce((branch, key) => branch[key] as Branch, label as Branch);
+    holder[path.at(-1)!] = new ARRAYS[kind](parcel, start + offset, length);
+  }
+  return label.goods as T;
 }
