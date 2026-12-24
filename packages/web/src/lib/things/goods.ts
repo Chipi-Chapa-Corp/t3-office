@@ -20,21 +20,42 @@ export function knowGoodsOf(kit: Kit): void {
   kits.add(kit);
 }
 
-function partsOf(id: string): { readonly shelf: string; readonly asset: string; readonly good: number } {
+type Stretch = readonly [across: number, up: number, out: number];
+
+const EVEN: Stretch = [1, 1, 1];
+const inHundredths = (size: number): string => `${size < 0 ? "n" : ""}${Math.abs(Math.round(size * 100))}`;
+
+function writeStretch(scale: Placement["scale"]): string[] {
+  const [across, up] = typeof scale === "number" ? [scale, scale] : scale;
+  if (Math.round(across * 100) === 100) return [];
+  return [`${up === across ? "u" : "s"}${inHundredths(across)}`];
+}
+
+function readStretch(part: string): Stretch {
+  const across = Number(part.slice(1)) / 100;
+  if (part.startsWith("u")) return [across, across, across];
+  return part.startsWith("s") ? [across, 1, 1] : EVEN;
+}
+
+export const nameOfPlace = ({ asset, scale, x, y, z }: Placement): string => [asset, ...writeStretch(scale), ...[x, y, z].map(inHundredths)].join("-");
+const cellOf = (x: number, z: number): string => `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`;
+
+function partsOf(id: string): { readonly shelf: string; readonly asset: string; readonly stretch: Stretch; readonly good: number } {
   const parts = id.slice(GOODS.length + 1).split("-");
-  return { shelf: parts.slice(0, -1).join("-"), asset: parts[0]!, good: Number(parts.at(-1)) - 1 };
+  return { shelf: parts.slice(0, -1).join("-"), asset: parts[0]!, stretch: readStretch(parts[1]!), good: Number(parts.at(-1)) - 1 };
 }
 
 export function goodSpec(id: string): ThingSpec | null {
-  const { asset, good } = partsOf(id);
+  const { asset, stretch, good } = partsOf(id);
   const name = goodName(asset, good);
-  const known = specs.get(name);
+  const key = `${name} ${stretch.join(" ")}`;
+  const known = specs.get(key);
   if (known) return known;
   for (const kit of kits) {
     const shape = kit.goodsOf(asset)[good];
     if (!shape) continue;
-    const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind]);
-    specs.set(name, spec);
+    const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind], stretch);
+    specs.set(key, spec);
     return spec;
   }
   return null;
@@ -64,17 +85,12 @@ const turn = new THREE.Quaternion();
 const scale = new THREE.Vector3();
 const own = new THREE.Quaternion();
 
-const inCentimetres = (metres: number): string => `${metres < 0 ? "n" : ""}${Math.abs(Math.round(metres * 100))}`;
-export const nameOfPlace = ({ asset, x, y, z }: Placement): string => [asset, ...[x, y, z].map(inCentimetres)].join("-");
-const cellOf = (x: number, z: number): string => `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`;
-
 function spotOf({ placement }: Shelf, { foot, turn: turned }: PackedGood, lift: number): ThingSpot {
   place.copy(composeMatrix(placement, 1));
-  at.set(...foot);
-  at.applyMatrix4(place);
+  own.set(...turned);
+  at.set(0, lift, 0).applyQuaternion(own).add(new THREE.Vector3(...foot)).applyMatrix4(place);
   place.decompose(scale, turn, scale);
-  turn.multiply(own.set(...turned));
-  at.y += lift;
+  turn.multiply(own);
   return { at: at.toArray(), turn: [turn.x, turn.y, turn.z, turn.w] };
 }
 

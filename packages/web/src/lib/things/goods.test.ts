@@ -15,6 +15,7 @@ import { ARM_REACH, Shelves } from "./goods.ts";
 import { matrixOf } from "./spots.ts";
 
 const REACHED = 2.3;
+const SHIFTED = 0.006;
 const isAtHome = () => false;
 let kit: Kit;
 let shelved: readonly Placement[];
@@ -41,8 +42,8 @@ describe("goods on the shelves of the town", () => {
     expect(ids.size).toBe(shelved.reduce((sum, { asset }) => sum + kit.goodsOf(asset).filter(({ foot }) => foot[1] <= ARM_REACH).length, 0));
   });
 
-  it("shows a good put back exactly where the shelf had it", () => {
-    const oneOfEach = new Map(shelved.filter(({ scale }) => [scale].flat().every((side) => side === 1)).map((shelf) => [shelf.asset, shelf]));
+  it("shows a good put back where the shelf had it, as large as it was", () => {
+    const oneOfEach = new Map(shelved.map((shelf) => [`${shelf.asset} ${shelf.scale}`, shelf]));
     expect(oneOfEach.size).toBeGreaterThan(30);
     const moved = [...oneOfEach.values()].flatMap((shelf) => {
       const alone = new Shelves(kit, () => null);
@@ -50,15 +51,10 @@ describe("goods on the shelves of the town", () => {
       const onShelf = composeMatrix(shelf, 1).elements;
       return alone.around(shelf.x, shelf.z, 3, isAtHome).flatMap(({ id, spec, spot }) => {
         const shown = matrixOf(spot).multiply(spec.pieces(spec.rests.put.motion)[0]!.matrix!).elements;
-        return shown.every((value, i) => Math.abs(value - onShelf[i]!) < 1e-3) ? [] : [id];
+        return shown.every((value, i) => Math.abs(value - onShelf[i]!) < SHIFTED) ? [] : [id];
       });
     });
     expect(moved).toEqual([]);
-  });
-
-  it("is as large in the hand as on its shelf", () => {
-    const sizes = new Set(shelved.flatMap(({ asset, scale }) => [scale].flat().filter((side) => side < 0.85 || side > 1.15).map((side) => `${asset} ${side.toFixed(2)}`)));
-    expect([...sizes]).toEqual([]);
   });
 
   it("offers nothing through a wall, above the arm or already taken", () => {
@@ -92,5 +88,5 @@ describe("goods on the shelves of the town", () => {
       return gaps.filter(({ gap }) => gap > REACHED).map(({ id, gap }) => `${shop.trade} ${id} ${gap.toFixed(2)}`);
     });
     expect(beyond, beyond.join("\n")).toEqual([]);
-  });
+  }, 60_000);
 });

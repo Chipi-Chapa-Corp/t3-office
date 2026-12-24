@@ -103,7 +103,16 @@ function lowered(hold: Omit<Hold, "gaze">, by: number): Omit<Hold, "gaze"> {
   return { ...lift(hold), hands: [right!, left!], view: lift(hold.view) };
 }
 
-export function smallThing(model: string, shape: GoodShape, { name, material, isRound }: GoodWords): ThingSpec {
+function stretchedBy(stretch: Vec, { foot, turn, size, girth }: GoodShape): GoodShape {
+  const own = new THREE.Quaternion(...turn);
+  const [w, h, d] = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].map((axis) => axis.applyQuaternion(own).multiply(new THREE.Vector3(...stretch)).length()) as [number, number, number];
+  const wider = ([x, y, z]: Vec): Vec => [x * w, y * h, z * d];
+  const { at, half, outside, under, ends } = girth;
+  return { foot: [foot[0] * stretch[0], foot[1] * stretch[1], foot[2] * stretch[2]], turn, size: wider(size), girth: { at: wider(at), half: wider(half), outside: wider(outside), under: wider(under), ends: [wider(ends[0]), wider(ends[1])] } };
+}
+
+export function smallThing(model: string, carved: GoodShape, { name, material, isRound }: GoodWords, stretch: Vec): ThingSpec {
+  const shape = stretchedBy(stretch, carved);
   const size: Vec = [...shape.size];
   const [, h, d] = size;
   const handling = handlingOf(size, [...shape.girth.half]);
@@ -112,7 +121,8 @@ export function smallThing(model: string, shape: GoodShape, { name, material, is
     .makeRotationFromQuaternion(new THREE.Quaternion(...shape.turn))
     .setPosition(...shape.foot)
     .invert()
-    .premultiply(new THREE.Matrix4().makeTranslation(0, -origin, 0));
+    .premultiply(new THREE.Matrix4().makeTranslation(0, -origin, 0))
+    .scale(new THREE.Vector3(...stretch));
   return {
     name,
     model,
