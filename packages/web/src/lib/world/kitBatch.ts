@@ -182,7 +182,9 @@ if (isGlass > 0.5) {
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
 if (uIsLamplit) {
-  kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight)) * houseLightAt(vSpot.xz);
+  float houseLight = houseLightAt(vSpot.xz);
+  kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight)) * houseLight;
+  kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
   warmth = 0.9;
 }
 diffuseColor.rgb = kitTone;

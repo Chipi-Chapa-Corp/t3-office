@@ -4,9 +4,9 @@ import { Sheets } from "../sheets.ts";
 import { SCREEN } from "./cinemaHall.ts";
 import { seeded } from "./random.ts";
 
-const WIDTHS = [1, 0.82, 0.62, 0.4] as const;
-const LENGTHS = [1, 0.72, 0.5, 0.34, 0.22] as const;
-const BEAM_OPACITY = 0.011;
+const WIDTHS = Array.from({ length: 12 }, (_, i) => 1 - i / 13);
+const LENGTHS = [1, 0.62, 0.36, 0.2] as const;
+const BEAM_OPACITY = 0.0032;
 const SPECKS = 110;
 const SPECK = { size: 0.0045, opacity: 0.75, metresPerSecond: 0.035 } as const;
 const WHITE = new THREE.Color(0xffffff);

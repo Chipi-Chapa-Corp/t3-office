@@ -101,7 +101,8 @@ describe("a shop", () => {
   });
 
   it("hangs every guitar inside the room and clear of its neighbours", () => {
-    const boxes = place.shops.wares.map((home) => {
+    const guitars = place.shops.wares.filter(({ id }) => id.split(":")[0]! in GUITAR_MODELS);
+    const boxes = guitars.map((home) => {
       const model = GUITAR_MODELS[home.id.split(":")[0] as GuitarKind];
       const shop = place.shops.roomAt(home.x, home.z)!;
       const matrix = matrixOf(homeSpot(home));

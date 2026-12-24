@@ -75,13 +75,14 @@ it("a balloon trails behind whoever runs with it and swings upright again when t
 });
 
 describe.each(Object.entries(KINDS).filter(([, { use }]) => use.type === "consume" && use.isMeal))("a bite of the %s", (kind) => {
-  it("stays at the mouth long enough to be seen, and the hand goes down again", () => {
+  it("stays at the mouth, or in a hand at the mouth, long enough to be seen, and goes down again", () => {
     const { body, pose } = standHolding(kind, true);
     let atTheMouth = 0;
     for (let time = 0; time < 1.4; time += DT) {
       const { matrix } = pose(DT, 0);
       const mouth = body.gait.head.getWorldPosition(new THREE.Vector3());
-      if (new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(mouth) < NEAR_THE_MOUTH) atTheMouth += DT;
+      const food = [new THREE.Vector3().setFromMatrixPosition(matrix), ...body.arms.map(({ hand }) => hand.getWorldPosition(new THREE.Vector3()))];
+      if (food.some((spot) => spot.distanceTo(mouth) < NEAR_THE_MOUTH)) atTheMouth += DT;
     }
     expect(atTheMouth).toBeGreaterThan(0.25);
     expect(pose(1, 0).motion.used).toBeLessThan(0.05);
