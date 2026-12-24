@@ -34,6 +34,8 @@ export interface Bay {
 export interface Halt {
   readonly lane: number;
   readonly at: number;
+  readonly name: string;
+  readonly shelter: { readonly x: number; readonly z: number };
 }
 
 export interface StreetPlan {

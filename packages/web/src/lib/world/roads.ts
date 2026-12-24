@@ -38,17 +38,26 @@ export interface Roads {
 }
 
 interface TramStop {
+  readonly name: string;
   readonly lane: 0 | 1;
   readonly z: number;
-  readonly shelter: { readonly before: number; readonly fromKerb: number };
+  readonly shelter: { readonly x: number; readonly z: number };
 }
 
-const tramStops = ({ no, so }: TownLines, parkZ: number): readonly TramStop[] => [
-  { lane: 0, z: parkZ + PARK_STOP, shelter: BESIDE_DOORS },
-  { lane: 0, z: so + HIGH_STREET_STOPS.southbound, shelter: BEHIND_TRAM },
-  { lane: 1, z: so + HIGH_STREET_STOPS.northbound, shelter: BEHIND_TRAM },
-  { lane: 1, z: no + MARKET_STOP, shelter: BESIDE_DOORS },
-];
+function tramStops({ wo, wi, no, so }: TownLines, parkZ: number): readonly TramStop[] {
+  const stop = (name: string, lane: 0 | 1, z: number, { before, fromKerb }: typeof BESIDE_DOORS | typeof BEHIND_TRAM): TramStop => ({
+    name,
+    lane,
+    z,
+    shelter: lane === 0 ? { x: wo - fromKerb, z: z - before } : { x: wi + fromKerb, z: z + before },
+  });
+  return [
+    stop("the park", 0, parkZ + PARK_STOP, BESIDE_DOORS),
+    stop("the High Street", 0, so + HIGH_STREET_STOPS.southbound, BEHIND_TRAM),
+    stop("the High Street", 1, so + HIGH_STREET_STOPS.northbound, BEHIND_TRAM),
+    stop("the market", 1, no + MARKET_STOP, BESIDE_DOORS),
+  ];
+}
 
 export function layRoads(lines: TownLines, hallZ: number, parkZ: number, surfaces: GroundPainter): Roads {
   const { wo, wi, no, ni, si, so, cityEnd, westEnd, eastEnd, northEnd, southEnd } = lines;
@@ -159,7 +168,7 @@ export function layRoads(lines: TownLines, hallZ: number, parkZ: number, surface
       junctions: crossroads.map(([z0, z1]) => ({ x0: wo, x1: wi, z0, z1 })),
       crossings,
       bays: { market: market.bay, park: park.bay },
-      halts: tramStops(lines, parkZ).map(({ lane, z }) => ({ lane, at: (z - lanes[lane]!.from) * lanes[lane]!.direction })),
+      halts: tramStops(lines, parkZ).map(({ name, lane, z, shelter }) => ({ name, lane, shelter, at: (z - lanes[lane]!.from) * lanes[lane]!.direction })),
     },
     heightOn(x, z) {
       const isOn = (q: Quad) => inQuad(q, x, z);
@@ -211,10 +220,7 @@ export function lineRoads(town: TownPlan, hallZ: number, bayHalf: number, parkZ:
     if (Math.abs(z - hallZ) > bayHalf + 1.8) verge(wi + WALK_WIDTH / 2, z, i, [1, 0]);
     if (i % 2 === 0 && Math.abs(z + 1 - parkZ - PARK_STOP) > DOORWAY_LAMPS && town.groundAt(wo - 0.35, z + 1) !== ROAD_Y) town.lamp(wo - 0.35, z + 1, Math.PI / 2);
   }
-  for (const { lane, z, shelter: { before, fromKerb } } of tramStops(town.lines, parkZ)) {
-    if (lane === 0) town.put("bus_stop", wo - fromKerb, z - before, Math.PI / 2, 1, { y: WALK_Y });
-    else town.put("bus_stop", wi + fromKerb, z + before, -Math.PI / 2, 1, { y: WALK_Y });
-  }
+  for (const { lane, shelter } of tramStops(town.lines, parkZ)) town.put("bus_stop", shelter.x, shelter.z, lane === 0 ? Math.PI / 2 : -Math.PI / 2, 1, { y: WALK_Y });
   town.put("hydrant", wi + 0.5, si - 3.4);
   town.put("mailbox", wi + 1.1, ni + 1.1);
 }

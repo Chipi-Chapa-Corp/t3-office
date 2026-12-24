@@ -29,6 +29,7 @@ export interface TownSeat extends Seated {
 
 export interface Carrier {
   isAboard(id: string): boolean;
+  noticeNear(at: Spot): ThingHint | null;
   seatAt(id: string): TownSeat | null;
   seatNear(at: Spot, isTaken: (id: string) => boolean): TownSeat | null;
   seatBeyond(id: string, heading: number, isTaken: (id: string) => boolean): TownSeat | null;

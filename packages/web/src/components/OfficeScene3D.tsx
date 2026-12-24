@@ -4785,6 +4785,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       return freeSeat && carrierOf(freeSeat.id) ? hintToSit(freeSeat) : null;
     };
 
+    const findNotice = (): ThingHint | null => {
+      const pos = localPosRef.current;
+      return pos && !findRide() ? (exteriorRef.current?.noticeNear(toWorldX(pos.x), toWorldZ(pos.y)) ?? null) : null;
+    };
+
     const stepVehicles = (
       exterior: Neighbourhood,
       walkersOnRoad: readonly MovingPose[],
@@ -6366,7 +6371,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const mirror = findMirror();
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? hintToSit(freeSeat) : mirror ? hintToLook(mirror) : null);
+        const hint = propsRef.current.needsCursor ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : findNotice());
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
       }

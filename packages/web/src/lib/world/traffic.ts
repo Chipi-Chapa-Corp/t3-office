@@ -142,7 +142,7 @@ export class Traffic {
     const rnd = seeded(77);
     this.#streets = new LiveStreets(new Streets(plan.streets, conflicts), plan.roads, openRoster(roster), rehearse);
     this.#bodies = this.#streets.driven.map((driven) => assemble(driven, rnd));
-    this.trams = new TramRides(this.#bodies.filter(({ driven }) => driven.name === TRAM), this.#streets);
+    this.trams = new TramRides(this.#bodies.filter(({ driven }) => driven.name === TRAM), this.#streets, plan.streets.halts);
     this.#laneX = plan.pickupRoad.laneX;
     this.rides = this.#bodies.flatMap(({ coaches }) => coaches.map(({ ride }) => ride));
     const parked = plan.parked.map(({ asset, x, y, z, rotY, tint }): Ride => ({ ...parkedRide(asset, null), isAway: false, tint, x, y, z, yaw: rotY, lights: 0 }));
