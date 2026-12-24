@@ -77,7 +77,7 @@ describe("a rack one can take from", () => {
     expect(store.heldBy("me")?.id).toBe(board);
     expect(stage.vacancies.map(({ id }) => id)).toEqual([board]);
     lookAt(middleOf(board));
-    expect(hands.hint(world, Infinity)).toMatchObject({ title: "Skateboard", isBeside: true, keys: [["E", "Put back"]] });
+    expect(hands.hint(world, Infinity)).toMatchObject({ title: "Skateboard", side: -1, keys: [["E", "Put back"]] });
     press("E");
     expect(store.get(board)).toBeNull();
     expect(stage.vacancies).toEqual([]);

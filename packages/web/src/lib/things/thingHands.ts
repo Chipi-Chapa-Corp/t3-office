@@ -25,6 +25,7 @@ const SIGHT_REACH = 2.3;
 const FACING_COUNTS = 0.6;
 const TOLERANCE = 0.07;
 const LABEL_GAP = 0.2;
+const LABEL_NEEDS = 0.8;
 const LOOKED_AT = 100;
 const HINT_LINGERS_MS = 5_000;
 const IN_FRONT = 0.55;
@@ -64,7 +65,7 @@ type HintKeys = readonly (readonly [key: string, action: string])[];
 export interface ThingHint {
   readonly keys: HintKeys;
   readonly title?: string;
-  readonly isBeside?: boolean;
+  readonly side?: -1 | 1;
   readonly note?: string | undefined;
   readonly at: readonly [number, number, number];
 }
@@ -96,14 +97,17 @@ const MIDDLE = new THREE.Vector3();
 const cornersOf = ({ spec: { body, halfLength }, spot }: FoundThing): THREE.Vector3[] =>
   (body.type === "rigid" ? body.corners : boxCorners([0, 0, 0], [halfLength * 2, halfLength * 2, halfLength * 2])).map((corner) => new THREE.Vector3(...corner).applyMatrix4(matrixOf(spot)));
 
-function labelFor(thing: FoundThing, sight: THREE.Ray | null): Omit<ThingHint, "keys"> {
+function labelFor(thing: FoundThing, sight: THREE.Ray | null, among: readonly FoundThing[]): Omit<ThingHint, "keys"> {
   const around = new THREE.Box3().setFromPoints(cornersOf(thing));
   const { x, y, z } = around.getCenter(new THREE.Vector3());
   const title = thing.spec.name;
   if (!sight) return { title, at: [x, around.max.y + LABEL_GAP, z] };
   const side = new THREE.Vector3(-sight.direction.z, 0, sight.direction.x).normalize();
-  const reach = Math.max(...cornersOf(thing).map((corner) => (corner.x - x) * side.x + (corner.z - z) * side.z));
-  return { title, isBeside: true, at: [x + side.x * reach, y, z + side.z * reach] };
+  const along = (spotX: number, spotZ: number) => (spotX - x) * side.x + (spotZ - z) * side.z;
+  const neighbours = among.map(({ spot: { at } }) => along(at[0], at[2])).filter((away) => away !== 0 && Math.abs(away) < LABEL_NEEDS);
+  const way = neighbours.length > 0 && neighbours.every((away) => away > 0) ? -1 : 1;
+  const reach = way * Math.max(...cornersOf(thing).map((corner) => way * along(corner.x, corner.z)));
+  return { title, side: way, at: [x + side.x * reach, y, z + side.z * reach] };
 }
 
 function offCentre(sight: THREE.Ray, { spec: { body, halfLength }, spot }: FoundThing): number {
@@ -274,12 +278,12 @@ export class ThingHands {
     const isFresh = world.isByTouch || performance.now() - this.#changedAt < HINT_LINGERS_MS;
     const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
     const place = held && this.#placeFor(held, world);
-    if (place) return { ...labelFor(place, world.sight), keys: [["E", "Put back"]] };
+    if (place) return { ...labelFor(place, world.sight, this.#offered()), keys: [["E", "Put back"]] };
     if (held) return isFresh || held.note ? { at: overhead, note: held.note, keys: isFresh ? hintHeld(held, specOf(held.id)!) : [] } : null;
     const incoming = this.#incoming(world);
     if (incoming) return { at: overhead, keys: this.#awaited === incoming.id ? [] : [["E", "Catch"]] };
     const nearest = this.#nearest(world, rivalDistance, this.#offered());
-    if (nearest) return { ...labelFor(nearest, world.sight), keys: nearest.isVacant ? [["E", "Take another"]] : hintLoose(nearest.spec) };
+    if (nearest) return { ...labelFor(nearest, world.sight, this.#offered()), keys: nearest.isVacant ? [["E", "Take another"]] : hintLoose(nearest.spec) };
     const worn = this.#store.wornBy(selfId);
     const use = worn && specOf(worn)!.use;
     return use && use.type === "wear" && isFresh ? { at: overhead, keys: [["Q", use.stop]] } : null;

@@ -8,10 +8,10 @@ function pressKey(key: string): void {
   for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { code: codeOf(key) }));
 }
 
-export function ThingHintLabel({ keys, title, isBeside, note, ref }: Omit<ThingHint, "at"> & { readonly ref: Ref<HTMLDivElement> }) {
+export function ThingHintLabel({ keys, title, side, note, ref }: Omit<ThingHint, "at"> & { readonly ref: Ref<HTMLDivElement> }) {
   return (
     <div ref={ref} className="world-tag" style={{ zIndex: 1 }}>
-      <div style={{ display: "grid", justifyItems: "center", gap: "0.625rem", transform: isBeside ? "translate(calc(50% + 0.75rem), 50%)" : undefined }}>
+      <div style={{ display: "grid", justifyItems: "center", gap: "0.625rem", transform: side && `translate(calc(${side} * (50% + 0.75rem)), 50%)` }}>
         {note && <div style={PAPER}>{note}</div>}
         {keys.length > 0 && (
           <div style={{ display: "flex", width: "max-content", gap: "0.875rem", padding: `0.4375rem 0.875rem 0.4375rem ${title ? "0.875rem" : "0.5rem"}`, borderRadius: "999px", background: "var(--glass)", color: "var(--text)", fontSize: "0.9375rem", fontWeight: 600 }}>
