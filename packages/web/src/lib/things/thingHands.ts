@@ -28,6 +28,7 @@ const HIGHEST_THROW = 1.2;
 const WIND_UP_SECONDS = 0.26;
 const SLOWEST_KICK = 1.5;
 const BETWEEN_KICKS_MS = 260;
+const SPEEDING_UP = { share: 1.1, betweenMs: 60 } as const;
 const BETWEEN_USES = 0.45;
 const JUST_THROWN_MS = 700;
 const BETWEEN_SPLASHES_MS = 500;
@@ -104,6 +105,7 @@ export class ThingHands {
   readonly #people: () => Iterable<THREE.Vector3>;
   #changedAt = 0;
   #kickedAt = -Infinity;
+  #atFeet: { readonly id: string; readonly pace: number } | null = null;
   #awaited: string | null = null;
   #splashedAt = 0;
   #seeking: { readonly id: string; readonly search: Search } | null = null;
@@ -398,14 +400,19 @@ export class ThingHands {
   #kick(world: HandsWorld): void {
     const { self, elevation } = world;
     const running = runningOf(self);
-    if (running.length() < SLOWEST_KICK || performance.now() - this.#kickedAt < BETWEEN_KICKS_MS) return;
-    const touched = touch(this.#stage.loose, new THREE.Vector3(self.x * WORLD_SCALE, elevation, self.y * WORLD_SCALE), running);
-    if (touched) this.#sendOff(touched.thing, touched.push, world);
+    const pace = running.length();
+    const isSpeedingUp = this.#atFeet !== null && pace > this.#atFeet.pace * SPEEDING_UP.share;
+    if (pace < SLOWEST_KICK || performance.now() - this.#kickedAt < (isSpeedingUp ? SPEEDING_UP.betweenMs : BETWEEN_KICKS_MS)) return;
+    const touched = touch(this.#stage.loose, this.#atFeet?.id ?? null, new THREE.Vector3(self.x * WORLD_SCALE, elevation, self.y * WORLD_SCALE), running);
+    if (!touched) return;
+    this.#atFeet = isSpringy(touched.thing.spec) ? { id: touched.thing.id, pace } : null;
+    this.#sendOff(touched.thing, touched.push, world);
   }
 
   #strikeNearest(world: HandsWorld, rivalDistance: number): boolean {
     const thing = this.#nearest(world, rivalDistance);
     if (!thing || !isSpringy(thing.spec)) return false;
+    this.#atFeet = null;
     this.#sendOff(thing, strike(world.self.angle, world.aim, runningOf(world.self)), world);
     return true;
   }

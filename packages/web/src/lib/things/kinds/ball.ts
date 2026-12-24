@@ -58,7 +58,7 @@ export const basketball: ThingSpec = {
   pieces: () => [{ asset: "basketball", matrix: CENTRE }],
   paints: [LEATHER],
   body: { type: "round", radius: RADIUS, bounce: 0.76, drag: 1.2 },
-  dribble: { beside: [-0.33, 0.4], seenBeside: [-0.34, 0.95], hand: 0.86, radius: RADIUS, seconds: 0.56 },
+  dribble: { beside: [-0.33, 0.4], seenBeside: [-0.42, 1.45], hand: 0.86, radius: RADIUS, seconds: 0.56 },
   use: { type: "throw", start: "Shoot", speed: 9.5, loft: 1, aims: "hoop", windUp: OVERHEAD },
   sound: ball.sound,
 };

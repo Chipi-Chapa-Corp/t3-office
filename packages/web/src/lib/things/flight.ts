@@ -16,6 +16,7 @@ const TIRED_AFTER = 90;
 const SLOPE_REACH = 0.12;
 const REACH = 0.3;
 export const FURTHEST = 40;
+const CLOSE = { within: 2, until: 1.5 } as const;
 const UP = new THREE.Vector3(0, 1, 0);
 
 export interface FlightWorld extends PlacingWorld {
@@ -75,13 +76,16 @@ export function roll({ at: start, turn: startTurn, velocity: push, spin: twist }
   const spin = twist.clone();
   const normal = new THREE.Vector3();
   const step = new THREE.Quaternion();
-  const colliders = nearbyColliders(world, at, FURTHEST);
+  const reachable = { colliders: nearbyColliders(world, at, FURTHEST) };
+  const seenFrom = at.clone();
   const spots = [spotOf(at, turn)];
+  let colliders = nearbyColliders(reachable, at, CLOSE.within);
   let isRolling = false;
 
   const advance = () => {
     velocity.y -= GRAVITY * DT;
     at.addScaledVector(velocity, DT);
+    if (at.distanceTo(seenFrom) > CLOSE.until) colliders = nearbyColliders(reachable, seenFrom.copy(at), CLOSE.within);
     const wall = colliderAt(colliders, at.x, at.y - radius * REACH, at.z, radius, normal);
     if (wall) {
       at.addScaledVector(normal, radius - distanceToCollider(wall, at.x / WORLD_SCALE, at.z / WORLD_SCALE) * WORLD_SCALE);

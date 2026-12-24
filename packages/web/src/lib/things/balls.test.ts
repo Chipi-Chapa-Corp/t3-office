@@ -10,6 +10,7 @@ import { Nets } from "./nets.ts";
 import { HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
 const FRAME = 1 / 60;
+const SPEEDS_UP = 15;
 const HAND = { height: 1.1, ahead: 0.3 } as const;
 const leather = KINDS.basketball!.body;
 if (leather.type !== "round") throw new Error("a basketball is round");
@@ -111,14 +112,20 @@ it("the net moves when a ball falls through it from above, and hangs still again
 });
 
 describe("a football at the feet", () => {
-  it.each([["straight ahead", 0], ["along a bend", 0.35]])("stays about a metre ahead of whoever runs %s", (_way, turning) => {
+  it.each([
+    ["straight ahead at a walk", 0, 4],
+    ["straight ahead at full speed", 0, 13.6],
+    ["along a bend", 0.35, 8],
+    ["along a tight bend", -1.2, 6],
+  ])("stays about a metre ahead of whoever runs %s", (_way, turning, pace) => {
     const { stage, hands, world, pass } = standWith(["ball"]);
     const { self } = world;
-    const pace = 5;
     const gaps: number[] = [];
-    for (let time = 0; time < 9; time += FRAME) {
+    let speed = 0;
+    for (let time = 0; time < 6; time += FRAME) {
+      speed += (pace - speed) * FRAME * SPEEDS_UP;
       if (time > 1) self.angle += turning * FRAME;
-      [self.vx, self.vy] = [(Math.sin(self.angle) * pace) / WORLD_SCALE, (Math.cos(self.angle) * pace) / WORLD_SCALE];
+      [self.vx, self.vy] = [(Math.sin(self.angle) * speed) / WORLD_SCALE, (Math.cos(self.angle) * speed) / WORLD_SCALE];
       self.x += self.vx * FRAME;
       self.y += self.vy * FRAME;
       pass(FRAME * 1000);
@@ -130,8 +137,22 @@ describe("a football at the feet", () => {
     expect(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length).toBeGreaterThan(0.45);
   });
 
+  it("stays where it lies when somebody runs past it at arm's length", () => {
+    const { hands, world, sent, pass } = standWith(["ball"]);
+    const { self } = world;
+    self.x += 0.9 / WORLD_SCALE;
+    self.vy = 5 / WORLD_SCALE;
+    for (let frame = 0; frame < 60; frame += 1) {
+      self.y += self.vy * FRAME;
+      pass(FRAME * 1000);
+      hands.live(world);
+    }
+    expect(sent).toEqual([]);
+  });
+
   it("flies far and straight with Q, while a boule is still picked up", () => {
     const { stage, hands, world, sent, press, pass } = standWith(["ball"]);
+    pass(0);
     expect(hands.hint(world, Infinity)?.keys).toContainEqual(["Q", "Kick"]);
     press("Q", 0);
     expect(sent.at(-1)?.type).toBe("kick_thing");
