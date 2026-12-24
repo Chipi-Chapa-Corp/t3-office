@@ -87,7 +87,7 @@ export default {
           ...(i % 2 ? [] : lay([NEST], { across: across - 0.5, deep: HEARTH_DEEP + deep, up: POT_TOP + 0.285, turn })),
         ]),
         stand("rack", 0, HEARTH_DEEP, RACK),
-        ...[-0.75, -0.5, 0.52, 0.76].map((across, i) => stand(i % 3 === 1 ? "strainer_hung" : "ladle", across, HEARTH_DEEP - 0.42, RACK - 0.015, i * 0.2)),
+        ...[-0.75, -0.5, 0.52, 0.76].map((across, i) => i % 3 === 1 ? { ...stand("strainer", across, HEARTH_DEEP - 0.42, RACK - 0.37), roll: QUARTER } : stand("ladle", across, HEARTH_DEEP - 0.42, RACK - 0.015, i * 0.2)),
         ...[-0.4, 0.42].map((across) => stand("ladle", across, HEARTH_DEEP + 0.42, RACK - 0.015, Math.PI)),
         stand("cutting_bench", -0.45, bench),
         stand("stove_bench", 1.05, bench),

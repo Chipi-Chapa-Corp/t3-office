@@ -96,7 +96,8 @@ export const noodleBoiler = (): Carver => {
 
 export const basketSpots = BASKETS.map((turn): readonly [number, number, number] => [Math.cos(turn) * 0.215, Math.sin(turn) * 0.215, turn]);
 
-function strainer(a: Carver): void {
+export const strainer = (): Carver => {
+  const a = new Carver(1324, 0.1);
   const [mesh, deep] = [0xc9ced1, 0.15];
   for (const [r, z] of [[0.082, 0], [0.078, -0.045], [0.07, -0.09], [0.05, -0.135]] as const) a.ring(r, z === 0 ? 0.0065 : 0.0028, [0, 0, z], mesh, 16, z === 0 ? 5 : 3);
   for (let i = 0; i < 12; i += 1) {
@@ -105,18 +106,7 @@ function strainer(a: Carver): void {
   }
   a.tube([[0.08, 0, 0], [0.13, 0, 0.022], [0.2, 0, 0.055]], 0.006, mesh, 6, { code: CHROME_CODE });
   a.tube([[0.19, 0, 0.05], [0.34, 0, 0.12]], 0.0145, 0xb07a45, 8, { ...GLOSSY, foot: 0x8a5a34 });
-  a.ball(0.016, [0.345, 0, 0.122], 0xb5382a, 2, GLOSSY);
-}
-
-export const strainerFull = (): Carver => {
-  const a = new Carver(1324, 0.1);
-  strainer(a);
-  return a;
-};
-
-export const strainerHung = (): Carver => {
-  const a = new Carver(1325, 0.1);
-  a.at([0, 0, 0], [0, -Math.PI / 2, 0], () => a.at([-0.36, 0, 0], [0, 0, 0], () => strainer(a)));
+  a.ball(0.016, [0.345, 0, 0.122], 0xb5382a, 1, GLOSSY);
   return a;
 };
 

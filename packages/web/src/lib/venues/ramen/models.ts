@@ -3,7 +3,7 @@ import { Carver } from "../../world/carver.ts";
 import { noodleNest } from "../kitchen/ingredients.ts";
 import { DISHES } from "./bowl.ts";
 import { condiments, counter, lantern, setPlace, spoon, stool } from "./counter.ts";
-import { brothPot, hearth, ladle, noodleBoiler, rack, strainerFull, strainerHung } from "./hearth.ts";
+import { brothPot, hearth, ladle, noodleBoiler, rack, strainer } from "./hearth.ts";
 import { LARDER } from "./larder.ts";
 
 export const MODELS = {
@@ -16,8 +16,7 @@ export const MODELS = {
   hearth,
   broth_pot: brothPot,
   noodle_boiler: noodleBoiler,
-  strainer: strainerFull,
-  strainer_hung: strainerHung,
+  strainer,
   ladle,
   rack,
   ...LARDER,
