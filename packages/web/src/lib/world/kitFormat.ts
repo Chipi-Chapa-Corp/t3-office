@@ -11,8 +11,6 @@ export interface PackedGeometry {
   readonly index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
 }
 
-export type PackedShape = readonly [name: string, geometry: PackedGeometry];
-
 export interface PackedModel extends PackedGeometry {
   readonly center: readonly [number, number, number];
   readonly radius: number;

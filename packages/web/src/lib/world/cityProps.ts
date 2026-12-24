@@ -363,6 +363,8 @@ export const CITY_PROPS: Record<string, () => Carver> = {
   traffic_light: trafficLight,
   stall_fruit: () => stall(47, orange, [red, lemon, 0x8cc859, orange]),
   stall_craft: () => stall(48, teal, [lilac, cream, pink, sky]),
+  stall_flowers: () => stall(67, pink, [pink, lemon, lilac, white]),
+  stall_bread: () => stall(68, amber, [oak, sand, walnut, oak]),
   food_truck: foodTruck,
   fountain,
   bandstand,
