@@ -151,6 +151,16 @@ describe("riding the tram", { timeout: 60_000 }, () => {
     expect(waking.trams.isOver(id)).toBe(false);
   });
 
+  it("takes no notice of tickets to places it does not have", () => {
+    const { trams, waitFor } = town();
+    const { id } = waitFor(() => trams.seatNear(stops[0]!, NOBODY));
+    expect(trams.isAboard(id)).toBe(true);
+    for (const forged of [id.replace(/\d+$/, "99"), id.replace(/\d+-\d+$/, "7-0"), "seat:tram-", "seat:bench-1"]) {
+      expect(trams.isAboard(forged)).toBe(false);
+      expect(trams.seatAt(forged)).toBeNull();
+    }
+  });
+
   it("lets a passenger walk along the aisle to the next free place", () => {
     const { trams, waitFor } = town();
     let seat = waitFor(() => trams.seatNear(stops[0]!, NOBODY));

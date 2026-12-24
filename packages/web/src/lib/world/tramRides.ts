@@ -1,9 +1,9 @@
 import { TOWN_SEAT } from "@t3-office/protocol";
+import type { ThingHint } from "../things/thingHands.ts";
 import type { Carrier, TownSeat } from "./seats.ts";
 import type { Driven, LiveStreets } from "./streets/liveStreets.ts";
 import type { Route } from "./streets/route.ts";
 import { isStanding, type Mover } from "./streets/rules.ts";
-import type { ThingHint } from "../things/thingHands.ts";
 import type { Halt } from "./streets/streets.ts";
 import type { Spot } from "./townPlan.ts";
 import { TRAM, TRAM_COACHES, TRAM_SECTION } from "./vehicles/catalog.ts";
@@ -41,7 +41,8 @@ const apart = ([x, z]: Spot, [toX, toZ]: Spot) => Math.hypot(toX - x, toZ - z);
 
 function readTicket(id: string): Ticket | null {
   const [trip, run, coach, place] = TICKET.exec(id)?.slice(1).map(Number) ?? [];
-  return place === undefined ? null : { trip: trip!, run: run!, coach: coach!, place };
+  const crew = TRAM_COACHES[coach!]?.crew;
+  return crew && place! in TRAM_PLACES[crew] ? { trip: trip!, run: run!, coach: coach!, place: place! } : null;
 }
 
 function kerbAt(route: Route, call: number, coach: number, door: number): Spot {

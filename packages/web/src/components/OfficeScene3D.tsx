@@ -5478,7 +5478,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               Math.max(0, selfWZ - wb.minZ),
               Math.max(0, wb.maxZ - selfWZ),
             );
-          soundEngine.updateRain(rainFactor, ext?.shops.roomAt(selfWX, selfWZ) ? 1 : 0);
+          soundEngine.updateRain(rainFactor, ext?.shops.roomAt(selfWX, selfWZ) || findRide() ? 1 : 0);
             soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
             soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
           }
