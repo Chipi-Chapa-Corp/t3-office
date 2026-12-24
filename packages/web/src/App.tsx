@@ -2156,7 +2156,7 @@ export function App() {
   );
   const writableRobots = useMemo(() => {
     const rooms = new Set(layout.rooms.filter(canWriteRoom).map(({ id }) => id));
-    return layout.zones.filter(({ kind, roomId, targetThreadId }) => kind !== "vakhter" && targetThreadId && roomId && rooms.has(roomId));
+    return layout.zones.filter(({ kind, roomId, targetThreadId, writable }) => kind !== "vakhter" && targetThreadId && writable && roomId && rooms.has(roomId));
   }, [canWriteRoom, layout]);
   const bellMeeting = meetings.find(({ tableId }) => tableId === bellTableId);
 

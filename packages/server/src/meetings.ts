@@ -134,7 +134,7 @@ export class Meetings {
   #findRobot(convener: Person, name: string): OfficeZone {
     const wanted = name.trim().toLowerCase();
     const { zones, rooms } = this.#office.layout();
-    const robots = zones.filter(({ hostId, targetThreadId, kind }) => hostId && targetThreadId && kind !== "vakhter");
+    const robots = zones.filter(({ hostId, targetThreadId, kind, writable }) => hostId && targetThreadId && writable && kind !== "vakhter");
     const isRoom = ({ kind, roomId }: OfficeZone, matches: (title: string) => boolean) =>
       kind === "main_desk" && rooms.some(({ id, title }) => id === roomId && matches(title.toLowerCase()));
     const exact = robots.filter((zone) => zone.id === name || zone.targetThreadId === name || zone.label.toLowerCase() === wanted || isRoom(zone, (title) => title === wanted));
