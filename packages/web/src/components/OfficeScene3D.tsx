@@ -515,6 +515,7 @@ const DELETE_RING_MAT = new THREE.MeshBasicMaterial({
 
 const CYCLIST_CRASH_SPEED = 200;
 const THING_HINT_EVERY_MS = 100;
+const AROUND_CROSSHAIR = [0, -0.07, 0.07] as const;
 const SPARKS = [0xfff3b0, 0xffc14d, 0xff8a3d];
 const STUN_STAR_GEO = new THREE.OctahedronGeometry(0.085, 0);
 const STUN_STAR_MAT = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
@@ -4568,7 +4569,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     aimFurnitureRef.current = () => {
       const ahead = viewpoint.aimAhead(2, { shiftKey: false });
-      const item = viewpoint.isFirstPerson ? furnitureUnder(ahead.clientX, ahead.clientY, viewpoint.arm) : null;
+      if (!viewpoint.isFirstPerson) return null;
+      const item = AROUND_CROSSHAIR.map((lift) => furnitureUnder(ahead.clientX, ahead.clientY + lift * cachedCanvasRect.height, viewpoint.arm)).find((each) => each !== null);
       if (!item || item.id === localPosRef.current?.sittingOnId) return null;
       const label = hintToUse(item);
       return label && { label, press: () => useFurniture(item, ahead) };
