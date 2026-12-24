@@ -3,6 +3,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { noteGraphicsCard } from "./launchTimings.ts";
 import { whenProgramsReady } from "./shaderPrograms.ts";
 
 function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
@@ -372,13 +373,9 @@ export function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const name = String(
       ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
-    ).toLowerCase();
-    return (
-      name.includes("swiftshader") ||
-      name.includes("llvmpipe") ||
-      name.includes("software") ||
-      name.includes("basic render")
     );
+    noteGraphicsCard(name);
+    return /swiftshader|llvmpipe|software|basic render/i.test(name);
   } catch {
     return false;
   }
