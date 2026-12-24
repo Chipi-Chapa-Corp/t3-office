@@ -1,4 +1,4 @@
-import { pose } from "../../world/seatPoses.ts";
+import { AT_TABLE, pose } from "../../world/seatPoses.ts";
 import { bubble } from "../kitchen/sounds.ts";
 import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
 import { basketSpots } from "./hearth.ts";
@@ -8,7 +8,7 @@ import { POTTERY } from "./meal.ts";
 import { TABLETS } from "./moon.ts";
 import { type NightMover, nightfall, nightThings } from "./night.ts";
 import { before, BOWL_AWAY, type Place, PLACES, TO_COUNTER, trayAt } from "./places.ts";
-import { BENCH, COUNTER, HEARTH, STOOL_HEIGHT } from "./sizes.ts";
+import { BENCH, COUNTER, HEARTH, STOOL_HEIGHT, STOOL_RING } from "./sizes.ts";
 
 const QUARTER = Math.PI / 2;
 const HEARTH_DEEP = TO_COUNTER + 2.16;
@@ -134,7 +134,7 @@ export default {
       ],
       moving: { paw: wave(room, 0), ...tableware(lanternSpots, height), ...nightThings(room, turningTablets(room)) },
       panes: [],
-      seats: { stool: [pose([0, STOOL_HEIGHT, 0], Math.PI)] },
+      seats: { stool: [pose([0, STOOL_HEIGHT, 0.015], Math.PI, AT_TABLE, STOOL_RING)] },
       keys: { stool: SEAT_KEYS },
       keeper: { at: KEEPER, turn: 0 },
       lights: [

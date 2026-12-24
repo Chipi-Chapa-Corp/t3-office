@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
 import { BOARDS } from "./cityPlan.ts";
 import { cutawayUniforms } from "./cutaway.ts";
+import { householdUniforms } from "./households.ts";
 import { houseLights } from "./houseLights.ts";
 import { FACADE, FACADE_COLOR, FACADE_HEAD, NIGHT } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
@@ -10,7 +11,9 @@ import { type Fixture, kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
 import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
 import { DRY, soakBy } from "./wetness.ts";
+import { patternUniforms } from "./patterns/patternTextures.ts";
 import { WAVE_GLSL, WIND_GLSL, windUniforms } from "./wind.ts";
+import { WINDOW_VERTEX_GLSL } from "./windows.ts";
 
 const SIGN_HEIGHT = 64;
 const SIGN_WIDTH = 512;
@@ -53,6 +56,7 @@ ${WIND_GLSL}
 ${WAVE_GLSL}
 uniform float uNight;
 float whimOf(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+${WINDOW_VERTEX_GLSL}
 `;
 
 const VERTEX_BODY = `
@@ -63,7 +67,9 @@ vStyle = vec4(mix(pow((shown + 0.055) / 1.055, vec3(2.4)), shown / 12.92, step(s
 vPlan = plan ${UNPACK_PLAN};
 vSpot = (modelMatrix * vec4(position, 1.0)).xyz;
 vFace = normal;
-int kind = int(style.w + 0.5) % ${NIGHT.drowsy};
+int night = int(style.w + 0.5);
+int kind = night % ${NIGHT.drowsy};
+if (kind == ${FACADE.pane}) fitWindow(vWall.zw, vPlan, night - kind == ${NIGHT.drowsy});
 bool isCloth = kind == ${FACADE.cloth};
 bool isSmoke = kind == ${FACADE.smoke};
 if (isCloth || kind == ${FACADE.awning}) {
@@ -106,7 +112,7 @@ function createFacadeMaterial(setting: FacadeSetting): THREE.MeshStandardMateria
   const material = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
   material.customProgramCacheKey = () => "world-facade";
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, houseLights, windUniforms, { uSigns: signs, uWet: setting === "outdoors" ? kitUniforms.uWet : DRY });
+    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, houseLights, windUniforms, patternUniforms, householdUniforms, { uSigns: signs, uWet: setting === "outdoors" ? kitUniforms.uWet : DRY });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <begin_vertex>", VERTEX_BODY);

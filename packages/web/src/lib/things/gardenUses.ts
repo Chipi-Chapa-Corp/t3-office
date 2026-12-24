@@ -38,7 +38,7 @@ export const GARDEN_USES = {
     centre: [-0.75, 1.1, -0.05],
     size: [0.26, 0.26, 0.26],
     states: [{ action: "Switch off" }, { action: "Switch on", isDark: true }],
-    sound: (sounds, state) => sounds.playLampSwitch(state === 0),
+    sound: (sounds, state) => sounds.cue(state === 0 ? "lampOn" : "lampOff"),
   }],
   bee_hive: [{
     title: "Bee hive",
@@ -46,7 +46,7 @@ export const GARDEN_USES = {
     size: [0.6, 0.6, 0.6],
     isWhole: true,
     states: [{ action: "Lift the lid" }, { action: "Take a honeycomb", lends: "honeycomb", isRunning: true }, { action: "Close the lid", isRunning: true }],
-    sound: (sounds, state, loudness) => (state === 2 ? sounds.playPaperRustle() : sounds.play(LID_LIFTS, loudness)),
+    sound: (sounds, state) => (state === 2 ? sounds.cue("paper") : sounds.play(LID_LIFTS)),
     moves: {
       lasts: BEES.lasts,
       parts: [
@@ -55,7 +55,7 @@ export const GARDEN_USES = {
         { asset: "bee_hive#bees", at: [0, 0.76, 0], pose: beesAt(-0.8) },
       ],
     },
-    beat: { every: 1.5, sound: (sounds, _, loudness) => sounds.play(BUZZ, loudness) },
+    beat: { every: 1.5, sound: (sounds) => sounds.play(BUZZ) },
   }],
   bird_bath: [{
     title: "Bird bath",
@@ -63,7 +63,7 @@ export const GARDEN_USES = {
     size: [0.94, 0.2, 0.94],
     isWhole: true,
     states: [{ action: "Let the water out", isInviting: true }, { action: "Fill it with water" }],
-    sound: (sounds, _, loudness) => sounds.play(POURING, loudness),
+    sound: (sounds) => sounds.play(POURING),
     moves: { lasts: WATER.lasts, parts: [{ asset: "bird_bath#water", at: [0, 0.84, 0], pose: sinking(WATER.deep, WATER.lasts, 0) }] },
   }],
   bird_house: [{
@@ -72,7 +72,7 @@ export const GARDEN_USES = {
     size: [0.34, 0.5, 0.5],
     isWhole: true,
     states: [{ action: "Put in seeds" }, { action: "Take the seeds out", isInviting: true }],
-    sound: (sounds, _, loudness) => sounds.play(SEEDS_FALL, loudness),
+    sound: (sounds) => sounds.play(SEEDS_FALL),
     moves: { lasts: SEEDS.lasts, parts: [{ asset: "bird_house#seeds", at: [0, 2.13, 0.2], pose: sinking(SEEDS.hidden, SEEDS.lasts, 1) }] },
   }],
   compost_bin: [{
@@ -81,7 +81,7 @@ export const GARDEN_USES = {
     size: [1.1, 0.7, 1],
     isWhole: true,
     states: [{ action: "Turn it over" }, { action: "Turn it over" }],
-    sound: (sounds, _, loudness) => sounds.play(DIGGING, loudness),
+    sound: (sounds) => sounds.play(DIGGING),
     moves: { lasts: HEAP.lasts, parts: [{ asset: "compost_bin#heap", at: [0, 0.44, 0], pose: heapAt }] },
   }],
 } as const satisfies Readonly<Record<string, readonly Use[]>>;

@@ -32,12 +32,14 @@ import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
+import { wakeHouseholds } from "./households.ts";
 import type { Kit } from "./kitMesh.ts";
 import { Cutaway, type Peek } from "./cutaway.ts";
-import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult } from "./easterEggs.ts";
+import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult, type PlayRing } from "./easterEggs.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
+import { Residents } from "../venues/residents.ts";
 import { PaintPass } from "./paintPass.ts";
 import type { Quarter } from "./quarters/quarter.ts";
 import type { QuarterStage } from "./quarters/quarterStage.ts";
@@ -47,6 +49,7 @@ import { Songbirds } from "./songbirds.ts";
 import { Bystanders } from "./stepAside.ts";
 import { laySurface, surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
+import { hourAt } from "./townClock.ts";
 import { windUniforms } from "./wind.ts";
 
 const HAZE_CLEARANCE = 24;
@@ -132,6 +135,7 @@ export class WorldStage {
   readonly #camera: THREE.PerspectiveCamera;
   readonly #renderer: SceneRenderer;
   readonly #atmosphere: ProductionAtmospherePipeline;
+  readonly #playRing: PlayRing;
   readonly #light = new LightField();
   readonly #pass: PaintPass;
   readonly #sky: Sky;
@@ -153,8 +157,10 @@ export class WorldStage {
   #isStageOrdered = false;
   #lit = "";
   readonly #keepers = new Shopkeepers();
+  readonly #residents = new Residents();
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline, playRing: PlayRing) {
+    this.#playRing = playRing;
     this.#scene = scene;
     this.#camera = camera;
     this.#renderer = renderer;
@@ -210,25 +216,26 @@ export class WorldStage {
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
-    frame.place.flow.draw(this.#camera.position);
+    const { cellar, houses, lid } = this.#exterior!;
+    const { cellar: below } = frame.place.plan;
+    const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
+    const isReady = room !== below || cellar.isFitted;
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.peek, dt);
+    frame.place.flow.draw(this.#camera.position, dt);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     this.#exterior!.bystanders?.react(this.#camera.position, frame.focus, dt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
-    const { cellar, houses, lid } = this.#exterior!;
     houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
-    if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
+    if (frame.venues) shops.venues.step({ ...frame.venues, things: frame.things, dt, clock: frame.clockSec, hour: hourAt(frame.hour), day: frame.day, focus: frame.focus });
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
-    const { cellar: below } = frame.place.plan;
+    this.#residents.step(shops.venues.homes, frame.crowd, frame.focus, frame.clockSec, dt);
     if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
-    const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
-    const isReady = room !== below || cellar.isFitted;
-    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.peek, dt);
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
     this.#exterior!.grass.update(this.#camera, lid.hole);
     const eggs = this.#exterior!.easterEggs;
@@ -249,6 +256,7 @@ export class WorldStage {
       this.#pass.setFx(fx.matrix, fx.golden, fx.wasted, fx.chaos);
     }
     windUniforms.uWindTime.value = frame.clockSec % 3600;
+    wakeHouseholds(1 - frame.day, frame.hour, windUniforms.uWindTime.value);
   }
 
   dispose(): void {
@@ -257,6 +265,7 @@ export class WorldStage {
     this.#town.dispose();
     this.#settleQuarters([]);
     this.#keepers.dispose();
+    this.#residents.dispose();
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();
@@ -443,7 +452,7 @@ export class WorldStage {
     exterior.bystanders = new Bystanders(this.#kit, street, outdoors, homes);
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;
-    exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);
+    exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops, this.#playRing);
     exterior.batches = [
       exterior.cellar,
       exterior.houses,
@@ -513,6 +522,7 @@ export class WorldStage {
       ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
       ...city.blocks,
       ...city.paved,
+      ...city.yards,
       padded(place.skatepark, 0.3),
       ...[plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)].map((q) => padded(q, 0.2)),
       padded(garden.site, -0.7),

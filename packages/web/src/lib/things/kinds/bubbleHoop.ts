@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
+import { SLOSH } from "../thingSounds.ts";
 
 const HOOP = { radius: 0.2, along: 0.42 } as const;
 const END = -0.24;
@@ -36,7 +37,7 @@ export const bubbleHoop: ThingSpec = {
   body: boxBody([0, 0, 0.2], [0.36, 0.05, 0.84], 0.2, 0.6),
   carry: { type: "held", ...gripped([-0.27, 0.86, 0.2], [-0.5, 0, Math.PI / 2], RIGHT), hands: [inTheRight, null], gaze: 0, view: gripped([-0.3, -0.36, 0.46], [-0.4, 0.15, Math.PI / 2], RIGHT) },
   use: { type: "raise", start: "Blow a giant bubble", again: "One more", stop: "Lower it", seconds: 2.2, burnsOut: false, hold: sweeping },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playSlosh(loudness) : sounds.playBallKnock(loudness * 0.1)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(SLOSH, loudness) : sounds.cue("ballKnock", loudness * 0.1)),
 };
 
 export const carveBubbleHoop = () => ({

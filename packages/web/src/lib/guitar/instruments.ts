@@ -1,3 +1,4 @@
+import type { Channel } from "../soundEngine.ts";
 import { SAMPLE_RATE, type Signal } from "./phrase.ts";
 
 const VOLUME = 0.42;
@@ -12,24 +13,23 @@ export class Instruments {
   readonly #asked = new Map<string, Promise<Signal>>();
   readonly #sounding = new Map<string, Sounding>();
 
-  async play(ctx: BaseAudioContext, id: string, phrase: Promise<Signal>, loudness: number, connect: (node: AudioNode) => void): Promise<void> {
+  async play(id: string, phrase: Promise<Signal>, open: () => Channel | null): Promise<void> {
     this.#asked.set(id, phrase);
     const signal = await phrase;
     if (this.#asked.get(id) !== phrase) return;
     this.#choke(id);
+    const channel = open();
+    if (!channel) return;
+    const { ctx, input } = channel;
     const buffer = ctx.createBuffer(1, signal.length, SAMPLE_RATE);
     buffer.copyToChannel(signal, 0);
     const [source, gain] = [ctx.createBufferSource(), ctx.createGain()];
     source.buffer = buffer;
-    gain.gain.value = loudness * VOLUME;
-    connect(source.connect(gain));
+    source.onended = channel.close;
+    gain.gain.value = VOLUME;
+    source.connect(gain).connect(input);
     source.start();
     this.#sounding.set(id, { gain, source });
-  }
-
-  level(id: string, loudness: number): void {
-    const sounding = this.#sounding.get(id);
-    if (sounding) sounding.gain.gain.setTargetAtTime(loudness * VOLUME, sounding.gain.context.currentTime, CHOKE_SECONDS);
   }
 
   hush(id: string): void {

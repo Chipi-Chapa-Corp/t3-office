@@ -1,4 +1,5 @@
 import { CLAW_EVENTS } from "@t3-office/protocol";
+import type { Ring } from "../audio/rings.ts";
 
 type Tone = readonly [at: number, seconds: number, from: number, to: number, volume: number];
 
@@ -11,7 +12,7 @@ const TONES: Readonly<Record<keyof typeof CLAW_EVENTS, readonly Tone[]>> = {
 };
 const NAMES = Object.keys(CLAW_EVENTS) as (keyof typeof CLAW_EVENTS)[];
 
-export function soundClaw(ctx: BaseAudioContext, events: number, volume: number): AudioNode {
+export const clawOf = (events: number): Ring => (ctx, volume) => {
   const out = ctx.createGain();
   out.gain.value = volume;
   for (const [at, seconds, from, to, loudness] of NAMES.filter((name) => events & CLAW_EVENTS[name]).flatMap((name) => TONES[name])) {
@@ -27,4 +28,4 @@ export function soundClaw(ctx: BaseAudioContext, events: number, volume: number)
     tone.stop(start + seconds);
   }
   return out;
-}
+};

@@ -1,6 +1,7 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { blend, type Vec } from "./sculptor.ts";
+import { cushion } from "./pieces/seats.ts";
 
 const { cream, navy, ink, oak, walnut, red, warm, lemon, leaf, lime, amber, orange, white, stone, brick } = PAINT;
 const TAU = Math.PI * 2;
@@ -69,7 +70,7 @@ function hammockSling(): Carver {
     const edge = (y: number) => sag.map((x): Vec => [x, y, 0.94 - 0.46 * (1 - (x / 1.18) ** 2) + 0.35 * y * y]);
     a.skin(edge(-0.42 + k * 0.14), edge(-0.28 + k * 0.14), [0, 0, -3], color);
   });
-  a.good("cushion", () => a.box([0.34, 0.5, 0.11], [-0.86, 0, 0.79], amber, 0.05, { turn: [0, 0.55, 0] }), [0, 0.55, 0]);
+  cushion(a, [0.34, 0.5, 0.11], [-0.86, 0, 0.79], amber, [0, 0.55, 0]);
   return a;
 }
 

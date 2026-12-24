@@ -40,7 +40,7 @@ export const honeycomb: ThingSpec = {
     seconds: 0.9,
     hold: { at: [0, 1.53, 0.26], turn: [0.35, 0, 0], hands: [palm, null], gaze: 0.12, view: { at: [-0.02, -0.12, 0.22], turn: [0.5, 0, 0] } },
   },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBite(loudness * 0.6) : sounds.playBallKnock(loudness * 0.06)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.cue("bite", loudness * 0.6) : sounds.cue("ballKnock", loudness * 0.06)),
 };
 
 function carveAfter(bites: number): Carver {
