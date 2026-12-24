@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Bench } from "@t3-office/protocol";
 import type { KeeperPose } from "../../world/keeper.ts";
+import { stubRoom } from "../testing/stubRoom.ts";
 import type { Guest, LiveRoom, Piece } from "../venue.ts";
 import { LANTERN } from "./counter.ts";
 import { type Item, type Meal, writeMeal } from "./meal.ts";
@@ -16,7 +17,7 @@ function openNight() {
   const [states, shown, placed, lights] = [new Map<string, number>(), new Map<string, boolean>(), new Map<string, Piece>(), [0, 0]];
   let [clock, played, bow] = [1000, 0, null as KeeperPose | null];
   const live: LiveRoom<NightMover | `lantern${number}`> = {
-    room: ROOM,
+    ...stubRoom(ROOM),
     notes: { read: (name) => notes.get(name) ?? null, write: () => undefined },
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),
@@ -24,11 +25,6 @@ function openNight() {
     shine: (light, strength) => void (lights[light] = strength),
     play: () => void (played += 1),
     direct: (_, pose) => void (bow = pose),
-    offer: () => undefined,
-    pose: () => undefined,
-    bend: () => undefined,
-    hang: () => undefined,
-    inRoom: ({ x, y, z }) => [x, y, z],
   };
   const step = nightfall(live, { lanterns: 8, tablets: [TABLET, TABLET], keeper: [0, 0, -3.7], lamps: [{ strength: 4 }, { strength: 2 }] });
   const wait = (seconds: number, guests: readonly Guest[]) => {

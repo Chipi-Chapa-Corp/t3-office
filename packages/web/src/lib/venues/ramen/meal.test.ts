@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
-import type { Deed, Guest, LiveRoom, Moment, Piece } from "../venue.ts";
+import { stubRoom } from "../testing/stubRoom.ts";
+import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { eat, type Mover, tableware } from "./eating.ts";
 import { canSlurp, isBroth, isEaten, ITEMS, leftOf, type Meal, MOUTHFULS, readMeal, takes, writeMeal } from "./meal.ts";
 
@@ -19,19 +20,13 @@ function openBar() {
   const bearer = bearerBodyOf(gaitBodyOf(skeleton.root, skeleton), skeleton);
   let clock = 1000;
   const live: LiveRoom<Mover> = {
-    room: ROOM,
+    ...stubRoom<Mover>(ROOM),
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "you", at: clock * 1000 }) },
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),
     play: (ring) => void heard.push(ring.name),
-    offer: (_: Deed) => undefined,
     pose: (name) => void posed.add(name),
-    signal: () => undefined,
-    shine: () => undefined,
     bend: (_, bend) => bend(skeleton, bearer),
-    direct: () => undefined,
-    hang: () => undefined,
-    inRoom: ({ x, y, z }) => [x, y, z],
   };
   const running = eat(live, [[0, 2]], [0, 0, -3.7]);
   const sit = (stool: number, id = "you"): Guest => ({ id, name: id, at: [0, 0, -2], facing: 0, seat: `stool-${stool}-1`, isYou: id === "you" });
