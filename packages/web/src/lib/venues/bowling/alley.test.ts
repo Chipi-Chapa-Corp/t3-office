@@ -24,7 +24,7 @@ class Client {
       pose: (name, place) => void (name.startsWith("pin") && this.pins.set(name, place.clone())),
       offer: (deed) => void this.deeds.push(deed),
       inRoom: ({ x, y, z }) => [x, y, z],
-      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore,
+      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore, cast: ignore, prepare: ignore, enter: ignore,
     };
     this.#running = ALLEY.run(room);
   }

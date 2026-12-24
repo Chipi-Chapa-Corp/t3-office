@@ -69,7 +69,7 @@ export interface StageFrame {
   readonly playerSpot?: { readonly x: number; readonly z: number } | null;
   readonly burst?: EasterEggBurst;
   readonly onEasterEggTrigger?: (result: EasterEggTriggerResult) => void;
-  readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches"> | null;
+  readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches" | "crowd" | "gate"> | null;
 }
 
 interface Interior {
