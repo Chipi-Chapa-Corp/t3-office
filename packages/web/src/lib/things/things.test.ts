@@ -49,10 +49,10 @@ describe.each(kinds)("%s", (_kind, spec) => {
   });
 
   it.runIf(spec.isSolid)("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
-    const blocks = [collideThing(spec.model, restOn(spec.rests.put, FLAT)), collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
+    const blocks = [collideThing(spec, restOn(spec.rests.put, FLAT)), collideThing(spec, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
     const wish = { x: FLAT.x, z: FLAT.z, yaw: 0.2 };
     const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, rise: 0, groundAt: () => 0 })!;
-    const own = collideThing(spec.model, spot);
+    const own = collideThing(spec, spot);
     expect(blocks.filter((block) => own.some((part) => overlap(part, block)))).toEqual([]);
     const wall = { ...blocks[0]!, x: wish.x / WORLD_SCALE, y: wish.z / WORLD_SCALE, halfW: 200, halfH: 200, reachX: 400, reachY: 400, top: 3 };
     expect(findSpot(spec, spec.rests.put, wish, { colliders: [wall], rise: 0, groundAt: () => 0 })).toBeNull();
@@ -177,8 +177,8 @@ describe("the shape of a thing for collisions", () => {
     const spec = KINDS.bicycle!;
     const side = -Math.sign(fallen.roll);
     for (const yaw of [0, 1, 2.5, -2]) {
-      const standing = collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, yaw }));
-      const lying = collideThing(spec.model, restOn(fallen, { ...FLAT, yaw }));
+      const standing = collideThing(spec, restOn(spec.rests.put, { ...FLAT, yaw }));
+      const lying = collideThing(spec, restOn(fallen, { ...FLAT, yaw }));
       expect(Math.max(...standing.map(({ top }) => top))).toBeGreaterThan(0.9);
       expect(Math.max(...lying.map(({ top }) => top))).toBeLessThan(0.65);
       const aside = { x: (FLAT.x + Math.cos(yaw) * side * 0.6) / WORLD_SCALE, y: (FLAT.z - Math.sin(yaw) * side * 0.6) / WORLD_SCALE };

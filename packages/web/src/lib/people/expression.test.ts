@@ -13,6 +13,7 @@ class Actor implements Neighbour {
   readonly expression: Expression;
   voice = 0;
   isWaving = false;
+  isAsleep = false;
   partner: Actor | null = null;
   isMeetingHands = false;
 
@@ -53,9 +54,9 @@ beforeEach(() => {
 
 describe("a living face", () => {
   it("keeps its eyes shut in sleep and opens them afterwards", () => {
-    ann.expression.isAsleep = true;
+    ann.isAsleep = true;
     expect(Array.from(live(12), ({ skeleton }) => skeleton.gaze.visible).some(Boolean)).toBe(false);
-    ann.expression.isAsleep = false;
+    ann.isAsleep = false;
     expect(Array.from(live(1), ({ skeleton }) => skeleton.gaze.visible).some(Boolean)).toBe(true);
   });
 

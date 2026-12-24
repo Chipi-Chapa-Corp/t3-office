@@ -18,7 +18,6 @@ export class Expression {
   readonly #skeleton: Skeleton;
   readonly #random: () => number;
   readonly #attention: Attention;
-  isAsleep = false;
   #glance: Glance | null = null;
   #blink = Infinity;
   #untilBlink: number;
@@ -44,7 +43,7 @@ export class Expression {
   }
 
   step(self: Neighbour, company: Iterable<Neighbour>, dt: number): void {
-    this.#glance = this.#attention.choose(self, company, dt);
+    this.#glance = self.isAsleep ? null : this.#attention.choose(self, company, dt);
     this.#look(dt);
     this.#feel(self, dt);
     this.#speak(self.voice, dt);
@@ -66,7 +65,7 @@ export class Expression {
     gaze.rotation.x = lerp(gaze.rotation.x, clamp(tilt, -EYE.highest, EYE.highest) * EYE.share, share);
   }
 
-  #feel({ isWaving }: Neighbour, dt: number): void {
+  #feel({ isWaving, isAsleep }: Neighbour, dt: number): void {
     const { lashes, smile, gaze } = this.#skeleton;
     this.#pleasedFor = isWaving || this.#glance?.at.isWaving ? SMILE_SECONDS : this.#pleasedFor - dt;
     this.#smile = lerp(this.#smile, this.#pleasedFor > 0 ? 1 : 0, ease(6, dt));
@@ -77,7 +76,7 @@ export class Expression {
       this.#blink = 0;
       this.#untilBlink = this.#random() < BLINK.twice ? BLINK.seconds * 1.6 : BLINK.soonest + this.#random() * BLINK.spread;
     }
-    const shut = this.isAsleep ? 1 : Math.max(this.#smile * SQUINT, this.#blink < BLINK.seconds ? Math.sin((this.#blink / BLINK.seconds) * Math.PI) : 0);
+    const shut = Math.max(isAsleep ? 1 : 0, this.#smile * SQUINT, this.#blink < BLINK.seconds ? Math.sin((this.#blink / BLINK.seconds) * Math.PI) : 0);
     lashes.position.setY(EYE_HEIGHT - shut * LID.travel).setZ(shut * LID.lift);
     gaze.visible = shut < 0.6;
   }

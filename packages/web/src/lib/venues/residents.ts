@@ -28,7 +28,7 @@ class Resident {
   #way: THREE.Vector3[] = [];
   #yaw: number;
 
-  constructor(living: LivingVenue, look: string, errand: Errand, crowd: Crowd) {
+  constructor(living: LivingVenue, readonly look: string, errand: Errand, crowd: Crowd) {
     this.person = crowd.enter(look, () => undefined);
     const { skeleton } = this.person;
     this.#root.add(skeleton.root);
@@ -45,6 +45,7 @@ class Resident {
     const { position } = this.#root;
     if (errand.at.some((value, axis) => value !== this.#errand.at[axis])) this.#way = ways.between(living.spotOf(position), [errand.at[0], errand.at[2]]).map(([across, out]) => living.floorAt([across, 0, out]));
     this.#errand = errand;
+    this.person.wear(this.look, false, !errand.isGoingOut);
     const { x, z } = position;
     this.#walkOn(dt);
     const hasArrived = this.#way.length === 0;
@@ -103,7 +104,7 @@ class Resident {
     this.#root.updateMatrixWorld(true);
     this.#seating.bend(this.#body, this.#yaw, STILL, dt);
     const isLyingDown = seat !== null && seat.posture.back < -1;
-    expression.isAsleep = isLyingDown;
+    this.person.isAsleep = isLyingDown;
     expression.turnHead(dt, isLyingDown ? 0 : isWalking ? LOOKS.walking : LOOKS.freely, { turn: Math.sin(clock * 0.9) * 0.1, tilt: hands?.headPitch ?? 0 });
   }
 }
