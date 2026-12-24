@@ -192,7 +192,7 @@ export function closeRoads(town: TownPlan): RoadGate[] {
   const { wo, wi, no, ni, si, so, eastEdge, westStreetWest, northGate, gardenSouth } = town.lines;
   const close = (axis: Lane["axis"], at: number, from: number, to: number, [near, far]: Spot): RoadGate => {
     const spot = (side: number): Spot => (axis === "x" ? [at, side] : [side, at]);
-    const row = town.bollards(spot(from), spot(to));
+    const row = [[from, near], [near, far], [far, to]].flatMap(([start, end]) => town.bollards(spot(start!), spot(end!)));
     const isInTraffic = (p: Placement) => p.y === ROAD_Y;
     town.barriers.push(...row.filter((p) => !isInTraffic(p)));
     return { axis, at, from: near, to: far, bollards: row.filter(isInTraffic) };

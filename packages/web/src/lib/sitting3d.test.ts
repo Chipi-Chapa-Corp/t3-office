@@ -27,7 +27,7 @@ describe("sitting down", () => {
 
   it.each(LOOK_OPTIONS.height)("lets a person of %s height swing with both hands at the ropes", (height) => {
     const figure = createSkeleton(encodeLook({ ...decodeLook(""), height }));
-    const { at, posture } = SEAT_POSES.swing![0]!;
+    const { at, posture } = SEAT_POSES.swing[0]!;
     const [ahead, lift, lean] = [0.7, 0.15, -0.4];
     for (const arm of [figure.leftArm, figure.rightArm]) arm.rotation.x = posture.arm;
     for (const elbow of [figure.leftElbow, figure.rightElbow]) elbow.rotation.x = posture.elbow;

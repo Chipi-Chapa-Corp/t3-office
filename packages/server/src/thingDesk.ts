@@ -2,7 +2,10 @@ import {
   type AvatarState,
   type ClientMessage,
   type FurnitureKind,
+  RIDES,
   type ServerMessage,
+  shareOf,
+  spareOf,
   THING_REACH,
   type ThingRequest,
   type ThingSignal,
@@ -21,13 +24,16 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "snap_thing",
   "finish_thing",
   "water_things",
+  "return_thing",
   "put_thing",
   "kick_thing",
   "count_thing",
   "make_thing",
+  "share_thing",
   "signal_thing",
 ]);
-const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop", "equip_vehicle"]);
+const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_mop"]);
+const RIDDEN: ReadonlySet<string> = new Set([...RIDES, "bicycle"]);
 const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "spray_rack", "mop_bucket", "ride_rack"]);
 
 export class ThingDesk {
@@ -50,6 +56,11 @@ export class ThingDesk {
     return FILLS_HANDS.has(type);
   }
 
+  isRiding(avatarId: string): boolean {
+    const held = this.things.heldBy(avatarId);
+    return held?.place.type === "held" && held.place.isUsed && RIDDEN.has(held.id.slice(0, held.id.indexOf(":")));
+  }
+
   handsOut(kind: FurnitureKind): boolean {
     return HANDS_OUT.has(kind);
   }
@@ -64,8 +75,8 @@ export class ThingDesk {
       if (this.things.heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
       return;
     }
-    if (request.type === "water_things") {
-      this.#sayGoneHome(this.things.water(request, avatarId));
+    if (request.type === "water_things" || request.type === "return_thing") {
+      this.#sayGoneHome(request.type === "water_things" ? this.things.water(request, avatarId) : this.things.bringBack(request.id, avatarId));
       return;
     }
     if (request.type === "snap_thing") {
@@ -76,13 +87,20 @@ export class ThingDesk {
       this.#sayGoneHome(this.things.clearOldPhotos());
       return;
     }
-    const updated = this.#carryOut(request, avatarId);
-    if (updated) {
-      this.#broadcast({ type: "thing_updated", thing: updated });
-      return;
+    const updated = [this.#carryOut(request, avatarId) ?? []].flat();
+    for (const thing of updated) this.#broadcast({ type: "thing_updated", thing });
+    if (updated.length > 0) return;
+    for (const id of request.type === "share_thing" ? [request.id, shareOf(request).piece] : [request.id]) {
+      const thing = this.things.get(id);
+      reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [id] });
     }
-    const thing = this.things.get(request.id);
-    reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [request.id] });
+  }
+
+  lend(kind: string, avatarId: string, isUsed: boolean): void {
+    const actor = this.#office.getAvatar(avatarId);
+    if (!actor || actor.sittingOnId) return;
+    const { x, y } = actor;
+    this.handle({ type: "take_thing", id: spareOf(kind, avatarId), x, y, isUsed }, avatarId, this.#broadcast);
   }
 
   tidy(): void {
@@ -102,7 +120,7 @@ export class ThingDesk {
     if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids: [...ids] });
   }
 
-  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "snap_thing" }>, avatarId: string): ThingState | null {
+  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" | "snap_thing" }>, avatarId: string): ThingState | readonly ThingState[] | null {
     if (request.type === "put_thing") return this.things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
     if (request.type === "use_thing") return this.things.use(request, avatarId);
@@ -115,7 +133,8 @@ export class ThingDesk {
     if (request.type === "count_thing") return this.things.count(request);
     if (request.type === "make_thing") return this.things.make(request, avatarId);
     const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
-    const taken = isBusy ? null : this.things.take(request.id, avatarId, request.isUsed);
+    if (isBusy) return null;
+    const taken = request.type === "share_thing" ? this.things.share(request, avatarId) : this.things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);
     return taken;
   }

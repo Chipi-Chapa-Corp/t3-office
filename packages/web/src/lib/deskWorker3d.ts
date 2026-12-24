@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { CHAIR_ROLL_BACK, ROBOT_HIP_Y, type DeskSeating } from "@t3-office/protocol";
 import { createDeskRhythm, type DeskKey, type HandSide } from "./deskRhythm.ts";
 
-export type DeskActivity = "typing" | "waiting" | "failed" | "resting" | "listening";
+export type DeskActivity = "typing" | "waiting" | "failed" | "resting" | "listening" | "calling";
 
 interface Spring {
   at: number;
@@ -24,6 +24,7 @@ export type DeskSprings = Readonly<
     | "recoil"
     | "windUp"
     | "cheer"
+    | "raise"
     | "spin"
     | "headYaw"
     | "headPitch"
@@ -79,8 +80,10 @@ const CHIN_TILT = 0.18;
 const RECOIL_DELAY = 0.05;
 const LIFTED_WRIST = -0.3;
 const FULL_TURN = Math.PI * 2;
-const IDLE_ENERGY = { waiting: 0.22, resting: 0.16, listening: 0.1 } as const;
+const IDLE_ENERGY = { waiting: 0.22, resting: 0.16, listening: 0.1, calling: 0.12 } as const;
 const LONGEST_REACH = 0.985;
+const RAISED_ARM_STRETCH = 0.7;
+const RAISED_SHOULDER_LIFT = 0.05;
 
 const FINGERTIP = new THREE.Vector3(0, -0.128, -0.024);
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -145,6 +148,8 @@ interface Arm {
   readonly mouseTurn: THREE.Quaternion;
   readonly templeTurn: THREE.Quaternion;
   readonly cheerTurn: THREE.Quaternion;
+  readonly raised: THREE.Vector3;
+  readonly shoulderHeight: number;
 }
 
 interface Body {
@@ -191,6 +196,8 @@ function findArm(root: THREE.Object3D, side: HandSide): Arm | null {
       new THREE.Euler(0.1, sign * (Math.PI / 2 - 0.15), Math.PI - sign * 0.12, HAND_ORDER),
     ),
     cheerTurn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0, Math.PI + sign * 0.35, HAND_ORDER)),
+    raised: new THREE.Vector3(sign * 0.58, 1.2, 0.04),
+    shoulderHeight: shoulder.position.y,
   };
 }
 
@@ -234,11 +241,13 @@ function aimBone(target: THREE.Quaternion, direction: THREE.Vector3): void {
 function reachWith(arm: Arm, body: THREE.Object3D): void {
   shoulderPoint.copy(arm.shoulder.position).applyQuaternion(body.quaternion).add(body.position);
   reach.subVectors(wrist, shoulderPoint);
-  const longest = (arm.upper + arm.lower) * LONGEST_REACH;
+  const upper = arm.upper * arm.shoulder.scale.y;
+  const lower = arm.lower * arm.shoulder.scale.y;
+  const longest = (upper + lower) * LONGEST_REACH;
   const distance = Math.min(reach.length(), longest);
   reach.normalize();
-  const along = (arm.upper ** 2 - arm.lower ** 2 + distance ** 2) / (2 * distance);
-  const aside = Math.sqrt(arm.upper ** 2 - along ** 2);
+  const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
+  const aside = Math.sqrt(upper ** 2 - along ** 2);
   bend.copy(arm.elbowOut).addScaledVector(reach, -arm.elbowOut.dot(reach)).normalize();
   upperDirection.copy(reach).multiplyScalar(along).addScaledVector(bend, aside);
   lowerDirection.copy(reach).multiplyScalar(distance).sub(upperDirection).normalize();
@@ -280,6 +289,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
   const recoil = spring();
   const windUp = spring();
   const cheer = spring();
+  const raise = spring();
   const spin = spring();
   const tempo = 13.5 + seed * 4;
   let groove = seed * FULL_TURN;
@@ -307,7 +317,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
   const moveChair = (activity: DeskActivity, speakerYaw: number, dt: number): void => {
     const isAtDesk = activity === "typing" || activity === "waiting" || activity === "failed";
     const isInFrontOfDesk = hands.at > READY - 0.08;
-    const canRollIn = isInFrontOfDesk && Math.abs(yaw.at) < 0.06 && spin.at < 0.05;
+    const canRollIn = isInFrontOfDesk && Math.abs(yaw.at) < 0.06 && spin.at < 0.05 && raise.at < 0.12;
     const canRollOut = hands.at < READY + 0.1 && despair.at < 0.1;
     const isRolledIn = scoot.at < 0.06;
     const isRolledOut = scoot.at > CHAIR_ROLL_BACK * 0.72;
@@ -330,6 +340,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     cheerLeft -= dt;
     settle(cheer, cheerLeft > 0 && isRolledOut ? 1 : 0, 9, dt);
     settle(spin, 0, 3.4, dt);
+    settle(raise, activity === "calling" && isRolledOut ? 1 : 0, 7, dt);
 
     let scootTarget = scoot.at;
     if (isAtDesk) scootTarget = canRollIn ? 0 : CHAIR_ROLL_BACK;
@@ -337,7 +348,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     settle(scoot, scootTarget, 6, dt);
 
     let yawTarget = 0;
-    if (activity === "listening" && isRolledOut) yawTarget = speakerYaw;
+    if ((activity === "listening" || activity === "calling") && isRolledOut) yawTarget = speakerYaw;
     if (activity === "resting" && isRolledOut) yawTarget = Math.sin(clock * 0.42) * 0.2;
     const turn = Math.atan2(Math.sin(yawTarget - yaw.at), Math.cos(yawTarget - yaw.at));
     settle(yaw, yaw.at + turn, activity === "resting" ? 2.4 : 5, dt);
@@ -393,6 +404,11 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
       lookRoll = slowBeat * 0.08 * despair.at;
       swayTarget = slowBeat * 0.09 * power;
       neckSpeed = 14;
+    } else if (activity === "calling") {
+      lookPitch = -0.1;
+      lookYaw = Math.sin(clock * 0.5) * 0.12;
+      lookRoll = 0.14 * raise.at + Math.sin(clock * 0.7) * 0.05;
+      swayTarget = 0.16 * raise.at;
     } else if (activity === "resting") {
       leanTarget -= 0.17 * (1 - cheer.at);
       lookYaw = Math.sin(clock * 0.31 + 1) * 0.42 * (1 - cheer.at);
@@ -511,6 +527,17 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
       wristTurn.slerp(headTurn.copy(pivot.quaternion).multiply(arm.cheerTurn), joy);
     }
 
+    if (arm.side === "Right") {
+      const height = ease(raise.at);
+      arm.shoulder.scale.setScalar(1 + height * RAISED_ARM_STRETCH);
+      arm.shoulder.position.y = arm.shoulderHeight + height * RAISED_SHOULDER_LIFT;
+      deskPoint.copy(arm.raised).applyQuaternion(pivot.quaternion).add(pivot.position);
+      deskPoint.x += arm.sign * (1 + Math.sin(clock * 2.6)) * 0.03;
+      wrist.lerp(deskPoint, height);
+      wrist.x += arm.sign * Math.sin(height * Math.PI) * 0.26;
+      wristTurn.slerp(headTurn.copy(pivot.quaternion).multiply(arm.cheerTurn), height);
+    }
+
     arm.index.quaternion.setFromAxisAngle(X_AXIS, arm.indexPress.at * FINGER_PRESS - arm.fingersPress.at * 0.05);
     arm.fingers.quaternion.setFromAxisAngle(X_AXIS, arm.fingersPress.at * FINGER_PRESS - arm.indexPress.at * 0.05);
     reachWith(arm, pivot);
@@ -544,6 +571,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     recoil,
     windUp,
     cheer,
+    raise,
     spin,
     headYaw,
     headPitch,

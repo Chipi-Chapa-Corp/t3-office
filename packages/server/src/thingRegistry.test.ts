@@ -50,6 +50,15 @@ afterEach(() => {
 });
 
 describe("things people move", () => {
+  it("lets only the holder bring a thing back, and it is home again", () => {
+    const { things } = open(["ann", "bob"]);
+    things.take(BICYCLE, "ann", true);
+    expect(things.bringBack(BICYCLE, "bob")).toEqual([]);
+    expect(things.heldBy("ann")?.id).toBe(BICYCLE);
+    expect(things.bringBack(BICYCLE, "ann")).toEqual([BICYCLE]);
+    expect(things.get(BICYCLE)).toBeNull();
+  });
+
   it("grow back at once under a running watering can, and only what was picked and eaten", () => {
     const { things } = open(["ann", "bob"]);
     const [can, eaten, dropped] = ["watering_can:park-1", "tomato:vegetable_bed-1-1", "tomato:vegetable_bed-1-2"];
@@ -177,6 +186,28 @@ describe("things people move", () => {
     expect(doneTo("n", "ann")).toBe("n");
     while (things.get(bowl.id)!.made!.length < MOST_MADE) things.make({ ...bowl, what: "n" }, "ann");
     expect(things.make({ ...bowl, what: "n" }, "ann")).toBeNull();
+  });
+
+  it("are shared in pieces that carry what was done to the whole, each piece once and only into empty hands", () => {
+    const { things, after } = open(["ann", "bob"]);
+    const pizza = { ...put("street"), id: "pizza:stone-1" };
+    const slice = (part: number, by: string) => things.share({ ...pizza, kind: "pizza_slice", part }, by);
+    things.make({ ...pizza, what: "oven" }, "ann");
+    const [rest, piece] = slice(3, "ann")!;
+    expect(piece).toMatchObject({ id: "pizza_slice:stone-1-3", made: [{ what: "oven" }], place: { type: "held", by: "ann" } });
+    expect(rest.made!.map(({ what }) => what)).toEqual(["oven", "shared3"]);
+    expect(slice(4, "ann")).toBeNull();
+    expect(slice(3, "bob")).toBeNull();
+
+    things.take(pizza.id, "bob", false);
+    things.put({ ...pizza, id: piece.id }, "ann");
+    expect(slice(4, "ann")?.[0].place).toMatchObject({ type: "held", by: "bob" });
+    things.finish({ id: pizza.id, departure: null }, "bob");
+    expect(slice(5, "bob")).toBeNull();
+
+    expect(after(REFILLED_AFTER_MS)).toEqual([pizza.id]);
+    expect(slice(3, "bob")).toBeNull();
+    expect(slice(6, "bob")?.[1].made).toEqual([]);
   });
 
   it("wait for a holder who lost the connection, then go home", () => {

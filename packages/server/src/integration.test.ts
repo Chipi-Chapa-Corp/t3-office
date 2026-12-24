@@ -1397,7 +1397,7 @@ describe("t3-office end-to-end integration", () => {
           devices: [],
           standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
           threadStatus: "idle",
-          threadConfig: null,
+          threadConfig: null, pendingRequestCount: 0,
         };
       }
       const base = await origRead(threadId);
@@ -1538,6 +1538,12 @@ describe("t3-office end-to-end integration", () => {
     const imposterErr = await imposter.waitFor("error");
     expect(imposterErr.message).toMatch(/locked|owner/i);
 
+    const otherT3 = await startFakeT3Server("meanwhile", "tok-meanwhile");
+    cleanups.push(() => otherT3.close());
+    imposter.send({ type: "register_direct_host", name: "Other Host", baseUrl: `http://127.0.0.1:${otherT3.port}`, token: "tok-meanwhile", ownerName: "Artem" });
+    const whileAway = await imposter.waitFor("state_sync", (m) => m.hosts.some((h) => h.name === "Other Host" && h.connected));
+    expect(whileAway.layout.rooms).toEqual([]);
+
     const ownerReloaded = await TestRoomSocket.connect(office.port);
     cleanups.push(() => ownerReloaded.close());
     ownerReloaded.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
@@ -1671,16 +1677,13 @@ describe("t3-office end-to-end integration", () => {
     expect(bucket.x).toBe(outdoorX);
     expect(bucket.y).toBe(outdoorY);
 
-    alice.send({ type: "equip_spray", color: "#ef4444" });
-    await alice.waitFor(
-      "avatar_updated",
-      (m) => m.avatar.id === welcome.selfId && m.avatar.heldSprayColor === "#ef4444",
-    );
+    const self = welcome.avatars.find(({ id }) => id === welcome.selfId)!;
+    alice.send({ type: "take_thing", id: "spray_red:rack", x: self.x, y: self.y, isUsed: false });
+    await alice.waitFor("thing_updated", ({ thing }) => thing.place.type === "held");
 
     alice.send({
       type: "paint_graffiti",
       strokeId: "stroke-mop-1",
-      color: "#ef4444",
       surface: "floor",
       nx: 0,
       ny: 1,
@@ -1690,7 +1693,8 @@ describe("t3-office end-to-end integration", () => {
         { x: Number(((outdoorX + 10) * 0.04).toFixed(3)), y: 0.01, z: Number((outdoorY * 0.04).toFixed(3)) },
       ],
     });
-    await alice.waitFor("graffiti_stroke", (m) => m.stroke.id === "stroke-mop-1");
+    await alice.waitFor("graffiti_stroke", (m) => m.stroke.id === "stroke-mop-1" && m.stroke.color === "#ef4444");
+    alice.send({ type: "return_thing", id: "spray_red:rack" });
 
     alice.send({ type: "interact_furniture", furnitureId: bucket.id });
     const equipped = await alice.waitFor(

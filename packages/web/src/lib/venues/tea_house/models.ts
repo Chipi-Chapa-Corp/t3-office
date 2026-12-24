@@ -1,5 +1,6 @@
 import { Carver } from "../../world/carver.ts";
 import { along, BRASS, CREAM, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import type { Answer } from "../../world/register.ts";
 import type { Recipes } from "../venue.ts";
 import { ALCOVE, BASIN, CABINET, COUNTER, MAT, STAND, TABLE } from "./sizes.ts";
 
@@ -35,22 +36,28 @@ export const MODELS = {
   },
   teapot: () => {
     const a = new Carver(704, 0.1);
-    a.lathe([[0.05, 0], [0.095, 0.05], [0.09, 0.1], [0.04, 0.135], [0.012, 0.15], [0.016, 0.17]], [0, 0, 0], 0x54707a, 12, { smooth: 60 });
-    a.tube([[0.08, 0, 0.055], [0.135, 0, 0.09], [0.155, 0, 0.13]], 0.012, 0x54707a, 6);
-    a.ring(0.075, 0.009, [0, 0, 0.14], WALNUT, 10, 5, [UP, 0, 0], Math.PI);
+    a.good("teapot", () => {
+      a.lathe([[0.05, 0], [0.095, 0.05], [0.09, 0.1], [0.04, 0.135], [0.012, 0.15], [0.016, 0.17]], [0, 0, 0], 0x54707a, 12, { smooth: 60 });
+      a.tube([[0.08, 0, 0.055], [0.135, 0, 0.09], [0.155, 0, 0.13]], 0.012, 0x54707a, 6);
+      a.ring(0.075, 0.009, [0, 0, 0.14], WALNUT, 10, 5, [UP, 0, 0], Math.PI);
+    });
     return a;
   },
   tea_cup: () => {
     const a = new Carver(705, 0.05);
-    a.lathe([[0.022, 0], [0.036, 0.02], [0.04, 0.07]], [0, 0, 0], WHITE, 10, { smooth: 60, isOpen: true, paint: true });
-    a.cylinder(0.034, 0.004, [0, 0, 0.052], 0x8fa04c, 0, 10);
+    a.good("cup", () => {
+      a.lathe([[0.022, 0], [0.036, 0.02], [0.04, 0.07]], [0, 0, 0], WHITE, 10, { smooth: 60, isOpen: true, paint: true });
+      a.cylinder(0.034, 0.004, [0, 0, 0.052], 0x8fa04c, 0, 10);
+    });
     return a;
   },
   tea_tin: () => {
     const a = new Carver(706, 0.1);
-    a.cylinder(0.062, 0.17, [0, 0, 0], WHITE, 0.006, 12, PAINTED);
-    a.cylinder(0.064, 0.05, [0, 0, 0.125], BRASS, 0.006, 12);
-    a.box([0.07, 0.004, 0.07], [0, -0.0605, 0.065], PAPER);
+    a.good("tin", () => {
+      a.cylinder(0.062, 0.17, [0, 0, 0], WHITE, 0.006, 12, PAINTED);
+      a.cylinder(0.064, 0.05, [0, 0, 0.125], BRASS, 0.006, 12);
+      a.box([0.07, 0.004, 0.07], [0, -0.0605, 0.065], PAPER);
+    });
     return a;
   },
   tea_cabinet: () => {
@@ -74,9 +81,11 @@ export const MODELS = {
     const a = new Carver(709, 0.2);
     a.cylinder(0.15, 0.09, [0, 0, 0], 0x5a4a40, 0.02, 14);
     a.cylinder(0.1, 0.012, [0, 0, 0.09], 0xe8622c, 0, 12, LIT);
-    a.lathe([[0.09, 0.1], [0.14, 0.16], [0.13, 0.24], [0.06, 0.28], [0.016, 0.295], [0.022, 0.32]], [0, 0, 0], IRON, 14, { smooth: 60 });
-    a.tube([[0.12, 0, 0.2], [0.18, 0, 0.23], [0.2, 0, 0.28]], 0.016, IRON, 6);
-    a.ring(0.11, 0.009, [0, 0, 0.27], IRON, 12, 5, [UP, 0, 0], Math.PI);
+    a.good("kettle", () => {
+      a.lathe([[0.09, 0.1], [0.14, 0.16], [0.13, 0.24], [0.06, 0.28], [0.016, 0.295], [0.022, 0.32]], [0, 0, 0], IRON, 14, { smooth: 60 });
+      a.tube([[0.12, 0, 0.2], [0.18, 0, 0.23], [0.2, 0, 0.28]], 0.016, IRON, 6);
+      a.ring(0.11, 0.009, [0, 0, 0.27], IRON, 12, 5, [UP, 0, 0], Math.PI);
+    });
     return a;
   },
   alcove: () => {
@@ -94,10 +103,12 @@ export const MODELS = {
   },
   ikebana: () => {
     const a = new Carver(711, 0.15);
-    a.lathe([[0.05, 0], [0.09, 0.05], [0.06, 0.16], [0.035, 0.2]], [0, 0, 0], 0x3f5a66, 11, { smooth: 60 });
-    a.tube([[0, 0, 0.18], [-0.06, 0, 0.36], [0.08, -0.02, 0.62]], 0.008, WALNUT, 5);
-    a.tube([[-0.03, 0, 0.3], [-0.16, -0.02, 0.44]], 0.006, WALNUT, 4);
-    for (let i = 0; i < 9; i += 1) a.ball(0.022, [-0.05 + i * 0.017 + (a.random() - 0.5) * 0.05, (a.random() - 0.5) * 0.05, 0.36 + i * 0.03], 0xf0a8b8, 1);
+    a.good("posy", () => {
+      a.lathe([[0.05, 0], [0.09, 0.05], [0.06, 0.16], [0.035, 0.2]], [0, 0, 0], 0x3f5a66, 11, { smooth: 60 });
+      a.tube([[0, 0, 0.18], [-0.06, 0, 0.36], [0.08, -0.02, 0.62]], 0.008, WALNUT, 5);
+      a.tube([[-0.03, 0, 0.3], [-0.16, -0.02, 0.44]], 0.006, WALNUT, 4);
+      for (let i = 0; i < 9; i += 1) a.ball(0.022, [-0.05 + i * 0.017 + (a.random() - 0.5) * 0.05, (a.random() - 0.5) * 0.05, 0.36 + i * 0.03], 0xf0a8b8, 1);
+    });
     return a;
   },
   shoji: () => {
@@ -109,6 +120,16 @@ export const MODELS = {
     for (let i = 1; i < 6; i += 1) a.box([0.86, 0.022, 0.014], [0, -0.004, 0.08 + i * 0.32], WALNUT);
     return a;
   },
+  garden_view: () => {
+    const a = new Carver(718, 0.1);
+    a.box([0.86, 0.012, 1.9], [0, 0.012, 1.05], 0xdfe7c8, 0, LIT);
+    a.ball(0.13, [0.2, 0.004, 1.62], 0xfff3cf, 2, { ...LIT, stretch: [1, 0.05, 1] });
+    a.ball(0.42, [-0.1, 0.004, 0.14], 0x7d9a58, 2, { stretch: [1, 0.03, 0.32] });
+    a.ball(0.2, [0.24, 0, 0.2], GRANITE, 2, { stretch: [1, 0.05, 0.6] });
+    for (const [x, length] of [[-0.3, 1.7], [-0.18, 1.5], [0.05, 1.62]] as const) bamboo(a, [x, 0, 0.16], length, 0.018, [0, 0, 0]);
+    for (let i = 0; i < 12; i += 1) a.leaf(0.17, 0.04, [-0.22 + (i % 3) * 0.2, -0.004, 0.9 + (i % 4) * 0.26], [-0.2, 0, i % 2 ? 1.9 : -1.9], LEAVES[1], LEAVES[0], 0);
+    return a;
+  },
   paper_lantern: () => {
     const a = new Carver(713, 0);
     a.box([0.012, 0.012, 0.5], [0, 0, -0.25], IRON);
@@ -118,11 +139,13 @@ export const MODELS = {
   },
   bonsai: () => {
     const a = new Carver(714, 0.3);
-    a.box([0.4, 0.26, 0.1], [0, 0, 0.05], 0x39586a, 0.02);
-    a.box([0.35, 0.21, 0.02], [0, 0, 0.1], 0x4f6b3a, 0.008);
-    a.tube([[-0.04, 0, 0.1], [-0.08, 0, 0.2], [0.03, 0.01, 0.31], [0, 0, 0.44]], 0.026, 0x6a5140, 7);
-    a.tube([[0, 0, 0.28], [0.16, 0, 0.34]], 0.014, 0x6a5140, 5);
-    for (const [x, z, r] of [[0, 0.47, 0.13], [0.18, 0.37, 0.09], [-0.12, 0.31, 0.085]] as const) a.ball(r, [x, 0, z], LEAVES[0], 2, { stretch: [1.2, 0.95, 0.5], rough: 0.2 });
+    a.good("pot_plant", () => {
+      a.box([0.4, 0.26, 0.1], [0, 0, 0.05], 0x39586a, 0.02);
+      a.box([0.35, 0.21, 0.02], [0, 0, 0.1], 0x4f6b3a, 0.008);
+      a.tube([[-0.04, 0, 0.1], [-0.08, 0, 0.2], [0.03, 0.01, 0.31], [0, 0, 0.44]], 0.026, 0x6a5140, 7);
+      a.tube([[0, 0, 0.28], [0.16, 0, 0.34]], 0.014, 0x6a5140, 5);
+      for (const [x, z, r] of [[0, 0.47, 0.13], [0.18, 0.37, 0.09], [-0.12, 0.31, 0.085]] as const) a.ball(r, [x, 0, z], LEAVES[0], 2, { stretch: [1.2, 0.95, 0.5], rough: 0.2 });
+    });
     return a;
   },
   bonsai_stand: () => {
@@ -152,3 +175,24 @@ export const MODELS = {
     return a;
   },
 } satisfies Recipes;
+
+export const ANSWERS = {
+  tatami: "built in",
+  low_table: "built in",
+  zabuton: "use",
+  teapot: "owes take",
+  tea_cup: "owes take",
+  tea_tin: "owes take",
+  tea_cabinet: "built in",
+  tea_counter: "built in",
+  iron_kettle: "built in",
+  alcove: "built in",
+  ikebana: "owes take",
+  shoji: "use",
+  garden_view: "backdrop",
+  paper_lantern: "out of reach",
+  bonsai: "owes take",
+  bonsai_stand: "built in",
+  water_basin: "owes use",
+  water_spout: "owes use",
+} satisfies Readonly<Record<keyof typeof MODELS, Answer>>;

@@ -7,6 +7,7 @@ export interface Posture {
   readonly back: number;
   readonly thigh: number;
   readonly shin: number;
+  readonly toes: number;
   readonly arm: number;
   readonly elbow: number;
 }
@@ -15,11 +16,11 @@ export interface SeatPose extends Perch {
   readonly posture: Posture;
 }
 
-export const UPRIGHT: Posture = { verb: "Sit down", feet: "floor", back: 0, thigh: -1.44, shin: 0, arm: -0.22, elbow: -0.68 };
-const RECLINED: Posture = { verb: "Lean back", feet: "free", back: -0.56, thigh: -1.72, shin: -0.4, arm: -0.3, elbow: -0.75 };
-const LYING: Posture = { verb: "Lie down", feet: "free", back: -1.3, thigh: -1.8, shin: -1.85, arm: -2.75, elbow: -2.1 };
-const GROUNDED: Posture = { verb: "Sit down", feet: "free", back: -0.24, thigh: -2.15, shin: -0.6, arm: 0.62, elbow: 0 };
-export const AT_LOW_TABLE: Posture = { verb: "Sit down", feet: "free", back: 0, thigh: -1.62, shin: -1.5, arm: -0.35, elbow: -0.85 };
+export const UPRIGHT: Posture = { verb: "Sit down", feet: "floor", back: 0, thigh: -1.44, shin: 0, toes: 0, arm: -0.22, elbow: -0.68 };
+const RECLINED: Posture = { verb: "Lean back", feet: "free", back: -0.56, thigh: -1.72, shin: -0.4, toes: 0, arm: -0.3, elbow: -0.75 };
+const LYING: Posture = { verb: "Lie down", feet: "free", back: -1.3, thigh: -1.8, shin: -1.85, toes: 0, arm: -2.75, elbow: -2.1 };
+const GROUNDED: Posture = { verb: "Sit down", feet: "free", back: -0.24, thigh: -2.15, shin: -0.6, toes: 0, arm: 0.62, elbow: 0 };
+export const AT_LOW_TABLE: Posture = { verb: "Kneel down", feet: "free", back: 0, thigh: -0.965, shin: 1.545, toes: 1.4, arm: -0.35, elbow: -0.85 };
 const SWINGING: Posture = { ...UPRIGHT, verb: "Swing", feet: "free", arm: 1, elbow: -2.4 };
 const AT_CABINET: Posture = { ...UPRIGHT, verb: "Play" };
 const ON_THE_PAD: Posture = { ...UPRIGHT, verb: "Dance" };
@@ -30,7 +31,7 @@ const row = (sides: readonly number[], height: number, ahead: number, rotY = 0) 
 const faceToFace = (apart: number, height: number, turn = 0) => [-1, 1].map((side) => pose([side * apart, height, 0], side * (turn - Math.PI / 2)));
 const arc = (radius: number, height: number) => [0.8, 1.19, Math.PI / 2, 1.95, 2.34].map((angle) => pose([Math.cos(angle) * radius, height, -Math.sin(angle) * radius], Math.atan2(-Math.cos(angle), Math.sin(angle))));
 
-export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
+export const SEAT_POSES = {
   bench: row([-0.42, 0.42], 0.475, 0.04),
   bus_stop: row([-0.05, 0.95], 0.545, -0.2),
   picnic_table: [...row([-0.45, 0.45], 0.48, 0.68, Math.PI), ...row([-0.45, 0.45], 0.48, -0.68)],
@@ -52,4 +53,4 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   barber_chair: row([0], 0.59, 0),
   moon_cat_cabinet: [pose([0, 0, 0.66], Math.PI, AT_CABINET)],
   dance_machine: [pose([0, 0, 0.3], Math.PI, ON_THE_PAD)],
-};
+} satisfies Readonly<Record<string, readonly SeatPose[]>>;
