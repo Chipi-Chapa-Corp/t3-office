@@ -3,6 +3,7 @@ import type { USES } from "../things/uses.ts";
 import type { BIRD_PROPS } from "./birdProps.ts";
 import type { CELLAR_ROOM_PROPS } from "./cellar/cellarProps.ts";
 import type { HALLWAY_PROPS } from "./houses/open/hallwayProps.ts";
+import type { YARD_PROPS } from "./houses/open/yardProps.ts";
 import type { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import type { CENTRE_PIECES } from "./centrePieces.ts";
 import type { CINEMA_PROPS } from "./cinemaProps.ts";
@@ -40,7 +41,8 @@ type Carved =
   | typeof SHOP_PROPS
   | typeof STREET_PROPS
   | typeof TOWN_EASTER_EGG_PROPS
-  | typeof TOWN_PROPS;
+  | typeof TOWN_PROPS
+  | typeof YARD_PROPS;
 type NameIn<Recipes> = Recipes extends Recipes ? keyof Recipes : never;
 
 type VehicleName = CarName | HiredName | TwoWheelerName;
@@ -240,4 +242,15 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   window_toys: "built in",
   wisteria_gate: "grown",
   workbench: "owes take",
+  yard_chair: "owes use",
+  yard_festoon: "built in",
+  yard_finial: "built in",
+  yard_landing: "built in",
+  yard_table: "owes use",
+  yard_tread: "built in",
+  yard_wash_basket: "owes take",
+  yard_washed_shirt: "built in",
+  yard_washed_socks: "built in",
+  yard_washed_towel: "built in",
+  yard_washed_trousers: "built in",
 };

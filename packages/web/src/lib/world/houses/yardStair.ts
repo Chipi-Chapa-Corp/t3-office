@@ -4,10 +4,9 @@ import { DOOR_ZONE } from "../site.ts";
 import { planYard } from "./yard.ts";
 
 export const RAILING = 0.95;
+export const GRATE = { w: 2.4, d: 1.6 } as const;
+export const IRON_TREAD = { w: 0.25, d: 0.95 } as const;
 const RISERS = 17;
-const TREAD = 0.25;
-const LANDING = { long: 2.4, deep: 1.6 } as const;
-const FLIGHT = 0.95;
 const FOOT_ROOM = 0.35;
 const EDGE = 0.05;
 const SHOULDERS = 0.45;
@@ -28,20 +27,20 @@ export interface YardStair {
 }
 
 export function fitsYardStair({ w }: Building): boolean {
-  return w >= LANDING.long + FOOT_ROOM + EDGE + (RISERS - 1) * 0.225;
+  return w >= GRATE.w + FOOT_ROOM + EDGE + (RISERS - 1) * 0.225;
 }
 
 export function planYardStair(b: Building): YardStair {
   const side = -planYard(b).side;
   const treads = RISERS - 1;
   const [edge, wall] = [side * (b.w / 2 - EDGE), -b.d];
-  const from = edge - side * LANDING.long;
-  const to = from - side * treads * Math.min(TREAD, (b.w - LANDING.long - FOOT_ROOM - EDGE) / treads);
+  const from = edge - side * GRATE.w;
+  const to = from - side * treads * Math.min(IRON_TREAD.w, (b.w - GRATE.w - FOOT_ROOM - EDGE) / treads);
   const across = (a: number, c: number) => ({ x0: Math.min(a, c), x1: Math.max(a, c) });
   return {
     side,
-    landing: { ...across(edge, from), z0: wall - LANDING.deep, z1: wall },
-    flight: { ...across(from, to), z0: wall - FLIGHT, z1: wall },
+    landing: { ...across(edge, from), z0: wall - GRATE.d, z1: wall },
+    flight: { ...across(from, to), z0: wall - IRON_TREAD.d, z1: wall },
     riser: DOOR_ZONE / RISERS,
     treads,
   };

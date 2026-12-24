@@ -7,7 +7,6 @@ export const IRON = 0x2a2e36;
 export const BRASS = 0xc9a053;
 export const WHITE = 0xece5d6;
 export const LINEN = [0xe6dcc8, 0x7f9fb5, 0xc9604f, 0xe0b05a, 0x5f7f78] as const;
-export const WASHING = [0xefe9dc, 0xefe9dc, 0xd9e2e8, 0x7f9fb5, 0x3f5878, 0xc98a7c] as const;
 const FOLDS = 4;
 const CHAIRS = [0xd98a5a, 0x5f8a86, 0xe8cf9a, 0xb8504a] as const;
 
@@ -78,7 +77,7 @@ export function balcony(site: Site, x: number, y: number, w: number, out = 0.68)
   shade.box(x, y - 0.13, out / 2, w, 0.13, out, 0);
 }
 
-export function chair({ stone }: Site, x: number, y: number, color: number): void {
+function chair({ stone }: Site, x: number, y: number, color: number): void {
   stone.box(x, y + 0.42, 0.34, 0.42, 0.04, 0.38, color);
   stone.box(x, y + 0.46, 0.16, 0.42, 0.44, 0.03, color);
   for (const side of [-0.19, 0.19]) for (const [from, to] of [[0.16, 0.5], [0.5, 0.16]] as const) stone.quad([x + side, y, from], [x + side, y, from + 0.04], [x + side, y + 0.44, to + 0.04], [x + side, y + 0.44, to], "plain", IRON);

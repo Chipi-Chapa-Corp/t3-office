@@ -3,7 +3,7 @@ import { seeded } from "../random.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { climb } from "./greenery.ts";
 import { type Front, glazePane, type Hole, type House, raiseStoreys } from "./house.ts";
-import { balcony, drape, furnish, IRON, sill, surround, WASHING } from "./ornaments.ts";
+import { balcony, drape, furnish, IRON, sill, surround } from "./ornaments.ts";
 import { fitsShed, isReachedFromYard, isYard, planYard, type Shed } from "./yard.ts";
 import { raiseYardPerch } from "./yardPerch.ts";
 
@@ -11,6 +11,7 @@ const DEPTH = 0.14;
 const PIPE = 0x4a4d55;
 const METER = 0xb9bcc0;
 const ROOFING = 0x4d5a5a;
+const WASHING = [0xefe9dc, 0xefe9dc, 0xd9e2e8, 0x7f9fb5, 0x3f5878, 0xc98a7c] as const;
 const SHEDS = [0x6b7f6a, 0x7b6046, 0x5d7484, 0x8c5a45] as const;
 const BEDROOM: Hole = { w: 0.94, h: 1.34, sill: 0.86, arch: 0 };
 const LANDING: Hole = { w: 0.62, h: 1.1, sill: 1.42, arch: 0 };

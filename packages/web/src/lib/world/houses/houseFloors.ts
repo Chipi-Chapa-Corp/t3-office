@@ -1,11 +1,8 @@
 import { flat, type FloorPiece, type FloorPlan, slope } from "../floors.ts";
 import { BLOCK_Y } from "../levels.ts";
 import type { Building, Quad } from "../plan.ts";
-<<<<<<< feature/yard-stairs
-import { floorYardStair, planYardStair } from "./yardStair.ts";
-=======
 import { STAIR } from "./stairSize.ts";
->>>>>>> feature/hall-craft
+import { floorYardStair, planYardStair } from "./yardStair.ts";
 import { planGround, STEP, type Stoop } from "./groundPlan.ts";
 import { type Doorway, type HousePlan, PARTITION, type Stairwell, type Storey, THICK } from "./housePlan.ts";
 

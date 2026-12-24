@@ -1,11 +1,9 @@
 import { Carver } from "../../carver.ts";
 import { blend, type Vec } from "../../sculptor.ts";
 import { BRASS, CREAM, OAK, SIDES, turned, UP, WALNUT } from "../../shopJoinery.ts";
-import { STAIR } from "../stairSize.ts";
+import { BANISTER, CLIMB, STAIR } from "../stairSize.ts";
 import { WORN } from "./hallCraft.ts";
 
-export const BANISTER = 0.82;
-export const CLIMB = 2.76 / STAIR.risers;
 const RUN = STAIR.risers / 2 - 1;
 
 export function newel(): Carver {

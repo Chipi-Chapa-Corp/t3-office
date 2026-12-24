@@ -4,11 +4,10 @@ import type { Finish, Opening } from "../../masonry.ts";
 import type { Building, Quad } from "../../plan.ts";
 import { Site } from "../../site.ts";
 import { type HousePlan, PARTITION, THICK } from "../housePlan.ts";
-import { STAIR } from "../stairSize.ts";
+import { BANISTER, CLIMB, STAIR } from "../stairSize.ts";
 import { layStairs, type StairLevel } from "../houseFloors.ts";
 import { REVEAL } from "../house.ts";
 import { WHITE } from "../ornaments.ts";
-import { BANISTER, CLIMB } from "./hallStairs.ts";
 import { thingsIn } from "./hallThings.ts";
 
 const PLASTER = 0xe6dcc6;

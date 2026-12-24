@@ -8,6 +8,8 @@ import { wrapTown } from "../../townMesh.ts";
 import { BELLS, doorLeaf, LEAF_HEIGHT } from "../entrances.ts";
 import { REVEAL, surveyLots } from "../house.ts";
 import { houseNumber } from "../ornaments.ts";
+import { isReachedFromYard } from "../yard.ts";
+import { furnishYardPerch } from "../yardPerch.ts";
 import type { HouseDoor } from "./houseDoor.ts";
 import type { OpenHouse, OpenHouses } from "./openHouses.ts";
 import { raiseStairwell } from "./stairwell.ts";
@@ -24,6 +26,10 @@ function hangLeaf(asset: string, { hung: { doorway, w, color }, turn }: HouseDoo
 function hangBells({ hung: { doorway, w } }: HouseDoor): Placement {
   const { x, z } = toWorldSpot(doorway, w / 2 + BELLS.aside, REVEAL);
   return { asset: "hall_bells", x, y: doorway.y + BELLS.y, z, rotY: doorway.rotY, scale: 1, isShadowless: true };
+}
+
+function dressEntrance({ building, entrance }: OpenHouse): readonly Placement[] {
+  return isReachedFromYard(building) ? furnishYardPerch(building) : [hangBells(entrance)];
 }
 
 function drawFarLeaf(door: HouseDoor, number: number): THREE.Group {
@@ -88,7 +94,7 @@ class RaisedHouse {
   #raise(kit: Kit): Inside {
     const stairwell = raiseStairwell(this.#house.building, this.#house.plan);
     const walls = wrapTown([stairwell]);
-    const [fittings, leaves] = [stairwell.outdoors, [...this.#leaves(), hangBells(this.#house.entrance)]].map((placements) => new KitBatch(kit, placements, "shop")) as [KitBatch, KitBatch];
+    const [fittings, leaves] = [stairwell.outdoors, [...this.#leaves(), ...dressEntrance(this.#house)]].map((placements) => new KitBatch(kit, placements, "shop")) as [KitBatch, KitBatch];
     markPassable(leaves.root, "door");
     this.root.add(walls, fittings.root, leaves.root);
     this.root.updateMatrixWorld(true);
