@@ -2039,8 +2039,8 @@ export function App() {
         return false;
       }
 
-      if (repliedZone && robotAsk) {
-        if (!robotAsk.answerInWords(text)) {
+      const settle = (isSent: boolean): boolean => {
+        if (!isSent) {
           showError("Connection lost — message kept in draft. Retry in a second.");
           return false;
         }
@@ -2048,41 +2048,29 @@ export function App() {
         lastSentDraftRef.current = { text, sentAt: Date.now() };
         localStorage.removeItem(draftStorageKey);
         return true;
+      };
+
+      if (repliedZone && robotAsk) {
+        return settle(robotAsk.answerInWords(text));
       }
 
       if (isInVakhterZone) {
-        const ok = client.send({
+        return settle(client.send({
           type: "send_vakhter_message",
           text,
           attachments,
-        });
-        if (!ok) {
-          showError("Connection lost — message kept in draft. Retry in a second.");
-          return false;
-        }
-        stopVoiceForSend(client);
-        lastSentDraftRef.current = { text, sentAt: Date.now() };
-        localStorage.removeItem(draftStorageKey);
-        return true;
+        }));
       }
 
       if (isInAgentZone && activeZone?.hostId && activeZone.targetThreadId) {
-        const ok = client.send({
+        return settle(client.send({
           type: "send_message",
           hostId: activeZone.hostId,
           threadId: activeZone.targetThreadId,
           text,
           mode,
           attachments,
-        });
-        if (!ok) {
-          showError("Connection lost — message kept in draft. Retry in a second.");
-          return false;
-        }
-        stopVoiceForSend(client);
-        lastSentDraftRef.current = { text, sentAt: Date.now() };
-        localStorage.removeItem(draftStorageKey);
-        return true;
+        }));
       }
 
       if (!selectedQuickHost) {
@@ -2090,7 +2078,7 @@ export function App() {
         return false;
       }
       const isScratch = !quickProject;
-      const ok = client.send({
+      return settle(client.send({
         type: "launch_thread",
         hostId: selectedQuickHost.id,
         projectId: quickProject?.id ?? null,
@@ -2102,15 +2090,7 @@ export function App() {
         modelSelection: quickModelSelection ?? undefined,
         runtimeMode: quickRuntimeMode,
         interactionMode: quickInteractionMode,
-      });
-      if (!ok) {
-        showError("Connection lost — message kept in draft. Retry in a second.");
-        return false;
-      }
-      stopVoiceForSend(client);
-      lastSentDraftRef.current = { text, sentAt: Date.now() };
-      localStorage.removeItem(draftStorageKey);
-      return true;
+      }));
     },
     [
       stopTypingState,
