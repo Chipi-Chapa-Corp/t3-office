@@ -20,6 +20,7 @@ function anyCollider(): Collider {
     sin,
     reachX: Math.abs(cos) * halfW + Math.abs(sin) * halfH + round,
     reachY: Math.abs(sin) * halfW + Math.abs(cos) * halfH + round,
+    bottom: -0.5,
     top: between(0, 1),
   };
 }

@@ -1,8 +1,7 @@
-import type { GameName } from "@t3-office/protocol";
-import { renderBar } from "./chiptune.ts";
+import { renderBar, type SongName } from "./chiptune.ts";
 
 export interface BarOrder {
-  readonly game: GameName;
+  readonly game: SongName;
   readonly bar: number;
 }
 

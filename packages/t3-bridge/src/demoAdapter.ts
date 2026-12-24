@@ -24,6 +24,16 @@ import type { PageWatch } from "./previewClient.ts";
 import type { T3HttpResponse } from "./transport.ts";
 import type { ActiveVoiceStream, LiveVoiceCallbacks } from "./voiceClient.ts";
 
+const DEMO_REMARKS = [
+  "The tests are green, but nobody has tried it on a slow laptop yet. I would do that before we ship.",
+  "I agree about the laptop. The new buffer needs 0.4 ms per frame here, so I expect no trouble there.",
+  "Then I check it on the laptop today, and we ship tomorrow morning if it stays under a millisecond.",
+];
+
+function findDemoRemark(text: string): string | undefined {
+  return text.startsWith("[T3 Office]") ? DEMO_REMARKS.find((remark) => !text.includes(remark)) : undefined;
+}
+
 const DEMO_ASKS: readonly { readonly wish: RegExp; readonly ask: Ask }[] = [
   {
     wish: /\bask me\b/i,
@@ -443,7 +453,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       id: `a-${Date.now()}-${this.#counter++}`,
       role: "assistant",
       author: "Demo Agent",
-      text: `Received (${mode}): "${text}"${
+      text: findDemoRemark(text) ?? `Received (${mode}): "${text}"${
         uploadedAttachments.length > 0 ? ` + ${uploadedAttachments.length} attachment(s)` : ""
       }. Connect your real T3 Code host in the top bar to execute against your codebase.`,
       createdAt: new Date().toISOString(),
