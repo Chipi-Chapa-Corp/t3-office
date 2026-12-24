@@ -72,6 +72,7 @@ const COIN: Ring = { hz: 5200, partials: [1, 1.07, 1.77], split: 0.002, brightne
 const SHOP_BELL: Ring = { hz: 1850, partials: [1, 2.42, 4.17, 6.22], split: 0.005, brightness: 0.6, ring: 0.26 };
 const BIKE_BELL: Ring = { hz: 2350, partials: [1, 2.42, 4.17], split: 0.006, brightness: 0.65, ring: 0.2 };
 const APPLE: Body = { low: 500, high: 11000, modes: 30, tilt: 1, ring: 0.004, damping: 0.5 };
+const PAPER: Body = { low: 900, high: 13000, modes: 34, tilt: 2, ring: 0.0016, damping: 0.25 };
 const BALL: Body = { low: 780, high: 7500, modes: 12, tilt: -4, ring: 0.007, damping: 0.8 };
 
 function addRing(out: Signal, random: Random, { hz, partials, split, brightness, ring }: Ring, at: number, gain: number, pitch = 1): void {
@@ -466,15 +467,19 @@ export const SOUNDS = {
     },
   },
   page: {
-    variants: 3,
+    variants: 4,
     seconds: 0.5,
-    level: -38.6,
+    level: -52,
     reach: 11,
+    echo: 0.2,
     render(out, random) {
-      const landing = between(random, 0.27, 0.32);
-      addFriction(out, random, { at: 0, seconds: landing + 0.03, peak: 0.65, low: 1100, high: 9000, gain: 0.1, grain: 160 });
-      addAir(out, random, { at: 0, seconds: landing, peak: 0.7, hz: 1100, sweep: 1, gain: 0.05 });
-      addNoise(out, random, { low: 300, high: 6000, gain: 0.16, decay: 0.01, at: landing, attack: 0.001 });
+      const lift = between(random, 0.06, 0.08);
+      const landing = lift + between(random, 0.11, 0.17);
+      addImpact(out, random, PAPER, { at: lift - between(random, 0.015, 0.05), gain: 0.12, contact: 0.00005, pitch: 1.3 });
+      addImpact(out, random, PAPER, { at: lift, gain: between(random, 0.6, 0.9), contact: 0.00005, pitch: 1.15 });
+      addFriction(out, random, { at: 0, seconds: landing + 0.02, peak: 0.6, low: 900, high: 6000, gain: 0.075, grain: 60 });
+      addImpact(out, random, PAPER, { at: landing, gain: 1, contact: 0.00008, pitch: 0.85 });
+      addFriction(out, random, { at: landing, seconds: between(random, 0.08, 0.12), peak: 0.2, low: 900, high: 5000, gain: 0.11, grain: 80 });
     },
   },
   leaves: {
