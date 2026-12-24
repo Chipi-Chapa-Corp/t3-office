@@ -1,7 +1,7 @@
 import { decodeLook, encodeLook, LOOK_OPTIONS, type Look } from "@t3-office/protocol";
 import type { Spot } from "./shops.ts";
 
-const CHAIR = "seat:barber_chair-";
+const CHAIR = /[:-]barber_chair-/;
 const CUTS = LOOK_OPTIONS.hair.filter((cut) => cut !== "hijab");
 const KEYS: Readonly<Record<string, readonly [slot: "hair" | "hairColor" | "facialHair", way: 1 | -1]>> = {
   ArrowRight: ["hair", 1],
@@ -11,7 +11,7 @@ const KEYS: Readonly<Record<string, readonly [slot: "hair" | "hairColor" | "faci
   KeyB: ["facialHair", 1],
 };
 
-const isInChair = (seat: string | null): boolean => seat?.startsWith(CHAIR) ?? false;
+const isInChair = (seat: string | null): boolean => seat !== null && CHAIR.test(seat);
 
 function turnOver<T>(options: readonly T[], current: T, way: number): T {
   return options[(options.indexOf(current) + way + options.length) % options.length]!;

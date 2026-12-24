@@ -1,4 +1,4 @@
-import { GLAZING } from "./facadeShader.ts";
+import { GLAZING } from "./windows.ts";
 import { BLANK, type Finish, type Masonry } from "./masonry.ts";
 import type { Building } from "./plan.ts";
 import { seeded } from "./random.ts";

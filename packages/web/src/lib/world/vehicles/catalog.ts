@@ -173,6 +173,7 @@ export const CARS = Object.keys(FLEET) as CarName[];
 export const kindOf = (name: CarName | TwoWheelerName): VehicleKind => (name in FLEET ? FLEET[name as CarName] : TWO_WHEELERS[name as TwoWheelerName]);
 export const TRAM = "tram";
 export const TRAM_SPEED = 6.6;
+export const TRAM_CRUISE = 13;
 export const TRAM_COUPLING = 0.16;
 export const TRAM_SECTION = {
   length: 6.1,

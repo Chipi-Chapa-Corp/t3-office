@@ -1,6 +1,7 @@
 import type { OfficeLayout } from "@t3-office/protocol";
 import type { RaisedBlock } from "./architecture.ts";
 import type { Footprint } from "./place.ts";
+import type { SheetName } from "./patterns/sheet.ts";
 import type { Building } from "./plan.ts";
 import type { TrafficLog } from "./streets/trafficPlan.ts";
 import type { Workshop } from "./workshop.ts";
@@ -23,6 +24,7 @@ export interface Rehearsal {
 export type CarveWork =
   | { readonly kind: "workshop"; readonly workshop: Workshop }
   | { readonly kind: "kit" }
+  | { readonly kind: "patterns"; readonly urls: Readonly<Record<SheetName, string>> }
   | { readonly kind: "models"; readonly names: readonly string[] }
   | { readonly kind: "blueprint"; readonly layout: OfficeLayout; readonly footprint: Footprint }
   | { readonly kind: "town" | "rehearsal"; readonly order: string };
