@@ -34,6 +34,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  Shirt,
 } from "lucide-react";
 import {
   colorForUser,
@@ -108,6 +109,7 @@ import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
 import { reuseUnchanged } from "./lib/reuseUnchanged.ts";
 import { preloadFurnitureThumbAtlas } from "./lib/furniture3d.ts";
 import { AuthRequiredError, BrowserIdentityProvider } from "./lib/identity.ts";
+import { rememberOwnLook } from "./lib/people/ownLook.ts";
 import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
 import {
   applyEditableSelectionShortcut,
@@ -143,6 +145,7 @@ const MiniGameQTE = lazy(() =>
 const MediaLightbox = lazy(() =>
   import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
 );
+const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
 const RideShop = lazy(() =>
   import("./components/FurnitureShop.tsx").then((m) => ({ default: m.RideShop })),
 );
@@ -289,6 +292,8 @@ export function App() {
   } | null>(null);
   const [identity, setIdentity] = useState<RoomIdentity | null>(null);
   const [nameInput, setNameInput] = useState("");
+  const [selfLook, setSelfLook] = useState<string | null>(null);
+  const [showWardrobe, setShowWardrobe] = useState(false);
   const [selfId, setSelfId] = useState<string | null>(null);
   const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
   const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
@@ -634,10 +639,15 @@ export function App() {
   }, [showAddThreadMenu]);
 
   useEffect(() => {
+    if (selfLook !== null) rememberOwnLook(selfLook);
+  }, [selfLook]);
+
+  useEffect(() => {
     if (!identityReady) return;
     const syncUiFromAvatarStore = () => {
       const sid = selfIdRef.current;
       const self = sid ? avatarStore.get(sid) : null;
+      if (self) setSelfLook(self.look);
       const nextZone = self?.activeZoneId ?? null;
       if (nextZone !== selfZoneRef.current) {
         selfZoneRef.current = nextZone;
@@ -2386,6 +2396,7 @@ export function App() {
               showAddThreadMenu ||
               showQuickLaunch ||
               showHostModal ||
+              showWardrobe ||
               expandedChatOpen ||
               Boolean(menuItem || activeMiniGame || activeStand || mediaLightbox)
             }
@@ -2574,6 +2585,18 @@ export function App() {
             >
               <Armchair size={18} />
               <span>Build</span>
+            </button>
+
+            <button
+              type="button"
+              className="hud-segment"
+              aria-label="Your look"
+              title="Change your look"
+              disabled={selfLook === null}
+              onClick={() => setShowWardrobe(true)}
+            >
+              <Shirt size={18} />
+              <span>Look</span>
             </button>
 
             <span className="hud-divider" />
@@ -3196,6 +3219,16 @@ export function App() {
             </button>
           </form>
         </div>
+      )}
+
+      {showWardrobe && selfLook !== null && (
+        <Suspense fallback={null}>
+          <Wardrobe
+            lookCode={selfLook}
+            onChange={(look) => clientRef.current?.send({ type: "change_look", look })}
+            onClose={() => setShowWardrobe(false)}
+          />
+        </Suspense>
       )}
 
       {showHostModal && (

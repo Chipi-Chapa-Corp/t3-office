@@ -98,7 +98,7 @@ describe("Activity URLs", () => {
     expect(isDiscordActivity()).toBe(false);
     location.searchParams.set("instance_id", "i");
     expect(isDiscordActivity()).toBe(true);
-    expect(withBasePath("/models/player.glb")).toBe("/models/player.glb");
+    expect(withBasePath("/models/desk.glb")).toBe("/models/player.glb");
     expect(buildWsUrl("/ws/room")).toBe("ws://localhost:5173/ws/room");
   });
 
@@ -107,7 +107,7 @@ describe("Activity URLs", () => {
     vi.stubGlobal("window", { location: new URL("https://123.discordsays.com/") });
     expect(isDiscordActivity()).toBe(false);
     for (const path of [
-      "/models/player.glb",
+      "/models/desk.glb",
       "/textures/oak_color.png",
       "/api/hosts/x/asset?path=a%2Fb",
     ]) {

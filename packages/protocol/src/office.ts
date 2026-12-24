@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LookCodeSchema } from "./look.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
@@ -645,6 +646,7 @@ export const AvatarStateSchema = z.object({
   id: z.string(),
   name: z.string(),
   color: z.string(),
+  look: LookCodeSchema.default(""),
   x: z.number(),
   y: z.number(),
   elev: z.number().default(0),
@@ -713,6 +715,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     voiceSource: VoiceSourceKindSchema.optional(),
     externalUserId: z.string().optional(),
     resumeMinigamesFrom: z.number().optional(),
+  }),
+  z.object({
+    type: z.literal("change_look"),
+    look: LookCodeSchema,
   }),
   z.object({
     type: z.literal("move"),

@@ -72,6 +72,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { LaunchLog } from "./launchLog.ts";
+import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
@@ -322,11 +323,12 @@ export async function startOfficeServer(
     options.stateFile ? new HostStore(options.stateFile) : null,
     { pinAllByDefault: options.pinAllByDefault ?? Boolean(options.demoMode) },
   );
+  const lookBook = new LookBook(options.stateFile ? path.join(path.dirname(options.stateFile), "looks.json") : null);
   const office = new OfficeState(hosts, (carrier, zoneId) => {
     if (zoneId === JANITOR_ID) {
       janitor.putDown(carrier, FACING_ANGLE[carrier.facing], JANITOR_DROP_MS);
     }
-  });
+  }, lookBook);
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
@@ -3161,6 +3163,12 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "change_look") {
+      const avatar = office.changeLook(avatarId, msg.look);
+      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
     if (msg.type === "smoke_state") {
       const avatar = office.setSmoking(avatarId, msg.inhaling);
       if (avatar) {
@@ -4588,6 +4596,7 @@ export async function startOfficeServer(
             })),
           });
         }
+        lookBook.flush();
         janitor.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);

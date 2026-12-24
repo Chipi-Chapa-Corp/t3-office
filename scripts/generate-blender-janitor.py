@@ -601,19 +601,6 @@ def bucket(f):
 
 
 
-def mannequin():
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / "player.glb"))
-    head = bpy.data.objects["Head"]
-    pivot = bpy.data.objects["HeadPivot"]
-    assert head.parent == pivot
-    for obj in list(bpy.data.objects):
-        if obj not in (pivot, head):
-            bpy.data.objects.remove(obj, do_unlink=True)
-    pivot.location = (0, 0, 0)
-    bpy.context.view_layer.update()
-    return head
-
-
 def cap(f):
     apex = .306
     profile = [(.177, .116, .125), (.185, .117, .126), (.203, .117, .127),
@@ -742,7 +729,7 @@ VIEWS = {
                    ("_empty", (0, 0, .39), (2, -3, 2.45), 1.15),
                    ("_wringer", (-.127, 0, .568), (-2, -3, 3.6), .78),
                    ("_casters", (.07, 0, .13), (2, -3, .68), .736)],
-    "janitor_cap": [("_on_head"+suffix, (0, 0, .148), view, .436)
+    "janitor_cap": [(suffix, (0, 0, .24), view, .436)
                     for suffix, view in (("", (0, -4, .2)), ("_angle", (3, -4, .57)),
                                          ("_profile", (4, 0, .23)), ("_back", (1, 4, .95)))],
 }
@@ -756,30 +743,18 @@ def preview(path):
     bpy.ops.import_scene.gltf(filepath=str(path))
     name = path.stem
     scene = bpy.context.scene
-    if name == "janitor_cap":
-        hat = bpy.data.objects[name]
-        hat_mesh = hat.data.copy()
-        head = mannequin()
-        hat = bpy.data.objects.new(name, hat_mesh)
-        scene.collection.objects.link(hat)
+    if name == "mop_bucket":
+        tub = bpy.data.objects[name]
+        handle = bpy.data.objects["BucketMop"]
         graph = bpy.context.evaluated_depsgraph_get()
-        crown = BVHTree.FromObject(hat, graph)
-        overlaps = crown.overlap(BVHTree.FromObject(head, graph))
-        assert not overlaps, "Cap intersects player head"
-        print("Head intersections", len(overlaps), flush=True)
-    else:
-        if name == "mop_bucket":
-            tub = bpy.data.objects[name]
-            handle = bpy.data.objects["BucketMop"]
-            graph = bpy.context.evaluated_depsgraph_get()
-            hits = BVHTree.FromObject(tub, graph).overlap(BVHTree.FromObject(handle, graph))
-            contacts = {tub.data.materials[tub.data.polygons[i].material_index].name for i, j in hits}
-            print("Parked mop contacts", contacts, flush=True)
-            assert "WaterMat" in contacts and contacts <= {"WaterMat", "Foam"}
-        bpy.ops.mesh.primitive_plane_add(size=200)
-        ground = bpy.data.materials.new("Stone")
-        ground.diffuse_color = (.28, .32, .36, 1)
-        bpy.context.object.data.materials.append(ground)
+        hits = BVHTree.FromObject(tub, graph).overlap(BVHTree.FromObject(handle, graph))
+        contacts = {tub.data.materials[tub.data.polygons[i].material_index].name for i, j in hits}
+        print("Parked mop contacts", contacts, flush=True)
+        assert "WaterMat" in contacts and contacts <= {"WaterMat", "Foam"}
+    bpy.ops.mesh.primitive_plane_add(size=200)
+    ground = bpy.data.materials.new("Stone")
+    ground.diffuse_color = (.28, .32, .36, 1)
+    bpy.context.object.data.materials.append(ground)
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 6
     scene.cycles.max_bounces = 4

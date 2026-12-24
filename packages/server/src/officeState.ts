@@ -20,6 +20,7 @@ import {
   isPointInOffice,
 } from "./layout.ts";
 import type { HostRegistry } from "./hostRegistry.ts";
+import { LookBook } from "./lookBook.ts";
 
 interface RememberedUserState {
   x: number;
@@ -31,6 +32,7 @@ interface RememberedUserState {
 export class OfficeState {
   readonly #hosts: HostRegistry;
   readonly #onAgentDropped: (carrier: AvatarState, zoneId: string) => void;
+  readonly #looks: LookBook;
   readonly #avatars = new Map<string, AvatarState>();
   readonly #flungUntil = new Map<string, number>();
   readonly #externalIdByAvatar = new Map<string, string>();
@@ -42,9 +44,11 @@ export class OfficeState {
   constructor(
     hosts: HostRegistry,
     onAgentDropped: (carrier: AvatarState, zoneId: string) => void = () => {},
+    looks = new LookBook(null),
   ) {
     this.#hosts = hosts;
     this.#onAgentDropped = onAgentDropped;
+    this.#looks = looks;
     let maxSlot = -1;
     for (const [key, slot] of hosts.getRoomSlots()) {
       this.#slotByThreadKey.set(key, slot);
@@ -236,6 +240,7 @@ export class OfficeState {
       id: options.id,
       name: options.name,
       color,
+      look: this.#looks.lookOf(options.externalUserId ?? options.id),
       x,
       y,
       elev: 0,
@@ -275,6 +280,7 @@ export class OfficeState {
   restoreAvatar(externalUserId: string, saved: AvatarState): void {
     const avatar: AvatarState = {
       ...saved,
+      look: this.#looks.lookOf(externalUserId),
       holdingPtt: false,
       typing: false,
       drinking: false,
@@ -348,6 +354,15 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     avatar.holdingPtt = active;
+    return avatar;
+  }
+
+  changeLook(id: string, look: string): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.look = look;
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    if (externalUserId) this.#looks.remember(externalUserId, look);
     return avatar;
   }
 

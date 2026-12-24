@@ -1,35 +1,22 @@
-import * as THREE from "three";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { WORLD_SCALE, buildOfficeColliders, distanceToCollider } from "@t3-office/protocol";
+import { describe, expect, it } from "vitest";
+import { WORLD_SCALE, buildOfficeColliders, distanceToCollider, lookOfIdentity } from "@t3-office/protocol";
 import { BODY_END_RADIUS, BODY_REACH, type LyingBody, layDown, makeRoomForBody, stepFallen } from "../knockdown3d.ts";
-import { cloneModel, loadModel } from "../modelLoader.ts";
+import { fit } from "../people/testing/pokes.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { createMap } from "./testing/officeMap.ts";
-import { stubBrowser } from "./testing/realModels.ts";
 
 const DT = 1 / 60;
 
-beforeAll(async () => {
-  stubBrowser();
-  await loadModel("player");
-});
-afterAll(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("a stunned person", () => {
-  it("falls on their back onto the floor, lies there and is standing again when the stun ends", () => {
-    const person = cloneModel("player")!;
-    person.scale.setScalar(1.12);
-    const bodyPivot = person.getObjectByName("BodyPivot")!;
-    bodyPivot.rotation.order = "YXZ";
+  it.each(["petite", "average", "towering"] as const)("falls on their back, lies there and stands again when the stun ends: %s", (height) => {
+    const { skeleton, extent } = fit({ ...lookOfIdentity("someone"), height });
+    const bodyPivot = skeleton.body;
     bodyPivot.rotation.y = 0.7;
     const measure = (fallen: number) => {
       bodyPivot.rotation.x = 0;
       bodyPivot.position.y = 0;
       layDown(bodyPivot, fallen);
-      person.updateMatrixWorld(true);
-      return new THREE.Box3().setFromObject(person, true);
+      return extent();
     };
     const standing = measure(0);
     expect(bodyPivot.position.toArray()).toEqual([0, 0, 0]);
