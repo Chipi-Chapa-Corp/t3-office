@@ -155,6 +155,7 @@ import {
   getModelLoadProgress,
   onModelsReady,
   preloadOfficeModels,
+  startBackgroundFurniturePreload,
   prioritizeFurnitureModels,
   tintNamedMaterial,
 } from "../lib/modelLoader.ts";
@@ -3422,6 +3423,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
     let unmounted = false;
     const finishBehindTheScenes = async () => {
+      startBackgroundFurniturePreload();
       if (atmosphere.isSoftwareGpu) return;
       await worldStage.openSky();
       for (const drawable of renderGraph.allToCompile()) {

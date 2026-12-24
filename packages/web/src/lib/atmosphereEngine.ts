@@ -497,10 +497,11 @@ export function createProductionAtmospherePipeline(
     },
     compile(drawables) {
       const group = new THREE.Object3D();
-      group.children = [...drawables];
+      const isDepthOnly = (drawable: THREE.Object3D) => drawable instanceof THREE.Mesh && drawable.material instanceof THREE.MeshDepthMaterial;
+      group.children = drawables.filter((drawable) => !isDepthOnly(drawable));
       renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
       renderer.compile(group, camera, renderScene);
-      group.children = [...shadowForms(drawables)];
+      group.children = [...drawables.filter(isDepthOnly), ...shadowForms(drawables)];
       renderer.setRenderTarget(composer.readBuffer);
       const { fog } = renderScene;
       renderScene.fog = null;
