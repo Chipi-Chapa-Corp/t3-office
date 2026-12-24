@@ -5,6 +5,7 @@ import { SHOP, type Shop } from "./shopPlan.ts";
 const PEEK_RADIUS = { outside: 2.1, inside: 0.75 } as const;
 const PEEK_OFF = 0.01;
 const PEEK_STOPS = { onFoot: 1.1, inBasket: 2.2 } as const;
+const WALL_STOP = 0.2;
 const FADE_PER_SECOND = 5;
 export const CLOSE_UP = 3.5;
 const CUT_HEIGHT = SHOP.cut - SHOP.floor;
@@ -31,6 +32,7 @@ uniform vec4 uRoomAt;
 uniform vec2 uRoomTurn;
 uniform vec4 uRoomSize;
 const float OPEN_SKY = 40.0;
+const float WALL_STOP = ${WALL_STOP.toFixed(1)};
 vec3 inRoom(vec3 spot) {
   vec3 d = spot - uRoomAt.xyz;
   return vec3(d.x * uRoomTurn.x - d.z * uRoomTurn.y, d.y, d.x * uRoomTurn.y + d.z * uRoomTurn.x);
@@ -55,14 +57,14 @@ float hidesRoom(vec3 spot) {
 }
 float peekGrain() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
 float isWallBetween(vec3 spot, vec3 face) { return uIsHidden * step(dot(face, cameraPosition - spot) * dot(face, uPeek.xyz - spot), 0.0); }
-bool isCutAway(vec3 spot, float peekFrom, float isBetween) {
+bool isCutAway(vec3 spot, float peekFrom, float stop, float isBetween) {
   vec3 toFocus = uPeek.xyz - cameraPosition;
   float reach = length(toFocus);
   vec3 sight = toFocus / reach;
   vec3 offset = spot - cameraPosition;
   float along = dot(offset, sight);
   float gap = length(offset - sight * along);
-  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * smoothstep(uPeekStop - 0.5, uPeekStop + 0.2, reach - along) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y) * isBetween;
+  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * smoothstep(stop - 0.5, stop + 0.2, reach - along) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y) * isBetween;
   if (uRoomAt.w > 0.0) open = max(open, hidesRoom(spot) * uRoomAt.w);
   return open > 0.02 + peekGrain() * 0.97;
 }

@@ -114,7 +114,7 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 
 const FRAGMENT_COLOR = `
 if (uIsPeekable) {
-  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15, 1.0)) discard;
+  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15, uPeekStop, 1.0)) discard;
   if (fadeOf(vSkin) > 0.02 + peekGrain() * 0.97) discard;
 }
 vec3 kitTone = vTone;

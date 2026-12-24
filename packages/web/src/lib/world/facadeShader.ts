@@ -286,7 +286,7 @@ vec3 glassOver(vec3 inside, vec2 uv, vec3 ray, float seed) {
 `;
 
 export const FACADE_COLOR = `
-if (isCutAway(vSpot, -100.0, isWallBetween(vSpot, vFace))) discard;
+if (isCutAway(vSpot, -100.0, WALL_STOP, isWallBetween(vSpot, vFace))) discard;
 int style = int(vStyle.w + 0.5);
 int kind = style % ${NIGHT.drowsy};
 int night = style - kind;
