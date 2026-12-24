@@ -1,7 +1,7 @@
 import type { Quad } from "../world/plan.ts";
 import type { Piece } from "../venues/venue.ts";
 import type { Doorway, Window } from "./flat.ts";
-import { SHELF } from "./props/tramDriver.ts";
+import { SHELF } from "./props/sizes.ts";
 
 type Corner = readonly [x: number, z: number];
 

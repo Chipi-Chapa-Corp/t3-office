@@ -1,21 +1,31 @@
-import type { Bench, SolidShape } from "@t3-office/protocol";
+import type { Bench, Look, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
-import type { Carver } from "../world/carver.ts";
+import type { RaisedBlock } from "../world/architecture.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
-import type { PackedKit } from "../world/kitFormat.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement, Quad } from "../world/plan.ts";
+import type { PropPack } from "../world/propPack.ts";
 import type { Vec } from "../world/sculptor.ts";
-import type { SeatPose } from "../world/seatPoses.ts";
+import type { Posture, SeatPose } from "../world/seatPoses.ts";
+import type { Site } from "../world/site.ts";
 
-export type Recipes = Readonly<Record<string, () => Carver>>;
+export type { Recipes } from "../world/propPack.ts";
 
-export interface VenuePack {
-  readonly kit: PackedKit;
-  readonly solids: Readonly<Record<string, readonly SolidShape[]>>;
+export interface VenuePack extends PropPack {
+  readonly walls: RaisedWalls | null;
+}
+
+export interface Walls {
+  readonly solids: readonly SolidShape[];
+  raise(site: Site): void;
+}
+
+export interface RaisedWalls {
+  readonly block: RaisedBlock;
+  readonly solids: readonly SolidShape[];
 }
 
 export interface Room {
@@ -56,6 +66,7 @@ export interface RoomLight {
   readonly reach: number;
   readonly color: number;
   readonly strength: number;
+  readonly within?: Quad;
 }
 
 export interface Furnishing<Moving extends string = string> {
@@ -85,6 +96,7 @@ export interface LiveRoom<Moving extends string = string> {
   readonly room: Room;
   readonly notes: SharedNotes;
   readonly inWorld: THREE.Matrix4;
+  isTaken(asset: string): boolean;
   move(name: Moving, piece: Piece): void;
   pose(name: Moving, place: THREE.Matrix4): void;
   sculpt(kit: Kit, asset: string): (place: THREE.Matrix4) => void;
@@ -122,7 +134,22 @@ export interface Running {
   step(moment: Moment): void;
 }
 
+export interface Errand {
+  readonly at: Vec;
+  readonly turn: number;
+  readonly posture: Posture | null;
+  readonly hands: Pick<KeeperPose, "right" | "left" | "headPitch" | "isWaving"> | null;
+  readonly isGoingOut: boolean;
+}
+
+export interface Resident {
+  readonly look: Look;
+  errandAt(moment: Pick<Moment, "clock" | "hour" | "guests"> & { readonly knockedAt: number }): Errand;
+}
+
 export interface Venue<Moving extends string = string> {
   furnish(room: Room): Furnishing<Moving>;
+  letSunIn?(site: Site, sun: { readonly x: number; readonly y: number; readonly z: number }): void;
   run(room: LiveRoom<Moving>): Running;
+  readonly resident?: Resident;
 }

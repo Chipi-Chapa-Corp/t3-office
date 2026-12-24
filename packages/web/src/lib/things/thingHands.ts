@@ -10,6 +10,7 @@ import { GROWING, kindOf, specOf } from "./catalog.ts";
 import { Catching } from "./catching.ts";
 import { Counting } from "./counting.ts";
 import type { Toss } from "./crash.ts";
+import { type PushedAlong, pushedAlong } from "./cycling.ts";
 import { letFly } from "./falling.ts";
 import type { FlightWorld } from "./flight.ts";
 import { Footwork, runningOf } from "./footwork.ts";
@@ -235,6 +236,11 @@ export class ThingHands {
     return true;
   }
 
+  pushedBy(avatarId: string): PushedAlong | null {
+    const held = this.#held(avatarId);
+    return held && !held.isUsed ? pushedAlong(specOf(held.id)!) : null;
+  }
+
   skatingOf(avatarId: string): Skating | null {
     const held = this.#held(avatarId);
     const use = held?.isUsed ? specOf(held.id)!.use : null;
@@ -268,6 +274,15 @@ export class ThingHands {
     const held = this.#held(world.selfId);
     const carriage = held && this.#carriageOf(world.selfId, held.id);
     if (carriage) this.#letGo(held.id, letFly(specOf(held.id)!, { ...releasedFrom(carriage), velocity, spin }, world), world);
+  }
+
+  carries(name: string, { selfId }: HandsWorld): boolean {
+    const held = this.#held(selfId);
+    return held !== null && specOf(held.id)!.name === name;
+  }
+
+  useUp(world: HandsWorld): void {
+    this.#finish(this.#held(world.selfId)!.id, world);
   }
 
   isWritable({ selfId }: HandsWorld): boolean {
