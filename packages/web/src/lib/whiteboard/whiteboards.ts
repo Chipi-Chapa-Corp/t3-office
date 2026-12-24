@@ -172,7 +172,7 @@ export class Whiteboards {
     const eased = 1 - Math.exp(-EASE * dt);
     drawer.drop += (wanted - drawer.drop) * eased;
     drawer.stretch += (stretched - drawer.stretch) * eased;
-    if (drawer.drop > 0.004 || drawer.stretch > 0.01) settleHips(body, { drop: drawer.drop / body.scale, twist: STRETCH.twist * drawer.stretch, lean: (LEANS_IN * drawer.drop) / DEEPEST_SQUAT + STRETCH.lean * drawer.stretch, tucked: 0 });
+    if (drawer.drop > 0.004 || drawer.stretch > 0.01) settleHips(body, { drop: drawer.drop / body.scale, twist: STRETCH.twist * drawer.stretch, lean: (LEANS_IN * drawer.drop) / DEEPEST_SQUAT + STRETCH.lean * drawer.stretch, tucked: 0, lifts: [0, 0] });
     const aboveTheNib = FIST_ABOVE_THE_NIB + STRETCH.alongThePen * drawer.stretch;
     const share = smooth(0, 1, drawer.reach);
     if (share > 0) {

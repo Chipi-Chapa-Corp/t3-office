@@ -48,6 +48,7 @@ import { windUniforms } from "./wind.ts";
 const HAZE_CLEARANCE = 24;
 const CLEARER_ALOFT = 2.4;
 const MIRROR_REACH = 1.6;
+const GLOOM = 0.86;
 const MIRROR_HINT_HEIGHT = 2.15;
 
 export interface StageFrame {
@@ -246,6 +247,10 @@ export class WorldStage {
     hemi.groundColor.lerp(this.#tint.set(THEME.hemiGround), day * 0.75);
     hemi.intensity = Math.max(0.34, hemi.intensity) * 1.55;
     this.#scene.environmentIntensity *= 0.95;
+    const daylight = 1 - frame.place.cellarParty.gloom * GLOOM;
+    sun.intensity *= daylight;
+    hemi.intensity *= daylight;
+    this.#scene.environmentIntensity *= daylight;
     const background = this.#scene.background as THREE.Color;
     background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.9));
     this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.85));
@@ -364,7 +369,7 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, easterEggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar, place.cellarParty), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;

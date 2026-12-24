@@ -20,6 +20,7 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
+import { CellarChangedSchema, CellarStateSchema, PullLeverSchema, StayInCellarSchema } from "./cellar.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { StreetReportSchema } from "./streets.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
@@ -753,6 +754,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
+  PullLeverSchema,
+  StayInCellarSchema,
   ConveneMeetingSchema,
   SayAtMeetingSchema,
   DismissMeetingSchema,
@@ -1054,6 +1057,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   SketchWantedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
+  CellarChangedSchema,
   MeetingsSchema,
   BenchUpdatedSchema,
   z.object({ type: z.literal("street_asked") }),
@@ -1093,6 +1097,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     things: z.array(ThingStateSchema),
     runs: z.array(RunSchema),
     champions: ChampionsSchema,
+    cellar: CellarStateSchema,
     benches: z.array(BenchSchema),
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,
