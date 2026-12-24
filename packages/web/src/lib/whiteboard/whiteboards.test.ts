@@ -1,0 +1,59 @@
+import { BOARD, type PlacedFurniture, WORLD_SCALE, defaultLook, encodeLook } from "@t3-office/protocol";
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import { relaxFingers } from "../people/armPose.ts";
+import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../people/skeleton.ts";
+import { BoardStore } from "./boardStore.ts";
+import { Whiteboards } from "./whiteboards.ts";
+
+const ITEM: PlacedFurniture = { id: "b", kind: "whiteboard", x: 400, y: 700, rotation: 0.7, lit: true };
+const HAND = 0.17;
+
+function stepUp(height: "petite" | "average" | "towering") {
+  const store = new BoardStore(() => undefined);
+  const boards = new Whiteboards(store, new THREE.PerspectiveCamera(), {} as HTMLCanvasElement);
+  boards.hang([ITEM], () => 0);
+  const skeleton = createSkeleton(encodeLook({ ...defaultLook("ann"), height }));
+  const root = new THREE.Group().add(skeleton.root);
+  const body = bearerBodyOf(gaitBodyOf(root, skeleton), skeleton);
+  store.hear({ type: "board_shown", board: "b", marks: [] });
+  const draw = (x: number, y: number) => {
+    store.hear({ type: "line_drawn", board: "b", id: `${x}:${y}`, by: "ann", ink: "red", width: 11, points: [x, y, x, y + 1], isDone: true });
+    store.board("b")!.advance(1 / 60);
+    const place = boards.placeFor("b", "ann");
+    root.position.set(place.x * WORLD_SCALE, 0, place.y * WORLD_SCALE);
+    for (let frame = 0; frame < 60; frame += 1) {
+      for (const joint of [skeleton.body, skeleton.leftArm, skeleton.leftElbow, skeleton.leftLeg, skeleton.rightLeg, skeleton.leftKnee, skeleton.rightKnee]) joint.rotation.set(0, 0, 0);
+      skeleton.body.position.set(0, 0, 0);
+      skeleton.body.rotation.y = boards.facing("b")!;
+      relaxFingers(body);
+      root.updateMatrixWorld(true);
+      boards.pose("ann", "b", body, false, 1 / 60);
+    }
+    root.updateMatrixWorld(true);
+    const nib = boards.root.children[0]!.position;
+    const wanted = new THREE.Vector3((x - BOARD.width / 2) / 1000, 1.274 + (BOARD.height / 2 - y) / 1000, 0.0495).applyMatrix4(new THREE.Matrix4().makeRotationY(ITEM.rotation).setPosition(ITEM.x * WORLD_SCALE, 0, ITEM.y * WORLD_SCALE));
+    return { off: nib.distanceTo(wanted), fromHand: nib.distanceTo(body.arms[0].hand.getWorldPosition(new THREE.Vector3())) };
+  };
+  return { draw, boards };
+}
+
+describe.each(["petite", "average", "towering"] as const)("a %s person at the board", (height) => {
+  it("reaches every corner of it with the pen in the hand", () => {
+    const { draw } = stepUp(height);
+    const misses: string[] = [];
+    for (const x of [30, 400, 740, 1100, 1450]) {
+      for (const y of [30, 300, 520, 800, 1010]) {
+        const { off, fromHand } = draw(x, y);
+        if (off > 0.03 || fromHand > HAND) misses.push(`${x},${y}: ${Math.round(off * 1000)} mm from the line, ${Math.round(fromHand * 1000)} mm from the hand`);
+      }
+    }
+    expect(misses).toEqual([]);
+  });
+});
+
+it("knows who stands before a board and not behind it", () => {
+  const { boards } = stepUp("average");
+  const at = (before: number) => boards.near(ITEM.x * WORLD_SCALE + Math.sin(ITEM.rotation) * before, ITEM.y * WORLD_SCALE + Math.cos(ITEM.rotation) * before);
+  expect([at(1), at(-1), at(3)]).toEqual([ITEM, null, null]);
+});

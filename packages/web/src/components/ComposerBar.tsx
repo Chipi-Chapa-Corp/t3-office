@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUp, Film, FileText, Lock, Mic, MicOff, Music, Paperclip, X } from "lucide-react";
+import { ArrowUp, Film, FileText, Lock, Mic, MicOff, Music, Paperclip, Presentation, X } from "lucide-react";
 import type { T3SendMode, UploadAttachmentInput } from "@t3-office/protocol";
 import type { ComposerDraft } from "../lib/composerDraft.ts";
 import { shouldIgnoreGlobalVoiceShortcut } from "../lib/keyboardShortcuts.ts";
@@ -25,6 +25,7 @@ export interface ComposerBarProps {
       | UploadAttachmentInput[]
       | ((prev: readonly UploadAttachmentInput[]) => UploadAttachmentInput[]),
   ) => void;
+  readonly onAttachBoard: (() => void) | null;
   readonly onTypingPulse: () => void;
   readonly onToggleVoice: (autoSendOnStop?: boolean) => void;
   readonly onSend: (
@@ -64,6 +65,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
     headerSlot,
     onChangeDraft,
     onChangeAttachments,
+    onAttachBoard,
     onTypingPulse,
     onToggleVoice,
     onSend,
@@ -300,6 +302,11 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
             >
               <Paperclip size={19} />
             </button>
+            {onAttachBoard && !disabled && (
+              <button type="button" className="btn-circle" onClick={onAttachBoard} title="Attach the whiteboard" aria-label="Attach the whiteboard">
+                <Presentation size={19} />
+              </button>
+            )}
             <input
               ref={fileInputRef}
               type="file"
