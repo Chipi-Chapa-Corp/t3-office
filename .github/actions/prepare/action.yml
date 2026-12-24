@@ -16,6 +16,8 @@ runs:
         echo "tree=$tree" >>"$GITHUB_OUTPUT"
         if git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/builds/$tree"; then
           echo "published=true" >>"$GITHUB_OUTPUT"
+        else
+          git fetch -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '+refs/checked/*:refs/checked/*'
         fi
 
     - uses: pnpm/setup@v3
