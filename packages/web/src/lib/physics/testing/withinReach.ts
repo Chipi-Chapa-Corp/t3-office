@@ -41,5 +41,6 @@ export function findOutOfReach(spots: readonly Spot[], layout: OfficeLayout, tow
   for (const { x, y, floorY } of spots) {
     for (const { id, spot } of around(toWorldX(x), toWorldZ(y))) if (Math.abs(spot.at[1] - floorY) < SAME_STOREY) missing.delete(id);
   }
-  return [...missing].map(([id, at]) => `${id} at ${at.map((part) => part.toFixed(1)).join(", ")}`);
+  const awayFrom = ([x, , z]: readonly [number, number, number]) => Math.min(...spots.map((spot) => Math.hypot(toWorldX(spot.x) - x, toWorldZ(spot.y) - z)));
+  return [...missing].map(([id, at]) => `${id} at ${at.map((part) => part.toFixed(1)).join(", ")}, ${awayFrom(at).toFixed(2)} m from where one can stand`);
 }
