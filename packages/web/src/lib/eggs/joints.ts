@@ -11,3 +11,5 @@ export const GOOSE = {
 export const SNITCH = { root: [0.066, 0.03, -0.01] as Vec } as const;
 
 export const RUNE_GATE = { middle: [0, 1.05, 0] as Vec, radius: 0.7 } as const;
+
+export const RAVEN = { perch: [0, 1.95, 0] as Vec } as const;
