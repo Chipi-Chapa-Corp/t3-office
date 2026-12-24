@@ -222,7 +222,6 @@ function paintStandCanvas(
 
   const w = canvas.width;
   const h = canvas.height;
-  const accentCss = hexToCss(accentHex);
   const kindTint = STAND_KIND_TINT[kind];
 
   ctx.clearRect(0, 0, w, h);
@@ -235,6 +234,7 @@ function paintStandCanvas(
 
   ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
   ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, w - 2, h - 2);
 
   ctx.fillStyle = "rgba(255, 255, 255, 0.035)";
   ctx.fillRect(0, 0, w, 72);

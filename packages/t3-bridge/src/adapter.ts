@@ -99,6 +99,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   readonly #voice: T3VoiceClient;
   readonly #assets: T3AssetClient;
   readonly #preview: T3PreviewClient;
+  readonly #pageCounts = new Map<string, number>();
   readonly #deviceHub: T3DeviceHubClient;
   #projects: T3Project[] = [];
   #projectsReadAt = 0;
@@ -189,12 +190,15 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   }
 
   async readThread(threadId: string): Promise<T3ReadThreadResult> {
-    const [thread, pages] = await Promise.all([this.#mcp.readThread(threadId), this.listPages(threadId).catch(() => [])]);
-    return { ...thread, standSummary: createStandSummary({ ...thread.standSummary, browserTabCount: pages.length }) };
+    this.listPages(threadId).catch(() => this.#pageCounts.delete(threadId));
+    const thread = await this.#mcp.readThread(threadId);
+    return { ...thread, standSummary: createStandSummary({ ...thread.standSummary, browserTabCount: this.#pageCounts.get(threadId) ?? 0 }) };
   }
 
-  listPages(threadId: string): Promise<OpenPage[]> {
-    return this.#preview.list(threadId);
+  async listPages(threadId: string): Promise<OpenPage[]> {
+    const pages = await this.#preview.list(threadId);
+    this.#pageCounts.set(threadId, pages.length);
+    return pages;
   }
 
   watchPage(threadId: string, pageId: string, width: number, onPicture: (jpeg: Uint8Array) => void, onGone: () => void): Promise<PageWatch> {
