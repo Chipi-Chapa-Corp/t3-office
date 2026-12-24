@@ -28,6 +28,7 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - Heights make the outline of the town: street houses end at about 18 m, the landmarks at the street ends (`landmarks.ts`) own 18 to 28 m, and only the accents (`accents.ts`) rise higher. An accent stands in the first row behind the streets, at least 15 m to the side of every long view. Rows of plain town houses (`backdrop.ts`) close the horizon. At night a building is `homely`, `drowsy` (few lit windows) or `floodlit` from below (`lightAtNight`), and the light of the last two shines through the haze.
 - A stair or terrace in town is ground, not a pile of colliders: `levelAt` answers its height (`climbAt` in `lookout.ts` for the church), only the parapets collide. The walk test climbs it and reports any place where a walker would drop more than a step.
 - Every quad of a building ends at one of three distances, chosen from its narrow side in `quadStore.ts`: under 5 cm at 31 m, under 10 cm at 62 m. The sides of flat relief and of window reveals end before their fronts, at 62 m up to 30 cm deep. Draw flat things on a wall with `relief`, not `box`, so that this works.
+- Houses live by the shared server clock: `uSkyHour` runs 0..1 from noon to noon, and each window takes its own hours from its seed in `eveningLight` and `dressing`. `Site.glaze` counts the rooms of a house in golden steps, so one room in every three to five keeps its light all night. Quads of the kinds `cloth` and `smoke` and the awnings move in the vertex shader of `townMesh.ts` with the same `gustAt` as the grass, so anything new that hangs or drifts needs only the kind.
 - Shops are real rooms. `shopPlan.ts` decides walls, door and floor, `shopFittings.ts` what stands inside, `shops.ts` runs them: doors, details near a visitor, `roomAt`. Drawing, colliders and the open view of a room (`cutaway.ts`) all read the same plan.
 - Everybody sees the same traffic. `streets/` rehearses four minutes of town by the rules of the road (`rules.ts`) until they repeat, and `liveStreets.ts` plays them by the server clock. Who is held up by a person or a thing in the road drives by the same rules and catches up. After changing lanes, junctions, bays or vehicle sizes run `streets/timetable.test.ts`: nobody may touch, run a red light or be late, in any size of town.
 - Models made in Blender are only what people touch or meet: furniture and robots.
@@ -71,6 +72,10 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - Between rest and hands things glide (`ThingStage`), and people get on and off in one movement (`Handover`). Lamps of ridden things shine through `world/beam.ts` in the paint pass, so they light everything on the screen for one calculation per pixel.
 - `isSolid` things stop people and stand on the ground; the others lie on tables, stalls and floors.
 - `things.test.ts` runs for every kind in the catalogue, `hands.test.ts` plays every use. A new use gets its own test.
+
+# Records
+
+The jukebox plays scores, never audio files. One file per record in `packages/web/src/lib/audio/records/` holds its instruments and notes, `record.ts` plays it in a worker, and `perform.ts` gives every part the small timing and loudness drift of a human hand. The samples themselves are computed in Rust: after changing `audio/orchestra/`, run `pnpm --filter @t3-office/web orchestra` and commit the new `orchestra.wasm`. A record must loop without a seam and be as loud as the others (about -15 LUFS).
 
 # UI & Visual Craft
 

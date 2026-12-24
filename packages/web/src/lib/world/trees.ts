@@ -1,8 +1,8 @@
-import { clothe, drape, type Foliage, type Fringe, GREENS, type Mass, type Random } from "./foliage.ts";
+import { clothe, drape, shed, type Foliage, type Fringe, GREENS, type Mass, type Random } from "./foliage.ts";
 import type { Bark } from "./kitFormat.ts";
 import { Plant } from "./plant.ts";
 import { seeded } from "./random.ts";
-import { along, blend, mix, type Vec } from "./sculptor.ts";
+import { along, blend, mix, Sculptor, type Vec } from "./sculptor.ts";
 
 interface Tier {
   readonly y: number;
@@ -25,6 +25,7 @@ interface TreeForm {
   readonly slope: number;
   readonly tiers: readonly Tier[];
   readonly fringe?: Fringe;
+  readonly petals?: number;
   readonly roots?: number;
 }
 
@@ -118,6 +119,7 @@ export function growTree(form: TreeForm): Plant {
   }
   clothe(plant, masses, foliage, rnd);
   if (form.fringe) drape(plant, masses, foliage.shades, form.fringe, rnd);
+  if (form.petals) shed(plant, masses, foliage.shades, form.petals, rnd);
   return plant;
 }
 
@@ -192,13 +194,13 @@ export const TREE_FORMS = {
     ],
   },
   plane: {
-    seed: 305, bark: PLANE_BARK, girth: 0.27, fork: 2.3, top: 5.4, lean: 0.25, crook: 0.2, limbs: 6, slope: 0.95, roots: 6,
+    seed: 305, bark: PLANE_BARK, girth: 0.27, fork: 3.3, top: 6.3, lean: 0.25, crook: 0.2, limbs: 6, slope: 0.95, roots: 6,
     foliage: { shades: GREENS.plane, kind: "star", size: 0.32, cover: 2, flex: 0.75 },
     tiers: [
-      { y: 3.5, reach: 1.75, count: 6, size: 0.82, flat: 0.72 },
-      { y: 4.7, reach: 1.65, count: 6, size: 0.86, flat: 0.78 },
-      { y: 5.9, reach: 0.75, count: 3, size: 0.86, flat: 0.8 },
-      { y: 6.6, reach: 0, count: 1, size: 0.7, flat: 0.85 },
+      { y: 4.7, reach: 1.75, count: 6, size: 0.82, flat: 0.68 },
+      { y: 5.7, reach: 1.65, count: 6, size: 0.86, flat: 0.76 },
+      { y: 6.8, reach: 0.75, count: 3, size: 0.86, flat: 0.78 },
+      { y: 7.4, reach: 0, count: 1, size: 0.7, flat: 0.85 },
     ],
   },
   robinia: {
@@ -211,7 +213,7 @@ export const TREE_FORMS = {
     ],
   },
   cherry: {
-    seed: 249, bark: CHERRY_BARK, girth: 0.15, fork: 0.95, top: 2.3, lean: 0.2, crook: 0.22, limbs: 5, slope: 0.7,
+    seed: 249, petals: 26, bark: CHERRY_BARK, girth: 0.15, fork: 0.95, top: 2.3, lean: 0.2, crook: 0.22, limbs: 5, slope: 0.7,
     foliage: { shades: GREENS.blossom, kind: "petal", size: 0.17, cover: 1.55, flex: 0.65 },
     tiers: [
       { y: 2.1, reach: 1.3, count: 7, size: 0.52, flat: 0.6 },
@@ -269,6 +271,22 @@ export const TREE_FORMS = {
 
 const IRON = 0x39424f;
 const STAKE = 0xb08a5f;
+const SOIL = 0x4a3a2e;
+
+function layGrate(m: Sculptor): void {
+  for (const side of [-1, 1]) {
+    m.box(side * 0.56, 0, 0, 0.06, 0.03, 1.18, IRON);
+    m.box(0, 0, side * 0.56, 1.06, 0.03, 0.06, IRON);
+    for (const lane of [0.16, 0.26, 0.36, 0.46]) m.box(side * lane, 0, 0, 0.045, 0.022, 1.06, IRON);
+  }
+}
+
+export function treePit(): Sculptor {
+  const m = new Sculptor();
+  m.box(0, 0, 0, 1.1, 0.012, 1.1, SOIL);
+  layGrate(m);
+  return m;
+}
 
 export function streetTree(): Plant {
   const plant = growTree({
@@ -286,10 +304,6 @@ export function streetTree(): Plant {
     m.tube([[side * 0.3, -0.05, 0], [side * 0.29, 1.62, 0], [side * 0.29, 1.65, 0]], [0.032, 0.03, 0.012], 6, () => STAKE);
     m.tube([[side * 0.29, 1.48, 0], [side * 0.05, 1.5, 0.05]], [0.014, 0.014], 4, () => IRON);
   }
-  for (const side of [-1, 1]) {
-    m.box(side * 0.56, 0, 0, 0.06, 0.03, 1.18, IRON);
-    m.box(0, 0, side * 0.56, 1.06, 0.03, 0.06, IRON);
-    for (const lane of [0.16, 0.26, 0.36, 0.46]) m.box(side * lane, 0, 0, 0.045, 0.022, 1.06, IRON);
-  }
+  layGrate(m);
   return plant;
 }

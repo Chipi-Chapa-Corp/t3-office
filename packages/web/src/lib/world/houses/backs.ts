@@ -3,7 +3,7 @@ import { seeded } from "../random.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { climb } from "./greenery.ts";
 import { type Front, glazePane, type Hole, type House, raiseStoreys } from "./house.ts";
-import { balcony, furnish, IRON, sill, surround } from "./ornaments.ts";
+import { balcony, drape, furnish, IRON, sill, surround } from "./ornaments.ts";
 import { fitsShed, isYard, planYard, type Shed } from "./yard.ts";
 
 const DEPTH = 0.14;
@@ -43,7 +43,7 @@ function washing({ stone }: Site, from: number, to: number, rnd: () => number): 
   for (let x = from + 0.2; ; ) {
     const [w, h] = [0.24 + rnd() * 0.5, 0.5 + rnd() * 0.5];
     if (x + w > to - 0.1) return;
-    stone.relief(x + w / 2, y + 0.02 - h, w, h, 0.02, WASHING[Math.floor(rnd() * WASHING.length)]!, out - 0.01);
+    drape(stone, x, y + 0.02, out, w, h, WASHING[Math.floor(rnd() * WASHING.length)]!);
     x += w + 0.07 + rnd() * 0.3;
   }
 }

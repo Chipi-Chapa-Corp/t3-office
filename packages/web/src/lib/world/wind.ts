@@ -2,6 +2,10 @@ export const windUniforms = {
   uWindTime: { value: 0 },
 };
 
+export const WAVE_GLSL = `
+float waveOf(vec2 p, float time) { return dot(p, vec2(6.0)) - time * 4.2; }
+`;
+
 export const WIND_GLSL = `
 uniform float uWindTime;
 float gustAt(vec2 p) {

@@ -43,8 +43,9 @@ export function layMarketSquare(town: TownPlan): void {
   town.put("litter_bin", square.x0 + 12.6, alley + 4.6);
   town.put("poster_column", square.x0 + 8.8, square.z1 - 3.4, 0.2);
 
-  for (const [i, dz] of [4.6, 10.6, 16.6].entries()) town.put("cherry", square.x0 + 1.9, square.z0 + dz + 1, i * 2.1, 0.92);
-  for (const [i, dx] of [4.4, 10.2, 20.4].entries()) town.put("cherry", square.x0 + dx, square.z1 - 1.6, i * 1.7 + 1, 0.92);
+  for (const [i, dz] of [4.6, 10.6, 16.6].entries()) town.tree("robinia", square.x0 + 1.9, square.z0 + dz + 1, i * 2.1, 0.92);
+  for (const [i, [asset, dx]] of ([["robinia", 4.4], ["cherry", 10.2], ["cherry", 20.4]] as const).entries()) town.tree(asset, square.x0 + dx, square.z1 - 1.6, i * 1.7 + 1, 0.92);
+  for (const [i, dx] of [1.6, 20.6].entries()) town.tree("plane", square.x0 + dx, square.z0 + 1.2, i * 2.3, 0.9);
   for (const dx of [1.2, 7.3, 12.4, 18.2, 28.4]) town.lamp(square.x0 + dx, square.z1 - 0.7);
   town.parkBikes("market", square.x0 + 2.2, square.z0 + 19.9, Math.PI / 2);
 }

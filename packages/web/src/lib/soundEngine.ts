@@ -1,6 +1,7 @@
 import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
 import { publicAssetUrl } from "./appUrl.ts";
 import { pageValue, setPageValue } from "./pageState.ts";
+import { pressRecord } from "./audio/pressRecord.ts";
 import { type Broadcast, Loudspeakers } from "./boombox/loudspeakers.ts";
 import { Instruments } from "./guitar/instruments.ts";
 import type { Signal } from "./guitar/phrase.ts";
@@ -281,7 +282,6 @@ export class OfficeSoundEngine {
   #vinylNextBarTime = 0;
   #vinylPlaying = false;
   #vinylTrackId: VinylTrackId = DEFAULT_VINYL_TRACK_ID;
-  #vinylTrackLoadGen = 0;
   #rainSource: AudioBufferSourceNode | null = null;
   #rainGain: GainNode | null = null;
   #rainWarmFilter: BiquadFilterNode | null = null;
@@ -311,6 +311,8 @@ export class OfficeSoundEngine {
   #lastUserTypeTime = -1;
   #userTypeNoteIndex = 0;
   #sampleBuffers = new Map<string, AudioBuffer>();
+  readonly #records = new Map<VinylTrackId, AudioBuffer>();
+  readonly #pressing = new Set<VinylTrackId>();
   #samplesPreloadStarted = false;
   #fireplaceSource: AudioBufferSourceNode | null = null;
   #fireplaceGain: GainNode | null = null;
@@ -391,6 +393,10 @@ export class OfficeSoundEngine {
     if (this.#natureConfigured) {
       this.#syncNatureAmbience();
     }
+  }
+
+  warmUp(): void {
+    if (this.#vinylPlaying && !this.#muted) void this.#pressRecord(this.#vinylTrackId);
   }
 
   unlock(): void {
@@ -1511,11 +1517,23 @@ export class OfficeSoundEngine {
     }, delayMs);
   }
 
-  #vinylTrackSamplePath(trackId: VinylTrackId): string {
-    return `/sounds/vinyl/${trackId}.ogg`;
+  async #pressRecord(trackId: VinylTrackId): Promise<void> {
+    if (this.#records.has(trackId) || this.#pressing.has(trackId)) return;
+    this.#pressing.add(trackId);
+    const record = await pressRecord(trackId);
+    this.#pressing.delete(trackId);
+    if (record) this.#records.set(trackId, record);
+    const ctx = this.#ctx;
+    if (!ctx || !this.#vinylSource || this.#vinylTrackId !== trackId) return;
+    if (record) {
+      this.#startVinylRecord(ctx, record, 0.04);
+      return;
+    }
+    this.#startVinylProceduralFallback(ctx, 0.04);
+    void this.#ensureVinylLoopBuffer(ctx.sampleRate);
   }
 
-  #startVinylSampleBuffer(ctx: AudioContext, buffer: AudioBuffer, initialDelay: number): void {
+  #startVinylRecord(ctx: AudioContext, buffer: AudioBuffer, initialDelay: number): void {
     const vinylGain = this.#vinylGain;
     if (!vinylGain || !this.#vinylPlaying || this.#muted || document.hidden || ctx.state === "closed") {
       return;
@@ -1618,38 +1636,12 @@ export class OfficeSoundEngine {
     this.#vinylGain.gain.setValueAtTime(0, now);
     this.#vinylGain.gain.setTargetAtTime(1, now, 0.22);
 
-    const trackId = this.#vinylTrackId;
-    const trackPath = this.#vinylTrackSamplePath(trackId);
-    const cachedSample = this.#sampleBuffers.get(trackPath);
-    if (cachedSample) {
-      this.#startVinylSampleBuffer(ctx, cachedSample, initialDelay);
-      return;
-    }
-
-    this.#startVinylProceduralFallback(ctx, initialDelay);
-
-    if (typeof fetch === "function" && typeof ctx.decodeAudioData === "function") {
-      const gen = ++this.#vinylTrackLoadGen;
-      void this.#loadSampleBuffer(ctx, trackPath).then((buf) => {
-        if (
-          gen !== this.#vinylTrackLoadGen ||
-          this.#ctx !== ctx ||
-          !this.#vinylPlaying ||
-          !this.#vinylSource ||
-          this.#muted ||
-          document.hidden ||
-          ctx.state === "closed"
-        ) {
-          return;
-        }
-        if (buf) this.#startVinylSampleBuffer(ctx, buf, 0.04);
-        else void this.#ensureVinylLoopBuffer(ctx.sampleRate);
-      });
-    }
+    const record = this.#records.get(this.#vinylTrackId);
+    if (record) this.#startVinylRecord(ctx, record, initialDelay);
+    else void this.#pressRecord(this.#vinylTrackId);
   }
 
   #stopVinylSourceImmediately(): void {
-    this.#vinylTrackLoadGen += 1;
     this.#clearVinylMusicTimer();
     if (this.#ctx) {
       const now = this.#ctx.currentTime;
@@ -5599,6 +5591,8 @@ export class OfficeSoundEngine {
     this.#userTypeNoteIndex = 0;
     this.#samplesPreloadStarted = false;
     this.#sampleBuffers.clear();
+    this.#records.clear();
+    this.#pressing.clear();
     this.#fireplaceProximity = 0;
     this.#natureConfigured = false;
     this.#natureMode = "none";

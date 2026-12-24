@@ -552,6 +552,7 @@ export function App() {
     window.addEventListener("pointerdown", unlockOnGesture, { capture: true, passive: true });
     window.addEventListener("keydown", unlockOnGesture, { capture: true, passive: true });
     const afterPaint = window.setTimeout(() => {
+      soundEngine.warmUp();
       if (navigator.userActivation?.hasBeenActive) soundEngine.unlock();
     }, SOUND_DELAY_MS);
     return () => {

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { type Kit, KitMesh } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_MATTE, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
-import { BARKS, BRANCH_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
+import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
@@ -17,6 +17,7 @@ const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from:
 
 export const kitUniforms = {
   uNight: { value: 0 },
+  uSkyHour: { value: 0 },
   uGlow: { value: 1 },
   uClock: { value: 610 },
   uSkyTone: { value: new THREE.Color() },
@@ -120,7 +121,7 @@ vec3 kitTone = mix(vTone, vec3(dot(vTone, vec3(0.2126, 0.7152, 0.0722))), uPalen
 vec3 kitGlow = vec3(0.0);
 float warmth = 0.0;
 vec2 leafGrain = fwidth(vLeaf);
-if (vSkin > ${LEAF_SKIN - 0.5}) {
+if (vSkin > ${DRIFT_SKIN - 0.5}) {
   float blur = max(leafGrain.x, leafGrain.y);
   vec4 leaf = leafCard(vLeaf, int(vCard.x), vCard.y, blur);
   if (leaf.x < 0.0) discard;
