@@ -9,11 +9,13 @@ import { chromium, type Browser, type Frame } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startOfficeServer, type RunningOfficeServer } from "../../server/src/index.ts";
 import { Spectator } from "./office.ts";
+import { skipDrawing } from "./skipDrawing.ts";
 
 const webDir = fileURLToPath(new URL("../../web", import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-update-"));
 const live = path.join(root, "live");
 const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
+const builtFrontend = process.env.LIVE_UPDATE_DIST;
 const DISCORD_HOST = "1.discordsays.com";
 let browser: Browser;
 let port: number;
@@ -100,7 +102,8 @@ async function startDiscordProxy(): Promise<http.Server> {
 }
 
 beforeAll(async () => {
-  execFileSync(process.execPath, [
+  if (builtFrontend) fs.cpSync(builtFrontend, live, { recursive: true });
+  else execFileSync(process.execPath, [
     path.join(webDir, "node_modules/vite/bin/vite.js"),
     ...["build", webDir, "--outDir", live, "--emptyOutDir", "--logLevel", "error"],
   ], { env: { ...process.env, NODE_ENV: "production" } });
@@ -131,6 +134,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   let server: RunningOfficeServer = await start();
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   page.setDefaultTimeout(120_000);
+  await page.addInitScript(skipDrawing);
   await page.route("https://discord.com/office", (route) =>
     route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(officeUrl) }),
   );
@@ -194,7 +198,8 @@ it("keeps an open Activity in place while the frontend and then the server are r
     return (usedSize + backingStorageSize) / 1e6;
   };
   const memory = await measureMemory();
-  const workers = page.workers().length;
+  const previousWorkers = page.workers();
+  expect(previousWorkers).not.toEqual([]);
 
   deployNextFrontend();
   await office.waitForFunction(
@@ -214,7 +219,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
     return previousGraphics.isContextLost();
   });
   expect(isPreviousGraphicsReleased).toBe(true);
-  await expect.poll(() => page.workers().length).toBe(workers);
+  await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
   await expect.poll(async () => (await measureMemory()) - memory, { timeout: 30_000, interval: 1_000 }).toBeLessThan(10);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
