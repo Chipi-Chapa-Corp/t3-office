@@ -1,9 +1,11 @@
-import type { GoodKind } from "../things/goodKinds.ts";
 import { BOARD, RING } from "../things/hoop.ts";
 import { BALLOON_PROPS } from "./balloonProps.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
+import { canopy, crate, pricePeg, scale, stallCounter, type Ware, ware } from "./pieces/market.ts";
+import { swingFrame, swingSeat } from "./pieces/play.ts";
+import { bollard as steelBollard, hydrant as castHydrant, mailbox as postbox, mailboxSlab, trafficLight as signalPost } from "./pieces/streetIron.ts";
 import { blend, type Vec } from "./sculptor.ts";
 import { SWING_ROPE } from "./seatPoses.ts";
 import { carveWheel } from "./vehicles/trim.ts";
@@ -14,7 +16,7 @@ const TAU = Math.PI * 2;
 const SIDES = [-1, 1] as const;
 const GLOWING = { glow: true };
 
-function awning(a: Carver, w: number, z: number, color: number, out: number, drop: number): void {
+function stripes(a: Carver, w: number, z: number, color: number, out: number, drop: number): void {
   const n = Math.max(4, Math.round(w / 0.42));
   const step = w / n;
   for (let i = 0; i < n; i += 1) {
@@ -24,6 +26,8 @@ function awning(a: Carver, w: number, z: number, color: number, out: number, dro
     a.box([step, 0.03, 0.15], [x, -out, z - drop - 0.07], paint);
   }
 }
+
+const awning = (a: Carver, ...cut: readonly [w: number, z: number, color: number, out: number, drop: number]): void => a.closeUp(() => canopy(a, ...cut), () => stripes(a, ...cut));
 
 function lamp(): Carver {
   const a = new Carver(41);
@@ -54,40 +58,70 @@ function bench(): Carver {
 
 function hydrant(): Carver {
   const a = new Carver(43);
-  a.lathe([[0.2, 0], [0.2, 0.06], [0.14, 0.08], [0.14, 0.5], [0.18, 0.54], [0.14, 0.62], [0.05, 0.72], [0, 0.73]], [0, 0, 0], red, 10, { smooth: 40 });
-  for (const s of SIDES) a.cylinder(0.07, 0.12, [s * 0.12, 0, 0.38], lemon, 0, 8, { turn: [0, s * UP, 0] });
+  a.closeUp(() => castHydrant(a), () => {
+    a.lathe([[0.2, 0], [0.2, 0.06], [0.14, 0.08], [0.14, 0.5], [0.18, 0.54], [0.14, 0.62], [0.05, 0.72], [0, 0.73]], [0, 0, 0], red, 10, { smooth: 40 });
+    for (const s of SIDES) a.cylinder(0.07, 0.12, [s * 0.12, 0, 0.38], lemon, 0, 8, { turn: [0, s * UP, 0] });
+  });
   return a;
 }
 
 function mailbox(): Carver {
   const a = new Carver(44);
-  a.box([0.5, 0.45, 0.75], [0, 0, 0.62], navy, 0.1);
-  a.box([0.36, 0.05, 0.06], [0, -0.22, 0.8], ink);
-  a.box([0.3, 0.02, 0.2], [0, -0.23, 0.58], amber);
-  for (const x of [-0.18, 0.18]) for (const y of [-0.15, 0.15]) a.box([0.07, 0.07, 0.28], [x, y, 0.14], ink);
+  a.closeUp(() => postbox(a), () => {
+    mailboxSlab(a, 0, 0.488, 0, navy, 0, 6);
+    a.box([0.36, 0.05, 0.06], [0, -0.22, 0.8], ink);
+    a.box([0.3, 0.02, 0.2], [0, -0.23, 0.58], amber);
+    for (const x of [-0.18, 0.18]) for (const y of [-0.15, 0.15]) a.box([0.07, 0.07, 0.28], [x, y, 0.14], ink);
+  });
   return a;
 }
 
 function trafficLight(): Carver {
   const a = new Carver(46);
-  a.cylinder(0.07, 2.7, [0, 0, 0], navy, 0, 7);
-  a.box([0.34, 0.26, 0.95], [0, -0.1, 2.7], ink, 0.05);
+  a.closeUp(() => signalPost(a), () => {
+    a.cylinder(0.07, 2.7, [0, 0, 0], navy, 0, 7);
+    a.box([0.5, 0.012, 1.09], [0, -0.05, 2.71], ink);
+    a.box([0.3, 0.17, 0.84], [0, -0.14, 2.71], ink);
+    for (const z of [2.99, 2.71, 2.43]) a.box([0.24, 0.12, 0.02], [0, -0.28, z + 0.11], ink);
+  });
   return a;
 }
 
-function stall(seed: number, color: number, kind: GoodKind, goods: readonly number[]): Carver {
+function bollard(): Carver {
+  const a = new Carver(45);
+  a.closeUp(() => steelBollard(a), () => {
+    a.lathe([[0.12, -0.02], [0.12, 0.62]], [0, 0, 0], 0x3a414d, 10, { isOpen: true });
+    a.lathe([[0.12, 0.62], [0.12, 0.78]], [0, 0, 0], 0xe6dccb, 10, { isOpen: true });
+    a.lathe([[0.12, 0.78], [0.12, 0.86], [0.03, 0.93], [0, 0.93]], [0, 0, 0], 0x3a414d, 10, { isOpen: true });
+  });
+  return a;
+}
+
+function stall(seed: number, color: number, kind: Ware, goods: readonly number[]): Carver {
   const a = new Carver(seed, 0.9);
   const w = 2.6;
-  a.box([w, 1.1, 0.8], [0, 0, 0.4], oak, 0.02);
+  a.closeUp(() => {
+    stallCounter(a, w, color);
+    a.mirrored(() => {
+      for (const [y, h] of [[-0.52, 2], [0.55, 2.3]] as const) a.box([0.07, 0.07, h], [w / 2 - 0.06, y, 1.1], walnut, 0.006);
+      a.tube([[w / 2 - 0.06, -0.5, 1.72], [w / 2 - 0.06, -0.84, 1.98]], 0.018, walnut, 8);
+    });
+    [-0.4, 0.4].forEach((x, i) => pricePeg(a, ["1.20", "2.50"][i]!, [x, -0.46, 0.93]));
+    scale(a, [0, 0.38, 0.8]);
+  }, () => {
+    a.box([w, 1.1, 0.8], [0, 0, 0.4], oak, 0.02);
+    a.mirrored(() => {
+      for (let i = 0; i < 4; i += 1) a.box([0.05, 1.12, 0.74], [i * 0.375, 0, 0.4], walnut);
+      for (const [y, h] of [[-0.52, 2], [0.55, 2.3]] as const) a.box([0.08, 0.08, h], [w / 2 - 0.06, y, 1.1], walnut);
+    });
+  });
+  a.at([0, 0.75, 0], [0, 0, 0], () => awning(a, w + 0.3, 2.5, color, 1.75, 0.5));
   a.mirrored(() => {
-    for (let i = 0; i < 4; i += 1) a.box([0.05, 1.12, 0.74], [i * 0.375, 0, 0.4], walnut);
-    for (const [y, h] of [[-0.52, 2], [0.55, 2.3]] as const) a.box([0.08, 0.08, h], [w / 2 - 0.06, y, 1.1], walnut);
-    a.at([0, 0.75, 0], [0, 0, 0], () => awning(a, w + 0.3, 2.5, color, 1.75, 0.5));
     for (let i = 0; i < 3; i += 1) {
       for (const k of [0, 1]) {
         const [x, y] = [0.2 + i * 0.4, -0.25 + k * 0.45];
-        a.box([0.36, 0.4, 0.12], [x, y, 0.86 + k * 0.08], walnut);
-        for (let j = 0; j < 4; j += 1) a.good(kind, () => a.ball(0.085, [x - 0.08 + (j % 2) * 0.16, y - 0.08 + Math.floor(j / 2) * 0.16, 0.95 + k * 0.08], goods[(i + k) % goods.length]!, 1));
+        crate(a, [0.36, 0.4, 0.12], [x, y, 0.86 + k * 0.08]);
+        for (let j = 0; j < 4; j += 1) ware(a, kind, 0.085, [x - 0.08 + (j % 2) * 0.16, y - 0.08 + Math.floor(j / 2) * 0.16, 0.95 + k * 0.08], goods[(i + k) % goods.length]!);
       }
     }
   });
@@ -164,15 +198,19 @@ function hoop(): Carver {
 
 function swingSet(): Carver {
   const a = new Carver(53);
-  for (const x of [-1.5, 1.5]) for (const s of SIDES) a.tube([[x, s * 0.75, 0], [x, 0, 2.4]], 0.06, orange, 6);
-  a.tube([[-1.6, 0, 2.4], [1.6, 0, 2.4]], 0.07, navy, 6);
+  a.closeUp(() => swingFrame(a), () => {
+    for (const x of [-1.5, 1.5]) for (const s of SIDES) a.tube([[x, s * 0.75, 0], [x, 0, 2.4]], 0.06, orange, 6);
+    a.tube([[-1.6, 0, 2.4], [1.6, 0, 2.4]], 0.07, navy, 6);
+  });
   return a;
 }
 
 function swing(): Carver {
   const a = new Carver(57);
-  for (const s of SIDES) a.tube([[s * SWING_ROPE, 0, 2.4], [s * SWING_ROPE, 0, 0.6]], 0.015, ink, 3);
-  a.box([0.62, 0.24, 0.05], [0, 0, 0.58], 0xffffff, 0.01, { paint: true });
+  a.closeUp(() => swingSeat(a), () => {
+    for (const s of SIDES) a.tube([[s * SWING_ROPE, 0, 2.4], [s * SWING_ROPE, 0, 0.6]], 0.015, ink, 3);
+    a.box([0.62, 0.24, 0.05], [0, 0, 0.58], 0xffffff, 0.01, { paint: true });
+  });
   return a;
 }
 
@@ -353,6 +391,7 @@ function hay(): Carver {
 export const CITY_PROPS = {
   lamp,
   bench,
+  bollard,
   hydrant,
   mailbox,
   traffic_light: trafficLight,
