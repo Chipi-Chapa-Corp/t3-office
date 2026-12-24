@@ -22,6 +22,8 @@ import {
 } from "./t3.ts";
 import { CellarChangedSchema, CellarStateSchema, PullLeverSchema, StayInCellarSchema } from "./cellar.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
+import { ChronicleOpenedSchema, DeedToldSchema, ElsewhereSchema, EnterElsewhereSchema, LeaveElsewhereSchema, RestartElsewhereSchema, TellDeedSchema } from "./elsewhere.ts";
+import { FacingSchema } from "./facing.ts";
 import { StreetReportSchema } from "./streets.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import {
@@ -55,9 +57,6 @@ export const RectSchema = z.object({
   h: z.number(),
 });
 export type Rect = z.infer<typeof RectSchema>;
-
-export const FacingSchema = z.enum(["up", "down", "left", "right"]);
-export type Facing = z.infer<typeof FacingSchema>;
 
 export const ZoneKindSchema = z.enum(["hallway", "main_desk", "cubicle", "new_room_door", "vakhter"]);
 export type ZoneKind = z.infer<typeof ZoneKindSchema>;
@@ -661,6 +660,7 @@ export const AvatarStateSchema = z.object({
   elev: z.number().default(0),
   perch: PerchSchema.nullable().default(null),
   floor: z.number().int().nonnegative().default(0),
+  elsewhere: ElsewhereSchema.nullable().default(null),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
@@ -760,6 +760,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SayAtMeetingSchema,
   DismissMeetingSchema,
   WorkBenchSchema,
+  EnterElsewhereSchema,
+  LeaveElsewhereSchema,
+  TellDeedSchema,
+  RestartElsewhereSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -1064,6 +1068,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   CellarChangedSchema,
   MeetingsSchema,
   BenchUpdatedSchema,
+  ChronicleOpenedSchema,
+  DeedToldSchema,
   z.object({ type: z.literal("street_asked") }),
   z.object({ type: z.literal("street_reported"), report: StreetReportSchema }),
   z.object({

@@ -15,7 +15,7 @@ const STIRS = 0.6;
 const LIES = { aside: 0.025, below: 0.3, ahead: 0.19, sinks: 0.02 } as const;
 const HANDS: readonly [right: Grip, left: Grip] = [
   { at: [-0.03, 0.14, 0.093], palm: [1, -1.24, -0.39], fingers: [0.34, -0.55, 0.96], fold: 0.15 },
-  { at: [-0.06, -0.058, -0.06], palm: [0.4, 0.9, 0], fingers: [0.2, 0.05, -0.98], fold: 0.4 },
+  { at: [-0.087, -0.007, -0.036], palm: [0.77, 1, -0.5], fingers: [0.32, -0.16, -1], fold: 0.35 },
 ];
 
 const [spot, away] = [new THREE.Vector3(), new THREE.Vector3()];

@@ -1,7 +1,8 @@
 import { getOfficeExteriorBounds, getSkateparkBounds, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import type { OpenGround } from "../audio/acoustics.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
 import { ANY_PITCH, floorCellar, isBelowStreet, isInCellar, leastPitchOnSteps, moveWithCellar } from "./cellar/cellarPlan.ts";
-import { type CityFrame, type CityPlan, GROUND_Y, planCity, surveyCity } from "./cityPlan.ts";
+import { type CityFrame, type CityPlan, GROUND_Y, type GroundSurvey, planCity, surveyCity } from "./cityPlan.ts";
 import { Floors } from "./floors.ts";
 import { OpenHouses } from "./houses/open/openHouses.ts";
 import { BLOCK_Y } from "./levels.ts";
@@ -32,7 +33,7 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
   readonly skatepark: Quad;
   readonly houses: OpenHouses;
   readonly floors: Floors;
-  readonly #groundAt: (x: number, z: number) => number;
+  readonly #ground: GroundSurvey;
 
   constructor(
     frame: CityFrame,
@@ -40,7 +41,7 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
     readonly shops: Rooms,
   ) {
     this.skatepark = frame.skatepark;
-    this.#groundAt = surveyCity(frame, plan);
+    this.#ground = surveyCity(frame, plan);
     this.houses = new OpenHouses(plan.buildings);
     this.floors = new Floors([floorCellar(plan.cellar), ...this.houses.list.map(({ floors }) => floors), ...shops.halls.map((hall) => hall.plan.floors(hall, shops.notesIn(hall)))], (x, z) => this.sampleGroundY(x, z));
   }
@@ -51,11 +52,17 @@ export class Place<Rooms extends ShopRooms = ShopRooms> {
 
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
-    return this.shops.roomAt(x, z)?.y ?? this.#groundAt(x, z);
+    return this.shops.roomAt(x, z)?.y ?? this.#ground.levelAt(x, z);
   }
 
   isTiledAt(x: number, z: number, y = BLOCK_Y): boolean {
     return isBelowStreet(this.plan.cellar, x, z, y) || this.shops.premisesAt(x, z, y)?.decor.floor === "tiles";
+  }
+
+  getGround(x: number, z: number, y = BLOCK_Y): OpenGround {
+    if (this.isTiledAt(x, z, y)) return "stone";
+    if (this.roomAt(x, z, y)) return "wood";
+    return inQuad(this.skatepark, x, z) || this.#ground.isPavedAt(x, z) ? "stone" : "grass";
   }
 
   isInWell(x: number, z: number, y: number): boolean {

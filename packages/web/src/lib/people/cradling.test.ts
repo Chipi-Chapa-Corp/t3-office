@@ -19,7 +19,8 @@ const PRESSED = { least: 0.004, most: 0.056 } as const;
 const FARTHEST = 0.015;
 const ELBOW = 0.01;
 const TOES = 0.03;
-const CUFF = 0.028;
+const OPENS = 0.8;
+const NESTLES = 0.015;
 
 let cat: PackedFigure;
 beforeAll(async () => {
@@ -75,13 +76,18 @@ describe("carrying the cat", () => {
     }
   });
 
-  it.each(Object.entries(LOOKS))("has no fur inside the cuff of the arm that goes round her: %s", (_, look) => {
+  it.each(Object.entries(LOOKS))("goes round her with both forearms, not through her, and bends no wrist so far that it opens: %s", (_, look) => {
     const { cradling, body } = carry(look, 1.5);
     const { grid, isFull } = solidIn(POSES.held);
-    const wrist = body.arms[0].wrist.getWorldPosition(new THREE.Vector3()).applyMatrix4(cradling.place.clone().invert());
-    for (const axis of [0, 1, 2]) for (const way of [-CUFF, CUFF]) {
-      const at = wrist.toArray().map((value, i) => Math.floor((value + (i === axis ? way : 0) - grid.low[i]!) / grid.cell)) as [number, number, number];
-      expect(at.every((cell, i) => cell >= 0 && cell < grid.size[i]!) ? depthAt(grid, isFull, at) : 0).toBe(0);
+    const intoHer = cradling.place.clone().invert();
+    for (const { elbow, wrist } of body.arms) {
+      const [from, to] = [elbow, wrist].map((joint) => joint.getWorldPosition(new THREE.Vector3()).applyMatrix4(intoHer)) as [THREE.Vector3, THREE.Vector3];
+      for (let share = 0; share <= 1; share += 0.1) {
+        const at = from.clone().lerp(to, share).toArray().map((value, axis) => Math.floor((value - grid.low[axis]!) / grid.cell)) as [number, number, number];
+        const isAround = at.every((cell, axis) => cell >= 0 && cell < grid.size[axis]!);
+        expect(isAround ? depthAt(grid, isFull, at) : 0).toBeLessThan(NESTLES);
+      }
+      expect(wrist.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(OPENS);
     }
   });
 
