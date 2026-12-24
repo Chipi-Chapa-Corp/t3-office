@@ -14,7 +14,7 @@ const FALLS_ASLEEP = 3;
 const STIRS = 0.6;
 const LIES = { aside: 0.025, below: 0.3, ahead: 0.19, sinks: 0.02 } as const;
 const HANDS: readonly [right: Grip, left: Grip] = [
-  { at: [-0.042, 0.118, 0.075], palm: [0.7, -0.62, -0.3], fingers: [0.4, -0.2, 0.9], fold: 0.15 },
+  { at: [-0.03, 0.14, 0.093], palm: [1, -1.24, -0.39], fingers: [0.34, -0.55, 0.96], fold: 0.15 },
   { at: [-0.06, -0.058, -0.06], palm: [0.4, 0.9, 0], fingers: [0.2, 0.05, -0.98], fold: 0.4 },
 ];
 

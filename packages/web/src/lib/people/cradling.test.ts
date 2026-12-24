@@ -19,6 +19,7 @@ const PRESSED = { least: 0.004, most: 0.056 } as const;
 const FARTHEST = 0.015;
 const ELBOW = 0.01;
 const TOES = 0.03;
+const CUFF = 0.028;
 
 let cat: PackedFigure;
 beforeAll(async () => {
@@ -71,6 +72,16 @@ describe("carrying the cat", () => {
       const arm = new THREE.Line3(elbow, wrist).closestPointToPoint(toes, true, new THREE.Vector3());
       expect(toes.z).toBeGreaterThan(arm.z);
       expect(toes.y).toBeLessThan(arm.y);
+    }
+  });
+
+  it.each(Object.entries(LOOKS))("has no fur inside the cuff of the arm that goes round her: %s", (_, look) => {
+    const { cradling, body } = carry(look, 1.5);
+    const { grid, isFull } = solidIn(POSES.held);
+    const wrist = body.arms[0].wrist.getWorldPosition(new THREE.Vector3()).applyMatrix4(cradling.place.clone().invert());
+    for (const axis of [0, 1, 2]) for (const way of [-CUFF, CUFF]) {
+      const at = wrist.toArray().map((value, i) => Math.floor((value + (i === axis ? way : 0) - grid.low[i]!) / grid.cell)) as [number, number, number];
+      expect(at.every((cell, i) => cell >= 0 && cell < grid.size[i]!) ? depthAt(grid, isFull, at) : 0).toBe(0);
     }
   });
 
