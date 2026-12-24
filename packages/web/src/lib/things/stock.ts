@@ -11,6 +11,7 @@ interface Good {
 const ON_FRUIT = 0.976;
 const ON_CRAFTS = 1.034;
 const FRONT_ROW = 0.25;
+const BLANKET = 0.04;
 const crate = (i: number) => -1 + i * 0.4;
 
 const STOCK: Readonly<Record<string, readonly Good[]>> = {
@@ -20,6 +21,11 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     ...[1, 3].map((i): Good => ({ kind: "straw_hat", at: [crate(i), ON_CRAFTS, FRONT_ROW + 0.02] })),
   ],
   hoop: [{ kind: "ball", at: [1.1, 0, 1.4] }],
+  picnic_blanket: [
+    { kind: "ball", at: [1.4, 0, 0.5] },
+    { kind: "book", at: [0.72, BLANKET, 0.5], rotY: 0.5 },
+    { kind: "apple", at: [0.34, BLANKET, 0.62] },
+  ],
 };
 
 export function stockOn(placements: readonly Placement[]): ThingHome[] {
