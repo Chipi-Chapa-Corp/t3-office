@@ -11,6 +11,7 @@ import { placeHome } from "../things/homes.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import type { Crowd } from "../people/crowd.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
 import { type Kit, orderKit } from "./kit.ts";
@@ -32,6 +33,7 @@ export interface StageFrame {
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
   readonly things: ThingStage;
+  readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
   readonly walkers: readonly THREE.Vector3[];
@@ -140,7 +142,7 @@ export class WorldStage {
     this.#seenAt = frame.timeSec;
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
-    this.#keepers.step(shops, frame.walkers, frame.focus, frame.timeSec, dt);
+    this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }

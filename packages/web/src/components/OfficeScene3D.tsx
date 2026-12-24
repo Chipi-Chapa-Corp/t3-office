@@ -7264,6 +7264,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ],
           layout: propsRef.current.layout,
           things: things.stage,
+          crowd,
           placed: propsRef.current.furniture,
           focus: localPosRef.current
             ? walkerSpot.set(toWorldX(localPosRef.current.x), 0, toWorldZ(localPosRef.current.y))
