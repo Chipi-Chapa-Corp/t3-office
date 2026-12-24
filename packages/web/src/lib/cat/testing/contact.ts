@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import { FIGURE_UNIT, type PackedFigure } from "../../people/form.ts";
-import { CAT_BONES, type CatBone, JOINTS, SOLE } from "../anatomy.ts";
-import { type Pose, bendCat, createBones } from "../rig.ts";
+import { CAT_BONES, type CatBone, JOINTS } from "../anatomy.ts";
+import { type Beast, CAT } from "../beast.ts";
+import { type Pose, Rig } from "../rig.ts";
 
 function* pointsOf({ position, skin }: PackedFigure, pose: Pose): Generator<readonly [CatBone, THREE.Vector3]> {
-  const bones = createBones();
-  bendCat(bones, pose);
+  const rig = new Rig(CAT);
+  rig.bend(pose);
   const joint = new THREE.Vector3();
   for (let at = 0; at < position.length; at += 4) {
-    const by = (bone: CatBone) => new THREE.Vector3().fromArray(position, at).multiplyScalar(FIGURE_UNIT / 32767).sub(joint.fromArray(JOINTS[bone])).applyMatrix4(bones[bone]);
+    const by = (bone: CatBone) => new THREE.Vector3().fromArray(position, at).multiplyScalar(FIGURE_UNIT / 32767).sub(joint.fromArray(JOINTS[bone])).applyMatrix4(rig.bones[bone]);
     const [from, to] = [CAT_BONES[skin[at]!]!, CAT_BONES[skin[at + 1]!]!];
     yield [from, by(from).lerp(by(to), skin[at + 2]! / 255)];
   }
@@ -40,12 +41,12 @@ export function heightAt(figure: PackedFigure, pose: Pose, x: number, z: number)
   return height;
 }
 
-export function soleOf(pose: Pose, paw: "leftFore" | "rightFore" | "leftHind" | "rightHind"): number {
-  const bones = createBones();
-  bendCat(bones, pose);
+export function soleOf(beast: Beast, pose: Pose, paw: "leftFore" | "rightFore" | "leftHind" | "rightHind"): number {
+  const rig = new Rig(beast);
+  rig.bend(pose);
   const [flank, isFore] = [paw.startsWith("left") ? "left" : "right", paw.endsWith("Fore")] as const;
   const joint: CatBone = isFore ? `${flank}Paw` : `${flank}Toes`;
-  const [x, , z] = SOLE[isFore ? "fore" : "hind"];
-  const rest = new THREE.Vector3(flank === "left" ? x : -x, 0, z).sub(new THREE.Vector3(...JOINTS[joint]));
-  return rest.applyMatrix4(bones[joint]).distanceTo(new THREE.Vector3(...(pose[paw] as [number, number, number])));
+  const [x, , z] = beast.sole[isFore ? "fore" : "hind"];
+  const rest = new THREE.Vector3(flank === "left" ? x : -x, 0, z).sub(new THREE.Vector3(...beast.joints[joint]));
+  return rest.applyMatrix4(rig.bones[joint]).distanceTo(new THREE.Vector3(...(pose[paw] as [number, number, number])));
 }
