@@ -11,7 +11,7 @@ import { PERIOD, type Reading, Recording } from "./timetable.ts";
 import type { Rehearse } from "./trafficPlan.ts";
 
 const LONGEST_STEP = 0.1;
-const LONGEST_GAP = 2;
+export const LONGEST_GAP = 2;
 const REMEMBERS_SECONDS = 45;
 const NOTICEABLE = 0.5;
 const ENTERS_WITHIN = 0.5;
