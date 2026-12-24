@@ -136,6 +136,16 @@ expect "container after the server commit" "$(container)" "$running_container"
 expect_deployed "$sha"
 pass "server commit: waited for Vakhter, handed over inside the same container"
 
+for number in {1..20}; do
+  tree=$(printf '100644 blob %s\tnumber\n' "$(git -C "$AUTHOR" hash-object -w --stdin <<<"$number")" | git -C "$AUTHOR" mktree)
+  git -C "$AUTHOR" push -q origin "$(git -C "$AUTHOR" commit-tree "$tree" -m "Build of $tree"):refs/builds/$tree"
+done
+for _ in {1..21}; do deploy; done
+deploy
+expect "log after every build was seen" "$(cat "$LOG")" ""
+expect "page after 20 newer builds" "$(page)" "<title>Web B</title>"
+pass "20 newer builds of other branches: the live release is kept"
+
 running_server=$(server_process)
 cp "$AUTHOR/$SERVER_JS" "$WORK_DIR/good.js"
 sed -i '1i process.exit(1);' "$AUTHOR/$SERVER_JS"
