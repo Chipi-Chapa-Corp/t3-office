@@ -17,7 +17,7 @@ import { laySkateQuarter } from "./skateQuarter.ts";
 import type { StreetPlan } from "./streets/streets.ts";
 import { paveWays } from "./streets/ways.ts";
 import { THEME } from "./theme.ts";
-import { levelAt, type ParkedCar, type Relief, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
+import { levelAt, type Moped, type ParkedCar, type Relief, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
 import { glowUplights } from "./uplights.ts";
 
 export { BOARDS, FILM_TITLE, SIGNS } from "./houseRow.ts";
@@ -59,6 +59,7 @@ export interface CityPlan extends QuarterPlan {
   readonly streets: StreetPlan;
   readonly gates: readonly RoadGate[];
   readonly parked: readonly ParkedCar[];
+  readonly mopeds: readonly Moped[];
   readonly pickupRoad: PickupRoad;
   readonly walkable: Quad;
   readonly quarters: readonly { readonly name: QuarterName; readonly ground: Quad }[];
@@ -155,6 +156,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     streets,
     gates,
     parked: town.parked,
+    mopeds: town.mopeds,
     pickupRoad,
     walkable,
     quarters: frame.quarters.map((name) => ({ name, ground: groundOf(name, lines) })),

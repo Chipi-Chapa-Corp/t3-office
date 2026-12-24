@@ -22,6 +22,7 @@ import type { SHRUB_RECIPES } from "./shrubs.ts";
 import type { STREET_PROPS } from "./street.ts";
 import type { TOWN_PROPS } from "./townProps.ts";
 import type { TREE_FORMS } from "./trees.ts";
+import type { VAKHTER_PROPS } from "./vakhterProps.ts";
 import type { CarName, HiredName, TwoWheelerName } from "./vehicles/catalog.ts";
 
 type Carved =
@@ -42,7 +43,8 @@ type Carved =
   | typeof SHOP_PROPS
   | typeof STREET_PROPS
   | typeof TOWN_EASTER_EGG_PROPS
-  | typeof TOWN_PROPS;
+  | typeof TOWN_PROPS
+  | typeof VAKHTER_PROPS;
 type NameIn<Recipes> = Recipes extends Recipes ? keyof Recipes : never;
 
 type VehicleName = CarName | HiredName | TwoWheelerName;
@@ -94,7 +96,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   cellar_railing: "built in",
   cellar_steps: "use",
   chain_fence: "built in",
-  chair_stack: "owes take",
+  chair_stack: "built in",
   chandelier: "out of reach",
   cinema_screen: "built in",
   claw_cable: "built in",
@@ -104,7 +106,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   coat_rack: "built in",
   crane: "out of reach",
   crate: "owes take",
-  crate_stack: "owes take",
+  crate_stack: "built in",
   door_arches: "use",
   door_steel: "use",
   door_timber: "use",
@@ -176,7 +178,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   mirror: "use",
   mirror_ball: "out of reach",
   mirror_station: "owes use",
-  moped: "owes use",
   neon_tube: "out of reach",
   neon_tube_off: "out of reach",
   office_sign: "built in",
@@ -189,8 +190,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   party_can_3: "out of reach",
   pavement_menu: "take",
   petal_drift: "grown",
-  pizza_counter: "built in",
-  pizza_oven: "owes use",
   plane_mobile: "out of reach",
   planter: "built in",
   porter: "in traffic",
@@ -209,8 +208,8 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   shelf_bread: "built in",
   shelf_curios: "built in",
   shelf_jars: "built in",
-  shelf_office: "owes take",
-  shelf_paint: "owes take",
+  shelf_office: "built in",
+  shelf_paint: "built in",
   shelf_toys: "built in",
   shop_bell: "use",
   site_frame: "built in",
@@ -236,6 +235,8 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   tram: "use",
   tree_pit: "built in",
   turntable_counter: "owes use",
+  vakhter_booth: "built in",
+  vakhter_desk: "built in",
   vegetable_bed: "built in",
   wall_trim: "built in",
   wall_lantern: "out of reach",
@@ -256,5 +257,5 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   window_plants: "built in",
   window_toys: "built in",
   wisteria_gate: "grown",
-  workbench: "owes take",
+  workbench: "built in",
 };

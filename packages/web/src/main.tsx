@@ -10,7 +10,7 @@ import { orderKit } from "./lib/world/kit.ts";
 import "./index.css";
 
 if (window.__T3_OFFICE_HOT__) {
-  window.__T3_OFFICE_HOT__.registerApp?.(App);
+  window.__T3_OFFICE_HOT__.registerApp?.(App, orderKit().catch(() => undefined));
 } else {
   reachLaunchStage("script");
   reportAbandonedLaunch();
