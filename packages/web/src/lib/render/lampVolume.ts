@@ -136,7 +136,7 @@ void main() {
   vec3 toLamp = vLamp.xyz - vSpot;
   if ( isCast( ${CASTS.window} ) ) toLamp.xz += across * clamp( aside.x, - 0.8 * vRoom.z, 0.8 * vRoom.z );
   if ( isCast( ${CASTS.floor} ) ) toLamp = vec3( 0.0, vStorey.z - vSpot.y, 0.0 );
-  float away = max( length( toLamp ), isCast( ${CASTS.window} ) ? 0.7 : 0.2 );
+  float away = max( length( toLamp ), isCast( ${CASTS.window} ) || isCast( ${CASTS.shaded} ) ? 0.7 : 0.2 );
   float fade = max( 0.0, 1.0 - pow4( away / vLamp.w ) );
   vec3 light = vGlow.rgb * fade * fade * pow( away, - vGlow.w ) * smoothstep( 0.1 * vCell, 0.7 * vCell, nearest );
   if ( isCast( ${CASTS.shaded} ) ) light *= mix( 0.03, 1.0, smoothstep( 0.1, 0.85, toLamp.y / away ) );
