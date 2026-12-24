@@ -1,4 +1,4 @@
-import { type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
 import { ColliderField } from "../../colliderField.ts";
 import { resolveCircleCollisions } from "../../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
@@ -24,6 +24,7 @@ export class Rehearsal {
   isLeft = false;
   wentTo: string | null = null;
   readonly #setting: Setting;
+  readonly #furniture: readonly Collider[];
   readonly #shut: Set<string>;
   readonly #footings: Map<string, FloorPiece | null>;
   readonly #floors = new Floors([], () => 0);
@@ -33,8 +34,9 @@ export class Rehearsal {
   #turn = 0;
   #speed = 0;
 
-  constructor(plan: Elsewhere, copy: string, brief = "") {
+  constructor(plan: Elsewhere, copy: string, brief = "", furniture: readonly Collider[] = []) {
     const setting = plan.furnish(brief);
+    this.#furniture = furniture;
     this.#setting = setting;
     this.#shut = new Set(Object.keys(setting.gates));
     this.#footings = new Map(Object.entries(setting.footings));
@@ -54,6 +56,7 @@ export class Rehearsal {
       play: () => undefined,
       bend: () => undefined,
       cast: () => undefined,
+      inRoom: ({ x, y, z }) => [x - STANCE.x, y - STANCE.y, z - STANCE.z],
       breathe: () => undefined,
       offer: (deed) => void this.#offered.push(deed),
       sing: (voice, loudness) => void this.sung.set(voice, loudness),
@@ -115,8 +118,8 @@ export class Rehearsal {
   #step(): void {
     this.clock += DT;
     this.#offered = [];
-    const you = { id: YOU, at: this.at, turn: this.#turn, speed: this.#speed, seat: null, isYou: true };
-    this.#running.step({ dt: DT, clock: this.clock, hour: 0, day: 0, held: new Set(), beat: (this.clock * 96) / 60, overhead: [], guests: [you] });
+    const you = { id: YOU, name: YOU, at: this.at, turn: this.#turn, facing: this.#turn, speed: this.#speed, seat: null, isYou: true };
+    this.#running.step({ dt: DT, clock: this.clock, hour: 0, day: 0, held: new Set(), beat: (this.clock * 96) / 60, overhead: [], upstairs: [], guests: [you] });
   }
 
   #within(): Deed[] {
@@ -126,7 +129,7 @@ export class Rehearsal {
 
   #solids(): ColliderField {
     const { walls, gates } = this.#setting;
-    return new ColliderField([...walls, ...Object.entries(gates).flatMap(([name, gate]) => (this.#shut.has(name) ? [gate] : []))].map(collideBlock));
+    return new ColliderField([...this.#furniture, ...[...walls, ...Object.entries(gates).flatMap(([name, gate]) => (this.#shut.has(name) ? [gate] : []))].map(collideBlock)]);
   }
 
   #layFloors(): void {

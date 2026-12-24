@@ -5,6 +5,7 @@ import { ColliderField } from "../../../colliderField.ts";
 import { resolveCircleCollisions } from "../../../collisions.ts";
 import type { Companion, Figure, LiveElsewhere, Setting } from "../../../elsewhere/elsewhere.ts";
 import { collideBlock, STANCE } from "../../../elsewhere/livingElsewhere.ts";
+import { Rehearsal } from "../../../elsewhere/testing/rehearse.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../../playerMotion.ts";
 import { type FloorPiece, Floors, type Foothold } from "../../../world/floors.ts";
 import { openParcel } from "../../../world/parcel.ts";
@@ -22,7 +23,8 @@ const EVERYWHERE = { x0: -400, x1: 400, z0: -400, z1: 400 };
 const PACE = 0.06;
 const setting: Setting = place.furnish();
 const { solids } = openParcel<VenuePack>(bakeVenue(MODELS));
-const field = new ColliderField([...setting.walls.map(collideBlock), ...collidePieces(STANCE, setting.pieces, solids)]);
+const furniture = collidePieces(STANCE, setting.pieces, solids);
+const field = new ColliderField([...setting.walls.map(collideBlock), ...furniture]);
 const floors = new Floors([], () => 0);
 floors.stand({ ...STANCE, pits: [EVERYWHERE], pieces: [...setting.floors, BUBBLE_FLOOR] });
 
@@ -78,6 +80,46 @@ describe("the way up", () => {
     const reach = walk(standAt(START), [BUBBLE_FOOT, LANDING[1], CLIMB[200]!]);
     expect(floors.levelOf(reach, 0)).toBeLessThan(1);
   });
+});
+
+describe("the whole night", () => {
+  it("is played on foot from the first step to the drink that leads home", () => {
+    const night = new Rehearsal(place, "7", "", furniture);
+    const go = (across: number, out: number, until?: () => boolean) => night.walk(across, out, until);
+    const round = (from: number, to: number) => {
+      for (const [across, , out] of onRing(from, to, 17)) go(across, out);
+    };
+    const angleOf = ([across, , out]: Vec) => Math.atan2(across, out);
+    const [ramp, cricket, thimble, bubble] = [angleOf(RAMP_WAY[0]), angleOf(CRICKET_HOME), angleOf(THIMBLE), angleOf(BUBBLE_FOOT)];
+
+    round(0, cricket);
+    go(CRICKET_HOME[0] * 0.85, CRICKET_HOME[2] * 0.85);
+    night.wait(6);
+    expect(night.log.map(({ what }) => what)).toEqual([DEEDS.song]);
+
+    round(cricket, ramp);
+    for (const [across, , out] of RAMP_WAY) go(across, out);
+    expect(night.at[1]).toBeCloseTo(BOWL.floor, 1);
+    for (let i = 0; i <= (LAPS + 0.5) * 16; i += 1) go(MORTAR_FOOT[0] + Math.sin((i / 16) * Math.PI * 2) * 2.1, MORTAR_FOOT[2] + Math.cos((i / 16) * Math.PI * 2) * 2.1);
+    expect(night.log.filter(({ what }) => what === DEEDS.lap)).toHaveLength(LAPS);
+    for (const [across, , out] of RAMP_WAY.toReversed()) go(across, out);
+    expect(night.at[1]).toBeCloseTo(0, 1);
+
+    round(ramp, thimble - 0.05);
+    go(Math.sin(thimble - 0.05) * 22, Math.cos(thimble - 0.05) * 22);
+    night.press("Tip the thimble");
+    go(Math.sin(bubble) * 17.4, Math.cos(bubble) * 17.4);
+    while (bubbleUp(night.clock) > 0.02) night.wait(0.2);
+    go(BUBBLE_FOOT[0], BUBBLE_FOOT[2]);
+    for (let waited = 0; waited < 40 && night.at[1] < LANDING[0][1] - 0.05; waited += 0.2) night.wait(0.2);
+    expect(night.at[1]).toBeCloseTo(LANDING[0][1], 1);
+
+    for (const [across, , out] of CLIMB.filter((_, i) => i % 4 === 0)) go(across, out);
+    expect(night.at[1]).toBeCloseTo(HOME.up, 1);
+    for (const [across, , out] of onRing(angleOf(night.at), 0.42, 1.9)) go(across, out);
+    night.press("Drink, and grow");
+    expect(night.isLeft).toBe(true);
+  }, 60_000);
 });
 
 describe("the two sizes", () => {

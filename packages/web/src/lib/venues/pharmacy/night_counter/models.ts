@@ -12,7 +12,7 @@ import { BOWL, HOME, LANDING, RAMP_WAY, RULER } from "./sizes.ts";
 const NAMES = ["SOAPWORT", "GLOW WORM", "MOON DUST", "MEADOW SEED", "DRAGON PEPPER", "STAR ANISE", "CRICKET SONG", "QUINCE JELLY", "FROST MINT"] as const;
 const CHALK = 0xf4f1e6;
 const MOONLIT = 0xa9c4ff;
-const [HIDE, BELLY, SUEDE, WOOL, MAPLE] = [0x3b3222, 0x8a7a4a, 0x7a4a35, 0x5d6f9a, 0xd9b77e] as const;
+const [HIDE, BELLY, WOOL, MAPLE] = [0x3b3222, 0x8a7a4a, 0x5d6f9a, 0xd9b77e] as const;
 const COLUMNS = 24;
 const SKIN = 0.18;
 const BANDS = [[1.2, 0], [4.16, 1], [4.62, HOME.up - HOME.kettle], [4.95, 2.8], [5.12, 4.5], [4.98, 5.4], [4.78, 6.4], [2.4, 8.4], [1.4, 9.4], [1.4, 15.6]] as const;
