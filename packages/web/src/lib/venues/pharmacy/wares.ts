@@ -115,7 +115,7 @@ export const WARES = {
     a.tube([[-radius - 0.031, 0, foot + 0.042], [-radius - 0.033, 0, foot + 0.02], [-radius - 0.034, 0, foot - 0.004]], 0.0068, BRASS, 7, POLISHED);
     a.cylinder(0.0045, 0.024, [-radius - 0.031, 0, foot + 0.05], BRASS, 0, 8, POLISHED);
     a.box([0.011, 0.05, 0.0075], [-radius - 0.031, 0, foot + 0.077], GILT, 0.003, { ...POLISHED, turn: [0, 0, 0.5] });
-    return a;
+    return a.standAs([{ x: 0, z: 0, halfW: 0, halfD: 0, round: 0.142, bottom: 0, top: ring }]);
   },
   flask_liquid: () => {
     const a = new Carver(9126, 0);

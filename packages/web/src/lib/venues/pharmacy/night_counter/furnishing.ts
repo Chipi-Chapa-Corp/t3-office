@@ -96,5 +96,5 @@ export const CANDLE_TOP = 1.75;
 export const LAMPS: readonly Vec[] = [[-1.7, 2.81, RING.out - 1.4], [1.8, 2.81, RING.out + 1.2]];
 export const LAMP_GLOW = LAMPS.map(([across, up, out]) => grown([across, up - 0.55, out]));
 
-const pillar = ([across, , out]: Vec, half: number, top: number): Block => ({ from: [across - half, 0, out - half], to: [across + half, top, out + half] });
-export const WALLS: readonly Block[] = [pillar(MORTAR_FOOT, 2.3, BOWL.floor - 0.4)];
+const pillar = ([across, , out]: Vec, [halfAcross, halfOut]: readonly [number, number], top: number): Block => ({ from: [across - halfAcross, 0, out - halfOut], to: [across + halfAcross, top, out + halfOut] });
+export const WALLS: readonly Block[] = ([[2.3, 1.2], [1.8, 1.8], [1.2, 2.3]] as const).map((half) => pillar(MORTAR_FOOT, half, BOWL.floor - 0.4));
