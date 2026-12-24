@@ -14,10 +14,11 @@ const LOCAL_RAYS = Float64Array.from({ length: RAYS * 3 }, (_, i) => {
 const TILTS = 6;
 const TILT_COUNT = TILTS * 2 + 1;
 const FAN = RAYS * 3;
-const fans = new Float64Array(TILT_COUNT ** 3 * FAN);
+const ROOM = 1 << 20;
 const isFanned = new Uint8Array(TILT_COUNT ** 3);
 
-let filled = new Uint8Array(1 << 20);
+let fans = new Float64Array(0);
+let filled = new Uint8Array(0);
 
 function fanFor(facingX: number, facingY: number, facingZ: number): number {
   const tiltX = Math.round(facingX * TILTS);
@@ -57,6 +58,7 @@ export class VoxelShade {
 
   constructor(points: Float64Array, pointCount: number, index: Uint32Array, cornerCount: number, twinCornerCount: number, reach: number) {
     this.#cell = reach / STEPS;
+    if (fans.length === 0) fans = new Float64Array(TILT_COUNT ** 3 * FAN);
     this.#measure(points, pointCount, twinCornerCount > 0);
     this.#fill(points, index, cornerCount - twinCornerCount, twinCornerCount);
   }
@@ -86,7 +88,7 @@ export class VoxelShade {
     this.#across = size(x1, this.#x0);
     this.#layer = this.#across * size(y1, this.#y0);
     const volume = this.#layer * size(z1, this.#z0);
-    if (volume > filled.length) filled = new Uint8Array(volume * 2);
+    if (volume > filled.length) filled = new Uint8Array(Math.max(ROOM, volume * 2));
     else filled.fill(0, 0, volume);
   }
 
