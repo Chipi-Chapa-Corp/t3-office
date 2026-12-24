@@ -12,7 +12,7 @@ import { toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { TownSeat } from "../world/seats.ts";
 import { ARM, type LivingVenue, raiseVenue, type VenueFrame, type Visitor } from "./livingVenue.ts";
 import { isInside, type Premises } from "./premises.ts";
-import type { Deed, Ring } from "./venue.ts";
+import type { Deed, Ring, SharedNotes } from "./venue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
 const IN_THE_STREET = { open: 45, close: 70 } as const;
@@ -127,12 +127,17 @@ export class Venues implements Fixture {
     return this.#living.filter(({ tenant }) => tenant);
   }
 
+  notesIn(key: object): Pick<SharedNotes, "read"> {
+    const { name, room } = this.#addresses.find(({ premises }) => premises.key === key)!.premises;
+    return { read: (note) => this.#benches?.get(`${name}-${room.seed}-${note}`) ?? null };
+  }
+
   get colliders(): readonly Collider[] {
     return this.#living.flatMap(({ colliders }) => colliders.all);
   }
 
   collidersNear(x: number, z: number): readonly Collider[] {
-    return this.#addresses.flatMap(({ living, isLocked, premises }) => [...(living?.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE) ?? []), ...(isLocked ? [premises.doorway] : [])]);
+    return this.#addresses.flatMap(({ living, isLocked, premises }) => [...(living?.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE) ?? []), ...(isLocked ? premises.doorways : [])]);
   }
 
   seatOf(id: string): TownSeat | null {

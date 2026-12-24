@@ -176,6 +176,7 @@ import { inQuad, type Placement } from "../lib/world/plan.ts";
 import { type MouseMode, ORBIT_FOV, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import type { BenchStore } from "../lib/benchStore.ts";
+import type { StreetNews } from "../lib/streetNews.ts";
 import { Controls } from "../lib/arcade/controls.ts";
 import { Barber } from "../lib/world/barber.ts";
 import { serviceAt } from "../lib/world/services.ts";
@@ -396,6 +397,7 @@ export interface OfficeScene3DProps {
   readonly pageStore: PageStore;
   readonly openBoard: string | null;
   readonly benchStore: BenchStore;
+  readonly streetNews: StreetNews;
   readonly onThing: (request: HandsRequest) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
@@ -1995,6 +1997,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const placeBefore = exteriorRef.current;
     const levelBefore = localPosRef.current && levelOfSelf();
     exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current, KEPT_DRAFTING);
+    propsRef.current.streetNews.attach(exteriorRef.current.flow);
     things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals, exteriorRef.current.nets);
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {
@@ -6194,7 +6197,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
-        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive });
+        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive, around: { walls: sittingId ? [] : collidersRef.current.around(rigLayoutX, rigLayoutY), rise } });
           if (townSeat) motoringRef.current?.sit(townSeat.id, rig.person.skeleton, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);

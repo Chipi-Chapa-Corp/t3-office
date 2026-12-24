@@ -1,5 +1,6 @@
 import type { Collider } from "@t3-office/protocol";
 import type { Stance } from "../world/plan.ts";
+import { collideSpaces, type Hall } from "../world/halls.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { SHOP, type Shop } from "../world/shopPlan.ts";
 import { collideDoorway } from "../world/solids.ts";
@@ -21,7 +22,7 @@ export interface Premises {
   readonly quarter: Quarter;
   readonly stance: Stance;
   readonly room: Room;
-  readonly doorway: Collider;
+  readonly doorways: readonly Collider[];
   readonly knockAt: Threshold | null;
 }
 
@@ -37,6 +38,17 @@ export function roomOf({ halfWidth, back, doorX, decor, building }: Shop): Room 
 export function premisesOf(shops: readonly Shop[]): Premises[] {
   return shops.flatMap((shop) => {
     const front = venueOf(shop.trade);
-    return front ? [{ key: shop, name: front.name, quarter: "venues", stance: shop, room: roomOf(shop), doorway: collideDoorway(shop), knockAt: null }] : [];
+    return front ? [{ key: shop, name: front.name, quarter: "venues", stance: shop, room: roomOf(shop), doorways: [collideDoorway(shop)], knockAt: null }] : [];
+  });
+}
+
+export function hallPremisesOf(halls: readonly Hall[]): Premises[] {
+  return halls.map((hall) => {
+    const { halfWidth, back, height, decor, building, venue, plan } = hall;
+    const parts = plan.spaces.map(({ quad }) => quad);
+    const deep = DEEPEST_STEP - Math.min(...plan.spaces.map(({ low }) => low));
+    const { x0, x1 } = plan.doors[0]!.quad;
+    const room = { halfWidth, back, front: plan.front, height, deep, doorX: (x0 + x1) / 2, paint: decor.paint, seed: building.seed, parts };
+    return { key: hall, name: venue, quarter: "venues", stance: hall, room, doorways: collideSpaces(hall, plan.doors), knockAt: null };
   });
 }

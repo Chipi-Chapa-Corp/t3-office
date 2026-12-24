@@ -49,7 +49,7 @@ export function takeCensus(sites: readonly Site[], { models }: PackedKit, within
   };
   for (const { place, placements, things } of sites) {
     for (const { asset, x, y, z } of placements) {
-      if (!inQuad(within, x, z)) continue;
+      if (!inQuad(within, x, z) || asset.includes("#")) continue;
       const goods = goodsOf(asset);
       const isWhole = goods.length === 1 && goods[0]!.count === byName.get(asset)!.count;
       if (!isWhole) count({ place, what: asset, on: null, answer: answerOf(asset) });

@@ -27,7 +27,7 @@ export function flatsIn(buildings: readonly Building[]): Premises[] {
       const { door, parts } = flat;
       const { y, height } = plan.storeys[door.storey]!;
       const room = { halfWidth: building.w / 2 - THICK.party, back: THICK.street - building.d, front: -THICK.street, height, deep: ON_THE_FLOOR, doorX: door.x, paint: 0, seed: building.seed, parts };
-      return [{ key: flat, name, quarter: "flats", stance: { x: building.x, y: BLOCK_Y + y, z: building.z, rotY: building.rotY }, room, doorway: shutDoor(building, door, y), knockAt: { x: door.x, z: door.z, isOut: (hour) => isWithin(hour, OUT[name]) } }];
+      return [{ key: flat, name, quarter: "flats", stance: { x: building.x, y: BLOCK_Y + y, z: building.z, rotY: building.rotY }, room, doorways: [shutDoor(building, door, y)], knockAt: { x: door.x, z: door.z, isOut: (hour) => isWithin(hour, OUT[name]) } }];
     });
   });
 }

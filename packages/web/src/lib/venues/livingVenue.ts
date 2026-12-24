@@ -56,8 +56,11 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
   return pieces.flatMap((piece) => {
     const { x, y, z, rotY } = standPiece(shop, piece);
     const [sx, sy, sz] = piece.scale ?? [1, 1, 1];
-    const raised = solids[piece.asset]!.map((shape) => ({ ...shape, bottom: shape.bottom + piece.at[1] / sy, top: shape.top + piece.at[1] / sy }));
-    return placeSolids([{ model: "piece", x, y, z, rotY, sx, sy, sz }], { piece: raised.filter(({ top }) => top * sy > BODY_SLAB.from) });
+    const storey = piece.at[1] < BODY_SLAB.to ? 0 : piece.at[1];
+    const up = (piece.at[1] - storey) / sy;
+    const raised = solids[piece.asset]!.map((shape) => ({ ...shape, bottom: shape.bottom + up, top: shape.top + up }));
+    const colliders = placeSolids([{ model: "piece", x, y, z, rotY, sx, sy, sz }], { piece: raised.filter(({ top }) => top * sy > BODY_SLAB.from) });
+    return storey === 0 ? colliders : colliders.map((collider) => ({ ...collider, bottom: storey, top: collider.top + storey }));
   });
 }
 
