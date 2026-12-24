@@ -7,9 +7,11 @@ import { Machines } from "../arcade/machines.ts";
 import { poseAt } from "../arcade/poses.ts";
 import { placeHome } from "../things/homes.ts";
 import { stockOn } from "../things/stock.ts";
+import type { Shelves } from "../things/goods.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
@@ -20,8 +22,9 @@ import { type Building, type Footing, type Placement, type Stance, toWorldSpot }
 import { PANE } from "./shopDoorProps.ts";
 import { BLIND, type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
-import { type RoomLamp, ShopRooms } from "./shopRooms.ts";
+import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
+import { premisesOf } from "../venues/premises.ts";
 import { Venues } from "../venues/venues.ts";
 
 const DETAIL_REACH = 15;
@@ -106,7 +109,7 @@ export class Shops extends ShopRooms {
     super(buildings);
     this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement), place);
-    this.venues = new Venues(this.list);
+    this.venues = new Venues(premisesOf(this.list));
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
     const owners = fittings.flatMap((own, i) => own.map(({ placement }) => ({ placement, shop: this.list[i]! })));
@@ -118,7 +121,7 @@ export class Shops extends ShopRooms {
     return this.venues.livingIn(shop)?.post ?? this.posts[this.list.indexOf(shop)]!;
   }
 
-  override lampsNear(x: number, z: number, y = BLOCK_Y): readonly RoomLamp[] {
+  override lampsNear(x: number, z: number, y = BLOCK_Y): readonly Lamp[] {
     const room = this.roomAt(x, z, y);
     const venue = room && this.venues.livingIn(room);
     if (venue) return venue.lamps;
@@ -128,7 +131,7 @@ export class Shops extends ShopRooms {
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
   }
 
-  #lampsBehindWindow(x: number, z: number, y: number): readonly RoomLamp[] {
+  #lampsBehindWindow(x: number, z: number, y: number): readonly Lamp[] {
     const seen = this.windowAt(x, z, y);
     const venue = seen && this.venues.livingIn(seen.shop);
     return venue ? venue.lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * seen.closeness })) : [];
@@ -191,6 +194,10 @@ export class Shops extends ShopRooms {
   detach(): void {
     this.#goods = this.#shelved = this.#leaves = this.#panes = this.#machines = this.#claws = null;
     this.#cinemas.length = 0;
+  }
+
+  stock(shelves: Shelves): void {
+    shelves.add(this.fittings.flat().map(({ placement }) => placement), this.#goods!);
   }
 
   showDetailsNear({ x, z }: Spot): void {

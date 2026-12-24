@@ -3,6 +3,9 @@ import type { WorldBounds } from "../office3dBuilder.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
+import type { Lamp } from "../render/lampVolume.ts";
+import { canopiesOf } from "../weather/canopies.ts";
+import type { Canopy } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";
@@ -140,7 +143,7 @@ export class Neighbourhood extends Place<Shops> {
     return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.#open.shops.coverAt(x, z, y);
   }
 
-  lampsNear(x: number, z: number, y: number): readonly RoomLamp[] {
+  lampsNear(x: number, z: number, y: number): readonly Lamp[] {
     const { cellar } = this.plan;
     return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.#open.shops.lampsNear(x, z, y);
   }

@@ -1,24 +1,21 @@
+import type { Lamp } from "../render/lampVolume.ts";
 import { STEP } from "./floors.ts";
 import { BLOCK_Y } from "./levels.ts";
-import { boundsOf, type Building, inQuad, type Quad, type Room, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
 const LOOKS_IN_FROM = 7;
 const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
 
-export interface RoomLamp {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly reach: number;
-  readonly color: number;
-  readonly strength: number;
+export function behindWalls(room: Stance & Pick<Room, "halfWidth" | "back" | "height">): Pick<Lamp, "decay" | "room"> {
+  const { rotY, halfWidth, back, height, y } = room;
+  return { decay: 1.3, room: { ...toWorldSpot(room, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + height } };
 }
 
-export function lampsIn(room: Room): RoomLamp[] {
+export function lampsIn(room: Room): Lamp[] {
   const { height, ...lamp } = LAMPLIGHT;
-  return [0.3, 0.75].map((share) => ({ ...lamp, ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
+  return [0.3, 0.75].map((share) => ({ ...lamp, ...behindWalls(room), ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
 }
 
 const isOnStoreyOf = (room: Room, y: number): boolean => y >= room.y - STEP && y <= room.y + room.height;
@@ -58,7 +55,7 @@ export class ShopRooms {
     return shop && this.#covers[this.list.indexOf(shop)]!;
   }
 
-  lampsNear(x: number, z: number, y = BLOCK_Y): readonly RoomLamp[] {
+  lampsNear(x: number, z: number, y = BLOCK_Y): readonly Lamp[] {
     const shop = this.roomAt(x, z, y);
     return shop ? lampsIn(shop) : [];
   }

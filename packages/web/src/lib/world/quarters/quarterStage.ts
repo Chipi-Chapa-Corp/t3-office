@@ -1,5 +1,6 @@
 import type { QuarterName } from "@t3-office/protocol";
 import * as THREE from "three";
+import { Shelves } from "../../things/goods.ts";
 import { placeHome } from "../../things/homes.ts";
 import type { ThingStage } from "../../things/thingStage.ts";
 import { FountainJets } from "../fountainJets.ts";
@@ -168,13 +169,21 @@ function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarte
   yield standOwn(own);
 }
 
-function* furnish({ placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage): Steps {
-  yield { root: new THREE.Group(), dispose: () => shops.detach() };
+function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage): Steps {
+  const shelves = new Shelves(kit, (x, z) => shops.roomAt(x, z));
+  yield {
+    root: new THREE.Group(),
+    dispose() {
+      things.clearOut(name, shelves);
+      shops.detach();
+    },
+  };
   const small = placements.filter((placement) => !isTall(kit, placement) && !sways.placements.includes(placement));
   const homes = outdoorThings.map(placeHome);
   const batch = yield* KitBatch.raise(kit, [...small, ...homes], "street");
   const street = new Furniture(batch, kit, small, homes);
   things.attachHomes(outdoorThings, street.batch, small.length);
+  shelves.add(small, street.batch);
   yield street;
   const moving = new KitBatch(kit, [...sways.placements, ...nets.placements], "street");
   sways.attach(moving, 0);
@@ -182,12 +191,14 @@ function* furnish({ placements, outdoorThings, sways, nets, shops }: Ward, kit: 
   yield moving;
   yield new FountainJets(placements);
   yield* shops.attach(kit, things);
+  shops.stock(shelves);
+  things.stock(name, shelves);
 }
 
 export class QuarterStage {
   readonly root = new THREE.Group();
   readonly #walls = new Layer(this.root, raiseWalls);
-  readonly #insides = new Layer(this.root, furnish);
+  readonly #insides = new Layer(this.root, (ward: Ward, kit, things) => furnish(this.name, ward, kit, things));
   #quarter: Quarter;
 
   constructor(quarter: Quarter) {

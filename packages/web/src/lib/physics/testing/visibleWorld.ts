@@ -25,7 +25,7 @@ import { wrapTown } from "../../world/townMesh.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
 import { type Disc, type Placement, type Stance, SHRUBS } from "../../world/plan.ts";
-import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
+import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import type { PackedSurface } from "../../world/surfaceBuilder.ts";
 import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
@@ -117,7 +117,8 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
   );
   root.add(...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
   root.add(office.root, buildSkateparkMesh(layout), fillPond(garden.pond!));
-  root.add(...open.shops.all.flatMap(({ fittings }) => fittings.flat()).flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
+  const fittings = open.shops.all.flatMap((shops) => shops.fittings.flat()).map(({ placement }) => placement);
+  root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
   root.add(...open.shops.all.flatMap(({ posts }) => posts).flatMap((post) => (post ? [standKeeper(post)] : [])));
   root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && (FLOORS.has(prop.asset) || !isSteppedOver(prop))).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
@@ -136,6 +137,7 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
       ...open.colliders,
       ...exterior.parked,
       ...collideHomes(open.things),
+      ...collideLoose([...props, ...fittings]),
       ...collideFurnishing(layout, furniture),
     ],
     floorYAt: (x, z) => {

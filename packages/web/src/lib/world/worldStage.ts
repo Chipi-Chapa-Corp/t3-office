@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
-import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
+import { type OfficeLayout, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
 import { CellarLid } from "./cellar/cellarLid.ts";
 import { CellarRoom } from "./cellar/cellarRoom.ts";
@@ -10,15 +10,18 @@ import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePl
 import { POND } from "./parkLayout.ts";
 import { type Glow, padded, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
+import { Shelves } from "../things/goods.ts";
 import { placeHome } from "../things/homes.ts";
+import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { VenueFrame } from "../venues/livingVenue.ts";
-import { shineLamps } from "./beam.ts";
+import { type Lamp, shineLamps } from "./beam.ts";
 import { isBehindBuilding } from "./viewpoint.ts";
+import { GROUND_FLOOR } from "./floors.ts";
 import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
@@ -29,7 +32,7 @@ import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, Easte
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
-import { enableLitChannel, PaintPass } from "./paintPass.ts";
+import { PaintPass } from "./paintPass.ts";
 import type { Quarter } from "./quarters/quarter.ts";
 import type { QuarterStage } from "./quarters/quarterStage.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
@@ -51,6 +54,7 @@ export interface StageFrame {
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
   readonly things: ThingStage;
+  readonly lamps: readonly Lamp[];
   readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
@@ -123,7 +127,6 @@ export class WorldStage {
   readonly #sight = new THREE.Vector3();
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
-  readonly #removeLitChannel = enableLitChannel();
   #kit: Kit | null = null;
   #isKitSettled = false;
   #interior: Interior | null = null;
@@ -193,7 +196,7 @@ export class WorldStage {
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
     this.#seenAt = frame.timeSec;
-    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps()], frame.focus);
+    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
     const { shops } = frame.place.open;
     const { cellar, lid } = this.#exterior!;
     shops.showDetailsNear(frame.focus);
@@ -236,7 +239,6 @@ export class WorldStage {
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();
-    this.#removeLitChannel();
   }
 
   #setAir(frame: StageFrame): void {
@@ -325,7 +327,7 @@ export class WorldStage {
     exterior.grass.dispose();
   }
 
-  #refreshInterior({ world, layout, placed }: StageFrame): boolean {
+  #refreshInterior({ world, layout, placed, things }: StageFrame): boolean {
     const furnitureKey = placed.map((p) => `${p.id}:${p.x}:${p.y}`).join("|");
     const isCurrent = this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey;
     if (!isCurrent) {
@@ -338,6 +340,9 @@ export class WorldStage {
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
     interior.props = new KitBatch(this.#kit, interior.placements, "office");
+    const shelves = new Shelves(this.#kit, () => null);
+    shelves.add(interior.placements, interior.props);
+    things.stock("office", shelves);
     interior.root.add(interior.props.root);
     interior.root.updateMatrixWorld(true);
     return true;
@@ -361,6 +366,8 @@ export class WorldStage {
     const homes = town.outdoorThings.map(placeHome);
     const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
     things.attachHomes(town.outdoorThings, street, outdoors.length);
+    const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
+    shelves.add(outdoors, street);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
     const movers = [town.sways, place.life, place.fireflies, town.nets, place.balloon, songbirds, place.cellarDoor];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
@@ -381,6 +388,8 @@ export class WorldStage {
       ...[...place.shops.attach(this.#kit, things)].filter((fixture) => fixture !== null),
       place.flow.attach(this.#kit),
     ];
+    place.shops.stock(shelves);
+    things.stock("town", shelves);
     exterior.root.add(exterior.jets.root, exterior.easterEggs.root, ...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);
     return true;
@@ -480,3 +489,17 @@ export class WorldStage {
     });
   }
 }
+
+export const offerMirror: Offering = ({ self, at, stage, props }) => {
+  const mirror = self.sittingOnId ? undefined : stage.mirrorNear(...at);
+  return mirror ? { label: hintToLook(mirror), press: props.onUseMirror } : null;
+};
+
+export const offerEasterEgg: Offering = ({ self, at, stage, body }) => {
+  const label = stage.easterEggHintNear(...at);
+  const press = () => {
+    const teleportTo = stage.interactEasterEggNear(...at, performance.now(), body.burst)?.teleportTo;
+    if (teleportTo) Object.assign(self, { x: teleportTo.x / WORLD_SCALE, y: teleportTo.z / WORLD_SCALE, floor: GROUND_FLOOR, vx: 0, vy: 0 });
+  };
+  return label && { label, press };
+};
