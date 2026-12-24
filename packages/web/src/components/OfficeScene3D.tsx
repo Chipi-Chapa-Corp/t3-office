@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/atmosphereEngine.ts";
+import { createProductionAtmospherePipeline } from "../lib/atmosphereEngine.ts";
 import { reachLaunchStage } from "../lib/launchTimings.ts";
 import { pageValue, setPageValue } from "../lib/pageState.ts";
-import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
+import { askExtensionsEarly, whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
   CAR_KNOCKDOWN_MS,
@@ -3327,6 +3327,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
+    askExtensionsEarly(renderer);
     const renderGraph = new RenderGraph(scene);
     const cameraView = new CameraView();
     const programKeeper = new ProgramKeeper();
@@ -3416,11 +3417,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     shadowTexRef.current = shadowTex;
 
     let sceneReadyReported = false;
-    atmosphere.compilePostProcessing();
+    atmosphere.compilePostProcessing(worldStage.paintMaterial);
     reachLaunchStage("graphics");
     const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
     let unmounted = false;
-    const compileHiddenShaders = async () => {
+    const finishBehindTheScenes = async () => {
+      if (atmosphere.isSoftwareGpu) return;
+      await worldStage.openSky();
       for (const drawable of renderGraph.allToCompile()) {
         if (shaderGate.isOpenFor(drawable)) continue;
         await new Promise(requestAnimationFrame);
@@ -4559,7 +4562,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       rainSlotHash(slot, seed) < 0.28 &&
       !(rainSlotHash(slot - 1, seed) < 0.28 && rainSlotHash(slot - 2, seed) < 0.28);
 
-    const isSoftwareGpu = detectSoftwareWebGL(renderer);
+    const { isSoftwareGpu } = atmosphere;
     let qualityTier: ShadowQualityTier = isSoftwareGpu ? 2 : 0;
     if (isSoftwareGpu) {
       const swDpr = Math.min(window.devicePixelRatio || 1, 0.8);
@@ -7288,7 +7291,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         reachLaunchStage("shaders");
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
-          return compileHiddenShaders();
+          return finishBehindTheScenes();
         });
       }
     };

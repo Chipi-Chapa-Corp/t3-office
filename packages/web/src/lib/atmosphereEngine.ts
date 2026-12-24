@@ -4,7 +4,7 @@ import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js"
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { noteGraphicsCard } from "./launchTimings.ts";
-import { whenProgramsReady } from "./shaderPrograms.ts";
+import { compileScreenMaterials, shadowForms, whenProgramsReady } from "./shaderPrograms.ts";
 
 function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
   const skyScene = new THREE.Scene();
@@ -286,11 +286,6 @@ class FastBloomPass extends Pass {
   }
 }
 
-const SCREEN_TRIANGLE = new THREE.BufferGeometry().setAttribute(
-  "position",
-  new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3),
-);
-
 const CrispOutputShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
@@ -358,16 +353,17 @@ export interface AtmosphereStateInput {
 
 export interface ProductionAtmospherePipeline {
   readonly composer: EffectComposer;
+  readonly isSoftwareGpu: boolean;
   apply(state: AtmosphereStateInput): void;
   setQualityTier(tier: 0 | 1 | 2): void;
   resize(width: number, height: number): void;
   render(): void;
   compile(drawables: readonly THREE.Object3D[]): Promise<void> | null;
-  compilePostProcessing(): void;
+  compilePostProcessing(paintMaterial: THREE.Material): void;
   dispose(): void;
 }
 
-export function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
   try {
     const gl = renderer.getContext();
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
@@ -443,6 +439,7 @@ export function createProductionAtmospherePipeline(
 
   return {
     composer,
+    isSoftwareGpu,
     apply({ dayFactor, nightFactor, duskFactor, rainFactor }) {
       const nightWeight = nightFactor * nightFactor;
       bloomPass.threshold = 1.26 - nightWeight * 0.12;
@@ -493,19 +490,18 @@ export function createProductionAtmospherePipeline(
       }
       composer.render();
     },
-    compilePostProcessing() {
+    compilePostProcessing(paintMaterial) {
       if (directRenderMode) return;
-      renderer.setRenderTarget(composer.readBuffer);
-      for (const material of bloomPass.materials) {
-        renderer.compile(new THREE.Mesh(SCREEN_TRIANGLE, material), camera);
-      }
-      renderer.setRenderTarget(null);
-      renderer.compile(new THREE.Mesh(SCREEN_TRIANGLE, outputGradePass.material), camera);
+      compileScreenMaterials(renderer, composer.readBuffer, [paintMaterial, ...bloomPass.materials]);
+      compileScreenMaterials(renderer, null, [outputGradePass.material]);
     },
     compile(drawables) {
       const group = new THREE.Object3D();
       group.children = [...drawables];
       renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
+      renderer.compile(group, camera, scene);
+      group.children = [...shadowForms(drawables)];
+      renderer.setRenderTarget(composer.readBuffer);
       renderer.compile(group, camera, scene);
       return whenProgramsReady(renderer);
     },
