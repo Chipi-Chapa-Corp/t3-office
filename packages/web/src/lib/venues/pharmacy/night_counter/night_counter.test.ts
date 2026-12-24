@@ -61,8 +61,8 @@ describe("the furniture", () => {
 
 describe("the way up", () => {
   it("leads all the way round the counter", () => {
-    const once = walk(standAt(START), onRing(0, Math.PI * 2, 17.4));
-    expect(missedBy(once, [0, 0, 17.4])).toBeLessThan(0.3);
+    const once = walk(standAt(START), onRing(0, Math.PI * 2, 17));
+    expect(missedBy(once, [0, 0, 17])).toBeLessThan(0.3);
   });
 
   it("leads up the ruler, over the rim into the mortar, and out again", () => {
@@ -109,7 +109,7 @@ describe("the whole night", () => {
       if (!night.walk(across, out)) throw new Error(`Stuck at ${night.at.map((part) => part.toFixed(2)).join(", ")} on the way to ${across.toFixed(2)}, ${out.toFixed(2)}`);
     };
     const round = (from: number, to: number) => {
-      for (const [across, , out] of onRing(from, to, 17.4)) go(across, out);
+      for (const [across, , out] of onRing(from, to, 17)) go(across, out);
     };
     const angleOf = ([across, , out]: Vec) => Math.atan2(across, out);
     const [ramp, cricket, thimble, bubble] = [angleOf(RAMP_FRONT), angleOf(CRICKET_HOME), angleOf(THIMBLE), angleOf(BUBBLE_FOOT)];
@@ -130,7 +130,7 @@ describe("the whole night", () => {
     round(ramp, thimble - 0.03);
     go(Math.sin(thimble - 0.03) * 22, Math.cos(thimble - 0.03) * 22);
     night.press("Tip the thimble");
-    go(Math.sin(bubble) * 17.4, Math.cos(bubble) * 17.4);
+    go(Math.sin(bubble) * 17, Math.cos(bubble) * 17);
     while (bubbleUp(night.clock) < 1) night.wait(0.2);
     while (bubbleUp(night.clock) > 0.02) night.wait(0.2);
     go(BUBBLE_FOOT[0], BUBBLE_FOOT[2]);
