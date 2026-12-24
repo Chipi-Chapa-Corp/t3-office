@@ -18,7 +18,7 @@ export const RAINBOW = [0xff6b5e, 0xffb13d, 0xffe45c, 0x6fd68a, 0x6bb7ff].map((t
 export const CHALK_TIP: Vec = [0, 0, TIP];
 export const CHALK_WIDTH = GAP * 0.86;
 
-const drawing: Hold = { ...gripped([-0.15, 0.96, 0.24], [LEANS, 0, 0], GRIP), hands: [clasp(GRIP, 0.0165, [-1, 0, 0]), null], gaze: 0.3, view: gripped([-0.2, -0.3, 0.3], [0.2, 0.12, 0], GRIP) };
+const drawing: Hold = { ...gripped([-0.15, 0.96, 0.24], [LEANS, 0, 0], GRIP), hands: [clasp(GRIP, 0.019, [-1, 0, 0]), null], gaze: 0.3, view: gripped([-0.2, -0.3, 0.3], [0.2, 0.12, 0], GRIP) };
 
 export const chalk: ThingSpec = {
   name: "Rainbow chalk",
@@ -30,7 +30,7 @@ export const chalk: ThingSpec = {
   halfLength: TIP,
   rests: { put: rest, fallen: [rest] },
   body: boxBody([0, 0, 0.05], [GAP * 5, THICK * 2, 1.14], 0.15, 0.6),
-  carry: { type: "held", ...gripped([-0.29, 0.92, 0.12], [-1.05, 0, 0], LOWER), hands: [clasp(LOWER, 0.017, [-1, 0, 0], [0, -1, 0]), null], gaze: 0, view: gripped([-0.25, -0.4, 0.42], [-0.9, 0.1, 0], LOWER) },
+  carry: { type: "held", ...gripped([-0.33, 0.92, 0.12], [-1.05, 0, 0], LOWER), hands: [clasp(LOWER, 0.017, [-1, 0, 0], [0, -1, 0]), null], gaze: 0, view: gripped([-0.25, -0.4, 0.42], [-0.9, 0.1, 0], LOWER) },
   use: { type: "raise", start: "Draw a rainbow", again: null, stop: "Stop drawing", seconds: 0.3, burnsOut: false, hold: () => drawing },
   sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.12),
 };

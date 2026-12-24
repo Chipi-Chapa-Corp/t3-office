@@ -97,7 +97,7 @@ export const skateboard: ThingSpec = {
     fallen: [{ roll: 0, lift: 0, motion: AT_REST }, { roll: Math.PI, lift: HEIGHT, motion: AT_REST }],
   },
   body: { ...boxBody([0, HEIGHT / 2, 0], [HALF_WIDTH * 2, HEIGHT, HALF_LENGTH * 1.9], 0.22, 0.34), sparks: true },
-  carry: { type: "held", ...underArm, hands: [{ at: [0, UNDER_DECK - 0.006, 0.02], palm: [0, 1, 0], fingers: [1, 0, 0], fold: 0.5 }, null], gaze: 0, view: { at: [-0.42, -0.42, 0.34], turn: [0.1, 0.15, -UP + 0.2] } },
+  carry: { type: "held", ...underArm, hands: [{ at: [0, UNDER_DECK - 0.01, 0.02], palm: [0, 1, 0], fingers: [1, 0, 0], fold: 0.5 }, null], gaze: 0, view: { at: [-0.42, -0.42, 0.34], turn: [0.1, 0.15, -UP + 0.2] } },
   use: {
     type: "ride",
     start: "Ride",

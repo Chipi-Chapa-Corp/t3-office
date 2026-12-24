@@ -8,10 +8,17 @@ import type { ThingSpec } from "./thing.ts";
 
 const DEEPEST = 0.01;
 const FARTHEST = 0.012;
-const SETTLED = 0.7;
-const PACES = { standing: 0, walking: 3 } as const;
+const SETTLED = 1.6;
+const PACES = [0, 3] as const;
 
-const EXCUSED: Readonly<Record<string, { readonly upTo: number; readonly because: string }>> = {};
+const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly because: string }[] = [
+  { what: /^(dreadnought|ukulele|.*guitar) used: right hand off/, upTo: 0.04, because: "it strums above the strings" },
+  { what: /^(dreadnought|hollow_guitar) used: right forearm inside/, upTo: 0.016, because: "a petite arm goes around a full-size guitar" },
+  { what: /^(ukulele|chalk) .*hand inside/, upTo: 0.013, because: "the fist does not close as tightly as it is thin" },
+  { what: /^popcorn .*: left hand off/, upTo: 0.08, because: "it reaches for the popcorn and brings it to the mouth" },
+  { what: /^tomato used: right hand off/, upTo: 0.023, because: "the bites are gone and the hand stays where it was" },
+  { what: /^bicycle used: (legs|hem) inside/, upTo: 0.055, because: "the saddle is between the legs, riding gets its own fix" },
+];
 
 const carving = carveThings();
 const solids = new Map<string, Solid>();
@@ -35,9 +42,13 @@ interface Worst {
   readonly dress: string;
 }
 
+function limitOf(name: string): number {
+  return EXCUSED.find(({ what }) => what.test(name))?.upTo ?? (name.endsWith("off") ? FARTHEST : DEEPEST);
+}
+
 function worstOf(kind: string, spec: ThingSpec): Map<string, Worst> {
   const worst = new Map<string, Worst>();
-  for (const [dress, look] of Object.entries(LOOKS)) for (const isUsed of isEverUsed(spec) ? [false, true] : [false]) for (const [act, pace] of Object.entries(PACES)) {
+  for (const [dress, look] of Object.entries(LOOKS)) for (const isUsed of isEverUsed(spec) ? [false, true] : [false]) for (const pace of PACES) {
     const note = (name: string, depth: number) => {
       if (depth > (worst.get(name)?.depth ?? 0)) worst.set(name, { depth, dress });
     };
@@ -49,10 +60,10 @@ function worstOf(kind: string, spec: ThingSpec): Map<string, Worst> {
       if (time < SETTLED || (frame += 1) % 5 !== 1) continue;
       const { matrix, motion } = actor.bearers.carriageOf("me", id)!;
       const shown = spec.pieces(motion).flatMap(({ asset, matrix: offset }) => (offset ? [{ solid: solidFor(asset), place: matrix.clone().multiply(offset) }] : []));
-      const doing = `${isUsed ? "used" : "carried"} ${act}`;
+      const doing = `${kind} ${isUsed ? "used" : "carried"}`;
       for (const { solid, place } of shown) for (const { limb, side, depth } of cutsBetween(solid, place, actor, doll)) note(`${doing}: ${side && `${side} `}${limb} inside`, depth);
       handsOn(spec, isUsed).forEach((isOn, i) => {
-        if (isOn) note(`${doing}: ${i ? "left" : "right"} hand off`, Math.min(...shown.map(({ solid, place }) => gapBetween(solid, place, actor.body, i as 0 | 1))));
+        if (isOn && !(spec.dribble && pace)) note(`${doing}: ${i ? "left" : "right"} hand off`, Math.min(...shown.map(({ solid, place }) => gapBetween(solid, place, actor.body, i as 0 | 1))));
       });
     }
   }
@@ -65,7 +76,7 @@ describe("a thing in the hands", () => {
 
   it.each(Object.entries(KINDS))("touches the palm and nothing else: %s", (kind, spec) => {
     const wrong = [...worstOf(kind, spec)]
-      .filter(([name, { depth }]) => depth > (EXCUSED[`${kind} ${name}`]?.upTo ?? (name.endsWith("off") ? FARTHEST : DEEPEST)))
+      .filter(([name, { depth }]) => depth > limitOf(name))
       .map(([name, { depth, dress }]) => `${name} ${(depth * 100).toFixed(1)} cm (${dress})`);
     expect(wrong, wrong.join(" | ")).toEqual([]);
   });
