@@ -45,9 +45,9 @@ export function layDown(bodyPivot: THREE.Object3D, fallen: number, isSomersault:
   const { rotation, position } = bodyPivot;
   rotation.x += (-Math.PI / 2 - rotation.x) * share;
   position.set(
-    Math.sin(rotation.y) * reach,
+    position.x * (1 - share) + Math.sin(rotation.y) * reach,
     position.y + (HIP_ON_FLOOR - position.y) * share,
-    Math.cos(rotation.y) * reach,
+    position.z * (1 - share) + Math.cos(rotation.y) * reach,
   );
 }
 

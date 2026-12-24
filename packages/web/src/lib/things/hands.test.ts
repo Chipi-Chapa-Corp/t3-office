@@ -80,6 +80,16 @@ function standWith(kinds: readonly string[]) {
 }
 
 describe("using what is in the hands", () => {
+  it("waters what was eaten back onto its plant, and nothing that was never planted", () => {
+    const { store, press, sent } = standWith(["watering_can", "tomato", "apple"]);
+    for (const id of ["tomato:home", "apple:home"]) store.update({ id, step: 0, place: { type: "gone", since: 0, departure: null } });
+    press("E");
+    press("E");
+    expect(sent.at(-1)).toEqual({ type: "water_things", id: "watering_can:home", ids: ["tomato:home"] });
+    expect(store.get("tomato:home")).toBeNull();
+    expect(store.get("apple:home")).not.toBeNull();
+  });
+
   it("eats an apple bite by bite until it is gone", () => {
     const { store, press } = standWith(["apple"]);
     press("E");

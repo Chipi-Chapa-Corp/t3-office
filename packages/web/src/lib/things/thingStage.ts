@@ -127,6 +127,10 @@ export class ThingStage {
     return this.loose.flatMap(({ spec, spot }) => collideThing(spec.model, spot));
   }
 
+  get eaten(): readonly ThingHome[] {
+    return this.#homes.filter(({ id }) => this.#store.get(id)?.place.type === "gone");
+  }
+
   get colliders(): ColliderField {
     return this.#colliders;
   }
