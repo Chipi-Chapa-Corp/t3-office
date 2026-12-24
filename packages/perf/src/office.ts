@@ -88,8 +88,8 @@ function buildHistory(length: number): T3Message[] {
   }));
 }
 
-function installPerfAdapter(world: PerfWorld): void {
-  const threads = buildThreads(world);
+function installPerfAdapter(world: PerfWorld): { toggleSubagent(): void } {
+  let threads = buildThreads(world);
   const history = buildHistory(world.historyLength);
   const startedAt = Date.now();
   const refreshDemo = DemoT3HostAdapter.prototype.refresh;
@@ -112,6 +112,14 @@ function installPerfAdapter(world: PerfWorld): void {
       status: "running",
     };
     return { ...base, messages: [...history, streaming], threadStatus: "running" };
+  };
+  const [first, ...others] = threads;
+  const { subagents } = first!;
+  return {
+    toggleSubagent() {
+      const isPresent = threads[0]!.subagents.length === subagents.length;
+      threads = [{ ...first!, subagents: isPresent ? subagents.slice(1) : subagents }, ...others];
+    },
   };
 }
 
@@ -160,15 +168,17 @@ function startWalker(port: number, index: number): () => void {
 
 export interface PerfOffice {
   readonly port: number;
+  toggleSubagent(): void;
   close(): Promise<void>;
 }
 
 export async function startPerfOffice(world: PerfWorld): Promise<PerfOffice> {
-  installPerfAdapter(world);
+  const { toggleSubagent } = installPerfAdapter(world);
   const server = await startOfficeServer({ port: 0, demoMode: true, stateFile: writeState(world) });
   const stopWalkers = Array.from({ length: world.walkers }, (_, index) => startWalker(server.port, index));
   return {
     port: server.port,
+    toggleSubagent,
     async close() {
       for (const stop of stopWalkers) stop();
       await server.close();
