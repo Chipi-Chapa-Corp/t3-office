@@ -2619,7 +2619,6 @@ export function App() {
             graffitiStrokes={graffitiStrokes}
             buildMode={buildMode}
             buildTool={buildTool}
-            sidebarWidth={0}
             behindBlur={expandedChatOpen && isInAgentZone}
             serverClockOffsetMs={serverClockOffsetMs}
             weatherSeed={weatherSeed}
