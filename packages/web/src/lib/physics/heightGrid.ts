@@ -234,7 +234,7 @@ export class HeightGrid {
   }
 
   addTriangles(positions: ArrayLike<number>, index: ArrayLike<number> | null, owner: number): void {
-    const { minX, minZ, cell, cols, floor: floors, top, bottom, underfoot } = this;
+    const { minX, minZ, cell, cols, floor: floors } = this;
     const count = index ? index.length : positions.length / 3;
     const { x: xs, y: ys, z: zs } = triangle;
     triangle.count = 3;
@@ -254,20 +254,16 @@ export class HeightGrid {
       const row1 = Math.min(this.rows - 1, Math.floor((Math.max(zs[0]!, zs[1]!, zs[2]!) - minZ) / cell));
       let lowestFloor = Infinity;
       let highestFloor = -Infinity;
-      let isUnderOthers = true;
-      let isWithinOthers = true;
       for (let row = row0; row <= row1; row += 1) {
         for (let at = row * cols + col0; at <= row * cols + col1; at += 1) {
           const floor = floors[at]!;
           if (floor < lowestFloor) lowestFloor = floor;
           if (floor > highestFloor) highestFloor = floor;
-          isUnderOthers &&= underfoot[at]! >= highest;
-          isWithinOthers &&= top[at]! >= highest && bottom[at]! <= lowest;
         }
       }
       if (lowest > highestFloor + this.ceiling) continue;
-      if (!isUnderOthers && lowest < highestFloor + BODY_SLAB.from) this.#standOn(owner);
-      if (isWithinOthers || highest < lowestFloor + BODY_SLAB.from) continue;
+      if (lowest < highestFloor + BODY_SLAB.from) this.#standOn(owner);
+      if (highest < lowestFloor + BODY_SLAB.from) continue;
       this.#block(lowest, highest, lowestFloor + BODY_SLAB.from, highestFloor + this.ceiling, owner);
     }
   }
