@@ -1,4 +1,4 @@
-import { type Driver, drive, type Lead } from "../../driving.ts";
+import { canStopBefore, type Driver, drive, type Lead } from "../../driving.ts";
 import type { PathPoint } from "./path.ts";
 import type { Gate, Route, Segment } from "./route.ts";
 import { LANE_WIDTH, type Phasing, STOP_SETBACK, type Streets, SWING_FROM, SWING_FULL } from "./streets.ts";
@@ -56,10 +56,10 @@ export interface Mover extends Driver {
 interface Chase {
   readonly haste: number;
   readonly fastest: number;
-  readonly cleared: number;
+  readonly cleared: number | null;
 }
 
-const AT_LEISURE: Chase = { haste: 1, fastest: Infinity, cleared: 0 };
+const AT_LEISURE: Chase = { haste: 1, fastest: Infinity, cleared: null };
 
 export type Phase = "go" | "clear" | "stop";
 
@@ -220,10 +220,12 @@ function paceThroughCorners({ route, at, cruise, build }: Mover, haste: number):
   return pace;
 }
 
-function askAgain(me: Mover, cleared: number): void {
-  if (me.granted <= cleared) return;
+function askAgain(me: Mover, cleared: number | null): void {
+  if (me.granted <= (cleared ?? 0)) return;
   const entered = me.route.gates[me.granted - 1];
-  if (entered && entered.line - noseOf(me) > me.speed * COMMITS_SECONDS + (me.speed * me.speed) / (2 * GENTLE_BRAKING)) me.granted -= 1;
+  if (!entered) return;
+  const room = entered.line - noseOf(me) - me.speed * COMMITS_SECONDS;
+  if (cleared === null ? room > (me.speed * me.speed) / (2 * GENTLE_BRAKING) : canStopBefore(me.speed, room)) me.granted -= 1;
 }
 
 export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, { haste, fastest, cleared }: Chase = AT_LEISURE): void {
@@ -232,7 +234,7 @@ export function advance(streets: Streets, me: Mover, others: readonly Mover[], l
   const gate = me.route.gates[me.granted];
   const call = me.route.calls[me.called];
   if (gate && !(call && call.at < gate.line)) {
-    if (me.granted < cleared || mayEnter(streets, me, gate, others, timeSec)) me.granted += 1;
+    if (cleared === null ? mayEnter(streets, me, gate, others, timeSec) : me.granted < cleared) me.granted += 1;
     else leads.push({ room: gate.line - noseOf(me) + LINE_MARGIN, speed: 0 });
   }
   if (call) {

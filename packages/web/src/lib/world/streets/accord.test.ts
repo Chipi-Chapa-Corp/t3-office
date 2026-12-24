@@ -81,7 +81,7 @@ describe("everybody sees the same street", { timeout: 120_000 }, () => {
     run(here, 0, 1, longBlocked);
     run(there, 0, 1, longBlocked);
     const news: StreetReport[] = [];
-    run(here, 1, 100, longBlocked, (time) => {
+    run(here, 1, 119, longBlocked, (time) => {
       if (Math.round(time * FRAMES) % (TELLS_EVERY * FRAMES) === 0) news.push(overTheWire(here.report()!));
       if (news[0] && time > news[0].time - NOON + 0.1) there.hear(news.shift()!);
       show(there, time, longBlocked(time - 0.9));
