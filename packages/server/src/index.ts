@@ -75,6 +75,7 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
+import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
 import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
@@ -1740,6 +1741,7 @@ export async function startOfficeServer(
     const room = findRoomAt({ x, y });
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
+  const cellar = new CellarSwitchboard(broadcast);
   const streetWatch = new StreetWatch({
     ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
     tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
@@ -3257,6 +3259,7 @@ export async function startOfficeServer(
         things: thingDesk.all,
         runs: arcade.runs,
         champions: arcade.champions,
+        cellar: cellar.state,
         benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
@@ -3297,6 +3300,11 @@ export async function startOfficeServer(
 
     if (msg.type === "start_run" || msg.type === "play_run") {
       arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (msg.type === "pull_lever" || msg.type === "stay_in_cellar") {
+      cellar.handle(msg, avatarId);
       return;
     }
 
@@ -4765,6 +4773,7 @@ export async function startOfficeServer(
         janitor.stop();
         cat.stop();
         thingDesk.stop();
+        cellar.stop();
         clearInterval(standProbeTimer);
         clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);

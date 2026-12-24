@@ -132,6 +132,15 @@ input[type="range"]:focus-visible {
   inset: 0;
 }
 
+.looks-around * {
+  pointer-events: none !important;
+}
+
+.looks-around .stage-wrap > canvas {
+  pointer-events: auto !important;
+  cursor: none !important;
+}
+
 .brand {
   margin: 0;
   display: flex;

@@ -9,6 +9,7 @@ export * from "./asks.ts";
 export * from "./meeting.ts";
 export * from "./benches.ts";
 export * from "./cat.ts";
+export * from "./cellar.ts";
 export * from "./elsewhere.ts";
 export * from "./facing.ts";
 export * from "./look.ts";

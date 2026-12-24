@@ -20,6 +20,7 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
+import { CellarChangedSchema, CellarStateSchema, PullLeverSchema, StayInCellarSchema } from "./cellar.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChronicleOpenedSchema, DeedToldSchema, ElsewhereSchema, EnterElsewhereSchema, LeaveElsewhereSchema, RestartElsewhereSchema, TellDeedSchema } from "./elsewhere.ts";
 import { FacingSchema } from "./facing.ts";
@@ -753,6 +754,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
+  PullLeverSchema,
+  StayInCellarSchema,
   ConveneMeetingSchema,
   SayAtMeetingSchema,
   DismissMeetingSchema,
@@ -1058,6 +1061,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   SketchWantedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
+  CellarChangedSchema,
   MeetingsSchema,
   BenchUpdatedSchema,
   ChronicleOpenedSchema,
@@ -1099,6 +1103,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     things: z.array(ThingStateSchema),
     runs: z.array(RunSchema),
     champions: ChampionsSchema,
+    cellar: CellarStateSchema,
     benches: z.array(BenchSchema),
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,
