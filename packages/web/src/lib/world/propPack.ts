@@ -23,6 +23,6 @@ export function packProps(recipes: Recipes): PropPack {
   const carved = carveRecipes(recipes);
   return {
     kit: joinKits(carved.map(([name, geometry]) => packModel(name, geometry))),
-    solids: Object.fromEntries(carved.filter(([name]) => !name.includes("#")).map(([name, geometry]) => [name, measureSolids(geometry)])),
+    solids: Object.fromEntries(carved.filter(([name]) => !name.includes("#")).map(([name, geometry]) => [name, geometry.solids ?? measureSolids(geometry)])),
   };
 }
