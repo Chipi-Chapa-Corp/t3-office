@@ -1,5 +1,4 @@
 import { DECK, ENTRANCE, MALL, RAILING, SIDE_DOOR, STAIRWELL, VAULT, WELL } from "../../../venues/mall/mallPlan.ts";
-import { GLAZING } from "../../facadeShader.ts";
 import { BLANK, type Finish, fromLeft, type Opening } from "../../masonry.ts";
 import type { Building } from "../../plan.ts";
 import { seeded } from "../../random.ts";
@@ -7,15 +6,13 @@ import { blend } from "../../sculptor.ts";
 import type { Site } from "../../site.ts";
 import { pediment, planted, surround } from "../ornaments.ts";
 import { hatch } from "../roofLife.ts";
+import { frame, GLASS, glaze, LAMPLIGHT, LINING, litHall, paint } from "./hallWindows.ts";
 
 const METAL = 0x2b3a57;
-const LAMPLIGHT = 0xffd9a0;
-const LINING = 0xe9dfca;
 const PIER = 0.9;
 const ARCH = { out: 0.5, back: -0.5, steps: 16 } as const;
 const HALF = MALL.w / 2;
 const WING = HALF - WELL.x1 - PIER;
-const GLASS = -0.2;
 const COURSE = { h: 0.32, out: 0.24 } as const;
 const PILASTER = { w: 0.5, out: 0.16 } as const;
 const MARQUEE = { half: ENTRANCE.x1 + 0.7, y: ENTRANCE.h + 0.12, h: 0.2, out: 1.9 } as const;
@@ -23,7 +20,6 @@ const GATE = { column: 5, w: 3.4, h: 3.1 } as const;
 const CLOCK = { half: 0.78, y: VAULT.ridge + 0.55 } as const;
 const CABIN = 2.7;
 const VAULT_STEPS = 10;
-const LIT_HALL = { width: 60, sill: 40, seed: 0.8901 } as const;
 
 interface Face {
   readonly x: number;
@@ -51,19 +47,6 @@ function openingsOn({ w, columns, ground }: Face, storey: number): Opening[] {
   }).filter((opening) => opening !== null);
 }
 
-function frame({ stone }: Site, { x, y, w, h, arch = 0 }: Opening): void {
-  const middle = GLASS + 0.03;
-  stone.box(x, y, middle, 0.07, h, 0.07, METAL);
-  stone.box(x, y + (h - arch) * 0.72, middle, w, 0.07, 0.07, METAL);
-  for (const side of [-1, 1]) stone.box(x + side * (w / 2 - 0.035), y, middle, 0.07, h - arch, 0.07, METAL);
-  for (const at of [y, y + h - 0.07]) if (arch === 0 || at === y) stone.box(x, at, middle, w, 0.07, 0.07, METAL);
-}
-
-function paint({ stone }: Site, { x, y, w, h, arch = 0 }: Opening): void {
-  const { width, sill, seed } = LIT_HALL;
-  stone.upright(x - w / 2, x + w / 2, y, y + h, GLASS - 0.02, { kind: "pane", color: METAL, plan: [width, GLAZING.grid + Math.min(0.099, arch / (w / 2) / 10), sill, seed] });
-}
-
 function pilaster({ stone, trim }: Site, x: number): void {
   const [from, to] = [MALL.storey + COURSE.h / 2, DECK - COURSE.h];
   stone.relief(x, from, PILASTER.w + 0.14, 0.34, PILASTER.out + 0.05, trim);
@@ -86,7 +69,7 @@ function crown({ stone, trim }: Site, w: number, columns: number): void {
 }
 
 function raiseFace(site: Site, face: Face, walls: Finish, base: Finish, rnd: () => number, isStreet: boolean): void {
-  const { stone, glass, trim } = site;
+  const { stone, trim } = site;
   const { w, columns } = face;
   site.within(face.x, 0, face.z, face.turn, () => {
     const entrances = face === LEFT ? [SIDE_ENTRANCE] : [];
@@ -99,12 +82,12 @@ function raiseFace(site: Site, face: Face, walls: Finish, base: Finish, rnd: () 
           stone.upright(opening.x - opening.w / 2, opening.x + opening.w / 2, 0, opening.h, GLASS, { kind: "planks", color: METAL });
           continue;
         }
-        frame(site, opening);
+        frame(site, opening, METAL);
         if (storey > 0) surround(site, opening, 0.12, 0.06);
         stone.relief(opening.x, opening.y - 0.12, opening.w + 0.3, 0.12, 0.14, trim);
         if (storey === 1 && isStreet) planted(site, opening, 0.14, rnd());
-        if (isStreet) glass.upright(opening.x - opening.w / 2, opening.x + opening.w / 2, opening.y, opening.y + opening.h, GLASS, { kind: "plain", color: 0xffffff });
-        else paint(site, opening);
+        if (isStreet) glaze(site, opening);
+        else paint(site, opening, METAL);
       }
       if (isStreet) site.within(0, 0, -MALL.wall, Math.PI, () => stone.pierced({ x0: -w / 2, x1: w / 2, y0, y1: y1 - MALL.slab }, openings.map((opening) => ({ ...opening, x: -opening.x })).toSorted(fromLeft), { kind: "inside", color: LINING, plan: BLANK }, null));
     }
@@ -181,17 +164,17 @@ export function raiseShoppingCentre(site: Site, { seed, color }: Building): void
   site.shade.box(0, DECK, WELL.z0 / 2, WELL.x1 * 2, VAULT.ridge - DECK - 1, -WELL.z0, 0);
 }
 
-export function glazeFromAfar(site: Site): void {
+export function glazeShoppingCentre(site: Site): void {
   const { stone } = site;
   for (const wing of WINGS) site.within(wing.x, 0, 0, 0, () => {
-    for (let storey = 0; storey < MALL.storeys; storey += 1) for (const opening of openingsOn(wing, storey)) paint(site, opening);
+    for (let storey = 0; storey < MALL.storeys; storey += 1) for (const opening of openingsOn(wing, storey)) paint(site, opening, METAL);
   });
   const column = WELL.x1 / 2;
-  for (const side of [-1, 1]) paint(site, { x: (side * (ENTRANCE.x1 + WELL.x1)) / 2, y: 0.05, w: WELL.x1 - ENTRANCE.x1, h: ENTRANCE.h });
-  paint(site, { x: 0, y: 0.05, w: ENTRANCE.x1 * 2, h: ENTRANCE.h - 0.05 });
-  for (let i = -1.5; i < 2; i += 1) for (const [low, high] of [[ENTRANCE.h, MALL.storey * 2], [MALL.storey * 2, DECK], [DECK, VAULT.spring]] as const) paint(site, { x: i * column, y: low, w: column, h: high - low });
-  site.within(LEFT.x, 0, LEFT.z, LEFT.turn, () => paint(site, SIDE_ENTRANCE));
-  const look: Finish["plan"] = [LIT_HALL.width, GLAZING.grid, LIT_HALL.sill, LIT_HALL.seed];
+  for (const side of [-1, 1]) paint(site, { x: (side * (ENTRANCE.x1 + WELL.x1)) / 2, y: 0.05, w: WELL.x1 - ENTRANCE.x1, h: ENTRANCE.h }, METAL);
+  paint(site, { x: 0, y: 0.05, w: ENTRANCE.x1 * 2, h: ENTRANCE.h - 0.05 }, METAL);
+  for (let i = -1.5; i < 2; i += 1) for (const [low, high] of [[ENTRANCE.h, MALL.storey * 2], [MALL.storey * 2, DECK], [DECK, VAULT.spring]] as const) paint(site, { x: i * column, y: low, w: column, h: high - low }, METAL);
+  site.within(LEFT.x, 0, LEFT.z, LEFT.turn, () => paint(site, SIDE_ENTRANCE, METAL));
+  const look = litHall();
   const bays = Math.round(-WELL.z0 / VAULT.rib);
   for (let i = 0; i < VAULT_STEPS; i += 1) {
     const [[ax, ay], [bx, by]] = [onArch(i / VAULT_STEPS, 0), onArch((i + 1) / VAULT_STEPS, 0)];
