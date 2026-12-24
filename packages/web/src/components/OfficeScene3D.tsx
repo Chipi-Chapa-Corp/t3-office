@@ -232,7 +232,6 @@ import {
   stepShadowSync,
 } from "../lib/shadowSync.ts";
 import { CameraView } from "../lib/render/cameraView.ts";
-import { skipUnreachedLights } from "../lib/render/lightReach.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
@@ -3451,7 +3450,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const scene = new THREE.Scene();
     scene.matrixWorldAutoUpdate = false;
     enableStylizedCelShading();
-    skipUnreachedLights();
     scene.background = new THREE.Color(0x59b8ff);
     const fog = new THREE.Fog(0x59b8ff, 78, 195);
     scene.fog = fog;

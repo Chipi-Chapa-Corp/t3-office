@@ -22,6 +22,7 @@ export const cutawayUniforms = {
   uRoomAt: { value: new THREE.Vector4() },
   uRoomTurn: { value: new THREE.Vector2(1, 0) },
   uRoomSize: { value: new THREE.Vector4(1, 1, 1, 1) },
+  uRoomReach: { value: 0 },
 };
 
 export const CUTAWAY_GLSL = `
@@ -31,6 +32,7 @@ uniform float uIsHidden;
 uniform vec4 uRoomAt;
 uniform vec2 uRoomTurn;
 uniform vec4 uRoomSize;
+uniform float uRoomReach;
 const float OPEN_SKY = 40.0;
 const float WALL_STOP = ${WALL_STOP.toFixed(1)};
 const float HALF_OPEN = 0.81;
@@ -78,7 +80,7 @@ bool isCutAway(vec3 spot, float peekFrom, float stop, float isBetween) {
   vec2 beside = besideSight(spot);
   float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, beside.x)) * smoothstep(stop - 0.5, stop + 0.2, beside.y) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y) * isBetween;
   float faded = 0.0;
-  if (uRoomAt.w > 0.0) faded = hidesRoom(spot) * uRoomAt.w;
+  if (distance(spot.xz, uRoomAt.xz) < uRoomReach) faded = hidesRoom(spot) * uRoomAt.w;
   return open > 0.5 || faded > 0.02 + peekGrain() * 0.97;
 }
 float isSeenThroughCut(vec3 spot) {
@@ -107,15 +109,20 @@ export class Cutaway {
     }
     this.#open = THREE.MathUtils.clamp(this.#open + (wanted ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
     this.#hidden = THREE.MathUtils.clamp(this.#hidden + (isHidden ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
-    const { uPeek, uPeekStop, uIsHidden, uRoomAt, uRoomTurn, uRoomSize } = cutawayUniforms;
+    const { uPeek, uPeekStop, uIsHidden, uRoomAt, uRoomTurn, uRoomSize, uRoomReach } = cutawayUniforms;
     uPeek.value.set(focus.x, focus.y + 0.7, focus.z, isShut ? PEEK_OFF : room ? PEEK_RADIUS.inside : PEEK_RADIUS.outside);
     if (peek !== "shut") uPeekStop.value.set(PEEK_STOPS[peek].around, PEEK_STOPS[peek].overhead);
     uIsHidden.value = this.#hidden;
     uRoomAt.value.w = this.#open;
+    uRoomReach.value = 0;
     if (!this.#shop) return;
     const { x, y, z, rotY, halfWidth, back, building } = this.#shop;
     uRoomAt.value.set(x, y, z, this.#open);
     uRoomTurn.value.set(Math.cos(rotY), Math.sin(rotY));
-    uRoomSize.value.set(halfWidth, building.w / 2 + 0.06, back, building.d + 0.35);
+    const wide = building.w / 2 + 0.06;
+    const deep = building.d + 0.35;
+    uRoomSize.value.set(halfWidth, wide, back, deep);
+    const shell = Math.hypot(wide, Math.max(deep, CANOPY.reach));
+    if (this.#open > 0) uRoomReach.value = Math.max(shell, Math.hypot(camera.x - x, camera.z - z)) + CAP;
   }
 }
