@@ -31,7 +31,7 @@ const row = (sides: readonly number[], height: number, ahead: number, rotY = 0) 
 const faceToFace = (apart: number, height: number, turn = 0) => [-1, 1].map((side) => pose([side * apart, height, 0], side * (turn - Math.PI / 2)));
 const arc = (radius: number, height: number) => [0.8, 1.19, Math.PI / 2, 1.95, 2.34].map((angle) => pose([Math.cos(angle) * radius, height, -Math.sin(angle) * radius], Math.atan2(-Math.cos(angle), Math.sin(angle))));
 
-export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
+export const SEAT_POSES = {
   bench: row([-0.42, 0.42], 0.475, 0.04),
   bus_stop: row([-0.05, 0.95], 0.545, -0.2),
   picnic_table: [...row([-0.45, 0.45], 0.48, 0.68, Math.PI), ...row([-0.45, 0.45], 0.48, -0.68)],
@@ -53,4 +53,4 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   barber_chair: row([0], 0.59, 0),
   moon_cat_cabinet: [pose([0, 0, 0.66], Math.PI, AT_CABINET)],
   dance_machine: [pose([0, 0, 0.3], Math.PI, ON_THE_PAD)],
-};
+} satisfies Readonly<Record<string, readonly SeatPose[]>>;

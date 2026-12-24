@@ -20,6 +20,7 @@ export interface Hazard {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
+  readonly isOnRoad: boolean;
   readonly speed: number;
   readonly yaw: number;
 }
@@ -34,12 +35,13 @@ const grow = (quad: Quad, x: number, z: number): Quad => ({ x0: quad.x0 - x, x1:
 
 export function toHazards(poses: readonly MovingPose[], roads: readonly Quad[]): Hazard[] {
   return poses.flatMap(({ x, z, yaw, halfLength, speed }): Hazard[] => {
-    if (!roads.some((road) => inQuad(road, x, z))) return [];
-    if (halfLength * 2 < PERSON_LENGTH) return [{ x, z, yaw, speed, radius: halfLength }];
+    if (!roads.some((road) => inQuad(road, x, z, KERB_REACH))) return [];
+    const isOnRoad = roads.some((road) => inQuad(road, x, z));
+    if (halfLength * 2 < PERSON_LENGTH) return [{ x, z, yaw, speed, radius: halfLength, isOnRoad }];
     const count = Math.ceil(halfLength / BODY_RADIUS);
     return Array.from({ length: count }, (_, i): Hazard => {
       const along = ((i + 0.5) / count - 0.5) * 2 * (halfLength - BODY_RADIUS / 2);
-      return { x: x + Math.sin(yaw) * along, z: z + Math.cos(yaw) * along, yaw, speed, radius: BODY_RADIUS };
+      return { x: x + Math.sin(yaw) * along, z: z + Math.cos(yaw) * along, yaw, speed, radius: BODY_RADIUS, isOnRoad };
     });
   });
 }
@@ -47,15 +49,14 @@ export function toHazards(poses: readonly MovingPose[], roads: readonly Quad[]):
 export function findHazards({ route, at, build }: Mover, hazards: readonly Hazard[]): Lead[] {
   const { x, z } = route.path.pointAt(at);
   const nose = at + build.length / 2;
-  return hazards.flatMap((hazard): Lead[] => {
-    if (Math.hypot(hazard.x - x, hazard.z - z) > LOOK_AHEAD + build.length) return [];
-    const reach = build.halfWidth + hazard.radius + SIDE_MARGIN;
-    for (let ahead = nose - build.halfWidth; ahead < nose + LOOK_AHEAD; ahead += LOOK_STEP) {
+  const seen = (LOOK_AHEAD + build.length) ** 2;
+  return hazards.filter((hazard) => (hazard.x - x) ** 2 + (hazard.z - z) ** 2 < seen).flatMap((hazard): Lead[] => {
+    const reach = build.halfWidth + hazard.radius + (hazard.isOnRoad ? SIDE_MARGIN : build.swing);
+    for (let ahead = nose - build.halfWidth, apart = 0; ahead < nose + LOOK_AHEAD; ahead += Math.max(LOOK_STEP, apart - reach)) {
       const point = route.path.pointAt(ahead);
-      if (Math.hypot(hazard.x - point.x, hazard.z - point.z) > reach) continue;
-      const lateral = (hazard.x - point.x) * Math.cos(point.yaw) - (hazard.z - point.z) * Math.sin(point.yaw);
+      apart = Math.hypot(hazard.x - point.x, hazard.z - point.z);
+      if (apart > reach) continue;
       const further = (hazard.x - point.x) * Math.sin(point.yaw) + (hazard.z - point.z) * Math.cos(point.yaw);
-      if (Math.abs(lateral) > reach) continue;
       return [{ room: ahead + further - nose - hazard.radius, speed: Math.max(0, hazard.speed * Math.cos(hazard.yaw - point.yaw)) }];
     }
     return [];
