@@ -1,0 +1,49 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Viewpoint } from "./viewpoint.ts";
+
+const FIRST_PERSON = 0.13;
+const canvas = document.createElement("canvas");
+const zoom = { current: FIRST_PERSON };
+let holder: Element | null;
+let isWindowOpen: boolean;
+let viewpoint: Viewpoint;
+
+function hold(element: Element | null) {
+  holder = element;
+  document.dispatchEvent(new Event("pointerlockchange"));
+}
+
+beforeEach(() => {
+  holder = null;
+  isWindowOpen = false;
+  zoom.current = FIRST_PERSON;
+  Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => holder });
+  document.exitPointerLock = () => hold(null);
+  canvas.requestPointerLock = async () => hold(canvas);
+  viewpoint = new Viewpoint(canvas, { yaw: { current: 0 }, pitch: { current: 0 }, zoom }, vi.fn(), () => isWindowOpen);
+});
+afterEach(() => viewpoint.dispose());
+
+it("takes the mouse again when the last window closes", () => {
+  viewpoint.takesPress(0);
+  isWindowOpen = true;
+  viewpoint.release();
+  expect(viewpoint.isHoldingMouse).toBe(false);
+  isWindowOpen = false;
+  viewpoint.resume();
+  expect(viewpoint.isHoldingMouse).toBe(true);
+});
+
+it("leaves the mouse to an open window, whatever is pressed beside it", () => {
+  isWindowOpen = true;
+  expect(viewpoint.takesPress(0)).toBe(false);
+  viewpoint.resume();
+  expect(viewpoint.isHoldingMouse).toBe(false);
+});
+
+it("never takes the mouse from someone who looks from above", () => {
+  zoom.current = 1;
+  viewpoint.resume();
+  expect(viewpoint.isHoldingMouse).toBe(false);
+});

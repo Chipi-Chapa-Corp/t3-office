@@ -58,7 +58,8 @@ export class Things {
       launch: ({ spec, spot: { at } }, strength) => {
         if (isSpringy(spec)) this.bearers.kickFrom(at, strength);
       },
-      swish: ({ spot: { at } }) => {
+      swish: ({ id, spot: { at } }) => {
+        this.hands.noteBasket(id, at);
         const loudness = this.#loudnessAt(at[0], at[2]);
         if (loudness > 0) sounds().playSwish(loudness);
       },
