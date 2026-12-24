@@ -52,5 +52,7 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
     town.put(town.pick(["pine_a", "pine_a", "pine_b", "oak_b", "maple", "birch_gold", "poplar"]), meadow + 2 + rnd() * 88, z, rnd() * 6, 0.9 + rnd() * 0.5, { isShadowless: true });
   }
   for (let k = 0; k < 18; k += 1) town.put(town.pick(["pine_a", "oak_a", "pine_b"]), eastEnd - 34 + rnd() * 40, ni + 2 + rnd() * (si - ni - 4), rnd() * 6, 1 + rnd() * 0.4, { isShadowless: true });
-  for (const [x, y, z, rotY, scale] of [[meadow - 12, 15, no - 24, 0.4, 1.5], [meadow + 30, 19, no - 4, 1.2, 1.1], [wo - 34, 26, no - 9, 0.9, 1.2]] as const) town.put("balloon", x, z, rotY, scale, { y, isShadowless: true });
+  for (const [x, y, z, rotY, scale] of [[meadow - 12, 10.5, no - 24, 0.4, 0.7], [meadow + 30, 15.7, no - 4, 1.2, 0.5], [wo - 34, 22.4, no - 9, 0.9, 0.56]] as const) {
+    for (const asset of ["balloon_basket", "balloon_canopy"]) town.put(asset, x, z, rotY, scale, { y, isShadowless: true });
+  }
 }

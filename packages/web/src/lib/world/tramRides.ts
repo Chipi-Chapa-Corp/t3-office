@@ -144,6 +144,6 @@ export class TramRides implements Carrier {
     const { ride, moved } = coaches[ticket.coach]!;
     const { ahead, side, yaw, height, posture } = placeOf(ticket);
     const [sin, cos] = [Math.sin(ride.yaw), Math.cos(ride.yaw)];
-    return { id: idOf(ticket), x: ride.x + sin * ahead + cos * side, z: ride.z + cos * ahead - sin * side, yaw: ride.yaw + yaw, floor: ride.y + TRAM_FLOOR, height, posture, moved };
+    return { id: idOf(ticket), x: ride.x + sin * ahead + cos * side, z: ride.z + cos * ahead - sin * side, yaw: ride.yaw + yaw, floor: ride.y + TRAM_FLOOR, height, posture, moved, rose: 0 };
   }
 }

@@ -24,6 +24,7 @@ const LEVEL = 0.5;
 const FORESEEN = 26;
 const WITHIN_ARMS = { low: 0.25, high: 2.35 } as const;
 const LAMP_DIPS = 0.16;
+const LAMP_STRENGTH = 0.9;
 const GLIDE_MS = 350;
 const LONGEST_GLIDE = 3;
 const NEAR = 3;
@@ -188,7 +189,7 @@ export class ThingStage {
       const carriage = this.#carriageOf(by, id);
       if (use.type !== "ride" || !carriage || !this.#store.heldBy(by)?.isUsed) return [];
       const { steer } = carriage.motion;
-      return [{ at: new THREE.Vector3(...use.seat.lamp).applyMatrix4(shown), ahead: new THREE.Vector3(Math.sin(steer), -LAMP_DIPS, Math.cos(steer)).transformDirection(shown) }];
+      return [{ at: new THREE.Vector3(...use.seat.lamp).applyMatrix4(shown), ahead: new THREE.Vector3(Math.sin(steer), -LAMP_DIPS, Math.cos(steer)).transformDirection(shown), strength: LAMP_STRENGTH }];
     });
   }
 

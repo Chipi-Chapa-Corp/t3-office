@@ -15,12 +15,13 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { shineLamps } from "./beam.ts";
+import { isBehindBuilding } from "./viewpoint.ts";
 import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
 import type { Kit } from "./kitMesh.ts";
-import { Cutaway } from "./cutaway.ts";
+import { Cutaway, type Peek } from "./cutaway.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
@@ -32,6 +33,7 @@ import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
 const HAZE_CLEARANCE = 24;
+const CLEARER_ALOFT = 2.4;
 const MIRROR_REACH = 1.6;
 const MIRROR_HINT_HEIGHT = 2.15;
 
@@ -43,7 +45,7 @@ export interface StageFrame {
   readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
-  readonly isPeering: boolean;
+  readonly peek: Peek;
   readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
@@ -156,11 +158,11 @@ export class WorldStage {
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;
-    shineLamps(frame.things.lamps(), frame.focus);
+    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps()], frame.focus);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
-    this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), frame.isPeering, dt);
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), shops.roomAt(frame.focus.x, frame.focus.z), frame.peek, dt);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
 
@@ -188,7 +190,7 @@ export class WorldStage {
     background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.7));
     this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.6));
     this.#scene.fog!.color.copy(this.#haze);
-    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE, frame.timeSec % 36000);
+    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE + frame.focus.y * CLEARER_ALOFT, frame.timeSec % 36000);
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
     this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
@@ -266,10 +268,11 @@ export class WorldStage {
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
-    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.fireflies.placements], "street");
+    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.fireflies.placements, ...place.balloon.placements], "street");
     place.sways.attach(moving, 0);
     place.life.attach(moving, swaying.length);
     place.fireflies.attach(moving, swaying.length + place.life.placements.length);
+    place.balloon.attach(moving, swaying.length + place.life.placements.length + place.fireflies.placements.length);
     exterior.street = street;
     exterior.jets = new FountainJets(outdoors);
     exterior.batches = [

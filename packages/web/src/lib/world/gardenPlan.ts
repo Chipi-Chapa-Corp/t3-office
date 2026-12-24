@@ -13,6 +13,7 @@ import { ROPE_SPAN } from "./townProps.ts";
 const GOLDEN_ANGLE = 2.4;
 const MEADOW_DRIFT = { gap: 5.4, r: 1.5, plants: 10 } as const;
 const PATIO_POST = 1;
+const CANOPY_ROOM = 5;
 const COURT_ROPE_Y = GROUND_Y - 2.12;
 const PARASOLS = [0xf3e6cf, 0xd98663, 0x9fb79a] as const;
 const CANVAS = [0xd98663, 0x7f9fb0] as const;
@@ -182,6 +183,13 @@ function keepOrchard(gardener: Gardener, { orchard: [x, z] }: ParkLayout): void 
   gardener.stand("log_seat", x + 2.4, z + 7, 1.2);
 }
 
+function furnishMooring(gardener: Gardener, { mooring: { x, z, r } }: ParkLayout): void {
+  gardener.put("balloon_mooring", x, z);
+  gardener.keep(x, z, CANOPY_ROOM);
+  gardener.stand("bench", x - 1.2, z + r + 0.7, Math.PI);
+  gardener.stand("lamp", x + 1, z + r + 0.6, Math.PI);
+}
+
 function sowMeadow(gardener: Gardener, { meadow }: ParkLayout): void {
   let drift = 0;
   gardener.scatter(meadow, MEADOW_DRIFT.gap, (x, z) => {
@@ -199,17 +207,18 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   const { garden, walkable } = place.plan;
   const park = layPark(plan, place);
   const gardener = new Gardener(plan, place, surfaces);
-  const { walks, pond, shore, glade, lookout, crossing, boules, site } = park;
+  const { walks, pond, shore, glade, lookout, mooring, crossing, boules, site } = park;
   furnishSite(gardener, plan, site, surfaces);
   furnishEntrance(gardener, plan, park);
   furnishTerrace(gardener, plan, park);
   for (const walk of walks) gardener.lay(walk);
-  for (const pocket of [glade, lookout, crossing, ...(shore ? [shore] : [])]) gardener.clear(pocket);
+  for (const pocket of [glade, lookout, mooring, crossing, ...(shore ? [shore] : [])]) gardener.clear(pocket);
   if (pond && shore) digPond(gardener, pond, shore, surfaces);
   if (boules) playBoules(gardener, boules, surfaces);
   growVegetables(gardener, park);
   furnishReadingCorner(gardener, glade);
   keepOrchard(gardener, park);
+  furnishMooring(gardener, park);
   seatPeople(gardener, park);
   for (const { species, spots } of lineAvenues(garden, walkable.x1, park)) for (const [x, z] of spots) gardener.tree(species, x, z);
   for (const { species, spots } of plantGroves(park)) gardener.grove(species, spots);
@@ -218,5 +227,5 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   for (const walk of walks) if (!walk.isMown) gardener.fringe(walk);
   sowMeadow(gardener, park);
   const { placements, glows, shaggy, bare, paved, clearings, things } = gardener;
-  return { placements, glows, shaggy, bare, paved, clearings, walks, site, pond, things };
+  return { placements, glows, shaggy, bare, paved, clearings, walks, site, mooring, pond, things };
 }

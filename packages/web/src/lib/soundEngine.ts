@@ -23,6 +23,7 @@ const KEY_SAMPLE_PATHS: readonly string[] = [
 ];
 const TRAM_BELL_REACH = 60;
 const TOWER_BELL_REACH = 160;
+const BURNER_REACH = 60;
 const RECORD_KEY = "playing-record";
 const USER_TYPE_NOTES: readonly number[] = [440, 494, 523, 587, 659];
 const USER_TYPE_MIN_GAP_SECONDS = 0.028;
@@ -3484,6 +3485,15 @@ export class OfficeSoundEngine {
       for (const [partial, share, ring] of [[784, 1, 1.5], [1893, 0.5, 0.8], [3210, 0.26, 0.4], [4790, 0.12, 0.2]] as const) {
         this.#playTone({ ctx, type: "sine", start, duration: ring, freqStart: partial, peak: 0.13 * share * loudness, attack: 0.002, reverb: true });
       }
+    }
+  }
+
+  playBurner(distance: number): void {
+    const ctx = this.#activeContext();
+    const loudness = Math.max(0, 1 - distance / BURNER_REACH) ** 2;
+    if (!ctx || !this.#whiteNoiseBuffer || loudness === 0) return;
+    for (const [filterType, freqStart, freqEnd, peak] of [["lowpass", 260, 420, 0.3], ["bandpass", 900, 640, 0.07]] as const) {
+      this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType, start: ctx.currentTime, duration: 1.7, freqStart, freqEnd, q: 0.7, peak: peak * loudness, attack: 0.14, reverb: false });
     }
   }
 
