@@ -28,7 +28,7 @@ import {
 } from "./discord/agentSpeechQueue.ts";
 import { CALL_PERSON_TOOL, callPerson } from "./callPersonTool.ts";
 import { timingSafeEqualString } from "./discord/auth.ts";
-import { BOARD_TOOLS, type BoardArtist, type McpBoard, useBoards } from "./mcpBoards.ts";
+import { BOARD_TOOLS, type BoardArtist, type McpBoard, type ToolImage, useBoards } from "./mcpBoards.ts";
 import type { LaunchPermission, LaunchPermissions, Person } from "./launchPermissions.ts";
 import type { FaultLog } from "./faultLog.ts";
 import type { RecordedLaunch } from "./launchLog.ts";
@@ -1759,7 +1759,7 @@ async function executeTool(
 ): Promise<{
   readonly ok: boolean;
   readonly data?: unknown;
-  readonly image?: Buffer;
+  readonly image?: ToolImage;
   readonly errorMessage?: string;
 }> {
   const args =
@@ -3096,7 +3096,7 @@ async function handleSingleJsonRpc(
       id,
       result: {
         content: [
-          ...(outcome.image ? [{ type: "image", data: outcome.image.toString("base64"), mimeType: "image/png" }] : []),
+          ...(outcome.image ? [{ type: "image", ...outcome.image }] : []),
           { type: "text", text: JSON.stringify(outcome.data, null, 2) },
         ],
         structuredContent: outcome.data,

@@ -49,6 +49,8 @@ function live(household: Household) {
   let deeds: Deed[] = [];
   const running = venue.run({
     room: ROOM,
+    inWorld: new THREE.Matrix4(),
+    sculpt: () => () => undefined,
     notes: {
       read: (name) => notes.get(name) ?? null,
       write: (name, work) => void (work === "" ? notes.delete(name) : notes.set(name, { id: name, work, by: "you", at: clock * 1000 })),

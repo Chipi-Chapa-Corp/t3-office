@@ -1,4 +1,5 @@
 import type { Bench } from "@t3-office/protocol";
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createSkeleton } from "../../people/skeleton.ts";
 import type { Vec } from "../../world/sculptor.ts";
@@ -25,11 +26,13 @@ class Town {
     const ignore = () => undefined;
     const room: LiveRoom = {
       room: ROOM,
+      inWorld: new THREE.Matrix4(),
       notes: {
         read: (name) => this.notes.get(name) ?? null,
         write: (name, work) => void (work === "" ? this.notes.delete(name) : this.notes.set(name, { id: name, work, by: id, at: this.clock * 1000 })),
       },
       move: (mover, piece) => seen.set(mover, piece),
+      sculpt: () => ignore,
       pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, direct: ignore,
       offer: (deed) => deeds.push(deed),
       bend: (guest, bend) => {

@@ -19,6 +19,7 @@ import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "salvia", "echinacea", "allium", "yarrow", "sedum", "astilbe", "feather_reed", "moor_grass", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon_canopy", "balloon_flame", "balloon_rope", "bunting", "string_lights", "laundry", "ivy", "tree_pit", "petal_drift", "sparrow", "sparrow_wing"]);
 export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["ceiling_pipes", "cellar_joist", "neon_tube", "shop_bell", "paper_blind", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector"]);
 export const DOOR_LEAVES: ReadonlySet<string> = new Set(["door_timber", "door_arches", "door_steel", "cellar_door"]);
+export const LOOSE_PROPS: ReadonlySet<string> = new Set(["lantern", "pavement_menu", "small_plant", "teddy"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
 const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
@@ -32,7 +33,7 @@ function isSolidProp(asset: string): asset is SolidProp {
   return asset in WORLD_SOLIDS;
 }
 
-export function collideProps(placements: readonly Placement[]): Collider[] {
+function collide(placements: readonly Placement[]): Collider[] {
   return placeSolids(
     placements.flatMap(({ asset, x, y, z, rotY, scale }) => {
       if (!isSolidProp(asset)) return [];
@@ -42,6 +43,9 @@ export function collideProps(placements: readonly Placement[]): Collider[] {
     WORLD_SOLIDS,
   );
 }
+
+export const collideProps = (placements: readonly Placement[]): Collider[] => collide(placements.filter(({ asset }) => !LOOSE_PROPS.has(asset)));
+export const collideLoose = (placements: readonly Placement[]): Collider[] => collide(placements.filter(({ asset }) => LOOSE_PROPS.has(asset)));
 
 function collideBlock(building: Building, x0: number, x1: number, back: number, front: number, top: number): Collider {
   const { x, z } = toWorldSpot(building, (x0 + x1) / 2, (back + front) / 2);
@@ -121,6 +125,7 @@ export function isSteppedOver({ asset, scale }: Placement): boolean {
 
 export interface OutdoorSolids {
   readonly blocking: Float64Array;
+  readonly parked: Float64Array;
   readonly shrubs: Float64Array;
   readonly stones: Float64Array;
 }
@@ -143,7 +148,7 @@ export function openColliders(packed: Float64Array): Collider[] {
 export function collideOutdoors(city: CityPlan, garden: Garden, shops: Pick<Shops, "list" | "halls" | "fittings" | "posts">): OutdoorSolids {
   const isInReach = ({ x, z }: Placement) => inQuad(city.walkable, x, z, REACH_BEYOND_EDGE);
   const bollards = city.gates.flatMap((gate) => gate.bollards);
-  const props = [...city.placements, ...city.parked, ...bollards, ...garden.placements].filter(isInReach);
+  const props = [...city.placements, ...bollards, ...garden.placements].filter(isInReach);
   const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
   const nearby = city.buildings.filter(isBuildingInReach);
@@ -161,6 +166,7 @@ export function collideOutdoors(city: CityPlan, garden: Garden, shops: Pick<Shop
       ...shops.halls.flatMap((hall) => collideSpaces(hall, hall.plan.walls)),
       ...(garden.pond ? [collidePond(garden.pond)] : []),
     ]),
+    parked: packColliders(collideProps(city.parked.filter(isInReach))),
     shrubs: packColliders(collideProps(props.filter(isShrub))),
     stones: packColliders(collideProps(props.filter(isSteppedOver))),
   };

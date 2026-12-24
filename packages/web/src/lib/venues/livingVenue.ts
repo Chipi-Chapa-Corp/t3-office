@@ -3,6 +3,7 @@ import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { KeeperPose } from "../world/keeper.ts";
@@ -11,7 +12,7 @@ import { BLOCK_Y } from "../world/levels.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
-import type { RoomLamp } from "../world/shopRooms.ts";
+import { behindWalls } from "../world/shopRooms.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { glazeRoom } from "./panes.ts";
 import { isWithin } from "./premises.ts";
@@ -58,6 +59,12 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
   });
 }
 
+interface Direction {
+  readonly spot: Stance;
+  readonly pose: KeeperPose;
+  bend(skeleton: Skeleton): void;
+}
+
 interface Fitted {
   readonly furnishing: Furnishing;
   readonly placements: readonly Placement[];
@@ -90,14 +97,14 @@ export class LivingVenue {
   readonly #room: Room;
   readonly #fixtures: Fixture[];
   readonly #running: Running;
-  readonly #lamps: RoomLamp[];
+  readonly #lamps: Lamp[];
   readonly #keys: Furnishing["keys"];
   readonly #held = new Set<string>();
   #benches: BenchStore;
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
   #deeds: Deed[] = [];
   #bends = new Map<string, (skeleton: Skeleton) => void>();
-  #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
+  #direction: Direction | null = null;
 
   constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
     const { pieces, moving, seats, keys, keeper, lights } = furnishing;
@@ -107,7 +114,7 @@ export class LivingVenue {
     this.#benches = benches;
     this.#keys = keys;
     this.#fixtures = [batch, glass];
-    this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...this.#toWorld(at) }));
+    this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...behindWalls({ ...stance, ...room }), ...this.#toWorld(at) }));
     this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
     this.colliders = new ColliderField([...colliders, ...(this.post ? [collideKeeper(this.post)] : [])]);
@@ -115,11 +122,11 @@ export class LivingVenue {
     this.#running = venue.run(this.#open(batch, pieces.length, moving));
   }
 
-  get lamps(): readonly RoomLamp[] {
+  get lamps(): readonly Lamp[] {
     return this.#lamps;
   }
 
-  get direction(): { readonly spot: Stance; readonly pose: KeeperPose } | null {
+  get direction(): Direction | null {
     return this.#direction;
   }
 
@@ -187,6 +194,7 @@ export class LivingVenue {
     const indexOf = (mover: string) => movers.get(mover)!.index;
     return {
       room: this.#room,
+      inWorld,
       notes: {
         read: (note) => this.#benches.get(`${this.#name}-${note}`),
         write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
@@ -199,6 +207,12 @@ export class LivingVenue {
         movers.set(mover, { index, piece });
       },
       pose: (mover, spot) => batch.pose(indexOf(mover), place.multiplyMatrices(inWorld, spot)),
+      sculpt: (kit, asset) => {
+        const sculpture = new KitBatch(kit, [standPiece(this.#stance, { asset, at: [0, 0, 0] })], "shop");
+        this.root.add(sculpture.root);
+        this.#fixtures.push(sculpture, { root: sculpture.root, dispose: () => kit.geometry.dispose() });
+        return (spot) => sculpture.pose(0, place.multiplyMatrices(inWorld, spot));
+      },
       signal: (mover, color, state) => batch.signal(indexOf(mover), color, state),
       show: (mover, isShown) => batch.setVisible(indexOf(mover), isShown),
       shine: (light, strength) => {
@@ -207,8 +221,8 @@ export class LivingVenue {
       play: (ring, at) => this.#rung.push({ ring, at }),
       offer: (deed) => this.#deeds.push(deed),
       bend: ({ id }, bend) => this.#bends.set(id, bend),
-      direct: (at, pose) => {
-        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#stance.rotY + pose.yaw }, pose };
+      direct: (at, pose, bend = () => undefined) => {
+        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#stance.rotY + pose.yaw }, pose, bend };
       },
       hang: (fixture) => {
         const hook = new THREE.Group().add(fixture.root);

@@ -20,10 +20,12 @@ class Client {
     const ignore = () => undefined;
     const room: LiveRoom = {
       room: ROOM,
+      inWorld: new THREE.Matrix4(),
       notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void (work ? notes.set(name, { id: name, work, by: id, at: now() * 1000 }) : notes.delete(name)) },
       pose: (name, place) => void (name.startsWith("pin") && this.pins.set(name, place.clone())),
       offer: (deed) => void this.deeds.push(deed),
       inRoom: ({ x, y, z }) => [x, y, z],
+      sculpt: () => ignore,
       move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore,
     };
     this.#running = ALLEY.run(room);
