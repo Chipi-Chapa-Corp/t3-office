@@ -6,6 +6,7 @@ import { type Handling, handlingOf, isSlicedAcross } from "./handling.ts";
 import { clasp, gripped } from "./poses.ts";
 import { boxBody, onItsSide } from "./spots.ts";
 import { AT_REST, CALM, type Grip, type Hold, type ThingRest, type ThingSpec, type Throw } from "./thing.ts";
+import { touch } from "./thingSounds.ts";
 import { shrunkAround, useOf } from "./verbs.ts";
 
 const QUARTER = Math.PI / 2;
@@ -142,6 +143,6 @@ export function smallThing(model: string, carved: GoodShape, { name, material, i
     body: isRound ? { type: "round", radius: h / 2, bounce: BOUNCE[material], drag: 2 } : boxBody([0, h / 2, 0], size, BOUNCE[material], 0.6),
     carry: { type: "held", ...carry, gaze: 0 },
     use: !used ? { type: "throw", windUp: null, ...throwOf(size, material) } : used.use.type === "consume" ? { ...used.use, hold: { ...lowered(used.use.hold, origin), gaze: used.use.hold.gaze } } : used.use,
-    sound: (sounds, moment, loudness) => (moment === "step" && used?.sound ? used.sound(sounds, loudness) : sounds.playTouch(material, loudness)),
+    sound: (sounds, moment, loudness) => (moment === "step" && used?.sound ? used.sound(sounds, loudness) : sounds.play(touch(material), loudness)),
   };
 }

@@ -1,5 +1,4 @@
 import type { OfficeLayout, VinylTrackId } from "@t3-office/protocol";
-import { soundClaw } from "./arcade/clawSound.ts";
 import {
   type AcousticMap,
   type AcousticPoint,
@@ -17,13 +16,10 @@ import { type AmbienceName, AMBIENCES } from "./audio/ambience.ts";
 import { type Signal, SAMPLE_RATE, resampleImpulse } from "./audio/dsp.ts";
 import { type CrowdName, type SoundName, type SoundRecipe, SOUNDS } from "./audio/sounds.ts";
 import { type RecordLayer, type StartSynth, type Synth, type SynthResult, startWorkerSynth } from "./audio/synth.ts";
+import type { Ring } from "./audio/rings.ts";
 import { TENSION_LAYER_NAMES, getLayerGain, getTension } from "./audio/tension.ts";
 import { type Broadcast, Loudspeakers } from "./boombox/loudspeakers.ts";
 import { Instruments } from "./guitar/instruments.ts";
-import { type MakeNoise, makeNoise } from "./soundNoise.ts";
-import type { Material } from "./things/goodKinds.ts";
-import { TOUCHES } from "./things/touches.ts";
-import { snipHair } from "./world/snip.ts";
 
 export interface AudioMixerVolumes {
   readonly master: number;
@@ -32,9 +28,13 @@ export interface AudioMixerVolumes {
   readonly sfx: number;
 }
 
-export interface CueOptions {
+export interface Whence {
   readonly at?: AcousticPoint;
+  readonly reach?: number;
   readonly gain?: number;
+}
+
+export interface CueOptions extends Pick<Whence, "at" | "gain"> {
   readonly semitones?: number;
   readonly variant?: number;
 }
@@ -54,44 +54,18 @@ export interface Jukebox {
   readonly at: AcousticPoint;
 }
 
-interface RampPoint {
-  readonly value: number;
-  readonly timeOffset: number;
+export interface SoundSpot {
+  readonly isHeard: boolean;
+  cue(name: SoundName, gain?: number): void;
+  play(ring: Ring, gain?: number): void;
+  sing(id: string, phrase: Promise<Signal>, gain?: number): void;
 }
 
-interface ToneSpec {
-  readonly ctx: BaseAudioContext;
-  readonly type: OscillatorType;
-  readonly start: number;
-  readonly duration: number;
-  readonly freqStart: number;
-  readonly freqMid?: RampPoint;
-  readonly freqEnd?: number;
-  readonly peak: number;
-  readonly attack: number;
-  readonly reverb: boolean;
-  readonly target?: AudioNode;
-}
-
-interface NoiseSpec {
-  readonly ctx: BaseAudioContext;
-  readonly buffer: AudioBuffer;
-  readonly filterType: BiquadFilterType;
-  readonly start: number;
-  readonly duration: number;
-  readonly freqStart: number;
-  readonly freqMid?: RampPoint;
-  readonly freqEnd?: number;
-  readonly q: number;
-  readonly peak: number;
-  readonly attack: number;
-  readonly reverb: boolean;
-  readonly target?: AudioNode;
-}
-
-export interface Outlet {
+export interface Channel {
   readonly ctx: AudioContext;
-  readonly connect: (node: AudioNode) => void;
+  readonly input: AudioNode;
+  place(whence: Whence): void;
+  close(): void;
 }
 
 type VoiceBusName = "weather" | "sfx";
@@ -115,6 +89,11 @@ interface Placed {
   heard: HeardSound;
 }
 
+interface Tracked extends Placed {
+  whence: Whence;
+  readonly until: number;
+}
+
 interface Loop extends Placed {
   readonly source: AudioBufferSourceNode;
 }
@@ -136,7 +115,6 @@ interface Mixer {
   readonly buses: Readonly<Record<BusName, GainNode>>;
   readonly echo: ConvolverNode;
   readonly echoSend: GainNode;
-  readonly faintEcho: GainNode;
   readonly voices: Readonly<Record<VoiceBusName, Voice[]>>;
 }
 
@@ -154,12 +132,9 @@ const MAX_VOICES_PER_BUS = 24;
 const INAUDIBLE = 10 ** (-75 / 20);
 const CROWD_MEMORY_SECONDS = 0.7;
 const CROWD_MASKING = 0.1;
-const TRAM_BELL_REACH = 60;
-const HONK_REACH = 45;
-const TOWER_BELL_REACH = 160;
-const BURNER_REACH = 60;
-const RALLY_SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24] as const;
-const FAINT_ECHO = 0.02;
+const COMMON_REACH = 16;
+const FAINT_ECHO = 0.1;
+const TRACKED_SECONDS = 8;
 const JUKEBOX_REACH = 70;
 const JUKEBOX_GAIN = 0.6;
 const NEEDLE_LEAD_SECONDS = 0.05;
@@ -167,6 +142,7 @@ const TENSION_GLIDE_SECONDS = 4;
 const LOOP_FADE_SECONDS = 0.35;
 const STEP_SOUNDS = { wood: "stepWood", stone: "stepStone", grass: "stepGrass" } as const;
 const RIGHT_HERE: HeardSound = { gain: 1, pan: 0, cutoff: 15000, echo: 0.2, delay: 0 };
+const UNHEARD: HeardSound = { ...RIGHT_HERE, gain: 0, echo: 0 };
 
 function saveAudioSetting(key: string, value: AudioMixerVolumes | boolean): void {
   try {
@@ -222,7 +198,6 @@ export function startBrowserAudioService(): void {
 }
 
 export class OfficeSoundEngine {
-  readonly #makeNoise: MakeNoise;
   readonly #startSynth: StartSynth;
   readonly #masterVolumeFollowers = new Set<(volume: number) => void>();
   readonly #takes = new Map<SoundName, readonly AudioBuffer[]>();
@@ -232,12 +207,11 @@ export class OfficeSoundEngine {
   readonly #ambienceBuffers = new Map<AmbienceName, AudioBuffer>();
   readonly #orderedAmbiences = new Set<AmbienceName>();
   readonly #loops = new Map<AmbienceName, Loop>();
+  readonly #tracked = new Set<Tracked>();
   readonly #instruments = new Instruments();
   readonly #loudspeakers = new Loudspeakers();
   #synth: Synth | null = null;
   #roomEcho: readonly Signal[] | null = null;
-  #whiteNoise: AudioBuffer | null = null;
-  #brownNoise: AudioBuffer | null = null;
   #mixer: Mixer | null = null;
   #muted = loadAudioMuted();
   #volumes: AudioMixerVolumes = loadAudioMixerVolumes();
@@ -247,13 +221,12 @@ export class OfficeSoundEngine {
   readonly #recordLayers = new Map<RecordLayer, AudioBuffer>();
   readonly #orderedLayers = new Set<RecordLayer>();
   #deck: Deck | null = null;
-  #shops: readonly AcousticRoom[] = [];
+  #premises: readonly AcousticRoom[] = [];
   #tension = 0;
   #nextCallAt = 0;
   #nextThunderAt = Infinity;
 
-  constructor(noise: MakeNoise = makeNoise, startSynth: StartSynth = startWorkerSynth) {
-    this.#makeNoise = noise;
+  constructor(startSynth: StartSynth = startWorkerSynth) {
     this.#startSynth = startSynth;
   }
 
@@ -273,11 +246,6 @@ export class OfficeSoundEngine {
     const mixer = this.#createMixer(new window.AudioContext({ latencyHint: "playback" }));
     this.#mixer = mixer;
     this.#soundRooms();
-    this.#makeNoise(mixer.ctx.sampleRate, (name, channels) => {
-      const buffer = toAudioBuffer(channels, mixer.ctx.sampleRate);
-      if (name === "white") this.#whiteNoise = buffer;
-      else this.#brownNoise = buffer;
-    });
     this.warmUp();
     this.#syncJukebox();
     document.addEventListener("visibilitychange", this.#syncPower);
@@ -313,7 +281,6 @@ export class OfficeSoundEngine {
       buses: { weather: createGain(weather, master), music: createGain(music, master), sfx: createGain(sfx, master) },
       echo,
       echoSend,
-      faintEcho: createGain(FAINT_ECHO, echoSend),
       voices: { weather: [], sfx: [] },
     };
   }
@@ -409,13 +376,13 @@ export class OfficeSoundEngine {
   }
 
   setLayout(layout: OfficeLayout): void {
-    this.#map = createAcousticMap(layout, this.#shops);
+    this.#map = createAcousticMap(layout, this.#premises);
     this.#tension = getTension(layout.rooms.length);
   }
 
-  setShops(shops: readonly AcousticRoom[]): void {
-    this.#shops = shops;
-    if (this.#map) this.#map = { ...this.#map, shops };
+  setPremises(premises: readonly AcousticRoom[]): void {
+    this.#premises = premises;
+    if (this.#map) this.#map = { ...this.#map, premises };
   }
 
   listenFrom(listener: Listener): void {
@@ -513,6 +480,7 @@ export class OfficeSoundEngine {
   }
 
   updateSurroundings({ isSheltered, hush, rain, day, car, fire, workstation }: Surroundings): void {
+    this.#followTracked();
     if (!this.#mixer || !this.#synth || !this.#map) return;
     const isOutside = !isSheltered && locate(this.#map, this.#listener) === "outside";
     const calm = Math.max(0, 1 - rain * 1.6) * (1 - hush);
@@ -644,9 +612,13 @@ export class OfficeSoundEngine {
     this.#fadeStrip(strip, Array.from(layers.values(), ({ source }) => source));
   }
 
-  #placeStrip(mixer: Mixer, bus: BusName): Placed {
+  #placeStrip(mixer: Mixer, bus: BusName, heard = UNHEARD): Placed {
     const strip = this.#createStrip(mixer, bus);
-    return { strip, heard: { gain: 0, pan: 0, cutoff: strip.tone.frequency.value, echo: 0, delay: 0 } };
+    strip.tone.frequency.value = heard.cutoff;
+    strip.level.gain.value = heard.gain;
+    strip.pan.pan.value = heard.pan;
+    strip.echo.gain.value = heard.echo;
+    return { strip, heard };
   }
 
   #fadeStrip(strip: Strip, sources: readonly AudioBufferSourceNode[]): void {
@@ -694,585 +666,85 @@ export class OfficeSoundEngine {
     this.#fadeStrip(loop.strip, [loop.source]);
   }
 
-  playBallKnock(loudness: number): void {
-    this.cue("ballKnock", { gain: loudness });
+  #activeMixer(): Mixer | null {
+    return this.#mixer?.ctx.state === "running" ? this.#mixer : null;
   }
 
-  playBite(loudness: number): void {
-    this.cue("bite", { gain: loudness });
+  #hearFrom({ at, reach = COMMON_REACH, gain = 1 }: Whence): HeardSound | null {
+    const heard = at && this.#map ? this.#hear(at, reach) : RIGHT_HERE;
+    return heard && { ...heard, gain: heard.gain * gain, echo: heard.echo * gain * FAINT_ECHO };
   }
 
-  playBicycleBell(loudness: number): void {
-    this.cue("bikeBell", { gain: loudness });
+  #track(mixer: Mixer, whence: Whence, heard: HeardSound | null, until: number): Tracked {
+    const tracked: Tracked = { ...this.#placeStrip(mixer, "sfx", heard ?? UNHEARD), whence, until };
+    this.#tracked.add(tracked);
+    return tracked;
   }
 
-  playBookFlip(): void {
-    this.cue("page");
-  }
-
-  playPaperRustle(): void {
-    this.cue("paper");
-  }
-
-  playLampSwitch(on: boolean): void {
-    this.cue(on ? "lampOn" : "lampOff");
-  }
-
-  playSitSound(): void {
-    this.cue("sit");
-  }
-
-  playStandSound(): void {
-    this.cue("stand");
-  }
-
-  #activeContext(): AudioContext | null {
-    return this.#mixer?.ctx.state === "running" ? this.#mixer.ctx : null;
-  }
-
-  #routeOutput(node: AudioNode, hasEcho: boolean): void {
+  #followTracked(): void {
     if (!this.#mixer) return;
-    node.connect(this.#mixer.buses.sfx);
-    if (hasEcho) node.connect(this.#mixer.faintEcho);
+    for (const tracked of this.#tracked) {
+      if (tracked.until < this.#mixer.ctx.currentTime) this.#tracked.delete(tracked);
+      else this.#tune(tracked, this.#hearFrom(tracked.whence) ?? UNHEARD);
+    }
   }
 
-  playInstrument(id: string, phrase: Promise<Signal>, loudness: number): void {
-    const ctx = this.#activeContext();
-    if (ctx) void this.#instruments.play(ctx, id, phrase, loudness, (node) => this.#routeOutput(node, true));
+  isHeard(whence: Whence): boolean {
+    return this.#activeMixer() !== null && this.#hearFrom(whence) !== null;
   }
 
-  playMusic(broadcasts: readonly Broadcast[], clock: number): void {
-    const ctx = this.#activeContext();
-    if (ctx) this.#loudspeakers.play(ctx, broadcasts, clock, (node) => this.#routeOutput(node, true));
-    else this.#loudspeakers.hush();
+  play(ring: Ring, whence: Whence = {}): void {
+    const mixer = this.#activeMixer();
+    const heard = mixer && this.#hearFrom(whence);
+    if (!heard || heard.gain === 0) return;
+    const { strip } = this.#track(mixer, whence, heard, mixer.ctx.currentTime + TRACKED_SECONDS);
+    ring(mixer.ctx, 1).connect(strip.tone);
   }
 
-  levelInstrument(id: string, loudness: number): void {
-    this.#instruments.level(id, loudness);
+  open(whence: Whence = {}): Channel | null {
+    const mixer = this.#activeMixer();
+    if (!mixer) return null;
+    const tracked = this.#track(mixer, whence, this.#hearFrom(whence), Infinity);
+    return {
+      ctx: mixer.ctx,
+      input: tracked.strip.tone,
+      place: (next) => {
+        tracked.whence = next;
+        this.#tune(tracked, this.#hearFrom(next) ?? UNHEARD);
+      },
+      close: () => {
+        this.#tracked.delete(tracked);
+      },
+    };
   }
 
-  hushInstrument(id: string): void {
+  at({ x, y, z }: AcousticPoint, reach = COMMON_REACH): SoundSpot {
+    return this.#standAt({ at: { x, y, z }, reach });
+  }
+
+  get inHand(): SoundSpot {
+    return this.#standAt({});
+  }
+
+  #standAt(whence: Whence): SoundSpot {
+    return {
+      isHeard: this.isHeard(whence),
+      cue: (name, gain) => this.cue(name, { at: whence.at, gain }),
+      play: (ring, gain) => this.play(ring, { ...whence, gain }),
+      sing: (id, phrase, gain) => this.sing(id, phrase, { ...whence, gain }),
+    };
+  }
+
+  sing(id: string, phrase: Promise<Signal>, whence: Whence = {}): void {
+    if (this.#activeMixer()) void this.#instruments.play(id, phrase, () => this.open(whence));
+  }
+
+  hush(id: string): void {
     this.#instruments.hush(id);
   }
 
-  get outlet(): Outlet | null {
-    const ctx = this.#activeContext();
-    return ctx && { ctx, connect: (node) => this.#routeOutput(node, true) };
-  }
-
-  play(ring: (ctx: BaseAudioContext, volume: number) => AudioNode, volume: number): void {
-    const ctx = this.#activeContext();
-    if (ctx) this.#routeOutput(ring(ctx, volume), true);
-  }
-
-  playClaw(events: number, volume: number): void {
-    this.play((ctx, loudness) => soundClaw(ctx, events, loudness), volume);
-  }
-
-  playSnip(volume: number): void {
-    this.play(snipHair, volume);
-  }
-
-  playTramBell(distance: number): void {
-    const ctx = this.#activeContext();
-    const loudness = Math.max(0, 1 - distance / TRAM_BELL_REACH) ** 2;
-    if (!ctx || loudness === 0) return;
-    for (const start of [ctx.currentTime, ctx.currentTime + 0.24]) {
-      for (const [partial, share, ring] of [[784, 1, 1.5], [1893, 0.5, 0.8], [3210, 0.26, 0.4], [4790, 0.12, 0.2]] as const) {
-        this.#playTone({ ctx, type: "sine", start, duration: ring, freqStart: partial, peak: 0.13 * share * loudness, attack: 0.002, reverb: true });
-      }
-    }
-  }
-
-  playHonk(distance: number, pitch: number): void {
-    const ctx = this.#activeContext();
-    const loudness = Math.max(0, 1 - distance / HONK_REACH) ** 2;
-    if (!ctx || loudness === 0) return;
-    for (const [after, duration] of [[0, 0.11], [0.19, 0.26]] as const) {
-      for (const [note, peak] of [[pitch, 0.07], [pitch * 1.26, 0.055]] as const) {
-        this.#playTone({ ctx, type: "sawtooth", start: ctx.currentTime + after, duration, freqStart: note, peak: peak * loudness, attack: 0.012, reverb: true });
-      }
-    }
-  }
-
-  playBurner(distance: number): void {
-    const ctx = this.#activeContext();
-    const loudness = Math.max(0, 1 - distance / BURNER_REACH) ** 2;
-    if (!ctx || !this.#whiteNoise || loudness === 0) return;
-    for (const [filterType, freqStart, freqEnd, peak] of [["lowpass", 260, 420, 0.3], ["bandpass", 900, 640, 0.07]] as const) {
-      this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType, start: ctx.currentTime, duration: 1.7, freqStart, freqEnd, q: 0.7, peak: peak * loudness, attack: 0.14, reverb: false });
-    }
-  }
-
-  playTowerBell(distance: number): void {
-    const ctx = this.#activeContext();
-    const loudness = Math.max(0, 1 - distance / TOWER_BELL_REACH);
-    if (!ctx || loudness === 0) return;
-    for (const [partial, share, ring] of [[98, 0.5, 7], [196, 1, 6], [233, 0.6, 4], [294, 0.4, 3], [392, 0.5, 2.4], [587, 0.2, 1.2]] as const) {
-      this.#playTone({ ctx, type: "sine", start: ctx.currentTime, duration: ring, freqStart: partial, peak: 0.035 * share * loudness, attack: 0.004, reverb: true });
-    }
-  }
-
-  playBicycleClatter(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    for (const [i, frequency] of [310, 742, 1180, 1935, 2890].entries()) {
-      const strike = start + i * 0.018 + Math.random() * 0.02;
-      this.#playTone({ ctx, type: "triangle", start: strike, duration: 0.1 + Math.random() * 0.16, freqStart: frequency * (0.92 + Math.random() * 0.16), peak: (0.12 - i * 0.017) * loudness, attack: 0.001, reverb: true });
-    }
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.09, freqStart: 2400, freqEnd: 900, q: 0.8, peak: 0.16 * loudness, attack: 0.001, reverb: true });
-  }
-
-  playSkateboardPop(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playTone({ ctx, type: "triangle", start, duration: 0.07, freqStart: 520, freqEnd: 210, peak: 0.26 * loudness, attack: 0.001, reverb: true });
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.05, freqStart: 2100, freqEnd: 900, q: 1.1, peak: 0.24 * loudness, attack: 0.001, reverb: true });
-  }
-
-  playMetalScrape(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime, duration: 0.09, freqStart: 3100 + Math.random() * 900, freqEnd: 2600, q: 5, peak: 0.09 * loudness, attack: 0.012, reverb: false });
-  }
-
-  playSip(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime + 0.34;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.3, freqStart: 1900, freqEnd: 3400, q: 3.2, peak: 0.07 * loudness, attack: 0.07, reverb: false });
-    this.#playTone({ ctx, type: "sine", start: start + 0.36, duration: 0.14, freqStart: 200, freqMid: { value: 118, timeOffset: 0.06 }, freqEnd: 215, peak: 0.07 * loudness, attack: 0.02, reverb: false });
-  }
-
-  playLick(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime + 0.26;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.16, freqStart: 700, freqEnd: 2100, q: 2.4, peak: 0.06 * loudness, attack: 0.04, reverb: false });
-    this.#playTone({ ctx, type: "sine", start: start + 0.15, duration: 0.05, freqStart: 420, freqEnd: 980, peak: 0.05 * loudness, attack: 0.004, reverb: false });
-  }
-
-  playUmbrellaOpen(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.16, freqStart: 500, freqEnd: 1700, q: 0.9, peak: 0.1 * loudness, attack: 0.1, reverb: true });
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "lowpass", start: start + 0.15, duration: 0.13, freqStart: 1300, freqEnd: 180, q: 0.7, peak: 0.3 * loudness, attack: 0.002, reverb: true });
-    this.#playTone({ ctx, type: "triangle", start: start + 0.16, duration: 0.05, freqStart: 1450, peak: 0.05 * loudness, attack: 0.001, reverb: true });
-  }
-
-  playPatter(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const pitch = 260 + Math.random() * 420;
-    this.#playTone({ ctx, type: "sine", start: ctx.currentTime, duration: 0.05, freqStart: pitch * 1.6, freqEnd: pitch, peak: (0.035 + Math.random() * 0.04) * loudness, attack: 0.001, reverb: false });
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime, duration: 0.03, freqStart: 1400 + Math.random() * 900, freqEnd: 800, q: 1.2, peak: 0.04 * loudness, attack: 0.001, reverb: false });
-  }
-
-  playBlow(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime + 0.08, duration: 0.75, freqStart: 900, freqMid: { value: 1350, timeOffset: 0.3 }, freqEnd: 800, q: 1.1, peak: 0.05 * loudness, attack: 0.16, reverb: false });
-  }
-
-  playClap(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime, duration: 0.07, freqStart: 1300 + Math.random() * 500, freqEnd: 800, q: 1.1, peak: 0.34 * loudness, attack: 0.001, reverb: true });
-  }
-
-  playBubblePop(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx) return;
-    const pitch = 900 + Math.random() * 1100;
-    this.#playTone({ ctx, type: "sine", start: ctx.currentTime, duration: 0.045, freqStart: pitch, freqEnd: pitch * 1.9, peak: 0.045 * loudness, attack: 0.001, reverb: false });
-  }
-
-  playBalloonSqueak(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx) return;
-    const start = ctx.currentTime;
-    for (const [delay, pitch] of [[0, 760], [0.09, 980]] as const) {
-      this.#playTone({ ctx, type: "triangle", start: start + delay, duration: 0.09, freqStart: pitch, freqMid: { value: pitch * 1.25, timeOffset: 0.04 }, freqEnd: pitch * 0.9, peak: 0.03 * loudness, attack: 0.012, reverb: false });
-    }
-  }
-
-  playBalloonPop(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "lowpass", start, duration: 0.09, freqStart: 7000, freqEnd: 500, q: 0.7, peak: 0.42 * loudness, attack: 0.001, reverb: true });
-    this.#playTone({ ctx, type: "sine", start, duration: 0.08, freqStart: 330, freqEnd: 90, peak: 0.25 * loudness, attack: 0.001, reverb: true });
-  }
-
-  playSparklerLight(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "highpass", start: ctx.currentTime, duration: 0.7, freqStart: 1800, freqMid: { value: 5200, timeOffset: 0.18 }, freqEnd: 3600, q: 0.7, peak: 0.09 * loudness, attack: 0.05, reverb: true });
-  }
-
-  playCrackle(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "highpass", start: ctx.currentTime, duration: 0.02 + Math.random() * 0.03, freqStart: 3000 + Math.random() * 3500, freqEnd: 2400, q: 0.8, peak: (0.03 + Math.random() * 0.07) * loudness, attack: 0.001, reverb: false });
-  }
-
-  playTouch(material: Material, loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    const { rings, rustle } = TOUCHES[material];
-    for (const [pitch, peak, duration] of rings) this.#playTone({ ctx, type: "sine", start, duration, freqStart: pitch * (0.96 + Math.random() * 0.08), freqEnd: pitch * 0.92, peak: peak * loudness, attack: 0.002, reverb: true });
-    const [from, to, peak, duration] = rustle;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration, freqStart: from, freqEnd: to, q: 0.7, peak: peak * loudness, attack: 0.002, reverb: true });
-  }
-
-  playHum(pitch: number, seconds: number, loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx) return;
-    for (const [partial, share] of [[1, 1], [2.02, 0.5], [3.97, 0.2]] as const) this.#playTone({ ctx, type: "sawtooth", start: ctx.currentTime, duration: seconds, freqStart: pitch * partial, freqMid: { value: pitch * partial * 1.06, timeOffset: seconds * 0.3 }, freqEnd: pitch * partial * 0.97, peak: 0.022 * share * loudness, attack: 0.06, reverb: true });
-  }
-
-  playLampHum(loudness: number): void {
-    this.playTouch("metal", loudness);
-    this.playCrackle(loudness);
-    this.playHum(100, 1, loudness);
-  }
-
-  playCrossing(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx) return;
-    for (let i = 0; i < 6; i += 1) this.#playTone({ ctx, type: "square", start: ctx.currentTime + i * 0.22, duration: 0.04, freqStart: 940, peak: 0.03 * loudness, attack: 0.002, reverb: true });
-  }
-
-  playCoin(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx) return;
-    const start = ctx.currentTime;
-    for (const [pitch, peak, duration] of [[2960, 0.07, 0.34], [4730, 0.045, 0.24], [7150, 0.02, 0.12]] as const) {
-      this.#playTone({ ctx, type: "sine", start, duration, freqStart: pitch * (0.98 + Math.random() * 0.04), peak: peak * loudness, attack: 0.001, reverb: true });
-    }
-  }
-
-  playPlop(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playTone({ ctx, type: "sine", start, duration: 0.11, freqStart: 320, freqEnd: 1180, peak: 0.2 * loudness, attack: 0.003, reverb: true });
-    this.#playTone({ ctx, type: "sine", start: start + 0.09, duration: 0.08, freqStart: 620, freqEnd: 1650, peak: 0.09 * loudness, attack: 0.003, reverb: true });
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.22, freqStart: 3200, freqEnd: 900, q: 0.8, peak: 0.08 * loudness, attack: 0.002, reverb: true });
-    for (const [i, pitch] of [1318, 1760, 2637].entries()) this.#playTone({ ctx, type: "sine", start: start + 0.22 + i * 0.075, duration: 0.5, freqStart: pitch, peak: 0.035 * loudness, attack: 0.005, reverb: true });
-  }
-
-  playBinned(loudness: number, isLongShot: boolean): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playTone({ ctx, type: "triangle", start, duration: 0.12, freqStart: 240, freqEnd: 130, peak: 0.22 * loudness, attack: 0.002, reverb: true });
-    for (const delay of [0, 0.05, 0.11]) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: start + delay, duration: 0.07, freqStart: 2600 - delay * 9000, freqEnd: 700, q: 1.1, peak: (0.14 - delay) * loudness, attack: 0.002, reverb: false });
-    const notes = isLongShot ? [784, 1047, 1319, 1568] : [784, 1047];
-    for (const [i, pitch] of notes.entries()) this.#playTone({ ctx, type: "triangle", start: start + 0.1 + i * 0.07, duration: 0.2, freqStart: pitch, peak: 0.055 * loudness, attack: 0.004, reverb: true });
-  }
-
-  playCrumbs(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    for (let i = 0; i < 6; i += 1) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "highpass", start: ctx.currentTime + 0.12 + i * 0.045 + Math.random() * 0.03, duration: 0.03, freqStart: 2200 + Math.random() * 2000, freqEnd: 1700, q: 0.8, peak: 0.05 * loudness, attack: 0.001, reverb: false });
-  }
-
-  playPeck(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx) return;
-    for (const delay of [0.2, 0.6]) this.#playTone({ ctx, type: "triangle", start: ctx.currentTime + delay, duration: 0.025, freqStart: 1500 + Math.random() * 700, freqEnd: 800, peak: 0.035 * loudness, attack: 0.001, reverb: false });
-  }
-
-  playCoo(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx) return;
-    const [start, pitch] = [ctx.currentTime, 330 + Math.random() * 60];
-    for (const [delay, duration, share] of [[0, 0.16, 0.9], [0.22, 0.42, 1.12], [0.7, 0.2, 0.86]] as const) {
-      this.#playTone({ ctx, type: "sine", start: start + delay, duration, freqStart: pitch * share * 0.92, freqMid: { value: pitch * share, timeOffset: duration * 0.4 }, freqEnd: pitch * share * 0.85, peak: 0.05 * loudness, attack: 0.04, reverb: true });
-      for (let beat = 0; beat < duration; beat += 0.045) this.#playTone({ ctx, type: "triangle", start: start + delay + beat, duration: 0.032, freqStart: pitch * share * 0.5, peak: 0.022 * loudness, attack: 0.008, reverb: false });
-    }
-  }
-
-  playFlutter(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    for (let i = 0; i < 7; i += 1) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime + i * 0.072, duration: 0.055, freqStart: 1500, freqEnd: 520, q: 0.9, peak: 0.075 * (1 - i / 9) * loudness, attack: 0.012, reverb: false });
-  }
-
-  playPopper(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "lowpass", start, duration: 0.13, freqStart: 9000, freqEnd: 420, q: 0.7, peak: 0.38 * loudness, attack: 0.001, reverb: true });
-    this.#playTone({ ctx, type: "sine", start, duration: 0.12, freqStart: 420, freqEnd: 80, peak: 0.25 * loudness, attack: 0.001, reverb: true });
-    for (let i = 0; i < 9; i += 1) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "highpass", start: start + 0.15 + i * 0.09 + Math.random() * 0.06, duration: 0.05, freqStart: 4200 + Math.random() * 2600, freqEnd: 3200, q: 0.7, peak: 0.028 * (1 - i / 10) * loudness, attack: 0.008, reverb: false });
-  }
-
-  playSplash(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "lowpass", start, duration: 0.06, freqStart: 6500, freqEnd: 900, q: 0.7, peak: 0.34 * loudness, attack: 0.001, reverb: true });
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: start + 0.015, duration: 0.42, freqStart: 2600, freqEnd: 620, q: 0.6, peak: 0.36 * loudness, attack: 0.012, reverb: true });
-    this.#playTone({ ctx, type: "sine", start, duration: 0.12, freqStart: 260, freqEnd: 70, peak: 0.28 * loudness, attack: 0.002, reverb: true });
-    for (let i = 0; i < 8; i += 1) {
-      const pitch = 700 + Math.random() * 900;
-      this.#playTone({ ctx, type: "sine", start: start + 0.16 + i * 0.07 + Math.random() * 0.05, duration: 0.05, freqStart: pitch, freqEnd: pitch * 1.7, peak: 0.05 * (1 - i / 10) * loudness, attack: 0.002, reverb: false });
-    }
-  }
-
-  playSlosh(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    for (const [delay, pitch] of [[0, 520], [0.13, 380]] as const) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime + delay, duration: 0.17, freqStart: pitch, freqMid: { value: pitch * 1.9, timeOffset: 0.07 }, freqEnd: pitch * 0.8, q: 3, peak: 0.24 * loudness, attack: 0.03, reverb: false });
-  }
-
-  playPaper(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    for (const [delay, pitch] of [[0, 2600], [0.07, 3700], [0.12, 3000]] as const) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime + delay, duration: 0.07, freqStart: pitch, freqEnd: pitch * 0.7, q: 1.1, peak: 0.07 * loudness, attack: 0.01, reverb: false });
-  }
-
-  playChalk(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const pitch = 2300 + Math.random() * 900;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime, duration: 0.09, freqStart: pitch, freqEnd: pitch * 0.8, q: 1.6, peak: 0.06 * loudness, attack: 0.02, reverb: false });
-  }
-
-  playShutter(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    for (const [delay, pitch] of [[0, 3400], [0.055, 2300]] as const) this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: start + delay, duration: 0.028, freqStart: pitch, freqEnd: pitch * 0.6, q: 1.1, peak: 0.26 * loudness, attack: 0.001, reverb: false });
-    this.#playTone({ ctx, type: "sawtooth", start: start + 0.22, duration: 0.62, freqStart: 128, freqEnd: 152, peak: 0.035 * loudness, attack: 0.03, reverb: false });
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: start + 0.22, duration: 0.62, freqStart: 900, freqEnd: 1300, q: 2.4, peak: 0.05 * loudness, attack: 0.05, reverb: false });
-    this.#playTone({ ctx, type: "sine", start, duration: 0.9, freqStart: 5200, freqEnd: 7400, peak: 0.007 * loudness, attack: 0.3, reverb: false });
-  }
-
-  playHeave(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.2, freqStart: 520, freqEnd: 780, q: 5, peak: 0.24 * loudness, attack: 0.04, reverb: false });
-    for (const [share, peak] of [[1, 0.09], [2.02, 0.05], [3.1, 0.02]] as const) this.#playTone({ ctx, type: "triangle", start, duration: 0.24, freqStart: 148 * share, freqEnd: 104 * share, peak: peak * loudness, attack: 0.03, reverb: false });
-  }
-
-  playPin(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime, duration: 0.03, freqStart: 2100, freqEnd: 900, q: 1.2, peak: 0.16 * loudness, attack: 0.001, reverb: false });
-    this.#playTone({ ctx, type: "triangle", start: ctx.currentTime, duration: 0.07, freqStart: 310, freqEnd: 170, peak: 0.13 * loudness, attack: 0.001, reverb: false });
-  }
-
-  playCassette(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    for (const [delay, pitch] of [[0, 1500], [0.11, 1050]] as const) {
-      this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime + delay, duration: 0.03, freqStart: pitch * 2, freqEnd: pitch, q: 1.4, peak: 0.2 * loudness, attack: 0.001, reverb: false });
-      this.#playTone({ ctx, type: "triangle", start: ctx.currentTime + delay, duration: 0.05, freqStart: pitch / 5, freqEnd: pitch / 9, peak: 0.14 * loudness, attack: 0.001, reverb: false });
-    }
-  }
-
-  playWhoosh(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start: ctx.currentTime, duration: 0.24, freqStart: 480, freqMid: { value: 1500, timeOffset: 0.09 }, freqEnd: 600, q: 1.3, peak: 0.12 * loudness, attack: 0.05, reverb: false });
-  }
-
-  playCatch(loudness: number, rally: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.06, freqStart: 2100, freqEnd: 700, q: 0.8, peak: 0.34 * loudness, attack: 0.001, reverb: false });
-    this.#playTone({ ctx, type: "sine", start, duration: 0.09, freqStart: 260, freqEnd: 120, peak: 0.24 * loudness, attack: 0.001, reverb: false });
-    const pitch = 523.25 * 2 ** (RALLY_SCALE[Math.min(rally, RALLY_SCALE.length) - 1]! / 12);
-    for (const [share, peak] of [[1, 0.09], [2, 0.035]] as const) this.#playTone({ ctx, type: "triangle", start: start + 0.02, duration: 0.32, freqStart: pitch * share, peak: peak * loudness, attack: 0.004, reverb: true });
-  }
-
-  playSwish(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.26, freqStart: 5200, freqEnd: 1700, q: 1.1, peak: 0.3 * loudness, attack: 0.03, reverb: true });
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "highpass", start: start + 0.13, duration: 0.2, freqStart: 3400, freqEnd: 6000, q: 0.7, peak: 0.1 * loudness, attack: 0.02, reverb: true });
-  }
-
-  playBouleClack(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoise) return;
-    const start = ctx.currentTime;
-    this.#playTone({ ctx, type: "triangle", start, duration: 0.09, freqStart: 1850, freqEnd: 1620, peak: 0.1 * loudness, attack: 0.001, reverb: true });
-    this.#playTone({ ctx, type: "sine", start, duration: 0.1, freqStart: 180, freqEnd: 95, peak: 0.2 * loudness, attack: 0.002, reverb: true });
-    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoise, filterType: "bandpass", start, duration: 0.07, freqStart: 2600, freqEnd: 1200, q: 0.9, peak: 0.06 * loudness, attack: 0.001, reverb: false });
-  }
-
-  playQuack(loudness: number): void {
-    const ctx = this.#activeContext();
-    if (!ctx) return;
-    for (let i = 0; i < 3; i += 1) {
-      const start = ctx.currentTime + 0.35 + i * 0.17 + Math.random() * 0.03;
-      const pitch = 300 + Math.random() * 40 - i * 12;
-      this.#playTone({ ctx, type: "sawtooth", start, duration: 0.11, freqStart: pitch * 1.25, freqEnd: pitch * 0.8, peak: 0.045 * loudness, attack: 0.008, reverb: true });
-      this.#playTone({ ctx, type: "square", start, duration: 0.1, freqStart: pitch * 2.5, freqEnd: pitch * 1.7, peak: 0.018 * loudness, attack: 0.008, reverb: true });
-    }
-  }
-
-  playDrinkSip(kind: "soda" | "coffee"): void {
-    const ctx = this.#activeContext();
-    if (!ctx || !this.#brownNoise || !this.#whiteNoise) return;
-    const now = ctx.currentTime;
-    const jitter = 0.94 + Math.random() * 0.12;
-
-    const scheduleGulp = (offset: number, scale: number) => {
-      const t0 = now + offset;
-      const base = (kind === "soda" ? 185 : 168) * jitter * (0.96 + Math.random() * 0.08);
-      this.#playTone({
-        ctx,
-        type: "sine",
-        start: t0,
-        duration: 0.145,
-        freqStart: base * 1.18,
-        freqMid: { value: base * 0.72, timeOffset: 0.068 },
-        freqEnd: base * 1.28,
-        peak: 0.032 * scale,
-        attack: 0.026,
-        reverb: false,
-      });
-      this.#playTone({
-        ctx,
-        type: "triangle",
-        start: t0 + 0.012,
-        duration: 0.115,
-        freqStart: base * 2.05,
-        freqMid: { value: base * 1.35, timeOffset: 0.055 },
-        freqEnd: base * 1.85,
-        peak: 0.008 * scale,
-        attack: 0.024,
-        reverb: false,
-      });
-      this.#playFilteredNoise({
-        ctx,
-        buffer: this.#brownNoise!,
-        filterType: "bandpass",
-        start: t0,
-        duration: 0.16,
-        freqStart: (kind === "soda" ? 520 : 440) * jitter,
-        freqMid: { value: 270 * jitter, timeOffset: 0.085 },
-        freqEnd: 380 * jitter,
-        q: 2.6,
-        peak: 0.036 * scale,
-        attack: 0.034,
-        reverb: false,
-      });
-    };
-
-    if (kind === "soda") {
-      scheduleGulp(0, 1.0);
-      scheduleGulp(0.24, 0.86);
-      this.#playFilteredNoise({
-        ctx,
-        buffer: this.#whiteNoise,
-        filterType: "bandpass",
-        start: now + 0.02,
-        duration: 0.36,
-        freqStart: 3600,
-        freqEnd: 2800,
-        q: 1.4,
-        peak: 0.0045,
-        attack: 0.06,
-        reverb: false,
-      });
-    } else {
-      scheduleGulp(0, 0.92);
-      this.#playFilteredNoise({
-        ctx,
-        buffer: this.#brownNoise,
-        filterType: "bandpass",
-        start: now,
-        duration: 0.24,
-        freqStart: 780 * jitter,
-        freqEnd: 420 * jitter,
-        q: 2.1,
-        peak: 0.022,
-        attack: 0.045,
-        reverb: true,
-      });
-    }
-  }
-
-  #playTone(spec: ToneSpec): OscillatorNode {
-    const osc = spec.ctx.createOscillator();
-    osc.type = spec.type;
-    osc.frequency.setValueAtTime(spec.freqStart, spec.start);
-    if (spec.freqMid !== undefined) {
-      osc.frequency.exponentialRampToValueAtTime(
-        spec.freqMid.value,
-        spec.start + spec.freqMid.timeOffset,
-      );
-    }
-    if (spec.freqEnd !== undefined) {
-      osc.frequency.exponentialRampToValueAtTime(spec.freqEnd, spec.start + spec.duration);
-    }
-
-    const attack = Math.min(spec.attack, spec.duration * 0.45);
-    const floor = Math.max(0.0001, spec.peak * 0.004);
-    const gain = spec.ctx.createGain();
-    gain.gain.setValueAtTime(0, spec.start);
-    gain.gain.linearRampToValueAtTime(spec.peak, spec.start + attack);
-    gain.gain.exponentialRampToValueAtTime(floor, spec.start + spec.duration);
-
-    osc.connect(gain);
-    if (spec.target !== undefined) {
-      gain.connect(spec.target);
-    } else {
-      this.#routeOutput(gain, spec.reverb);
-    }
-    osc.start(spec.start);
-    osc.stop(spec.start + spec.duration + 0.004);
-    return osc;
-  }
-
-  #playFilteredNoise(spec: NoiseSpec): BiquadFilterNode {
-    const source = spec.ctx.createBufferSource();
-    source.buffer = spec.buffer;
-
-    const filter = spec.ctx.createBiquadFilter();
-    filter.type = spec.filterType;
-    filter.frequency.setValueAtTime(spec.freqStart, spec.start);
-    if (spec.freqMid !== undefined) {
-      filter.frequency.exponentialRampToValueAtTime(
-        spec.freqMid.value,
-        spec.start + spec.freqMid.timeOffset,
-      );
-    }
-    if (spec.freqEnd !== undefined) {
-      filter.frequency.exponentialRampToValueAtTime(spec.freqEnd, spec.start + spec.duration);
-    }
-    filter.Q.setValueAtTime(spec.q, spec.start);
-
-    const attack = Math.min(spec.attack, spec.duration * 0.45);
-    const floor = Math.max(0.0001, spec.peak * 0.004);
-    const gain = spec.ctx.createGain();
-    gain.gain.setValueAtTime(0, spec.start);
-    gain.gain.linearRampToValueAtTime(spec.peak, spec.start + attack);
-    gain.gain.exponentialRampToValueAtTime(floor, spec.start + spec.duration);
-
-    source.connect(filter);
-    filter.connect(gain);
-    if (spec.target !== undefined) {
-      gain.connect(spec.target);
-    } else {
-      this.#routeOutput(gain, spec.reverb);
-    }
-    const maxOffset = Math.max(0, spec.buffer.duration - spec.duration);
-    source.start(spec.start, Math.random() * maxOffset, spec.duration);
-    return filter;
+  broadcast(broadcasts: readonly Broadcast[], clock: number): void {
+    this.#loudspeakers.play(this, broadcasts, clock);
   }
 
   dispose(): void {
@@ -1282,6 +754,7 @@ export class OfficeSoundEngine {
     void this.#mixer?.ctx.close();
     this.#mixer = null;
     this.#loops.clear();
+    this.#tracked.clear();
     this.#takes.clear();
     this.#ambienceBuffers.clear();
     this.#orderedAmbiences.clear();

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { SoundSpot } from "../soundEngine.ts";
 import type { GoodShape } from "../world/kitFormat.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { HAT_HEIGHT } from "../people/hat.ts";
@@ -7,6 +7,7 @@ import type { Verb } from "./goodKinds.ts";
 import type { Handling } from "./handling.ts";
 import { book } from "./kinds/book.ts";
 import { clasp, gripped } from "./poses.ts";
+import { SIP } from "./thingSounds.ts";
 import { type Grip, type Hold, THROW_AWAY, type ThingMotion, type ThingPiece, type ThingUse } from "./thing.ts";
 
 const BITTEN_AT = 0.4;
@@ -25,7 +26,7 @@ interface Used {
   readonly use: ThingUse;
   readonly left: (motion: ThingMotion) => number;
   readonly opened?: (motion: ThingMotion) => readonly ThingPiece[];
-  readonly sound?: (sounds: OfficeSoundEngine, loudness: number) => void;
+  readonly sound?: (sounds: SoundSpot, loudness: number) => void;
 }
 
 const WHOLE = () => 1;
@@ -46,7 +47,7 @@ function eat({ size: [, h, d], girth: { at, half } }: GoodShape, handling: Handl
   return {
     use: { type: "consume", start: "Bite", portions: LEFT_AFTER.length, seconds: 0.75, isMeal: true, leftover: null, hold: { ...hold, gaze: 0.12 } },
     left: eaten,
-    sound: (sounds, loudness) => sounds.playBite(loudness),
+    sound: (sounds, loudness) => sounds.cue("bite", loudness),
   };
 }
 
@@ -64,7 +65,7 @@ const read = (): Used => ({
   use: book.use,
   left: ({ used }) => (used > OPENS_AT ? 0 : 1),
   opened: (motion) => book.pieces(motion).map(({ asset, matrix }) => ({ asset, matrix: motion.used > OPENS_AT ? matrix : null })),
-  sound: (sounds) => sounds.playBookFlip(),
+  sound: (sounds) => sounds.cue("page"),
 });
 
 const wear = (): Used => ({ use: { type: "wear", start: "Put on", stop: "Take off", coversHair: true, on: { at: [0, HAT_HEIGHT, 0], turn: [-0.08, 0, 0] } }, left: WHOLE });
@@ -76,7 +77,7 @@ export function useOf(verb: Verb | undefined, shape: GoodShape, handling: Handli
   if (verb === "read") return read();
   if (!verb || !isInOneHand(carry)) return null;
   if (verb === "eat") return eat(shape, handling, carry);
-  return verb === "drink" ? bringToTheLips(shape, "Sip", (sounds, loudness) => sounds.playSip(loudness)) : bringToTheLips(shape, "Taste", (sounds, loudness) => sounds.playBite(loudness));
+  return verb === "drink" ? bringToTheLips(shape, "Sip", (sounds, loudness) => sounds.play(SIP, loudness)) : bringToTheLips(shape, "Taste", (sounds, loudness) => sounds.cue("bite", loudness));
 }
 
 export function shrunkAround([x, y, z]: Vec, share: number): THREE.Matrix4 {

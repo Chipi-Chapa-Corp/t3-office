@@ -1,7 +1,7 @@
 import type { ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { SoundSpot } from "../soundEngine.ts";
 import { composeMatrix, type KitBatch } from "../world/kitBatch.ts";
 import type { Placement } from "../world/plan.ts";
 import { fixedSpec } from "./fixed.ts";
@@ -42,7 +42,7 @@ interface Now {
 
 type IsOpenTo = (piece: Placement, x: number, z: number) => boolean;
 type Splashed = (at: ThingSpot["at"]) => void;
-type Heard = (at: ThingSpot["at"], sound: (sounds: OfficeSoundEngine, loudness: number) => void) => void;
+type Heard = (at: ThingSpot["at"], sound: (sounds: SoundSpot) => void) => void;
 
 const STRUCK = "1";
 const WITHIN_SIGHT = 4;
@@ -53,7 +53,7 @@ const angles = new THREE.Euler();
 
 function offersOf(id: string, placement: Placement, { title, centre: [across, up, out], size, states, sound }: Use): FoundThing[] {
   const { x, z } = standAt(placement, [across, 0, out]);
-  const spec = fixedSpec({ name: title, model: placement.asset, pieces: () => [], centre: [0, up, 0], size, sound: (sounds) => (states.length > 1 ? undefined : sound(sounds, 0, 1, 0)) });
+  const spec = fixedSpec({ name: title, model: placement.asset, pieces: () => [], centre: [0, up, 0], size, sound: (sounds) => (states.length > 1 ? undefined : sound(sounds, 0, 0)) });
   const spot = restOn(spec.rests.put, { x, y: placement.y, z, yaw: placement.rotY, pitch: placement.pitch ?? 0 });
   return states.map(({ action, lends, knock }, i) => {
     const next = (i + 1) % states.length;
@@ -108,7 +108,7 @@ export class Usables {
     const changed = this.#follow(this.#all, timeSec);
     for (const { use, state, offers } of changed) {
       const [{ spot: { at: [x, y, z] } }, splashes] = [offers[0]!, use.states[state]!.knock?.splashes];
-      this.#heard([x, y, z], (sounds, loudness) => use.sound(sounds, state, loudness, hour));
+      this.#heard([x, y, z], (sounds) => use.sound(sounds, state, hour));
       if (splashes) this.#splashed([x, y + splashes, z]);
     }
     return changed.some(({ use, state }) => !use.states[state]!.knock);
@@ -127,7 +127,7 @@ export class Usables {
       }
       usable.isStill = !isRunning && seconds === moves.lasts;
       const count = beat && isRunning ? Math.floor(clockSec / beat.every) : 0;
-      if (beat && count > 0 && usable.beat > 0 && count !== usable.beat) this.#heard(offers[0]!.spot.at, (sounds, loudness) => beat.sound(sounds, count, loudness));
+      if (beat && count > 0 && usable.beat > 0 && count !== usable.beat) this.#heard(offers[0]!.spot.at, (sounds) => beat.sound(sounds, count));
       usable.beat = count;
     }
   }
