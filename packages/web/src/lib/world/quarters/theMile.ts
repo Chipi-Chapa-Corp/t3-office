@@ -1,4 +1,4 @@
-import { designPlot, LARGE_HOUSES, type Trade } from "../houseRow.ts";
+import { designPlot, LARGE_HOUSES, OPEN_HOUSES, type Trade } from "../houseRow.ts";
 import { LANE_Y, WALK_WIDTH } from "../levels.ts";
 import { type Address, type Footing, type HallKind, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
 import { isInShopsWay } from "../shopPlan.ts";
@@ -90,8 +90,8 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   town.band(layBand(north, south, besideWay(main!, 1, -WALK_WIDTH), east));
 
   for (const { trade, style, floors, w, d, x, z, rotY, address, hall } of PLOTS) {
-    const design = designPlot(address ?? (trade ? `${style}:${trade}` : style), town.rnd);
-    town.build({ ...design, ...(hall && LARGE_HOUSES[hall]), x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
+    const design = { ...designPlot(trade ? `${style}:${trade}` : style, town.rnd), ...(address && OPEN_HOUSES[address]), ...(hall && LARGE_HOUSES[hall]) };
+    town.build({ ...design, x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
   }
 
   lineMainStreet(town, main!);

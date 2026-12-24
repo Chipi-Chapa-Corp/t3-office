@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildOfficeNavGrid,
+  type Collider,
+  createCollider,
   findOfficePath,
   getVakhterBoothRect,
   hasClearLineOfSight,
@@ -163,5 +165,16 @@ describe("office pathfinding", () => {
       expect(hasClearLineOfSight(grid, prev.x, prev.y, wp.x, wp.y)).toBe(true);
       prev = wp;
     }
+  });
+
+  it("walks below what stands on the floor above", () => {
+    const layout = makeTestLayout();
+    const { x: left, y: top, w, h } = layout.hallwayRect;
+    const [x, y] = [left + w / 2, top + h / 2];
+    const wall = createCollider(x, y, 20, 20, 6);
+    const walkable = (outdoorColliders: readonly Collider[]) => isNavPointWalkable(buildOfficeNavGrid(layout, [], { outdoorColliders }), x, y);
+    expect(walkable([])).toBe(true);
+    expect(walkable([{ ...wall, bottom: 0 }])).toBe(false);
+    expect(walkable([{ ...wall, bottom: 2.9 }])).toBe(true);
   });
 });
