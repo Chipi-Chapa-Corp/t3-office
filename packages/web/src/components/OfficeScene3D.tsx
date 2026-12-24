@@ -1294,7 +1294,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const { avatarStore } = propsRef.current;
     return [...playerRigsRef.current].flatMap(([id, { root, currentYaw }]) => {
       const avatar = avatarStore.get(id);
-      return avatar ? [{ id, name: avatar.name, look: avatar.look, elsewhere: avatar.elsewhere, spot: root.position, turn: currentYaw, seat: avatar.sittingOnId }] : [];
+      return avatar ? [{ id, name: avatar.name, look: avatar.look, elsewhere: avatar.elsewhere, spot: root.position, turn: currentYaw, isSeen: root.visible, seat: avatar.sittingOnId }] : [];
     });
   };
   const findVisitors = (): Visitor[] => {

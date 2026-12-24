@@ -114,7 +114,7 @@ export class Shafts {
   constructor(shafts: readonly Shaft[], stance: THREE.Matrix4) {
     this.#material.blending = THREE.AdditiveBlending;
     this.#beams = shafts.map((shaft, i) => new Beam(shaft, stance, this.#material, 700 + i));
-    this.root.add(...this.#beams.map(({ mesh }) => mesh));
+    for (const { mesh } of this.#beams) this.root.add(mesh);
   }
 
   step(clock: number): void {
