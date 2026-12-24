@@ -421,7 +421,7 @@ export class Viewpoint {
     if (space) arm = clearSpace(this.look, direction, arm, space);
     const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
     const isBuried = ({ x, y, z }: THREE.Vector3) => y < floorAt(x, z, y) + ABOVE_FLOOR;
-    while (!space && arm > SHORTEST_ARM && leastPitch < 0 && (isInside(reachOut(), solids) || isBuried(this.position))) arm -= ARM_STEP;
+    while (arm > SHORTEST_ARM && (space ? isInside(reachOut(), solids) : leastPitch < 0 && (isInside(reachOut(), solids) || isBuried(this.position)))) arm -= ARM_STEP;
     this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
     arm = this.#arm;
     reachOut();

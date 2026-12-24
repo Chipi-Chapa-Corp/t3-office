@@ -109,6 +109,9 @@ export interface LiveRoom<Moving extends string = string> {
   bend(guest: Guest, bend: (skeleton: Skeleton, bearer: BearerBody) => void): void;
   direct(at: Vec, pose: KeeperPose, bend?: (skeleton: Skeleton) => void): void;
   hang(fixture: Fixture): void;
+  prepare(place: string): void;
+  noteFrom(place: string, copy: string, name: string): Bench | null;
+  enter(place: string, copy: string): void;
   inRoom(spot: THREE.Vector3): Vec;
 }
 

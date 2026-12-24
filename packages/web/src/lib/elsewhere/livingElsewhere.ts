@@ -13,7 +13,7 @@ import { glazeRoom } from "../venues/panes.ts";
 import type { Deed, Piece, Ring } from "../venues/venue.ts";
 import type { Opened } from "../venues/venuePackage.ts";
 import { type FloorPiece, type FloorPlan, riseOn } from "../world/floors.ts";
-import { type Fixture, KitBatch } from "../world/kitBatch.ts";
+import { type Fixture, KitBatch, UNCUT } from "../world/kitBatch.ts";
 import { inQuad, type Quad, type Stance } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
@@ -21,7 +21,7 @@ import type { Lamp } from "../render/lampVolume.ts";
 import { blendAir } from "./air.ts";
 import { Cast } from "./cast.ts";
 import { Shafts } from "./shafts.ts";
-import type { ElsewhereStore } from "./chronicle.ts";
+import { type ElsewhereStore, noteOfPlace } from "./chronicle.ts";
 import type { Air, Arrival, Block, Companion, Elsewhere, LiveElsewhere, Now, Setting } from "./elsewhere.ts";
 import { Voices } from "./voices.ts";
 
@@ -88,7 +88,9 @@ export class LivingElsewhere {
     const setting = plan.furnish(store.brief!);
     const { pieces, moving, panes, lights, voices, air } = setting;
     this.#setting = setting;
-    const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "sheltered");
+    const props = [...pieces, ...Object.values(moving)];
+    const batch = new KitBatch(kit, props.map((piece) => standPiece(STANCE, piece)), "sheltered");
+    for (const [index, { tint = PLAIN, isWhole }] of props.entries()) if (isWhole) batch.signal(index, tint, UNCUT);
     const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "sheltered")] : [];
     this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes)];
     this.#shafts = new Shafts(setting.shafts, IN_WORLD);
@@ -189,7 +191,7 @@ export class LivingElsewhere {
     const movers = new Map(Object.entries(moving).map(([name, piece], i) => [name, { index: pieces.length + i, piece }]));
     const place = new THREE.Matrix4();
     const indexOf = (name: string) => movers.get(name)!.index;
-    const noteOf = (name: string) => `${store.where!.place}-${store.where!.copy}-${name}`;
+    const noteOf = (name: string) => noteOfPlace(store.where!.place, store.where!.copy, name);
     const arrival = (name: string) => this.arrival(name);
     return {
       get copy() {
@@ -203,7 +205,7 @@ export class LivingElsewhere {
       move: (name, piece: Piece) => {
         const { index, piece: before } = movers.get(name)!;
         if (piece.asset !== before.asset) batch.reshape(index, piece.asset);
-        if (piece.tint !== before.tint) batch.signal(index, piece.tint ?? PLAIN, 0);
+        if (piece.tint !== before.tint) batch.signal(index, piece.tint ?? PLAIN, moving[name]!.isWhole ? UNCUT : 0);
         batch.move(index, standPiece(STANCE, piece));
         movers.set(name, { index, piece });
       },

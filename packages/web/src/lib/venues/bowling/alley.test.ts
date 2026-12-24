@@ -27,7 +27,7 @@ class Client {
       inRoom: ({ x, y, z }) => [x, y, z],
       sculpt: () => ignore,
       isTaken: () => false,
-      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore,
+      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
     };
     this.#running = ALLEY.run(room);
   }

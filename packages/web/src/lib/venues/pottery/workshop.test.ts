@@ -53,7 +53,7 @@ class Watcher {
       direct: (at) => {
         this.keeperAt = at;
       },
-      hang: ignore,
+      hang: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
       inRoom: ({ x, y, z }) => [x, y, z],
     };
     this.#running = openWorkshop(live, { nth: 0, strength: 5 });

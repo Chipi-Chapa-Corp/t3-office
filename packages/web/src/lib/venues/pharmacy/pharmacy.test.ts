@@ -41,7 +41,7 @@ class Town {
         bent.add(guest.id);
         bend(skeleton, bearer);
       },
-      hang: ignore,
+      hang: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
       inRoom: ({ x, y, z }) => [x, y, z],
     };
     return { id, seen, deeds, bent, running: venue.run(room) };

@@ -29,6 +29,8 @@ export class ElsewhereGate {
   readonly #benches: BenchStore;
   readonly #traveller: Traveller;
   #isOrdered = false;
+  readonly #wanted = new Set<string>();
+  #wish: ((elsewheres: Elsewheres) => void) | null = null;
   #beyond: Beyond | null = null;
 
   constructor(store: ElsewhereStore, benches: BenchStore, traveller: Traveller) {
@@ -63,8 +65,15 @@ export class ElsewhereGate {
     return this.isAway ? (this.living?.deedNear(feet, facing) ?? null) : (this.#beyond?.churchyard.deedNear() ?? null);
   }
 
+  prepare(place: string): void {
+    this.#order();
+    this.#wanted.add(place);
+    this.#beyond?.elsewheres.prepare(place);
+  }
+
   enter(place: string, copy: string): void {
-    this.#beyond?.elsewheres.enter(place, copy, "start");
+    this.#order();
+    this.#wish = (elsewheres) => elsewheres.enter(place, copy, "start");
   }
 
   leave(): void {
@@ -80,8 +89,11 @@ export class ElsewhereGate {
       return;
     }
     const { elsewheres, churchyard } = this.#beyond;
+    this.#wish?.(elsewheres);
+    this.#wish = null;
     elsewheres.step(frame);
-    if (!isNear && !this.isAway) elsewheres.keepOnly([]);
+    if (!isNear && !this.isAway) elsewheres.keepOnly([...this.#wanted]);
+    this.#wanted.clear();
     churchyard.step(headstone, you && isNear && !this.isAway ? { ...frame, you } : null);
   }
 
