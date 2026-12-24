@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { chromium, type BrowserContext, type CDPSession } from "playwright-core";
 import { FakeDiscord, NETWORKS, type Transfer } from "./discord.ts";
 import { startOffice } from "./office.ts";
+import { skipDrawing } from "../skipDrawing.ts";
 
 const { values: options } = parseArgs({
   options: {
@@ -171,8 +172,9 @@ async function whenGpuRests(page: CDPSession, browser: CDPSession): Promise<void
   }
 }
 
-async function launch(context: BrowserContext, discord: FakeDiscord, name: string): Promise<Launch> {
+async function launch(context: BrowserContext, discord: FakeDiscord, name: string, isDrawn: boolean): Promise<Launch> {
   const page = await context.newPage();
+  if (!isDrawn) await page.addInitScript(skipDrawing);
   if (process.env.DEBUG) page.on("console", (message) => console.error("console:", message.text().slice(0, 300)));
   page.on("pageerror", (error) => console.error("page error:", error.message));
   const faults: string[] = [];
@@ -189,7 +191,7 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
   }
   await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
   const browserCdp = await context.browser()!.newBrowserCDPSession();
-  await whenGpuRests(cdp, browserCdp);
+  if (!options.budget) await whenGpuRests(cdp, browserCdp);
   const cpuBefore = await cpuClock(cdp, browserCdp);
   discord.transfers.length = 0;
   const clickedAt = await page.evaluate(() => {
@@ -348,13 +350,16 @@ for (let run = -1; run < Number(options.runs); run += 1) for (const { name, disc
   });
   await context.addInitScript("globalThis.__name = (target) => target;");
   await context.addInitScript(installProbe);
-  const first = await launch(context, discord, `${name}-cold-${run}`);
-  const second = await launch(context, discord, `${name}-warm-${run}`);
+  const first = await launch(context, discord, `${name}-cold-${run}`, !options.budget);
+  const second = await launch(context, discord, `${name}-warm-${run}`, true);
   if (run >= 0 || options.runs === "0") {
     cold.push(first);
     warm.push(second);
   }
-  await context.close();
+  const closed = new Promise((resolve) => context.once("close", resolve));
+  const browserCdp = await context.browser()!.newBrowserCDPSession();
+  browserCdp.send("Browser.crash").catch(() => undefined);
+  await closed;
   fs.rmSync(profile, { recursive: true });
 }
 for (const { name, cold, warm } of contenders) {
