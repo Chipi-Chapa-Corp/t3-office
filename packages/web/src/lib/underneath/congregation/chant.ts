@@ -1,6 +1,6 @@
 export const BEATS_PER_PHRASE = 16;
-const STANDS_UNTIL = 4;
-const TURNS_FROM = 13;
+export const STANDS_UNTIL = 4;
+export const TURNS_FROM = 13;
 const GRACE = 0.6;
 const STILL = 0.25;
 const AWAY_FROM_THE_ORGAN = Math.PI / 2;

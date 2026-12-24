@@ -92,6 +92,7 @@ export interface Figure {
 export interface Companion extends Guest {
   readonly turn: number;
   readonly speed: number;
+  readonly isSeen: boolean;
 }
 
 export interface Now extends Omit<Moment, "guests"> {

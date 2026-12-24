@@ -3,6 +3,7 @@ import type { Piece } from "../../venues/venue.ts";
 import { flat, slope } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { GIANT } from "../giants.ts";
+import { Ledger } from "../ledger.ts";
 import { choose, descend, pushShelf, RIGHT_ANSWERS, type Way } from "./descent.ts";
 import { FIRST_ROOM, type Furniture, furnish, type Thing, USUAL } from "./oddities.ts";
 import { VOICES } from "./score.ts";
@@ -136,7 +137,7 @@ export default {
   }),
   run(live) {
     const shown = new Map<string, boolean>();
-    let pending: { readonly what: string; readonly at: number }[] = [];
+    const ledger = new Ledger(live.log);
     let [stoodOn, seenTurn] = [0, -1];
     let isRested = false;
     const show = (name: string, isShown: boolean) => {
@@ -148,16 +149,10 @@ export default {
       show(name, piece !== null);
       if (piece) live.move(name, piece);
     };
-    const tell = (what: string, clock: number) => {
-      pending.push({ what, at: clock * 1000 });
-      live.log.tell(what);
-    };
     return {
       step({ clock, guests }) {
-        const told = live.log.read();
-        pending = pending.filter(({ what, at }) => !told.some((deed) => deed.what === what && Math.abs(deed.at - at) < 5000) && clock * 1000 - at < 5000);
+        const deeds = ledger.read(clock);
         const you = guests.find(({ isYou }) => isYou);
-        const deeds = [...told, ...pending];
         let landing = descend(live.copy, deeds);
         if (you && isInRoom(you.at) && Math.abs(you.at[1]) < 0.5) stoodOn = landing.turn;
         const way = you ? waysOut(you.at) : null;
@@ -165,8 +160,8 @@ export default {
         else if (way) {
           const isAnswer = stoodOn === landing.turn;
           if (isAnswer) {
-            tell(choose(way, landing.turn), clock);
-            landing = descend(live.copy, [...deeds, ...pending.slice(-1)]);
+            ledger.tell(choose(way, landing.turn), clock);
+            landing = descend(live.copy, ledger.read(clock));
             seenTurn = landing.turn;
           }
           live.shift(way === "down" ? [0, STOREY.down, STOREY.out] : [0, -STOREY.down, -STOREY.out]);
@@ -237,8 +232,8 @@ export default {
         live.sing("typing", isNoticed ? 0 : openness);
         live.sing("choir", isNoticed ? 0 : openness);
 
-        if (turn === 0 && pushedAt === undefined) live.offer({ at: [0, 1.2, -halfDepth + 0.6], verb: "Push the cupboard", press: () => tell(pushShelf, clock) });
-        if (isLast && openness === 0) live.offer({ at: [0, 1.1, -halfDepth + 0.4], verb: "Open", press: () => tell(OPEN_THE_DOOR, clock) });
+        if (turn === 0 && pushedAt === undefined) live.offer({ at: [0, 1.2, -halfDepth + 0.6], verb: "Push the cupboard", press: () => ledger.tell(pushShelf, clock) });
+        if (isLast && openness === 0) live.offer({ at: [0, 1.1, -halfDepth + 0.4], verb: "Open", press: () => ledger.tell(OPEN_THE_DOOR, clock) });
         if (isLast && !isRested) {
           isRested = true;
           live.rest("door");

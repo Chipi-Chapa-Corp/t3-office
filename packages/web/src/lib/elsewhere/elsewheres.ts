@@ -24,6 +24,7 @@ export interface Visitor {
   readonly elsewhere: AvatarState["elsewhere"];
   readonly spot: THREE.Vector3;
   readonly turn: number;
+  readonly isSeen: boolean;
   readonly seat: string | null;
 }
 
@@ -120,11 +121,11 @@ export class Elsewheres {
     const { living } = this;
     if (!living) return;
     const looks = new Map(visitors.map(({ id, look }) => [id, look]));
-    const guests = visitors.filter((visitor) => this.isWithYou(visitor)).map(({ id, spot, turn, seat }): Companion => {
+    const guests = visitors.filter((visitor) => this.isWithYou(visitor)).map(({ id, spot, turn, isSeen, seat }): Companion => {
       const at = living.toLocal(spot.x, spot.y, spot.z);
       const before = this.#seenAt.get(id) ?? at;
       this.#seenAt.set(id, at);
-      return { id, at, turn, seat, isYou: id === selfId, speed: dt > 0 ? Math.hypot(at[0] - before[0], at[2] - before[2]) / dt : 0 };
+      return { id, at, turn, isSeen, seat, isYou: id === selfId, speed: dt > 0 ? Math.hypot(at[0] - before[0], at[2] - before[2]) / dt : 0 };
     });
     living.step({ dt, clock, hour, day, guests, beat: (clock * TEMPO) / 60, overhead: overhead.map(({ x, z }) => [x, z] as const), sounds, crowd, lookOf: (guest) => looks.get(guest) ?? "" });
   }

@@ -3,7 +3,8 @@ import { ANSWER, QUESTION } from "../motif.ts";
 export const PEDALS = [...new Set(QUESTION.map(({ midi }) => midi))].toSorted((a, b) => a - b);
 const WANTED = ANSWER.map(({ midi }) => PEDALS.indexOf(midi));
 
-export const tread = (pedal: number): string => `tread:${pedal}`;
+export const TREAD = "tread:";
+export const tread = (pedal: number): string => `${TREAD}${pedal}`;
 
 export function answered(deeds: readonly { readonly what: string }[]): number {
   let right = 0;
