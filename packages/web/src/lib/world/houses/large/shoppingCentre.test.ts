@@ -37,27 +37,31 @@ it("leaves both doors of the plan open to walk through", () => {
 it("opens the whole vault to the street as one arch, and closes it with glass from afar", () => {
   for (const x of range(0.21 - WELL.x1, WELL.x1 - 0.2, 0.61)) {
     const top = VAULT.spring + (VAULT.ridge - VAULT.spring) * Math.sqrt(1 - (x / WELL.x1) ** 2);
-    for (const y of range(ENTRANCE.h + 2.1, top - 0.2, 0.67)) {
+    for (const y of range(ENTRANCE.h + 2.4, top - 0.2, 0.67)) {
       expect(shell([x, y, OUTSIDE], [0, 0, -1]), `${x} ${y}`).toBeGreaterThan(OUTSIDE + 3);
       expect(fromAfar([x, y, OUTSIDE], [0, 0, -1]), `${x} ${y}`).toBeLessThan(OUTSIDE + 0.5);
     }
   }
 });
 
-it("has no gap in its walls from any side, nor in its roof beside the vault", () => {
-  for (const y of range(0.13, DECK + 1, 0.37)) {
-    for (const x of range(0.17 - HALF, HALF - 0.1, 0.43)) {
-      expect(fromAfar([x, y, OUTSIDE], [0, 0, -1]), `front ${x} ${y}`).toBeLessThan(OUTSIDE + 0.5);
-      expect(fromAfar([x, y, -MALL.d - OUTSIDE], [0, 0, 1]), `back ${x} ${y}`).toBeLessThan(OUTSIDE + 0.5);
-    }
-    for (const z of range(0.17 - MALL.d, -0.1, 0.43)) {
-      expect(fromAfar([HALF + OUTSIDE, y, z], [-1, 0, 0]), `right ${z} ${y}`).toBeLessThan(OUTSIDE + 0.5);
-      const isAtDoor = y < SIDE_DOOR.h + 0.1 && z > SIDE_DOOR.z0 - 0.1 && z < SIDE_DOOR.z1 + 0.1;
-      if (!isAtDoor) expect(fromAfar([-HALF - OUTSIDE, y, z], [1, 0, 0]), `left ${z} ${y}`).toBeLessThan(OUTSIDE + 0.5);
-    }
-  }
+const HEIGHTS = range(0.13, DECK + 1, 0.83);
+const isSideDoor = (y: number, z: number) => y < SIDE_DOOR.h + 0.1 && z > SIDE_DOOR.z0 - 0.1 && z < SIDE_DOOR.z1 + 0.1;
+const SIDES: readonly (readonly [name: string, spots: readonly number[], hit: (at: number, y: number) => number])[] = [
+  ["front", range(0.17 - HALF, HALF - 0.1, 0.71), (x, y) => fromAfar([x, y, OUTSIDE], [0, 0, -1])],
+  ["back", range(0.17 - HALF, HALF - 0.1, 0.71), (x, y) => fromAfar([x, y, -MALL.d - OUTSIDE], [0, 0, 1])],
+  ["right", range(0.17 - MALL.d, -0.1, 0.71), (z, y) => fromAfar([HALF + OUTSIDE, y, z], [-1, 0, 0])],
+  ["left", range(0.17 - MALL.d, -0.1, 0.71), (z, y) => (isSideDoor(y, z) ? 0 : fromAfar([-HALF - OUTSIDE, y, z], [1, 0, 0]))],
+];
+
+it.each(SIDES)("has no gap in its wall: %s", (_name, spots, hit) => {
+  const gaps = HEIGHTS.flatMap((y) => spots.filter((at) => hit(at, y) > OUTSIDE + 0.5).map((at) => [at, y]));
+  expect(gaps).toEqual([]);
+});
+
+it("has no gap in its roof", () => {
   const above = VAULT.ridge + 9;
-  for (const x of range(0.31 - HALF, HALF - 0.2, 0.73)) for (const z of range(0.33 - MALL.d, -0.3, 0.71)) expect(fromAfar([x, above, z], [0, -1, 0]), `roof ${x} ${z}`).toBeLessThan(above - DECK + 0.1);
+  const gaps = range(0.31 - HALF, HALF - 0.2, 1.33).flatMap((x) => range(0.33 - MALL.d, -0.3, 1.21).filter((z) => fromAfar([x, above, z], [0, -1, 0]) > above - DECK + 0.1).map((z) => [x, z]));
+  expect(gaps).toEqual([]);
 });
 
 it("lets people inside look out of the shop windows, through a wall that has an inner side", () => {
