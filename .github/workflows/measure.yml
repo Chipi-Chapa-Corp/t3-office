@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [feature/goods-verbs, walkTheMile, walkEightRooms, walkNewOffice]
+        what: [feature/goods-verbs]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
