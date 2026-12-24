@@ -7,7 +7,8 @@ import { moveSpot, type ThingAreas } from "./areas.ts";
 import { specOf } from "./catalog.ts";
 import type { Toss } from "./crash.ts";
 import { letFly } from "./falling.ts";
-import { findSpot, type PlacingWorld } from "./placing.ts";
+import { findLean, type LeaningWorld } from "./leaning.ts";
+import { findSpot } from "./placing.ts";
 import { collideThing } from "./spots.ts";
 import type { ThingSpec } from "./thing.ts";
 import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
@@ -17,6 +18,7 @@ const REACH = 1.3;
 const FACING_COUNTS = 0.6;
 const HINT_LINGERS_MS = 5_000;
 const IN_FRONT = 0.55;
+const TABLE = 0.2;
 const HIGHEST_THROW = 1.2;
 const FOOT_REACH = 0.24;
 const KICK_SHARE = 1.25;
@@ -36,7 +38,7 @@ export interface OwnBody {
   readonly sittingOnId: string | null;
 }
 
-export interface HandsWorld extends PlacingWorld {
+export interface HandsWorld extends LeaningWorld {
   readonly selfId: string;
   readonly self: OwnBody;
   readonly elevation: number;
@@ -95,7 +97,7 @@ export class ThingHands {
     const { use, carry } = spec;
     const { id, step, isUsed } = held;
     if (use.type === "ride") {
-      if (isUsed) return this.putDown(world);
+      if (isUsed) return this.putDown(world, false);
       if (carry.type === "beside") this.#shift(world.self, carry.offset, 1);
       this.#ask({ type: "use_thing", id, step, isUsed: true }, world);
     } else if (use.type === "throw") this.#throw(held, spec, world);
@@ -129,7 +131,7 @@ export class ThingHands {
     return true;
   }
 
-  putDown(world: HandsWorld): boolean {
+  putDown(world: HandsWorld, mayLean = true): boolean {
     const { self, selfId, colliders } = world;
     const held = this.#store.heldBy(selfId);
     if (!held) return false;
@@ -137,7 +139,10 @@ export class ThingHands {
     const from = { ...self };
     if (spec.carry.type === "held") this.#shift(from, [0, IN_FRONT], 1);
     else if (!held.isUsed) this.#shift(from, spec.carry.offset, 1);
-    const spot = findSpot(spec, spec.rests.put, { x: from.x * WORLD_SCALE, z: from.y * WORLD_SCALE, yaw: self.angle }, world);
+    const wish = { x: from.x * WORLD_SCALE, z: from.y * WORLD_SCALE, yaw: self.angle };
+    const laid = findSpot(spec, spec.rests.put, wish, world);
+    const isOnTable = laid !== null && laid.at[1] > world.groundAt(laid.at[0], laid.at[2]) + TABLE;
+    const spot = (mayLean && !isOnTable && findLean(spec, wish, world)) || laid;
     if (!spot) return true;
     this.#ask({ type: "put_thing", id: held.id, ...this.#frame([spot], world), flight: null }, world);
     if (spec.isSolid) this.#stepAside(self, [...colliders, ...collideThing(spec.model, spot)]);

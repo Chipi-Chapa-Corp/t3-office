@@ -13,10 +13,12 @@ import { letFly } from "./falling.ts";
 import { roll } from "./flight.ts";
 import { glide } from "./glide.ts";
 import { findSpot } from "./placing.ts";
+import { collideThing, overlap } from "./spots.ts";
 import { stockOn } from "./stock.ts";
 import { AT_REST } from "./thing.ts";
 import { Things } from "./things.ts";
 import { type HandsWorld, ThingHands } from "./thingHands.ts";
+import { Surface } from "./surface.ts";
 import { ThingStage } from "./thingStage.ts";
 import { ThingStore } from "./thingStore.ts";
 
@@ -56,6 +58,12 @@ function standWith(kinds: readonly string[]) {
     isBusy: false,
     colliders: [],
     groundAt: () => 0,
+    supports: [],
+    get obstacles() {
+      return stage.bodies;
+    },
+    surfaceIn: (around) => new Surface([], around),
+    outlineOf: () => [],
   };
   const pass = (ms: number) => {
     vi.advanceTimersByTime(ms);
@@ -228,6 +236,35 @@ describe("using what is in the hands", () => {
   });
 });
 
+describe("putting a guitar down", () => {
+  it.each([["leans it on the wall", 0, 1], ["lays it on the table in front, even beside a wall", 0.9, 0]])("%s", (_name, table, upright) => {
+    const { stage, world, press } = standWith(["dreadnought"]);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(12, 3, 0.2).translate(HERE.x, 1.5, HERE.z + 1.4));
+    const support = createCollider(HERE.x / WORLD_SCALE, (HERE.z + 1.4) / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3);
+    const desk = createCollider(HERE.x / WORLD_SCALE, (HERE.z + 0.55) / WORLD_SCALE, 1 / WORLD_SCALE, 0.4 / WORLD_SCALE, table);
+    press("E");
+    Object.assign(world, { colliders: [support, desk], supports: [support], surfaceIn: (around: THREE.Box3) => new Surface([wall], around), outlineOf: () => [new THREE.Vector3(0.6, -0.05, 0)] });
+    press("Q");
+    const { at, turn } = stage.loose[0]!.spot;
+    expect(new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(...turn)).y).toBeCloseTo(upright * Math.cos(0.22), 5);
+    if (table) expect(at[1]).toBeGreaterThan(table);
+  });
+});
+
+it("leans the next thing beside the one that already leans there", () => {
+  const { store, stage, world, press } = standWith(["dreadnought", "bass_guitar"]);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(12, 3, 0.2).translate(HERE.x, 1.5, HERE.z + 1.4));
+  const support = createCollider(HERE.x / WORLD_SCALE, (HERE.z + 1.4) / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3);
+  Object.assign(world, { colliders: [support], supports: [support], surfaceIn: (around: THREE.Box3) => new Surface([wall], around), outlineOf: () => [new THREE.Vector3(0.6, -0.05, 0)] });
+  for (const kind of ["dreadnought", "bass_guitar"]) {
+    store.update({ id: `${kind}:home`, step: 0, place: { type: "held", by: "me", isUsed: false } });
+    press("Q");
+  }
+  const [first, second] = stage.loose.map(({ spec, spot }) => collideThing(spec.model, spot));
+  expect(stage.loose.map(({ spot }) => new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(...spot.turn)).y > 0.9)).toEqual([true, true]);
+  expect(first!.some((part) => second!.some((other) => overlap(part, other)))).toBe(false);
+});
+
 describe("a guitar somebody else plays", () => {
   const id = "dreadnought:home";
   const heldBy = (by: string, isUsed: boolean) => ({ id, step: 0, place: { type: "held", by, isUsed } }) as const;
@@ -259,6 +296,20 @@ describe("a guitar somebody else plays", () => {
       things.live(world, CALM_AIR);
       expect(heard).toEqual(["playInstrument", "hushInstrument"]);
     }
+  });
+});
+
+describe("between the hands and the ground", () => {
+  it("glides instead of jumping, and lies exactly where it was put", () => {
+    const { hands, world, stage, press, pass } = standWith(["book"]);
+    press("E");
+    pass(0);
+    expect(hands.putDown(world)).toBe(true);
+    stage.refresh(null);
+    expect(stage.animate()).toBe(true);
+    pass(1_000);
+    expect(stage.loose).toHaveLength(1);
+    expect(stage.animate()).toBe(false);
   });
 });
 

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { FullScreenQuad, Pass } from "../render/gl/screenPasses.ts";
+import { BEAM_GLSL, beamUniforms } from "./beam.ts";
 import type { LightField } from "./lightField.ts";
 import { type Sky, SKY_GLSL } from "./sky.ts";
 import { THEME } from "./theme.ts";
@@ -57,6 +58,7 @@ float vnoise(vec2 p) {
 }
 
 ${SKY_GLSL}
+${BEAM_GLSL}
 void main() {
   vec4 tex = texture2D(tDiffuse, vUv);
   vec3 col = tex.rgb;
@@ -109,6 +111,7 @@ void main() {
   vec2 glowUv = (wp.xz - uGlowArea.xy) * uGlowArea.zw;
   vec3 glow = texture2D(tGlow, glowUv).rgb;
   glow *= exp(-max(0.0, wp.y - 0.4) * 0.42) * (0.75 + 0.25 * wn.y);
+  glow += beamAt(wp, wn);
   float bright = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col += (col * 5.2 + glow * bright * 0.8 + 0.012) * glow * uNight * (1.0 - ao * 0.5);
 
@@ -150,6 +153,7 @@ export class PaintPass extends Pass {
         uHazeStart: { value: 0 },
         uTime: { value: 0 },
         ...sky.uniforms,
+        ...beamUniforms,
       },
       vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: FRAGMENT,

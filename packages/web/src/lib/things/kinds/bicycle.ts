@@ -158,6 +158,8 @@ const EDGES: readonly Vec[] = [
   ...SIDES.flatMap((side): Vec[] => [[side * 0.28, 1.02, 0.17], [side * 0.18, 0.95, 0.7], [side * 0.06, 0.9, -0.3], [side * 0.17, 0.28, -0.08], [side * 0.06, 0.75, -0.82]]),
 ];
 
+const LEANS = 0.2;
+
 export const bicycle: ThingSpec = {
   name: "Bicycle",
   model: "bicycle",
@@ -168,6 +170,11 @@ export const bicycle: ThingSpec = {
     put: { roll: -0.12, lift: 0, motion: { ...AT_REST, stands: true } },
     fallen: SIDES.map((side) => ({ roll: side * 1.21, lift: 0.03, motion: { ...AT_REST, steer: -side * FALLEN_STEER, pedalling: side === 1 ? Math.PI : 0 } })),
   },
+  leaning: SIDES.map((side) => ({
+    toward: side * UP,
+    rest: { roll: -side * LEANS, lift: 0, motion: AT_REST },
+    hold: [0, -0.38],
+  })),
   body: { type: "rigid", centre: [0, 0.52, 0], size: [0.36, 1, 1.7], corners: EDGES, bounce: 0.28, friction: 0.42, sparks: true },
   isSolid: true,
   afloat: {
@@ -185,7 +192,7 @@ export const bicycle: ThingSpec = {
     type: "ride",
     start: "Ride",
     stop: "Get off",
-    seat: { hip: [-0.27, 0.985], grips: [0.2, 1.03, 0.27], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
+    seat: { hip: [-0.27, 0.985], grips: [0.2, 1.03, 0.27], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
     signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.playBicycleBell(loudness) },
   },
 };

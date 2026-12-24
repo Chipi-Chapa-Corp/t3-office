@@ -36,6 +36,12 @@ export interface ThingRest {
   readonly motion: ThingMotion;
 }
 
+export interface Leaning {
+  readonly toward: number;
+  readonly rest: ThingRest;
+  readonly hold: readonly [side: number, ahead: number];
+}
+
 export interface Pose {
   readonly at: Vec;
   readonly turn: Vec;
@@ -50,6 +56,7 @@ export interface Hold extends Pose {
 export interface Seat {
   readonly hip: readonly [number, number];
   readonly grips: Vec;
+  readonly lamp: Vec;
   readonly crank: readonly [number, number];
   readonly crankLength: number;
   readonly pedalSpread: number;
@@ -123,6 +130,7 @@ export interface ThingSpec {
   readonly halfLength: number;
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
   readonly hung?: ThingRest;
+  readonly leaning?: readonly Leaning[];
   readonly body: RollingBody | GlidingBody | FloatingBody | RigidBody;
   readonly carry: ThingCarry;
   readonly use: ThingUse;

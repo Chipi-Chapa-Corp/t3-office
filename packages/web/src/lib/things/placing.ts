@@ -17,9 +17,9 @@ export interface PlacingWorld {
   groundAt(x: number, z: number): number;
 }
 
-type Wish = Pick<Stance, "x" | "z" | "yaw">;
+export type Wish = Pick<Stance, "x" | "z" | "yaw">;
 
-function standAt({ halfLength }: ThingSpec, x: number, z: number, yaw: number, { groundAt }: PlacingWorld): Stance | null {
+export function standAt({ halfLength }: ThingSpec, x: number, z: number, yaw: number, { groundAt }: PlacingWorld): Stance | null {
   const reach = halfLength * 0.6;
   const [dx, dz] = [Math.sin(yaw) * reach, Math.cos(yaw) * reach];
   const [front, rear, middle] = [groundAt(x + dx, z + dz), groundAt(x - dx, z - dz), groundAt(x, z)];
