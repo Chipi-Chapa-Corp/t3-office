@@ -25,7 +25,7 @@ function board(a: Carver, size: Vec, at: Vec, bevel = 0.006): void {
   }
 }
 
-function drawer(a: Carver, at: Vec, width: number, height: number, pulled: number): void {
+export function drawer(a: Carver, at: Vec, width: number, height: number, pulled: number): void {
   const [x, y, z] = at;
   a.box([width + 0.014, 0.01, height + 0.014], [x, y - 0.002, z], GAP);
   board(a, [width, 0.022, height], [x, y + 0.012 + pulled, z]);
@@ -62,7 +62,7 @@ export function desk(a: Carver, task: Task): void {
   });
 }
 
-function onTop(a: Carver, task: Task, high: number): void {
+export function onTop(a: Carver, task: Task, high: number): void {
   const pile = (x: number, y: number, count: number, turn: number) => {
     for (let i = 0; i < count; i += 1) a.box([0.15, 0.21, 0.0035], [x + (a.random() - 0.5) * 0.012, y + (a.random() - 0.5) * 0.012, high + 0.002 + i * 0.004], blend(PAPER, 0xc7bb9a, a.random() * 0.6), 0, { turn: [0, 0, turn + (a.random() - 0.5) * 0.12] });
     for (let line = 0; line < 7; line += 1) a.box([0.08 + a.random() * 0.03, 0.0035, 0.001], [x - 0.008, y + 0.07 - line * 0.02, high + 0.0025 + count * 0.004], INK, 0, { turn: [0, 0, turn] });

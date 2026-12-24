@@ -47,7 +47,7 @@ const PIECES: readonly Piece[] = [
   { asset: "room", at: [0, 0, 0] },
   { asset: "lift", at: [-ROOM.halfWidth, 0, LIFT.out] },
   { asset: "console", at: [0, 0, CONSOLE.out] },
-  { asset: "yours", at: [0, 0.78, CONSOLE.out + CONSOLE.deep / 2 + 0.01] },
+  { asset: "yours", at: [0, CONSOLE.high + 0.115, CONSOLE.out + 0.31], pitch: -0.12 },
   { asset: "urn", at: URN, turn: -Math.PI / 2 },
   { asset: "mop", at: [17.2, 0, -12.9] },
   ...TUBE_AT.map((at): Piece => ({ asset: "tube", at: [at, 0, CONSOLE.out + 0.1] })),
@@ -57,7 +57,7 @@ const PIECES: readonly Piece[] = [
 ];
 
 const plateOf = (tube: number, slip: number): string => (slip < FIRST_CLAIM ? `tube_${tube + 1}` : tube === TRUE_TUBE ? "tube_true" : tube === FALSE_TUBE ? "tube_false" : "tube_shut");
-const plateAt = (tube: number, slip: number): Vec => (plateOf(tube, slip) === "tube_shut" ? [TUBE_AT[tube]!, 0, CONSOLE.out + 0.12] : [TUBE_AT[tube]!, 1.78, CONSOLE.out + 0.29]);
+const plateAt = (tube: number, slip: number): Vec => (plateOf(tube, slip) === "tube_shut" ? [TUBE_AT[tube]!, 0, CONSOLE.out + 0.1] : [TUBE_AT[tube]!, 1.78, CONSOLE.out + 0.285]);
 
 const moving: Readonly<Record<string, Piece>> = {
   ...crewOf(SEATS),
