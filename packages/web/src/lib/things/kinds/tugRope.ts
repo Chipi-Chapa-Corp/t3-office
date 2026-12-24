@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { PAPER } from "../thingSounds.ts";
 
 const BAR = 0.13;
 const THICK = 0.011;
@@ -31,7 +32,7 @@ export const tugRope: ThingSpec = {
   body: boxBody([0, 0, 0], [BAR * 2, THICK * 2, THICK * 2], 0.1, 0.8),
   carry: { type: "held", at: [0, 1.02, 0.42], turn: [0, 0, 0], hands: [onTheBar(-1), onTheBar(1)], gaze: 0, view: { at: [0, -0.4, 0.5], turn: [0, 0, 0] } },
   use: { type: "tug", start: "Heave!", seconds: 0.32 },
-  sound: (sounds, _moment, loudness) => sounds.playPaper(loudness * 0.6),
+  sound: (sounds, _moment, loudness) => sounds.play(PAPER, loudness * 0.6),
 };
 
 export const carveTugRope = () => ({

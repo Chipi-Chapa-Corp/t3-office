@@ -89,6 +89,13 @@ A bench is the shared state of one work place: clay on a wheel, a lift that was 
 - What follows from the time (how far the lift is, how brown the bread) is worked out from `at` and the server clock. Never write every frame of it.
 - The last one to write wins. Who may work there is decided by the place, for example by its seat.
 
+# Sounds
+
+- Everything is heard through `OfficeSoundEngine`, never through an `AudioContext` of its own. Say where it sounds and let the engine do the rest: `sounds.at(spot, reach).play(ring)`. Distance, walls, doors, floors and echo come from `audio/acoustics.ts`, so never compute loudness from distance.
+- `play` takes a `Ring`, a short sound described with `tone` and `hiss` from `audio/rings.ts`. `cue` plays a sound from `audio/sounds.ts`, computed ahead in a worker: use it for what is heard often, such as steps and keys. `open` gives a channel for what sounds on and moves, such as an engine or music.
+- `sounds.inHand` is for what you do yourself. The strength given to a thing's `sound` is how hard it was hit, not how far away it is.
+- A new kind of place with walls goes into `world/acousticRooms.ts`, otherwise its sounds leak out as if it stood in the open.
+
 # Records
 
 The jukebox plays scores, never audio files. One file per record in `packages/web/src/lib/audio/records/` holds its instruments and notes, `record.ts` plays it in a worker, and `perform.ts` gives every part the small timing and loudness drift of a human hand. The samples themselves are computed in Rust: after changing `audio/orchestra/`, run `pnpm --filter @t3-office/web orchestra` and commit the new `orchestra.wasm`. A record must loop without a seam and be as loud as the others (about -15 LUFS).

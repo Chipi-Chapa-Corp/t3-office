@@ -175,13 +175,15 @@ export const SHOP_PROPS = {
   shelf_jars: shelves(304, (a, z, row) => along(7, 1.14, (x) => jar(a, x, 0, z, 0.2 + ((row + 1) % 2) * 0.08, any(a, [0xb5552f, 0xd9a13c, 0x7a8f3c, 0xa8323a, 0x8a5a34, 0xe0cfa4]))), 4),
   paper_blind: () => {
     const a = new Carver(305, 0);
-    const [lamplit, shaded, folds] = [0xc48a4a, 0x7a4a24, 14];
+    const [lamplit, shaded, folds, cord] = [0xc88e4c, 0x7a4a24, 14, 0.3];
     along(folds, 1, (up) => {
-      const middle = blend(lamplit, shaded, (Math.abs(up) * 2) ** 2 * 0.6);
-      for (const s of SIDES) a.quad(1 / folds, 0.5, [s * 0.25, 0, up - 0.5], shaded, { ...LIT, foot: middle, turn: [0, s * UP, 0] });
+      const dimmed = (Math.abs(up) * 2) ** 2 * 0.6;
+      const paper = (wide: number, x: number, dusk: number) => a.quad(wide, 1 / folds, [x, 0, up - 0.5], shaded, { ...LIT, foot: blend(lamplit, shaded, dusk) });
+      paper(cord * 2, 0, dimmed);
+      for (const s of SIDES) paper(0.5 - cord, s * (0.5 + cord) / 2, dimmed + 0.45);
     });
     for (let i = 0; i < folds; i += 1) a.box([1, 0.02, 0.009], [0, 0, -i / folds], 0x8f6a42);
-    for (const s of SIDES) a.box([0.008, 0.026, 1], [s * 0.3, 0, -0.5], 0x5c4026);
+    for (const s of SIDES) a.box([0.008, 0.026, 1], [s * cord, 0, -0.5], 0x5c4026);
     a.box([1.01, 0.03, 0.03], [0, 0, -0.985], WALNUT);
     return a;
   },

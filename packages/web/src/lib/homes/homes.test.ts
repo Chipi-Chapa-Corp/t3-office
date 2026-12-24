@@ -144,7 +144,7 @@ describe.each([
     const missed = new Map(live(household).deeds().map((deed) => [placeOf(deed), deed.at]));
     const home = raise(household);
     const sounds = new OfficeSoundEngine();
-    const things = standWith([]).stage;
+    const { stage: things } = standWith([]);
     for (const { x0, x1, z0, z1 } of shell.rooms) {
       for (let x = x0 + 0.1; x < x1; x += 0.1) {
         for (let z = z0 + 0.1; z < z1; z += 0.1) {
