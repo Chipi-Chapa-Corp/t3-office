@@ -31,6 +31,7 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
   stall_craft: [
     ...[0, 2, 4].map((i): Good => ({ kind: "book", at: [crate(i) + 0.085, ON_CRAFTS, FRONT_ROW], rotY: (i - 2) * 0.12 })),
     ...[1, 3].map((i): Good => ({ kind: "straw_hat", at: [crate(i), ON_CRAFTS, FRONT_ROW + 0.02] })),
+    { kind: "instant_camera", at: [crate(5), ON_CRAFTS, FRONT_ROW + 0.03], rotY: -0.15 },
   ],
   stall_bread: [1, 3, 5].map((i) => ({ kind: "bread", at: [crate(i), ON_CRAFTS, FRONT_ROW], rotY: LENGTHWAYS + 0.3 - i * 0.1 })),
   fountain: Array.from({ length: COINS.heaps * COINS.each }, (_, i): Good => {
@@ -64,12 +65,15 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
   swing_set: [
     { kind: "bubbles", at: [2, 0, 0.55] },
     ...[0, 1, 2, 3, 4].map((i): Good => ({ kind: "water_balloon", at: [2.35 + (i % 2) * 0.16, 0, 0.15 + i * 0.13], rotY: i })),
+    ...[0, 1].map((i): Good => ({ kind: "kite", at: [-2.1 - i * 0.25, 0, -0.5 + i * 1.1], rotY: 0.6 + i })),
+    ...[-1, 1].map((side): Good => ({ kind: "tug_rope", at: [side * 1.7, 0, 2.6 + side * 0.2], rotY: -side * LENGTHWAYS })),
   ],
   bleacher: [
     { kind: "skateboard", at: [0.45, 0, 1.2], rotY: LENGTHWAYS - 0.25 },
     { kind: "skateboard", at: [-0.75, 0, 1.45], rotY: 0.5 },
     { kind: "frisbee", at: [1.15, ON_SECOND_ROW, -0.62] },
     { kind: "boombox", at: [-1.15, ON_SECOND_ROW, -0.6] },
+    ...[-1, 1].map((side): Good => ({ kind: "tug_rope", at: [side * 1.6, 0, 1.6], rotY: -side * LENGTHWAYS })),
   ],
   barrier: [{ kind: "traffic_cone", at: [1.25, 0, 0.25], rotY: 0.2 }],
   site_supplies: [{ kind: "traffic_cone", at: [0.4, 0, 1], rotY: 0.3 }],
@@ -98,6 +102,9 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     { kind: "book", at: [0.72, BLANKET, 0.5], rotY: 0.5 },
     { kind: "apple", at: [0.34, BLANKET, 0.62] },
     { kind: "frisbee", at: [-1.35, 0, 0.75] },
+    { kind: "instant_camera", at: [-0.45, BLANKET, -0.6], rotY: 0.5 },
+    { kind: "kite", at: [1.5, 0, -0.75], rotY: 2.4 },
+    { kind: "bubble_hoop", at: [-1.4, 0, -0.5], rotY: 0.4 },
   ],
   snack_counter: [0, 1, 2, 3].map((i): Good => ({ kind: "popcorn", at: [-0.68 + i * 0.17, ON_SHOP_COUNTER, 0.14 + (i % 2) * 0.05], rotY: i * 0.4 })),
   espresso_counter: [[0.06, 0.2], [0.2, 0.24], [0.34, 0.19], [0.86, 0.16]].map(([x, z]): Good => ({ kind: "coffee", at: [x!, ON_SHOP_COUNTER, z!], rotY: x! * 3 })),

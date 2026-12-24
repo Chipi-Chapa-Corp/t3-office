@@ -1704,6 +1704,7 @@ export async function startOfficeServer(
     options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
     office,
     broadcast,
+    (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
   const boards = new Boards(options.stateFile ? path.join(path.dirname(options.stateFile), "boards") : null, {
@@ -3300,7 +3301,7 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
