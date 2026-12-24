@@ -2602,6 +2602,7 @@ export function App() {
             arcadeStore={arcadeStore}
             boardStore={boardStore}
             openBoard={openBoard}
+            benchStore={benchStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
