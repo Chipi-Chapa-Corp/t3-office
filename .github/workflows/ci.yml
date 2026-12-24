@@ -21,6 +21,21 @@ jobs:
       ref: ${{ github.event_name == 'pull_request' && github.ref || github.sha }}
       publish: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
 
+  launch-budget:
+    name: Activity launch stays within its budget
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/setup@v3
+        with:
+          cache: true
+          require-lockfile: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @t3-office/web build
+      - run: pnpm --filter @t3-office/perf startup --chrome "$(command -v google-chrome)" --angle swiftshader --runs 0 --budget startup-budget.json
+
   open-pull-requests:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
