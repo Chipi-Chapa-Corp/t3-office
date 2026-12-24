@@ -2,7 +2,7 @@ import { FOR_HIRE } from "../../motoring/hire.ts";
 import { drawKey } from "../../motoring/racer.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, CHROME_CODE, LACQUER_CODE, LAMP_CODES, type Vec } from "../../world/sculptor.ts";
-import { BRASS, CREAM, disc, IRON, SIDES, TAU, turned, UP, WHITE } from "../../world/shopJoinery.ts";
+import { BRASS, CREAM, disc, IRON, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
 import { BOARD, BULB, CEILING, HOOK, hookAcross, KEY, KEY_SIGN } from "./sizes.ts";
 

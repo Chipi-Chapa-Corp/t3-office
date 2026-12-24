@@ -11,7 +11,7 @@ import type { Goal } from "../goals.ts";
 import { windUniforms } from "../../world/wind.ts";
 import { CANOPY } from "../kinds/umbrella.ts";
 import { BINNED, BINNED_FROM_AFAR, BUBBLE_POPS, CHALK, COO, FLUTTER, PECK, PLOP } from "../thingSounds.ts";
-import type { CarriedThing, FoundThing, ThingStage } from "../thingStage.ts";
+import type { FoundThing, ThingStage } from "../thingStage.ts";
 import { Album } from "./album.ts";
 import { type Beat, Boomboxes } from "./boomboxes.ts";
 import { BubbleSwarm } from "./bubbleSwarm.ts";

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import { type Card, type Digest, type Envelope, type Letter, LetterSchema, PIGEONHOLES, type Pigeonhole, type ServerMessage, sealOf } from "@t3-office/protocol";
+import { type Card, type Digest, type Envelope, LetterSchema, PIGEONHOLES, type Pigeonhole, type ServerMessage, sealOf } from "@t3-office/protocol";
 import { z } from "zod";
 
 export const AWAY_MS = 10 * 60_000;

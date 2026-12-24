@@ -1,7 +1,7 @@
 import type { Look } from "@t3-office/protocol";
-import { type Vec, blend, mix } from "../world/sculptor.ts";
+import { type Vec, blend } from "../world/sculptor.ts";
 import { type Body, SIDES, WRIST_DROP, armBind, fingerBind, fingersOf, handBind, handOf, steps, torsoBind, turns } from "./anatomy.ts";
-import { type Fabric, type Form, type Ring, collapse, profile, rigid, smooth } from "./form.ts";
+import { type Fabric, type Form, type Ring, collapse, profile, smooth } from "./form.ts";
 import { printOn } from "./prints.ts";
 import { areSleevesRolled, coatOf, CUTS, makeSkirt, type Paint, placeOn, ROLLED, Tailor, waistOfSkirt } from "./tailor.ts";
 

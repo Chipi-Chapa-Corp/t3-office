@@ -1,6 +1,6 @@
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { along, any, BRASS, CREAM, IRON, LIT, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { along, any, BRASS, CREAM, IRON, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import type { Answer } from "../../world/register.ts";
 import type { Recipes } from "../venue.ts";
 import { BALANCE, BARREL, BAY, BLOCK, CLOCHE, COUNTER, CRATE, RACK, STOOL, VAULT, WHEEL } from "./sizes.ts";
