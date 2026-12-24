@@ -13,6 +13,7 @@ const RESTING: Readonly<Record<keyof typeof POSES, readonly CatBone[]>> = {
   sit: ["leftPaw", "rightPaw", "leftToes", "rightToes", "pelvis", "tail3"],
   loaf: ["bun", "tail3"],
   curl: ["pelvis", "loin", "chest", "head"],
+  leap: [],
 };
 
 let forms: CatForms;

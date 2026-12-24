@@ -1,5 +1,6 @@
+import { mix } from "../world/sculptor.ts";
 import { JOINTS, SOLE } from "./anatomy.ts";
-import type { Pose } from "./rig.ts";
+import { PARTS, type Pose } from "./rig.ts";
 
 interface Foot {
   readonly at: readonly [x: number, y: number, z: number];
@@ -77,4 +78,21 @@ export const POSES = {
     ...tail([-0.56, 1.1], [-0.3, 1.7], [0, 2.3], [0, 2.85], [0, 3.4]),
     face: [1, 0, 0.2],
   },
+  leap: {
+    ...STAND,
+    at: [0, 0.262, -0.12],
+    pelvis: [-0.3, 0, 0],
+    loin: [0.12, 0, 0],
+    chest: [0.1, 0, 0],
+    neck: [0, 0, 0],
+    head: [0.1, 0, 0],
+    ...both({ at: [0.034, 0.09, 0.24], lean: 0.5 }, { at: [0.045, 0.05, -0.3], lean: 0.9 }),
+    ...tail([0.1, 0], [0.2, 0], [0.3, 0.05], [0.3, 0.1], [0.2, 0.1]),
+    leftEar: [-0.2, 0, 0],
+    rightEar: [-0.2, 0, 0],
+  },
 } as const satisfies Readonly<Record<string, Pose>>;
+
+export function blendPoses(from: Pose, to: Pose, share: number): Pose {
+  return Object.fromEntries(PARTS.map((part) => [part, from[part].map((value, i) => mix(value, to[part][i]!, share))])) as unknown as Pose;
+}
