@@ -207,4 +207,10 @@ describe("models made by code", () => {
     }
     for (const name of ["lamp", "bench", "fence", "bollard", "hydrant"]) expect(triangles(name), name).toBeLessThan(700);
   });
+
+  it("carry the arms of a street lamp on both sides", () => {
+    const at = kit.get("lamp")!.getAttribute("position");
+    const across = Array.from({ length: at.count }, (_, i) => at.getX(i) * KIT_UNIT).filter((x) => Math.abs(x) > 0.1);
+    expect(across.filter((x) => x < 0)).toHaveLength(across.filter((x) => x > 0).length);
+  });
 });

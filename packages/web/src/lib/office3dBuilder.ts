@@ -1206,7 +1206,7 @@ function buildWorkstation(
   }
 
   const { seating, chair, rolledOutChair } = plan;
-  const { robotScale: agentScale, chairScale } = seating.fit;
+  const { chairScale } = seating.fit;
   const seatZ = deskZ + dir * seating.seatToDesk;
   const baseRotY = chair.rotY;
   let chairModel: THREE.Object3D | null = null;
