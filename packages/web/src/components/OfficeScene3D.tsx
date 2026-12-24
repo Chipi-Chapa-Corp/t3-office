@@ -4371,8 +4371,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
       }
-      if (viewpoint) viewpoint.zoomBy(e.deltaY);
-      else zoomRef.current = limitZoom(zoomRef.current + e.deltaY * 0.001);
+      if (viewpoint) {
+        viewpoint.zoomBy(e.deltaY);
+        if (viewpoint.isFirstPerson) cameraFollowSelfRef.current = true;
+      } else zoomRef.current = limitZoom(zoomRef.current + e.deltaY * 0.001);
     };
 
     const onUseKey = (e: KeyboardEvent) => {
