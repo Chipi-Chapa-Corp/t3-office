@@ -35,7 +35,7 @@ const STAND: Pose = {
   bun: [0.01],
 };
 
-export const POSES = {
+export const RESTS = {
   stand: STAND,
   sit: {
     ...STAND,
@@ -94,10 +94,23 @@ export const POSES = {
   },
 } as const satisfies Readonly<Record<string, Pose>>;
 
+export const POSES = {
+  ...RESTS,
+  held: {
+    ...RESTS.loaf,
+    head: [0.5, 0.35, 0],
+    ...tail([-1.1, 0.15], [-1.45, 0.15], [-1.4, 0.1], [-1.05, 0], [-0.5, 0]),
+    face: [0.3, 0, 0.78],
+  },
+} as const satisfies Readonly<Record<string, Pose>>;
+
+const LOAF_BACK = [[0, 0.198, 0.015], [0, 0.185, -0.05], [0, 0.162, -0.12]] as const;
+
 export const BACKS: Readonly<Record<CatDoing, readonly [Vec, Vec, Vec]>> = {
   stand: [[0, 0.312, 0.08], [0, 0.314, -0.03], [0, 0.305, -0.17]],
   sit: [[0, 0.285, 0.04], [0, 0.24, -0.03], [0, 0.18, -0.105]],
-  loaf: [[0, 0.198, 0.015], [0, 0.185, -0.05], [0, 0.162, -0.12]],
+  loaf: LOAF_BACK,
+  held: LOAF_BACK,
   curl: [[-0.12, 0.151, 0.12], [-0.135, 0.15, 0.045], [-0.09, 0.154, -0.03]],
 };
 

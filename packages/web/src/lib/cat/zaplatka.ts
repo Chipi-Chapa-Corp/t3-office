@@ -1,4 +1,4 @@
-import { type CatPlan, catStage, isCatInReach } from "@t3-office/protocol";
+import { type CatNews, catStage, isCatInReach } from "@t3-office/protocol";
 import * as THREE from "three";
 import { publicAssetUrl } from "../appUrl.ts";
 import type { Crowd } from "../people/crowd.ts";
@@ -9,7 +9,7 @@ import type { ThingHint } from "../things/thingHands.ts";
 import { CAT_PACK, unpackCat } from "./catPack.ts";
 import { type Moment, blendMoments, journey } from "./journey.ts";
 import { Manner } from "./manner.ts";
-import { BACKS, POSES } from "./poses.ts";
+import { BACKS, POSES, blendPoses } from "./poses.ts";
 import { PURR_SECONDS } from "./purr.ts";
 import { type Pose, bendCat, createBones, writeCat } from "./rig.ts";
 
@@ -24,6 +24,12 @@ const HINT_HEIGHT = 0.55;
 
 const sight = new THREE.Vector3();
 const between = new THREE.Vector3();
+const ahead = new THREE.Vector3();
+
+interface Arms {
+  readonly place: THREE.Matrix4;
+  readonly lifted: number;
+}
 
 export class Zaplatka {
   readonly root = new THREE.Object3D();
@@ -32,12 +38,13 @@ export class Zaplatka {
   readonly #manner = new Manner();
   readonly #purrs: (at: THREE.Vector3) => void;
   #purrsFor = 0;
-  #petters: readonly string[] = [];
+  readonly bed = new THREE.Matrix4();
+  readonly #shade: THREE.Mesh;
   #fur: Fur = { place: this.root.matrixWorld, back: BACKS.sit };
   #isNear = true;
   #hasBody = false;
   #voice: number | null = null;
-  #plan: CatPlan | null = null;
+  #news: CatNews | null = null;
   #now: Moment | null = null;
   #before: { readonly moment: Moment; readonly at: number } | null = null;
   isUnderWay = false;
@@ -48,6 +55,7 @@ export class Zaplatka {
     shade.userData.floorDecal = true;
     shade.rotation.x = -Math.PI / 2;
     shade.position.y = 0.014;
+    this.#shade = shade;
     this.root.add(shade);
     this.root.visible = false;
   }
@@ -62,22 +70,37 @@ export class Zaplatka {
     this.#hasBody = true;
   }
 
-  follow(plan: CatPlan, petters: readonly string[], now: number): boolean {
-    if (plan !== this.#plan && this.#now) this.#before = { moment: this.#now, at: now };
+  follow(news: CatNews, arms: Arms | null, now: number): boolean {
+    const { plan } = news;
+    if (plan !== this.#news?.plan && this.#now) this.#before = { moment: this.#now, at: now };
     const goal = journey(plan, now);
     const turned = this.#before ? (now - this.#before.at) / TURNS_ROUND_MS : 1;
     this.#now = this.#before && turned < 1 ? blendMoments(this.#before.moment, goal, smooth(0, 1, turned)) : goal;
-    this.#plan = plan;
-    this.#petters = petters;
-    const { x, y, z, heading, pose } = this.#now;
+    this.#news = news;
     this.root.visible = this.#hasBody;
-    this.root.position.set(x, y, z);
-    this.root.rotation.y = heading;
-    this.pose = pose;
+    this.#lie(this.#now);
+    this.root.updateMatrix();
+    this.bed.copy(this.root.matrix);
+    this.#shade.visible = !arms;
+    if (arms) this.#restIn(arms, this.#now.pose);
     const stage = catStage(plan, now);
     this.#fur = { place: this.root.matrixWorld, back: BACKS[(stage.kind === "leaving" ? plan.from : plan.spot).doing] };
     this.isUnderWay = stage.kind !== "resting" || stage.sinceMs < SETTLED_AFTER_MS;
-    return this.isUnderWay;
+    return this.isUnderWay || arms !== null;
+  }
+
+  #lie({ x, y, z, heading, pose }: Moment): void {
+    this.root.position.set(x, y, z);
+    this.root.rotation.set(0, heading, 0);
+    this.pose = pose;
+  }
+
+  #restIn({ place, lifted }: Arms, lying: Pose): void {
+    place.decompose(this.root.position, this.root.quaternion, this.root.scale);
+    this.pose = blendPoses(lying, POSES.held, lifted);
+    const { x, y, z } = this.root.position;
+    ahead.setFromMatrixColumn(place, 2);
+    this.#now = { x, y, z, heading: Math.atan2(ahead.x, ahead.z), pose: this.pose };
   }
 
   get fur(): Fur {
@@ -85,16 +108,23 @@ export class Zaplatka {
   }
 
   isPettedBy(id: string): boolean {
-    return this.#petters.includes(id);
+    return this.#news !== null && this.#news.petters.includes(id);
   }
 
-  hint(id: string, { x, y, angle }: { readonly x: number; readonly y: number; readonly angle: number }): ThingHint | null {
-    if (!this.#plan || this.isUnderWay || !isCatInReach(this.#plan, { x, y })) return null;
-    const { spot } = this.#plan;
-    const isPetting = this.isPettedBy(id);
-    if (!isPetting && Math.cos(Math.atan2(spot.x - x, spot.y - y) - angle) < FACED) return null;
+  isCarriedBy(id: string): boolean {
+    return this.#news?.carrierId === id;
+  }
+
+  hint(id: string, { x, y, angle }: { readonly x: number; readonly y: number; readonly angle: number }, freeHands: number): ThingHint | null {
+    if (!this.#news) return null;
+    const { plan, carrierId } = this.#news;
     const { position } = this.root;
-    return { at: [position.x, position.y + HINT_HEIGHT, position.z], keys: [["E", isPetting ? "Let her be" : "Pet Zaplatka"]] };
+    const hint = (...keys: ThingHint["keys"]): ThingHint => ({ at: [position.x, position.y + HINT_HEIGHT, position.z], keys });
+    if (carrierId) return carrierId === id ? hint(["Q", "Put her down"]) : null;
+    if (this.isUnderWay || freeHands === 0 || !isCatInReach(plan, { x, y })) return null;
+    const isPetting = this.isPettedBy(id);
+    if (!isPetting && Math.cos(Math.atan2(plan.spot.x - x, plan.spot.y - y) - angle) < FACED) return null;
+    return hint(["E", isPetting ? "Let her be" : "Pet Zaplatka"], ...(freeHands === 2 ? [["Q", "Pick her up"] as const] : []));
   }
 
   hear(x: number, z: number): void {
@@ -110,10 +140,11 @@ export class Zaplatka {
     const distance = between.length();
     this.#isNear = distance < NEAR;
     const isWatched = distance < WATCHED.from && between.dot(camera.getWorldDirection(sight)) > WATCHED.within * distance;
-    bendCat(this.#bones, this.#manner.enliven(this.pose, { night, isWatched, isPetted: this.#petters.length > 0, voice: this.#voice }, dt));
+    const isPetted = this.#news !== null && this.#news.petters.length > 0;
+    bendCat(this.#bones, this.#manner.enliven(this.pose, { night, isWatched, isPetted, voice: this.#voice }, dt));
     this.#voice = null;
     this.#purrsFor = Math.max(0, this.#purrsFor - dt);
-    if (this.#petters.length === 0 || this.#purrsFor > 0) return;
+    if ((!isPetted && !this.#news?.carrierId) || this.#purrsFor > 0) return;
     this.#purrsFor = PURR_SECONDS;
     this.#purrs(this.root.position);
   }

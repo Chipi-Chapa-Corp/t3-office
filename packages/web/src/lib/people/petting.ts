@@ -3,8 +3,8 @@ import type { BearerBody } from "../things/bearerBody.ts";
 import { grasp } from "../things/holding.ts";
 import { type Vec, along, mix } from "../world/sculptor.ts";
 import type { Side } from "./anatomy.ts";
+import { crouchTo, stepTowards } from "./crouching.ts";
 import { smooth } from "./form.ts";
-import { settleHips } from "./hips.ts";
 
 export interface Fur {
   readonly place: THREE.Matrix4;
@@ -12,17 +12,13 @@ export interface Fur {
 }
 
 const BENDS_IN = 0.45;
-const STANDS_FOR = 0.95;
-const DROP = 0.64;
-const LEAN = { least: 0.75, most: 1.08 } as const;
-const GAP = { raised: 0.62, floor: 0.5 } as const;
 const STROKE = { along: 1.25, returns: 0.55, lifts: 0.07 } as const;
 const FOLD = 0.12;
 
 const [middle, shoulder, pointing, slope] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const intoCat = new THREE.Matrix4();
 
-const lowOf = ({ place, back }: Fur) => THREE.MathUtils.clamp(1 - middle.set(...back[1]).applyMatrix4(place).y / STANDS_FOR, 0, 1);
+const middleOf = ({ place, back }: Fur) => middle.set(...back[1]).applyMatrix4(place);
 
 export class Petting {
   #share = 0;
@@ -38,18 +34,13 @@ export class Petting {
   }
 
   stepUp(position: THREE.Vector3, fur: Fur): void {
-    const gap = mix(GAP.raised, GAP.floor, lowOf(fur));
-    const [x, z] = [middle.x - position.x, middle.z - position.z];
-    const step = Math.max(0, 1 - gap / Math.hypot(x, z)) * smooth(0, 1, this.#share);
-    position.x += x * step;
-    position.z += z * step;
+    stepTowards(position, middleOf(fur), smooth(0, 1, this.#share));
   }
 
   pose(body: BearerBody, [side]: readonly Side[], fur: Fur): void {
     if (!this.isActive || !side) return;
     const share = smooth(0, 1, this.#share);
-    const low = lowOf(fur);
-    settleHips(body, { drop: DROP * low * share, twist: 0, lean: mix(LEAN.least, LEAN.most, low) * share, tucked: 0 });
+    crouchTo(body, middleOf(fur), share);
     const arm = body.arms[side < 0 ? 0 : 1];
     arm.shoulder.updateWorldMatrix(true, false);
     const { x, y, z } = pointing.subVectors(middle, shoulder.setFromMatrixPosition(arm.shoulder.matrixWorld)).setY(0).normalize().transformDirection(intoCat.copy(fur.place).invert());

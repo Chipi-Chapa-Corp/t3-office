@@ -22,7 +22,7 @@ function office(furniture: PlacedFurniture[]) {
     getFurniture: () => furniture,
     getSitters: () => sitters,
     getWalkers: () => walkers,
-    onChange: (plan) => {
+    onChange: ({ plan }) => {
       if (plan !== plans.at(-1)) plans.push(plan);
     },
     random: () => (seed = (seed * 48271) % 2147483647) / 2147483647,
@@ -33,7 +33,7 @@ function office(furniture: PlacedFurniture[]) {
   };
   const passBy = (from: Point2D, to: Point2D, ms: number) => {
     for (let gone = 0; gone <= ms; gone += 100, now += 100) {
-      walkers = [{ id: "somebody", x: from.x + ((to.x - from.x) * gone) / ms, y: from.y + ((to.y - from.y) * gone) / ms }];
+      walkers = [{ id: "somebody", angle: 0, x: from.x + ((to.x - from.x) * gone) / ms, y: from.y + ((to.y - from.y) * gone) / ms }];
       cat.tick();
     }
     walkers = [];
@@ -74,34 +74,34 @@ describe("the day of the cat", () => {
   it("leaves at once when somebody sits down on her or takes her sofa away", () => {
     for (const disturb of ["sit", "remove"] as const) {
       const { cat, plans, sitters, furniture, live, now } = office(lounge());
-      while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
-      const { spot } = cat.getPlan();
+      while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+      const { spot } = cat.getNews().plan;
       const count = plans.length;
       if (disturb === "sit") sitters.push(spot);
       else furniture.splice(0);
       live(1000);
       expect(plans.length).toBe(count + 1);
-      expect(cat.getPlan().spot).not.toEqual(spot);
+      expect(cat.getNews().plan.spot).not.toEqual(spot);
     }
   });
 
   it("steps out of the way of feet that come at her, and then goes on", () => {
     const { cat, plans, live, passBy, now } = office(lounge());
-    while (catStage(cat.getPlan(), now()).kind !== "walking") live(1000);
-    const { spot } = cat.getPlan();
+    while (catStage(cat.getNews().plan, now()).kind !== "walking") live(1000);
+    const { spot } = cat.getNews().plan;
     const count = plans.length;
-    const { x, y } = catGroundPoint(cat.getPlan(), now());
+    const { x, y } = catGroundPoint(cat.getNews().plan, now());
     passBy({ x: x - 150, y }, { x: x + 150, y }, 1500);
     const [aside] = plans.slice(count);
     expect(aside!.pace).toBe("trot");
     expect(Math.abs(aside!.spot.y - y) * WORLD_SCALE).toBeGreaterThan(0.6);
     live(6000);
-    expect(cat.getPlan().spot).toMatchObject({ x: spot.x, y: spot.y });
+    expect(cat.getNews().plan.spot).toMatchObject({ x: spot.x, y: spot.y });
   });
 
   it("does not mind people who walk past at a distance or come to a resting cat", () => {
     const { cat, plans, live, passBy, now } = office([placed("fish", "aquarium", 0.5)]);
-    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
+    while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
     const { x, y } = cat.getLyingPoint()!;
     const count = plans.length;
     passBy({ x: x - 150, y: y + 30 }, { x: x + 150, y: y + 30 }, 1500);
@@ -113,26 +113,52 @@ describe("the day of the cat", () => {
 
   it("lets people pet her while they stand by her, and leaves when she has had enough", () => {
     const { cat, plans, live, stand, now } = office(lounge());
-    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
-    const { x, y } = cat.getPlan().spot;
-    const [near, far] = [{ id: "near", x: x + 20, y }, { id: "far", x: x + 90, y }];
+    while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+    const { x, y } = cat.getNews().plan.spot;
+    const [near, far] = [{ id: "near", angle: 0, x: x + 20, y }, { id: "far", angle: 0, x: x + 90, y }];
     stand(near, far);
     cat.pet("near", true);
     cat.pet("far", true);
-    expect(cat.getPetters()).toEqual(["near"]);
+    expect(cat.getNews().petters).toEqual(["near"]);
     stand({ ...near, x: x + 60 }, far);
     live(1000);
-    expect(cat.getPetters()).toEqual([]);
+    expect(cat.getNews().petters).toEqual([]);
     stand(near);
     live(1000);
     cat.pet("near", true);
     const count = plans.length;
     live(12_000);
     expect(plans.length).toBe(count);
-    expect(cat.getPetters()).toEqual(["near"]);
+    expect(cat.getNews().petters).toEqual(["near"]);
     live(30_000);
     expect(plans.length).toBeGreaterThan(count);
-    expect(cat.getPetters()).toEqual([]);
+    expect(cat.getNews().petters).toEqual([]);
+  });
+
+  it("is carried by one person, and lands beside them when put down, when they sit down or when she has had enough", () => {
+    for (const ending of ["put down", "sat down", "enough"] as const) {
+      const { cat, plans, live, stand, now } = office(lounge());
+      while (catStage(cat.getNews().plan, now()).kind !== "resting" || plans.length === 0) live(1000);
+      const { x, y } = cat.getNews().plan.spot;
+      const [ann, bob] = [{ id: "ann", angle: 0, x: x + 20, y }, { id: "bob", angle: 0, x: x - 20, y }];
+      stand(ann, bob);
+      cat.carry("ann", true);
+      cat.carry("bob", true);
+      cat.pet("bob", true);
+      expect(cat.getNews()).toMatchObject({ carrierId: "ann", petters: [] });
+      expect(cat.getLyingPoint()).toBe(null);
+      const there = { ...ann, x: hall.x + hall.w * 0.5, y: hall.y + hall.h * 0.7 };
+      stand(there, bob);
+      live(5_000);
+      expect(cat.getNews().carrierId).toBe("ann");
+      if (ending === "put down") cat.carry("ann", false);
+      else if (ending === "sat down") stand(bob);
+      live(ending === "enough" ? 40_000 : 1_000);
+      const landed = plans.find(({ from }) => from.doing === "held")!;
+      expect(cat.getNews().carrierId).toBe(null);
+      expect(Math.hypot(landed.spot.x - there.x, landed.spot.y - there.y)).toBeLessThan(30);
+      expect(landed.spot.height).toBe(0);
+    }
   });
 
   it("is walked around by the janitor while she lies on the floor", () => {
@@ -149,13 +175,13 @@ describe("the day of the cat", () => {
 
   it("turns round where she is when the way changes under her", () => {
     const { cat, plans, furniture, live, now } = office(lounge());
-    while (catStage(cat.getPlan(), now()).kind !== "walking") live(1000);
-    const here = catGroundPoint(cat.getPlan(), now());
+    while (catStage(cat.getNews().plan, now()).kind !== "walking") live(1000);
+    const here = catGroundPoint(cat.getNews().plan, now());
     const count = plans.length;
     furniture.splice(0);
     cat.tick();
     expect(plans.length).toBe(count + 1);
-    const [start] = cat.getPlan().path;
+    const [start] = cat.getNews().plan.path;
     expect(Math.hypot(start!.x - here.x, start!.y - here.y) * WORLD_SCALE).toBeLessThan(0.8);
   });
 });

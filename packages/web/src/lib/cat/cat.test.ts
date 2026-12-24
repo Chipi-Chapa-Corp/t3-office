@@ -4,13 +4,13 @@ import { carveCat } from "../../../bake/bakeCat.ts";
 import type { CatBone } from "./anatomy.ts";
 import { type CatForms, packCat, unpackCat } from "./catPack.ts";
 import { GAITS, type Pace, stride } from "./gait.ts";
-import { POSES } from "./poses.ts";
+import { RESTS } from "./poses.ts";
 import { sewCat } from "./sewCat.ts";
 import { lowestOf, soleOf } from "./testing/contact.ts";
 
 const SUNK = -0.0015;
 const TOUCHING = 0.01;
-const RESTING: Readonly<Record<keyof typeof POSES, readonly CatBone[]>> = {
+const RESTING: Readonly<Record<keyof typeof RESTS, readonly CatBone[]>> = {
   stand: ["leftPaw", "rightPaw", "leftToes", "rightToes"],
   sit: ["leftPaw", "rightPaw", "leftToes", "rightToes", "pelvis", "tail3"],
   loaf: ["bun", "tail3"],
@@ -48,8 +48,8 @@ describe("the office cat", () => {
     expect([...coloursOf(tone).difference(coloursOf(sewCat().tone))]).toEqual([]);
   });
 
-  it.each(Object.keys(POSES) as (keyof typeof POSES)[])("rests on the floor and never in it: %s", (name) => {
-    const lowest = lowestOf(forms.near, POSES[name]);
+  it.each(Object.keys(RESTS) as (keyof typeof RESTS)[])("rests on the floor and never in it: %s", (name) => {
+    const lowest = lowestOf(forms.near, RESTS[name]);
     for (const [bone, height] of lowest) expect(height, bone).toBeGreaterThan(SUNK);
     for (const bone of RESTING[name]) expect(lowest.get(bone), bone).toBeLessThan(TOUCHING);
   });

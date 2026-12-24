@@ -1,5 +1,6 @@
 import {
   type CatDoing,
+  type CatNews,
   type CatPlan,
   type CatSpot,
   type FurnitureKind,
@@ -15,6 +16,7 @@ import {
   isCatInReach,
   findNearestWalkablePoint,
   findOfficePath,
+  getOfficeFootprint,
 } from "@t3-office/protocol";
 
 const TICK_MS = 100;
@@ -26,9 +28,10 @@ const TROTS = 0.25;
 const FEET = { seenFrom: 60, passWithin: 12, treadWithin: 14, slowest: 0.02 } as const;
 const PATIENCE = { least: 14_000, most: 40_000, lingers: 6_000, slack: 8 } as const;
 const ASIDE = { steps: [32, 22], waitsMs: 1500, calmMs: 900 } as const;
+const LEAPS_OFF = { far: 20, held: 7, height: 1.2, turns: [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI] } as const;
 const MINUTE = 60_000;
 
-type Rest = Exclude<CatDoing, "stand">;
+type Rest = Exclude<CatDoing, "stand" | "held">;
 
 const RESTS: Readonly<Record<Rest, readonly [shortest: number, longest: number]>> = {
   sit: [0.7 * MINUTE, 2 * MINUTE],
@@ -62,6 +65,7 @@ interface Place {
 
 export interface Walker extends Point2D {
   readonly id: string;
+  readonly angle: number;
 }
 
 export interface CatControllerOptions {
@@ -69,7 +73,7 @@ export interface CatControllerOptions {
   readonly getFurniture: () => readonly PlacedFurniture[];
   readonly getSitters: () => readonly Point2D[];
   readonly getWalkers: () => readonly Walker[];
-  readonly onChange: (plan: CatPlan, petters: readonly string[]) => void;
+  readonly onChange: (news: CatNews) => void;
   readonly random?: () => number;
   readonly now?: () => number;
 }
@@ -96,6 +100,7 @@ export class CatController {
   #calmUntil = 0;
   #petters: readonly string[] = [];
   #enoughAt = 0;
+  #carrier: Walker | null = null;
   #seen: { readonly at: number; readonly walkers: ReadonlyMap<string, Point2D> } = { at: 0, walkers: new Map() };
   #timer: ReturnType<typeof setInterval> | null = null;
 
@@ -108,37 +113,77 @@ export class CatController {
     this.#plan = { startsAt: this.#restsUntil, from: spot, path: [middle], pace: "walk", spot };
   }
 
-  getPlan(): CatPlan {
-    return this.#plan;
-  }
-
-  getPetters(): readonly string[] {
-    return this.#petters;
+  getNews(): CatNews {
+    return { plan: this.#plan, petters: this.#petters, carrierId: this.#carrier && this.#carrier.id };
   }
 
   pet(id: string, isPetting: boolean): void {
-    const { getWalkers, now, random } = this.#options;
-    const person = getWalkers().find((walker) => walker.id === id);
-    if (this.#petters.includes(id) === isPetting || (isPetting && (!person || !isCatInReach(this.#plan, person) || catStage(this.#plan, now()).kind !== "resting"))) return;
-    if (isPetting && this.#petters.length === 0) this.#enoughAt = now() + PATIENCE.least + random() * (PATIENCE.most - PATIENCE.least);
+    if (this.#petters.includes(id) === isPetting || (isPetting && !this.#findInReach(id))) return;
+    if (isPetting && this.#petters.length === 0) this.#enoughAt = this.#patience();
     this.#changePetters(isPetting ? [...this.#petters, id] : this.#petters.filter((petter) => petter !== id));
+  }
+
+  carry(id: string, isCarrying: boolean): void {
+    if (!isCarrying) {
+      if (this.#carrier?.id === id) this.#leaveArms(this.#carrier);
+      return;
+    }
+    const person = this.#findInReach(id);
+    if (!person) return;
+    this.#carrier = person;
+    this.#place = null;
+    this.#petters = [];
+    this.#restsUntil = this.#patience();
+    this.#options.onChange(this.getNews());
+  }
+
+  #patience(): number {
+    const { now, random } = this.#options;
+    return now() + PATIENCE.least + random() * (PATIENCE.most - PATIENCE.least);
+  }
+
+  #findInReach(id: string): Walker | null {
+    const { getWalkers, now } = this.#options;
+    if (this.#carrier || catStage(this.#plan, now()).kind !== "resting") return null;
+    return getWalkers().find((walker) => walker.id === id && isCatInReach(this.#plan, walker)) ?? null;
   }
 
   #changePetters(petters: readonly string[]): void {
     this.#petters = petters;
     this.#restsUntil = petters.length > 0 ? this.#enoughAt : Math.max(this.#restsUntil, this.#options.now() + PATIENCE.lingers);
-    this.#options.onChange(this.#plan, petters);
+    this.#options.onChange(this.getNews());
   }
 
   #setOut(plan: CatPlan, restsFor: number): void {
     this.#plan = plan;
     this.#petters = [];
+    this.#carrier = null;
     this.#restsUntil = catArrivesAt(plan) + restsFor;
-    this.#options.onChange(plan, []);
+    this.#options.onChange(this.getNews());
+  }
+
+  #rideAlong(carrier: Walker): void {
+    const { getWalkers, getLayout, now } = this.#options;
+    const person = getWalkers().find(({ id }) => id === carrier.id);
+    const { width, depth, centerX, centerZ } = getOfficeFootprint(getLayout());
+    const isIndoors = person && Math.abs(person.x * WORLD_SCALE - centerX) < width / 2 && Math.abs(person.y * WORLD_SCALE - centerZ) < depth / 2;
+    if (!isIndoors || now() >= this.#restsUntil) return this.#leaveArms(carrier);
+    this.#carrier = person;
+  }
+
+  #leaveArms({ x, y, angle }: Walker): void {
+    const { getLayout, getFurniture, now } = this.#options;
+    const grid = buildOfficeNavGrid(getLayout(), getFurniture(), { agentRadius: CAT_RADIUS });
+    const start = findNearestWalkablePoint(grid, x, y);
+    const landings = LEAPS_OFF.turns.map((turn) => ({ x: start.x + Math.sin(angle + turn) * LEAPS_OFF.far, y: start.y + Math.cos(angle + turn) * LEAPS_OFF.far }));
+    const target = landings.find((to) => hasClearLineOfSight(grid, start.x, start.y, to.x, to.y)) ?? start;
+    const from: CatSpot = { x: x + Math.sin(angle) * LEAPS_OFF.held, y: y + Math.cos(angle) * LEAPS_OFF.held, height: LEAPS_OFF.height, angle: angle + Math.PI / 2, doing: "held" };
+    this.#setOut({ startsAt: now(), from, path: [target], pace: "walk", spot: { ...target, height: 0, angle, doing: "sit" } }, PATIENCE.lingers);
+    this.#calmUntil = catArrivesAt(this.#plan) + ASIDE.calmMs;
   }
 
   getLyingPoint(): Point2D | null {
-    return this.#plan.spot.height === 0 && catStage(this.#plan, this.#options.now()).kind === "resting" ? this.#plan.spot : null;
+    return !this.#carrier && this.#plan.spot.height === 0 && catStage(this.#plan, this.#options.now()).kind === "resting" ? this.#plan.spot : null;
   }
 
   start(): void {
@@ -191,6 +236,7 @@ export class CatController {
   }
 
   tick(): void {
+    if (this.#carrier) return this.#rideAlong(this.#carrier);
     const comes = this.#feetComing();
     if (comes) return this.#stepAside(comes);
     const { getFurniture, getSitters, now } = this.#options;

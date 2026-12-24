@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CatPlanSchema } from "./cat.ts";
+import { CatNewsSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
   T3ActivityItemSchema,
@@ -817,6 +817,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     isPetting: z.boolean(),
   }),
   z.object({
+    type: z.literal("carry_cat"),
+    isCarrying: z.boolean(),
+  }),
+  z.object({
     type: z.literal("take_stance"),
     stance: StanceSchema,
   }),
@@ -993,6 +997,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+export type CatRequest = Extract<ClientMessage, { readonly type: "pet_cat" | "carry_cat" }>;
 
 export const MinigameEventMessageSchema = z.object({
   type: z.literal("minigame_event"),
@@ -1074,8 +1079,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("cat_plan"),
     serverTimeMs: z.number(),
-    plan: CatPlanSchema,
-    petters: z.array(z.string()),
+    news: CatNewsSchema,
   }),
   z.object({
     type: z.literal("janitor_updated"),
