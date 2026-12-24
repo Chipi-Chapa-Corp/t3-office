@@ -23,6 +23,7 @@ import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan
 import { POND } from "../../world/parkLayout.ts";
 import { type Disc, type Placement, SHRUBS } from "../../world/plan.ts";
 import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
+import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";
@@ -76,7 +77,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
   const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy));
   buildings.name = "buildings";
-  const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
+  const ground = [layOfficeFloor(exterior.office, zones), ...exterior.ground].map(laySurface);
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
   root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
   root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [stand(placement, parts)])));

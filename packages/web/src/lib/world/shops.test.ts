@@ -13,6 +13,7 @@ import { matrixOf } from "../things/spots.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
+import { furnishShop } from "./shopFittings.ts";
 import { Shops } from "./shops.ts";
 
 const layout = createMap(3, 3);
@@ -32,7 +33,7 @@ afterAll(() => {
 });
 
 function walk(shop: Shop, from: readonly [number, number], to: readonly [number, number], seconds: number): { readonly rings: number; readonly shops: Shops } {
-  const shops = new Shops([shop.building]);
+  const shops = new Shops([shop.building], [furnishShop(shop)]);
   const at = (share: number) => toWorldSpot(shop, from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share);
   const [start, end] = [at(0), at(1)];
   const pace = { vx: (end.x - start.x) / seconds, vz: (end.z - start.z) / seconds };

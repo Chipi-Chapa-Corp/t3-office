@@ -1,4 +1,5 @@
 import { raiseBuildings } from "./architecture.ts";
+import { drawBlueprint } from "./blueprint.ts";
 import { joinKits, type PackedKit } from "./kitFormat.ts";
 import type { CarveJob, CarveWork, RaisedTown, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel, wrapParcel } from "./parcel.ts";
@@ -28,6 +29,8 @@ async function carve(work: CarveWork, helpers: readonly MessagePort[]): Promise<
       return openWorkshop(work.workshop);
     case "kit":
       return carveKit(helpers);
+    case "blueprint":
+      return drawBlueprint(work.layout, work.footprint);
     case "town":
       return raiseTown(work.order);
   }

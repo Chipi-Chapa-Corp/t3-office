@@ -6,7 +6,7 @@ import { POND } from "./parkLayout.ts";
 import { planGround } from "./houses/groundPlan.ts";
 import { type Building, type Disc, inQuad, type Placement, SHRUBS, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
-import type { Shops } from "./shops.ts";
+import type { Fitting } from "./shopFittings.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
 export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon", "bunting", "string_lights", "laundry", "ivy"]);
@@ -89,18 +89,18 @@ export interface OutdoorSolids {
   readonly stones: readonly Collider[];
 }
 
-export function collideOutdoors(city: CityPlan, garden: Garden, shops: Shops): OutdoorSolids {
+export function collideOutdoors(city: CityPlan, garden: Garden, shops: readonly Shop[], fittings: readonly (readonly Fitting[])[]): OutdoorSolids {
   const isInReach = ({ x, z }: Placement) => inQuad(city.walkable, x, z, REACH_BEYOND_EDGE);
   const bollards = city.gates.flatMap((gate) => gate.bollards);
   const props = [...city.placements, ...city.parked, ...bollards, ...garden.placements].filter(isInReach);
   const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
-  const rooms = shops.list.flatMap((shop, i) => (isBuildingInReach(shop.building) ? [{ shop, fittings: shops.fittings[i]!.map(({ placement }) => placement) }] : []));
+  const rooms = shops.flatMap((shop, i) => (isBuildingInReach(shop.building) ? [{ shop, props: fittings[i]!.map(({ placement }) => placement) }] : []));
   return {
     blocking: [
       ...collideProps(props.filter((prop) => !isShrub(prop) && !isSteppedOver(prop))),
       ...city.buildings.filter((building) => isBuildingInReach(building) && !hasShop(building)).flatMap(collideBuilding),
-      ...rooms.flatMap(({ shop, fittings }) => [...collideRoom(shop), ...collideProps(fittings)]),
+      ...rooms.flatMap((room) => [...collideRoom(room.shop), ...collideProps(room.props)]),
       ...(garden.pond ? [collidePond(garden.pond)] : []),
     ],
     shrubs: collideProps(props.filter(isShrub)),

@@ -146,6 +146,7 @@ import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
+import { orderBlueprint, takeBlueprint } from "../lib/world/kit.ts";
 import { type CarRig, Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
@@ -1800,7 +1801,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
     const skateparkRect = getSkateparkWorldRect(activeLayout);
-    exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current);
+    exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current, takeBlueprint);
     things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current));
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {
@@ -2721,6 +2722,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   }
 
   useEffect(() => {
+    if (!worldRef.current) void orderBlueprint(props.layout);
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;

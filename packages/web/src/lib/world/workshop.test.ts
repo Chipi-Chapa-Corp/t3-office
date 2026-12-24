@@ -10,7 +10,7 @@ import { planGarden } from "./gardenPlan.ts";
 import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
-import { Place } from "./place.ts";
+import { planPlace } from "./place.ts";
 import { inQuad, type Placement, SHRUBS, UNPAINTED } from "./plan.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
@@ -101,7 +101,7 @@ function volumeOf(geometry: THREE.BufferGeometry): number {
 describe("models made by code", () => {
   it("exist for everything the city, the garden and the office place", () => {
     const plan = new OfficePlan(LAYOUT);
-    const place = new Place(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
+    const place = planPlace(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
@@ -129,7 +129,7 @@ describe("models made by code", () => {
   });
 
   it("exist for every thing people can take, whole and in parts", () => {
-    const place = new Place(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
+    const place = planPlace(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
     const { things } = planGarden(new OfficePlan(LAYOUT), place, UNPAINTED);
     expect(things.length).toBeGreaterThan(0);
     const assets = things.flatMap(({ id }) => {

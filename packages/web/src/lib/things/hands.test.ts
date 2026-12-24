@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { ParticlePool3D } from "../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
-import { Place } from "../world/place.ts";
+import { planPlace } from "../world/place.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, ThingAreas } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
@@ -23,7 +23,7 @@ import { ThingStage } from "./thingStage.ts";
 import { ThingStore } from "./thingStore.ts";
 
 const layout = createMap(3, 3);
-const areas = new ThingAreas(layout, new Place(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
+const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
 const CALM_AIR = { dt: 1 / 60, rain: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion() };
 const HERE = { x: 36, z: 60 };
 const wallAt = (x: number, z: number, top: number) => createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0.1 / WORLD_SCALE, 6 / WORLD_SCALE, top);

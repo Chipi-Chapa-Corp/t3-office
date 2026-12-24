@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
-import { Place } from "../place.ts";
+import { planPlace } from "../place.ts";
 import { gapBetween } from "../testing/outline.ts";
 import { asideFor, enter, lightFor, lookAround } from "./rules.ts";
 import { planServices, type Roster } from "./services.ts";
@@ -20,7 +20,7 @@ describe.each([0, 1, 2, 3, 5, 8, 12])("the timetable around an office with %i ro
   let recordings: readonly (Recording | null)[];
   beforeAll(() => {
     const layout = createMap(rooms, 7);
-    plan = new Place(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan.streets;
+    plan = planPlace(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan.streets;
     const streets = new Streets(plan);
     roster = planServices(streets);
     const timetable = new Timetable(streets, roster.services);

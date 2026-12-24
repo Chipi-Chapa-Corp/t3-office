@@ -7,20 +7,19 @@ import type { ThingStage } from "../things/thingStage.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
-import { boundsOf, type Building, inQuad, type Placement, type Quad, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { type Building, type Placement, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
-import { type Fitting, furnishShop } from "./shopFittings.ts";
-import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
+import type { Fitting } from "./shopFittings.ts";
+import { DOOR, type Shop } from "./shopPlan.ts";
+import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
 
 const DETAIL_REACH = 15;
 const WARES_REACH = 24;
-const DOORSTEP = 0.1;
 const DOOR_REACH = { still: 1.1, moving: 3.4 } as const;
 const PASSAGE = DOOR.w / 2 + 0.15;
 const OPEN_ANGLE = 1.42;
 const STEEL_FRAME = 0x23272e;
-const LAMPLIGHT = { height: 2.2, reach: 9 } as const;
 
 export interface Spot {
   readonly x: number;
@@ -73,12 +72,9 @@ function turnPane(panes: THREE.InstancedMesh, index: number, { x, y, z, rotY }: 
   panes.instanceMatrix.needsUpdate = true;
 }
 
-export class Shops {
-  readonly list: readonly Shop[];
-  readonly fittings: readonly (readonly Fitting[])[];
+export class Shops extends ShopRooms {
   readonly wares: readonly ThingHome[];
   readonly #stocked: readonly Shop[];
-  readonly #covers: readonly Quad[];
   readonly #doors: readonly Door[];
   readonly #isDetailed: boolean[];
   #goods: KitBatch | null = null;
@@ -86,36 +82,15 @@ export class Shops {
   #leaves: KitBatch | null = null;
   #panes: THREE.InstancedMesh | null = null;
 
-  constructor(buildings: readonly Building[]) {
-    this.list = buildings.filter(hasShop).map(planShop);
-    this.fittings = this.list.map(furnishShop);
+  constructor(
+    buildings: readonly Building[],
+    readonly fittings: readonly (readonly Fitting[])[],
+  ) {
+    super(buildings);
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement));
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
-    this.#covers = this.list.map((shop) => boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 0]));
     this.#doors = this.list.map(hangDoor);
     this.#isDetailed = this.list.map(() => true);
-  }
-
-  roomAt(x: number, z: number): Shop | null {
-    for (let i = 0; i < this.list.length; i += 1) {
-      if (!inQuad(this.#covers[i]!, x, z, DOORSTEP)) continue;
-      const shop = this.list[i]!;
-      const { across, out } = toLocalSpot(shop, x, z);
-      const isInDoorway = out > SHOP.front && out < DOORSTEP && Math.abs(across - shop.doorX) < DOOR.w / 2;
-      if (isInDoorway || (out <= SHOP.front && out > shop.back && Math.abs(across) < shop.halfWidth)) return shop;
-    }
-    return null;
-  }
-
-  coverAt(x: number, z: number): Quad | null {
-    const shop = this.roomAt(x, z);
-    return shop && this.#covers[this.list.indexOf(shop)]!;
-  }
-
-  lampsNear(x: number, z: number): { readonly x: number; readonly y: number; readonly z: number; readonly reach: number }[] {
-    const shop = this.roomAt(x, z);
-    if (!shop) return [];
-    return [0.3, 0.75].map((share) => ({ ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + LAMPLIGHT.height, reach: LAMPLIGHT.reach }));
   }
 
   attach(kit: Kit, things: ThingStage): Fixture[] {
