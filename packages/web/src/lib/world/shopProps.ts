@@ -1,7 +1,8 @@
 import { Carver } from "./carver.ts";
 import { books, pile, shown } from "./pieces/books.ts";
-import { counter, type Fill, plinths, shelves } from "./pieces/counters.ts";
+import { counter, type Fill, plinths, shelves, stocked } from "./pieces/counters.ts";
 import { chandelier, hanging, lampDome, lampGlobe, lampNeon, lanternRed } from "./pieces/hangingLamps.ts";
+import { ramenBowl, ramenFront } from "./pieces/ramen.ts";
 import { chair, cushion, stool } from "./pieces/seats.ts";
 import { till } from "./pieces/till.ts";
 import { bottle, cup, jar } from "./pieces/vessels.ts";
@@ -171,8 +172,8 @@ const distantWindowBox = (bloom: readonly number[], seed: number) => () => {
 export const SHOP_PROPS = {
   shelf_bread: shelves(301, (a, z, row) => along(row === 3 ? 7 : 5, 1.16, (x) => loaf(a, x, 0, z, row === 3))),
   shelf_books: shelves(302, (a, z) => books(a, -0.58, 0.58, 0.02, z, 0.32), 5, WALNUT, false),
-  shelf_bottles: shelves(303, (a, z, row) => along(9, 1.14, (x) => (row % 2 ? bottle(a, x, 0, z, 0.26 + a.random() * 0.1, any(a, [0x3f6b4a, 0x8c5a2c, 0x9fc0c4, 0x7a2f32])) : jar(a, x, 0, z, 0.16 + a.random() * 0.08, any(a, [0xdfe8e4, 0xb8d4cc, 0xe0c890, 0xd49a8a]), CREAM))), 5, CREAM),
-  shelf_jars: shelves(304, (a, z, row) => along(7, 1.14, (x) => jar(a, x, 0, z, 0.2 + ((row + 1) % 2) * 0.08, any(a, [0xb5552f, 0xd9a13c, 0x7a8f3c, 0xa8323a, 0x8a5a34, 0xe0cfa4]))), 4),
+  shelf_bottles: shelves(303, (a, z, row) => stocked(a, 9, 1.14, (x, y) => (row % 2 ? bottle(a, x, y, z, 0.26 + a.random() * 0.1, any(a, [0x3f6b4a, 0x8c5a2c, 0x9fc0c4, 0x7a2f32])) : jar(a, x, y, z, 0.16 + a.random() * 0.08, any(a, [0xdfe8e4, 0xb8d4cc, 0xe0c890, 0xd49a8a]), CREAM))), 5, CREAM),
+  shelf_jars: shelves(304, (a, z, row) => stocked(a, 7, 1.14, (x, y) => jar(a, x, y, z, 0.2 + ((row + 1) % 2) * 0.08, any(a, [0xb5552f, 0xd9a13c, 0x7a8f3c, 0xa8323a, 0x8a5a34, 0xe0cfa4]))), 4),
   paper_blind: () => {
     const a = new Carver(305, 0);
     const [lamplit, shaded, folds, cord] = [0xc88e4c, 0x7a4a24, 14, 0.3];
@@ -432,17 +433,21 @@ export const SHOP_PROPS = {
   },
   ramen_bar: () => {
     const a = new Carver(345, 0.35);
-    a.box([1.5, 0.28, 0.9], [0, 0.22, 0.45], WHITE, 0.01, PAINTED);
-    a.box([1.54, 0.5, 0.06], [0, 0.12, 0.93], OAK, 0.012);
+    a.closeUp(() => ramenFront(a), () => {
+      a.box([1.5, 0.28, 0.9], [0, 0.22, 0.45], WALNUT, 0.01);
+      a.box([1.54, 0.5, 0.06], [0, 0.12, 0.93], OAK, 0.012);
+      a.box([1.42, 0.03, 0.07], [0, 0.084, 0.835], 0xb83c30);
+    });
     for (const x of [-0.48, 0, 0.48]) {
+      const color = x ? 0x2f3340 : 0xb83c30;
       stool(a, x, -0.34, 0xb83c30);
-      a.good("ramen", () => {
-        a.lathe([[0.05, 0], [0.13, 0.09]], [x, 0.02, 0.96], x ? 0x2f3340 : 0xb83c30, 12);
+      a.good("ramen", () => a.closeUp(() => a.at([x, 0.02, 0.96], [0, 0, 0], () => ramenBowl(a, color)), () => {
+        a.lathe([[0.05, 0], [0.13, 0.09]], [x, 0.02, 0.96], color, 12);
         a.cylinder(0.115, 0.01, [x, 0.02, 1.035], 0xd9a35a, 0, 12);
         a.ball(0.035, [x - 0.04, 0, 1.05], 0xf4efe4, 1);
         a.cylinder(0.035, 0.015, [x + 0.04, 0.03, 1.045], 0xe89ab4, 0, 8);
         for (const k of [-0.01, 0.015]) a.box([0.008, 0.26, 0.008], [x + 0.08 + k, 0, 1.06], WALNUT, 0, { turn: [0.12, 0, 0.3] });
-      });
+      }));
     }
     return a;
   },

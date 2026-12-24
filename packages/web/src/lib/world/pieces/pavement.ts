@@ -45,13 +45,13 @@ export function litterBin(a: Carver): void {
     const turn = (i / 14) * TAU;
     const [x, y] = [Math.cos(turn), Math.sin(turn)];
     a.box([0.026, 0.078, 0.66], [x * 0.215, y * 0.215, 0.44], blend(oak, walnut, a.random() * 0.35), 0.007, { turn: [0, 0, turn] });
-    for (const z of [0.24, 0.65]) a.ball(0.0075, [x * 0.233, y * 0.233, z], STEEL, 1, { ...POLISHED, turn: [0, 0, turn], stretch: [0.5, 1, 1] });
+    for (const z of [0.24, 0.65]) a.ball(0.0075, [x * 0.246, y * 0.246, z], STEEL, 1, { ...POLISHED, turn: [0, 0, turn], stretch: [0.5, 1, 1] });
   }
-  for (const z of [0.24, 0.65]) wrap(a, arc(0.2325, 0, TAU, 14), z - 0.016, z + 0.016, navy, GLOSSY);
+  for (const z of [0.24, 0.65]) wrap(a, arc(0.244, 0, TAU, 28), z - 0.016, z + 0.016, navy, GLOSSY);
   a.ring(0.215, 0.018, [0, 0, 0.822], navy, 28, 9);
-  a.box([0.17, 0.008, 0.075], [0, -0.238, 0.46], navy, 0.003, GLOSSY);
-  a.print("LITTER", 0.034, [0, -0.2425, 0.46], cream, [0, 0, 0], 0.0026);
-  for (const s of SIDES) screw(a, [s * 0.074, -0.242, 0.46], [UP, 0, 0], STEEL);
+  a.box([0.17, 0.008, 0.075], [0, -0.249, 0.46], navy, 0.003, GLOSSY);
+  a.print("LITTER", 0.034, [0, -0.2535, 0.46], cream, [0, 0, 0], 0.0026);
+  for (const s of SIDES) screw(a, [s * 0.074, -0.253, 0.46], [UP, 0, 0], STEEL);
   a.lathe([[0.03, 0], [0.041, 0.1], [0.043, 0.103], [0.038, 0.103], [0.035, 0.09]], [0.06, -0.05, 0.64], PAPER, 14, { turn: [0.5, 0.3, 0], smooth: 40 });
   a.ball(0.062, [-0.06, 0.03, 0.68], cream, 2, { rough: 0.35 });
   a.box([0.15, 0.1, 0.006], [-0.02, -0.09, 0.66], blend(cream, IRON, 0.12), 0, { turn: [0.5, 0.2, 0.7] });
