@@ -207,6 +207,12 @@ function addPingPong(out: Signal, random: Random, { at, gain = 1, pitch, ring = 
   }
 }
 
+function addCrackle(out: Signal, random: Random, { at, seconds, count, gain }: { readonly at: number; readonly seconds: number; readonly count: number; readonly gain: number }): void {
+  for (let spark = 0; spark < count; spark += 1) {
+    addImpact(out, random, PAPER, { at: at + seconds * random(), gain: gain * between(random, 0.15, 1) ** 2, contact: between(random, 0.00005, 0.0002), pitch: between(random, 0.5, 1.2) });
+  }
+}
+
 function addBounces(
   out: Signal,
   random: Random,
@@ -677,25 +683,28 @@ export const SOUNDS = {
     },
   },
   fireLight: {
-    variants: 2,
+    variants: 3,
     seconds: 1,
-    level: -38.1,
-    reach: 17,
+    level: -49,
+    reach: 15,
+    echo: 0.4,
     render(out, random) {
-      addFriction(out, random, { at: 0, seconds: 0.15, peak: 0.6, low: 1400, high: 9000, gain: 0.09, grain: 400 });
-      addAir(out, random, { at: 0.1, seconds: 0.85, peak: 0.25, hz: 420, sweep: 1.5, focus: 0.7, gain: 0.35 });
-      addGrains(out, random, { at: 0.2, seconds: 0.6, low: 700, high: 7000, gain: 0.35, count: 40, rough: 4 });
+      addFriction(out, random, { at: 0, seconds: 0.11, peak: 0.75, low: 1800, high: 9000, gain: 0.2, grain: 200 });
+      addFriction(out, random, { at: 0.06, seconds: 0.5, peak: 0.2, low: 110, high: 700, gain: 0.09, grain: 26 });
+      addFriction(out, random, { at: 0.05, seconds: 0.12, peak: 0.3, low: 400, high: 5000, gain: 0.2, grain: 40 });
+      addCrackle(out, random, { at: 0.16, seconds: 0.72, count: 7, gain: 0.35 });
     },
   },
   fireOut: {
-    variants: 2,
-    seconds: 1,
-    level: -39.2,
+    variants: 3,
+    seconds: 0.8,
+    level: -52,
     reach: 15,
+    echo: 0.4,
     render(out, random) {
-      addAir(out, random, { at: 0, seconds: 0.95, peak: 0.08, hz: 5200, sweep: 1.5, focus: 0.7, gain: 0.12 });
-      addAir(out, random, { at: 0, seconds: 0.5, peak: 0.1, hz: 420, sweep: 1, gain: 0.12 });
-      addGrains(out, random, { at: 0.02, seconds: 0.9, peak: 0.1, low: 1200, high: 9000, gain: 0.12, count: 110, rough: 4 });
+      addFriction(out, random, { at: 0, seconds: 0.4, peak: 0.15, low: 160, high: 1300, gain: 0.08, grain: 40 });
+      addCrackle(out, random, { at: 0.14, seconds: 0.18, count: 3, gain: 0.3 });
+      addCrackle(out, random, { at: 0.36, seconds: 0.36, count: 2, gain: 0.12 });
     },
   },
   chess: {
