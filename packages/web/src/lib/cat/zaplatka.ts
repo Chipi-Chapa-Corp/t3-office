@@ -7,13 +7,14 @@ import { unpackFigure } from "../people/figures.ts";
 import { smooth } from "../people/form.ts";
 import type { Fur } from "../people/petting.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import { CAT } from "./beast.ts";
 import { unpackCat } from "./catPack.ts";
 import { type Arms, poseInArms } from "./inArms.ts";
 import { type Moment, blendMoments, journey } from "./journey.ts";
 import { Manner } from "./manner.ts";
 import { POSES, STROKES } from "./poses.ts";
 import { PURR_SECONDS } from "./purr.ts";
-import { type Pose, bendCat, createBones, writeCat } from "./rig.ts";
+import { type Pose, Rig } from "./rig.ts";
 
 const NEAR = 7;
 const EARSHOT = 8;
@@ -31,7 +32,7 @@ const ahead = new THREE.Vector3();
 
 export class Zaplatka {
   readonly root = new THREE.Object3D();
-  readonly #bones = createBones();
+  readonly #rig = new Rig(CAT);
   pose: Pose = POSES.sit;
   readonly #manner = new Manner();
   readonly #purrs: (at: THREE.Vector3) => void;
@@ -63,7 +64,7 @@ export class Zaplatka {
     const response = await fetch(packFile("cat"));
     if (!response.ok) throw new Error(`The cat answered ${response.status}`);
     const { near, far } = unpackCat(await response.arrayBuffer());
-    const write = (target: Float32Array, start: number) => writeCat(target, start, this.#bones, this.root.matrixWorld);
+    const write = (target: Float32Array, start: number) => this.#rig.write(target, start, this.root.matrixWorld);
     crowd.admit({ isSeen: () => this.root.visible && this.#isNear, write }, unpackFigure(near));
     crowd.admit({ isSeen: () => this.root.visible && !this.#isNear, write }, unpackFigure(far));
     this.#hasBody = true;
@@ -72,7 +73,7 @@ export class Zaplatka {
   follow(news: CatNews, arms: Arms | null, now: number): boolean {
     const { plan } = news;
     if (plan !== this.#news?.plan && this.#now) this.#before = { moment: this.#now, at: now };
-    const goal = journey(plan, now);
+    const goal = journey(CAT, plan, now);
     const turned = this.#before ? (now - this.#before.at) / TURNS_ROUND_MS : 1;
     this.#now = this.#before && turned < 1 ? blendMoments(this.#before.moment, goal, smooth(0, 1, turned)) : goal;
     this.#news = news;
@@ -163,7 +164,7 @@ export class Zaplatka {
     const isRestless = this.#news?.carrier?.mood === "restless";
     const isWatched = !isRestless && distance < WATCHED.from && between.dot(camera.getWorldDirection(sight)) > WATCHED.within * distance;
     const isPetted = this.#news !== null && this.#news.petters.length > 0;
-    bendCat(this.#bones, this.#manner.enliven(this.pose, { night, isWatched, isPetted, voice: this.#voice }, dt));
+    this.#rig.bend(this.#manner.enliven(this.pose, { night, isWatched, isPetted, voice: this.#voice }, dt));
     this.#voice = null;
     this.#purrsFor = Math.max(0, this.#purrsFor - dt);
     if ((!isPetted && (!this.#news?.carrier || isRestless)) || this.#purrsFor > 0) return;

@@ -2,9 +2,10 @@ import { type CatMood, encodeLook } from "@t3-office/protocol";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveCat } from "../../../bake/bakeCat.ts";
+import { CAT } from "../cat/beast.ts";
 import { poseInArms } from "../cat/inArms.ts";
 import { POSES } from "../cat/poses.ts";
-import { type Pose, bendCat, createBones } from "../cat/rig.ts";
+import { type Pose, Rig } from "../cat/rig.ts";
 import { trianglesOf } from "../cat/testing/contact.ts";
 import { depthAt } from "../physics/testing/solid.ts";
 import { type Solid, cutsBetween, gapBetween, solidOf } from "../things/testing/clearance.ts";
@@ -66,10 +67,10 @@ describe("carrying the cat", () => {
   it.each(Object.entries(LOOKS))("hangs both front paws and a hind leg over the arm that carries her: %s", (_, look) => {
     const { cradling, body } = carry(look, 1.5);
     const [elbow, wrist] = [body.arms[1].elbow, body.arms[1].wrist].map((joint) => joint.getWorldPosition(new THREE.Vector3())) as [THREE.Vector3, THREE.Vector3];
-    const bones = createBones();
-    bendCat(bones, POSES.held);
+    const rig = new Rig(CAT);
+    rig.bend(POSES.held);
     for (const bone of ["leftPaw", "rightPaw", "rightToes"] as const) {
-      const toes = new THREE.Vector3(0, 0, TOES).applyMatrix4(bones[bone]).applyMatrix4(cradling.place);
+      const toes = new THREE.Vector3(0, 0, TOES).applyMatrix4(rig.bones[bone]).applyMatrix4(cradling.place);
       const arm = new THREE.Line3(elbow, wrist).closestPointToPoint(toes, true, new THREE.Vector3());
       expect(toes.z).toBeGreaterThan(arm.z);
       expect(toes.y).toBeLessThan(arm.y);

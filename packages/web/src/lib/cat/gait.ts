@@ -1,7 +1,6 @@
 import { mix } from "../world/sculptor.ts";
 import { smooth } from "../people/form.ts";
-import { SOLE } from "./anatomy.ts";
-import { POSES } from "./poses.ts";
+import type { Beast } from "./beast.ts";
 import type { Pose } from "./rig.ts";
 
 export interface Spot {
@@ -15,7 +14,7 @@ export interface Track {
   at(way: number): Spot;
 }
 
-interface Gait {
+export interface Gait {
   readonly stride: number;
   readonly duty: number;
   readonly lift: number;
@@ -40,14 +39,13 @@ export const GAITS = {
 export type Pace = keyof typeof GAITS;
 
 const FEET = [["leftHind", 1], ["rightHind", -1], ["leftFore", 1], ["rightFore", -1]] as const;
-const HALF_BODY = 0.14;
 const NARROW = 0.72;
 const HEEL_RISES = { fore: 0.95, hind: 1 } as const;
 
 const turned = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-export function stride(track: Track, way: number, pace: Pace, effort: number): Pose {
-  const { stride: length, duty, lift, bob, crouch, starts, tail }: Gait = GAITS[pace];
+export function stride({ sole: soles, halfBody, gaits, poses: { stand } }: Beast, track: Track, way: number, pace: Pace, effort: number): Pose {
+  const { stride: length, duty, lift, bob, crouch, starts, tail } = gaits[pace];
   const here = track.at(way);
   const [sin, cos] = [Math.sin(here.heading), Math.cos(here.heading)];
   const planted = (cycle: number, start: number, aside: number, ahead: number) => {
@@ -59,7 +57,7 @@ export function stride(track: Track, way: number, pace: Pace, effort: number): P
   const feet = Object.fromEntries(
     FEET.map(([foot, side]) => {
       const isFore = foot.endsWith("Fore");
-      const [sole, start] = [SOLE[isFore ? "fore" : "hind"], starts[foot]];
+      const [sole, start] = [soles[isFore ? "fore" : "hind"], starts[foot]];
       const phase = way / length + start;
       const cycle = Math.floor(phase);
       const share = phase - cycle;
@@ -78,9 +76,8 @@ export function stride(track: Track, way: number, pace: Pace, effort: number): P
   ) as unknown as Pick<Pose, (typeof FEET)[number][0]>;
   const beat = (way / length) * Math.PI * 2;
   const roll = Math.sin(beat - 0.6) * effort;
-  const bends = turned(track.at(Math.max(0, way - HALF_BODY)).heading, track.at(Math.min(track.length, way + HALF_BODY)).heading);
+  const bends = turned(track.at(Math.max(0, way - halfBody)).heading, track.at(Math.min(track.length, way + halfBody)).heading);
   const nod = Math.cos(beat * 2 + 0.7) * effort;
-  const { stand } = POSES;
   const [x, y, z] = stand.at as [number, number, number];
   return {
     ...stand,
