@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Lamp } from "../world/beam.ts";
-import { KitBatch, UNCUT } from "../world/kitBatch.ts";
+import { type KitBatch, UNCUT } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
@@ -15,12 +15,13 @@ import { otherEndOf } from "./kinds/tugRope.ts";
 import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
+import { KitMix } from "./kitMix.ts";
 import { type Section, Stockroom, type Unknown } from "./stockroom.ts";
 import { Surface } from "./surface.ts";
 import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 import { Usables } from "./usables.ts";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { SoundSpot } from "../soundEngine.ts";
 import type { BenchStore } from "../benchStore.ts";
 
 const HARDEST_KNOCK = 9;
@@ -99,7 +100,7 @@ export interface IncomingThing {
 
 export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
-  readonly heard: (at: ThingSpot["at"], sound: (sounds: OfficeSoundEngine, loudness: number) => void) => void;
+  readonly heard: (at: ThingSpot["at"], sound: (sounds: SoundSpot) => void) => void;
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
   readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
   readonly swish: (thing: Pick<FoundThing, "id" | "spot">) => void;
@@ -158,7 +159,7 @@ export class ThingStage {
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   readonly goods: Stockroom;
-  #moved: KitBatch | null = null;
+  #moved: KitMix | null = null;
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
   #sunk: readonly FoundThing[] = [];
@@ -292,6 +293,11 @@ export class ThingStage {
     this.#drawn = null;
   }
 
+  openPack(pack: string, kit: Kit): void {
+    this.goods.open(pack, kit);
+    this.#drawn = null;
+  }
+
   showHome(id: string, isShown: boolean): void {
     const { batch, index } = this.#shelves.get(id)!;
     batch.setVisible(index, isShown && this.#store.get(id) === null);
@@ -418,14 +424,14 @@ export class ThingStage {
       settled.push({ ...found, first, place: matrixOf(spot), motion });
       lie(motion);
     }
-    this.goods.seek(kit, [...this.#unknown()]);
+    this.goods.seek([...this.#unknown()]);
     this.#resting = resting;
     this.#sunk = sunk;
     this.#flying = flying;
     this.#carried = carried;
     this.#settled = settled;
     this.#colliders = new ColliderField([...[...resting, ...landed].flatMap(({ colliders }) => colliders), ...this.goods.bodies]);
-    if (kit) this.#draw(kit, placements);
+    this.#draw(placements);
     for (const { spec, first } of carried) spec.pieces(AT_REST).forEach((_, i) => this.#moved?.shine(first + i, UNCUT));
     for (const { spec, first, place, motion } of settled) this.#pose(spec, first, place, motion);
     this.animate();
@@ -555,12 +561,12 @@ export class ThingStage {
     return origin && moveSpot(spot, origin, 1);
   }
 
-  #draw(kit: Kit, placements: readonly Placement[]): void {
+  #draw(placements: readonly Placement[]): void {
     this.#moved?.dispose();
     this.root.clear();
     this.root.add(this.goods.root);
-    this.#moved = placements.length > 0 ? new KitBatch(kit, placements, "street") : null;
-    if (this.#moved) this.root.add(this.#moved.root);
+    this.#moved = new KitMix(this.goods.kitOf, placements, "street");
+    this.root.add(this.#moved.root);
     this.root.updateMatrixWorld(true);
   }
 }

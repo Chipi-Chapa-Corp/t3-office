@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PackedGood } from "../world/kitFormat.ts";
+import type { Recipes } from "../venues/venue.ts";
+import { carveRecipes, joinKits, type PackedGood, packModel } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { openEverything } from "../world/testing/kitModels.ts";
 import { specOf } from "./catalog.ts";
@@ -9,7 +10,7 @@ import { solidOfModel, solidsOf } from "./testing/clearance.ts";
 import { worstOf } from "./testing/holding.ts";
 
 const DEEPEST = 0.016;
-const FARTHEST_FROM_UNEVEN = 0.037;
+const FARTHEST_FROM_UNEVEN = 0.031;
 const TOUCHED_BY_FINGERS = { what: /^(plush 0.70|lettuce)/, upTo: 0.04 } as const;
 const GIVES_WAY = /^(pot_plant|plush) .* (torso|head|bag|upper arm|forearm) inside$/;
 
@@ -18,7 +19,8 @@ interface Sample {
   readonly good: PackedGood;
 }
 
-const packed = openEverything();
+const venues = Object.values(import.meta.glob<{ readonly MODELS: Recipes }>("../venues/*/models.ts", { eager: true }));
+const packed = joinKits([openEverything(), ...venues.flatMap(({ MODELS }) => carveRecipes(MODELS).map(([name, model]) => packModel(name, model)))]);
 const samples = new Map<Handling, Sample[]>();
 for (const { name, good } of packed.models) {
   if (!good) continue;

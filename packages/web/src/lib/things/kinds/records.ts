@@ -42,7 +42,7 @@ const COVERS: Readonly<Record<VinylTrackId, { readonly back: number; readonly ar
   retro_arcade: { back: BLACK, art: [...INVADER.flatMap((line, row) => [...line.matchAll(/#+/g)].map(({ 0: { length }, index }) => bar([(index + length / 2 - 4.5) * 0.018, 0.054 - row * 0.018], length * 0.018, 0.018, 0x5fe08a))), bar([0, -0.088], 0.16, 0.006, 0xf25c54)] },
 };
 
-const flip: ThingSpec["sound"] = (sounds) => sounds.playBookFlip();
+const flip: ThingSpec["sound"] = (sounds) => sounds.cue("page");
 const pieceOf = (asset: string) => ({ model: asset, pieces: () => [{ asset, matrix: STILL }] });
 
 export const records: Readonly<Record<string, ThingSpec>> = {

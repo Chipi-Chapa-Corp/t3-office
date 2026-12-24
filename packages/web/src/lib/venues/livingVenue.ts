@@ -6,7 +6,9 @@ import type { Skeleton } from "../people/skeleton.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
+import { Shelves } from "../things/goods.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import type { ThingStage } from "../things/thingStage.ts";
 import type { RaisedBlock } from "../world/architecture.ts";
 import { KEEPER_GIRTH, type KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch, kitUniforms } from "../world/kitBatch.ts";
@@ -25,7 +27,6 @@ import type { OpenVenue } from "./venuePackage.ts";
 import { type Spot, Ways } from "./ways.ts";
 
 const CARRIES = 14;
-const THROUGH_THE_WALL = 0.3;
 export const ARM = 1.3;
 const REACHES = { down: 0.3, up: 2.2 } as const;
 const TURNING_ROUND = 0.3;
@@ -46,6 +47,7 @@ export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"
   readonly selfId: string | null;
   readonly sounds: OfficeSoundEngine;
   readonly benches: BenchStore;
+  readonly things: ThingStage;
 }
 
 export function standPiece(shop: Stance, { at: [across, up, out], turn = 0, scale = [1, 1, 1], ...piece }: Piece): Placement {
@@ -111,6 +113,7 @@ interface Fitted {
   readonly furnishing: Furnishing;
   readonly placements: readonly Placement[];
   readonly batch: KitBatch;
+  readonly shelves: Shelves;
   readonly around: readonly Fixture[];
   readonly colliders: readonly Collider[];
 }
@@ -121,6 +124,12 @@ export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, k
   const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
   yield;
   const batch = new KitBatch(kit, placements, "shop");
+  const isInRoom = (x: number, z: number): boolean => {
+    const { across, out } = toLocalSpot(stance, x, z);
+    return isInside(room, [across, 0, out]);
+  };
+  const shelves = new Shelves(kit, isInRoom, name);
+  shelves.add(placements, batch);
   yield;
   const around = [glazeRoom(stance, panes)];
   yield;
@@ -135,7 +144,7 @@ export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, k
   const tenant = venue.resident ? { resident: venue.resident, ways: waysThrough(stance, room, new ColliderField(colliders)) } : null;
   if (tenant) yield* tenant.ways.survey();
   yield;
-  return new LivingVenue(name, stance, room, { tenant, furnishing, placements, batch, around, colliders }, venue, benches);
+  return new LivingVenue(name, stance, room, { tenant, furnishing, placements, batch, shelves, around, colliders }, venue, benches);
 }
 
 export class LivingVenue {
@@ -143,6 +152,7 @@ export class LivingVenue {
   readonly post: Stance | null;
   readonly seats: TownSeats;
   readonly colliders: ColliderField;
+  readonly shelves: Shelves;
   readonly tenant: Tenant | null;
   readonly #name: string;
   readonly #stance: Stance;
@@ -159,9 +169,10 @@ export class LivingVenue {
   #direction: Direction | null = null;
   #errand: Errand | null = null;
 
-  constructor(name: string, stance: Stance, room: Room, { tenant, furnishing, placements, batch, around, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
+  constructor(name: string, stance: Stance, room: Room, { tenant, furnishing, placements, batch, shelves, around, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
     const { pieces, moving, seats, keys, keeper, lights } = furnishing;
     this.#name = `${name}-${room.seed}`;
+    this.shelves = shelves;
     this.#stance = stance;
     this.#room = room;
     this.#benches = benches;
@@ -206,7 +217,7 @@ export class LivingVenue {
     return isInside(this.#room, this.#inRoom(spot));
   }
 
-  step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
+  step({ dt, clock, hour, day, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
     const people = visitors.map(({ id, name, spot, yaw, seat }): Guest => ({ id, name, at: this.#inRoom(spot), facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }));
     const guests = people.filter(({ at }) => isInside(this.#room, at));
@@ -215,12 +226,7 @@ export class LivingVenue {
     this.#running.step({ dt, clock, hour, day, guests, passers, held: this.#held });
     const knocked = benches.get(`${this.#name}-door`);
     this.#errand = this.tenant?.resident.errandAt({ clock, hour, guests, knockedAt: knocked ? knocked.at / 1000 : -Infinity }) ?? null;
-    const listener = this.#inRoom(focus);
-    const loudness = isInside(this.#room, listener) ? 1 : THROUGH_THE_WALL;
-    for (const { ring, at } of this.#rung) {
-      const volume = loudness * (1 - Math.hypot(at[0] - listener[0], at[1] - listener[1], at[2] - listener[2]) / CARRIES);
-      if (volume > 0) sounds.play(ring, volume);
-    }
+    for (const { ring, at } of this.#rung) sounds.at(this.#toWorld(at), CARRIES).play(ring);
     this.#rung = [];
   }
 
@@ -277,6 +283,7 @@ export class LivingVenue {
         read: (note) => this.#benches.get(`${this.#name}-${note}`),
         write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
       },
+      isTaken: (asset) => this.shelves.misses(asset),
       move: (mover, piece) => {
         const { index, piece: before } = movers.get(mover)!;
         if (piece.asset !== before.asset) batch.reshape(index, piece.asset);

@@ -3,6 +3,7 @@ import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { clasp, gripped } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { PAPER } from "../thingSounds.ts";
 
 const NOSE = 0.23;
 const TAIL = -0.17;
@@ -26,7 +27,7 @@ export const paperPlane: ThingSpec = {
   body: { type: "plane", radius: 0.05 },
   carry: { type: "held", ...gripped([-0.2, 1.3, 0.34], [-0.2, 0, 0], PINCH), hands: [clasp([0, 0.012, 0], 0.001, [-1, 0, 0], [0, 0.4, 1]), null], gaze: 0, view: gripped([-0.2, -0.2, 0.62], [-0.12, 0.12, 0], PINCH) },
   use: { type: "throw", start: "Throw", speed: 5.4, loft: 0.5, aims: null, windUp: null },
-  sound: (sounds, _moment, loudness) => sounds.playPaper(loudness),
+  sound: (sounds, _moment, loudness) => sounds.play(PAPER, loudness),
 };
 
 export const carvePaperPlane = () => ({

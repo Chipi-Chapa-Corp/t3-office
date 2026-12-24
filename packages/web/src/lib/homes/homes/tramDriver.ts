@@ -9,7 +9,7 @@ import { BENCH_DRAWERS, DISPLAY } from "../props/sizes.ts";
 import { Railway } from "../railway.ts";
 import type { Decor, Room, Shell } from "../rooms.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { pose } from "../../world/seatPoses.ts";
+import { AT_TABLE, pose } from "../../world/seatPoses.ts";
 import { destinationRoll, lineFour, paintJob, photo, stationClock, testBench, ticketBoard } from "./tramHome.ts";
 
 const HALF_PI = Math.PI / 2;
@@ -27,7 +27,7 @@ const PARTITIONS = [
   { x0: -1.6, x1: -1.5, z0: -2.7, z1: -0.3 },
   { x0: -1.5, x1: 3.5, z0: -3.85, z1: -3.75 },
 ];
-const PLATFORM_SEATS = [-0.24, 0.24].map((across) => pose([across, 0.46, 0.28]));
+const PLATFORM_SEATS = [-0.24, 0.24].map((across) => pose([across, 0.46, 0.34], 0, AT_TABLE));
 const EMIL: Look = {
   ...defaultLook("Emil"),
   skin: 0xf7d3ba,
@@ -92,19 +92,19 @@ export function tramDriver(windows: readonly Window[]): Household {
       ],
     }),
     fittings: {
-      line: lineFour(LINE_FOUR, STOP_ON_THE_LINE, { stool: put("tram_stool", 1.98, -0.92, { turn: Math.PI }), crank, gong: against(living, "street", 2.755, "tram_gong", { up: 1.6 }).at }, [2.75, 1.4, -3.25], map, depot, [2.2, 1.5, -3.4]),
+      line: lineFour(LINE_FOUR, STOP_ON_THE_LINE, { stool: put("tram_stool", 1.98, -1.06, { turn: Math.PI }), crank, gong: against(living, "street", 2.755, "tram_gong", { up: 1.6 }).at }, [2.75, 1.4, -3.25], map, depot, [2.2, 1.5, -3.4]),
       track: stand(...LINE_FOUR.lay(windows, PARTITIONS)),
       cab: stand(put("tram_front", 1.98, 0.2), put("tram_controller", 1.72, -0.28), put("tram_stop", 3.2, -3.62, { turn: -0.7 }), against(living, "street", 2.755, "tram_gong", { up: 1.6 })),
       roll: destinationRoll([1.98, 2.12, 0.2], [1.38, 1.5, -0.55]),
       clock: stationClock(against(living, "left", 2.1, "tram_clock", { up: 1.72 })),
-      benches: sitOn({ tram_bench: PLATFORM_SEATS }, put("tram_bench", 2.92, -1.12, { turn: Math.PI }), platform),
+      benches: sitOn({ tram_bench: PLATFORM_SEATS }, put("tram_bench", 2.92, -0.94, { turn: Math.PI }), platform),
       photo_a: photo(against(living, "right", 0.72, "tram_photo_0", { up: 1.72 })),
       photo_b: photo(against(living, "back", 0.42, "tram_photo_1", { up: 1.72 })),
       photo_c: photo(against(bedroom, "left", 0.72, "tram_photo_2", { up: 1.55 })),
       tickets: ticketBoard(against(living, "street", 3.2, "tram_tickets", { up: 1.72 }), 6),
       motor: testBench(against(living, "street", 4.12, "tram_open", { up: 0.776, out: 0.36, turn: 0.12, scale: [1.1, 1.1, 1.1] }), [-0.85, 0.9, -1]),
       paint: paintJob(against(living, "street", 3.74, "tram_shell", { up: 0.768, out: 0.44, turn: -0.5, scale: [1.1, 1.1, 1.1] }), FLEET, [-0.25, 0.9, -1]),
-      desk: stand(put("home_table", 3.02, -2.02, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] }), against(living, "back", 1.975, "tram_rail", { up: 1.72 }), against(living, "back", 4, "tram_display", { up: 1.3 }), put("home_rug", 0.75, -2.35, { tint: GREEN, scale: [1.15, 1, 1] })),
+      desk: stand(put("home_table", 3.02, -1.93, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] }), against(living, "back", 1.975, "tram_rail", { up: 1.72 }), against(living, "back", 4, "tram_display", { up: 1.3 }), put("home_rug", 0.75, -2.35, { tint: GREEN, scale: [1.15, 1, 1] })),
       things: stand(
         put("home_mug", 2.94, -1.94, { up: 0.665, tint: GREEN }),
         against(living, "back", 1.95, "tram_uniform", { up: 1.7, out: 0.04 }),
