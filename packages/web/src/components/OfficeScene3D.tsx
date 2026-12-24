@@ -236,7 +236,6 @@ import {
   stepShadowSync,
 } from "../lib/shadowSync.ts";
 import { CameraView } from "../lib/render/cameraView.ts";
-import { skipUnreachedLights } from "../lib/render/lightReach.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
@@ -1147,8 +1146,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return pos && !pos.sittingOnId && worldStageRef.current?.mirrorNear(toWorldX(pos.x), toWorldZ(pos.y));
   };
   const findDeed = () => {
-    const [pos, place] = [localPosRef.current, exteriorRef.current];
-    return pos && place && !pos.sittingOnId ? place.shops.venues.deedNear(toWorldX(pos.x), toWorldZ(pos.y)) : null;
+    const [pos, place, selfId] = [localPosRef.current, exteriorRef.current, propsRef.current.selfId];
+    const feet = selfId && playerRigsRef.current.get(selfId)?.root.position;
+    if (!pos || !place || !feet || pos.sittingOnId) return null;
+    const [deed, seat] = [place.shops.venues.deedNear(feet, pos.angle), findFreeSeat()];
+    return deed && seat && Math.hypot(seat.x - feet.x, seat.z - feet.z) <= deed.away ? null : deed;
   };
   const findVisitors = (): Visitor[] => {
     const { avatarStore, selfId } = propsRef.current;
@@ -3482,7 +3484,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const scene = new THREE.Scene();
     scene.matrixWorldAutoUpdate = false;
     enableStylizedCelShading();
-    skipUnreachedLights();
     scene.background = new THREE.Color(0x59b8ff);
     const fog = new THREE.Fog(0x59b8ff, 78, 195);
     scene.fog = fog;
@@ -7040,6 +7041,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               vx: isSelfActor ? pos.vx * WORLD_SCALE : rig.targetX - rig.lastX,
               vz: isSelfActor ? pos.vy * WORLD_SCALE : rig.targetZ - rig.lastZ,
             });
+          }
+          if (zaplatka.isUnderWay) {
+            const { position, rotation } = zaplatka.root;
+            doorActors.push({ x: position.x, z: position.z, vx: Math.sin(rotation.y), vz: Math.cos(rotation.y) });
           }
           const jState = propsRef.current.janitorRef?.current ?? null;
           if (doorWorld.janitorBucketMop) {

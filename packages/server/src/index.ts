@@ -1632,10 +1632,11 @@ export async function startOfficeServer(
     return erasedPoints;
   }
 
-  const janitor = new JanitorController({
+  const janitor: JanitorController = new JanitorController({
     sleepDurationMs: 10_000,
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
+    getLyingCat: () => cat.getLyingPoint(),
     getGraffitiStrokes: () => graffitiStrokes,
     eraseGraffitiAt: (x, y, r) => eraseGraffitiAt(x, y, r, JANITOR_ID, JANITOR_NAME),
     onStateChange: (state) => {
@@ -1656,6 +1657,7 @@ export async function startOfficeServer(
     avatars: () => office.getAvatars(),
     ownerOf: (hostId) => office.getAvatars().find(({ id, name }) => hosts.isHostOwner(hostId, id, name)) ?? null,
     angleOf: ({ facing, seatRotation }) => seatRotation ?? FACING_ANGLE[facing],
+    isRiding: ({ id }) => thingDesk.isRiding(id),
     listAsks: (hostId, threadId) => getHost(hostId).listAsks(threadId),
     answerAsk: (hostId, threadId, askId, answers) => getHost(hostId).answerAsk(threadId, askId, answers),
     tell: (hostId, threadId, text) => getHost(hostId).sendMessage(threadId, text, "auto"),
@@ -1678,10 +1680,11 @@ export async function startOfficeServer(
   }
 
   const announceCat = (plan: CatPlan) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan });
-  const cat = new CatController({
+  const cat: CatController = new CatController({
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
+    getWalkers: () => [...office.getAvatars().filter(({ sittingOnId }) => sittingOnId === null).map(({ id, x, y }) => ({ id, x, y })), { id: JANITOR_ID, ...janitor.getState() }],
     onPlan: (plan) => broadcast(announceCat(plan)),
   });
   cat.start();

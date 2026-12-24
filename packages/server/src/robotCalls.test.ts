@@ -56,6 +56,7 @@ describe("robots that wait for an answer", () => {
   let told: string[];
   let present: AvatarState[];
   let now: number;
+  let isRiding: boolean;
 
   const pass = async (ms: number) => {
     for (const end = now + ms; now < end; ) {
@@ -75,12 +76,14 @@ describe("robots that wait for an answer", () => {
     answers = [];
     told = [];
     present = [owner, guest];
+    isRiding = false;
     calls = new RobotCalls({
       layout: () => layout,
       furniture: () => [],
       avatars: () => present,
       ownerOf: () => owner,
       angleOf: () => 0,
+      isRiding: () => isRiding,
       listAsks: async (_, threadId) => asks.get(threadId) ?? [],
       answerAsk: async (_, threadId, _askId, given) => {
         asks.delete(threadId);
@@ -149,12 +152,16 @@ describe("robots that wait for an answer", () => {
     expect(calls.list()).toEqual([]);
   });
 
-  it("stay at the desk when their person does not want to be disturbed, is outside or keeps walking", async () => {
+  it("stay at the desk when their person does not want to be disturbed, rides, is outside or keeps walking", async () => {
     await wait("a");
     owner.doNotDisturb = true;
     await pass(UNNOTICED_MS * 2);
     expect(visits()).toHaveLength(0);
     owner.doNotDisturb = false;
+    isRiding = true;
+    await pass(UNNOTICED_MS);
+    expect(visits()).toHaveLength(0);
+    isRiding = false;
     owner.x = -5_000;
     await pass(10_000);
     expect(visits()).toHaveLength(0);
