@@ -26,7 +26,7 @@ export function glazeRoom(shop: Stance, panes: readonly Pane[]): Fixture {
     { shape: square, own: panes.filter(({ isRound }) => !isRound) },
     { shape: round, own: panes.filter(({ isRound }) => isRound) },
   ].flatMap(({ shape, own }) => (own.length > 0 ? [glaze(shop, own, shape)] : []));
-  root.add(...meshes);
+  for (const mesh of meshes) root.add(mesh);
   return {
     root,
     dispose() {
