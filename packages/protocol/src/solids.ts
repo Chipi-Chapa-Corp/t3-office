@@ -129,26 +129,60 @@ export function furnitureObject(item: Pick<PlacedFurniture, "kind" | "x" | "y" |
   };
 }
 
+export interface DeskFit {
+  readonly deskScaleX: number;
+  readonly deskScaleZ: number;
+  readonly robotScale: number;
+  readonly chairScale: number;
+  readonly hasSideMonitors: boolean;
+}
+
+export interface DeskSeating {
+  readonly fit: DeskFit;
+  readonly seatToDesk: number;
+  readonly chairBehindSeat: number;
+  readonly rootY: number;
+  readonly seatLift: number;
+}
+
+export interface StandingSpot {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+}
+
 export interface WorkstationPlan {
   readonly desk: PlacedObject<"desk">;
   readonly chair: PlacedObject<"ergo-chair">;
+  readonly rolledOutChair: PlacedObject<"ergo-chair">;
   readonly back: { readonly z: number; readonly width: number; readonly top: number };
-  readonly seat: SeatPlan;
+  readonly seating: DeskSeating;
+  readonly stand: StandingSpot;
 }
 
-export interface SeatPlan {
-  readonly x: number;
-  readonly z: number;
-  readonly top: number;
-  readonly yaw: number;
-  readonly standX: number;
-}
+export const CHAIR_ROLL_BACK = 0.36;
+export const ROBOT_HIP_Y = 0.355;
 
-const CHAIR_SEAT_HEIGHT = 0.475;
-const DESK_DEPTH = 1.3;
-const DESK_TO_SEAT = 0.2;
+const DESK_FRONT_EDGE = 0.662;
+const ROBOT = { shoulderY: 0.615, chestDepth: 0.135, thighRadius: 0.072 } as const;
+const CHAIR = { cushionTop: 0.455, armrestFront: 0.183 } as const;
+const SHOULDER_HEIGHT = 0.99;
+const CHEST_CLEARANCE = 0.085;
+const ARMREST_CLEARANCE = 0.09;
 const STAND_BESIDE_SEAT = 0.85;
-export const CHAIR_BEHIND_SEAT = 0.11;
+
+function planDeskSeating(fit: DeskFit): DeskSeating {
+  const { deskScaleZ, robotScale, chairScale } = fit;
+  const rootY = SHOULDER_HEIGHT - ROBOT.shoulderY * robotScale;
+  const cushionY = rootY + (ROBOT_HIP_Y - ROBOT.thighRadius) * robotScale;
+  return {
+    fit,
+    seatToDesk: DESK_FRONT_EDGE * deskScaleZ + ROBOT.chestDepth * robotScale + CHEST_CLEARANCE,
+    chairBehindSeat: CHAIR.armrestFront * chairScale + ARMREST_CLEARANCE * robotScale,
+    rootY,
+    seatLift: cushionY / chairScale - CHAIR.cushionTop,
+  };
+}
 
 export function isRoomFacingSouth(room: { readonly rect: Rect; readonly doorRect: Rect }): boolean {
   return room.doorRect.y < room.rect.y + room.rect.h / 2;
@@ -162,38 +196,61 @@ export function planWorkstation(zone: OfficeZone, isFacingSouth: boolean): Works
   const x = (zone.rect.x + zone.rect.w / 2) * WORLD_SCALE;
   const centerZ = (zone.rect.y + zone.rect.h / 2) * WORLD_SCALE;
   const deskZ = centerZ + dir * (-depth / 2 + (isMain ? 1.02 : 0.84));
-  const deskScaleZ = isMain ? 0.96 : 0.8;
-  const seatZ = deskZ + dir * ((DESK_DEPTH * deskScaleZ) / 2 + DESK_TO_SEAT);
-  const chairScale = isMain ? { width: 1, height: 1.05 } : { width: 0.9, height: 1.11 };
+  const chairScale = isMain ? 0.95 : 0.82;
+  const seating = planDeskSeating({
+    deskScaleX: (isMain ? Math.min(width - 1.4, 4.3) : Math.min(width - 1.3, 2.75)) / 3.8,
+    deskScaleZ: isMain ? 0.96 : 0.8,
+    robotScale: isMain ? 1.12 : 0.96,
+    chairScale,
+    hasSideMonitors: isMain,
+  });
+  const seatZ = deskZ + dir * seating.seatToDesk;
   const yaw = isFacingSouth ? 0 : Math.PI;
+  const chair: PlacedObject<"ergo-chair"> = {
+    model: "ergo-chair",
+    x,
+    y: 0,
+    z: seatZ + dir * seating.chairBehindSeat,
+    sx: chairScale,
+    sy: (chairScale * (CHAIR.cushionTop + seating.seatLift)) / CHAIR.cushionTop,
+    sz: chairScale,
+    rotY: yaw,
+  };
   return {
     desk: {
       model: "desk",
       x,
       y: 0,
       z: deskZ,
-      sx: (isMain ? Math.min(width - 1.4, 4.3) : Math.min(width - 1.3, 2.75)) / 3.8,
+      sx: seating.fit.deskScaleX,
       sy: 1,
-      sz: deskScaleZ,
+      sz: seating.fit.deskScaleZ,
       rotY: isFacingSouth ? Math.PI : 0,
     },
-    chair: {
-      model: "ergo-chair",
-      x,
-      y: 0,
-      z: seatZ + dir * CHAIR_BEHIND_SEAT,
-      sx: chairScale.width,
-      sy: chairScale.height,
-      sz: chairScale.width,
-      rotY: yaw,
-    },
+    chair,
+    rolledOutChair: { ...chair, z: chair.z + dir * CHAIR_ROLL_BACK },
     back: {
       z: centerZ + dir * (-depth / 2 + 0.08),
       width: isMain ? Math.min(width - 0.5, 5.2) + 0.16 : Math.max(1.2, width - 0.7),
       top: isMain ? 1.72 : 1.18,
     },
-    seat: { x, z: seatZ, top: CHAIR_SEAT_HEIGHT * chairScale.height, yaw, standX: x + STAND_BESIDE_SEAT },
+    seating,
+    stand: { x: x + STAND_BESIDE_SEAT, z: seatZ + dir * CHAIR_ROLL_BACK, yaw },
   };
+}
+
+function planWorkstations(layout: OfficeLayout): WorkstationPlan[] {
+  const southRooms = new Set(layout.rooms.filter(isRoomFacingSouth).map((room) => room.id));
+  return layout.zones
+    .filter((zone) => zone.kind === "main_desk" || zone.kind === "cubicle")
+    .map((zone) => planWorkstation(zone, zone.roomId !== null && southRooms.has(zone.roomId)));
+}
+
+export function buildDeskChairReach(layout: OfficeLayout): Collider[] {
+  return placeSolids(
+    planWorkstations(layout).flatMap(({ chair, rolledOutChair }) => [chair, rolledOutChair]),
+    MODEL_SOLIDS,
+  );
 }
 
 function subtractSegments(
@@ -355,10 +412,7 @@ export function buildOfficeColliders(
   layout: OfficeLayout,
   furniture: readonly PlacedFurniture[],
 ): Collider[] {
-  const southRooms = new Set(layout.rooms.filter(isRoomFacingSouth).map((room) => room.id));
-  const workstations = layout.zones
-    .filter((zone) => zone.kind === "main_desk" || zone.kind === "cubicle")
-    .map((zone) => planWorkstation(zone, zone.roomId !== null && southRooms.has(zone.roomId)));
+  const workstations = planWorkstations(layout);
   return [
     ...buildRoomWalls(layout),
     ...buildHallwayWalls(layout),
@@ -372,7 +426,7 @@ export function buildOfficeColliders(
       ),
     ),
     ...placeSolids([
-      ...workstations.flatMap(({ desk, chair }) => [desk, chair]),
+      ...workstations.map(({ desk }) => desk),
       ...planJanitorRoom(layout),
       planVakhterBooth(layout),
       ...furniture.map(furnitureObject),

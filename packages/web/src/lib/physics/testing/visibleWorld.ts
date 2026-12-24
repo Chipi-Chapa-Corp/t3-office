@@ -2,8 +2,10 @@ import * as THREE from "three";
 import {
   BODY_SLAB,
   WORLD_SCALE,
+  MODEL_SOLIDS,
   buildOfficeColliders,
   getOfficeExteriorBounds,
+  placeSolids,
   type Collider,
   type OfficeLayout,
   type PlacedFurniture,
@@ -55,6 +57,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
     root,
     colliders: [
       ...buildOfficeColliders(layout, furniture),
+      ...placeSolids(office.agentRigs.map((rig) => office.getRigChair(rig)), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
       ...boundary.colliders,

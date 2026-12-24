@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import type { SeatPlan } from "@t3-office/protocol";
+import type { SeatHop } from "./seatHop.ts";
 import {
   CAB,
   type KerbSpot,
@@ -87,8 +87,7 @@ export interface DepartingAgent extends Passenger {
   waypointIdx: number;
   exitedRoom: boolean;
   delay: number;
-  readonly desk: SeatPlan;
-  seatedShare: number;
+  hop: SeatHop | null;
   readonly speed: number;
   stuckTime: number;
   readonly bypassSide: 1 | -1;

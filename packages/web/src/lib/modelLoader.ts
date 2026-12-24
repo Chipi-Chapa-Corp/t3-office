@@ -114,6 +114,13 @@ const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
   "RightElbowPivot",
   "LeftHandAttach",
   "RightHandAttach",
+  "LeftHandPivot",
+  "RightHandPivot",
+  "LeftIndexPivot",
+  "RightIndexPivot",
+  "LeftFingersPivot",
+  "RightFingersPivot",
+  "SeatPivot",
   "EmblemPivot",
   "Wheel_FL",
   "Wheel_FR",
@@ -391,6 +398,7 @@ export interface PrototypePart {
   readonly mat: THREE.Material | THREE.Material[];
   readonly localMatrix: THREE.Matrix4;
   readonly materialNameLower: string;
+  readonly pivotName: string;
 }
 
 const loader = new GLTFLoader();
@@ -509,6 +517,7 @@ function configurePrototype(key: ModelKey, root: THREE.Group): THREE.Group {
           mat: obj.material,
           localMatrix: obj.matrixWorld.clone(),
           materialNameLower: matName,
+          pivotName: obj.parent!.name,
         });
       }
     }
