@@ -40,7 +40,7 @@ describe("a bicycle shared by the whole office", () => {
     bob.socket.send({ type: "take_thing", id: "bicycle:entrance-2", x: bob.x + 900, y: bob.y, isUsed: true });
     expect((await bob.socket.waitFor("things_went_home")).ids).toEqual(["bicycle:entrance-2"]);
 
-    ann.socket.send({ type: "hit_by_car" });
+    ann.socket.send({ type: "hit_by_car", fallsForward: false });
     const frame = { area: "hall", isEast: false, isSouth: false };
     ann.socket.send({ type: "put_thing", id: BICYCLE, frame, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null });
     const dropped = await bob.socket.waitFor("thing_updated", ({ thing }) => thing.place.type === "left");

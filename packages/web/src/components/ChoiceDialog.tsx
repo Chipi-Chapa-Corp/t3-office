@@ -6,11 +6,12 @@ import { useBackdropDismiss } from "../lib/useBackdropDismiss.ts";
 interface ChoiceDialogProps {
   readonly title: string;
   readonly icon: ReactNode;
+  readonly className?: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }
 
-export function ChoiceDialog({ title, icon, onClose, children }: ChoiceDialogProps) {
+export function ChoiceDialog({ title, icon, className = "", onClose, children }: ChoiceDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const backdropDismiss = useBackdropDismiss(onClose);
   useLayoutEffect(() => {
@@ -22,7 +23,7 @@ export function ChoiceDialog({ title, icon, onClose, children }: ChoiceDialogPro
   return (
     <dialog
       ref={ref}
-      className="choice-dialog"
+      className={`choice-dialog ${className}`}
       aria-label={title}
       onCancel={onClose}
       onKeyDown={(event) => event.stopPropagation()}

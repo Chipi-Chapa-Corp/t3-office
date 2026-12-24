@@ -7,7 +7,6 @@ import { shapesFromTriangles } from "./deriveSolids.ts";
 import { listModelFiles, stubBrowser, visibleTriangles } from "./testing/realModels.ts";
 
 const NEVER_PLACED_ON_THE_FLOOR: ReadonlySet<ModelKey> = new Set([
-  "player",
   "agent-claude",
   "agent-codex",
   "agent-gemini",

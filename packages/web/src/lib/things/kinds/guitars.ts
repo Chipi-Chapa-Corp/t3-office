@@ -3,7 +3,8 @@ import { carriedGuitar, playedGuitar } from "../../guitar/grip.ts";
 import { GUITAR_MODELS, type GuitarModel, lengthOf } from "../../guitar/models.ts";
 import { phraseOf, rehearse } from "../../guitar/phrasebook.ts";
 import { BAR, CHORD_NAMES } from "../../guitar/tunes.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { boxCorners } from "../spots.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const STILL = new THREE.Matrix4();
 const keys = Object.fromEntries(CHORD_NAMES.map((_, chord) => [`Digit${chord + 1}`, chord]));
@@ -11,16 +12,28 @@ const keys = Object.fromEntries(CHORD_NAMES.map((_, chord) => [`Digit${chord + 1
 function specFor(kind: string, model: GuitarModel): ThingSpec {
   const { name, voice, depth, paints } = model;
   const [tail, top] = lengthOf(model);
+  const aside = Math.max(...model.outline.map((spot) => Math.abs(spot[1])));
+  const bodyTop = Math.max(...model.outline.map(([along]) => along));
   const laid = { roll: 0, lift: depth, motion: AT_REST };
   return {
     name,
     model: kind,
     isSolid: false,
+    afloat: CALM,
     pieces: () => [{ asset: kind, matrix: STILL }],
     paints,
     halfLength: (top - tail) / 2,
-    rests: { put: laid, dropped: laid },
+    rests: { put: laid, fallen: [laid] },
     hung: { roll: Math.PI / 2, lift: -tail, motion: AT_REST },
+    body: {
+      type: "rigid",
+      centre: [(tail + top) / 2, -depth / 2, 0],
+      size: [top - tail, depth, aside * 2],
+      corners: [...boxCorners([(tail + bodyTop) / 2, -depth / 2, 0], [bodyTop - tail, depth, aside * 1.6]), [top, 0, 0]],
+      bounce: 0.2,
+      friction: 0.6,
+      sparks: false,
+    },
     carry: { type: "held", ...carriedGuitar(model) },
     use: {
       type: "play",

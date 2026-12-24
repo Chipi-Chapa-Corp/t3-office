@@ -46,7 +46,7 @@ export function carriedGuitar(model: GuitarModel): Hold {
 export function playedGuitar(model: GuitarModel): (chord: number, beat: number) => Hold {
   const { tuning } = VOICES[model.voice];
   const pose: Pose = { at: [-0.05, 0.98, BELLY + model.depth], turn: turnTo([Math.cos(NECK_UP), Math.sin(NECK_UP), -0.06], [0, 0.16, 1]) };
-  const view: Pose = { at: [-0.08, -0.33, 0.4], turn: turnTo([1, 0.14, 0], [0, 0.72, 0.7]) };
+  const view: Pose = { at: [-0.06, -0.3, 0.56], turn: turnTo([1, 0.16, -0.12], [0, 0.9, -0.44]) };
   const frets = tuning.chords.map((_, chord) => fretAt(model, fretOf(model, chord)));
   return (chord, beat) => ({
     ...pose,

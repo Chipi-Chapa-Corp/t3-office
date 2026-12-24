@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createGait, findGaitBody, turnToward } from "../gait3d.ts";
-import { cloneModel, loadModel, type ModelKey } from "../modelLoader.ts";
+import { encodeLook, lookOfIdentity } from "@t3-office/protocol";
+import { type GaitBody, createGait, findGaitBody, turnToward } from "../gait3d.ts";
+import { cloneModel, loadModel } from "../modelLoader.ts";
+import { createWalker } from "../people/testing/walker.ts";
+import { JANITOR_LOOK } from "../people/uniforms.ts";
 import { createFootProbe } from "./testing/footContact.ts";
 import { stubBrowser } from "./testing/realModels.ts";
 
@@ -12,22 +15,35 @@ const SETTLED_SECONDS = 0.2;
 
 interface Walker {
   readonly name: string;
-  readonly model: ModelKey;
-  readonly scale: number;
   readonly speed: number;
+  enter(): { readonly root: THREE.Object3D; readonly body: GaitBody };
 }
 
-const PERSON = { model: "player", scale: 1.12 } as const;
-const FEET = ["LeftAnklePivot", "RightAnklePivot"];
+const AGENTS = ["agent-claude", "agent-codex", "agent-gemini", "agent-generic"] as const;
+
+function agent(model: (typeof AGENTS)[number], scale: number): Walker["enter"] {
+  return () => {
+    const root = new THREE.Group();
+    const mesh = cloneModel(model)!;
+    mesh.scale.setScalar(scale);
+    root.add(mesh);
+    return { root, body: findGaitBody(root)! };
+  };
+}
+
+function person(height: "petite" | "average" | "towering", shoes: "sneakers" | "boots" | "loafers"): Walker["enter"] {
+  return () => createWalker(encodeLook({ ...lookOfIdentity("walker"), height, shoes }));
+}
 
 const WALKERS: readonly Walker[] = [
-  { name: "player", ...PERSON, speed: 13.6 },
-  { name: "player with a drink", ...PERSON, speed: 15.6 },
-  { name: "janitor", ...PERSON, speed: 5.92 },
-  { name: "leaving agent", model: "agent-claude", scale: 1.12, speed: 3.6 },
-  { name: "leaving subagent", model: "agent-codex", scale: 0.96, speed: 4.1 },
-  { name: "arriving agent", model: "agent-gemini", scale: 1.12, speed: 5.8 },
-  { name: "arriving subagent", model: "agent-generic", scale: 0.96, speed: 6.76 },
+  { name: "player", enter: person("average", "sneakers"), speed: 13.6 },
+  { name: "petite player", enter: person("petite", "loafers"), speed: 13.6 },
+  { name: "towering player with a drink", enter: person("towering", "boots"), speed: 15.6 },
+  { name: "janitor", enter: () => createWalker(JANITOR_LOOK), speed: 5.92 },
+  { name: "leaving agent", enter: agent("agent-claude", 1.12), speed: 3.6 },
+  { name: "leaving subagent", enter: agent("agent-codex", 0.96), speed: 4.1 },
+  { name: "arriving agent", enter: agent("agent-gemini", 1.12), speed: 5.8 },
+  { name: "arriving subagent", enter: agent("agent-generic", 0.96), speed: 6.76 },
 ];
 
 type Follow = (target: THREE.Vector3, shown: THREE.Vector3, timeSec: number, dt: number) => void;
@@ -60,7 +76,7 @@ const COURSE: ReadonlyArray<readonly [untilSec: number, dirX: number, dirZ: numb
 
 beforeAll(async () => {
   stubBrowser();
-  await Promise.all([...new Set(WALKERS.map(({ model }) => model))].map((model) => loadModel(model)));
+  await Promise.all(AGENTS.map((model) => loadModel(model)));
 });
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -70,14 +86,10 @@ describe("a foot on the ground stays where it stands", () => {
   const cases = WALKERS.flatMap((walker) =>
     [20, 30, 60, 144].flatMap((fps) => Object.keys(FOLLOW).map((follow) => ({ ...walker, fps, follow }))),
   );
-  it.each(cases)("$name, $follow, $fps fps", ({ model, scale, speed, fps, follow }) => {
-    const root = new THREE.Group();
-    const mesh = cloneModel(model)!;
-    mesh.scale.setScalar(scale);
-    root.add(mesh);
-    const body = findGaitBody(root)!;
+  it.each(cases)("$name, $follow, $fps fps", ({ enter, speed, fps, follow }) => {
+    const { root, body } = enter();
     const gait = createGait(body);
-    const probe = createFootProbe(root, FEET);
+    const probe = createFootProbe(root, body.legs.map(({ ankle }) => ankle));
     const velocity = new THREE.Vector3();
     const target = new THREE.Vector3();
     const dt = 1 / fps;
@@ -111,25 +123,15 @@ describe("a foot on the ground stays where it stands", () => {
 });
 
 describe("legs move like legs", () => {
-  const joints = (["Left", "Right"] as const).map((side) => ["Leg", "Knee", "Ankle"].map((part) => `${side}${part}Pivot`));
-
-  it.each(WALKERS)("$name", ({ model, scale, speed }) => {
-    const root = new THREE.Group();
-    const mesh = cloneModel(model)!;
-    mesh.scale.setScalar(scale);
-    root.add(mesh);
-    const body = findGaitBody(root)!;
+  it.each(WALKERS)("$name", ({ enter, speed }) => {
+    const { root, body } = enter();
     root.updateMatrixWorld(true);
-    const legs = joints.map((names) => {
-      const [hip, knee, ankle] = names.map((name) => root.getObjectByName(name)!) as [
-        THREE.Object3D,
-        THREE.Object3D,
-        THREE.Object3D,
-      ];
+    const legs = body.legs.map(({ hip, knee, ankle }) => {
       const spot = (joint: THREE.Object3D) => joint.getWorldPosition(new THREE.Vector3());
       const measure = () => ({ thigh: spot(hip).distanceTo(spot(knee)), shin: spot(knee).distanceTo(spot(ankle)) });
       return { hip, knee, ankle, measure, rest: measure(), hipRest: hip.position.clone(), last: new THREE.Vector3() };
     });
+    const scale = body.bodyPivot.getWorldScale(new THREE.Vector3()).y;
     const legLength = legs[0]!.hipRest.y * scale;
     const gait = createGait(body);
     const dt = 1 / 60;
@@ -172,19 +174,15 @@ describe("the body carries a run through sharp turns", () => {
   const TURNS = [0, Math.PI / 2, Math.PI / 4, (-3 * Math.PI) / 4, 0];
   const LEG_SECONDS = 0.8;
 
-  it.each(WALKERS)("$name", ({ model, scale, speed }) => {
-    const root = new THREE.Group();
-    const mesh = cloneModel(model)!;
-    mesh.scale.setScalar(scale);
-    root.add(mesh);
-    const body = findGaitBody(root)!;
+  it.each(WALKERS)("$name", ({ enter, speed }) => {
+    const { root, body } = enter();
     const gait = createGait(body);
-    const spot = (name: string) => root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
-    const facingOf = (name: string) => {
-      const facing = new THREE.Vector3(0, 0, 1).transformDirection(root.getObjectByName(name)!.matrixWorld);
+    const spot = (joint: THREE.Object3D) => joint.getWorldPosition(new THREE.Vector3());
+    const facingOf = (joint: THREE.Object3D) => {
+      const facing = new THREE.Vector3(0, 0, 1).transformDirection(joint.matrixWorld);
       return Math.atan2(facing.x, facing.z);
     };
-    const legLength = spot("LeftLegPivot").y;
+    const legLength = spot(body.legs[0].hip).y;
     const turnFrom = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
     const dt = 1 / 60;
     const velocity = new THREE.Vector3();
@@ -202,15 +200,15 @@ describe("the body carries a run through sharp turns", () => {
       body.bodyPivot.rotation.y = yaw;
       gait.step(dt, true);
       root.updateMatrixWorld(true);
-      for (const side of ["Left", "Right"]) {
-        const leg = spot(`${side}AnklePivot`).sub(spot(`${side}LegPivot`));
+      for (const { hip, knee, ankle } of body.legs) {
+        const leg = spot(ankle).sub(spot(hip));
         const aside = leg.x * Math.cos(yaw) - leg.z * Math.sin(yaw);
         asides.push(Math.abs(aside) / legLength);
-        const kneeFacing = new THREE.Vector3(1, 0, 0).transformDirection(root.getObjectByName(`${side}KneePivot`)!.matrixWorld);
-        const footFacing = new THREE.Vector3(1, 0, 0).transformDirection(root.getObjectByName(`${side}AnklePivot`)!.matrixWorld);
+        const kneeFacing = new THREE.Vector3(1, 0, 0).transformDirection(knee.matrixWorld);
+        const footFacing = new THREE.Vector3(1, 0, 0).transformDirection(ankle.matrixWorld);
         twists.push(kneeFacing.angleTo(footFacing));
       }
-      const twist = turnFrom(yaw, facingOf("SpinePivot"));
+      const twist = turnFrom(yaw, facingOf(body.spine));
       shoulders = { least: Math.min(shoulders.least, twist), most: Math.max(shoulders.most, twist) };
       const up = new THREE.Vector3(0, 1, 0).transformDirection(body.spine.matrixWorld);
       deepestBank = Math.max(deepestBank, up.angleTo(new THREE.Vector3(0, 1, 0)));
@@ -227,9 +225,8 @@ describe("the body carries a run through sharp turns", () => {
 });
 
 it("walks without recomputing the matrices of parts the legs do not carry", () => {
-  const root = new THREE.Group();
-  root.add(cloneModel("player")!);
-  const gait = createGait(findGaitBody(root)!);
+  const { root, body } = agent("agent-claude", 1)();
+  const gait = createGait(body);
   const meshes: THREE.Object3D[] = [];
   root.traverse((object) => {
     if (object instanceof THREE.Mesh) meshes.push(object);

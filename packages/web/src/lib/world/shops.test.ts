@@ -117,7 +117,7 @@ describe("a shop", () => {
       }
       return { shop, id: home.id, box: box.expandByScalar(-0.01) };
     });
-    expect(boxes.length).toBeGreaterThan(15);
+    expect(new Set(boxes.map(({ id }) => id.split(":")[0]))).toEqual(new Set(Object.keys(GUITAR_MODELS)));
     for (const [i, { shop, id, box }] of boxes.entries()) {
       const room = new THREE.Box3(new THREE.Vector3(-shop.halfWidth, 0, shop.back), new THREE.Vector3(shop.halfWidth, SHOP.height - SHOP.floor, SHOP.front));
       expect(room.containsBox(box), id).toBe(true);

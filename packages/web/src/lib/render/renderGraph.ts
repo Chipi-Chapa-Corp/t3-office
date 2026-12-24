@@ -246,12 +246,18 @@ class Surface {
 
 const instanceMatrix = new THREE.Matrix4();
 
-function compiledForm(drawable: THREE.Object3D): THREE.Object3D {
-  return drawable instanceof DrawBatch ? drawable.compiledAs : drawable;
+const ownShadows = new WeakMap<THREE.Object3D, THREE.Object3D>();
+
+function compiledForms(drawable: THREE.Object3D): readonly THREE.Object3D[] {
+  if (drawable instanceof DrawBatch) return [drawable.compiledAs];
+  if (!(drawable instanceof THREE.Mesh) || !drawable.customDepthMaterial) return [drawable];
+  const shadow = ownShadows.get(drawable) ?? Object.create(drawable, { material: { value: drawable.customDepthMaterial } });
+  ownShadows.set(drawable, shadow);
+  return [drawable, shadow];
 }
 
 function toCompile(drawables: readonly THREE.Object3D[]): readonly THREE.Object3D[] {
-  return drawables.filter((drawable) => !(drawable instanceof THREE.Light)).map(compiledForm);
+  return drawables.filter((drawable) => !(drawable instanceof THREE.Light)).flatMap(compiledForms);
 }
 
 export class RenderGraph {
@@ -303,7 +309,7 @@ export class RenderGraph {
     const visible = this.scene.children;
     let kept = 0;
     for (const drawable of visible) {
-      if (drawable instanceof THREE.Light || isCompiled(compiledForm(drawable))) visible[kept++] = drawable;
+      if (drawable instanceof THREE.Light || compiledForms(drawable).every(isCompiled)) visible[kept++] = drawable;
     }
     visible.length = kept;
   }

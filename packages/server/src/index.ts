@@ -73,6 +73,7 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { LaunchLog } from "./launchLog.ts";
+import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
@@ -323,11 +324,12 @@ export async function startOfficeServer(
     options.stateFile ? new HostStore(options.stateFile) : null,
     { pinAllByDefault: options.pinAllByDefault ?? Boolean(options.demoMode) },
   );
+  const lookBook = new LookBook(options.stateFile ? path.join(path.dirname(options.stateFile), "looks.json") : null);
   const office = new OfficeState(hosts, (carrier, zoneId) => {
     if (zoneId === JANITOR_ID) {
       janitor.putDown(carrier, FACING_ANGLE[carrier.facing], JANITOR_DROP_MS);
     }
-  });
+  }, lookBook);
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
@@ -2644,7 +2646,7 @@ export async function startOfficeServer(
         const isImmutableAsset =
           (relPath.startsWith("assets/") &&
             (ext === ".js" || ext === ".css" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
-          ((relPath.startsWith("models/") || relPath.startsWith("textures/")) && url.searchParams.has("v"));
+          (/^(models|textures|sounds)\//.test(relPath) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
           : ext === ".html" || relPath === "build-manifest.json"
@@ -3138,6 +3140,7 @@ export async function startOfficeServer(
         graffiti: graffitiStrokes,
         leaderboard: getLeaderboardSnapshot(),
         frontendBuild: currentFrontendBuild,
+        isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
@@ -3172,6 +3175,17 @@ export async function startOfficeServer(
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
+      return;
+    }
+
+    if (msg.type === "change_look") {
+      const avatar = office.changeLook(avatarId, msg.look);
+      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "wardrobe_noticed") {
+      office.noticeWardrobe(avatarId);
       return;
     }
 
@@ -3504,11 +3518,13 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "vehicle_crash") {
-      const actor = office.getAvatar(avatarId);
-      if (!actor || !(actor.vehicle || thingDesk.things.heldBy(avatarId))) return;
-      const updated = office.crashVehicle(avatarId, 2200);
+      const isCyclist = thingDesk.things.heldBy(avatarId) !== null;
+      if (!isCyclist && !office.getAvatar(avatarId)?.vehicle) return;
+      const stun = isCyclist ? office.flingAvatar(avatarId, true) : null;
+      const updated = isCyclist ? stun?.avatar : office.crashVehicle(avatarId, 2200);
       if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
+        if (stun) showStun(stun);
+        else broadcast({ type: "avatar_updated", avatar: updated });
         activityTracker.recordActivity({
           kind: "vehicle_crash",
           actorName: updated.name,
@@ -3519,7 +3535,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "hit_by_car") {
-      const flung = office.flingAvatar(avatarId);
+      const flung = office.flingAvatar(avatarId, msg.fallsForward);
       if (!flung) return;
       showStun(flung);
       activityTracker.recordActivity({
@@ -4603,6 +4619,7 @@ export async function startOfficeServer(
             })),
           });
         }
+        lookBook.flush();
         janitor.stop();
         thingDesk.stop();
         clearInterval(standProbeTimer);
