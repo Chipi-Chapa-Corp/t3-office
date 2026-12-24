@@ -119,7 +119,7 @@ const sodaFridge = (): Carver => {
   return a;
 };
 
-const DISHES = ["MARGHERITA", "SALAME", "FUNGHI", "OLIVE", "QUATTRO"] as const;
+const DISHES = ["MARGHERITA", "SALAME", "FUNGHI", "OLIVE", "VERDURE"] as const;
 const menuBoard = (): Carver => {
   const a = new Carver(1680, 0);
   a.box([1.3, 0.04, 0.92], [0, 0, 0], WALNUT, 0.01, GLOSSY);
