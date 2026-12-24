@@ -1668,6 +1668,7 @@ export async function startOfficeServer(
     avatars: () => office.getAvatars(),
     ownerOf: (hostId) => office.getAvatars().find(({ id, name }) => hosts.isHostOwner(hostId, id, name)) ?? null,
     angleOf: ({ facing, seatRotation }) => seatRotation ?? FACING_ANGLE[facing],
+    isRiding: ({ id }) => thingDesk.isRiding(id),
     listAsks: (hostId, threadId) => getHost(hostId).listAsks(threadId),
     answerAsk: (hostId, threadId, askId, answers) => getHost(hostId).answerAsk(threadId, askId, answers),
     tell: (hostId, threadId, text) => getHost(hostId).sendMessage(threadId, text, "auto"),
@@ -3214,14 +3215,13 @@ export async function startOfficeServer(
           return discordUid ? vakhterBot.isUserInVoiceChannel(discordUid) : false;
         })();
       if (canRestorePresence) {
-        let restoredAny = false;
-        for (const hostId of hosts.getOwnedHostIds(targetAvatarId, avatar.name)) {
-          if (absentHostIds.delete(hostId)) {
-            restoredAny = true;
-          }
+        const ownedHostIds = hosts.getOwnedHostIds(targetAvatarId, avatar.name);
+        for (const hostId of ownedHostIds) {
+          absentHostIds.delete(hostId);
         }
-        if (restoredAny) {
+        if (ownedHostIds.length > 0 && !isReturning) {
           hosts.notifyPresenceChanged();
+          syncAll();
         }
       }
       sendTo(ws, {
