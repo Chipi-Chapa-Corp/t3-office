@@ -2,7 +2,7 @@ import type { PackedGeometry } from "./kitFormat.ts";
 import { seeded } from "./random.ts";
 import { along, blend, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
 import { SHRUB_RECIPES } from "./shrubs.ts";
-import { growTree, streetTree, TREE_FORMS } from "./trees.ts";
+import { growTree, streetTree, TREE_FORMS, treePit } from "./trees.ts";
 
 const GOLDEN = 2.39996;
 
@@ -161,9 +161,24 @@ function logSeat(): Sculptor {
   return m;
 }
 
+function petalDrift(): Sculptor {
+  const m = new Sculptor();
+  const rnd = seeded(61);
+  for (let i = 0; i < 90; i += 1) {
+    const along = (rnd() + rnd() - 1) * 1.5;
+    const across = 0.34 * rnd() * rnd() * (1 - Math.abs(along) / 1.6) - 0.12;
+    const [angle, size, y] = [rnd() * 6.283, mix(0.026, 0.05, rnd()), 0.012 + rnd() * 0.012];
+    const corner = (turn: number, reach: number): Vec => [along + Math.cos(angle + turn) * size * reach, y, across + Math.sin(angle + turn) * size * reach];
+    m.face([corner(0, 1), corner(-1.57, 0.6), corner(3.14, 1), corner(1.57, 0.6)], blend(0xe3a5b4, 0xfde9e6, rnd()));
+  }
+  return m;
+}
+
 const PLANTS: Readonly<Record<string, () => { build(): PackedGeometry }>> = {
   ...Object.fromEntries(Object.entries(TREE_FORMS).map(([name, form]) => [name, () => growTree(form)])),
   street_tree: streetTree,
+  tree_pit: treePit,
+  petal_drift: petalDrift,
   ...SHRUB_RECIPES,
   tulips_a: () => tulips([0xb9503f, 0xd98a4a, 0xe9c46a], 3),
   tulips_b: () => tulips([0xe9d9dc, 0xc78fa0, 0xa796cf], 5),

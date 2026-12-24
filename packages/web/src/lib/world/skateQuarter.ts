@@ -26,7 +26,7 @@ export function laySkateQuarter(town: TownPlan, park: Quad): void {
   const middle = (westStreetEast + westStreetWest) / 2;
   town.lane([[middle, ni + WALK_WIDTH], [middle, si - WALK_WIDTH]], 3.6);
   town.furnish(east, 0.8, ["lamp", "planter", "lamp", "bench"]);
-  town.furnish(west, 1.1, ["cherry", "bench", "birch", "planter"]);
+  town.furnish(west, 1.1, ["street_tree", "bench", "street_tree", "planter"]);
   for (let i = 0, z = north + 9; z < south - 6; i += 1, z += 7.3) town.overhead(i % 3 === 1 ? "laundry" : "string_lights", [westStreetWest, z], [westStreetEast, z]);
 
   const grove: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: ni + WALK_WIDTH, z1: park.z0 - 1.2 };
