@@ -20,10 +20,12 @@ import type { Switchboard } from "./switchboard.ts";
 const TAKES_MS: Readonly<Record<Lever, number>> = { light: 900, music: 300, ball: 1700, fog: 5000, laundry: 600 };
 const SWING_MS = 260;
 const HAND_MS = 620;
-const DARK = 0.14;
+const SETTLES_MS = 5200;
+const DARK = 0.12;
+const TONE = { working: 0.45, party: 0.16 } as const;
 const TUBES_WAKE = { after: 0.3, apart: 0.13, flicker: 0.16 } as const;
 const IDLE_BEATS_PER_SECOND = 1.4;
-const POOL_LAMP = { height: 1.5, reach: 5.5, strength: 4.6 } as const;
+const POOL_LAMP = { height: 1.5, reach: 5.5, strength: 10 } as const;
 const HEARD = { within: 15, outside: 0.6, below: 0.95 } as const;
 const WALL = { street: 130, door: 340, ajar: 2600 } as const;
 const BREATH_EVERY_MS = 1500;
@@ -34,6 +36,7 @@ export interface PartyFrame {
   readonly board: Switchboard;
   readonly now: number;
   readonly listener: THREE.Vector3;
+  readonly eye: THREE.Vector3;
   readonly doorOpenness: number;
   readonly sounds: OfficeSoundEngine;
 }
@@ -55,6 +58,8 @@ export class CellarParty implements Concert {
   #now = 0;
   #goods: KitBatch | null = null;
   #placements: readonly Placement[] = [];
+  readonly #indices = new Map<string, number[]>();
+  #posed: CellarState | null = null;
   #toldAt = 0;
   #breaths = 0;
   #lamps: readonly RoomLamp[];
@@ -105,15 +110,16 @@ export class CellarParty implements Concert {
 
   furnish(goods: KitBatch, placements: readonly Placement[]): void {
     [this.#goods, this.#placements] = [goods, placements];
+    placements.forEach(({ asset }, i) => this.#indices.set(asset, [...(this.#indices.get(asset) ?? []), i]));
   }
 
-  live({ board, now, listener, doorOpenness, sounds }: PartyFrame): void {
+  live({ board, now, listener, eye, doorOpenness, sounds }: PartyFrame): void {
     [this.#state, this.#now] = [board.state, now];
     const { light, ball, fog, music } = this.#state;
     const dark = smooth(shareOf("light", light, now));
     const lowered = smooth(shareOf("ball", ball, now));
     const level = cellarLevelAt(this.#cellar, listener.x, listener.z);
-    if (level !== null) dimHall(this.#hall, THREE.MathUtils.lerp(1, DARK, dark));
+    if (level !== null) dimHall(this.#hall, THREE.MathUtils.lerp(1, DARK, dark), THREE.MathUtils.lerp(TONE.working, TONE.party, dark));
     const beat = this.#beat;
     this.#lamps = this.#lampsDuring(dark, beat);
     this.#clunk(level !== null, listener, sounds);
@@ -123,12 +129,18 @@ export class CellarParty implements Concert {
       this.#toldAt = now;
       board.stay();
     }
-    if (!this.#goods) return;
+    if (!this.#goods || !this.root.parent!.visible) return;
+    const isSettled = LEVERS.every((lever) => now - this.#state[lever].at > SETTLES_MS);
+    const isPosed = isSettled && this.#posed === this.#state;
+    if (isPosed && isPlain(this.#state)) return;
+    if (!isPosed) {
+      this.#moveLevers(this.#goods);
+      this.#moveTubes(this.#goods);
+      this.#posed = isSettled ? this.#state : null;
+    }
     const ballAt = THREE.MathUtils.lerp(BALL.hidden, BALL.low, lowered);
-    this.#lights.shine({ dark, ball: Math.max(0, lowered * 2 - 1), ballAt, fog: smooth(shareOf("fog", fog, now)), beat, clock: now / 1000 });
-    this.#moveLevers(this.#goods);
-    this.#moveTubes(this.#goods);
-    this.#moveParty(this.#goods, ballAt, beat);
+    this.#lights.shine({ dark, ball: Math.max(0, lowered * 2 - 1), ballAt, fog: smooth(shareOf("fog", fog, now)), beat, clock: now / 1000, eye });
+    this.#moveParty(this.#goods, ballAt, lowered > 0, beat);
     this.#washClothes(this.#goods);
   }
 
@@ -147,8 +159,8 @@ export class CellarParty implements Concert {
     this.#lights.dispose();
   }
 
-  #indicesOf(asset: string): number[] {
-    return this.#placements.flatMap((placement, i) => (placement.asset === asset ? [i] : []));
+  #indicesOf(asset: string): readonly number[] {
+    return this.#indices.get(asset)!;
   }
 
   #place(across: number, up: number, out: number): THREE.Matrix4 {
@@ -181,8 +193,9 @@ export class CellarParty implements Concert {
     });
   }
 
-  #moveParty(goods: KitBatch, ballAt: number, beat: number): void {
+  #moveParty(goods: KitBatch, ballAt: number, isBallOut: boolean, beat: number): void {
     const clock = this.#now / 1000;
+    goods.setVisible(this.#indicesOf("mirror_ball")[0]!, isBallOut);
     goods.pose(this.#indicesOf("mirror_ball")[0]!, this.#place(0, ballAt, middleOf(this.#cellar)).multiply(turn.makeRotationY(-clock * 0.35)));
     poolsAt(this.#cellar, { beat, dark: 1 }).forEach(({ x, z }, i) => {
       const from = canSpot(this.#cellar, CANS[i]!);

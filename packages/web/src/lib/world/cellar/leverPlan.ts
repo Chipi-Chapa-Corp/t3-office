@@ -6,7 +6,7 @@ import type { Cellar } from "./cellarPlan.ts";
 export const LEVER = { pivot: 1.3, out: 0.13, length: 0.4, up: 0.35, down: 2.6, lamp: 1.86 } as const;
 export const LEVER_ACROSS: Readonly<Record<Lever, number>> = { light: -1.2, music: -0.4, ball: 0.4, fog: 1.2, laundry: 2.05 };
 export const CEILING = SHOP.height - SHOP.floor;
-export const BALL = { radius: 0.27, hidden: CEILING - 0.3, low: CEILING - 0.78 } as const;
+export const BALL = { radius: 0.27, hidden: CEILING + 0.3, low: CEILING - 0.78 } as const;
 export const CANS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
 const REACH = 0.62;
 const STANDS_OFF = 1.5;
