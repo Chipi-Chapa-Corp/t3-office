@@ -1,3 +1,4 @@
+import { GUITARS_ON } from "../guitar/rack.ts";
 import { type Perch, perchOn } from "../world/perches.ts";
 import type { Placement } from "../world/plan.ts";
 import type { ThingHome } from "./thing.ts";
@@ -38,6 +39,7 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     { kind: "book", at: [0.72, BLANKET, 0.5], rotY: 0.5 },
     { kind: "apple", at: [0.34, BLANKET, 0.62] },
   ],
+  ...GUITARS_ON,
 };
 
 export function stockOn(placements: readonly Placement[]): ThingHome[] {
