@@ -1,5 +1,5 @@
 import { BOARDS, FILM_TITLE } from "./cityPlan.ts";
-import type { Finish, Opening } from "./masonry.ts";
+import type { Finish, Masonry, Opening } from "./masonry.ts";
 import type { Building } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
@@ -17,6 +17,10 @@ const CLOTHS = [0x9c3f38, 0x2f5d50, 0x2f4468, 0xb27a35, 0x7a4a5e, 0x4f6b3c] as c
 
 export function signBand({ stone }: Site, sign: number, x: number, y: number, w: number, h: number, z: number, color: number): void {
   stone.relief(x, y, w, h, 0.14, color, z - 0.14);
+  signPaint(stone, sign, x, y, w, h, z, color);
+}
+
+export function signPaint(stone: Masonry, sign: number, x: number, y: number, w: number, h: number, z: number, color: number): void {
   stone.upright(x - w / 2, x + w / 2, y, y + h, z + 0.012, { kind: "sign", color, plan: [1 - (sign + 1) * SIGN_ROW, SIGN_ROW, 0, 0] });
 }
 

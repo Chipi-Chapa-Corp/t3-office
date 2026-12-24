@@ -112,7 +112,7 @@ const around = (asset: string, [x, z]: Put["at"], level: Level, up: number, coun
 
 const troughPlants = (level: Level): Put[] =>
   troughsAt(level).flatMap(({ x, z, isAlongX }, k) =>
-    [-0.72, 0, 0.72].map((shift, i) => plant((i + k) % 4 === 1 ? "lavender" : "fern", isAlongX ? [x + shift, z] : [x, z + shift], level, 0.25, (i + k) % 4 === 1 ? 0.8 : 0.72, k + i * 2)),
+    [-0.72, 0, 0.72].map((shift, i) => plant((i + k) % 4 === 1 ? "salvia" : "fern", isAlongX ? [x + shift, z] : [x, z + shift], level, 0.25, (i + k) % 4 === 1 ? 0.8 : 0.72, k + i * 2)),
   );
 
 export const FURNISHED: readonly Put[] = [

@@ -46,8 +46,11 @@ export interface Collider {
   readonly sin: number;
   readonly reachX: number;
   readonly reachY: number;
+  readonly bottom: number;
   readonly top: number;
 }
+
+export const UNDER_THE_STREET = -0.5;
 
 export const BODY_SLAB = { from: 0.14, to: 1.9 } as const;
 
@@ -76,8 +79,13 @@ export function createCollider(
     sin,
     reachX: Math.abs(halfW * cos) + Math.abs(halfH * sin) + round,
     reachY: Math.abs(halfW * sin) + Math.abs(halfH * cos) + round,
+    bottom: UNDER_THE_STREET,
     top,
   };
+}
+
+export function raiseCollider(collider: Collider, by: number): Collider {
+  return { ...collider, bottom: collider.bottom + by, top: collider.top + by };
 }
 
 export function placeSolids<Model extends string>(
