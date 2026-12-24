@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { decodeLook } from "@t3-office/protocol";
-import { onReplaced } from "../versionLife.ts";
+import { onRelease } from "../releases.ts";
 import type { PackedFigure } from "./form.ts";
 
 const REMEMBERED = 48;
@@ -18,7 +18,7 @@ const orders = new Map<string, Promise<THREE.BufferGeometry>>();
 const waiting = new Map<string, (figure: PackedFigure) => void>();
 let worker: Worker | null = null;
 
-onReplaced(() => {
+onRelease(() => {
   worker?.terminate();
   worker = null;
   orders.clear();

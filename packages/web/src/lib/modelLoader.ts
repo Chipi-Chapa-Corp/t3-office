@@ -4,7 +4,7 @@ import { publicAssetUrl } from "./appUrl.ts";
 import { loadFlapFont } from "./flapBoards3d.ts";
 import { type ModelKey, type PackName, packHolding } from "./models/modelKeys.ts";
 import { unpackModels } from "./models/modelPack.ts";
-import { onReplaced } from "./versionLife.ts";
+import { onRelease } from "./releases.ts";
 
 export type { ModelKey } from "./models/modelKeys.ts";
 
@@ -32,7 +32,7 @@ let preloadPromise: Promise<void> | null = null;
 const NOT_STARTED: ModelLoadProgress = { loaded: 0, total: 2, done: false };
 let progressSnapshot = NOT_STARTED;
 
-onReplaced(() => {
+onRelease(() => {
   prototypeCache.clear();
   prototypePartsCache.clear();
   packLoads.clear();

@@ -5,7 +5,7 @@ import { cutawayUniforms } from "./cutaway.ts";
 import { houseLights } from "./houseLights.ts";
 import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
-import { onReplaced } from "../versionLife.ts";
+import { onRelease } from "../releases.ts";
 import { kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
 import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
@@ -61,7 +61,7 @@ vFace = normal;
 
 export const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
 const signs = { value: null as THREE.Texture | null };
-onReplaced(() => (signs.value = null));
+onRelease(() => (signs.value = null));
 facadeMaterial.customProgramCacheKey = () => "world-facade";
 facadeMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, houseLights, windUniforms, { uSigns: signs });
