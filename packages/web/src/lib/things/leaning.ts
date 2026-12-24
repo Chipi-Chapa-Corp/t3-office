@@ -11,6 +11,7 @@ const REACH = 1.5;
 const LOWEST = 0.7;
 const HIGH = 1.4;
 const OUT = 0.5;
+const DEEPEST = REACH + OUT;
 const MOST_SUPPORTS = 6;
 const TOUCHING = 0.0005;
 const ATTEMPTS = 4;
@@ -88,7 +89,7 @@ function isClear(spec: ThingSpec, spot: ThingSpot, support: Collider, { obstacle
 }
 
 function boxAround({ x, z }: Pick<Wish, "x" | "z">, ground: number): THREE.Box3 {
-  return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, ground + HIGH / 2, z), new THREE.Vector3(REACH * 3, HIGH, REACH * 3));
+  return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, ground + HIGH / 2, z), new THREE.Vector3(REACH + DEEPEST, HIGH / 2, REACH + DEEPEST).multiplyScalar(2));
 }
 
 export type Search = Generator<null, ThingSpot | null>;
@@ -106,7 +107,9 @@ export function* seekLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Sea
   const ground = world.groundAt(wish.x, wish.z);
   const supports = supportsNear(wish, world);
   if (supports.length === 0) return null;
+  yield null;
   const surface = world.surfaceIn(boxAround(wish, ground));
+  yield null;
   yield* surface.cut();
   for (const support of supports) {
     colliderAt([support], wish.x, ground, wish.z, REACH, toward);
@@ -122,13 +125,15 @@ export function* seekLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Sea
     const half = (reachAlong(support, alongX, alongZ) - support.round) * WORLD_SCALE;
     const outline = yield* world.outlineOf(spec, way);
     if (!outline) return null;
+    yield null;
     const near = distanceToCollider(support, wish.x / WORLD_SCALE, wish.z / WORLD_SCALE) * WORLD_SCALE - OUT;
-    const front = wish.x * ahead.x + wish.z * ahead.z + near - OUT;
+    const away = wish.x * ahead.x + wish.z * ahead.z + near;
     for (const slide of new Set(ALONG.map((shift) => THREE.MathUtils.clamp(hold + shift, middle - half, middle + half) - hold))) {
       const [x, z] = [wish.x + alongX * slide, wish.z + alongZ * slide];
+      const relief = yield* surface.facing({ toward: ahead, from: new THREE.Vector3(x, ground, z), front: away - OUT, furthest: away + DEEPEST });
+      yield null;
       toward.copy(ahead);
-      const relief = surface.facing({ toward, from: new THREE.Vector3(x, ground, z), front });
-      const spot = leanAt(spec, way, outline, { x: x + toward.x * near, z: z + toward.z * near, yaw }, ground, relief, world);
+      const spot = leanAt(spec, way, outline, { x: x + ahead.x * near, z: z + ahead.z * near, yaw }, ground, relief, world);
       if (spot && isClear(spec, spot, support, world)) return spot;
       yield null;
     }

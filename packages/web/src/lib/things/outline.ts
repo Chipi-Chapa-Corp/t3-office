@@ -6,7 +6,9 @@ import type { Leaning, ThingSpec } from "./thing.ts";
 
 const HALF = 120;
 const SIDE = HALF * 2;
-const AT_ONCE = 256 * 3;
+const MARKS_AT_ONCE = 8_000;
+const PER_CELL = Math.SQRT2;
+const FINE = 2 ** 17;
 
 const TILT = new THREE.Euler(0, 0, 0, "YXZ");
 const outlines = new WeakMap<Leaning, Outline>();
@@ -27,6 +29,7 @@ function* trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, m
     const cell = (Math.round(x) + HALF) * SIDE + Math.round(y);
     if (z > outermost[cell]!) outermost[cell] = z;
   };
+  let marks = 0;
   for (const { asset, matrix } of pieces(motion)) {
     if (!matrix) continue;
     const { start, count } = kit.modelOf(asset);
@@ -46,23 +49,41 @@ function* trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, m
       for (let axis = 0; axis < 3; axis += 1) points[to + axis] = m[axis]! * x + m[axis + 4]! * y + m[axis + 8]! * z + m[axis + 12]! / CELL;
       mark(points[to]!, points[to + 1]!, points[to + 2]!);
     }
+    const apart = (i: number, j: number) => Math.sqrt((points[i]! - points[j]!) ** 2 + (points[i + 1]! - points[j + 1]!) ** 2 + (points[i + 2]! - points[j + 2]!) ** 2);
     for (let at = 0; at < count; at += 3) {
-      if (at % AT_ONCE === 0) yield null;
-      const i = (corners[at]! - first) * 3;
-      const j = (corners[at + 1]! - first) * 3;
-      const k = (corners[at + 2]! - first) * 3;
+      if (marks > MARKS_AT_ONCE) {
+        marks = 0;
+        yield null;
+      }
+      let i = (corners[at]! - first) * 3;
+      let j = (corners[at + 1]! - first) * 3;
+      let k = (corners[at + 2]! - first) * 3;
+      let [ij, jk, ki] = [apart(i, j), apart(j, k), apart(k, i)];
+      if (ij < jk && ij < ki) [i, j, k, ij, jk, ki] = [k, i, j, ki, ij, jk];
+      else if (ki < jk) [i, j, k, ij, jk, ki] = [j, k, i, jk, ki, ij];
+      const long = Math.ceil(Math.max(ij, ki) * PER_CELL);
+      marks += 1;
+      if (long < 2) continue;
       const [x, y, z] = [points[i]!, points[i + 1]!, points[i + 2]!];
-      const [bx, by, bz] = [points[j]! - x, points[j + 1]! - y, points[j + 2]! - z];
-      const [cx, cy, cz] = [points[k]! - x, points[k + 1]! - y, points[k + 2]! - z];
-      const steps = Math.ceil(Math.sqrt(Math.max(bx * bx + by * by + bz * bz, cx * cx + cy * cy + cz * cz, (bx - cx) ** 2 + (by - cy) ** 2 + (bz - cz) ** 2)));
-      if (steps < 2) continue;
-      for (let v = 0; v <= steps; v += 1) for (let w = 0; w <= steps - v; w += 1) mark(x + (bx * v + cx * w) / steps, y + (by * v + cy * w) / steps, z + (bz * v + cz * w) / steps);
+      for (let v = 1; v <= long; v += 1) {
+        const wide = Math.max(1, Math.ceil((jk * PER_CELL * v) / long));
+        for (let w = 0; w <= wide; w += 1) {
+          const c = (v * w) / (long * wide);
+          const b = v / long - c;
+          const a = 1 - b - c;
+          mark(a * x + b * points[j]! + c * points[k]!, a * y + b * points[j + 1]! + c * points[k + 1]!, a * z + b * points[j + 2]! + c * points[k + 2]!);
+        }
+        marks += wide + 1;
+      }
     }
   }
-  const cells: number[] = [];
-  for (let cell = 0; cell < outermost.length; cell += 1) if (outermost[cell]! > -Infinity) cells.push(cell);
   yield null;
-  cells.sort((a, b) => outermost[b]! - outermost[a]!);
+  const outermostFirst: number[] = [];
+  for (let cell = 0; cell < outermost.length; cell += 1) {
+    if (outermost[cell]! > -Infinity) outermostFirst.push(Math.round((SIDE - outermost[cell]!) * FINE) * outermost.length + cell);
+  }
+  yield null;
+  const cells = Array.from(Float64Array.from(outermostFirst).sort(), (key) => key % outermost.length);
   yield null;
   const columns = cells.map((cell) => Math.floor(cell / SIDE) - HALF);
   return { columns, rows: cells.map((cell) => cell % SIDE), outs: cells.map((cell) => outermost[cell]! * CELL), span: [Math.min(...columns), Math.max(...columns)] };

@@ -119,6 +119,13 @@ describe("a leaning bicycle", () => {
     expect(misses[Math.floor(misses.length * 0.85)]).toBeLessThan(0.015);
   }, 60_000);
 
+  it("slides in to a wall that stands well behind the body it bumps into", () => {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(6, 3, 0.2).translate(0, 1.5, -0.9));
+    const support = createCollider(0, -0.1 / WORLD_SCALE, 3 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3);
+    const spot = findLean(bicycle, { x: 0, z: 0.6, yaw: Math.PI / 2 }, worldOf(wall, [support], () => 0))!;
+    expect(Math.abs(gapToWorld(spot, new THREE.Vector3(0, 0, -1), wall))).toBeLessThan(0.003);
+  });
+
   it.each(Object.entries(KINDS).filter(([, { use }]) => use.type === "play"))("is a rule for any thing: %s stands on its tail, touches the wall with its back and shows its face", (_kind, spec) => {
     for (const angle of [0, 0.7, 2.5, -1.9]) {
       const outwards = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle));

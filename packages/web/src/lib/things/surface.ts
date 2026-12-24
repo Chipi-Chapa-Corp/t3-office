@@ -8,7 +8,7 @@ const COLUMNS = 176;
 const ROWS = 120;
 const RUN = 64 * 3;
 const RUNS_AT_ONCE = 32;
-const DEEPEST = 1.6;
+const PARTS_AT_ONCE = 24;
 export const MIDDLE = COLUMNS / 2;
 
 interface Part {
@@ -22,6 +22,7 @@ export interface View {
   readonly toward: THREE.Vector3;
   readonly from: THREE.Vector3;
   readonly front: number;
+  readonly furthest: number;
 }
 
 let [first, last] = [0, 0];
@@ -40,8 +41,12 @@ export class Relief {
   readonly #nearest = new Float32Array(COLUMNS).fill(Infinity);
   furthestBehind = -Infinity;
 
-  constructor(parts: readonly Part[], view: View) {
-    for (const part of parts) this.#draw(part, view);
+  *draw(parts: readonly Part[], view: View): Generator<null, this> {
+    for (const [i, part] of parts.entries()) {
+      if (i % PARTS_AT_ONCE === PARTS_AT_ONCE - 1) yield null;
+      this.#draw(part, view);
+    }
+    return this;
   }
 
   ahead(column: number, row: number): number {
@@ -58,7 +63,7 @@ export class Relief {
     return nearest;
   }
 
-  #draw({ geometry: { index, attributes }, place: { elements: m }, start, count }: Part, { toward: { x: tx, z: tz }, from, front }: View): void {
+  #draw({ geometry: { index, attributes }, place: { elements: m }, start, count }: Part, { toward: { x: tx, z: tz }, from, front, furthest }: View): void {
     const { array, itemSize, normalized } = attributes.position!;
     const corners = index?.array;
     const unit = normalized ? PACKED : 1;
@@ -91,7 +96,7 @@ export class Relief {
       const dk = dx * array[k]! + dy * array[k + 1]! + dz * array[k + 2]! + away;
       const least = Math.min(di, dj, dk);
       const most = Math.max(di, dj, dk);
-      if (least > front + DEEPEST) continue;
+      if (least > furthest) continue;
       const vAcross = (rk - ri) / area;
       const vUp = (ci - ck) / area;
       const wAcross = (ri - rj) / area;
@@ -180,8 +185,8 @@ export class Surface {
     }
   }
 
-  facing(view: View): Relief {
-    return new Relief(this.#parts, view);
+  facing(view: View): Generator<null, Relief> {
+    return new Relief().draw(this.#parts, view);
   }
 
   #addMesh(mesh: THREE.Mesh, around: THREE.Box3): void {
