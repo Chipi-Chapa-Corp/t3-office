@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { DrawBatch } from "../drawBatch.ts";
 import { TABLES_VERTEX } from "../sceneTables.ts";
 import { describeFrameBlock, dropBlockUniforms, type LightCounts } from "./frameBlock.ts";
+import { LIGHT_CHUNKS } from "./lightChunks.ts";
 
 export interface RawShader {
   readonly vertexShader: string;
@@ -224,7 +225,8 @@ const LUMINANCE = `float luminance( const in vec3 rgb ) {
 }`;
 
 const threeChunks: Readonly<Record<string, string | undefined>> = THREE.ShaderChunk;
-const TABLE_CHUNKS: Readonly<Record<string, string>> = {
+const OWN_CHUNKS: Readonly<Record<string, string>> = {
+  ...LIGHT_CHUNKS,
   batching_pars_vertex: `#ifdef USE_TABLES${TABLES_VERTEX}\n#else\n${threeChunks.batching_pars_vertex}\n#endif`,
   batching_vertex: `#ifdef USE_TABLES
   uvec2 drawn = readDraw();
@@ -245,7 +247,7 @@ const INCLUDE = /^[ \t]*#include +<([\w\d./]+)>/gm;
 
 function resolveIncludes(source: string): string {
   return source.replace(INCLUDE, (_, name: string) => {
-    const chunk = TABLE_CHUNKS[name] ?? threeChunks[name];
+    const chunk = OWN_CHUNKS[name] ?? threeChunks[name];
     if (chunk === undefined) throw new Error(`Unknown shader chunk ${name}`);
     return resolveIncludes(chunk);
   });

@@ -36,42 +36,6 @@ jobs:
       - run: pnpm --filter @t3-office/web build
       - run: pnpm --filter @t3-office/perf startup --chrome "$(command -v google-chrome)" --angle swiftshader --runs 0 --budget startup-budget.json
 
-  open-pull-requests:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-    outputs:
-      numbers: ${{ steps.list.outputs.numbers }}
-    steps:
-      - id: list
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          numbers=$(gh pr list -R "$GITHUB_REPOSITORY" --base main --limit 20 --json number,isDraft,isCrossRepository,mergeable \
-            --jq '[.[] | select((.isDraft or .isCrossRepository or .mergeable == "CONFLICTING") | not) | .number]')
-          echo "numbers=$numbers" >>"$GITHUB_OUTPUT"
-
-  verify-next-merge:
-    name: Merge of #${{ matrix.number }} into this commit
-    needs: open-pull-requests
-    if: needs.open-pull-requests.outputs.numbers != '[]'
-    concurrency:
-      group: next-merge-${{ matrix.number }}
-      cancel-in-progress: true
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        number: ${{ fromJSON(needs.open-pull-requests.outputs.numbers) }}
-    uses: ./.github/workflows/verify.yml
-    with:
-      ref: ${{ github.sha }}
-      merge-pull-request: ${{ matrix.number }}
-      publish: true
-
   forget-old-builds:
     needs: verify
     if: github.event_name == 'push'

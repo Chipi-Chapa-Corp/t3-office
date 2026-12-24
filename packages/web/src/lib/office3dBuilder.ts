@@ -24,6 +24,7 @@ import {
   getModelPrototype,
   getModelPrototypeParts,
 } from "./modelLoader.ts";
+import { DeskLamps, type LampSpot } from "./deskLamps.ts";
 import { type DeskWorker, createDeskWorker } from "./deskWorker3d.ts";
 import { type DoorActorProximity, type SwingDoor, swingDoor } from "./doorSwing.ts";
 import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from "./flapBoards3d.ts";
@@ -261,6 +262,7 @@ export function stepAnimatedDoubleDoor(door: AnimatedDoubleDoor, actors: readonl
 export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
   readonly flapBoards: FlapBoards;
+  readonly deskLamps: DeskLamps;
   readonly bounds: WorldBounds;
   readonly exteriorFootprint: ExteriorFootprint;
   sampleFloorY(x: number, z: number): number | null;
@@ -810,6 +812,7 @@ interface WorkstationBatchCollectors {
   readonly slatFeltSpecs: WallBoxSpec[];
   readonly slatWoodSpecs: WallBoxSpec[];
   readonly deskAccentSpecs: ColoredBoxSpec[];
+  readonly lampSpots: LampSpot[];
   readonly trimGlowSpecs: ColoredBoxSpec[];
   readonly hasChairProto: boolean;
 }
@@ -1084,6 +1087,7 @@ function buildWorkstation(
   const accentW = Math.max(0.6, deskTargetW - 0.06);
   const accentHalfD = 0.65 * deskScaleZ + 0.012;
   if (batch) {
+    batch.lampSpots.push({ zoneId: zone.id, x: cx + deskTargetW / 2 - 0.16, y: deskTopY, z: cz + deskZ - dir * 0.42 * deskScaleZ });
     accentStartIdx = batch.deskAccentSpecs.length;
     batch.deskAccentSpecs.push(
       {
@@ -2182,6 +2186,7 @@ export function buildOfficeWorld3D(
     slatFeltSpecs: [],
     slatWoodSpecs: [],
     deskAccentSpecs: [],
+    lampSpots: [],
     trimGlowSpecs: [],
     hasChairProto: Boolean(chairProtoParts && chairProtoParts.length > 0),
   };
@@ -2236,6 +2241,8 @@ export function buildOfficeWorld3D(
   }
 
   const deskAccentInst = buildColoredInstancedBoxes(batch.deskAccentSpecs, mats.batchDeskAccentMat);
+  const deskLamps = new DeskLamps(batch.lampSpots, mats.wallMullionMat, mats.batchDeskAccentMat);
+  root.add(deskLamps.root);
   const trimGlowInst = buildColoredInstancedBoxes(batch.trimGlowSpecs, mats.batchTrimGlowMat);
   for (const inst of [deskAccentInst, trimGlowInst]) {
     if (inst) root.add(inst);
@@ -2510,6 +2517,7 @@ export function buildOfficeWorld3D(
   return {
     root,
     flapBoards,
+    deskLamps,
     bounds: {
       minX: bMinX,
       maxX: bMaxX,
