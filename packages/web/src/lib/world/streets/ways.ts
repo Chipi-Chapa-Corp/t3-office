@@ -15,6 +15,8 @@ const CLOSE_ENOUGH = 0.01;
 const DASH = { every: 3.2, length: 1.5, half: 0.06, beforeJunction: 7 } as const;
 const ZEBRA = { fromJunction: 1.05, halfDepth: 0.7, stripes: 8, first: 0.35, every: 0.66, width: 0.36 } as const;
 
+const TOES = 0.06;
+
 type Span = readonly [from: number, to: number];
 type IsRoad = (x: number, z: number) => boolean;
 
@@ -38,7 +40,7 @@ export function awayFrom({ centre, from }: Way, x: number, z: number): number {
 
 export function heightOnWays(ways: readonly Way[], x: number, z: number): number | null {
   const away = Math.min(Infinity, ...ways.map((way) => awayFrom(way, x, z)));
-  return away <= ROAD_HALF ? ROAD_Y : away <= ROAD_HALF + WALK_WIDTH ? WALK_Y : null;
+  return away <= ROAD_HALF ? ROAD_Y : away <= ROAD_HALF + WALK_WIDTH + TOES ? WALK_Y : null;
 }
 
 function pointsAlong({ pieces, length }: Lane, [from, to]: Span): number[] {

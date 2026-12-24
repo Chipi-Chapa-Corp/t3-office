@@ -10,6 +10,8 @@ export interface VenueFront {
 
 export const VENUES: readonly VenueFront[] = [
   { name: "tea_house", trade: "TEA HOUSE" },
+  { name: "cheese_cellar", trade: "DELI" },
+  { name: "pharmacy", trade: "PHARMACY" },
   { name: "ramen", trade: "RAMEN" },
   { name: "bowling", trade: "BOWLING", hall: BOWLING_HALL },
 ];

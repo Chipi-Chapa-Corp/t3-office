@@ -6,7 +6,7 @@ import { ALLEY } from "./alley.ts";
 import { RACK_OUT } from "./furnish.ts";
 import { FOUL_LINE, HALL, LANES, PAIRS } from "./hall.ts";
 
-const ROOM: Room = { ...HALL, doorX: -2.3, paint: 0, seed: 1, deep: 0, parts: [] };
+const ROOM: Room = { ...HALL, deep: 0.5, doorX: -2.3, paint: 0, seed: 1, parts: [{ x0: -HALL.halfWidth, x1: HALL.halfWidth, z0: HALL.back, z1: HALL.front }] };
 const FRAME = 1 / 60;
 
 class Client {
@@ -31,7 +31,7 @@ class Client {
 
   step(clock: number, guests: readonly Omit<Guest, "isYou">[]): void {
     this.deeds = [];
-    const moment: Moment = { dt: FRAME, clock, hour: 12, day: 1, held: new Set(), guests: guests.map((guest) => ({ ...guest, isYou: guest.id === this.#id })) };
+    const moment: Moment = { dt: FRAME, clock, hour: 12, day: 1, held: new Set(), passers: [], guests: guests.map((guest) => ({ ...guest, isYou: guest.id === this.#id })) };
     this.#running.step(moment);
   }
 

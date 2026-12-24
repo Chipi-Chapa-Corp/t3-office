@@ -69,7 +69,7 @@ function live(household: Household) {
     for (const end = clock + seconds; clock < end - 1e-6; ) {
       clock += 1 / 60;
       deeds = [];
-      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], held: new Set(), ...rest });
+      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], held: new Set(), ...rest });
     }
   };
   step(1);
@@ -84,7 +84,7 @@ function raise(household: Household): LivingVenue {
   return raised.value;
 }
 
-const you = (at: Guest["at"], seat: string | null = null): Pick<Moment, "guests"> => ({ guests: [{ id: "you", name: "You", at, facing: 0, seat, isYou: true }] });
+const you = (at: Guest["at"], seat: string | null = null): Pick<Moment, "guests"> => ({ guests: [{ id: "you", name: "you", at, facing: 0, seat, isYou: true }] });
 
 describe.each([
   { who: "tram driver", shell: shapeTramDriver([]), household: tramDriver([WINDOW]), pack: "tram" },
@@ -116,7 +116,7 @@ describe.each([
           if (!reaches([x, z], 0.08)) continue;
           const spot = new THREE.Vector3(x, 0, z);
           const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
-          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "You", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches });
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches });
           for (const at of [...missed.values()]) {
             const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z));
             if (found && found.away < nearestSeat) missed.delete(placeOf(found));

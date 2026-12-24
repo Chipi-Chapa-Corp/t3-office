@@ -3,7 +3,6 @@ import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
-import type { PackedKit } from "../world/kitFormat.ts";
 import type { Placement, Quad } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
@@ -104,6 +103,7 @@ export interface Moment {
   readonly hour: number;
   readonly day: number;
   readonly guests: readonly Guest[];
+  readonly passers: readonly Guest[];
   readonly held: ReadonlySet<string>;
 }
 

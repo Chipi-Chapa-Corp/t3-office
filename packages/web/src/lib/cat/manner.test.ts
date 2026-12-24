@@ -6,7 +6,7 @@ import { POSES } from "./poses.ts";
 import type { Pose } from "./rig.ts";
 import { lowestOf } from "./testing/contact.ts";
 
-const ALONE: Senses = { night: 0.5, isWatched: false, voice: null };
+const ALONE: Senses = { night: 0.5, isWatched: false, isPetted: false, voice: null };
 const FRAME = 1 / 30;
 
 function live(pose: Pose, senses: Senses, seconds: number): Pose[] {
@@ -37,7 +37,7 @@ describe("the manner of the cat", () => {
   });
 
   it("keeps her eyes shut while she sleeps", () => {
-    for (const { face } of live(POSES.curl, { night: 1, isWatched: true, voice: 1 }, 8)) expect(face[0]).toBe(1);
+    for (const { face } of live(POSES.curl, { night: 1, isWatched: true, isPetted: true, voice: 1 }, 8)) expect(face[0]).toBe(1);
   });
 
   it.each([["left", 1], ["right", -1]] as const)("turns the ear next to a voice first, then the other, then her head: %s", (flank, bearing) => {
@@ -47,6 +47,12 @@ describe("the manner of the cat", () => {
     expect(startOf(`${flank}Ear`)).toBeGreaterThanOrEqual(0);
     expect(startOf(other)).toBeGreaterThan(startOf(`${flank}Ear`));
     expect(startOf("head")).toBeGreaterThan(startOf(other));
+  });
+
+  it("shuts her eyes and presses her head up into a hand that pets her", () => {
+    const { face, head } = live(POSES.loaf, { ...ALONE, isPetted: true }, 4).at(-1)!;
+    expect(face[0]).toBeGreaterThan(0.8);
+    expect(head[0]).toBeLessThan(POSES.loaf.head[0] - 0.15);
   });
 
   it("opens her pupils in the dark", () => {

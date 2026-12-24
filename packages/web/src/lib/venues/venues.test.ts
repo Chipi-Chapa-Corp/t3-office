@@ -1,5 +1,5 @@
 import { gzipSync } from "node:zlib";
-import { type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
@@ -154,7 +154,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const address = addressOf(front);
     const { stance: shop, room, walls } = address;
     const { pieces, seats, keeper } = venue.furnish(room);
-    const own = collidePieces(shop, pieces, solids);
+    const own = collidePieces(shop, pieces, solids).filter(({ bottom }) => bottom < BODY_SLAB.to);
     const reached = findReachable(address, [...walls, ...own]);
     const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
     for (const { asset, at } of pieces.filter(({ asset }) => asset in seats)) expect(nearest(at), asset).toBeLessThan(ARM);
@@ -169,7 +169,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const address = addressOf(front);
     const { stance: shop, room, walls } = address;
     const offered: Deed[] = [];
-    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], held: new Set() });
+    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
     const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids });
     living.step(frameAt(shop, 0));
     const reached = findReachable(address, [...walls, ...living.colliders.all]);
@@ -204,7 +204,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const watch = (from: number) => {
       const seen = new Map<string, Piece>();
       const running = venue.run({ ...stubRoom(room), move: (mover, piece) => seen.set(mover, piece) });
-      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], held: new Set() };
+      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], passers: [], held: new Set() };
       for (let clock = from; clock < 1000; clock += 1 / 60) running.step({ ...moment, clock });
       running.step({ ...moment, clock: 1000 });
       return seen;
