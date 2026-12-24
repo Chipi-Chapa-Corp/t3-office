@@ -33,10 +33,6 @@ export const WORKSHOPS = {
 
 export type Workshop = keyof typeof WORKSHOPS;
 
-export function carveModels(workshop: Workshop): PackedKit[] {
-  return WORKSHOPS[workshop]().map(([name, geometry]) => packModel(name, geometry));
-}
-
 export function openWorkshop(workshop: Workshop): PackedKit {
-  return joinKits(carveModels(workshop));
+  return joinKits(WORKSHOPS[workshop]().map(([name, geometry]) => packModel(name, geometry)));
 }

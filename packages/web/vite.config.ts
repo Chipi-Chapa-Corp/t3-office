@@ -1,8 +1,16 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { deflateSync } from "node:zlib";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, runnerImport } from "vite";
+
+const CARVED = "?carved";
+const CARVED_ROUTE = "/@carved";
+
+interface Carving {
+  carve(): ArrayBuffer;
+}
 
 function computePublicAssetsHash(publicDir: string): string {
   const hash = crypto.createHash("sha256");
@@ -61,11 +69,37 @@ function emitFrontendBuildManifest(): Plugin {
   };
 }
 
+function carveAtBuild(): Plugin {
+  const pack = (carving: Carving, level: number) => deflateSync(new Uint8Array(carving.carve()), { level });
+  return {
+    name: "carve-at-build",
+    async load(id) {
+      if (!id.endsWith(CARVED)) return null;
+      const source = id.slice(0, -CARVED.length);
+      if (this.environment.mode === "dev") return `export default ${JSON.stringify(CARVED_ROUTE + source)}`;
+      const { module } = await runnerImport<Carving>(source);
+      const reference = this.emitFile({ type: "asset", name: `${path.parse(source).name}.bin`, source: pack(module, 9) });
+      return `export default import.meta.ROLLUP_FILE_URL_${reference}`;
+    },
+    configureServer(server) {
+      server.middlewares.use(CARVED_ROUTE, (request, response, next) => {
+        server
+          .ssrLoadModule(request.url!)
+          .then((carving) => response.end(pack(carving as Carving, 1)))
+          .catch(next);
+      });
+    },
+    hotUpdate({ server, modules }) {
+      if (this.environment.name === "ssr" && modules.length > 0) server.environments.client.hot.send({ type: "full-reload" });
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), emitFrontendBuildManifest()],
+  plugins: [react(), carveAtBuild(), emitFrontendBuildManifest()],
   build: {
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
