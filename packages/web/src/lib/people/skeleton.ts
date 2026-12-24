@@ -107,8 +107,10 @@ const hidden = new THREE.Matrix4();
 const down = new THREE.Vector3();
 const pitched = new THREE.Matrix4();
 const skirt = new THREE.Matrix4();
+const gather = new THREE.Vector3(1, 1, 1);
 const FURTHEST_BACK = 0.95;
 const DROOP = 0.34;
+const GATHERED = 0.24;
 
 function pitchOf(leg: THREE.Object3D): number {
   down.set(0, -1, 0).applyQuaternion(leg.quaternion);
@@ -128,13 +130,14 @@ function writeBone(target: Float32Array, start: number, { elements: m }: THREE.M
 
 export function writeBones(target: Float32Array, start: number, skeleton: Skeleton, rest: Body): void {
   const [left, right] = [pitchOf(skeleton.leftLeg), pitchOf(skeleton.rightLeg)];
+  const width = 1 - GATHERED * Math.sin(Math.max(0, Math.min(left, right)));
   BONES.forEach((bone, index) => {
     const [x, y, z] = rest.joint(bone);
     const at = start + index * 12;
     if (bone === "skirtFront" || bone === "skirtBack") {
       const pull = bone === "skirtFront" ? Math.max(left, right) : Math.max(-FURTHEST_BACK, Math.min(left, right));
       const pitch = pull + (bone === "skirtFront" ? -DROOP : DROOP) * Math.sin(Math.max(0, pull));
-      skirt.multiplyMatrices(skeleton.body.matrixWorld, pitched.makeRotationX(-pitch).setPosition(x, y, z));
+      skirt.multiplyMatrices(skeleton.body.matrixWorld, pitched.makeRotationX(-pitch).scale(gather.setX(width)).setPosition(x, y, z));
       writeBone(target, at, skirt, x, y, z);
       return;
     }
