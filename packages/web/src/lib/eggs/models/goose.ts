@@ -95,7 +95,6 @@ const wing = (side: -1 | 1) => () => {
   return a;
 };
 
-
 function neck(): Carver {
   const a = new Carver(9204, 0.12);
   const [stem, head, bill] = [new BodyForm(NECK), new BodyForm(HEAD), new BodyForm(BILL)];

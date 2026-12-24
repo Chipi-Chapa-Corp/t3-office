@@ -6,7 +6,7 @@ import { flame } from "./flames.ts";
 import { legs } from "./stands.ts";
 
 const [SEAT, TABLE] = [0.4, 0.55] as const;
-const [COAT, EAR, HAT, BAND, INK, CHINA, COFFEE, PINE, WOOD, CHAR, EMBER] = [0xd98f35, 0x9a5f24, 0x4a3a33, 0x2a2224, 0x1b1a1e, 0xf5f2ea, 0x3a2012, 0xc79a63, 0x8a5b38, 0x1d1917, 0xff6a1c] as const;
+const [COAT, EAR, HAT, BAND, INK, CHINA, COFFEE, PINE, WOOD, CHAR, EMBER] = [0xde9c36, 0x9a5f24, 0x4a3a33, 0x2a2224, 0x1b1a1e, 0xf5f2ea, 0x3a2012, 0xc79a63, 0x8a5b38, 0x1d1917, 0xff6a1c] as const;
 const FUR = { color: COAT } as const;
 
 function table(a: Carver): void {
