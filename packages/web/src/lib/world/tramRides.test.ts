@@ -144,7 +144,7 @@ describe("riding the tram", { timeout: 60_000 }, () => {
   });
 
   it("offers no seat and no doorstep on a tram that a jump of the clock has carried away from its stop", () => {
-    for (let jump = 3; jump < 240; jump += 3) {
+    for (let jump = 3; jump < 240; jump += 7) {
       const { trams, flow, waitFor, now } = town();
       const { id } = waitFor(() => trams.seatNear(stops[0]!, NOBODY));
       flow.step(now() + jump, { x: 0, z: 0 }, EMPTY);

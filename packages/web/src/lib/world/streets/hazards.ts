@@ -9,7 +9,6 @@ const LOOK_STEP = 0.6;
 const PERSON_LENGTH = 0.8;
 const BODY_RADIUS = 0.9;
 const SIDE_MARGIN = 0.2;
-const MAY_BRUSH = 0.15;
 const KERB_REACH = 1.2;
 const PATIENCE_SECONDS = 8;
 const FORGIVEN_AFTER = 1.5;
@@ -21,7 +20,7 @@ export interface Hazard {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
-  readonly margin: number;
+  readonly isOnRoad: boolean;
   readonly speed: number;
   readonly yaw: number;
 }
@@ -37,12 +36,12 @@ const grow = (quad: Quad, x: number, z: number): Quad => ({ x0: quad.x0 - x, x1:
 export function toHazards(poses: readonly MovingPose[], roads: readonly Quad[]): Hazard[] {
   return poses.flatMap(({ x, z, yaw, halfLength, speed }): Hazard[] => {
     if (!roads.some((road) => inQuad(road, x, z, KERB_REACH))) return [];
-    const margin = roads.some((road) => inQuad(road, x, z)) ? SIDE_MARGIN : -MAY_BRUSH;
-    if (halfLength * 2 < PERSON_LENGTH) return [{ x, z, yaw, speed, radius: halfLength, margin }];
+    const isOnRoad = roads.some((road) => inQuad(road, x, z));
+    if (halfLength * 2 < PERSON_LENGTH) return [{ x, z, yaw, speed, radius: halfLength, isOnRoad }];
     const count = Math.ceil(halfLength / BODY_RADIUS);
     return Array.from({ length: count }, (_, i): Hazard => {
       const along = ((i + 0.5) / count - 0.5) * 2 * (halfLength - BODY_RADIUS / 2);
-      return { x: x + Math.sin(yaw) * along, z: z + Math.cos(yaw) * along, yaw, speed, radius: BODY_RADIUS, margin };
+      return { x: x + Math.sin(yaw) * along, z: z + Math.cos(yaw) * along, yaw, speed, radius: BODY_RADIUS, isOnRoad };
     });
   });
 }
@@ -52,7 +51,7 @@ export function findHazards({ route, at, build }: Mover, hazards: readonly Hazar
   const nose = at + build.length / 2;
   const seen = (LOOK_AHEAD + build.length) ** 2;
   return hazards.filter((hazard) => (hazard.x - x) ** 2 + (hazard.z - z) ** 2 < seen).flatMap((hazard): Lead[] => {
-    const reach = build.halfWidth + hazard.radius + hazard.margin;
+    const reach = build.halfWidth + hazard.radius + (hazard.isOnRoad ? SIDE_MARGIN : build.swing);
     for (let ahead = nose - build.halfWidth, apart = 0; ahead < nose + LOOK_AHEAD; ahead += Math.max(LOOK_STEP, apart - reach)) {
       const point = route.path.pointAt(ahead);
       apart = Math.hypot(hazard.x - point.x, hazard.z - point.z);

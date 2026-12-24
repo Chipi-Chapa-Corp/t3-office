@@ -32,6 +32,7 @@ const WIDE = 1;
 export interface Build {
   readonly length: number;
   readonly halfWidth: number;
+  readonly swing: number;
   readonly cruise: number;
   readonly hugsKerb: boolean;
 }
