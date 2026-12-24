@@ -92,6 +92,7 @@ export function bendCat(bones: Bones, pose: Pose): void {
   bones.bun.makeScale(risen, risen, risen).setPosition(place.x, place.y * (1 - risen), place.z);
   const [shut, yawn, wide] = pose.face as [number, number, number];
   hang(bones.jaw, bones.head, "head", "jaw", [yawn * JAW]);
+  const open = wide * (1 - Math.max(0, shut));
   const sunk = Math.max(0, shut) ** 2 * SINK;
   hang(bones.eyes, bones.head, "head", "eyes", []).multiply(spin.makeTranslation(0, 0, -sunk));
   hang(bones.lids, bones.head, "head", "lids", []).multiply(spin.makeRotationX(shut * LID_TRAVEL).setPosition(0, 0, -sunk * 0.6));
@@ -105,7 +106,7 @@ export function bendCat(bones: Bones, pose: Pose): void {
   }
   for (const flank of FLANKS) {
     hang(bones[`${flank}Ear`], bones.head, "head", `${flank}Ear`, pose[`${flank}Ear`]);
-    hang(bones[`${flank}Pupil`], bones.eyes, "eyes", `${flank}Pupil`, []).scale(side.set(mix(0.2, 1.4, wide), mix(1.05, 1.32, wide), 1));
+    hang(bones[`${flank}Pupil`], bones.eyes, "eyes", `${flank}Pupil`, []).scale(side.set(mix(0.2, 1.4, open), mix(1.05, 1.32, open), 1));
   }
   for (const limb of LIMBS) {
     const { flank, isFore } = limb;

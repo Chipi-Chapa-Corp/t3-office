@@ -14,8 +14,8 @@ type Trio = [number, number, number];
 const BREATH = { awake: 2.6, asleep: 4.2, swell: 0.022 } as const;
 const BLINK = { every: 5.3, lasts: 0.16 } as const;
 const SLOW_BLINK = { after: 3.2, every: 8.5, closes: 0.9, rests: 1.5, opens: 2.6 } as const;
-const PEEKS = 0.3;
-const PUPIL_RANGE = 0.7;
+const PEEKS = 0.15;
+const PUPIL = { range: 0.6, narrowest: 0.2, widest: 0.85 } as const;
 const VOICE = { remembered: 2.2, secondEar: 0.4, head: 0.9 } as const;
 const EAR = { outward: 1.1, inward: 0.45, tips: 0.12 } as const;
 const HEAD_FOLLOWS = 0.4;
@@ -56,7 +56,7 @@ export class Manner {
       head: [pitch, yaw + this.#head, roll],
       leftEar: this.#earOf(pose, "left"),
       rightEar: this.#earOf(pose, "right"),
-      face: [Math.max(mix(shut, Math.min(shut, PEEKS), this.#peek), isAsleep ? 1 : this.#lidsOf()), yawn, clamp(wide + (this.#light - 0.5) * PUPIL_RANGE, 0, 1)],
+      face: [Math.max(mix(shut, Math.min(shut, PEEKS), this.#peek), isAsleep ? 1 : this.#lidsOf()), yawn, clamp(wide + (this.#light - 0.5) * PUPIL.range, PUPIL.narrowest, PUPIL.widest)],
     };
   }
 

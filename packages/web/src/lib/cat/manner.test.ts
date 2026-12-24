@@ -51,6 +51,6 @@ describe("the manner of the cat", () => {
 
   it("opens her pupils in the dark", () => {
     const wideAt = (night: number) => live(POSES.sit, { ...ALONE, night }, 4).at(-1)!.face[2]!;
-    expect(wideAt(1)).toBeGreaterThan(wideAt(0) + 0.5);
+    expect(wideAt(1)).toBeGreaterThan(wideAt(0) + 0.4);
   });
 });

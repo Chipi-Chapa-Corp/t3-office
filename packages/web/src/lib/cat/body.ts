@@ -12,7 +12,7 @@ const ROUND: Vec = [1, 1, 1];
 const STRANDS = 0.21;
 const LIMB_STRANDS = 0.07;
 const STRAY = 0.003;
-const SOFTNESS = 3;
+const SOFTNESS = 5;
 const NOSE = onHead([0, 0.02, 0.1]);
 const strands = (across: number, [x, y, z]: Vec, along: number) => [across + STRAY * noise(x * 60, y * 60, z * 60), along * SOFTNESS] as const;
 const alongTrunk: Grain = ([x, y, z]) => {
