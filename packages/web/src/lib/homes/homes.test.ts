@@ -1,7 +1,11 @@
+import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
+import { BenchStore } from "../benchStore.ts";
+import { OfficeSoundEngine } from "../soundEngine.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece, Room } from "../venues/venue.ts";
-import { standPiece } from "../venues/livingVenue.ts";
-import { KIT_UNIT, packModel } from "../world/kitFormat.ts";
+import { type LivingVenue, raiseVenue, standPiece } from "../venues/livingVenue.ts";
+import { joinKits, KIT_UNIT, packModel } from "../world/kitFormat.ts";
+import { Kit } from "../world/kitMesh.ts";
 import { type Household, moveIn } from "./fittings/fitting.ts";
 import type { Window } from "./flat.ts";
 import { shapeSynthBuilder, synthBuilder } from "./homes/synthBuilder.ts";
@@ -15,21 +19,20 @@ import { type Bounds, depthOf, footprintsOf, walkFrom } from "./testing/floorPla
 const TOUCH = 0.07;
 const STANDING = 0.35;
 const MOST_CORNERS = 30_000;
-const ARM = 1.3;
 const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, doorX: -1.5, paint: 0, seed: 1 };
+const benches = new BenchStore(() => undefined, () => 0);
+const OUT_OF_EARSHOT = new THREE.Vector3(0, 100, 0);
 const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
 
 const packs = { shared: HOME_PROPS, tram: TRAM_DRIVER_PROPS, synth: SYNTH_BUILDER_PROPS, stairwell: STAIRWELL_PROPS };
 const models = Object.fromEntries(Object.entries(packs).map(([pack, recipes]) => [pack, Object.entries(recipes).map(([name, make]) => ({ name, geometry: make().build() }))]));
 const scaled = ([x, y, z]: Bounds["low"]): Bounds["low"] => [x * KIT_UNIT, y * KIT_UNIT, z * KIT_UNIT];
-const bounds = new Map(
-  Object.values(models)
-    .flat()
-    .map(({ name, geometry }): [string, Bounds] => {
-      const { low, high } = packModel(name, geometry).models[0]!;
-      return [name, { low: scaled(low), high: scaled(high) }];
-    }),
-);
+const packed = Object.values(models)
+  .flat()
+  .map(({ name, geometry }) => packModel(name, geometry));
+const kit = new Kit(joinKits(packed));
+const solids = Object.fromEntries(packed.map(({ models: [model] }) => [model!.name, []]));
+const bounds = new Map(packed.map(({ models: [model] }): [string, Bounds] => [model!.name, { low: scaled(model!.low), high: scaled(model!.high) }]));
 
 const isPartOf = (part: string, whole: string) => part.startsWith(whole) || (whole === "tram_front" && ["tram_controller", "tram_stool"].includes(part)) || (whole.startsWith("synth_wall") && ["synth_speaker", "synth_sequencer"].includes(part));
 const WINDOW: Window = { x: -0.91, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0, balcony: null };
@@ -70,6 +73,13 @@ function live(household: Household) {
   return { placed: [...pieces, ...Object.values(moving)], notes, shown, play, step, press, deeds: () => deeds };
 }
 
+function raise(household: Household): LivingVenue {
+  const raising = raiseVenue("home", HERE, ROOM, { venue: moveIn(household), kit, solids }, benches);
+  let raised = raising.next();
+  while (!raised.done) raised = raising.next();
+  return raised.value;
+}
+
 const you = (at: Guest["at"], seat: string | null = null): Pick<Moment, "guests"> => ({ guests: [{ id: "you", at, seat, isYou: true }] });
 
 describe.each([
@@ -92,21 +102,25 @@ describe.each([
   });
 
   it("offers everything it can do to somebody who stands in front of it", () => {
-    const room = live(household);
-    const placeOf = ({ verb, at }: Deed) => `${verb} at ${at[0].toFixed(2)}, ${at[2].toFixed(2)}`;
-    const unreachable = new Set(room.deeds().map(placeOf));
+    const placeOf = ({ verb, at }: Deed) => `${verb} at ${at.map((v) => v.toFixed(2)).join(", ")}`;
+    const missed = new Map(live(household).deeds().map((deed) => [placeOf(deed), deed.at]));
+    const home = raise(household);
+    const sounds = new OfficeSoundEngine();
     for (const { x0, x1, z0, z1 } of shell.rooms) {
       for (let x = x0 + 0.1; x < x1; x += 0.1) {
         for (let z = z0 + 0.1; z < z1; z += 0.1) {
           if (!reaches([x, z], 0.08)) continue;
-          room.step(1 / 60, you([x, 0, z]));
-          const away = ({ at }: Deed) => Math.hypot(at[0] - x, at[2] - z);
-          const nearest = room.deeds().toSorted((a, b) => away(a) - away(b))[0]!;
-          if (away(nearest) < ARM) unreachable.delete(placeOf(nearest));
+          const spot = new THREE.Vector3(x, 0, z);
+          const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", spot, seat: null }], selfId: "you", sounds, benches });
+          for (const at of [...missed.values()]) {
+            const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z));
+            if (found && found.away < nearestSeat) missed.delete(placeOf(found));
+          }
         }
       }
     }
-    expect([...unreachable]).toEqual([]);
+    expect([...missed.keys()]).toEqual([]);
   });
 
   it("answers everything one can press, for the eye and the ear", () => {

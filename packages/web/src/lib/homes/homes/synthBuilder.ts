@@ -94,7 +94,7 @@ export function synthBuilder(): Household {
       foam: stand(...[0, 1, 2].flatMap((i) => [0, 1].map((k) => against(nook, "left", 0.55 + i * 0.52, "synth_foam", { up: 1.3 + k * 0.52, tint: (i + k) % 2 ? 0x23262f : 0xd9486e })))),
       nook_window: bareWindow(daylight(-2.75, -0.7, 2.2, 3.5)),
 
-      tub: { ...tap(against(bath, "left", 1.2, "home_tub"), [0.46, 0.74, 0.2], 0.32, [0.5, 0.85, 0.3]), seats: { home_tub: SEATS.home_tub } },
+      tub: { ...tap(against(bath, "left", 1.2, "home_tub"), [0.46, 0.74, 0.2], 0.32, [0.4, 0.85, 0.7]), seats: { home_tub: SEATS.home_tub } },
       toilet: toilet(against(bath, "back", -0.42, "home_toilet")),
       basin: tap(against(bath, "street", 0.55, "home_basin"), [0, 0.91, 0.14], 0.17, [0, 0.95, 0.3]),
     },
