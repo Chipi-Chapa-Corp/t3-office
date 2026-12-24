@@ -431,8 +431,7 @@ export function createProductionAtmospherePipeline(
       const group = new THREE.Object3D();
       group.children = [...drawables];
       renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
-      renderer.compile(group, camera, renderScene);
-      return whenProgramsReady(renderer);
+      return whenProgramsReady(renderer, renderer.compile(group, camera, renderScene));
     },
     dispose() {
       composer.dispose();

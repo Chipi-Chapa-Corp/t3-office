@@ -690,6 +690,13 @@ export const LaunchTimingsSchema = z.object({
 });
 export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
 
+export const PageFaultSchema = z.object({
+  what: z.string().max(160),
+  log: z.string().max(2000),
+  renderer: z.string().max(160),
+});
+export type PageFault = z.infer<typeof PageFaultSchema>;
+
 export const ClientMessageSchema = z.discriminatedUnion("type", [
   TakeThingSchema,
   UseThingSchema,
