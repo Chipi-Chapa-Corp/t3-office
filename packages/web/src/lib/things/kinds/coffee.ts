@@ -45,6 +45,8 @@ export const water: ThingSpec = {
   paints: [0x5bb6f0, 0x7cc4a0],
 };
 
+export const soda: ThingSpec = { ...water, name: "Soda", paints: [0xd4443f, 0xf0c04c] };
+
 export const carveCoffee = () => ({
   coffee: () => {
     const a = new Carver(951, 0.08);
