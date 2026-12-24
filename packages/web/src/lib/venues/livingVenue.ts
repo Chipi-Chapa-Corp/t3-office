@@ -17,7 +17,7 @@ import { Site } from "../world/site.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { wrapTown } from "../world/townMesh.ts";
 import { glazeRoom } from "./panes.ts";
-import { isWithin } from "./premises.ts";
+import { isInside } from "./premises.ts";
 import type { Deed, Furnishing, Guest, LiveRoom, Moment, Piece, Ring, Room, Running } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 
@@ -144,19 +144,19 @@ export class LivingVenue {
   }
 
   holds(spot: Pick<THREE.Vector3, "x" | "y" | "z">): boolean {
-    return this.#isInside(this.#inRoom(spot));
+    return isInside(this.#room, this.#inRoom(spot));
   }
 
   step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
     const guests = visitors.flatMap(({ id, spot, seat }): Guest[] => {
       const at = this.#inRoom(spot);
-      return this.#isInside(at) ? [{ id, at, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
+      return isInside(this.#room, at) ? [{ id, at, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
     });
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
     this.#running.step({ dt, clock, hour, day, guests, held: this.#held });
     const listener = this.#inRoom(focus);
-    const loudness = this.#isInside(listener) ? 1 : THROUGH_THE_WALL;
+    const loudness = isInside(this.#room, listener) ? 1 : THROUGH_THE_WALL;
     for (const { ring, at } of this.#rung) {
       const volume = loudness * (1 - Math.hypot(at[0] - listener[0], at[1] - listener[1], at[2] - listener[2]) / CARRIES);
       if (volume > 0) sounds.play(ring, volume);
@@ -251,10 +251,5 @@ export class LivingVenue {
   #inRoom({ x, y, z }: Pick<THREE.Vector3, "x" | "y" | "z">): Vec {
     const { across, out } = toLocalSpot(this.#stance, x, z);
     return [across, y - this.#stance.y, out];
-  }
-
-  #isInside([across, up, out]: Vec): boolean {
-    const { deep, height, parts } = this.#room;
-    return up > -deep && up < height && isWithin(parts, across, out);
   }
 }

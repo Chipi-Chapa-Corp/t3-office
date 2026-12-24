@@ -1,5 +1,6 @@
 import type { Collider } from "@t3-office/protocol";
-import type { Quad, Stance } from "../world/plan.ts";
+import type { Stance } from "../world/plan.ts";
+import type { Vec } from "../world/sculptor.ts";
 import { SHOP, type Shop } from "../world/shopPlan.ts";
 import { collideDoorway } from "../world/solids.ts";
 import { venueOf } from "./index.ts";
@@ -22,8 +23,8 @@ export interface Premises {
   readonly knockAt: Threshold | null;
 }
 
-export function isWithin(parts: readonly Quad[], x: number, z: number): boolean {
-  return parts.some(({ x0, x1, z0, z1 }) => x > x0 && x < x1 && z > z0 && z < z1);
+export function isInside({ deep, height, parts }: Pick<Room, "deep" | "height" | "parts">, [across, up, out]: Vec): boolean {
+  return up > -deep && up < height && parts.some(({ x0, x1, z0, z1 }) => across > x0 && across < x1 && out > z0 && out < z1);
 }
 
 export function roomOf({ halfWidth, back, doorX, decor, building }: Shop): Room {

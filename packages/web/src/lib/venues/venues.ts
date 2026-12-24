@@ -9,7 +9,7 @@ import type { Fixture } from "../world/kitBatch.ts";
 import { toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { TownSeat } from "../world/seats.ts";
 import { ARM, type LivingVenue, raiseVenue, type VenueFrame, type Visitor } from "./livingVenue.ts";
-import { isWithin, type Premises } from "./premises.ts";
+import { isInside, type Premises } from "./premises.ts";
 import type { Deed } from "./venue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
@@ -60,7 +60,7 @@ class Address {
   holds({ x, y, z }: Pick<THREE.Vector3, "x" | "y" | "z">): boolean {
     const { stance, room } = this.premises;
     const { across, out } = toLocalSpot(stance, x, z);
-    return y > stance.y - room.deep && y < stance.y + room.height && isWithin(room.parts, across, out);
+    return isInside(room, [across, y - stance.y, out]);
   }
 
   answer({ benches, clock, visitors, focus, sounds }: Pick<VenueFrame, "benches" | "clock" | "focus" | "sounds"> & { readonly visitors: readonly Visitor[] }): boolean {
