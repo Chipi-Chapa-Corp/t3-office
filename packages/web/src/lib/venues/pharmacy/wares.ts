@@ -99,7 +99,7 @@ export const WARES = {
     });
     for (const [z, thick] of [[ring, 0.0065], [foot - 0.004, 0.0055]] as const) hoop(a, radius + 0.008, thick, z);
     for (const turn of [0, UP]) a.box([radius * 2, 0.008, 0.005], [0, 0, foot - 0.007], BRASS, 0.001, { ...POLISHED, turn: [0, 0, turn] });
-    turned(a, [[radius - 0.02, -0.003], [radius - 0.004, 0], [radius + 0.0012, 0.008], [radius + 0.0012, 0.013]], [0, 0, foot], THICK_GLASS, 28, GLAZED);
+    turned(a, [[0, -0.003], [radius - 0.02, -0.003], [radius - 0.004, 0], [radius + 0.0012, 0.008], [radius + 0.0012, 0.013], [radius - 0.004, 0.012], [radius - 0.03, 0.004], [0, 0.007]], [0, 0, foot], THICK_GLASS, 28, GLAZED);
     turned(a, [[0.029, 0.112], [0.036, 0.117], [0.0405, 0.124], [0.039, 0.131], [0.033, 0.132], [0.029, 0.126]], [0, 0, foot + tall], THICK_GLASS, 22, GLAZED);
     const glass = roundAt(() => radius + LIFT, foot + tall / 2);
     for (let i = 1; i <= SIPS * 2; i += 1) {
