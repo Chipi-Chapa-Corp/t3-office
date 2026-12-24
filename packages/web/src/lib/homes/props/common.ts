@@ -1,11 +1,15 @@
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { along, any, BRASS, CREAM, disc, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, STEEL, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { along, any, BRASS, CREAM, disc, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 
 export type Recipes = Readonly<Record<string, () => Carver>>;
 
 export const PORCELAIN = 0xf3f1ea;
 export const LINEN = 0xe9e2d2;
+
+export const FRIDGE = { wide: 0.57, shelves: [0.36, 0.66, 0.98] } as const;
+export const DRAWER = { wide: 0.34, deep: 0.28, high: 0.17 } as const;
+export const WARDROBE = { leaf: 0.47 } as const;
 
 export function made(seed: number, draw: (a: Carver) => void, reach = 0.4): () => Carver {
   return () => {
@@ -83,34 +87,70 @@ function kettle(a: Carver): void {
 }
 
 function fridge(a: Carver): void {
-  a.box([0.58, 0.58, 1.34], [0, -0.3, 0.71], WHITE, 0.07, PAINTED);
-  a.box([0.56, 0.012, 0.012], [0, -0.592, 1.06], IRON);
-  for (const z of [0.95, 1.16]) a.box([0.025, 0.04, 0.14], [0.22, -0.61, z], STEEL, 0.01);
-  for (const [x, z, color] of [[-0.12, 1.22, 0xf0c04c], [-0.02, 1.16, CREAM], [-0.14, 0.84, 0xd4544a], [0.02, 0.8, CREAM]] as const) a.box([0.09, 0.006, 0.11], [x, -0.594, z], color, 0, { turn: [0, 0.08 * (x * 10), 0] });
+  a.box([0.58, 0.03, 1.34], [0, -0.025, 0.71], WHITE, 0.01, PAINTED);
+  for (const x of SIDES) a.box([0.035, 0.54, 1.34], [x * 0.2725, -0.29, 0.71], WHITE, 0.012, PAINTED);
+  for (const z of [0.06, 1.36]) a.box([0.58, 0.55, 0.04], [0, -0.29, z], WHITE, 0.012, PAINTED);
+  a.quad(0.52, 1.28, [0, -0.042, 0.71], 0xf6f8f5);
+  for (const z of FRIDGE.shelves) a.box([0.51, 0.46, 0.012], [0, -0.28, z], 0xcfdde0);
+  a.box([0.46, 0.4, 0.2], [0, -0.27, 0.2], 0xb9cdd2, 0.015);
+  a.box([0.12, 0.05, 0.03], [0, -0.3, 1.325], 0xfff4d6, 0, LIT);
+}
+
+function fridgeDoor(a: Carver): void {
+  const middle = FRIDGE.wide / 2;
+  a.box([FRIDGE.wide, 0.05, 1.33], [middle, 0, 0.71], WHITE, 0.02, PAINTED);
+  a.box([0.5, 0.006, 1.22], [middle, 0.027, 0.71], 0xf6f8f5);
+  for (const z of [0.4, 0.85]) a.box([0.46, 0.08, 0.07], [middle, 0.06, z], 0xcfdde0, 0.01);
+  for (const z of [0.95, 1.16]) a.box([0.025, 0.04, 0.14], [middle + 0.22, -0.04, z], STEEL, 0.01);
+  for (const [x, z, color] of [[-0.12, 1.22, 0xf0c04c], [-0.02, 1.16, CREAM], [-0.14, 0.84, 0xd4544a], [0.02, 0.8, CREAM]] as const) a.box([0.09, 0.006, 0.11], [middle + x, -0.028, z], color, 0, { turn: [0, 0.08 * (x * 10), 0] });
 }
 
 function wardrobe(a: Carver): void {
-  a.box([1.0, 0.54, 1.86], [0, -0.28, 1.0], WHITE, 0.015, PAINTED);
+  a.box([1.0, 0.03, 1.86], [0, -0.025, 1.0], WHITE, 0, PAINTED);
+  for (const x of SIDES) a.box([0.03, 0.52, 1.86], [x * 0.485, -0.27, 1.0], WHITE, 0.01, PAINTED);
   a.box([1.08, 0.6, 0.07], [0, -0.29, 1.95], WALNUT, 0.02);
   a.box([1.04, 0.56, 0.08], [0, -0.28, 0.05], WALNUT);
-  for (const x of SIDES) {
-    a.box([0.46, 0.02, 1.7], [x * 0.24, -0.555, 1.02], WHITE, 0.01, PAINTED);
-    a.box([0.34, 0.012, 1.0], [x * 0.24, -0.568, 1.28], WALNUT, 0.004);
-    a.ball(0.02, [x * 0.045, -0.58, 1.0], BRASS, 1);
-  }
+  a.tube([[-0.47, -0.28, 1.76], [0.47, -0.28, 1.76]], 0.012, BRASS, 6);
+}
+
+function wardrobeDoor(a: Carver): void {
+  const middle = WARDROBE.leaf / 2;
+  a.box([WARDROBE.leaf, 0.02, 1.76], [middle, 0, 1.0], WHITE, 0.008, PAINTED);
+  for (const y of SIDES) a.box([0.32, 0.006, 1.0], [middle, y * 0.012, 1.2], WALNUT, 0.002);
+  for (const y of SIDES) a.ball(0.018, [WARDROBE.leaf - 0.04, y * 0.025, 1.0], BRASS, 1);
 }
 
 function nightstand(a: Carver): void {
-  a.box([0.4, 0.36, 0.44], [0, -0.2, 0.32], OAK, 0.015);
+  a.box([0.4, 0.34, 0.24], [0, -0.19, 0.22], OAK, 0.012);
+  for (const x of SIDES) a.box([0.02, 0.36, 0.2], [x * 0.19, -0.2, 0.43], OAK, 0.006);
+  a.box([0.4, 0.36, 0.02], [0, -0.2, 0.53], OAK, 0.006);
+  a.box([0.38, 0.02, 0.2], [0, -0.03, 0.43], OAK);
   legs(a, 0.4, 0.36, 0.12, -0.2, WALNUT, 0.035);
-  a.box([0.34, 0.02, 0.17], [0, -0.385, 0.42], WALNUT, 0.006);
-  a.ball(0.014, [0, -0.4, 0.42], BRASS, 1);
+}
+
+function drawer(a: Carver): void {
+  const { wide, deep, high } = DRAWER;
+  a.box([wide, 0.02, high], [0, 0, 0], WHITE, 0.006, PAINTED);
+  a.ball(0.014, [0, -0.018, 0], BRASS, 1);
+  a.box([wide - 0.03, deep, 0.008], [0, deep / 2, -high / 2 + 0.02], OAK);
+  for (const x of SIDES) a.box([0.008, deep, high * 0.6], [x * (wide / 2 - 0.02), deep / 2, -0.02], OAK);
+  a.box([wide - 0.03, 0.008, high * 0.6], [0, deep, -0.02], OAK);
+}
+
+function key(a: Carver): void {
+  a.ring(0.016, 0.004, [-0.03, 0, 0.004], BRASS, 10, 5);
+  a.box([0.055, 0.006, 0.005], [0.014, 0, 0.004], BRASS);
+  for (const x of [0.028, 0.038]) a.box([0.005, 0.014, 0.005], [x, -0.008, 0.004], BRASS);
 }
 
 function radiator(a: Carver): void {
   along(9, 0.76, (x) => a.box([0.065, 0.1, 0.52], [x, -0.08, 0.36], PORCELAIN, 0.022));
   a.tube([[-0.36, -0.08, 0.1], [-0.36, -0.08, 0], [-0.36, -0.08, 0.12]], 0.012, STEEL, 6);
-  a.cylinder(0.025, 0.05, [0.42, -0.08, 0.56], IRON, 0, 8, { turn: [0, UP, 0] });
+}
+
+function valve(a: Carver): void {
+  a.cylinder(0.025, 0.05, [0, 0, 0], IRON, 0, 8, { turn: [0, UP, 0] });
+  a.box([0.012, 0.09, 0.02], [0.05, 0, 0], 0xb0322c, 0.004);
 }
 
 function table(a: Carver): void {
@@ -159,7 +199,42 @@ function ceilingLamp(a: Carver): void {
   a.cylinder(0.05, 0.03, [0, 0, -0.03], BRASS, 0, 10);
   a.cylinder(0.006, 0.36, [0, 0, -0.38], IRON, 0, 4);
   turned(a, [[0.19, 0], [0.17, 0.05], [0.05, 0.13], [0.02, 0.16]], [0, 0, -0.52], WHITE, 14, PAINTED);
+}
+
+function bulb(a: Carver): void {
   a.ball(0.055, [0, 0, -0.5], 0xffe2ae, 2, LIT);
+}
+
+function burner(a: Carver): void {
+  a.tube(Array.from({ length: 14 }, (_, i): Vec => [Math.cos((i / 14) * TAU) * 0.066, Math.sin((i / 14) * TAU) * 0.066, 0]), 0.01, 0xff6a2c, 5, { isClosed: true, ...LIT });
+}
+
+function stream(a: Carver): void {
+  a.cylinder(0.009, 1, [0, 0, -1], 0xbfe4ee, 0, 7);
+}
+
+function steam(a: Carver): void {
+  for (const [x, y, z, r] of [[0, 0, 0, 0.03], [0.022, 0.01, 0.045, 0.038], [-0.014, -0.008, 0.095, 0.03]] as const) a.ball(r, [x, y, z], 0xf2f5f6, 1);
+}
+
+function hungClothes(a: Carver): void {
+  a.tube([[-0.13, 0, -0.07], [0, 0, 0], [0.13, 0, -0.07]], 0.007, WALNUT, 4);
+  a.box([0.3, 0.08, 0.62], [0, 0, -0.4], WHITE, 0.03, { taper: 0.86, paint: true });
+}
+
+function milk(a: Carver): void {
+  turned(a, [[0.036, 0], [0.036, 0.12], [0.018, 0.17], [0.02, 0.19], [0, 0.19]], [0, 0, 0], 0xf4f2ea, 10);
+  a.cylinder(0.021, 0.012, [0, 0, 0.186], 0x3f86b8, 0, 10);
+}
+
+function cheese(a: Carver): void {
+  a.box([0.15, 0.09, 0.06], [0, 0, 0.03], 0xf0c04c, 0.012);
+  for (const x of [-0.04, 0.012, 0.05]) a.ball(0.013, [x, -0.043, 0.03 + x * 0.2], 0xd9a32e, 1);
+}
+
+function jar(a: Carver): void {
+  a.cylinder(0.04, 0.09, [0, 0, 0], WHITE, 0.008, 12, PAINTED);
+  a.cylinder(0.041, 0.018, [0, 0, 0.09], CREAM, 0.003, 12);
 }
 
 function geranium(a: Carver): void {
@@ -207,16 +282,28 @@ export const HOME_PROPS: Recipes = {
   home_stove: made(5, stoveUnit),
   home_counter: made(6, (a) => {
     kitchenRow(a, 0.6);
-    for (const [z, h] of [[0.72, 0.2], [0.36, 0.44]] as const) {
-      a.box([0.55, 0.02, h], [0, -0.57, z], WHITE, 0.01, PAINTED);
-      a.box([0.16, 0.03, 0.02], [0, -0.59, z + h / 2 - 0.06], BRASS, 0.008);
-    }
+    a.box([0.55, 0.02, 0.44], [0, -0.57, 0.36], WHITE, 0.01, PAINTED);
+    a.box([0.16, 0.03, 0.02], [0, -0.59, 0.52], BRASS, 0.008);
+    a.quad(0.5, 0.16, [0, -0.562, 0.72], IRON);
   }),
   home_kettle: made(7, kettle),
   home_fridge: made(8, fridge),
+  home_fridge_door: made(27, fridgeDoor, 0.1),
+  home_milk: made(28, milk, 0),
+  home_cheese: made(29, cheese, 0),
+  home_jar: made(30, jar, 0),
   home_wardrobe: made(9, wardrobe),
+  home_wardrobe_door: made(31, wardrobeDoor, 0.1),
+  home_clothes: made(32, hungClothes, 0.1),
+  home_bulb: made(33, bulb, 0),
+  home_burner: made(34, burner, 0),
+  home_stream: made(35, stream, 0),
+  home_steam: made(36, steam, 0),
   home_nightstand: made(10, nightstand),
   home_radiator: made(11, radiator),
+  home_valve: made(37, valve, 0),
+  home_drawer: made(38, drawer, 0.1),
+  home_key: made(39, key, 0),
   home_table: made(12, table),
   home_chair: made(13, chair),
   home_tub: made(14, tub),

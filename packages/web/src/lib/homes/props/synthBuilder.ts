@@ -63,8 +63,8 @@ function sequencer(a: Carver): void {
   along(6, 1.1, (x) => a.box([0.17, 0.012, 0.5], [x, -0.445, 0.36], 0x5e3f2c, 0.006));
 }
 
-function pad(a: Carver): void {
-  a.box([0.115, 0.115, 0.024], [0, 0, 0.012], WHITE, 0.012, { glow: true });
+function pad(a: Carver, color: number, glow: boolean): void {
+  a.box([0.115, 0.115, 0.024], [0, 0, 0.012], color, 0.012, { glow });
 }
 
 function keyboardStand(a: Carver): void {
@@ -100,11 +100,15 @@ function solderDesk(a: Carver): void {
   a.box([0.15, 0.13, 0.1], [-0.5, 0.2, 0.87], 0x37506b, 0.01);
   a.box([0.06, 0.004, 0.03], [-0.5, 0.133, 0.88], 0xff6a3c, 0, LIT);
   a.tube([[-0.5, 0.14, 0.86], [-0.42, 0, 0.83], [-0.36, -0.1, 0.84]], 0.006, 0x17181c, 5);
-  a.tube([[-0.38, -0.1, 0.845], [-0.27, -0.06, 0.9]], 0.011, 0xf08a3c, 6);
   a.tube([[-0.7, 0.3, 0.82], [-0.7, 0.3, 1.32], [-0.24, 0.06, 1.4]], 0.012, IRON, 6);
   a.ring(0.1, 0.012, [-0.18, 0.02, 1.38], CREAM, 18, 6, [0.25, 0, 0]);
   a.cylinder(0.092, 0.006, [-0.18, 0.02, 1.377], 0xdff3ff, 0, 18, { turn: [0.25, 0, 0], glow: true });
   for (let i = 0; i < 3; i += 1) a.ring(0.045, 0.012, [0.12 + i * 0.012, 0.26, 0.835 + i * 0.026], CORDS[i]!, 12, 5);
+}
+
+function iron(a: Carver): void {
+  a.tube([[0, 0, 0], [0.03, 0.012, 0.014]], 0.004, STEEL, 5);
+  a.tube([[0.03, 0.012, 0.014], [0.14, 0.052, 0.069]], 0.011, 0xf08a3c, 6);
 }
 
 function speaker(a: Carver): void {
@@ -185,6 +189,13 @@ function neonNote(a: Carver): void {
   for (const x of SIDES) a.box([0.02, 0.05, 0.02], [x * 0.6, -0.025, 0.02], IRON);
 }
 
+function partsDrawer(a: Carver): void {
+  a.box([0.088, 0.012, 0.1], [0, 0, 0], 0xf4c430, 0.003);
+  a.box([0.08, 0.13, 0.03], [0, 0.066, -0.03], 0xe9e2d2);
+  a.box([0.034, 0.014, 0.014], [0, -0.012, -0.025], BRASS);
+  for (let i = 0; i < 5; i += 1) a.ball(0.01, [-0.024 + i * 0.012, 0.03 + (i % 3) * 0.03, -0.008], any(a, CORDS), 1);
+}
+
 function drawers(a: Carver): void {
   a.box([0.62, 0.22, 1.2], [0, -0.12, 0.6], 0x37506b, 0.01);
   for (let row = 0; row < 10; row += 1) along(6, 0.58, (x) => {
@@ -196,7 +207,10 @@ function drawers(a: Carver): void {
 export const SYNTH_BUILDER_PROPS: Recipes = {
   ...Object.fromEntries([61, 62].map((seed, i) => [`synth_wall_${i}`, made(seed, synthWall, 0.2)])),
   synth_sequencer: made(64, sequencer, 0.3),
-  synth_pad: made(65, pad, 0),
+  synth_pad: made(65, (a) => pad(a, 0x3a4660, false), 0),
+  synth_pad_on: made(65, (a) => pad(a, 0x40e0c8, true), 0),
+  synth_pad_now: made(65, (a) => pad(a, WHITE, true), 0),
+  synth_iron: made(76, iron, 0),
   synth_keys: made(66, keyboardStand, 0.3),
   synth_desk: made(67, solderDesk, 0.4),
   synth_speaker: made(68, speaker, 0.3),
@@ -207,5 +221,6 @@ export const SYNTH_BUILDER_PROPS: Recipes = {
   synth_lava: made(73, lavaLamp, 0),
   synth_neon: made(74, (a) => a.at([0, 0, 0], [0, 0, 0], () => neonNote(a)), 0),
   synth_drawers: made(75, drawers, 0.2),
+  synth_drawer: made(77, partsDrawer, 0),
   ...SYNTH_CLUTTER,
 };

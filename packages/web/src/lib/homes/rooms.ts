@@ -36,7 +36,7 @@ export interface Shell {
   readonly windows: readonly Window[];
 }
 
-const FLAT_PAINT = [0, 0, 0, 0] as const;
+export const FLAT_PAINT = [0, 0, 0, 0] as const;
 
 function board({ stone }: Site, x: number, y: number, z: number, w: number, h: number, d: number, color: number): void {
   const paint: Finish = { kind: "inside", color, plan: FLAT_PAINT };

@@ -2,7 +2,7 @@ import type { Quad } from "../world/plan.ts";
 import { blend } from "../world/sculptor.ts";
 import type { Site } from "../world/site.ts";
 import type { Window } from "./flat.ts";
-import type { Decor, Room } from "./rooms.ts";
+import { type Decor, FLAT_PAINT, type Room } from "./rooms.ts";
 
 type Spot = readonly [x: number, z: number];
 
@@ -53,7 +53,7 @@ export function sunOnFloor(window: Window, room: Quad, sun: Sunward): readonly S
 
 function layCell(site: Site, shape: readonly Spot[], color: number): void {
   const at = (i: number) => [shape[i]![0], ABOVE_THE_FLOOR, shape[i]![1]] as const;
-  for (let i = 1; i < shape.length - 1; i += 2) site.stone.quad(at(0), at(i), at(i + 1), at(Math.min(i + 2, shape.length - 1)), "inside", color);
+  for (let i = 1; i < shape.length - 1; i += 2) site.stone.quad(at(0), at(i), at(i + 1), at(Math.min(i + 2, shape.length - 1)), "inside", color, FLAT_PAINT);
 }
 
 export function layLight(site: Site, shape: readonly Spot[], { x0, z1 }: Quad, { floor, ground }: Decor): void {

@@ -9,6 +9,7 @@ const LINES = [0xd4443f, 0x3f86b8, 0xe0a030, 0x2f5d46] as const;
 
 export const SHELF = { piece: 0.5, radius: 0.25, depth: 0.15 } as const;
 const GAUGE = 0.03;
+export const DESTINATIONS = ["DEPOT", "HOME", "SORRY"] as const;
 
 function track(a: Carver, from: Vec, length: number): void {
   const [x0, y, z] = from;
@@ -93,13 +94,6 @@ function tramFront(a: Carver): void {
   a.cylinder(0.11, 0.05, [0, 0.0, 0.5], CREAM, 0.012, 16, { turn: [UP, 0, 0] });
   a.cylinder(0.085, 0.02, [0, -0.045, 0.5], 0xfff0c0, 0, 16, { turn: [UP, 0, 0], glow: true });
   a.box([0.9, 0.2, 0.26], [0, 0.08, 2.12], IRON, 0.02);
-  for (const [y, turn] of [[-0.024, 0], [0.184, Math.PI]] as const) {
-    a.box([0.84, 0.008, 0.2], [0, y, 2.12], 0x8a7748, 0, LIT);
-    a.at([0, y + (turn ? 0.006 : -0.006), 2.12], [0, 0, turn], () => {
-      a.write("DEPOT", 0.13, [0.1, 0, 0], 0x17181c, [0, 0, 0], 0.01);
-      a.write("4", 0.15, [-0.33, 0, 0], 0xb0322c, [0, 0, 0], 0.013);
-    });
-  }
   for (const s of SIDES) {
     const x = s * 0.63;
     for (const [z, h, color] of [[0.37, 0.5, GREEN], [0.66, 0.08, 0xc9a053], [0.84, 0.28, CREAM], [1.93, 0.14, CREAM]] as const) a.box([0.04, 0.6, h], [x, 0.74, z], color);
@@ -107,6 +101,16 @@ function tramFront(a: Carver): void {
     a.box([0.05, 0.6, 0.04], [x, 0.74, 1.0], WALNUT, 0.01);
     a.tube([[x, 1.09, 0.7], [x, 1.13, 0.74], [x, 1.13, 1.44], [x, 1.09, 1.48]], 0.014, BRASS, 7);
     a.write("4", 0.3, [x + s * 0.024, 0.74, 0.37], 0xe8c878, [0, 0, s * UP], 0.014);
+  }
+}
+
+function destination(a: Carver, name: string): void {
+  for (const [y, turn] of [[-0.024, 0], [0.184, Math.PI]] as const) {
+    a.box([0.84, 0.008, 0.2], [0, y, 0], 0x8a7748, 0, LIT);
+    a.at([0, y + (turn ? 0.006 : -0.006), 0], [0, 0, turn], () => {
+      a.write(name, 0.13, [0.1, 0, 0], 0x17181c, [0, 0, 0], 0.01);
+      a.write("4", 0.15, [-0.33, 0, 0], 0xb0322c, [0, 0, 0], 0.013);
+    });
   }
 }
 
@@ -175,17 +179,18 @@ function uniform(a: Carver): void {
   for (const z of [-0.3, -0.42, -0.54]) a.ball(0.013, [0, -0.162, z], BRASS, 1);
 }
 
+export const ROUTES: readonly (readonly (readonly [number, number])[])[] = [
+  [[-0.62, 0.26], [-0.2, 0.26], [0.1, -0.04], [0.62, -0.04]],
+  [[-0.56, -0.28], [-0.3, -0.28], [0.12, 0.14], [0.12, 0.32]],
+  [[-0.4, 0.33], [-0.4, -0.12], [0.4, -0.12], [0.4, -0.33]],
+  [[-0.64, 0.08], [0.24, 0.08], [0.42, 0.26], [0.62, 0.26]],
+];
+
 function routeMap(a: Carver): void {
   a.box([1.5, 0.03, 0.86], [0, -0.015, 0], WALNUT, 0.01);
   a.box([1.42, 0.01, 0.78], [0, -0.033, 0], 0xf2ead6);
   a.sheet([[[-0.7, -0.039, -0.1], [-0.2, -0.039, -0.02], [0.3, -0.039, -0.22], [0.7, -0.039, -0.16]], [[-0.7, -0.039, -0.02], [-0.2, -0.039, 0.05], [0.3, -0.039, -0.13], [0.7, -0.039, -0.08]]], [0, 1, 0], () => ({ color: 0xb4d3dc }));
-  const routes: readonly (readonly (readonly [number, number])[])[] = [
-    [[-0.62, 0.26], [-0.2, 0.26], [0.1, -0.04], [0.62, -0.04]],
-    [[-0.56, -0.28], [-0.3, -0.28], [0.12, 0.14], [0.12, 0.32]],
-    [[-0.4, 0.33], [-0.4, -0.12], [0.4, -0.12], [0.4, -0.33]],
-    [[-0.64, 0.08], [0.24, 0.08], [0.42, 0.26], [0.62, 0.26]],
-  ];
-  routes.forEach((route, i) => {
+  ROUTES.forEach((route, i) => {
     a.tube(route.map(([x, z]): Vec => [x, -0.042, z]), i === 3 ? 0.012 : 0.008, LINES[i]!, 5);
     for (const [x, z] of route) a.cylinder(0.02, 0.006, [x, -0.042, z], CREAM, 0, 10, { turn: [UP, 0, 0] });
   });
@@ -199,18 +204,21 @@ function stationClock(a: Carver): void {
     const turn = (i / 12) * TAU;
     a.box([i % 3 ? 0.008 : 0.016, 0.004, 0.036], [Math.sin(turn) * 0.145, -0.098, Math.cos(turn) * 0.145], 0x17181c, 0, { turn: [0, turn, 0] });
   }
-  for (const [turn, length, wide] of [[5.35, 0.09, 0.014], [0.63, 0.135, 0.01]] as const) a.box([wide, 0.004, length], [(Math.sin(turn) * length) / 2, -0.103, (Math.cos(turn) * length) / 2], 0x17181c, 0, { turn: [0, turn, 0] });
   a.cylinder(0.011, 0.012, [0, -0.1, 0], 0xb0322c, 0, 8, { turn: [UP, 0, 0] });
 }
+
+function clockHand(a: Carver, length: number, wide: number, depth: number): void {
+  a.box([wide, 0.004, length], [0, -depth, length / 2 - 0.015], 0x17181c);
+}
+
+export const BENCH_DRAWERS = [0.2, 0.4, 0.6] as const;
 
 function workBench(a: Carver): void {
   a.box([1.2, 0.62, 0.035], [0, -0.33, 0.75], OAK, 0.01);
   for (const x of SIDES) {
-    a.box([0.36, 0.54, 0.66], [x * 0.4, -0.31, 0.4], WALNUT, 0.012);
-    for (const z of [0.24, 0.44, 0.64]) {
-      a.box([0.32, 0.014, 0.17], [x * 0.4, -0.585, z], OAK, 0.006);
-      a.ball(0.012, [x * 0.4, -0.6, z], BRASS, 1);
-    }
+    for (const s of SIDES) a.box([0.02, 0.54, 0.66], [x * 0.4 + s * 0.17, -0.31, 0.4], WALNUT, 0.006);
+    a.box([0.34, 0.02, 0.66], [x * 0.4, -0.05, 0.4], WALNUT);
+    for (const z of BENCH_DRAWERS) a.box([0.33, 0.5, 0.012], [x * 0.4, -0.31, z - 0.1], WALNUT);
   }
   a.box([0.5, 0.36, 0.008], [0, -0.36, 0.772], 0x3f6e52);
   for (let i = 0; i < 4; i += 1) turned(a, [[0.022, 0], [0.022, 0.05], [0.018, 0.056], [0, 0.056]], [-0.48 + i * 0.06, -0.16, 0.768], [GREEN, CREAM, 0xb0322c, 0xe0a030][i]!, 8);
@@ -218,7 +226,6 @@ function workBench(a: Carver): void {
   for (let i = 0; i < 5; i += 1) a.tube([[0.42, -0.14, 0.8], [0.42 + Math.cos(i * 1.3) * 0.03, -0.14 + Math.sin(i * 1.3) * 0.03, 0.94 + (i % 3) * 0.02]], 0.004, i % 2 ? OAK : 0xb0322c, 4);
   a.tube([[0.5, -0.06, 0.76], [0.5, -0.06, 1.12], [0.24, -0.24, 1.26]], 0.01, IRON, 6);
   turned(a, [[0.09, 0], [0.04, 0.1], [0, 0.11]], [0.2, -0.27, 1.17], GREEN, 14);
-  a.cylinder(0.08, 0.004, [0.2, -0.27, 1.172], 0xffe2ae, 0, 14, LIT);
 }
 
 export const TRAM_DRIVER_PROPS: Recipes = {
@@ -228,6 +235,7 @@ export const TRAM_DRIVER_PROPS: Recipes = {
   tram_portal: made(43, portal, 0.1),
   tram_model: made(44, modelTram, 0.1),
   tram_front: made(45, tramFront, 0.4),
+  ...Object.fromEntries(DESTINATIONS.map((name, i) => [`tram_roll_${i}`, made(100 + i, (a) => destination(a, name), 0)])),
   tram_controller: made(46, controller, 0.3),
   tram_crank: made(47, crank, 0.1),
   tram_stool: made(48, driverStool, 0.3),
@@ -237,6 +245,10 @@ export const TRAM_DRIVER_PROPS: Recipes = {
   tram_uniform: made(52, uniform, 0.2),
   tram_map: made(53, routeMap, 0.1),
   tram_clock: made(54, stationClock, 0.1),
+  tram_hour_hand: made(57, (a) => clockHand(a, 0.1, 0.014, 0.102), 0),
+  tram_minute_hand: made(58, (a) => clockHand(a, 0.15, 0.01, 0.107), 0),
+  tram_map_light: made(59, (a) => a.ball(0.016, [0, -0.052, 0], 0xffe08a, 1, LIT), 0),
   tram_workbench: made(55, workBench, 0.4),
+  tram_workbench_bulb: made(56, (a) => a.cylinder(0.08, 0.004, [0.2, -0.27, 1.172], 0xffe2ae, 0, 14, LIT), 0),
   ...TRAM_KEEPSAKES,
 };

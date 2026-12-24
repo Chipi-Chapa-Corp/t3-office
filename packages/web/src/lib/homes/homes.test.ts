@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { Deed, Guest, LiveRoom, Moment, Piece, Room } from "../venues/venue.ts";
+import { standPiece } from "../venues/livingVenue.ts";
 import { KIT_UNIT, packModel } from "../world/kitFormat.ts";
-import type { Placement } from "../world/plan.ts";
-import { furnishSynthBuilder, shapeSynthBuilder } from "./homes/synthBuilder.ts";
-import { furnishTramDriver, LINE_FOUR, shapeTramDriver } from "./homes/tramDriver.ts";
+import { type Household, moveIn } from "./fittings/fitting.ts";
+import type { Window } from "./flat.ts";
+import { shapeSynthBuilder, synthBuilder } from "./homes/synthBuilder.ts";
+import { LINE_FOUR, shapeTramDriver, tramDriver } from "./homes/tramDriver.ts";
 import { HOME_PROPS } from "./props/common.ts";
 import { STAIRWELL_PROPS } from "./props/stairwell.ts";
 import { SYNTH_BUILDER_PROPS } from "./props/synthBuilder.ts";
@@ -12,6 +15,9 @@ import { type Bounds, depthOf, footprintsOf, walkFrom } from "./testing/floorPla
 const TOUCH = 0.07;
 const STANDING = 0.35;
 const MOST_CORNERS = 30_000;
+const ARM = 1.3;
+const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, doorX: -1.5, paint: 0, seed: 1 };
+const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
 
 const packs = { shared: HOME_PROPS, tram: TRAM_DRIVER_PROPS, synth: SYNTH_BUILDER_PROPS, stairwell: STAIRWELL_PROPS };
 const models = Object.fromEntries(Object.entries(packs).map(([pack, recipes]) => [pack, Object.entries(recipes).map(([name, make]) => ({ name, geometry: make().build() }))]));
@@ -25,34 +31,149 @@ const bounds = new Map(
     }),
 );
 
-const belongsInside = (outer: string, inner: string) => (outer === "tram_front" && ["tram_controller", "tram_stool"].includes(inner)) || (outer.startsWith("synth_wall") && ["synth_speaker", "synth_sequencer"].includes(inner));
+const isPartOf = (part: string, whole: string) => part.startsWith(whole) || (whole === "tram_front" && ["tram_controller", "tram_stool"].includes(part)) || (whole.startsWith("synth_wall") && ["synth_speaker", "synth_sequencer"].includes(part));
+const WINDOW: Window = { x: -0.91, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0, balcony: null };
+
+function live(household: Household) {
+  const venue = moveIn(household);
+  const { pieces, moving } = venue.furnish(ROOM);
+  const notes = new Map<string, { readonly id: string; readonly work: string; readonly by: string; readonly at: number }>();
+  const shown = new Map<string, Piece | boolean>(Object.entries(moving));
+  const play = vi.fn<LiveRoom["play"]>();
+  let clock = 1000;
+  let deeds: Deed[] = [];
+  const running = venue.run({
+    room: ROOM,
+    notes: {
+      read: (name) => notes.get(name) ?? null,
+      write: (name, work) => void (work === "" ? notes.delete(name) : notes.set(name, { id: name, work, by: "you", at: clock * 1000 })),
+    },
+    move: (name, piece) => void shown.set(name, piece),
+    pose: () => undefined,
+    signal: () => undefined,
+    show: (name, isShown) => void shown.set(`${name} is shown`, isShown),
+    shine: () => undefined,
+    play,
+    offer: (deed) => void deeds.push(deed),
+    bend: () => undefined,
+    direct: () => undefined,
+  });
+  const step = (seconds: number, rest: Partial<Moment> = {}) => {
+    for (const end = clock + seconds; clock < end - 1e-6; ) {
+      clock += 1 / 60;
+      deeds = [];
+      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], held: new Set(), ...rest });
+    }
+  };
+  step(1);
+  const press = (verb: string) => deeds.find((deed) => deed.verb === verb)!.press();
+  return { placed: [...pieces, ...Object.values(moving)], notes, shown, play, step, press, deeds: () => deeds };
+}
+
+const you = (at: Guest["at"], seat: string | null = null): Pick<Moment, "guests"> => ({ guests: [{ id: "you", at, seat, isYou: true }] });
 
 describe.each([
-  { who: "tram driver", shell: shapeTramDriver([]), home: furnishTramDriver([]), pack: "tram" },
-  { who: "synth builder", shell: shapeSynthBuilder([]), home: furnishSynthBuilder(), pack: "synth" },
-])("the home of the $who", ({ shell, home, pack }) => {
-  const furniture = footprintsOf(home.placements, (asset) => bounds.get(asset)!);
+  { who: "tram driver", shell: shapeTramDriver([]), household: tramDriver([WINDOW]), pack: "tram" },
+  { who: "synth builder", shell: shapeSynthBuilder([]), household: synthBuilder(), pack: "synth" },
+])("the home of the $who", ({ shell, household, pack }) => {
+  const placements = live(household).placed.map((piece) => standPiece(HERE, piece));
+  const furniture = footprintsOf(placements, (asset) => bounds.get(asset)!);
+  const [entrance, ...doors] = shell.doors;
+  const reaches = walkFrom([entrance!.x + STANDING, entrance!.z], shell, furniture);
 
   it("has no piece of furniture inside another", () => {
-    const clashes = furniture.flatMap((a, i) => furniture.slice(i + 1).flatMap((b) => (depthOf(a, b) > TOUCH && !belongsInside(a.asset, b.asset) ? [`${a.asset} in ${b.asset}`] : [])));
+    const clashes = furniture.flatMap((a, i) => furniture.slice(i + 1).flatMap((b) => (depthOf(a, b) > TOUCH && !isPartOf(a.asset, b.asset) && !isPartOf(b.asset, a.asset) ? [`${a.asset} in ${b.asset}`] : [])));
     expect(clashes).toEqual([]);
   });
 
   it("can be walked through every door from both sides", () => {
-    const [entrance, ...doors] = shell.doors;
-    const reaches = walkFrom([entrance!.x + STANDING, entrance!.z], shell, furniture);
     const blocked = doors.flatMap(({ x, z, turn }) => [-1, 1].flatMap((side) => (reaches([x + Math.sin(turn) * STANDING * side, z + Math.cos(turn) * STANDING * side], 0.15) ? [] : [`${x}, ${z} from side ${side}`])));
     expect(blocked).toEqual([]);
   });
 
+  it("offers everything it can do to somebody who stands in front of it", () => {
+    const room = live(household);
+    const placeOf = ({ verb, at }: Deed) => `${verb} at ${at[0].toFixed(2)}, ${at[2].toFixed(2)}`;
+    const unreachable = new Set(room.deeds().map(placeOf));
+    for (const { x0, x1, z0, z1 } of shell.rooms) {
+      for (let x = x0 + 0.1; x < x1; x += 0.1) {
+        for (let z = z0 + 0.1; z < z1; z += 0.1) {
+          if (!reaches([x, z], 0.08)) continue;
+          room.step(1 / 60, you([x, 0, z]));
+          const away = ({ at }: Deed) => Math.hypot(at[0] - x, at[2] - z);
+          const nearest = room.deeds().toSorted((a, b) => away(a) - away(b))[0]!;
+          if (away(nearest) < ARM) unreachable.delete(placeOf(nearest));
+        }
+      }
+    }
+    expect([...unreachable]).toEqual([]);
+  });
+
+  it("answers everything one can press, for the eye and the ear", () => {
+    const silent = live(household)
+      .deeds()
+      .flatMap(({ verb }, i) => {
+        const room = live(household);
+        const before = JSON.stringify([...room.shown]);
+        room.play.mockClear();
+        room.deeds()[i]!.press();
+        room.step(0.6);
+        return room.play.mock.calls.length > 0 || JSON.stringify([...room.shown]) !== before ? [] : [verb];
+      });
+    expect(silent).toEqual([]);
+  });
+
   it("keeps every piece of furniture under the ceiling", () => {
-    const heightOf = (scale: Placement["scale"]) => (typeof scale === "number" ? scale : scale[1]);
-    const tooTall = home.placements.filter(({ asset, y, scale }) => y + bounds.get(asset)!.high[1] * heightOf(scale) > shell.height + 0.005);
+    const tooTall = placements.filter(({ asset, y, scale }) => y + bounds.get(asset)!.high[1] * (typeof scale === "number" ? scale : scale[1]) > shell.height + 0.005);
     expect(tooTall.map(({ asset }) => asset)).toEqual([]);
   });
 
-  it("costs no more than one place in town may", () => {
-    expect([...models.shared!, ...models[pack]!].reduce((sum, { geometry }) => sum + geometry.position.length / 4, 0)).toBeLessThan(MOST_CORNERS);
+  it("uses only models it brings, and brings no more than one place in town may", () => {
+    const own = new Set(placements.map(({ asset }) => asset));
+    const brought = [...models.shared!, ...models[pack]!];
+    expect([...own].filter((asset) => !brought.some(({ name }) => name === asset))).toEqual([]);
+    expect(models[pack]!.filter(({ name }) => !own.has(name) && !/_pad_/.test(name)).map(({ name }) => name)).toEqual([]);
+    expect(brought.filter(({ name }) => own.has(name) || /_pad_/.test(name)).reduce((sum, { geometry }) => sum + geometry.position.length / 4, 0)).toBeLessThan(MOST_CORNERS);
+  });
+});
+
+describe("line four", () => {
+  const carOf = (room: ReturnType<typeof live>) => room.shown.get("line_car") as Piece;
+  const inTheCab = you([1.98, 0, -0.92], "tram_stool-0");
+
+  it("runs by itself, faster in a higher notch, and stands still in none", () => {
+    const room = live(tramDriver([]));
+    const gone = (seconds: number) => {
+      const from = carOf(room).at;
+      room.step(seconds, inTheCab);
+      const to = carOf(room).at;
+      return Math.hypot(to[0] - from[0], to[2] - from[2]);
+    };
+    const press = (code: string) => {
+      room.step(1 / 60, { ...inTheCab, held: new Set([code]) });
+      room.step(1 / 60, inTheCab);
+    };
+    const usual = gone(0.5);
+    expect(usual).toBeGreaterThan(0.05);
+    press("KeyW");
+    expect(gone(0.5)).toBeGreaterThan(usual);
+    for (let i = 0; i < 9; i += 1) press("KeyS");
+    expect(gone(2)).toBe(0);
+  });
+
+  it("halts at the pole for somebody who presses there, and goes on", () => {
+    const room = live(tramDriver([]));
+    room.press("Press for a stop");
+    let stoodAt: Piece["at"] | null = null;
+    for (let second = 0; second < 90 && !stoodAt; second += 1) {
+      const before = carOf(room).at;
+      room.step(1);
+      const now = carOf(room).at;
+      if (Math.hypot(now[0] - before[0], now[2] - before[2]) < 1e-6) stoodAt = now;
+    }
+    expect(Math.hypot(stoodAt![0] - 3.39, stoodAt![2] + 3.53)).toBeLessThan(0.05);
+    room.step(8);
+    expect(carOf(room).at).not.toEqual(stoodAt);
   });
 });
 

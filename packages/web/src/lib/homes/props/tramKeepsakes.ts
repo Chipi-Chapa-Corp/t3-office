@@ -64,6 +64,13 @@ function ticketBoard(a: Carver): void {
   }
 }
 
+function freshTicket(a: Carver): void {
+  a.box([0.15, 0.003, 0.08], [0, 0, 0], 0xf0c04c);
+  a.quad(0.1, 0.012, [-0.012, -0.004, 0.016], 0x4a4d55);
+  a.quad(0.018, 0.018, [0.05, -0.004, -0.018], 0x6a4a30);
+  a.ball(0.007, [0, -0.005, 0.03], 0xb0322c, 1);
+}
+
 function gong(a: Carver): void {
   a.box([0.13, 0.03, 0.13], [0, -0.015, 0], WALNUT, 0.01);
   a.cylinder(0.014, 0.05, [0, -0.025, 0], IRON, 0, 8, { turn: [UP, 0, 0] });
@@ -145,6 +152,7 @@ function repairTools(a: Carver): void {
 export const TRAM_KEEPSAKES: Recipes = {
   ...Object.fromEntries(SCENES.map((scene, i) => [`tram_photo_${i}`, made(80 + i, (a) => photo(a, scene), 0)])),
   tram_tickets: made(84, ticketBoard, 0),
+  tram_ticket: made(83, freshTicket, 0),
   tram_gong: made(85, gong, 0.1),
   tram_gong_cord: made(86, gongCord, 0),
   tram_display: made(87, display, 0.1),
