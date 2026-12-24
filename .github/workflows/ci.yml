@@ -121,13 +121,26 @@ jobs:
 
   publish:
     name: Publish the build
-    needs: [build, tests]
+    needs: build
     if: needs.build.outputs.needed && !inputs.afresh && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
     steps:
+      - name: Wait for the tests, in the queue for a machine and here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tests='[.jobs[] | select(.name | test("Tests of the town$|Types and the other tests of the frontend$|Tests of the server$")) | .conclusion]'
+          verdict='if any(. != null and . != "success") then "failed" elif length == 3 and all(. == "success") then "passed" else "running" end'
+          until [ "${state:-running}" != running ]; do
+            sleep "${pause:-0}"
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" --jq "$tests | $verdict" || echo running)
+            pause=5
+          done
+          test "$state" = passed
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
