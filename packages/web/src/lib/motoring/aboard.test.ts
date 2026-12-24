@@ -11,7 +11,7 @@ const IN_THE_FIST = 0.035;
 
 describe.each(Object.keys(MODELS) as ModelName[])("the driver of the %s", (model) => {
   it.each(Object.keys(LOOKS))("keeps both hands on the wheel from lock to lock in a %s", (dress) => {
-    const motor = new Motor({ id: "motor:one", model, x: 3, z: -5, yaw: 0.7, paint: 0xffffff }, { x: 3, y: 0.1, z: -5, yaw: 0.7, pitch: 0.05, roll: -0.03 }, 0);
+    const motor = new Motor({ id: "motor:one", model, x: 3, z: -5, yaw: 0.7, paint: 0xffffff, key: null }, { x: 3, y: 0.1, z: -5, yaw: 0.7, pitch: 0.05, roll: -0.03 }, 0);
     const { skeleton, body, root } = new Actor(LOOKS[dress]!);
     root.position.set(3.2, 0, -5.1);
     const { helm } = motor.model;

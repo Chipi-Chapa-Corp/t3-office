@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createGlazingMaterial } from "../glazing.ts";
+import { InTheWay, isUnderThePerson } from "../inTheWay.ts";
 import type { Kit } from "../kitMesh.ts";
 import { KitBatch } from "../kitBatch.ts";
 import type { Placement } from "../plan.ts";
@@ -40,8 +41,10 @@ interface Slot {
   readonly asset: string;
   readonly hasGlass: boolean;
   readonly shade: THREE.Vector3;
+  readonly inTheWay: InTheWay;
   detail: Detail;
   lights: number;
+  whole: number;
 }
 
 const ground = new THREE.Matrix4();
@@ -49,7 +52,7 @@ const body = new THREE.Matrix4();
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const spin = new THREE.Quaternion();
 const spot = new THREE.Vector3();
-const whole = new THREE.Vector3(1, 1, 1);
+const fullSize = new THREE.Vector3(1, 1, 1);
 
 function shadeOf(asset: string): THREE.Vector3 {
   const { length, halfWidth } = sizeOf(asset);
@@ -59,16 +62,18 @@ function shadeOf(asset: string): THREE.Vector3 {
 
 export class Fleet {
   readonly root = new THREE.Group();
+  readonly #kit: Kit;
   readonly #solid: KitBatch;
   readonly #clear: KitBatch;
   readonly #slots: readonly Slot[];
   readonly #firstExtra: number;
 
   constructor(kit: Kit, rides: readonly Ride[], extras: readonly Placement[]) {
+    this.#kit = kit;
     let first = 0;
     this.#slots = rides.map(({ asset, crew }) => {
       const rig = rigOf(asset, crew);
-      const slot: Slot = { first, rig, asset, hasGlass: kit.idOf(asset + GLAZING) !== undefined, shade: shadeOf(asset), detail: "near", lights: -1 };
+      const slot: Slot = { first, rig, asset, hasGlass: kit.idOf(asset + GLAZING) !== undefined, shade: shadeOf(asset), inTheWay: new InTheWay(), detail: "near", lights: -1, whole: -1 };
       first += 1 + rig.parts.length;
       return slot;
     });
@@ -79,9 +84,8 @@ export class Fleet {
       "street",
     );
     this.#clear = new KitBatch(kit, this.#slots.flatMap(({ asset, hasGlass }) => [place(hasGlass ? asset + GLAZING : GROUND), place(GROUND)]), glazing);
-    this.#slots.forEach(({ hasGlass, rig, first: slot }, i) => {
+    this.#slots.forEach(({ hasGlass }, i) => {
       if (!hasGlass) this.#clear.setVisible(i * PANES, false);
-      rig.parts.forEach(({ tint }, part) => this.#solid.signal(slot + 1 + part, tint ?? rides[i]!.tint, 0));
     });
     this.root.add(this.#solid.root, this.#clear.root);
   }
@@ -98,27 +102,36 @@ export class Fleet {
     this.#solid.reshape(this.#firstExtra + index, asset);
   }
 
-  draw(rides: readonly Ride[], eye: THREE.Vector3): void {
+  draw(rides: readonly Ride[], eye: THREE.Vector3, dt: number): void {
     this.#slots.forEach((slot, i) => {
       const ride = rides[i]!;
       const { x, y, z, yaw, pitch, roll } = ride;
       const reach = DETAIL_REACH + (slot.detail === "near" ? DETAIL_SLACK : 0);
       this.#setDetail(slot, i, ride.isAway ? "away" : Math.hypot(x - eye.x, y - eye.y, z - eye.z) < reach ? "near" : "far");
       if (ride.isAway) return;
-      if (slot.lights !== ride.lights) {
-        slot.lights = ride.lights;
-        this.#solid.signal(slot.first, ride.tint, ride.lights);
-        this.#clear.signal(i * PANES + 1, 0xffffff, ride.lights);
+      body.compose(spot.set(x, y, z), spin.setFromEuler(turn.set(pitch, yaw, roll)), fullSize);
+      const model = this.#kit.modelOf(slot.asset);
+      const whole = slot.inTheWay.step(model, body, eye, isUnderThePerson(model, body), dt);
+      if (slot.lights !== ride.lights || slot.whole !== whole) this.#solid.signal(slot.first, ride.tint, whole + ride.lights);
+      if (slot.lights !== ride.lights) this.#clear.signal(i * PANES + 1, 0xffffff, ride.lights);
+      if (slot.whole !== whole) {
+        this.#clear.signal(i * PANES, 0xffffff, whole);
+        slot.rig.parts.forEach(({ tint }, part) => this.#solid.signal(slot.first + 1 + part, tint ?? ride.tint, whole));
       }
-      body.compose(spot.set(x, y, z), spin.setFromEuler(turn.set(pitch, yaw, roll)), whole);
+      slot.lights = ride.lights;
+      slot.whole = whole;
       this.#solid.pose(slot.first, body);
       ground.compose(spot.set(x, y + GROUND_LIFT, z), spin.setFromEuler(turn.set(0, yaw, 0)), slot.shade);
       this.#clear.pose(i * PANES + 1, ground);
       if (slot.detail === "far") return;
       if (slot.hasGlass) this.#clear.pose(i * PANES, body);
-      ground.compose(spot.set(x, y, z), spin, whole);
+      ground.compose(spot.set(x, y, z), spin, fullSize);
       slot.rig.pose(ground, body, ride, (part, matrix) => this.#solid.pose(slot.first + 1 + part, matrix));
     });
+  }
+
+  wholenessOf(ride: number): number {
+    return this.#slots[ride]!.whole;
   }
 
   dispose(): void {

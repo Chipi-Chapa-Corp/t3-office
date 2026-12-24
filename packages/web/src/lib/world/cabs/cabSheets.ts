@@ -25,6 +25,7 @@ export class CabSheets {
   readonly #plan: CityPlan;
   readonly #cabs: CabRides;
   #batch: KitBatch | null = null;
+  #whole = 0;
 
   constructor(plan: CityPlan, cabs: CabRides) {
     this.#plan = plan;
@@ -33,11 +34,14 @@ export class CabSheets {
     this.root.visible = false;
   }
 
-  draw(eye: THREE.Vector3): void {
+  draw(eye: THREE.Vector3, wholenessOf: (ride: Vehicle) => number): void {
     const cab = this.#cabs.hiredNear(eye, SEEN_WITHIN);
     this.root.visible = cab !== null;
     if (!cab) return;
     this.#batch ??= this.#hang();
+    const whole = wholenessOf(cab.ride);
+    if (whole !== this.#whole) for (let part = 0; part < SHEET_HANGS.length * PARTS.length; part += 1) this.#batch.signal(part, 0xffffff, whole);
+    this.#whole = whole;
     const { ride, goal, pointed } = cab;
     bodyOf(ride, body);
     SHEET_HANGS.forEach((hang, i) => {
