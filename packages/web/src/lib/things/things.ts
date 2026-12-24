@@ -1,6 +1,7 @@
 import { type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { ParticlePool3D } from "../particlePool3d.ts";
+import { isSpringy } from "./ballPlay.ts";
 import { ThingBearers } from "./bearers.ts";
 import { paintOf, specOf } from "./catalog.ts";
 import type { Air } from "./effects/moments.ts";
@@ -13,6 +14,7 @@ import type { ThingStore } from "./thingStore.ts";
 const HEARD_WITHIN = 16;
 const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
+const DRIBBLE_LOUDNESS = 0.45;
 
 export class Things {
   readonly store: ThingStore;
@@ -36,12 +38,17 @@ export class Things {
     this.store = store;
     this.#sounds = sounds;
     this.#store = store;
-    this.bearers = new ThingBearers(store);
+    this.bearers = new ThingBearers(store, (id, { x, z }) => {
+      const loudness = DRIBBLE_LOUDNESS * this.#loudnessAt(x, z);
+      if (loudness > 0) specOf(id)!.sound(sounds(), "knock", loudness);
+    });
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
     this.stage = new ThingStage(store, carriageOf, ({ id, spec, spot: { at } }, bump, strength) => {
       if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
+      if (bump === "launch" && isSpringy(spec)) this.bearers.kickFrom(at, strength);
       const loudness = strength * this.#loudnessAt(at[0], at[2]);
-      if (loudness > 0) spec.sound(sounds(), bump, loudness);
+      if (loudness > 0 && bump === "score") sounds().playSwish(loudness);
+      else if (loudness > 0 && bump !== "launch") spec.sound(sounds(), bump, loudness);
       if (bump === "vanish") this.effects.burst(at, paintOf(id, spec));
     });
     this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds);

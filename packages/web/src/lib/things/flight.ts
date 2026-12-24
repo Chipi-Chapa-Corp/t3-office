@@ -1,20 +1,26 @@
 import { type Collider, distanceToCollider, FLIGHT_STEP_MS, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import { holdInNet, type Hoop, touchHoop } from "./hoop.ts";
 import type { PlacingWorld } from "./placing.ts";
 import type { RollingBody } from "./thing.ts";
 
 export const GRAVITY = 12;
 const SUBSTEPS = 5;
 const LONGEST = 150;
-const DT = FLIGHT_STEP_MS / 1000 / SUBSTEPS;
+export const DT = FLIGHT_STEP_MS / 1000 / SUBSTEPS;
 const SETTLES_BELOW = 0.9;
 const STANDS_BELOW = 0.12;
 const GRIP = 0.82;
+const OFF_THE_HOOP = 0.7;
 const TIRED_AFTER = 90;
 const SLOPE_REACH = 0.12;
 const REACH = 0.3;
 export const FURTHEST = 40;
 const UP = new THREE.Vector3(0, 1, 0);
+
+export interface FlightWorld extends PlacingWorld {
+  readonly hoops: readonly Hoop[];
+}
 
 export interface Launch {
   readonly at: THREE.Vector3;
@@ -62,7 +68,7 @@ export function colliderAt(colliders: readonly Collider[], worldX: number, heigh
   return wall;
 }
 
-export function roll({ at: start, turn: startTurn, velocity: push, spin: twist }: Launch, { radius, bounce, drag }: RollingBody, world: PlacingWorld): ThingSpot[] {
+export function roll({ at: start, turn: startTurn, velocity: push, spin: twist }: Launch, { radius, bounce, drag }: RollingBody, world: FlightWorld): ThingSpot[] {
   const at = start.clone();
   const turn = startTurn.clone();
   const velocity = push.clone();
@@ -81,6 +87,13 @@ export function roll({ at: start, turn: startTurn, velocity: push, spin: twist }
       at.addScaledVector(normal, radius - distanceToCollider(wall, at.x / WORLD_SCALE, at.z / WORLD_SCALE) * WORLD_SCALE);
       const into = velocity.dot(normal);
       if (into < 0) velocity.addScaledVector(normal, -(1 + bounce) * into);
+    }
+    for (const hoop of world.hoops) {
+      const inside = touchHoop(hoop, at, radius, normal);
+      const into = velocity.dot(normal);
+      if (inside > 0) at.addScaledVector(normal, inside);
+      if (inside > 0 && into < 0) velocity.addScaledVector(normal, -(1 + bounce * OFF_THE_HOOP) * into);
+      holdInNet(hoop, at, velocity, DT);
     }
     const ground = world.groundAt(at.x, at.z);
     const shelf = shelfUnder(colliders, at.x, at.z, at.y - radius * REACH);

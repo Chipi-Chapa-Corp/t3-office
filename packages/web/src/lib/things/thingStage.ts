@@ -8,6 +8,7 @@ import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { KINDS, paintOf, specOf } from "./catalog.ts";
 import { homeSpot } from "./homes.ts";
+import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
 import { Surface } from "./surface.ts";
@@ -58,7 +59,7 @@ interface FlyingThing {
   isSettled: boolean;
 }
 
-export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
+export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish"> | "launch" | "score";
 export type OnBump = (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
 
 export interface Carriage {
@@ -104,6 +105,7 @@ export class ThingStage {
   readonly #onBump: OnBump;
   #homes: readonly ThingHome[] = [];
   #areas: ThingAreas | null = null;
+  #nets = new Nets([]);
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   #moved: KitBatch | null = null;
   #resting: readonly FoundThing[] = [];
@@ -159,9 +161,10 @@ export class ThingStage {
     });
   }
 
-  settle(homes: readonly ThingHome[], areas: ThingAreas): void {
+  settle(homes: readonly ThingHome[], areas: ThingAreas, nets: Nets): void {
     this.#homes = homes;
     this.#areas = areas;
+    this.#nets = nets;
     this.#drawn = null;
   }
 
@@ -286,6 +289,8 @@ export class ThingStage {
       const strength = knockAt(path, thing.heard);
       if (strength > SOFTEST_KNOCK && strength > knockAt(path, thing.heard + 1)) this.#onBump(thing, "knock", Math.min(1, strength / HARDEST_KNOCK));
       const [now, next] = [path[thing.heard], path[thing.heard + 1]];
+      if (now && next && thing.heard === 0) this.#onBump(thing, "launch", Math.min(1, (Math.hypot(...[0, 1, 2].map((axis) => next.at[axis]! - now.at[axis]!)) * STEPS_PER_SECOND) / HARDEST_KNOCK));
+      if (now && next && spec.body.type === "round" && this.#nets.catch(now.at, next.at)) this.#onBump(thing, "score", 1);
       if (spec.body.type !== "rigid" || !spec.body.sparks || !now || !next) continue;
       const slide = Math.hypot(next.at[0] - now.at[0], next.at[2] - now.at[2]) * STEPS_PER_SECOND;
       const rise = Math.abs(next.at[1] - now.at[1]) * STEPS_PER_SECOND;

@@ -37,15 +37,18 @@ function reachFor(body: BearerBody, thing: THREE.Matrix4, hold: Hold, used: Hold
     const weight = grasp * ((a ? 1 - share : 0) + (b ? share : 0));
     if (weight === 0) return;
     const spot: Vec = a && b ? [0, 1, 2].map((axis) => THREE.MathUtils.lerp(a[axis]!, b[axis]!, share)) as [number, number, number] : (a ?? b)!;
-    const arm = body.arms[i]!;
-    swing.shoulder.copy(arm.shoulder.quaternion);
-    swing.elbow.copy(arm.elbow.quaternion);
-    arm.shoulder.parent!.updateWorldMatrix(true, false);
-    arm.shoulder.parent!.worldToLocal(grip.set(...spot).applyMatrix4(thing)).sub(arm.shoulder.position);
-    reachWithArm(arm, grip, side * ELBOWS_OUT);
-    arm.shoulder.quaternion.copy(swing.shoulder.slerp(arm.shoulder.quaternion, weight));
-    arm.elbow.quaternion.copy(swing.elbow.slerp(arm.elbow.quaternion, weight));
+    reachTowards(body.arms[i]!, side, grip.set(...spot).applyMatrix4(thing), weight);
   });
+}
+
+export function reachTowards(arm: BearerBody["arms"][number], side: number, spot: THREE.Vector3, weight: number): void {
+  swing.shoulder.copy(arm.shoulder.quaternion);
+  swing.elbow.copy(arm.elbow.quaternion);
+  arm.shoulder.parent!.updateWorldMatrix(true, false);
+  arm.shoulder.parent!.worldToLocal(spot).sub(arm.shoulder.position);
+  reachWithArm(arm, spot, side * ELBOWS_OUT);
+  arm.shoulder.quaternion.copy(swing.shoulder.slerp(arm.shoulder.quaternion, weight));
+  arm.elbow.quaternion.copy(swing.elbow.slerp(arm.elbow.quaternion, weight));
 }
 
 export function holdThing(body: BearerBody, hold: Hold, used: Hold, share: number, grasp: number, view: THREE.Matrix4 | null, target: THREE.Matrix4): void {
