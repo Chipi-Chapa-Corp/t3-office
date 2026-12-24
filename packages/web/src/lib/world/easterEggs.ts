@@ -157,6 +157,7 @@ export const INTERACT_META = {
   valheim_portal: { reach: 2.5, hintY: 2.6, verb: "Step into Portal" },
   valheim_runestone: { reach: 2.3, hintY: 2.3, verb: "Read Runestone" },
 } satisfies Readonly<Record<string, { readonly reach: number; readonly hintY: number; readonly verb: string }>>;
+const metaOf: Readonly<Record<string, { readonly reach: number; readonly hintY: number; readonly verb: string }>> = INTERACT_META;
 
 function makePortalMesh(color: number, core: number): THREE.Group {
   const group = markPassable(new THREE.Group(), "hologram");
@@ -362,7 +363,7 @@ export class EasterEggs {
     ];
 
     for (const p of allPlacements) {
-      const meta = INTERACT_META[p.asset];
+      const meta = metaOf[p.asset];
       if (!meta) continue;
       this.#spots.push({
         kind: p.asset,
