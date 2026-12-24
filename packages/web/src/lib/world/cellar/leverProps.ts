@@ -1,17 +1,18 @@
 import { type Lever, LEVERS } from "@t3-office/protocol";
 import { Carver } from "../carver.ts";
 import { blend, type Vec } from "../sculptor.ts";
-import { BRASS, CREAM, IRON, LIT, SIDES, STEEL, UP } from "../shopJoinery.ts";
+import { along, BRASS, CREAM, LIT, SIDES, STEEL, UP } from "../shopJoinery.ts";
+import { cable, makersPlate, numberTag, OUTWARDS, screw, switchBase, switchHandle, pilotLamp } from "./knifeSwitch.ts";
 import { PARTY_COLORS } from "./partyColors.ts";
-import { BALL, LEVER, LEVER_ACROSS } from "./leverPlan.ts";
+import { BALL, FACE, LEVER, LEVER_ACROSS } from "./leverPlan.ts";
 
 const BOARD = 0x56616b;
 const PLATE = 0x3a434c;
-const GRIP = 0xd2453a;
 const RUBBER = 0x24272c;
 const TAPE = 0xe2d2a4;
 const SILVERS = [0xffffff, 0xdfe9f2, 0xc3d2e0, 0xf4f7fa, 0xa9bccd] as const;
-const OUT = { turn: [UP, 0, 0] } as const;
+const OUT = { turn: OUTWARDS } as const;
+const SIGN_AT = 0.86;
 
 type Sign = (a: Carver, x: number, z: number) => void;
 const inked = (a: Carver, width: number, height: number, x: number, z: number, turn = 0) => a.box([width, 0.012, height], [x, -0.086, z], RUBBER, 0, { turn: [0, turn, 0] });
@@ -49,36 +50,57 @@ const SIGNS: Readonly<Record<Lever, Sign>> = {
   },
 };
 
+function enamelSign(a: Carver, lever: Lever, x: number): void {
+  a.box([0.2, 0.012, 0.2], [x, -0.075, SIGN_AT], CREAM, 0.004);
+  for (const side of SIDES) for (const up of SIDES) a.ball(0.0055, [x + side * 0.088, -0.081, SIGN_AT + up * 0.088], STEEL, 1, { stretch: [1, 0.6, 1] });
+  SIGNS[lever](a, x, SIGN_AT);
+}
+
+function oddSwitch(a: Carver, x: number): void {
+  for (const [side, tone] of [[-1, 0x7a5238], [1, 0x6e4830]] as const) {
+    a.box([0.158, 0.03, 1.24], [x + side * 0.081, -0.015, 1.345], tone, 0.005);
+    for (const z of [0.76, 1.93]) screw(a, [x + side * 0.12, -0.03, z], BRASS);
+    for (const [from, long] of [[-0.045, 0.7], [0.01, 0.42], [0.05, 0.86]] as const) a.box([0.0025, 0.002, long], [x + side * 0.081 + from, -0.0302, 1.4 - from * 3], blend(tone, 0x000000, 0.22));
+  }
+  a.at([0, FACE.panel - FACE.plank, 0], [0, 0, 0], () => SIGNS.laundry(a, x, SIGN_AT));
+  a.at([x, -FACE.plank, 0], [0, 0, 0], () => switchBase(a, FACE.plank));
+  a.tube([[x + 0.02, -0.02, 1.95], [x - 0.015, -0.012, 2.12], [x + 0.03, -0.008, 2.3], [x + 0.005, -0.008, 2.5], [x + 0.035, -0.008, 2.8]], 0.009, 0x9a3b34, 8);
+  for (const [across, z] of [[-0.004, 2.16], [0.026, 2.32], [0.012, 2.56]] as const) a.at([x + across, -0.008, z], [0, 0, Math.PI], () => a.ring(0.011, 0.0022, [0, 0, 0], STEEL, 8, 5, [0, 0, 0], Math.PI));
+}
+
 function leverBoard(): Carver {
-  const a = new Carver(970, 0);
+  const a = new Carver(970, 0.3);
   a.box([3.2, 0.05, 1.42], [0, -0.025, 1.36], BOARD, 0.012);
   a.box([3.26, 0.09, 0.05], [0, -0.045, 2.08], STEEL, 0.008);
-  for (const x of [-1.5, 1.5]) for (const z of [0.72, 2]) a.cylinder(0.018, 0.016, [x, -0.048, z], STEEL, 0, 8, OUT);
-  for (const lever of LEVERS) {
-    const [x, isOdd] = [LEVER_ACROSS[lever], lever === "laundry"];
-    a.box([isOdd ? 0.34 : 0.56, 0.03, 1.2], [x, isOdd ? -0.015 : -0.062, 1.36], isOdd ? blend(BOARD, 0x8a5a3c, 0.45) : PLATE, 0.01);
-    for (const side of SIDES) a.box([0.035, 0.1, 0.16], [x + side * 0.075, -0.115, LEVER.pivot], STEEL, 0.008);
-    a.cylinder(0.022, 0.24, [x - 0.12, -LEVER.out, LEVER.pivot], BRASS, 0, 12, { turn: [0, UP, 0] });
-    for (const [z, color] of [[LEVER.pivot + 0.33, 0x8a9298], [LEVER.pivot - 0.33, 0xd9b04c]] as const) for (const side of SIDES) a.box([0.02, 0.05, 0.09], [x + side * 0.05, -0.1, z], color, 0.004);
-    if (!isOdd) a.box([0.2, 0.012, 0.2], [x, -0.075, 0.87], CREAM, 0.004);
-    SIGNS[lever](a, x, 0.87);
-    a.tube([[x, -0.04, 2.08], [x, -0.05, 2.35], [x, -0.05, 2.8]], isOdd ? 0.012 : 0.024, isOdd ? 0x9a3b34 : RUBBER, 7);
+  a.box([3.2, 0.066, 0.03], [0, -0.033, 0.665], blend(BOARD, 0x000000, 0.25), 0.006);
+  for (const side of SIDES) a.box([0.03, 0.066, 1.4], [side * 1.585, -0.033, 1.36], blend(BOARD, 0x000000, 0.25), 0.006);
+  for (const z of [0.665, 2.08]) along(17, 3.1, (x) => a.ball(0.011, [x, z > 1 ? -0.09 : -0.066, z], blend(STEEL, BOARD, 0.35), 2, { stretch: [1, 0.55, 1] }));
+  for (const [i, lever] of LEVERS.entries()) {
+    const x = LEVER_ACROSS[lever];
+    if (lever === "laundry") {
+      oddSwitch(a, x);
+      continue;
+    }
+    a.box([0.56, 0.027, 1.26], [x, -0.0635, 1.345], PLATE, 0.01);
+    for (const side of SIDES) for (const z of [0.755, 1.935]) screw(a, [x + side * 0.245, -0.077, z], STEEL, 0.011);
+    a.at([x, -FACE.panel, 0], [0, 0, 0], () => switchBase(a, FACE.panel));
+    enamelSign(a, lever, x);
+    numberTag(a, `${i + 1}`, [x - 0.2, -0.077, LEVER.lamp]);
+    cable(a, x, 2.105, 2.82);
   }
+  makersPlate(a, [0, -0.05, 1.62]);
   return a;
 }
 
 function handle(): Carver {
-  const a = new Carver(971, 0);
-  for (const side of SIDES) a.box([0.018, 0.05, LEVER.length], [side * 0.045, 0, LEVER.length / 2], 0xc7cdd1, 0.004);
-  a.box([0.14, 0.05, 0.03], [0, 0, LEVER.length - 0.05], 0xc7cdd1, 0.006);
-  a.cylinder(0.034, 0.24, [-0.12, 0, LEVER.length + 0.02], GRIP, 0.01, 14, { turn: [0, UP, 0] });
+  const a = new Carver(971, 0.12);
+  switchHandle(a);
   return a;
 }
 
 function lamp(isLit: boolean): Carver {
-  const a = new Carver(972, 0);
-  a.cylinder(0.062, 0.05, [0, 0, 0], IRON, 0.008, 16, OUT);
-  a.ball(0.05, [0, -0.055, 0], isLit ? 0x9dffb0 : 0x3d5a48, 2, isLit ? { ...LIT, stretch: [1, 0.8, 1] } : { stretch: [1, 0.8, 1] });
+  const a = new Carver(972, 0.08);
+  pilotLamp(a, isLit);
   return a;
 }
 
