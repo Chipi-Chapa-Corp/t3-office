@@ -45,7 +45,7 @@ class BatchedLeaf implements MotionListener {
   moved = false;
 
   constructor(
-    readonly unit: Unit,
+    private owner: Unit,
     readonly mesh: THREE.Mesh,
     readonly surface: Surface | null,
     batch: DrawBatch | null,
@@ -82,7 +82,17 @@ class BatchedLeaf implements MotionListener {
   onMove(): void {
     if (this.moved || this.shown === 0) return;
     this.moved = true;
-    this.unit.moved.push(this);
+    this.owner.moved.push(this);
+  }
+
+  get unit(): Unit {
+    return this.owner;
+  }
+
+  joinUnit(unit: Unit): void {
+    if (unit === this.owner) return;
+    this.owner = unit;
+    if (this.moved) unit.moved.push(this);
   }
 
   show(shown: number): void {
@@ -111,7 +121,7 @@ class BatchedLeaf implements MotionListener {
 
   release(): void {
     this.moved = false;
-    forgetMotion(this.mesh);
+    forgetMotion(this.mesh, this);
     for (const { batch, slots } of this.placements) {
       for (const slot of slots) batch.drop(slot);
     }
@@ -240,6 +250,8 @@ export class RenderGraph {
   readonly scene = new THREE.Scene();
   readonly #source: THREE.Scene;
   readonly #units = new Map<THREE.Object3D, Unit>();
+  readonly #leavingUnits: Unit[] = [];
+  readonly #leaves = new Map<THREE.Object3D, BatchedLeaf>();
   readonly #batches = new Map<string, DrawBatch>();
   readonly #surfaces = new Map<THREE.Material, Surface>();
   readonly #changedSurfaces: Surface[] = [];
@@ -266,6 +278,7 @@ export class RenderGraph {
     for (const surface of this.#changedSurfaces) surface.update();
     this.#changedSurfaces.length = 0;
     for (const unit of this.#units.values()) this.#updateUnit(unit, visible);
+    if (this.#leavingUnits.length > 0) this.#releaseLeavingUnits();
     for (const batch of this.#batches.values()) {
       if (batch.prepare(camera)) visible.push(batch);
     }
@@ -291,12 +304,17 @@ export class RenderGraph {
     const present = new Set(this.#source.children);
     for (const [root, unit] of this.#units) {
       if (present.has(root)) continue;
-      this.#releaseUnit(unit);
+      this.#leavingUnits.push(unit);
       this.#units.delete(root);
     }
     for (const root of present) {
       if (!this.#units.has(root)) this.#units.set(root, new Unit(root));
     }
+  }
+
+  #releaseLeavingUnits(): void {
+    for (const unit of this.#leavingUnits) this.#releaseUnit(unit);
+    this.#leavingUnits.length = 0;
     for (const [key, batch] of this.#batches) {
       if (batch.instanceCount > 0) continue;
       batch.dispose();
@@ -305,7 +323,9 @@ export class RenderGraph {
   }
 
   #releaseUnit(unit: Unit): void {
-    for (const leaf of unit.batched) this.#releaseLeaf(leaf);
+    for (const leaf of unit.batched) {
+      if (leaf.unit === unit) this.#releaseLeaf(leaf);
+    }
     for (const node of unit.nodes) this.#unwatch(node, unit);
   }
 
@@ -316,14 +336,14 @@ export class RenderGraph {
   }
 
   #unwatch(node: THREE.Object3D, unit: Unit): void {
-    forgetNode(node);
+    forgetNode(node, unit);
     node.removeEventListener("childadded", unit.onStructureChange);
     node.removeEventListener("childremoved", unit.onStructureChange);
   }
 
   #rebuildUnit(unit: Unit): void {
     const previousNodes = new Set(unit.nodes);
-    const previousBatched = new Map(unit.batched.map((leaf) => [leaf.mesh as THREE.Object3D, leaf]));
+    const previousBatched = new Set(unit.batched);
     const previousDirect = new Map(unit.direct.map((leaf) => [leaf.object, leaf]));
     const drawsItself = unit.root.userData.staticWorld === true;
     unit.dirty = false;
@@ -338,9 +358,12 @@ export class RenderGraph {
       if (!previousNodes.delete(node)) this.#watch(node, unit);
       if (node instanceof THREE.DirectionalLight) node.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
       if (isDrawable(node)) {
-        const known = previousBatched.get(node);
+        const known = this.#leaves.get(node);
         const keeps = known !== undefined && known.isCurrent && !known.surface?.isStale();
-        if (keeps) previousBatched.delete(node);
+        if (keeps) {
+          previousBatched.delete(known);
+          known.joinUnit(unit);
+        }
         const batched = keeps ? known : node instanceof THREE.Mesh && !drawsItself ? this.#batchLeaf(node, unit) : null;
         if (batched) {
           batched.node = index;
@@ -358,7 +381,9 @@ export class RenderGraph {
       for (const child of node.children) visit(child, index);
     };
     visit(unit.root, -1);
-    for (const leaf of previousBatched.values()) this.#releaseLeaf(leaf);
+    for (const leaf of previousBatched) {
+      if (leaf.unit === unit) this.#releaseLeaf(leaf);
+    }
     for (const leaf of unit.batched) observeMotion(leaf.mesh, leaf);
     for (const node of previousNodes) this.#unwatch(node, unit);
     unit.instanced = unit.batched.filter((leaf) => leaf.instances !== null);
@@ -377,6 +402,7 @@ export class RenderGraph {
       recipe && this.#batchFor(recipe),
       shadow && this.#batchFor(shadow),
     );
+    this.#leaves.set(mesh, leaf);
     surface?.users.add(leaf);
     surface?.paint(leaf);
     return leaf;
@@ -404,6 +430,7 @@ export class RenderGraph {
 
   #releaseLeaf(leaf: BatchedLeaf): void {
     leaf.release();
+    if (this.#leaves.get(leaf.mesh) === leaf) this.#leaves.delete(leaf.mesh);
     const { surface } = leaf;
     if (!surface) return;
     surface.users.delete(leaf);

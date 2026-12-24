@@ -16,14 +16,19 @@ it("reports how long Discord took before opening the page and survives a server 
     location: new URL(`https://1.discordsays.com/?frame_id=f&platform=desktop&launch_id=${launchId}&instance_id=i-1`),
   });
   vi.stubGlobal("document", { querySelector: () => null });
+  vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
+    type === "navigation" ? ([{ requestStart: 200.4, responseStart: 600, responseEnd: 650 }] as never) : [],
+  );
   reachLaunchStage("joined");
   const timings = takeLaunchTimings(0)!;
   expect(timings.sinceLaunchIdMs).toBeGreaterThanOrEqual(899);
   expect(timings.sinceLaunchIdMs).toBeLessThanOrEqual(902);
   expect(timings.sinceInstanceIdMs).toBeNull();
+  expect(timings).toMatchObject({ pageRequestedMs: 200, pageAnsweredMs: 600, pageMs: 650, scriptsMs: 0 });
   expect(timings.stages.joined).toBeGreaterThan(0);
   expect(takeLaunchTimings(0)).toBeNull();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-launches-")), "launches.json");
   const log = new LaunchLog(file);

@@ -5,6 +5,7 @@ import {
   planJanitorRoom,
   CHAIR_ROLL_BACK,
   planWorkstation,
+  type DeskSeating,
   type JanitorRoom,
   type OfficeLayout,
   type OfficeRoom,
@@ -20,6 +21,7 @@ import {
   buildInstancedGLB,
   cloneModel,
   disposeObjectSafe,
+  getModelPrototype,
   getModelPrototypeParts,
   getPbrTextureSet,
 } from "./modelLoader.ts";
@@ -134,6 +136,14 @@ export interface MonitorScreenTarget {
   readonly materialIndex: number | null;
 }
 
+interface SeatedRobot {
+  readonly fit: string;
+  readonly prototype: THREE.Group | null;
+  readonly root: THREE.Group;
+  readonly worker: DeskWorker | null;
+  readonly brandEmblem: THREE.Object3D | null;
+}
+
 export interface AnimatedAgentRig {
   readonly zoneId: string;
   readonly roomId: string | null;
@@ -153,6 +163,7 @@ export interface AnimatedAgentRig {
   readonly halfW: number;
   readonly halfD: number;
   accentHex: number;
+  readonly robot: SeatedRobot;
   readonly root: THREE.Group;
   readonly chair: THREE.Object3D | null;
   readonly chairSeat: THREE.Object3D | null;
@@ -321,7 +332,7 @@ export interface BuiltOfficeWorld {
   flushDynamicInstances(): void;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
-  dispose(): void;
+  dispose(successor?: BuiltOfficeWorld): void;
 }
 
 export interface DissolvingRoomSnapshot {
@@ -366,6 +377,7 @@ export function createDepartingAgentMesh(
 const monitorTextureCache = new Map<string, THREE.CanvasTexture>();
 const monitorScreenMatCache = new Map<string, THREE.MeshStandardMaterial>();
 let monitorOffTextureCache: THREE.CanvasTexture | null = null;
+const ROBOT_BASE_Y = 0;
 const SHARED_UNIT_PLANE_GEO = new THREE.PlaneGeometry(1, 1);
 const SHARED_UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 const SHARED_DOOR_HANDLE_GEO = new THREE.CylinderGeometry(0.012, 0.012, 0.44, 8);
@@ -1066,6 +1078,33 @@ function buildColoredInstancedBoxes(
   return inst;
 }
 
+function seatRobot(
+  brand: AgentBrand,
+  z: number,
+  rotY: number,
+  seating: DeskSeating,
+  seed: number,
+  previous: SeatedRobot | undefined,
+): SeatedRobot {
+  const modelKey: ModelKey = `agent-${brand}`;
+  const prototype = getModelPrototype(modelKey);
+  const fit = JSON.stringify([brand, z, rotY, seating]);
+  if (previous?.fit === fit && previous.prototype === prototype) return previous;
+  const root = markPassable(new THREE.Group(), "character");
+  root.scale.setScalar(seating.fit.robotScale);
+  root.position.set(0, ROBOT_BASE_Y, z);
+  root.rotation.y = rotY;
+  const mesh = cloneModel(modelKey) ?? createFallbackAgentMesh(brand);
+  root.add(mesh);
+  return {
+    fit,
+    prototype,
+    root,
+    worker: createDeskWorker(root, seating, seed),
+    brandEmblem: mesh.getObjectByName("EmblemPivot") ?? null,
+  };
+}
+
 function buildWorkstation(
   zone: OfficeZone,
   isMain: boolean,
@@ -1082,6 +1121,7 @@ function buildWorkstation(
   offline = false,
   batch?: WorkstationBatchCollectors,
   shareStaticMats = false,
+  previousRobot?: SeatedRobot,
 ): { group: THREE.Group; rig: AnimatedAgentRig } {
   const group = new THREE.Group();
   const zw = zone.rect.w * WORLD_SCALE;
@@ -1458,21 +1498,16 @@ function buildWorkstation(
     }
   }
 
-  const agentRoot = new THREE.Group();
-  const baseY = 0;
-  agentRoot.scale.setScalar(agentScale);
-  agentRoot.position.set(0, baseY, seatZ);
-  agentRoot.rotation.y = baseRotY;
-  agentRoot.visible = !offline;
-
-  const modelKey: ModelKey = `agent-${brand}`;
-  const agentMesh = cloneModel(modelKey) ?? createFallbackAgentMesh(brand);
-  agentRoot.add(agentMesh);
-
-  const worker = createDeskWorker(agentRoot, seating, Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1);
-  const brandEmblem = agentMesh.getObjectByName("EmblemPivot") ?? null;
-
-  group.add(markPassable(agentRoot, "character"));
+  const robot = seatRobot(
+    brand,
+    seatZ,
+    baseRotY,
+    seating,
+    Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1,
+    previousRobot,
+  );
+  robot.root.visible = !offline;
+  group.add(robot.root);
   if (batch) {
     group.updateMatrix();
     group.matrixAutoUpdate = false;
@@ -1504,7 +1539,7 @@ function buildWorkstation(
       worldZ: cz + seatZ,
       deskWorldX: cx,
       deskWorldZ: cz + monZ,
-      baseY,
+      baseY: ROBOT_BASE_Y,
       baseChairZ: chair.z - cz,
       baseRotY,
       scootDir: dir,
@@ -1512,7 +1547,8 @@ function buildWorkstation(
       halfW: zw / 2,
       halfD: zd / 2,
       accentHex: taskStatusColor.hex,
-      root: agentRoot,
+      robot,
+      root: robot.root,
       chair: chairModel,
       chairSeat,
       chairBatchIdx,
@@ -1524,8 +1560,8 @@ function buildWorkstation(
       lastChairScootZ: rolledOutChair.z - chair.z,
       lastChairRotY: baseRotY,
       lastChairBounce: 0,
-      worker,
-      brandEmblem,
+      worker: robot.worker,
+      brandEmblem: robot.brandEmblem,
       monitorMaterials,
       monitorScreenMeshes,
       floorGlowMat,
@@ -1543,6 +1579,7 @@ export function buildOfficeWorld3D(
   extraBoundsRects: readonly Rect[] = [],
   unbatchedZoneIds?: ReadonlySet<string>,
   exteriorWalkMaxZ?: number,
+  previous?: BuiltOfficeWorld,
 ): BuiltOfficeWorld {
   const root = new THREE.Group();
   const floors = new THREE.Group();
@@ -2473,6 +2510,7 @@ export function buildOfficeWorld3D(
       isOffline,
       isUnbatched ? undefined : batch,
       true,
+      previous?.agentRigByZoneId.get(zone.id)?.robot,
     );
     root.add(group);
     agentRigs.push(rig);
@@ -2750,7 +2788,7 @@ export function buildOfficeWorld3D(
     z: dz,
   });
 
-  const vakhterBooth = buildVakhterBooth3D(layout.hallwayRect);
+  const vakhterBooth = buildVakhterBooth3D(layout.hallwayRect, previous?.vakhterBooth);
   root.add(vakhterBooth.root);
 
   root.updateMatrixWorld(true);
@@ -2983,8 +3021,8 @@ export function buildOfficeWorld3D(
       mats.doorLightMat.emissiveIntensity = 0.32 + clamped * 0.95;
       mats.bollardLampMat.emissiveIntensity = 0.25 + clamped * 1.45;
     },
-    dispose() {
-      vakhterBooth.dispose();
+    dispose(successor) {
+      if (successor?.vakhterBooth !== vakhterBooth) vakhterBooth.dispose();
       disposeObjectSafe(root);
     },
   };
