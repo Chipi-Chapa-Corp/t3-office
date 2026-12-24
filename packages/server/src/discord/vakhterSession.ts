@@ -52,7 +52,7 @@ const MIN_UTTERANCE_RMS = 0.007;
 const MANUAL_SUBMIT_TIMEOUT_MS = 6_000;
 const MAX_COMMAND_AUDIO_BYTES = 30 * 16_000 * 2;
 const DEFAULT_LISTEN_TIMEOUT_MS = 10_000;
-const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 2_000;
+const PAYLOAD_SUBMIT_TIMEOUT_MS = 2_000;
 const UNFINISHED_PAYLOAD_SUBMIT_TIMEOUT_MS = 4_500;
 const CONTINUATION_WINDOW_MS = 4_500;
 const STEER_PICKUP_MS = 10_000;
@@ -61,8 +61,8 @@ const SPEECH_BUFFER_BYTES = 64 * 1024 * 1024;
 const SECOND_HEARING_DEADLINE_MS = 3_000;
 const DEFAULT_POLL_INTERVAL_MS = 80;
 const DEFAULT_QUIET_WINDOW_MS = 650;
-const DEFAULT_MAX_WAIT_FOR_QUIET_MS = 30_000;
-const DEFAULT_TURN_TIMEOUT_MS = 180_000;
+const MAX_WAIT_FOR_QUIET_MS = 30_000;
+const TURN_TIMEOUT_MS = 180_000;
 const MAX_TRANSIENT_POLL_ERRORS = 3;
 const STABLE_NULL_STATUS_POLLS = 3;
 const THREAD_LIST_LIMIT = 100;
@@ -121,11 +121,8 @@ export interface VakhterSessionOptions {
   readonly preferredHostId?: string | null;
   readonly allowedUserIds?: readonly string[];
   readonly listenTimeoutMs?: number;
-  readonly payloadSubmitTimeoutMs?: number;
   readonly pollIntervalMs?: number;
-  readonly turnTimeoutMs?: number;
   readonly quietWindowMs?: number;
-  readonly maxWaitForQuietMs?: number;
   readonly transcribeSpeech?: (pcm16: Uint8Array) => Promise<string>;
   readonly transcribeTerms?: (pcm16: Uint8Array, signal: AbortSignal) => Promise<string>;
   readonly fallbackSynthesizeSpeech?: (
@@ -172,8 +169,7 @@ interface Speaker {
   readonly displayName: string;
 }
 
-interface HostTurn {
-  readonly id: string;
+interface TurnRequest {
   readonly adapter: T3HostAdapter;
   readonly prompt: Promise<string>;
   readonly attachments: readonly UploadAttachmentInput[];
@@ -181,9 +177,13 @@ interface HostTurn {
   readonly speaker: Speaker;
   readonly isSpoken: boolean;
   readonly speechEndedAt: number;
-  readonly submittedAt: number;
   readonly onDelivered: (threadId: string) => void;
   readonly onFailed: (error: unknown) => void;
+}
+
+interface HostTurn extends TurnRequest {
+  readonly id: string;
+  readonly submittedAt: number;
   threadId: string | null;
   acceptsSteer: boolean;
   isAnswered: boolean;
@@ -239,11 +239,10 @@ function buildInitialPrompt(
     VAKHTER_SYSTEM_INSTRUCTIONS,
     buildOwnerGuardLine(ownerName),
     channelLine,
-    "",
     commandHeader,
     commandPrompt,
   ]
-    .filter((line) => line !== undefined && line.length > 0)
+    .filter((line) => line.length > 0)
     .join("\n");
 }
 
@@ -263,11 +262,8 @@ export class VakhterSession {
   readonly #preferredHostId: string | null;
   readonly #allowedUserIds: ReadonlySet<string> | null;
   readonly #listenTimeoutMs: number;
-  readonly #payloadSubmitTimeoutMs: number;
   readonly #pollIntervalMs: number;
-  readonly #turnTimeoutMs: number;
   readonly #quietWindowMs: number;
-  readonly #maxWaitForQuietMs: number;
   readonly #transcribeSpeech: (pcm16: Uint8Array) => Promise<string>;
   readonly #transcribeTerms: (pcm16: Uint8Array, signal: AbortSignal) => Promise<string>;
   readonly #fallbackSynthesizeSpeech: (
@@ -303,12 +299,8 @@ export class VakhterSession {
         ? new Set(options.allowedUserIds)
         : null;
     this.#listenTimeoutMs = options.listenTimeoutMs ?? DEFAULT_LISTEN_TIMEOUT_MS;
-    this.#payloadSubmitTimeoutMs =
-      options.payloadSubmitTimeoutMs ?? DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS;
     this.#pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-    this.#turnTimeoutMs = options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
     this.#quietWindowMs = options.quietWindowMs ?? DEFAULT_QUIET_WINDOW_MS;
-    this.#maxWaitForQuietMs = options.maxWaitForQuietMs ?? DEFAULT_MAX_WAIT_FOR_QUIET_MS;
     this.#transcribeSpeech = options.transcribeSpeech ?? transcribeSpeechLocally;
     this.#transcribeTerms = options.transcribeTerms ?? transcribeTermsLocally;
     this.#fallbackSynthesizeSpeech =
@@ -362,7 +354,7 @@ export class VakhterSession {
   getVakhterThreads(): readonly VakhterThreadRef[] {
     const byHost = new Map<string, VakhterThreadRef>();
     const summaries = this.#hosts.getHostSummaries();
-    const ownerByHost = new Map(summaries.map((s) => [s.id, s.ownerName?.trim() || s.name]));
+    const ownerByHost = new Map(summaries.map((s) => [s.id, s.ownerName.trim() || s.name]));
 
     for (const [hostId, threadId] of this.#threads.entries()) {
       const ownerName = ownerByHost.get(hostId);
@@ -381,11 +373,7 @@ export class VakhterSession {
   }
 
   #buildThreadsByHostMap(): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const ref of this.getVakhterThreads()) {
-      out[ref.hostId] = ref.threadId;
-    }
-    return out;
+    return Object.fromEntries(this.getVakhterThreads().map(({ hostId, threadId }) => [hostId, threadId]));
   }
 
   chatMessages(hostId: string, threadId: string, messages: readonly T3Message[]): readonly T3Message[] {
@@ -493,11 +481,7 @@ export class VakhterSession {
 
   #syncKeepalive(): void {
     if (!this.#output) return;
-    if (this.#isAudible) {
-      this.#output.stopListeningKeepalive?.();
-      return;
-    }
-    if (this.#anyListeningOrThinking()) {
+    if (!this.#isAudible && this.#anyListeningOrThinking()) {
       this.#output.startListeningKeepalive?.();
     } else {
       this.#output.stopListeningKeepalive?.();
@@ -869,7 +853,7 @@ export class VakhterSession {
   }
 
   async #waitForQuiet(isObsolete: () => boolean): Promise<void> {
-    const deadline = Date.now() + this.#maxWaitForQuietMs;
+    const deadline = Date.now() + MAX_WAIT_FOR_QUIET_MS;
     const isQuiet = () =>
       !this.#isAnyHumanSpeaking() &&
       ![...this.#speakerLanes.values()].some((lane) => this.#hasLaneVoiceActivity(lane)) &&
@@ -1058,20 +1042,7 @@ export class VakhterSession {
     });
   }
 
-  #enqueueHostTurn(
-    request: Pick<
-      HostTurn,
-      | "adapter"
-      | "prompt"
-      | "attachments"
-      | "displayCommand"
-      | "speaker"
-      | "isSpoken"
-      | "speechEndedAt"
-      | "onDelivered"
-      | "onFailed"
-    >,
-  ): string {
+  #enqueueHostTurn(request: TurnRequest): string {
     const { adapter } = request;
     if (request.isSpoken) this.#warmSpeech();
     const turn: HostTurn = {
@@ -1311,7 +1282,7 @@ export class VakhterSession {
     while (true) {
       await new Promise((resolve) => setTimeout(resolve, this.#pollIntervalMs));
       if (this.#disposed || turn.isCancelled) return;
-      if (Date.now() - Math.max(lastProgressAt, turn.steeredAt) > this.#turnTimeoutMs) {
+      if (Date.now() - Math.max(lastProgressAt, turn.steeredAt) > TURN_TIMEOUT_MS) {
         this.#interruptThread(adapter);
         throw new Error("Вахтёр не дождался ответа от агента T3 (таймаут).");
       }
@@ -1510,28 +1481,13 @@ export class VakhterSession {
     text: string,
   ): Promise<{ mimeType: string; bytes: Uint8Array }> {
     const summaries = this.#hosts.getHostSummaries();
-    const candidates: T3HostAdapter[] = [];
-    const seen = new Set<string>();
-
-    const addCandidate = (host: T3HostAdapter | null) => {
-      if (!host || seen.has(host.id)) return;
-      seen.add(host.id);
-      candidates.push(host);
-    };
-
-    if (primaryAdapter) {
-      const primarySummary = summaries.find((s) => s.id === primaryAdapter.id);
-      if (primarySummary?.ttsAvailable) {
-        addCandidate(primaryAdapter);
-      }
-    }
-    for (const summary of summaries) {
-      if (!summary.connected || !summary.enabled || !summary.ttsAvailable) continue;
-      addCandidate(this.#hosts.getAdapter(summary.id));
-    }
-    if (primaryAdapter) {
-      addCandidate(primaryAdapter);
-    }
+    const isPrimaryReady = summaries.some((s) => s.id === primaryAdapter?.id && s.ttsAvailable);
+    const ready = summaries
+      .filter((s) => s.connected && s.enabled && s.ttsAvailable)
+      .map(({ id }) => this.#hosts.getAdapter(id));
+    const candidates = [isPrimaryReady ? primaryAdapter : null, ...ready, primaryAdapter]
+      .filter((host) => host !== null)
+      .filter(({ id }, index, hosts) => hosts.findIndex((host) => host.id === id) === index);
 
     let lastT3Error: string | null = null;
     for (const candidate of candidates) {
@@ -1569,15 +1525,13 @@ export class VakhterSession {
           ? speakerId
           : `u:discord:${speakerId}`
         : "";
-    const normName = speakerName.trim().toLowerCase();
 
     for (const summary of summaries) {
       if (!summary.connected || !summary.enabled) continue;
-      const owned = this.#hosts.isHostOwner
-        ? (normalizedDiscordId.length > 0 &&
-            this.#hosts.isHostOwner(summary.id, normalizedDiscordId, speakerName)) ||
-          this.#hosts.isHostOwner(summary.id, speakerId, speakerName)
-        : normName.length > 0 && summary.ownerName.trim().toLowerCase() === normName;
+      const owned =
+        (normalizedDiscordId.length > 0 &&
+          this.#hosts.isHostOwner?.(summary.id, normalizedDiscordId, speakerName)) ||
+        this.#hosts.isHostOwner?.(summary.id, speakerId, speakerName);
       if (owned) {
         const adapter = this.#hosts.getAdapter(summary.id);
         if (adapter) return adapter;
@@ -1588,29 +1542,17 @@ export class VakhterSession {
   }
 
   #resolveFirstAvailableHost(): T3HostAdapter | null {
-    const summaries = this.#hosts.getHostSummaries();
-    if (this.#preferredHostId) {
-      const preferred = summaries.find(
-        (s) => s.id === this.#preferredHostId && s.connected && s.enabled,
-      );
-      if (preferred) {
-        const adapter = this.#hosts.getAdapter(preferred.id);
-        if (adapter) return adapter;
-      }
-    }
-    for (const summary of summaries) {
-      if (!summary.connected || !summary.enabled) continue;
-      if (this.#threads.has(summary.id)) {
-        const adapter = this.#hosts.getAdapter(summary.id);
-        if (adapter) return adapter;
-      }
-    }
-    for (const summary of summaries) {
-      if (!summary.connected || !summary.enabled) continue;
-      const adapter = this.#hosts.getAdapter(summary.id);
-      if (adapter) return adapter;
-    }
-    return null;
+    const available = this.#hosts
+      .getHostSummaries()
+      .filter((s) => s.connected && s.enabled)
+      .map(({ id }) => this.#hosts.getAdapter(id))
+      .filter((host) => host !== null);
+    return (
+      available.find(({ id }) => id === this.#preferredHostId) ??
+      available.find(({ id }) => this.#threads.has(id)) ??
+      available[0] ??
+      null
+    );
   }
 
   #armLaneListenTimer(lane: SpeakerLane): void {
@@ -1618,8 +1560,8 @@ export class VakhterSession {
     if (this.#hasLaneVoiceActivity(lane)) return;
     const { activeTranscript } = lane.hotwords;
     const submitAfterMs = soundsUnfinished(activeTranscript)
-      ? Math.max(this.#payloadSubmitTimeoutMs, UNFINISHED_PAYLOAD_SUBMIT_TIMEOUT_MS)
-      : this.#payloadSubmitTimeoutMs;
+      ? UNFINISHED_PAYLOAD_SUBMIT_TIMEOUT_MS
+      : PAYLOAD_SUBMIT_TIMEOUT_MS;
     const waitMs =
       activeTranscript.length > 0
         ? Math.min(this.#listenTimeoutMs, submitAfterMs)
@@ -1654,11 +1596,7 @@ export class VakhterSession {
   async #playChimeSafe(kind: "wake" | "ack" | "cancel" | "error"): Promise<void> {
     if (kind === "cancel" && this.#isAnyHumanSpeaking()) return;
     if (kind === "error") await this.#waitForQuiet(() => !this.isConnected());
-    try {
-      await this.#output?.playChime(kind);
-    } catch {
-      void 0;
-    }
+    await this.#output?.playChime(kind).catch(() => undefined);
   }
 
   #updateStatus(patch: Partial<Omit<VakhterStatus, "updatedAt">> & { phase?: VakhterPhase }): void {
