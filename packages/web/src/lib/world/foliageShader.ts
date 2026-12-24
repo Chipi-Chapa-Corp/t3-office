@@ -95,7 +95,7 @@ vec2 leafSeed(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i,
 float leafShape(vec2 q, int kind) {
   float across = abs(q.x);
   float taper = 1.0 - q.y * q.y;
-  if (${kindIs("lobed")}) return 0.52 * sqrt(max(0.0001, taper)) * (0.79 + 0.21 * cos(q.y * 9.5)) * (1.0 + 0.32 * q.y) - across;
+  if (${kindIs("lobed")}) return taper < 0.001 ? -1.0 : 0.52 * sqrt(taper) * (0.79 + 0.21 * cos(q.y * 9.5)) * (1.0 + 0.32 * q.y) - across;
   if (${kindIs("star")}) {
     vec2 s = q + vec2(0.0, 0.4);
     float ray = abs(cos(atan(s.x, s.y) * 2.5));
