@@ -123,7 +123,7 @@ export const MODELS = {
       a.lathe([[0.105, 0], [0.12, 0.02], [0.12, 0.17], [0.105, 0.19]], [0, 0, 0], CREAM, 16, { smooth: 40 });
       for (let i = 0; i < 16; i += 1) {
         const turn = a.random() * TAU;
-        a.ball(0.008 + a.random() * 0.012, [Math.cos(turn) * 0.119, Math.sin(turn) * 0.119, 0.03 + a.random() * 0.13], any(a, [0x6d8fa8, 0x4f7388, 0x8aa6a4]), 1);
+        a.at([0, 0, 0], [0, 0, turn], () => a.ball(0.008 + a.random() * 0.012, [0.1175, 0, 0.03 + a.random() * 0.13], any(a, [0x6d8fa8, 0x4f7388, 0x8aa6a4]), 1, { stretch: [0.3, 1, 1] }));
       }
       a.cylinder(0.075, 0.006, [0, 0, 0.187], 0x58806f, 0, 14);
     });
