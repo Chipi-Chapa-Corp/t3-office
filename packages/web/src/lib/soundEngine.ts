@@ -662,7 +662,6 @@ export class OfficeSoundEngine {
         }).catch(() => undefined);
       }
     }
-    this.#preloadSamples(ctx);
   }
 
   #receiveNoise(ctx: AudioContext, name: NoiseName, channels: NoiseChannels): void {
@@ -672,6 +671,7 @@ export class OfficeSoundEngine {
     switch (name) {
       case "white":
         this.#whiteNoiseBuffer = buffer;
+        this.#preloadSamples(ctx);
         break;
       case "echo":
         if (this.#convolver) this.#convolver.buffer = buffer;
