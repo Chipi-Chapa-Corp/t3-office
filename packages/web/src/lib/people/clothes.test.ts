@@ -6,6 +6,8 @@ import { POSES, play } from "./testing/poses.ts";
 const DEEP = 0.012;
 const MOST_DEEP_SPOTS = 3;
 
+const PLAIN: Partial<Look> = { outer: "none", scarf: "none", bag: "none", headphones: "none", pin: "none", hat: "none", sleeves: "down", cuffs: "down", print: "none" };
+
 const OUTFITS: readonly Partial<Look>[] = [
   { top: "hoodie", bottom: "jeans", hair: "long", build: "medium", shoes: "sneakers" },
   { top: "shirt", bottom: "shorts", hair: "braids", build: "broad", shoes: "boots" },
@@ -20,11 +22,16 @@ const OUTFITS: readonly Partial<Look>[] = [
   { top: "dress", bottom: "jeans", hair: "ponytail", build: "curvy", outer: "raincoat", scarf: "knitted", bag: "satchel" },
   { top: "shirt", bottom: "skirt", hair: "afro", build: "slight", outer: "denim", scarf: "knitted", headphones: "over-ear" },
   { top: "knit", bottom: "skirt", hair: "bun", build: "medium", outer: "apron", pin: "heart" },
+  { top: "shirt", bottom: "chinos", hair: "crop", build: "sturdy", outer: "apron" },
+  { top: "knit", bottom: "chinos", hair: "crop", build: "broad", outer: "raincoat" },
+  { top: "shirt", bottom: "jeans", hair: "long", build: "medium", shoes: "boots", sleeves: "rolled", cuffs: "rolled", hat: "bucket" },
+  { top: "hoodie", bottom: "chinos", hair: "curly", build: "broad", shoes: "sneakers", outer: "denim", sleeves: "rolled", cuffs: "rolled", hat: "beanie" },
+  { top: "tee", bottom: "chinos", hair: "ponytail", build: "slim", shoes: "loafers", outer: "denim", cuffs: "rolled", print: "peaks", hat: "cap" },
 ];
 
 describe("nothing worn cuts through what is worn over it", () => {
   it.each(OUTFITS.map((outfit) => ({ name: Object.values(outfit).join(", "), outfit })))("$name", ({ outfit }) => {
-    const { skeleton, findPokes } = fit({ ...lookOfIdentity("model"), outer: "none", scarf: "none", bag: "none", headphones: "none", pin: "none", ...outfit });
+    const { skeleton, findPokes } = fit({ ...lookOfIdentity("model"), ...PLAIN, ...outfit });
     for (const pose of POSES) {
       for (const moment of play(pose, skeleton)) {
         const deep = findPokes().filter(({ depth }) => depth > DEEP);
