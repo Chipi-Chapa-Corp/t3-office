@@ -7,7 +7,7 @@ import { Guide } from "../guide.ts";
 import { Moves } from "../moves.ts";
 import { chime, GATE_FALLS, LIFT_BELL, PLANK_FALLS, strike } from "../other_office/sounds.ts";
 import { berthAt, type Berth, berthsOf, CARRIAGES, type Carriage, carryOver, LENGTH, type Train } from "./carriages.ts";
-import { BEANSTALK, CLOCK, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, LAMPS_ALONG, lampOf, middleOf, PLATFORM, ROOF, TABLE_OUT, TERMINUS, THERMOS, TRAIN_STANDS, TOY_UP, toySpot } from "./dress.ts";
+import { BEANSTALK, CLOCK, coachStands, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, LAMPS_ALONG, lampOf, middleOf, PASSER, PLATFORM, ROOF, TABLE_OUT, TERMINUS, THERMOS, TOWN_ON_TABLE, TOY_UP, toySpot, TRAIN_STANDS } from "./dress.ts";
 import { BELONGINGS, type Belonging, DEEDS, find, FIRST_RIDE, isWithinReach, type Journey, lift, readJourney, readRide, setDown, writeRide } from "./journey.ts";
 import { COACH, CONDUCTOR, GREAT_CLOCK, INSIDE, STATION, TABLE, TOY } from "./sizes.ts";
 import { VOICES } from "./voices.ts";
@@ -19,6 +19,7 @@ const CAB = { long: 4.4 } as const;
 const HIDDEN: Vec = [0, -60, 0];
 const ARM = 1.15;
 const TELL_AGAIN = 1.2;
+const PASSES_AFTER = 1.1;
 const [MOST_RAIN, MOST_STREAKS, MOST_TUNNEL, MOST_GIANTS] = [14, 10, 8, 4] as const;
 const FALLS_AT = 7;
 const SHY = 3.2;
@@ -36,7 +37,7 @@ const BRAKE: Vec = [3.62, 1, 0.2];
 type Numbered<Name extends string> = `${Name}${number}`;
 
 interface TrainNames extends Names {
-  readonly moving: Numbered<"hand" | "rain" | "streak" | "tunnel" | "toy" | "giant_table" | "giant_shell"> | "toy_engine" | "conductor" | "conductor_arm" | "conductor_cap" | "old_ticket" | "brake" | Belonging;
+  readonly moving: Numbered<"hand" | "rain" | "streak" | "tunnel" | "toy" | "giant_table" | "giant_shell"> | "toy_engine" | "giant_town" | "passer" | "conductor" | "conductor_arm" | "conductor_cap" | "old_ticket" | "brake" | Belonging;
   readonly gate: "conductor" | "engine";
   readonly footing: Numbered<"berth">;
   readonly voice: keyof typeof VOICES;
@@ -107,6 +108,7 @@ class LiveTrain {
     const isLit = Math.floor(now.beat % PULSE.beats) < PULSE.lit;
     this.#pull = berth?.weather.isEndless && isLit && Math.sin(you.turn) > 0.2 ? -you.speed * Math.sin(you.turn) : 0;
     this.#turnHands(you.at, clock);
+    this.#followOutside(you, clock);
     this.#rush(you.at, berth, journey, clock);
     this.#pour(you.at, berth, clock);
     this.#employConductor(journey, now);
@@ -153,6 +155,12 @@ class LiveTrain {
         this.#live.move(`hand${i * 2 + side}`, { asset: isRed ? "red_hand" : i % 3 ? "long_hand" : "short_hand", at: [CLOCK[0] + (side ? -0.2 : 0.2) + (side ? -1 : 1) * i * 0.004, CLOCK[1], CLOCK[2]], turn: side ? -QUARTER : QUARTER, roll: side ? angle : -angle });
       }
     }
+  }
+
+  #followOutside(you: Now["guests"][number], clock: number): void {
+    const across = this.#moves.get(you.id)?.at(clock - PASSES_AFTER)?.at[0];
+    const slot = across === undefined ? -1 : this.#ride.train.findIndex((_, i) => Math.abs(across - coachStands(i)) < PASSER.shows);
+    this.#live.move("passer", { asset: "passer", at: isAt(you.at, PLATFORM.out) && slot >= 0 ? [across!, PASSER.up, PASSER.out] : HIDDEN });
   }
 
   #isOpenOutside(berth: Berth | null, { lifted }: Journey): boolean {
@@ -209,7 +217,7 @@ class LiveTrain {
       const [x, up, out] = toySpot(this.#berths, slot);
       const isLifted = lifted?.carriage === carriage && bearer;
       const at: Vec = isLifted ? [bearer.at[0] + Math.sin(bearer.turn) * 0.45, 1.22, bearer.at[2] + Math.cos(bearer.turn) * 0.45] : [x, up + (slot % 2 ? sway : -sway), out];
-      this.#live.move(`toy${CARRIAGES.indexOf(carriage)}`, { asset: "coach", at, scale: [TOY.scale, TOY.scale, TOY.scale] });
+      this.#live.move(`toy${CARRIAGES.indexOf(carriage)}`, { asset: "toy_coach", at, scale: [TOY.scale, TOY.scale, TOY.scale] });
     });
     const [x, up, out] = toySpot(this.#berths, 0);
     const raised = arrivedSince === null ? 0 : Math.min(0.5, (clock - arrivedSince) * 0.25);
@@ -231,6 +239,7 @@ class LiveTrain {
     };
     this.#live.move("giant_table0", enlarged("model_table", [middleOf(model), -0.012, toy[2] - 0.22]));
     this.#live.move("giant_table1", enlarged("moon_lamp", [middleOf(model) + 1.15, 1.18, toy[2] - 0.42]));
+    this.#live.move("giant_town", enlarged("model_town", [middleOf(model) + TOWN_ON_TABLE[0], TOWN_ON_TABLE[1] - 0.012, toy[2] - 0.22 + TOWN_ON_TABLE[2]]));
     for (let i = 0; i < 5; i += 1) this.#live.move(`giant_shell${i}`, enlarged("shell", [model.from + (i + 0.5) * INSIDE.section, 0, 0], 0x2f3d33));
     const players = guests.filter(({ at }) => isAt(at, 0) && berthAt(this.#berths, at[0])?.carriage === "model");
     for (let i = 0; i < MOST_GIANTS; i += 1) {
@@ -452,9 +461,11 @@ export default {
         ...numbered("rain", MOST_RAIN, () => ({ asset: "rainfall", at: HIDDEN })),
         ...numbered("streak", MOST_STREAKS, () => ({ asset: "streak", at: HIDDEN })),
         ...numbered("tunnel", MOST_TUNNEL, () => ({ asset: "tunnel", at: HIDDEN })),
-        ...numbered("toy", CARRIAGES.length, () => ({ asset: "coach", at: [0, TOY_UP, 0] as Vec })),
+        ...numbered("toy", CARRIAGES.length, () => ({ asset: "toy_coach", at: [0, TOY_UP, 0] as Vec })),
         giant_table0: { asset: "model_table", at: HIDDEN },
         giant_table1: { asset: "moon_lamp", at: HIDDEN },
+        giant_town: { asset: "model_town", at: HIDDEN },
+        passer: { asset: "passer", at: HIDDEN },
         ...numbered("giant_shell", 5, () => ({ asset: "shell", at: HIDDEN })),
         toy_engine: { asset: "engine", at: HIDDEN },
         conductor: { asset: "conductor", at: HIDDEN },
@@ -475,15 +486,18 @@ export default {
         { at: [2.6, 2, 0], reach: 6, color: 0xffb870, strength: 2.4 },
         ...LAMPS_ALONG.map((across) => ({ at: [across, 3.4, PLATFORM.out + 0.9] as Vec, reach: 14, color: 0xc4dcdc, strength: 6 })),
         ...[-9, -3, 3, 9].map((along) => ({ at: [DOOR_AT + along, 1.5, PLATFORM.out + STATION.edge + 0.7] as Vec, reach: 6, color: 0xffa84e, strength: 2.6 })),
-        { at: [60, 1.2, PLATFORM.out + STATION.track] as Vec, reach: 16, color: 0xfff0c8, strength: 7 },
+        { at: [TRAIN_STANDS + 12, 1.2, PLATFORM.out + STATION.track] as Vec, reach: 16, color: 0xfff0c8, strength: 7 },
         ...[-80, -50, -20].map((across) => ({ at: [across, 4, ROOF.out + 2] as Vec, reach: 34, color: 0x9fb6e0, strength: 26 })),
         { at: [2, 13, TERMINUS.out - 26] as Vec, reach: 120, color: 0xe4ecf4, strength: 240 },
         { at: [-14, 3, TERMINUS.out - 3] as Vec, reach: 16, color: 0xffb870, strength: 9 },
+        ...[[-2.4, -7.4], [2.2, -14.2], [1.1, -20.5]].map(([across, out]) => ({ at: [across!, 2.9, TERMINUS.out + out!] as Vec, reach: 11, color: 0xff9c3f, strength: 8 })),
+        ...berths.filter(({ carriage }) => carriage === "rain").flatMap((berth) => [-3.9, 0, 3.9].map((along) => ({ at: [middleOf(berth) + along, 1.4, 0] as Vec, reach: 5, color: 0xff9440, strength: 1.5 }))),
       ],
       shafts: [
-        ...LAMPS_ALONG.map((across): Shaft => ({ from: [across, 3.6, PLATFORM.out + 0.9], to: [across, 0, PLATFORM.out + 0.9], wide: 2.6, color: 0xc4dcdc, strength: 0.12 })),
-        { from: [TRAIN_STANDS + 8.3, 0.95, PLATFORM.out + STATION.track], to: [TRAIN_STANDS + 34, 0.2, PLATFORM.out + STATION.track], wide: 5, color: 0xfff2cf, strength: 0.25 },
-        { from: [2, 12, TERMINUS.out - 26], to: [2, -0.4, TERMINUS.out - 22], wide: 30, color: 0xe4ecf4, strength: 0.12 },
+        ...LAMPS_ALONG.map((across): Shaft => ({ from: [across, 3.6, PLATFORM.out + 0.9], to: [across, 0, PLATFORM.out + 0.9], wide: 2.6, color: 0xc4dcdc, strength: 0.3 })),
+        { from: [TRAIN_STANDS + 8.3, 0.95, PLATFORM.out + STATION.track], to: [TRAIN_STANDS + 34, 0.2, PLATFORM.out + STATION.track], wide: 5, color: 0xfff2cf, strength: 0.5 },
+        ...[-7.2, -2.1, 2.6, 8.4, 14.1].map((along, i): Shaft => ({ from: [DOOR_AT + along, -1, PLATFORM.out + STATION.edge - 0.5], to: [DOOR_AT + along + 0.7, 1.2 + (i % 3) * 0.4, PLATFORM.out + STATION.edge + 0.6], wide: 1.5, color: 0xaebfc0, strength: 0.32 })),
+        { from: [2, 12, TERMINUS.out - 26], to: [2, -0.4, TERMINUS.out - 22], wide: 30, color: 0xe4ecf4, strength: 0.22 },
       ],
       voices: VOICES,
     };

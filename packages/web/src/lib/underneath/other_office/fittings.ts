@@ -1,9 +1,11 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { print } from "../print.ts";
 import { mop } from "../typist.ts";
 import { DECK, LIFT } from "./shiftPlan.ts";
 import { CLOCK_RADIUS, FLAP, GATE } from "./sizes.ts";
+import { typewriter } from "./typewriter.ts";
 
 const [IRON, IRON_LIT, BRASS, RUST, ENAMEL] = [0x2c3037, 0x474d57, 0xa8833f, 0x74452c, 0xcfc8b4] as const;
 const [WOOD, WOOD_DARK, PAPER, INK, CLOTH] = [0x6b4a30, 0x3d2a1d, 0xdcd2b8, 0x1d1b1a, 0x5d2529] as const;
@@ -16,15 +18,6 @@ const LIT = { glow: true } as const;
 function shoe(a: Carver, side: number): void {
   const sole: [number, number][] = [[-0.045, -0.15], [0.035, -0.15], [0.045, -0.06], [0.036, 0], [0.056, 0.09], [0.03, 0.165], [-0.02, 0.17], [-0.05, 0.1], [-0.036, 0]];
   a.at([side * 0.115, 0, 0.004], [0, 0, -side * 0.1], () => a.plate(sole.map(([x, y]) => [x * side, y]), 0.008, [0, 0, 0], WHITE, 0, PAINTED));
-}
-
-function typewriter(a: Carver): void {
-  a.box([0.4, 0.34, 0.09], [0, 0, 0.05], INK, 0.025);
-  a.box([0.36, 0.12, 0.09], [0, 0.09, 0.13], INK, 0.03);
-  a.tube([[-0.25, 0.1, 0.2], [0.25, 0.1, 0.2]], 0.028, 0x3a3835, 10);
-  for (const side of SIDES) a.cylinder(0.035, 0.03, [side * 0.25 - 0.015, 0.1, 0.2], BRASS, 0.004, 10, { turn: [0, UP, 0] });
-  a.box([0.21, 0.003, 0.24], [0, 0.13, 0.31], PAPER, 0, { turn: [-0.22, 0, 0] });
-  for (let row = 0; row < 4; row += 1) for (let key = 0; key < 10; key += 1) a.cylinder(0.0115, 0.02, [-0.15 + key * 0.033 + row * 0.008, -0.05 - row * 0.034, 0.1 - row * 0.008], ENAMEL, 0, 7);
 }
 
 export const FITTINGS = {
@@ -92,8 +85,8 @@ export const FITTINGS = {
     a.box([0.09, 0.02, 0.02], [-0.22, -0.23, 0.985], CLOTH, 0.006);
     for (let i = 0; i < 4; i += 1) a.lathe([[0.03, 0], [0.066, 0.012]], [0.2, 0.08, 0.82 + i * 0.013], ENAMEL, 14, { isOpen: true });
     a.box([0.3, 0.004, 0.18], [0.24, -0.27, 0.68], PAPER, 0, { turn: [0.05, 0.03, 0] });
-    a.write("ONE CUP", 0.05, [0.24, -0.276, 0.7], INK, [0.05, 0.03, 0], 0.004);
-    a.write("EACH", 0.05, [0.24, -0.276, 0.63], INK, [0.05, 0.03, 0], 0.004);
+    print(a, "ONE CUP", 0.05, [0.24, -0.276, 0.7], INK, [0.05, 0.03, 0], 0.008);
+    print(a, "EACH", 0.05, [0.24, -0.276, 0.63], INK, [0.05, 0.03, 0], 0.008);
     return a;
   },
   cup: () => {
@@ -150,7 +143,6 @@ export const FITTINGS = {
     a.box([1.05, 0.56, 0.035], [0, 0, 0.985], WOOD, 0.01);
     for (const x of SIDES) for (const y of SIDES) a.box([0.05, 0.05, 0.97], [x * 0.48, y * 0.24, 0.485], WOOD_DARK, 0.008);
     a.box([0.96, 0.03, 0.12], [0, 0.24, 0.9], WOOD_DARK);
-    a.at([0, 0, 1], [0, 0, 0], () => typewriter(a));
     return a;
   },
   typewriter: () => {
@@ -179,7 +171,7 @@ export const FITTINGS = {
     }
     a.box([0.95, 0.03, 0.55], [0, 0.4, 0.44], WOOD_DARK);
     a.box([0.2, 0.012, 0.1], [-0.68, -0.438, 0.655], ENAMEL, 0.006);
-    a.write("385", 0.066, [-0.68, -0.446, 0.655], INK, [0, 0, 0], 0.007);
+    print(a, "385", 0.066, [-0.68, -0.446, 0.655], INK, [0, 0, 0], 0.014);
     for (let i = 0; i < 9; i += 1) a.box([0.21, 0.29, 0.006], [0.66 + a.random() * 0.03, 0.1 + a.random() * 0.03, 0.765 + i * 0.006], PAPER, 0, { turn: [0, 0, (a.random() - 0.5) * 0.3] });
     return a;
   },
@@ -205,14 +197,14 @@ export const FITTINGS = {
     const a = new Carver(4218, 0.2);
     a.box([2.1, 0.12, 0.74], [0, 0, 0], IRON, 0.02);
     a.box([2.16, 0.14, 0.05], [0, 0, 0.38], BRASS, 0.012);
-    a.write("STAFF ON SHIFT", 0.125, [-0.2, -0.066, 0.03], LAMP, [0, 0, 0], 0.008, LIT);
+    print(a, "STAFF ON SHIFT", 0.125, [-0.2, -0.066, 0.03], LAMP, [0, 0, 0], 0.016, LIT);
     for (const x of SIDES) a.tube([[x * 0.9, 0, 0.38], [x * 0.9, 0, 1.1]], 0.014, IRON, 6);
     return a;
   },
   ...Object.fromEntries([1, 2, 3, 4, 5].map((count) => [`flap_${count}`, () => {
     const a = new Carver(4220 + count, 0.05);
     a.box([FLAP.wide, 0.03, FLAP.high], [0, 0, 0], INK, 0.012);
-    a.write(String(count), 0.36, [0, -0.02, 0], count === 5 ? 0xff5b45 : ENAMEL, [0, 0, 0], 0.017, count === 5 ? LIT : {});
+    print(a, String(count), 0.36, [0, -0.02, 0], count === 5 ? 0xff5b45 : ENAMEL, [0, 0, 0], 0.034, count === 5 ? LIT : {});
     a.box([FLAP.wide, 0.034, 0.006], [0, 0, 0], 0x000000);
     return a;
   }])) as Record<`flap_${1 | 2 | 3 | 4 | 5}`, () => Carver>,
@@ -241,8 +233,8 @@ export const FITTINGS = {
   ticket: () => {
     const a = new Carver(4241, 0.05);
     a.box([0.17, 0.004, 0.09], [0, 0, 0], PAPER, 0.001);
-    a.write("TICKET", 0.02, [0, -0.003, 0.018], CLOTH, [0, 0, 0], 0.0022);
-    a.write("0000001", 0.022, [0, -0.003, -0.018], INK, [0, 0, 0], 0.0022);
+    print(a, "TICKET", 0.02, [0, -0.003, 0.018], CLOTH, [0, 0, 0], 0.0044);
+    print(a, "0000001", 0.022, [0, -0.003, -0.018], INK, [0, 0, 0], 0.0044);
     return a;
   },
   mop: () => {

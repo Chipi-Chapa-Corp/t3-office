@@ -20,12 +20,13 @@ function rootFrom(a: Carver, at: Vec, length: number, thick: number): void {
 
 function earthTile(seed: number, roots: number, treasure: (a: Carver) => void): Carver {
   const a = new Carver(seed, 0.5);
-  const steps = 8;
+  const steps = 14;
   const lumps = Array.from({ length: 7 }, () => [a.random() * EARTH_TILE, a.random() * EARTH_TILE, 0.25 + a.random() * 0.3] as const);
   const heightAt = (x: number, y: number) => {
     const isEdge = x === 0 || y === 0 || x === EARTH_TILE || y === EARTH_TILE;
     const hang = lumps.reduce((sum, [lx, ly, deep]) => sum + deep * Math.exp(-((x - lx) ** 2 + (y - ly) ** 2) / 0.5), 0);
-    return isEdge ? 0 : -Math.min(0.5, hang);
+    const crumbs = Math.sin(x * 9.1 + seed) * Math.sin(y * 8.3 + seed * 0.7) * 0.035;
+    return isEdge ? 0 : crumbs - Math.min(0.5, hang);
   };
   const rows = Array.from({ length: steps + 1 }, (_, row) =>
     Array.from({ length: steps + 1 }, (__, column): Vec => {
@@ -33,7 +34,7 @@ function earthTile(seed: number, roots: number, treasure: (a: Carver) => void): 
       return [x - EARTH_TILE / 2, y - EARTH_TILE / 2, heightAt(x, y)];
     }),
   );
-  a.sheet(rows, [0, 0, 6], (row, column) => ({ color: blend(EARTH, CLAY, ((row * 5 + column * 3) % 7) / 6) }), 60);
+  a.sheet(rows, [0, 0, 6], (row, column) => ({ color: blend(EARTH, CLAY, Math.min(1, -rows[row]![column]![2] * 1.6)) }), 180);
   for (let i = 0; i < 9; i += 1) {
     const [x, y] = [0.3 + a.random() * 3.4, 0.3 + a.random() * 3.4];
     a.ball(0.05 + a.random() * 0.12, [x - 2, y - 2, heightAt(x, y) + 0.02], STONE, 1, { rough: 0.3 });
@@ -72,7 +73,7 @@ export const FABRIC = {
   wall_earth: () => {
     const a = new Carver(4105, 0.4);
     const rows = Array.from({ length: 5 }, (_, row) => Array.from({ length: 5 }, (__, column): Vec => [column / 4 - 0.5, row === 0 || row === 4 ? 0 : -a.random() * 0.2, WALL.high + (row / 4) * (CEILING - WALL.high)]));
-    a.sheet(rows, [0, 5, 2.6], (row, column) => ({ color: blend(EARTH, CLAY, ((row + column * 2) % 4) / 3) }), 60);
+    a.sheet(rows, [0, 5, 2.6], (row) => ({ color: blend(CLAY, EARTH, row / 3) }), 180);
     return a;
   },
   earth_plain: () => earthTile(4111, 5, () => undefined),

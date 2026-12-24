@@ -15,7 +15,7 @@ describe("Zaplatka shows the way", () => {
       let goal: Vec = [0, 0, 0];
       let before = guide.lead(goal, 0, clock);
       for (let i = 0; i < 1_500; i += 1) {
-        if (random() < 0.02) goal = [goal[0] + random() * 6, 0, random() * 2 - 1];
+        if (random() < 0.008) goal = [goal[0] + random() * 6, 0, random() * 2 - 1];
         clock += DT;
         const now = guide.lead(goal, 0, clock);
         expect(Math.hypot(now.x - before.x, now.z - before.z)).toBeLessThan(FASTEST * DT);

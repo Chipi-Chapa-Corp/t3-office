@@ -1,6 +1,7 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
+import { print } from "../print.ts";
 import { hooded, mop } from "../typist.ts";
 import { COACH, INSIDE, TABLE } from "./sizes.ts";
 
@@ -90,8 +91,8 @@ export const INTERIOR_MODELS = {
   old_ticket: () => {
     const a = new Carver(5213, 0.05);
     a.box([0.12, 0.07, 0.003], [0, 0, 0.002], 0xc9b98a);
-    a.write("LINE 4", 0.016, [0, 0.012, 0.0045], INK, [-UP, 0, 0], 0.0016);
-    a.write("5 12", 0.016, [0, -0.016, 0.0045], INK, [-UP, 0, 0], 0.0016);
+    print(a, "LINE 4", 0.016, [0, 0.012, 0.0045], INK, [-UP, 0, 0], 0.0032);
+    print(a, "5 12", 0.016, [0, -0.016, 0.0045], INK, [-UP, 0, 0], 0.0032);
     a.cylinder(0.006, 0.0012, [0.045, 0.022, 0.0035], INK, 0, 9);
     return a;
   },
@@ -105,7 +106,7 @@ export const INTERIOR_MODELS = {
     const a = new Carver(5221, 0);
     for (let i = 0; i < 70; i += 1) {
       const [x, y, z] = [(a.random() - 0.5) * INSIDE.section, (a.random() - 0.5) * (INSIDE.wide - 0.2), a.random() * INSIDE.high];
-      a.box([0.005, 0.005, 0.12 + a.random() * 0.13], [x, y, z], 0xa9d3da, 0, i % 3 === 0 ? LIT : {});
+      a.tube([[x, y, z], [x, y, z + 0.12 + a.random() * 0.13]], 0.0032, 0xa9d3da, 3, i % 3 === 0 ? LIT : {});
     }
     return a;
   },
@@ -117,14 +118,24 @@ export const INTERIOR_MODELS = {
     for (let i = 0; i < 8; i += 1) a.tube([rib(i, 0.02), rib(i, 0.6), rib(i, 1)], 0.005, IRON, 4);
     return a;
   },
+  lantern: () => {
+    const a = new Carver(5223, 0.05);
+    a.cylinder(0.048, 0.018, [0, 0, -0.1], IRON, 0.005, 16);
+    a.lathe([[0.03, 0], [0.041, 0.03], [0.041, 0.07], [0.026, 0.1]], [0, 0, -0.082], 0xffa14a, 14, { ...LIT, smooth: 70 });
+    for (let i = 0; i < 4; i += 1) a.tube([[Math.cos(i * UP) * 0.045, Math.sin(i * UP) * 0.045, -0.085], [Math.cos(i * UP) * 0.047, Math.sin(i * UP) * 0.047, -0.03], [Math.cos(i * UP) * 0.028, Math.sin(i * UP) * 0.028, 0.02]], 0.003, BRASS, 4);
+    a.lathe([[0.045, 0], [0.03, 0.02], [0.012, 0.026], [0.01, 0.04]], [0, 0, 0.016], IRON, 14, { smooth: 40 });
+    a.ring(0.035, 0.003, [0, 0, 0.085], BRASS, 14, 4, [UP, 0, 0]);
+    return a;
+  },
   wheat: () => {
     const a = new Carver(5230, 0.4);
     a.box([INSIDE.section, INSIDE.section, 0.12], [0, 0, -0.06], 0x2b2114);
-    for (let i = 0; i < 95; i += 1) {
-      const [x, y, high] = [(a.random() - 0.5) * 2.6, (a.random() - 0.5) * 2.6, 0.55 + a.random() * 0.4];
-      const lean = (a.random() - 0.5) * 0.25;
-      a.box([0.008, 0.008, high], [x, y, high / 2], STEM, 0, { sway: 0.5, foot: 0x3a3018, turn: [lean, lean, 0] });
-      a.ball(0.024, [x + Math.sin(lean) * high * 0.5, y - Math.sin(lean) * high * 0.5, high], EAR, 1, { stretch: [0.7, 0.7, 2.6], sway: 1 });
+    for (let i = 0; i < 46; i += 1) {
+      const [x, y, high] = [(a.random() - 0.5) * 2.6, (a.random() - 0.5) * 2.6, 0.62 + a.random() * 0.36];
+      const [bx, by] = [(a.random() - 0.5) * 0.24, (a.random() - 0.5) * 0.24];
+      const tip: Vec = [x + bx, y + by, high];
+      a.tube([[x, y, 0], [x + bx * 0.25, y + by * 0.25, high * 0.6], tip], 0.0045, STEM, 3, { sway: 0.5, foot: 0x3a3018 });
+      a.lathe([[0.004, 0], [0.018, 0.028], [0.011, 0.052], [0.018, 0.076], [0, 0.14]], tip, blend(EAR, STEM, a.random() * 0.5), 4, { sway: 1, isOpen: true, smooth: 180, turn: [-by * 3.4, bx * 3.4, i], stretch: [1.15, 0.8, 1.15] });
     }
     return a;
   },
@@ -137,7 +148,10 @@ export const INTERIOR_MODELS = {
   },
   stars: () => {
     const a = new Carver(5232, 0);
-    for (let i = 0; i < 150; i += 1) a.ball(0.02 + a.random() ** 4 * 0.09, [(a.random() - 0.5) * 26, (a.random() - 0.5) * 60, a.random() * 1.5], blend(0xffffff, 0x9fc0ff, a.random()), 1, LIT);
+    for (let i = 0; i < 150; i += 1) {
+      const wide = 0.03 + a.random() ** 4 * 0.12;
+      a.quad(wide, wide, [(a.random() - 0.5) * 26, (a.random() - 0.5) * 60, a.random() * 1.5], blend(0xffffff, 0x9fc0ff, a.random()), { ...LIT, turn: [UP, 0, a.random() * UP] });
+    }
     return a;
   },
   moon: () => {
@@ -148,7 +162,7 @@ export const INTERIOR_MODELS = {
   beanstalk: () => {
     const a = new Carver(5234, 0.5);
     const twist = (i: number, side: number): Vec => [Math.cos(i * 0.9 + side) * 0.13, Math.sin(i * 0.9 + side) * 0.13, i * 0.24];
-    for (const side of [0, 2.1, 4.2]) a.tube(Array.from({ length: 16 }, (_, i) => twist(i, side)), 0.05, 0x3f6b34, 7);
+    for (const side of [0, 2.1, 4.2]) a.tube(Array.from({ length: 16 }, (_, i) => twist(i, side)), 0.05, 0x3f6b34, 5);
     for (let i = 1; i < 15; i += 1) a.leaf(0.55, 0.3, twist(i, i), [0.25, 0, i * 2.4], 0x8fbf4f, 0x3f6b34, 0.6);
     return a;
   },
@@ -159,7 +173,7 @@ export const INTERIOR_MODELS = {
       a.box([0.88, 0.05, 2.02], [0, -0.02, 1.01], WOOD, 0.015);
       a.box([0.6, 0.02, 0.8], [0, -0.05, 1.4], 0xffa94d, 0, LIT);
       a.box([0.02, 0.03, 0.8], [0, -0.06, 1.4], WOOD);
-      a.write("7", 0.15, [0, -0.055, 0.72], BRASS, [0, 0, 0], 0.012);
+      print(a, "7", 0.15, [0, -0.055, 0.72], BRASS, [0, 0, 0], 0.024);
       a.ball(0.028, [0.36, -0.07, 0.98], BRASS, 1);
     });
     a.box([INSIDE.section, 0.9, 0.012], [0, 0, 0.006], 0x5d1f25);
@@ -178,7 +192,7 @@ export const INTERIOR_MODELS = {
     a.tube([[-0.6, 0.2, 0.9], [-0.6, 0.2, 1.2], [-0.6, 0.1, 1.26], [-0.6, -0.02, 1.2]], 0.016, STEEL, 7);
     a.box([0.52, 0.36, 0.3], [0.35, 0.08, 1.07], INK, 0.02);
     a.box([0.13, 0.01, 0.055], [0.51, -0.105, 1.14], INK);
-    a.write("3 00", 0.045, [0.51, -0.112, 1.14], GREEN, [0, 0, 0], 0.004, LIT);
+    print(a, "3 00", 0.045, [0.51, -0.112, 1.14], GREEN, [0, 0, 0], 0.008, LIT);
     for (let i = 0; i < 3; i += 1) a.lathe([[0.028, 0], [0.042, 0.02], [0.045, 0.09]], [0.8 + i * 0.13, -0.05 + (i % 2) * 0.1, 0.91], [0xb9543f, 0x4a7f93, 0xd2a23f][i]!, 12, { isOpen: true });
     return a;
   },
@@ -248,14 +262,18 @@ export const INTERIOR_MODELS = {
     a.box([TABLE.long - 0.1, TABLE.wide - 0.1, 0.012], [0, 0, TABLE.high + 0.006], 0x2e3a26);
     for (const x of SIDES) for (const y of SIDES) a.lathe([[0.05, 0], [0.035, 0.1], [0.055, 0.6], [0.04, 0.8]], [x * (TABLE.long / 2 - 0.12), y * (TABLE.wide / 2 - 0.12), 0], WOOD, 10);
     for (const y of [-0.0195, 0.0195]) a.box([TABLE.long, 0.003, 0.004], [0, -0.22 + y, TABLE.high + 0.014], STEEL);
-    for (let i = 0; i < 60; i += 1) a.box([0.008, 0.062, 0.003], [-TABLE.long / 2 + (i + 0.5) * (TABLE.long / 60), -0.22, TABLE.high + 0.012], WOOD_DARK);
-    a.at([1.15, 0.2, TABLE.high + 0.01], [0, 0, 0], () => {
+    for (let i = 0; i < 60; i += 1) a.quad(0.008, 0.062, [-TABLE.long / 2 + (i + 0.5) * (TABLE.long / 60), -0.22, TABLE.high + 0.0135], WOOD_DARK, { turn: [-UP, 0, 0] });
+    return a;
+  },
+  model_town: () => {
+    const a = new Carver(5274, 0.02);
+    a.at([0, 0, 0], [0, 0, 0], () => {
       for (let i = 0; i < 26; i += 1) {
         const angle = i * 2.4;
         const far = 0.055 * Math.sqrt(i);
         const high = 0.03 + a.random() * 0.045;
         const at: Vec = [Math.cos(angle) * far * 1.3, Math.sin(angle) * far * 0.75, 0];
-        a.box([0.034, 0.03, high], [at[0], at[1], high / 2], blend(0xb7a282, 0x7d4a3a, a.random()), 0.002, { turn: [0, 0, angle] });
+        a.box([0.034, 0.03, high], [at[0], at[1], high / 2], blend(0xb7a282, 0x7d4a3a, a.random()), 0, { turn: [0, 0, angle] });
         a.box([0.03, 0.03, 0.03], [at[0], at[1], high], 0x4a2f2a, 0, { turn: [0, UP / 2, angle], taper: 1 });
         if (i % 2) a.box([0.006, 0.031, 0.007], [at[0], at[1], high * 0.6], LAMP, 0, { turn: [0, 0, angle], ...LIT });
       }
@@ -276,7 +294,7 @@ export const INTERIOR_MODELS = {
     for (const y of SIDES) a.box([0.42, 0.01, 0.12], [0, y * 0.075, 0.06], 0x8d6b44);
     for (const x of SIDES) a.box([0.01, 0.16, 0.12], [x * 0.205, 0, 0.06], 0x8d6b44);
     a.box([0.42, 0.16, 0.01], [0.05, 0.16, 0.075], 0x9a774d, 0, { turn: [1.0, 0, 0] });
-    a.write("4", 0.08, [0, -0.082, 0.06], INK, [0, 0, 0], 0.006);
+    print(a, "4", 0.08, [0, -0.082, 0.06], INK, [0, 0, 0], 0.012);
     return a;
   },
   shelf: () => {
@@ -296,8 +314,8 @@ export const INTERIOR_MODELS = {
     a.box([0.6, 2.2, 0.95], [3.95, 0, 0.475], 0x26302f, 0.04);
     a.box([0.62, 2.24, 0.05], [3.93, 0, 0.97], BRASS, 0.015);
     for (let i = 0; i < 5; i += 1) {
-      a.lathe([[0.13, 0], [0.13, 0.03], [0.11, 0.035]], [3.95, -0.8 + i * 0.4, 1.13], BRASS, 18, { turn: [0, -UP + 0.5, 0] });
-      a.cylinder(0.108, 0.004, [3.925, -0.8 + i * 0.4, 1.145], 0xffd9a0, 0, 18, { turn: [0, -UP + 0.5, 0], ...LIT });
+      a.lathe([[0.13, 0], [0.13, 0.03], [0.11, 0.035]], [3.95, -0.8 + i * 0.4, 1.13], BRASS, 14, { turn: [0, -UP + 0.5, 0] });
+      a.cylinder(0.108, 0.004, [3.925, -0.8 + i * 0.4, 1.145], 0xffd9a0, 0, 14, { turn: [0, -UP + 0.5, 0], ...LIT });
     }
     a.cylinder(0.24, 0.1, [2.9, 0, 0.62], PLUSH, 0.03, 20);
     a.cylinder(0.05, 0.6, [2.9, 0, 0], IRON, 0.01, 10);
@@ -318,7 +336,7 @@ export const INTERIOR_MODELS = {
     a.lathe([[0.1, 0], [0.102, 0.045], [0.145, 0.085], [0.14, 0.11], [0, 0.125]], [0, 0, 0], 0x20283a, 20, { smooth: 60, stretch: [1, 1.1, 1] });
     a.lathe([[0.104, 0.005], [0.105, 0.035]], [0, 0, 0], PLUSH, 20, { isOpen: true, stretch: [1, 1.1, 1] });
     a.plate([[-0.085, -0.08], [0.085, -0.08], [0.06, -0.165], [0, -0.18], [-0.06, -0.165]], 0.01, [0, 0, 0], INK, 0, { turn: [0.25, 0, 0] });
-    a.write("1", 0.04, [0, -0.125, 0.075], BRASS, [0.1, 0, 0], 0.004);
+    print(a, "1", 0.04, [0, -0.125, 0.075], BRASS, [0.1, 0, 0], 0.008);
     return a;
   },
   cab_key: () => {

@@ -353,7 +353,7 @@ export default {
     const { pieces, grounds } = dressShift(plan);
     const lamp = (at: Vec, reach: number, color: number, strength: number) => ({ at, reach, color, strength });
     const names = Object.keys(stands) as Stand[];
-    const cracks = [stands.p[0] + 1.6, (gates[0] + gates[1]) / 2 + 1, gates[1] + 1.2, (gap[0] + gap[1]) / 2].map((across, i): Shaft => ({ from: [across, CEILING + 0.4, i % 2 ? 0.9 : -0.7], to: [across + 0.5, 0, i % 2 ? 0.4 : -0.2], wide: 0.9, color: 0xa9cbe0, strength: 0.2 }));
+    const cracks = [stands.p[0] + 1.6, (gates[0] + gates[1]) / 2 + 1, gates[1] + 1.2, (gap[0] + gap[1]) / 2].map((across, i): Shaft => ({ from: [across, CEILING + 0.4, i % 2 ? 0.9 : -0.7], to: [across + 0.5, 0, i % 2 ? 0.4 : -0.2], wide: 0.9, color: 0xa9cbe0, strength: 0.4 }));
     return {
       arrivals: { start: { at: [0.9, 0, 0], turn: QUARTER }, lift: { at: [0.9, 0, 0], turn: QUARTER } },
       air: AIR,
