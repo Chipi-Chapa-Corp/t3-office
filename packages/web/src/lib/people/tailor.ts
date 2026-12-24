@@ -308,10 +308,12 @@ export interface Skirt {
   readonly reach?: number;
 }
 
-const UNDER_A_RAINCOAT = 0.69;
+type Fall = Pick<Skirt, "waist" | "flare">;
 
-export function waistOfSkirt({ outer }: Look, waist: number): number {
-  return outer === "raincoat" ? UNDER_A_RAINCOAT : waist;
+const UNDER_A_RAINCOAT: Fall = { waist: 0.67, flare: 0.04 };
+
+export function fallOfSkirt({ outer }: Look, fall: Fall): Fall {
+  return outer === "raincoat" ? UNDER_A_RAINCOAT : fall;
 }
 
 const BETWEEN_THE_KNEES = 0.08;

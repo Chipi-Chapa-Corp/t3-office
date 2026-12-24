@@ -6,12 +6,18 @@ import { dressForm } from "../sew.ts";
 import { BONE_FLOATS, type Skeleton, createSkeleton, writeBones } from "../skeleton.ts";
 
 const TOUCHING = 0.0025;
-const COVER = 0.05;
 const THIN = 0.03;
-const OPEN_AIR = 0.25;
 const CELL = 0.05;
-const EVERY_VERTEX = 6;
 const CARRIED = 12;
+
+export interface Fit {
+  readonly cover: number;
+  readonly openAir: number;
+  readonly everyVertex: number;
+}
+
+const SNUG: Fit = { cover: 0.05, openAir: 0.25, everyVertex: 6 };
+export const LOOSE: Fit = { cover: 0.15, openAir: 0.03, everyVertex: 2 };
 
 export interface Poke {
   readonly depth: number;
@@ -137,7 +143,7 @@ interface Cover {
   readonly by: number;
 }
 
-export function fit(look: Look): Fitting {
+export function fit(look: Look, { cover, openAir, everyVertex }: Fit = SNUG): Fitting {
   const form = new PartsForm(BONES);
   const body = shapeBody(look);
   dressForm(form, body);
@@ -149,13 +155,13 @@ export function fit(look: Look): Fitting {
     const rest = parts.map((part) => new Cells(part.position, part.index));
     const covers: Cover[] = [];
     parts.forEach((part, index) => {
-      for (let vertex = 0; vertex < part.position.length; vertex += 4 * EVERY_VERTEX) {
+      for (let vertex = 0; vertex < part.position.length; vertex += 4 * everyVertex) {
         origin.fromArray(part.position, vertex);
         direction.fromArray(part.normal, vertex).normalize();
         rest.forEach((cells, by) => {
           if (parts[by]!.name === part.name) return;
-          const gap = cells.hits(origin, direction, COVER);
-          if (gap > TOUCHING && gap < COVER) covers.push({ part: index, vertex, by });
+          const gap = cells.hits(origin, direction, cover);
+          if (gap > TOUCHING && gap < cover) covers.push({ part: index, vertex, by });
         });
       }
     });
@@ -179,7 +185,7 @@ export function fit(look: Look): Fitting {
         origin.fromArray(points, vertex).addScaledVector(direction, 1e-4);
         inward.copy(direction).negate();
         const depth = cells[by]!.hits(origin, inward, THIN, true);
-        if (depth === Infinity || cells.some((other) => other.hits(origin, direction, OPEN_AIR) < OPEN_AIR)) return [];
+        if (depth === Infinity || cells.some((other) => other.hits(origin, direction, openAir) < openAir)) return [];
         return [{ depth, inner: parts[part]!.name, outer: parts[by]!.name, at: Array.from(parts[part]!.position.subarray(vertex, vertex + 3)) }];
       });
     },

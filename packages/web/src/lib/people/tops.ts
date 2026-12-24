@@ -3,7 +3,7 @@ import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, SIDES, WRIST_DROP, armBind, fingerBind, fingersOf, handBind, handOf, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Fabric, type Form, type Ring, collapse, profile, rigid, smooth } from "./form.ts";
 import { printOn } from "./prints.ts";
-import { areSleevesRolled, coatOf, CUTS, makeSkirt, type Paint, placeOn, ROLLED, Tailor, waistOfSkirt } from "./tailor.ts";
+import { areSleevesRolled, coatOf, CUTS, fallOfSkirt, makeSkirt, type Paint, placeOn, ROLLED, Tailor } from "./tailor.ts";
 
 const SLEEVELESS_ARM = 0.03;
 
@@ -178,7 +178,7 @@ const MAKERS: Readonly<Record<Look["top"], (tailor: Tailor) => void>> = {
 };
 
 function dressSkirt({ form, body, cloth }: Tailor): void {
-  makeSkirt(form, body, cloth, { hem: 0.5, flare: 0.098, waist: waistOfSkirt(body.look, 0.968), opens: 0.86, ease: 0.0085, pleats: 11 });
+  makeSkirt(form, body, cloth, { hem: 0.5, ...fallOfSkirt(body.look, { waist: 0.968, flare: 0.098 }), opens: 0.86, ease: 0.0085, pleats: 11 });
 }
 
 function peekFromCoat(tailor: Tailor): void {
