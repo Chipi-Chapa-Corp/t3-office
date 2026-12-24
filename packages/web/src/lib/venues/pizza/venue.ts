@@ -11,7 +11,7 @@ const QUARTER = Math.PI / 2;
 const TAU = Math.PI * 2;
 const STANDING: Posture = { ...UPRIGHT, verb: "Step up" };
 const LAMPLIGHT = { color: 0xffd9a6, strength: 3.4, reach: 9 } as const;
-const FIRELIGHT = { color: 0xff7f30, strength: 2.4, reach: 5 } as const;
+const FIRELIGHT = { color: 0xffa050, strength: 2, reach: 5 } as const;
 const KEEPER: Vec = [-1.05, 0, -4.68];
 const TUBS = ["tub_sauce", "tub_cheese", "tub_salami", "tub_mushrooms", "tub_olives"] as const;
 const LABELS = [0xb5382a, 0x2f5a4c, 0xe0a83e] as const;
@@ -52,7 +52,7 @@ export default {
         stand("oven", ovenAcross, -ovenOut),
         stand("lamp", MARBLE.across, MARBLE.deep, height, 0, { scale: [1.35, 1, 1.35] }),
         stand("lamp", pantry, bench - 0.5, height),
-        stand("lamp", halfWidth - 0.7, BOXES, height),
+        stand("lamp", awayFromDoor * (halfWidth - 1.2), 0.75, height),
 
         stand("wood_pile", -1.2, wall - 0.24),
         stand("prep_bench", pantry, bench),

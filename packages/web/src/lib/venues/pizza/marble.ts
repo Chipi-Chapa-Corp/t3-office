@@ -107,7 +107,7 @@ export const floorMat = (): Carver => {
 export const lamp = (): Carver => {
   const a = new Carver(1659, 0);
   a.tube([[0, 0, 0], [0, 0, -0.5]], 0.006, IRON, 4);
-  a.lathe([[0.03, -0.47], [0.05, -0.52], [0.21, -0.66], [0.215, -0.675]], [0, 0, 0], 0xb5382a, 24, { ...GLOSSY, isOpen: true });
+  a.lathe([[0.03, -0.47], [0.05, -0.52], [0.21, -0.66], [0.215, -0.675]], [0, 0, 0], FERN, 24, { ...GLOSSY, isOpen: true });
   a.lathe([[0.213, -0.675], [0.2, -0.66], [0.04, -0.53]], [0, 0, 0], MILK, 24, { ...GLOSSY, isOpen: true });
   a.ball(0.045, [0, 0, -0.63], 0xffe2a8, 2, LIT);
   return a;

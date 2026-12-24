@@ -13,6 +13,8 @@ const COLUMNS = 22;
 const { depth, half, floor, mouth } = OVEN;
 const FRONT = -depth / 2;
 const SHOULDER = floor - 0.06;
+const RINGS = 5;
+const VOUSSOIR = 0.15;
 
 const archAt = (t: number, wide: number, straight: number, arch: number, y: number): Vec => {
   const angle = Math.PI * (1 - t);
@@ -22,6 +24,36 @@ const domeAt = (t: number, y: number, grown = 1): Vec => {
   const angle = Math.PI * (1 - t);
   return [Math.cos(angle) * half * grown, y, SHOULDER + Math.sin(angle) ** 0.9 * 1.02 * grown];
 };
+const across = (t: number): readonly [Vec, Vec, number] => {
+  const [inner, outer] = [archAt(t, mouth.half, mouth.straight, mouth.arch, FRONT), domeAt(t, FRONT)];
+  return [inner, outer, Math.hypot(outer[0] - inner[0], outer[2] - inner[2])];
+};
+const between = (t: number, away: (wide: number) => number): Vec => {
+  const [inner, outer, wide] = across(t);
+  const share = away(wide) / wide;
+  return [inner[0] + (outer[0] - inner[0]) * share, FRONT, inner[2] + (outer[2] - inner[2]) * share];
+};
+
+interface Joint {
+  readonly at: Vec;
+  readonly lean: number;
+  readonly t: number;
+}
+
+function evenly(point: (t: number) => Vec, step: number, isBetween: boolean): readonly [readonly Joint[], number] {
+  const fine = Array.from({ length: 401 }, (_, i) => point(i / 400));
+  const lengths = [0];
+  for (let i = 1; i < fine.length; i += 1) lengths.push(lengths[i - 1]! + Math.hypot(fine[i]![0] - fine[i - 1]![0], fine[i]![2] - fine[i - 1]![2]));
+  const count = Math.round(lengths.at(-1)! / step);
+  const gap = lengths.at(-1)! / count;
+  const joints = Array.from({ length: isBetween ? count : count + 1 }, (_, i): Joint => {
+    const next = Math.min(399, Math.max(1, lengths.findIndex((length) => length >= (i + (isBetween ? 0.5 : 0)) * gap - 1e-9)));
+    const [before, after] = [fine[next - 1]!, fine[next + 1]!];
+    return { at: fine[next]!, lean: -Math.atan2(after[2] - before[2], after[0] - before[0]), t: next / 400 };
+  });
+  return [joints, gap];
+}
+
 const row = (point: (t: number) => Vec): Vec[] => Array.from({ length: COLUMNS + 1 }, (_, i) => point(i / COLUMNS));
 
 export function log(a: Carver, at: Vec, turn: Vec, length: number, radius: number): void {
@@ -42,26 +74,25 @@ export const oven = (): Carver => {
   for (let line = 0; line < 4; line += 1) for (let i = 0; i < 6 - (line % 2); i += 1) log(a, [-0.42 + i * 0.165 + (line % 2) * 0.083, FRONT + 0.62 + a.random() * 0.05, 0.11 + line * 0.147], [Math.PI / 2, 0, 0], 0.52, 0.074 + a.random() * 0.009);
 
   const front = [0, 0.12, 1].map((share) => row((t) => {
-    const [inner, outer] = [archAt(t, mouth.half, mouth.straight, mouth.arch, FRONT), domeAt(t, FRONT)];
-    return [inner[0] + (outer[0] - inner[0]) * share, FRONT, Math.max(SHOULDER, inner[2] + (outer[2] - inner[2]) * share)];
+    const [x, y, z] = between(t, (wide) => wide * share);
+    return [x, y, Math.max(SHOULDER, z)];
   }));
   a.sheet(front, [0, 1000, 0], () => ({ color: 0x5f2a1f }));
   a.sheet([row((t) => domeAt(t, FRONT)), row((t) => domeAt(t, FRONT + 0.05, 1.03)), row((t) => domeAt(t, 0, 1.03)), row((t) => domeAt(t, depth / 2, 1.03))], [0, 0, SHOULDER], (line) => ({ color: line === 0 ? BRASS : blend(PLASTER, 0xd9c2a0, a.random() * 0.5) }), 50);
-  for (let ring = 0; ring < 7; ring += 1) {
-    const share = 0.2 + (ring / 7) * 0.8;
-    const count = Math.round(30 + ring * 3);
-    for (let i = 0; i < count; i += 1) {
-      const t = (i + 0.5) / count;
-      const [inner, outer] = [archAt(t, mouth.half, mouth.straight, mouth.arch, FRONT), domeAt(t, FRONT)];
-      const [x, z] = [inner[0] + (outer[0] - inner[0]) * share, inner[2] + (outer[2] - inner[2]) * share];
-      if (z < SHOULDER + 0.05) continue;
-      a.quad(0.066, 0.066, [x, FRONT - 0.006, z], ring === 3 ? (i % 2 ? 0xf4e6cb : 0xc4452a) : blend(any(a, TILES), 0x7fb8a0, a.random() ** 3 * 0.7), { code: LACQUER_CODE, turn: [(a.random() - 0.5) * 0.08, Math.PI * (t - 0.5), (a.random() - 0.5) * 0.08] });
+  for (let ring = 0; ring < RINGS; ring += 1) {
+    const tall = (wide: number) => (wide - VOUSSOIR - 0.03) / RINGS;
+    const [tiles, gap] = evenly((t) => between(t, (wide) => VOUSSOIR + 0.012 + (ring + 0.5) * tall(wide)), 0.068, true);
+    for (const [i, { at: [x, y, z], lean, t }] of tiles.entries()) {
+      if (z < SHOULDER + 0.035) continue;
+      const color = ring === 2 ? (i % 2 ? 0xf4e6cb : 0xc4452a) : blend(any(a, TILES), 0x7fb8a0, a.random() ** 3 * 0.7);
+      a.quad(gap - 0.007, tall(across(t)[2]) - 0.007, [x, y - 0.006, z], color, { code: LACQUER_CODE, turn: [(a.random() - 0.5) * 0.08, lean, (a.random() - 0.5) * 0.08] });
     }
   }
-  for (let i = 0; i < 17; i += 1) {
-    const t = (i + 0.5) / 17;
-    const [x, , z] = archAt(t, mouth.half + 0.07, mouth.straight, mouth.arch + 0.07, FRONT);
-    a.box([0.092, 0.12, 0.15], [x, FRONT - 0.02, Math.max(floor + 0.05, z)], any(a, BRICKS), 0.012, { turn: [0, i < 2 || i > 14 ? Math.PI / 2 : Math.PI * (t - 0.5), 0] });
+  const [joints] = evenly((t) => archAt(t, mouth.half, mouth.straight, mouth.arch, FRONT), 0.108, false);
+  for (let i = 1; i < joints.length; i += 1) {
+    const [left, right] = [joints[i - 1]!, joints[i]!];
+    const corner = ({ at: [x, , z], lean }: Joint, out: number, aside: number): [number, number] => [x + Math.sin(lean) * out + Math.cos(lean) * aside, z + Math.cos(lean) * out - Math.sin(lean) * aside];
+    a.plate([corner(right, 0, -0.003), corner(right, VOUSSOIR, -0.004), corner(left, VOUSSOIR, 0.004), corner(left, 0, 0.003)], 0.12, [0, FRONT + 0.06, 0], any(a, BRICKS), 0.008, { turn: [Math.PI / 2, 0, 0] });
   }
 
   const warmth = (column: number) => Math.max(0, 1 - Math.abs(column / COLUMNS - 0.2) * 2);
@@ -85,8 +116,8 @@ export const oven = (): Carver => {
   for (let i = 0; i < 30; i += 1) a.quad(0.29, 0.225, [-0.75 + (i % 6) * 0.3, FRONT + 0.16 + Math.floor(i / 6) * 0.235, floor + 0.0045], blend(any(a, BRICKS), 0xe8a878, 0.3 + a.random() * 0.2), { turn: [-Math.PI / 2, 0, 0] });
   a.box([mouth.half * 2 + 0.3, 0.2, 0.05], [0, FRONT - 0.08, floor - 0.03], 0xe9e2d6, 0.014, GLOSSY);
 
-  for (const [i, y] of [0.24, 0.42, 0.6, 0.78].entries()) log(a, [-0.66 + (i % 2) * 0.03, FRONT + y + 0.26, floor + 0.05 + (i % 2) * 0.04], [Math.PI / 2, 0, (i - 1.5) * 0.35], 0.32, 0.036);
-  for (let i = 0; i < 16; i += 1) a.ball(0.02 + a.random() * 0.018, [-0.66 + (a.random() - 0.5) * 0.3, FRONT + 0.3 + a.random() * 0.5, floor + 0.016], blend(0xff6a1e, 0xffc04a, a.random()), 1, LIT);
+  for (const [i, y] of [0.24, 0.42, 0.6, 0.78].entries()) log(a, [-0.54 + (i % 2) * 0.03, FRONT + y + 0.26, floor + 0.05 + (i % 2) * 0.04], [Math.PI / 2, 0, (i - 1.5) * 0.35], 0.32, 0.036);
+  for (let i = 0; i < 26; i += 1) a.ball(0.02 + a.random() * 0.018, [-0.5 + (a.random() - 0.5) * 0.34, FRONT + 0.3 + a.random() * 0.5, floor + 0.016], blend(0xff6a1e, 0xffc04a, a.random()), 1, LIT);
 
   a.cylinder(0.2, 0.09, [0, 0.12, SHOULDER + 0.98], BRASS, 0.02, 18, { code: CHROME_CODE });
   a.cylinder(0.145, 2.85 - SHOULDER - 1.02, [0, 0.12, SHOULDER + 1.02], IRON, 0, 16, GLOSSY);

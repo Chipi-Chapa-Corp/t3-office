@@ -33,6 +33,7 @@ export const STROKES: Record<string, readonly (readonly (readonly [number, numbe
   W: [[[0, 1], [0.14, 0], [0.3, 0.66], [0.46, 0], [0.6, 1]]],
   X: [[[0.02, 1], [0.58, 0]], [[0.58, 1], [0.02, 0]]],
   Y: [[[0, 1], [0.3, 0.5], [0.6, 1]], [[0.3, 0.5], [0.3, 0]]],
+  Z: [[[0.02, 1], [0.56, 1], [0, 0], [0.58, 0]]],
 };
 
 export function advanceOf(letter: string): number {

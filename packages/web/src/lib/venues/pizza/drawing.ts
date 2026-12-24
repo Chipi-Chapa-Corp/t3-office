@@ -93,13 +93,13 @@ export const ballAt = (place: number): Piece => ({ asset: "dough_ball", at: BOAR
 
 export function flameAt(room: Room, i: number, clock: number, roar: number): Piece {
   const [across, , out] = ovenAt(room);
-  const tall = 0.85 + 0.3 * Math.sin(clock * (7 + i * 1.3) + i * 2) + 0.15 * Math.sin(clock * 17 + i);
+  const tall = 1.05 + 0.3 * Math.sin(clock * (7 + i * 1.3) + i * 2) + 0.15 * Math.sin(clock * 17 + i);
   const [home, tongue]: readonly Vec[] = [
-    [across - 0.66 + 0.09 * Math.sin(i * 2.6), OVEN.floor + 0.04, out + 0.2 - i * 0.075],
-    [across + 0.5 * Math.sin(i * 2.4 + clock * 3), OVEN.floor + 0.1 + 0.05 * Math.sin(clock * 9 + i), out + 0.5 + i * 0.36],
+    [across - 0.5 + 0.09 * Math.sin(i * 2.6), OVEN.floor + 0.04, out + 0.3 - i * 0.08],
+    [across + 0.42 * Math.sin(i * 2.4 + clock * 3), OVEN.floor + 0.12 + 0.05 * Math.sin(clock * 9 + i), out + 0.45 + (i % 3) * 0.12],
   ];
-  const wide = 1.1 + 1.6 * roar;
-  return { asset: "flame", at: moved(home!, tongue!, roar), turn: i + clock, scale: [wide, tall * (1 + 1.5 * roar), wide] };
+  const wide = 1.35 + 2.4 * roar;
+  return { asset: "flame", at: moved(home!, tongue!, roar), turn: (i + clock) * (1 - roar) + 0.3 * Math.sin(clock * 4 + i) * roar, pitch: 1.3 * roar, scale: [wide, tall * (1 + 2.6 * roar), wide] };
 }
 
 export function feastSlices(look: FeastLook, eaten: number, sinceBite: number, eater: Vec | null): (Piece | null)[] {

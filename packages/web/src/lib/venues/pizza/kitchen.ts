@@ -13,7 +13,7 @@ import { BOARDS, byDistance, PLACES } from "./places.ts";
 const FLAMES = 7;
 const CHOICES: readonly Move[] = [...TOPPING_NAMES, "oven"];
 const MOUTH_UP = 1.42;
-const FIRE = 2.4;
+const FIRE = 2;
 const ARMS_QUICK = 12;
 const PARTS = SLICES * LAYERS.length;
 const ALOFT = { on: "spine", elbowOut: 0.3, palm: [0, 1, 0], fold: 0.15, thumb: 0 } as const;
