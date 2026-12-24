@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { Course, ThingSpot } from "@t3-office/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { startOfficeServer } from "./index.ts";
@@ -99,5 +102,23 @@ describe("a bicycle shared by the whole office", () => {
     expect(left.thing).toMatchObject({ id: "motor:one", place: { frame: { area: "street", isSouth: true }, spot: { at: [12, 0, 4] } } });
     const [, y, , w] = left.thing.place.type === "left" ? left.thing.place.spot.turn : [];
     expect(2 * Math.atan2(y!, w!)).toBeCloseTo(Math.PI / 2);
+  });
+
+  it("can be taken when the server starts again and its holder does not come back", async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "things-"));
+    cleanups.push(() => fs.rmSync(folder, { recursive: true }));
+    const options = { port: 0, allowPrivateHosts: true, stateFile: path.join(folder, "state.json") };
+    const before = await startOfficeServer(options);
+    const ann = await join(before.port, "Ann");
+    ann.socket.send({ type: "take_thing", id: "motor:one", x: ann.x, y: ann.y, isUsed: true });
+    await ann.socket.waitFor("thing_updated");
+    await before.close();
+
+    const after = await startOfficeServer(options);
+    cleanups.push(() => after.close());
+    const bob = await join(after.port, "Bob");
+    expect(bob.things).toMatchObject([{ id: "motor:one", place: { by: ann.id } }]);
+    bob.socket.send({ type: "take_thing", id: "motor:one", x: bob.x, y: bob.y, isUsed: true });
+    expect((await bob.socket.waitFor("thing_updated")).thing.place).toMatchObject({ by: bob.id });
   });
 });

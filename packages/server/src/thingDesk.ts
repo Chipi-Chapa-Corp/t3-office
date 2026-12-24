@@ -119,6 +119,8 @@ export class ThingDesk {
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
     if (request.type === "kick_thing") return things.kick(request);
     if (request.type === "count_thing") return things.count(request);
+    const place = things.get(request.id)?.place;
+    if (place?.type === "held" && !this.#office.getAvatar(place.by)) things.release(request.id);
     const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
     const taken = isBusy ? null : things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);

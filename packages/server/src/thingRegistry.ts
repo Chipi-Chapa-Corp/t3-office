@@ -122,6 +122,10 @@ export class ThingRegistry {
     return grown;
   }
 
+  release(id: string): void {
+    this.#sendAway([id]);
+  }
+
   put({ id, ...landing }: Landing & Pick<ThingState, "id">, avatarId: string): ThingState | null {
     return this.heldBy(avatarId)?.id === id ? this.#land(id, landing) : null;
   }
