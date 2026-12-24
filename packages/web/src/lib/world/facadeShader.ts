@@ -129,7 +129,7 @@ float id = hash21(kind == ${FACADE.ivy} ? cell + vPlan.x * 17.0 + seed * 50.0 : 
 vec4 rough = vec4(0.0);
 vec2 spot = uv - (inCell - 0.5) * grid;
 vec4 spots = vec4(uv * 2.3, dot(vSpot, across) * 2.1, vSpot.y * 0.24);
-vec2 bricked = texture(uWeaves, vec3(uv, 0.0) * vec3(BRICKWORK.xy, 1.0) + vec3(0.0, 0.0, BRICKWORK.z)).rg;
+vec2 bricked = texture(uWeaves, vec3(uv, 0.0) * vec3(BRICKWORK.xy, 1.0) + vec3(0.0, 0.0, BRICKWORK.z), -1.0).rg;
 int layers = kind == ${FACADE.stucco} ? 4 : isWall || kind == ${FACADE.ivy} || kind == ${FACADE.sign} ? 2 : kind == ${FACADE.gravel} || kind == ${FACADE.turf} || kind == ${FACADE.smoke} ? 1 : 0;
 if (kind == ${FACADE.gravel}) spots.xy = uv * 1.1 + seed;
 else if (kind == ${FACADE.sign}) spots = vec4(uv * 1.7 + seed * 20.0, uv * 7.0);
