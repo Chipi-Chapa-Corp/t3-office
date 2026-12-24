@@ -92,6 +92,12 @@ describe("how sound travels through the office", () => {
     expect(inside.cutoff).toBeLessThan(outside.cutoff / 5);
   });
 
+  it("lets distant thunder through a window as well as through the open air", () => {
+    const outside = hear(listenFrom(20, 16), 20, 96, 400)!;
+    const inside = hear(listenFrom(20, 10), 20, 90, 400)!;
+    expect(inside.cutoff).toBeCloseTo(outside.cutoff);
+  });
+
   it("knows what is underfoot", () => {
     expect(getFloor(map, { x: 4, z: 4 }, "grass")).toBe("wood");
     expect(getFloor(map, { x: 20, z: 10 }, "grass")).toBe("stone");

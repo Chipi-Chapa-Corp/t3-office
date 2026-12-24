@@ -150,7 +150,7 @@ export function hearSound(map: AcousticMap, listener: Listener, source: Acoustic
   return {
     gain,
     pan: (PAN_WIDTH * sideways) / Math.max(3, distanceBetween(listener, from)),
-    cutoff: cutoff / (1 + (length / AIR_ABSORPTION_DISTANCE) ** 2),
+    cutoff: Math.min(cutoff, OPEN_CUTOFF / (1 + (length / AIR_ABSORPTION_DISTANCE) ** 2)),
     echo: roomEcho * Math.sqrt(gain),
     delay: length / SOUND_SPEED,
   };

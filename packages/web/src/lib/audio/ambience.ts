@@ -62,10 +62,10 @@ export const AMBIENCES = {
     level: -30.5,
     reach: 400,
     render(out, random, seconds) {
-      addBreath(out, random, { low: 350, high: 1600, gain: 0.05, sway: 0.4, depth: 0.12 });
-      addBreath(out, random, { low: 1600, high: 9000, gain: 0.034, sway: 0.5, depth: 0.18 });
+      addBreath(out, random, { low: 350, high: 1600, gain: 0.02, sway: 0.4, depth: 0.12 });
+      addBreath(out, random, { low: 1600, high: 9000, gain: 0.013, sway: 0.5, depth: 0.18 });
       for (let drop = 0; drop < seconds * 130; drop += 1) {
-        const loudness = 0.012 / (0.12 + random());
+        const loudness = 0.012 / (0.09 + random());
         addNoise(out, random, {
           low: 1100,
           high: between(random, 3500, 8000),
