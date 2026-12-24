@@ -17,6 +17,7 @@ const PATH_Y = GROUND_Y + 0.028;
 const MOWN = 0xb4de7c;
 const EDGING = { y: GROUND_Y + 0.022, width: 0.13 } as const;
 const LAMP_STEP = 11;
+const LAMP_SHIFTS = [0, 1, -1, 2, -2] as const;
 const BED_DEPTH = 2.25;
 const WALL_CLEARANCE = 0.45;
 const STRIDE = 0.31;
@@ -211,10 +212,12 @@ export class Gardener {
   }
 
   light({ points, width, isMown }: Walk): void {
-    for (const [asset, side, from] of [[isMown ? "lantern" : "lamp", 1, LAMP_STEP * 0.6], ["lantern", -1, LAMP_STEP * 0.1]] as const) {
-      const out = side * (width / 2 + 0.45);
-      for (const { x, z, nx, nz } of pace(points, LAMP_STEP, from)) {
-        if (this.isFree(x + nx * out, z + nz * out, 0.2)) this.stand(asset, x + nx * out, z + nz * out, Math.atan2(nx, nz));
+    const steps = [...pace(points, 1)];
+    const beside = ({ x, z, nx, nz }: Pace, side: number) => ({ x: x + nx * side * (width / 2 + 0.45), z: z + nz * side * (width / 2 + 0.45), rotY: Math.atan2(nx * side, nz * side) });
+    for (const [asset, side, from] of [[isMown ? "lantern" : "lamp", 1, Math.min(6, steps.length >> 1)], ["lantern", -1, 2]] as const) {
+      for (let at = from; at < steps.length - 2; at += LAMP_STEP) {
+        const spot = LAMP_SHIFTS.flatMap((shift) => [side, -side].map((way) => beside(steps[at + shift]!, way))).find(({ x, z }) => this.isFree(x, z, 0.2));
+        if (spot) this.stand(asset, spot.x, spot.z, spot.rotY);
       }
     }
   }
