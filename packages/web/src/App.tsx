@@ -813,6 +813,8 @@ export function App() {
         }
         if (msg.type === "board_shown" || msg.type === "line_drawn" || msg.type === "board_written" || msg.type === "mark_undone") {
           boardStore.hear(msg);
+          return;
+        }
         if (msg.type === "bench_updated") {
           benchStore.hear(msg.bench);
           return;
