@@ -94,7 +94,7 @@ export interface LiveRoom<Moving extends string = string> {
   inRoom(spot: THREE.Vector3): Vec;
   cast(key: string, figure: Figure | null): void;
   prepare(place: string): void;
-  enter(place: string): void;
+  enter(place: string, copy: string): void;
 }
 
 export interface Guest {
@@ -108,6 +108,7 @@ export interface Guest {
 
 export interface Traveller extends Guest {
   readonly place: string;
+  readonly copy: string;
 }
 
 export interface Moment {

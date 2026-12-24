@@ -39,6 +39,10 @@ export class Mixing {
     this.#room = room;
   }
 
+  get #copy(): string {
+    return String(this.#room.room.seed);
+  }
+
   step({ dt, clock, guests, passers, away }: Moment): void {
     const { notes } = this.#room;
     const cups = Array.from({ length: CUPS }, (_, k) => notes.read(`cup${k}`));
@@ -75,7 +79,7 @@ export class Mixing {
   }
 
   #shrink(away: readonly Traveller[]): void {
-    const small = new Map(away.filter(({ place }) => place === NIGHT_COUNTER).map((traveller) => [`small_${traveller.id}`, traveller]));
+    const small = new Map(away.filter(({ place, copy }) => place === NIGHT_COUNTER && copy === this.#copy).map((traveller) => [`small_${traveller.id}`, traveller]));
     for (const key of this.#small) if (!small.has(key)) this.#room.cast(key, null);
     for (const [key, { id, at, facing }] of small) this.#room.cast(key, { like: id, place: stand(shrunk(at), facing + Math.PI, 1 / GROWN) });
     this.#small = new Set(small.keys());
@@ -151,7 +155,7 @@ export class Mixing {
           if (!isFound(found, SECRET)) notes.write("found", withFound(found, SECRET));
           sip();
           this.#room.play(fallAsleep, you.at);
-          this.#room.enter(NIGHT_COUNTER);
+          this.#room.enter(NIGHT_COUNTER, this.#copy);
         },
       });
       return;

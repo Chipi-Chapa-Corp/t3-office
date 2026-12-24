@@ -143,7 +143,7 @@ export class LivingVenue {
     const passers = people.filter(({ at }) => !this.#isInside(at));
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
     const away = visitors.flatMap(({ id, name, spot: { x, y, z }, yaw, elsewhere }): Traveller[] =>
-      elsewhere?.copy === this.#copy ? [{ id, name, place: elsewhere.place, at: [x - ELSEWHERE, y, z], facing: yaw - Math.PI, seat: null, isYou: id === selfId }] : [],
+      elsewhere ? [{ id, name, place: elsewhere.place, copy: elsewhere.copy, at: [x - ELSEWHERE, y, z], facing: yaw - Math.PI, seat: null, isYou: id === selfId }] : [],
     );
     this.#running.step({ dt, clock, hour, day, guests, passers, away, held: this.#held });
     const originals = new Map(visitors.map((visitor) => [visitor.id, visitor]));
@@ -232,12 +232,8 @@ export class LivingVenue {
       inRoom: (spot) => this.#inRoom(spot),
       cast: (key, figure) => this.#cast.set(key, figure),
       prepare: (place) => this.#gate?.prepare(place),
-      enter: (place) => this.#gate?.enter(place, this.#copy, this.#stance),
+      enter: (place, copy) => this.#gate?.enter(place, copy, this.#stance),
     };
-  }
-
-  get #copy(): string {
-    return `${this.#room.seed}`;
   }
 
   #keysOf(id: string): Furnishing["keys"][string] {

@@ -12,8 +12,8 @@ import { VOICES } from "./score.ts";
 import { BOWL, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET, CRICKET_HOME, FLOORS, HOME, intoHome, isHome, MORTAR_FOOT, outOfHome, START, THIMBLE } from "./sizes.ts";
 import { DEEDS, LAPS, wakingOf, type Waking } from "./waking.ts";
 
-const NIGHT: Air = { dark: 1, colour: 1, fog: { color: 0x0b1420, from: 40, to: 190 }, ambient: { color: 0x7389a8, strength: 0.5 } };
-const HEARTH: Air = { dark: 1, colour: 1, fog: { color: 0x1a120c, from: 30, to: 170 }, ambient: { color: 0x9a7658, strength: 0.55 } };
+const NIGHT: Air = { dark: 1, moon: 0.8, colour: 1, fog: { color: 0x0b1420, from: 40, to: 190 }, ambient: { color: 0x7389a8, strength: 0.5 } };
+const HEARTH: Air = { dark: 1, moon: 0.6, colour: 1, fog: { color: 0x1a120c, from: 30, to: 170 }, ambient: { color: 0x9a7658, strength: 0.55 } };
 const PAINT = 0x4d7d68;
 const EMBER = { cold: 0x3a1712, hot: 0xff6a2a } as const;
 const [DROPS, FOAM, NOTES] = [14, 9, 3];

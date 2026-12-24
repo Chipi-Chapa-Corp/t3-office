@@ -237,8 +237,8 @@ describe("the mixture in nobody's book", () => {
 
   it("shows whoever is down there on the counter, a twentieth of their size, until they come back", () => {
     const town = new Town();
-    const small: Traveller = { ...BOB, place: NIGHT_COUNTER, at: [0, 0, 21] };
-    town.wait(0.2, () => false, [small, { ...BOB, id: "eve", place: "landings" }]);
+    const small: Traveller = { ...BOB, place: NIGHT_COUNTER, copy: String(ROOM.seed), at: [0, 0, 21] };
+    town.wait(0.2, () => false, [small, { ...small, id: "eve", copy: "8" }]);
     const { cast } = town.seats[0]!;
     expect([...cast.keys()]).toEqual(["small_bob"]);
     const { elements } = cast.get("small_bob")!.place;
