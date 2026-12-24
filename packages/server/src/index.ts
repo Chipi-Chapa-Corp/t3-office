@@ -74,6 +74,7 @@ import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
 import { OpenPages } from "./openPages.ts";
+import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1703,6 +1704,7 @@ export async function startOfficeServer(
     const room = findRoomAt({ x, y });
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
+  const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -3209,6 +3211,7 @@ export async function startOfficeServer(
         things: thingDesk.things.list(),
         runs: arcade.runs,
         champions: arcade.champions,
+        benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3252,6 +3255,12 @@ export async function startOfficeServer(
 
     if (openPages.isAbout(msg)) {
       openPages.handle(msg, socketId);
+      return;
+    }
+
+    if (msg.type === "work_bench") {
+      const bench = benches.work(msg, avatarId);
+      if (bench) broadcast({ type: "bench_updated", bench });
       return;
     }
 
@@ -4701,6 +4710,7 @@ export async function startOfficeServer(
           });
         }
         lookBook.flush();
+        benches.save();
         janitor.stop();
         thingDesk.stop();
         clearInterval(standProbeTimer);

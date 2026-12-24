@@ -74,6 +74,14 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - `isSolid` things stop people and stand on the ground; the others lie on tables, stalls and floors.
 - `things.test.ts` runs for every kind in the catalogue, `hands.test.ts` plays every use. A new use gets its own test.
 
+# Benches
+
+A bench is the shared state of one work place: clay on a wheel, a lift that was called, a pot on the stove. `BenchStore` (`packages/web/src/lib/benchStore.ts`) reads it with `get(id)` and changes it with `work(id, work)`.
+- `work` is up to 64 characters whose meaning only the place knows. An empty text clears the bench. The server (`benches.ts`) adds who and when, tells everybody, and keeps it across restarts.
+- The id is `<venue>-<building seed>-<name>`.
+- What follows from the time (how far the lift is, how brown the bread) is worked out from `at` and the server clock. Never write every frame of it.
+- The last one to write wins. Who may work there is decided by the place, for example by its seat.
+
 # Records
 
 The jukebox plays scores, never audio files. One file per record in `packages/web/src/lib/audio/records/` holds its instruments and notes, `record.ts` plays it in a worker, and `perform.ts` gives every part the small timing and loudness drift of a human hand. The samples themselves are computed in Rust: after changing `audio/orchestra/`, run `pnpm --filter @t3-office/web orchestra` and commit the new `orchestra.wasm`. A record must loop without a seam and be as loud as the others (about -15 LUFS).

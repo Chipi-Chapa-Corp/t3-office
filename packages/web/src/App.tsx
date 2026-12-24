@@ -112,6 +112,7 @@ import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
+import { BenchStore } from "./lib/benchStore.ts";
 import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -302,6 +303,8 @@ export function App() {
   const pageStore = useMemo(() => new PageStore((request) => clientRef.current?.send(request)), []);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const serverClockOffsetRef = useRef(0);
+  const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -516,7 +519,6 @@ export function App() {
   const receivedAvailableThreadsRef = useRef(availableThreads);
   const receivedFurnitureRef = useRef(furniture);
   const receivedVakhterRef = useRef(vakhter);
-  const serverClockOffsetRef = useRef(0);
   const furnitureRef = useRef(furniture);
   furnitureRef.current = furniture;
   const layoutRef = useRef(layout);
@@ -780,6 +782,7 @@ export function App() {
           arcadeStore.setAll(msg.runs, msg.champions);
           boardStore.join(msg.selfId);
           pageStore.join();
+          benchStore.setAll(msg.benches, msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -815,6 +818,10 @@ export function App() {
         }
         if (msg.type === "pages_shown" || msg.type === "page_pictured") {
           pageStore.hear(msg);
+          return;
+        }
+        if (msg.type === "bench_updated") {
+          benchStore.hear(msg.bench);
           return;
         }
         if (msg.type === "thing_updated") {
