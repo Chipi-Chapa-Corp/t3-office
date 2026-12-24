@@ -1,6 +1,7 @@
 import type { ThingHome } from "../things/thing.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
 import { layGardenQuarter } from "./gardenQuarter.ts";
+import { layTownEasterEggs } from "./easterEggPlan.ts";
 import { GROUND_Y, WALK_WIDTH } from "./levels.ts";
 import { layMarketSquare } from "./marketSquare.ts";
 import { layOldTown } from "./oldTown.ts";
@@ -110,6 +111,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const town = new TownPlan(lines, surfaces, { heightOn }, heightAt);
   layOldTown(town);
   layMarketSquare(town);
+  layTownEasterEggs(town);
   laySkateQuarter(town, skatepark);
   layGardenQuarter(town);
   layOutskirts(town, centerZ);

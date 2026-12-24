@@ -22,6 +22,7 @@ import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
 import type { Kit } from "./kitMesh.ts";
 import { Cutaway, type Peek } from "./cutaway.ts";
+import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult } from "./easterEggs.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
@@ -57,6 +58,10 @@ export interface StageFrame {
   readonly timeSec: number;
   readonly clockSec: number;
   readonly hour: number;
+  readonly nowMs?: number;
+  readonly playerSpot?: { readonly x: number; readonly z: number } | null;
+  readonly burst?: EasterEggBurst;
+  readonly onEasterEggTrigger?: (result: EasterEggTriggerResult) => void;
 }
 
 interface Interior {
@@ -80,6 +85,7 @@ interface Exterior {
   street: KitBatch | null;
   jets: FountainJets | null;
   songbirds: Songbirds | null;
+  easterEggs: EasterEggs | null;
 }
 
 export function hintToLook({ x, y, z }: Placement): ThingHint {
@@ -170,6 +176,21 @@ export class WorldStage {
     shops.showDetailsNear(frame.focus);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), shops.roomAt(frame.focus.x, frame.focus.z), frame.peek, dt);
+    const eggs = this.#exterior!.easterEggs;
+    if (eggs) {
+      const triggered = eggs.update({
+        dt,
+        timeSec: frame.timeSec,
+        nowMs: frame.nowMs ?? Date.now(),
+        night: 1 - frame.day,
+        clockMinute: Math.round(kitUniforms.uClock.value),
+        player: frame.playerSpot ?? null,
+        burst: frame.burst,
+      });
+      if (triggered) frame.onEasterEggTrigger?.(triggered);
+      const fx = eggs.fx;
+      this.#pass.setFx(fx.matrix, fx.golden, fx.wasted, fx.chaos);
+    }
     windUniforms.uWindTime.value = frame.clockSec % 3600;
   }
 
@@ -233,6 +254,30 @@ export class WorldStage {
     return this.#interior?.placements.find((prop) => prop.asset === "mirror" && Math.hypot(prop.x - x, prop.z - z) < MIRROR_REACH);
   }
 
+  easterEggHintNear(x: number, z: number): ThingHint | null {
+    return this.#exterior?.easterEggs?.hintNear(x, z) ?? null;
+  }
+
+  interactEasterEggNear(x: number, z: number, nowMs: number, burst?: EasterEggBurst): EasterEggTriggerResult | null {
+    return this.#exterior?.easterEggs?.interactNear(x, z, nowMs, burst) ?? null;
+  }
+
+  onEasterEggKey(code: string, nowMs: number, player?: { readonly x: number; readonly z: number }, burst?: EasterEggBurst): boolean {
+    return this.#exterior?.easterEggs?.onKeyCode(code, nowMs, player, burst) ?? false;
+  }
+
+  triggerWasted(nowMs: number, subtitle?: string): void {
+    this.#exterior?.easterEggs?.triggerWasted(nowMs, subtitle);
+  }
+
+  get easterEggBanner(): EasterEggBanner | null {
+    return this.#exterior?.easterEggs?.banner ?? null;
+  }
+
+  get easterEggFx(): EasterEggFxState {
+    return this.#exterior?.easterEggs?.fx ?? { matrix: 0, golden: 0, wasted: 0, chaos: 0, bigHeadScale: 1 };
+  }
+
   #clearExterior(): void {
     const exterior = this.#exterior;
     if (!exterior) return;
@@ -240,6 +285,7 @@ export class WorldStage {
     this.#scene.remove(exterior.root);
     for (const batch of exterior.batches) batch.dispose();
     exterior.jets?.dispose();
+    exterior.easterEggs?.dispose();
     for (const mesh of exterior.surfaces) mesh.geometry.dispose();
     exterior.grass.dispose();
   }
@@ -269,7 +315,7 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null, songbirds: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -288,13 +334,14 @@ export class WorldStage {
     exterior.street = street;
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;
+    exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);
     exterior.batches = [
       street,
       moving,
       ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];
-    exterior.root.add(exterior.jets.root, ...exterior.batches.map((batch) => batch.root));
+    exterior.root.add(exterior.jets.root, exterior.easterEggs.root, ...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);
     return true;
   }
