@@ -1,11 +1,11 @@
-import type { ServerMessage } from "@t3-office/protocol";
+import type { ServerMessage, ThingRequest } from "@t3-office/protocol";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { OfficeState } from "./officeState.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { ABANDONED_AFTER_MS } from "./thingRegistry.ts";
 
 const BALL = "ball:court";
-const PUT = { type: "put_thing", id: BALL, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [1, 0, 1], turn: [0, 0, 0, 1] }, flight: null } as const;
+const PUT: ThingRequest = { type: "put_thing", id: BALL, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [1, 0, 1], turn: [0, 0, 0, 1] }, flight: null };
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());

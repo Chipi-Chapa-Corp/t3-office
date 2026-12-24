@@ -14,11 +14,11 @@ export const ARM_REACH = 2.35;
 const CELL = 4;
 const LARGEST_SHELF = 1.6;
 
-const kits = new Set<Kit>();
+const shapes = new Map<string, PackedGood>();
 const specs = new Map<string, ThingSpec>();
 
 export function knowGoodsOf(kit: Kit): void {
-  kits.add(kit);
+  for (const shelf of kit.names) kit.goodsOf(shelf).forEach((shape, i) => shapes.set(goodName(shelf, i), shape));
 }
 
 type Stretch = readonly [across: number, up: number, out: number];
@@ -52,14 +52,11 @@ export function goodSpec(id: string): ThingSpec | null {
   const key = `${name} ${stretch.join(" ")}`;
   const known = specs.get(key);
   if (known) return known;
-  for (const kit of kits) {
-    const shape = kit.goodsOf(asset)[good];
-    if (!shape) continue;
-    const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind], stretch);
-    specs.set(key, spec);
-    return spec;
-  }
-  return null;
+  const shape = shapes.get(name);
+  if (!shape) return null;
+  const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind], stretch);
+  specs.set(key, spec);
+  return spec;
 }
 
 type ShelfBatch = Pick<KitBatch, "leaveOut">;
