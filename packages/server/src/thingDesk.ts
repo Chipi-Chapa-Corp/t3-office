@@ -2,6 +2,7 @@ import {
   type AvatarState,
   type ClientMessage,
   type FurnitureKind,
+  RIDES,
   type ServerMessage,
   shareOf,
   spareOf,
@@ -33,6 +34,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "signal_thing",
 ]);
 const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_mop"]);
+const RIDDEN: ReadonlySet<string> = new Set([...RIDES, "bicycle"]);
 const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "spray_rack", "mop_bucket", "ride_rack"]);
 
 export class ThingDesk {
@@ -53,6 +55,11 @@ export class ThingDesk {
 
   needsFreeHands({ type }: ClientMessage): boolean {
     return FILLS_HANDS.has(type);
+  }
+
+  isRiding(avatarId: string): boolean {
+    const held = this.things.heldBy(avatarId);
+    return held?.place.type === "held" && held.place.isUsed && RIDDEN.has(held.id.slice(0, held.id.indexOf(":")));
   }
 
   handsOut(kind: FurnitureKind): boolean {
