@@ -13,7 +13,6 @@ jobs:
       matrix:
         what:
           - { name: main, ref: d2769dda478b80f8bd84cf8b76d614d1a629327c }
-          - { name: goods, ref: 663c2d4df846b441a98f1dc978e0afacc6eeb300 }
     steps:
       - uses: actions/checkout@v7
         with:

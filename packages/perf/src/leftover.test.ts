@@ -61,7 +61,7 @@ function deployNextFrontend(nextEntry: string): void {
   }
   fs.writeFileSync(
     `${manifestFile}.next`,
-    JSON.stringify({ ...manifest, buildId: "next", entryJs: `/assets/${nextEntry}` }),
+    JSON.stringify({ ...manifest, buildId: nextEntry, entryJs: `/assets/${nextEntry}` }),
   );
   fs.renameSync(`${manifestFile}.next`, manifestFile);
 }
