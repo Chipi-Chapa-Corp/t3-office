@@ -1397,7 +1397,7 @@ describe("t3-office end-to-end integration", () => {
           devices: [],
           standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
           threadStatus: "idle",
-          threadConfig: null,
+          threadConfig: null, pendingRequestCount: 0,
         };
       }
       const base = await origRead(threadId);

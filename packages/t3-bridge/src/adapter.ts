@@ -1,4 +1,6 @@
 import type {
+  Ask,
+  AskAnswers,
   T3HostMode,
   T3HostSummary,
   T3InteractionMode,
@@ -58,6 +60,8 @@ export interface T3HostAdapter {
     runtimeMode?: T3RuntimeMode;
     interactionMode?: T3InteractionMode;
   }): Promise<string>;
+  listAsks(threadId: string): Promise<readonly Ask[]>;
+  answerAsk(threadId: string, askId: string, answers: AskAnswers): Promise<void>;
   configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void>;
   settleThread(threadId: string): Promise<void>;
   archiveThread(threadId: string): Promise<void>;
@@ -211,6 +215,14 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     interactionMode?: T3InteractionMode;
   }): Promise<string> {
     return this.#mcp.launchThread(options);
+  }
+
+  listAsks(threadId: string): Promise<readonly Ask[]> {
+    return this.#mcp.listAsks(threadId);
+  }
+
+  answerAsk(threadId: string, askId: string, answers: AskAnswers): Promise<void> {
+    return this.#mcp.answerAsk(threadId, askId, answers);
   }
 
   configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void> {
