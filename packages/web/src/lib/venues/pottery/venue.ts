@@ -1,6 +1,7 @@
 import { pose } from "../../world/seatPoses.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Piece, Room, Venue } from "../venue.ts";
+import { DOOR } from "./firing.ts";
 import { GLAZES } from "./glazes.ts";
 import { AT_THE_WHEEL } from "./potter.ts";
 import { KILN, PLATFORM, RACK, TUBS } from "./sizes.ts";
@@ -14,7 +15,6 @@ const RACKS_OUT = [-4.05, -5.65, -7.25] as const;
 const LAMPS = [[-2.75, -1.35], [-0.75, -1.35], [2.6, -1.7], [2.5, -4.6], [-2.4, -5.3], [-1.9, -8.2], [1.6, -8.2]] as const;
 const LAMPLIGHT = { color: 0xffd296, strength: 2.2, reach: 7 } as const;
 const LAMP_DROP = 1;
-const DOOR_OPEN = -2;
 
 const inFrontOfTheRack = ({ halfWidth }: Room) => halfWidth - RACK.depth / 2 - 0.02;
 
@@ -61,7 +61,7 @@ export default {
     const [across, up, out] = WHEELS[0]!;
     return {
       pieces: furnishPieces(room),
-      moving: { kilnDoor: placeKilnDoor(DOOR_OPEN) },
+      moving: { kilnDoor: placeKilnDoor(DOOR.open) },
       seats: { wheel: [pose(AT_THE_WHEEL.at, 0, AT_THE_WHEEL.posture)] },
       keeper: { at: [across, up, out + AT_THE_WHEEL.at[2]], turn: 0 },
       lights: LAMPS.map(([lampAcross, lampOut]) => ({ ...LAMPLIGHT, at: [lampAcross, room.height - LAMP_DROP, lampOut] })),
