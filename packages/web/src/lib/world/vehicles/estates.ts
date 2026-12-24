@@ -62,7 +62,7 @@ export function estate(isTaxi: boolean): Design {
         a.box([0.62, 0.2, 0.15], spot(-0.3, 0, 1.51), 0xfff0b8, 0.04, { glow: true });
         a.box([0.66, 0.24, 0.03], spot(-0.3, 0, 1.445), DARK.color, 0.01);
         a.mirrored(() => {
-          for (let i = 0; i < 26 && !body.isFar; i += 1) a.box([0.006, 0.09, 0.042], body.flank(1.22 - i * 0.09, 0.665 + 0.042 * (i % 2), 0.003), DARK.color);
+          for (let i = 0; i < 26 && !body.isFar; i += 1) a.quad(0.09, 0.042, body.flank(1.22 - i * 0.09, 0.665 + 0.042 * (i % 2), 0.006), DARK.color, { turn: [0, 0, Math.PI / 2] });
         });
         return;
       }

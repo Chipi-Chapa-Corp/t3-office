@@ -1,6 +1,7 @@
 import { type CatNews, type OfficeLayout, catStage, isCatInReach } from "@t3-office/protocol";
 import * as THREE from "three";
 import { publicAssetUrl } from "../appUrl.ts";
+import type { Offering } from "../offers/offer.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { unpackFigure } from "../people/figures.ts";
 import { smooth } from "../people/form.ts";
@@ -149,3 +150,12 @@ export class Zaplatka {
     this.#purrs(this.root.position);
   }
 }
+
+export const offerCat: Offering = ({ selfId, self, hasFreeHand, zaplatka, props, body }) => {
+  const label = hasFreeHand && !self.sittingOnId ? zaplatka.hint(selfId, self, props.layout) : null;
+  const press = () => {
+    body.tellWhereIAm();
+    props.send({ type: "pet_cat", isPetting: !zaplatka.isPettedBy(selfId) });
+  };
+  return label && { label, press };
+};

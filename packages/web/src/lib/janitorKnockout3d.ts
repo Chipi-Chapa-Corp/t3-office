@@ -298,7 +298,7 @@ export interface JanitorBodyFrame {
 export interface JanitorBodyAnimator {
   toss(durationSec: number): void;
   step(frame: JanitorBodyFrame): { readonly hitFloor: boolean; readonly labelY: number };
-  reset(asleep: boolean): void;
+  reset(tilt: number | null): void;
 }
 
 export function createJanitorBodyAnimator(rig: JanitorBodyRig): JanitorBodyAnimator {
@@ -316,12 +316,12 @@ export function createJanitorBodyAnimator(rig: JanitorBodyRig): JanitorBodyAnima
       if (pose) launch(pose, durationSec, 1, 0.9);
     },
 
-    reset(asleep) {
-      pose = asleep
+    reset(tilt) {
+      pose = tilt !== null
         ? {
             hip: rig.bodyPivot.localToWorld(new THREE.Vector3(0, HIP_LOCAL_Y, 0)),
             headAngle: -Math.PI / 2,
-            tilt: Math.PI / 2,
+            tilt,
             roll: 0,
           }
         : null;

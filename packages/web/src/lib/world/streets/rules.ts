@@ -16,7 +16,7 @@ const YIELDS_FIRST = 1.5;
 const QUEUE_SPEED = 1.5;
 const LINE_MARGIN = 0.7;
 const CORNER_BRAKING = 2;
-const GENTLE_BRAKING = 3.5;
+const GENTLE_BRAKING = 2.5;
 const CORNER_LOOKAHEAD = 26;
 const BACK_IN_LANE_BEFORE = 12;
 const MERGE_SECONDS = 3.2;
@@ -122,7 +122,8 @@ export function isBarred(streets: Streets, me: Mover, others: readonly Mover[]):
 export function mayPullOut(me: Mover, others: readonly Mover[]): boolean {
   return others.every((other) => {
     const spot = other === me ? null : whereIs(other, me.route);
-    if (spot === null) return true;
+    const wantsMyPlace = (whereIs(me, other.route) ?? -Infinity) > other.at;
+    if (spot === null || wantsMyPlace) return true;
     const behind = me.at - spot - (me.build.length + other.build.length) / 2;
     return behind > MERGE_ROOM + other.speed * MERGE_SECONDS || spot - me.at > (me.build.length + other.build.length) / 2 + MERGE_ROOM * 2;
   });
