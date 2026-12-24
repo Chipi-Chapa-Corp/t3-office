@@ -6318,6 +6318,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const freeSeat = findFreeSeat();
         const mirror = findMirror();
         const whiteboard = findWhiteboard();
+        if (whiteboard) void import("./WhiteboardDesk.tsx");
         const pageBoard = findPageBoard();
         const telescope = findTelescopeNear();
         const easterEgg = localPosRef.current
