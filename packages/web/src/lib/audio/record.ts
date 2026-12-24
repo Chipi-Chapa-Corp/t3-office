@@ -39,9 +39,11 @@ function addRoom(channels: readonly Signal[], sends: readonly Signal[], { second
       line.memory[line.at] = sends[index % 2]![from]! + (heard - sum) * line.keep;
       line.at = line.at + 1 === line.memory.length ? 0 : line.at + 1;
     }
+    const near = gain * thin[0]!.process(left + (right - left) * blend);
+    const far = gain * thin[1]!.process(right + (left - right) * blend);
     if (i < 0) continue;
-    channels[0]![i]! += gain * thin[0]!.process(left + (right - left) * blend);
-    channels[1]![i]! += gain * thin[1]!.process(right + (left - right) * blend);
+    channels[0]![i]! += near;
+    channels[1]![i]! += far;
   }
 }
 

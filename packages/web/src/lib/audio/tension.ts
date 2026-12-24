@@ -135,7 +135,7 @@ const LOW_STRINGS: Instrument = {
 
 const TICK: Strike = {
   modes: [{ hz: 2870, gain: 0.03, decay: 0.006 }],
-  noise: [{ low: 2600, high: 7000, gain: 0.12, decay: 0.011 }],
+  noise: [{ low: 2200, high: 5200, gain: 0.075, decay: 0.011 }],
 };
 
 const KNUCKLE: Strike = {
@@ -230,7 +230,7 @@ function arrangeDread(score: Score): Arrangement {
   const notes = harmony.flatMap(({ bass, third }, chord) => {
     const place = (chord * span) % phrase;
     const next = harmony[(chord + 1) % harmony.length]!.bass;
-    const leading = place >= phrase - score.beatsPerBar ? [raiseTo(next + 11, 55), raiseTo(next + 5, 60)] : [];
+    const leading = place >= phrase - span && next !== bass ? [raiseTo(next + 11, 55), raiseTo(next + 5, 60)] : [];
     const voices = new Set([raiseTo(bass, 40), raiseTo(bass + 7, 55), raiseTo(bass + third, 60), ...leading]);
     return count(span * bows).flatMap((bow) => {
       const swell = ((place + bow / bows) / phrase) ** 1.5;
@@ -275,10 +275,10 @@ function arrangeMachine(score: Score): Arrangement {
 }
 
 export const TENSION_LAYERS = {
-  pulse: { from: 0, to: 0.6, level: -39, arrange: arrangePulse },
-  drive: { from: 0.1, to: 0.8, level: -35, arrange: arrangeDrive },
-  dread: { from: 0.2, to: 0.9, level: -30, arrange: arrangeDread },
-  machine: { from: 0.4, to: 0.95, level: -31, arrange: arrangeMachine },
+  pulse: { from: 0, to: 0.45, level: -39, arrange: arrangePulse },
+  drive: { from: 0, to: 0.85, level: -35, arrange: arrangeDrive },
+  dread: { from: 0.15, to: 0.97, level: -29, arrange: arrangeDread },
+  machine: { from: 0.4, to: 0.97, level: -27.5, arrange: arrangeMachine },
 } as const satisfies Record<string, TensionLayer>;
 
 export type TensionLayerName = keyof typeof TENSION_LAYERS;
