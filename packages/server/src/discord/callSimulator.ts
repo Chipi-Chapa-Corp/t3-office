@@ -16,6 +16,7 @@ export interface AgentStep {
 export interface SpokenPhrase {
   readonly speaker: string;
   readonly text: string | null;
+  readonly wholeCommand?: string;
   readonly speechMs: number;
   readonly sttMs: number;
   readonly endpointMs?: number;
@@ -63,7 +64,7 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
   const outcomes: UtteranceDecision[] = [];
   const turnRecords: Omit<TurnRecord, "at">[] = [];
   const pendingTurns = [...turns];
-  const phraseByAudio = new Map<Uint8Array, SpokenPhrase>();
+  const phrases: SpokenPhrase[] = [];
   let threadStatus: T3ThreadStatus = "idle";
   let stopPlayback: () => void = () => undefined;
 
@@ -123,10 +124,17 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
       isHostOwner: (_hostId, _userId, name) => name === owner,
     },
     transcribeSpeech: async (pcm16) => {
-      const phrase = phraseByAudio.get(pcm16)!;
-      await new Promise((resolve) => setTimeout(resolve, phrase.sttMs));
-      if (phrase.text === null) throw new Error("STT failed");
-      return phrase.text;
+      const heard: SpokenPhrase[] = [];
+      for (let offset = 0; offset < pcm16.byteLength; ) {
+        const phrase = phrases[pcm16[offset]!]!;
+        heard.push(phrase);
+        offset += loudPcm16(phrase.speechMs).byteLength;
+      }
+      await new Promise((resolve) => setTimeout(resolve, heard.at(-1)!.sttMs));
+      if (heard.some(({ text }) => text === null)) throw new Error("STT failed");
+      return heard.length === 1
+        ? heard[0]!.text!
+        : (heard.at(-1)!.wholeCommand ?? heard.map(({ text }) => text).join(" "));
     },
     recorder: {
       recordUtterance: (_audio, decision) => outcomes.push(decision),
@@ -170,7 +178,7 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
     async say(phrase: SpokenPhrase): Promise<void> {
       const { speaker, speechMs } = phrase;
       const pcm16 = loudPcm16(speechMs);
-      phraseByAudio.set(pcm16, phrase);
+      pcm16[0] = phrases.push(phrase) - 1;
       const phraseStartedAt = Date.now();
       session.setSpeakerActive(speaker, speaker, true);
       session.setAudioBuffering(speaker, speaker, true);

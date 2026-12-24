@@ -709,7 +709,7 @@ def build_stylized_robot(
                 bm_add_beveled_box(kbm, (sx * fx, 0.009, -0.039), (0.027, 0.027, 0.034), bevel_width=0.009, segments=1, mat_index=1, rot=fingertip_bend)
             finalize_mesh(f"Robot{side_name}{finger_name}", kbm, limb_mats, parent=knuckle, outline_mat=ink_mat, outline_thickness=0.007)
 
-    # --- LEGS: hip -> knee, chunky boots ---
+    # --- LEGS: hip -> knee -> ankle, chunky boots ---
     boot_mats = [white_mat, slate_mat, accent_glow_mat]
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
         hip = make_empty(f"{side_name}LegPivot", (sx * 0.108, 0.0, 0.355), parent=body_pivot)
@@ -720,12 +720,18 @@ def build_stylized_robot(
         finalize_mesh(f"Robot{side_name}Thigh", tbm, boot_mats, parent=hip, outline_mat=ink_mat, outline_thickness=0.012)
 
         knee = make_empty(f"{side_name}KneePivot", (0.0, 0.0, -0.190), parent=hip)
-        bbm = bmesh.new()
-        bm_add_sphere(bbm, (0.0, 0.0, 0.0), 0.052, u_segs=10, v_segs=8, mat_index=1)
-        bm_add_beveled_box(bbm, (0.0, -0.036, -0.078), (0.152, 0.224, 0.122), bevel_width=0.028, segments=2, mat_index=0)
-        bm_add_beveled_box(bbm, (0.0, -0.036, -0.130), (0.156, 0.228, 0.022), bevel_width=0.005, segments=1, mat_index=2)
-        bm_add_beveled_box(bbm, (0.0, -0.036, -0.150), (0.156, 0.230, 0.030), bevel_width=0.007, segments=1, mat_index=1)
-        finalize_mesh(f"Robot{side_name}Boot", bbm, boot_mats, parent=knee, outline_mat=ink_mat, outline_thickness=0.012)
+        sbm = bmesh.new()
+        bm_add_sphere(sbm, (0.0, 0.0, 0.0), 0.052, u_segs=10, v_segs=8, mat_index=1)
+        bm_add_beveled_box(sbm, (0.0, -0.004, -0.056), (0.136, 0.148, 0.070), bevel_width=0.022, segments=2, mat_index=0)
+        finalize_mesh(f"Robot{side_name}Shin", sbm, boot_mats, parent=knee, outline_mat=ink_mat, outline_thickness=0.012)
+
+        ankle = make_empty(f"{side_name}AnklePivot", (0.0, 0.0, -0.110), parent=knee)
+        fbm = bmesh.new()
+        bm_add_sphere(fbm, (0.0, 0.0, 0.0), 0.044, u_segs=10, v_segs=8, mat_index=1)
+        bm_add_beveled_box(fbm, (0.0, -0.036, -0.002), (0.152, 0.224, 0.054), bevel_width=0.022, segments=2, mat_index=0)
+        bm_add_beveled_box(fbm, (0.0, -0.036, -0.020), (0.156, 0.228, 0.022), bevel_width=0.005, segments=1, mat_index=2)
+        bm_add_beveled_box(fbm, (0.0, -0.036, -0.040), (0.156, 0.230, 0.030), bevel_width=0.007, segments=1, mat_index=1)
+        finalize_mesh(f"Robot{side_name}Foot", fbm, boot_mats, parent=ankle, outline_mat=ink_mat, outline_thickness=0.012)
 
     return [body_pivot]
 

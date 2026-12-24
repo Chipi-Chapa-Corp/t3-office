@@ -77,7 +77,7 @@ function buildExperimentalWorld(layout: OfficeLayout): VisibleWorld {
   root.add(office.root, buildSkateparkMesh(layout), buildings, pond, ...surfaces);
   root.add(...props.filter(({ asset }) => !SOFT_PROPS.has(asset)).map(stand));
   root.updateMatrixWorld(true);
-  const world = { office, exterior: place, layout };
+  const world = { offices: [office], exterior: place, layout };
   return {
     root,
     colliders: [
@@ -106,7 +106,7 @@ describe("in the experimental artstyle what looks solid is solid, and what stops
   it("stands every prop on the ground", () => {
     const office = buildOfficeWorld3D(layout);
     const place = new Neighbourhood(layout, office.exteriorFootprint);
-    const world = { office, exterior: place, layout };
+    const world = { offices: [office], exterior: place, layout };
     const standing = [...place.plan.placements, ...place.garden.placements].filter(
       ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && inQuad(place.plan.walkable, x, z),
     );

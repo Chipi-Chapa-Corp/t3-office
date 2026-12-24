@@ -44,7 +44,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
     getSkateparkWorldRect(layout),
     toWorldZ(hall.y + hall.h / 2),
   );
-  const world = { office, exterior, layout };
+  const world = { offices: [office], exterior, layout };
   const boundary = buildBoundary(layout, exterior)!;
   root.add(office.root, exterior.root, buildSkateparkMesh(layout), boundary.root);
   for (const item of furniture) {
