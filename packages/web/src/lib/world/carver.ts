@@ -392,7 +392,7 @@ export class Carver {
     this.at(at, turn, () => {
       let from = -total / 2;
       for (const letter of text) {
-        for (const stroke of STROKES[letter] ?? []) {
+        for (const stroke of letter === " " ? [] : STROKES[letter]!) {
           this.tube(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]), thickness, color, 4, finish);
         }
         from += advanceOf(letter);
