@@ -1,0 +1,27 @@
+name: Look for a published build of exactly this content, otherwise install the dependencies
+
+outputs:
+  tree:
+    value: ${{ steps.content.outputs.tree }}
+  needed:
+    description: Set unless a build of this content is published
+    value: ${{ steps.content.outputs.needed }}
+
+runs:
+  using: composite
+  steps:
+    - id: content
+      shell: bash
+      run: |
+        tree=$(git rev-parse 'HEAD^{tree}')
+        echo "tree=$tree" >>"$GITHUB_OUTPUT"
+        if [ -n "$CHECKS_AFRESH" ] || ! git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/builds/$tree"; then
+          echo "needed=true" >>"$GITHUB_OUTPUT"
+          git fetch -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '+refs/checked/*:refs/checked/*'
+        fi
+
+    - uses: pnpm/setup@v3
+      if: steps.content.outputs.needed
+      with:
+        cache: true
+        require-lockfile: true

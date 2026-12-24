@@ -1,0 +1,88 @@
+name: Run the tests a change can reach
+
+inputs:
+  check:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Remember what passed in earlier runs of this pull request, and how long it took
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          node_modules/.checked
+          node_modules/.vite/vitest
+        key: ${{ inputs.check }}-passed-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ inputs.check }}-passed-
+
+    - name: Does a test need ffmpeg or the speech recognition models?
+      if: inputs.check == 'check-server'
+      id: needs
+      shell: bash
+      run: |
+        pnpm --silent check-server:test --plan | tee plan
+        if grep -q packages/server plan; then echo "ffmpeg=ffmpeg-$ImageVersion" >>"$GITHUB_OUTPUT"; fi
+        if grep -q localStt plan; then echo "models=true" >>"$GITHUB_OUTPUT"; fi
+
+    - name: Restore the speech recognition models
+      if: steps.needs.outputs.models
+      id: stt-models
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/stt-models
+        key: stt-models-${{ hashFiles('Containerfile') }}
+
+    - name: Take the speech recognition models from the container image
+      if: steps.needs.outputs.models && steps.stt-models.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/.cache/stt-models
+        podman build --target stt-models -t stt-models .
+        podman run --rm stt-models tar -cC /opt/stt . | tar -xC ~/.cache/stt-models
+
+    - name: Restore ffmpeg, which decodes every voice in a call
+      if: steps.needs.outputs.ffmpeg
+      id: ffmpeg
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ffmpeg
+        key: ${{ steps.needs.outputs.ffmpeg }}
+
+    - name: Download ffmpeg
+      if: steps.needs.outputs.ffmpeg && steps.ffmpeg.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends --download-only ffmpeg
+        mkdir -p ~/.cache/ffmpeg
+        cp /var/cache/apt/archives/*.deb ~/.cache/ffmpeg
+
+    - name: Install ffmpeg
+      if: steps.needs.outputs.ffmpeg
+      shell: bash
+      run: |
+        sudo dpkg --force-unsafe-io --no-triggers -i ~/.cache/ffmpeg/*.deb >/dev/null
+        sudo ldconfig
+
+    - shell: bash
+      env:
+        STT_MODELS_DIR: /home/runner/.cache/stt-models
+      run: pnpm run --no-bail '/^${{ inputs.check }}:/'
+
+    - if: always()
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          node_modules/.checked
+          node_modules/.vite/vitest
+        key: ${{ inputs.check }}-passed-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Hand over what passed
+      if: ${{ !env.CHECKS_AFRESH }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: checked-${{ inputs.check }}
+        path: node_modules/.checked
+        include-hidden-files: true
+        retention-days: 1
