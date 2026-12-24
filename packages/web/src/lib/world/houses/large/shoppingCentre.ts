@@ -23,7 +23,7 @@ const GATE = { column: 5, w: 3.4, h: 3.1 } as const;
 const CLOCK = { half: 0.78, y: VAULT.ridge + 0.55 } as const;
 const CABIN = 2.7;
 const VAULT_STEPS = 10;
-const LIT_HALL = { width: 60, sill: 40, seed: 0.853 } as const;
+const LIT_HALL = { width: 60, sill: 40, seed: 0.8901 } as const;
 
 interface Face {
   readonly x: number;
