@@ -6,7 +6,8 @@ const PARTS = 4;
 const NEW_SPOT = 0;
 const NEXT_LEAF_CORNER = 1;
 const FURTHEST_BACK = 253;
-const SHADES = 1 << 13;
+const SHADES = 1 << 16;
+const COARSE = 1 << 10;
 const STREAMS = ["origin", "x", "y", "z", "facingX", "facingY", "facingZ", "skin", "paint", "shade", "red", "green", "blue", "code", "jump"] as const;
 
 type Stream = (typeof STREAMS)[number];
@@ -57,7 +58,7 @@ function findMirrored({ position, normal, tone, index }: PackedGeometry): Half {
   const count = position.length / PARTS;
   const first = index.at(-1)!;
   const vertices = count - first;
-  const corners = index.reduce((sum, vertex) => sum + (vertex >= first ? 1 : 0), 0);
+  const corners = Array.from(index).filter((vertex) => vertex >= first).length;
   const isMirror =
     vertices * 2 <= count &&
     corners * 2 <= index.length &&
@@ -72,7 +73,7 @@ function findMirrored({ position, normal, tone, index }: PackedGeometry): Half {
 
 function shadeOf(paint: number, red: number, green: number, blue: number): number {
   const probe = new Uint8Array(3);
-  for (let step = SHADES / 8; step >= 1; step /= 2) {
+  for (let step = COARSE; step >= 1; step /= 2) {
     for (let shade = 0; shade < SHADES; shade += step) {
       tint(probe, 0, paint, 1 - shade / SHADES);
       if (probe[0] === red && probe[1] === green && probe[2] === blue) return shade;
