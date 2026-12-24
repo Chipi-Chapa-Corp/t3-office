@@ -110,7 +110,7 @@ const skirt = new THREE.Matrix4();
 const gather = new THREE.Vector3(1, 1, 1);
 const FURTHEST_BACK = 0.95;
 const DROOP = 0.34;
-const GATHERED = 0.24;
+const GATHERED = 0.14;
 
 function pitchOf(leg: THREE.Object3D): number {
   down.set(0, -1, 0).applyQuaternion(leg.quaternion);

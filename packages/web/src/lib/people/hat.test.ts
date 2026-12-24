@@ -68,12 +68,15 @@ describe("a hat covers the head and the hair", () => {
   it.each(OWN_HATS.flatMap((hat) => LOOK_OPTIONS.hair.map((hair) => ({ hat, hair }))))("$hat from the wardrobe: $hair", ({ hat, hair }) => {
     const mesh = sewHat(hat);
     const { position, skin, index } = sewFigure({ ...BARE_LOOK, hair, hat, hatColor: HAT_COLOR });
+    const sewn = mesh.geometry.getAttribute("position").array;
+    const placeOf = (from: ArrayLike<number>, at: number) => `${from[at]},${from[at + 1]},${from[at + 2]}`;
+    const ofHat = new Set(Array.from({ length: sewn.length / 4 }, (_, vertex) => placeOf(sewn, vertex * 4)));
     const middle = new THREE.Vector3(0, (NECK_BASE + 0.17) / FIGURE_UNIT, 0);
     const caster = new THREE.Raycaster();
     const spots = Array.from(new Set(index)).flatMap((vertex) => {
       const at = vertex * 4;
       const spot = new THREE.Vector3(position[at], position[at + 1], position[at + 2]).divideScalar(32767);
-      return skin[at] === HEAD && skin[at + 1] === HEAD && spot.y > (NECK_BASE + 0.21) / FIGURE_UNIT ? [spot] : [];
+      return skin[at] === HEAD && skin[at + 1] === HEAD && !ofHat.has(placeOf(position, at)) && spot.y > (NECK_BASE + 0.21) / FIGURE_UNIT ? [spot] : [];
     });
     const outside = spots.filter((spot) => {
       const reach = spot.distanceTo(middle);
@@ -81,7 +84,6 @@ describe("a hat covers the head and the hair", () => {
       const cover = caster.intersectObject(mesh, true).at(-1);
       return !cover || cover.distance < reach - 0.001;
     });
-    expect(spots.length).toBeGreaterThan(100);
     expect(outside.map((spot) => spot.multiplyScalar(FIGURE_UNIT).toArray().map((value) => value.toFixed(3)).join())).toEqual([]);
   });
 

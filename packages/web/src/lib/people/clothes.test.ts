@@ -22,6 +22,8 @@ const OUTFITS: readonly Partial<Look>[] = [
   { top: "dress", bottom: "jeans", hair: "ponytail", build: "curvy", outer: "raincoat", scarf: "knitted", bag: "satchel" },
   { top: "shirt", bottom: "skirt", hair: "afro", build: "slight", outer: "denim", scarf: "knitted", headphones: "over-ear" },
   { top: "knit", bottom: "skirt", hair: "bun", build: "medium", outer: "apron", pin: "heart" },
+  { top: "shirt", bottom: "chinos", hair: "crop", build: "sturdy", outer: "apron" },
+  { top: "knit", bottom: "chinos", hair: "crop", build: "broad", outer: "raincoat" },
   { top: "shirt", bottom: "jeans", hair: "long", build: "medium", shoes: "boots", sleeves: "rolled", cuffs: "rolled", hat: "bucket" },
   { top: "hoodie", bottom: "chinos", hair: "curly", build: "broad", shoes: "sneakers", outer: "denim", sleeves: "rolled", cuffs: "rolled", hat: "beanie" },
   { top: "tee", bottom: "chinos", hair: "ponytail", build: "slim", shoes: "loafers", outer: "denim", cuffs: "rolled", print: "peaks", hat: "cap" },
