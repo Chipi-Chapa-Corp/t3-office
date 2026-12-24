@@ -10,6 +10,7 @@ const STILL_FADE_MS = 200;
 const INPUT_EVENTS = ["pointerdown", "pointermove", "wheel", "keydown", "visibilitychange"] as const;
 
 interface HotRuntime {
+  registerApp?(App: ComponentType): void;
   applyUpdate(build: FrontendBuildInfo): void;
 }
 
@@ -101,6 +102,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   let shown = App;
   let previous: ComponentType | null = null;
   let currentEntry = fileName(entryUrl);
+  let registered: ComponentType | null = null;
   let isUpdating = false;
 
   const render = (next: ComponentType) => {
@@ -125,9 +127,8 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   });
 
   const update = async (build: FrontendBuildInfo) => {
-    const { App: next } = (await import(/* @vite-ignore */ withBasePath(build.entryJs))) as {
-      App: ComponentType;
-    };
+    await import(/* @vite-ignore */ withBasePath(build.entryJs));
+    const next = registered!;
     const previousStyles = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
     const stylesheets = build.cssFiles.map(withBasePath);
     await Promise.all(stylesheets.map(loadStylesheet));
@@ -143,15 +144,18 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
       still.style.opacity = "0";
       window.setTimeout(() => still.remove(), STILL_FADE_MS);
     }
+    currentEntry = fileName(build.entryJs);
     if (shown !== next) return;
     previous = null;
-    currentEntry = fileName(build.entryJs);
     for (const link of previousStyles) {
       if (!stylesheets.includes(link.getAttribute("href")!)) link.remove();
     }
   };
 
   window.__T3_OFFICE_HOT__ = {
+    registerApp(next) {
+      registered = next;
+    },
     applyUpdate(build) {
       if (isUpdating || !build.entryJs || fileName(build.entryJs) === currentEntry) return;
       isUpdating = true;

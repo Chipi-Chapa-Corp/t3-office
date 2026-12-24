@@ -4,9 +4,9 @@ import { reachLaunchStage } from "./lib/launchTimings.ts";
 import { startApp } from "./lib/liveUpdate.tsx";
 import "./index.css";
 
-export { App };
-
-if (!window.__T3_OFFICE_HOT__) {
+if (window.__T3_OFFICE_HOT__) {
+  window.__T3_OFFICE_HOT__.registerApp?.(App);
+} else {
   reachLaunchStage("script");
   getDiscordUser().catch(() => undefined);
   startApp(document.getElementById("root")!, App, import.meta.url);

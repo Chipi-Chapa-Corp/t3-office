@@ -11,7 +11,7 @@ it("shows the working version again when the next one crashes", async () => {
 
   const crashed = vi.fn();
   Object.assign(globalThis, { crashed });
-  const entryJs = `data:text/javascript,export const App = () => { crashed(); throw new Error("broken build"); }`;
+  const entryJs = `data:text/javascript,window.__T3_OFFICE_HOT__.registerApp(() => { crashed(); throw new Error("broken build"); })`;
   window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: "broken", entryJs, cssFiles: [] });
   await vi.waitFor(() => expect(crashed).toHaveBeenCalled());
   await vi.waitFor(() => expect(container.textContent).toBe("working"));

@@ -53,11 +53,7 @@ function deployNextFrontend(): void {
   const assets = path.join(live, "assets");
   for (const name of fs.readdirSync(assets).filter((file) => file.endsWith(".js"))) {
     const code = fs.readFileSync(path.join(assets, name), "utf8").replaceAll(entry, nextEntry);
-    const isEntry = name === entry;
-    fs.writeFileSync(
-      path.join(assets, isEntry ? nextEntry : name),
-      isEntry ? `${code}\n;globalThis.shownBuild = "next";` : code,
-    );
+    fs.writeFileSync(path.join(assets, name === entry ? nextEntry : name), code);
   }
   fs.writeFileSync(
     `${manifestFile}.next`,
@@ -78,7 +74,7 @@ beforeAll(async () => {
   execFileSync(process.execPath, [
     path.join(webDir, "node_modules/vite/bin/vite.js"),
     ...["build", webDir, "--outDir", live, "--emptyOutDir", "--logLevel", "error"],
-  ]);
+  ], { env: { ...process.env, NODE_ENV: "production" } });
   browser = await chromium.launch({
     executablePath: findChrome(),
     args: ["--headless=new", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio", "--disable-features=LocalNetworkAccessChecks"],
@@ -111,6 +107,10 @@ it("keeps an open Activity in place while the frontend and then the server are r
   await page.route("**/api/discord/token", (route) =>
     route.fulfill({ json: { access_token: "token", user: { userId: "7", displayName: "Player" } } }),
   );
+  const crashes: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("the office crashed")) crashes.push(message.text());
+  });
   await page.goto("https://discord.com/office");
   const office = page.frames().find((frame) => frame.url().includes("frame_id")) as Frame;
   const loader = office.locator(".office-loader");
@@ -133,6 +133,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
   await takeScreenshot("before");
   await office.evaluate(() => {
+    document.querySelector("canvas")!.dataset.version = "previous";
     const seen = { blankFrames: 0 };
     Object.assign(globalThis, { seen });
     const watch = () => {
@@ -144,6 +145,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
     watch();
   });
   const expectSameOffice = async () => {
+    expect(crashes).toEqual([]);
     expect(await filter.inputValue()).toBe("release notes");
     expect(spectator.position("Player")).toMatchObject({ x: position.x, y: position.y });
     expect(await office.getByText("Retry").count()).toBe(0);
@@ -152,8 +154,15 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
 
   deployNextFrontend();
-  await office.waitForFunction(() => Reflect.get(globalThis, "shownBuild") === "next", null, { timeout: 40_000 });
-  await office.waitForFunction(() => document.querySelectorAll("canvas").length === document.querySelectorAll("#root canvas").length && !document.querySelector(".office-loader"), null, { timeout: 60_000 });
+  await office.waitForFunction(
+    () => {
+      const canvases = document.querySelectorAll("canvas");
+      const isNext = canvases.length === 1 && canvases[0]!.dataset.version !== "previous";
+      return isNext && !document.querySelector(".office-loader");
+    },
+    null,
+    { timeout: 90_000 },
+  );
   await takeScreenshot("after-frontend");
   await expectSameOffice();
   expect(spectator.departures("Player")).toBe(0);
