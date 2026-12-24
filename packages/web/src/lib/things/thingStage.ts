@@ -1,5 +1,6 @@
 import { type Collider, FLIGHT_STEP_MS, type Landing, type ThingFrame, type ThingPlace, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { TuneName } from "../boombox/tunes.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Lamp } from "../world/beam.ts";
 import { KitBatch } from "../world/kitBatch.ts";
@@ -33,6 +34,12 @@ export interface FoundThing {
   readonly spec: ThingSpec;
   readonly spot: ThingSpot;
   readonly colliders: readonly Collider[];
+}
+
+export interface PlayingThing {
+  readonly id: string;
+  readonly tune: TuneName;
+  readonly matrix: THREE.Matrix4;
 }
 
 export interface CarriedThing {
@@ -72,6 +79,7 @@ export interface IncomingThing {
 export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
+  readonly hits: (at: ThingSpot["at"], from: ThingSpot["at"]) => boolean;
   readonly score: (thing: Pick<FoundThing, "id" | "spec" | "spot">, goal: Goal, distance: number) => void;
 }
 
@@ -216,6 +224,18 @@ export class ThingStage {
     return best;
   }
 
+  get playing(): readonly PlayingThing[] {
+    const played = [...this.#carried.map(({ id, spec, shown }) => ({ id, spec, matrix: shown })), ...this.#settled.map(({ id, spec, place }) => ({ id, spec, matrix: place })), ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, matrix: matrixOf(spot) }))];
+    return played.flatMap(({ id, spec: { use }, matrix }) => {
+      const tune = use.type === "tune" && use.tunes[(this.#store.get(id)?.step ?? 0) - 1];
+      return tune ? [{ id, tune, matrix }] : [];
+    });
+  }
+
+  get soaring(): readonly ThingSpot["at"][] {
+    return this.#flying.flatMap(({ spec, spot, isSettled }) => (spec.body.type === "plane" && !isSettled ? [spot.at] : []));
+  }
+
   caughtAt(id: string): THREE.Matrix4 | null {
     const flying = this.#flying.find((thing) => thing.id === id);
     return flying ? matrixOf(flying.spot) : (this.#caughtAt.get(id) ?? null);
@@ -299,6 +319,12 @@ export class ThingStage {
       follow(thing, Math.min(age, landsAt));
       this.#pose(thing.spec, thing.first, matrixOf(thing.spot), motion(age / STEPS_PER_SECOND, thing.end));
       this.#hearBumps(thing, age);
+      if (thing.spec.body.type === "fragile" && age < landsAt && this.#events.hits(thing.spot.at, thing.path[0]!.at)) {
+        this.#store.land(thing.id);
+        this.#events.bump(thing, "vanish", 1);
+        this.#drawn = null;
+        continue;
+      }
       if (age < landsAt + (thing.isSettled ? seconds * STEPS_PER_SECOND : 0)) continue;
       const goal = goalAt(this.#goals, thing.spot);
       const [from, to] = [thing.path[0]!.at, thing.spot.at];

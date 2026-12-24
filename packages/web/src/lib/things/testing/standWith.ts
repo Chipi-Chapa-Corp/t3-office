@@ -16,7 +16,7 @@ import { ThingStore } from "../thingStore.ts";
 const layout = createMap(3, 3);
 export const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
 export const HERE = { x: 36, z: 60 };
-export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null };
+export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null, beatAt: () => null };
 
 export function stopTheClock(): void {
   vi.useFakeTimers({ toFake: ["performance"] });
@@ -40,8 +40,8 @@ export function standWith(kinds: readonly string[], { goals = [], people = [] }:
     const reach = avatarId === "me" ? 0.3 : 0.7;
     return { matrix: new THREE.Matrix4().makeTranslation(HERE.x, 1.1, HERE.z + reach), motion: { ...AT_REST, used: store.heldBy(avatarId)?.isUsed ? 1 : 0 } };
   };
-  const scored: string[] = [];
-  const stage = new ThingStage(store, carriageOf, { bump: () => undefined, score: ({ id }, { kind }) => scored.push(`${id} ${kind}`) });
+  const [scored, bumps]: [string[], string[]] = [[], []];
+  const stage = new ThingStage(store, carriageOf, { bump: ({ id }, bump) => bumps.push(`${id} ${bump}`), hits: (at) => people.some(({ x, z }) => Math.hypot(at[0] - x, at[2] - z) < 0.34), score: ({ id }, { kind }) => scored.push(`${id} ${kind}`) });
   const sent: (ThingRequest | ThingSignal)[] = [];
   const hands = new ThingHands(store, stage, carriageOf, (request) => sent.push(request), () => sounds, () => people);
   stage.settle(kinds.map((kind, i) => ({ id: `${kind}:home`, x: HERE.x + i * 0.3, y: 0, z: HERE.z + 0.6, rotY: 0 })), areas, goals);
@@ -71,5 +71,5 @@ export function standWith(kinds: readonly string[], { goals = [], people = [] }:
     hands.live(world);
     pass(0);
   };
-  return { store, stage, hands, world, sent, scored, press, pass };
+  return { store, stage, hands, world, sent, scored, bumps, press, pass };
 }

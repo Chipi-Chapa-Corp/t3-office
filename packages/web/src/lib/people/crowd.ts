@@ -4,6 +4,7 @@ import { type Body, shapeBody } from "./anatomy.ts";
 import type { Neighbour } from "./attention.ts";
 import { Expression } from "./expression.ts";
 import { ROW_TEXELS, createFigureMaterials } from "./figureMaterial.ts";
+import { BONES } from "./form.ts";
 import { emptyFigure } from "./figures.ts";
 import { BONE_FLOATS, type Skeleton, createSkeleton, writeBones } from "./skeleton.ts";
 
@@ -18,6 +19,7 @@ export interface Person extends Neighbour {
   readonly expression: Expression;
   voice: number;
   isWaving: boolean;
+  wetness: number;
   wear(lookCode: string, hasHat?: boolean): void;
   leave(): void;
 }
@@ -75,6 +77,7 @@ export class Crowd {
       expression: new Expression(skeleton, Math.random),
       voice: 0,
       isWaving: false,
+      wetness: 0,
       wear: (code, hasHat = false) => {
         if (code !== member.lookCode || hasHat !== member.hasHat) wear(code, hasHat);
       },
@@ -103,7 +106,9 @@ export class Crowd {
       if (!dressed || !company.has(person)) continue;
       const { skeleton, expression } = person;
       expression.step(person, company, dt);
-      writeBones(data, dressed.instance * ROW_TEXELS * 4, skeleton, rest);
+      const row = dressed.instance * ROW_TEXELS * 4;
+      writeBones(data, row, skeleton, rest);
+      for (let texel = BONES.length * 3; texel < ROW_TEXELS; texel += 1) data[row + texel * 4 + 3] = 1 - person.wetness;
       texture.needsUpdate = true;
     }
   }

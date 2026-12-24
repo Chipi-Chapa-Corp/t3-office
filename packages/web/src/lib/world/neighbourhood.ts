@@ -70,7 +70,7 @@ export class Neighbourhood extends Place<Shops> {
     this.#stones = new ColliderField(stones);
     const outdoors = [...this.plan.placements, ...this.garden.placements];
     this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
-    this.goals = goalsOn(outdoors);
+    this.goals = goalsOn(outdoors, this.garden.pond);
     this.#things = [...this.outdoorThings, ...this.shops.wares];
     this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
     this.sways = new Sways(outdoors);

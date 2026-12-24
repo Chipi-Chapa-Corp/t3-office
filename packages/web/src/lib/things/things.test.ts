@@ -134,7 +134,7 @@ describe("what a client believes about things", () => {
   it("draws a thing in the hands from the first frame somebody holds it", () => {
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
-    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), { bump: () => undefined, score: () => undefined });
+    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), { bump: () => undefined, hits: () => false, score: () => undefined });
     const { areas } = inWorld(2);
     stage.settle([], areas, []);
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");
