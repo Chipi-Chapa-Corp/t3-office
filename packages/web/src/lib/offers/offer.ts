@@ -21,6 +21,7 @@ type Press = () => void;
 export interface Offer {
   readonly label: ThingHint | null;
   readonly press: Press | null;
+  readonly lift?: Press | null;
   readonly shines?: string | null;
 }
 
@@ -53,11 +54,12 @@ export interface Surroundings {
   readonly at: Spot;
   readonly body: Body;
   readonly feet: THREE.Vector3 | null;
-  readonly hasFreeHand: boolean;
+  readonly freeHands: number;
   readonly freeSeat: TownSeat | null;
   readonly ride: { readonly id: string; readonly carrier: Carrier } | null;
   readonly handsWorld: HandsWorld;
   readonly rivalDistance: number;
+  readonly aimed: Offer | null;
   readonly furniture: ReadonlyMap<string, PlacedFurniture>;
   readonly things: Things;
   readonly place: Neighbourhood;
@@ -98,5 +100,10 @@ export function chooseTag(offers: Iterable<Offer>): { readonly label: ThingHint;
 
 export function choosePress(offers: Iterable<Offer>): Press | null {
   for (const { press } of offers) if (press) return press;
+  return null;
+}
+
+export function chooseLift(offers: Iterable<Offer>): Press | null {
+  for (const { lift } of offers) if (lift) return lift;
   return null;
 }
