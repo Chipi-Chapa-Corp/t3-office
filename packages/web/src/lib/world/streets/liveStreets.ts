@@ -12,6 +12,7 @@ import type { Rehearse } from "./trafficPlan.ts";
 const LONGEST_STEP = 0.1;
 export const LONGEST_GAP = 2;
 const REMEMBERS_SECONDS = 45;
+const SETTLES_SECONDS = 15;
 const NOTICEABLE = 0.5;
 const ENTERS_WITHIN = 0.5;
 const ENTRY_ROOM = 2;
@@ -19,6 +20,9 @@ const HASTE = 0.4;
 const HASTE_FROM = 8;
 const FASTEST = 14.3;
 const CLOSES_PER_SECOND = 1.2;
+const ASIDE_RATE = 4;
+const STEEPEST_DRIFT = 0.3;
+const DRIFTS_OVER = 2;
 const ON_TIME = { place: 0.02, speed: 0.03 } as const;
 
 export interface Driven {
@@ -30,7 +34,9 @@ export interface Driven {
   isLate: boolean;
   braking: number;
   aside: number;
+  drift: number;
   isPassing: boolean;
+  isPlaced: boolean;
 }
 
 export interface Surroundings {
@@ -68,7 +74,7 @@ export class LiveStreets {
     this.#trips = this.#roster.vehicles.map((_, index) => this.#roster.services.flatMap(({ vehicle }, i) => (vehicle === index ? [i] : [])));
     this.#detours = new Detours(streets.plan.roads);
     this.#watch = new CrossingWatch(streets.plan.crossings);
-    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, braking: 0, aside: 0, isPassing: false }));
+    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, braking: 0, aside: 0, drift: 0, isPassing: false, isPlaced: false }));
   }
 
   get isOpen(): boolean {
@@ -116,12 +122,20 @@ export class LiveStreets {
     if (!this.#recordings) return;
     this.#detours.look(things);
     const hazards = toHazards([...people, ...vehicles], this.#streets.plan.roads);
-    if (Math.abs(clockSec - this.#time) > LONGEST_GAP) this.#openAt(clockSec - (hazards.length > 0 ? REMEMBERS_SECONDS : LONGEST_STEP), this.#recordings);
-    while (this.#time < clockSec) {
-      const dt = Math.min(LONGEST_STEP, clockSec - this.#time);
+    if (Math.abs(clockSec - this.#time) > LONGEST_GAP) {
+      const remembered = hazards.length > 0 ? REMEMBERS_SECONDS : 0;
+      this.#openAt(clockSec - remembered - (hazards.length > 0 ? SETTLES_SECONDS : LONGEST_STEP), this.#recordings);
+      this.#runTo(clockSec - remembered, this.#recordings, [], []);
+    }
+    this.#runTo(clockSec, this.#recordings, people, hazards);
+  }
+
+  #runTo(time: number, recordings: readonly (Recording | null)[], people: Surroundings["people"], hazards: readonly Hazard[]): void {
+    while (this.#time < time) {
+      const dt = Math.min(LONGEST_STEP, time - this.#time);
       this.#time += dt;
       this.#watch.update(people, dt);
-      this.#step(this.#recordings, hazards, dt);
+      this.#step(recordings, hazards, dt);
     }
   }
 
@@ -173,7 +187,7 @@ export class LiveStreets {
         lookAround(mover, movers);
       }
       vehicle.braking = (before.speed - mover.speed) / dt;
-      vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover);
+      steerAside(vehicle, detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover), dt);
       if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) (vehicle as Driven).mover = null;
     }
   }
@@ -189,7 +203,7 @@ export class LiveStreets {
       const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(reading.at), ...reading };
       const others = this.driven.flatMap((other) => other.mover ?? []);
       if (!isOpening && findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM)) return;
-      Object.assign(vehicle, { mover, trip, setOff: this.#time - since, isLate: false });
+      Object.assign(vehicle, { mover, trip, setOff: this.#time - since, isLate: false, isPlaced: false });
     });
   }
 
@@ -198,6 +212,19 @@ export class LiveStreets {
     this.#spans.set(route, spans);
     return spans;
   }
+}
+
+function steerAside(vehicle: Occupied, aside: number, dt: number): void {
+  const { speed } = vehicle.mover;
+  if (!vehicle.isPlaced) {
+    Object.assign(vehicle, { aside, drift: 0, isPlaced: true });
+    return;
+  }
+  const furthest = speed * dt * STEEPEST_DRIFT;
+  if (furthest === 0) return;
+  const shift = Math.max(-furthest, Math.min(furthest, (aside - vehicle.aside) * Math.min(1, dt * ASIDE_RATE)));
+  vehicle.aside += shift;
+  vehicle.drift += (Math.atan(shift / dt / speed) - vehicle.drift) * Math.min(1, (speed * dt) / DRIFTS_OVER);
 }
 
 function isHeldBack({ speed, build }: Mover, reading: Reading, leads: readonly Lead[], dt: number): boolean {

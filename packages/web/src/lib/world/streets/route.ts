@@ -16,6 +16,7 @@ const SIDE_PULL = 2.6;
 const STRAIGHTEST = 1e-3;
 const ALWAYS = Number.MAX_VALUE;
 const PASSES = "|";
+const BAY_SEGMENT = /[|<=>]/;
 
 export interface Gate {
   readonly junction: number;
@@ -107,7 +108,7 @@ export class Route {
   readonly calls: readonly Call[];
   readonly signals: readonly Signal[];
   readonly limits: readonly Limit[];
-  readonly besideBays: readonly Stretch[];
+  readonly atBays: readonly Stretch[];
 
   constructor(readonly plan: RoutePlan) {
     this.path = new Path(plan.path);
@@ -116,7 +117,7 @@ export class Route {
     this.calls = plan.calls;
     this.signals = plan.signals;
     this.limits = plan.limits;
-    this.besideBays = plan.segments.flatMap(({ id, start }, i) => (id.endsWith(PASSES) ? [{ from: start, to: plan.segments[i + 1]!.start }] : []));
+    this.atBays = plan.segments.flatMap(({ id, start }, i) => (BAY_SEGMENT.test(id) ? [{ from: start, to: plan.segments[i + 1]!.start }] : []));
   }
 
   static plan(streets: Streets, { lanes, handling, stays, limits: ordered }: Journey): RoutePlan {

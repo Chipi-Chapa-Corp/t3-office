@@ -141,7 +141,7 @@ function isPassable(me: Mover, bicycle: Mover, ahead: number): boolean {
   const passing = ((ahead + lengths) * me.build.cruise) / (me.build.cruise - bicycle.build.cruise);
   const isDoneBefore = (place: number) => place - me.at > Math.max(0, passing) + BACK_IN_LANE_BEFORE;
   const gate = me.route.gates.find(({ clear }) => clear > me.at);
-  const bay = me.route.besideBays.find(({ to }) => to > me.at);
+  const bay = me.route.atBays.find(({ to }) => to > me.at);
   return (!gate || gate.turn === "straight" || isDoneBefore(gate.line)) && (!bay || isDoneBefore(bay.from));
 }
 
@@ -165,6 +165,7 @@ function swingOf({ route, at }: Mover): number {
 function meetsSomeone(me: Mover, others: readonly Mover[]): boolean {
   const here = me.route.path.pointAt(me.at);
   return others.some((other) => {
+    if (other.build.hugsKerb) return false;
     const ahead = oncomingAt(here, other.route.path.pointAt(other.at));
     return ahead !== null && ahead < MEETS_WITHIN && ahead > -(me.build.length + other.build.length) / 2;
   });

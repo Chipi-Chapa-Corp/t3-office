@@ -3,7 +3,7 @@ import { z } from "zod";
 export const QuarterNameSchema = z.enum(["the-mile"]);
 export type QuarterName = z.infer<typeof QuarterNameSchema>;
 
-export const OPEN_QUARTERS: readonly QuarterName[] = [];
+export const OPEN_QUARTERS: readonly QuarterName[] = ["the-mile"];
 
 export interface QuarterGround {
   readonly west: number;

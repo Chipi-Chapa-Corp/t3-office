@@ -34,6 +34,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Sushi bar", x: -34.63, z: 171.71, rotY: 0.81, w: 11, d: 14, floors: 3, style: "canal", trade: "RAMEN" },
   { name: "Restaurant", x: -41.86, z: 181.22, rotY: 1.01, w: 13, d: 13, floors: 4, style: "boulevard", trade: "PIZZA" },
   { name: "Supermarket", x: 7.5, z: 63, rotY: WEST, w: 30, d: 22, floors: 2, style: "loft", trade: null },
+  { name: "Bowling", x: 7.5, z: 83.4, rotY: WEST, w: 10, d: 26, floors: 2, style: "loft", trade: null },
   { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: null },
   { name: "Department store", x: 4.5, z: 165, rotY: WEST, w: 24, d: 26, floors: 4, style: "deco", trade: null },
   { name: "Town hall", x: -6, z: 188, rotY: NORTH, w: 30, d: 19.5, floors: 4, style: "boulevard", trade: null },
@@ -100,10 +101,10 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   layGreens(town, besideWay(ring!, 1, 0.6), besideWay(main!, -1, 2.4));
   layForecourts(town, at, area);
   layLoadingYard(town, at, area(30.5, 43, 49, 77));
-  park(town, area(4.6, 43, 79, 109));
+  park(town, area(4.6, 43, 89.4, 109));
   park(town, area(-80.6, -58, 64, 96));
   town.surfaces.rect(area(-100, -80.6, 77, 83), LANE_Y, "asphalt", THEME.asphalt);
-  for (const [x, z0, z1] of [[3.6, 79.4, 91], [3.6, 97, 108.6], [43.7, 79.4, 90.6], [43.7, 97.4, 108.6], [-81.2, 64.4, 76.4], [-81.2, 83.6, 95.6]] as const) plantHedge(town, at(x, z0), at(x, z1));
+  for (const [x, z0, z1] of [[3.6, 89.8, 96], [3.6, 102, 108.6], [43.7, 89.8, 95.6], [43.7, 102.4, 108.6], [-81.2, 64.4, 76.4], [-81.2, 83.6, 95.6]] as const) plantHedge(town, at(x, z0), at(x, z1));
   fenceSite(town, area(BUILDING_SITE.x0, BUILDING_SITE.x1, BUILDING_SITE.z0, BUILDING_SITE.z1));
 
   town.lane([at(-9.5, 99.05), at(-86, 99.05)], 2.4);
@@ -155,6 +156,7 @@ function layGreens(town: TownPlan, ring: Edge, main: Edge): void {
     [128, 149, till(-38.6), till(-29.6), 4],
     [81.4, 97, till(-57), till(-51), 3],
     [111, 149.4, till(41.2), till(44.2), 5],
+    [78.6, 88.4, till(34.2), till(44.2), 4],
   ];
   for (const [north, south, west, east, trees] of greens) {
     paintBand(town.surfaces, layBand(so + north, so + south, west, east), LANE_Y, "lawn", THEME.lawn);
@@ -169,7 +171,7 @@ function layGreens(town: TownPlan, ring: Edge, main: Edge): void {
 }
 
 function layForecourts(town: TownPlan, at: (x: number, z: number) => Spot, area: (x0: number, x1: number, z0: number, z1: number) => Quad): void {
-  for (const forecourt of [area(3.6, 7.4, 48.6, 77.6), area(3.6, 10.4, 110.6, 149.4)]) town.surfaces.rect(forecourt, LANE_Y, "herringbone", THEME.cobble);
+  for (const forecourt of [area(3.6, 7.4, 48.6, 88.4), area(3.6, 10.4, 110.6, 149.4)]) town.surfaces.rect(forecourt, LANE_Y, "herringbone", THEME.cobble);
   town.put("stall_fruit", ...at(5.8, 54), WEST);
   town.put("stall_flowers", ...at(5.8, 59.5), WEST);
   town.parkBikes("mile-market", ...at(6.2, 65.5), EAST);

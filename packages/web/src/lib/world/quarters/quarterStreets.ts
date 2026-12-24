@@ -39,7 +39,7 @@ const STREETS: Readonly<Record<QuarterName, QuarterStreets>> = {
       [[RING.north, MILL_LANE], [EAST_LANE, MILL_LANE, 10], [EAST_LANE, TOWN_HALL_STREET, 10], [RING.south, TOWN_HALL_STREET]],
     ],
     junctions: [[RING.north, -ROAD_HALF], [RING.north, MILL_LANE], [-ROAD_HALF, MILL_LANE], [MAIN_SOUTH, TOWN_HALL_STREET], [RING.south, TOWN_HALL_STREET]],
-    driveways: [{ x0: 43, x1: EAST_LANE - ROAD_HALF, z0: 91, z1: 97 }, { x0: 43, x1: EAST_LANE - ROAD_HALF, z0: 60, z1: 66 }, { x0: -106.6, x1: -100, z0: 77, z1: 83 }],
+    driveways: [{ x0: 43, x1: EAST_LANE - ROAD_HALF, z0: 96, z1: 102 }, { x0: 43, x1: EAST_LANE - ROAD_HALF, z0: 60, z1: 66 }, { x0: -106.6, x1: -100, z0: 77, z1: 83 }],
     gates: [[RING.north, 33], [MAIN_SOUTH, 218], [RING.south, 218]],
     stops: [{ name: "The Mile", lane: 0, z: 64 }, { name: "The Mile", lane: 1, z: 58 }, { name: "Town Hall Square", lane: 0, z: 122 }, { name: "Town Hall Square", lane: 1, z: 116 }],
   },

@@ -23,9 +23,6 @@ const BRAKES_FROM = 0.7;
 const HOLDS_BELOW = 0.15;
 const STEER_FROM = 0.3;
 const STEER_TO = 1.3;
-const ASIDE_RATE = 4;
-const STEEPEST_DRIFT = 0.3;
-const DRIFTS_OVER = 1.2;
 const LONGEST_STEP = 0.1;
 const BLINK_SECONDS = 0.74;
 const GATE_REACH = 7;
@@ -61,8 +58,6 @@ interface Body {
   readonly pose: { x: number; z: number; yaw: number; speed: number; sharesPickupLane: boolean; readonly halfWidth: number; readonly halfLength: number };
   pitch: number;
   roll: number;
-  aside: number;
-  drift: number;
   doors: number;
   rangAt: number;
 }
@@ -96,8 +91,6 @@ function assemble(driven: Driven, rnd: () => number): Body {
     pose: { x: 0, z: 0, yaw: 0, speed: 0, sharesPickupLane: false, halfWidth: build.halfWidth, halfLength: build.length / 2 },
     pitch: 0,
     roll: 0,
-    aside: 0,
-    drift: 0,
     doors: 0,
     rangAt: 0,
   };
@@ -224,8 +217,7 @@ export class Traffic {
 
   #place(body: Body, dt: number): void {
     const { driven, softness, wheelBase, axle, isLeaning, coaches, pose } = body;
-    const { mover, braking } = driven;
-    if (coaches[0]!.ride.isAway) body.aside = driven.aside;
+    const { mover, braking, aside, drift } = driven;
     for (const { ride } of coaches) ride.isAway = mover === null;
     if (!mover) return;
     const { at, speed, route } = mover;
@@ -236,10 +228,6 @@ export class Traffic {
     const heave = isLeaning ? -Math.atan(sideways / GRAVITY) : sideways * ROLL_PER_ACCELERATION * softness;
     body.pitch += (braking * LEAN_PER_ACCELERATION * softness - body.pitch) * ease;
     body.roll += (heave - body.roll) * ease;
-    const furthest = speed * dt * STEEPEST_DRIFT;
-    const shift = Math.max(-furthest, Math.min(furthest, (driven.aside - body.aside) * Math.min(1, dt * ASIDE_RATE)));
-    body.aside += shift;
-    if (furthest > 0) body.drift += (Math.atan(shift / dt / speed) - body.drift) * Math.min(1, (speed * dt) / DRIFTS_OVER);
     const isStopped = isStanding(mover);
     const isAtHalt = coaches.length > 1 && isBoarding(mover);
     body.doors = isStopped ? body.doors + Math.max(-dt / DOOR_SECONDS, Math.min(dt / DOOR_SECONDS, (isAtHalt ? 1 : 0) - body.doors)) : 0;
@@ -254,10 +242,10 @@ export class Traffic {
       const rear = path.pointAt(at + ahead + axle);
       const facing = isTurned ? -1 : 1;
       const [sin, cos] = [Math.sin(rear.yaw), Math.cos(rear.yaw)];
-      ride.x = rear.x - sin * axle + cos * body.aside;
-      ride.z = rear.z - cos * axle - sin * body.aside;
+      ride.x = rear.x - sin * axle + cos * aside;
+      ride.z = rear.z - cos * axle - sin * aside;
       coach.moved = [ride.x - fromX, ride.z - fromZ];
-      ride.yaw = rear.yaw + body.drift + (isTurned ? Math.PI : 0);
+      ride.yaw = rear.yaw + drift + (isTurned ? Math.PI : 0);
       ride.pitch = body.pitch * facing;
       ride.roll = body.roll * facing;
       ride.steer = Math.atan(wheelBase * bend);
@@ -266,8 +254,8 @@ export class Traffic {
       ride.doors = body.doors * facing;
     }
     const middle = path.pointAt(at + axle);
-    pose.x = middle.x - Math.sin(middle.yaw) * axle + Math.cos(middle.yaw) * body.aside;
-    pose.z = middle.z - Math.cos(middle.yaw) * axle - Math.sin(middle.yaw) * body.aside;
+    pose.x = middle.x - Math.sin(middle.yaw) * axle + Math.cos(middle.yaw) * aside;
+    pose.z = middle.z - Math.cos(middle.yaw) * axle - Math.sin(middle.yaw) * aside;
     pose.yaw = middle.yaw;
     pose.speed = speed;
     pose.sharesPickupLane = Math.cos(middle.yaw) < -0.7 && Math.abs(pose.x - this.#laneX) < PICKUP_LANE_WITHIN;
