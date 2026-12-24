@@ -5,6 +5,7 @@ import { PERIOD } from "./streets/timetable.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
 import { gapBetween } from "./testing/outline.ts";
 import { Traffic } from "./traffic.ts";
+import { FLEET } from "./vehicles/catalog.ts";
 
 const FRAME = {
   centerX: 20,
@@ -21,6 +22,7 @@ const EMERGENCY_BRAKING = 11;
 const BRAKES_FOR_PERSON_WITHIN = 14;
 const RUNS = 13.6;
 const BODY = 0.24;
+const TWINS_WITHIN = 14;
 
 type Person = ReturnType<typeof person>;
 type Crowd = (time: number) => readonly Person[];
@@ -87,6 +89,18 @@ describe("cars drive like cars", { timeout: 120_000 }, () => {
 
   it.each([[60, "nobody near", nobody], [60, "people running across", onTheStreets], [144, "people running across", onTheStreets]] as const)("at %i frames a second with %s", (framesPerSecond, _, crowd) => {
     expectSteady(watch(open(), 0, PERIOD, framesPerSecond, crowd));
+  });
+
+  it("hardly ever sends two of the same model behind each other, and the baker has one van", () => {
+    const traffic = open();
+    let together = 0;
+    for (let time = 0; time < PERIOD; time += 1) {
+      show(traffic, time, []);
+      const cars = traffic.rides.filter(({ asset, isAway }) => !isAway && asset in FLEET);
+      expect(cars.filter(({ asset }) => asset === "car_baker").length).toBeLessThan(2);
+      together += cars.filter((car, i) => cars.slice(i + 1).some(({ asset, x, z, yaw }) => asset === car.asset && Math.hypot(x - car.x, z - car.z) < TWINS_WITHIN && Math.cos(yaw - car.yaw) > 0.7)).length;
+    }
+    expect(together).toBeLessThan(PERIOD * 0.05);
   });
 
   it("also a car that was held up for so long that its next trip should have begun", () => {
