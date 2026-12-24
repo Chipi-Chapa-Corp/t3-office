@@ -3,17 +3,19 @@ import type { BuiltExteriorWorld } from "../exteriorWorld3d.ts";
 import { type BuiltOfficeWorld, toLayoutX, toLayoutY } from "../office3dBuilder.ts";
 import { sampleSkateparkGround, sampleSkateparkSurface } from "../skatepark3d.ts";
 
+export type OfficeFloors = Pick<BuiltOfficeWorld, "sampleFloorY">;
+
 export interface GroundWorld {
-  readonly office: Pick<BuiltOfficeWorld, "sampleFloorY"> | null;
+  readonly offices: readonly OfficeFloors[];
   readonly exterior: Pick<BuiltExteriorWorld, "sampleGroundY"> | null;
   readonly layout: OfficeLayout;
 }
 
 const LAWN_Y = -0.36;
 
-export function sampleGroundUnderRamps({ office, exterior, layout }: GroundWorld, x: number, z: number): number {
+export function sampleGroundUnderRamps({ offices, exterior, layout }: GroundWorld, x: number, z: number): number {
   return Math.max(
-    office?.sampleFloorY(x, z) ?? LAWN_Y,
+    ...offices.map((office) => office.sampleFloorY(x, z) ?? LAWN_Y),
     sampleSkateparkGround(x, z, layout) ?? LAWN_Y,
     exterior?.sampleGroundY(x, z) ?? LAWN_Y,
   );

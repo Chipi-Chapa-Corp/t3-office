@@ -80,7 +80,7 @@ import {
   getSkateparkWorldRect,
   sampleSkateparkSurface,
 } from "../lib/skatepark3d.ts";
-import { type GroundWorld, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
+import { type GroundWorld, type OfficeFloors, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
 import {
   type DepartingAgent,
   type Passenger,
@@ -119,10 +119,10 @@ import {
   stepVehicleRides,
 } from "../lib/vehicleRide.ts";
 import { type Boundary, buildBoundary } from "../lib/boundary3d.ts";
+import { type Gait, RUNNING_LEAN, createGait, findGaitBody, planArmSwing, swingArms } from "../lib/gait3d.ts";
 import { CLEARS_CAR_AT, findImpact, getSlideShare } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
-import { type Gait, createGait, findGaitBody } from "../lib/gait3d.ts";
 import { type BuiltExteriorWorld, type CarRig, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
 import {
   type FurnitureAnimNodes,
@@ -389,6 +389,7 @@ interface PlayerMeshRig {
   lastZ: number;
   lastShoutAt: number;
   leftLead: number;
+  running: number;
   fallen: number;
   currentYaw: number;
 }
@@ -430,6 +431,7 @@ interface DissolvingRoomEntry {
   readonly roomId: string;
   readonly rect: Rect;
   readonly snapshot: DissolvingRoomSnapshot;
+  readonly floors: OfficeFloors | null;
   readonly cx: number;
   readonly cz: number;
   readonly halfW: number;
@@ -730,7 +732,7 @@ function createPlayerRig(
 
   if (glb) {
     tintNamedMaterial(glb, "HoodieMat", avatar.color);
-    glb.scale.set(1.3, 1.12, 1.26);
+    glb.scale.setScalar(1.12);
     root.add(glb);
     bodyPivot = glb.getObjectByName("BodyPivot") ?? glb;
     bodyPivot.rotation.order = "YXZ";
@@ -858,6 +860,7 @@ function createPlayerRig(
     lastZ: wz,
     lastShoutAt: 0,
     leftLead: 0,
+    running: 0,
     fallen: 0,
     currentYaw: initYaw,
   };
@@ -941,7 +944,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const exteriorRef = useRef<BuiltExteriorWorld | null>(null);
   const exteriorKeyRef = useRef<string | null>(null);
   const getGroundWorld = (): GroundWorld => ({
-    office: worldRef.current,
+    offices: [worldRef.current, ...dissolvingRoomsRef.current.map(({ floors }) => floors)].filter((office) => office !== null),
     exterior: exteriorRef.current,
     layout: propsRef.current.layout,
   });
@@ -1497,6 +1500,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           roomId: room.id,
           rect: room.rect,
           snapshot,
+          floors: worldRef.current,
           cx: toWorldX(room.rect.x + room.rect.w / 2),
           cz: toWorldZ(room.rect.y + room.rect.h / 2),
           halfW: (room.rect.w * WORLD_SCALE) / 2,
@@ -5559,7 +5563,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           !activeTricksRef.current.has(avatar.id) &&
           rig.fallen === 0 &&
           !isStunned;
-        if (!usesLegs) rig.gait?.release();
+        if (!usesLegs) {
+          rig.gait?.release();
+          rig.running = 0;
+        }
 
         const inhaling = isSelf ? smokingLocalRef.current.active : avatar.smoking;
         rig.cigarette.visible = inhaling;
@@ -5676,11 +5683,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             targetRightElbowX = -0.68;
           }
         } else if (moving) {
-          const armSwing = rig.leftLead * 0.62;
-          targetLeftArmX = armSwing;
-          targetRightArmX = -armSwing;
-          targetLeftElbowX = -0.42 - Math.max(0, -armSwing * 0.5);
-          targetRightElbowX = -0.42 - Math.max(0, armSwing * 0.5);
+          ({ arm: targetLeftArmX, elbow: targetLeftElbowX } = planArmSwing(rig.leftLead, rig.running));
+          ({ arm: targetRightArmX, elbow: targetRightElbowX } = planArmSwing(-rig.leftLead, rig.running));
           rig.bodyPivot.position.y = 0;
         } else if (shouting && !inhaling) {
           targetLeftArmX = -1.35 + Math.sin(t * 17) * 0.38;
@@ -5743,7 +5747,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         } else {
           rig.cigLightIntensity = 0;
-          rig.bodyPivot.rotation.x = moving ? 0.08 : 0;
+          rig.bodyPivot.rotation.x = rig.running * RUNNING_LEAN;
         }
 
         if (heldDrink) {
@@ -6073,6 +6077,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             : (avatar.elev ?? 0) > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
           const gaitFrame = rig.gait.step(dt, !isAirborne);
           rig.leftLead = gaitFrame.leftLead;
+          rig.running = gaitFrame.running;
           if (isSelf && gaitFrame.landed && moving) {
             const hall = layout.hallwayRect;
             const isInHall =
@@ -7041,11 +7046,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             jRig.root.position.y = 0;
             jRig.headPivot.rotation.set(0, 0, 0);
             jRig.currentYaw = lerpAngle(jRig.currentYaw, jState.angle, Math.min(1, dt * 12));
-            jRig.bodyPivot.rotation.set(isWalking ? 0.06 : 0, jRig.currentYaw, 0);
+            jRig.bodyPivot.rotation.set(jRig.running * RUNNING_LEAN, jRig.currentYaw, 0);
             jRig.bodyPivot.position.set(0, 0, 0);
             jRig.root.updateMatrixWorld(true);
-            const leftLead = jRig.gait ? jRig.gait.step(dt, true).leftLead : 0;
-            const stride = isWalking ? -leftLead * 0.6 : 0;
+            const jGait = jRig.gait?.step(dt, true);
+            const leftLead = jGait?.leftLead ?? 0;
+            jRig.running = jGait?.running ?? 0;
+            const stride = leftLead * -0.6;
             if (jState.holdingMop) {
               const activelyScrubbing = isScrubbing && !isWalking;
               if (activelyScrubbing) {
@@ -7062,10 +7069,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.2, 0, 0);
               }
             } else {
-              if (jRig.leftArm) jRig.leftArm.rotation.set(-stride * 0.65, 0, 0);
-              if (jRig.rightArm) jRig.rightArm.rotation.set(stride * 0.65, 0, 0);
-              if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.2, 0, 0);
-              if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.2, 0, 0);
+              for (const joint of [jRig.leftArm, jRig.rightArm, jRig.leftElbow, jRig.rightElbow]) joint?.rotation.set(0, 0, 0);
+              swingArms(jRig, leftLead, jRig.running);
             }
             jRig.mop.root.visible = jState.holdingMop;
           }

@@ -83,7 +83,7 @@ const BESIDE_CHAIR = 1.1;
 const JOINTS = [
   "BodyPivot",
   "HeadPivot",
-  ...["Left", "Right"].flatMap((side) => ["Leg", "Knee", "Arm", "Elbow", "Hand"].map((part) => `${side}${part}Pivot`)),
+  ...["Left", "Right"].flatMap((side) => ["Leg", "Knee", "Ankle", "Arm", "Elbow", "Hand"].map((part) => `${side}${part}Pivot`)),
 ];
 
 export function bookSeat(
@@ -165,7 +165,6 @@ export function leaveChair(agent: Sitter, standing: BodyPose, rig: AnimatedAgent
 }
 
 export function takeChair(agent: Sitter, rig: AnimatedAgentRig): void {
-  agent.gait?.release();
   agent.boarding = {
     phase: "sittingDown",
     chair: readDeskSeatPose(rig),
