@@ -1,5 +1,5 @@
 import { getPickupBayHalfLength, layoutPickupSlots, PICKUP_BAY, type PickupRoad } from "../vehicleRide.ts";
-import { FRONT, ROAD_Y, GROUND_Y, WALK_WIDTH, WALK_Y } from "./levels.ts";
+import { FRONT, HIGH_FRONT, ROAD_Y, GROUND_Y, WALK_WIDTH, WALK_Y } from "./levels.ts";
 import { MARKET_WIDTH } from "./marketSquare.ts";
 import { type GroundPainter, inQuad, type Placement, type Quad } from "./plan.ts";
 import { layKerbBay } from "./streets/kerbBay.ts";
@@ -167,9 +167,9 @@ export function closeRoads(town: TownPlan): RoadGate[] {
   return [
     close("z", upperNorth, wo - FRONT, wi + FRONT, [wo, wi]),
     close("z", gardenSouth, wo - FRONT, wi + FRONT, [wo, wi]),
-    close("x", eastEdge, no - FRONT, ni + WALK_WIDTH, [no, ni]),
+    close("x", eastEdge, no - HIGH_FRONT, ni + WALK_WIDTH, [no, ni]),
     close("x", eastEdge, si - WALK_WIDTH, so + FRONT, [si, so]),
-    close("x", westStreetWest, no - FRONT, ni + FRONT, [no, ni]),
+    close("x", westStreetWest, no - HIGH_FRONT, ni + FRONT, [no, ni]),
     close("x", westStreetWest, si - FRONT, so + FRONT, [si, so]),
   ];
 }
@@ -190,7 +190,7 @@ export function lineRoads(town: TownPlan, hallZ: number, bayHalf: number, parkZ:
       if (town.groundAt(x + 2.2, no - 0.35) !== ROAD_Y) town.lamp(x + 2.2, no - 0.35);
       town.lamp(x + 2.2, so + 0.35);
     }
-    if (i % 5 === 2) town.put(town.pick(["mailbox", "hydrant"]), x + 1.4, no - 0.4);
+    if (i % 5 === 2) town.put(town.pick(["mailbox", "hydrant"]), x + (i % 2 ? -1.2 : 1.2), no - 0.4);
   }
   for (let x = wo - 7; x > westStreetWest; x -= 8.8) for (const z of [no - 0.35, ni + 0.35, si - 0.35, so + 0.35]) town.lamp(x, z);
   for (let i = 0, z = ni + 4.6; z < si - 4; i += 1, z += 4.4) {

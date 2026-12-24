@@ -1,25 +1,12 @@
 import { setImmediate } from "node:timers/promises";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { getOfficeExteriorBounds, type FurnitureKind, type OfficeLayout, type PlacedFurniture } from "@t3-office/protocol";
-import { FURNITURE_CATALOG } from "../furniture3d.ts";
-import { loadModel } from "../modelLoader.ts";
-import { createMap } from "./testing/officeMap.ts";
-import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
-import { carveGeometries } from "../world/testing/kitModels.ts";
-import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./testing/visibleWorld.ts";
-import { walkEverywhere } from "./testing/walkEverywhere.ts";
-
-let parts: SolidParts;
-
-beforeAll(async () => {
-  stubBrowser();
-  await Promise.all(listModelFiles().map((model) => loadModel(model)));
-  parts = extractSolidParts(carveGeometries());
-}, 60_000);
-afterEach(() => setImmediate());
-afterAll(() => {
-  vi.unstubAllGlobals();
-});
+import { FURNITURE_CATALOG } from "../../furniture3d.ts";
+import { loadModel } from "../../modelLoader.ts";
+import { carveGeometries } from "../../world/testing/kitModels.ts";
+import { listModelFiles, stubBrowser } from "./realModels.ts";
+import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./visibleWorld.ts";
+import { walkEverywhere } from "./walkEverywhere.ts";
 
 function furnish(layout: OfficeLayout): PlacedFurniture[] {
   const bounds = getOfficeExteriorBounds(layout);
@@ -40,14 +27,22 @@ function furnish(layout: OfficeLayout): PlacedFurniture[] {
   );
 }
 
-describe("what looks solid is solid, and what stops a player is visible", () => {
-  it.each([
-    ["empty office", createMap(0, 0)],
-    ["3 rooms", createMap(3, 3)],
-    ["8 rooms", createMap(8, 7)],
-  ] as const)("%s", (_name, layout) => {
+export function testWalk(name: string, layout: OfficeLayout): void {
+  let parts: SolidParts;
+
+  beforeAll(async () => {
+    stubBrowser();
+    await Promise.all(listModelFiles().map((model) => loadModel(model)));
+    parts = extractSolidParts(carveGeometries());
+  }, 60_000);
+  afterEach(() => setImmediate());
+  afterAll(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it(`what looks solid is solid, and what stops a player is visible: ${name}`, () => {
     const { reached, ...findings } = walkEverywhere(buildVisibleWorld(layout, furnish(layout), parts), layout);
     expect(reached).toBeGreaterThan(5000);
     expect(findings).toEqual({ invisibleWalls: [], walkedThrough: [], offTheGround: [] });
   }, 90_000);
-});
+}
