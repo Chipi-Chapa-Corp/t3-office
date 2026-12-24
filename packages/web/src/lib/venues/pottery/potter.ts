@@ -2,6 +2,7 @@ import type { Skeleton } from "../../people/skeleton.ts";
 import { mix } from "../../world/sculptor.ts";
 import type { SeatPose } from "../../world/seatPoses.ts";
 import { type Clay, LUMP_OF_CLAY, RINGS } from "./clay.ts";
+import type { WheelWork } from "./wheelWork.ts";
 
 const SECONDS = { centring: 5, throwing: 26, admiring: 7 } as const;
 export const ONE_POT = SECONDS.centring + SECONDS.throwing + SECONDS.admiring;
@@ -31,10 +32,7 @@ export function formOf(seed: number): Clay {
   return { radii, raised: 1 };
 }
 
-export interface Throwing {
-  readonly clay: Clay;
-  readonly level: number;
-  readonly pressure: number;
+export interface Throwing extends WheelWork {
   readonly isWorking: boolean;
 }
 
