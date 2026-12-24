@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { PerspectiveCamera } from "three";
+import { Object3D, PerspectiveCamera, Vector3 } from "three";
+import { ColliderField } from "../colliderField.ts";
 import { Viewpoint } from "./viewpoint.ts";
 
 const FIRST_PERSON = 0.13;
@@ -59,4 +60,22 @@ it("lets a finger press what it touches instead of asking for the mouse, and for
   expect(viewpoint.sight!.direction.angleTo(ahead)).toBeGreaterThan(0.1);
   touch("pointerup");
   expect(viewpoint.sight!.direction.angleTo(ahead)).toBeCloseTo(0);
+});
+
+it("looks out of the head of someone who leans over a ride, and out of the middle of someone on foot", () => {
+  const body = new Object3D();
+  const head = new Object3D();
+  head.position.set(0, 1.2, 0.3);
+  body.add(head);
+  body.position.set(4, 0, 7);
+  body.rotation.y = Math.PI / 2;
+  const settle = (ridingBody: Object3D | null) => {
+    for (let frame = 0; frame < 90; frame++) {
+      viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, rose: 0, dt: 1 / 30 });
+    }
+    return viewpoint.position;
+  };
+  const eyes = head.localToWorld(new Vector3(0, 0.2, 0.06));
+  expect(settle(body).distanceTo(eyes)).toBeLessThan(0.01);
+  expect(settle(null).distanceTo(new Vector3(4, eyes.y, 7))).toBeLessThan(0.01);
 });

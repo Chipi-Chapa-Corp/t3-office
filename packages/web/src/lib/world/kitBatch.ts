@@ -192,6 +192,9 @@ if (uIsLamplit) {
   kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
   warmth = 0.9;
 }
+float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
+kitTone = mix(kitTone, CUT_TONE, isInside);
+kitGlow *= 1.0 - isInside;
 diffuseColor.rgb = kitTone;
 `;
 
