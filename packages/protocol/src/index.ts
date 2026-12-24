@@ -13,3 +13,8 @@ export * from "./thingAreas.ts";
 export * from "./things.ts";
 export * from "./tunnel.ts";
 export * from "./voice.ts";
+export * from "./bowling/body.ts";
+export * from "./bowling/lane.ts";
+export * from "./bowling/roll.ts";
+export * from "./bowling/score.ts";
+export * from "./bowling/shot.ts";
