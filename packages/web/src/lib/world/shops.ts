@@ -25,6 +25,7 @@ import type { Hall } from "./halls.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
 import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
+import { flatsIn } from "../homes/flats/index.ts";
 import type { SharedNotes } from "../venues/venue.ts";
 import { hallPremisesOf, premisesOf } from "../venues/premises.ts";
 import { Venues } from "../venues/venues.ts";
@@ -121,7 +122,7 @@ export class Shops extends ShopRooms {
     super(buildings);
     this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement), place);
-    this.venues = new Venues([...premisesOf(this.list), ...hallPremisesOf(this.halls)]);
+    this.venues = new Venues([...premisesOf(this.list), ...hallPremisesOf(this.halls), ...flatsIn(buildings)]);
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
     const owners = fittings.flatMap((own, i) => own.map(({ placement }) => ({ placement, shop: this.list[i]! })));
@@ -159,13 +160,11 @@ export class Shops extends ShopRooms {
   }
 
   runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {
-    const room = this.roomAt(listener.x, listener.z, listener.y);
-    for (const cinema of this.#cinemas) cinema.run(clock, listener, cinema.shop === room, sounds);
+    for (const cinema of this.#cinemas) cinema.run(clock, listener, sounds);
   }
 
   runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): string | null {
-    const room = this.roomAt(visitor.x, visitor.z, visitor.y);
-    this.#machines?.run(store, playerAt, visitor, ({ x, z }) => this.roomAt(x, z) === room, dt, sounds);
+    this.#machines?.run(store, playerAt, visitor, dt, sounds);
     return this.#claws?.run(store, playerAt, visitor, dt, sounds) ?? null;
   }
 

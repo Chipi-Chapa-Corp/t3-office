@@ -2,7 +2,7 @@ import type { Address, Building, HouseStyle } from "./plan.ts";
 
 export const HOUSE_DEPTH = 6.6;
 const BACKDROP_DEPTH = 9;
-export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING", "THE LANTERN"] as const;
+export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING", "CAR RENTAL", "THE LANTERN"] as const;
 export const FILM_TITLE = "MOON CAT";
 export const CENTRE_NAME = "THE LANTERN";
 export const MARKET_NAME = "MARKET HALL";

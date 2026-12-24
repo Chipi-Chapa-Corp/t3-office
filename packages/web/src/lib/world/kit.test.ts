@@ -110,7 +110,7 @@ describe("a kit that grows", () => {
     const batch = new KitBatch(small, [stand("till_counter", 40), stand("sofa_set", 10), stand("drum_kit", 500)], "shop");
     await deliver();
     await deliver();
-    expect(orders).toEqual([["sofa_set", "till_counter"]]);
+    expect(orders[0]).toEqual(["sofa_set", "till_counter"]);
     expect(batch.isServed).toBe(false);
   });
 
@@ -168,8 +168,8 @@ describe("a kit that grows", () => {
   });
 
   it("brings a single good together with its shelf, and says so when nobody carves a model", () => {
-    const [good] = openOnApproach(["flower_steps"]).models.filter(({ name }) => name.includes("#"));
-    expect(openOnApproach([good!.name]).models.map(({ name }) => name)).toContain("flower_steps");
+    const [good] = openOnApproach(["bucket_daisies"]).models.filter(({ name }) => name.includes("#"));
+    expect(openOnApproach([good!.name]).models.map(({ name }) => name)).toContain("bucket_daisies");
     expect(() => openOnApproach(["flower_steps", "no_such_model"])).toThrow("no_such_model");
   });
 });

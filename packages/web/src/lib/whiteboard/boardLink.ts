@@ -9,7 +9,7 @@ import { readElements, readFiles, tellElements, tellFile } from "./scene.ts";
 
 const TELL_EVERY_MS = 60;
 const PAUSE_MS = 200;
-const LATEST_PICTURE_MS = 900;
+const LATEST_PICTURE_MS = 400;
 const SHARE_FOR_PICTURES = 8;
 
 const editionOf = ({ version, versionNonce }: Pick<OrderedExcalidrawElement, "version" | "versionNonce">): string => `${version}:${versionNonce}`;
