@@ -1,9 +1,10 @@
 import type { RaisedBlock } from "../../world/architecture.ts";
+import type { Hall } from "../../world/halls.ts";
 import { SIGNS } from "../../world/houseRow.ts";
 import { BLANK, type Finish, type Point } from "../../world/masonry.ts";
-import type { Stance } from "../../world/plan.ts";
 import { signBand } from "../../world/shopfront.ts";
 import { Site } from "../../world/site.ts";
+import { layUplights } from "../../world/uplights.ts";
 import { angleOf, around, DOOR, facingIn, HOUSE, PORCH, PORTICO, ROTUNDA, SEGMENT, SEGMENTS } from "./rotunda.ts";
 
 const LAMP_STEP = 2.6;
@@ -112,7 +113,7 @@ function raiseLantern({ stone }: Site): void {
   stone.tube(x, BODY + 4.5, z, 0.7, 0.05, 0.02, 6, 0xc79a4b);
 }
 
-export function raiseLibrary({ x, y, z, rotY }: Stance): RaisedBlock {
+export function raiseLibrary({ x, y, z, rotY, building }: Hall): RaisedBlock {
   const site = new Site();
   const { stone, glass, shade } = site;
   site.clear(x, z);
@@ -122,6 +123,7 @@ export function raiseLibrary({ x, y, z, rotY }: Stance): RaisedBlock {
   stone.lightAtNight("floodlit");
   stone.walls(-HOUSE.half, HOUSE.half, -HOUSE.depth, 0, -0.4, BODY, null, STONE, STONE);
   raiseFront(site);
+  layUplights(site, building);
   raiseRoof(site);
   vault(site, 0.35, BODY + 0.75, BODY + 3.1, { kind: "slate", color: COPPER, plan: [1, 1, 0, 0.3] }, true);
   raiseLantern(site);

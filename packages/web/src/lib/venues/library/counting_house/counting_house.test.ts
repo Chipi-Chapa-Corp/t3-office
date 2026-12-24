@@ -33,11 +33,11 @@ describe("the counting house", () => {
 
   it("asks for one thing at a time, in the order of the book, and ends with the feast", () => {
     const evening = new Rehearsal(COUNTING_HOUSE, "carol");
-    for (const { to, verb } of WAY) {
+    for (const { to: [across, out], verb } of WAY) {
       expect(evening.shown.get("feast")).toBe(false);
       evening.wait(REST + 0.5);
       evening.walk(...ROUND_THE_DESKS);
-      expect(evening.walk(...to), verb).toBe(true);
+      expect(evening.walk(across, out), verb).toBe(true);
       evening.press(verb);
     }
     expect(evening.log.slice(1).map(({ what }) => what)).toEqual([...GIFTS]);

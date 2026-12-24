@@ -263,13 +263,13 @@ export class TownPlan implements Relief {
       this.entrances.push(...hall.plan.blinds.filter(({ isDoor }) => isDoor).map(({ x: doorX }) => ({ ...hall, doorX })));
       for (const pit of pitsOf(hall)) this.surfaces.dig(pit);
     }
-    if (building.sign < 0 && building.kind !== "civic") return;
+    if (building.sign < 0) return;
     const reach = building.w * 0.6;
     this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
   }
 
   landmark(kind: LandmarkKind | AccentKind, x: number, z: number, rotY: number, w: number, d: number, color: number): Building {
-    const building: Building = { ...designPlot("civic", this.rnd), kind, x, z, rotY, w, d, color };
+    const building: Building = { ...designPlot("cinema", this.rnd), wall: "stone", sign: -1, kind, x, z, rotY, w, d, color };
     this.buildings.push(building);
     return building;
   }

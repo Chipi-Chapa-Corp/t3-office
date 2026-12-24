@@ -1,6 +1,6 @@
 import type { Vec } from "../../world/sculptor.ts";
 
-export const HOUSE = { half: 8, depth: 16, front: -0.3, thick: 0.16 } as const;
+export const HOUSE = { half: 8, depth: 16, front: -0.3 } as const;
 export const ROTUNDA = { radius: 5.5, out: -8.05, gallery: 2.86, cornice: 5.55, spring: 5.8, crown: 8.5, eye: 1.15 } as const;
 export const SEGMENTS = 12;
 export const SEGMENT = 2 * ROTUNDA.radius * Math.tan(Math.PI / SEGMENTS);

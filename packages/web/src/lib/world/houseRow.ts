@@ -38,7 +38,7 @@ const BACKDROPS: readonly Shell[] = [
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
 const HALL_SIZES = { BOWLING: { w: 10, d: 26 }, LIBRARY: { w: 16, d: 16 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
 type LargeTrade = keyof typeof HALL_SIZES;
-export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
+export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "cinema" | "backdrop" | Address | "gap" | "cellar";
 export type Design = Omit<Building, "x" | "z" | "rotY">;
 
 export const OPEN_HOUSES: Readonly<Record<Address, Design>> = {
@@ -57,11 +57,7 @@ export function designPlot(plot: Exclude<Plot, "gap" | "cellar">, rnd: () => num
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
   if (isAddress(plot)) return OPEN_HOUSES[plot];
   const seed = 1 + Math.floor(rnd() * 99991);
-  if (plot === "civic" || plot === "cinema") {
-    const hall = { kind: plot, style: "deco", seed, d: 7.8 + rnd() * 0.4, floors: 3, roof: "flat", address: null } as const;
-    if (plot === "civic") return { ...hall, w: 12, wall: "stone", color: pick(STONES), sign: -1 };
-    return { ...hall, w: 9.6, wall: "stucco", color: pick(PLASTERS), sign: SIGNS.indexOf("CINEMA") };
-  }
+  if (plot === "cinema") return { kind: plot, style: "deco", seed, w: 9.6, d: 7.8 + rnd() * 0.4, floors: 3, wall: "stucco", roof: "flat", color: pick(PLASTERS), sign: SIGNS.indexOf("CINEMA"), address: null };
   if (isHall(plot)) {
     const trade = plot.slice("hall:".length) as LargeTrade;
     return { ...HALL_SIZES[trade], kind: "hall", style: "deco", seed, floors: 2, wall: "stucco", roof: "flat", color: pick(PLASTERS), sign: SIGNS.indexOf(trade), address: null };

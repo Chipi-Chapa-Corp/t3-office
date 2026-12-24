@@ -179,7 +179,7 @@ const RAFT_PLACE: Elsewhere<Names> = {
   brief: () => "",
   furnish: (): Setting<Names> => ({
     arrivals: { start: { at: [0.2, 0, -0.6], turn: Math.PI } },
-    air: { dark: 1, moon: 1, colour: 1, fog: { color: 0x0d1a26, from: 45, to: 300 }, ambient: { color: 0x7a98b8, strength: 0.55 }, edge: { color: 0xa9c4ff, strength: 0.5 } },
+    air: { dark: 1, moon: 1, colour: 1, fog: { color: 0x0d1a26, from: 45, to: 300 }, ambient: { color: 0x8fb0d4, strength: 1.15 }, edge: { color: 0xa9c4ff, strength: 0.9 } },
     spaces: [{ from: [-30, -5, -40], to: [30, 30, 40], echo: 0.15 }],
     floors: [flat({ x0: -RAFT.half, x1: RAFT.half, z0: -RAFT.long, z1: RAFT.long }, 0)],
     walls: raftWalls(),
@@ -204,7 +204,7 @@ const RAFT_PLACE: Elsewhere<Names> = {
     seats: { raft_blanket: [pose([0.3, 0.13, 0], Math.PI / 2, LYING)], raft_edge: [pose([0, 0.15, 0.05], 0, GROUNDED)] },
     keys: {},
     lights: [
-      { at: [HEARTH[0], 0.7, HEARTH[2]], reach: 5, color: 0xff9a4a, strength: 2.2 },
+      { at: [HEARTH[0], 0.7, HEARTH[2]], reach: 7, color: 0xff9a4a, strength: 3 },
       { at: [ROD_TIP[0], 2.4, -1], reach: 7, color: 0x9fb8da, strength: 0.7 },
     ],
     voices: VOICES,

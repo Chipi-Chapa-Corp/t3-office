@@ -204,7 +204,7 @@ const COUNTING_HOUSE: Elsewhere<Names> = {
     pieces: [],
     borrowed: [],
     moving: {
-      ...(Object.fromEntries(IN_THE_ROOM.map((name) => [name, { asset: `carol_${name}`, at: [0, 0, 0] }])) as Record<(typeof IN_THE_ROOM)[number], Piece>),
+      ...(Object.fromEntries(IN_THE_ROOM.map((name): [string, Piece] => [name, { asset: `carol_${name}`, at: [0, 0, 0] }])) as Record<(typeof IN_THE_ROOM)[number], Piece>),
       ...(Object.fromEntries(Object.entries(FLAMES).map(([name, at]) => [name, { asset: "carol_flame", at }])) as Record<Flame, Piece>),
       ...(Object.fromEntries(links(LINKS, (i) => [`link_${i}`, linkPiece(i)])) as Record<`link_${number}`, Piece>),
       ...(Object.fromEntries(links(BURDENS, (i) => [`burden_${i}`, burdenPiece(i)])) as Record<`burden_${number}`, Piece>),

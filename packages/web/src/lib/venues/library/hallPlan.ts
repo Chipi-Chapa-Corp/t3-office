@@ -7,7 +7,7 @@ const HIGH = ROTUNDA.crown + 0.16;
 const ROOM: Space = { quad: { x0: -radius, x1: radius, z0: out - radius, z1: out + radius }, low: 0, high: HIGH };
 const PASSAGE: Space = { quad: { x0: -PORCH.half, x1: PORCH.half, z0: ROOM.quad.z1, z1: HOUSE.front }, low: 0, high: PORCH.height };
 const WHOLE = { ...ROOM.quad, z1: HOUSE.front };
-const { walls, ...enclosure } = encloseSpace({ quad: WHOLE, low: 0, high: HIGH }, HOUSE.thick, -HOUSE.front, [{ ...DOOR, isDoor: true }]);
+const { walls, ...enclosure } = encloseSpace({ quad: WHOLE, low: 0, high: HIGH }, HOUSE.half - radius, -HOUSE.front, [{ ...DOOR, isDoor: true }]);
 
 export const LIBRARY_HALL: HallPlan = {
   ...enclosure,
