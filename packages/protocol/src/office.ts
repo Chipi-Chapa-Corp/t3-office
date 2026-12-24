@@ -115,6 +115,7 @@ export const JanitorPhaseSchema = z.enum([
   "scrubbing",
   "returning_mop",
   "returning_bed",
+  "lying_down",
   "unconscious",
   "recovering",
 ]);
@@ -124,6 +125,8 @@ export const JANITOR_ID = "npc:janitor";
 export const JANITOR_KNOCKOUT_MS = 60_000;
 export const JANITOR_FALL_MS = 700;
 export const JANITOR_RECOVER_MS = 2_600;
+export const JANITOR_LIE_DOWN_MS = 10_000;
+export const JANITOR_GET_UP_MS = 7_200;
 
 export const JanitorKnockoutSchema = z.object({
   angle: z.number(),
@@ -636,6 +639,13 @@ export const ComposerDraftStateSchema = z.object({
 });
 export type ComposerDraftState = z.infer<typeof ComposerDraftStateSchema>;
 
+export const PerchSchema = z.object({
+  vehicle: z.string().regex(/^[a-z_]+[-:][a-z0-9_-]{1,64}$/),
+  ahead: z.number().min(-6).max(6),
+  side: z.number().min(-2).max(2),
+});
+export type Perch = z.infer<typeof PerchSchema>;
+
 export const AvatarStateSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -644,6 +654,7 @@ export const AvatarStateSchema = z.object({
   x: z.number(),
   y: z.number(),
   elev: z.number().default(0),
+  perch: PerchSchema.nullable().default(null),
   floor: z.number().int().nonnegative().default(0),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
@@ -764,6 +775,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     y: z.number(),
     facing: FacingSchema,
     elev: z.number().min(0).max(12).optional(),
+    perch: PerchSchema.nullable().optional(),
     floor: z.number().int().nonnegative().optional(),
   }),
   z.object({

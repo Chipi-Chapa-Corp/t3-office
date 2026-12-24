@@ -60,6 +60,7 @@ import {
   type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeRoom,
+  type Perch,
   type OfficeZone,
   type PlacedFurniture,
   type RoomIdentity,
@@ -1443,8 +1444,8 @@ export function App() {
   };
 
   const handleMoveSelf = useCallback(
-    (x: number, y: number, facing: Facing, elev: number, floor: number) => {
-      clientRef.current?.send({ type: "move", x, y, facing, elev, floor });
+    (x: number, y: number, facing: Facing, elev: number, floor: number, perch: Perch | null) => {
+      clientRef.current?.send({ type: "move", x, y, facing, elev, floor, perch });
       setActiveMiniGame((curr) => {
         if (!curr) return null;
         const target = furniture.find((f) => f.id === curr.furnitureId);
@@ -1629,10 +1630,6 @@ export function App() {
 
   const handleGesture = useCallback((choice: GestureChoice) => {
     clientRef.current?.send(choice);
-  }, []);
-
-  const handlePetCat = useCallback((isPetting: boolean) => {
-    clientRef.current?.send({ type: "pet_cat", isPetting });
   }, []);
 
   const handleCrash = useCallback(() => {
@@ -2596,7 +2593,7 @@ export function App() {
             vakhter={sceneVakhter}
             catPlanRef={catPlanRef}
             catPettersRef={catPettersRef}
-            onPetCat={handlePetCat}
+            send={sendToOffice}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
             meetingsRef={meetingsRef}

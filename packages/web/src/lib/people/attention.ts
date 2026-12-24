@@ -7,6 +7,7 @@ export interface Neighbour {
   readonly isWaving: boolean;
   readonly partner: Neighbour | null;
   readonly isMeetingHands: boolean;
+  readonly isAsleep: boolean;
 }
 
 export interface Glance {

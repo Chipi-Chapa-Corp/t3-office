@@ -6,9 +6,13 @@ import {
   findOfficePath,
   hasClearLineOfSight,
   JANITOR_FALL_MS,
+  JANITOR_GET_UP_MS,
   JANITOR_KNOCKOUT_MS,
+  JANITOR_LIE_DOWN_MS,
   JANITOR_RECOVER_MS,
+  planJanitorBed,
   reanchorPointForLayoutShift,
+  WALKS_LIKE_A_PLAYER,
   type GraffitiStroke,
   type JanitorKnockout,
   type JanitorRoom,
@@ -22,12 +26,11 @@ import {
 } from "@t3-office/protocol";
 import { isPointInOffice } from "./layout.ts";
 
-const WALK_SPEED = 148;
+const SPEED = { stroll: 62, hurry: 148 } as const;
 const SCRUB_STEP_MS = 260;
-const INSPECT_PAUSE_MS = 550;
+const INSPECT_PAUSE_MS = 1_800;
 const GRAB_PAUSE_MS = 550;
-const WAKE_PAUSE_MS = 600;
-const URGENT_WAKE_PAUSE_MS = 220;
+const DOOR_DEPTH = 34;
 const BODY_LENGTH = 38;
 const CAT_ROUND = 7;
 const FALL_TURNS = [0, 1, -1, 2, -2, 3, -3, 4].map((eighth) => (eighth * Math.PI) / 4);
@@ -38,6 +41,7 @@ interface PatrolArea {
   readonly rect: Rect;
   readonly doorRect: Rect | null;
   readonly inspectPoint: Point2D;
+  readonly threshold: Point2D;
 }
 
 export interface JanitorControllerOptions {
@@ -49,24 +53,16 @@ export interface JanitorControllerOptions {
   readonly eraseGraffitiAt: (x: number, y: number, radiusLayout: number) => number;
   readonly onStateChange: (state: JanitorState) => void;
   readonly releaseFromCarrier?: () => Point2D | null;
+  readonly onCannotReach?: (areaTitle: string) => void;
 }
 
 function pointInRect(x: number, y: number, r: Rect, pad = 0): boolean {
   return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
 }
 
-function bedCenter(jr: JanitorRoom): Point2D {
-  return {
-    x: Math.round(jr.bedRect.x + jr.bedRect.w / 2),
-    y: Math.round(jr.bedRect.y + jr.bedRect.h / 2),
-  };
-}
-
-function bedSideStandPoint(jr: JanitorRoom): Point2D {
-  return {
-    x: Math.round(jr.bedRect.x + jr.bedRect.w / 2),
-    y: Math.round(jr.bedRect.y + jr.bedRect.h + 22),
-  };
+function justInside({ rect, doorRect }: Pick<OfficeRoom, "rect" | "doorRect">): Point2D {
+  const isDoorBelow = doorRect.y > rect.y + rect.h / 2;
+  return { x: Math.round(doorRect.x + doorRect.w / 2), y: Math.round(isDoorBelow ? rect.y + rect.h - DOOR_DEPTH : rect.y + DOOR_DEPTH) };
 }
 
 function mopApproachPoint(jr: JanitorRoom): Point2D {
@@ -89,6 +85,7 @@ function listAllAreas(layout: OfficeLayout): PatrolArea[] {
         x: Math.round(jr.rect.x + jr.rect.w * 0.55),
         y: Math.round(jr.rect.y + jr.rect.h * 0.65),
       },
+      threshold: justInside(jr),
     });
   }
   for (const room of layout.rooms as readonly OfficeRoom[]) {
@@ -106,17 +103,20 @@ function listAllAreas(layout: OfficeLayout): PatrolArea[] {
             : room.rect.y + room.rect.h * 0.32,
         ),
       },
+      threshold: justInside(room),
     });
   }
+  const middle = {
+    x: Math.round(layout.hallwayRect.x + layout.hallwayRect.w / 2),
+    y: Math.round(layout.hallwayRect.y + layout.hallwayRect.h / 2),
+  };
   areas.push({
     id: "hallway",
     title: "Hallway",
     rect: layout.hallwayRect,
     doorRect: null,
-    inspectPoint: {
-      x: Math.round(layout.hallwayRect.x + layout.hallwayRect.w / 2),
-      y: Math.round(layout.hallwayRect.y + layout.hallwayRect.h / 2),
-    },
+    inspectPoint: middle,
+    threshold: middle,
   });
   return areas;
 }
@@ -200,6 +200,8 @@ export class JanitorController {
   readonly #eraseGraffitiAt: (x: number, y: number, radiusLayout: number) => number;
   readonly #onStateChange: (state: JanitorState) => void;
   readonly #releaseFromCarrier: () => Point2D | null;
+  readonly #onCannotReach: (areaTitle: string) => void;
+  readonly #outOfReach = new Set<string>();
 
   #state: JanitorState;
   #waypoints: Point2D[] = [];
@@ -224,10 +226,11 @@ export class JanitorController {
     this.#eraseGraffitiAt = options.eraseGraffitiAt;
     this.#onStateChange = options.onStateChange;
     this.#releaseFromCarrier = options.releaseFromCarrier ?? (() => null);
+    this.#onCannotReach = options.onCannotReach ?? (() => {});
 
     const layout = this.#getLayout();
     const start = layout.janitorRoom
-      ? bedCenter(layout.janitorRoom)
+      ? planJanitorBed(layout.janitorRoom).rest
       : {
           x: Math.round(layout.hallwayRect.x + layout.hallwayRect.w / 2),
           y: Math.round(layout.hallwayRect.y + layout.hallwayRect.h / 2),
@@ -265,7 +268,7 @@ export class JanitorController {
     const layout = this.#getLayout();
     const { x, y, phase, holdingMop } = this.#state;
     const bedside =
-      phase === "sleeping" && layout.janitorRoom ? bedSideStandPoint(layout.janitorRoom) : { x, y };
+      phase === "sleeping" && layout.janitorRoom ? planJanitorBed(layout.janitorRoom).beside : { x, y };
     const impactAt = Date.now() + impactInMs;
     this.#waypoints = [];
     this.#patrolQueue = [];
@@ -329,6 +332,7 @@ export class JanitorController {
   #buildGridAround(layout: OfficeLayout, point: Point2D): OfficeNavGrid {
     const cat = this.#getLyingCat();
     return buildOfficeNavGrid(layout, this.#getFurniture(), {
+      ...WALKS_LIKE_A_PLAYER,
       outdoorColliders: cat ? [createCollider(cat.x, cat.y, 0, 0, 0.3, 0, CAT_ROUND)] : [],
       includeExterior: !isPointInOffice(layout, point.x, point.y),
     });
@@ -362,13 +366,10 @@ export class JanitorController {
     }
     const jr = layout.janitorRoom;
     if (!jr) return;
-    if (this.#state.phase === "sleeping") {
-      const bed = bedCenter(jr);
-      this.#state = {
-        ...this.#state,
-        x: bed.x,
-        y: bed.y,
-      };
+    const { phase } = this.#state;
+    if (phase === "sleeping" || phase === "lying_down" || phase === "waking") {
+      const { rest, beside } = planJanitorBed(jr);
+      this.#state = { ...this.#state, ...(phase === "sleeping" ? rest : beside) };
       this.#emitIfChanged(true);
     }
   }
@@ -468,13 +469,12 @@ export class JanitorController {
     const strokes = this.#getGraffitiStrokes();
 
     if (this.#state.phase === "sleeping") {
-      const bed = bedCenter(jr);
-      const roomGraffiti = findNextGraffitiInRect(strokes, jr.rect, bed);
+      const { rest, beside } = planJanitorBed(jr);
+      const roomGraffiti = findNextGraffitiInRect(strokes, jr.rect, rest);
       this.#phaseTimerMs = Math.max(0, this.#phaseTimerMs - dtMs);
       this.#state = {
         ...this.#state,
-        x: bed.x,
-        y: bed.y,
+        ...rest,
         angle: Math.PI / 2,
         holdingMop: false,
         scrubTargetX: null,
@@ -483,16 +483,14 @@ export class JanitorController {
         targetRoomTitle: null,
       };
       if (roomGraffiti || this.#phaseTimerMs <= 0) {
-        const stand = findNearestWalkablePoint(navGrid, bedSideStandPoint(jr).x, bedSideStandPoint(jr).y);
         this.#state = {
           ...this.#state,
-          x: stand.x,
-          y: stand.y,
+          ...findNearestWalkablePoint(navGrid, beside.x, beside.y),
           angle: 0,
           phase: "waking",
           sleepRemainingMs: 0,
         };
-        this.#phaseTimerMs = roomGraffiti ? URGENT_WAKE_PAUSE_MS : WAKE_PAUSE_MS;
+        this.#phaseTimerMs = JANITOR_GET_UP_MS;
         this.#waypoints = [];
       }
       this.#emitIfChanged(false);
@@ -669,11 +667,8 @@ export class JanitorController {
           angle: Math.atan2(jr.mopSpot.x - this.#state.x, jr.mopSpot.y - this.#state.y),
         };
         if (this.#phaseTimerMs <= 0) {
-          const stand = findNearestWalkablePoint(
-            navGrid,
-            bedSideStandPoint(jr).x,
-            bedSideStandPoint(jr).y,
-          );
+          const { beside } = planJanitorBed(jr);
+          const stand = findNearestWalkablePoint(navGrid, beside.x, beside.y);
           this.#state = {
             ...this.#state,
             holdingMop: false,
@@ -705,19 +700,23 @@ export class JanitorController {
 
       const arrived = this.#stepWalk(dtMs);
       if (arrived) {
-        const bed = bedCenter(jr);
+        this.#phaseTimerMs = JANITOR_LIE_DOWN_MS;
+        this.#state = { ...this.#state, angle: 0, phase: "lying_down" };
+      }
+      this.#emitIfChanged(false);
+      return;
+    }
+
+    if (this.#state.phase === "lying_down") {
+      this.#phaseTimerMs -= dtMs;
+      if (this.#phaseTimerMs <= 0) {
         this.#phaseTimerMs = this.#sleepDurationMs;
         this.#state = {
           ...this.#state,
-          x: bed.x,
-          y: bed.y,
+          ...planJanitorBed(jr).rest,
           angle: Math.PI / 2,
           phase: "sleeping",
-          holdingMop: false,
-          scrubTargetX: null,
-          scrubTargetY: null,
           sleepRemainingMs: this.#sleepDurationMs,
-          targetRoomTitle: null,
         };
       }
       this.#emitIfChanged(false);
@@ -794,11 +793,12 @@ export class JanitorController {
     const dirtyIdx = this.#patrolQueue.findIndex(
       (a) => findNextGraffitiInRect(strokes, a.rect, pos) !== null,
     );
-    let next: PatrolArea | null = null;
-    if (dirtyIdx > 0) {
-      next = this.#patrolQueue.splice(dirtyIdx, 1)[0] ?? null;
-    } else {
-      next = this.#patrolQueue.shift() ?? null;
+    let next: PatrolArea | null = dirtyIdx < 0 ? null : this.#patrolQueue.splice(dirtyIdx, 1)[0]!;
+    let way: Point2D[] | null = null;
+    while (!next && this.#patrolQueue.length > 0) {
+      const area = this.#patrolQueue.shift()!;
+      way = this.#wayInto(navGrid, area);
+      if (way) next = area;
     }
 
     if (!next) {
@@ -828,9 +828,22 @@ export class JanitorController {
     if (graffiti) {
       this.#enterScrubTarget(navGrid, graffiti);
     } else {
-      const target = findNearestWalkablePoint(navGrid, next.inspectPoint.x, next.inspectPoint.y);
-      this.#routeTo(navGrid, target);
+      this.#waypoints = way ?? [];
     }
+  }
+
+  #wayInto(navGrid: OfficeNavGrid, { id, title, inspectPoint, threshold }: PatrolArea): Point2D[] | null {
+    for (const { x, y } of [inspectPoint, threshold]) {
+      const goal = findNearestWalkablePoint(navGrid, x, y);
+      const way = findOfficePath(navGrid, this.#state, goal);
+      const end = way.at(-1) ?? this.#state;
+      if (Math.hypot(end.x - goal.x, end.y - goal.y) > navGrid.cellSize) continue;
+      this.#outOfReach.delete(id);
+      return way;
+    }
+    if (!this.#outOfReach.has(id)) this.#onCannotReach(title);
+    this.#outOfReach.add(id);
+    return null;
   }
 
   #enterScrubTarget(navGrid: OfficeNavGrid, graffitiPt: Point2D): void {
@@ -880,7 +893,8 @@ export class JanitorController {
 
   #stepWalk(dtMs: number): boolean {
     if (this.#waypoints.length === 0) return true;
-    let remainingDist = (WALK_SPEED * dtMs) / 1000;
+    const speed = this.#pendingScrubTarget ? SPEED.hurry : SPEED.stroll;
+    let remainingDist = (speed * dtMs) / 1000;
     let x = this.#state.x;
     let y = this.#state.y;
     let angle = this.#state.angle;
