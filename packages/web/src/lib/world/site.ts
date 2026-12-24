@@ -1,3 +1,4 @@
+import { DECK, RAILING } from "../venues/mall/mallPlan.ts";
 import { Masonry, type Opening } from "./masonry.ts";
 import { type Heading, Stance } from "./stance.ts";
 import { type AccentKind, type Building, type LandmarkKind, type Placement } from "./plan.ts";
@@ -25,6 +26,7 @@ function isLandmark(kind: Building["kind"]): kind is LandmarkKind | AccentKind {
 export function heightOf({ kind, floors, roof }: Building): number {
   if (isLandmark(kind)) return LANDMARK_HEIGHTS[kind];
   if (kind === "mural") return 2.4;
+  if (kind === "shopping_centre") return DECK + RAILING;
   if (kind === "backdrop" || kind === "horizon") return floors * STOREY;
   if (kind === "civic" || kind === "cinema") return 8.4;
   return DOOR_ZONE + (floors - 1) * STOREY + (roof === "flat" ? 0.4 : 1.9);

@@ -24,6 +24,7 @@ const WORN: ThingMotion = { ...AT_REST, used: 1 };
 const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "play" | "raise" | "consume" | "pour" | "snap" | "tug">, number>> = { ride: 0.3, throw: 0.3, tune: 0.3, release: 0.3, spray: 0.3, fixed: 0.3, wipe: 0.3, read: 0.65, wear: 0.3 };
 const CATCH = { seconds: 0.42, give: 0.34 } as const;
 const AT_THE_MOUTH = 0.6;
+const LEAVES_TIME_TO_TALK: ReadonlySet<ThingUse["type"]> = new Set(["raise", "consume"]);
 const LEG_REACH = 1.8;
 const KNEE = 0.6;
 const STROLLS = 0.4;
@@ -140,6 +141,11 @@ export class ThingBearers {
   isRiding(avatarId: string): boolean {
     const held = this.#store.heldBy(avatarId);
     return Boolean(held?.isUsed) && specOf(held!.id)?.use.type === "ride";
+  }
+
+  isOccupied(avatarId: string): boolean {
+    const held = this.#store.heldBy(avatarId);
+    return this.#reaching.isReaching(avatarId) || (Boolean(held?.isUsed) && !LEAVES_TIME_TO_TALK.has(specOf(held!.id)!.use.type));
   }
 
   wearsHat(avatarId: string): boolean {

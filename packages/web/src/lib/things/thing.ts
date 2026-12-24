@@ -1,4 +1,4 @@
-import type { HandsRequest } from "@t3-office/protocol";
+import type { HandsRequest, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
@@ -70,7 +70,7 @@ export interface Grip {
 export interface Hold extends Pose {
   readonly hands: readonly [right: Grip | null, left: Grip | null];
   readonly gaze: number;
-  readonly view: Pose;
+  readonly view: Pose & Partial<Pick<Hold, "hands">>;
 }
 
 export interface Dribble {
@@ -196,6 +196,7 @@ export interface ThingSpec {
   readonly name: string;
   readonly model: string;
   readonly isSolid: boolean;
+  readonly shapes?: readonly SolidShape[];
   readonly pieces: (motion: ThingMotion) => readonly ThingPiece[];
   readonly afloat: { readonly seconds: number; readonly motion: (seconds: number, end: ThingMotion) => ThingMotion };
   readonly paints: readonly number[];
