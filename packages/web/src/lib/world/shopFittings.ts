@@ -1,3 +1,4 @@
+import { furnishCinema } from "./cinemaHall.ts";
 import { cellCentre, DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { type Placement, toWorldSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
@@ -30,6 +31,14 @@ export function furnishShop(shop: Shop): Fitting[] {
     fittings.push({ placement, isDeep: z < DEEP });
   };
 
+  const ceiling = SHOP.height - SHOP.floor;
+  for (let cell = 0; cell < cells; cell += 1) for (let z = SHOP.front - lampStep[1] / 2; z > back; z -= lampStep[1]) stand(pick(stock.hang, cell), cellCentre(shop, cell), z, 0, 1, ceiling);
+  stand("shop_bell", doorX, SHOP.front - 0.02, 0, 1, DOOR.leaf + 0.16);
+  if (trade === "CINEMA") {
+    furnishCinema(shop, stand);
+    return fittings;
+  }
+
   const units = Math.floor((halfWidth * 2) / UNIT);
   const step = (halfWidth * 2) / units;
   for (let i = 0; i < units; i += 1) stand(pick(stock.back, i), -halfWidth + (i + 0.5) * step, back + 0.22, 0, step / UNIT);
@@ -40,13 +49,7 @@ export function furnishShop(shop: Shop): Fitting[] {
     for (let i = 0; i < count; i += 1) stand(pick(stock.side, i), side * (halfWidth - UNIT_DEPTH / 2), back + CORNER + (i + 0.5) * UNIT, (-side * Math.PI) / 2);
   }
 
-  const ceiling = SHOP.height - SHOP.floor;
-  for (let cell = 0; cell < cells; cell += 1) {
-    const x = cellCentre(shop, cell);
-    if (cell !== door) stand(pick(stock.window, cell), x, WINDOW_Z, 0, Math.min(1.2, (bay - 0.25) / WINDOW_UNIT));
-    for (let z = SHOP.front - lampStep[1] / 2; z > back; z -= lampStep[1]) stand(pick(stock.hang, cell), x, z, 0, 1, ceiling);
-  }
-  stand("shop_bell", doorX, SHOP.front - 0.02, 0, 1, DOOR.leaf + 0.16);
+  for (let cell = 0; cell < cells; cell += 1) if (cell !== door) stand(pick(stock.window, cell), cellCentre(shop, cell), WINDOW_Z, 0, Math.min(1.2, (bay - 0.25) / WINDOW_UNIT));
 
   const free = halfWidth - UNIT_DEPTH;
   const side = doorX < 0 ? 1 : -1;
@@ -55,6 +58,6 @@ export function furnishShop(shop: Shop): Fitting[] {
 
   const islands = stock.middle.length === 0 ? 0 : Math.floor((free * 2 - ISLAND.aisle) / (ISLAND.width + ISLAND.aisle));
   const gap = (free * 2 - islands * ISLAND.width) / (islands + 1);
-  for (let i = 0; i < islands; i += 1) stand(pick(stock.middle, i), -free + gap + ISLAND.width / 2 + i * (ISLAND.width + gap), ISLAND.z);
+  for (let i = 0; i < islands; i += 1) stand(stock.middle[i % stock.middle.length]!, -free + gap + ISLAND.width / 2 + i * (ISLAND.width + gap), ISLAND.z);
   return fittings;
 }
