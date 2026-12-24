@@ -55,6 +55,6 @@ export function priceTag(a: Carver, at: Vec, turn: number, price: string): void 
   a.at(at, [-0.12, 0, turn], () => {
     a.box([0.092, 0.006, 0.058], [0, 0, 0], SLATE, 0.003);
     a.box([0.1, 0.004, 0.066], [0, 0.004, 0], OAK, 0.002);
-    a.write(price, 0.034, [0, -0.005, 0], CHALK, [0, 0, 0], 0.0022);
+    a.print(price, 0.034, [0, -0.0045, 0], CHALK, [0, 0, 0], 0.0026);
   });
 }

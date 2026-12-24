@@ -122,7 +122,7 @@ function groom(a: Carver, [x, y, z]: Vec): void {
 function shelfOfLoaves(a: Carver, z: number, row: number): void {
   if (row === 0) {
     basket(a, [-0.36, -0.005, z], 0.142, 0.13);
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       const [turn, out] = [i * 2.39996, i < 7 ? 0.078 : 0.02];
       bun(a, [-0.36 + Math.cos(turn) * out, -0.005 + Math.sin(turn) * out, z + (i < 7 ? 0.108 : 0.143)], any(a, CRUST), i % 3 ? "seeds" : "sugar");
     }
@@ -167,7 +167,7 @@ const labelled = (labels: Labels, fill: typeof shelfOfLoaves) => (a: Carver, z: 
   along(2, 1.1, (x, i) => {
     const words = labels[row]![i]!;
     a.box([0.066 + words.length * 0.014, 0.004, 0.034], [x, -0.1665, z - 0.019], 0x2f3433, 0.0015);
-    a.write(words, 0.018, [x, -0.1705, z - 0.019], 0xf4ead2, [0, 0, 0], 0.0013);
+    a.print(words, 0.018, [x, -0.1705, z - 0.019], 0xf4ead2, [0, 0, 0], 0.0015);
   });
 };
 
@@ -193,7 +193,7 @@ function pastryCase(): Carver {
   }
   a.box([w, 0.018, 0.018], [0, -0.286, 1.28], BRASS, 0.004);
   a.box([w, 0.018, 0.018], [0, -0.286, 0.447], BRASS, 0.004);
-  for (const [i, y] of [-0.17, -0.02, 0.13, 0.28].entries()) plank(a, [w + 0.05, 0.148, 0.036], [0, y - 0.015, 1.308], blend(OAK, i % 2 ? WHITE : WALNUT, 0.08));
+  for (const [i, y] of [-0.112, 0.187].entries()) plank(a, [w + 0.05, 0.296, 0.036], [0, y - 0.015, 1.308], blend(OAK, i % 2 ? WHITE : WALNUT, 0.08));
   for (const y of [-0.24, 0.1]) {
     a.box([w - 0.1, 0.035, 0.022], [0, y, 1.278], 0x3a3430, 0.004);
     a.box([w - 0.14, 0.022, 0.008], [0, y, 1.265], 0xffe6b4, 0.003, LIT);
@@ -208,19 +208,20 @@ function pastryCase(): Carver {
     trays(a, w - 0.08, z, deep - 0.06, back);
   }
   const step = (w - 0.08) / 3;
-  const grid = (tray: number, columns: number, lines: number, level: (typeof levels)[number], draw: (at: Vec, i: number) => void) => {
+  const grid = (tray: number, columns: number, lines: number, level: (typeof levels)[number], sold: readonly number[], draw: (at: Vec, i: number) => void) => {
     const [z, deep, back] = level;
-    for (let i = 0; i < columns * lines; i += 1) draw([(tray - 1) * step + (((i % columns) + 0.5) / columns - 0.5) * (step - 0.08), back + ((Math.floor(i / columns) + 0.5) / lines - 0.5) * (deep - 0.12), z + 0.0065], i);
+    for (let i = 0; i < columns * lines; i += 1) if (!sold.includes(i)) draw([(tray - 1) * step + (((i % columns) + 0.5) / columns - 0.5) * (step - 0.08), back + ((Math.floor(i / columns) + 0.5) / lines - 0.5) * (deep - 0.12), z + 0.0065], i);
   };
-  grid(0, 4, 2, levels[2], (at) => croissant(a, at, (a.random() - 0.5) * 0.5));
-  grid(1, 4, 2, levels[2], (at, i) => doughnut(a, at, [0xe89ab4, CHOCOLATE, 0xf6ecd8, 0xd99a4e][(i * 3 + (i >> 2)) % 4]!, i % 3 !== 1));
-  grid(2, 3, 2, levels[2], (at) => cinnamonRoll(a, at, a.random() * TAU));
-  grid(0, 4, 3, levels[1], (at, i) => tart(a, at, (["berries", "lemon", "strawberries"] as const)[Math.floor(i / 4)]!));
-  grid(1, 5, 2, levels[1], (at, i) => eclair(a, at, 0, i % 2 ? CHOCOLATE : 0xf0cf94));
-  grid(2, 3, 2, levels[1], (at, i) => (i === 4 ? gingerbread(a, [at[0], at[1] - 0.05, at[2] + 0.002], [-UP, 0, 0.2], 0.15, true) : gingerbread(a, [at[0], at[1], at[2] + 0.002], [-UP, 0, 0], 0.15)));
+  grid(0, 4, 2, levels[2], [2, 6], (at) => croissant(a, at, (a.random() - 0.5) * 0.5));
+  grid(1, 4, 2, levels[2], [5], (at, i) => doughnut(a, at, [0xe89ab4, CHOCOLATE, 0xf6ecd8, 0xd99a4e][(i * 3 + (i >> 2)) % 4]!, i % 3 !== 1));
+  grid(2, 3, 2, levels[2], [0, 1, 2, 4], (at) => cinnamonRoll(a, at, a.random() * TAU));
+  tongs(a, [step - 0.03, 0.045, levels[2][0] + 0.0065], -0.25);
+  grid(0, 4, 2, levels[1], [3, 6], (at, i) => tart(a, at, (["berries", "lemon", "strawberries"] as const)[(i + (i >> 2)) % 3]!));
+  grid(1, 5, 2, levels[1], [1, 2, 6, 7], (at, i) => eclair(a, at, 0, i % 2 ? CHOCOLATE : 0xf0cf94));
+  grid(2, 3, 2, levels[1], [0, 1], (at, i) => (i === 4 ? gingerbread(a, [at[0], at[1] - 0.05, at[2] + 0.002], [-UP, 0, 0.2], 0.15, true) : gingerbread(a, [at[0], at[1], at[2] + 0.002], [-UP, 0, 0], 0.15)));
   showCake(a, [-step, 0, 0.44], 0.05, "strawberry");
   showCake(a, [step, 0, 0.44], 0.05, "chocolate");
-  for (const [x, y] of [[-0.13, -0.09], [0.13, -0.09], [0, 0.1]] as const) pretzel(a, [x, y, 0.447], [0, 0, x * 2], 1.1);
+  for (const [x, y] of [[-0.12, -0.06], [0.11, 0.06]] as const) pretzel(a, [x, y, 0.447], [0, 0, x * 2], 1.1);
   for (const [row, [z, deep, back]] of levels.entries()) along(3, w - 0.08, (x, i) => priceTag(a, [x + step * 0.3, back - deep / 2 + 0.012, z + 0.032], 0, ["2.4", "1.9", "2.8", "3.6", "3.2", "1.5", "4.5", "2.2", "4.8"][(2 - row) * 3 + i]!));
   return a;
 }
