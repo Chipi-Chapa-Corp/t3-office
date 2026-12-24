@@ -22,6 +22,7 @@ jobs:
           require-lockfile: true
       - if: startsWith(matrix.what, 'walk')
         run: |
+          git checkout -qf origin/feature/goods-verbs
           pnpm install --frozen-lockfile > /dev/null
           npx vitest run packages/web/src/lib/physics/${{ matrix.what }}.test.ts 2>&1 | cut -c1-1500 | head -900
       - if: startsWith(matrix.what, 'feature')
