@@ -1,10 +1,11 @@
 import { VINYL_TRACKS } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { type Signal, createRandom } from "./dsp.ts";
+import { type Signal, createRandom, measureLoudness } from "./dsp.ts";
 import { SCORES } from "./music.ts";
 import { type Touch, createDrift, perform } from "./perform.ts";
 import { renderRecord } from "./record.ts";
 import { type Score, getPasses, getTimeline, readScore } from "./score.ts";
+import { TENSION_LAYERS, TENSION_LAYER_NAMES, composeTension, getLayerGain, getTension, readHarmony, renderTension } from "./tension.ts";
 
 const TRACK_IDS = VINYL_TRACKS.map(({ id }) => id);
 const readTrack = (id: keyof typeof SCORES): Score => readScore(SCORES[id]);
@@ -116,5 +117,63 @@ describe("live playing", () => {
     expect(correlate(1)).toBeGreaterThan(0.45);
     expect(correlate(10)).toBeGreaterThan(0.15);
     expect(Math.abs(correlate(400))).toBeLessThan(0.1);
+  });
+});
+
+describe("tension", () => {
+  it("leaves a small office alone and hardens the music with every new room", () => {
+    for (const rooms of [0, 1, 4]) {
+      for (const layer of TENSION_LAYER_NAMES) expect(getLayerGain(layer, getTension(rooms))).toBe(0);
+    }
+    for (const layer of TENSION_LAYER_NAMES) {
+      const gains = Array.from({ length: 40 }, (_, rooms) => getLayerGain(layer, getTension(rooms)));
+      expect(gains).toEqual([...gains].sort((a, b) => a - b));
+      expect(gains.at(-1)).toBe(1);
+      for (let rooms = 1; rooms < gains.length; rooms += 1) expect(gains[rooms]! - gains[rooms - 1]!).toBeLessThan(0.5);
+    }
+  });
+
+  it.each(TRACK_IDS)("keeps every layer in step with %s", (id) => {
+    const { frames } = getTimeline(readTrack(id));
+    for (const layer of TENSION_LAYER_NAMES) {
+      expect(frames % getTimeline(composeTension(layer, readTrack(id))).frames).toBe(0);
+    }
+  });
+
+  it.each(TENSION_LAYER_NAMES)("%s loops without a click", (layer) => {
+    const channels = renderTension(layer, readTrack("retro_arcade"));
+    for (const channel of channels) {
+      expectSeamless(channel);
+      expect(getPeak(channel)).toBeLessThan(1);
+    }
+    expect(measureLoudness(channels, 0.4)).toBeCloseTo(TENSION_LAYERS[layer].level, 1);
+  });
+
+  it.each(TRACK_IDS)("follows the bass line of %s", (id) => {
+    const score = readTrack(id);
+    const harmony = readHarmony(score);
+    const { frames, beatFrames } = getTimeline(score);
+    const span = frames / beatFrames / harmony.length;
+    const [{ notes }] = composeTension("drive", score).sections as [Score["sections"][number]];
+    const downbeats = notes.engine!.filter(({ beat }) => beat % span === 0);
+    expect(downbeats.map(({ midi }) => midi % 12)).toEqual(harmony.map(({ bass }) => bass));
+  });
+
+  it("swings with a record that swings and stays off its cymbals when it has none", () => {
+    const getTicks = (id: keyof typeof SCORES) => {
+      const { sections, drums } = composeTension("pulse", readTrack(id));
+      return { places: new Set(sections[0]!.hits.tick!.map(({ beat }) => beat % 1)), top: Math.max(...drums.tick!.strike.noise.map(({ high }) => high)) };
+    };
+    expect(getTicks("new_year").places).not.toContain(0.5);
+    expect(getTicks("retro_arcade").places).toContain(0.5);
+    expect(getTicks("snowfall_piano").top).toBeLessThan(getTicks("retro_arcade").top / 3);
+  });
+
+  it("does not make up a third the record never plays", () => {
+    const score = readTrack("retro_arcade");
+    const silentThirds = readHarmony(score).filter(({ third }) => third === 0);
+    expect(silentThirds.length).toBeGreaterThan(0);
+    const played = new Set(score.sections.flatMap(({ notes }) => Object.values(notes).flat()).map(({ midi }) => midi % 12));
+    for (const { bass, third } of readHarmony(score)) expect(played).toContain((bass + third) % 12);
   });
 });

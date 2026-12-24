@@ -1,4 +1,4 @@
-import type { Collider, ThingSpot } from "@t3-office/protocol";
+import type { Collider, QuarterName, ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { VENUES } from "../venues/index.ts";
 import type { Customer, Kit } from "../world/kitMesh.ts";
@@ -7,6 +7,8 @@ import { KitMix, unpacked } from "./kitMix.ts";
 import { matrixOf } from "./spots.ts";
 import { AT_REST } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
+
+export type Section = "office" | "town" | QuarterName | `${string}-${number}`;
 
 export interface Unknown {
   readonly id: string;
@@ -20,7 +22,7 @@ const packOf = (id: string): string => (isGood(id) ? unpacked(partsOf(id).asset)
 export class Stockroom implements Customer {
   readonly root = new THREE.Group();
   readonly #store: ThingStore;
-  readonly #sections = new Map<string, Shelves>();
+  readonly #sections = new Map<Section, Shelves>();
   readonly #packs = new Map<string, Kit>();
   readonly #isAway = (id: string): boolean => this.#store.get(id) !== null;
   #abroad: ReadonlySet<string> = new Set();
@@ -81,12 +83,12 @@ export class Stockroom implements Customer {
     this.#packs.delete(pack);
   }
 
-  stock(section: string, shelves: Shelves): void {
+  stock(section: Section, shelves: Shelves): void {
     this.#sections.set(section, shelves);
   }
 
-  clear(section: string): void {
-    this.#sections.delete(section);
+  clearOut(section: Section, shelves: Shelves): void {
+    if (this.#sections.get(section) === shelves) this.#sections.delete(section);
   }
 
   near(x: number, z: number, reach: number): readonly LooseGood[] {

@@ -10,6 +10,7 @@ import { Usables } from "../../things/usables.ts";
 import { SAME_STOREY } from "../../world/floors.ts";
 import type { KitBatch } from "../../world/kitBatch.ts";
 import type { Kit } from "../../world/kitMesh.ts";
+import { BLOCK_Y } from "../../world/levels.ts";
 import type { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice } from "../../world/officePlan.ts";
 import { inQuad } from "../../world/plan.ts";
@@ -21,17 +22,17 @@ const REACHED = SIGHT_REACH + HALF_A_STEP;
 const nobodyHas = () => false;
 
 export function findOutOfReach(spots: readonly Spot[], layout: OfficeLayout, town: Neighbourhood, kit: Kit): string[] {
-  const { shops, plan, garden } = town;
+  const { open, plan: { walkable } } = town;
   const indoors = furnishOffice(town.office, findZones(town.office, []), []).placements;
-  const outdoors = [...plan.placements, ...garden.placements].filter(({ x, z }) => inQuad(plan.walkable, x, z));
+  const outdoors = open.all.flatMap(({ placements }) => placements).filter(({ x, z }) => inQuad(walkable, x, z));
   const uses = new Usables(new BenchStore(() => undefined, () => 0), () => undefined, () => undefined);
-  const roomAt = (x: number, z: number) => shops.roomAt(x, z);
-  const fittings = shops.fittings.flat().map(({ placement }) => placement);
+  const roomAt = (x: number, z: number) => open.shops.premisesAt(x, z, BLOCK_Y);
+  const fittings = open.shops.all.flatMap((shops) => shops.fittings.flat()).map(({ placement }) => placement);
   for (const [group, pieces] of [["office", indoors], ["town", outdoors], ["shops", fittings]] as const) uses.attach(group, pieces, UNDRAWN, (piece, x, z) => roomAt(x, z) === roomAt(piece.x, piece.z));
   const shelves = new Shelves(kit, roomAt);
   const stocked = [...indoors, ...outdoors, ...fittings];
   shelves.add(stocked, UNDRAWN);
-  const homes = [...town.things, ...stockDesks(layout)].map((home): Pick<FoundThing, "id" | "spot"> => ({ id: home.id, spot: homeSpot(home) }));
+  const homes = [...open.things, ...stockDesks(layout)].map((home): Pick<FoundThing, "id" | "spot"> => ({ id: home.id, spot: homeSpot(home) }));
   const around = (x: number, z: number) => [
     ...[...uses.near(x, z), ...homes].filter(({ spot: { at } }) => Math.hypot(at[0] - x, at[2] - z) < REACHED),
     ...shelves.around(x, z, REACHED, nobodyHas),

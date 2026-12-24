@@ -1,8 +1,9 @@
 import {
+  clampToWalkableOffice,
   BODY_SLAB,
   distanceToCollider,
+  isElsewhere,
   getEastGate,
-  getOfficeExteriorBounds,
   getSeatSlots,
   type Collider,
   type FurnitureKind,
@@ -113,7 +114,6 @@ export function resolveCircleCollisions(
 }
 
 const buildingRectsCache = new WeakMap<OfficeLayout, Map<number, Rect[]>>();
-const walkableRectsCache = new WeakMap<OfficeLayout, Map<number, Rect[]>>();
 
 export function getBuildingRects(layout: OfficeLayout, pad = 12): Rect[] {
   let byPad = buildingRectsCache.get(layout);
@@ -217,75 +217,8 @@ export function isPointInsideBuilding(
   return false;
 }
 
-export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
-  let byPad = walkableRectsCache.get(layout);
-  if (byPad) {
-    const cached = byPad.get(pad);
-    if (cached) return cached;
-  } else {
-    byPad = new Map<number, Rect[]>();
-    walkableRectsCache.set(layout, byPad);
-  }
-
-  const ext = getOfficeExteriorBounds(layout);
-  const rects: Rect[] = [
-    {
-      x: ext.x + pad,
-      y: ext.y + pad,
-      w: Math.max(16, ext.w - pad * 2),
-      h: Math.max(16, ext.h - pad * 2),
-    },
-  ];
-
-  byPad.set(pad, rects);
-  return rects;
-}
-
-export function isPointWalkable(
-  x: number,
-  y: number,
-  layout: OfficeLayout,
-  pad = 12,
-): boolean {
-  const rects = getWalkableRects(layout, pad);
-  for (let i = 0; i < rects.length; i += 1) {
-    const r = rects[i]!;
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
-      return true;
-    }
-  }
-  return false;
-}
-
-export function clampToWalkableOffice(
-  x: number,
-  y: number,
-  layout: OfficeLayout,
-  pad = 8,
-): { x: number; y: number } {
-  const rects = getWalkableRects(layout, pad);
-  let bestX = x;
-  let bestY = y;
-  let bestDistSq = Infinity;
-
-  for (let i = 0; i < rects.length; i += 1) {
-    const r = rects[i]!;
-    const cx = x < r.x ? r.x : x > r.x + r.w ? r.x + r.w : x;
-    const cy = y < r.y ? r.y : y > r.y + r.h ? r.y + r.h : y;
-    const dx = x - cx;
-    const dy = y - cy;
-    const dSq = dx * dx + dy * dy;
-    if (dSq === 0) {
-      return { x, y };
-    }
-    if (dSq < bestDistSq) {
-      bestDistSq = dSq;
-      bestX = cx;
-      bestY = cy;
-    }
-  }
-
-  return { x: bestX, y: bestY };
+export function keepInWorld(x: number, y: number, layout: OfficeLayout, pad = 8): { readonly x: number; readonly y: number } {
+  return isElsewhere(x) ? { x, y } : clampToWalkableOffice(x, y, layout, pad);
 }
 
 export function moveCircleThroughOffice(
@@ -301,7 +234,7 @@ export function moveCircleThroughOffice(
   const stepY = (to.y - from.y) / steps;
   let pos = { x: from.x, y: from.y };
   for (let i = 0; i < steps; i += 1) {
-    const inside = clampToWalkableOffice(pos.x + stepX, pos.y + stepY, layout, 8);
+    const inside = keepInWorld(pos.x + stepX, pos.y + stepY, layout, 8);
     pos = resolveCircleCollisions(inside.x, inside.y, radius, colliders, currentElevY);
   }
   return pos;

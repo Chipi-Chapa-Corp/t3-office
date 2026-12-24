@@ -6,6 +6,9 @@ import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
 import type { CarveJob, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
+import { publicAssetUrl } from "../appUrl.ts";
+import { hangPatterns } from "./patterns/patternTextures.ts";
+import { packOf, type Painted } from "./patterns/sheet.ts";
 import { onRelease } from "../releases.ts";
 import { takeFromShelf } from "./shelf.ts";
 
@@ -18,12 +21,14 @@ let keptTown: Promise<Parcel<RaisedTown> | null> = Promise.resolve(null);
 let keptBlueprint: Promise<Blueprint | null> = Promise.resolve(null);
 let blueprint: Blueprint | null = null;
 let rehearsal: Promise<Rehearsal | null> = Promise.resolve(null);
+let patterns: Promise<void> | null = null;
 let raiser: Worker | null = null;
 
 onRelease(() => {
   raiser?.terminate();
   raiser = null;
   kit = null;
+  patterns = null;
   keptTown = Promise.resolve(null);
   keptBlueprint = Promise.resolve(null);
   blueprint = null;
@@ -76,6 +81,11 @@ async function assemble(): Promise<Kit> {
   rehearsal = findKept<Rehearsal>(LABELS.rehearsal).then((kept) => kept && openParcel(kept));
   const kept = await findKept<PackedKit>(LABELS.kit);
   return new Kit(openParcel(kept ?? (await carveKit())), carveOnApproach);
+}
+
+export function orderPatterns(): Promise<void> {
+  patterns ??= ask<Painted>(hire(), { work: { kind: "patterns", urls: { weaves: publicAssetUrl(`/${packOf("weaves")}`), pictures: publicAssetUrl(`/${packOf("pictures")}`), murals: publicAssetUrl(`/${packOf("murals")}`) } }, label: null, isLast: true }).then((parcel) => hangPatterns(openParcel(parcel)));
+  return patterns;
 }
 
 export function orderKit(): Promise<Kit> {
