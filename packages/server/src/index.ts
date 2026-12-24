@@ -22,8 +22,9 @@ import {
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
+  paintOfCan,
+  RIDES,
   SPRAY_PAINT_COLORS,
-  VEHICLE_TRICKS,
   VINYL_TRACKS,
   getSkateparkBounds,
   type AvatarState,
@@ -401,8 +402,6 @@ export async function startOfficeServer(
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
-  const trickIndexByAvatar = new Map<string, number>();
-  const lastTrickAtByAvatar = new Map<string, number>();
   const gestures = new Gestures();
   const MAX_GRAFFITI_STROKES = 450;
   const graffitiFilePath = options.stateFile
@@ -1075,13 +1074,8 @@ export async function startOfficeServer(
     if (item.kind === "spray_rack") {
       const pick =
         SPRAY_PAINT_COLORS[Math.floor(Math.random() * SPRAY_PAINT_COLORS.length)]!;
-      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
-      if (recipientId) {
-        const updatedAvatar = office.setHeldSpray(recipientId, pick.hex);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-      }
+      const recipientId = params.targetAvatarId ?? actorId;
+      thingDesk.lend(`spray_${pick.id}`, recipientId, false);
       const label = `${pick.name} spray can`;
       broadcast({
         type: "furniture_interaction",
@@ -1129,16 +1123,10 @@ export async function startOfficeServer(
     }
 
     if (item.kind === "ride_rack") {
-      const vehicles = ["rollerblades", "scooter"] as const;
-      const pick = vehicles[Math.floor(Math.random() * vehicles.length)]!;
-      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
-      if (recipientId) {
-        const updatedAvatar = office.setVehicle(recipientId, pick);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-      }
-      const label = `Equipped ${pick} · Press Ctrl for tricks`;
+      const pick = RIDES[Math.floor(Math.random() * RIDES.length)]!;
+      const recipientId = params.targetAvatarId ?? actorId;
+      thingDesk.lend(pick, recipientId, true);
+      const label = `Took the ${pick} · Press Space for tricks`;
       broadcast({
         type: "furniture_interaction",
         furnitureId: item.id,
@@ -3519,30 +3507,17 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "equip_spray") {
-      if (office.isStunned(avatarId)) return;
-      const actor = office.getAvatar(avatarId);
-      if (!actor) return;
-      if (msg.color !== null) {
-        const allowed = SPRAY_PAINT_COLORS.some((c) => c.hex.toLowerCase() === msg.color!.toLowerCase());
-        if (!allowed) return;
-      }
-      const updated = office.setHeldSpray(avatarId, msg.color);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
-      return;
-    }
-
     if (msg.type === "paint_graffiti") {
       if (office.isStunned(avatarId)) return;
       const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.heldSprayColor) return;
+      const can = thingDesk.things.heldBy(avatarId);
+      const paint = can && paintOfCan(can.id);
+      if (!actor || !paint) return;
       const stroke: GraffitiStroke = {
         id: msg.strokeId,
         authorId: avatarId,
         authorName: actor.name,
-        color: msg.color,
+        color: paint.hex,
         radius: msg.radius ?? 0.14,
         surface: msg.surface,
         nx: msg.nx,
@@ -3600,42 +3575,6 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "equip_vehicle") {
-      if (office.isStunned(avatarId)) return;
-      const updated = office.setVehicle(avatarId, msg.vehicle);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
-      return;
-    }
-
-    if (msg.type === "perform_trick") {
-      if (office.isStunned(avatarId)) return;
-      const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.vehicle || actor.sittingOnId !== null) return;
-      const now = Date.now();
-      const lastAt = lastTrickAtByAvatar.get(avatarId) ?? 0;
-      if (now - lastAt < 580) return;
-      lastTrickAtByAvatar.set(avatarId, now);
-      const tricks = VEHICLE_TRICKS[actor.vehicle];
-      const requested = msg.trick && tricks.includes(msg.trick) ? msg.trick : null;
-      const idx = trickIndexByAvatar.get(avatarId) ?? 0;
-      const chosen = requested ?? tricks[idx % tricks.length]!;
-      trickIndexByAvatar.set(avatarId, (idx + 1) % tricks.length);
-      const durationMs = 920;
-      broadcast({
-        type: "vehicle_trick",
-        id: crypto.randomBytes(6).toString("hex"),
-        avatarId,
-        avatarName: actor.name,
-        vehicle: actor.vehicle,
-        trick: chosen,
-        durationMs,
-        timestamp: now,
-      });
-      return;
-    }
-
     if (msg.type === "gesture") {
       const person = office.getAvatar(avatarId);
       if (!person || office.isStunned(avatarId)) return;
@@ -3650,19 +3589,14 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "vehicle_crash") {
-      const isCyclist = thingDesk.things.heldBy(avatarId) !== null;
-      if (!isCyclist && !office.getAvatar(avatarId)?.vehicle) return;
-      const stun = isCyclist ? office.flingAvatar(avatarId, true) : null;
-      const updated = isCyclist ? stun?.avatar : office.crashVehicle(avatarId, 2200);
-      if (updated) {
-        if (stun) showStun(stun);
-        else broadcast({ type: "avatar_updated", avatar: updated });
-        activityTracker.recordActivity({
-          kind: "vehicle_crash",
-          actorName: updated.name,
-          summary: `${updated.name} wiped out on their ride!`,
-        });
-      }
+      const flung = thingDesk.things.heldBy(avatarId) ? office.flingAvatar(avatarId, true) : null;
+      if (!flung) return;
+      showStun(flung);
+      activityTracker.recordActivity({
+        kind: "vehicle_crash",
+        actorName: flung.avatar.name,
+        summary: `${flung.avatar.name} wiped out on their ride!`,
+      });
       return;
     }
 
