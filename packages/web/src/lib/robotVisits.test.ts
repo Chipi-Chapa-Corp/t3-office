@@ -1,4 +1,4 @@
-import { type RobotCall, buildOfficeColliders, buildOfficeNavGrid } from "@t3-office/protocol";
+import { type Meeting, type PlacedFurniture, type RobotCall, buildOfficeColliders, buildOfficeNavGrid, getSeatSlots } from "@t3-office/protocol";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type WalkPoint, findWalkRoute } from "./agentWalk3d.ts";
@@ -7,6 +7,7 @@ import { preloadOfficeModels } from "./modelLoader.ts";
 import { type BuiltOfficeWorld, buildOfficeWorld3D, toLayoutX, toLayoutY, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 import { createMap } from "./physics/testing/officeMap.ts";
 import { stubBrowser } from "./physics/testing/realModels.ts";
+import { listErrands } from "./robotErrands.ts";
 import { RobotVisits } from "./robotVisits.ts";
 
 const FRAME = 1 / 60;
@@ -18,10 +19,13 @@ const { hallwayRect: hall } = layout;
 const spot = { x: hall.x + hall.w / 2, y: hall.y + hall.h / 2 };
 const person: WalkPoint = { x: toWorldX(spot.x + 38), z: toWorldZ(spot.y) };
 
+const table: PlacedFurniture = { id: "table", kind: "meeting_table", ...spot, rotation: 0.3, lit: true };
+
 describe("a robot that comes over", () => {
   let world: BuiltOfficeWorld;
   let visits: RobotVisits;
   let calls: RobotCall[];
+  let meetings: Meeting[];
   let now: number;
   let zoneId: string;
 
@@ -36,20 +40,20 @@ describe("a robot that comes over", () => {
     visits = new RobotVisits(new THREE.Group());
     zoneId = layout.rooms[1]!.mainDeskZoneId;
     calls = [{ zoneId, personId: "owner", visit: { ...spot, since: now + since } }];
+    meetings = [];
     const { worker } = world.agentRigByZoneId.get(zoneId)!;
     for (let time = 0; time < 4; time += FRAME) worker!.step(FRAME, "calling", 1);
   };
 
   const step = () => {
     now += FRAME * 1000;
-    visits.step(calls, {
+    visits.step(listErrands(calls, meetings, [table], () => person), {
       surroundings: { walkers: visits.walkers, people: [person], isFree: () => true },
       now,
       rigOf: (id) => world.agentRigByZoneId.get(id) ?? null,
       isElsewhere: () => false,
       findRoute: (from, to) => findWalkRoute(navGrid, from, to),
       floorAt: () => 0,
-      personAt: () => person,
     }, FRAME);
   };
 
@@ -105,6 +109,41 @@ describe("a robot that comes over", () => {
     start(-60_000);
     run(0.1);
     expectAtSpot();
+  });
+
+  it("sits down on its chair at a meeting and goes home when dismissed", () => {
+    start(0);
+    calls = [];
+    const [seat] = getSeatSlots(table);
+    const place = { x: spot.x + (seat!.x - spot.x) * 2, y: spot.y + (seat!.y - spot.y) * 2, seatSlot: 0 };
+    const robot = { hostId: "host", threadId: "thread", zoneId, name: "Robot", place, state: "listening" as const };
+    const meeting = { id: "meeting", topic: "", convenerId: "", tableId: "table", since: now, isTalking: false, robots: [robot], messages: [], minutes: null };
+    meetings = [meeting];
+    const before = new THREE.Vector3();
+    const check = (mesh: THREE.Object3D) => {
+      if (before.lengthSq() > 0) expect(mesh.position.distanceTo(before)).toBeLessThan(0.16);
+      before.copy(mesh.position);
+    };
+    run(25, check);
+    const { mesh } = visits.walkers[0]!;
+    expect(Math.hypot(mesh.position.x - toWorldX(seat!.x), mesh.position.z - toWorldZ(seat!.y))).toBeLessThan(0.01);
+    expect(new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion).dot(new THREE.Vector3(spot.x - seat!.x, 0, spot.y - seat!.y).normalize())).toBeGreaterThan(0.98);
+
+    meetings = [{ ...meeting, robots: [{ ...robot, state: "busy" }] }];
+    run(25, check);
+    expect(visits.isAway(zoneId)).toBe(false);
+  });
+
+  it("leaves a desk where it is still typing", () => {
+    start(0);
+    const { worker } = world.agentRigByZoneId.get(zoneId)!;
+    for (let time = 0; time < 4; time += FRAME) worker!.step(FRAME, "typing", 0);
+    run(1);
+    expect(visits.isAway(zoneId)).toBe(false);
+    expect(visits.goalOf(zoneId)).toEqual({ x: toWorldX(spot.x), z: toWorldZ(spot.y) });
+    for (let time = 0; time < 4; time += FRAME) worker!.step(FRAME, "listening", 1);
+    run(1);
+    expect(visits.isAway(zoneId)).toBe(true);
   });
 
   it("follows when the person moves on", () => {
