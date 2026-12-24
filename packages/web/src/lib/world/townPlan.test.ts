@@ -7,7 +7,6 @@ import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { venueOf } from "../venues/index.ts";
 import { ACCENTS } from "./accents.ts";
-import { venueOf } from "../venues/index.ts";
 import { SIGNS } from "./houseRow.ts";
 import type { RoadGate } from "./cityPlan.ts";
 import { ROAD_Y } from "./levels.ts";
