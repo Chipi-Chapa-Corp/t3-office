@@ -194,7 +194,7 @@ export class WorldStage {
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
     this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
-    kitUniforms.uHour.value = frame.hour;
+    kitUniforms.uSkyHour.value = frame.hour;
     kitUniforms.uSunward.value.copy(this.#sunward);
     kitUniforms.uSkyTone.value.copy(background);
     surfaceUniforms.uWet.value = rain;

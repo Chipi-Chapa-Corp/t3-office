@@ -47,7 +47,7 @@ varying vec3 vSpot;
 flat varying vec3 vFace;
 uniform float uNight;
 uniform float uClock;
-uniform float uHour;
+uniform float uSkyHour;
 uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
@@ -101,7 +101,7 @@ vec3 roomTone(float id) {
 struct Room { vec3 tone; float glow; };
 
 float during(float from, float to, float change) {
-  return smoothstep(from, from + change, uHour) * (1.0 - smoothstep(to, to + change, uHour));
+  return smoothstep(from, from + change, uSkyHour) * (1.0 - smoothstep(to, to + change, uSkyHour));
 }
 
 vec3 eveningLight(float seed, float share) {
