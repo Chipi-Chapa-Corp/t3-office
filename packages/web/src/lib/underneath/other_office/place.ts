@@ -22,6 +22,7 @@ const ARM = 1.25;
 const GATE_SPEED = 3.2;
 const THE_FIFTH = { after: 1.2, for: 7 } as const;
 const STAYS_AWAY = 2.6;
+const SAME_SPOT = 0.6;
 const TELL_AGAIN = 1.2;
 const [DARK, SEEN, GOLD] = [0x4a3b26, 0xffb84d, 0xfff0c4] as const;
 const NOTES: Readonly<Record<Stand, number>> = { p: 57, q: 52, r: 53, c: 50, w: 57, x: 52, y: 53, z: 50 };
@@ -252,13 +253,14 @@ class LiveShift {
         this.#movesOf(guest.id).record(clock, guest.at, guest.turn, skeleton);
       });
     }
+    const you = guests.find(({ isYou }) => isYou);
     for (let i = 0; i < MOST_GUESTS; i += 1) {
       for (let nth = 1; nth <= MOST_SELVES; nth += 1) {
         const guest = guests[i];
         const then = clock - nth * ECHO;
         const moves = guest && nth <= shift.selves ? this.#movesOf(guest.id) : null;
         const presence = moves?.at(then);
-        this.#live.cast(`echo${i}${nth}`, guest && moves && presence ? { like: guest.id, place: standAt(presence.at, 0, presence.size), bend: (skeleton) => moves.replay(then, skeleton) } : null);
+        this.#live.cast(`echo${i}${nth}`, guest && moves && presence && !(you && near(you.at, [presence.at[0], presence.at[2]], SAME_SPOT)) ? { like: guest.id, place: standAt(presence.at, 0, presence.size), bend: (skeleton) => moves.replay(then, skeleton) } : null);
       }
     }
   }

@@ -163,10 +163,10 @@ export function dressStation(train: Train): Piece[] {
 }
 
 export function dressRoof(): Piece[] {
-  return Array.from({ length: ROOF.long }, (_, i): Piece[] => {
+  return [{ asset: "engine", at: [6.6, -3.03, ROOF.out] }, ...Array.from({ length: ROOF.long }, (_, i): Piece[] => {
     const across = -(i + 0.5) * (COACH.long + LENGTH.gangway);
     return [{ asset: "roof", at: [across, 0, ROOF.out] }, { asset: "bellows", at: [across - (COACH.long + LENGTH.gangway) / 2, -2.75, ROOF.out] }];
-  }).flat();
+  }).flat()];
 }
 
 const TOWN_BELOW: Vec = [-1, 0, TERMINUS.out - 14];

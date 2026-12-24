@@ -27,7 +27,7 @@ export const TOWN: readonly Piece[] = [
   ...TREES.map((spot, i): Piece => ({ asset: "brush_tree", at: onStreet(spot), turn: i * 1.3, scale: [1, 0.85 + (i % 3) * 0.2, 1] })),
   ...FOLK.map(([along, aside, turn], i): Piece => ({ asset: "painted_folk", at: onStreet([along, aside]), turn, tint: COATS[i]! })),
   { asset: "painted_folk", at: [4.1, 0.1, 4.7], turn: 2.2, pitch: -QUARTER, tint: COATS[1] },
-  { asset: "empty_base", at: LEFT_BEHIND, turn: Math.PI - 0.5 },
+  { asset: "empty_base", at: LEFT_BEHIND, turn: 0.35 },
 ];
 
 export const townAt = ([across, up, out]: Vec, size: number): Piece[] => TOWN.map(({ at, scale = [1, 1, 1], ...piece }) => ({ ...piece, at: [across + at[0] * size, up + at[1] * size, out + at[2] * size], scale: [scale[0] * size, scale[1] * size, scale[2] * size] }));

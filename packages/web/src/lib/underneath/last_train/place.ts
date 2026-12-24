@@ -490,6 +490,8 @@ export default {
         ...[-9, -3, 3, 9].map((along) => ({ at: [DOOR_AT + along, 1.5, PLATFORM.out + STATION.edge + 0.7] as Vec, reach: 6, color: 0xffa84e, strength: 2.6 })),
         { at: [TRAIN_STANDS + 12, 1.2, PLATFORM.out + STATION.track] as Vec, reach: 16, color: 0xfff0c8, strength: 7 },
         ...[-80, -50, -20].map((across) => ({ at: [across, 4, ROOF.out + 2] as Vec, reach: 34, color: 0x9fb6e0, strength: 26 })),
+        { at: [11.4, 1.1, ROOF.out], reach: 22, color: 0xff8a3a, strength: 14 },
+        { at: [26, -1, ROOF.out], reach: 60, color: 0xffdca6, strength: 40 },
         { at: inTown([MOON[0], MOON[1] + 1, MOON[2]]), reach: 120, color: 0xe4ecf4, strength: 240 },
         { at: [-14, 3, TERMINUS.out - 3] as Vec, reach: 16, color: 0xffb870, strength: 9 },
         ...MATCHES.map((spot) => ({ at: inTown(onStreet(spot, 2.9)), reach: 11, color: 0xff9c3f, strength: 8 })),
@@ -498,6 +500,8 @@ export default {
       shafts: [
         ...LAMPS_ALONG.map((across): Shaft => ({ from: [across, 3.6, PLATFORM.out + 0.9], to: [across, 0, PLATFORM.out + 0.9], wide: 2.6, color: 0xc4dcdc, strength: 0.3 })),
         { from: [TRAIN_STANDS + 8.3, 0.95, PLATFORM.out + STATION.track], to: [TRAIN_STANDS + 34, 0.2, PLATFORM.out + STATION.track], wide: 5, color: 0xfff2cf, strength: 0.5 },
+        { from: [14.9, -2.08, ROOF.out], to: [52, -3, ROOF.out], wide: 11, color: 0xfff2cf, strength: 0.6 },
+        { from: [12.2, 0.1, ROOF.out], to: [-6, 4.6, ROOF.out], wide: 5, color: 0xc98a5a, strength: 0.4 },
         { from: inTown(MOON), to: inTown([MOON[0], -0.4, MOON[2] + 4]), wide: 30, color: 0xe4ecf4, strength: 0.22 },
       ],
       voices: VOICES,

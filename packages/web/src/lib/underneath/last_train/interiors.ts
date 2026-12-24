@@ -132,12 +132,13 @@ const cloth = [0, 0.4, 0.75, 1].map((share) => Array.from({ length: 9 }, (_, i) 
   wheat: () => {
     const a = new Carver(5230, 0.4);
     a.box([INSIDE.section, INSIDE.section, 0.12], [0, 0, -0.06], 0x2b2114);
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 34; i += 1) {
       const [x, y, high] = [(a.random() - 0.5) * 2.6, (a.random() - 0.5) * 2.6, 0.62 + a.random() * 0.36];
       const [bx, by] = [(a.random() - 0.5) * 0.24, (a.random() - 0.5) * 0.24];
       const tip: Vec = [x + bx, y + by, high];
       a.tube([[x, y, 0], [x + bx * 0.25, y + by * 0.25, high * 0.6], tip], 0.0045, STEM, 3, { sway: 0.5, foot: 0x3a3018 });
-      a.lathe([[0.004, 0], [0.018, 0.028], [0.011, 0.052], [0.018, 0.076], [0, 0.14]], tip, blend(EAR, STEM, a.random() * 0.5), 4, { sway: 1, isOpen: true, smooth: 180, turn: [-by * 3.4, bx * 3.4, i], stretch: [1.15, 0.8, 1.15] });
+      a.lathe([[0.003, 0], [0.01, 0.022], [0.0065, 0.044], [0.0105, 0.066], [0, 0.112]], tip, blend(EAR, STEM, a.random() * 0.5), 4, { sway: 1, isOpen: true, smooth: 60, turn: [-by * 3.4, bx * 3.4, i], stretch: [1.25, 0.8, 1.1] });
+      a.tube([[tip[0], tip[1], high + 0.07], [tip[0] + bx * 0.6, tip[1] + by * 0.6, high + 0.2]], 0.0014, EAR, 3, { sway: 1 });
     }
     return a;
   },
