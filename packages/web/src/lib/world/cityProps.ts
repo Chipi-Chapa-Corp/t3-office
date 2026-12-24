@@ -69,7 +69,6 @@ function trafficLight(): Carver {
   const a = new Carver(46);
   a.cylinder(0.07, 2.7, [0, 0, 0], navy, 0, 7);
   a.box([0.34, 0.26, 0.95], [0, -0.1, 2.7], ink, 0.05);
-  for (const [k, color] of [0xff5a4a, 0xffc04a, 0x5ce08a].entries()) a.cylinder(0.1, 0.05, [0, -0.22, 2.99 - k * 0.28], color, 0, 10, { turn: [UP, 0, 0], glow: k === 2 });
   return a;
 }
 
