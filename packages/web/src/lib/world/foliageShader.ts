@@ -6,7 +6,7 @@ export const THINNING = [
   { from: 68, gone: 86, growth: 2 - Math.SQRT2 },
 ] as const;
 
-export const FADE = { steps: 48, base: 64 } as const;
+export const FADE = { steps: 48, entire: 63, base: 64 } as const;
 
 const kindIs = (kind: LeafKind) => `kind == ${LEAF_KINDS.indexOf(kind)}`;
 const float = (value: number) => value.toFixed(5);
@@ -39,7 +39,7 @@ vec3 growApart(vec3 spot, vec3 foot, float seed) {
 float openedAt(vec3 center, vec3 spot, vec3 foot, float seed, float fade) {
   vec3 cluster = sin(center * vec3(166.0, 205.0, 151.0) + vec3(19.0, 31.0, 43.0) * seed);
   float parting = 0.6 + 0.2 * (cluster.x + cluster.y + cluster.z) + 0.3 * smoothstep(0.4, 1.4, distance(spot.xz, foot.xz));
-  return smoothstep(parting, parting + 0.1, fade);
+  return smoothstep(parting, parting + 0.1, fade + max(0.0, fade - 1.0) * 3.0);
 }
 float hidingFocus(vec3 spot, float fade) {
   vec3 toFocus = uPeek.xyz - cameraPosition;

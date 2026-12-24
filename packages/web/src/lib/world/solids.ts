@@ -15,7 +15,7 @@ import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
-export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "salvia", "echinacea", "allium", "yarrow", "sedum", "astilbe", "feather_reed", "moor_grass", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon_canopy", "balloon_flame", "balloon_rope", "bunting", "string_lights", "laundry", "ivy", "tree_pit", "petal_drift", "sparrow", "sparrow_wing"]);
+export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "salvia", "echinacea", "allium", "yarrow", "sedum", "astilbe", "feather_reed", "moor_grass", "fern", "reeds", "lily", "rubber_duck", "balloon_canopy", "balloon_flame", "balloon_rope", "bunting", "string_lights", "laundry", "wild_grape", "tree_pit", "petal_drift", "sparrow", "sparrow_wing"]);
 export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["ceiling_pipes", "cellar_joist", "neon_tube", "shop_bell", "paper_blind", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector"]);
 export const DOOR_LEAVES: ReadonlySet<string> = new Set(["door_timber", "door_arches", "door_steel", "cellar_door"]);
 export const STEP_OVER = 0.36;
@@ -82,7 +82,7 @@ function collideBuilding(building: Building): Collider[] {
   if (kind === "gate") return [-1, 1].map((side) => collideBlock(building, Math.min(side * ARCHWAY.w, side * w) / 2, Math.max(side * ARCHWAY.w, side * w) / 2, -d, 0, WALL_TOP));
   if (kind === "church") {
     return [
-      collideBlock(building, -w / 2 - CHURCH_SILL, w / 2 + CHURCH_SILL, -d, 0, WALL_TOP),
+      collideBlock(building, -w / 2 - CHURCH_SILL, w / 2 + CHURCH_SILL, -d - CHURCH_SILL, 0, WALL_TOP),
       collideBlock(building, -CHURCH_TOWER.half, CHURCH_TOWER.half, 0, CHURCH_TOWER.out, WALL_TOP),
       ...parapetsOf(building).map(({ across, out }) => collideBlock(building, ...across, ...out, WALL_TOP)),
     ];

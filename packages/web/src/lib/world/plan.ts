@@ -116,7 +116,7 @@ export interface GroundPainter {
   dig(hole: Quad): void;
 }
 
-export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "hedge"]);
+export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "hydrangea", "dogwood", "hedge"]);
 
 export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {}, dig() {} };
 
