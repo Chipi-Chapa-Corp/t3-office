@@ -88,8 +88,8 @@ export class LivingElsewhere {
     const setting = plan.furnish(store.brief!);
     const { pieces, moving, panes, lights, voices, air } = setting;
     this.#setting = setting;
-    const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "street");
-    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "street")] : [];
+    const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "sheltered");
+    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "sheltered")] : [];
     this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes, [])];
     this.#shafts = new Shafts(setting.shafts, IN_WORLD);
     this.root.add(...this.#fixtures.map(({ root }) => root), this.#shafts.root);
@@ -210,8 +210,8 @@ export class LivingElsewhere {
       pose: (name, spot) => batch.pose(indexOf(name), place.multiplyMatrices(IN_WORLD, spot)),
       signal: (name, color, state) => batch.signal(indexOf(name), color, state),
       show: (name, isShown) => batch.setVisible(indexOf(name), isShown),
-      shine: (light, strength) => {
-        this.#lamps[light] = { ...this.#lamps[light]!, strength };
+      shine: (light, strength, at) => {
+        this.#lamps[light] = { ...this.#lamps[light]!, ...(at && this.#toWorld(at)), strength };
       },
       play: (ring, at) => this.#rung.push({ ring, at }),
       offer: (deed) => this.#deeds.push(deed),

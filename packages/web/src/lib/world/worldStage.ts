@@ -113,7 +113,7 @@ interface Exterior {
   batches: readonly Fixture[];
   street: KitBatch | null;
   bystanders: Bystanders | null;
-  readonly cellar: CellarRoom;
+  cellar: CellarRoom | null;
   readonly houses: HouseStage;
   readonly lid: CellarLid;
   jets: FountainJets | null;
@@ -219,8 +219,8 @@ export class WorldStage {
     const { cellar, houses, lid } = this.#exterior!;
     const { cellar: below } = frame.place.plan;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
-    const isReady = room !== below || cellar.isFitted;
-    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.peek, dt);
+    const isReady = room !== below || cellar?.isFitted === true;
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.place.open.buildings, frame.peek, dt);
     frame.place.flow.draw(this.#camera.position, dt);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     this.#exterior!.bystanders?.react(this.#camera.position, frame.focus, dt);
@@ -235,7 +235,7 @@ export class WorldStage {
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#residents.step(shops.venues.homes, frame.crowd, frame.focus, frame.clockSec, dt);
-    if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
+    if (cellar?.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
     this.#exterior!.grass.update(this.#camera, lid.hole);
     const eggs = this.#exterior!.easterEggs;
@@ -433,7 +433,7 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar, place.cellarParty), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, easterEggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: null, houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -457,8 +457,10 @@ export class WorldStage {
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;
     exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops, this.#playRing);
+    const cellar = new CellarRoom(place.plan.cellar, place.cellarParty, this.#kit, shelves);
+    exterior.cellar = cellar;
     exterior.batches = [
-      exterior.cellar,
+      cellar,
       exterior.houses,
       street,
       moving,

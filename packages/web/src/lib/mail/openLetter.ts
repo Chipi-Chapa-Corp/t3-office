@@ -1,18 +1,19 @@
 import { type Letter, sealOf } from "@t3-office/protocol";
 import * as THREE from "three";
 import { smooth } from "../people/form.ts";
-import { ENVELOPE, SEAL_COLOURS } from "./letterRack.ts";
+import { buildEnvelope, ENVELOPE, FLAP_TIP, foldFlap, paintEnvelope, pressSeal, SEAL_COLOURS } from "./envelope.ts";
+import { trace } from "./ink.ts";
 import { PAGE, type Page, type PageLink, layPage, linkAt } from "./page.ts";
+import { layPaper } from "./stationery.ts";
 
 const SHEET = { width: 0.24, height: 0.312 } as const;
 const SECONDS = { fly: 0.6, break: 0.25, unfold: 0.45, leave: 0.3 } as const;
-const FLAP = { tip: 0.088, thickness: 0.002, opens: 2.6 } as const;
+const FLAP_OPENS = 2.6;
 const FILLS = 0.84;
 const FOLDED = 1.5;
 const FOLDS = 3;
 const ARCS_UP = 0.22;
 const SLIPS_DOWN = 0.34;
-const PAPER = "#fbf5e6";
 const LIT_LINE = "rgb(255 214 120 / 45%)";
 const NIGHT_DIMS = 0.14;
 
@@ -20,20 +21,16 @@ const [ahead, target, side] = [new THREE.Vector3(), new THREE.Vector3(), new THR
 const ray = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 
-function foldFlap(): THREE.BufferGeometry {
-  const half = ENVELOPE.width / 2;
-  const outline = new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(0, -FLAP.tip), new THREE.Vector2(half, 0)]);
-  return new THREE.ExtrudeGeometry(outline, { depth: FLAP.thickness, bevelEnabled: false });
-}
-
 export class OpenLetter {
   readonly root = new THREE.Group();
   readonly #page: Page;
+  readonly #wax: string | null;
   readonly #ctx: CanvasRenderingContext2D;
   readonly #sheet: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  readonly #envelope = new THREE.Mesh(new THREE.BoxGeometry(ENVELOPE.width, ENVELOPE.height, ENVELOPE.thickness), new THREE.MeshStandardMaterial({ color: 0xf6ead0, roughness: 0.85 }));
-  readonly #flap = new THREE.Mesh(foldFlap(), new THREE.MeshStandardMaterial({ color: 0xe6d3ac, roughness: 0.85 }));
-  readonly #seal = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.006, 20).rotateX(Math.PI / 2).translate(0, -FLAP.tip, FLAP.thickness), new THREE.MeshStandardMaterial({ roughness: 0.4 }));
+  readonly #paper = new THREE.MeshStandardMaterial({ map: paintEnvelope(), roughness: 0.85 });
+  readonly #envelope = new THREE.Mesh(buildEnvelope("back"), this.#paper);
+  readonly #flap = new THREE.Mesh(foldFlap(), this.#paper);
+  readonly #seal = new THREE.Mesh(pressSeal(0.016).translate(0, -FLAP_TIP * 0.9, 0.003), new THREE.MeshStandardMaterial({ roughness: 0.4 }));
   readonly #from: THREE.Vector3;
   readonly #camera: THREE.PerspectiveCamera;
   #age = 0;
@@ -52,9 +49,10 @@ export class OpenLetter {
     this.#sheet = new THREE.Mesh(new THREE.PlaneGeometry(SHEET.width, SHEET.height, 1, FOLDS), new THREE.MeshBasicMaterial({ map, transparent: true }));
     this.#sheet.renderOrder = 10;
     const seal = sealOf(letter);
+    this.#wax = seal && `#${SEAL_COLOURS[seal].toString(16)}`;
     this.#seal.visible = seal !== null;
     if (seal) this.#seal.material.color.setHex(SEAL_COLOURS[seal]);
-    this.#flap.position.set(0, ENVELOPE.height / 2, ENVELOPE.thickness / 2);
+    this.#flap.position.set(0, ENVELOPE.height / 2, ENVELOPE.thickness * 0.18);
     this.#envelope.add(this.#flap.add(this.#seal));
     this.root.add(this.#envelope, this.#sheet);
     this.#draw();
@@ -96,7 +94,7 @@ export class OpenLetter {
     this.#envelope.position.y += Math.sin(flight * Math.PI) * ARCS_UP;
     this.#envelope.quaternion.copy(camera.quaternion);
     this.#envelope.visible = opened < 1;
-    this.#flap.rotation.x = -FLAP.opens * smooth(0, 1, (this.#age - SECONDS.fly + SECONDS.break) / SECONDS.break);
+    this.#flap.rotation.x = -FLAP_OPENS * smooth(0, 1, (this.#age - SECONDS.fly + SECONDS.break) / SECONDS.break);
     this.#sheet.position.copy(target).addScaledVector(side, (1 - opened) * 0.08);
     this.#sheet.quaternion.copy(camera.quaternion);
     this.#sheet.visible = opened > 0;
@@ -110,6 +108,7 @@ export class OpenLetter {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
+    this.#paper.map!.dispose();
     this.#sheet.material.map!.dispose();
   }
 
@@ -131,20 +130,15 @@ export class OpenLetter {
 
   #draw(): void {
     const ctx = this.#ctx;
-    ctx.fillStyle = PAPER;
-    ctx.fillRect(0, 0, PAGE.width, PAGE.height);
+    layPaper(ctx, this.#wax);
     if (this.#lit) {
       ctx.fillStyle = LIT_LINE;
       ctx.fillRect(PAGE.width * 0.07, this.#lit.top, PAGE.width * 0.86, this.#lit.bottom - this.#lit.top);
     }
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
     for (const { ink, width, path } of this.#page.strokes) {
       ctx.strokeStyle = ink;
       ctx.lineWidth = width;
-      ctx.beginPath();
-      for (let i = 0; i < path.length; i += 2) ctx[i === 0 ? "moveTo" : "lineTo"](path[i]!, path[i + 1]!);
-      ctx.stroke();
+      trace(ctx, [path]);
     }
     this.#sheet.material.map!.needsUpdate = true;
   }

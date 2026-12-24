@@ -22,6 +22,7 @@ const OUTSIDE: Readonly<Record<Exclude<Trade, "BICYCLES">, string>> = {
   GUITARS: "pavement_menu",
   ARCADE: "pavement_menu",
   ANTIQUES: "bench",
+  POTTERY: "bench",
   "CAR RENTAL": "pavement_menu",
   BOWLING: "bench",
   "THE LANTERN": "bench",
@@ -55,7 +56,7 @@ function lineKerb(town: TownPlan, shops: readonly Shop[], x: number, z: number, 
   const shop = shops.find((one) => Math.abs(one.x - x) < one.building.w / 2);
   if (shop?.trade === "BICYCLES") return;
   if (shop && RIDDEN_TO.has(shop.trade)) {
-    for (const [k, dx] of [-1.1, 0, 1.1].entries()) if (k < 2 || i % 2 === 0) town.put("moped", x + dx, z - 0.1, 0.75 + town.rnd() * 0.2, 1, { tint: town.pick(MOPEDS) });
+    for (const [k, dx] of [-1.1, 0, 1.1].entries()) if (k < 2 || i % 2 === 0) town.mopeds.push({ x: x + dx, z: z - 0.1, rotY: 0.75 + town.rnd() * 0.2, paint: town.pick(MOPEDS) });
     return;
   }
   town.put("bench", x, z, Math.PI);

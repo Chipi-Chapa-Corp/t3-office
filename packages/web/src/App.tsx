@@ -58,7 +58,7 @@ import {
   type HandsRequest,
   type GraffitiStroke,
   type GraffitiSurface,
-  type CatPlan,
+  type CatNews,
   type JanitorState,
   type MinigameLeaderboard,
   type OfficeLayout,
@@ -366,8 +366,7 @@ export function App() {
   const [doNotDisturb, setDoNotDisturb] = useState(false);
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
   const janitorStateRef = useRef<JanitorState | null>(null);
-  const catPlanRef = useRef<CatPlan | null>(null);
-  const catPettersRef = useRef<readonly string[]>([]);
+  const catNewsRef = useRef<CatNews | null>(null);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
   const [devicesByKey, setDevicesByKey] = useState<Record<string, T3DeviceSession[]>>({});
@@ -978,8 +977,7 @@ export function App() {
         }
         if (msg.type === "cat_plan") {
           refineServerClock(msg.serverTimeMs);
-          catPlanRef.current = msg.plan;
-          catPettersRef.current = msg.petters;
+          catNewsRef.current = msg.news;
           return;
         }
         if (msg.type === "janitor_updated") {
@@ -2363,10 +2361,13 @@ export function App() {
   const handleSelectVakhter = useCallback(() => {
     const boothZone = layout.zones.find((z) => z.kind === "vakhter");
     if (boothZone) {
-      setWalkTarget({
-        x: Math.round(boothZone.rect.x + boothZone.rect.w / 2),
-        y: Math.round(boothZone.rect.y + boothZone.rect.h - 14),
-      });
+      if (selfActiveZoneId !== boothZone.id) {
+        setWalkTarget({
+          x: Math.round(boothZone.rect.x + boothZone.rect.w / 2),
+          y: Math.round(boothZone.rect.y + boothZone.rect.h - 14),
+        });
+      }
+      setComposerZoneId(boothZone.id);
     }
     if (resolvedVakhterTarget.hostId && resolvedVakhterTarget.threadId) {
       clientRef.current?.send({
@@ -2375,7 +2376,7 @@ export function App() {
         threadId: resolvedVakhterTarget.threadId,
       });
     }
-  }, [layout.zones, resolvedVakhterTarget]);
+  }, [layout.zones, resolvedVakhterTarget, selfActiveZoneId, setComposerZoneId]);
 
   const handleOpenMediaLightbox = useCallback(
     (items: readonly StandMediaItem[], index: number) => {
@@ -2595,6 +2596,7 @@ export function App() {
               showQuickLaunch ||
               showHostModal ||
               showWardrobe ||
+              threadComposerOpen ||
               expandedChatOpen ||
               Boolean(openBoard || isReadingLetter || activeMiniGame || activeStand || mediaLightbox)
             }
@@ -2663,8 +2665,7 @@ export function App() {
             onSelectStand={handleSelectStand}
             onOpenMediaLightbox={handleOpenMediaLightbox}
             vakhter={sceneVakhter}
-            catPlanRef={catPlanRef}
-            catPettersRef={catPettersRef}
+            catNewsRef={catNewsRef}
             send={sendToOffice}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}

@@ -1,70 +1,11 @@
 import { CLIMBER_RECIPES } from "./climbers.ts";
 import type { PackedGeometry } from "./kitFormat.ts";
-import { blade, PERENNIAL_RECIPES, salvia } from "./perennials.ts";
+import { PERENNIAL_RECIPES, salvia } from "./perennials.ts";
+import { PONDSIDE_RECIPES } from "./pondside.ts";
 import { seeded } from "./random.ts";
-import { along, blend, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
+import { blend, mix, Sculptor, type Vec } from "./sculptor.ts";
 import { SHRUB_RECIPES } from "./shrubs.ts";
 import { growTree, streetTree, TREE_FORMS, type TreeForm, treePit } from "./trees.ts";
-
-const GOLDEN = 2.39996;
-
-function fern(fronds: number, pairs: number, width: number): Sculptor {
-  const m = new Sculptor();
-  for (let i = 0; i < fronds; i += 1) {
-    const a = (i / fronds) * Math.PI * 2 + (i % 2) * 0.2;
-    const reach = i % 2 ? 0.62 : 0.5;
-    const at = (t: number): Vec => [Math.cos(a) * reach * t, 0.44 * Math.sin(t * 2.3) * (i % 2 ? 0.8 : 1), Math.sin(a) * reach * t];
-    for (let k = 1; k <= pairs; k += 1) {
-      const t = k / (pairs + 1);
-      for (const side of [-1, 1]) {
-        const out = a + side * 1.15;
-        const size = 0.17 * Math.sin(Math.PI * (0.12 + t * 0.86));
-        m.leaf(at(t), unit([Math.cos(out), -0.1, Math.sin(out)]), [0, 1, 0], size, width, unit([Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4]), 0x34572c, blend(0x5d8a3e, 0xa5bf66, t), 0.2 + 0.5 * t);
-      }
-    }
-  }
-  return m;
-}
-
-function reeds(): Sculptor {
-  const m = new Sculptor();
-  const rnd = seeded(12);
-  for (let i = 0; i < 16; i += 1) {
-    const a = rnd() * 6.283;
-    const r = 0.22 * Math.sqrt(rnd());
-    const root: Vec = [Math.cos(a) * r, -0.05, Math.sin(a) * r];
-    if (i % 3) {
-      blade(m, root, a, mix(0.7, 1.15, rnd()), 0.018, mix(0.12, 0.4, rnd()), 0x4c6632, 0x9dac60);
-      continue;
-    }
-    const height = mix(0.95, 1.3, rnd());
-    const tip: Vec = [root[0] * 1.5, height, root[2] * 1.5];
-    m.tube([root, along(tip, [0, -1, 0], height * 0.5), tip], [0.01, 0.009, 0.006], 4, () => 0x7e8a4c, (ring) => ring * 0.35);
-    m.tube([along(tip, [0, -1, 0], 0.24), along(tip, [0, -1, 0], 0.22), along(tip, [0, -1, 0], 0.05), along(tip, [0, -1, 0], 0.03)], [0.006, 0.026, 0.026, 0.006], 6, () => 0x6b4830, () => 0.7);
-  }
-  return m;
-}
-
-function lily(): Sculptor {
-  const m = new Sculptor();
-  for (const [x, z, r, turn] of [[0, 0, 0.3, 0.4], [0.42, 0.2, 0.2, 2.4], [-0.2, 0.42, 0.23, 4.4]] as const) {
-    const heart = m.vertex([x, 0.006, z], [0, 1, 0], 0x587b3c);
-    let last = -1;
-    for (let i = 0; i <= 14; i += 1) {
-      const a = turn + mix(0.24, 6.04, i / 14);
-      const at = m.vertex([x + Math.cos(a) * r, 0.012, z + Math.sin(a) * r], [0, 1, 0], 0x8daa58);
-      if (last >= 0) m.triangle(heart, at, last);
-      last = at;
-    }
-  }
-  for (let ring = 0; ring < 3; ring += 1) {
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i / 8) * 6.283 + ring * 0.4;
-      m.leaf([0.03, 0.02 + ring * 0.012, 0.02], unit([Math.cos(a), 0.35 + ring * 0.6, Math.sin(a)]), [0, 1, 0], 0.13 - ring * 0.022, 0.055, unit([Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4]), 0xd9a7ae, 0xfaf0ea, 0);
-    }
-  }
-  return m;
-}
 
 function rocks(seed: number, count: number): Sculptor {
   const m = new Sculptor();
@@ -119,15 +60,13 @@ const PLANTS = {
   ...SHRUB_RECIPES,
   ...CLIMBER_RECIPES,
   ...PERENNIAL_RECIPES,
-  fern: () => fern(9, 10, 0.045),
-  reeds,
-  lily,
+  ...PONDSIDE_RECIPES,
   rocks_a: () => rocks(4, 3),
   rocks_b: () => rocks(9, 1),
   log_seat: logSeat,
 } satisfies Readonly<Record<string, () => { build(): PackedGeometry }>>;
 export type PlantName = keyof typeof PLANTS;
-const ACROSS_THE_ROOM = { fern: () => fern(7, 6, 0.068), salvia: () => salvia({ leaves: 16, width: 0.12, stalks: 8, whorls: 4, petals: 3, length: 0.11 }) } satisfies Partial<typeof PLANTS>;
+const ACROSS_THE_ROOM = { salvia: () => salvia({ leaves: 16, width: 0.12, stalks: 8, whorls: 4, petals: 3, length: 0.11 }) } satisfies Partial<typeof PLANTS>;
 
 export const FLORA_RECIPES = mapValues(PLANTS, (grow: () => { build(): PackedGeometry }) => () => grow().build());
 export const ACROSS_RECIPES = mapValues(ACROSS_THE_ROOM, (grow: () => Sculptor) => () => grow().build());

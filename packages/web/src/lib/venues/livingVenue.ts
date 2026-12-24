@@ -67,7 +67,7 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
 }
 
 function standWalls(stance: Stance, block: RaisedBlock): Fixture {
-  const walls = wrapTown([block]);
+  const walls = wrapTown([block], "indoors");
   walls.root.position.set(stance.x, stance.y, stance.z);
   walls.root.rotation.y = stance.rotY;
   return walls;

@@ -129,7 +129,6 @@ export const FURNISHED: readonly Put[] = [
   { asset: "mall_sofa", at: [-3.4, -1.1], level: 1, turn: Math.PI },
   { asset: "mall_sofa", at: [0, -1.1], level: 1, turn: Math.PI },
   { asset: "mall_sofa", at: [3.4, -1.1], level: 1, turn: Math.PI },
-  ...([[12.4, -4.2], [14.1, -7.1], [12.3, -10.3], [14.2, -13.4], [12.5, -16.6], [14, -19.8], [12.4, -23.1]] as const).map((at, i): Put => ({ asset: "mall_table", at, level: 2, turn: i * 1.3 })),
   ...[-3.4, 0, 3.4].map((x): Put => ({ asset: "mall_table", at: [x, -1.5], level: 2, turn: Math.PI })),
   ...troughPlants(1),
   ...troughPlants(2),
