@@ -159,17 +159,19 @@ function standOwn({ kit: packed, placements }: QuarterBlueprint["own"]): Fixture
   };
 }
 
-function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarter, kit: Kit): Steps {
+function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarter, kit: Kit, raised: Set<Placement>): Steps {
   const surface = laySurface(ground);
   yield { root: surface, dispose: () => surface.geometry.dispose() };
   for (const block of walls) yield wrapTown([block]);
-  const tall = [...walls.flatMap(({ outdoors }) => outdoors), ...ward.placements.filter((placement) => isTall(kit, placement))];
+  raised.clear();
+  for (const placement of ward.placements) if (isTall(kit, placement)) raised.add(placement);
+  const tall = [...walls.flatMap(({ outdoors }) => outdoors), ...raised];
   const batch = yield* KitBatch.raise(kit, tall, "street");
   yield new Furniture(batch, kit, tall);
   yield standOwn(own);
 }
 
-function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage): Steps {
+function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage, raised: ReadonlySet<Placement>): Steps {
   const shelves = new Shelves(kit, (x, z) => shops.roomAt(x, z));
   yield {
     root: new THREE.Group(),
@@ -178,7 +180,7 @@ function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, s
       shops.detach(things);
     },
   };
-  const small = placements.filter((placement) => !isTall(kit, placement) && !sways.placements.includes(placement));
+  const small = placements.filter((placement) => !raised.has(placement) && !sways.placements.includes(placement));
   const homes = outdoorThings.map(placeHome);
   const batch = yield* KitBatch.raise(kit, [...small, ...homes], "street");
   const street = new Furniture(batch, kit, small, homes);
@@ -197,8 +199,9 @@ function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, s
 
 export class QuarterStage {
   readonly root = new THREE.Group();
-  readonly #walls = new Layer(this.root, raiseWalls);
-  readonly #insides = new Layer(this.root, (ward: Ward, kit, things) => furnish(this.name, ward, kit, things));
+  readonly #raised = new Set<Placement>();
+  readonly #walls = new Layer(this.root, (standing: StandingQuarter, kit) => raiseWalls(standing, kit, this.#raised));
+  readonly #insides = new Layer(this.root, (ward: Ward, kit, things) => furnish(this.name, ward, kit, things, this.#raised));
   #quarter: Quarter;
 
   constructor(quarter: Quarter) {

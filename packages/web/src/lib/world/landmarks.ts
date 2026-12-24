@@ -102,9 +102,9 @@ function raiseTownGate(site: Site, { w, d, color, sign, seed }: Building): void 
       dressPiers(site, arch, w, top);
       signBand(site, sign, 0, 6.02, 5.6, 0.7, 0.16, TABLET);
       for (const y of [5.92, 6.72]) m.relief(0, y, 5.9, 0.1, 0.24, TRIM);
+      grow(site, { x0: ARCHWAY.w / 2 + RING.width, x1: w / 2, y0: 0, y1: 5.7 }, (seed % 89) / 89, RING.out);
     });
   }
-  grow(site, { x0: ARCHWAY.w / 2 + 0.5, x1: w / 2, y0: 0, y1: 6.4 }, (seed % 89) / 89, PIER_STONE.out);
   for (const side of [-1, 1]) {
     site.within((side * ARCHWAY.w) / 2, 0, -d / 2, (-side * Math.PI) / 2, () => site.hang("wall_lantern", 0, 2.5, 0));
     gonfalon(site, side * (w / 2 - 0.82), top, -0.2, side < 0 ? TRADE.teal : TRADE.coral);
