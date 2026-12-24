@@ -145,8 +145,10 @@ import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
+import { layoutShapeKey } from "../lib/layoutKeys.ts";
 import { type CarRig, Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
+import { createWorldSwatches } from "../lib/world/swatches.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import { hintToSit, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import { WorldStage } from "../lib/world/worldStage.ts";
@@ -2697,7 +2699,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;
-    if (!getModelLoadProgress().done) return;
+    if (!getModelLoadProgress().done || props.covered) return;
+    if (prevLayoutRef.current && layoutShapeKey(prevLayoutRef.current) === props.layoutKey) return;
     const maxAniso = Math.min(8, renderer.maxAnisotropy);
     if (prevLayoutRef.current) {
       launchSettledRoomDeparture(prevLayoutRef.current, props.layout, maxAniso);
@@ -2721,7 +2724,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     rebuildWorldWithReservedBounds(props.layout, maxAniso);
     prevLayoutRef.current = props.layout;
-  }, [props.layoutKey]);
+    reachLaunchStage("world");
+  }, [props.layoutKey, props.covered]);
 
   useEffect(() => {
     const activeLayout =
@@ -3442,9 +3446,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         await shaderGate.request([drawable]);
       }
     };
+    const worldSwatches = createWorldSwatches();
     const isFirstFrameCompiled = (): boolean => {
       const drawables = renderGraph.firstToCompile();
-      void shaderGate.request(drawables);
+      void shaderGate.request([...worldSwatches, ...drawables]);
       return drawables.every(shaderGate.isOpenFor);
     };
     const hideUncompiled = () => {
@@ -3454,6 +3459,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.updateMatrixWorld(true);
     void preloadOfficeModels();
     const unsubModels = onModelsReady(() => {
+      if (propsRef.current.covered) return;
       rebuildAllWorldAndAssets(true);
       reachLaunchStage("world");
     });
@@ -7302,15 +7308,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       crowd.update();
       renderGraph.update(camera);
-      renderGraph.uploadTextures(renderer);
       const drawsFrame =
         sceneReadyReported ||
-        (worldRef.current !== null &&
+        (isFirstFrameCompiled() &&
+          worldRef.current !== null &&
           worldStage.isReady &&
-          isFirstFrameCompiled() &&
           !propsRef.current.covered &&
           (propsRef.current.selfId === null || localPosRef.current !== null));
       if (drawsFrame) {
+        renderGraph.uploadTextures(renderer);
         hideUncompiled();
         atmosphere.render();
       }

@@ -2,57 +2,8 @@ import * as THREE from "three";
 import { noteGraphicsCard } from "./launchTimings.ts";
 import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 import { FullScreenQuad, Pass, PassChain, RenderPass, ShaderPass } from "./render/gl/screenPasses.ts";
+import { createSkyEnvironment } from "./skyEnvironment.ts";
 import { compileScreenMaterials, whenProgramsReady } from "./shaderPrograms.ts";
-
-const SKY_ENV_SIZE = 64;
-
-function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
-  const skyScene = new THREE.Scene();
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      uZenith: { value: new THREE.Color(0x52b2fa) },
-      uHorizon: { value: new THREE.Color(0xd2f0ff) },
-      uGround: { value: new THREE.Color(0x889984) },
-      uSunColor: { value: new THREE.Color(0xfffaf0) },
-      uSunDir: { value: new THREE.Vector3(-0.48, 0.68, 0.55).normalize() },
-    },
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uZenith;
-      uniform vec3 uHorizon;
-      uniform vec3 uGround;
-      uniform vec3 uSunColor;
-      uniform vec3 uSunDir;
-      varying vec3 vDir;
-      void main() {
-        vec3 d = normalize(vDir);
-        float up = clamp(d.y, 0.0, 1.0);
-        float down = clamp(-d.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uZenith, pow(up, 0.56));
-        col = mix(col, uGround, smoothstep(0.0, 0.36, down));
-        float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
-        float halo = pow(sunDot, 12.0) * 0.28;
-        float core = smoothstep(0.96, 1.0, sunDot) * 2.1;
-        col += uSunColor * (halo + core);
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), skyMat);
-  skyScene.add(dome);
-  const rt = pmrem.fromScene(skyScene, 0.04, 0.1, 100, { size: SKY_ENV_SIZE });
-  dome.geometry.dispose();
-  skyMat.dispose();
-  return rt;
-}
 
 interface GlowUniforms {
   readonly tBlur0: { readonly value: THREE.Texture };
@@ -376,9 +327,8 @@ export function createProductionAtmospherePipeline(
   width: number,
   height: number,
 ): ProductionAtmospherePipeline {
-  const pmrem = new THREE.PMREMGenerator(renderer as unknown as THREE.WebGLRenderer);
-  const envTarget = generateArchitecturalSkyEnv(pmrem);
-  scene.environment = envTarget.texture;
+  const skyEnvironment = createSkyEnvironment();
+  scene.environment = skyEnvironment;
 
   const initW = Math.max(1, width);
   const initH = Math.max(1, height);
@@ -486,8 +436,7 @@ export function createProductionAtmospherePipeline(
     },
     dispose() {
       composer.dispose();
-      envTarget.dispose();
-      pmrem.dispose();
+      skyEnvironment.dispose();
     },
   };
 }

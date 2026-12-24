@@ -1,8 +1,29 @@
 import * as THREE from "three";
 import { ViewVolume } from "../render/viewVolume.ts";
 
+const measured = new WeakMap<THREE.BufferGeometry, THREE.Sphere>();
 const local = new THREE.Sphere();
 const place = new THREE.Matrix4();
+
+function measure(geometry: THREE.BufferGeometry): THREE.Sphere {
+  const { array: points, itemSize, normalized } = geometry.getAttribute("position");
+  const unit = normalized ? 1 / 0x7fff : 1;
+  const low = [Infinity, Infinity, Infinity] as [number, number, number];
+  const high = [-Infinity, -Infinity, -Infinity] as [number, number, number];
+  for (let i = 0; i < points.length; i += itemSize) {
+    for (let axis = 0; axis < 3; axis += 1) {
+      const at = points[i + axis]!;
+      if (at < low[axis]!) low[axis] = at;
+      if (at > high[axis]!) high[axis] = at;
+    }
+  }
+  const [x, y, z] = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
+  let farthest = 0;
+  for (let i = 0; i < points.length; i += itemSize) {
+    farthest = Math.max(farthest, (points[i]! - x) ** 2 + (points[i + 1]! - y) ** 2 + (points[i + 2]! - z) ** 2);
+  }
+  return new THREE.Sphere(new THREE.Vector3(x, y, z).multiplyScalar(unit), Math.sqrt(farthest) * unit);
+}
 
 export class KitMesh extends THREE.BatchedMesh {
   declare readonly _multiDrawStarts: Int32Array;
@@ -14,6 +35,7 @@ export class KitMesh extends THREE.BatchedMesh {
   readonly #starts: Int32Array;
   readonly #counts: Int32Array;
   readonly #shown: Uint8Array;
+  readonly #shapes: THREE.BufferGeometry[] = [];
   #isStale = true;
 
   constructor(count: number, vertices: number, indices: number, material: THREE.Material) {
@@ -24,6 +46,19 @@ export class KitMesh extends THREE.BatchedMesh {
     this.#starts = new Int32Array(count);
     this.#counts = new Int32Array(count);
     this.#shown = new Uint8Array(count);
+  }
+
+  override addGeometry(geometry: THREE.BufferGeometry): number {
+    const id = super.addGeometry(geometry);
+    this.#shapes[id] = geometry;
+    return id;
+  }
+
+  override getBoundingSphereAt(id: number, target: THREE.Sphere): THREE.Sphere {
+    const geometry = this.#shapes[id]!;
+    let sphere = measured.get(geometry);
+    if (!sphere) measured.set(geometry, (sphere = measure(geometry)));
+    return target.copy(sphere);
   }
 
   override addInstance(geometry: number): number {

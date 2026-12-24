@@ -212,7 +212,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   return material;
 }
 
-const materials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
+export const kitMaterials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
 const casterDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 casterDepth.defines = { KIT_CASTER: 1 };
 casterDepth.customProgramCacheKey = () => "world-kit-caster";
@@ -283,7 +283,7 @@ export class KitBatch implements Fixture {
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material, spares: readonly string[] = []) {
     const levelsOf = (asset: string) => (kit.has(asset + LEVEL_SUFFIXES[0]) ? PLANT_LEVELS : PROP_LEVELS);
     const used = [...new Set([...placements.flatMap(({ asset }) => levelsOf(asset).map(({ suffix }) => asset + suffix)), ...spares])].filter((name) => kit.has(name)).map((name) => ({ name, geometry: kit.get(name)! }));
-    const { mesh, ids } = buildMesh(used, placements.length, typeof setting === "string" ? materials[setting] : setting);
+    const { mesh, ids } = buildMesh(used, placements.length, typeof setting === "string" ? kitMaterials[setting] : setting);
     mesh.receiveShadow = true;
     for (const p of placements) {
       const id = mesh.addInstance(ids.get(p.asset)!);

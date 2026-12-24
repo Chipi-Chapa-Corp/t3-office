@@ -73,3 +73,15 @@ it("draws everything Three.js would from any place, and nothing far outside, whi
   expect(total).toBeGreaterThan(2000);
   expect(extras).toBeLessThan(total * 0.1);
 });
+
+it("bounds a packed shape exactly as Three.js does", () => {
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute("position", new THREE.BufferAttribute(Int16Array.from([-20000, 500, 90, 1, 12000, -31000, 4, 1, 77, 8000, 32000, 1]), 4, true));
+  shape.setIndex([0, 1, 2]);
+  const [ours, theirs] = [KitMesh, THREE.BatchedMesh].map((Mesh) => {
+    const mesh = new Mesh(1, 3, 3, new THREE.MeshBasicMaterial());
+    return mesh.getBoundingSphereAt(mesh.addGeometry(shape), new THREE.Sphere())!;
+  });
+  expect(ours!.center.distanceTo(theirs!.center)).toBeCloseTo(0, 4);
+  expect(ours!.radius).toBeCloseTo(theirs!.radius, 4);
+});
