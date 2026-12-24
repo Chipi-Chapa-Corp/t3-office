@@ -19,11 +19,10 @@ import { collideOutdoors, openColliders } from "../world/solids.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
-import { AISLE, FOUL_LINE, HALL } from "./bowling/hall.ts";
-import { DOOR, WINDOW } from "./bowling/shell.ts";
+import { AISLE, DOOR, FOUL_LINE, HALL, WINDOW } from "./bowling/hall.ts";
+import { BOWLING_HALL as LANES, STAIRS } from "./bowling/hallPlan.ts";
 import { raiseVenue } from "./livingVenue.ts";
 import { hallPremisesOf, type Premises } from "./premises.ts";
-import { LANES, STAIRS } from "./testing/lanes.ts";
 import type { Venue, VenuePack } from "./venue.ts";
 
 vi.mock(import("./index.ts"), async (load) => {
@@ -45,7 +44,7 @@ beforeAll(() => {
   const buildings = town.plan.buildings.map((building) => (building === shop.building ? house : building));
   const plan = { ...town.plan, buildings };
   place = new Place(frameCity(layout, exteriorFootprint), plan, new ShopRooms(buildings));
-  hall = place.shops.halls[0]!;
+  hall = place.shops.halls.find(({ trade }) => trade === "HOTEL")!;
 }, 120_000);
 afterAll(() => vi.unstubAllGlobals());
 

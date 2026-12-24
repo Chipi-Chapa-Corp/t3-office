@@ -2,6 +2,7 @@ import {
   clampToWalkableOffice,
   BODY_SLAB,
   distanceToCollider,
+  isElsewhere,
   getEastGate,
   getSeatSlots,
   type Collider,
@@ -216,6 +217,10 @@ export function isPointInsideBuilding(
   return false;
 }
 
+export function keepInWorld(x: number, y: number, layout: OfficeLayout, pad = 8): { readonly x: number; readonly y: number } {
+  return isElsewhere(x) ? { x, y } : clampToWalkableOffice(x, y, layout, pad);
+}
+
 export function moveCircleThroughOffice(
   from: { readonly x: number; readonly y: number },
   to: { readonly x: number; readonly y: number },
@@ -229,7 +234,7 @@ export function moveCircleThroughOffice(
   const stepY = (to.y - from.y) / steps;
   let pos = { x: from.x, y: from.y };
   for (let i = 0; i < steps; i += 1) {
-    const inside = clampToWalkableOffice(pos.x + stepX, pos.y + stepY, layout, 8);
+    const inside = keepInWorld(pos.x + stepX, pos.y + stepY, layout, 8);
     pos = resolveCircleCollisions(inside.x, inside.y, radius, colliders, currentElevY);
   }
   return pos;

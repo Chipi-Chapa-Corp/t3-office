@@ -8,6 +8,10 @@ export const HALL = {
   front: -0.3,
   back: -25.6,
 } as const;
+export const THICK = 0.16;
+export const PLINTH = 0.05;
+export const DOOR = { x: -2.3, y: HALL.drop, w: 1.7, h: 2.3 } as const;
+export const WINDOW = { x: 1.35, y: HALL.drop + 0.55, w: 4.6, h: 1.95 } as const;
 
 export const CAPPING = 0.3;
 const EDGE = 0.54;
