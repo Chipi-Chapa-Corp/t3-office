@@ -23,6 +23,14 @@ export class Zaplatka {
   #isNear = true;
   #voice: number | null = null;
 
+  constructor(softShadow: THREE.Texture) {
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.6), new THREE.MeshBasicMaterial({ map: softShadow, transparent: true, depthWrite: false }));
+    shade.userData.floorDecal = true;
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.y = 0.014;
+    this.root.add(shade);
+  }
+
   async enter(crowd: Crowd): Promise<void> {
     const response = await fetch(publicAssetUrl(`/${CAT_PACK}`));
     if (!response.ok) throw new Error(`The cat answered ${response.status}`);

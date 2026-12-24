@@ -3520,8 +3520,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const crowd = new Crowd(orderFigure, () => (renderer.shadowMap.needsUpdate = true), kitUniforms.uNight);
     crowdRef.current = crowd;
     scene.add(crowd.mesh);
-    const zaplatka = new Zaplatka();
-    scene.add(zaplatka.root);
     const cameraView = new CameraView();
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
@@ -3609,6 +3607,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(rainLines);
 
     const shadowTex = createSoftShadowTexture();
+    const zaplatka = new Zaplatka(shadowTex);
+    scene.add(zaplatka.root);
     shadowTexRef.current = shadowTex;
 
     let sceneReadyReported = false;

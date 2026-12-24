@@ -30,10 +30,10 @@ function paintEye(ring: number, column: number): number {
   return blend(lit, IRIS.shade, Math.max(0, height - 0.1) * 0.5 + fibre * 0.16 + (share > 0.85 ? 0.55 : 0));
 }
 
-const LID = { reach: 1.27, inner: -0.4, outer: 0.2, upper: 0.52, lower: 0.43 } as const;
+const LID = { reach: 1.27, inner: -0.28, outer: 0.12, upper: 0.92, lower: 0.5 } as const;
 
 function lidLine(across: number, arch: number): number {
-  return mix(LID.inner, LID.outer, (across + 1) / 2) + arch * (1 - across * across) ** 0.8;
+  return mix(LID.inner, LID.outer, (across + 1) / 2) + arch * (1 - across * across) ** 0.65;
 }
 
 function sewEye(form: Form<CatBone>, flank: Flank, side: number): void {

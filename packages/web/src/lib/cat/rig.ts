@@ -8,7 +8,7 @@ export type Pose = Readonly<Record<(typeof PARTS)[number], readonly number[]>>;
 type Bones = Readonly<Record<CatBone, THREE.Matrix4>>;
 
 const LONGEST_REACH = 0.998;
-const LID_TRAVEL = 0.97;
+const LID_TRAVEL = 1.36;
 const SINK = 0.0045;
 const JAW = 0.62;
 const BLADE_SLIDE = 0.032;
