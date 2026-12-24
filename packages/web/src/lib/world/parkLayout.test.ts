@@ -35,6 +35,17 @@ describe("the park of the office", () => {
     for (const [x, z] of walks.flatMap(({ points }) => points)) expect(office.isIndoor(x, z, 0.6)).toBe(false);
   });
 
+  it("is planned around a bare hall before the first room is known", () => {
+    const { janitorRoom, ...bare } = createMap(0, 0);
+    expect(janitorRoom).toBeDefined();
+    for (const w of [896, 1400, 2600]) {
+      const layout = { ...bare, hallwayRect: { ...bare.hallwayRect, w }, newRoomDoor: { ...bare.newRoomDoor, rect: { ...bare.newRoomDoor.rect, x: bare.hallwayRect.x + w + 28 } } };
+      const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+      expect(place.garden.placements.length).toBeGreaterThan(300);
+      expect(place.garden.placements.filter(({ x, z }) => place.office.isIndoor(x, z))).toEqual([]);
+    }
+  });
+
   it("is laid out again when a new room takes its ground, and stays when nothing changed", () => {
     const { place } = settle(2, 3);
     const grown = createMap(3, 3);

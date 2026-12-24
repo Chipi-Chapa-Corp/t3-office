@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
-import type { Garden } from "./gardenPlan.ts";
+import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import type { Glow, Placement, Quad } from "./plan.ts";
@@ -295,7 +295,7 @@ export class WorldStage {
       for (const q of garden.bare) fill(q);
       context.lineJoin = context.lineCap = "round";
       for (const { points, width } of garden.walks) {
-        context.lineWidth = width - 0.3;
+        context.lineWidth = width + 0.12;
         context.beginPath();
         points.forEach(([x, z], i) => (i === 0 ? context.moveTo(x, z) : context.lineTo(x, z)));
         context.stroke();
