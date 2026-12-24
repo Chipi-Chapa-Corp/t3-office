@@ -123,7 +123,7 @@ const DEEPEST_SAG = 0.08;
 const SAG_SECONDS = 0.08;
 const BOUNCE = 1.5;
 const VAULT = 0.8;
-const DEEPEST_KNEE = 2.6;
+const DEEPEST_KNEE = 2.4;
 const LOWEST_ROLL = 0.5;
 const TELEPORT_SPEED = 60;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -239,8 +239,8 @@ export function measureLeg(joints: LegJoints): Leg {
   };
 }
 
-export function bendLeg({ hip, knee, thigh, shin, shinLean }: Leg, target: THREE.Vector3): void {
-  const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(DEEPEST_KNEE));
+export function bendLeg({ hip, knee, thigh, shin, shinLean }: Leg, target: THREE.Vector3, deepest = DEEPEST_KNEE): void {
+  const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(deepest));
   const roll = Math.atan2(target.x, Math.max(-target.y, LOWEST_ROLL * (thigh + shin)));
   const down = target.x * Math.sin(roll) - target.y * Math.cos(roll);
   const distance = Math.min((thigh + shin) * LONGEST_REACH, Math.max(folded, Math.hypot(down, target.z)));

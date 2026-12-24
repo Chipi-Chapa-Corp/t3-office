@@ -9,7 +9,7 @@ import type { TownSeat } from "../world/seats.ts";
 import type { Shop } from "../world/shopPlan.ts";
 import { collideDoorway } from "../world/solids.ts";
 import { venueOf } from "./index.ts";
-import { LivingVenue, roomOf, type VenueFrame } from "./livingVenue.ts";
+import { type LivingVenue, raiseVenue, roomOf, type VenueFrame } from "./livingVenue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
 const REACH = { open: 45, close: 70 } as const;
@@ -21,10 +21,14 @@ onRelease(() => {
   packages.clear();
 });
 
+const isUnpacked = (name: string): boolean => Boolean(packages.get(name)?.opened);
+
 interface Address {
   readonly name: string;
   readonly shop: Shop;
   readonly doorway: Collider;
+  readonly wasReady: boolean;
+  raising: ReturnType<typeof raiseVenue> | null;
   living: LivingVenue | null;
 }
 
@@ -35,12 +39,12 @@ export class Venues implements Fixture {
   constructor(shops: readonly Shop[]) {
     this.#addresses = shops.flatMap((shop) => {
       const front = venueOf(shop.trade);
-      return front ? [{ name: front.name, shop, doorway: collideDoorway(shop), living: null }] : [];
+      return front ? [{ name: front.name, shop, doorway: collideDoorway(shop), wasReady: isUnpacked(front.name), raising: null, living: null }] : [];
     });
   }
 
   isAtHand(shop: Shop): boolean {
-    return this.#addresses.some((address) => address.shop === shop && packages.get(address.name)?.opened);
+    return this.#addresses.some((address) => address.shop === shop && isUnpacked(address.name));
   }
 
   isLocked(shop: Shop): boolean {
@@ -63,8 +67,8 @@ export class Venues implements Fixture {
     return this.#living.map(({ seats }) => seats.get(id)).find((seat) => seat !== null) ?? null;
   }
 
-  deedNear(x: number, z: number): ReturnType<LivingVenue["deedNear"]> {
-    return this.#living.map((living) => living.deedNear(x, z)).find((deed) => deed !== null) ?? null;
+  deedNear(feet: THREE.Vector3, facing: number): ReturnType<LivingVenue["deedNear"]> {
+    return this.#living.map((living) => living.deedNear(feet, facing)).find((deed) => deed !== null) ?? null;
   }
 
   hintInSeat(id: string): ThingHint | null {
@@ -94,7 +98,7 @@ export class Venues implements Fixture {
     }
     const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
     for (const { name } of awaited) if (!packages.has(name)) packages.set(name, new VenuePackage(name));
-    this.#prepareOne(awaited, frame.benches);
+    this.#prepareNext(awaited, frame.benches);
     for (const living of this.#living) living.step(frame);
   }
 
@@ -106,12 +110,16 @@ export class Venues implements Fixture {
     return this.#addresses.flatMap(({ living }) => living ?? []);
   }
 
-  #prepareOne(awaited: readonly Address[], benches: BenchStore): void {
+  #prepareNext(awaited: readonly Address[], benches: BenchStore): void {
     for (const address of awaited) {
       const delivery = packages.get(address.name)!;
       if (delivery.unpack()) return;
       if (!delivery.opened) continue;
-      address.living = new LivingVenue(address.name, address.shop, roomOf(address.shop), delivery.opened, benches);
+      address.raising ??= raiseVenue(address.name, address.shop, roomOf(address.shop), delivery.opened, benches);
+      let raised = address.raising.next();
+      while (address.wasReady && !raised.done) raised = address.raising.next();
+      if (!raised.done) return;
+      [address.raising, address.living] = [null, raised.value];
       this.root.add(address.living.root);
       this.root.updateMatrixWorld(true);
       return;
@@ -119,6 +127,7 @@ export class Venues implements Fixture {
   }
 
   #close(address: Address): void {
+    address.raising = null;
     if (!address.living) return;
     this.root.remove(address.living.root);
     address.living.dispose();

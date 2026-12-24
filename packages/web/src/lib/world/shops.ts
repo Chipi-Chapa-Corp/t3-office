@@ -130,9 +130,16 @@ export class Shops extends ShopRooms {
     const room = this.roomAt(x, z);
     const venue = room && this.venues.livingIn(room);
     if (venue) return venue.lamps;
+    if (!room) return this.#lampsBehindWindow(x, z);
     const lamps = super.lampsNear(x, z);
     const cinema = this.#cinemas.find(({ shop }) => shop === room);
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
+  }
+
+  #lampsBehindWindow(x: number, z: number): readonly RoomLamp[] {
+    const seen = this.windowAt(x, z);
+    const venue = seen && this.venues.livingIn(seen.shop);
+    return venue ? venue.lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * seen.closeness })) : [];
   }
 
   runCinemas(clock: number, listener: Spot, sounds: OfficeSoundEngine): void {
