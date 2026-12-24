@@ -29,8 +29,6 @@ import {
   type GraffitiSurface,
   type JanitorState,
   type OfficeLayout,
-  type ThingRequest,
-  type ThingSignal,
   type OfficeNavGrid,
   type PlacedFurniture,
   type PlacedObject,
@@ -39,6 +37,8 @@ import {
   type T3ThreadSummary,
   type VakhterStatus,
   type VinylTrackId,
+  type HandsRequest,
+  paintOfCan,
 } from "@t3-office/protocol";
 import {
   type AgentStandHitData,
@@ -164,7 +164,7 @@ import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
 import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
-import { PLACES, stockRacks } from "../lib/things/racks.ts";
+import { isRack, stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
 import { PUSHED_SPEED } from "../lib/things/skating.ts";
@@ -322,7 +322,6 @@ export interface OfficeScene3DProps {
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
   readonly onRemoveFurniture: (id: string) => void;
   readonly onInteractFurniture: (furnitureId: string) => void;
-  readonly onOpenFurnitureMenu: (furnitureId: string) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing, elev?: number) => void;
   readonly onSitSelf: (
@@ -339,7 +338,6 @@ export interface OfficeScene3DProps {
   readonly onThrowAgent?: (targetX: number, targetY: number) => void;
   readonly onPaintGraffiti?: (payload: {
     readonly strokeId: string;
-    readonly color: string;
     readonly surface: GraffitiSurface;
     readonly nx: number;
     readonly ny: number;
@@ -1007,12 +1005,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   };
   const cameBeforeSittingRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const paintHeldBy = (avatarId: string) => {
-    const held = props.thingStore.heldBy(avatarId);
+    const held = propsRef.current.thingStore.heldBy(avatarId);
     return held ? paintOfCan(held.id) : undefined;
   };
-  const operate = ({ id, kind }: PlacedFurniture): void => {
-    if (kind === "jukebox") propsRef.current.onOpenFurnitureMenu(id);
-    else if (!PLACES[kind]) propsRef.current.onInteractFurniture(id);
+  const operate = (item: PlacedFurniture): void => {
+    if (!isRack(item)) propsRef.current.onInteractFurniture(item.id);
   };
   const findTelescopeNear = () => {
     const pos = localPosRef.current;
@@ -3960,7 +3957,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           propsRef.current.soundEngine.playSprayBurst();
           propsRef.current.onPaintGraffiti?.({
             strokeId,
-            color,
             surface: surf.surface,
             nx: surf.nx,
             ny: surf.ny,
@@ -4228,7 +4224,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 active.lastSentCount = active.points.length;
                 propsRef.current.onPaintGraffiti?.({
                   strokeId: active.strokeId,
-                  color: active.color,
                   surface: active.surface,
                   nx: active.nx,
                   ny: active.ny,
@@ -4351,7 +4346,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (done.points.length !== done.lastSentCount) {
           propsRef.current.onPaintGraffiti?.({
             strokeId: done.strokeId,
-            color: done.color,
             surface: done.surface,
             nx: done.nx,
             ny: done.ny,

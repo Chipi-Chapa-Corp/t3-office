@@ -964,6 +964,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal)["type"] | "clear_graffiti" | "interact_furniture" }>;
 
 export const MinigameEventMessageSchema = z.object({
   type: z.literal("minigame_event"),

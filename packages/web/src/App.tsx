@@ -45,9 +45,8 @@ import {
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
-  type ThingRequest,
-  type ThingSignal,
   type GraffitiPoint,
+  type HandsRequest,
   type GraffitiStroke,
   type GraffitiSurface,
   type JanitorState,
@@ -71,7 +70,6 @@ import {
   type T3ThreadConfig,
   type T3ThreadStatus,
   type T3ThreadSummary,
-  type VinylTrackId,
   type UploadAttachmentInput,
   type VakhterStatus,
 } from "@t3-office/protocol";
@@ -152,13 +150,6 @@ const MediaLightbox = lazy(() =>
   import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
 );
 const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
-const SprayShop = lazy(() =>
-  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.SprayShop })),
-);
-const VinylPlayer = lazy(() =>
-  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.VinylPlayer })),
-);
-
 const EMPTY_LAYOUT: OfficeLayout = {
   width: 1240,
   height: 2560,
@@ -400,9 +391,6 @@ export function App() {
   }, []);
   const [showAddThreadMenu, setShowAddThreadMenu] = useSurvivingState("thread-menu", false);
   const [threadFilter, setThreadFilter] = useSurvivingState("thread-filter", "");
-  const [menuItemId, setMenuItemId] = useSurvivingState<string | null>("furniture-menu", null);
-  const menuItem = menuItemId ? furniture.find((item) => item.id === menuItemId) : null;
-  const closeFurnitureMenu = () => setMenuItemId(null);
   const [buildMode, setBuildMode] = useSurvivingState("build-mode", false);
   const [buildTool, setBuildTool] = useSurvivingState<FurnitureKind | "delete">("build-tool", "sofa");
   const handleToggleBuildDelete = useCallback(
@@ -1405,18 +1393,6 @@ export function App() {
     setActiveMiniGame(null);
   }, []);
 
-  const handleSelectJukeboxTrack = useCallback(
-    (furnitureId: string, track: VinylTrackId | null) => {
-      clientRef.current?.send({
-        type: "interact_furniture",
-        furnitureId,
-        track,
-      });
-      setMenuItemId(null);
-    },
-    [],
-  );
-
   const handleInteractFurniture = useCallback(
     (furnitureId: string) => {
       clientRef.current?.send({ type: "interact_furniture", furnitureId });
@@ -1524,7 +1500,6 @@ export function App() {
   const handlePaintGraffiti = useCallback(
     (payload: {
       readonly strokeId: string;
-      readonly color: string;
       readonly surface: GraffitiSurface;
       readonly nx: number;
       readonly ny: number;
@@ -1534,7 +1509,6 @@ export function App() {
       clientRef.current?.send({
         type: "paint_graffiti",
         strokeId: payload.strokeId,
-        color: payload.color,
         surface: payload.surface,
         nx: payload.nx,
         ny: payload.ny,
@@ -2382,7 +2356,7 @@ export function App() {
               showHostModal ||
               showWardrobe ||
               expandedChatOpen ||
-              Boolean(menuItem || activeMiniGame || activeStand || mediaLightbox)
+              Boolean(activeMiniGame || activeStand || mediaLightbox)
             }
             onUseMirror={() => setShowWardrobe(true)}
             layout={layout}
@@ -2411,7 +2385,6 @@ export function App() {
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
-            onOpenFurnitureMenu={setMenuItemId}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
@@ -2682,33 +2655,21 @@ export function App() {
             </div>
           </div>
 
-          <Suspense fallback={null}>
-            {menuItem?.kind === "jukebox" && (
-              <VinylPlayer
-                track={menuItem.track ?? DEFAULT_VINYL_TRACK_ID}
-                playing={menuItem.lit ?? true}
-                onPlay={(track) => handleSelectJukeboxTrack(menuItem.id, track)}
-                onClose={closeFurnitureMenu}
-              />
-            )}
-          </Suspense>
           {selfHoldingMop && !buildMode && !activeMiniGame && (
             <div className="equipped-gear-hud">
-              {selfHoldingMop && (
-                <button
-                  type="button"
-                  className="equipped-gear-pill"
-                  onClick={() => handleEquipMop(false)}
-                  title="Hold LMB to mop floors and erase graffiti"
-                >
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M15 3 9 14" />
-                    <path d="M5 15h9l1.5 5H3.5L5 15z" />
-                  </svg>
-                  <span>Mop</span>
-                  <X size={14} />
-                </button>
-              )}
+              <button
+                type="button"
+                className="equipped-gear-pill"
+                onClick={() => handleEquipMop(false)}
+                title="Hold LMB to mop floors and erase graffiti"
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 3 9 14" />
+                  <path d="M5 15h9l1.5 5H3.5L5 15z" />
+                </svg>
+                <span>Mop</span>
+                <X size={14} />
+              </button>
             </div>
           )}
 

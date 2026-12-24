@@ -1,4 +1,4 @@
-import { type Collider, distanceToCollider, type Facing, LAST_STEP, spareOf, type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, distanceToCollider, type Facing, type HandsRequest, LAST_STEP, spareOf, type ThingRequest, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
@@ -77,6 +77,7 @@ function hintHeld({ step, isUsed }: HeldThing, spec: ThingSpec): HintKeys {
   if (thrown) return [["E", thrown.start], ...(spec.isPaper ? [["R", "Write on it"] as const] : []), down];
   if (use.type === "tune") return [["E", step === 0 ? use.start : step < use.tunes.length ? use.next : use.stop], down];
   if (use.type === "spray") return [["Click", "Paint"], down];
+  if (use.type === "fixed") return [down];
   if (!isUsed) return [["E", use.start], down];
   if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
   if (use.type === "raise") return use.again ? [["E", use.again], ["Q", use.stop]] : [["E", use.stop]];
@@ -101,7 +102,7 @@ const cornersOf = ({ spec: { body, halfLength }, spot }: FoundThing): THREE.Vect
 function labelFor(thing: FoundThing, sight: THREE.Ray | null, among: readonly FoundThing[]): Omit<ThingHint, "keys"> {
   const around = new THREE.Box3().setFromPoints(cornersOf(thing));
   const { x, y, z } = around.getCenter(new THREE.Vector3());
-  const title = thing.spec.name;
+  const title = thing.press?.title ?? thing.spec.name;
   if (!sight) return { title, at: [x, around.max.y + LABEL_GAP, z] };
   const side = new THREE.Vector3(-sight.direction.z, 0, sight.direction.x).normalize();
   const along = (spotX: number, spotZ: number) => (spotX - x) * side.x + (spotZ - z) * side.z;
@@ -169,7 +170,7 @@ export class ThingHands {
     } else if (use.type === "tune") this.#ask({ type: "use_thing", id, step: (step + 1) % (use.tunes.length + 1), isUsed: false }, world);
     else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
     else if (use.type === "release") this.lose(world, AS_IT_IS);
-    else if (use.type === "spray") return true;
+    else if (use.type === "spray" || use.type === "fixed") return true;
     else if (use.type === "wipe") {
       this.#send({ type: "clear_graffiti" });
       this.#sounds().playSplash(1);
@@ -296,7 +297,7 @@ export class ThingHands {
     const incoming = this.#catching.incoming(world);
     if (incoming) return { at: overhead, keys: this.#catching.isAwaiting(incoming) ? [] : [["E", "Catch"]] };
     const nearest = this.#nearest(world, rivalDistance, this.#offered());
-    if (nearest) return { ...labelFor(nearest, world.sight, this.#offered()), keys: nearest.isVacant ? [["E", "Take another"]] : hintLoose(nearest.spec) };
+    if (nearest) return { ...labelFor(nearest, world.sight, this.#offered()), keys: nearest.isVacant ? [["E", "Take another"]] : nearest.press ? [["E", nearest.press.action]] : hintLoose(nearest.spec) };
     const worn = this.#store.wornBy(selfId);
     const use = worn && specOf(worn)!.use;
     return use && use.type === "wear" && isFresh ? { at: overhead, keys: [["Q", use.stop]] } : null;
@@ -350,7 +351,8 @@ export class ThingHands {
   #takeNearest(world: HandsWorld, rivalDistance: number, isUsed: boolean, isSeen = false): boolean {
     const thing = this.#nearest(world, rivalDistance, this.#offered(), isSeen);
     if (!thing) return false;
-    if (!thing.isVacant) this.#take(thing, world, isUsed);
+    if (thing.press) this.#send(thing.press.request);
+    else if (!thing.isVacant) this.#take(thing, world, isUsed);
     else {
       const { x, y } = world.self;
       this.#ask({ type: "take_thing", id: spareOf(kindOf(thing.id), world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);

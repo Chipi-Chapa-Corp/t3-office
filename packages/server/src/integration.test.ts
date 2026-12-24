@@ -1671,16 +1671,13 @@ describe("t3-office end-to-end integration", () => {
     expect(bucket.x).toBe(outdoorX);
     expect(bucket.y).toBe(outdoorY);
 
-    alice.send({ type: "equip_spray", color: "#ef4444" });
-    await alice.waitFor(
-      "avatar_updated",
-      (m) => m.avatar.id === welcome.selfId && m.avatar.heldSprayColor === "#ef4444",
-    );
+    const self = welcome.avatars.find(({ id }) => id === welcome.selfId)!;
+    alice.send({ type: "take_thing", id: "spray_red:rack", x: self.x, y: self.y, isUsed: false });
+    await alice.waitFor("thing_updated", ({ thing }) => thing.place.type === "held");
 
     alice.send({
       type: "paint_graffiti",
       strokeId: "stroke-mop-1",
-      color: "#ef4444",
       surface: "floor",
       nx: 0,
       ny: 1,

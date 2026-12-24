@@ -19,6 +19,7 @@ import { carvePaperPlane, paperPlane } from "./kinds/paperPlane.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
 import { carvePopcorn, popcorn } from "./kinds/popcorn.ts";
 import { carvePopper, popper } from "./kinds/popper.ts";
+import { carveRecords, records } from "./kinds/records.ts";
 import { carveRollerblades, rollerblades } from "./kinds/rollerblades.ts";
 import { carveScooter, scooter } from "./kinds/scooter.ts";
 import { carveSkateboard, skateboard } from "./kinds/skateboard.ts";
@@ -69,6 +70,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   water_balloon: waterBalloon,
   watering_can: wateringCan,
   ...guitars,
+  ...records,
   ...sprayCans,
 };
 export const GROWING: ReadonlySet<ThingSpec> = new Set([flower, tomato]);
@@ -94,6 +96,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carvePartyBalloon(),
   ...carvePopcorn(),
   ...carvePopper(),
+  ...carveRecords(),
   ...carveRollerblades(),
   ...carveScooter(),
   ...carveSkateboard(),

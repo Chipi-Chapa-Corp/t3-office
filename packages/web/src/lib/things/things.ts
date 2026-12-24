@@ -1,4 +1,4 @@
-import { type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import { type HandsRequest, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import * as THREE from "three";
 import type { ParticlePool3D } from "../particlePool3d.ts";
