@@ -1,6 +1,6 @@
 import { Carver } from "./carver.ts";
 import { blend } from "./sculptor.ts";
-import { along, any, BRASS, CREAM, IRON, LIT, PAINTED, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "./shopJoinery.ts";
+import { along, any, BRASS, CREAM, disc, IRON, LIT, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 import { bicycle } from "./shopProps.ts";
 
 const ARROWS = [[0, 0.24, 0xf0487a], [0.24, 0, 0x4ad0d8], [0, -0.24, 0xf0487a], [-0.24, 0, 0x4ad0d8]] as const;
@@ -10,8 +10,8 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
     const a = new Carver(730, 0.35);
     const coat = 0xf1e6d2;
     const mane = 0xc98a45;
-    a.cylinder(0.62, 0.1, [0, 0, 0], WALNUT, 0.02, 28);
-    a.cylinder(0.55, 0.05, [0, 0, 0.1], 0x8c3434, 0.015, 28);
+    disc(a, 0.62, 0.1, [0, 0, 0], WALNUT, 28, 0.02);
+    disc(a, 0.55, 0.05, [0, 0, 0.1], 0x8c3434, 28, 0.015);
     for (let i = 0; i < 14; i += 1) a.ball(0.026, [Math.cos((i / 14) * TAU) * 0.6, Math.sin((i / 14) * TAU) * 0.6, 0.075], 0xffdca0, 1, LIT);
     a.cylinder(0.024, 2.2, [0, 0, 0.12], BRASS, 0, 10);
     for (let i = 0; i < 16; i += 1) a.ball(0.031, [Math.cos(i * 1.1) * 0.012, Math.sin(i * 1.1) * 0.012, 1.42 + i * 0.05], BRASS, 1);
@@ -43,7 +43,7 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
   },
   mortar_island: () => {
     const a = new Carver(731, 0.35);
-    a.cylinder(0.62, 0.08, [0, 0, 0], IRON, 0, 28);
+    disc(a, 0.62, 0.08, [0, 0, 0], IRON, 28);
     a.cylinder(0.6, 0.72, [0, 0, 0.08], WHITE, 0.01, 12, PAINTED);
     for (let i = 0; i < 12; i += 1) {
       a.at([0, 0, 0], [0, 0, ((i + 0.5) / 12) * TAU], () => {
@@ -53,19 +53,19 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
         }
       });
     }
-    a.cylinder(0.68, 0.05, [0, 0, 0.8], CREAM, 0.015, 28);
+    disc(a, 0.68, 0.05, [0, 0, 0.8], CREAM, 28, 0.015);
     a.lathe([[0.17, 0], [0.18, 0.035], [0.09, 0.08], [0.1, 0.12], [0.25, 0.26], [0.29, 0.46], [0.32, 0.5], [0.29, 0.52], [0.25, 0.46], [0.18, 0.3], [0, 0.26]], [0, 0, 0.85], BRASS, 24, { smooth: 50 });
     a.at([0.08, 0, 1.18], [0, 0.42, 0], () => a.lathe([[0.02, 0], [0.065, 0.04], [0.04, 0.14], [0.03, 0.4], [0.055, 0.5], [0.02, 0.55]], [0, 0, -0.04], BRASS, 12, { smooth: 60 }));
     for (let i = 0; i < 10; i += 1) {
       const angle = (i / 10) * TAU;
       const color = any(a, [0x3f7f6a, 0x8c5a2c, 0x35608c, 0xa8443a]);
-      a.lathe([[0.045, 0], [0.05, 0.02], [0.05, 0.12], [0.018, 0.15], [0.018, 0.18], [0.028, 0.19]], [Math.cos(angle) * 0.53, Math.sin(angle) * 0.53, 0.85], color, 10, { smooth: 40 });
+      turned(a, [[0.05, 0], [0.05, 0.12], [0.018, 0.15], [0.018, 0.19], [0, 0.19]], [Math.cos(angle) * 0.53, Math.sin(angle) * 0.53, 0.85], color, 9);
     }
     return a;
   },
   repair_stand: () => {
     const a = new Carver(732, 0.35);
-    a.cylinder(0.64, 0.02, [0, 0, 0], 0x33383f, 0, 28);
+    disc(a, 0.64, 0.02, [0, 0, 0], 0x33383f, 28);
     for (let i = 0; i < 3; i += 1) a.at([0, 0.16, 0], [0, 0, (i / 3) * TAU], () => a.tube([[0, 0, 0.3], [0, 0.42, 0.04]], 0.02, 0xb83c38, 7));
     a.cylinder(0.028, 1.5, [0, 0.16, 0.1], 0xb83c38, 0, 10);
     a.box([0.07, 0.2, 0.07], [0, 0.09, 1.38], IRON, 0.015);

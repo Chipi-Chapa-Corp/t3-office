@@ -1,5 +1,5 @@
-import { encodeLook, lookOfIdentity } from "@t3-office/protocol";
-import type * as THREE from "three";
+import { encodeLook, LOOK_OPTIONS, type Look, lookOfShopkeeper } from "@t3-office/protocol";
+import * as THREE from "three";
 import type { Crowd, Person } from "../people/crowd.ts";
 import { Keeper } from "./keeper.ts";
 import type { Stance } from "./plan.ts";
@@ -11,6 +11,13 @@ const SEEN_WITHIN = 13;
 interface Employee {
   readonly keeper: Keeper;
   readonly person: Person;
+}
+
+function clothLike(paint: number): Look["outerColor"] {
+  const toneOf = (color: number) => new THREE.Vector3().setFromColor(new THREE.Color(color));
+  const wanted = toneOf(paint);
+  const missedBy = (cloth: number) => toneOf(cloth).distanceTo(wanted);
+  return LOOK_OPTIONS.outerColor.reduce((best, cloth) => (missedBy(cloth) < missedBy(best) ? cloth : best));
 }
 
 export class Shopkeepers {
@@ -40,8 +47,8 @@ export class Shopkeepers {
   }
 
   #employ(shop: Shop, post: Stance, crowd: Crowd): Employee {
-    const { trade, building } = shop;
-    const person = crowd.enter(encodeLook(lookOfIdentity(`${trade}:${building.seed}`)), () => undefined);
+    const { trade, building, decor } = shop;
+    const person = crowd.enter(encodeLook(lookOfShopkeeper(`${trade}:${building.seed}`, clothLike(decor.paint))), () => undefined);
     person.skeleton.root.position.set(post.x, shop.y, post.z);
     const employee = { keeper: new Keeper(post, (building.seed % 97) * 0.7), person };
     this.#staff.set(shop, employee);
