@@ -48,6 +48,7 @@ export const CINEMA_PROPS: Readonly<Record<string, () => Carver>> = {
     const a = new Carver(311, 0);
     for (const s of SIDES) {
       a.box([0.58, 0.05, 0.94], [s * 0.32, 0.12, 1.5], BRASS, 0.012);
+      a.quad(0.58, 0.94, [s * 0.32, 0.146, 1.5], DARK_VELVET, { turn: [0, 0, Math.PI] });
       a.at([s * 0.32, 0.085, 1.5], [0, 0, 0], () => {
         const [sky, sun, hill] = s < 0 ? [0x2f4468, 0xf0c04c, 0x7a3a4a] : [0xc8593c, 0xf3e4c4, 0x2f3340];
         a.box([0.5, 0.02, 0.86], [0, 0, 0], sky);
