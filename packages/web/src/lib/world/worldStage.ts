@@ -14,7 +14,8 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
-import { type Kit, orderKit } from "./kit.ts";
+import { orderKit } from "./kit.ts";
+import type { Kit } from "./kitMesh.ts";
 import { Cutaway } from "./cutaway.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
@@ -122,9 +123,10 @@ export class WorldStage {
   }
 
   sync(frame: StageFrame): void {
+    const [interior, exterior] = [this.#interior, this.#exterior];
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
-    if (isInteriorStale || isExteriorStale) this.#paintLight();
+    if (this.#interior !== interior || this.#exterior !== exterior) this.#paintLight();
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
