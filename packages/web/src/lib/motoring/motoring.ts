@@ -9,6 +9,7 @@ import { eyeAboard, sitAboard } from "./aboard.ts";
 import { Chase } from "./chase.ts";
 import { parkMotors } from "./homes.ts";
 import type { MotorHome } from "./models.ts";
+import type { Motor } from "./motor.ts";
 import { MotorSounds } from "./motorSounds.ts";
 import { type Knock, Motors, type MotorWorld } from "./motors.ts";
 import { MotorStage } from "./motorStage.ts";
@@ -21,6 +22,7 @@ export class Motoring {
   readonly stage = new MotorStage();
   readonly chase = new Chase();
   readonly #sounds: MotorSounds;
+  readonly #drivers = new Map<Motor, BearerBody>();
 
   constructor(store: MotorStore, send: (request: ThingRequest | DriveThing) => void, sounds: () => OfficeSoundEngine) {
     this.motors = new Motors(store, send);
@@ -34,6 +36,7 @@ export class Motoring {
   step(world: MotorWorld, pose: CameraPose, viewpoint: Viewpoint): readonly Knock[] {
     const { motors } = this;
     motors.step(world);
+    for (const motor of this.#drivers.keys()) if (!world.seated.includes(motor.ticket(0))) this.#drivers.delete(motor);
     const own = world.seat === null ? null : motors.motorOf(world.seat);
     this.chase.follow(own, pose, viewpoint, world.dt);
     this.stage.draw(motors.all, own, motors.gate, viewpoint.position, world.now, world.dt);
@@ -44,7 +47,11 @@ export class Motoring {
 
   sit(seat: string, skeleton: Skeleton, bearer: BearerBody): void {
     const ticket = this.motors.read(seat);
-    if (ticket) sitAboard(ticket.motor, ticket.index, skeleton, bearer);
+    if (!ticket) return;
+    const { motor, index } = ticket;
+    if (index === 0) this.#drivers.set(motor, bearer);
+    const isPillion = index > 0 && motor.model.handling.leansIn;
+    sitAboard(motor, index, skeleton, bearer, isPillion ? (this.#drivers.get(motor) ?? null) : null);
   }
 
   eyeIn(seat: string | null): THREE.Vector3 | null {
