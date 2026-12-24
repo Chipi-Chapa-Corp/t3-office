@@ -33,7 +33,7 @@ const describeCar = ({ x, z, speed, halfLength }: Traffic["cars"][number]) => `$
 const nobody: Crowd = () => [];
 const thereAndBack = (time: number, seconds: number, reach: number) => Math.max(-reach, Math.min(reach, (Math.abs((time % (seconds * 2)) - seconds) - seconds / 2) * RUNS));
 
-describe.each<{ quarters: readonly QuarterName[] }>([{ quarters: [] }, { quarters: QuarterNameSchema.options }])("cars drive like cars with $quarters open", { timeout: 120_000 }, ({ quarters }) => {
+describe.each<{ quarters: readonly QuarterName[]; shareOfTwins: number }>([{ quarters: [], shareOfTwins: 0.002 }, { quarters: QuarterNameSchema.options, shareOfTwins: 0.03 }])("cars drive like cars with $quarters open", { timeout: 120_000 }, ({ quarters, shareOfTwins }) => {
   let plan: CityPlan;
   let routes: TrafficPlan;
   let rehearse: Rehearse;
@@ -103,14 +103,15 @@ describe.each<{ quarters: readonly QuarterName[] }>([{ quarters: [] }, { quarter
 
   it("hardly ever sends two of the same model behind each other, and the baker has one van", () => {
     const traffic = open();
-    let together = 0;
+    let [together, all] = [0, 0];
     for (let time = 0; time < PERIOD; time += 1) {
       show(traffic, time, []);
       const cars = traffic.rides.filter(({ asset, isAway }) => !isAway && asset in FLEET);
       expect(cars.filter(({ asset }) => asset === "car_baker").length).toBeLessThan(2);
+      all += cars.length;
       together += cars.filter((car, i) => cars.slice(i + 1).some(({ asset, x, z, yaw }) => asset === car.asset && Math.hypot(x - car.x, z - car.z) < TWINS_WITHIN && Math.cos(yaw - car.yaw) > 0.7)).length;
     }
-    expect(together).toBeLessThan(PERIOD * 0.05);
+    expect(together / all).toBeLessThan(shareOfTwins);
   });
 
   it("also a car that was held up for so long that its next trip should have begun", () => {

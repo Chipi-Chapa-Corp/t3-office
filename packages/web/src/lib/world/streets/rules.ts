@@ -71,7 +71,7 @@ export function lightFor(axis: Phasing, timeSec: number): Phase {
 export function enter(route: Route, build: Build, others: readonly Mover[] = []): Mover {
   const mover: Mover = { build, route, cruise: build.cruise, at: 0, speed: 0, alarm: 0, granted: 0, called: 0, stood: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segments[0]! };
   const room = route.gates.length > 0 ? route.gates[0]!.line - noseOf(mover) : Infinity;
-  mover.speed = Math.min(paceThroughCorners(mover), slowingDownTo(0, room), ...findTraffic(mover, others).map((lead) => slowingDownTo(lead.speed, lead.room - ENTERS_BEHIND)));
+  mover.speed = Math.min(paceThroughCorners(mover, AT_LEISURE.haste), slowingDownTo(0, room), ...findTraffic(mover, others).map((lead) => slowingDownTo(lead.speed, lead.room - ENTERS_BEHIND)));
   return mover;
 }
 
@@ -204,17 +204,17 @@ function slowingDownTo(pace: number, room: number): number {
   return Math.sqrt(pace * pace + 2 * CORNER_BRAKING * Math.max(0, room));
 }
 
-function paceThroughCorners({ route, at, cruise, build }: Mover): number {
-  let pace = cruise;
+function paceThroughCorners({ route, at, cruise, build }: Mover, haste: number): number {
+  let pace = cruise * haste;
   for (const { line, clear, turn, pace: corner } of route.gates) {
     if (turn === "straight" || clear + build.length / 3 < at || line > at + CORNER_LOOKAHEAD) continue;
-    pace = Math.min(pace, slowingDownTo(corner, line - at));
+    pace = Math.min(pace, slowingDownTo(corner * haste, line - at));
   }
   for (const { from, to, pace: limit } of route.limits) {
-    if (at - build.length / 2 < to) pace = Math.min(pace, slowingDownTo(limit, from - at));
+    if (at - build.length / 2 < to) pace = Math.min(pace, slowingDownTo(limit * haste, from - at));
   }
   for (const { at: place, isAside } of route.calls) {
-    if (isAside && at < place + BESIDE_BAY.reach) pace = Math.min(pace, slowingDownTo(BESIDE_BAY.pace, place - BESIDE_BAY.reach - at));
+    if (isAside && at < place + BESIDE_BAY.reach) pace = Math.min(pace, slowingDownTo(BESIDE_BAY.pace * haste, place - BESIDE_BAY.reach - at));
   }
   return pace;
 }
@@ -243,7 +243,7 @@ export function advance(streets: Streets, me: Mover, others: readonly Mover[], l
       me.stood = 0;
     } else leads.push({ room: room + 0.9, speed: 0 });
   }
-  const pace = { cruise: paceThroughCorners(me) * haste, speed: me.speed, alarm: me.alarm };
+  const pace = { cruise: paceThroughCorners(me, haste), speed: me.speed, alarm: me.alarm };
   drive(pace, leads, dt);
   me.speed = Math.min(pace.speed, Math.max(fastest, me.speed - CORNER_BRAKING * dt));
   me.alarm = pace.alarm;
