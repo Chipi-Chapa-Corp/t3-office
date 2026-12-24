@@ -233,12 +233,12 @@ export class WorldStage {
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     const outdoors = [...place.plan.placements, ...exterior.garden.placements];
-    const street = new KitBatch(this.#kit, [...outdoors, ...place.things.map(placeHome)], "street");
-    things.attachHomes(street, outdoors.length);
+    const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
+    things.attachHomes(place.outdoorThings, street, outdoors.length);
     exterior.street = street;
     exterior.batches = [
       street,
-      ...place.shops.attach(this.#kit),
+      ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];
     exterior.root.add(...exterior.batches.map((batch) => batch.root));

@@ -16,11 +16,14 @@ function power(signal: Signal, from: number, to: number): number {
 }
 
 function strengthAt(signal: Signal, hz: number): number {
-  let [re, im] = [0, 0];
+  const [stepCos, stepSin] = [Math.cos((2 * Math.PI * hz) / SAMPLE_RATE), Math.sin((2 * Math.PI * hz) / SAMPLE_RATE)];
+  let [cos, sin, re, im] = [1, 0, 0, 0];
   for (let i = 0; i < signal.length; i += 1) {
-    const window = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / signal.length);
-    re += signal[i]! * window * Math.cos((2 * Math.PI * hz * i) / SAMPLE_RATE);
-    im += signal[i]! * window * Math.sin((2 * Math.PI * hz * i) / SAMPLE_RATE);
+    const share = i / signal.length;
+    const value = signal[i]! * share * (1 - share);
+    re += value * cos;
+    im += value * sin;
+    [cos, sin] = [cos * stepCos - sin * stepSin, sin * stepCos + cos * stepSin];
   }
   return Math.hypot(re, im);
 }
@@ -39,8 +42,8 @@ describe.each(voices)("the %s", (_name, voice) => {
     for (const note of [Math.min(...notes), Math.max(...notes)]) {
       const out = new Float32Array(SAMPLE_RATE);
       ringString(out, hzOf(note), [{ at: 0, strength: 1 }], voice, seeded(note));
-      const cents = Array.from({ length: 81 }, (_, i) => (i - 40) / 2);
-      const best = cents.reduce((winner, cent) => (strengthAt(out, hzOf(note + cent / 100)) > strengthAt(out, hzOf(note + winner / 100)) ? cent : winner));
+      const strengths = Array.from({ length: 41 }, (_, i) => strengthAt(out, hzOf(note + (i - 20) / 100)));
+      const best = strengths.indexOf(Math.max(...strengths)) - 20;
       expect(Math.abs(best)).toBeLessThanOrEqual(3);
     }
   });

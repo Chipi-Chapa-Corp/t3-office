@@ -13,7 +13,7 @@ const WOOD = { spruce: 0xe3b368, cedar: 0xb8733c, koa: 0xb06a35, painted: 0xffff
 const NECK_WOOD = 0x8a5533;
 const BOARD = 0.006;
 const HEAD_DROP = 0.016;
-const SMOOTHING = 3;
+const SMOOTHING = 2;
 const INLAID = [3, 5, 7, 9, 12, 15, 17] as const;
 
 type Spot = readonly [number, number];

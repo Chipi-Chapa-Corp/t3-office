@@ -61,7 +61,7 @@ export type ThingCarry =
 export interface Signals {
   readonly keys: Readonly<Record<string, number>>;
   readonly hint: readonly [key: string, action: string];
-  readonly sound: (sounds: OfficeSoundEngine, signal: number, loudness: number) => void;
+  readonly sound: (sounds: OfficeSoundEngine, signal: number, loudness: number, id: string) => void;
 }
 
 export type ThingUse =
@@ -69,7 +69,7 @@ export type ThingUse =
   | { readonly type: "throw"; readonly start: string; readonly speed: number; readonly body: RollingBody }
   | { readonly type: "eat"; readonly start: string; readonly bites: number; readonly hold: Hold }
   | { readonly type: "read"; readonly start: string; readonly next: string; readonly stop: string; readonly pages: number; readonly hold: Hold }
-  | { readonly type: "play"; readonly start: string; readonly stop: string; readonly hold: (signal: number, beat: number) => Hold; readonly signals: Signals }
+  | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly hush: (sounds: OfficeSoundEngine, id: string) => void; readonly signals: Signals }
   | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly on: Pose };
 
 export interface RollingBody {
@@ -88,6 +88,7 @@ export interface ThingSpec {
   readonly paints: readonly number[];
   readonly halfLength: number;
   readonly rests: Readonly<{ readonly put: ThingRest; readonly dropped: ThingRest }>;
+  readonly hung?: ThingRest;
   readonly carry: ThingCarry;
   readonly use: ThingUse;
   readonly sound: (sounds: OfficeSoundEngine, moment: ThingMoment, loudness: number) => void;

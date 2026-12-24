@@ -60,6 +60,7 @@ export class Neighbourhood extends Place {
   readonly flow: Traffic;
   readonly #shrubs: readonly Collider[];
   readonly #stones: readonly Collider[];
+  readonly outdoorThings: readonly ThingHome[];
   readonly #things: readonly ThingHome[];
   #night = 0;
 
@@ -74,7 +75,8 @@ export class Neighbourhood extends Place {
     this.detours = [...shrubs, ...stones];
     this.#shrubs = shrubs;
     this.#stones = stones;
-    this.#things = [...this.plan.things, ...this.garden.things, ...stockOn([...this.plan.placements, ...this.garden.placements])];
+    this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn([...this.plan.placements, ...this.garden.placements])];
+    this.#things = [...this.outdoorThings, ...this.shops.wares];
     this.footprint = footprint;
     this.outline = outlineOf(layout);
   }
