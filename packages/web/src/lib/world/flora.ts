@@ -1,6 +1,6 @@
 import { CLIMBER_RECIPES } from "./climbers.ts";
 import type { PackedGeometry } from "./kitFormat.ts";
-import { blade, PERENNIAL_RECIPES } from "./perennials.ts";
+import { blade, PERENNIAL_RECIPES, salvia } from "./perennials.ts";
 import { seeded } from "./random.ts";
 import { along, blend, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
 import { SHRUB_RECIPES } from "./shrubs.ts";
@@ -8,18 +8,18 @@ import { growTree, streetTree, TREE_FORMS, type TreeForm, treePit } from "./tree
 
 const GOLDEN = 2.39996;
 
-function fern(): Sculptor {
+function fern(pairs: number, width: number): Sculptor {
   const m = new Sculptor();
   for (let i = 0; i < 9; i += 1) {
     const a = (i / 9) * Math.PI * 2 + (i % 2) * 0.2;
     const reach = i % 2 ? 0.62 : 0.5;
     const at = (t: number): Vec => [Math.cos(a) * reach * t, 0.44 * Math.sin(t * 2.3) * (i % 2 ? 0.8 : 1), Math.sin(a) * reach * t];
-    for (let k = 1; k < 11; k += 1) {
-      const t = k / 11;
+    for (let k = 1; k <= pairs; k += 1) {
+      const t = k / (pairs + 1);
       for (const side of [-1, 1]) {
         const out = a + side * 1.15;
         const size = 0.17 * Math.sin(Math.PI * (0.12 + t * 0.86));
-        m.leaf(at(t), unit([Math.cos(out), -0.1, Math.sin(out)]), [0, 1, 0], size, 0.045, unit([Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4]), 0x34572c, blend(0x5d8a3e, 0xa5bf66, t), 0.2 + 0.5 * t);
+        m.leaf(at(t), unit([Math.cos(out), -0.1, Math.sin(out)]), [0, 1, 0], size, width, unit([Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4]), 0x34572c, blend(0x5d8a3e, 0xa5bf66, t), 0.2 + 0.5 * t);
       }
     }
   }
@@ -119,7 +119,7 @@ const PLANTS = {
   ...SHRUB_RECIPES,
   ...CLIMBER_RECIPES,
   ...PERENNIAL_RECIPES,
-  fern,
+  fern: () => fern(10, 0.045),
   reeds,
   lily,
   rocks_a: () => rocks(4, 3),
@@ -127,5 +127,7 @@ const PLANTS = {
   log_seat: logSeat,
 } satisfies Readonly<Record<string, () => { build(): PackedGeometry }>>;
 export type PlantName = keyof typeof PLANTS;
+const ACROSS_THE_ROOM = { fern: () => fern(4, 0.1), salvia: () => salvia({ leaves: 16, width: 0.12, stalks: 8, whorls: 4, petals: 3, length: 0.11 }) } satisfies Partial<typeof PLANTS>;
 
 export const FLORA_RECIPES = mapValues(PLANTS, (grow: () => { build(): PackedGeometry }) => () => grow().build());
+export const ACROSS_RECIPES = mapValues(ACROSS_THE_ROOM, (grow: () => Sculptor) => () => grow().build());

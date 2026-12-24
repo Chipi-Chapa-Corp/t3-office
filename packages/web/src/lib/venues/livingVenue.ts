@@ -96,6 +96,7 @@ export class LivingVenue {
   readonly #name: string;
   readonly #stance: Stance;
   readonly #room: Room;
+  readonly #batch: KitBatch;
   readonly #fixtures: Fixture[];
   readonly #running: Running;
   readonly #lamps: Lamp[];
@@ -114,6 +115,7 @@ export class LivingVenue {
     this.#room = room;
     this.#benches = benches;
     this.#keys = keys;
+    this.#batch = batch;
     this.#fixtures = [batch, glass];
     this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...behindWalls({ ...stance, ...room }), ...this.#toWorld(at) }));
     this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
@@ -142,6 +144,7 @@ export class LivingVenue {
     const passers = people.filter(({ at }) => !this.#isInside(at));
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
     this.#running.step({ dt, clock, hour, day, guests, passers, held: this.#held });
+    this.#batch.refine(focus);
     const listener = this.#inRoom(focus);
     const loudness = this.#isInside(listener) ? 1 : THROUGH_THE_WALL;
     for (const { ring, at } of this.#rung) {

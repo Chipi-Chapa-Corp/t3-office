@@ -115,12 +115,21 @@ function spire(m: Sculptor, stalk: Stalk, from: number, whorls: number, petals: 
   }
 }
 
-function salvia(): Sculptor {
+interface Fullness {
+  readonly leaves: number;
+  readonly width: number;
+  readonly stalks: number;
+  readonly whorls: number;
+  readonly petals: number;
+  readonly length: number;
+}
+
+export function salvia({ leaves, width, stalks, whorls, petals, length }: Fullness): Sculptor {
   const m = new Sculptor();
-  mound(m, { leaves: 34, height: 0.3, spread: 0.3, length: 0.17, width: 0.075, tones: GREY_LEAF });
-  for (const stalk of clump({ seed: 41, count: 16, spread: 0.2, lean: 0.12, heights: [0.48, 0.7] })) {
+  mound(m, { leaves, height: 0.3, spread: 0.3, length: 0.17, width, tones: GREY_LEAF });
+  for (const stalk of clump({ seed: 41, count: stalks, spread: 0.2, lean: 0.12, heights: [0.48, 0.7] })) {
     stem(m, stalk, 0.92, 0.007, 0x7a68b4);
-    spire(m, stalk, 0.4, 8, 4, 0.066, 0.6, 0x5a45b0, 0xb8a4f2);
+    spire(m, stalk, 0.4, whorls, petals, length, 0.6, 0x5a45b0, 0xb8a4f2);
   }
   return m;
 }
@@ -217,7 +226,7 @@ function moorGrass(): Sculptor {
 export const PERENNIAL_RECIPES = {
   tulips_a: () => tulips([0xb9503f, 0xd98a4a, 0xe9c46a], 3),
   tulips_b: () => tulips([0xe9d9dc, 0xc78fa0, 0xa796cf], 5),
-  salvia,
+  salvia: () => salvia({ leaves: 34, width: 0.075, stalks: 16, whorls: 8, petals: 4, length: 0.066 }),
   echinacea,
   allium,
   yarrow,
