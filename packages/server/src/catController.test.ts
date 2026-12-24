@@ -78,7 +78,7 @@ describe("the day of the cat", () => {
   });
 
   it("sits down beside a robot that has worked for long, faces it, and goes when it is done", () => {
-    const { cat, rooms, live, now } = office([]);
+    const { cat, rooms, live, now } = office(lounge());
     rooms.layout = layoutOf("running");
     live(2 * MINUTE);
     const seats = rooms.layout.zones.flatMap(({ kind, agentSeat }) => (kind === "main_desk" ? [agentSeat!] : []));
@@ -92,6 +92,7 @@ describe("the day of the cat", () => {
     rooms.layout = layoutOf("completed");
     live(1000);
     expect(besideSeat(cat.getNews().plan)).toBeUndefined();
+    expect(cat.getNews().plan.path.length).toBeGreaterThan(1);
   });
 
   it("never sits down in a room that is private", () => {
