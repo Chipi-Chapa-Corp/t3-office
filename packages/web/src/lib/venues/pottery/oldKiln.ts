@@ -1,0 +1,71 @@
+import { flat, type FloorPiece } from "../../world/floors.ts";
+import type { Quad } from "../../world/plan.ts";
+import type { Vec } from "../../world/sculptor.ts";
+import { OLD_POTS } from "./song.ts";
+import { KILN, KILN_AT } from "./sizes.ts";
+
+const RISER = 0.2;
+const TREAD = 0.27;
+const LIFT = { half: 0.66, sinks: 3.2, seconds: 7 } as const;
+const CRAWLWAY = { halfWidth: 0.55, length: 1.3 } as const;
+const PASSAGE = { halfWidth: 0.6, steps: 3 } as const;
+const FIRST = { halfWidth: 1.45, length: 2.6, height: 2.3 } as const;
+const GROWS = { halfWidth: 0.24, length: 0.28, height: 0.26 } as const;
+const NICHE = { up: 1.05, in: 0.24 } as const;
+
+export interface Chamber {
+  readonly out: readonly [back: number, front: number];
+  readonly floor: number;
+  readonly halfWidth: number;
+  readonly height: number;
+  readonly niche: Vec;
+}
+
+export interface OldKiln {
+  readonly pit: Quad;
+  readonly pieces: readonly FloorPiece[];
+  readonly chambers: readonly Chamber[];
+}
+
+const across = (halfWidth: number, back: number, front: number): Quad => ({ x0: KILN_AT[0] - halfWidth, x1: KILN_AT[0] + halfWidth, z0: back, z1: front });
+
+function stepDown(halfWidth: number, front: number, from: number, steps: number): FloorPiece[] {
+  return Array.from({ length: steps }, (_, i) => flat(across(halfWidth, front - (i + 1) * TREAD, front - i * TREAD), from - (i + 1) * RISER));
+}
+
+export type LiftWork = "down" | "up";
+
+export function sunkAt(lift: { readonly work: string; readonly at: number } | null, clock: number): number {
+  const share = Math.max(0, Math.min(1, (clock - (lift?.at ?? -Infinity) / 1000) / LIFT.seconds));
+  const gone = share * share * (3 - 2 * share);
+  return LIFT.sinks * (lift?.work === "down" ? gone : 1 - gone);
+}
+
+export function digOldKiln(sunk: (clock: number) => number): OldKiln {
+  const shaft = across(LIFT.half, KILN_AT[2] - LIFT.half, KILN_AT[2] + LIFT.half);
+  const pieces: FloorPiece[] = [{ ...flat(shaft, KILN.floor), lift: (clock) => -sunk(clock) }];
+  let [front, floor]: [number, number] = [shaft.z0, KILN.floor - LIFT.sinks];
+  pieces.push(flat(across(CRAWLWAY.halfWidth, front - CRAWLWAY.length, front), floor));
+  front -= CRAWLWAY.length;
+  const chambers = OLD_POTS.map((_, i): Chamber => {
+    if (i > 0) {
+      pieces.push(...stepDown(PASSAGE.halfWidth, front, floor, PASSAGE.steps));
+      front -= PASSAGE.steps * TREAD;
+      floor -= PASSAGE.steps * RISER;
+    }
+    const halfWidth = FIRST.halfWidth + i * GROWS.halfWidth;
+    const back = front - FIRST.length - i * GROWS.length;
+    const side = i % 2 === 0 ? 1 : -1;
+    const chamber: Chamber = {
+      out: [back, front],
+      floor,
+      halfWidth,
+      height: FIRST.height + i * GROWS.height,
+      niche: [KILN_AT[0] + side * (halfWidth - NICHE.in), floor + NICHE.up, (back + front) / 2],
+    };
+    pieces.push(flat(across(halfWidth, back, front), floor));
+    front = back;
+    return chamber;
+  });
+  return { pit: shaft, pieces, chambers };
+}
