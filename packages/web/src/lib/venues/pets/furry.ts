@@ -179,6 +179,8 @@ function scuteMargin([x, y, z]: Vec): number {
   return second! - first!;
 }
 
+const RESTS = 0.05;
+
 export const FURRY = {
   pig_biscuit: () => {
     const a = new Carver(4101, 0.05);
@@ -341,7 +343,7 @@ export const FURRY = {
       const wide = Math.sqrt(1 - Math.min(1, high * high));
       const at: Vec = [Math.sin(turn) * wide * 0.112, Math.cos(turn) * wide * 0.106, high * 0.112];
       if (at[1] < -0.06 && high < 0.62) continue;
-      a.leaf(0.045 + a.random() * 0.025, 0.024, at, [high * 1.35 + (a.random() - 0.5) * 0.5, 0, -turn + (a.random() - 0.5)], blend(0x7fae52, 0xc5dc8a, a.random()), 0x466f38, 0.2);
+      a.leaf(0.045 + a.random() * 0.025, 0.024, at, [high * 1.35 + (a.random() - 0.5) * 0.5, 0, -turn + (a.random() - 0.5)], blend(0x7fae52, 0xc5dc8a, a.random()), 0x466f38, RESTS);
     }
     a.ball(0.0078, [0, -0.1115, 0.002], 0x3c3226, 2, { stretch: [1.35, 0.6, 0.85], code: LACQUER_CODE });
     a.tube([[-0.024, -0.106, -0.021], [-0.01, -0.112, -0.0275], [0.01, -0.112, -0.0275], [0.024, -0.106, -0.021]], 0.0014, 0x6b5a3a, 4, { smooth: 80 });
@@ -364,7 +366,7 @@ export const FURRY = {
   moss_ears: () => {
     const a = new Carver(4143, 0.03);
     for (const side of SIDES) for (const [lean, long] of [[0.65, 0.12], [1.05, 0.085], [0.35, 0.08]] as const) {
-      a.leaf(long, long * 0.42, [side * 0.05, 0, 0], [1.35, 0, side * -lean], 0xa9cc62, 0x4f7f3c, 0.2);
+      a.leaf(long, long * 0.42, [side * 0.05, 0, 0], [1.35, 0, side * -lean], 0xa9cc62, 0x4f7f3c, RESTS);
     }
     return a;
   },

@@ -1,7 +1,8 @@
 import type { Vec } from "../../world/sculptor.ts";
+import type { Storefront } from "../storefront.ts";
 
 export const ROOM = { w: 10, d: 12, height: 4.2 } as const;
-export const DOOR = { x: 0, w: 1.6, h: 2.5 } as const;
+export const PET_SHOP = { room: ROOM, door: { x: 0, y: 0, w: 1.6, h: 2.4 }, windows: [-2.85, 2.85].map((x) => ({ x, y: 0.55, w: 3.3, h: 1.85 })) } as const satisfies Storefront;
 export const LEDGE = 2.68;
 export const BEAMS = { top: 3.62, at: [-2.6, -5.2, -7.8, -10.4] } as const;
 export const RING = { x: 0, z: -5.2, inner: 1.45, outer: 2.35, gap: 0.42, floor: 0.45, water: 1.62, lid: 1.8, arch: { low: 2.2, high: 2.86 }, tower: 0.24 } as const;

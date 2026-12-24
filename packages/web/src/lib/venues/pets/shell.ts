@@ -2,15 +2,9 @@ import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { along, BRASS, CREAM, IRON, LIT, OAK, SIDES, TAU, UP, WALNUT } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
-import { DEN, DOOR, LEDGE, ROOM } from "./sizes.ts";
+import { DEN, LEDGE, ROOM } from "./sizes.ts";
 
-const WALL = 0xd9b98c;
-const SAGE = 0x4a7864;
 const BOARD = 0x3a3f42;
-const THICK = 0.12;
-const WAINSCOT = 1.02;
-const WINDOWS = [{ x: -2.85, w: 3.3 }, { x: 2.85, w: 3.3 }] as const;
-const [SILL, HEAD] = [0.55, 2.5];
 
 function paw(a: Carver, x: number, z: number, size: number, y: number, color: number): void {
   a.ball(size, [x, y, z], color, 1, { stretch: [1.05, 0.12, 0.85] });
@@ -24,34 +18,10 @@ export const SHELL = {
     a.box([1, 1, 0.02], [0, 0, -0.045], 0x4a372b);
     return a;
   },
-  panel: () => {
-    const a = new Carver(4402, 0);
-    a.box([1, THICK, ROOM.height], [0, THICK / 2, ROOM.height / 2], WALL);
-    a.box([1, 0.02, WAINSCOT], [0, -0.01, WAINSCOT / 2], SAGE);
-    along(4, 1, (x) => a.box([0.235, 0.022, WAINSCOT - 0.14], [x, -0.02, WAINSCOT / 2 + 0.02], blend(SAGE, 0x5f8f78, a.random()), 0.006));
-    a.box([1, 0.07, 0.045], [0, -0.03, WAINSCOT + 0.02], OAK);
-    a.box([1, 0.045, 0.1], [0, -0.02, 0.05], WALNUT);
-    a.box([1, 0.06, 0.08], [0, -0.03, 3.2], OAK);
-    return a;
-  },
-  wall_front: () => {
+  ledge: () => {
     const a = new Carver(4403, 0);
-    const openings = [WINDOWS[0], { x: DOOR.x, w: DOOR.w }, WINDOWS[1]];
-    const edges = [-ROOM.w / 2, ...openings.flatMap(({ x, w }) => [x - w / 2, x + w / 2]), ROOM.w / 2];
-    for (let i = 0; i < edges.length; i += 2) a.box([edges[i + 1]! - edges[i]!, THICK, HEAD], [(edges[i]! + edges[i + 1]!) / 2, -THICK / 2, HEAD / 2], WALL);
-    a.box([ROOM.w, THICK, ROOM.height - HEAD], [0, -THICK / 2, (ROOM.height + HEAD) / 2], WALL);
-    a.box([ROOM.w, 0.24, 0.05], [0, 0.02, LEDGE - 0.025], OAK, 0.008);
-    for (const { x, w } of WINDOWS) {
-      a.box([w, THICK, SILL], [x, -THICK / 2, SILL / 2], SAGE);
-      a.box([w + 0.1, 0.4, 0.05], [x, 0.05, SILL], OAK, 0.012);
-      for (const post of [-0.5, -1 / 6, 1 / 6, 0.5]) a.box([0.05, 0.08, HEAD - SILL], [x + post * (w - 0.05), -THICK / 2, (HEAD + SILL) / 2], OAK);
-      a.box([w, 0.08, 0.05], [x, -THICK / 2, HEAD - 0.42], OAK);
-    }
-    return a;
-  },
-  ceiling: () => {
-    const a = new Carver(4404, 0);
-    a.box([1, 1, 0.06], [0, 0, 0.03], 0xc9ab80);
+    a.box([ROOM.w, 0.24, 0.05], [0, 0.12, -0.025], OAK, 0.008);
+    for (const x of [-4.6, -1.05, 1.05, 4.6]) a.box([0.05, 0.2, 0.14], [x, 0.1, -0.11], WALNUT, 0.01);
     return a;
   },
   beam: () => {
@@ -154,7 +124,7 @@ export const SHELL = {
   },
   den_roof: () => {
     const a = new Carver(4409, 0);
-    a.box([DEN.x1 - DEN.x0 + 0.05, DEN.z1 - DEN.z0 + 0.12, 0.05], [0, 0, -0.025], BOARD, 0.008);
+    a.box([DEN.x1 - DEN.x0 + 0.05, DEN.z1 - DEN.z0 + 0.06, 0.05], [0, -0.03, -0.025], BOARD, 0.008);
     return a;
   },
   curtain: () => {

@@ -103,7 +103,7 @@ function flanksOf(b: Building, rows: readonly Building[]): Pick<Lot, "left" | "r
 }
 
 export function surveyLots(buildings: readonly Building[]): ReadonlyMap<Building, Lot> {
-  const rows = buildings.filter(({ kind }) => kind === "shop" || kind === "cinema" || kind === "civic");
+  const rows = buildings.filter(({ kind }) => kind === "shop" || kind === "hall" || kind === "cinema" || kind === "civic");
   const known = rows.findIndex(({ address }) => address !== null);
   const first = known < 0 ? 1 : NUMBERS[rows[known]!.address!] - known * 2;
   const numberAt = (i: number) => (first + i * 2 + rows.length * 2) % (rows.length * 2);

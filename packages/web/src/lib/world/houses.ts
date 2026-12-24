@@ -21,6 +21,8 @@ import { blend } from "./sculptor.ts";
 import { raiseShopfront } from "./shopfront.ts";
 import { DOOR_ZONE, JOINERY, joineryOf, type Site, STOREY, TRIM } from "./site.ts";
 
+type Raise = (site: Site, building: Building) => void;
+
 interface Look {
   readonly bay: number;
   readonly glazing: Glazing;
@@ -64,10 +66,10 @@ function frontOf({ b: { w }, turret }: House, { bay }: Look): Front {
   return { w: width, columns: Math.max(2, Math.round(width / bay)), isStreet: true };
 }
 
-function raiseFront(site: Site, house: House, look: Look, front: Front): void {
+function raiseFront(site: Site, house: House, look: Look, front: Front, raiseGround: Raise): void {
   const { b, rnd, top, turret } = house;
   const { w, style } = b;
-  if (b.sign >= 0) raiseShopfront(site, b);
+  if (b.sign >= 0) raiseGround(site, b);
   else groundFloor(site, house, baseOf(b));
   const lean = style === "canal" ? CANAL_LEAN : 0;
   site.within((turret * (front.w - w)) / 2, 0, -DOOR_ZONE * lean, 0, () => {
@@ -137,7 +139,7 @@ function drainpipe({ stone }: Site, { b, character, top, turret }: House): void 
   if (b.sign < 0) stone.tube(x, 0, 0.08, DOOR_ZONE, 0.055, 0.055, 6, 0x4a4d55, false);
 }
 
-export function raiseHouse(site: Site, building: Building, lot: Lot): void {
+export function raiseHouse(site: Site, building: Building, lot: Lot, raiseGround: Raise = raiseShopfront): void {
   const rnd = seeded(building.seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
   const look = LOOKS[building.style];
@@ -160,7 +162,7 @@ export function raiseHouse(site: Site, building: Building, lot: Lot): void {
   site.trim = pick(look.trims);
   site.shade.box(0, 0, -b.d / 2, b.w, house.top, b.d, 0);
   const front = frontOf(house, look);
-  raiseFront(site, house, look, front);
+  raiseFront(site, house, look, front, raiseGround);
   raiseBack(site, house);
   raiseFlank(site, house, -1, lot.left, look.dress, look.bay, baseOf(b));
   raiseFlank(site, house, 1, lot.right, look.dress, look.bay, baseOf(b));
