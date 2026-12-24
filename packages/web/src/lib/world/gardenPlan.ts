@@ -14,6 +14,7 @@ const GOLDEN_ANGLE = 2.4;
 const MEADOW_DRIFT = { gap: 5.4, r: 1.5, plants: 10 } as const;
 const PATIO_POST = 1;
 const CANOPY_ROOM = 5;
+const DECK = 1.25;
 const COURT_ROPE_Y = GROUND_Y - 2.12;
 const PARASOLS = [0xf3e6cf, 0xd98663, 0x9fb79a] as const;
 const CANVAS = [0xd98663, 0x7f9fb0] as const;
@@ -184,7 +185,8 @@ function keepOrchard(gardener: Gardener, { orchard: [x, z] }: ParkLayout): void 
 }
 
 function furnishMooring(gardener: Gardener, { mooring: { x, z, r } }: ParkLayout): void {
-  gardener.put("balloon_mooring", x, z);
+  gardener.pave({ x0: x - DECK, x1: x + DECK, z0: z - DECK, z1: z + DECK }, "deck", THEME.oak);
+  gardener.put("balloon_mooring", x, z, 0, 1, ON_PAVING);
   gardener.keep(x, z, CANOPY_ROOM);
   gardener.stand("bench", x - 1.2, z + r + 0.7, Math.PI);
   gardener.stand("lamp", x + 1, z + r + 0.6, Math.PI);

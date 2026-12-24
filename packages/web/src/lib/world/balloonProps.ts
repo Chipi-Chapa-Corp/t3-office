@@ -55,8 +55,6 @@ function rope(): Carver {
 
 function mooring(): Carver {
   const a = new Carver(68);
-  for (let plank = 0; plank < 7; plank += 1) a.box([0.32, 2.3, 0.06], [(plank - 3) * 0.33, 0, 0.03], plank % 2 ? oak : sand);
-  a.ring(0.16, 0.03, [0, 0, 0.07], ink, 10, 5);
   a.at([-1.75, 1.75, 0], [0, 0, TAU / 8], () => {
     for (const s of SIDES) a.box([0.5, 0.06, 0.62], [0, s * 0.34, 0.31], navy, 0.02);
     a.cylinder(0.2, 0.62, [0, 0.31, 0.42], sand, 0, 10, { turn: [TAU / 4, 0, 0] });

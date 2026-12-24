@@ -4,14 +4,14 @@ import { agreeOn, type Flight, flameIn, isFlying, isWaitingForCord, landsAt, MOO
 import { BASKET } from "./balloonProps.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Lamp } from "./beam.ts";
-import { GROUND_Y } from "./cityPlan.ts";
+import { PAVED_Y } from "./gardener.ts";
 import type { KitBatch } from "./kitBatch.ts";
 import type { Placement } from "./plan.ts";
 import type { Posture } from "./seatPoses.ts";
 import type { Carrier, TownSeat } from "./seats.ts";
 import type { Spot } from "./townPlan.ts";
 
-const DECK = 0.07;
+const LANDED_Y = PAVED_Y + 0.01;
 const PARTS = ["balloon_basket", "balloon_canopy", "balloon_flame", "balloon_rope"] as const;
 const [BODY, CANOPY, FLAME, ROPE] = [0, 1, 2, 3] as const;
 const STANDS_AT = 0.52;
@@ -67,7 +67,7 @@ export class Balloon implements Carrier {
 
   constructor({ x, z }: { readonly x: number; readonly z: number }) {
     [this.#x, this.#z] = [x, z];
-    this.placements = PARTS.map((asset) => ({ asset, x, y: GROUND_Y + DECK, z, rotY: 0, scale: 1, isShadowless: asset === "balloon_flame" }));
+    this.placements = PARTS.map((asset) => ({ asset, x, y: LANDED_Y, z, rotY: 0, scale: 1, isShadowless: asset === "balloon_flame" }));
   }
 
   get obstacles(): readonly Placement[] {
@@ -177,7 +177,7 @@ export class Balloon implements Carrier {
 
   #draw(kit: KitBatch, own: number): void {
     const { side, ahead, lift, roll, pitch } = this.#pose;
-    base.makeRotationFromEuler(turn.set(pitch, 0, roll)).setPosition(this.#x + side, GROUND_Y + DECK + lift, this.#z + ahead);
+    base.makeRotationFromEuler(turn.set(pitch, 0, roll)).setPosition(this.#x + side, LANDED_Y + lift, this.#z + ahead);
     kit.pose(own + BODY, base);
     kit.pose(own + CANOPY, base);
     kit.signal(own + CANOPY, 0xffffff, this.#flame);
@@ -187,11 +187,11 @@ export class Balloon implements Carrier {
     kit.setVisible(own + ROPE, lift > 0);
     const length = tether.set(side, lift, ahead).length();
     lean.setFromUnitVectors(STRAIGHT_UP, tether.divideScalar(length || 1));
-    kit.pose(own + ROPE, part.compose(tether.set(this.#x, GROUND_Y + DECK, this.#z), lean, stretch.set(1, length, 1)));
+    kit.pose(own + ROPE, part.compose(tether.set(this.#x, LANDED_Y, this.#z), lean, stretch.set(1, length, 1)));
   }
 
   get #floor(): number {
-    return GROUND_Y + DECK + BASKET.floor + this.#pose.lift;
+    return LANDED_Y + BASKET.floor + this.#pose.lift;
   }
 
   #pick(costOf: (seat: TownSeat) => number): TownSeat | null {
