@@ -196,7 +196,7 @@ import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { isRack, stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
-import { PUSHED_SPEED } from "../lib/things/skating.ts";
+import { FLAT, PUSHED_SPEED, type Pushed } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
@@ -4972,6 +4972,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const openBoard = propsRef.current.openBoard !== null && whiteboards.has(propsRef.current.openBoard) ? propsRef.current.openBoard : null;
       const skating = selfId === null ? null : things.hands.skatingOf(selfId);
       let selfMoving = false;
+      let skated: (MapPoint & { readonly pushed: Pushed }) | null = null;
       if (pos && selfId && !pos.sittingOnId) {
         let dx = 0;
         let dy = 0;
@@ -5043,10 +5044,30 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetVy = (camDirY / len) * maxSpeed;
         }
 
+        const moveLayout =
+          (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
+            ? frozenLayoutRef.current
+            : layout;
+        const { x: prevX, y: prevY } = pos;
+        const obstaclesTo = (to: { readonly x: number; readonly y: number }) => [
+          ...collidersRef.current.along(pos, to),
+          ...things.stage.colliders.along(pos, to),
+          ...movingColliders,
+        ];
         if (isRiding && !localStunned && !isFlung) {
           const heading = targetVx === 0 && targetVy === 0 ? null : Math.atan2(targetVx, targetVy);
-          if (skating) skating.steer(pos, heading, maxSpeed * WORLD_SCALE, dt);
-          else {
+          if (skating) {
+            const obstacles = obstaclesTo({ x: prevX + pos.vx * dt, y: prevY + pos.vy * dt });
+            const pushed = skating.ride(pos, heading, maxSpeed * WORLD_SCALE, airState, dt, {
+              move: (from, to, above) => movePlayer(from, to, obstacles, moveLayout, selfRise + above),
+              groundAt: (x, y, above) => {
+                const park = isPointInsideBuilding(x, y, layout, 0) ? FLAT : sampleSkateparkSurface(x, y, layout);
+                return { ...park, surfaceY: Math.max(park.surfaceY, sampleColliderSupportY(x, y, PLAYER_COLLISION_RADIUS, collidersRef.current.around(x, y), selfRise + above, selfRise) - selfRise) };
+              },
+            });
+            skated = { x: pos.x - pushed.x, y: pos.y - pushed.y, pushed };
+            [pos.x, pos.y] = [prevX, prevY];
+          } else {
             const rolling = { angle: pos.angle, speed: Math.hypot(pos.vx, pos.vy) * WORLD_SCALE };
             const { angle, speed } = pedal(rolling, heading, maxSpeed * WORLD_SCALE, dt);
             pos.angle = angle;
@@ -5061,23 +5082,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         const currentSpeed = Math.hypot(pos.vx, pos.vy);
         if (currentSpeed > (isRiding && !isFlung ? 0 : 6) || skating?.isUp || drift.x !== 0 || drift.z !== 0) {
-          const moveLayout =
-            (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
-              ? frozenLayoutRef.current
-              : layout;
-          const prevX = pos.x;
-          const prevY = pos.y;
-          const intended = { x: prevX + (pos.vx + drift.x / WORLD_SCALE) * dt, y: prevY + (pos.vy + drift.z / WORLD_SCALE) * dt };
-          const obstacles = [
-            ...collidersRef.current.along(pos, intended),
-            ...things.stage.colliders.along(pos, intended),
-            ...movingColliders,
-          ];
-          const moved = skating
-            ? { ...movePlayer(pos, intended, obstacles, moveLayout, elevation + skating.clearance), angle: pos.angle }
+          const carried = { x: (drift.x / WORLD_SCALE) * dt, y: (drift.z / WORLD_SCALE) * dt };
+          const intended = skated ? { x: skated.x + carried.x, y: skated.y + carried.y } : { x: prevX + pos.vx * dt + carried.x, y: prevY + pos.vy * dt + carried.y };
+          const moved = skated
+            ? { x: intended.x + skated.pushed.x, y: intended.y + skated.pushed.y, hitWall: skated.pushed.hitWall, angle: pos.angle }
             : isRiding
-              ? rollBicycle(pos, intended, pos.angle, obstacles, moveLayout, elevation)
-              : { ...movePlayer(pos, intended, obstacles, moveLayout, elevation), angle: currentSpeed > 6 ? Math.atan2(pos.vx, pos.vy) : pos.angle };
+              ? rollBicycle(pos, intended, pos.angle, obstaclesTo(intended), moveLayout, elevation)
+              : { ...movePlayer(pos, intended, obstaclesTo(intended), moveLayout, elevation), angle: currentSpeed > 6 ? Math.atan2(pos.vx, pos.vy) : pos.angle };
           const finalPos = { ...moved, ...walkTo(moved) };
           const pushX = finalPos.x - intended.x;
           const pushY = finalPos.y - intended.y;
@@ -5615,15 +5626,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const groundSurfY = Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY);
             const speedLayout = Math.hypot(pos.vx, pos.vy);
             const speedRatio = Math.min(1.35, speedLayout / 440);
-            if (skating) skating.settle(pos, { surfaceY: groundSurfY, slopeWorldX: skateSurf?.slopeWorldX ?? 0, slopeWorldZ: skateSurf?.slopeWorldZ ?? 0, isDeck: skateSurf?.isDeck ?? false }, air, dt);
-            else if (air.airY > groundSurfY + 0.02 || air.airVy > 0) {
+            if (!skated && (air.airY > groundSurfY + 0.02 || air.airVy > 0)) {
               air.airVy -= 20.5 * dt;
               air.airY += air.airVy * dt;
               if (air.airY <= groundSurfY) {
                 air.airY = groundSurfY;
                 air.airVy = 0;
               }
-            } else {
+            } else if (!skated) {
               const droppedFromRamp =
                 air.prevSurfaceY > 0.35 && groundSurfY < air.prevSurfaceY - 0.18;
               const hitVertLip =
