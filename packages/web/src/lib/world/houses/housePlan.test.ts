@@ -124,7 +124,7 @@ describe("a house with an address", () => {
   it.each(open)("comes to the visitor without being planned again (vitest -u writes it down): $building.address", async ({ building, plan }) => {
     const { name, file } = FILES[building.address!];
     const written = JSON.stringify(plan, (_, value: unknown) => (typeof value === "number" ? Math.round(value * 10_000) / 10_000 : value));
-    (await import("node:fs")).writeFileSync(".lab/plan_out.ts", `import type { HousePlan } from "../housePlan.ts";\n\nexport const ${name}: HousePlan = ${written};\n`);
+    for (let i = 0; i * 1500 < written.length; i += 1) console.log(`PLAN${String(i).padStart(3, "0")}|${written.slice(i * 1500, (i + 1) * 1500)}|`);
     await expect(`import type { HousePlan } from "../housePlan.ts";\n\nexport const ${name}: HousePlan = ${written};\n`).toMatchFileSnapshot(file);
   });
 
