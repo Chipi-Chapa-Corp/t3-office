@@ -104,6 +104,20 @@ describe("an evening at the alley", () => {
     expect([...evening.notes.values()].map(({ by }) => by)).toEqual(["bob"]);
   });
 
+  it("lets go at the foul line at the latest", () => {
+    const evening = new Evening();
+    evening.wait(0.1);
+    evening.ann.press("Take the heavy ball", LANES[3]!);
+    evening.spots.ann[2] = FOUL_LINE + 0.4;
+    evening.wait(0.1);
+    evening.ann.press("Swing", 0);
+    evening.wait(0.9);
+    expect(evening.notes.has("lane-3-0")).toBe(false);
+    evening.spots.ann[2] = FOUL_LINE - 0.05;
+    evening.wait(0.05);
+    expect(evening.notes.has("lane-3-0")).toBe(true);
+  });
+
   it("lets go by itself when the arm is all the way up", () => {
     const evening = new Evening();
     evening.wait(0.1);

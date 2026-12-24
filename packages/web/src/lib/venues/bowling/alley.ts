@@ -162,10 +162,10 @@ function runAlley(room: LiveRoom): { step(moment: Moment): void } {
     if (own) {
       const grip = own.grip!;
       const letGo = () => own.letGo(grip, Math.max(0, -pace.y), pace.x);
-      if (grip.swing !== null && grip.swing > SWING.until) letGo();
+      if (grip.swing !== null && (grip.swing > SWING.until || you.at[2] < FOUL_LINE)) letGo();
       else if (grip.swing !== null) room.offer({ at: you.at, verb: "Let go", press: letGo });
       else if (Math.abs(you.at[2] - RACK_OUT) < RETURN.length / 2 && Math.min(...PAIRS.map((across) => Math.abs(you.at[0] - across))) < AT_THE_RACK) room.offer({ at: you.at, verb: "Put the ball back", press: () => own.putBack() });
-      else if (you.at[2] < FOUL_LINE + APPROACH) room.offer({ at: you.at, verb: "Swing", press: () => own.hold(grip.seat, grip.ball, true) });
+      else if (you.at[2] > FOUL_LINE && you.at[2] < FOUL_LINE + APPROACH) room.offer({ at: you.at, verb: "Swing", press: () => own.hold(grip.seat, grip.ball, true) });
       return;
     }
     lanes.forEach((lane, i) => {
