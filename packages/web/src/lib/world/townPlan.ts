@@ -4,7 +4,7 @@ import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { pitsOf, planHalls } from "./halls.ts";
 import { type Design, designPlot, isAddress, OPEN_HOUSES, type Plot } from "./houseRow.ts";
-import { type AccentKind, boundsOf, type Building, type Glow, type GroundPainter, inQuad, type LandmarkKind, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
+import { type AccentKind, boundsOf, type Building, type Footing, type Glow, type GroundPainter, inQuad, type LandmarkKind, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import { type Band, isInBand, paintBand } from "./quarters/bands.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
@@ -107,6 +107,10 @@ export interface ParkedCar extends Placement {
   readonly tint: number;
 }
 
+export interface Moped extends Footing {
+  readonly paint: number;
+}
+
 export interface Relief {
   readonly roads: Pick<Roads, "heightOn">;
   readonly paved: readonly Quad[];
@@ -146,6 +150,7 @@ export class TownPlan implements Relief {
   readonly lawns: Quad[] = [];
   readonly things: ThingHome[] = [];
   readonly parked: ParkedCar[] = [];
+  readonly mopeds: Moped[] = [];
   cellar: Cellar | null = null;
   readonly paths: { readonly points: readonly Spot[]; readonly width: number }[] = [];
   readonly rnd = seeded(2027);
