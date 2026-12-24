@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import type { GraffitiStroke } from "@t3-office/protocol";
+import { onRelease } from "./releases.ts";
 
 const SPRAY_DAB_GEO = new THREE.CircleGeometry(1, 14);
 const UP_VEC = new THREE.Vector3(0, 0, 1);
 
 let cachedSprayTexture: THREE.CanvasTexture | null = null;
+
+onRelease(() => (cachedSprayTexture = null));
 
 function getSprayDabTexture(): THREE.CanvasTexture {
   if (cachedSprayTexture) return cachedSprayTexture;

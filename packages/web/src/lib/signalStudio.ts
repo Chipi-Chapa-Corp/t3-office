@@ -1,4 +1,5 @@
 import type { Signal } from "./guitar/phrase.ts";
+import { onRelease } from "./releases.ts";
 
 export class SignalStudio<Order> {
   readonly #open: () => Worker;
@@ -8,6 +9,12 @@ export class SignalStudio<Order> {
 
   constructor(open: () => Worker) {
     this.#open = open;
+    onRelease(() => {
+      this.#worker?.terminate();
+      this.#worker = null;
+      this.#known.clear();
+      this.#last = Promise.resolve();
+    });
   }
 
   record(name: string, order: Order): Promise<Signal> {

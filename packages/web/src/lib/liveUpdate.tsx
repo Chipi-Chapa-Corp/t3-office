@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { FrontendBuildInfo } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
 import { pageValue } from "./pageState.ts";
+import { releaseAll } from "./releases.ts";
 
 const QUIET_MS = 10_000;
 const READY_TIMEOUT_MS = 60_000;
@@ -37,6 +38,12 @@ export function announceReady(): void {
 }
 
 export function useLiveUpdate(build: FrontendBuildInfo | null, isBusy: boolean): void {
+  useEffect(
+    () => () => {
+      if (handover.onReady) releaseAll();
+    },
+    [],
+  );
   useEffect(() => {
     if (!build || isBusy) return;
     let timer = 0;

@@ -30,6 +30,7 @@ import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from
 import { markPassable } from "./physics/passable.ts";
 import { FOUNDATION_ORDER } from "./render/drawOrder.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
+import { onRelease } from "./releases.ts";
 import { partitionGlass } from "./world/glass.ts";
 import { THEME } from "./world/theme.ts";
 
@@ -333,6 +334,13 @@ export function createDepartingAgentMesh(
 const monitorTextureCache = new Map<string, THREE.CanvasTexture>();
 const monitorScreenMatCache = new Map<string, THREE.MeshStandardMaterial>();
 let monitorOffTextureCache: THREE.CanvasTexture | null = null;
+
+onRelease(() => {
+  monitorTextureCache.clear();
+  monitorScreenMatCache.clear();
+  monitorOffTextureCache = null;
+});
+
 const ROBOT_BASE_Y = 0;
 const SHARED_UNIT_PLANE_GEO = new THREE.PlaneGeometry(1, 1);
 const SHARED_UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
