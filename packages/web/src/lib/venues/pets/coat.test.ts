@@ -17,6 +17,9 @@ const cells = Array.from({ length: ROWS * COLUMNS }, (_, i) => {
 const first = Array.from({ length: COLUMNS }, (_, column) => column);
 const ends = [first.toReversed(), first.map((column) => ROWS * COLUMNS + column)];
 
+const REACH = 0.15;
+const NEARBY: readonly Vec[] = [[0, 0, 0], ...[-REACH, REACH].flatMap((step): Vec[] => [[step, 0, 0], [0, step, 0], [0, 0, step]])];
+
 const COATS: Readonly<Record<string, Tone>> = {
   "one colour": () => 1,
   "a slanted half": ([x, , z]) => (x + z * 0.4 > 0.1 ? 1 : 2),
@@ -35,11 +38,13 @@ describe.each(Object.entries(COATS))("a coat of %s", (_, toneAt) => {
 
   it("changes its colour where the pattern does", () => {
     const { spots, patches } = new Coat(grid, cells, ends, settle, toneAt);
-    const wrong = patches.filter(({ corners, tone }) => {
-      const heart = corners.reduce<Vec>(([x, y, z], corner) => [x + spots[corner]!.point[0] / corners.length, y + spots[corner]!.point[1] / corners.length, z + spots[corner]!.point[2] / corners.length], [0, 0, 0]);
-      const { point, out } = settle(heart);
-      return toneAt(point, out) !== tone;
+    const astray = patches.filter(({ corners, tone }) => {
+      const heart = [0, 1, 2].map((axis) => corners.reduce((sum, corner) => sum + spots[corner]!.point[axis]!, 0) / corners.length);
+      return !NEARBY.some((step) => {
+        const { point, out } = settle([heart[0]! + step[0], heart[1]! + step[1], heart[2]! + step[2]]);
+        return toneAt(point, out) === tone;
+      });
     });
-    expect(wrong.length / patches.length).toBeLessThan(0.05);
+    expect(astray).toEqual([]);
   });
 });
