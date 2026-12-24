@@ -46,7 +46,6 @@ export const SEAT_POSES = {
   hammock: [pose([0.3, 0.64, 0], Math.PI / 2, LYING)],
   cafe_set: faceToFace(0.76, 0.48, 0.18),
   cafe_table: faceToFace(0.52, 0.473),
-  pizza_table: faceToFace(0.54, 0.473),
   cinema_seats: row([-0.825, -0.275, 0.275, 0.825], 0.465, 0.05),
   ramen_bar: row([-0.48, 0, 0.48], 0.69, 0.34, Math.PI),
   guitar_corner: row([0.4], 0.69, 0.3),

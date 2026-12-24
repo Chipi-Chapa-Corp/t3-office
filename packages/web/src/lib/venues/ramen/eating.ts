@@ -1,13 +1,9 @@
-<<<<<<< HEAD
-=======
 import * as THREE from "three";
->>>>>>> feature/ramen-eating
 import { turnAbout } from "../../bodySway3d.ts";
 import { HIP_HEIGHT } from "../../people/anatomy.ts";
 import { type ArmPose, poseArm } from "../../people/armPose.ts";
 import type { Skeleton } from "../../people/skeleton.ts";
 import type { BearerBody } from "../../things/bearerBody.ts";
-import type { KeeperPose } from "../../world/keeper.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { CHEER } from "../kitchen/cheer.ts";
 import { pointed } from "../kitchen/inHand.ts";

@@ -1167,24 +1167,6 @@ export const WORLD_SOLIDS = {
   pine_b: [
     { x: 0, z: 0.01, halfW: 0, halfD: 0, round: 0.116, bottom: 0, top: 1.9 },
   ],
-  pizza_counter: [
-    { x: 0, z: 0, halfW: 1.025, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
-  ],
-  pizza_oven: [
-    { x: 0, z: 0.038, halfW: 0.675, halfD: 0.288, round: 0, bottom: 0, top: 0.845 },
-    { x: 0, z: -0.337, halfW: 0.45, halfD: 0.088, round: 0, bottom: 0, top: 0.845 },
-    { x: 0, z: -0.3, halfW: 0.55, halfD: 0.05, round: 0, bottom: 0, top: 0.845 },
-    { x: 0, z: -0.112, halfW: 0.525, halfD: 0.288, round: 0, bottom: 0, top: 1.298 },
-    { x: 0, z: -0.112, halfW: 0.325, halfD: 0.188, round: 0, bottom: 0, top: 1.485 },
-    { x: 0, z: -0.1, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 2.5 },
-  ],
-  pizza_table: [
-    { x: 0, z: 0, halfW: 0.75, halfD: 0.225, round: 0, bottom: 0, top: 0.74 },
-    { x: 0, z: 0, halfW: 0.225, halfD: 0.35, round: 0, bottom: 0, top: 0.74 },
-    { x: 0.013, z: -0.012, halfW: 0, halfD: 0, round: 0.26, bottom: 0, top: 0.78 },
-    { x: -0.712, z: 0, halfW: 0.037, halfD: 0.2, round: 0, bottom: 0, top: 0.78 },
-    { x: 0.713, z: 0, halfW: 0.037, halfD: 0.2, round: 0, bottom: 0, top: 0.78 },
-  ],
   plane: [
     { x: 0.003, z: 0.001, halfW: 0, halfD: 0, round: 0.448, bottom: 0, top: 1.9 },
   ],

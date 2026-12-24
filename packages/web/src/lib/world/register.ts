@@ -150,8 +150,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   parasol: "owes use",
   pavement_menu: "owes take",
   petal_drift: "grown",
-  pizza_counter: "built in",
-  pizza_oven: "owes use",
   plane_mobile: "out of reach",
   planter: "built in",
   popcorn: "owes use",
