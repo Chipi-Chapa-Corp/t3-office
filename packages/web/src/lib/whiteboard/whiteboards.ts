@@ -196,7 +196,8 @@ export class Whiteboards {
       for (let pass = 0; pass < GRASPS; pass += 1) {
         body.gait.spine.updateWorldMatrix(true, false);
         poseArm(body, -1, { ...GRASP, at: body.gait.spine.worldToLocal(fist.copy(wrist)).toArray() }, share, null);
-        wrist.copy(hold).add(right.hand.getWorldPosition(fist)).sub(right.hand.localToWorld(shoulder.copy(IN_THE_FIST)));
+        right.hand.updateWorldMatrix(true, false);
+        wrist.add(hold).sub(right.hand.localToWorld(shoulder.copy(IN_THE_FIST)));
       }
     }
     right.fingers.rotation.z = CLOSED;
