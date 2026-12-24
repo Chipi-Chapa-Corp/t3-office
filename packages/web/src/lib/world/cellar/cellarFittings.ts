@@ -1,11 +1,11 @@
 import { type Placement, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
 import type { Cellar } from "./cellarPlan.ts";
+import { CEILING, equipCellar } from "./leverPlan.ts";
 
 const QUARTER = Math.PI / 2;
 const JOISTS = 4;
 const PIPE_REACH = 3.35;
-const CEILING = SHOP.height - SHOP.floor;
 
 export function furnishCellar(cellar: Cellar): Placement[] {
   const { halfWidth: w, back, y, rotY } = cellar;
@@ -19,7 +19,7 @@ export function furnishCellar(cellar: Cellar): Placement[] {
   const across = [w / PIPE_REACH, 1, 1] as const;
   const joists = Array.from({ length: JOISTS }, (_, i) => ({ ...stand("cellar_joist", 0, front + ((back - front) * (i + 1)) / (JOISTS + 1), 0, CEILING), scale: across }));
   return [
-    atBack("fuse_board", 0, 0.02),
+    atBack("lever_board", 0, 0.01),
     atLeft("shelf_office", back + 1.3, 0.24),
     atLeft("shelf_paint", back + 2.95, 0.24),
     atLeft("washing_machines", back + 4.75, 0.36),
@@ -32,5 +32,6 @@ export function furnishCellar(cellar: Cellar): Placement[] {
     { ...stand("ceiling_pipes", 0, front - 0.14, 0, CEILING), scale: across },
     ...joists,
     ...lamps,
+    ...equipCellar(cellar),
   ];
 }

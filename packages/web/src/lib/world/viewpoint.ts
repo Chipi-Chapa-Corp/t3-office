@@ -5,6 +5,7 @@ import type { Block } from "../elsewhere/elsewhere.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
 import { ANY_PITCH } from "./cellar/cellarPlan.ts";
+import { LooseMouse } from "./looseMouse.ts";
 import { heightOf } from "./site.ts";
 import type { Scope } from "./lookout.ts";
 import { type Building, type Room, toLocalSpot } from "./plan.ts";
@@ -15,6 +16,8 @@ const ORBIT_PITCH = { lowest: -0.6, highest: 1.5 } as const;
 const LOOK_PITCH = 1.5;
 const LOOK_AHEAD = 0.04;
 const TURN_PER_PIXEL = 0.0022;
+const STEEPEST_TILT = 2;
+const LOOKS_AROUND = "looks-around";
 export const ORBIT_FOV = 34;
 const EYE_FOV = 62;
 const WIDENS_INSIDE = 0.35;
@@ -30,12 +33,12 @@ const CAMERA_RADIUS = 0.3;
 const ARM_STEP = 0.3;
 const SHORTEST_ARM = 1.4;
 const BUILDING_GAP = 0.8;
+const DEEPEST_CELLAR = 4;
 const BLEND_SPEED = 9;
 const ARM_SPEED = 12;
 const LEAN_SPEED = 9;
 const STROLL = 0.52;
 const REACH = 5.5;
-const PATIENCE = 2;
 const CAPTION = { ahead: 3, below: 0.75, belowDials: 1.6, overhead: 3.3 } as const;
 const THROW_ANGLE = 0.62;
 const THROW_ABOVE_LOOK = 0.24;
@@ -69,7 +72,7 @@ export interface PointerAim {
   preventDefault(): void;
 }
 
-export type MouseMode = "orbit" | "free" | "held";
+export type MouseMode = "orbit" | "free" | "held" | "loose";
 
 export interface ViewFrame {
   readonly focus: THREE.Vector3;
@@ -104,7 +107,7 @@ function crossBuilding(from: THREE.Vector3, along: THREE.Vector3, length: number
   const step = toLocalSpot({ x: 0, z: 0, rotY: building.rotY }, along.x, along.z);
   const spans = [
     { start: start.across, step: step.across, low: -building.w / 2 - gap, high: building.w / 2 + gap },
-    { start: from.y, step: along.y, low: -1, high: heightOf(building) + gap },
+    { start: from.y, step: along.y, low: -DEEPEST_CELLAR, high: heightOf(building) + gap },
     { start: start.out, step: step.out, low: -building.d - gap, high: gap },
   ];
   let enter = 0;
@@ -150,6 +153,10 @@ function isInside(spot: THREE.Vector3, solids: ColliderField): boolean {
   return free.x !== x || free.y !== y;
 }
 
+function isForbidden(refusal: unknown): boolean {
+  return refusal instanceof DOMException && refusal.name === "SecurityError" && !refusal.message.includes("exited the lock");
+}
+
 interface Peering {
   readonly scope: Scope;
   readonly yawBefore: number;
@@ -178,7 +185,8 @@ export class Viewpoint {
   #leastPitch = ANY_PITCH;
   #otherPitch: number;
   #isRunning = false;
-  #refusedPresses = 0;
+  #loose: LooseMouse | null = null;
+  #isLockForbidden = false;
   #pointed: THREE.Vector2 | null = null;
   #isByTouch = false;
   #before: View | null = null;
@@ -196,16 +204,33 @@ export class Viewpoint {
     document.addEventListener(
       "pointerlockchange",
       () => {
-        if (this.isHoldingMouse) this.#refusedPresses = 0;
-        this.#tell();
+        if (this.#isLocked) this.#follow(null);
+        else this.#tell();
       },
       { signal },
     );
     document.addEventListener("focusin", ({ target }) => isEditableElement(target) && this.release(), { signal });
     window.addEventListener("keydown", ({ key }) => key === "Shift" && (this.#isRunning = true), { signal });
     window.addEventListener("keyup", ({ key }) => key === "Shift" && (this.#isRunning = false), { signal });
-    window.addEventListener("blur", () => (this.#isRunning = false), { signal });
-    canvas.addEventListener("pointermove", ({ movementX, movementY }) => this.#turn(movementX, movementY), { signal });
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape" || !this.#loose) return;
+        event.stopPropagation();
+        this.release();
+      },
+      { signal, capture: true },
+    );
+    window.addEventListener(
+      "blur",
+      () => {
+        this.#isRunning = false;
+        this.release();
+      },
+      { signal },
+    );
+    canvas.addEventListener("pointermove", (event) => this.#turn(event), { signal });
+    canvas.addEventListener("pointerleave", () => this.#loose?.leave(), { signal });
     for (const move of ["pointermove", "pointerdown"] as const) canvas.addEventListener(move, (event) => this.#point(event), { signal });
     canvas.addEventListener("pointerup", ({ pointerType }) => pointerType === "touch" && this.forgetPointer(), { signal });
     this.#tell();
@@ -216,7 +241,7 @@ export class Viewpoint {
   }
 
   get isHoldingMouse(): boolean {
-    return document.pointerLockElement === this.#canvas;
+    return this.#isLocked || this.#loose !== null;
   }
 
   get isInsideHead(): boolean {
@@ -297,17 +322,20 @@ export class Viewpoint {
   }
 
   takesPress(button: number): boolean {
-    if (!this.isFirstPerson || this.isHoldingMouse || this.#isByTouch || this.#isMouseLent() || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
-    void this.#hold().catch(() => (this.#refusedPresses += 1));
-    return true;
+    if (!this.isFirstPerson || this.#isLocked || this.#isByTouch || this.#isMouseLent() || button !== 0) return false;
+    if (this.#loose && this.#isLockForbidden) return false;
+    const isTaken = !this.#loose;
+    void this.#hold(true);
+    return isTaken;
   }
 
   release(): void {
-    if (this.isHoldingMouse) document.exitPointerLock();
+    if (this.#isLocked) document.exitPointerLock();
+    if (this.#loose) this.#follow(null);
   }
 
   resume(): void {
-    if (this.isFirstPerson) this.#hold().catch(() => undefined);
+    if (this.isFirstPerson) void this.#hold(false);
   }
 
   get sight(): THREE.Ray | null {
@@ -335,6 +363,7 @@ export class Viewpoint {
   }
 
   update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, space, leastPitchAt, rose, eye, widens, dt }: ViewFrame): void {
+    if (this.#loose) this.#pose.yaw.current -= this.#loose.spin(dt) * this.steadiness;
     if (this.#peering) {
       this.#peer(this.#peering);
       return;
@@ -422,23 +451,51 @@ export class Viewpoint {
     [this.#fov, this.#near] = [fov, 0.5];
   }
 
-  #turn(right: number, down: number): void {
-    if (!this.isHoldingMouse) return;
-    this.#pose.yaw.current -= right * TURN_PER_PIXEL * this.steadiness;
-    this.#pose.pitch.current = this.limitPitch(this.#pose.pitch.current + down * TURN_PER_PIXEL * this.steadiness);
+  get #isLocked(): boolean {
+    return document.pointerLockElement === this.#canvas;
+  }
+
+  #turn({ movementX, movementY, clientX, clientY }: PointerEvent): void {
+    const { yaw, pitch } = this.#pose;
+    if (this.#loose) {
+      const { left, top, width, height } = this.#canvas.getBoundingClientRect();
+      const { right, down, room } = this.#loose.moveTo(clientX - left, clientY - top, width, height);
+      const toLimit = Math.abs(this.limitPitch(down > 0 ? Math.PI : -Math.PI) - pitch.current);
+      const tilt = THREE.MathUtils.clamp(toLimit / Math.max(1, room), TURN_PER_PIXEL, TURN_PER_PIXEL * STEEPEST_TILT);
+      yaw.current -= right * TURN_PER_PIXEL * this.steadiness;
+      pitch.current = this.limitPitch(pitch.current + down * tilt * this.steadiness);
+    } else if (this.#isLocked) {
+      yaw.current -= movementX * TURN_PER_PIXEL * this.steadiness;
+      pitch.current = this.limitPitch(pitch.current + movementY * TURN_PER_PIXEL * this.steadiness);
+    }
   }
 
   #point({ clientX, clientY, pointerType }: PointerEvent): void {
     this.#isByTouch = pointerType === "touch";
+    if (this.#isByTouch && this.#loose) this.release();
     const { left, top, width, height } = this.#canvas.getBoundingClientRect();
     this.#pointed = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
   }
 
-  async #hold(): Promise<void> {
-    if (!this.#isMouseLent()) await this.#canvas.requestPointerLock();
+  async #hold(isPressed: boolean): Promise<void> {
+    if (this.#isMouseLent()) return;
+    try {
+      await this.#canvas.requestPointerLock();
+      this.#isLockForbidden = false;
+    } catch (refusal) {
+      this.#isLockForbidden = isForbidden(refusal);
+      const isWanted = (isPressed || this.#isLockForbidden) && this.isFirstPerson && !this.#isMouseLent();
+      if (isWanted && !this.isHoldingMouse) this.#follow(new LooseMouse());
+    }
+  }
+
+  #follow(loose: LooseMouse | null): void {
+    this.#loose = loose;
+    document.body.classList.toggle(LOOKS_AROUND, loose !== null);
+    this.#tell();
   }
 
   #tell(): void {
-    this.#report(!this.isFirstPerson ? "orbit" : this.isHoldingMouse ? "held" : "free");
+    this.#report(!this.isFirstPerson ? "orbit" : this.#loose ? "loose" : this.#isLocked ? "held" : "free");
   }
 }

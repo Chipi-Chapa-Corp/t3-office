@@ -2,7 +2,7 @@ import type { VehiclePose } from "./vehicleRide.ts";
 
 const BUMPER_GAP = 0.9;
 const HEADWAY_SECONDS = 0.9;
-const ACCELERATION = 3.4;
+export const ACCELERATION = 3.4;
 const COMFORT_BRAKING = 4.5;
 const HARD_BRAKING = 11;
 const REACTION_SECONDS = 0.35;
