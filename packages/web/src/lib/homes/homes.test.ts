@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { KIT_UNIT, packModel } from "../world/kitFormat.ts";
+import type { Placement } from "../world/plan.ts";
 import { furnishSynthBuilder, shapeSynthBuilder } from "./homes/synthBuilder.ts";
 import { furnishTramDriver, LINE_FOUR, shapeTramDriver } from "./homes/tramDriver.ts";
 import { HOME_PROPS } from "./props/common.ts";
+import { STAIRWELL_PROPS } from "./props/stairwell.ts";
 import { SYNTH_BUILDER_PROPS } from "./props/synthBuilder.ts";
 import { TRAM_DRIVER_PROPS } from "./props/tramDriver.ts";
 import { type Bounds, depthOf, footprintsOf, walkFrom } from "./testing/floorPlan.ts";
@@ -11,7 +13,7 @@ const TOUCH = 0.07;
 const STANDING = 0.35;
 const MOST_CORNERS = 30_000;
 
-const packs = { shared: HOME_PROPS, tram: TRAM_DRIVER_PROPS, synth: SYNTH_BUILDER_PROPS };
+const packs = { shared: HOME_PROPS, tram: TRAM_DRIVER_PROPS, synth: SYNTH_BUILDER_PROPS, stairwell: STAIRWELL_PROPS };
 const models = Object.fromEntries(Object.entries(packs).map(([pack, recipes]) => [pack, Object.entries(recipes).map(([name, make]) => ({ name, geometry: make().build() }))]));
 const scaled = ([x, y, z]: Bounds["low"]): Bounds["low"] => [x * KIT_UNIT, y * KIT_UNIT, z * KIT_UNIT];
 const bounds = new Map(
@@ -43,9 +45,26 @@ describe.each([
     expect(blocked).toEqual([]);
   });
 
+  it("keeps every piece of furniture under the ceiling", () => {
+    const heightOf = (scale: Placement["scale"]) => (typeof scale === "number" ? scale : scale[1]);
+    const tooTall = home.placements.filter(({ asset, y, scale }) => y + bounds.get(asset)!.high[1] * heightOf(scale) > shell.height + 0.005);
+    expect(tooTall.map(({ asset }) => asset)).toEqual([]);
+  });
+
   it("costs no more than one place in town may", () => {
     expect([...models.shared!, ...models[pack]!].reduce((sum, { geometry }) => sum + geometry.position.length / 4, 0)).toBeLessThan(MOST_CORNERS);
   });
+});
+
+it("carves no model whose top faces the floor", () => {
+  const upsideDown = Object.values(models)
+    .flat()
+    .filter(({ geometry: { position, normal } }) => {
+      const corners = Array.from({ length: position.length / 4 }, (_, i) => ({ y: position[i * 4 + 1]!, up: normal[i * 4 + 1]! }));
+      const top = corners.reduce((highest, { y }) => Math.max(highest, y), -Infinity);
+      return corners.some(({ y, up }) => y === top && up < -100);
+    });
+  expect(upsideDown.map(({ name }) => name)).toEqual([]);
 });
 
 it("runs the model tram round its line without a jump", () => {

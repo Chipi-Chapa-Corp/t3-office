@@ -1,6 +1,6 @@
 import type { Decor, Room, Shell } from "../rooms.ts";
 import { DAYLIGHT, Furnishing } from "../furnishing.ts";
-import type { Window } from "../flat.ts";
+import { CEILING, type Window } from "../flat.ts";
 import { STEP_PADS } from "../props/synthBuilder.ts";
 
 const HALF_PI = Math.PI / 2;
@@ -16,6 +16,7 @@ const ROOMS = {
 
 export function shapeSynthBuilder(windows: readonly Window[]): Shell {
   return {
+    height: CEILING.underCornice,
     rooms: Object.values(ROOMS),
     doors: [
       { x: -1.55, z: -3.2, turn: HALF_PI, w: 0.9, h: 2.05 },
@@ -53,7 +54,7 @@ export function furnishSynthBuilder(): Furnishing {
   home.against(kitchen, "back", 2.6, "home_counter", { tint: 0x2f3a52, scale: [0.66, 1, 1] });
   home.against(kitchen, "back", 2.1, "home_kettle", { up: 0.92, out: 0.4, tint: 0xf4c430 });
   home.against(kitchen, "right", 1.3, "synth_cords");
-  home.stand("home_ceiling_lamp", 2, -5.1, { up: 2.55, tint: 0xf08a3c });
+  home.stand("home_ceiling_lamp", 2, -5.1, { up: CEILING.underCornice, tint: 0xf08a3c });
 
   home.against(nook, "left", 1.2, "synth_bed", { tint: 0x3f86b8 });
   for (let i = 0; i < 3; i += 1) for (let k = 0; k < 2; k += 1) home.against(nook, "left", 0.55 + i * 0.52, "synth_foam", { up: 1.3 + k * 0.52, tint: (i + k) % 2 ? 0x23262f : 0xd9486e });

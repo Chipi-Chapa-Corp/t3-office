@@ -2,7 +2,7 @@ import type { FacadeKind } from "../world/facadeShader.ts";
 import { type Finish, type Opening } from "../world/masonry.ts";
 import type { Quad } from "../world/plan.ts";
 import type { Site } from "../world/site.ts";
-import { CLEAR_HEIGHT, type Doorway, openingsIn, PARTITION, type Side, SIDES, type WallLine, wallOf, type Window } from "./flat.ts";
+import { type Doorway, openingsIn, PARTITION, type Side, SIDES, type WallLine, wallOf, type Window } from "./flat.ts";
 
 const WINDOW_REVEAL = 0.1;
 const SKIRTING = 0.09;
@@ -30,6 +30,7 @@ export interface Alcove {
 }
 
 export interface Shell {
+  readonly height: number;
   readonly rooms: readonly Room[];
   readonly doors: readonly Doorway[];
   readonly windows: readonly Window[];
@@ -68,11 +69,11 @@ function sash(site: Site, { x, y, w, h }: Opening, color: number): void {
   bar(x, y, 0.03, h);
 }
 
-function raiseWall(site: Site, { length }: WallLine, { decor }: Room, doors: readonly Opening[], windows: readonly Opening[]): void {
+function raiseWall(site: Site, { length }: WallLine, height: number, decor: Decor, doors: readonly Opening[], windows: readonly Opening[]): void {
   const paper: Finish = { kind: "inside", color: decor.wall, plan: [decor.pattern, 0, 0, 0] };
   const { stone } = site;
   const holes = [...doors, ...windows].toSorted((a, b) => a.x - b.x);
-  stone.pierced({ x0: 0, x1: length, y0: 0, y1: CLEAR_HEIGHT }, holes, paper, null);
+  stone.pierced({ x0: 0, x1: length, y0: 0, y1: height }, holes, paper, null);
   skirt(site, length, doors, decor.joinery);
   for (const door of doors) frame(site, door, PARTITION / 2, decor.joinery);
   for (const window of windows) {
@@ -81,7 +82,7 @@ function raiseWall(site: Site, { length }: WallLine, { decor }: Room, doors: rea
   }
 }
 
-const ALCOVE = { high: 2.44, wall: 0.12, front: -0.3 } as const;
+const ALCOVE = { high: 2.36, wall: 0.12, front: -0.3 } as const;
 
 export function openAlcove({ x, half, out }: Alcove): Doorway {
   return { x, z: ALCOVE.front, turn: 0, w: (half + out) * 2 - 0.36, h: ALCOVE.high };
@@ -110,16 +111,16 @@ export function raiseAlcove(site: Site, alcove: Alcove, { joinery, ground, floor
   }
 }
 
-export function raiseRoom(site: Site, { doors, windows }: Shell, room: Room, sides: readonly Side[] = SIDES, hasCeiling = true): void {
+export function raiseRoom(site: Site, { height, doors, windows }: Shell, room: Room, sides: readonly Side[] = SIDES, hasCeiling = true): void {
   const { x0, x1, z0, z1, decor } = room;
   for (const side of sides) {
     const wall = wallOf(room, side);
     const openings = openingsIn(wall, windows).map(({ along, of }): Opening => ({ x: along, y: of.y, w: of.w, h: of.h, arch: of.arch }));
     const doorways = openingsIn(wall, doors).map(({ along, of }): Opening => ({ x: along, y: 0, w: of.w, h: of.h }));
-    site.within(wall.x, 0, wall.z, wall.rotY, () => raiseWall(site, wall, room, doorways, openings));
+    site.within(wall.x, 0, wall.z, wall.rotY, () => raiseWall(site, wall, height, decor, doorways, openings));
   }
   site.stone.quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], decor.floor, decor.ground, [x1 - x0, z1 - z0, 1, 0]);
-  if (hasCeiling) site.stone.quad([x0, CLEAR_HEIGHT, z0], [x1, CLEAR_HEIGHT, z0], [x1, CLEAR_HEIGHT, z1], [x0, CLEAR_HEIGHT, z1], "inside", decor.ceiling, FLAT_PAINT);
+  if (hasCeiling) site.stone.quad([x0, height, z0], [x1, height, z0], [x1, height, z1], [x0, height, z1], "inside", decor.ceiling, FLAT_PAINT);
   for (const { x, z, turn, w } of doors) {
     if (Math.abs(x - (x0 + x1) / 2) > (x1 - x0) / 2 + PARTITION || Math.abs(z - (z0 + z1) / 2) > (z1 - z0) / 2 + PARTITION) continue;
     site.within(x, 0, z, turn, () => site.stone.quad([-w / 2, 0.004, PARTITION / 2], [w / 2, 0.004, PARTITION / 2], [w / 2, 0.004, -PARTITION / 2], [-w / 2, 0.004, -PARTITION / 2], "planks", decor.ground, [w, PARTITION, 1, 0]));

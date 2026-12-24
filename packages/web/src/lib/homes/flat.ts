@@ -1,6 +1,6 @@
 import { type Footing, type Quad, toLocalSpot } from "../world/plan.ts";
 
-export const CLEAR_HEIGHT = 2.55;
+export const CEILING = { storey: 2.55, underCornice: 2.4 } as const;
 export const PARTITION = 0.1;
 const REACH = 0.36;
 

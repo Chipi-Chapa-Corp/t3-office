@@ -39,7 +39,7 @@ function modules(a: Carver, x0: number, w: number, z: number, h: number, y: numb
 }
 
 function synthWall(a: Carver): void {
-  const [w, rows, tall] = [1.2, 5, 0.3];
+  const [w, rows, tall] = [1.2, 5, 0.292];
   a.box([w, 0.24, rows * tall + 0.12], [0, -0.13, 0.86 + (rows * tall) / 2], WALNUT, 0.012);
   a.box([w - 0.04, 0.01, rows * tall + 0.05], [0, -0.252, 0.86 + (rows * tall) / 2], 0x111318);
   for (let row = 0; row < rows; row += 1) modules(a, -w / 2 + 0.03, w - 0.06, 0.86 + row * tall, tall, -0.262);
