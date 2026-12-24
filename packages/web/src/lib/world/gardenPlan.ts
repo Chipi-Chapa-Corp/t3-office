@@ -139,10 +139,10 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
     const aim: { readonly x: number; readonly z: number } = hero.asset === "willow" && pond ? pond : focus;
     for (let x = garden.x0 + hero.r; x < garden.x1 - hero.r; x += 0.7) {
       for (let z = garden.z0 + hero.r * 0.7; z < garden.z1 - hero.r * 0.7; z += 0.7) {
-        if (!isFree(x, z, hero.r * 0.82) || hides(x, z, hero)) continue;
         const nearest = trees.reduce((least, d) => Math.min(least, Math.hypot(d.x - x, d.z - z) - d.r), 9);
         const score: number = -Math.hypot((x - aim.x) * 0.75, z - aim.z) + Math.min(hero.asset === "willow" ? 0.4 : 5.5, nearest) * 2.6 + rnd() * 2.4;
-        if (!best || score > best.score) best = { x, z, score };
+        if (best && score <= best.score) continue;
+        if (isFree(x, z, hero.r * 0.82) && !hides(x, z, hero)) best = { x, z, score };
       }
     }
     if (!best) continue;
