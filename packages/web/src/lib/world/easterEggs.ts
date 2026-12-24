@@ -324,7 +324,6 @@ export class EasterEggs {
   readonly #delorean: InteractiveSpot | null;
   readonly #fireTrails: THREE.Group | null;
   readonly #lightning: THREE.Group | null;
-  readonly #tardis: InteractiveSpot | null;
   readonly #tardisBeacon: THREE.Mesh | null;
   readonly #feather: THREE.Mesh | null;
   readonly #featherHome: THREE.Vector3 | null;
@@ -391,8 +390,7 @@ export class EasterEggs {
       this.#lightning = null;
     }
 
-    const tardis = this.#spots.find((s) => s.kind === "tardis") ?? null;
-    this.#tardis = tardis;
+    const tardis = this.#spots.find((s) => s.kind === "tardis");
     if (tardis) {
       const beacon = markPassable(
         new THREE.Mesh(

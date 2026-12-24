@@ -1,4 +1,3 @@
-import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, SIDES, WRIST_DROP, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Form, collapse, profile, smooth } from "./form.ts";

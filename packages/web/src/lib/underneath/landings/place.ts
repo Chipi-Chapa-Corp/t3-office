@@ -3,6 +3,10 @@ import type { Piece } from "../../venues/venue.ts";
 import { flat, slope } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { GIANT } from "../giants.ts";
+import { Ledger } from "../ledger.ts";
+import { KNOCK_BEATS, TEMPO } from "../motif.ts";
+import { answerTo, LONGEST_PAUSE, READ_BACK } from "../stone/knocks.ts";
+import { knock } from "../stone/sounds.ts";
 import { choose, descend, pushShelf, RIGHT_ANSWERS, type Way } from "./descent.ts";
 import { FIRST_ROOM, type Furniture, furnish, type Thing, USUAL } from "./oddities.ts";
 import { VOICES } from "./score.ts";
@@ -13,6 +17,11 @@ const HALF_STAIR = STAIR.width / 2;
 const WALL = 0.3;
 const OVER_THE_SILL = 0.35;
 const OPEN_THE_DOOR = "door";
+const READ_IT_BACK = "back";
+const HALL_OF_THE_CONGREGATION = "congregation";
+const KNOCKS_EVERY = 9;
+const KNOCKS_AFTER = 1.6;
+const BEHIND_THE_DOOR: Vec = [0, 1.2, -halfDepth - 0.4];
 const SLIDES_FOR = 1.8;
 const BLACKOUT_FOR = 0.9;
 const LEANS_BY = -0.55;
@@ -87,11 +96,14 @@ const moving: Readonly<Record<string, Piece>> = {
   ...Object.fromEntries(Array.from({ length: RIGHT_ANSWERS }, (_, i) => [`tally_${i}`, HIDDEN])),
   leaf_left: HIDDEN,
   leaf_right: HIDDEN,
+  plate: HIDDEN,
   organ: { asset: "organ", at: [0, HALL.floor, -96], scale: GIANT },
   ...Object.fromEntries(PILLARS.map((at, i) => [`pillar_${i}`, { asset: "pillar", at, scale: GIANT }])),
   ...Object.fromEntries(TYPISTS.flatMap((at, i) => [[`typist_${i}`, { asset: "typist", at }], [`desk_${i}`, { asset: "desk", at, turn: TOWARDS_THE_ORGAN }]])),
 };
 const IN_VIEW = ["organ", ...PILLARS.map((_, i) => `pillar_${i}`), ...TYPISTS.flatMap((_, i) => [`typist_${i}`, `desk_${i}`])];
+
+const OPEN_FOR = GREAT_DOOR.opens + GREAT_DOOR.stays + GREAT_DOOR.shuts;
 
 const ease = (share: number): number => {
   const s = Math.min(1, Math.max(0, share));
@@ -113,7 +125,7 @@ const isInRoom = ([, , out]: Vec): boolean => Math.abs(out) < halfDepth;
 
 export default {
   lender: null,
-  next: [],
+  next: [HALL_OF_THE_CONGREGATION],
   brief: () => "",
   furnish: () => ({
     arrivals: { start: { at: [0, STAIR.drop * 0.62, halfDepth + RUN * 0.62], turn: Math.PI }, door: { at: [1.1, 0, 1.5], turn: Math.PI } },
@@ -139,9 +151,11 @@ export default {
   }),
   run(live) {
     const shown = new Map<string, boolean>();
-    let pending: { readonly what: string; readonly at: number }[] = [];
+    const ledger = new Ledger(live.log);
     let [stoodOn, seenTurn] = [0, -1];
     let isRested = false;
+    let knocks: readonly number[] = [];
+    let [misses, heardUntil] = [0, 0];
     const show = (name: string, isShown: boolean) => {
       if (shown.get(name) === isShown) return;
       shown.set(name, isShown);
@@ -151,16 +165,10 @@ export default {
       show(name, piece !== null);
       if (piece) live.move(name, piece);
     };
-    const tell = (what: string, clock: number) => {
-      pending.push({ what, at: clock * 1000 });
-      live.log.tell(what);
-    };
     return {
       step({ clock, guests }) {
-        const told = live.log.read();
-        pending = pending.filter(({ what, at }) => !told.some((deed) => deed.what === what && Math.abs(deed.at - at) < 5000) && clock * 1000 - at < 5000);
+        const deeds = ledger.read(clock);
         const you = guests.find(({ isYou }) => isYou);
-        const deeds = [...told, ...pending];
         let landing = descend(live.copy, deeds);
         if (you && isInRoom(you.at) && Math.abs(you.at[1]) < 0.5) stoodOn = landing.turn;
         const way = you ? waysOut(you.at) : null;
@@ -168,8 +176,8 @@ export default {
         else if (way) {
           const isAnswer = stoodOn === landing.turn;
           if (isAnswer) {
-            tell(choose(way, landing.turn), clock);
-            landing = descend(live.copy, [...deeds, ...pending.slice(-1)]);
+            ledger.tell(choose(way, landing.turn), clock);
+            landing = descend(live.copy, ledger.read(clock));
             seenTurn = landing.turn;
           }
           live.shift(way === "down" ? [0, STOREY.down, STOREY.out] : [0, -STOREY.down, -STOREY.out]);
@@ -242,8 +250,32 @@ export default {
         live.sing("typing", typing);
         live.sing("choir", openFor > GREAT_DOOR.noticed ? 0 : openness);
 
-        if (turn === 0 && pushedAt === undefined) live.offer({ at: [0, 1.2, -halfDepth + 0.6], verb: "Push the cupboard", press: () => tell(pushShelf, clock) });
-        if (isLast && openness === 0) live.offer({ at: [0, 1.1, -halfDepth + 0.4], verb: "Open", press: () => tell(OPEN_THE_DOOR, clock) });
+        if (turn === 0 && pushedAt === undefined) live.offer({ at: [0, 1.2, -halfDepth + 0.6], verb: "Push the cupboard", press: () => ledger.tell(pushShelf, clock) });
+        const isAnswered = isLast && deeds.some(({ what }) => what === READ_IT_BACK);
+        const quietFor = openFor - OPEN_FOR - KNOCKS_AFTER;
+        const isKnocking = isLast && !isAnswered && openedAt !== undefined && quietFor > 0;
+        if (isKnocking) {
+          const phase = quietFor % KNOCKS_EVERY;
+          for (const beat of KNOCK_BEATS) {
+            const at = clock - phase + (beat * 60) / TEMPO;
+            if (at > heardUntil && at <= clock) live.play(knock(1, 1), BEHIND_THE_DOOR);
+          }
+          heardUntil = clock;
+        }
+        put("plate", isLast && openedAt !== undefined ? { asset: "read_it_back", at: [0, STAIR.headroom + 0.2, -halfDepth - 0.06] } : null);
+        const knockBack = () => {
+          live.play(knock(2, 0.7), BEHIND_THE_DOOR);
+          knocks = [...knocks.filter((at) => clock - at < LONGEST_PAUSE), clock];
+          const answer = knocks.length < 3 ? "listens" : answerTo(knocks, misses, READ_BACK);
+          if (answer === "listens") return;
+          knocks = [];
+          if (answer === "opens") ledger.tell(READ_IT_BACK, clock);
+          else misses += 1;
+        };
+        const atTheDoor = { at: [0, 1.1, -halfDepth + 0.4] } as const;
+        if (isAnswered) live.offer({ ...atTheDoor, verb: "Go in", press: () => live.go(HALL_OF_THE_CONGREGATION, "start") });
+        else if (isKnocking) live.offer({ ...atTheDoor, verb: "Knock", press: knockBack });
+        else if (isLast && openedAt === undefined) live.offer({ ...atTheDoor, verb: "Open", press: () => ledger.tell(OPEN_THE_DOOR, clock) });
         if (isLast && !isRested) {
           isRested = true;
           live.rest("door");
