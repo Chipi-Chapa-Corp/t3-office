@@ -174,6 +174,7 @@ class Raft {
 const afloat = (name: Part, asset = `raft_${name}`): [Part, Piece] => [name, { asset, at: LAND }];
 
 const RAFT_PLACE: Elsewhere<Names> = {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: (): Setting<Names> => ({

@@ -163,6 +163,7 @@ function moving(): Record<Part, Piece> {
 }
 
 const ISHMAEL: Elsewhere<Names> = {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: (): Setting<Names> => ({

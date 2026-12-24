@@ -142,6 +142,7 @@ class WindowSeat {
 const still = (name: Part): [Part, Piece] => [name, { asset: `seat_${name.split("_")[0]!}`, at: [0, 0, 0] }];
 
 const WINDOW_SEAT: Elsewhere<Names> = {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: (): Setting<Names> => ({

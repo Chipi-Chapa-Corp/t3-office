@@ -164,6 +164,7 @@ class Wonderland {
 }
 
 const WONDERLAND: Elsewhere<Names> = {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: (): Setting<Names> => ({

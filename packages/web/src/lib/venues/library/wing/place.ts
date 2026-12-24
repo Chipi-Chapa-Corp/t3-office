@@ -194,6 +194,7 @@ class Wing {
 }
 
 const WING: Elsewhere<Names> = {
+  lender: null,
   next: [...BEHIND_THE_BOOK.values()],
   brief: () => "",
   furnish: (): Setting<Names> => ({

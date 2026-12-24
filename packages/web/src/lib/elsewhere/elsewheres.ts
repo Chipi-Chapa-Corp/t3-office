@@ -197,7 +197,7 @@ export class Elsewheres {
   #lentTo({ plan: { lender } }: Opened<Elsewhere>): Lent | null {
     if (lender === null) return this.#kit && { kit: this.#kit, solids: WORLD_SOLIDS };
     const known = this.#lenders.get(lender);
-    if (!known || known.isWorthRetrying) this.#lenders.set(lender, orderVenue(lender));
+    if (!known || known.isWorthRetrying) this.#lenders.set(lender, orderVenue("venues", lender));
     return known?.opened ?? null;
   }
 

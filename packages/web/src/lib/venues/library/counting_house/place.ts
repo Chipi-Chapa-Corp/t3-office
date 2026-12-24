@@ -190,6 +190,7 @@ class CountingHouse {
 }
 
 const COUNTING_HOUSE: Elsewhere<Names> = {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: (): Setting<Names> => ({
