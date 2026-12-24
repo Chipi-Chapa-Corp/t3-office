@@ -1,12 +1,15 @@
 import { DECK, ENTRANCE, MALL, RAILING, SIDE_DOOR, STAIRWELL, VAULT, WELL } from "../../../venues/mall/mallPlan.ts";
 import { BLANK, type Finish, fromLeft, type Opening } from "../../masonry.ts";
+import { CENTRE_NAME } from "../../houseRow.ts";
 import type { Building } from "../../plan.ts";
 import { seeded } from "../../random.ts";
 import { blend } from "../../sculptor.ts";
 import type { Site } from "../../site.ts";
 import { pediment, planted, surround } from "../ornaments.ts";
 import { hatch } from "../roofLife.ts";
+import { showHall } from "./centreGlimpse.ts";
 import { frame, GLASS, glaze, LAMPLIGHT, LINING, litHall, paint } from "./hallWindows.ts";
+import { banner, COLOURS, gonfalon, nameBoard, shade, TRADE } from "./tradeDress.ts";
 
 const METAL = 0x2b3a57;
 const PIER = 0.9;
@@ -15,7 +18,7 @@ const HALF = MALL.w / 2;
 const WING = HALF - WELL.x1 - PIER;
 const COURSE = { h: 0.32, out: 0.24 } as const;
 const PILASTER = { w: 0.5, out: 0.16 } as const;
-const MARQUEE = { half: ENTRANCE.x1 + 0.7, y: ENTRANCE.h + 0.12, h: 0.2, out: 1.9 } as const;
+const MARQUEE = { half: WELL.x1 - 0.9, y: ENTRANCE.h + 0.12, h: 0.2, out: 1.9 } as const;
 const GATE = { column: 5, w: 3.4, h: 3.1 } as const;
 const CLOCK = { half: 0.78, y: VAULT.ridge + 0.55 } as const;
 const CABIN = 2.7;
@@ -33,6 +36,10 @@ interface Face {
 const display = (x: number): Opening => ({ x, y: 0.45, w: 2.5, h: 2.9 });
 const SIDE_ENTRANCE: Opening = { x: (SIDE_DOOR.z0 + SIDE_DOOR.z1) / 2 + MALL.d / 2, y: 0, w: SIDE_DOOR.z1 - SIDE_DOOR.z0, h: SIDE_DOOR.h };
 const isBesideEntrance = (x: number) => Math.abs(x - SIDE_ENTRANCE.x) > (SIDE_ENTRANCE.w + 2.5) / 2 + 0.3;
+
+const SHOP_FRONT = { w: 5.9, sign: 3.38, post: 0.4, out: 0.14 } as const;
+const TENANTS = [["TOYS", TRADE.mustard], ["BOOKS", TRADE.teal], ["FLOWERS", TRADE.coral], ["ARCADE", TRADE.plum]] as const;
+const BANNER = { top: 11.2, w: 0.72, h: 4.6 } as const;
 
 const WINGS: readonly Face[] = [-1, 1].map((side) => ({ x: side * (HALF - WING / 2), z: 0, turn: 0, w: WING, columns: 4, ground: display }));
 const LEFT: Face = { x: -HALF, z: -MALL.d / 2, turn: -Math.PI / 2, w: MALL.d, columns: 8, ground: (x) => (isBesideEntrance(x) ? display(x) : null) };
@@ -96,7 +103,7 @@ function raiseFace(site: Site, face: Face, walls: Finish, base: Finish, rnd: () 
     for (let i = 0; i < plinth.length; i += 2) stone.relief((plinth[i]! + plinth[i + 1]!) / 2, 0, plinth[i + 1]! - plinth[i]!, 0.36, 0.1, blend(base.color, 0, 0.3));
     stone.relief(0, MALL.storey - COURSE.h / 2, w, COURSE.h, COURSE.out, trim);
     for (let i = 0; i <= columns; i += 1) pilaster(site, Math.min(Math.max((i * w) / columns - w / 2, PILASTER.w / 2 + 0.06 - w / 2), w / 2 - PILASTER.w / 2 - 0.06));
-    if (isStreet) for (let i = 1; i < columns; i += 1) site.hang("wall_lantern", (i * w) / columns - w / 2, 2.5, 0);
+    if (isStreet) for (let i = 2; i < columns; i += 2) site.hang("wall_lantern", (i * w) / columns - w / 2, 2.5, 0);
     crown(site, w, columns);
   });
 }
@@ -135,6 +142,27 @@ function hangMarquee({ stone }: Site): void {
   for (const side of [-1, 1]) for (const x of [half - 0.3, 1.4]) stone.quad([side * x - 0.02, y + h, out - 0.2], [side * x + 0.02, y + h, out - 0.2], [side * x + 0.02, y + 2, 0], [side * x - 0.02, y + 2, 0], "plain", METAL);
 }
 
+function openShops(site: Site): void {
+  const { stone } = site;
+  TENANTS.forEach(([name, color], i) => {
+    const wing = WINGS[Math.floor(i / 2)]!;
+    site.within(wing.x + ((i % 2) - 0.5) * (WING / 2), 0, 0, 0, () => {
+      const { w, sign, post, out } = SHOP_FRONT;
+      for (const share of [-1, 0, 1]) stone.relief((share * (w - post)) / 2, 0, post, sign, out, color);
+      stone.relief(0, 0, w, 0.33, out - 0.02, color);
+      for (const side of [-1, 1]) shade(site, display((side * WING) / 8), sign, color);
+      nameBoard(site, name, 0, sign, w, out + 0.04, color, MALL.storey - COURSE.h / 2 - sign);
+    });
+  });
+}
+
+function hoistColours(site: Site): void {
+  for (const wing of WINGS) site.within(wing.x, 0, 0, 0, () => {
+    for (let i = 0; i <= wing.columns; i += 1) gonfalon(site, Math.min(Math.max((i * WING) / wing.columns - WING / 2, 0.24 - WING / 2), WING / 2 - 0.24), DECK + RAILING + 0.12, -MALL.wall / 2, COLOURS[i % COLOURS.length]!);
+  });
+  for (const [side, color] of [[-1, TRADE.coral], [1, TRADE.teal]] as const) banner(site, side * (WELL.x1 + PIER / 2), BANNER.top, ARCH.out + 0.14, BANNER.w, BANNER.h, color);
+}
+
 function coverRoof(site: Site, walls: Finish): void {
   const { stone, trim } = site;
   const y = DECK - 0.05;
@@ -160,8 +188,27 @@ export function raiseShoppingCentre(site: Site, { seed, color }: Building): void
   });
   spanArch(site, base.color);
   hangMarquee(site);
+  nameBoard(site, CENTRE_NAME, 0, MARQUEE.y + MARQUEE.h + 0.05, MARQUEE.half * 2 - 0.2, MARQUEE.out - 0.05, METAL);
+  openShops(site);
+  hoistColours(site);
   coverRoof(site, walls);
   site.shade.box(0, DECK, WELL.z0 / 2, WELL.x1 * 2, VAULT.ridge - DECK - 1, -WELL.z0, 0);
+}
+
+function glazeGreatWindow(site: Site): void {
+  const { stone, glass } = site;
+  const bars = 8;
+  glass.upright(WELL.x0, WELL.x1, 0, VAULT.spring, GLASS, { kind: "plain", color: 0xffffff });
+  for (let i = 1; i < bars; i += 1) {
+    const x = WELL.x0 + (i * (WELL.x1 - WELL.x0)) / bars;
+    stone.box(x, 0, GLASS, i % 2 ? 0.06 : 0.11, onArch(i / bars, 0)[1], 0.08, METAL);
+  }
+  for (const y of [ENTRANCE.h, 5.6, MALL.storey * 2, 10, VAULT.spring]) stone.box(0, y, GLASS, WELL.x1 * 2, 0.1, 0.08, METAL);
+  for (let i = 0; i < ARCH.steps; i += 1) {
+    const [[ax, ay], [bx, by]] = [onArch(i / ARCH.steps, 0), onArch((i + 1) / ARCH.steps, 0)];
+    glass.quad([ax, VAULT.spring, GLASS], [bx, VAULT.spring, GLASS], [bx, by, GLASS], [ax, ay, GLASS], "plain", 0xffffff);
+  }
+  showHall(site);
 }
 
 export function glazeShoppingCentre(site: Site): void {
@@ -169,16 +216,12 @@ export function glazeShoppingCentre(site: Site): void {
   for (const wing of WINGS) site.within(wing.x, 0, 0, 0, () => {
     for (let storey = 0; storey < MALL.storeys; storey += 1) for (const opening of openingsOn(wing, storey)) paint(site, opening, METAL);
   });
-  const column = WELL.x1 / 2;
-  for (const side of [-1, 1]) paint(site, { x: (side * (ENTRANCE.x1 + WELL.x1)) / 2, y: 0.05, w: WELL.x1 - ENTRANCE.x1, h: ENTRANCE.h }, METAL);
-  paint(site, { x: 0, y: 0.05, w: ENTRANCE.x1 * 2, h: ENTRANCE.h - 0.05 }, METAL);
-  for (let i = -1.5; i < 2; i += 1) for (const [low, high] of [[ENTRANCE.h, MALL.storey * 2], [MALL.storey * 2, DECK], [DECK, VAULT.spring]] as const) paint(site, { x: i * column, y: low, w: column, h: high - low }, METAL);
+  glazeGreatWindow(site);
   site.within(LEFT.x, 0, LEFT.z, LEFT.turn, () => paint(site, SIDE_ENTRANCE, METAL));
   const look = litHall();
   const bays = Math.round(-WELL.z0 / VAULT.rib);
   for (let i = 0; i < VAULT_STEPS; i += 1) {
     const [[ax, ay], [bx, by]] = [onArch(i / VAULT_STEPS, 0), onArch((i + 1) / VAULT_STEPS, 0)];
-    stone.quad([ax, VAULT.spring, GLASS], [bx, VAULT.spring, GLASS], [bx, by, GLASS], [ax, ay, GLASS], "pane", METAL, look);
     stone.quad([bx, VAULT.spring, WELL.z0], [ax, VAULT.spring, WELL.z0], [ax, ay, WELL.z0], [bx, by, WELL.z0], "pane", METAL, look);
     for (let bay = 0; bay < bays; bay += 1) {
       const [near, far] = [(WELL.z0 * bay) / bays, (WELL.z0 * (bay + 1)) / bays];

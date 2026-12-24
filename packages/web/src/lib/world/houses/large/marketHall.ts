@@ -1,12 +1,14 @@
 import { BACK_DOOR, BAY, CHIMNEYS, FREE_WALL, FRONT_DOOR, GALLERY, MARKET, NAVE, RIGHT_AISLE, SIDE_DOOR, STAIR } from "../../../venues/market_hall/marketPlan.ts";
 import { BLANK, type Finish, fromLeft, type Masonry, type Opening } from "../../masonry.ts";
+import { MARKET_NAME } from "../../houseRow.ts";
 import type { Building } from "../../plan.ts";
 import { blend } from "../../sculptor.ts";
 import type { Site } from "../../site.ts";
 import { gableWall } from "../../roofs.ts";
-import { keystone, pediment, surround } from "../ornaments.ts";
+import { pediment, surround } from "../ornaments.ts";
 import { stack } from "../roofLife.ts";
 import { frame, glaze, LAMPLIGHT, LINING, litHall, paint } from "./hallWindows.ts";
+import { nameBoard, shade as shadeWindow, TRADE } from "./tradeDress.ts";
 
 const IRON = 0x2f5a4e;
 const SLATE = 0x55606f;
@@ -21,6 +23,7 @@ const NAVE_ROOF = { half: NAVE.half + 0.55, eaves: NAVE.eaves - 0.1, ridge: NAVE
 const SKYLIGHT = { from: 0.42, to: 0.82 } as const;
 const LANTERN = { half: 0.95, h: 0.75 } as const;
 const CANOPY = { half: 3.3, y: 4.05, out: 2.3, drop: 0.35 } as const;
+const STALL = { awning: 3.2, out: 0.75 } as const;
 const COLUMNS = MARKET.d / BAY;
 
 interface Row {
@@ -71,7 +74,7 @@ function raiseWalls(site: Site, { x, z, turn, w, rows }: Face, brick: Finish): v
       for (const hole of holes) {
         surround(site, hole, 0.2, 0.08);
         if (hole.y === 0) continue;
-        if (hole.w > low(0).w) keystone(site, hole);
+        if (hole.w > low(0).w) stone.relief(hole.x, hole.y + hole.h - 0.04, 0.4, 0.5, 0.18, trim);
         stone.relief(hole.x, hole.y - 0.16, hole.w + 0.5, 0.16, 0.18, trim);
         frame(site, hole, IRON);
       }
@@ -220,6 +223,11 @@ export function raiseMarketHall(site: Site, { color }: Building): void {
   for (const face of NAVE_FACES) crownNave(site, face, brick);
   coverNave(site, color);
   hangCanopy(site);
+  nameBoard(site, MARKET_NAME, 0, CANOPY.y - CANOPY.drop + 0.08, CANOPY.half * 2, CANOPY.out + 0.05, IRON);
+  for (const side of [-1, 1]) site.within(side * (SCREEN.half + AISLE / 2), 0, 0, 0, () => {
+    shadeWindow(site, TALL, STALL.awning, side < 0 ? TRADE.coral : IRON);
+    site.hang(side < 0 ? "fruit_crates" : "flower_buckets", 0, 0, STALL.out);
+  });
   site.within(HALF, 0, -MARKET.d / 2, Math.PI / 2, () => {
     stone.box(0, SIDE_DOOR.h, -MARKET.wall / 2, PORTAL.w, 0.2, 0.16, IRON);
     glaze(site, { ...PORTAL, y: SIDE_DOOR.h, h: PORTAL.h - SIDE_DOOR.h });

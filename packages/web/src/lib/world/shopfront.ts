@@ -20,7 +20,7 @@ export function signBand({ stone }: Site, sign: number, x: number, y: number, w:
   stone.upright(x - w / 2, x + w / 2, y, y + h, z + 0.012, { kind: "sign", color, plan: [1 - (sign + 1) * SIGN_ROW, SIGN_ROW, 0, 0] });
 }
 
-function awning({ stone, shade }: Site, w: number, y: number, color: number): void {
+export function awning({ stone, shade }: Site, w: number, y: number, color: number): void {
   const [x0, x1, out, drop] = [-w / 2 + 0.2, w / 2 - 0.2, 1.05, 0.3];
   stone.quad([x0, y - drop, out], [x1, y - drop, out], [x1, y, 0.03], [x0, y, 0.03], "awning", color);
   stone.quad([x0, y - drop - 0.17, out], [x1, y - drop - 0.17, out], [x1, y - drop, out], [x0, y - drop, out], "awning", color, [1, 1, 0, 0]);
