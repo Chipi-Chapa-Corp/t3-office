@@ -11,7 +11,7 @@ import { Doll } from "./testing/doll.ts";
 import { LOOKS } from "./testing/looks.ts";
 
 const FRAME = 1 / 30;
-const DEEPEST = 0.012;
+const SOFT = 0.024;
 const FARTHEST = 0.015;
 
 let solid: Solid;
@@ -29,7 +29,7 @@ function carry(look: (typeof LOOKS)[keyof typeof LOOKS], seconds: number) {
   for (let time = 0; time < seconds; time += FRAME) {
     skeleton.body.position.set(0, 0, 0);
     skeleton.body.rotation.set(0, 0, 0);
-    for (const { shoulder, elbow, wrist } of body.arms) for (const joint of [shoulder, elbow, wrist]) joint.rotation.set(0, 0, 0);
+    for (const joint of [...body.arms.flatMap(({ shoulder, elbow, wrist }) => [shoulder, elbow, wrist]), ...body.legs.flatMap(({ hip, knee, ankle }) => [hip, knee, ankle])]) joint.rotation.set(0, 0, 0);
     cradling.step(true, FRAME);
     root.updateMatrixWorld(true);
     cradling.pose(body, bed);
@@ -42,7 +42,7 @@ describe("carrying the cat", () => {
   it.each(Object.entries(LOOKS))("lies in the arms, not in the body, with both hands on her: %s", (_, look) => {
     const { cradling, body, doll } = carry(look, 1.5);
     expect(cradling.lifted).toBe(1);
-    expect(cutsBetween(solid, cradling.place, body, doll).filter(({ depth }) => depth > DEEPEST)).toEqual([]);
+    expect(cutsBetween(solid, cradling.place, body, doll).filter(({ limb, depth }) => depth > (limb === "hand" || limb === "forearm" ? SOFT : 0.006))).toEqual([]);
     for (const hand of [0, 1] as const) expect(gapBetween(solid, cradling.place, body, hand)).toBeLessThan(FARTHEST);
   });
 

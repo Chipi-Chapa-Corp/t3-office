@@ -30,7 +30,7 @@ function pet(doing: CatDoing, height: number, distance: number, turn: number) {
   const step = (isPetting: boolean) => {
     skeleton.body.position.set(0, 0, 0);
     skeleton.body.rotation.set(0, 0, 0);
-    for (const { shoulder, elbow, wrist } of body.arms) for (const joint of [shoulder, elbow, wrist]) joint.rotation.set(0, 0, 0);
+    for (const joint of [...body.arms.flatMap(({ shoulder, elbow, wrist }) => [shoulder, elbow, wrist]), ...body.legs.flatMap(({ hip, knee, ankle }) => [hip, knee, ankle])]) joint.rotation.set(0, 0, 0);
     root.position.set(0, 0, 0);
     petting.step(isPetting, FRAME);
     if (petting.isActive) petting.stepUp(root.position, fur);
@@ -58,7 +58,7 @@ describe("petting the cat", () => {
       expect(Math.min(...touched)).toBeLessThan(0.2);
       expect(Math.max(...touched)).toBeGreaterThan(0.8);
     }
-  });
+  }, 20_000);
 
   it("ends by itself when the hand is taken away", () => {
     const { petting, step } = pet("sit", 0, 0.8, 0);

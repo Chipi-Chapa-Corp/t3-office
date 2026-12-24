@@ -99,7 +99,7 @@ export const POSES = {
   held: {
     ...RESTS.loaf,
     head: [0.5, 0.35, 0],
-    ...tail([-1.1, 0.15], [-1.45, 0.15], [-1.4, 0.1], [-1.05, 0], [-0.5, 0]),
+    ...tail([-1, 0.5], [-1.35, 0.9], [-1.35, 0.9], [-1.05, 0.9], [-0.5, 0.9]),
     face: [0.3, 0, 0.78],
   },
 } as const satisfies Readonly<Record<string, Pose>>;

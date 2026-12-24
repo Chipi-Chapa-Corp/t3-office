@@ -9,10 +9,10 @@ import { smooth } from "./form.ts";
 const TAKES = 1;
 const LETS_GO = 0.35;
 const HAS_HER = 0.42;
-const LIES = { below: 0.37, ahead: 0.2, tilt: -0.16 } as const;
+const LIES = { below: 0.33, ahead: 0.27, tilt: -0.3 } as const;
 const HANDS: readonly [right: Grip, left: Grip] = [
-  { at: [-0.02, 0.002, -0.07], palm: [0, 1, 0], fingers: [-0.5, 0, 0.86], fold: 0.25 },
-  { at: [-0.088, 0.07, 0.04], palm: [1, 0.15, 0], fingers: [0, 0.1, -1], fold: 0.3 },
+  { at: [0.01, -0.004, -0.088], palm: [0, 1, 0], fingers: [-0.99, 0, 0.1], fold: 0.25 },
+  { at: [0.01, -0.004, 0.062], palm: [0, 1, 0], fingers: [-0.99, 0, -0.1], fold: 0.25 },
 ];
 
 const [spot, away] = [new THREE.Vector3(), new THREE.Vector3()];
