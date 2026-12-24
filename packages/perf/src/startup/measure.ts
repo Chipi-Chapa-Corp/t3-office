@@ -101,7 +101,7 @@ function installProbe(): void {
   };
   let step = 0;
   setInterval(() => {
-    if (probe.marks.walking !== undefined || probe.marks.joined === undefined) return;
+    if (probe.marks.walking !== undefined || probe.marks.loaderGone === undefined) return;
     const codes = ["KeyA", "KeyW", "KeyD", "KeyS"];
     dispatchEvent(new KeyboardEvent("keyup", { code: codes[Math.floor(step / 6) % 4]! }));
     step += 1;

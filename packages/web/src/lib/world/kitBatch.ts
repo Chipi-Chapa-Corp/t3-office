@@ -193,6 +193,7 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
   const mesh = new THREE.BatchedMesh(count, vertices, indices, material);
   mesh.sortObjects = false;
   mesh.frustumCulled = false;
+  mesh.boundingSphere = new THREE.Sphere();
   mesh.userData.sharedMaterial = true;
   const ids = new Map(geometries.map(({ name, geometry }) => [name, mesh.addGeometry(geometry)]));
   return { mesh, ids };
