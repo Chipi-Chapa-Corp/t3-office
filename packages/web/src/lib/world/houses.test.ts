@@ -9,7 +9,7 @@ const HOUSE: Building = { kind: "shop", x: 0, z: 0, rotY: 0, w: 6, d: 6.6, floor
 it("keeps doors, gates, bays and windows of a ground floor clear of each other", () => {
   for (const style of STYLES) {
     for (let seed = 1; seed < 40; seed += 1) {
-      const w = 4.6 + (seed % 12) * 0.36;
+      const w = 4.4 + (seed % 12) * 0.36;
       const { door, windows, bay, gate } = planGround({ ...HOUSE, style, seed, w });
       const taken = [door, ...windows, ...(gate ? [gate] : []), ...(bay ? [{ x: bay.x, w: (bay.half + bay.out) * 2 }] : [])].toSorted((a, b) => a.x - b.x);
       const edges = [-w / 2, ...taken.flatMap((opening) => [opening.x - opening.w / 2, opening.x + opening.w / 2]), w / 2];

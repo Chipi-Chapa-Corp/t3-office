@@ -1,11 +1,11 @@
 import type { Glazing } from "./facadeShader.ts";
+import { raiseBack } from "./houses/backs.ts";
 import { dressBoulevard } from "./houses/boulevard.ts";
 import { CANAL_LEAN, dressCanal } from "./houses/canal.ts";
 import { groundFloor } from "./houses/entrances.ts";
 import { raiseFlank } from "./houses/flanks.ts";
 import { dutchGable } from "./houses/gables.ts";
 import { climbFront } from "./houses/greenery.ts";
-import { planGround } from "./houses/groundPlan.ts";
 import { type Dress, eavesOf, type Front, type House, isOpen, isTouching, type Lot, type Side, TOWER } from "./houses/house.ts";
 import { sill, surround, WHITE } from "./houses/ornaments.ts";
 import { dressDeco, dressLoft, LOFT_STONE } from "./houses/studio.ts";
@@ -57,15 +57,6 @@ function baseOf({ wall, color, style }: Building): Finish {
 function turretSide({ style, sign, floors, w }: Building, { left, right }: Lot): 0 | Side {
   if (!TURRETED.has(style) || floors < 3 || w < 4.9 || (style === "terrace" && sign < 0) || isOpen(left) === isOpen(right)) return 0;
   return isOpen(left) ? -1 : 1;
-}
-
-function raiseBack(site: Site, { b, finish, top, rnd }: House): void {
-  const { w, d, color, sign } = b;
-  const gate = sign < 0 ? planGround(b).gate : null;
-  site.stone.within(0, 0, -d, Math.PI, () => {
-    site.stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, gate ? [gate] : [], { kind: "stucco", color, plan: BLANK }, { depth: 0, color });
-    site.stone.upright(-w / 2, w / 2, DOOR_ZONE, top, 0, { ...finish, plan: [2.4, STOREY, 0.2, rnd()] });
-  });
 }
 
 function raiseFront(site: Site, house: House, look: Look): void {

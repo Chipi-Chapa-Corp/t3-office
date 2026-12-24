@@ -8,7 +8,7 @@ import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 const SASH: Hole = { w: 1, h: 1.74, sill: 0.6, arch: 0 };
 
 function terraceBay({ b, character }: House, { w, isStreet }: Front): Bay | null {
-  if (!isStreet || w < 5.2 || b.floors < 3) return null;
+  if (!isStreet || w < 5.4 || b.floors < 3) return null;
   const highest = b.floors - (character < 0.5 ? 1 : 2);
   if (b.sign < 0) {
     const bay = planGround(b).bay;

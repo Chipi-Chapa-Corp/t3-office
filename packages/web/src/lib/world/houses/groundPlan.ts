@@ -33,8 +33,8 @@ export function planGround({ style, seed, floors, w }: Building): GroundPlan {
   const lift = RAISED[style];
   const side = seeded(seed + 7)() < 0.5 ? -1 : 1;
   const gate: Opening | null = style === "boulevard" && w > 7 ? { x: 0, y: 0, w: 1.9, h: 2.78, arch: 0.5 } : null;
-  const bay = style === "terrace" && w > 5.2 && floors > 1 ? { x: -side * (w / 2 - 1.62), half: 0.72, out: 0.56 } : null;
-  const x = CENTRED.has(style) ? 0 : side * (w / 2 - 1.18);
+  const bay = style === "terrace" && w > 5.4 && floors > 1 ? { x: -side * (w / 2 - 1.62), half: 0.72, out: 0.56 } : null;
+  const x = CENTRED.has(style) ? 0 : side * (w / 2 - (gate ? 1.18 : 1.35));
   const taken: (readonly [number, number])[] = [[x - 1, x + 1]];
   if (gate) taken.push([-1.3, 1.3]);
   if (bay) taken.push([bay.x - 1.6, bay.x + 1.6]);
