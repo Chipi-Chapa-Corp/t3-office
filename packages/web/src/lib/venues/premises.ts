@@ -5,6 +5,7 @@ import { SHOP, type Shop } from "../world/shopPlan.ts";
 import { collideDoorway } from "../world/solids.ts";
 import { venueOf } from "./index.ts";
 import type { Room } from "./venue.ts";
+import type { Quarter } from "./venuePackage.ts";
 
 const DEEPEST_STEP = 0.5;
 
@@ -16,7 +17,7 @@ export interface Threshold {
 export interface Premises {
   readonly key: object;
   readonly name: string;
-  readonly folder: string;
+  readonly quarter: Quarter;
   readonly stance: Stance;
   readonly room: Room;
   readonly doorway: Collider;
@@ -35,6 +36,6 @@ export function roomOf({ halfWidth, back, doorX, decor, building }: Shop): Room 
 export function premisesOf(shops: readonly Shop[]): Premises[] {
   return shops.flatMap((shop) => {
     const front = venueOf(shop.trade);
-    return front ? [{ key: shop, name: front.name, folder: `./${front.name}`, stance: shop, room: roomOf(shop), doorway: collideDoorway(shop), knockAt: null }] : [];
+    return front ? [{ key: shop, name: front.name, quarter: "venues", stance: shop, room: roomOf(shop), doorway: collideDoorway(shop), knockAt: null }] : [];
   });
 }

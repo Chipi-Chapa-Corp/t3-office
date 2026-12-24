@@ -1,11 +1,16 @@
 import type { SolidShape } from "@t3-office/protocol";
+import { FLAT_PACKS, FLATS } from "../homes/flats/deliveries.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { openParcel, type Parcel } from "../world/parcel.ts";
 import type { RaisedWalls, Venue, VenuePack } from "./venue.ts";
 
-const VENUES = import.meta.glob<{ readonly default: Venue }>(["./*/venue.ts", "../homes/flats/*/venue.ts"]);
-const PACKS = import.meta.glob<string>(["./*/models.ts", "../homes/flats/*/models.ts"], { query: "?pack", import: "default", eager: true });
+const VENUES = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
+const PACKS = import.meta.glob<string>("./*/models.ts", { query: "?pack", import: "default", eager: true });
 const RETRY_AFTER = 15_000;
+
+export type Quarter = "venues" | "flats";
+
+const QUARTERS = { venues: { recipes: VENUES, packs: PACKS }, flats: { recipes: FLATS, packs: FLAT_PACKS } } as const satisfies Readonly<Record<Quarter, unknown>>;
 
 export interface OpenVenue {
   readonly venue: Venue;
@@ -14,9 +19,10 @@ export interface OpenVenue {
   readonly walls: RaisedWalls | null;
 }
 
-async function fetchVenue(folder: string): Promise<VenuePack & Pick<OpenVenue, "venue">> {
-  const [{ default: venue }, response] = await Promise.all([VENUES[`${folder}/venue.ts`]!(), fetch(PACKS[`${folder}/models.ts`]!)]);
-  if (!response.ok) throw new Error(`The venue ${folder} answered ${response.status}`);
+async function fetchVenue(quarter: Quarter, name: string): Promise<VenuePack & Pick<OpenVenue, "venue">> {
+  const { recipes, packs } = QUARTERS[quarter];
+  const [{ default: venue }, response] = await Promise.all([recipes[`./${name}/venue.ts`]!(), fetch(packs[`./${name}/models.ts`]!)]);
+  if (!response.ok) throw new Error(`The venue ${name} answered ${response.status}`);
   return { venue, ...openParcel<VenuePack>((await response.arrayBuffer()) as Parcel<VenuePack>) };
 }
 
@@ -25,8 +31,8 @@ export class VenuePackage {
   #opened: OpenVenue | null = null;
   #failedAt = Infinity;
 
-  constructor(folder: string) {
-    void fetchVenue(folder).then(
+  constructor(quarter: Quarter, name: string) {
+    void fetchVenue(quarter, name).then(
       (delivered) => {
         this.#delivered = delivered;
       },
