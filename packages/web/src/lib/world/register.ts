@@ -1,5 +1,6 @@
 import type { MOUTHS } from "../things/goals.ts";
 import type { USES } from "../things/uses.ts";
+import type { BAKERY_PROPS } from "./bakeryProps.ts";
 import type { BIRD_PROPS } from "./birdProps.ts";
 import type { CELLAR_ROOM_PROPS } from "./cellar/cellarProps.ts";
 import type { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
@@ -24,6 +25,7 @@ import type { TREE_FORMS } from "./trees.ts";
 import type { CarName, HiredName, TwoWheelerName } from "./vehicles/catalog.ts";
 
 type Carved =
+  | typeof BAKERY_PROPS
   | typeof BIRD_PROPS
   | typeof CELLAR_PROPS
   | typeof CELLAR_ROOM_PROPS

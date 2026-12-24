@@ -153,6 +153,31 @@ export function hanging(drop: number, draw: (a: Carver) => void): () => Carver {
   };
 }
 
+type Fill = (a: Carver, z: number, row: number) => void;
+
+export function shelves(seed: number, fill: Fill, rows = 4, back = WALNUT): () => Carver {
+  return () => {
+    const a = new Carver(seed, 0.4);
+    const gap = 1.9 / rows;
+    for (let i = 0; i < 7; i += 1) a.box([0.176, 0.026, 2.0], [-0.531 + i * 0.177, 0.17, 1.12], blend(back, i % 2 ? WHITE : 0x1c120c, 0.05), 0.003);
+    for (const s of SIDES) {
+      a.box([0.05, 0.34, 2.12], [s * 0.625, 0, 1.06], WHITE, 0.005, PAINTED);
+      for (const x of SIDES) a.box([0.007, 0.012, 1.86], [s * 0.625 + x * 0.015, -0.171, 1.1], WHITE, 0.003, PAINTED);
+    }
+    a.box([1.26, 0.3, 0.05], [0, 0.015, 0.025], 0x241b16);
+    a.box([1.3, 0.33, 0.085], [0, 0.002, 0.0825], WHITE, 0.006, PAINTED);
+    for (const [z, out, high] of [[2.112, 0.36, 0.034], [2.138, 0.384, 0.018], [2.162, 0.41, 0.03], [2.186, 0.43, 0.018]] as const) a.box([1.27 + (out - 0.34), out, high], [0, 0.18 - out / 2, z], WHITE, 0.006, PAINTED);
+    for (let row = 0; row < rows; row += 1) {
+      const z = 0.14 + row * gap;
+      a.box([1.2, 0.31, 0.03], [0, 0.008, z], OAK, 0.002);
+      a.box([1.2, 0.014, 0.038], [0, -0.154, z], blend(OAK, WALNUT, 0.22), 0.005);
+      for (const s of SIDES) a.box([0.012, 0.29, 0.016], [s * 0.593, 0.01, z - 0.023], WALNUT);
+      fill(a, z + 0.018, row);
+    }
+    return a;
+  };
+}
+
 const [SLATE, CHALK] = [0x2c3231, 0xf6ecd8];
 
 export function priceTag(a: Carver, at: Vec, turn: number, price: string): void {

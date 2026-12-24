@@ -1,0 +1,181 @@
+import * as THREE from "three";
+import type { Carver } from "../carver.ts";
+import { blend, mix, type Vec } from "../sculptor.ts";
+
+const [BAKED, CRUMB, FLOUR, SALT] = [0x7d4220, 0xf2dcae, 0xf5ead6, 0xfbf8f0];
+const TAU = Math.PI * 2;
+
+type Top = (x: number, y: number) => number;
+type Path = readonly (readonly [x: number, y: number])[];
+
+const browned = (color: number, height: number): number => blend(blend(BAKED, color, 0.35 + height * 1.5), BAKED, Math.max(0, height - 0.8) * 0.7);
+
+export const smoothed = (points: readonly Vec[], count: number, isClosed = false): Vec[] =>
+  new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)), isClosed).getPoints(count).map(({ x, y, z }): Vec => [x, y, z]);
+
+interface Rolled {
+  readonly radius: (share: number) => number;
+  readonly color: (share: number, height: number) => number;
+  readonly sides?: number;
+  readonly flat?: number;
+}
+
+export function rolled(a: Carver, path: readonly Vec[], { radius, color, sides = 10, flat = 0.55 }: Rolled): void {
+  const last = path.length - 1;
+  const rows = path.map(([x, y, z], i): Vec[] => {
+    const [from, to] = [path[Math.max(0, i - 1)]!, path[Math.min(last, i + 1)]!];
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const [side, back] = [(to[1] - from[1]) / length, -(to[0] - from[0]) / length];
+    const r = radius(i / last);
+    return Array.from({ length: sides + 1 }, (_, k) => {
+      const angle = (k / sides) * TAU - Math.PI / 2;
+      return [x + side * Math.cos(angle) * r, y + back * Math.cos(angle) * r, z + r * Math.max(-flat, Math.sin(angle))];
+    });
+  });
+  a.sheet(rows, null, (row, column) => ({ color: color((row + 0.5) / last, Math.max(0, Math.sin(((column + 0.5) / sides) * TAU - Math.PI / 2))) }), 70);
+}
+
+function slash(a: Carver, top: Top, path: Path, width: number, crumb = CRUMB): void {
+  const last = path.length - 1;
+  const across = [[-1, -0.002], [-0.78, 0.0045], [-0.42, 0.0012], [0.3, 0.0022], [0.8, 0.003], [1, -0.002]] as const;
+  const rows = path.map(([x, y], i): Vec[] => {
+    const [from, to] = [path[Math.max(0, i - 1)]!, path[Math.min(last, i + 1)]!];
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const open = 0.12 + 0.88 * Math.sin((i / last) * Math.PI);
+    return across.map(([share, lift]) => {
+      const [px, py] = [x + ((to[1] - from[1]) / length) * share * width * 0.5 * open, y - ((to[0] - from[0]) / length) * share * width * 0.5 * open];
+      return [px, py, top(px, py) + (lift > 0 ? 0.0012 + lift * open : lift)];
+    });
+  });
+  a.sheet(rows, [path[last >> 1]![0], path[last >> 1]![1], -0.4], (_, column) => ({ color: column < 2 ? blend(BAKED, 0xc98a45, column * 0.4) : column === 4 ? 0xc98a45 : crumb }), 50);
+}
+
+const straight = ([x0, y0]: readonly [number, number], [x1, y1]: readonly [number, number], bow = 0, steps = 6): Path =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const [t, out] = [i / steps, Math.sin((i / steps) * Math.PI) * bow];
+    return [mix(x0, x1, t) + (y1 - y0) * out, mix(y0, y1, t) - (x1 - x0) * out] as const;
+  });
+
+const WAIST = 0.32;
+const domed = (share: number): number => WAIST + (1 - WAIST) * Math.sqrt(Math.max(0, 1 - share ** 2.4));
+
+function mound(a: Carver, radius: number, high: number, color: number, isFloured: boolean): Top {
+  const sides = 22;
+  const rings = [[0.84, 0], [0.96, 0.1], ...[1, 0.985, 0.94, 0.87, 0.78, 0.67, 0.55, 0.42, 0.28, 0.14, 0].map((share) => [share, domed(share)] as const)] as const;
+  const rows = rings.map(([share, up]) => Array.from({ length: sides + 1 }, (_, i): Vec => [Math.cos((i / sides) * TAU) * share * radius, Math.sin((i / sides) * TAU) * share * radius, up * high]));
+  a.sheet(rows, [0, 0, high * WAIST], (row) => ({ color: isFloured && row > 2 && row % 2 ? blend(color, FLOUR, 0.62) : browned(color, rings[row]![1]) }), 70);
+  return (x, y) => high * domed(Math.min(1, Math.hypot(x, y) / radius));
+}
+
+interface Loaf {
+  readonly long: number;
+  readonly wide: number;
+  readonly high: number;
+  readonly color: number;
+  readonly blunt: number;
+  readonly square?: number;
+  readonly sides?: number;
+  readonly rows?: number;
+}
+
+function log(a: Carver, { long, wide, high, color, blunt, square = 1, sides = 14, rows = 12 }: Loaf): Top {
+  const width = (along: number) => Math.sqrt(Math.max(0, 1 - Math.abs(along) ** blunt));
+  const height = (up: number, share: number) => high * (WAIST + (up > 0 ? 1 - WAIST : WAIST * 1.4) * up * share);
+  const power = (value: number) => Math.sign(value) * Math.abs(value) ** square;
+  const rings = Array.from({ length: rows + 1 }, (_, i): Vec[] => {
+    const along = Math.sin((i / rows - 0.5) * Math.PI);
+    return Array.from({ length: sides + 1 }, (__, k) => {
+      const angle = (k / sides) * TAU - Math.PI / 2;
+      return [power(Math.cos(angle)) * width(along) * wide * 0.5, along * long * 0.5, Math.max(0, height(power(Math.sin(angle)), width(along)))];
+    });
+  });
+  a.sheet(rings, [0, 0, high * WAIST], (row, column) => ({ color: browned(color, Math.max(0, power(Math.sin(((column + 0.5) / sides) * TAU - Math.PI / 2))) * width(Math.sin(((row + 0.5) / rows - 0.5) * Math.PI))) }), 75);
+  return (x, y) => {
+    const share = width(Math.min(1, Math.abs(y) / (long * 0.5)));
+    const out = Math.min(1, Math.abs(x) / Math.max(0.001, share * wide * 0.5));
+    return height((1 - out ** (2 / square)) ** (square / 2), share);
+  };
+}
+
+function strewn(a: Carver, count: number, radius: readonly [number, number], top: Top, size: number, colors: readonly number[]): void {
+  for (let i = 0; i < count; i += 1) {
+    const [turn, out] = [i * 2.39996 + a.random() * 0.4, Math.sqrt((i + 0.5) / count)];
+    const [x, y] = [Math.cos(turn) * out * radius[0], Math.sin(turn) * out * radius[1]];
+    a.ball(size, [x, y, top(x, y) + size * 0.2], colors[i % colors.length]!, 1, { stretch: [0.6, 1, 0.45], turn: [0, 0, turn * 3] });
+  }
+}
+
+export function boule(a: Carver, at: Vec, turn: Vec, score: "cross" | "leaf", color: number, size = 1): void {
+  a.at(at, turn, () => a.good("loaf", () => {
+    const [radius, high] = [0.112 * size, 0.108 * size];
+    const top = mound(a, radius, high, color, true);
+    if (score === "cross") for (const way of [0.4, 0.4 + Math.PI / 2]) slash(a, top, straight([-Math.cos(way) * radius * 0.7, -Math.sin(way) * radius * 0.7], [Math.cos(way) * radius * 0.7, Math.sin(way) * radius * 0.7], 0, 8), 0.024 * size);
+    else {
+      slash(a, top, straight([0, -radius * 0.74], [0, radius * 0.74], 0, 8), 0.013 * size);
+      for (const side of [-1, 1]) for (const y of [-0.42, -0.08, 0.26]) slash(a, top, straight([side * 0.1 * radius, y * radius], [side * radius * 0.56, (y + 0.3) * radius], side * 0.16, 4), 0.016 * size);
+    }
+  }));
+}
+
+export function batard(a: Carver, at: Vec, turn: Vec, color: number): void {
+  a.at(at, turn, () => a.good("loaf", () => {
+    const top = log(a, { long: 0.265, wide: 0.135, high: 0.098, color, blunt: 2.3 });
+    slash(a, top, straight([-0.012, -0.1], [0.012, 0.1], 0.14, 9), 0.044);
+    for (const y of [-0.055, -0.02, 0.015, 0.05]) slash(a, top, straight([0.032, y - 0.012], [0.052, y + 0.016], 0.1, 3), 0.007);
+  }));
+}
+
+export function tinLoaf(a: Carver, at: Vec, turn: Vec, color: number, isSeeded: boolean): void {
+  a.at(at, turn, () => a.good("loaf", () => {
+    const top = log(a, { long: 0.235, wide: 0.128, high: 0.125, color, blunt: 9, square: 0.56, sides: 20, rows: 14 });
+    if (isSeeded) strewn(a, 46, [0.044, 0.1], top, 0.0046, [0xf0dfb4, 0x6a5232, 0xe4c98e]);
+    else slash(a, top, straight([0, -0.1], [0, 0.1], 0, 9), 0.036);
+  }));
+}
+
+export function baguette(a: Carver, at: Vec, turn: Vec, color: number): void {
+  a.at(at, turn, () => a.good("baguette", () => {
+    const top = log(a, { long: 0.52, wide: 0.066, high: 0.054, color, blunt: 4, sides: 12, rows: 14 });
+    for (let i = 0; i < 5; i += 1) slash(a, top, straight([-0.013, -0.2 + i * 0.084], [0.013, -0.136 + i * 0.084], 0.06, 5), 0.02);
+  }));
+}
+
+export function bun(a: Carver, at: Vec, color: number, topping: "seeds" | "sugar"): void {
+  a.at(at, [0, 0, a.random() * TAU], () => a.good("bun", () => {
+    const top = mound(a, 0.052, 0.05, color, false);
+    strewn(a, topping === "seeds" ? 24 : 16, [0.034, 0.034], top, topping === "seeds" ? 0.0026 : 0.0034, topping === "seeds" ? [0x2f2a30, 0x443b40] : [SALT]);
+  }));
+}
+
+export function pretzel(a: Carver, at: Vec, turn: Vec, size = 1): void {
+  const s = size * 0.1;
+  const knot: Vec[] = [[0.52, -0.42, 0.3], [0.3, -0.12, 0.34], [0, 0.16, 0.42], [-0.36, 0.44, 0.2], [-0.76, 0.44, 0.17], [-0.96, 0.06, 0.17], [-0.72, -0.4, 0.17], [-0.3, -0.62, 0.2], [0, -0.66, 0.21], [0.3, -0.62, 0.2], [0.72, -0.4, 0.17], [0.96, 0.06, 0.17], [0.76, 0.44, 0.17], [0.36, 0.44, 0.2], [0, 0.16, 0.2], [-0.3, -0.12, 0.3], [-0.52, -0.42, 0.3]];
+  a.at(at, turn, () => a.good("pretzel", () => {
+    const path = smoothed(knot.map(([x, y, z]): Vec => [x * s, y * s, z * s]), 40);
+    const fat = (share: number) => s * mix(0.085, 0.2, Math.sin(share * Math.PI) ** 1.6);
+    rolled(a, path, { radius: fat, color: (_, height) => blend(0x6b3316, 0xa8602c, height * 0.9), sides: 8 });
+    const belly = path.slice(17, 24);
+    a.sheet(belly.map(([x, y, z], i): Vec[] => [-1, 0, 1].map((side) => [x, y + side * s * 0.085 * Math.sin(((i + 0.4) / 6.8) * Math.PI), z + fat(0.5) * (side ? 0.96 : 1.03) + 0.001])), [0, -0.066 * size, -0.3], () => ({ color: CRUMB }), 80);
+    for (let i = 0; i < 18; i += 1) {
+      const [x, y, z] = path[3 + ((i * 7) % 35)]!;
+      a.box([0.0042, 0.0036, 0.0034], [x + (a.random() - 0.5) * 0.01, y + (a.random() - 0.5) * 0.008, z + fat((3 + ((i * 7) % 35)) / 40) * 0.95], SALT, 0, { turn: [i, i * 2, i * 3] });
+    }
+  }));
+}
+
+export function wreath(a: Carver, at: Vec, turn: Vec, radius: number, color: number): void {
+  a.at(at, turn, () => a.good("loaf", () => {
+    for (let strand = 0; strand < 3; strand += 1) {
+      const path = Array.from({ length: 61 }, (_, i): Vec => {
+        const [round, twist] = [(i / 60) * TAU, (i / 60) * TAU * 6 + (strand / 3) * TAU];
+        const out = radius + Math.sin(twist) * radius * 0.16;
+        return [Math.cos(round) * out, Math.sin(round) * out, radius * (0.2 + Math.sin(twist * 2) * 0.09)];
+      });
+      rolled(a, path, { radius: () => radius * 0.148, color: (_, height) => browned(color, height * 0.92), sides: 8, flat: 1 });
+    }
+    for (let i = 0; i < 54; i += 1) {
+      const [round, out] = [i * 2.39996, radius * (0.86 + ((i * 7) % 11) * 0.027)];
+      a.ball(0.0042, [Math.cos(round) * out, Math.sin(round) * out, radius * 0.41], i % 3 ? 0xf0dfb4 : 0x3a3030, 1, { stretch: [0.6, 1, 0.5], turn: [0, 0, i] });
+    }
+  }));
+}
