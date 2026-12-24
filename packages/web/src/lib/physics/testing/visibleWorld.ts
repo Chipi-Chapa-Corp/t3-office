@@ -63,7 +63,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...exterior.colliders,
       ...boundary.colliders,
     ],
-    floorYAt: (x, z) => sampleGroundHeight(world, x, z),
+    floorYAt: (x: number, z: number) => sampleGroundHeight(world, x, z),
   };
 }
 
