@@ -5,7 +5,6 @@ import {
   createDefaultVakhterStatus,
   type T3HostSummary,
   type T3Message,
-  type T3ThreadStatus,
   type T3ThreadSummary,
   type UploadAttachmentInput,
   type VakhterPhase,
@@ -13,6 +12,7 @@ import {
 } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import { z } from "zod";
+import { TERMINAL_THREAD_STATUSES, type ThreadSnapshot, newAssistantMessages, readLatest } from "../threadTurn.ts";
 import { cleanTextForSpeech, computePcm16Rms } from "./audioPcm.ts";
 import type { DiscordVoiceOutput } from "./adapter.ts";
 import {
@@ -74,15 +74,6 @@ const ListedThreadSchema = z.union([
   z.object({ id: z.string(), title: z.string() }).transform(({ id, title }) => ({ threadId: id, title })),
 ]);
 const ThreadListSchema = z.object({ threads: z.array(ListedThreadSchema) });
-
-const TERMINAL_THREAD_STATUSES = new Set<T3ThreadStatus>([
-  "idle",
-  "completed",
-  "failed",
-  "interrupted",
-  "cancelled",
-  "rolled_back",
-]);
 
 export const VAKHTER_SYSTEM_INSTRUCTIONS = [
   "Ты — Вахтёр, быстрый голосовой диспетчер команды в живом Discord-звонке внутри T3 Office.",
@@ -218,11 +209,6 @@ interface HostLane {
   turn: HostTurn | null;
 }
 
-interface ThreadSnapshot {
-  readonly messages: readonly T3Message[];
-  readonly threadStatus: T3ThreadStatus | null;
-}
-
 type PreparedSpeech =
   | { readonly kind: "stream"; readonly stream: Readable }
   | { readonly kind: "audio"; readonly mimeType: string; readonly bytes: Uint8Array };
@@ -270,16 +256,6 @@ function buildFollowupPrompt(
     ? `[Владелец: ${ownerName} | Инициатор: ${initiatorName} — приоритет за ${ownerName}]`
     : `[Владелец: ${ownerName}]`;
   return `${header}\n${commandPrompt}`;
-}
-
-function newAssistantMessages(
-  messages: readonly T3Message[],
-  knownIds: ReadonlySet<string>,
-): readonly T3Message[] {
-  return messages.filter(
-    (message) =>
-      message.role === "assistant" && message.text.trim().length > 0 && !knownIds.has(message.id),
-  );
 }
 
 export class VakhterSession {
@@ -1232,7 +1208,7 @@ export class VakhterSession {
     const existing = await this.#findThread(adapter, ownerName);
     if (existing) {
       try {
-        const snapshot = await this.#readLatest(adapter, existing);
+        const snapshot = await readLatest(adapter, existing);
         await this.#sendReopening(turn, existing);
         turn.threadId = existing;
         return new Set(snapshot.messages.map((message) => message.id));
@@ -1318,10 +1294,6 @@ export class VakhterSession {
     this.#recorder?.recordTurn({ id, outcome, steeredInto: null, ...timing });
   }
 
-  #readLatest(adapter: T3HostAdapter, threadId: string): Promise<ThreadSnapshot> {
-    return adapter.readThreadLatest ? adapter.readThreadLatest(threadId) : adapter.readThread(threadId);
-  }
-
   async #speakReplies(
     turn: HostTurn,
     threadId: string,
@@ -1347,7 +1319,7 @@ export class VakhterSession {
       const readStartedAt = Date.now();
       let snapshot: ThreadSnapshot;
       try {
-        snapshot = await this.#readLatest(adapter, threadId);
+        snapshot = await readLatest(adapter, threadId);
         pollErrors = 0;
       } catch (err) {
         pollErrors += 1;

@@ -278,7 +278,7 @@ export class WorldStage {
     const night = mix(1 - day, air.dark);
     kitUniforms.uNight.value = night;
     kitUniforms.uSkyTone.value.copy(background);
-    this.#pass.darken(night);
+    this.#pass.darken(mix(1 - day, air.moon));
     for (const pass of this.#atmosphere.composer.passes) if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = mix(pass.uniforms.uSaturation.value as number, air.colour);
   }
 

@@ -6,6 +6,8 @@ import { resolveCircleCollisions } from "../../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { Floors, type Foothold } from "../../world/floors.ts";
 import type { Setting } from "../../elsewhere/elsewhere.ts";
+import { Rehearsal } from "../../elsewhere/testing/rehearse.ts";
+import { descend, RIGHT_ANSWERS, rightWay, type Way } from "./descent.ts";
 import place from "./place.ts";
 import { STOREY } from "./sizes.ts";
 
@@ -43,5 +45,59 @@ describe("walking through the cellar", () => {
     const beside = walk({ x: STANCE.x + 2, z: STANCE.z, floor: 1 }, -1, 8);
     expect(beside.y).toBe(0);
     expect(beside.z).toBeGreaterThan(STANCE.z - 2.6);
+  });
+});
+
+describe("the first chapter from the first step to the door", () => {
+  const LANE = 1.35;
+  const roundTheTable = (rehearsal: Rehearsal, towards: number) => {
+    rehearsal.walk(LANE, -towards * 1.7);
+    rehearsal.walk(LANE, towards * 1.7);
+    rehearsal.walk(0, towards * 2.2);
+  };
+
+  it("lets nobody down before the cupboard is moved, and lets everybody out again", () => {
+    const rehearsal = new Rehearsal(place, "party1");
+    expect(rehearsal.at[1]).toBeGreaterThan(1);
+    rehearsal.walk(0, 2.2);
+    expect(rehearsal.at[1]).toBeCloseTo(0, 1);
+    roundTheTable(rehearsal, -1);
+    expect(rehearsal.walk(0, -4)).toBe(false);
+    roundTheTable(rehearsal, 1);
+    rehearsal.walk(0, 8, () => rehearsal.isLeft);
+    expect(rehearsal.isLeft).toBe(true);
+  });
+
+  it.each(["party1", "party2", "party3"])("is walked through on foot by %s, landing by landing", (copy) => {
+    const rehearsal = new Rehearsal(place, copy);
+    rehearsal.walk(0, 2.2);
+    roundTheTable(rehearsal, -1);
+    rehearsal.press("Push the cupboard");
+    rehearsal.wait(2);
+    let landing = descend(copy, rehearsal.log);
+    let from = 1;
+    for (let way: Way = "down"; landing.streak < RIGHT_ANSWERS; way = rightWay(landing.oddity)) {
+      const towards = way === "down" ? -1 : 1;
+      if (landing.turn > 0) {
+        if (from === towards) rehearsal.walk(0, towards * 2.2);
+        else roundTheTable(rehearsal, towards);
+      }
+      const before = landing.turn;
+      rehearsal.walk(0, towards * 9, () => descend(copy, rehearsal.log).turn > before);
+      landing = descend(copy, rehearsal.log);
+      expect(landing).toMatchObject({ turn: before + 1, wasRight: true });
+      expect(Math.abs(rehearsal.at[1])).toBeLessThan(0.05);
+      from = -towards;
+      rehearsal.walk(0, from * 2.1);
+    }
+    if (from === 1) roundTheTable(rehearsal, -1);
+    else rehearsal.walk(0, -2.2);
+    expect(rehearsal.walk(0, -4)).toBe(false);
+    rehearsal.press("Open");
+    rehearsal.wait(3);
+    expect(rehearsal.sung.get("typing")).toBeGreaterThan(0.9);
+    rehearsal.wait(8);
+    expect(rehearsal.sung.get("typing")).toBe(0);
+    expect(rehearsal.verbs).toContain("Open");
   });
 });
