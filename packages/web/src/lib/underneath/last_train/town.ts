@@ -93,10 +93,10 @@ export const TOWN_MODELS = {
     for (let line = 0; line < 23; line += 1) {
       const y = -12.8 + line * 0.34 + a.random() * 0.12;
       const wide = 0.02 + a.random() ** 2 * 0.09;
-      stripe(a, sweep(20, (share) => [-21.8 + share * 43.6, bend(-21.8 + share * 43.6, y) + 0.05 * Math.sin(share * 11 + line)]), (share) => wide * (0.5 + 0.5 * Math.sin(share * 9 + line * 2) ** 2), 0.004, blend(GRAIN, WOOD, a.random() * 0.45));
+      stripe(a, sweep(12, (share) => [-21.8 + share * 43.6, bend(-21.8 + share * 43.6, y) + 0.05 * Math.sin(share * 11 + line)]), (share) => wide * (0.5 + 0.5 * Math.sin(share * 9 + line * 2) ** 2), 0.004, blend(GRAIN, WOOD, a.random() * 0.45));
     }
     for (const [x, y, size] of knots) for (let ring = 1; ring < 4; ring += 1) stripe(a, sweep(15, (share) => [x + Math.cos(share * TAU) * size * 0.2 * ring, y + Math.sin(share * TAU) * size * 0.13 * ring]), () => 0.05, 0.005, GRAIN);
-    stripe(a, sweep(40, (share) => [-22 + share * 44, 4]), () => 18, 0.007, GREEN);
+    stripe(a, [[-22, 4], [22, 4]], () => 18, 0.007, GREEN);
     for (let i = 0; i < 24; i += 1) {
       const isEdge = i < 20;
       const at: Spot = isEdge ? [-21 + i * 2.15 + a.random() * 0.5, -5 + (a.random() - 0.5) * 1.3] : [(a.random() - 0.5) * 32, -3.5 + a.random() * 13];
@@ -104,7 +104,7 @@ export const TOWN_MODELS = {
     }
     a.at([STREET.middle[0], STREET.middle[1], 0], [0, 0, STREET.lean], () => {
       a.box([STREET.wide, STREET.long, 0.05], [0, 0, 0.04], SAND, 0.01);
-      for (let i = 0; i < 36; i += 1) a.quad(0.05, 0.05, [(a.random() - 0.5) * STREET.wide, (a.random() - 0.5) * STREET.long, 0.067], a.random() < 0.5 ? 0x5d5a54 : 0x1f1e1d, { turn: [-UP, 0, a.random()] });
+      for (let i = 0; i < 24; i += 1) a.quad(0.05, 0.05, [(a.random() - 0.5) * STREET.wide, (a.random() - 0.5) * STREET.long, 0.067], a.random() < 0.5 ? 0x5d5a54 : 0x1f1e1d, { turn: [-UP, 0, a.random()] });
       for (let i = 0; i < 8; i += 1) stripe(a, sweep(6, (share) => [0.04 * Math.sin(share * 4 + i), (i - 3.9) * 2.2 + share * 1.15]), (share) => 0.15 - 0.05 * share + 0.02 * Math.sin(share * 9 + i), 0.07, CREAM);
     });
     a.at([7.4, -4.4, 0.05], [0, 0, 0.25], () => {
@@ -114,10 +114,10 @@ export const TOWN_MODELS = {
       a.at([-0.35, 0.1, 0], [0, 0, 0.5], () => {
         for (let ridge = 1; ridge < 9; ridge += 1) {
           const [from, to] = ridge % 3 === 0 ? [0.08, 0.86] : [0, 1];
-          a.tube(sweep(21, (share) => {
+          stripe(a, sweep(19, (share) => {
             const angle = (from + (to - from) * share) * TAU;
             return [Math.cos(angle) * ridge * 0.135 + Math.sin(angle) * 0.03 * ridge, Math.sin(angle) * ridge * 0.1];
-          }).map(([x, y]): Vec => [x, y, 0.012]), 0.022, LAKE_PALE, 3);
+          }), () => 0.04, 0.012, LAKE_PALE);
         }
       });
     });

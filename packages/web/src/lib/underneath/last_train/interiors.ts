@@ -8,6 +8,8 @@ import { mop } from "../typist.ts";
 import { COACH, INSIDE, TABLE } from "./sizes.ts";
 
 const [WHITE, WOOD, WOOD_DARK, BRASS, IRON, INK, PLUSH, PAPER] = [0xffffff, 0x6b4a30, 0x35241a, 0xa8833f, 0x2a2e34, 0x111214, 0x6d2228, 0xd9cfb4] as const;
+const [NEWSPRINT, STALK, STALK_ROOT, STALK_PALE, SOIL, SOIL_PALE] = [0x55503f, 0x4a7a3a, 0x5b6a3c, 0x6f9c48, 0x2c2018, 0x57432f] as const;
+const TAU = Math.PI * 2;
 const [LAMP, WATER, STEM, EAR, ENAMEL, STEEL, COLD, GREEN] = [0xffc777, 0x2f5f66, 0xb08d3a, 0xe0b04c, 0xd8d2c0, 0x8b9096, 0xd6f0ff, 0x57f0a0] as const;
 const UP = Math.PI / 2;
 const SIDES = [-1, 1] as const;
@@ -79,9 +81,19 @@ export const INTERIOR_MODELS = {
   reader: () => {
     const a = new Carver(5211, 0.4);
     a.at([0, 0, 0.12], [0, 0, 0], () => sitting(a, HABITS[1]!, true));
-    a.box([0.56, 0.012, 0.36], [0, -0.4, 1.02], PAPER, 0, { turn: [0.24, 0, 0] });
-    a.box([0.012, 0.02, 0.36], [0, -0.41, 1.02], 0x9c947e, 0, { turn: [0.24, 0, 0] });
-    for (let i = 0; i < 7; i += 1) for (const side of SIDES) a.quad(0.2, i === 0 ? 0.04 : 0.012, [side * 0.14, -0.4475 + i * 0.011, 1.145 - i * 0.042], 0x55503f, { turn: [0.24, 0, 0] });
+    a.at([0, -0.32, 0.992], [0.62, 0, 0], () => SIDES.forEach((side) => a.at([0, 0, 0], [0, 0, side * 0.24], () => {
+      const page = (lift: number) => [0, 0.16, 0.325].map((up) => [0, 0.2, 0.25, 0.29].map((aside): Vec => [side * aside, lift - 3 * Math.max(0, aside - 0.2) ** 2 - 0.5 * Math.max(0, up - 0.16) ** 2, up]));
+      a.sheet(page(0), [side * 0.15, 9, 0.16], () => ({ color: PAPER }));
+      a.sheet(page(0.002), [side * 0.15, -9, 0.16], () => ({ color: PAPER }));
+      for (let line = 0; line < 7; line += 1) for (const lift of [-0.0015, 0.0035]) a.quad(0.17, 0.007, [side * 0.112, lift, 0.122 - line * 0.016], NEWSPRINT, { turn: [0, 0, lift > 0 ? Math.PI : 0] });
+      print(a, side < 0 ? "NO NEWS" : "NONE LATER", side < 0 ? 0.036 : 0.026, [side * 0.112, -0.0015, 0.153], INK, [0, 0, 0], 0.005);
+      a.at([side * 0.112, -0.0085, 0.24], [0.08, 0, 0], () => {
+        a.quad(0.17, 0.1, [0, 0, 0], NEWSPRINT);
+        a.quad(0.17, 0.022, [0, -0.001, -0.039], INK);
+        a.quad(0.05, 0.05, [side * 0.03, -0.002, 0.002], INK);
+        a.quad(0.018, 0.018, [side * 0.03, -0.003, 0.004], PAPER, { turn: [0, UP / 2, 0] });
+      });
+    })));
     return a;
   },
   strap: () => {
@@ -106,7 +118,7 @@ export const INTERIOR_MODELS = {
   },
   rainfall: () => {
     const a = new Carver(5221, 0);
-    for (let i = 0; i < 50; i += 1) {
+    for (let i = 0; i < 40; i += 1) {
       const [x, y, z] = [(a.random() - 0.5) * INSIDE.section, (a.random() - 0.5) * (INSIDE.wide - 0.2), a.random() * INSIDE.high];
       const long = 0.12 + a.random() * 0.13;
       for (const turn of [0, UP, UP * 2, UP * 3]) a.quad(0.006, long, [x, y, z + long / 2], 0xa9d3da, { turn: [0, 0, turn], ...(i % 3 === 0 && LIT) });
@@ -167,9 +179,34 @@ const cloth = [0, 0.4, 0.75, 1].map((share) => Array.from({ length: 9 }, (_, i) 
   },
   beanstalk: () => {
     const a = new Carver(5234, 0.5);
-    const twist = (i: number, side: number): Vec => [Math.cos(i * 0.9 + side) * 0.13, Math.sin(i * 0.9 + side) * 0.13, i * 0.24];
-    for (const side of [0, 2.1, 4.2]) a.tube(Array.from({ length: 11 }, (_, i) => twist(i * 1.5, side)), 0.05, 0x3f6b34, 5);
-    for (let i = 1; i < 15; i += 1) a.leaf(0.55, 0.3, twist(i, i), [0.25, 0, i * 2.4], 0x8fbf4f, 0x3f6b34, 0.6);
+    const thick = (z: number) => 0.075 - z * 0.013;
+    const strand = (z: number, side: number): Vec => {
+      const [angle, out] = [z * 3.7 + side, 0.13 - z * 0.022 + 0.3 * Math.exp(-(z + 0.1) / 0.16)];
+      return [Math.cos(angle) * out, Math.sin(angle) * out, z];
+    };
+    for (const side of [0, 2.1, 4.2]) {
+      const stations = [-0.1, 0, 0.12, 0.3, 0.6, 0.95, 1.3, 1.7, 2.1, 2.5, 2.95, 3.4, 3.7];
+      a.sheet(stations.map((z) => {
+        const [x, y] = strand(z, side);
+        return Array.from({ length: 7 }, (_, i): Vec => [x + Math.cos((i / 6) * TAU) * thick(z), y + Math.sin((i / 6) * TAU) * thick(z), z]);
+      }), null, (row) => ({ color: row < 2 ? STALK_ROOT : STALK }), 80);
+    }
+    const heave = Array.from({ length: 12 }, () => 0.75 + a.random() * 0.5);
+    a.sheet([[0.72, 0.01], [0.5, 0.07], [0.34, 0.17], [0.01, 0.12]].map(([out, up], row) => Array.from({ length: 13 }, (_, i): Vec => {
+      const grown = heave[(i * (row + 1)) % 12]!;
+      return [Math.cos((i / 12) * TAU) * out! * grown, Math.sin((i / 12) * TAU) * out! * grown, up! * grown];
+    })), [0, 0, -9], (row, i) => ({ color: blend(SOIL, SOIL_PALE, ((i * 5 + row * 3) % 7) / 9) }), 20);
+    for (let i = 0; i < 9; i += 1) a.ball(0.035 + a.random() * 0.05, [Math.cos(i * 2.4) * (0.5 + (i % 3) * 0.13), Math.sin(i * 2.4) * (0.5 + (i % 3) * 0.13), 0.03], blend(SOIL, SOIL_PALE, a.random() * 0.6), 1, { stretch: [1.2, 0.9, 0.7] });
+    for (const [from, way, reach] of [[0.75, 0.6, 1], [1.45, 2.9, -1], [2.2, 4.7, 1]] as const) {
+      const [x, y] = strand(from, way);
+      a.tube(Array.from({ length: 15 }, (_, i): Vec => {
+        const [share, turn] = [i / 14, i * 1.05 * reach];
+        const out = 0.1 + 0.42 * Math.sqrt(share);
+        const curl = 0.075 * share ** 1.5;
+        return [x + Math.cos(way) * out + Math.cos(turn) * curl, y + Math.sin(way) * out + Math.sin(turn) * curl, from + 0.24 * share - Math.sin(turn) * curl * 0.8];
+      }), 0.008, STALK_PALE, 3, { smooth: 180 });
+    }
+    for (let i = 1; i < 15; i += 1) a.leaf(0.6 - i * 0.02, 0.33 - i * 0.012, strand(i * 0.25, i * 2.1), [0.25, 0, i * 2.4], 0x8fbf4f, 0x3f6b34, 0.6);
     return a;
   },
   door_row: () => {

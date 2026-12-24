@@ -10,11 +10,20 @@ const [TILE, TILE_DARK, GROUT, IRON, BRASS, STONE, STONE_DARK] = [0x9fa79a, 0x3f
 const [BODY, BODY_DARK, LINE, ROOF, WHEEL] = [0x16302d, 0x0c1a1a, 0xb08a45, 0x1b1e20, 0x24262a] as const;
 const [LAMP, WINDOW, EYE, ENAMEL, INK, RED] = [0xffc777, 0xffb45e, 0xfff2cf, 0xd8d0ba, 0x15171a, 0x8f2a24] as const;
 const UP = Math.PI / 2;
+const TAU = Math.PI * 2;
 const SIDES = [-1, 1] as const;
 const LIT = { glow: true } as const;
 
 const PROFILE: readonly (readonly [number, number])[] = [[1.36, -0.55], [1.5, -0.3], [1.5, 1.95], [1.42, 2.35], [1.1, 2.75], [0.55, 2.98], [0, 3.05]];
 const OUTLINE = [...PROFILE.map(([y, z]) => [-y, z] as const), ...PROFILE.slice(0, -1).toReversed().map(([y, z]) => [y, z] as const)];
+
+function flat(a: Carver, outline: readonly (readonly [x: number, z: number])[], y: number, color: number): void {
+  const [middleX, middleZ] = [0, 1].map((axis) => outline.reduce((sum, point) => sum + point[axis]!, 0) / outline.length) as [number, number];
+  a.sheet([[...outline, outline[0]!].map(([x, z]): Vec => [x, y, z]), Array.from({ length: outline.length + 1 }, (): Vec => [middleX, y, middleZ])], [middleX, 9, middleZ], () => ({ color }));
+}
+
+const disc = (a: Carver, radius: number, [x, y, z]: Vec, facets: number, color: number): void =>
+  flat(a, Array.from({ length: facets }, (_, i) => [x + Math.cos((i / facets) * TAU) * radius, z + Math.sin((i / facets) * TAU) * radius]), y, color);
 
 function hull(a: Carver, from: number, to: number, taper: (x: number) => number, steps: number): void {
   const rows = Array.from({ length: steps + 1 }, (_, i) => {
@@ -27,11 +36,11 @@ function hull(a: Carver, from: number, to: number, taper: (x: number) => number,
 
 function bogie(a: Carver): void {
   a.box([2.3, 0.9, 0.12], [0, 0.45, -0.6], INK);
-  a.box([2.5, 0.07, 0.2], [0, 0, -0.62], IRON, 0.02);
-  for (let leaf = 0; leaf < 5; leaf += 1) a.box([0.86 - leaf * 0.15, 0.09, 0.022], [0, -0.07, -0.74 + leaf * 0.026], leaf % 2 ? WHEEL : 0x3a3d42);
-  a.box([0.1, 0.12, 0.2], [0, -0.07, -0.7], IRON, 0.02);
+  a.box([2.5, 0.07, 0.2], [0, 0, -0.62], IRON);
+  for (let leaf = 0; leaf < 3; leaf += 1) a.box([0.86 - leaf * 0.24, 0.09, 0.034], [0, -0.07, -0.735 + leaf * 0.04], leaf % 2 ? WHEEL : 0x3a3d42);
+  a.box([0.1, 0.12, 0.2], [0, -0.07, -0.7], IRON);
   for (const x of [-0.75, 0.75]) {
-    a.lathe([[0.45, 0], [0.45, 0.03], [0.4, 0.05], [0.4, 0.12], [0.34, 0.125], [0.31, 0.09], [0.13, 0.09], [0.12, 0.15]], [x, 0.22, -0.68], WHEEL, 26, { turn: [UP, 0, 0], smooth: 30 });
+    a.lathe([[0.45, 0], [0.45, 0.04], [0.39, 0.06], [0.37, 0.12], [0.3, 0.08], [0.12, 0.14]], [x, 0.22, -0.68], WHEEL, 18, { turn: [UP, 0, 0], smooth: 30 });
     a.box([0.26, 0.12, 0.26], [x, -0.07, -0.66], IRON, 0.03);
     a.cylinder(0.06, 0.03, [x, -0.13, -0.66], LINE, 0.008, 14, { turn: [UP, 0, 0] });
   }
@@ -39,7 +48,7 @@ function bogie(a: Carver): void {
 
 function toyWheels(a: Carver, x: number): void {
   a.box([2.2, 1.7, 0.18], [x, 0, -0.62], INK);
-  for (const along of [-0.75, 0.75]) for (const y of SIDES) a.lathe([[0.42, 0], [0.42, 0.12], [0, 0.12]], [x + along, y * 0.78, -0.68], WHEEL, 14, { turn: [y > 0 ? -UP : UP, 0, 0] });
+  for (const along of [-0.75, 0.75]) for (const y of SIDES) a.lathe([[0.42, 0], [0.42, 0.12], [0, 0.12]], [x + along, y * 0.78, -0.68], WHEEL, 9, { turn: [y > 0 ? -UP : UP, 0, 0] });
 }
 
 function sideOf(a: Carver, y: number, draw: () => void): void {
@@ -99,7 +108,7 @@ function coachSide(a: Carver): void {
   panel(PANEL.long, PANEL.high);
   for (let i = 0; i < 8; i += 1) panel(PITCH - OPENING, [PANEL.low[1], PANEL.high[0]], (i - 3.5) * PITCH);
   for (const [z, thick] of [[0.82, 0.045], [0.02, 0.018], [0.68, 0.018], [1.79, 0.018], [2.05, 0.03]] as const) a.box([PANEL.long, 0.018, thick], [0, -SKIN - 0.004, z], LINE, 0.005);
-  for (let i = 0; i < 40; i += 1) for (const z of [-0.18, 0.75]) a.lathe([[0.011, 0], [0, 0.007]], [(i - 19.5) * 0.26, -SKIN, z], BODY, 5, { turn: [UP, 0, 0], isOpen: true, smooth: 90 });
+  for (let i = 0; i < 26; i += 1) for (const z of [-0.18, 0.75]) a.lathe([[0.012, 0], [0, 0.008]], [(i - 12.5) * 0.4, -SKIN, z], BODY, 5, { turn: [UP, 0, 0], isOpen: true, smooth: 90 });
   for (const x of [-2.84, 2.84]) {
     a.box([0.74, 0.012, 0.42], [x, -SKIN - 0.004, 0.34], BODY_DARK, 0.006);
     for (let i = 0; i < 6; i += 1) a.box([0.66, 0.045, 0.01], [x, -SKIN - 0.014, 0.18 + i * 0.062], BODY, 0, { turn: [0.75, 0, 0] });
@@ -200,9 +209,9 @@ export const STATION_MODELS = {
     const half = COACH.long / 2;
     hull(a, -half + 0.12, half - 0.12, () => 1, 1);
     for (const x of SIDES) a.plate(OUTLINE.map(([y, z]) => [y * 0.99, z]), 0.05, [x * (half - 0.14) - 0.025, 0, 0], BODY_DARK, 0, { turn: [UP, 0, UP] });
-    for (const x of [-3.6, -1.2, 1.2, 3.6]) a.lathe([[0.2, 0], [0.2, 0.08], [0.1, 0.16], [0.13, 0.22], [0, 0.25]], [x, 0, 3.0], IRON, 16, { smooth: 40 });
+    for (const x of [-3.6, -1.2, 1.2, 3.6]) a.lathe([[0.2, 0], [0.2, 0.08], [0.1, 0.16], [0.13, 0.22], [0, 0.25]], [x, 0, 3.0], IRON, 10, { smooth: 40 });
     a.box([5, 0.9, 0.34], [0, 0, -0.62], INK, 0.05);
-    for (const x of [-1.6, 0, 1.6]) a.cylinder(0.13, 0.9, [x - 0.45, -0.62, -0.5], IRON, 0.02, 14, { turn: [0, UP, 0] });
+    for (const x of [-1.6, 0, 1.6]) a.cylinder(0.13, 0.9, [x - 0.45, -0.62, -0.5], IRON, 0, 10, { turn: [0, UP, 0] });
     return a;
   },
   bogie: () => {
@@ -232,9 +241,9 @@ export const STATION_MODELS = {
     for (const x of SIDES) a.plate(OUTLINE.map(([y, z]) => [y * 0.99, z]), 0.05, [x * (half - 0.14) - 0.025, 0, 0], BODY_DARK, 0, { turn: [UP, 0, UP] });
     for (const x of [-half + 2.3, half - 2.3]) toyWheels(a, x);
     for (const y of SIDES) sideOf(a, y, () => {
-      for (const z of [0.82, 1.79]) a.box([COACH.long - 0.4, 0.06, 0.07], [0, -0.02, z], LINE, 0.01);
+      for (const z of [0.82, 1.79]) a.box([COACH.long - 0.4, 0.06, 0.07], [0, -0.02, z], LINE);
       for (let i = 0; i < 7; i += 1) a.box([OPENING, 0.05, 0.9], [(i - 3) * PITCH, -0.02, 1.3], WINDOW, 0, LIT);
-      for (const x of SIDES) a.box([0.9, 0.05, 2.05], [x * COACH.door, -0.02, 0.8], BODY_DARK, 0.02);
+      for (const x of SIDES) a.box([0.9, 0.05, 2.05], [x * COACH.door, -0.02, 0.8], BODY_DARK);
       print(a, "0000001", 0.3, [0, -0.02, 0.36], LINE, [0, 0, 0], 0.05);
     });
     return a;
@@ -261,8 +270,8 @@ export const STATION_MODELS = {
       return [[x, z], [toX - slant, z]] as const;
     }).concat([[1.16, stops.at(-1)![1]]]), 0.034, RED);
     stops.forEach(([x, z], i) => {
-      a.cylinder(0.04, 0.003, [x, -0.028, z], INK, 0, 14, { turn: [UP, 0, 0] });
-      a.cylinder(0.026, 0.002, [x, -0.031, z], ENAMEL, 0, 14, { turn: [UP, 0, 0] });
+      disc(a, 0.04, [x, -0.03, z], 14, INK);
+      disc(a, 0.026, [x, -0.032, z], 14, ENAMEL);
       print(a, STOPS[i]!, 0.034, [x, -0.03, z + (i % 2 ? -0.08 : 0.08)], INK, [0, 0, 0], 0.006);
     });
     print(a, "LINES OF THE TOWN BELOW", 0.08, [0, -0.028, 0.645], INK, [0, 0, 0], 0.011);
@@ -272,18 +281,18 @@ export const STATION_MODELS = {
   poster: () => {
     const a = new Carver(5141, 0.15);
     const bend = (x: number, z: number) => -0.012 - 0.05 * Math.max(0, x + z - 1.02) ** 1.5 - 0.006 * Math.sin(z * 5);
-    const picture = (points: readonly (readonly [number, number])[], color: number, lift: number) => a.plate(points, 0.0015, [0, -0.013 - lift, 0], color, 0, { turn: [UP, 0, 0] });
+    const picture = (points: readonly (readonly [number, number])[], color: number, lift: number) => flat(a, points, -0.0145 - lift, color);
     a.sheet(Array.from({ length: 13 }, (_, row) => Array.from({ length: 9 }, (__, column): Vec => {
       const [x, z] = [-0.5 + column / 8, -0.72 + (row / 12) * 1.44];
       return [x, bend(x, z), z];
     })), [0, 9, 0], () => ({ color: 0xd9c9a0 }), 180);
     picture([[-0.44, -0.3], [0.44, -0.3], [0.44, 0.36], [-0.44, 0.36]], 0x1d3a3c, 0.002);
-    picture(Array.from({ length: 28 }, (_, i) => [0.2 + Math.cos((i / 28) * Math.PI * 2) * 0.12, 0.2 + Math.sin((i / 28) * Math.PI * 2) * 0.12]), 0xe8dcae, 0.0045);
+    disc(a, 0.12, [0.2, -0.019, 0.2], 28, 0xe8dcae);
     picture([[-0.44, -0.3], [0.44, -0.3], [0.44, -0.2], [-0.44, -0.14]], 0x0f2224, 0.0045);
     picture([[-0.3, -0.26], [0.06, -0.26], [0.09, -0.1], [0.05, 0.12], [-0.03, 0.2], [-0.21, 0.2], [-0.29, 0.12], [-0.33, -0.1]], RED, 0.007);
     picture([[-0.24, 0.02], [-0.13, 0.02], [-0.13, 0.14], [-0.21, 0.14]], WINDOW, 0.0095);
     picture([[-0.11, 0.02], [0, 0.02], [-0.03, 0.14], [-0.11, 0.14]], WINDOW, 0.0095);
-    picture(Array.from({ length: 22 }, (_, i) => [-0.12 + Math.cos((i / 22) * Math.PI * 2) * 0.052, -0.09 + Math.sin((i / 22) * Math.PI * 2) * 0.052]), 0xf4e7b8, 0.0095);
+    disc(a, 0.052, [-0.12, -0.024, -0.09], 22, 0xf4e7b8);
     picture([[-0.12, -0.12], [0.44, -0.29], [0.44, -0.16], [-0.12, -0.06]], 0xcbbd84, 0.0055);
     print(a, "THE LAST TRAIN", 0.085, [0, -0.018, 0.56], RED, [0, 0, 0], 0.014);
     print(a, "OF YESTERDAY", 0.085, [0, -0.018, 0.43], INK, [0, 0, 0], 0.014);
@@ -301,23 +310,22 @@ export const STATION_MODELS = {
   engine: () => {
     const a = new Carver(5122, 0.8);
     const nose = (x: number) => (x < 4.2 ? 1 : Math.sqrt(Math.max(0.04, 1 - ((x - 4.2) / 4.4) ** 2)));
-    hull(a, -6.5, 8.55, nose, 22);
+    const steps = 16;
+    const sections = Array.from({ length: steps }, (_, i) => -6.5 + (15.05 * i) / steps);
+    hull(a, -6.5, 8.55, nose, steps);
     for (const y of SIDES) {
-      for (const [z, thick] of [[0.55, 0.05], [0.75, 0.03], [0.9, 0.03]] as const) a.tube(Array.from({ length: 12 }, (_, i): Vec => {
-        const x = -6.4 + i * 1.343;
-        return [x, y * (1.515 * nose(x) + 0.02), z];
-      }), thick, LINE, 4);
+      for (const [z, thick] of [[0.55, 0.05], [0.75, 0.03], [0.9, 0.03]] as const) a.tube(sections.filter((x, i) => i === 0 || x > 3).map((x): Vec => [x, y * (1.515 * nose(x) + 0.012), z]), thick, LINE, 4);
       sideOf(a, y, () => {
-        for (let i = 0; i < 3; i += 1) a.box([0.8, 0.03, 0.62], [y * -(i * 1 - 4.8), -0.01, 1.62], i === 0 ? 0x3b3f36 : INK, 0.02);
-        for (let i = 0; i < 9; i += 1) a.box([0.09, 0.03, 0.8], [y * (i * 0.32 - 1.2), -0.006, 1.4], INK);
+        for (let i = 0; i < 3; i += 1) a.box([0.8, 0.03, 0.62], [y * -(i * 1 - 4.8), -0.01, 1.62], i === 0 ? 0x3b3f36 : INK);
+        for (let i = 0; i < 9; i += 1) a.quad(0.09, 0.8, [y * (i * 0.32 - 1.2), -0.021, 1.4], INK);
       });
-      a.box([7.8, 0.07, 0.13], [-0.6, y * 1.02, -0.62], 0x8d887c, 0.02);
+      a.box([7.8, 0.07, 0.13], [-0.6, y * 1.02, -0.62], 0x8d887c);
     }
-    for (const x of [-4.4, -2.5, -0.6, 1.3, 3.2]) a.lathe([[0.62, 0], [0.62, 0.1], [0.52, 0.09], [0.16, 0.06], [0.14, 0.14], [0, 0.14]], [x, -0.86, -0.46], WHEEL, 18, { turn: [UP, 0, 0], smooth: 30 });
-    a.cylinder(0.42, 0.34, [7.95, 0, 0.95], BRASS, 0.05, 26, { turn: [0, UP, 0] });
-    a.cylinder(0.35, 0.04, [8.28, 0, 0.95], EYE, 0, 26, { turn: [0, UP, 0], ...LIT });
+    for (const x of [-4.4, -2.5, -0.6, 1.3, 3.2]) a.lathe([[0.62, 0], [0.62, 0.1], [0.52, 0.09], [0.16, 0.06], [0.14, 0.14], [0, 0.14]], [x, -0.86, -0.46], WHEEL, 14, { turn: [UP, 0, 0], smooth: 30 });
+    a.cylinder(0.42, 0.34, [7.95, 0, 0.95], BRASS, 0.05, 18, { turn: [0, UP, 0] });
+    a.cylinder(0.35, 0.04, [8.28, 0, 0.95], EYE, 0, 18, { turn: [0, UP, 0], ...LIT });
     for (let i = 0; i < 9; i += 1) a.box([0.07, 0.05, 0.9], [7.6 - Math.abs(i - 4) * 0.13, (i - 4) * 0.23, -0.6], IRON, 0, { turn: [0, -0.35, 0] });
-    a.lathe([[0.34, 0], [0.3, 0.1], [0.27, 0.42], [0.36, 0.52]], [5.6, 0, 2.55], IRON, 18, { smooth: 40 });
+    a.lathe([[0.34, 0], [0.3, 0.1], [0.27, 0.42], [0.36, 0.52]], [5.6, 0, 2.55], IRON, 12, { smooth: 40 });
     print(a, "1", 0.42, [7.55, -0.98, 1.2], BRASS, [0, 0, 0.72], 0.06);
     print(a, "1", 0.42, [7.55, 0.98, 1.2], BRASS, [0, 0, 0.72 + Math.PI], 0.06);
     return a;
