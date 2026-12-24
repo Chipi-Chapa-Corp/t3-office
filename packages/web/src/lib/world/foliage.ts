@@ -116,6 +116,14 @@ export function clothe(plant: Plant, masses: readonly Mass[], { shades, kind, si
   });
 }
 
+export function shed(plant: Plant, masses: readonly Mass[], shades: Shades, petals: number, rnd: Random): void {
+  for (let i = 0; i < petals; i += 1) {
+    const { center, radius } = masses[i % masses.length]!;
+    const angle = rnd() * 6.283;
+    plant.petal(center[0] + Math.cos(angle) * radius[0], center[1] - radius[1] * 0.3, center[2] + Math.sin(angle) * radius[2], blend(shades[1], shades[2], rnd() * 0.7));
+  }
+}
+
 export function drape(plant: Plant, masses: readonly Mass[], shades: Shades, { size, drop, columns, floor }: Fringe, rnd: Random): void {
   const { heart, reach } = measureCrown(masses);
   const step = sizeStep(size);
