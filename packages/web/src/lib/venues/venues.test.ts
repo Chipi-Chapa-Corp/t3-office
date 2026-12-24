@@ -21,12 +21,12 @@ import type { Shop } from "../world/shopPlan.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
 import { HALL_WALLS } from "./hallWalls.ts";
 import { VENUES } from "./index.ts";
-import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
+import { collidePieces, type LivingVenue, raiseVenue } from "./livingVenue.ts";
 import { premisesOf, roomOf } from "./premises.ts";
 import type { Deed, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 import { stubRoom } from "./testing/stubRoom.ts";
-import { Venues } from "./venues.ts";
+import { type TownFrame, Venues } from "./venues.ts";
 
 const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
 const STRIDE = 0.1;
@@ -58,7 +58,7 @@ function shopOf(trade: string): Shop {
   return place.shops.list.find((shop) => shop.trade === trade)!;
 }
 
-function frameAt(shop: Shop, away: number, things = standWith([]).stage): VenueFrame {
+function frameAt(shop: Shop, away: number, things = standWith([]).stage): TownFrame {
   const { x, z } = toWorldSpot(shop, 0, away);
   return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0), things };
 }
@@ -233,6 +233,7 @@ describe("the venues of the town", () => {
     expect(rebuilt.isLocked(shop)).toBe(true);
     rebuilt.step(frame(20));
     expect(fetched).toHaveBeenCalledTimes(2);
+    rebuilt.dispose();
   });
 
   it("lend their goods to people who carry them out, and bring the models along after a reload", async () => {

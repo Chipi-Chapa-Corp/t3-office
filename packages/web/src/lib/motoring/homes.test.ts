@@ -11,7 +11,9 @@ import { parkMotors } from "./homes.ts";
 import { MODELS } from "./models.ts";
 
 const AIMS_AHEAD = 3.5;
-const WALKING_PACE = 3.2;
+const WALKING_PACE = 2.2;
+const TURNS_BEFORE = 1;
+const FULL_LOCK = 0.6;
 
 it.each([0, 8])("parks every car beside an office of %i rooms where it can drive out into the street without touching anything", (rooms) => {
   stubBrowser();
@@ -24,11 +26,13 @@ it.each([0, 8])("parks every car beside an office of %i rooms where it can drive
     const others = homes.filter((other) => other !== home).map((other) => new Chassis(MODELS[other.model].handling, { ...other, y: ROAD_Y, pitch: 0, roll: 0 }).block);
     const still = [...town.open.colliders.filter(({ x, y, top }) => top > CLIMBS && Math.hypot(x * WORLD_SCALE - home.x, y * WORLD_SCALE - home.z) < 40).map(blockOf), ...others];
     const chassis = new Chassis(MODELS[home.model].handling, { ...home, y: ROAD_Y, pitch: 0, roll: 0 });
-    const { body } = chassis;
+    const { body, handling: { wheelBase } } = chassis;
+    const turnsAt = middle - wheelBase / Math.tan(FULL_LOCK) - TURNS_BEFORE;
     let hit = 0;
     let seconds = 0;
-    for (; seconds < 20 && body.z > lane.z0; seconds += 1 / 60) {
-      const error = Math.atan2(middle - body.x, -AIMS_AHEAD) - body.yaw;
+    for (; seconds < 25 && body.z > lane.z0; seconds += 1 / 60) {
+      const isOut = body.x - (Math.sin(body.yaw) * wheelBase) / 2 > turnsAt;
+      const error = (isOut ? Math.atan2(middle - body.x, -AIMS_AHEAD) : home.yaw) - body.yaw;
       const turn = Math.atan2(Math.sin(error), Math.cos(error));
       const isFast = Math.hypot(body.vx, body.vz) > WALKING_PACE;
       chassis.drive({ drive: isFast ? 0 : 1, steer: Math.abs(turn) < 0.05 ? 0 : Math.sign(turn), isHandbrakeOn: false }, { heightAt: () => ROAD_Y, gripAt: () => 1, dragAt: () => 0, still, moving: [] }, 1 / 60);
@@ -36,5 +40,5 @@ it.each([0, 8])("parks every car beside an office of %i rooms where it can drive
     }
     return { id: home.id, hit, seconds };
   });
-  expect(report.filter(({ hit, seconds }) => hit > 0 || seconds > 15)).toEqual([]);
+  expect(report.filter(({ hit, seconds }) => hit > 0 || seconds > 20)).toEqual([]);
 }, 60_000);

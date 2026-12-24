@@ -4,7 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { pose } from "../../world/seatPoses.ts";
 import { LIGHTS } from "../../world/vehicles/fleet.ts";
 import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
-import { BOARD, BULB, CLOCK, COUNTER, HOOK, hookAcross, KEY, KEY_SIGN, PUMP, SEAT } from "./sizes.ts";
+import { bayTurn, BOARD, BULB, CLOCK, COUNTER, HOOK, hookAcross, KEY, KEY_SIGN, PUMP, SEAT, STAND } from "./sizes.ts";
 import { flickTheSwitch, ringTheBell } from "./sounds.ts";
 
 type Bulb = `bulb${number}`;
@@ -31,6 +31,7 @@ function planOf({ halfWidth, back, front, height, doorX }: Room) {
     bell: [counter[0] - side * 0.72, COUNTER.top, counter[2] + 0.1] as Vec,
     pump: [-side * (halfWidth - 0.3), 0, front - 1.2] as Vec,
     settee: [side * (halfWidth - 0.36), 0, front - 1.9] as Vec,
+    stand: [side * 0.7, 0, front - 2.6] as Vec,
     clock: [side * 0.62, 2.05, back + CLOCK.out] as Vec,
     lamps: [[0, height, front - 1.9], [board[0], height, back + 1.5], [counter[0], height, back + 3]] as readonly Vec[],
   };
@@ -38,8 +39,8 @@ function planOf({ halfWidth, back, front, height, doorX }: Room) {
 
 export default {
   furnish(room): Furnishing<Moving> {
-    const { side, counter, board, keeper, bell, pump, settee, clock, lamps } = planOf(room);
-    const sign: Vec = [counter[0], KEY_SIGN.up, counter[2]];
+    const { side, counter, board, keeper, bell, pump, settee, stand, clock, lamps } = planOf(room);
+    const sign: Vec = [counter[0] - side * 0.78, KEY_SIGN.up, counter[2]];
     const [toTheRight, toTheLeft] = [(-side * Math.PI) / 2, (side * Math.PI) / 2];
     return {
       pieces: [
@@ -52,6 +53,11 @@ export default {
         { asset: "desk_bell", at: bell },
         { asset: "settee", at: settee, turn: toTheRight },
         { asset: "tyre_table", at: [settee[0] - side * 0.95, 0, settee[2]], turn: 0.4 },
+        { asset: "toy_stand", at: stand },
+        ...FOR_HIRE.map(({ model, paint }, nth): Piece => {
+          const turn = bayTurn(nth);
+          return { asset: `toy_${model}`, at: [stand[0] + Math.sin(turn) * STAND.out, STAND.top + 0.003, stand[2] + Math.cos(turn) * STAND.out], turn, scale: [STAND.toy, STAND.toy, STAND.toy], tint: paint };
+        }),
         { asset: "town_map", at: [side * (room.halfWidth - 0.03), 1.58, settee[2]], turn: toTheRight },
         { asset: "petrol_pump", at: pump, turn: toTheLeft },
         { asset: "number_plates", at: [-side * (room.halfWidth - 0.015), 1.62, pump[2] - 1.7], turn: toTheLeft },

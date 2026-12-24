@@ -20,6 +20,7 @@ const INK = 0x3a3128;
 const TIN = 0xf7f1e2;
 const SLATTED = 10;
 const FACE = -BOARD.depth / 2;
+const TITLE = hookAcross((FOR_HIRE.length - 1) / 2);
 
 const LOOKS: Readonly<Record<(typeof FOR_HIRE)[number]["model"], { readonly name: string; readonly says: string; readonly body: Outline; readonly cabin: Outline; readonly wheels: readonly [number, number] }>> = {
   spider: {
@@ -90,22 +91,22 @@ function panel(a: Carver): void {
   }
   a.box([width + 0.09, depth + 0.075, 0.03], [0, -0.014, high + 0.015], FRAME, 0.01, ENAMEL);
   a.box([width + 0.04, depth + 0.045, 0.026], [0, -0.008, high - 0.01], blend(FRAME, IRON, 0.2), 0.008, ENAMEL);
-  a.box([0.94, 0.012, 0.115], [-0.3, FACE - 0.003, high - 0.135], NAVY, 0.005, ENAMEL);
-  a.box([0.91, 0.003, 0.088], [-0.3, FACE - 0.0095, high - 0.135], TIN, 0.001, ENAMEL);
-  a.print("TAKE A KEY. TAKE A CAR", 0.05, [-0.3, FACE - 0.0122, high - 0.135], NAVY, [0, 0, 0], 0.0042);
-  for (const side of SIDES) screw(a, -0.3 + side * 0.462, FACE - 0.0095, high - 0.135, side, 0.7);
+  a.box([0.94, 0.012, 0.115], [TITLE, FACE - 0.003, high - 0.135], NAVY, 0.005, ENAMEL);
+  a.box([0.91, 0.003, 0.088], [TITLE, FACE - 0.0095, high - 0.135], TIN, 0.001, ENAMEL);
+  a.print("TAKE A KEY. TAKE A CAR", 0.05, [TITLE, FACE - 0.0122, high - 0.135], NAVY, [0, 0, 0], 0.0042);
+  for (const side of SIDES) screw(a, TITLE + side * 0.462, FACE - 0.0095, high - 0.135, side, 0.7);
 }
 
 function station(a: Carver, nth: number): void {
   const { model, paint } = FOR_HIRE[nth]!;
   const { name, says, body, cabin, wheels } = LOOKS[model];
   const x = hookAcross(nth);
-  const plate = HOOK.up + 0.115;
+  const plate = HOOK.up + 0.224;
   const enamel = { ...ENAMEL, turn: TO_THE_VIEWER, stretch: [1, 0.78, 1] as Vec, isOpen: true };
-  a.lathe([[0.047, 0], [0.047, 0.004], [0.041, 0.0085]], [x - 0.082, FACE + 0.011, plate], NAVY, 24, { ...enamel, smooth: 50 });
-  a.lathe([[0.0415, 0], [0.031, 0.0025], [0, 0.0035]], [x - 0.082, FACE + 0.0025, plate], TIN, 24, { ...enamel, smooth: 60 });
-  a.print(String(nth + 1), 0.036, [x - 0.082, FACE - 0.0025, plate], NAVY, [0, 0, 0], 0.0036);
-  a.at([x + 0.03, FACE + 0.006, plate - 0.036], [0, 0, 0], () => {
+  a.lathe([[0.047, 0], [0.047, 0.004], [0.041, 0.0085]], [x, FACE + 0.011, plate], NAVY, 24, { ...enamel, smooth: 50 });
+  a.lathe([[0.0415, 0], [0.031, 0.0025], [0, 0.0035]], [x, FACE + 0.0025, plate], TIN, 24, { ...enamel, smooth: 60 });
+  a.print(String(nth + 1), 0.036, [x, FACE - 0.0025, plate], NAVY, [0, 0, 0], 0.0036);
+  a.at([x, FACE + 0.006, HOOK.up + 0.079], [0, 0, 0], () => {
     upright(a, body, 0.007, [0, 0, 0], paint, ENAMEL);
     upright(a, cabin, 0.005, [0, 0.0005, 0], model === "riviera" ? CREAM : blend(paint, IRON, 0.28), ENAMEL);
     if (model === "woody") upright(a, [[-0.104, 0.024], [0.03, 0.024], [0.03, 0.046], [-0.103, 0.046]], 0.0016, [0, -0.0068, 0], 0xb98a5a, ENAMEL);

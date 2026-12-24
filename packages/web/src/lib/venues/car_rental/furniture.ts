@@ -1,8 +1,9 @@
+import { FOR_HIRE } from "../../motoring/hire.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, CHROME_CODE, LACQUER_CODE, LAMP_CODES, type Vec } from "../../world/sculptor.ts";
-import { along, BRASS, CREAM, disc, IRON, LIT, OAK, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { along, BRASS, CREAM, disc, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
-import { CLOCK, COUNTER, SEAT } from "./sizes.ts";
+import { bayTurn, CLOCK, COUNTER, SEAT, STAND } from "./sizes.ts";
 
 type Profile = readonly (readonly [number, number])[];
 
@@ -11,6 +12,9 @@ const ENAMEL = { code: LACQUER_CODE } as const;
 const TO_THE_VIEWER: Vec = [UP, 0, 0];
 const FLAT: Vec = [-UP, 0, 0];
 const [NICKEL, RUBBER, PAPER, INK, NAVY, SIGNAL, HIDE, PIPING] = [0xd6dadf, 0x26262b, 0xf4ead2, 0x3a3128, 0x23365c, 0xc3402f, 0xa9432f, 0xf0e3c6] as const;
+
+const [ROAD, LAWN] = [0x4b5058, 0x7da35a] as const;
+const BAYS = [...FOR_HIRE.map((_, nth) => String(nth + 1)), "7"];
 
 const facing = (a: Carver, profile: Profile, at: Vec, color: number, sides: number, finish = {}): void => turned(a, profile, at, color, sides, { ...finish, turn: TO_THE_VIEWER });
 
@@ -137,6 +141,35 @@ function tyreTable(): Carver {
     disc(a, 0.0342, 0.0018, [0, 0, 0.066], 0x3d2517, 18, 0, ENAMEL);
     a.tube([[0.037, 0, 0.066], [0.058, 0, 0.067], [0.066, 0, 0.048], [0.056, 0, 0.028], [0.036, 0, 0.024]], 0.0058, CREAM, 6, ENAMEL);
     a.ring(0.0386, 0.0014, [0, 0, 0.073], NAVY, 18, 3);
+  });
+  return a;
+}
+
+function toyStand(): Carver {
+  const a = new Carver(1536, 0.3);
+  const { radius, top, bays } = STAND;
+  turned(a, [[0.34, 0], [0.34, 0.028], [0.31, 0.046], [0.11, 0.08], [0.066, 0.15], [0.058, 0.47], [0.08, 0.54], [0.24, 0.64], [0.24, 0.68]], [0, 0, 0], NAVY, 32, ENAMEL);
+  for (const [size, up] of [[0.069, 0.16], [0.0625, 0.45]] as const) a.ring(size, 0.009, [0, 0, up], BRASS, 24, 6);
+  a.cylinder(radius, 0.07, [0, 0, top - 0.07], CREAM, 0.014, 56, ENAMEL);
+  a.ring(radius - 0.004, 0.0055, [0, 0, top - 0.004], BRASS, 56, 5);
+  disc(a, radius - 0.03, 0.003, [0, 0, top], ROAD, 48);
+  disc(a, 0.2, 0.013, [0, 0, top + 0.002], LAWN, 32, 0.005);
+  a.ring(0.202, 0.0062, [0, 0, top + 0.006], CREAM, 32, 5);
+  for (let nth = 0; nth < bays; nth += 1) {
+    a.at([0, 0, top + 0.0042], [0, 0, bayTurn(nth)], () => {
+      a.print(BAYS[nth]!, 0.046, [0, -radius - 0.0012, -0.039], NAVY, [0, 0, 0], 0.0044);
+      a.quad(0.044, 0.0062, [0, -0.245, 0], CREAM, { turn: FLAT });
+    });
+    a.at([0, 0, top + 0.0042], [0, 0, bayTurn(nth + 0.5)], () => a.quad(0.0085, 0.36, [0, -0.432, 0], CREAM, { turn: FLAT }));
+  }
+  for (const [x, y, tall] of [[-0.085, 0.05, 0.062], [0.07, 0.085, 0.05], [0.03, -0.095, 0.056]] as const) {
+    a.tube([[x, y, top + 0.012], [x + 0.004, y, top + 0.012 + tall]], 0.0062, WALNUT, 6);
+    for (const [dx, dy, up, size] of [[0, 0, 0.022, 0.041], [0.022, -0.014, 0.004, 0.029], [-0.02, 0.012, 0.008, 0.026]] as const) a.ball(size, [x + dx, y + dy, top + 0.012 + tall + up], LEAVES[Math.round(up * 500) % LEAVES.length]!, 2);
+  }
+  a.at([-0.015, 0, top + 0.013], [0, 0, 0.35], () => {
+    a.cylinder(0.0042, 0.15, [0, 0, 0], NICKEL, 0.001, 8, POLISHED);
+    for (const [up, turn] of [[0.132, 0], [0.105, 1.3]] as const) a.at([0, 0, up], [0, 0, turn], () => a.plate([[-0.012, 0.009], [0.052, 0.009], [0.064, 0], [0.052, -0.009], [-0.012, -0.009]], 0.004, [0, -0.005, 0], SIGNAL, 0.0012, { ...ENAMEL, turn: TO_THE_VIEWER }));
+    a.ball(0.0066, [0, 0, 0.152], BRASS, 2, POLISHED);
   });
   return a;
 }
@@ -271,6 +304,7 @@ export const FURNITURE = {
   bell_button: bellButton,
   settee,
   tyre_table: tyreTable,
+  toy_stand: toyStand,
   petrol_pump: pump,
   pump_globe: globe,
   town_map: townMap,

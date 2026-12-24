@@ -84,6 +84,7 @@ export const GOOD_KINDS = {
   tool: { name: "Tool", material: "metal" },
   toolbox: { name: "Toolbox", material: "metal" },
   toy_ball: { name: "Toy ball", material: "plastic", isRound: true },
+  toy_car: { name: "Tin car", material: "metal" },
   toy_tree: { name: "Toy tree", material: "wood" },
   vase: { name: "Vase", material: "china" },
   winding_key: { name: "Enormous key", material: "metal" },

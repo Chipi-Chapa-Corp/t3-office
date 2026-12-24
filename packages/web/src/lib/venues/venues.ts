@@ -27,6 +27,10 @@ onRelease(() => {
 const sectionOf = ({ name, room }: Address): Section => `${name}-${room.seed}`;
 const isUnpacked = (name: string): boolean => Boolean(packages.get(name)?.opened);
 
+export interface TownFrame extends VenueFrame {
+  readonly things: ThingStage;
+}
+
 interface Address extends Premises {
   readonly wasReady: boolean;
   raising: ReturnType<typeof raiseVenue> | null;
@@ -96,7 +100,7 @@ export class Venues implements Fixture {
     for (const living of this.#living) living.bend(guest, skeleton, bearer);
   }
 
-  step(frame: VenueFrame): void {
+  step(frame: TownFrame): void {
     [this.#benches, this.#things] = [frame.benches, frame.things];
     const awayFrom = ({ stance }: Address) => Math.hypot(stance.x - frame.focus.x, stance.z - frame.focus.z);
     const { goods } = frame.things;
@@ -129,7 +133,7 @@ export class Venues implements Fixture {
     return this.#addresses.flatMap(({ living }) => living ?? []);
   }
 
-  #prepareNext(awaited: readonly Address[], { benches, things }: VenueFrame): void {
+  #prepareNext(awaited: readonly Address[], { benches, things }: TownFrame): void {
     for (const name of things.goods.packsAbroad) if (packages.get(name)!.unpack()) return;
     for (const address of awaited) {
       const delivery = packages.get(address.name)!;

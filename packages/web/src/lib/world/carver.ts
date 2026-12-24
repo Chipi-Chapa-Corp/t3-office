@@ -152,6 +152,7 @@ export class Carver {
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
   readonly #goods: Noted[] = [];
+  #wholeGood: GoodKind | null = null;
   #isLackingSole = false;
   #isGood = false;
   #caster: Carver | null = null;
@@ -196,6 +197,11 @@ export class Carver {
     const count = this.#mesh.cornerCount - start;
     const frame = this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn));
     this.#goods.push(count > 0 ? { kind, start, count, isHalf: false, frame } : { kind, start: startOfHalf, count: this.#half!.cornerCount - startOfHalf, isHalf: true, frame });
+  }
+
+  asGood(kind: GoodKind): this {
+    this.#wholeGood = kind;
+    return this;
   }
 
   box(dimensions: Vec, at: Vec, color: number, bevel = 0, finish: Finish & { readonly taper?: number } = {}): void {
@@ -466,6 +472,7 @@ export class Carver {
     const end = this.#mesh.cornerCount;
     const shaded = this.#mesh.pack(this.#reach);
     const packed = this.#trim ? assemble([{ geometry: shaded, matrix: null }, { geometry: this.#trim.build(), matrix: null }]) : shaded;
+    if (this.#wholeGood) return { ...packed, goods: [{ kind: this.#wholeGood, start: 0, count: end, ...measureGood(packed, 0, end, new THREE.Matrix4()) }] };
     if (this.#goods.length === 0) return packed;
     const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
       isHalf ? [{ kind, start: first + start, count, frame }, { kind, start: end - start - count, count, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }] : [{ kind, start, count, frame }],
