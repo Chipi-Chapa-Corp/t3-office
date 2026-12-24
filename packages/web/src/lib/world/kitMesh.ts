@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { ViewVolume } from "../render/viewVolume.ts";
-import type { PackedKit } from "./kitFormat.ts";
+import { type PackedKit, TO_UNIT } from "./kitFormat.ts";
 
 const local = new THREE.Sphere();
 const place = new THREE.Matrix4();
@@ -10,8 +10,12 @@ export class Kit {
   readonly ranges: readonly { readonly boundingBox: THREE.Box3 }[];
   readonly #ids: ReadonlyMap<string, number>;
   readonly #models: PackedKit["models"];
+  readonly #position: PackedKit["position"];
+  readonly #index: PackedKit["index"];
 
   constructor({ position, normal, tone, index, models }: PackedKit) {
+    this.#position = position;
+    this.#index = index;
     this.geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
     this.geometry.setAttribute("facing", new THREE.BufferAttribute(normal, 4, true));
     this.geometry.setAttribute("tone", new THREE.BufferAttribute(tone, 4, true));
@@ -34,6 +38,13 @@ export class Kit {
 
   modelOf(name: string): PackedKit["models"][number] {
     return this.#models[this.#ids.get(name)!]!;
+  }
+
+  trianglesOf(name: string): Float32Array {
+    const { start, count } = this.modelOf(name);
+    const corners = new Float32Array(count * 3);
+    for (let i = 0; i < corners.length; i += 1) corners[i] = this.#position[this.#index[start + Math.floor(i / 3)]! * 4 + (i % 3)]! / TO_UNIT;
+    return corners;
   }
 }
 

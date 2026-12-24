@@ -125,6 +125,10 @@ export interface OutdoorSolids {
   readonly stones: Float64Array;
 }
 
+export interface TownSolids extends OutdoorSolids {
+  readonly parked: Float64Array;
+}
+
 const COLLIDER_SIZE = 11;
 
 function packColliders(colliders: readonly Collider[]): Float64Array {
@@ -140,12 +144,14 @@ export function openColliders(packed: Float64Array): Collider[] {
   });
 }
 
+const isWithin = (grounds: readonly Quad[], { x, z }: Placement) => grounds.some((ground) => inQuad(ground, x, z, REACH_BEYOND_EDGE));
+
 type FurnishedShops = Pick<Shops, "list" | "fittings" | "posts">;
 
-export function collideOutdoors(city: CityPlan, garden: Garden, shops: FurnishedShops): OutdoorSolids {
+export function collideOutdoors(city: CityPlan, garden: Garden, shops: FurnishedShops): TownSolids {
   const grounds = [city.walkable, ...city.quarters.map(({ ground }) => ground)];
   const bollards = city.gates.flatMap((gate) => gate.bollards);
-  const props = [...city.placements, ...city.parked, ...bollards, ...garden.placements];
+  const props = [...city.placements, ...bollards, ...garden.placements];
   const { cellar } = city;
   const others = [
     ...collideCellar(cellar),
@@ -153,11 +159,11 @@ export function collideOutdoors(city: CityPlan, garden: Garden, shops: Furnished
     ...collideProps(furnishCellar(cellar)).map((collider) => raiseCollider(collider, cellar.y - BLOCK_Y)),
     ...(garden.pond ? [collidePond(garden.pond)] : []),
   ];
-  return collideGrounds(grounds, props, city.buildings, shops, others, cellar.building);
+  return { ...collideGrounds(grounds, props, city.buildings, shops, others, cellar.building), parked: packColliders(collideProps(city.parked.filter((car) => isWithin(grounds, car)))) };
 }
 
 export function collideGrounds(grounds: readonly Quad[], placements: readonly Placement[], buildings: readonly Building[], shops: FurnishedShops, others: readonly Collider[], dug: Building | null): OutdoorSolids {
-  const props = placements.filter(({ x, z }) => grounds.some((ground) => inQuad(ground, x, z, REACH_BEYOND_EDGE)));
+  const props = placements.filter((placement) => isWithin(grounds, placement));
   const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => grounds.some((ground) => inQuad(ground, x, z, w));
   const nearby = buildings.filter(isBuildingInReach);

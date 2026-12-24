@@ -17,11 +17,12 @@ import { type Footprint, frameCity, Place } from "./place.ts";
 import { boundsOf, inQuad, type Quad } from "./plan.ts";
 import { orderQuarter } from "./quarters/orderQuarter.ts";
 import { Quarter } from "./quarters/quarter.ts";
-import { collideProps } from "./solids.ts";
+import { collideProps, openColliders } from "./solids.ts";
 import type { Shop } from "./shopPlan.ts";
 import { lampsIn, type RoomLamp } from "./shopRooms.ts";
 import type { Carrier, TownSeat } from "./seats.ts";
 import { Shops } from "./shops.ts";
+import type { Vehicle } from "./vehicles/roofWalk.ts";
 import type { PackedSurface } from "./surfaceBuilder.ts";
 import type { Surroundings } from "./streets/liveStreets.ts";
 import { Traffic } from "./traffic.ts";
@@ -37,6 +38,7 @@ function encloses({ centerX, centerZ, width, depth }: Footprint, { minX, maxX, m
 }
 
 export class Neighbourhood extends Place<Shops> {
+  readonly parked: readonly Collider[];
   readonly office: OfficePlan;
   readonly garden: Garden;
   readonly ground: readonly PackedSurface[];
@@ -60,6 +62,7 @@ export class Neighbourhood extends Place<Shops> {
     this.flow = new Traffic(city, traffic, rehearse);
     this.office = new OfficePlan(layout);
     this.garden = garden;
+    this.parked = openColliders(solids.parked);
     this.town = new Ward({ buildings: city.buildings, placements: [...city.placements, ...garden.placements], things: [...city.things, ...garden.things], solids, pond: garden.pond, indoors: furnishCellar(city.cellar) }, this.shops);
     this.#open = new Wards([this.town]);
     this.quarters = city.quarters.map(({ name, ground: quad }) => new Quarter(name, quad, { draw: () => drawQuarter(name, layout, footprint), survey: this.survey }));
@@ -142,9 +145,10 @@ export class Neighbourhood extends Place<Shops> {
     return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.#open.shops.lampsNear(x, z, y);
   }
 
-  trafficNear(x: number, z: number): readonly Collider[] {
-    const rides = [...this.flow.placements, ...this.balloon.obstacles].filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH);
-    return [...collideProps(rides), ...this.#open.shops.venues.collidersNear(x, z)];
+  trafficNear(x: number, z: number, elevation: number, ridden: Vehicle | null): readonly Collider[] {
+    const vehicles = this.flow.obstaclesFor([x, z], this.sampleGroundY(x, z) + elevation, ridden, TRAFFIC_REACH);
+    const balloon = this.balloon.obstacles.filter((part) => Math.hypot(part.x - x, part.z - z) < TRAFFIC_REACH);
+    return [...collideProps([...vehicles, ...balloon]), ...this.#open.shops.venues.collidersNear(x, z)];
   }
 
   updateCars(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {

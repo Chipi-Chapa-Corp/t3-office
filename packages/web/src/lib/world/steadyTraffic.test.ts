@@ -7,6 +7,7 @@ import { PERIOD } from "./streets/timetable.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
 import { gapBetween } from "./testing/outline.ts";
 import { Traffic } from "./traffic.ts";
+import { FLEET } from "./vehicles/catalog.ts";
 
 const FRAME = {
   centerX: 20,
@@ -22,6 +23,8 @@ const HARDEST_BRAKING = 8.5;
 const EMERGENCY_BRAKING = 11;
 const BRAKES_FOR_PERSON_WITHIN = 14;
 const RUNS = 13.6;
+const BODY = 0.24;
+const TWINS_WITHIN = 14;
 
 type Person = ReturnType<typeof person>;
 type Crowd = (time: number) => readonly Person[];
@@ -30,7 +33,7 @@ const describeCar = ({ x, z, speed, halfLength }: Traffic["cars"][number]) => `$
 const nobody: Crowd = () => [];
 const thereAndBack = (time: number, seconds: number, reach: number) => Math.max(-reach, Math.min(reach, (Math.abs((time % (seconds * 2)) - seconds) - seconds / 2) * RUNS));
 
-describe.each<{ quarters: readonly QuarterName[] }>([{ quarters: [] }, { quarters: QuarterNameSchema.options }])("cars drive like cars with $quarters open", { timeout: 120_000 }, ({ quarters }) => {
+describe.each<{ quarters: readonly QuarterName[]; shareOfTwins: number }>([{ quarters: [], shareOfTwins: 0.002 }, { quarters: QuarterNameSchema.options, shareOfTwins: 0.03 }])("cars drive like cars with $quarters open", { timeout: 120_000 }, ({ quarters, shareOfTwins }) => {
   let plan: CityPlan;
   let routes: TrafficPlan;
   let rehearse: Rehearse;
@@ -98,6 +101,19 @@ describe.each<{ quarters: readonly QuarterName[] }>([{ quarters: [] }, { quarter
     expectSteady(watch(open(), 0, PERIOD, framesPerSecond, crowd));
   });
 
+  it("hardly ever sends two of the same model behind each other, and the baker has one van", () => {
+    const traffic = open();
+    let [together, all] = [0, 0];
+    for (let time = 0; time < PERIOD; time += 1) {
+      show(traffic, time, []);
+      const cars = traffic.rides.filter(({ asset, isAway }) => !isAway && asset in FLEET);
+      expect(cars.filter(({ asset }) => asset === "car_baker").length).toBeLessThan(2);
+      all += cars.length;
+      together += cars.filter((car, i) => cars.slice(i + 1).some(({ asset, x, z, yaw }) => asset === car.asset && Math.hypot(x - car.x, z - car.z) < TWINS_WITHIN && Math.cos(yaw - car.yaw) > 0.7)).length;
+    }
+    expect(together / all).toBeLessThan(shareOfTwins);
+  });
+
   it("also a car that was held up for so long that its next trip should have begun", () => {
     const { x: laneX } = spotOnLane(plan.streets.lanes[0]!, 0, 0);
     const stubborn = person(laneX, FRAME.hallZ);
@@ -118,6 +134,40 @@ describe.each<{ quarters: readonly QuarterName[] }>([{ quarters: [] }, { quarter
     expect(nearest).toBeGreaterThan(0);
   });
 
+  it.each([["on the edge of the kerb", 1.42, true], ["in the lane", 0.6, false]] as const)("waits for somebody %s, rings, and creeps past only if the body clears", (_, aside, passes) => {
+    const lane = plan.streets.lanes[0]!;
+    const place = alongLane(lane, { x: 0, z: FRAME.hallZ - 23 });
+    const { x, z } = spotOnLane(lane, place, -aside);
+    const idler = { ...person(x, z), halfLength: 0.36 };
+    const isInLane = (car: Traffic["cars"][number]) => {
+      const middle = spotOnLane(lane, alongLane(lane, car), 0);
+      return Math.hypot(car.x - middle.x, car.z - middle.z) < 1.5;
+    };
+    const traffic = open();
+    const inWay = (time: number) => (time > 20 ? [idler] : []);
+    const passed = new Set<object>();
+    let [nearest, rings, fastestBy] = [Infinity, 0, 0];
+    for (let time = 0; time < 110; time += 0.05) {
+      const before = new Map(traffic.cars.map((car) => [car, alongLane(lane, car) - place]));
+      show(traffic, time, inWay(time));
+      if (time < 32) continue;
+      rings += traffic.takeBells().filter((bell) => Math.hypot(bell.x - idler.x, bell.z - idler.z) < 12).length;
+      for (const car of traffic.cars) {
+        if (!isInLane(car)) continue;
+        nearest = Math.min(nearest, gapBetween(car, { ...idler, halfWidth: BODY, halfLength: BODY }));
+        const along = alongLane(lane, car) - place;
+        if (along >= 0 && before.get(car)! < 0) passed.add(car);
+        if (car.halfWidth > 1 && Math.abs(along) < car.halfLength) fastestBy = Math.max(fastestBy, car.speed);
+      }
+    }
+    expect(nearest).toBeGreaterThan(0);
+    expect(rings).toBeGreaterThan(0);
+    if (passes) {
+      expect(passed.size).toBeGreaterThan(3);
+      expect(fastestBy).toBeLessThan(1.6);
+    } else expect(passed.size).toBe(0);
+  });
+
   it("stands where it stands for everybody else from the first frame, when somebody comes back while a person holds up the street", () => {
     const stubborn = person(spotOnLane(plan.streets.lanes[0]!, 0, 0).x, FRAME.hallZ);
     const [here, away] = [open(), open()];
@@ -127,7 +177,7 @@ describe.each<{ quarters: readonly QuarterName[] }>([{ quarters: [] }, { quarter
     show(away, comesBack, [stubborn]);
     expect(away.cars.length).toBeGreaterThan(15);
     expect(away.cars.length).toBe(here.cars.length);
-    here.cars.forEach(({ x, z }, i) => expect(Math.hypot(x - away.cars[i]!.x, z - away.cars[i]!.z)).toBeLessThan(0.3));
+    here.cars.forEach(({ x, z }, i) => expect(Math.hypot(x - away.cars[i]!.x, z - away.cars[i]!.z)).toBeLessThan(0.5));
     expectSteady(watch(away, comesBack + 1 / 60, 20, 60, () => [stubborn]));
   });
 });

@@ -134,6 +134,7 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...open.colliders,
+      ...exterior.parked,
       ...collideHomes(open.things),
       ...collideFurnishing(layout, furniture),
     ],
