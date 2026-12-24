@@ -116,6 +116,14 @@ describe("supervisor", { timeout: 40_000 }, () => {
     expect(await office.version()).toBe("v3");
   });
 
+  it("brings the previous version back when the next one lives on but answers nothing", async () => {
+    const office = await startOffice();
+    office.addRelease("frozen", "setTimeout(() => { while (true); }, 300);");
+    office.request("frozen");
+    await expect.poll(office.result, { timeout: 25_000 }).toBe("failed frozen");
+    expect(await office.version()).toBe("v1");
+  });
+
   it("stops together with the server on SIGTERM", async () => {
     const office = await startOffice();
     const exited = new Promise((resolve) => office.process.once("exit", resolve));

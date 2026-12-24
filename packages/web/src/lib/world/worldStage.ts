@@ -113,7 +113,7 @@ export class WorldStage {
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
     this.#sky = new Sky();
-    this.#pass = new PaintPass(camera, this.#light, this.#sky);
+    this.#pass = new PaintPass(camera, this.#light, this.#sky, scene.background as THREE.Color);
     surfaceUniforms.tGlow.value = this.#light.texture;
     surfaceUniforms.uGlowArea.value = this.#light.area;
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {

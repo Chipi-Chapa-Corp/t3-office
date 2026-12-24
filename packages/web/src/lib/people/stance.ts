@@ -8,8 +8,9 @@ import { danceAt, handAt } from "./dancing.ts";
 import { smooth } from "./form.ts";
 import { settleHips } from "./hips.ts";
 
-const SECONDS = { floor: 0.7, dance: 0.35 } as const;
-const STANDS_UP = 0.35;
+const SECONDS = { floor: { down: 1.05, up: 0.85 }, dance: { down: 0.35, up: 0.35 } } as const;
+const WALKS_OFF = 0.3;
+const LEANS = 0.42;
 const TO_THE_FLOOR = 0.665;
 
 const ABOVE_THE_KNEE = 0.09;
@@ -40,10 +41,11 @@ export class Standing {
     Object.assign(this.#progress, { floor: 0, dance: 0 });
   }
 
-  step(stance: Stance | null, beat: number, dt: number): void {
+  step(stance: Stance | null, isWalking: boolean, beat: number, dt: number): void {
     this.#beat = beat;
     for (const kind of ["floor", "dance"] as const) {
-      const change = stance === kind ? dt / SECONDS[kind] : -dt / STANDS_UP;
+      const { down, up } = SECONDS[kind];
+      const change = stance === kind && !isWalking ? dt / down : -dt / (isWalking ? WALKS_OFF : up);
       this.#progress[kind] = Math.min(1, Math.max(0, this.#progress[kind] + change));
     }
   }
@@ -52,7 +54,7 @@ export class Standing {
     if (!this.isActive) return;
     const [floor, dance] = [this.#share("floor"), this.#share("dance")];
     const { drop, twist, nod, tilt } = danceAt(this.#beat);
-    settleHips(body, { drop: TO_THE_FLOOR * floor + drop * dance, twist: twist * dance, tucked: floor });
+    settleHips(body, { drop: TO_THE_FLOOR * floor + drop * dance, twist: twist * dance, lean: LEANS * Math.sin(Math.PI * floor), tucked: this.#progress.floor });
     if (dance > 0) turnAbout(body.gait.neck, body.gait.head.position.y, nod * dance, 0, tilt * dance);
     for (const side of freeSides) {
       if (floor > 0) poseArm(body, side, this.#onKnee(body, side), floor, null);

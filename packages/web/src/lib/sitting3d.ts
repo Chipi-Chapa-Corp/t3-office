@@ -5,7 +5,7 @@ import { UPRIGHT } from "./world/seatPoses.ts";
 import type { Seated } from "./world/seats.ts";
 import type { Sway } from "./world/sways.ts";
 
-const HIP = 0.679;
+export const HIP = 0.679;
 const KICK = 1.3;
 
 type Figure = Pick<Skeleton, "root" | "body">;
