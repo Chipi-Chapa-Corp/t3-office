@@ -1,8 +1,9 @@
 import type { SolidShape } from "@t3-office/protocol";
 import { FLAT_PACKS, FLATS } from "../homes/flats/deliveries.ts";
 import { Kit } from "../world/kitMesh.ts";
-import { openParcel, type Parcel } from "../world/parcel.ts";
+import type { Parcel } from "../world/parcel.ts";
 import type { RaisedWalls, Venue, VenuePack } from "./venue.ts";
+import { openVenue } from "./venuePack.ts";
 
 const VENUES = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
 const PACKS = import.meta.glob<string>("./*/models.ts", { query: "?pack", import: "default", eager: true });
@@ -26,7 +27,7 @@ export interface OpenVenue extends Omit<Opened<Venue>, "plan"> {
 async function fetchPack<Plan>(loadPlan: () => Promise<{ readonly default: Plan }>, url: string): Promise<VenuePack & { readonly plan: Plan }> {
   const [{ default: plan }, response] = await Promise.all([loadPlan(), fetch(url)]);
   if (!response.ok) throw new Error(`The pack ${url} answered ${response.status}`);
-  return { plan, ...openParcel<VenuePack>((await response.arrayBuffer()) as Parcel<VenuePack>) };
+  return { plan, ...openVenue((await response.arrayBuffer()) as Parcel<VenuePack>) };
 }
 
 export class Package<Plan> {

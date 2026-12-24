@@ -1,5 +1,6 @@
 import type { RaisedWalls, Recipes, VenuePack, Walls } from "../src/lib/venues/venue.ts";
-import { type Parcel, wrapParcel } from "../src/lib/world/parcel.ts";
+import { wrapVenue } from "../src/lib/venues/venuePack.ts";
+import type { Parcel } from "../src/lib/world/parcel.ts";
 import { packProps } from "../src/lib/world/propPack.ts";
 import { Site } from "../src/lib/world/site.ts";
 
@@ -11,5 +12,5 @@ function raiseWalls({ raise, solids }: Walls): RaisedWalls {
 }
 
 export function bakeVenue(recipes: Recipes, walls: Walls | null = null): Parcel<VenuePack> {
-  return wrapParcel({ ...packProps(recipes), walls: walls && raiseWalls(walls) });
+  return wrapVenue({ ...packProps(recipes), walls: walls && raiseWalls(walls) });
 }
