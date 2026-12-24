@@ -6237,7 +6237,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view: isSelf && viewpoint.isInsideHead ? viewpoint.frame : null });
-          if (sittingId && isMachine(sittingId)) exteriorRef.current!.shops.poseAtMachine(sittingId, rig.person.skeleton);
+          if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)
             : Boolean(avatar.holdingPtt);

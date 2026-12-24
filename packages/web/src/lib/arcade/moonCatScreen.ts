@@ -149,7 +149,7 @@ export function drawMoonCat(pen: Pen, cat: MoonCat, { champions, seconds }: Page
   const best = champions[0];
   if (best && !cat.isOver) write(pen, `TOP ${best.score}`, W - 4, 8, 8, INKS.c!, "right");
   if (!cat.isOver) return;
-  pen.globalAlpha = 0.72;
+  pen.globalAlpha = 0.86;
   block(pen, INKS.n!, 12, 14, W - 24, H - 28);
   pen.globalAlpha = 1;
   write(pen, best && cat.score >= best.score ? "NEW RECORD" : "GOOD NIGHT", W / 2, 25, 14, INKS.g!);
