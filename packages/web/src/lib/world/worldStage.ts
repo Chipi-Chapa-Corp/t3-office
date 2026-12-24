@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
-import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
+import { type OfficeLayout, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
 import { CellarLid } from "./cellar/cellarLid.ts";
 import { CellarRoom } from "./cellar/cellarRoom.ts";
@@ -12,6 +12,7 @@ import { type Glow, padded, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import { Shelves } from "../things/goods.ts";
 import { placeHome } from "../things/homes.ts";
+import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
@@ -20,6 +21,7 @@ import type { Crowd } from "../people/crowd.ts";
 import type { VenueFrame } from "../venues/livingVenue.ts";
 import { shineLamps } from "./beam.ts";
 import { isBehindBuilding } from "./viewpoint.ts";
+import { GROUND_FLOOR } from "./floors.ts";
 import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
@@ -440,3 +442,17 @@ export class WorldStage {
     });
   }
 }
+
+export const offerMirror: Offering = ({ self, at, stage, props }) => {
+  const mirror = self.sittingOnId ? undefined : stage.mirrorNear(...at);
+  return mirror ? { label: hintToLook(mirror), press: props.onUseMirror } : null;
+};
+
+export const offerEasterEgg: Offering = ({ self, at, stage, body }) => {
+  const label = stage.easterEggHintNear(...at);
+  const press = () => {
+    const teleportTo = stage.interactEasterEggNear(...at, performance.now(), body.burst)?.teleportTo;
+    if (teleportTo) Object.assign(self, { x: teleportTo.x / WORLD_SCALE, y: teleportTo.z / WORLD_SCALE, floor: GROUND_FLOOR, vx: 0, vy: 0 });
+  };
+  return label && { label, press };
+};

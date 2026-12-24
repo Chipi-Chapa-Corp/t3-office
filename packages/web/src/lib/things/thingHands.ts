@@ -323,6 +323,12 @@ export class ThingHands {
     return nearest && !nearest.isVacant ? nearest.id : null;
   }
 
+  isUsable(world: HandsWorld, rivalDistance: number): boolean {
+    const held = this.#store.heldBy(world.selfId);
+    if (!held) return this.#catching.incoming(world) !== null || this.#nearest(world, rivalDistance, this.#offered()) !== null;
+    return specOf(held.id)!.use.type !== "spray" || this.#placeFor(held, world) !== null;
+  }
+
   hint(world: HandsWorld, rivalDistance: number): ThingHint | null {
     const { self, selfId, elevation } = world;
     const held = this.#held(selfId);
@@ -359,10 +365,10 @@ export class ThingHands {
       if (Math.abs(thing.spot.at[1] - elevation) > SAME_STOREY) continue;
       const [dx, dy] = [thing.spot.at[0] / WORLD_SCALE - self.x, thing.spot.at[2] / WORLD_SCALE - self.y];
       const away = Math.hypot(dx, dy);
-      if (away * WORLD_SCALE > SIGHT_REACH || away > rivalDistance) continue;
+      if (away * WORLD_SCALE > SIGHT_REACH) continue;
       const off = sight ? offCentre(sight, thing) : Infinity;
       const gap = Math.min(away, ...thing.colliders.map((collider) => distanceToCollider(collider, self.x, self.y))) * WORLD_SCALE;
-      if (off >= 1 && (isSeen || gap > REACH || away * WORLD_SCALE > REACH + thing.spec.halfLength)) continue;
+      if (off >= 1 && (isSeen || away > rivalDistance || gap > REACH || away * WORLD_SCALE > REACH + thing.spec.halfLength)) continue;
       const facing = (dx * Math.sin(self.angle) + dy * Math.cos(self.angle)) / Math.max(1, away);
       const score = off < 1 ? off - LOOKED_AT : gap - facing * FACING_COUNTS;
       if (score < least) [best, least] = [thing, score];
