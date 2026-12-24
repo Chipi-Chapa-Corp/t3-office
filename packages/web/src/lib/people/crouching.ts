@@ -7,7 +7,7 @@ const STANDS_FOR = 0.95;
 const DROP = 0.64;
 const LEAN = { least: 0.75, most: 1.25 } as const;
 const GAP = { raised: 0.58, floor: 0.73 } as const;
-const SHUFFLES_BACK = 0.1;
+const SHUFFLES_BACK = 0.11;
 
 const lowOf = ({ y }: THREE.Vector3) => THREE.MathUtils.clamp(1 - y / STANDS_FOR, 0, 1);
 

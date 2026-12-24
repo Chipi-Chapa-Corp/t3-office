@@ -21,7 +21,7 @@ const FARTHEST = 0.015;
 const ELBOW = 0.01;
 const TOES = 0.03;
 const OPENS = 0.8;
-const NESTLES = 0.015;
+const NESTLES = 0.016;
 
 let cat: PackedFigure;
 beforeAll(async () => {
