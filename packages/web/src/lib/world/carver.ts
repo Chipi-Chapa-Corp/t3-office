@@ -488,7 +488,7 @@ export class Carver {
     if (this.#model) {
       const { kind, scale } = this.#model;
       const small = { ...packed, position: packed.position.map((part, i) => (i % 4 === 3 ? part : Math.round(part * scale))) };
-      return { ...small, goods: [{ kind, start: 0, count: end, ...measureGood(small, 0, end, new THREE.Matrix4()) }] };
+      return { ...small, goods: [{ kind, start: 0, count: end, ...measureGood(kind, small, 0, end, new THREE.Matrix4()) }] };
     }
     if (this.#goods.length === 0) return packed;
     const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
