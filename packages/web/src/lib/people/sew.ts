@@ -4,7 +4,7 @@ import { makeExtras } from "./accessories.ts";
 import { makeBottom } from "./bottoms.ts";
 import { coverOf, makeCoat } from "./coats.ts";
 import { makeHead } from "./face.ts";
-import { Form, type PackedFigure } from "./form.ts";
+import { BONES, Form, type PackedFigure } from "./form.ts";
 import { makeHair } from "./hair.ts";
 import { isUnder, makeHat } from "./hats.ts";
 import { makeShoes } from "./shoes.ts";
@@ -28,7 +28,7 @@ export function dressForm(form: Form, body: Body, hasHat = false): void {
 }
 
 export function sewFigure(look: Look, hasHat = false): PackedFigure {
-  const form = new Form();
+  const form = new Form(BONES);
   dressForm(form, shapeBody(look), hasHat);
   return form.build();
 }
