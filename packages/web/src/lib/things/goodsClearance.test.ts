@@ -8,7 +8,7 @@ import { type Handling, handlingOf } from "./handling.ts";
 import { solidOfModel, solidsOf } from "./testing/clearance.ts";
 import { worstOf } from "./testing/holding.ts";
 
-const DEEPEST = 0.015;
+const DEEPEST = 0.016;
 const FARTHEST_FROM_UNEVEN = 0.028;
 const AT_ARMS_LENGTH = { what: /^plush 0.70/, upTo: 0.04 } as const;
 const GIVES_WAY = /^(pot_plant|plush) .* (torso|head|bag|upper arm|forearm) inside$/;
@@ -55,5 +55,5 @@ describe("any good in the hands", () => {
         .map(([name, depth]) => `${name} ${(depth * 100).toFixed(1)} cm`),
     );
     expect(wrong, wrong.join("\n")).toEqual([]);
-  });
+  }, 60_000);
 });

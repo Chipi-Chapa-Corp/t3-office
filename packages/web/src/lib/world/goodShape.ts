@@ -37,7 +37,7 @@ function touchedBy(corners: readonly THREE.Vector3[], slice: THREE.Box3, axis: "
 }
 
 function soleAt(corners: readonly THREE.Vector3[], z: number): number {
-  const heights = sliceAt(corners, "z", z).flatMap(({ x, y }) => (Math.abs(x) < HALF_A_HAND ? [y] : []));
+  const heights = [-HALF_A_HAND, 0, HALF_A_HAND].flatMap((off) => sliceAt(corners, "z", z + off)).flatMap(({ x, y }) => (Math.abs(x) < HALF_A_HAND ? [y] : []));
   return heights.length > 0 ? Math.min(...heights) : 0;
 }
 
