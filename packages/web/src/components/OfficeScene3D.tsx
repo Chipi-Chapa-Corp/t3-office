@@ -592,6 +592,9 @@ interface SceneView {
 
 const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
+const SHRUB_DRAG = 0.65;
+const RUSTLE_EVERY_MS = 150;
+const SHRUB_LEAVES = [0x5f8f3a, 0x8fae4c, 0x3f6a2c] as const;
 const limitPitch = (pitch: number) => Math.max(0.28, Math.min(1.28, pitch));
 const limitZoom = (zoom: number) => Math.max(0.55, Math.min(3.3, zoom));
 let lastGhostTintValid: boolean | null = null;
@@ -1315,7 +1318,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
   const outdoorNavOptions = () => ({
     includeExterior: true,
-    outdoorColliders: outdoorColliders(propsRef.current.layout),
+    outdoorColliders: [
+      ...outdoorColliders(propsRef.current.layout),
+      ...(experiment ? (exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]>).detours : []),
+    ],
   });
 
   const routeDepartingAgents = (navGrid: OfficeNavGrid, agents: readonly DepartingAgent[]) => {
@@ -4616,8 +4622,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
+    const getNeighbourhood = () => experiment && (exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]> | null);
+    let lastRustleAt = 0;
+
     const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
-      sampleGroundUnderRamps(getGroundWorld(), position.x, position.z);
+      sampleGroundUnderRamps(getGroundWorld(), position.x, position.z) +
+      (getNeighbourhood()?.footingAt(position.x, position.z) ?? 0);
 
     let roadVehicles: readonly RoadVehicle[] = [];
     let visibleVehicles: PlacedObject<VehicleSpec["model"]>[] = [];
@@ -5012,7 +5022,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               : selfAv?.vehicle === "scooter"
                 ? 460
                 : null;
-        const maxSpeed = vehicleSpeed ?? (selfAv?.heldDrink ? 390 : 340) * (viewpoint?.pace ?? 1);
+        const thickness = getNeighbourhood()?.thicknessAt(toWorldX(pos.x), toWorldZ(pos.y)) ?? 0;
+        const maxSpeed =
+          (vehicleSpeed ?? (selfAv?.heldDrink ? 390 : 340) * (viewpoint?.pace ?? 1)) * (1 - thickness * SHRUB_DRAG);
+        if (thickness > 0.2 && Math.hypot(pos.vx, pos.vy) > 40 && now - lastRustleAt > RUSTLE_EVERY_MS) {
+          lastRustleAt = now;
+          spawnInteractionBurst(toWorldX(pos.x), 0.35, toWorldZ(pos.y), 2, SHRUB_LEAVES);
+        }
         let targetVx = 0;
         let targetVy = 0;
         if (dx !== 0 || dy !== 0) {
@@ -5160,7 +5176,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           focus: cameraTargetRef.current,
           head: (selfId && playerRigsRef.current.get(selfId)?.headPivot) || null,
           distance: BASE_CAM_DIST * zScale,
-          buildings: (exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]> | null)?.plan.buildings ?? [],
+          buildings: getNeighbourhood()?.plan.buildings ?? [],
           solids: collidersRef.current,
           dt,
         });
@@ -7244,10 +7260,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         renderer.shadowMap.needsUpdate = true;
       }
 
-      if (worldStage && worldRef.current && exteriorRef.current) {
+      const place = getNeighbourhood();
+      if (worldStage && worldRef.current && place) {
         worldStage.sync({
           world: worldRef.current,
-          place: exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]>,
+          place,
+          walkers: [
+            ...people.map(({ root }) => root.position),
+            ...[...departingAgentsRef.current, ...arrivingAgentsRef.current].map(({ mesh }) => mesh.position),
+          ],
           layout: propsRef.current.layout,
           placed: propsRef.current.furniture,
           focus: localPosRef.current

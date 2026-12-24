@@ -3,6 +3,8 @@ import type * as THREE from "three";
 export const PASSABLE = {
   grass: "stems bend underfoot",
   flowers: "stems bend underfoot",
+  shrub: "branches give way and slow a walker down",
+  stone: "low enough to step onto, and lifts the walker",
   insects: "fly away from a walker",
   light: "beams, glows and shadows have no body",
   hologram: "the plus sign over the new-room pad is projected light",

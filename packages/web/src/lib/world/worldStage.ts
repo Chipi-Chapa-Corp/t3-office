@@ -10,6 +10,7 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import { type BuiltOfficeWorld, getOfficeSharedMaterials } from "../office3dBuilder.ts";
 import { getBacksideInkOutlineMaterial, getInkOutlineMaterial } from "../stylizedToon.ts";
 import { type Architecture, raiseBuildings } from "./architecture.ts";
+import { Footfall } from "./footfall.ts";
 import { partitionGlass } from "./glass.ts";
 import { Grass } from "./grass.ts";
 import { type Kit, orderKit } from "./kit.ts";
@@ -40,6 +41,7 @@ export interface StageFrame {
   readonly layout: OfficeLayout;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
+  readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly day: number;
@@ -76,6 +78,8 @@ export class WorldStage {
   readonly #light = new LightField();
   readonly #pass: PaintPass;
   readonly #sky: Sky;
+  readonly #footfall = new Footfall();
+  #seenAt = 0;
   readonly #sunward = new THREE.Vector3(0, 1, 0);
   readonly #sight = new THREE.Vector3();
   readonly #tint = new THREE.Color();
@@ -127,7 +131,9 @@ export class WorldStage {
       this.#renderer.shadowMap.needsUpdate = true;
     }
     this.#setAir(frame);
-    this.#exterior!.grass.update(this.#camera, frame.focus);
+    this.#exterior!.grass.update(this.#camera);
+    this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
+    this.#seenAt = frame.timeSec;
     const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;
     kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, isCloseUp ? 0.01 : PEEK_RADIUS);
     windUniforms.uWindTime.value = frame.timeSec % 3600;

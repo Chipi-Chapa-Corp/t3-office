@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Kit } from "./kit.ts";
 import { KIT_UNIT, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
+import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const FAR_SUFFIX = "#far";
@@ -21,6 +22,7 @@ flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
 ${WIND_GLSL}
+${FOOTFALL_GLSL}
 `;
 
 const VERTEX_PROJECT = `
@@ -31,7 +33,13 @@ vSeed = fract(sin(kitId * 12.9898 + batchingMatrix[3].x * 3.17) * 43758.5453);
 vTint = getBatchingColor(kitId).rgb;
 vec4 mvPosition = batchingMatrix * vec4(transformed, 1.0);
 float bendable = max(0.0, vCode - ${MATTE_CODE}.0) / 15.0;
-if (bendable > 0.0) mvPosition.xyz += swayAt(mvPosition.xz, vSeed) * bendable * 0.22;
+if (bendable > 0.0) {
+  mvPosition.xyz += swayAt(mvPosition.xz, vSeed) * bendable * 0.22;
+  vec3 parted = partAround(mvPosition.xyz, 0.95) * min(1.0, bendable * 5.0);
+  mvPosition.xz += parted.xy * 0.5;
+  mvPosition.y -= length(parted.xy) * 0.16;
+  mvPosition.xyz += sin(uWindTime * 26.0 + mvPosition.yzx * 9.0) * 0.045 * parted.z;
+}
 vSpot = mvPosition.xyz;
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;
@@ -93,7 +101,7 @@ function createKitMaterial(isPeekable: boolean): THREE.MeshStandardMaterial {
   if (isPeekable) material.defines = { ...material.defines, KIT_PEEK: 1 };
   material.customProgramCacheKey = () => `world-kit-${isPeekable}`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, windUniforms);
+    Object.assign(shader.uniforms, kitUniforms, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <project_vertex>", VERTEX_PROJECT);
