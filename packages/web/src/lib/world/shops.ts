@@ -137,7 +137,7 @@ export class Shops extends ShopRooms {
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
   }
 
-  #lampsBehindWindow(x: number, z: number): readonly RoomLamp[] {
+  #lampsBehindWindow(x: number, z: number): readonly Lamp[] {
     const seen = this.windowAt(x, z);
     const venue = seen && this.venues.livingIn(seen.shop);
     return venue ? venue.lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * seen.closeness })) : [];
