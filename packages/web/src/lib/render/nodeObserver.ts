@@ -13,7 +13,7 @@ const APPEARANCE = ["material", "geometry", "castShadow", "receiveShadow"] as co
 const OBSERVATION = Symbol("observation");
 
 interface Observation {
-  readonly listener: NodeListener;
+  listener: NodeListener;
   readonly values: Record<string, unknown>;
 }
 
@@ -41,7 +41,10 @@ const APPEARANCE_ACCESSORS = APPEARANCE.map(
 );
 
 export function observeNode(node: THREE.Object3D, listener: NodeListener): void {
-  if (OBSERVATION in node) return;
+  if (OBSERVATION in node) {
+    (node as ObservedNode)[OBSERVATION].listener = listener;
+    return;
+  }
   const isMesh = node instanceof THREE.Mesh;
   const values: Record<string, unknown> = isMesh
     ? {
@@ -58,9 +61,9 @@ export function observeNode(node: THREE.Object3D, listener: NodeListener): void 
   for (const [property, accessor] of APPEARANCE_ACCESSORS) Object.defineProperty(node, property, accessor);
 }
 
-export function forgetNode(node: THREE.Object3D): void {
-  if (!(OBSERVATION in node)) return;
-  const { values } = (node as ObservedNode)[OBSERVATION];
+export function forgetNode(node: THREE.Object3D, listener: NodeListener): void {
+  const { values, listener: current } = (node as ObservedNode)[OBSERVATION];
+  if (current !== listener) return;
   for (const [property, value] of Object.entries(values)) {
     Object.defineProperty(node, property, { value, configurable: true, enumerable: true, writable: true });
   }
@@ -81,8 +84,9 @@ export function observeMotion(mesh: THREE.Mesh, listener: MotionListener): void 
   Object.assign(mesh, { [MOTION]: listener, updateMatrixWorld: reportingUpdate });
 }
 
-export function forgetMotion(mesh: THREE.Mesh): void {
+export function forgetMotion(mesh: THREE.Mesh, listener: MotionListener): void {
   const moving = mesh as Partial<MovingMesh>;
+  if (moving[MOTION] !== listener) return;
   delete moving[MOTION];
   delete moving.updateMatrixWorld;
 }
