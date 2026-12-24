@@ -1,6 +1,7 @@
 import type { KeeperPose } from "../../world/keeper.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { bubble, slurp } from "../kitchen/sounds.ts";
+import { type Source, steam, type Wisp } from "../kitchen/steam.ts";
 import type { Guest, LiveRoom, Moment, Piece, Running, SeatKey } from "../venue.ts";
 import { lay, type Lump, sized } from "./heaps.ts";
 import { canSlurp, contentOf, filled, isBroth, isEaten, type Item, ITEMS, leftOf, type Meal, MOUTHFULS, POTTERY, readMeal, servedBowl, takes, writeMeal } from "./meal.ts";
@@ -20,7 +21,7 @@ const CHEER: KeeperPose = { yaw: 0, headYaw: 0, headPitch: -0.1, isWaving: false
 const POTS: Readonly<Record<"broth" | "noodles", Vec>> = { broth: [0.5, HEARTH.top + 0.5, -4.51], noodles: [-0.5, HEARTH.top + 0.4, -4.51] };
 const TRAY_OF: Partial<Readonly<Record<Item, number>>> = { scallions: 0, egg: 1, pork: 2, naruto: 3, corn: 4, bamboo: 5, seaweed: 6 };
 
-export type Mover = `part${number}` | `ladle${number}` | `strand${number}` | `choice${number}` | `lantern${number}`;
+export type Mover = `part${number}` | `ladle${number}` | `strand${number}` | `choice${number}` | `lantern${number}` | Wisp;
 export const SEAT_KEYS: readonly SeatKey[] = [
   { code: "KeyA", label: "A", verb: "Back" },
   { code: "KeyD", label: "D", verb: "Next" },
@@ -38,6 +39,15 @@ const houseMealAt = (seat: number): Meal | null => {
   const nth = SERVED.indexOf(seat);
   return nth < 0 ? null : { bowl: nth % HOUSE.length, items: HOUSE[nth % HOUSE.length]!, mouthfuls: 0 };
 };
+
+const STEAMING: readonly Source[] = [
+  ...PLACES.flatMap((place, seat) => {
+    const { across, up, deep } = bowlAt(place, seat);
+    return [0, 1].map(() => ({ at: [across, up + 0.09, -deep], size: 0.5, reach: 0.05 }) as const);
+  }),
+  ...[POTS.broth, POTS.noodles].flatMap((at) => [0, 1, 2, 3].map(() => ({ at, size: 1.5, reach: 0.17 }))),
+];
+const isHot = (meal: Meal | null): boolean => meal !== null && !isEaten(meal) && meal.items.some(isBroth);
 
 const ease = (share: number): number => {
   const part = Math.min(1, Math.max(0, share));
@@ -102,6 +112,7 @@ export function tableware(lanterns: readonly (readonly [number, number])[], heig
     ...entries,
     ...Array.from({ length: HOVERING }, (_, i) => [`choice${i}`, lay(servedBowl(0), bowls[0]!)[0]!] as const),
     ...lanterns.map((spot, i) => [`lantern${i}`, lanternAt(spot, height)] as const),
+    ...steam(STEAMING, 0),
   ]);
 }
 
@@ -224,6 +235,12 @@ export function eat({ room, notes, move, show, play, bend, direct }: LiveRoom<Mo
       for (const seat of PLACES.keys()) {
         draw(seat, clock);
         hear(seat, clock);
+      }
+      for (const [i, [name, piece]] of steam(STEAMING, clock).entries()) {
+        const seat = i >> 1;
+        const isRising = seat >= PLACES.length || isHot(look(seat, clock).meal);
+        show(name, isRising);
+        if (isRising) move(name, piece);
       }
       hover(you, clock);
       lean(seated, clock, dt);

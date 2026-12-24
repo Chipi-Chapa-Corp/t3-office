@@ -1,5 +1,6 @@
 import type { Answer } from "../../world/register.ts";
 import type { Recipes } from "../venue.ts";
+import { wisp } from "../kitchen/steam.ts";
 import { DISHES } from "./bowl.ts";
 import { counter, lantern, stool, TABLE } from "./counter.ts";
 import { brothPot, burner, chiliBraid, garlicBraid, hearth, ladle, noodleBoiler, rack, strainer } from "./hearth.ts";
@@ -23,6 +24,7 @@ export const MODELS = {
   ...LARDER,
   ...PANTRY,
   ...DISHES,
+  wisp,
 } satisfies Recipes;
 
 export const ANSWERS = {
@@ -88,5 +90,6 @@ export const ANSWERS = {
   corn_pinch: "use",
   butter: "use",
   chili_threads: "use",
+  wisp: "backdrop",
   tray: "owes use",
 } satisfies Readonly<Record<keyof typeof MODELS, Answer>>;

@@ -110,6 +110,21 @@ describe("somebody at the counter", () => {
     expect(visible()).toBeLessThan(before);
   });
 
+  it("steams only while there is broth in the bowl", () => {
+    const { sit, wait, tap, shown } = openBar();
+    const you = [sit(2)];
+    const isSteaming = () => shown.get("steam2") === true;
+    tap("KeyF", you);
+    expect(isSteaming()).toBe(false);
+    tap("KeyF", you);
+    expect(isSteaming()).toBe(true);
+    for (let i = 0; i < 2; i += 1) {
+      wait(5, you, ["Space"]);
+      wait(0.5, you);
+    }
+    expect(isSteaming()).toBe(false);
+  });
+
   it("makes the lanterns swing only when everybody slurps at once", () => {
     const swings = (stools: readonly number[]) => {
       const { sit, wait, placed, notes } = openBar();
@@ -125,6 +140,6 @@ describe("somebody at the counter", () => {
   });
 
   it("has every bowl laid with models from the start", () => {
-    expect(new Set(Object.values(tableware([[0, 2]], 2.8)).map(({ asset }) => asset))).toEqual(new Set(["bowl", "broth", "noodles", "pork_slice", "egg_half", "seaweed_sheet", "fish_cake", "bamboo_shoot", "scallion_pinch", "corn_pinch", "butter", "chili_threads", "ladle", "slurped_noodles", "lantern"]));
+    expect(new Set(Object.values(tableware([[0, 2]], 2.8)).map(({ asset }) => asset))).toEqual(new Set(["bowl", "broth", "noodles", "pork_slice", "egg_half", "seaweed_sheet", "fish_cake", "bamboo_shoot", "scallion_pinch", "corn_pinch", "butter", "chili_threads", "ladle", "slurped_noodles", "lantern", "wisp"]));
   });
 });
