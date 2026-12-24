@@ -7,35 +7,16 @@ import {
   JANITOR_KNOCKOUT_MS,
   JANITOR_RECOVER_MS,
   WALKS_LIKE_A_PLAYER,
-  type GraffitiStroke,
   type JanitorState,
   type Point2D,
 } from "@t3-office/protocol";
 import { startOfficeServer } from "./index.ts";
 import { JanitorController } from "./janitorController.ts";
+import { makeStroke } from "./janitorFixtures.ts";
 import { buildOfficeLayout } from "./layout.ts";
 import { TestSocket } from "./testSocket.ts";
 
 const TICK_MS = 100;
-
-function strokeAt(x: number, y: number): GraffitiStroke {
-  return {
-    id: "tag",
-    authorId: "u1",
-    authorName: "Krico",
-    color: "#ef4444",
-    radius: 0.08,
-    surface: "floor",
-    nx: 0,
-    ny: 1,
-    nz: 0,
-    points: [
-      { x: x * 0.04, y: 0.01, z: y * 0.04 },
-      { x: (x + 4) * 0.04, y: 0.01, z: y * 0.04 },
-    ],
-    timestamp: 0,
-  };
-}
 
 describe("JanitorController knockout", () => {
   beforeEach(() => {
@@ -48,7 +29,7 @@ describe("JanitorController knockout", () => {
   function setup(carrier: { at: Point2D | null } = { at: null }) {
     const layout = buildOfficeLayout([]);
     const hall = layout.hallwayRect;
-    const strokes = [strokeAt(hall.x + hall.w / 2, hall.y + hall.h / 2)];
+    const strokes = [makeStroke("tag", hall.x + hall.w / 2, hall.y + hall.h / 2)];
     const erase = vi.fn(() => 0);
     const states: JanitorState[] = [];
     const janitor = new JanitorController({
