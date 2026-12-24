@@ -1,5 +1,10 @@
 import type { Vec } from "../world/sculptor.ts";
 
+export interface Anatomy {
+  readonly joints: Readonly<Record<CatBone, Vec>>;
+  readonly sole: Readonly<Record<"fore" | "hind", Vec>>;
+}
+
 export const CAT_BONES = [
   "pelvis", "loin", "chest", "neck", "head", "jaw", "lids", "eyes", "leftPupil", "rightPupil", "leftEar", "rightEar",
   "leftArm", "leftForearm", "leftPaw", "rightArm", "rightForearm", "rightPaw",

@@ -14,6 +14,7 @@ import { Reaching } from "./reaching.ts";
 import { type Rider, standUp } from "./rider.ts";
 import { riderFor } from "./riding.ts";
 import { Sharing } from "./sharing.ts";
+import { ShelterTilt } from "./shelterTilt.ts";
 import type { Carriage, IncomingThing } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 import type { Pull } from "./tugging.ts";
@@ -41,7 +42,7 @@ export interface BearerStep {
   readonly dt: number;
   readonly view: THREE.Matrix4 | null;
   readonly isGesturing: boolean;
-  readonly around: Surroundings;
+  readonly around: () => Surroundings;
 }
 
 interface Bearer {
@@ -52,6 +53,7 @@ interface Bearer {
   readonly matrix: THREE.Matrix4;
   readonly swing: Swing;
   readonly sharing: Sharing | null;
+  readonly tilt: ShelterTilt | null;
   readonly besideWalls: BesideWalls;
   readonly dribbling: Dribbling | null;
   motion: ThingMotion;
@@ -251,7 +253,7 @@ export class ThingBearers {
       const rider = spec.use.type === "ride" && isRiding ? riderFor(spec.use.on, body, step.yaw) : null;
       const swing = { from: new THREE.Vector2(body.gait.root.position.x, body.gait.root.position.z), at: new THREE.Vector2(), speed: new THREE.Vector2() };
       if (rider) this.#handovers.set(avatarId, new Handover(body, step.yaw, true, hasSaddle));
-      bearer = { id: held.id, body, rider, hasSaddle, matrix: new THREE.Matrix4(), swing, sharing: spec.isShelter ? new Sharing() : null, besideWalls: new BesideWalls(), dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
+      bearer = { id: held.id, body, rider, hasSaddle, matrix: new THREE.Matrix4(), swing, sharing: spec.isShelter ? new Sharing() : null, tilt: spec.isShelter ? new ShelterTilt() : null, besideWalls: new BesideWalls(), dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
       if (bearer.caughtAt) bearer.grasp = 1;
       this.#reaching.forget(avatarId);
       this.#bearers.set(avatarId, bearer);
@@ -299,9 +301,10 @@ export class ThingBearers {
   }
 
   #hold(bearer: Bearer, { id, step, isUsed }: HeldThing, spec: ThingSpec, carry: Hold, bearerStep: BearerStep): void {
-    const { dt, view, yaw, distance, around, body } = bearerStep;
+    const { dt, view, yaw, distance, body } = bearerStep;
+    const around = bearerStep.around();
     const { use } = spec;
-    const { dribbling, sharing, besideWalls } = bearer;
+    const { dribbling, sharing, tilt, besideWalls } = bearer;
     const hasBounced = dribbling?.step(distance, dt, !isUsed);
     const signal = this.#store.lastSignal(id);
     const seconds = use.type === "play" ? (signal?.seconds ?? Infinity) : this.#store.secondsSinceStep(id);
@@ -313,7 +316,12 @@ export class ThingBearers {
     const own = { from: carry, to: drawn?.hold ?? usedHold(use, carry, signal?.signal ?? 0, bearer, dt), share: bearer.used };
     const { from, to, share } = sharing ? sharing.step(own, isUsed, body.gait.root.position, yaw, this.#unsheltered(body), dt) : own;
     bearer.isFree = [!from.hands[0] && !to.hands[0], !from.hands[1] && !to.hands[1]];
-    holdThing(body, from, to, share, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, (held, hold) => besideWalls.keepOut(around, spec, held, hold, body, yaw, dt), bearer.matrix);
+    const keepOut = (held: THREE.Matrix4, hold: Hold) => {
+      besideWalls.keepOut(around, spec, held, hold, body, yaw, dt);
+      tilt?.keepOut(around, isUsed, held, hold, body, yaw, dt);
+    };
+    holdThing(body, from, to, share, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, keepOut, bearer.matrix);
+    if (tilt) bearer.motion = { ...bearer.motion, used: bearer.used * tilt.open };
     dribbling?.pose(bearer.body, yaw, view !== null, bearer.matrix);
     if (hasBounced) this.#onTap(id, spot.setFromMatrixPosition(bearer.matrix));
     if (use.type !== "release") return;

@@ -1,15 +1,12 @@
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { along, any, BRASS, CREAM, disc, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { DRAWER, FRIDGE, SPOUT, WARDROBE } from "./sizes.ts";
 
 export type Recipes = Readonly<Record<string, () => Carver>>;
 
 export const PORCELAIN = 0xf3f1ea;
 export const LINEN = 0xe9e2d2;
-
-export const FRIDGE = { wide: 0.57, shelves: [0.36, 0.66, 0.98] } as const;
-export const DRAWER = { wide: 0.34, deep: 0.28, high: 0.17 } as const;
-export const WARDROBE = { leaf: 0.47 } as const;
 
 export function made(seed: number, draw: (a: Carver) => void, reach = 0.4): () => Carver {
   return () => {
@@ -78,8 +75,6 @@ function stoveUnit(a: Carver): void {
   a.box([0.58, 0.54, 0.02], [0, -0.28, 0.89], 0x2a2d33, 0.005);
   for (const x of SIDES) for (const y of [-0.14, -0.41]) a.ring(0.075, 0.008, [x * 0.15, y, 0.91], IRON, 12, 4);
 }
-
-export const SPOUT = { across: 0.155, up: 0.15 } as const;
 
 function kettle(a: Carver): void {
   turned(a, [[0.09, 0], [0.105, 0.04], [0.085, 0.13], [0.04, 0.16], [0, 0.165]], [0, 0, 0], WHITE, 14, PAINTED);
@@ -250,16 +245,6 @@ function doormat(a: Carver): void {
   a.box([0.62, 0.34, 0.004], [0, 0, 0.021], 0x5c452c);
 }
 
-function flatDoor(a: Carver): void {
-  a.box([0.88, 0.045, 2.02], [0, 0, 1.01], WHITE, 0.006, PAINTED);
-  for (const [z, h] of [[0.5, 0.66], [1.42, 0.9]] as const) for (const x of SIDES) for (const y of SIDES) a.box([0.3, 0.012, h], [x * 0.2, y * 0.026, z], WHITE, 0.005, PAINTED);
-  for (const y of SIDES) {
-    a.cylinder(0.024, 0.012, [0.37, y * 0.022, 1.02], BRASS, 0, 10, { turn: [y * UP, 0, 0] });
-    a.tube([[0.37, y * 0.03, 1.02], [0.37, y * 0.07, 1.02], [0.27, y * 0.07, 1.02]], 0.009, BRASS, 6);
-  }
-  a.cylinder(0.012, 0.01, [0, -0.028, 1.5], BRASS, 0, 8, { turn: [UP, 0, 0] });
-}
-
 function mug(a: Carver): void {
   turned(a, [[0.034, 0], [0.038, 0.085], [0.032, 0.085], [0.03, 0.02], [0, 0.02]], [0, 0, 0], WHITE, 10, PAINTED);
   a.ring(0.024, 0.006, [0.045, 0, 0.045], WHITE, 8, 4, [UP, 0, 0]);
@@ -315,7 +300,6 @@ export const HOME_PROPS: Recipes = {
   home_ceiling_lamp: made(18, ceilingLamp, 0),
   home_geranium: made(19, geranium),
   home_doormat: made(22, doormat, 0),
-  home_door: made(23, flatDoor, 0),
   home_mug: made(24, mug, 0.1),
   home_plates: made(25, plates, 0.1),
   home_shoes: made(26, shoes, 0.2),

@@ -47,7 +47,8 @@ export class BoardStore {
   readonly #listeners = new Set<() => void>();
   readonly #sceneListeners = new Set<(news: SceneNews) => void>();
   readonly #handListeners = new Set<() => void>();
-  #watched = "";
+  #watched: string | null = null;
+  #wantedLater: SketchWanted[] | null = [];
   #scene: OpenScene | null = null;
   #pointedAt = -Infinity;
   selfId = "";
@@ -64,7 +65,7 @@ export class BoardStore {
 
   join(selfId: string): void {
     this.selfId = selfId;
-    this.#watched = "";
+    this.#watched = null;
   }
 
   watch(boards: readonly string[]): void {
@@ -80,8 +81,13 @@ export class BoardStore {
     this.#notify();
   }
 
+  startSketching(): void {
+    for (const wanted of this.#wantedLater ?? []) this.#sketch(wanted);
+    this.#wantedLater = null;
+  }
+
   hear(news: BoardNews): void {
-    if (news.type === "sketch_wanted") return this.#sketch(news);
+    if (news.type === "sketch_wanted") return this.#wantedLater ? void this.#wantedLater.push(news) : this.#sketch(news);
     if (news.type === "board_pictured") return void this.#hang(news.board, news.picture);
     if (news.type === "board_pointed") {
       this.#open(news.board).hands.set(news.by, news);

@@ -1,5 +1,6 @@
 import { encodeLook, LOOK_OPTIONS, type Look, lookOfShopkeeper } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { Bystander } from "../people/bystanders.ts";
 import type { Crowd, Person } from "../people/crowd.ts";
 import type { Hall } from "./halls.ts";
 import { Keeper } from "./keeper.ts";
@@ -49,6 +50,10 @@ export class Shopkeepers {
       root.updateMatrixWorld(true);
       direction?.bend(person.skeleton);
     }
+  }
+
+  *present(): Iterable<Bystander> {
+    for (const { person: { skeleton: { root, body } } } of this.#staff.values()) yield { id: null, at: root.position, yaw: body.rotation.y };
   }
 
   dispose(): void {

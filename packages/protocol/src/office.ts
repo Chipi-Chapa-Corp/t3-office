@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
 import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
-import { CatPlanSchema } from "./cat.ts";
+import { CatNewsSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import { QuarterNameSchema } from "./quarters.ts";
 import {
@@ -43,6 +43,7 @@ import {
   StepToBoardSchema,
   WatchBoardsSchema,
 } from "./whiteboard.ts";
+import { LetterOpenedSchema, OpenLetterSchema, RackShownSchema, ThrowLetterAwaySchema, YourEnvelopesSchema } from "./mail.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
 import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
 
@@ -501,7 +502,9 @@ export type GraffitiStroke = z.infer<typeof GraffitiStrokeSchema>;
 export const FrontendBuildInfoSchema = z.object({
   buildId: z.string(),
   entryJs: z.string(),
+  earlyJs: z.string(),
   cssFiles: z.array(z.string()),
+  startFiles: z.array(z.string()),
 });
 export type FrontendBuildInfo = z.infer<typeof FrontendBuildInfoSchema>;
 
@@ -676,6 +679,7 @@ export const AvatarStateSchema = z.object({
   seatRotation: z.number().nullable().default(null),
   stance: StanceSchema.nullable().default(null),
   atBoard: z.string().nullable().default(null),
+  isReading: z.boolean().default(false),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
   holdingMop: z.boolean().default(false),
@@ -752,6 +756,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PointOnBoardSchema,
   PictureBoardSchema,
   FinishSketchSchema,
+  OpenLetterSchema,
+  ThrowLetterAwaySchema,
   WatchPagesSchema,
   SharePagesSchema,
   AnswerAskSchema,
@@ -858,6 +864,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("pet_cat"),
     isPetting: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("carry_cat"),
+    isCarrying: z.boolean(),
   }),
   z.object({
     type: z.literal("take_stance"),
@@ -1062,6 +1072,9 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   BoardPointedSchema,
   BoardPicturedSchema,
   SketchWantedSchema,
+  RackShownSchema,
+  YourEnvelopesSchema,
+  LetterOpenedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
   CellarChangedSchema,
@@ -1141,8 +1154,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("cat_plan"),
     serverTimeMs: z.number(),
-    plan: CatPlanSchema,
-    petters: z.array(z.string()),
+    news: CatNewsSchema,
   }),
   z.object({
     type: z.literal("janitor_updated"),

@@ -18,7 +18,7 @@ it("shows the working version again when the next one crashes, and does not try 
   const crashed = vi.fn();
   Object.assign(globalThis, { crashed });
   const entryJs = `data:text/javascript,window.__T3_OFFICE_HOT__.registerApp(() => { crashed(); throw new Error("broken build"); })`;
-  window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: "broken", entryJs, cssFiles: [] });
+  window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: "broken", entryJs, earlyJs: entryJs, cssFiles: [], startFiles: [] });
   await vi.waitFor(() => expect(crashed).toHaveBeenCalled());
   await vi.waitFor(() => expect(container.textContent).toBe("working"));
   announceReady();
@@ -26,7 +26,7 @@ it("shows the working version again when the next one crashes, and does not try 
   expect(report.mock.calls[0]![1]).toMatch(/version broken.*broken build/);
 
   crashed.mockClear();
-  window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: "broken", entryJs, cssFiles: [] });
+  window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: "broken", entryJs, earlyJs: entryJs, cssFiles: [], startFiles: [] });
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect(crashed).not.toHaveBeenCalled();
 });
@@ -45,7 +45,7 @@ it.each([
   await vi.waitFor(() => expect(container.textContent).toBe("working"));
 
   const entryJs = `data:text/javascript,window.__T3_OFFICE_HOT__.registerApp(show("stuck"))//${kept}`;
-  window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: "stuck", entryJs, cssFiles: [] });
+  window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: "stuck", entryJs, earlyJs: entryJs, cssFiles: [], startFiles: [] });
   await vi.waitFor(() => expect(container.textContent).toBe("stuck"));
   await vi.advanceTimersByTimeAsync(55_000);
   expect(container.textContent).toBe("stuck");
@@ -62,7 +62,7 @@ it("goes back to a version that this page has already loaded", async () => {
   await import(entryOf("first"));
 
   for (const text of ["second", "first", "second"]) {
-    window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: text, entryJs: entryOf(text), cssFiles: [] });
+    window.__T3_OFFICE_HOT__!.applyUpdate({ buildId: text, entryJs: entryOf(text), earlyJs: entryOf(text), cssFiles: [], startFiles: [] });
     await vi.waitFor(() => expect(container.textContent).toBe(text));
     announceReady();
     await new Promise((resolve) => setTimeout(resolve));

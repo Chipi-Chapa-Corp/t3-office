@@ -2,6 +2,7 @@ import type { MOUTHS } from "../things/goals.ts";
 import type { USES } from "../things/uses.ts";
 import type { BIRD_PROPS } from "./birdProps.ts";
 import type { CELLAR_ROOM_PROPS } from "./cellar/cellarProps.ts";
+import type { HALLWAY_PROPS } from "./houses/open/hallwayProps.ts";
 import type { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import type { CENTRE_PIECES } from "./centrePieces.ts";
 import type { CINEMA_PROPS } from "./cinemaProps.ts";
@@ -9,6 +10,7 @@ import type { CITY_PROPS } from "./cityProps.ts";
 import type { SHOP_EASTER_EGG_PROPS, TOWN_EASTER_EGG_PROPS } from "./easterEggProps.ts";
 import type { INTERACT_META } from "./easterEggs.ts";
 import type { PlantName } from "./flora.ts";
+import type { FLORIST_PROPS } from "./floristProps.ts";
 import type { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
 import type { OFFICE_PROPS } from "./officeProps.ts";
 import type { PARK_PROPS } from "./parkProps.ts";
@@ -30,7 +32,9 @@ type Carved =
   | typeof CINEMA_PROPS
   | typeof CITY_PROPS
   | typeof FACADE_PROPS
+  | typeof FLORIST_PROPS
   | typeof GUITAR_SHOP_PROPS
+  | typeof HALLWAY_PROPS
   | typeof OFFICE_PROPS
   | typeof PARK_PROPS
   | typeof SHOP_DOOR_PROPS
@@ -71,7 +75,20 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   bollard: "built in",
   book_box: "built in",
   bookcase: "built in",
+  botanical_print: "out of reach",
   boule_rack: "built in",
+  bucket_asters: "built in",
+  bucket_buttons: "built in",
+  bucket_daisies: "built in",
+  bucket_dark_tulips: "built in",
+  bucket_eucalyptus: "built in",
+  bucket_gypsophila: "built in",
+  bucket_larkspur: "built in",
+  bucket_pale_roses: "built in",
+  bucket_ranunculus: "built in",
+  bucket_red_roses: "built in",
+  bucket_white_larkspur: "built in",
+  bucket_yellow_tulips: "built in",
   bunting: "out of reach",
   carousel_horse: "owes use",
   case_pastry: "built in",
@@ -102,6 +119,8 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   fence: "built in",
   fern: "grown",
   firefly: "alive",
+  florist_counter: "built in",
+  florist_wall: "built in",
   flower_buckets: "built in",
   flower_steps: "built in",
   food_truck: "owes use",
@@ -110,6 +129,32 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   guitar_wall_acoustic: "built in",
   guitar_wall_electric: "built in",
   guitar_wall_low: "built in",
+  hall_baluster: "built in",
+  hall_bells: "owes use",
+  hall_ceiling_lamp: "out of reach",
+  hall_coat_hooks: "built in",
+  hall_cupboard_door: "owes use",
+  hall_flat_door: "use",
+  hall_flat_mat_blue: "built in",
+  hall_flat_mat_green: "built in",
+  hall_flat_mat_red: "built in",
+  hall_front_door: "use",
+  hall_handrail: "built in",
+  hall_lantern: "out of reach",
+  hall_letterboxes: "owes use",
+  hall_mat: "built in",
+  hall_newel: "built in",
+  hall_noticeboard: "built in",
+  hall_print_hills: "built in",
+  hall_print_sea: "built in",
+  hall_print_town: "built in",
+  hall_radiator: "built in",
+  hall_runner_a: "built in",
+  hall_runner_b: "built in",
+  hall_stair_rod: "built in",
+  hall_switch: "owes use",
+  hall_tread: "built in",
+  hall_umbrellas: "owes take",
   hammock_sling: "use",
   hanging_fern: "out of reach",
   hay: "owes use",
@@ -197,9 +242,11 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   tree_pit: "built in",
   turntable_counter: "owes use",
   vegetable_bed: "built in",
+  wall_trim: "built in",
   wall_lantern: "out of reach",
   washing_machines: "use",
   water_tank: "built in",
+  wet_ring: "built in",
   wheelbarrow: "owes use",
   wild_grape: "grown",
   windmill: "backdrop",

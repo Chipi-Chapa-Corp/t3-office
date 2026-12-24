@@ -1,6 +1,5 @@
 import type { Carver, Finish } from "./carver.ts";
-import type { Vec } from "./sculptor.ts";
-import { STOOL_RING } from "./seatPoses.ts";
+import { blend, type Vec } from "./sculptor.ts";
 
 export const UP = Math.PI / 2;
 export const TAU = Math.PI * 2;
@@ -37,30 +36,25 @@ export function disc(a: Carver, radius: number, height: number, at: Vec, color: 
   turned(a, [[radius, 0], [radius, height - bevel], [radius - bevel, height], [0, height]], at, color, sides, finish);
 }
 
-export function counter(a: Carver, w: number, top = OAK): void {
-  a.box([w, 0.52, 0.94], [0, 0, 0.47], WHITE, 0.01, PAINTED);
-  a.box([w + 0.1, 0.64, 0.055], [0, 0, 0.965], top, 0.015);
-  a.box([w + 0.02, 0.54, 0.1], [0, 0, 0.05], IRON);
-  along(Math.round(w / 0.45), w, (x) => a.box([0.34, 0.03, 0.6], [x, -0.265, 0.5], WHITE, 0.012, PAINTED));
+export function plank(a: Carver, [long, deep, high]: Vec, at: Vec, color: number): void {
+  a.at(at, [0, 0, 0], () => {
+    a.box([long, deep, high], [0, 0, 0], color, 0.007);
+    const streaks = 5;
+    for (let i = 0; i < streaks; i += 1) {
+      const [reach, y] = [long * (0.16 + a.random() * 0.26), ((i + 0.5) / streaks - 0.5) * (deep - 0.03) + (a.random() - 0.5) * 0.008];
+      const x = (a.random() - 0.5) * (long - reach - 0.06);
+      const thin = 0.0016 + a.random() * 0.0022;
+      a.plate([[-reach / 2, 0], [-reach * 0.2, -thin], [reach * 0.25, -thin * 0.8], [reach / 2, 0], [reach * 0.2, thin], [-reach * 0.25, thin * 0.8]], 0.0016, [x, y, high / 2 - 0.0006], blend(color, 0x3a2010, 0.13 + a.random() * 0.12));
+    }
+  });
 }
 
-export function register(a: Carver, x: number): void {
-  a.box([0.36, 0.3, 0.14], [x, 0.02, 1.06], IRON, 0.02);
-  a.box([0.3, 0.04, 0.2], [x, 0.1, 1.24], IRON, 0.015, { turn: [-0.3, 0, 0] });
-  a.box([0.25, 0.01, 0.15], [x, 0.075, 1.24], 0xbfe0d8, 0, { turn: [-0.3, 0, 0], glow: true });
-}
+const [SLATE, CHALK] = [0x2c3231, 0xf6ecd8];
 
-export function stool(a: Carver, x: number, y: number, color: number): void {
-  a.cylinder(0.17, 0.07, [x, y, 0.62], color, 0.02, 12);
-  a.cylinder(0.025, 0.6, [x, y, 0.02], STEEL, 0, 6);
-  a.cylinder(0.15, 0.03, [x, y, 0], STEEL, 0, 10);
-  a.ring(0.19, 0.012, [x, y, STOOL_RING - 0.012], STEEL, 14, 5);
-  for (const turn of [0, Math.PI / 2]) a.box([0.38, 0.018, 0.014], [x, y, STOOL_RING - 0.012], STEEL, 0, { turn: [0, 0, turn] });
-}
-
-export function plinths(a: Carver, heights: readonly number[], color: number): void {
-  along(heights.length, 1.44, (x, i) => {
-    a.box([1.44 / heights.length - 0.03, 0.56, heights[i]!], [x, 0, heights[i]! / 2], WHITE, 0.012, PAINTED);
-    a.box([1.44 / heights.length, 0.6, 0.035], [x, 0, heights[i]!], color, 0.01);
+export function priceTag(a: Carver, at: Vec, turn: number, price: string): void {
+  a.at(at, [-0.12, 0, turn], () => {
+    a.box([0.092, 0.006, 0.058], [0, 0, 0], SLATE, 0.003);
+    a.box([0.1, 0.004, 0.066], [0, 0.004, 0], OAK, 0.002);
+    a.write(price, 0.034, [0, -0.005, 0], CHALK, [0, 0, 0], 0.0022);
   });
 }

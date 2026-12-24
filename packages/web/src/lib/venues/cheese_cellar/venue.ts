@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { KeeperPose } from "../../world/keeper.ts";
-import { pose as sitOn } from "../../world/seatPoses.ts";
+import { AT_TABLE, pose as sitOn } from "../../world/seatPoses.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { ease, openness } from "../openness.ts";
 import type { Furnishing, LiveRoom, Piece, Room, Running, Venue } from "../venue.ts";
@@ -144,7 +144,7 @@ export default {
         ...Object.fromEntries(BAYS.map((_, nth) => [`resting${nth}`, { asset: "alpine_wheel", at: restingAt(room, nth), tint: TANS[nth] }])) as Record<Resting, Piece>,
       },
       panes: [],
-      seats: { milk_stool: [sitOn([0, STOOL, 0])] },
+      seats: { milk_stool: [sitOn([0, STOOL, 0], 0, AT_TABLE)] },
       keys: {},
       keeper: { at: [middle + side * 0.1, 0, COUNTER_OUT - KEEPER_BEHIND], turn: 0 },
       lights: lanterns.map(([across, up, out]) => ({ ...LAMPLIGHT, at: [across, up - LANTERN_GLOWS, out] })),
