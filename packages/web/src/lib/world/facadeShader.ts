@@ -127,7 +127,6 @@ vec3 eveningLight(float seed, float share, bool isOwl) {
 }
 
 float residentShade(vec2 q, float reach, float floorY, vec3 ray, float seed) {
-  if (uNight < 0.2) return 0.0;
   float beat = uWindTime / (17.0 + 14.0 * fract(seed * 87.0)) + seed * 61.0;
   float walk = fract(beat) * 5.0;
   float whim = hash21(vec2(floor(beat), seed * 97.0));
