@@ -3,6 +3,7 @@ import type { Driven } from "./liveStreets.ts";
 import type { Mover } from "./rules.ts";
 import type { Route } from "./route.ts";
 import type { Service } from "./services.ts";
+import { CAB_PACE } from "./wayfinding.ts";
 
 const IS_NEWS_FOR = 10;
 const TRUSTS_FOR = 3;
@@ -87,7 +88,7 @@ export class Accord {
   #place(vehicle: Driven, late: LateVehicle): void {
     const { isHired, trip, setOff, at, speed, called, stood, granted } = late;
     const [route, { build }] = [this.#routeOf(late)!, vehicle];
-    vehicle.mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(at), at, speed, called, stood, granted };
+    vehicle.mover = { route, build, cruise: build.cruise * (isHired ? CAB_PACE : 1), alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(at), at, speed, called, stood, granted };
     Object.assign(vehicle, { isHired, trip, setOff, isPlaced: false, waited: 0, creepsTo: 0 });
   }
 }

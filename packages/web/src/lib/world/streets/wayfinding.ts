@@ -10,7 +10,8 @@ const DECIDES_BEFORE = 1;
 const CLEARS_LINE = 1;
 const ENTRY_ROOM = 8;
 const TURNING_COSTS = 12;
-const LIGHTS_COST = 50;
+export const CAB_PACE = 1.25;
+const LIGHTS_COST = 110;
 const AS_NEAR = 16;
 const MOST_TURNS = 8;
 const KERBS_PER_LANE = 2;
@@ -145,5 +146,5 @@ export function takeOver(from: Mover, route: Route, order: Pick<CabOrder, "at" |
   const next = from.route.gates[from.granted - 1];
   const passed = route.gates.filter(({ line }) => line < at);
   const promised = next && next.line >= from.at && route.gates[passed.length]?.movement === next.movement ? 1 : 0;
-  return { ...from, route, at, segment: route.segmentAt(at), granted: passed.length + promised, called: 0, stood: 0, waited: 0, passing: [] };
+  return { ...from, cruise: from.build.cruise * CAB_PACE, route, at, segment: route.segmentAt(at), granted: passed.length + promised, called: 0, stood: 0, waited: 0, passing: [] };
 }

@@ -9,7 +9,7 @@ import type { Roster, VehicleName } from "./services.ts";
 import type { BayName, Streets } from "./streets.ts";
 import { PERIOD, type Reading, Recording } from "./timetable.ts";
 import type { Rehearse } from "./trafficPlan.ts";
-import { journeyOf, takeOver } from "./wayfinding.ts";
+import { CAB_PACE, journeyOf, takeOver } from "./wayfinding.ts";
 
 const LONGEST_STEP = 0.1;
 export const LONGEST_GAP = 2;
@@ -130,7 +130,7 @@ export class LiveStreets {
     this.#hires.set(job.vehicle, { job, route });
     const isEntering = Math.abs(this.#time - job.time) < ENTERS_WHILE;
     if (!vehicle.mover && !isEntering) return;
-    const mover = vehicle.mover ? takeOver(vehicle.mover, route, job) : { ...enter(route, vehicle.build), at: job.at, speed: job.speed };
+    const mover = vehicle.mover ? takeOver(vehicle.mover, route, job) : { ...enter(route, vehicle.build), cruise: vehicle.build.cruise * CAB_PACE, at: job.at, speed: job.speed };
     Object.assign(vehicle, { mover, isHired: true, trip: job.number, setOff: 0, isLate: true, owes: 0, cleared: 0, waited: 0, creepsTo: 0 });
   }
 
