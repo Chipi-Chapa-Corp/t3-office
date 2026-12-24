@@ -66,6 +66,7 @@ const FURNITURE: Body = { low: 95, high: 7000, modes: 26, tilt: 0, ring: 0.014, 
 const CHAIR_FRAME: Body = { low: 420, high: 6000, modes: 14, tilt: -4, ring: 0.007, damping: 0.6 };
 const CUSHION: Body = { low: 70, high: 620, modes: 12, tilt: -4, ring: 0.012, damping: 0.6 };
 const GROUND: Body = { low: 95, high: 700, modes: 12, tilt: -3.7, ring: 0.008, damping: 0.22 };
+const BEAD: Body = { low: 1300, high: 6500, modes: 14, tilt: -1, ring: 0.007, damping: 0.6 };
 const TIN: Body = { low: 380, high: 7600, modes: 15, tilt: -3, ring: 0.03, damping: 0.4 };
 const COIN: Ring = { hz: 5200, partials: [1, 1.07, 1.77], split: 0.002, brightness: 0.7, ring: 0.06 };
 const CHESS_PIECE: Body = { low: 900, high: 3800, modes: 18, tilt: -1.5, ring: 0.009, damping: 0.7 };
@@ -210,6 +211,20 @@ function addPingPong(out: Signal, random: Random, { at, gain = 1, pitch, ring = 
 function addCrackle(out: Signal, random: Random, { at, seconds, count, gain }: { readonly at: number; readonly seconds: number; readonly count: number; readonly gain: number }): void {
   for (let spark = 0; spark < count; spark += 1) {
     addImpact(out, random, PAPER, { at: at + seconds * random(), gain: gain * between(random, 0.15, 1) ** 2, contact: between(random, 0.00005, 0.0002), pitch: between(random, 0.5, 1.2) });
+  }
+}
+
+function addJet(out: Signal, random: Random, { seconds, rise, fall, low, high, drift, gain }: { readonly seconds: number; readonly rise: number; readonly fall: number; readonly low: number; readonly high: number; readonly drift: number; readonly gain: number }): void {
+  const next = createNoiseSource(random, low, high);
+  const past = new Float32Array(64);
+  for (let i = 0; i < Math.round(seconds * SAMPLE_RATE); i += 1) {
+    const at = i / SAMPLE_RATE;
+    const delay = 14 + drift * Math.sin((Math.PI * at) / seconds) ** 2;
+    const whole = Math.floor(delay);
+    const near = past[(i + 64 - whole) % 64]!;
+    const echo = near + (past[(i + 63 - whole) % 64]! - near) * (delay - whole);
+    past[i % 64] = next();
+    out[i]! += gain * Math.sin((Math.PI / 2) * Math.min(1, at / rise, (seconds - at) / fall)) * (past[i % 64]! + echo * 0.4);
   }
 }
 
@@ -817,13 +832,18 @@ export const SOUNDS = {
     },
   },
   spray: {
-    variants: 4,
-    seconds: 0.17,
-    level: -40.1,
+    variants: 6,
+    seconds: 0.36,
+    level: -54,
     reach: 13,
-    render(out, random) {
-      addImpact(out, random, SWITCH, { at: 0.001, gain: 0.006, contact: 0.0002, pitch: 0.7 });
-      addAir(out, random, { at: 0.004, seconds: 0.16, peak: 0.25, hz: between(random, 6400, 7600), sweep: 0.8, focus: 0.8, gain: 0.2 });
+    echo: 0.2,
+    rest: 0.18,
+    render(out, random, variant) {
+      addJet(out, random, { seconds: 0.36, rise: 0.05, fall: 0.16, low: 1700, high: 7000, drift: variant % 2 === 0 ? 12 : -7, gain: 0.1 });
+      if (variant % 3 !== 0) return;
+      const at = between(random, 0.05, 0.14);
+      addImpact(out, random, BEAD, { at, gain: 0.5, contact: 0.00008 });
+      addImpact(out, random, BEAD, { at: at + between(random, 0.05, 0.09), gain: 0.2, contact: 0.00008, pitch: 1.1 });
     },
   },
   shopBell: {
