@@ -31,8 +31,8 @@ export class KitMesh extends THREE.BatchedMesh {
     this.userData.sharedMaterial = true;
   }
 
-  override dispose(): this {
+  override dispose(): void {
     this.geometry = new THREE.BufferGeometry();
-    return super.dispose();
+    super.dispose();
   }
 }

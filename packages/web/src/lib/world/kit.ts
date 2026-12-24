@@ -1,50 +1,35 @@
 import type { RaisedBlock } from "./architecture.ts";
 import carverUrl from "./carve.worker.ts?worker&url";
-import { joinKits, type PackedKit } from "./kitFormat.ts";
+import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
-import { BUILDER, type CarveJob, type RaisedTown, type TownOrder } from "./kitOrder.ts";
+import type { CarveJob, RaisedTown, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
 import { takeFromShelf } from "./shelf.ts";
-import type { Workshop } from "./workshop.ts";
 
-const WORKSHOP_NAMES: readonly Workshop[] = ["town", "shops", "fleet"];
+const LABELS = import.meta.env.PROD ? { kit: `${carverUrl}?kit`, town: `${carverUrl}?town` } : { kit: null, town: null };
 
 let kit: Promise<Kit> | null = null;
 let keptTown: Promise<Parcel<RaisedTown> | null> = Promise.resolve(null);
 let builder: Worker | null = null;
 
-function labelOf(slot: Workshop | "raised"): string | null {
-  return import.meta.env.PROD ? `${carverUrl}?${slot}` : null;
-}
-
-function hire(name: string): Worker {
-  return new Worker(carverUrl, { type: "module", name });
-}
-
-function callBuilder(): Worker {
-  builder ??= hire(BUILDER);
-  return builder;
-}
-
-function ask<T>(worker: Worker, job: CarveJob): Promise<Parcel<T>> {
+function ask<T>(job: CarveJob): Promise<Parcel<T>> {
+  builder ??= new Worker(carverUrl, { type: "module" });
   const { port1, port2 } = new MessageChannel();
   return new Promise((resolve, reject) => {
     port1.onmessage = ({ data }: MessageEvent<Parcel<T>>) => resolve(data);
-    worker.addEventListener("error", ({ message }) => reject(new Error(`The world was not built: ${message}`)), { once: true });
-    worker.postMessage(job, [port2]);
+    builder!.addEventListener("error", ({ message }) => reject(new Error(`The world was not built: ${message}`)), { once: true });
+    builder!.postMessage(job, [port2]);
   });
 }
 
-async function deliver(workshop: Workshop): Promise<PackedKit> {
-  const label = labelOf(workshop);
-  const kept = label && (await takeFromShelf<PackedKit>(label));
-  return openParcel(kept || (await ask<PackedKit>(workshop === "town" ? callBuilder() : hire(workshop), { label, work: { workshop } })));
+async function findKept<T>(label: string | null): Promise<Parcel<T> | null> {
+  return label && takeFromShelf(label);
 }
 
 async function assemble(): Promise<Kit> {
-  const label = labelOf("raised");
-  if (label) keptTown = takeFromShelf(label);
-  return new Kit(joinKits(await Promise.all(WORKSHOP_NAMES.map(deliver))));
+  keptTown = findKept(LABELS.town);
+  const kept = await findKept<PackedKit>(LABELS.kit);
+  return new Kit(openParcel(kept ?? (await ask<PackedKit>({ label: LABELS.kit, order: null }))));
 }
 
 export function orderKit(): Promise<Kit> {
@@ -63,6 +48,5 @@ export async function orderTown({ buildings, groundY }: TownOrder): Promise<read
   keptTown = Promise.resolve(null);
   const town = kept && openParcel(kept);
   if (town?.order === order) return town.blocks;
-  const parcel = await ask<RaisedTown>(callBuilder(), { label: labelOf("raised"), work: { order } });
-  return openParcel(parcel).blocks;
+  return openParcel(await ask<RaisedTown>({ label: LABELS.town, order })).blocks;
 }

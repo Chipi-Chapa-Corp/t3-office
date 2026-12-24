@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { carveModels, type KitModels } from "../world/testing/kitModels.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
+import { Kit } from "../world/kitMesh.ts";
+import { openWorkshop } from "../world/workshop.ts";
 import { Place } from "../world/place.ts";
 import { moveSpot, ThingAreas } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
@@ -16,10 +18,10 @@ import { ThingStore } from "./thingStore.ts";
 
 const kinds = Object.entries(KINDS);
 const FLAT = { x: 3, y: 0, z: 5, yaw: 0.7, pitch: 0 };
-let kit: KitModels;
+let models: KitModels;
 
 beforeAll(() => {
-  kit = carveModels();
+  models = carveModels();
 }, 60_000);
 
 function lowestPoint(spot: ThingSpot, pieces: readonly ThingPiece[]): number {
@@ -27,7 +29,7 @@ function lowestPoint(spot: ThingSpot, pieces: readonly ThingPiece[]): number {
   let lowest = Infinity;
   for (const { asset, matrix } of pieces) {
     if (!matrix) continue;
-    const position = kit.get(asset)!.getAttribute("position");
+    const position = models.get(asset)!.getAttribute("position");
     const world = matrixOf(spot).multiply(matrix);
     for (let i = 0; i < position.count; i += 1) {
       lowest = Math.min(lowest, point.fromBufferAttribute(position, i).multiplyScalar(KIT_UNIT).applyMatrix4(world).y);
@@ -136,7 +138,7 @@ describe("what a client believes about things", () => {
     const { areas } = inWorld(2);
     stage.settle([], areas);
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");
-    stage.refresh(kit);
+    stage.refresh(new Kit(openWorkshop("town")));
     const shown: THREE.Vector3[] = [];
     stage.root.traverse((mesh) => {
       if (!(mesh instanceof THREE.BatchedMesh)) return;

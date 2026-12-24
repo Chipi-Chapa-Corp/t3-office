@@ -2,7 +2,7 @@ import type { RaisedBlock } from "./architecture.ts";
 import type { Building } from "./plan.ts";
 import type { Workshop } from "./workshop.ts";
 
-export const BUILDER = "builder";
+export const HELPERS = ["shops", "fleet"] as const satisfies readonly Workshop[];
 
 export interface TownOrder {
   readonly buildings: readonly Building[];
@@ -16,5 +16,5 @@ export interface RaisedTown {
 
 export interface CarveJob {
   readonly label: string | null;
-  readonly work: { readonly workshop: Workshop } | { readonly order: string };
+  readonly order: string | null;
 }
