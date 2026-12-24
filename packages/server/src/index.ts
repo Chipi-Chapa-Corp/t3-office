@@ -95,6 +95,7 @@ import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
 import { warmUpLocalRecognition } from "./discord/localStt.ts";
 import { warmUpLocalSpeech } from "./discord/localTts.ts";
+import { VOICE_LINE_SOCKET_ENV } from "./discord/voiceLineSocket.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
@@ -4721,6 +4722,7 @@ if (isEntrypoint) {
     publishActivity();
     const activityTimer = setInterval(publishActivity, ACTIVITY_PUBLISH_INTERVAL_MS);
 
+    const hasVoiceLine = process.env[VOICE_LINE_SOCKET_ENV] !== undefined;
     let shuttingDown = false;
     const shutdown = (stayInVoiceChannel: boolean) => {
       if (shuttingDown) return;
@@ -4730,8 +4732,8 @@ if (isEntrypoint) {
       force.unref();
       void running.close({ stayInVoiceChannel }).finally(() => process.exit(0));
     };
-    process.once("SIGTERM", () => shutdown(false));
-    process.once("SIGINT", () => shutdown(false));
+    process.once("SIGTERM", () => shutdown(hasVoiceLine));
+    process.once("SIGINT", () => shutdown(hasVoiceLine));
     if (isStandby) {
       announceStarted(() => shutdown(true));
     }

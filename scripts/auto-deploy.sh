@@ -4,12 +4,13 @@ set -euo pipefail
 REPOSITORY="https://github.com/Chipi-Chapa-Corp/t3-office.git"
 IMAGE="localhost/t3-office"
 CONTAINER="t3-office-app"
+VOICE_CONTAINER="t3-office-voice"
 VOLUME="t3-office-releases"
 APP_URL="http://127.0.0.1:4100"
 BUILD_LABEL="t3-office.auto-deploy=1"
 WEB_DIST="packages/web/dist"
 
-RUNTIME_FILES=(Containerfile compose.yml packages/server/src/supervisor.ts packages/server/src/handover.ts)
+RUNTIME_FILES=(Containerfile compose.yml packages/server/src/supervisor.ts packages/server/src/handover.ts packages/server/src/releases.ts)
 SERVER_FILES=(packages/server/dist packages/server/package.json packages/protocol packages/t3-bridge
   package.json pnpm-lock.yaml pnpm-workspace.yaml patches ':!*.test.*' ':!*.d.ts')
 NOT_SHIPPED=(':!packages/web/public' ':!packages/web/src' ':!assets' ':!.agents')
@@ -119,23 +120,6 @@ wait_for_voice_pause() {
   log "Vakhter is still busy after 10 minutes, switching anyway"
 }
 
-wait_for_call_end() {
-  local quiet_checks=0 announced=false
-  while ((quiet_checks < 3)); do
-    if [[ "$(vakhter_phase)" == offline ]]; then
-      quiet_checks=$((quiet_checks + 1))
-    else
-      quiet_checks=0
-      if [[ "$announced" == false ]]; then
-        announced=true
-        log "$commit replaces the container, waiting until Vakhter leaves the call"
-        publish_status "$(read_file .deploy-commit)" null "\"$commit\""
-      fi
-    fi
-    sleep 1
-  done
-}
-
 wait_result() {
   local deadline=$((SECONDS + 60)) result
   while ((SECONDS < deadline)); do
@@ -155,7 +139,7 @@ publish_status() {
   directory="$releases/$(read_file "$releases/running")/$WEB_DIST"
   [[ -d "$directory" ]] || return 0
   write_file "$directory/deploy.json" \
-    "$(printf '{"commit":"%s","updatedAt":"%s","failedCommit":%s,"waitingForCallEnd":%s}' "$1" "$(date -u +%FT%TZ)" "${2:-null}" "${3:-null}")"
+    "$(printf '{"commit":"%s","updatedAt":"%s","failedCommit":%s}' "$1" "$(date -u +%FT%TZ)" "${2:-null}")"
 }
 
 log_live() {
@@ -203,11 +187,14 @@ restart_with() {
   podman compose up -d --no-build --force-recreate --no-deps app
 }
 
+start_voice_line() { podman compose up -d --no-build --force-recreate --no-deps voice; }
+
 replace_container() {
-  local previous_head
+  local previous_head phase=offline
   previous_head=$(git rev-parse HEAD)
   if podman container exists "$CONTAINER"; then
-    wait_for_call_end
+    wait_for_voice_pause
+    phase=$(vakhter_phase)
     podman commit -q "$CONTAINER" "$IMAGE:rollback" >/dev/null
   fi
   git reset -q --keep refs/deploy/main
@@ -217,6 +204,7 @@ replace_container() {
   restart_with "$IMAGE:$(runtime_key "refs/builds/$target")"
   if wait_healthy && wait_running && publish_status "$commit" && log_live "replacing the container" && wait_stable; then
     runtime_key "refs/builds/$target" >.deploy-runtime
+    [[ "$phase" != offline ]] || start_voice_line
     return
   fi
 
@@ -262,6 +250,10 @@ prepare_one_build_in_advance() {
   done
   podman image prune -f --filter "label=$BUILD_LABEL" >/dev/null
 }
+
+if podman container exists "$CONTAINER" && ! podman container exists "$VOICE_CONTAINER"; then
+  start_voice_line || log "could not start the voice line"
+fi
 
 refs=$(git ls-remote "$REPOSITORY" refs/heads/main 'refs/builds/*')
 [[ "$refs" != "$(read_file .deploy-seen)" ]] || exit 0

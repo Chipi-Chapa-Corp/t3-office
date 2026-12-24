@@ -79,8 +79,10 @@ git pull --ff-only && ./scripts/install-auto-deploy.sh
 What changed decides how the switch happens:
 
 - Web client: changed files are swapped, the server keeps running.
-- Server: a new process boots next to the old one and takes over the port, once Vakhter is not listening, thinking or speaking (it waits up to 10 minutes). The voice call is held by a separate process, the voice line, so the bot never leaves the channel. If the code of the voice line changed, it is replaced after the call.
-- `Containerfile`, `compose.yml` or the supervisor: the container is replaced, which drops the voice call, so the deploy waits until the bot is out of the call. Meanwhile `deploy.json` shows the commit in `waitingForCallEnd`.
+- Server: a new process boots next to the old one and takes over the port, once Vakhter is not listening, thinking or speaking (it waits up to 10 minutes).
+- `Containerfile`, `compose.yml` or the supervisor: the container is replaced in the same kind of pause. The office is away for a few seconds and open pages reconnect.
+
+The voice call is held by a separate container, `t3-office-voice`, so the bot never leaves the channel. If the code of the voice line changed, it is replaced after the call.
 
 If the new version does not start or dies within 5 seconds, the previous one comes back. A rejected commit is not retried: merge a fix or a revert. Reverts reuse the old build and are live in seconds.
 

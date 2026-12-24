@@ -32,6 +32,7 @@ services:
       AWS_REGION: "${AWS_REGION:-eu-central-1}"
       POLLY_VOICE: "${POLLY_VOICE:-Maxim}"
       POLLY_ENGINE: "${POLLY_ENGINE:-standard}"
+      T3_OFFICE_VOICE_LINE: /releases/voice-line.sock
     ports:
       - "127.0.0.1:4100:4100"
     volumes:
@@ -47,6 +48,22 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  voice:
+    image: localhost/t3-office:latest
+    container_name: t3-office-voice
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DISCORD_BOT_TOKEN: "${DISCORD_BOT_TOKEN:-}"
+      T3_OFFICE_VOICE_LINE: /releases/voice-line.sock
+    command:
+      - sh
+      - -c
+      - 'release=$$(cat /releases/current 2>/dev/null); exec node "$${release:+/releases/$$release/}packages/server/dist/discord/voiceLineProcess.js"'
+    volumes:
+      - t3-office-releases:/releases
 
   tailscale:
     image: docker.io/tailscale/tailscale:stable
@@ -74,4 +91,4 @@ volumes:
 
 x-pm3:
   t3-office:
-    required_services: [app]
+    required_services: [app, voice]
