@@ -330,13 +330,13 @@ export function App() {
   const [sceneReady, setSceneReady] = useState(false);
   const [graphicsLife, setGraphicsLife] = useState(0);
   const [areGraphicsLost, setGraphicsLost] = useState(false);
-  const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState<string | null>(null);
   const [authLoginPrompt, setAuthLoginPrompt] = useState<{
     readonly loginUrl: string;
     readonly errorMessage: string | null;
   } | null>(null);
   const [identity, setIdentity] = useState<RoomIdentity | null>(null);
+  const identityReady = identity !== null;
   const [nameInput, setNameInput] = useState("");
   const [selfLook, setSelfLook] = useState<string | null>(null);
   const [showWardrobe, setShowWardrobe] = useState(false);
@@ -597,7 +597,6 @@ export function App() {
       if (id.displayName.length > 0) {
         setNameInput(id.displayName);
       }
-      setIdentityReady(true);
     };
     const remembered = identityProvider.rememberedIdentity();
     if (remembered) enterAs(remembered);
@@ -633,10 +632,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!connected || joined || !identityReady || !identity) return;
+    if (!connected || joined || !identity) return;
     if (identity.displayName.trim().length === 0) return;
     clientRef.current?.send(joinMessage(identity, matchLink.resumeFrom));
-  }, [connected, joined, identityReady, identity, matchLink]);
+  }, [connected, joined, identity, matchLink]);
 
   useEffect(() => {
     if (!sceneReady) return;
@@ -1398,16 +1397,12 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [isInAgentZone, activeZone?.hostId, activeZone?.targetThreadId, joined]);
 
-  const handleJoin = async (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent, namelessIdentity: RoomIdentity) => {
     e.preventDefault();
     soundEngine.unlock();
     const cleanName = nameInput.trim() || "Guest";
     identityProvider.saveDisplayName(cleanName);
-    const nextIdentity: RoomIdentity = {
-      externalUserId: identity?.externalUserId ?? crypto.randomUUID(),
-      displayName: cleanName,
-      voiceSource: identity?.voiceSource ?? "browser",
-    };
+    const nextIdentity: RoomIdentity = { ...namelessIdentity, displayName: cleanName };
     setIdentity(nextIdentity);
     clientRef.current?.send(joinMessage(nextIdentity));
   };
@@ -2461,7 +2456,7 @@ export function App() {
   const blockedByJoinModal =
     Boolean(authLoginPrompt) ||
     Boolean(identityFailed) ||
-    (identityReady && !joined && (!identity || identity.displayName.trim().length === 0));
+    (!joined && identity?.displayName.trim() === "");
 
   return (
     <div className="app-shell">
@@ -3233,9 +3228,9 @@ export function App() {
         </div>
       )}
 
-      {identityReady && !joined && (!identity || identity.displayName.trim().length === 0) && (
+      {!joined && identity?.displayName.trim() === "" && (
         <div className="join-overlay">
-          <form className="modal" onSubmit={handleJoin}>
+          <form className="modal" onSubmit={(e) => handleJoin(e, identity)}>
             <h1 className="brand">
               <OfficeLantern />
               {roomName}
