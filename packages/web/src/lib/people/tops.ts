@@ -1,23 +1,24 @@
 import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
-import { type Body, SIDES, WRIST_DROP, armBind, fingerBind, fingersOf, handBind, handOf, steps, torsoBind, turns } from "./anatomy.ts";
+import { type Body, HAND_COLUMNS, SIDES, WRIST_DROP, armBind, fingerBind, fingersOf, handBind, handOf, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Fabric, type Form, type Ring, collapse, profile, rigid, smooth } from "./form.ts";
 import { printOn } from "./prints.ts";
-import { areSleevesRolled, coatOf, CUTS, makeSkirt, type Paint, placeOn, ROLLED, Tailor, waistOfSkirt } from "./tailor.ts";
+import { areSleevesRolled, coatOf, CUTS, fallOfSkirt, makeSkirt, type Paint, placeOn, ROLLED, Tailor } from "./tailor.ts";
 
 const SLEEVELESS_ARM = 0.03;
+const HAND_BEGINS = WRIST_DROP - 0.012;
 
 export function makeArms(form: Form, body: Body, from: number): void {
   const { skin } = body.look;
   for (const side of SIDES) {
-    const paint: Paint = { color: skin, fabric: "skin", bind: armBind(side, body) };
-    const drops = [...[-0.036, -0.022, 0, 0.03, 0.08, 0.13, 0.18, 0.22, 0.255, 0.29, 0.33, 0.37, 0.41].filter((drop) => drop > from - 0.045), WRIST_DROP - 0.012, WRIST_DROP + 0.004];
-    form.sheet({ ...paint, rings: drops.map((drop) => turns(14).map((turn) => body.arm(side, drop, 0, turn))) });
-    const hand = { ...paint, bind: handBind(side, body) };
-    form.sheet({ ...hand, rings: handOf(body, side) });
+    const [ofArm, ofHand] = [armBind(side, body), handBind(side, body)];
+    const [, wrist] = body.arm(side, HAND_BEGINS, 0, 0);
+    const paint: Paint = { color: skin, fabric: "skin", bind: (point) => (point[1] < wrist ? ofHand(point) : ofArm(point)) };
+    const drops = [...[-0.036, -0.022, 0, 0.03, 0.08, 0.13, 0.18, 0.22, 0.255, 0.29, 0.33, 0.37].filter((drop) => drop > from - 0.045), HAND_BEGINS];
+    form.sheet({ ...paint, rings: [...drops.map((drop) => turns(HAND_COLUMNS).map((turn) => body.arm(side, drop, 0, turn))), ...handOf(body, side)] });
     const [thumb, ...fingers] = fingersOf(body, side).toReversed();
-    form.tube(thumb!.path, thumb!.radii, 7, { ...hand, bind: fingerBind(side, body, "Thumb") });
-    for (const { path, radii } of fingers) form.tube(path, radii, 7, { ...hand, bind: fingerBind(side, body, "Fingers") });
+    form.tube(thumb!.path, thumb!.radii, 7, { ...paint, bind: fingerBind(side, body, "Thumb") });
+    for (const { path, radii } of fingers) form.tube(path, radii, 7, { ...paint, bind: fingerBind(side, body, "Fingers") });
   }
 }
 
@@ -174,7 +175,7 @@ const MAKERS: Readonly<Record<Look["top"], (tailor: Tailor) => void>> = {
 };
 
 function dressSkirt({ form, body, cloth }: Tailor): void {
-  makeSkirt(form, body, cloth, { hem: 0.5, flare: 0.098, waist: waistOfSkirt(body.look, 0.968), opens: 0.86, ease: 0.0085, pleats: 11 });
+  makeSkirt(form, body, cloth, { hem: 0.5, ...fallOfSkirt(body.look, { waist: 0.968, flare: 0.098 }), opens: 0.86, ease: 0.0085, pleats: 11 });
 }
 
 function peekFromCoat(tailor: Tailor): void {
