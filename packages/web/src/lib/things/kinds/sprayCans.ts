@@ -1,6 +1,7 @@
 import { SPRAY_PAINT_COLORS } from "@t3-office/protocol";
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
+import { clasp } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
@@ -19,7 +20,7 @@ const canOf = (name: string, hex: string): ThingSpec => ({
   halfLength: CAN.height / 2,
   rests: { put: { roll: 0, lift: 0, motion: AT_REST }, fallen: onItsSide(CAN.radius) },
   body: boxBody([0, CAN.height / 2, 0], [CAN.radius * 2, CAN.height, CAN.radius * 2], 0.3, 0.4),
-  carry: { type: "held", at: [-0.24, 1.1, 0.36], turn: [0.12, 0, 0], hands: [[0, 0.1, -0.03], null], gaze: 0, view: { at: [-0.22, -0.36, 0.48], turn: [0.1, 0.2, 0] } },
+  carry: { type: "held", at: [-0.24, 1.1, 0.36], turn: [0.12, 0, 0], hands: [clasp([0, 0.1, 0], CAN.radius, [-1, 0, -0.2], [0, 0, 1]), null], gaze: 0, view: { at: [-0.22, -0.36, 0.48], turn: [0.1, 0.2, 0] } },
   use: { type: "spray" },
   sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.4),
 });
