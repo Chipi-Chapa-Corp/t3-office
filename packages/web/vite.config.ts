@@ -1,15 +1,14 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { deflateSync } from "node:zlib";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, runnerImport } from "vite";
 
-const CARVED = "?carved";
-const CARVED_ROUTE = "/@carved";
+const BAKED = "?baked";
+const BAKED_ROUTE = "/@baked";
 
-interface Carving {
-  carve(): ArrayBuffer;
+interface Recipe {
+  bake(): ArrayBuffer | Promise<ArrayBuffer>;
 }
 
 function computePublicAssetsHash(publicDir: string): string {
@@ -69,23 +68,24 @@ function emitFrontendBuildManifest(): Plugin {
   };
 }
 
-function carveAtBuild(): Plugin {
-  const pack = (carving: Carving, level: number) => deflateSync(new Uint8Array(carving.carve()), { level });
+function bakeAtBuild(): Plugin {
+  const bake = async (recipe: Recipe) => new Uint8Array(await recipe.bake());
   return {
-    name: "carve-at-build",
+    name: "bake-at-build",
     async load(id) {
-      if (!id.endsWith(CARVED)) return null;
-      const source = id.slice(0, -CARVED.length);
-      if (this.environment.mode === "dev") return `export default ${JSON.stringify(CARVED_ROUTE + source)}`;
-      const { module } = await runnerImport<Carving>(source);
-      const reference = this.emitFile({ type: "asset", name: `${path.parse(source).name}.bin`, source: pack(module, 9) });
+      if (!id.endsWith(BAKED)) return null;
+      const source = id.slice(0, -BAKED.length);
+      if (this.environment.mode === "dev") return `export default ${JSON.stringify(BAKED_ROUTE + source)}`;
+      const { module } = await runnerImport<Recipe>(source);
+      const reference = this.emitFile({ type: "asset", name: `${path.parse(source).name}.bin`, source: await bake(module) });
       return `export default import.meta.ROLLUP_FILE_URL_${reference}`;
     },
     configureServer(server) {
-      server.middlewares.use(CARVED_ROUTE, (request, response, next) => {
+      server.middlewares.use(BAKED_ROUTE, (request, response, next) => {
         server
           .ssrLoadModule(request.url!)
-          .then((carving) => response.end(pack(carving as Carving, 1)))
+          .then((recipe) => bake(recipe as Recipe))
+          .then((goods) => response.end(goods))
           .catch(next);
       });
     },
@@ -99,9 +99,9 @@ export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), carveAtBuild(), emitFrontendBuildManifest()],
+  plugins: [react(), bakeAtBuild(), emitFrontendBuildManifest()],
   build: {
-    target: ["chrome110", "edge110", "firefox115", "safari16.4"],
+    target: ["chrome110", "edge110", "firefox115", "safari16"],
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
       output: {

@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { Draft } from "./draft.ts";
-import { grown, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
+import { grown, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
 import { blend, GLOW_CODE } from "./sculptor.ts";
 import { VoxelShade } from "./voxelShade.ts";
 
@@ -58,19 +58,19 @@ export class Mesh {
     }
   }
 
-  add(draft: Draft, local: THREE.Matrix4, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, foot: number | undefined, code: number, smooth: number, skins: readonly Skin[] | null): void {
+  add(draft: Draft, local: THREE.Matrix4, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, foot: number | null, code: number, smooth: number, skins: readonly Required<Skin>[] | null): void {
     const { corners, ends, faceCount } = draft;
     const cornerCount = ends[faceCount - 1]!;
     this.#reserve(draft.hasNormals ? draft.pointCount : cornerCount, cornerCount * 3);
     const base = this.#count;
     if (draft.hasNormals) {
       for (let point = 0; point < draft.pointCount; point += 1) this.#push(draft, point, draft.normals, point * 3, world, turn, color, code);
-      if (foot !== undefined) this.#fade(draft, local, base, null, foot, color);
+      if (foot !== null) this.#fade(draft, local, base, null, foot, color);
       for (let i = 0; i < cornerCount; i += 1) vertexAt[i] = base + corners[i]!;
     } else {
       this.#measureFaces(draft);
       this.#pushSmoothed(draft, world, turn, color, code, Math.cos((smooth * Math.PI) / 180), skins);
-      if (foot !== undefined) this.#fade(draft, local, base, vertexAt, foot, color);
+      if (foot !== null) this.#fade(draft, local, base, vertexAt, foot, color);
     }
     const index = this.#index;
     let to = this.#cornerCount;
@@ -148,7 +148,7 @@ export class Mesh {
     }
   }
 
-  #pushSmoothed(draft: Draft, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, code: number, limit: number, skins: readonly Skin[] | null): void {
+  #pushSmoothed(draft: Draft, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, code: number, limit: number, skins: readonly Required<Skin>[] | null): void {
     const { corners, ends, faceCount, pointCount } = draft;
     for (let point = 0; point < pointCount; point += 1) firstTwin[point] = NONE;
     const base = this.#count;
@@ -158,7 +158,7 @@ export class Mesh {
       const uy = unit[face * 3 + 1]!;
       const uz = unit[face * 3 + 2]!;
       const faceColor = skins ? skins[face]!.color : color;
-      const faceCode = skins ? (skins[face]!.code ?? MATTE_CODE) : code;
+      const faceCode = skins ? skins[face]!.code : code;
       for (let i = start; i < end; i += 1) {
         const point = corners[i]!;
         let [nx, ny, nz] = [0, 0, 0];

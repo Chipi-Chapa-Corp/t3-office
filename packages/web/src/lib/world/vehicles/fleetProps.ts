@@ -1,4 +1,5 @@
 import type { PackedGeometry } from "../kitFormat.ts";
+import type { Model } from "../kitTape.ts";
 import { Carver } from "../carver.ts";
 import { blend, GLOW_CODE, Sculptor, type Vec } from "../sculptor.ts";
 import { CARS, FAR, FLEET, GLAZING, GROUND, TRAM, TRAM_SECTION, TRAM_TAIL, WHEEL, WHEEL_STYLES } from "./catalog.ts";
@@ -42,16 +43,16 @@ function carveGround(length: number, halfWidth: number): PackedGeometry {
   return sculptor.build();
 }
 
-function carveModel(name: string, { length, halfWidth }: { readonly length: number; readonly halfWidth: number }, carve: (isFar: boolean) => CarvedCar): [string, PackedGeometry][] {
+function carveModel(name: string, { length, halfWidth }: { readonly length: number; readonly halfWidth: number }, carve: (isFar: boolean) => CarvedCar): [string, Model][] {
   const near = carve(false);
-  return [[name, near.body.build()], [name + GLAZING, near.glass.build()], [name + GROUND, carveGround(length, halfWidth)], [name + FAR, carve(true).body.build()]];
+  return [[name, near.body], [name + GLAZING, near.glass], [name + GROUND, carveGround(length, halfWidth)], [name + FAR, carve(true).body]];
 }
 
-export function carveFleet(): [string, PackedGeometry][] {
-  const wheels = WHEEL_STYLES.map((style): [string, PackedGeometry] => {
+export function carveFleet(): [string, Model][] {
+  const wheels = WHEEL_STYLES.map((style): [string, Model] => {
     const a = new Carver(33, 0.2);
     carveWheel(a, style);
-    return [WHEEL + style, a.build()];
+    return [WHEEL + style, a];
   });
   return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, (isFar) => carveTramSection(isFar, false)), ...carveModel(TRAM_TAIL, TRAM_SECTION, (isFar) => carveTramSection(isFar, true)), ...wheels];
 }

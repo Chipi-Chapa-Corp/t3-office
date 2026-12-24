@@ -1,4 +1,6 @@
 import type { RaisedBlock } from "./architecture.ts";
+import type { KitTape } from "./kitTape.ts";
+import type { Parcel } from "./parcel.ts";
 import type { Building } from "./plan.ts";
 
 export interface TownOrder {
@@ -11,6 +13,7 @@ export interface RaisedTown {
   readonly blocks: readonly RaisedBlock[];
 }
 
-export type BuildOrder =
-  | { readonly kind: "kit"; readonly delivery: ArrayBuffer }
-  | { readonly kind: "town"; readonly order: string; readonly label: string | null };
+export type BuildOrder = { readonly label: string | null } & (
+  | { readonly kind: "kit"; readonly tape: Parcel<KitTape> }
+  | { readonly kind: "town"; readonly order: string }
+);

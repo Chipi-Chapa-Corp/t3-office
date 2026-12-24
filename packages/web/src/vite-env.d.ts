@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-declare module "*?carved" {
+declare module "*?baked" {
   const url: string;
   export default url;
 }

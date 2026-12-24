@@ -1,8 +1,7 @@
-import { joinKits } from "./kitFormat.ts";
+import { type KitTape, recordKit } from "./kitTape.ts";
 import { type Parcel, wrapParcel } from "./parcel.ts";
-import { type ThinKit, thinKit } from "./thinKit.ts";
-import { openWorkshop, type Workshop, WORKSHOPS } from "./workshop.ts";
+import { type Workshop, WORKSHOPS } from "./workshop.ts";
 
-export function carve(): Parcel<ThinKit> {
-  return wrapParcel(thinKit(joinKits((Object.keys(WORKSHOPS) as Workshop[]).map(openWorkshop))));
+export function bake(): Parcel<KitTape> {
+  return wrapParcel(recordKit((Object.keys(WORKSHOPS) as Workshop[]).flatMap((workshop) => WORKSHOPS[workshop]())));
 }

@@ -2,6 +2,10 @@ import type { Parcel } from "./parcel.ts";
 
 const SHELF = "world";
 
+function kindOf(label: string): string {
+  return label.split(/[?&]/)[1]!;
+}
+
 export async function takeFromShelf<T>(label: string): Promise<Parcel<T> | null> {
   try {
     const shelf = await caches.open(SHELF);
@@ -14,8 +18,7 @@ export async function takeFromShelf<T>(label: string): Promise<Parcel<T> | null>
 
 export async function putOnShelf(label: string, parcel: Parcel<unknown>): Promise<void> {
   const kept = new Response(parcel);
-  const [edition] = label.split("?");
   const shelf = await caches.open(SHELF);
-  for (const { url } of await shelf.keys()) if (!url.startsWith(`${edition}?`)) await shelf.delete(url);
+  for (const { url } of await shelf.keys()) if (kindOf(url) === kindOf(label)) await shelf.delete(url);
   await shelf.put(label, kept);
 }

@@ -3,11 +3,12 @@ import builderUrl from "./builder.worker.ts?worker&url";
 import type { BuildOrder, RaisedTown, TownOrder } from "./buildOrder.ts";
 import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
+import type { KitTape } from "./kitTape.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
 import { takeFromShelf } from "./shelf.ts";
-import kitUrl from "./worldKit.ts?carved";
+import kitUrl from "./worldKit.ts?baked";
 
-const TOWN_LABEL = import.meta.env.PROD ? `${builderUrl}?town` : null;
+const LABELS = import.meta.env.PROD ? { kit: `${builderUrl}?kit&${kitUrl}`, town: `${builderUrl}?town` } : { kit: null, town: null };
 
 let kit: Promise<Kit> | null = null;
 let keptTown: Promise<Parcel<RaisedTown> | null> = Promise.resolve(null);
@@ -18,26 +19,35 @@ function callBuilder(): Worker {
   return builder;
 }
 
-function build<Goods>(order: BuildOrder, supplies: readonly Transferable[]): Promise<Goods> {
+function build<Goods>(order: BuildOrder, supplies: readonly Transferable[]): Promise<Parcel<Goods>> {
   const { port1, port2 } = new MessageChannel();
   return new Promise((resolve, reject) => {
-    port1.onmessage = ({ data }: MessageEvent<Goods>) => resolve(data);
+    port1.onmessage = ({ data }: MessageEvent<Parcel<Goods>>) => resolve(data);
     callBuilder().addEventListener("error", ({ message }) => reject(new Error(`The world was not built: ${message}`)), { once: true });
     callBuilder().postMessage(order, [port2, ...supplies]);
   });
 }
 
-async function fetchKit(): Promise<Kit> {
+async function findKept<T>(label: string | null): Promise<Parcel<T> | null> {
+  return label ? takeFromShelf(label) : null;
+}
+
+async function deliverKit(): Promise<Parcel<PackedKit>> {
   callBuilder();
-  keptTown = TOWN_LABEL ? takeFromShelf(TOWN_LABEL) : Promise.resolve(null);
   const response = await fetch(kitUrl);
   if (!response.ok) throw new Error(`The world was not delivered: ${response.status}`);
-  const delivery = await response.arrayBuffer();
-  return new Kit(await build<PackedKit>({ kind: "kit", delivery }, [delivery]));
+  const tape: Parcel<KitTape> = await response.arrayBuffer();
+  return build({ kind: "kit", tape, label: LABELS.kit }, [tape]);
+}
+
+async function assemble(): Promise<Kit> {
+  keptTown = findKept(LABELS.town);
+  const kept = await findKept<PackedKit>(LABELS.kit);
+  return new Kit(openParcel(kept ?? (await deliverKit())));
 }
 
 export function orderKit(): Promise<Kit> {
-  kit ??= fetchKit().catch((failure: unknown) => {
+  kit ??= assemble().catch((failure: unknown) => {
     kit = null;
     builder?.terminate();
     builder = null;
@@ -52,5 +62,5 @@ export async function orderTown({ buildings, groundY }: TownOrder): Promise<read
   keptTown = Promise.resolve(null);
   const town = kept && openParcel(kept);
   if (town?.order === order) return town.blocks;
-  return openParcel(await build<Parcel<RaisedTown>>({ kind: "town", order, label: TOWN_LABEL }, [])).blocks;
+  return openParcel(await build<RaisedTown>({ kind: "town", order, label: LABELS.town }, [])).blocks;
 }

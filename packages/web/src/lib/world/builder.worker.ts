@@ -1,25 +1,18 @@
 import { raiseBuildings } from "./architecture.ts";
 import type { BuildOrder, RaisedTown, TownOrder } from "./buildOrder.ts";
+import { type KitTape, playKit } from "./kitTape.ts";
 import { openParcel, type Parcel, wrapParcel } from "./parcel.ts";
 import { putOnShelf } from "./shelf.ts";
-import { fillKit, type ThinKit } from "./thinKit.ts";
 
-async function unpackKit(delivery: ArrayBuffer, desk: MessagePort): Promise<void> {
-  const parcel: Parcel<ThinKit> = await new Response(new Blob([delivery]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
-  const kit = fillKit(openParcel(parcel));
-  desk.postMessage(kit, [kit.position.buffer, kit.normal.buffer, kit.tone.buffer, kit.index.buffer]);
-}
-
-async function raiseTown(order: string, label: string | null, desk: MessagePort): Promise<void> {
+function raiseTown(order: string): RaisedTown {
   const { buildings, groundY } = JSON.parse(order) as TownOrder;
-  const town: RaisedTown = { order, blocks: raiseBuildings(buildings, groundY) };
-  const parcel = wrapParcel(town);
-  desk.postMessage(parcel, [parcel]);
-  if (label) await putOnShelf(label, wrapParcel(town)).catch(() => undefined);
+  return { order, blocks: raiseBuildings(buildings, groundY) };
 }
 
 self.addEventListener("message", ({ data, ports }: MessageEvent<BuildOrder>) => {
   const [desk] = ports as [MessagePort];
-  const work = data.kind === "kit" ? unpackKit(data.delivery, desk) : raiseTown(data.order, data.label, desk);
-  work.catch(reportError);
+  const goods = data.kind === "kit" ? playKit(openParcel(data.tape)) : raiseTown(data.order);
+  const parcel = wrapParcel<unknown>(goods);
+  desk.postMessage(parcel, [parcel]);
+  if (data.label) putOnShelf(data.label, wrapParcel(goods)).catch(() => undefined);
 });

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { LEVEL_SUFFIXES, type PackedGeometry } from "../kitFormat.ts";
+import { buildModel } from "../kitTape.ts";
 import { type Workshop, WORKSHOPS } from "../workshop.ts";
 
 export type KitModels = ReadonlyMap<string, THREE.BufferGeometry>;
@@ -16,6 +17,7 @@ export function carveGeometries(): KitModels {
   return new Map(
     (Object.keys(WORKSHOPS) as Workshop[])
       .flatMap((workshop) => WORKSHOPS[workshop]())
+      .map(([name, model]) => [name, buildModel(model)] as const)
       .flatMap(([name, model]) => [
         [name, wrapGeometry(model)] as const,
         ...(model.levels ?? []).map(({ vertices, corners }, i) => {
