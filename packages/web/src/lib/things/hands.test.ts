@@ -44,7 +44,7 @@ describe("using what is in the hands", () => {
     press("Q");
     expect(sent).toEqual([]);
     expect(store.heldBy("me")?.id).toBe(lost);
-    stage.stock("town", new Shelves(new Kit(openWorkshop("shops")), () => null));
+    stage.stock("town", new Shelves(new Kit(openWorkshop("town")), () => null));
     hands.live(world);
     expect(sent).toEqual([{ type: "return_thing", id: lost }]);
     press("E");

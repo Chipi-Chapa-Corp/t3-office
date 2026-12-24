@@ -6,7 +6,7 @@ import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
 import { KitBatch, UNCUT } from "../world/kitBatch.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
-import { openWorkshop } from "../world/workshop.ts";
+import { openEverything } from "../world/testing/kitModels.ts";
 import { planPlace } from "../world/place.ts";
 import { moveSpot, ThingAreas } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
@@ -176,7 +176,7 @@ describe("what a client believes about things", () => {
     const { areas } = inWorld(2);
     stage.settle([], areas, [], new Nets([]));
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");
-    stage.refresh(new Kit(openWorkshop("town")));
+    stage.refresh(new Kit(openEverything()));
     const shown: THREE.Vector3[] = [];
     stage.root.traverse((mesh) => {
       if (!(mesh instanceof THREE.BatchedMesh)) return;

@@ -387,8 +387,7 @@ export class ThingHands {
   }
 
   #returnUnknown(world: HandsWorld): void {
-    if (!this.#stage.goods.isOpen) return;
-    for (const id of [this.#store.heldBy(world.selfId)?.id, this.#store.wornBy(world.selfId)]) if (id && !specOf(id)) this.#ask({ type: "return_thing", id }, world);
+    for (const id of [this.#store.heldBy(world.selfId)?.id, this.#store.wornBy(world.selfId)]) if (id && !specOf(id) && this.#stage.goods.isLost(id)) this.#ask({ type: "return_thing", id }, world);
   }
 
   #loose(): readonly FoundThing[] {

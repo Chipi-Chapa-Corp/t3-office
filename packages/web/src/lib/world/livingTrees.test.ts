@@ -30,7 +30,7 @@ describe("birds in the trees", () => {
   };
 
   beforeAll(() => {
-    kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("greenery"), openWorkshop("shops")]));
+    kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("greenery")]));
     songbirds = new Songbirds(kit, trees, { centerX: 77, centerZ: 0 }, roofs);
     batch = new KitBatch(kit, songbirds.placements, "street");
     songbirds.attach(batch, 0);
