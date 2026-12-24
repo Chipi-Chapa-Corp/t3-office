@@ -1,6 +1,7 @@
+import { BESIDE_THE_DOOR } from "../../venues/pottery/pavement.ts";
 import { designPlot, type Trade } from "../houseRow.ts";
 import { LANE_Y, WALK_WIDTH } from "../levels.ts";
-import { type Footing, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
+import { type Footing, type HouseStyle, padded, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { isInShopsWay } from "../shopPlan.ts";
 import { nearestOn, pointOn } from "../streets/path.ts";
 import { spotOnLane } from "../streets/streets.ts";
@@ -55,7 +56,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Mile flats 3", x: -66.78, z: 207.5, rotY: SOUTH, w: 20, d: 12, floors: 4, style: "boulevard", trade: null },
   { name: "Mile flats 7", x: -75, z: 171, rotY: NORTH, w: 26, d: 12, floors: 4, style: "loft", trade: null },
 ];
-const HALLS = [{ plot: "hall:POTTERY", x: -10.1, z: 77.26, rotY: EAST }] as const;
+const HALLS = [{ plot: "hall:POTTERY", x: -10.1, z: 77.26, rotY: EAST, before: BESIDE_THE_DOOR }] as const;
 
 const WIDEST_GABLE = 12;
 const BLOCK = { north: 46, south: 212, east: 46, corner: 7.2 } as const;
@@ -91,7 +92,14 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
     const design = designPlot(trade ? `${style}:${trade}` : style, town.rnd);
     town.build({ ...design, x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
   }
-  for (const { plot, x, z, rotY } of HALLS) town.build({ ...designPlot(plot, town.rnd), x: wi + x, z: so + z, rotY });
+  for (const { plot, before, ...spot } of HALLS) {
+    const hall = { ...designPlot(plot, town.rnd), x: wi + spot.x, z: so + spot.z, rotY: spot.rotY };
+    town.build(hall);
+    for (const [asset, across] of before) {
+      const { x, z } = toWorldSpot(hall, across, 0);
+      town.put(asset, x, z, hall.rotY);
+    }
+  }
 
   lineMainStreet(town, main!);
   lineLanes(town, ring!, at);

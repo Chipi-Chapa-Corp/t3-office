@@ -1,3 +1,4 @@
+import { POTTERY_PAVEMENT } from "../../venues/pottery/pavement.ts";
 import { Carver } from "../carver.ts";
 import { PAINT } from "../paints.ts";
 
@@ -19,4 +20,4 @@ function siteHoarding(): Carver {
   return a;
 }
 
-export const MILE_PROPS = { site_hoarding: siteHoarding };
+export const MILE_PROPS = { site_hoarding: siteHoarding, ...POTTERY_PAVEMENT };
