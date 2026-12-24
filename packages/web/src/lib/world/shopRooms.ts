@@ -1,14 +1,14 @@
 import type { Lamp } from "../render/lampVolume.ts";
 import { STEP } from "./floors.ts";
 import { BLOCK_Y } from "./levels.ts";
-import { boundsOf, type Building, inQuad, type Quad, type Room, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
 const LOOKS_IN_FROM = 7;
 const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
 
-export function behindWalls(room: Omit<Room, "building">): Pick<Lamp, "decay" | "room"> {
+export function behindWalls(room: Stance & Pick<Room, "halfWidth" | "back" | "height">): Pick<Lamp, "decay" | "room"> {
   const { rotY, halfWidth, back, height, y } = room;
   return { decay: 1.3, room: { ...toWorldSpot(room, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + height } };
 }
