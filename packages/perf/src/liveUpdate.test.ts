@@ -56,19 +56,19 @@ const FAKE_DISCORD = (officeUrl: string) => `<body style="margin:0"><script>
   });
 </script><iframe src="${officeUrl}/?frame_id=f&instance_id=i&platform=desktop&channel_id=1&guild_id=2" style="border:0;width:100vw;height:100vh"></iframe></body>`;
 
-function deployNextFrontend(buildId: string): void {
+function deployNextFrontend(name: string): void {
   const manifestFile = path.join(live, "build-manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
   const entry = path.basename(manifest.entryJs, ".js");
   const assets = path.join(live, "assets");
   const scripts = fs.readdirSync(assets).filter((file) => file.endsWith(".js"));
-  const codeOf = (name: string) => fs.readFileSync(path.join(assets, name), "utf8");
+  const codeOf = (script: string) => fs.readFileSync(path.join(assets, script), "utf8");
   const changed = new Set([entry]);
-  for (const chunk of changed) for (const name of scripts) if (codeOf(name).includes(`${chunk}.js`)) changed.add(path.basename(name, ".js"));
-  const rename = (text: string) => [...changed].reduce((renamed, chunk) => renamed.replaceAll(`${chunk}.js`, `${chunk}-${buildId}.js`), text);
-  for (const chunk of changed) fs.writeFileSync(path.join(assets, `${chunk}-${buildId}.js`), rename(codeOf(`${chunk}.js`)));
+  for (const chunk of changed) for (const script of scripts) if (codeOf(script).includes(`${chunk}.js`)) changed.add(path.basename(script, ".js"));
+  const rename = (text: string) => [...changed].reduce((renamed, chunk) => renamed.replaceAll(`${chunk}.js`, `${chunk}-${name}.js`), text);
+  for (const chunk of changed) fs.writeFileSync(path.join(assets, `${chunk}-${name}.js`), rename(codeOf(`${chunk}.js`)));
   const page = path.join(live, "index.html");
-  const publish = (text: string) => rename(text).replaceAll(manifest.buildId, buildId);
+  const publish = (text: string) => rename(text).replaceAll(manifest.buildId, `version ${name}`);
   fs.writeFileSync(page, publish(fs.readFileSync(page, "utf8")));
   fs.writeFileSync(`${manifestFile}.next`, publish(JSON.stringify(manifest)));
   fs.renameSync(`${manifestFile}.next`, manifestFile);
@@ -212,7 +212,7 @@ it("opens the version it already has after an update, then brings in the new one
   const second = await context.newPage();
   const office = await openActivity(second);
   expect(await keptVersion(office)).toBeNull();
-  await expect.poll(() => keptVersion(office), { timeout: 90_000, interval: 500 }).toBe("reopened");
+  await expect.poll(() => keptVersion(office), { timeout: 90_000, interval: 500 }).toBe("version reopened");
   await office.locator(".office-loader").waitFor({ state: "detached" });
   await context.close();
   await server.close();
