@@ -37,7 +37,7 @@ export const chalk: ThingSpec = {
 
 export const carveChalk = () => ({
   chalk: () => {
-    const a = new Carver(1051, 0.1);
+    const a = new Carver(1051, 0);
     a.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
       a.tube([[0, 0, -0.52], [0, 0, TIP - 0.1]], 0.012, 0xc99a63, 8);
       a.tube([[0, 0, -0.52], [0, 0, -0.34]], 0.0165, 0xffffff, 8, { paint: true });
