@@ -136,13 +136,13 @@ export class LivingVenue {
     this.#rung = [];
   }
 
-  deedNear(x: number, z: number): (Deed & { readonly hint: ThingHint }) | null {
+  deedNear(x: number, z: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
     const { across, out } = toLocalSpot(this.#stance, x, z);
     const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
     const nearest = this.#deeds.filter((deed) => away(deed) < ARM).toSorted((a, b) => away(a) - away(b))[0];
     if (!nearest) return null;
     const { x: worldX, y, z: worldZ } = this.#toWorld(nearest.at);
-    return { ...nearest, hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb]] } };
+    return { ...nearest, away: away(nearest), hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb]] } };
   }
 
   hintInSeat(id: string): ThingHint | null {
