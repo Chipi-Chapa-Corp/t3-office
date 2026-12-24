@@ -1,132 +1,190 @@
 import * as THREE from "three";
 import { isPassable } from "../physics/passable.ts";
+import { KitMesh } from "../world/kitMesh.ts";
 
-const CELL = 0.12;
-const NOTHING: readonly number[] = [];
+export const CELL = 0.0125;
+export const PACKED = 1 / 32767;
+const COLUMNS = 176;
+const ROWS = 120;
+const RUN = 64 * 3;
+const DEEPEST = 1.6;
+export const MIDDLE = COLUMNS / 2;
 
-const cellOf = (value: number) => Math.floor(value / CELL);
-const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
-const matrix = new THREE.Matrix4();
-const sphere = new THREE.Sphere();
-const ray = new THREE.Ray();
-const met = new THREE.Vector3();
+interface Part {
+  readonly geometry: THREE.BufferGeometry;
+  readonly place: THREE.Matrix4;
+  readonly start: number;
+  readonly count: number;
+}
+
+export interface View {
+  readonly toward: THREE.Vector3;
+  readonly from: THREE.Vector3;
+  readonly front: number;
+}
+
+let [first, last] = [0, 0];
+
+function clip(value: number, slope: number): void {
+  if (slope > 0) first = Math.max(first, Math.ceil(-value / slope));
+  else if (slope < 0) last = Math.min(last, Math.floor(-value / slope));
+  else if (value < 0) last = -1;
+}
+
+const isInside = (column: number, row: number) => column >= 0 && column < COLUMNS && row >= 0 && row < ROWS;
 
 export class Relief {
-  readonly #triangles: readonly number[];
-  readonly #direction: THREE.Vector3;
-  readonly #nearest: readonly number[];
-  readonly #furthest: readonly number[];
-  readonly #left: number;
-  readonly #right: number;
-  readonly #bottom: number;
-  readonly #rows: number;
-  readonly #cells: number[][] = [];
-  readonly #sorted = new Set<number[]>();
+  readonly #ahead = new Float32Array(COLUMNS * ROWS).fill(Infinity);
+  readonly #behind = new Float32Array(COLUMNS * ROWS).fill(-Infinity);
+  readonly #nearest = new Float32Array(COLUMNS).fill(Infinity);
+  furthestBehind = -Infinity;
 
-  constructor(triangles: readonly number[], direction: THREE.Vector3, { min, max }: THREE.Box3) {
-    this.#triangles = triangles;
-    this.#direction = direction.clone();
-    const middle = this.#across((min.x + max.x) / 2, (min.z + max.z) / 2);
-    const reach = Math.hypot(max.x - min.x, max.z - min.z) / 2;
-    this.#left = cellOf(middle - reach);
-    this.#right = cellOf(middle + reach);
-    this.#bottom = cellOf(min.y);
-    this.#rows = cellOf(max.y) - this.#bottom + 1;
-    const [nearest, furthest]: [number[], number[]] = [[], []];
-    for (let i = 0; i < triangles.length; i += 9) {
-      const [ax, ay, az, bx, by, bz, cx, cy, cz] = [triangles[i]!, triangles[i + 1]!, triangles[i + 2]!, triangles[i + 3]!, triangles[i + 4]!, triangles[i + 5]!, triangles[i + 6]!, triangles[i + 7]!, triangles[i + 8]!];
-      const [a, b, c] = [this.#across(ax, az), this.#across(bx, bz), this.#across(cx, cz)];
-      const [awayA, awayB, awayC] = [ax * direction.x + az * direction.z, bx * direction.x + bz * direction.z, cx * direction.x + cz * direction.z];
-      nearest.push(Math.min(awayA, awayB, awayC));
-      furthest.push(Math.max(awayA, awayB, awayC));
-      const lastColumn = Math.min(this.#right, cellOf(Math.max(a, b, c)));
-      const lastRow = Math.min(this.#bottom + this.#rows - 1, cellOf(Math.max(ay, by, cy)));
-      for (let column = Math.max(this.#left, cellOf(Math.min(a, b, c))); column <= lastColumn; column += 1) {
-        for (let row = Math.max(this.#bottom, cellOf(Math.min(ay, by, cy))); row <= lastRow; row += 1) (this.#cells[this.#cellAt(column, row)] ??= []).push(i);
-      }
-    }
-    this.#nearest = nearest;
-    this.#furthest = furthest;
+  constructor(parts: readonly Part[], view: View) {
+    for (const part of parts) this.#draw(part, view);
   }
 
-  distanceFrom(from: THREE.Vector3, limit = Infinity): number {
-    ray.set(from, this.#direction);
-    const start = from.x * this.#direction.x + from.z * this.#direction.z;
-    let nearest = limit;
-    for (const i of this.#trianglesAt(cellOf(this.#across(from.x, from.z)), cellOf(from.y))) {
-      if (this.#nearest[i / 9]! - start >= nearest) break;
-      if (this.#furthest[i / 9]! < start) continue;
-      corners.forEach((corner, k) => corner.fromArray(this.#triangles, i + k * 3));
-      if (ray.intersectTriangle(...corners, false, met)) nearest = Math.min(nearest, met.distanceTo(from));
-    }
+  ahead(column: number, row: number): number {
+    return isInside(column, row) ? this.#ahead[row * COLUMNS + column]! : Infinity;
+  }
+
+  behind(column: number, row: number): number {
+    return isInside(column, row) ? this.#behind[row * COLUMNS + column]! : -Infinity;
+  }
+
+  nearestAhead(firstColumn: number, lastColumn: number): number {
+    let nearest = Infinity;
+    for (let column = Math.max(0, firstColumn); column <= Math.min(COLUMNS - 1, lastColumn); column += 1) nearest = Math.min(nearest, this.#nearest[column]!);
     return nearest;
   }
 
-  #trianglesAt(column: number, row: number): readonly number[] {
-    const isInside = column >= this.#left && column <= this.#right && row >= this.#bottom && row < this.#bottom + this.#rows;
-    const cell = isInside && this.#cells[this.#cellAt(column, row)];
-    if (!cell) return NOTHING;
-    if (!this.#sorted.has(cell)) {
-      cell.sort((a, b) => this.#nearest[a / 9]! - this.#nearest[b / 9]!);
-      this.#sorted.add(cell);
+  #draw({ geometry: { index, attributes }, place: { elements: m }, start, count }: Part, { toward: { x: tx, z: tz }, from, front }: View): void {
+    const { array, itemSize, normalized } = attributes.position!;
+    const corners = index?.array;
+    const unit = normalized ? PACKED : 1;
+    const grain = unit / CELL;
+    const [ax, ay, az] = [(m[0]! * tz - m[2]! * tx) * grain, (m[4]! * tz - m[6]! * tx) * grain, (m[8]! * tz - m[10]! * tx) * grain];
+    const [ux, uy, uz] = [m[1]! * grain, m[5]! * grain, m[9]! * grain];
+    const [dx, dy, dz] = [(m[0]! * tx + m[2]! * tz) * unit, (m[4]! * tx + m[6]! * tz) * unit, (m[8]! * tx + m[10]! * tz) * unit];
+    const across = ((m[12]! - from.x) * tz - (m[14]! - from.z) * tx) / CELL + MIDDLE;
+    const up = (m[13]! - from.y) / CELL;
+    const away = m[12]! * tx + m[14]! * tz;
+    for (let at = start; at < start + count; at += 3) {
+      const i = (corners ? corners[at]! : at) * itemSize;
+      const j = (corners ? corners[at + 1]! : at + 1) * itemSize;
+      const k = (corners ? corners[at + 2]! : at + 2) * itemSize;
+      const ci = ax * array[i]! + ay * array[i + 1]! + az * array[i + 2]! + across;
+      const cj = ax * array[j]! + ay * array[j + 1]! + az * array[j + 2]! + across;
+      const ck = ax * array[k]! + ay * array[k + 1]! + az * array[k + 2]! + across;
+      const firstColumn = Math.max(0, Math.round(Math.min(ci, cj, ck)));
+      const lastColumn = Math.min(COLUMNS - 1, Math.round(Math.max(ci, cj, ck)));
+      if (firstColumn > lastColumn) continue;
+      const ri = ux * array[i]! + uy * array[i + 1]! + uz * array[i + 2]! + up;
+      const rj = ux * array[j]! + uy * array[j + 1]! + uz * array[j + 2]! + up;
+      const rk = ux * array[k]! + uy * array[k + 1]! + uz * array[k + 2]! + up;
+      const firstRow = Math.max(0, Math.round(Math.min(ri, rj, rk)));
+      const lastRow = Math.min(ROWS - 1, Math.round(Math.max(ri, rj, rk)));
+      const area = (cj - ci) * (rk - ri) - (ck - ci) * (rj - ri);
+      if (firstRow > lastRow || area === 0) continue;
+      const di = dx * array[i]! + dy * array[i + 1]! + dz * array[i + 2]! + away;
+      const dj = dx * array[j]! + dy * array[j + 1]! + dz * array[j + 2]! + away;
+      const dk = dx * array[k]! + dy * array[k + 1]! + dz * array[k + 2]! + away;
+      const least = Math.min(di, dj, dk);
+      const most = Math.max(di, dj, dk);
+      if (least > front + DEEPEST) continue;
+      const vAcross = (rk - ri) / area;
+      const vUp = (ci - ck) / area;
+      const wAcross = (ri - rj) / area;
+      const wUp = (cj - ci) / area;
+      const vFrom = (Math.abs(vAcross) + Math.abs(vUp)) / 2 - ci * vAcross - ri * vUp;
+      const wFrom = (Math.abs(wAcross) + Math.abs(wUp)) / 2 - ci * wAcross - ri * wUp;
+      const uFrom = 1 + (Math.abs(vAcross + wAcross) + Math.abs(vUp + wUp)) / 2 + ci * (vAcross + wAcross) + ri * (vUp + wUp);
+      const slope = vAcross * (dj - di) + wAcross * (dk - di);
+      const rise = vUp * (dj - di) + wUp * (dk - di);
+      for (let row = firstRow; row <= lastRow; row += 1) {
+        first = firstColumn;
+        last = lastColumn;
+        clip(vFrom + vUp * row, vAcross);
+        clip(wFrom + wUp * row, wAcross);
+        clip(uFrom - (vUp + wUp) * row, -vAcross - wAcross);
+        const start = di + (row - ri) * rise - ci * slope;
+        for (let column = first; column <= last; column += 1) {
+          const depth = Math.max(least, Math.min(most, start + column * slope));
+          const cell = row * COLUMNS + column;
+          if (depth < front) {
+            if (depth > this.#behind[cell]!) this.#behind[cell] = depth;
+            if (depth > this.furthestBehind) this.furthestBehind = depth;
+          } else if (depth < this.#ahead[cell]!) {
+            this.#ahead[cell] = depth;
+            if (depth < this.#nearest[column]!) this.#nearest[column] = depth;
+          }
+        }
+      }
     }
-    return cell;
-  }
-
-  #cellAt(column: number, row: number): number {
-    return (column - this.#left) * this.#rows + row - this.#bottom;
-  }
-
-  #across(x: number, z: number): number {
-    return x * this.#direction.z - z * this.#direction.x;
   }
 }
 
-export class Surface {
-  readonly #triangles: number[] = [];
-  readonly #around: THREE.Box3;
+const sphere = new THREE.Sphere();
+const runs = new WeakMap<THREE.BufferGeometry, readonly THREE.Sphere[]>();
 
-  constructor(roots: readonly THREE.Object3D[], around: THREE.Box3) {
-    this.#around = around;
+function runsOf(geometry: THREE.BufferGeometry): readonly THREE.Sphere[] {
+  const known = runs.get(geometry);
+  if (known) return known;
+  const { index, attributes } = geometry;
+  const { array, itemSize, normalized, count: corners } = attributes.position!;
+  const unit = normalized ? PACKED : 1;
+  const count = index?.count ?? corners;
+  const spheres = Array.from({ length: Math.ceil(count / RUN) }, (_, run) => {
+    const [low, high] = [new THREE.Vector3(Infinity, Infinity, Infinity), new THREE.Vector3(-Infinity, -Infinity, -Infinity)];
+    for (let at = run * RUN; at < Math.min(count, (run + 1) * RUN); at += 1) {
+      const i = (index ? index.array[at]! : at) * itemSize;
+      const x = array[i]! * unit;
+      const y = array[i + 1]! * unit;
+      const z = array[i + 2]! * unit;
+      if (x < low.x) low.x = x;
+      if (y < low.y) low.y = y;
+      if (z < low.z) low.z = z;
+      if (x > high.x) high.x = x;
+      if (y > high.y) high.y = y;
+      if (z > high.z) high.z = z;
+    }
+    return new THREE.Sphere(low.clone().add(high).divideScalar(2), low.distanceTo(high) / 2);
+  });
+  runs.set(geometry, spheres);
+  return spheres;
+}
+
+export class Surface {
+  readonly #parts: Part[] = [];
+
+  constructor(roots: readonly THREE.Object3D[], around: THREE.Box3, ignored: ReadonlySet<number>) {
     for (const root of roots) {
       root.traverseVisible((object) => {
-        if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh || isPassable(object)) return;
-        if (object instanceof THREE.BatchedMesh) this.#addBatch(object);
-        else this.#addMesh(object);
+        if (object instanceof KitMesh) this.#addKit(object, around, ignored);
+        else if (object instanceof THREE.Mesh) this.#addMesh(object, around);
       });
     }
   }
 
-  facing(direction: THREE.Vector3): Relief {
-    return new Relief(this.#triangles, direction, this.#around);
+  facing(view: View): Relief {
+    return new Relief(this.#parts, view);
   }
 
-  #addMesh({ geometry, matrixWorld }: THREE.Mesh): void {
+  #addMesh(mesh: THREE.Mesh, around: THREE.Box3): void {
+    const { geometry, matrixWorld } = mesh;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-    if (!sphere.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld).intersectsBox(this.#around)) return;
-    this.#add(geometry, matrixWorld, 0, (geometry.index ?? geometry.getAttribute("position")).count);
-  }
-
-  #addBatch(batch: THREE.BatchedMesh): void {
-    for (let i = 0; i < batch.instanceCount; i += 1) {
-      if (!batch.getVisibleAt(i)) continue;
-      const geometryId = batch.getGeometryIdAt(i);
-      batch.getMatrixAt(i, matrix).premultiply(batch.matrixWorld);
-      if (!batch.getBoundingSphereAt(geometryId, sphere)!.applyMatrix4(matrix).intersectsBox(this.#around)) continue;
-      const { start, count } = batch.getGeometryRangeAt(geometryId)!;
-      this.#add(batch.geometry, matrix, start, count);
+    if (!sphere.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld).intersectsBox(around) || isPassable(mesh)) return;
+    const { count } = geometry.index ?? geometry.getAttribute("position");
+    for (const [run, bounds] of runsOf(geometry).entries()) {
+      if (sphere.copy(bounds).applyMatrix4(matrixWorld).intersectsBox(around)) this.#parts.push({ geometry, place: matrixWorld, start: run * RUN, count: Math.min(RUN, count - run * RUN) });
     }
   }
 
-  #add({ index, attributes: { position } }: THREE.BufferGeometry, place: THREE.Matrix4, start: number, count: number): void {
-    const { min, max } = this.#around;
-    for (let i = start; i < start + count; i += 3) {
-      corners.forEach((corner, k) => corner.fromBufferAttribute(position!, index ? index.getX(i + k) : i + k).applyMatrix4(place));
-      const [a, b, c] = corners;
-      if (Math.max(a.x, b.x, c.x) < min.x || Math.min(a.x, b.x, c.x) > max.x) continue;
-      if (Math.max(a.y, b.y, c.y) < min.y || Math.min(a.y, b.y, c.y) > max.y) continue;
-      if (Math.max(a.z, b.z, c.z) < min.z || Math.min(a.z, b.z, c.z) > max.z) continue;
-      this.#triangles.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  #addKit(kit: KitMesh, around: THREE.Box3, ignored: ReadonlySet<number>): void {
+    for (const instance of kit.instancesIn(around)) {
+      const model = kit.getGeometryIdAt(instance);
+      if (ignored.has(model)) continue;
+      const { start, count } = kit.getGeometryRangeAt(model)!;
+      this.#parts.push({ geometry: kit.geometry, place: kit.getMatrixAt(instance, new THREE.Matrix4()), start, count });
     }
   }
 }

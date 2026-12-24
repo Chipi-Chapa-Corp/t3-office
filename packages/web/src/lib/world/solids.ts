@@ -2,6 +2,7 @@ import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture,
 import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { KEEPER_GIRTH } from "./keeper.ts";
+import { ARCHWAY } from "./levels.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import { planGround } from "./houses/groundPlan.ts";
@@ -59,6 +60,8 @@ function collideKeeper({ x, z }: Stance): Collider {
 
 function collideBuilding(building: Building): Collider[] {
   const { kind, w, d, sign } = building;
+  if (kind === "skybridge") return [];
+  if (kind === "gate") return [-1, 1].map((side) => collideBlock(building, Math.min(side * ARCHWAY.w, side * w) / 2, Math.max(side * ARCHWAY.w, side * w) / 2, -d, 0, WALL_TOP));
   const body = collideBlock(building, -w / 2, w / 2, -d, kind === "mural" ? 0 : FRONT_RELIEF, kind === "mural" ? 2.4 : WALL_TOP);
   if (kind === "civic") {
     const side = w / 2 + CIVIC_PORCH.extraWidth;

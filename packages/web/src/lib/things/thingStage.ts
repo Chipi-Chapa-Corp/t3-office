@@ -6,11 +6,12 @@ import { KitBatch } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
-import { paintOf, specOf } from "./catalog.ts";
+import { KINDS, paintOf, specOf } from "./catalog.ts";
 import { type Goal, goalAt } from "./goals.ts";
 import { homeSpot } from "./homes.ts";
-import { outlineOf } from "./outline.ts";
+import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
+import { Surface } from "./surface.ts";
 import { AT_REST, type Leaning, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 
@@ -24,6 +25,7 @@ const WITHIN_ARMS = { low: 0.25, high: 2.35 } as const;
 const LAMP_DIPS = 0.16;
 const GLIDE_MS = 350;
 const LONGEST_GLIDE = 3;
+const NEAR = 3;
 const STEPS_PER_SECOND = 1000 / FLIGHT_STEP_MS;
 
 export interface FoundThing {
@@ -140,8 +142,9 @@ export class ThingStage {
     return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [] }]))];
   }
 
-  get bodies(): Collider[] {
-    return this.loose.flatMap(({ spec, spot }) => collideThing(spec.model, spot));
+  bodiesNear(x: number, z: number): Collider[] {
+    const isNear = ({ spot: { at } }: FoundThing) => Math.hypot(at[0] - x, at[2] - z) < NEAR;
+    return this.loose.filter(isNear).flatMap(({ spec, spot }) => collideThing(spec.model, spot));
   }
 
   get eaten(): readonly ThingHome[] {
@@ -150,6 +153,14 @@ export class ThingStage {
 
   get colliders(): ColliderField {
     return this.#colliders;
+  }
+
+  outlineOf(spec: ThingSpec, way: Leaning): Outline | null {
+    return this.#drawn?.kit ? outlineOf(this.#drawn.kit, spec, way) : null;
+  }
+
+  surfaceIn(roots: readonly THREE.Object3D[], around: THREE.Box3): Surface {
+    return new Surface(roots.filter((root) => root !== this.root), around, this.#drawn?.kit?.idsOf((name) => name.split("#")[0]! in KINDS) ?? new Set());
   }
 
   get goals(): readonly Goal[] {
@@ -162,10 +173,6 @@ export class ThingStage {
 
   get kit(): Kit | null {
     return this.#drawn?.kit ?? null;
-  }
-
-  outlineOf(spec: ThingSpec, way: Leaning): readonly THREE.Vector3[] {
-    return this.#drawn?.kit ? outlineOf(this.#drawn.kit, spec, way) : [];
   }
 
   lamps(): Lamp[] {
