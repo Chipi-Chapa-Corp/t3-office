@@ -108,7 +108,7 @@ export const CINEMA_PROPS = {
       a.cylinder(0.02, 0.86, [x, 0, 0.03], BRASS, 0, 7);
       a.ball(0.04, [x, 0, 0.92], BRASS, 1);
     }
-    for (const x of [-0.6, 0]) a.tube([[x, 0, 0.82], [x + 0.15, 0, 0.66], [x + 0.3, 0, 0.6], [x + 0.45, 0, 0.66], [x + 0.6, 0, 0.82]], 0.025, 0x9c2f38, 6);
+    a.tube([[0, 0, 0.82], [0.15, 0, 0.66], [0.3, 0, 0.6], [0.45, 0, 0.66], [0.6, 0, 0.82]], 0.025, 0x9c2f38, 6);
     return a;
   },
 } satisfies Readonly<Record<string, () => Carver>>;

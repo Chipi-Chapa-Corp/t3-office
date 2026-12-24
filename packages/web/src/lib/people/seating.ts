@@ -22,10 +22,9 @@ const FACES_WITHIN = 0.2;
 const TOO_FAR = 3;
 const HURRIES_AFTER = 1.9;
 const BESIDE = { side: 0.62, ahead: 0.25, slack: 0.07 } as const;
-const FEET_AHEAD = 0.34;
+const FEET_AHEAD = { floor: 0.34, tucked: 0.18 } as const;
 const LEG_REACH = 0.97;
 const DEEPEST_KNEE = 2.6;
-const STEPPED = { above: 0.75, seat: 0.475 } as const;
 const SINKS = 0.014;
 const STRIDE_FADES_BY = 0.3;
 const FEET_LEAVE_AT = 0.5;
@@ -37,8 +36,6 @@ const { smoothstep, lerp } = THREE.MathUtils;
 const [goal, spot] = [new THREE.Vector3(), new THREE.Vector3()];
 const [facing, legTurn, atRest] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 const intoBody = new THREE.Matrix4();
-
-const stepUnder = ({ height }: Chair): number => (height > STEPPED.above ? height - STEPPED.seat : 0);
 
 function isSame(a: Chair, b: Chair): boolean {
   return a.height === b.height && Math.hypot(a.x - b.x, a.z - b.z) < 0.05;
@@ -59,9 +56,9 @@ function feetAhead(seat: Chair, body: BearerBody): number {
     return ahead < 0 ? ahead : THREE.MathUtils.clamp(ahead, 0.2, 0.42) * body.scale;
   }
   const { legs: [leg], scale } = body;
-  const drop = seat.height - stepUnder(seat) + (leg.hip.position.y - HIP - leg.soleHeight) * scale;
+  const drop = seat.height + (leg.hip.position.y - HIP - leg.soleHeight) * scale;
   const reach = (leg.thigh + leg.shin) * scale * LEG_REACH;
-  return Math.min(FEET_AHEAD * scale, Math.sqrt(Math.max(0, reach * reach - drop * drop)));
+  return Math.min(FEET_AHEAD[seat.posture.feet] * scale, Math.sqrt(Math.max(0, reach * reach - drop * drop)));
 }
 
 export class Seating {
@@ -101,16 +98,14 @@ export class Seating {
   }
 
   get floor(): number | null {
-    if (this.#ridden) return this.#ridden.floor;
-    return this.#chair && this.#chair.floor + stepUnder(this.#chair);
+    return (this.#ridden ?? this.#chair)?.floor ?? null;
   }
 
   seatedOn({ scale }: BearerBody): Seated | null {
     if (this.#ridden) return this.#ridden;
     if (!this.#chair || !this.isDown) return null;
     const { floor, height, posture } = this.#chair;
-    const rest = height - stepUnder(this.#chair);
-    if (this.#down === 1) return { floor, height: rest, posture };
+    if (this.#down === 1) return { floor, height, posture };
     const lowered = smoothstep(this.#down, 0, 0.82);
     const rested = smoothstep(this.#down, ARMS_REST_FROM, 1);
     const effort = Math.sin(Math.PI * smoothstep(this.#down, 0, 0.95));
@@ -118,7 +113,7 @@ export class Seating {
     const sunk = SINKS * Math.sin(Math.PI * smoothstep(this.#down, 0.78, 1));
     return {
       floor,
-      height: lerp(HIP * scale, rest, lowered) - sunk + this.#stride.sag * scale * stride,
+      height: lerp(HIP * scale, height, lowered) - sunk + this.#stride.sag * scale * stride,
       posture: { ...posture, back: posture.back * lowered + LEAN * effort + this.#stride.lean * stride, arm: posture.arm * rested - 0.55 * effort, elbow: lerp(-0.3, posture.elbow, rested) },
     };
   }

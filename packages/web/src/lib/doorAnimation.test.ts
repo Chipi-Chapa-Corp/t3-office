@@ -31,7 +31,7 @@ describe("stepAnimatedDoubleDoor", () => {
     const door = createTestWestDoor();
 
     for (let i = 0; i < 20; i += 1) {
-      stepAnimatedDoubleDoor(door, [{ x: 0.8, z: 10, vx: -1, vz: 0 }], 0.016);
+      stepAnimatedDoubleDoor(door, [{ x: 0.8, y: 0, z: 10, vx: -1, vz: 0 }], 0.016);
     }
 
     expect(door.currentAngle).toBeLessThan(-1.2);
@@ -39,7 +39,7 @@ describe("stepAnimatedDoubleDoor", () => {
     expect(door.rightPivot.rotation.y).toBeLessThan(door.rotY - 1.2);
 
     for (let i = 0; i < 150; i += 1) {
-      stepAnimatedDoubleDoor(door, [{ x: -12, z: 10, vx: -1, vz: 0 }], 0.016);
+      stepAnimatedDoubleDoor(door, [{ x: -12, y: 0, z: 10, vx: -1, vz: 0 }], 0.016);
     }
 
     expect(door.currentAngle).toBe(0);
@@ -51,7 +51,7 @@ describe("stepAnimatedDoubleDoor", () => {
     const door = createTestWestDoor();
 
     for (let i = 0; i < 20; i += 1) {
-      stepAnimatedDoubleDoor(door, [{ x: -1.1, z: 10, vx: 1, vz: 0 }], 0.016);
+      stepAnimatedDoubleDoor(door, [{ x: -1.1, y: 0, z: 10, vx: 1, vz: 0 }], 0.016);
     }
 
     expect(door.currentAngle).toBeGreaterThan(1.2);
@@ -63,12 +63,12 @@ describe("stepAnimatedDoubleDoor", () => {
     const door = createTestWestDoor();
 
     for (let i = 0; i < 20; i += 1) {
-      stepAnimatedDoubleDoor(door, [{ x: 0.8, z: 10, vx: -1, vz: 0 }], 0.016);
+      stepAnimatedDoubleDoor(door, [{ x: 0.8, y: 0, z: 10, vx: -1, vz: 0 }], 0.016);
     }
     expect(door.currentAngle).toBeLessThan(-1.2);
 
     for (let i = 0; i < 15; i += 1) {
-      stepAnimatedDoubleDoor(door, [{ x: 0.9, z: 10, vx: 1.5, vz: 0 }], 0.016);
+      stepAnimatedDoubleDoor(door, [{ x: 0.9, y: 0, z: 10, vx: 1.5, vz: 0 }], 0.016);
     }
     expect(door.currentAngle).toBeLessThan(-1.2);
   });
