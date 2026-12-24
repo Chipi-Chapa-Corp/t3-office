@@ -110,7 +110,9 @@ const FRAGMENT_COLOR = `
   vec3 offset = vSpot - cameraPosition;
   float along = dot(offset, ray);
   float gap = length(offset - ray * along);
-  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(-0.2, 0.5, vSpot.y);
+  float isHeart = step(${BARKS.leafy - 0.5}, vSkin) * step(vSkin, ${BARKS.leafy + 0.5});
+  float hole = uPeek.w * (1.0 + isHeart);
+  float open = (1.0 - smoothstep(hole * 0.62, hole, gap)) * step(along, reach - 1.1 + isHeart * 3.0) * smoothstep(-0.2, 0.5, vSpot.y);
   float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
   if (open > grain + 0.02) discard;
 }
