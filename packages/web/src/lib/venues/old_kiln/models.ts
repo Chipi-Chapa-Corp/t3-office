@@ -1,20 +1,19 @@
 import { Carver } from "../../world/carver.ts";
 import type { Skin } from "../../world/mesh.ts";
+import type { Answer } from "../../world/register.ts";
 import { blend, GLOW_CODE, LACQUER_CODE, mix, type Vec } from "../../world/sculptor.ts";
-import { IRON, SIDES } from "../../world/shopJoinery.ts";
-import { heightOf, radiusAt } from "../pottery/clay.ts";
+import { IRON, SIDES, TAU } from "../../world/shopJoinery.ts";
+import { type Clay, heightOf, innerRadius, radiusAt } from "../pottery/clay.ts";
 import { MISSING, OLD_POTS } from "../pottery/song.ts";
-import type { Recipes } from "../venue.ts";
-import { KILN_AT } from "../pottery/sizes.ts";
-import { archAt, type Chamber, CRAWLWAY, digOldKiln, LIFT, NICHE, PASSAGE, type Vault } from "./plan.ts";
+import { KILN, KILN_AT } from "../pottery/sizes.ts";
+import { archAt, type Chamber, CRAWLWAY, digOldKiln, LIFT, NICHE, OVERLAP, PASSAGE, type Vault } from "./plan.ts";
 
 const BRICK = 0.36;
-const COURSES = 30;
+const COURSES = 26;
 const RIBS = 6;
-const OVERLAP = 1.04;
 const [FRESH, ANCIENT] = [0x9c5a42, 0x54423b] as const;
 const [HONEY, ASH, GLASS, THICK_GLASS, SOOT, SAND, STONE] = [0x8a6a35, 0xa99f88, 0x5d7350, 0x38503f, 0x1d1715, 0x85745e, 0x8a7966] as const;
-const DOORWAY: Vault = { halfWidth: PASSAGE.halfWidth, height: 1.98 };
+const DOORWAY: Vault = { halfWidth: PASSAGE.halfWidth, height: PASSAGE.height };
 const [EMBER, PALE] = [0xa82a04, 0xa9805f] as const;
 
 const [PICKED, TONES] = [0.2, [SOOT, ASH, 0xb0603f, 0x6d3b30]] as const;
@@ -114,6 +113,21 @@ function leaveOutline(a: Carver, x: number, up: number, side: number): void {
   ringed(0, 0.002, blend(PALE, SOOT, 0.3));
 }
 
+function ageInFire(clay: Clay, nth: number): () => Carver {
+  return () => {
+    const a = new Carver(4320 + nth, 0.2);
+    const [levels, sides, tall, phase] = [16, 20, heightOf(clay), a.random() * 9];
+    const ring = (radius: number, up: number) => Array.from({ length: sides + 1 }, (_, side): Vec => [Math.cos((side / sides) * TAU) * radius, Math.sin((side / sides) * TAU) * radius, up]);
+    const drip = (side: number) => 0.42 + 0.16 * Math.sin((side / sides) * TAU * 3 + phase) + 0.08 * Math.sin((side / sides) * TAU * 7 - phase);
+    const glazed: Skin = { color: blend(GLASS, HONEY, nth / OLD_POTS.length), code: LACQUER_CODE };
+    a.sheet(Array.from({ length: levels + 1 }, (_, level) => ring(radiusAt(clay, level / levels), (level / levels) * tall)), [0, 0, tall / 2], (level, side) => (level / levels > drip(side) ? glazed : { color: blend(FRESH, SOOT, 0.35) }), 60);
+    const lip = innerRadius(radiusAt(clay, 1), clay.raised);
+    a.sheet([ring(radiusAt(clay, 1), tall), ring(lip, tall + 0.002)], [0, 0, 0], () => glazed, 60);
+    a.sheet([1, 0.85, 0.6].map((level) => ring(level === 0.6 ? 0.001 : innerRadius(radiusAt(clay, level), clay.raised), level * tall)), [0, 0, tall * 3], () => ({ color: SOOT }), 60);
+    return a;
+  };
+}
+
 function layFireChannel(a: Carver, x: number, length: number): void {
   a.box([0.2, length, 0.012], [x, 0, 0.008], IRON, 0.003);
   a.box([0.12, length - 0.1, 0.006], [x, 0, 0.017], EMBER, 0, { glow: true });
@@ -139,7 +153,8 @@ function carveChamber(chamber: Chamber, i: number): () => Carver {
   };
 }
 
-export const MODELS: Recipes = {
+export const MODELS = {
+  ...Object.fromEntries(OLD_POTS.flatMap((clay, i) => (i === MISSING ? [] : [[`old_pot${i + 1}`, ageInFire(clay, i)]]))),
   ...Object.fromEntries(chambers.map((chamber, i) => [`chamber${i + 1}`, carveChamber(chamber, i)])),
   passage: () => {
     const a = new Carver(4310, 0.35);
@@ -160,7 +175,7 @@ export const MODELS: Recipes = {
   },
   shaft: () => {
     const a = new Carver(4312, 0.35);
-    const [skin, sides, courses, radius] = [brickSkin(a, 0.1), 28, 16, LIFT.half * Math.SQRT2 + 0.04];
+    const [skin, sides, courses, radius] = [brickSkin(a, 0.1), 28, 16, LIFT.shaft];
     const rows = Array.from({ length: courses + 1 }, (_, course) => Array.from({ length: sides + 1 }, (__, side): Vec => {
       const turn = (side / sides) * Math.PI * 2;
       return [Math.sin(turn) * radius, Math.cos(turn) * radius, (course / courses) * (LIFT.sinks - 0.04)];
@@ -170,6 +185,13 @@ export const MODELS: Recipes = {
       const isWayOut = Math.cos(turn) > 0 && Math.abs(Math.sin(turn)) * radius < CRAWLWAY.halfWidth && ((course + 0.5) / courses) * LIFT.sinks < DOORWAY.height;
       return isWayOut ? null : skin(course * sides + Math.floor((side + (course % 2)) / 2), (course / courses) * 0.6);
     }, 14);
+    return a;
+  },
+  chain: () => {
+    const a = new Carver(4315, 0);
+    const [link, low, high] = [0.075, KILN.floor - LIFT.sinks + 0.5, KILN.shelves[2] + 0.9];
+    for (let i = 0; low + i * link < high; i += 1) a.ring(0.026, 0.008, [0, 0, low + i * link], IRON, 8, 4, [Math.PI / 2, 0, (i % 2) * (Math.PI / 2)]);
+    a.ring(0.075, 0.014, [0, 0, low - 0.08], IRON, 14, 6, [Math.PI / 2, 0, 0]);
     return a;
   },
   lift_floor: () => {
@@ -203,3 +225,5 @@ export const MODELS: Recipes = {
     return a;
   },
 };
+
+export const ANSWERS: Readonly<Record<string, Answer>> = Object.fromEntries(Object.keys(MODELS).map((name) => [name, name.startsWith("old_pot") || name === "chain" ? "use" : "built in"]));

@@ -11,8 +11,6 @@ import type { Premises } from "./premises.ts";
 import type { SharedNotes } from "./venue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
-const REACH = { open: 45, close: 70 } as const;
-
 const packages = new Map<string, VenuePackage>();
 
 onRelease(() => {
@@ -20,7 +18,7 @@ onRelease(() => {
   packages.clear();
 });
 
-const isUnpacked = (name: string): boolean => Boolean(packages.get(name)?.opened);
+const isUnpacked = (folder: string): boolean => Boolean(packages.get(folder)?.opened);
 
 interface Address extends Premises {
   readonly wasReady: boolean;
@@ -34,11 +32,11 @@ export class Venues implements Fixture {
   #benches: BenchStore | null = null;
 
   constructor(premises: readonly Premises[]) {
-    this.#addresses = premises.map((own) => ({ ...own, wasReady: isUnpacked(own.name), raising: null, living: null }));
+    this.#addresses = premises.map((own) => ({ ...own, wasReady: isUnpacked(own.folder), raising: null, living: null }));
   }
 
   isAtHand(key: object): boolean {
-    return this.#addresses.some((address) => address.key === key && isUnpacked(address.name));
+    return this.#addresses.some((address) => address.key === key && isUnpacked(address.folder));
   }
 
   isLocked(key: object): boolean {
@@ -92,16 +90,17 @@ export class Venues implements Fixture {
 
   step(frame: VenueFrame): void {
     this.#benches = frame.benches;
-    const awayFrom = ({ stance }: Address) => Math.hypot(stance.x - frame.focus.x, stance.z - frame.focus.z);
-    for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
-    for (const [name, delivery] of packages) {
-      const isWanted = this.#addresses.some((address) => address.name === name && awayFrom(address) < REACH.close);
+    const awayFrom = ({ entry }: Address) => Math.hypot(entry.x - frame.focus.x, entry.z - frame.focus.z);
+    const isLeft = (address: Address) => awayFrom(address) > address.reach.close;
+    for (const address of this.#addresses) if (isLeft(address)) this.#close(address);
+    for (const [folder, delivery] of packages) {
+      const isWanted = this.#addresses.some((address) => address.folder === folder && !isLeft(address));
       if (isWanted && !delivery.isWorthRetrying) continue;
       delivery.dispose();
-      packages.delete(name);
+      packages.delete(folder);
     }
-    const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
-    for (const { name } of awaited) if (!packages.has(name)) packages.set(name, new VenuePackage(name));
+    const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < address.reach.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
+    for (const { folder } of awaited) if (!packages.has(folder)) packages.set(folder, new VenuePackage(folder));
     this.#prepareNext(awaited, frame.benches);
     for (const living of this.#living) living.step(frame);
   }
@@ -116,7 +115,7 @@ export class Venues implements Fixture {
 
   #prepareNext(awaited: readonly Address[], benches: BenchStore): void {
     for (const address of awaited) {
-      const delivery = packages.get(address.name)!;
+      const delivery = packages.get(address.folder)!;
       if (delivery.unpack()) return;
       if (!delivery.opened) continue;
       address.raising ??= raiseVenue(address.name, address.stance, address.room, delivery.opened, benches);

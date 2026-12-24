@@ -5,6 +5,7 @@ import type { KeeperPose } from "../../world/keeper.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { STILL } from "../../world/sways.ts";
 import type { Guest, LiveRoom, Moment, Piece, Running } from "../venue.ts";
+import { depthOf, pullChain } from "../old_kiln/lift.ts";
 import { DOOR, kilnAt } from "./firing.ts";
 import { AT_THE_WHEEL, leanOverWheel, standStraight, throwPot } from "./potter.ts";
 import { BESIDE_THE_WHEELS, KILN, KILN_AT, WHEELS } from "./sizes.ts";
@@ -73,7 +74,7 @@ export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: 
     if (note) live.play(hum(hertzOf(note.pitch), note.steps * STEP_SECONDS), WHEELS[0]!);
   };
 
-  const heat = (clock: number, dt: number) => {
+  const heat = ({ clock, dt, guests }: Moment) => {
     const { door, fire, isFiring } = kilnAt(live.notes.read("kiln"), clock * 1000);
     live.move("kilnDoor", placeKilnDoor(door));
     live.show("kilnFire", fire > 0);
@@ -82,12 +83,15 @@ export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: 
     if (isBurning !== wasBurning) live.play(clankIron, MOUTH);
     if (isBurning && clock % CRACKLES_EVERY < dt) live.play(crackle, MOUTH);
     wasBurning = isBurning;
-    if (!isFiring) live.offer({ at: MOUTH, verb: "Fire the kiln", press: () => live.notes.write("kiln", "fire") });
+    const isEmpty = depthOf(live.notes, clock) === 0 && guests.every((guest) => awayFrom(KILN_AT)(guest) > KILN.radius);
+    if (!isFiring && isEmpty) live.offer({ at: MOUTH, verb: "Fire the kiln", press: () => live.notes.write("kiln", "fire") });
+    const chain = pullChain(live.notes, clock, "shop");
+    if (chain) live.offer(chain);
   };
 
   return {
     step(moment) {
-      const { clock, dt, guests } = moment;
+      const { clock, guests } = moment;
       const sitters = wheels.map((wheel) => wheel.sitterAmong(guests));
       const isThrowing = !sitters[0] && clock - masters.leftAt() / 1000 > LEFT_ALONE_FOR;
       const master = isThrowing ? throwPot(clock, live.room.seed) : null;
@@ -98,7 +102,7 @@ export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: 
       }
       mind(moment, sitters, isThrowing, master?.isWorking === true);
       if (isThrowing) humAlong(clock);
-      heat(clock, dt);
+      heat(moment);
     },
   };
 }

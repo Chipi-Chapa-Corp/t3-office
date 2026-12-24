@@ -30,6 +30,7 @@ const INSIDE = { quad: { x0: -HALL.halfWidth, x1: HALL.halfWidth, z0: HALL.back,
 const STAIRS = { x0: STEPS.from, x1: STEPS.from + STEPS.width, z0: HALL.gallery - STEPS.risers * STEPS.tread, z1: HALL.gallery };
 const LANES: HallPlan = {
   spaces: [INSIDE],
+  wings: [],
   entrance: HALL.drop,
   ...encloseSpace(INSIDE, 0.16, [{ ...DOOR, isDoor: true }, { ...WINDOW, isDoor: false }]),
   floors: (at) => ({

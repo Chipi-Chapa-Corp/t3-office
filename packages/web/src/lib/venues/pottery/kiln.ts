@@ -9,16 +9,16 @@ const COURSE = 0.15;
 const BRICKS = [0x9c4a35, 0xa95a40, 0x8a4032, 0xb56c4e, 0x74382e, 0x9f5a46] as const;
 const SOOT = 0x2a1d1a;
 const MORTAR = 0xcdb79c;
-const SHOULDER = 1.42;
+const SHOULDER = 1.95;
 const NECK = 0.4;
 const FRAME = 14;
-const LINING = [[0.98, KILN.floor], [1, 0.75], [1, 1.1], [0.9, KILN.mouth.crown + 0.02], [0.68, 1.62], [0.01, 1.86]] as const;
+const LINING = [[0.98, KILN.floor], [1, 0.75], [1, 1.4], [0.96, KILN.mouth.crown + 0.02], [0.68, 2.3], [0.01, 2.6]] as const;
 const LINING_SIDES = 24;
 const MOUTH_TURN = 0.5;
 
 function girthAt(z: number): number {
   if (z < SHOULDER) return KILN.radius - 0.05 * Math.sin((z / SHOULDER) * Math.PI);
-  const share = Math.min(1, (z - SHOULDER) / 1.65);
+  const share = Math.min(1, (z - SHOULDER) / 1.4);
   return mix(KILN.radius, NECK, share * share * (3 - 2 * share) * 0.86 + share * 0.14);
 }
 
@@ -63,7 +63,7 @@ function mouth(a: Carver): void {
     const [x, z] = [Math.cos(turn) * (half + 0.06), spring + Math.sin(turn) * (KILN.mouth.crown - spring + 0.06)];
     a.box([0.085, 0.2, 0.15], [x, front(x) + 0.06, z], BRICKS[(i * 5) % BRICKS.length]!, 0.008, { turn: [0, UP - turn, 0] });
   }
-  a.box([half * 2 + 0.34, 0.34, 0.07], [0, front(half) + 0.02, KILN.sill - 0.03], MORTAR, 0.015);
+  a.box([half * 2 + 0.34, 0.34, 0.07], [0, front(half) + 0.02, KILN.sill - 0.06], MORTAR, 0.015);
 }
 
 function line(a: Carver, girth: number, skinAt: (z: number) => Skin): void {
@@ -87,7 +87,7 @@ export const KILN_MODELS = {
     wall(a);
     mouth(a);
     inside(a);
-    for (const z of [0.3, 1.5, 2.12, 2.84]) {
+    for (const z of [0.06, 2.06, 2.5, 3]) {
       a.ring(girthAt(z) + 0.012, 0.017, [0, 0, z], IRON, 40, 5);
       a.box([0.06, 0.05, 0.09], around(girthAt(z) + 0.03, 1.1, z), IRON, 0.01, { turn: [0, 0, 1.1] });
     }
@@ -102,8 +102,8 @@ export const KILN_MODELS = {
   },
   kiln_shelf: () => {
     const a = new Carver(4102, 0.3);
-    a.box([0.98, 0.72, 0.022], [0, 0, 0.011], 0xd8c6a8, 0.006);
-    for (const x of [-0.42, 0.42]) for (const y of [-0.28, 0.28]) a.box([0.06, 0.06, 0.36], [x, y, -0.18], 0xcbb594, 0.005);
+    a.box([0.98, 0.34, 0.022], [0, 0.68, 0.011], 0xd8c6a8, 0.006);
+    for (const x of [-0.42, 0.42]) a.box([0.06, 0.22, 0.1], [x, 0.72, -0.05], 0xcbb594, 0.005);
     return a;
   },
   kiln_door: () => {
@@ -114,21 +114,21 @@ export const KILN_MODELS = {
       return [half + Math.cos(turn) * half, spring + Math.sin(turn) * (crown - spring)];
     })].map(([x, z]) => [x!, z! - KILN.sill] as const);
     a.at([0, 0.05, 0], [UP, 0, 0], () => a.plate(outline, 0.1, [0, 0, 0], 0x86705f, 0.012));
-    for (let row = 0; row < 6; row += 1) for (let i = 0; i < 4; i += 1) {
-      const [x, z] = [0.115 + i * 0.21 + (row % 2) * 0.03, 0.09 + row * 0.115];
+    for (let row = 0; row < 15; row += 1) for (let i = 0; i < 5; i += 1) {
+      const [x, z] = [0.1 + i * 0.195 + (row % 2) * 0.03, 0.09 + row * 0.115];
       if (Math.hypot((x - half) / half, Math.max(0, z + 0.05 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.18, 0.02, 0.095], [x, -0.058, z], BRICKS[(row * 3 + i * 2) % BRICKS.length]!, 0.006);
     }
-    for (const z of [0.16, 0.6]) {
-      a.box([0.74, 0.014, 0.05], [0.37, -0.074, z], IRON, 0.004);
+    for (const z of [0.3, 1.2]) {
+      a.box([half * 1.8, 0.014, 0.05], [half * 0.9, -0.074, z], IRON, 0.004);
       a.cylinder(0.026, 0.1, [0, -0.06, z - 0.05], IRON, 0.004, 10);
     }
-    a.ring(0.045, 0.011, [half, -0.078, 0.38], STEEL, 14, 5, [UP, 0, 0]);
-    a.tube([[0.74, -0.075, 0.3], [0.74, -0.13, 0.32], [0.74, -0.13, 0.46], [0.74, -0.075, 0.48]], 0.012, STEEL, 6);
+    a.ring(0.045, 0.011, [half, -0.078, 0.92], STEEL, 14, 5, [UP, 0, 0]);
+    a.tube([[0.86, -0.075, 0.84], [0.86, -0.13, 0.86], [0.86, -0.13, 1.02], [0.86, -0.075, 1.04]], 0.012, STEEL, 6);
     return a;
   },
   kiln_fire: () => {
     const a = new Carver(4104, 0);
-    line(a, 0.97, (z) => ({ color: blend(0xffb45a, 0xe2521f, Math.min(1, z / 1.7)), code: GLOW_CODE }));
+    line(a, 0.97, (z) => ({ color: blend(0xffb45a, 0xe2521f, Math.min(1, z / 2.4)), code: GLOW_CODE }));
     a.cylinder(0.94, 0.012, [0, 0, KILN.floor + 0.03], 0xff9a45, 0, 20, { glow: true });
     return a;
   },

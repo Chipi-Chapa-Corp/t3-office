@@ -39,10 +39,10 @@ beforeAll(async () => {
   stubBrowser();
   const layout = createMap(3, 3);
   place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
-  for (const { name } of VENUES) {
-    const { MODELS } = await modelsOf[`./${name}/models.ts`]!();
+  for (const { folder } of TESTED) {
+    const { MODELS } = await modelsOf[`./${folder}/models.ts`]!();
     const shaded = vi.spyOn(VoxelShade.prototype, "openness");
-    packs.set(name, { bytes: bakeVenue(MODELS), corners: shaded.mock.calls.length });
+    packs.set(folder, { bytes: bakeVenue(MODELS), corners: shaded.mock.calls.length });
     shaded.mockRestore();
   }
 }, 120_000);
@@ -61,6 +61,12 @@ function stubRoom(room: Room): LiveRoom {
   return { room, inWorld: new THREE.Matrix4(), notes: { read: () => null, write: ignore }, move: ignore, pose: ignore, sculpt: () => ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore, hang: ignore, inRoom: ({ x, y, z }) => [x, y, z] };
 }
 
+interface Tested extends VenueFront {
+  readonly folder: string;
+}
+
+const TESTED = VENUES.flatMap((front): Tested[] => [front.name, ...(front.hall?.wings ?? []).map(({ folder }) => folder)].map((folder) => ({ ...front, folder })));
+
 interface Address {
   readonly stance: Stance;
   readonly room: Room;
@@ -69,7 +75,7 @@ interface Address {
   hasFloor(across: number, out: number): boolean;
 }
 
-function addressOf({ name, trade, hall }: VenueFront): Address {
+function addressOf({ name, folder, trade, hall }: Tested): Address {
   if (!hall) {
     const shop = shopOf(trade);
     return { stance: shop, room: roomOf(shop), walls: wallsOf(shop), halfWidth: shop.building.w / 2, hasFloor: () => true };
@@ -78,7 +84,7 @@ function addressOf({ name, trade, hall }: VenueFront): Address {
   const planned = planHall({ ...building, kind: "hall", x: 0, z: 400, sign: SIGNS.indexOf(trade) }, name, hall);
   const { pits, pieces } = hall.floors(planned, { read: () => null });
   const hasFloor = (across: number, out: number) => !pits.some((pit) => inQuad(pit, across, out)) || pieces.some(({ quad }) => inQuad(quad, across, out));
-  return { stance: planned, room: hallPremisesOf([planned])[0]!.room, walls: collideSpaces(planned, hall.walls), halfWidth: planned.halfWidth, hasFloor };
+  return { stance: planned, room: hallPremisesOf([planned]).find((premises) => premises.folder === folder)!.room, walls: collideSpaces(planned, hall.walls), halfWidth: planned.halfWidth, hasFloor };
 }
 
 function frameAt(shop: Stance, away: number): VenueFrame {
@@ -120,7 +126,7 @@ it("gives every hall walls that people can see", () => {
   expect(VENUES.filter(({ trade, hall }) => hall && !HALL_WALLS[trade]).map(({ name }) => name)).toEqual([]);
 });
 
-describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s", (name, front) => {
+describe.each(TESTED.map((front) => [front.folder, front] as const))("the venue %s", (name, front) => {
   it("stays within its budget", () => {
     const { bytes, corners } = packs.get(name)!;
     const kilobytes = gzipSync(new Uint8Array(bytes)).length / 1024;
@@ -148,7 +154,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     expect(outside).toEqual([]);
   });
 
-  it("lets a visitor walk from the door to every seat and up to the keeper", async () => {
+  it.runIf(name === front.name)("lets a visitor walk from the door to every seat and up to the keeper", async () => {
     const { solids } = openPack(name);
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
     const address = addressOf(front);
@@ -163,7 +169,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     expect(Math.min(...own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE))).toBeGreaterThan(0.16);
   });
 
-  it("offers everything it can do to somebody who stands in front of it, with no seat in the way", async () => {
+  it.runIf(name === front.name)("offers everything it can do to somebody who stands in front of it, with no seat in the way", async () => {
     const { kit, solids } = openPack(name);
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
     const address = addressOf(front);
@@ -190,8 +196,8 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const { stance: shop, room } = addressOf(front);
     const { back, front: ahead, halfWidth } = room;
     const middle = (back + ahead) / 2;
-    const parts = [{ x0: -halfWidth, x1: 0, z0: back, z1: ahead }, { x0: 0, x1: halfWidth, z0: back, z1: middle }];
-    const living = raise(name, shop, { ...room, parts, deep: 0.8 }, { venue, kit: new Kit(kit), solids });
+    const parts = [{ x0: -halfWidth, x1: 0, z0: back, z1: ahead }, { x0: 0, x1: halfWidth, z0: back, z1: middle }].map((quad) => ({ quad, low: -0.55, high: room.height }));
+    const living = raise(name, shop, { ...room, parts }, { venue, kit: new Kit(kit), solids });
     const isInside = (across: number, up: number, out: number) => living.holds({ ...toWorldSpot(shop, across, out), y: shop.y + up });
     expect([isInside(-1, 0, ahead - 0.3), isInside(1, 0, middle - 0.3), isInside(-1, -0.7, middle)]).toEqual([true, true, true]);
     expect([isInside(1, 0, ahead - 0.3), isInside(-1, room.height + 0.1, middle), isInside(-1, -0.9, middle)]).toEqual([false, false, false]);
@@ -216,7 +222,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
 describe("the venues of the town", () => {
   it("each have a folder, and every folder is in the list", () => {
     const folders = Object.keys(venues).map((file) => file.split("/")[1]);
-    expect(folders.toSorted()).toEqual(VENUES.map(({ name }) => name).toSorted());
+    expect(folders.toSorted()).toEqual(TESTED.map(({ folder }) => folder).toSorted());
   });
 
   it("fetch nothing from afar, stay locked until they are ready, outlive a new plan of the town, and are given back when everybody has left", async () => {

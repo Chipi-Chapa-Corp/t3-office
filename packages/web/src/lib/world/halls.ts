@@ -49,7 +49,7 @@ export function isInSpace({ quad, low, high }: Space, across: number, up: number
 
 export function isInHall(hall: Hall, x: number, z: number, y: number): boolean {
   const { across, out } = toLocalSpot(hall, x, z);
-  return hall.plan.spaces.some((space) => isInSpace(space, across, y - hall.y, out));
+  return [hall.plan, ...hall.plan.wings].some(({ spaces }) => spaces.some((space) => isInSpace(space, across, y - hall.y, out)));
 }
 
 export function coverOf(hall: Hall): Quad {

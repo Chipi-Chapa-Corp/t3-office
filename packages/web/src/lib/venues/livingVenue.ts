@@ -7,6 +7,7 @@ import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch } from "../world/kitBatch.ts";
+import { isInSpace } from "../world/halls.ts";
 import { BLOCK_Y } from "../world/levels.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
@@ -14,7 +15,6 @@ import { TownSeats } from "../world/seats.ts";
 import type { RoomLamp } from "../world/shopRooms.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { glazeRoom } from "./panes.ts";
-import { isWithin } from "./premises.ts";
 import type { Deed, Furnishing, Guest, LiveRoom, Moment, Piece, Ring, Room, Running } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 
@@ -253,7 +253,6 @@ export class LivingVenue {
   }
 
   #isInside([across, up, out]: Vec): boolean {
-    const { deep, height, parts } = this.#room;
-    return up > -deep && up < height && isWithin(parts, across, out);
+    return this.#room.parts.some((part) => isInSpace(part, across, up, out));
   }
 }

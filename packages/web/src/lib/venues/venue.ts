@@ -6,9 +6,10 @@ import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
 import type { Kit } from "../world/kitMesh.ts";
-import type { Placement, Quad } from "../world/plan.ts";
+import type { Placement } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
+import type { Space } from "./hall.ts";
 
 export type Recipes = Readonly<Record<string, () => Carver>>;
 
@@ -26,7 +27,7 @@ export interface Room {
   readonly doorX: number;
   readonly paint: number;
   readonly seed: number;
-  readonly parts: readonly Quad[];
+  readonly parts: readonly Space[];
 }
 
 export interface Piece extends Pick<Placement, "pitch" | "roll" | "tint"> {
