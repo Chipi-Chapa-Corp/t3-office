@@ -19,7 +19,7 @@ export const BEANSTALK = 1.05;
 export const THERMOS: Vec = [1.05, 2.1, -1.1];
 export const TRAIN_STANDS = 48;
 export const DOOR_AT = TRAIN_STANDS - 6.5 - 7 * LENGTH.gangway - 6.5 * COACH.long;
-export const CLOCK: Vec = [DOOR_AT + 13, 3.55, PLATFORM.out - 0.9];
+export const CLOCK: Vec = [DOOR_AT + 8, 3.55, PLATFORM.out - 0.9];
 
 const over = (piece: Piece): Piece => ({ ...piece, at: [piece.at[0], INSIDE.high - piece.at[1], -piece.at[2]], pitch: (piece.pitch ?? 0) + Math.PI });
 const sectionsOf = ({ from, to }: Berth): number[] => {
@@ -93,6 +93,23 @@ const skies = (berth: Berth): Piece[] => {
   ];
 };
 
+export interface Lamp {
+  readonly at: Vec;
+  readonly reach: number;
+  readonly color: number;
+  readonly strength: number;
+}
+
+export function lampOf(berth: Berth): Lamp {
+  const { carriage, weather } = berth;
+  const middle = middleOf(berth);
+  const color = LAMPLIGHT[carriage];
+  const down = weather.isUpsideDown;
+  if (carriage === "field") return { at: [middle - 4, down ? -4 : 6, -7], reach: 34, color, strength: 6.5 };
+  if (carriage === "kitchen") return { at: [middle - 0.65, down ? INSIDE.high - 1.2 : 1.2, down ? 0.75 : -0.75], reach: 8, color, strength: 5 };
+  return { at: [middle, down ? 1 : 2.1, 0], reach: weather.isEndless ? 40 : 11, color, strength: weather.isAsleep ? 1.5 : 4.2 };
+}
+
 export function dressTrain(berths: readonly Berth[]): Piece[] {
   const rear = berths.at(-1)!;
   return [...berths.flatMap(dressBerth), ...berths.filter(({ carriage }) => carriage === "field").flatMap(skies), { asset: "cab", at: [0, 0, 0] }, { asset: "end_wall", at: [rear.from - 0.1, 0, 0] }];
@@ -123,7 +140,7 @@ export function dressStation(train: Train): Piece[] {
       const across = TRAIN_STANDS - 6.5 - LENGTH.gangway - COACH.long / 2 - i * (COACH.long + LENGTH.gangway);
       return [{ asset: "coach", at: [across, 0, track] }, { asset: "bellows", at: [across + COACH.long / 2 + LENGTH.gangway / 2, 0, track] }];
     }),
-    { asset: "departures", at: [DOOR_AT + 7, 3.9, out + 0.8], turn: -QUARTER },
+    { asset: "departures", at: [DOOR_AT + 16, 3.9, out + 1.4], turn: -QUARTER },
     { asset: "great_clock", at: CLOCK, turn: QUARTER },
     { asset: "tunnel_mouth", at: [each.at(-1)! + STATION.bay / 2, 0, track] },
     { asset: "tunnel_mouth", at: [each[0]! - STATION.bay / 2, 0, track], turn: Math.PI },

@@ -6,7 +6,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { Moves } from "../moves.ts";
 import { chime, GATE_FALLS, LIFT_BELL, PLANK_FALLS, strike } from "../other_office/sounds.ts";
 import { berthAt, type Berth, berthsOf, CARRIAGES, type Carriage, carryOver, LENGTH, type Train } from "./carriages.ts";
-import { BEANSTALK, CLOCK, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, LAMPLIGHT, middleOf, PLATFORM, ROOF, TERMINUS, THERMOS, TOY_UP, toySpot } from "./dress.ts";
+import { BEANSTALK, CLOCK, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, lampOf, middleOf, PLATFORM, ROOF, TERMINUS, THERMOS, TOY_UP, toySpot } from "./dress.ts";
 import { INSIDE, TOY } from "./interiors.ts";
 import { BELONGINGS, type Belonging, DEEDS, find, FIRST_RIDE, isWithinReach, type Journey, lift, readJourney, readRide, setDown, writeRide } from "./journey.ts";
 import { CONDUCTOR } from "./staff.ts";
@@ -46,7 +46,7 @@ interface TrainNames extends Names {
 const numbered = <Name extends string, Value>(name: Name, count: number, value: (i: number) => Value) =>
   Object.fromEntries(Array.from({ length: count }, (_, i) => [`${name}${i}`, value(i)])) as Record<Numbered<Name>, Value>;
 
-const gloom = (color: number, from: number, to: number, strength: number, ambient: number, moon = 0): Air => ({ dark: 1, moon, colour: 0.95, fog: { color, from, to }, ambient: { color: ambient, strength } });
+const gloom = (color: number, from: number, to: number, strength: number, ambient: number, moon = 0): Air => ({ dark: 1, moon, colour: 0.78, fog: { color, from, to }, ambient: { color: ambient, strength } });
 const AIRS = {
   platform: gloom(0x0b1210, 14, 120, 0.28, 0x8aa39a),
   carriage: gloom(0x050608, 9, 62, 0.22, 0x9a8f86),
@@ -355,7 +355,7 @@ class LiveTrain {
       : berth?.weather.isAsleep ? AIRS.asleep
       : AIRS.carriage;
     this.#live.breathe(air, air === AIRS.dim ? 0.25 : 0.7);
-    this.#berths.forEach((one, i) => this.#live.shine(i, one.weather.isEndless && !isLit ? 0 : one.weather.isAsleep ? 1 : 3.4));
+    this.#berths.forEach((one, i) => this.#live.shine(i, one.weather.isEndless && !isLit ? 0 : lampOf(one).strength));
   }
 
   #arrive(you: Now["guests"][number], { arrivedSince }: Journey, clock: number): void {
@@ -458,7 +458,8 @@ export default {
       seats: {},
       keys: {},
       lights: [
-        ...berths.map((berth) => ({ at: [middleOf(berth), berth.carriage === "field" ? 5 : 2.1, 0] as Vec, reach: berth.weather.isEndless ? 40 : 11, color: LAMPLIGHT[berth.carriage], strength: 3.4 })),
+        ...berths.map(lampOf),
+        { at: [bench.to - 1.9, 2.1, 0.2], reach: 3.6, color: 0xffc07a, strength: 2.6 },
         { at: [2.6, 2, 0], reach: 6, color: 0xffb870, strength: 2.4 },
         ...[-4, -2, 0, 2, 4, 6].map((i) => ({ at: [DOOR_AT + 13 + i * 6, 3.4, PLATFORM.out + 0.9] as Vec, reach: 12, color: 0xffcf8f, strength: 3.8 })),
         { at: [60, 1.2, PLATFORM.out + STATION.track] as Vec, reach: 16, color: 0xfff0c8, strength: 7 },

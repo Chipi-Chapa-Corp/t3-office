@@ -132,7 +132,7 @@ describe("the other office", () => {
     const kept = planned.reduce((sum, { furniture }) => sum + furniture.length, 0);
     const all = planned.reduce((sum, { office }) => sum + office.furniture.length, 0);
     expect(kept / all).toBeGreaterThan(0.75);
-    for (const { furniture, office } of planned) expect(furniture.length).toBeGreaterThanOrEqual(Math.floor(office.furniture.length * 0.1));
+    for (const [seed, { furniture, office }] of planned.entries()) expect(furniture.length, `office ${seed}, ${office.length.toFixed(1)} m, ${office.furniture.length} pieces`).toBeGreaterThanOrEqual(Math.floor(office.furniture.length * 0.1));
   });
 
   it("can be solved after any mess somebody made of it", () => {

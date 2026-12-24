@@ -41,19 +41,28 @@ class Clerk {
     this.rehearsal.press(verb);
   }
 
+  push(across: number, seconds: number): void {
+    const { rehearsal } = this;
+    const until = rehearsal.clock + seconds;
+    rehearsal.walk(across, 0, () => rehearsal.clock > until);
+  }
+
   passGate(gate: number, seconds: number): void {
     const at = this.plan.gates[gate]!;
     this.go([at - 0.7, 0]);
-    for (let waited = 0; waited < seconds && !this.rehearsal.walk(at + 0.9, 0); waited += 1) this.rehearsal.wait(0.3);
+    this.push(at + 0.9, seconds);
     expect(this.rehearsal.at[0], `gate ${gate}`).toBeGreaterThan(at + 0.5);
   }
 }
 
 describe("walking through the other office", () => {
   it("has walls that hold, and gates that nobody passes alone", () => {
-    const { plan, rehearsal } = new Clerk(20);
-    expect(rehearsal.walk(plan.gates[0] + 1, 0)).toBe(false);
-    rehearsal.walk(plan.gates[0] - 2, plan.office.half + 4);
+    const clerk = new Clerk(20);
+    const { plan, rehearsal } = clerk;
+    clerk.push(plan.gates[0] + 1, 6);
+    expect(rehearsal.at[0]).toBeLessThan(plan.gates[0]);
+    const from = rehearsal.clock;
+    rehearsal.walk(plan.gates[0] - 2, plan.office.half + 4, () => rehearsal.clock > from + 5);
     expect(Math.abs(rehearsal.at[2])).toBeLessThan(plan.office.half);
   });
 
@@ -81,8 +90,7 @@ describe("walking through the other office", () => {
     clerk.passGate(2, 5);
     clerk.hold("c", 9);
     clerk.go([plan.gap[0] - 0.6, 0]);
-    rehearsal.walk(plan.gap[0] + 1, 0);
-    for (let waited = 0; waited < 30 && !rehearsal.walk(plan.gap[1] + 0.6, 0); waited += 1) rehearsal.wait(0.2);
+    clerk.push(plan.gap[1] + 0.6, 30);
     expect(rehearsal.at[0]).toBeGreaterThan(plan.gap[1] + 0.3);
     for (const typist of TYPISTS) clerk.hold(typist, 7);
     rehearsal.wait(20);

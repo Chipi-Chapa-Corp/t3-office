@@ -152,7 +152,7 @@ export function planShift(office: OfficeBelow): ShiftPlan {
     [[first + 0.7, 0], stands.q, stands.r, [second - 0.7, 0]],
     [[second + 0.7, 0], [second + 1.4, -half + 1.4], ...clerks.map(([at, out]): Spot => [at - 1, out])],
     [[third + 0.7, 0], stands.c, [gap[0] - 0.6, 0]],
-    [[gap[1] + 0.5, 0], ...TYPISTS.map((typist) => stands[typist]), visitor],
+    [[gap[1] + 0.7, 0], ...TYPISTS.map((typist) => stands[typist]), visitor],
   ];
   const all = [...rooms.map(({ quad }) => quad), { x0: 0, x1: length, z0: -half, z1: half }];
   const extent = { x0: Math.min(...all.map(({ x0 }) => x0)), x1: Math.max(...all.map(({ x1 }) => x1)), z0: Math.min(...all.map(({ z0 }) => z0)), z1: Math.max(...all.map(({ z1 }) => z1)) };

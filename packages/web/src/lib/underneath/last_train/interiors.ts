@@ -100,7 +100,7 @@ export const INTERIOR_MODELS = {
   },
   water: () => {
     const a = new Carver(5220, 0);
-    a.box([INSIDE.section, INSIDE.wide, 0.03], [0, 0, 0.055], WATER, 0, { glass: true });
+    a.box([INSIDE.section, INSIDE.wide, 0.03], [0, 0, 0.055], WATER);
     for (let i = 0; i < 5; i += 1) a.ring(0.08 + a.random() * 0.12, 0.004, [(a.random() - 0.5) * 2.2, (a.random() - 0.5) * 2.4, 0.073], 0x9fd0d2, 18, 4);
     return a;
   },
