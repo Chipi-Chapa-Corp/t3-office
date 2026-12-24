@@ -131,7 +131,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     raised,
     roads,
     paths: town.paths,
-    placements: [...town.placements.filter(({ x, z }) => !isInShopsWay(town.shops, x, z)), ...town.barriers],
+    placements: [...town.placements.filter(({ x, z }) => !isInShopsWay(town.entrances, x, z)), ...town.barriers],
     things: town.things,
     buildings: town.buildings,
     glows: [...town.glows, ...town.buildings.flatMap(glowUplights)],

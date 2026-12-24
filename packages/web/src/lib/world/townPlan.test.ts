@@ -6,6 +6,7 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { ACCENTS } from "./accents.ts";
+import { venueOf } from "../venues/index.ts";
 import { SIGNS } from "./houseRow.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
@@ -82,7 +83,7 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
 
   it("has a shop of every trade", () => {
     const inTown = place.shops.list.filter(({ x, z }) => inQuad(place.plan.walkable, x, z));
-    expect(new Set(inTown.map(({ trade }) => trade))).toEqual(new Set(SIGNS));
+    expect(new Set(inTown.map(({ trade }) => trade))).toEqual(new Set(SIGNS.filter((trade) => !venueOf(trade)?.hall)));
   });
 
   it("has no shop the edge of the town cuts through", () => {

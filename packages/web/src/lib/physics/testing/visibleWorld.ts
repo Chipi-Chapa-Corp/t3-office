@@ -13,11 +13,13 @@ import {
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
 import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
+import { hallPremisesOf } from "../../venues/premises.ts";
 import { type RaisedBlock, raiseBuildings } from "../../world/architecture.ts";
 import { furnishCellar } from "../../world/cellar/cellarFittings.ts";
 import { isBelowStreet } from "../../world/cellar/cellarPlan.ts";
 import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
+import type { Hall } from "../../world/halls.ts";
 import { HouseStage } from "../../world/houses/open/houseStage.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
@@ -26,7 +28,7 @@ import { wrapTown } from "../../world/townMesh.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
-import { type Disc, type Placement, type Stance, SHRUBS } from "../../world/plan.ts";
+import { type Disc, type Placement, type Stance, SHRUBS, toWorldSpot } from "../../world/plan.ts";
 import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
@@ -77,6 +79,17 @@ function fillPond({ x, z }: Disc): THREE.Mesh {
   return pond;
 }
 
+function shutHall(hall: Hall): THREE.Mesh[] {
+  return hall.plan.doors.map(({ quad: { x0, x1, z0, z1 }, low, high }) => {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, high - low, z1 - z0), new THREE.MeshBasicMaterial());
+    const { x, z } = toWorldSpot(hall, (x0 + x1) / 2, (z0 + z1) / 2);
+    door.name = "shut hall";
+    door.position.set(x, hall.y + (low + high) / 2, z);
+    door.rotation.y = hall.rotY;
+    return door;
+  });
+}
+
 function standKeeper({ x, y, z }: Stance): THREE.Mesh {
   const keeper = new THREE.Mesh(new THREE.CylinderGeometry(KEEPER_GIRTH, KEEPER_GIRTH, 1.7, 16).translate(0, 0.85, 0), new THREE.MeshBasicMaterial());
   keeper.name = "shopkeeper";
@@ -105,6 +118,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   root.add(office.root, buildSkateparkMesh(layout), buildings, houses.root, fillPond(garden.pond!), ...ground);
   const fittings = exterior.shops.fittings.flat().map(({ placement }) => placement);
   root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
+  root.add(...exterior.shops.halls.flatMap(shutHall));
   root.add(...exterior.shops.posts.flatMap((post) => (post ? [standKeeper(post)] : [])));
   root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && (FLOORS.has(prop.asset) || !isSteppedOver(prop))).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
@@ -121,6 +135,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
+      ...hallPremisesOf(exterior.shops.halls).flatMap(({ doorways }) => doorways),
       ...exterior.parked,
       ...collideHomes(exterior.things),
       ...collideLoose([...props, ...fittings]),
