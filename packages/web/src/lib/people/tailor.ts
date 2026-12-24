@@ -64,7 +64,7 @@ export function reachBehind(body: Body, height: number): number {
   return Math.max((height < 1.34 ? back + collar : 0.066) + bag, isHooded && height > 1.14 && height < 1.4 ? HOOD(height)[0]! : 0, wrap);
 }
 
-function placeOn(body: Body, ease: (height: number) => number, x: number, height: number, isBack: boolean): { readonly point: Vec; readonly out: Vec } {
+export function placeOn(body: Body, ease: (height: number) => number, x: number, height: number, isBack: boolean): { readonly point: Vec; readonly out: Vec } {
   let [low, high] = [0, Math.PI / 2];
   for (let i = 0; i < 18; i += 1) {
     const middle = (low + high) / 2;
