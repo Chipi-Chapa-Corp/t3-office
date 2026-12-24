@@ -4,12 +4,14 @@ import type { Mover } from "./rules.ts";
 import type { Service } from "./services.ts";
 
 const IS_NEWS_FOR = 10;
-const TRUSTS_FOR = 6;
+const TRUSTS_FOR = 3;
 const REMEMBERS_FOR = 3;
 const CLOSES_PER_SECOND = 0.6;
 const SHARE_OF_SPEED = 0.35;
 const SAME_RUN = 1;
 const OUT_OF_STEP = 4;
+const IN_STEP = 0.3;
+const STANDS_BELOW = 0.1;
 
 interface Moment {
   readonly time: number;
@@ -71,6 +73,7 @@ export class Accord {
       } else this.#place(vehicle, late);
       vehicle.isLate = true;
       vehicle.cleared = late.granted;
+      vehicle.standsElsewhere = late.speed < STANDS_BELOW;
       vehicle.lateUntil = report.time + TRUSTS_FOR;
     }
   }
@@ -90,7 +93,7 @@ export class Accord {
 }
 
 export const isBehindOthers = ({ owes }: Driven) => owes > OUT_OF_STEP;
-export const isAheadOfOthers = ({ owes }: Driven) => owes < -OUT_OF_STEP;
+export const waitsForOthers = ({ owes, standsElsewhere }: Driven) => owes < (standsElsewhere ? IN_STEP : -OUT_OF_STEP);
 
 export function settle(vehicle: Driven, mover: Mover, dt: number): void {
   const most = mover.speed * SHARE_OF_SPEED * dt;
