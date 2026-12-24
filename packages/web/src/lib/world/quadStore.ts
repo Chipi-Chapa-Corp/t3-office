@@ -25,7 +25,6 @@ const [SHALLOW, FLAT] = [0.3, 0.1];
 const SPOTS_PER_METRE = 512;
 const QUAD_WORDS = 32;
 const SHORT_INDEX_QUADS = 16384;
-const FIRST_ROOM = 16384;
 export const UNPACK_WALL = `/ ${SPOTS_PER_METRE}.0`;
 
 export function pair(low: number, high: number): number {
@@ -49,9 +48,14 @@ export function edgeReach(depth: number, width: number, height: number): Reach {
 }
 
 class Section {
-  room = FIRST_ROOM;
+  room: number;
   count = 0;
-  words = new Uint32Array(FIRST_ROOM * QUAD_WORDS);
+  words: Uint32Array;
+
+  constructor(room: number) {
+    this.room = room;
+    this.words = new Uint32Array(room * QUAD_WORDS);
+  }
 
   grow(): void {
     const { words, room, count } = this;
@@ -89,13 +93,17 @@ function indexOf(quads: number): PackedGeometry["index"] {
 
 export class QuadStore {
   readonly #corners = new Uint32Array(36);
-  readonly #sections = [new Section(), new Section(), new Section()] as const;
+  readonly #sections: readonly [Section, Section, Section];
   #west = 0;
   #east = 0;
   #low = 0;
   #high = 0;
   #north = 0;
   #south = 0;
+
+  constructor(room: number) {
+    this.#sections = [new Section(room), new Section(room), new Section(room)];
+  }
 
   open(): void {
     for (const section of this.#sections) section.count = 0;

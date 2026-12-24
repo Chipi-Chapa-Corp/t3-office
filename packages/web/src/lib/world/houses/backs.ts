@@ -4,7 +4,7 @@ import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { climb } from "./greenery.ts";
 import { type Front, glazePane, type Hole, type House, raiseStoreys } from "./house.ts";
 import { balcony, furnish, IRON, sill, surround } from "./ornaments.ts";
-import { isYard, planYard, type Shed } from "./yard.ts";
+import { fitsShed, isYard, planYard, type Shed } from "./yard.ts";
 
 const DEPTH = 0.14;
 const PIPE = 0x4a4d55;
@@ -78,7 +78,7 @@ export function raiseBack(site: Site, house: House): void {
   const { b, finish, top, lot, glazing, sash } = house;
   const { w, d, color, seed, wall } = b;
   const rnd = seeded(seed + 13);
-  const { side, door, kitchen, gate, shed: hut } = planYard(b, lot.behind);
+  const { side, door, kitchen, gate, shed: hut } = planYard(b);
   site.within(0, 0, -d, Math.PI, () => {
     const { stone, trim } = site;
     if (!isYard(lot.behind)) {
@@ -94,7 +94,7 @@ export function raiseBack(site: Site, house: House): void {
     stone.relief(0, DOOR_ZONE - 0.08, w, 0.12, 0.05, trim);
     site.hang("wall_lantern", door.x - side * 0.8, 1.85, 0);
     stone.tube(-side * (w / 2 - 0.13), 0, 0.09, top - 0.1, 0.055, 0.055, 6, PIPE, false);
-    if (hut) shed(site, hut, SHEDS[Math.floor(rnd() * SHEDS.length)]!);
+    if (hut && fitsShed(lot.behind)) shed(site, hut, SHEDS[Math.floor(rnd() * SHEDS.length)]!);
     else meters(site, kitchen.x + side * 1.2);
     upstairs(site, house, side, rnd);
   });

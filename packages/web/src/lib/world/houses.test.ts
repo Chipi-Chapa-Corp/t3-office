@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { planGround } from "./houses/groundPlan.ts";
 import { isOpen, isTouching, surveyLots } from "./houses/house.ts";
-import { isYard, planYard, roomBehind } from "./houses/yard.ts";
+import { fitsShed, isYard, planYard, roomBehind } from "./houses/yard.ts";
 import { Masonry } from "./masonry.ts";
 import type { Building, HouseStyle } from "./plan.ts";
 import { Stance } from "./stance.ts";
@@ -51,14 +51,14 @@ it("puts a shed only where people can still pass, clear of the back door and the
   for (const style of STYLES) {
     for (let seed = 1; seed < 60; seed += 1) {
       const house = { ...HOUSE, style, seed, w: 4.4 + (seed % 12) * 0.36 };
-      expect(planYard(house, 3).shed).toBeNull();
-      const { door, kitchen, shed } = planYard(house, 12);
+      const { door, kitchen, shed } = planYard(house);
       if (!shed) continue;
       sheds += 1;
       for (const { x, w } of [door, kitchen]) expect(Math.abs(shed.x - x), `${style} ${seed}`).toBeGreaterThan((shed.w + w) / 2 + 0.3);
     }
   }
   expect(sheds).toBeGreaterThan(20);
+  expect(fitsShed(3)).toBe(false);
 });
 
 it.each([0, Math.PI / 2, 0.4])("measures the room behind a house turned by %f", (rotY) => {

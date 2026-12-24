@@ -1,7 +1,7 @@
 import type { Opening } from "../masonry.ts";
 import type { Building } from "../plan.ts";
 import { seeded } from "../random.ts";
-import { planGround } from "./groundPlan.ts";
+import { gateOf } from "./groundPlan.ts";
 
 const ELBOW_ROOM = 2;
 const SHED_ROOM = 4.5;
@@ -46,15 +46,19 @@ export function isYard(room: number): boolean {
   return room > ELBOW_ROOM;
 }
 
-export function planYard(b: Building, room: number): Yard {
-  const { w, sign, seed } = b;
+export function planYard(b: Building): Yard {
+  const { w, seed } = b;
   const rnd = seeded(seed + 11);
   const side = rnd() < 0.5 ? -1 : 1;
   const door: Opening = { x: side * (w / 2 - 0.9), y: 0, w: 0.94, h: 2.1 };
   const kitchen: Opening = { x: -side * (w / 2 - 1.1), y: 1.05, w: 1.2, h: 1.2 };
-  const gate = sign < 0 ? planGround(b).gate : null;
+  const gate = gateOf(b);
   const between = Math.abs(door.x - kitchen.x) - (door.w + kitchen.w) / 2 - 0.9;
-  const hasShed = gate === null && room > SHED_ROOM && between > NARROWEST && rnd() < 0.5;
+  const hasShed = gate === null && between > NARROWEST && rnd() < 0.5;
   const shed: Shed | null = hasShed ? { x: (door.x - (side * door.w) / 2 + kitchen.x + (side * kitchen.w) / 2) / 2, w: Math.min(2, between), d: 1.15, h: 2 } : null;
   return { side, door, kitchen, gate, shed };
+}
+
+export function fitsShed(room: number): boolean {
+  return room > SHED_ROOM;
 }

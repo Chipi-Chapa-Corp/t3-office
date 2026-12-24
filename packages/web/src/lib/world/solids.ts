@@ -4,7 +4,7 @@ import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import { planGround } from "./houses/groundPlan.ts";
-import { planYard, roomBehind } from "./houses/yard.ts";
+import { fitsShed, planYard, roomBehind } from "./houses/yard.ts";
 import { type Building, type Disc, inQuad, type Placement, SHRUBS, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
@@ -76,8 +76,8 @@ function collideBuilding(building: Building): Collider[] {
 
 function collideShed(building: Building, buildings: readonly Building[]): Collider[] {
   if (building.kind !== "shop") return [];
-  const { shed } = planYard(building, roomBehind(building, buildings));
-  return shed ? [collideBlock(building, -shed.x - shed.w / 2, -shed.x + shed.w / 2, -building.d - shed.d, -building.d, shed.h)] : [];
+  const { shed } = planYard(building);
+  return shed && fitsShed(roomBehind(building, buildings)) ? [collideBlock(building, -shed.x - shed.w / 2, -shed.x + shed.w / 2, -building.d - shed.d, -building.d, shed.h)] : [];
 }
 
 function collidePond({ x, z }: Disc): Collider {

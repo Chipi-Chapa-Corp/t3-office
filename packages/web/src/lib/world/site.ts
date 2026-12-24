@@ -22,7 +22,7 @@ export function heightOf({ kind, floors, roof }: Building): number {
 
 export class Site {
   readonly stance = new Stance();
-  readonly stone = new Masonry(this.stance);
+  readonly stone = new Masonry(this.stance, 8192);
   readonly glass = new Masonry(this.stance);
   readonly shade = new Masonry(this.stance);
   outdoors: Placement[] = [];

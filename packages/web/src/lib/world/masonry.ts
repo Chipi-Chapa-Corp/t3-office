@@ -58,10 +58,11 @@ function seedsOf(plan: Plan): number {
 
 export class Masonry {
   readonly #stance: Stance;
-  readonly #store = new QuadStore();
+  readonly #store: QuadStore;
 
-  constructor(stance: Stance) {
+  constructor(stance: Stance, room = 1024) {
     this.#stance = stance;
+    this.#store = new QuadStore(room);
   }
 
   open(): void {
