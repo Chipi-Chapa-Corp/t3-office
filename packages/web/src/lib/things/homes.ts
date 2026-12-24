@@ -6,8 +6,8 @@ import type { ThingHome, ThingSpec } from "./thing.ts";
 
 const restAtHome = ({ rests, hung }: ThingSpec) => hung ?? rests.put;
 
-export function homeSpot({ id, x, y, z, rotY }: ThingHome): ThingSpot {
-  return restOn(restAtHome(specOf(id)!), { x, y, z, yaw: rotY, pitch: 0 });
+export function homeSpot({ id, x, y, z, rotY, pitch = 0 }: ThingHome): ThingSpot {
+  return restOn(restAtHome(specOf(id)!), { x, y, z, yaw: rotY, pitch });
 }
 
 export function placeHome({ id, ...at }: ThingHome): Placement {
