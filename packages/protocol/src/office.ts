@@ -21,6 +21,8 @@ import {
   UploadAttachmentInputSchema,
 } from "./t3.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
+import { ChronicleOpenedSchema, DeedToldSchema, ElsewhereSchema, EnterElsewhereSchema, LeaveElsewhereSchema, RestartElsewhereSchema, TellDeedSchema } from "./elsewhere.ts";
+import { FacingSchema } from "./facing.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import {
   BoardShownSchema,
@@ -49,9 +51,6 @@ export const RectSchema = z.object({
   h: z.number(),
 });
 export type Rect = z.infer<typeof RectSchema>;
-
-export const FacingSchema = z.enum(["up", "down", "left", "right"]);
-export type Facing = z.infer<typeof FacingSchema>;
 
 export const ZoneKindSchema = z.enum(["hallway", "main_desk", "cubicle", "new_room_door", "vakhter"]);
 export type ZoneKind = z.infer<typeof ZoneKindSchema>;
@@ -644,6 +643,7 @@ export const AvatarStateSchema = z.object({
   y: z.number(),
   elev: z.number().default(0),
   floor: z.number().int().nonnegative().default(0),
+  elsewhere: ElsewhereSchema.nullable().default(null),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
@@ -734,6 +734,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
   WorkBenchSchema,
+  EnterElsewhereSchema,
+  LeaveElsewhereSchema,
+  TellDeedSchema,
+  RestartElsewhereSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -1022,6 +1026,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RobotCallsSchema,
   AsksForYouSchema,
   BenchUpdatedSchema,
+  ChronicleOpenedSchema,
+  DeedToldSchema,
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,

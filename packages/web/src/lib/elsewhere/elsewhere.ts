@@ -1,6 +1,8 @@
-import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
+import type { Deed as Told, OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
+import type * as THREE from "three";
 import type { Score } from "../audio/score.ts";
 import type { Guest, LiveRoom, Moment, Pane, Piece, RoomLight, SeatKey } from "../venues/venue.ts";
+import type { Skeleton } from "../people/skeleton.ts";
 import type { FloorPiece } from "../world/floors.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
 import type { Vec } from "../world/sculptor.ts";
@@ -26,10 +28,15 @@ export interface Air {
   readonly ambient: { readonly color: number; readonly strength: number };
 }
 
-export interface Occasion {
-  readonly copy: string;
+export interface Upstairs {
   readonly layout: OfficeLayout;
   readonly furniture: readonly PlacedFurniture[];
+}
+
+export interface Log {
+  read(): readonly Told[];
+  tell(what: string): void;
+  restart(brief: string): void;
 }
 
 export interface Names {
@@ -59,15 +66,27 @@ export interface Setting<N extends Names = Names> {
 }
 
 export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N["moving"]>, "room" | "direct"> {
-  readonly occasion: Occasion;
+  readonly copy: string;
+  readonly brief: string;
+  readonly log: Log;
   bar(gate: N["gate"], isShut: boolean): void;
   lay(footing: N["footing"], piece: FloorPiece | null): void;
   sing(voice: N["voice"], loudness: number): void;
   breathe(air: Air, seconds: number): void;
   wake(arrival: N["arrival"] | "start"): void;
   rest(arrival: N["arrival"] | "start"): void;
+  become(copy: string, shift: Vec): void;
+  cast(key: string, figure: Figure | null): void;
   go(place: string, arrival: string): void;
   leave(): void;
+}
+
+export interface Figure {
+  readonly like: string;
+  readonly place: THREE.Matrix4;
+  readonly speed: number;
+  readonly isSeated: boolean;
+  bend?(skeleton: Skeleton): void;
 }
 
 export interface Companion extends Guest {
@@ -78,10 +97,12 @@ export interface Companion extends Guest {
 export interface Now extends Omit<Moment, "guests"> {
   readonly guests: readonly Companion[];
   readonly beat: number;
+  readonly overhead: readonly (readonly [x: number, z: number])[];
 }
 
 export interface Elsewhere<N extends Names = Names> {
   readonly next: readonly string[];
-  furnish(occasion: Occasion): Setting<N>;
+  brief(upstairs: Upstairs): string;
+  furnish(brief: string): Setting<N>;
   run(live: LiveElsewhere<N>): { step(now: Now): void };
 }
