@@ -22,8 +22,9 @@ import {
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
+  paintOfCan,
+  RIDES,
   SPRAY_PAINT_COLORS,
-  VEHICLE_TRICKS,
   VINYL_TRACKS,
   getSkateparkBounds,
   type AvatarState,
@@ -76,6 +77,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
+import { Boards } from "./boards.ts";
 import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
@@ -401,8 +403,6 @@ export async function startOfficeServer(
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
-  const trickIndexByAvatar = new Map<string, number>();
-  const lastTrickAtByAvatar = new Map<string, number>();
   const gestures = new Gestures();
   const MAX_GRAFFITI_STROKES = 450;
   const graffitiFilePath = options.stateFile
@@ -841,7 +841,8 @@ export async function startOfficeServer(
     const { avatar, droppedKind } = stun;
     broadcast({ type: "avatar_updated", avatar });
     if (!droppedKind) return;
-    hosts.placeFurniture(droppedKind, Math.round(avatar.x), Math.round(avatar.y), 0, office.getLayout());
+    const { id } = hosts.placeFurniture(droppedKind, Math.round(avatar.x), Math.round(avatar.y), 0, office.getLayout());
+    boards.carry(avatar.id, id);
     broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
   }
 
@@ -1075,13 +1076,8 @@ export async function startOfficeServer(
     if (item.kind === "spray_rack") {
       const pick =
         SPRAY_PAINT_COLORS[Math.floor(Math.random() * SPRAY_PAINT_COLORS.length)]!;
-      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
-      if (recipientId) {
-        const updatedAvatar = office.setHeldSpray(recipientId, pick.hex);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-      }
+      const recipientId = params.targetAvatarId ?? actorId;
+      thingDesk.lend(`spray_${pick.id}`, recipientId, false);
       const label = `${pick.name} spray can`;
       broadcast({
         type: "furniture_interaction",
@@ -1129,16 +1125,10 @@ export async function startOfficeServer(
     }
 
     if (item.kind === "ride_rack") {
-      const vehicles = ["rollerblades", "scooter"] as const;
-      const pick = vehicles[Math.floor(Math.random() * vehicles.length)]!;
-      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
-      if (recipientId) {
-        const updatedAvatar = office.setVehicle(recipientId, pick);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-      }
-      const label = `Equipped ${pick} · Press Ctrl for tricks`;
+      const pick = RIDES[Math.floor(Math.random() * RIDES.length)]!;
+      const recipientId = params.targetAvatarId ?? actorId;
+      thingDesk.lend(pick, recipientId, true);
+      const label = `Took the ${pick} · Press Space for tricks`;
       broadcast({
         type: "furniture_interaction",
         furnitureId: item.id,
@@ -1194,7 +1184,6 @@ export async function startOfficeServer(
       bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
       plant: ["Rustled leaves", "Watered ficus"],
       arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
-      whiteboard: ["Sketched architecture", "Updated roadmap", "Drew state graph"],
       ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
       aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
       synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
@@ -1680,6 +1669,7 @@ export async function startOfficeServer(
     avatars: () => office.getAvatars(),
     ownerOf: (hostId) => office.getAvatars().find(({ id, name }) => hosts.isHostOwner(hostId, id, name)) ?? null,
     angleOf: ({ facing, seatRotation }) => seatRotation ?? FACING_ANGLE[facing],
+    isRiding: ({ id }) => thingDesk.isRiding(id),
     listAsks: (hostId, threadId) => getHost(hostId).listAsks(threadId),
     answerAsk: (hostId, threadId, askId, answers) => getHost(hostId).answerAsk(threadId, askId, answers),
     tell: (hostId, threadId, text) => getHost(hostId).sendMessage(threadId, text, "auto"),
@@ -1716,6 +1706,36 @@ export async function startOfficeServer(
     broadcast,
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
+  const boards = new Boards(options.stateFile ? path.join(path.dirname(options.stateFile), "boards") : null, {
+    office,
+    boardAt: (id) => {
+      const item = hosts.getFurnitureById(id);
+      return item?.kind === "whiteboard" ? item : null;
+    },
+    canSee: (avatarId, item) => {
+      const room = findRoomAt(item);
+      return !room?.isPrivate || ownsHost(room.hostId, avatarId);
+    },
+    canDraw: (avatarId, { x, y }) => canFurnish(avatarId, x, y),
+    send: (socketId, message) => {
+      const socket = clients.get(socketId);
+      if (socket) sendTo(socket, message);
+    },
+    broadcast,
+  });
+
+  function findRoomAt({ x, y }: Pick<AvatarState, "x" | "y">): OfficeRoom | null {
+    return office.getLayout().rooms.find(({ rect }) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) ?? null;
+  }
+
+  function ownsHost(hostId: string, avatarId: string): boolean {
+    return hosts.isHostOwner(hostId, avatarId, office.getAvatar(avatarId)?.name ?? "");
+  }
+
+  function canFurnish(avatarId: string, x: number, y: number): boolean {
+    const room = findRoomAt({ x, y });
+    return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
+  }
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
 
   function syncAll(): void {
@@ -1749,6 +1769,7 @@ export async function startOfficeServer(
     janitor.onLayoutChanged();
     cat.tick();
     thingDesk.tidy();
+    boards.showAllowed();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
@@ -2334,6 +2355,7 @@ export async function startOfficeServer(
           const existing = hosts.getFurnitureById(id);
           if (!existing) return null;
           if (!hosts.removeFurniture(id)) return null;
+          boards.forget(id);
           unseatAvatarsFromFurniture(id);
           activityTracker.removeFurniture(id);
           broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
@@ -2358,6 +2380,7 @@ export async function startOfficeServer(
         getRecentLaunches: () => launchLog.recent(),
         getRecentFaults: () => faultLog.recent(),
         agentSpeech,
+        boards,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
@@ -3097,6 +3120,7 @@ export async function startOfficeServer(
       avatarIdBySocket.delete(socketId);
       socketAlive.delete(socketId);
       socketOriginById.delete(socketId);
+      boards.leave(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -3106,13 +3130,14 @@ export async function startOfficeServer(
           const leavingAvatar = office.getAvatar(leavingId);
           const leavingName = leavingAvatar?.name ?? "";
           if (leavingAvatar?.carriedFurnitureKind) {
-            hosts.placeFurniture(
+            const { id } = hosts.placeFurniture(
               leavingAvatar.carriedFurnitureKind,
               leavingAvatar.x,
               leavingAvatar.y,
               0,
               office.getLayout(),
             );
+            boards.carry(leavingId, id);
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
           if (office.removeAvatar(leavingId)) {
@@ -3192,14 +3217,13 @@ export async function startOfficeServer(
           return discordUid ? vakhterBot.isUserInVoiceChannel(discordUid) : false;
         })();
       if (canRestorePresence) {
-        let restoredAny = false;
-        for (const hostId of hosts.getOwnedHostIds(targetAvatarId, avatar.name)) {
-          if (absentHostIds.delete(hostId)) {
-            restoredAny = true;
-          }
+        const ownedHostIds = hosts.getOwnedHostIds(targetAvatarId, avatar.name);
+        for (const hostId of ownedHostIds) {
+          absentHostIds.delete(hostId);
         }
-        if (restoredAny) {
+        if (ownedHostIds.length > 0 && !isReturning) {
           hosts.notifyPresenceChanged();
+          syncAll();
         }
       }
       sendTo(ws, {
@@ -3255,6 +3279,11 @@ export async function startOfficeServer(
 
     if (msg.type === "start_run" || msg.type === "play_run") {
       arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (boards.isAbout(msg)) {
+      boards.handle(msg, { socketId, avatarId });
       return;
     }
 
@@ -3335,10 +3364,8 @@ export async function startOfficeServer(
       return;
     }
 
-    const isHostOwner = (hostId: string): boolean => {
-      const avatar = office.getAvatar(avatarId);
-      return hosts.isHostOwner(hostId, avatarId, avatar?.name ?? "");
-    };
+    const isHostOwner = (hostId: string): boolean => ownsHost(hostId, avatarId);
+    const canModifyFurnitureAt = (x: number, y: number): boolean => canFurnish(avatarId, x, y);
 
     const canWriteThread = (hostId: string, threadId: string): boolean => {
       if (!hosts.isHostEnabled(hostId)) return false;
@@ -3350,17 +3377,6 @@ export async function startOfficeServer(
     if (msg.type === "composer_draft") {
       return;
     }
-
-    const canModifyFurnitureAt = (x: number, y: number): boolean => {
-      for (const room of office.getLayout().rooms) {
-        const r = room.rect;
-        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
-          if (!hosts.isHostEnabled(room.hostId)) return false;
-          return isHostOwner(room.hostId) || hosts.isRoomUnlocked(room.hostId, room.threadId);
-        }
-      }
-      return true;
-    };
 
     if (msg.type === "pickup_furniture") {
       if (office.isStunned(avatarId)) return;
@@ -3378,12 +3394,13 @@ export async function startOfficeServer(
       if (Math.hypot(actor.x - item.x, actor.y - item.y) > 120) {
         return;
       }
-      const someoneSitting = office.getAvatars().some((a) => a.sittingOnId === item.id);
-      if (someoneSitting) {
+      const isInUse = office.getAvatars().some((a) => a.sittingOnId === item.id || a.atBoard === item.id);
+      if (isInUse) {
         return;
       }
       if (!hosts.removeFurniture(item.id)) return;
       activityTracker.removeFurniture(item.id);
+      boards.carry(item.id, avatarId);
       const updated = office.setCarriedFurniture(avatarId, item.kind);
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       if (updated) {
@@ -3521,30 +3538,17 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "equip_spray") {
-      if (office.isStunned(avatarId)) return;
-      const actor = office.getAvatar(avatarId);
-      if (!actor) return;
-      if (msg.color !== null) {
-        const allowed = SPRAY_PAINT_COLORS.some((c) => c.hex.toLowerCase() === msg.color!.toLowerCase());
-        if (!allowed) return;
-      }
-      const updated = office.setHeldSpray(avatarId, msg.color);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
-      return;
-    }
-
     if (msg.type === "paint_graffiti") {
       if (office.isStunned(avatarId)) return;
       const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.heldSprayColor) return;
+      const can = thingDesk.things.heldBy(avatarId);
+      const paint = can && paintOfCan(can.id);
+      if (!actor || !paint) return;
       const stroke: GraffitiStroke = {
         id: msg.strokeId,
         authorId: avatarId,
         authorName: actor.name,
-        color: msg.color,
+        color: paint.hex,
         radius: msg.radius ?? 0.14,
         surface: msg.surface,
         nx: msg.nx,
@@ -3602,42 +3606,6 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "equip_vehicle") {
-      if (office.isStunned(avatarId)) return;
-      const updated = office.setVehicle(avatarId, msg.vehicle);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
-      return;
-    }
-
-    if (msg.type === "perform_trick") {
-      if (office.isStunned(avatarId)) return;
-      const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.vehicle || actor.sittingOnId !== null) return;
-      const now = Date.now();
-      const lastAt = lastTrickAtByAvatar.get(avatarId) ?? 0;
-      if (now - lastAt < 580) return;
-      lastTrickAtByAvatar.set(avatarId, now);
-      const tricks = VEHICLE_TRICKS[actor.vehicle];
-      const requested = msg.trick && tricks.includes(msg.trick) ? msg.trick : null;
-      const idx = trickIndexByAvatar.get(avatarId) ?? 0;
-      const chosen = requested ?? tricks[idx % tricks.length]!;
-      trickIndexByAvatar.set(avatarId, (idx + 1) % tricks.length);
-      const durationMs = 920;
-      broadcast({
-        type: "vehicle_trick",
-        id: crypto.randomBytes(6).toString("hex"),
-        avatarId,
-        avatarName: actor.name,
-        vehicle: actor.vehicle,
-        trick: chosen,
-        durationMs,
-        timestamp: now,
-      });
-      return;
-    }
-
     if (msg.type === "gesture") {
       const person = office.getAvatar(avatarId);
       if (!person || office.isStunned(avatarId)) return;
@@ -3662,19 +3630,14 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "vehicle_crash") {
-      const isCyclist = thingDesk.things.heldBy(avatarId) !== null;
-      if (!isCyclist && !office.getAvatar(avatarId)?.vehicle) return;
-      const stun = isCyclist ? office.flingAvatar(avatarId, true) : null;
-      const updated = isCyclist ? stun?.avatar : office.crashVehicle(avatarId, 2200);
-      if (updated) {
-        if (stun) showStun(stun);
-        else broadcast({ type: "avatar_updated", avatar: updated });
-        activityTracker.recordActivity({
-          kind: "vehicle_crash",
-          actorName: updated.name,
-          summary: `${updated.name} wiped out on their ride!`,
-        });
-      }
+      const flung = thingDesk.things.heldBy(avatarId) ? office.flingAvatar(avatarId, true) : null;
+      if (!flung) return;
+      showStun(flung);
+      activityTracker.recordActivity({
+        kind: "vehicle_crash",
+        actorName: flung.avatar.name,
+        summary: `${flung.avatar.name} wiped out on their ride!`,
+      });
       return;
     }
 
@@ -3813,6 +3776,7 @@ export async function startOfficeServer(
       const hitJanitor = hitAvatar?.id === JANITOR_ID;
       const stunDurationMs = hitJanitor ? JANITOR_KNOCKOUT_MS : CHAIR_STUN_DURATION_MS;
       const throwId = crypto.randomBytes(6).toString("hex");
+      boards.carry(avatarId, throwId);
       broadcast({
         type: "furniture_thrown",
         id: throwId,
@@ -3857,23 +3821,10 @@ export async function startOfficeServer(
             landY = bounceY;
           }
         }
-        if (isPointInWalkableMap(curLayout, landX, landY, 10)) {
-          hosts.placeFurniture(
-            kind,
-            Math.round(landX),
-            Math.round(landY),
-            Math.atan2(nx, ny),
-            curLayout,
-          );
-        } else {
-          hosts.placeFurniture(
-            kind,
-            Math.round(fromX),
-            Math.round(fromY),
-            0,
-            curLayout,
-          );
-        }
+        const isFree = isPointInWalkableMap(curLayout, landX, landY, 10);
+        const [restX, restY, turn] = isFree ? [landX, landY, Math.atan2(nx, ny)] : [fromX, fromY, 0];
+        const { id } = hosts.placeFurniture(kind, Math.round(restX), Math.round(restY), turn, curLayout);
+        boards.carry(throwId, id);
         broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       }, flightMs);
       throwTimers.add(timer);
@@ -4546,6 +4497,7 @@ export async function startOfficeServer(
       }
       if (hosts.removeFurniture(msg.id)) {
         unseatAvatarsFromFurniture(msg.id);
+        boards.forget(msg.id);
         activityTracker.removeFurniture(msg.id);
         broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       }
@@ -4774,6 +4726,7 @@ export async function startOfficeServer(
         clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
+        boards.flush();
         if (graffitiSaveTimer) {
           clearTimeout(graffitiSaveTimer);
           saveGraffiti();

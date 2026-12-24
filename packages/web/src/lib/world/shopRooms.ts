@@ -2,6 +2,7 @@ import { boundsOf, type Building, inQuad, type Quad, toLocalSpot, toWorldSpot } 
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
+const LOOKS_IN_FROM = 7;
 const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
 
 export interface RoomLamp {
@@ -31,6 +32,15 @@ export class ShopRooms {
       if (isInDoorway || (out <= SHOP.front && out > shop.back && Math.abs(across) < shop.halfWidth)) return shop;
     }
     return null;
+  }
+
+  windowAt(x: number, z: number): { readonly shop: Shop; readonly closeness: number } | null {
+    const inFront = this.list.flatMap((shop) => {
+      const { across, out } = toLocalSpot(shop, x, z);
+      const away = Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, out));
+      return out > SHOP.front && away < LOOKS_IN_FROM ? [{ shop, closeness: 1 - away / LOOKS_IN_FROM }] : [];
+    });
+    return inFront.toSorted((a, b) => b.closeness - a.closeness)[0] ?? null;
   }
 
   coverAt(x: number, z: number): Quad | null {
