@@ -10,7 +10,7 @@ import { VoxelShade } from "./voxelShade.ts";
 import { openWorkshop, type Workshop, WORKSHOPS } from "./workshop.ts";
 
 const BUDGET = {
-  town: { kilobytes: 5000, shadedCorners: 85_000 },
+  town: { kilobytes: 5000, shadedCorners: 75_000 },
   shops: { kilobytes: 2900, shadedCorners: 85_000 },
   fleet: { kilobytes: 3300, shadedCorners: 90_000 },
 } as const satisfies Record<Workshop, { readonly kilobytes: number; readonly shadedCorners: number }>;
