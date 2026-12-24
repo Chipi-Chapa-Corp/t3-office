@@ -75,7 +75,7 @@ describe("carrying the cat", () => {
   });
 
   it("sinks two centimetres when she falls asleep", () => {
-    const [awake, asleep] = (["content", "asleep"] as const).map((mood) => new THREE.Vector3().setFromMatrixPosition(carry(LOOKS.tee, 4.5, mood).cradling.place));
+    const [awake, asleep] = (["content", "asleep"] as const).map((mood) => new THREE.Vector3().setFromMatrixPosition(carry(LOOKS.tee!, 4.5, mood).cradling.place));
     expect(awake!.y - asleep!.y).toBeCloseTo(0.02, 3);
   });
 
