@@ -11,7 +11,9 @@ type Layer = (typeof LAYERS)[number];
 const SLICE_OF: Readonly<Record<Layer, string>> = { crust: "crust_slice", sauce: "sauce_slice", cheese: "cheese_slice", salami: "salami_slice", mushrooms: "mushroom_slice", olives: "olive_slice", basil: "basil_slice" };
 export const FEAST_LAYERS = ["crust", "sauce", "cheese", "basil"] as const satisfies readonly Layer[];
 export const TIMES = { slides: 0.95, turns: 0.55, drops: 0.4, eats: 0.7, cheers: 2.2 } as const;
-const THROW = { from: 0.34, up: 1.32, high: 0.7, spin: 9 } as const;
+const THROW = { high: 0.62, spin: 9 } as const;
+const IN_HAND = { ahead: 0.34, up: 1.32, top: 1.74 } as const;
+const OVERHEAD = { ahead: 0.1, up: 1.98, top: 1.98 } as const;
 const HUGE_SCALE = 5.7;
 const DOUGH = [[0, 0xfaf0d8], [0.45, 0xf3d9a4], [0.85, 0xdd9f52], [1.25, 0xb8692d], [1.7, 0x5a3322], [2.4, 0x211a19]] as const;
 const CHEESE = [[0, 0xfffaf0], [0.4, 0xfff0c8], [0.9, 0xffd984], [1.3, 0xe9a548], [1.8, 0x7a4526], [2.4, 0x2a1f1c]] as const;
@@ -74,13 +76,17 @@ export function drawSlices(scene: Scene): (Piece | null)[] {
   );
 }
 
+export const heldAt = (size: number): typeof IN_HAND | typeof OVERHEAD => (size > FULL ? OVERHEAD : IN_HAND);
+
 export function discAt(place: number, size: number, seconds: number): Piece {
   const { at: [x, y, z], turn } = PLACES[place]!;
   const share = Math.min(1, seconds / FLIGHT);
+  const [from, to] = [heldAt(size), heldAt(size + 1)];
+  const ahead = from.ahead + (to.ahead - from.ahead) * share;
   const wide = DISH_SCALE * (sizeOf(size) + (sizeOf(size + 1) - sizeOf(size)) * share);
   return {
     asset: "thrown_dough",
-    at: [x - Math.sin(turn) * THROW.from, y + THROW.up + THROW.high * 4 * share * (1 - share), z - Math.cos(turn) * THROW.from],
+    at: [x - Math.sin(turn) * ahead, y + from.up + (to.up - from.up) * share + THROW.high * 4 * share * (1 - share), z - Math.cos(turn) * ahead],
     turn: turn + seconds * THROW.spin,
     pitch: 0.16 * Math.sin(seconds * 5),
     roll: 0.12 * Math.cos(seconds * 6),

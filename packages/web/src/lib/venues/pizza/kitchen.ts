@@ -5,7 +5,7 @@ import { CHEER } from "../kitchen/cheer.ts";
 import { crunch, pluck, scrape, slap, swish } from "../kitchen/sounds.ts";
 import { type Source, steam, type Wisp } from "../kitchen/steam.ts";
 import type { Guest, LiveRoom, Moment, Piece, Ring, Room, Running, SeatKey } from "../venue.ts";
-import { ballAt, discAt, drawSlices, FEAST_LAYERS, feastSlices, flameAt, groundOf, layerAt, LAYERS, peelUnder, sizeOf, TIMES } from "./drawing.ts";
+import { ballAt, discAt, drawSlices, FEAST_LAYERS, feastSlices, flameAt, groundOf, heldAt, layerAt, LAYERS, peelUnder, sizeOf, TIMES } from "./drawing.ts";
 import { catchTone, danceBetween, feastAt, isDancing, readFeast, TALLIES, writeFeast } from "./feast.ts";
 import { after, BALL, catchAt, FULL, HUGE, isPerfect, make, type Move, type Pie, readPie, SLICES, type Topping, TOPPING_NAMES, writePie } from "./pie.ts";
 import { BOARDS, byDistance, PLACES } from "./places.ts";
@@ -210,9 +210,10 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
     raised.set(guest.id, share);
     if (wanted === 0) return;
     const reach = now.phase === "air" ? Math.max(0, 1 - Math.abs(seconds - 0.18) / 0.3) : 0;
+    const { ahead, up, top } = heldAt(now.size);
     bend(guest, ({ bearer }) => {
       if (isEating) poseArm(bearer, 1, TAKES, share, null);
-      else for (const side of [-1, 1] as const) poseArm(bearer, side, { ...ALOFT, at: [side * 0.15, 1.28 + 0.42 * reach, 0.33] }, share, null);
+      else for (const side of [-1, 1] as const) poseArm(bearer, side, { ...ALOFT, at: [side * 0.15, up - 0.04 + (top - up) * reach, ahead] }, share, null);
     });
   }
 
