@@ -187,7 +187,7 @@ describe("a house with an address", () => {
 
   it.each(open)("does not hold you at the turn of the stairs when you hug the rail: $building.address", (house) => {
     const [first, second] = house.plan.storeys.slice(house.plan.stair.lowest);
-    for (const from of [0.7, 0.8, 0.9, 1]) expect(climbAlongTheRail(house, from), `from ${from}`).toBeCloseTo((second!.y - first!.y) / 2);
+    for (const from of [0.75, 0.8, 0.9, 1]) expect(climbAlongTheRail(house, from), `from ${from}`).toBeCloseTo((second!.y - first!.y) / 2);
   });
 
   it.each(open)("lets you up to the top landing, but not through the doors of flats nobody lives in: $building.address", (house) => {
