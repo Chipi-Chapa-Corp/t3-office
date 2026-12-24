@@ -16,7 +16,7 @@ const SPANS = 8;
 const WASHED = [["yard_washed_towel", 0.6], ["yard_washed_trousers", 0.52], ["yard_washed_shirt", 0.86], ["yard_washed_socks", 0.5]] as const;
 const FURNITURE = [
   { asset: "yard_chair", aside: 0.42, off: 0.46, turn: -1.15, half: 0.24, h: 0.86 },
-  { asset: "yard_table", aside: 1.02, off: 0.3, turn: 0.3, half: 0.27, h: 0.72 },
+  { asset: "yard_table", aside: 1.02, off: 0.26, turn: 0.3, half: 0.27, h: 0.72 },
   { asset: "yard_wash_basket", aside: 1.72, off: 0.3, turn: 0.2, half: 0.24, h: 0.32 },
 ] as const;
 
