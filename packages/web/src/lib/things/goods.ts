@@ -1,5 +1,6 @@
 import type { Collider, ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
+import { onRelease } from "../releases.ts";
 import { composeMatrix, type KitBatch } from "../world/kitBatch.ts";
 import { goodName, type PackedGood } from "../world/kitFormat.ts";
 import type { Kit } from "../world/kitMesh.ts";
@@ -18,6 +19,11 @@ const PLACED_BY = 4;
 
 const shapes = new Map<string, PackedGood>();
 const specs = new Map<string, ThingSpec>();
+
+onRelease(() => {
+  shapes.clear();
+  specs.clear();
+});
 
 export function knowGoodsOf(kit: Kit, pack = ""): void {
   for (const shelf of kit.names) kit.goodsOf(shelf).forEach((shape, i) => shapes.set(goodName(inPack(pack, shelf), i), shape));
