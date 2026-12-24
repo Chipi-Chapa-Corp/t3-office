@@ -1687,26 +1687,10 @@ export function App() {
       return;
     }
     const anyEnabled = ownedHosts.some((h) => h.enabled);
-    if (t3Online || anyEnabled) {
-      for (const host of ownedHosts) {
-        if (host.enabled) {
-          clientRef.current?.send({
-            type: "toggle_host",
-            hostId: host.id,
-            enabled: false,
-          });
-        }
-      }
-      return;
-    }
     for (const host of ownedHosts) {
-      clientRef.current?.send({
-        type: "toggle_host",
-        hostId: host.id,
-        enabled: true,
-      });
+      if (host.enabled === anyEnabled) handleToggleHost(host.id, !anyEnabled);
     }
-  }, [ownedHosts, t3Online]);
+  }, [ownedHosts, handleToggleHost]);
 
   useEffect(() => {
     if (!joined) return;
@@ -2053,10 +2037,9 @@ export function App() {
         if (ownerUserId === selfId) return true;
         if (hasIdMatchedHost) return false;
       }
-      const myName = (identity?.displayName || nameInput).trim().toLowerCase();
-      return myName.length > 0 && ownerName.trim().toLowerCase() === myName;
+      return myNameLower.length > 0 && ownerName.trim().toLowerCase() === myNameLower;
     },
-    [ownedHostIds, selfId, hasIdMatchedHost, identity, nameInput],
+    [ownedHostIds, selfId, hasIdMatchedHost, myNameLower],
   );
   const isActiveRoomOwner = activeRoom !== null && isOwnRoom(activeRoom);
 
