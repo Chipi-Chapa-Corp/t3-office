@@ -51,6 +51,7 @@ export interface FakeDiscord {
   readonly heard: readonly VoicePacket[];
   voicePackets(): number;
   hangUpEveryone(): void;
+  command(name: string, subcommand: string): void;
   close(): void;
 }
 
@@ -128,6 +129,11 @@ export async function startFakeDiscord(isBotInCall: boolean): Promise<FakeDiscor
 
   const server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
+    if (req.url!.includes("/interactions/")) {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ code: 10062, message: "Unknown interaction" }));
+      return;
+    }
     res.end(
       JSON.stringify(
         req.url!.includes("/gateway/bot")
@@ -215,6 +221,21 @@ export async function startFakeDiscord(isBotInCall: boolean): Promise<FakeDiscor
     hangUpEveryone() {
       isHumanInCall = false;
       broadcast("VOICE_STATE_UPDATE", voiceState(human, "voice-human", null));
+    },
+    command(name, subcommand) {
+      broadcast("INTERACTION_CREATE", {
+        id: "400000000000000001",
+        application_id: BOT_ID,
+        type: 2,
+        token: "token",
+        version: 1,
+        guild_id: GUILD_ID,
+        channel_id: CHANNEL_ID,
+        member: { ...member(human), permissions: "0" },
+        entitlements: [],
+        authorizing_integration_owners: {},
+        data: { id: "500000000000000001", type: 1, name, options: [{ type: 1, name: subcommand, options: [] }] },
+      });
     },
     close() {
       for (const socket of [...gateway.clients, ...voiceGateway.clients]) socket.terminate();
