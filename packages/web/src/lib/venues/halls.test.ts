@@ -113,7 +113,7 @@ describe("a hall larger than a shop", () => {
 
   it("stands its furniture and its keeper on the floor they belong to", () => {
     const { kit, solids } = openParcel<VenuePack>(bakeVenue({ stool: carveStool }));
-    const pieces = [0, 4].map((up) => ({ asset: "stool", at: [0, up, -8] }) as const);
+    const pieces = [0, 4, BODY_SLAB.to + 0.1].map((up) => ({ asset: "stool", at: [0, up, -8] }) as const);
     const venue: Venue = { furnish: () => ({ pieces, moving: {}, panes: [], seats: {}, keys: {}, lights: [], keeper: { at: [3, 4, -8], turn: 0 } }), run: () => ({ step: () => undefined }) };
     const [{ name, stance, room }] = hallPremisesOf([hall]) as [Premises];
     const raising = raiseVenue(name, stance, room, { venue, kit: new Kit(kit), solids }, new BenchStore(() => undefined, () => 0));
@@ -121,9 +121,9 @@ describe("a hall larger than a shop", () => {
     while (!raised.done) raised = raising.next();
     const standing = raised.value.colliders.all;
     raised.value.dispose();
-    for (const [i, top] of [0.8, 4.8, 5.75].entries()) expect(standing[i]!.top + BLOCK_Y - hall.y).toBeCloseTo(top, 2);
-    for (const upstairs of standing.slice(1)) expect(upstairs.bottom + BLOCK_Y - hall.y).toBeGreaterThan(BODY_SLAB.to);
-    expect(standing).toHaveLength(3);
+    for (const [i, top] of [0.8, 4.8, BODY_SLAB.to + 0.9, 5.75].entries()) expect(standing[i]!.top + BLOCK_Y - hall.y).toBeCloseTo(top, 2);
+    for (const overhead of standing.slice(1)) expect(overhead.bottom + BLOCK_Y - hall.y).toBeGreaterThan(BODY_SLAB.to);
+    expect(standing).toHaveLength(4);
     expect(hall.y + HALL.drop).toBeCloseTo(DOORSTEP_Y, 9);
   });
 });

@@ -8,7 +8,7 @@ import { BREWS, colorOf, EMPTY_MORTAR, GRINDS, INGREDIENTS, isFound, LASTS, MIXT
 import { coilAt, FLASK, onCounter } from "./sizes.ts";
 import venue from "./venue.ts";
 
-const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, doorX: -1.2, paint: 0x4d7d68, seed: 7 };
+const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, deep: 0.5, doorX: -1.2, paint: 0x4d7d68, seed: 7, parts: [{ x0: -2.6, x1: 2.6, z0: -6.44, z1: -0.3 }] };
 const SHORTEST_NOTE = 64;
 const [ANN, BOB] = ["ann", "bob"].map((id, i): Guest => ({ id, name: id, at: [i, 0, -1.8], facing: 0, seat: null, isYou: false })) as [Guest, Guest];
 
