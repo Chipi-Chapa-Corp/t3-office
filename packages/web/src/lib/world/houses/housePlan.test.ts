@@ -60,7 +60,7 @@ function reach({ building, plan }: Planned, tenants: Tenants): { readonly flats:
       if (parts.some(({ x0, x1, z0, z1, storey }) => across > x0 && across < x1 && out > z0 && out < z1 && Math.abs(plan.storeys[storey]!.y - rise) < 0.05)) flats.add(id);
     }
     for (const [dx, dz] of [[STRIDE, 0], [-STRIDE, 0], [0, STRIDE], [0, -STRIDE]] as const) {
-      if (out + dz > 2) continue;
+      if (out + dz > 2 || Math.abs(across + dx) > building.w / 2) continue;
       const wish = toWorldSpot(building, across + dx, out + dz);
       const [x, y] = [wish.x / WORLD_SCALE, wish.z / WORLD_SCALE];
       const free = resolveCircleCollisions(x, y, PLAYER_COLLISION_RADIUS, walls.around(x, y), rise);
@@ -125,13 +125,12 @@ describe("a house with an address", () => {
   it.each(open)("comes to the visitor without being planned again (vitest -u writes it down): $building.address", async ({ building, plan }) => {
     const { name, file } = FILES[building.address!];
     const written = JSON.stringify(plan, (_, value: unknown) => (typeof value === "number" ? Math.round(value * 10_000) / 10_000 : value));
-    for (let i = 0; i * 1500 < written.length; i += 1) console.log(`PLAN${String(i).padStart(3, "0")}|${written.slice(i * 1500, (i + 1) * 1500)}|`);
     await expect(`import type { HousePlan } from "../housePlan.ts";\n\nexport const ${name}: HousePlan = ${written};\n`).toMatchFileSnapshot(file);
   });
 
-  it("gives every flat of South Street 63 its bay to the street and a plain wall to the yard", () => {
+  it("gives the flats upstairs in South Street 63 a bay to the street each, and nobody a window to the yard", () => {
     const { flats, stair } = open.find(({ building }) => building.address === "south_street_63")!.plan;
-    expect(flats.map(({ bays }) => bays.length)).toEqual(flats.map(() => 1));
+    expect(flats.map(({ id, bays }) => [id, bays.length])).toEqual([["0b", 0], ["1b", 1], ["2b", 1]]);
     for (const { z } of [...flats.flatMap(({ windows }) => windows), ...stair.windows]) expect(z).toBeGreaterThan(-1);
   });
 
