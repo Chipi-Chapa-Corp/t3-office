@@ -3,7 +3,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { birdAt, FEATHERS, isBedtime } from "./birds.ts";
 import { turnAt } from "./clockwork.ts";
-import { type Hands, palmOf } from "./hands.ts";
+import type { Hands } from "./hands.ts";
 import type { Manners } from "./manners.ts";
 import { chirp } from "./noises.ts";
 import { ROOM } from "./sizes.ts";
@@ -20,8 +20,7 @@ const SINGS_EVERY = 13;
 
 export const ON_THE_WING: Record<string, Piece> = troupe("bird", FEATHERS.map((tint) => ({ body: { asset: "budgie", tint }, head: { asset: "budgie_head" }, left: { asset: "budgie_left", tint }, right: { asset: "budgie_right", tint } })));
 
-function perchOn(guest: Guest, nth: number): Vec {
-  const [x, up, z] = palmOf(guest);
+function perchOn(guest: Guest, [x, up, z]: Vec, nth: number): Vec {
   if (nth === 0) return [x, up + 0.13, z];
   const side = nth === 1 ? 1 : -1;
   return [guest.at[0] + Math.cos(guest.facing) * side * SHOULDER.out, guest.at[1] + SHOULDER.up, guest.at[2] - Math.sin(guest.facing) * side * SHOULDER.out];
@@ -48,7 +47,7 @@ export class Flock {
       const wild = birdAt(i, clock, hour);
       const tamed = this.#tamed[i]!;
       const isComing = friend !== undefined && i < COMES_TO_HAND;
-      if (isComing) tamed.at = perchOn(friend, i);
+      if (isComing) tamed.at = perchOn(friend, this.#hands.palmOf(friend), i);
       tamed.share = Math.min(1, Math.max(0, tamed.share + ((isComing ? 1 : -1) * dt) / FLIES_OVER));
       const isStartled = !isAsleep && guests.some((guest) => this.#manners.isRushing(guest) && awayFrom(guest.at, wild.at) < SCATTERS);
       const fright = settle(this.#frights[i]!, isStartled ? 1 : 0, isStartled ? 6 : 0.9, dt);

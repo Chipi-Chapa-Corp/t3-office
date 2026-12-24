@@ -1,7 +1,7 @@
 import type { Vec } from "../../world/sculptor.ts";
 import type { LiveRoom, Moment, Piece } from "../venue.ts";
 import { chanceOf, sinceOf, turnAt } from "./clockwork.ts";
-import { type Hands, palmOf } from "./hands.ts";
+import type { Hands } from "./hands.ts";
 import { comeHome, dashFrom, type Escapade, houdiniAt, isTired, slipAway } from "./houdini.ts";
 import type { Manners } from "./manners.ts";
 import { chime, latch, rustle, squeak } from "./noises.ts";
@@ -60,7 +60,7 @@ export class Runaway {
     setDown(this.#room, "wheel", HUB, [0, -Math.PI / 2, isJogging ? clock * -SPINS : 0]);
     this.#showing.set("crumbs", !holder && lair !== null);
     if (lair !== null) setDown(this.#room, "crumbs", [place.at[0], 0.005, place.at[2]]);
-    if (holder) this.#sit(palmOf(holder), holder.facing, clock, 0);
+    if (holder) this.#sit(this.#hands.palmOf(holder), holder.facing, clock, 0);
     else if (isJogging) this.#sit([HUB[0], HUB[1] - WHEEL.radius + 0.008, HUB[2]], 0, clock, 1);
     else if (lair === null) this.#sit(isTryingTheLatch ? [CAGE.x - 0.17, CAGE.top + 0.1, CAGE.z - 0.02] : [CAGE.x - 0.03, CAGE.top + 0.065, CAGE.z - 0.14], -Math.PI / 2, clock, 0, isTryingTheLatch ? -0.9 : 0);
     else {

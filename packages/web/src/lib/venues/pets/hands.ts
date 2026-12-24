@@ -1,4 +1,5 @@
-import type { Skeleton } from "../../people/skeleton.ts";
+import * as THREE from "three";
+import { type BearerBody, foldFingers, graspWithArm } from "../../things/bearerBody.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Deed, Guest, LiveRoom, Moment } from "../venue.ts";
 import { sinceOf } from "./clockwork.ts";
@@ -9,10 +10,12 @@ export type Handful = (typeof FOODS)[number] | "pebble" | "hamster";
 
 const NAMES: Readonly<Record<(typeof FOODS)[number], string>> = { flakes: "fish flakes", lettuce: "a lettuce", seeds: "a jar of seeds", comb: "the soft brush" };
 const SHELVED: Readonly<Record<(typeof FOODS)[number], Vec>> = { flakes: [-4.58, 0.975, -0.85], lettuce: [-4.58, 0.96, -1.25], seeds: [-4.58, 0.975, -1.65], comb: [-4.58, 0.975, -2.05] };
+const SIDES = [-1, 1] as const;
 const MOST_CARRIERS = 8;
+const DROP: Readonly<Record<Handful, number>> = { flakes: 0.06, lettuce: 0.03, seeds: 0.06, comb: 0, pebble: 0.01, hamster: 0.01 };
 const HELD_FOR = 1800;
 const PALM = { ahead: 0.4, up: 1.12 } as const;
-const ARM = { forward: -0.62, inward: 0.16, elbow: -0.84 } as const;
+const CUP = { inward: 0.15, low: -0.34, ahead: 0.34, fold: 0.3, palms: SIDES.map((side) => new THREE.Vector3(-side * 0.8, 0.6, 0).normalize()), fingers: new THREE.Vector3(0, 0.15, 1).normalize() } as const;
 const IN_HAND = ["flakes", "lettuce", "seeds", "comb", "pebble"] as const;
 const TINTS: Readonly<Record<(typeof IN_HAND)[number], number>> = { flakes: 0x2f7fb0, lettuce: 0xffffff, seeds: 0xffffff, comb: 0xffffff, pebble: 0x9fd8c8 };
 const isHandful = (work: string): work is Handful => work === "hamster" || IN_HAND.some((kind) => kind === work);
@@ -20,19 +23,22 @@ const isHandful = (work: string): work is Handful => work === "hamster" || IN_HA
 export const ON_THE_BAR = FOODS.map((asset) => ({ asset, at: SHELVED[asset], turn: Math.PI / 2, tint: TINTS[asset] }));
 export const CARRIED = Object.assign({}, ...IN_HAND.map((asset) => several(MOST_CARRIERS, `held_${asset}`, () => ({ asset, tint: TINTS[asset] }))));
 
-function cup({ rightArm, rightElbow, leftArm, leftElbow }: Skeleton): void {
-  rightArm.rotation.set(ARM.forward, 0, ARM.inward);
-  leftArm.rotation.set(ARM.forward, 0, -ARM.inward);
-  rightElbow.rotation.x = ARM.elbow;
-  leftElbow.rotation.x = ARM.elbow;
+const [target, right, left] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+
+function cupHands({ arms, scale }: BearerBody): void {
+  for (const [i, side] of SIDES.entries()) {
+    const arm = arms[i]!;
+    graspWithArm(arm, side, { at: target.set(-side * CUP.inward, CUP.low, CUP.ahead).divideScalar(scale), palm: CUP.palms[i]!, fingers: CUP.fingers });
+    foldFingers(arm, side, CUP.fold);
+  }
 }
 
 const noteOf = (id: string) => `hand-${[...id].reduce((key, letter) => (Math.imul(key, 31) + letter.charCodeAt(0)) >>> 0, 7).toString(36)}`;
-export const palmOf = ({ at: [x, up, z], facing }: Guest): Vec => [x - Math.sin(facing) * PALM.ahead, up + PALM.up, z - Math.cos(facing) * PALM.ahead];
 
 export class Hands {
   readonly #room: LiveRoom;
   readonly #showing: Showing;
+  readonly #palms = new Map<string, Vec>();
   #you: Guest | null = null;
   #clock = 0;
 
@@ -54,6 +60,10 @@ export class Hands {
     return note && isHandful(note.work) && sinceOf(note, this.#clock) < HELD_FOR ? note.work : null;
   }
 
+  palmOf({ id, at: [x, up, z], facing }: Guest): Vec {
+    return this.#palms.get(id) ?? [x - Math.sin(facing) * PALM.ahead, up + PALM.up, z - Math.cos(facing) * PALM.ahead];
+  }
+
   fill(handful: Handful): void {
     this.#room.notes.write(noteOf(this.#you!.id), handful);
   }
@@ -73,9 +83,18 @@ export class Hands {
     for (let i = 0; i < MOST_CARRIERS; i += 1) {
       const carrier = holding[i];
       for (const kind of IN_HAND) this.#showing.set(`held_${kind}_${i}`, carrier?.handful === kind);
-      if (!carrier?.handful) continue;
-      this.#room.bend(carrier.guest, cup);
-      if (carrier.handful !== "hamster") setDown(this.#room, `held_${carrier.handful}_${i}`, palmOf(carrier.guest), [0, carrier.guest.facing, 0]);
+      if (!carrier) continue;
+      const { guest, handful } = carrier;
+      if (!handful) {
+        this.#palms.delete(guest.id);
+        continue;
+      }
+      this.#room.bend(guest, ({ rightHand, leftHand }, bearer) => {
+        cupHands(bearer);
+        const [x, up, z] = this.#room.inRoom(rightHand.getWorldPosition(right).add(leftHand.getWorldPosition(left)).multiplyScalar(0.5));
+        this.#palms.set(guest.id, [x, up - DROP[handful], z]);
+      });
+      if (handful !== "hamster") setDown(this.#room, `held_${handful}_${i}`, this.palmOf(guest), [0, guest.facing + Math.PI, 0]);
     }
     if (this.#you && !this.#you.seat) this.#serve(this.yours);
   }
