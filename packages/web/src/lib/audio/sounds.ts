@@ -57,6 +57,7 @@ const CARTOON_BOARD: Strike = {
 const LAPTOP_CASE: Body = { low: 60, high: 3400, modes: 18, tilt: 0, ring: 0.006, damping: 0.41 };
 const KEYCAP: Body = { low: 1700, high: 12600, modes: 36, tilt: 2.4, ring: 0.0035, damping: 0.21 };
 const SWITCH: Body = { low: 500, high: 14000, modes: 36, tilt: 8, ring: 0.0028, damping: 0.3 };
+const MOUSE_SWITCH: Body = { low: 2600, high: 14500, modes: 34, tilt: 2, ring: 0.0014, damping: 0.15 };
 const STONE_FLOOR: Body = { low: 130, high: 1700, modes: 28, tilt: -3, ring: 0.009, damping: 0.3 };
 const RUBBER_SOLE: Body = { low: 160, high: 8100, modes: 36, tilt: -2.3, ring: 0.003, damping: 0.56 };
 const WOOD: Body = { low: 330, high: 7000, modes: 16, tilt: -2.5, ring: 0.007, damping: 1 };
@@ -184,16 +185,17 @@ export const SOUNDS = {
   keyWide: { variants: 5, seconds: 0.16, level: -42.8, reach: 15, crowd: "keys", render: renderKey(0.8, 1.4) },
   mouse: {
     variants: 5,
-    seconds: 0.12,
-    level: -45,
+    seconds: 0.13,
+    level: -49.5,
     reach: 11,
+    echo: 0.15,
     crowd: "keys",
     render(out, random) {
-      const release = between(random, 0.05, 0.095);
-      addImpact(out, random, SWITCH, { at: 0.001, gain: 1.4, contact: 0.000053 });
-      addImpact(out, random, SWITCH, { at: between(random, 0.004, 0.007), gain: 0.14, contact: 0.00002 });
-      addImpact(out, random, LAPTOP_CASE, { at: 0.004, gain: 1, contact: 0.00002 });
-      addImpact(out, random, SWITCH, { at: release, gain: between(random, 0.2, 0.4), contact: 0.00004, pitch: 1.1 });
+      const pitch = between(random, 0.95, 1.05);
+      const release = between(random, 0.075, 0.105);
+      addImpact(out, random, MOUSE_SWITCH, { at: 0.001, contact: 0.00005, pitch });
+      addImpact(out, random, LAPTOP_CASE, { at: 0.001, gain: 0.05, contact: 0.0001, pitch: 2 });
+      addImpact(out, random, MOUSE_SWITCH, { at: release, gain: between(random, 0.35, 0.6), contact: 0.00005, pitch: pitch * 1.12 });
     },
   },
   button: {
