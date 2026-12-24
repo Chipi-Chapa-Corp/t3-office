@@ -7196,6 +7196,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               vz: isSelfActor ? pos.vy * WORLD_SCALE : rig.targetZ - rig.lastZ,
             });
           }
+          if (zaplatka.isUnderWay) {
+            const { position, rotation } = zaplatka.root;
+            doorActors.push({ x: position.x, z: position.z, vx: Math.sin(rotation.y), vz: Math.cos(rotation.y) });
+          }
           const jState = propsRef.current.janitorRef?.current ?? null;
           if (doorWorld.janitorBucketMop) {
             doorWorld.janitorBucketMop.visible = !jState?.holdingMop && !jState?.droppedMop;

@@ -1,6 +1,7 @@
 import { type CatPlan, type OfficeLayout, type PlacedFurniture, type Point2D, WORLD_SCALE, buildOfficeNavGrid, catArrivesAt, catGroundPoint, catStage, hasClearLineOfSight } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { CatController } from "./catController.ts";
+import { CatController, type Walker } from "./catController.ts";
+import { JanitorController } from "./janitorController.ts";
 import { buildOfficeLayout } from "./layout.ts";
 
 const MINUTE = 60_000;
@@ -15,10 +16,12 @@ function office(furniture: PlacedFurniture[]) {
   let seed = 7;
   const sitters: Point2D[] = [];
   const plans: CatPlan[] = [];
+  let walkers: readonly Walker[] = [];
   const cat = new CatController({
     getLayout: () => layout,
     getFurniture: () => furniture,
     getSitters: () => sitters,
+    getWalkers: () => walkers,
     onPlan: (plan) => plans.push(plan),
     random: () => (seed = (seed * 48271) % 2147483647) / 2147483647,
     now: () => now,
@@ -26,7 +29,14 @@ function office(furniture: PlacedFurniture[]) {
   const live = (ms: number) => {
     for (const until = now + ms; now < until; now += 1000) cat.tick();
   };
-  return { cat, plans, sitters, furniture, live, now: () => now };
+  const passBy = (from: Point2D, to: Point2D, ms: number) => {
+    for (let gone = 0; gone <= ms; gone += 100, now += 100) {
+      walkers = [{ id: "somebody", x: from.x + ((to.x - from.x) * gone) / ms, y: from.y + ((to.y - from.y) * gone) / ms }];
+      cat.tick();
+    }
+    walkers = [];
+  };
+  return { cat, plans, sitters, furniture, live, passBy, now: () => now };
 }
 
 const lounge = () => [placed("sofa", "sofa", 0.3), placed("chair", "armchair", 0.55), placed("fish", "aquarium", 0.75)];
@@ -70,6 +80,44 @@ describe("the day of the cat", () => {
       expect(plans.length).toBe(count + 1);
       expect(cat.getPlan().spot).not.toEqual(spot);
     }
+  });
+
+  it("steps out of the way of feet that come at her, and then goes on", () => {
+    const { cat, plans, live, passBy, now } = office(lounge());
+    while (catStage(cat.getPlan(), now()).kind !== "walking") live(1000);
+    const { spot } = cat.getPlan();
+    const count = plans.length;
+    const { x, y } = catGroundPoint(cat.getPlan(), now());
+    passBy({ x: x - 150, y }, { x: x + 150, y }, 1500);
+    const [aside] = plans.slice(count);
+    expect(aside!.pace).toBe("trot");
+    expect(Math.abs(aside!.spot.y - y) * WORLD_SCALE).toBeGreaterThan(0.6);
+    live(6000);
+    expect(cat.getPlan().spot).toMatchObject({ x: spot.x, y: spot.y });
+  });
+
+  it("does not mind people who walk past at a distance or come to a resting cat", () => {
+    const { cat, plans, live, passBy, now } = office([placed("fish", "aquarium", 0.5)]);
+    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
+    const { x, y } = cat.getLyingPoint()!;
+    const count = plans.length;
+    passBy({ x: x - 150, y: y + 30 }, { x: x + 150, y: y + 30 }, 1500);
+    passBy({ x: x - 150, y }, { x: x - 22, y }, 600);
+    expect(plans.length).toBe(count);
+    passBy({ x: x - 22, y }, { x, y }, 600);
+    expect(plans.length).toBe(count + 1);
+  });
+
+  it("is walked around by the janitor while she lies on the floor", () => {
+    const strokes = [{ id: "g", authorId: "a", authorName: "a", color: "#fff", radius: 0.3, surface: "floor" as const, points: [{ x: (hall.x + hall.w * 0.9) * WORLD_SCALE, y: 0, z: (hall.y + hall.h * 0.5) * WORLD_SCALE }], timestamp: 0 }];
+    const nearestTo = (lying: Point2D | null) => {
+      const way: Point2D[] = [];
+      const janitor = new JanitorController({ getLayout: () => layout, getLyingCat: () => lying, getGraffitiStrokes: () => strokes, eraseGraffitiAt: () => strokes.splice(0).length, onStateChange: ({ x, y }) => way.push({ x, y }), sleepDurationMs: 0 });
+      for (let at = 0; at < 60_000; at += 100) janitor.tick(100);
+      return { way, distanceTo: (to: Point2D) => way.reduce((least, { x, y }) => Math.min(least, Math.hypot(x - to.x, y - to.y)), Infinity) };
+    };
+    const middle = nearestTo(null).way.find(({ x, y }) => Math.abs(x - (hall.x + hall.w / 2)) < 30 && y > hall.y + 30 && y < hall.y + hall.h - 30)!;
+    expect(nearestTo(middle).distanceTo(middle)).toBeGreaterThan(14);
   });
 
   it("turns round where she is when the way changes under her", () => {

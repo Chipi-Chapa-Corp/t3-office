@@ -1656,6 +1656,7 @@ export async function startOfficeServer(
     sleepDurationMs: 10_000,
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
+    getLyingCat: () => cat.getLyingPoint(),
     getGraffitiStrokes: () => graffitiStrokes,
     eraseGraffitiAt: (x, y, r) => eraseGraffitiAt(x, y, r, JANITOR_ID, JANITOR_NAME),
     onStateChange: (state) => {
@@ -1675,6 +1676,7 @@ export async function startOfficeServer(
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
+    getWalkers: () => [...office.getAvatars().filter(({ sittingOnId }) => sittingOnId === null).map(({ id, x, y }) => ({ id, x, y })), { id: JANITOR_ID, ...janitor.getState() }],
     onPlan: (plan) => broadcast(announceCat(plan)),
   });
   cat.start();
