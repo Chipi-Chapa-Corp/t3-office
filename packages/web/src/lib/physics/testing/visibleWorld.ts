@@ -171,9 +171,13 @@ function isUnseen({ material }: THREE.Mesh): boolean {
   return !Array.isArray(material) && !material.colorWrite;
 }
 
+export const STEP = 10;
+
 export function boundsOfWalk(layout: OfficeLayout): Rect {
   const rects = getWalkableRects(layout);
-  const [x, y] = [Math.min(...rects.map((rect) => rect.x)), Math.min(...rects.map((rect) => rect.y))];
+  const [first] = rects;
+  const before = (at: number, least: number) => at - Math.ceil((at - least) / STEP) * STEP;
+  const [x, y] = [before(first!.x, Math.min(...rects.map((rect) => rect.x))), before(first!.y, Math.min(...rects.map((rect) => rect.y)))];
   return { x, y, w: Math.max(...rects.map((rect) => rect.x + rect.w)) - x, h: Math.max(...rects.map((rect) => rect.y + rect.h)) - y };
 }
 

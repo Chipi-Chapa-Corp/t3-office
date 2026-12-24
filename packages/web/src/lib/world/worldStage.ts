@@ -31,7 +31,7 @@ import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import type { Quarter } from "./quarters/quarter.ts";
-import { QuarterStage } from "./quarters/quarterStage.ts";
+import type { QuarterStage } from "./quarters/quarterStage.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
@@ -129,7 +129,10 @@ export class WorldStage {
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
   readonly #town = new Town();
-  #quarters: readonly QuarterStage[] = [];
+  #quarters: readonly Quarter[] = [];
+  #quarterStages: readonly QuarterStage[] = [];
+  #openStage: ((quarter: Quarter) => QuarterStage) | null = null;
+  #isStageOrdered = false;
   #lit = "";
   readonly #keepers = new Shopkeepers();
 
@@ -393,15 +396,25 @@ export class WorldStage {
   }
 
   #raiseQuarters({ things, focus, timeSec }: StageFrame, dt: number): boolean {
+    if (!this.#isStageOrdered && this.#quarters.some(({ standing }) => standing)) {
+      this.#isStageOrdered = true;
+      void import("./quarters/quarterStage.ts").then(({ QuarterStage }) => {
+        this.#openStage = (quarter) => new QuarterStage(quarter);
+        this.#settleQuarters(this.#quarters);
+      });
+    }
     let isNew = false;
-    if (this.#kit) for (const stage of this.#quarters) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, seconds: timeSec, dt }) || isNew;
+    if (this.#kit) for (const stage of this.#quarterStages) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, seconds: timeSec, dt }) || isNew;
     return isNew;
   }
 
   #settleQuarters(quarters: readonly Quarter[]): void {
-    const kept = new Map(this.#quarters.map((stage) => [stage.name, stage]));
-    this.#quarters = quarters.map((quarter) => {
-      const stage = kept.get(quarter.name) ?? new QuarterStage(quarter);
+    this.#quarters = quarters;
+    const openStage = this.#openStage;
+    if (!openStage) return;
+    const kept = new Map(this.#quarterStages.map((stage) => [stage.name, stage]));
+    this.#quarterStages = quarters.map((quarter) => {
+      const stage = kept.get(quarter.name) ?? openStage(quarter);
       stage.follow(quarter);
       kept.delete(quarter.name);
       this.#scene.add(stage.root);

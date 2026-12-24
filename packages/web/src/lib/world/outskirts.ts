@@ -7,15 +7,15 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
   const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest, quarters } = town.lines;
   const { rnd } = town;
   const back = upperNorth - 13;
+  const endsHere = quarters.length === 0;
   town.landmark("gate", westStreetWest - 1.6, (no + ni) / 2, Math.PI / 2, 9.2, 3.6, 0xb98767);
   layChurchyard(town, town.landmark("church", wi + FRONT + 1.6, back + 1.2, -Math.PI / 2, 7, 13, 0xcfc5b3));
-  town.landmark("water_tower", wo - 5.8, gardenSouth + 6.4, 0, 5.6, 5.6, 0xa8674f);
+  if (endsHere) town.landmark("water_tower", wo - 5.8, gardenSouth + 6.4, 0, 5.6, 5.6, 0xa8674f);
   town.landmark("skybridge", westStreetWest - 3, (si + so) / 2, Math.PI / 2, 9.4, 2.8, 0x9c7a68);
   town.landmark("barn", cityEnd + 30, si - 9, 0, 8, 11, 0xa8473a);
   town.landmark("cathedral", (westStreetWest + wo) / 2, back, 0, 18, 30, 0xcfc5b3);
   town.landmark("opera", wi + 52, back - 2, 0, 24, 18, 0xd8d0c4);
   town.landmark("belfry", westStreetWest - 14, (ni + si) / 2, Math.PI / 2, 12, 10, 0x9c5a44);
-  const endsHere = quarters.length === 0;
   if (endsHere) town.landmark("minster", wi + 30, gardenSouth + 14, Math.PI, 17, 30, 0xa05a45);
   town.landmark("brewery", (westStreetWest + wo) / 2, so + 24, Math.PI, 18, 10, 0x8d5545);
   town.skyline([wi + 19, back], [wi + 58, back], 0);

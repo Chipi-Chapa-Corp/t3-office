@@ -79,7 +79,7 @@ function collideStoop(building: Building): Collider[] {
 function collideBuilding(building: Building): Collider[] {
   const { kind, w, d, sign } = building;
   if (kind === "skybridge") return [];
-  if (kind === "gate") return [-1, 1].map((side) => collideBlock(building, Math.min(side * ARCHWAY.w, side * w) / 2, Math.max(side * ARCHWAY.w, side * w) / 2, -d, 0, WALL_TOP));
+  if (kind === "gate") return [-1, 1].map((side) => collideBlock(building, Math.min(side * ARCHWAY.w, side * w) / 2, Math.max(side * ARCHWAY.w, side * w) / 2, -d - BACK_RELIEF, FRONT_RELIEF, WALL_TOP));
   if (kind === "church") {
     return [
       collideBlock(building, -w / 2 - CHURCH_SILL, w / 2 + CHURCH_SILL, -d, 0, WALL_TOP),
