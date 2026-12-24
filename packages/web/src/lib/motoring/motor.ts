@@ -2,10 +2,12 @@ import { type Collider, type Course, createCollider, TOWN_SEAT, WORLD_SCALE } fr
 import * as THREE from "three";
 import type { TownSeat } from "../world/seats.ts";
 import type { Spot } from "../world/townPlan.ts";
+import type { Lather } from "../world/vehicles/coat.ts";
 import { LIGHTS } from "../world/vehicles/fleet.ts";
 import { blockAt, type MovingBlock } from "./bump.ts";
 import { Chassis, leanAt, type Pose, SAG, speedOf } from "./chassis.ts";
 import { Follower, plot, Reporter } from "./course.ts";
+import { Grime } from "./grime.ts";
 import { CALL, isCalling } from "./hire.ts";
 import { Mainspring } from "./mainspring.ts";
 import { type Model, type MotorHome, MODELS, type Place } from "./models.ts";
@@ -36,6 +38,7 @@ export class Motor {
   readonly doors: number[];
   readonly spring: Mainspring | null;
   readonly berth = new THREE.Matrix4();
+  readonly grime = new Grime();
   readonly #follower: Follower;
   #reporter = new Reporter();
   #chassis: Chassis | null = null;
@@ -53,6 +56,7 @@ export class Motor {
   lights = 0;
   isRunning = false;
   isLocked = false;
+  lather: Lather | null = null;
   travelled = 0;
   moved: Spot = [0, 0];
   rose = 0;
@@ -71,6 +75,14 @@ export class Motor {
 
   get id(): string {
     return this.home.id;
+  }
+
+  get slug(): string {
+    return this.id.replace(":", "-");
+  }
+
+  get grimeNote(): string {
+    return `grime-${this.slug}`;
   }
 
   get chassis(): Chassis | null {
@@ -181,7 +193,7 @@ export class Motor {
   }
 
   ticket(index: number): string {
-    return `${TOWN_SEAT}${this.id.replace(":", "-")}-${index}`;
+    return `${TOWN_SEAT}${this.slug}-${index}`;
   }
 
   beside({ ahead, side }: Place): Spot {

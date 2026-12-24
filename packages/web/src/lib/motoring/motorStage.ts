@@ -11,8 +11,11 @@ import { glazing, LIGHTS } from "../world/vehicles/fleet.ts";
 import { placeHelm } from "./aboard.ts";
 import { GATE, type Gate } from "./gate.ts";
 import { isFlashing } from "./hire.ts";
+import { coatOf } from "../world/vehicles/coat.ts";
 import type { Mainspring } from "./mainspring.ts";
 import type { Motor } from "./motor.ts";
+import { WashStage } from "./wash/stage.ts";
+import type { Wash } from "./wash/wash.ts";
 import { type Dial, DIAL_FROM, DIAL_SWEEP, readDials } from "./models.ts";
 import { PARTS } from "./parts.ts";
 
@@ -39,7 +42,7 @@ interface Shown {
   readonly inTheWay: InTheWay;
   detail: Detail | null;
   lights: number;
-  whole: number;
+  dress: number;
   stance: readonly number[];
 }
 
@@ -72,13 +75,14 @@ export class MotorStage {
   #shown: Shown[] = [];
   #arm = 0;
   #raised: number | null = null;
+  #wash: WashStage | null = null;
 
   constructor() {
     this.root.userData.staticWorld = true;
   }
 
-  draw(motors: readonly Motor[], own: Motor | null, gate: Gate | null, eye: THREE.Vector3, now: number, dt: number): void {
-    if (!this.#isOrdered && motors.some(({ pose }) => Math.hypot(pose.x - eye.x, pose.z - eye.z) < ORDERS_WITHIN)) {
+  draw(motors: readonly Motor[], own: Motor | null, gate: Gate | null, wash: Wash | null, eye: THREE.Vector3, now: number, dt: number): void {
+    if (!this.#isOrdered && [...motors.map(({ pose }) => pose), ...(wash ? [wash.at] : [])].some(({ x, z }) => Math.hypot(x - eye.x, z - eye.z) < ORDERS_WITHIN)) {
       this.#isOrdered = true;
       void order().then((parcel) => (this.#kit = new Kit(openParcel(parcel))));
     }
@@ -86,15 +90,24 @@ export class MotorStage {
     if (this.#motors !== motors) this.#stand(this.#kit, motors, gate);
     motors.forEach((motor, i) => this.#drawMotor(motor, i, motor === own, eye, now, dt));
     if (gate && this.#raised !== gate.lift) this.#raise(gate);
+    if (this.#wash?.wash !== wash) this.#build(this.#kit, wash);
+    this.#wash?.draw(eye, now);
   }
 
   dispose(): void {
     this.#clearAway();
+    this.#wash?.dispose();
     this.#kit?.geometry.dispose();
   }
 
+  #build(kit: Kit, wash: Wash | null): void {
+    this.#wash?.dispose();
+    this.#wash = wash && new WashStage(kit, wash);
+    if (this.#wash) this.root.add(this.#wash.root);
+  }
+
   #clearAway(): void {
-    this.root.clear();
+    for (const batch of [this.#solid, this.#clear]) batch?.root.removeFromParent();
     this.#solid?.dispose();
     this.#clear?.dispose();
   }
@@ -108,7 +121,7 @@ export class MotorStage {
       const first = parts;
       const count = DOORS + model.doors.length + (model.clockwork ? CLOCKWORK_PARTS.length : 0);
       parts += count;
-      return { first, count, inTheWay: new InTheWay(), detail: null, lights: -1, whole: -1, stance: [] };
+      return { first, count, inTheWay: new InTheWay(), detail: null, lights: -1, dress: -1, stance: [] };
     });
     this.#arm = parts;
     this.#solid = new KitBatch(
@@ -144,15 +157,15 @@ export class MotorStage {
     const before = shown.detail;
     this.#setDetail(shown, i, motor, motor.spring?.cover === 1 ? "covered" : detail, away < INSIDE);
     const lights = blinking(lamps, now);
-    const whole = shown.inTheWay.step(this.#kit!.modelOf(home.model), body, eye, isOwn, dt);
-    if (shown.lights !== lights || shown.whole !== whole) solid.signal(first, home.paint, whole + lights);
+    const dress = shown.inTheWay.step(this.#kit!.modelOf(home.model), body, eye, isOwn, dt) + coatOf(motor.grime.level, motor.lather);
+    if (shown.lights !== lights || shown.dress !== dress) solid.signal(first, home.paint, dress + lights);
     if (shown.lights !== lights) clear.signal(i * CLEAR_PARTS + 1, 0xffffff, lights);
-    if (shown.whole !== whole) {
-      clear.signal(i * CLEAR_PARTS, 0xffffff, whole);
-      for (let part = 1; part < shown.count; part += 1) solid.signal(first + part, part < DOORS + model.doors.length ? home.paint : 0xffffff, whole);
+    if (shown.dress !== dress) {
+      clear.signal(i * CLEAR_PARTS, 0xffffff, dress);
+      for (let part = 1; part < shown.count; part += 1) solid.signal(first + part, part < DOORS + model.doors.length ? home.paint : 0xffffff, dress);
     }
     shown.lights = lights;
-    shown.whole = whole;
+    shown.dress = dress;
     const stance = stanceOf(motor);
     if (before === shown.detail && stance.every((part, k) => Math.abs(part - shown.stance[k]!) < UNSEEN)) return;
     shown.stance = stance;

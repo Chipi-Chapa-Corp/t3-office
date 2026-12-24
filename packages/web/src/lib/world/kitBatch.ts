@@ -10,6 +10,7 @@ import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { DRY, WETNESS_GLSL, soakBy } from "./wetness.ts";
+import { COAT_GLSL, isCoated } from "./vehicles/coat.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
@@ -79,6 +80,9 @@ if (bendable > 0.0) {
   spot += sin(uWindTime * 26.0 + spot.yzx * 9.0) * 0.045 * parted.z;
 }
 ${LEAF_SPREAD_GLSL}
+#ifndef KIT_CASTER
+if (skin < 0.5 && ${isCoated("vState")}) vLeaf = vec2(center.z + center.x * 0.35, center.y + center.x * 0.8) * ${KIT_UNIT}.0;
+#endif
 kitSpot = spot;
 vec4 mvPosition = modelViewMatrix * vec4(spot, 1.0);
 gl_Position = projectionMatrix * mvPosition;
@@ -105,6 +109,7 @@ const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
 ${WETNESS_GLSL}
+${COAT_GLSL}
 float leafLit = 0.0;
 vec2 leafTilt = vec2(0.0);
 vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -170,6 +175,12 @@ if (isPaint + isChrome > 0.5) {
     kitGlow += mix(vec3(1.0), uSkyTone, 0.6) * above * (0.035 + rim * 0.5) * daylight;
   }
 }
+if (vSkin < 0.5 && ${isCoated("vState")}) {
+  float mud = mudOn(filthOf(vState), vLeaf, vSpot.y - vFoot.y);
+  float lather = latherOn(vState, vLeaf);
+  kitTone = mix(mix(kitTone, mudTone(vLeaf), mud), latherTone(vLeaf), lather);
+  kitGlow *= (1.0 - mud) * (1.0 - lather);
+}
 if (isSignal > 0.5) {
   float dusk = smoothstep(0.2, 0.55, uNight) * mod(vState, 2.0);
   float isOn = mod(floor(vState / exp2(vCode - ${LAMP_CODES.parked}.0) + 0.01), 2.0);
@@ -188,7 +199,7 @@ if (isGlass > 0.5) {
   kitGlow += lamp * isAwake * 0.95;
   kitTone *= mix(1.0, 0.45, uNight);
 }
-kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow * (1.0 - step(${DARK}.0 - 0.5, vState));
+kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow * (1.0 - mod(floor(max(vState, 0.0) / ${DARK}.0), 2.0));
 if (fract(vState) > 0.0) {
   float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 2.0);
   kitGlow += fract(vState) * (kitTone * 0.42 + vec3(1.0, 0.5, 0.12) * edge * 1.3) * mix(1.0, 0.7, uNight);

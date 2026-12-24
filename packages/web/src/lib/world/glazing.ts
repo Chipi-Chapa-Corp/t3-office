@@ -3,7 +3,9 @@ import { CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { footfallUniforms } from "./footfall.ts";
 import { kitUniforms, VERTEX_HEAD, VERTEX_PROJECT } from "./kitBatch.ts";
 import { MATTE_CODE } from "./kitFormat.ts";
+import { SOFT_NOISE_GLSL } from "./noiseShader.ts";
 import { GLOW_CODE, LACQUER_CODE } from "./sculptor.ts";
+import { COAT_GLSL } from "./vehicles/coat.ts";
 import { windUniforms } from "./wind.ts";
 
 const SHADE_LENGTH = 1.1;
@@ -24,9 +26,12 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying vec3 vFoot;
 flat varying float vState;
+varying vec2 vLeaf;
 uniform float uNight;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
+${SOFT_NOISE_GLSL}
+${COAT_GLSL}
 `;
 
 const FRAGMENT_COLOR = `
@@ -46,7 +51,11 @@ if (vCode == ${GLOW_CODE}.0) {
   float daylight = 1.0 - uNight * 0.8;
   float cover = 0.1 + grazing * 0.5 * mirrored + streak * 0.16 * daylight;
   vec3 cabinLight = vec3(1.0, 0.72, 0.38) * 0.34 * smoothstep(0.2, 0.6, uNight) * step(${LACQUER_CODE}.0, vCode);
-  diffuseColor = vec4(mix(uSkyTone, vec3(1.0), 0.35 + streak * 0.4) * daylight * cover + cabinLight, cover) * (1.0 - shareGone(whole));
+  vec4 pane = vec4(mix(uSkyTone, vec3(1.0), 0.35 + streak * 0.4) * daylight * cover + cabinLight, cover);
+  float dust = mudOn(filthOf(vState), vLeaf, vSpot.y - vFoot.y) * 0.8;
+  float lather = latherOn(vState, vLeaf) * 0.94;
+  pane = mix(mix(pane, vec4(mudTone(vLeaf) * daylight, 1.0), dust), vec4(latherTone(vLeaf) * daylight, 1.0), lather);
+  diffuseColor = pane * (1.0 - shareGone(whole));
 }
 `;
 
