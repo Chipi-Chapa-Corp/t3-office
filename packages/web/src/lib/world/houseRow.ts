@@ -1,4 +1,4 @@
-import type { Address, Building, HouseStyle } from "./plan.ts";
+import type { Address, Building, HallKind, HouseStyle } from "./plan.ts";
 
 export const HOUSE_DEPTH = 6.6;
 const BACKDROP_DEPTH = 9;
@@ -44,6 +44,11 @@ export type Design = Omit<Building, "x" | "z" | "rotY">;
 export const OPEN_HOUSES: Readonly<Record<Address, Design>> = {
   second_hand: { kind: "shop", style: "timber", wall: "stucco", roof: "gable", color: 0xe8dcc0, w: 10, d: 13, floors: 3, seed: 4243, sign: SIGNS.indexOf("ANTIQUES"), address: "second_hand" },
   south_street_63: { kind: "shop", style: "terrace", wall: "brick", roof: "mansard", color: BRICKS[0], w: 7.3, d: HOUSE_DEPTH, floors: 3, seed: 95094, sign: -1, address: "south_street_63" },
+};
+
+export const LARGE_HOUSES: Readonly<Record<HallKind, Pick<Building, "kind" | "wall" | "color">>> = {
+  shopping_centre: { kind: "shopping_centre", wall: "stucco", color: 0xe6d3b0 },
+  market_hall: { kind: "market_hall", wall: "brick", color: BRICKS[0] },
 };
 
 export function isAddress(plot: Plot): plot is Address {
