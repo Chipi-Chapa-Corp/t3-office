@@ -116,7 +116,7 @@ describe("goods on the shelves of the town", () => {
 
   it("can be reached by somebody on the shop floor", () => {
     const beyond = town.shops.list.filter((shop) => inQuad(town.plan.walkable, shop.x, shop.z)).flatMap((shop) => {
-      const steps = stepsInside(shop, town.colliders);
+      const steps = stepsInside(shop, town.open.colliders);
       const inShop = shelved.filter(({ x, z }) => town.shops.roomAt(x, z) === shop);
       const goods = new Map(inShop.flatMap((shelf) => near(shelf).map(({ id, spot }) => [id, spot.at] as const)));
       const gaps = [...goods].map(([id, [x, , z]]) => ({ id, gap: steps.reduce((least, step) => Math.min(least, Math.hypot(step.x - x, step.z - z)), Infinity) }));

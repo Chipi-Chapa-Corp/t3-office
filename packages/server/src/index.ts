@@ -17,11 +17,11 @@ import {
   findNearestWalkablePoint,
   FrontendBuildInfoSchema,
   isNavPointWalkable,
+  isPointWalkable,
   isTownSeat,
   type CatPlan,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
-  getOfficeExteriorBounds,
   paintOfCan,
   VINYL_TRACKS,
   getSkateparkBounds,
@@ -79,6 +79,8 @@ import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
 import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
+import { Chronicles } from "./chronicles.ts";
+import { ElsewhereDesk } from "./elsewhereDesk.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1745,6 +1747,7 @@ export async function startOfficeServer(
     tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
   });
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
+  const elsewhereDesk = new ElsewhereDesk(new Chronicles(options.stateFile ? path.join(path.dirname(options.stateFile), "chronicles.json") : null), office, broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -2861,7 +2864,7 @@ export async function startOfficeServer(
         avatar.x <= closingRoom.rect.x + closingRoom.rect.w + pad &&
         avatar.y >= closingRoom.rect.y - pad &&
         avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
-      if (inside || (triggerAvatarId && avatar.id === triggerAvatarId)) {
+      if (!avatar.elsewhere && (inside || (triggerAvatarId && avatar.id === triggerAvatarId))) {
         const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
         if (moved) {
           broadcast({ type: "avatar_updated", avatar: moved });
@@ -3271,6 +3274,7 @@ export async function startOfficeServer(
       sendMeetings(socketId, ws);
       sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
+      elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
       streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
@@ -3306,6 +3310,11 @@ export async function startOfficeServer(
 
     if (boards.isAbout(msg)) {
       boards.handle(msg, { socketId, avatarId });
+      return;
+    }
+
+    if (elsewhereDesk.isAbout(msg)) {
+      elsewhereDesk.handle(msg, avatarId, (message) => sendTo(ws, message));
       return;
     }
 
@@ -3510,7 +3519,6 @@ export async function startOfficeServer(
       const clampedDist = Math.min(dist, maxDist);
       const nx = dx / dist;
       const ny = dy / dist;
-      const ext = getOfficeExteriorBounds(layout);
       const others = office.getAvatars().filter((a) => a.id !== avatarId);
       let toX = fromX;
       let toY = fromY;
@@ -3518,7 +3526,7 @@ export async function startOfficeServer(
       for (let s = 6; s <= clampedDist; s += 6) {
         const px = fromX + nx * s;
         const py = fromY + ny * s;
-        if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
+        if (!isPointWalkable(px, py, layout, 12)) {
           break;
         }
         if (!isNavPointWalkable(bodyGrid, px, py)) {
@@ -4760,6 +4768,7 @@ export async function startOfficeServer(
         }
         lookBook.flush();
         benches.save();
+        elsewhereDesk.save();
         janitor.stop();
         cat.stop();
         thingDesk.stop();
