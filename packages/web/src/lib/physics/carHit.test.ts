@@ -7,6 +7,7 @@ import { buildOfficeWorld3D, toLayoutX, toLayoutY, toWorldX, toWorldZ } from "..
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../playerMotion.ts";
 import { buildSkateparkColliders } from "../skatepark3d.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
+import type { VehiclePose } from "../vehicleRide.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
 import { buildVisibleWorld } from "./testing/visibleWorld.ts";
@@ -37,14 +38,28 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-function pickCarOnStraight(exterior: BuiltExteriorWorld) {
+function findSpotAhead({ x, z, yaw, halfLength }: VehiclePose, room: number) {
+  return {
+    x: toLayoutX(x + Math.sin(yaw) * (halfLength + room)),
+    y: toLayoutY(z + Math.cos(yaw) * (halfLength + room)),
+  };
+}
+
+function pickCarOnStraight({ exterior, colliders }: Street, room: number) {
   for (let i = 0; i < 1200; i += 1) {
     exterior.updateCars(1 / 30, FAR_AWAY, FAR_AWAY, []);
     const car = exterior.traffic.find(
-      ({ yaw, speed, x, z }) =>
+      (car) => {
+        const { yaw, speed, x, z } = car;
+        const spot = findSpotAhead(car, room);
+        const reached = movePlayer(spot, spot, colliders, MAP, 0);
+        return (
+        reached.x === spot.x && reached.y === spot.y &&
         speed > 5 &&
         Math.abs(Math.sin(yaw * 2)) < 0.001 &&
-        !exterior.traffic.some((other) => other.x !== x && Math.hypot(other.x - x, other.z - z) < 14),
+        !exterior.traffic.some((other) => other.x !== x && Math.hypot(other.x - x, other.z - z) < 14)
+        );
+      },
     );
     if (car) return car;
   }
@@ -58,9 +73,11 @@ describe.each(
   const build = STREETS[street]!;
 
   it("stops before somebody who stands far ahead, without a jolt, and the next car stops behind it", () => {
-    const { exterior } = build();
-    const car = pickCarOnStraight(exterior);
-    const person = { ...PERSON, x: car.x + Math.sin(car.yaw) * 16, z: car.z + Math.cos(car.yaw) * 16 };
+    const world = build();
+    const { exterior } = world;
+    const car = pickCarOnStraight(world, 14);
+    const spot = findSpotAhead(car, 14);
+    const person = { ...PERSON, x: toWorldX(spot.x), z: toWorldZ(spot.y) };
     let lastSpeed = car.speed;
     for (let time = 0; time < 40; time += dt) {
       exterior.updateCars(dt, FAR_AWAY, FAR_AWAY, [person]);
@@ -80,12 +97,10 @@ describe.each(
   });
 
   it("hits somebody who steps out right in front, throws them clear onto free ground and stops", () => {
-    const { exterior, colliders } = build();
-    const car = pickCarOnStraight(exterior);
-    const at = {
-      x: toLayoutX(car.x + Math.sin(car.yaw) * (car.halfLength + 1.2)),
-      y: toLayoutY(car.z + Math.cos(car.yaw) * (car.halfLength + 1.2)),
-    };
+    const world = build();
+    const { exterior, colliders } = world;
+    const car = pickCarOnStraight(world, 1.2);
+    const at = findSpotAhead(car, 1.2);
     const start = { ...at };
     let velocity = { x: 0, y: 0 };
     let height = 0;

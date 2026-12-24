@@ -26,12 +26,11 @@ import { isPassable } from "../passable.ts";
 
 export interface VisibleWorld {
   readonly root: THREE.Object3D;
-  readonly exterior: BuiltExteriorWorld;
   readonly colliders: readonly Collider[];
   readonly floorYAt: (x: number, z: number) => number;
 }
 
-export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[]): VisibleWorld {
+export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[]) {
   const root = new THREE.Group();
   const office = buildOfficeWorld3D(layout);
   const { width, depth, centerX, centerZ } = office.exteriorFootprint;
