@@ -1,6 +1,7 @@
 import { type FurnitureKind, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import { SITTABLE_FURNITURE } from "../collisions.ts";
-import type { Body, Offer, Offering } from "./offer.ts";
+import type { ThingHint } from "../things/thingHands.ts";
+import type { Offering } from "./offer.ts";
 
 const SHARED: ReadonlySet<FurnitureKind> = new Set(["meeting_table", "sofa"]);
 const HINT_HEIGHT = 1.2;
@@ -38,16 +39,15 @@ export const offerSharedSeat: Offering = ({ self, furniture, body }) => {
   return seat && SHARED.has(seat.kind) ? { label: null, press: () => body.operate(seat) } : null;
 };
 
-function offerAimed({ aimFurniture }: Body): Offer | null {
-  const aimed = aimFurniture();
-  const verbs = aimed && VERBS[aimed.item.kind];
-  if (!verbs) return null;
-  const { x, y, lit } = aimed.item;
-  return { label: { at: [x * WORLD_SCALE, HINT_HEIGHT, y * WORLD_SCALE], keys: [["E", verbs[lit ? 0 : 1]]] }, press: aimed.use };
+export function hintToUse({ kind, x, y, lit }: PlacedFurniture): ThingHint | null {
+  const verbs = VERBS[kind];
+  return verbs && { at: [x * WORLD_SCALE, HINT_HEIGHT, y * WORLD_SCALE], keys: [["E", verbs[lit ? 0 : 1]]] };
 }
 
+export const offerAimed: Offering = ({ aimed }) => aimed;
+
 export const offerFurniture: Offering = ({ self, furniture, viewpoint, body }) => {
-  if (viewpoint.isFirstPerson) return offerAimed(body);
+  if (viewpoint.isFirstPerson) return null;
   let nearest: PlacedFurniture | null = null;
   let least: number = self.sittingOnId ? REACH.seated : REACH.standing;
   for (const item of furniture.values()) {

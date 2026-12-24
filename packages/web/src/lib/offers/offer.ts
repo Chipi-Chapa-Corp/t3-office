@@ -34,11 +34,6 @@ export interface Self {
   readonly sittingOnId: string | null;
 }
 
-export interface AimedFurniture {
-  readonly item: PlacedFurniture;
-  readonly use: Press;
-}
-
 export interface Body {
   readonly tellWhereIAm: () => void;
   readonly carrierOf: (id: string) => Carrier | null;
@@ -47,7 +42,6 @@ export interface Body {
   readonly sitDown: (seat: TownSeat) => void;
   readonly standUp: () => void;
   readonly aimPaint: () => Press | null;
-  readonly aimFurniture: () => AimedFurniture | null;
   readonly lookThrough: (telescope: Placement) => void;
   readonly operate: (item: PlacedFurniture) => void;
   readonly burst: EasterEggBurst;
@@ -65,6 +59,7 @@ export interface Surroundings {
   readonly ride: { readonly id: string; readonly carrier: Carrier } | null;
   readonly handsWorld: HandsWorld;
   readonly rivalDistance: number;
+  readonly aimed: Offer | null;
   readonly furniture: ReadonlyMap<string, PlacedFurniture>;
   readonly things: Things;
   readonly place: Neighbourhood;

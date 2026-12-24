@@ -214,7 +214,8 @@ import { FLAT, PUSHED_SPEED, type Pushed } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
-import { type Body, choosePress, chooseTag, type Offer } from "../lib/offers/offer.ts";
+import { choosePress, chooseTag, type Offer } from "../lib/offers/offer.ts";
+import { hintToUse } from "../lib/offers/furniture.ts";
 import { offersAround } from "../lib/offers/offers.ts";
 import { Things } from "../lib/things/things.ts";
 import type { ThingStore } from "../lib/things/thingStore.ts";
@@ -1283,19 +1284,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const [handsWorld, stage, zaplatka] = [getHandsWorld(), worldStageRef.current, zaplatkaRef.current];
     if (!handsWorld || !stage || !zaplatka) return [];
     const { selfId } = handsWorld;
-    const [self, rig, freeSeat] = [localPosRef.current!, playerRigsRef.current.get(selfId), findFreeSeat()];
+    const [self, rig, freeSeat, aimed] = [localPosRef.current!, playerRigsRef.current.get(selfId), findFreeSeat(), aimFurnitureRef.current()];
     return offersAround({
       props: propsRef.current,
       selfId,
       self,
       at: [toWorldX(self.x), toWorldZ(self.y)],
-      body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, aimPaint: aimPaintRef.current, aimFurniture: aimFurnitureRef.current, lookThrough, operate, burst: spawnInteractionBurst },
+      body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, aimPaint: aimPaintRef.current, lookThrough, operate, burst: spawnInteractionBurst },
       feet: rig?.root.position ?? null,
       hasFreeHand: rig !== undefined && rig.freeSides.length > 0,
       freeSeat,
       ride: findRide(),
       handsWorld,
-      rivalDistance: nearestRival(handsWorld, freeSeat),
+      rivalDistance: aimed ? 0 : nearestRival(handsWorld, freeSeat),
+      aimed,
       furniture: furnitureByIdRef.current,
       things,
       place: exteriorRef.current!,
@@ -1399,7 +1401,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   );
   const activeSprayStrokeRef = useRef<SprayStroke | null>(null);
   const aimPaintRef = useRef<() => (() => void) | null>(() => null);
-  const aimFurnitureRef = useRef<Body["aimFurniture"]>(() => null);
+  const aimFurnitureRef = useRef<() => Offer | null>(() => null);
   const throwAimRingRef = useRef<THREE.Mesh | null>(null);
   const smoothSunRef = useRef({ az: -0.82, el: 24 });
   const synthStepRef = useRef(0);
@@ -4565,8 +4567,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     aimFurnitureRef.current = () => {
       const ahead = viewpoint.aimAhead(2, { shiftKey: false });
-      const item = furnitureUnder(ahead.clientX, ahead.clientY, viewpoint.arm);
-      return item && { item, use: () => useFurniture(item, ahead) };
+      const item = viewpoint.isFirstPerson ? furnitureUnder(ahead.clientX, ahead.clientY, viewpoint.arm) : null;
+      if (!item || item.id === localPosRef.current?.sittingOnId) return null;
+      const label = hintToUse(item);
+      return label && { label, press: () => useFurniture(item, ahead) };
     };
     aimPaintRef.current = () => aimStroke(viewpoint.aimAhead(0, { shiftKey: false }), true);
     const liftKey = (e: Event) => {

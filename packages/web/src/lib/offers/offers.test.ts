@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
+import { hintToUse } from "./furniture.ts";
 import { choosePress, chooseTag, type Surroundings } from "./offer.ts";
 import { offersAround } from "./offers.ts";
 
@@ -44,6 +45,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
   const seat: TownSeat = { id: "seat:barber_chair-0-0", x: 0, z: 0, yaw: 0, floor: 0, height: 0.5, posture: { verb: "Sit down" } as TownSeat["posture"], moved: [0, 0], rose: 0 };
   const carrier = { doorstep: () => (has("doorstep") ? [0, 0] : null) } as unknown as Carrier;
   const placed = [has("sofa") && furniture("sofa", "sofa"), has("lamp") && furniture("lamp", "neon_sign")].filter((item) => item !== false);
+  const aimedLabel = eyes?.aimsAt ? hintToUse(eyes.aimsAt) : null;
   const around = {
     selfId: "me",
     self: { x: 0, y: 0, floor: 0, vx: 0, vy: 0, angle: 0, sittingOnId },
@@ -53,6 +55,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     freeSeat: !sittingOnId && (has("seat") || has("tram seat")) ? seat : null,
     ride: sittingOnId === "tram" ? { id: "tram", carrier } : null,
     rivalDistance: Infinity,
+    aimed: aimedLabel && { label: aimedLabel, press: does(`used ${eyes?.aimsAt?.id}`) },
     furniture: new Map(placed.map((item) => [item.id, item])),
     props: {
       openBoard: null,
@@ -70,7 +73,6 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       sitDown: does("sat"),
       standUp: does("stood up"),
       aimPaint: () => (has("paint") ? does("painted") : null),
-      aimFurniture: () => (eyes?.aimsAt ? { item: eyes.aimsAt, use: does(`used ${eyes.aimsAt.id}`) } : null),
       lookThrough: does("looked through"),
       operate: ({ id }: PlacedFurniture) => done.push(`used ${id}`),
       burst: () => undefined,
@@ -153,8 +155,10 @@ describe("what one can do here", () => {
       expect(standAmong([], null, lookingAt(furniture("rack", "ride_rack"))).done).toEqual([]);
     });
 
-    it("keeps to what the label says when furniture stands behind it", () => {
-      for (const [feature, verb, deed] of STANDING) expect(standAmong([feature], null, lookingAt(furniture("tank", "aquarium"))), feature).toMatchObject({ verb, done: [deed] });
+    it("prefers the thing in hand's reach, then the furniture in the middle of the view, then everything that is only near", () => {
+      const tank = lookingAt(furniture("tank", "aquarium"));
+      expect(standAmong(["thing", "seat"], null, tank)).toMatchObject({ verb: "Take", done: ["took"] });
+      for (const feature of ["handle", "deed", "seat", "mirror", "whiteboard", "page", "telescope", "egg"] as const) expect(standAmong([feature], null, tank), feature).toMatchObject({ verb: "Feed the fish", done: ["used tank"] });
     });
   });
 
