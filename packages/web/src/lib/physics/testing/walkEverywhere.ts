@@ -107,8 +107,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
       const settled = landing < surface ? movePlayer(moved, moved, colliders, layout, rise + landing) : moved;
       const { x, z, floor } = world.floors.walk(standing, { x: toWorldX(settled.x), z: toWorldZ(settled.y) }, 0);
       const to = { x: toLayoutX(x), y: toLayoutY(z), floor };
-      const isOnAnotherStorey = floor !== GROUND_FLOOR && Math.abs(world.floors.levelOf({ x, z, floor }, 0) - world.floorYAt(x, z)) > MAX_OFF_GROUND;
-      if (isOnAnotherStorey) continue;
+      if (world.isUpstairs({ x, z, floor })) continue;
       const missedBy = Math.hypot(to.x - target.x, to.y - target.y);
       if (missedBy > 2) {
         if (gapAt(target.x, target.y) > radius + TOUCH_GAP && !moved.hitWall && !settled.hitWall) {

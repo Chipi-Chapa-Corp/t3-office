@@ -92,7 +92,7 @@ describe("the plan of a house", () => {
 
   it("gives every flat daylight and every window to one room", () => {
     for (const { plan: { stair, flats }, name } of all) {
-      for (const { id, windows } of flats) expect(windows.length, `${name} ${id}`).toBeGreaterThan(0);
+      for (const { id, windows, bays } of flats) expect(windows.length + bays.length, `${name} ${id}`).toBeGreaterThan(0);
       const owned = [...flats.flatMap(({ windows }) => windows), ...stair.windows];
       expect(new Set(owned).size, name).toBeGreaterThanOrEqual(owned.length - stair.windows.length);
     }
