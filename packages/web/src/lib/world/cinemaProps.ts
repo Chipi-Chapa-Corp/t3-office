@@ -1,7 +1,7 @@
 import { Carver } from "./carver.ts";
 import { SCREEN } from "./cinemaHall.ts";
 import { blend } from "./sculptor.ts";
-import { along, any, BRASS, CREAM, IRON, LIT, SIDES, STEEL, UP, WALNUT } from "./shopJoinery.ts";
+import { along, any, BRASS, CREAM, disc, IRON, LIT, SIDES, STEEL, turned, UP, WALNUT } from "./shopJoinery.ts";
 
 const VELVET = 0x9c2f38;
 const DARK_VELVET = 0x74242e;
@@ -13,7 +13,7 @@ function curtain(a: Carver, from: number, to: number, y: number): void {
   const folds = Math.round(Math.abs(to - from) / 0.13);
   for (let i = 0; i < folds; i += 1) {
     const x = from + ((to - from) * (i + 0.5)) / folds;
-    a.cylinder(0.075, TOP + 0.16, [x, y - (i % 2) * 0.035, 0.02], i % 2 ? VELVET : DARK_VELVET, 0, 8);
+    turned(a, [[0.075, 0], [0.075, TOP + 0.16]], [x, y - (i % 2) * 0.035, 0.02], i % 2 ? VELVET : DARK_VELVET, 8);
   }
 }
 
@@ -26,7 +26,7 @@ export const CINEMA_PROPS: Readonly<Record<string, () => Carver>> = {
     along(9, SCREEN.width, (x) => a.ball(0.035, [x, -0.37, 0.4], 0xffdca0, 1, LIT));
     for (const side of SIDES) curtain(a, side * (half + 0.06), side * (half + 1.1), -0.18);
     a.box([SCREEN.width + 2.5, 0.34, 0.16], [0, -0.18, TOP + 0.17], DARK_VELVET, 0.02);
-    along(24, SCREEN.width + 2.4, (x) => a.cylinder(0.12, 0.03, [x, -0.34, TOP + 0.09], VELVET, 0, 12, { turn: [UP, 0, 0] }));
+    along(24, SCREEN.width + 2.4, (x) => disc(a, 0.12, 0.03, [x, -0.34, TOP + 0.09], VELVET, 12, 0, { turn: [UP, 0, 0] }));
     return a;
   },
   cinema_seats: () => {

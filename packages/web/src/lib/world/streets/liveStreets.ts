@@ -5,12 +5,11 @@ import { Detours, mustWait, roomToWait } from "./detours.ts";
 import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
 import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, lookAround, type Mover } from "./rules.ts";
-import { planServices, type Roster, type VehicleName } from "./services.ts";
+import type { Roster, VehicleName } from "./services.ts";
 import type { BayName, Streets } from "./streets.ts";
-import { PERIOD, type Reading, type Recording, Timetable } from "./timetable.ts";
+import { PERIOD, type Reading, Recording } from "./timetable.ts";
+import type { Rehearse } from "./trafficPlan.ts";
 
-const REHEARSAL_MS = 1.5;
-const REHEARSED_AT_ONCE = 2;
 const CATCH_UP_MS = 4;
 const LONGEST_STEP = 0.1;
 const LONGEST_GAP = 2;
@@ -56,20 +55,20 @@ export class LiveStreets {
   readonly #streets: Streets;
   readonly #roads: readonly Quad[];
   readonly #roster: Roster;
-  readonly #timetable: Timetable;
   readonly #trips: readonly (readonly number[])[];
   readonly #watch: CrossingWatch;
   readonly #detours: Detours;
   readonly #spans = new Map<Route, readonly Span[]>();
+  #rehearse: Rehearse | null;
   #recordings: readonly (Recording | null)[] | null = null;
   #time = Number.NEGATIVE_INFINITY;
   #clock = Number.NEGATIVE_INFINITY;
 
-  constructor(streets: Streets, roads: readonly Quad[]) {
+  constructor(streets: Streets, roads: readonly Quad[], roster: Roster, rehearse: Rehearse) {
     this.#streets = streets;
     this.#roads = roads;
-    this.#roster = planServices(streets);
-    this.#timetable = new Timetable(streets, this.#roster.services);
+    this.#roster = roster;
+    this.#rehearse = rehearse;
     this.#trips = this.#roster.vehicles.map((_, index) => this.#roster.services.flatMap(({ vehicle }, i) => (vehicle === index ? [i] : [])));
     this.#watch = new CrossingWatch(streets.plan.crossings);
     this.#detours = new Detours(roads);
@@ -85,16 +84,15 @@ export class LiveStreets {
     return { since: wrap(this.#time - at - recording.arrival), hold: route.calls[0]!.hold, isHere: mover !== null && mover.route === route && isStanding(mover) };
   }
 
-  #rehearse(): void {
-    const until = performance.now() + REHEARSAL_MS;
-    while (!this.#recordings && performance.now() < until) {
-      this.#timetable.rehearse(REHEARSED_AT_ONCE);
-      this.#recordings = this.#timetable.recordings;
-    }
+  #askOnce(): void {
+    this.#rehearse?.(this.#streets.plan, (log) => {
+      this.#recordings = log.map((entry) => entry && new Recording(entry));
+    });
+    this.#rehearse = null;
   }
 
   follow(clockSec: number, { people, vehicles, things }: Surroundings): void {
-    if (!this.#recordings) this.#rehearse();
+    this.#askOnce();
     if (!this.#recordings) return;
     this.#detours.look(things);
     const hazards = toHazards([...people, ...vehicles], this.#roads);

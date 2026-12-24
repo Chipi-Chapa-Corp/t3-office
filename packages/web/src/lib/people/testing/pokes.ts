@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { type Look, encodeLook } from "@t3-office/protocol";
 import { shapeBody } from "../anatomy.ts";
-import { FIGURE_UNIT, Form, type Sheet } from "../form.ts";
+import { BONES, type Bone, FIGURE_UNIT, Form, type Sheet } from "../form.ts";
 import { dressForm } from "../sew.ts";
 import { BONE_FLOATS, type Skeleton, createSkeleton, writeBones } from "../skeleton.ts";
 
@@ -11,6 +11,7 @@ const THIN = 0.03;
 const OPEN_AIR = 0.25;
 const CELL = 0.05;
 const EVERY_VERTEX = 6;
+const CARRIED = 12;
 
 export interface Poke {
   readonly depth: number;
@@ -122,6 +123,7 @@ export interface Fitting {
   readonly skeleton: Skeleton;
   findPokes(): Poke[];
   extent(): THREE.Box3;
+  carriedBy(bone: Bone): THREE.Vector3[];
 }
 
 export function fit(look: Look): Fitting {
@@ -169,6 +171,14 @@ export function fit(look: Look): Fitting {
       const box = new THREE.Box3();
       for (const { points } of posed()) for (let at = 0; at < points.length; at += 4) box.expandByPoint(origin.fromArray(points, at));
       return box;
+    },
+    carriedBy(bone) {
+      const index = BONES.indexOf(bone);
+      return posed().flatMap(({ points }, part) => {
+        const { bones } = parts[part]!;
+        const carried = Array.from({ length: points.length / 4 }, (_, vertex) => vertex * 4).filter((at) => (bones[at] === index && bones[at + 2]! < CARRIED) || (bones[at + 1] === index && bones[at + 2]! > 255 - CARRIED));
+        return carried.map((at) => new THREE.Vector3().fromArray(points, at));
+      });
     },
   };
 }

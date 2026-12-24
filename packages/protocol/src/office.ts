@@ -278,6 +278,11 @@ function computeExteriorRoadFrameWorld(layout: OfficeLayout): RoadFrame {
   };
 }
 
+export function getOfficeFootprint(layout: OfficeLayout): { readonly width: number; readonly depth: number; readonly centerX: number; readonly centerZ: number } {
+  const { qW, qD, qCX, qCZ } = getExteriorRoadFrameWorld(layout);
+  return { width: qW, depth: qD, centerX: qCX, centerZ: qCZ };
+}
+
 export function getSkateparkBounds(layout: OfficeLayout): Rect {
   const frame = getExteriorRoadFrameWorld(layout);
   const parkW = 680;

@@ -1,6 +1,7 @@
 import { BufferGeometry, Vector3 } from "three";
 import { expect, it } from "vitest";
-import { SurfaceBuilder } from "./surfaces.ts";
+import { SurfaceBuilder } from "./surfaceBuilder.ts";
+import { laySurface } from "./surfaces.ts";
 
 function countFacingDown(geometry: BufferGeometry): number {
   const position = geometry.getAttribute("position");
@@ -16,5 +17,5 @@ it("lays every flat piece of ground face up, whichever way a path runs", () => {
     .path([[0, 0], [5, 0], [5, 5], [0, 5]], 1.4, 0, "gravel", 0)
     .path([[0, 5], [5, 5], [5, 0]], 1.4, 0, "gravel", 0)
     .field({ x0: 0, x1: 4, z0: 0, z1: 4 }, 1.5, () => 0, "lawn", 0);
-  expect(countFacingDown(ground.build().geometry)).toBe(0);
+  expect(countFacingDown(laySurface(ground.pack()).geometry)).toBe(0);
 });
