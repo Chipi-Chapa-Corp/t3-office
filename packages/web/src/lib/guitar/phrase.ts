@@ -112,7 +112,8 @@ export function renderPhrase(voice: Voice, chord: number): Signal {
     for (let i = 0; i < out.length; i += 1) out[i] = Math.tanh(out[i]! * push);
   }
   soften(out, top);
-  const power = Math.sqrt(out.reduce((sum, value) => sum + value * value, 0) / out.length);
+  const played = out.subarray(0, BAR * SAMPLE_RATE);
+  const power = Math.sqrt(played.reduce((sum, value) => sum + value * value, 0) / played.length);
   const level = Math.min(LOUDEST / peakOf(out), EVEN_POWER / power);
   const fade = FADE * SAMPLE_RATE;
   return out.map((value, i) => value * level * Math.min(1, (out.length - i) / fade));

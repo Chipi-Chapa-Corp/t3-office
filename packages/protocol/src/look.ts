@@ -10,7 +10,7 @@ const CLOTH = [
 export const LOOK_OPTIONS = {
   skin: [
     0xf0c3a0, 0xfbe4d4, 0xf7d3ba, 0xe8b48c, 0xdba274, 0xc98d60, 0xb0754b, 0x955f3d, 0x7a4b31, 0x683f2c,
-    0x593629, 0x4c2f27,
+    0x5c3b2f, 0x51362f,
   ],
   build: ["medium", "slight", "slim", "curvy", "sturdy", "broad"],
   height: ["average", "short", "petite", "tall", "towering"],
