@@ -322,6 +322,12 @@ export class ThingHands {
     return nearest && !nearest.isVacant ? nearest.id : null;
   }
 
+  isUsable(world: HandsWorld, rivalDistance: number): boolean {
+    const held = this.#store.heldBy(world.selfId);
+    if (!held) return this.#catching.incoming(world) !== null || this.#nearest(world, rivalDistance, this.#offered()) !== null;
+    return specOf(held.id)!.use.type !== "spray" || this.#placeFor(held, world) !== null;
+  }
+
   hint(world: HandsWorld, rivalDistance: number): ThingHint | null {
     const { self, selfId, elevation } = world;
     const held = this.#store.heldBy(selfId);
