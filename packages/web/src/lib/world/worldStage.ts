@@ -38,6 +38,7 @@ import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, Easte
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
+import type { Bystander } from "../people/bystanders.ts";
 import { Residents } from "../venues/residents.ts";
 import { PaintPass } from "./paintPass.ts";
 import type { Quarter } from "./quarters/quarter.ts";
@@ -219,7 +220,7 @@ export class WorldStage {
     const { cellar: below } = frame.place.plan;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
     const isReady = room !== below || cellar.isFitted;
-    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.peek, dt);
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.place.open.buildings, frame.peek, dt);
     frame.place.flow.draw(this.#camera.position, dt);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     this.#exterior!.bystanders?.react(this.#camera.position, frame.focus, dt);
@@ -227,7 +228,7 @@ export class WorldStage {
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
-    houses.approach(frame.focus, this.#cutaway.opened);
+    houses.approach(frame.focus, this.#cutaway.opened, this.#kit);
     const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, things: frame.things, dt, clock: frame.clockSec, hour: hourAt(frame.hour), day: frame.day, focus: frame.focus });
@@ -256,6 +257,11 @@ export class WorldStage {
     }
     windUniforms.uWindTime.value = frame.clockSec % 3600;
     wakeHouseholds(1 - frame.day, frame.hour, windUniforms.uWindTime.value);
+  }
+
+  *staff(): Iterable<Bystander> {
+    yield* this.#keepers.present();
+    yield* this.#residents.present();
   }
 
   dispose(): void {

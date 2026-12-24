@@ -1,13 +1,14 @@
-import { Carver } from "../../world/carver.ts";
-import { Kit } from "../../world/kitMesh.ts";
-import { packModel } from "../../world/kitFormat.ts";
+import * as THREE from "three";
+import { composeMatrix } from "../../world/kitBatch.ts";
 import { advanceOf, STROKES } from "../../world/lettering.ts";
+import type { Placement } from "../../world/plan.ts";
+import { LETTER_GAP, letterModel } from "./sizes.ts";
 
 const LONGEST_NAME = 14;
 const WIDTH = 0.44;
 const TALLEST = 0.085;
-const FACE = -0.063;
-const ENGRAVED = 0x24272b;
+const FACE = 0.063;
+const LINES_UP = { name: 0.43, date: 0.31 } as const;
 const LATIN: Readonly<Record<string, string>> = {
   А: "A", Б: "B", В: "V", Г: "H", Ґ: "G", Д: "D", Е: "E", Є: "YE", Ё: "YO", Ж: "ZH", З: "Z", И: "Y", І: "I", Ї: "YI", Й: "Y", К: "K", Л: "L", М: "M", Н: "N", О: "O", П: "P",
   Р: "R", С: "S", Т: "T", У: "U", Ф: "F", Х: "KH", Ц: "TS", Ч: "CH", Ш: "SH", Щ: "SHCH", Ы: "Y", Э: "E", Ю: "YU", Я: "YA",
@@ -19,21 +20,17 @@ export function spellName(name: string): string {
   return known.slice(0, LONGEST_NAME).trim() || "YOU";
 }
 
-export function copyOf(person: string): string {
-  let [low, high] = [0x811c9dc5, 0x1b873593];
-  for (const letter of person) {
-    low = Math.imul(low ^ letter.codePointAt(0)!, 0x01000193) >>> 0;
-    high = Math.imul(high ^ low, 0x5bd1e995) >>> 0;
-  }
-  return low.toString(36) + high.toString(36);
-}
-
-export function engrave(name: string, date: string): Kit {
-  const a = new Carver(9001, 0);
-  const lines = [[name, 0.43], [date, 0.31]] as const;
-  for (const [text, up] of lines) {
+export function engrave(name: string, date: string, headstone: Placement): Placement[] {
+  const stone = composeMatrix(headstone, 1).clone();
+  return ([[name, LINES_UP.name], [date, LINES_UP.date]] as const).flatMap(([text, up]) => {
     const length = [...text].reduce((sum, letter) => sum + advanceOf(letter), 0);
-    a.write(text, Math.min(TALLEST, WIDTH / length), [0, FACE, up], ENGRAVED, [0, 0, 0], 0.0055);
-  }
-  return new Kit(packModel("inscription", a.build()));
+    const size = Math.min(TALLEST, WIDTH / length);
+    const scale = new THREE.Vector3().setFromMatrixScale(stone).multiplyScalar(size).toArray();
+    let from = (LETTER_GAP - length) / 2;
+    return [...text].flatMap((letter) => {
+      const { x, y, z } = new THREE.Vector3(from * size, up, FACE).applyMatrix4(stone);
+      from += advanceOf(letter);
+      return letter === " " ? [] : [{ ...headstone, asset: letterModel(letter), x, y, z, scale, isShadowless: true }];
+    });
+  });
 }

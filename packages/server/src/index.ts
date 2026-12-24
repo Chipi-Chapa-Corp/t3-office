@@ -19,7 +19,7 @@ import {
   isNavPointWalkable,
   isPointWalkable,
   isTownSeat,
-  type CatPlan,
+  type CatNews,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   paintOfCan,
@@ -1713,13 +1713,13 @@ export async function startOfficeServer(
     if (avatarId) sendTo(ws, { type: "asks_for_you", asks: robotCalls.asksFor(avatarId) });
   }
 
-  const announceCat = (plan: CatPlan, petters: readonly string[]) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan, petters: [...petters] });
+  const announceCat = (news: CatNews) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), news });
   const cat: CatController = new CatController({
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
-    getWalkers: () => [...office.getAvatars().filter(({ sittingOnId }) => sittingOnId === null).map(({ id, x, y }) => ({ id, x, y })), { id: JANITOR_ID, ...janitor.getState() }],
-    onChange: (plan, petters) => broadcast(announceCat(plan, petters)),
+    getWalkers: () => [...office.getAvatars().filter(({ id, sittingOnId }) => sittingOnId === null && !office.isStunned(id)).map(({ id, x, y, facing }) => ({ id, x, y, angle: FACING_ANGLE[facing] })), { id: JANITOR_ID, ...janitor.getState() }],
+    onChange: (news) => broadcast(announceCat(news)),
   });
   cat.start();
   const thingDesk = new ThingDesk(
@@ -2788,7 +2788,7 @@ export async function startOfficeServer(
         const relPath = path.relative(staticDir, filePath).replace(/\\/g, "/");
         const isImmutableAsset =
           (relPath.startsWith("assets/") &&
-            (ext === ".js" || ext === ".css" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
+            (ext === ".js" || ext === ".css" || ext === ".bin" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
           (/^(models|textures|sounds)\//.test(relPath) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
@@ -3187,7 +3187,7 @@ export async function startOfficeServer(
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
           thingDesk.leave(leavingId);
-          mail.leave(leavingId);
+          if (!closed) mail.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
@@ -3308,7 +3308,7 @@ export async function startOfficeServer(
       sendTo(ws, { type: "rack_shown", holes: mail.rack() });
       sendTo(ws, { type: "your_envelopes", envelopes: mail.envelopesOf(targetAvatarId) });
       if (effectiveExternalUserId && !isReturning) mail.arrive(targetAvatarId, avatar.name);
-      sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
+      sendTo(ws, announceCat(cat.getNews()));
       elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
       streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
@@ -3715,6 +3715,11 @@ export async function startOfficeServer(
 
     if (msg.type === "pet_cat") {
       cat.pet(avatarId, msg.isPetting && !office.isStunned(avatarId));
+      return;
+    }
+
+    if (msg.type === "carry_cat") {
+      cat.carry(avatarId, msg.isCarrying && !office.isStunned(avatarId));
       return;
     }
 

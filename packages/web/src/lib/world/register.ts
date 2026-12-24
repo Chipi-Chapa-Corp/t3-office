@@ -2,6 +2,7 @@ import type { MOUTHS } from "../things/goals.ts";
 import type { USES } from "../things/uses.ts";
 import type { BIRD_PROPS } from "./birdProps.ts";
 import type { CELLAR_ROOM_PROPS } from "./cellar/cellarProps.ts";
+import type { HALLWAY_PROPS } from "./houses/open/hallwayProps.ts";
 import type { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import type { CENTRE_PIECES } from "./centrePieces.ts";
 import type { CINEMA_PROPS } from "./cinemaProps.ts";
@@ -21,6 +22,7 @@ import type { SHRUB_RECIPES } from "./shrubs.ts";
 import type { STREET_PROPS } from "./street.ts";
 import type { TOWN_PROPS } from "./townProps.ts";
 import type { TREE_FORMS } from "./trees.ts";
+import type { VAKHTER_PROPS } from "./vakhterProps.ts";
 import type { CarName, HiredName, TwoWheelerName } from "./vehicles/catalog.ts";
 
 type Carved =
@@ -33,6 +35,7 @@ type Carved =
   | typeof FACADE_PROPS
   | typeof FLORIST_PROPS
   | typeof GUITAR_SHOP_PROPS
+  | typeof HALLWAY_PROPS
   | typeof OFFICE_PROPS
   | typeof PARK_PROPS
   | typeof SHOP_DOOR_PROPS
@@ -40,7 +43,8 @@ type Carved =
   | typeof SHOP_PROPS
   | typeof STREET_PROPS
   | typeof TOWN_EASTER_EGG_PROPS
-  | typeof TOWN_PROPS;
+  | typeof TOWN_PROPS
+  | typeof VAKHTER_PROPS;
 type NameIn<Recipes> = Recipes extends Recipes ? keyof Recipes : never;
 
 type VehicleName = CarName | HiredName | TwoWheelerName;
@@ -127,6 +131,32 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   guitar_wall_acoustic: "built in",
   guitar_wall_electric: "built in",
   guitar_wall_low: "built in",
+  hall_baluster: "built in",
+  hall_bells: "owes use",
+  hall_ceiling_lamp: "out of reach",
+  hall_coat_hooks: "built in",
+  hall_cupboard_door: "owes use",
+  hall_flat_door: "use",
+  hall_flat_mat_blue: "built in",
+  hall_flat_mat_green: "built in",
+  hall_flat_mat_red: "built in",
+  hall_front_door: "use",
+  hall_handrail: "built in",
+  hall_lantern: "out of reach",
+  hall_letterboxes: "owes use",
+  hall_mat: "built in",
+  hall_newel: "built in",
+  hall_noticeboard: "built in",
+  hall_print_hills: "built in",
+  hall_print_sea: "built in",
+  hall_print_town: "built in",
+  hall_radiator: "built in",
+  hall_runner_a: "built in",
+  hall_runner_b: "built in",
+  hall_stair_rod: "built in",
+  hall_switch: "owes use",
+  hall_tread: "built in",
+  hall_umbrellas: "owes take",
   hammock_sling: "use",
   hanging_fern: "out of reach",
   hay: "owes use",
@@ -213,6 +243,8 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   tram: "use",
   tree_pit: "built in",
   turntable_counter: "owes use",
+  vakhter_booth: "built in",
+  vakhter_desk: "built in",
   vegetable_bed: "built in",
   wall_trim: "built in",
   wall_lantern: "out of reach",

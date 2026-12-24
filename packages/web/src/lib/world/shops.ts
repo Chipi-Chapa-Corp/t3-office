@@ -11,6 +11,7 @@ import type { Shelves } from "../things/goods.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { Cinema } from "./cinema.ts";
@@ -25,7 +26,7 @@ import type { Hall } from "./halls.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
 import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
-import { flatsIn } from "../homes/flats/index.ts";
+import { emptyFlatsIn, flatsIn } from "../homes/flats/index.ts";
 import type { SharedNotes } from "../venues/venue.ts";
 import { hallPremisesOf, premisesOf } from "../venues/premises.ts";
 import { Venues } from "../venues/venues.ts";
@@ -122,7 +123,7 @@ export class Shops extends ShopRooms {
     super(buildings);
     this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement), place);
-    this.venues = new Venues([...premisesOf(this.list), ...hallPremisesOf(this.halls), ...flatsIn(buildings)]);
+    this.venues = new Venues([...premisesOf(this.list), ...hallPremisesOf(this.halls), ...flatsIn(buildings)], emptyFlatsIn(buildings));
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
     const owners = fittings.flatMap((own, i) => own.map(({ placement }) => ({ placement, shop: this.list[i]! })));
@@ -172,9 +173,9 @@ export class Shops extends ShopRooms {
     return this.#claws?.prizesIn(machine, isAway) ?? 0;
   }
 
-  poseAtMachine(seat: string, skeleton: Skeleton): void {
-    if (gameOf(seat) === "claw") poseAt("claw", skeleton, null, 0, 0);
-    else this.#machines?.pose(seat, skeleton);
+  poseAtMachine(seat: string, skeleton: Skeleton, bearer: BearerBody): void {
+    if (gameOf(seat) === "claw") poseAt("claw", skeleton, bearer, null, 0, 0);
+    else this.#machines?.pose(seat, skeleton, bearer);
   }
 
   *attach(kit: Kit, things: ThingStage): Generator<Fixture | null, void> {

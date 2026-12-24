@@ -7,6 +7,7 @@ import { SHOP_EASTER_EGG_PROPS, TOWN_EASTER_EGG_PROPS } from "./easterEggProps.t
 import { FLORA_RECIPES } from "./flora.ts";
 import { FLORIST_PROPS } from "./floristProps.ts";
 import { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
+import { HALLWAY_PROPS } from "./houses/open/hallwayProps.ts";
 import { carveRecipes, familyOf, joinKits, LEVEL_SUFFIXES, NEAR_SUFFIX, nearOf, type PackedGeometry, type PackedKit, packModel, SHADOW_SUFFIX } from "./kitFormat.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
 import { BIRD_PROPS } from "./birdProps.ts";
@@ -16,6 +17,7 @@ import { SHOP_PARTS } from "./shopParts.ts";
 import { FACADE_PROPS, SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
+import { VAKHTER_PROPS } from "./vakhterProps.ts";
 import { carveFleet } from "./vehicles/fleetProps.ts";
 import { carvePigeon } from "../pigeons/pigeonModel.ts";
 import { assembleThing, carveThings, KINDS, partsOf } from "../things/catalog.ts";
@@ -48,7 +50,7 @@ export const WORKSHOPS = {
 
 export type Workshop = keyof typeof WORKSHOPS;
 
-const ON_APPROACH: RecipeBook = { ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...FLORIST_PROPS, ...SHOP_EASTER_EGG_PROPS, ...SHOP_PARTS, ...carveThings() };
+const ON_APPROACH: RecipeBook = { ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...FLORIST_PROPS, ...HALLWAY_PROPS, ...VAKHTER_PROPS, ...SHOP_EASTER_EGG_PROPS, ...SHOP_PARTS, ...carveThings() };
 const IN_PIECES = Object.values(KINDS).filter(({ model }) => !(model in ON_APPROACH));
 
 export const CARVED_ON_APPROACH: ReadonlySet<string> = new Set([...Object.keys(ON_APPROACH), ...IN_PIECES.map(({ model }) => model)]);
