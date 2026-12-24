@@ -320,7 +320,6 @@ function detectSoftwareWebGL(renderer: SceneRenderer): boolean {
 
 export function createProductionAtmospherePipeline(
   renderer: SceneRenderer,
-  scene: THREE.Scene,
   renderScene: THREE.Scene,
   camera: THREE.Camera,
   width: number,
