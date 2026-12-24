@@ -1,6 +1,7 @@
 import {
   ServerMessageSchema,
   type ClientMessage,
+  type RoomIdentity,
   type ServerMessage,
 } from "@t3-office/protocol";
 import { buildWsUrl } from "./appUrl.ts";
@@ -9,6 +10,44 @@ export interface RoomClientCallbacks {
   onOpen(): void;
   onMessage(message: ServerMessage): void;
   onClose(): void;
+}
+
+interface EarlyJoin {
+  readonly socket: WebSocket;
+  takeMessages(): readonly MessageEvent[];
+}
+
+let earlyJoin: EarlyJoin | null = null;
+
+export function joinMessage(identity: RoomIdentity, resumeMinigamesFrom?: number): ClientMessage {
+  return {
+    type: "join",
+    name: identity.displayName.trim(),
+    externalUserId: identity.externalUserId,
+    voiceSource: identity.voiceSource,
+    resumeMinigamesFrom,
+  };
+}
+
+function openRoomSocket(): WebSocket {
+  const socket = new WebSocket(buildWsUrl("/ws/room"));
+  socket.binaryType = "arraybuffer";
+  return socket;
+}
+
+export function joinEarly(identity: RoomIdentity): void {
+  const socket = openRoomSocket();
+  const received: MessageEvent[] = [];
+  const keep = (event: MessageEvent) => void received.push(event);
+  socket.addEventListener("message", keep);
+  socket.addEventListener("open", () => socket.send(JSON.stringify(joinMessage(identity))));
+  earlyJoin = {
+    socket,
+    takeMessages() {
+      socket.removeEventListener("message", keep);
+      return received;
+    },
+  };
 }
 
 export class RoomClient {
@@ -35,22 +74,26 @@ export class RoomClient {
   }
 
   #open(): void {
-    const ws = new WebSocket(buildWsUrl("/ws/room"));
-    ws.binaryType = "arraybuffer";
+    const early = earlyJoin && earlyJoin.socket.readyState <= WebSocket.OPEN ? earlyJoin : null;
+    earlyJoin = null;
+    const ws = early?.socket ?? openRoomSocket();
     this.#ws = ws;
 
-    ws.addEventListener("open", () => {
+    const announceOpen = () => {
       this.#reconnectAttempts = 0;
       this.#callbacks.onOpen();
-    });
+    };
+    if (!early) ws.addEventListener("open", announceOpen);
 
-    ws.addEventListener("message", (event) => {
+    const receive = (event: MessageEvent) => {
       if (typeof event.data !== "string") return;
       const parsed = ServerMessageSchema.safeParse(JSON.parse(event.data));
-      if (parsed.success) {
-        this.#callbacks.onMessage(parsed.data);
-      }
-    });
+      if (!parsed.success) return;
+      if (early && parsed.data.type === "welcome") announceOpen();
+      this.#callbacks.onMessage(parsed.data);
+    };
+    ws.addEventListener("message", receive);
+    early?.takeMessages().forEach(receive);
 
     ws.addEventListener("close", (event) => {
       this.#callbacks.onClose();
