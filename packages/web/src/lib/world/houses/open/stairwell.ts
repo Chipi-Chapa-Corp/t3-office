@@ -22,6 +22,7 @@ const SKIRTING = { h: 0.12, out: 0.015 } as const;
 const RAIL = { h: 0.92, w: 0.055, bar: 0.018, post: 0.075, aside: 0.03 } as const;
 const MAT = { w: 0.9, d: 0.55 } as const;
 const NOSING = 0.025;
+const CUPBOARD = { w: 0.6, h: 1.5, casing: 0.06 } as const;
 const HALF_PI = Math.PI / 2;
 
 const wainscot = (color: number): Finish => ({ kind: "inside", color, plan: [WAINSCOT, 0, 0, 0] });
@@ -120,6 +121,19 @@ function climbStorey(site: Site, stairs: StairLevel, isFromStreet: boolean, y: n
   climb(site, { quad: stairs.down, low: y + riser * half, riser, isHighAtBack: !isFromStreet, well: innerOf(stairs.down, stairs.up) });
 }
 
+function closeUnderStairs(site: Site, face: Face, isFromStreet: boolean, long: number, riser: number, y: number): void {
+  const { stone } = site;
+  site.within(face.x, y, face.z, face.turn, () => {
+    stone.upright(0, face.length, 0, riser * (STAIR.risers - 1.5), 0, wainscot(PLASTER));
+    const door = { x: face.length / 2, y: 0, w: CUPBOARD.w, h: CUPBOARD.h };
+    stone.upright(door.x - door.w / 2, door.x + door.w / 2, 0, door.h, 0.01, { kind: "planks", color: WOOD });
+    stone.lining(door, CUPBOARD.casing, 0.025, WHITE);
+    stone.relief(door.x + door.w * 0.36, 0.8, 0.04, 0.04, 0.05, BRASS);
+  });
+  const inner = face.x + (isFromStreet ? 0.01 : -0.01);
+  site.within(inner, y, face.z, isFromStreet ? -HALF_PI : HALF_PI, () => stone.quad([-long, 0, 0], [0, 0, 0], [0, riser * (STAIR.risers - 2), 0], [-long, (riser * STAIR.risers) / 2, 0], "inside", PLASTER, BARE));
+}
+
 export function raiseStairwell(building: Building, { storeys, stair, flats }: HousePlan): RaisedBlock {
   const site = new Site();
   const { stone } = site;
@@ -128,6 +142,8 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
   const { entry, windows, x0, x1, z0, z1 } = stair;
   const stairs = layStairs(stair);
   const front = -THICK.street;
+  const isFromStreet = stair.from === "street";
+  const edge = isFromStreet ? stairs.landing.z0 : stairs.landing.z1;
   const doorsOn = (storey: number, side: "left" | "right", from: Quad): Hole[] =>
     flats.flatMap(({ door }) => {
       const isHere = door !== entry && door.storey === storey && Math.abs(door.x - (side === "left" ? x0 : x1)) < PARTITION && door.z > from.z0 && door.z < from.z1;
@@ -144,7 +160,12 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
       lineWall(site, walls.front, y, above - y, []);
       slab(site, stairs.landing, y);
     }
-    if (storeys[storey + 1]) climbStorey(site, stairs, stair.from === "street", y, above);
+    if (storeys[storey + 1]) climbStorey(site, stairs, isFromStreet, y, above);
+    if (storey === stair.lowest) {
+      const { x0: from, x1: to, z0: far, z1: near } = stairs.down;
+      const face = isFromStreet ? { x: from, z: edge, turn: 0, length: to - from } : { x: to, z: edge, turn: Math.PI, length: to - from };
+      closeUnderStairs(site, face, isFromStreet, near - far, (above - y) / STAIR.risers, y);
+    }
   }
   const [{ y: ground, height }, top] = [storeys[0]!, storeys.at(-1)!];
   const hall = { x0, x1, z0: z1, z1: front };
@@ -156,7 +177,6 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
   stone.box(entry.x, ground, front - 0.12 - MAT.d / 2, MAT.w, 0.015, MAT.d, 0x3f3a34);
   stone.quad([x0, ground + height, z1], [x1, ground + height, z1], [x1, ground + height, front], [x0, ground + height, front], "inside", CEILING, BARE);
   stone.quad([x0, top.y + top.height, z0], [x1, top.y + top.height, z0], [x1, top.y + top.height, z1], [x0, top.y + top.height, z1], "inside", CEILING, BARE);
-  const edge = stair.from === "street" ? stairs.landing.z0 : stairs.landing.z1;
   guard(site, stairs.up.x0, stairs.up.x1, edge, top.y);
   return { x: building.x, z: building.z, stone: stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: [] };
 }

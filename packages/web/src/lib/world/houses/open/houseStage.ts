@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { markPassable } from "../../../physics/passable.ts";
 import type { Fixture } from "../../kitBatch.ts";
 import { type Building, type Stance, toWorldSpot } from "../../plan.ts";
 import { Site } from "../../site.ts";
@@ -15,7 +16,7 @@ const RAISED_WITHIN = 26;
 const SEEN_WITHIN = 18;
 
 class Leaf {
-  readonly root = new THREE.Group();
+  readonly root = markPassable(new THREE.Group(), "door");
   readonly #door: HouseDoor;
 
   constructor(door: HouseDoor, number: number | null) {

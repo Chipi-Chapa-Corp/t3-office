@@ -135,22 +135,16 @@ export function planHouse(b: Building, lot: Lot): HousePlan | null {
   const from = hasShopBelow ? "yard" : "street";
   const landing = from === "yard" ? back + STAIR.landing / 2 : stairFront - STAIR.landing / 2;
   const lowest = hasShopBelow ? 1 : 0;
-  const gate = gateOf(b);
   const floors = storeys.map((_, storey) => storey).slice(lowest);
+  const lived = gateOf(b) ? floors.slice(1) : floors;
   const isWhole = ONE_FAMILY.has(b.style);
   const sides = isCentred(b) ? ([-1, 1] as const) : ([side < 0 ? 1 : -1] as const);
   const partsOn = (storey: number, at: Side): readonly Part[] => {
-    const isPassage = storey === 0 && gate !== null;
-    const inner = gate && isPassage ? gate.w / 2 + THICK.party : 0;
-    const main: Part = at < 0 ? { storey, x0: left, x1: isPassage ? -inner : strip0 - PARTITION, z0: back, z1: front } : { storey, x0: isPassage ? inner : strip1 + PARTITION, x1: right, z0: back, z1: front };
+    const main: Part = at < 0 ? { storey, x0: left, x1: strip0 - PARTITION, z0: back, z1: front } : { storey, x0: strip1 + PARTITION, x1: right, z0: back, z1: front };
     if (storey === 0 || at !== sides.at(-1)) return [main];
     return [main, { storey, x0: strip0, x1: strip1, z0: stairFront + PARTITION, z1: front }];
   };
-  const doorOn = (storey: number, at: Side): Doorway => {
-    const isPassage = storey === 0 && gate !== null;
-    if (isPassage) return { storey, x: (at * (gate.w + THICK.party)) / 2, z: -b.d / 2, turn: at * HALF_PI, ...FLAT_DOOR };
-    return { storey, x: at < 0 ? strip0 - PARTITION / 2 : strip1 + PARTITION / 2, z: landing, turn: at * HALF_PI, ...FLAT_DOOR };
-  };
+  const doorOn = (storey: number, at: Side): Doorway => ({ storey, x: at < 0 ? strip0 - PARTITION / 2 : strip1 + PARTITION / 2, z: landing, turn: at * HALF_PI, ...FLAT_DOOR });
   const entry: Doorway = hasShopBelow
     ? { storey: 1, x: (strip0 + strip1) / 2, z: -b.d, turn: Math.PI, ...FLAT_DOOR }
     : { storey: 0, x: door.x, z: 0, turn: 0, w: door.w, h: door.h };
@@ -168,7 +162,7 @@ export function planHouse(b: Building, lot: Lot): HousePlan | null {
   ];
   const homes = isWhole
     ? [furnish("home", floors.flatMap((storey) => [...partsOn(storey, sides[0]), ...halls.filter((hall) => hall.storey === storey)]), entry)]
-    : floors.flatMap((storey) => sides.map((at) => furnish(`${storey}${at < 0 ? "a" : "b"}`, partsOn(storey, at), doorOn(storey, at))));
+    : lived.flatMap((storey) => sides.map((at) => furnish(`${storey}${at < 0 ? "a" : "b"}`, partsOn(storey, at), doorOn(storey, at))));
   return {
     storeys,
     stair: { x0: strip0, x1: strip1, z0: back, z1: stairFront, from, lowest, entry, halls, windows: seenFrom(halls, facade.windows, ({ x, z }) => [x, z]) },

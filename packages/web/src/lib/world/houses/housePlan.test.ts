@@ -99,9 +99,9 @@ describe("the plan of a house", () => {
   });
 
   it("has stairs one can climb", () => {
-    for (const { plan: { storeys }, name } of all) for (const [i, { y, height }] of storeys.entries()) {
+    for (const { plan: { storeys, stair }, name } of all) for (const [i, { y, height }] of storeys.entries()) {
       expect(height, name).toBeGreaterThan(2.2);
-      if (i > 0) expect((y - storeys[i - 1]!.y) / 16, name).toBeLessThan(EASY_RISER);
+      if (i > stair.lowest) expect((y - storeys[i - 1]!.y) / 16, name).toBeLessThan(EASY_RISER);
     }
   });
 
