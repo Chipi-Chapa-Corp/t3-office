@@ -3,7 +3,7 @@ import type { Skin } from "../mesh.ts";
 import { CHROME_CODE, LACQUER_CODE, mix, PAINT_CODE, type Vec } from "../sculptor.ts";
 import { type Arch, type BodyPlan, type Corner, DARK, type End, follow, type Hoop, mirror, PAINTED, RUBBER, spot } from "./bodyPlan.ts";
 
-const WELL_DEPTH = 0.3;
+export const WELL_DEPTH = 0.3;
 const PATCH_STEP = 0.035;
 const QUARTER = Math.PI / 2;
 

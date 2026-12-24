@@ -3,11 +3,14 @@ import type { Skin } from "../mesh.ts";
 import { CHROME_CODE, mix, type Vec } from "../sculptor.ts";
 import { CHROME, DARK, follow, spot } from "./bodyPlan.ts";
 import { WINDOW_TINT } from "./cabin.ts";
-import type { Coachwork } from "./coachwork.ts";
+import { type Coachwork, WELL_DEPTH } from "./coachwork.ts";
 import { type Seating, SIDES } from "./trim.ts";
 
 const GLASS: Skin = { color: 0xffffff, code: CHROME_CODE };
 const TEAL = 0x74f0dc;
+const MAT = 0x4d5a78;
+const LINING = 0.03;
+const RIM_STEP = 0.3;
 
 export interface Tub {
   readonly floor: number;
@@ -18,19 +21,30 @@ export interface Tub {
 export function carveTub(body: Coachwork, a: Carver, { floor, lining, piping }: Tub): void {
   const { cabin, arches, deck, half } = body.plan;
   const [cowl, boot] = [cabin.foot.front - cabin.foot.bow.depth, cabin.foot.rear + cabin.foot.stern.depth];
-  const steps = body.isFar ? 4 : 14;
-  const rim = Array.from({ length: steps + 1 }, (_, i) => body.rimAt(mix(cowl, boot, i / steps)));
-  const middle = (cowl + boot) / 2;
+  const edges = arches.flatMap(({ at, radius }) => [at + radius, at - radius]).filter((edge) => edge < cowl && edge > boot);
+  const cuts = [cowl, ...edges, boot];
+  const rimOf = (from: number, to: number) => {
+    const steps = body.isFar ? 1 : Math.ceil((from - to) / RIM_STEP);
+    return Array.from({ length: steps + 1 }, (_, i) => body.rimAt(mix(from, to, i / steps)));
+  };
   a.mirrored(() => {
-    a.sheet([rim, rim.map(([side, y]): Vec => [side - 0.03, y, floor])], spot(middle, half * 9, floor), () => ({ color: lining }));
-    a.box([half * 2 - 0.16, cowl - boot, 0.03], spot(middle, 0, floor), 0x4d5a78);
-    for (const end of [cowl, boot]) a.box([body.rimAt(end)[0] * 2, 0.05, follow(deck, end) - floor], spot(end, 0, (follow(deck, end) + floor) / 2), lining);
-    if (body.isFar) return;
-    a.tube(rim, 0.026, piping, 5);
-    for (const { at, radius, up } of arches) {
-      const [front, rear] = [Math.min(cowl, at + radius), Math.max(boot, at - radius)];
-      if (front - rear > 0.2) a.box([0.24, front - rear, up + radius - floor], spot((front + rear) / 2, body.rimAt(at)[0] - 0.1, (up + radius + floor) / 2), lining, 0.03);
+    for (const [i, to] of cuts.slice(1).entries()) {
+      const from = cuts[i]!;
+      const middle = (from + to) / 2;
+      const arch = arches.find(({ at, radius }) => Math.abs(at - middle) < radius);
+      const base = arch ? arch.up + arch.radius + LINING : floor;
+      const reach = half - (arch ? WELL_DEPTH + LINING : 0.08);
+      const rim = rimOf(from, to);
+      a.sheet([rim, rim.map(([side, y]): Vec => [side - LINING, y, base])], spot(middle, half * 9, floor), () => ({ color: lining }));
+      a.box([reach * 2, from - to, 0.03], spot(middle, 0, floor), MAT);
+      if (!arch || body.isFar) continue;
+      const width = body.rimAt(middle)[0] - reach;
+      a.box([width, from - to, LINING], spot(middle, reach + width / 2, base), lining);
+      a.box([LINING, from - to, base - floor], spot(middle, reach, (base + floor) / 2), lining);
+      for (const end of [from, to]) a.box([width, LINING, base - floor], spot(end, reach + width / 2, (base + floor) / 2), lining);
     }
+    for (const end of [cowl, boot]) a.box([body.rimAt(end)[0] * 2, 0.05, follow(deck, end) - floor], spot(end, 0, (follow(deck, end) + floor) / 2), lining);
+    if (!body.isFar) a.tube(rimOf(cowl, boot), 0.026, piping, 5);
   });
 }
 
