@@ -377,7 +377,6 @@ interface PlayerMeshRig {
   readonly person: Person;
   readonly bodyPivot: THREE.Object3D;
   readonly headPivot: THREE.Object3D;
-  readonly mouth: THREE.Object3D;
   readonly leftLeg: THREE.Object3D;
   readonly rightLeg: THREE.Object3D;
   readonly leftKnee: THREE.Object3D;
@@ -804,7 +803,6 @@ function createPlayerRig(
     person,
     bodyPivot: skeleton.body,
     headPivot: skeleton.head,
-    mouth: skeleton.mouth,
     leftLeg: skeleton.leftLeg,
     rightLeg: skeleton.rightLeg,
     leftKnee: skeleton.leftKnee,
@@ -5707,7 +5705,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
           const inhaling = isSelf ? smokingLocalRef.current.active : avatar.smoking;
           rig.cigarette.visible = inhaling;
-            rig.mouth.visible = shouting && !inhaling;
+          const voice = avatarStore.voiceOf(avatar.id);
+          rig.person.voice = inhaling ? 0 : voice || (shouting ? Math.abs(Math.sin(t * 18)) : 0);
 
         const attentiveStand = Boolean(listenerTarget && seat && !townSeat && !moving);
         const sitsOn = attentiveStand ? null : seat;
@@ -5716,7 +5715,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
           if (shouting && !inhaling) {
             const pulse = Math.abs(Math.sin(t * 18));
-              rig.mouth.scale.set(1.2 + pulse * 0.35, 0.55 + pulse * 1.15, 0.5);
             rig.headPivot.rotation.x = -0.14 - pulse * 0.12;
             rig.headPivot.rotation.y = Math.sin(t * 9) * 0.14;
             if (now - rig.lastShoutAt > 210) {
@@ -5733,8 +5731,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
             rig.headPivot.rotation.y = 0;
           } else {
-            rig.headPivot.rotation.x *= 0.84;
-            rig.headPivot.rotation.y *= 0.84;
+            rig.person.expression.turnHead(dt, isSelf && viewpoint.isInsideHead ? 0 : moving ? 0.45 : 1);
           }
 
           const jointLerp = Math.min(1, dt * 14);
@@ -7352,7 +7349,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         });
       }
 
-      crowd.update();
+      crowd.update(dt);
       renderGraph.update(camera);
       const drawsFrame =
         sceneReadyReported ||

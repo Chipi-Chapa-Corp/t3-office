@@ -17,6 +17,9 @@ export interface Skeleton {
   readonly neck: THREE.Object3D;
   readonly head: THREE.Object3D;
   readonly mouth: THREE.Object3D;
+  readonly gaze: THREE.Object3D;
+  readonly lashes: THREE.Object3D;
+  readonly smile: THREE.Object3D;
   readonly leftArm: THREE.Object3D;
   readonly rightArm: THREE.Object3D;
   readonly leftElbow: THREE.Object3D;
@@ -46,6 +49,9 @@ const PARENTS: ReadonlyArray<readonly [Limb, Limb]> = [
   ["leftAnkle", "leftKnee"],
   ["rightAnkle", "rightKnee"],
   ["mouth", "head"],
+  ["gaze", "head"],
+  ["lashes", "head"],
+  ["smile", "head"],
 ];
 
 export function createSkeleton(lookCode: string): Skeleton {
@@ -149,7 +155,7 @@ export function writeBones(target: Float32Array, start: number, skeleton: Skelet
       return;
     }
     const { matrixWorld } = skeleton[bone];
-    const isSeen = skeleton[bone].visible && (bone !== "mouth" || skeleton.head.visible);
+    const isSeen = skeleton[bone].visible && (skeleton[bone].parent !== skeleton.head || skeleton.head.visible);
     writeBone(target, at, isSeen ? matrixWorld : hidden.makeScale(0, 0, 0).copyPosition(matrixWorld), x, y, z);
   });
 }
