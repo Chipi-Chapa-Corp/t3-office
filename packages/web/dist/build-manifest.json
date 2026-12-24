@@ -1,0 +1,29 @@
+{
+  "buildId": "d1dc97e0e300",
+  "entryJs": "/assets/index-C4UVSQbH.js",
+  "earlyJs": "/assets/early-CWGqnAXi.js",
+  "cssFiles": [
+    "/assets/WhiteboardDesk-BuUE3hHv.css",
+    "/assets/WhiteboardDesk-CFoOyPZ9.css",
+    "/assets/MiniGameQTE-BKBOlSqI.css",
+    "/assets/Wardrobe-BmJAUmJW.css",
+    "/assets/AgentStandBoard-BfEE0HtI.css",
+    "/assets/index-BIIChWW-.css"
+  ],
+  "startFiles": [
+    "/assets/index-C4UVSQbH.js",
+    "/assets/early-CWGqnAXi.js",
+    "/assets/vendor-react-DmorZuCX.js",
+    "/assets/protocol-NOM6JyIA.js",
+    "/assets/vendor-three-B8zOUUpc.js",
+    "/assets/vendor-markdown-DrScrlIu.js",
+    "/assets/index-BIIChWW-.css",
+    "/assets/office-0c87c8f7.bin",
+    "/assets/furniture-6356f61f.bin",
+    "/assets/cat-7770030a.bin",
+    "/assets/weaves-250c7984.bin",
+    "/assets/pictures-1202f4c7.bin",
+    "/assets/murals-76d0b464.bin"
+  ],
+  "assetVersion": "593c4f31f9a5"
+}
