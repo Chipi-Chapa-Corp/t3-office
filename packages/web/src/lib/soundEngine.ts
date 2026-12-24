@@ -3572,6 +3572,12 @@ export class OfficeSoundEngine {
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime + 0.08, duration: 0.75, freqStart: 900, freqMid: { value: 1350, timeOffset: 0.3 }, freqEnd: 800, q: 1.1, peak: 0.05 * loudness, attack: 0.16, reverb: false });
   }
 
+  playClap(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.07, freqStart: 1300 + Math.random() * 500, freqEnd: 800, q: 1.1, peak: 0.34 * loudness, attack: 0.001, reverb: true });
+  }
+
   playBubblePop(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx) return;

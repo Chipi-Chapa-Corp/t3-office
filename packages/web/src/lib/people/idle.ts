@@ -1,10 +1,9 @@
-import * as THREE from "three";
 import { type Look, decodeLook, randomOf } from "@t3-office/protocol";
 import type { Posture } from "../bodySway3d.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
-import { reachTo } from "../things/holding.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { type Body, EYE_HEIGHT, SIDES, type Side, shapeBody } from "./anatomy.ts";
+import { type ArmPose, poseArm, relaxFingers } from "./armPose.ts";
 import { smooth } from "./form.ts";
 
 type Habit = "lookAround" | "shiftWeight" | "pockets" | "straps" | "glasses" | "hat" | "stretch";
@@ -18,12 +17,6 @@ export interface Moment {
 export interface Idling extends Posture {
   readonly turn: number;
   readonly tilt: number;
-}
-
-interface Spot {
-  readonly on: "spine" | "head";
-  readonly at: Vec;
-  readonly elbowsOut: number;
 }
 
 const PERIOD = { shortest: 22, spread: 11 } as const;
@@ -57,21 +50,24 @@ export function momentOf(identity: string, look: Look, seconds: number): Moment 
   return since < 0 || since > LASTS[habit] ? null : { habit, side: chance() < 0.5 ? -1 : 1, since };
 }
 
-function handSpot({ habit, side, since }: Moment, body: Body, hand: Side): Spot | null {
+const BESIDE = { elbowOut: 0.35, palm: null, fold: 0 } as const;
+const HAT_EDGE: Readonly<Record<Look["hat"], Vec>> = { none: [0, 0, 0], beanie: [0.128, 0.15, 0.1], cap: [0.084, 0.168, 0.212], bucket: [0.134, 0.13, 0.13], straw: [0.155, 0.15, 0.165] };
+
+function armPoseOf({ habit, side, since }: Moment, body: Body, arm: Side): ArmPose | null {
   const { look } = body;
   const cloth = look.outer === "none" ? 0.02 : 0.034;
-  if (habit === "pockets") return { on: "spine", at: body.torso(0.905, cloth - 0.028, hand * 0.72), elbowsOut: 0.35 };
-  if (habit === "straps") return { on: "spine", at: body.torso(1.13, cloth + 0.03, hand * 0.62), elbowsOut: 0.35 };
-  if (habit === "stretch") return { on: "spine", at: [hand * 0.13, 1.86, -0.05], elbowsOut: 0.35 };
-  if (hand !== side) return null;
+  if (habit === "pockets") return { ...BESIDE, on: "spine", at: body.torso(0.905, cloth - 0.028, arm * 0.72) };
+  if (habit === "straps") return { ...BESIDE, on: "spine", at: body.torso(1.13, cloth + 0.03, arm * 0.62), fold: 0.8 };
+  if (habit === "stretch") return { ...BESIDE, on: "spine", at: [arm * 0.13, 1.86, -0.05] };
+  if (arm !== side) return null;
   const nudge = 0.008 * Math.sin(since * 7);
-  if (habit === "glasses") return { on: "head", at: [hand * 0.135, EYE_HEIGHT - 0.03 + nudge, 0.12], elbowsOut: 1.1 };
-  if (habit === "hat") return { on: "head", at: [hand * 0.135, 0.165 + nudge, 0.13], elbowsOut: 1.1 };
-  return null;
+  if (habit === "glasses") return { on: "head", at: [arm * 0.112, EYE_HEIGHT - 0.04 + nudge, 0.142], elbowOut: 0.15, palm: null, fold: 0.45 };
+  if (habit !== "hat") return null;
+  const [x, y, z] = HAT_EDGE[look.hat];
+  return { on: "head", at: [arm * x, y + nudge, z], elbowOut: 0.15, palm: null, fold: 0.45 };
 }
 
 const AT_REST: Idling = { aside: 0, arch: 0, turn: 0, tilt: 0 };
-const spot = new THREE.Vector3();
 
 export class Idle {
   readonly #identity: string;
@@ -117,14 +113,12 @@ export class Idle {
     };
   }
 
-  reach({ arms, gait }: BearerBody): void {
+  reach(body: BearerBody): void {
+    relaxFingers(body);
     if (!this.#moment) return;
-    for (const [i, side] of SIDES.entries()) {
-      const target = handSpot(this.#moment, this.#body, side);
-      if (!target) continue;
-      const joint = gait[target.on];
-      joint.updateWorldMatrix(true, false);
-      reachTo(arms[i]!, joint.localToWorld(spot.set(...target.at)), this.#share, side, target.elbowsOut);
+    for (const side of SIDES) {
+      const pose = armPoseOf(this.#moment, this.#body, side);
+      if (pose) poseArm(body, side, pose, this.#share);
     }
   }
 }

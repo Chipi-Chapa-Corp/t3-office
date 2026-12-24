@@ -1,6 +1,6 @@
 import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
-import { type Body, SIDES, WRIST_DROP, armBind, fingersOf, handOf, steps, torsoBind, turns } from "./anatomy.ts";
+import { type Body, SIDES, WRIST_DROP, armBind, fingerBind, fingersOf, handOf, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Fabric, type Form, type Ring, collapse, profile, rigid, smooth } from "./form.ts";
 import { printOn } from "./prints.ts";
 import { areSleevesRolled, coatOf, CUTS, makeSkirt, type Paint, placeOn, ROLLED, Tailor } from "./tailor.ts";
@@ -15,7 +15,9 @@ function makeArms(form: Form, body: Body, from: number): void {
     form.sheet({ ...paint, rings: drops.map((drop) => turns(14).map((turn) => body.arm(side, drop, 0, turn))) });
     const hand = { ...paint, bind: rigid(side < 0 ? "leftElbow" : "rightElbow") };
     form.sheet({ ...hand, rings: handOf(body, side) });
-    for (const { path, radii } of fingersOf(body, side)) form.tube(path, radii, 7, hand);
+    const [thumb, ...fingers] = fingersOf(body, side).toReversed();
+    form.tube(thumb!.path, thumb!.radii, 7, hand);
+    for (const { path, radii } of fingers) form.tube(path, radii, 7, { ...hand, bind: fingerBind(side, body) });
   }
 }
 

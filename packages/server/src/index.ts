@@ -80,6 +80,7 @@ import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
 import { TunnelHub } from "./tunnelHub.ts";
+import { Gestures } from "./gestures.ts";
 import { VoiceLevels } from "./voiceLevels.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
@@ -396,6 +397,7 @@ export async function startOfficeServer(
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
   const trickIndexByAvatar = new Map<string, number>();
   const lastTrickAtByAvatar = new Map<string, number>();
+  const gestures = new Gestures();
   const MAX_GRAFFITI_STROKES = 450;
   const graffitiFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "graffiti.json")
@@ -3541,6 +3543,13 @@ export async function startOfficeServer(
         durationMs,
         timestamp: now,
       });
+      return;
+    }
+
+    if (msg.type === "gesture") {
+      const person = office.getAvatar(avatarId);
+      if (!person || office.isStunned(avatarId)) return;
+      gestures.make(person, msg.gesture, office.getAvatars(), Date.now()).forEach(broadcast);
       return;
     }
 

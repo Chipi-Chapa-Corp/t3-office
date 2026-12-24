@@ -46,6 +46,7 @@ import {
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
+  type Gesture,
   type ThingRequest,
   type ThingSignal,
   type GraffitiPoint,
@@ -80,6 +81,7 @@ import {
 import { AgentSpeechConsent, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
+import { GestureMenu } from "./components/GestureMenu.tsx";
 import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
@@ -793,6 +795,10 @@ export function App() {
         }
         if (msg.type === "thing_updated") {
           thingStore.update(msg.thing);
+          return;
+        }
+        if (msg.type === "gestured") {
+          avatarStore.noteGesture(msg);
           return;
         }
         if (msg.type === "voice_levels") {
@@ -1618,6 +1624,10 @@ export function App() {
 
   const handlePerformTrick = useCallback(() => {
     clientRef.current?.send({ type: "perform_trick" });
+  }, []);
+
+  const handleGesture = useCallback((gesture: Gesture) => {
+    clientRef.current?.send({ type: "gesture", gesture });
   }, []);
 
   const handleVehicleCrash = useCallback(() => {
@@ -2633,6 +2643,8 @@ export function App() {
               <Armchair size={18} />
               <span>Build</span>
             </button>
+
+            <GestureMenu isDisabled={!isPlaying} onGesture={handleGesture} />
 
             <LookButton
               isInviting={isPlaying && isNewToWardrobe}
