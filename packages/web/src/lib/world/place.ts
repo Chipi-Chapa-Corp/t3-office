@@ -2,7 +2,7 @@ import { getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol"
 import type { PickupRoad } from "../vehicleRide.ts";
 import { WORLD_SCALE } from "../office3dBuilder.ts";
 import { getSkateparkWorldRect } from "../skatepark3d.ts";
-import { BLOCK_Y, type CityPlan, GROUND_Y, planCity, ROAD_Y, WALK_Y } from "./cityPlan.ts";
+import { type CityPlan, GROUND_Y, planCity } from "./cityPlan.ts";
 import { type OfficePlan, toQuad } from "./officePlan.ts";
 import { type GroundPainter, inQuad, type Quad, UNPAINTED } from "./plan.ts";
 
@@ -40,10 +40,7 @@ export class Place {
 
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
-    if (this.plan.raised.some((q) => inQuad(q, x, z))) return WALK_Y;
-    if (this.plan.roads.some((q) => inQuad(q, x, z))) return ROAD_Y;
-    if (this.plan.paved.some((q) => inQuad(q, x, z)) || this.plan.blocks.some((q) => inQuad(q, x, z))) return BLOCK_Y;
-    return this.plan.heightAt(x, z);
+    return this.plan.surfaceAt(x, z);
   }
 
   isLawn(plan: OfficePlan, x: number, z: number, pad: number): boolean {

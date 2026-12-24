@@ -99,6 +99,10 @@ export class Traffic {
     return this.#batch;
   }
 
+  get placements(): readonly Placement[] {
+    return this.#lanes.flatMap((vehicles) => vehicles.map(({ placement, pose }) => ({ ...placement, x: pose.x, z: pose.z, rotY: pose.yaw })));
+  }
+
   get cars(): readonly TrafficCar[] {
     return this.#cars;
   }

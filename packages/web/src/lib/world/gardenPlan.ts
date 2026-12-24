@@ -5,6 +5,8 @@ import type { Disc, Glow, GroundPainter, Placement, Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { THEME } from "./theme.ts";
 
+export const POND = { halfLength: 3.05, halfWidth: 2.2 } as const;
+const PATIO_POST = 1;
 const VIEW_X = 0.636;
 const VIEW_Z = 0.772;
 
@@ -49,6 +51,7 @@ export interface Garden {
   readonly shaggy: readonly Disc[];
   readonly paths: readonly { readonly points: readonly (readonly [number, number])[]; readonly width: number }[];
   readonly site: Quad;
+  readonly pond: Disc | null;
 }
 
 function southEdge(plan: OfficePlan, x: number, from: number, to: number): number {
@@ -70,7 +73,8 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
 
   const site: Quad = { x0: patio.x0 - 0.2, x1: patio.x1 + 7.6, z0: patio.z0 - 2.4, z1: patio.z1 + 2.4 };
   surfaces.rect(site, GROUND_Y + 0.02, "soil", THEME.soil);
-  surfaces.rect({ x0: hall.x1, x1: patio.x1 + 0.1, z0: patio.z0 - 0.1, z1: patio.z1 + 0.1 }, -0.01, "deck", THEME.oak, 0.34);
+  surfaces.rect(patio, -0.01, "deck", THEME.oak, 0.34);
+  surfaces.rect({ x0: hall.x1, x1: patio.x0, z0: patio.z0 + PATIO_POST, z1: patio.z1 - PATIO_POST }, -0.01, "deck", THEME.oak, 0.34);
   put("blueprint_table", patio.x1 + 5.2, patio.z1 - 0.4, 0.3 - Math.PI / 2, 0.95);
   for (let z = patio.z0 + 0.3; z < patio.z1; z += 2.1) put("site_frame", patio.x1 + 2.2, z + 0.8, Math.PI / 2, [0.66, 1, 1]);
   put("site_frame", patio.x0 + 2.2, patio.z0 - 1.3, 0, 1);
@@ -83,10 +87,10 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
 
   const gate = place.pickupRoad.kerbX + garden.x0 - place.plan.roads[0]!.x1;
   const arrival = (gate + hall.x0) / 2;
-  surfaces.rect({ x0: gate - 0.1, x1: hall.x0 - 0.1, z0: hallZ - 1.5, z1: hallZ + 1.5 }, GROUND_Y + 0.05, "herringbone", THEME.brick, 0.06);
+  surfaces.rect({ x0: gate - 0.1, x1: hall.x0 - 0.1, z0: hallZ - 1.5, z1: hallZ + 1.5 }, GROUND_Y + 0.03, "herringbone", THEME.brick, 0.06);
   const lounge: Quad = { x0: arrival - 2, x1: arrival + 2, z0: hallZ - 3.2, z1: hallZ + 3.2 };
-  surfaces.rect(lounge, GROUND_Y + 0.055, "herringbone", THEME.brick, 0.06);
-  const paving = { y: GROUND_Y + 0.055 };
+  surfaces.rect(lounge, GROUND_Y + 0.036, "herringbone", THEME.brick, 0.06);
+  const paving = { y: GROUND_Y + 0.036 };
   put("office_sign", gate + 1.2, hallZ - 2.6, -Math.PI / 2 + 0.2, 0.9);
   put("bike_rack", lounge.x0 + 1.6, lounge.z1 - 0.5, 0, 1, paving);
   put("bench", arrival + 0.6, lounge.z0 + 0.4, 0, 1, paving);
@@ -129,28 +133,28 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
 
   const focus = { x: (hall.x0 + hall.x1) / 2, z: hall.z1 + 4 };
   const trees: Disc[] = [];
-  let pond: Disc | undefined;
+  let pond: Disc | null = null;
   for (const hero of HEROES) {
     let best: { readonly x: number; readonly z: number; readonly score: number } | undefined;
     const aim: { readonly x: number; readonly z: number } = hero.asset === "willow" && pond ? pond : focus;
     for (let x = garden.x0 + hero.r; x < garden.x1 - hero.r; x += 0.7) {
       for (let z = garden.z0 + hero.r * 0.7; z < garden.z1 - hero.r * 0.7; z += 0.7) {
-        if (!isFree(x, z, hero.r * 0.82) || hides(x, z, hero)) continue;
         const nearest = trees.reduce((least, d) => Math.min(least, Math.hypot(d.x - x, d.z - z) - d.r), 9);
         const score: number = -Math.hypot((x - aim.x) * 0.75, z - aim.z) + Math.min(hero.asset === "willow" ? 0.4 : 5.5, nearest) * 2.6 + rnd() * 2.4;
-        if (!best || score > best.score) best = { x, z, score };
+        if (best && score <= best.score) continue;
+        if (isFree(x, z, hero.r * 0.82) && !hides(x, z, hero)) best = { x, z, score };
       }
     }
     if (!best) continue;
     const { x, z } = best;
     if (hero.asset === "pond") {
       pond = { x, z, r: hero.r };
-      surfaces.disc(x, z, 3.05, 2.2, GROUND_Y + 0.03, "water", THEME.water, 0.09, 0.8);
+      surfaces.disc(x, z, POND.halfLength, POND.halfWidth, GROUND_Y + 0.03, "water", THEME.water, 0.09, 0.8);
       for (let k = 0; k < 20; k += 1) {
         const a = (k / 20) * Math.PI * 2 + rnd() * 0.12;
         const wobble = 1.04 + 0.09 * (Math.sin(a * 2 + 0.8) * 0.6 + Math.sin(a * 3 + 1.84) * 0.4);
-        const px = x + Math.cos(a) * 3.05 * wobble;
-        const pz = z + Math.sin(a) * 2.2 * wobble;
+        const px = x + Math.cos(a) * POND.halfLength * wobble;
+        const pz = z + Math.sin(a) * POND.halfWidth * wobble;
         if (k % 5 === 2) put("reeds", px, pz, a, 0.9);
         else if (k % 7 === 3) put("lavender", px, pz, a, 1.1);
         else put(k % 3 ? "rocks_b" : "rocks_a", px, pz, a * 3, 0.45 + rnd() * 0.32);
@@ -203,5 +207,5 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
     shaggy.push({ x, z, r: item.r * 1.4 });
     put(item.asset, x, z, rnd() * Math.PI * 2, item.min + rnd() * (item.max - item.min));
   }
-  return { placements, glows, bare, shaggy, paths: [{ points: trail, width: 1.35 }], site };
+  return { placements, glows, bare, shaggy, paths: [{ points: trail, width: 1.35 }], site, pond };
 }

@@ -1279,6 +1279,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     ...buildSkateparkColliders(layout),
     ...(exteriorRef.current?.colliders ?? []),
     ...(boundaryRef.current?.colliders ?? []),
+    ...(experiment?.collideFurnishing(layout, propsRef.current.furniture) ?? []),
   ];
 
   const outdoorNavOptions = () => ({
@@ -4523,7 +4524,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
       sampleGroundUnderRamps(getGroundWorld(), position.x, position.z);
 
-    let visibleVehicles: PlacedObject<"exterior/car" | VehicleSpec["model"]>[] = [];
+    let visibleVehicles: PlacedObject<VehicleSpec["model"]>[] = [];
     const placeVehicle = <Model extends string>(model: Model, { x, z, yaw }: VehiclePose): PlacedObject<Model> => ({
       model,
       x,
@@ -4863,6 +4864,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const movingColliders = [
         ...pedestrians.map(({ x, z }) => characterCollider({ x: toLayoutX(x), y: toLayoutY(z) })),
         ...placeSolids([...visibleVehicles, ...collectNearbyChairs()], MODEL_SOLIDS),
+        ...(exteriorRef.current?.trafficColliders() ?? []),
       ];
       let selfMoving = false;
       if (pos && selfId && !pos.sittingOnId) {
@@ -5161,10 +5163,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const vehiclePoses = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
         const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, [...vehiclePoses, ...walkersOnRoad]) : Infinity;
         if (ext) {
-          visibleVehicles = [
-            ...ext.traffic.map((car) => placeVehicle("exterior/car", car)),
-            ...vehiclePoses.map((cab) => placeVehicle("exterior/robot_cab", cab)),
-          ];
+          visibleVehicles = vehiclePoses.map((cab) => placeVehicle("exterior/robot_cab", cab));
           if (boundaryRef.current?.step([...ext.traffic, ...vehiclePoses], dt)) shadowCasterMoved = true;
         }
         if (ext && (ext.hasCarWithin(camX, camZ, 17) || vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z)))) {
