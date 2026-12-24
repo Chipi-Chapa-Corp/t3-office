@@ -1,19 +1,15 @@
 import { Carver } from "../../world/carver.ts";
-import { blend } from "../../world/sculptor.ts";
-import { along, any, BLOOMS, BRASS, CREAM, IRON, LEAVES, OAK, SIDES, STEEL, TAU, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { blend, PAINT_CODE, type Vec } from "../../world/sculptor.ts";
+import { along, any, BRASS, CREAM, IRON, LEAVES, OAK, SIDES, STEEL, TAU, UP, WALNUT } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
 import { CAGE, HURDLE, MEADOW, RUN, WHEEL } from "./sizes.ts";
 
-const GRASS = [0x7fae52, 0x8fbc5c, 0x6f9f4a] as const;
+const GRASS = [0x5f8a3e, 0x6f9a48, 0x527a38] as const;
 const STRAW = [0xe2c27a, 0xf0d698, 0xcfa95c] as const;
-const PICKETS = 0xfaf1e2;
+const PICKETS = 0xe9dcc4;
 
-function tufts(a: Carver, count: number, wide: number, deep: number, up: number): void {
-  for (let i = 0; i < count; i += 1) {
-    const [x, y] = [(a.random() - 0.5) * wide, (a.random() - 0.5) * deep];
-    for (let blade = 0; blade < 3; blade += 1) a.leaf(0.05 + a.random() * 0.05, 0.012, [x, y, up], [UP - 0.4 + a.random() * 0.5, 0, a.random() * TAU], any(a, GRASS), 0x557f3c, 0);
-    if (i % 5 === 0) a.ball(0.01, [x + 0.02, y, up + 0.06], any(a, BLOOMS), 1, { stretch: [1, 1, 0.6] });
-  }
+function tuft(a: Carver, [x, y, z]: Vec): void {
+  for (let blade = 0; blade < 3; blade += 1) a.leaf(0.05 + a.random() * 0.05, 0.013, [x, y, z], [UP - 0.4 + a.random() * 0.5, 0, a.random() * TAU], any(a, GRASS), 0x3f6430, 0);
 }
 
 function pickets(a: Carver, long: number, high: number, up: number, count: number): void {
@@ -25,18 +21,26 @@ export const PADDOCKS = {
   meadow: () => {
     const a = new Carver(4501, 0.4);
     const [wide, deep] = [MEADOW.x1 - MEADOW.x0, MEADOW.z1 - MEADOW.z0];
-    const { floor, wall, door } = MEADOW;
-    const high = wall - floor;
+    const { floor } = MEADOW;
     a.box([wide, deep, 0.1], [0, 0, floor - 0.06], OAK, 0.012);
     a.box([wide - 0.08, deep - 0.08, 0.02], [0, 0, floor - 0.01], GRASS[0]);
-    for (const x of SIDES) for (const y of [-1, 0, 1]) a.box([0.09, 0.09, floor - 0.1], [x * (wide / 2 - 0.09), y * (deep / 2 - 0.12), (floor - 0.1) / 2], WALNUT, 0.012);
-    a.box([wide - 0.2, deep - 0.3, 0.035], [0, 0, 0.16], WALNUT);
-    for (const x of SIDES) a.at([x * (wide / 2 - 0.02), 0, 0], [0, 0, UP], () => pickets(a, deep, high, floor, 28));
-    a.at([0, deep / 2 - 0.02, 0], [0, 0, 0], () => pickets(a, wide, high, floor, 9));
-    const [from, to] = [-wide / 2, door.x - door.w / 2 - (MEADOW.x0 + MEADOW.x1) / 2];
-    a.at([(from + to) / 2, -deep / 2 + 0.02, 0], [0, 0, 0], () => pickets(a, to - from, high, floor, 3));
-    a.at([(to + door.w + wide / 2) / 2, -deep / 2 + 0.02, 0], [0, 0, 0], () => pickets(a, wide / 2 - to - door.w, high, floor, 3));
-    tufts(a, 46, wide - 0.2, deep - 0.4, floor);
+    for (const x of SIDES) for (const y of [-1, 0, 1]) {
+      a.box([0.09, 0.09, floor - 0.1], [x * (wide / 2 - 0.09), y * (deep / 2 - 0.12), (floor - 0.1) / 2], WALNUT, 0.012);
+      a.cylinder(0.011, 0.012, [x * (wide / 2), y * (deep / 2 - 0.12), floor - 0.06], BRASS, 0.004, 10, { turn: [0, x * UP, 0] });
+    }
+    a.box([wide - 0.2, deep - 0.3, 0.035], [0, 0, 0.16], WALNUT, 0.006);
+    return a;
+  },
+  tuft: () => {
+    const a = new Carver(4518, 0);
+    tuft(a, [0, 0, 0]);
+    a.tube([[0.02, 0, 0], [0.024, 0, 0.07]], 0.002, 0x557f3c, 3);
+    a.ball(0.012, [0.024, 0, 0.074], 0xffffff, 1, { stretch: [1, 1, 0.5], paint: true });
+    return a;
+  },
+  picket: () => {
+    const a = new Carver(4519, 0.2);
+    pickets(a, 1, MEADOW.wall - MEADOW.floor, 0, 8);
     return a;
   },
   meadow_ramp: () => {
@@ -61,18 +65,18 @@ export const PADDOCKS = {
     for (const x of SIDES) a.box([0.02, 0.52, 0.2], [x * 0.2, 0, 0.1], WALNUT, 0.006);
     a.box([0.4, 0.02, 0.2], [0, 0.25, 0.1], WALNUT, 0.006);
     a.box([0.4, 0.02, 0.05], [0, -0.25, 0.185], WALNUT, 0.006);
-    for (let i = 0; i < 64; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       const x = (a.random() - 0.5) * 0.36;
       const tilt = (a.random() - 0.5) * 0.7;
-      a.tube([[x - 0.09, (a.random() - 0.5) * 0.5, 0.2 + a.random() * 0.05], [x + 0.09, (a.random() - 0.5) * 0.5 * tilt, 0.25 - Math.abs(x) * 0.3]], 0.0065, any(a, STRAW), 3);
+      a.tube([[x - 0.09, (a.random() - 0.5) * 0.5, 0.2 + a.random() * 0.05], [x + 0.09, (a.random() - 0.5) * 0.5 * tilt, 0.25 - Math.abs(x) * 0.3]], 0.0085, any(a, STRAW), 3);
     }
     a.ball(0.2, [0, 0, 0.2], STRAW[0], 2, { stretch: [1.05, 1.32, 0.3], rough: 0.12 });
     return a;
   },
   lawn: () => {
     const a = new Carver(4505, 0.1);
-    a.box([1, 1.02, 0.03], [0, 0, 0.012], any(a, GRASS));
-    tufts(a, 14, 0.94, 0.94, 0.026);
+    a.box([1, 1.02, 0.03], [0, 0, 0.012], GRASS[1]);
+    for (let i = 0; i < 7; i += 1) tuft(a, [(a.random() - 0.5) * 0.9, (a.random() - 0.5) * 0.9, 0.026]);
     return a;
   },
   fence: () => {
@@ -120,14 +124,16 @@ export const PADDOCKS = {
     for (const x of SIDES) for (const y of SIDES) a.box([0.06, 0.06, top - 0.08], [x * (w / 2 - 0.02), y * (d / 2 - 0.02), (top - 0.08) / 2], WALNUT, 0.01);
     a.box([w + 0.02, d + 0.02, 0.09], [0, 0, top + 0.015], 0xd9784e, 0.02);
     a.box([w - 0.03, d - 0.03, 0.03], [0, 0, top + 0.05], STRAW[1]);
-    for (let i = 0; i < 26; i += 1) a.box([0.03, 0.012, 0.006], [(a.random() - 0.5) * (w - 0.08), (a.random() - 0.5) * (d - 0.08), top + 0.068], any(a, STRAW), 0, { turn: [0, 0, a.random() * 3] });
+    for (let i = 0; i < 34; i += 1) a.quad(0.04, 0.012, [(a.random() - 0.5) * (w - 0.08), (a.random() - 0.5) * (d - 0.08), top + 0.067], any(a, STRAW), { turn: [-UP, 0, a.random() * 3] });
     for (const up of [0.3, h]) a.tube([[-w / 2, -d / 2, top + up], [w / 2, -d / 2, top + up], [w / 2, d / 2, top + up], [-w / 2, d / 2, top + up]], 0.006, STEEL, 4, { isClosed: true });
-    for (const y of SIDES) along(18, w, (x) => a.cylinder(0.0032, h - 0.05, [x, (y * d) / 2, top + 0.05], STEEL, 0, 4));
-    for (const x of SIDES) along(11, d, (y) => a.cylinder(0.0032, h - 0.05, [(x * w) / 2, y, top + 0.05], STEEL, 0, 4));
-    along(11, d, (y) => a.tube([[-w / 2, y, top + h], [w / 2, y, top + h]], 0.0032, STEEL, 4));
     a.lathe([[0.1, 0], [0.095, 0.05], [0.06, 0.09], [0, 0.1]], [-0.24, 0.1, top + 0.06], 0x7fa88c, 12, { smooth: 60 });
     a.ball(0.034, [-0.24, 0.02, top + 0.09], IRON, 1, { stretch: [1, 0.5, 1] });
     a.cylinder(0.012, 0.13, [WHEEL.x, d / 2, top + WHEEL.up], IRON, 0, 6, { turn: [UP, 0, 0] });
+    return a;
+  },
+  grille: () => {
+    const a = new Carver(4520, 0);
+    along(18, 1, (x) => a.tube([[x, 0, 0], [x, 0, 1]], 0.0032, STEEL, 3));
     return a;
   },
   wheel: () => {
@@ -163,8 +169,17 @@ export const PADDOCKS = {
   },
   cushion: () => {
     const a = new Carver(4516, 0.1);
-    a.good("cushion", () => a.box([0.46, 0.46, 0.12], [0, 0, 0.06], 0xffffff, 0.055, { paint: true }));
-    a.ball(0.014, [0, 0, 0.12], CREAM, 1);
+    const edge = Array.from({ length: 48 }, (_, i): readonly [number, number] => {
+      const [across, along] = [Math.cos((i / 48) * TAU), Math.sin((i / 48) * TAU)];
+      const swell = 0.24 / (Math.abs(across) ** 5 + Math.abs(along) ** 5) ** 0.2;
+      return [across * swell, along * swell];
+    });
+    a.good("cushion", () => {
+      const pillow = [[0.02, 0], [0.86, 0.008], [1, 0.055], [0.93, 0.086], [0.72, 0.11], [0.4, 0.122], [0.12, 0.112], [0.02, 0.1]].map(([size, up]) => [...edge, edge[0]!].map(([x, y]): Vec => [x * size!, y * size!, up!]));
+      a.sheet(pillow, [0, 0, 0.05], () => ({ color: 0xffffff, code: PAINT_CODE }), 80);
+      a.tube(edge.map(([x, y]): Vec => [x * 1.005, y * 1.005, 0.055]), 0.0065, CREAM, 6, { smooth: 80, isClosed: true });
+      a.ball(0.014, [0, 0, 0.105], CREAM, 2, { stretch: [1, 1, 0.5] });
+    });
     return a;
   },
 } satisfies Recipes;

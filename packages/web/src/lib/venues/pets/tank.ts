@@ -13,9 +13,9 @@ const BASE = (FULL - gap * 2) / BASES;
 const LID = (FULL - TOWER_ENDS * 2) / LIDS;
 const ARCH = (TOWER_ENDS * 2) / ARCHES;
 const FACETS = 24;
-const SAGE = 0x7fa88c;
+const SAGE = 0x3f7a6c;
 const AQUA = 0x8ff0ee;
-const SAND = 0xe8d3a4;
+const SAND = 0xcdb07a;
 
 type Outline = readonly (readonly [number, number])[];
 
@@ -32,7 +32,7 @@ export const TANK = {
     const a = new Carver(4301, 0.3);
     a.plate(wedge(BASE, inner - 0.02, outer + 0.02), 0.08, [0, 0, 0], 0x3c4a46);
     a.plate(wedge(BASE, inner, outer), 0.34, [0, 0, 0.08], SAGE);
-    for (let i = 0; i < 4; i += 1) a.at([0, 0, 0], [0, 0, (i / 4 - 0.375) * BASE], () => a.box([outer * BASE * 0.25 - 0.02, 0.024, 0.28], [0, -outer - 0.004, 0.25], blend(SAGE, 0x9dc2a6, a.random()), 0.006));
+    for (let i = 0; i < 4; i += 1) a.at([0, 0, 0], [0, 0, (i / 4 - 0.375) * BASE], () => a.box([outer * BASE * 0.25 - 0.02, 0.024, 0.28], [0, -outer - 0.004, 0.25], blend(SAGE, 0x5a9684, a.random()), 0.006));
     a.plate(wedge(BASE, outer - 0.05, outer + 0.05), 0.04, [0, 0, floor - 0.03], OAK);
     a.plate(wedge(BASE, inner - 0.05, inner + 0.05), 0.04, [0, 0, floor - 0.03], OAK);
     a.plate(wedge(BASE, inner + 0.05, outer - 0.05), 0.05, [0, 0, floor - 0.03], SAND);

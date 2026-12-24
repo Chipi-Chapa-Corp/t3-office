@@ -6,11 +6,12 @@ import type { Manners } from "./manners.ts";
 import { chime, knockBar, ringBell, thump } from "./noises.ts";
 import { barFell, COURSE_SECONDS, type Mood, rabbitAt, RABBITS } from "./rabbits.ts";
 import { HURDLES, RUN } from "./sizes.ts";
-import { awayFrom, type Bend, News, perform, setDown, settle, several, Ticker, troupe, Walker } from "./stage.ts";
+import { awayFrom, type Bend, blinkAt, News, perform, setDown, settle, several, Ticker, troupe, Walker } from "./stage.ts";
 import { drawTo } from "./stroll.ts";
 
 const NOTES = { course: "course", alarm: "scare" } as const;
 const BREEDS = ["thistle", "dot", "button"] as const;
+const EARS = { thistle: 0x86684f, dot: 0x2f2a30, button: 0x5f5963 } as const;
 const BARS = [0xd4544a, 0x3f86b8, 0xf0c04c, 0x5aa36a] as const;
 const TRUSTS_AFTER = 3;
 const SCARED = { within: 2.4, every: 14 } as const;
@@ -19,7 +20,7 @@ export const BELL_POST: Vec = [-1.25, 0, RUN.z1 + 0.16];
 export const SEATS: readonly Vec[] = [[-3.5, 0, -9.25], [-0.2, 0, -9.25]];
 
 export const IN_THE_RUN: Record<string, Piece> = {
-  ...troupe("rabbit", BREEDS.map((breed) => ({ body: { asset: `rabbit_${breed}` }, head: { asset: `rabbit_${breed}_head` }, ears: { asset: `rabbit_${breed}_ears` }, fore: { asset: "rabbit_fore" }, hind: { asset: "rabbit_hind" } }))),
+  ...troupe("rabbit", BREEDS.map((breed) => ({ body: { asset: `rabbit_${breed}` }, head: { asset: `rabbit_${breed}_head` }, ears: { asset: breed === "button" ? "rabbit_lops" : "rabbit_ears", tint: EARS[breed] }, eyes: { asset: "rabbit_eyes" }, snout: { asset: "rabbit_snout" }, fore: { asset: "rabbit_fore" }, hind: { asset: "rabbit_hind" } }))),
   ...several(HURDLES.length, "bar", (i) => ({ asset: "bar", tint: BARS[i]! })),
 };
 
@@ -39,7 +40,7 @@ const nod = (turn: Vec): Bend => ({ turn });
 function stanceOf(mood: Mood, share: number, clock: number, i: number): Stance {
   const held = Math.min(1, share * 9, (1 - share) * 9);
   const twitch = Math.sin(clock * 9 + i) * 0.03;
-  const still: Stance = { pitch: 0, roll: 0, twist: 0, rise: 0, head: nod([twitch + 0.05, Math.sin(clock * 0.6 + i * 2) * 0.2, 0]), ears: nod([Math.sin(clock * 0.8 + i) * 0.08, 0, 0]), fore: {}, hind: {} };
+  const still: Stance = { pitch: 0, roll: 0, twist: 0, rise: 0, head: nod([twitch + 0.05, Math.sin(clock * 0.6 + i * 2) * 0.2, 0]), ears: nod([Math.sin(clock * 0.8 + i) * 0.08 - Math.max(0, Math.sin(clock * 0.37 + i * 2) - 0.8) * 1.6, Math.sin(clock * 0.53 + i * 4) * 0.12, 0]), fore: {}, hind: {} };
   switch (mood) {
     case "stand":
       return { ...still, pitch: -1.02 * held, rise: 0.02 * held, head: nod([0.86 * held + twitch, Math.sin(clock * 1.1 + i) * 0.5 * held, 0]), fore: nod([0.7 * held, 0, 0]) };
@@ -94,6 +95,7 @@ export class Warren {
       const spring = Math.abs(Math.sin(hop)) * pace;
       perform(this.#room, `rabbit_${i}`, "rabbit", { at: [place.at[0], place.at[1] + lift + rise + spring * 0.075, place.at[2]], heading: heading + twist, pitch: pitch - Math.cos(hop) * Math.sign(Math.sin(hop)) * 0.24 * pace, roll }, {
         ...bends,
+        eyes: blinkAt(clock, i + 4),
         ...(pace > 0.2 && { fore: { turn: [-0.8 * spring, 0, 0] }, hind: { turn: [0.95 * spring, 0, 0] }, ears: { turn: [-0.35 * pace, 0, 0] } }),
       });
     }

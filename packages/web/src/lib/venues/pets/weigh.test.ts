@@ -13,9 +13,8 @@ it("weighs", () => {
   const shaded = vi.spyOn(VoxelShade.prototype, "openness");
   const weights = Object.entries(MODELS).map(([name, make]) => {
     shaded.mockClear();
-    make().build();
-    return [name, shaded.mock.calls.length] as const;
-  }).filter(([, n]) => n > 350);
+    return [name, make().build().position.length / 3] as const;
+  }).toSorted(([, one], [, other]) => other - one).slice(0, 60);
   shaded.mockClear();
   const bytes = bakeVenue(MODELS);
   const corners = shaded.mock.calls.length;

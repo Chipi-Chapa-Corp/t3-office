@@ -18,7 +18,7 @@ const SHOULDER = { up: 1.55, out: 0.21 } as const;
 const SIZE = 1.3;
 const SINGS_EVERY = 13;
 
-export const ON_THE_WING: Record<string, Piece> = troupe("bird", FEATHERS.map((plumage) => ({ body: { asset: `budgie_${plumage}` }, head: { asset: `budgie_${plumage}_head` }, left: { asset: `budgie_${plumage}_left` }, right: { asset: `budgie_${plumage}_right` } })));
+export const ON_THE_WING: Record<string, Piece> = troupe("bird", FEATHERS.map((tint) => ({ body: { asset: "budgie", tint }, head: { asset: "budgie_head" }, left: { asset: "budgie_left", tint }, right: { asset: "budgie_right", tint } })));
 
 function perchOn(guest: Guest, nth: number): Vec {
   const [x, up, z] = palmOf(guest);

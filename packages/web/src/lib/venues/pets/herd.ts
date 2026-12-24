@@ -6,10 +6,11 @@ import { type Manners, nearestTo } from "./manners.ts";
 import { brushing, chime, latch, munch, wheek } from "./noises.ts";
 import { callHome, isOnTheLap, leadAt, pigAt, PIGS } from "./pigs.ts";
 import { MEADOW } from "./sizes.ts";
-import { awayFrom, cast, News, perform, setDown, settle, Showing, Ticker, troupe, Walker } from "./stage.ts";
+import { awayFrom, blinkAt, cast, News, perform, setDown, settle, Showing, Ticker, troupe, Walker } from "./stage.ts";
 
 const NOTES = { gate: "gate", lettuce: "lettuce", alarm: "alarm", brushed: "brushed" } as const;
 const BREEDS = ["biscuit", "duchess", "pip"] as const;
+const EARS = { biscuit: 0xa35a2c, duchess: 0xe3ac68, pip: 0x43322b } as const;
 const DUCHESS = 1;
 const STROKES = 6;
 const STAYS_NEAT = 20 * 3600;
@@ -22,7 +23,7 @@ const HANDLE: Vec = [MEADOW.door.x + 0.5, 0.95, MEADOW.z1 + 0.12];
 const FULL = Math.PI * 2;
 
 export const IN_THE_MEADOW: Record<string, Piece> = {
-  ...troupe("pig", BREEDS.map((breed) => ({ body: { asset: breed === "duchess" ? "pig_scruffy" : `pig_${breed}` }, head: { asset: `pig_${breed}_head` }, fore: { asset: "pig_feet" }, hind: { asset: "pig_feet" } }))),
+  ...troupe("pig", BREEDS.map((breed) => ({ body: { asset: breed === "duchess" ? "pig_scruffy" : `pig_${breed}` }, head: { asset: `pig_${breed}_head` }, ears: { asset: "pig_ears", tint: EARS[breed] }, eyes: { asset: "pig_eyes" }, snout: { asset: "pig_snout" }, fore: { asset: "pig_feet" }, hind: { asset: "pig_feet" } }))),
   ...cast({ duchess: { asset: "pig_groomed" }, bow: { asset: "pig_bow" }, meadow_gate: { asset: "meadow_gate" }, dinner: { asset: "lettuce" } }),
 };
 
@@ -64,6 +65,8 @@ export class Herd {
       perform(this.#room, `pig_${i}`, "pig", { at: [at[0], at[1] + Math.abs(step) * 0.008 * patter + popcorn, at[2]], heading, pitch: popcorn * -2 + slopeAt(at) * Math.cos(heading) * Math.min(1, speed * 4) }, {
         body: { turn: [0, step * 0.05 * patter, step * 0.04 * patter] },
         head: { turn: [nibble, Math.sin(clock * 0.7 + i * 3) * 0.24 * (1 - patter), 0] },
+        ears: { turn: [Math.max(0, Math.sin(clock * 1.9 + i * 2.6) - 0.86) * 2.6 * Math.sin(clock * 38) - 0.25 * patter, 0, 0] },
+        eyes: blinkAt(clock, i),
         fore: { turn: [step * 0.7 * patter, 0, 0] },
         hind: { turn: [-step * 0.7 * patter, 0, 0] },
       });

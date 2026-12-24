@@ -11,6 +11,8 @@ const TURNS = 9;
 const SETTLES = 8;
 const LEAPS = 1.2;
 const CREEPS = 0.02;
+const ON_THE_HEAD: ReadonlySet<string> = new Set(["ears", "eyes", "snout"]);
+const BLINKS = { every: 4.3, for: 0.13 } as const;
 
 export const cast = (names: Readonly<Record<string, Pick<Piece, "asset" | "tint">>>): Record<string, Piece> => Object.fromEntries(Object.entries(names).map(([name, piece]) => [name, { ...piece, at: WINGS }]));
 export const several = (count: number, name: string, piece: (i: number) => Pick<Piece, "asset" | "tint">): Record<string, Piece> => cast(Object.fromEntries(Array.from({ length: count }, (_, i) => [`${name}_${i}`, piece(i)])));
@@ -48,7 +50,7 @@ export interface Bend {
   readonly size?: Vec;
 }
 
-const [root, part] = [new THREE.Matrix4(), new THREE.Matrix4()];
+const [root, head, part] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
 const [spot, spin, stretch, angles] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Euler()];
 
 function place(into: THREE.Matrix4, [x, y, z]: Vec, [pitch, yaw, roll]: Vec, size: Vec): THREE.Matrix4 {
@@ -65,9 +67,15 @@ export function perform<C extends Creature>(room: LiveRoom, name: string, creatu
   const given: Readonly<Partial<Record<string, Bend>>> = bends;
   for (const [joint, [x, y, z]] of Object.entries(joints)) {
     const { turn = [0, 0, 0], shift = [0, 0, 0], size: own = [1, 1, 1] } = given[joint] ?? {};
-    room.pose(`${name}_${joint}`, place(part, [x + shift[0], y + shift[1], z + shift[2]], turn, own).premultiply(root));
+    const isOnHead = ON_THE_HEAD.has(joint) && joints.head !== undefined;
+    const [hx, hy, hz] = isOnHead ? joints.head! : [0, 0, 0];
+    place(part, [x - hx + shift[0], y - hy + shift[1], z - hz + shift[2]], turn, own).premultiply(isOnHead ? head : root);
+    if (joint === "head") head.copy(part);
+    room.pose(`${name}_${joint}`, part);
   }
 }
+
+export const blinkAt = (clock: number, i: number): Bend => ({ size: [1, (clock + i * 1.7) % BLINKS.every < BLINKS.for ? 0.12 : 1, 1] });
 
 export interface Steps {
   readonly heading: number;

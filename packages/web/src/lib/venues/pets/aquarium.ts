@@ -17,11 +17,11 @@ const BUBBLES = 9;
 const CASTLE = Math.PI;
 const NOSE_TO_GLASS = 0.95;
 const HAND_HEIGHT = 1.25;
-const COMETS = ["ember", "amber", "rust", "shell", "peach"] as const;
+const COMETS = [0xee7a24, 0xf2a534, 0xdc5426, 0xf3d2a4, 0xf0935a] as const;
 
 export const IN_THE_WATER = {
   ...several(NATURES.neon.count, "neon", () => ({ asset: "neon" })),
-  ...troupe("comet", COMETS.map((name) => ({ body: { asset: `comet_${name}` }, tail: { asset: `comet_${name}_tail` } }))),
+  ...troupe("comet", COMETS.map((tint) => ({ body: { asset: "comet", tint }, tail: { asset: "comet_tail", tint } }))),
   ...cast({ plec: { asset: "plec" } }),
   ...several(FLAKES, "flake", () => ({ asset: "flake" })),
   ...several(BUBBLES, "bubble", () => ({ asset: "bubble" })),

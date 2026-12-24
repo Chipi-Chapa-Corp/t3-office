@@ -1,6 +1,6 @@
 import { type Lump, surfaceOf } from "../../cat/melt.ts";
 import type { Carver } from "../../world/carver.ts";
-import { along, blend, cross, LACQUER_CODE, type Vec, unit } from "../../world/sculptor.ts";
+import { along, blend, cross, LACQUER_CODE, PAINT_CODE, type Vec, unit } from "../../world/sculptor.ts";
 import { LIT, SIDES, TAU } from "../../world/shopJoinery.ts";
 
 export type Tone = (point: Vec, out: Vec) => number;
@@ -16,7 +16,8 @@ export interface Shape {
 
 const TIP = 0.05;
 const INK = 0x17151a;
-const HAIRS = 5;
+const PAINT = { color: 0xffffff, code: PAINT_CODE } as const;
+export const TINTED = -1;
 
 export const lobe = (at: Vec, flat: Vec, merge = 0.02, to = at, radii: readonly [number, number] = [1, 1]): Lump<"pelt"> => ({ from: at, to, radii, flat, merge, bones: ["pelt", "pelt"], grain: () => [0, 0] });
 export const limb = (from: Vec, to: Vec, thick: number, thin: number, merge = 0.02): Lump<"pelt"> => lobe(from, [1, 1, 1], merge, to, [thick, thin]);
@@ -37,21 +38,20 @@ export function pelt(a: Carver, lumps: readonly Lump<"pelt">[], { from, to, girt
     });
     return [...ring, ring[0]!];
   });
-  const hair = Array.from({ length: columns }, () => Math.floor(a.random() * HAIRS) / HAIRS - 0.4);
   a.sheet(skins.map((ring) => ring.map(({ point }) => point)), middle, (row, column) => {
     const { point, out } = skins[row]![column]!;
-    return { color: blend(toneAt(point, out), hair[(column + Math.floor(row / 4) * 7) % columns]! > 0 ? 0xffffff : 0x4a3426, Math.abs(hair[(column + Math.floor(row / 4) * 7) % columns]!) * 0.12) };
+    const tone = toneAt(point, out);
+    return tone === TINTED ? PAINT : { color: tone };
   }, 80);
 }
 
 export function eyes(a: Carver, size: number, [x, y, z]: Vec, { iris = 0x3a2418, rim = 0x2b211c, lean = -0.35 }: { readonly iris?: number; readonly rim?: number; readonly lean?: number } = {}): void {
   for (const side of SIDES) {
     a.at([side * x, y, z], [0, 0, side * lean], () => {
-      a.ball(size * 1.2, [side * -size * 0.16, 0, 0], rim, 2, { stretch: [0.55, 1.02, 0.98] });
-      a.ball(size, [0, 0, 0], iris, 3, { stretch: [0.62, 1, 1], code: LACQUER_CODE });
-      a.ball(size * 0.8, [side * size * 0.17, -size * 0.04, 0], INK, 2, { stretch: [0.62, 1, 1], code: LACQUER_CODE });
+      a.ball(size * 1.2, [side * -size * 0.16, 0, 0], rim, 1, { stretch: [0.55, 1.02, 0.98] });
+      a.ball(size, [0, 0, 0], iris, 2, { stretch: [0.62, 1, 1], code: LACQUER_CODE });
+      a.ball(size * 0.8, [side * size * 0.17, -size * 0.04, 0], INK, 1, { stretch: [0.62, 1, 1], code: LACQUER_CODE });
       a.ball(size * 0.27, [side * size * 0.52, -size * 0.36, size * 0.42], 0xffffff, 1, LIT);
-      a.ball(size * 0.12, [side * size * 0.58, size * 0.3, -size * 0.32], 0xdfe8f2, 1, LIT);
     });
   }
 }

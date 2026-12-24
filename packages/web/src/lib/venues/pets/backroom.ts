@@ -87,6 +87,7 @@ export class BackRoom {
     const { heading, speed, way } = this.#walker.step(at, sitter ? Math.atan2(sitter.at[0] - at[0], sitter.at[2] - at[2]) : -0.6, dt);
     const [waddle, blink] = [Math.sin(way * 30) * Math.min(1, speed * 5), clock % 4.7 < 0.14 ? 0.1 : 1];
     const breath = 1 + Math.sin(clock * (isPurring ? 16 : 1.8)) * 0.022;
+    for (const part of ["body", "eyes", "ears", "feet"]) this.#showing.set(`moss_0_${part}`, this.#eyes > 0.02);
     perform(this.#room, "moss_0", "moss", { at, heading, roll: waddle * 0.12 }, {
       body: { size: [breath, 2 - breath, breath] },
       eyes: { size: [1, Math.max(0.01, this.#eyes * blink * (isPurring ? 0.35 : 1)), 1] },

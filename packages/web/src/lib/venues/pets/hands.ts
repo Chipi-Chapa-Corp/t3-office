@@ -14,10 +14,11 @@ const HELD_FOR = 1800;
 const PALM = { ahead: 0.4, up: 1.12 } as const;
 const ARM = { forward: -0.62, inward: 0.16, elbow: -0.84 } as const;
 const IN_HAND = ["flakes", "lettuce", "seeds", "comb", "pebble"] as const;
+const TINTS: Readonly<Record<(typeof IN_HAND)[number], number>> = { flakes: 0x2f7fb0, lettuce: 0xffffff, seeds: 0xffffff, comb: 0xffffff, pebble: 0x9fd8c8 };
 const isHandful = (work: string): work is Handful => work === "hamster" || IN_HAND.some((kind) => kind === work);
 
-export const ON_THE_BAR = FOODS.map((asset) => ({ asset, at: SHELVED[asset], turn: Math.PI / 2 }));
-export const CARRIED = Object.assign({}, ...IN_HAND.map((asset) => several(MOST_CARRIERS, `held_${asset}`, () => ({ asset, tint: asset === "pebble" ? 0x9fd8c8 : 0xffffff }))));
+export const ON_THE_BAR = FOODS.map((asset) => ({ asset, at: SHELVED[asset], turn: Math.PI / 2, tint: TINTS[asset] }));
+export const CARRIED = Object.assign({}, ...IN_HAND.map((asset) => several(MOST_CARRIERS, `held_${asset}`, () => ({ asset, tint: TINTS[asset] }))));
 
 function cup({ rightArm, rightElbow, leftArm, leftElbow }: Skeleton): void {
   rightArm.rotation.set(ARM.forward, 0, ARM.inward);

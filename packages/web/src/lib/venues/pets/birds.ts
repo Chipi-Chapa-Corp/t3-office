@@ -5,7 +5,7 @@ import { headingTo, lerp } from "./stroll.ts";
 import { apart } from "./track.ts";
 import { MIDDLE, onRing } from "./water.ts";
 
-export const FEATHERS = ["leaf", "sky", "lemon", "snow", "plum"] as const;
+export const FEATHERS = [0x6fb53c, 0x4a9fd4, 0xf0c838, 0xdfe8ec, 0x8f80d4] as const;
 const HOPS = { seconds: 19, speed: 2.4, least: 0.55, arc: 0.24, highest: ROOM.height - 0.25 } as const;
 const BED = { from: 21.5, to: 6.5 } as const;
 
