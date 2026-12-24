@@ -33,6 +33,10 @@ export class ThingStore {
     this.#serverNow = serverNow;
   }
 
+  get now(): number {
+    return this.#serverNow();
+  }
+
   get version(): number {
     return this.#version;
   }

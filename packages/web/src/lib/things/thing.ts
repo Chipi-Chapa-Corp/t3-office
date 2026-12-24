@@ -1,4 +1,4 @@
-import type { HandsRequest, SolidShape, WorkBench } from "@t3-office/protocol";
+import type { HandsRequest, SolidShape, ThingState, WorkBench } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
@@ -192,12 +192,20 @@ export interface RigidBody {
 
 export type ThingMoment = "take" | "put" | "step" | "knock" | "scrape" | "vanish";
 
+export type Made = NonNullable<ThingState["made"]>;
+
+export interface Look {
+  readonly asset: string;
+  readonly changesAt: number;
+}
+
 export interface ThingSpec {
   readonly name: string;
   readonly model: string;
   readonly isSolid: boolean;
   readonly shapes?: readonly SolidShape[];
   readonly pieces: (motion: ThingMotion) => readonly ThingPiece[];
+  readonly looks?: (id: string, made: Made, now: number) => Look;
   readonly afloat: { readonly seconds: number; readonly motion: (seconds: number, end: ThingMotion) => ThingMotion };
   readonly paints: readonly number[];
   readonly halfLength: number;

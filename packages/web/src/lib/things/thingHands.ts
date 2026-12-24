@@ -4,6 +4,7 @@ import { resolveCircleCollisions } from "../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { SAME_STOREY } from "../world/floors.ts";
+import type { Vec } from "../world/sculptor.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { isSpringy, strike } from "./ballPlay.ts";
 import { GROWING, kindOf, specOf } from "./catalog.ts";
@@ -26,6 +27,7 @@ import { type ThingSpec, throwOf } from "./thing.ts";
 import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 import { releasedFrom, spinOf, throwFrom } from "./throwing.ts";
+import type { Making } from "./wares.ts";
 
 const REACH = 1.3;
 const SIGHT_REACH = 2.3;
@@ -497,6 +499,19 @@ export class ThingHands {
     const isGone = isSwallowed || ["light", "fragile"].includes(specOf(id)!.body.type);
     const { frame, spot, flight } = this.#frame(path, world);
     this.#ask(isGone ? { type: "finish_thing", id, departure: { frame, flight } } : { type: "put_thing", id, frame, spot, flight }, world);
+  }
+
+  make(making: Making, at: Vec, world: HandsWorld): void {
+    this.#ask({ type: "make_thing", ...making, x: at[0] / WORLD_SCALE, y: at[2] / WORLD_SCALE, ...this.#standAt(at, world) }, world);
+  }
+
+  put(id: string, at: Vec, world: HandsWorld): void {
+    this.#ask({ type: "put_thing", id, ...this.#standAt(at, world) }, world);
+  }
+
+  #standAt([x, y, z]: Vec, world: HandsWorld) {
+    const { frame, spot } = this.#frame([{ at: [x, y, z], turn: [0, 0, 0, 1] }], world);
+    return { frame, spot, flight: null };
   }
 
   #raise({ id, step }: HeldThing, world: HandsWorld): void {

@@ -7,6 +7,7 @@ import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import type { Wares } from "../things/wares.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import { BLOCK_Y } from "../world/levels.ts";
@@ -42,6 +43,7 @@ export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"
   readonly selfId: string | null;
   readonly sounds: OfficeSoundEngine;
   readonly benches: BenchStore;
+  readonly wares: Wares;
 }
 
 export function standPiece(shop: Stance, { at: [across, up, out], turn = 0, scale = [1, 1, 1], ...piece }: Piece): Placement {
@@ -102,6 +104,7 @@ export class LivingVenue {
   readonly #keys: Furnishing["keys"];
   readonly #held = new Set<string>();
   #benches: BenchStore;
+  #wares: Wares | null = null;
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
   #deeds: Deed[] = [];
   #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
@@ -135,8 +138,8 @@ export class LivingVenue {
     return this.#isInside(this.#inRoom(spot));
   }
 
-  step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
-    [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
+  step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches, wares }: VenueFrame): void {
+    [this.#benches, this.#wares, this.#deeds, this.#bends, this.#direction] = [benches, wares, [], new Map(), null];
     const people = visitors.map(({ id, name, spot, yaw, seat }): Guest => ({ id, name, at: this.#inRoom(spot), facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }));
     const guests = people.filter(({ at }) => this.#isInside(at));
     const passers = people.filter(({ at }) => !this.#isInside(at));
@@ -185,6 +188,7 @@ export class LivingVenue {
   }
 
   dispose(): void {
+    this.#wares?.display(this.#name, []);
     for (const fixture of this.#fixtures) fixture.dispose();
   }
 
@@ -192,6 +196,10 @@ export class LivingVenue {
     const movers = new Map(Object.entries(moving).map(([mover, piece], i) => [mover, { index: still + i, piece }]));
     const inWorld = new THREE.Matrix4().makeRotationY(this.#stance.rotY).setPosition(this.#stance.x, this.#stance.y, this.#stance.z);
     const place = new THREE.Matrix4();
+    const spotOf = (at: Vec): Vec => {
+      const { x, y, z } = this.#toWorld(at);
+      return [x, y, z];
+    };
     const indexOf = (mover: string) => movers.get(mover)!.index;
     return {
       room: this.#room,
@@ -199,6 +207,14 @@ export class LivingVenue {
       notes: {
         read: (note) => this.#benches.get(`${this.#name}-${note}`),
         write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
+      },
+      wares: {
+        held: (kind) => this.#wares?.held(kind) ?? null,
+        lying: (kind) => (this.#wares?.lying(kind) ?? []).map(({ at: [x, y, z], ...ware }) => ({ ...ware, at: this.#inRoom({ x, y, z }) })).filter(({ at }) => this.#isInside(at)),
+        kept: (kind) => this.#wares?.kept(kind) ?? [],
+        make: (making, at) => this.#wares?.make(making, spotOf(at)),
+        put: (id, at) => this.#wares?.put(id, spotOf(at)),
+        display: (homes) => this.#wares?.display(this.#name, homes.map(({ id, at }) => ({ id, ...this.#toWorld(at), rotY: this.#stance.rotY }))),
       },
       move: (mover, piece) => {
         const { index, piece: before } = movers.get(mover)!;
