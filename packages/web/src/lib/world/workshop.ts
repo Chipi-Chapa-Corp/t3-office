@@ -1,9 +1,11 @@
+import { BAKERY_PROPS } from "./bakeryProps.ts";
 import { type Carver, inDetail } from "./carver.ts";
 import { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import { CENTRE_PIECES } from "./centrePieces.ts";
 import { CINEMA_PROPS } from "./cinemaProps.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { SHOP_EASTER_EGG_PROPS, TOWN_EASTER_EGG_PROPS } from "./easterEggProps.ts";
+import { CYCLE_PROPS } from "./cycleProps.ts";
 import { FLORA_RECIPES } from "./flora.ts";
 import { FLORIST_PROPS } from "./floristProps.ts";
 import { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
@@ -50,7 +52,7 @@ export const WORKSHOPS = {
 
 export type Workshop = keyof typeof WORKSHOPS;
 
-const ON_APPROACH: RecipeBook = { ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...FLORIST_PROPS, ...TRAIN_PROPS, ...HALLWAY_PROPS, ...SHOP_EASTER_EGG_PROPS, ...SHOP_PARTS, ...carveThings() };
+const ON_APPROACH: RecipeBook = { ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...FLORIST_PROPS, ...BAKERY_PROPS, ...CYCLE_PROPS, ...TRAIN_PROPS, ...HALLWAY_PROPS, ...SHOP_EASTER_EGG_PROPS, ...SHOP_PARTS, ...carveThings() };
 const IN_PIECES = Object.values(KINDS).filter(({ model }) => !(model in ON_APPROACH));
 
 export const CARVED_ON_APPROACH: ReadonlySet<string> = new Set([...Object.keys(ON_APPROACH), ...IN_PIECES.map(({ model }) => model)]);

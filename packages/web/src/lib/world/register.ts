@@ -1,5 +1,6 @@
 import type { MOUTHS } from "../things/goals.ts";
 import type { USES } from "../things/uses.ts";
+import type { BAKERY_PROPS } from "./bakeryProps.ts";
 import type { BIRD_PROPS } from "./birdProps.ts";
 import type { CELLAR_ROOM_PROPS } from "./cellar/cellarProps.ts";
 import type { HALLWAY_PROPS } from "./houses/open/hallwayProps.ts";
@@ -7,6 +8,7 @@ import type { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import type { CENTRE_PIECES } from "./centrePieces.ts";
 import type { CINEMA_PROPS } from "./cinemaProps.ts";
 import type { CITY_PROPS } from "./cityProps.ts";
+import type { CYCLE_PROPS } from "./cycleProps.ts";
 import type { SHOP_EASTER_EGG_PROPS, TOWN_EASTER_EGG_PROPS } from "./easterEggProps.ts";
 import type { INTERACT_META } from "./easterEggs.ts";
 import type { PlantName } from "./flora.ts";
@@ -26,12 +28,14 @@ import type { TREE_FORMS } from "./trees.ts";
 import type { CarName, HiredName, TwoWheelerName } from "./vehicles/catalog.ts";
 
 type Carved =
+  | typeof BAKERY_PROPS
   | typeof BIRD_PROPS
   | typeof CELLAR_PROPS
   | typeof CELLAR_ROOM_PROPS
   | typeof CENTRE_PIECES
   | typeof CINEMA_PROPS
   | typeof CITY_PROPS
+  | typeof CYCLE_PROPS
   | typeof FACADE_PROPS
   | typeof FLORIST_PROPS
   | typeof GUITAR_SHOP_PROPS
@@ -127,6 +131,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   flower_steps: "built in",
   food_truck: "owes use",
   fruit_crates: "built in",
+  gear_wall: "built in",
   globe_stand: "owes use",
   guitar_wall_acoustic: "built in",
   guitar_wall_electric: "built in",
@@ -216,6 +221,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   shelf_bread: "built in",
   shelf_curios: "built in",
   shelf_games: "built in",
+  shelf_stores: "built in",
   shelf_jars: "built in",
   shelf_left_behind: "built in",
   shelf_office: "owes take",

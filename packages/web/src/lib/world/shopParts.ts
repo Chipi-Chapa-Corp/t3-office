@@ -1,14 +1,15 @@
 import { Carver } from "./carver.ts";
 import { along, BRASS, CREAM, IRON, OAK, SIDES, STEEL, UP, WALNUT } from "./shopJoinery.ts";
 import { RECEPTION_PARTS } from "./counters/reception.ts";
+import { CYCLE_PARTS } from "./cycleProps.ts";
 import { LOOSE_KEYS } from "./hotelDesk.ts";
-import { spokes } from "./shopProps.ts";
 import { TRAIN_PARTS } from "./trainTable.ts";
 
 const ENVELOPES = [0xc8443c, 0x3f7f8c, 0xe0b04a, 0x5a7f4c] as const;
 const PUFFS = [[-0.07, -0.05, 0], [0.06, 0.04, 0.02], [0.01, -0.09, 0.05], [-0.05, 0.08, 0.04], [0.08, -0.06, 0.06]] as const;
 
 export const SHOP_PARTS = {
+  ...CYCLE_PARTS,
   ...TRAIN_PARTS,
   ...LOOSE_KEYS,
   ...RECEPTION_PARTS,
@@ -20,28 +21,6 @@ export const SHOP_PARTS = {
     for (const x of [-0.15, -0.03, 0.05, 0.15]) a.box([0.008, 0.19, 0.045], [x, 0.095, -0.005], WALNUT);
     for (const [x, y, color] of [[0.02, 0.04, BRASS], [0.01, 0.09, BRASS], [0.09, 0.05, STEEL], [0.11, 0.1, STEEL], [0.09, 0.14, BRASS]] as const) a.cylinder(0.018, 0.014, [x, y, -0.022], color, 0, 9);
     for (const y of [0.05, 0.13]) a.box([0.1, 0.06, 0.012], [-0.09, y, -0.016], y < 0.1 ? 0x7fa37a : 0xc98a7a, 0.002);
-    return a;
-  },
-  "wheel_wall#wheel": () => {
-    const a = new Carver(802, 0);
-    a.ring(0.27, 0.022, [0, 0, 0], IRON, 18, 5, [UP, 0, 0]);
-    for (let k = 0; k < 6; k += 1) a.box([0.007, 0.007, 0.5], [0, 0, 0], STEEL, 0, { turn: [0, (k * Math.PI) / 6, 0] });
-    a.cylinder(0.022, 0.05, [0, 0.025, 0], STEEL, 0.004, 8, { turn: [UP, 0, 0] });
-    a.box([0.07, 0.014, 0.028], [0, -0.006, 0.18], 0xf08a3c, 0.004);
-    return a;
-  },
-  "repair_stand#wheel": () => {
-    const a = new Carver(803, 0);
-    spokes(a, [0, 0, 0]);
-    a.box([0.08, 0.016, 0.03], [0, -0.006, 0.2], 0xf08a3c, 0.004);
-    return a;
-  },
-  "repair_stand#pedals": () => {
-    const a = new Carver(804, 0);
-    for (const side of SIDES) {
-      a.box([0.022, 0.014, 0.18], [0, side * 0.04, side * 0.08], STEEL, 0.004);
-      a.box([0.09, 0.07, 0.022], [0, side * 0.085, side * 0.17], IRON, 0.005);
-    }
     return a;
   },
   "window_records#disc": () => {

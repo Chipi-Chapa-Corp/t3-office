@@ -34,6 +34,9 @@ type Point = readonly [forward: number, height: number, side?: number];
 
 const p = ([forward, height, side = 0]: Point): Vec => [side, -forward, height];
 
+export const WHEELS_AT = { front: p(FRONT), rear: p(REAR) } as const;
+export const PEDALS_AT = { hub: p(CRANK), out: PEDAL_SPREAD, up: CRANK_LENGTH } as const;
+
 function mudguard(a: Carver, [forward, height]: Point, from: number, to: number): void {
   const edge = (side: number) =>
     Array.from({ length: 13 }, (_, i): Vec => {
@@ -43,7 +46,7 @@ function mudguard(a: Carver, [forward, height]: Point, from: number, to: number)
   a.skin(edge(-0.032), edge(0.032), p([forward, height]), CREAM);
 }
 
-function drawFrame(a: Carver): void {
+export function drawFrame(a: Carver): void {
   a.tube([p(CRANK), p(CLUSTER)], 0.017, WHITE, 8, PAINTED);
   a.tube([p([-0.225, 0.725]), p([0.385, 0.765])], 0.016, WHITE, 8, PAINTED);
   a.tube([p(CRANK), p([0.42, 0.655])], 0.019, WHITE, 8, PAINTED);
@@ -68,7 +71,7 @@ function drawFrame(a: Carver): void {
   a.cylinder(0.098, 0.016, p([CRANK[0], CRANK[1], -0.054]), CREAM, 0.005, 20, { turn: [0, -UP, 0] });
 }
 
-function drawFork(a: Carver): void {
+export function drawFork(a: Carver): void {
   a.tube([p([0.434, 0.608]), p([0.428, 0.626])], 0.03, STEEL, 9);
   for (const side of SIDES) a.tube([p([0.436, 0.6, side * 0.03]), p([0.462, 0.55, side * 0.05]), p([0.52, 0.4, side * 0.055]), p([...FRONT, side * 0.058])], 0.0115, WHITE, 7, PAINTED);
   mudguard(a, FRONT, 0.35, 2.55);
@@ -98,7 +101,7 @@ function drawFork(a: Carver): void {
   a.cylinder(0.034, 0.006, p([0.545, 0.7]), 0xfff0c4, 0, 12, { turn: [UP, 0, 0], glow: true });
 }
 
-function drawWheel(a: Carver): void {
+export function drawWheel(a: Carver): void {
   a.ring(WHEEL - 0.021, 0.021, [0, 0, 0], RUBBER, 30, 7, [0, UP, 0]);
   a.ring(WHEEL - 0.046, 0.011, [0, 0, 0], STEEL, 26, 5, [0, UP, 0]);
   a.cylinder(0.02, 0.09, [0.045, 0, 0], STEEL, 0.004, 9, { turn: [0, -UP, 0] });
@@ -110,14 +113,14 @@ function drawWheel(a: Carver): void {
   }
 }
 
-function drawCrank(a: Carver): void {
+export function drawCrank(a: Carver): void {
   for (const side of SIDES) {
     a.box([0.016, 0.028, CRANK_LENGTH + 0.02], [side * 0.078, 0, (side * CRANK_LENGTH) / 2], STEEL, 0.005);
     a.cylinder(0.008, 0.06, [side * 0.075, 0, side * CRANK_LENGTH], STEEL, 0, 6, { turn: [0, side * UP, 0] });
   }
 }
 
-function drawPedal(a: Carver): void {
+export function drawPedal(a: Carver): void {
   a.box([0.085, 0.095, 0.022], [0, 0, 0], RUBBER, 0.006);
 }
 

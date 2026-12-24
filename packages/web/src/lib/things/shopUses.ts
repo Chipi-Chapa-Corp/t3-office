@@ -5,6 +5,7 @@ import type { Moment, Motion, MovingPart, Use, UseState } from "./uses.ts";
 
 const TAU = Math.PI * 2;
 const TICKS = 44;
+const SPOKES = 18;
 const WHEEL = { turns: 6, lasts: 6.5 } as const;
 const REAR_WHEEL = { turns: 8, lasts: 6 } as const;
 const PEDALS = { turns: 3, lasts: 2.2 } as const;
@@ -23,12 +24,13 @@ const ease = (share: number): number => {
   return part * part * (3 - 2 * part);
 };
 const runOut = (share: number): number => 1 - (1 - Math.min(1, share)) ** 3;
-const momentsOf = (lasts: number): readonly number[] => Array.from({ length: TICKS }, (_, i) => lasts * (1 - (1 - i / TICKS) ** (1 / 3)));
+const momentsOf = (lasts: number, count = TICKS): readonly number[] => Array.from({ length: count }, (_, i) => lasts * (1 - (1 - i / count) ** (1 / 3)));
 const again = (state: UseState): readonly [UseState, UseState] => [state, state];
 const spinning = ({ turns, lasts }: { readonly turns: number; readonly lasts: number }) => ({ seconds }: Moment): Motion => ({ turn: [0, 0, -TAU * turns * runOut(seconds / lasts)] });
 const trembling = (seconds: number, lasts: number, pace: number, wide: number): number => (seconds >= lasts ? 0 : Math.sin(seconds * pace) * wide * (1 - seconds / lasts) ** 2);
 
 const tickWheel = heard.clicksAt(momentsOf(WHEEL.lasts), 3400);
+const rattleOnSpokes = heard.clicksAt(momentsOf(WHEEL.lasts, SPOKES * WHEEL.turns), 950);
 const pedal = heard.chainOf(momentsOf(REAR_WHEEL.lasts), REAR_WHEEL.lasts - 0.3);
 
 function receiver({ state, seconds }: Moment): Motion {
@@ -51,13 +53,13 @@ const till = (across: number, front: number): Use => ({
   },
 });
 
-const wheel = (across: number): Use => ({
+const wheel = (across: number, asset: string, rolls: typeof tickWheel): Use => ({
   title: "Wheel",
   centre: [across, 1.72, -0.08],
   size: [0.56, 0.56, 0.12],
   states: again({ action: "Spin it" }),
-  sound: (sounds) => sounds.play(tickWheel),
-  moves: { lasts: WHEEL.lasts, parts: [{ asset: "wheel_wall#wheel", at: [across, 1.72, -0.08], pose: spinning(WHEEL) }] },
+  sound: (sounds) => sounds.play(rolls),
+  moves: { lasts: WHEEL.lasts, parts: [{ asset, at: [across, 1.72, -0.08], pose: spinning(WHEEL) }] },
 });
 
 const smallDrawer = ([across, up]: readonly [number, number], i: number): Use => ({
@@ -93,6 +95,7 @@ const hangingRope = ({ state, seconds }: Moment): Motion => {
 
 export const SHOP_USES = {
   till_counter: [till(0.45, 0.13)],
+  bread_counter: [till(0.45, 0.13)],
   gift_counter: [till(0.45, 0.13)],
   reception_desk: [
     {
@@ -112,7 +115,7 @@ export const SHOP_USES = {
       moves: { lasts: 0.5, parts: [{ asset: "reception_desk#bell", at: [-0.02, 0.99, 0.17], pose: ({ seconds }) => ({ turn: [trembling(seconds, 0.5, 70, 0.05), 0, 0] }) }] },
     },
   ],
-  wheel_wall: [wheel(-0.32), wheel(0.32)],
+  wheel_wall: [wheel(-0.32, "wheel_wall#wheel", tickWheel), wheel(0.32, "wheel_wall#wheel_with_card", rattleOnSpokes)],
   repair_stand: [{
     title: "Bicycle on the stand",
     isWhole: true,
@@ -123,8 +126,8 @@ export const SHOP_USES = {
     moves: {
       lasts: REAR_WHEEL.lasts,
       parts: [
-        { asset: "repair_stand#wheel", at: [-0.52, 0.89, 0], pose: spinning(REAR_WHEEL) },
-        { asset: "repair_stand#pedals", at: [-0.06, 0.87, 0], pose: spinning(PEDALS) },
+        { asset: "repair_stand#wheel", at: [-0.53, 0.89, 0], pose: spinning(REAR_WHEEL) },
+        { asset: "repair_stand#pedals", at: [-0.08, 0.83, 0], pose: spinning(PEDALS) },
       ],
     },
   }],

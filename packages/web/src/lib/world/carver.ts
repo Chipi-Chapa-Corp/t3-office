@@ -442,14 +442,14 @@ export class Carver {
     this.#emit(IN_PLACE, color, finish);
   }
 
-  sheet(rows: readonly (readonly Vec[])[], inside: Vec | null, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
+  sheet(rows: readonly (readonly Vec[])[], inside: Vec | null, dressed: ((row: number, column: number) => Skin | null) | (Finish & { readonly color: number }), smooth = CREASE): void {
     const across = rows[0]!.length;
     const skins: Skin[] = [];
     draft.clear();
     for (const row of rows) for (const [x, y, z] of row) draft.point(x, y, z);
     for (let row = 1; row < rows.length; row += 1) {
       for (let column = 1; column < across; column += 1) {
-        const skin = skinOf(row - 1, column - 1);
+        const skin = typeof dressed === "function" ? dressed(row - 1, column - 1) : dressed;
         if (!skin) continue;
         const [low, high] = [(row - 1) * across + column, row * across + column];
         draft.quad(low - 1, low, high, high - 1);
@@ -457,7 +457,8 @@ export class Carver {
       }
     }
     if (inside) draft.faceOutward(inside);
-    this.#emit(IN_PLACE, 0, {}, smooth, skins);
+    if (typeof dressed === "function") this.#emit(IN_PLACE, 0, {}, smooth, skins);
+    else this.#emit(IN_PLACE, dressed.color, dressed, smooth);
   }
 
   #codeOf({ glow, paint, glass, sway, code }: Finish): number {
