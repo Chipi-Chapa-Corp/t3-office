@@ -81,6 +81,14 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
     expect(clashes).toEqual([]);
   });
 
+  it("leaves dark between the street lamps", () => {
+    const lamps = place.plan.placements.filter(({ asset }) => asset === "lamp");
+    const pools = place.plan.glows.filter((glow) => lamps.some(({ x, z }) => x === glow.x && z === glow.z));
+    const apart = pools.filter((pool) => pools.every((other) => other === pool || Math.hypot(other.x - pool.x, other.z - pool.z) > pool.radius * 1.4));
+    expect(pools.length).toBeGreaterThan(50);
+    expect(apart.length / pools.length).toBeGreaterThan(0.85);
+  });
+
   it("has a shop of every trade", () => {
     const inTown = place.shops.list.filter(({ x, z }) => inQuad(place.plan.walkable, x, z));
     expect(new Set(inTown.map(({ trade }) => trade))).toEqual(new Set(SIGNS));

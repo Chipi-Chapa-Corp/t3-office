@@ -1,6 +1,6 @@
 import { BIKE_RACK } from "./bikeRack.ts";
 import { GROUND_Y } from "./cityPlan.ts";
-import { type Garden, Gardener, LAMP_GLOW, ON_PAVING, PAVED_Y } from "./gardener.ts";
+import { type Garden, Gardener, ON_PAVING, PAVED_Y } from "./gardener.ts";
 import { lineAvenues, MEADOW_FLOWERS, plantBed, plantGroves, POND_BED, TERRACE_BED } from "./gardenPlanting.ts";
 import type { OfficePlan } from "./officePlan.ts";
 import { layPark, type ParkLayout, POND } from "./parkLayout.ts";
@@ -31,7 +31,7 @@ function furnishSite(gardener: Gardener, { patio, hall }: OfficePlan, site: Quad
   gardener.put("site_supplies", patio.x1 + 3.4, patio.z1 + 0.7, 0.15);
   gardener.put("crane", patio.x1 + 5.8, patio.z0 - 0.6, -0.55, 0.92);
   for (const [x, z, r] of [[site.x1 + 0.3, site.z1 - 1.4, -1.4], [site.x1 + 0.2, site.z1 - 4, -1.7], [patio.x0 + 2.5, site.z1 + 0.1, 0.1], [patio.x0 + 5, site.z1 + 0.1, -0.12]] as const) gardener.put("barrier", x, z, r);
-  gardener.glows.push({ x: (patio.x0 + patio.x1) / 2, z: (patio.z0 + patio.z1) / 2, radius: 5.4, color: LAMP_GLOW, strength: 0.95 });
+  gardener.glows.push({ x: (patio.x0 + patio.x1) / 2, z: (patio.z0 + patio.z1) / 2, radius: 5.4, color: THEME.lamplight, strength: 0.95 });
   gardener.fence(site);
 }
 
@@ -65,7 +65,7 @@ function furnishTerrace(gardener: Gardener, plan: OfficePlan, { terrace }: ParkL
   for (const [i, dx] of tables.entries()) {
     gardener.stand("picnic_table", middle + dx, tableZ, dx * 0.03, ON_PAVING);
     gardener.put("parasol", middle + dx, tableZ, dx, 1, { ...ON_PAVING, tint: PARASOLS[i % PARASOLS.length]! });
-    gardener.glows.push({ x: middle + dx, z: tableZ, radius: 2.6, color: LAMP_GLOW, strength: 0.9 });
+    gardener.glows.push({ x: middle + dx, z: tableZ, radius: 2.6, color: THEME.lamplight, strength: 0.9 });
   }
   for (const side of [-1, 1]) {
     const planterX = middle + side * 3;
@@ -144,7 +144,7 @@ function playBoules(gardener: Gardener, { x0, x1, z0, z1 }: Quad, surfaces: Grou
     for (const z of [z0, z1]) gardener.stand("light_pole", x, z);
     gardener.put("string_lights", x, (z0 + z1) / 2, Math.PI / 2, [(z1 - z0) / ROPE_SPAN, 1, 1], { y: COURT_ROPE_Y, isShadowless: true });
   }
-  for (const share of [0.2, 0.5, 0.8]) gardener.glows.push({ x: (x0 + x1) / 2, z: z0 + (z1 - z0) * share, radius: 2.8, color: LAMP_GLOW, strength: 0.7 });
+  for (const share of [0.2, 0.5, 0.8]) gardener.glows.push({ x: (x0 + x1) / 2, z: z0 + (z1 - z0) * share, radius: 2.8, color: THEME.lamplight, strength: 0.7 });
 }
 
 function seatPeople(gardener: Gardener, park: ParkLayout): void {
