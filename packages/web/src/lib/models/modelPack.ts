@@ -191,12 +191,13 @@ export function unpackModels(pack: ArrayBuffer): Map<string, THREE.Group> {
   const start = 4 + Math.ceil(headerLength / 4) * 4;
   const materials = contents.materials.map(restoreMaterial);
 
-  const restoreArray = ({ type, at, length }: StoredArray, width: number): Numbers => toRows<Numbers>(new ARRAYS[type](pack, start + at, length), width);
+  const findColumns = ({ type, at, length }: StoredArray): Numbers => new ARRAYS[type](pack, start + at, length);
+  const restoreArray = (stored: StoredArray, width: number): Numbers => toRows(findColumns(stored), width);
 
   const restoreGeometry = ({ positions, normals, attributes, tints, index, center, radius }: StoredGeometry, step: number): THREE.BufferGeometry => {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(restorePositions(restoreArray(positions, 3) as Int16Array, step), 3));
-    geometry.setAttribute("normal", new THREE.BufferAttribute(unfoldNormals(restoreArray(normals, 2) as Int8Array), 3));
+    geometry.setAttribute("position", new THREE.BufferAttribute(restorePositions(findColumns(positions) as Int16Array, step), 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(unfoldNormals(findColumns(normals) as Int8Array), 3));
     for (const [name, { values, itemSize, normalized }] of Object.entries(attributes)) {
       geometry.setAttribute(name, new THREE.BufferAttribute(restoreArray(values, itemSize), itemSize, normalized));
     }
