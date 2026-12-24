@@ -440,7 +440,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   }
   float houseLight = houseLightAt(vSpot.xz);
   glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight) * houseLight;
-  tone *= mix(UNLIT_TONE, 1.0, houseLight);
+  tone *= mix(uUnlitTone, 1.0, houseLight);
   warmth = 0.9;
 } else if (kind == ${FACADE.slate}) {
   vec2 p = uv / vec2(0.32, 0.22); p.x += 0.5 * mod(floor(p.y), 2.0);
