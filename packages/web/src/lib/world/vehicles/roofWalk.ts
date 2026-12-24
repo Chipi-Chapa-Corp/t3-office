@@ -12,6 +12,7 @@ const GRIP = 5.5;
 const SLIDES_DOWN = 3;
 const BODY_RADIUS = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
 const REACH = 1;
+const LOWEST_BUMPER = 0.2;
 const STILL: Spot = [0, 0];
 
 export interface Vehicle extends Ride {
@@ -69,6 +70,7 @@ export class Roofs {
   under(at: Spot, feet: number, ridden: Vehicle | null): Foothold | null {
     let best: Foothold | null = null;
     for (const on of this.#near(at)) {
+      if (on !== ridden && feet - on.y < LOWEST_BUMPER) continue;
       const [ahead, side] = within(on, at);
       const top = this.#deckOf(on.asset)?.heightAt(ahead, side) ?? 0;
       const height = leaning(on, ahead, side) + top;
