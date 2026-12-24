@@ -65,6 +65,7 @@ export class Neighbourhood extends Place {
   readonly seats: TownSeats;
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
+  readonly outdoorThings: readonly ThingHome[];
   readonly #things: readonly ThingHome[];
   #night = 0;
 
@@ -80,7 +81,8 @@ export class Neighbourhood extends Place {
     this.#shrubs = new ColliderField(shrubs);
     this.#stones = new ColliderField(stones);
     const outdoors = [...this.plan.placements, ...this.garden.placements];
-    this.#things = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
+    this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
+    this.#things = [...this.outdoorThings, ...this.shops.wares];
     this.seats = new TownSeats([...outdoors, ...this.shops.fittings.flatMap((fittings) => fittings.map(({ placement }) => placement))]);
     this.footprint = footprint;
     this.outline = outlineOf(layout);
