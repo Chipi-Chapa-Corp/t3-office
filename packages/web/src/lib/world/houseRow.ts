@@ -2,7 +2,7 @@ import type { Address, Building, HouseStyle } from "./plan.ts";
 
 export const HOUSE_DEPTH = 6.6;
 const BACKDROP_DEPTH = 9;
-export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES"] as const;
+export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING"] as const;
 export const FILM_TITLE = "MOON CAT";
 export const CENTRE_NAME = "THE LANTERN";
 export const MARKET_NAME = "MARKET HALL";
@@ -36,15 +36,22 @@ const BACKDROPS: readonly Shell[] = [
 ];
 
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
-export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
+const HALL_SIZES = { BOWLING: { w: 10, d: 26 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
+type LargeTrade = keyof typeof HALL_SIZES;
+export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
 export type Design = Omit<Building, "x" | "z" | "rotY">;
 
 export const OPEN_HOUSES: Readonly<Record<Address, Design>> = {
+  second_hand: { kind: "shop", style: "timber", wall: "stucco", roof: "gable", color: 0xe8dcc0, w: 10, d: 13, floors: 3, seed: 4243, sign: SIGNS.indexOf("ANTIQUES"), address: "second_hand" },
   south_street_63: { kind: "shop", style: "terrace", wall: "brick", roof: "mansard", color: BRICKS[0], w: 7.3, d: HOUSE_DEPTH, floors: 3, seed: 95094, sign: -1, address: "south_street_63" },
 };
 
 export function isAddress(plot: Plot): plot is Address {
   return plot in OPEN_HOUSES;
+}
+
+function isHall(plot: Plot): plot is `hall:${LargeTrade}` {
+  return plot.startsWith("hall:");
 }
 
 export function designPlot(plot: Exclude<Plot, "gap" | "cellar">, rnd: () => number): Design {
@@ -55,6 +62,10 @@ export function designPlot(plot: Exclude<Plot, "gap" | "cellar">, rnd: () => num
     const hall = { kind: plot, style: "deco", seed, d: 7.8 + rnd() * 0.4, floors: 3, roof: "flat", address: null } as const;
     if (plot === "civic") return { ...hall, w: 12, wall: "stone", color: pick(STONES), sign: -1 };
     return { ...hall, w: 9.6, wall: "stucco", color: pick(PLASTERS), sign: SIGNS.indexOf("CINEMA") };
+  }
+  if (isHall(plot)) {
+    const trade = plot.slice("hall:".length) as LargeTrade;
+    return { ...HALL_SIZES[trade], kind: "hall", style: "deco", seed, floors: 2, wall: "stucco", roof: "flat", color: pick(PLASTERS), sign: SIGNS.indexOf(trade), address: null };
   }
   const isBackdrop = plot === "backdrop";
   const [style, trade] = isBackdrop ? (["terrace"] as const) : (plot.split(":") as [HouseStyle, Trade | undefined]);

@@ -9,6 +9,7 @@ import { type Foothold, Floors, GROUND_FLOOR } from "../floors.ts";
 import { BLOCK_Y } from "../levels.ts";
 import { frameCity } from "../place.ts";
 import { type Address, type Building, overlaps, type Quad, toLocalSpot, toWorldSpot, UNPAINTED } from "../plan.ts";
+import { planQuarter } from "../quarters/quarterBlueprint.ts";
 import { floorHouse } from "./houseFloors.ts";
 import { surveyLots } from "./house.ts";
 import { planYard } from "./yard.ts";
@@ -20,7 +21,7 @@ import { OpenHouse } from "./open/openHouses.ts";
 
 const STRIDE = 0.1;
 const EASY_RISER = 0.19;
-const FILES: Readonly<Record<Address, { readonly name: string; readonly file: string }>> = { south_street_63: { name: "SOUTH_STREET_63", file: "./open/southStreet63.generated.ts" } };
+const FILES: Readonly<Record<Address, { readonly name: string; readonly file: string }>> = { second_hand: { name: "SECOND_HAND", file: "./open/secondHand.generated.ts" }, south_street_63: { name: "SOUTH_STREET_63", file: "./open/southStreet63.generated.ts" } };
 const inset = ({ x0, x1, z0, z1 }: Quad) => ({ x0: x0 + 0.01, x1: x1 - 0.01, z0: z0 + 0.01, z1: z1 - 0.01 });
 
 interface Planned {
@@ -31,11 +32,15 @@ interface Planned {
 
 function planAll(rooms: readonly [number, number]): Planned[] {
   const layout = createMap(...rooms);
-  const { buildings } = planCity(frameCity(layout, getOfficeFootprint(layout)), UNPAINTED);
-  const lots = surveyLots(buildings);
-  return buildings.filter(({ kind }) => kind === "shop").flatMap((building) => {
-    const plan = planHouse(building, lots.get(building)!);
-    return plan ? [{ building, plan, name: `${building.style} ${building.seed}` }] : [];
+  const frame = frameCity(layout, getOfficeFootprint(layout));
+  const isOpen = ({ address }: Building) => address !== null;
+  const isHouse = ({ kind }: Building) => kind === "shop";
+  return ([[planCity(frame, UNPAINTED), isHouse], [planQuarter("the-mile", frame, UNPAINTED), isOpen]] as const).flatMap(([{ buildings }, isPicked]) => {
+    const lots = surveyLots(buildings);
+    return buildings.filter(isPicked).flatMap((building) => {
+      const plan = planHouse(building, lots.get(building)!);
+      return plan ? [{ building, plan, name: `${building.style} ${building.seed}` }] : [];
+    });
   });
 }
 
@@ -163,7 +168,7 @@ describe("a house with an address", () => {
     for (const { z } of [...flats.flatMap(({ windows }) => windows), ...stair.windows]) expect(z).toBeGreaterThan(-1);
   });
 
-  it.each(open)("is cut open only around the stairs until you step into a flat: $building.address", ({ building, plan }) => {
+  it.each(open.filter(({ plan }) => plan.stair.lowest === 0))("is cut open only around the stairs until you step into a flat: $building.address", ({ building, plan }) => {
     const house = new OpenHouse(building, plan, letTo(plan));
     const { stair, flats, storeys } = plan;
     for (const { parts: [part], door } of flats) {

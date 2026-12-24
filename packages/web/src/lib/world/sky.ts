@@ -352,6 +352,12 @@ export class Sky {
     this.uniforms.uCloudBlend.value = this.#tile / TILE_COUNT;
   }
 
+  shroud(color: THREE.Color, share: number): void {
+    const { uZenith, uHorizon, uSunGlow, uSunOnClouds, uSkyOnClouds, uSkyMix } = this.uniforms;
+    for (const { value } of [uZenith, uHorizon, uSunGlow, uSunOnClouds, uSkyOnClouds]) value.lerp(color, share);
+    uSkyMix.value.multiplyScalar(1 - share);
+  }
+
   dispose(): void {
     this.#noise.dispose();
     for (const dome of this.#domes) dome.dispose();

@@ -294,16 +294,17 @@ export class Masonry {
     this.#lay(ax - nx, ay - ny, z, bx - nx, by - ny, z, bx - nx, by - ny, front, ax - nx, ay - ny, front, plain, FLAT_BAYS, 0, side);
   }
 
-  walls(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, front: Finish | null, side: Finish, back: Finish): void {
+  walls(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, front: Finish | null, side: Finish, back: Finish | null): void {
     if (front) this.upright(x0, x1, y0, y1, z1, front);
     this.#block(x0, x1, y0, y1, z0, z1);
     const { right, left, back: rear } = this.#stance;
     const [wide, high, deep] = [x1 - x0, y1 - y0, z1 - z0];
     const { plan = FLAT } = side;
-    const { plan: backPlan = FLAT } = back;
     const [look, bays, seeds] = [lookOf(side.kind, side.color), baysOf(plan), seedsOf(plan)];
     this.#store.put(1, 5, 6, 2, deep, high, right, look, bays, seeds);
     this.#store.put(4, 0, 3, 7, deep, high, left, look, bays, seeds);
+    if (!back) return;
+    const { plan: backPlan = FLAT } = back;
     this.#store.put(5, 4, 7, 6, wide, high, rear, lookOf(back.kind, back.color), baysOf(backPlan), seedsOf(backPlan));
   }
 

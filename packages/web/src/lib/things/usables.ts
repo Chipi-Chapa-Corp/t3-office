@@ -85,6 +85,11 @@ export class Usables {
     this.#follow(usables, LONG_AGO);
   }
 
+  detach(batch: KitBatch): void {
+    for (const [group, usables] of this.#groups) if (usables[0]?.batch === batch) this.#groups.delete(group);
+    this.#all = [...this.#groups.values()].flat();
+  }
+
   near(x: number, z: number): readonly FoundThing[] {
     return this.#all.filter(({ placement, isOpenTo }) => Math.hypot(placement.x - x, placement.z - z) < WITHIN_SIGHT && isOpenTo(placement, x, z)).map(({ offers, state }) => offers[state]!);
   }

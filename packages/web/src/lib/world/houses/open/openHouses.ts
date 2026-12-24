@@ -94,10 +94,14 @@ export class OpenHouse {
 }
 
 export class OpenHouses {
-  readonly list: readonly OpenHouse[];
+  constructor(readonly list: readonly OpenHouse[]) {}
 
-  constructor(buildings: readonly Building[]) {
-    this.list = buildings.flatMap((building) => (building.address ? [new OpenHouse(building, HOUSES[building.address].plan, HOUSES[building.address].tenants)] : []));
+  static among(buildings: readonly Building[]): OpenHouses {
+    return new OpenHouses(buildings.flatMap((building) => (building.address ? [new OpenHouse(building, HOUSES[building.address].plan, HOUSES[building.address].tenants)] : [])));
+  }
+
+  planFloors(): FloorPlan[] {
+    return this.list.map(({ floors }) => floors);
   }
 
   roomAt(x: number, z: number, y: number): Room | null {

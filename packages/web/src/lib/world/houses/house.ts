@@ -11,7 +11,7 @@ const PASSAGE = 4.6;
 const OVERLAP = 0.4;
 const PARALLEL = 0.02;
 const NEARBY = 32;
-const NUMBERS: Readonly<Record<Address, number>> = { south_street_63: 63 };
+const NUMBERS: Readonly<Record<Address, number>> = { second_hand: 47, south_street_63: 63 };
 
 export type Side = -1 | 1;
 

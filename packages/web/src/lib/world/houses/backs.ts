@@ -3,7 +3,7 @@ import { seeded } from "../random.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { climb } from "./greenery.ts";
 import { type Front, glazePane, type Hole, type House, raiseStoreys } from "./house.ts";
-import { balcony, drape, furnish, IRON, sill, surround } from "./ornaments.ts";
+import { balcony, drape, furnish, IRON, ironGate, sill, surround } from "./ornaments.ts";
 import { BACK_REVEAL, fitsShed, isReachedFromYard, isYard, planYard, type Shed } from "./yard.ts";
 import { raiseYardPerch } from "./yardPerch.ts";
 
@@ -94,6 +94,7 @@ export function raiseBack(site: Site, house: House): void {
     }
     const base: Finish = { kind: wall === "brick" ? "brick" : "stucco", color, plan: BLANK };
     stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, kitchen, ...(gate ? [gate] : [])].toSorted(fromLeft), base, { depth: BACK_REVEAL, color: trim });
+    if (gate) ironGate(stone, gate);
     backDoor(site, house, door, rnd());
     site.glaze(kitchen, -BACK_REVEAL, { width: 2.8, sill: 1, seed: rnd() }, glazing, sash);
     surround(site, kitchen, 0.09, 0.05);
