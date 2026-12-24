@@ -151,6 +151,7 @@ export class Carver {
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
   readonly #goods: Noted[] = [];
+  #isLackingSole = false;
   #caster: Carver | null = null;
   #half: Mesh | null = null;
   #isMirrored = false;
@@ -181,7 +182,9 @@ export class Carver {
 
   good(kind: GoodKind, draw: () => void, turn: Vec = UNTURNED): void {
     const [start, startOfHalf] = [this.#mesh.cornerCount, this.#half?.cornerCount ?? 0];
+    this.#isLackingSole = true;
     draw();
+    this.#isLackingSole = false;
     const count = this.#mesh.cornerCount - start;
     const frame = this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn));
     this.#goods.push(count > 0 ? { kind, start, count, isHalf: false, frame } : { kind, start: startOfHalf, count: this.#half!.cornerCount - startOfHalf, isHalf: true, frame });
@@ -237,7 +240,7 @@ export class Carver {
       if (isPole) draft.point(r, 0, z);
       else for (let i = 0; i < sides; i += 1) draft.point(circle[i * 2]! * r, circle[i * 2 + 1]! * r, z);
       if (below < 0) {
-        if (!isPole && !finish.isOpen) draft.fan(ring, sides, true);
+        if (!isPole && (!finish.isOpen || this.#isLackingSole)) draft.fan(ring, sides, true);
       } else if (isBelowPole !== isPole) {
         for (let i = 0; i < sides; i += 1) {
           const j = i + 1 === sides ? 0 : i + 1;
@@ -249,6 +252,7 @@ export class Carver {
       isBelowPole = isPole;
     }
     if (!isBelowPole && !finish.isOpen) draft.fan(below, sides, false);
+    this.#isLackingSole = false;
     draft.faceOutward();
     this.#emit(place(at, finish.turn, finish.stretch), color, finish);
   }

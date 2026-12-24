@@ -1,10 +1,11 @@
 import { ThingIdSchema } from "@t3-office/protocol";
+import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { composeMatrix } from "../world/kitBatch.ts";
-import { joinKits, type PackedGood } from "../world/kitFormat.ts";
+import { joinKits, type PackedGood, type PackedKit, type PackedModel, TO_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Placement } from "../world/plan.ts";
@@ -12,12 +13,14 @@ import { stepsInside } from "../world/testing/shopFloor.ts";
 import { LOOSE_PROPS } from "../world/solids.ts";
 import { openWorkshop } from "../world/workshop.ts";
 import { specOf } from "./catalog.ts";
+import { type GoodKind, GOOD_KINDS } from "./goodKinds.ts";
 import { ARM_REACH, Shelves } from "./goods.ts";
 import { matrixOf } from "./spots.ts";
 
 const REACHED = 2.3;
 const SHIFTED = 0.006;
 const isAtHome = () => false;
+let packed: PackedKit;
 let kit: Kit;
 let shelved: readonly Placement[];
 let shelves: Shelves;
@@ -28,7 +31,8 @@ beforeAll(() => {
   stubBrowser();
   const layout = createMap(8, 7);
   town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
-  kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("shops")]));
+  packed = joinKits([openWorkshop("town"), openWorkshop("shops")]);
+  kit = new Kit(packed);
   shelved = [...town.plan.placements, ...town.garden.placements, ...town.shops.fittings.flat().map(({ placement }) => placement)].filter(({ asset }) => kit.goodsOf(asset).length > 0);
   shelves = new Shelves(kit, (x, z) => town.shops.roomAt(x, z));
   shelves.add(shelved, { leaveOut: (index, goods) => gaps.set(index, goods) });
@@ -56,6 +60,20 @@ describe("goods on the shelves of the town", () => {
       });
     });
     expect(moved).toEqual([]);
+  });
+
+  it("has an underside, which shows as soon as somebody lifts it", () => {
+    const { position, index, models } = packed;
+    const isHollow = ({ name, start, count, good }: PackedModel) => {
+      const { kind, turn, girth } = good!;
+      if (GOOD_KINDS[kind as GoodKind].material === "leaf") return [];
+      const upright = new THREE.Quaternion(...turn).invert();
+      const corner = (i: number) => new THREE.Vector3().fromArray(position, index[start + i]! * 4).divideScalar(TO_UNIT).applyQuaternion(upright);
+      const faces = Array.from({ length: count / 3 }, (_, i) => new THREE.Triangle(corner(i * 3), corner(i * 3 + 1), corner(i * 3 + 2)));
+      const below = faces.reduce((area, face) => area + face.getArea() * Math.max(0, -face.getNormal(new THREE.Vector3()).y), 0);
+      return below < girth.half[0] * girth.half[2] ? [`${name} ${kind}`] : [];
+    };
+    expect(models.filter(({ good }) => good).flatMap(isHollow)).toEqual([]);
   });
 
   it("stands in the way only until somebody carries it off, when it is a prop of its own", () => {
