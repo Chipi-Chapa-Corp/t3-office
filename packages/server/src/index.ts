@@ -74,6 +74,7 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { ThingDesk } from "./thingDesk.ts";
+import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
 import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
@@ -405,6 +406,7 @@ export async function startOfficeServer(
   const launchLog = new LaunchLog(
     options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
   );
+  const faultLog = new FaultLog(options.stateFile ? path.join(path.dirname(options.stateFile), "faults.json") : null);
   const leaderboardFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "leaderboard.json")
     : null;
@@ -2308,6 +2310,7 @@ export async function startOfficeServer(
           }),
         tracker: activityTracker,
         getRecentLaunches: () => launchLog.recent(),
+        getRecentFaults: () => faultLog.recent(),
         agentSpeech,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
@@ -2317,6 +2320,11 @@ export async function startOfficeServer(
 
     if (url.pathname === "/api/abandoned-launch" && req.method === "POST") {
       await handleAbandonedLaunch(req, res, launchLog);
+      return;
+    }
+
+    if (url.pathname === "/api/page-fault" && req.method === "POST") {
+      await handlePageFault(req, res, faultLog);
       return;
     }
 

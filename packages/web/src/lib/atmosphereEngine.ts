@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { noteGraphicsCard } from "./launchTimings.ts";
 import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
-import type { RawShader } from "./render/gl/shaderSource.ts";
 import { FullScreenQuad, Pass, PassChain, RenderPass, ShaderPass } from "./render/gl/screenPasses.ts";
 import { createSkyEnvironment } from "./skyEnvironment.ts";
 import { compileScreenMaterials, whenProgramsReady } from "./shaderPrograms.ts";
@@ -301,9 +300,7 @@ export interface ProductionAtmospherePipeline {
   setQualityTier(tier: 0 | 1 | 2): void;
   resize(width: number, height: number): void;
   render(): void;
-  compile(drawables: readonly THREE.Object3D[], look: SceneRenderer["look"]): Promise<void> | null;
-  missingShaders(drawables: readonly THREE.Object3D[], look: SceneRenderer["look"]): readonly RawShader[];
-  drawUnseen(drawable: THREE.Object3D, look: SceneRenderer["look"]): void;
+  compile(drawables: readonly THREE.Object3D[]): Promise<void> | null;
   compilePostProcessing(paintMaterial: THREE.Material): void;
   dispose(): void;
 }
@@ -320,12 +317,6 @@ function detectSoftwareWebGL(renderer: SceneRenderer): boolean {
   } catch {
     return false;
   }
-}
-
-function groupOf(drawables: readonly THREE.Object3D[]): THREE.Object3D {
-  const group = new THREE.Object3D();
-  group.children = [...drawables];
-  return group;
 }
 
 export function createProductionAtmospherePipeline(
@@ -385,15 +376,6 @@ export function createProductionAtmospherePipeline(
   const highCol = new THREE.Color();
   const directRenderMode = isSoftwareGpu;
 
-  const inLook = <Result>(look: SceneRenderer["look"], act: () => Result): Result => {
-    const shown = renderer.look;
-    renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
-    renderer.look = look;
-    const result = act();
-    renderer.look = shown;
-    return result;
-  };
-
   return {
     composer,
     isSoftwareGpu,
@@ -445,20 +427,11 @@ export function createProductionAtmospherePipeline(
       compileScreenMaterials(renderer, composer.readBuffer, [paintMaterial, ...bloomPass.materials]);
       compileScreenMaterials(renderer, null, [outputGradePass.material]);
     },
-    compile(drawables, look) {
-      inLook(look, () => renderer.compile(groupOf(drawables), camera, renderScene));
-      return whenProgramsReady(renderer);
-    },
-    missingShaders(drawables, look) {
-      return inLook(look, () => renderer.missingShaders(groupOf(drawables), camera, renderScene));
-    },
-    drawUnseen(drawable, look) {
-      const shown = renderScene.children;
-      renderScene.children = [...shown.filter((child) => child instanceof THREE.Light), drawable];
-      renderer.shadowMap.needsUpdate = true;
-      inLook(look, () => renderer.render(renderScene, camera));
-      renderScene.children = shown;
-      renderer.shadowMap.needsUpdate = true;
+    compile(drawables) {
+      const group = new THREE.Object3D();
+      group.children = [...drawables];
+      renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
+      return whenProgramsReady(renderer, renderer.compile(group, camera, renderScene));
     },
     dispose() {
       composer.dispose();
