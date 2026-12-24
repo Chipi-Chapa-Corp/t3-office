@@ -87,7 +87,14 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
 };
 export const GROWING: ReadonlySet<ThingSpec> = new Set([flower, tomato]);
 
-export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
+export const carveShopThings = (): Readonly<Record<string, () => Carver>> => ({
+  ...carveInstantCamera(),
+  ...carveKite(),
+  ...carvePhoto(),
+  ...carveSoftIce(),
+});
+
+export const carveTownThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveApple(),
   ...carveBall(),
   ...carveBicycle(),
@@ -104,19 +111,15 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveFlower(),
   ...carveFrisbee(),
   ...carveGuitars(),
-  ...carveInstantCamera(),
-  ...carveKite(),
   ...carveNet(),
   ...carvePaperPlane(),
   ...carvePartyBalloon(),
-  ...carvePhoto(),
   ...carvePopcorn(),
   ...carvePopper(),
   ...carveRecords(),
   ...carveRollerblades(),
   ...carveScooter(),
   ...carveSkateboard(),
-  ...carveSoftIce(),
   ...carveSparkler(),
   ...carveSprayCan(),
   ...carveStrawHat(),
@@ -129,9 +132,12 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveWateringCan(),
 });
 
+export const carveThings = (): Readonly<Record<string, () => Carver>> => ({ ...carveTownThings(), ...carveShopThings() });
+
 export function assembleThings(carved: readonly (readonly [string, PackedGeometry])[]): [string, PackedGeometry][] {
   const parts = new Map(carved);
-  const whole = Object.values(KINDS).filter(({ model }) => !parts.has(model));
+  const recipes = carveThings();
+  const whole = Object.values(KINDS).filter(({ model }) => !(model in recipes));
   return [
     ...parts,
     ...whole.map(({ model, pieces, rests }): [string, PackedGeometry] => {
