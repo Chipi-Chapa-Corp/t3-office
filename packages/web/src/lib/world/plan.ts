@@ -73,6 +73,13 @@ export interface Building {
   readonly sign: number;
 }
 
+export interface Room extends Stance {
+  readonly building: Building;
+  readonly halfWidth: number;
+  readonly back: number;
+  readonly height: number;
+}
+
 export interface Glow {
   readonly x: number;
   readonly z: number;
@@ -107,11 +114,12 @@ export interface GroundPainter {
   path(points: readonly (readonly [number, number])[], width: number, y: number, kind: SurfaceKind, color: number): void;
   strip(near: readonly (readonly [number, number])[], far: readonly (readonly [number, number])[], y: number, kind: SurfaceKind, color: number, curb?: number): void;
   field(q: Quad, cell: number, heightAt: (x: number, z: number) => number, kind: SurfaceKind, color: number): void;
+  dig(hole: Quad): void;
 }
 
 export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "hedge"]);
 
-export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {} };
+export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {}, dig() {} };
 
 export function padded({ x0, x1, z0, z1 }: Quad, pad: number): Quad {
   return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };

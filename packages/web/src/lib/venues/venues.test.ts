@@ -218,7 +218,7 @@ describe("the venues of the town", () => {
   });
 
   it("lend their goods to people who carry them out, and bring the models along after a reload", async () => {
-    const { name, trade } = VENUES[0]!;
+    const { name, trade } = VENUES.find((venue) => venue.name === "tea_house")!;
     const shop = shopOf(trade);
     vi.stubGlobal("fetch", async () => new Response(packs.get(name)!.bytes.slice(0)));
     const carry = (stand: ReturnType<typeof standWith>, id: string) => stand.store.update({ id, step: 0, place: { type: "held", by: "me", isUsed: false } });
