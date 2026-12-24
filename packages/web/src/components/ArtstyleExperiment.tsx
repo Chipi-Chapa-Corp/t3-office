@@ -47,7 +47,14 @@ export function ArtstyleSwitch({ choice }: { readonly choice: ArtstyleChoice }) 
         cursor: "pointer",
       }}
     >
-      <input type="checkbox" checked={choice.isChosen} onChange={(event) => choice.choose(event.target.checked)} />
+      <input
+        type="checkbox"
+        checked={choice.isChosen}
+        onChange={({ target }) => {
+          target.blur();
+          choice.choose(target.checked);
+        }}
+      />
       Experimental artstyle WIP
     </label>
   );
