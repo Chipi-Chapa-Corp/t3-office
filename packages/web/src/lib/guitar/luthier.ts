@@ -64,14 +64,14 @@ function drawNeck(a: Carver, model: GuitarModel): void {
   a.box([0.006, widthAt(nut) * 2, BOARD + 0.004], [nut + 0.002, 0, NECK_RISE - BOARD / 2 + 0.001], IVORY);
   for (let fret = 1; fret <= frets; fret += 1) {
     const x = fretAt(model, fret);
-    a.box([0.0022, widthAt(x) * 1.96, 0.0018], [x, 0, NECK_RISE + 0.0004], CHROME);
+    a.trim.box([0.0022, widthAt(x) * 1.96, 0.0018], [x, 0, NECK_RISE + 0.0004], CHROME);
   }
   if (fittings === "flat top" && model.voice === "classical") return;
   for (const fret of INLAID) {
     if (fret >= frets) continue;
     const x = (fretAt(model, fret) + fretAt(model, fret - 1)) / 2;
     const dots = fret === 12 ? [-0.4, 0.4] : [0];
-    for (const spread of dots) a.cylinder(0.0032, 0.0008, [x, spread * widthAt(x), NECK_RISE], fretboard === 0xd8b27a ? BLACK : IVORY, 0, 6);
+    for (const spread of dots) a.trim.cylinder(0.0032, 0.0008, [x, spread * widthAt(x), NECK_RISE], fretboard === 0xd8b27a ? BLACK : IVORY, 0, 6);
   }
 }
 
@@ -91,9 +91,9 @@ function drawHead(a: Carver, model: GuitarModel): void {
       for (let i = 0; i < count; i += 1) {
         const x = length * (0.24 + (0.62 * (i + 0.2)) / Math.max(count - 0.6, 1));
         const y = side * half * (isInline ? 0.62 : 0.6);
-        if (!isSlotted) a.cylinder(0.0036, 0.011, [x, y, 0.009], CHROME, 0, 7);
-        a.cylinder(0.0022, 0.02, [x, side * half * 0.98, 0.002], CHROME, 0, 5, { turn: [-side * UP, 0, 0] });
-        a.ball(0.0085, [x, side * (half + 0.021), 0.002], fittings === "flat top" ? IVORY : CHROME, 1, { stretch: [1, 0.75, 0.55] });
+        if (!isSlotted) a.trim.cylinder(0.0036, 0.011, [x, y, 0.009], CHROME, 0, 7);
+        a.trim.cylinder(0.0022, 0.02, [x, side * half * 0.98, 0.002], CHROME, 0, 5, { turn: [-side * UP, 0, 0] });
+        a.trim.ball(0.0085, [x, side * (half + 0.021), 0.002], fittings === "flat top" ? IVORY : CHROME, 1, { stretch: [1, 0.75, 0.55] });
       }
     }
   });
@@ -110,7 +110,7 @@ function drawStrings(a: Carver, model: GuitarModel): void {
     const isLeft = right === 0 || i < left;
     const order = right === 0 ? i : isLeft ? left - 1 - i : i - left;
     const peg = nut + length * (0.24 + (0.62 * (order + 0.2)) / Math.max((isLeft ? left : right) - 0.6, 1));
-    a.tube(
+    a.trim.tube(
       [
         [bridge, -share * atBody * 0.82, NECK_RISE + 0.004],
         [nut, -share * atNut * 0.8, NECK_RISE + 0.0025],
@@ -123,7 +123,7 @@ function drawStrings(a: Carver, model: GuitarModel): void {
 
 function drawPickup(a: Carver, x: number, width: number, color: number, isDouble: boolean): void {
   a.box([isDouble ? 0.036 : 0.018, width, 0.009], [x, 0, 0.0045], color, 0.002);
-  for (let i = 0; i < 6; i += 1) a.cylinder(0.0022, 0.001, [x, (i / 5 - 0.5) * width * 0.72, 0.009], CHROME, 0, 5);
+  for (let i = 0; i < 6; i += 1) a.trim.cylinder(0.0022, 0.001, [x, (i / 5 - 0.5) * width * 0.72, 0.009], CHROME, 0, 5);
 }
 
 function drawFittings(a: Carver, model: GuitarModel): void {
@@ -138,12 +138,12 @@ function drawFittings(a: Carver, model: GuitarModel): void {
     a.box([0.026 * size, reach * 1.9, 0.008], [bridge - 0.004, 0, 0.005], 0x2e1c17, 0.003);
     a.box([0.004, reach, 0.005], [bridge, 0, 0.01], IVORY);
     if (voice !== "dreadnought") return;
-    for (let i = 0; i < 6; i += 1) a.ball(0.0034, [bridge - 0.011, (i / 5 - 0.5) * reach * 0.82, 0.01], IVORY, 1);
+    for (let i = 0; i < 6; i += 1) a.trim.ball(0.0034, [bridge - 0.011, (i / 5 - 0.5) * reach * 0.82, 0.01], IVORY, 1);
     a.plate([[hole + 0.03, -0.046], [hole - 0.02, -0.052], [hole - 0.075, -0.05], [hole - 0.1, -0.078], [hole - 0.07, -0.108], [hole - 0.02, -0.1], [hole + 0.02, -0.078]], 0.0012, [0, 0, 0.0015], 0x3a1f1a);
     return;
   }
   a.box([0.03, reach * 1.25, 0.008], [bridge - 0.004, 0, 0.004], CHROME, 0.002);
-  for (let i = 0; i < 6; i += 1) a.box([0.012, 0.006, 0.005], [bridge, (i / 5 - 0.5) * reach * 0.9, 0.0105], CHROME, 0.001);
+  for (let i = 0; i < 6; i += 1) a.trim.box([0.012, 0.006, 0.005], [bridge, (i / 5 - 0.5) * reach * 0.9, 0.0105], CHROME, 0.001);
   if (fittings === "solid") {
     a.plate([[0.128, -0.034], [0.1, -0.09], [0.04, -0.092], [-0.03, -0.096], [-0.1, -0.12], [-0.13, -0.1], [-0.085, -0.05], [-0.085, 0.045], [0, 0.07], [0.07, 0.075], [0.128, 0.034]], 0.0022, [0, 0, 0], IVORY);
     for (const x of [0.075, 0.015, -0.055]) drawPickup(a, x, reach * 1.15, 0xfaf4e4, false);

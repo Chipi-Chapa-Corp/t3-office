@@ -248,12 +248,12 @@ prepare_one_build_in_advance() {
   for tree in $(newest_builds 20); do
     [[ ! -e "$releases/$tree/.installed" && ! -e "$releases/$tree/.not-prepared" ]] || continue
     prepare "$tree" &
-    wait $! || { log "could not prepare $tree in advance"; touch "$releases/$tree/.not-prepared"; }
+    wait $! || { log "could not prepare $tree in advance"; mkdir -p "$releases/$tree"; touch "$releases/$tree/.not-prepared"; }
     return
   done
 
   write_file .deploy-seen "$refs"
-  needed=$(newest_builds 20; for name in running current voice-line; do read_file "$releases/$name"; done)
+  needed=$(newest_builds 20; for name in running current voice-line; do echo "$(read_file "$releases/$name")"; done)
   for tree in $(cd "$releases" && ls -d -- */ | tr -d /); do
     grep -qxF "$tree" <<<"$needed" || rm -rf "${releases:?}/$tree"
   done

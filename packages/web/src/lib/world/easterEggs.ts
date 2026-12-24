@@ -30,6 +30,7 @@ import { WALK_WIDTH } from "./levels.ts";
 import { MARKET_WIDTH } from "./marketSquare.ts";
 import { type Building, type Placement, toWorldSpot } from "./plan.ts";
 import type { Shops } from "./shops.ts";
+import { Bystander } from "./stepAside.ts";
 
 export type EasterEggBannerKind = "bonfire" | "wasted" | "cheat" | "toast";
 
@@ -131,7 +132,7 @@ interface InteractiveSpot {
   readonly verb: string;
 }
 
-const INTERACT_META: Readonly<Record<string, { readonly reach: number; readonly hintY: number; readonly verb: string }>> = {
+export const INTERACT_META = {
   delorean: { reach: 3.1, hintY: 1.85, verb: "Hit 88 MPH" },
   tardis: { reach: 2.3, hintY: 3.1, verb: "Dematerialize" },
   companion_cube: { reach: 2.0, hintY: 1.25, verb: "Hug Companion Cube" },
@@ -156,7 +157,8 @@ const INTERACT_META: Readonly<Record<string, { readonly reach: number; readonly 
   deadlock_trooper: { reach: 1.9, hintY: 1.25, verb: "Secure Soul" },
   valheim_portal: { reach: 2.5, hintY: 2.6, verb: "Step into Portal" },
   valheim_runestone: { reach: 2.3, hintY: 2.3, verb: "Read Runestone" },
-};
+} satisfies Readonly<Record<string, { readonly reach: number; readonly hintY: number; readonly verb: string }>>;
+const metaOf: Readonly<Record<string, { readonly reach: number; readonly hintY: number; readonly verb: string }>> = INTERACT_META;
 
 function makePortalMesh(color: number, core: number): THREE.Group {
   const group = markPassable(new THREE.Group(), "hologram");
@@ -170,6 +172,19 @@ function makePortalMesh(color: number, core: number): THREE.Group {
   inner.scale.set(0.84, 1.35, 1);
   group.add(outer, inner);
   return group;
+}
+
+interface Portal {
+  readonly mesh: THREE.Group;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly bystander: Bystander;
+}
+
+function openPortal(mesh: THREE.Group, y: number): Portal {
+  const { x, z } = mesh.position;
+  return { mesh, x, y, z, bystander: new Bystander({ x, y, z, rotY: mesh.rotation.y }, [0.64, 0.07], 2.04) };
 }
 
 function makeRoofPizza(building: Building): THREE.Group {
@@ -320,8 +335,8 @@ export class EasterEggs {
   readonly root = new THREE.Group();
   readonly #spots: InteractiveSpot[] = [];
   readonly #konami = new KonamiTracker();
-  readonly #portalBlue: { readonly mesh: THREE.Group; readonly x: number; readonly y: number; readonly z: number } | null;
-  readonly #portalOrange: { readonly mesh: THREE.Group; readonly x: number; readonly y: number; readonly z: number } | null;
+  readonly #portalBlue: Portal | null;
+  readonly #portalOrange: Portal | null;
   readonly #delorean: InteractiveSpot | null;
   readonly #fireTrails: THREE.Group | null;
   readonly #lightning: THREE.Group | null;
@@ -362,7 +377,7 @@ export class EasterEggs {
     ];
 
     for (const p of allPlacements) {
-      const meta = INTERACT_META[p.asset];
+      const meta = metaOf[p.asset];
       if (!meta) continue;
       this.#spots.push({
         kind: p.asset,
@@ -415,14 +430,14 @@ export class EasterEggs {
       const orangeMesh = makePortalMesh(0xff7b1c, 0xffb35c);
       orangeMesh.position.set(orangeX, cube.y + 1.02, orangeZ);
       orangeMesh.rotation.y = -0.7;
-      this.#portalOrange = { mesh: orangeMesh, x: orangeX, y: cube.y, z: orangeZ };
+      this.#portalOrange = openPortal(orangeMesh, cube.y);
 
       const blueX = cube.x - (MARKET_WIDTH - WALK_WIDTH - 15.2);
       const blueZ = cube.z - 4.2;
       const blueMesh = makePortalMesh(0x1cb5ff, 0x7ce6ff);
       blueMesh.position.set(blueX, cube.y + 1.02, blueZ);
       blueMesh.rotation.y = 0.85;
-      this.#portalBlue = { mesh: blueMesh, x: blueX, y: cube.y, z: blueZ };
+      this.#portalBlue = openPortal(blueMesh, cube.y);
 
       this.root.add(orangeMesh, blueMesh);
       this.#spots.push(
@@ -738,6 +753,8 @@ export class EasterEggs {
 
   update(params: {
     readonly dt: number;
+    readonly eye: THREE.Vector3;
+    readonly focus: THREE.Vector3;
     readonly timeSec: number;
     readonly nowMs: number;
     readonly night: number;
@@ -745,7 +762,7 @@ export class EasterEggs {
     readonly player: { readonly x: number; readonly z: number } | null;
     readonly burst?: EasterEggBurst;
   }): EasterEggTriggerResult | null {
-    const { dt, timeSec, nowMs, night, clockMinute, player, burst } = params;
+    const { dt, eye, focus, timeSec, nowMs, night, clockMinute, player, burst } = params;
 
     if (this.#banner && nowMs >= this.#banner.expiresAtMs) this.#banner = null;
     this.#portalCooldown = Math.max(0, this.#portalCooldown - dt);
@@ -793,7 +810,8 @@ export class EasterEggs {
       for (const p of [this.#portalBlue, this.#portalOrange]) {
         p.mesh.children[1]!.rotation.z = timeSec * 2.6;
         const breathe = 1 + Math.sin(timeSec * 3.2) * 0.04;
-        p.mesh.scale.set(breathe, breathe, 1);
+        p.bystander.react(eye, focus, dt);
+        p.mesh.scale.set(breathe, breathe, 1).multiplyScalar(p.bystander.size);
       }
       if (player && this.#portalCooldown <= 0) {
         if (Math.hypot(player.x - this.#portalBlue.x, player.z - this.#portalBlue.z) < 0.85) {
