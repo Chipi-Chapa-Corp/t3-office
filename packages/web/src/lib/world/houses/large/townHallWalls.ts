@@ -4,7 +4,7 @@ import { blend } from "../../sculptor.ts";
 import type { Site } from "../../site.ts";
 import { BRASS, keystone, planted, sill, surround } from "../ornaments.ts";
 import { frame, GLASS, glaze, paint } from "./hallWindows.ts";
-import { DOOR, EAVES, PORTAL, STOREYS, TOWER, TOWER_FOOT, TOWN_HALL } from "./townHallPlan.ts";
+import { BALCONY_DOOR, DOOR, EAVES, PORTAL, STOREYS, TOWER, TOWER_FOOT, TOWN_HALL } from "./townHallPlan.ts";
 
 export const COPPER = 0x74a08e;
 export const JOINERY = 0x2f4b45;
@@ -50,7 +50,7 @@ const front = (from: number, to: number, columns: readonly number[], inset: Pair
 };
 
 const BAYS = [-PORTAL.bay, 0, PORTAL.bay] as const;
-const toBalcony: Opening = { ...grand(0), y: STOREYS[1].y, h: 4.25 };
+const toBalcony: Opening = { ...grand(0), w: BALCONY_DOOR.w, y: STOREYS[1].y, h: 4.25 };
 const [WEST_OF_IT, EAST_OF_IT] = [PORTAL.x - PORTAL.half, PORTAL.x + PORTAL.half];
 export const FACES: readonly Face[] = [
   front(-HALF, WEST_OF_IT, [-12.4, -9.4], [wall, 0], [-1], WEST_OF_IT - 0.35),
@@ -68,7 +68,7 @@ export function quoins({ stone, trim }: Site, w: number, from: number, to: numbe
   for (const edge of corners) stone.relief(edge * (w / 2 - QUOIN.w / 2), from, QUOIN.w, to - from, QUOIN.out, trim, 0, "stone");
 }
 
-const LEAF = { h: 2.6, deep: -0.24, panel: 0.62 } as const;
+const LEAF = { h: BALCONY_DOOR.h, deep: -0.24, panel: 0.62 } as const;
 
 function fanlight(site: Site, { x, y, w, h, arch = 0 }: Opening): void {
   const { stone } = site;
