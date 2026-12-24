@@ -137,11 +137,12 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const placed = [...pieces, ...Object.values(moving)];
     expect(new Set(placed.map(({ asset }) => asset))).toEqual(new Set(Object.keys(solids)));
     expect(Object.keys(seats).filter((asset) => !(asset in solids))).toEqual([]);
+    const underTheFloor = front.hall ? room.deep : 0;
     const outside = placed.flatMap(({ asset, at, turn = 0, scale = [1, 1, 1], pitch = 0, roll = 0 }) => {
       const { low, high } = kit.models.find((model) => model.name === asset)!;
       const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
       const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
-      const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -min.y, ceiling: max.y - room.height };
+      const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -underTheFloor - min.y, ceiling: max.y - room.height };
       return Object.entries(beyond).flatMap(([side, by]) => (by > SLACK ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
     });
     expect(outside).toEqual([]);
