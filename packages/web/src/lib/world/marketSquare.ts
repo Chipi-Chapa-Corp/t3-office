@@ -22,8 +22,8 @@ export function layMarketSquare(town: TownPlan): void {
   }
 
   const alley = square.z0 + 4.4;
-  for (const [i, asset] of ["stall_fruit", "stall_bread", "stall_craft"].entries()) town.put(asset, square.x0 + 5 + i * 3.6, alley - 2.5, (i - 1) * 0.04);
-  for (const [i, asset] of ["stall_flowers", "stall_fruit", "stall_craft"].entries()) town.put(asset, square.x0 + 5 + i * 3.6, alley + 2.5, Math.PI - (i - 1) * 0.04);
+  for (const [i, asset] of ["stall_fruit", "stall_bread", "stall_craft"].entries()) town.put(asset, square.x0 + 4.4 + i * 3.55, alley - 2.5, (i - 1) * 0.04);
+  for (const [i, asset] of ["stall_flowers", "stall_fruit", "stall_craft"].entries()) town.put(asset, square.x0 + 4.4 + i * 3.55, alley + 2.5, Math.PI - (i - 1) * 0.04);
   town.put("balloon_stand", square.x0 + 14.7, alley + 0.4);
   town.park("car_baker", square.x0 + 15.6, upperSouth - 1.3, Math.PI / 2);
   town.put("food_truck", square.x1 - 6.2, square.z1 - 2.8, Math.PI + 0.06);

@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { createGait, hangArms, planArmSwing } from "../../gait3d.ts";
 import { layDown } from "../../knockdown3d.ts";
-import { type Skeleton, gaitBodyOf } from "../skeleton.ts";
+import { type Joint, type Skeleton, gaitBodyOf } from "../skeleton.ts";
 
 type Angles = readonly [x: number, y: number, z: number];
 
-function bend(skeleton: Skeleton, angles: Partial<Record<Exclude<keyof Skeleton, "fit">, Angles>>): void {
-  for (const [joint, [x, y, z]] of Object.entries(angles)) skeleton[joint as Exclude<keyof Skeleton, "fit">].rotation.set(x, y, z);
+function bend(skeleton: Skeleton, angles: Partial<Record<Joint, Angles>>): void {
+  for (const [joint, [x, y, z]] of Object.entries(angles)) skeleton[joint as Joint].rotation.set(x, y, z);
 }
 
 function* stride(skeleton: Skeleton, speed: number): Generator<string> {

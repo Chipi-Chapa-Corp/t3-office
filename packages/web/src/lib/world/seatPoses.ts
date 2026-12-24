@@ -19,18 +19,18 @@ export const UPRIGHT: Posture = { verb: "Sit down", feet: "floor", back: 0, thig
 const RECLINED: Posture = { verb: "Lean back", feet: "free", back: -0.56, thigh: -1.72, shin: -0.4, arm: -0.3, elbow: -0.75 };
 const LYING: Posture = { verb: "Lie down", feet: "free", back: -1.3, thigh: -1.8, shin: -1.85, arm: -2.75, elbow: -2.1 };
 const GROUNDED: Posture = { verb: "Sit down", feet: "free", back: -0.24, thigh: -2.15, shin: -0.6, arm: 0.62, elbow: 0 };
-const AT_LOW_TABLE: Posture = { verb: "Sit down", feet: "free", back: 0, thigh: -1.62, shin: -1.5, arm: -0.35, elbow: -0.85 };
+export const AT_LOW_TABLE: Posture = { verb: "Sit down", feet: "free", back: 0, thigh: -1.62, shin: -1.5, arm: -0.35, elbow: -0.85 };
 const SWINGING: Posture = { ...UPRIGHT, verb: "Swing", feet: "free", arm: 1, elbow: -2.4 };
 const AT_CABINET: Posture = { ...UPRIGHT, verb: "Play" };
 const ON_THE_PAD: Posture = { ...UPRIGHT, verb: "Dance" };
 export const SWING_ROPE = 0.265;
 
-const pose = (at: Vec, rotY = 0, posture = UPRIGHT): SeatPose => ({ at, rotY, posture });
+export const pose = (at: Vec, rotY = 0, posture = UPRIGHT): SeatPose => ({ at, rotY, posture });
 const row = (sides: readonly number[], height: number, ahead: number, rotY = 0) => sides.map((side) => pose([side, height, ahead], rotY));
 const faceToFace = (apart: number, height: number, turn = 0) => [-1, 1].map((side) => pose([side * apart, height, 0], side * (turn - Math.PI / 2)));
 const arc = (radius: number, height: number) => [0.8, 1.19, Math.PI / 2, 1.95, 2.34].map((angle) => pose([Math.cos(angle) * radius, height, -Math.sin(angle) * radius], Math.atan2(-Math.cos(angle), Math.sin(angle))));
 
-export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
+export const SEAT_POSES = {
   bench: row([-0.42, 0.42], 0.475, 0.04),
   bus_stop: row([-0.05, 0.95], 0.545, -0.2),
   picnic_table: [...row([-0.45, 0.45], 0.48, 0.68, Math.PI), ...row([-0.45, 0.45], 0.48, -0.68)],
@@ -44,7 +44,6 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   cafe_set: faceToFace(0.76, 0.48, 0.18),
   cafe_table: faceToFace(0.52, 0.473),
   pizza_table: faceToFace(0.54, 0.473),
-  tea_table: [-0.35, 0.35].map((side) => pose([side, 0.13, 0.52], Math.PI, AT_LOW_TABLE)),
   cinema_seats: row([-0.825, -0.275, 0.275, 0.825], 0.465, 0.05),
   ramen_bar: row([-0.48, 0, 0.48], 0.69, 0.34, Math.PI),
   guitar_corner: row([0.4], 0.69, 0.3),
@@ -53,4 +52,4 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   barber_chair: row([0], 0.59, 0),
   moon_cat_cabinet: [pose([0, 0, 0.66], Math.PI, AT_CABINET)],
   dance_machine: [pose([0, 0, 0.3], Math.PI, ON_THE_PAD)],
-};
+} satisfies Readonly<Record<string, readonly SeatPose[]>>;
