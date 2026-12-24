@@ -26,6 +26,7 @@ const body = { type: "round", radius: 0.14, bounce: 0.62, drag: 1.5 } as const;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["performance"] });
+  vi.stubGlobal("Worker", class { postMessage(): void {} });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -142,7 +143,6 @@ describe("a guitar somebody else plays", () => {
   const heldBy = (by: string, isUsed: boolean) => ({ id, step: 0, place: { type: "held", by, isUsed } }) as const;
 
   function listenTo(distance: number) {
-    vi.stubGlobal("Worker", class { postMessage(): void {} });
     const heard: string[] = [];
     const sounds = new Proxy({}, { get: (_, name: string) => () => heard.push(name) }) as OfficeSoundEngine;
     const store = new ThingStore();
