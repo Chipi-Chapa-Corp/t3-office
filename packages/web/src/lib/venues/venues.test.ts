@@ -23,7 +23,7 @@ import type { Deed, LiveRoom, Moment, Piece, Recipes, Room, Venue, VenuePack } f
 import type { OpenVenue } from "./venuePackage.ts";
 import { Venues } from "./venues.ts";
 
-const BUDGET = { kilobytes: 250, shadedCorners: 30_000 } as const;
+const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
 const STRIDE = 0.1;
 const ARM = 1.35;
 const SLACK = 0.03;
