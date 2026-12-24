@@ -3,10 +3,13 @@ import type { ParticlePool3D } from "../../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../../soundEngine.ts";
 import { isBlowing, WAND_TIP } from "../kinds/bubbles.ts";
 import { burningAt } from "../kinds/sparkler.ts";
+import { SIPS } from "../kinds/coffee.ts";
+import { POPPER_MOUTH } from "../kinds/popper.ts";
 import { CANOPY } from "../kinds/umbrella.ts";
 import type { PlacingWorld } from "../placing.ts";
 import type { ThingMotion } from "../thing.ts";
 import type { Breath } from "./bubbleSwarm.ts";
+import type { Pop } from "./confetti.ts";
 
 export interface Air {
   readonly dt: number;
@@ -14,6 +17,7 @@ export interface Air {
   readonly particles: ParticlePool3D;
   readonly facing: THREE.Quaternion;
   readonly world: PlacingWorld;
+  readonly isForDucks: (at: THREE.Vector3) => boolean;
 }
 
 export interface Moment extends Air {
@@ -24,7 +28,10 @@ export interface Moment extends Air {
   readonly sounds: OfficeSoundEngine;
   readonly shelter: (apex: THREE.Vector3) => void;
   readonly shine: (at: THREE.Vector3) => void;
+  readonly oncePerStep: (act: () => void) => void;
   readonly breathe: (breath: Omit<Breath, "seed" | "colliders">) => void;
+  readonly scatter: (hand: THREE.Vector3, yaw: number) => void;
+  readonly pop: (pop: Omit<Pop, "seed" | "world">) => void;
 }
 
 const STEAMS_PER_SECOND = 2.6;
@@ -42,8 +49,8 @@ const ahead = new THREE.Vector3();
 const happens = (perSecond: number, dt: number) => Math.random() < perSecond * dt;
 const spray = (reach: number) => (Math.random() - 0.5) * 2 * reach;
 
-function steam({ dt, matrix, particles }: Moment): void {
-  if (!happens(STEAMS_PER_SECOND, dt)) return;
+function steam({ dt, matrix, motion: { step }, particles }: Moment): void {
+  if (step >= SIPS || !happens(STEAMS_PER_SECOND, dt)) return;
   const { x, y, z } = spot.set(0, 0.17, 0).applyMatrix4(matrix);
   particles.spawn({ kind: "smoke", x, y, z, vx: spray(0.03), vy: 0.16 + Math.random() * 0.08, vz: spray(0.03), colorHex: 0xffffff, opacity: 0.13, baseScale: 0.05, grow: 1.8, spin: 0.4, maxAge: 1.1 + Math.random() * 0.5, windCurl: Math.random() * 6 });
 }
@@ -77,9 +84,28 @@ function keepDry({ dt, rain, matrix, motion: { used }, particles, sounds, loudne
   if (loudness > 0 && happens(PATTERS_PER_SECOND * rain, dt)) sounds.playPatter(loudness * rain);
 }
 
-function blow({ matrix, motion: { step, used, beat }, breathe }: Moment): void {
+function blow({ matrix, motion: { step, used, beat }, oncePerStep, breathe }: Moment): void {
   if (step === 0 || used < OPEN || !isBlowing(beat)) return;
-  breathe({ mouth: spot.set(...WAND_TIP).applyMatrix4(matrix), ahead: ahead.set(0, 0.12, 1).transformDirection(matrix) });
+  oncePerStep(() => breathe({ mouth: spot.set(...WAND_TIP).applyMatrix4(matrix), ahead: ahead.set(0, 0.12, 1).transformDirection(matrix) }));
 }
 
-export const EFFECTS: Readonly<Record<string, (moment: Moment) => void>> = { coffee: steam, sparkler: sparkle, umbrella: keepDry, bubbles: blow };
+function toss({ matrix, motion: { step, used }, oncePerStep, scatter }: Moment): void {
+  if (step === 0 || used < OPEN) return;
+  oncePerStep(() => {
+    ahead.set(0, 0, 1).transformDirection(matrix);
+    scatter(spot.setFromMatrixPosition(matrix), Math.atan2(ahead.x, ahead.z));
+  });
+}
+
+function bang({ matrix, motion: { step, used }, particles, sounds, loudness, oncePerStep, pop }: Moment): void {
+  if (step === 0 || used < OPEN) return;
+  oncePerStep(() => {
+    ahead.set(0, 1, 0).transformDirection(matrix);
+    const { x, y, z } = spot.set(...POPPER_MOUTH).applyMatrix4(matrix);
+    pop({ mouth: spot, ahead });
+    if (loudness > 0) sounds.playPopper(loudness);
+    for (let i = 0; i < 5; i += 1) particles.spawn({ kind: "smoke", x, y, z, vx: ahead.x * (0.6 + i * 0.3) + spray(0.3), vy: ahead.y * (0.6 + i * 0.3), vz: ahead.z * (0.6 + i * 0.3) + spray(0.3), colorHex: 0xffffff, opacity: 0.3, baseScale: 0.2, grow: 2.6, spin: 1, maxAge: 0.5 + Math.random() * 0.4 });
+  });
+}
+
+export const EFFECTS: Readonly<Record<string, (moment: Moment) => void>> = { coffee: steam, sparkler: sparkle, umbrella: keepDry, bubbles: blow, bread: toss, popper: bang };

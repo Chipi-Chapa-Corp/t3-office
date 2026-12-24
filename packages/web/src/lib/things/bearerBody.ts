@@ -3,7 +3,7 @@ import { type GaitBody, type Leg, measureLeg } from "../gait3d.ts";
 
 const STRETCHED = 0.995;
 
-interface Arm {
+export interface Arm {
   readonly shoulder: THREE.Object3D;
   readonly elbow: THREE.Object3D;
   readonly hand: THREE.Object3D;
