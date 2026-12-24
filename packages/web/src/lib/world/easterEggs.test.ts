@@ -42,7 +42,7 @@ describe("EasterEggs", () => {
   it("wires outdoor & shop easter eggs, portals, Matrix pill, Bonfire, DeLorean, and Konami Chaos mode", () => {
     const layout = createMap(3, 3);
     const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
-    const eggs = new EasterEggs(place.plan, place.garden, place.shops);
+    const eggs = new EasterEggs(place.plan, place.garden, place.shops, () => undefined);
     const all = [...place.plan.placements, ...place.garden.placements, ...place.shops.fittings.flat().map(({ placement }) => placement)];
 
     const delorean = all.find((p) => p.asset === "delorean")!;

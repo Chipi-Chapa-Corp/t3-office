@@ -44,9 +44,9 @@ export const wateringCan: ThingSpec = {
     start: "Water",
     stop: "Stop",
     seconds: 0.4,
-    hold: { at: [-0.16, 0.8, 0.26], turn: [TILT, 0, 0], hands: [clasp([0, 0.2, -0.155], 0.011, [-1, 0.2, -0.8]), { at: [0.119, 0.1, 0], palm: [-1, 0, 0], fingers: [0, 0, 1], fold: 0.1 }], gaze: 0.34, view: { at: [-0.1, -0.44, 0.56], turn: [TILT, 0, 0] } },
+    hold: { at: [-0.16, 0.8, 0.26], turn: [TILT, 0, 0], hands: [clasp([0, 0.2, -0.155], 0.013, [-1, 0.2, -0.8]), { at: [0.119, 0.1, 0], palm: [-1, 0, 0], fingers: [0, 0, 1], fold: 0.1 }], gaze: 0.34, view: { at: [-0.1, -0.44, 0.56], turn: [TILT, 0, 0] } },
   },
-  sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.3),
+  sound: (sounds, _moment, loudness) => sounds.cue("ballKnock", loudness * 0.3),
 };
 
 export const carveWateringCan = () => ({

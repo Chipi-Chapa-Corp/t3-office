@@ -52,7 +52,7 @@ export const tally: ThingSpec = {
   body: boxBody([0, HEIGHT / 2, 0], [WIDTH, HEIGHT, SPREAD], 0.2, 0.6),
   carry: { type: "held", at: [0, 0.94, 0.42], turn: [0, 0, 0], hands: byTheEdges(0.34, -1, [0, 0, 1]), gaze: 0, view: { at: [0, -0.85, 0.72], turn: [0, 0, 0] } },
   use: { type: "raise", start: "Count one", again: "One more", stop: "Lower", seconds: 0.3, burnsOut: false, hold: () => shown },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBookFlip() : sounds.playBallKnock(loudness * 0.2)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.cue("page") : sounds.cue("ballKnock", loudness * 0.2)),
 };
 
 function drawFrame(a: Carver): void {
