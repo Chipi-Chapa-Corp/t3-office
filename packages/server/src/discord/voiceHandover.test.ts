@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -17,7 +18,7 @@ const redirectDiscord = (api: string) =>
   )}`;
 
 let compiled: string;
-const cleanups: (() => void)[] = [];
+const cleanups: (() => unknown)[] = [];
 
 beforeAll(() => {
   compiled = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-compiled-"));
@@ -29,8 +30,8 @@ beforeAll(() => {
 
 afterAll(() => fs.rmSync(compiled, { recursive: true, force: true }));
 
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 async function freePort(): Promise<number> {
@@ -73,8 +74,10 @@ async function deployOffice(discord: FakeDiscord) {
   );
   supervisor.stdout!.on("data", (chunk) => (log += String(chunk)));
   supervisor.stderr!.on("data", (chunk) => (log += String(chunk)));
-  cleanups.push(() => {
+  const everyProcessExited = once(supervisor, "close");
+  cleanups.push(async () => {
     supervisor.kill("SIGTERM");
+    await everyProcessExited;
     fs.rmSync(root, { recursive: true, force: true });
   });
   return {
