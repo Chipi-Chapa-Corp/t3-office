@@ -19,6 +19,7 @@ export class KitMesh extends THREE.BatchedMesh {
   constructor(count: number, vertices: number, indices: number, material: THREE.Material) {
     super(count, vertices, indices, material);
     this.frustumCulled = false;
+    this.boundingSphere = new THREE.Sphere();
     this.#spheres = new Float32Array(count * 4);
     this.#starts = new Int32Array(count);
     this.#counts = new Int32Array(count);

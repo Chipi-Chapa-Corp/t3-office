@@ -119,4 +119,5 @@ jobs:
           git add -f packages/server/dist packages/web/dist
           build=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$(git write-tree)" -m "Build of $TREE")
           git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
-            push -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$build:refs/builds/$TREE"
+            push -q "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$build:refs/builds/$TREE" ||
+            git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/builds/$TREE"

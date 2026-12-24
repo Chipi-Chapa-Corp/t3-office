@@ -1,8 +1,8 @@
 import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
+import { carveThings, specOf } from "../things/catalog.ts";
 import { CARS, FAR, FLEET, TRAM, TRAM_SECTION, TRAM_TAIL } from "./vehicles/catalog.ts";
-import { specOf } from "../things/catalog.ts";
 import { AT_REST } from "../things/thing.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
@@ -10,6 +10,13 @@ import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
 import { UNPAINTED } from "./plan.ts";
+import { CITY_PROPS } from "./cityProps.ts";
+import { FLORA_RECIPES } from "./flora.ts";
+import { OFFICE_PROPS } from "./officeProps.ts";
+import { PARK_PROPS } from "./parkProps.ts";
+import { SHOP_PROPS } from "./shopProps.ts";
+import { STREET_PROPS } from "./street.ts";
+import { TOWN_PROPS } from "./townProps.ts";
 import { carveKit } from "./workshop.ts";
 
 function room(id: string, rect: Rect, doorRect: Rect): OfficeRoom {
@@ -95,6 +102,11 @@ describe("models made by code", () => {
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
     const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, TRAM, TRAM_TAIL));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
+  });
+
+  it("each have a name of their own, so none replaces another", () => {
+    const names = [OFFICE_PROPS, CITY_PROPS, PARK_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings()].flatMap((recipes) => Object.keys(recipes));
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 
   it("exist for every thing people can take, whole and in parts", () => {

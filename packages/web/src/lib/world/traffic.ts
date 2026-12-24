@@ -87,6 +87,7 @@ export class Traffic {
   readonly #cars: readonly TrafficCar[];
   readonly #gates: readonly Gate[];
   readonly rides: readonly Ride[];
+  readonly #parked: readonly Ride[];
   #fleet: Fleet | null = null;
   #clock = 0;
 
@@ -103,6 +104,7 @@ export class Traffic {
     });
     this.#cars = this.#lanes.flatMap((vehicles) => vehicles.map((vehicle) => vehicle.pose));
     this.rides = this.#lanes.flatMap((vehicles) => vehicles.flatMap(({ coaches }) => coaches.map(({ ride }) => ride)));
+    this.#parked = plan.parked.map(({ asset, x, y, z, rotY, tint }) => ({ ...parkedRide(asset, FLEET[asset].wheels, tint), x, y, z, yaw: rotY, lights: 0 }));
     let firstBollard = 0;
     this.#gates = plan.gates.map((gate) => {
       const placed = { ...gate, firstBollard, sunk: 0 };
@@ -112,12 +114,12 @@ export class Traffic {
   }
 
   attach(kit: Kit): Fleet {
-    this.#fleet = new Fleet(kit, this.rides, this.#gates.flatMap((gate) => gate.bollards));
+    this.#fleet = new Fleet(kit, [...this.rides, ...this.#parked], this.#gates.flatMap((gate) => gate.bollards));
     return this.#fleet;
   }
 
   draw(eye: THREE.Vector3): void {
-    this.#fleet?.draw(this.rides, eye);
+    this.#fleet?.draw([...this.rides, ...this.#parked], eye);
   }
 
   get placements(): readonly Placement[] {

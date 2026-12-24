@@ -4,6 +4,8 @@ import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 import { FullScreenQuad, Pass, PassChain, RenderPass, ShaderPass } from "./render/gl/screenPasses.ts";
 import { compileScreenMaterials, whenProgramsReady } from "./shaderPrograms.ts";
 
+const SKY_ENV_SIZE = 64;
+
 function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
   const skyScene = new THREE.Scene();
   const skyMat = new THREE.ShaderMaterial({
@@ -46,7 +48,7 @@ function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRe
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), skyMat);
   skyScene.add(dome);
-  const rt = pmrem.fromScene(skyScene, 0.04);
+  const rt = pmrem.fromScene(skyScene, 0.04, 0.1, 100, { size: SKY_ENV_SIZE });
   dome.geometry.dispose();
   skyMat.dispose();
   return rt;

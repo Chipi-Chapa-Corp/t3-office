@@ -129,13 +129,15 @@ export class SurfaceBuilder implements GroundPainter {
     return this;
   }
 
-  field(q: Quad, steps: number, heightAt: (x: number, z: number) => number, kind: SurfaceKind, color: number): this {
+  field(q: Quad, cell: number, heightAt: (x: number, z: number) => number, kind: SurfaceKind, color: number): this {
     this.#color.set(color);
     const first = this.#position.length / 3;
-    for (let j = 0; j <= steps; j += 1) {
-      for (let i = 0; i <= steps; i += 1) {
-        const x = q.x0 + ((q.x1 - q.x0) * i) / steps;
-        const z = q.z0 + ((q.z1 - q.z0) * j) / steps;
+    const columns = Math.max(1, Math.round((q.x1 - q.x0) / cell));
+    const rows = Math.max(1, Math.round((q.z1 - q.z0) / cell));
+    for (let j = 0; j <= rows; j += 1) {
+      for (let i = 0; i <= columns; i += 1) {
+        const x = q.x0 + ((q.x1 - q.x0) * i) / columns;
+        const z = q.z0 + ((q.z1 - q.z0) * j) / rows;
         const e = 0.8;
         const nx = heightAt(x - e, z) - heightAt(x + e, z);
         const nz = heightAt(x, z - e) - heightAt(x, z + e);
@@ -143,9 +145,9 @@ export class SurfaceBuilder implements GroundPainter {
         this.#vertex(x, heightAt(x, z), z, nx / n, (2 * e) / n, nz / n, 0, 0, 1000, 1000, kind);
       }
     }
-    const row = steps + 1;
-    for (let j = 0; j < steps; j += 1) {
-      for (let i = 0; i < steps; i += 1) {
+    const row = columns + 1;
+    for (let j = 0; j < rows; j += 1) {
+      for (let i = 0; i < columns; i += 1) {
         const a = first + j * row + i;
         this.#index.push(a, a + row, a + row + 1, a, a + row + 1, a + 1);
       }
