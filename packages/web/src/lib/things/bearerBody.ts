@@ -8,6 +8,7 @@ export interface Arm {
   readonly elbow: THREE.Object3D;
   readonly hand: THREE.Object3D;
   readonly fingers: THREE.Object3D;
+  readonly thumb: THREE.Object3D;
 }
 
 export interface BearerBody {
