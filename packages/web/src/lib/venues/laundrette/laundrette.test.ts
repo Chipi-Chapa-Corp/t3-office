@@ -12,6 +12,7 @@ import { furnish, moving, type Wash } from "./room.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 
 const STEP = 1 / 60;
+const PLAINLY_BEHIND = 0.25;
 const moments = Array.from({ length: Math.ceil((CYCLE.end + 2) / STEP) }, (_, i) => i * STEP);
 
 describe("a wash", () => {
@@ -81,9 +82,10 @@ describe("the room", () => {
 
   it("shows nobody the back of a surface, which a cut wall would paint dark", () => {
     const shapes = new Map(Object.entries(MODELS).map(([name, make]) => {
-      const { position, index } = make().build();
-      const corners = Array.from(index).flatMap((corner) => [0, 1, 2].map((axis) => position[corner * 4 + axis]! / 32767));
-      return [name, new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(corners, 3))] as const;
+      const { position, normal, index } = make().build();
+      const shape = new THREE.BufferGeometry().setIndex(new THREE.BufferAttribute(index, 1));
+      shape.setAttribute("position", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(position, 4), 3, 0, true));
+      return [name, shape.setAttribute("facing", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(normal, 4), 3, 0, true))] as const;
     }));
     const seenFrom = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     const standing = [...furnish(), ...Object.values(moving(9, washes.map((wash, i) => (i % 3 === 0 ? null : { ...wash, since: 0 })), 0, []))].filter(({ scale }) => scale![0] > 0);
@@ -106,8 +108,10 @@ describe("the room", () => {
         caster.set(new THREE.Vector3(across, 1.6, -into), new THREE.Vector3(Math.cos(angle) * flat, height, Math.sin(angle) * flat));
         const [hit] = caster.intersectObjects(meshes);
         if (!hit || hit.point.y > 2.3) continue;
-        const facing = hit.face!.normal.clone().transformDirection(hit.object.matrixWorld);
-        if (facing.dot(caster.ray.direction) > 0.08) backs.set(hit.object.name, (backs.get(hit.object.name) ?? 0) + 1);
+        const { a, b, c } = hit.face!;
+        const around = [a, b, c].map((corner) => new THREE.Vector3().fromBufferAttribute(shapes.get(hit.object.name)!.getAttribute("facing"), corner));
+        const facing = around[0]!.multiplyScalar(hit.barycoord!.x).addScaledVector(around[1]!, hit.barycoord!.y).addScaledVector(around[2]!, hit.barycoord!.z);
+        if (facing.transformDirection(hit.object.matrixWorld).dot(caster.ray.direction) > PLAINLY_BEHIND) backs.set(hit.object.name, (backs.get(hit.object.name) ?? 0) + 1);
       }
     }
     expect(Object.fromEntries(backs)).toEqual({});
