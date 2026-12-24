@@ -41,6 +41,7 @@ import {
   StepToBoardSchema,
   WatchBoardsSchema,
 } from "./whiteboard.ts";
+import { LetterOpenedSchema, OpenLetterSchema, RackShownSchema, ThrowLetterAwaySchema, YourEnvelopesSchema } from "./mail.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
 import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
 
@@ -673,6 +674,7 @@ export const AvatarStateSchema = z.object({
   seatRotation: z.number().nullable().default(null),
   stance: StanceSchema.nullable().default(null),
   atBoard: z.string().nullable().default(null),
+  isReading: z.boolean().default(false),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
   holdingMop: z.boolean().default(false),
@@ -749,6 +751,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PointOnBoardSchema,
   PictureBoardSchema,
   FinishSketchSchema,
+  OpenLetterSchema,
+  ThrowLetterAwaySchema,
   WatchPagesSchema,
   SharePagesSchema,
   AnswerAskSchema,
@@ -1059,6 +1063,9 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   BoardPointedSchema,
   BoardPicturedSchema,
   SketchWantedSchema,
+  RackShownSchema,
+  YourEnvelopesSchema,
+  LetterOpenedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
   CellarChangedSchema,
