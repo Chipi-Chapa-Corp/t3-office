@@ -1656,10 +1656,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       reservedRects,
       unbatchedIds,
       prevWalkMaxZ,
+      worldRef.current ?? undefined,
     );
     for (const rig of built.agentRigs) {
       const previousWorker = worldRef.current?.agentRigByZoneId.get(rig.zoneId)?.worker;
-      if (previousWorker) rig.worker?.resume(previousWorker.springs);
+      if (previousWorker && previousWorker !== rig.worker) rig.worker?.resume(previousWorker.springs);
       if (arrivingZoneIdsRef.current.has(rig.zoneId)) {
         rig.root.visible = false;
       }
