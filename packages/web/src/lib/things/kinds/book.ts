@@ -54,7 +54,7 @@ export const book: ThingSpec = {
       view: { at: [0, -0.17, 0.43], turn: [-1.02, 0, 0] },
     },
   },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBookFlip() : sounds.playBallKnock(loudness * 0.2)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.cue("page") : sounds.cue("ballKnock", loudness * 0.2)),
 };
 
 function drawPage(a: Carver, side: -1 | 1, hasPicture: boolean): void {

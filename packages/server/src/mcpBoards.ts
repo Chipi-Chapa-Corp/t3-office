@@ -33,7 +33,7 @@ export const DRAW_ON_BOARD = {
     "Draw on a whiteboard in the office; people there see it at once and can go on with it in Excalidraw. Good for a small diagram while you explain something. Look at the board first and draw where it is free.",
     "Give either mermaid (placed to the right of what is there) or elements in Excalidraw's skeleton format, x to the right and y down, in the same coordinates office_whiteboard_look returns. The empty board shows 0,0 to 1480,1040.",
     'Example: [{"type":"rectangle","id":"a","x":0,"y":0,"width":200,"height":90,"label":{"text":"queue"}},{"type":"ellipse","id":"b","x":400,"y":0,"width":200,"height":90,"backgroundColor":"#a5d8ff","label":{"text":"worker"}},{"type":"arrow","x":205,"y":45,"width":190,"height":0,"start":{"id":"a"},"end":{"id":"b"},"label":{"text":"job"}},{"type":"text","x":0,"y":140,"text":"twice at most","fontSize":28}]',
-    `At most ${MOST_SHAPES} elements per call and one call per ${DRAW_EVERY_MS / 1000} seconds. A person who may see the board has to be in the office. You cannot erase what others drew; replaceMine takes away what agents of your host drew there before.`,
+    `At most ${MOST_SHAPES} elements per call and one call per ${DRAW_EVERY_MS / 1000} seconds. The drawing is laid out in the browser of a person in the office. When nobody is there it is kept, and hangs on the board when somebody arrives. You cannot erase what others drew; replaceMine takes away what agents of your host drew there before.`,
   ].join("\n"),
   inputSchema: {
     type: "object",
@@ -61,10 +61,13 @@ export interface McpBoard {
   readonly refusesInk: string | null;
 }
 
+export type Sketched = { readonly drawn: number } | { readonly isWaiting: true } | { readonly refusal: string };
+
 export interface BoardArtist {
   drawnOn(id: string): readonly { readonly by: string; readonly element: BoardElement }[];
+  waitingFor(id: string): number;
   pictureOf(id: string): BoardPicture | null;
-  sketch(id: string, by: string, drawing: Sketch, replacesOwn: boolean): Promise<{ readonly drawn: number } | { readonly refusal: string }>;
+  sketch(id: string, by: string, drawing: Sketch, replacesOwn: boolean): Promise<Sketched>;
 }
 
 export interface ToolImage {
@@ -109,7 +112,7 @@ export async function useBoards(tool: string, args: unknown, all: readonly McpBo
     const drawn = artist.drawnOn(board.item.id);
     const picture = artist.pictureOf(board.item.id);
     const elements = drawn.slice(0, MOST_LISTED).map((each) => describe(each, nameOf));
-    return { ok: true, data: { boardId: board.item.id, room: board.room, elements, notListed: drawn.length - elements.length }, ...(picture && { image: openPicture(picture) }) };
+    return { ok: true, data: { boardId: board.item.id, room: board.room, elements, notListed: drawn.length - elements.length, waitingForSomebodyToArrive: artist.waitingFor(board.item.id) }, ...(picture && { image: openPicture(picture) }) };
   }
   const parsed = DrawSchema.safeParse(args);
   if (!parsed.success) return refuse(explain(parsed.error));
@@ -119,5 +122,6 @@ export async function useBoards(tool: string, args: unknown, all: readonly McpBo
   if (board.refusesInk) return refuse(board.refusesInk);
   const sketched = await artist.sketch(board.item.id, by, elements ? { elements } : { mermaid: mermaid! }, replaceMine);
   if ("refusal" in sketched) return refuse(sketched.refusal);
+  if ("isWaiting" in sketched) return { ok: true, data: { boardId: board.item.id, room: board.room, isWaiting: true, note: "There is no browser here now that could lay it out. Your drawing is kept and will be on the board when somebody arrives." } };
   return { ok: true, data: { boardId: board.item.id, room: board.room, drawn: sketched.drawn, note: "It hangs on the board now. Look at the board to check it." } };
 }

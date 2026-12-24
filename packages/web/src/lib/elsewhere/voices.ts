@@ -58,7 +58,7 @@ export class Voices {
       source.start(ctx.currentTime, clock % buffer.duration);
       playing = { source, gain };
       return gain;
-    }, 1);
+    });
     if (playing) this.#playing.set(name, playing);
     return playing;
   }

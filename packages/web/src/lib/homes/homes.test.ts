@@ -2,7 +2,9 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { BenchStore } from "../benchStore.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
+import { standWith } from "../things/testing/standWith.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece, Room } from "../venues/venue.ts";
+import { LYING } from "../world/seatPoses.ts";
 import { type LivingVenue, raiseVenue, standPiece } from "../venues/livingVenue.ts";
 import { joinKits, KIT_UNIT, packModel } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
@@ -36,7 +38,7 @@ const solids = Object.fromEntries(packed.map(({ models: [model] }) => [model!.na
 const bounds = new Map(packed.map(({ models: [model] }): [string, Bounds] => [model!.name, { low: scaled(model!.low), high: scaled(model!.high) }]));
 
 const isPartOf = (part: string, whole: string) => part.startsWith(whole) || (whole === "tram_front" && ["tram_controller", "tram_stool"].includes(part)) || (whole.startsWith("synth_wall") && ["synth_speaker", "synth_sequencer"].includes(part));
-const WINDOW: Window = { x: -0.91, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0, balcony: null };
+const WINDOW: Window = { x: -0.91, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0 };
 const OPENINGS = [{ x: -2.75, z: -0.2 }, { x: -0.92, z: -0.2 }, { x: 2.05, z: -0.2 }] as const;
 
 function live(household: Household) {
@@ -55,6 +57,7 @@ function live(household: Household) {
       read: (name) => notes.get(name) ?? null,
       write: (name, work) => void (work === "" ? notes.delete(name) : notes.set(name, { id: name, work, by: "you", at: clock * 1000 })),
     },
+    isTaken: () => false,
     move: (name, piece) => void shown.set(name, piece),
     pose: () => undefined,
     signal: () => undefined,
@@ -80,7 +83,7 @@ function live(household: Household) {
 }
 
 function raise(household: Household): LivingVenue {
-  const raising = raiseVenue("home", HERE, ROOM, { venue: moveIn(household), kit, solids }, benches);
+  const raising = raiseVenue("home", HERE, ROOM, { venue: moveIn(household), kit, solids, walls: null }, benches);
   let raised = raising.next();
   while (!raised.done) raised = raising.next();
   return raised.value;
@@ -107,18 +110,47 @@ describe.each([
     expect(blocked).toEqual([]);
   });
 
+  it("is lived in by somebody whose every place can be walked to", () => {
+    const { errandAt } = household.resident;
+    const errands = Array.from({ length: 24 * 12 }, (_, i) => errandAt({ clock: i * 32, hour: i / 12, guests: [], knockedAt: -Infinity }));
+    const places = new Map([...errands, errandAt({ clock: 5, hour: 17, guests: [], knockedAt: 4 })].map((errand) => [errand.at.join(), errand]));
+    expect(places.size).toBeGreaterThan(4);
+    const unreachable = [...places.values()].filter(({ at: [x, , z], posture }) => !reaches([x, z], posture === LYING ? 1 : posture ? 0.65 : 0.12));
+    expect(unreachable.map(({ at }) => at)).toEqual([]);
+  });
+
+  it("is left and slept in at its hours, and never shared with somebody on the same chair", () => {
+    const { errandAt } = household.resident;
+    const during = (hour: number, rest: Partial<Parameters<typeof errandAt>[0]> = {}) => errandAt({ clock: 480, hour, guests: [], knockedAt: -Infinity, ...rest });
+    const day = Array.from({ length: 96 }, (_, i) => during(i / 4));
+    expect(day.filter(({ isGoingOut }) => isGoingOut).length).toBeGreaterThan(2);
+    expect(day.filter(({ posture }) => posture === LYING).length).toBeGreaterThan(20);
+    const usual = during(17);
+    expect(during(17, you([usual.at[0], 0, usual.at[2]])).at).not.toEqual(usual.at);
+  });
+
+  it("answers a knock by coming to the door and waving, then goes back to work", () => {
+    const { errandAt } = household.resident;
+    const after = (since: number) => errandAt({ clock: 480 + since, hour: 17, guests: [], knockedAt: 480 });
+    expect(after(3).hands?.isWaving).toBe(true);
+    const { x, z } = shell.doors[0]!;
+    expect(Math.hypot(after(3).at[0] - x, after(3).at[2] - z)).toBeLessThan(1.4);
+    expect(after(20).at).not.toEqual(after(3).at);
+  });
+
   it("offers everything it can do to somebody who stands in front of it", () => {
     const placeOf = ({ verb, at }: Deed) => `${verb} at ${at.map((v) => v.toFixed(2)).join(", ")}`;
     const missed = new Map(live(household).deeds().map((deed) => [placeOf(deed), deed.at]));
     const home = raise(household);
     const sounds = new OfficeSoundEngine();
+    const { stage: things } = standWith([]);
     for (const { x0, x1, z0, z1 } of shell.rooms) {
       for (let x = x0 + 0.1; x < x1; x += 0.1) {
         for (let z = z0 + 0.1; z < z1; z += 0.1) {
           if (!reaches([x, z], 0.08)) continue;
           const spot = new THREE.Vector3(x, 0, z);
           const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
-          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches });
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, things });
           for (const at of [...missed.values()]) {
             const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z));
             if (found && found.away < nearestSeat) missed.delete(placeOf(found));

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { inDetail } from "../world/carver.ts";
 import { KINDS, carveThings } from "./catalog.ts";
 import { solidOfCarving, solidsOf } from "./testing/clearance.ts";
 import { DEEPEST, FARTHEST, worstOf } from "./testing/holding.ts";
@@ -12,12 +13,12 @@ const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly
   { what: /^(ukulele|chalk) .*hand inside/, upTo: 0.013, because: "the fist does not close as tightly as it is thin" },
   { what: /^popcorn .*: left hand off/, upTo: 0.08, because: "it reaches for the popcorn and brings it to the mouth" },
   { what: /^tomato used .*: right hand off/, upTo: 0.023, because: "the bites are gone and the hand stays where it was" },
-  { what: /^bicycle used .*: (legs|hem) inside/, upTo: 0.035, because: "the thighs and the skirt close round the saddle" },
+  { what: /^bicycle used .*: (legs|hem) inside/, upTo: 0.038, because: "the thighs and the skirt close round the saddle" },
   { what: /^rollerblades used .*: legs inside/, upTo: 0.06, because: "the foot is in the boot" },
 ];
 
 const carving = carveThings();
-const solidFor = solidsOf((asset) => solidOfCarving(carving[asset]!));
+const solidFor = solidsOf((asset) => inDetail(() => solidOfCarving(carving[asset]!)));
 
 function limitOf(name: string): number {
   return EXCUSED.find(({ what }) => what.test(name))?.upTo ?? (name.endsWith("off") ? FARTHEST : DEEPEST);

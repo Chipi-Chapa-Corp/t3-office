@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
+import { BLOW } from "../thingSounds.ts";
 
 const UP = Math.PI / 2;
 const HEIGHT = 0.12;
@@ -54,7 +55,7 @@ export const bubbles: ThingSpec = {
   body: boxBody([0, HEIGHT / 2, 0], [0.076, HEIGHT, 0.076], 0.3, 0.5),
   carry: { type: "held", at: [0.2, 1.02, 0.33], turn: [0, 0, 0], hands: [null, palm], gaze: 0, view: { at: [0.19, -0.25, 0.44], turn: [0, 0, 0] } },
   use: { type: "raise", start: "Blow bubbles", again: "Blow again", stop: "Close", seconds: 1.7, burnsOut: false, hold: blowing },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBlow(loudness) : sounds.playBallKnock(loudness * 0.12)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(BLOW, loudness) : sounds.cue("ballKnock", loudness * 0.12)),
 };
 
 function drawBottle(a: Carver): void {
