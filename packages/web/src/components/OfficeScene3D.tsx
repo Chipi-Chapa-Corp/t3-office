@@ -1134,11 +1134,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return pos && !pos.sittingOnId && worldStageRef.current?.mirrorNear(toWorldX(pos.x), toWorldZ(pos.y));
   };
   const findDeed = () => {
-    const [pos, place] = [localPosRef.current, exteriorRef.current];
-    if (!pos || !place || pos.sittingOnId) return null;
-    const [x, z] = [toWorldX(pos.x), toWorldZ(pos.y)];
-    const [deed, seat] = [place.shops.venues.deedNear(x, z), findFreeSeat()];
-    return deed && seat && Math.hypot(seat.x - x, seat.z - z) < deed.away ? null : deed;
+    const [pos, place, selfId] = [localPosRef.current, exteriorRef.current, propsRef.current.selfId];
+    const feet = selfId && playerRigsRef.current.get(selfId)?.root.position;
+    if (!pos || !place || !feet || pos.sittingOnId) return null;
+    const [deed, seat] = [place.shops.venues.deedNear(feet, pos.angle), findFreeSeat()];
+    return deed && seat && Math.hypot(seat.x - feet.x, seat.z - feet.z) <= deed.away ? null : deed;
   };
   const findVisitors = (): Visitor[] => {
     const { avatarStore, selfId } = propsRef.current;
