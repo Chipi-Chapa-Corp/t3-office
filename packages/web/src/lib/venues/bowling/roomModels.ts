@@ -243,6 +243,32 @@ function stairs(): Carver {
   return a;
 }
 
+function neon(seed: number, draw: (tube: (path: readonly (readonly [number, number])[], color: number, isClosed?: boolean) => void) => void): () => Carver {
+  return () => {
+    const a = new Carver(seed, 0.1);
+    const disc = Array.from({ length: 32 }, (_, i) => [Math.cos((i / 32) * TAU) * 0.44, Math.sin((i / 32) * TAU) * 0.44] as const);
+    a.cylinder(0.5, 0.035, [0, 0, 0], TONE.night, 0.01, 32, { turn: [UP, 0, 0] });
+    const tube = (path: readonly (readonly [number, number])[], color: number, isClosed = false) => a.tube(path.map(([x, z]): Vec => [x, -0.06, z]), 0.011, color, 6, { glow: true, isClosed });
+    tube(disc, 0x58d0d8, true);
+    draw(tube);
+    return a;
+  };
+}
+
+const neonPin = neon(1339, (tube) => {
+  const side = [[0.05, -0.3], [0.1, -0.16], [0.11, -0.05], [0.07, 0.07], [0.042, 0.15], [0.055, 0.22], [0.045, 0.27], [0, 0.295]] as const;
+  tube([...side, ...side.slice(0, -1).toReversed().map(([x, z]) => [-x, z] as const)], 0xffe9c8, true);
+  for (const z of [0.12, 0.16]) tube([[-0.045, z], [0.045, z]], 0xff6a4d);
+});
+
+const neonStar = neon(1340, (tube) => {
+  tube(Array.from({ length: 10 }, (_, i) => {
+    const [angle, radius] = [(i / 10) * TAU + UP, i % 2 ? 0.13 : 0.31];
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius] as const;
+  }), 0xffb83d, true);
+  tube(Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * 0.055, Math.sin((i / 14) * TAU) * 0.055] as const), 0xff6a4d, true);
+});
+
 function clock(): Carver {
   const a = new Carver(1338, 0.1);
   const facing = { turn: [UP, 0, 0] } as const;
@@ -257,4 +283,4 @@ function clock(): Carver {
   return a;
 }
 
-export const ROOM_MODELS = { ball, rib, ball_return: ballReturn, sofa, score_table: scoreTable, soda, scoreboard, shoe_counter: shoeCounter, shoe_wall: shoeWall, shoes, railing, soda_bar: sodaBar, pendant, pin_sweep: pinSweep, pin_table: pinTable, trophies, stairs, clock } as const;
+export const ROOM_MODELS = { ball, rib, ball_return: ballReturn, sofa, score_table: scoreTable, soda, scoreboard, shoe_counter: shoeCounter, shoe_wall: shoeWall, shoes, railing, soda_bar: sodaBar, pendant, pin_sweep: pinSweep, pin_table: pinTable, trophies, stairs, clock, neon_pin: neonPin, neon_star: neonStar } as const;

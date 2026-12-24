@@ -12,8 +12,8 @@ const PROUD = 0.0012;
 
 function boards(a: Carver, from: number, to: number, count: number, width: number, tone: number, height = 0): void {
   for (let i = 0; i < count; i += 1) {
-    const shade = blend(tone, a.random() < 0.5 ? TIMBER.walnut : TONE.cream, 0.04 + a.random() * 0.13);
-    a.quad(width - 0.0012, to - from, [(i - (count - 1) / 2) * width, (from + to) / 2, height], shade, { turn: FLAT });
+    const shade = blend(tone, a.random() < 0.5 ? TIMBER.walnut : TONE.cream, 0.02 + a.random() * 0.1);
+    a.quad(width + 0.0004, to - from, [(i - (count - 1) / 2) * width, (from + to) / 2, height], shade, { turn: FLAT });
   }
 }
 
@@ -49,6 +49,8 @@ function lane(): Carver {
   }
   a.quad(LANE.halfWidth * 2, -LANE.pitFloor, [0, LANE.deckEnd, LANE.pitFloor / 2], TIMBER.walnut);
   a.quad(LANE.halfReach * 2, LANE.cushion - LANE.deckEnd + 0.1, [0, (LANE.cushion + LANE.deckEnd) / 2, LANE.pitFloor], TONE.rubber, { turn: FLAT });
+  const curtain = MASK.foot + 0.1 - LANE.pitFloor;
+  for (let i = 0; i < 12; i += 1) a.quad(LANE.halfReach / 6 + 0.02, curtain, [((i + 0.5) / 6 - 1) * LANE.halfReach, LANE.cushion + (i % 2) * 0.03, LANE.pitFloor + curtain / 2], i % 2 ? 0x5a2430 : 0x74303a);
   return a;
 }
 
@@ -64,14 +66,15 @@ function kickback(): Carver {
   const a = new Carver(1303, 0.3);
   const [from, to] = [LANE.headPin - 0.55, LANE.cushion + 0.2];
   a.box([CAPPING, to - from, 1.1], [0, (from + to) / 2, 0.3], TONE.night, 0.02);
-  for (const side of [-1, 1]) a.box([0.008, to - from - 0.12, 0.5], [side * (CAPPING / 2 + 0.002), (from + to) / 2, 0.16], TONE.steel);
+  for (const side of [-1, 1]) a.box([0.008, to - from - 0.12, 0.5], [side * (CAPPING / 2 + 0.002), (from + to) / 2, 0.16], 0x566176);
   return a;
 }
 
 function approach(width: number): () => Carver {
   return () => {
     const a = new Carver(1304, 0.15);
-    boards(a, -APPROACH, 0, Math.round(width / 0.055), 0.055, TIMBER.maple);
+    const count = Math.round(width / 0.055);
+    boards(a, -APPROACH, 0, count, width / count, TIMBER.maple);
     for (const lane of [-1, 1]) {
       const x = lane * (LANE.halfReach + CAPPING / 2);
       for (const y of [-0.12, -2.4, -3.1]) for (let i = -3; i <= 3; i += 1) a.cylinder(0.011, PROUD, [x + i * BOARD * 5, y, 0], TIMBER.dark, 0, 8);

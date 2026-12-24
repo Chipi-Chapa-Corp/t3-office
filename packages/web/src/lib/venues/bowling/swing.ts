@@ -21,7 +21,7 @@ const clamp = (value: number, most: number) => Math.max(-most, Math.min(most, va
 export function armAt(second: number): number {
   if (second <= SWING.back) return REACH.back * ease(second / SWING.back);
   const share = Math.min(1, (second - SWING.back) / (SWING.until - SWING.back));
-  return REACH.back + (REACH.through - REACH.back) * share * share * (1.6 - 0.6 * share);
+  return REACH.back + (REACH.through - REACH.back) * share * share * (2.56 - 1.56 * share);
 }
 
 export function isInTime(second: number): boolean {

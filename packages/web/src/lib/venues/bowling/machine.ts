@@ -6,7 +6,7 @@ const PARKED = { sweep: 0.86, table: 0.96 } as const;
 const ON_PINS = PIN.height - 0.09;
 const LIFT = 0.62;
 const SWEEP = { from: LANE.headPin - 0.42, to: LANE.deckEnd + 0.06, ahead: 0.16 } as const;
-const SINK = 1.4;
+const SINKING = 1.6;
 const TO_ROOM = new THREE.Quaternion(0, 1, 0, 0);
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -20,6 +20,7 @@ interface Beat {
   readonly isFresh: boolean;
 }
 
+const SWEEPS: Readonly<Record<Rack, readonly [number, number]>> = { keep: [1.95, 2.8], fresh: [0.5, 1.4] };
 export const CYCLE: Readonly<Record<Rack, number>> = { keep: 5.2, fresh: 4.6 };
 export const PAUSE = 0.7;
 
@@ -36,11 +37,11 @@ function beatAt(second: number, rack: Rack): Beat {
   const sweepDown = during(second, 0, 0.45) - during(second, CYCLE[rack] - 0.6, CYCLE[rack]);
   if (rack === "fresh") {
     const table = during(second, 2, 2.9) - during(second, 3.2, 4);
-    return { sweepDown, along: during(second, 0.5, 1.4) - during(second, 1.5, 2.1), table, lift: 0, isFresh: second > 1.9 };
+    return { sweepDown, along: during(second, ...SWEEPS.fresh) - during(second, 1.5, 2.1), table, lift: 0, isFresh: second > 1.9 };
   }
   const lift = during(second, 1.3, 1.9) - during(second, 3.5, 4.1);
   const table = during(second, 0.4, 1.2) - during(second, 4.2, 4.9);
-  return { sweepDown, along: during(second, 1.95, 2.8) - during(second, 2.85, 3.4), table, lift, isFresh: false };
+  return { sweepDown, along: during(second, ...SWEEPS.keep) - during(second, 2.85, 3.4), table, lift, isFresh: false };
 }
 
 export interface LaneScene {
@@ -89,7 +90,7 @@ export function poseLane(scene: LaneScene, lane: number, roll: Roll | null, sinc
       const beyond = Math.max(0, pushed - LANE.deckEnd - 0.02);
       at.z = FOUL_LINE - pushed;
       if (body.z < LANE.deckEnd && beyond > 0) at.y = Math.max(LANE.pitFloor + 0.05, body.y - beyond * 3);
-      if (body.z >= LANE.deckEnd || beyond > 0) at.y -= during(sinceRest, SINK, SINK + 1.6) * 0.4;
+      if (body.z >= LANE.deckEnd || beyond > 0) at.y -= during(sinceRest, SWEEPS[rack][1], SWEEPS[rack][1] + SINKING) * 0.4;
     }
     scene.pins[spot]!.compose(at, turn, whole);
   }
@@ -100,6 +101,6 @@ export function poseLane(scene: LaneScene, lane: number, roll: Roll | null, sinc
 }
 
 function furthestSweep(second: number, rack: Rack, from: number): number {
-  const [starts, ends] = rack === "fresh" ? [0.5, 1.4] : [1.95, 2.8];
-  return second < starts ? -Infinity : THREE.MathUtils.lerp(from, SWEEP.to, during(second, starts, ends));
+  const moving = SWEEPS[rack];
+  return second < moving[0] ? -Infinity : THREE.MathUtils.lerp(from, SWEEP.to, during(second, ...moving));
 }

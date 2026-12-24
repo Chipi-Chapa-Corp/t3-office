@@ -17,7 +17,7 @@ export const BALL_TONES = [TONE.mustard, TONE.teal, 0x7a2f4b] as const;
 export const RACK_OUT = FOUL_LINE + APPROACH + RETURN.length / 2 - 0.35;
 const LOUNGE = HALL.gallery - 0.62;
 const TABLE_ASIDE = 1.02;
-export const BOARD_OUT = FOUL_LINE - 1.1;
+export const BOARD_OUT = FOUL_LINE - 4.6;
 
 export function furnishHall(): readonly Piece[] {
   const { halfWidth: w, drop, front, gallery, height } = HALL;
@@ -31,7 +31,7 @@ export function furnishHall(): readonly Piece[] {
       { asset: "kickback", at: [across, 0, FOUL_LINE] },
     ]),
     ...PAIRS.flatMap((across, i): Piece[] => [
-      { asset: "approach", at: [across, 0, FOUL_LINE] },
+      { asset: "approach", at: [across, 0.006, FOUL_LINE] },
       { asset: "ball_return", at: [across, 0, RACK_OUT] },
       { asset: "sofa", at: [across + 0.1, 0, LOUNGE], turn: Math.PI, tint: SOFA_TONES[i] },
       { asset: "score_table", at: [across + TABLE_ASIDE, 0, LOUNGE - 0.95] },
@@ -51,6 +51,10 @@ export function furnishHall(): readonly Piece[] {
       if ((column * 5 + row * 3) % 7 === 0) return [];
       return [{ asset: "shoes", at: [w - 0.22, drop + 0.712 + row * 0.235, front - 1.75 + (column - 3.5) * 0.3], turn: -Math.PI / 2, tint: SHOE_TONES[(column + row * 3) % 4] }];
     }).flat(),
+    ...RIBS.slice(2, 6).flatMap((out, i): Piece[] => [
+      { asset: i % 2 ? "neon_star" : "neon_pin", at: [-w + 0.03, 1.95, out - 1.02], turn: Math.PI / 2 },
+      { asset: i % 2 ? "neon_pin" : "neon_star", at: [w - 0.03, 1.95, out - 1.02], turn: -Math.PI / 2 },
+    ]),
     { asset: "trophies", at: [-w + 0.14, 2.05, (RIBS[0]! + RIBS[1]!) / 2], turn: Math.PI / 2 },
     { asset: "clock", at: [-w + 0.02, 2.5, (RIBS[1]! + RIBS[2]!) / 2], turn: Math.PI / 2 },
   ];

@@ -18,7 +18,7 @@ describe("the swing", () => {
   });
 
   it("passes the lowest point when letting go is best", () => {
-    expect(Math.abs(armAt(SWING.best))).toBeLessThan(0.3);
+    expect(Math.abs(armAt(SWING.best))).toBeLessThan(0.05);
     expect(armAt(SWING.back)).toBeLessThan(-1.2);
   });
 

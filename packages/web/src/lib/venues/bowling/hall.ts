@@ -17,10 +17,10 @@ export const APPROACH = 3.4;
 export const LANES: readonly number[] = [0, 1, 2, 3].map((i) => HALL.halfWidth - EDGE - LANE.halfReach - (3 - i) * PITCH);
 export const AISLE = LANES[0]! - LANE.halfReach - CAPPING / 2;
 export const PAIRS: readonly number[] = [0, 2].map((i) => (LANES[i]! + LANES[i + 1]!) / 2);
-export const PAIR_WIDTH = PITCH * 2 - 0.02;
+export const PAIR_WIDTH = PITCH * 2;
 export const STEPS = { risers: 4, tread: 0.3, from: -HALL.halfWidth, width: 1.5 } as const;
 export const RIBS: readonly number[] = Array.from({ length: 9 }, (_, i) => HALL.gallery - 1.6 - i * 2.05);
-export const MASK = { foot: 0.72, height: 1.25, width: PITCH * 4, out: FOUL_LINE - LANE.headPin + 0.28 } as const;
+export const MASK = { foot: 0.72, height: 1.25, width: PITCH * 4, out: FOUL_LINE - LANE.headPin + 0.74 } as const;
 
 export function levelAt(across: number, out: number): number {
   if (out > HALL.gallery) return HALL.drop;
