@@ -5753,7 +5753,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             !insideBuildingNow
               ? sampleSkateparkSurface(rigLayoutX, rigLayoutY, layout)
               : null;
-          const footY = isSelf ? skateparkAirRef.current.airY : (avatar.elev ?? 0);
+          const elevation = avatar.perch && !ridden ? 0 : avatar.elev;
+          const footY = isSelf ? skateparkAirRef.current.airY : elevation;
           const walkerFloorY = getWalkerFloorY(rig.root);
           const roofY = ridden ? (roofs!.under([rig.root.position.x, rig.root.position.z], walkerFloorY + footY, ridden)?.height ?? walkerFloorY) - walkerFloorY : 0;
           const furnSupportY = sittingId
@@ -5817,8 +5818,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             air.prevWasLip = Boolean(skateSurf?.isLip);
             air.prevLaunchFactor = skateSurf?.launchSpeedFactor ?? 0;
             rampExtraY = air.airY;
-          } else if (!sittingId && (avatar.elev ?? 0) > rampExtraY) {
-            rampExtraY = avatar.elev ?? 0;
+          } else if (!sittingId && elevation > rampExtraY) {
+            rampExtraY = elevation;
           }
           if (skateSurf && rampExtraY <= skateSurf.surfaceY + 0.08 && (skateSurf.slopeWorldX !== 0 || skateSurf.slopeWorldZ !== 0)) {
             const forwardX = Math.sin(rig.currentYaw);
@@ -6375,7 +6376,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (usesLegs) {
             const isAirborne = isSelf
               ? skateparkAirRef.current.airY > skateparkAirRef.current.prevSurfaceY + 0.02
-              : (avatar.elev ?? 0) > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
+              : elevation > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
             const gaitFrame = rig.gait.step(dt, !isAirborne, partner && !isWithin ? rig.gesturing.posture : rig.standing.isActive ? rig.standing.posture : rig.idle.idling);
             rig.leftLead = gaitFrame.leftLead;
             rig.running = gaitFrame.running;
