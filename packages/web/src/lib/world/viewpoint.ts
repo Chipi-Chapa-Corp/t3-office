@@ -30,12 +30,14 @@ const SHORTEST_ARM = 1.4;
 const BUILDING_GAP = 0.8;
 const BLEND_SPEED = 9;
 const ARM_SPEED = 12;
+const LEAN_SPEED = 9;
 const STROLL = 0.52;
 const REACH = 5.5;
 const PATIENCE = 2;
 const CAPTION = { ahead: 3, below: 0.75, overhead: 3.3 } as const;
 const THROW_ANGLE = 0.62;
 const THROW_ABOVE_LOOK = 0.24;
+const UPRIGHT = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const MIDDLE = new THREE.Vector2();
 const caster = new THREE.Raycaster();
@@ -70,6 +72,7 @@ export type MouseMode = "orbit" | "free" | "held";
 export interface ViewFrame {
   readonly focus: THREE.Vector3;
   readonly head: THREE.Object3D | null;
+  readonly ridingBody: THREE.Object3D | null;
   readonly distance: number;
   readonly buildings: readonly Building[];
   readonly solids: ColliderField;
@@ -81,6 +84,8 @@ export interface ViewFrame {
 
 const direction = new THREE.Vector3();
 const headAt = new THREE.Vector3();
+const bodyAt = new THREE.Vector3();
+const leaning = new THREE.Vector3();
 const midriff = new THREE.Vector3();
 const toCamera = new THREE.Vector3();
 
@@ -151,6 +156,7 @@ export class Viewpoint {
   readonly #isMouseLent: () => boolean;
   readonly #listeners = new AbortController();
   readonly #eye = new THREE.Vector3();
+  readonly #lean = new THREE.Vector3();
   #fov = ORBIT_FOV;
   #near = 0.5;
   #closeness: number;
@@ -313,7 +319,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, distance, buildings, solids, floorAt, room, rose, dt }: ViewFrame): void {
+  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, rose, dt }: ViewFrame): void {
     if (this.#peering) {
       this.#peer(this.#peering);
       return;
@@ -342,8 +348,10 @@ export class Viewpoint {
     if (head) {
       head.updateWorldMatrix(true, false);
       head.localToWorld(headAt.set(0, 0.2, 0.06));
-      this.#eye.x = focus.x;
-      this.#eye.z = focus.z;
+      if (ridingBody) leaning.copy(headAt).sub(bodyAt.setFromMatrixPosition(ridingBody.matrixWorld));
+      this.#lean.lerp(ridingBody ? leaning : UPRIGHT, Math.min(1, dt * LEAN_SPEED));
+      this.#eye.x = focus.x + this.#lean.x;
+      this.#eye.z = focus.z + this.#lean.z;
       this.#eye.y += rose;
       this.#eye.y += (headAt.y + rose - this.#eye.y) * (closeness === 0 ? 1 : Math.min(1, dt * 14));
       this.position.lerp(this.#eye, closeness);
