@@ -227,7 +227,6 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
   const instance = new THREE.Matrix4();
   const matrix = new THREE.Matrix4();
   const box = new THREE.Box3();
-  const vertex = new THREE.Vector3();
   world.root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || isPassable(object) || isUnseen(object)) return;
     const position = object.geometry.getAttribute("position");
@@ -245,8 +244,12 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
       if (box.max.x < grid.minX || box.max.z < grid.minZ || box.min.x > grid.x(grid.cols - 1) || box.min.z > grid.z(grid.floor.length - 1)) continue;
       if (box.max.y < LOWEST_FLOOR - 0.1 || box.min.y > HIGHEST_FLOOR + BODY_SLAB.to + CEILING_SLACK) continue;
       const positions = new Float32Array(position.count * 3);
+      const m = matrix.elements;
       for (let v = 0; v < position.count; v += 1) {
-        vertex.fromBufferAttribute(position, v).applyMatrix4(matrix).toArray(positions, v * 3);
+        const [x, y, z] = [position.getX(v), position.getY(v), position.getZ(v)];
+        positions[v * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
+        positions[v * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+        positions[v * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
       }
       grid.addTriangles(positions, index, owner);
     }

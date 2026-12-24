@@ -1,69 +1,101 @@
 import { BODY_SLAB } from "@t3-office/protocol";
 
 export type Point = readonly [x: number, y: number, z: number];
-type Polygon = readonly Point[];
-type Triangle = readonly [Point, Point, Point];
+const NEARLY_LEVEL = 1e-9;
+const HAIR = 1e-6;
+const PATCH = 4;
+const MOST_CORNERS = 16;
 
-export function clip(polygon: Polygon, axis: 0 | 1 | 2, limit: number, keepsAbove: boolean): Polygon {
-  const clipped: Point[] = [];
-  for (let i = 0; i < polygon.length; i += 1) {
-    const a = polygon[i]!;
-    const b = polygon[(i + 1) % polygon.length]!;
-    const isInsideA = keepsAbove ? a[axis] >= limit : a[axis] <= limit;
-    const isInsideB = keepsAbove ? b[axis] >= limit : b[axis] <= limit;
-    if (isInsideA) clipped.push(a);
-    if (isInsideA !== isInsideB) {
-      const share = (limit - a[axis]) / (b[axis] - a[axis]);
-      clipped.push([a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share]);
+class Outline {
+  count = 0;
+  readonly x = new Float64Array(MOST_CORNERS);
+  readonly y = new Float64Array(MOST_CORNERS);
+  readonly z = new Float64Array(MOST_CORNERS);
+
+  clear(): void {
+    this.count = 0;
+  }
+
+  add(x: number, y: number, z: number): void {
+    const at = this.count;
+    this.x[at] = x;
+    this.y[at] = y;
+    this.z[at] = z;
+    this.count = at + 1;
+  }
+
+  clipTo(clipped: Outline, along: "x" | "y" | "z", limit: number, keepsAbove: boolean): void {
+    clipped.count = 0;
+    const { x, y, z, count } = this;
+    const way = this[along];
+    for (let i = 0; i < count; i += 1) {
+      const next = i + 1 === count ? 0 : i + 1;
+      const [a, b] = [way[i]!, way[next]!];
+      const isInsideA = keepsAbove ? a >= limit : a <= limit;
+      const isInsideB = keepsAbove ? b >= limit : b <= limit;
+      if (isInsideA) clipped.add(x[i]!, y[i]!, z[i]!);
+      if (isInsideA === isInsideB) continue;
+      const share = (limit - a) / (b - a);
+      clipped.add(x[i]! + (x[next]! - x[i]!) * share, y[i]! + (y[next]! - y[i]!) * share, z[i]! + (z[next]! - z[i]!) * share);
     }
   }
-  return clipped;
 }
 
-function overlapsSquare(polygon: Polygon, x: number, z: number, half: number): boolean {
-  for (let i = 0; i < polygon.length; i += 1) {
-    const a = polygon[i]!;
-    const b = polygon[(i + 1) % polygon.length]!;
-    const normalX = b[2] - a[2];
-    const normalZ = a[0] - b[0];
+function leastOf(values: Float64Array, count: number): number {
+  let least = Infinity;
+  for (let i = 0; i < count; i += 1) if (values[i]! < least) least = values[i]!;
+  return least;
+}
+
+function mostOf(values: Float64Array, count: number): number {
+  let most = -Infinity;
+  for (let i = 0; i < count; i += 1) if (values[i]! > most) most = values[i]!;
+  return most;
+}
+
+const triangle = new Outline();
+const lower = new Outline();
+const slab = new Outline();
+const pieces = [new Outline(), new Outline(), new Outline(), new Outline()] as const;
+const edgeX = new Float64Array(MOST_CORNERS);
+const edgeZ = new Float64Array(MOST_CORNERS);
+const edgeFrom = new Float64Array(MOST_CORNERS);
+const edgeTo = new Float64Array(MOST_CORNERS);
+
+function overlapsSquare({ x: xs, z: zs, count }: Outline, x: number, z: number, half: number): boolean {
+  for (let i = 0; i < count; i += 1) {
+    const [normalX, normalZ] = [edgeX[i]!, edgeZ[i]!];
     const reach = (Math.abs(normalX) + Math.abs(normalZ)) * half;
     let min = Infinity;
     let max = -Infinity;
-    for (const point of polygon) {
-      const along = (point[0] - x) * normalX + (point[2] - z) * normalZ;
-      min = Math.min(min, along);
-      max = Math.max(max, along);
+    for (let k = 0; k < count; k += 1) {
+      const along = (xs[k]! - x) * normalX + (zs[k]! - z) * normalZ;
+      if (along < min) min = along;
+      if (along > max) max = along;
     }
     if (min > reach || max < -reach) return false;
   }
   return true;
 }
 
-const NEARLY_LEVEL = 1e-9;
-const HAIR = 1e-6;
-
-interface CellRange {
-  readonly col0: number;
-  readonly col1: number;
-  readonly row0: number;
-  readonly row1: number;
-}
-
-interface Edge {
-  readonly x: number;
-  readonly z: number;
-  readonly from: number;
-  readonly to: number;
-}
-
-function edgesOf(polygon: Polygon, half: number): Edge[] {
-  return polygon.map((a, i) => {
-    const b = polygon[(i + 1) % polygon.length]!;
-    const [x, z] = [b[2] - a[2], a[0] - b[0]];
-    const reach = (Math.abs(x) + Math.abs(z)) * half;
-    const along = polygon.map((point) => point[0] * x + point[2] * z);
-    return { x, z, from: Math.min(...along) - reach, to: Math.max(...along) + reach };
-  });
+function measureEdges({ x, z, count }: Outline, half: number): void {
+  for (let i = 0; i < count; i += 1) {
+    const next = i + 1 === count ? 0 : i + 1;
+    const normalX = z[next]! - z[i]!;
+    const normalZ = x[i]! - x[next]!;
+    const reach = (Math.abs(normalX) + Math.abs(normalZ)) * half;
+    let min = Infinity;
+    let max = -Infinity;
+    for (let k = 0; k < count; k += 1) {
+      const along = x[k]! * normalX + z[k]! * normalZ;
+      if (along < min) min = along;
+      if (along > max) max = along;
+    }
+    edgeX[i] = normalX;
+    edgeZ[i] = normalZ;
+    edgeFrom[i] = min - reach;
+    edgeTo[i] = max + reach;
+  }
 }
 
 export class HeightGrid {
@@ -93,9 +125,31 @@ export class HeightGrid {
     this.owner = new Int32Array(this.cols * this.rows).fill(-1);
     this.underfoot = new Float32Array(this.cols * this.rows).fill(-Infinity);
     this.underfootOwner = new Int32Array(this.cols * this.rows).fill(-1);
-    this.floor = new Float32Array(this.cols * this.rows);
-    for (let index = 0; index < this.floor.length; index += 1) this.floor[index] = floorYAt(this.x(index), this.z(index));
+    this.floor = new Float32Array(this.cols * this.rows).fill(NaN);
+    this.#layFloor(floorYAt);
     this.#highestReach = this.floor.reduce((highest, floor) => Math.max(highest, floor), -Infinity) + ceiling;
+  }
+
+  #layFloor(floorYAt: (x: number, z: number) => number): void {
+    const { floor, cols, rows } = this;
+    const know = (index: number): number => {
+      if (Number.isNaN(floor[index]!)) floor[index] = floorYAt(this.x(index), this.z(index));
+      return floor[index]!;
+    };
+    for (let row = 0; row < rows; row += PATCH) {
+      const lastRow = Math.min(rows - 1, row + PATCH);
+      for (let col = 0; col < cols; col += PATCH) {
+        const lastCol = Math.min(cols - 1, col + PATCH);
+        const height = know(row * cols + col);
+        const isLevel = know(row * cols + lastCol) === height && know(lastRow * cols + col) === height && know(lastRow * cols + lastCol) === height;
+        for (let y = row; y <= lastRow; y += 1) {
+          for (let index = y * cols + col; index <= y * cols + lastCol; index += 1) {
+            if (isLevel && Number.isNaN(floor[index]!)) floor[index] = height;
+            else know(index);
+          }
+        }
+      }
+    }
   }
 
   x(index: number): number {
@@ -112,113 +166,124 @@ export class HeightGrid {
     return col < 0 || row < 0 || col >= this.cols || row >= this.rows ? -1 : row * this.cols + col;
   }
 
-  #cellsUnder(polygon: Polygon): CellRange {
-    const xs = polygon.map((point) => point[0]);
-    const zs = polygon.map((point) => point[2]);
-    return {
-      col0: Math.max(0, Math.floor((Math.min(...xs) - this.minX) / this.cell)),
-      col1: Math.min(this.cols - 1, Math.floor((Math.max(...xs) - this.minX) / this.cell)),
-      row0: Math.max(0, Math.floor((Math.min(...zs) - this.minZ) / this.cell)),
-      row1: Math.min(this.rows - 1, Math.floor((Math.max(...zs) - this.minZ) / this.cell)),
-    };
-  }
-
-  #visitCells(polygon: Polygon, half: number, visit: (index: number, x: number, z: number) => void): void {
-    const { col0, col1, row0, row1 } = this.#cellsUnder(polygon);
-    const edges = edgesOf(polygon, half);
+  #visitCells(outline: Outline, half: number, visit: (index: number, x: number, z: number) => void): void {
+    const { minX, minZ, cell, cols } = this;
+    const { x: xs, z: zs, count } = outline;
+    const col0 = Math.max(0, Math.floor((leastOf(xs, count) - minX) / cell));
+    const col1 = Math.min(cols - 1, Math.floor((mostOf(xs, count) - minX) / cell));
+    const row0 = Math.max(0, Math.floor((leastOf(zs, count) - minZ) / cell));
+    const row1 = Math.min(this.rows - 1, Math.floor((mostOf(zs, count) - minZ) / cell));
+    measureEdges(outline, half);
     for (let row = row0; row <= row1; row += 1) {
-      const start = row * this.cols;
-      const z = this.z(start);
-      let [from, to, sureFrom, sureTo] = [col0, col1, col0, col1];
-      for (const edge of edges) {
-        const [low, high] = [edge.from - z * edge.z, edge.to - z * edge.z];
-        if (Math.abs(edge.x) < NEARLY_LEVEL) {
+      const start = row * cols;
+      const z = minZ + (row + 0.5) * cell;
+      let from = col0;
+      let to = col1;
+      let sureFrom = col0;
+      let sureTo = col1;
+      for (let i = 0; i < count; i += 1) {
+        const x = edgeX[i]!;
+        const low = edgeFrom[i]! - z * edgeZ[i]!;
+        const high = edgeTo[i]! - z * edgeZ[i]!;
+        if (Math.abs(x) < NEARLY_LEVEL) {
           if (low > HAIR || high < -HAIR) to = -1;
           if (low > -HAIR || high < HAIR) sureTo = -1;
           continue;
         }
-        const [left, right] = edge.x > 0 ? [low / edge.x, high / edge.x] : [high / edge.x, low / edge.x];
-        const [first, last] = [(left - this.minX) / this.cell - 0.5, (right - this.minX) / this.cell - 0.5];
+        const first = ((x > 0 ? low : high) / x - minX) / cell - 0.5;
+        const last = ((x > 0 ? high : low) / x - minX) / cell - 0.5;
         from = Math.max(from, Math.floor(first));
         to = Math.min(to, Math.ceil(last));
         sureFrom = Math.max(sureFrom, Math.ceil(first) + 1);
         sureTo = Math.min(sureTo, Math.floor(last) - 1);
       }
       for (let col = from; col <= to; col += 1) {
-        const x = this.x(start + col);
-        if ((col >= sureFrom && col <= sureTo) || overlapsSquare(polygon, x, z, half)) visit(start + col, x, z);
+        const x = minX + (col + 0.5) * cell;
+        if ((col >= sureFrom && col <= sureTo) || overlapsSquare(outline, x, z, half)) visit(start + col, x, z);
       }
     }
   }
 
-  #visitHeights([a, b, c]: Triangle, polygon: Polygon, half: number, visit: (index: number, lowest: number, highest: number) => void): void {
-    const normalX = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
-    const normalY = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
-    const normalZ = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  #visitHeights(outline: Outline, half: number, visit: (index: number, lowest: number, highest: number) => void): void {
+    const { x: xs, y: ys, z: zs } = triangle;
+    const [ax, ay, az] = [xs[0]!, ys[0]!, zs[0]!];
+    const [ux, uy, uz] = [xs[1]! - ax, ys[1]! - ay, zs[1]! - az];
+    const [vx, vy, vz] = [xs[2]! - ax, ys[2]! - ay, zs[2]! - az];
+    const normalX = uy * vz - uz * vy;
+    const normalY = uz * vx - ux * vz;
+    const normalZ = ux * vy - uy * vx;
+    const lowest = leastOf(outline.y, outline.count);
+    const highest = mostOf(outline.y, outline.count);
     if (Math.abs(normalX) + Math.abs(normalZ) > Math.abs(normalY)) {
-      return this.#visitCells(polygon, half, (index, x, z) => {
-        let part = clip(polygon, 0, x - half, true);
-        part = clip(part, 0, x + half, false);
-        part = clip(part, 2, z - half, true);
-        part = clip(part, 2, z + half, false);
-        if (part.length === 0) return;
-        const inside = part.map((point) => point[1]);
-        visit(index, Math.min(...inside), Math.max(...inside));
+      const [one, two, three, four] = pieces;
+      this.#visitCells(outline, half, (index, x, z) => {
+        outline.clipTo(one, "x", x - half, true);
+        one.clipTo(two, "x", x + half, false);
+        two.clipTo(three, "z", z - half, true);
+        three.clipTo(four, "z", z + half, false);
+        if (four.count > 0) visit(index, leastOf(four.y, four.count), mostOf(four.y, four.count));
       });
+      return;
     }
-    const heights = polygon.map((point) => point[1]);
-    const [lowest, highest] = [Math.min(...heights), Math.max(...heights)];
     const spread = ((Math.abs(normalX) + Math.abs(normalZ)) / Math.abs(normalY)) * half;
-    this.#visitCells(polygon, half, (index, x, z) => {
-      const height = a[1] - (normalX * (x - a[0]) + normalZ * (z - a[2])) / normalY;
+    this.#visitCells(outline, half, (index, x, z) => {
+      const height = ay - (normalX * (x - ax) + normalZ * (z - az)) / normalY;
       visit(index, Math.max(lowest, height - spread), Math.min(highest, height + spread));
     });
   }
 
   addTriangles(positions: ArrayLike<number>, index: ArrayLike<number> | null, owner: number): void {
-    const cornerAt = (i: number) => (index ? index[i]! : i) * 3;
-    const corner = (at: number): Point => [positions[at]!, positions[at + 1]!, positions[at + 2]!];
+    const { minX, minZ, cell, cols, floor: floors } = this;
     const count = index ? index.length : positions.length / 3;
+    const { x: xs, y: ys, z: zs } = triangle;
+    triangle.count = 3;
     for (let i = 0; i + 2 < count; i += 3) {
-      const [a, b, c] = [cornerAt(i), cornerAt(i + 1), cornerAt(i + 2)];
-      const lowest = Math.min(positions[a + 1]!, positions[b + 1]!, positions[c + 1]!);
+      for (let corner = 0; corner < 3; corner += 1) {
+        const at = (index ? index[i + corner]! : i + corner) * 3;
+        xs[corner] = positions[at]!;
+        ys[corner] = positions[at + 1]!;
+        zs[corner] = positions[at + 2]!;
+      }
+      const lowest = Math.min(ys[0]!, ys[1]!, ys[2]!);
       if (lowest > this.#highestReach) continue;
-      const [ax, bx, cx, az, bz, cz] = [positions[a]!, positions[b]!, positions[c]!, positions[a + 2]!, positions[b + 2]!, positions[c + 2]!];
-      const col0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - this.minX) / this.cell));
-      const col1 = Math.min(this.cols - 1, Math.floor((Math.max(ax, bx, cx) - this.minX) / this.cell));
-      const row0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - this.minZ) / this.cell));
-      const row1 = Math.min(this.rows - 1, Math.floor((Math.max(az, bz, cz) - this.minZ) / this.cell));
+      const col0 = Math.max(0, Math.floor((Math.min(xs[0]!, xs[1]!, xs[2]!) - minX) / cell));
+      const col1 = Math.min(cols - 1, Math.floor((Math.max(xs[0]!, xs[1]!, xs[2]!) - minX) / cell));
+      const row0 = Math.max(0, Math.floor((Math.min(zs[0]!, zs[1]!, zs[2]!) - minZ) / cell));
+      const row1 = Math.min(this.rows - 1, Math.floor((Math.max(zs[0]!, zs[1]!, zs[2]!) - minZ) / cell));
       let lowestFloor = Infinity;
       let highestFloor = -Infinity;
       for (let row = row0; row <= row1; row += 1) {
-        for (let cell = row * this.cols + col0; cell <= row * this.cols + col1; cell += 1) {
-          const floor = this.floor[cell]!;
+        for (let at = row * cols + col0; at <= row * cols + col1; at += 1) {
+          const floor = floors[at]!;
           if (floor < lowestFloor) lowestFloor = floor;
           if (floor > highestFloor) highestFloor = floor;
         }
       }
       if (lowest > highestFloor + this.ceiling) continue;
-      const triangle: Triangle = [corner(a), corner(b), corner(c)];
-      if (lowest < highestFloor + BODY_SLAB.from) this.#standOn(triangle, owner);
-      const highest = Math.max(positions[a + 1]!, positions[b + 1]!, positions[c + 1]!);
+      if (lowest < highestFloor + BODY_SLAB.from) this.#standOn(owner);
+      const highest = Math.max(ys[0]!, ys[1]!, ys[2]!);
       if (highest < lowestFloor + BODY_SLAB.from) continue;
-      this.#block(triangle, lowestFloor + BODY_SLAB.from, highestFloor + this.ceiling, owner);
+      this.#block(lowest, highest, lowestFloor + BODY_SLAB.from, highestFloor + this.ceiling, owner);
     }
   }
 
-  #standOn(triangle: Triangle, owner: number): void {
-    this.#visitHeights(triangle, triangle, 0, (index, _, surface) => {
+  #standOn(owner: number): void {
+    this.#visitHeights(triangle, 0, (index, _, surface) => {
       if (surface >= this.floor[index]! + BODY_SLAB.from || surface <= this.underfoot[index]!) return;
       this.underfoot[index] = surface;
       this.underfootOwner[index] = owner;
     });
   }
 
-  #block(triangle: Triangle, from: number, to: number, owner: number): void {
-    const isWithin = triangle.every((point) => point[1] >= from && point[1] <= to);
-    const polygon = isWithin ? triangle : clip(clip(triangle, 1, from, true), 1, to, false);
-    if (polygon.length === 0) return;
-    this.#visitHeights(triangle, polygon, this.cell / 2, (index, low, high) => {
+  #block(lowest: number, highest: number, from: number, to: number, owner: number): void {
+    let outline = triangle;
+    if (lowest < from || highest > to) {
+      triangle.clipTo(lower, "y", from, true);
+      lower.clipTo(slab, "y", to, false);
+      outline = slab;
+    }
+    if (outline.count === 0) return;
+    this.#visitHeights(outline, this.cell / 2, (index, low, high) => {
       const floor = this.floor[index]!;
       if (high < floor + BODY_SLAB.from || low > floor + this.ceiling) return;
       this.bottom[index] = Math.min(this.bottom[index]!, low);
@@ -262,6 +327,8 @@ export class HeightGrid {
     };
     for (let col = 0; col < this.cols; col += 1) transform(col, this.cols, this.rows);
     for (let row = 0; row < this.rows; row += 1) transform(row * this.cols, 1, this.cols);
-    return Float32Array.from(squared, (value) => Math.sqrt(value) * this.cell);
+    const distance = new Float32Array(squared.length);
+    for (let i = 0; i < distance.length; i += 1) distance[i] = Math.sqrt(squared[i]!) * this.cell;
+    return distance;
   }
 }
