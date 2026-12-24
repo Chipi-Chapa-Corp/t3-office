@@ -18,15 +18,15 @@ function cafeSet(): Carver {
   a.cylinder(0.2, 0.03, [0, 0, 0], navy, 0, 10);
   a.cylinder(0.03, 0.7, [0, 0, 0.02], navy, 0, 6);
   a.cylinder(0.38, 0.035, [0, 0, 0.71], cream, 0.01, 16);
-  for (const s of SIDES) {
-    a.cylinder(0.045, 0.07, [s * 0.16, 0.06 * s, 0.745], s < 0 ? white : teal, 0, 8);
-    a.at([s * 0.78, 0, 0], [0, 0, s * 0.18], () => {
+  for (const s of SIDES) a.cylinder(0.045, 0.07, [s * 0.16, 0.06 * s, 0.745], s < 0 ? white : teal, 0, 8);
+  a.mirrored(() => {
+    a.at([0.78, 0, 0], [0, 0, 0.18], () => {
       a.box([0.4, 0.4, 0.04], [0, 0, 0.45], oak, 0.01);
       for (const x of SIDES) for (const y of SIDES) a.tube([[x * 0.17, y * 0.17, 0.44], [x * 0.2, y * 0.2, 0]], 0.014, navy, 4);
-      for (const y of SIDES) a.tube([[s * 0.17, y * 0.17, 0.44], [s * 0.24, y * 0.18, 0.88]], 0.014, navy, 4);
-      for (const z of [0.66, 0.8]) a.box([0.025, 0.38, 0.07], [s * (0.13 + z * 0.12), 0, z], oak);
+      for (const y of SIDES) a.tube([[0.17, y * 0.17, 0.44], [0.24, y * 0.18, 0.88]], 0.014, navy, 4);
+      for (const z of [0.66, 0.8]) a.box([0.025, 0.38, 0.07], [0.13 + z * 0.12, 0, z], oak);
     });
-  }
+  });
   return a;
 }
 

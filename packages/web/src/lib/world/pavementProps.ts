@@ -9,24 +9,24 @@ const CHROME = 0xc9ced4;
 
 function fruitCrates(): Carver {
   const a = new Carver(91, 0.5);
-  for (const s of SIDES) {
-    a.box([0.06, 0.06, 0.78], [s * 0.8, 0.3, 0.39], walnut);
-    a.box([0.06, 0.06, 0.4], [s * 0.8, -0.32, 0.2], walnut);
-    a.box([0.05, 0.72, 0.05], [s * 0.8, 0, 0.56], walnut, 0, { turn: [0.55, 0, 0] });
-  }
+  a.mirrored(() => {
+    a.box([0.06, 0.06, 0.78], [0.8, 0.3, 0.39], walnut);
+    a.box([0.06, 0.06, 0.4], [0.8, -0.32, 0.2], walnut);
+    a.box([0.05, 0.72, 0.05], [0.8, 0, 0.56], walnut, 0, { turn: [0.55, 0, 0] });
+  });
   const goods = [red, orange, 0x8cc859, lemon, 0x7d5a8c, 0xc9d86a] as const;
   for (const [row, y, z] of [[0, -0.2, 0.42], [1, 0.2, 0.68]] as const) {
-    for (let i = 0; i < 3; i += 1) {
-      const color = goods[row * 3 + i]!;
-      a.at([(i - 1) * 0.56, y, z], [0.4, 0, 0], () => {
-        a.box([0.52, 0.42, 0.03], [0, 0, 0.02], oak);
-        for (const s of SIDES) {
-          a.box([0.52, 0.025, 0.14], [0, s * 0.2, 0.08], oak);
-          a.box([0.025, 0.4, 0.14], [s * 0.25, 0, 0.08], oak);
-        }
-        for (let k = 0; k < 6; k += 1) a.ball(0.085, [-0.15 + (k % 3) * 0.15, -0.09 + Math.floor(k / 3) * 0.18, 0.13 + (k % 2) * 0.02], color, 1);
+    a.at([0, y, z], [0.4, 0, 0], () => {
+      a.box([1.64, 0.42, 0.03], [0, 0, 0.02], oak);
+      for (const s of SIDES) a.box([1.64, 0.025, 0.14], [0, s * 0.2, 0.08], oak);
+      a.mirrored(() => {
+        for (const [x, thick] of [[0.28, 0.05], [0.81, 0.025]] as const) a.box([thick, 0.4, 0.14], [x, 0, 0.08], oak);
       });
-    }
+      for (let i = 0; i < 18; i += 1) {
+        const [crate, k] = [Math.floor(i / 6), i % 6];
+        a.ball(0.085, [(crate - 1) * 0.56 - 0.15 + (k % 3) * 0.15, -0.09 + Math.floor(k / 3) * 0.18, 0.13 + (k % 2) * 0.02], goods[row * 3 + crate]!, 1);
+      }
+    });
   }
   a.box([0.3, 0.015, 0.2], [0.56, -0.5, 0.52], ink, 0, { turn: [0.4, 0, 0] });
   return a;
@@ -76,13 +76,13 @@ function moped(): Carver {
 function bikeShed(): Carver {
   const a = new Carver(94, 0.6);
   const [w, d] = [3.2, 1.5];
-  for (let i = 0; i < 16; i += 1) a.box([0.19, 0.04, 2.1], [-w / 2 + 0.1 + i * 0.2, d / 2 - 0.03, 1.05], i % 3 ? oak : 0xcf9c60, 0.006);
-  for (const s of SIDES) {
-    for (let i = 0; i < 4; i += 1) a.box([0.04, 0.19, 1.05], [s * (w / 2 - 0.02), d / 2 - 0.15 - i * 0.2, 0.53], oak, 0.006);
-    a.box([0.09, 0.09, 1.86], [s * (w / 2 - 0.05), -d / 2 + 0.06, 0.93], walnut);
-  }
+  a.mirrored(() => {
+    for (let i = 0; i < 8; i += 1) a.box([0.19, 0.04, 2.1], [0.1 + i * 0.2, d / 2 - 0.03, 1.05], i % 3 ? oak : 0xcf9c60, 0.006);
+    for (let i = 0; i < 4; i += 1) a.box([0.04, 0.19, 1.05], [w / 2 - 0.02, d / 2 - 0.15 - i * 0.2, 0.53], oak, 0.006);
+    a.box([0.09, 0.09, 1.86], [w / 2 - 0.05, -d / 2 + 0.06, 0.93], walnut);
+    for (let i = 0; i < 4; i += 1) a.box([0.04, 1.72, 0.03], [(i * w) / 6, 0, 2.06], 0x46669c, 0, { turn: [0.16, 0, 0] });
+  });
   a.box([w + 0.3, 1.72, 0.05], [0, 0, 2.02], navy, 0, { turn: [0.16, 0, 0] });
-  for (let i = 0; i < 7; i += 1) a.box([0.04, 1.72, 0.03], [-w / 2 + (i * w) / 6, 0, 2.06], 0x46669c, 0, { turn: [0.16, 0, 0] });
   for (const [x, z] of [[-1.05, 0.2], [-0.55, 0.2], [-0.8, 0.5]] as const) a.at([x, 0.45, z], [Math.PI / 2, 0, 0], () => a.cylinder(0.17, 0.4, [0, 0, -0.2], walnut, 0, 9));
   a.box([0.7, 0.4, 0.42], [0.95, 0.42, 0.21], sand, 0.02);
   a.box([0.74, 0.44, 0.05], [0.95, 0.42, 0.44], amber, 0.01);
