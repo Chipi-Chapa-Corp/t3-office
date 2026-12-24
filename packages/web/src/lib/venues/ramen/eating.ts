@@ -206,7 +206,7 @@ export function eat({ room, notes, move, show, play, bend, direct }: LiveRoom<Mo
       leaning[seat]! += (wanted - leaning[seat]!) * (1 - Math.exp(-dt * LEANS.hurry));
       const share = leaning[seat]!;
       if (guest && share > 0.01) bend(guest, ({ spine, rightArm, rightElbow }) => {
-        spine.rotation.x += LEANS.by * share;
+        spine.rotation.x = LEANS.by * share;
         rightArm.rotation.x += (LEANS.arm - rightArm.rotation.x) * share;
         rightArm.rotation.z += (LEANS.inward - rightArm.rotation.z) * share;
         rightElbow.rotation.x += (LEANS.elbow - rightElbow.rotation.x) * share;

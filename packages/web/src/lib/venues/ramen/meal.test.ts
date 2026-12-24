@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Bench } from "@t3-office/protocol";
+import * as THREE from "three";
+import { BONES } from "../../people/form.ts";
+import type { Skeleton } from "../../people/skeleton.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { eat, type Mover, tableware } from "./eating.ts";
 import { canSlurp, isBroth, isEaten, ITEMS, leftOf, type Meal, MOUTHFULS, readMeal, takes, writeMeal } from "./meal.ts";
@@ -13,6 +16,7 @@ function openBar() {
   const notes = new Map<string, Bench>();
   const [shown, placed] = [new Map<Mover, boolean>(), new Map<Mover, Piece>()];
   const heard: string[] = [];
+  const skeleton = Object.fromEntries(BONES.map((bone) => [bone, new THREE.Object3D()])) as unknown as Skeleton;
   let clock = 1000;
   const live: LiveRoom<Mover> = {
     room: ROOM,
@@ -24,7 +28,7 @@ function openBar() {
     pose: () => undefined,
     signal: () => undefined,
     shine: () => undefined,
-    bend: () => undefined,
+    bend: (_, bend) => bend(skeleton),
     direct: () => undefined,
   };
   const running = eat(live, [[0, 2]], [0, 0, -3.7]);
@@ -36,7 +40,7 @@ function openBar() {
     wait(FRAME, guests, [code]);
     wait(1, guests);
   };
-  return { notes, shown, placed, heard, sit, wait, tap, meal: (stool: number) => readMeal(notes.get(`bowl${stool - 1}`) ?? null, null) };
+  return { notes, shown, placed, heard, skeleton, sit, wait, tap, meal: (stool: number) => readMeal(notes.get(`bowl${stool - 1}`) ?? null, null) };
 }
 
 describe("a bowl of ramen", () => {
@@ -98,6 +102,16 @@ describe("somebody at the counter", () => {
     wait(1, [sit(1)], ["Space"]);
     expect(meal(1)!.mouthfuls).toBeGreaterThan(0);
     expect(meal(2)).toBeNull();
+  });
+
+  it("leans over the bowl and sits up again, however many frames it takes", () => {
+    const { sit, wait, skeleton } = openBar();
+    const you = [sit(1)];
+    wait(2, you, ["Space"]);
+    expect(skeleton.spine.rotation.x).toBeGreaterThan(0.2);
+    expect(skeleton.spine.rotation.x).toBeLessThan(0.5);
+    wait(4, you);
+    expect(skeleton.spine.rotation.x).toBeLessThan(0.02);
   });
 
   it("hides what was eaten", () => {
