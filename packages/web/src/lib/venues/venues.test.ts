@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
 import { BenchStore } from "../benchStore.ts";
 import { STEP_UP_HEIGHT } from "../collisions.ts";
+import type { Surroundings } from "../offers/offer.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
@@ -16,23 +17,25 @@ import { Darkroom } from "../things/darkroom.ts";
 import { standWith } from "../things/testing/standWith.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
-import { collideSpaces, planHall } from "../world/halls.ts";
+import { collideSpaces, type Hall, planHall } from "../world/halls.ts";
 import { SIGNS } from "../world/houseRow.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { BLOCK_Y } from "../world/levels.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Stance, toWorldSpot } from "../world/plan.ts";
 import type { Shop } from "../world/shopPlan.ts";
+import { drawTown, walkInto } from "../world/testing/openTown.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
+import type { Ward } from "../world/ward.ts";
 import { HALL_WALLS } from "./hallWalls.ts";
-import { VENUES, type VenueFront } from "./index.ts";
+import { venueOf, VENUES, type VenueFront } from "./index.ts";
 import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
 import { hallPremisesOf, premisesOf, roomOf } from "./premises.ts";
 import type { Deed, Moment, Piece, Recipes, Room, Venue } from "./venue.ts";
 import { openVenue } from "./venuePack.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 import { stubRoom } from "./testing/stubRoom.ts";
-import { Venues } from "./venues.ts";
+import { offerDeed, offerVenueKeys, Venues } from "./venues.ts";
 
 const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
 const STRIDE = 0.1;
@@ -58,6 +61,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
+const roomIn = (place: Shop | Hall): Room => ("plan" in place ? hallPremisesOf([place])[0]!.room : roomOf(place));
 const openPack = (name: string) => openVenue(packs.get(name)!.bytes);
 
 function shopOf(trade: string): Shop {
@@ -325,4 +329,48 @@ describe("the venues of the town", () => {
       expect(outside.sent).toEqual(answer);
     }
   });
+
+  it("have something to do for somebody who walks through them, in the old town and in every open quarter", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      const pack = packs.get(/venues\/(\w+)\/models/.exec(url)?.[1] ?? "");
+      return pack ? new Response(pack.bytes.slice(0)) : new Response(null, { status: 404 });
+    });
+    const town = drawTown({ ...createMap(3, 3), quarters: ["the-mile"] });
+    const { stage } = standWith([]);
+    const visited: string[] = [];
+    const idle: string[] = [];
+    const isIdle = (shop: Shop | Hall): boolean => {
+      const { venues } = town.open.shops;
+      if (venues.livingIn(shop)!.seats.all.some(({ id }) => offerVenueKeys({ self: { sittingOnId: id }, place: town, body: {} } as unknown as Surroundings))) return false;
+      const { halfWidth, back, front, deep } = roomIn(shop);
+      for (let across = -halfWidth; across < halfWidth; across += 0.5) {
+        for (let out = front; out > back; out -= 0.5) {
+          for (const y of [shop.y, shop.y - deep + 0.05]) {
+            const { x, z } = toWorldSpot(shop, across, out);
+            const spot = new THREE.Vector3(x, y, z);
+            venues.step({ ...frameAt(shop, -1, stage), selfId: "you", visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }] });
+            if (offerDeed({ self: { angle: 0, sittingOnId: null }, feet: spot, freeSeat: null, place: town } as unknown as Surroundings)) return false;
+          }
+        }
+      }
+      return true;
+    };
+    const lookAround = async ({ shops }: Ward, where: string) => {
+      for (const shop of [...shops.list, ...shops.halls].filter(({ trade }) => venueOf(trade))) {
+        await vi.waitFor(() => {
+          town.open.shops.venues.step(frameAt(shop, -1, stage));
+          expect(town.open.shops.venues.livingIn(shop), shop.trade).not.toBeNull();
+        }, { timeout: 10_000, interval: 1 });
+        visited.push(`${shop.trade}, ${where}`);
+        if (isIdle(shop)) idle.push(visited.at(-1)!);
+      }
+    };
+    await lookAround(town.town, "old town");
+    for (const quarter of town.quarters) {
+      await walkInto(town, quarter);
+      await lookAround(quarter.open!, quarter.name);
+    }
+    expect(visited).toEqual(expect.arrayContaining(["PHARMACY, old town", "PHARMACY, the-mile", "BOWLING, old town"]));
+    expect(idle).toEqual([]);
+  }, 90_000);
 });

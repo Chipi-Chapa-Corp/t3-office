@@ -239,6 +239,7 @@ export class WorldStage {
     this.#exterior!.grass.update(this.#camera, lid.hole);
     const eggs = this.#exterior!.easterEggs;
     if (eggs) {
+      eggs.follow(frame.place);
       const triggered = eggs.update({
         dt,
         eye: this.#camera.position,

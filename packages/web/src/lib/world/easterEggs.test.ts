@@ -5,7 +5,9 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { loadModel } from "../modelLoader.ts";
 import { EasterEggs, KonamiTracker } from "./easterEggs.ts";
+import { SHOP_EASTER_EGGS } from "./easterEggPlan.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
+import { drawTown, walkInto } from "./testing/openTown.ts";
 
 beforeAll(async () => {
   stubBrowser();
@@ -106,6 +108,24 @@ describe("EasterEggs", () => {
     expect(eggs.fx.bigHeadScale).toBe(1);
     expect(eggs.banner).toBeNull();
 
+    eggs.dispose();
+  });
+
+  it("wakes up in the shops of a quarter while it is open", async () => {
+    const place = drawTown({ ...createMap(3, 3), quarters: ["the-mile"] });
+    const eggs = new EasterEggs(place.plan, place.garden, place.shops, () => undefined);
+    const known = new Set(Object.values(SHOP_EASTER_EGGS));
+    for (const quarter of place.quarters) {
+      await walkInto(place, quarter);
+      const spots = quarter.open!.shops.fittings.flat().filter(({ placement }) => known.has(placement.asset)).map(({ placement }) => placement);
+      const heard = () => spots.filter(({ x, z }) => eggs.hintNear(x, z));
+      expect(spots.length).toBeGreaterThan(4);
+      eggs.follow(place);
+      expect(heard()).toEqual(spots);
+      place.approach(quarter.ground.x0 - 200, quarter.ground.z0);
+      eggs.follow(place);
+      expect(heard()).toEqual([]);
+    }
     eggs.dispose();
   });
 });
