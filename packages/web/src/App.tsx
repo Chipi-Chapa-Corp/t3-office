@@ -51,6 +51,7 @@ import {
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
+  type CatPlan,
   type JanitorState,
   type MinigameLeaderboard,
   type OfficeLayout,
@@ -329,6 +330,7 @@ export function App() {
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
   const janitorStateRef = useRef<JanitorState | null>(null);
+  const catPlanRef = useRef<CatPlan | null>(null);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
   const [browserTabsByKey, setBrowserTabsByKey] = useState<Record<string, T3BrowserTab[]>>({});
@@ -934,6 +936,11 @@ export function App() {
           if (msg.janitor) {
             janitorStateRef.current = msg.janitor;
           }
+          return;
+        }
+        if (msg.type === "cat_plan") {
+          refineServerClock(msg.serverTimeMs);
+          catPlanRef.current = msg.plan;
           return;
         }
         if (msg.type === "janitor_updated") {
@@ -2522,6 +2529,7 @@ export function App() {
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
             arcadeStore={arcadeStore}
+            benchStore={benchStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
@@ -2535,6 +2543,7 @@ export function App() {
             onSelectStand={handleSelectStand}
             onOpenMediaLightbox={handleOpenMediaLightbox}
             vakhter={sceneVakhter}
+            catPlanRef={catPlanRef}
             janitorRef={janitorStateRef}
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={handleSelectVakhter}
