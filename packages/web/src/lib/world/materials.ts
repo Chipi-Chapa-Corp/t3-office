@@ -12,7 +12,6 @@ const cut = (texture: Texture, metres: Cut["metres"], tones: Cut["tones"], end?:
 
 export const MATERIALS = {
   oak: cut("wood", [1.1, 0.3], [0.5, 1.2], "endGrain"),
-  brushedSteel: cut("brushed", [0.3, 0.1], [0.6, 1.4]),
   leather: cut("leather", [0.22, 0.22], [0.5, 1.4]),
   felt: cut("felt", [0.3, 0.3], [0.5, 1.5]),
   linen: cut("linen", [0.2, 0.2], [0.4, 1.3]),
@@ -26,11 +25,12 @@ export type Material = keyof typeof MATERIALS;
 
 const AXES = ["x", "y", "z"] as const;
 export type Axis = (typeof AXES)[number];
+const AS_PACKED: Readonly<Record<Axis, Axis>> = { x: "x", y: "z", z: "y" };
 
 const PLACES = new Map(Object.keys(MATERIALS).map((name, i) => [name as Material, i]));
 
 export function materialCode(material: Material, grain: Axis = "z"): number {
-  return 1 + PLACES.get(material)! * AXES.length + AXES.indexOf(grain);
+  return 1 + PLACES.get(material)! * AXES.length + AXES.indexOf(AS_PACKED[grain]);
 }
 
 export function longestSide(points: ArrayLike<number>, count: number): Axis {

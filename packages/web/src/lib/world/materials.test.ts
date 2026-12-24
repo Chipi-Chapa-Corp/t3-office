@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Carver, type Finish } from "./carver.ts";
-import { MATTE_CODE } from "./kitFormat.ts";
+import { MATTE_CODE, type PackedModel, packModel } from "./kitFormat.ts";
 import { type Material, materialCode, MATERIALS } from "./materials.ts";
 import { TEXTURE_NAMES, TEXTURES } from "./patterns/sheet.ts";
 import { paintTextures } from "./patterns/textures.ts";
@@ -36,6 +36,17 @@ it("runs the grain along the board, wherever the board is turned", () => {
 it("runs the grain of a turned form along its axis, however flat it is", () => {
   expect(codesOf((a) => a.cylinder(0.4, 0.03, [0, 0, 0], 0x9a6d47, 0, 16, { of: "oak" }))).toEqual([materialCode("oak", "z")]);
   expect(codesOf((a) => a.cylinder(0.4, 0.03, [0, 0, 0], 0x9a6d47, 0, 16, { of: "oak", turn: UPRIGHT }))).toEqual([materialCode("oak", "y")]);
+});
+
+it("lays the grain along the finished model, as the shader reads it", () => {
+  for (const turn of [[0, 0, 0], UPRIGHT, [0, Math.PI / 2, 0]] as const) {
+    const carver = new Carver(1, 0);
+    carver.cylinder(0.04, 0.9, [0, 0, 0], 0x9a6d47, 0, 12, { of: "oak", turn });
+    const { tone, models } = packModel("rod", carver.build());
+    const [{ low, high }] = models as [PackedModel];
+    const spans = low.map((side, i) => high[i]! - side);
+    expect((tone[3]! - 1) % 3).toBe(spans.indexOf(Math.max(...spans)));
+  }
 });
 
 it("keeps the grain of a board that is cut in half to be mirrored", () => {

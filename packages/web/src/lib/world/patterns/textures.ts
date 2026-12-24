@@ -82,7 +82,6 @@ function stitch(u: number, v: number): number {
 const PAINTS: Record<Texture, Paint> = {
   wood: (u, v) => 0.6 + 0.24 * smoothstep(0, 0.75, yearRing(u, v)) * smoothstep(1, 0.88, yearRing(u, v)) + 0.16 * (streaks(u, v) - 0.5) + 0.1 * (fineStreaks(u, v) - 0.5) - 0.3 * pore(u, v),
   endGrain: (u, v) => 0.4 + 0.26 * smoothstep(0, 0.7, trunkRing(u, v)) + 0.12 * (grains(u, v) - 0.5),
-  brushed: (u, v) => 0.5 + 0.24 * (streaks(u, v) - 0.5) + 0.3 * (fineStreaks(u, v) - 0.5),
   linen: (u, v) => 0.3 + 0.42 * thread(u, v, LINEN_THREADS, LINEN_THREADS)[0] + 0.14 * (thread(u, v, LINEN_THREADS, LINEN_THREADS)[1] ? lint(u, v) : crossLint(u, v)),
   knit: (u, v) => 0.22 + 0.62 * Math.sqrt(stitch(u, v)) + 0.12 * (grains(u, v) - 0.5),
   felt: (u, v) => 0.36 + 0.3 * longHairs(u, v) + 0.2 * shortHairs(u, v) + 0.2 * (blotches(u, v) - 0.5) + 0.1 * (grains(u, v) - 0.5),
