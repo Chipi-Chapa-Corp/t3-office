@@ -3,7 +3,7 @@ import { encodeLook, lookOfIdentity } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../people/skeleton.ts";
 import { ThingBearers } from "./bearers.ts";
-import { EMPTY_SKY } from "./testing/standWith.ts";
+import { EMPTY_SKY, IN_THE_OPEN } from "./testing/standWith.ts";
 import { ThingStore } from "./thingStore.ts";
 
 const id = "bicycle:entrance-1";
@@ -24,7 +24,7 @@ describe("getting on and off", () => {
     const store = new ThingStore();
     const bearers = new ThingBearers(store, EMPTY_SKY, () => undefined);
     const frame = () => {
-      bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, isAloft: false, dt: 1 / 60, view: null, isGesturing: false });
+      bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, isAloft: false, dt: 1 / 60, view: null, isGesturing: false, around: IN_THE_OPEN });
       root.updateMatrixWorld(true);
     };
     root.updateMatrixWorld(true);
@@ -57,7 +57,7 @@ describe("getting on and off", () => {
         joint.position.copy(at);
         joint.quaternion.copy(turn);
       }
-      bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, isAloft: false, dt, view: null, isGesturing: false });
+      bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, isAloft: false, dt, view: null, isGesturing: false, around: IN_THE_OPEN });
       root.updateMatrixWorld(true);
       return where();
     };
