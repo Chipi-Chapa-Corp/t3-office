@@ -16,7 +16,7 @@ import type { PackedGeometry } from "./kitFormat.ts";
 import { SEAT_POSES } from "./seatPoses.ts";
 import { type Seated, TownSeats } from "./seats.ts";
 import { STILL } from "./sways.ts";
-import { WORKSHOPS } from "./workshop.ts";
+import { CARVED_ON_APPROACH, carveOnApproach, WORKSHOPS } from "./workshop.ts";
 
 const DEEPEST = 0.026;
 const FRAMES = 12;
@@ -69,7 +69,7 @@ describe("a seat of the town", () => {
   let models: ReadonlyMap<string, PackedGeometry>;
 
   beforeAll(() => {
-    models = new Map([...Object.values(WORKSHOPS).flatMap((carve) => carve()), ...carveCellar()]);
+    models = new Map([...Object.values(WORKSHOPS).flatMap((carve) => carve()), ...carveOnApproach([...CARVED_ON_APPROACH]), ...carveCellar()]);
   }, 60_000);
 
   it.each(Object.keys(SEAT_POSES))("holds a person who does not sink into it: %s", (asset) => {
