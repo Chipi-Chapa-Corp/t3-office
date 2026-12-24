@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type BearerBody, reachWithArm, showHead } from "./bearerBody.ts";
 import { Cyclist } from "./cyclist3d.ts";
 import { specOf } from "./catalog.ts";
+import { Handover } from "./handover.ts";
 import { holdThing, wearThing } from "./holding.ts";
 import { AT_REST, type Hold, type ThingCarry, type ThingMotion, type ThingSpec, type ThingUse } from "./thing.ts";
 import type { Carriage } from "./thingStage.ts";
@@ -83,6 +84,7 @@ export class ThingBearers {
   readonly #bearers = new Map<string, Bearer>();
   readonly #hats = new Map<string, Hat>();
   readonly #people = new Map<string, THREE.Object3D>();
+  readonly #handovers = new Map<string, Handover>();
 
   constructor(store: ThingStore) {
     this.#store = store;
@@ -109,13 +111,23 @@ export class ThingBearers {
 
   pose(avatarId: string, step: BearerStep): void {
     this.#people.set(avatarId, step.body.gait.root);
+    this.#poseHeld(avatarId, step);
+    const handover = this.#handovers.get(avatarId);
+    if (handover && (handover.body !== step.body || !handover.step(step.dt))) this.#handovers.delete(avatarId);
     this.#poseHat(avatarId, step);
+  }
+
+  #poseHeld(avatarId: string, step: BearerStep): void {
     const held = this.#store.heldBy(avatarId);
     const spec = held && specOf(held.id);
     const isRiding = this.isRiding(avatarId);
     let bearer = this.#bearers.get(avatarId);
     if (bearer && (!spec || bearer.id !== held.id || (bearer.cyclist !== null) !== isRiding || bearer.body !== step.body)) {
-      bearer.cyclist?.getOff();
+      if (bearer.cyclist) {
+        bearer.cyclist.sit(step.slope);
+        this.#handovers.set(avatarId, new Handover(bearer.body, step.yaw, false));
+        bearer.cyclist.getOff();
+      }
       showHead(bearer.body, true);
       this.#bearers.delete(avatarId);
       bearer = undefined;
@@ -125,6 +137,7 @@ export class ThingBearers {
       const { body } = step;
       const cyclist = isRiding && spec.use.type === "ride" ? new Cyclist(body, spec.use.seat, step.yaw) : null;
       const swing = { from: new THREE.Vector2(body.gait.root.position.x, body.gait.root.position.z), at: new THREE.Vector2(), speed: new THREE.Vector2() };
+      if (cyclist) this.#handovers.set(avatarId, new Handover(body, step.yaw, true));
       bearer = { id: held.id, body, cyclist, matrix: new THREE.Matrix4(), swing, motion: AT_REST, grasp: 0, used: 0, fretting: null };
       this.#bearers.set(avatarId, bearer);
     }
@@ -147,7 +160,7 @@ export class ThingBearers {
   }
 
   forget(isPresent: (avatarId: string) => boolean): void {
-    for (const known of [this.#bearers, this.#hats, this.#people]) for (const avatarId of known.keys()) if (!isPresent(avatarId)) known.delete(avatarId);
+    for (const known of [this.#bearers, this.#hats, this.#people, this.#handovers]) for (const avatarId of known.keys()) if (!isPresent(avatarId)) known.delete(avatarId);
   }
 
   #poseHat(avatarId: string, { body, view }: BearerStep): void {

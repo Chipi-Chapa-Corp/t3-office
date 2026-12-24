@@ -26,9 +26,9 @@ export function restOn({ roll, lift }: ThingRest, { x, y, z, yaw, pitch }: Stanc
   return { at: [x, y + lift, z], turn: [turn.x, turn.y, turn.z, turn.w] };
 }
 
-export function restingAs({ turn: [x, y, z, w] }: ThingSpot, { rests }: ThingSpec): ThingRest {
+export function restingAs({ turn: [x, y, z, w] }: ThingSpot, { rests, leaning = [] }: ThingSpec): ThingRest {
   const roll = TILT.setFromQuaternion(turn.set(x, y, z, w)).z;
-  return [rests.put, ...rests.fallen].reduce((best, rest) => (Math.abs(rest.roll - roll) < Math.abs(best.roll - roll) ? rest : best));
+  return [rests.put, ...leaning.map(({ rest }) => rest), ...rests.fallen].reduce((best, rest) => (Math.abs(rest.roll - roll) < Math.abs(best.roll - roll) ? rest : best));
 }
 
 export function boxCorners([x, y, z]: Vec, [w, h, d]: Vec): Vec[] {
@@ -78,7 +78,7 @@ export function collideThing(model: string, spot: ThingSpot): Collider[] {
   return WORLD_SOLIDS[model as SolidProp].map((shape) => collideBox(shape, spot, yaw));
 }
 
-function reachAlong({ cos, sin, halfW, halfH, round: rim }: Collider, x: number, y: number): number {
+export function reachAlong({ cos, sin, halfW, halfH, round: rim }: Collider, x: number, y: number): number {
   return halfW * Math.abs(x * cos - y * sin) + halfH * Math.abs(x * sin + y * cos) + rim;
 }
 

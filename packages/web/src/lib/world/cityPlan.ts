@@ -12,7 +12,7 @@ import { laySkateQuarter } from "./skateQuarter.ts";
 import { THEME } from "./theme.ts";
 import { type ParkedCar, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
 
-export { SIGNS } from "./houseRow.ts";
+export { BOARDS, FILM_TITLE, SIGNS } from "./houseRow.ts";
 export { BLOCK_Y, BUILDING_LIFT, GROUND_Y, ROAD_Y, WALK_Y } from "./levels.ts";
 export type { Lane, RoadGate } from "./roads.ts";
 

@@ -14,6 +14,8 @@ const DEEPEST = 0.25;
 const TIRING = 1.4;
 const TOUCH = 0.03;
 const FURTHEST = 16;
+const CELL = 0.08;
+const CELLS_ACROSS = 100_000;
 const UP = new THREE.Vector3(0, 1, 0);
 
 export function tumble({ at, turn: start, velocity: push, spin: twist }: Launch, body: RigidBody, world: PlacingWorld): ThingSpot[] {
@@ -34,6 +36,15 @@ export function tumble({ at, turn: start, velocity: push, spin: twist }: Launch,
     speed.copy(direction).multiplyScalar(amount);
     velocity.add(speed);
     spin.add(turnedBy(speed));
+  };
+  const grounds = new Map<number, number>();
+  const groundUnder = (x: number, z: number): number => {
+    const cell = Math.round(x / CELL) * CELLS_ACROSS + Math.round(z / CELL);
+    const known = grounds.get(cell);
+    if (known !== undefined) return known;
+    const height = world.groundAt(x, z);
+    grounds.set(cell, height);
+    return height;
   };
   const strike = () => {
     speed.crossVectors(spin, arm).add(velocity);
@@ -59,7 +70,7 @@ export function tumble({ at, turn: start, velocity: push, spin: twist }: Launch,
     for (const point of points) {
       arm.copy(point).applyQuaternion(turn);
       const [x, y, z] = [position.x + arm.x, position.y + arm.y, position.z + arm.z];
-      const depth = world.groundAt(x, z) - y;
+      const depth = groundUnder(x, z) - y;
       if (depth > -TOUCH / 10) {
         isTouching = true;
         deepest = Math.max(deepest, Math.min(DEEPEST, depth));

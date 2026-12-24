@@ -1,3 +1,4 @@
+import { FILM_TITLE } from "./houseRow.ts";
 import { seeded } from "./random.ts";
 
 export const FILM = { width: 320, height: 152, seconds: 52 } as const;
@@ -147,8 +148,7 @@ function countdown(pen: Pen, time: number): void {
 function title(pen: Pen, time: number): void {
   starry(pen, time, 0);
   disc(pen, CREAM, W / 2, H / 2, 58);
-  caption(pen, "THE LAST TRAM", H / 2 - 12, 19, INK);
-  caption(pen, "TO THE MOON", H / 2 + 12, 19, RED);
+  FILM_TITLE.split(" ").forEach((word, line) => caption(pen, word, H / 2 - 15 + line * 32, 32, line === 0 ? INK : RED));
 }
 
 function town(pen: Pen, time: number, share: number): void {

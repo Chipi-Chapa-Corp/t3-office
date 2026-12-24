@@ -157,6 +157,7 @@ import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
+import { Surface } from "../lib/things/surface.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
 import { Things } from "../lib/things/things.ts";
 import type { ThingStore } from "../lib/things/thingStore.ts";
@@ -967,6 +968,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         return [...collidersRef.current.all, ...things.stage.colliders.all];
       },
       groundAt: (x, z) => sampleGroundHeight(ground, x, z),
+      supports: supportsRef.current,
+      get obstacles() {
+        return [...indoorsRef.current, ...things.stage.bodies];
+      },
+      surfaceIn: (around) => new Surface(sceneRef.current!.children.filter((root) => root === worldRef.current?.root || (root.userData.staticWorld && root !== things.stage.root)), around),
+      outlineOf: (spec, way) => things.stage.outlineOf(spec, way),
     };
   };
   const pressSignal = (code: string): boolean => {
@@ -1168,6 +1175,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const standCamTargetPosRef = useRef(new THREE.Vector3());
   const standCamTargetLookRef = useRef(new THREE.Vector3());
   const collidersRef = useRef(new ColliderField(buildOfficeColliders(props.layout, props.furniture)));
+  const supportsRef = useRef<readonly Collider[]>([]);
+  const indoorsRef = useRef<readonly Collider[]>([]);
 
   const localPosRef = useRef<{
     x: number;
@@ -2624,6 +2633,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     syncedFurnitureRef.current = propsRef.current.furniture;
     const furniture = furnitureForLayout(activeLayout, propsRef.current.furniture);
     prioritizeFurnitureModels(furniture.map((item) => item.kind));
+    supportsRef.current = [
+      ...buildOfficeColliders(activeLayout, []),
+      ...buildSkateparkColliders(activeLayout),
+      ...(exteriorRef.current?.colliders ?? []),
+    ];
+    indoorsRef.current = [
+      ...buildOfficeColliders(activeLayout, furniture),
+      ...collideFurnishing(activeLayout, propsRef.current.furniture),
+    ];
     collidersRef.current = new ColliderField([
       ...buildOfficeColliders(activeLayout, furniture),
       ...outdoorColliders(activeLayout),
