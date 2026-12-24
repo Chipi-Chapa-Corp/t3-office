@@ -4,8 +4,9 @@ import { BIKE_RACK } from "./bikeRack.ts";
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { canopy, crate, pricePeg, scale, stallCounter, type Ware, ware } from "./pieces/market.ts";
+import { parkBench } from "./pieces/pavement.ts";
 import { swingFrame, swingSeat } from "./pieces/play.ts";
-import { bollard as steelBollard, hydrant as castHydrant, mailbox as postbox, mailboxSlab, trafficLight as signalPost } from "./pieces/streetIron.ts";
+import { bollard as steelBollard, hydrant as castHydrant, mailbox as postbox, mailboxSlab, streetLamp, trafficLight as signalPost } from "./pieces/streetIron.ts";
 import { blend, type Vec } from "./sculptor.ts";
 import { SWING_ROPE } from "./seatPoses.ts";
 import { carveWheel } from "./vehicles/trim.ts";
@@ -31,27 +32,31 @@ const awning = (a: Carver, ...cut: readonly [w: number, z: number, color: number
 
 function lamp(): Carver {
   const a = new Carver(41);
-  a.cylinder(0.17, 0.35, [0, 0, 0], ink, 0.03, 8);
-  a.cylinder(0.06, 3, [0, 0, 0.3], navy, 0, 8);
-  a.ring(0.12, 0.03, [0, 0, 2.6], amber, 10, 5);
-  a.mirrored(() => {
-    a.tube([[0, 0, 2.9], [0.3, 0, 3.15], [0.55, 0, 3.05]], 0.035, navy, 5);
-    a.lathe([[0.05, 0.34], [0.2, 0.26], [0.22, 0.2]], [0.55, 0, 2.76], navy, 8, { smooth: 30 });
-    a.ball(0.17, [0.55, 0, 2.86], warm, 1, GLOWING);
+  a.closeUp(() => streetLamp(a), () => {
+    a.cylinder(0.17, 0.35, [0, 0, 0], ink, 0.03, 8);
+    a.cylinder(0.06, 3, [0, 0, 0.3], navy, 0, 8);
+    a.ring(0.12, 0.03, [0, 0, 2.6], amber, 10, 5);
+    a.mirrored(() => {
+      a.tube([[0, 0, 2.9], [0.3, 0, 3.15], [0.55, 0, 3.05]], 0.035, navy, 5);
+      a.lathe([[0.05, 0.34], [0.2, 0.26], [0.22, 0.2]], [0.55, 0, 2.76], navy, 8, { smooth: 30 });
+      a.ball(0.17, [0.55, 0, 2.86], warm, 1, GLOWING);
+    });
+    a.ball(0.09, [0, 0, 3.36], amber, 1);
   });
-  a.ball(0.09, [0, 0, 3.36], amber, 1);
   return a;
 }
 
 function bench(): Carver {
   const a = new Carver(42);
-  for (let k = 0; k < 3; k += 1) {
-    a.box([1.7, 0.14, 0.05], [0, -0.2 + k * 0.17, 0.45], oak, 0.012);
-    a.box([1.7, 0.05, 0.13], [0, 0.26 + k * 0.03, 0.62 + k * 0.17], oak, 0.012);
-  }
-  a.mirrored(() => {
-    a.box([0.07, 0.55, 0.45], [0.7, 0, 0.22], navy, 0.02);
-    a.box([0.07, 0.07, 0.66], [0.7, 0.3, 0.7], navy, 0, { turn: [-0.17, 0, 0] });
+  a.closeUp(() => parkBench(a), () => {
+    for (let k = 0; k < 3; k += 1) {
+      a.box([1.7, 0.14, 0.05], [0, -0.2 + k * 0.17, 0.45], oak, 0.012);
+      a.box([1.7, 0.05, 0.13], [0, 0.26 + k * 0.03, 0.62 + k * 0.17], oak, 0.012);
+    }
+    a.mirrored(() => {
+      a.box([0.07, 0.55, 0.45], [0.7, 0, 0.22], navy, 0.02);
+      a.box([0.07, 0.07, 0.66], [0.7, 0.3, 0.7], navy, 0, { turn: [-0.17, 0, 0] });
+    });
   });
   return a;
 }

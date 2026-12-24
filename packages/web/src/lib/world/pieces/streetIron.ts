@@ -4,7 +4,7 @@ import { blend, type Vec } from "../sculptor.ts";
 import { SIDES, STEEL, TAU, UP } from "../shopJoinery.ts";
 import { arc, curved, GLOSSY, PAPER, POLISHED, wrap } from "./fittings.ts";
 
-const { red, lemon, navy, ink, amber, cream, white } = PAINT;
+const { red, lemon, navy, ink, amber, cream, white, warm } = PAINT;
 const FRONT = UP * 3;
 const LENS_HEIGHTS = [2.99, 2.71, 2.43] as const;
 const COLLECTIONS = ["8.30", "12.00", "17.30"] as const;
@@ -50,7 +50,7 @@ export function hydrant(a: Carver): void {
     a.ball(0.011, [s * 0.106, -0.062, 0.452], red, 1, GLOSSY);
     chain(a, [[s * 0.112, -0.068, 0.45], [s * 0.13, -0.09, 0.41], [s * 0.158, -0.086, 0.388], [s * 0.166, -0.062, 0.396]], 0.0085);
   }
-  a.print("1926", 0.036, [0, -0.1225, 0.215], lemon, 0.006);
+  a.print("1926", 0.036, [0, -0.1225, 0.215], lemon, [0, 0, 0], 0.003);
   wrap(a, arc(0.1285, FRONT - 0.5, FRONT + 0.5, 8), 0.255, 0.259, lemon);
   wrap(a, arc(0.1215, FRONT - 0.5, FRONT + 0.5, 8), 0.176, 0.18, lemon);
 }
@@ -73,7 +73,7 @@ export function mailbox(a: Carver): void {
     slab(0.03, 0.006, s * 0.2445, blend(navy, white, 0.06), 0.002);
     for (const [y, z] of [[-0.19, 0.3], [0.19, 0.3], [-0.19, 0.52], [0.19, 0.52], [-0.19, 0.74], [0.19, 0.74], [-0.135, 0.925], [0.135, 0.925], [0, 0.972]] as const) a.ball(0.007, [s * 0.245, y, z], blend(navy, white, 0.12), 1, { ...GLOSSY, stretch: [0.6, 1, 1] });
     a.at([s * 0.248, 0, 0.66], [0, 0, s * UP], () => {
-      a.print("POST", 0.082, [0, -0.0015, 0.06], cream, 0.013);
+      a.print("POST", 0.082, [0, -0.0015, 0.06], cream, [0, 0, 0], 0.0065);
       a.quad(0.2, 0.006, [0, -0.0015, 0.002], cream);
       a.quad(0.13, 0.086, [0, -0.0015, -0.066], amber);
       for (const [from, to] of [[[-0.065, -0.023], [0, -0.075]], [[0.065, -0.023], [0, -0.075]]] as const) a.tube([[from[0], -0.002, from[1]], [to[0], -0.002, to[1]]], 0.0022, navy, 4);
@@ -93,10 +93,10 @@ export function mailbox(a: Carver): void {
   for (const z of [0.38, 0.66]) a.cylinder(0.0085, 0.05, [-0.204, -0.222, z - 0.025], blend(navy, STEEL, 0.25), 0.002, 9, GLOSSY);
   a.box([0.226, 0.006, 0.156], [0, -0.225, 0.61], amber, 0.0025, GLOSSY);
   a.quad(0.206, 0.136, [0, -0.2295, 0.61], PAPER);
-  a.print("COLLECTION", 0.02, [0, -0.2305, 0.658], navy, 0.0034);
+  a.print("COLLECTION", 0.02, [0, -0.2305, 0.658], navy, [0, 0, 0], 0.0017);
   COLLECTIONS.forEach((time, i) => {
     a.quad(0.18, 0.0015, [0, -0.2305, 0.642 - i * 0.026], 0xb7ab93);
-    a.print(time, 0.016, [0.045, -0.2305, 0.628 - i * 0.026], ink, 0.0028);
+    a.print(time, 0.016, [0.045, -0.2305, 0.628 - i * 0.026], ink, [0, 0, 0], 0.0014);
     a.quad(0.055, 0.004, [-0.055, -0.2305, 0.628 - i * 0.026], i === 1 ? red : 0x8f8676);
   });
   a.cylinder(0.019, 0.007, [0.135, -0.2225, 0.45], STEEL, 0.002, 16, { ...POLISHED, turn: [UP, 0, 0] });
@@ -126,7 +126,7 @@ export function trafficLight(a: Carver): void {
   a.box([0.1, 0.085, 0.17], [0, -0.105, 1.06], amber, 0.014, GLOSSY);
   a.cylinder(0.031, 0.008, [0, -0.146, 1.035], ink, 0.002, 20, { turn: [UP, 0, 0] });
   a.cylinder(0.023, 0.016, [0, -0.146, 1.035], STEEL, 0.005, 20, { ...POLISHED, turn: [UP, 0, 0] });
-  a.print("WAIT", 0.022, [0, -0.149, 1.105], ink, 0.004);
+  a.print("WAIT", 0.022, [0, -0.149, 1.105], ink, [0, 0, 0], 0.002);
   for (const z of [1.0, 1.12, 2.36, 3.06]) wrap(a, arc(0.0675, 0, TAU, 16), z - 0.012, z + 0.012, STEEL, POLISHED);
   a.box([0.5, 0.012, 1.09], [0, -0.05, 2.71], ink, 0.004);
   for (const s of SIDES) {
@@ -153,4 +153,46 @@ export function bollard(a: Carver): void {
   }
   bolts(a, 4, 0.138, 0.013, 0.009, STEEL);
   a.cylinder(0.011, 0.004, [0, -0.1155, 0.5], STEEL, 0.001, 12, { ...POLISHED, turn: [UP, 0, 0] });
+}
+
+const HEAD = 0.55;
+const GLOBE = [[0, 2.685], [0.05, 2.69], [0.1, 2.714], [0.14, 2.758], [0.163, 2.82], [0.162, 2.875], [0.148, 2.93], [0.132, 2.965]] as const;
+
+function lampHead(a: Carver): void {
+  a.at([HEAD, 0, 0], [0, 0, 0], () => {
+    a.lathe([[0.012, 3.14], [0.021, 3.125], [0.024, 3.1], [0.05, 3.09], [0.1, 3.066], [0.16, 3.03], [0.2, 2.99], [0.222, 2.956], [0.227, 2.946], [0.219, 2.942]], [0, 0, 0], navy, 24, { ...GLOSSY, isOpen: true, smooth: 50 });
+    a.lathe([[0.219, 2.942], [0.19, 2.985], [0.13, 3.03], [0.05, 3.06]], [0, 0, 0], cream, 24, { isOpen: true, smooth: 60 });
+    a.lathe(GLOBE, [0, 0, 0], warm, 22, { glow: true, isOpen: true, smooth: 80 });
+    a.ring(0.152, 0.008, [0, 0, 2.942], amber, 22, 6);
+    for (let k = 0; k < 4; k += 1) a.tube(GLOBE.slice(1).map(([r, z]): Vec => [Math.cos((k + 0.5) * UP) * (r + 0.004), Math.sin((k + 0.5) * UP) * (r + 0.004), z]), 0.0042, navy, 5, GLOSSY);
+    a.lathe([[0, 2.65], [0.012, 2.655], [0.017, 2.668], [0.012, 2.68], [0.042, 2.686], [0.052, 2.695]], [0, 0, 0], amber, 12, { ...GLOSSY, isOpen: true, smooth: 50 });
+  });
+}
+
+export function streetLamp(a: Carver): void {
+  a.lathe([[0.195, 0], [0.195, 0.022], [0.184, 0.031], [0.172, 0.035], [0.168, 0.05], [0.156, 0.06], [0.15, 0.076], [0.15, 0.3], [0.162, 0.311], [0.166, 0.326], [0.16, 0.342], [0.13, 0.356], [0.1, 0.38], [0.084, 0.42], [0.078, 0.46], [0.087, 0.474], [0.087, 0.492], [0.074, 0.505], [0.064, 0.53]], [0, 0, 0], ink, 24, { ...GLOSSY, isOpen: true, smooth: 40 });
+  bolts(a, 4, 0.18, 0.03, 0.011, STEEL);
+  a.box([0.11, 0.022, 0.18], [0, -0.146, 0.19], blend(ink, white, 0.07), 0.005, GLOSSY);
+  a.cylinder(0.009, 0.004, [0.034, -0.157, 0.19], STEEL, 0.001, 3, { turn: [UP, 0, 0] });
+  a.lathe([[0.063, 0.52], [0.06, 0.62], [0.05, 2.5], [0.05, 2.545]], [0, 0, 0], navy, 18, { ...GLOSSY, isOpen: true });
+  for (let k = 0; k < 10; k += 1) {
+    const [x, y] = [Math.cos((k / 10) * TAU), Math.sin((k / 10) * TAU)];
+    a.tube([[x * 0.0605, y * 0.0605, 0.64], [x * 0.0522, y * 0.0522, 2.3]], 0.0058, navy, 4, GLOSSY);
+  }
+  a.lathe([[0.05, 2.53], [0.07, 2.545], [0.075, 2.565], [0.066, 2.585], [0.079, 2.6], [0.079, 2.62], [0.052, 2.642]], [0, 0, 0], amber, 20, { ...GLOSSY, isOpen: true, smooth: 50 });
+  a.lathe([[0.046, 2.63], [0.046, 2.86], [0.064, 2.874], [0.068, 2.9], [0.06, 2.926], [0.04, 2.945], [0.034, 3.2], [0.05, 3.22], [0.05, 3.242], [0.028, 3.262], [0.022, 3.285]], [0, 0, 0], navy, 18, { ...GLOSSY, isOpen: true, smooth: 45 });
+  a.lathe([[0.02, 3.275], [0.056, 3.295], [0.08, 3.325], [0.086, 3.36], [0.076, 3.4], [0.046, 3.43], [0.018, 3.44], [0.012, 3.46], [0, 3.475]], [0, 0, 0], amber, 20, { ...GLOSSY, smooth: 60 });
+  a.tube([[-0.2, 0, 2.42], [0.2, 0, 2.42]], 0.0105, navy, 8, GLOSSY);
+  a.mirrored(() => {
+    a.ball(0.018, [0.205, 0, 2.42], navy, 1, GLOSSY);
+    a.tube(curved([[0.02, 0, 2.9], [0.14, 0, 3.03], [0.29, 0, 3.145], [0.44, 0, 3.185], [0.53, 0, 3.16], [HEAD, 0, 3.12]], 4), 0.022, navy, 9, GLOSSY);
+    const scroll = Array.from({ length: 19 }, (_, i): Vec => {
+      const [angle, reach] = [UP * 2.6 + i * 0.44, 0.105 * (1 - i / 24)];
+      return [0.19 + Math.cos(angle) * reach, 0, 2.93 + Math.sin(angle) * reach];
+    });
+    a.tube([[0.045, 0, 2.7], [0.06, 0, 2.8], ...scroll], 0.0105, navy, 7, GLOSSY);
+    lampHead(a);
+  });
+  a.box([0.082, 0.006, 0.05], [0, -0.0585, 1.72], cream, 0.0025, GLOSSY);
+  a.print("214", 0.03, [0, -0.0625, 1.72], ink, [0, 0, 0], 0.0025);
 }

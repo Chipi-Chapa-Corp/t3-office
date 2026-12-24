@@ -96,7 +96,7 @@ export function pricePeg(a: Carver, price: string, at: Vec): void {
   a.at(at, [-0.16, 0, 0], () => {
     a.box([0.007, 0.004, 0.13], [0, 0.003, 0.045], oak, 0.001);
     a.box([0.105, 0.0035, 0.07], [0, -0.001, 0.12], INK, 0.0015);
-    a.print(price, 0.034, [0, -0.0035, 0.117], PAPER, 0.0055);
+    a.print(price, 0.034, [0, -0.0035, 0.117], PAPER, [0, 0, 0], 0.00275);
   });
 }
 
@@ -134,7 +134,7 @@ export function stallCounter(a: Carver, w: number, color: number): void {
     a.box([0.02, 0.018, 0.29], [s * 0.475, -0.559, 0.4], oak, 0.004);
     a.box([0.05, 0.004, 0.018], [s * 0.36, -0.5665, 0.33], color);
   }
-  a.print("FRESH TODAY", 0.084, [0, -0.5665, 0.42], PAPER, 0.0115);
+  a.print("FRESH TODAY", 0.084, [0, -0.5665, 0.42], PAPER, [0, 0, 0], 0.00575);
   a.quad(0.56, 0.006, [0, -0.5665, 0.334], color);
 }
 
