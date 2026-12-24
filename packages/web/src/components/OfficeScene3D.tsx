@@ -6122,7 +6122,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const isOnTiles = exteriorRef.current?.isTiledAt(rig.root.position.x, rig.root.position.z);
             soundEngine.playFootstep(isInHall || isOnTiles ? "stone" : "wood");
             }
-            rig.standing.step(avatar.stance ?? exteriorRef.current?.cellarParty.stanceAt(rig.root.position) ?? null, moving, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
+            rig.standing.step(avatar.stance ?? (isWithin ? null : exteriorRef.current?.cellarParty.stanceAt(rig.root.position)) ?? null, moving, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
           } else {
             rig.standing.getUp();
             lerpJoint(rig.leftLeg, targetLeftLegX, 0, 0);
