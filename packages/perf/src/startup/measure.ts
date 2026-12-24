@@ -143,6 +143,7 @@ interface Launch {
   readonly requests: number;
   readonly bytes: number;
   readonly rejected: number;
+  readonly faults: readonly string[];
   readonly transfers: readonly Transfer[];
   readonly resources: ReadonlyArray<readonly [string, number, number]>;
 }
@@ -174,6 +175,10 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
   const page = await context.newPage();
   if (process.env.DEBUG) page.on("console", (message) => console.error("console:", message.text().slice(0, 300)));
   page.on("pageerror", (error) => console.error("page error:", error.message));
+  const faults: string[] = [];
+  page.on("console", (message) => {
+    if (/^\[t3-office\] .+ failed:/.test(message.text())) faults.push(message.text());
+  });
   await page.goto("https://discord.com/", { timeout: Number(options.timeout) });
   const cdp = await context.newCDPSession(page);
   if (options.throttle !== "1") await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(options.throttle) });
@@ -246,6 +251,7 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
     requests: transfers.length,
     bytes: transfers.reduce((total, transfer) => total + transfer.bytes, 0),
     rejected: transfers.filter((transfer) => transfer.status >= 400).length,
+    faults,
     transfers,
     resources: resources.map(([url, start, end]) => [url, start + offset, end + offset]),
   };
@@ -362,5 +368,8 @@ if (options.budget) {
   for (const overrun of overruns) console.error(`OVER BUDGET ${overrun}`);
   if (overruns.length > 0) process.exitCode = 1;
 }
+const faults = new Set(contenders.flatMap(({ cold, warm }) => [...cold, ...warm].flatMap((run) => run.faults)));
+for (const fault of faults) console.error(`BROKEN ${fault}`);
+if (faults.size > 0) process.exitCode = 1;
 if (options.out) fs.writeFileSync(options.out, JSON.stringify({ options, contenders: contenders.map(({ name, cold, warm }) => ({ name, cold, warm })) }, null, 1));
 process.exit();
