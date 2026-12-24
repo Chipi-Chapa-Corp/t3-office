@@ -8,7 +8,6 @@ import { type Seat, sitOn } from "../people/testing/sitter.ts";
 import { stubBrowser, visibleTriangles } from "../physics/testing/realModels.ts";
 import { sitOnFurniture } from "../sitting3d.ts";
 import { cutsBetween, type Solid, solidOf, solidOfModel } from "../things/testing/clearance.ts";
-import { carveCellar } from "./cellar/cellarProps.ts";
 import type { PackedGeometry } from "./kitFormat.ts";
 import { SEAT_POSES } from "./seatPoses.ts";
 import { TownSeats } from "./seats.ts";
@@ -45,7 +44,7 @@ describe("a seat of the town", () => {
   let models: ReadonlyMap<string, PackedGeometry>;
 
   beforeAll(() => {
-    models = new Map([...Object.values(WORKSHOPS).flatMap((carve) => carve()), ...carveOnApproach([...CARVED_ON_APPROACH]), ...carveCellar()]);
+    models = new Map([...Object.values(WORKSHOPS).flatMap((carve) => carve()), ...carveOnApproach([...CARVED_ON_APPROACH])]);
   }, 60_000);
 
   it.each(Object.keys(SEAT_POSES))("holds a person who does not sink into it: %s", (asset) => {
