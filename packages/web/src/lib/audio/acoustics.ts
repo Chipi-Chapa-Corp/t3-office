@@ -1,7 +1,9 @@
 import { type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import { BLOCK_Y } from "../world/levels.ts";
 
 export interface AcousticPoint {
   readonly x: number;
+  readonly y?: number;
   readonly z: number;
 }
 
@@ -12,19 +14,28 @@ export interface Listener extends AcousticPoint {
 export interface AcousticSpace {
   readonly minX: number;
   readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
   readonly minZ: number;
   readonly maxZ: number;
 }
 
+export interface Passage {
+  readonly gain: number;
+  readonly cutoff: number;
+}
+
 export interface AcousticRoom extends AcousticSpace {
   readonly door: AcousticPoint;
+  readonly doorway: Passage;
+  readonly facade: Passage;
   readonly floor: "wood" | "stone";
 }
 
 export interface AcousticMap {
   readonly hall: AcousticSpace;
   readonly rooms: readonly AcousticRoom[];
-  readonly shops: readonly AcousticRoom[];
+  readonly premises: readonly AcousticRoom[];
   readonly terrace: AcousticSpace;
 }
 
@@ -41,12 +52,10 @@ export interface HeardSound {
 type Whereabouts = AcousticRoom | "hall" | "outside";
 
 const OPEN_CUTOFF = 15000;
-const DOORWAY_GAIN = 0.72;
-const DOORWAY_CUTOFF = 4200;
-const WALL_GAIN = 0.17;
-const WALL_CUTOFF = 480;
-const WINDOW_GAIN = 0.4;
-const WINDOW_CUTOFF = 1500;
+const WALL: Passage = { gain: 0.17, cutoff: 480 };
+export const DOORWAY: Passage = { gain: 0.72, cutoff: 4200 };
+export const WINDOWS: Passage = { gain: 0.4, cutoff: 1500 };
+export const EARTH: Passage = { gain: 0.05, cutoff: 130 };
 const AIR_ABSORPTION_DISTANCE = 16;
 const SOUND_SPEED = 343;
 const ROOM_ECHO = 0.24;
@@ -59,20 +68,24 @@ function toSpace(rect: OfficeRect): AcousticSpace {
   return {
     minX: rect.x * WORLD_SCALE,
     maxX: (rect.x + rect.w) * WORLD_SCALE,
+    minY: -Infinity,
+    maxY: Infinity,
     minZ: rect.y * WORLD_SCALE,
     maxZ: (rect.y + rect.h) * WORLD_SCALE,
   };
 }
 
-export function createAcousticMap(layout: OfficeLayout, shops: readonly AcousticRoom[]): AcousticMap {
+export function createAcousticMap(layout: OfficeLayout, premises: readonly AcousticRoom[]): AcousticMap {
   const { hallwayRect, rooms, janitorRoom, newRoomDoor } = layout;
   return {
-    shops,
+    premises,
     hall: toSpace(hallwayRect),
     terrace: toSpace(newRoomDoor.rect),
     rooms: [...rooms, ...(janitorRoom ? [janitorRoom] : [])].map(({ rect, doorRect }) => ({
       ...toSpace(rect),
       floor: "wood",
+      doorway: DOORWAY,
+      facade: WINDOWS,
       door: {
         x: (doorRect.x + doorRect.w / 2) * WORLD_SCALE,
         z: (doorRect.y + doorRect.h / 2) * WORLD_SCALE,
@@ -81,14 +94,14 @@ export function createAcousticMap(layout: OfficeLayout, shops: readonly Acoustic
   };
 }
 
-function contains(space: AcousticSpace, { x, z }: AcousticPoint): boolean {
-  return x >= space.minX && x <= space.maxX && z >= space.minZ && z <= space.maxZ;
+function contains(space: AcousticSpace, { x, y = BLOCK_Y, z }: AcousticPoint): boolean {
+  return x >= space.minX && x <= space.maxX && y >= space.minY && y <= space.maxY && z >= space.minZ && z <= space.maxZ;
 }
 
 export function locate(map: AcousticMap, point: AcousticPoint): Whereabouts {
   if (contains(map.hall, point)) return "hall";
   const isHere = (room: AcousticRoom) => contains(room, point);
-  return map.rooms.find(isHere) ?? map.shops.find(isHere) ?? "outside";
+  return map.rooms.find(isHere) ?? map.premises.find(isHere) ?? "outside";
 }
 
 export function getFloor(map: AcousticMap, point: AcousticPoint, openGround: OpenGround): OpenGround {
@@ -99,7 +112,7 @@ export function getFloor(map: AcousticMap, point: AcousticPoint, openGround: Ope
 }
 
 function distanceBetween(a: AcousticPoint, b: AcousticPoint): number {
-  return Math.hypot(a.x - b.x, a.z - b.z);
+  return Math.hypot(a.x - b.x, a.y === undefined || b.y === undefined ? 0 : a.y - b.y, a.z - b.z);
 }
 
 function fadeWithDistance(distance: number, reach: number): number {
@@ -108,37 +121,41 @@ function fadeWithDistance(distance: number, reach: number): number {
   return (near / Math.max(near, distance)) * (1 - (distance / reach) ** 2) ** 2;
 }
 
-interface SoundPath {
+interface SoundPath extends Passage {
   readonly from: AcousticPoint;
   readonly length: number;
-  readonly gain: number;
-  readonly cutoff: number;
+}
+
+function throughAll(passages: readonly Passage[]): Passage {
+  return {
+    gain: passages.reduce((gain, passage) => gain * passage.gain, 1),
+    cutoff: Math.min(OPEN_CUTOFF, ...passages.map(({ cutoff }) => cutoff)) / Math.max(1, passages.length),
+  };
+}
+
+function facadesOf(place: Whereabouts): readonly Passage[] {
+  if (place === "outside") return [];
+  return [place === "hall" ? WINDOWS : place.facade];
 }
 
 function findPath(map: AcousticMap, listener: AcousticPoint, source: AcousticPoint, reach: number): SoundPath {
-  const listenerPlace = locate(map, listener);
-  const sourcePlace = locate(map, source);
+  const places = [locate(map, listener), locate(map, source)] as const;
   const straight = distanceBetween(listener, source);
-  const through = (gain: number, cutoff: number): SoundPath => ({
-    from: source,
-    length: straight,
-    gain: gain * fadeWithDistance(straight, reach),
-    cutoff,
-  });
-  if (listenerPlace === sourcePlace) return through(1, OPEN_CUTOFF);
-  if (listenerPlace === "outside" || sourcePlace === "outside") return through(WINDOW_GAIN, WINDOW_CUTOFF);
-
-  const doors = [listenerPlace, sourcePlace].flatMap((place) => (place === "hall" ? [] : [place.door]));
-  const stops = [listener, ...doors, source];
-  const length = stops.slice(1).reduce((total, stop, index) => total + distanceBetween(stops[index]!, stop), 0);
-  const around: SoundPath = {
-    from: doors[0]!,
-    length,
-    gain: DOORWAY_GAIN ** doors.length * fadeWithDistance(length, reach),
-    cutoff: DOORWAY_CUTOFF / doors.length,
+  const directly = (passages: readonly Passage[]): SoundPath => {
+    const { gain, cutoff } = throughAll(passages);
+    return { from: source, length: straight, gain: gain * fadeWithDistance(straight, reach), cutoff };
   };
-  const wall = through(WALL_GAIN ** doors.length, WALL_CUTOFF / doors.length);
-  return around.gain >= wall.gain ? around : wall;
+  if (places[0] === places[1]) return directly([]);
+  const [isListenerInOffice, isSourceInOffice] = places.map((place) => place === "hall" || (place !== "outside" && map.rooms.includes(place)));
+  if (isListenerInOffice !== isSourceInOffice) return directly(places.flatMap(facadesOf));
+
+  const rooms = places.flatMap((place) => (typeof place === "string" ? [] : [place]));
+  const stops = [listener, ...rooms.map(({ door }) => door), source];
+  const length = stops.slice(1).reduce((total, stop, index) => total + distanceBetween(stops[index]!, stop), 0);
+  const { gain, cutoff } = throughAll(rooms.map(({ doorway }) => doorway));
+  const around: SoundPath = { from: rooms[0]!.door, length, gain: gain * fadeWithDistance(length, reach), cutoff };
+  const across = directly(places.includes("outside") ? places.flatMap(facadesOf) : rooms.map(() => WALL));
+  return around.gain >= across.gain ? around : across;
 }
 
 export function hearSound(map: AcousticMap, listener: Listener, source: AcousticPoint, reach: number): HeardSound | null {
