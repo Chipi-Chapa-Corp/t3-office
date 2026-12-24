@@ -4,7 +4,7 @@ import { type Hours, isWithin } from "../flats/outings.ts";
 import { beside } from "./household.ts";
 
 const COMES_TO_THE_DOOR_FOR = 9;
-const STAYS_FOR = 48;
+const STAYS_FOR = 32;
 const WAVES = { from: 1.6, to: 4.2 } as const;
 const TAKEN_WITHIN = 0.45;
 const IDLE = { headPitch: 0, isWaving: false } as const;

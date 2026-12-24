@@ -100,6 +100,7 @@ class Resident {
     this.#root.updateMatrixWorld(true);
     this.#seating.bend(this.#body, this.#yaw, STILL, dt);
     const isLyingDown = seat !== null && seat.posture.back < -1;
+    expression.isAsleep = isLyingDown;
     expression.turnHead(dt, isLyingDown ? 0 : isWalking ? LOOKS.walking : LOOKS.freely, { turn: Math.sin(clock * 0.9) * 0.1, tilt: hands?.headPitch ?? 0 });
   }
 }

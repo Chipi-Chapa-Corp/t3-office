@@ -106,7 +106,7 @@ describe.each([
 
   it("is lived in by somebody whose every place can be walked to", () => {
     const { errandAt } = household.resident;
-    const errands = Array.from({ length: 24 * 12 }, (_, i) => errandAt({ clock: i * 48, hour: i / 12, guests: [], knockedAt: -Infinity }));
+    const errands = Array.from({ length: 24 * 12 }, (_, i) => errandAt({ clock: i * 32, hour: i / 12, guests: [], knockedAt: -Infinity }));
     const places = new Map([...errands, errandAt({ clock: 5, hour: 17, guests: [], knockedAt: 4 })].map((errand) => [errand.at.join(), errand]));
     expect(places.size).toBeGreaterThan(4);
     const unreachable = [...places.values()].filter(({ at: [x, , z], posture }) => !reaches([x, z], posture === LYING ? 1 : posture ? 0.65 : 0.12));
@@ -128,7 +128,7 @@ describe.each([
     const after = (since: number) => errandAt({ clock: 480 + since, hour: 17, guests: [], knockedAt: 480 });
     expect(after(3).hands?.isWaving).toBe(true);
     const { x, z } = shell.doors[0]!;
-    expect(Math.hypot(after(3).at[0] - x, after(3).at[2] - z)).toBeLessThan(1.1);
+    expect(Math.hypot(after(3).at[0] - x, after(3).at[2] - z)).toBeLessThan(1.4);
     expect(after(20).at).not.toEqual(after(3).at);
   });
 

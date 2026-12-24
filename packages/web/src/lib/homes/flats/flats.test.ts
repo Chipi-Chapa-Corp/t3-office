@@ -135,7 +135,7 @@ describe("a flat behind a knock", () => {
     deed(LANDING)!.press();
     await isLetIn();
     await wait(6, LANDING);
-    expect(Math.hypot(tenant()[0] - EMIL.door.x, tenant()[1] - EMIL.door.z)).toBeLessThan(1.1);
+    expect(Math.hypot(tenant()[0] - EMIL.door.x, tenant()[1] - EMIL.door.z)).toBeLessThan(1.4);
     const seats: (readonly [number, number])[] = [];
     const [through, visited] = [[] as string[], new Set<string>()];
     let before = tenant();

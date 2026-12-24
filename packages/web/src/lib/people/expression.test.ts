@@ -52,6 +52,13 @@ beforeEach(() => {
 });
 
 describe("a living face", () => {
+  it("keeps its eyes shut in sleep and opens them afterwards", () => {
+    ann.expression.isAsleep = true;
+    expect(Array.from(live(12), ({ skeleton }) => skeleton.gaze.visible).some(Boolean)).toBe(false);
+    ann.expression.isAsleep = false;
+    expect(Array.from(live(1), ({ skeleton }) => skeleton.gaze.visible).some(Boolean)).toBe(true);
+  });
+
   it("blinks several times a minute, briefly, and not together with others", () => {
     const shut = { ann: 0, bob: 0, both: 0, blinks: 0 };
     let wasShut = false;

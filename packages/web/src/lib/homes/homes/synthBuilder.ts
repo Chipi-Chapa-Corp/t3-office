@@ -67,7 +67,7 @@ export function synthBuilder(): Household {
   return {
     resident: livesBy({
       look: JUNO,
-      door: standing(-0.75, -2.75, -2.08),
+      door: standing(-0.3, -3.4, -1.41),
       bed: seatedAt(bed, BED[1]!),
       out: OUT.synth_builder,
       asleep: [6, 13.5],

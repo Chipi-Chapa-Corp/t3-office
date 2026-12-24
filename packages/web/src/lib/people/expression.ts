@@ -18,6 +18,7 @@ export class Expression {
   readonly #skeleton: Skeleton;
   readonly #random: () => number;
   readonly #attention: Attention;
+  isAsleep = false;
   #glance: Glance | null = null;
   #blink = Infinity;
   #untilBlink: number;
@@ -76,7 +77,7 @@ export class Expression {
       this.#blink = 0;
       this.#untilBlink = this.#random() < BLINK.twice ? BLINK.seconds * 1.6 : BLINK.soonest + this.#random() * BLINK.spread;
     }
-    const shut = Math.max(this.#smile * SQUINT, this.#blink < BLINK.seconds ? Math.sin((this.#blink / BLINK.seconds) * Math.PI) : 0);
+    const shut = this.isAsleep ? 1 : Math.max(this.#smile * SQUINT, this.#blink < BLINK.seconds ? Math.sin((this.#blink / BLINK.seconds) * Math.PI) : 0);
     lashes.position.setY(EYE_HEIGHT - shut * LID.travel).setZ(shut * LID.lift);
     gaze.visible = shut < 0.6;
   }

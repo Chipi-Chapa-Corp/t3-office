@@ -80,7 +80,7 @@ export function tramDriver(windows: readonly Window[]): Household {
   return {
     resident: livesBy({
       look: EMIL,
-      door: standing(-0.7, -2.75, -2.08),
+      door: standing(-0.3, -3.4, -1.41),
       bed: seatedAt(bed, SEATS.home_bed[0]),
       out: OUT.tram_driver,
       asleep: [22, 5.2],
