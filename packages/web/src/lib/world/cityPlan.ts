@@ -12,13 +12,13 @@ import { type Building, type Glow, type GroundPainter, type Placement, type Quad
 import { plotRental, type RentalPlot } from "./rentalPlot.ts";
 import { closeRoads, layRoads, lineRoads, type RoadGate } from "./roads.ts";
 import { findRoadEnd } from "./quarters/quarterStreets.ts";
-import { isInShopsWay } from "./shopPlan.ts";
+import { hasShop, isInShopsWay } from "./shopPlan.ts";
 import { laySkateQuarter } from "./skateQuarter.ts";
 import type { StreetPlan } from "./streets/streets.ts";
 import { paveWays } from "./streets/ways.ts";
 import { THEME } from "./theme.ts";
 import { levelAt, type ParkedCar, type Relief, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
-import { glowUplights } from "./uplights.ts";
+import { glowShopWindows, glowUplights } from "./uplights.ts";
 
 export { BOARDS, FILM_TITLE, SIGNS } from "./houseRow.ts";
 export { BLOCK_Y, BUILDING_LIFT, GROUND_Y, ROAD_Y, WALK_Y } from "./levels.ts";
@@ -116,7 +116,7 @@ export function raiseHills({ no, so, cityEnd, eastEnd }: TownLines): (x: number,
 }
 
 export function finishPlan({ blocks, bands, paved, climbs, yards, placements, barriers, entrances, things, buildings, glows }: TownPlan): QuarterPlan {
-  return { blocks, bands, paved, climbs, yards, placements: [...placements.filter(({ x, z }) => !isInShopsWay(entrances, x, z)), ...barriers], things, buildings, glows: [...glows, ...buildings.flatMap(glowUplights)] };
+  return { blocks, bands, paved, climbs, yards, placements: [...placements.filter(({ x, z }) => !isInShopsWay(entrances, x, z)), ...barriers], things, buildings, glows: [...glows, ...buildings.flatMap(glowUplights), ...buildings.filter(hasShop).flatMap(glowShopWindows)] };
 }
 
 export function layMeadows(surfaces: GroundPainter, { cityEnd, westEnd, eastEnd }: TownLines, heightAt: (x: number, z: number) => number, z0: number, z1: number): void {
