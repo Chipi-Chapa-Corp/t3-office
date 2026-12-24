@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
-import { stubRoom } from "../testing/stubRoom.ts";
+import { ROOM, stubRoom } from "../testing/stubRoom.ts";
 import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { eat, type Mover, tableware } from "./eating.ts";
 import { canSlurp, isBroth, isEaten, ITEMS, leftOf, type Meal, MOUTHFULS, readMeal, takes, writeMeal } from "./meal.ts";
 
 const EMPTY: Meal = { bowl: 2, items: [], mouthfuls: 0 };
 const full: Meal = { bowl: 1, items: ["miso", "noodles", "pork", "corn", "butter"], mouthfuls: 0 };
-const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, doorX: -2.9, paint: 0, seed: 1 };
 const FRAME = 1 / 60;
 
 function openBar() {
