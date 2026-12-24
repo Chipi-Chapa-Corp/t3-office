@@ -1,33 +1,50 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
+import { onRelease } from "../releases.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { TownSeat } from "../world/seats.ts";
 import type { Shop } from "../world/shopPlan.ts";
+import { collideDoorway } from "../world/solids.ts";
 import { venueOf } from "./index.ts";
 import { LivingVenue, roomOf, type VenueFrame } from "./livingVenue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
-const REACH = { open: 34, close: 60 } as const;
+const REACH = { open: 45, close: 70 } as const;
+
+const packages = new Map<string, VenuePackage>();
+
+onRelease(() => {
+  for (const delivery of packages.values()) delivery.dispose();
+  packages.clear();
+});
 
 interface Address {
   readonly name: string;
   readonly shop: Shop;
+  readonly doorway: Collider;
   living: LivingVenue | null;
 }
 
 export class Venues implements Fixture {
   readonly root = new THREE.Group();
   readonly #addresses: readonly Address[];
-  readonly #packages = new Map<string, VenuePackage>();
 
   constructor(shops: readonly Shop[]) {
     this.#addresses = shops.flatMap((shop) => {
       const front = venueOf(shop.trade);
-      return front ? [{ name: front.name, shop, living: null }] : [];
+      return front ? [{ name: front.name, shop, doorway: collideDoorway(shop), living: null }] : [];
     });
+  }
+
+  isAtHand(shop: Shop): boolean {
+    return this.#addresses.some((address) => address.shop === shop && packages.get(address.name)?.opened);
+  }
+
+  isLocked(shop: Shop): boolean {
+    return this.#addresses.some((address) => address.shop === shop && !address.living);
   }
 
   livingIn(shop: Shop): LivingVenue | null {
@@ -39,7 +56,7 @@ export class Venues implements Fixture {
   }
 
   collidersNear(x: number, z: number): readonly Collider[] {
-    return this.#living.flatMap(({ colliders }) => colliders.around(x / WORLD_SCALE, z / WORLD_SCALE));
+    return this.#addresses.flatMap(({ living, doorway }) => living?.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE) ?? [doorway]);
   }
 
   seatOf(id: string): TownSeat | null {
@@ -69,22 +86,20 @@ export class Venues implements Fixture {
   step(frame: VenueFrame): void {
     const awayFrom = ({ shop }: Address) => Math.hypot(shop.x - frame.focus.x, shop.z - frame.focus.z);
     for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
-    for (const [name, delivery] of this.#packages) {
+    for (const [name, delivery] of packages) {
       const isWanted = this.#addresses.some((address) => address.name === name && awayFrom(address) < REACH.close);
       if (isWanted && !delivery.isWorthRetrying) continue;
       delivery.dispose();
-      this.#packages.delete(name);
+      packages.delete(name);
     }
-    const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open);
-    for (const { name } of awaited) if (!this.#packages.has(name)) this.#packages.set(name, new VenuePackage(name));
+    const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
+    for (const { name } of awaited) if (!packages.has(name)) packages.set(name, new VenuePackage(name));
     this.#prepareOne(awaited, frame.benches);
     for (const living of this.#living) living.step(frame);
   }
 
   dispose(): void {
     for (const address of this.#addresses) this.#close(address);
-    for (const delivery of this.#packages.values()) delivery.dispose();
-    this.#packages.clear();
   }
 
   get #living(): LivingVenue[] {
@@ -93,7 +108,7 @@ export class Venues implements Fixture {
 
   #prepareOne(awaited: readonly Address[], benches: BenchStore): void {
     for (const address of awaited) {
-      const delivery = this.#packages.get(address.name)!;
+      const delivery = packages.get(address.name)!;
       if (delivery.unpack()) return;
       if (!delivery.opened) continue;
       address.living = new LivingVenue(address.name, address.shop, roomOf(address.shop), delivery.opened, benches);

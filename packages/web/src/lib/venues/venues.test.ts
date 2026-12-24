@@ -137,7 +137,7 @@ describe("the venues of the town", () => {
     expect(folders.toSorted()).toEqual(VENUES.map(({ name }) => name).toSorted());
   });
 
-  it("fetch nothing from afar, appear when somebody comes near, and are given back when everybody has left", async () => {
+  it("fetch nothing from afar, stay locked until they are ready, outlive a new plan of the town, and are given back when everybody has left", async () => {
     const { name, trade } = VENUES[0]!;
     const shop = shopOf(trade);
     const fetched = vi.fn(async () => new Response(packs.get(name)!.bytes.slice(0)));
@@ -153,11 +153,21 @@ describe("the venues of the town", () => {
     town.step(frame(20));
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(town.livingIn(shop)).toBeNull();
+    expect(town.isLocked(shop)).toBe(true);
+    expect(town.collidersNear(shop.x, shop.z)).toHaveLength(1);
     await vi.waitFor(() => {
       town.step(frame(20));
       expect(town.livingIn(shop)).not.toBeNull();
     });
+    expect(town.isLocked(shop)).toBe(false);
     expect(town.root.children).toHaveLength(1);
+    town.dispose();
+    const rebuilt = new Venues([shop]);
+    rebuilt.step(frame(20));
+    expect(rebuilt.livingIn(shop)).not.toBeNull();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    rebuilt.dispose();
+    town.step(frame(20));
     const seat = town.livingIn(shop)!.seats.all[0]!;
     expect(town.seatOf(seat.id)).toBe(seat);
     town.step(frame(45));
@@ -165,7 +175,7 @@ describe("the venues of the town", () => {
     town.step(frame(80));
     expect(town.livingIn(shop)).toBeNull();
     expect(town.root.children).toHaveLength(0);
-    expect(town.collidersNear(shop.x, shop.z)).toEqual([]);
+    expect(town.isLocked(shop)).toBe(true);
     town.step(frame(20));
     expect(fetched).toHaveBeenCalledTimes(2);
   });

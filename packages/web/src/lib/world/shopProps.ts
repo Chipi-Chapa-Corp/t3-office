@@ -214,6 +214,13 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
   shelf_books: shelves(302, (a, z) => books(a, -0.58, 0.58, 0.02, z, 0.32), 5),
   shelf_bottles: shelves(303, (a, z, row) => along(9, 1.14, (x) => (row % 2 ? bottle(a, x, 0, z, 0.26 + a.random() * 0.1, any(a, [0x3f6b4a, 0x8c5a2c, 0x9fc0c4, 0x7a2f32])) : jar(a, x, 0, z, 0.16 + a.random() * 0.08, any(a, [0xdfe8e4, 0xb8d4cc, 0xe0c890, 0xd49a8a]), CREAM))), 5, CREAM),
   shelf_jars: shelves(304, (a, z, row) => along(7, 1.14, (x) => jar(a, x, 0, z, 0.2 + ((row + 1) % 2) * 0.08, any(a, [0xb5552f, 0xd9a13c, 0x7a8f3c, 0xa8323a, 0x8a5a34, 0xe0cfa4]))), 4),
+  paper_blind: () => {
+    const a = new Carver(305, 0);
+    a.box([1, 0.01, 1], [0, 0, -0.5], 0xf3e3bd, 0, LIT);
+    for (let i = 1; i < 12; i += 1) a.box([1, 0.016, 0.006], [0, 0, -i / 12], 0xc7a878);
+    a.box([1.01, 0.03, 0.03], [0, 0, -0.985], WALNUT);
+    return a;
+  },
   shelf_toys: shelves(306, (a, z, row) => along(4, 1.1, (x, i) => {
     const color = any(a, TOYS);
     if ((row + i) % 4 === 0) bear(a, x, 0, z, 0.17, any(a, [0xa8764a, 0xd9b48a, 0x7a5a44]));

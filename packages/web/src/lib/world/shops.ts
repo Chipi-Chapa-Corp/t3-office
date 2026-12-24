@@ -14,7 +14,7 @@ import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
 import { type Building, type Placement, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
-import { type Fitting, postOf } from "./shopFittings.ts";
+import { BLIND, type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
 import { type RoomLamp, ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
@@ -25,6 +25,8 @@ const WARES_REACH = 24;
 const DOOR_REACH = { still: 1.1, moving: 3.4 } as const;
 const PASSAGE = DOOR.w / 2 + 0.15;
 const OPEN_ANGLE = 1.42;
+const BLIND_ROLLS_FOR = 0.9;
+const ROLLED_UP = 0.04;
 const STEEL_FRAME = 0x23272e;
 
 export interface Spot {
@@ -36,6 +38,18 @@ interface Door extends SwingDoor {
   readonly shop: Shop;
   readonly hinge: 1 | -1;
   readonly leaf: Placement;
+}
+
+interface Blind {
+  readonly shop: Shop;
+  readonly index: number;
+  readonly placement: Placement;
+  down: number;
+}
+
+function unrolled({ placement, down }: Blind): Placement {
+  const [wide] = placement.scale as readonly [number, number, number];
+  return { ...placement, scale: [wide, BLIND.long * Math.max(ROLLED_UP, down * down * (3 - 2 * down)), 1] };
 }
 
 function hangDoor(shop: Shop): Door {
@@ -84,6 +98,7 @@ export class Shops extends ShopRooms {
   readonly wares: readonly ThingHome[];
   readonly #stocked: readonly Shop[];
   readonly #doors: readonly Door[];
+  readonly #blinds: readonly Blind[];
   readonly #isDetailed: boolean[];
   #goods: KitBatch | null = null;
   #shelved: KitBatch | null = null;
@@ -102,6 +117,8 @@ export class Shops extends ShopRooms {
     this.venues = new Venues(this.list);
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
+    const owners = fittings.flatMap((own, i) => own.map(({ placement }) => ({ placement, shop: this.list[i]! })));
+    this.#blinds = owners.flatMap(({ placement, shop }, index) => (placement.asset === BLIND.asset ? [{ shop, index, placement, down: this.venues.isAtHand(shop) ? 0 : 1 }] : []));
     this.#isDetailed = this.list.map(() => true);
   }
 
@@ -148,6 +165,7 @@ export class Shops extends ShopRooms {
     this.#machines = machines;
     [this.#goods, this.#shelved, this.#leaves, this.#panes] = [goods, shelved, leaves, panes];
     this.#isDetailed.fill(true);
+    for (const blind of this.#blinds) goods.move(blind.index, unrolled(blind));
     return [
       goods,
       shelved,
@@ -179,11 +197,21 @@ export class Shops extends ShopRooms {
     }
   }
 
+  stepBlinds(dt: number): void {
+    for (const blind of this.#blinds) {
+      const wanted = this.venues.livingIn(blind.shop) ? 0 : 1;
+      if (blind.down === wanted) continue;
+      const change = dt / BLIND_ROLLS_FOR;
+      blind.down = Math.min(1, Math.max(0, blind.down + (wanted ? change : -change)));
+      this.#goods?.move(blind.index, unrolled(blind));
+    }
+  }
+
   stepDoors(actors: readonly DoorActorProximity[], dt: number): Spot[] {
     const rung: Spot[] = [];
     for (const [i, door] of this.#doors.entries()) {
       const wasClosed = door.currentAngle === 0;
-      if (!swingDoor(door, pushDoor(door, actors), dt)) continue;
+      if (!swingDoor(door, this.venues.isLocked(door.shop) ? null : pushDoor(door, actors), dt)) continue;
       if (wasClosed) rung.push(door.leaf);
       if (!this.#leaves || !this.#panes) continue;
       const leaf = swungLeaf(door);
