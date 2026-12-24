@@ -1,6 +1,6 @@
 import { type OfficeNavGrid, findNearestWalkablePoint, findOfficePath } from "@t3-office/protocol";
 import type * as THREE from "three";
-import { type Gait, RUNNING_LEAN, createGait, findGaitBody, swingArms } from "./gait3d.ts";
+import { type Gait, createGait, findGaitBody, swingArms } from "./gait3d.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 export interface WalkerLimbs {
@@ -9,7 +9,6 @@ export interface WalkerLimbs {
   readonly leftElbow: THREE.Object3D | null;
   readonly rightElbow: THREE.Object3D | null;
   readonly body: THREE.Object3D | null;
-  readonly head: THREE.Object3D | null;
   readonly leftLeg: THREE.Object3D | null;
   readonly rightLeg: THREE.Object3D | null;
   readonly leftKnee: THREE.Object3D | null;
@@ -26,7 +25,6 @@ export function getWalkerLimbs(mesh: THREE.Object3D): WalkerLimbs {
     leftElbow: find("LeftElbowPivot"),
     rightElbow: find("RightElbowPivot"),
     body: find("BodyPivot"),
-    head: find("HeadPivot"),
     leftLeg: find("LeftLegPivot"),
     rightLeg: find("RightLegPivot"),
     leftKnee: find("LeftKneePivot"),
@@ -216,12 +214,11 @@ function followRoute(
 }
 
 export function poseWalk(walker: Walker, floorY: number, dt: number): boolean {
-  const { mesh, gait, body, head } = walker;
+  const { mesh, gait, body } = walker;
   mesh.position.y += (floorY - mesh.position.y) * Math.min(1, dt * 18);
-  if (!gait || !body || !head) return false;
+  if (!gait || !body) return false;
+  body.rotation.y = 0;
   const { leftLead, running, landed } = gait.step(dt, true);
-  body.rotation.x = running * RUNNING_LEAN;
-  head.rotation.x = -body.rotation.x * 0.8;
   swingArms(walker, leftLead, running);
   return landed;
 }

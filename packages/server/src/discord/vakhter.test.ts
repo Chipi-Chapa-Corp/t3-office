@@ -283,6 +283,7 @@ describe("VakhterSession end-to-end orchestration", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => {
         sttActive += 1;
         maxConcurrentStt = Math.max(maxConcurrentStt, sttActive);
@@ -446,6 +447,7 @@ describe("VakhterSession end-to-end orchestration", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => "вахтер проверь статус прием"),
       hosts: {
         getHostSummaries: () => summaries,
@@ -850,6 +852,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => transcripts.shift()!),
       hosts: {
         getHostSummaries: () => [
@@ -962,6 +965,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => sttTexts[sttIdx++] ?? ""),
       hosts: {
         getHostSummaries: () => [
@@ -1128,6 +1132,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async (pcm16: Uint8Array) => {
         const tag = pcm16[0]!;
         if (tag === 1) return "офис проверь статус моих тредов приём";
@@ -1268,6 +1273,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => "вахтер проверь статус приём"),
       hosts: {
         getHostSummaries: () => [
@@ -1374,6 +1380,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => "офис проверь статус приём"),
       hosts: {
         getHostSummaries: () => [
@@ -1488,6 +1495,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => sttReply),
       hosts: {
         getHostSummaries: () => [
@@ -1654,6 +1662,7 @@ describe("Discord voice resilience", () => {
     const streamedChunks: Buffer[] = [];
     const session = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: vi.fn(async () => "офис проверь голос приём"),
       hosts: {
         getHostSummaries: () => [
@@ -1771,6 +1780,7 @@ describe("Discord voice resilience", () => {
     } as unknown as T3HostAdapter;
     const session: VakhterSession = new VakhterSession({
       enabled: true,
+      transcribeTerms: async () => "",
       transcribeSpeech: async () => phrase,
       hosts: { getHostSummaries: () => [summary], getAdapter: () => adapter },
       pollIntervalMs: 10,

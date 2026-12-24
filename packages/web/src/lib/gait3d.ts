@@ -1,8 +1,9 @@
 import * as THREE from "three";
+import { type SwayBody, createSway } from "./bodySway3d.ts";
 
-export interface GaitBody {
+export interface GaitBody extends SwayBody {
   readonly root: THREE.Object3D;
-  readonly bodyPivot: THREE.Object3D;
+  readonly head: THREE.Object3D;
   readonly legs: readonly [LegJoints, LegJoints];
 }
 
@@ -58,9 +59,13 @@ interface Foot {
   tilt: number;
   yaw: number;
   liftedYaw: number;
+  liftedTwist: number;
+  liftedAhead: number;
+  liftedAside: number;
   landingYaw: number;
-  aimed: number;
+  isAimed: boolean;
   lift: number;
+  airborneSeconds: number;
 }
 
 interface Style {
@@ -88,10 +93,19 @@ const SETTLE_TURN = 0.5;
 const LONGEST_REACH = 0.995;
 const FURTHEST_CONTACT = 0.8;
 const CLEARANCE = 0.03;
-const AIMED_AT = 0.7;
-const LOWERED_AT = 0.85;
-const MISSED_BY = 0.3;
-const REAIM_SECONDS = 0.03;
+const SCRAPING = 0.013;
+const CLEAR = 0.045;
+const TURN_RATE = 12;
+const FASTEST_TURN = 14;
+const LOWERED_AT = 0.7;
+const LONGEST_SIDESTEP = 0.2;
+const WIDEST_CONTACT = 0.2;
+const DEEPEST_TWIST = 0.6;
+const REALIGN_SECONDS = 0.1;
+const SNATCH_SECONDS = 0.04;
+const SNATCH_LIFT = 0.18;
+const NARROW_TRACK = 0.3;
+const SKIP_SECONDS = 0.12;
 const FIRST_PUSH = 0.3;
 const HIGHEST_HEEL = 1.1;
 const DEEPEST_SAG = 0.08;
@@ -99,8 +113,8 @@ const SAG_SECONDS = 0.08;
 const BOUNCE = 1.5;
 const VAULT = 0.8;
 const DEEPEST_KNEE = 2.4;
+const LOWEST_ROLL = 0.5;
 const TELEPORT_SPEED = 60;
-export const RUNNING_LEAN = 0.13;
 const UP = new THREE.Vector3(0, 1, 0);
 const RIGHT = new THREE.Vector3(1, 0, 0);
 
@@ -111,12 +125,14 @@ const footTurn = new THREE.Quaternion();
 const shinTurn = new THREE.Quaternion();
 
 export function findGaitBody(root: THREE.Object3D): GaitBody | null {
-  const bodyPivot = root.getObjectByName("BodyPivot");
+  const [bodyPivot, spine, neck, head] = ["Body", "Spine", "Neck", "Head"].map((joint) => root.getObjectByName(`${joint}Pivot`));
   const [left, right] = ["Left", "Right"].map((side): LegJoints | null => {
     const [hip, knee, ankle] = ["Leg", "Knee", "Ankle"].map((joint) => root.getObjectByName(`${side}${joint}Pivot`));
     return hip && knee && ankle ? { hip, knee, ankle } : null;
   });
-  return bodyPivot && left && right ? { root, bodyPivot, legs: [left, right] } : null;
+  return bodyPivot && spine && neck && head && left && right
+    ? { root, bodyPivot, spine, neck, head, legs: [left, right] }
+    : null;
 }
 
 function smooth(value: number): number {
@@ -134,6 +150,11 @@ function wrap(phase: number): number {
 
 export function turnBetween(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+export function turnToward(from: number, to: number, dt: number): number {
+  const step = turnBetween(from, to) * Math.min(1, dt * TURN_RATE);
+  return from + Math.max(-FASTEST_TURN * dt, Math.min(FASTEST_TURN * dt, step));
 }
 
 export function planArmSwing(legLead: number, running: number): { readonly arm: number; readonly elbow: number } {
@@ -212,16 +233,16 @@ function planStyle(pace: number): Style {
   };
 }
 
-function swingAlong(share: number, duty: number): number {
+function swingAlong(share: number, from: number, to: number, travel: number): number {
   const rest = 1 - share;
-  return mix(share + share ** 4 * rest - share * rest ** 6, smooth(share), duty);
+  return mix(from, to, smooth(share)) + travel * (share ** 4 * rest - share * rest ** 6);
 }
 
 function swingHeight(share: number): number {
   return 2.8 * share ** 0.8 * (1 - share) ** 0.9 * mix(1, 0.7, share);
 }
 
-export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
+export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBody): Gait {
   root.updateMatrixWorld(true);
   const createFoot = (joints: LegJoints, phaseShift: number): Foot => ({
     leg: measureLeg(joints),
@@ -236,9 +257,13 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
     tilt: 0,
     yaw: 0,
     liftedYaw: 0,
+    liftedTwist: 0,
+    liftedAhead: 0,
+    liftedAside: 0,
     landingYaw: 0,
-    aimed: 0,
+    isAimed: false,
     lift: 0,
+    airborneSeconds: 0,
   });
   const left = createFoot(legs[0], 0);
   const right = createFoot(legs[1], 0.5);
@@ -248,7 +273,12 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
   const legLength = (thigh + shin + soleHeight) * scale;
   const topSpeed = Math.sqrt(GRAVITY * legLength);
   const lastRoot = new THREE.Vector3();
+  const sway = createSway({ bodyPivot, spine, neck }, legs[0].hip.position.y, head.position.y);
+  const velocity = new THREE.Vector3();
   const heading = new THREE.Vector3(0, 0, 1);
+  const front = new THREE.Vector3(0, 0, 1);
+  const side = new THREE.Vector3(1, 0, 0);
+  const skipped = { lead: 0, stance: 0 };
   let isActive = false;
   let yaw = 0;
   let speed = 0;
@@ -259,11 +289,13 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
 
   const phaseOf = (foot: Foot) => wrap(phase + foot.phaseShift);
 
-  const standUnder = ({ leg }: Foot, target: THREE.Vector3) => {
-    leg.hip.getWorldPosition(target);
-    target.y = root.position.y;
-    return target;
-  };
+  const standUnder = ({ leg }: Foot, target: THREE.Vector3) =>
+    target.copy(root.position).addScaledVector(side, leg.hip.position.x * scale);
+
+  const beat = ({ duty }: Style) => ({
+    lead: Math.cos(2 * Math.PI * (phase + 0.02)),
+    stance: Math.cos(2 * Math.PI * (phase - duty / 2)),
+  });
 
   const plant = (foot: Foot) => {
     foot.state = "planted";
@@ -273,39 +305,83 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
   const leaveGround = (foot: Foot, state: "swinging" | "settling") => {
     foot.state = state;
     foot.progress = 0;
-    foot.aimed = 0;
+    foot.isAimed = false;
     foot.lift = 0;
+    foot.airborneSeconds = 0;
     foot.liftPhase = phaseOf(foot);
     foot.liftedFrom.copy(foot.contact);
     foot.liftedTilt = foot.tilt;
     foot.liftedYaw = foot.yaw;
+    foot.liftedTwist = turnBetween(yaw, foot.yaw);
+    point.copy(foot.contact).sub(standUnder(foot, hipSpot));
+    foot.liftedAhead = point.dot(front);
+    foot.liftedAside = point.dot(side);
   };
 
-  const stepOff = (foot: Foot, { duty }: Style) => {
-    phase = wrap(0.5 + FIRST_PUSH * duty - foot.phaseShift);
+  const stepOff = (foot: Foot, style: Style) => {
+    const before = beat(style);
+    phase = wrap(0.5 + FIRST_PUSH * style.duty - foot.phaseShift);
+    const after = beat(style);
+    skipped.lead += before.lead - after.lead;
+    skipped.stance += before.stance - after.stance;
     leaveGround(foot, "swinging");
   };
 
-  const swing = (foot: Foot, { stride, duty, ahead, lift, foldedTilt, landingTilt }: Style, phaseLeft: number, dt: number) => {
-    const { liftedFrom, liftedTilt, liftedYaw, landing, progress, contact } = foot;
-    const aim = standUnder(foot, hipSpot).addScaledVector(heading, (ahead + phaseLeft * stride) * legLength);
-    if (foot.aimed < AIMED_AT) {
-      landing.copy(aim);
-      foot.landingYaw = yaw;
-      foot.aimed = progress;
-    } else if (progress < LOWERED_AT && landing.distanceTo(aim) > MISSED_BY * legLength)
-      landing.lerp(aim, 1 - Math.exp(-dt / REAIM_SECONDS));
+  const isStrained = (foot: Foot, height: number): boolean => {
+    const reach = point.copy(foot.contact).sub(standUnder(foot, hipSpot)).length();
+    return (
+      reach > FURTHEST_CONTACT * legLength ||
+      Math.abs(point.dot(side)) > WIDEST_CONTACT * legLength ||
+      Math.abs(turnBetween(yaw, foot.yaw)) > DEEPEST_TWIST ||
+      sagToReach(foot, height) > DEEPEST_SAG
+    );
+  };
+
+  const swing = (foot: Foot, { stride, ahead, lift, foldedTilt, landingTilt, running }: Style, phaseLeft: number, dt: number) => {
+    const { leg, liftedFrom, liftedTilt, landing, progress, contact } = foot;
+    const furthestAside = LONGEST_SIDESTEP * legLength;
+    const reach = ahead * legLength;
+    const aimAhead = reach * Math.max(0, heading.dot(front));
+    const aimAside =
+      Math.min(furthestAside, Math.max(-furthestAside, reach * heading.dot(side))) -
+      NARROW_TRACK * running * leg.hip.position.x * scale;
+    const under = standUnder(foot, hipSpot);
     foot.lift = Math.max(foot.lift, lift);
-    contact.lerpVectors(liftedFrom, landing, swingAlong(progress, duty));
-    contact.y =
-      root.position.y +
+    foot.airborneSeconds += dt;
+    const leftBehind = Math.max(
+      Math.abs(turnBetween(yaw, foot.liftedYaw)) / DEEPEST_TWIST,
+      Math.abs(point.copy(liftedFrom).sub(under).dot(side)) / (WIDEST_CONTACT * legLength),
+    );
+    const snatch = SNATCH_LIFT * Math.min(1, leftBehind) * smooth(foot.airborneSeconds / SNATCH_SECONDS) * (1 - progress) ** 2;
+    const raised =
+      snatch * legLength +
       (foot.lift * legLength + CLEARANCE) * swingHeight(progress) +
       (liftedFrom.y - root.position.y) * (1 - smooth(progress * 2));
+    const clear = smooth((raised - SCRAPING) / (CLEAR - SCRAPING));
+    if (!foot.isAimed || progress < LOWERED_AT || clear === 1) {
+      landing
+        .copy(under)
+        .addScaledVector(heading, phaseLeft * stride * legLength)
+        .addScaledVector(front, aimAhead)
+        .addScaledVector(side, aimAside);
+      foot.landingYaw = yaw;
+      foot.isAimed = progress >= LOWERED_AT;
+    }
+    const realigned = Math.max(smooth(progress * 1.6), smooth(foot.airborneSeconds / REALIGN_SECONDS));
+    const held = progress < 0.5 || progress >= LOWERED_AT ? 1 - clear : 0;
+    const travel = stride * (1 - foot.liftPhase) * legLength;
+    contact
+      .copy(under)
+      .addScaledVector(front, swingAlong(progress, foot.liftedAhead, aimAhead, travel))
+      .addScaledVector(side, mix(foot.liftedAside, aimAside, realigned))
+      .lerp(progress < 0.5 ? liftedFrom : landing, held)
+      .setY(root.position.y + raised);
     foot.tilt =
       progress < 0.35
         ? mix(liftedTilt, foldedTilt, smooth(progress / 0.35))
         : mix(foldedTilt, landingTilt, smooth((progress - 0.35) / 0.6));
-    foot.yaw = liftedYaw + turnBetween(liftedYaw, foot.landingYaw) * smooth(progress);
+    foot.yaw = yaw + foot.liftedTwist * (1 - realigned);
+    foot.yaw += turnBetween(foot.yaw, progress < 0.5 ? foot.liftedYaw : foot.landingYaw) * held;
   };
 
   const settle = (foot: Foot, dt: number) => {
@@ -314,7 +390,7 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
     foot.contact.lerpVectors(foot.liftedFrom, standUnder(foot, foot.landing), share);
     foot.contact.y += Math.sin(Math.PI * foot.progress) * SETTLE_LIFT * legLength;
     foot.tilt = foot.liftedTilt * (1 - share);
-    foot.yaw = foot.liftedYaw + turnBetween(foot.liftedYaw, yaw) * share;
+    foot.yaw = yaw + foot.liftedTwist * (1 - share);
     if (foot.progress === 1) plant(foot);
   };
 
@@ -377,11 +453,11 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
   const reachAnkle = (foot: Foot) => {
     const { hip, knee, ankle, thigh, shin, shinLean } = foot.leg;
     const target = bodyPivot.worldToLocal(ankleSpot(foot)).sub(hip.position);
-    const down = Math.hypot(target.x, target.y);
     const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(DEEPEST_KNEE));
-    const distance = Math.min((thigh + shin) * LONGEST_REACH, Math.max(folded, target.length()));
+    const roll = Math.atan2(target.x, Math.max(-target.y, LOWEST_ROLL * (thigh + shin)));
+    const down = target.x * Math.sin(roll) - target.y * Math.cos(roll);
+    const distance = Math.min((thigh + shin) * LONGEST_REACH, Math.max(folded, Math.hypot(down, target.z)));
     const kneeAngle = Math.acos((thigh * thigh + shin * shin - distance * distance) / (2 * thigh * shin));
-    const roll = Math.atan2(target.x, -target.y);
     const pitch = -Math.atan2(target.z, down) - Math.asin(Math.min(1, (shin * Math.sin(kneeAngle)) / distance));
     hip.rotation.set(pitch, 0, roll, "ZXY");
     knee.rotation.set(Math.PI - kneeAngle + shinLean, 0, 0);
@@ -399,6 +475,7 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
     release() {
       if (!isActive) return;
       isActive = false;
+      sway.release();
       for (const { leg } of feet) {
         leg.hip.rotation.set(0, 0, 0, "XYZ");
         leg.knee.rotation.set(0, 0, 0);
@@ -406,15 +483,18 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
       }
     },
     step(dt, isGrounded) {
-      bodyPivot.position.y = 0;
       bodyPivot.updateWorldMatrix(true, false);
       point.set(0, 0, 1).transformDirection(bodyPivot.matrixWorld);
+      const lastYaw = yaw;
       yaw = Math.atan2(point.x, point.z);
+      front.set(Math.sin(yaw), 0, Math.cos(yaw));
+      side.set(front.z, 0, -front.x);
       const moved = isActive ? Math.hypot(root.position.x - lastRoot.x, root.position.z - lastRoot.z) : 0;
       if (!isActive || moved > TELEPORT_SPEED * dt) {
         isActive = true;
         speed = 0;
         effort = 0;
+        velocity.set(0, 0, 0);
         lastRoot.copy(root.position);
         for (const foot of feet) {
           standUnder(foot, foot.contact);
@@ -427,14 +507,34 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
       const isMoving = distance > STILL_SPEED * dt;
       const catchUp = 1 - Math.exp(-dt / SPEED_SECONDS);
       const wasStill = effort < 0.02;
+      point.copy(root.position).sub(lastRoot).setY(0).divideScalar(dt);
+      hipSpot.copy(point).sub(velocity).divideScalar(SPEED_SECONDS);
+      const push = {
+        forward: hipSpot.dot(front),
+        sideways: hipSpot.dot(side),
+        turning: turnBetween(lastYaw, yaw) / dt,
+      };
+      velocity.lerp(point, catchUp);
       if (isMoving) {
         speed = wasStill ? distance / dt : mix(speed, distance / dt, catchUp);
-        point.copy(root.position).sub(lastRoot).setY(0).divideScalar(distance);
-        heading.lerp(point, wasStill ? 1 : catchUp).normalize();
+        heading.copy(wasStill ? point : velocity).normalize();
       }
       effort = mix(effort, isMoving ? 1 : 0, catchUp);
       lastRoot.copy(root.position);
       const style = planStyle(Math.max(SLOWEST, speed / topSpeed));
+
+      const settleBeat = Math.exp(-dt / SKIP_SECONDS);
+      skipped.lead *= settleBeat;
+      skipped.stance *= settleBeat;
+      if (isMoving && !wasMoving && isGrounded) {
+        const behind = (foot: Foot) => standUnder(foot, hipSpot).sub(foot.contact).dot(heading);
+        stepOff(feet.find(({ state }) => state === "settling") ?? (behind(left) > behind(right) ? left : right), style);
+      }
+      wasMoving = isMoving && isGrounded;
+      if (isMoving) phase = wrap(phase + distance / (style.stride * legLength));
+      const { lead, stance } = beat(style);
+      const leftLead = (lead + skipped.lead) * effort;
+      sway.step({ leftLead: lead + skipped.lead, leftStance: stance + skipped.stance, running: style.running, effort }, push, dt);
 
       if (!isGrounded) {
         for (const foot of feet) {
@@ -448,12 +548,6 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
         return { isMoving, leftLead: 0, running: style.running, landed: false };
       }
 
-      if (isMoving && !wasMoving) {
-        const behind = (foot: Foot) => standUnder(foot, hipSpot).sub(foot.contact).dot(heading);
-        stepOff(feet.find(({ state }) => state === "settling") ?? (behind(left) > behind(right) ? left : right), style);
-      }
-      wasMoving = isMoving;
-      if (isMoving) phase = wrap(phase + distance / (style.stride * legLength));
 
       const height = hipHeight(style);
       let landed = false;
@@ -466,9 +560,8 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
           if (foot.state === "planted" && other.state === "planted" && isAskew) leaveGround(foot, "settling");
         } else if (foot.state === "planted") {
           const own = phaseOf(foot);
-          const reach = standUnder(foot, hipSpot).distanceTo(foot.contact);
           if (own >= style.duty) leaveGround(foot, "swinging");
-          else if (reach > FURTHEST_CONTACT * legLength || sagToReach(foot, height) > DEEPEST_SAG) {
+          else if (isStrained(foot, height)) {
             if (other.state === "planted") stepOff(foot, style);
             else leaveGround(foot, "swinging");
           }
@@ -497,7 +590,6 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
       const needed = feet.map((foot) => (foot.state === "planted" ? Math.min(DEEPEST_SAG, sagToReach(foot, height)) : 0));
       sag = Math.max(sag * Math.exp(-dt / SAG_SECONDS), ...needed);
       pose(height - sag);
-      const leftLead = Math.cos(2 * Math.PI * (phase + 0.02)) * effort;
       return { isMoving, leftLead, running: style.running * effort, landed };
     },
   };

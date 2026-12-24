@@ -101,6 +101,8 @@ export interface ModelLoadProgress {
 
 const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
   "BodyPivot",
+  "SpinePivot",
+  "NeckPivot",
   "HeadPivot",
   "Mouth",
   "LeftLegPivot",
@@ -471,7 +473,22 @@ function getAutoOutlineThickness(key: ModelKey): number {
   return 0;
 }
 
+function giveSpine(root: THREE.Object3D): void {
+  const body = root.getObjectByName("BodyPivot");
+  const head = root.getObjectByName("HeadPivot");
+  if (!body || !head) return;
+  const spine = new THREE.Group();
+  spine.name = "SpinePivot";
+  const neck = new THREE.Group();
+  neck.name = "NeckPivot";
+  spine.add(...body.children.filter(({ name }) => name !== "LeftLegPivot" && name !== "RightLegPivot"));
+  neck.add(head);
+  spine.add(neck);
+  body.add(spine);
+}
+
 function configurePrototype(key: ModelKey, root: THREE.Group): THREE.Group {
+  giveSpine(root);
   root.updateMatrixWorld(true);
   const autoThickness = getAutoOutlineThickness(key);
   if (autoThickness > 0) {

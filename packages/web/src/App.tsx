@@ -124,7 +124,7 @@ import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
-import { RoomClient } from "./lib/roomClient.ts";
+import { joinMessage, RoomClient } from "./lib/roomClient.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
@@ -597,15 +597,8 @@ export function App() {
 
   useEffect(() => {
     if (!connected || joined || !identityReady || !identity) return;
-    const savedName = identity.displayName.trim();
-    if (savedName.length === 0) return;
-    clientRef.current?.send({
-      type: "join",
-      name: savedName,
-      externalUserId: identity.externalUserId,
-      voiceSource: identity.voiceSource,
-      resumeMinigamesFrom: matchLink.resumeFrom,
-    });
+    if (identity.displayName.trim().length === 0) return;
+    clientRef.current?.send(joinMessage(identity, matchLink.resumeFrom));
   }, [connected, joined, identityReady, identity, matchLink]);
 
   useEffect(() => {
@@ -1378,12 +1371,7 @@ export function App() {
       voiceSource: identity?.voiceSource ?? "browser",
     };
     setIdentity(nextIdentity);
-    clientRef.current?.send({
-      type: "join",
-      name: cleanName,
-      externalUserId: nextIdentity.externalUserId,
-      voiceSource: nextIdentity.voiceSource,
-    });
+    clientRef.current?.send(joinMessage(nextIdentity));
   };
 
   const handleMoveSelf = useCallback(

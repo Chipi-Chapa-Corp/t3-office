@@ -17,6 +17,8 @@ export interface SpokenPhrase {
   readonly speaker: string;
   readonly text: string | null;
   readonly wholeCommand?: string;
+  readonly terms?: string;
+  readonly termsMs?: number;
   readonly speechMs: number;
   readonly sttMs: number;
   readonly endpointMs?: number;
@@ -135,6 +137,11 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
       return heard.length === 1
         ? heard[0]!.text!
         : (heard.at(-1)!.wholeCommand ?? heard.map(({ text }) => text).join(" "));
+    },
+    transcribeTerms: async (pcm16) => {
+      const { terms = "", termsMs = 0 } = phrases[pcm16[0]!]!;
+      await new Promise((resolve) => setTimeout(resolve, termsMs));
+      return terms;
     },
     recorder: {
       recordUtterance: (_audio, decision) => outcomes.push(decision),

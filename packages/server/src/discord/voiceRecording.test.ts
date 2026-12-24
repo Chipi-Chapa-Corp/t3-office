@@ -42,7 +42,7 @@ vi.mock("discord.js", async (importOriginal) => {
   };
 });
 
-vi.mock("./localStt.ts", () => ({ transcribeSpeechLocally: async () => "Привет." }));
+vi.mock("./localStt.ts", () => ({ transcribeSpeechLocally: async () => "Привет.", transcribeTermsLocally: async () => "" }));
 
 const phrase = Buffer.alloc(400 * 48 * 4);
 for (let i = 0; i < phrase.length / 2; i += 1) {
