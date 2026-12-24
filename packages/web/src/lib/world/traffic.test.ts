@@ -50,7 +50,7 @@ function run(traffic: Traffic, from: number, seconds: number, people: readonly R
 
 function waitForGap(traffic: Traffic, x: number, z: number): number {
   let now = NOON;
-  while (now < NOON + PERIOD && traffic.cars.some((car) => Math.hypot(car.x - x, car.z - z) < 20)) now = run(traffic, now, 1, []);
+  while (now < NOON + PERIOD && traffic.cars.some((car) => car.speed > 0 && Math.hypot(car.x - x, car.z - z) < 20)) now = run(traffic, now, 1, []);
   return now;
 }
 
