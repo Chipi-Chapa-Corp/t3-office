@@ -50,6 +50,15 @@ afterEach(() => {
 });
 
 describe("things people move", () => {
+  it("lets only the holder bring a thing back, and it is home again", () => {
+    const { things } = open(["ann", "bob"]);
+    things.take(BICYCLE, "ann", true);
+    expect(things.bringBack(BICYCLE, "bob")).toEqual([]);
+    expect(things.heldBy("ann")?.id).toBe(BICYCLE);
+    expect(things.bringBack(BICYCLE, "ann")).toEqual([BICYCLE]);
+    expect(things.get(BICYCLE)).toBeNull();
+  });
+
   it("grow back at once under a running watering can, and only what was picked and eaten", () => {
     const { things } = open(["ann", "bob"]);
     const [can, eaten, dropped] = ["watering_can:park-1", "tomato:vegetable_bed-1-1", "tomato:vegetable_bed-1-2"];
@@ -190,6 +199,9 @@ describe("things people move", () => {
     expect(things.get(vase.id)).toMatchObject({ made: [{ what: "9abc" }, { what: "fired" }], place: { type: "home" } });
     expect(after(ABANDONED_AFTER_MS)).toEqual([]);
     expect(things.take(vase.id, "ann", false)?.made).toHaveLength(2);
+    expect(things.bringBack(vase.id, "ann")).toEqual([vase.id]);
+    expect(things.get(vase.id)).toMatchObject({ made: [{ what: "9abc" }, { what: "fired" }], place: { type: "home" } });
+    things.take(vase.id, "ann", false);
     things.finish({ id: vase.id, departure: null }, "ann");
     expect(after(REFILLED_AFTER_MS)).toEqual([vase.id]);
     expect(things.get(vase.id)?.made).toHaveLength(2);

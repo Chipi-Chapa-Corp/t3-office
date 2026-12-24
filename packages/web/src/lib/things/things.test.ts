@@ -145,6 +145,19 @@ describe("what a client believes about things", () => {
     expect(store.get(id)?.made).toHaveLength(2);
   });
 
+  it("goes back to its shelf as it is when somebody made it their own", () => {
+    const store = new ThingStore(() => 5_000);
+    const made = [{ what: "9abc", at: 1_000 }];
+    const vase = { id, step: 0, made, place: { type: "held", by: "me", isUsed: false } } as const;
+    store.update({ ...vase, made: [...made], isKept: true });
+    store.expect({ type: "return_thing", id }, "me");
+    expect(store.isHome(id)).toBe(true);
+    expect(store.get(id)?.made).toEqual(made);
+    store.update({ ...vase, made: [...made] });
+    store.expect({ type: "return_thing", id }, "me");
+    expect(store.get(id)).toBeNull();
+  });
+
   it("puts a shared piece into the hands at once and marks it on the whole, which stays with its holder", () => {
     const store = new ThingStore(() => 5_000);
     store.update({ id, step: 0, made: [{ what: "oven", at: 1_000 }], place: { type: "held", by: "bob", isUsed: false } });
