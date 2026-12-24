@@ -9,6 +9,7 @@ import type { BenchStore } from "../benchStore.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { CHAPTERS } from "../underneath/index.ts";
+import { imagineOffice } from "../underneath/other_office/testing/offices.ts";
 import type { Recipes } from "../venues/venue.ts";
 import { Carver } from "../world/carver.ts";
 import { ElsewhereStore } from "./chronicle.ts";
@@ -71,7 +72,7 @@ function descend(): { readonly step: () => void; readonly elsewheres: Elsewheres
     if (request.type === "enter_elsewhere") store.hear({ type: "chronicle_opened", chronicle: { place: request.place, copy: request.copy, brief: request.brief, visit: 1, deeds: [] } });
   });
   const spot = new THREE.Vector3();
-  const traveller = { put: (x: number, z: number) => void spot.set(x, 0, z), comeBack: () => undefined, upstairs: { layout: {}, furniture: [] } } as unknown as Traveller;
+  const traveller = { put: (x: number, z: number) => void spot.set(x, 0, z), comeBack: () => undefined, upstairs: imagineOffice(7) } as unknown as Traveller;
   const elsewheres = new Elsewheres(store, { get: () => null, work: () => undefined } as unknown as BenchStore, traveller);
   const play = (ring: (ctx: typeof context) => unknown) => void ring(context);
   const sounds = { play, at: () => ({ play }) } as unknown as OfficeSoundEngine;

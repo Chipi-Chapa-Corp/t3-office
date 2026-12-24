@@ -1,23 +1,15 @@
 import type { Carver } from "../world/carver.ts";
 import type { Vec } from "../world/sculptor.ts";
-import { carriage, desk, machine, page } from "./furniture.ts";
-import { sitting } from "./habit.ts";
-import { CARRIAGE, HABITS, MACHINE, PAGE_BEHIND } from "./seat.ts";
+import { carriage, machine, page } from "./furniture.ts";
+import { CARRIAGE, MACHINE, PAGE_BEHIND } from "./seat.ts";
 
 const [PAIL, HOOP, WATER, PINE, STRAND, DIRTY] = [0x5d7480, 0x3b4a52, 0x39454a, 0x8a6a44, 0xcfc6ae, 0xa59b82] as const;
-
-export const hooded = (a: Carver): void => sitting(a, HABITS[0]!, true);
 
 export function typewriter(a: Carver, [x, y, z]: Vec): void {
   machine(a, [x, y, z]);
   const carried: Vec = [x, y + CARRIAGE[1] - MACHINE[1], z + CARRIAGE[2] - MACHINE[2]];
   a.at(carried, [0, 0, 0], () => carriage(a));
   a.at([carried[0], carried[1] - PAGE_BEHIND, carried[2] - 0.04], [0, 0, Math.PI], () => page(a));
-}
-
-export function writingDesk(a: Carver): void {
-  desk(a, "papers");
-  typewriter(a, MACHINE);
 }
 
 export function mop(a: Carver): void {
