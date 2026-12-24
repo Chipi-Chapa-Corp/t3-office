@@ -226,10 +226,11 @@ export class Masonry {
     if (right - left > 0.001 && high - low > 0.001) this.#patch(wall, finish, left, low, right, low, high, high);
   }
 
-  pierced(wall: Wall, openings: readonly Opening[], finish: Finish, reveal: { readonly depth: number; readonly color: number }): void {
+  pierced(wall: Wall, openings: readonly Opening[], finish: Finish, reveal: { readonly depth: number; readonly color: number } | null): void {
     const { x0, x1, y0, y1, z = 0 } = wall;
-    const far = z - reveal.depth;
-    const jamb = (ax: number, ay: number, bx: number, by: number) => this.#lay(ax, ay, z, bx, by, z, bx, by, far, ax, ay, far, "plain", reveal.color, FLAT);
+    const jamb = (ax: number, ay: number, bx: number, by: number) => {
+      if (reveal) this.#lay(ax, ay, z, bx, by, z, bx, by, z - reveal.depth, ax, ay, z - reveal.depth, "plain", reveal.color, FLAT);
+    };
     let from = x0;
     for (const { x, y, w, h, arch = 0 } of openings.toSorted((a, b) => a.x - b.x)) {
       const [left, right, top] = [x - w / 2, x + w / 2, y + h];

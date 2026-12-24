@@ -7,6 +7,7 @@ export type Spot = readonly [number, number];
 export interface Walk {
   readonly points: readonly Spot[];
   readonly width: number;
+  readonly isMown: boolean;
 }
 
 export interface ParkLayout {
@@ -17,8 +18,12 @@ export interface ParkLayout {
   readonly pond: Disc | null;
   readonly shore: Disc | null;
   readonly lawn: Quad;
+  readonly boules: Quad | null;
   readonly glade: Disc;
   readonly lookout: Disc;
+  readonly crossing: Disc;
+  readonly meadow: Quad;
+  readonly orchard: Spot;
   readonly southBays: readonly Quad[];
   readonly northBays: readonly Quad[];
   readonly southWalk: number;
@@ -32,33 +37,53 @@ export const POND = { halfLength: 3.05, halfWidth: 2.2 } as const;
 const EDGE_WALK = 2.8;
 const BROAD = 1.7;
 const NARROW = 1.35;
+const MOWN = 1.5;
 const PROBE = 0.5;
 const WIDEST_COURT = 36;
 const NARROWEST_BAY = 5;
 const SHALLOWEST_BAY = 5.5;
 const TERRACE_HALF = 4.5;
-const POND_ROOM = { width: 8.6, depth: 5.6 } as const;
-const COURT_WIDTH = 18.8;
+const SHALLOWEST_POND = 5.6;
+const POND_FROM_WALL = 4.9;
+const POND_TO_TERRACE = 8.8;
+const COURT_WIDTH = POND_FROM_WALL + POND_TO_TERRACE + TERRACE_HALF;
 const LEAST_LAWN = { width: 6, depth: 4 } as const;
+const EAST_LAWN = 9;
 const LAWN_MARGIN = { house: 2, walk: 2.4 } as const;
+const GLADE = { r: 2.8, depth: 9.5, fromWall: 2.2 } as const;
+const BOULES = { width: 2.6, shortest: 6, longest: 9 } as const;
+const CORNER = 8;
+const STEP = 1.2;
 
 function soften(corners: readonly Spot[], radius: number): Spot[] {
-  return corners.flatMap(([x, z], i): Spot[] => {
+  const curve = corners.flatMap(([x, z], i): Spot[] => {
     const before = corners[i - 1];
     const after = corners[i + 1];
     if (!before || !after) return [[x, z]];
     const toward = ([tx, tz]: Spot): Spot => {
       const length = Math.hypot(tx - x, tz - z);
-      const reach = Math.min(radius, length / 2) / length;
+      const reach = Math.min(radius, length * 0.48) / length;
       return [x + (tx - x) * reach, z + (tz - z) * reach];
     };
     const [a, b] = [toward(before), toward(after)];
-    return Array.from({ length: 9 }, (_, k): Spot => {
-      const t = k / 8;
+    return Array.from({ length: 11 }, (_, k): Spot => {
+      const t = k / 10;
       const [p, q, r] = [(1 - t) ** 2, 2 * t * (1 - t), t ** 2];
       return [a[0] * p + x * q + b[0] * r, a[1] * p + z * q + b[1] * r];
     });
   });
+  return curve.flatMap(([x, z], i): Spot[] => {
+    const next = curve[i + 1];
+    if (!next) return [[x, z]];
+    const parts = Math.ceil(Math.hypot(next[0] - x, next[1] - z) / STEP);
+    return Array.from({ length: parts }, (_, k): Spot => [x + ((next[0] - x) * k) / parts, z + ((next[1] - z) * k) / parts]);
+  });
+}
+
+function swing(at: number, from: number, to: number, wave: number): number {
+  if (at <= from || at >= to) return 0;
+  const waves = Math.max(1, Math.round((to - from) / wave));
+  return Math.sin((Math.PI * waves * (at - from)) / (to - from)) ** 2;
 }
 
 function findBays(plan: OfficePlan, isNorth: boolean, walk: number): Quad[] {
@@ -83,7 +108,7 @@ function openness({ x0, x1, z0, z1 }: Quad): number {
   return Math.max(0, Math.min(WIDEST_COURT, x1 - x0)) * Math.max(0, z1 - z0);
 }
 
-function largestCourt(bays: readonly Quad[], door: number | null = null): Quad {
+function largestCourt(bays: readonly Quad[], isRoomy: (court: Quad) => boolean, door: number | null = null): Quad {
   const spans = bays.flatMap((_, from) =>
     bays.slice(from).map((_last, count): Quad => {
       const run = bays.slice(from, from + count + 1);
@@ -92,7 +117,7 @@ function largestCourt(bays: readonly Quad[], door: number | null = null): Quad {
   );
   const isAtDoor = ({ x0, x1 }: Quad) => door === null || (x0 < door && x1 > door);
   const reachable = spans.filter(isAtDoor);
-  const roomy = reachable.filter(({ x0, x1 }) => x1 - x0 > COURT_WIDTH);
+  const roomy = reachable.filter(isRoomy);
   return (roomy.length > 0 ? roomy : reachable).reduce((best, span) => (openness(span) > openness(best) ? span : best));
 }
 
@@ -110,37 +135,58 @@ export function layPark(plan: OfficePlan, place: Place): ParkLayout {
   const southBays = findBays(plan, false, southWalk);
   const northBays = findBays(plan, true, northWalk);
   const door = plan.southDoor;
-  const court = largestCourt(southBays, door);
+  const court = largestCourt(southBays, ({ x0, x1 }) => x1 - x0 > COURT_WIDTH, door);
   const depth = court.z1 - BROAD / 2 - court.z0;
-  const terraceX = Math.max(court.x0 + TERRACE_HALF + 0.5, door ?? 0);
+  const terraceX = door === null ? court.x0 + POND_FROM_WALL + POND_TO_TERRACE : Math.max(court.x0 + TERRACE_HALF + 0.5, door);
   const terrace: Quad = { x0: terraceX - TERRACE_HALF, x1: terraceX + TERRACE_HALF, z0: court.z0 + 0.3, z1: court.z0 + Math.min(5.2, depth * 0.45) };
 
-  const hasPond = depth > POND_ROOM.depth && court.x1 - terrace.x1 > POND_ROOM.width;
-  const pond: Disc | null = hasPond ? { x: terrace.x1 + 5.2, z: court.z0 + Math.max(2.95, Math.min(depth * 0.5, 4.9)), r: 3.3 } : null;
+  const side = terraceX - POND_TO_TERRACE - POND_FROM_WALL >= court.x0 - 0.01 ? -1 : 1;
+  const pondX = terraceX + side * POND_TO_TERRACE;
+  const hasPond = depth > SHALLOWEST_POND && pondX + 3.5 < court.x1;
+  const pond: Disc | null = hasPond ? { x: pondX, z: court.z0 + Math.max(2.95, Math.min(depth * 0.5, 4.4)), r: 3.3 } : null;
   const shoreDrop = pond ? Math.min(2.9, southWalk - 1.6 - pond.z) : 0;
-  const shore: Disc | null = pond && { x: pond.x - 3.6 - (2.9 - shoreDrop) * 0.7, z: pond.z + shoreDrop, r: 1.9 };
+  const shore: Disc | null = pond && { x: pond.x - side * (3.6 + (2.9 - shoreDrop) * 0.7), z: pond.z + shoreDrop, r: 1.9 };
 
-  const clearing = largestCourt(northBays);
-  const glade: Disc = { x: (clearing.x0 + clearing.x1) / 2, z: Math.max(northWalk + 4.6, (clearing.z0 + clearing.z1) / 2), r: 2.6 };
+  const clearing = largestCourt(northBays, ({ x0, x1, z0, z1 }) => z1 - z0 > GLADE.depth && x1 - x0 > GLADE.r * 2);
+  const glade: Disc = { x: (clearing.x0 + clearing.x1) / 2, z: Math.min(Math.max(northWalk + 4.6, (clearing.z0 + clearing.z1) / 2), clearing.z1 - GLADE.r - GLADE.fromWall), r: GLADE.r };
   const lookout: Disc = { x: patio.x1 + 1.5, z: site.z1 + 2.8, r: 1.8 };
+  const crossing: Disc = { x: shore ? shore.x - side * 1.6 : terraceX, z: southWalk - 0.5, r: 1.9 };
+  const meadow: Quad = { x0: site.x1 + 3, x1: place.plan.walkable.x1 - 3.6, z0: northWalk + 0.4, z1: southWalk - 1 };
+  const orchard: Spot = [meadow.x1 - 6.4, (meadow.z0 + meadow.z1) / 2 + 3];
 
   const isBay = ({ x0, x1, z0, z1 }: Quad) => x1 - x0 > NARROWEST_BAY && z1 - z0 > SHALLOWEST_BAY;
   const besideCourt = southBays.filter((bay) => isBay(bay) && (bay.x1 <= court.x0 || bay.x0 >= court.x1));
+  const lastX = Math.max(terrace.x1 + 1.6, pond ? pond.x + 4.8 : 0);
+  const firstX = Math.min(terrace.x0 - 1, pond ? pond.x - 4.8 : Infinity);
+  const open: Quad = court.x1 === hall.x1 ? { ...court, x1: lookout.x - 1.6, z0: Math.max(court.z0, site.z1 - 1) } : court;
+  const below = { ...open, z0: Math.max(open.z0, terrace.z1) };
+  const lawnsAmong = (free: readonly Quad[]) =>
+    free
+      .map((quad): Quad => ({ ...quad, z0: quad.z0 + LAWN_MARGIN.house, z1: quad.z1 - LAWN_MARGIN.walk }))
+      .filter(({ x0, x1, z0, z1 }) => x1 - x0 > LEAST_LAWN.width && z1 - z0 > LEAST_LAWN.depth)
+      .sort((a, b) => openness(b) - openness(a));
   const lawn = [
-    { ...court, ...(court.x1 === hall.x1 ? { x1: lookout.x - 1.6, z0: Math.max(court.z0, site.z1 - 1) } : {}), x0: pond ? pond.x + 4.6 : terrace.x1 + 1 },
-    { ...court, x1: terrace.x0 - 1 },
-    ...besideCourt,
-    { x0: lookout.x + 2.4, x1: garden.x1 + 6, z0: site.z1, z1: southWalk },
-    { x0: patio.x1 + 4, x1: place.plan.walkable.x1 - 4, z0: northWalk, z1: site.z0 },
-  ]
-    .map((free): Quad => ({ ...free, z0: free.z0 + LAWN_MARGIN.house, z1: free.z1 - LAWN_MARGIN.walk }))
-    .find(({ x0, x1, z0, z1 }) => x1 - x0 > LEAST_LAWN.width && z1 - z0 > LEAST_LAWN.depth)!;
+    ...lawnsAmong([{ ...open, x0: lastX }, { ...court, x1: firstX }, side < 0 ? { ...below, x0: crossing.x + 1.8 } : { ...below, x1: crossing.x - 1.8 }]),
+    ...lawnsAmong(besideCourt),
+    { ...meadow, x1: meadow.x0 + EAST_LAWN },
+  ][0]!;
 
-  const garth: Spot[] = shore ? [[terraceX, terrace.z1 - 0.2], [terraceX, terrace.z1 + 1.6], [shore.x, shore.z], [shore.x + 0.8, southWalk]] : [[terraceX, terrace.z1 - 0.2], [terraceX, southWalk]];
+  const alley = { from: (pond ? pond.z + 2.6 : terrace.z1) + 2.2, to: southWalk - 4.6 };
+  const bouleX = court.x0 + 2.6;
+  const boules: Quad | null = alley.to - alley.from > BOULES.shortest ? { x0: bouleX, x1: bouleX + BOULES.width, z0: Math.max(alley.from, alley.to - BOULES.longest), z1: alley.to } : null;
+
+  const westward = (z: number) => 1.1 * (swing(z, forecourt.z1 + 1, southWalk - CORNER, 15) + swing(z, northWalk + CORNER, forecourt.z0 - 1, 15));
+  const wander = ([x, z]: Spot): Spot => [x < westWalk + 1 ? x - westward(z) : x, z > southWalk - 1 ? z - 0.75 * swing(x, westWalk + CORNER, lookout.x - CORNER, 17) : z];
+  const pathway = (corners: readonly Spot[], width: number, isMown = false): Walk => ({ points: soften(corners, CORNER).map(wander), width, isMown });
+  const garth: Spot[] = shore
+    ? [[terraceX, terrace.z1 - 0.2], [terraceX, Math.max(terrace.z1 + 0.6, shore.z - 0.4)], [shore.x, shore.z], [crossing.x, crossing.z]]
+    : [[terraceX, terrace.z1 - 0.2], [crossing.x, crossing.z]];
+  const meadowX = (meadow.x0 + meadow.x1) / 2;
   const walks: Walk[] = [
-    { points: soften([[westWalk, forecourt.z1 - 0.2], [westWalk, southWalk], [lookout.x, southWalk], [lookout.x, lookout.z]], 3), width: BROAD },
-    { points: soften([[westWalk, forecourt.z0 + 0.2], [westWalk, northWalk], [glade.x - 5, northWalk], [glade.x, glade.z]], 3), width: NARROW },
-    { points: soften(garth, 2.4), width: NARROW },
+    pathway([[westWalk, forecourt.z1 - 0.2], [westWalk, southWalk], [lookout.x, southWalk], [lookout.x, lookout.z]], BROAD),
+    pathway([[westWalk, forecourt.z0 + 0.2], [westWalk, northWalk], [glade.x - 6, northWalk], [glade.x, glade.z]], NARROW),
+    pathway(garth, NARROW),
+    pathway([[glade.x + 1, glade.z - 1], [glade.x + 7, northWalk + 0.6], [meadowX - 2, northWalk + 0.6], [meadowX + 3.5, (northWalk + site.z0) / 2], [meadowX - 3.5, site.z1], [meadowX - 1, southWalk - 4.4], [lookout.x + 4.5, southWalk - 4.4], [lookout.x, lookout.z]], MOWN, true),
   ];
   return {
     gate,
@@ -150,8 +196,12 @@ export function layPark(plan: OfficePlan, place: Place): ParkLayout {
     pond,
     shore,
     lawn,
+    boules,
     glade,
     lookout,
+    crossing,
+    meadow,
+    orchard,
     southBays: besideCourt.filter((bay) => lawn.x1 <= bay.x0 || lawn.x0 >= bay.x1),
     northBays: northBays.filter(isBay),
     southWalk,

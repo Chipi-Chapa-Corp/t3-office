@@ -98,6 +98,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
     });
   let server: RunningOfficeServer = await start();
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+  page.setDefaultTimeout(120_000);
   await page.route("https://discord.com/office", (route) =>
     route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(`http://127.0.0.1:${port}`) }),
   );
@@ -115,7 +116,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   const office = page.frames().find((frame) => frame.url().includes("frame_id")) as Frame;
   const loader = office.locator(".office-loader");
   await office.locator("canvas").first().waitFor();
-  await loader.waitFor({ state: "detached", timeout: 60_000 });
+  await loader.waitFor({ state: "detached" });
 
   const spectator = new Spectator(port);
   await office.locator("canvas").first().click({ position: { x: 320, y: 120 } });

@@ -5,6 +5,7 @@ import { getSkateparkWorldRect } from "../skatepark3d.ts";
 import { type CityPlan, GROUND_Y, planCity } from "./cityPlan.ts";
 import { toQuad } from "./officePlan.ts";
 import { type GroundPainter, inQuad, type Quad, UNPAINTED } from "./plan.ts";
+import { Shops } from "./shops.ts";
 
 export interface Footprint {
   readonly width: number;
@@ -16,6 +17,7 @@ export interface Footprint {
 export class Place {
   readonly plan: CityPlan;
   readonly skatepark: Quad;
+  readonly shops: Shops;
 
   constructor(layout: OfficeLayout, footprint: Footprint, ground: GroundPainter = UNPAINTED) {
     const park = getSkateparkWorldRect(layout);
@@ -32,6 +34,7 @@ export class Place {
       },
       ground,
     );
+    this.shops = new Shops(this.plan.buildings);
   }
 
   get pickupRoad(): PickupRoad {
@@ -40,6 +43,6 @@ export class Place {
 
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
-    return this.plan.surfaceAt(x, z);
+    return this.shops.roomAt(x, z)?.y ?? this.plan.surfaceAt(x, z);
   }
 }

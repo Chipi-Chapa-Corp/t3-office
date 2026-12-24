@@ -3,31 +3,29 @@ import { BLANK, type Finish, type Opening } from "./masonry.ts";
 import type { Building, HouseStyle } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { bellGable, brackets, cornice, decoCrown, flatRoof, gable, mansard, steppedGable } from "./roofs.ts";
-import { type FrontStyle, raiseShopfront } from "./shopfront.ts";
-import { DOOR_ZONE, type Site, STOREY, TRIM } from "./site.ts";
+import { raiseShopfront } from "./shopfront.ts";
+import { DOOR_ZONE, JOINERY, joineryOf, type Site, STOREY, TRIM } from "./site.ts";
 
 interface Look {
   readonly bay: number;
   readonly hole: { readonly w: number; readonly h: number; readonly sill: number; readonly arch: number };
   readonly glazing: Glazing;
   readonly joinery: readonly number[];
-  readonly front: FrontStyle;
 }
 
-const JOINERY = [0x2f3f5c, 0x3d5a4c, 0x743c38, 0x3a3d45, 0xa8743a, 0x54708a, 0x2f5a5e, 0x6a4058] as const;
 const WHITE = 0xece5d6;
 const IRON = 0x2a2e36;
 const TIMBER = 0x4c3527;
 const REVEAL = 0.2;
 
 const LOOKS: Readonly<Record<HouseStyle, Look>> = {
-  terrace: { bay: 1.9, hole: { w: 0.98, h: 1.72, sill: 0.62, arch: 0 }, glazing: "sash", joinery: [WHITE], front: "timber" },
-  boulevard: { bay: 1.75, hole: { w: 1.02, h: 2.12, sill: 0.2, arch: 0 }, glazing: "french", joinery: [WHITE, 0x6f7f86], front: "arches" },
-  canal: { bay: 1.6, hole: { w: 1.06, h: 1.85, sill: 0.5, arch: 0 }, glazing: "cross", joinery: [WHITE], front: "timber" },
-  painted: { bay: 2, hole: { w: 0.92, h: 1.78, sill: 0.56, arch: 0.2 }, glazing: "single", joinery: [WHITE], front: "timber" },
-  deco: { bay: 2.5, hole: { w: 1.9, h: 1.5, sill: 0.72, arch: 0 }, glazing: "grid", joinery: [0x2f5a5e, 0x3a3d45], front: "steel" },
-  loft: { bay: 2.5, hole: { w: 1.95, h: 2.02, sill: 0.42, arch: 0.24 }, glazing: "grid", joinery: [0x23272e, 0x2f4a44], front: "steel" },
-  timber: { bay: 1.7, hole: { w: 0.98, h: 1.3, sill: 0.86, arch: 0 }, glazing: "grid", joinery: [WHITE, 0x5b2f28], front: "timber" },
+  terrace: { bay: 1.9, hole: { w: 0.98, h: 1.72, sill: 0.62, arch: 0 }, glazing: "sash", joinery: [WHITE] },
+  boulevard: { bay: 1.75, hole: { w: 1.02, h: 2.12, sill: 0.2, arch: 0 }, glazing: "french", joinery: [WHITE, 0x6f7f86] },
+  canal: { bay: 1.6, hole: { w: 1.06, h: 1.85, sill: 0.5, arch: 0 }, glazing: "cross", joinery: [WHITE] },
+  painted: { bay: 2, hole: { w: 0.92, h: 1.78, sill: 0.56, arch: 0.2 }, glazing: "single", joinery: [WHITE] },
+  deco: { bay: 2.5, hole: { w: 1.9, h: 1.5, sill: 0.72, arch: 0 }, glazing: "grid", joinery: [0x2f5a5e, 0x3a3d45] },
+  loft: { bay: 2.5, hole: { w: 1.95, h: 2.02, sill: 0.42, arch: 0.24 }, glazing: "grid", joinery: [0x23272e, 0x2f4a44] },
+  timber: { bay: 1.7, hole: { w: 0.98, h: 1.3, sill: 0.86, arch: 0 }, glazing: "grid", joinery: [WHITE, 0x5b2f28] },
 };
 
 function shutters({ stone }: Site, { x, y, w, h }: Opening, color: number): void {
@@ -88,7 +86,7 @@ function balcony(site: Site, x: number, y: number, w: number, out = 0.68): void 
 }
 
 function planted(site: Site, { x, y, w }: Opening, out: number, seed: number): void {
-  site.put(site.outdoors, seed < 0.5 ? "window_box_red" : "window_box_mixed", x, y - 0.02, out, 0, 0xffffff, [w / 1.05, 1, 1]);
+  site.hang(seed < 0.5 ? "window_box_red" : "window_box_mixed", x, y - 0.02, out, [w / 1.05, 1, 1]);
 }
 
 function stoop(site: Site, { x, y, w, h }: Opening, color: number, joinery: number, seed: number): void {
@@ -103,7 +101,7 @@ function stoop(site: Site, { x, y, w, h }: Opening, color: number, joinery: numb
   for (const side of [-1, 1]) {
     stone.relief(x + side * (w / 2 + 0.14), y, 0.2, h + 0.06, 0.13, color);
     stone.relief(x + side * (w / 2 + 0.14), y + h - 0.02, 0.26, 0.12, 0.18, color);
-    site.put(site.outdoors, "wall_lantern", x + side * (w / 2 + 0.52), 1.95, 0);
+    site.hang("wall_lantern", x + side * (w / 2 + 0.52), 1.95, 0);
   }
   stone.relief(x, y + h + 0.1, w + 0.72, 0.14, 0.34, color);
   stone.quad([x - w / 2 - 0.36, y + h + 0.24, 0.26], [x + w / 2 + 0.36, y + h + 0.24, 0.26], [x, y + h + 0.66, 0.26], [x, y + h + 0.66, 0.26], "plain", color);
@@ -213,7 +211,7 @@ export function raiseHouse(site: Site, b: Building): void {
   const { w, d, floors, color, wall, style } = b;
   const { stone, shade } = site;
   const look = LOOKS[style];
-  const joinery = JOINERY[Math.floor(rnd() * JOINERY.length)]!;
+  const joinery = joineryOf(b);
   const sash = look.joinery[Math.floor(rnd() * look.joinery.length)]!;
   const columns = Math.max(2, Math.round(w / look.bay));
   const bay = w / columns;
@@ -225,7 +223,7 @@ export function raiseHouse(site: Site, b: Building): void {
   stone.walls(-w / 2, w / 2, -d, 0, 0, DOOR_ZONE, null, { kind: "stone", color: 0xb9ae9c, plan: BLANK }, { kind: "plain", color });
   stone.walls(-w / 2, w / 2, -d, 0, DOOR_ZONE, top, null, party, party);
 
-  if (b.sign >= 0) raiseShopfront(site, b, look.front, joinery, rnd);
+  if (b.sign >= 0) raiseShopfront(site, b);
   else groundFloor(site, b, look, joinery, finish, rnd);
 
   const hasOriel = style === "painted" && floors > 1;
