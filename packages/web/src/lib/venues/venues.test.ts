@@ -168,7 +168,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const own = collidePieces(shop, pieces, solids).map((collider) => raiseCollider(collider, shop.y - BLOCK_Y));
     const reached = findReachable(address, [...walls, ...own]);
     const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
-    const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids });
+    const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids, walls: null });
     const standing = reached.map(([across, out]) => toWorldSpot(shop, across, out));
     for (const { id, x, z } of living.seats.all) expect(Math.min(...standing.map((spot) => Math.hypot(spot.x - x, spot.z - z))), id).toBeLessThan(ARM);
     living.dispose();
