@@ -54,6 +54,7 @@ function simplify(whole: PackedFigure, triangles: number, isRough: boolean): Pac
     }
   }
   const [kept] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(index), points, 3, traits, WEIGHTS.length, WEIGHTS, isRough ? null : smoothestOf(tone, skin), triangles * 3, 1, isRough ? ["Prune"] : []);
+  const averaged = averageNormals(whole, kept);
   const [places, used] = MeshoptSimplifier.compactMesh(kept);
   const gather = <T extends Int16Array<ArrayBuffer> | Int8Array<ArrayBuffer> | Uint8Array<ArrayBuffer>>(from: T, to: T, size: number): T => {
     places.forEach((place, v) => {
@@ -63,7 +64,7 @@ function simplify(whole: PackedFigure, triangles: number, isRough: boolean): Pac
   };
   return {
     position: gather(position, new Int16Array(used * 4), 4),
-    normal: gather(averageNormals(whole, kept), new Int8Array(used * 4), 4),
+    normal: gather(averaged, new Int8Array(used * 4), 4),
     tone: gather(tone, new Uint8Array(used * 4), 4),
     skin: gather(skin, new Uint8Array(used * 4), 4),
     cloth: gather(cloth, new Int16Array(used * 2), 2),

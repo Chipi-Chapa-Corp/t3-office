@@ -1,9 +1,11 @@
+import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveCat } from "../../../bake/bakeCat.ts";
 import type { CatBone } from "./anatomy.ts";
 import { type CatForms, packCat, unpackCat } from "./catPack.ts";
 import { GAITS, type Pace, stride } from "./gait.ts";
 import { POSES } from "./poses.ts";
+import { sewCat } from "./sewCat.ts";
 import { lowestOf, soleOf } from "./testing/contact.ts";
 
 const SUNK = -0.0015;
@@ -26,6 +28,21 @@ describe("the office cat", () => {
     expect(forms.near.index.length / 3).toBeLessThanOrEqual(10_000);
     expect(forms.far.index.length / 3).toBeLessThanOrEqual(1_500);
     expect(unpackCat(packCat(forms).buffer)).toEqual(forms);
+  });
+
+  it.each(["near", "far"] as const)("faces the light with every triangle and wears only the colours she was sewn in: %s", (distance) => {
+    const { position, normal, tone, index } = unpackCat(packCat(forms).buffer)[distance];
+    const vertices = Array.from({ length: position.length / 4 }, (_, v) => v);
+    const vector = (from: Int8Array | Int16Array, v: number) => new THREE.Vector3().fromArray(from, v * 4);
+    expect(vertices.filter((v) => Math.abs(vector(normal, v).length() / 127 - 1) > 0.02)).toEqual([]);
+    const turnedAway = Array.from({ length: index.length / 3 }, (_, i) => index.subarray(i * 3, i * 3 + 3)).filter((corners) => {
+      const [a, b, c] = Array.from(corners, (v) => vector(position, v)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+      const face = b.sub(a).cross(c.sub(a));
+      return Array.from(corners).some((v) => vector(normal, v).dot(face) < 0);
+    });
+    expect(turnedAway).toEqual([]);
+    const coloursOf = (tones: Uint8Array) => new Set(Array.from({ length: tones.length / 4 }, (_, v) => tones.subarray(v * 4, v * 4 + 3).join()));
+    expect([...coloursOf(tone).difference(coloursOf(sewCat().tone))]).toEqual([]);
   });
 
   it.each(Object.keys(POSES) as (keyof typeof POSES)[])("rests on the floor and never in it: %s", (name) => {
