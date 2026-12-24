@@ -1,11 +1,11 @@
 import { Carver } from "./carver.ts";
 import { along, BRASS, CREAM, IRON, OAK, SIDES, STEEL, TOYS, UP, WALNUT } from "./shopJoinery.ts";
-import { bicycleWheel } from "./shopProps.ts";
+import { spokes } from "./shopProps.ts";
 
 const ENVELOPES = [0xc8443c, 0x3f7f8c, 0xe0b04a, 0x5a7f4c] as const;
 const PUFFS = [[-0.07, -0.05, 0], [0.06, 0.04, 0.02], [0.01, -0.09, 0.05], [-0.05, 0.08, 0.04], [0.08, -0.06, 0.06]] as const;
 const WAGONS = [0, 0.62, 1.2] as const;
-const RAILS = 0.42;
+const RAILS = 0.38;
 
 export const SHOP_PARTS = {
   "till_counter#drawer": () => {
@@ -28,7 +28,7 @@ export const SHOP_PARTS = {
   },
   "repair_stand#wheel": () => {
     const a = new Carver(803, 0);
-    bicycleWheel(a, [0, 0, 0]);
+    spokes(a, [0, 0, 0]);
     a.box([0.08, 0.016, 0.03], [0, -0.006, 0.2], 0xf08a3c, 0.004);
     return a;
   },

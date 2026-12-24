@@ -88,6 +88,7 @@ export const SHOP_USES = {
   wheel_wall: [wheel(-0.32), wheel(0.32)],
   repair_stand: [{
     title: "Bicycle on the stand",
+    isWhole: true,
     centre: [-0.2, 0.95, 0],
     size: [1, 0.8, 0.3],
     states: again({ action: "Turn the pedals" }),
@@ -144,6 +145,7 @@ export const SHOP_USES = {
   ],
   grand_clock: [{
     title: "Grandfather clock",
+    isWhole: true,
     centre: [0, 1.1, 0.05],
     size: [0.5, 2.1, 0.4],
     states: again({ action: "Let it strike the hour", isRunning: true }),
@@ -183,6 +185,7 @@ export const SHOP_USES = {
   }],
   popcorn: [{
     title: "Popcorn machine",
+    isWhole: true,
     centre: [0, 1.1, 0],
     size: [0.8, 1.2, 0.46],
     states: again({ action: "Fill a tub", lends: "popcorn" }),
@@ -209,6 +212,7 @@ export const SHOP_USES = {
   }],
   gelato_case: [{
     title: "Ice cream",
+    isWhole: true,
     centre: [0, 0.82, 0],
     size: [1.5, 0.3, 0.66],
     states: again({ action: "Scoop a cone", lends: "soft_ice" }),

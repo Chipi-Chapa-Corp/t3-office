@@ -1,7 +1,7 @@
 import { Carver } from "./carver.ts";
 import { blend, type Vec } from "./sculptor.ts";
 import { along, BRASS, disc, IRON, LIT, SIDES, STEEL, TAU, UP, WALNUT } from "./shopJoinery.ts";
-import { bicycle } from "./shopProps.ts";
+import { bicycle, FORE } from "./shopProps.ts";
 
 const ARROWS = [[0, 0.32, 0xf3bf52], [0.32, 0, 0x8ae07a], [0, -0.32, 0x4ad0d8], [-0.32, 0, 0xf0487a]] as const;
 const PAD_Y = -0.3;
@@ -48,7 +48,7 @@ export const CENTRE_PIECES = {
     for (let i = 0; i < 3; i += 1) a.at([0, 0.16, 0], [0, 0, (i / 3) * TAU], () => a.tube([[0, 0, 0.3], [0, 0.42, 0.04]], 0.02, 0xb83c38, 7));
     a.cylinder(0.028, 1.5, [0, 0.16, 0.1], 0xb83c38, 0, 10);
     a.box([0.07, 0.2, 0.07], [0, 0.09, 1.38], IRON, 0.015);
-    a.at([0, 0, 0.55], [0, 0, 0], () => bicycle(a, 0xc25a46, "without its rear wheel"));
+    a.at([0, 0, 0.55], [0, 0, 0], () => bicycle(a, 0xc25a46, [FORE]));
     a.at([0.62, 0.3, 0], [0, 0, 0.35], () => {
       a.box([0.34, 0.26, 0.5], [0, 0, 0.35], 0x2f5f8f, 0.02);
       for (const z of [0.2, 0.34, 0.48]) a.box([0.28, 0.012, 0.03], [0, -0.135, z], STEEL, 0.004);

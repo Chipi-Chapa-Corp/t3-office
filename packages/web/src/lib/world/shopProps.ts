@@ -180,17 +180,21 @@ function bear(a: Carver, x: number, y: number, z: number, size: number, color: n
   });
 }
 
-export function bicycleWheel(a: Carver, at: Vec): void {
+function tyre(a: Carver, at: Vec): void {
   a.ring(0.32, 0.022, at, IRON, 20, 5, [UP, 0, 0]);
   a.ring(0.285, 0.01, at, STEEL, 16, 4, [UP, 0, 0]);
+}
+
+export function spokes(a: Carver, at: Vec): void {
   for (let k = 0; k < 8; k += 1) a.box([0.006, 0.006, 0.56], at, STEEL, 0, { turn: [0, (k * Math.PI) / 8, 0] });
 }
 
-const [REAR, FORE]: readonly [Vec, Vec] = [[-0.52, 0, 0.34], [0.52, 0, 0.34]];
+const REAR: Vec = [-0.52, 0, 0.34];
+export const FORE: Vec = [0.52, 0, 0.34];
 
-export function bicycle(a: Carver, color: number, rear: "with its rear wheel" | "without its rear wheel" = "with its rear wheel"): void {
-  bicycleWheel(a, FORE);
-  if (rear === "with its rear wheel") bicycleWheel(a, REAR);
+export function bicycle(a: Carver, color: number, spoked: readonly Vec[] = [REAR, FORE]): void {
+  for (const at of [REAR, FORE]) tyre(a, at);
+  for (const at of spoked) spokes(a, at);
   const [seat, crank, head]: Vec[] = [[-0.2, 0, 0.8], [-0.06, 0, 0.32], [0.36, 0, 0.78]];
   for (const [from, to] of [[seat!, crank!], [seat!, head!], [crank!, head!], [crank!, REAR], [seat!, REAR], [head!, FORE]] as const) a.tube([from, to], 0.02, color, 6);
   a.box([0.24, 0.1, 0.05], [-0.22, 0, 0.88], WALNUT, 0.02);
@@ -447,14 +451,14 @@ export const SHOP_PROPS = {
   window_train: () => {
     const a = new Carver(336, 0.35);
     plinths(a, [0.6], 0x7aa35a);
-    a.ring(0.42, 0.012, [0, 0, 0.635], IRON, 26, 4);
+    a.ring(0.38, 0.012, [0, 0, 0.635], IRON, 26, 4);
     for (const [x, y] of [[-0.1, 0.05], [0.12, -0.08]] as const) {
       a.good("toy_tree", () => {
         a.cylinder(0.02, 0.1, [x, y, 0.62], WALNUT, 0, 6);
         a.lathe([[0.12, 0], [0, 0.3]], [x, y, 0.7], LEAVES[0], 9);
       });
     }
-    for (const x of SIDES) bear(a, x * 0.6, 0.1, 0.62, 0.22, x < 0 ? 0xd9b48a : 0x7a5a44);
+    for (const x of SIDES) bear(a, x * 0.62, 0.12, 0.62, 0.22, x < 0 ? 0xd9b48a : 0x7a5a44);
     return a;
   },
   window_bike: () => {

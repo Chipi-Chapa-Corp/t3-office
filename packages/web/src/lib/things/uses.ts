@@ -32,6 +32,7 @@ export interface Use {
   readonly title: string;
   readonly centre: Vec;
   readonly size: Vec;
+  readonly isWhole?: true;
   readonly states: readonly [UseState, ...UseState[]];
   readonly sound: (sounds: OfficeSoundEngine, state: number, loudness: number, hour: number) => void;
   readonly moves?: { readonly lasts: number; readonly parts: readonly MovingPart[] };

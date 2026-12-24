@@ -76,7 +76,7 @@ export class Usables {
         const id = i ? `${nameOfPlace(placement)}-${i}` : nameOfPlace(placement);
         const parts = (use.moves?.parts ?? []).map(({ pose }): Moving => ({ pose, index: next, rest: composeMatrix(placements[next++]!, 1).clone() }));
         const own = parts.map((part) => part.index);
-        return { placement, use, isOpenTo, offers: offersOf(id, placement, use), batch, index, parts, shines: uses.length > 1 && own.length > 0 ? own : [index, ...own], state: 0, since: LONG_AGO, beat: 0, isStill: false };
+        return { placement, use, isOpenTo, offers: offersOf(id, placement, use), batch, index, parts, shines: own.length > 0 && !use.isWhole ? own : [index, ...own], state: 0, since: LONG_AGO, beat: 0, isStill: false };
       });
     });
     this.#groups.set(group, usables);
@@ -110,7 +110,7 @@ export class Usables {
       }
       usable.isStill = !isRunning && seconds === moves.lasts;
       const count = beat && isRunning ? Math.floor(clockSec / beat.every) : 0;
-      if (beat && count !== usable.beat && usable.beat !== 0) this.#heard(offers[0]!.spot.at, (sounds, loudness) => beat.sound(sounds, count, loudness));
+      if (beat && count > 0 && usable.beat > 0 && count !== usable.beat) this.#heard(offers[0]!.spot.at, (sounds, loudness) => beat.sound(sounds, count, loudness));
       usable.beat = count;
     }
   }
