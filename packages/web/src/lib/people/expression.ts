@@ -26,6 +26,7 @@ export class Expression {
   #pleasedFor = 0;
   #smile = 0;
   #voice = 0;
+  #nod = 0;
 
   constructor(skeleton: Skeleton, random: () => number) {
     this.#skeleton = skeleton;
@@ -34,11 +35,12 @@ export class Expression {
     this.#untilBlink = random() * BLINK.spread;
   }
 
-  turnHead(dt: number, freedom: number, wander: Omit<Glance, "at">): void {
+  turnHead(dt: number, freedom: number, wander: Omit<Glance, "at">, nod: number): void {
     const { rotation } = this.#skeleton.head;
     const share = ease(HEAD.pace, dt);
     const { turn, tilt } = this.#glance ?? wander;
-    rotation.x = lerp(rotation.x, clamp(tilt * HEAD.share, -HEAD.highest, HEAD.highest) * freedom, share);
+    rotation.x = lerp(rotation.x - this.#nod, clamp(tilt * HEAD.share, -HEAD.highest, HEAD.highest) * freedom, share) + nod;
+    this.#nod = nod;
     rotation.y = lerp(rotation.y, clamp(turn * HEAD.share, -HEAD.widest, HEAD.widest) * freedom, share);
   }
 

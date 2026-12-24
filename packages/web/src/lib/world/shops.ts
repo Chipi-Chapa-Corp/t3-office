@@ -11,6 +11,7 @@ import type { Shelves } from "../things/goods.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
@@ -21,7 +22,7 @@ import { type Building, type Placement, type Stance, toWorldSpot } from "./plan.
 import { PANE } from "./shopDoorProps.ts";
 import { BLIND, type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
-import { type RoomLamp, ShopRooms } from "./shopRooms.ts";
+import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
 import { flatsIn } from "../homes/flats/index.ts";
 import { premisesOf } from "../venues/premises.ts";
@@ -120,7 +121,7 @@ export class Shops extends ShopRooms {
     return this.venues.livingIn(shop)?.post ?? this.posts[this.list.indexOf(shop)]!;
   }
 
-  override lampsNear(x: number, z: number, y = BLOCK_Y): readonly RoomLamp[] {
+  override lampsNear(x: number, z: number, y = BLOCK_Y): readonly Lamp[] {
     const room = this.roomAt(x, z, y);
     const venue = room && this.venues.livingIn(room);
     if (venue) return venue.lamps;
@@ -130,7 +131,7 @@ export class Shops extends ShopRooms {
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
   }
 
-  #lampsBehindWindow(x: number, z: number, y: number): readonly RoomLamp[] {
+  #lampsBehindWindow(x: number, z: number, y: number): readonly Lamp[] {
     const seen = this.windowAt(x, z, y);
     const venue = seen && this.venues.livingIn(seen.shop);
     return venue ? venue.lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * seen.closeness })) : [];

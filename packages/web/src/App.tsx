@@ -47,9 +47,12 @@ import {
   type RobotCall,
   type ZoneAsk,
   type AgentStandKind,
+  type BoardPicture,
+  type BoardRequest,
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
+  isMotor,
   type GraffitiPoint,
   type HandsRequest,
   type GraffitiStroke,
@@ -59,6 +62,7 @@ import {
   type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeRoom,
+  type Perch,
   type OfficeZone,
   type PlacedFurniture,
   type RoomIdentity,
@@ -116,6 +120,7 @@ import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
 import { BenchStore } from "./lib/benchStore.ts";
+import { MotorStore } from "./lib/motoring/motorStore.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -199,7 +204,11 @@ const STORAGE_RUNTIME_MODE_KEY = "t3-office:default-runtime-mode";
 const STORAGE_INTERACTION_MODE_KEY = "t3-office:default-interaction-mode";
 const EMPTY_MESSAGES: readonly T3Message[] = [];
 const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
-const boardPicture = (base64: string): UploadAttachmentInput => ({ name: "whiteboard.png", mimeType: "image/png", base64 });
+function boardPicture({ image }: BoardPicture): UploadAttachmentInput {
+  const [head, base64] = image.split(",") as [string, string];
+  const mimeType = head.slice("data:".length, head.indexOf(";"));
+  return { name: `whiteboard.${mimeType.split("/")[1]}`, mimeType, base64 };
+}
 const EMPTY_ATTACHMENTS: readonly UploadAttachmentInput[] = [];
 const VALID_RUNTIME_MODES = new Set<T3RuntimeMode>([
   "approval-required",
@@ -291,11 +300,18 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
-  const boardStore = useMemo(() => new BoardStore((request) => clientRef.current?.send(request)), []);
+  const boardStore = useMemo(() => {
+    const tell = (request: BoardRequest) => clientRef.current?.send(request);
+    return new BoardStore(tell, async (wanted) => {
+      const { sketchBoard } = await import("./lib/whiteboard/sketchBoard.ts");
+      tell({ type: "finish_sketch", sketch: wanted.id, result: await sketchBoard(wanted) });
+    });
+  }, []);
   const pageStore = useMemo(() => new PageStore((request) => clientRef.current?.send(request)), []);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
   const serverClockOffsetRef = useRef(0);
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
+  const motorStore = useMemo(() => new MotorStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
@@ -749,7 +765,8 @@ export function App() {
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
-          thingStore.setAll(msg.things);
+          thingStore.setAll(msg.things.filter(({ id }) => !isMotor(id)));
+          motorStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
           boardStore.join(msg.selfId);
           pageStore.join();
@@ -783,7 +800,7 @@ export function App() {
           arcadeStore.hear(msg);
           return;
         }
-        if (msg.type === "board_shown" || msg.type === "line_drawn" || msg.type === "board_written" || msg.type === "mark_undone") {
+        if (msg.type === "board_opened" || msg.type === "board_changed" || msg.type === "board_file_added" || msg.type === "board_pointed" || msg.type === "board_pictured" || msg.type === "sketch_wanted") {
           boardStore.hear(msg);
           return;
         }
@@ -796,7 +813,7 @@ export function App() {
           return;
         }
         if (msg.type === "thing_updated") {
-          thingStore.update(msg.thing);
+          (isMotor(msg.thing.id) ? motorStore : thingStore).update(msg.thing);
           return;
         }
         if (msg.type === "gestured") {
@@ -807,12 +824,17 @@ export function App() {
           avatarStore.hear(msg.levels);
           return;
         }
+        if (msg.type === "thing_driven") {
+          motorStore.hear(msg);
+          return;
+        }
         if (msg.type === "thing_signalled") {
           thingStore.hearSignal(msg);
           return;
         }
         if (msg.type === "things_went_home") {
           thingStore.forget(msg.ids);
+          motorStore.forget(msg.ids);
           return;
         }
         if (msg.type === "leaderboard_sync") {
@@ -1434,8 +1456,8 @@ export function App() {
   };
 
   const handleMoveSelf = useCallback(
-    (x: number, y: number, facing: Facing, elev: number, floor: number) => {
-      clientRef.current?.send({ type: "move", x, y, facing, elev, floor });
+    (x: number, y: number, facing: Facing, elev: number, floor: number, perch: Perch | null) => {
+      clientRef.current?.send({ type: "move", x, y, facing, elev, floor, perch });
       setActiveMiniGame((curr) => {
         if (!curr) return null;
         const target = furniture.find((f) => f.id === curr.furnitureId);
@@ -1505,10 +1527,11 @@ export function App() {
     if (!isBoardThere) setOpenBoard(null);
   }, [isBoardThere]);
   useEffect(() => {
-    if (!openBoard || !joined) return;
-    boardStore.step(openBoard);
-    return () => boardStore.step(null);
+    if (openBoard && joined) boardStore.step(openBoard);
   }, [openBoard, joined, boardStore]);
+  useEffect(() => {
+    if (openBoard) return () => boardStore.leave();
+  }, [openBoard, boardStore]);
 
   const handleDrinkState = useCallback(
     (active: boolean, sipsLeft: number) => {
@@ -2101,12 +2124,13 @@ export function App() {
     [layout.rooms, isOwnRoom, openBoardRoom?.id],
   );
   const handleSendBoard = useCallback(
-    ({ hostId, threadId }: BoardReader, text: string, picture: string): boolean => {
-      const isSent = clientRef.current?.send({ type: "send_message", hostId, threadId, text, mode: "auto", attachments: [boardPicture(picture)] }) ?? false;
+    ({ hostId, threadId }: BoardReader, words: string, board: string): boolean => {
+      const text = `${words}\n\n(The drawing hangs on whiteboard ${board} in the office: office_whiteboard_look returns its Excalidraw elements, office_whiteboard_draw draws on it.)`;
+      const isSent = clientRef.current?.send({ type: "send_message", hostId, threadId, text, mode: "auto", attachments: [boardPicture(boardStore.pictureOn(board)!)] }) ?? false;
       if (!isSent) showError("Connection lost. Try again in a second.");
       return isSent;
     },
-    [showError],
+    [showError, boardStore],
   );
   const boardAtHand = useSyncExternalStore(boardStore.subscribe, () => {
     const inked = furniture.filter(({ id, kind }) => kind === "whiteboard" && !boardStore.isBlank(id));
@@ -2475,9 +2499,8 @@ export function App() {
       onChangeAttachments={handleChangeDraftAttachments}
       onAttachBoard={
         boardAtHand
-          ? async () => {
-              const { photograph } = await import("./lib/whiteboard/inkSheet.ts");
-              const picture = boardPicture(photograph(boardStore.marksOn(boardAtHand)));
+          ? () => {
+              const picture = boardPicture(boardStore.pictureOn(boardAtHand)!);
               handleChangeDraftAttachments((prev) => [...prev, picture].slice(0, 8));
             }
           : null
@@ -2562,6 +2585,7 @@ export function App() {
             onCrash={handleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
+            motorStore={motorStore}
             arcadeStore={arcadeStore}
             boardStore={boardStore}
             pageStore={pageStore}
@@ -3338,6 +3362,7 @@ export function App() {
             key={openBoard}
             board={openBoard}
             store={boardStore}
+            people={avatarStore}
             lockedReason={boardLockedReason}
             readers={boardReaders}
             onSend={handleSendBoard}

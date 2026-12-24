@@ -77,6 +77,7 @@ export function tramDriver(windows: readonly Window[]): Household {
   const platform = put("tram_bench", 2.92, -2.92);
   const bed = against(bedroom, "right", 0.54, "home_bed", { tint: 0x3f6b5a });
   return {
+    rooms: Object.values(ROOMS),
     resident: livesBy({
       look: EMIL,
       door: standing(-0.3, -3.4, -1.41),

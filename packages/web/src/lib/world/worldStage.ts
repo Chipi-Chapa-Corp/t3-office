@@ -20,7 +20,7 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { VenueFrame } from "../venues/livingVenue.ts";
-import { shineLamps } from "./beam.ts";
+import { type Lamp, shineLamps } from "./beam.ts";
 import { isBehindBuilding } from "./viewpoint.ts";
 import { GROUND_FLOOR } from "./floors.ts";
 import { Footfall } from "./footfall.ts";
@@ -33,8 +33,8 @@ import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, Easte
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
-import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { Residents } from "../venues/residents.ts";
+import { PaintPass } from "./paintPass.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
@@ -54,6 +54,7 @@ export interface StageFrame {
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
   readonly things: ThingStage;
+  readonly lamps: readonly Lamp[];
   readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
@@ -122,7 +123,6 @@ export class WorldStage {
   readonly #sight = new THREE.Vector3();
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
-  readonly #removeLitChannel = enableLitChannel();
   #kit: Kit | null = null;
   #isKitSettled = false;
   #interior: Interior | null = null;
@@ -187,7 +187,7 @@ export class WorldStage {
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
     this.#seenAt = frame.timeSec;
-    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps()], frame.focus);
+    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
     const { cellar, houses, lid } = this.#exterior!;
     houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place;
@@ -232,7 +232,6 @@ export class WorldStage {
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();
-    this.#removeLitChannel();
   }
 
   #setAir(frame: StageFrame): void {

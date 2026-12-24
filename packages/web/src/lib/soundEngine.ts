@@ -27,6 +27,7 @@ const KEY_SAMPLE_PATHS: readonly string[] = [
   "/sounds/key_6.ogg",
 ];
 const TRAM_BELL_REACH = 60;
+const HONK_REACH = 45;
 const TOWER_BELL_REACH = 160;
 const BURNER_REACH = 60;
 const RECORD_KEY = "playing-record";
@@ -238,6 +239,11 @@ const RALLY_SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24] as const;
 
 export function startBrowserAudioService(): void {
   if (window.isSecureContext) navigator.mediaDevices.enumerateDevices().catch(() => undefined);
+}
+
+export interface Outlet {
+  readonly ctx: AudioContext;
+  readonly connect: (node: AudioNode) => void;
 }
 
 export class OfficeSoundEngine {
@@ -2471,6 +2477,11 @@ export class OfficeSoundEngine {
     this.#instruments.hush(id);
   }
 
+  get outlet(): Outlet | null {
+    const ctx = this.#activeContext();
+    return ctx && { ctx, connect: (node) => this.#routeOutput(node, true) };
+  }
+
   playClaw(events: number, volume: number): void {
     this.play((ctx, loudness) => soundClaw(ctx, events, loudness), volume);
   }
@@ -3496,6 +3507,17 @@ export class OfficeSoundEngine {
     for (const start of [ctx.currentTime, ctx.currentTime + 0.24]) {
       for (const [partial, share, ring] of [[784, 1, 1.5], [1893, 0.5, 0.8], [3210, 0.26, 0.4], [4790, 0.12, 0.2]] as const) {
         this.#playTone({ ctx, type: "sine", start, duration: ring, freqStart: partial, peak: 0.13 * share * loudness, attack: 0.002, reverb: true });
+      }
+    }
+  }
+
+  playHonk(distance: number, pitch: number): void {
+    const ctx = this.#activeContext();
+    const loudness = Math.max(0, 1 - distance / HONK_REACH) ** 2;
+    if (!ctx || loudness === 0) return;
+    for (const [after, duration] of [[0, 0.11], [0.19, 0.26]] as const) {
+      for (const [note, peak] of [[pitch, 0.07], [pitch * 1.26, 0.055]] as const) {
+        this.#playTone({ ctx, type: "sawtooth", start: ctx.currentTime + after, duration, freqStart: note, peak: peak * loudness, attack: 0.012, reverb: true });
       }
     }
   }

@@ -105,7 +105,7 @@ class Resident {
     this.#seating.bend(this.#body, this.#yaw, STILL, dt);
     const isLyingDown = seat !== null && seat.posture.back < -1;
     this.person.isAsleep = isLyingDown;
-    expression.turnHead(dt, isLyingDown ? 0 : isWalking ? LOOKS.walking : LOOKS.freely, { turn: Math.sin(clock * 0.9) * 0.1, tilt: hands?.headPitch ?? 0 });
+    expression.turnHead(dt, isLyingDown ? 0 : isWalking ? LOOKS.walking : LOOKS.freely, { turn: Math.sin(clock * 0.9) * 0.1, tilt: 0 }, hands?.headPitch ?? 0);
   }
 }
 

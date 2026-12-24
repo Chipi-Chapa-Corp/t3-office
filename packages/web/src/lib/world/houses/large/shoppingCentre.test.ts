@@ -6,7 +6,7 @@ import type { Building } from "../../plan.ts";
 import { Site } from "../../site.ts";
 import { glazeFromAfar, raiseShoppingCentre } from "./shoppingCentre.ts";
 
-const CENTRE: Building = { kind: "shopping_centre", x: 0, z: 0, rotY: 0, w: MALL.w, d: MALL.d, floors: 3, seed: 7, color: 0xe6d3b0, wall: "stucco", style: "boulevard", roof: "flat", sign: -1 };
+const CENTRE: Building = { kind: "shopping_centre", x: 0, z: 0, rotY: 0, w: MALL.w, d: MALL.d, floors: 3, seed: 7, color: 0xe6d3b0, wall: "stucco", style: "boulevard", roof: "flat", sign: -1, address: null };
 const HALF = MALL.w / 2;
 const OUTSIDE = 6;
 const range = (from: number, to: number, step: number): number[] => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);

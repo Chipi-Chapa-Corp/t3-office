@@ -2,6 +2,7 @@ import type { PlacedFurniture } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { OfficeScene3DProps } from "../../components/OfficeScene3D.tsx";
 import type { Zaplatka } from "../cat/zaplatka.ts";
+import type { Motors } from "../motoring/motors.ts";
 import type { PageBoards } from "../pages/pageBoards.ts";
 import type { HandsWorld, ThingHint } from "../things/thingHands.ts";
 import type { Things } from "../things/things.ts";
@@ -34,6 +35,7 @@ export interface Self {
 
 export interface Body {
   readonly tellWhereIAm: () => void;
+  readonly carrierOf: (id: string) => Carrier | null;
   readonly getOn: (seat: TownSeat, carrier: Carrier) => void;
   readonly getOff: (doorstep: Spot) => void;
   readonly sitDown: (seat: TownSeat) => void;
@@ -59,6 +61,7 @@ export interface Surroundings {
   readonly furniture: ReadonlyMap<string, PlacedFurniture>;
   readonly things: Things;
   readonly place: Neighbourhood;
+  readonly motors: Motors | null;
   readonly stage: WorldStage;
   readonly viewpoint: Viewpoint;
   readonly zaplatka: Zaplatka;

@@ -65,6 +65,7 @@ export function synthBuilder(): Household {
   const atTheDesk = put("home_chair", 0.1, -2.1, { tint: 0x40a89a, turn: HALF_PI });
   const bed = against(nook, "left", 1.2, "synth_bed", { tint: 0x3f86b8 });
   return {
+    rooms: Object.values(ROOMS),
     resident: livesBy({
       look: JUNO,
       door: standing(-0.3, -3.4, -1.41),
