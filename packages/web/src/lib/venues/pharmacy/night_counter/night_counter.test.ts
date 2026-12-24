@@ -61,8 +61,8 @@ describe("the furniture", () => {
 
 describe("the way up", () => {
   it("leads all the way round the counter", () => {
-    const once = walk(standAt(START), onRing(0, Math.PI * 2, 17.6));
-    expect(missedBy(once, [0, 0, 17.6])).toBeLessThan(0.3);
+    const once = walk(standAt(START), onRing(0, Math.PI * 2, 17.4));
+    expect(missedBy(once, [0, 0, 17.4])).toBeLessThan(0.3);
   });
 
   it("leads up the ruler, over the rim into the mortar, and out again", () => {
@@ -109,7 +109,7 @@ describe("the whole night", () => {
       if (!night.walk(across, out)) throw new Error(`Stuck at ${night.at.map((part) => part.toFixed(2)).join(", ")} on the way to ${across.toFixed(2)}, ${out.toFixed(2)}`);
     };
     const round = (from: number, to: number) => {
-      for (const [across, , out] of onRing(from, to, 17.6)) go(across, out);
+      for (const [across, , out] of onRing(from, to, 17.4)) go(across, out);
     };
     const angleOf = ([across, , out]: Vec) => Math.atan2(across, out);
     const [ramp, cricket, thimble, bubble] = [angleOf(RAMP_FRONT), angleOf(CRICKET_HOME), angleOf(THIMBLE), angleOf(BUBBLE_FOOT)];
@@ -182,7 +182,7 @@ class Night {
       cast: (key, figure) => void (figure ? this.cast.set(key, figure) : this.cast.delete(key)),
       leave: () => void (this.hasLeft = true),
       inRoom: ({ x, y, z }) => [x, y, z],
-      pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, hang: ignore, bar: ignore, sing: ignore, breathe: ignore, wake: ignore, rest: ignore, shift: ignore, become: ignore, go: ignore,
+      pose: ignore, signal: ignore, lead: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, hang: ignore, bar: ignore, sing: ignore, breathe: ignore, wake: ignore, rest: ignore, shift: ignore, become: ignore, go: ignore,
     };
     this.#running = place.run(live);
   }
