@@ -10,6 +10,7 @@ import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { homeSpot } from "../things/homes.ts";
 import { matrixOf } from "../things/spots.ts";
+import { SPECIES } from "./gardenPlanting.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
@@ -103,6 +104,19 @@ describe("a shop", () => {
 
   it("has nothing of the street standing inside it", () => {
     const intruders = place.plan.placements.filter(({ x, z }) => place.shops.roomAt(x, z));
+    expect(intruders).toEqual([]);
+  });
+
+  it("has no tree growing through its walls", () => {
+    const crowns = new Map<string, number>(Object.values(SPECIES).map(({ asset, r }) => [asset, r]));
+    const intruders = place.plan.placements.flatMap(({ asset, x, z, scale }) => {
+      const crown = (crowns.get(asset) ?? 0) * (typeof scale === "number" ? scale : scale[0]);
+      return place.shops.list.flatMap((shop) => {
+        const { across, out } = toLocalSpot(shop, x, z);
+        const away = Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, shop.back - out, out));
+        return away < crown ? [`${asset} in ${shop.trade}`] : [];
+      });
+    });
     expect(intruders).toEqual([]);
   });
 

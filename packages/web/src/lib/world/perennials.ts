@@ -6,7 +6,7 @@ const GREY_LEAF = [0x6d8f72, 0xaac4a2] as const;
 const FRESH_LEAF = [0x3f6a34, 0x8fb457] as const;
 const STEM = 0x6f8c4a;
 
-export function blade(m: Sculptor, root: Vec, angle: number, height: number, width: number, lean: number, low: number, high: number): void {
+function blade(m: Sculptor, root: Vec, angle: number, height: number, width: number, lean: number, low: number, high: number): void {
   const side: Vec = [-Math.sin(angle), 0, Math.cos(angle)];
   const normal = unit([Math.cos(angle) * 0.5, 0.8, Math.sin(angle) * 0.5]);
   let last: readonly [number, number] | null = null;

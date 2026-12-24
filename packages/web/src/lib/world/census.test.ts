@@ -9,7 +9,6 @@ import { standPiece } from "../venues/livingVenue.ts";
 import { roomOf } from "../venues/premises.ts";
 import type { Recipes, Venue } from "../venues/venue.ts";
 import { furnishCellar } from "./cellar/cellarFittings.ts";
-import { carveCellar } from "./cellar/cellarProps.ts";
 import { type Counted, takeCensus } from "./census.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
@@ -49,7 +48,7 @@ beforeAll(async () => {
     return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!);
   }));
   const cellar = { place: "cellar", placements: furnishCellar(place.plan.cellar), things: [] };
-  rows = [...takeCensus([cellar], joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry))), walkable), ...takeCensus(sites, openEverything(), walkable), ...venues.flat()];
+  rows = [...takeCensus([cellar, ...sites], openEverything(), walkable), ...venues.flat()];
 }, 60_000);
 
 describe("the census of the world", () => {
