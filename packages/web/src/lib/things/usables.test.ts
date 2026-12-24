@@ -68,6 +68,23 @@ it("every object with a use has a name of its own", () => {
   expect(names.size).toBe(placements.filter(({ asset }) => usesOf(asset).length > 0).length);
 });
 
+it.each([[1.3, 1], [60, 0]])("a splash told %d s ago, between two frames, is heard and seen %d times", (seconds, times) => {
+  let now = 1_000;
+  const hydrant = { asset: "hydrant", x: 3, y: 0, z: 4, rotY: 0, scale: 1 };
+  const benches = new BenchStore(() => undefined, () => now);
+  const [heard, splashed] = [vi.fn(), vi.fn()];
+  const uses = new Usables(benches, heard, splashed);
+  uses.attach("town", [hydrant], new KitBatch(new Kit(openWorkshop("town")), [hydrant], "street"), () => true);
+  const { id, work } = WorkBenchSchema.parse(uses.near(3, 4)[0]!.press!.request);
+  benches.hear({ id, work, by: "them", at: now });
+  now += seconds * 1000;
+  for (let frame = 0; frame < 3; frame += 1) {
+    uses.refresh(NOW);
+    uses.run(MOMENT);
+  }
+  for (const told of [heard, splashed]) expect(told).toHaveBeenCalledTimes(times);
+});
+
 it("a knock on a street lamp makes it flicker for everybody and leaves it standing as before", () => {
   let now = 1_000;
   const lamp = { asset: "lamp", x: 3, y: 0, z: 4, rotY: 0.4, scale: 0.8 };

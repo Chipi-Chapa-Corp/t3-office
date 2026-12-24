@@ -3,8 +3,8 @@ import { type Placement, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { Knock } from "./knock.ts";
 import { SHOP_USES } from "./shopUses.ts";
-import { BEES_HUM, CROSSING_TICKS, DUCK_SQUEAKS, LAMP_HUMS } from "./streetSounds.ts";
-import { CRACKLE, FLUTTER, PAPER, SLOSH, SPLASH, touch, UMBRELLA_OPENS } from "./thingSounds.ts";
+import { CROSSING_TICKS, DUCK_SQUEAKS, LAMP_HUMS } from "./streetSounds.ts";
+import { CRACKLE, PAPER, SLOSH, SPLASH, touch, UMBRELLA_OPENS } from "./thingSounds.ts";
 
 export interface UseState {
   readonly action: string;
@@ -51,12 +51,7 @@ const SWITCHED = {
 const knocked = (action: string, knock: Knock): Pick<Use, "states"> => ({ states: [{ action, knock }] });
 
 export const USES = {
-  barrier: [{ ...knocked("Drum on it", { seconds: 0.9, sway: 0.07 }), title: "Barrier", centre: [0, 0.55, 0], size: [1.95, 1, 0.25], sound: (sounds) => sounds.play(touch("wood")) }],
-  bee_hive: [{ ...knocked("Knock", { seconds: 2.6, sway: 0.02 }), title: "Beehive", centre: [0, 0.6, 0], size: [0.65, 1.2, 0.65], sound: (sounds) => sounds.play(BEES_HUM) }],
-  bird_bath: [{ ...knocked("Splash", { seconds: 0.5, sway: 0, splashes: 0.85 }), title: "Bird bath", centre: [0, 0.43, 0], size: [0.95, 0.87, 0.95], sound: (sounds) => sounds.play(SPLASH) }],
-  bird_house: [{ ...knocked("Knock", { seconds: 0.9, sway: 0.03 }), title: "Bird house", centre: [0, 1.3, 0], size: [0.4, 2.6, 0.4], sound: (sounds) => sounds.play(FLUTTER) }],
   blueprint_table: [{ title: "Drawing table", centre: [0, 0.45, 0], size: [1.85, 0.9, 1.05], states: [{ action: "Take a drawing", lends: "page" }], sound: (sounds) => sounds.play(PAPER) }],
-  compost_bin: [{ ...knocked("Shake", { seconds: 0.8, sway: 0.025 }), title: "Compost", centre: [0, 0.43, 0], size: [1.1, 0.86, 1], sound: (sounds) => sounds.play(touch("leaf")) }],
   floor_lamp: [{ ...SWITCHED, title: "Floor lamp", centre: [0, 0.87, 0.17], size: [0.42, 1.74, 0.74] }],
   hydrant: [{ ...knocked("Give it a turn", { seconds: 0.7, sway: 0.03, splashes: 0.4 }), title: "Hydrant", centre: [0, 0.37, 0], size: [0.5, 0.74, 0.5], sound: (sounds) => sounds.play(SPLASH) }],
   lamp: [{ ...knocked("Knock", { seconds: 1.1, sway: 0.008, isFlickering: true }), title: "Street lamp", centre: [0, 1.4, 0], size: [0.36, 2.8, 0.36], sound: (sounds) => [touch("metal"), CRACKLE, LAMP_HUMS].forEach((ring) => sounds.play(ring)) }],

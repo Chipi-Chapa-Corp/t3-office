@@ -1,12 +1,15 @@
 import type { ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
+import type { Side } from "../people/anatomy.ts";
 import type { SoundSpot } from "../soundEngine.ts";
 import { composeMatrix, type KitBatch } from "../world/kitBatch.ts";
 import type { Placement } from "../world/plan.ts";
+import type { BearerBody } from "./bearerBody.ts";
 import { fixedSpec } from "./fixed.ts";
 import { nameOfPlace } from "./goods.ts";
 import { isOut, type Knock, swayed } from "./knock.ts";
+import { isPressing, pressOn } from "./pressing.ts";
 import { restOn } from "./spots.ts";
 import type { FoundThing } from "./thingStage.ts";
 import { type MovingPart, standAt, type Use, usesOf } from "./uses.ts";
@@ -48,6 +51,7 @@ const STRUCK = "1";
 const WITHIN_SIGHT = 4;
 const SEEN_MOVING = 18;
 const LONG_AGO = -1e9;
+const OLD_NEWS = 3;
 const local = new THREE.Matrix4();
 const angles = new THREE.Euler();
 
@@ -132,6 +136,17 @@ export class Usables {
     }
   }
 
+  isPressing(personId: string): boolean {
+    return isPressing(this.#benches.lastWorkOf(personId)?.seconds ?? Infinity);
+  }
+
+  pose(personId: string, body: BearerBody, freeSides: readonly Side[]): void {
+    const last = this.#benches.lastWorkOf(personId);
+    if (!last || !isPressing(last.seconds)) return;
+    const pressed = this.#all.find(({ offers }) => offers[0]!.id === last.id);
+    if (pressed) pressOn(body, freeSides, pressed.offers[0]!.spot, pressed.use, last.seconds);
+  }
+
   shine(id: string, strength: number): void {
     for (const { offers, batch, shines } of this.#all) if (offers[0]!.id === id) for (const index of shines) batch.shine(index, strength);
   }
@@ -142,7 +157,7 @@ export class Usables {
       const [bench, { knock }] = [this.#benches.get(offers[0]!.id), states[state]!];
       if (knock) {
         usable.struckAt = bench?.at ?? 0;
-        if (usable.struckAt === struckAt || this.#benches.secondsSince(offers[0]!.id) > knock.seconds) return false;
+        if (usable.struckAt === struckAt || this.#benches.secondsSince(offers[0]!.id) > OLD_NEWS) return false;
         usable.isStill = false;
         return true;
       }
