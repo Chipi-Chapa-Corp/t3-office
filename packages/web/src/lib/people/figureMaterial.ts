@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { CAT_BONES } from "../cat/anatomy.ts";
 import { ACCENTS_FROM, BONES, FABRICS, type Fabric, FIGURE_UNIT } from "./form.ts";
 
 const ACCENT_TEXELS = 2;
-export const ROW_TEXELS = BONES.length * 3 + ACCENT_TEXELS;
+export const ACCENT_START = Math.max(BONES.length, CAT_BONES.length) * 3;
+export const ROW_TEXELS = ACCENT_START + ACCENT_TEXELS;
 
 const isFabric = (name: Fabric) => `(abs(fabric - ${FABRICS.indexOf(name)}.0) < 0.5)`;
 
@@ -102,7 +104,7 @@ export function createFigureMaterials(bones: { value: THREE.DataTexture }, night
 vTone = pow(tone.rgb, vec3(2.2));
 vCode = floor(tone.a * 255.0 + 0.5);
 vCloth = cloth * ${FIGURE_UNIT}.0;
-vec4 accent = texelFetch(uBones, ivec2(${BONES.length * 3} + int(vCode / ${ACCENTS_FROM}.0), person), 0);
+vec4 accent = texelFetch(uBones, ivec2(${ACCENT_START} + int(vCode / ${ACCENTS_FROM}.0), person), 0);
 vAccent = pow(accent.rgb, vec3(2.2));
 vDry = accent.a;`,
       );

@@ -2477,9 +2477,13 @@ export class OfficeSoundEngine {
     return ctx && { ctx, connect: (node) => this.#routeOutput(node, true) };
   }
 
-  playShopBell(volume: number): void {
+  play(ring: (ctx: BaseAudioContext, volume: number) => AudioNode, volume: number): void {
     const ctx = this.#activeContext();
-    if (ctx) this.#routeOutput(ringShopBell(ctx, volume), true);
+    if (ctx) this.#routeOutput(ring(ctx, volume), true);
+  }
+
+  playShopBell(volume: number): void {
+    this.play(ringShopBell, volume);
   }
 
   playSitSound(): void {

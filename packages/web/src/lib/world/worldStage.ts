@@ -14,6 +14,7 @@ import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { type Lamp, shineLamps } from "./beam.ts";
 import { isBehindBuilding } from "./viewpoint.ts";
 import { Footfall } from "./footfall.ts";
@@ -63,6 +64,8 @@ export interface StageFrame {
   readonly playerSpot?: { readonly x: number; readonly z: number } | null;
   readonly burst?: EasterEggBurst;
   readonly onEasterEggTrigger?: (result: EasterEggTriggerResult) => void;
+  readonly sounds: OfficeSoundEngine;
+  readonly isSettled: boolean;
 }
 
 interface Interior {
@@ -175,6 +178,7 @@ export class WorldStage {
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
+    if (frame.isSettled) shops.venues.step({ ...frame, dt, clock: frame.clockSec });
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), shops.roomAt(frame.focus.x, frame.focus.z), frame.peek, dt);
     const eggs = this.#exterior!.easterEggs;

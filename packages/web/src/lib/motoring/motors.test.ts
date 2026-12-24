@@ -20,7 +20,7 @@ const nobody = () => false;
 type Sent = ThingRequest | DriveThing;
 
 class Player {
-  readonly store = new MotorStore();
+  readonly store = new MotorStore(() => performance.now());
   readonly motors: Motors;
   seat: string | null = null;
   constructor(readonly id: string, send: (from: Player, request: Sent) => void) {

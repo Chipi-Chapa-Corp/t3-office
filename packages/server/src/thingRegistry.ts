@@ -9,6 +9,7 @@ import {
   LAST_STEP,
   type LeftPlace,
   locateInArea,
+  MOST_MADE,
   type OfficeLayout,
   spotOf,
   type ThingPlace,
@@ -150,6 +151,14 @@ export class ThingRegistry {
     return this.#isLoose(id) ? this.#land(id, landing, (this.#stepOf(id) % LAST_STEP) + 1) : null;
   }
 
+  make({ id, what, ...landing }: Landing & Pick<ThingState, "id"> & { readonly what: string }, avatarId: string): ThingState | null {
+    const made = [...(this.#moved.get(id)?.made ?? []), { what, at: this.#now() }];
+    if (made.length > MOST_MADE) return null;
+    const held = this.heldBy(avatarId);
+    if (held?.id === id) return this.#move(id, { ...held, made });
+    return this.#isLoose(id) ? this.#land(id, landing, this.#stepOf(id), made) : null;
+  }
+
   sendHome(surroundings: Surroundings): string[] {
     const now = this.#now();
     const leaving = [...this.#moved].filter(([id, { place }]) => {
@@ -191,12 +200,12 @@ export class ThingRegistry {
     return this.#moved.has(id) || this.#moved.size < MOST_THINGS;
   }
 
-  #land(id: string, { frame, spot, flight }: Landing, step = this.#stepOf(id)): ThingState {
-    return this.#move(id, { step, place: { type: "left", since: this.#now(), frame, spot, flight } });
+  #land(id: string, { frame, spot, flight }: Landing, step = this.#stepOf(id), made?: ThingState["made"]): ThingState {
+    return this.#move(id, { step, made, place: { type: "left", since: this.#now(), frame, spot, flight } });
   }
 
-  #move(id: string, { step, place, note = this.#moved.get(id)?.note }: Situation): ThingState {
-    const situation = { step, note, place };
+  #move(id: string, { step, place, note = this.#moved.get(id)?.note, made = this.#moved.get(id)?.made }: Situation): ThingState {
+    const situation = { step, note, made, place };
     this.#moved.set(id, situation);
     this.#adriftSince.delete(id);
     this.#underway.delete(id);

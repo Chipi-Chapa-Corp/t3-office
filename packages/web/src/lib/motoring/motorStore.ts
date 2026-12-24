@@ -4,8 +4,12 @@ import { ThingStore } from "../things/thingStore.ts";
 export type Report = Pick<DriveThing, "isSouth" | "course">;
 
 export class MotorStore {
-  readonly places = new ThingStore();
+  readonly places: ThingStore;
   readonly #reports = new Map<string, Report>();
+
+  constructor(now: () => number) {
+    this.places = new ThingStore(now);
+  }
 
   setAll(things: readonly ThingState[]): void {
     this.#reports.clear();
