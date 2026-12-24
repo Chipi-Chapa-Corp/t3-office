@@ -1,5 +1,6 @@
 import { blade, BodyForm, oval, type Station } from "../../world/bodyForm.ts";
 import { Carver } from "../../world/carver.ts";
+import type { Skin } from "../../world/mesh.ts";
 import { LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
 import { SIDES } from "../../world/shopJoinery.ts";
 
