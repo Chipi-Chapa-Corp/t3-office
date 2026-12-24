@@ -1,7 +1,6 @@
 import { Carver } from "./carver.ts";
 import { blend, type Vec } from "./sculptor.ts";
 import { along, BRASS, disc, IRON, LIT, SIDES, STEEL, TAU, UP, WALNUT } from "./shopJoinery.ts";
-import { bicycle, FORE } from "./shopProps.ts";
 
 const ARROWS = [[0, 0.32, 0xf3bf52], [0.32, 0, 0x8ae07a], [0, -0.32, 0x4ad0d8], [-0.32, 0, 0xf0487a]] as const;
 const PAD_Y = -0.3;
@@ -39,23 +38,6 @@ export const CENTRE_PIECES = {
       a.box([0.28, 0.24, 0.07], [0.01, 0, 0.2], 0x9c2f38, 0.03);
       for (const x of SIDES) a.box([0.05, 0.22, 0.1], [0.01 + x * 0.13, 0, 0.24], 0x9c2f38, 0.02);
       for (const side of SIDES) along(5, 0.32, (x) => a.ball(0.018, [x, side * 0.185, 0.09], BRASS, 1));
-    });
-    return a;
-  },
-  repair_stand: () => {
-    const a = new Carver(732, 0.35);
-    disc(a, 0.64, 0.02, [0, 0, 0], 0x33383f, 28);
-    for (let i = 0; i < 3; i += 1) a.at([0, 0.16, 0], [0, 0, (i / 3) * TAU], () => a.tube([[0, 0, 0.3], [0, 0.42, 0.04]], 0.02, 0xb83c38, 7));
-    a.cylinder(0.028, 1.5, [0, 0.16, 0.1], 0xb83c38, 0, 10);
-    a.box([0.07, 0.2, 0.07], [0, 0.09, 1.38], IRON, 0.015);
-    a.at([0, 0, 0.55], [0, 0, 0], () => bicycle(a, 0xc25a46, [FORE]));
-    a.at([0.62, 0.3, 0], [0, 0, 0.35], () => {
-      a.box([0.34, 0.26, 0.5], [0, 0, 0.35], 0x2f5f8f, 0.02);
-      for (const z of [0.2, 0.34, 0.48]) a.box([0.28, 0.012, 0.03], [0, -0.135, z], STEEL, 0.004);
-      a.box([0.38, 0.3, 0.03], [0, 0, 0.62], IRON, 0.01);
-      a.good("tool", () => a.box([0.05, 0.2, 0.02], [-0.08, 0, 0.645], STEEL, 0, { turn: [0, 0, 0.4] }), [0, 0, 0.4]);
-      a.good("oil_can", () => a.cylinder(0.035, 0.12, [0.1, 0.03, 0.635], 0xd9a441, 0.005, 9));
-      for (const x of SIDES) for (const y of SIDES) a.cylinder(0.04, 0.03, [x * 0.13, y * 0.09, 0.05], IRON, 0, 9, { turn: [0, UP, 0] });
     });
     return a;
   },

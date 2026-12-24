@@ -7,6 +7,7 @@ import type { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import type { CENTRE_PIECES } from "./centrePieces.ts";
 import type { CINEMA_PROPS } from "./cinemaProps.ts";
 import type { CITY_PROPS } from "./cityProps.ts";
+import type { CYCLE_PROPS } from "./cycleProps.ts";
 import type { SHOP_EASTER_EGG_PROPS, TOWN_EASTER_EGG_PROPS } from "./easterEggProps.ts";
 import type { INTERACT_META } from "./easterEggs.ts";
 import type { PlantName } from "./flora.ts";
@@ -32,6 +33,7 @@ type Carved =
   | typeof CENTRE_PIECES
   | typeof CINEMA_PROPS
   | typeof CITY_PROPS
+  | typeof CYCLE_PROPS
   | typeof FACADE_PROPS
   | typeof FLORIST_PROPS
   | typeof GUITAR_SHOP_PROPS

@@ -122,30 +122,6 @@ function sleeve(a: Carver, x: number, y: number, z: number, size: number, lean: 
   });
 }
 
-function tyre(a: Carver, at: Vec): void {
-  a.ring(0.32, 0.022, at, IRON, 20, 5, [UP, 0, 0]);
-  a.ring(0.285, 0.01, at, STEEL, 16, 4, [UP, 0, 0]);
-}
-
-export function spokes(a: Carver, at: Vec): void {
-  for (let k = 0; k < 8; k += 1) a.box([0.006, 0.006, 0.56], at, STEEL, 0, { turn: [0, (k * Math.PI) / 8, 0] });
-}
-
-const REAR: Vec = [-0.52, 0, 0.34];
-export const FORE: Vec = [0.52, 0, 0.34];
-
-export function bicycle(a: Carver, color: number, spoked: readonly Vec[] = [REAR, FORE]): void {
-  for (const at of [REAR, FORE]) tyre(a, at);
-  for (const at of spoked) spokes(a, at);
-  const [seat, crank, head]: Vec[] = [[-0.2, 0, 0.8], [-0.06, 0, 0.32], [0.36, 0, 0.78]];
-  for (const [from, to] of [[seat!, crank!], [seat!, head!], [crank!, head!], [crank!, REAR], [seat!, REAR], [head!, FORE]] as const) a.tube([from, to], 0.02, color, 6);
-  a.box([0.24, 0.1, 0.05], [-0.22, 0, 0.88], WALNUT, 0.02);
-  a.tube([[0.36, 0, 0.78], [0.33, 0, 0.94]], 0.014, STEEL, 5);
-  a.tube([[0.2, -0.24, 0.94], [0.34, -0.2, 0.96], [0.36, 0, 0.94], [0.34, 0.2, 0.96], [0.2, 0.24, 0.94]], 0.014, STEEL, 5);
-  a.cylinder(0.075, 0.02, [-0.06, 0.01, 0.32], STEEL, 0, 12, { turn: [UP, 0, 0] });
-  a.box([0.24, 0.2, 0.17], [0.52, 0, 0.82], OAK, 0.02);
-}
-
 function arcade(a: Carver, x: number, color: number, screen: number): void {
   a.at([x, 0, 0], [0, 0, 0], () => {
     a.box([0.56, 0.4, 0.9], [0, 0, 0.45], color, 0.015);
@@ -353,11 +329,6 @@ export const SHOP_PROPS = {
     for (const x of SIDES) bear(a, [x * 0.62, 0.12, 0.617], -x * 0.35, 0.22, FURS[x < 0 ? 1 : 2], x < 0 ? 0x3f86b8 : 0xf0c04c);
     return a;
   },
-  window_bike: () => {
-    const a = new Carver(340, 0.3);
-    a.box([1.4, 0.5, 0.2], [0, 0, 0.1], OAK, 0.015);
-    return a;
-  },
   window_curios: () => {
     const a = new Carver(341, 0.3);
     plinths(a, [0.58, 0.74, 0.58], WALNUT);
@@ -550,22 +521,6 @@ export const SHOP_PROPS = {
     for (let i = 0; i < 5; i += 1) a.ball(0.055, [0.19 + i * 0.03, 0, 0.7 + i * 0.075], 0x8a4a34, 1);
     a.tube([[-0.3, 0, 0.58], [-0.42, 0, 0.5], [-0.44, 0, 0.34]], 0.04, 0x8a4a34, 6);
     a.box([0.24, 0.28, 0.05], [0, 0, 0.69], 0x3f86b8, 0.02);
-    return a;
-  },
-  wheel_wall: () => {
-    const a = new Carver(364, 0);
-    a.box([1.3, 0.04, 2.1], [0, 0.16, 1.05], 0xc9b48c);
-    for (const x of [-0.32, 0.32]) a.cylinder(0.012, 0.08, [x, 0.14, 1.72], IRON, 0, 7, { turn: [UP, 0, 0] });
-    along(7, 1.1, (x, i) => {
-      a.good("tool", () => {
-        a.box([0.026, 0.02, 0.2 + (i % 3) * 0.05], [x, 0.12, 1.18], i % 2 ? STEEL : 0xb83c38);
-        a.box([0.06, 0.022, 0.045], [x, 0.12, 1.3], STEEL);
-      });
-    });
-    a.box([1.3, 0.38, 0.06], [0, 0, 0.86], OAK, 0.012);
-    for (const s of SIDES) a.box([0.07, 0.34, 0.84], [s * 0.58, 0, 0.42], WALNUT);
-    for (const [k, z] of [0.12, 0.4].entries()) a.good("box", () => a.box([0.9, 0.3, 0.24], [0, 0.02, z + 0.06], k ? 0x3f7f8c : 0xb83c38, 0.015));
-    a.good("oil_can", () => a.lathe([[0.05, 0], [0.05, 0.14], [0.015, 0.2]], [0.36, 0, 0.89], 0x3f86b8, 9));
     return a;
   },
   arcade_row: () => {

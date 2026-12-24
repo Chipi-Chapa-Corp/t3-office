@@ -96,8 +96,8 @@ export const SHOP_USES = {
     moves: {
       lasts: REAR_WHEEL.lasts,
       parts: [
-        { asset: "repair_stand#wheel", at: [-0.52, 0.89, 0], pose: spinning(REAR_WHEEL) },
-        { asset: "repair_stand#pedals", at: [-0.06, 0.87, 0], pose: spinning(PEDALS) },
+        { asset: "repair_stand#wheel", at: [-0.53, 0.89, 0], pose: spinning(REAR_WHEEL) },
+        { asset: "repair_stand#pedals", at: [-0.08, 0.83, 0], pose: spinning(PEDALS) },
       ],
     },
   }],
