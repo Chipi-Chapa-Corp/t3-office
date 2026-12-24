@@ -24,7 +24,7 @@ describe("getting on and off", () => {
     const store = new ThingStore();
     const bearers = new ThingBearers(store, EMPTY_SKY, () => undefined);
     const frame = () => {
-      bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, dt: 1 / 60, view: null });
+      bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, dt: 1 / 60, view: null, isGesturing: false });
       root.updateMatrixWorld(true);
     };
     root.updateMatrixWorld(true);
@@ -57,7 +57,7 @@ describe("getting on and off", () => {
         joint.position.copy(at);
         joint.quaternion.copy(turn);
       }
-      bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, dt, view: null });
+      bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, dt, view: null, isGesturing: false });
       root.updateMatrixWorld(true);
       return where();
     };

@@ -16,8 +16,8 @@ function makeArms(form: Form, body: Body, from: number): void {
     const hand = { ...paint, bind: rigid(side < 0 ? "leftElbow" : "rightElbow") };
     form.sheet({ ...hand, rings: handOf(body, side) });
     const [thumb, ...fingers] = fingersOf(body, side).toReversed();
-    form.tube(thumb!.path, thumb!.radii, 7, hand);
-    for (const { path, radii } of fingers) form.tube(path, radii, 7, { ...hand, bind: fingerBind(side, body) });
+    form.tube(thumb!.path, thumb!.radii, 7, { ...hand, bind: fingerBind(side, body, "Thumb") });
+    for (const { path, radii } of fingers) form.tube(path, radii, 7, { ...hand, bind: fingerBind(side, body, "Fingers") });
   }
 }
 

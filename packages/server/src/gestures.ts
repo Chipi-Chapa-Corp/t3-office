@@ -5,15 +5,19 @@ export type Gestured = Extract<ServerMessage, { type: "gestured" }>;
 export const WITHIN_REACH = 32;
 const SHORTEST_PAUSE_MS = 500;
 
-type Person = Pick<AvatarState, "id" | "x" | "y" | "holdingMop" | "carriedFurnitureKind" | "carriedAgentZoneId">;
+type Hands = Pick<AvatarState, "holdingMop" | "carriedFurnitureKind" | "carriedAgentZoneId">;
+type Person = Hands & Pick<AvatarState, "id" | "x" | "y">;
+
+export function canGesture({ holdingMop, carriedFurnitureKind, carriedAgentZoneId }: Hands): boolean {
+  return !holdingMop && carriedFurnitureKind === null && carriedAgentZoneId === null;
+}
 
 export class Gestures {
   readonly #lastAt = new Map<string, number>();
   readonly #raisedAt = new Map<string, number>();
 
   make(person: Person, gesture: Gesture, others: readonly Person[], now: number): readonly Gestured[] {
-    const hasFullHands = person.holdingMop || person.carriedFurnitureKind !== null || person.carriedAgentZoneId !== null;
-    if (hasFullHands || now - (this.#lastAt.get(person.id) ?? -Infinity) < SHORTEST_PAUSE_MS) return [];
+    if (!canGesture(person) || now - (this.#lastAt.get(person.id) ?? -Infinity) < SHORTEST_PAUSE_MS) return [];
     this.#lastAt.set(person.id, now);
     this.#raisedAt.delete(person.id);
     const gestured = (avatarId: string, partnerId: string | null): Gestured => ({ type: "gestured", avatarId, gesture, partnerId, at: now });

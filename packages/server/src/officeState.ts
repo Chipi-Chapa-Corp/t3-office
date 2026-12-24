@@ -12,6 +12,7 @@ import {
   type HeldDrink,
   type OfficeLayout,
   type OfficeZone,
+  type Stance,
   type VoiceSourceKind,
 } from "@t3-office/protocol";
 import {
@@ -20,6 +21,7 @@ import {
   findZoneAtPoint,
   isPointInOffice,
 } from "./layout.ts";
+import { canGesture } from "./gestures.ts";
 import type { HostRegistry } from "./hostRegistry.ts";
 import { LookBook } from "./lookBook.ts";
 
@@ -163,9 +165,7 @@ export class OfficeState {
       if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12) && !inExterior) {
         avatar.x = Math.round(hallway.x + Math.min(180, hallway.w / 2));
         avatar.y = Math.round(hallway.y + hallway.h / 2);
-        avatar.sittingOnId = null;
-        avatar.seatSlot = null;
-        avatar.seatRotation = null;
+        this.#getUp(avatar);
         shifted = true;
       }
       if (shifted) {
@@ -256,6 +256,7 @@ export class OfficeState {
       sittingOnId: null,
       seatSlot: null,
       seatRotation: null,
+      stance: null,
       carriedFurnitureKind: null,
       carriedAgentZoneId: null,
       heldSprayColor: null,
@@ -317,13 +318,14 @@ export class OfficeState {
     const maxY = Math.max(ext.y + ext.h, skate.y + skate.h);
     const clampedX = Math.max(minX, Math.min(maxX, x));
     const clampedY = Math.max(minY, Math.min(maxY, y));
+    const { stance } = avatar;
+    const isStaying = avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev;
     avatar.x = clampedX;
     avatar.y = clampedY;
     avatar.elev = Number.isFinite(elev) ? Math.max(0, Math.min(12, elev)) : 0;
     avatar.facing = facing;
-    avatar.sittingOnId = null;
-    avatar.seatSlot = null;
-    avatar.seatRotation = null;
+    this.#getUp(avatar);
+    if (isStaying) avatar.stance = stance;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
     this.#remember(id, avatar);
@@ -345,12 +347,27 @@ export class OfficeState {
     const clampedY = Math.max(ext.y, Math.min(ext.y + ext.h, y));
     avatar.x = clampedX;
     avatar.y = clampedY;
+    this.#getUp(avatar);
     avatar.sittingOnId = furnitureId;
     avatar.seatSlot = furnitureId ? seatSlot : null;
     avatar.seatRotation = furnitureId ? rotation : null;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
     return avatar;
+  }
+
+  takeStance(id: string, stance: Stance): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || !canGesture(avatar) || avatar.sittingOnId !== null || avatar.vehicle !== null || this.isStunned(id)) return null;
+    avatar.stance = avatar.stance === stance ? null : stance;
+    return avatar;
+  }
+
+  #getUp(avatar: AvatarState): void {
+    avatar.sittingOnId = null;
+    avatar.seatSlot = null;
+    avatar.seatRotation = null;
+    avatar.stance = null;
   }
 
   setHoldingPtt(id: string, active: boolean): AvatarState | null {
@@ -401,9 +418,7 @@ export class OfficeState {
       avatar.carriedAgentZoneId = null;
       avatar.heldSprayColor = null;
       avatar.holdingMop = false;
-      avatar.sittingOnId = null;
-      avatar.seatSlot = null;
-      avatar.seatRotation = null;
+      this.#getUp(avatar);
     }
     return avatar;
   }
@@ -422,9 +437,7 @@ export class OfficeState {
       avatar.carriedFurnitureKind = null;
       avatar.heldSprayColor = null;
       avatar.holdingMop = false;
-      avatar.sittingOnId = null;
-      avatar.seatSlot = null;
-      avatar.seatRotation = null;
+      this.#getUp(avatar);
     }
     return avatar;
   }
@@ -461,9 +474,7 @@ export class OfficeState {
     if (!avatar) return null;
     avatar.vehicle = vehicle;
     if (vehicle !== null) {
-      avatar.sittingOnId = null;
-      avatar.seatSlot = null;
-      avatar.seatRotation = null;
+      this.#getUp(avatar);
     }
     return avatar;
   }
@@ -486,9 +497,7 @@ export class OfficeState {
     avatar.elev = 0;
     avatar.stunnedUntil = now + durationMs;
     avatar.fallsForward = false;
-    avatar.sittingOnId = null;
-    avatar.seatSlot = null;
-    avatar.seatRotation = null;
+    this.#getUp(avatar);
     return avatar;
   }
 
@@ -528,9 +537,7 @@ export class OfficeState {
     avatar.fallsForward = fallsForward;
     avatar.carriedFurnitureKind = null;
     avatar.carriedAgentZoneId = null;
-    avatar.sittingOnId = null;
-    avatar.seatSlot = null;
-    avatar.seatRotation = null;
+    this.#getUp(avatar);
     return { avatar, droppedKind, droppedAgentZoneId };
   }
 
