@@ -154,11 +154,11 @@ export class Shops extends ShopRooms {
     else this.#machines?.pose(seat, skeleton);
   }
 
-  *attach(kit: Kit, things: ThingStage): Generator<Fixture, void> {
+  *attach(kit: Kit, things: ThingStage): Generator<Fixture | null, void> {
     const placements = this.fittings.flat().map(({ placement }) => placement);
     this.detach();
     this.#isDetailed.fill(true);
-    const goods = new KitBatch(kit, placements, "shop");
+    const goods = yield* KitBatch.raise(kit, placements, "shop");
     for (const blind of this.#blinds) goods.move(blind.index, unrolled(blind));
     yield (this.#goods = goods);
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");

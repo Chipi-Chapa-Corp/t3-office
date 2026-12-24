@@ -128,3 +128,12 @@ export function houseNumber({ stone }: Site, number: number, x: number, y: numbe
     stone.upright(at, at + 0.13, y + 0.035, y + 0.215, z + 0.054, { kind: "digit", color: 0x2f3f5c, plan: [Number(digit), SIGN_ROW, 0, 0] });
   });
 }
+
+export function ironGate(stone: Masonry, { x, w, h, arch = 0 }: Opening): void {
+  const open = h - arch;
+  for (const side of [-1, 1]) {
+    stone.quad([x, 0.04, -0.05], [x + (side * w) / 2, 0.04, -0.05], [x + (side * w) / 2, open, -0.05], [x, open, -0.05], "rail", IRON);
+    stone.box(x + side * 0.03, 0.02, -0.05, 0.05, open, 0.05, IRON);
+  }
+  stone.box(x, 1.05, -0.05, w, 0.05, 0.05, IRON);
+}

@@ -378,7 +378,7 @@ export class WorldStage {
       exterior.cellar,
       street,
       moving,
-      ...place.shops.attach(this.#kit, things),
+      ...[...place.shops.attach(this.#kit, things)].filter((fixture) => fixture !== null),
       place.flow.attach(this.#kit),
     ];
     exterior.root.add(exterior.jets.root, exterior.easterEggs.root, ...exterior.batches.map((batch) => batch.root));

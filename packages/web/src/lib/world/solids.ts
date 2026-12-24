@@ -26,6 +26,7 @@ const WALL_TOP = 6;
 const FRONT_RELIEF = 0.14;
 const CHURCH_SILL = 0.2;
 const BACK_RELIEF = 0.1;
+const SIDE_RELIEF = 0.05;
 
 function isSolidProp(asset: string): asset is SolidProp {
   return asset in WORLD_SOLIDS;
@@ -55,8 +56,8 @@ function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
   const [half, passage] = [building.w / 2, DOOR.w / 2 - DOOR.jamb];
   const wall = (x0: number, x1: number, z0: number, z1: number) => collideBlock(building, x0, x1, z0, z1, WALL_TOP);
   return [
-    wall(-half, -halfWidth, -building.d, 0),
-    wall(halfWidth, half, -building.d, 0),
+    wall(-half - SIDE_RELIEF, -halfWidth, -building.d, 0),
+    wall(halfWidth, half + SIDE_RELIEF, -building.d, 0),
     wall(-half, half, -building.d - BACK_RELIEF, back),
     wall(-half, doorX - passage, SHOP.front, FRONT_RELIEF),
     wall(doorX + passage, half, SHOP.front, FRONT_RELIEF),
