@@ -18,7 +18,7 @@ import { assembleThings, carveThings } from "../things/catalog.ts";
 
 export const WORKSHOPS = {
   town: () => [
-    ...carveRecipes({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...BIRD_PROPS, ...TOWN_PROPS, ...carvePigeon() }),
+    ...carveRecipes({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...TOWN_PROPS }),
     ...assembleThings(carveRecipes(carveThings())),
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
