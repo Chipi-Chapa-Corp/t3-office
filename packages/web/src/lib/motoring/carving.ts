@@ -1,5 +1,6 @@
 import { Carver } from "../world/carver.ts";
 import { joinKits, type PackedGeometry, type PackedKit, packModel } from "../world/kitFormat.ts";
+import { carveArm, carvePost } from "./gateModels.ts";
 import { DARK } from "../world/vehicles/bodyPlan.ts";
 import { WHEEL_STYLES } from "../world/vehicles/catalog.ts";
 import { carveGround } from "../world/vehicles/fleetProps.ts";
@@ -7,6 +8,7 @@ import { carveWheel } from "../world/vehicles/trim.ts";
 import { MODELS, type ModelName } from "./models.ts";
 import { PARTS } from "./parts.ts";
 import { carvePickup } from "./pickup.ts";
+import { carveCover, carveKey, carveRacer } from "./racer.ts";
 import { carveRiviera } from "./riviera.ts";
 import { carveScooter } from "./scooter.ts";
 import { carveSpider } from "./spider.ts";
@@ -16,10 +18,9 @@ export interface CarvedMotor {
   readonly body: Carver;
   readonly glass: Carver;
   readonly doors: readonly Carver[];
-  readonly helm: Carver;
-}
+  readonly helm: Carver;}
 
-const CARVERS: Readonly<Record<ModelName, (isFar: boolean) => CarvedMotor>> = { spider: carveSpider, riviera: carveRiviera, woody: carveWoody, pickup: carvePickup, scooter: carveScooter };
+const CARVERS: Readonly<Record<ModelName, (isFar: boolean) => CarvedMotor>> = { spider: carveSpider, riviera: carveRiviera, woody: carveWoody, pickup: carvePickup, scooter: carveScooter, racer: carveRacer };
 
 function carveNeedle(): Carver {
   const a = new Carver(63, 0);
@@ -44,5 +45,6 @@ export function carveMotors(): PackedKit {
     carveWheel(a, style);
     return [PARTS.wheel + style, a.build()];
   });
-  return joinKits([...motors, ...wheels, [PARTS.needle, carveNeedle().build()] as const, [PARTS.ground, carveGround()] as const].map(([name, geometry]) => packModel(name, geometry)));
+  const clockwork = [["racer" + PARTS.key, carveKey().build()], ["racer" + PARTS.cover, carveCover().build()]] as const;
+  return joinKits([...motors, ...wheels, ...clockwork, [PARTS.needle, carveNeedle().build()] as const, [PARTS.ground, carveGround()] as const, [PARTS.gatePost, carvePost().build()] as const, [PARTS.gateArm, carveArm().build()] as const].map(([name, geometry]) => packModel(name, geometry)));
 }

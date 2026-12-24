@@ -301,6 +301,12 @@ export interface Skirt {
   readonly reach?: number;
 }
 
+const UNDER_A_RAINCOAT = 0.69;
+
+export function waistOfSkirt({ outer }: Look, waist: number): number {
+  return outer === "raincoat" ? UNDER_A_RAINCOAT : waist;
+}
+
 const BETWEEN_THE_KNEES = 0.08;
 
 export function skirtBind(point: Vec): Bind {
@@ -322,7 +328,7 @@ export function makeSkirt(form: Form, body: Body, cloth: Paint, { hem, flare, wa
     const spread = 1 + (flare * down + wave) / 0.17;
     return [base[0] * spread, height, base[2] * (1 + (flare * 1.15 * down + wave) / 0.12)];
   };
-  const heights = steps(waist, hem, 14);
+  const heights = steps(waist, hem, waist > opens ? 14 : 7);
   const rows = heights.map((height) => columns.map((turn) => at(turn, height, 0)));
   const lining = [...heights].reverse().filter((height, i) => i % 2 === 0 && (reach !== undefined || height < 0.8)).map((height, i) => columns.map((turn) => at(turn, height + (i === 0 ? 0.001 : 0), -FOLD)));
   form.sheet({ ...cloth, bind: skirtBind, rings: [...rows, ...lining], isOpen: reach !== undefined });
