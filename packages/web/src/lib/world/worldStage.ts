@@ -6,15 +6,18 @@ import { GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
-import type { Glow, Placement, Quad } from "./plan.ts";
+import { type Glow, padded, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import { placeHome } from "../things/homes.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import { shineLamps } from "./beam.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
-import { type Kit, orderKit } from "./kit.ts";
+import { orderKit } from "./kit.ts";
+import type { Kit } from "./kitMesh.ts";
 import { Cutaway } from "./cutaway.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
@@ -26,6 +29,8 @@ import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
 const HAZE_CLEARANCE = 24;
+const MIRROR_REACH = 1.6;
+const MIRROR_HINT_HEIGHT = 2.15;
 
 export interface StageFrame {
   readonly world: BuiltOfficeWorld;
@@ -61,6 +66,10 @@ interface Exterior {
   readonly grass: Grass;
   batches: readonly Fixture[];
   street: KitBatch | null;
+}
+
+export function hintToLook({ x, y, z }: Placement): ThingHint {
+  return { at: [x, y + MIRROR_HINT_HEIGHT, z], keys: [["E", "Change your look"]] };
 }
 
 export class WorldStage {
@@ -122,9 +131,10 @@ export class WorldStage {
   }
 
   sync(frame: StageFrame): void {
+    const [interior, exterior] = [this.#interior, this.#exterior];
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
-    if (isInteriorStale || isExteriorStale) this.#paintLight();
+    if (this.#interior !== interior || this.#exterior !== exterior) this.#paintLight();
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
@@ -136,6 +146,7 @@ export class WorldStage {
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;
+    shineLamps(frame.things.lamps(), frame.focus);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
@@ -195,6 +206,10 @@ export class WorldStage {
     interior.floor.geometry.dispose();
   }
 
+  mirrorNear(x: number, z: number): Placement | undefined {
+    return this.#interior?.placements.find((prop) => prop.asset === "mirror" && Math.hypot(prop.x - x, prop.z - z) < MIRROR_REACH);
+  }
+
   #clearExterior(): void {
     const exterior = this.#exterior;
     if (!exterior) return;
@@ -234,12 +249,17 @@ export class WorldStage {
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
-    const outdoors = [...place.plan.placements, ...exterior.garden.placements];
+    const swaying = place.sways.placements;
+    const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
+    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements], "street");
+    place.sways.attach(moving, 0);
+    place.life.attach(moving, swaying.length);
     exterior.street = street;
     exterior.batches = [
       street,
+      moving,
       ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];
@@ -270,8 +290,18 @@ export class WorldStage {
     const { plan: city } = place;
     const yard = city.garden;
     const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 30, z1: yard.z1 + 44 };
-    return new Grass(area, GROUND_Y, (context) => {
-      const fill = (q: Quad, pad = 0) => context.fillRect(q.x0 - pad, q.z0 - pad, q.x1 - q.x0 + pad * 2, q.z1 - q.z0 + pad * 2);
+    const covered = [
+      ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
+      ...city.blocks,
+      ...city.paved,
+      padded(place.skatepark, 0.3),
+      ...[plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)].map((q) => padded(q, 0.2)),
+      padded(garden.site, -0.7),
+      ...garden.paved.map((q) => padded(q, 0.05)),
+      ...garden.bare,
+    ];
+    return new Grass(area, covered, GROUND_Y, (context) => {
+      const fill = (q: Quad) => context.fillRect(q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0);
       context.fillStyle = "rgb(176, 40, 0)";
       fill(area);
       context.fillStyle = "rgb(104, 0, 0)";
@@ -284,13 +314,7 @@ export class WorldStage {
         context.fillRect(x - r - 1.3, z - r - 1.3, r * 2 + 2.6, r * 2 + 2.6);
       }
       context.strokeStyle = context.fillStyle = "#000";
-      for (const q of [...city.roads, ...city.raised]) fill(q, 0.02);
-      for (const q of [...city.blocks, ...city.paved]) fill(q);
-      fill(place.skatepark, 0.3);
-      for (const q of [plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)]) fill(q, 0.2);
-      fill(garden.site, -0.7);
-      for (const q of garden.paved) fill(q, 0.05);
-      for (const q of garden.bare) fill(q);
+      covered.forEach(fill);
       context.lineJoin = context.lineCap = "round";
       for (const { points, width } of [...garden.walks, ...city.paths]) {
         context.lineWidth = width + 0.12;

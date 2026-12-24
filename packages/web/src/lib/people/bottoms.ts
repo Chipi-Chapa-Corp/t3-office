@@ -1,13 +1,11 @@
 import type { Look } from "@t3-office/protocol";
-import { type Vec, blend } from "../world/sculptor.ts";
+import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, KNEE_DROP, SIDES, type Side, ankleBind, legBind, steps, torsoBind, turns } from "./anatomy.ts";
-import { type Form, type Sheet, collapse, rigid, smooth } from "./form.ts";
-import { hemOf, makeSkirt } from "./tops.ts";
-
-type Paint = Omit<Sheet, "rings">;
+import { type Form, collapse, rigid, smooth } from "./form.ts";
+import { CUTS, FOLD, type Paint, Tailor, hemOf, makeSkirt } from "./tailor.ts";
 
 const SOCK = 0xf4f1ea;
-const FOLD = 0.006;
+const BIB = 0.0085;
 
 interface Trousers {
   readonly end: number;
@@ -18,12 +16,13 @@ interface Trousers {
 
 const TROUSERS = {
   jeans: { end: 0.728, thigh: 0.0075, shin: 0.0135, crumple: 0.0032 },
+  overalls: { end: 0.722, thigh: 0.011, shin: 0.0155, crumple: 0.003 },
   chinos: { end: 0.716, thigh: 0.006, shin: 0.0095, crumple: 0.0022 },
   shorts: { end: 0.33, thigh: 0.0135, shin: 0.0135, crumple: 0.001 },
 } as const satisfies Partial<Record<Look["bottom"], Trousers>>;
 
 function makePelvis(form: Form, body: Body, ease: number, paint: Paint): void {
-  const rows = [0.742, 0.756, 0.79, 0.83, 0.87, 0.91, 0.945, 0.96].map((height) => turns(28).map((turn) => body.torso(height, ease - 0.045 * smooth(0.81, 0.745, height), turn)));
+  const rows = [0.742, 0.756, 0.79, 0.83, 0.87].map((height) => turns(28).map((turn) => body.torso(height, ease - 0.045 * smooth(0.81, 0.745, height), turn)));
   form.sheet({ ...paint, bind: torsoBind, rings: [collapse(rows[0]!), ...rows] });
 }
 
@@ -37,7 +36,7 @@ function trouserEase({ end, thigh, shin, crumple }: Trousers, drop: number, turn
 
 function makeLegs(form: Form, body: Body, cut: Trousers, paint: Paint): void {
   const drops = [-0.062, -0.05, -0.032, -0.01, 0.02, 0.06, ...(cut.end > KNEE_DROP ? [...steps(0.11, 0.3, 4), ...steps(0.325, 0.45, 7), ...steps(0.49, cut.end, 8)] : steps(0.1, cut.end, 6))];
-  const columns = turns(18);
+  const columns = turns(16);
   for (const side of SIDES) {
     const rows = drops.map((drop) => columns.map((turn) => body.leg(side, drop, trouserEase(cut, drop, turn), turn)));
     const inside = [0.001, 0.03].map((up) => columns.map((turn) => body.leg(side, cut.end - up, trouserEase(cut, cut.end, turn) - FOLD, turn)));
@@ -77,6 +76,26 @@ function bareLegs(form: Form, body: Body, from: number, socks: number, tuck = 0)
   }
 }
 
+function makeBib(form: Form, body: Body, cloth: Paint): void {
+  const { bottomColor } = body.look;
+  const under = CUTS[body.look.top];
+  const cut = { ...under, ease: (height: number) => under.ease(height) + BIB };
+  const tailor = new Tailor(form, body, { ...cloth, color: bottomColor }, cut);
+  const columns = turns(36, -Math.PI, Math.PI);
+  const row = (share: number, ease: number) =>
+    columns.map((turn) => {
+      const height = mix(0.762, mix(0.985, 1.165, smooth(0.86, 0.56, Math.abs(turn))), share);
+      return body.torso(height, cut.ease(height) + ease, turn);
+    });
+  form.sheet({ ...cloth, bind: torsoBind, rings: [row(0.04, -FOLD), row(0, -0.003), ...steps(0, 1, 8).slice(1).map((share) => row(share, 0)), row(1, -0.004), row(0.94, -0.0065)] });
+  const stitch = { color: blend(bottomColor, 0xf0d9a8, 0.55), bind: torsoBind };
+  tailor.strip([[-0.055, 1.125], [0.055, 1.125], [0.055, 1.05], [0, 1.035], [-0.055, 1.05], [-0.055, 1.125]], 0.0022, 0.0018, stitch);
+  for (const side of SIDES) {
+    tailor.strap(side * 0.088, 1.14, 1.0, 0.0165, 0.004, { ...cloth, color: blend(bottomColor, 0x10131c, 0.08), bind: torsoBind });
+    tailor.button(side * 0.088, 1.145, 0.0105, 0xd9b45c, 0.0065);
+  }
+}
+
 export function makeBottom(form: Form, body: Body): void {
   const { bottomColor, bottom, top } = body.look;
   if (top === "dress") {
@@ -87,11 +106,11 @@ export function makeBottom(form: Form, body: Body): void {
   if (bottom === "skirt") {
     makePelvis(form, body, 0, { color: blend(bottomColor, 0, 0.35), bind: rigid("body") });
     bareLegs(form, body, -0.03, 0.62, 0.026);
-    makeSkirt(form, body, { color: bottomColor, accent: 1, bind: rigid("body") }, 0.53, 0.062, 0.955, hemOf(top) - 0.012, 0.0035);
+    makeSkirt(form, body, { color: bottomColor, accent: 1, bind: rigid("body") }, { hem: 0.53, flare: 0.062, waist: 0.955, opens: hemOf(top) - 0.012, ease: 0.0035, pleats: 9 });
     return;
   }
   const cut = TROUSERS[bottom];
-  const paint: Paint = { color: bottomColor, fabric: bottom === "jeans" ? "denim" : "cloth", accent: 1, bind: rigid("body") };
+  const paint: Paint = { color: bottomColor, fabric: bottom === "jeans" || bottom === "overalls" ? "denim" : "cloth", accent: 1, bind: rigid("body") };
   makePelvis(form, body, 0.002, paint);
   makeLegs(form, body, cut, paint);
   if (bottom === "shorts") {
@@ -100,6 +119,7 @@ export function makeBottom(form: Form, body: Body): void {
     return;
   }
   bareLegs(form, body, 0.68, 0.69);
+  if (bottom === "overalls" && top !== "blazer") makeBib(form, body, paint);
   if (bottom === "jeans") {
     hem(form, body, cut, 0.036, 0.0035, blend(bottomColor, 0xdfe6ee, 0.38));
     for (const side of SIDES) seam(form, body, cut, side, blend(bottomColor, 0x10131c, 0.22));

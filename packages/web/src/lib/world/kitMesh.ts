@@ -1,8 +1,37 @@
 import * as THREE from "three";
 import { ViewVolume } from "../render/viewVolume.ts";
+import type { PackedKit } from "./kitFormat.ts";
 
 const local = new THREE.Sphere();
 const place = new THREE.Matrix4();
+
+export class Kit {
+  readonly geometry = new THREE.BufferGeometry();
+  readonly ranges: readonly object[];
+  readonly #ids: ReadonlyMap<string, number>;
+  readonly #models: PackedKit["models"];
+
+  constructor({ position, normal, tone, index, models }: PackedKit) {
+    this.geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
+    this.geometry.setAttribute("facing", new THREE.BufferAttribute(normal, 4, true));
+    this.geometry.setAttribute("tone", new THREE.BufferAttribute(tone, 4, true));
+    this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    this.#models = models;
+    this.#ids = new Map(models.map(({ name }, id) => [name, id]));
+    this.ranges = models.map(({ start, count, low, high, radius }) => {
+      const boundingBox = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high));
+      return { start, count, active: true, boundingBox, boundingSphere: new THREE.Sphere(boundingBox.getCenter(new THREE.Vector3()), radius) };
+    });
+  }
+
+  idOf(name: string): number | undefined {
+    return this.#ids.get(name);
+  }
+
+  modelOf(name: string): PackedKit["models"][number] {
+    return this.#models[this.#ids.get(name)!]!;
+  }
+}
 
 export class KitMesh extends THREE.BatchedMesh {
   declare readonly _multiDrawStarts: Int32Array;
@@ -16,10 +45,13 @@ export class KitMesh extends THREE.BatchedMesh {
   readonly #shown: Uint8Array;
   #isStale = true;
 
-  constructor(count: number, vertices: number, indices: number, material: THREE.Material) {
-    super(count, vertices, indices, material);
+  constructor({ geometry, ranges }: Pick<Kit, "geometry" | "ranges">, count: number, material: THREE.Material) {
+    super(count, 0, 0, material);
+    this.geometry = geometry;
+    Object.assign(this, { _geometryInfo: ranges, _geometryCount: ranges.length, _geometryInitialized: true });
     this.frustumCulled = false;
     this.boundingSphere = new THREE.Sphere();
+    this.userData.sharedMaterial = true;
     this.#spheres = new Float32Array(count * 4);
     this.#starts = new Int32Array(count);
     this.#counts = new Int32Array(count);
@@ -63,6 +95,11 @@ export class KitMesh extends THREE.BatchedMesh {
 
   override onBeforeShadow(_renderer: THREE.WebGLRenderer, _scene: THREE.Object3D, _camera: THREE.Camera, shadowCamera: THREE.Camera): void {
     this.#select(shadowCamera);
+  }
+
+  override dispose(): void {
+    this.geometry = new THREE.BufferGeometry();
+    super.dispose();
   }
 
   #shape(instance: number, geometry: number): void {

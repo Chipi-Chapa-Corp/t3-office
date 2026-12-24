@@ -13,9 +13,10 @@ import {
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
 import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
-import { raiseBuildings } from "../../world/architecture.ts";
+import { type RaisedBlock, raiseBuildings } from "../../world/architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
-import type { Kit } from "../../world/kit.ts";
+import { FACADE } from "../../world/facadeShader.ts";
+import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
@@ -36,7 +37,7 @@ export interface VisibleWorld {
 
 export type SolidParts = ReadonlyMap<string, THREE.BufferGeometry>;
 
-export function extractSolidParts(kit: Kit): SolidParts {
+export function extractSolidParts(kit: KitModels): SolidParts {
   return new Map(
     [...kit]
       .filter(([name]) => !name.includes("#"))
@@ -51,6 +52,10 @@ function stand({ asset, x, y, z, rotY, roll = 0, scale }: Placement, parts: Soli
   mesh.rotation.set(0, rotY, roll, "YXZ");
   mesh.scale.set(...(typeof scale === "number" ? ([scale, scale, scale] as const) : scale));
   return mesh;
+}
+
+function stripIvy({ stone, ...block }: RaisedBlock): RaisedBlock {
+  return { ...block, stone: { ...stone, index: stone.index.filter((vertex) => stone.style[vertex * 4 + 3] !== FACADE.ivy) } };
 }
 
 function fillPond({ x, z }: Disc): THREE.Mesh {
@@ -69,7 +74,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
   const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
-  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT));
+  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy));
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));

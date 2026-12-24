@@ -21,9 +21,18 @@ export const TOWNSPEOPLE = {
   nurse: { skin: 0xf0c3a0, hair: 0xb5552f, top: 0xe9eef0, style: "long" },
   father: { skin: 0xe2ac86, hair: 0x40302a, top: 0x9b4a3c, style: "short", glasses: 0x2a3350 },
   cabbie: { skin: 0xc98d66, hair: 0x2a211f, top: 0x2f4a6b, style: "short", hat: { kind: "cap", color: 0x2a3350 }, moustache: true },
+  teacher: { skin: 0xc98d66, hair: 0x2a211f, top: 0xb5483c, style: "bob", glasses: 0x2a3350 },
   surfer: { skin: 0xe2ac86, hair: 0xe0b665, top: 0x57a39a, style: "long", scarf: 0xf4b24a },
   baker: { skin: 0xf0c3a0, hair: 0x7b5a42, top: 0xf6f1e4, style: "short", hat: { kind: "cap", color: 0xf6f1e4 }, scarf: 0xd9534a },
 } as const satisfies Readonly<Record<string, Person>>;
+
+export function carveFarHead(a: Carver, at: Vec, { skin, hair, style, hat }: Person): void {
+  a.at(at, [0, 0, 0], () => {
+    a.ball(0.118, [0, 0, 0], skin, 1, { stretch: [0.9, 0.98, 1.12] });
+    if (style !== "bald") a.ball(0.128, [0, 0.02, style === "long" ? 0 : 0.03], hair, 1, { stretch: [0.98, 0.98, 1.02] });
+    if (hat) a.ball(0.138, [0, 0.01, 0.06], hat.color, 1, { stretch: [1, 1, 0.8] });
+  });
+}
 
 export function carveHead(a: Carver, at: Vec, person: Person): void {
   const { skin, hair, style, hat, glasses, moustache } = person;
@@ -65,21 +74,34 @@ function carveHat(a: Carver, { kind, color }: NonNullable<Person["hat"]>): void 
 }
 
 const SHOULDER_HALF = 0.165;
+const LAP = 0x39435e;
 
-export function carveDriver(a: Carver, person: Person, [ahead, side, hip]: readonly [number, number, number], wheel: readonly [ahead: number, up: number], size = 1): void {
-  const lean = 0.14;
-  const shoulder = { ahead: ahead - 0.1, up: hip + 0.46 * size };
-  a.at(spot(ahead - 0.06, side, hip), [-lean, 0, 0], () => {
-    a.lathe([[0.13, -0.04], [0.155, 0.06], [0.16, 0.22], [0.185, 0.38], [0.15, 0.48], [0.055, 0.53]].map(([r, z]) => [r! * size, z! * size] as const), [0, 0, 0], person.top, 10, { stretch: [1.08, 0.72, 1], smooth: 70 });
+export interface Sitting {
+  readonly ahead: number;
+  readonly side: number;
+  readonly hip: number;
+  readonly hands: readonly [ahead: number, up: number, spread: number];
+  readonly lean: number;
+  readonly size: number;
+}
+
+export function carveSitter(a: Carver, person: Person, { ahead, side, hip, hands, lean, size }: Sitting, isFar: boolean): void {
+  const forward = (up: number) => ahead - 0.06 + Math.tan(lean) * up;
+  a.at(spot(ahead - 0.06, side, hip), [lean, 0, 0], () => {
+    a.lathe([[0.13, -0.04], [0.155, 0.06], [0.16, 0.22], [0.185, 0.38], [0.15, 0.48], [0.055, 0.53]].map(([r, z]) => [r! * size, z! * size] as const), [0, 0, 0], person.top, isFar ? 6 : 10, { stretch: [1.08, 0.72, 1], smooth: 70 });
     if (person.scarf !== undefined) a.lathe([[0.07, 0], [0.085, 0.03], [0.065, 0.07]], [0, 0, 0.49 * size], person.scarf, 9, { smooth: 70 });
   });
   for (const s of [1, -1]) {
-    const from = spot(shoulder.ahead, side + s * SHOULDER_HALF * size, shoulder.up - 0.04);
-    const elbow = spot(ahead + 0.12, side + s * 0.23 * size, hip + 0.2 * size);
-    const hand = spot(wheel[0] - 0.02, side + s * 0.15, wheel[1] + 0.05);
-    a.tube([from, elbow, hand], 0.045 * size, person.top, 7);
+    const from = spot(forward(0.42 * size), side + s * SHOULDER_HALF * size, hip + 0.42 * size);
+    const hand = spot(hands[0], side + s * hands[2], hands[1]);
+    const elbow = spot((forward(0.42 * size) + hands[0]) / 2 - 0.02, side + s * Math.max(0.23 * size, hands[2]), Math.min(hip + 0.2 * size, (hip + 0.42 * size + hands[1]) / 2 - 0.05));
+    a.tube([from, elbow, hand], 0.045 * size, person.top, isFar ? 4 : 7);
     a.ball(0.042, hand, person.skin, 1);
-    a.tube([spot(ahead, side + s * 0.09, hip + 0.03), spot(ahead + 0.36, side + s * 0.11, hip + 0.1), spot(ahead + 0.55, side + s * 0.1, hip - 0.2)], 0.062 * size, 0x39435e, 6);
   }
-  carveHead(a, spot(ahead - 0.13, side, hip + 0.695 * size), person);
+  (isFar ? carveFarHead : carveHead)(a, spot(forward(0.695 * size), side, hip + 0.695 * size), person);
+}
+
+export function carveDriver(a: Carver, person: Person, [ahead, side, hip]: readonly [number, number, number], wheel: readonly [ahead: number, up: number], size = 1): void {
+  carveSitter(a, person, { ahead, side, hip, hands: [wheel[0] - 0.02, wheel[1] + 0.05, 0.15], lean: -0.14, size }, false);
+  for (const s of [1, -1]) a.tube([spot(ahead, side + s * 0.09, hip + 0.03), spot(ahead + 0.36, side + s * 0.11, hip + 0.1), spot(ahead + 0.55, side + s * 0.1, hip - 0.2)], 0.062 * size, LAP, 6);
 }

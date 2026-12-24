@@ -6,8 +6,8 @@ import { stubBrowser } from "../physics/testing/realModels.ts";
 import { wearThing } from "../things/holding.ts";
 import { carveStrawHat, strawHat } from "../things/kinds/strawHat.ts";
 import { carveTrafficCone, trafficCone } from "../things/kinds/trafficCone.ts";
-import { unpackKit } from "../world/kit.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
+import { wrapGeometry } from "../world/testing/kitModels.ts";
 import { shapeBody } from "./anatomy.ts";
 import { BONES, FIGURE_UNIT } from "./form.ts";
 import { sewFigure } from "./sew.ts";
@@ -58,10 +58,7 @@ describe("a hat covers the head and the hair", () => {
   });
 
   it.each(HATS.flatMap((hat) => LOOK_OPTIONS.hair.map((hair) => ({ ...hat, hair }))))("$spec.name somebody put on: $hair", ({ spec, carve, hair }) => {
-    const hat = new THREE.Mesh(
-      unpackKit(new Map([["hat", carve().build()]])).get("hat")!,
-      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
-    );
+    const hat = new THREE.Mesh(wrapGeometry(carve().build()), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     hat.scale.setScalar(KIT_UNIT);
     for (const height of ["petite", "average", "towering"] as const) {
       const look: Look = { ...lookOfIdentity("somebody"), hair, height };

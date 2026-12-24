@@ -2,15 +2,16 @@ import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveThings, specOf } from "../things/catalog.ts";
-import { CARS, FAR, FLEET, TRAM, TRAM_SECTION, TRAM_TAIL } from "./vehicles/catalog.ts";
+import { CARS, FAR, FLEET, GROUND, PORTER, TRAM, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
+import { rigOf } from "./vehicles/rigs.ts";
 import { AT_REST } from "../things/thing.ts";
 import { TREE_FORMS } from "./trees.ts";
 import { planGarden } from "./gardenPlan.ts";
-import { type Kit, unpackKit } from "./kit.ts";
+import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
-import { SHRUBS, UNPAINTED } from "./plan.ts";
+import { inQuad, type Placement, SHRUBS, UNPAINTED } from "./plan.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { FLORA_RECIPES } from "./flora.ts";
@@ -19,7 +20,6 @@ import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
-import { carveKit } from "./workshop.ts";
 
 function room(id: string, rect: Rect, doorRect: Rect): OfficeRoom {
   return {
@@ -75,10 +75,13 @@ const FURNITURE: PlacedFurniture[] = [
   { id: "b", kind: "sofa", x: 300, y: 2060, rotation: 0, lit: false },
 ];
 
-let kit: Kit;
+const RIDERS = Object.keys(TWO_WHEELERS);
+const ON_THE_STREET = [...CARS, TRAM, TRAM_TAIL, PORTER, ...RIDERS];
+
+let kit: KitModels;
 
 beforeAll(() => {
-  kit = unpackKit(carveKit());
+  kit = carveGeometries();
 }, 60_000);
 
 function volumeOf(geometry: THREE.BufferGeometry): number {
@@ -102,8 +105,22 @@ describe("models made by code", () => {
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
-    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, TRAM, TRAM_TAIL));
+    const used = new Set([...outside, ...inside].map((p) => p.asset));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
+  });
+
+  it("include one mirror in the hall that nobody has to climb over in a doorway", () => {
+    const plan = new OfficePlan(LAYOUT);
+    const mirrors = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements.filter(({ asset }) => asset === "mirror");
+    expect(mirrors).toHaveLength(1);
+    const [{ x, z }] = mirrors as [Placement];
+    expect(inQuad(plan.hall, x, z, 0)).toBe(true);
+    expect(plan.rooms.filter((room) => inQuad(room.door, x, z, 0.4))).toEqual([]);
+  });
+
+  it("exist for everything that moves in the street, near and far, with its shade and every part", () => {
+    const assets = ON_THE_STREET.flatMap((name) => [name, name + FAR, name + GROUND, ...rigOf(name, false).parts.map(({ asset }) => asset)]);
+    expect(assets.filter((asset) => !kit.has(asset))).toEqual([]);
   });
 
   it("each have a name of their own, so none replaces another", () => {
@@ -151,7 +168,8 @@ describe("models made by code", () => {
   it("give way only where a tree stands between the camera and the player, the trunk only when it hides them", () => {
     const eye = new THREE.Vector3(0, 6, 12);
     const focus = new THREE.Vector3(0, 1, 0);
-    const oakAt = (x: number, z: number) => crownOf(kit.get("oak_a#far")!, new THREE.Matrix4().makeScale(KIT_UNIT, KIT_UNIT, KIT_UNIT).setPosition(x, 0, z));
+    const crown = new THREE.Box3().setFromBufferAttribute(kit.get("oak_a#far")!.getAttribute("position") as THREE.BufferAttribute);
+    const oakAt = (x: number, z: number) => crownOf(crown, new THREE.Matrix4().makeScale(KIT_UNIT, KIT_UNIT, KIT_UNIT).setPosition(x, 0, z));
     const cover = (x: number, z: number) => [coverOf(oakAt(x, z), eye, focus), trunkCoverOf(oakAt(x, z), eye, focus)];
     expect(cover(0, 3)).toEqual([1, 1]);
     expect(cover(1.3, 3)).toEqual([1, 0]);
@@ -178,9 +196,9 @@ describe("models made by code", () => {
 
   it("stay light enough to draw a whole street of them", () => {
     const triangles = (name: string) => kit.get(name)!.getIndex()!.count / 3;
-    for (const name of [...CARS, TRAM, TRAM_TAIL]) {
+    for (const name of ON_THE_STREET) {
       expect(triangles(name), name).toBeLessThan(12000);
-      expect(triangles(name + FAR), name).toBeLessThan(1600);
+      expect(triangles(name + FAR), name).toBeLessThan(1900);
     }
     for (const name of ["lamp", "bench", "fence", "bollard", "hydrant"]) expect(triangles(name), name).toBeLessThan(700);
   });

@@ -8,7 +8,6 @@ import {
   type LeftPlace,
   locateInArea,
   type OfficeLayout,
-  roomArea,
   type ThingPlace,
   type ThingState,
   ThingStateSchema,
@@ -25,13 +24,11 @@ export interface Surroundings {
   isPresent(avatarId: string): boolean;
 }
 
-function isSwallowed({ frame, spot }: LeftPlace, layout: OfficeLayout): boolean {
+function isIndoors({ frame, spot }: LeftPlace, layout: OfficeLayout): boolean {
   const area = findOfficeArea(layout, frame.area);
-  if (!area) return true;
+  if (!area) return false;
   const { x, y } = locateInArea(frame, spot, area);
-  return layout.rooms.some(
-    ({ id, rect }) => roomArea(id) !== frame.area && x > rect.x && x < rect.x + rect.w && y > rect.y && y < rect.y + rect.h,
-  );
+  return x > area.x && x < area.x + area.w && y > area.y && y < area.y + area.h;
 }
 
 type Situation = Pick<ThingState, "place" | "step">;
@@ -45,7 +42,7 @@ function whenLeaves(place: ThingPlace, adriftSince: number): number {
 function isAdrift(place: ThingPlace, { layout, isPresent }: Surroundings): boolean {
   if (place.type === "gone") return true;
   if (place.type !== "left") return !isPresent(place.by);
-  return !isOfficeArea(place.frame.area) || isSwallowed(place, layout);
+  return !isOfficeArea(place.frame.area) || !isIndoors(place, layout);
 }
 
 function landed(place: ThingPlace): ThingPlace {
@@ -109,6 +106,14 @@ export class ThingRegistry {
     return this.heldBy(avatarId)?.id === id ? this.#move(id, { step: 0, place: { type: "gone", since: this.#now(), departure } }) : null;
   }
 
+  water({ id, ids }: { readonly id: string; readonly ids: readonly string[] }, avatarId: string): string[] {
+    const held = this.heldBy(avatarId);
+    if (held?.id !== id || held.place.type !== "held" || !held.place.isUsed) return [];
+    const grown = ids.filter((each) => this.#moved.get(each)?.place.type === "gone");
+    this.#sendAway(grown);
+    return grown;
+  }
+
   put({ id, ...landing }: Landing & Pick<ThingState, "id">, avatarId: string): ThingState | null {
     return this.heldBy(avatarId)?.id === id ? this.#land(id, landing) : null;
   }
@@ -129,12 +134,17 @@ export class ThingRegistry {
       this.#adriftSince.set(id, since);
       return now >= whenLeaves(place, since);
     });
-    for (const [id] of leaving) {
+    const ids = leaving.map(([id]) => id);
+    this.#sendAway(ids);
+    return ids;
+  }
+
+  #sendAway(ids: readonly string[]): void {
+    for (const id of ids) {
       this.#moved.delete(id);
       this.#adriftSince.delete(id);
     }
-    if (leaving.length > 0) this.#save();
-    return leaving.map(([id]) => id);
+    if (ids.length > 0) this.#save();
   }
 
   #carriedBy(avatarId: string, how: "held" | "worn"): ThingState | null {

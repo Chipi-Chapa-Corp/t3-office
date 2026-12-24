@@ -1,13 +1,14 @@
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { Dices, Footprints, Glasses, PersonStanding, Scissors, Shirt, Undo2 } from "lucide-react";
+import { Backpack, Dices, Footprints, Glasses, PersonStanding, Scissors, Shirt, Snowflake, Undo2 } from "lucide-react";
 import { LOOK_OPTIONS, type Look, type LookSlot, decodeLook, encodeLook, randomLook } from "@t3-office/protocol";
-import { type Focus, Mirror } from "../lib/people/mirror.ts";
+import { type Focus, Mirror, type Portrait } from "../lib/people/mirror.ts";
 import { ChoiceDialog } from "./ChoiceDialog.tsx";
 import "./Wardrobe.css";
 
 interface Row {
   readonly slot: LookSlot;
   readonly label: string;
+  readonly focus?: Focus;
   readonly isHidden?: (look: Look) => boolean;
 }
 
@@ -60,6 +61,18 @@ const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    focus: "top",
+    label: "Coat",
+    icon: Snowflake,
+    rows: [
+      { slot: "outer", label: "Style" },
+      { slot: "outerColor", label: "Colour", isHidden: ({ outer }) => outer === "none" },
+      { slot: "scarf", label: "Scarf" },
+      { slot: "scarfColor", label: "Scarf colour", isHidden: ({ scarf }) => scarf === "none" },
+      { slot: "pin", label: "Pin", focus: "chest" },
+    ],
+  },
+  {
     focus: "bottom",
     label: "Bottom",
     icon: PersonStanding,
@@ -74,6 +87,17 @@ const SECTIONS: readonly Section[] = [
     icon: Footprints,
     rows: [{ slot: "shoes", label: "Style" }, { slot: "shoesColor", label: "Colour" }],
   },
+  {
+    focus: "bag",
+    label: "Extras",
+    icon: Backpack,
+    rows: [
+      { slot: "bag", label: "Bag" },
+      { slot: "bagColor", label: "Bag colour", isHidden: ({ bag }) => bag === "none" },
+      { slot: "headphones", label: "Headphones", focus: "hair" },
+      { slot: "headphonesColor", label: "Headphones colour", focus: "hair", isHidden: ({ headphones }) => headphones === "none" },
+    ],
+  },
 ];
 
 const NAMES: Readonly<Record<string, string>> = {
@@ -81,6 +105,9 @@ const NAMES: Readonly<Record<string, string>> = {
   fullBeard: "Full beard",
   sun: "Sunglasses",
   tee: "T-shirt",
+  denim: "Denim jacket",
+  puffer: "Puffer jacket",
+  "over-ear": "Over-ear",
 };
 
 function nameOf(option: string): string {
@@ -95,11 +122,12 @@ interface WardrobeProps {
 
 export function Wardrobe({ lookCode, onChange, onClose }: WardrobeProps) {
   const [section, setSection] = useState<Section>(SECTIONS[0]!);
+  const [focus, setFocus] = useState(section.focus);
   const [worn, setWorn] = useState(lookCode);
   const [history, setHistory] = useState<readonly string[]>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mirrorRef = useRef<Mirror | null>(null);
-  const thumbsRef = useRef(new Map<HTMLCanvasElement, string>());
+  const thumbsRef = useRef(new Map<HTMLCanvasElement, Omit<Portrait, "target">>());
   const dragRef = useRef<number | null>(null);
   const look = decodeLook(worn);
   const rows = section.rows.filter(({ isHidden }) => !isHidden?.(look));
@@ -110,10 +138,10 @@ export function Wardrobe({ lookCode, onChange, onClose }: WardrobeProps) {
     return () => mirror.dispose();
   }, []);
 
-  useEffect(() => mirrorRef.current!.look(section.focus), [section]);
+  useEffect(() => mirrorRef.current!.look(focus), [focus]);
 
   useEffect(() => {
-    mirrorRef.current!.paint([...thumbsRef.current].map(([target, code]) => ({ lookCode: code, focus: section.focus, target })));
+    mirrorRef.current!.paint([...thumbsRef.current].map(([target, portrait]) => ({ ...portrait, target })));
   }, [section, worn]);
 
   const wear = (code: string) => {
@@ -163,7 +191,16 @@ export function Wardrobe({ lookCode, onChange, onClose }: WardrobeProps) {
         <div className="wardrobe-rack">
           <nav role="tablist" aria-label="Wardrobe">
             {SECTIONS.map((entry) => (
-              <button key={entry.label} type="button" role="tab" aria-selected={entry === section} onClick={() => setSection(entry)}>
+              <button
+                key={entry.label}
+                type="button"
+                role="tab"
+                aria-selected={entry === section}
+                onClick={() => {
+                  setSection(entry);
+                  setFocus(entry.focus);
+                }}
+              >
                 <entry.icon size={20} />
                 {entry.label}
               </button>
@@ -171,12 +208,16 @@ export function Wardrobe({ lookCode, onChange, onClose }: WardrobeProps) {
           </nav>
           <div className="wardrobe-rows">
             {rows.length === 0 && <p>A dress is worn on its own. Pick another top to choose what goes under it.</p>}
-            {rows.map(({ slot, label }) => (
+            {rows.map(({ slot, label, focus: closeUp = section.focus }) => (
               <fieldset key={slot}>
                 <legend>{label}</legend>
                 <div className={typeof look[slot] === "number" ? "wardrobe-swatches" : "wardrobe-options"}>
                   {LOOK_OPTIONS[slot].map((option) => {
                     const code = encodeLook({ ...look, [slot]: option });
+                    const pick = () => {
+                      setFocus(closeUp);
+                      change(code);
+                    };
                     return typeof option === "number" ? (
                       <button
                         key={option}
@@ -184,14 +225,14 @@ export function Wardrobe({ lookCode, onChange, onClose }: WardrobeProps) {
                         aria-pressed={look[slot] === option}
                         aria-label={`${label} ${LOOK_OPTIONS[slot].findIndex((other) => other === option) + 1}`}
                         style={{ background: `#${option.toString(16).padStart(6, "0")}` }}
-                        onClick={() => change(code)}
+                        onClick={pick}
                       />
                     ) : (
-                      <button key={option} type="button" aria-pressed={look[slot] === option} onClick={() => change(code)}>
+                      <button key={option} type="button" aria-pressed={look[slot] === option} onClick={pick}>
                         <canvas
                           ref={(canvas) => {
                             if (!canvas) return;
-                            thumbsRef.current.set(canvas, code);
+                            thumbsRef.current.set(canvas, { lookCode: code, focus: closeUp });
                             return () => {
                               thumbsRef.current.delete(canvas);
                             };
