@@ -5,6 +5,7 @@ import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, type PackedMasonry, type PackedOutline, UNPACK_PLAN, UNPACK_WALL } from "./masonry.ts";
+import { windUniforms } from "./wind.ts";
 
 const FINE_REACH = 62;
 const SIGN_HEIGHT = 64;
@@ -56,7 +57,7 @@ const signs = { value: null as THREE.Texture | null };
 facadeMaterial.defines = { ...facadeMaterial.defines, FACADE_PEEK: 1 };
 facadeMaterial.customProgramCacheKey = () => "world-facade";
 facadeMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, kitUniforms, { uSigns: signs });
+  Object.assign(shader.uniforms, kitUniforms, windUniforms, { uSigns: signs });
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
     .replace("#include <begin_vertex>", VERTEX_BODY);

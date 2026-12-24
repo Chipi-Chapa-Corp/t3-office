@@ -27,6 +27,13 @@ export interface Wall {
   readonly z?: number;
 }
 
+export interface Heading {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly turn: number;
+}
+
 export interface PackedOutline {
   readonly position: Int16Array<ArrayBuffer>;
   readonly normal: Int8Array<ArrayBuffer>;
@@ -44,6 +51,7 @@ export interface PackedMasonry extends PackedOutline {
 
 export const FLAT: Plan = [1, 1, 0, 0];
 export const BLANK: Plan = [99, 99, 1, 0];
+export const QUOINED: Plan = [99, 99, 1, 1];
 const PER_METRE = 512;
 const SPOTS_PER_METRE = 512;
 const PLAN_STEPS = 512;
@@ -80,6 +88,7 @@ export class Masonry {
   #turn = 0;
   #cos = 1;
   #sin = 0;
+  #lean = 0;
 
   clear(originX: number, originZ: number): void {
     this.#originX = originX;
@@ -94,13 +103,26 @@ export class Masonry {
     this.#turn = turn;
     this.#cos = Math.cos(turn);
     this.#sin = Math.sin(turn);
+    this.#lean = 0;
   }
 
-  within(x: number, y: number, z: number, turn: number, draw: () => void): void {
-    const [fromX, fromY, fromZ, fromTurn, cos, sin] = [this.#x, this.#y, this.#z, this.#turn, this.#cos, this.#sin];
-    this.#x = fromX + x * cos + z * sin;
+  at(x: number, y: number, z: number): Heading {
+    const out = z + y * this.#lean;
+    return {
+      x: this.#originX + this.#x + x * this.#cos + out * this.#sin,
+      y: this.#y + y,
+      z: this.#originZ + this.#z - x * this.#sin + out * this.#cos,
+      turn: this.#turn,
+    };
+  }
+
+  within(x: number, y: number, z: number, turn: number, draw: () => void, lean = this.#lean): void {
+    const [fromX, fromY, fromZ, fromTurn, cos, sin, fromLean] = [this.#x, this.#y, this.#z, this.#turn, this.#cos, this.#sin, this.#lean];
+    const out = z + y * fromLean;
+    this.#x = fromX + x * cos + out * sin;
     this.#y = fromY + y;
-    this.#z = fromZ - x * sin + z * cos;
+    this.#z = fromZ - x * sin + out * cos;
+    this.#lean = lean;
     this.#turn = fromTurn + turn;
     this.#cos = Math.cos(this.#turn);
     this.#sin = Math.sin(this.#turn);
@@ -111,6 +133,7 @@ export class Masonry {
     this.#turn = fromTurn;
     this.#cos = cos;
     this.#sin = sin;
+    this.#lean = fromLean;
   }
 
   #grow(): void {
@@ -166,22 +189,23 @@ export class Masonry {
     const south = this.#z * PER_METRE + ROUND_INT16;
     const cos = this.#cos;
     const sin = this.#sin;
+    const lean = this.#lean;
     const cosine = cos * PER_METRE;
     const sine = sin * PER_METRE;
     const position = this.#position;
     const at = quad * 16;
-    position[at] = (east + ax * cosine + az * sine) | 0;
+    position[at] = (east + ax * cosine + (az + ay * lean) * sine) | 0;
     position[at + 1] = (up + ay * PER_METRE) | 0;
-    position[at + 2] = (south - ax * sine + az * cosine) | 0;
-    position[at + 4] = (east + bx * cosine + bz * sine) | 0;
+    position[at + 2] = (south - ax * sine + (az + ay * lean) * cosine) | 0;
+    position[at + 4] = (east + bx * cosine + (bz + by * lean) * sine) | 0;
     position[at + 5] = (up + by * PER_METRE) | 0;
-    position[at + 6] = (south - bx * sine + bz * cosine) | 0;
-    position[at + 8] = (east + cx * cosine + cz * sine) | 0;
+    position[at + 6] = (south - bx * sine + (bz + by * lean) * cosine) | 0;
+    position[at + 8] = (east + cx * cosine + (cz + cy * lean) * sine) | 0;
     position[at + 9] = (up + cy * PER_METRE) | 0;
-    position[at + 10] = (south - cx * sine + cz * cosine) | 0;
-    position[at + 12] = (east + dx * cosine + dz * sine) | 0;
+    position[at + 10] = (south - cx * sine + (cz + cy * lean) * cosine) | 0;
+    position[at + 12] = (east + dx * cosine + (dz + dy * lean) * sine) | 0;
     position[at + 13] = (up + dy * PER_METRE) | 0;
-    position[at + 14] = (south - dx * sine + dz * cosine) | 0;
+    position[at + 14] = (south - dx * sine + (dz + dy * lean) * cosine) | 0;
     const nx = (cy - ay) * (dz - bz) - (cz - az) * (dy - by);
     const ny = (cz - az) * (dx - bx) - (cx - ax) * (dz - bz);
     const nz = (cx - ax) * (dy - by) - (cy - ay) * (dx - bx);

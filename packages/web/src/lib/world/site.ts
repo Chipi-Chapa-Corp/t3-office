@@ -20,8 +20,7 @@ export class Site {
   readonly shade = new Masonry();
   indoors: Placement[] = [];
   outdoors: Placement[] = [];
-  #building: Building | null = null;
-  #groundY = 0;
+  trim: number = TRIM;
 
   clear(x: number, z: number): void {
     for (const part of [this.stone, this.glass, this.shade]) part.clear(x, z);
@@ -29,16 +28,20 @@ export class Site {
     this.outdoors = [];
   }
 
-  open(building: Building, groundY: number): void {
-    this.#building = building;
-    this.#groundY = groundY;
-    for (const part of [this.stone, this.glass, this.shade]) part.stand(building.x, groundY, building.z, building.rotY);
+  open({ x, z, rotY }: Building, groundY: number): void {
+    this.trim = TRIM;
+    for (const part of [this.stone, this.glass, this.shade]) part.stand(x, groundY, z, rotY);
+  }
+
+  within(x: number, y: number, z: number, turn: number, draw: () => void, lean?: number): void {
+    const inGlass = () => this.glass.within(x, y, z, turn, draw, lean);
+    const inShade = () => this.shade.within(x, y, z, turn, inGlass, lean);
+    this.stone.within(x, y, z, turn, inShade, lean);
   }
 
   put(list: Placement[], asset: string, x: number, y: number, z: number, turn = 0, tint = 0xffffff, scale: Placement["scale"] = 1): void {
-    const { x: bx, z: bz, rotY } = this.#building!;
-    const [cos, sin] = [Math.cos(rotY), Math.sin(rotY)];
-    list.push({ asset, x: bx + x * cos + z * sin, y: this.#groundY + y, z: bz - x * sin + z * cos, rotY: rotY + turn, scale, tint, isShadowless: true });
+    const spot = this.stone.at(x, y, z);
+    list.push({ asset, x: spot.x, y: spot.y, z: spot.z, rotY: spot.turn + turn, scale, tint, isShadowless: true });
   }
 
   glaze({ x, y, w, h, arch = 0 }: Opening, z: number, room: { readonly width: number; readonly sill: number; readonly seed: number }, glazing: Glazing, joinery: number): void {
