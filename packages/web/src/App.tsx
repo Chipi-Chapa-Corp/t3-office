@@ -125,6 +125,9 @@ import { MotorStore } from "./lib/motoring/motorStore.ts";
 import { StreetNews } from "./lib/streetNews.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { MailStore } from "./lib/mail/mailStore.ts";
+import { GongStore } from "./lib/gong/gongStore.ts";
+import { GONG_SOUND, RELEASE_GAIN } from "./lib/gong/gongSound.ts";
+import { ReleaseBanner } from "./components/ReleaseBanner.tsx";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -313,6 +316,7 @@ export function App() {
   }, []);
   const pageStore = useMemo(() => new PageStore((request) => clientRef.current?.send(request)), []);
   const mailStore = useMemo(() => new MailStore((request) => clientRef.current?.send(request)), []);
+  const gongStore = useMemo(() => new GongStore(() => soundEngine.play(GONG_SOUND, { gain: RELEASE_GAIN })), []);
   const isReadingLetter = useSyncExternalStore(mailStore.subscribe, () => mailStore.letter !== null);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
   const switchboard = useMemo(() => new Switchboard((request) => clientRef.current?.send(request)), []);
@@ -851,6 +855,10 @@ export function App() {
         }
         if (msg.type === "rack_shown" || msg.type === "your_envelopes" || msg.type === "letter_opened") {
           mailStore.hear(msg);
+          return;
+        }
+        if (msg.type === "latest_release" || msg.type === "release_announced") {
+          gongStore.hear(msg);
           return;
         }
         if (msg.type === "thing_updated") {
@@ -2645,6 +2653,7 @@ export function App() {
             boardStore={boardStore}
             pageStore={pageStore}
             mailStore={mailStore}
+            gongStore={gongStore}
             openBoard={openBoard}
             benchStore={benchStore}
             switchboard={switchboard}
@@ -3516,6 +3525,7 @@ export function App() {
         blockedByJoinModal={blockedByJoinModal}
       />
 
+      <ReleaseBanner store={gongStore} />
       {errorToast && <div className="toast-error">{errorToast}</div>}
       {areGraphicsLost && (
         <div className="toast-error" role="status">

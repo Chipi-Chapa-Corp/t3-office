@@ -105,6 +105,7 @@ describe("T3 Office MCP endpoint", () => {
       "office_t3_tool_call",
       "office_whiteboard_look",
       "office_whiteboard_draw",
+      "office_announce_release",
     ]);
 
     const alice = await TestSocket.connect(office.port);
@@ -1494,6 +1495,41 @@ describe("T3 Office MCP endpoint", () => {
       { "X-T3-Office-Owner-Token": "tok-alice-vk" },
     );
     expect((readBobVk.json as { result: { isError?: boolean } }).result.isError).not.toBe(true);
+  });
+
+  it("sounds the gong for everybody when a known person's agent announces a release, once an hour", async () => {
+    const token = "tok-olga";
+    const laptop = await startMockT3Host({ owner: "Olga", token, projectId: "proj-olga", projectName: "Scratch", threadId: "thr-olga", threadTitle: "Work" });
+    cleanups.push(() => laptop.close());
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+    const join = async (name: string) => {
+      const socket = await TestSocket.connect(office.port);
+      cleanups.push(() => socket.close());
+      socket.send({ type: "join", name });
+      return { socket, welcome: await socket.waitFor("welcome") };
+    };
+    const { socket: olga, welcome } = await join("Olga");
+    const { socket: ivan } = await join("Ivan");
+    olga.send({ type: "register_direct_host", name: "Laptop", baseUrl: `http://127.0.0.1:${laptop.port}`, token, ownerName: "Olga" });
+    await olga.waitFor("state_sync", (m) => m.hosts.some((h) => h.connected));
+    const announce = async (headers: Record<string, string>) => {
+      const params = { name: "office_announce_release", arguments: { title: "The Mile", line: "Go into every shop." } };
+      const { json } = await callMcp(office.port, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, headers);
+      const { result } = json as { result: { isError?: boolean; content: [{ text: string }] } };
+      return result.isError ? result.content[0].text : "announced";
+    };
+    const asOlga = { "x-t3-office-owner-token": token };
+
+    expect(await announce({})).toContain("known person");
+    expect(await announce(asOlga)).toContain("office_place_furniture");
+    const { hallwayRect } = welcome.layout;
+    olga.send({ type: "place_furniture", kind: "gong", x: hallwayRect.x + hallwayRect.w / 2, y: hallwayRect.y + hallwayRect.h / 2, rotation: 0 });
+    await olga.waitFor("furniture_sync", (m) => m.furniture.some(({ kind }) => kind === "gong"));
+    expect(await announce(asOlga)).toBe("announced");
+    expect(await announce(asOlga)).toContain("less than an hour ago");
+    for (const socket of [olga, ivan]) expect((await socket.waitFor("release_announced")).release).toMatchObject({ title: "The Mile", by: "Olga" });
+    expect((await (await join("Late")).socket.waitFor("latest_release")).release.title).toBe("The Mile");
   });
 
   it("lets the person named by the host owner launch exactly one thread on the owner's host", async () => {

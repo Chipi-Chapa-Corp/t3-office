@@ -88,6 +88,7 @@ import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSes
 import { handleReadAloud } from "./readAloud.ts";
 import { sumUp } from "./digest.ts";
 import { Mail } from "./mail.ts";
+import { Gong } from "./gong.ts";
 import { Meetings } from "./meetings.ts";
 import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -890,6 +891,7 @@ export async function startOfficeServer(
     if (!item) return null;
     const { actorId, actorName } = params;
     const now = Date.now();
+    if (item.kind === "gong" && !gong.strike(item.id, now)) return null;
 
     if (item.kind === "jukebox") {
       const updated =
@@ -1164,6 +1166,7 @@ export async function startOfficeServer(
       arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
       ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
       aquarium: ["Fed the fish"],
+      gong: ["Gong!"],
       synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
     };
     const pool = labelByKind[item.kind] ?? ["Interacted"];
@@ -1727,6 +1730,10 @@ export async function startOfficeServer(
     (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
+  const gong = new Gong(options.stateFile ? path.join(path.dirname(options.stateFile), "releases.json") : null, {
+    hasGong: () => hosts.getFurniture().some(({ kind }) => kind === "gong"),
+    broadcast,
+  });
   const boards = new Boards(options.stateFile ? path.join(path.dirname(options.stateFile), "boards") : null, {
     office,
     boardAt: (id) => {
@@ -2423,6 +2430,7 @@ export async function startOfficeServer(
         getRecentFaults: () => faultLog.recent(),
         agentSpeech,
         boards,
+        gong,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
@@ -3305,6 +3313,7 @@ export async function startOfficeServer(
       sendAsks(socketId, ws);
       sendTo(ws, { type: "rack_shown", holes: mail.rack() });
       sendTo(ws, { type: "your_envelopes", envelopes: mail.envelopesOf(targetAvatarId) });
+      if (gong.latest) sendTo(ws, { type: "latest_release", release: gong.latest });
       if (effectiveExternalUserId && !isReturning) mail.arrive(targetAvatarId, avatar.name);
       sendTo(ws, announceCat(cat.getNews()));
       elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
@@ -4829,6 +4838,7 @@ export async function startOfficeServer(
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
         mail.flush();
+        gong.flush();
         openPages.close();
         if (graffitiSaveTimer) {
           clearTimeout(graffitiSaveTimer);

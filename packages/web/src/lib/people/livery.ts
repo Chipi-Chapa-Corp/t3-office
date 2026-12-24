@@ -75,8 +75,8 @@ class Outfitter {
     const { look } = this.#body;
     makeShirtFront(this.#tailor);
     const shirt = new Tailor(this.#form, this.#body, { color: look.topAccent, fabric: "cloth", bind: torsoBind }, { ...CUTS.blazer, ease: () => 0.0055 });
-    const silk: Paint = { color: TIE, fabric: "gloss", bind: torsoBind };
-    const blade = steps(1.306, 1.03, 10).map((height) => shirt.spotOn(0, height));
+    const silk: Paint = { color: TIE, fabric: "cloth", bind: torsoBind };
+    const blade = steps(1.322, 1.03, 10).map((height) => shirt.spotOn(0, height));
     this.#form.tube(blade.map(({ point, out }) => along(point, out, 0.0035)), blade.map((_, i) => mix(0.0115, 0.024, (i / 10) ** 0.8)), 10, silk, 0.24, blade.map(({ out }) => out));
     for (const height of [1.262, 1.222, 1.182, 1.142, 1.102]) {
       const reach = mix(0.0225, 0.013, (height - 1.03) / 0.276);
@@ -86,9 +86,9 @@ class Outfitter {
       });
       this.#form.tube(stripe, stripe.map(() => 0.0014), 4, { ...silk, color: GOLD });
     }
-    const knot = shirt.spotOn(0, 1.318);
-    const rows = [[0.012, 0.0125, 0.007], [0.006, 0.0155, 0.0105], [-0.004, 0.0138, 0.0105], [-0.013, 0.0108, 0.008]] as const;
-    const rings = rows.map(([up, wide, deep]) => turns(12).map((turn): Vec => [Math.sin(turn) * wide, knot.point[1] + up, knot.point[2] + 0.004 + Math.cos(turn) * deep - up * 0.5]));
+    const knot = shirt.spotOn(0, 1.328);
+    const rows = [[0.017, 0.0145, 0.007], [0.008, 0.0165, 0.0105], [-0.004, 0.0138, 0.0105], [-0.013, 0.0108, 0.008]] as const;
+    const rings = rows.map(([up, wide, deep]) => turns(12).map((turn): Vec => [Math.sin(turn) * wide, knot.point[1] + up, knot.point[2] + 0.0095 + Math.cos(turn) * deep - up * 0.5]));
     this.#form.sheet({ ...silk, rings: [collapse(rings[0]!), ...rings, collapse(rings.at(-1)!)] });
     shirt.collarBand(0.0615, 1.35, 0.019, 0.006, shirt.trim(0.05), 0.01);
     shirt.foldedCollar(0.0675, 0.62, 0.92);
@@ -103,7 +103,7 @@ class Outfitter {
         const { point, out } = shirt.spotOn(side * mix(from[0], to[0], share), mix(from[1], to[1], share));
         return along(point, out, lift);
       });
-    const crease = (radius: number, height: number) => steps(0.075, 0.95, 8).map((turn): Vec => [side * Math.sin(turn) * radius, height - 0.01 * Math.cos(turn), Math.cos(turn) * radius * 0.94 - 0.007]);
+    const crease = (radius: number, height: number) => steps(0.07, 0.95, 8).map((turn): Vec => [side * Math.sin(turn) * radius, height - 0.01 * Math.cos(turn), Math.cos(turn) * radius * 0.94 - 0.007]);
     const rings = [crease(0.0635, 1.367), crease(0.0685, 1.369), crease(0.072, 1.362), row(0.12, 0.0112), row(0.5, 0.0104), row(0.97, 0.0092), row(1, 0.0076), row(0.96, 0.001)];
     this.#form.sheet({ bind: torsoBind, color: (ring) => shirt.shade(ring < 6 ? 0 : 0.42), rings, isOpen: true });
     const stitches = [...steps(0.16, 0.88, 6).map((share) => row(share, 0.0106)[1]!), ...row(0.88, 0.0102).slice(2)];

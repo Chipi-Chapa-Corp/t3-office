@@ -3,6 +3,7 @@ import { SITTABLE_FURNITURE } from "../collisions.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Offering } from "./offer.ts";
 
+const STRUCK_BY_HAND: FurnitureKind = "gong";
 const SHARED: ReadonlySet<FurnitureKind> = new Set(["meeting_table", "sofa"]);
 const FREE_TO_USE: ReadonlySet<FurnitureKind> = new Set([...SITTABLE_FURNITURE, "whiteboard", "arcade", "ping_pong", "chess_table", "synth_station"]);
 const GETS_UP: ThingHint["keys"] = [["W A S D", "Get up"]];
@@ -33,6 +34,7 @@ const VERBS: Readonly<Record<FurnitureKind, readonly [lit: string, dark: string]
   spray_rack: null,
   ride_rack: null,
   mop_bucket: ["Take the mop", "Take the mop"],
+  gong: ["Strike the gong", "Strike the gong"],
 };
 const REACH = { seated: 118, standing: 96 } as const;
 
@@ -56,7 +58,7 @@ export const offerFurniture: Offering = ({ self, furniture, viewpoint, body }) =
   let nearest: PlacedFurniture | null = null;
   let least: number = self.sittingOnId ? REACH.seated : REACH.standing;
   for (const item of furniture.values()) {
-    if (SITTABLE_FURNITURE.has(item.kind) && !SHARED.has(item.kind)) continue;
+    if (item.kind === STRUCK_BY_HAND || (SITTABLE_FURNITURE.has(item.kind) && !SHARED.has(item.kind))) continue;
     const away = Math.hypot(item.x - self.x, item.y - self.y);
     if (away < least) [nearest, least] = [item, away];
   }

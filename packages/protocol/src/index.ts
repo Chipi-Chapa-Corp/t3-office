@@ -27,3 +27,4 @@ export * from "./voice.ts";
 export * from "./walkable.ts";
 export * from "./whiteboard.ts";
 export * from "./mail.ts";
+export * from "./gong.ts";

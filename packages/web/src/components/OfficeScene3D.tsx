@@ -189,6 +189,8 @@ import { PageBoards } from "../lib/pages/pageBoards.ts";
 import type { PageStore } from "../lib/pages/pageStore.ts";
 import type { MailCorner } from "../lib/mail/mailCorner.ts";
 import type { MailStore } from "../lib/mail/mailStore.ts";
+import { Gongs } from "../lib/gong/gongs.ts";
+import type { GongStore } from "../lib/gong/gongStore.ts";
 import type { BoardStore } from "../lib/whiteboard/boardStore.ts";
 import { stepAlongBoard, Whiteboards } from "../lib/whiteboard/whiteboards.ts";
 import { type Carrier, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
@@ -409,6 +411,7 @@ export interface OfficeScene3DProps {
   readonly boardStore: BoardStore;
   readonly pageStore: PageStore;
   readonly mailStore: MailStore;
+  readonly gongStore: GongStore;
   readonly openBoard: string | null;
   readonly benchStore: BenchStore;
   readonly switchboard: Switchboard;
@@ -1357,6 +1360,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       viewpoint: viewpointRef.current!,
       zaplatka,
       whiteboards: whiteboardsRef.current!,
+      gongs: gongsRef.current!,
       mailCorner: mailCornerRef.current,
       pageBoards,
       elsewhere: gate,
@@ -1524,6 +1528,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const zoomMultRef = useRef(1.0);
   const viewpointRef = useRef<Viewpoint | null>(null);
   const whiteboardsRef = useRef<Whiteboards | null>(null);
+  const gongsRef = useRef<Gongs | null>(null);
   const pageBoards = useMemo(() => new PageBoards(props.pageStore, standMeshesRef.current), []);
   const [mouseMode, setMouseMode] = useState<MouseMode>("orbit");
   const [isPeering, setIsPeering] = useState(false);
@@ -2740,6 +2745,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else if (ev.kind === "synth_station") {
           soundEngine.cue("synth", { at, variant: synthStepRef.current++ });
           spawnInteractionBurst(wx, 1.12, wz, 12, [0xc084fc, 0x38bdf8, 0xf472b6]);
+        } else if (ev.kind === "gong") {
+          gongsRef.current?.strike(ev.furnitureId, ev.actorId);
         } else if (ev.kind === "mop_bucket") {
           soundEngine.cue("mop", { at });
         }
@@ -2990,6 +2997,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         syncFurnitureMeshTransform(existing, item, baseY);
       }
     }
+    gongsRef.current?.hang(furniture, map);
     whiteboardsRef.current?.hang(furniture, (item) => getFurnitureBaseY(item.x, item.y, getGroundWorld()));
     things.stage.furnish([...stockRacks(furniture, ({ x, y }) => getFurnitureBaseY(x, y, getGroundWorld())), ...stockDesks(activeLayout)]);
     if (hoveredDeleteIdRef.current && deleteRingRef.current?.visible) {
@@ -3675,7 +3683,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     worldStageRef.current = worldStage;
     const whiteboards = new Whiteboards(propsRef.current.boardStore);
     whiteboardsRef.current = whiteboards;
-    scene.add(things.stage.root, things.effects.root, whiteboards.root);
+    const gongs = new Gongs(propsRef.current.gongStore, () => propsRef.current.soundEngine, (mouth, ahead) => things.effects.throwConfetti(mouth, ahead));
+    gongsRef.current = gongs;
+    scene.add(things.stage.root, things.effects.root, whiteboards.root, gongs.root);
     things.listen();
     const walkerSpot = new THREE.Vector3();
     const viewpoint = new Viewpoint(
@@ -6316,6 +6326,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (townSeat) motoringRef.current?.sit(townSeat.id, rig.person.skeleton, rig.bearer);
           exteriorRef.current?.cellarParty.reach(avatar.id, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
+        gongs.pose(avatar.id, rig.bearer);
         mailCornerRef.current?.pose(avatar.id, avatar.isReading, rig.bearer, isWithin, dt);
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.open.shops.poseAtMachine(townSeat.id, rig.person.skeleton, rig.bearer);
           exteriorRef.current?.open.shops.venues.bend(avatar.id, rig.person.skeleton, rig.bearer);
@@ -6390,6 +6401,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       whiteboards.leave((avatarId) => playerRigsRef.current.has(avatarId));
       whiteboards.live(cameraTargetRef.current, dt);
+      gongs.leave((avatarId) => playerRigsRef.current.has(avatarId));
+      if (gongs.live(dt)) shadowCasterMoved = true;
       pageBoards.live(cameraTargetRef.current, viewpoint.isHoldingMouse ? camera : null, dt);
       mailCornerRef.current?.leave((avatarId) => playerRigsRef.current.has(avatarId));
       if (world) mailCornerRef.current?.live(world.vakhterBooth, getMailEyes(), nightFactor, dt);
@@ -7550,6 +7563,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       window.removeEventListener("resize", refreshCanvasRect);
       mailCornerRef.current?.dispose();
       mailCornerRef.current = null;
+      gongs.dispose();
+      gongsRef.current = null;
       whiteboards.dispose();
       whiteboardsRef.current = null;
       window.removeEventListener("keyup", liftKey);
