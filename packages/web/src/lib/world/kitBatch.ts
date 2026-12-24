@@ -115,8 +115,7 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 
 const FRAGMENT_COLOR = `
 if (uIsPeekable) {
-  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15)) discard;
-  if (fadeOf(vSkin) > 0.02 + peekGrain() * 0.97) discard;
+  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15, uPeekStop, 1.0)) discard;
 }
 vec3 kitTone = vTone;
 if (!uIsPeekable) kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
@@ -133,10 +132,10 @@ if (vSkin > ${DRIFT_SKIN - 0.5}) {
   kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
   kitGlow += vec3(0.004, 0.011, 0.016) * uNight;
 } else if (vSkin > 0.5 && abs(vSkin - ${BARKS.leafy}.0) > 0.5) {
-  kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix));
+  if (isSlimmed(normalize(vNormal), normalize(vViewPosition), vSpot.y - vFooting)) discard;
+  kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix)) * (1.0 + 0.7 * max(vFade.x, vFade.y));
 } else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
-  float speck = hash21(floor(gl_FragCoord.xy));
-  if (vSkin > 0.5 && (distance(cameraPosition, vSpot) < 7.0 + 3.0 * speck || vFade.x * 1.5 > speck)) discard;
+  if (vSkin > 0.5 && isFolded(dot(normalize(vNormal), normalize(vViewPosition)), length(vViewPosition))) discard;
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
   float grainSize = length(fwidth(bed)) * 7.0;

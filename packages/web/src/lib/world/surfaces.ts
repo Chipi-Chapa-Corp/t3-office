@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { kitUniforms } from "./kitBatch.ts";
 import { type PackedSurface, SURFACE } from "./surfaceBuilder.ts";
 import { windUniforms } from "./wind.ts";
@@ -30,7 +29,6 @@ uniform vec4 uGlowArea;
 uniform float uNight;
 uniform float uWindTime;
 uniform vec3 uSkyTone;
-${CUTAWAY_GLSL}
 ${NOISE_GLSL}
 vec3 lampAbove(vec2 spot, vec2 slope, float height) { return textureLod(tGlow, (spot + slope * height - uGlowArea.xy) * uGlowArea.zw, 1.0).rgb; }
 float seam(float d, float width, float px) { return 1.0 - smoothstep(width - px * 0.5, width + px, d); }
@@ -54,7 +52,6 @@ float strokeShape(vec2 p, float seed) {
 `;
 
 const FRAGMENT_COLOR = `
-if (uRoomAt.w * step(vSpot.y, 1.0) > 0.0 && hidesCellar(vSpot) * uRoomAt.w > 0.02 + peekGrain() * 0.97) discard;
 int kind = int(vToneKind.w + 0.5);
 vec3 base = vToneKind.rgb;
 vec3 tone = base;
@@ -205,7 +202,7 @@ diffuseColor.rgb = tone;
 export const surfaceMaterial = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
 surfaceMaterial.customProgramCacheKey = () => "world-surface";
 surfaceMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, surfaceUniforms, windUniforms, cutawayUniforms, { uNight: kitUniforms.uNight, uSkyTone: kitUniforms.uSkyTone });
+  Object.assign(shader.uniforms, surfaceUniforms, windUniforms, { uNight: kitUniforms.uNight, uSkyTone: kitUniforms.uSkyTone });
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", "#include <common>\nattribute vec4 tone;\nattribute vec4 local;\nvarying vec4 vToneKind;\nvarying vec4 vLocal;\nvarying vec3 vSpot;")
     .replace("#include <begin_vertex>", "#include <begin_vertex>\nvToneKind = tone;\nvLocal = local;\nvSpot = position;");

@@ -1,5 +1,7 @@
+import type * as THREE from "three";
+import { reportFault } from "../../faults.ts";
 import type { GlState } from "./glState.ts";
-import type { RawShader } from "./shaderSource.ts";
+import type { AssembledShader } from "./shaderSource.ts";
 import { collectUniforms, type ProgramUniforms } from "./uniforms.ts";
 
 const FIXED_ATTRIBUTES = [
@@ -23,27 +25,33 @@ interface ParallelCompile {
   readonly COMPLETION_STATUS_KHR: number;
 }
 
+const NO_UNIFORMS: ProgramUniforms = { values: new Map(), samplers: [] };
+
 export class SceneProgram {
   readonly handle: WebGLProgram;
   readonly attributes: AttributeLayout;
   readonly layoutKey: string;
   readonly #state: GlState;
-  readonly #shaders: readonly WebGLShader[];
+  readonly #name: string;
+  readonly #vertexShader: WebGLShader;
+  readonly #fragmentShader: WebGLShader;
+  readonly #plainFragmentShader: string;
   readonly #isLit: boolean;
   readonly #completion: ParallelCompile | null;
   #uniforms: ProgramUniforms | null = null;
   #isReady = false;
+  #look: "full" | "plain" | "none" = "full";
 
-  constructor(state: GlState, source: RawShader, isLit: boolean) {
+  constructor(state: GlState, name: string, source: AssembledShader, isLit: boolean) {
     const { gl } = state;
     this.#state = state;
+    this.#name = name;
     this.#isLit = isLit;
     this.#completion = gl.getExtension("KHR_parallel_shader_compile") as ParallelCompile | null;
     this.handle = gl.createProgram();
-    this.#shaders = [
-      this.#compile(gl.VERTEX_SHADER, source.vertexShader),
-      this.#compile(gl.FRAGMENT_SHADER, source.fragmentShader),
-    ];
+    this.#vertexShader = this.#compile(gl.VERTEX_SHADER, source.vertexShader);
+    this.#fragmentShader = this.#compile(gl.FRAGMENT_SHADER, source.fragmentShader);
+    this.#plainFragmentShader = source.plainFragmentShader;
     const declared = [...source.vertexShader.matchAll(DECLARED_ATTRIBUTE)].map(([, name]) => name!);
     const custom = [...new Set(declared)].filter((name) => !(FIXED_ATTRIBUTES as readonly string[]).includes(name));
     const fixed = FIXED_ATTRIBUTES.map((name, location) => ({ name, location })).filter(({ name }) => declared.includes(name));
@@ -68,6 +76,10 @@ export class SceneProgram {
     return this.#uniforms;
   }
 
+  canDraw(material: THREE.Material): boolean {
+    return this.#look === "full" || (this.#look === "plain" && !material.transparent);
+  }
+
   dispose(): void {
     this.#state.gl.deleteProgram(this.handle);
   }
@@ -83,13 +95,27 @@ export class SceneProgram {
 
   #collect(): ProgramUniforms {
     const { gl } = this.#state;
-    if (!gl.getProgramParameter(this.handle, gl.LINK_STATUS) && !gl.isContextLost()) {
-      const logs = this.#shaders.map((shader) => gl.getShaderInfoLog(shader));
-      throw new Error(`Shader failed: ${[gl.getProgramInfoLog(this.handle), ...logs].join("\n")}`);
-    }
-    for (const shader of this.#shaders) gl.deleteShader(shader);
+    if (this.#hasFailed()) this.#becomePlain();
+    gl.deleteShader(this.#vertexShader);
+    gl.deleteShader(this.#fragmentShader);
+    if (this.#look === "none") return NO_UNIFORMS;
     const block = gl.getUniformBlockIndex(this.handle, "SceneFrame");
     if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(this.handle, block, 0);
     return collectUniforms(this.#state, this.handle, this.#isLit);
+  }
+
+  #hasFailed(): boolean {
+    const { gl } = this.#state;
+    return !gl.getProgramParameter(this.handle, gl.LINK_STATUS) && !gl.isContextLost();
+  }
+
+  #becomePlain(): void {
+    const { gl } = this.#state;
+    const logs = [gl.getProgramInfoLog(this.handle), gl.getShaderInfoLog(this.#vertexShader), gl.getShaderInfoLog(this.#fragmentShader)];
+    reportFault(`shader ${this.#name}`, logs.filter(Boolean).join("\n"));
+    gl.detachShader(this.handle, this.#fragmentShader);
+    gl.deleteShader(this.#compile(gl.FRAGMENT_SHADER, this.#plainFragmentShader));
+    gl.linkProgram(this.handle);
+    this.#look = this.#hasFailed() ? "none" : "plain";
   }
 }

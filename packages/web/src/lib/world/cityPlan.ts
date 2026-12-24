@@ -41,6 +41,7 @@ export interface CityPlan {
   readonly blocks: readonly Quad[];
   readonly paved: readonly Quad[];
   readonly climbs: readonly Building[];
+  readonly lawns: readonly Quad[];
   readonly raised: readonly Quad[];
   readonly roads: readonly Quad[];
   readonly paths: readonly { readonly points: readonly Spot[]; readonly width: number }[];
@@ -123,6 +124,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     blocks: town.blocks,
     paved: town.paved,
     climbs: town.climbs,
+    lawns: town.lawns,
     raised,
     roads,
     paths: town.paths,

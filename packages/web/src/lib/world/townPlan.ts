@@ -106,6 +106,7 @@ export class TownPlan implements Relief {
   readonly blocks: Quad[] = [];
   readonly paved: Quad[] = [];
   readonly climbs: Building[] = [];
+  readonly lawns: Quad[] = [];
   readonly things: ThingHome[] = [];
   readonly parked: ParkedCar[] = [];
   cellar: Cellar | null = null;

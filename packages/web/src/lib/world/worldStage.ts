@@ -3,6 +3,7 @@ import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
+import { CellarLid } from "./cellar/cellarLid.ts";
 import { CellarRoom } from "./cellar/cellarRoom.ts";
 import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
@@ -16,12 +17,13 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { shineLamps } from "./beam.ts";
+import { isBehindBuilding } from "./viewpoint.ts";
 import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
 import type { Kit } from "./kitMesh.ts";
-import { Cutaway } from "./cutaway.ts";
+import { Cutaway, type Peek } from "./cutaway.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
@@ -34,6 +36,7 @@ import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
 const HAZE_CLEARANCE = 24;
+const CLEARER_ALOFT = 2.4;
 const MIRROR_REACH = 1.6;
 const MIRROR_HINT_HEIGHT = 2.15;
 
@@ -45,7 +48,7 @@ export interface StageFrame {
   readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
-  readonly isPeering: boolean;
+  readonly peek: Peek;
   readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
@@ -75,7 +78,8 @@ interface Exterior {
   readonly grass: Grass;
   batches: readonly Fixture[];
   street: KitBatch | null;
-  cellar: CellarRoom;
+  readonly cellar: CellarRoom;
+  readonly lid: CellarLid;
   jets: FountainJets | null;
   songbirds: Songbirds | null;
 }
@@ -161,17 +165,19 @@ export class WorldStage {
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
-    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, dt);
+    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
     this.#seenAt = frame.timeSec;
-    shineLamps(frame.things.lamps(), frame.focus);
-    const { cellar } = this.#exterior!;
+    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps()], frame.focus);
+    const { cellar, lid } = this.#exterior!;
     if (cellar.approach(frame.focus)) this.#renderer.shadowMap.needsUpdate = true;
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
+    const { cellar: below } = frame.place.plan;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z);
-    const isOpen = room !== frame.place.plan.cellar || cellar.isFitted;
-    this.#cutaway.update(this.#camera.position, frame.focus, isOpen ? room : null, frame.isPeering, dt);
+    const isReady = room !== below || cellar.isFitted;
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), isReady ? room : null, frame.peek, dt);
+    lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
     windUniforms.uWindTime.value = frame.clockSec % 3600;
   }
 
@@ -199,7 +205,7 @@ export class WorldStage {
     background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.7));
     this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.6));
     this.#scene.fog!.color.copy(this.#haze);
-    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE, frame.timeSec % 36000);
+    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE + frame.focus.y * CLEARER_ALOFT, frame.timeSec % 36000);
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
     this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
@@ -242,6 +248,7 @@ export class WorldStage {
     for (const batch of exterior.batches) batch.dispose();
     exterior.jets?.dispose();
     for (const mesh of exterior.surfaces) mesh.geometry.dispose();
+    exterior.lid.dispose();
     exterior.grass.dispose();
   }
 
@@ -270,7 +277,8 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, cellar: new CellarRoom(place.plan.cellar), jets: null, songbirds: null };
+      const lid = new CellarLid(place.plan.cellar, surfaces);
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, cellar: new CellarRoom(place.plan.cellar), jets: null, songbirds: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -279,7 +287,7 @@ export class WorldStage {
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
-    const movers = [place.sways, place.life, place.fireflies, place.nets, songbirds, place.cellarDoor];
+    const movers = [place.sways, place.life, place.fireflies, place.nets, place.balloon, songbirds, place.cellarDoor];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
     let first = 0;
     for (const mover of movers) {
@@ -318,7 +326,7 @@ export class WorldStage {
   #sow(plan: OfficePlan, place: Neighbourhood, garden: Garden): Grass {
     const { plan: city } = place;
     const yard = city.garden;
-    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 30, z1: yard.z1 + 44 };
+    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 44, z1: yard.z1 + 44 };
     const covered = [
       ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
       ...city.blocks,
@@ -329,7 +337,7 @@ export class WorldStage {
       ...garden.paved.map((q) => padded(q, 0.05)),
       ...garden.bare,
     ];
-    return new Grass(area, covered, GROUND_Y, (context) => {
+    return new Grass(area, covered, city.lawns, GROUND_Y, (context) => {
       const fill = (q: Quad) => context.fillRect(q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0);
       context.fillStyle = "rgb(176, 40, 0)";
       fill(area);
@@ -344,6 +352,9 @@ export class WorldStage {
       }
       context.strokeStyle = context.fillStyle = "#000";
       covered.forEach(fill);
+      context.fillStyle = "rgb(200, 130, 0)";
+      city.lawns.forEach(fill);
+      context.fillStyle = "#000";
       context.lineJoin = context.lineCap = "round";
       for (const { points, width } of [...garden.walks, ...city.paths]) {
         context.lineWidth = width + 0.12;
