@@ -2,7 +2,7 @@ import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, SIDES, WRIST_DROP, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Form, collapse, profile, smooth } from "./form.ts";
-import { COATS, type Coat, type Paint, Tailor, coatOf, makeSkirt, outermostCut, skirtBind } from "./tailor.ts";
+import { COATS, type Coat, type Paint, Tailor, coatOf, flareOver, makeSkirt, outermostCut, skirtBind } from "./tailor.ts";
 import { makeHood } from "./tops.ts";
 
 const QUILT = 0.058;
@@ -12,11 +12,6 @@ const COVER = { to: 1.27, margin: 0.004, edge: 0.14 };
 const OPENING = profile([[0.78, 0.2], [0.9, 0.16], [1.1, 0.19], [1.22, 0.3], [1.3, 0.5], [1.34, 0.72]]);
 
 const COLLARS = [1.2, 1.226, 1.25, 1.272, 1.292, 1.308, 1.322, 1.336];
-
-function flareOver({ top, bottom }: Look): number {
-  if (top === "dress") return 0.118;
-  return bottom === "skirt" ? 0.09 : 0.034;
-}
 
 function quilted(position: number): number {
   return 0.0085 * Math.sqrt(Math.abs(Math.sin((position / QUILT) * Math.PI)));

@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import type { Vec } from "../../world/sculptor.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.062;
 const WOBBLE = 0.14;
-const palm: Vec = [0, -RADIUS * 0.7, -RADIUS * 0.5];
+const palm = clasp([0, 0, 0], RADIUS, [-0.4, -0.75, -0.5]);
 const rest = { roll: 0, lift: RADIUS, motion: AT_REST };
 
 export const waterBalloon: ThingSpec = {
