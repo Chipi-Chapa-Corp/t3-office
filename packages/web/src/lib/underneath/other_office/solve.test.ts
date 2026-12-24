@@ -2,7 +2,9 @@ import { WORLD_SCALE } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { resolveCircleCollisions } from "../../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
+import type { Quad } from "../../world/plan.ts";
 import { seeded } from "../../world/random.ts";
+import { dressShift } from "./dress.ts";
 import { Reach, type Spot } from "./reach.ts";
 import { COFFEE, DEEDS, giveTo, HELD_OUT } from "./riddles.ts";
 import { collideSheet, planShift, quadOf, type ShiftPlan, solid, type Stand, TYPISTS } from "./shiftPlan.ts";
@@ -135,6 +137,20 @@ describe("the other office", () => {
     const all = planned.reduce((sum, { office }) => sum + office.furniture.length, 0);
     expect(kept / all).toBeGreaterThan(0.75);
     for (const [seed, { furniture, office }] of planned.entries()) expect(furniture.length, `office ${seed}, ${office.length.toFixed(1)} m, ${office.furniture.length} pieces`).toBeGreaterThanOrEqual(Math.floor(office.furniture.length * 0.1));
+  });
+
+  it("has no hole in a wall of the hall that opens on nothing", () => {
+    for (let seed = 0; seed < OFFICES; seed += 1) {
+      const plan = planFor(seed);
+      const { half, length } = plan.office;
+      const { grounds } = dressShift(plan);
+      const solids = [...plan.walls.map(quadOf), ...plan.buried.map(({ door, quad }): Quad => ({ ...quad, x0: door[0], x1: door[1], z0: -Infinity, z1: Infinity }))];
+      const open = Array.from({ length: Math.floor(length / 0.25) }, (_, i) => i * 0.25)
+        .filter((across) => across < plan.gap[0] || across > plan.gap[1])
+        .flatMap((across) => [-half, half].map((out): Spot => [across, out]))
+        .filter(([across, out]) => ![...solids, ...grounds.slice(2)].some(({ x0, x1, z0, z1 }) => across >= x0 && across <= x1 && out >= z0 && out <= z1));
+      expect(open, `office ${seed}`).toEqual([]);
+    }
   });
 
   it("can be solved after any mess somebody made of it", () => {

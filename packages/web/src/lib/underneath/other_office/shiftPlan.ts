@@ -57,13 +57,17 @@ export function collideSheet({ asset, at, turn = 0, scale = [1, 1, 1] }: Piece):
   return placeSolids([{ model: asset, x: at[0], y: at[1], z: at[2], rotY: turn, sx: scale[0], sy: scale[1], sz: scale[2] }], SHEET_SOLIDS);
 }
 
-function cut(from: number, to: number, holes: readonly (readonly [number, number])[]): [number, number][] {
+type Stretch = readonly [from: number, to: number];
+
+function cut(from: number, to: number, holes: readonly Stretch[]): [number, number][] {
   return holes.reduce<[number, number][]>((runs, [a, b]) => runs.flatMap(([x, y]): [number, number][] => [[x, Math.min(y, a)], [Math.max(x, b), y]]).filter(([x, y]) => y > x), [[from, to]]);
 }
 
-function raiseWalls({ length, half, rooms }: OfficeBelow): WallRun[] {
+function raiseWalls({ length, half, rooms }: OfficeBelow, buried: readonly RoomBelow[], [brink, edge]: Stretch): WallRun[] {
+  const isFilled = ({ door }: RoomBelow) => door[1] < brink || door[0] > edge;
+  const openingOf = (room: RoomBelow): Stretch => (buried.includes(room) ? room.door : [room.quad.x0, room.quad.x1]);
   const alongHall = ([-1, 1] as const).flatMap((side) =>
-    cut(0, length, rooms.filter((room) => room.side === side).map(({ quad }) => [quad.x0, quad.x1])).map(([a, b]): WallRun => ({ from: [a, side * half], to: [b, side * half] })),
+    cut(0, length, rooms.filter((room) => room.side === side && (!buried.includes(room) || isFilled(room))).map(openingOf)).map(([a, b]): WallRun => ({ from: [a, side * half], to: [b, side * half] })),
   );
   const ofRooms = rooms.flatMap(({ quad, door, side }): WallRun[] => {
     const [near, far] = side > 0 ? [quad.z0, quad.z1] : [quad.z1, quad.z0];
@@ -131,7 +135,7 @@ export function planShift(office: OfficeBelow): ShiftPlan {
   const tables = TYPISTS.map((typist): Spot => [stands[typist][0] + 0.85, stands[typist][1]]);
   const crank: Spot = [gap[0] - 0.25, half - 0.9];
   const sitter: Spot = [length - 3.5, 0.7];
-  const walls = raiseWalls(office);
+  const walls = raiseWalls(office, buried, gap);
   const visitor: Spot = [length - 4.6, 0];
   const fittings: Quad[] = [
     boxOf(urn, SIZE.urn),
