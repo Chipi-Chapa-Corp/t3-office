@@ -40,6 +40,7 @@ import {
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
+  WORLD_SCALE,
   type AgentSpeaker,
   type AgentSpeechState,
   type ClientMessage,
@@ -125,6 +126,7 @@ import { ElsewhereStore } from "./lib/elsewhere/chronicle.ts";
 import { MotorStore } from "./lib/motoring/motorStore.ts";
 import { StreetNews } from "./lib/streetNews.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
+import { MailStore } from "./lib/mail/mailStore.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -172,6 +174,7 @@ const MediaLightbox = lazy(() =>
   import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
 );
 const PagesDesk = lazy(() => import("./components/PagesDesk.tsx").then((m) => ({ default: m.PagesDesk })));
+const LetterReader = lazy(() => import("./components/LetterReader.tsx").then((m) => ({ default: m.LetterReader })));
 const WhiteboardDesk = lazy(() => import("./components/WhiteboardDesk.tsx").then((m) => ({ default: m.WhiteboardDesk })));
 const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
 const EMPTY_LAYOUT: OfficeLayout = {
@@ -312,6 +315,8 @@ export function App() {
     });
   }, []);
   const pageStore = useMemo(() => new PageStore((request) => clientRef.current?.send(request)), []);
+  const mailStore = useMemo(() => new MailStore((request) => clientRef.current?.send(request)), []);
+  const isReadingLetter = useSyncExternalStore(mailStore.subscribe, () => mailStore.letter !== null);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
   const switchboard = useMemo(() => new Switchboard((request) => clientRef.current?.send(request)), []);
   const serverClockOffsetRef = useRef(0);
@@ -544,7 +549,8 @@ export function App() {
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
     setGraphicsLost(false);
-  }, []);
+    boardStore.startSketching();
+  }, [boardStore]);
 
   const startPlaying = useCallback(() => {
     setPlaying(true);
@@ -583,11 +589,19 @@ export function App() {
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
-    soundEngine.syncVinylState(
-      Boolean(playingJukebox),
-      playingJukebox ? (playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID) : null,
+    soundEngine.setJukebox(
+      playingJukebox
+        ? {
+            track: playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID,
+            at: { x: playingJukebox.x * WORLD_SCALE, z: playingJukebox.y * WORLD_SCALE },
+          }
+        : null,
     );
   }, [furniture, soundEngine]);
+
+  useEffect(() => {
+    soundEngine.setLayout(layout);
+  }, [layout, soundEngine]);
 
   useEffect(() => {
     const enterAs = (id: RoomIdentity) => {
@@ -780,6 +794,7 @@ export function App() {
           pageStore.join();
           benchStore.setAll(msg.benches, msg.selfId);
           elsewhereStore.settle(msg.avatars.find(({ id }) => id === msg.selfId)?.elsewhere ?? null);
+          mailStore.join(msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -836,6 +851,10 @@ export function App() {
         }
         if (msg.type === "bench_updated") {
           benchStore.hear(msg.bench);
+          return;
+        }
+        if (msg.type === "rack_shown" || msg.type === "your_envelopes" || msg.type === "letter_opened") {
+          mailStore.hear(msg);
           return;
         }
         if (msg.type === "thing_updated") {
@@ -1429,7 +1448,7 @@ export function App() {
 
   const handleTypingPulse = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.playUserTypeSound(1);
+    soundEngine.cue("key");
     if (!typingActiveRef.current) {
       typingActiveRef.current = true;
       setIsSelfTyping(true);
@@ -1599,7 +1618,7 @@ export function App() {
     });
   }, []);
 
-  const handleVisitSpeaker = useCallback(({ zoneId }: AgentSpeaker) => {
+  const handleVisitSpeaker = useCallback(({ zoneId }: Pick<AgentSpeaker, "zoneId">) => {
     const desk = layoutRef.current.zones.find((zone) => zone.id === zoneId);
     if (!desk?.agentSeat) return;
     const { rect, agentSeat } = desk;
@@ -1608,6 +1627,16 @@ export function App() {
       y: Math.round(2 * rect.y + rect.h - agentSeat.y),
     });
   }, []);
+
+  const openThreadFromLetter = useCallback(
+    (hostId: string, threadId: string) => {
+      const desk = layoutRef.current.zones.find((zone) => zone.hostId === hostId && zone.targetThreadId === threadId);
+      if (!desk) return;
+      handleVisitSpeaker({ zoneId: desk.id });
+      setExpandedChatOpen(true);
+    },
+    [handleVisitSpeaker, setExpandedChatOpen],
+  );
 
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
@@ -2568,7 +2597,7 @@ export function App() {
               showHostModal ||
               showWardrobe ||
               expandedChatOpen ||
-              Boolean(openBoard || activeMiniGame || activeStand || mediaLightbox)
+              Boolean(openBoard || isReadingLetter || activeMiniGame || activeStand || mediaLightbox)
             }
             onUseMirror={() => setShowWardrobe(true)}
             onChangeLook={handleChangeLook}
@@ -2616,6 +2645,7 @@ export function App() {
             arcadeStore={arcadeStore}
             boardStore={boardStore}
             pageStore={pageStore}
+            mailStore={mailStore}
             openBoard={openBoard}
             benchStore={benchStore}
             switchboard={switchboard}
@@ -2645,7 +2675,7 @@ export function App() {
             onSelectVakhter={handleSelectVakhter}
           />
 
-          <WorldBubblesOverlay
+          {!isReadingLetter && <WorldBubblesOverlay
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             activeZone={activeZone}
             activeRoom={activeRoom}
@@ -2673,7 +2703,7 @@ export function App() {
             expandedChatOpen={expandedChatOpen}
             speaker={agentSpeech?.speaker ?? null}
             onVisitSpeaker={handleVisitSpeaker}
-          />
+          />}
 
           <div className="floating-hud">
             <button
@@ -3107,7 +3137,7 @@ export function App() {
               onDone={handleCloseBuildMode}
             />
           )}
-          {!buildMode && !activeMiniGame && !openBoard && !expandedChatOpen && (
+          {!buildMode && !activeMiniGame && !openBoard && !isReadingLetter && !expandedChatOpen && (
             <div className={threadComposerOpen || quickComposer || repliedZone ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
               {repliedZone && robotAsk ? (
                 <WorldComposer
@@ -3384,6 +3414,12 @@ export function App() {
             </button>
           </form>
         </div>
+      )}
+
+      {isReadingLetter && (
+        <Suspense fallback={null}>
+          <LetterReader store={mailStore} onOpenThread={openThreadFromLetter} />
+        </Suspense>
       )}
 
       {openBoard && (

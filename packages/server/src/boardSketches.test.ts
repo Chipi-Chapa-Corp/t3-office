@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { BoardElement, PlacedFurniture, ServerMessage } from "@t3-office/protocol";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Boards } from "./boards.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { OfficeState } from "./officeState.ts";
@@ -13,10 +16,10 @@ describe("a sketch by an agent", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  function openBoards(present: readonly string[], sees = (_: string) => true) {
+  function openBoards(present: readonly string[], sees = (_: string) => true, folder: string | null = null) {
     const sent: { to: string; message: ServerMessage }[] = [];
     const send = (to: string, message: ServerMessage) => void sent.push({ to, message });
-    const boards = new Boards(null, { office: new OfficeState(new HostRegistry()), boardAt: () => BOARD, canSee: sees, canDraw: () => true, present: () => present.map((id) => [id, id] as const), send, broadcast: () => undefined });
+    const boards = new Boards(folder, { office: new OfficeState(new HostRegistry()), boardAt: () => BOARD, canSee: sees, canDraw: () => true, present: () => present.map((id) => [id, id] as const), send, broadcast: () => undefined });
     const wanted = () => sent.flatMap(({ to, message }) => (message.type === "sketch_wanted" ? [{ to, id: message.id, elements: message.elements }] : []));
     const finish = (from: string, elements: BoardElement[]) => boards.handle({ type: "finish_sketch", sketch: wanted().at(-1)!.id, result: { elements, files: [], picture: null } }, { socketId: from, avatarId: from });
     return { boards, wanted, finish };
@@ -33,7 +36,7 @@ describe("a sketch by an agent", () => {
     expect(boards.drawnOn("b").map(({ by, element }) => [by, element.id])).toEqual([["agent:h", "real"]]);
   });
 
-  it("goes to the next browser when one is slow or leaves, and says so when none is there", async () => {
+  it("goes to the next browser when one is slow or leaves", async () => {
     const { boards, wanted, finish } = openBoards(["slow", "gone", "quick"]);
     const sketched = boards.sketch("b", "agent:h", DRAWING, false);
     await vi.advanceTimersByTimeAsync(15_000);
@@ -42,7 +45,6 @@ describe("a sketch by an agent", () => {
     expect(wanted().map(({ to }) => to)).toEqual(["slow", "gone", "quick"]);
     finish("quick", [box()]);
     expect(await sketched).toEqual({ drawn: 1 });
-    expect(await openBoards([]).boards.sketch("b", "agent:h", DRAWING, false)).toMatchObject({ refusal: expect.stringMatching(/Nobody/) });
   });
 
   it("takes away only the agent's own drawing, and only when the new one is there", async () => {
@@ -60,6 +62,51 @@ describe("a sketch by an agent", () => {
     expect(await again).toEqual({ drawn: 1 });
     expect(boards.drawnOn("b").map(({ element }) => element.id)).toEqual(["foreign", "new"]);
     expect(await boards.sketch("b", "agent:h", DRAWING, true)).toMatchObject({ refusal: expect.stringMatching(/fresh/) });
+  });
+
+  describe("in an empty office", () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "boards-"));
+    afterAll(() => fs.rmSync(folder, { recursive: true }));
+    const arrive = (boards: Boards, who: string) => boards.handle({ type: "watch_boards", boards: [] }, { socketId: who, avatarId: who });
+
+    it("waits over a restart for the first person who arrives, in the order it was asked for", async () => {
+      const empty = openBoards([], undefined, folder);
+      for (const agent of ["agent:h", "agent:other"]) expect(await empty.boards.sketch("b", agent, { elements: [{ type: "text", text: agent }] }, false)).toEqual({ isWaiting: true });
+      expect(empty.boards.waitingFor("b")).toBe(2);
+      const { boards, wanted, finish } = openBoards(["ann"], undefined, folder);
+      expect(wanted()).toEqual([]);
+      arrive(boards, "ann");
+      arrive(boards, "ann");
+      for (const id of ["first", "second"]) {
+        finish("ann", [box(id)]);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(boards.drawnOn("b").map(({ by, element }) => [by, element.id])).toEqual([["agent:h", "first"], ["agent:other", "second"]]);
+      expect(boards.waitingFor("b")).toBe(0);
+      expect(openBoards([], undefined, folder).boards.waitingFor("b")).toBe(0);
+    });
+
+    it("keeps ten drawings at most, and only the last one of an agent who replaces its own", async () => {
+      const { boards } = openBoards([]);
+      for (let i = 0; i < 10; i += 1) expect(await boards.sketch("b", `agent:${i}`, DRAWING, false)).toEqual({ isWaiting: true });
+      expect(await boards.sketch("b", "agent:late", DRAWING, true)).toMatchObject({ refusal: expect.stringMatching(/already wait/) });
+      vi.advanceTimersByTime(10_000);
+      expect(await boards.sketch("b", "agent:3", DRAWING, true)).toEqual({ isWaiting: true });
+      expect(boards.waitingFor("b")).toBe(10);
+    });
+
+    it("gives a drawing up that no browser survives", async () => {
+      const people: string[] = [];
+      const { boards, wanted } = openBoards(people);
+      await boards.sketch("b", "agent:h", DRAWING, false);
+      people.push("ann");
+      for (let i = 0; i < 5; i += 1) {
+        arrive(boards, "ann");
+        await vi.advanceTimersByTimeAsync(15_000);
+      }
+      expect(wanted()).toHaveLength(3);
+      expect(boards.waitingFor("b")).toBe(0);
+    });
   });
 
   it("is asked for the picture alone when the person who drew is gone before taking it", async () => {
