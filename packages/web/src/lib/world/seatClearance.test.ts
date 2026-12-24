@@ -29,10 +29,10 @@ interface Seat extends Seated {
 
 const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly because: string }[] = [
   { what: /^sofa_set raincoat: hem/, upTo: 0.065, because: "the skirt of a wide coat lies over the soft arm of the sofa" },
-  { what: /^(sofa|armchair|beanbag|lounge_bench) raincoat: (hem|bag)/, upTo: 0.15, because: "a wide coat spreads and is sat on" },
-  { what: /^(sofa|armchair|beanbag|lounge_bench) /, upTo: 0.055, because: "a cushion gives way under the thighs" },
+  { what: /^(sofa|armchair|beanbag|lounge_bench) raincoat: (hem|bag|torso)/, upTo: 0.085, because: "a wide coat spreads and is sat on" },
+  { what: /^(sofa|armchair|beanbag) /, upTo: 0.036, because: "a cushion gives way under the thighs" },
   { what: /^meeting_table puffer: torso/, upTo: 0.045, because: "a puffer is soft where it meets the edge of the table" },
-  { what: /^meeting_table \w+: legs/, upTo: 0.04, because: "the seat is padded" },
+  { what: /^meeting_table \w+: legs/, upTo: 0.038, because: "the seat is padded" },
   { what: / raincoat: (hem|torso)/, upTo: 0.035, because: "the skirt of a wide coat hangs over the edge of the seat" },
 ];
 

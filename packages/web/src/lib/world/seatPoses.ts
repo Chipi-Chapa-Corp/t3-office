@@ -3,7 +3,7 @@ import type { Vec } from "./sculptor.ts";
 
 export interface Posture {
   readonly verb: string;
-  readonly feet: "floor" | "tucked" | "stretched" | "free";
+  readonly feet: "floor" | "tucked" | "free";
   readonly back: number;
   readonly thigh: number;
   readonly shin: number;
@@ -19,7 +19,6 @@ export interface SeatPose extends Perch {
 
 export const UPRIGHT: Posture = { verb: "Sit down", feet: "floor", back: 0, thigh: -1.44, shin: 0, toes: 0, arm: -0.22, elbow: -0.68 };
 export const AT_TABLE: Posture = { ...UPRIGHT, feet: "tucked", arm: -0.3, elbow: -1 };
-export const LOUNGING: Posture = { ...UPRIGHT, feet: "stretched", back: -0.12 };
 const RECLINED: Posture = { verb: "Lean back", feet: "free", back: -0.56, thigh: -1.72, shin: -0.4, toes: 0, arm: -0.3, elbow: -0.75 };
 const LYING: Posture = { verb: "Lie down", feet: "free", back: -1.3, thigh: -1.8, shin: -1.85, toes: 0, arm: -2.75, elbow: -2.1 };
 const GROUNDED: Posture = { verb: "Sit down", feet: "free", back: -0.24, thigh: -2.15, shin: -0.6, toes: 0, arm: 0.62, elbow: 0 };

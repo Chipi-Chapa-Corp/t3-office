@@ -23,9 +23,8 @@ const MEETING_CHAIRS = [[0, 17.75], [18.1, -16.8], [-18.1, -16.8]] as const;
 
 export function getSeatHeight(kind: FurnitureKind): number {
   if (kind === "beanbag") return 0.49;
-  if (kind === "armchair") return 0.51;
+  if (kind === "armchair") return 0.49;
   if (kind === "lounge_bench") return 0.47;
-  if (kind === "sofa") return 0.53;
   return 0.5;
 }
 
@@ -48,13 +47,13 @@ export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
 
   if (item.kind === "sofa") {
     return [-17.5, 0, 17.5].map((lx, slot) => {
-      const p = toWorldOffset(lx, 6.75);
+      const p = toWorldOffset(lx, 4.75);
       return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
     });
   }
   if (item.kind === "lounge_bench") {
     return [-12.4, 12.4].map((lx, slot) => {
-      const p = toWorldOffset(lx, 3.5);
+      const p = toWorldOffset(lx, 3);
       return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
     });
   }
@@ -67,11 +66,11 @@ export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
     });
   }
   if (item.kind === "armchair") {
-    const p = toWorldOffset(0, 6.5);
+    const p = toWorldOffset(0, 4.5);
     return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
   }
   if (item.kind === "beanbag") {
-    const p = toWorldOffset(0, 4);
+    const p = toWorldOffset(0, 2.5);
     return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
   }
   return [];
