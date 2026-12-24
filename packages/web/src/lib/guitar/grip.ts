@@ -7,9 +7,6 @@ import { VOICES } from "./voices.ts";
 
 const STRUM_REACH = 0.05;
 const STRUMS_BELOW = 0.015;
-const ABOVE_THE_STRINGS = 0.05;
-const ARCHED: Vec = [-0.36, -0.92, -0.16];
-const FROM_BRIDGE = 0.11;
 const HOME_FRET = 2.6;
 const SLIDE = 2.2;
 
@@ -51,11 +48,14 @@ export interface Stance {
   readonly up: number;
   readonly yaw: number;
   readonly tilt: number;
+  readonly arch: number;
+  readonly above: number;
+  readonly from: number;
 }
 
-const PLAYED: Stance = { x: -0.2, y: 1.029, z: 0.184, up: 0.337, yaw: 0.128, tilt: 0.55 };
+const PLAYED: Stance = { x: -0.006, y: 1.19, z: 0.159, up: 0.514, yaw: 0.2, tilt: 0.335, arch: 0.365, above: 0.046, from: 0.06 };
 
-export function playedAt(model: GuitarModel, { x, y, z, up, yaw, tilt }: Stance): (chord: number, beat: number) => Hold {
+export function playedAt(model: GuitarModel, { x, y, z, up, yaw, tilt, arch, above, from }: Stance): (chord: number, beat: number) => Hold {
   const { tuning } = VOICES[model.voice];
   const pose: Pose = { at: [x, y, z + model.depth], turn: turnTo([Math.cos(up), Math.sin(up), yaw], [0, tilt, 1]) };
   const view: Pose = { at: [-0.06, -0.3, 0.56], turn: turnTo([1, 0.16, -0.12], [0, 0.9, -0.44]) };
@@ -63,7 +63,7 @@ export function playedAt(model: GuitarModel, { x, y, z, up, yaw, tilt }: Stance)
   return (chord, beat) => ({
     ...pose,
     hands: [
-      { at: [model.bridge + (FROM_BRIDGE * model.scale) / 0.6, ABOVE_THE_STRINGS, STRUMS_BELOW - strumHand(tuning, beat * BAR) * STRUM_REACH], palm: ARCHED, fingers: null, fold: 0.1 },
+      { at: [model.bridge + (from * model.scale) / 0.6, above, STRUMS_BELOW - strumHand(tuning, beat * BAR) * STRUM_REACH], palm: [-0.3, -Math.cos(arch), -Math.sin(arch)], fingers: [0.3, -Math.sin(arch), Math.cos(arch)], fold: 0.1 },
       { at: [frets[chord]!, -0.008, 0.026], palm: [0, 0, -1], fingers: [0, 1, 0], fold: 0.75 },
     ],
     gaze: 0.24,

@@ -38,7 +38,7 @@ export const wateringCan: ThingSpec = {
   halfLength: 0.2,
   rests: { put: rest, fallen: [rest, ...[-1, 1].map((side) => ({ roll: (side * Math.PI) / 2, lift: SIZE[0] / 2, motion: AT_REST }))] },
   body: { type: "rigid", centre: MIDDLE, size: SIZE, corners: boxCorners(MIDDLE, SIZE), bounce: 0.25, friction: 0.5, sparks: false },
-  carry: { type: "held", at: [-0.365, 0.52, 0.12], turn: [0, 0, 0], hands: [clasp([0, 0.33, 0], 0.011, [-1, 0.3, 0], [0, -1, 0]), null], gaze: 0, view: { at: [-0.24, -0.62, 0.5], turn: [0, 0.1, 0] } },
+  carry: { type: "held", at: [-0.365, 0.52, 0.12], turn: [0, 0, 0], hands: [clasp([0, 0.33, 0], 0.011, [-1, 0.3, 0]), null], gaze: 0, view: { at: [-0.24, -0.62, 0.5], turn: [0, 0.1, 0] } },
   use: {
     type: "pour",
     start: "Water",
