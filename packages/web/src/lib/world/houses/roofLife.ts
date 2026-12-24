@@ -3,19 +3,16 @@ import type { Masonry } from "../masonry.ts";
 import { seeded } from "../random.ts";
 import type { Block } from "../roofs.ts";
 import type { Site } from "../site.ts";
+import { puffs } from "./steam.ts";
 
 const POTS = [0xb0705a, 0xa05f48, 0xc99a72] as const;
 const DECK = 0x8c684e;
-const SMOKE = 0xd9d6d0;
-const PUFFS = 9;
-const SPARK = 0.04;
 const HEARTHS_IN_USE = 0.4;
 
 function smoke({ stance, stone }: Site, x: number, y: number, z: number): void {
   const pot = stance.at(x, y, z);
   const hearth = seeded(1 + Math.abs(Math.round(pot.x * 97 + pot.z * 9973)))();
-  if (hearth > HEARTHS_IN_USE) return;
-  for (let i = 0; i < PUFFS; i += 1) stone.quad([x - SPARK, y, z + SPARK], [x + SPARK, y, z + SPARK], [x + SPARK, y, z - SPARK], [x - SPARK, y, z - SPARK], "smoke", SMOKE, [1, 1, i / PUFFS, hearth]);
+  if (hearth <= HEARTHS_IN_USE) puffs(stone, x, y, z, hearth);
 }
 
 export function stack(site: Site, x: number, y: number, z: number, h: number, length: number, color: number): void {
