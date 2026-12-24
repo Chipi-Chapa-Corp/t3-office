@@ -11,6 +11,7 @@ interface Weft {
   readonly unit: readonly [width: number, height: number];
   readonly count: readonly [columns: number, courses: number];
   readonly bond?: number;
+  readonly isUpright?: true;
   readonly tone: (piece: Piece) => number;
   readonly edge: (piece: Piece, ramp: number, x: number, y: number) => number;
 }
@@ -43,7 +44,7 @@ export const WEFTS: Record<Weave, Weft> = {
   },
   tiles: { unit: [0.4, 0.4], count: [4, 4], tone: ({ id }) => 0.92 + 0.12 * id, edge: seam(({ isOdd, rim }) => (isOdd ? -rim : rim)) },
   clapboard: { unit: [2.3, 0.17], count: [2, 16], bond: 0.37, tone: ({ id, up }) => (0.97 + 0.05 * id) * (1.03 - 0.06 * up), edge: seam(({ up }) => (1 - up) * 0.17 - 0.014) },
-  planks: { unit: [0.19, 3.4], count: [16, 1], tone: ({ id }) => 0.8 + 0.34 * id, edge: seam(({ across }) => Math.min(across, 1 - across) * 0.19 - 0.006) },
+  planks: { unit: [1.7, 0.19], count: [2, 16], bond: 0.37, isUpright: true, tone: ({ id }) => 0.8 + 0.34 * id, edge: seam(({ up }) => Math.min(up, 1 - up) * 0.19 - 0.006) },
   ivy: { unit: [0.125, 0.1], count: [16, 20], bond: 0.5, tone: leafTone, edge: growth },
 };
 
@@ -68,14 +69,15 @@ function growth(piece: Piece, _ramp: number, x: number, y: number): number {
   return Math.abs(fract((x + 0.07 * Math.sin(y * Math.PI)) * 3) - 0.5) < 0.033 ? 0.24 : 1;
 }
 
-export function spanOf({ unit, count }: Weft): readonly [width: number, height: number] {
-  return [unit[0] * count[0], unit[1] * count[1]];
+export function spanOf({ unit, count, isUpright }: Weft): readonly [width: number, height: number] {
+  const [along, up] = [unit[0] * count[0], unit[1] * count[1]];
+  return isUpright ? [up, along] : [along, up];
 }
 
-function pieceAt({ unit, count, bond = 0 }: Weft, u: number, v: number): Piece {
-  const rise = v * count[1];
+function pieceAt({ unit, count, bond = 0, isUpright }: Weft, u: number, v: number): Piece {
+  const rise = (isUpright ? u : v) * count[1];
   const course = Math.floor(rise);
-  const along = u * count[0] + bond * course;
+  const along = (isUpright ? v : u) * count[0] + bond * course;
   const column = Math.floor(along) % count[0];
   const [across, up] = [along % 1, rise % 1];
   return { id: hash(column, course), isOdd: (column + course) % 2 === 1, across, up, rim: Math.min(Math.min(across, 1 - across) * unit[0], Math.min(up, 1 - up) * unit[1]) };

@@ -1,12 +1,13 @@
 import { CLOTHS, KEEPSAKE_SIZE } from "./dressings.ts";
 import { LONG_WALL } from "./murals.ts";
 import { ROOM, SET_SIZE } from "./rooms.ts";
-import { PICTURES } from "./sheet.ts";
+import { MURALS, PICTURES } from "./sheet.ts";
 
 const PICTURE_TEXELS = Math.round(PICTURES.size * 0.234);
 
 export const PICTURES_GLSL = `
 uniform sampler2DArray uPictures;
+uniform sampler2DArray uMurals;
 
 float pictureLod(float px) { return log2(px * ${PICTURE_TEXELS}.0); }
 
@@ -32,7 +33,8 @@ vec4 furnitureAt(float which, vec2 at, float lod) {
 vec3 muralAt(vec2 uv, vec2 size, float seed, float px) {
   vec2 at = seed == 0.0 ? vec2(fract(uv.x / ${LONG_WALL}), uv.y / size.y) : uv / size;
   float which = step(0.001, seed) + step(0.7, seed) + step(0.85, seed);
-  return pictureAt(at, ${PICTURES.murals}.0 + which, log2(px * ${PICTURES.size}.0 / min(size.x, ${LONG_WALL}))).rgb * 0.94;
+  vec3 seen = textureLod(uMurals, vec3(at, which), log2(px * ${MURALS.size}.0 / min(size.x, ${LONG_WALL}))).rgb;
+  return seen * seen * 0.94;
 }
 
 vec2 projected(vec2 at, vec2 halfRoom, float deep) {

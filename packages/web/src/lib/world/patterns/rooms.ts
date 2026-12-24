@@ -210,9 +210,9 @@ function table(color: Color, isRound: boolean): Wall {
 const SETS = [sofa([0.56, 0.3, 0.22]), table([0.24, 0.34, 0.42], true), sofa([0.26, 0.4, 0.42]), table([0.5, 0.18, 0.14], false)] as const;
 
 export function paintRooms(sheet: Uint8ClampedArray): void {
-  for (let i = 0; i < ROOMS; i += 1) picture(sheet, i, { x: 0, y: 0, w: 1, h: 1 }, paintRoom(FURNISHED[i]!));
+  for (let i = 0; i < ROOMS; i += 1) picture(sheet, PICTURES, i, { x: 0, y: 0, w: 1, h: 1 }, paintRoom(FURNISHED[i]!));
   SETS.forEach((draw, i) =>
-    picture(sheet, PICTURES.furnishings, { x: (i % 2) / 2, y: Math.floor(i / 2) / 2, w: 0.5, h: 0.5 }, (u, v, ink) => {
+    picture(sheet, PICTURES, PICTURES.furnishings, { x: (i % 2) / 2, y: Math.floor(i / 2) / 2, w: 0.5, h: 0.5 }, (u, v, ink) => {
       ink.lay(WALNUT, 0);
       draw(ink, (u - 0.5) * SET_SIZE, v * SET_SIZE);
     }),

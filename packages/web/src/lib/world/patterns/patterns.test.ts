@@ -4,14 +4,16 @@ import { HABIT, HOUSEHOLDS } from "../windows.ts";
 import { packPatterns, unpackPatterns } from "./patternPack.ts";
 import { paintPatterns } from "./patterns.ts";
 import { PICTURES, WEAVES } from "./sheet.ts";
-import { type Weave, WEFTS } from "./weaves.ts";
 
 const painted = paintPatterns();
 
-function weaveAt(layer: number, along: number, across: number, isRow: boolean): number {
+function weaveAt(layer: number, along: number, across: number, isRow: boolean): readonly [tone: number, edge: number] {
   const [column, row] = isRow ? [across, along] : [along, across];
-  return painted.weaves[((layer * WEAVES.size + row) * WEAVES.size + column) * WEAVES.channels]!;
+  const at = ((layer * WEAVES.size + row) * WEAVES.size + column) * WEAVES.channels;
+  return [painted.weaves[at]!, painted.weaves[at + 1]!];
 }
+
+const LINE = Array.from({ length: WEAVES.size }, (_, spot) => spot);
 
 function coverAt(layer: number, column: number, row: number): number {
   return painted.pictures[((layer * PICTURES.size + row) * PICTURES.size + column) * PICTURES.channels + 3]!;
@@ -23,12 +25,21 @@ it("brings the paint from the build to the browser byte for byte", () => {
   expect(Buffer.compare(Buffer.from(again.pictures), Buffer.from(painted.pictures))).toBe(0);
 });
 
-it.each(["noise", ...Object.keys(WEFTS)] as (Weave | "noise")[])("repeats %s over a long wall without a seam", (name) => {
-  const largestStep = (from: number, to: number, isRow: boolean) =>
-    Math.max(...Array.from({ length: WEAVES.size }, (_, across) => Math.abs(weaveAt(WEAVES[name], from, across, isRow) - weaveAt(WEAVES[name], to, across, isRow))));
+it.each(["noise", "slate", "ivy"] as const)("repeats %s without a sharper step than it has inside", (name) => {
+  const largestStep = (from: number, to: number, isRow: boolean) => Math.max(...LINE.map((across) => Math.abs(weaveAt(WEAVES[name], from, across, isRow)[0] - weaveAt(WEAVES[name], to, across, isRow)[0])));
   for (const isRow of [false, true]) {
-    const inside = Math.max(...Array.from({ length: WEAVES.size - 1 }, (_, along) => largestStep(along, along + 1, isRow)));
+    const inside = Math.max(...LINE.slice(1).map((along) => largestStep(along - 1, along, isRow)));
     expect(largestStep(WEAVES.size - 1, 0, isRow)).toBeLessThanOrEqual(inside + 4);
+  }
+});
+
+it.each(["brick", "stone", "tiles", "clapboard", "planks"] as const)("keeps a piece of %s that crosses the repeat in one piece", (name) => {
+  for (const isRow of [false, true]) {
+    const broken = LINE.filter((across) => {
+      const [[tone, edge], [nextTone, nextEdge]] = [weaveAt(WEAVES[name], WEAVES.size - 1, across, isRow), weaveAt(WEAVES[name], 0, across, isRow)];
+      return Math.abs(tone - nextTone) > 4 && Math.max(edge, nextEdge) < 64;
+    });
+    expect(broken.length / WEAVES.size).toBeLessThanOrEqual(1 / 16);
   }
 });
 

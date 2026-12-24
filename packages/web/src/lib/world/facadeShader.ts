@@ -185,7 +185,7 @@ if (kind == ${FACADE.inside}) {
   float edge = inset - 0.2 * smoothstep(0.35, 0.8, cloud.r) * smoothstep(0.7, 1.6, size.x);
   float density = 0.35 + 0.96 * smoothstep(0.0, min(0.2, size.x * 0.25), edge) + 0.6 * (cloud.g - 0.62) - 0.1 * vPlan.x;
   if (inset < 0.0 || woven.g - 0.4 * smoothstep(0.01, 0.05, px) > 0.7 * min(density, 1.3) || shade < 0.4 * min(vPlan.x, 1.0)) discard;
-  tone = mix(base * (0.5 + 0.25 * vPlan.x), vec3(0.07, 0.018, 0.007), smoothstep(1.7, 1.85, shade));
+  tone = mix(base * (0.5 + 0.25 * vPlan.x), vec3(0.098, 0.04, 0.013), smoothstep(1.7, 1.85, shade));
   tone = mix(tone, vec3(0.28, 0.17, 0.11), smoothstep(0.45, 0.35, shade));
 } else if (kind == ${FACADE.mural}) {
   tone = muralAt(uv, size, seed, px);

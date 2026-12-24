@@ -1,8 +1,4 @@
-import { openSheet, type Painted, PICTURES, type Sheet, WEAVES } from "./sheet.ts";
-
-function sizeOf({ size, layers, channels }: Sheet): number {
-  return size * size * layers * channels;
-}
+import { openSheets, type Painted, type Sheet, SHEETS, sizeOf } from "./sheet.ts";
 
 function translate({ size, layers, channels }: Sheet, pixels: Uint8ClampedArray, packed: Uint8Array, isOpening: boolean): void {
   const line = size * channels;
@@ -27,16 +23,22 @@ function translate({ size, layers, channels }: Sheet, pixels: Uint8ClampedArray,
   }
 }
 
-export function packPatterns({ weaves, pictures }: Painted): Uint8Array {
-  const packed = new Uint8Array(sizeOf(WEAVES) + sizeOf(PICTURES));
-  translate(WEAVES, weaves, packed, false);
-  translate(PICTURES, pictures, packed.subarray(sizeOf(WEAVES)), false);
+function translateAll(painted: Painted, packed: Uint8Array, isOpening: boolean): void {
+  let from = 0;
+  for (const name of Object.keys(SHEETS) as (keyof Painted)[]) {
+    translate(SHEETS[name], painted[name], packed.subarray(from), isOpening);
+    from += sizeOf(SHEETS[name]);
+  }
+}
+
+export function packPatterns(painted: Painted): Uint8Array {
+  const packed = new Uint8Array(Object.values(SHEETS).reduce((size, sheet) => size + sizeOf(sheet), 0));
+  translateAll(painted, packed, false);
   return packed;
 }
 
 export function unpackPatterns(packed: Uint8Array): Painted {
-  const [weaves, pictures] = [openSheet(WEAVES), openSheet(PICTURES)];
-  translate(WEAVES, weaves, packed, true);
-  translate(PICTURES, pictures, packed.subarray(sizeOf(WEAVES)), true);
-  return { weaves, pictures };
+  const painted = openSheets();
+  translateAll(painted, packed, true);
+  return painted;
 }

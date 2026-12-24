@@ -16,12 +16,11 @@ export interface Sheet {
 export const WEAVES = { size: 512, layers: 8, channels: 2, brick: 0, noise: 1, stone: 2, slate: 3, tiles: 4, clapboard: 5, planks: 6, ivy: 7 } as const;
 export const PATTERN_PACK = "models/patterns.pack";
 export const ROOMS = 8;
-export const PICTURES = { size: 256, layers: ROOMS + 6, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1, murals: ROOMS + 2 } as const;
+export const PICTURES = { size: 256, layers: ROOMS + 2, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1 } as const;
+export const MURALS = { size: 512, layers: 4, channels: 4 } as const;
+export const SHEETS = { weaves: WEAVES, pictures: PICTURES, murals: MURALS } as const;
 
-export interface Painted {
-  readonly weaves: Uint8ClampedArray<ArrayBuffer>;
-  readonly pictures: Uint8ClampedArray<ArrayBuffer>;
-}
+export type Painted = Readonly<Record<keyof typeof SHEETS, Uint8ClampedArray<ArrayBuffer>>>;
 
 export class Ink {
   red = 0;
@@ -51,8 +50,12 @@ export class Ink {
   }
 }
 
-export function openSheet({ size, layers, channels }: Sheet): Uint8ClampedArray<ArrayBuffer> {
-  return new Uint8ClampedArray(size * size * channels * layers);
+export function sizeOf({ size, layers, channels }: Sheet): number {
+  return size * size * layers * channels;
+}
+
+export function openSheets(): Painted {
+  return { weaves: new Uint8ClampedArray(sizeOf(WEAVES)), pictures: new Uint8ClampedArray(sizeOf(PICTURES)), murals: new Uint8ClampedArray(sizeOf(MURALS)) };
 }
 
 export function weave(sheet: Uint8ClampedArray, layer: number, toneAt: (u: number, v: number) => number, edgeAt: (u: number, v: number) => number): void {
@@ -68,18 +71,17 @@ export function weave(sheet: Uint8ClampedArray, layer: number, toneAt: (u: numbe
   }
 }
 
-export function picture(sheet: Uint8ClampedArray, layer: number, { x, y, w, h }: Cell, draw: (u: number, v: number, ink: Ink) => void): void {
-  const { size } = PICTURES;
+export function picture(sheet: Uint8ClampedArray, { size, channels }: Sheet, layer: number, { x, y, w, h }: Cell, draw: (u: number, v: number, ink: Ink) => void): void {
   const ink = new Ink();
   for (let row = 0; row < h * size; row += 1) {
-    let at = ((layer * size + y * size + row) * size + x * size) * PICTURES.channels;
+    let at = ((layer * size + y * size + row) * size + x * size) * channels;
     for (let column = 0; column < w * size; column += 1) {
       draw((column + 0.5) / (w * size), (row + 0.5) / (h * size), ink);
       sheet[at] = Math.sqrt(ink.red) * 255;
       sheet[at + 1] = Math.sqrt(ink.green) * 255;
       sheet[at + 2] = Math.sqrt(ink.blue) * 255;
       sheet[at + 3] = ink.alpha * 255;
-      at += PICTURES.channels;
+      at += channels;
     }
   }
 }

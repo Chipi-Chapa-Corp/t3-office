@@ -75,8 +75,8 @@ function booksOnSill(x: number, y: number, ink: Ink): void {
 const THINGS: readonly Draw[] = [plant(7, 0), plant(9, 2), plant(5, 4), cat([0.09, 0.08, 0.09]), cat([0.72, 0.42, 0.18]), vase([0.8, 0.28, 0.3]), vase([0.9, 0.84, 0.7]), booksOnSill];
 
 export function paintDressings(sheet: Uint8ClampedArray): void {
-  HANGINGS.forEach((draw, i) => picture(sheet, PICTURES.dressings, { x: i / CLOTHS, y: 0, w: 1 / CLOTHS, h: 0.5 }, draw));
+  HANGINGS.forEach((draw, i) => picture(sheet, PICTURES, PICTURES.dressings, { x: i / CLOTHS, y: 0, w: 1 / CLOTHS, h: 0.5 }, draw));
   THINGS.forEach((draw, i) =>
-    picture(sheet, PICTURES.dressings, { x: (i % 4) / 4, y: 0.5 + Math.floor(i / 4) / 4, w: 0.25, h: 0.25 }, (u, v, ink) => draw((u - 0.5) * KEEPSAKE_SIZE, v * KEEPSAKE_SIZE, ink)),
+    picture(sheet, PICTURES, PICTURES.dressings, { x: (i % 4) / 4, y: 0.5 + Math.floor(i / 4) / 4, w: 0.25, h: 0.25 }, (u, v, ink) => draw((u - 0.5) * KEEPSAKE_SIZE, v * KEEPSAKE_SIZE, ink)),
   );
 }

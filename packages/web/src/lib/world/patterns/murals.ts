@@ -1,5 +1,5 @@
 import { covers, distance, hash, smoothstep } from "./shapes.ts";
-import { type Color, type Ink, picture, PICTURES } from "./sheet.ts";
+import { type Color, type Ink, MURALS, picture } from "./sheet.ts";
 
 export const LONG_WALL = 10.4;
 const WALL_HEIGHT = 2.3;
@@ -18,7 +18,7 @@ function hills(width: number, height: number, texel: number, ink: Ink, x: number
   ink.lay(mix([0.62, 0.44, 0.28], [0.24, 0.34, 0.38], smoothstep(0, height, y)));
   const sun = distance(x - width * 0.62, y - height * 0.62) - height * 0.3;
   ink.over([0.8, 0.52, 0.22], covers(sun, texel));
-  ink.over(CHALK, covers(Math.abs(sun - 0.05 * height) - 0.012 * height, texel));
+  ink.over(CHALK, covers(Math.abs(sun - 0.12) - 0.025, texel));
   RIDGES.forEach((color, k) => {
     const along = (x / width) * TURN;
     const ridge = height * (0.66 - k * 0.17) + 0.26 * Math.sin(along * (1 + (k % 2)) + k * 2.1) + 0.1 * Math.sin(along * 4 + k * 4);
@@ -36,7 +36,7 @@ function sprayed(u: number, v: number, ink: Ink): void {
 }
 
 function flowers(seed: number): (u: number, v: number, ink: Ink) => void {
-  const texel = FLANK / PICTURES.size;
+  const texel = FLANK / MURALS.size;
   return (u, v, ink) => {
     const [x, y] = [u * FLANK, v * FLANK];
     ink.lay(mix([0.035, 0.085, 0.115], [0.42, 0.17, 0.1], smoothstep(FLANK * 0.15, FLANK, y)));
@@ -58,7 +58,7 @@ function flowers(seed: number): (u: number, v: number, ink: Ink) => void {
 }
 
 export function paintMurals(sheet: Uint8ClampedArray): void {
-  const texel = FLANK / PICTURES.size;
+  const texel = FLANK / MURALS.size;
   const walls = [sprayed, (u: number, v: number, ink: Ink) => hills(FLANK, FLANK, texel, ink, u * FLANK, v * FLANK), flowers(1), flowers(2)];
-  walls.forEach((draw, i) => picture(sheet, PICTURES.murals + i, { x: 0, y: 0, w: 1, h: 1 }, draw));
+  walls.forEach((draw, i) => picture(sheet, MURALS, i, { x: 0, y: 0, w: 1, h: 1 }, draw));
 }
