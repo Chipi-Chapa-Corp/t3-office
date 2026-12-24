@@ -14,13 +14,18 @@ export interface Sheet {
 }
 
 export const WEAVES = { size: 512, layers: 8, channels: 2, brick: 0, noise: 1, stone: 2, slate: 3, tiles: 4, clapboard: 5, planks: 6, ivy: 7 } as const;
-export const PATTERN_PACK = "models/patterns.bin";
 export const ROOMS = 8;
 export const PICTURES = { size: 256, layers: ROOMS + 2, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1 } as const;
 export const MURALS = { size: 512, layers: 4, channels: 4 } as const;
 export const SHEETS = { weaves: WEAVES, pictures: PICTURES, murals: MURALS } as const;
 
-export type Painted = Readonly<Record<keyof typeof SHEETS, Uint8ClampedArray<ArrayBuffer>>>;
+export type SheetName = keyof typeof SHEETS;
+export const SHEET_NAMES = Object.keys(SHEETS) as SheetName[];
+export type Painted = Readonly<Record<SheetName, Uint8ClampedArray<ArrayBuffer>>>;
+
+export function packOf(name: SheetName): string {
+  return `models/${name}.bin`;
+}
 
 export class Ink {
   red = 0;
@@ -54,8 +59,8 @@ export function sizeOf({ size, layers, channels }: Sheet): number {
   return size * size * layers * channels;
 }
 
-export function openSheets(): Painted {
-  return { weaves: new Uint8ClampedArray(sizeOf(WEAVES)), pictures: new Uint8ClampedArray(sizeOf(PICTURES)), murals: new Uint8ClampedArray(sizeOf(MURALS)) };
+export function openSheet(sheet: Sheet): Uint8ClampedArray<ArrayBuffer> {
+  return new Uint8ClampedArray(sizeOf(sheet));
 }
 
 export function weave(sheet: Uint8ClampedArray, { size, channels }: Sheet, layer: number, toneAt: (u: number, v: number) => number, edgeAt: (u: number, v: number) => number): void {
