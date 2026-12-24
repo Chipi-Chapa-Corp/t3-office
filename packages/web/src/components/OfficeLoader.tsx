@@ -76,13 +76,7 @@ export function OfficeLoader({
   }
 
   const connectionWeight = connected ? (joined ? 0.2 : 0.14) : 0.04;
-  const modelRatio =
-    modelProgress.total > 0
-      ? Math.min(1, modelProgress.loaded / modelProgress.total)
-      : modelProgress.done
-        ? 1
-        : 0;
-  const modelWeight = modelRatio * 0.2;
+  const modelWeight = Math.min(1, modelProgress.loaded / modelProgress.total) * 0.2;
   const sceneWeight = sceneReady ? 0.6 : shaderProgress * 0.25 + firstFrameProgress * 0.3;
   const progress = connectionWeight + modelWeight + sceneWeight;
   const percent = Math.round(progress * 100);

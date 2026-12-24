@@ -53,22 +53,13 @@
   cursor: pointer;
 }
 
-.board-tool:hover:not(:disabled) {
+.board-tool:hover {
   background: var(--hover);
 }
 
 .board-tool.is-chosen {
   background: var(--hover);
   box-shadow: inset 0 0 0 0.125rem var(--text);
-}
-
-.board-tool:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.board-gap {
-  width: 0.75rem;
 }
 
 .board-letter {
