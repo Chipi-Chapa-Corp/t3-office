@@ -32,7 +32,7 @@ function planOf({ halfWidth, back, front, height, doorX }: Room) {
     pump: [-side * (halfWidth - 0.3), 0, front - 1.2] as Vec,
     settee: [side * (halfWidth - 0.36), 0, front - 1.9] as Vec,
     stand: [side * 0.7, 0, front - 2.6] as Vec,
-    clock: [side * 0.62, 2.05, back + CLOCK.out] as Vec,
+    clock: [side * 0.15, 2.05, back + CLOCK.out] as Vec,
     lamps: [[0, height, front - 1.9], [board[0], height, back + 1.5], [counter[0], height, back + 3]] as readonly Vec[],
   };
 }

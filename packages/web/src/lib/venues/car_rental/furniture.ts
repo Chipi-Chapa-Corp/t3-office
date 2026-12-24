@@ -157,7 +157,7 @@ function toyStand(): Carver {
   a.ring(0.202, 0.0062, [0, 0, top + 0.006], CREAM, 32, 5);
   for (let nth = 0; nth < bays; nth += 1) {
     a.at([0, 0, top + 0.0042], [0, 0, bayTurn(nth)], () => {
-      a.print(BAYS[nth]!, 0.046, [0, -radius - 0.0012, -0.039], NAVY, [0, 0, 0], 0.0044);
+      a.print(BAYS[nth]!, 0.13, [0, -STAND.out, 0], CREAM, FLAT, 0.0105);
       a.quad(0.044, 0.0062, [0, -0.245, 0], CREAM, { turn: FLAT });
     });
     a.at([0, 0, top + 0.0042], [0, 0, bayTurn(nth + 0.5)], () => a.quad(0.0085, 0.36, [0, -0.432, 0], CREAM, { turn: FLAT }));
