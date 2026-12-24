@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Vec } from "../world/sculptor.ts";
 import { CAT } from "./beast.ts";
-import { KEEPS, Leading, type Led, type Route } from "./leading.ts";
+import type { Moment } from "./journey.ts";
+import { KEEPS, Leading, type Route } from "./leading.ts";
 
 const FRAME = 1 / 60;
 const STOREY: Vec = [0, -3.2, -9.55];
@@ -10,8 +11,8 @@ const lower = ([x, y, z]: Vec, storeys: number): Vec => [x + STOREY[0] * storeys
 const DOOR: readonly Vec[] = [[0, 0, -2.5], [0, -3.2, -6.95]];
 const STAIRS: Route = { points: [...DOOR.map((at) => lower(at, -1)), WAITS, ...DOOR, lower(WAITS, 1)], waitsAt: 2, turn: 0.4 };
 
-const apart = (a: Vec, b: Led) => Math.hypot(a[0] - b.x, a[1] - b.y, a[2] - b.z);
-const offTheRoute = ({ x, y, z }: Led) =>
+const apart = (a: Vec, b: Moment) => Math.hypot(a[0] - b.x, a[1] - b.y, a[2] - b.z);
+const offTheRoute = ({ x, y, z }: Moment) =>
   Math.min(...STAIRS.points.slice(1).map((to, i) => {
     const from = STAIRS.points[i]!;
     const [along, at] = [to.map((value, axis) => value - from[axis]!), [x, y, z].map((value, axis) => value - from[axis]!)];
@@ -19,7 +20,7 @@ const offTheRoute = ({ x, y, z }: Led) =>
     return Math.hypot(...at.map((value, axis) => value - along[axis]! * share));
   }));
 
-function chase(speed: number, from: Vec, seconds: number): { readonly led: Led; readonly you: Vec }[] {
+function chase(speed: number, from: Vec, seconds: number): { readonly led: Moment; readonly you: Vec }[] {
   const leading = new Leading(CAT, STAIRS);
   const way: Vec[] = [from, ...DOOR];
   let [you, leg] = [from, 1];

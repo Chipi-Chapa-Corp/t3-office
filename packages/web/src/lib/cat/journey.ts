@@ -11,6 +11,7 @@ export interface Moment {
   readonly y: number;
   readonly z: number;
   readonly heading: number;
+  readonly pitch: number;
   readonly pose: Pose;
 }
 
@@ -48,10 +49,10 @@ export function trackThrough(spots: readonly (readonly [x: number, z: number])[]
 
 export const trackOf = ({ path }: CatPlan): Track => trackThrough(path.map(({ x, y }) => [x * WORLD_SCALE, y * WORLD_SCALE]));
 
-const restOn = ({ poses }: Beast, { x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pose: poses[doing] });
+const restOn = ({ poses }: Beast, { x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pitch: 0, pose: poses[doing] });
 
 export function blendMoments(from: Moment, to: Moment, share: number): Moment {
-  return { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), z: mix(from.z, to.z, share), heading: from.heading + turnedBy(from.heading, to.heading) * share, pose: blendPoses(from.pose, to.pose, share) };
+  return { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), z: mix(from.z, to.z, share), heading: from.heading + turnedBy(from.heading, to.heading) * share, pitch: mix(from.pitch, to.pitch, share), pose: blendPoses(from.pose, to.pose, share) };
 }
 
 function hop({ poses }: Beast, from: Moment, to: Moment, share: number): Moment {
@@ -66,11 +67,11 @@ export function journey(beast: Beast, plan: CatPlan, now: number): Moment {
   const { stand } = beast.poses;
   const stage = catStage(plan, now);
   const track = plan.path.length > 1 ? trackOf(plan) : null;
-  const standAt = ({ x, y }: CatPlan["path"][number], way: number): Moment => ({ x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way).heading : plan.from.angle, pose: stand });
+  const standAt = ({ x, y }: CatPlan["path"][number], way: number): Moment => ({ x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way).heading : plan.from.angle, pitch: 0, pose: stand });
   if (stage.kind === "walking" && track) {
     const way = stage.walked * WORLD_SCALE;
     const effort = smooth(0, STARTS_WITHIN, Math.min(way, track.length - way));
-    return { ...track.at(way), y: 0, pose: blendPoses(stand, stride(beast, track, way, plan.pace, effort), effort) };
+    return { ...track.at(way), y: 0, pitch: 0, pose: blendPoses(stand, stride(beast, track, way, plan.pace, effort), effort) };
   }
   if (stage.kind === "leaving") {
     const rest = restOn(beast, plan.from);

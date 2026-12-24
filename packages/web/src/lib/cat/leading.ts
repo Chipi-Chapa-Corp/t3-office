@@ -11,10 +11,6 @@ export interface Route {
   readonly turn: number;
 }
 
-export interface Led extends Moment {
-  readonly pitch: number;
-}
-
 const NOTICES = 2.4;
 export const KEEPS = 1.9;
 const TROTS = 1.6;
@@ -51,7 +47,7 @@ export class Leading {
     if (apart(this.#at(nearest), from) < STILL_ON_THE_WAY) this.#way = nearest;
   }
 
-  step(guests: readonly Vec[], dt: number): Led {
+  step(guests: readonly Vec[], dt: number): Moment {
     const { length } = this.#track;
     const isSeen = this.#way >= this.#waits && guests.some((guest) => apart(guest, this.#at(this.#way)) < NOTICES);
     const goal = isSeen || this.#way > this.#waits ? length : this.#waits;
@@ -65,7 +61,7 @@ export class Leading {
     return this.#moment();
   }
 
-  #moment(): Led {
+  #moment(): Moment {
     const { sit } = this.#beast.poses;
     const [x, y, z] = this.#at(this.#way);
     const effort = smooth(0, 1, this.#effort);

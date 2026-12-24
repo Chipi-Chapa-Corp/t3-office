@@ -11,7 +11,6 @@ import { CAT } from "./beast.ts";
 import { CAT_PACK, unpackCat } from "./catPack.ts";
 import { type Arms, poseInArms } from "./inArms.ts";
 import { type Moment, blendMoments, journey } from "./journey.ts";
-import type { Led } from "./leading.ts";
 import { Manner } from "./manner.ts";
 import { POSES, STROKES } from "./poses.ts";
 import { PURR_SECONDS } from "./purr.ts";
@@ -90,19 +89,9 @@ export class Zaplatka {
     return this.isUnderWay || arms !== null;
   }
 
-  lead({ x, y, z, heading, pitch, pose }: Led, place: THREE.Vector3): void {
-    this.#now = null;
-    this.isUnderWay = true;
-    this.root.visible = this.#hasBody;
-    this.root.position.set(x, y, z).add(place);
-    this.root.rotation.set(pitch, heading, 0, "YXZ");
-    this.pose = pose;
-    this.#shade.visible = true;
-  }
-
-  #lie({ x, y, z, heading, pose }: Moment): void {
+  #lie({ x, y, z, heading, pitch, pose }: Moment): void {
     this.root.position.set(x, y, z);
-    this.root.rotation.set(0, heading, 0, "YXZ");
+    this.root.rotation.set(pitch, heading, 0, "YXZ");
     this.pose = pose;
   }
 
@@ -110,7 +99,7 @@ export class Zaplatka {
     arms.place.decompose(this.root.position, this.root.quaternion, this.root.scale);
     this.pose = poseInArms(lying, arms, now / 1000);
     const { x, y, z } = this.root.position;
-    this.#now = { x, y, z, heading: this.#heading(), pose: this.pose };
+    this.#now = { x, y, z, heading: this.#heading(), pitch: 0, pose: this.pose };
   }
 
   #heading(): number {
