@@ -17,7 +17,7 @@ import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
 import type { RoomLamp } from "../world/shopRooms.ts";
 import { blendAir } from "./air.ts";
-import { Cast } from "./cast.ts";
+import { Cast, type Original } from "./cast.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
 import type { Air, Arrival, Block, Companion, Elsewhere, LiveElsewhere, Now, Setting } from "./elsewhere.ts";
 import { Voices } from "./voices.ts";
@@ -46,7 +46,7 @@ export interface ElsewhereFrame extends Omit<Now, "held" | "guests"> {
   readonly guests: readonly Companion[];
   readonly sounds: OfficeSoundEngine;
   readonly crowd: Crowd;
-  lookOf(guest: string): string;
+  originalOf(guest: string): Original | undefined;
 }
 
 export function collideBlock({ from, to }: Block): Collider {
@@ -136,7 +136,7 @@ export class LivingElsewhere {
     return [x - STANCE.x, y - STANCE.y, z - STANCE.z];
   }
 
-  step({ sounds, crowd, lookOf, ...now }: ElsewhereFrame): void {
+  step({ sounds, crowd, originalOf, ...now }: ElsewhereFrame): void {
     [this.#deeds, this.#bends] = [[], new Map()];
     this.#breath.passed = Math.min(this.#breath.seconds, this.#breath.passed + now.dt);
     this.#running.step({ ...now, held: this.#held });
@@ -147,7 +147,7 @@ export class LivingElsewhere {
     }
     this.#rung = [];
     this.#voices.step(sounds, now.clock);
-    this.#cast.step(crowd, IN_WORLD, lookOf);
+    this.#cast.step(crowd, IN_WORLD, originalOf);
   }
 
   deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
@@ -228,6 +228,7 @@ export class LivingElsewhere {
       wake: (name) => passage.wake(arrival(name)),
       rest: (name) => passage.rest(name),
       cast: (key, figure) => this.#cast.set(key, figure),
+      inRoom: ({ x, y, z }) => this.toLocal(x, y, z),
       shift: passage.shift,
       become: passage.become,
       go: passage.go,

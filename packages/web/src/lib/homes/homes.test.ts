@@ -64,12 +64,15 @@ function live(household: Household) {
     direct: () => undefined,
     hang: () => undefined,
     inRoom: ({ x, y, z }) => [x, y, z],
+    cast: () => undefined,
+    prepare: () => undefined,
+    enter: () => undefined,
   });
   const step = (seconds: number, rest: Partial<Moment> = {}) => {
     for (const end = clock + seconds; clock < end - 1e-6; ) {
       clock += 1 / 60;
       deeds = [];
-      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], held: new Set(), ...rest });
+      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set(), ...rest });
     }
   };
   step(1);

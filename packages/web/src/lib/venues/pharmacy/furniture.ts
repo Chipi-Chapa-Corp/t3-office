@@ -1,11 +1,12 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { along, BRASS, disc, IRON, LEAVES, LIT, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
-import { COPPER, GLASS, LABEL, MARBLE, PINE } from "./palette.ts";
-import { BENCH, CHEST, coilAt, KETTLE, RING, SHELF, WALL } from "./sizes.ts";
+import { COPPER, LABEL, MARBLE, PINE } from "./palette.ts";
+import { BENCH, CHEST, KETTLE, RING, SHELF, WALL } from "./sizes.ts";
+import { slide } from "./slide.ts";
 
 const HALF = Math.PI / RING.segments;
-const COIL_STEPS = 72;
+const COIL_STEPS = 96;
 const CORD = 0xb08a5a;
 
 function drawers(a: Carver, columns: number, rows: number, w: number, from: number, to: number, y: number): void {
@@ -46,11 +47,7 @@ export const FURNITURE = {
   },
   glass_coil: () => {
     const a = new Carver(9103, 0);
-    const path = Array.from({ length: COIL_STEPS + 1 }, (_, i): Vec => {
-      const [x, up, out] = coilAt(i / COIL_STEPS);
-      return [x, RING.out - out, up];
-    });
-    a.tube(path, 0.013, GLASS, 6, { smooth: 80 });
+    slide(a, COIL_STEPS, 22);
     return a;
   },
   phial_wall: () => {

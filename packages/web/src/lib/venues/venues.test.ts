@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
 import { BenchStore } from "../benchStore.ts";
+import { Crowd } from "../people/crowd.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
@@ -53,12 +54,12 @@ function shopOf(trade: string): Shop {
 
 function stubRoom(room: Room): LiveRoom {
   const ignore = () => undefined;
-  return { room, notes: { read: () => null, write: ignore }, move: ignore, pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore, hang: ignore, inRoom: ({ x, y, z }) => [x, y, z] };
+  return { room, notes: { read: () => null, write: ignore }, move: ignore, pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore, hang: ignore, inRoom: ({ x, y, z }) => [x, y, z], cast: ignore, prepare: ignore, enter: ignore };
 }
 
 function frameAt(shop: Shop, away: number): VenueFrame {
   const { x, z } = toWorldSpot(shop, 0, away);
-  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0) };
+  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0), crowd: new Crowd(async () => new THREE.BufferGeometry()), gate: { prepare: () => undefined, enter: () => undefined } };
 }
 
 function wallsOf(shop: Shop): Collider[] {
@@ -131,7 +132,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const shop = shopOf(trade);
     const room = roomOf(shop);
     const offered: Deed[] = [];
-    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
+    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set() });
     const raising = raiseVenue(name, shop, room, { plan: venue, kit: new Kit(kit), solids }, frameAt(shop, 0).benches);
     let raised = raising.next();
     while (!raised.done) raised = raising.next();
@@ -155,7 +156,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const watch = (from: number) => {
       const seen = new Map<string, Piece>();
       const running = venue.run({ ...stubRoom(room), move: (mover, piece) => seen.set(mover, piece) });
-      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], passers: [], held: new Set() };
+      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set() };
       for (let clock = from; clock < 1000; clock += 1 / 60) running.step({ ...moment, clock });
       running.step({ ...moment, clock: 1000 });
       return seen;

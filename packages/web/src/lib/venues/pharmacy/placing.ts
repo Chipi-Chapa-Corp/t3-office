@@ -1,8 +1,9 @@
 import type { Bench } from "@t3-office/protocol";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Piece, Room } from "../venue.ts";
-import { BREWS, colorOf, INGREDIENTS, MIXTURES, NEEDED, phaseOf, readMortar, SIPS } from "./mixtures.ts";
-import { coilAt, FLASK, JARS, MORTAR, onCounter, phialSpot, RING } from "./sizes.ts";
+import { MIDNIGHT } from "./secret.ts";
+import { BREWS, colorOf, INGREDIENTS, MIXTURES, NEEDED, phaseOf, readMortar, SECRET, SIPS } from "./mixtures.ts";
+import { coilAt, CORNICE, FLASK, JARS, MORTAR, onCounter, phialSpot, RING, WALL } from "./sizes.ts";
 
 const DROPS = 5;
 const HOP = { seconds: 1.1, high: 0.4, tilt: 2.1 } as const;
@@ -51,7 +52,7 @@ export function placeMixture(note: Bench | null, clock: number): Record<string, 
   const mortar = readMortar(note);
   const since = note ? Math.max(0, clock - note.at / 1000) : Infinity;
   const phase = phaseOf(mortar, since);
-  const { jars, grinds, sips } = mortar;
+  const { jars, grinds, sips, isSecret } = mortar;
   const isMixing = phase === "filling" || phase === "grinding";
   const last = grinds === 0 && jars.length > 0 ? Number(jars.at(-1)) : null;
   const tint = colorOf(jars);
@@ -61,14 +62,15 @@ export function placeMixture(note: Bench | null, clock: number): Record<string, 
     ...Object.fromEntries(INGREDIENTS.map((_, jar) => [`jar${jar}`, placeJar(jar, jar === last ? since : Infinity)])),
     pestle: placePestle(isMixing || phase === "brewing" ? grinds : 0, since),
     powder: { asset: "mortar_powder", at: raised(MORTAR_AT, 0.105), scale: heap > 0 ? [0.75 + heap * 0.3, 0.3 + heap, 0.75 + heap * 0.3] : GONE, tint },
-    ...placeLiquid(isMixing ? 0 : (sips / SIPS) * ease(brewed), tint),
+    ...placeLiquid(isMixing ? 0 : (sips / SIPS) * ease(brewed), isSecret ? MIDNIGHT : tint),
     ...Object.fromEntries(Array.from({ length: DROPS }, (_, i) => {
       const share = phase === "brewing" ? (since - i * 0.42) / 2.1 : -1;
-      return [`drop${i}`, share > 0 && share < 1 ? { asset: "coil_drop", at: coilAt(share), tint } : hideAway("coil_drop")];
+      return [`drop${i}`, share > 0 && share < 1 ? { asset: "coil_drop", at: coilAt(isSecret ? 1 - share : share), tint: isSecret ? MIDNIGHT : tint } : hideAway("coil_drop")];
     })),
   };
 }
 
 export function placePhial(room: Room, i: number, size: number): Piece {
-  return { asset: "phial", at: phialSpot(i, room), scale: [size, size, size], tint: colorOf(MIXTURES[i]!) };
+  const isSecret = i === SECRET;
+  return { asset: "phial", at: isSecret ? [CORNICE.across, CORNICE.up, room.back + WALL.out] : phialSpot(i, room), scale: [size, size, size], tint: isSecret ? MIDNIGHT : colorOf(MIXTURES[i]!) };
 }

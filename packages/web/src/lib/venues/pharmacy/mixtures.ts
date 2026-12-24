@@ -21,25 +21,28 @@ export const BREWS = 4;
 
 const TRIPLES = INGREDIENTS.flatMap((_, a) => INGREDIENTS.flatMap((__, b) => INGREDIENTS.flatMap((___, c) => (a < b && b < c ? [`${a}${b}${c}`] : []))));
 export const MIXTURES: readonly string[] = TRIPLES;
+export const SECRET = MIXTURES.length;
+const MARK = "secret";
 
 export interface Mortar {
   readonly jars: string;
   readonly grinds: number;
   readonly sips: number;
+  readonly isSecret: boolean;
 }
 
 export type Phase = "filling" | "grinding" | "brewing" | "ready";
 
-export const EMPTY_MORTAR: Mortar = { jars: "", grinds: 0, sips: SIPS };
+export const EMPTY_MORTAR: Mortar = { jars: "", grinds: 0, sips: SIPS, isSecret: false };
 
-export function writeMortar({ jars, grinds, sips }: Mortar): string {
-  return sips === 0 ? "" : `${jars}.${grinds}.${sips}`;
+export function writeMortar({ jars, grinds, sips, isSecret }: Mortar): string {
+  return sips === 0 ? "" : [jars, grinds, sips, ...(isSecret ? [MARK] : [])].join(".");
 }
 
 export function readMortar(note: Pick<Bench, "work"> | null): Mortar {
   if (!note) return EMPTY_MORTAR;
-  const [jars, grinds, sips] = note.work.split(".") as [string, string, string];
-  return { jars, grinds: Number(grinds), sips: Number(sips) };
+  const [jars, grinds, sips, mark] = note.work.split(".") as [string, string, string, string?];
+  return { jars, grinds: Number(grinds), sips: Number(sips), isSecret: mark === MARK };
 }
 
 export function phaseOf({ jars, grinds, sips }: Mortar, since: number): Phase {
@@ -69,7 +72,7 @@ export function isFound(found: string, mixture: number): boolean {
 }
 
 export function withFound(found: string, mixture: number): string {
-  return Array.from({ length: Math.ceil(MIXTURES.length / 4) }, (_, digit) => {
+  return Array.from({ length: Math.ceil((SECRET + 1) / 4) }, (_, digit) => {
     const known = parseInt(found[digit] ?? "0", 16);
     return (digit === Math.floor(mixture / 4) ? known | (1 << (mixture % 4)) : known).toString(16);
   }).join("");

@@ -47,6 +47,8 @@ export type Joint = Exclude<keyof Skeleton, "fit" | "girth">;
 
 type Limb = Exclude<Bone, "skirtFront" | "skirtBack">;
 
+const POSED: readonly Joint[] = [...BONES.filter((bone): bone is Limb => bone !== "skirtFront" && bone !== "skirtBack"), "neck", "leftHand", "rightHand"];
+
 const PARENTS: ReadonlyArray<readonly [Limb, Limb]> = [
   ["leftArm", "spine"],
   ["rightArm", "spine"],
@@ -103,6 +105,15 @@ export function createSkeleton(lookCode: string): Skeleton {
   };
   fit(decodeLook(lookCode));
   return { ...limbs, root, neck, leftHand, rightHand, girth, fit };
+}
+
+export function mimic(original: Skeleton, copy: Skeleton): void {
+  for (const joint of POSED) {
+    const { position, quaternion, scale } = original[joint];
+    copy[joint].position.copy(position);
+    copy[joint].quaternion.copy(quaternion);
+    copy[joint].scale.copy(scale);
+  }
 }
 
 function gripOf(body: Body, from: Bone, side: -1 | 1): THREE.Vector3 {
