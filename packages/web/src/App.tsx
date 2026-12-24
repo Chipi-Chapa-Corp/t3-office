@@ -289,7 +289,8 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
-  const thingStore = useMemo(() => new ThingStore(), []);
+  const serverClockOffsetRef = useRef(0);
+  const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
@@ -506,7 +507,6 @@ export function App() {
   const receivedAvailableThreadsRef = useRef(availableThreads);
   const receivedFurnitureRef = useRef(furniture);
   const receivedVakhterRef = useRef(vakhter);
-  const serverClockOffsetRef = useRef(0);
   const furnitureRef = useRef(furniture);
   furnitureRef.current = furniture;
   const layoutRef = useRef(layout);

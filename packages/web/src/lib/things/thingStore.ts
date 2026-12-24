@@ -17,6 +17,7 @@ function takesOff(from: ThingPlace | undefined, to: ThingPlace): boolean {
 export type Heard = "step" | "catch" | "throw" | number;
 
 export class ThingStore {
+  readonly #serverNow: () => number;
   readonly #moved = new Map<string, Situation>();
   readonly #tookOff = new Map<string, number>();
   readonly #stepped = new Map<string, number>();
@@ -25,6 +26,10 @@ export class ThingStore {
   readonly #awaited: Omit<ThingSignal, "type">[] = [];
   #listener: (id: string, what: Heard) => void = () => undefined;
   #version = 0;
+
+  constructor(serverNow: () => number = Date.now) {
+    this.#serverNow = serverNow;
+  }
 
   get version(): number {
     return this.#version;
@@ -88,11 +93,11 @@ export class ThingStore {
     else if (request.type === "wear_thing") this.update({ ...known, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
     else if (request.type === "write_thing") this.update({ ...known, note: request.note, place: held(false) });
     else if (request.type === "water_things") this.forget(request.ids);
-    else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
+    else if (request.type === "finish_thing") this.update({ ...known, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
     else {
       const left = { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } as const;
       if (request.type === "count_thing") this.update({ ...known, step: (known.step % LAST_STEP) + 1, place: left });
-      else if (request.type === "make_thing") this.update({ ...known, made: [...(known.made ?? []), { what: request.what, at: Date.now() }], place: known.place?.type === "held" ? known.place : left });
+      else if (request.type === "make_thing") this.update({ ...known, made: [...(known.made ?? []), { what: request.what, at: this.#serverNow() }], place: known.place?.type === "held" ? known.place : left });
       else this.update({ ...known, place: left });
     }
   }
