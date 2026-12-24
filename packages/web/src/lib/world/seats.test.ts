@@ -24,9 +24,9 @@ describe("seats of the town", () => {
   it.each(["bench", "picnic_table", "log_seat", "sitting_steps", "bleacher", "swing", "sofa_set", "armchair", "barber_chair", "cinema_seats"] as const satisfies readonly SolidProp[])("carry the sitter on a %s, neither above it nor inside it", (asset) => {
     const seats = seatsOf(asset).all;
     expect(seats.length).toBeGreaterThan(0);
-    for (const { x, z, height } of seats) {
+    for (const { x, z, floor, height } of seats) {
       const under = WORLD_SOLIDS[asset].filter((solid) => Math.hypot(Math.max(0, Math.abs(x - solid.x) - solid.halfW), Math.max(0, Math.abs(z - solid.z) - solid.halfD)) <= solid.round);
-      expect(Math.abs(Math.max(...under.map(({ top }) => top)) - height!), `${asset} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(0.07);
+      expect(Math.abs(Math.max(...under.map(({ top }) => top)) - floor - height!), `${asset} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(0.07);
     }
   });
 

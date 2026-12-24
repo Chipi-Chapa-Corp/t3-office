@@ -47,8 +47,8 @@ export class TownSeats {
   readonly #cells = new Map<string, TownSeat[]>();
 
   constructor(placements: readonly Placement[], poses: Readonly<Record<string, readonly SeatPose[]>> = SEAT_POSES, prefix = TOWN_SEAT) {
-    for (const { name, perch, spot: { x, y, z, rotY } } of perchOn(poses, placements)) {
-      const seat = { id: prefix + name, x, z, yaw: rotY, floor: y - perch.at[1], height: perch.at[1], posture: perch.posture, moved: FIXED, rose: 0 };
+    for (const { name, perch: { at, posture, step }, spot: { x, y, z, rotY } } of perchOn(poses, placements)) {
+      const seat = { id: prefix + name, x, z, yaw: rotY, floor: y - at[1] + step, height: at[1] - step, posture, moved: FIXED, rose: 0 };
       this.#byId.set(seat.id, seat);
       const key = keyOf(cellOf(x), cellOf(z));
       const cell = this.#cells.get(key);

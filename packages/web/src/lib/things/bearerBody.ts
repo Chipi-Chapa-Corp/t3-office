@@ -21,6 +21,7 @@ export interface Grasp {
 export interface Girth {
   readonly aside: number;
   readonly ahead: number;
+  readonly behind: number;
   readonly hem: number;
 }
 
