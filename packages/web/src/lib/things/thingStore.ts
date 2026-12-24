@@ -1,4 +1,4 @@
-import { FLIGHT_STEP_MS, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
+import { FLIGHT_STEP_MS, LAST_STEP, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
 
 export type Situation = Omit<ThingState, "id">;
 export type HeldThing = Pick<ThingState, "id" | "step" | "note"> & { readonly isUsed: boolean };
@@ -22,6 +22,7 @@ export class ThingStore {
   readonly #stepped = new Map<string, number>();
   readonly #signals = new Map<string, { readonly signal: number; readonly at: number }>();
   readonly #rallies = new Map<string, number>();
+  readonly #awaited: Omit<ThingSignal, "type">[] = [];
   #listener: (id: string, what: Heard) => void = () => undefined;
   #version = 0;
 
@@ -66,6 +67,17 @@ export class ThingStore {
     this.#listener(id, signal);
   }
 
+  expectSignal(signal: Omit<ThingSignal, "type">): void {
+    this.signal(signal);
+    this.#awaited.push(signal);
+  }
+
+  hearSignal(signal: Omit<ThingSignal, "type">): void {
+    const own = this.#awaited.findIndex((awaited) => awaited.id === signal.id && awaited.signal === signal.signal);
+    if (own < 0) this.signal(signal);
+    else this.#awaited.splice(0, own + 1);
+  }
+
   expect(request: ThingRequest, selfId: string): void {
     const { id } = request;
     const { step, note }: Pick<Situation, "step" | "note"> = this.get(id) ?? { step: 0 };
@@ -76,7 +88,7 @@ export class ThingStore {
     else if (request.type === "write_thing") this.update({ id, step, note: request.note, place: held(false) });
     else if (request.type === "water_things") this.forget(request.ids);
     else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
-    else this.update({ id, step, note, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
+    else this.update({ id, step: request.type === "count_thing" ? (step % LAST_STEP) + 1 : step, note, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
   }
 
   land(id: string): void {

@@ -4,6 +4,7 @@ import { PAINT } from "./paints.ts";
 const { cream, ink, amber, orange, oak, walnut, leaf, red, lemon, pink, lilac, white, navy, stone, sand } = PAINT;
 const SIDES = [-1, 1] as const;
 const TAU = Math.PI * 2;
+const MOSS = 0x6f7f5a;
 const RUBBER = 0x2c3038;
 const CHROME = 0xc9ced4;
 
@@ -104,10 +105,21 @@ function telescope(): Carver {
   return a;
 }
 
+function headstone(): Carver {
+  const a = new Carver(96, 0.4);
+  const outline = [[-0.27, 0], [0.27, 0], [0.27, 0.6], [0.2, 0.72], [0.1, 0.8], [0, 0.83], [-0.1, 0.8], [-0.2, 0.72], [-0.27, 0.6]] as const;
+  a.box([0.68, 0.26, 0.1], [0, 0, 0.05], stone, 0.02);
+  a.at([0, 0.06, 0.08], [Math.PI / 2, 0, 0], () => a.plate(outline, 0.12, [0, 0, 0], stone, 0.02));
+  a.box([0.26, 0.02, 0.035], [0, -0.065, 0.62], MOSS);
+  a.box([0.035, 0.02, 0.26], [0, -0.065, 0.58], MOSS);
+  return a;
+}
+
 export const PAVEMENT_PROPS: Record<string, () => Carver> = {
   fruit_crates: fruitCrates,
   flower_buckets: flowerBuckets,
   moped,
   bike_shed: bikeShed,
   telescope,
+  headstone,
 };

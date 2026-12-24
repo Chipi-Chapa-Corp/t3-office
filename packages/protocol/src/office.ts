@@ -19,7 +19,7 @@ import {
   UploadAttachmentInputSchema,
 } from "./t3.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 import {
   BoardShownSchema,
   BoardWrittenSchema,
@@ -438,7 +438,7 @@ export const FurnitureKindSchema = z.enum([
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
-export const VehicleKindSchema = z.enum(["rollerblades", "skateboard", "scooter"]);
+export const VehicleKindSchema = z.enum(["rollerblades", "scooter"]);
 export type VehicleKind = z.infer<typeof VehicleKindSchema>;
 
 export const GestureSchema = z.enum(["wave", "clap", "highFive", "thumbsUp"]);
@@ -449,7 +449,6 @@ export type Stance = z.infer<typeof StanceSchema>;
 
 export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
   rollerblades: ["backflip_360", "tornado_spin", "moonwalk_glide", "splits_jump"],
-  skateboard: ["kickflip", "heelflip_360", "christ_air", "manual_spin"],
   scooter: ["tailwhip", "barspin_flip", "superman_grab", "bri_flip"],
 };
 
@@ -703,6 +702,13 @@ export const LaunchTimingsSchema = z.object({
 });
 export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
 
+export const PageFaultSchema = z.object({
+  what: z.string().max(160),
+  log: z.string().max(2000),
+  renderer: z.string().max(160),
+});
+export type PageFault = z.infer<typeof PageFaultSchema>;
+
 export const ClientMessageSchema = z.discriminatedUnion("type", [
   TakeThingSchema,
   UseThingSchema,
@@ -712,6 +718,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   WaterThingsSchema,
   PutThingSchema,
   KickThingSchema,
+  CountThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,

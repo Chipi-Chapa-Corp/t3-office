@@ -93,6 +93,7 @@ export class Greenhouse {
     };
     const isDoorway = (column: number) => {
       const { from, to } = panelOf(column);
+      if (this.#body.leadsThrough(from, to)) return true;
       return from.end === null && to.end === null && this.#body.opens(-this.#body.cabinPoint(false, (from.at + to.at) / 2)[1]);
     };
     const isGlazed = (column: number) => {

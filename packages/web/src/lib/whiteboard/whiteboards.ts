@@ -14,13 +14,14 @@ const FACE = { y: 1.274, z: 0.0495 } as const;
 const SEEN_WITHIN = 30;
 const LOOKS_EVERY = 0.4;
 const SHARPNESS = { near: 1.5, far: 0.5 } as const;
-const STANDS_BEFORE = 0.6;
+const STANDS_BEFORE = 0.52;
 const RIGHT_OF_THE_BODY = 0.27;
 const KEEPS_FROM_THE_SIDE = 0.25;
 const PEN_LEANS = new THREE.Vector3(0.3, 0.75, 0.75).normalize();
 const RESTING_PEN = new THREE.Vector3(0, 0.3, -1).normalize();
 const IN_THE_FIST = new THREE.Vector3(0.028, -0.082, 0);
 const FIST_ABOVE_THE_NIB = 0.05;
+const GRASPS = 5;
 const CLOSED = 1.25;
 const GRASP: Omit<ArmPose, "at"> = { on: "spine", elbowOut: 0.35, palm: [1, -0.35, 0], fold: 0, thumb: 0 };
 const LIFTED = 0.035;
@@ -188,7 +189,7 @@ export class Whiteboards {
     if (share > 0) {
       hold.copy(drawer.tip).addScaledVector(towards, FIST_ABOVE_THE_NIB);
       wrist.copy(hold);
-      for (let pass = 0; pass < 2; pass += 1) {
+      for (let pass = 0; pass < GRASPS; pass += 1) {
         body.gait.spine.updateWorldMatrix(true, false);
         poseArm(body, -1, { ...GRASP, at: body.gait.spine.worldToLocal(fist.copy(wrist)).toArray() }, share, null);
         wrist.copy(hold).add(right.hand.getWorldPosition(fist)).sub(right.hand.localToWorld(shoulder.copy(IN_THE_FIST)));

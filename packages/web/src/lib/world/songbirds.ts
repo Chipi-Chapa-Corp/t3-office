@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type Crown, crownOf } from "./crownCover.ts";
+import { coverOf, type Crown, crownOf } from "./crownCover.ts";
 import { composeMatrix, type KitBatch } from "./kitBatch.ts";
 import { LEVEL_SUFFIXES } from "./kitFormat.ts";
 import type { Kit } from "./kitMesh.ts";
@@ -16,6 +16,7 @@ const SAFE_BEYOND = 9;
 const FLIGHT = { shortest: 12, longest: 55, speed: 7.5, rise: 0.07, highest: 2.5 } as const;
 const CHECK_EVERY = 0.25;
 const SEEN_WITHIN = 75;
+const OPENED = 0.35;
 const FLAPS = 26;
 const GOLDEN = 2.39996;
 const PERCHES: ReadonlySet<string> = new Set(["grand_oak", "oak_a", "maple", "linden", "plane", "cherry", "birch", "robinia"]);
@@ -33,6 +34,7 @@ interface Bird {
 interface Company {
   readonly birds: readonly Bird[];
   perch: Crown;
+  isOpened: boolean;
 }
 
 const spot = new THREE.Vector3();
@@ -77,7 +79,7 @@ export class Songbirds {
         const at = seat(perch, k, new THREE.Vector3());
         return { first: (i * BIRDS_PER_FLOCK + k) * PARTS, turn: k * GOLDEN + i, from: at.clone(), to: at, leavesAt: 0, lasts: 0, isFlying: false };
       });
-      return { birds, perch };
+      return { birds, perch, isOpened: false };
     });
     this.placements = this.#companies.flatMap(({ birds }) => birds.flatMap(() => [lay("sparrow"), lay("sparrow_wing"), lay("sparrow_wing")]));
   }
@@ -85,10 +87,10 @@ export class Songbirds {
   attach(kit: KitBatch, own: number): void {
     const seated = { kit, own };
     this.#seated = seated;
-    for (const { birds } of this.#companies) for (const bird of birds) this.#sit(seated, bird);
+    for (const company of this.#companies) for (const bird of company.birds) this.#sit(seated, bird, company);
   }
 
-  update(walkers: readonly THREE.Vector3[], camera: THREE.Camera, dt: number): void {
+  update(walkers: readonly THREE.Vector3[], camera: THREE.Camera, focus: THREE.Vector3, dt: number): void {
     this.#time += dt;
     if (this.#time >= this.#checksAt) {
       this.#checksAt = this.#time + CHECK_EVERY;
@@ -98,7 +100,15 @@ export class Songbirds {
       }
     }
     if (!this.#seated) return;
-    for (const { birds } of this.#companies) for (const bird of birds) if (bird.isFlying) this.#fly(this.#seated, bird, camera);
+    for (const company of this.#companies) {
+      const isOpened = coverOf(company.perch, camera.position, focus) > OPENED;
+      const isChanged = isOpened !== company.isOpened;
+      company.isOpened = isOpened;
+      for (const bird of company.birds) {
+        if (bird.isFlying) this.#fly(this.#seated, bird, company, camera);
+        else if (isChanged) this.#sit(this.#seated, bird, company);
+      }
+    }
   }
 
   #scatter(company: Company, walkers: readonly THREE.Vector3[]): void {
@@ -122,10 +132,10 @@ export class Songbirds {
     }
   }
 
-  #fly({ kit, own }: Seated, bird: Bird, camera: THREE.Camera): void {
+  #fly({ kit, own }: Seated, bird: Bird, company: Company, camera: THREE.Camera): void {
     const t = (this.#time - bird.leavesAt) / bird.lasts;
     if (t < 0) return;
-    if (t >= 1) return this.#sit({ kit, own }, bird);
+    if (t >= 1) return this.#sit({ kit, own }, bird, company);
     const length = bird.from.distanceTo(bird.to);
     const height = Math.min(FLIGHT.highest, length * FLIGHT.rise);
     spot.lerpVectors(bird.from, bird.to, t);
@@ -136,6 +146,7 @@ export class Songbirds {
     const climb = Math.atan2(bird.to.y - bird.from.y + Math.PI * Math.cos(Math.PI * t) * height, length);
     turn.set(-climb * 0.8, Math.atan2(bird.to.x - bird.from.x, bird.to.z - bird.from.z), 0);
     body.compose(spot, heading.setFromEuler(turn), size);
+    kit.setVisible(own + bird.first, true);
     kit.pose(own + bird.first, body);
     const beat = Math.sin((this.#time - bird.leavesAt) * FLAPS + bird.turn) * 0.95 + 0.15;
     for (const [i, side] of ([1, -1] as const).entries()) {
@@ -145,9 +156,10 @@ export class Songbirds {
     }
   }
 
-  #sit({ kit, own }: Seated, bird: Bird): void {
+  #sit({ kit, own }: Seated, bird: Bird, { isOpened }: Company): void {
     bird.isFlying = false;
     body.compose(bird.to, heading.setFromEuler(turn.set(0, bird.turn, 0)), size);
+    kit.setVisible(own + bird.first, !isOpened);
     kit.pose(own + bird.first, body);
     for (const wing of [1, 2]) kit.setVisible(own + bird.first + wing, false);
   }

@@ -8,6 +8,10 @@ export interface RawShader {
   readonly fragmentShader: string;
 }
 
+export interface AssembledShader extends RawShader {
+  readonly plainFragmentShader: string;
+}
+
 export interface ShaderTraits {
   readonly type: string;
   readonly material: THREE.Material;
@@ -17,7 +21,6 @@ export interface ShaderTraits {
   readonly fog: boolean;
   readonly environment: THREE.Texture | null;
   readonly shadows: boolean;
-  readonly layers: boolean;
   readonly lights: LightCounts;
   readonly toneMapping: THREE.ToneMapping;
   readonly outputColorSpace: string;
@@ -181,7 +184,7 @@ function declareAttributes(vertexDefinitions: string): string {
 function describeFragment(traits: ShaderTraits): string {
   const { geometry, object, environment } = traits;
   const material = traits.material as unknown as Feature;
-  const isAbove = (name: string) => traits.layers && typeof material[name] === "number" && material[name] > 0;
+  const isAbove = (name: string) => typeof material[name] === "number" && material[name] > 0;
   const hasInstanceColors = object instanceof THREE.InstancedMesh && object.instanceColor !== null;
   const hasColors = material.vertexColors === true;
   const hasAlphas = hasColors && geometry.hasAttribute("color") && geometry.getAttribute("color").itemSize === 4;
@@ -198,7 +201,7 @@ function describeFragment(traits: ShaderTraits): string {
     isAbove("iridescence") && "USE_IRIDESCENCE",
     isAbove("anisotropy") && "USE_ANISOTROPY",
     isAbove("dispersion") && "USE_DISPERSION",
-    traits.material.alphaTest > 0 && "USE_ALPHATEST",
+    isAbove("alphaTest") && "USE_ALPHATEST",
     material.alphaHash === true && "USE_ALPHAHASH",
     (hasColors || hasInstanceColors) && "USE_COLOR",
     (hasAlphas || hasBatchColors(object)) && "USE_COLOR_ALPHA",
@@ -230,6 +233,13 @@ const TABLE_CHUNKS: Readonly<Record<string, string>> = {
 ${threeChunks.batching_vertex}
 #endif`,
 };
+
+const PLAIN_FRAGMENT = `#include <color_pars_fragment>
+void main() {
+  vec4 diffuseColor = vec4( PLAIN_COLOR, 1.0 );
+  #include <color_fragment>
+  gl_FragColor = linearToOutputTexel( diffuseColor );
+}`;
 
 const INCLUDE = /^[ \t]*#include +<([\w\d./]+)>/gm;
 
@@ -279,7 +289,7 @@ function transformVertexByParts(source: string, placement: ShaderTraits["placeme
 
 export interface ShaderDescription {
   readonly key: string;
-  assemble(): RawShader;
+  assemble(): AssembledShader;
 }
 
 export function describeShader(traits: ShaderTraits, body: RawShader): ShaderDescription {
@@ -322,6 +332,16 @@ vec3 toneMapping( vec3 color ) { return ${toneMapping}ToneMapping( color ); }`,
           encodingFunction(outputColorSpace),
           LUMINANCE,
           resolve(body.fragmentShader, lights),
+        ].join("\n"),
+        plainFragmentShader: [
+          "#version 300 es",
+          FRAGMENT_ALIASES,
+          PRECISION,
+          fragment,
+          /uniform vec3 diffuse;/.test(body.fragmentShader) ? "uniform vec3 diffuse;\n#define PLAIN_COLOR diffuse" : "#define PLAIN_COLOR vec3( 0.5 )",
+          THREE.ShaderChunk.colorspace_pars_fragment,
+          encodingFunction(outputColorSpace),
+          resolveIncludes(PLAIN_FRAGMENT),
         ].join("\n"),
       };
     },
