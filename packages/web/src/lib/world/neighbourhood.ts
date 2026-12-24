@@ -24,7 +24,7 @@ import { orderQuarter } from "./quarters/orderQuarter.ts";
 import { Quarter, type StandingQuarter } from "./quarters/quarter.ts";
 import { collideProps, openColliders } from "./solids.ts";
 import type { Shop } from "./shopPlan.ts";
-import { lampsIn, type RoomLamp } from "./shopRooms.ts";
+import { lampsIn } from "./shopRooms.ts";
 import type { Carrier, TownSeat } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import type { Vehicle } from "./vehicles/roofWalk.ts";

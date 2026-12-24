@@ -1,12 +1,12 @@
 import type { ArcadeStore } from "../arcade/arcadeStore.ts";
 import type { DoorActorProximity } from "../doorSwing.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { OpenVenues } from "../venues/openVenues.ts";
 import type { Hall } from "./halls.ts";
 import type { Quad, Stance } from "./plan.ts";
 import type { Shop } from "./shopPlan.ts";
-import type { RoomLamp } from "./shopRooms.ts";
 import type { Shops, Spot } from "./shops.ts";
 
 export class OpenShops {
@@ -40,7 +40,7 @@ export class OpenShops {
     return this.all.find(({ list, halls }) => [...list, ...halls].includes(room))!.postIn(room);
   }
 
-  lampsNear(x: number, z: number, y: number): RoomLamp[] {
+  lampsNear(x: number, z: number, y: number): Lamp[] {
     return this.all.flatMap((shops) => shops.lampsNear(x, z, y));
   }
 

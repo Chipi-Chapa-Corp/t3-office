@@ -4,6 +4,7 @@ import { type CityPlan, planCity } from "../cityPlan.ts";
 import { UNPAINTED } from "../plan.ts";
 import { Traffic } from "../traffic.ts";
 import type { Vehicle } from "../vehicles/roofWalk.ts";
+import { spotOnLane } from "./streets.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./trafficPlan.ts";
 
 const FRAME = {
@@ -14,6 +15,7 @@ const FRAME = {
   skatepark: { x0: -50.5, x1: -23.3, z0: 2, z1: 26 },
   walkable: { x0: -55.7, x1: 70.5, z0: -30.5, z1: 58.5 },
   hallZ: 14,
+  quarters: [],
 };
 const NOON = 1_800_000_000;
 const FRAMES = 30;
@@ -36,7 +38,7 @@ describe("everybody sees the same street", { timeout: 120_000 }, () => {
   const open = () => new Traffic(plan, routes, rehearse);
   const overTheWire = (report: StreetReport): StreetReport => JSON.parse(JSON.stringify(report)) as StreetReport;
   const show = (traffic: Traffic, time: number, isBlocked: boolean) => {
-    const people = isBlocked ? [{ x: plan.streets.lanes[0]!.fixed, z: FRAME.hallZ, yaw: 0, speed: 0, halfLength: 0.3 }] : [];
+    const people = isBlocked ? [{ x: spotOnLane(plan.streets.lanes[0]!, 0, 0).x, z: FRAME.hallZ, yaw: 0, speed: 0, halfLength: 0.3 }] : [];
     traffic.step(NOON + time, { x: 0, z: 0 }, { people, vehicles: [], things: [] });
   };
   const run = (traffic: Traffic, from: number, seconds: number, crowd: Crowd, eachFrame: (time: number) => void = () => {}) => {
