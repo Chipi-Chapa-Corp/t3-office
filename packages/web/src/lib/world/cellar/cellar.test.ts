@@ -9,6 +9,7 @@ import { OfficePlan } from "../officePlan.ts";
 import { planPlace } from "../place.ts";
 import { boundsOf, inQuad, overlaps, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
+import { furnishCellar } from "./cellarFittings.ts";
 import { type Cellar, HATCH, moveWithCellar, STAIRS, WELL } from "./cellarPlan.ts";
 
 const OFFICES = [0, 1, 2, 3, 5, 8, 13, 21, 40].flatMap((rooms) => [0, 3, 7].map((subagents) => [rooms, subagents] as const));
@@ -71,6 +72,13 @@ describe("the cellar", () => {
     expect(inside.left).toBeLessThan(-cellar.halfWidth + 1.4);
     expect(inside.back).toBeLessThan(cellar.back + 1.2);
     expect(inside.front).toBeGreaterThan(-2);
+  });
+
+  it("shares no name between its furniture and what stands in the town", () => {
+    const { plan } = planPlace(createMap(3, 3), getOfficeFootprint(createMap(3, 3)));
+    const inTown = new Set(plan.placements.map(({ asset }) => asset));
+    expect(inTown).toContain("laundry");
+    expect(furnishCellar(plan.cellar).filter(({ asset }) => inTown.has(asset))).toEqual([]);
   });
 
   it("has a landing level with the floor behind the door", () => {

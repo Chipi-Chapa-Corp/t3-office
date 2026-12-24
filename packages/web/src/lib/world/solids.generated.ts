@@ -1667,6 +1667,13 @@ export const WORLD_SOLIDS = {
     { x: 0.4, z: -0.262, halfW: 0.2, halfD: 0.063, round: 0, bottom: 0, top: 0.959 },
     { x: 0.825, z: 0.263, halfW: 0.1, halfD: 0.063, round: 0, bottom: 0, top: 0.959 },
   ],
+  washing_machines: [
+    { x: 0, z: 0.012, halfW: 0.7, halfD: 0.338, round: 0, bottom: 0, top: 0.92 },
+    { x: 0.35, z: -0.038, halfW: 0.25, halfD: 0.263, round: 0, bottom: 0, top: 1.185 },
+    { x: -0.425, z: -0.163, halfW: 0.175, halfD: 0.138, round: 0, bottom: 0, top: 1.185 },
+    { x: -0.05, z: -0.262, halfW: 0.6, halfD: 0.038, round: 0, bottom: 0, top: 1.185 },
+    { x: 0.5, z: -0.262, halfW: 0.025, halfD: 0.038, round: 0, bottom: 0, top: 2.4 },
+  ],
   water_balloon: [
   ],
   water_cooler: [

@@ -147,7 +147,7 @@ const CELLAR_ROOM_PROPS: Readonly<Record<string, () => Carver>> = {
     a.tube([[0.3, -0.02, 2.06], [0.3, -0.02, 2.12], [0.5, -0.02, 2.12], [0.5, -0.02, 2.06]], 0.012, IRON, 6);
     return a;
   },
-  laundry: () => {
+  washing_machines: () => {
     const a = new Carver(954, 0.4);
     drum(a, -0.34, 0x4a6470, true);
     drum(a, 0.34, 0x2f3942, false);

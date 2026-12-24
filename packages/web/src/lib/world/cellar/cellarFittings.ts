@@ -22,7 +22,7 @@ export function furnishCellar(cellar: Cellar): Placement[] {
     atBack("fuse_board", 0, 0.02),
     atLeft("shelf_office", back + 1.3, 0.24),
     atLeft("shelf_paint", back + 2.95, 0.24),
-    atLeft("laundry", back + 4.75, 0.36),
+    atLeft("washing_machines", back + 4.75, 0.36),
     atLeft("workbench", front - 1.35, 0.36),
     atFront("boiler", -w + 1.75, 0.5),
     atFront("water_tank", -w + 3.05, 0.42),
