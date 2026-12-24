@@ -90,6 +90,7 @@ export default defineConfig({
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
   plugins: [react(), serveModelPacks(), emitFrontendBuildManifest()],
+  esbuild: { charset: "ascii" },
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],
     rollupOptions: {
