@@ -10,7 +10,7 @@ export interface FlapBoardSpec {
   y: number;
   readonly z: number;
   readonly align: "start" | "center";
-  hang: "below" | "above";
+  readonly hang: "below" | "above";
   readonly maxColumns: number;
   readonly maxRows: number;
 }
