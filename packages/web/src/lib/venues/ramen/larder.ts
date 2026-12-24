@@ -5,7 +5,6 @@ import { GLOSSY, scattered } from "../kitchen/ingredients.ts";
 import { GLAZE } from "./counter.ts";
 import { BENCH } from "./sizes.ts";
 
-const TAU = Math.PI * 2;
 const TIN = 0xd5dadb;
 const CEDAR = [0xb98452, 0xc4915d, 0xad7847] as const;
 const PAPER = 0xf6ead0;
