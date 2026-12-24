@@ -12,7 +12,8 @@ import { letFly } from "./falling.ts";
 import { roll } from "./flight.ts";
 import { findSpot } from "./placing.ts";
 import { stockOn } from "./stock.ts";
-import { AT_REST, type ThingSpec } from "./thing.ts";
+import { AT_REST } from "./thing.ts";
+import { Things } from "./things.ts";
 import { type HandsWorld, ThingHands } from "./thingHands.ts";
 import { ThingStage } from "./thingStage.ts";
 import { ThingStore } from "./thingStore.ts";
@@ -25,9 +26,11 @@ const body = { type: "round", radius: 0.14, bounce: 0.62, drag: 1.5 } as const;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["performance"] });
+  vi.stubGlobal("Worker", class { postMessage(): void {} });
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 function standWith(kinds: readonly string[]) {
@@ -121,23 +124,51 @@ describe("using what is in the hands", () => {
     expect(store.heldBy("me")).toBeNull();
   });
 
-  it("plays an instrument: signals only while playing, heard as the note that was sent", () => {
-    const played: number[] = [];
-    const { hold } = KINDS.book!.use as Extract<ThingSpec["use"], { type: "read" }>;
-    const signals = { keys: { Digit1: 0, Digit2: 4 }, hint: ["1-2", "Strum"], sound: (_: unknown, signal: number) => played.push(signal) } as const;
-    const kinds = KINDS as Record<string, ThingSpec>;
-    kinds.lute = { ...KINDS.book!, use: { type: "play", start: "Play", stop: "Stop", hold: () => hold, signals } };
-    const { hands, world, sent, press } = standWith(["lute"]);
+  it("plays a guitar: number keys strum while playing and mean nothing otherwise", () => {
+    const { hands, world, sent, press } = standWith(["dreadnought"]);
     press("E");
     expect(hands.pressSignal("Digit2", world)).toBe(false);
     press("E");
-    expect(hands.hint(world, Infinity)?.keys).toContainEqual(["1-2", "Strum"]);
+    expect(hands.hint(world, Infinity)?.keys).toContainEqual(["1-8", "Strum"]);
     expect(hands.pressSignal("Digit9", world)).toBe(false);
     expect(hands.pressSignal("Digit2", world)).toBe(true);
-    expect(sent.at(-1)).toEqual({ type: "signal_thing", id: "lute:home", signal: 4 });
+    expect(sent.at(-1)).toEqual({ type: "signal_thing", id: "dreadnought:home", signal: 1 });
     press("E");
     expect(hands.pressSignal("Digit2", world)).toBe(false);
-    delete kinds.lute;
+  });
+});
+
+describe("a guitar somebody else plays", () => {
+  const id = "dreadnought:home";
+  const heldBy = (by: string, isUsed: boolean) => ({ id, step: 0, place: { type: "held", by, isUsed } }) as const;
+
+  function listenTo(distance: number) {
+    const heard: string[] = [];
+    const sounds = new Proxy({}, { get: (_, name: string) => () => heard.push(name) }) as OfficeSoundEngine;
+    const store = new ThingStore();
+    const things = new Things(store, () => undefined, () => sounds, () => undefined);
+    vi.spyOn(things.bearers, "carriageOf").mockReturnValue({ matrix: new THREE.Matrix4().makeTranslation(HERE.x + distance, 1, HERE.z), motion: AT_REST });
+    const { world } = standWith([]);
+    things.live(world);
+    store.update(heldBy("bob", true));
+    store.signal({ id, signal: 0 });
+    things.live(world);
+    return { heard, store, things, world };
+  }
+
+  it("is heard nearby and not across the town", () => {
+    expect(listenTo(3).heard).toEqual(["playInstrument"]);
+    expect(listenTo(60).heard).toEqual([]);
+  });
+
+  it("falls silent once, as soon as the player lowers it or lets go", () => {
+    for (const next of [heldBy("bob", false), { id, step: 0, place: { type: "worn", by: "bob" } } as const]) {
+      const { heard, store, things, world } = listenTo(3);
+      store.update(next);
+      things.live(world);
+      things.live(world);
+      expect(heard).toEqual(["playInstrument", "hushInstrument"]);
+    }
   });
 });
 
