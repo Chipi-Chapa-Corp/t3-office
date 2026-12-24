@@ -2,14 +2,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin, runnerImport } from "vite";
+import { defineConfig, type Plugin, runnerImport, type ViteDevServer } from "vite";
 
 const BAKED = "?baked";
 const BAKED_ROUTE = "/@baked";
 
-interface Recipe {
-  bake(): ArrayBuffer | Promise<ArrayBuffer>;
-}
+type Recipes = Readonly<Record<string, () => ArrayBuffer | Promise<ArrayBuffer>>>;
 
 function computePublicAssetsHash(publicDir: string): string {
   const hash = crypto.createHash("sha256");
@@ -69,28 +67,33 @@ function emitFrontendBuildManifest(): Plugin {
 }
 
 function bakeAtBuild(): Plugin {
-  const bake = async (recipe: Recipe) => new Uint8Array(await recipe.bake());
+  const load = async (source: string, server: ViteDevServer | null): Promise<Recipes> =>
+    server ? ((await server.ssrLoadModule(source)) as Recipes) : (await runnerImport<Recipes>(source)).module;
+  let server: ViteDevServer | null = null;
   return {
     name: "bake-at-build",
     async load(id) {
       if (!id.endsWith(BAKED)) return null;
       const source = id.slice(0, -BAKED.length);
-      if (this.environment.mode === "dev") return `export default ${JSON.stringify(BAKED_ROUTE + source)}`;
-      const { module } = await runnerImport<Recipe>(source);
-      const reference = this.emitFile({ type: "asset", name: `${path.parse(source).name}.bin`, source: await bake(module) });
-      return `export default import.meta.ROLLUP_FILE_URL_${reference}`;
+      const urls = Object.entries(await load(source, server)).map(async ([name, bake]) => {
+        if (server) return `export const ${name} = ${JSON.stringify(`${BAKED_ROUTE}${source}?${name}`)};`;
+        const reference = this.emitFile({ type: "asset", name: `${name}.bin`, source: new Uint8Array(await bake()) });
+        return `export const ${name} = import.meta.ROLLUP_FILE_URL_${reference};`;
+      });
+      return (await Promise.all(urls)).join("\n");
     },
-    configureServer(server) {
-      server.middlewares.use(BAKED_ROUTE, (request, response, next) => {
-        server
-          .ssrLoadModule(request.url!)
-          .then((recipe) => bake(recipe as Recipe))
-          .then((goods) => response.end(goods))
+    configureServer(devServer) {
+      server = devServer;
+      devServer.middlewares.use(BAKED_ROUTE, (request, response, next) => {
+        const [source, name] = request.url!.split("?") as [string, string];
+        load(source, devServer)
+          .then((recipes) => recipes[name]!())
+          .then((goods) => response.end(new Uint8Array(goods)))
           .catch(next);
       });
     },
-    hotUpdate({ server, modules }) {
-      if (this.environment.name === "ssr" && modules.length > 0) server.environments.client.hot.send({ type: "full-reload" });
+    hotUpdate({ modules }) {
+      if (this.environment.name === "ssr" && modules.length > 0) server!.environments.client.hot.send({ type: "full-reload" });
     },
   };
 }

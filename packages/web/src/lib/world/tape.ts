@@ -35,26 +35,24 @@ function weigh(numbers: readonly number[]): number {
 class Column implements Field<number> {
   readonly #unit: number;
   readonly #numbers: number[] = [];
-  readonly #recorded: Int32Array;
+  readonly #recorded: Float64Array;
   #at = 0;
 
   constructor(unit: number, reel: Reel | undefined) {
     this.#unit = unit;
-    this.#recorded = reel ? Column.#unwind(reel) : new Int32Array();
+    this.#recorded = reel ? Column.#unwind(reel, unit) : new Float64Array();
   }
 
-  static #unwind({ low, width, isStepped, bytes }: Reel): Int32Array {
+  static #unwind({ low, width, isStepped, bytes }: Reel, unit: number): Float64Array {
     const count = bytes.length / width;
     const mask = maskOf(width);
-    const numbers = new Int32Array(count);
-    for (let plane = 0; plane < width; plane += 1) for (let i = 0; i < count; i += 1) numbers[i]! |= bytes[plane * count + i]! << (8 * plane);
+    const numbers = new Float64Array(count);
     let last = 0;
     for (let i = 0; i < count; i += 1) {
-      if (isStepped) {
-        const folded = numbers[i]!;
-        last = (last + (folded & 1 ? -(folded + 1) / 2 : folded / 2)) & mask;
-        numbers[i] = last + low;
-      } else numbers[i]! += low;
+      let value = bytes[i]!;
+      for (let plane = 1; plane < width; plane += 1) value |= bytes[plane * count + i]! << (8 * plane);
+      if (isStepped) last = value = (last + ((value >>> 1) ^ -(value & 1))) & mask;
+      numbers[i] = (value + low) / unit;
     }
     return numbers;
   }
@@ -65,7 +63,7 @@ class Column implements Field<number> {
 
   read(): number {
     this.#at += 1;
-    return this.#recorded[this.#at - 1]! / this.#unit;
+    return this.#recorded[this.#at - 1]!;
   }
 
   wind(): Reel {
@@ -150,7 +148,11 @@ export class Tape {
         length.write(values.length);
         values.forEach(field.write, field);
       },
-      read: () => Array.from({ length: length.read() }, () => field.read()),
+      read: () => {
+        const values = new Array<T>(length.read());
+        for (let i = 0; i < values.length; i += 1) values[i] = field.read();
+        return values;
+      },
     };
   }
 
@@ -160,7 +162,11 @@ export class Tape {
       write: (value) => {
         for (const name of names) fields[name].write(value[name]);
       },
-      read: () => Object.fromEntries(names.map((name) => [name, fields[name].read()])) as T,
+      read: () => {
+        const value = {} as { [K in keyof T]: T[K] };
+        for (const name of names) value[name] = fields[name].read();
+        return value;
+      },
     };
   }
 

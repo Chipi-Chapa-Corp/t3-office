@@ -13,7 +13,13 @@ export interface RaisedTown {
   readonly blocks: readonly RaisedBlock[];
 }
 
-export type BuildOrder = { readonly label: string | null } & (
+export type CarveWork =
+  | { readonly kind: "part"; readonly tape: Parcel<KitTape> }
   | { readonly kind: "kit"; readonly tape: Parcel<KitTape> }
-  | { readonly kind: "town"; readonly order: string }
-);
+  | { readonly kind: "town"; readonly order: string };
+
+export interface CarveJob {
+  readonly work: CarveWork;
+  readonly label: string | null;
+  readonly isLast: boolean;
+}
