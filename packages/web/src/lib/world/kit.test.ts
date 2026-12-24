@@ -113,6 +113,15 @@ describe("a kit that grows", () => {
     expect(small.idOf("popper#spent")).toBeDefined();
   });
 
+  it("knows the shape of what came late and of what had to move for it", async () => {
+    const { small, deliver } = open();
+    new KitBatch(small, [stand("till_counter", 2)], "shop");
+    const bench = small.trianglesOf("bench");
+    await deliver();
+    expect(small.trianglesOf("bench")).toEqual(bench);
+    expect(small.trianglesOf("till_counter")).toEqual(kit.trianglesOf("till_counter"));
+  });
+
   it("uses the room it was given before it moves to a larger place", async () => {
     const carve = async (names: readonly string[]) => openOnApproach(names);
     const roomy = new Kit(joinKits(packModels([["bench", FLORA_RECIPES.oak_a!()]]), 50), carve);
