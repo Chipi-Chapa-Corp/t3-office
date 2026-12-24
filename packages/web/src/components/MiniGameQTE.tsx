@@ -78,6 +78,14 @@ function readNumberArray(payload: Readonly<Record<string, unknown>>, key: string
   return out;
 }
 
+function readNumberTriple(
+  payload: Readonly<Record<string, unknown>>,
+  key: string,
+): [number, number, number] | null {
+  const val = readNumberArray(payload, key);
+  return val && val.length === 3 ? [val[0]!, val[1]!, val[2]!] : null;
+}
+
 function readStringArray(payload: Readonly<Record<string, unknown>>, key: string): string[] | null {
   const val = payload[key];
   if (!Array.isArray(val)) return null;
@@ -4471,6 +4479,13 @@ function parseDuelReactions(raw: unknown): DuelReaction[] {
   return out;
 }
 
+function rankReactions(reactions: ReadonlyMap<number, DuelReaction>): DuelReaction[] {
+  return Array.from(reactions.values()).sort((a, b) => {
+    if (a.falseStart !== b.falseStart) return a.falseStart ? 1 : -1;
+    return a.ms - b.ms;
+  });
+}
+
 function PartyDuelBoard(props: PartyBoardProps) {
   const {
     furnitureId,
@@ -4573,12 +4588,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         });
       }
 
-      const list = Array.from(reactionsMapRef.current.values());
-      list.sort((a, b) => {
-        if (a.falseStart !== b.falseStart) return a.falseStart ? 1 : -1;
-        return a.ms - b.ms;
-      });
-      setRoundResults(list);
+      setRoundResults(rankReactions(reactionsMapRef.current));
 
       const mine = mySeatRef.current;
       if (winnerSeat < 0 || winnerSeat > 2) {
@@ -4622,12 +4632,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
 
   const resolveRoundAsHost = useCallback(() => {
     if (!isHostRef.current || finishedRef.current || phaseRef.current === "round_over") return;
-    const list = Array.from(reactionsMapRef.current.values());
-    list.sort((a, b) => {
-      if (a.falseStart !== b.falseStart) return a.falseStart ? 1 : -1;
-      return a.ms - b.ms;
-    });
-    const winner = list[0];
+    const winner = rankReactions(reactionsMapRef.current)[0];
     const nextWins: [number, number, number] = [winsRef.current[0], winsRef.current[1], winsRef.current[2]];
     let winnerSeat = -1;
     if (winner && !winner.falseStart) {
@@ -4642,11 +4647,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
       const targetRound = roundRef.current;
       if (reactionsMapRef.current.has(reaction.seatIndex)) return;
       reactionsMapRef.current.set(reaction.seatIndex, reaction);
-      const list = Array.from(reactionsMapRef.current.values());
-      list.sort((a, b) => {
-        if (a.falseStart !== b.falseStart) return a.falseStart ? 1 : -1;
-        return a.ms - b.ms;
-      });
+      const list = rankReactions(reactionsMapRef.current);
       setRoundResults(list);
 
       const activeCount = slotsRef.current.filter((s) => s.kind !== "empty").length;
@@ -4663,6 +4664,22 @@ function PartyDuelBoard(props: PartyBoardProps) {
       }
     },
     [resolveRoundAsHost, schedule],
+  );
+
+  const react = useCallback(
+    (round: number, reaction: DuelReaction) => {
+      onSendMatchEvent?.(furnitureId, kind, {
+        type: "duel_react",
+        senderId: table.myId,
+        matchId: matchIdRef.current,
+        round,
+        seatIndex: reaction.seatIndex,
+        ms: reaction.ms,
+        falseStart: reaction.falseStart,
+      });
+      recordReaction(reaction);
+    },
+    [furnitureId, kind, onSendMatchEvent, recordReaction, table.myId],
   );
 
   const startRound = useCallback(
@@ -4697,21 +4714,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
             const earlyOffset = Math.max(450, Math.round(fireDelay - (240 + Math.random() * 440)));
             schedule(() => {
               if (finishedRef.current || roundRef.current !== nextRound || phaseRef.current !== "waiting") return;
-              onSendMatchEvent?.(furnitureId, kind, {
-                type: "duel_react",
-                senderId: table.myId,
-                matchId: matchIdRef.current,
-                round: nextRound,
-                seatIndex: seat.index,
-                ms: 9999,
-                falseStart: true,
-              });
-              recordReaction({
-                seatIndex: seat.index,
-                name: seat.name,
-                ms: 9999,
-                falseStart: true,
-              });
+              react(nextRound, { seatIndex: seat.index, name: seat.name, ms: 9999, falseStart: true });
             }, earlyOffset);
           }
         }
@@ -4736,21 +4739,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
               : Math.round(210 + Math.random() * 280);
             schedule(() => {
               if (finishedRef.current || roundRef.current !== nextRound || phaseRef.current !== "draw") return;
-              onSendMatchEvent?.(furnitureId, kind, {
-                type: "duel_react",
-                senderId: table.myId,
-                matchId: matchIdRef.current,
-                round: nextRound,
-                seatIndex: seat.index,
-                ms: botMs,
-                falseStart: false,
-              });
-              recordReaction({
-                seatIndex: seat.index,
-                name: seat.name,
-                ms: botMs,
-                falseStart: false,
-              });
+              react(nextRound, { seatIndex: seat.index, name: seat.name, ms: botMs, falseStart: false });
             }, botMs);
           }
 
@@ -4762,7 +4751,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         }
       }, fireDelay);
     },
-    [clearTimers, furnitureId, kind, onSendMatchEvent, recordReaction, resolveRoundAsHost, schedule, soundEngine, table.myId],
+    [clearTimers, furnitureId, kind, onSendMatchEvent, react, resolveRoundAsHost, schedule, soundEngine, table.myId],
   );
 
   startRoundRef.current = startRound;
@@ -4786,9 +4775,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         pRaw === "waiting" || pRaw === "draw" || pRaw === "round_over" ? pRaw : "idle";
       const rNum = Math.trunc(readNumber(snap, "round") ?? 1);
       const remMs = Math.max(0, Math.trunc(readNumber(snap, "remainingDrawMs") ?? 0));
-      const wArr = readNumberArray(snap, "wins");
-      const nextWins: [number, number, number] =
-        wArr && wArr.length === 3 ? [wArr[0] ?? 0, wArr[1] ?? 0, wArr[2] ?? 0] : [0, 0, 0];
+      const nextWins = readNumberTriple(snap, "wins") ?? [0, 0, 0];
       const list = parseDuelReactions(snap.roundResults);
       roundRef.current = rNum;
       phaseRef.current = nextPhase;
@@ -4814,24 +4801,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
 
   useEffect(() => {
     clearTimers();
-    if (table.phase === "lobby") {
-      finishedRef.current = false;
-      winsRef.current = [0, 0, 0];
-      bestMsRef.current = 9999;
-      roundRef.current = 1;
-      phaseRef.current = "idle";
-      reactionsMapRef.current = new Map();
-      setWins([0, 0, 0]);
-      setRoundResults([]);
-      setDuelPhase("idle");
-      setPlungerDown(false);
-      setMyFault(false);
-      setDoneSummary(null);
-      clearCallout();
-      return;
-    }
-
-    if (table.phase === "playing" && (!table.isSpectator || table.isMatchHost)) {
+    if (table.phase === "lobby" || (table.phase === "playing" && (!table.isSpectator || table.isMatchHost))) {
       finishedRef.current = false;
       winsRef.current = [0, 0, 0];
       bestMsRef.current = 9999;
@@ -4846,7 +4816,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
       setDoneSummary(null);
       clearCallout();
 
-      if (table.isMatchHost) {
+      if (table.phase === "playing" && table.isMatchHost) {
         schedule(() => {
           if (phaseRef.current === "idle" && roundRef.current === 1 && tablePhaseRef.current === "playing") {
             startRoundRef.current(1);
@@ -4873,10 +4843,10 @@ function PartyDuelBoard(props: PartyBoardProps) {
       if (type === "duel_round" && !isHostRef.current) {
         const evRound = readNumber(ev.payload, "round");
         const offsetMs = readNumber(ev.payload, "fireAtOffsetMs");
-        const evWins = readNumberArray(ev.payload, "wins");
-        if (evWins && evWins.length === 3) {
-          winsRef.current = [evWins[0] ?? 0, evWins[1] ?? 0, evWins[2] ?? 0];
-          setWins([winsRef.current[0], winsRef.current[1], winsRef.current[2]]);
+        const evWins = readNumberTriple(ev.payload, "wins");
+        if (evWins) {
+          winsRef.current = evWins;
+          setWins(evWins);
         }
         if (evRound !== null && offsetMs !== null) {
           startRound(Math.trunc(evRound), clamp(Math.trunc(offsetMs), 600, 4200));
@@ -4899,13 +4869,9 @@ function PartyDuelBoard(props: PartyBoardProps) {
         });
       } else if (type === "duel_result" && !isHostRef.current) {
         const winnerSeat = readNumber(ev.payload, "winnerSeat");
-        const evWins = readNumberArray(ev.payload, "wins");
-        if (winnerSeat !== null && evWins && evWins.length === 3) {
-          applyRoundResult(
-            Math.trunc(winnerSeat),
-            [evWins[0] ?? 0, evWins[1] ?? 0, evWins[2] ?? 0],
-            false,
-          );
+        const evWins = readNumberTriple(ev.payload, "wins");
+        if (winnerSeat !== null && evWins) {
+          applyRoundResult(Math.trunc(winnerSeat), evWins, false);
         }
       }
     }
@@ -4924,47 +4890,20 @@ function PartyDuelBoard(props: PartyBoardProps) {
     myReactedRoundRef.current = currentRound;
     setPlungerDown(true);
 
+    const name = slotsRef.current[mine]?.name || "Player";
     if (currentPhase === "waiting") {
       setMyFault(true);
       soundEngine.cue("miss");
       pushCallout("FAULT", "miss");
-      onSendMatchEvent?.(furnitureId, kind, {
-        type: "duel_react",
-        senderId: table.myId,
-        matchId: matchIdRef.current,
-        round: currentRound,
-        seatIndex: mine,
-        ms: 9999,
-        falseStart: true,
-      });
-      recordReaction({
-        seatIndex: mine,
-        name: slotsRef.current[mine]?.name || "Player",
-        ms: 9999,
-        falseStart: true,
-      });
+      react(currentRound, { seatIndex: mine, name, ms: 9999, falseStart: true });
       return;
     }
 
     const ms = Math.max(1, Math.round(performance.now() - drawAtRef.current));
     bestMsRef.current = Math.min(bestMsRef.current, ms);
     soundEngine.cue("hit", { semitones: 4 });
-    onSendMatchEvent?.(furnitureId, kind, {
-      type: "duel_react",
-      senderId: table.myId,
-      matchId: matchIdRef.current,
-      round: currentRound,
-      seatIndex: mine,
-      ms,
-      falseStart: false,
-    });
-    recordReaction({
-      seatIndex: mine,
-      name: slotsRef.current[mine]?.name || "Player",
-      ms,
-      falseStart: false,
-    });
-  }, [furnitureId, kind, onSendMatchEvent, pushCallout, recordReaction, soundEngine, table.myId]);
+    react(currentRound, { seatIndex: mine, name, ms, falseStart: false });
+  }, [pushCallout, react, soundEngine]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -5164,13 +5103,16 @@ function generatePattern(length: number): number[] {
   return out;
 }
 
-function parseMemoryProgress(raw: unknown): [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] {
-  const fallback: [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] = [
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-  ];
-  if (!Array.isArray(raw) || raw.length !== 3) return fallback;
+type MemoryProgress = readonly [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress];
+
+const NO_PROGRESS: MemoryProgress = [
+  { step: 0, done: false, fault: false },
+  { step: 0, done: false, fault: false },
+  { step: 0, done: false, fault: false },
+];
+
+function parseMemoryProgress(raw: unknown): MemoryProgress {
+  if (!Array.isArray(raw) || raw.length !== 3) return NO_PROGRESS;
   const out: MemorySeatProgress[] = [];
   for (let i = 0; i < 3; i += 1) {
     const item = raw[i];
@@ -5209,13 +5151,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const [litTile, setLitTile] = useState<number | null>(null);
   const [flashTile, setFlashTile] = useState<{ readonly tile: number; readonly tone: "good" | "miss" } | null>(null);
   const [scores, setScores] = useState<readonly [number, number, number]>([0, 0, 0]);
-  const [progress, setProgress] = useState<
-    readonly [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress]
-  >([
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-  ]);
+  const [progress, setProgress] = useState(NO_PROGRESS);
   const [statusLabel, setStatusLabel] = useState("READY");
   const [doneSummary, setDoneSummary] = useState<string | null>(null);
   const { callout, impactClass, pushCallout, clearCallout } = useCallout();
@@ -5261,11 +5197,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const roundRef = useRef(1);
   const patternRef = useRef<readonly number[]>([]);
   const scoresRef = useRef<[number, number, number]>([0, 0, 0]);
-  const progressRef = useRef<[MemorySeatProgress, MemorySeatProgress, MemorySeatProgress]>([
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-  ]);
+  const progressRef = useRef(NO_PROGRESS);
   const lastProcessedEventIdRef = useRef<number>(
     matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
   );
@@ -5361,7 +5293,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       if (!canApplyMemoryProgress(phaseRef.current) || finishedRef.current) return;
       if (seatIndex < 0 || seatIndex > 2) return;
       const cur = progressRef.current;
-      const updated: [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] = [
+      const updated: MemoryProgress = [
         seatIndex === 0 ? nextProg : cur[0],
         seatIndex === 1 ? nextProg : cur[1],
         seatIndex === 2 ? nextProg : cur[2],
@@ -5390,6 +5322,21 @@ function PartyMemoryBoard(props: PartyBoardProps) {
     [finishRound],
   );
 
+  const reportProgress = useCallback(
+    (seatIndex: number, round: number, seatProgress: MemorySeatProgress) => {
+      onSendMatchEvent?.(furnitureId, kind, {
+        type: "memory_progress",
+        senderId: table.myId,
+        matchId: matchIdRef.current,
+        round,
+        seatIndex,
+        ...seatProgress,
+      });
+      updateSeatProgress(seatIndex, seatProgress);
+    },
+    [furnitureId, kind, onSendMatchEvent, table.myId, updateSeatProgress],
+  );
+
   const scheduleBotStepRef = useRef<(seatIndex: number, round: number, step: number) => void>(() => {});
 
   const scheduleBotStep = useCallback(
@@ -5400,40 +5347,18 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         const patLen = patternRef.current.length;
         const missChance = patLen >= 4 ? 0.14 : 0.06;
         if (Math.random() < missChance) {
-          const prog: MemorySeatProgress = { step, done: false, fault: true };
-          onSendMatchEvent?.(furnitureId, kind, {
-            type: "memory_progress",
-            senderId: table.myId,
-            matchId: matchIdRef.current,
-            round,
-            seatIndex,
-            step,
-            done: false,
-            fault: true,
-          });
-          updateSeatProgress(seatIndex, prog);
+          reportProgress(seatIndex, round, { step, done: false, fault: true });
           return;
         }
         const nextStep = step + 1;
         const done = nextStep >= patLen;
-        const prog: MemorySeatProgress = { step: nextStep, done, fault: false };
-        onSendMatchEvent?.(furnitureId, kind, {
-          type: "memory_progress",
-          senderId: table.myId,
-          matchId: matchIdRef.current,
-          round,
-          seatIndex,
-          step: nextStep,
-          done,
-          fault: false,
-        });
-        updateSeatProgress(seatIndex, prog);
+        reportProgress(seatIndex, round, { step: nextStep, done, fault: false });
         if (!done) {
           scheduleBotStepRef.current(seatIndex, round, nextStep);
         }
       }, delay);
     },
-    [furnitureId, kind, onSendMatchEvent, schedule, table.myId, updateSeatProgress],
+    [reportProgress, schedule],
   );
 
   scheduleBotStepRef.current = scheduleBotStep;
@@ -5472,13 +5397,8 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       const nextPattern = forcedPattern ?? generatePattern(len);
       patternRef.current = nextPattern;
       setPattern(nextPattern);
-      const freshProg: [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] = [
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-      ];
-      progressRef.current = freshProg;
-      setProgress(freshProg);
+      progressRef.current = NO_PROGRESS;
+      setProgress(NO_PROGRESS);
       phaseRef.current = "showing";
       setMemPhase("showing");
       setLitTile(null);
@@ -5546,10 +5466,8 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       const nextPhase: MemoryPhase =
         pRaw === "showing" || pRaw === "racing" || pRaw === "round_over" ? pRaw : "idle";
       const rNum = Math.trunc(readNumber(snap, "round") ?? 1);
-      const scArr = readNumberArray(snap, "scores");
       const patArr = readNumberArray(snap, "pattern") ?? [];
-      const nextScores: [number, number, number] =
-        scArr && scArr.length === 3 ? [scArr[0] ?? 0, scArr[1] ?? 0, scArr[2] ?? 0] : [0, 0, 0];
+      const nextScores = readNumberTriple(snap, "scores") ?? [0, 0, 0];
       const nextProg = parseMemoryProgress(snap.progress);
       roundRef.current = rNum;
       phaseRef.current = nextPhase;
@@ -5572,50 +5490,23 @@ function PartyMemoryBoard(props: PartyBoardProps) {
     clearShowingTimers();
     clearFlash();
     lastTileShownRef.current = false;
-    if (table.phase === "lobby") {
+    if (table.phase === "lobby" || (table.phase === "playing" && (!table.isSpectator || table.isMatchHost))) {
       finishedRef.current = false;
       scoresRef.current = [0, 0, 0];
       roundRef.current = 1;
       phaseRef.current = "idle";
       patternRef.current = [];
-      progressRef.current = [
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-      ];
+      progressRef.current = NO_PROGRESS;
       setScores([0, 0, 0]);
       setPattern([]);
-      setProgress(progressRef.current);
-      setMemPhase("idle");
-      setLitTile(null);
-      setShowingStep(-1);
-      setStatusLabel("READY");
-      setDoneSummary(null);
-      clearCallout();
-      return;
-    }
-
-    if (table.phase === "playing" && (!table.isSpectator || table.isMatchHost)) {
-      finishedRef.current = false;
-      scoresRef.current = [0, 0, 0];
-      roundRef.current = 1;
-      phaseRef.current = "idle";
-      patternRef.current = [];
-      progressRef.current = [
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-      ];
-      setScores([0, 0, 0]);
-      setPattern([]);
-      setProgress(progressRef.current);
+      setProgress(NO_PROGRESS);
       setMemPhase("idle");
       setLitTile(null);
       setShowingStep(-1);
       setDoneSummary(null);
       clearCallout();
-      setStatusLabel("WATCH");
-      if (table.isMatchHost) {
+      setStatusLabel(table.phase === "lobby" ? "READY" : "WATCH");
+      if (table.phase === "playing" && table.isMatchHost) {
         schedule(() => startRoundRef.current(1), 380);
       }
     }
@@ -5642,10 +5533,10 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       if (type === "memory_round" && !isHostRef.current) {
         const round = readNumber(ev.payload, "round");
         const pat = readNumberArray(ev.payload, "pattern");
-        const sc = readNumberArray(ev.payload, "scores");
-        if (sc && sc.length === 3) {
-          scoresRef.current = [sc[0] ?? 0, sc[1] ?? 0, sc[2] ?? 0];
-          setScores([scoresRef.current[0], scoresRef.current[1], scoresRef.current[2]]);
+        const sc = readNumberTriple(ev.payload, "scores");
+        if (sc) {
+          scoresRef.current = sc;
+          setScores(sc);
         }
         if (round !== null && pat && pat.length > 0) {
           startRound(Math.trunc(round), pat.map((n) => clamp(Math.trunc(n), 0, 8)));
@@ -5664,9 +5555,9 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         updateSeatProgress(si, { step: Math.trunc(step), done, fault });
       } else if (type === "memory_result" && !isHostRef.current) {
         const winnerSeat = readNumber(ev.payload, "winnerSeat");
-        const sc = readNumberArray(ev.payload, "scores");
-        if (winnerSeat !== null && sc && sc.length === 3) {
-          finishRound(Math.trunc(winnerSeat), [sc[0] ?? 0, sc[1] ?? 0, sc[2] ?? 0], false);
+        const sc = readNumberTriple(ev.payload, "scores");
+        if (winnerSeat !== null && sc) {
+          finishRound(Math.trunc(winnerSeat), sc, false);
         }
       }
     }
@@ -5697,19 +5588,9 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         soundEngine.cue("miss");
         pushCallout("Fault", "miss");
       }
-      onSendMatchEvent?.(furnitureId, kind, {
-        type: "memory_progress",
-        senderId: table.myId,
-        matchId: matchIdRef.current,
-        round: roundRef.current,
-        seatIndex: mineIdx,
-        step: nextProgress.step,
-        done: nextProgress.done,
-        fault: nextProgress.fault,
-      });
-      updateSeatProgress(mineIdx, nextProgress);
+      reportProgress(mineIdx, roundRef.current, nextProgress);
     },
-    [enterRacing, furnitureId, kind, onSendMatchEvent, pushCallout, soundEngine, table.myId, triggerFlash, updateSeatProgress],
+    [enterRacing, pushCallout, reportProgress, soundEngine, triggerFlash],
   );
 
   const handleTileClickRef = useRef(handleTileClick);
