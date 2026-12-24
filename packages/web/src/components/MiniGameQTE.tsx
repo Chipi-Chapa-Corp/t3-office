@@ -2431,6 +2431,7 @@ function PingPongGame(props: MiniGameQTEProps) {
         p.ballX = clamp(predX, 0.04, 0.96);
         p.ballY = clamp(0.095 + normSpeed * latencySec, 0.095, 0.34);
         p.remoteRivalTargetX = startX;
+        if (p.vy <= 0) setFarSwingTick((n) => n + 1);
         p.vx = predVx;
         p.spin = clamp(-spin, -0.7, 0.7);
         p.speed = normSpeed;
@@ -2779,6 +2780,7 @@ function PingPongGame(props: MiniGameQTEProps) {
                     p.ballY = 0.095;
                     p.vx = clamp(predOffset * 0.85, -1.25, 1.25);
                     p.vy = p.speed;
+                    setFarSwingTick((n) => n + 1);
                     soundEngine.cue("paddle");
                   } else if (p.ballY <= 0.02) {
                     p.ballY = 0.02;
@@ -2798,6 +2800,7 @@ function PingPongGame(props: MiniGameQTEProps) {
                     p.vy = p.speed;
                     p.ballY = 0.095;
                     if (botNear) assignBotReaction(now, false, true);
+                    setFarSwingTick((n) => n + 1);
                     soundEngine.cue("paddle");
                   }
                 } else if (p.ballY < -0.025) {
