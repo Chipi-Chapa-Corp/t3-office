@@ -6575,6 +6575,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (bubbleMap && bubbleMap.size > 0) {
         const w = viewW;
         const h = viewH;
+        const pinBubble = (el: HTMLElement, sx: number, sy: number) => {
+          el.style.display = "";
+          el.style.setProperty("--anchor-x", `${Math.round(sx)}px`);
+          el.style.setProperty("--anchor-y", `${Math.round(sy)}px`);
+        };
         const placeBubble = (el: HTMLElement, wx: number, wy: number, wz: number) => {
           projVec.set(wx, wy, wz);
           projVec.project(camera);
@@ -6582,18 +6587,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             el.style.display = "none";
             return;
           }
-          const sx = (projVec.x * 0.5 + 0.5) * w;
-          const sy = (-projVec.y * 0.5 + 0.5) * h;
-          el.style.display = "";
-          el.style.setProperty("--anchor-x", `${Math.round(sx)}px`);
-          el.style.setProperty("--anchor-y", `${Math.round(sy)}px`);
+          pinBubble(el, (projVec.x * 0.5 + 0.5) * w, (-projVec.y * 0.5 + 0.5) * h);
         };
         for (const [key, el] of bubbleMap.entries()) {
           if (key.startsWith("avatar:")) {
             const aid = key.slice(7);
             const rig = playerRigsRef.current.get(aid);
             if (aid === propsRef.current.selfId && viewpoint.isInsideHead) {
-              placeBubble(el, ...viewpoint.caption);
+              pinBubble(el, w / 2, h);
             } else if (rig) {
               placeBubble(el, rig.root.position.x, rig.root.position.y + 1.88, rig.root.position.z);
             } else {
