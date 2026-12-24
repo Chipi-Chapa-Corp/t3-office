@@ -24,6 +24,7 @@ const FACES_AHEAD = 2.4;
 const TURN_A_NOTCH = 0.5;
 const WAKES_AT = 5.2;
 const MOTOR_RUNS_FOR = 4;
+const CORD_SWINGS_FOR = 1.4;
 const NORMAL_SCALE: Vec = [1.2, 1.2, 1.2];
 
 export interface Cab {
@@ -70,7 +71,7 @@ export function lineFour(line: Railway, stop: number, { stool, crank, gong }: Ca
       const [struck, stopped, sentOut] = [whenRung(live, "gong"), whenRung(live, "order"), whenRung(live, "sent")];
       const joint = everyBeat(1);
       let before: ReadonlySet<string> = new Set();
-      let struckAt = -Infinity;
+      let struckAt = -CORD_SWINGS_FOR;
       const strike = (clock: number) => live.notes.write("gong", String(Math.floor(clock) % 1000));
       return ({ clock, dt, guests, held }) => {
         const order = readOrder(live.notes.read("order"));
@@ -89,7 +90,7 @@ export function lineFour(line: Railway, stop: number, { stool, crank, gong }: Ca
           live.play(GONG, gong);
           struckAt = clock;
         });
-        const swing = Math.max(0, 1 - (clock - struckAt) / 1.4) * Math.sin((clock - struckAt) * 9) * 0.25;
+        const swing = Math.max(0, 1 - (clock - struckAt) / CORD_SWINGS_FOR) * Math.sin((clock - struckAt) * 9) * 0.25;
         live.move("cord", { asset: "tram_gong_cord", at: gong, turn: Math.PI, roll: swing });
         const isDriving = guests.some(({ isYou, seat }) => isYou && seat?.startsWith("tram_stool"));
         const pressed = (code: string) => isDriving && held.has(code) && !before.has(code);

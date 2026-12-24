@@ -123,6 +123,15 @@ describe.each([
     expect(silent).toEqual([]);
   });
 
+  it("never loses a moving piece to a number that is none", () => {
+    const room = live(household);
+    const lost = () => [...room.shown].flatMap(([name, piece]) => (typeof piece === "boolean" || [...piece.at, piece.turn ?? 0, piece.roll ?? 0, piece.pitch ?? 0].every(Number.isFinite) ? [] : [name]));
+    const untouched = lost();
+    room.deeds().forEach(({ press }) => press());
+    room.step(3);
+    expect([...untouched, ...lost()]).toEqual([]);
+  });
+
   it("keeps every piece of furniture under the ceiling", () => {
     const tooTall = placements.filter(({ asset, y, scale }) => y + bounds.get(asset)!.high[1] * (typeof scale === "number" ? scale : scale[1]) > shell.height + 0.005);
     expect(tooTall.map(({ asset }) => asset)).toEqual([]);

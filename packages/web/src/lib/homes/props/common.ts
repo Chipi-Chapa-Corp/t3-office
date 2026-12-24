@@ -206,11 +206,11 @@ function bulb(a: Carver): void {
 }
 
 function burner(a: Carver): void {
-  a.tube(Array.from({ length: 14 }, (_, i): Vec => [Math.cos((i / 14) * TAU) * 0.066, Math.sin((i / 14) * TAU) * 0.066, 0]), 0.01, 0xff6a2c, 5, { isClosed: true, ...LIT });
+  a.tube(Array.from({ length: 14 }, (_, i): Vec => [Math.cos((i / 14) * TAU) * 0.115, Math.sin((i / 14) * TAU) * 0.115, 0]), 0.012, 0xff6a2c, 5, { isClosed: true, ...LIT });
 }
 
 function stream(a: Carver): void {
-  a.cylinder(0.009, 1, [0, 0, -1], 0xbfe4ee, 0, 7);
+  a.cylinder(0.015, 1, [0, 0, -1], 0x7cc6e0, 0, 8);
 }
 
 function steam(a: Carver): void {
