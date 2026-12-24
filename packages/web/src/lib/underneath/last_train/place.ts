@@ -98,11 +98,9 @@ class LiveTrain {
       this.#carried = null;
     }
     lastSeen = { copy: this.#live.copy, train: this.#ride.train };
-    if (journey.wanted && !this.#isRestarting) {
-      this.#isRestarting = true;
-      this.#live.log.restart(writeRide({ ...journey, train: journey.wanted }));
-      return;
-    }
+    if (journey.wanted && !this.#isRestarting) this.#live.log.restart(writeRide({ ...journey, train: journey.wanted }));
+    this.#isRestarting = journey.wanted !== null;
+    if (this.#isRestarting) return;
     if (!you) return;
     const berth = isAt(you.at, 0) ? berthAt(this.#berths, you.at[0]) : null;
     const isLit = Math.floor(now.beat % PULSE.beats) < PULSE.lit;
