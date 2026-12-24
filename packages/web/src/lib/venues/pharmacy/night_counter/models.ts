@@ -69,13 +69,13 @@ function shell(a: Carver): void {
   a.sheet(rows, [0, 0, 5], (row, column) => {
     const isInner = row > last;
     if (row !== last && row < rows.length - 2 && holeAt(Math.min(wall[row]!.band, wall[row + 1]!.band), column)) return null;
-    const beaten = ((Math.floor(column / 2) * 7 + row * 5) % 6) / 6;
+    const beaten = ((Math.floor(column / 3) * 7 + row * 5) % 6) / 6;
     return { color: blend(isInner ? inner : COPPER, 0x7d3f2a, beaten * 0.2), code: GLAZED.code };
   }, 50);
 }
 
 function furnishWalls(a: Carver): void {
-  const round = (from: number, to: number, up: number, away: number) => Array.from({ length: 41 }, (_, i): Vec => onWall(from + (i / 40) * (to - from), away, up));
+  const round = (from: number, to: number, up: number, away: number) => Array.from({ length: 37 }, (_, i): Vec => onWall(from + (i / 36) * (to - from), away, up));
   a.tube(round(TAU / 12 + 0.05, TAU - 0.05, FLOOR + 0.13, 0.05), 0.1, WALNUT, 6, GLAZED);
   a.tube(round(0, TAU, 5.05, 0.03), 0.055, WALNUT, 6, GLAZED);
   for (let i = 0; i < 8; i += 1) {
@@ -147,7 +147,7 @@ const OWN = {
       const shares = [0, 0.25, 0.5, 0.75, 1];
       const between = BANDS.slice(first + 1, last + 1);
       const frame = (out: number) => [...shares.map((share) => at(low, share, out)), ...between.map((band) => at(band, 1, out)), ...shares.toReversed().map((share) => at(high, share, out)), ...between.toReversed().map((band) => at(band, 0, out))];
-      a.tube(frame(0), 0.13, WALNUT, 10, { ...GLAZED, isClosed: true });
+      a.tube(frame(0), 0.13, WALNUT, 8, { ...GLAZED, isClosed: true });
       for (const out of [-0.13, 0.13]) a.tube(frame(out), 0.035, BRASS, 5, { ...POLISHED, isClosed: true });
       if (quarter === 0) continue;
       a.tube([at(low, 0.5), at(high, 0.5)], 0.045, WALNUT, 8, GLAZED);
@@ -156,7 +156,7 @@ const OWN = {
       a.ball(0.075, at(sill, 0.5), BRASS, 2, POLISHED);
     }
     for (const [radius, z, thick] of [[4.24, 1, 0.13], [4.84, 6.4, 0.13], [1.5, 9.4, 0.13]] as const) a.tube(Array.from({ length: COLUMNS }, (_, i): Vec => [Math.cos((i / COLUMNS) * TAU) * radius, Math.sin((i / COLUMNS) * TAU) * radius, z]), thick, BRASS, 6, { ...POLISHED, isClosed: true });
-    for (let i = 0; i < 16; i += 1) a.ball(0.12, [Math.sin(((i + 0.5) / 16) * TAU) * 4.72, -Math.cos(((i + 0.5) / 16) * TAU) * 4.72, 1.55], GILT, 2, POLISHED);
+    for (let i = 0; i < 12; i += 1) a.ball(0.12, [Math.sin(((i + 0.5) / 12) * TAU) * 4.72, -Math.cos(((i + 0.5) / 12) * TAU) * 4.72, 1.55], GILT, 2, POLISHED);
     furnishWalls(a);
     disc(a, HOME.radius + 0.4, 0.1, [0, 0, FLOOR - 0.14], blend(WALNUT, INK, 0.5), 48);
     for (let i = -5; i <= 5; i += 1) {
@@ -258,7 +258,7 @@ const OWN = {
     const a = new Carver(9165, 0.2);
     turned(a, [[0, 0], [0.36, 0], [0.42, 0.012], [0.4, 0.035], [0.3, 0.05], [0.25, 0.09], [0.24, 0.16], [0.24, 1.2], [0.232, 1.27], [0.21, 1.295], [0.18, 1.285], [0.12, 1.25], [0, 1.24]], [0, 0, 0], WAX, 32, { ...GLAZED, foot: blend(WAX, INK, 0.12) });
     a.tube(Array.from({ length: 41 }, (_, i): Vec => [Math.cos((i / 40) * TAU * 2.5) * 0.236, Math.sin((i / 40) * TAU * 2.5) * 0.236, 0.1 + (i / 40) * 1.1]), 0.026, 0xd9536a, 7, GLAZED);
-    for (const [turn, from, to] of [[0.4, 1.28, 0.72], [1.7, 1.28, 0.95], [2.2, 1.28, 0.42], [4.1, 1.28, 0.8], [5.3, 1.28, 0.6]] as const) {
+    for (const [turn, from, to] of [[0.4, 1.28, 0.72], [2.2, 1.28, 0.42], [4.1, 1.28, 0.8], [5.3, 1.28, 0.6]] as const) {
       a.tube([[Math.cos(turn) * 0.215, Math.sin(turn) * 0.215, from], [Math.cos(turn) * 0.25, Math.sin(turn) * 0.25, from - 0.05], [Math.cos(turn) * 0.252, Math.sin(turn) * 0.252, to]], 0.026, WAX, 7, GLAZED);
       a.ball(0.037, [Math.cos(turn) * 0.253, Math.sin(turn) * 0.253, to], WAX, 2, { ...GLAZED, stretch: [1, 1, 1.4] });
     }
@@ -303,7 +303,7 @@ const OWN = {
   cricket: () => {
     const a = new Carver(9157, 0.2);
     a.lathe([[0, -0.44], [0.07, -0.42], [0.13, -0.32], [0.165, -0.18], [0.185, -0.02], [0.2, 0.14], [0.19, 0.26], [0, 0.28]], [0, 0.1, 0.34], HIDE, 18, { ...GLAZED, smooth: 60, turn: [UP, 0, 0] });
-    for (let i = 0; i < 5; i += 1) a.ring(0.198 - i * 0.012 - (i > 2 ? (i - 2) * 0.022 : 0), 0.011, [0, 0.06 + i * 0.1, 0.34], BELLY, 18, 5, [UP, 0, 0]);
+    for (let i = 0; i < 5; i += 1) a.ring(0.198 - i * 0.012 - (i > 2 ? (i - 2) * 0.022 : 0), 0.011, [0, 0.06 + i * 0.1, 0.34], BELLY, 14, 4, [UP, 0, 0]);
     a.ball(0.2, [0, -0.17, 0.39], blend(HIDE, BELLY, 0.3), 3, { ...GLAZED, stretch: [1.02, 0.75, 1] });
     a.ball(0.19, [0, -0.38, 0.4], BELLY, 3, { ...GLAZED, stretch: [1, 0.85, 1.05] });
     a.tube([[-0.1, -0.53, 0.33], [0, -0.555, 0.305], [0.1, -0.53, 0.33]], 0.012, HIDE, 5);
