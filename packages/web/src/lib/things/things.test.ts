@@ -6,7 +6,7 @@ import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { openWorkshop } from "../world/workshop.ts";
-import { Place } from "../world/place.ts";
+import { planPlace } from "../world/place.ts";
 import { moveSpot, ThingAreas } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
 import { pedal, TIGHTEST_TURN } from "./cycling.ts";
@@ -61,7 +61,7 @@ describe.each(kinds)("%s", (_kind, spec) => {
 function inWorld(count: number) {
   const layout = createMap(count, 3);
   const extent = 12 * (3 + count);
-  return { layout, areas: new ThingAreas(layout, new Place(layout, { width: extent, depth: 36, centerX: extent / 2, centerZ: 84 })) };
+  return { layout, areas: new ThingAreas(layout, planPlace(layout, { width: extent, depth: 36, centerX: extent / 2, centerZ: 84 })) };
 }
 
 describe("where things stand", () => {
