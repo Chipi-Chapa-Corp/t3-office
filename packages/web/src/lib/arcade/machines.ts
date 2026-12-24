@@ -48,7 +48,7 @@ class Machine {
     this.id = TOWN_SEAT + name;
     this.name = gameOf(this.id);
     [this.x, this.z] = [x, z];
-    this.#sounds = new MachineSounds(this.id);
+    this.#sounds = new MachineSounds(this.id, this.name);
     const pixels = PIXELS[this.name];
     const canvas = Object.assign(document.createElement("canvas"), pixels);
     this.#pen = canvas.getContext("2d")!;

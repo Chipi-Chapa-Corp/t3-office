@@ -1,4 +1,4 @@
-import { ARROWS, BEATS_PER_BAR, CAT_EVENTS, COUNT_IN_BARS, DANCE_BARS, LANES, TICKS_PER_BEAT, TICKS_PER_SECOND } from "@t3-office/protocol";
+import { ARROWS, BEATS_PER_BAR, CAT_EVENTS, COUNT_IN_BARS, DANCE_BARS, type GameName, LANES, TICKS_PER_BEAT, TICKS_PER_SECOND } from "@t3-office/protocol";
 import { SAMPLE_RATE, type Signal } from "../guitar/phrase.ts";
 import { seeded } from "../world/random.ts";
 
@@ -6,7 +6,9 @@ export const TICKS_PER_BAR = TICKS_PER_BEAT * BEATS_PER_BAR;
 const BAR_SECONDS = TICKS_PER_BAR / TICKS_PER_SECOND;
 const BEAT = BAR_SECONDS / BEATS_PER_BAR;
 const TAIL = 0.15;
-const [AM, F, C, G, E] = [[57, 60, 64, 69], [53, 57, 60, 65], [48, 55, 60, 64], [55, 59, 62, 67], [52, 56, 59, 64]];
+const FULL_DRUMS_FROM = 5;
+const AM = [57, 60, 64, 69];
+const [F, C, G, E] = [[53, 57, 60, 65], [48, 55, 60, 64], [55, 59, 62, 67], [52, 56, 59, 64]] as const;
 const CHORDS = [AM, F, C, G, AM, F, G, E] as const;
 const LANE_ORDER: readonly number[] = Object.values(LANES);
 
@@ -72,26 +74,23 @@ function melody(bar: number): Blip[] {
 }
 
 const countIn: readonly Blip[] = Array.from({ length: BEATS_PER_BAR }, (_, beat) => ({ at: beat * BEAT, seconds: 0.09, from: beat === BEATS_PER_BAR - 1 ? 1320 : 880, wave: square, volume: 0.16 }));
-const farewell = (bar: number): Blip[] => CHORDS[bar % CHORDS.length]!.map((_, i) => ({ at: i * 0.09, seconds: 1.4, from: hzOf(AM![i]! + 12), wave: square, volume: 0.1 }));
+const farewell: readonly Blip[] = AM.map((note, i) => ({ at: i * 0.09, seconds: 1.4, from: hzOf(note + 12), wave: square, volume: 0.1 }));
 
-function kept<T extends string | number>(render: (key: T) => Signal): (key: T) => Promise<Signal> {
-  const known = new Map<T, Promise<Signal>>();
-  return (key) => {
-    const signal = known.get(key) ?? Promise.resolve(render(key));
-    known.set(key, signal);
-    return signal;
-  };
+function danceBlips(bar: number): readonly Blip[] {
+  if (bar < COUNT_IN_BARS) return countIn;
+  return bar === DANCE_BARS - 1 ? farewell : [...drums(bar >= FULL_DRUMS_FROM), ...backing(bar), ...melody(bar)];
 }
 
-export const danceBar = kept((bar: number) => {
-  const blips = bar < COUNT_IN_BARS ? countIn : bar === DANCE_BARS - 1 ? farewell(bar) : [...drums(bar > 4), ...backing(bar), ...melody(bar)];
-  return mix(BAR_SECONDS + TAIL, blips);
-});
+export const BARS: Readonly<Record<GameName, number>> = { moon_cat: CHORDS.length, moon_step: DANCE_BARS };
 
-export const roofBar = kept((bar: number) => mix(BAR_SECONDS + TAIL, backing(bar)));
-export const ROOF_BARS = CHORDS.length;
+export function renderBar(game: GameName, bar: number): Signal {
+  return mix(BAR_SECONDS + TAIL, game === "moon_step" ? danceBlips(bar) : backing(bar));
+}
 
-const CALLS: Readonly<Record<keyof typeof CAT_EVENTS, readonly Blip[]>> = {
+export type CatCall = keyof typeof CAT_EVENTS;
+
+const CALL_SECONDS = 0.7;
+const CALLS: Readonly<Record<CatCall, readonly Blip[]>> = {
   jumped: [{ at: 0, seconds: 0.16, from: 300, to: 720, wave: square, volume: 0.16 }],
   landed: [{ at: 0, seconds: 0.05, from: 2500, wave: noise, volume: 0.1 }],
   star: [{ at: 0, seconds: 0.07, from: 988, wave: square, volume: 0.13 }, { at: 0.06, seconds: 0.18, from: 1319, wave: square, volume: 0.13 }],
@@ -99,4 +98,10 @@ const CALLS: Readonly<Record<keyof typeof CAT_EVENTS, readonly Blip[]>> = {
   startled: [{ at: 0, seconds: 0.22, from: 6000, to: 1500, wave: noise, volume: 0.18 }],
   crashed: [{ at: 0, seconds: 0.6, from: 520, to: 70, wave: square, volume: 0.2 }, { at: 0, seconds: 0.25, from: 4000, wave: noise, volume: 0.2 }],
 };
-export const catCall = kept((name: keyof typeof CAT_EVENTS) => mix(0.7, CALLS[name]));
+const calls = new Map<CatCall, Signal>();
+
+export function catCall(name: CatCall): Promise<Signal> {
+  const call = calls.get(name) ?? mix(CALL_SECONDS, CALLS[name]);
+  calls.set(name, call);
+  return Promise.resolve(call);
+}
