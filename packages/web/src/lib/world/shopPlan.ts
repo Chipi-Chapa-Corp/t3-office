@@ -85,7 +85,9 @@ export function planShop(building: Building): Shop {
   };
 }
 
-export function isInShopsWay(shops: readonly Shop[], x: number, z: number): boolean {
+export type Entrance = Pick<Shop, "building" | "x" | "z" | "rotY" | "doorX">;
+
+export function isInShopsWay(shops: readonly Entrance[], x: number, z: number): boolean {
   return shops.some((shop) => {
     const { w, d } = shop.building;
     if (Math.abs(x - shop.x) + Math.abs(z - shop.z) > w + d) return false;

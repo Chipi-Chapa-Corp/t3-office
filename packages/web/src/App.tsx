@@ -181,6 +181,7 @@ const EMPTY_LAYOUT: OfficeLayout = {
   hallwayRect: { x: 72, y: 2000, w: 896, h: 152 },
   rooms: [],
   zones: [],
+  quarters: [],
   newRoomDoor: {
     id: "action:new-room",
     kind: "new_room_door",
