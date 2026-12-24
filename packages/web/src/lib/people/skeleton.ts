@@ -107,6 +107,25 @@ export function createSkeleton(lookCode: string): Skeleton {
   return { ...limbs, root, neck, leftHand, rightHand, girth, fit };
 }
 
+const POSED: readonly Joint[] = [...BONES.filter((bone): bone is Limb => bone !== "skirtFront" && bone !== "skirtBack"), "neck", "leftHand", "rightHand"];
+const FLOATS_A_JOINT = 7;
+
+export function capture(skeleton: Skeleton): Float32Array {
+  const pose = new Float32Array(POSED.length * FLOATS_A_JOINT);
+  POSED.forEach((joint, i) => {
+    skeleton[joint].quaternion.toArray(pose, i * FLOATS_A_JOINT);
+    skeleton[joint].position.toArray(pose, i * FLOATS_A_JOINT + 4);
+  });
+  return pose;
+}
+
+export function strikePose(skeleton: Skeleton, pose: Float32Array): void {
+  POSED.forEach((joint, i) => {
+    skeleton[joint].quaternion.fromArray(pose, i * FLOATS_A_JOINT);
+    skeleton[joint].position.fromArray(pose, i * FLOATS_A_JOINT + 4);
+  });
+}
+
 function gripOf(body: Body, from: Bone, side: -1 | 1): THREE.Vector3 {
   const [wrist, joint] = [body.arm(side, WRIST_DROP, 0, 0), body.joint(from)];
   return new THREE.Vector3(wrist[0] - joint[0] - side * 0.008, wrist[1] - joint[1] - 0.071, wrist[2] - joint[2] - 0.008);
