@@ -19,7 +19,7 @@ export function layGardenQuarter(town: TownPlan): void {
 
   town.row([x0, front], [wi + FRONT, front], ["painted", "terrace", "boulevard", "canal:BAKERY"]);
   town.row([cityEnd, front], [x1, front], ["terrace", "gap", "painted", "timber", "canal"]);
-  town.row([wo - FRONT, front], [westStreetWest, front], ["terrace:CAFÉ", "canal", "painted", "gap", "terrace", "timber", "loft", "gap"]);
+  town.row([wo - FRONT, front], [westStreetWest, front], ["terrace:CAFÉ", "canal", "painted", "gap", "south_street_63", "timber", "loft", "gap"]);
   town.row([westStreetWest, front], [westStreetWest - 22, front], ["painted", "gap", "terrace", "timber"]);
   const [mewsNorth, mewsSouth] = [so + MEWS.from, so + MEWS.to];
   const pavement = [

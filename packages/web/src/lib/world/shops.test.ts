@@ -41,7 +41,7 @@ function walk(shop: Shop, from: readonly [number, number], to: readonly [number,
   const pace = { vx: (end.x - start.x) / seconds, vz: (end.z - start.z) / seconds };
   let rings = 0;
   for (let time = 0; time < seconds; time += FRAME) {
-    const walker: DoorActorProximity = { ...at(time / seconds), ...pace };
+    const walker: DoorActorProximity = { ...at(time / seconds), y: shop.y, ...pace };
     rings += shops.stepDoors([walker], FRAME).length;
   }
   return { rings, shops };
@@ -60,7 +60,7 @@ describe("a shop", () => {
     const { shops } = walk(open, [open.doorX, 4], [open.doorX, -3], 2);
     for (let time = 0; time < 3; time += FRAME) expect(shops.stepDoors([], FRAME)).toEqual([]);
     const next = toWorldSpot(open, open.doorX, 0.8);
-    expect(shops.stepDoors([{ ...next, vx: 0, vz: 0 }], FRAME)).toHaveLength(1);
+    expect(shops.stepDoors([{ ...next, y: open.y, vx: 0, vz: 0 }], FRAME)).toHaveLength(1);
   });
 
   it("leaves a way from the pavement to the far end of the room", () => {
@@ -101,14 +101,15 @@ describe("a shop", () => {
 
   it("is seen through its window from the pavement, the closer the better, and not from behind the house", () => {
     for (const shop of place.shops.list) {
-      const seenFrom = (out: number) => {
+      const seenFrom = (out: number, y = shop.y) => {
         const { x, z } = toWorldSpot(shop, 0, out);
-        return place.shops.windowAt(x, z);
+        return place.shops.windowAt(x, z, y);
       };
       expect(seenFrom(1)?.shop, shop.trade).toBe(shop);
       expect(seenFrom(1)!.closeness).toBeGreaterThan(seenFrom(3)!.closeness);
       expect(seenFrom(shop.back - 1)?.shop).not.toBe(shop);
       expect(seenFrom(20)?.shop).not.toBe(shop);
+      expect(seenFrom(1, shop.y - 3)).toBeNull();
     }
   });
 

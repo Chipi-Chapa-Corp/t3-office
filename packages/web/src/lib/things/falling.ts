@@ -14,11 +14,11 @@ const forward = new THREE.Vector3();
 function layStill(spec: ThingSpec, last: ThingSpot, world: PlacingWorld): ThingSpot {
   const turn = new THREE.Quaternion(...last.turn);
   forward.set(0, 0, 1).applyQuaternion(turn);
-  const [x, , z] = last.at;
+  const [x, y, z] = last.at;
   const wish = { x, z, yaw: Math.atan2(forward.x, forward.z) };
   const lying = (roll: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, wish.yaw, roll, "YXZ"));
   const nearest = spec.rests.fallen.reduce((best, rest) => (turn.angleTo(lying(rest.roll)) < turn.angleTo(lying(best.roll)) ? rest : best));
-  return findSpot(spec, nearest, wish, world) ?? restOn(nearest, { ...wish, y: world.groundAt(x, z), pitch: 0 });
+  return findSpot(spec, nearest, wish, world) ?? restOn(nearest, { ...wish, y: world.groundAt(x, z, y), pitch: 0 });
 }
 
 export function letFly(spec: ThingSpec, launch: Launch, world: FlightWorld): ThingSpot[] {
