@@ -41,6 +41,8 @@ function readStretch(part: string): Stretch {
 export const nameOfPlace = ({ asset, scale, x, y, z }: Placement): string => [asset, ...writeStretch(scale), ...[x, y, z].map(inHundredths)].join("-");
 const cellOf = (x: number, z: number): string => `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`;
 
+const idOf = (shelf: string, good: number): string => `${GOODS}:${shelf}-${good + 1}`;
+
 function partsOf(id: string): { readonly shelf: string; readonly asset: string; readonly stretch: Stretch; readonly good: number } {
   const parts = id.slice(GOODS.length + 1).split("-");
   return { shelf: parts.slice(0, -1).join("-"), asset: parts[0]!, stretch: readStretch(parts[1]!), good: Number(parts.at(-1)) - 1 };
@@ -144,16 +146,16 @@ export class Shelves {
     if (known) return known;
     const colliders = collideLoose([shelf.placement]);
     const goods = this.#kit.goodsOf(shelf.placement.asset).flatMap(({ foot }, i): LooseGood[] => {
-      const id = `${GOODS}:${shelf.name}-${i + 1}`;
+      const id = idOf(shelf.name, i);
       const [spec, spot] = [goodSpec(id)!, this.homeOf(id)!];
-      return foot[1] > ARM_REACH ? [] : [{ id, spec, spot, colliders: colliders, isVacant: false }];
+      return foot[1] > ARM_REACH ? [] : [{ id, spec, spot, colliders, isVacant: false }];
     });
     this.#lying.set(shelf, goods);
     return goods;
   }
 
   bodies(isAway: (id: string) => boolean): Collider[] {
-    return [...this.#byName.values()].flatMap((shelf) => this.#goodsOn(shelf).flatMap(({ id, colliders }) => (isAway(id) ? [] : colliders)));
+    return collideLoose([...this.#byName.values()].flatMap(({ name, placement }) => (isAway(idOf(name, 0)) ? [] : [placement])));
   }
 
   empty(away: Iterable<string>): void {
