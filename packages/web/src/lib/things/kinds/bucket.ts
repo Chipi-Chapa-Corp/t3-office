@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { SLOSH } from "../thingSounds.ts";
 
 const WHITE = 0xffffff;
 const STEEL = 0xc9cfd6;
@@ -27,7 +28,7 @@ export const bucket: ThingSpec = {
   body: boxBody([0, HEIGHT / 2, 0], [RIM * 2, HEIGHT, RIM * 2], 0.25, 0.5),
   carry: { type: "held", at: [-0.385, 0.44, 0.06], turn: [0, -Math.PI / 2, 0], hands: [clasp(GRIP, 0.012, [0, 0.3, 1]), null], gaze: 0, view: { at: [-0.26, -0.68, 0.52], turn: [0, 0.2 - Math.PI / 2, 0] } },
   use: { type: "wipe", start: "Wash all graffiti off" },
-  sound: (sounds, moment, loudness) => (moment === "take" ? sounds.playSlosh(loudness) : sounds.playBallKnock(loudness * 0.4)),
+  sound: (sounds, moment, loudness) => (moment === "take" ? sounds.play(SLOSH, loudness) : sounds.cue("ballKnock", loudness * 0.4)),
 };
 
 function fold(height: number, away: number): Vec[] {

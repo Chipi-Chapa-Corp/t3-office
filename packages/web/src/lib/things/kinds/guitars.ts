@@ -43,16 +43,15 @@ function specFor(kind: string, model: GuitarModel): ThingSpec {
       stop: "Stop playing",
       seconds: BAR,
       hold: playedGuitar(model),
-      hush: (sounds, id) => sounds.hushInstrument(id),
       signals: {
         keys,
         hint: [`1-${CHORD_NAMES.length}`, "Strum"],
-        sound: (sounds, chord, loudness, id) => sounds.playInstrument(id, phraseOf(voice, chord), loudness),
+        sound: (sounds, chord, loudness, id) => sounds.sing(id, phraseOf(voice, chord), loudness),
       },
     },
     sound: (sounds, moment, loudness) => {
       if (moment === "take") rehearse(voice);
-      sounds.playBallKnock(loudness * 0.25);
+      sounds.cue("ballKnock", loudness * 0.25);
     },
   };
 }

@@ -18,7 +18,7 @@ export class CellarDoor {
   }
 
   get openness(): number {
-    return this.#swing.currentAngle / OPEN_ANGLE;
+    return Math.abs(this.#swing.currentAngle) / OPEN_ANGLE;
   }
 
   attach(batch: KitBatch, index: number): void {

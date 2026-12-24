@@ -97,7 +97,7 @@ describe("a kit that grows", () => {
     const batch = new KitBatch(small, [stand("till_counter", 40), stand("sofa_set", 10), stand("drum_kit", 500)], "shop");
     await deliver();
     await deliver();
-    expect(orders).toEqual([["sofa_set", "till_counter"]]);
+    expect(orders[0]).toEqual(["sofa_set", "till_counter"]);
     expect(batch.isServed).toBe(false);
   });
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { SoundSpot } from "../soundEngine.ts";
 import type { GoodShape } from "../world/kitFormat.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { GoodWords, Material } from "./goodKinds.ts";
@@ -7,6 +7,7 @@ import { type Handling, handlingOf, isSlicedAcross } from "./handling.ts";
 import { clasp, gripped } from "./poses.ts";
 import { boxBody, onItsSide } from "./spots.ts";
 import { AT_REST, CALM, type Grip, type Hold, type ThingRest, type ThingSpec, type Throw } from "./thing.ts";
+import { touch } from "./thingSounds.ts";
 
 const QUARTER = Math.PI / 2;
 const CLEAR_OF_THE_CHEST = 0.25;
@@ -95,7 +96,7 @@ function restsOf([w, h]: Vec, handling: Handling, isRound: true | undefined): Th
   return handling === "by the edge" || handling === "like a staff" ? { put: sides[1]!, fallen: sides } : { put: upright, fallen: [upright, ...sides] };
 }
 
-const knock = (material: Material) => (sounds: OfficeSoundEngine, _moment: string, loudness: number) => sounds.playTouch(material, loudness);
+const knock = (material: Material) => (sounds: SoundSpot, _moment: string, loudness: number) => sounds.play(touch(material), loudness);
 
 function lowered(hold: Omit<Hold, "gaze">, by: number): Omit<Hold, "gaze"> {
   if (by === 0) return hold;
