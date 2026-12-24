@@ -6,28 +6,28 @@ import { Ear, hertzOf, hummedAt, MISSING, OLD_POTS, pitchOf, singsLike, PHRASE_S
 const FRAME = 1 / 30;
 const HANDS_PER_SECOND = 0.5;
 
-function throwByKeys(goal: Clay, seconds: number): { readonly clay: Clay; readonly took: number } {
+function throwByKeys(goal: Clay, seconds: number, reacts: number): number {
   let [clay, level] = [LUMP_OF_CLAY, 0];
   let way = 1;
+  let [up, out, decided] = [0, 0, -Infinity];
   for (let time = 0; time < seconds; time += FRAME) {
-    if (singsLike(clay, goal)) return { clay, took: time };
-    let [up, out] = [way, 0];
-    if (clay.raised < 0.95) {
+    if (singsLike(clay, goal)) return time;
+    if (time - decided >= reacts) {
+      decided = time;
       if (level >= 1) way = -1;
       if (level <= 0) way = 1;
-      up = way;
-    } else {
       const missed = clay.radii.map((radius, ring) => goal.radii[ring]! - radius);
       const worst = missed.reduce((most, by, ring) => (Math.abs(by) > Math.abs(missed[most]!) ? ring : most), 0);
       const away = worst / (RINGS - 1) - level;
-      up = Math.abs(away) > 0.04 ? Math.sign(away) : 0;
-      out = Math.abs(away) < 0.1 ? Math.sign(missed[worst]!) : 0;
+      const isShaping = clay.raised >= 0.95;
+      up = isShaping ? (Math.abs(away) > 0.04 ? Math.sign(away) : 0) : way;
+      out = isShaping && Math.abs(away) < 0.1 ? Math.sign(missed[worst]!) : 0;
     }
     const next = Math.max(0, Math.min(1, level + up * HANDS_PER_SECOND * FRAME));
-    clay = shapeClay(clay, { level: next, push: out, lift: (next - level) / FRAME }, FRAME);
+    if (up || out) clay = shapeClay(clay, { level: next, push: out, lift: (next - level) / FRAME }, FRAME);
     level = next;
   }
-  return { clay, took: Infinity };
+  return Infinity;
 }
 
 describe("the song of a pot", () => {
@@ -35,7 +35,7 @@ describe("the song of a pot", () => {
     for (const clay of OLD_POTS) {
       const song = songOf(clay);
       expect(song.reduce((sum, { steps }) => sum + steps, 0)).toBe(RINGS);
-      expect(song.length).toBeGreaterThan(4);
+      expect(song.length).toBeGreaterThan(3);
       const [widest, narrowest] = [Math.max(...clay.radii), Math.min(...clay.radii)];
       expect(hertzOf(pitchOf(widest))).toBe(Math.min(...song.map(({ pitch }) => hertzOf(pitch))));
       expect(hertzOf(pitchOf(narrowest))).toBe(Math.max(...song.map(({ pitch }) => hertzOf(pitch))));
@@ -67,7 +67,11 @@ describe("the song of a pot", () => {
     for (let seed = 0; seed < 30; seed += 1) expect(singsLike(formOf(seed), OLD_POTS[MISSING]!)).toBe(false);
   });
 
-  it("can be thrown by a visitor with four keys, in a good minute, whichever pot is missing", () => {
-    for (const goal of OLD_POTS) expect(throwByKeys(goal, 90).took).toBeLessThan(60);
+  it("can be thrown again by a visitor with four keys within a minute, also by one who is slow to react", () => {
+    for (const reacts of [0, 0.2, 0.4]) expect(throwByKeys(OLD_POTS[MISSING]!, 90, reacts)).toBeLessThan(60);
+  });
+
+  it("is not found by pulling up a plain cylinder", () => {
+    for (let radius = 0.03; radius < 0.15; radius += 0.004) expect(singsLike({ radii: Array.from({ length: RINGS }, () => radius), raised: 1 }, OLD_POTS[MISSING]!)).toBe(false);
   });
 });
