@@ -4,7 +4,9 @@ import { type Body, NECK_BASE, SIDES, steps, torsoBind, turns } from "./anatomy.
 import { CROWN, headPoint } from "./face.ts";
 import { type Bind, type Form, type Ring, type Sheet, collapse, profile, rigid, smooth, trace, tubeRings } from "./form.ts";
 import { tuckUnderHat } from "./hat.ts";
-import { reachBehind } from "./tops.ts";
+import { type Hat, pressUnder } from "./hats.ts";
+import { pressUnderHeadphones } from "./headphones.ts";
+import { reachBehind } from "./tailor.ts";
 
 type Knot = readonly [turn: number, height: number, lift: number];
 type Lock = readonly [path: readonly Knot[], width: number];
@@ -77,7 +79,7 @@ class Barber {
   ) {}
 
   cap(line: (turn: number) => number[], lift: number, color = this.paint.color): void {
-    const columns = turns(36, -Math.PI, Math.PI);
+    const columns = turns(32, -Math.PI, Math.PI);
     const rows = ([[0, 0], [0, 0.6], [0.12, 0.9], [0.35, 1], [0.6, 1], [0.8, 1], [0.92, 1], [0.975, 1], [1, 1]] as const).map(([up, share]) =>
       columns.map((turn) => {
         const low = line(Math.abs(turn) / DEGREE)[0]!;
@@ -275,8 +277,9 @@ const STYLES: Readonly<Record<Look["hair"], (barber: Barber) => void>> = {
   hijab: ({ form, body }) => wrapHijab(form, body),
 };
 
-export function makeHair(form: Form, body: Body, hasHat: boolean): void {
+export function makeHair(form: Form, body: Body, hat: Hat | "borrowed" | null): void {
   const cut = () => STYLES[body.look.hair](new Barber(form, body, { color: body.look.hairColor, fabric: "hair", bind: HEAD }));
-  if (hasHat) form.shaped(tuckUnderHat(body), cut);
+  if (hat) form.shaped(hat === "borrowed" ? tuckUnderHat(body) : pressUnder(hat), cut);
+  else if (body.look.headphones !== "none") form.shaped(pressUnderHeadphones, cut);
   else cut();
 }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
-import { SIGNS } from "./cityPlan.ts";
+import { BOARDS } from "./cityPlan.ts";
 import { cutawayUniforms } from "./cutaway.ts";
 import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
@@ -16,21 +16,21 @@ const DIGIT_WIDTH = SIGN_WIDTH / 10;
 function paintSigns(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = SIGN_WIDTH;
-  canvas.height = SIGN_HEIGHT * (SIGNS.length + 1);
+  canvas.height = SIGN_HEIGHT * (BOARDS.length + 1);
   const context = canvas.getContext("2d")!;
   context.fillStyle = "#000";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = "#fff";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  SIGNS.forEach((sign, row) => {
+  BOARDS.forEach((board, row) => {
     context.font = `800 ${SIGN_HEIGHT * 0.72}px Georgia, "Times New Roman", serif`;
     context.letterSpacing = "10px";
-    context.fillText(sign, SIGN_WIDTH / 2, SIGN_HEIGHT * (row + 0.54), SIGN_WIDTH * 0.86);
+    context.fillText(board, SIGN_WIDTH / 2, SIGN_HEIGHT * (row + 0.54), SIGN_WIDTH * 0.86);
   });
   context.font = `800 ${SIGN_HEIGHT * 0.8}px "Helvetica Neue", Arial, sans-serif`;
   context.letterSpacing = "0px";
-  for (let digit = 0; digit < 10; digit += 1) context.fillText(String(digit), DIGIT_WIDTH * (digit + 0.5), SIGN_HEIGHT * (SIGNS.length + 0.54));
+  for (let digit = 0; digit < 10; digit += 1) context.fillText(String(digit), DIGIT_WIDTH * (digit + 0.5), SIGN_HEIGHT * (BOARDS.length + 0.54));
   const texture = new THREE.CanvasTexture(canvas);
   texture.anisotropy = 4;
   return texture;
@@ -57,7 +57,7 @@ vSpot = (modelMatrix * vec4(position, 1.0)).xyz;
 vFace = normal;
 `;
 
-const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
+export const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
 const signs = { value: null as THREE.Texture | null };
 facadeMaterial.customProgramCacheKey = () => "world-facade";
 facadeMaterial.onBeforeCompile = (shader) => {

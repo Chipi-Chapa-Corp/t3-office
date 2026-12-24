@@ -62,6 +62,7 @@ export class Form {
   #cloth = new Int16Array(FIRST_VERTICES * 2);
   #index = new Uint16Array(FIRST_VERTICES * 6);
   #shape: ((point: Vec) => Vec) | null = null;
+  #isCovered: ((point: Vec) => boolean) | null = null;
   #vertices = 0;
   #indices = 0;
 
@@ -69,6 +70,12 @@ export class Form {
     this.#shape = shape;
     work();
     this.#shape = null;
+  }
+
+  covered(isCovered: (point: Vec) => boolean, work: () => void): void {
+    this.#isCovered = isCovered;
+    work();
+    this.#isCovered = null;
   }
 
   sheet({ rings: drawn, color, fabric = "cloth", accent = 0, bind, isOpen = false }: Sheet): void {
@@ -180,10 +187,13 @@ export class Form {
 
   #weave(lower: number, upper: number, spans: number, facing: number, below: Ring, above: Ring): void {
     const isPoint = (ring: Ring, span: number) => distance(ring[span]!, ring[(span + 1) % ring.length]!) < 1e-5;
+    const [isLowCovered, isHighCovered] = [below, above].map((ring) => ring.map((point) => this.#isCovered?.(point) ?? false)) as [boolean[], boolean[]];
     for (let span = 0; span < spans; span += 1) {
       const [a, b, c, d] = [lower + span, lower + span + 1, upper + span + 1, upper + span];
-      if (!isPoint(below, span)) this.#triangle(a, facing > 0 ? b : c, facing > 0 ? c : b);
-      if (!isPoint(above, span)) this.#triangle(a, facing > 0 ? c : d, facing > 0 ? d : c);
+      const next = (span + 1) % below.length;
+      const isDiagonalCovered = isLowCovered[span]! && isHighCovered[next]!;
+      if (!isPoint(below, span) && !(isDiagonalCovered && isLowCovered[next]!)) this.#triangle(a, facing > 0 ? b : c, facing > 0 ? c : b);
+      if (!isPoint(above, span) && !(isDiagonalCovered && isHighCovered[span]!)) this.#triangle(a, facing > 0 ? c : d, facing > 0 ? d : c);
     }
   }
 }

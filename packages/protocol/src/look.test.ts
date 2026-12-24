@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { colorForUser } from "./userColor.ts";
-import { LOOK_OPTIONS, LOOK_SLOTS, LookCodeSchema, decodeLook, defaultLook, encodeLook, lookOfIdentity, randomLook } from "./look.ts";
+import { LOOK_OPTIONS, LOOK_SLOTS, LookCodeSchema, decodeLook, defaultLook, encodeLook, lookOfIdentity, lookOfShopkeeper, randomLook } from "./look.ts";
 
 function isWearable(code: string): boolean {
   const look = decodeLook(code);
@@ -61,4 +61,16 @@ it("never surprises anybody with a head covering", () => {
   let seed = 3;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   expect(Array.from({ length: 2000 }, () => randomLook(random).hair)).not.toContain("hijab");
+});
+
+it("dresses a shopkeeper in an apron over a look that stays the same for the same shop", () => {
+  const keeper = lookOfShopkeeper("bakery", 0xe2a63d);
+  expect(keeper).toEqual(lookOfShopkeeper("bakery", 0xe2a63d));
+  expect(keeper).toMatchObject({ outer: "apron", outerColor: 0xe2a63d, bag: "none", hair: lookOfIdentity("bakery").hair });
+  expect(decodeLook(encodeLook(keeper))).toEqual(keeper);
+});
+
+it("shows a look saved before a choice existed without that choice", () => {
+  const before = encodeLook(lookOfIdentity("someone")).slice(0, LOOK_SLOTS.indexOf("outer"));
+  expect(decodeLook(before)).toMatchObject({ outer: "none", scarf: "none", bag: "none", headphones: "none", pin: "none", hat: "none", sleeves: "down", cuffs: "down", print: "none" });
 });

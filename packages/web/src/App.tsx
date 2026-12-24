@@ -132,6 +132,8 @@ import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
+const SOUND_DELAY_MS = 300;
+
 const AgentPanel = lazy(() =>
   import("./components/AgentPanel.tsx").then((m) => ({ default: m.AgentPanel })),
 );
@@ -541,8 +543,11 @@ export function App() {
     };
     window.addEventListener("pointerdown", unlockOnGesture, { capture: true, passive: true });
     window.addEventListener("keydown", unlockOnGesture, { capture: true, passive: true });
-    if (navigator.userActivation?.hasBeenActive) soundEngine.unlock();
+    const afterPaint = window.setTimeout(() => {
+      if (navigator.userActivation?.hasBeenActive) soundEngine.unlock();
+    }, SOUND_DELAY_MS);
     return () => {
+      window.clearTimeout(afterPaint);
       window.removeEventListener("pointerdown", unlockOnGesture, true);
       window.removeEventListener("keydown", unlockOnGesture, true);
       soundEngine.dispose();
@@ -2426,6 +2431,7 @@ export function App() {
               expandedChatOpen ||
               Boolean(menuItem || activeMiniGame || activeStand || mediaLightbox)
             }
+            onUseMirror={() => setShowWardrobe(true)}
             layout={layout}
             layoutKey={layoutKey}
             covered={!joined && !blockedByJoinModal}
