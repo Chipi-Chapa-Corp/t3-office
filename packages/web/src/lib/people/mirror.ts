@@ -3,7 +3,7 @@ import { hangArms } from "../gait3d.ts";
 import { Crowd, type Person } from "./crowd.ts";
 import { orderFigure } from "./figures.ts";
 
-export type Focus = "body" | "face" | "hair" | "top" | "bottom" | "shoes";
+export type Focus = "body" | "face" | "hair" | "top" | "bottom" | "shoes" | "bag";
 
 interface Framing {
   readonly height: number;
@@ -18,6 +18,7 @@ const FRAMINGS: Readonly<Record<Focus, Framing>> = {
   top: { height: 1.09, distance: 2.6, turn: 0.4 },
   bottom: { height: 0.52, distance: 3, turn: 0.45 },
   shoes: { height: 0.11, distance: 1.5, turn: 0.95 },
+  bag: { height: 1.2, distance: 3.1, turn: 2.5 },
 };
 
 const FIELD_OF_VIEW = 24;

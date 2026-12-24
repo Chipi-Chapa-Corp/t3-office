@@ -1,5 +1,5 @@
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { Dices, Footprints, Glasses, PersonStanding, Scissors, Shirt, Undo2 } from "lucide-react";
+import { Backpack, Dices, Footprints, Glasses, PersonStanding, Scissors, Shirt, Snowflake, Undo2 } from "lucide-react";
 import { LOOK_OPTIONS, type Look, type LookSlot, decodeLook, encodeLook, randomLook } from "@t3-office/protocol";
 import { type Focus, Mirror } from "../lib/people/mirror.ts";
 import { ChoiceDialog } from "./ChoiceDialog.tsx";
@@ -60,6 +60,18 @@ const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    focus: "top",
+    label: "Coat",
+    icon: Snowflake,
+    rows: [
+      { slot: "outer", label: "Style" },
+      { slot: "outerColor", label: "Colour", isHidden: ({ outer }) => outer === "none" },
+      { slot: "scarf", label: "Scarf" },
+      { slot: "scarfColor", label: "Scarf colour", isHidden: ({ scarf }) => scarf === "none" },
+      { slot: "pin", label: "Pin" },
+    ],
+  },
+  {
     focus: "bottom",
     label: "Bottom",
     icon: PersonStanding,
@@ -74,6 +86,17 @@ const SECTIONS: readonly Section[] = [
     icon: Footprints,
     rows: [{ slot: "shoes", label: "Style" }, { slot: "shoesColor", label: "Colour" }],
   },
+  {
+    focus: "bag",
+    label: "Extras",
+    icon: Backpack,
+    rows: [
+      { slot: "bag", label: "Bag" },
+      { slot: "bagColor", label: "Bag colour", isHidden: ({ bag }) => bag === "none" },
+      { slot: "headphones", label: "Headphones" },
+      { slot: "headphonesColor", label: "Headphones colour", isHidden: ({ headphones }) => headphones === "none" },
+    ],
+  },
 ];
 
 const NAMES: Readonly<Record<string, string>> = {
@@ -81,6 +104,9 @@ const NAMES: Readonly<Record<string, string>> = {
   fullBeard: "Full beard",
   sun: "Sunglasses",
   tee: "T-shirt",
+  denim: "Denim jacket",
+  puffer: "Puffer jacket",
+  "over-ear": "Over-ear",
 };
 
 function nameOf(option: string): string {
