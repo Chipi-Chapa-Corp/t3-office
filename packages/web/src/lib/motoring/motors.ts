@@ -164,7 +164,7 @@ export class Motors implements Carrier {
     if (this.#leaving !== seat) this.#leaving = null;
     for (const id of [...seated.filter((each) => !this.#seated.includes(each)), ...this.#seated.filter((each) => !seated.includes(each))]) {
       const ticket = this.read(id);
-      ticket?.motor.swing(ticket.motor.model.places[ticket.index]!.door);
+      ticket?.motor.swing(ticket.motor.model.places[ticket.index]!);
     }
     this.#seated = seated;
     for (const motor of this.#all) this.#follow(motor, world);
@@ -222,7 +222,7 @@ export class Motors implements Carrier {
     const { motor, index } = this.read(id)!;
     const place = motor.model.places[index]!;
     const { halfLength, halfWidth } = motor.model.handling;
-    const others = [motor.around(-place.door * (halfWidth + BODY + 0.15), place.ahead), motor.around(0, -halfLength - BODY - 0.15), motor.around(0, halfLength + BODY + 0.15)];
+    const others = [motor.around(-Math.sign(place.side) * (halfWidth + BODY + 0.15), place.ahead), motor.around(0, -halfLength - BODY - 0.15), motor.around(0, halfLength + BODY + 0.15)];
     return [motor.beside(place), ...others].find((spot) => this.#isFree(spot)) ?? motor.beside(place);
   }
 

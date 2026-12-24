@@ -18,15 +18,14 @@ const GROUND_LIFT = 0.03;
 const DOOR_SWING = 1.15;
 const BLINK_MS = 740;
 const INSIDE = 2;
-const SHOWN = ["left", "right", "helm"] as const;
-const [LEFT, RIGHT, HELM, SPEED, REVS, WHEELS] = [1, 2, 3, 4, 5, 6] as const;
-const SOLID_PARTS = WHEELS + 4;
+const [HELM, SPEED, REVS, WHEELS, DOORS] = [1, 2, 3, 4, 8] as const;
 const CLEAR_PARTS = 2;
 const NOWHERE = { x: 0, y: 0, z: 0, rotY: 0, scale: 1, isShadowless: true } as const;
 
 type Detail = "near" | "far" | "away";
 
 interface Shown {
+  readonly first: number;
   detail: Detail | null;
   lights: number;
 }
@@ -87,21 +86,27 @@ export class MotorStage {
   #stand(kit: Kit, motors: readonly Motor[]): void {
     this.#clearAway();
     this.#motors = motors;
-    this.#shown = motors.map(() => ({ detail: null, lights: -1 }));
+    let parts = 0;
+    this.#shown = motors.map(({ model }) => {
+      const first = parts;
+      parts += DOORS + model.doors.length;
+      return { first, detail: null, lights: -1 };
+    });
     this.#solid = new KitBatch(
       kit,
       motors.flatMap(({ home, model }) => [
         place(home.model),
-        ...SHOWN.map((part) => place(home.model + PARTS[part])),
+        place(home.model + PARTS.helm),
         place(PARTS.needle),
         place(PARTS.needle),
         ...Array.from({ length: 4 }, () => place(PARTS.wheel + model.wheels.style)),
+        ...model.doors.map((_, door) => place(home.model + PARTS.door + door)),
       ]),
       "street",
     );
     this.#clear = new KitBatch(kit, motors.flatMap(({ home }) => [place(home.model + PARTS.glass), place(PARTS.ground)]), glazing);
-    motors.forEach(({ home }, i) => {
-      for (const part of [LEFT, RIGHT, ...[0, 1, 2, 3].map((wheel) => WHEELS + wheel)]) this.#solid!.signal(i * SOLID_PARTS + part, home.paint, 0);
+    motors.forEach(({ home, model }, i) => {
+      for (let part = WHEELS; part < DOORS + model.doors.length; part += 1) this.#solid!.signal(this.#shown[i]!.first + part, home.paint, 0);
     });
     this.root.add(this.#solid.root, this.#clear.root);
   }
@@ -110,9 +115,9 @@ export class MotorStage {
     const [solid, clear, shown] = [this.#solid!, this.#clear!, this.#shown[i]!];
     const { ground, body, doors, steer, travelled, speed, gain, lamps, home, pose, model } = motor;
     const { wheels, handling } = model;
-    const first = i * SOLID_PARTS;
+    const { first } = shown;
     const away = Math.hypot(pose.x - eye.x, pose.y - eye.y, pose.z - eye.z);
-    this.#setDetail(shown, i, home.model, away < DETAIL_REACH + (shown.detail === "near" ? DETAIL_SLACK : 0) ? "near" : "far", away < INSIDE);
+    this.#setDetail(shown, i, motor, away < DETAIL_REACH + (shown.detail === "near" ? DETAIL_SLACK : 0) ? "near" : "far", away < INSIDE);
     const lights = blinking(lamps, now);
     if (shown.lights !== lights) {
       shown.lights = lights;
@@ -125,10 +130,10 @@ export class MotorStage {
     clear.pose(i * CLEAR_PARTS + 1, placed.copy(ground).multiply(local.makeTranslation(0, GROUND_LIFT, 0)).scale(size));
     if (shown.detail === "far") return;
     clear.pose(i * CLEAR_PARTS, body);
-    for (const [door, side] of [[0, 1], [1, -1]] as const) {
+    for (const [door, { side, front }] of model.doors.entries()) {
       const hinge = side * (handling.halfWidth - 0.05);
-      local.makeRotationY(-side * doors[door] * DOOR_SWING).setPosition(hinge, 0, model.doors.front);
-      solid.pose(first + (door === 0 ? LEFT : RIGHT), placed.multiplyMatrices(body, local.multiply(spun.makeTranslation(-hinge, 0, -model.doors.front))));
+      local.makeRotationY(-side * doors[door]! * DOOR_SWING).setPosition(hinge, 0, front);
+      solid.pose(first + DOORS + door, placed.multiplyMatrices(body, local.multiply(spun.makeTranslation(-hinge, 0, -front))));
     }
     solid.pose(first + HELM, placeHelm(body, model.helm, placed).multiply(local.makeRotationY(steer * HELM_PER_STEER)));
     const readings = readDials(speed, gain, model);
@@ -142,13 +147,13 @@ export class MotorStage {
     });
   }
 
-  #setDetail(shown: Shown, i: number, model: string, detail: Detail, isInside: boolean): void {
+  #setDetail(shown: Shown, i: number, { home, model: { doors } }: Motor, detail: Detail, isInside: boolean): void {
     this.#clear!.setVisible(i * CLEAR_PARTS, detail === "near" && !isInside);
     if (shown.detail === detail) return;
     shown.detail = detail;
     const isNear = detail === "near";
-    this.#solid!.reshape(i * SOLID_PARTS, isNear ? model : model + PARTS.far);
-    for (let part = 1; part < SOLID_PARTS; part += 1) this.#solid!.setVisible(i * SOLID_PARTS + part, isNear);
+    this.#solid!.reshape(shown.first, isNear ? home.model : home.model + PARTS.far);
+    for (let part = 1; part < DOORS + doors.length; part += 1) this.#solid!.setVisible(shown.first + part, isNear);
   }
 }
 

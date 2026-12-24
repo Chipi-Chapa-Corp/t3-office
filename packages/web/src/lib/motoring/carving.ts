@@ -1,25 +1,28 @@
 import { Carver } from "../world/carver.ts";
 import { joinKits, type PackedGeometry, type PackedKit, packModel } from "../world/kitFormat.ts";
-import { CHROME, DARK, lacquer } from "../world/vehicles/bodyPlan.ts";
+import { CHROME, DARK } from "../world/vehicles/bodyPlan.ts";
 import { WHEEL_STYLES } from "../world/vehicles/catalog.ts";
 import { carveGround } from "../world/vehicles/fleetProps.ts";
 import { carveWheel } from "../world/vehicles/trim.ts";
 import { MODELS, type ModelName } from "./models.ts";
+import { WALNUT } from "./interior.ts";
 import { PARTS } from "./parts.ts";
+import { carvePickup } from "./pickup.ts";
+import { carveRiviera } from "./riviera.ts";
 import { carveSpider } from "./spider.ts";
+import { carveWoody } from "./woody.ts";
 
 export interface CarvedMotor {
   readonly body: Carver;
   readonly glass: Carver;
-  readonly doors: readonly [left: Carver, right: Carver] | null;
+  readonly doors: readonly Carver[];
 }
 
-const CARVERS: Readonly<Record<ModelName, (isFar: boolean) => CarvedMotor>> = { spider: carveSpider };
-const WOOD = lacquer(0x7a4a2b);
+const CARVERS: Readonly<Record<ModelName, (isFar: boolean) => CarvedMotor>> = { spider: carveSpider, riviera: carveRiviera, woody: carveWoody, pickup: carvePickup };
 
 function carveHelm(radius: number): Carver {
   const a = new Carver(62, 0.2);
-  a.ring(radius, 0.0135, [0, 0, 0], WOOD.color, 36, 8);
+  a.ring(radius, 0.0135, [0, 0, 0], WALNUT.color, 36, 8);
   for (const turn of [0, 1.8, -1.8]) {
     const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
     a.tube([[sin * 0.03, cos * 0.03, -0.028], [sin * radius * 0.55, cos * radius * 0.55, -0.02], [sin * radius * 0.96, cos * radius * 0.96, 0]], 0.0085, CHROME.color, 6, { code: CHROME.code });
@@ -39,13 +42,11 @@ function carveNeedle(): Carver {
 export function carveMotors(): PackedKit {
   const motors = (Object.keys(MODELS) as ModelName[]).flatMap((name): [string, PackedGeometry][] => {
     const near = CARVERS[name](false);
-    const [left, right] = near.doors!;
     return [
       [name, near.body.build()],
       [name + PARTS.glass, near.glass.build()],
       [name + PARTS.far, CARVERS[name](true).body.build()],
-      [name + PARTS.left, left.build()],
-      [name + PARTS.right, right.build()],
+      ...near.doors.map((door, i): [string, PackedGeometry] => [name + PARTS.door + i, door.build()]),
       [name + PARTS.helm, carveHelm(MODELS[name].helm.radius).build()],
     ];
   });

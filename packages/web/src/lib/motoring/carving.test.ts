@@ -10,7 +10,7 @@ const kit = carveMotors();
 const partOf = (name: string) => kit.models.find((model) => model.name === name)!;
 
 describe.each(Object.keys(MODELS) as ModelName[])("the carved %s", (name) => {
-  const { handling, places } = MODELS[name];
+  const { handling, places, doors } = MODELS[name];
 
   it.each([name, name + PARTS.far])("%s is as large as the box that bumps into things", (part) => {
     const { low, high } = partOf(part);
@@ -20,9 +20,13 @@ describe.each(Object.keys(MODELS) as ModelName[])("the carved %s", (name) => {
     for (const end of [front, back]) expect(Math.abs(end - handling.halfLength)).toBeLessThan(0.12);
   });
 
-  it("has every seat inside its body and a door beside it", () => {
+  it("has every seat inside its body and its own door beside it", () => {
     for (const { side, ahead, door } of places) {
-      expect(Math.sign(side)).toBe(door);
+      if (door !== null) {
+        expect(doors[door]!.side).toBe(Math.sign(side));
+        expect(ahead).toBeGreaterThan(doors[door]!.rear - 0.1);
+        expect(ahead).toBeLessThan(doors[door]!.front);
+      }
       expect(Math.abs(side)).toBeLessThan(handling.halfWidth - 0.2);
       expect(Math.abs(ahead)).toBeLessThan(handling.halfLength);
     }

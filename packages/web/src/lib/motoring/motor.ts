@@ -30,11 +30,11 @@ export class Motor {
   readonly model: Model;
   readonly ground = new THREE.Matrix4();
   readonly body = new THREE.Matrix4();
-  readonly doors: [left: number, right: number] = [0, 0];
+  readonly doors: number[];
   readonly #follower: Follower;
   #reporter = new Reporter();
   #chassis: Chassis | null = null;
-  #doorStays: [left: number, right: number] = [0, 0];
+  readonly #doorStays: number[];
   #dip = 0;
   #lean = 0;
   pose: Pose;
@@ -51,6 +51,8 @@ export class Motor {
   constructor(home: MotorHome, at: Pose, now: number) {
     this.home = home;
     this.model = MODELS[home.model];
+    this.doors = this.model.doors.map(() => 0);
+    this.#doorStays = [...this.doors];
     this.pose = at;
     this.#follower = new Follower(parkedAt(at, now), now);
     this.#settle(0);
@@ -98,8 +100,8 @@ export class Motor {
     return this.#reporter.reportOn(plot(this.#chassis!.body, now, this.lights));
   }
 
-  swing(door: number): void {
-    this.#doorStays[door > 0 ? 0 : 1] = DOOR_STAYS;
+  swing({ door }: Place): void {
+    if (door !== null) this.#doorStays[door] = DOOR_STAYS;
   }
 
   step(now: number, dt: number): void {
@@ -145,8 +147,8 @@ export class Motor {
     return `${TOWN_SEAT}${this.id.replace(":", "-")}-${index}`;
   }
 
-  beside({ ahead, door }: Place): Spot {
-    return this.around(door * (this.model.handling.halfWidth + STEPS_OUT), ahead + 0.1);
+  beside({ ahead, side }: Place): Spot {
+    return this.around(Math.sign(side) * (this.model.handling.halfWidth + STEPS_OUT), ahead + 0.1);
   }
 
   around(side: number, ahead: number): Spot {
@@ -158,10 +160,11 @@ export class Motor {
     const { x, y, z, yaw, pitch, roll } = this.pose;
     this.ground.makeRotationFromEuler(turn.set(pitch, yaw, roll)).setPosition(x, y, z);
     this.body.multiplyMatrices(this.ground, sway.makeRotationFromEuler(turn.set(this.#dip, 0, this.#lean)));
-    for (const door of [0, 1] as const) {
-      const wanted = this.#doorStays[door] > 0 ? 1 : 0;
-      this.#doorStays[door] = Math.max(0, this.#doorStays[door] - dt);
-      const open = this.doors[door] + (wanted - this.doors[door]) * (1 - Math.exp(-dt * DOOR_RATE));
+    for (const [door, ajar] of this.doors.entries()) {
+      const stays = this.#doorStays[door]!;
+      const wanted = stays > 0 ? 1 : 0;
+      this.#doorStays[door] = Math.max(0, stays - dt);
+      const open = ajar + (wanted - ajar) * (1 - Math.exp(-dt * DOOR_RATE));
       this.doors[door] = Math.abs(wanted - open) < 0.004 ? wanted : open;
     }
   }
