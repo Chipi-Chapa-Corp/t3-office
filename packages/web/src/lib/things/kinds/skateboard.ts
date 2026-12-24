@@ -59,13 +59,12 @@ function drawWheels(a: Carver): void {
   }
 }
 
-const carve = (draw: (a: Carver) => void, shade: number) => () => {
-  const a = new Carver(977, shade);
+const carve = (draw: (a: Carver) => void) => () => {
+  const a = new Carver(977, 0);
   draw(a);
   return a;
 };
 
-const UNDER_THE_DECK = 0.16;
 const STILL = new THREE.Matrix4();
 const place = (forward: number) => new THREE.Matrix4().makeTranslation(0, WHEEL, forward);
 
@@ -116,8 +115,8 @@ export const carveSkateboard = () => ({
   skateboard: carve((a) => {
     drawDeck(a);
     for (const end of [-1, 1]) a.at([0, end * AXLES, WHEEL], [0, 0, 0], () => { drawTruck(a); drawWheels(a); });
-  }, UNDER_THE_DECK),
-  "skateboard#deck": carve(drawDeck, UNDER_THE_DECK),
-  "skateboard#truck": carve(drawTruck, 0),
-  "skateboard#wheels": carve(drawWheels, 0),
+  }),
+  "skateboard#deck": carve(drawDeck),
+  "skateboard#truck": carve(drawTruck),
+  "skateboard#wheels": carve(drawWheels),
 });

@@ -154,6 +154,7 @@ function describeShape(object: Drawable): string {
   const { attributes } = object.geometry as THREE.BufferGeometry;
   return [
     object.type,
+    object instanceof THREE.InstancedMesh,
     object instanceof DrawBatch,
     object instanceof THREE.BatchedMesh,
     hasBatchColors(object),
