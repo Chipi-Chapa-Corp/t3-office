@@ -1,6 +1,7 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
+import type { Offering } from "../offers/offer.ts";
 import { onRelease } from "../releases.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { ThingHint } from "../things/thingHands.ts";
@@ -134,3 +135,15 @@ export class Venues implements Fixture {
     address.living = null;
   }
 }
+
+export const offerVenueKeys: Offering = ({ self, place: { shops }, body }) => {
+  const label = self.sittingOnId ? shops.venues.hintInSeat(self.sittingOnId) : null;
+  return label && { label, press: body.standUp };
+};
+
+export const offerDeed: Offering = ({ self, feet, freeSeat, place: { shops } }) => {
+  if (!feet || self.sittingOnId) return null;
+  const deed = shops.venues.deedNear(feet, self.angle);
+  const toSeat = freeSeat ? Math.hypot(freeSeat.x - feet.x, freeSeat.z - feet.z) : Infinity;
+  return deed && toSeat > deed.away ? { label: deed.hint, press: () => deed.press() } : null;
+};
