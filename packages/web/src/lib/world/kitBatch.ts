@@ -4,6 +4,7 @@ import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, THINNING } from "./foliageShader.ts";
 import { BARKS, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
+import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
@@ -15,6 +16,7 @@ export const kitUniforms = {
   uGlow: { value: 1 },
   uPeek: { value: new THREE.Vector4(0, 0, 0, 0) },
   uSkyTone: { value: new THREE.Color() },
+  uSunward: { value: new THREE.Vector3(0, 1, 0) },
 };
 
 const HEAD = `
@@ -22,7 +24,7 @@ const HEAD = `
 #define HAS_NORMAL
 `;
 
-const VERTEX_HEAD = `
+export const VERTEX_HEAD = `
 ${HEAD}
 attribute vec4 tone;
 varying vec3 vTone;
@@ -30,20 +32,23 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
+flat varying float vState;
 ${WIND_GLSL}
 ${FOOTFALL_GLSL}
 ${LEAF_VERTEX_GLSL}
 vec3 kitSpot;
 `;
 
-const VERTEX_PROJECT = `
+export const VERTEX_PROJECT = `
 float kitId = getIndirectIndex(gl_DrawID);
 vec3 foot = batchingMatrix[3].xyz;
 vCode = floor(tone.a * 255.0 + 0.5);
 vSeed = fract(sin(kitId * 12.9898 + foot.x * 3.17) * 43758.5453);
 #ifndef KIT_CASTER
 vTone = pow(tone.rgb, vec3(2.2));
-vTint = getBatchingColor(kitId).rgb;
+vec4 livery = getBatchingColor(kitId);
+vTint = livery.rgb;
+vState = livery.a - 1.0;
 #endif
 ${LEAF_CENTER_GLSL}
 vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
@@ -73,6 +78,7 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
+flat varying float vState;
 uniform float uNight;
 uniform float uGlow;
 uniform vec4 uPeek;
@@ -134,9 +140,34 @@ if (vSkin > ${LEAF_SKIN - 0.5}) {
   kitTone *= mix(leafage(bed * 7.0), 0.92, smoothstep(0.35, 0.9, grainSize));
 }
 float isGlass = step(99.5, vCode) * step(vCode, 199.5);
-float isLamp = step(209.5, vCode) * step(vCode, 224.5);
+float isChrome = step(${CHROME_CODE}.0 - 0.5, vCode) * step(vCode, ${CHROME_CODE}.0 + 0.5);
+float isSignal = step(${LAMP_CODES.parked}.0 - 0.5, vCode) * step(vCode, ${LAMP_CODES.right}.0 + 0.5);
+float isLamp = step(${LAMP_CODES.right}.0 + 0.5, vCode) * step(vCode, 224.5);
 float isPaint = step(224.5, vCode) * step(vCode, 239.5);
-kitTone *= mix(vec3(1.0), vTint, isPaint);
+float isTinted = step(${PAINT_CODE}.0 - 0.5, vCode) * isPaint;
+kitTone *= mix(vec3(1.0), vTint, isTinted);
+if (isPaint + isChrome > 0.5) {
+  vec3 outward = normalize(vNormal * mat3(viewMatrix));
+  vec3 sight = normalize(vSpot - cameraPosition);
+  float mirrored = reflect(sight, outward).y;
+  float daylight = 1.0 - uNight * 0.86;
+  float above = smoothstep(-0.05, 0.07, mirrored);
+  if (isChrome > 0.5) {
+    vec3 seen = mix(vec3(0.13, 0.16, 0.24), mix(vec3(1.0), uSkyTone, smoothstep(0.1, 0.75, mirrored)), above);
+    kitGlow += seen * kitTone * daylight * 0.62;
+    kitTone *= 0.3;
+  } else {
+    float rim = pow(1.0 - abs(dot(sight, outward)), 4.0);
+    kitGlow += mix(vec3(1.0), uSkyTone, 0.6) * above * (0.035 + rim * 0.5) * daylight;
+  }
+}
+if (isSignal > 0.5) {
+  float dusk = smoothstep(0.2, 0.55, uNight) * mod(vState, 2.0);
+  float isOn = mod(floor(vState / exp2(vCode - ${LAMP_CODES.parked}.0) + 0.01), 2.0);
+  float level = vCode < ${LAMP_CODES.parked}.5 ? dusk * 1.7 : vCode < ${LAMP_CODES.brake}.5 ? max(isOn * 0.95, dusk * 0.35) : isOn * 1.05;
+  kitTone *= 0.85;
+  kitGlow += kitTone * (level + 0.12) * uGlow;
+}
 if (isGlass > 0.5) {
   float sheen = fract((vSpot.x + vSpot.z) * 0.31 + vSpot.y * 0.36 + vSeed);
   float streak = smoothstep(0.1, 0.14, sheen) * smoothstep(0.34, 0.3, sheen) + 0.6 * smoothstep(0.4, 0.42, sheen) * smoothstep(0.48, 0.46, sheen);
@@ -199,6 +230,7 @@ const scaling = new THREE.Vector3();
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const matrix = new THREE.Matrix4();
 const tint = new THREE.Color();
+const livery = new THREE.Vector4();
 
 function composeMatrix(p: Placement): THREE.Matrix4 {
   position.set(p.x, p.y, p.z);
@@ -234,15 +266,16 @@ export class KitBatch {
   readonly #mesh: THREE.BatchedMesh;
   readonly #caster: THREE.BatchedMesh | null;
   readonly #casterIds: (number | null)[];
+  readonly #ids: ReadonlyMap<string, number>;
   readonly #grown: readonly Grown[];
   readonly #seenFrom = new THREE.Vector3(Infinity, 0, 0);
 
-  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting) {
-    const used = [...new Set(placements.map((p) => p.asset))].flatMap((asset) => LEVELS.map(({ suffix }) => asset + suffix)).flatMap((name) => {
+  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material, spares: readonly string[] = []) {
+    const used = [...new Set([...placements.map((p) => p.asset), ...spares])].flatMap((asset) => LEVELS.map(({ suffix }) => asset + suffix)).flatMap((name) => {
       const geometry = kit.get(name);
       return geometry ? [{ name, geometry }] : [];
     });
-    const { mesh, ids } = buildMesh(used, placements.length, materials[setting]);
+    const { mesh, ids } = buildMesh(used, placements.length, typeof setting === "string" ? materials[setting] : setting);
     mesh.receiveShadow = true;
     this.#grown = placements.flatMap((p) => {
       const levels = LEVELS.map(({ suffix }) => ids.get(p.asset + suffix)).filter((level) => level !== undefined);
@@ -252,6 +285,7 @@ export class KitBatch {
       return levels.length > 1 ? [{ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels }] : [];
     });
     this.#mesh = mesh;
+    this.#ids = ids;
     this.root.add(mesh);
 
     const casting = placements.filter((p) => !p.isShadowless);
@@ -293,6 +327,15 @@ export class KitBatch {
 
   move(index: number, placement: Placement): void {
     this.#mesh.setMatrixAt(index, composeMatrix(placement));
+  }
+
+  reshape(index: number, asset: string): void {
+    this.#mesh.setGeometryIdAt(index, this.#ids.get(asset)!);
+  }
+
+  signal(index: number, color: number, state: number): void {
+    tint.set(color);
+    this.#mesh.setColorAt(index, livery.set(tint.r, tint.g, tint.b, 1 + state));
   }
 
   pose(index: number, place: THREE.Matrix4): void {

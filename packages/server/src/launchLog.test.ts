@@ -15,7 +15,6 @@ it("reports how long Discord took before opening the page and survives a server 
   vi.stubGlobal("window", {
     location: new URL(`https://1.discordsays.com/?frame_id=f&platform=desktop&launch_id=${launchId}&instance_id=i-1`),
   });
-  vi.stubGlobal("document", { querySelector: () => null });
   vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
     type === "navigation" ? ([{ requestStart: 200.4, responseStart: 600, responseEnd: 650 }] as never) : [],
   );

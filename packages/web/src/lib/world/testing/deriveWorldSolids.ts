@@ -8,6 +8,7 @@ import { SHOP_PROPS } from "../shopProps.ts";
 import { SHRUBS } from "../plan.ts";
 import { SOFT_PROPS } from "../solids.ts";
 import { TREE_FORMS } from "../trees.ts";
+import { FAR } from "../vehicles/catalog.ts";
 
 const TREES: ReadonlySet<string> = new Set([...Object.keys(TREE_FORMS), "street_tree"]);
 const SQUARE_VOLUMES: ReadonlySet<string> = new Set(["hedge"]);
@@ -63,7 +64,7 @@ export function writeWorldSolids(kit: Kit): string {
   const rows = [...kit]
     .filter(([name]) => !name.includes("#") && !SOFT_PROPS.has(name) && !(name in SHOP_PROPS))
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, geometry).map(describeShape).join("")}  ],\n`);
+    .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, kit.get(name + FAR) ?? geometry).map(describeShape).join("")}  ],\n`);
   return `import type { SolidShape } from "@t3-office/protocol";
 
 export const WORLD_SOLIDS = {
