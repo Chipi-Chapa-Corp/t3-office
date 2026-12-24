@@ -1,12 +1,17 @@
 import * as THREE from "three";
 import { bicycle } from "../../things/kinds/bicycle.ts";
 import { AT_REST } from "../../things/thing.ts";
-import { FLEET, LEG, type Pedals, SHIN, THIGH, TRAM, TRAM_DOOR, TRAM_DOOR_LEAF, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type TwoWheelerName, type Undercarriage, WHEEL, WHEEL_RADIUS, WHEEL_WIDTH } from "./catalog.ts";
+import { CRATE, DRIVER, FLEET, LEG, type Pedals, PORTER, SHIN, THIGH, TRAM, TRAM_DOOR, TRAM_DOOR_LEAF, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type TwoWheelerName, type Undercarriage, WHEEL, WHEEL_RADIUS, WHEEL_WIDTH } from "./catalog.ts";
 
 const SPOKE_WHEEL = { asset: "bicycle#wheel", radius: 0.34, width: 0.09 } as const;
 const CRANK_LENGTH = 0.165;
 const PEDAL_SPREAD = 0.125;
 const DOOR_TRAVEL = 0.4;
+const TROUSERS = 0x39435e;
+const PORTER_HIP = 0.9;
+const STRIDE = 1.35;
+const STEP_HEIGHT = 0.1;
+const STRETCHED = 0.995;
 const SIDES = [1, -1] as const;
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -74,6 +79,19 @@ function lay(body: THREE.Matrix4, from: THREE.Vector3, to: THREE.Vector3): THREE
   return placed.multiplyMatrices(body, local.compose(from, spin, upright));
 }
 
+function bendLeg(body: THREE.Matrix4, first: number, put: Put): void {
+  const reach = Math.min(hip.distanceTo(ankle), (LEG.thigh + LEG.shin) * STRETCHED);
+  const along = (reach * reach + LEG.thigh ** 2 - LEG.shin ** 2) / (2 * reach);
+  const bow = Math.sqrt(LEG.thigh ** 2 - along ** 2);
+  bone.subVectors(ankle, hip).normalize();
+  ankle.copy(hip).addScaledVector(bone, reach);
+  knee.copy(hip).addScaledVector(bone, along);
+  knee.y += bow * bone.z;
+  knee.z -= bow * bone.y;
+  put(first, lay(body, hip, knee));
+  put(first + 1, lay(body, knee, ankle));
+}
+
 function pedalling({ hip: [hipAhead, hipUp], crank: [crankAhead, crankUp], metresPerTurn, trousers }: Pedals): Rig {
   const pants = { asset: THIGH, tint: trousers };
   const shin = { asset: SHIN, tint: trousers };
@@ -88,15 +106,7 @@ function pedalling({ hip: [hipAhead, hipUp], crank: [crankAhead, crankUp], metre
         put(1 + i, placed.multiplyMatrices(body, local.makeTranslation(side * PEDAL_SPREAD, up, ahead)));
         hip.set(side * LEG.hipSide, hipUp, hipAhead);
         ankle.set(side * PEDAL_SPREAD, up + LEG.ankleUp, ahead - 0.05);
-        const reach = hip.distanceTo(ankle);
-        const along = (reach * reach + LEG.thigh ** 2 - LEG.shin ** 2) / (2 * reach);
-        const bow = Math.sqrt(Math.max(0, LEG.thigh ** 2 - along ** 2));
-        bone.subVectors(ankle, hip).divideScalar(reach);
-        knee.copy(hip).addScaledVector(bone, along);
-        knee.y += bow * bone.z;
-        knee.z -= bow * bone.y;
-        put(3 + i * 2, lay(body, hip, knee));
-        put(4 + i * 2, lay(body, knee, ankle));
+        bendLeg(body, 3 + i * 2, put);
       });
     },
   };
@@ -144,8 +154,32 @@ function rigTwoWheeler(name: TwoWheelerName): Rig {
   return name.startsWith("cyclist") ? join(rolling, pedalling(pedals), bicycleFrame) : join(rolling, pedalling(pedals));
 }
 
-export const RIGS: ReadonlyMap<string, Rig> = new Map([
-  ...Object.entries(FLEET).map(([name, { wheels }]): [string, Rig] => [name, fourWheels(wheels)]),
+const driverOf = (name: string): Rig => ({ parts: [{ asset: name + DRIVER, tint: null }], pose: (_, body, __, put) => put(0, body) });
+
+const walking: Rig = {
+  parts: [0, 1].flatMap(() => [THIGH, SHIN].map((asset) => ({ asset, tint: TROUSERS }))),
+  pose: (_, body, { travelled }, put) =>
+    SIDES.forEach((side, i) => {
+      const phase = (travelled / STRIDE + (side > 0 ? 0 : 0.5)) % 1;
+      const swing = phase < 0.5 ? 1 - phase * 4 : phase * 4 - 3;
+      hip.set(side * LEG.hipSide, PORTER_HIP, 0);
+      ankle.set(side * LEG.hipSide, LEG.ankleUp + (phase < 0.5 ? 0 : Math.sin((phase - 0.5) * Math.PI * 2) * STEP_HEIGHT), (swing * STRIDE) / 4);
+      bendLeg(body, i * 2, put);
+    }),
+};
+
+const carrying: Rig = {
+  parts: [{ asset: CRATE, tint: null }],
+  pose: (_, body, { doors }, put) => put(0, placed.multiplyMatrices(body, local.compose(at.set(0, doors > 0 ? 0.98 : 0.2, doors > 0 ? 0.36 : 0), spin.identity(), size.setScalar(Math.max(doors, 1e-3))))),
+};
+
+const PARKED_RIGS: ReadonlyMap<string, Rig> = new Map(Object.entries(FLEET).map(([name, { wheels }]): [string, Rig] => [name, fourWheels(wheels)]));
+
+export const rigOf = (name: string, isParked: boolean): Rig => (isParked ? PARKED_RIGS : RIGS).get(name)!;
+
+const RIGS: ReadonlyMap<string, Rig> = new Map([
+  ...Object.entries(FLEET).map(([name, { wheels }]): [string, Rig] => [name, join(fourWheels(wheels), driverOf(name))]),
+  [PORTER, join(walking, carrying)],
   ...(Object.keys(TWO_WHEELERS) as TwoWheelerName[]).map((name): [string, Rig] => [name, rigTwoWheeler(name)]),
   [TRAM, join(fourWheels(TRAM_SECTION.wheels), tramDoors(1))],
   [TRAM_TAIL, join(fourWheels(TRAM_SECTION.wheels), tramDoors(-1))],

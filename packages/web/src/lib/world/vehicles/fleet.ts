@@ -4,7 +4,7 @@ import type { Kit } from "../kit.ts";
 import { KitBatch } from "../kitBatch.ts";
 import type { Placement } from "../plan.ts";
 import { FAR, GLAZING, GROUND } from "./catalog.ts";
-import { type Motion, type Rig, RIGS } from "./rigs.ts";
+import { type Motion, type Rig, rigOf } from "./rigs.ts";
 
 const DETAIL_REACH = 34;
 const DETAIL_SLACK = 4;
@@ -15,6 +15,7 @@ export const LIGHTS = { on: 1, brake: 2, left: 4, right: 8 } as const;
 export interface Ride extends Motion {
   readonly asset: string;
   readonly isAway: boolean;
+  readonly isParked: boolean;
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -23,6 +24,8 @@ export interface Ride extends Motion {
   readonly roll: number;
   readonly lights: number;
 }
+
+export type MovingRide = { -readonly [Key in keyof Ride]: Ride[Key] };
 
 const glazing = createGlazingMaterial();
 const NOWHERE = { x: 0, y: 0, z: 0, rotY: 0, scale: 1, isShadowless: true } as const;
@@ -56,8 +59,8 @@ export class Fleet {
 
   constructor(kit: Kit, rides: readonly Ride[], extras: readonly Placement[]) {
     let first = 0;
-    this.#slots = rides.map(({ asset }) => {
-      const rig = RIGS.get(asset)!;
+    this.#slots = rides.map(({ asset, isParked }) => {
+      const rig = rigOf(asset, isParked);
       const slot: Slot = { first, rig, asset, hasGlass: kit.has(asset + GLAZING), detail: "near", lights: -1 };
       first += 1 + rig.parts.length;
       return slot;
@@ -79,6 +82,10 @@ export class Fleet {
 
   moveExtra(index: number, placement: Placement): void {
     this.#solid.move(this.#firstExtra + index, placement);
+  }
+
+  showExtra(index: number, isShown: boolean): void {
+    this.#solid.setVisible(this.#firstExtra + index, isShown);
   }
 
   signalExtra(index: number, lights: number): void {

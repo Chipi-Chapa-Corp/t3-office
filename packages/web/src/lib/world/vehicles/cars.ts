@@ -40,11 +40,17 @@ export function carveCar(name: CarName, isFar: boolean): CarvedCar {
     for (const { at, track } of [wheels.front, wheels.rear]) for (const s of SIDES) carveFarWheel(body, spot(at, s * track, wheels.radius), wheels.radius, wheels.width);
     return { body, glass };
   }
-  const { seating, helm, dash, driver, size } = design;
+  const { seating, helm, dash } = design;
   seats(body, seating);
   dashboard(body, dash.ahead, follow(design.plan.deck, dash.ahead) + 0.02, dash.half, dash.color);
   steeringWheel(body, helm.ahead, seating.side, helm.up, helm.tilt);
-  carveDriver(body, driver, [seating.rows[0]!, seating.side, seating.hip], [helm.ahead, helm.up], size);
   wipers(shell, body);
   return { body, glass };
+}
+
+export function carveDriverOf(name: CarName): Carver {
+  const { seating, helm, driver, size } = DESIGNS[name];
+  const a = new Carver(38, 0.3);
+  carveDriver(a, driver, [seating.rows[0]!, seating.side, seating.hip], [helm.ahead, helm.up], size);
+  return a;
 }

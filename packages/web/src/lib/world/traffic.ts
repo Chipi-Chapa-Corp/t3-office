@@ -2,14 +2,15 @@ import type * as THREE from "three";
 import type { MovingPose } from "../driving.ts";
 import type { TrafficCar, VehiclePose } from "../vehicleRide.ts";
 import { type CityPlan, ROAD_Y, type RoadGate } from "./cityPlan.ts";
+import { Delivery } from "./delivery.ts";
 import type { Kit } from "./kit.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Driven, LiveStreets } from "./streets/liveStreets.ts";
 import { isStanding, lightFor, type Phase } from "./streets/rules.ts";
 import { Streets } from "./streets/streets.ts";
-import { kindOf, TRAM, SIGNAL_LAMPS, TRAM_COUPLING, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
-import { Fleet, LIGHTS, type Ride } from "./vehicles/fleet.ts";
+import { kindOf, PORTER, TRAM, SIGNAL_LAMPS, TRAM_COUPLING, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
+import { Fleet, LIGHTS, type MovingRide, type Ride } from "./vehicles/fleet.ts";
 
 const LEAN_PER_ACCELERATION = 0.006;
 const ROLL_PER_ACCELERATION = 0.011;
@@ -36,8 +37,6 @@ export interface Bell {
   readonly x: number;
   readonly z: number;
 }
-
-type MovingRide = { -readonly [Key in keyof Ride]: Ride[Key] };
 
 interface Coach {
   readonly ride: MovingRide;
@@ -69,6 +68,7 @@ const parkedRide = (asset: string): MovingRide => ({
   asset,
   tint: 0xffffff,
   isAway: true,
+  isParked: false,
   x: 0,
   y: ROAD_Y,
   z: 0,
@@ -115,6 +115,8 @@ export class Traffic {
   readonly #bodies: readonly Body[];
   readonly #shown: readonly Ride[];
   readonly #signals: readonly Placement[];
+  readonly #porter = parkedRide(PORTER);
+  readonly #delivery: Delivery;
   readonly #gates: readonly Gate[];
   readonly #laneX: number;
   #fleet: Fleet | null = null;
@@ -129,10 +131,11 @@ export class Traffic {
     this.#bodies = this.#streets.driven.map((driven) => assemble(driven, rnd));
     this.#laneX = plan.pickupRoad.laneX;
     this.rides = this.#bodies.flatMap(({ coaches }) => coaches.map(({ ride }) => ride));
-    const parked = plan.parked.map(({ asset, x, y, z, rotY, tint }): Ride => ({ ...parkedRide(asset), isAway: false, tint, x, y, z, yaw: rotY, lights: 0 }));
-    this.#shown = [...this.rides, ...parked];
+    const parked = plan.parked.map(({ asset, x, y, z, rotY, tint }): Ride => ({ ...parkedRide(asset), isAway: false, isParked: true, tint, x, y, z, yaw: rotY, lights: 0 }));
+    this.#shown = [...this.rides, ...parked, this.#porter];
+    this.#delivery = new Delivery(plan.streets);
     this.#signals = plan.placements.filter(({ asset }) => asset === TRAFFIC_LIGHT).map((post) => ({ ...post, asset: SIGNAL_LAMPS }));
-    let firstBollard = this.#signals.length;
+    let firstBollard = this.#signals.length + this.#delivery.crates.length;
     this.#gates = plan.gates.map((gate) => {
       const placed = { ...gate, firstBollard, sunk: 0 };
       firstBollard += gate.bollards.length;
@@ -141,7 +144,7 @@ export class Traffic {
   }
 
   attach(kit: Kit): Fleet {
-    this.#fleet = new Fleet(kit, this.#shown, [...this.#signals, ...this.#gates.flatMap((gate) => gate.bollards)]);
+    this.#fleet = new Fleet(kit, this.#shown, [...this.#signals, ...this.#delivery.crates, ...this.#gates.flatMap((gate) => gate.bollards)]);
     this.#shownPhases = [];
     return this.#fleet;
   }
@@ -149,6 +152,8 @@ export class Traffic {
   draw(eye: THREE.Vector3): void {
     const fleet = this.#fleet;
     if (!fleet) return;
+    const crates = this.#delivery.update(this.#streets, this.#porter);
+    this.#delivery.crates.forEach((_, i) => fleet.showExtra(this.#signals.length + i, i < crates));
     fleet.draw(this.#shown, eye);
     this.#signals.forEach(({ rotY }, i) => {
       const phase = lightFor(Math.abs(Math.sin(rotY)) > 0.5 ? "x" : "z", this.#clock);
@@ -199,7 +204,7 @@ export class Traffic {
     body.aside += shift;
     const drift = speed > HOLDS_BELOW && dt > 0 ? Math.atan(shift / dt / speed) : 0;
     const isStopped = isStanding(mover);
-    const isAtHalt = isStopped && coaches.length > 1 && mover.stood < route.calls[mover.called]!.hold - DOOR_SECONDS;
+    const isAtHalt = isStopped && coaches.length > 1 && mover.stood < route.calls[mover.called]!.hold - DOOR_SECONDS * 2;
     body.doors += Math.max(-dt / DOOR_SECONDS, Math.min(dt / DOOR_SECONDS, (isAtHalt ? 1 : 0) - body.doors));
     if (coaches.length > 1) this.#ring(body, isStopped && !isAtHalt);
 

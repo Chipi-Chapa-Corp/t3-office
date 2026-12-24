@@ -2,9 +2,9 @@ import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { Quad } from "../plan.ts";
 import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
-import { advance, asideFor, type Build, findTraffic, isBarred, type Mover } from "./rules.ts";
+import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, type Mover } from "./rules.ts";
 import { planServices, type Roster, type VehicleName } from "./services.ts";
-import type { Streets } from "./streets.ts";
+import type { BayName, Streets } from "./streets.ts";
 import { PERIOD, type Reading, type Recording, Timetable } from "./timetable.ts";
 
 const REHEARSED_PER_FRAME = 8;
@@ -32,6 +32,12 @@ export interface Driven {
 
 type LiveMover = Mover & { -readonly [Key in keyof Reading]: Reading[Key] };
 
+export interface Visit {
+  readonly since: number;
+  readonly hold: number;
+  readonly isHere: boolean;
+}
+
 const wrap = (time: number) => ((time % PERIOD) + PERIOD) % PERIOD;
 
 export class LiveStreets {
@@ -56,6 +62,15 @@ export class LiveStreets {
 
   get isOpen(): boolean {
     return this.#recordings !== null;
+  }
+
+  visit(bay: BayName): Visit | null {
+    const trip = this.#roster.services.findIndex(({ route }) => route.segments.some(({ id }) => id === `${bay}=`));
+    const recording = this.#recordings?.[trip];
+    if (!recording) return null;
+    const { at, route } = this.#roster.services[trip]!;
+    const { mover } = this.driven[this.#roster.services[trip]!.vehicle]!;
+    return { since: wrap(this.#time - at - recording.arrival), hold: route.calls[0]!.hold, isHere: mover !== null && mover.route === route && isStanding(mover) };
   }
 
   rehearse(seconds: number): void {

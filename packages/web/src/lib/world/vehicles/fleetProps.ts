@@ -1,8 +1,9 @@
 import type { PackedGeometry } from "../kitFormat.ts";
 import { Carver } from "../carver.ts";
 import { blend, GLOW_CODE, LAMP_CODES, Sculptor, type Vec } from "../sculptor.ts";
-import { CARS, FAR, FLEET, GLAZING, GROUND, SIGNAL_LAMPS, TRAM, TRAM_DOOR, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type TwoWheelerName, WHEEL, WHEEL_STYLES } from "./catalog.ts";
-import { type CarvedCar, carveCar } from "./cars.ts";
+import { CARS, DRIVER, FAR, FLEET, GLAZING, GROUND, SIGNAL_LAMPS, TRAM, TRAM_DOOR, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type TwoWheelerName, WHEEL, WHEEL_STYLES } from "./catalog.ts";
+import { type CarvedCar, carveCar, carveDriverOf } from "./cars.ts";
+import { carvePorter } from "./porter.ts";
 import { carveTramDoor, carveTramSection } from "./tram.ts";
 import { carveWheel } from "./trim.ts";
 import { carveLegs, carveTwoWheeler } from "./twoWheelers.ts";
@@ -67,5 +68,5 @@ export function carveFleet(): [string, PackedGeometry][] {
     [name + GROUND, carveGround(TWO_WHEELERS[name].length, TWO_WHEELERS[name].halfWidth * 0.6)],
   ]);
   const legs = carveLegs().map(([name, leg]): [string, PackedGeometry] => [name, leg.build()]);
-  return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, (isFar) => carveTramSection(isFar, false)), ...carveModel(TRAM_TAIL, TRAM_SECTION, (isFar) => carveTramSection(isFar, true)), ...riders, ...legs, [TRAM_DOOR, carveTramDoor().build()], [SIGNAL_LAMPS, carveSignalLamps()], ...wheels];
+  return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, (isFar) => carveTramSection(isFar, false)), ...carveModel(TRAM_TAIL, TRAM_SECTION, (isFar) => carveTramSection(isFar, true)), ...CARS.map((name): [string, PackedGeometry] => [name + DRIVER, carveDriverOf(name).build()]), ...riders, ...legs, ...carvePorter(carveGround(0.34, 0.16)), [TRAM_DOOR, carveTramDoor().build()], [SIGNAL_LAMPS, carveSignalLamps()], ...wheels];
 }

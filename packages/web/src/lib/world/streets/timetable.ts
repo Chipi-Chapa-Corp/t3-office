@@ -35,9 +35,11 @@ const FIELDS = 5;
 export class Recording {
   readonly #log: Float32Array;
   readonly seconds: number;
+  readonly arrival: number;
 
   constructor(log: readonly number[]) {
     this.#log = Float32Array.from(log);
+    this.arrival = Math.floor(log.findIndex((value, i) => i % FIELDS === FIELDS - 1 && value > 0) / FIELDS) * SAMPLE_SECONDS;
     this.seconds = (log.length / FIELDS - 1) * SAMPLE_SECONDS;
   }
 
