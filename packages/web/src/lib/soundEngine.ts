@@ -11,7 +11,7 @@ import {
   pickSpotOutside,
 } from "./audio/acoustics.ts";
 import { type AmbienceName, AMBIENCES } from "./audio/ambience.ts";
-import { type Signal, SAMPLE_RATE } from "./audio/dsp.ts";
+import { type Signal, SAMPLE_RATE, resampleImpulse } from "./audio/dsp.ts";
 import { type SoundName, type SoundRecipe, SOUNDS } from "./audio/sounds.ts";
 import { type StartSynth, type Synth, type SynthResult, startWorkerSynth } from "./audio/synth.ts";
 
@@ -129,8 +129,8 @@ export function loadAudioMixerVolumes(): AudioMixerVolumes {
   }
 }
 
-function toAudioBuffer(ctx: BaseAudioContext, channels: readonly Signal[]): AudioBuffer {
-  const buffer = ctx.createBuffer(channels.length, channels[0]!.length, SAMPLE_RATE);
+function toAudioBuffer(ctx: BaseAudioContext, channels: readonly Signal[], sampleRate = SAMPLE_RATE): AudioBuffer {
+  const buffer = ctx.createBuffer(channels.length, channels[0]!.length, sampleRate);
   channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
   return buffer;
 }
@@ -223,10 +223,13 @@ export class OfficeSoundEngine {
       this.#takes.set(result.name, result.takes.map((take) => toAudioBuffer(ctx, [take])));
       return;
     }
-    const buffer = toAudioBuffer(ctx, result.channels);
     if (result.kind === "echo") {
-      echo.buffer = buffer;
-    } else if (result.kind === "ambience") {
+      const impulses = result.channels.map((channel) => resampleImpulse(channel, ctx.sampleRate));
+      echo.buffer = toAudioBuffer(ctx, impulses, ctx.sampleRate);
+      return;
+    }
+    const buffer = toAudioBuffer(ctx, result.channels);
+    if (result.kind === "ambience") {
       this.#ambienceBuffers.set(result.name, buffer);
     } else if (result.name === this.#jukebox?.track) {
       this.#record = { track: result.name, buffer };
@@ -305,6 +308,7 @@ export class OfficeSoundEngine {
     level.gain.value = 0;
     const pan = ctx.createStereoPanner();
     const echo = ctx.createGain();
+    echo.gain.value = 0;
     tone.connect(level).connect(pan).connect(buses[bus]);
     tone.connect(echo).connect(echoSend);
     return { tone, level, pan, echo };
@@ -428,13 +432,13 @@ export class OfficeSoundEngine {
   }
 
   setJukebox(jukebox: Jukebox | null): void {
-    const track = jukebox?.track;
-    if (track !== this.#jukebox?.track) {
+    const playedTrack = this.#jukebox?.track;
+    this.#jukebox = jukebox;
+    if (jukebox?.track !== playedTrack) {
       this.#stopLoop("jukebox");
       this.#record = null;
-      if (track) this.#mixer?.synth.order({ kind: "track", name: track });
+      if (jukebox) this.#mixer?.synth.order({ kind: "track", name: jukebox.track });
     }
-    this.#jukebox = jukebox;
     this.#syncJukebox();
   }
 

@@ -1,0 +1,324 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SynthOrder, SynthResult } from "./audio/synth.ts";
+import { SOUNDS, SOUND_NAMES } from "./audio/sounds.ts";
+import { OfficeSoundEngine, type Surroundings } from "./soundEngine.ts";
+
+class FakeParam {
+  value = 0;
+  setValueAtTime(value: number): void {
+    this.value = value;
+  }
+  linearRampToValueAtTime(value: number): void {
+    this.value = value;
+  }
+  setTargetAtTime(value: number): void {
+    this.value = value;
+  }
+  cancelScheduledValues(): void {}
+}
+
+class FakeNode {
+  readonly gain = new FakeParam();
+  readonly frequency = new FakeParam();
+  readonly pan = new FakeParam();
+  readonly playbackRate = new FakeParam();
+  readonly threshold = new FakeParam();
+  readonly knee = new FakeParam();
+  readonly ratio = new FakeParam();
+  readonly attack = new FakeParam();
+  readonly release = new FakeParam();
+  buffer: FakeBuffer | null = null;
+  loop = false;
+  isStopped = false;
+  offset = 0;
+  onended: (() => void) | null = null;
+  connect(node: FakeNode): FakeNode {
+    return node;
+  }
+  disconnect(): void {}
+  start(_when = 0, offset = 0): void {
+    this.offset = offset;
+  }
+  stop(): void {
+    this.isStopped = true;
+  }
+}
+
+class FakeBuffer {
+  readonly duration: number;
+  data = new Float32Array();
+  constructor(length: number, readonly sampleRate: number) {
+    this.duration = length / sampleRate;
+  }
+  copyToChannel(data: Float32Array<ArrayBuffer>): void {
+    this.data = data;
+  }
+}
+
+class FakeAudioContext {
+  static latest: FakeAudioContext;
+  state = "suspended";
+  currentTime = 0;
+  readonly sampleRate = 48000;
+  readonly destination = new FakeNode();
+  readonly sources: FakeNode[] = [];
+  nodeCount = 0;
+  constructor() {
+    FakeAudioContext.latest = this;
+  }
+  createNode = (): FakeNode => {
+    this.nodeCount += 1;
+    return new FakeNode();
+  };
+  createGain = this.createNode;
+  createBiquadFilter = this.createNode;
+  createStereoPanner = this.createNode;
+  createDynamicsCompressor = this.createNode;
+  createConvolver = this.createNode;
+  createBufferSource(): FakeNode {
+    const source = this.createNode();
+    this.sources.push(source);
+    return source;
+  }
+  createBuffer(_channels: number, length: number, sampleRate: number): FakeBuffer {
+    return new FakeBuffer(length, sampleRate);
+  }
+  async resume(): Promise<void> {
+    this.state = "running";
+  }
+  async suspend(): Promise<void> {
+    this.state = "suspended";
+  }
+  async close(): Promise<void> {
+    this.state = "closed";
+  }
+  get playing(): FakeNode[] {
+    return this.sources.filter((source) => !source.isStopped);
+  }
+}
+
+const QUIET_DAY: Surroundings = { rain: 0, day: 1, car: null, fire: null, workstation: null };
+const HALL_ONLY = {
+  width: 1000,
+  height: 300,
+  hallwayRect: { x: 0, y: 0, w: 1000, h: 300 },
+  rooms: [],
+  zones: [],
+  newRoomDoor: { rect: { x: 900, y: 0, w: 100, h: 100 } },
+} as unknown as Parameters<OfficeSoundEngine["setLayout"]>[0];
+
+function start({ isUnlocked = true } = {}) {
+  const orders: SynthOrder[] = [];
+  let deliver: (result: SynthResult) => void = () => undefined;
+  const dispose = vi.fn();
+  const engine = new OfficeSoundEngine((onResult) => {
+    deliver = onResult;
+    return { order: (order) => orders.push(order), dispose };
+  });
+  engine.setLayout(HALL_ONLY);
+  engine.listenFrom({ x: 5, z: 5, yaw: 0 });
+  const deliverSounds = () => {
+    deliver({ kind: "echo", channels: [new Float32Array(100), new Float32Array(100)] });
+    for (const name of SOUND_NAMES) {
+      deliver({ kind: "sound", name, takes: Array.from({ length: SOUNDS[name].variants }, () => new Float32Array(3200)) });
+    }
+  };
+  if (isUnlocked) {
+    engine.unlock();
+    deliverSounds();
+  }
+  return { engine, orders, dispose, deliverSounds, deliver: (result: SynthResult) => deliver(result), ctx: () => FakeAudioContext.latest };
+}
+
+let isHidden = false;
+let visibilityListener: () => void = () => undefined;
+
+beforeEach(() => {
+  isHidden = false;
+  const saved = new Map<string, string>();
+  vi.stubGlobal("window", { AudioContext: FakeAudioContext });
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+  });
+  vi.stubGlobal("document", {
+    get hidden() {
+      return isHidden;
+    },
+    addEventListener: (_type: string, listener: () => void) => {
+      visibilityListener = listener;
+    },
+    removeEventListener: () => {
+      visibilityListener = () => undefined;
+    },
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("OfficeSoundEngine", () => {
+  it("touches no audio before the first gesture and stays quiet until the sounds are synthesized", () => {
+    const { engine, orders, deliverSounds, ctx } = start({ isUnlocked: false });
+    engine.play("key");
+    expect(orders).toEqual([]);
+    engine.unlock();
+    engine.play("key");
+    expect(orders).toEqual([{ kind: "sounds" }]);
+    expect(ctx().sources).toHaveLength(0);
+    deliverSounds();
+    engine.play("key");
+    expect(ctx().sources).toHaveLength(1);
+  });
+
+  it("builds nothing for sounds that are out of earshot", () => {
+    const { engine, ctx } = start();
+    const before = ctx().nodeCount;
+    engine.play("key", { at: { x: 5 + SOUNDS.key.reach + 1, z: 5 } });
+    expect(ctx().nodeCount).toBe(before);
+  });
+
+  it("reuses its voices instead of building a chain for every click", () => {
+    const { engine, ctx } = start();
+    engine.play("key");
+    ctx().sources[0]!.onended!();
+    const before = ctx().nodeCount;
+    for (let i = 0; i < 200; i += 1) {
+      engine.play("key");
+      ctx().sources.at(-1)!.onended!();
+    }
+    expect(ctx().nodeCount - before).toBe(200);
+  });
+
+  it("gives a crowded moment to the loudest sounds", () => {
+    const { engine, ctx } = start();
+    for (let i = 0; i < 60; i += 1) engine.play("key", { at: { x: 16, z: 5 } });
+    const crowded = ctx().sources.length;
+    expect(crowded).toBeLessThanOrEqual(24);
+    engine.play("slotJackpot");
+    expect(ctx().sources).toHaveLength(crowded + 1);
+    expect(ctx().playing).toHaveLength(crowded);
+  });
+
+  it("never plays the same take twice in a row", () => {
+    const { engine, ctx } = start();
+    for (let i = 0; i < 100; i += 1) {
+      engine.play("key");
+      ctx().sources.at(-1)!.onended!();
+    }
+    const takes = ctx().sources.map((source) => source.buffer);
+    expect(takes.some((take, index) => index > 0 && take === takes[index - 1])).toBe(false);
+    expect(new Set(takes).size).toBe(SOUNDS.key.variants);
+  });
+
+  it("keeps a dragged mop from stuttering", () => {
+    const { engine, ctx } = start();
+    engine.play("mop");
+    ctx().currentTime = 0.06;
+    engine.play("mop");
+    expect(ctx().sources).toHaveLength(1);
+    ctx().currentTime = 0.2;
+    engine.play("mop");
+    expect(ctx().sources).toHaveLength(2);
+  });
+
+  it("plays music in tune and lets ordinary sounds vary", () => {
+    const { engine, ctx } = start();
+    engine.play("hit", { semitones: 12 });
+    expect(ctx().sources[0]!.playbackRate.value).toBe(2);
+    for (let i = 0; i < 5; i += 1) engine.play("chess");
+    expect(new Set(ctx().sources.slice(1).map((source) => source.playbackRate.value)).size).toBe(5);
+  });
+
+  it("sleeps while muted or hidden and does not pile up sounds for later", () => {
+    const { engine, ctx } = start();
+    engine.setMuted(true);
+    expect(ctx().state).toBe("suspended");
+    engine.play("key");
+    engine.setMuted(false);
+    expect(ctx().state).toBe("running");
+    isHidden = true;
+    visibilityListener();
+    engine.play("key");
+    expect(ctx().state).toBe("suspended");
+    isHidden = false;
+    visibilityListener();
+    expect(ctx().state).toBe("running");
+    expect(ctx().sources).toHaveLength(0);
+  });
+
+  it("orders each ambience once, starts it when it arrives and stops it when it is over", () => {
+    const { engine, orders, deliver, ctx } = start();
+    const byTheFire = { ...QUIET_DAY, rain: 0.2, day: 0.3, fire: { x: 6, z: 5 } };
+    engine.updateSurroundings(byTheFire);
+    engine.updateSurroundings(byTheFire);
+    expect(orders.filter((order) => order.kind === "ambience" && order.name === "hearth")).toHaveLength(1);
+    deliver({ kind: "ambience", name: "hearth", channels: [new Float32Array(3200)] });
+    engine.updateSurroundings(byTheFire);
+    engine.updateSurroundings(byTheFire);
+    const loops = ctx().sources.filter((source) => source.loop);
+    expect(loops).toHaveLength(1);
+    engine.updateSurroundings({ ...byTheFire, fire: null });
+    expect(loops[0]!.isStopped).toBe(true);
+  });
+
+  it("plays the record chosen last, even if an earlier one arrives after it", () => {
+    const { engine, orders, deliver, ctx } = start();
+    const at = { x: 5, z: 5 };
+    const record = (length: number) => [new Float32Array(length), new Float32Array(length)];
+    engine.setJukebox({ track: "funk_jam", at });
+    engine.setJukebox({ track: "bossa_cafe", at });
+    expect(orders.slice(1)).toEqual([{ kind: "track", name: "funk_jam" }, { kind: "track", name: "bossa_cafe" }]);
+    deliver({ kind: "track", name: "bossa_cafe", channels: record(6400) });
+    deliver({ kind: "track", name: "funk_jam", channels: record(3200) });
+    const loops = ctx().playing.filter((source) => source.loop);
+    expect(loops).toHaveLength(1);
+    expect(loops[0]!.buffer!.data).toHaveLength(6400);
+    engine.setJukebox(null);
+    expect(ctx().playing).toHaveLength(0);
+  });
+
+  it("starts a record that was already spinning before the first gesture", () => {
+    const { engine, orders } = start({ isUnlocked: false });
+    engine.setJukebox({ track: "jazz_blues", at: { x: 5, z: 5 } });
+    engine.unlock();
+    expect(orders).toEqual([{ kind: "sounds" }, { kind: "track", name: "jazz_blues" }]);
+  });
+
+  it("keeps everybody at the same place of the record", () => {
+    vi.useFakeTimers({ now: 1_000_000_500 });
+    const { engine, deliver, ctx } = start();
+    engine.setJukebox({ track: "lofi_chill", at: { x: 5, z: 5 } });
+    deliver({ kind: "track", name: "lofi_chill", channels: [new Float32Array(32000 * 40), new Float32Array(32000 * 40)] });
+    expect(ctx().sources.at(-1)!.offset).toBeCloseTo(0.5, 5);
+    vi.useRealTimers();
+  });
+
+  it("rolls thunder only in a real storm", () => {
+    const { engine, ctx } = start();
+    const listenFor = (rain: number) => {
+      const before = ctx().sources.length;
+      for (let second = 0; second < 60; second += 1) {
+        ctx().currentTime += 1;
+        engine.updateSurroundings({ ...QUIET_DAY, rain });
+        for (const source of ctx().sources) source.onended?.();
+      }
+      return ctx().sources.length - before;
+    };
+    expect(listenFor(0.32)).toBe(0);
+    expect(listenFor(0.9)).toBeGreaterThan(0);
+  });
+
+  it("remembers the mixer, tells its followers and releases everything on dispose", () => {
+    const { engine, dispose, ctx } = start();
+    const heard: number[] = [];
+    engine.followMasterVolume((volume) => heard.push(volume));
+    engine.setMixerVolumes({ master: 0.4, sfx: 7 });
+    engine.setMuted(true);
+    expect(heard).toEqual([1, 0.4, 0]);
+    expect(engine.getMixerVolumes()).toEqual({ master: 0.4, weather: 0.37, music: 0.85, sfx: 1 });
+    expect(new OfficeSoundEngine().getMixerVolumes().master).toBe(0.4);
+    engine.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(ctx().state).toBe("closed");
+  });
+});

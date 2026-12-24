@@ -1,0 +1,109 @@
+import type { OfficeLayout } from "@t3-office/protocol";
+import { describe, expect, it } from "vitest";
+import { createAcousticMap, getFloor, hearSound, pickSpotOutside } from "./acoustics.ts";
+
+const REACH = 20;
+const room = (id: string, x: number, y: number, doorY: number): OfficeLayout["rooms"][number] => ({
+  id,
+  hostId: "host",
+  projectId: id,
+  projectName: id,
+  threadId: id,
+  title: id,
+  status: "idle",
+  ownerName: "",
+  ownerUserId: null,
+  ownerColor: "#fff",
+  unlocked: true,
+  isPrivate: false,
+  hostEnabled: true,
+  rect: { x, y, w: 200, h: 200 },
+  doorRect: { x: x + 80, y: doorY, w: 40, h: 0 },
+  mainDeskZoneId: id,
+  cubicleZoneIds: [],
+});
+const layout: OfficeLayout = {
+  width: 1000,
+  height: 700,
+  hallwayRect: { x: 0, y: 200, w: 1000, h: 100 },
+  rooms: [room("west", 0, 0, 200), room("east", 200, 0, 200), room("south", 0, 300, 300)],
+  zones: [],
+  newRoomDoor: {
+    id: "new",
+    kind: "new_room",
+    title: "",
+    subtitle: null,
+    hostId: null,
+    projectId: null,
+    threadId: null,
+    rect: { x: 900, y: 0, w: 100, h: 200 },
+  } as unknown as OfficeLayout["newRoomDoor"],
+};
+const map = createAcousticMap(layout);
+const listenFrom = (x: number, z: number, yaw = 0) => ({ x, z, yaw });
+const hear = (listener: ReturnType<typeof listenFrom>, x: number, z: number, reach = REACH) =>
+  hearSound(map, listener, { x, z }, reach);
+
+describe("how sound travels through the office", () => {
+  it("fades with distance and falls silent out of reach", () => {
+    const gains = [1, 5, 9, 14].map((distance) => hear(listenFrom(1, 10), 1 + distance, 10)!.gain);
+    expect(gains[0]).toBeGreaterThan(0.95);
+    expect(gains).toEqual([...new Set(gains)].sort((a, b) => b - a));
+    expect(hear(listenFrom(1, 10), 21.5, 10)).toBeNull();
+  });
+
+  it("comes from the side it is on, whichever way the camera looks", () => {
+    expect(hear(listenFrom(20, 10), 25, 10)!.pan).toBeGreaterThan(0.5);
+    expect(hear(listenFrom(20, 10), 15, 10)!.pan).toBeLessThan(-0.5);
+    expect(hear(listenFrom(20, 10, Math.PI), 25, 10)!.pan).toBeLessThan(-0.5);
+    expect(hear(listenFrom(20, 10), 20, 10)!.pan).toBe(0);
+  });
+
+  it("reaches the hall through the doorway: softer, duller and from the door", () => {
+    const inHall = listenFrom(10, 10);
+    const behindDoor = hear(inHall, 4, 5)!;
+    const inTheOpen = hear(inHall, 4, 10)!;
+    expect(behindDoor.gain).toBeLessThan(inTheOpen.gain);
+    expect(behindDoor.cutoff).toBeLessThan(inTheOpen.cutoff / 2);
+    expect(behindDoor.pan).toBeLessThan(0);
+    expect(hear(listenFrom(1, 10), 7, 5)!.pan).toBeGreaterThan(0);
+  });
+
+  it("leaves only a muffled trace of a neighbour behind the wall", () => {
+    const sameRoom = hear(listenFrom(7, 4), 5, 4)!;
+    const nextRoom = hear(listenFrom(7, 4), 9, 4)!;
+    expect(nextRoom.gain).toBeLessThan(sameRoom.gain * 0.35);
+    expect(nextRoom.cutoff).toBeLessThan(sameRoom.cutoff / 5);
+  });
+
+  it("rings more in the hall than in a room and never outdoors", () => {
+    const hall = hear(listenFrom(20, 10), 21, 10)!;
+    const office = hear(listenFrom(4, 4), 5, 4)!;
+    const street = hear(listenFrom(20, 40), 21, 40)!;
+    expect(hall.echo).toBeGreaterThan(office.echo);
+    expect(office.echo).toBeGreaterThan(0);
+    expect(street.echo).toBe(0);
+  });
+
+  it("dulls the street behind the windows", () => {
+    const outside = hear(listenFrom(20, 16), 20, 22, 60)!;
+    const inside = hear(listenFrom(20, 10), 20, 16, 60)!;
+    expect(inside.gain).toBeLessThan(outside.gain / 2);
+    expect(inside.cutoff).toBeLessThan(outside.cutoff / 5);
+  });
+
+  it("knows what is underfoot", () => {
+    expect(getFloor(map, { x: 4, z: 4 })).toBe("wood");
+    expect(getFloor(map, { x: 20, z: 10 })).toBe("stone");
+    expect(getFloor(map, { x: 20, z: 13.5 })).toBe("grass");
+    const { outer, inner } = map.road;
+    expect(getFloor(map, { x: (outer.maxX + inner.maxX) / 2, z: 10 })).toBe("stone");
+    expect(getFloor(map, { x: (map.skatepark.minX + map.skatepark.maxX) / 2, z: 10 })).toBe("stone");
+  });
+
+  it("never seats a bird indoors", () => {
+    for (let angle = 0; angle < 6.3; angle += 0.1) {
+      expect(getFloor(map, pickSpotOutside(map, { x: 10, z: 10 }, angle, 6))).not.toBe("wood");
+    }
+  });
+});

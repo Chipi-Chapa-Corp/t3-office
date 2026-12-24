@@ -65,9 +65,9 @@ const RUBBER_ON_STONE: Strike = {
     { hz: 625, gain: 0.14, decay: 0.038 },
   ],
   noise: [
-    { low: 500, high: 1500, gain: 0.13, decay: 0.0053, attack: 0.00059 },
-    { low: 1500, high: 4500, gain: 0.075, decay: 0.0033, attack: 0.00057 },
-    { low: 4500, high: 9000, gain: 0.0083, decay: 0.024, attack: 0.0017 },
+    { low: 500, high: 1500, gain: 0.3, decay: 0.0053, attack: 0.00059 },
+    { low: 1500, high: 4500, gain: 0.23, decay: 0.0033, attack: 0.00057 },
+    { low: 4500, high: 9000, gain: 0.024, decay: 0.024, attack: 0.0017 },
     { low: 140, high: 1100, gain: 0.025, decay: 0.16, attack: 0.013 },
   ],
 };
@@ -231,12 +231,12 @@ export const SOUNDS = {
       addStrike(out, random, PLASTIC_CLICK, 0.001, 0.2);
     },
   },
-  stepWood: { variants: 8, seconds: 0.2, level: -29, reach: 17, render: renderFootstep(CARTOON_BOARD, [0.038, 0.055], 0.08) },
-  stepStone: { variants: 8, seconds: 0.26, level: -30, reach: 19, render: renderFootstep(RUBBER_ON_STONE, [0.042, 0.07], 0.2) },
+  stepWood: { variants: 8, seconds: 0.2, level: -32.5, reach: 17, render: renderFootstep(CARTOON_BOARD, [0.038, 0.055], 0.08) },
+  stepStone: { variants: 8, seconds: 0.26, level: -33.5, reach: 19, render: renderFootstep(RUBBER_ON_STONE, [0.042, 0.07], 0.2) },
   stepGrass: {
     variants: 8,
     seconds: 0.24,
-    level: -33,
+    level: -36,
     reach: 13,
     render(out, random) {
       addMode(out, { hz: between(random, 88, 108), gain: 0.3, decay: 0.022, attack: 0.006 });

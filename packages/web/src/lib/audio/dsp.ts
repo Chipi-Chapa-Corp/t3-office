@@ -196,3 +196,15 @@ export function closeLoop(rendered: Signal, fadeSeconds: number): Signal {
   }
   return loop;
 }
+
+export function resampleImpulse(impulse: Signal, sampleRate: number): Signal {
+  const ratio = SAMPLE_RATE / sampleRate;
+  const resampled = new Float32Array(Math.floor((impulse.length - 1) / ratio));
+  for (let i = 0; i < resampled.length; i += 1) {
+    const position = i * ratio;
+    const index = Math.floor(position);
+    const share = position - index;
+    resampled[i] = ratio * (impulse[index]! * (1 - share) + impulse[index + 1]! * share);
+  }
+  return resampled;
+}

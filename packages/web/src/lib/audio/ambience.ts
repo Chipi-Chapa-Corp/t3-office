@@ -82,7 +82,7 @@ export const AMBIENCES = {
   hearth: {
     channels: 1,
     seconds: 9,
-    level: -31,
+    level: -39,
     reach: 13,
     render(out, random, seconds) {
       addBreath(out, random, { low: 60, high: 260, gain: 0.05, sway: 3, depth: 0.45 });
@@ -101,7 +101,7 @@ export const AMBIENCES = {
   car: {
     channels: 1,
     seconds: 6,
-    level: -27,
+    level: -30,
     reach: 34,
     render(out, random, seconds) {
       addBreath(out, random, { low: 110, high: 620, gain: 0.05, sway: 2, depth: 0.2 });
