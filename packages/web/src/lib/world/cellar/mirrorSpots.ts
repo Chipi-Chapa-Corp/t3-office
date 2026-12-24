@@ -10,7 +10,7 @@ const GOLDEN = 2.399963;
 const RAYS = 230;
 const OFF_WALL = 0.014;
 const TURNS_PER_SECOND = 0.055;
-const SPOT = { atBall: 0.03, perMetre: 0.026, longest: 3.2, opacity: 0.95 } as const;
+const SPOT = { atBall: 0.026, perMetre: 0.018, longest: 3.2, opacity: 0.95 } as const;
 const PERSON = { radius: 0.2, from: 0.68, to: 1.62, longest: 1.3 } as const;
 const WHITE = new THREE.Color(0xffffff);
 
@@ -71,7 +71,7 @@ export class MirrorSpots {
 
   constructor(cellar: Cellar, material: THREE.Material) {
     this.#cellar = cellar;
-    this.#sheets = new Sheets(softDisc(8, 2), material, RAYS);
+    this.#sheets = new Sheets(softDisc(12, 3), material, RAYS);
   }
 
   get mesh(): THREE.Object3D {
