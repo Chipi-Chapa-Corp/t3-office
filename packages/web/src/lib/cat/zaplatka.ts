@@ -1,13 +1,16 @@
-import { type CatPlan, catStage } from "@t3-office/protocol";
+import { type CatPlan, catStage, isCatInReach } from "@t3-office/protocol";
 import * as THREE from "three";
 import { publicAssetUrl } from "../appUrl.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { unpackFigure } from "../people/figures.ts";
 import { smooth } from "../people/form.ts";
+import type { Fur } from "../people/petting.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import { CAT_PACK, unpackCat } from "./catPack.ts";
 import { type Moment, blendMoments, journey } from "./journey.ts";
 import { Manner } from "./manner.ts";
-import { POSES } from "./poses.ts";
+import { BACKS, POSES } from "./poses.ts";
+import { PURR_SECONDS } from "./purr.ts";
 import { type Pose, bendCat, createBones, writeCat } from "./rig.ts";
 
 const NEAR = 7;
@@ -16,6 +19,8 @@ const SETTLED_AFTER_MS = 2000;
 const WATCHED = { from: 5, within: Math.cos(0.16) } as const;
 const HEAD_HEIGHT = 0.3;
 const TURNS_ROUND_MS = 320;
+const FACED = Math.cos(1.1);
+const HINT_HEIGHT = 0.55;
 
 const sight = new THREE.Vector3();
 const between = new THREE.Vector3();
@@ -25,6 +30,10 @@ export class Zaplatka {
   readonly #bones = createBones();
   pose: Pose = POSES.sit;
   readonly #manner = new Manner();
+  readonly #purrs: (at: THREE.Vector3) => void;
+  #purrsFor = 0;
+  #petters: readonly string[] = [];
+  #fur: Fur = { place: this.root.matrixWorld, back: BACKS.sit };
   #isNear = true;
   #voice: number | null = null;
   #plan: CatPlan | null = null;
@@ -32,7 +41,8 @@ export class Zaplatka {
   #before: { readonly moment: Moment; readonly at: number } | null = null;
   isUnderWay = false;
 
-  constructor(softShadow: THREE.Texture) {
+  constructor(softShadow: THREE.Texture, purrs: (at: THREE.Vector3) => void) {
+    this.#purrs = purrs;
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.6), new THREE.MeshBasicMaterial({ map: softShadow, transparent: true, depthWrite: false }));
     shade.userData.floorDecal = true;
     shade.rotation.x = -Math.PI / 2;
@@ -50,20 +60,39 @@ export class Zaplatka {
     crowd.admit({ isSeen: () => this.root.visible && !this.#isNear, write }, unpackFigure(far));
   }
 
-  follow(plan: CatPlan, now: number): boolean {
+  follow(plan: CatPlan, petters: readonly string[], now: number): boolean {
     if (plan !== this.#plan && this.#now) this.#before = { moment: this.#now, at: now };
     const goal = journey(plan, now);
     const turned = this.#before ? (now - this.#before.at) / TURNS_ROUND_MS : 1;
     this.#now = this.#before && turned < 1 ? blendMoments(this.#before.moment, goal, smooth(0, 1, turned)) : goal;
     this.#plan = plan;
+    this.#petters = petters;
     const { x, y, z, heading, pose } = this.#now;
     this.root.visible = true;
     this.root.position.set(x, y, z);
     this.root.rotation.y = heading;
     this.pose = pose;
     const stage = catStage(plan, now);
+    this.#fur = { place: this.root.matrixWorld, back: BACKS[(stage.kind === "leaving" ? plan.from : plan.spot).doing] };
     this.isUnderWay = stage.kind !== "resting" || stage.sinceMs < SETTLED_AFTER_MS;
     return this.isUnderWay;
+  }
+
+  get fur(): Fur {
+    return this.#fur;
+  }
+
+  isPettedBy(id: string): boolean {
+    return this.#petters.includes(id);
+  }
+
+  hint(id: string, { x, y, angle }: { readonly x: number; readonly y: number; readonly angle: number }): ThingHint | null {
+    if (!this.#plan || this.isUnderWay || !isCatInReach(this.#plan, { x, y })) return null;
+    const { spot } = this.#plan;
+    const isPetting = this.isPettedBy(id);
+    if (!isPetting && Math.cos(Math.atan2(spot.x - x, spot.y - y) - angle) < FACED) return null;
+    const { position } = this.root;
+    return { at: [position.x, position.y + HINT_HEIGHT, position.z], keys: [["E", isPetting ? "Let her be" : "Pet Zaplatka"]] };
   }
 
   hear(x: number, z: number): void {
@@ -79,7 +108,11 @@ export class Zaplatka {
     const distance = between.length();
     this.#isNear = distance < NEAR;
     const isWatched = distance < WATCHED.from && between.dot(camera.getWorldDirection(sight)) > WATCHED.within * distance;
-    bendCat(this.#bones, this.#manner.enliven(this.pose, { night, isWatched, voice: this.#voice }, dt));
+    bendCat(this.#bones, this.#manner.enliven(this.pose, { night, isWatched, isPetted: this.#petters.length > 0, voice: this.#voice }, dt));
     this.#voice = null;
+    this.#purrsFor = Math.max(0, this.#purrsFor - dt);
+    if (this.#petters.length === 0 || this.#purrsFor > 0) return;
+    this.#purrsFor = PURR_SECONDS;
+    this.#purrs(this.root.position);
   }
 }

@@ -1,5 +1,4 @@
 import {
-  CAT_REACH,
   type CatDoing,
   type CatPlan,
   type CatSpot,
@@ -13,6 +12,7 @@ import {
   catGroundPoint,
   catStage,
   hasClearLineOfSight,
+  isCatInReach,
   findNearestWalkablePoint,
   findOfficePath,
 } from "@t3-office/protocol";
@@ -119,13 +119,9 @@ export class CatController {
   pet(id: string, isPetting: boolean): void {
     const { getWalkers, now, random } = this.#options;
     const person = getWalkers().find((walker) => walker.id === id);
-    if (this.#petters.includes(id) === isPetting || (isPetting && (!person || !this.#isInReach(person, 0) || catStage(this.#plan, now()).kind !== "resting"))) return;
+    if (this.#petters.includes(id) === isPetting || (isPetting && (!person || !isCatInReach(this.#plan, person) || catStage(this.#plan, now()).kind !== "resting"))) return;
     if (isPetting && this.#petters.length === 0) this.#enoughAt = now() + PATIENCE.least + random() * (PATIENCE.most - PATIENCE.least);
     this.#changePetters(isPetting ? [...this.#petters, id] : this.#petters.filter((petter) => petter !== id));
-  }
-
-  #isInReach({ x, y }: Point2D, slack: number): boolean {
-    return Math.hypot(x - this.#plan.spot.x, y - this.#plan.spot.y) <= CAT_REACH + slack;
   }
 
   #changePetters(petters: readonly string[]): void {
@@ -158,7 +154,7 @@ export class CatController {
     const { getWalkers, now } = this.#options;
     const [at, was] = [now(), this.#seen];
     const walkers = getWalkers();
-    const stay = walkers.filter((walker) => this.#petters.includes(walker.id) && this.#isInReach(walker, PATIENCE.slack)).map(({ id }) => id);
+    const stay = walkers.filter((walker) => this.#petters.includes(walker.id) && isCatInReach(this.#plan, walker, PATIENCE.slack)).map(({ id }) => id);
     if (stay.length < this.#petters.length) this.#changePetters(stay);
     this.#seen = { at, walkers: new Map(walkers.map(({ id, x, y }) => [id, { x, y }])) };
     const stage = catStage(this.#plan, at);

@@ -1652,7 +1652,7 @@ export async function startOfficeServer(
     return erasedPoints;
   }
 
-  const janitor = new JanitorController({
+  const janitor: JanitorController = new JanitorController({
     sleepDurationMs: 10_000,
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
@@ -1672,7 +1672,7 @@ export async function startOfficeServer(
   });
   janitor.start();
   const announceCat = (plan: CatPlan, petters: readonly string[]) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan, petters: [...petters] });
-  const cat = new CatController({
+  const cat: CatController = new CatController({
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),

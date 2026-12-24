@@ -1,4 +1,5 @@
-import { mix } from "../world/sculptor.ts";
+import type { CatDoing } from "@t3-office/protocol";
+import { type Vec, mix } from "../world/sculptor.ts";
 import { JOINTS, SOLE } from "./anatomy.ts";
 import { PARTS, type Pose } from "./rig.ts";
 
@@ -92,6 +93,13 @@ export const POSES = {
     rightEar: [-0.2, 0, 0],
   },
 } as const satisfies Readonly<Record<string, Pose>>;
+
+export const BACKS: Readonly<Record<CatDoing, readonly [Vec, Vec, Vec]>> = {
+  stand: [[0, 0.312, 0.08], [0, 0.314, -0.03], [0, 0.305, -0.17]],
+  sit: [[0, 0.285, 0.04], [0, 0.24, -0.03], [0, 0.18, -0.105]],
+  loaf: [[0, 0.198, 0.015], [0, 0.185, -0.05], [0, 0.162, -0.12]],
+  curl: [[-0.12, 0.151, 0.12], [-0.135, 0.15, 0.045], [-0.09, 0.154, -0.03]],
+};
 
 export function blendPoses(from: Pose, to: Pose, share: number): Pose {
   return Object.fromEntries(PARTS.map((part) => [part, from[part].map((value, i) => mix(value, to[part][i]!, share))])) as unknown as Pose;
