@@ -124,7 +124,7 @@ export class Neighbourhood extends Place<Shops> {
   }
 
   seatOf(id: string): TownSeat | null {
-    return this.seats.get(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
+    return this.seats.get(id) ?? this.shops.venues.seatOf(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
   }
 
   seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
@@ -134,7 +134,9 @@ export class Neighbourhood extends Place<Shops> {
       const seat = carrier.seatNear([x, z], isTaken);
       if (seat) return seat;
     }
-    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.roomAt(seat.x, seat.z) === room);
+    const shop = this.shops.roomAt(x, z);
+    const seats = (shop && this.shops.venues.livingIn(shop)?.seats) ?? this.seats;
+    return seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.roomAt(seat.x, seat.z) === room);
   }
 
   coverAt(x: number, z: number): Quad | null {
@@ -157,7 +159,8 @@ export class Neighbourhood extends Place<Shops> {
   }
 
   trafficNear(x: number, z: number): readonly Collider[] {
-    return collideProps([...this.flow.placements, ...this.balloon.obstacles].filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH));
+    const rides = [...this.flow.placements, ...this.balloon.obstacles].filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH);
+    return [...collideProps(rides), ...this.shops.venues.collidersNear(x, z)];
   }
 
   updateCars(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {

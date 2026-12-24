@@ -2469,13 +2469,16 @@ export class OfficeSoundEngine {
   }
 
   playSteel(volume: number, pitch: number): void {
+    this.play((ctx, loudness) => strikeSteel(ctx, loudness, pitch), volume);
+  }
+
+  play(ring: (ctx: BaseAudioContext, volume: number) => AudioNode, volume: number): void {
     const ctx = this.#activeContext();
-    if (ctx) this.#routeOutput(strikeSteel(ctx, volume, pitch), true);
+    if (ctx) this.#routeOutput(ring(ctx, volume), true);
   }
 
   playShopBell(volume: number): void {
-    const ctx = this.#activeContext();
-    if (ctx) this.#routeOutput(ringShopBell(ctx, volume), true);
+    this.play(ringShopBell, volume);
   }
 
   playSitSound(): void {

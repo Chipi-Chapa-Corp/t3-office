@@ -214,12 +214,6 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
   shelf_books: shelves(302, (a, z) => books(a, -0.58, 0.58, 0.02, z, 0.32), 5),
   shelf_bottles: shelves(303, (a, z, row) => along(9, 1.14, (x) => (row % 2 ? bottle(a, x, 0, z, 0.26 + a.random() * 0.1, any(a, [0x3f6b4a, 0x8c5a2c, 0x9fc0c4, 0x7a2f32])) : jar(a, x, 0, z, 0.16 + a.random() * 0.08, any(a, [0xdfe8e4, 0xb8d4cc, 0xe0c890, 0xd49a8a]), CREAM))), 5, CREAM),
   shelf_jars: shelves(304, (a, z, row) => along(7, 1.14, (x) => jar(a, x, 0, z, 0.2 + ((row + 1) % 2) * 0.08, any(a, [0xb5552f, 0xd9a13c, 0x7a8f3c, 0xa8323a, 0x8a5a34, 0xe0cfa4]))), 4),
-  shelf_tins: shelves(305, (a, z) => along(6, 1.12, (x, i) => {
-    const color = any(a, [0x4d6b46, 0x8c3f38, 0xc99a45, 0x35507a, 0x2f3340]);
-    if (i % 3 === 2) a.lathe([[0.05, 0], [0.085, 0.05], [0.075, 0.13], [0.03, 0.16], [0, 0.18]], [x, 0, z], CREAM, 9, { smooth: 60 });
-    else a.box([0.13, 0.13, 0.22], [x, 0, z + 0.11], color, 0.015);
-    if (i % 3 !== 2) a.box([0.135, 0.135, 0.07], [x, 0, z + 0.1], CREAM);
-  }), 5),
   shelf_toys: shelves(306, (a, z, row) => along(4, 1.1, (x, i) => {
     const color = any(a, TOYS);
     if ((row + i) % 4 === 0) bear(a, x, 0, z, 0.17, any(a, [0xa8764a, 0xd9b48a, 0x7a5a44]));
@@ -532,21 +526,6 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
     chair(a, 0.54, 0, -UP, WALNUT);
     return a;
   },
-  tea_table: () => {
-    const a = new Carver(348, 0.35);
-    a.box([1.3, 0.62, 0.05], [0, 0, 0.62], WALNUT, 0.015);
-    for (const x of SIDES) for (const y of SIDES) a.box([0.06, 0.06, 0.6], [x * 0.56, y * 0.24, 0.3], WALNUT);
-    a.box([0.9, 0.34, 0.012], [0, 0, 0.65], 0xa3a878);
-    a.lathe([[0.06, 0], [0.12, 0.07], [0.11, 0.14], [0.04, 0.18], [0.015, 0.2], [0.02, 0.23]], [0, 0.02, 0.655], 0x54707a, 12, { smooth: 60 });
-    a.tube([[0.1, 0.02, 0.72], [0.17, 0.02, 0.77], [0.19, 0.02, 0.82]], 0.014, 0x54707a, 6);
-    a.ring(0.09, 0.012, [0, 0.02, 0.83], WALNUT, 10, 5, [UP, 0, 0], Math.PI);
-    for (const x of [-0.34, -0.22, 0.32]) a.lathe([[0.025, 0], [0.045, 0.07]], [x, -0.06, 0.655], CREAM, 9);
-    a.lathe([[0.03, 0], [0.05, 0.1], [0.02, 0.22]], [0.5, 0.12, 0.65], CREAM, 9, { smooth: 60 });
-    a.tube([[0.5, 0.12, 0.86], [0.46, 0.1, 1.05], [0.52, 0.08, 1.22]], 0.008, WALNUT, 4);
-    for (let i = 0; i < 6; i += 1) a.ball(0.025, [0.47 + a.random() * 0.06, 0.07 + a.random() * 0.06, 0.95 + i * 0.05], 0xf0a8b8, 1, { sway: 0.1 });
-    for (const x of [-0.35, 0.35]) a.cylinder(0.2, 0.045, [x, -0.5, 0], 0x8c3f38, 0.018, 14);
-    return a;
-  },
   sleeve_wall: () => {
     const a = new Carver(349, 0);
     a.box([1.3, 0.04, 2.05], [0, 0.16, 1.1], WALNUT);
@@ -777,7 +756,6 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
     for (const z of [-0.42, -0.02]) a.cylinder(0.085, 0.03, [0, 0, z], IRON, 0, 10);
     a.box([0.02, 0.02, 0.14], [0, 0, -0.49], BRASS);
   }),
-  lantern_paper: hanging(0.3, (a) => a.lathe([[0.1, 0], [0.16, 0.06], [0.16, 0.36], [0.1, 0.42]], [0, 0, -0.42], 0xf8e4b8, 4, { smooth: 20, glow: true })),
   chandelier: hanging(0.42, (a) => {
     a.lathe([[0, 0], [0.05, 0.06], [0.03, 0.18]], [0, 0, -0.2], BRASS, 9);
     for (let k = 0; k < 6; k += 1) {

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import { boxCorners } from "../spots.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const STEM = 0.34;
@@ -19,7 +20,7 @@ export const flower: ThingSpec = {
   halfLength: 0.06,
   rests: { put: { roll: 0, lift: 0, motion: AT_REST }, fallen: [-1, 1].map((side) => ({ roll: (side * Math.PI) / 2, lift: 0.055, motion: AT_REST })) },
   body: { type: "rigid", centre: MIDDLE, size: SIZE, corners: boxCorners(MIDDLE, SIZE), bounce: 0.1, friction: 0.7, sparks: false },
-  carry: { type: "held", at: [-0.19, 0.98, 0.34], turn: [0.25, 0, 0.08], hands: [[0, 0.1, -0.01], null], gaze: 0.1, view: { at: [-0.14, -0.34, 0.42], turn: [0.1, 0, 0.1] } },
+  carry: { type: "held", at: [-0.19, 0.98, 0.34], turn: [0.25, 0, 0.08], hands: [clasp([0, 0.1, 0], 0.006, [-0.8, 0, -0.6], [-0.6, 0, 0.8]), null], gaze: 0.1, view: { at: [-0.14, -0.34, 0.42], turn: [0.1, 0, 0.1] } },
   use: { type: "wear", start: "Put in your hair", stop: "Take the flower out", coversHair: false, on: { at: [0.106, 0.15, 0.008], turn: [0.45, 0, -1] } },
   sound: (sounds, moment, loudness) => sounds.playBite(moment === "take" ? loudness * 0.35 : loudness * 0.12),
 };
