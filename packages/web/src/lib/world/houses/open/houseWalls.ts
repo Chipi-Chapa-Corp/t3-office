@@ -71,6 +71,6 @@ export function wallsOf(building: Building, { storeys, stair, flats }: HousePlan
   const rails = storeys.slice(stair.lowest, -1).flatMap(({ y }, i) => fenceStairs(stair, stairs, y, storeys[stair.lowest + i + 1]!.y)).map(({ bottom, top, ...quad }) => raiseWall(building, quad, [bottom, top]));
   const cupboard = { x0: Math.min(down.x0, up.x1), x1: Math.max(down.x1, up.x0), z0: down.z0 - NEWEL, z1: down.z1 + NEWEL };
   const [{ y }, above] = storeys.slice(stair.lowest) as [Storey, Storey];
-  const things = stair.from === "street" ? thingsIn(stair).map(({ cover, h }) => raiseWall(building, cover, [y, y + h])) : [];
+  const things = stair.from === "street" ? thingsIn(stair, flats).map(({ cover, h }) => raiseWall(building, cover, [y, y + h])) : [];
   return [...outer, ...front, ...inner, ...rails, ...things, raiseWall(building, cupboard, [y, (y + above.y) / 2])];
 }

@@ -89,6 +89,7 @@ export class OpenBook implements Fixture {
     map.anisotropy = 8;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(...this.#size), new THREE.MeshBasicMaterial({ map }));
     this.root.add(mesh);
+    this.root.updateWorldMatrix(true, true);
     return { pen: canvas.getContext("2d")!, mesh };
   }
 

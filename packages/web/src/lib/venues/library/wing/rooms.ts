@@ -63,7 +63,7 @@ export class Rooms {
     }
     stage.move(`crown-${slot}`, { asset: "wing_crown", at: plus(at, [0, ceiling, 0]) });
     stage.signal(`lamp-${slot}`, lamp, glow);
-    stage.shine(slot, glow * (slot === 0 ? 1.5 : 1.1));
+    stage.shine(slot, glow * (slot === 0 ? 2.2 : 1.6));
     stage.show(`water-${slot}`, mood.sea > SEEN);
     stage.move(`water-${slot}`, { asset: "wing_water", at: plus(at, [0, -0.03 + 0.05 * risen(mood.sea), 0]) });
     stage.show(`stars-${slot}`, mood.night > SEEN);

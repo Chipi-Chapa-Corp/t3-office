@@ -38,7 +38,7 @@ function airOf({ mood, lamp, glow }: Look): Air {
     dark: 1 - glow * 0.45,
     colour: 1,
     fog: { color: blend(blend(0x241710, 0x16323f, mood.sea), 0x8fa3b5, mood.cold * 0.5), from: 5, to: 19 },
-    ambient: { color: lamp, strength: 0.28 + 0.4 * glow },
+    ambient: { color: lamp, strength: 0.45 + 0.65 * glow },
     edge: { color: lamp, strength: 0.3 * glow },
     moon: 0,
   };
@@ -199,7 +199,7 @@ const WING: Elsewhere<Names> = {
   brief: () => "",
   furnish: (): Setting<Names> => ({
     arrivals: { start: { at: [0, 0, 1.9], turn: 0 } },
-    air: { dark: 0.5, colour: 1, fog: { color: 0x241710, from: 5, to: 19 }, ambient: { color: 0xffcf94, strength: 0.6 }, edge: { color: 0xffcf94, strength: 0.3 }, moon: 0 },
+    air: { dark: 0.5, colour: 1, fog: { color: 0x241710, from: 5, to: 19 }, ambient: { color: 0xffcf94, strength: 1.1 }, edge: { color: 0xffcf94, strength: 0.3 }, moon: 0 },
     spaces: SLOTS.map(([across, , out]) => ({ from: [across - STEP / 2, 0, out - STEP / 2], to: [across + STEP / 2, 8, out + STEP / 2], echo: 0.7 })),
     floors: [flat({ x0: -FAR, x1: FAR, z0: -FAR, z1: FAR }, 0)],
     walls: [],

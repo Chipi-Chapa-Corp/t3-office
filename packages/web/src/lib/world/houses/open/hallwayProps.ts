@@ -13,8 +13,8 @@ const COIR = 0x8a6a44;
 const IRONWORK = 0x4a5058;
 
 function letterbox(a: Carver, x: number, z: number, flat: string, isFull: boolean): void {
-  const [w, h, front] = [0.27, 0.34, -0.075];
-  a.box([w, 0.065, h], [x, -0.0425, z], blend(ENAMEL, 0, 0.35), 0.012);
+  const [w, h, front] = [0.27, 0.34, -0.12];
+  a.box([w, 0.11, h], [x, -0.065, z], blend(ENAMEL, 0, 0.35), 0.012);
   a.box([w - 0.018, 0.014, h - 0.018], [x, front - 0.002, z], ENAMEL, 0.006);
   a.box([w * 0.72, 0.006, 0.05], [x, front - 0.011, z + h * 0.3], IRON);
   a.box([w * 0.76, 0.007, 0.052], [x, front - 0.02, z + h * 0.31], BRASS, 0.003, { turn: [-0.24, 0, 0] });

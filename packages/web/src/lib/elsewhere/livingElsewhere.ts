@@ -240,6 +240,7 @@ export class LivingElsewhere {
         hook.position.set(STANCE.x, STANCE.y, STANCE.z);
         this.#fixtures.push(fixture);
         this.root.add(hook);
+        hook.updateMatrixWorld(true);
       },
       cast: (key, figure) => this.#cast.set(key, figure),
       inRoom: ({ x, y, z }) => this.toLocal(x, y, z),

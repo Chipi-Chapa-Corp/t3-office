@@ -8,7 +8,7 @@ import { BANISTER, CLIMB, STAIR } from "../stairSize.ts";
 import { layStairs, type StairLevel } from "../houseFloors.ts";
 import { REVEAL } from "../house.ts";
 import { WHITE } from "../ornaments.ts";
-import { thingsIn } from "./hallThings.ts";
+import { isLeftFree, thingsIn } from "./hallThings.ts";
 
 const PLASTER = 0xe6dcc6;
 const CEILING = 0xf2ece0;
@@ -199,21 +199,18 @@ function buildStairwell(site: Site, { storeys, stair, flats }: HousePlan): void 
   stone.quad([entry.x - entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, -REVEAL], [entry.x - entry.w / 2, ground, -REVEAL], "plain", STONE);
   stone.quad([x0, ground + height, z1], [x1, ground + height, z1], [x1, ground + height, front], [x0, ground + height, front], "inside", CEILING, BARE);
   stone.quad([x0, top.y + top.height, z0], [x1, top.y + top.height, z0], [x1, top.y + top.height, z1], [x0, top.y + top.height, z1], "inside", CEILING, BARE);
-  const isLeftFree = doorsOn(stair.lowest, "left", stair).length === 0;
+  const freeSide = isLeftFree(stair, flats) ? "left" : "right";
   const alongside = (quad: Quad, y: number, draw: (middle: number) => void) => {
-    const { x, z, turn, length } = facesOf(quad)[isLeftFree ? "left" : "right"];
+    const { x, z, turn, length } = facesOf(quad)[freeSide];
     site.within(x, y, z, turn, () => draw(length / 2));
   };
   if (isFromStreet) {
-    alongside(hall, ground, (middle) => {
-      site.hang("hall_letterboxes", middle + 0.62, 0, 0);
-      site.hang("hall_noticeboard", middle - 0.46, 0, 0);
-    });
+    alongside(hall, ground, (middle) => site.hang("hall_noticeboard", middle - 0.46, 0, 0));
     site.hang("hall_ceiling_lamp", (x0 + x1) / 2, ground + height, (z1 + front) / 2);
     site.hang("hall_mat", entry.x, ground, front - 0.36);
-    for (const { asset, x, z, turn } of thingsIn(stair)) site.hang(asset, x, ground, z, 1, turn);
-    const lit = facesOf(hall)[isLeftFree ? "right" : "left"];
-    site.within(lit.x, ground, lit.z, lit.turn, () => site.hang("hall_switch", isLeftFree ? lit.length - 0.34 : 0.34, 0, 0));
+    for (const { asset, x, z, turn } of thingsIn(stair, flats)) site.hang(asset, x, ground, z, 1, turn);
+    const lit = facesOf(hall)[freeSide === "left" ? "right" : "left"];
+    site.within(lit.x, ground, lit.z, lit.turn, () => site.hang("hall_switch", freeSide === "left" ? lit.length - 0.34 : 0.34, 0, 0));
   }
   flats.forEach(({ door }, i) => {
     if (door === entry) return;
