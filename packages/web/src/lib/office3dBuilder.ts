@@ -30,7 +30,7 @@ import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from
 import { markPassable } from "./physics/passable.ts";
 import { FOUNDATION_ORDER } from "./render/drawOrder.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
-import { onReplaced } from "./versionLife.ts";
+import { onRelease } from "./releases.ts";
 import { partitionGlass } from "./world/glass.ts";
 import { THEME } from "./world/theme.ts";
 
@@ -335,7 +335,7 @@ const monitorTextureCache = new Map<string, THREE.CanvasTexture>();
 const monitorScreenMatCache = new Map<string, THREE.MeshStandardMaterial>();
 let monitorOffTextureCache: THREE.CanvasTexture | null = null;
 
-onReplaced(() => {
+onRelease(() => {
   monitorTextureCache.clear();
   monitorScreenMatCache.clear();
   monitorOffTextureCache = null;

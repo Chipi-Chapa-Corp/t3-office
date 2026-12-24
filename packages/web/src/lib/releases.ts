@@ -1,9 +1,9 @@
 const releases: (() => void)[] = [];
 
-export function onReplaced(release: () => void): void {
+export function onRelease(release: () => void): void {
   releases.push(release);
 }
 
-export function releaseVersion(): void {
+export function releaseAll(): void {
   for (const release of releases) release();
 }

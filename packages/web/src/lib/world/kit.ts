@@ -6,7 +6,7 @@ import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
 import type { CarveJob, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
-import { onReplaced } from "../versionLife.ts";
+import { onRelease } from "../releases.ts";
 import { takeFromShelf } from "./shelf.ts";
 
 const LABELS = import.meta.env.PROD
@@ -20,7 +20,7 @@ let blueprint: Blueprint | null = null;
 let rehearsal: Promise<Rehearsal | null> = Promise.resolve(null);
 let raiser: Worker | null = null;
 
-onReplaced(() => {
+onRelease(() => {
   raiser?.terminate();
   raiser = null;
   kit = null;
