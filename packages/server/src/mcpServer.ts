@@ -48,8 +48,6 @@ export interface McpFurnitureInteractionResult {
   readonly item: PlacedFurniture;
   readonly outcome: string;
   readonly label: string;
-  readonly lit?: boolean;
-  readonly track?: VinylTrackId | null;
   readonly reels?: readonly string[];
   readonly targetPerson?: string | null;
 }
@@ -1150,9 +1148,7 @@ function spotAnchorInRect(rect: Rect, spot: PlacementSpot, hw: number, hh: numbe
     case "bottom_right":
       return { x: rightX, y: bottomY };
     case "center":
-      return { x: midX, y: midY };
     case "auto":
-    default:
       return { x: midX, y: midY };
   }
 }
@@ -1246,12 +1242,75 @@ function areaContainingPoint(layout: OfficeLayout, x: number, y: number): Resolv
   return { kind: "hallway", rect: layout.hallwayRect, label: "Hallway" };
 }
 
+interface PieceToPlace {
+  readonly kind: FurnitureKind;
+  readonly rotation: number;
+  readonly ignoreFurnitureId?: string;
+}
+
+type SpotSearch =
+  | { readonly ok: true; readonly x: number; readonly y: number }
+  | { readonly ok: false; readonly error: string };
+
+function requirePerson(
+  ctx: OfficeMcpContext,
+  name: string,
+): { readonly ok: true; readonly person: AvatarState } | { readonly ok: false; readonly error: string } {
+  const avatars = ctx.getAvatars();
+  const person = findPersonByName(avatars, name);
+  if (person) return { ok: true, person };
+  const online = avatars.map((a) => a.name).join(", ");
+  return { ok: false, error: `Person "${name}" not found on the map. Online: ${avatars.length > 0 ? online : "nobody"}` };
+}
+
+function spotNearPerson(ctx: OfficeMcpContext, name: string, piece: PieceToPlace): SpotSearch {
+  const found = requirePerson(ctx, name);
+  if (!found.ok) return found;
+  const { person } = found;
+  const layout = ctx.getLayout();
+  const area = areaContainingPoint(layout, person.x, person.y);
+  const spot = findFreeSpotInArea({
+    ...piece,
+    layout,
+    furniture: ctx.getFurniture(),
+    area,
+    spot: "center",
+    preferredPoint: { x: person.x, y: person.y },
+  });
+  if (spot) return { ok: true, ...spot };
+  const verb = piece.ignoreFurnitureId ? "move" : "place";
+  return { ok: false, error: `No free spot to ${verb} ${piece.kind} near ${person.name} in ${area.label}.` };
+}
+
+function spotInArea(
+  ctx: OfficeMcpContext,
+  area: ResolvedTargetArea,
+  requestedSpot: unknown,
+  piece: PieceToPlace,
+): SpotSearch {
+  const spot = findFreeSpotInArea({
+    ...piece,
+    layout: ctx.getLayout(),
+    furniture: ctx.getFurniture(),
+    area,
+    spot: PLACEMENT_SPOT_ENUM.find((known) => known === requestedSpot) ?? "auto",
+  });
+  if (spot) return { ok: true, ...spot };
+  return { ok: false, error: `No collision-free spot available for ${piece.kind} in ${area.label}.` };
+}
+
+function vinylOn({ track }: PlacedFurniture) {
+  return VINYL_TRACKS.find(({ id }) => id === (track ?? DEFAULT_VINYL_TRACK_ID))!;
+}
+
+function describeVinyl(item: PlacedFurniture) {
+  if (item.kind !== "jukebox") return {};
+  const { id, title } = vinylOn(item);
+  return { playing: item.lit ?? true, trackId: id, trackTitle: title };
+}
+
 function formatPlacedFurnitureResult(layout: OfficeLayout, item: PlacedFurniture) {
   const loc = zoneLabelForPoint(layout, item.x, item.y);
-  const trackMeta =
-    item.kind === "jukebox"
-      ? VINYL_TRACKS.find((t) => t.id === (item.track ?? DEFAULT_VINYL_TRACK_ID)) ?? null
-      : null;
   return {
     id: item.id,
     kind: item.kind,
@@ -1262,13 +1321,7 @@ function formatPlacedFurnitureResult(layout: OfficeLayout, item: PlacedFurniture
     lit: item.lit ?? true,
     zoneId: loc.zoneId,
     zoneLabel: loc.zoneLabel,
-    ...(item.kind === "jukebox"
-      ? {
-          playing: item.lit ?? true,
-          trackId: item.track ?? DEFAULT_VINYL_TRACK_ID,
-          trackTitle: trackMeta?.title ?? null,
-        }
-      : {}),
+    ...describeVinyl(item),
   };
 }
 
@@ -1495,10 +1548,6 @@ function buildMapSnapshot(ctx: OfficeMcpContext) {
       .filter((a) => a.sittingOnId === item.id)
       .map((a) => a.name);
     const game = gamesById.get(item.id);
-    const trackMeta =
-      item.kind === "jukebox"
-        ? VINYL_TRACKS.find((t) => t.id === (item.track ?? DEFAULT_VINYL_TRACK_ID)) ?? null
-        : null;
     return {
       id: item.id,
       kind: item.kind,
@@ -1509,14 +1558,8 @@ function buildMapSnapshot(ctx: OfficeMcpContext) {
       rotation: item.rotation,
       rotationDeg: normalizeDeg(item.rotation),
       lit: item.lit ?? true,
-      ...(item.kind === "jukebox"
-        ? {
-            playing: item.lit ?? true,
-            trackId: item.track ?? DEFAULT_VINYL_TRACK_ID,
-            trackTitle: trackMeta?.title ?? null,
-            trackVibe: trackMeta?.vibe ?? null,
-          }
-        : {}),
+      ...describeVinyl(item),
+      ...(item.kind === "jukebox" ? { trackVibe: vinylOn(item).vibe } : {}),
       ...(seatedPlayers.length > 0 ? { seatedPlayers } : {}),
       ...(GAME_FURNITURE_KINDS.has(item.kind) ? { gamePhase: game?.phase ?? "idle" } : {}),
     };
@@ -1539,9 +1582,6 @@ function buildOverviewSnapshot(ctx: OfficeMcpContext) {
   const map = buildMapSnapshot(ctx);
   const furniture = ctx.getFurniture();
   const playingVinyl = furniture.find((f) => f.kind === "jukebox" && (f.lit ?? true)) ?? null;
-  const vinylMeta = playingVinyl
-    ? VINYL_TRACKS.find((t) => t.id === (playingVinyl.track ?? DEFAULT_VINYL_TRACK_ID)) ?? null
-    : null;
   const vakhter = ctx.getVakhterStatus();
 
   return {
@@ -1562,8 +1602,8 @@ function buildOverviewSnapshot(ctx: OfficeMcpContext) {
           playing: true,
           furnitureId: playingVinyl.id,
           trackId: playingVinyl.track ?? DEFAULT_VINYL_TRACK_ID,
-          title: vinylMeta?.title ?? null,
-          vibe: vinylMeta?.vibe ?? null,
+          title: vinylOn(playingVinyl).title,
+          vibe: vinylOn(playingVinyl).vibe,
         }
       : { playing: false },
     vakhter: {
@@ -1596,10 +1636,6 @@ function buildAreaFurnitureSnapshot(
     .map((f) => {
       const ext = getFurnitureHalfExtents(f.kind, f.rotation);
       const seatedPlayers = avatars.filter((a) => a.sittingOnId === f.id).map((a) => a.name);
-      const trackMeta =
-        f.kind === "jukebox"
-          ? VINYL_TRACKS.find((t) => t.id === (f.track ?? DEFAULT_VINYL_TRACK_ID)) ?? null
-          : null;
       return {
         id: f.id,
         kind: f.kind,
@@ -1609,13 +1645,7 @@ function buildAreaFurnitureSnapshot(
         height: Math.round(ext.hh * 2),
         rotationDeg: normalizeDeg(f.rotation),
         lit: f.lit ?? true,
-        ...(f.kind === "jukebox"
-          ? {
-              playing: f.lit ?? true,
-              trackId: f.track ?? DEFAULT_VINYL_TRACK_ID,
-              trackTitle: trackMeta?.title ?? null,
-            }
-          : {}),
+        ...describeVinyl(f),
         ...(seatedPlayers.length > 0 ? { seatedPlayers } : {}),
       };
     });
@@ -1963,30 +1993,8 @@ async function executeTool(
         return { ok: false, errorMessage: `Coordinates (${targetX}, ${targetY}) are outside the office map.` };
       }
     } else if (typeof args.nearPerson === "string" && args.nearPerson.trim().length > 0) {
-      const person = findPersonByName(ctx.getAvatars(), args.nearPerson);
-      if (!person) {
-        const names = ctx.getAvatars().map((a) => a.name);
-        return {
-          ok: false,
-          errorMessage: `Person "${args.nearPerson}" not found on the map. Online: ${names.length > 0 ? names.join(", ") : "nobody"}`,
-        };
-      }
-      const area = areaContainingPoint(layout, person.x, person.y);
-      const spot = findFreeSpotInArea({
-        layout,
-        furniture: ctx.getFurniture(),
-        kind,
-        rotation,
-        area,
-        spot: "center",
-        preferredPoint: { x: person.x, y: person.y },
-      });
-      if (!spot) {
-        return {
-          ok: false,
-          errorMessage: `No free spot to place ${kind} near ${person.name} in ${area.label}.`,
-        };
-      }
+      const spot = spotNearPerson(ctx, args.nearPerson, { kind, rotation });
+      if (!spot.ok) return { ok: false, errorMessage: spot.error };
       targetX = spot.x;
       targetY = spot.y;
     } else {
@@ -1994,26 +2002,10 @@ async function executeTool(
       if (!resolved.ok) {
         return { ok: false, errorMessage: resolved.error };
       }
-      const rawSpot = typeof args.spot === "string" ? args.spot : "auto";
-      const spot: PlacementSpot = PLACEMENT_SPOT_ENUM.includes(rawSpot as PlacementSpot)
-        ? (rawSpot as PlacementSpot)
-        : "auto";
-      const pos = findFreeSpotInArea({
-        layout,
-        furniture: ctx.getFurniture(),
-        kind,
-        rotation,
-        area: resolved.area,
-        spot,
-      });
-      if (!pos) {
-        return {
-          ok: false,
-          errorMessage: `No collision-free spot available for ${kind} in ${resolved.area.label}.`,
-        };
-      }
-      targetX = pos.x;
-      targetY = pos.y;
+      const spot = spotInArea(ctx, resolved.area, args.spot, { kind, rotation });
+      if (!spot.ok) return { ok: false, errorMessage: spot.error };
+      targetX = spot.x;
+      targetY = spot.y;
     }
 
     const placed = ctx.placeFurniture({ kind, x: targetX, y: targetY, rotation, actorName });
@@ -2039,6 +2031,7 @@ async function executeTool(
       typeof args.rotationDeg === "number" && Number.isFinite(args.rotationDeg)
         ? degToRad(args.rotationDeg)
         : existing.rotation;
+    const piece = { kind: existing.kind, rotation, ignoreFurnitureId: existing.id };
 
     const hasX = typeof args.x === "number" && Number.isFinite(args.x);
     const hasY = typeof args.y === "number" && Number.isFinite(args.y);
@@ -2064,33 +2057,10 @@ async function executeTool(
         return { ok: false, errorMessage: `Moved coordinates (${targetX}, ${targetY}) are outside the office map.` };
       }
     } else if (hasNearPerson) {
-      const person = findPersonByName(ctx.getAvatars(), args.nearPerson as string);
-      if (!person) {
-        const names = ctx.getAvatars().map((a) => a.name);
-        return {
-          ok: false,
-          errorMessage: `Person "${args.nearPerson}" not found on the map. Online: ${names.length > 0 ? names.join(", ") : "nobody"}`,
-        };
-      }
-      const area = areaContainingPoint(layout, person.x, person.y);
-      const pos = findFreeSpotInArea({
-        layout,
-        furniture: ctx.getFurniture(),
-        kind: existing.kind,
-        rotation,
-        area,
-        spot: "center",
-        preferredPoint: { x: person.x, y: person.y },
-        ignoreFurnitureId: existing.id,
-      });
-      if (!pos) {
-        return {
-          ok: false,
-          errorMessage: `No free spot to move ${existing.kind} near ${person.name} in ${area.label}.`,
-        };
-      }
-      targetX = pos.x;
-      targetY = pos.y;
+      const spot = spotNearPerson(ctx, args.nearPerson as string, piece);
+      if (!spot.ok) return { ok: false, errorMessage: spot.error };
+      targetX = spot.x;
+      targetY = spot.y;
     } else if (hasRoom || hasSpot) {
       const areaResult = hasRoom
         ? resolveTargetArea(layout, args.room as string)
@@ -2098,27 +2068,10 @@ async function executeTool(
       if (!areaResult.ok) {
         return { ok: false, errorMessage: areaResult.error };
       }
-      const rawSpot = typeof args.spot === "string" ? args.spot : "auto";
-      const spot: PlacementSpot = PLACEMENT_SPOT_ENUM.includes(rawSpot as PlacementSpot)
-        ? (rawSpot as PlacementSpot)
-        : "auto";
-      const pos = findFreeSpotInArea({
-        layout,
-        furniture: ctx.getFurniture(),
-        kind: existing.kind,
-        rotation,
-        area: areaResult.area,
-        spot,
-        ignoreFurnitureId: existing.id,
-      });
-      if (!pos) {
-        return {
-          ok: false,
-          errorMessage: `No collision-free spot available for ${existing.kind} in ${areaResult.area.label}.`,
-        };
-      }
-      targetX = pos.x;
-      targetY = pos.y;
+      const spot = spotInArea(ctx, areaResult.area, args.spot, piece);
+      if (!spot.ok) return { ok: false, errorMessage: spot.error };
+      targetX = spot.x;
+      targetY = spot.y;
     } else if (typeof args.rotationDeg !== "number" || !Number.isFinite(args.rotationDeg)) {
       return {
         ok: false,
@@ -2196,15 +2149,9 @@ async function executeTool(
     }
     let targetAvatarId: string | null = null;
     if (typeof args.targetPerson === "string" && args.targetPerson.trim().length > 0) {
-      const target = findPersonByName(ctx.getAvatars(), args.targetPerson);
-      if (!target) {
-        const names = ctx.getAvatars().map((a) => a.name);
-        return {
-          ok: false,
-          errorMessage: `Person "${args.targetPerson}" not found on the map. Online: ${names.length > 0 ? names.join(", ") : "nobody"}`,
-        };
-      }
-      targetAvatarId = target.id;
+      const target = requirePerson(ctx, args.targetPerson);
+      if (!target.ok) return { ok: false, errorMessage: target.error };
+      targetAvatarId = target.person.id;
     }
     const result = ctx.interactFurniture({
       furnitureId,
@@ -2248,10 +2195,8 @@ async function executeTool(
     }
 
     let track: VinylTrackId | null | undefined;
-    let lit: boolean | undefined;
     if (action === "pause") {
       track = null;
-      lit = false;
     } else if (action === "play") {
       if (typeof args.track === "string") {
         const parsedTrack = VinylTrackIdSchema.safeParse(args.track);
@@ -2265,14 +2210,10 @@ async function executeTool(
       } else {
         track = jukebox.track ?? DEFAULT_VINYL_TRACK_ID;
       }
-      lit = true;
-    } else {
-      lit = undefined;
     }
 
     const result = ctx.interactFurniture({
       furnitureId: jukebox.id,
-      lit,
       track,
       actorName,
     });

@@ -926,7 +926,7 @@ export async function startOfficeServer(
         furnitureId: item.id,
         timestamp: now,
       });
-      return { item: updated, outcome, label, lit, track: lit ? activeTrack : null };
+      return { item: updated, outcome, label };
     }
 
     if (
@@ -969,7 +969,7 @@ export async function startOfficeServer(
         furnitureId: item.id,
         timestamp: now,
       });
-      return { item: toggled, outcome, label, lit };
+      return { item: toggled, outcome, label };
     }
 
     if (item.kind === "slot_machine") {
