@@ -182,6 +182,10 @@ export const TRAM_SECTION = {
 } as const satisfies { readonly length: number; readonly doors: readonly [number, number]; readonly halfWidth: number; readonly wheels: Undercarriage };
 export const TRAM_DOOR = "tram#door";
 export const TRAM_CREWS = ["tram#front", "tram#rear"] as const;
+export const TRAM_COACHES = [
+  { crew: "tram#front", ahead: TRAM_SECTION.length / 2 + TRAM_COUPLING, isTurned: false },
+  { crew: "tram#rear", ahead: -TRAM_SECTION.length / 2 - TRAM_COUPLING, isTurned: true },
+] as const satisfies readonly { readonly crew: (typeof TRAM_CREWS)[number]; readonly ahead: number; readonly isTurned: boolean }[];
 export const TRAM_DOOR_LEAF = 0.205;
 export const WHEEL_RADIUS = 0.3;
 export const WHEEL_WIDTH = 0.16;
