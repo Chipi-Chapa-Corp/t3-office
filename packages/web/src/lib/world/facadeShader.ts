@@ -68,32 +68,22 @@ float archEdge(vec2 p, vec2 h, float arch) {
 }
 float fill(float d, float px) { return 1.0 - smoothstep(-px, px, d); }
 
-vec3 bricks(vec3 base, vec2 uv, float px) {
-  vec2 size = vec2(0.26, 0.085);
-  vec2 p = uv / size; p.x += 0.5 * mod(floor(p.y), 2.0);
-  vec2 f = fract(p); vec2 e = min(f, 1.0 - f) * size;
-  float id = hash21(floor(p));
+vec3 bricks(vec3 base, float id, vec2 rim, float px) {
   float near = 1.0 - smoothstep(0.02, 0.07, px);
   vec3 tone = base * (0.86 + 0.26 * mix(0.5, id, near)) * mix(vec3(1.0), vec3(0.9, 0.96, 1.06), step(0.82, id) * near);
-  float mortar = 1.0 - smoothstep(0.006, 0.006 + px, min(e.x, e.y));
+  float mortar = 1.0 - smoothstep(0.006, 0.006 + px, min(rim.x, rim.y));
   return mix(tone, base * 1.18 + 0.05, mortar * near * 0.7);
 }
 
-vec3 masonry(vec3 base, vec2 uv, float px) {
-  vec2 size = vec2(0.86, 0.38);
-  vec2 p = uv / size; p.x += 0.5 * mod(floor(p.y), 2.0);
-  vec2 f = fract(p); vec2 e = min(f, 1.0 - f) * size;
-  vec3 tone = base * (0.94 + 0.1 * hash21(floor(p)));
-  tone *= 1.0 + 0.1 * smoothstep(0.03, 0.0, (1.0 - f.y) * size.y) - 0.1 * smoothstep(0.03, 0.0, f.y * size.y);
-  return tone * (1.0 - 0.3 * (1.0 - smoothstep(0.012, 0.012 + px, min(e.x, e.y))));
+vec3 masonry(vec3 base, float id, float up, vec2 rim, float px) {
+  vec3 tone = base * (0.94 + 0.1 * id);
+  tone *= 1.0 + 0.1 * smoothstep(0.03, 0.0, 0.38 - up) - 0.1 * smoothstep(0.03, 0.0, up);
+  return tone * (1.0 - 0.3 * (1.0 - smoothstep(0.012, 0.012 + px, min(rim.x, rim.y))));
 }
 
-vec3 clapboards(vec3 base, vec2 uv, float px) {
-  float row = uv.y / 0.17;
+vec3 clapboards(vec3 base, float id, float lap, float px) {
   float near = 1.0 - smoothstep(0.03, 0.12, px);
-  float lap = fract(row);
-  vec3 tone = base * (0.97 + 0.05 * hash21(vec2(floor(row), floor(uv.x / 2.3 + hash21(vec2(floor(row), 1.0))))));
-  return tone * mix(0.92, 1.03 - 0.42 * smoothstep(0.86, 1.0, lap) - 0.06 * lap, near);
+  return base * (0.97 + 0.05 * id) * mix(0.92, 1.03 - 0.42 * smoothstep(0.86, 1.0, lap) - 0.06 * lap, near);
 }
 
 vec3 roomTone(float id) {
@@ -198,23 +188,23 @@ Room lookInside(vec2 p, vec2 halfRoom, float floorY, vec3 ray, float seed, float
     tone = ray.y > 0.0 ? vec3(0.82, 0.79, 0.72) : ground;
   } else if (t == tz) {
     vec2 q = vec2(hit.x, up);
+    int pictures = kind >= 0.26 && kind < 0.55 ? 3 : 0;
+    for (int i = 0; i < pictures; i++) {
+      float k = float(i);
+      vec2 frame = q - vec2((k - 1.0) * 0.62 + 0.1, 1.72 + 0.16 * sin(k * 2.0 + seed * 40.0));
+      vec2 canvasHalf = vec2(0.2 + 0.07 * hash21(vec2(k, seed)), 0.2 + 0.08 * hash21(vec2(seed, k)));
+      float e = boxEdge(frame, canvasHalf);
+      vec3 art = mix(roomTone(fract(seed * 9.0 + k * 0.37)) * 1.5, vec3(0.78, 0.45, 0.25), step(frame.y, 0.06 * sin(frame.x * 14.0 + k)));
+      tone = mix(tone, e > -0.045 ? vec3(0.2, 0.14, 0.1) : e > -0.09 ? vec3(0.88, 0.85, 0.78) : art, step(e, 0.0));
+    }
     if (kind < 0.26) tone = mix(tone, bookRow(q, seed), step(q.y, 2.1) * step(abs(q.x - 0.25), 0.95));
-    else if (kind < 0.55) {
-      for (int i = 0; i < 3; i++) {
-        float k = float(i);
-        vec2 frame = q - vec2((k - 1.0) * 0.62 + 0.1, 1.72 + 0.16 * sin(k * 2.0 + seed * 40.0));
-        vec2 canvasHalf = vec2(0.2 + 0.07 * hash21(vec2(k, seed)), 0.2 + 0.08 * hash21(vec2(seed, k)));
-        float e = boxEdge(frame, canvasHalf);
-        vec3 art = mix(roomTone(fract(seed * 9.0 + k * 0.37)) * 1.5, vec3(0.78, 0.45, 0.25), step(frame.y, 0.06 * sin(frame.x * 14.0 + k)));
-        tone = mix(tone, e > -0.045 ? vec3(0.2, 0.14, 0.1) : e > -0.09 ? vec3(0.88, 0.85, 0.78) : art, step(e, 0.0));
-      }
-    } else if (kind < 0.78) {
+    else if (kind >= 0.55 && kind < 0.78) {
       vec3 cupboard = roomTone(fract(seed * 21.0)) * 1.35;
       float seam = min(abs(fract(q.x / 0.5) - 0.5) * 0.5, 1.0);
       float isCupboard = step(q.y, 0.9) + step(1.5, q.y) * step(q.y, 2.25);
       tone = mix(vec3(0.86, 0.84, 0.78) * (0.92 + 0.1 * step(0.06, fract(q.x * 6.0)) * step(0.06, fract(q.y * 6.0))), cupboard * (0.75 + 0.25 * smoothstep(0.0, 0.03, seam)), isCupboard);
       tone = mix(tone, vec3(0.35, 0.24, 0.16), step(abs(q.y - 0.93), 0.035));
-    } else {
+    } else if (kind >= 0.78) {
       float window = boxEdge(q - vec2(-0.3, 1.55), vec2(0.42, 0.55));
       tone = mix(tone, mix(vec3(0.9, 0.87, 0.8), uSkyTone * 0.9, step(window, -0.06) * step(0.03, abs(q.x + 0.3))), step(window, 0.0));
     }
@@ -321,101 +311,65 @@ vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), vFace + vec3(0.0, 0.0, 1e-5))
 vec3 sightline = normalize(vSpot - cameraPosition);
 vec3 ray = vec3(dot(sightline, across), sightline.y, min(dot(sightline, vFace), -0.08));
 float seed = vPlan.w;
-if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.clapboard}) {
-  vec3 trim = kind == ${FACADE.stucco} || kind == ${FACADE.clapboard} ? base * 1.12 + 0.05 : vec3(0.80, 0.74, 0.64);
-  if (kind == ${FACADE.brick}) tone = bricks(base, uv, px);
-  else if (kind == ${FACADE.stone}) tone = masonry(base, uv, px);
-  else if (kind == ${FACADE.clapboard}) tone = clapboards(base, uv, px);
-  else tone = base * (0.95 + 0.08 * softNoise(uv * 1.3 + seed) + 0.04 * softNoise(uv * 9.0));
-  float columns = floor(size.x / vPlan.x);
-  float bay = size.x / columns;
-  float storey = vPlan.y;
-  vec2 cell = vec2(uv.x / bay, uv.y / storey);
-  vec2 id = floor(cell);
-  vec2 p = (fract(cell) - 0.5) * vec2(bay, storey);
-  float quoin = min(uv.x, size.x - uv.x);
-  float block = step(0.5, fract(uv.y / 0.76));
-  if (kind == ${FACADE.brick} && (columns >= 1.0 || vPlan.w > 0.5)) {
-    float stoneEdge = quoin - mix(0.2, 0.34, block);
-    tone = mix(tone, trim * (0.93 + 0.08 * hash21(vec2(floor(uv.y / 0.38), seed))), fill(stoneEdge, px));
-  }
-  float course = uv.y - (floor(uv.y / storey + 0.5) * storey);
-  tone = mix(tone, trim, fill(abs(course) - 0.055, px));
-  tone *= 1.0 - 0.26 * smoothstep(-0.2, -0.055, course) * step(course, -0.055);
-  bool isBlank = columns < 1.0 || hash21(id + seed * 13.0) < vPlan.z;
-  if (!isBlank) {
-    float arch = step(0.62, fract(seed * 3.71)) * step(0.5, float(kind == ${FACADE.brick}));
-    vec2 hole = vec2(min(0.52, bay * 0.29), storey * 0.33);
-    vec2 q = p - vec2(0.0, -0.02);
-    float d = archEdge(q, hole, arch);
-    float hood = archEdge(q, hole + 0.1, arch);
-    tone *= 1.0 - 0.22 * smoothstep(0.22, 0.0, abs(q.x) - hole.x) * smoothstep(-0.42, 0.0, q.y + hole.y) * step(q.y, -hole.y);
-    tone = mix(tone, trim, fill(hood, px));
-    tone = mix(tone, trim * 1.1, fill(boxEdge(q - vec2(0.0, hole.y + 0.13), vec2(0.075, 0.13)), px) * arch);
-    float sill = boxEdge(q + vec2(0.0, hole.y + 0.09), vec2(hole.x + 0.16, 0.05));
-    tone = mix(tone, trim * (1.06 + 0.8 * clamp(q.y + hole.y + 0.09, -0.05, 0.05)), fill(sill, px));
-    if (d < px) {
-      vec2 inner = q + ray.xy / -ray.z * 0.13;
-      float e = archEdge(inner, hole, arch);
-      vec3 jamb = trim * (inner.y > hole.y - 0.02 ? 0.36 : abs(inner.x) > hole.x ? 0.6 : 0.95);
-      vec3 pane;
-      float sash = max(-e - 0.055, -100.0);
-      float bars = min(abs(inner.x) - 0.018, abs(inner.y - hole.y * 0.28) - 0.022);
-      vec3 joinery = fract(seed * 5.17) < 0.5 ? vec3(0.86, 0.83, 0.76) : vec3(0.09, 0.12, 0.17);
-      if (sash < 0.0) pane = joinery * (0.86 + 0.2 * step(-0.02, e));
-      else {
-        float roomSeed = hash21(id * 1.7 + floor(seed * 91.0));
-        vec3 light = eveningLight(roomSeed, unlit, fract(dot(id, vec2(0.7549, 0.5698)) + seed) < ${NIGHT_OWLS});
-        Room room = lookInside(inner, vec2(bay, storey) * 0.5, -storey * 0.5, ray, roomSeed, light.r);
-        vec4 cloth = dressing(inner, hole, ray, roomSeed);
-        vec3 inside = mix(room.tone * mix(0.5, 0.12, uNight), cloth.rgb * mix(0.62, 0.18, uNight), cloth.a);
-        glow = mix(room.tone * 0.5 + room.glow * 0.7, cloth.rgb * 0.4, cloth.a) * light * 1.2;
-        pane = glassOver(inside, uv, ray, fract(seed + roomSeed));
-        pane = mix(joinery, pane, smoothstep(-px, px, bars));
-        glow *= smoothstep(-px, px, bars);
-        pane *= 1.0 - 0.35 * smoothstep(0.16, 0.0, hole.y - inner.y);
-      }
-      if (e > 0.0) { pane = jamb; glow = vec3(0.0); }
-      tone = mix(tone, pane, fill(d, px));
-    }
-  }
-  tone *= 1.0 - 0.34 * smoothstep(0.42, 0.0, size.y - uv.y);
-  tone *= 1.0 - 0.2 * smoothstep(1.1, 0.0, vSpot.y - ${(GROUND_Y + BUILDING_LIFT).toFixed(3)}) * (0.45 + 0.55 * softNoise(uv * 2.3));
-  tone *= 1.0 - 0.09 * smoothstep(0.5, 0.85, softNoise(vec2(dot(vSpot, across) * 2.1, vSpot.y * 0.24)));
-} else if (kind == ${FACADE.pane}) {
-  vec2 hole = size * 0.5;
-  vec2 q = uv - hole;
-  float glazing = floor(vPlan.y);
-  float arch = fract(vPlan.y) * 10.0 * hole.x;
-  vec3 light = eveningLight(seed, unlit, seed > ${1 - NIGHT_OWLS});
-  float floorY = -hole.y - vPlan.z;
-  Room room = lookInside(q, vec2(vPlan.x * 0.5, 1.33), floorY, ray, seed, light.r);
-  vec3 inside = room.tone * mix(0.58, 0.14, uNight);
-  glow = (room.tone * 0.55 + room.glow * 0.7) * light * 1.2;
-  vec2 onSill = q + ray.xy / -ray.z * 0.24;
-  vec4 thing = standing(vec2(onSill.x - hole.x * (fract(seed * 43.0) - 0.5), onSill.y + hole.y), fract(seed * 71.0), seed) * step(vPlan.z, 1.2) * step(0.1, vPlan.z);
-  inside = mix(inside, thing.rgb * mix(0.7, 0.1, uNight), thing.a);
-  glow = mix(glow, thing.rgb * light * 0.12, thing.a);
-  vec4 cloth = dressing(q, hole, ray, seed);
-  inside = mix(inside, cloth.rgb * mix(0.66, 0.18, uNight), cloth.a);
-  glow = mix(glow, cloth.rgb * light * 0.45, cloth.a);
-  glow *= 1.0 - 0.8 * residentShade(q, vPlan.x * 0.4, floorY, ray, seed);
-  float daylight = 1.0 - uNight * 0.8;
-  float frame = paneFrame(q, hole, arch, glazing, px);
-  tone = glassOver(inside, uv, ray, fract(seed * 7.0));
-  tone *= 1.0 - 0.4 * paneFrame(q + vec2(-0.02, 0.03), hole, arch, glazing, px) * daylight;
-  tone *= 1.0 - 0.36 * smoothstep(0.4, 0.0, hole.y - q.y) * daylight;
-  float edge = paneEdge(q, hole, arch);
-  vec3 joinery = base * (0.86 + 0.2 * smoothstep(-0.06, -0.03, edge)) * (1.0 - 0.26 * smoothstep(0.24, 0.0, hole.y - q.y));
-  tone = mix(tone, joinery, frame);
-  glow *= 1.0 - frame;
-} else if (kind >= ${FACADE.inside} && kind <= ${FACADE.tiles}) {
+bool isWall = (kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.clapboard};
+bool isBloom = kind == ${FACADE.mural} && seed > 0.7;
+bool isBricked = kind == ${FACADE.brick} || (kind == ${FACADE.sign} && vPlan.z > 0.5) || (kind == ${FACADE.mural} && seed != 0.0);
+int drawn = isBloom ? 5 : kind == ${FACADE.mural} ? 4 : 0;
+
+vec2 grid = vec2(0.26, 0.085);
+vec2 shift = vec2(0.0);
+vec2 salt = vec2(0.0);
+float bond = 0.5;
+if (kind == ${FACADE.stone}) grid = vec2(0.86, 0.38);
+else if (kind == ${FACADE.slate}) { grid = vec2(0.32, 0.22); salt.x = seed; }
+else if (kind == ${FACADE.ivy}) { grid = vec2(0.125, 0.1); shift = vPlan.x * vec2(0.037, 0.061); salt = vec2(vPlan.x * 17.0, seed * 50.0); }
+else if (kind == ${FACADE.tiles}) { grid = vec2(0.4); bond = 0.0; }
+else if (kind == ${FACADE.gravel}) { grid = vec2(1.0 / 14.0); bond = 0.0; }
+else if (kind == ${FACADE.turf}) { grid = vec2(1.0 / 18.0); bond = 0.0; }
+vec2 laid = (uv + shift) / grid;
+laid.x += bond * mod(floor(laid.y), 2.0);
+vec2 cell = floor(laid);
+vec2 inCell = laid - cell;
+vec2 rim = min(inCell, 1.0 - inCell) * grid;
+float lap = 0.0;
+if (kind == ${FACADE.clapboard} || kind == ${FACADE.planks}) {
+  vec2 board = kind == ${FACADE.planks} ? uv / vec2(0.19, 1.7) : uv.yx / vec2(0.17, 2.3);
+  lap = fract(board.x);
+  cell = floor(vec2(board.x, board.y + hash21(vec2(floor(board.x), kind == ${FACADE.planks} ? 2.0 : 1.0))));
+}
+float id = hash21(cell + salt.x + salt.y);
+
+vec4 rough = vec4(0.0);
+vec2 spot = uv - (inCell - 0.5) * grid;
+vec4 spots = vec4(uv * 2.3, dot(vSpot, across) * 2.1, vSpot.y * 0.24);
+int layers = kind == ${FACADE.stucco} ? 4 : isWall || kind == ${FACADE.ivy} || kind == ${FACADE.sign} ? 2 : kind == ${FACADE.gravel} || kind == ${FACADE.turf} || kind == ${FACADE.mural} || kind == ${FACADE.smoke} ? 1 : 0;
+if (kind == ${FACADE.gravel}) spots.xy = uv * 1.1 + seed;
+else if (kind == ${FACADE.sign}) spots = vec4(uv * 1.7 + seed * 20.0, uv * 7.0);
+else if (kind == ${FACADE.turf}) spots.xy = uv * 2.4;
+else if (kind == ${FACADE.ivy}) spots = vec4(spot * 1.9 + seed * 40.0, spot * 1.2 + seed * 70.0);
+else if (kind == ${FACADE.smoke}) spots.xy = uv * mix(3.0, 6.5, vWall.z) + vWall.w * 40.0;
+else if (kind == ${FACADE.mural}) spots.xy = uv * 3.0;
+for (int i = 0; i < layers; i++) rough[i] = softNoise(i == 0 ? spots.xy : i == 1 ? spots.zw : i == 2 ? uv * 1.3 + seed : uv * 9.0);
+
+bool isWindow = kind == ${FACADE.pane};
+vec2 hole = size * 0.5;
+vec2 at = uv - hole;
+vec2 halfRoom = vec2(vPlan.x * 0.5, 1.33);
+float floorY = -hole.y - vPlan.z;
+float roomSeed = seed;
+float glassSeed = fract(seed * 7.0);
+bool isOwl = seed > ${1 - NIGHT_OWLS};
+vec4 shares = vec4(0.58, 0.14, 0.66, 0.55);
+float opening = 0.0;
+float bars = 1.0;
+vec3 joinery = base;
+vec3 pane = vec3(0.0);
+
+if (kind >= ${FACADE.inside} && kind <= ${FACADE.tiles}) {
   if (kind == ${FACADE.planks}) {
-    vec2 board = vec2(floor(uv.x / 0.19), floor(uv.y / 1.7 + hash21(vec2(floor(uv.x / 0.19), 2.0))));
-    tone = base * (0.8 + 0.34 * hash21(board)) * (1.0 - 0.35 * step(fract(uv.x / 0.19), 0.06));
+    tone = base * (0.8 + 0.34 * id) * (1.0 - 0.35 * step(lap, 0.06));
   } else if (kind == ${FACADE.tiles}) {
-    vec2 cell = floor(uv / 0.4);
-    tone = mix(base, vec3(0.82, 0.78, 0.7), mod(cell.x + cell.y, 2.0)) * (0.92 + 0.12 * hash21(cell));
+    tone = mix(base, vec3(0.82, 0.78, 0.7), mod(cell.x + cell.y, 2.0)) * (0.92 + 0.12 * id);
   } else {
     float pattern = vPlan.x;
     if (pattern > 2.5) tone = base * (0.92 + 0.12 * step(0.07, fract(uv.x * 5.5 + 0.5 * mod(floor(uv.y * 11.0), 2.0))) * step(0.09, fract(uv.y * 11.0)));
@@ -424,14 +378,13 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
     tone = mix(tone, vec3(0.42, 0.29, 0.19) * (1.0 - 0.3 * step(abs(fract(uv.x / 0.42) - 0.5), 0.04)), wainscot * step(pattern, 2.5));
     tone = mix(tone, vec3(0.7, 0.6, 0.46), step(abs(uv.y - 0.97), 0.03) * step(0.5, pattern));
   }
-  bool isWall = kind == ${FACADE.inside};
   float corner = min(uv.x, size.x - uv.x);
   float lamplight = 0.62;
-  if (isWall && vPlan.y > 0.0) {
+  if (kind == ${FACADE.inside} && vPlan.y > 0.0) {
     float bulb = (fract(uv.x / vPlan.y) - 0.5) * vPlan.y;
     float scallop = exp(-bulb * bulb * 1.1 - (uv.y - 1.75) * (uv.y - 1.75) * 0.75);
     lamplight = (0.52 + 0.62 * scallop) * (0.6 + 0.4 * smoothstep(0.0, 0.7, corner));
-  } else if (!isWall) {
+  } else if (kind != ${FACADE.inside}) {
     vec2 bulb = (fract(uv / vPlan.xy) - 0.5) * vPlan.xy;
     lamplight = (0.5 + 0.7 * exp(-dot(bulb, bulb) * 0.95)) * (0.62 + 0.38 * smoothstep(0.0, 0.8, min(corner, size.y - uv.y)));
   }
@@ -440,14 +393,12 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   tone *= mix(UNLIT_TONE, 1.0, houseLight);
   warmth = 0.9;
 } else if (kind == ${FACADE.slate}) {
-  vec2 p = uv / vec2(0.32, 0.22); p.x += 0.5 * mod(floor(p.y), 2.0);
-  vec2 f = fract(p); float id = hash21(floor(p) + seed);
   float near = 1.0 - smoothstep(0.03, 0.1, px);
-  float lap = length(vec2((f.x - 0.5) * 1.0, max(0.0, 0.42 - f.y) * 1.2)) - 0.48;
+  float scale = length(vec2(inCell.x - 0.5, max(0.0, 0.42 - inCell.y) * 1.2)) - 0.48;
   tone = base * (0.86 + 0.24 * mix(0.5, id, near));
-  tone *= 1.0 - 0.32 * near * max(smoothstep(0.0, 0.08, lap), smoothstep(0.16, 0.0, f.y));
+  tone *= 1.0 - 0.32 * near * max(smoothstep(0.0, 0.08, scale), smoothstep(0.16, 0.0, inCell.y));
 } else if (kind == ${FACADE.gravel}) {
-  tone = base * (0.9 + 0.14 * softNoise(uv * 1.1 + seed) + 0.1 * (hash21(floor(uv * 14.0)) - 0.5));
+  tone = base * (0.9 + 0.14 * rough.x + 0.1 * (id - 0.5));
   float rim = min(min(uv.x, uv.y), min(size.x - uv.x, size.y - uv.y));
   tone *= 0.72 + 0.28 * smoothstep(0.0, 0.7, rim);
 } else if (kind == ${FACADE.sign}) {
@@ -455,8 +406,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   float ink = textureLod(uSigns, letter, 0.0).r * step(abs(letter.x - 0.5), 0.5);
   vec3 letters = vec3(0.93, 0.87, 0.74);
   if (vPlan.z > 0.5) {
-    float wear = 0.6 * softNoise(uv * 1.7 + seed * 20.0) + 0.4 * softNoise(uv * 7.0);
-    tone = bricks(mix(base, letters * 0.86, ink * smoothstep(0.22, 0.46, wear)), uv, px);
+    tone = mix(base, letters * 0.86, ink * smoothstep(0.22, 0.46, 0.6 * rough.x + 0.4 * rough.y));
   } else {
   float rim = min(min(uv.x, uv.y), min(size.x - uv.x, size.y - uv.y));
   tone = mix(base, letters * 0.9, fill(abs(rim - 0.05) - 0.012, px));
@@ -467,8 +417,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   tone = mix(base, vec3(0.9, 0.87, 0.78), textureLod(uSigns, vec2((vPlan.x + uv.x / size.x) * 0.1, uv.y / size.y * vPlan.y), 0.0).r);
 } else if (kind == ${FACADE.smoke}) {
   float age = vWall.z;
-  float wisp = softNoise(uv * mix(3.0, 6.5, age) + vWall.w * 40.0) - 0.62;
-  if (length(uv - 0.5) + (0.2 + 0.7 * age) * wisp > 0.42 - 0.24 * age) discard;
+  if (length(uv - 0.5) + (0.2 + 0.7 * age) * (rough.x - 0.62) > 0.42 - 0.24 * age) discard;
   tone = mix(base * (0.86 + 0.2 * uv.y) * mix(vec3(1.0), vec3(0.26, 0.29, 0.36), uNight), uSkyTone * (1.0 - 0.45 * uNight), 0.15 + 0.75 * age);
 } else if (kind == ${FACADE.cloth}) {
   tone = base * (0.94 + 0.13 * sin(waveOf(vSpot.xz, uWindTime) - 3.0 * vWall.z));
@@ -495,31 +444,26 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   tone = mix(vec3(0.92, 0.88, 0.78), vec3(0.08, 0.1, 0.15), max(max(tick, step(0.92, r)), step(hands, 0.0)));
   glow = tone * vec3(1.0, 0.85, 0.6) * uNight * 0.8;
 } else if (kind == ${FACADE.turf}) {
-  tone = mix(vec3(0.16, 0.3, 0.09), vec3(0.3, 0.44, 0.13), softNoise(uv * 2.4)) * (0.85 + 0.3 * hash21(floor(uv * 18.0)));
+  tone = mix(vec3(0.16, 0.3, 0.09), vec3(0.3, 0.44, 0.13), rough.x) * (0.85 + 0.3 * id);
 } else if (kind == ${FACADE.ivy}) {
-  float layer = vPlan.x;
-  vec2 cell = (uv + layer * vec2(0.037, 0.061)) / vec2(0.125, 0.1);
-  cell.x += 0.5 * mod(floor(cell.y), 2.0);
-  float id = hash21(floor(cell) + layer * 17.0 + seed * 50.0);
-  vec2 f = fract(cell) - 0.5 + 0.3 * (vec2(fract(id * 7.0), fract(id * 11.0)) - 0.5);
-  vec2 spot = uv - (fract(cell) - 0.5) * vec2(0.125, 0.1);
+  vec2 f = inCell - 0.5 + 0.3 * (vec2(fract(id * 7.0), fract(id * 11.0)) - 0.5);
   float ground = vSpot.y - uv.y < ${(GROUND_Y + BUILDING_LIFT + 0.5).toFixed(3)} ? 1.0 : spot.y - 0.08;
-  float rim = min(min(min(spot.x, size.x - spot.x) - 0.08, (size.y - spot.y - 0.08) * 0.3), ground * 0.6);
-  float edge = rim - 0.2 * smoothstep(0.35, 0.8, softNoise(spot * 1.2 + seed * 70.0)) * smoothstep(0.7, 1.6, size.x);
-  float density = rim < 0.0 ? 0.0 : 0.35 + 0.96 * smoothstep(0.0, min(0.2, size.x * 0.25), edge) + 0.6 * (softNoise(spot * 1.9 + seed * 40.0) - 0.62) - 0.1 * layer;
+  float inset = min(min(min(spot.x, size.x - spot.x) - 0.08, (size.y - spot.y - 0.08) * 0.3), ground * 0.6);
+  float edge = inset - 0.2 * smoothstep(0.35, 0.8, rough.y) * smoothstep(0.7, 1.6, size.x);
+  float density = inset < 0.0 ? 0.0 : 0.35 + 0.96 * smoothstep(0.0, min(0.2, size.x * 0.25), edge) + 0.6 * (rough.x - 0.62) - 0.1 * vPlan.x;
   float leaf = length(vec2(f.x * (1.3 + 0.9 * f.y), f.y)) - 0.44;
   float stem = abs(fract((uv.x + 0.07 * sin(uv.y * 2.6 + seed * 40.0) + 0.03 * sin(uv.y * 6.7)) / 0.36) - 0.5) * 0.36 - 0.011;
-  bool isStem = layer == 0.0 && stem < 0.0 && min(min(uv.x, size.x - uv.x), size.y - uv.y - 0.2) > 0.06 && ground > 0.0;
+  bool isStem = vPlan.x == 0.0 && stem < 0.0 && min(min(uv.x, size.x - uv.x), size.y - uv.y - 0.2) > 0.06 && ground > 0.0;
   bool isLeaf = id <= density && leaf <= px * 4.0;
   if (!isStem && !isLeaf) discard;
-  tone = base * (0.5 + 0.55 * fract(id * 5.0)) * (0.5 + 0.25 * layer);
+  tone = base * (0.5 + 0.55 * fract(id * 5.0)) * (0.5 + 0.25 * vPlan.x);
   tone = mix(tone, vec3(0.2, 0.05, 0.02), step(0.92, fract(id * 13.0)) * 0.7);
   if (!isLeaf) tone = vec3(0.09, 0.055, 0.035);
   tone *= 1.0 + 0.3 * smoothstep(-0.3, 0.4, f.y) + 0.2 * smoothstep(0.05, 0.02, abs(f.x)) * (1.0 - smoothstep(0.004, 0.012, px));
 } else if (kind == ${FACADE.mural} && seed > 0.7) {
   tone = mix(vec3(0.035, 0.085, 0.115), vec3(0.42, 0.17, 0.1), smoothstep(size.y * 0.15, size.y, uv.y));
   tone = mix(tone, vec3(0.8, 0.46, 0.14), fill(length(uv - size * vec2(0.68, 0.74)) - size.x * 0.24, px));
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < drawn; i++) {
     float k = float(i);
     float tall = size.y * (0.42 + 0.36 * hash21(vec2(k, seed * 9.0)));
     vec2 q = uv - vec2(size.x * (0.12 + 0.19 * k) + 0.22 * sin(uv.y * 0.8 + k * 2.0) - 0.22 * sin(tall * 0.8 + k * 2.0), 0.0);
@@ -535,26 +479,112 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
     tone = mix(tone, paint * (0.86 + 0.2 * smoothstep(0.0, wide, length(bloom))), fill(petals, px));
     tone = mix(tone, vec3(0.05, 0.025, 0.02), fill(length(bloom) - wide * 0.24, px));
   }
-  tone = bricks(tone * 0.94, uv, px);
+  tone *= 0.94;
 } else if (kind == ${FACADE.mural}) {
   vec2 p = uv;
   tone = mix(vec3(0.62, 0.44, 0.28), vec3(0.24, 0.34, 0.38), smoothstep(0.0, size.y, p.y));
   float sun = length(p - vec2(size.x * 0.62, size.y * 0.62)) - size.y * 0.3;
   tone = mix(tone, vec3(0.80, 0.52, 0.22), fill(sun, px));
   tone = mix(tone, vec3(0.80, 0.74, 0.62), fill(abs(sun - 0.12) - 0.025, px));
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < drawn; i++) {
     float k = float(i);
     float ridge = size.y * (0.66 - k * 0.17) + 0.26 * sin(p.x * (0.62 + k * 0.17) + k * 2.1) + 0.1 * sin(p.x * 2.3 + k * 4.0);
     vec3 ink = i == 0 ? vec3(0.36, 0.42, 0.42) : i == 1 ? vec3(0.17, 0.26, 0.32) : i == 2 ? vec3(0.55, 0.30, 0.20) : vec3(0.10, 0.14, 0.20);
     tone = mix(tone, ink, fill(p.y - ridge, px));
     tone = mix(tone, vec3(0.80, 0.74, 0.62), fill(abs(p.y - ridge) - 0.022, px));
   }
-  if (seed == 0.0) {
+  if (!isBricked) {
   vec2 tag = vec2(mod(p.x + 1.4, 5.2) - 2.6, p.y - size.y * 0.34);
   float squiggle = abs(length(tag - vec2(clamp(tag.x, -0.8, 0.8), 0.16 * sin(tag.x * 6.0))) - 0.01) - 0.05;
   tone = mix(tone, vec3(0.84, 0.78, 0.66), fill(squiggle, px));
-  } else tone = bricks(tone * 0.94, uv, px);
-  tone *= 0.9 + 0.12 * softNoise(uv * 3.0);
+  } else tone *= 0.94;
+}
+if (isBricked) tone = bricks(tone, id, rim, px);
+if (kind == ${FACADE.mural} && !isBloom) tone *= 0.9 + 0.12 * rough.x;
+if (isWall) {
+  vec3 trim = kind == ${FACADE.stucco} || kind == ${FACADE.clapboard} ? base * 1.12 + 0.05 : vec3(0.80, 0.74, 0.64);
+  if (kind == ${FACADE.stone}) tone = masonry(base, id, inCell.y * grid.y, rim, px);
+  else if (kind == ${FACADE.clapboard}) tone = clapboards(base, id, lap, px);
+  else if (kind == ${FACADE.stucco}) tone = base * (0.95 + 0.08 * rough.z + 0.04 * rough.w);
+  float columns = floor(size.x / vPlan.x);
+  float bay = size.x / columns;
+  float storey = vPlan.y;
+  vec2 lot = vec2(uv.x / bay, uv.y / storey);
+  vec2 door = floor(lot);
+  vec2 p = (fract(lot) - 0.5) * vec2(bay, storey);
+  float quoin = min(uv.x, size.x - uv.x);
+  float block = step(0.5, fract(uv.y / 0.76));
+  if (kind == ${FACADE.brick} && (columns >= 1.0 || vPlan.w > 0.5)) {
+    float stoneEdge = quoin - mix(0.2, 0.34, block);
+    tone = mix(tone, trim * (0.93 + 0.08 * hash21(vec2(floor(uv.y / 0.38), seed))), fill(stoneEdge, px));
+  }
+  float course = uv.y - (floor(uv.y / storey + 0.5) * storey);
+  tone = mix(tone, trim, fill(abs(course) - 0.055, px));
+  tone *= 1.0 - 0.26 * smoothstep(-0.2, -0.055, course) * step(course, -0.055);
+  bool isBlank = columns < 1.0 || hash21(door + seed * 13.0) < vPlan.z;
+  if (!isBlank) {
+    float arch = step(0.62, fract(seed * 3.71)) * step(0.5, float(kind == ${FACADE.brick}));
+    hole = vec2(min(0.52, bay * 0.29), storey * 0.33);
+    vec2 q = p - vec2(0.0, -0.02);
+    float d = archEdge(q, hole, arch);
+    float hood = archEdge(q, hole + 0.1, arch);
+    tone *= 1.0 - 0.22 * smoothstep(0.22, 0.0, abs(q.x) - hole.x) * smoothstep(-0.42, 0.0, q.y + hole.y) * step(q.y, -hole.y);
+    tone = mix(tone, trim, fill(hood, px));
+    tone = mix(tone, trim * 1.1, fill(boxEdge(q - vec2(0.0, hole.y + 0.13), vec2(0.075, 0.13)), px) * arch);
+    float sill = boxEdge(q + vec2(0.0, hole.y + 0.09), vec2(hole.x + 0.16, 0.05));
+    tone = mix(tone, trim * (1.06 + 0.8 * clamp(q.y + hole.y + 0.09, -0.05, 0.05)), fill(sill, px));
+    if (d < px) {
+      opening = fill(d, px);
+      at = q + ray.xy / -ray.z * 0.13;
+      float e = archEdge(at, hole, arch);
+      joinery = fract(seed * 5.17) < 0.5 ? vec3(0.86, 0.83, 0.76) : vec3(0.09, 0.12, 0.17);
+      pane = e > 0.0 ? trim * (at.y > hole.y - 0.02 ? 0.36 : abs(at.x) > hole.x ? 0.6 : 0.95) : joinery * (0.86 + 0.2 * step(-0.02, e));
+      isWindow = e <= -0.055;
+      bars = smoothstep(-px, px, min(abs(at.x) - 0.018, abs(at.y - hole.y * 0.28) - 0.022));
+      roomSeed = hash21(door * 1.7 + floor(seed * 91.0));
+      glassSeed = fract(seed + roomSeed);
+      isOwl = fract(dot(door, vec2(0.7549, 0.5698)) + seed) < ${NIGHT_OWLS};
+      halfRoom = vec2(bay, storey) * 0.5;
+      floorY = -halfRoom.y;
+      shares = vec4(0.5, 0.12, 0.62, 0.5);
+    }
+  }
+}
+if (isWindow) {
+  vec3 light = eveningLight(roomSeed, unlit, isOwl);
+  Room room = lookInside(at, halfRoom, floorY, ray, roomSeed, light.r);
+  vec3 inside = room.tone * mix(shares.x, shares.y, uNight);
+  glow = (room.tone * shares.w + room.glow * 0.7) * light * 1.2;
+  if (!isWall) {
+    vec2 onSill = at + ray.xy / -ray.z * 0.24;
+    vec4 thing = standing(vec2(onSill.x - hole.x * (fract(seed * 43.0) - 0.5), onSill.y + hole.y), fract(seed * 71.0), seed) * step(vPlan.z, 1.2) * step(0.1, vPlan.z);
+    inside = mix(inside, thing.rgb * mix(0.7, 0.1, uNight), thing.a);
+    glow = mix(glow, thing.rgb * light * 0.12, thing.a);
+  }
+  vec4 cloth = dressing(at, hole, ray, roomSeed);
+  inside = mix(inside, cloth.rgb * mix(shares.z, 0.18, uNight), cloth.a);
+  glow = mix(glow, cloth.rgb * light * (isWall ? 0.48 : 0.45), cloth.a);
+  pane = glassOver(inside, uv, ray, glassSeed);
+  if (isWall) {
+    pane = mix(joinery, pane, bars) * (1.0 - 0.35 * smoothstep(0.16, 0.0, hole.y - at.y));
+    glow *= bars;
+  } else {
+    float glazing = floor(vPlan.y);
+    float arch = fract(vPlan.y) * 10.0 * hole.x;
+    float daylight = 1.0 - uNight * 0.8;
+    float frame = paneFrame(at, hole, arch, glazing, px);
+    glow *= (1.0 - 0.8 * residentShade(at, vPlan.x * 0.4, floorY, ray, seed)) * (1.0 - frame);
+    pane *= 1.0 - 0.4 * paneFrame(at + vec2(-0.02, 0.03), hole, arch, glazing, px) * daylight;
+    pane *= 1.0 - 0.36 * smoothstep(0.4, 0.0, hole.y - at.y) * daylight;
+    joinery *= (0.86 + 0.2 * smoothstep(-0.06, -0.03, paneEdge(at, hole, arch))) * (1.0 - 0.26 * smoothstep(0.24, 0.0, hole.y - at.y));
+    tone = mix(pane, joinery, frame);
+  }
+}
+if (isWall) {
+  tone = mix(tone, pane, opening);
+  tone *= 1.0 - 0.34 * smoothstep(0.42, 0.0, size.y - uv.y);
+  tone *= 1.0 - 0.2 * smoothstep(1.1, 0.0, vSpot.y - ${(GROUND_Y + BUILDING_LIFT).toFixed(3)}) * (0.45 + 0.55 * rough.x);
+  tone *= 1.0 - 0.09 * smoothstep(0.5, 0.85, rough.y);
 }
 if (night == ${NIGHT.floodlit}) {
   float height = smoothstep(2.0, 48.0, vSpot.y);
