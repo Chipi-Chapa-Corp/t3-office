@@ -1,4 +1,5 @@
 import { Carver } from "./carver.ts";
+import { fruitCrates } from "./greengrocer.ts";
 import { PAINT } from "./paints.ts";
 
 const { cream, ink, amber, orange, oak, walnut, leaf, red, lemon, pink, lilac, white, navy, stone, sand } = PAINT;
@@ -7,31 +8,6 @@ const TAU = Math.PI * 2;
 const MOSS = 0x6f7f5a;
 const RUBBER = 0x2c3038;
 const CHROME = 0xc9ced4;
-
-function fruitCrates(): Carver {
-  const a = new Carver(91, 0.5);
-  a.mirrored(() => {
-    a.box([0.06, 0.06, 0.78], [0.8, 0.3, 0.39], walnut);
-    a.box([0.06, 0.06, 0.4], [0.8, -0.32, 0.2], walnut);
-    a.box([0.05, 0.72, 0.05], [0.8, 0, 0.56], walnut, 0, { turn: [0.55, 0, 0] });
-  });
-  const goods = [red, orange, 0x8cc859, lemon, 0x7d5a8c, 0xc9d86a] as const;
-  for (const [row, y, z] of [[0, -0.2, 0.42], [1, 0.2, 0.68]] as const) {
-    a.at([0, y, z], [0.4, 0, 0], () => {
-      a.box([1.64, 0.42, 0.03], [0, 0, 0.02], oak);
-      for (const s of SIDES) a.box([1.64, 0.025, 0.14], [0, s * 0.2, 0.08], oak);
-      a.mirrored(() => {
-        for (const [x, thick] of [[0.28, 0.05], [0.81, 0.025]] as const) a.box([thick, 0.4, 0.14], [x, 0, 0.08], oak);
-      });
-      for (let i = 0; i < 18; i += 1) {
-        const [crate, k] = [Math.floor(i / 6), i % 6];
-        a.good("fruit", () => a.ball(0.085, [(crate - 1) * 0.56 - 0.15 + (k % 3) * 0.15, -0.09 + Math.floor(k / 3) * 0.18, 0.13 + (k % 2) * 0.02], goods[row * 3 + crate]!, 1));
-      }
-    });
-  }
-  a.box([0.3, 0.015, 0.2], [0.56, -0.5, 0.52], ink, 0, { turn: [0.4, 0, 0] });
-  return a;
-}
 
 function flowerBuckets(): Carver {
   const a = new Carver(92, 0.5);

@@ -1,19 +1,18 @@
 import { cakeStand, croissant } from "../bakery/pastries.ts";
 import { Carver } from "../carver.ts";
 import { blend, type Vec } from "../sculptor.ts";
-import { along, BRASS, counter, COUNTER_TOP as TOP, CREAM, IRON, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "../shopJoinery.ts";
+import { counter, COUNTER_TOP as TOP } from "../pieces/counters.ts";
+import { cup } from "../pieces/vessels.ts";
+import { along, BRASS, CREAM, IRON, SIDES, STEEL, UP, WALNUT, WHITE } from "../shopJoinery.ts";
 
-const [ENAMEL, CHROME, DARK, COFFEE, CREMA, MILK, BEANS, HOPPER] = [0x9c3f38, 0xc9d0d4, 0x1f2226, 0x3a2318, 0xc08a4c, 0xfaf6ee, 0x3b2417, 0x8a5f42];
+const [ENAMEL, CHROME, DARK, COFFEE, MILK, BEANS, HOPPER] = [0x9c3f38, 0xc9d0d4, 0x1f2226, 0x3a2318, 0xfaf6ee, 0x3b2417, 0x8a5f42];
 const MACHINE: Vec = [-0.4, 0.06, TOP];
 const GROUPS = [-0.17, 0.13] as const;
 
-export function cup(a: Carver, [x, y, z]: Vec, turn: number, color: number, filled: number | null, hasSaucer = true): void {
-  a.at([x, y, z], [0, 0, turn], () => a.good("cup", () => {
-    const foot = hasSaucer ? 0.007 : 0;
-    if (hasSaucer) a.lathe([[0.026, 0], [0.03, 0.003], [0.056, 0.0095], [0.0675, 0.0135], [0.066, 0.0155], [0.05, 0.0115], [0.03, 0.006], [0, 0.006]], [0, 0, 0], color, 24, { smooth: 60 });
-    a.lathe([[0.02, 0], [0.022, 0.004], [0.036, 0.018], [0.0425, 0.04], [0.0435, 0.06], [0.0415, 0.0605], [0.0395, 0.05]], [0, 0, foot], color, 22, { smooth: 65 });
-    a.lathe([[0.0398, 0.049], [0.03, 0.0495], [0, 0.05]], [0, 0, foot], filled ?? blend(color, IRON, 0.25), 20, { isOpen: true, smooth: 80 });
-    a.tube([[0.04, 0, foot + 0.049], [0.058, 0, foot + 0.049], [0.062, 0, foot + 0.034], [0.052, 0, foot + 0.022], [0.0375, 0, foot + 0.021]], 0.0042, color, 7);
+function rackCup(a: Carver, at: Vec, turn: number, color: number): void {
+  a.at(at, [0, 0, turn], () => a.good("cup", () => {
+    a.lathe([[0.02, 0], [0.022, 0.004], [0.036, 0.018], [0.0425, 0.04], [0.0435, 0.06], [0.0415, 0.0605], [0.0385, 0.04], [0.02, 0.012], [0, 0.01]], [0, 0, 0], color, 18, { smooth: 65 });
+    a.tube([[0.04, 0, 0.049], [0.058, 0, 0.049], [0.062, 0, 0.034], [0.052, 0, 0.022], [0.0375, 0, 0.021]], 0.0042, color, 6);
   }));
 }
 
@@ -55,10 +54,10 @@ function machine(a: Carver): void {
     const rail = [[-0.33, -0.12], [0.33, -0.12], [0.33, 0.18], [-0.33, 0.18]] as const;
     a.tube(rail.map(([x, y]): Vec => [x, y, 0.462]), 0.0045, BRASS, 7, { isClosed: true });
     for (const [x, y] of [...rail, [0, -0.12], [0, 0.18]] as const) a.tube([[x, y, 0.428], [x, y, 0.462]], 0.0038, BRASS, 6);
-    along(6, 0.6, (x, i) => cup(a, [x, -0.055, 0.43], 2.1 + (i % 3) * 0.3, i % 4 === 1 ? 0x7fa3a8 : CREAM, null, false));
-    along(5, 0.52, (x, i) => cup(a, [x + 0.03, 0.055, 0.43], 0.7 + (i % 2) * 0.5, i === 3 ? 0xd9a441 : CREAM, null, false));
+    along(6, 0.6, (x, i) => rackCup(a, [x, -0.055, 0.43], 2.1 + (i % 3) * 0.3, i % 4 === 1 ? 0x7fa3a8 : CREAM));
+    along(5, 0.52, (x, i) => rackCup(a, [x + 0.03, 0.055, 0.43], 0.7 + (i % 2) * 0.5, i === 3 ? 0xd9a441 : CREAM));
     catCup(a, [0.27, 0.13, 0.43]);
-    cup(a, [GROUPS[0] - 0.008, -0.085, 0.09], -0.6, WHITE, CREMA);
+    cup(a, GROUPS[0] - 0.008, -0.085, 0.09, WHITE);
     pitcher(a, [0.268, -0.135, 0.09]);
   });
 }
@@ -126,11 +125,7 @@ export function coffeeBar(): Carver {
     cakeStand(a, 0.155, 0.11, CREAM);
     for (const [x, y, z, turn] of [[-0.07, -0.042, 0, 0.3], [0.066, -0.046, 0, 2.2], [0.005, 0.07, 0, 4.1], [0, -0.005, 0.043, 1.2]] as const) croissant(a, [x, y, 0.121 + z], turn);
   });
-  cup(a, [0.86, 0.2, TOP], 2.6, WHITE, COFFEE);
-  a.at([0.79, 0.235, TOP + 0.004], [0, 0, 0.9], () => {
-    a.lathe([[0.009, 0], [0.007, 0.0025], [0, 0.003]], [0, 0.052, 0], STEEL, 10, { stretch: [0.8, 1.35, 1] });
-    a.tube([[0, 0.044, 0.002], [0, 0, 0.004], [0, -0.05, 0.001]], 0.002, STEEL, 5);
-  });
-  for (const [i, turn] of [0.3, 1.1].entries()) for (let k = 0; k < TAU; k += TAU) a.lathe([[0.026, 0], [0.056, 0.0065], [0.0675, 0.0105], [0.066, 0.0125], [0.03, 0.004], [0, 0.004]], [0.49 + i * 0.002, 0.235, TOP + i * 0.009], i ? 0x7fa3a8 : CREAM, 24, { smooth: 60, turn: [0, 0, turn] });
+  cup(a, 0.86, 0.2, TOP, WHITE);
+  for (const [i, color] of [CREAM, 0x7fa3a8, CREAM].entries()) a.good("plate", () => a.lathe([[0.026, 0], [0.056, 0.0065], [0.0675, 0.0105], [0.066, 0.0125], [0.03, 0.004], [0, 0.004]], [0.49 + i * 0.002, 0.235, TOP + i * 0.009], color, 20, { smooth: 60 }));
   return a;
 }
