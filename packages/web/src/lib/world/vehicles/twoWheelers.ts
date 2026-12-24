@@ -134,7 +134,7 @@ export function carveTwoWheeler(name: TwoWheelerName, isFar: boolean): Carver {
   const a = new Carver(61, isFar ? 0 : 0.25);
   const { who, sitting } = RIDERS[name];
   const { pedals, wheels } = TWO_WHEELERS[name];
-  carveSitter(a, who, { ...sitting, side: 0, size: 0.96 });
+  carveSitter(a, who, { ...sitting, side: 0, size: 0.96 }, isFar);
   if (name === "cyclist_student") carveBackpack(a, sitting, 0x3f6d8c);
   if (name === "scooter_diva") carveScooter(a, isFar);
   if (name === "cargo_father") carveCargoBike(a, isFar);

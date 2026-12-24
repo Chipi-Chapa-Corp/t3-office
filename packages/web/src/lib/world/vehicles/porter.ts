@@ -2,7 +2,7 @@ import { Carver } from "../carver.ts";
 import type { PackedGeometry } from "../kitFormat.ts";
 import { spot } from "./bodyPlan.ts";
 import { CRATE, FAR, GROUND, PORTER } from "./catalog.ts";
-import { carveHead, TOWNSPEOPLE } from "./people.ts";
+import { carveFarHead, carveHead, TOWNSPEOPLE } from "./people.ts";
 
 const APRON = 0xf6f1e4;
 const TROUSERS = 0x39435e;
@@ -29,7 +29,7 @@ function carveBody(a: Carver, isFar: boolean): void {
     a.ball(0.043, spot(0.29, s * 0.25, HIP + 0.17), who.skin, 1);
     if (isFar) a.tube([spot(0, s * 0.09, HIP), spot(0.02, s * 0.1, 0.05)], 0.06, TROUSERS, 4);
   }
-  carveHead(a, spot(0.02, 0, HIP + 0.76), who);
+  (isFar ? carveFarHead : carveHead)(a, spot(0.02, 0, HIP + 0.76), who);
 }
 
 export function carvePorter(shade: PackedGeometry): [string, PackedGeometry][] {

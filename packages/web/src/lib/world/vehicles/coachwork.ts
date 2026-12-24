@@ -126,7 +126,7 @@ export class Coachwork {
 
   strip(from: number, to: number, upAt: (ahead: number) => number, radius: number, skin: Skin): void {
     if (this.isFar) return;
-    const path = Array.from({ length: 13 }, (_, i) => mix(from, to, i / 12)).map((ahead) => this.flank(ahead, upAt(ahead), radius * 0.5));
+    const path = Array.from({ length: 9 }, (_, i) => mix(from, to, i / 8)).map((ahead) => this.flank(ahead, upAt(ahead), radius * 0.5));
     this.#a.mirrored(() => this.#a.tube(path, radius, skin.color, 4, { code: skin.code }));
   }
 
@@ -233,11 +233,11 @@ export class Coachwork {
   #stations(): Station[] {
     const { arches, cabin, nose, tail } = this.plan;
     const [front, rear] = [this.#ends.nose.at, this.#ends.tail.at];
-    const bends = this.isFar ? 4 : 10;
+    const bends = this.isFar ? 4 : 8;
     const cuts = arches.flatMap(({ at, radius }) => [at + radius + 0.004, ...Array.from({ length: bends + 1 }, (_, i) => at + radius * Math.cos((i / bends) * Math.PI)), at - radius - 0.004]);
     cuts.push(...this.#doorEdges(), cabin.foot.front - cabin.foot.bow.depth, cabin.foot.rear + cabin.foot.stern.depth, front, rear);
     const isClear = (ahead: number) => arches.every(({ at, radius }) => Math.abs(ahead - at) > radius + 0.03);
-    const fill = divide(front, rear, this.isFar ? 0.9 : 0.16).filter((ahead) => isClear(ahead) && cuts.every((cut) => Math.abs(cut - ahead) > 0.045));
+    const fill = divide(front, rear, this.isFar ? 0.9 : 0.18).filter((ahead) => isClear(ahead) && cuts.every((cut) => Math.abs(cut - ahead) > 0.045));
     const along = [...cuts, ...fill].filter((ahead) => ahead <= front && ahead >= rear).sort((a, b) => b - a);
     const quarter = ({ square }: Corner) => (this.isFar ? [0, 0.6] : square > 3 ? [0, 0.2, 0.36, 0.5, 0.64, 0.78, 0.9] : [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85]);
     return [
@@ -272,7 +272,7 @@ export class Coachwork {
   }
 
   #well({ at, radius, up }: Arch): void {
-    const bends = this.isFar ? 4 : 10;
+    const bends = this.isFar ? 4 : 8;
     const edge = Array.from({ length: bends + 1 }, (_, i) => at + radius * Math.cos((i / bends) * Math.PI)).map((ahead) => this.flank(ahead, this.#archAt(ahead)));
     const deep = edge.map(([side, y, z]): Vec => [side - WELL_DEPTH, y, z]);
     const base = deep.map(([side, y]): Vec => [side, y, up - 0.05]);

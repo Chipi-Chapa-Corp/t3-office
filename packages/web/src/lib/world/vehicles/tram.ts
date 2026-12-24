@@ -50,10 +50,16 @@ const PLAN: BodyPlan = {
   },
 };
 
-const PASSENGERS: readonly (readonly [ahead: number, side: number, who: Person])[] = [
+type Passenger = readonly [ahead: number, side: number, who: Person];
+
+const PASSENGERS: readonly Passenger[] = [
   [0.9, 0.72, TOWNSPEOPLE.nurse],
   [-0.1, -0.72, TOWNSPEOPLE.professor],
   [-1.1, 0.72, TOWNSPEOPLE.student],
+];
+const TAIL_PASSENGERS: readonly Passenger[] = [
+  [0.9, 0.72, TOWNSPEOPLE.teacher],
+  [-1.1, 0.72, TOWNSPEOPLE.farmer],
   [-2.45, -0.72, TOWNSPEOPLE.diva],
 ];
 
@@ -73,7 +79,7 @@ function furnish(a: Carver, isTail: boolean): void {
     a.box([0.02, DOORS.half * 2 - 0.02, 0.2], spot(ahead, kerb * 0.74, 0.55), 0x39435e);
     a.tube([spot(ahead, kerb * 0.62, FLOOR), spot(ahead, kerb * 0.62, 2.5)], 0.018, CREAM.color, 5, { code: CREAM.code });
   }
-  for (const [ahead, seat, who] of PASSENGERS) {
+  for (const [ahead, seat, who] of isTail ? TAIL_PASSENGERS : PASSENGERS) {
     const side = seat * -kerb;
     a.lathe([[0.15, 0], [0.17, 0.12], [0.19, 0.4], [0.15, 0.5], [0.05, 0.55]], spot(ahead - 0.04, side, FLOOR + 0.46), who.top, 9, { stretch: [1.05, 0.72, 1], smooth: 70 });
     a.at(spot(ahead - 0.04, side, FLOOR + 1.17), [0, 0, isTail ? Math.PI : 0], () => carveHead(a, [0, 0, 0], who));

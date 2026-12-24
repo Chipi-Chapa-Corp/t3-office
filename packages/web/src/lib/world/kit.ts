@@ -1,94 +1,74 @@
-import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
-import { LEVEL_SUFFIXES, type PackedGeometry, type PackedKit } from "./kitFormat.ts";
-import type { Building } from "./plan.ts";
-import type { Workshop } from "./workshop.ts";
+import carverUrl from "./carve.worker.ts?worker&url";
+import type { PackedKit } from "./kitFormat.ts";
+import { Kit } from "./kitMesh.ts";
+import type { CarveJob, RaisedTown, TownOrder } from "./kitOrder.ts";
+import { openParcel, type Parcel } from "./parcel.ts";
+import { takeFromShelf } from "./shelf.ts";
 
-export type Kit = ReadonlyMap<string, THREE.BufferGeometry>;
+const LABELS = import.meta.env.PROD ? { kit: `${carverUrl}?kit`, town: `${carverUrl}?town` } : { kit: null, town: null };
 
-function wrap({ position, normal, tone, index }: PackedGeometry): THREE.BufferGeometry {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
-  geometry.setAttribute("facing", new THREE.BufferAttribute(normal, 4, true));
-  geometry.setAttribute("tone", new THREE.BufferAttribute(tone, 4, true));
-  return geometry.setIndex(new THREE.BufferAttribute(index, 1));
+let kit: Promise<Kit> | null = null;
+let keptTown: Promise<Parcel<RaisedTown> | null> = Promise.resolve(null);
+let raiser: Worker | null = null;
+
+function hire(): Worker {
+  return new Worker(carverUrl, { type: "module" });
 }
 
-export function unpackKit(packed: PackedKit): Kit {
-  return new Map(
-    [...packed].flatMap(([name, model]) => [
-      [name, wrap(model)] as const,
-      ...(model.levels ?? []).map(({ vertices, corners }, i) => {
-        const [position, normal, tone] = [model.position.subarray(0, vertices * 4), model.normal.subarray(0, vertices * 4), model.tone.subarray(0, vertices * 4)];
-        return [name + LEVEL_SUFFIXES[i], wrap({ position, normal, tone, index: model.index.subarray(0, corners) })] as const;
-      }),
-    ]),
-  );
+function callRaiser(): Worker {
+  raiser ??= hire();
+  return raiser;
 }
 
-export interface TownOrder {
-  readonly buildings: readonly Building[];
-  readonly groundY: number;
+function assign(worker: Worker, job: CarveJob, ports: readonly MessagePort[], onFailure: (failure: Error) => void): void {
+  worker.addEventListener("error", ({ message }) => onFailure(new Error(`The world was not built: ${message}`)), { once: true });
+  worker.postMessage(job, [...ports]);
 }
 
-interface Crew {
-  readonly kit: Promise<Kit>;
-  readonly fleet: Promise<Kit>;
-  readonly builder: Worker;
-}
-
-let crew: Crew | null = null;
-let lastTown: Promise<unknown> = Promise.resolve();
-
-function hire(workshop: Workshop): Worker {
-  return new Worker(new URL("./carve.worker.ts", import.meta.url), { type: "module", name: workshop });
-}
-
-function reply<T>(worker: Worker): Promise<T> {
+function carveKit(): Promise<Parcel<PackedKit>> {
+  const [desk, shops, fleet] = [new MessageChannel(), new MessageChannel(), new MessageChannel()];
   return new Promise((resolve, reject) => {
-    worker.addEventListener("message", ({ data }: MessageEvent<T>) => resolve(data), { once: true });
-    worker.addEventListener("error", ({ message }) => reject(new Error(`The world was not built: ${message}`)), { once: true });
+    desk.port1.onmessage = ({ data }: MessageEvent<Parcel<PackedKit>>) => resolve(data);
+    assign(callRaiser(), { work: { kind: "workshop", workshop: "shops" }, label: null, isLast: false }, [shops.port1], reject);
+    assign(hire(), { work: { kind: "workshop", workshop: "fleet" }, label: null, isLast: true }, [fleet.port1], reject);
+    assign(hire(), { work: { kind: "kit" }, label: LABELS.kit, isLast: true }, [desk.port2, shops.port2, fleet.port2], reject);
   });
 }
 
-function assemble(): Crew {
-  const builder = hire("town");
-  const [shopkeeper, coachbuilder] = [hire("shops"), hire("fleet")];
-  const [town, shops, cars] = [builder, shopkeeper, coachbuilder].map((worker) => reply<PackedKit>(worker)) as [Promise<PackedKit>, Promise<PackedKit>, Promise<PackedKit>];
-  const giveUp = (failure: unknown): never => {
-    for (const worker of [builder, shopkeeper, coachbuilder]) worker.terminate();
-    crew = null;
-    throw failure;
-  };
-  const kit = Promise.all([town, shops]).then((parts) => {
-    shopkeeper.terminate();
-    return unpackKit(new Map(parts.flatMap((part) => [...part])));
-  }, giveUp);
-  const fleet = Promise.all([cars, kit]).then(([carved, rest]) => {
-    coachbuilder.terminate();
-    return new Map([...rest, ...unpackKit(carved)]);
-  }, giveUp);
-  lastTown = town;
-  return { kit, fleet, builder };
+function raiseTown(order: string): Promise<Parcel<RaisedTown>> {
+  const { port1, port2 } = new MessageChannel();
+  return new Promise((resolve, reject) => {
+    port1.onmessage = ({ data }: MessageEvent<Parcel<RaisedTown>>) => resolve(data);
+    assign(callRaiser(), { work: { kind: "town", order }, label: LABELS.town, isLast: false }, [port2], reject);
+  });
+}
+
+async function findKept<T>(label: string | null): Promise<Parcel<T> | null> {
+  return label ? takeFromShelf(label) : null;
+}
+
+async function assemble(): Promise<Kit> {
+  keptTown = findKept(LABELS.town);
+  const kept = await findKept<PackedKit>(LABELS.kit);
+  return new Kit(openParcel(kept ?? (await carveKit())));
 }
 
 export function orderKit(): Promise<Kit> {
-  crew ??= assemble();
-  return crew.kit;
-}
-
-export function orderFleet(): Promise<Kit> {
-  crew ??= assemble();
-  return crew.fleet;
-}
-
-export function orderTown(order: TownOrder): Promise<readonly RaisedBlock[]> {
-  crew ??= assemble();
-  const { builder } = crew;
-  const town = lastTown.then(() => {
-    builder.postMessage(order);
-    return reply<readonly RaisedBlock[]>(builder);
+  kit ??= assemble().catch((failure: unknown) => {
+    kit = null;
+    raiser?.terminate();
+    raiser = null;
+    throw failure;
   });
-  lastTown = town;
-  return town;
+  return kit;
+}
+
+export async function orderTown({ buildings, groundY }: TownOrder): Promise<readonly RaisedBlock[]> {
+  const order = JSON.stringify({ buildings, groundY });
+  const kept = await keptTown;
+  keptTown = Promise.resolve(null);
+  const town = kept && openParcel(kept);
+  if (town?.order === order) return town.blocks;
+  return openParcel(await raiseTown(order)).blocks;
 }

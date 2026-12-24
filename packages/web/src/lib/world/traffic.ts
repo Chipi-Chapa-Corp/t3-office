@@ -3,7 +3,7 @@ import type { MovingPose } from "../driving.ts";
 import type { TrafficCar, VehiclePose } from "../vehicleRide.ts";
 import { type CityPlan, ROAD_Y, type RoadGate } from "./cityPlan.ts";
 import { Delivery } from "./delivery.ts";
-import type { Kit } from "./kit.ts";
+import type { Kit } from "./kitMesh.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Driven, LiveStreets, type Surroundings } from "./streets/liveStreets.ts";
@@ -148,7 +148,7 @@ export class Traffic {
   }
 
   attach(kit: Kit): Fleet {
-    this.#fleet = new Fleet(kit, this.#shown, [...this.#signals, ...this.#delivery.crates, ...this.#gates.flatMap((gate) => gate.bollards)], Object.values(SIGNAL_LAMPS));
+    this.#fleet = new Fleet(kit, this.#shown, [...this.#signals, ...this.#delivery.crates, ...this.#gates.flatMap((gate) => gate.bollards)]);
     this.#shownPhases = [];
     return this.#fleet;
   }

@@ -59,7 +59,7 @@ function carveGround(length: number, halfWidth: number): PackedGeometry {
   const sculptor = new Sculptor();
   layShade(sculptor, length, halfWidth);
   sculptor.code = GLOW_CODE;
-  layGrid(sculptor, 10, 10, (across, along) => {
+  layGrid(sculptor, 7, 8, (across, along) => {
     const strength = Math.min(1, along * 5) * (1 - along) ** 1.4 * Math.max(0, Math.cos(across * Math.PI * 0.5)) * (0.7 + 0.3 * Math.abs(Math.sin(across * Math.PI)));
     return { at: [across * (halfWidth + 0.1 + along * 1.5), 0.004, length / 2 + 0.15 + along * BEAM_LENGTH], color: blend(0, BEAM_COLOR, strength) };
   });
@@ -76,7 +76,7 @@ const SIGNAL_GLASS = [["stop", 0xff4a3a, 0x5a2430], ["clear", 0xffb52e, 0x5c4526
 function carveSignalLamps(lit: keyof typeof SIGNAL_LAMPS): PackedGeometry {
   const a = new Carver(46, 0);
   for (const [k, [phase, bright, dark]] of SIGNAL_GLASS.entries()) {
-    a.cylinder(0.1, 0.05, [0, -0.22, 2.99 - k * 0.28], phase === lit ? bright : dark, 0.01, 14, { turn: [Math.PI / 2, 0, 0], glow: phase === lit });
+    a.cylinder(0.1, 0.05, [0, -0.22, 2.99 - k * 0.28], phase === lit ? bright : dark, 0, 14, { turn: [Math.PI / 2, 0, 0], glow: phase === lit });
   }
   return a.build();
 }

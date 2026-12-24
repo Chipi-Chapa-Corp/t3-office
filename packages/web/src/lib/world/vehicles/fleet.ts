@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createGlazingMaterial } from "../glazing.ts";
-import type { Kit } from "../kit.ts";
+import type { Kit } from "../kitMesh.ts";
 import { KitBatch } from "../kitBatch.ts";
 import type { Placement } from "../plan.ts";
 import { FAR, GLAZING, GROUND } from "./catalog.ts";
@@ -57,11 +57,11 @@ export class Fleet {
   readonly #slots: readonly Slot[];
   readonly #firstExtra: number;
 
-  constructor(kit: Kit, rides: readonly Ride[], extras: readonly Placement[], spares: readonly string[]) {
+  constructor(kit: Kit, rides: readonly Ride[], extras: readonly Placement[]) {
     let first = 0;
     this.#slots = rides.map(({ asset, isParked }) => {
       const rig = rigOf(asset, isParked);
-      const slot: Slot = { first, rig, asset, hasGlass: kit.has(asset + GLAZING), detail: "near", lights: -1 };
+      const slot: Slot = { first, rig, asset, hasGlass: kit.idOf(asset + GLAZING) !== undefined, detail: "near", lights: -1 };
       first += 1 + rig.parts.length;
       return slot;
     });
@@ -70,7 +70,6 @@ export class Fleet {
       kit,
       [...this.#slots.flatMap(({ asset, rig }) => [place(asset), ...rig.parts.map((part) => place(part.asset))]), ...extras],
       "street",
-      [...new Set(this.#slots.map(({ asset }) => asset + FAR)), ...spares],
     );
     this.#clear = new KitBatch(kit, this.#slots.flatMap(({ asset, hasGlass }) => [place(asset + (hasGlass ? GLAZING : GROUND)), place(asset + GROUND)]), glazing);
     this.#slots.forEach(({ hasGlass, rig, first: slot }, i) => {
