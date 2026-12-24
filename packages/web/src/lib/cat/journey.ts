@@ -46,8 +46,7 @@ export function trackOf(plan: CatPlan): Track {
   };
 }
 
-const heightOf = ({ height }: CatSpot) => (height === 0 ? 0 : height - SINKS);
-const restOf = ({ x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height, z: y * WORLD_SCALE, heading: angle, pose: POSES[doing] });
+const restOn = ({ x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pose: POSES[doing] });
 
 function hop(from: Moment, to: Moment, share: number): Moment {
   const flown = smooth(0, 1, share);
@@ -64,25 +63,20 @@ function hop(from: Moment, to: Moment, share: number): Moment {
 
 export function journey(plan: CatPlan, now: number): Moment {
   const stage = catStage(plan, now);
-  const isWalk = plan.path.length > 1;
-  const track = isWalk ? trackOf(plan) : null;
-  const endOf = (way: "start" | "finish"): Moment => {
-    const { x, y } = plan.path.at(way === "start" ? 0 : -1)!;
-    return { x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way === "start" ? 0 : track.length).heading : plan.from.angle, pose: POSES.stand };
-  };
+  const track = plan.path.length > 1 ? trackOf(plan) : null;
+  const standAt = ({ x, y }: CatPlan["path"][number], way: number): Moment => ({ x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way).heading : plan.from.angle, pose: POSES.stand });
   if (stage.kind === "walking" && track) {
     const way = stage.walked * WORLD_SCALE;
     const effort = smooth(0, STARTS_WITHIN, Math.min(way, track.length - way));
     return { ...track.at(way), y: 0, pose: blendPoses(POSES.stand, stride(track, way, plan.pace, effort), effort) };
   }
   if (stage.kind === "leaving") {
-    const rest = { ...restOf(plan.from), y: heightOf(plan.from) };
+    const rest = restOn(plan.from);
     const up = { ...rest, pose: blendPoses(rest.pose, POSES.stand, smooth(0, GETS_UP, stage.share)) };
-    return stage.share < GETS_UP ? up : hop(up, endOf("start"), (stage.share - GETS_UP) / (1 - GETS_UP));
+    return stage.share < GETS_UP ? up : hop(up, standAt(plan.path[0]!, 0), (stage.share - GETS_UP) / (1 - GETS_UP));
   }
-  const seat = { ...restOf(plan.spot), y: heightOf(plan.spot) };
-  const standing = { ...seat, pose: POSES.stand };
+  const seat = restOn(plan.spot);
   if (stage.kind === "resting") return { ...seat, pose: blendPoses(POSES.stand, seat.pose, smooth(0, SETTLES_MS, stage.sinceMs)) };
-  const finish = endOf("finish");
-  return hop(finish, standing, stage.kind === "arriving" ? Math.max(0, (stage.share - CROUCHES) / (1 - CROUCHES)) : 0);
+  const share = stage.kind === "arriving" ? Math.max(0, (stage.share - CROUCHES) / (1 - CROUCHES)) : 0;
+  return hop(standAt(plan.path.at(-1)!, catPathLength(plan) * WORLD_SCALE), { ...seat, pose: POSES.stand }, share);
 }
