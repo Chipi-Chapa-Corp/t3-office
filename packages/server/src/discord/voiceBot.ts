@@ -11,7 +11,6 @@ import {
   GuildMember,
   MessageFlags,
   REST,
-  Routes,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
   type VoiceBasedChannel,
@@ -33,6 +32,7 @@ import {
   generateIntercomChimePcm48kStereo,
   type IntercomChimeKind,
 } from "./audioPcm.ts";
+import { DOOR_COMMANDS, createDoorMessage, openOfficeDoor, registerCommands } from "./officeDoor.ts";
 import { spawnPcm48kStereoDecoder } from "./pcmDecoder.ts";
 import { SpeechGate } from "./speechGate.ts";
 import type { VakhterSession } from "./vakhterSession.ts";
@@ -147,6 +147,9 @@ const VAKHTER_COMMAND = new SlashCommandBuilder()
     sub.setName("leave").setDescription("Отпустить Вахтёра из голосового канала"),
   )
   .addSubcommand((sub) =>
+    sub.setName("door").setDescription("Повесить в этот чат кнопку входа в офис"),
+  )
+  .addSubcommand((sub) =>
     sub.setName("reset").setDescription("Сбросить чат Вахтёра в T3 Code"),
   )
   .addSubcommand((sub) =>
@@ -237,6 +240,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       void this.#reconcileExistingVoicePresence(readyClient.user.id);
     });
 
+    openOfficeDoor(this.#client);
     this.#client.on(Events.InteractionCreate, (interaction) => {
       if (!interaction.isChatInputCommand()) return;
       if (interaction.commandName !== "vakhter") return;
@@ -688,19 +692,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
   async #registerCommands(applicationId: string): Promise<void> {
     const rest = new REST({ version: "10" }).setToken(this.#config.botToken);
-    const body = [VAKHTER_COMMAND.toJSON()];
     try {
-      if (this.#config.guildId) {
-        await rest.put(
-          Routes.applicationGuildCommands(applicationId, this.#config.guildId),
-          { body },
-        );
-      } else {
-        await rest.put(Routes.applicationCommands(applicationId), { body });
-      }
+      await registerCommands(rest, applicationId, this.#config.guildId, [VAKHTER_COMMAND.toJSON(), ...DOOR_COMMANDS]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[t3-office:vakhter] Failed to register /vakhter command: ${msg}\n`);
+      process.stderr.write(`[t3-office:vakhter] Failed to register commands: ${msg}\n`);
     }
   }
 
@@ -736,6 +732,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         content: "Вахтёр вышел из голосового канала.",
         flags: MessageFlags.Ephemeral,
       });
+      return;
+    }
+
+    if (sub === "door") {
+      await interaction.reply(createDoorMessage());
       return;
     }
 
