@@ -136,7 +136,7 @@ export class CellarParty implements Concert {
   }
 
   live({ board, selfId, now, listener, eye, doorOpenness, sounds, particles }: PartyFrame): void {
-    const elapsed = (now - this.#now) / 1000;
+    const elapsed = Math.max(0, now - this.#now) / 1000;
     [this.#state, this.#now, this.#pulling] = [board.state, now, selfId ? { board, selfId } : null];
     const { light, ball, fog, music } = this.#state;
     const dark = smooth(shareOf("light", light, now));

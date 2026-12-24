@@ -46,7 +46,7 @@ float getShadow( sampler2DShadow shadowMap, DirectionalLightShadow light, vec4 s
 }`,
 } as const;
 
-const SUN_INDOORS = "2.0";
+const SUN_INDOORS = "3.0";
 
 const LIGHT = `
 #ifndef FACING_LIGHT

@@ -98,7 +98,7 @@ void main() {
   vCell = ${float(FINEST_CELL)} * exp2( range );
   vIsTowards = step( ${float(RANGES)}, row );
   float height = middle.y + ( level + ${float(0.5 - LEVELS / 2)} ) * vCell;
-  float slab = min( 0.5 * vCell, 0.3 );
+  float slab = min( 0.5 * vCell, 0.3 ) * ( int( storey.y ) == ${CASTS.room} ? - 1.0 : 1.0 );
   float isTouched = step( abs( lamp.y - height ), lamp.w ) * step( storey.z + slab, height ) * step( height, storey.w - slab );
   vec2 rim = vec2( vCell * ${float(CELLS / 2 - 1)} );
   vec2 low = clamp( lamp.xz - lamp.w - middle.xz, - rim, rim );
@@ -139,7 +139,7 @@ void main() {
   float away = max( length( toLamp ), isCast( ${CASTS.window} ) ? 0.7 : 0.2 );
   float fade = max( 0.0, 1.0 - pow4( away / vLamp.w ) );
   vec3 light = vGlow.rgb * fade * fade * pow( away, - vGlow.w ) * smoothstep( 0.1 * vCell, 0.7 * vCell, nearest );
-  if ( isCast( ${CASTS.shaded} ) ) light *= mix( 0.1, 1.0, smoothstep( 0.1, 0.85, toLamp.y / away ) );
+  if ( isCast( ${CASTS.shaded} ) ) light *= mix( 0.03, 1.0, smoothstep( 0.1, 0.85, toLamp.y / away ) );
   gl_FragColor = vec4( mix( light, toLamp / away * dot( light, vec3( 0.2126, 0.7152, 0.0722 ) ), vIsTowards ), 0.0 );
 }
 `;

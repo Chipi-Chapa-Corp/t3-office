@@ -17,8 +17,9 @@ const FRAMES_PER_SECOND = 12;
 const SEEN_WITHIN = 14;
 const HEARD_WITHIN = 15;
 const THROUGH_THE_WALL = 0.2;
-const UNLIT_TONE = 0.45;
-const SCREEN_LAMP = { strength: 2.6, reach: 9, ahead: 0.7 } as const;
+const UNLIT_TONE = 1;
+const GLOOM = 0.2;
+const SCREEN_LAMP = { strength: 4, reach: 9, ahead: 0.7 } as const;
 
 export class Cinema implements Fixture {
   readonly root = new THREE.Group();
@@ -51,6 +52,10 @@ export class Cinema implements Fixture {
 
   get houseLight(): number {
     return houseLightDuring(this.#time);
+  }
+
+  get airLight(): number {
+    return THREE.MathUtils.lerp(GLOOM, 1, this.houseLight);
   }
 
   get screenLamp(): Lamp {

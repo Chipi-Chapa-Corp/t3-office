@@ -27,11 +27,11 @@ function visit(...used: Handle[]) {
   const pulled: Handle[] = [];
   const [party, board] = [new CellarParty(cellar), new Switchboard((request) => request.type === "pull_lever" && pulled.push(request.lever))];
   board.hear(used.reduce((state, handle) => ({ ...state, [handle]: { isOn: true, at: 0, pulls: 1, by: "ann" } }), PLAIN_CELLAR));
-  const standAt = (across: number, out: number, y = cellar.y, doorOpenness = 0) => {
+  const standAt = (across: number, out: number, y = cellar.y, doorOpenness = 0, now = NOW) => {
     const { x, z } = toWorldSpot(cellar, across, out);
     const listener = new THREE.Vector3(x, y, z);
-    party.live({ ...calm, board, selfId: "ann", now: NOW, listener, eye: listener, doorOpenness });
-    return { heard: party.broadcasts[0], beat: party.beatAt(listener), stance: party.stanceAt(listener), deed: party.deedNear(listener) };
+    party.live({ ...calm, board, selfId: "ann", now, listener, eye: listener, doorOpenness });
+    return { heard: party.broadcasts[0], beat: party.beatAt(listener), stance: party.stanceAt(listener), deed: party.deedNear(listener), gloom: party.gloom };
   };
   return { standAt, pulled };
 }
@@ -50,6 +50,13 @@ describe("the party in the cellar", () => {
     expect(new Set(pulled)).toEqual(new Set(HANDLES));
     expect(played).toHaveBeenCalled();
     expect(standAt(0, (SHOP.front + cellar.back) / 2).deed).toBeNull();
+  });
+
+  it("keeps the world lit when the clock of the computer is set back", () => {
+    const { standAt } = visit("light");
+    expect(standAt(0, -4).gloom).toBeGreaterThan(0.9);
+    expect(standAt(0, -4, cellar.y, 0, NOW - 3_600_000).gloom).toBeGreaterThan(0.9);
+    expect(standAt(0, 3, BLOCK_Y).gloom).toBeCloseTo(0);
   });
 
   it("is loud and clear in the room, a dull bass on the steps, duller on the street, and silent further away", () => {

@@ -160,7 +160,7 @@ export class Shops extends ShopRooms {
     const venue = this.venues.livingIn(shop);
     const cinema = this.#cinemas.find((own) => own.shop === shop);
     if (venue) return [...venue.lamps, ...air];
-    return cinema ? [...dimmed([...lamps, ...air], cinema.houseLight), cinema.screenLamp] : [...lamps, ...air];
+    return cinema ? [...dimmed(lamps, cinema.houseLight), ...dimmed(air, cinema.airLight), cinema.screenLamp] : [...lamps, ...air];
   }
 
   runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {
