@@ -7,7 +7,7 @@ import type { Fixture } from "../world/kitBatch.ts";
 import type { TownSeat } from "../world/seats.ts";
 import type { Shop } from "../world/shopPlan.ts";
 import { venueOf } from "./index.ts";
-import { LivingVenue, type VenueFrame } from "./livingVenue.ts";
+import { LivingVenue, roomOf, type VenueFrame } from "./livingVenue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
 const REACH = { open: 34, close: 60 } as const;
@@ -96,7 +96,7 @@ export class Venues implements Fixture {
       const delivery = this.#packages.get(address.name)!;
       if (delivery.unpack()) return;
       if (!delivery.opened) continue;
-      address.living = new LivingVenue(address.name, address.shop, delivery.opened, benches);
+      address.living = new LivingVenue(address.name, address.shop, roomOf(address.shop), delivery.opened, benches);
       this.root.add(address.living.root);
       this.root.updateMatrixWorld(true);
       return;

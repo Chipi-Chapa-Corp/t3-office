@@ -60,7 +60,8 @@ export class LivingVenue {
   readonly seats: TownSeats;
   readonly colliders: ColliderField;
   readonly #name: string;
-  readonly #shop: Shop;
+  readonly #stance: Stance;
+  readonly #room: Room;
   readonly #fixtures: readonly Fixture[];
   readonly #running: Running;
   readonly #lamps: RoomLamp[];
@@ -72,22 +73,22 @@ export class LivingVenue {
   #bends = new Map<string, (skeleton: Skeleton) => void>();
   #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
 
-  constructor(name: string, shop: Shop, { venue, kit, solids }: OpenVenue, benches: BenchStore) {
-    const room = roomOf(shop);
+  constructor(name: string, stance: Stance, room: Room, { venue, kit, solids }: OpenVenue, benches: BenchStore) {
     const { pieces, moving, panes, seats, keys, keeper, lights } = venue.furnish(room);
-    const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(shop, piece));
+    const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
     const batch = new KitBatch(kit, placements, "shop");
-    this.#name = `${name}-${shop.building.seed}`;
-    this.#shop = shop;
+    this.#name = `${name}-${room.seed}`;
+    this.#stance = stance;
+    this.#room = room;
     this.#benches = benches;
     this.#keys = keys;
-    this.#fixtures = [batch, glazeRoom(shop, panes)];
+    this.#fixtures = [batch, glazeRoom(stance, panes)];
     this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...this.#toWorld(at) }));
-    this.post = { ...this.#toWorld(keeper.at), rotY: shop.rotY + keeper.turn };
+    this.post = { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
-    this.colliders = new ColliderField([...collidePieces(shop, pieces, solids), collideKeeper(this.post)]);
+    this.colliders = new ColliderField([...collidePieces(stance, pieces, solids), collideKeeper(this.post)]);
     this.root.add(...this.#fixtures.map(({ root }) => root));
-    this.#running = venue.run(this.#open(room, batch, pieces.length, moving));
+    this.#running = venue.run(this.#open(batch, pieces.length, moving));
   }
 
   get lamps(): readonly RoomLamp[] {
@@ -116,7 +117,7 @@ export class LivingVenue {
   }
 
   deedNear(x: number, z: number): (Deed & { readonly hint: ThingHint }) | null {
-    const { across, out } = toLocalSpot(this.#shop, x, z);
+    const { across, out } = toLocalSpot(this.#stance, x, z);
     const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
     const nearest = this.#deeds.filter((deed) => away(deed) < ARM).toSorted((a, b) => away(a) - away(b))[0];
     if (!nearest) return null;
@@ -148,13 +149,13 @@ export class LivingVenue {
     for (const fixture of this.#fixtures) fixture.dispose();
   }
 
-  #open(room: Room, batch: KitBatch, still: number, moving: Readonly<Record<string, Piece>>): LiveRoom {
+  #open(batch: KitBatch, still: number, moving: Readonly<Record<string, Piece>>): LiveRoom {
     const movers = new Map(Object.entries(moving).map(([mover, piece], i) => [mover, { index: still + i, piece }]));
-    const inWorld = new THREE.Matrix4().makeRotationY(this.#shop.rotY).setPosition(this.#shop.x, this.#shop.y, this.#shop.z);
+    const inWorld = new THREE.Matrix4().makeRotationY(this.#stance.rotY).setPosition(this.#stance.x, this.#stance.y, this.#stance.z);
     const place = new THREE.Matrix4();
     const indexOf = (mover: string) => movers.get(mover)!.index;
     return {
-      room,
+      room: this.#room,
       notes: {
         read: (note) => this.#benches.get(`${this.#name}-${note}`),
         write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
@@ -163,7 +164,7 @@ export class LivingVenue {
         const { index, piece: before } = movers.get(mover)!;
         if (piece.asset !== before.asset) batch.reshape(index, piece.asset);
         if (piece.tint !== before.tint) batch.signal(index, piece.tint ?? PLAIN, 0);
-        batch.move(index, standPiece(this.#shop, piece));
+        batch.move(index, standPiece(this.#stance, piece));
         movers.set(mover, { index, piece });
       },
       pose: (mover, spot) => batch.pose(indexOf(mover), place.multiplyMatrices(inWorld, spot)),
@@ -176,7 +177,7 @@ export class LivingVenue {
       offer: (deed) => this.#deeds.push(deed),
       bend: ({ id }, bend) => this.#bends.set(id, bend),
       direct: (at, pose) => {
-        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#shop.rotY + pose.yaw }, pose };
+        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#stance.rotY + pose.yaw }, pose };
       },
     };
   }
@@ -192,15 +193,15 @@ export class LivingVenue {
   }
 
   #toWorld([across, up, out]: Vec): { readonly x: number; readonly y: number; readonly z: number } {
-    return { ...toWorldSpot(this.#shop, across, out), y: this.#shop.y + up };
+    return { ...toWorldSpot(this.#stance, across, out), y: this.#stance.y + up };
   }
 
   #inRoom({ x, y, z }: THREE.Vector3): Vec {
-    const { across, out } = toLocalSpot(this.#shop, x, z);
-    return [across, y - this.#shop.y, out];
+    const { across, out } = toLocalSpot(this.#stance, x, z);
+    return [across, y - this.#stance.y, out];
   }
 
   #isInside([across, , out]: Vec): boolean {
-    return Math.abs(across) < this.#shop.halfWidth && out > this.#shop.back && out < SHOP.front;
+    return Math.abs(across) < this.#room.halfWidth && out > this.#room.back && out < this.#room.front;
   }
 }
