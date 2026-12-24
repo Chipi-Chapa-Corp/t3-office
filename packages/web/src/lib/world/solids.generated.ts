@@ -534,7 +534,6 @@ export const WORLD_SOLIDS = {
   ],
   cellar_sofa: [
     { x: 0, z: 0, halfW: 1.05, halfD: 0.425, round: 0, bottom: 0, top: 0.495 },
-    { x: 0.313, z: 0.462, halfW: 0.138, halfD: 0.038, round: 0, bottom: 0, top: 0.495 },
     { x: 0, z: -0.275, halfW: 1, halfD: 0.15, round: 0, bottom: 0, top: 0.825 },
     { x: -0.7, z: -0.038, halfW: 0.3, halfD: 0.088, round: 0, bottom: 0, top: 0.825 },
     { x: 0.937, z: 0.125, halfW: 0.063, halfD: 0.25, round: 0, bottom: 0, top: 0.825 },
