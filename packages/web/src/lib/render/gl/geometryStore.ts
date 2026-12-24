@@ -189,10 +189,20 @@ export class GeometryStore {
     this.#state.gl.deleteVertexArray(handle);
   }
 
+  #releaseArraysOf({ id, geometry }: THREE.InstancedMesh): void {
+    const arrays = this.#arrays.get(geometry) ?? new Map<string, VertexArray>();
+    for (const [key, array] of arrays) {
+      if (!key.startsWith(`${id}|`)) continue;
+      this.#deleteArray(array);
+      arrays.delete(key);
+    }
+  }
+
   #watchInstances(mesh: THREE.InstancedMesh): void {
     const stop = () => {
       mesh.removeEventListener("dispose", stop);
       this.#instanced.delete(mesh);
+      this.#releaseArraysOf(mesh);
       this.#releaseBuffer(mesh.instanceMatrix);
       if (mesh.instanceColor) this.#releaseBuffer(mesh.instanceColor);
     };

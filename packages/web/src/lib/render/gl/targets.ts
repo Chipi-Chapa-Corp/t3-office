@@ -18,7 +18,7 @@ export class TargetStore {
   constructor(state: GlState, textures: TextureStore) {
     this.#state = state;
     this.#textures = textures;
-    state.gl.getExtension("EXT_color_buffer_float");
+    for (const name of ["EXT_color_buffer_float", "EXT_color_buffer_half_float"]) state.gl.getExtension(name);
   }
 
   bind(target: THREE.WebGLRenderTarget, layer: number, level: number): void {

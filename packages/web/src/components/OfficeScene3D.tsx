@@ -346,6 +346,7 @@ export interface OfficeScene3DProps {
   readonly onEnterConnectTile: () => void;
   readonly covered: boolean;
   readonly onSceneReady?: () => void;
+  readonly onGraphicsRestored: () => void;
   readonly threads?: readonly T3ThreadSummary[];
   readonly standSummaryByKey?: ReadonlyMap<string, T3StandSummary>;
   readonly mediaItemsByKey?: ReadonlyMap<string, readonly StandMediaItem[]>;
@@ -3342,6 +3343,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+    renderer.domElement.addEventListener("webglcontextrestored", () => propsRef.current.onGraphicsRestored());
 
     const renderGraph = new RenderGraph(scene);
     const cameraView = new CameraView();

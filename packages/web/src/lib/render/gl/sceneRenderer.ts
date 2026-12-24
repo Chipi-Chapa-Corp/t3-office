@@ -186,20 +186,19 @@ function instancesOf(object: Drawable): number | null {
   );
 }
 
-const oneSidedMaterials = new WeakMap<THREE.Material, Map<THREE.Side, THREE.Material>>();
+const sidesByMaterial = new WeakMap<THREE.Material, readonly THREE.Material[]>();
 
-function oneSided(material: THREE.Material, side: THREE.Side): THREE.Material {
-  let sides = oneSidedMaterials.get(material);
+function sidesOf(material: THREE.Material): readonly THREE.Material[] {
+  let sides = sidesByMaterial.get(material);
   if (!sides) {
-    sides = new Map();
-    oneSidedMaterials.set(material, sides);
+    sides = [THREE.BackSide, THREE.FrontSide].map((side) => Object.create(material, { side: { value: side } }) as THREE.Material);
+    sidesByMaterial.set(material, sides);
   }
-  let single = sides.get(side);
-  if (!single) {
-    single = Object.create(material, { side: { value: side } }) as THREE.Material;
-    sides.set(side, single);
-  }
-  return single;
+  return sides;
+}
+
+function needsTwoPasses({ transparent, side, forceSinglePass }: THREE.Material): boolean {
+  return transparent && side === THREE.DoubleSide && !forceSinglePass;
 }
 
 function depthFunctionOf(gl: WebGL, depthFunction: THREE.DepthModes): number {
@@ -269,6 +268,7 @@ export class SceneRenderer {
   readonly #depthMaterials = new Map<THREE.Side, THREE.MeshDepthMaterial>();
   readonly #cutoutDepthMaterials = new WeakMap<THREE.Material, THREE.MeshDepthMaterial>();
   readonly #clearColor = new THREE.Color(0x000000);
+  #isLost = false;
   #pixelRatio = 1;
   #width = 0;
   #height = 0;
@@ -292,6 +292,10 @@ export class SceneRenderer {
       powerPreference: options.powerPreference,
     });
     if (!gl) throw new Error("WebGL 2 is not available");
+    this.domElement.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+      this.#isLost = true;
+    });
     this.#gl = gl;
     this.#multiDraw = gl.getExtension("WEBGL_multi_draw") as MultiDraw | null;
     gl.getExtension("OES_texture_float_linear");
@@ -374,6 +378,7 @@ export class SceneRenderer {
   }
 
   render(scene: THREE.Object3D, camera: THREE.Camera): void {
+    if (this.#isLost) return;
     if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
     if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
     const lights = this.#collect(scene, camera);
@@ -397,7 +402,9 @@ export class SceneRenderer {
     root.traverse((object) => {
       if (!isDrawable(object)) return;
       if (object.layers.test(camera.layers)) {
-        for (const material of [object.material].flat()) if (isDrawn(material)) this.#skinOf(object, material);
+        for (const material of [object.material].flat().filter(isDrawn)) {
+          for (const side of needsTwoPasses(material) ? sidesOf(material) : [material]) this.#skinOf(object, side);
+        }
       }
       if (object.castShadow) this.#compileShadow(object);
     });
@@ -555,13 +562,8 @@ export class SceneRenderer {
   }
 
   #drawBlended({ object, material, group }: DrawCall, camera: THREE.Camera): void {
-    if (material.side !== THREE.DoubleSide || material.forceSinglePass) {
-      this.#draw(object, material, group, camera);
-      return;
-    }
-    for (const side of [THREE.BackSide, THREE.FrontSide]) {
-      this.#draw(object, oneSided(material, side), group, camera);
-    }
+    if (needsTwoPasses(material)) for (const side of sidesOf(material)) this.#draw(object, side, group, camera);
+    else this.#draw(object, material, group, camera);
   }
 
   #drawShadows(camera: THREE.Camera, lights: SceneLights): void {

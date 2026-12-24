@@ -718,6 +718,7 @@ export function disposeObjectSafe(obj: THREE.Object3D): void {
       }
       return;
     }
+    if (child instanceof THREE.InstancedMesh) child.dispose();
     if (child instanceof THREE.Mesh || child instanceof THREE.Points || child instanceof THREE.Line) {
       if (!child.userData.sharedGeometry && child.geometry) {
         child.geometry.dispose();

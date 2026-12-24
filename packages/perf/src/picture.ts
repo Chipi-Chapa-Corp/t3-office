@@ -9,7 +9,7 @@ import { PERF_WORLDS, startPerfOffice } from "./office.ts";
 const { values: options } = parseArgs({
   options: {
     out: { type: "string" },
-    scenes: { type: "string", default: "day,far,night,rain,everyone,close,walk,ownEyes,resized,shop,shopAtNight,bicycle,apple" },
+    scenes: { type: "string", default: "day,far,night,rain,everyone,close,walk,ownEyes,resized,restored,shop,shopAtNight,bicycle,apple" },
     frames: { type: "string", default: "300" },
     chrome: { type: "string" },
     withoutMultiDraw: { type: "boolean", default: false },
@@ -31,6 +31,15 @@ async function hold(page: Page, key: string): Promise<void> {
   await page.keyboard.down(key);
   await page.evaluate(() => window.runFrames(70));
   await page.keyboard.up(key);
+}
+
+async function loseGraphics(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const loss = document.querySelector("canvas")!.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+    loss.loseContext();
+    setTimeout(() => loss.restoreContext(), 500);
+  });
+  await page.waitForTimeout(8000);
 }
 
 const SCENES: Readonly<Record<string, PictureScene>> = {
@@ -59,6 +68,7 @@ const SCENES: Readonly<Record<string, PictureScene>> = {
   },
   apple: { secondsIntoDay: 0, wheel: -300, spawn: [-508, 1255], act: (page) => hold(page, "e") },
   ownEyes: { secondsIntoDay: 0, wheel: -3000 },
+  restored: { secondsIntoDay: 0, wheel: 0, act: loseGraphics },
   resized: { secondsIntoDay: 0, wheel: 0, act: (page) => page.setViewportSize({ width: 900, height: 1100 }) },
 };
 

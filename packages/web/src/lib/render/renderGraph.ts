@@ -287,6 +287,7 @@ class Surface {
 
   update(): void {
     this.#isQueued = false;
+    if (!this.#isObserving) return;
     const { material, values } = this;
     if (this.isStale()) {
       for (const leaf of this.users) leaf.unit.dirty = true;
