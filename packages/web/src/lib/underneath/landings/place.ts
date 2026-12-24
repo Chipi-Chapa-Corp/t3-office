@@ -36,7 +36,7 @@ const PILLARS = [-34, -52, -70].flatMap((out) => [-27, 27].map((across): Vec => 
 
 const CELLAR_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.16 } };
 const SNUFFED: Air = { ...CELLAR_AIR, fog: { color: 0, from: 0, to: 0.6 }, ambient: { color: 0, strength: 0 } };
-const HALL_AIR: Air = { dark: 1, moon: 0, colour: 1, fog: { color: 0x8a4316, from: 14, to: 118 }, ambient: { color: 0x7a5236, strength: 0.2 } };
+const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.9, fog: { color: 0x4f2a14, from: 22, to: 140 }, ambient: { color: 0x7a6450, strength: 0.16 } };
 
 const CANDLE = { reach: 7.5, color: 0xffc592, strength: 5 } as const;
 const LIGHTS = [
@@ -46,7 +46,7 @@ const LIGHTS = [
   { ...CANDLE, at: [-0.5, 1.12 + STOREY.down, 0.1 + STOREY.out] },
   { at: [0, 0.4 - STOREY.down / 2 + 1.2, -halfDepth - RUN / 2], reach: 3.4, color: 0xffbe88, strength: 1.4 },
   { at: [0, 0.4 + STOREY.down / 2 + 1.2, halfDepth + RUN / 2], reach: 3.4, color: 0xffbe88, strength: 1.4 },
-  { at: [0, 1.5, -halfDepth - 0.7], reach: 6.5, color: 0xff8a3a, strength: 0 },
+  { at: [0, 1.5, -halfDepth - 0.7], reach: 5, color: 0xffb070, strength: 0 },
   { at: [-12, HALL.floor + 5, -38], reach: 42, color: 0xffa050, strength: 0 },
   { at: [12, HALL.floor + 5, -60], reach: 46, color: 0xffa050, strength: 0 },
   { at: [0, HALL.floor + 16, -84], reach: 60, color: 0xff7a30, strength: 0 },
@@ -228,7 +228,7 @@ export default {
         live.shine(ABOVE, furniture.above ? CANDLE.strength * flicker : 0);
         live.shine(FLIGHT_DOWN, isLast || turn === 0 && aside === 0 ? 0 : 1.5 * flicker);
         live.shine(FLIGHT_UP, 1.5 * flicker);
-        live.shine(SPILL, 14 * openness * flicker);
+        live.shine(SPILL, 6 * openness * flicker);
         for (const light of IN_THE_HALL) live.shine(light, 46 * openness);
         if (openness > 0) live.breathe(HALL_AIR, GREAT_DOOR.opens);
         else live.breathe(isBlackout ? SNUFFED : CELLAR_AIR, isBlackout ? 0.12 : 0.5);
