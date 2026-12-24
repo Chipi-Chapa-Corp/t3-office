@@ -120,7 +120,7 @@ import {
   stepVehicleRides,
 } from "../lib/vehicleRide.ts";
 import { type Boundary, buildBoundary } from "../lib/boundary3d.ts";
-import { type Gait, RUNNING_LEAN, createGait, findGaitBody, planArmSwing, swingArms } from "../lib/gait3d.ts";
+import { type Gait, createGait, findGaitBody, planArmSwing, swingArms, turnToward } from "../lib/gait3d.ts";
 import { CLEARS_CAR_AT, findImpact, getSlideShare } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
@@ -794,7 +794,8 @@ function createPlayerRig(
 
   const carryMount = new THREE.Group();
   carryMount.position.set(0, 1.56, 0.14);
-  bodyPivot.add(carryMount);
+  const gaitBody = findGaitBody(root);
+  (gaitBody?.spine ?? bodyPivot).add(carryMount);
 
   const stunStarsGroup = new THREE.Group();
   stunStarsGroup.position.set(0, 2.08, 0);
@@ -822,7 +823,6 @@ function createPlayerRig(
           ? Math.PI / 2
           : 0;
   bodyPivot.rotation.y = initYaw;
-  const gaitBody = findGaitBody(root);
 
   return {
     root,
@@ -2966,10 +2966,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
-    syncAvatarsFromStore();
     const syncNextFrame = () => {
       pendingAvatarSyncRef.current = syncAvatarsFromStore;
     };
+    syncNextFrame();
     const unsubscribe = props.avatarStore.subscribe(syncNextFrame);
     return () => {
       unsubscribe();
@@ -5624,7 +5624,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           desiredYaw = Math.atan2(mvx, mvz);
         }
 
-        rig.currentYaw = lerpAngle(rig.currentYaw, desiredYaw, Math.min(1, dt * 12));
+        rig.currentYaw = turnToward(rig.currentYaw, desiredYaw, dt);
         rig.bodyPivot.rotation.y = rig.currentYaw;
         rig.bodyPivot.rotation.z = 0;
         const usesLegs =
@@ -5817,7 +5817,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         } else {
           rig.cigLightIntensity = 0;
-          rig.bodyPivot.rotation.x = rig.running * RUNNING_LEAN;
+          rig.bodyPivot.rotation.x = 0;
         }
 
         if (heldDrink) {
@@ -7115,8 +7115,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           } else {
             jRig.root.position.y = 0;
             jRig.headPivot.rotation.set(0, 0, 0);
-            jRig.currentYaw = lerpAngle(jRig.currentYaw, jState.angle, Math.min(1, dt * 12));
-            jRig.bodyPivot.rotation.set(jRig.running * RUNNING_LEAN, jRig.currentYaw, 0);
+            jRig.currentYaw = turnToward(jRig.currentYaw, jState.angle, dt);
+            jRig.bodyPivot.rotation.set(0, jRig.currentYaw, 0);
             jRig.bodyPivot.position.set(0, 0, 0);
             jRig.root.updateMatrixWorld(true);
             const jGait = jRig.gait?.step(dt, true);

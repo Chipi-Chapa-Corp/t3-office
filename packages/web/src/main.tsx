@@ -1,7 +1,9 @@
 import { App } from "./App.tsx";
 import { getDiscordUser } from "./lib/discordActivity.ts";
+import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { reachLaunchStage } from "./lib/launchTimings.ts";
 import { startApp } from "./lib/liveUpdate.tsx";
+import { joinEarly } from "./lib/roomClient.ts";
 import "./index.css";
 
 if (window.__T3_OFFICE_HOT__) {
@@ -9,5 +11,7 @@ if (window.__T3_OFFICE_HOT__) {
 } else {
   reachLaunchStage("script");
   getDiscordUser().catch(() => undefined);
+  const remembered = new BrowserIdentityProvider().rememberedIdentity();
+  if (remembered) joinEarly(remembered);
   startApp(document.getElementById("root")!, App, import.meta.url);
 }

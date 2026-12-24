@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { hasWakeHotword } from "./hotwords.ts";
-import { transcribeSpeechLocally } from "./localStt.ts";
+import { transcribeSpeechLocally, transcribeTermsLocally } from "./localStt.ts";
 
 const WAV_HEADER_BYTES = 44;
 const spokenCommand = fs
@@ -21,6 +21,11 @@ describe.skipIf(!process.env.STT_MODELS_DIR)("local speech recognition", { timeo
     const text = await transcribeSpeechLocally(spokenCommand);
     expect(hasWakeHotword(text)).toBe(true);
     expect(text.toLowerCase()).toContain("pull request");
+  });
+
+  it("hears developer terms the second time", async () => {
+    const text = await transcribeTermsLocally(spokenCommand, new AbortController().signal);
+    expect(text.toLowerCase()).toContain("реквест");
   });
 
   it("does not invent words when nobody speaks", async () => {
