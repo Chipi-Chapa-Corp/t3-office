@@ -145,12 +145,14 @@ import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
+import { layoutShapeKey } from "../lib/layoutKeys.ts";
 import { type CarRig, Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
+import { createWorldSwatches } from "../lib/world/swatches.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import { hintToSit, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import { STILL } from "../lib/world/sways.ts";
-import { WorldStage } from "../lib/world/worldStage.ts";
+import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { ThingAreas } from "../lib/things/areas.ts";
@@ -292,6 +294,7 @@ export interface MopScrubEvent {
 
 export interface OfficeScene3DProps {
   readonly needsCursor: boolean;
+  readonly onUseMirror: () => void;
   readonly layout: OfficeLayout;
   readonly layoutKey: string;
   readonly avatarStore: AvatarStore;
@@ -1018,6 +1021,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     cameBeforeSittingRef.current = null;
     propsRef.current.soundEngine.playStandSound();
     propsRef.current.onSitSelf(null, pos.x, pos.y, null, null);
+  };
+  const worldStageRef = useRef<WorldStage | null>(null);
+  const findMirror = () => {
+    const pos = localPosRef.current;
+    return pos && !pos.sittingOnId && worldStageRef.current?.mirrorNear(toWorldX(pos.x), toWorldZ(pos.y));
   };
   const pressSeat = (): boolean => {
     const seat = findFreeSeat();
@@ -2716,7 +2724,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;
-    if (!getModelLoadProgress().done) return;
+    if (!getModelLoadProgress().done || props.covered) return;
+    if (prevLayoutRef.current && layoutShapeKey(prevLayoutRef.current) === props.layoutKey) return;
     const maxAniso = Math.min(8, renderer.maxAnisotropy);
     if (prevLayoutRef.current) {
       launchSettledRoomDeparture(prevLayoutRef.current, props.layout, maxAniso);
@@ -2740,7 +2749,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     rebuildWorldWithReservedBounds(props.layout, maxAniso);
     prevLayoutRef.current = props.layout;
-  }, [props.layoutKey]);
+    reachLaunchStage("world");
+  }, [props.layoutKey, props.covered]);
 
   useEffect(() => {
     const activeLayout =
@@ -3185,6 +3195,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           e.preventDefault();
           return;
         }
+        if (findMirror()) {
+          e.preventDefault();
+          propsRef.current.onUseMirror();
+          return;
+        }
         let nearest: PlacedFurniture | null = null;
         let nearestDist = pos.sittingOnId ? 118 : 96;
         for (const item of furnitureByIdRef.current.values()) {
@@ -3369,6 +3384,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     );
     scene.environmentIntensity = 0.6;
     const worldStage = new WorldStage(scene, camera, renderer, atmosphere);
+    worldStageRef.current = worldStage;
     scene.add(things.stage.root, things.effects.root);
     things.listen();
     const walkerSpot = new THREE.Vector3();
@@ -3462,9 +3478,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         await shaderGate.request([drawable]);
       }
     };
+    const worldSwatches = createWorldSwatches();
     const isFirstFrameCompiled = (): boolean => {
       const drawables = renderGraph.firstToCompile();
-      void shaderGate.request(drawables);
+      void shaderGate.request([...worldSwatches, ...drawables]);
       return drawables.every(shaderGate.isOpenFor);
     };
     const hideUncompiled = () => {
@@ -3474,6 +3491,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.updateMatrixWorld(true);
     void preloadOfficeModels();
     const unsubModels = onModelsReady(() => {
+      if (propsRef.current.covered) return;
       rebuildAllWorldAndAssets(true);
       reachLaunchStage("world");
     });
@@ -6271,9 +6289,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
         const freeSeat = findFreeSeat();
+        const mirror = findMirror();
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor ? null : thingAtHand ?? (freeSeat && hintToSit(freeSeat));
+        const hint = propsRef.current.needsCursor ? null : thingAtHand ?? (freeSeat ? hintToSit(freeSeat) : mirror ? hintToLook(mirror) : null);
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
       }
@@ -7328,15 +7347,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       crowd.update();
       renderGraph.update(camera);
-      renderGraph.uploadTextures(renderer);
       const drawsFrame =
         sceneReadyReported ||
-        (worldRef.current !== null &&
+        (isFirstFrameCompiled() &&
+          worldRef.current !== null &&
           worldStage.isReady &&
-          isFirstFrameCompiled() &&
           !propsRef.current.covered &&
           (propsRef.current.selfId === null || localPosRef.current !== null));
       if (drawsFrame) {
+        renderGraph.uploadTextures(renderer);
         hideUncompiled();
         atmosphere.render();
       }

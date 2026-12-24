@@ -1,4 +1,4 @@
 {
-  "cold": { "requests": 70, "kilobytes": 4600, "programs": 60, "rushedPrograms": 4 },
-  "warm": { "requests": 10, "kilobytes": 60, "programs": 60, "rushedPrograms": 4 }
+  "cold": { "requests": 66, "kilobytes": 3900, "programs": 44, "rushedPrograms": 0 },
+  "warm": { "requests": 10, "kilobytes": 60, "programs": 44, "rushedPrograms": 0 }
 }

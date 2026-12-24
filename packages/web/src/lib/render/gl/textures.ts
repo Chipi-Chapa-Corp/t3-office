@@ -24,6 +24,10 @@ interface PixelBlock {
   readonly data: ArrayBufferView | null;
 }
 
+interface CubeFace {
+  readonly mipmaps: readonly { readonly width: number; readonly height: number; readonly data: ArrayBufferView }[];
+}
+
 const UPLOAD_UNIT = 0;
 
 export class TextureStore {
@@ -201,10 +205,11 @@ export class TextureStore {
   #upload(texture: THREE.Texture, unit: number): GpuTexture {
     const { gl } = this.#state;
     const target = targetOf(gl, texture);
+    const isFlat = target === gl.TEXTURE_2D || target === gl.TEXTURE_CUBE_MAP;
     const { format, type, internal } = describeFormat(gl, texture);
-    const image = texture.image as PixelBlock | TexImageSource;
+    const image = (texture instanceof THREE.CubeTexture ? texture.images[0] : texture.image) as PixelBlock | TexImageSource;
     const { width, height } = sizeOf(image);
-    const depth = target === gl.TEXTURE_2D ? 1 : (image as PixelBlock).depth;
+    const depth = isFlat ? 1 : (image as PixelBlock).depth;
     const { mipmaps } = texture as { mipmaps: readonly (PixelBlock | TexImageSource)[] };
     const levels = texture.generateMipmaps ? Math.floor(Math.log2(Math.max(width, height))) + 1 : Math.max(1, mipmaps.length);
     const isVideo = texture instanceof THREE.VideoTexture;
@@ -223,13 +228,19 @@ export class TextureStore {
     if (uploaded.sampling !== sampling) this.applySampling(texture, target);
     uploaded.sampling = sampling;
     if (!isAllocated && !isVideo) {
-      if (target === gl.TEXTURE_2D) gl.texStorage2D(target, levels, internal, width, height);
+      if (isFlat) gl.texStorage2D(target, levels, internal, width, height);
       else gl.texStorage3D(target, levels, internal, width, height, depth);
     }
     uploaded.allocation = allocation;
     uploaded.version = texture.version;
     if (isVideo) {
       gl.texImage2D(target, 0, internal, format, type, texture.image);
+    } else if (texture instanceof THREE.CubeTexture) {
+      (texture.images as readonly CubeFace[]).forEach((face, side) => {
+        face.mipmaps.forEach((mip, level) => {
+          gl.texSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + side, level, 0, 0, mip.width, mip.height, format, type, mip.data);
+        });
+      });
     } else {
       const sources = mipmaps.length > 0 ? mipmaps : [image];
       sources.forEach((source, level) => {
@@ -262,6 +273,7 @@ function sizeOf(image: PixelBlock | TexImageSource): { readonly width: number; r
 function targetOf(gl: WebGL, texture: THREE.Texture): number {
   if (texture instanceof THREE.DataArrayTexture) return gl.TEXTURE_2D_ARRAY;
   if (texture instanceof THREE.Data3DTexture) return gl.TEXTURE_3D;
+  if (texture instanceof THREE.CubeTexture) return gl.TEXTURE_CUBE_MAP;
   return gl.TEXTURE_2D;
 }
 

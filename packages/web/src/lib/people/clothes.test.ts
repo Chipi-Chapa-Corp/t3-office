@@ -14,11 +14,17 @@ const OUTFITS: readonly Partial<Look>[] = [
   { top: "blazer", bottom: "skirt", hair: "bob", build: "slim", shoes: "boots" },
   { top: "knit", bottom: "skirt", hair: "hijab", build: "curvy", shoes: "sneakers" },
   { top: "dress", bottom: "jeans", hair: "long", build: "curvy", shoes: "boots" },
+  { top: "hoodie", bottom: "overalls", hair: "braids", build: "medium", outer: "denim", bag: "backpack" },
+  { top: "tee", bottom: "overalls", hair: "long", build: "broad", bag: "satchel", pin: "star" },
+  { top: "hoodie", bottom: "jeans", hair: "long", build: "sturdy", outer: "puffer", bag: "backpack", headphones: "over-ear" },
+  { top: "dress", bottom: "jeans", hair: "ponytail", build: "curvy", outer: "raincoat", scarf: "knitted", bag: "satchel" },
+  { top: "shirt", bottom: "skirt", hair: "afro", build: "slight", outer: "denim", scarf: "knitted", headphones: "over-ear" },
+  { top: "knit", bottom: "skirt", hair: "bun", build: "medium", outer: "apron", pin: "heart" },
 ];
 
 describe("nothing worn cuts through what is worn over it", () => {
   it.each(OUTFITS.map((outfit) => ({ name: Object.values(outfit).join(", "), outfit })))("$name", ({ outfit }) => {
-    const { skeleton, findPokes } = fit({ ...lookOfIdentity("model"), ...outfit });
+    const { skeleton, findPokes } = fit({ ...lookOfIdentity("model"), outer: "none", scarf: "none", bag: "none", headphones: "none", pin: "none", ...outfit });
     for (const pose of POSES) {
       for (const moment of play(pose, skeleton)) {
         const deep = findPokes().filter(({ depth }) => depth > DEEP);

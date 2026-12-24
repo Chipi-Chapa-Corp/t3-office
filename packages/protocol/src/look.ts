@@ -30,10 +30,19 @@ export const LOOK_OPTIONS = {
   topColor: [...CLOTH, ...USER_COLORS],
   topPattern: ["plain", "stripes", "check", "dots"],
   topAccent: CLOTH,
-  bottom: ["jeans", "chinos", "shorts", "skirt"],
+  bottom: ["jeans", "chinos", "shorts", "skirt", "overalls"],
   bottomColor: CLOTH,
   shoes: ["sneakers", "boots", "loafers"],
   shoesColor: CLOTH,
+  outer: ["none", "denim", "puffer", "raincoat", "apron"],
+  outerColor: [...CLOTH.slice(11), ...CLOTH.slice(0, 11)],
+  scarf: ["none", "knitted"],
+  scarfColor: [...CLOTH.slice(5), ...CLOTH.slice(0, 5)],
+  bag: ["none", "backpack", "satchel"],
+  bagColor: [...CLOTH.slice(18), ...CLOTH.slice(0, 18)],
+  headphones: ["none", "over-ear"],
+  headphonesColor: [...CLOTH.slice(22), ...CLOTH.slice(0, 22)],
+  pin: ["none", "star", "heart", "smile", "leaf"],
 } as const;
 
 type LookOptions = typeof LOOK_OPTIONS;
@@ -97,6 +106,8 @@ export function randomLook(random: () => number): Look {
   const pick = <T>(options: readonly T[]): T => options[Math.floor(random() * options.length)]!;
   const mostly = <T>(share: number, usual: T, options: readonly T[]): T => (random() < share ? usual : pick(options));
   const { build, height, eyes, eyeShape, brows, nose, freckles, facialHair, glasses, hair, hairColor, top, topPattern, bottom, shoes } = LOOK_OPTIONS;
+  const { outer, outerColor, scarf, bag, headphones, pin } = LOOK_OPTIONS;
+  const harmony = pick(HARMONIES);
   const skin = pick(LOOK_OPTIONS.skin);
   const isDeep = LOOK_OPTIONS.skin.indexOf(skin) >= 5;
   return {
@@ -116,8 +127,21 @@ export function randomLook(random: () => number): Look {
     topPattern: mostly(0.45, "plain", topPattern),
     bottom: pick(bottom),
     shoes: pick(shoes),
-    ...pick(HARMONIES),
+    ...harmony,
+    outer: mostly(0.6, "none", outer.filter((coat) => coat !== "apron")),
+    outerColor: pick(outerColor),
+    scarf: mostly(0.8, "none", scarf),
+    scarfColor: harmony.topAccent,
+    bag: mostly(0.6, "none", bag),
+    bagColor: harmony.shoesColor,
+    headphones: mostly(0.8, "none", headphones),
+    headphonesColor: harmony.shoesColor,
+    pin: mostly(0.7, "none", pin),
   };
+}
+
+export function lookOfShopkeeper(seed: string, apronColor: Look["outerColor"]): Look {
+  return { ...lookOfIdentity(seed), outer: "apron", outerColor: apronColor, scarf: "none", bag: "none", headphones: "none" };
 }
 
 export function lookOfIdentity(externalUserId: string): Look {

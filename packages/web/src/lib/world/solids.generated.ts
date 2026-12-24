@@ -817,6 +817,18 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.137, halfW: 0.6, halfD: 0.013, round: 0, bottom: 0, top: 2.01 },
     { x: 0, z: -0.112, halfW: 0.6, halfD: 0.012, round: 0, bottom: 1.39, top: 2.01 },
   ],
+  mirror: [
+    { x: 0, z: 0.013, halfW: 0.4, halfD: 0.088, round: 0, bottom: 0, top: 0.207 },
+    { x: 0, z: -0.013, halfW: 0.475, halfD: 0.062, round: 0, bottom: 0, top: 0.207 },
+    { x: 0, z: 0, halfW: 0.475, halfD: 0.075, round: 0, bottom: 0, top: 1.064 },
+    { x: 0, z: -0.013, halfW: 0.425, halfD: 0.062, round: 0, bottom: 0, top: 1.431 },
+    { x: 0, z: -0.025, halfW: 0.425, halfD: 0.05, round: 0, bottom: 0, top: 1.607 },
+    { x: 0, z: -0.038, halfW: 0.425, halfD: 0.037, round: 0, bottom: 0, top: 1.906 },
+    { x: 0, z: -0.088, halfW: 0.4, halfD: 0.012, round: 0, bottom: 1.356, top: 1.948 },
+    { x: -0.412, z: -0.088, halfW: 0.013, halfD: 0.012, round: 0, bottom: 1.52, top: 1.938 },
+    { x: 0.413, z: -0.088, halfW: 0.013, halfD: 0.012, round: 0, bottom: 1.52, top: 1.938 },
+    { x: 0, z: -0.113, halfW: 0.4, halfD: 0.013, round: 0, bottom: 1.771, top: 1.938 },
+  ],
   mirror_station: [
     { x: 0, z: 0, halfW: 0.625, halfD: 0.175, round: 0, bottom: 0, top: 0.885 },
     { x: 0, z: -0.1, halfW: 0.575, halfD: 0.075, round: 0, bottom: 0, top: 2.09 },
