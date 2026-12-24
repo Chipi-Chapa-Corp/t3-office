@@ -39,7 +39,7 @@ function lowestPoint(spot: ThingSpot, pieces: readonly ThingPiece[]): number {
 
 describe.each(kinds)("%s", (_kind, spec) => {
   it("touches the ground in every way it can rest, and never sinks into it", () => {
-    for (const [name, rest] of Object.entries(spec.rests)) {
+    for (const [name, rest] of Object.entries({ put: spec.rests.put, ...spec.rests.fallen })) {
       const lowest = lowestPoint(restOn(rest, FLAT), spec.pieces(rest.motion));
       expect(lowest, name).toBeGreaterThan(-0.015);
       expect(lowest, name).toBeLessThan(0.015);
