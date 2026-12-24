@@ -1,8 +1,10 @@
 import type { KeeperPose } from "../../world/keeper.ts";
+import { type ArmPose, poseArm } from "../../people/armPose.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { pointed } from "../kitchen/inHand.ts";
 import { bubble, slurp } from "../kitchen/sounds.ts";
 import { type Source, steam, type Wisp } from "../kitchen/steam.ts";
-import type { Guest, LiveRoom, Moment, Piece, Running, SeatKey } from "../venue.ts";
+import type { Guest, GuestBody, LiveRoom, Moment, Piece, Running, SeatKey } from "../venue.ts";
 import { lay, type Lump, sized } from "./heaps.ts";
 import { canSlurp, contentOf, filled, isBroth, isEaten, type Item, ITEMS, leftOf, type Meal, MOUTHFULS, POTTERY, servedBowl, takes, writeMeal } from "./meal.ts";
 import { isMoonBowl } from "./moon.ts";
@@ -16,15 +18,16 @@ const HOVERING = 6;
 const TIMES = { flies: 0.55, pours: 0.9, slurps: 0.55, between: 0.62, cheers: 2.4 } as const;
 const BREATH = 4;
 const ARC = 0.3;
-const MOUTH = { away: 0.02, up: 1.38 } as const;
-const HANGS = 0.61;
-const LEANS = { by: 0.34, hurry: 9, arm: -0.95, inward: 0.22, elbow: -1.75 } as const;
+const STRAND = 0.33;
+const LEANS = { by: 0.4, hurry: 9 } as const;
+const EATS: ArmPose = { on: "head", at: [0.085, 1.37, 0.23], elbowOut: 0.35, palm: null, fold: 0.85, thumb: 0 };
+const PINCHED = 0.07;
 const SWING = { far: 0.3, fast: 4.2, calms: 0.9, for: 6 } as const;
 const CHEER: KeeperPose = { yaw: 0, headYaw: 0, headPitch: -0.1, isWaving: false, right: [-2.7, 0.1, -0.35], left: [-2.7, -0.35] };
 const POTS: Readonly<Record<"broth" | "noodles", Vec>> = { broth: [0.5, HEARTH.top + 0.5, -4.51], noodles: [-0.5, HEARTH.top + 0.4, -4.51] };
 const TRAY_OF: Partial<Readonly<Record<Item, number>>> = { scallions: 0, egg: 1, pork: 2, naruto: 3, corn: 4, bamboo: 5, seaweed: 6 };
 
-export type Mover = `part${number}` | `ladle${number}` | `strand${number}` | `choice${number}` | `lantern${number}` | Wisp;
+export type Mover = `part${number}` | `ladle${number}` | `strand${number}` | `chopsticks${number}` | `choice${number}` | `lantern${number}` | Wisp;
 export const SEAT_KEYS: readonly SeatKey[] = [
   { code: "KeyA", label: "A", verb: "Back" },
   { code: "KeyD", label: "D", verb: "Next" },
@@ -83,13 +86,14 @@ function dish(meal: Meal, ground: Ground, back: number, seconds: number): Piece[
 const bowls = PLACES.map((place, seat) => bowlAt(place, ((seat % 5) - 2) * 0.1));
 
 function ladleOver({ across, deep, up, turn }: Ground, seconds: number): Piece {
-  return { asset: "ladle", at: [across, up + 0.56 + 0.05 * Math.sin((Math.PI * seconds) / TIMES.pours), -deep], turn, pitch: -0.55 * ease((seconds / TIMES.pours) * 2) };
+  return { asset: "ladle", at: [across - Math.sin(turn) * 0.06, up + 0.5 + 0.05 * Math.sin((Math.PI * seconds) / TIMES.pours), -deep - Math.cos(turn) * 0.06], turn, pitch: -0.55 * ease((seconds / TIMES.pours) * 2) };
 }
 
-function strandAt(seat: number, sucked: number): Piece {
-  const [across, deep] = before(PLACES[seat]!, MOUTH.away, -0.03);
-  return { asset: "slurped_noodles", at: [across, MOUTH.up, -deep], turn: PLACES[seat]!.turn, pitch: HANGS, scale: [1, Math.max(0.05, 1 - sucked), 1] };
-}
+const restingChopsticks = (seat: number): Piece => {
+  const [across, deep] = before(PLACES[seat]!, COUNTER.depth / 2 - 0.03, 0.162);
+  return { asset: "chopsticks", at: [across, COUNTER.top + 0.014, -deep], turn: PLACES[seat]!.turn };
+};
+const strandAt = (seat: number): Piece => ({ asset: "slurped_noodles", at: [bowls[seat]!.across, bowls[seat]!.up + 0.4, -bowls[seat]!.deep] });
 
 export const lanternAt = ([across, deep]: readonly [number, number], height: number, roll = 0): Piece => ({ asset: "lantern", at: [across, height, -deep], roll });
 
@@ -102,7 +106,8 @@ export function tableware(lanterns: readonly (readonly [number, number])[], heig
     return [
       ...Array.from({ length: PARTS }, (__, i) => [`part${seat * PARTS + i}`, laid[i] ?? empty!] as const),
       [`ladle${seat}`, ladleOver(ground, 0)] as const,
-      [`strand${seat}`, strandAt(seat, 0)] as const,
+      [`strand${seat}`, strandAt(seat)] as const,
+      [`chopsticks${seat}`, restingChopsticks(seat)] as const,
     ];
   });
   return Object.fromEntries([
@@ -113,7 +118,7 @@ export function tableware(lanterns: readonly (readonly [number, number])[], heig
   ]);
 }
 
-export function eat({ room, notes, move, show, play, bend, direct }: LiveRoom<Mover>, lanterns: readonly (readonly [number, number])[], keeper: Vec): Running {
+export function eat({ room, notes, move, pose, show, play, bend, direct }: LiveRoom<Mover>, lanterns: readonly (readonly [number, number])[], keeper: Vec): Running {
   const drawn = new Map<number, number>();
   const heard = new Map<number, number>();
   const leaning = PLACES.map(() => 0);
@@ -149,8 +154,8 @@ export function eat({ room, notes, move, show, play, bend, direct }: LiveRoom<Mo
 
   function hover(you: Guest | undefined, clock: number): void {
     const seat = you && seatOf(you);
-    const meal = seat === undefined ? null : look(seat, clock).meal;
-    const item = meal && !isEaten(meal) && takes(meal, ITEMS[chosen]!) ? ITEMS[chosen]! : null;
+    const { meal, seconds } = seat === undefined ? { meal: null, seconds: 0 } : look(seat, clock);
+    const item = meal && seconds > TIMES.pours && !isEaten(meal) && takes(meal, ITEMS[chosen]!) ? ITEMS[chosen]! : null;
     const pieces = item ? lay(sized(contentOf(item), isBroth(item) ? 0.5 : 0.8, [0, 0, 0]), { ...bowls[seat!]!, up: bowls[seat!]!.up + 0.17 + 0.008 * Math.sin(clock * 3) }) : [];
     for (let i = 0; i < HOVERING; i += 1) {
       show(`choice${i}`, i < pieces.length);
@@ -197,17 +202,25 @@ export function eat({ room, notes, move, show, play, bend, direct }: LiveRoom<Mo
       const { meal, seconds } = look(seat, clock);
       const isSlurping = guest !== undefined && (meal?.mouthfuls ?? 0) > 0 && seconds < TIMES.slurps;
       show(`strand${seat}`, isSlurping);
-      if (isSlurping) move(`strand${seat}`, strandAt(seat, seconds / TIMES.slurps));
       const wanted = guest && (meal?.mouthfuls ?? 0) > 0 && seconds < TIMES.between * 1.4 ? 1 : 0;
+      const wasEating = leaning[seat]! > 0.01;
       leaning[seat]! += (wanted - leaning[seat]!) * (1 - Math.exp(-dt * LEANS.hurry));
       const share = leaning[seat]!;
-      if (guest && share > 0.01) bend(guest, ({ spine, rightArm, rightElbow }) => {
-        spine.rotation.x = LEANS.by * share;
-        rightArm.rotation.x += (LEANS.arm - rightArm.rotation.x) * share;
-        rightArm.rotation.z += (LEANS.inward - rightArm.rotation.z) * share;
-        rightElbow.rotation.x += (LEANS.elbow - rightElbow.rotation.x) * share;
-      });
+      const isEating = guest !== undefined && share > 0.01;
+      if (isEating) bend(guest, (body) => bringToMouth(seat, body, share, seconds / TIMES.slurps));
+      else if (wasEating) move(`chopsticks${seat}`, restingChopsticks(seat));
     }
+  }
+
+  function bringToMouth(seat: number, { skeleton, bearer, spotOf }: GuestBody, share: number, sucked: number): void {
+    skeleton.spine.rotation.x = LEANS.by * share;
+    poseArm(bearer, 1, EATS, share, null);
+    const { across, up, deep } = bowls[seat]!;
+    const [mouth, hand, soup]: readonly Vec[] = [spotOf(skeleton.mouth), spotOf(skeleton.rightHand), [across, up + 0.07, -deep]];
+    const reach = Math.hypot(...mouth!.map((part, axis) => part - soup![axis]!));
+    const pinched = mouth!.map((part, axis) => part + ((soup![axis]! - part) * PINCHED) / reach) as unknown as Vec;
+    pose(`chopsticks${seat}`, pointed([0, 0, 1], hand!, pinched, PINCHED));
+    if (sucked < 1) pose(`strand${seat}`, pointed([0, -1, 0], mouth!, soup!, 0, [1, (Math.max(0.1, 1 - sucked) * reach) / STRAND, 1]));
   }
 
   function cheer(guests: readonly Guest[], clock: number): void {

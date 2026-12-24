@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Bench } from "@t3-office/protocol";
+import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
 import * as THREE from "three";
-import { BONES } from "../../people/form.ts";
-import type { Skeleton } from "../../people/skeleton.ts";
+import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { eat, type Mover, tableware } from "./eating.ts";
 import { canSlurp, isBroth, isEaten, ITEMS, leftOf, type Meal, MOUTHFULS, readMeal, takes, writeMeal } from "./meal.ts";
@@ -16,7 +15,9 @@ function openBar() {
   const notes = new Map<string, Bench>();
   const [shown, placed] = [new Map<Mover, boolean>(), new Map<Mover, Piece>()];
   const heard: string[] = [];
-  const skeleton = Object.fromEntries(BONES.map((bone) => [bone, new THREE.Object3D()])) as unknown as Skeleton;
+  const posed = new Set<Mover>();
+  const skeleton = createSkeleton(encodeLook(defaultLook("Ann")));
+  const bearer = bearerBodyOf(gaitBodyOf(skeleton.root, skeleton), skeleton);
   let clock = 1000;
   const live: LiveRoom<Mover> = {
     room: ROOM,
@@ -25,10 +26,10 @@ function openBar() {
     show: (name, isShown) => void shown.set(name, isShown),
     play: (ring) => void heard.push(ring.name),
     offer: (_: Deed) => undefined,
-    pose: () => undefined,
+    pose: (name) => void posed.add(name),
     signal: () => undefined,
     shine: () => undefined,
-    bend: (_, bend) => bend(skeleton),
+    bend: (_, bend) => bend({ skeleton, bearer, spotOf: (joint) => joint.getWorldPosition(new THREE.Vector3()).toArray() }),
     direct: () => undefined,
   };
   const running = eat(live, [[0, 2]], [0, 0, -3.7]);
@@ -40,7 +41,7 @@ function openBar() {
     wait(FRAME, guests, [code]);
     wait(1, guests);
   };
-  return { notes, shown, placed, heard, skeleton, sit, wait, tap, meal: (stool: number) => readMeal(notes.get(`bowl${stool - 1}`) ?? null, null) };
+  return { notes, shown, placed, heard, posed, skeleton, sit, wait, tap, meal: (stool: number) => readMeal(notes.get(`bowl${stool - 1}`) ?? null, null) };
 }
 
 describe("a bowl of ramen", () => {
@@ -114,6 +115,17 @@ describe("somebody at the counter", () => {
     expect(skeleton.spine.rotation.x).toBeLessThan(0.02);
   });
 
+  it("eats with the chopsticks and puts them back where they lay", () => {
+    const { sit, wait, posed, placed } = openBar();
+    const you = [sit(1)];
+    wait(1, you, ["Space"]);
+    expect(posed.has("chopsticks0")).toBe(true);
+    expect(posed.has("chopsticks3")).toBe(false);
+    expect(placed.has("chopsticks0")).toBe(false);
+    wait(4, you);
+    expect(placed.get("chopsticks0")).toEqual(tableware([[0, 2]], 2.8).chopsticks0);
+  });
+
   it("hides what was eaten", () => {
     const { sit, wait, shown } = openBar();
     const visible = () => [...shown].filter(([name, isShown]) => isShown && name.startsWith("part")).length;
@@ -167,6 +179,6 @@ describe("somebody at the counter", () => {
   });
 
   it("has every bowl laid with models from the start", () => {
-    expect(new Set(Object.values(tableware([[0, 2]], 2.8)).map(({ asset }) => asset))).toEqual(new Set(["bowl", "broth", "noodles", "pork_slice", "egg_half", "seaweed_sheet", "fish_cake", "bamboo_shoot", "scallion_pinch", "corn_pinch", "butter", "chili_threads", "ladle", "slurped_noodles", "lantern", "wisp"]));
+    expect(new Set(Object.values(tableware([[0, 2]], 2.8)).map(({ asset }) => asset))).toEqual(new Set(["bowl", "broth", "noodles", "pork_slice", "egg_half", "seaweed_sheet", "fish_cake", "bamboo_shoot", "scallion_pinch", "corn_pinch", "butter", "chili_threads", "ladle", "slurped_noodles", "chopsticks", "lantern", "wisp"]));
   });
 });

@@ -48,7 +48,6 @@ function layPlace(place: Place, i: number): Piece[] {
     stand("stool", ...before(place, -0.3), 0, place.turn),
     stand("place_mat", ...before(place, middle), COUNTER.top, place.turn),
     stand("spoon", ...before(place, BOWL_AWAY, 0.105), COUNTER.top + 0.007, place.turn + 0.1),
-    stand("chopsticks", ...before(place, middle, 0.162), COUNTER.top + 0.014, place.turn),
     ...(i % 2 ? CONDIMENTS.map(({ asset, aside, up, ...finish }) => stand(asset, ...before(place, COUNTER.ledge.from + 0.1, 0.02 + aside), COUNTER.ledge.top + up, place.turn, finish)) : []),
   ];
 }

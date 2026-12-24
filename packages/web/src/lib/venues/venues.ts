@@ -3,6 +3,7 @@ import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { onRelease } from "../releases.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { TownSeat } from "../world/seats.ts";
@@ -83,8 +84,8 @@ export class Venues implements Fixture {
     for (const living of this.#living) living.release(code);
   }
 
-  bend(guest: string, skeleton: Skeleton): void {
-    for (const living of this.#living) living.bend(guest, skeleton);
+  bend(guest: string, skeleton: Skeleton, bearer: BearerBody): void {
+    for (const living of this.#living) living.bend(guest, skeleton, bearer);
   }
 
   step(frame: VenueFrame): void {
