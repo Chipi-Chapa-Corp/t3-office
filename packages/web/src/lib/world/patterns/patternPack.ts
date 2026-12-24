@@ -1,4 +1,4 @@
-import { openSheets, type Painted, type Sheet, SHEETS, sizeOf } from "./sheet.ts";
+import { openSheet, type Sheet, sizeOf } from "./sheet.ts";
 
 function translate({ size, layers, channels }: Sheet, pixels: Uint8ClampedArray, packed: Uint8Array, isOpening: boolean): void {
   const line = size * channels;
@@ -23,22 +23,14 @@ function translate({ size, layers, channels }: Sheet, pixels: Uint8ClampedArray,
   }
 }
 
-function translateAll(painted: Painted, packed: Uint8Array, isOpening: boolean): void {
-  let from = 0;
-  for (const name of Object.keys(SHEETS) as (keyof Painted)[]) {
-    translate(SHEETS[name], painted[name], packed.subarray(from), isOpening);
-    from += sizeOf(SHEETS[name]);
-  }
-}
-
-export function packPatterns(painted: Painted): Uint8Array {
-  const packed = new Uint8Array(Object.values(SHEETS).reduce((size, sheet) => size + sizeOf(sheet), 0));
-  translateAll(painted, packed, false);
+export function packSheet(sheet: Sheet, pixels: Uint8ClampedArray): Uint8Array<ArrayBuffer> {
+  const packed = new Uint8Array(sizeOf(sheet));
+  translate(sheet, pixels, packed, false);
   return packed;
 }
 
-export function unpackPatterns(packed: Uint8Array): Painted {
-  const painted = openSheets();
-  translateAll(painted, packed, true);
-  return painted;
+export function unpackSheet(sheet: Sheet, packed: Uint8Array): Uint8ClampedArray<ArrayBuffer> {
+  const pixels = openSheet(sheet);
+  translate(sheet, pixels, packed, true);
+  return pixels;
 }

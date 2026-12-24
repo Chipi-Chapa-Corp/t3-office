@@ -1,10 +1,11 @@
 import { expect, it } from "vitest";
 import { householdUniforms, wakeHouseholds } from "../households.ts";
 import { HABIT, HOUSEHOLDS } from "../windows.ts";
-import { packPatterns, unpackPatterns } from "./patternPack.ts";
+import { packSheet, unpackSheet } from "./patternPack.ts";
 import { paintPatterns } from "./patterns.ts";
-import { PICTURES, WEAVES } from "./sheet.ts";
+import { PICTURES, SHEET_NAMES, SHEETS, WEAVES } from "./sheet.ts";
 
+const LARGEST_COMPRESSED_FILE = 4 * 1024 * 1024;
 const painted = paintPatterns();
 
 function weaveAt(layer: number, along: number, across: number, isRow: boolean): readonly [tone: number, edge: number] {
@@ -20,9 +21,11 @@ function coverAt(layer: number, column: number, row: number): number {
 }
 
 it("brings the paint from the build to the browser byte for byte", () => {
-  const again = unpackPatterns(packPatterns(painted));
-  expect(Buffer.compare(Buffer.from(again.weaves), Buffer.from(painted.weaves))).toBe(0);
-  expect(Buffer.compare(Buffer.from(again.pictures), Buffer.from(painted.pictures))).toBe(0);
+  for (const name of SHEET_NAMES) {
+    const packed = packSheet(SHEETS[name], painted[name]);
+    expect(packed.length).toBeLessThanOrEqual(LARGEST_COMPRESSED_FILE);
+    expect(Buffer.compare(Buffer.from(unpackSheet(SHEETS[name], packed)), Buffer.from(painted[name]))).toBe(0);
+  }
 });
 
 it.each(["noise", "slate", "ivy"] as const)("repeats %s without a sharper step than it has inside", (name) => {

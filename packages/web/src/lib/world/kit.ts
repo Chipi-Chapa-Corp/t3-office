@@ -8,7 +8,7 @@ import type { CarveJob, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
 import { publicAssetUrl } from "../appUrl.ts";
 import { hangPatterns } from "./patterns/patternTextures.ts";
-import { type Painted, PATTERN_PACK } from "./patterns/sheet.ts";
+import { packOf, type Painted } from "./patterns/sheet.ts";
 import { onRelease } from "../releases.ts";
 import { takeFromShelf } from "./shelf.ts";
 
@@ -81,7 +81,7 @@ async function assemble(): Promise<Kit> {
 }
 
 export function orderPatterns(): Promise<void> {
-  patterns ??= ask<Painted>(hire(), { work: { kind: "patterns", url: publicAssetUrl(`/${PATTERN_PACK}`) }, label: null, isLast: true }).then((parcel) => hangPatterns(openParcel(parcel)));
+  patterns ??= ask<Painted>(hire(), { work: { kind: "patterns", urls: { weaves: publicAssetUrl(`/${packOf("weaves")}`), pictures: publicAssetUrl(`/${packOf("pictures")}`), murals: publicAssetUrl(`/${packOf("murals")}`) } }, label: null, isLast: true }).then((parcel) => hangPatterns(openParcel(parcel)));
   return patterns;
 }
 
