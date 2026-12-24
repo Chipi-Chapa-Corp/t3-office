@@ -10,6 +10,7 @@ const LIFT = 1.75;
 const UPRIGHTNESS = (CELLS / LEVELS) * 1.35;
 const MOST_LAMPS = 256;
 const FLOATS = 16;
+const ROWS = RANGES * 2;
 
 const cellOf = (range: number) => FINEST_CELL * 2 ** range;
 const WIDEST = (cellOf(RANGES - 1) * CELLS) / 2;
@@ -45,20 +46,26 @@ export const lampVolumeUniforms = {
 };
 
 export const LAMP_VOLUME_GLSL = `
-uniform sampler3D uLampVolume;
+uniform sampler2D uLampVolume;
 uniform vec3 uLampFocus;
 uniform vec3 uLampMiddles[ ${RANGES} ];
 struct Lamplight { vec3 color; vec3 towards; };
+vec4 lampSlice( vec2 across, float level, float row ) {
+  return texture( uLampVolume, ( vec2( level, row ) + across ) / vec2( ${float(LEVELS)}, ${float(ROWS)} ) );
+}
 Lamplight lamplightAt( vec3 spot, vec3 facing, float grain ) {
   vec3 away = abs( spot - uLampFocus );
   float far = max( max( away.x, away.z ), away.y * ${float(UPRIGHTNESS)} ) / ${float((CELLS / 2 - MARGIN) * FINEST_CELL)};
   float range = clamp( ceil( log2( max( far, 0.01 ) ) + 0.12 * grain ), 0.0, ${float(RANGES - 1)} );
   float cell = ${float(FINEST_CELL)} * exp2( range );
   vec3 at = ( spot + facing * cell - uLampMiddles[ int( range ) ] ) / cell;
-  vec2 across = at.xz / ${float(CELLS)} + 0.5;
-  float up = ( clamp( at.y + ${float(LEVELS / 2)}, 0.5, ${float(LEVELS - 0.5)} ) + range * ${float(LEVELS)} ) / ${float(LEVELS * RANGES * 2)};
-  vec3 color = texture( uLampVolume, vec3( across, up ) ).rgb;
-  return Lamplight( color, texture( uLampVolume, vec3( across, up + 0.5 ) ).xyz / max( luminance( color ), 1e-4 ) );
+  vec2 across = clamp( at.xz / ${float(CELLS)} + 0.5, ${float(0.5 / CELLS)}, ${float(1 - 0.5 / CELLS)} );
+  float height = clamp( at.y + ${float(LEVELS / 2 - 0.5)}, 0.0, ${float(LEVELS - 1.001)} );
+  float level = floor( height );
+  float share = height - level;
+  vec3 color = mix( lampSlice( across, level, range ), lampSlice( across, level + 1.0, range ), share ).rgb;
+  vec3 towards = mix( lampSlice( across, level, range + ${float(RANGES)} ), lampSlice( across, level + 1.0, range + ${float(RANGES)} ), share ).xyz;
+  return Lamplight( color, towards / max( luminance( color ), 1e-4 ) );
 }
 `;
 
@@ -67,9 +74,9 @@ attribute vec4 lamp;
 attribute vec4 glow;
 attribute vec4 room;
 attribute vec4 storey;
-uniform vec3 uMiddle;
-uniform float uCell;
-uniform float uHeight;
+uniform vec3 uLampMiddles[ ${RANGES} ];
+flat varying float vCell;
+flat varying float vIsTowards;
 flat varying vec4 vLamp;
 flat varying vec4 vGlow;
 flat varying vec4 vRoom;
@@ -80,19 +87,28 @@ void main() {
   vGlow = glow;
   vRoom = room;
   vTurn = storey.xy;
-  float slab = min( 0.5 * uCell, 0.3 );
-  float isTouched = step( abs( lamp.y - uHeight ), lamp.w ) * step( storey.z + slab, uHeight ) * step( uHeight, storey.w - slab );
-  vec2 low = max( lamp.xz - lamp.w, uMiddle.xz - uCell * ${float(CELLS / 2 - 1)} );
-  vec2 high = min( lamp.xz + lamp.w, uMiddle.xz + uCell * ${float(CELLS / 2 - 1)} );
-  vec2 spot = mix( low, max( low, high ), position.xy * isTouched );
-  vSpot = vec3( spot.x, uHeight, spot.y );
-  gl_Position = vec4( ( spot - uMiddle.xz ) / ( uCell * ${float(CELLS / 2)} ), 0.0, 1.0 );
+  float level = mod( position.z, ${float(LEVELS)} );
+  float row = floor( position.z / ${float(LEVELS)} );
+  float range = mod( row, ${float(RANGES)} );
+  vec3 middle = uLampMiddles[ int( range ) ];
+  vCell = ${float(FINEST_CELL)} * exp2( range );
+  vIsTowards = step( ${float(RANGES)}, row );
+  float height = middle.y + ( level + ${float(0.5 - LEVELS / 2)} ) * vCell;
+  float slab = min( 0.5 * vCell, 0.3 );
+  float isTouched = step( abs( lamp.y - height ), lamp.w ) * step( storey.z + slab, height ) * step( height, storey.w - slab );
+  vec2 rim = vec2( vCell * ${float(CELLS / 2 - 1)} );
+  vec2 low = clamp( lamp.xz - lamp.w - middle.xz, - rim, rim );
+  vec2 high = clamp( lamp.xz + lamp.w - middle.xz, - rim, rim );
+  vec2 spot = mix( low, high, position.xy * isTouched );
+  vSpot = vec3( middle.x + spot.x, height, middle.z + spot.y );
+  vec2 across = spot / ( vCell * ${float(CELLS)} ) + 0.5;
+  gl_Position = vec4( ( vec2( level, row ) + across ) / vec2( ${float(LEVELS / 2)}, ${float(ROWS / 2)} ) - 1.0, 0.0, 1.0 );
 }
 `;
 
 const FRAGMENT = `
-uniform float uCell;
-uniform float uIsTowards;
+flat varying float vCell;
+flat varying float vIsTowards;
 flat varying vec4 vLamp;
 flat varying vec4 vGlow;
 flat varying vec4 vRoom;
@@ -104,8 +120,8 @@ void main() {
   float fade = max( 0.0, 1.0 - pow4( away / vLamp.w ) );
   vec2 inRoom = vSpot.xz - vRoom.xy;
   vec2 toWall = vRoom.zw - abs( vec2( dot( inRoom, vec2( vTurn.x, - vTurn.y ) ), dot( inRoom, vTurn.yx ) ) );
-  vec3 light = vGlow.rgb * fade * fade * pow( away, - vGlow.w ) * smoothstep( 0.0, 0.6 * uCell, min( toWall.x, toWall.y ) );
-  gl_FragColor = vec4( mix( light, toLamp / away * dot( light, vec3( 0.2126, 0.7152, 0.0722 ) ), uIsTowards ), 1.0 );
+  vec3 light = vGlow.rgb * fade * fade * pow( away, - vGlow.w ) * smoothstep( 0.1 * vCell, 0.7 * vCell, min( toWall.x, toWall.y ) );
+  gl_FragColor = vec4( mix( light, toLamp / away * dot( light, vec3( 0.2126, 0.7152, 0.0722 ) ), vIsTowards ), 1.0 );
 }
 `;
 
@@ -113,6 +129,7 @@ const LAYOUT = [["lamp", 0], ["glow", 4], ["room", 8], ["storey", 12]] as const;
 const SCREEN = new THREE.Camera();
 const color = new THREE.Color();
 const focus = new THREE.Vector3();
+const next = new THREE.Vector3();
 
 interface Weighed {
   readonly lamp: Lamp;
@@ -131,30 +148,29 @@ export function pickLamps(lamps: readonly Lamp[], { x, y, z }: THREE.Vector3): r
 }
 
 export class LampVolume {
-  readonly #target = new THREE.WebGL3DRenderTarget(CELLS, CELLS, LEVELS * RANGES * 2, {
+  readonly #target = new THREE.WebGLRenderTarget(CELLS * LEVELS, CELLS * ROWS, {
     type: THREE.HalfFloatType,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     depthBuffer: false,
   });
-  readonly #uniforms = { uMiddle: { value: new THREE.Vector3() }, uCell: { value: 0 }, uHeight: { value: 0 }, uIsTowards: { value: 0 } };
   readonly #lamps = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST_LAMPS * FLOATS), FLOATS);
   readonly #mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
-  readonly #painted = Array.from({ length: RANGES }, () => ({ middle: new THREE.Vector3(0, 1e6, 0), lamps: new Float32Array(MOST_LAMPS * FLOATS), count: 0 }));
+  readonly #painted = new Float32Array(MOST_LAMPS * FLOATS);
   readonly #shining: Lamp[] = [];
-  #count = 0;
-  #outer = 1;
+  #count = -1;
 
   constructor() {
     const geometry = new THREE.InstancedBufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], 3));
-    geometry.setIndex([0, 1, 2, 2, 1, 3]);
+    const slices = Array.from({ length: LEVELS * ROWS }, (_, slice) => slice);
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(slices.flatMap((slice) => [0, 0, slice, 1, 0, slice, 0, 1, slice, 1, 1, slice]), 3));
+    geometry.setIndex(slices.flatMap((slice) => [0, 1, 2, 2, 1, 3].map((corner) => slice * 4 + corner)));
     for (const [name, offset] of LAYOUT) geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.#lamps, 4, offset));
     this.#lamps.setUsage(THREE.DynamicDrawUsage);
     this.#mesh = new THREE.Mesh(
       geometry,
       new THREE.ShaderMaterial({
-        uniforms: this.#uniforms,
+        uniforms: lampVolumeUniforms,
         vertexShader: VERTEX,
         fragmentShader: `#include <common>\n${FRAGMENT}`,
         side: THREE.DoubleSide,
@@ -185,12 +201,13 @@ export class LampVolume {
 
   paint(renderer: SceneRenderer, visitor: THREE.Vector3): void {
     focus.copy(visitor).setY(visitor.y + LIFT);
-    this.#load(pickLamps(this.#shining, focus));
-    this.#paintRange(renderer, 0);
-    this.#paintRange(renderer, this.#outer);
-    this.#outer = this.#outer + 1 < RANGES ? this.#outer + 1 : 1;
-    renderer.setRenderTarget(null);
     lampVolumeUniforms.uLampFocus.value.copy(focus);
+    const hasMoved = this.#moveRanges();
+    if (!this.#load(pickLamps(this.#shining, focus)) && !hasMoved) return;
+    renderer.setRenderTarget(this.#target);
+    renderer.clear(true, false);
+    if (this.#count > 0) renderer.render(this.#mesh, SCREEN);
+    renderer.setRenderTarget(null);
     lampVolumeUniforms.uLampVolume.value = this.#target.texture;
   }
 
@@ -200,7 +217,7 @@ export class LampVolume {
     this.#target.dispose();
   }
 
-  #load(lamps: readonly Lamp[]): void {
+  #load(lamps: readonly Lamp[]): boolean {
     lamps.forEach(({ x, y, z, color: hex, reach, decay, strength, room = OUTDOORS }, i) => {
       color.setHex(hex).multiplyScalar(strength);
       const { halfWidth, halfDepth, rotY, floor, ceiling } = room;
@@ -209,31 +226,26 @@ export class LampVolume {
         i * FLOATS,
       );
     });
+    const loaded = this.#lamps.array;
+    const end = lamps.length * FLOATS;
+    let same = lamps.length === this.#count ? 0 : end + 1;
+    while (same < end && loaded[same] === this.#painted[same]) same += 1;
+    if (same === end) return false;
+    this.#painted.set(loaded);
     this.#count = lamps.length;
     this.#mesh.geometry.instanceCount = lamps.length;
     this.#lamps.needsUpdate = true;
+    return true;
   }
 
-  #paintRange(renderer: SceneRenderer, range: number): void {
-    const { uMiddle, uCell, uHeight, uIsTowards } = this.#uniforms;
-    const cell = cellOf(range);
+  #moveRanges(): boolean {
     const step = cellOf(RANGES - 1);
-    uMiddle.value.set(Math.round(focus.x / step) * step, Math.round(focus.y / cell) * cell, Math.round(focus.z / step) * step);
-    const painted = this.#painted[range]!;
-    const lamps = this.#lamps.array.subarray(0, this.#count * FLOATS) as Float32Array;
-    if (painted.count === this.#count && painted.middle.equals(uMiddle.value) && lamps.every((value, i) => value === painted.lamps[i])) return;
-    painted.middle.copy(uMiddle.value);
-    painted.lamps.set(lamps);
-    painted.count = this.#count;
-    lampVolumeUniforms.uLampMiddles.value[range]!.copy(uMiddle.value);
-    uCell.value = cell;
-    for (let level = 0; level < LEVELS * 2; level += 1) {
-      const isTowards = level >= LEVELS;
-      uIsTowards.value = Number(isTowards);
-      uHeight.value = uMiddle.value.y + ((level % LEVELS) + 0.5 - LEVELS / 2) * cell;
-      renderer.setRenderTarget(this.#target, (range + (isTowards ? RANGES : 0)) * LEVELS + (level % LEVELS));
-      renderer.clear(true, false);
-      if (this.#count > 0) renderer.render(this.#mesh, SCREEN);
-    }
+    return lampVolumeUniforms.uLampMiddles.value.reduce((hasMoved, middle, range) => {
+      const cell = cellOf(range);
+      next.set(Math.round(focus.x / step) * step, Math.round(focus.y / cell) * cell, Math.round(focus.z / step) * step);
+      if (middle.equals(next)) return hasMoved;
+      middle.copy(next);
+      return true;
+    }, false);
   }
 }

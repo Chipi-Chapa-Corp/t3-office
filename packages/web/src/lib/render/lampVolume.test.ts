@@ -24,27 +24,21 @@ function watchPaints() {
 
 it("paints a lamp once and rests until something changes", () => {
   const paint = watchPaints();
-  const first = paint([DESK_LAMP]).length;
-  expect(first).toBeGreaterThan(0);
-  paint([DESK_LAMP]);
+  expect(paint([DESK_LAMP])).toHaveLength(1);
   expect(paint([DESK_LAMP])).toHaveLength(0);
-  expect(paint([{ ...DESK_LAMP, strength: 1 }])).toHaveLength(first);
+  expect(paint([{ ...DESK_LAMP, strength: 1 }])).toHaveLength(1);
 });
 
-it("draws hundreds of lamps in as many passes as one", () => {
+it("draws hundreds of lamps in one go", () => {
   const street = Array.from({ length: 200 }, (_, i) => ({ ...DESK_LAMP, x: i * 0.4 }));
-  const passes = watchPaints()([DESK_LAMP]).length;
-  const drawn = watchPaints()(street);
-  expect(drawn).toHaveLength(passes);
-  expect(new Set(drawn)).toEqual(new Set([200]));
+  expect(watchPaints()(street)).toEqual([200]);
 });
 
 it("follows the visitor, but not every step", () => {
   const paint = watchPaints();
   paint([DESK_LAMP]);
-  paint([DESK_LAMP]);
   expect(paint([DESK_LAMP], new THREE.Vector3(0.4, 0, 0))).toHaveLength(0);
-  expect(paint([DESK_LAMP], new THREE.Vector3(6, 0, 0)).length).toBeGreaterThan(0);
+  expect(paint([DESK_LAMP], new THREE.Vector3(6, 0, 0))).toHaveLength(1);
 });
 
 it("keeps the nearest and strongest of too many lamps and never lets one pop in or out", () => {
