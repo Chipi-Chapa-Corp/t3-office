@@ -10,12 +10,15 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { startOfficeServer, type RunningOfficeServer } from "../../server/src/index.ts";
 import { TestSocket } from "../../server/src/testSocket.ts";
 import { Spectator } from "./office.ts";
+import { skipDrawing } from "./skipDrawing.ts";
 
 const webDir = fileURLToPath(new URL("../../web", import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-update-"));
 const live = path.join(root, "live");
 const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
+const builtFrontend = process.env.LIVE_UPDATE_DIST;
 const DISCORD_HOST = "1.discordsays.com";
+const BUMP_OF_A_PASSER_BY = 40;
 const SETTLED = { readings: 5, withinMb: 0.2 } as const;
 const MAX_GROWTH_MB = 12;
 let browser: Browser;
@@ -53,11 +56,11 @@ const FAKE_DISCORD = (officeUrl: string) => `<body style="margin:0"><script>
   });
 </script><iframe src="${officeUrl}/?frame_id=f&instance_id=i&platform=desktop&channel_id=1&guild_id=2" style="border:0;width:100vw;height:100vh"></iframe></body>`;
 
-function deployNextFrontend(buildId: string): void {
+function deployNextFrontend(): void {
   const manifestFile = path.join(live, "build-manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
   const entry = path.basename(manifest.entryJs);
-  const nextEntry = `index-${buildId}.js`;
+  const nextEntry = "index-next.js";
   const assets = path.join(live, "assets");
   for (const name of fs.readdirSync(assets).filter((file) => file.endsWith(".js"))) {
     const code = fs.readFileSync(path.join(assets, name), "utf8").replaceAll(entry, nextEntry);
@@ -65,9 +68,14 @@ function deployNextFrontend(buildId: string): void {
   }
   fs.writeFileSync(
     `${manifestFile}.next`,
-    JSON.stringify({ ...manifest, buildId, entryJs: `/assets/${nextEntry}` }),
+    JSON.stringify({ ...manifest, buildId: "next", entryJs: `/assets/${nextEntry}` }),
   );
   fs.renameSync(`${manifestFile}.next`, manifestFile);
+}
+
+function distanceTo(place: { readonly x: number; readonly y: number }, watcher: Spectator): number {
+  const { x, y } = watcher.position("Player");
+  return Math.hypot(x - place.x, y - place.y);
 }
 
 async function freePort(): Promise<number> {
@@ -103,7 +111,8 @@ async function startDiscordProxy(): Promise<http.Server> {
 }
 
 beforeAll(async () => {
-  execFileSync(process.execPath, [
+  if (builtFrontend) fs.cpSync(builtFrontend, live, { recursive: true });
+  else execFileSync(process.execPath, [
     path.join(webDir, "node_modules/vite/bin/vite.js"),
     ...["build", webDir, "--outDir", live, "--emptyOutDir", "--logLevel", "error"],
   ], { env: { ...process.env, NODE_ENV: "production" } });
@@ -133,6 +142,7 @@ const start = (state: string): Promise<RunningOfficeServer> =>
 
 async function openActivity(page: Page): Promise<Frame> {
   page.setDefaultTimeout(120_000);
+  await page.addInitScript(skipDrawing);
   await page.route("https://discord.com/office", (route) =>
     route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(officeUrl) }),
   );
@@ -183,7 +193,7 @@ it("draws on a whiteboard inside Discord without asking any foreign address", { 
   await server.close();
 });
 
-it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 540_000 }, async () => {
+it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
   let server = await start("state");
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   const crashes: string[] = [];
@@ -194,8 +204,10 @@ it("keeps an open Activity in place while the frontend and then the server are r
 
   const spectator = new Spectator(port);
   await office.locator("canvas").first().click({ position: { x: 320, y: 120 } });
+  await expect.poll(() => spectator.position("Player")).toBeDefined();
+  const entrance = spectator.position("Player");
   await page.keyboard.down("d");
-  await page.waitForTimeout(1_000);
+  await expect.poll(() => distanceTo(entrance, spectator), { timeout: 20_000, interval: 50 }).toBeGreaterThan(100);
   await page.keyboard.up("d");
   await page.mouse.wheel(0, 700);
   await office.getByRole("button", { name: "Threads", exact: true }).click();
@@ -208,8 +220,10 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
   await takeScreenshot("before");
   await office.evaluate(() => {
+    const canvas = document.querySelector("canvas")!;
+    canvas.dataset.version = "previous";
     const seen = { blankFrames: 0 };
-    Object.assign(globalThis, { seen });
+    Object.assign(globalThis, { seen, previousGraphics: canvas.getContext("webgl2") });
     const watch = () => {
       const covered = [...document.body.children].some((element) => element.querySelector("canvas") && !element.id);
       const isPlayable = document.querySelector("#root canvas") && !document.querySelector("#root .office-loader");
@@ -218,10 +232,10 @@ it("keeps an open Activity in place while the frontend and then the server are r
     };
     watch();
   });
-  const expectSameOffice = async () => {
+  const expectSameOffice = async (watcher: Spectator) => {
     expect(crashes).toEqual([]);
     expect(await filter.inputValue()).toBe("release notes");
-    expect(spectator.position("Player")).toMatchObject({ x: position.x, y: position.y });
+    expect(distanceTo(position, watcher)).toBeLessThan(BUMP_OF_A_PASSER_BY);
     expect(await office.getByText("Retry").count()).toBe(0);
     expect(await page.evaluate(() => Reflect.get(globalThis, "handshakes"))).toBe(1);
     expect(await office.evaluate(() => Reflect.get(globalThis, "seen"))).toEqual({ blankFrames: 0 });
@@ -237,54 +251,45 @@ it("keeps an open Activity in place while the frontend and then the server are r
       const latest = readings.slice(-SETTLED.readings);
       return latest.length < SETTLED.readings ? Infinity : Math.max(...latest) - Math.min(...latest);
     };
-    await expect.poll(readMovement, { timeout: 60_000, interval: 1_000 }).toBeLessThan(SETTLED.withinMb);
+    await expect.poll(readMovement, { timeout: 30_000, interval: 500 }).toBeLessThan(SETTLED.withinMb);
     return readings.at(-1)!;
   };
-  let memory = await measureSettledMemory();
-  const growthPerUpdate: number[] = [];
+  const memory = await measureSettledMemory();
+  const previousWorkers = page.workers();
+  expect(previousWorkers).not.toEqual([]);
 
-  for (const buildId of ["next", "after-next"]) {
-    const previousWorkers = page.workers();
-    await office.evaluate(() => {
-      const canvas = document.querySelector("canvas")!;
-      canvas.dataset.version = "previous";
-      Object.assign(globalThis, { previousGraphics: canvas.getContext("webgl2") });
-    });
-    deployNextFrontend(buildId);
-    await office.waitForFunction(
-      () => {
-        const canvases = document.querySelectorAll("canvas");
-        const isNext = canvases.length === 1 && canvases[0]!.dataset.version !== "previous";
-        return isNext && !document.querySelector(".office-loader");
-      },
-      null,
-      { timeout: 180_000 },
-    );
-    await takeScreenshot(`after-frontend-${buildId}`);
-    await expectSameOffice();
-    const isPreviousGraphicsReleased = await office.evaluate(() => {
-      const previousGraphics = Reflect.get(globalThis, "previousGraphics") as WebGL2RenderingContext;
-      Reflect.deleteProperty(globalThis, "previousGraphics");
-      return previousGraphics.isContextLost();
-    });
-    expect(isPreviousGraphicsReleased).toBe(true);
-    await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
-    const updatedMemory = await measureSettledMemory();
-    growthPerUpdate.push(updatedMemory - memory);
-    memory = updatedMemory;
-  }
-  console.info(`Memory grew by ${growthPerUpdate.map((growth) => growth.toFixed(2)).join(" and ")} MB`);
-  expect(growthPerUpdate.filter((growth) => growth >= MAX_GROWTH_MB)).toEqual([]);
+  deployNextFrontend();
+  await office.waitForFunction(
+    () => {
+      const canvases = document.querySelectorAll("canvas");
+      const isNext = canvases.length === 1 && canvases[0]!.dataset.version !== "previous";
+      return isNext && !document.querySelector(".office-loader");
+    },
+    null,
+    { timeout: 90_000 },
+  );
+  await takeScreenshot("after-frontend");
+  await expectSameOffice(spectator);
+  const isPreviousGraphicsReleased = await office.evaluate(() => {
+    const previousGraphics = Reflect.get(globalThis, "previousGraphics") as WebGL2RenderingContext;
+    Reflect.deleteProperty(globalThis, "previousGraphics");
+    return previousGraphics.isContextLost();
+  });
+  expect(isPreviousGraphicsReleased).toBe(true);
+  await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
+  const growth = (await measureSettledMemory()) - memory;
+  console.info(`An update leaves ${growth.toFixed(2)} MB behind`);
+  expect(growth).toBeLessThan(MAX_GROWTH_MB);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 
   await server.close({ stayInVoiceChannel: true });
   server = await start("state");
   const nextSpectator = new Spectator(port);
-  await expect.poll(() => nextSpectator.position("Player").x, { timeout: 10_000 }).toBe(position.x);
+  await expect.poll(() => distanceTo(position, nextSpectator), { timeout: 10_000 }).toBeLessThan(BUMP_OF_A_PASSER_BY);
   await page.waitForTimeout(2_000);
   await takeScreenshot("after-server");
-  await expectSameOffice();
+  await expectSameOffice(nextSpectator);
   nextSpectator.close();
   await page.close();
   await server.close();

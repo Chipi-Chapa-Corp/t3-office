@@ -1,7 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, CHROME_CODE, type Vec } from "../../world/sculptor.ts";
 import { BRASS, LEAVES } from "../../world/shopJoinery.ts";
-import { GLOSSY, noodleNest } from "../kitchen/ingredients.ts";
+import { GLOSSY, noodleNest, noodleStrand } from "../kitchen/ingredients.ts";
 
 const TIN = 0xd5dadb;
 const CEDAR = [0xb98452, 0xa87444] as const;
@@ -64,6 +64,9 @@ export const PANTRY = {
     a.box([0.08, 0.01, 0.02], [0, -0.182, 0.028], 0x3a2a22);
   }),
   noodle_nest: carve(1328, 0.15, (a) => noodleNest(a, [0, 0, 0], 0.27, 11, 0.0175)),
+  slurped_noodles: carve(1376, 0, (a) => {
+    for (const [x, y, phase] of [[-0.012, 0, 0], [0.004, 0.009, 2], [0.014, -0.006, 4]] as const) noodleStrand(a, Array.from({ length: 6 }, (_, i): Vec => [x * (1 + i * 0.5) + 0.006 * Math.sin(i * 1.9 + phase), y + 0.006 * Math.cos(i * 1.7 + phase), -i * 0.066]), 0.0042);
+  }),
   dough: carve(1373, 0.1, (a) => a.ball(0.066, [0, 0, 0.036], 0xf5e4b8, 2, { stretch: [1.3, 1.1, 0.75], rough: 0.05 })),
   flour_bag: carve(1374, 0.2, (a) => {
     a.ball(0.15, [0, 0, 0.12], 0xefe2c6, 2, { stretch: [1.15, 0.95, 1], rough: 0.08 });
