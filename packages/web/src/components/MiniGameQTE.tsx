@@ -176,6 +176,23 @@ function TableDoneActions(props: {
   );
 }
 
+function SoloDoneActions({ onAgain, onDone }: {
+  readonly onAgain: () => void;
+  readonly onDone: () => void;
+}) {
+  return (
+    <>
+      <button type="button" className="btn primary" onClick={onAgain}>
+        <RotateCcw size={18} />
+        <span>Again</span>
+      </button>
+      <button type="button" className="btn" onClick={onDone}>
+        Done
+      </button>
+    </>
+  );
+}
+
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -923,17 +940,19 @@ function listenForGameKeys(onKey: (event: KeyboardEvent) => void) {
   return () => window.removeEventListener("keydown", handleKey, true);
 }
 
-function GameShell(props: {
+interface GameShellProps {
   readonly label: string;
   readonly hud: ReactNode;
   readonly lobby?: ReactNode;
   readonly callout: FloatingCallout | null;
   readonly doneSummary: string | null;
-  readonly doneActions?: ReactNode;
+  readonly doneActions: ReactNode;
   readonly onEndGame?: () => void;
   readonly onClose: () => void;
   readonly children: ReactNode;
-}) {
+}
+
+function GameShell(props: GameShellProps) {
   const { label, hud, callout, doneSummary, doneActions, onEndGame, onClose, children } = props;
   const lbCtx = useContext(LeaderboardContext);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -1076,16 +1095,40 @@ function GameShell(props: {
           <div className="qte-done-ribbon" onPointerDown={(e) => e.stopPropagation()}>
             <span className="qte-done-text">{doneSummary}</span>
             <div className="qte-done-actions">
-              {doneActions ?? (
-                <button type="button" className="btn" onClick={onClose}>
-                  Done
-                </button>
-              )}
+              {doneActions}
             </div>
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+function TableGameShell({ table, seatLabels, subGameSwitcher, ...shell }: Omit<
+  GameShellProps,
+  "lobby" | "doneActions" | "onEndGame"
+> & {
+  readonly table: TableMatchState;
+  readonly seatLabels: readonly string[];
+  readonly subGameSwitcher?: ReactNode;
+}) {
+  return (
+    <GameShell
+      {...shell}
+      lobby={table.phase === "lobby" && (
+        <TableLobby table={table} seatLabels={seatLabels}>
+          {subGameSwitcher}
+        </TableLobby>
+      )}
+      doneActions={
+        <TableDoneActions
+          isSpectator={table.isSpectator}
+          onRematch={table.startMatch}
+          onLobby={table.returnToLobby}
+        />
+      }
+      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
+    />
   );
 }
 
@@ -1790,21 +1833,12 @@ function BlitzChessGame(props: MiniGameQTEProps) {
   const fileLabels = flipped ? [...CHESS_FILES].reverse() : CHESS_FILES;
 
   return (
-    <GameShell
+    <TableGameShell
       label="Chess"
-      lobby={table.phase === "lobby" && (
-        <TableLobby table={table} seatLabels={CHESS_SEAT_LABELS} />
-      )}
+      table={table}
+      seatLabels={CHESS_SEAT_LABELS}
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <TableDoneActions
-          isSpectator={table.isSpectator}
-          onRematch={table.startMatch}
-          onLobby={table.returnToLobby}
-        />
-      }
-      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
@@ -1871,7 +1905,7 @@ function BlitzChessGame(props: MiniGameQTEProps) {
         </div>
         <div className="qte-floor-shadow qte-chess-floor-shadow" aria-hidden="true" />
       </div>
-    </GameShell>
+    </TableGameShell>
   );
 }
 
@@ -2777,21 +2811,12 @@ function PingPongGame(props: MiniGameQTEProps) {
   const farScore = mySlot === 0 ? scores[1] : scores[0];
 
   return (
-    <GameShell
+    <TableGameShell
       label="Ping Pong"
-      lobby={table.phase === "lobby" && (
-        <TableLobby table={table} seatLabels={PP_SEAT_LABELS} />
-      )}
+      table={table}
+      seatLabels={PP_SEAT_LABELS}
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <TableDoneActions
-          isSpectator={table.isSpectator}
-          onRematch={table.startMatch}
-          onLobby={table.returnToLobby}
-        />
-      }
-      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
@@ -2859,7 +2884,7 @@ function PingPongGame(props: MiniGameQTEProps) {
         </div>
         <div className="qte-floor-shadow qte-pp-floor-shadow" aria-hidden="true" />
       </div>
-    </GameShell>
+    </TableGameShell>
   );
 }
 
@@ -3256,17 +3281,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
       label="Synth"
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <>
-          <button type="button" className="btn primary" onClick={resetRun}>
-            <RotateCcw size={18} />
-            <span>Again</span>
-          </button>
-          <button type="button" className="btn" onClick={onClose}>
-            Done
-          </button>
-        </>
-      }
+      doneActions={<SoloDoneActions onAgain={resetRun} onDone={onClose} />}
       onClose={onClose}
       hud={
         <>
@@ -4269,17 +4284,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       label="Arcade"
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <>
-          <button type="button" className="btn primary" onClick={resetRun}>
-            <RotateCcw size={18} />
-            <span>Again</span>
-          </button>
-          <button type="button" className="btn" onClick={onClose}>
-            Done
-          </button>
-        </>
-      }
+      doneActions={<SoloDoneActions onAgain={resetRun} onDone={onClose} />}
       onClose={onClose}
       hud={
         <>
@@ -4388,6 +4393,21 @@ interface PartyBoardProps {
   readonly subGameSwitcher: ReactNode;
   readonly registerSnapshotProvider: (fn: () => Record<string, unknown>) => void;
   readonly registerSnapshotApplier: (fn: (snap: Readonly<Record<string, unknown>>) => void) => void;
+}
+
+function PartySeatScores({ seats, myId, scores }: {
+  readonly seats: readonly TableSlot[];
+  readonly myId: string;
+  readonly scores: readonly [number, number, number];
+}) {
+  return seats.map((seat) => (
+    <span key={seat.index} className="qte-hud-pair">
+      <span className={`qte-hud-name ${seat.kind === "human" && seat.id === myId ? "" : "is-rival"}`}>
+        {seat.kind === "empty" ? `Seat ${seat.index + 1}` : seat.name}
+      </span>
+      <span className="qte-hud-score">{scores[seat.index] ?? 0}</span>
+    </span>
+  ));
 }
 
 type DuelPhase = "idle" | "waiting" | "draw" | "round_over";
@@ -4891,37 +4911,17 @@ function PartyDuelBoard(props: PartyBoardProps) {
     !plungerDown;
 
   return (
-    <GameShell
+    <TableGameShell
       label="Quick Draw"
-      lobby={table.phase === "lobby" && (
-        <TableLobby table={table} seatLabels={PARTY_SEAT_LABELS}>
-          {subGameSwitcher}
-        </TableLobby>
-      )}
+      table={table}
+      seatLabels={PARTY_SEAT_LABELS}
+      subGameSwitcher={subGameSwitcher}
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <TableDoneActions
-          isSpectator={table.isSpectator}
-          onRematch={table.startMatch}
-          onLobby={table.returnToLobby}
-        />
-      }
-      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
-          {displaySeats.map((seat) => {
-            const isSelf = seat.kind === "human" && seat.id === table.myId;
-            return (
-              <span key={seat.index} className="qte-hud-pair">
-                <span className={`qte-hud-name ${isSelf ? "" : "is-rival"}`}>
-                  {seat.kind === "empty" ? `Seat ${seat.index + 1}` : seat.name}
-                </span>
-                <span className="qte-hud-score">{wins[seat.index] ?? 0}</span>
-              </span>
-            );
-          })}
+          <PartySeatScores seats={displaySeats} myId={table.myId} scores={wins} />
           {table.isSpectator && <SpectatorHudTag />}
         </>
       }
@@ -5006,7 +5006,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         </div>
         <div className="qte-floor-shadow qte-qd-floor-shadow" aria-hidden="true" />
       </div>
-    </GameShell>
+    </TableGameShell>
   );
 }
 
@@ -5563,37 +5563,17 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const seqDots = Array.from({ length: seqLength }, (_, idx) => idx);
 
   return (
-    <GameShell
+    <TableGameShell
       label="Pattern Race"
-      lobby={table.phase === "lobby" && (
-        <TableLobby table={table} seatLabels={PARTY_SEAT_LABELS}>
-          {subGameSwitcher}
-        </TableLobby>
-      )}
+      table={table}
+      seatLabels={PARTY_SEAT_LABELS}
+      subGameSwitcher={subGameSwitcher}
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <TableDoneActions
-          isSpectator={table.isSpectator}
-          onRematch={table.startMatch}
-          onLobby={table.returnToLobby}
-        />
-      }
-      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
-          {displaySeats.map((seat) => {
-            const isSelf = seat.kind === "human" && seat.id === table.myId;
-            return (
-              <span key={seat.index} className="qte-hud-pair">
-                <span className={`qte-hud-name ${isSelf ? "" : "is-rival"}`}>
-                  {seat.kind === "empty" ? `Seat ${seat.index + 1}` : seat.name}
-                </span>
-                <span className="qte-hud-score">{scores[seat.index] ?? 0}</span>
-              </span>
-            );
-          })}
+          <PartySeatScores seats={displaySeats} myId={table.myId} scores={scores} />
           {table.isSpectator && <SpectatorHudTag />}
         </>
       }
@@ -5721,7 +5701,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         </div>
         <div className="qte-floor-shadow qte-pr-floor-shadow" aria-hidden="true" />
       </div>
-    </GameShell>
+    </TableGameShell>
   );
 }
 
