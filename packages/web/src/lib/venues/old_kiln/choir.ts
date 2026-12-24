@@ -5,7 +5,7 @@ import { singPot } from "../pottery/sounds.ts";
 import type { Deed, LiveRoom, Running } from "../venue.ts";
 import type { Chamber } from "./plan.ts";
 
-const GAP = "gap";
+export const GAP = "gap";
 const LIT = { asleep: 0.3, awake: 1, whole: 0.8 } as const;
 const WAKES = 0.4;
 const FADES = 2.5;

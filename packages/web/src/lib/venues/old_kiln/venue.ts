@@ -1,7 +1,7 @@
 import type { RoomLight, Venue } from "../venue.ts";
 import { KILN, KILN_AT } from "../pottery/sizes.ts";
 import { MISSING, OLD_POTS } from "../pottery/song.ts";
-import { openChoir } from "./choir.ts";
+import { GAP, isWhole, openChoir } from "./choir.ts";
 import { CHAIN_AT, depthOf, pullChain } from "./lift.ts";
 import { type Chamber, CRAWLWAY, digOldKiln, LIFT } from "./plan.ts";
 
@@ -19,6 +19,7 @@ function lightOf(chamber: Chamber, nth: number): RoomLight {
   return { at: [MIDDLE + (niche[0] - MIDDLE) * 0.55, floor + height * 0.6, middleOf(chamber)], reach: 4.6, color: COLORS[nth]!, strength: 0 };
 }
 
+const potIn = (nth: number) => ({ asset: `old_pot${nth + 1}`, at: chambers[nth]!.niche }) as const;
 const liftFloorAt = (sunk: number) => ({ asset: "lift_floor", at: [MIDDLE, KILN.floor - sunk, SHAFT_OUT] }) as const;
 
 export default {
@@ -29,10 +30,10 @@ export default {
       { asset: "crawlway", at: [MIDDLE, BOTTOM, SHAFT_OUT - LIFT.half - CRAWLWAY.length / 2] },
       ...chambers.map((chamber, i) => ({ asset: `chamber${i + 1}`, at: [MIDDLE, chamber.floor, middleOf(chamber)] as const })),
       ...chambers.slice(1).map((below, i) => ({ asset: "passage", at: [MIDDLE, chambers[i]!.floor, (chambers[i]!.out[0] + below.out[1]) / 2] as const })),
-      ...OLD_POTS.flatMap((_, i) => (i === MISSING ? [] : [{ asset: `old_pot${i + 1}`, at: chambers[i]!.niche }])),
+      ...OLD_POTS.flatMap((_, i) => (i === MISSING ? [] : [potIn(i)])),
       { asset: "first_fire", at: [MIDDLE, LAST.floor, LAST.out[0] + 0.03] },
     ],
-    moving: { liftFloor: liftFloorAt(0) },
+    moving: { liftFloor: liftFloorAt(0), returned: potIn(MISSING) },
     panes: [],
     seats: {},
     keys: {},
@@ -45,6 +46,7 @@ export default {
       step(moment) {
         choir.step(moment);
         const { clock } = moment;
+        live.show("returned", isWhole(live.notes.read(GAP)));
         live.move("liftFloor", liftFloorAt(depthOf(live.notes, clock)));
         for (const from of ["kiln", "below"] as const) {
           const deed = pullChain(live.notes, clock, from);
@@ -53,4 +55,4 @@ export default {
       },
     };
   },
-} satisfies Venue<"liftFloor">;
+} satisfies Venue<"liftFloor" | "returned">;

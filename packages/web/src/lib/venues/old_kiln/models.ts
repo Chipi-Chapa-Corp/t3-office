@@ -154,7 +154,7 @@ function carveChamber(chamber: Chamber, i: number): () => Carver {
 }
 
 export const MODELS = {
-  ...Object.fromEntries(OLD_POTS.flatMap((clay, i) => (i === MISSING ? [] : [[`old_pot${i + 1}`, ageInFire(clay, i)]]))),
+  ...Object.fromEntries(OLD_POTS.map((clay, i) => [`old_pot${i + 1}`, ageInFire(clay, i)])),
   ...Object.fromEntries(chambers.map((chamber, i) => [`chamber${i + 1}`, carveChamber(chamber, i)])),
   passage: () => {
     const a = new Carver(4310, 0.35);
