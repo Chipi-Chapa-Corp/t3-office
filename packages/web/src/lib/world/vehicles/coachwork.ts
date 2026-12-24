@@ -211,6 +211,7 @@ export class Coachwork {
     const reach = this.plan.length / 2 - 0.2;
     const floor = follow(this.plan.sill, 0) + 0.05;
     this.#a.box([(this.plan.half - WELL_DEPTH) * 2, reach * 2, 0.05], [0, 0, floor], DARK.color);
+    if (arches.length === 0) return;
     const [first, last] = [Math.max(...arches.map(({ at, radius }) => at - radius).filter((at) => at > -0.1)), Math.min(...arches.map(({ at, radius }) => at + radius).filter((at) => at < 0.1))];
     this.#a.box([(this.plan.half - 0.04) * 2, first - last, 0.05], spot((first + last) / 2, 0, floor), DARK.color);
   }
