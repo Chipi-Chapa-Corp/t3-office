@@ -5,12 +5,12 @@ import type { ThingHint } from "../things/thingHands.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import type { Lamp } from "../render/lampVolume.ts";
-import { canopiesOf } from "../weather/canopies.ts";
 import { type Canopy, type Cover, isUnder } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";
 import { furnishCellar } from "./cellar/cellarFittings.ts";
+import { CellarParty } from "./cellar/cellarParty.ts";
 import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import { SAME_STOREY } from "./floors.ts";
@@ -24,7 +24,6 @@ import { orderQuarter } from "./quarters/orderQuarter.ts";
 import { Quarter, type StandingQuarter } from "./quarters/quarter.ts";
 import { collideProps, openColliders } from "./solids.ts";
 import type { Shop } from "./shopPlan.ts";
-import { lampsIn } from "./shopRooms.ts";
 import type { Carrier, TownSeat } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import type { Vehicle } from "./vehicles/roofWalk.ts";
@@ -53,6 +52,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly carriers: readonly Carrier[];
   readonly balloon: Balloon;
   readonly cellarDoor: CellarDoor;
+  readonly cellarParty: CellarParty;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
   readonly town: Ward;
@@ -77,6 +77,7 @@ export class Neighbourhood extends Place<Shops> {
     this.life = new ParkLife(garden);
     this.fireflies = new Fireflies(city.garden, garden.shaggy, GROUND_Y);
     this.cellarDoor = new CellarDoor(city.cellar);
+    this.cellarParty = new CellarParty(city.cellar);
     this.footprint = footprint;
   }
 
@@ -155,8 +156,7 @@ export class Neighbourhood extends Place<Shops> {
   }
 
   lampsNear(x: number, z: number, y: number): readonly Lamp[] {
-    const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : [...this.#open.shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y)];
+    return isInCellar(this.plan.cellar, x, z, y) ? this.cellarParty.lamps : [...this.#open.shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y)];
   }
 
   rainCoverAt({ x, y, z }: THREE.Vector3): Cover {
