@@ -96,7 +96,9 @@ describe("the face in the window", () => {
 describe("the whole night", () => {
   it("is played on foot from the first step to the drink that leads home", () => {
     const night = new Rehearsal(place, "7", "", solids);
-    const go = (across: number, out: number, until?: () => boolean) => night.walk(across, out, until);
+    const go = (across: number, out: number) => {
+      if (!night.walk(across, out)) throw new Error(`Stuck at ${night.at.map((part) => part.toFixed(2)).join(", ")} on the way to ${across.toFixed(2)}, ${out.toFixed(2)}`);
+    };
     const round = (from: number, to: number) => {
       for (const [across, , out] of onRing(from, to, 17)) go(across, out);
     };
