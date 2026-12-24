@@ -19,30 +19,33 @@ export interface Story {
   readonly isSealed?: true;
 }
 
-function crushedCorner(w: number, y0: number, y1: number, crushed: number): [number, number][] {
+function crushedCorner(w: number, x0: number, y0: number, y1: number, crushed: number): [number, number][] {
   const front = crushed > 0 ? [[w / 2 - crushed, y0], [w / 2 - crushed * 0.72, y0 + crushed * 0.5], [w / 2 - crushed * 0.3, y0 + crushed * 0.45], [w / 2, y0 + crushed * 0.95]] as [number, number][] : [[w / 2, y0]] as [number, number][];
-  return [[-w / 2, y0], ...front, [w / 2, y1], [-w / 2, y1]];
+  return [[x0, y0], ...front, [w / 2, y1], [x0, y1]];
 }
 
 export function carton(a: Carver, [w, d, h]: Vec, at: Vec, turn: number, { word, was, crushed = 0, isGnawed, isSealed }: Story, color = CARTON): void {
   const [front, dark, edge, marker] = [-d / 2, blend(color, SHADOW, 0.5), blend(color, 0xffffff, 0.2), 0.0021];
   a.at(at, [0, 0, turn], () => {
-    a.plate(crushedCorner(w, front, d / 2, crushed), h - 0.005, [0, 0, 0], color, 0.004, { foot: blend(color, SHADOW, 0.16) });
-    a.plate(crushedCorner(w - 0.004, front + 0.002, -0.002, crushed), 0.005, [0, 0, h - 0.005], edge, 0.001, isSealed ? {} : { turn: [0.02, 0, 0] });
-    a.box([w - 0.004, d / 2 - 0.004, 0.005], [0, d / 4, h - 0.0025 + (isSealed ? 0 : 0.004)], edge, 0.001, isSealed ? {} : { turn: [0.045, 0, 0] });
+    a.plate(crushedCorner(w, -w / 2, front, d / 2, crushed), h - 0.005, [0, 0, 0], color, 0.004, { foot: blend(color, SHADOW, 0.16) });
+    a.plate(crushedCorner(w - 0.004, 0.002, front + 0.002, d / 2 - 0.002, crushed), 0.005, [0, 0, h - 0.005], edge, 0.001, isSealed ? {} : { turn: [0, -0.03, 0] });
+    a.box([w / 2 - 0.004, d - 0.004, 0.005], [-w / 4, 0, h - 0.0025 + (isSealed ? 0 : 0.004)], edge, 0.001, isSealed ? {} : { turn: [0, 0.045, 0] });
     a.closeUp(() => {
       for (const side of SIDES) {
         a.at([side * (w / 2 + 0.0006), 0.01, h * 0.74], [0, side * UP, 0], () => a.plate(Array.from({ length: 14 }, (_, i): [number, number] => { const t = (i / 14) * TAU; return [Math.cos(t) * 0.013, Math.sin(t) * 0.017 + Math.sign(Math.sin(t)) * 0.024]; }), 0.001, [0, 0, 0], dark));
-        a.box([0.0012, 0.05, 0.05 + (side > 0 ? 0.03 : 0)], [side * (w / 2 + 0.0008), 0.002, h - 0.025 - (side > 0 ? 0.015 : 0)], TAPE, 0, { turn: [side * 0.05, 0, 0] });
       }
-      a.box([w * 0.97, 0.05, 0.0014], [0, 0.002, h + 0.002], TAPE);
-      for (let i = 0; i < 9; i += 1) a.box([0.005, 0.0058, 0.0014], [w * 0.485 + (i % 2) * 0.004, -0.0205 + i * 0.0056, h + 0.002], TAPE);
-      for (const y of [-0.0225, 0.0265]) a.box([w * 0.97, 0.0014, 0.002], [0, y, h + 0.0021], blend(TAPE, SHADOW, 0.16));
+      if (isSealed) a.box([0.05, d + 0.002, 0.0014], [0.002, 0, h + 0.002], TAPE);
+      const [end, torn] = [h * 0.24, isSealed ? 0 : 0.1];
+      a.at([0.002, front - 0.0012, h + 0.002], [0, torn, 0], () => {
+        a.box([0.05, 0.0014, end], [0, 0, -end / 2], TAPE);
+        for (let i = 0; i < 8; i += 1) a.box([0.0063, 0.0014, 0.004 + (i % 2) * 0.005], [-0.0219 + i * 0.00625, 0, -end - 0.002 - (i % 2) * 0.0025], TAPE);
+        for (const x of SIDES) a.box([0.0014, 0.002, end], [x * 0.0243, -0.0004, -end / 2], blend(TAPE, SHADOW, 0.16));
+      });
       const size = Math.min(0.052, (w * 0.62) / (word.length * 0.78));
-      a.write(word, size, [-w * 0.06, front - 0.001, h * (was ? 0.4 : 0.52)], INK, [0, -0.05, 0], marker);
+      a.write(word, size, [-w * 0.06, front - 0.001, h * (was ? 0.32 : 0.46)], INK, [0, -0.05, 0], marker);
       if (was) {
-        a.write(was, size * 0.8, [-w * 0.05, front - 0.001, h * 0.7], INK, [0, 0.03, 0], marker);
-        for (const lean of [0.04, -0.07]) a.box([was.length * size * 0.7, 0.002, 0.005], [-w * 0.05, front - 0.0024, h * 0.7], 0xa8433a, 0, { turn: [0, lean, 0] });
+        a.write(was, size * 0.8, [-w * 0.05, front - 0.001, h * 0.59], INK, [0, 0.03, 0], marker);
+        for (const lean of [0.04, -0.07]) a.box([was.length * size * 0.7, 0.002, 0.005], [-w * 0.05, front - 0.0024, h * 0.59], 0xa8433a, 0, { turn: [0, lean, 0] });
       }
       for (const x of [0.33, 0.41]) {
         a.box([0.006, 0.0012, 0.034], [w * x - crushed * 1.4, front - 0.0008, h * 0.2], INK);
@@ -55,7 +58,7 @@ export function carton(a: Carver, [w, d, h]: Vec, at: Vec, turn: number, { word,
         for (const side of SIDES) a.ball(0.0032, [-w * 0.34 + side * 0.0075, front - 0.0022, 0.023], 0xf6e9b8, 1);
         for (let i = 0; i < 6; i += 1) a.box([0.007, 0.005, 0.002], [-w * 0.34 + (a.random() - 0.4) * 0.09, front - 0.012 - a.random() * 0.02, 0.0015], edge, 0, { turn: [0, 0, a.random() * 3] });
       }
-    }, () => a.box([w * 0.97, 0.05, 0.0014], [0, 0.002, h + 0.002], TAPE));
+    }, () => a.box([0.05, 0.0014, h * 0.24], [0.002, front - 0.0012, h * 0.88], TAPE));
   });
 }
 
@@ -197,7 +200,7 @@ export function bucket(a: Carver, at: Vec): void {
 
 export function coil(a: Carver, at: Vec, color: number): void {
   a.at(at, [0, 0, 0.5], () => {
-    const path = Array.from({ length: 45 }, (_, i): Vec => { const t = (i / 11) * TAU; return [Math.cos(t) * (0.118 + (i % 5) * 0.0022), Math.sin(t) * (0.118 + (i % 7) * 0.0015), 0.011 + i * 0.0017]; });
+    const path = Array.from({ length: 64 }, (_, i): Vec => { const t = (i / 20) * TAU; return [Math.cos(t) * (0.118 + (i % 5) * 0.0022), Math.sin(t) * (0.118 + (i % 7) * 0.0015), 0.011 + i * 0.0011]; });
     a.tube([...path, [0.15, 0.05, 0.075], [0.165, 0.1, 0.03]], 0.0105, color, 6);
     for (const turn of [0.4, 2.6]) a.at([Math.cos(turn) * 0.12, Math.sin(turn) * 0.12, 0.05], [UP, 0, turn], () => a.ring(0.047, 0.004, [0, 0, 0], CREAM, 14, 5));
     a.at([0.165, 0.1, 0.03], [0, 0, 0.35], () => {
