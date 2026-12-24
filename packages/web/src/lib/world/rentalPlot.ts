@@ -7,7 +7,7 @@ import type { TownLines, TownPlan } from "./townPlan.ts";
 const PLOT = { west: 71.1, east: 83.8, south: 30.9 } as const;
 const YARD = { west: 72.6, east: 83, north: 9.1, south: 30 } as const;
 const LANE_WEST = 79.6;
-const OFFICE = { kind: "shop", style: "deco", wall: "stucco", roof: "crown", color: 0xefe0bf, floors: 1, w: 8, d: 7, seed: 11109 } as const;
+const OFFICE = { kind: "shop", style: "deco", wall: "stucco", roof: "crown", color: 0xefe0bf, floors: 1, w: 8, d: 7, seed: 11109, address: null } as const;
 const OFFICE_WEST = 71.2;
 const PLACE = { width: 2.6, length: 5, count: 8 } as const;
 const LINE = { half: 0.05, color: 0xf6efdf } as const;
