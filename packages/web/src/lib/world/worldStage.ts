@@ -6,7 +6,7 @@ import { GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
-import type { Glow, Placement, Quad } from "./plan.ts";
+import { type Glow, padded, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import { placeHome } from "../things/homes.ts";
 import type { ThingStage } from "../things/thingStage.ts";
@@ -272,8 +272,18 @@ export class WorldStage {
     const { plan: city } = place;
     const yard = city.garden;
     const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 30, z1: yard.z1 + 44 };
-    return new Grass(area, GROUND_Y, (context) => {
-      const fill = (q: Quad, pad = 0) => context.fillRect(q.x0 - pad, q.z0 - pad, q.x1 - q.x0 + pad * 2, q.z1 - q.z0 + pad * 2);
+    const covered = [
+      ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
+      ...city.blocks,
+      ...city.paved,
+      padded(place.skatepark, 0.3),
+      ...[plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)].map((q) => padded(q, 0.2)),
+      padded(garden.site, -0.7),
+      ...garden.paved.map((q) => padded(q, 0.05)),
+      ...garden.bare,
+    ];
+    return new Grass(area, covered, GROUND_Y, (context) => {
+      const fill = (q: Quad) => context.fillRect(q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0);
       context.fillStyle = "rgb(176, 40, 0)";
       fill(area);
       context.fillStyle = "rgb(104, 0, 0)";
@@ -286,13 +296,7 @@ export class WorldStage {
         context.fillRect(x - r - 1.3, z - r - 1.3, r * 2 + 2.6, r * 2 + 2.6);
       }
       context.strokeStyle = context.fillStyle = "#000";
-      for (const q of [...city.roads, ...city.raised]) fill(q, 0.02);
-      for (const q of [...city.blocks, ...city.paved]) fill(q);
-      fill(place.skatepark, 0.3);
-      for (const q of [plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)]) fill(q, 0.2);
-      fill(garden.site, -0.7);
-      for (const q of garden.paved) fill(q, 0.05);
-      for (const q of garden.bare) fill(q);
+      covered.forEach(fill);
       context.lineJoin = context.lineCap = "round";
       for (const { points, width } of [...garden.walks, ...city.paths]) {
         context.lineWidth = width + 0.12;
