@@ -187,7 +187,7 @@ export class ThingEffects {
 
   #settleSplats({ particles, world }: Air): void {
     for (const { at, rubber } of this.#splats) {
-      const ground = world.groundAt(at.x, at.z);
+      const ground = world.groundAt(at.x, at.z, at.y);
       this.#show(this.#water.root);
       this.#water.burst(at, ground, rubber, this.#now);
       for (let i = 0; i < MIST; i += 1) particles.spawn({ kind: "smoke", x: at.x, y: at.y, z: at.z, vx: Math.cos(i) * 0.5, vy: 0.1, vz: Math.sin(i) * 0.5, colorHex: SPLASH.tone, opacity: 0.12, baseScale: 0.35, grow: 1.9, spin: 1, maxAge: 0.35 });

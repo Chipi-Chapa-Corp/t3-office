@@ -1,3 +1,4 @@
+import { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import { CENTRE_PIECES } from "./centrePieces.ts";
 import { CINEMA_PROPS } from "./cinemaProps.ts";
 import { CITY_PROPS } from "./cityProps.ts";
@@ -18,12 +19,12 @@ import { assembleThings, carveThings } from "../things/catalog.ts";
 
 export const WORKSHOPS = {
   town: () => [
-    ...carveRecipes({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...BIRD_PROPS, ...TOWN_PROPS, ...carvePigeon() }),
+    ...carveRecipes({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...TOWN_PROPS }),
     ...assembleThings(carveRecipes(carveThings())),
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],
-  shops: () => carveRecipes({ ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS, ...TOWN_EASTER_EGG_PROPS, ...SHOP_EASTER_EGG_PROPS, ...BIRD_PROPS, ...carvePigeon() }),
+  shops: () => carveRecipes({ ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS, ...TOWN_EASTER_EGG_PROPS, ...SHOP_EASTER_EGG_PROPS, ...CELLAR_PROPS, ...BIRD_PROPS, ...carvePigeon() }),
   fleet: carveFleet,
 } as const;
 

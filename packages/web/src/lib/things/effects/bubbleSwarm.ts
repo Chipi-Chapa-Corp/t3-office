@@ -48,7 +48,7 @@ const SWIRL_SPEED = 0.8;
 const DARKEST = 0.4;
 
 function isBlocked(at: THREE.Vector3, colliders: readonly Collider[]): boolean {
-  return colliders.some((collider) => at.y < collider.top && distanceToCollider(collider, at.x / WORLD_SCALE, at.z / WORLD_SCALE) <= 0);
+  return colliders.some((collider) => at.y < collider.top && at.y > collider.bottom && distanceToCollider(collider, at.x / WORLD_SCALE, at.z / WORLD_SCALE) <= 0);
 }
 
 function driftOf({ from, push, phase, bornAt }: Omit<Bubble, "popsAt">, now: number, target: THREE.Vector3): THREE.Vector3 {

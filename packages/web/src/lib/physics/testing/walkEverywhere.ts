@@ -1,8 +1,9 @@
 import { BODY_SLAB, getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
 import { ColliderField } from "../../colliderField.ts";
-import { toWorldX, toWorldZ } from "../../office3dBuilder.ts";
+import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
 import { sampleSkateparkSurface } from "../../skatepark3d.ts";
+import { GROUND_FLOOR } from "../../world/floors.ts";
 import { CEILING_SLACK, rasterizeVisible, toWorldDistance, type VisibleWorld } from "./visibleWorld.ts";
 
 const STEP = 10;
@@ -82,7 +83,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const cliffs: Finding[] = [];
   let highest = -Infinity;
   const reached = new Set<number>();
-  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7 };
+  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
   const queue = [start];
   reached.add(keyOf(start.x, start.y));
   for (const from of queue) {
@@ -96,20 +97,24 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
     }
     if (overlap) walkedThrough.push({ x: toWorldX(from.x), z: toWorldZ(from.y), what: overlap });
     const colliders = field.around(from.x, from.y);
-    const elevation = sampleSkateparkSurface(from.x, from.y, layout).surfaceY;
+    const standing = { x: toWorldX(from.x), z: toWorldZ(from.y), floor: from.floor };
+    const rise = world.floors.riseOf(standing, 0);
+    const surface = sampleSkateparkSurface(from.x, from.y, layout).surfaceY;
     for (const [dx, dy] of [[STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP]] as const) {
       const target = { x: from.x + dx, y: from.y + dy };
-      const moved = movePlayer(from, target, colliders, layout, elevation);
+      const moved = movePlayer(from, target, colliders, layout, rise + surface);
       const landing = sampleSkateparkSurface(moved.x, moved.y, layout).surfaceY;
-      const to = landing < elevation ? movePlayer(moved, moved, colliders, layout, landing) : moved;
+      const settled = landing < surface ? movePlayer(moved, moved, colliders, layout, rise + landing) : moved;
+      const { x, z, floor } = world.floors.walk(standing, { x: toWorldX(settled.x), z: toWorldZ(settled.y) }, 0);
+      const to = { x: toLayoutX(x), y: toLayoutY(z), floor };
       const missedBy = Math.hypot(to.x - target.x, to.y - target.y);
       if (missedBy > 2) {
-        if (gapAt(target.x, target.y) > radius + TOUCH_GAP && !moved.hitWall && !to.hitWall) {
+        if (gapAt(target.x, target.y) > radius + TOUCH_GAP && !moved.hitWall && !settled.hitWall) {
           invisibleWalls.push({ x: toWorldX(target.x), z: toWorldZ(target.y), what: "nothing visible" });
         }
         continue;
       }
-      const drop = Math.abs(world.floorYAt(toWorldX(to.x), toWorldZ(to.y)) - landing - floorY + elevation);
+      const drop = Math.abs(world.floorYAt(toWorldX(to.x), toWorldZ(to.y)) - landing - floorY + surface);
       if (drop > HIGHEST_STEP) cliffs.push({ x: toWorldX(to.x), z: toWorldZ(to.y), what: `a drop of ${drop.toFixed(2)} m` });
       const key = keyOf(to.x, to.y);
       if (reached.has(key)) continue;

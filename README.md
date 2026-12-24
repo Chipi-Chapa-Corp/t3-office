@@ -61,7 +61,7 @@ The server serves the built frontend, `/ws/room`, `/ws/tunnel`, `/api/hosts/:hos
 
 ### 5. Automatic deploys
 
-CI verifies the exact content that `main` will have and publishes its build as the git ref `refs/builds/<tree hash>`. It does so for every pull request, again for every open pull request after each push to `main`, and for direct pushes. The server watches `main`, downloads builds in advance, and switches as soon as `main` has content with a published build. Content without a build never goes live.
+CI verifies the exact content that `main` will have and publishes its build as the git ref `refs/builds/<tree hash>`. It does so for every pull request and for every push to `main`. The server watches `main`, downloads builds in advance, and switches as soon as `main` has content with a published build. Content without a build never goes live.
 
 Merging a pull request whose checks ran on the current `main` is live in seconds. Everything else is live as soon as its own checks pass.
 
