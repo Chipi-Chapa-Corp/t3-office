@@ -8,9 +8,10 @@ export const DEEPEST = 0.01;
 export const FARTHEST = 0.012;
 const SETTLED = 1.6;
 const PACES = [0, 3] as const;
+const HANDS_ON = { bicycle: [true, true], scooter: [true, true], board: [false, false], blades: [false, false] } as const;
 
 function handsOn({ carry, use }: ThingSpec, isUsed: boolean): readonly [right: boolean, left: boolean] {
-  if (isUsed && use.type === "ride") return use.on.type === "bicycle" || use.on.type === "scooter" ? [true, true] : [false, false];
+  if (isUsed && use.type === "ride") return HANDS_ON[use.on.type];
   if (carry.type === "beside") return [false, true];
   const hold = !isUsed ? carry : use.type === "play" ? use.hold(0, 1) : use.type === "raise" ? use.hold(0) : use.type === "throw" ? use.windUp! : "hold" in use ? use.hold : carry;
   return [hold.hands[0] !== null, hold.hands[1] !== null];
