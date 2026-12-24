@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.058;
@@ -13,7 +14,7 @@ const TAKEN_AT = 0.4;
 const CENTRE = new THREE.Matrix4();
 const rest = { roll: 0, lift: FLESH, motion: AT_REST };
 const assetAfter = (bites: number) => (bites === 0 ? "apple" : `apple#${bites}`);
-const palm = [0, -0.035, -0.02] as const;
+const palm = clasp([0, 0, 0], RADIUS * 0.95, [-0.5, -0.75, -0.45]);
 
 export const apple: ThingSpec = {
   name: "Apple",

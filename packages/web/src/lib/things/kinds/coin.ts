@@ -23,7 +23,7 @@ export const coin: ThingSpec = {
   halfLength: RADIUS,
   rests: { put: rest, fallen: [rest] },
   body: boxBody([0, THICK / 2, 0], [RADIUS * 1.6, THICK, RADIUS * 1.6], 0.35, 0.5),
-  carry: { type: "held", ...gripped([-0.17, 1.14, 0.36], UPRIGHT, EDGE), hands: [EDGE, null], gaze: 0.1, view: gripped([-0.13, -0.16, 0.42], UPRIGHT, EDGE) },
+  carry: { type: "held", ...gripped([-0.17, 1.14, 0.36], UPRIGHT, EDGE), hands: [{ at: EDGE, palm: [0, 0, -1], fingers: null, fold: 0.35 }, null], gaze: 0.1, view: gripped([-0.13, -0.16, 0.42], UPRIGHT, EDGE) },
   use: { type: "throw", start: "Make a wish", speed: 5, loft: 0.9, aims: "pool", windUp: null },
   sound: (sounds, moment, loudness) => sounds.playCoin(loudness * (moment === "knock" ? 1 : 0.6)),
 };
