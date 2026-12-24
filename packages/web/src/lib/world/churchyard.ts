@@ -32,6 +32,8 @@ export function layChurchyard(town: TownPlan, church: Building): void {
   town.fence([east, upperNorth - TOWN_HALL_DEPTH], [east, northGate]);
   town.fence([church.x + church.d, northGate], [east, northGate]);
   town.fence([wo - FRONT, upperNorth - HOUSE_DEPTH], [wo - FRONT, northGate]);
+  town.put("wisteria_gate", lawn.x1 + GATE_WIDTH / 2, south);
+  town.put("wild_grape", at(0.53), wall + 0.08, 0, [1.1, 1.15, 1]);
   town.put("oak_b", lawn.x1 - 2.2, (lawn.z0 + south) / 2, 0.7, 0.9);
   town.put("birch_gold", east - 1, wall - 4.4, 2, 0.85);
   for (const [share, out, turn, roll, scale] of GRAVES) town.put("headstone", at(share), lawn.z0 + out, turn, scale, { roll });
@@ -44,6 +46,6 @@ export function layChurchyard(town: TownPlan, church: Building): void {
   town.put("bench", at(0.5), south - 0.75, Math.PI);
   for (const side of [-1, 1]) town.plant(at(0.5) + side * 1.75, south - 0.7, 0, 0.6);
   town.put("bench", east - 0.7, (wall + south) / 2 + 0.6, -Math.PI / 2);
-  town.lamp(lawn.x1 + GATE_WIDTH + 0.3, south + 0.35);
+  town.lamp(lawn.x1 + GATE_WIDTH + 1.3, south + 0.35);
   town.lamp(wo - 0.35, northGate + 4.4, Math.PI / 2);
 }

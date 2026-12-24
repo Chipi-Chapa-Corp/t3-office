@@ -137,6 +137,8 @@ export class Elsewheres {
     this.#quiet.keep(false);
     this.#raze();
     for (const delivery of this.#packages.values()) delivery.dispose();
+    this.#packages.clear();
+    this.#kit = null;
   }
 
   #travel({ to, arrival }: Journey): void {

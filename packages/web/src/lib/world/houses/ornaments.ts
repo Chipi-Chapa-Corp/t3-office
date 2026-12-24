@@ -64,6 +64,7 @@ export function hood(site: Site, { x, y, w, h }: Opening, isPeaked: boolean): vo
 
 export function balcony(site: Site, x: number, y: number, w: number, out = 0.68): void {
   const { stone, shade, trim } = site;
+  site.balconies.push({ ...site.stance.at(x, y, 0), w, out });
   stone.box(x, y - 0.13, out / 2, w, 0.13, out + 0.04, trim);
   for (const side of [-1, 1]) stone.relief(x + side * (w / 2 - 0.22), y - 0.42, 0.13, 0.3, out * 0.6, trim);
   const [x0, x1, front, top] = [x - w / 2 + 0.03, x + w / 2 - 0.03, out - 0.03, y + 0.86];

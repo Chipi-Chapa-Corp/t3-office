@@ -5,7 +5,7 @@ import { openParcel, wrapParcel } from "./parcel.ts";
 import type { Building } from "./plan.ts";
 import { openWorkshop } from "./workshop.ts";
 
-const HOUSE: Building = { kind: "shop", x: 12.3, z: -4.7, rotY: 1.1, w: 9, d: 8, floors: 3, seed: 5, color: 0xb0654a, wall: "brick", style: "canal", roof: "step", sign: 2 };
+const HOUSE: Building = { kind: "shop", x: 12.3, z: -4.7, rotY: 1.1, w: 9, d: 8, floors: 3, seed: 5, color: 0xb0654a, wall: "brick", style: "canal", roof: "step", sign: 2, address: null };
 
 function bytesOf(geometries: readonly Pick<PackedGeometry, "position" | "normal" | "index">[]): Buffer {
   return Buffer.concat(geometries.flatMap(({ position, normal, index }) => [position, normal, index].map(({ buffer, byteOffset, byteLength }) => Buffer.from(buffer, byteOffset, byteLength))));
