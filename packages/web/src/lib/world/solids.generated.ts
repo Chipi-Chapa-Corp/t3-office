@@ -6,6 +6,8 @@ export const WORLD_SOLIDS = {
     { x: 0.013, z: -0.025, halfW: 0.563, halfD: 0.1, round: 0, bottom: 0, top: 1.39 },
     { x: 0, z: -0.138, halfW: 0.175, halfD: 0.038, round: 0, bottom: 0, top: 1.95 },
   ],
+  apple: [
+  ],
   arcade_row: [
     { x: -0.337, z: 0.05, halfW: 0.288, halfD: 0.275, round: 0, bottom: 0, top: 0.959 },
     { x: 0.338, z: 0.05, halfW: 0.288, halfD: 0.275, round: 0, bottom: 0, top: 0.959 },
@@ -18,6 +20,8 @@ export const WORLD_SOLIDS = {
     { x: 0.525, z: -0.075, halfW: 0.125, halfD: 0.05, round: 0, bottom: 0, top: 0.95 },
     { x: 0.525, z: -0.1, halfW: 0.125, halfD: 0.075, round: 0, bottom: 0, top: 1.388 },
     { x: 0.625, z: -0.1, halfW: 0.175, halfD: 0.2, round: 0, bottom: 1.32, top: 1.54 },
+  ],
+  ball: [
   ],
   bandstand: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 2.45, bottom: 0, top: 0.49 },
@@ -141,6 +145,8 @@ export const WORLD_SOLIDS = {
   ],
   bollard: [
     { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.903 },
+  ],
+  book: [
   ],
   bookcase: [
     { x: 0, z: -0.012, halfW: 0.7, halfD: 0.213, round: 0, bottom: 0, top: 1.965 },
@@ -829,6 +835,8 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
     { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
     { x: 0, z: 0.975, halfW: 1.475, halfD: 0.05, round: 0, bottom: 1.855, top: 2.043 },
+  ],
+  straw_hat: [
   ],
   swing_set: [
     { x: -0.7, z: -0.1, halfW: 0.3, halfD: 0.125, round: 0, bottom: 0, top: 0.335 },

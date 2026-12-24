@@ -25,6 +25,10 @@ const ARM_SPEED = 12;
 const STROLL = 0.52;
 const REACH = 5.5;
 const PATIENCE = 2;
+const THROW_ANGLE = 0.62;
+const THROW_ABOVE_LOOK = 0.24;
+const UP = new THREE.Vector3(0, 1, 0);
+const FACE_AHEAD = new THREE.Matrix4().makeRotationY(Math.PI);
 
 export interface Held<T> {
   current: T;
@@ -98,6 +102,7 @@ function isInside(spot: THREE.Vector3, solids: readonly Collider[]): boolean {
 export class Viewpoint {
   readonly position = new THREE.Vector3();
   readonly look = new THREE.Vector3();
+  readonly frame = new THREE.Matrix4();
   readonly reach = REACH;
   readonly #canvas: HTMLCanvasElement;
   readonly #pose: CameraPose;
@@ -145,6 +150,10 @@ export class Viewpoint {
 
   get isInsideHead(): boolean {
     return this.#closeness > 0.55;
+  }
+
+  get throwAngle(): number {
+    return this.isFirstPerson ? THROW_ABOVE_LOOK - this.#pose.pitch.current : THROW_ANGLE;
   }
 
   get pace(): number {
@@ -221,6 +230,7 @@ export class Viewpoint {
       this.position.lerp(this.#eye, closeness);
     }
     this.look.copy(this.position).sub(direction);
+    this.frame.lookAt(this.position, this.look, UP).multiply(FACE_AHEAD).setPosition(this.position);
     this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, closeness);
     this.#near = THREE.MathUtils.clamp(arm * (1 - closeness) * 0.06, 0.08, 0.5);
   }

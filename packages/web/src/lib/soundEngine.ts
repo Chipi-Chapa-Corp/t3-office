@@ -3519,6 +3519,53 @@ export class OfficeSoundEngine {
     });
   }
 
+  playBicycleBell(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    for (const [ring, start] of [ctx.currentTime, ctx.currentTime + 0.17].entries()) {
+      for (const [partial, share] of [[2093, 1], [4310, 0.45], [6480, 0.2]] as const) {
+        this.#playTone({
+          ctx,
+          type: "sine",
+          start,
+          duration: (ring === 0 ? 0.35 : 0.9) * (0.5 + share / 2),
+          freqStart: partial * (ring === 0 ? 1 : 0.94),
+          peak: 0.11 * share * loudness,
+          attack: 0.002,
+          reverb: true,
+        });
+      }
+    }
+  }
+
+  playBite(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    for (let i = 0; i < 5; i += 1) {
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: ctx.currentTime + 0.24 + i * 0.022 + Math.random() * 0.01,
+        duration: 0.03,
+        freqStart: 1500 + Math.random() * 1700,
+        freqEnd: 700,
+        q: 1.4,
+        peak: 0.13 * loudness * (1 - i * 0.14),
+        attack: 0.001,
+        reverb: false,
+      });
+    }
+  }
+
+  playBallKnock(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playTone({ ctx, type: "sine", start, duration: 0.13, freqStart: 210, freqEnd: 92, peak: 0.24 * loudness, attack: 0.002, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start, duration: 0.05, freqStart: 1400, freqEnd: 300, q: 0.8, peak: 0.1 * loudness, attack: 0.001, reverb: true });
+  }
+
   playBookFlip(): void {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;
