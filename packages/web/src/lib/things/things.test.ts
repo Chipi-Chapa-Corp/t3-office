@@ -47,8 +47,10 @@ describe.each(kinds)("%s", (_kind, spec) => {
       expect(lowest, `rolled by ${rest.roll}`).toBeLessThan(0.015);
     }
   });
+});
 
-  it.runIf(spec.isSolid)("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
+describe.each(kinds.filter(([, { isSolid }]) => isSolid))("a solid %s", (_kind, spec) => {
+  it("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
     const blocks = [collideThing(spec, restOn(spec.rests.put, FLAT)), collideThing(spec, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
     const wish = { x: FLAT.x, z: FLAT.z, yaw: 0.2 };
     const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, rise: 0, groundAt: () => 0 })!;

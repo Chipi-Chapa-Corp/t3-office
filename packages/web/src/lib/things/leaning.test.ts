@@ -41,7 +41,8 @@ function worldOf(root: THREE.Object3D, supports: readonly Collider[], groundAt: 
 }
 
 function castAgainst(root: THREE.Object3D, around: THREE.Box3, toward: THREE.Vector3): (from: THREE.Vector3) => number {
-  const cells = new Map<string, THREE.Triangle[]>();
+  const cells = new Map<number, THREE.Triangle[]>();
+  const keyOf = (u: number, v: number) => u * 1024 + v;
   const cellOf = (value: number) => Math.floor(value / 0.12);
   const across = ({ x, z }: THREE.Vector3) => x * toward.z - z * toward.x;
   root.traverse((mesh) => {
@@ -55,15 +56,22 @@ function castAgainst(root: THREE.Object3D, around: THREE.Box3, toward: THREE.Vec
       const columns = [triangle.a, triangle.b, triangle.c].map(across);
       const middle = across(around.getCenter(new THREE.Vector3()));
       for (let u = cellOf(Math.max(middle - 2.5, Math.min(...columns))); u <= cellOf(Math.min(middle + 2.5, Math.max(...columns))); u += 1) {
-        for (let v = cellOf(Math.max(around.min.y, box.min.y)); v <= cellOf(Math.min(around.max.y, box.max.y)); v += 1) cells.set(`${u},${v}`, [...(cells.get(`${u},${v}`) ?? []), triangle]);
+        for (let v = cellOf(Math.max(around.min.y, box.min.y)); v <= cellOf(Math.min(around.max.y, box.max.y)); v += 1) {
+          const cell = cells.get(keyOf(u, v));
+          if (cell) cell.push(triangle);
+          else cells.set(keyOf(u, v), [triangle]);
+        }
       }
     }
   });
   const [ray, met] = [new THREE.Ray(), new THREE.Vector3()];
   return (from) => {
     ray.set(from, toward);
-    const hits = (cells.get(`${cellOf(across(from))},${cellOf(from.y)}`) ?? []).filter(({ a, b, c }) => ray.intersectTriangle(a, b, c, false, met)).map(({ a, b, c }) => ray.intersectTriangle(a, b, c, false, met)!.distanceTo(from));
-    return Math.min(Infinity, ...hits);
+    let nearest = Infinity;
+    for (const { a, b, c } of cells.get(keyOf(cellOf(across(from)), cellOf(from.y))) ?? []) {
+      if (ray.intersectTriangle(a, b, c, false, met)) nearest = Math.min(nearest, met.distanceTo(from));
+    }
+    return nearest;
   };
 }
 
