@@ -169,7 +169,7 @@ import { Seating } from "../lib/people/seating.ts";
 import { shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { CLAP, COIN, DRINKS } from "../lib/things/thingSounds.ts";
 import { findAcousticRooms } from "../lib/world/acousticRooms.ts";
-import { ANY_PITCH } from "../lib/world/cellar/cellarPlan.ts";
+import { ANY_PITCH, isDownIn } from "../lib/world/cellar/cellarPlan.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
@@ -1158,6 +1158,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       get colliders() {
         return [...collidersRef.current.all, ...place.parked, ...place.open.shops.venues.colliders, ...things.stage.colliders.all];
       },
+      isDownstairs: (x, z, y) => isDownIn(place.plan.cellar, x, z, y),
       groundAt: (x, z, below = level) => sampleFloorUnder(ground, x, below, z, clock),
       supports: supportsRef.current,
       hoops: place.open.hoops,
@@ -1310,8 +1311,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return [...playerRigsRef.current].map(([id, { root, currentYaw }]) => ({ id, name: avatarStore.get(id)?.name ?? "", spot: root.position, yaw: currentYaw, seat: (id === selfId ? localPosRef.current?.sittingOnId : avatarStore.get(id)?.sittingOnId) ?? null }));
   };
   const isAtMachine = (): boolean => isMachine(localPosRef.current?.sittingOnId ?? "");
-  const nearestRival = ({ self }: HandsWorld, seat: TownSeat | null): number =>
-    Math.min(seat ? distanceTo(seat) : Infinity, ...[...furnitureByIdRef.current.values()].filter((item) => !isRack(item)).map((item) => Math.hypot(item.x - self.x, item.y - self.y)));
+  const nearestRival = ({ self, selfId }: HandsWorld, seat: TownSeat | null): number => {
+    const feet = playerRigsRef.current.get(selfId)?.root.position;
+    const handle = feet && exteriorRef.current!.cellarParty.deedNear(feet, self.angle);
+    return Math.min(seat ? distanceTo(seat) : Infinity, handle ? handle.away / WORLD_SCALE : Infinity, ...[...furnitureByIdRef.current.values()].filter((item) => !isRack(item)).map((item) => Math.hypot(item.x - self.x, item.y - self.y)));
+  };
   const pressCarry = (): boolean => {
     const lift = chooseLift(findOffers());
     if (lift) {
@@ -5750,6 +5754,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (partner && !isSettled) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ, rig.freeSides.length > 0, partner.freeSides.length > 0);
           rig.petting.step(zaplatka.isPettedBy(avatar.id) && !isSettled && !rig.standing.isActive && rig.freeSides.length > 0, dt);
           if (rig.petting.isActive) rig.petting.stepUp(spot, zaplatka.fur);
+          exteriorRef.current?.cellarParty.stepUp(avatar.id, spot);
           rig.cradling.step(zaplatka.moodWith(avatar.id), dt);
           zaplatka.notice(avatar.id, spot);
           if (rig.cradling.isActive) rig.cradling.stepUp(spot, zaplatka.bed);
@@ -6572,6 +6577,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (bubbleMap && bubbleMap.size > 0) {
         const w = viewW;
         const h = viewH;
+        const pinBubble = (el: HTMLElement, sx: number, sy: number) => {
+          el.style.display = "";
+          el.style.setProperty("--anchor-x", `${Math.round(sx)}px`);
+          el.style.setProperty("--anchor-y", `${Math.round(sy)}px`);
+        };
         const placeBubble = (el: HTMLElement, wx: number, wy: number, wz: number) => {
           projVec.set(wx, wy, wz);
           projVec.project(camera);
@@ -6579,18 +6589,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             el.style.display = "none";
             return;
           }
-          const sx = (projVec.x * 0.5 + 0.5) * w;
-          const sy = (-projVec.y * 0.5 + 0.5) * h;
-          el.style.display = "";
-          el.style.setProperty("--anchor-x", `${Math.round(sx)}px`);
-          el.style.setProperty("--anchor-y", `${Math.round(sy)}px`);
+          pinBubble(el, (projVec.x * 0.5 + 0.5) * w, (-projVec.y * 0.5 + 0.5) * h);
         };
         for (const [key, el] of bubbleMap.entries()) {
           if (key.startsWith("avatar:")) {
             const aid = key.slice(7);
             const rig = playerRigsRef.current.get(aid);
             if (aid === propsRef.current.selfId && viewpoint.isInsideHead) {
-              placeBubble(el, ...viewpoint.caption);
+              pinBubble(el, w / 2, h);
             } else if (rig) {
               placeBubble(el, rig.root.position.x, rig.root.position.y + 1.88, rig.root.position.z);
             } else {

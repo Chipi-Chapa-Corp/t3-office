@@ -1,6 +1,5 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { KINDS } from "../../things/catalog.ts";
-import { carveCellar } from "../cellar/cellarProps.ts";
 import { carveRecipes, nearOf, type PackedGeometry } from "../kitFormat.ts";
 import { FLEET, HIRED, HIRED_PAINT, TWO_WHEELERS } from "../vehicles/catalog.ts";
 import { CARVED_ON_APPROACH, carveNear, carveOnApproach, type Workshop, WORKSHOPS } from "../workshop.ts";
@@ -35,7 +34,6 @@ export function carveGallery(isFromAfar: boolean): Exhibit[] {
   return [
     ...(Object.keys(WORKSHOPS) as Workshop[]).flatMap((workshop) => exhibit(workshop, seen(WORKSHOPS[workshop]()))),
     ...exhibit("rooms", seen(carveOnApproach([...CARVED_ON_APPROACH]))),
-    ...exhibit("cellar", carveCellar()),
     ...Object.entries(VENUES).flatMap(([path, { MODELS }]) => exhibit(path.split("/").at(-2)!, carveRecipes(MODELS))),
   ];
 }
