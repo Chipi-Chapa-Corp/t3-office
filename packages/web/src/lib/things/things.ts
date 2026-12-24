@@ -3,6 +3,7 @@ import type { OfficeSoundEngine } from "../soundEngine.ts";
 import * as THREE from "three";
 import type { ParticlePool3D } from "../particlePool3d.ts";
 import { isSpringy } from "./ballPlay.ts";
+import type { BenchStore } from "../benchStore.ts";
 import { ThingBearers } from "./bearers.ts";
 import { paintOf, specOf } from "./catalog.ts";
 import type { Air } from "./effects/moments.ts";
@@ -34,6 +35,7 @@ export class Things {
     sounds: () => OfficeSoundEngine,
     sparkle: (at: ThingSpot["at"], count: number) => void,
     particles: () => ParticlePool3D | null,
+    benches: BenchStore,
   ) {
     const carriageOf = (avatarId: string, id: string) => this.bearers.carriageOf(avatarId, id);
     this.store = store;
@@ -48,7 +50,10 @@ export class Things {
       },
     );
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
-    this.stage = new ThingStage(store, carriageOf, {
+    this.stage = new ThingStage(store, carriageOf, benches, {
+      switched: ({ sound }, state, [x, , z]) => {
+        if (this.#loudnessAt(x, z) > 0) sound(sounds(), state);
+      },
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
         if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
         const loudness = strength * this.#loudnessAt(at[0], at[2]);

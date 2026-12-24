@@ -334,7 +334,7 @@ export class ThingHands {
   }
 
   #offered(): readonly FoundThing[] {
-    return [...this.#stage.loose, ...this.#stage.vacancies];
+    return [...this.#stage.loose, ...this.#stage.vacancies, ...this.#stage.uses.offered];
   }
 
   #placeFor({ id }: HeldThing, world: HandsWorld, isSeen = false): FoundThing | null {
