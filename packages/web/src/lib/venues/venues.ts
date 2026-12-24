@@ -1,0 +1,85 @@
+import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import type { Fixture } from "../world/kitBatch.ts";
+import type { TownSeat } from "../world/seats.ts";
+import type { Shop } from "../world/shopPlan.ts";
+import { venueOf } from "./index.ts";
+import { LivingVenue, type VenueFrame } from "./livingVenue.ts";
+import { VenuePackage } from "./venuePackage.ts";
+
+const REACH = { open: 34, close: 60 } as const;
+
+interface Address {
+  readonly name: string;
+  readonly shop: Shop;
+  living: LivingVenue | null;
+}
+
+export class Venues implements Fixture {
+  readonly root = new THREE.Group();
+  readonly #addresses: readonly Address[];
+  readonly #packages = new Map<string, VenuePackage>();
+
+  constructor(shops: readonly Shop[]) {
+    this.#addresses = shops.flatMap((shop) => {
+      const front = venueOf(shop.trade);
+      return front ? [{ name: front.name, shop, living: null }] : [];
+    });
+  }
+
+  livingIn(shop: Shop): LivingVenue | null {
+    return this.#addresses.find((address) => address.shop === shop)?.living ?? null;
+  }
+
+  collidersNear(x: number, z: number): readonly Collider[] {
+    return this.#living.flatMap(({ colliders }) => colliders.around(x / WORLD_SCALE, z / WORLD_SCALE));
+  }
+
+  seatOf(id: string): TownSeat | null {
+    return this.#living.map(({ seats }) => seats.get(id)).find((seat) => seat !== null) ?? null;
+  }
+
+  step(frame: VenueFrame): void {
+    const awayFrom = ({ shop }: Address) => Math.hypot(shop.x - frame.focus.x, shop.z - frame.focus.z);
+    for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
+    for (const [name, delivery] of this.#packages) {
+      const isWanted = this.#addresses.some((address) => address.name === name && awayFrom(address) < REACH.close);
+      if (isWanted && !delivery.isWorthRetrying) continue;
+      delivery.dispose();
+      this.#packages.delete(name);
+    }
+    const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open);
+    for (const { name } of awaited) if (!this.#packages.has(name)) this.#packages.set(name, new VenuePackage(name));
+    this.#prepareOne(awaited);
+    for (const living of this.#living) living.step(frame);
+  }
+
+  dispose(): void {
+    for (const address of this.#addresses) this.#close(address);
+    for (const delivery of this.#packages.values()) delivery.dispose();
+    this.#packages.clear();
+  }
+
+  get #living(): LivingVenue[] {
+    return this.#addresses.flatMap(({ living }) => living ?? []);
+  }
+
+  #prepareOne(awaited: readonly Address[]): void {
+    for (const address of awaited) {
+      const delivery = this.#packages.get(address.name)!;
+      if (delivery.unpack()) return;
+      if (!delivery.opened) continue;
+      address.living = new LivingVenue(address.name, address.shop, delivery.opened);
+      this.root.add(address.living.root);
+      this.root.updateMatrixWorld(true);
+      return;
+    }
+  }
+
+  #close(address: Address): void {
+    if (!address.living) return;
+    this.root.remove(address.living.root);
+    address.living.dispose();
+    address.living = null;
+  }
+}
