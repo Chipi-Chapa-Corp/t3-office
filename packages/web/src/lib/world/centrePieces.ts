@@ -59,7 +59,7 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
     for (let i = 0; i < 10; i += 1) {
       const angle = (i / 10) * TAU;
       const color = any(a, [0x3f7f6a, 0x8c5a2c, 0x35608c, 0xa8443a]);
-      turned(a, [[0.05, 0], [0.05, 0.12], [0.018, 0.15], [0.018, 0.19], [0, 0.19]], [Math.cos(angle) * 0.53, Math.sin(angle) * 0.53, 0.85], color, 9);
+      turned(a, [[0.05, 0], [0.05, 0.12], [0.018, 0.15], [0.018, 0.17], [0.028, 0.185], [0, 0.19]], [Math.cos(angle) * 0.53, Math.sin(angle) * 0.53, 0.85], color, 9);
     }
     return a;
   },
