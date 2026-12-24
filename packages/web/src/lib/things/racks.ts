@@ -34,8 +34,7 @@ const RACKED: Readonly<Partial<Record<PlacedFurniture["kind"], readonly Place[]>
   ],
 };
 
-function recordsAt({ id: furnitureId, lit = true, ...player }: PlacedFurniture): Place[] {
-  const track = player.track ?? DEFAULT_VINYL_TRACK_ID;
+function recordsAt({ id: furnitureId, lit, track = DEFAULT_VINYL_TRACK_ID }: PlacedFurniture): Place[] {
   const turnTo = (next: VinylTrackId | null): Press["request"] => ({ type: "interact_furniture", furnitureId, track: next });
   const sleeves = VINYL_TRACKS.flatMap(({ id, title }, i): Place[] =>
     id === track ? [] : [{ kind: `sleeve_${id}`, at: [(i - 4.5) * RAIL.apart, RAIL.rows[i % 2]!, RAIL.z], rotY: 0, pitch: LEANS_BACK, press: { title, action: "Play", request: turnTo(id) } }],
