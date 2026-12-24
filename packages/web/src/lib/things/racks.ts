@@ -11,9 +11,9 @@ interface Place {
 }
 
 export const RACK = {
-  sill: 0.1,
-  board: { x: -0.5, y: 0.555 },
-  shelf: { x: -0.07, y: 0.62, z: -0.07, turn: 0.5 },
+  sill: 0.16,
+  board: { x: -0.5, y: 0.61 },
+  shelf: { x: -0.07, y: 0.68, z: -0.07, turn: 0.5 },
   scooter: { x: 0.18, z: 0.045 },
 } as const;
 
