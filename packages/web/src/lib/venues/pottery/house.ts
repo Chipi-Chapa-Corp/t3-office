@@ -94,7 +94,7 @@ function raiseFront(site: Site): void {
   const { stone, glass } = site;
   const { half, eaves } = HOUSE;
   const { x, y, w, h } = WINDOW;
-  stone.pierced({ x0: -half, x1: half, y0: 0, y1: eaves }, [WINDOW, DOOR], FRONT, { depth: -SHOP_ROOM.front, color: SAGE });
+  stone.pierced({ x0: -half, x1: half, y0: 0, y1: eaves }, [WINDOW, DOOR], FRONT, { depth: -SHOP_ROOM.front - THICK, color: SAGE });
   const [left, right] = [DOOR.x - DOOR.w / 2, DOOR.x + DOOR.w / 2];
   for (const [from, to] of [[-half, left], [right, half]] as const) stone.relief((from + to) / 2, 0, to - from, y - 0.09, 0.05, SAGE);
   stone.relief(x, y - 0.09, w + 0.16, 0.09, 0.16, OAK);
