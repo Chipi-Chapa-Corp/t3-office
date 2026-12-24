@@ -21,7 +21,7 @@ import type { HandsWorld } from "./thingHands.ts";
 import { ThingStore } from "./thingStore.ts";
 import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
-const CALM_AIR = { dt: 1 / 60, rain: 0, clock: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion(), isForDucks: () => false };
+const CALM_AIR = { dt: 1 / 60, rain: 0, clock: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion(), isForDucks: () => false, concert: { broadcasts: [], breath: null, beatAt: () => null } };
 const wallAt = (x: number, z: number, top: number) => createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0.1 / WORLD_SCALE, 6 / WORLD_SCALE, top);
 const TIP = { columns: [0], rows: [Math.round(0.85 / CELL)], outs: [0.15], span: [0, 0] };
 const body = { type: "round", radius: 0.14, bounce: 0.62, drag: 1.5 } as const;
