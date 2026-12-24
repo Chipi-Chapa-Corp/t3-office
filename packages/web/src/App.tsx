@@ -297,11 +297,11 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
-  const thingStore = useMemo(() => new ThingStore(), []);
   const boardStore = useMemo(() => new BoardStore((request) => clientRef.current?.send(request)), []);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
-  const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const serverClockOffsetRef = useRef(0);
+  const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
+  const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);

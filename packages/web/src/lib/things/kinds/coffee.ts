@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { gripped } from "../poses.ts";
+import { clasp, gripped } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
 
@@ -11,7 +11,7 @@ export const SIPS = 6;
 const STILL = new THREE.Matrix4();
 const TIPPED: Vec = [-0.8, 0, 0];
 const LIP: Vec = [0, HEIGHT, -RIM * 0.8];
-const palm: Vec = [-0.03, 0.05, -0.03];
+const palm = clasp([0, 0.06, 0], 0.042, [-0.8, 0, -0.6], [-0.6, 0, 0.8]);
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 
 export const coffee: ThingSpec = {
