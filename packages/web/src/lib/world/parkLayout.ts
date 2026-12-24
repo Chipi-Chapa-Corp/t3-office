@@ -116,7 +116,7 @@ export function layPark(plan: OfficePlan, place: Place): ParkLayout {
   const terrace: Quad = { x0: terraceX - TERRACE_HALF, x1: terraceX + TERRACE_HALF, z0: court.z0 + 0.3, z1: court.z0 + Math.min(5.2, depth * 0.45) };
 
   const hasPond = depth > POND_ROOM.depth && court.x1 - terrace.x1 > POND_ROOM.width;
-  const pond: Disc | null = hasPond ? { x: terrace.x1 + 5.2, z: court.z0 + Math.max(2.95, Math.min(depth * 0.5, 7.4)), r: 3.3 } : null;
+  const pond: Disc | null = hasPond ? { x: terrace.x1 + 5.2, z: court.z0 + Math.max(2.95, Math.min(depth * 0.5, 4.9)), r: 3.3 } : null;
   const shoreDrop = pond ? Math.min(2.9, southWalk - 1.6 - pond.z) : 0;
   const shore: Disc | null = pond && { x: pond.x - 3.6 - (2.9 - shoreDrop) * 0.7, z: pond.z + shoreDrop, r: 1.9 };
 
