@@ -13,7 +13,7 @@ import { Ear, hertzOf, hummedAt, STEP_SECONDS } from "./song.ts";
 import { clankIron, crackle, hum } from "./sounds.ts";
 import { PottersWheel, type WheelHead } from "./wheel.ts";
 
-export type Moving = "kilnDoor" | "kilnFire" | WheelHead;
+export type Moving = "kilnDoor" | "kilnFire" | "kilnFloor" | WheelHead;
 
 const LEFT_ALONE_FOR = 90;
 const SEES_WITHIN = 4;
@@ -27,6 +27,11 @@ const LOOKING_ON: KeeperPose = { ...BUSY, headPitch: 0.36, right: [-0.1, 0.1, -0
 export function placeKilnDoor(turn: number): Piece {
   const [across, up, out] = KILN_AT;
   return { asset: "kiln_door", at: [across - KILN.mouth.half, up + KILN.sill, out + KILN.radius - 0.08], turn };
+}
+
+export function placeKilnFloor(sunk: number): Piece {
+  const [across, up, out] = KILN_AT;
+  return { asset: "kiln_floor", at: [across, up + KILN.floor - sunk, out] };
 }
 
 const yawTo = (from: Vec, to: Vec) => Math.atan2(to[0] - from[0], to[2] - from[2]);
@@ -83,7 +88,9 @@ export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: 
     if (isBurning !== wasBurning) live.play(clankIron, MOUTH);
     if (isBurning && clock % CRACKLES_EVERY < dt) live.play(crackle, MOUTH);
     wasBurning = isBurning;
-    const isEmpty = depthOf(live.notes, clock) === 0 && guests.every((guest) => awayFrom(KILN_AT)(guest) > KILN.radius);
+    const sunk = depthOf(live.notes, clock);
+    live.move("kilnFloor", placeKilnFloor(sunk));
+    const isEmpty = sunk === 0 && guests.every((guest) => awayFrom(KILN_AT)(guest) > KILN.radius);
     if (!isFiring && isEmpty) live.offer({ at: MOUTH, verb: "Fire the kiln", press: () => live.notes.write("kiln", "fire") });
     const chain = pullChain(live.notes, clock, "shop");
     if (chain) live.offer(chain);

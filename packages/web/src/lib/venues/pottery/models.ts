@@ -237,6 +237,7 @@ export const MODELS = {
 
 export const ANSWERS = {
   kiln: "use",
+  kiln_floor: "use",
   kiln_shelf: "built in",
   kiln_door: "use",
   kiln_fire: "built in",

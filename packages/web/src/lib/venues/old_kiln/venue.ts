@@ -2,7 +2,7 @@ import type { RoomLight, Venue } from "../venue.ts";
 import { KILN, KILN_AT } from "../pottery/sizes.ts";
 import { MISSING, OLD_POTS } from "../pottery/song.ts";
 import { GAP, isWhole, openChoir } from "./choir.ts";
-import { CHAIN_AT, depthOf, pullChain } from "./lift.ts";
+import { CHAIN_AT, pullChain } from "./lift.ts";
 import { type Chamber, CRAWLWAY, digOldKiln, LIFT } from "./plan.ts";
 
 const { chambers } = digOldKiln(() => 0);
@@ -20,7 +20,6 @@ function lightOf(chamber: Chamber, nth: number): RoomLight {
 }
 
 const potIn = (nth: number) => ({ asset: `old_pot${nth + 1}`, at: chambers[nth]!.niche }) as const;
-const liftFloorAt = (sunk: number) => ({ asset: "lift_floor", at: [MIDDLE, KILN.floor - sunk, SHAFT_OUT] }) as const;
 
 export default {
   furnish: () => ({
@@ -33,7 +32,7 @@ export default {
       ...OLD_POTS.flatMap((_, i) => (i === MISSING ? [] : [potIn(i)])),
       { asset: "first_fire", at: [MIDDLE, LAST.floor, LAST.out[0] + 0.03] },
     ],
-    moving: { liftFloor: liftFloorAt(0), returned: potIn(MISSING) },
+    moving: { returned: potIn(MISSING) },
     panes: [],
     seats: {},
     keys: {},
@@ -47,7 +46,6 @@ export default {
         choir.step(moment);
         const { clock } = moment;
         live.show("returned", isWhole(live.notes.read(GAP)));
-        live.move("liftFloor", liftFloorAt(depthOf(live.notes, clock)));
         for (const from of ["kiln", "below"] as const) {
           const deed = pullChain(live.notes, clock, from);
           if (deed) live.offer(deed);
@@ -55,4 +53,4 @@ export default {
       },
     };
   },
-} satisfies Venue<"liftFloor" | "returned">;
+} satisfies Venue<"returned">;

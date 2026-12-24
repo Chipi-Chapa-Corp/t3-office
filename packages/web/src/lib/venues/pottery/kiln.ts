@@ -11,7 +11,8 @@ const SOOT = 0x2a1d1a;
 const MORTAR = 0xcdb79c;
 const SHOULDER = 1.95;
 const NECK = 0.4;
-const FRAME = 14;
+const FRAME = 17;
+const FLOOR_RADIUS = 0.98;
 const LINING = [[0.98, KILN.floor], [1, 0.75], [1, 1.4], [0.96, KILN.mouth.crown + 0.02], [0.68, 2.3], [0.01, 2.6]] as const;
 const LINING_SIDES = 24;
 const MOUTH_TURN = 0.5;
@@ -61,7 +62,7 @@ function mouth(a: Carver): void {
   for (let i = 0; i < FRAME; i += 1) {
     const turn = ((i + 0.5) / FRAME) * Math.PI;
     const [x, z] = [Math.cos(turn) * (half + 0.06), spring + Math.sin(turn) * (KILN.mouth.crown - spring + 0.06)];
-    a.box([0.085, 0.2, 0.15], [x, front(x) + 0.06, z], BRICKS[(i * 5) % BRICKS.length]!, 0.008, { turn: [0, UP - turn, 0] });
+    a.box([0.125, 0.2, 0.15], [x, front(x) + 0.06, z], BRICKS[(i * 5) % BRICKS.length]!, 0.008, { turn: [0, UP - turn, 0] });
   }
   a.box([half * 2 + 0.34, 0.34, 0.07], [0, front(half) + 0.02, KILN.sill - 0.06], MORTAR, 0.015);
 }
@@ -76,14 +77,13 @@ function line(a: Carver, girth: number, skinAt: (z: number) => Skin): void {
 }
 
 function inside(a: Carver): void {
-  a.cylinder(0.98, 0.05, [0, 0, KILN.floor - 0.02], 0x6e4536, 0, 20);
   line(a, 1, (z) => ({ color: blend(0x9a6a50, SOOT, Math.max(0, z - 1) * 0.6) }));
 }
 
 export const KILN_MODELS = {
   kiln: () => {
     const a = new Carver(4101, 0.5);
-    a.cylinder(KILN.radius + 0.12, 0.09, [0, 0, 0], 0x8f8478, 0.02, 32);
+    a.lathe([[FLOOR_RADIUS, 0], [KILN.radius + 0.12, 0], [KILN.radius + 0.12, 0.09], [FLOOR_RADIUS, 0.09]], [0, 0, 0], 0x8f8478, 32);
     wall(a);
     mouth(a);
     inside(a);
@@ -98,6 +98,13 @@ export const KILN_MODELS = {
     }
     a.cylinder(0.07, 0.03, around(KILN.radius + 0.02, 0.72, 1.24), 0xe9e0cc, 0.004, 16, { turn: [UP, 0, 0.72] });
     a.ring(0.072, 0.009, around(KILN.radius + 0.05, 0.72, 1.24), IRON, 16, 5, [UP, 0, 0.72]);
+    return a;
+  },
+  kiln_floor: () => {
+    const a = new Carver(4105, 0.2);
+    a.cylinder(FLOOR_RADIUS - 0.02, 0.07, [0, 0, -0.07], 0x6e4536, 0.008, 28);
+    a.ring(FLOOR_RADIUS - 0.07, 0.016, [0, 0, 0.004], IRON, 28, 5);
+    for (const turn of [0, Math.PI / 2]) a.box([FLOOR_RADIUS * 1.8, 0.06, 0.014], [0, 0, 0.004], IRON, 0.004, { turn: [0, 0, turn] });
     return a;
   },
   kiln_shelf: () => {

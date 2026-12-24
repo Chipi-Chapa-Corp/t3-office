@@ -116,13 +116,20 @@ function leaveOutline(a: Carver, x: number, up: number, side: number): void {
 function ageInFire(clay: Clay, nth: number): () => Carver {
   return () => {
     const a = new Carver(4320 + nth, 0.2);
-    const [levels, sides, tall, phase] = [16, 20, heightOf(clay), a.random() * 9];
+    const [bare, glazed, sides, tall, phase] = [6, 9, 24, heightOf(clay), a.random() * 9];
     const ring = (radius: number, up: number) => Array.from({ length: sides + 1 }, (_, side): Vec => [Math.cos((side / sides) * TAU) * radius, Math.sin((side / sides) * TAU) * radius, up]);
-    const drip = (side: number) => 0.42 + 0.16 * Math.sin((side / sides) * TAU * 3 + phase) + 0.08 * Math.sin((side / sides) * TAU * 7 - phase);
-    const glazed: Skin = { color: blend(GLASS, HONEY, nth / OLD_POTS.length), code: LACQUER_CODE };
-    a.sheet(Array.from({ length: levels + 1 }, (_, level) => ring(radiusAt(clay, level / levels), (level / levels) * tall)), [0, 0, tall / 2], (level, side) => (level / levels > drip(side) ? glazed : { color: blend(FRESH, SOOT, 0.35) }), 60);
+    const drip = (side: number) => 0.42 + 0.13 * Math.sin((side / sides) * TAU * 3 + phase) + 0.06 * Math.sin((side / sides) * TAU * 5 - phase);
+    const glaze: Skin = { color: blend(GLASS, HONEY, nth / OLD_POTS.length), code: LACQUER_CODE };
+    const wall = (from: (side: number) => number, to: (side: number) => number, rows: number, proud: number, skin: Skin) =>
+      a.sheet(Array.from({ length: rows + 1 }, (_, row) => Array.from({ length: sides + 1 }, (__, side): Vec => {
+        const [turn, level] = [(side / sides) * TAU, mix(from(side), to(side), row / rows)];
+        const radius = radiusAt(clay, level) + (row > 0 ? proud : 0);
+        return [Math.cos(turn) * radius, Math.sin(turn) * radius, level * tall];
+      })), [0, 0, tall / 2], () => skin, 60);
+    wall(() => 0, drip, bare, 0, { color: blend(FRESH, SOOT, 0.35) });
+    wall(drip, () => 1, glazed, 0.0025, glaze);
     const lip = innerRadius(radiusAt(clay, 1), clay.raised);
-    a.sheet([ring(radiusAt(clay, 1), tall), ring(lip, tall + 0.002)], [0, 0, 0], () => glazed, 60);
+    a.sheet([ring(radiusAt(clay, 1), tall), ring(lip, tall + 0.002)], [0, 0, 0], () => glaze, 60);
     a.sheet([1, 0.85, 0.6].map((level) => ring(level === 0.6 ? 0.001 : innerRadius(radiusAt(clay, level), clay.raised), level * tall)), [0, 0, tall * 3], () => ({ color: SOOT }), 60);
     return a;
   };
@@ -190,16 +197,8 @@ export const MODELS = {
   chain: () => {
     const a = new Carver(4315, 0);
     const [link, low, high] = [0.075, KILN.floor - LIFT.sinks + 0.5, KILN.shelves[2] + 0.9];
-    for (let i = 0; low + i * link < high; i += 1) a.ring(0.026, 0.008, [0, 0, low + i * link], IRON, 8, 4, [Math.PI / 2, 0, (i % 2) * (Math.PI / 2)]);
+    for (let i = 0; low + i * link < high; i += 1) a.ring(0.026, 0.008, [0, 0, low + i * link], IRON, 6, 3, [Math.PI / 2, 0, (i % 2) * (Math.PI / 2)]);
     a.ring(0.075, 0.014, [0, 0, low - 0.08], IRON, 14, 6, [Math.PI / 2, 0, 0]);
-    return a;
-  },
-  lift_floor: () => {
-    const a = new Carver(4313, 0.2);
-    const radius = LIFT.half * Math.SQRT2;
-    a.cylinder(radius, 0.07, [0, 0, -0.07], 0x6e4536, 0.008, 28);
-    a.ring(radius - 0.05, 0.016, [0, 0, 0.004], IRON, 28, 5);
-    for (const turn of [0, Math.PI / 2]) a.box([radius * 1.86, 0.06, 0.014], [0, 0, 0.004], IRON, 0.004, { turn: [0, 0, turn] });
     return a;
   },
   first_fire: () => {
