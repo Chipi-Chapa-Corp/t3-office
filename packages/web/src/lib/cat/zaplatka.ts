@@ -165,12 +165,13 @@ export class Zaplatka {
     between.copy(this.root.position).setY(this.root.position.y + HEAD_HEIGHT).sub(camera.position);
     const distance = between.length();
     this.#isNear = distance < NEAR;
-    const isWatched = distance < WATCHED.from && between.dot(camera.getWorldDirection(sight)) > WATCHED.within * distance;
+    const isRestless = this.#news?.carrier?.mood === "restless";
+    const isWatched = !isRestless && distance < WATCHED.from && between.dot(camera.getWorldDirection(sight)) > WATCHED.within * distance;
     const isPetted = this.#news !== null && this.#news.petters.length > 0;
     this.#rig.bend(this.#manner.enliven(this.pose, { night, isWatched, isPetted, voice: this.#voice }, dt));
     this.#voice = null;
     this.#purrsFor = Math.max(0, this.#purrsFor - dt);
-    if ((!isPetted && (!this.#news?.carrier || this.#news.carrier.mood === "restless")) || this.#purrsFor > 0) return;
+    if ((!isPetted && (!this.#news?.carrier || isRestless)) || this.#purrsFor > 0) return;
     this.#purrsFor = PURR_SECONDS;
     this.#purrs(this.root.position);
   }

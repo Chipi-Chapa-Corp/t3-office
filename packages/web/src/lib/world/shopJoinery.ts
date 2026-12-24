@@ -1,5 +1,6 @@
 import type { Carver, Finish } from "./carver.ts";
 import type { Vec } from "./sculptor.ts";
+import { STOOL_RING } from "./seatPoses.ts";
 
 export const UP = Math.PI / 2;
 export const TAU = Math.PI * 2;
@@ -53,6 +54,8 @@ export function stool(a: Carver, x: number, y: number, color: number): void {
   a.cylinder(0.17, 0.07, [x, y, 0.62], color, 0.02, 12);
   a.cylinder(0.025, 0.6, [x, y, 0.02], STEEL, 0, 6);
   a.cylinder(0.15, 0.03, [x, y, 0], STEEL, 0, 10);
+  a.ring(0.19, 0.012, [x, y, STOOL_RING - 0.012], STEEL, 14, 5);
+  for (const turn of [0, Math.PI / 2]) a.box([0.38, 0.018, 0.014], [x, y, STOOL_RING - 0.012], STEEL, 0, { turn: [0, 0, turn] });
 }
 
 export function plinths(a: Carver, heights: readonly number[], color: number): void {

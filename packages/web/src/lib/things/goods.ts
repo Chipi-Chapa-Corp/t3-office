@@ -117,7 +117,7 @@ export class Shelves {
   add(placements: readonly Placement[], batch: ShelfBatch): void {
     placements.forEach((placement, index) => {
       const { asset, x, z } = placement;
-      if (this.#kit.goodsOf(asset).length === 0) return;
+      if (this.#isCarved(asset) && this.#kit.goodsOf(asset).length === 0) return;
       const shelf = { name: nameOfPlace(placement), placement, batch, index };
       this.#byName.set(shelf.name, shelf);
       const cell = cellOf(x, z);
@@ -125,6 +125,15 @@ export class Shelves {
       if (others) others.push(shelf);
       else this.#cells.set(cell, [shelf]);
     });
+  }
+
+  #isCarved(asset: string): boolean {
+    return this.#kit.idOf(asset) !== undefined;
+  }
+
+  awaitedFor(id: string): string | null {
+    const { shelf, asset } = partsOf(id);
+    return this.#byName.has(shelf) && !this.#isCarved(asset) ? asset : null;
   }
 
   homeOf(id: string): ThingSpot | null {
@@ -150,6 +159,7 @@ export class Shelves {
   #goodsOn(shelf: Shelf): readonly LooseGood[] {
     const known = this.#lying.get(shelf);
     if (known) return known;
+    if (!this.#isCarved(shelf.placement.asset)) return [];
     const colliders = collideLoose([shelf.placement]);
     const goods = this.#kit.goodsOf(shelf.placement.asset).flatMap(({ foot }, i): LooseGood[] => {
       const id = idOf(shelf.name, i);
