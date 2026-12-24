@@ -25,6 +25,7 @@ const LEVEL = 0.5;
 const FORESEEN = 26;
 const WITHIN_ARMS = { low: 0.25, high: 2.35 } as const;
 const LAMP_DIPS = 0.16;
+const LAMP_STRENGTH = 0.9;
 const GLIDE_MS = 350;
 const LONGEST_GLIDE = 3;
 const NEAR = 3;
@@ -81,7 +82,7 @@ export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
   readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
-  readonly swish: (thing: Pick<FoundThing, "spot">) => void;
+  readonly swish: (thing: Pick<FoundThing, "id" | "spot">) => void;
   readonly hits: (at: ThingSpot["at"], from: ThingSpot["at"]) => boolean;
   readonly score: (thing: Pick<FoundThing, "id" | "spec" | "spot">, goal: Goal, distance: number) => void;
 }
@@ -190,9 +191,9 @@ export class ThingStage {
   lamps(): Lamp[] {
     return this.#carried.flatMap(({ by, id, spec: { use }, shown }) => {
       const carriage = this.#carriageOf(by, id);
-      if (use.type !== "ride" || !carriage || !this.#store.heldBy(by)?.isUsed) return [];
+      if (use.type !== "ride" || !use.seat || !carriage || !this.#store.heldBy(by)?.isUsed) return [];
       const { steer } = carriage.motion;
-      return [{ at: new THREE.Vector3(...use.seat.lamp).applyMatrix4(shown), ahead: new THREE.Vector3(Math.sin(steer), -LAMP_DIPS, Math.cos(steer)).transformDirection(shown) }];
+      return [{ at: new THREE.Vector3(...use.seat.lamp).applyMatrix4(shown), ahead: new THREE.Vector3(Math.sin(steer), -LAMP_DIPS, Math.cos(steer)).transformDirection(shown), strength: LAMP_STRENGTH }];
     });
   }
 
@@ -287,7 +288,7 @@ export class ThingStage {
       if (flight && age < landsAt + spec.afloat.seconds * STEPS_PER_SECOND) {
         const path = flight.map((point) => this.#locate(frame, point)!);
         const isSettled = age >= landsAt;
-        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, end: isLeaving ? AT_REST : motion, isLeaving, heard: Math.floor(age), isSettled });
+        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, end: isLeaving ? AT_REST : motion, isLeaving, heard: this.#heardUntil(id, age), isSettled });
         if (isSettled) landed.push(this.#rest(id, spec, spot));
         lie(AT_REST);
         continue;
@@ -363,6 +364,11 @@ export class ThingStage {
     }
     const eased = share * share * (3 - 2 * share);
     return glided.compose(fromAt.lerp(toAt, eased), from.slerp(to, eased), size);
+  }
+
+  #heardUntil(id: string, age: number): number {
+    const known = this.#flying.find((thing) => thing.id === id)?.heard ?? 0;
+    return known > Math.ceil(age) ? 0 : Math.max(known, Math.floor(age));
   }
 
   #hearBumps(thing: FlyingThing, age: number): void {

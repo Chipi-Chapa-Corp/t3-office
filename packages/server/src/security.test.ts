@@ -154,7 +154,9 @@ describe("T3 Office security lockdown & durability", () => {
     const office = await startOfficeServer({ port: 0, host: "127.0.0.1", staticWebDir });
     cleanups.push(() => office.close());
     const base = `http://127.0.0.1:${office.port}`;
-    expect((await nativeFetch(`${base}/assets/index-old.js`)).status).toBe(404);
+    const replaced = await nativeFetch(`${base}/assets/index-old.js`);
+    expect(replaced.status).toBe(404);
+    expect(replaced.headers.get("cache-control")).toBe("no-store");
     expect((await nativeFetch(`${base}/some/room`)).status).toBe(200);
   });
 
