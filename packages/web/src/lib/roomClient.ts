@@ -1,53 +1,14 @@
 import {
   ServerMessageSchema,
   type ClientMessage,
-  type RoomIdentity,
   type ServerMessage,
 } from "@t3-office/protocol";
-import { buildWsUrl } from "./appUrl.ts";
+import { openRoomSocket, takeEarlyJoin } from "./earlyJoin.ts";
 
 export interface RoomClientCallbacks {
   onOpen(): void;
   onMessage(message: ServerMessage): void;
   onClose(): void;
-}
-
-interface EarlyJoin {
-  readonly socket: WebSocket;
-  takeMessages(): readonly MessageEvent[];
-}
-
-let earlyJoin: EarlyJoin | null = null;
-
-export function joinMessage(identity: RoomIdentity, resumeMinigamesFrom?: number): ClientMessage {
-  return {
-    type: "join",
-    name: identity.displayName.trim(),
-    externalUserId: identity.externalUserId,
-    voiceSource: identity.voiceSource,
-    resumeMinigamesFrom,
-  };
-}
-
-function openRoomSocket(): WebSocket {
-  const socket = new WebSocket(buildWsUrl("/ws/room"));
-  socket.binaryType = "arraybuffer";
-  return socket;
-}
-
-export function joinEarly(identity: RoomIdentity): void {
-  const socket = openRoomSocket();
-  const received: MessageEvent[] = [];
-  const keep = (event: MessageEvent) => void received.push(event);
-  socket.addEventListener("message", keep);
-  socket.addEventListener("open", () => socket.send(JSON.stringify(joinMessage(identity))));
-  earlyJoin = {
-    socket,
-    takeMessages() {
-      socket.removeEventListener("message", keep);
-      return received;
-    },
-  };
 }
 
 export class RoomClient {
@@ -74,8 +35,7 @@ export class RoomClient {
   }
 
   #open(): void {
-    const early = earlyJoin && earlyJoin.socket.readyState <= WebSocket.OPEN ? earlyJoin : null;
-    earlyJoin = null;
+    const early = takeEarlyJoin();
     const ws = early?.socket ?? openRoomSocket();
     this.#ws = ws;
 
