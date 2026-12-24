@@ -27,7 +27,7 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - Houses are raised from their `Building` alone in the town worker: `houses.ts` puts one together, `houses/` holds one file per character and per part. A house finds out from its neighbours which of its sides stand at a street, a gap or a party wall (`surveyLots`). Doors, steps and bays at walking height come from `planGround`, which the colliders read too.
 - Shops are real rooms. `shopPlan.ts` decides walls, door and floor, `shopFittings.ts` what stands inside, `shops.ts` runs them: doors, details near a visitor, `roomAt`. Drawing, colliders and the open view of a room (`cutaway.ts`) all read the same plan.
 - Everybody sees the same traffic. `streets/` rehearses four minutes of town by the rules of the road (`rules.ts`) until they repeat, and `liveStreets.ts` plays them by the server clock. Who is held up by a person or a thing in the road drives by the same rules and catches up. After changing lanes, junctions, bays or vehicle sizes run `streets/timetable.test.ts`: nobody may touch, run a red light or be late, in any size of town.
-- Models made in Blender are only what people touch or meet: furniture, robots and the robot cab and bus.
+- Models made in Blender are only what people touch or meet: furniture and robots.
 
 # People
 

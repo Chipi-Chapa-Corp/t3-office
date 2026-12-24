@@ -2,7 +2,7 @@ import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveThings, specOf } from "../things/catalog.ts";
-import { CARS, FAR, FLEET, GROUND, PORTER, TRAM, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
+import { CARS, DRIVER, FAR, GROUND, HIRED, PORTER, sizeOf, TRAM, TRAM_CREWS, TWO_WHEELERS } from "./vehicles/catalog.ts";
 import { rigOf } from "./vehicles/rigs.ts";
 import { AT_REST } from "../things/thing.ts";
 import { TREE_FORMS } from "./trees.ts";
@@ -76,7 +76,9 @@ const FURNITURE: PlacedFurniture[] = [
 ];
 
 const RIDERS = Object.keys(TWO_WHEELERS);
-const ON_THE_STREET = [...CARS, TRAM, TRAM_TAIL, PORTER, ...RIDERS];
+const VEHICLES = [...CARS, ...Object.keys(HIRED), TRAM];
+const CREWS = [...CARS.map((name) => name + DRIVER), ...TRAM_CREWS];
+const ON_THE_STREET = [...VEHICLES, PORTER, ...RIDERS];
 
 let kit: KitModels;
 
@@ -110,7 +112,7 @@ describe("models made by code", () => {
   });
 
   it("exist for everything that moves in the street, near and far, with its shade and every part", () => {
-    const assets = ON_THE_STREET.flatMap((name) => [name, name + FAR, name + GROUND, ...rigOf(name, false).parts.map(({ asset }) => asset)]);
+    const assets = [GROUND, ...CREWS, ...ON_THE_STREET.flatMap((name) => [name, name + FAR, ...rigOf(name, null).parts.map(({ asset }) => asset)])];
     expect(assets.filter((asset) => !kit.has(asset))).toEqual([]);
   });
 
@@ -170,8 +172,8 @@ describe("models made by code", () => {
   });
 
   it("are vehicles as long and wide as the traffic believes, standing on the road", () => {
-    const sizes = [...CARS.map((name) => ({ name, ...FLEET[name] })), { name: TRAM, ...TRAM_SECTION }, { name: TRAM_TAIL, ...TRAM_SECTION }];
-    for (const { name, length, halfWidth } of sizes) {
+    for (const name of VEHICLES) {
+      const { length, halfWidth } = sizeOf(name);
       for (const model of [name, name + FAR]) {
         const geometry = kit.get(model)!;
         geometry.computeBoundingBox();

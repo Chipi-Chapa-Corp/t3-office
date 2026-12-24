@@ -24,14 +24,17 @@ export interface Hoop {
   readonly stern: Corner;
 }
 
-export interface Cabin {
+export interface Opening {
   readonly foot: Hoop;
   readonly top: Hoop;
   readonly cant: Curve;
+  readonly windscreen: number;
+}
+
+export interface Cabin extends Opening {
   readonly crown: number;
   readonly bulge: number;
   readonly sash: readonly [low: number, high: number];
-  readonly windscreen: number;
   readonly backlight: number;
   readonly windows: readonly (readonly [from: number, to: number])[];
   readonly roof: Skin;
@@ -47,7 +50,6 @@ export interface Arch {
 }
 
 export interface Doorways {
-  readonly side: 1 | -1;
   readonly at: readonly number[];
   readonly half: number;
 }
@@ -63,7 +65,7 @@ export interface BodyPlan {
   readonly rails: readonly Rail[];
   readonly crown: number;
   readonly arches: readonly Arch[];
-  readonly cabin: Cabin;
+  readonly cabin: Opening;
   readonly doorways?: Doorways;
   readonly skinAt: (rail: number, ahead: number) => Skin;
 }
