@@ -25,7 +25,7 @@ import { type Footprint, frameCity, Place } from "./place.ts";
 import { collideProps, openColliders } from "./solids.ts";
 import type { Vehicle } from "./vehicles/roofWalk.ts";
 import { boundsOf, type Quad } from "./plan.ts";
-import { lampsIn } from "./shopRooms.ts";
+import { lampsIn } from "./roomLight.ts";
 import { type Carrier, type TownSeat, TownSeats } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
@@ -147,9 +147,9 @@ export class Neighbourhood extends Place<Shops> {
     return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.shops.coverAt(x, z, y);
   }
 
-  lampsNear(x: number, z: number, y: number): readonly Lamp[] {
+  lampsNear(x: number, z: number, y: number, daylight: number): readonly Lamp[] {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.shops.lampsNear(x, z, y);
+    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.shops.lampsNear(x, z, daylight);
   }
 
   thicknessAt(x: number, z: number): number {

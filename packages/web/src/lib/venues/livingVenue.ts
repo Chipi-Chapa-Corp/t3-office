@@ -11,7 +11,7 @@ import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
-import { behindWalls } from "../world/shopRooms.ts";
+import { airOf, behindWalls } from "../world/roomLight.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { glazeRoom } from "./panes.ts";
 import { isWithin } from "./premises.ts";
@@ -25,6 +25,7 @@ const REACHES = { down: 0.3, up: 2.2 } as const;
 const TURNING_ROUND = 0.3;
 const ABOVE_THE_SEAT = 1.35;
 const PLAIN = 0xffffff;
+const BOARDS = 0x8a6a4c;
 
 export interface Visitor {
   readonly id: string;
@@ -94,6 +95,7 @@ export class LivingVenue {
   readonly #fixtures: Fixture[];
   readonly #running: Running;
   readonly #lamps: Lamp[];
+  readonly #air: readonly Lamp[];
   readonly #keys: Furnishing["keys"];
   readonly #held = new Set<string>();
   #benches: BenchStore;
@@ -110,7 +112,9 @@ export class LivingVenue {
     this.#benches = benches;
     this.#keys = keys;
     this.#fixtures = [batch, glass];
-    this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...behindWalls({ ...stance, ...room }), ...this.#toWorld(at) }));
+    const walls = { ...stance, ...room };
+    this.#air = airOf(walls, { wall: room.paint, floor: BOARDS }, 1, null);
+    this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...behindWalls(walls), ...this.#toWorld(at) }));
     this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
     this.colliders = new ColliderField([...colliders, ...(this.post ? [collideKeeper(this.post)] : [])]);
@@ -120,6 +124,10 @@ export class LivingVenue {
 
   get lamps(): readonly Lamp[] {
     return this.#lamps;
+  }
+
+  get light(): readonly Lamp[] {
+    return [...this.#lamps, ...this.#air];
   }
 
   get direction(): Direction | null {

@@ -10,7 +10,7 @@ import { boundsOf, type Quad, toWorldSpot } from "./plan.ts";
 import { Projector } from "./projector.ts";
 import type { Shop } from "./shopPlan.ts";
 import type { Lamp } from "../render/lampVolume.ts";
-import { behindWalls } from "./shopRooms.ts";
+import { behindWalls } from "./roomLight.ts";
 import type { Spot } from "./shops.ts";
 
 const FRAMES_PER_SECOND = 12;

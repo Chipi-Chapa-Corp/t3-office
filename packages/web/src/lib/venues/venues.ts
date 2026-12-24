@@ -5,6 +5,7 @@ import type { Offering } from "../offers/offer.ts";
 import { onRelease } from "../releases.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { TownSeat } from "../world/seats.ts";
 import { type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
@@ -46,6 +47,10 @@ export class Venues implements Fixture {
 
   livingIn(key: object): LivingVenue | null {
     return this.#addresses.find((address) => address.key === key)?.living ?? null;
+  }
+
+  lightBeside(keys: readonly object[]): readonly Lamp[] {
+    return this.#addresses.flatMap(({ key, living }) => (living && !keys.includes(key) ? living.light : []));
   }
 
   livingAt(spot: Pick<THREE.Vector3, "x" | "y" | "z">): LivingVenue | null {

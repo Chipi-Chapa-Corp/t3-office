@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
 import { ShaderPass } from "../render/gl/screenPasses.ts";
+import { letSunInto } from "../render/paneSun.ts";
 import { type OfficeLayout, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import { GROUND_Y } from "./cityPlan.ts";
 import { CellarLid } from "./cellar/cellarLid.ts";
@@ -193,6 +194,7 @@ export class WorldStage {
     const { cellar: below } = frame.place.plan;
     if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
+    letSunInto(...shops.sunniestNear(frame.focus));
     const isReady = room !== below || cellar.isFitted;
     this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), isReady ? room : null, frame.peek, dt);
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));

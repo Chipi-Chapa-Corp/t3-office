@@ -78,14 +78,16 @@ void main() {
 
   float occ = 0.0;
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831;
+  float near = smoothstep(11.0, 6.0, dist);
   for (int i = 0; i < AO_TAPS; i++) {
     float fi = float(i) + 0.5;
     float a = fi * 2.39996 + ign;
-    float r = sqrt(fi / float(AO_TAPS)) * 0.6 / px;
+    float reach = mix(1.0, 0.2, near * float(i & 1));
+    float r = sqrt(fi / float(AO_TAPS)) * 0.6 * reach / px;
     vec2 suv = vUv + vec2(cos(a), sin(a)) * r * uTexel;
     vec3 sp = viewPosition(suv, depthAt(suv)) - vp;
     float len = length(sp);
-    occ += max(0.0, dot(sp, vn) / max(len, 0.001) - 0.16) * smoothstep(1.2, 0.25, len);
+    occ += max(0.0, dot(sp, vn) / max(len, 0.001) - 0.16) * smoothstep(1.2 * reach, 0.25 * reach, len);
   }
   float ao = clamp(occ / float(AO_TAPS) * 1.8, 0.0, 1.0);
   float lit = tex.a;

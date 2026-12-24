@@ -439,9 +439,8 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
     lamplight = (0.5 + 0.7 * exp(-dot(bulb, bulb) * 0.95)) * (0.62 + 0.38 * smoothstep(0.0, 0.8, min(corner, size.y - uv.y)));
   }
   float houseLight = houseLightAt(vSpot.xz);
-  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight) * houseLight;
-  tone *= mix(UNLIT_TONE, 1.0, houseLight);
-  warmth = 0.9;
+  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * 0.5 * houseLight * beyondLamps(vSpot);
+  warmth = 0.9 * beyondLamps(vSpot);
 } else if (kind == ${FACADE.slate}) {
   vec2 p = uv / vec2(0.32, 0.22); p.x += 0.5 * mod(floor(p.y), 2.0);
   vec2 f = fract(p); float id = hash21(floor(p) + seed);

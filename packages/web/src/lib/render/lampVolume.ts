@@ -26,6 +26,8 @@ export interface LampRoom {
   readonly ceiling: number;
 }
 
+const CASTS = { bare: 0, shaded: 1, window: 2, floor: 3, room: 4 } as const;
+
 export interface Lamp {
   readonly x: number;
   readonly y: number;
@@ -35,6 +37,7 @@ export interface Lamp {
   readonly decay: number;
   readonly strength: number;
   readonly room?: LampRoom;
+  readonly cast?: keyof typeof CASTS;
 }
 
 const OUTDOORS: LampRoom = { x: 0, z: 0, rotY: 0, halfWidth: 1e6, halfDepth: 1e6, floor: -1e6, ceiling: 1e6 };
@@ -49,7 +52,8 @@ export const LAMP_VOLUME_GLSL = `
 uniform sampler2D uLampVolume;
 uniform vec3 uLampFocus;
 uniform vec3 uLampMiddles[ ${RANGES} ];
-struct Lamplight { vec3 color; vec3 towards; };
+float beyondLamps( vec3 spot ) { return smoothstep( 38.0, 46.0, distance( spot.xz, uLampFocus.xz ) ); }
+struct Lamplight { vec3 color; vec3 towards; float indoors; };
 vec4 lampSlice( vec2 across, float level, float row ) {
   return texture( uLampVolume, ( vec2( level, row ) + across ) / vec2( ${float(LEVELS)}, ${float(ROWS)} ) );
 }
@@ -63,9 +67,9 @@ Lamplight lamplightAt( vec3 spot, vec3 facing, float grain ) {
   float height = clamp( at.y + ${float(LEVELS / 2 - 0.5)}, 0.0, ${float(LEVELS - 1.001)} );
   float level = floor( height );
   float share = height - level;
-  vec3 color = mix( lampSlice( across, level, range ), lampSlice( across, level + 1.0, range ), share ).rgb;
+  vec4 color = mix( lampSlice( across, level, range ), lampSlice( across, level + 1.0, range ), share );
   vec3 towards = mix( lampSlice( across, level, range + ${float(RANGES)} ), lampSlice( across, level + 1.0, range + ${float(RANGES)} ), share ).xyz;
-  return Lamplight( color, towards / max( luminance( color ), 1e-4 ) );
+  return Lamplight( color.rgb, towards / max( luminance( color.rgb ), 1e-4 ), saturate( color.a - 1.0 ) );
 }
 `;
 
@@ -80,13 +84,13 @@ flat varying float vIsTowards;
 flat varying vec4 vLamp;
 flat varying vec4 vGlow;
 flat varying vec4 vRoom;
-flat varying vec2 vTurn;
+flat varying vec4 vStorey;
 varying vec3 vSpot;
 void main() {
   vLamp = lamp;
   vGlow = glow;
   vRoom = room;
-  vTurn = storey.xy;
+  vStorey = storey;
   float level = mod( position.z, ${float(LEVELS)} );
   float row = floor( position.z / ${float(LEVELS)} );
   float range = mod( row, ${float(RANGES)} );
@@ -112,16 +116,31 @@ flat varying float vIsTowards;
 flat varying vec4 vLamp;
 flat varying vec4 vGlow;
 flat varying vec4 vRoom;
-flat varying vec2 vTurn;
+flat varying vec4 vStorey;
 varying vec3 vSpot;
+bool isCast( int cast ) { return int( vStorey.y ) == cast; }
 void main() {
-  vec3 toLamp = vLamp.xyz - vSpot;
-  float away = max( length( toLamp ), 0.2 );
-  float fade = max( 0.0, 1.0 - pow4( away / vLamp.w ) );
+  vec2 across = vec2( cos( vStorey.x ), - sin( vStorey.x ) );
   vec2 inRoom = vSpot.xz - vRoom.xy;
-  vec2 toWall = vRoom.zw - abs( vec2( dot( inRoom, vec2( vTurn.x, - vTurn.y ) ), dot( inRoom, vTurn.yx ) ) );
-  vec3 light = vGlow.rgb * fade * fade * pow( away, - vGlow.w ) * smoothstep( 0.1 * vCell, 0.7 * vCell, min( toWall.x, toWall.y ) );
-  gl_FragColor = vec4( mix( light, toLamp / away * dot( light, vec3( 0.2126, 0.7152, 0.0722 ) ), vIsTowards ), 1.0 );
+  vec2 aside = vec2( dot( inRoom, across ), dot( inRoom, vec2( - across.y, across.x ) ) );
+  vec2 toWall = vRoom.zw - abs( aside );
+  float nearest = min( toWall.x, toWall.y );
+  float up = saturate( ( vSpot.y - vStorey.z ) / ( vStorey.w - vStorey.z ) );
+  if ( isCast( ${CASTS.room} ) ) {
+    float skin = min( vCell, ${float(FINEST_CELL)} );
+    vec2 fromCorner = mix( vec2( 0.55 ), vec2( 1.0 ), smoothstep( 0.0, 1.3, toWall ) );
+    vec3 light = vGlow.rgb * fromCorner.x * fromCorner.y * mix( 1.1, 0.7, up );
+    gl_FragColor = vec4( light, 1.0 ) * smoothstep( - 0.9 * skin, - 0.4 * skin, nearest ) * ( 1.0 - vIsTowards );
+    return;
+  }
+  vec3 toLamp = vLamp.xyz - vSpot;
+  if ( isCast( ${CASTS.window} ) ) toLamp.xz += across * clamp( aside.x, - 0.8 * vRoom.z, 0.8 * vRoom.z );
+  if ( isCast( ${CASTS.floor} ) ) toLamp = vec3( 0.0, vStorey.z - vSpot.y, 0.0 );
+  float away = max( length( toLamp ), isCast( ${CASTS.window} ) ? 0.7 : 0.2 );
+  float fade = max( 0.0, 1.0 - pow4( away / vLamp.w ) );
+  vec3 light = vGlow.rgb * fade * fade * pow( away, - vGlow.w ) * smoothstep( 0.1 * vCell, 0.7 * vCell, nearest );
+  if ( isCast( ${CASTS.shaded} ) ) light *= mix( 0.14, 1.0, smoothstep( - 0.1, 0.6, toLamp.y / away ) );
+  gl_FragColor = vec4( mix( light, toLamp / away * dot( light, vec3( 0.2126, 0.7152, 0.0722 ) ), vIsTowards ), 0.0 );
 }
 `;
 
@@ -218,11 +237,11 @@ export class LampVolume {
   }
 
   #load(lamps: readonly Lamp[]): boolean {
-    lamps.forEach(({ x, y, z, color: hex, reach, decay, strength, room = OUTDOORS }, i) => {
+    lamps.forEach(({ x, y, z, color: hex, reach, decay, strength, room = OUTDOORS, cast = "bare" }, i) => {
       color.setHex(hex).multiplyScalar(strength);
       const { halfWidth, halfDepth, rotY, floor, ceiling } = room;
       this.#lamps.set(
-        [x, y, z, reach, color.r, color.g, color.b, decay, room.x, room.z, halfWidth, halfDepth, Math.cos(rotY), Math.sin(rotY), floor, ceiling],
+        [x, y, z, reach, color.r, color.g, color.b, decay, room.x, room.z, halfWidth, halfDepth, rotY, CASTS[cast], floor, ceiling],
         i * FLOATS,
       );
     });
