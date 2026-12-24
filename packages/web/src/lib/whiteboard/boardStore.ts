@@ -1,141 +1,178 @@
-import type { BoardMark, BoardNews, BoardRequest, Ink, NewWriting } from "@t3-office/protocol";
-import { LiveBoard, type Pen } from "./liveBoard.ts";
+import { type BoardElement, type BoardFile, type BoardNews, type BoardPicture, type BoardPointed, type BoardRequest, type SketchWanted, isNewer } from "@t3-office/protocol";
 
-const TELL_EVERY_MS = 70;
-const POINT_EVERY = 7;
+const POINT_EVERY_MS = 50;
 
-export interface Nib {
-  readonly ink: Ink | "eraser";
-  readonly width: number;
-}
-
-export interface Spot {
+export interface Pen {
   readonly x: number;
   readonly y: number;
+  readonly isDown: boolean;
 }
 
-interface Drawing extends Nib {
+export interface HungPicture extends BoardPicture {
+  readonly bitmap: ImageBitmap;
+}
+
+export interface Scene {
+  readonly elements: readonly BoardElement[];
+  readonly files: readonly BoardFile[];
+}
+
+export interface SceneNews extends Scene {
+  readonly kind: "opened" | "refused" | "changed";
+}
+
+export type Hand = Omit<BoardPointed, "type" | "board" | "by">;
+
+interface Known {
+  picture: HungPicture | null;
+  arrivals: number;
+  readonly hands: Map<string, Hand>;
+}
+
+interface OpenScene {
   readonly board: string;
-  readonly id: string;
-  untold: number[];
-  last: Spot;
-  toldAt: number;
+  readonly elements: Map<string, BoardElement>;
+  readonly files: Map<string, BoardFile>;
+}
+
+export async function openImage(dataURL: string): Promise<ImageBitmap> {
+  const [head, data] = dataURL.split(",") as [string, string];
+  return createImageBitmap(new Blob([Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))], { type: head.slice("data:".length, head.indexOf(";")) }));
 }
 
 export class BoardStore {
-  readonly #boards = new Map<string, LiveBoard>();
+  readonly #known = new Map<string, Known>();
   readonly #send: (request: BoardRequest) => void;
+  readonly #sketch: (wanted: SketchWanted) => void;
   readonly #listeners = new Set<() => void>();
+  readonly #sceneListeners = new Set<(news: SceneNews) => void>();
+  readonly #handListeners = new Set<() => void>();
   #watched = "";
-  #drawing: Drawing | null = null;
+  #scene: OpenScene | null = null;
+  #pointedAt = -Infinity;
   selfId = "";
-  ownPen: Pen | null = null;
-  aim: ((board: string, clientX: number, clientY: number) => Spot | null) | null = null;
+  isCoveringWorld = false;
 
-  constructor(send: (request: BoardRequest) => void) {
+  constructor(send: (request: BoardRequest) => void, sketch: (wanted: SketchWanted) => void) {
     this.#send = send;
+    this.#sketch = sketch;
   }
 
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  };
+  readonly subscribe = (listener: () => void): (() => void) => this.#follow(this.#listeners, listener);
+  readonly subscribeHands = (listener: () => void): (() => void) => this.#follow(this.#handListeners, listener);
+  readonly subscribeScene = (listener: (news: SceneNews) => void): (() => void) => this.#follow(this.#sceneListeners, listener);
 
   join(selfId: string): void {
     this.selfId = selfId;
     this.#watched = "";
-    this.#drawing = null;
   }
 
   watch(boards: readonly string[]): void {
     const wanted = boards.join();
     if (wanted === this.#watched || !this.selfId) return;
     this.#watched = wanted;
-    for (const id of this.#boards.keys()) if (!boards.includes(id)) this.#boards.delete(id);
+    for (const [id, { picture }] of this.#known) {
+      if (boards.includes(id)) continue;
+      picture?.bitmap.close();
+      this.#known.delete(id);
+    }
     this.#send({ type: "watch_boards", boards: [...boards] });
     this.#notify();
   }
 
   hear(news: BoardNews): void {
-    const board = this.#open(news.board);
-    if (news.type === "board_shown") board.show(news.marks);
-    else if (news.type === "line_drawn") board.draw(news, false);
-    else if (news.type === "board_written") board.write(news.mark, false);
-    else board.undo(news.id);
-    this.#notify();
+    if (news.type === "sketch_wanted") return this.#sketch(news);
+    if (news.type === "board_pictured") return void this.#hang(news.board, news.picture);
+    if (news.type === "board_pointed") {
+      this.#open(news.board).hands.set(news.by, news);
+      for (const listener of this.#handListeners) listener();
+      return;
+    }
+    if (news.type === "board_opened") {
+      this.#scene = { board: news.board, elements: new Map(news.elements.map((element) => [element.id, element])), files: new Map(news.files.map((file) => [file.id, file])) };
+      this.#tellScene({ ...news, kind: news.isRefusal ? "refused" : "opened" });
+      return this.#notify();
+    }
+    if (this.#scene?.board !== news.board) return;
+    if (news.type === "board_file_added") {
+      this.#scene.files.set(news.file.id, news.file);
+      return this.#tellScene({ kind: "changed", elements: [], files: [news.file] });
+    }
+    for (const element of news.elements) if (isNewer(element, this.#scene.elements.get(element.id))) this.#scene.elements.set(element.id, element);
+    this.#tellScene({ kind: "changed", elements: news.elements, files: [] });
   }
 
-  board(id: string): LiveBoard | null {
-    return this.#boards.get(id) ?? null;
+  isOpened = (board: string): boolean => this.#scene?.board === board;
+
+  sceneOn(board: string): Scene {
+    const scene = this.#scene?.board === board ? this.#scene : null;
+    return { elements: [...(scene?.elements.values() ?? [])], files: [...(scene?.files.values() ?? [])] };
   }
 
-  marksOn(id: string): readonly BoardMark[] {
-    return this.#boards.get(id)?.marks ?? [];
+  pictureOn(board: string): HungPicture | null {
+    return this.#known.get(board)?.picture ?? null;
   }
 
-  isBlank = (id: string): boolean => (this.#boards.get(id)?.entries.length ?? 0) === 0;
+  isBlank = (board: string): boolean => this.pictureOn(board) === null;
 
-  step(board: string | null): void {
-    this.lift();
-    this.ownPen = null;
+  handOf(board: string, avatarId: string): Hand | null {
+    return this.#known.get(board)?.hands.get(avatarId) ?? null;
+  }
+
+  step(board: string): void {
     this.#send({ type: "step_to_board", board });
   }
 
-  press(board: string, nib: Nib, { x, y }: Spot): void {
-    this.lift();
-    this.#drawing = { board, ...nib, id: crypto.randomUUID().slice(0, 13), untold: [x, y], last: { x, y }, toldAt: performance.now() };
-    this.#show(this.#drawing, [x, y], false);
+  leave(): void {
+    this.#scene = null;
+    this.#send({ type: "step_to_board", board: null });
   }
 
-  drag(spot: Spot): void {
-    const drawing = this.#drawing;
-    if (!drawing || Math.hypot(spot.x - drawing.last.x, spot.y - drawing.last.y) < POINT_EVERY) return;
-    drawing.last = spot;
-    drawing.untold.push(spot.x, spot.y);
-    this.#show(drawing, [spot.x, spot.y], false);
-    if (performance.now() - drawing.toldAt > TELL_EVERY_MS) this.#tell(drawing, false);
+  change(board: string, elements: BoardElement[]): void {
+    if (this.#scene?.board === board) for (const element of elements) this.#scene.elements.set(element.id, element);
+    this.#send({ type: "change_board", board, elements });
   }
 
-  lift(): void {
-    const drawing = this.#drawing;
-    if (!drawing) return;
-    this.#drawing = null;
-    this.#show(drawing, [], true);
-    this.#tell(drawing, true);
+  addFile(board: string, file: BoardFile): void {
+    this.#send({ type: "add_board_file", board, file });
+  }
+
+  point(board: string, hand: Hand): void {
+    const before = this.handOf(board, this.selfId);
+    this.#open(board).hands.set(this.selfId, hand);
+    if (before?.isDown === hand.isDown && performance.now() - this.#pointedAt < POINT_EVERY_MS) return;
+    this.#pointedAt = performance.now();
+    this.#send({ type: "point_on_board", board, ...hand });
+  }
+
+  hang(board: string, picture: BoardPicture | null): void {
+    void this.#hang(board, picture);
+    this.#send({ type: "picture_board", board, picture });
+  }
+
+  async #hang(board: string, picture: BoardPicture | null): Promise<void> {
+    const known = this.#open(board);
+    const arrival = (known.arrivals += 1);
+    const bitmap = picture && (await openImage(picture.image));
+    if (known.arrivals !== arrival || this.#known.get(board) !== known) return bitmap?.close();
+    known.picture?.bitmap.close();
+    known.picture = picture && { ...picture, bitmap: bitmap! };
     this.#notify();
   }
 
-  write(board: string, mark: NewWriting): void {
-    this.#open(board).write({ ...mark, by: this.selfId }, true);
-    this.#send({ type: "write_on_board", board, mark });
-    this.#notify();
+  #open(id: string): Known {
+    const known = this.#known.get(id) ?? { picture: null, arrivals: 0, hands: new Map() };
+    this.#known.set(id, known);
+    return known;
   }
 
-  undo(board: string): void {
-    this.#send({ type: "undo_on_board", board });
+  #follow<T>(listeners: Set<T>, listener: T): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
   }
 
-  wipe(board: string): void {
-    this.#send({ type: "wipe_board", board });
-  }
-
-  #show({ board, id, ink, width }: Drawing, points: number[], isDone: boolean): void {
-    this.#open(board).draw({ id, by: this.selfId, ink, width, points, isDone }, true);
-  }
-
-  #tell(drawing: Drawing, isDone: boolean): void {
-    const { board, id, ink, width, untold } = drawing;
-    this.#send({ type: "draw_line", board, id, ink, width, points: untold, isDone });
-    drawing.untold = [];
-    drawing.toldAt = performance.now();
-  }
-
-  #open(id: string): LiveBoard {
-    const known = this.#boards.get(id);
-    if (known) return known;
-    const board = new LiveBoard();
-    this.#boards.set(id, board);
-    return board;
+  #tellScene(news: SceneNews): void {
+    for (const listener of this.#sceneListeners) listener(news);
   }
 
   #notify(): void {

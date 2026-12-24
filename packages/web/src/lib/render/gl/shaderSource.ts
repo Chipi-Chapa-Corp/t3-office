@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { DrawBatch } from "../drawBatch.ts";
 import { TABLES_VERTEX } from "../sceneTables.ts";
 import { describeFrameBlock, dropBlockUniforms, type LightCounts } from "./frameBlock.ts";
-import { LIGHT_CHUNKS } from "./lightChunks.ts";
+import { SHADOW_CHUNKS } from "./paintedLight.ts";
 
 export interface RawShader {
   readonly vertexShader: string;
@@ -20,7 +20,6 @@ export interface ShaderTraits {
   readonly object: THREE.Object3D;
   readonly placement: "object" | "world";
   readonly fog: boolean;
-  readonly environment: THREE.Texture | null;
   readonly shadows: boolean;
   readonly lights: LightCounts;
   readonly toneMapping: THREE.ToneMapping;
@@ -111,7 +110,7 @@ function uvName(channel: number): string {
 }
 
 function describeSharedFeatures(traits: ShaderTraits): (string | false)[] {
-  const { geometry, object, fog, environment, shadows } = traits;
+  const { geometry, object, fog, shadows } = traits;
   const material = traits.material as unknown as Feature;
   const maps = MAPS.filter(([name]) => material[name]);
   const channels = new Set(maps.map(([name]) => (material[name] as THREE.Texture).channel));
@@ -121,8 +120,6 @@ function describeSharedFeatures(traits: ShaderTraits): (string | false)[] {
   return [
     fog && material.fog === true && "USE_FOG",
     ...maps.map(([, define]) => define),
-    environment !== null && "USE_ENVMAP",
-    environment !== null && "ENVMAP_MODE_REFLECTION",
     material.normalMap ? "USE_NORMALMAP_TANGENTSPACE" : false,
     geometry.hasAttribute("tangent") && Boolean(material.normalMap) && !isFlat && "USE_TANGENT",
     ...[1, 2, 3].map((channel) => channels.has(channel) && `USE_UV${channel}`),
@@ -138,7 +135,7 @@ function describeSharedFeatures(traits: ShaderTraits): (string | false)[] {
 }
 
 export function isLitMaterial(material: THREE.Material): boolean {
-  return material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshLambertMaterial;
+  return material instanceof THREE.MeshStandardMaterial;
 }
 
 export function hasBatchColors(object: THREE.Object3D): boolean {
@@ -183,25 +180,15 @@ function declareAttributes(vertexDefinitions: string): string {
 }
 
 function describeFragment(traits: ShaderTraits): string {
-  const { geometry, object, environment } = traits;
+  const { geometry, object } = traits;
   const material = traits.material as unknown as Feature;
   const isAbove = (name: string) => typeof material[name] === "number" && material[name] > 0;
   const hasInstanceColors = object instanceof THREE.InstancedMesh && object.instanceColor !== null;
   const hasColors = material.vertexColors === true;
   const hasAlphas = hasColors && geometry.hasAttribute("color") && geometry.getAttribute("color").itemSize === 4;
-  const mips = environment ? (environment.mipmaps as unknown as readonly { readonly width: number }[]) : [];
   return definitions([
     ...describeSharedFeatures(traits),
-    environment !== null && "ENVMAP_TYPE_PMREM",
-    environment !== null && "ENVMAP_BLENDING_NONE",
-    environment !== null && `ENVMAP_MAX_LOD ${mips.length - 1}.0`,
-    environment !== null && `ENVMAP_SIZE ${mips[0]!.width}.0`,
     material.alphaToCoverage === true && "ALPHA_TO_COVERAGE",
-    isAbove("clearcoat") && "USE_CLEARCOAT",
-    isAbove("sheen") && "USE_SHEEN",
-    isAbove("iridescence") && "USE_IRIDESCENCE",
-    isAbove("anisotropy") && "USE_ANISOTROPY",
-    isAbove("dispersion") && "USE_DISPERSION",
     isAbove("alphaTest") && "USE_ALPHATEST",
     material.alphaHash === true && "USE_ALPHAHASH",
     (hasColors || hasInstanceColors) && "USE_COLOR",
@@ -226,7 +213,7 @@ const LUMINANCE = `float luminance( const in vec3 rgb ) {
 
 const threeChunks: Readonly<Record<string, string | undefined>> = THREE.ShaderChunk;
 const OWN_CHUNKS: Readonly<Record<string, string>> = {
-  ...LIGHT_CHUNKS,
+  ...SHADOW_CHUNKS,
   batching_pars_vertex: `#ifdef USE_TABLES${TABLES_VERTEX}\n#else\n${threeChunks.batching_pars_vertex}\n#endif`,
   batching_vertex: `#ifdef USE_TABLES
   uvec2 drawn = readDraw();
@@ -253,10 +240,9 @@ function resolveIncludes(source: string): string {
   });
 }
 
-function replaceCounts(source: string, { directional, point, hemisphere, shadowed }: LightCounts): string {
+function replaceCounts(source: string, { directional, hemisphere, shadowed }: LightCounts): string {
   const counts: Readonly<Record<string, number>> = {
     NUM_DIR_LIGHTS: directional,
-    NUM_POINT_LIGHTS: point,
     NUM_HEMI_LIGHTS: hemisphere,
     NUM_DIR_LIGHT_SHADOWS: shadowed,
   };

@@ -1,4 +1,5 @@
 import type { Bench } from "@t3-office/protocol";
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
 import type { Vec } from "../../world/sculptor.ts";
@@ -8,7 +9,7 @@ import { BREWS, colorOf, EMPTY_MORTAR, GRINDS, INGREDIENTS, isFound, LASTS, MIXT
 import { coilAt, FLASK, onCounter } from "./sizes.ts";
 import venue from "./venue.ts";
 
-const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, doorX: -1.2, paint: 0x4d7d68, seed: 7 };
+const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, deep: 0.5, doorX: -1.2, paint: 0x4d7d68, seed: 7, parts: [{ x0: -2.6, x1: 2.6, z0: -6.44, z1: -0.3 }] };
 const SHORTEST_NOTE = 64;
 const [ANN, BOB] = ["ann", "bob"].map((id, i): Guest => ({ id, name: id, at: [i, 0, -1.8], facing: 0, seat: null, isYou: false })) as [Guest, Guest];
 
@@ -26,11 +27,13 @@ class Town {
     const ignore = () => undefined;
     const room: LiveRoom = {
       room: ROOM,
+      inWorld: new THREE.Matrix4(),
       notes: {
         read: (name) => this.notes.get(name) ?? null,
         write: (name, work) => void (work === "" ? this.notes.delete(name) : this.notes.set(name, { id: name, work, by: id, at: this.clock * 1000 })),
       },
       move: (mover, piece) => seen.set(mover, piece),
+      sculpt: () => ignore,
       pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, direct: ignore,
       offer: (deed) => deeds.push(deed),
       bend: (guest, bend) => {
