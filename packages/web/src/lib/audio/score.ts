@@ -114,7 +114,7 @@ function* readEvents(text: string, width: number): Generator<readonly number[], 
 
 const toGain = (symbol: number): number => 10 ** (-symbol / 40);
 
-export function readNotes(text: string): Note[] {
+function readNotes(text: string): Note[] {
   return Array.from(readEvents(text, 3), ([tick, pitch, length, gain]) => ({
     beat: tick! / TICKS_PER_BEAT,
     midi: LOWEST_MIDI + pitch!,
@@ -123,7 +123,7 @@ export function readNotes(text: string): Note[] {
   }));
 }
 
-export function readHits(text: string): Hit[] {
+function readHits(text: string): Hit[] {
   return Array.from(readEvents(text, 1), ([tick, gain]) => ({ beat: tick! / TICKS_PER_BEAT, gain: toGain(gain!) }));
 }
 

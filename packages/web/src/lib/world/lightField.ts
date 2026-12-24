@@ -2,6 +2,8 @@ import * as THREE from "three";
 import type { Glow, Quad } from "./plan.ts";
 
 const SIZE = 512;
+const DARK_RIM = 8;
+const REACH = 8;
 
 const FALLOFF = [
   [0, 1],
@@ -25,31 +27,39 @@ export class LightField {
     this.texture.flipY = false;
   }
 
-  paint(area: Quad, glows: readonly Glow[]): void {
+  paint({ x0, z0, x1, z1 }: Quad, lamps: readonly Glow[], spills: readonly Glow[]): void {
     const context = this.#context;
+    const area: Quad = { x0: x0 - REACH, z0: z0 - REACH, x1: x1 + REACH, z1: z1 + REACH };
     const sx = SIZE / (area.x1 - area.x0);
     const sz = SIZE / (area.z1 - area.z0);
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.globalCompositeOperation = "source-over";
     context.fillStyle = "#000";
     context.fillRect(0, 0, SIZE, SIZE);
-    context.globalCompositeOperation = "lighter";
     context.setTransform(sx, 0, 0, sz, -area.x0 * sx, -area.z0 * sz);
-    for (const glow of glows) {
-      const gradient = context.createRadialGradient(glow.x, glow.z, 0, glow.x, glow.z, glow.radius);
-      for (const [stop, level] of FALLOFF) {
-        gradient.addColorStop(stop, shade.set(glow.color).multiplyScalar(level * glow.strength).getStyle());
+    for (const [blend, glows] of [["lighten", lamps], ["lighter", spills]] as const) {
+      context.globalCompositeOperation = blend;
+      for (const glow of glows) {
+        const gradient = context.createRadialGradient(glow.x, glow.z, 0, glow.x, glow.z, glow.radius);
+        for (const [stop, level] of FALLOFF) {
+          gradient.addColorStop(stop, shade.set(glow.color).multiplyScalar(level * glow.strength).getStyle());
+        }
+        context.save();
+        if (glow.clip) {
+          context.beginPath();
+          context.rect(glow.clip.x0, glow.clip.z0, glow.clip.x1 - glow.clip.x0, glow.clip.z1 - glow.clip.z0);
+          context.clip();
+        }
+        context.fillStyle = gradient;
+        context.fillRect(glow.x - glow.radius, glow.z - glow.radius, glow.radius * 2, glow.radius * 2);
+        context.restore();
       }
-      context.save();
-      if (glow.clip) {
-        context.beginPath();
-        context.rect(glow.clip.x0, glow.clip.z0, glow.clip.x1 - glow.clip.x0, glow.clip.z1 - glow.clip.z0);
-        context.clip();
-      }
-      context.fillStyle = gradient;
-      context.fillRect(glow.x - glow.radius, glow.z - glow.radius, glow.radius * 2, glow.radius * 2);
-      context.restore();
     }
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalCompositeOperation = "source-over";
+    context.strokeStyle = "#000";
+    context.lineWidth = DARK_RIM;
+    context.strokeRect(0, 0, SIZE, SIZE);
     this.area.set(area.x0, area.z0, 1 / (area.x1 - area.x0), 1 / (area.z1 - area.z0));
     this.texture.needsUpdate = true;
   }

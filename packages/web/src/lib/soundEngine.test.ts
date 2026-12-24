@@ -3,15 +3,21 @@ import type { SynthOrder, SynthResult } from "./audio/synth.ts";
 import { SOUNDS, SOUND_NAMES } from "./audio/sounds.ts";
 import { TENSION_LAYER_NAMES } from "./audio/tension.ts";
 import { OfficeSoundEngine, type Surroundings } from "./soundEngine.ts";
+import { makeNoise } from "./soundNoise.ts";
 
 class FakeParam {
   static glides = 0;
   value = 0;
   setValueAtTime(value: number): void {
+    if (!Number.isFinite(value)) throw new TypeError("A parameter needs a finite value");
     this.value = value;
   }
   linearRampToValueAtTime(value: number): void {
-    this.value = value;
+    this.setValueAtTime(value);
+  }
+  exponentialRampToValueAtTime(value: number): void {
+    if (value === 0) throw new RangeError("An exponential ramp cannot reach zero");
+    this.setValueAtTime(value);
   }
   setTargetAtTime(value: number): void {
     FakeParam.glides += 1;
@@ -24,6 +30,7 @@ class FakeNode {
   readonly gain = new FakeParam();
   readonly frequency = new FakeParam();
   readonly pan = new FakeParam();
+  readonly Q = new FakeParam();
   readonly playbackRate = new FakeParam();
   readonly threshold = new FakeParam();
   readonly knee = new FakeParam();
@@ -54,7 +61,9 @@ class FakeNode {
 class FakeBuffer {
   readonly duration: number;
   data = new Float32Array();
-  constructor(length: number, readonly sampleRate: number) {
+  readonly sampleRate: number;
+  constructor({ length, sampleRate }: AudioBufferOptions) {
+    this.sampleRate = sampleRate;
     this.duration = length / sampleRate;
   }
   copyToChannel(data: Float32Array<ArrayBuffer>): void {
@@ -82,13 +91,13 @@ class FakeAudioContext {
   createStereoPanner = this.createNode;
   createDynamicsCompressor = this.createNode;
   createConvolver = this.createNode;
+  createOscillator(): FakeNode {
+    return this.createBufferSource();
+  }
   createBufferSource(): FakeNode {
     const source = this.createNode();
     this.sources.push(source);
     return source;
-  }
-  createBuffer(_channels: number, length: number, sampleRate: number): FakeBuffer {
-    return new FakeBuffer(length, sampleRate);
   }
   async resume(): Promise<void> {
     this.state = "running";
@@ -107,7 +116,7 @@ class FakeAudioContext {
   }
 }
 
-const QUIET_DAY: Surroundings = { rain: 0, day: 1, car: null, fire: null, workstation: null };
+const QUIET_DAY: Surroundings = { isSheltered: false, rain: 0, day: 1, car: null, fire: null, workstation: null };
 const HALL_ONLY = {
   width: 1000,
   height: 300,
@@ -126,7 +135,7 @@ function start({ isUnlocked = true } = {}) {
   const orders: SynthOrder[] = [];
   let deliver: (result: SynthResult) => void = () => undefined;
   const dispose = vi.fn();
-  const engine = new OfficeSoundEngine((onResult) => {
+  const engine = new OfficeSoundEngine(makeNoise, (onResult) => {
     deliver = onResult;
     return { order: (order) => orders.push(order), dispose };
   });
@@ -152,6 +161,7 @@ beforeEach(() => {
   isHidden = false;
   const saved = new Map<string, string>();
   vi.stubGlobal("window", { AudioContext: FakeAudioContext });
+  vi.stubGlobal("AudioBuffer", FakeBuffer);
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => saved.get(key) ?? null,
     setItem: (key: string, value: string) => saved.set(key, value),
@@ -174,32 +184,32 @@ afterEach(() => vi.unstubAllGlobals());
 describe("OfficeSoundEngine", () => {
   it("touches no audio before the first gesture and stays quiet until the sounds are synthesized", () => {
     const { engine, orders, deliverSounds, ctx } = start({ isUnlocked: false });
-    engine.play("key");
+    engine.cue("key");
     expect(orders).toEqual([]);
     engine.unlock();
-    engine.play("key");
+    engine.cue("key");
     expect(orders).toEqual([{ kind: "sounds" }]);
     expect(ctx().sources).toHaveLength(0);
     deliverSounds();
-    engine.play("key");
+    engine.cue("key");
     expect(ctx().sources).toHaveLength(1);
   });
 
   it("builds nothing for sounds that are out of earshot", () => {
     const { engine, ctx } = start();
     const before = ctx().nodeCount;
-    engine.play("key", { at: { x: 5 + SOUNDS.key.reach + 1, z: 5 } });
+    engine.cue("key", { at: { x: 5 + SOUNDS.key.reach + 1, z: 5 } });
     expect(ctx().nodeCount).toBe(before);
   });
 
   it("reuses its voices instead of building a chain for every click", () => {
     const { engine, ctx } = start();
-    engine.play("key");
+    engine.cue("key");
     ctx().sources[0]!.onended!();
     const before = ctx().nodeCount;
     for (let i = 0; i < 200; i += 1) {
       ctx().currentTime += 0.2;
-      engine.play("key");
+      engine.cue("key");
       ctx().sources.at(-1)!.onended!();
     }
     expect(ctx().nodeCount - before).toBe(200);
@@ -207,10 +217,10 @@ describe("OfficeSoundEngine", () => {
 
   it("gives a crowded moment to the loudest sounds", () => {
     const { engine, ctx } = start();
-    for (let i = 0; i < 60; i += 1) engine.play("chess", { at: { x: 9, z: 5 } });
+    for (let i = 0; i < 60; i += 1) engine.cue("chess", { at: { x: 9, z: 5 } });
     const crowded = ctx().sources.length;
     expect(crowded).toBeLessThanOrEqual(24);
-    engine.play("slotJackpot");
+    engine.cue("slotJackpot");
     expect(ctx().sources).toHaveLength(crowded + 1);
     expect(ctx().playing).toHaveLength(crowded);
   });
@@ -243,7 +253,7 @@ describe("OfficeSoundEngine", () => {
     const { engine, ctx } = start();
     for (let i = 0; i < 100; i += 1) {
       ctx().currentTime += 0.2;
-      engine.play("key");
+      engine.cue("key");
       ctx().sources.at(-1)!.onended!();
     }
     const takes = ctx().sources.map((source) => source.buffer);
@@ -253,20 +263,20 @@ describe("OfficeSoundEngine", () => {
 
   it("keeps a dragged mop from stuttering", () => {
     const { engine, ctx } = start();
-    engine.play("mop");
+    engine.cue("mop");
     ctx().currentTime = 0.06;
-    engine.play("mop");
+    engine.cue("mop");
     expect(ctx().sources).toHaveLength(1);
-    ctx().currentTime = 0.2;
-    engine.play("mop");
+    ctx().currentTime = 0.4;
+    engine.cue("mop");
     expect(ctx().sources).toHaveLength(2);
   });
 
   it("plays music in tune and lets ordinary sounds vary", () => {
     const { engine, ctx } = start();
-    engine.play("hit", { semitones: 12 });
+    engine.cue("hit", { semitones: 12 });
     expect(ctx().sources[0]!.playbackRate.value).toBe(2);
-    for (let i = 0; i < 5; i += 1) engine.play("chess");
+    for (let i = 0; i < 5; i += 1) engine.cue("chess");
     expect(new Set(ctx().sources.slice(1).map((source) => source.playbackRate.value)).size).toBe(5);
   });
 
@@ -274,12 +284,12 @@ describe("OfficeSoundEngine", () => {
     const { engine, ctx } = start();
     engine.setMuted(true);
     expect(ctx().state).toBe("suspended");
-    engine.play("key");
+    engine.cue("key");
     engine.setMuted(false);
     expect(ctx().state).toBe("running");
     isHidden = true;
     visibilityListener();
-    engine.play("key");
+    engine.cue("key");
     expect(ctx().state).toBe("suspended");
     isHidden = false;
     visibilityListener();
@@ -377,6 +387,73 @@ describe("OfficeSoundEngine", () => {
     const [record] = ctx().sources;
     expect(record!.offset - record!.startedAt).toBeCloseTo(0.5, 5);
     vi.useRealTimers();
+  });
+
+  it("has the sounds and the record on their way before the first click", () => {
+    const { engine, orders, ctx } = start({ isUnlocked: false });
+    engine.warmUp();
+    engine.setJukebox({ track: "jazz_blues", at: { x: 5, z: 5 } });
+    const early = [{ kind: "sounds" }, { kind: "track", name: "jazz_blues", layer: "record" }];
+    expect(orders).toEqual(early);
+    engine.unlock();
+    expect(orders).toEqual(early);
+    expect(ctx().sources).toHaveLength(0);
+  });
+
+  it("synthesizes nothing while muted and catches up when the sound comes back", () => {
+    const { engine, orders } = start({ isUnlocked: false });
+    engine.setMuted(true);
+    engine.unlock();
+    engine.updateSurroundings({ ...QUIET_DAY, rain: 0.7 });
+    expect(orders).toEqual([]);
+    engine.setMuted(false);
+    expect(orders).toEqual([{ kind: "sounds" }]);
+  });
+
+  it("changes the rain in the open for the rain on the roof at the door", () => {
+    const { engine, deliver, ctx } = start();
+    const rainy = { ...QUIET_DAY, rain: 0.7 };
+    const listenAt = (x: number, isSheltered: boolean) => {
+      engine.listenFrom({ x, z: 5, yaw: 0 });
+      engine.updateSurroundings({ ...rainy, isSheltered });
+      return ctx().playing.filter((source) => source.loop).map((source) => source.buffer!.data.length);
+    };
+    listenAt(5, false);
+    listenAt(90, false);
+    deliver({ kind: "ambience", name: "rain", channels: [new Float32Array(100)] });
+    deliver({ kind: "ambience", name: "rainInside", channels: [new Float32Array(200)] });
+    expect(listenAt(90, false)).toEqual([100]);
+    expect(listenAt(5, false)).toEqual([200]);
+    expect(listenAt(90, false)).toEqual([100]);
+    expect(listenAt(90, true)).toEqual([200]);
+  });
+
+  it("plays the sounds of things with sane values and only while it can be heard", () => {
+    const triggers: readonly ((engine: OfficeSoundEngine) => void)[] = [
+      (engine) => engine.playSip(1),
+      (engine) => engine.playDrinkSip("soda"),
+      (engine) => engine.playDrinkSip("coffee"),
+      (engine) => engine.playTramBell(10),
+      (engine) => engine.playHonk(10, 330),
+      (engine) => engine.playTowerBell(10),
+      (engine) => engine.playBurner(10),
+      (engine) => engine.playTouch("glass", 1),
+      (engine) => engine.playCatch(1, 3),
+      (engine) => engine.playSplash(1),
+      (engine) => engine.playQuack(1),
+      (engine) => engine.playBallKnock(0.5),
+      (engine) => engine.playBite(1),
+    ];
+    const { engine, ctx } = start();
+    for (const trigger of triggers) {
+      const before = ctx().sources.length;
+      trigger(engine);
+      expect(ctx().sources.length).toBeGreaterThan(before);
+    }
+    engine.setMuted(true);
+    const before = ctx().nodeCount;
+    for (const trigger of triggers) trigger(engine);
+    expect(ctx().nodeCount).toBe(before);
   });
 
   it("rolls thunder only in a real storm", () => {

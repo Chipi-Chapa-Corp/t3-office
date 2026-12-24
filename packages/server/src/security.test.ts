@@ -111,32 +111,23 @@ describe("T3 Office security lockdown & durability", () => {
     );
     expect(authedStatus.status).toBe(200);
 
-    const welcome = await new Promise<{ selfId: string; avatars: Array<{ id: string; name: string }> }>(
-      (resolve, reject) => {
-        const ws = new WebSocket(
-          `ws://127.0.0.1:${office.port}/ws/room?token=${encodeURIComponent(memberJson.sessionToken!)}`,
-        );
-        ws.on("open", () => {
-          ws.send(
-            JSON.stringify({
-              type: "join",
-              name: "SpoofedOwner",
-              externalUserId: "discord:111111",
-            }),
-          );
-        });
+    const spoofed = JSON.stringify({ type: "join", name: "SpoofedOwner", externalUserId: "discord:111111" });
+    const room = `ws://127.0.0.1:${office.port}/ws/room?token=${encodeURIComponent(memberJson.sessionToken!)}`;
+    for (const [url, firstMessage] of [[room, spoofed], [`${room}&join=${encodeURIComponent(spoofed)}`, null]] as const) {
+      const welcome = await new Promise<{ selfId: string; avatars: Array<{ id: string; name: string }> }>((resolve, reject) => {
+        const ws = new WebSocket(url);
+        ws.on("open", () => firstMessage && ws.send(firstMessage));
         ws.on("message", (raw) => {
-          const msg = JSON.parse(raw.toString()) as { type: string; selfId?: string; avatars?: Array<{ id: string; name: string }> };
-          if (msg.type === "welcome") {
-            ws.close();
-            resolve({ selfId: msg.selfId!, avatars: msg.avatars! });
-          }
+          const msg = JSON.parse(raw.toString()) as { type: string; selfId: string; avatars: Array<{ id: string; name: string }> };
+          if (msg.type !== "welcome") return;
+          ws.close();
+          resolve(msg);
         });
         ws.on("error", reject);
-      },
-    );
-    expect(welcome.selfId).toBe("u:discord:777");
-    expect(welcome.avatars.find((a) => a.id === "u:discord:777")?.name).toBe("RealMember");
+      });
+      expect(welcome.selfId).toBe("u:discord:777");
+      expect(welcome.avatars.find((a) => a.id === "u:discord:777")?.name).toBe("RealMember");
+    }
   });
 
   it("keeps the session inside Discord's iframe and prefers the token of the current sign-in", () => {
@@ -154,8 +145,28 @@ describe("T3 Office security lockdown & durability", () => {
     const office = await startOfficeServer({ port: 0, host: "127.0.0.1", staticWebDir });
     cleanups.push(() => office.close());
     const base = `http://127.0.0.1:${office.port}`;
-    expect((await nativeFetch(`${base}/assets/index-old.js`)).status).toBe(404);
+    const replaced = await nativeFetch(`${base}/assets/index-old.js`);
+    expect(replaced.status).toBe(404);
+    expect(replaced.headers.get("cache-control")).toBe("no-store");
     expect((await nativeFetch(`${base}/some/room`)).status).toBe(200);
+  });
+
+  it("lets browsers keep versioned models, textures and sounds for good, and asks again for unversioned ones", async () => {
+    const staticWebDir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-web-"));
+    cleanups.push(() => fs.rmSync(staticWebDir, { recursive: true, force: true }));
+    const files = ["models/desk.glb", "textures/thumbs.webp", "sounds/vinyl/lofi.ogg"];
+    for (const file of files) {
+      fs.mkdirSync(path.dirname(path.join(staticWebDir, file)), { recursive: true });
+      fs.writeFileSync(path.join(staticWebDir, file), "bytes");
+    }
+    const office = await startOfficeServer({ port: 0, host: "127.0.0.1", staticWebDir });
+    cleanups.push(() => office.close());
+    const cachingOf = async (file: string) =>
+      (await nativeFetch(`http://127.0.0.1:${office.port}/${file}`)).headers.get("cache-control");
+    for (const file of files) {
+      expect(await cachingOf(`${file}?v=1`)).toBe("public, max-age=31536000, immutable");
+      expect(await cachingOf(file)).toBe("public, max-age=300");
+    }
   });
 
   it("prevents T3 token SSRF theft in DirectT3Transport and survives malformed GET // requests", async () => {
@@ -211,6 +222,7 @@ describe("T3 Office security lockdown & durability", () => {
       furniture: [],
       archivedRooms: [],
       roomSlots: {},
+      cubicleSeats: {},
     };
     store.save(goodState);
     store.save(goodState);
@@ -233,6 +245,7 @@ describe("T3 Office security lockdown & durability", () => {
       furniture: [],
       archivedRooms: [],
       roomSlots: {},
+      cubicleSeats: {},
     });
     expect(fs.readFileSync(file, "utf8")).toBe("{corrupt again");
   });

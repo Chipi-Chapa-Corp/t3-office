@@ -36,7 +36,7 @@ function createGlass(hasMarks: boolean): THREE.MeshStandardMaterial {
       )
       .replace(
         "#include <opaque_fragment>",
-        `if ( isCutAway( vPane, 100.0 ) ) discard;
+        `if ( isCutAway( vPane, 100.0, stopAt( vPane ), 1.0 ) ) discard;
         vec3 toEye = normalize( cameraPosition - vPane );
         float along = vPane.x + vPane.z;
         float grazing = pow( 1.0 - abs( dot( toEye, normalize( vPaneNormal ) ) ), 3.0 );

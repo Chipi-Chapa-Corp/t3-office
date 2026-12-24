@@ -14,6 +14,10 @@ function getPeak(signal: Signal): number {
   return signal.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
 }
 
+function getPower(signal: Signal): number {
+  return 10 * Math.log10(signal.reduce((sum, sample) => sum + sample ** 2, 0) / signal.length);
+}
+
 function getLargestStep(signal: Signal): number {
   let largest = 0;
   for (let i = 1; i < signal.length; i += 1) largest = Math.max(largest, Math.abs(signal[i]! - signal[i - 1]!));
@@ -73,8 +77,8 @@ describe("vinyl records", () => {
       expectSeamless(channel);
       expect(getPeak(channel)).toBeLessThan(1.1);
     }
-    expect(measureLoudness(channels, 3)).toBeGreaterThan(-34);
-    expect(measureLoudness(channels, 3)).toBeLessThan(-14);
+    expect(getPower(channels[0]!)).toBeGreaterThan(-20);
+    expect(getPower(channels[0]!)).toBeLessThan(-12);
     const { beatFrames } = getTimeline(score);
     const loudest = Array.from(getPasses(score), ({ section, beat }) =>
       Object.entries(section.notes).flatMap(([part, notes]) =>

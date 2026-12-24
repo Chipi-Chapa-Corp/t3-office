@@ -5,6 +5,7 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { findZones, layOfficeFloor } from "../world/officePlan.ts";
+import { laySurface } from "../world/surfaces.ts";
 
 const JUST_ABOVE_FLOOR = 0.02;
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -18,7 +19,7 @@ it("draws a floor before the ground it hides, so hidden ground costs no shading"
   const layout = createMap(3, 2);
   const office = buildOfficeWorld3D(layout);
   const place = new Neighbourhood(layout, office.exteriorFootprint);
-  const solid: THREE.Object3D[] = [layOfficeFloor(place.office, findZones(place.office, [])), place.surfaces.build(), place.yard.build()];
+  const solid: THREE.Object3D[] = [layOfficeFloor(place.office, findZones(place.office, [])), ...place.ground].map(laySurface);
   office.root.updateMatrixWorld(true);
   office.root.traverse((object) => {
     if (object instanceof THREE.Mesh && !Array.isArray(object.material) && !object.material.transparent) solid.push(object);

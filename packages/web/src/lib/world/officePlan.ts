@@ -1,10 +1,8 @@
-import type * as THREE from "three";
-import type { FurnitureKind, OfficeLayout, PlacedFurniture, Rect } from "@t3-office/protocol";
-import { WORLD_SCALE } from "../office3dBuilder.ts";
+import { type FurnitureKind, type OfficeLayout, type PlacedFurniture, type Rect, WORLD_SCALE } from "@t3-office/protocol";
 import { FLOOR_ORDER } from "../render/drawOrder.ts";
-import { type Disc, type Glow, inQuad, type Placement, type Quad, type SurfaceKind } from "./plan.ts";
+import { type Disc, type Glow, inQuad, overlaps, type Placement, type Quad, type SurfaceKind } from "./plan.ts";
 import { seeded } from "./random.ts";
-import { SurfaceBuilder } from "./surfaces.ts";
+import { type PackedSurface, SurfaceBuilder } from "./surfaceBuilder.ts";
 import { THEME } from "./theme.ts";
 
 export interface OutsideWall {
@@ -76,12 +74,9 @@ export function toQuad(r: Rect): Quad {
   return { x0: r.x * WORLD_SCALE, x1: (r.x + r.w) * WORLD_SCALE, z0: r.y * WORLD_SCALE, z1: (r.y + r.h) * WORLD_SCALE };
 }
 
-function overlaps(a: Quad, b: Quad): boolean {
-  return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
-}
-
 const RUN_STEP = 0.5;
 const SOUTH_DOOR_HALF = 1.55;
+const MIRROR = { inset: 0.4, room: 0.6 };
 
 export interface RoomPlan {
   readonly quad: Quad;
@@ -217,7 +212,7 @@ export function findZones(plan: OfficePlan, furniture: readonly PlacedFurniture[
   return zones;
 }
 
-export function layOfficeFloor(plan: OfficePlan, zones: readonly ThemedZone[]): THREE.Mesh {
+export function layOfficeFloor(plan: OfficePlan, zones: readonly ThemedZone[]): PackedSurface {
   const surfaces = new SurfaceBuilder(FLOOR_ORDER);
   const { hall } = plan;
   surfaces.rect(hall, 0.004, "tile", 0xe0dcd3);
@@ -238,7 +233,7 @@ export function layOfficeFloor(plan: OfficePlan, zones: readonly ThemedZone[]): 
     if (to - from > 3) surfaces.rect({ x0: from, x1: to, z0: middle - 0.95, z1: middle + 0.95 }, 0.012, "rug", 0x55637a);
     from = Math.max(from, next.x1 + 0.4);
   }
-  return surfaces.build();
+  return surfaces.pack();
 }
 
 function isClear(discs: readonly Disc[], x: number, z: number, r: number): boolean {
@@ -260,14 +255,32 @@ function findBlockers(plan: OfficePlan, furniture: readonly PlacedFurniture[]): 
   ];
 }
 
+function findMirrorSpot({ hall, rooms }: OfficePlan, taken: readonly Disc[]): { readonly x: number; readonly z: number; readonly rotY: number } | undefined {
+  const spots = [1, -1].flatMap((facing) => {
+    const x = facing > 0 ? hall.x0 + MIRROR.inset : hall.x1 - MIRROR.inset;
+    const count = Math.floor((hall.z1 - hall.z0 - 2 * MIRROR.room) / RUN_STEP);
+    return Array.from({ length: count }, (_, i) => ({ x, z: hall.z0 + MIRROR.room + i * RUN_STEP, rotY: (facing * Math.PI) / 2 }));
+  });
+  return spots.find(({ x, z }) => isClear(taken, x, z, MIRROR.room) && rooms.every((room) => !inQuad(room.door, x, z, MIRROR.room)));
+}
+
 export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], furniture: readonly PlacedFurniture[]): { readonly placements: Placement[]; readonly glows: Glow[] } {
   const placements: Placement[] = [];
   const glows: Glow[] = [];
   const taken = findBlockers(plan, furniture);
   const rnd = seeded(41);
-  const put = (asset: string, x: number, y: number, z: number, rotY: number, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}) =>
-    placements.push({ asset, x, y, z, rotY, scale, ...extra });
+  const put = (asset: string, x: number, y: number, z: number, rotY: number, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}) => {
+    const placement = { asset, x, y, z, rotY, scale, ...extra };
+    placements.push(placement);
+    return placement;
+  };
   const cursor = { tall: { set: 0, item: 0 }, low: { set: 0, item: 0 } };
+
+  const spot = findMirrorSpot(plan, taken);
+  if (spot) {
+    taken.push({ x: spot.x, z: spot.z, r: MIRROR.room });
+    put("mirror", spot.x, 0.012, spot.z, spot.rotY);
+  }
 
   const areas = [{ quad: plan.hall, isHall: true, isNorth: false }, ...plan.rooms.map(({ quad, isNorth }) => ({ quad, isHall: false, isNorth }))];
   for (const { quad: area, isHall, isNorth } of areas) {
@@ -299,8 +312,8 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
           continue;
         }
         taken.push({ x, z, r: item.r });
-        put(item.asset, x, 0.012, z, Math.atan2(wall.nx, wall.nz) + (rnd() - 0.5) * 0.14);
-        if (item.asset === "floor_lamp") glows.push({ x, z, radius: 3.4, color: 0xffb060, strength: 0.7, clip: area });
+        const placed = put(item.asset, x, 0.012, z, Math.atan2(wall.nx, wall.nz) + (rnd() - 0.5) * 0.14);
+        if (item.asset === "floor_lamp") glows.push({ x, z, radius: 3.4, color: 0xffb060, strength: 0.7, clip: area, from: placed });
         t += item.r * 1.2;
         state.item += 1;
         if (state.item === set.length) {

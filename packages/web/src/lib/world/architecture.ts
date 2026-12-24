@@ -1,20 +1,31 @@
-import type { Building, Placement } from "./plan.ts";
+import { ACCENTS } from "./accents.ts";
+import { raiseBackdrop } from "./backdrop.ts";
+import type { Building, BuildingKind, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
+import { HALL_WALLS } from "../venues/hallWalls.ts";
+import { planHalls } from "./halls.ts";
+import { type Lot, surveyLots } from "./houses/house.ts";
+import { HALLS } from "./houses/large/halls.ts";
 import { raiseHouse } from "./houses.ts";
-import { BLANK, type Finish, type Masonry, type PackedMasonry, type PackedOutline, type Plan, type Point } from "./masonry.ts";
+import { LANDMARKS } from "./landmarks.ts";
+import { BLANK, type Finish, type Masonry, type Point } from "./masonry.ts";
+import type { PackedMasonry, PackedOutline } from "./quadStore.ts";
 import { cornice, flatRoof, mansard } from "./roofs.ts";
 import { raiseShopfront, signBand, SIGN_ROW } from "./shopfront.ts";
-import { DOOR_ZONE, heightOf, joineryOf, Site, STOREY, TRIM } from "./site.ts";
+import { DOOR_ZONE, heightOf, joineryOf, Site, TRIM } from "./site.ts";
+import { layUplights } from "./uplights.ts";
 
-const BLOCK = 48;
+const BLOCK = 32;
 const SKYLINE_BLOCK = 96;
+const MONUMENTS = { ...LANDMARKS, ...ACCENTS };
+const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church", "civic"]);
 
 function raiseCivic(site: Site, b: Building): void {
   const m = site.stone;
   const { w, d, color } = b;
   const rnd = seeded(b.seed);
   const h = 7;
-  m.box(0, 0, -d / 2 + 0.9, w + 0.8, 0.5, d + 2.6, 0xb9ae9c, "stone", "plain");
+  m.box(0, 0, -d / 2 + 0.9, w + 0.8, 0.5, d + 2.6, 0xb9ae9c);
   for (let i = 0; i < 3; i += 1) m.box(0, 0, 2.3 + i * 0.32, w * 0.6, 0.42 - i * 0.1, 0.34, 0xc4baa8);
   m.walls(-w / 2, w / 2, -d, 0, 0.5, 0.5 + h, { kind: "stone", color, plan: [w / 5, h / 2, 0, 0.1] }, { kind: "stone", color, plan: [2.6, h / 2, 0.2, 0.1] }, { kind: "plain", color });
   for (let i = 0; i < 6; i += 1) {
@@ -28,8 +39,8 @@ function raiseCivic(site: Site, b: Building): void {
   m.quad([-x, y, 1.96], [x, y, 1.96], [0, y + 1.7, 1.96], [0, y + 1.7, 1.96], "plain", 0xd8cdb8);
   m.quad([-x - 0.2, y, 2.1], [0, y + 1.86, 2.1], [0, y + 1.86, -0.6], [-x - 0.2, y, -0.6], "slate", 0x55606f, [1, 1, 0, 0.3]);
   m.quad([0, y + 1.86, 2.1], [x + 0.2, y, 2.1], [x + 0.2, y, -0.6], [0, y + 1.86, -0.6], "slate", 0x55606f, [1, 1, 0, 0.3]);
-  cornice(m, w, d, 0.5 + h, TRIM, 1.2);
-  mansard(site, b, 0.5 + h, rnd, 5);
+  cornice(site, b, 0.5 + h, 1.2);
+  mansard(site, b, 0.5 + h, rnd, [-2, -1, 0, 1, 2].map((i) => (i * w) / 5));
   const z = -d * 0.45;
   const base = h + 2.2;
   const blank: Finish = { kind: "stone", color, plan: BLANK };
@@ -68,40 +79,8 @@ function raiseCinema(site: Site, b: Building): void {
     const near: Point = [x, side > 0 ? high : low, 0.95];
     m.quad(near, [x, side > 0 ? low : high, 0.95], [x, side > 0 ? low : high, 0.15], [x, side > 0 ? high : low, 0.15], "sign", joinery, [1 - (b.sign + 1) * SIGN_ROW, SIGN_ROW, 0, 0]);
   }
-  cornice(m, w, d, h, TRIM);
-  flatRoof(m, b, h, seeded(b.seed), TRIM);
-}
-
-function raiseTower(m: Masonry, b: Building, groundY: number): void {
-  const rnd = seeded(b.seed);
-  const { w, d, floors, color } = b;
-  const isGlass = b.wall === "curtain";
-  let y = 0;
-  let [tw, td] = [w, d];
-  const tiers = floors > 9 ? 3 : 2;
-  for (let tier = 0; tier < tiers; tier += 1) {
-    const share = tier === 0 ? 0.56 : tier === 1 ? 0.3 : 0.18;
-    const h = Math.max(2, Math.round(floors * share)) * STOREY;
-    const plan: Plan = isGlass ? [1.35, STOREY, 0, rnd()] : [1.9, STOREY, 0, rnd()];
-    const inset = (d - td) / 2;
-    m.stand(b.x - Math.sin(b.rotY) * inset, groundY, b.z - Math.cos(b.rotY) * inset, b.rotY);
-    const finish: Finish = { kind: b.wall, color, plan };
-    m.walls(-tw / 2, tw / 2, -td, 0, y, y + h, finish, finish, finish);
-    y += h;
-    m.box(0, y - 0.1, -td / 2, tw + 0.24, 0.42, td + 0.24, isGlass ? 0xb9bcc0 : TRIM, "plain", "gravel");
-    tw -= 1.7;
-    td -= 1.7;
-  }
-  m.box(0, y + 0.3, -td / 2 - 0.4, tw * 0.5, 1.5, td * 0.4, 0xa9a59d);
-  m.tube(tw * 0.2, y + 0.3, -td * 0.5, 5.2, 0.09, 0.02, 5, 0x8a8d93);
-}
-
-function raiseFar(m: Masonry, b: Building): void {
-  const h = b.floors * STOREY;
-  const plan: Plan = [b.wall === "curtain" ? 1.6 : 2.1, STOREY, 0, (b.seed * 0.00013) % 1];
-  const finish: Finish = { kind: b.wall, color: b.color, plan };
-  m.walls(-b.w / 2, b.w / 2, -b.d, 0, 0, h, finish, finish, finish);
-  m.box(0, h - 0.1, -b.d / 2, b.w + 0.2, 0.5, b.d + 0.2, TRIM, "plain", "gravel");
+  cornice(site, b, h);
+  flatRoof(site, b, h, seeded(b.seed), TRIM);
 }
 
 function raiseMural(m: Masonry, b: Building): void {
@@ -118,21 +97,30 @@ export interface RaisedBlock {
   readonly outdoors: readonly Placement[];
 }
 
-function raise(site: Site, b: Building, groundY: number): void {
+type House = Building & { readonly kind: Exclude<BuildingKind, "hall"> };
+
+const isHouse = (building: Building): building is House => building.kind !== "hall";
+
+function raise(site: Site, b: House, lots: ReadonlyMap<Building, Lot>, groundY: number): void {
   site.open(b, groundY);
-  if (b.kind === "shop") return raiseHouse(site, b);
-  if (b.kind === "tower") return raiseTower(site.stone, b, groundY);
-  if (b.kind === "far") return raiseFar(site.stone, b);
+  site.stone.lightAtNight(FLOODLIT.has(b.kind) ? "floodlit" : b.kind === "backdrop" || b.kind === "horizon" ? "drowsy" : "homely");
+  layUplights(site, b);
+  if (b.kind === "shop") return raiseHouse(site, b, lots.get(b)!);
+  if (b.kind === "backdrop" || b.kind === "horizon") return raiseBackdrop(site.stone, b);
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);
-  else raiseMural(site.stone, b);
+  else if (b.kind === "mural") raiseMural(site.stone, b);
+  else if (b.kind === "shopping_centre" || b.kind === "market_hall") {
+    HALLS[b.kind].raise(site, b);
+    HALLS[b.kind].glaze(site);
+  } else return MONUMENTS[b.kind](site, b);
   site.shade.box(0, 0, -b.d / 2, b.w, heightOf(b), b.d, 0);
 }
 
-function splitIntoBlocks(buildings: readonly Building[]): Iterable<{ readonly x: number; readonly z: number; readonly members: readonly Building[] }> {
-  const blocks = new Map<string, { readonly x: number; readonly z: number; readonly members: Building[] }>();
+function splitIntoBlocks(buildings: readonly House[]): Iterable<{ readonly x: number; readonly z: number; readonly members: readonly House[] }> {
+  const blocks = new Map<string, { readonly x: number; readonly z: number; readonly members: House[] }>();
   for (const b of buildings) {
-    const size = b.kind === "tower" || b.kind === "far" ? SKYLINE_BLOCK : BLOCK;
+    const size = b.kind === "backdrop" || b.kind === "horizon" ? SKYLINE_BLOCK : BLOCK;
     const [x, z] = [(Math.floor(b.x / size) + 0.5) * size, (Math.floor(b.z / size) + 0.5) * size];
     const key = `${size}:${x}:${z}`;
     const block = blocks.get(key);
@@ -144,10 +132,13 @@ function splitIntoBlocks(buildings: readonly Building[]): Iterable<{ readonly x:
 
 export function raiseBuildings(buildings: readonly Building[], groundY: number): readonly RaisedBlock[] {
   const site = new Site();
-  return Array.from(splitIntoBlocks(buildings), ({ x, z, members }) => {
+  const lots = surveyLots(buildings);
+  const halls = planHalls(buildings).flatMap((hall) => HALL_WALLS[hall.trade]?.(hall) ?? []);
+  const houses = Array.from(splitIntoBlocks(buildings.filter(isHouse)), ({ x, z, members }) => {
     site.clear(x, z);
-    for (const b of members) raise(site, b, groundY);
+    for (const b of members) raise(site, b, lots, groundY);
     const { stone, glass, shade, outdoors } = site;
     return { x, z, stone: stone.pack(), glass: glass.outline(), shade: shade.outline(), outdoors };
   });
+  return [...houses, ...halls];
 }

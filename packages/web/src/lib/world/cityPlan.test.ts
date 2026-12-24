@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { type CityFrame, planCity } from "./cityPlan.ts";
+import { type CityFrame, planCity, surveyCity } from "./cityPlan.ts";
 import { type Quad, UNPAINTED } from "./plan.ts";
 
 const FRAME: CityFrame = {
@@ -14,7 +14,8 @@ const FRAME: CityFrame = {
 
 it("paves the streets, the pavements and the squares, and leaves the garden green", () => {
   const plan = planCity(FRAME, UNPAINTED);
-  const isPaved = ({ x0, x1, z0, z1 }: Quad) => plan.isPavedAt((x0 + x1) / 2, (z0 + z1) / 2);
+  const { isPavedAt } = surveyCity(FRAME, plan);
+  const isPaved = ({ x0, x1, z0, z1 }: Quad) => isPavedAt((x0 + x1) / 2, (z0 + z1) / 2);
   expect([...plan.roads, ...plan.raised, ...plan.paved].every(isPaved)).toBe(true);
   expect(isPaved(plan.garden)).toBe(false);
 });

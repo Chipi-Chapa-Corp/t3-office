@@ -1,11 +1,12 @@
 import type * as THREE from "three";
-import { type Collider, type OfficeLayout, WORLD_SCALE, distanceToCollider } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, type OfficeLayout, WORLD_SCALE, distanceToCollider } from "@t3-office/protocol";
 import { STEP_UP_HEIGHT, resolveCircleCollisions } from "./collisions.ts";
 import { HIP_LOCAL_Y, HIP_ON_FLOOR } from "./janitorKnockout3d.ts";
 import { movePlayer } from "./playerMotion.ts";
 
 const FALL_SECONDS = 0.3;
-const GET_UP_MS = 350;
+const SOMERSAULT_SECONDS = 0.55;
+export const GET_UP_MS = 350;
 export const BODY_REACH = 0.8 / WORLD_SCALE;
 export const BODY_END_RADIUS = 0.24 / WORLD_SCALE;
 const NUDGE_SPEED = 3 / WORLD_SCALE;
@@ -17,21 +18,36 @@ export interface LyingBody {
   readonly angle: number;
 }
 
-export function stepFallen(fallen: number, stunLeftMs: number, dt: number): number {
-  const change = dt / FALL_SECONDS;
-  return stunLeftMs > GET_UP_MS ? Math.min(1, fallen + change) : Math.max(0, fallen - change);
+export function stepFallen(fallen: number, stunLeftMs: number, fallsForward: boolean, dt: number): number {
+  return stunLeftMs > GET_UP_MS ? Math.min(1, fallen + dt / (fallsForward ? SOMERSAULT_SECONDS : FALL_SECONDS)) : Math.max(0, fallen - dt / FALL_SECONDS);
 }
 
-export function layDown(bodyPivot: THREE.Object3D, fallen: number): void {
+export function getFallYaw(vx: number, vz: number, fallsForward: boolean): number {
+  return fallsForward ? Math.atan2(vx, vz) : Math.atan2(-vx, -vz);
+}
+
+function somersault({ rotation, position }: THREE.Object3D, share: number): void {
+  rotation.x += (Math.PI * 1.5 - rotation.x) * share;
+  const hipY = position.y + HIP_LOCAL_Y;
+  const reach = -HIP_LOCAL_Y * Math.sin(rotation.x);
+  position.set(
+    Math.sin(rotation.y) * reach,
+    hipY + (HIP_ON_FLOOR - hipY) * share - HIP_LOCAL_Y * Math.cos(rotation.x),
+    Math.cos(rotation.y) * reach,
+  );
+}
+
+export function layDown(bodyPivot: THREE.Object3D, fallen: number, isSomersault: boolean): void {
+  if (isSomersault) return somersault(bodyPivot, fallen);
   const share = fallen * fallen * (3 - 2 * fallen);
   const tilt = (share * Math.PI) / 2;
   const reach = HIP_LOCAL_Y * Math.sin(tilt);
   const { rotation, position } = bodyPivot;
   rotation.x += (-Math.PI / 2 - rotation.x) * share;
   position.set(
-    Math.sin(rotation.y) * reach,
+    position.x * (1 - share) + Math.sin(rotation.y) * reach,
     position.y + (HIP_ON_FLOOR - position.y) * share,
-    Math.cos(rotation.y) * reach,
+    position.z * (1 - share) + Math.cos(rotation.y) * reach,
   );
 }
 
@@ -47,7 +63,7 @@ export function makeRoomForBody(
     const y = body.y + Math.cos(body.angle) * reach;
     const freed = resolveCircleCollisions(x, y, BODY_END_RADIUS, colliders, elevation - STEP_UP_HEIGHT);
     const isBlocked = colliders.some(
-      (collider) => collider.top > elevation && distanceToCollider(collider, x, y) < BODY_END_RADIUS - 0.01,
+      (collider) => collider.top > elevation && collider.bottom < elevation + BODY_SLAB.to && distanceToCollider(collider, x, y) < BODY_END_RADIUS - 0.01,
     );
     return { x: freed.x - x, y: freed.y - y, isBlocked };
   });

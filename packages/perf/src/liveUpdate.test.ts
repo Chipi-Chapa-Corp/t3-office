@@ -1,19 +1,30 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Frame } from "playwright-core";
+import { chromium, type Browser, type Frame, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startOfficeServer, type RunningOfficeServer } from "../../server/src/index.ts";
+import { TestSocket } from "../../server/src/testSocket.ts";
 import { Spectator } from "./office.ts";
+import { skipDrawing } from "./skipDrawing.ts";
 
 const webDir = fileURLToPath(new URL("../../web", import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-update-"));
 const live = path.join(root, "live");
 const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
+const builtFrontend = process.env.LIVE_UPDATE_DIST;
+const DISCORD_HOST = "1.discordsays.com";
+const BUMP_OF_A_PASSER_BY = 40;
+const READINGS = 7;
+const MAX_GROWTH_MB = 11;
 let browser: Browser;
+let port: number;
+let proxy: http.Server;
+let officeUrl: string;
 
 function findChrome(): string {
   const cache = path.join(os.homedir(), ".cache/ms-playwright");
@@ -62,6 +73,11 @@ function deployNextFrontend(): void {
   fs.renameSync(`${manifestFile}.next`, manifestFile);
 }
 
+function distanceTo(place: { readonly x: number; readonly y: number }, watcher: Spectator): number {
+  const { x, y } = watcher.position("Player");
+  return Math.hypot(x - place.x, y - place.y);
+}
+
 async function freePort(): Promise<number> {
   const probe = net.createServer();
   await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -70,37 +86,65 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+async function startDiscordProxy(): Promise<http.Server> {
+  const forward = ({ url, method, headers }: http.IncomingMessage) =>
+    http.request({ port, host: "127.0.0.1", path: url!.replace(/^\/\.proxy/, ""), method, headers });
+  const server = http.createServer((request, response) => {
+    const forwarded = forward(request).on("response", (answer) => {
+      response.writeHead(answer.statusCode!, answer.headers);
+      answer.pipe(response);
+    });
+    forwarded.on("error", () => response.destroy());
+    request.pipe(forwarded);
+  });
+  server.on("upgrade", (request, socket) => {
+    const forwarded = forward(request).on("upgrade", ({ rawHeaders }, officeSocket) => {
+      const headers = rawHeaders.map((value, index) => (index % 2 === 0 ? `${value}: ` : `${value}\r\n`));
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\n${headers.join("")}\r\n`);
+      officeSocket.on("error", () => socket.destroy()).pipe(socket);
+      socket.on("error", () => officeSocket.destroy()).pipe(officeSocket);
+    });
+    forwarded.on("error", () => socket.destroy()).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return server;
+}
+
 beforeAll(async () => {
-  execFileSync(process.execPath, [
+  if (builtFrontend) fs.cpSync(builtFrontend, live, { recursive: true });
+  else execFileSync(process.execPath, [
     path.join(webDir, "node_modules/vite/bin/vite.js"),
     ...["build", webDir, "--outDir", live, "--emptyOutDir", "--logLevel", "error"],
   ], { env: { ...process.env, NODE_ENV: "production" } });
+  port = await freePort();
+  proxy = await startDiscordProxy();
+  officeUrl = `http://${DISCORD_HOST}:${(proxy.address() as net.AddressInfo).port}`;
   browser = await chromium.launch({
     executablePath: findChrome(),
-    args: ["--headless=new", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio", "--disable-features=LocalNetworkAccessChecks"],
+    args: ["--headless=new", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio", "--disable-features=LocalNetworkAccessChecks", `--host-resolver-rules=MAP ${DISCORD_HOST} 127.0.0.1`, `--unsafely-treat-insecure-origin-as-secure=${officeUrl}`, "--allow-running-insecure-content"],
   });
 }, 120_000);
 
 afterAll(async () => {
   await browser.close();
+  proxy.close();
   fs.rmSync(root, { recursive: true, force: true });
 }, 60_000);
 
-it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
-  const port = await freePort();
-  const start = () =>
-    startOfficeServer({
-      port,
-      host: "127.0.0.1",
-      demoMode: true,
-      staticWebDir: live,
-      stateFile: path.join(root, "state/hosts.json"),
-    });
-  let server: RunningOfficeServer = await start();
-  const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+const start = (state: string): Promise<RunningOfficeServer> =>
+  startOfficeServer({
+    port,
+    host: "127.0.0.1",
+    demoMode: true,
+    staticWebDir: live,
+    stateFile: path.join(root, state, "hosts.json"),
+  });
+
+async function openActivity(page: Page): Promise<Frame> {
   page.setDefaultTimeout(120_000);
+  await page.addInitScript(skipDrawing);
   await page.route("https://discord.com/office", (route) =>
-    route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(`http://127.0.0.1:${port}`) }),
+    route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(officeUrl) }),
   );
   await page.route("**/api/discord/config", (route) =>
     route.fulfill({ json: { enabled: true, clientId: "1" } }),
@@ -108,20 +152,62 @@ it("keeps an open Activity in place while the frontend and then the server are r
   await page.route("**/api/discord/token", (route) =>
     route.fulfill({ json: { access_token: "token", user: { userId: "7", displayName: "Player" } } }),
   );
+  await page.goto("https://discord.com/office");
+  const office = page.frames().find((frame) => frame.url().includes("frame_id")) as Frame;
+  await office.locator("canvas").first().waitFor();
+  await office.locator(".office-loader").waitFor({ state: "detached" });
+  return office;
+}
+
+it("draws on a whiteboard inside Discord without asking any foreign address", { timeout: 300_000 }, async () => {
+  const server = await start("board");
+  const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
+  const hosts = new Set<string>();
+  page.on("request", (request) => {
+    if (request.url().startsWith("http")) hosts.add(new URL(request.url()).hostname);
+  });
+  const office = await openActivity(page);
+  const bystander = await TestSocket.connect(port);
+  bystander.send({ type: "join", name: "Bystander" });
+  const { x, y } = (await bystander.waitFor("welcome")).avatars.find(({ name }) => name === "Player")!;
+  bystander.send({ type: "place_furniture", kind: "whiteboard", x, y: y - 30, rotation: 0 });
+  const { furniture } = await bystander.waitFor("furniture_sync", (sync) => sync.furniture.some(({ kind }) => kind === "whiteboard"));
+  bystander.send({ type: "watch_boards", boards: [furniture.find(({ kind }) => kind === "whiteboard")!.id] });
+  await page.locator("iframe").focus();
+  await expect
+    .poll(async () => {
+      await page.keyboard.press("e");
+      return office.locator(".excalidraw canvas.interactive").count();
+    }, { timeout: 60_000, interval: 2_000 })
+    .toBe(1);
+  await page.keyboard.press("t");
+  await page.mouse.click(500, 320);
+  await page.keyboard.type("Привіт, hello");
+  await page.keyboard.press("Escape");
+  const { picture } = await bystander.waitFor("board_pictured", ({ picture }) => picture !== null, 60_000);
+  expect(picture!.image).toMatch(/^data:image\/webp;base64,/);
+  expect(await office.evaluate(() => [...document.fonts].some(({ family, status }) => family === "Excalifont" && status === "loaded"))).toBe(true);
+  expect([...hosts].toSorted()).toEqual([DISCORD_HOST, "discord.com"]);
+  bystander.close();
+  await page.close();
+  await server.close();
+});
+
+it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
+  let server = await start("state");
+  const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   const crashes: string[] = [];
   page.on("console", (message) => {
     if (message.text().includes("the office crashed")) crashes.push(message.text());
   });
-  await page.goto("https://discord.com/office");
-  const office = page.frames().find((frame) => frame.url().includes("frame_id")) as Frame;
-  const loader = office.locator(".office-loader");
-  await office.locator("canvas").first().waitFor();
-  await loader.waitFor({ state: "detached" });
+  const office = await openActivity(page);
 
   const spectator = new Spectator(port);
   await office.locator("canvas").first().click({ position: { x: 320, y: 120 } });
+  await expect.poll(() => spectator.position("Player")).toBeDefined();
+  const entrance = spectator.position("Player");
   await page.keyboard.down("d");
-  await page.waitForTimeout(1_000);
+  await expect.poll(() => distanceTo(entrance, spectator), { timeout: 20_000, interval: 50 }).toBeGreaterThan(100);
   await page.keyboard.up("d");
   await page.mouse.wheel(0, 700);
   await office.getByRole("button", { name: "Threads", exact: true }).click();
@@ -134,9 +220,10 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
   await takeScreenshot("before");
   await office.evaluate(() => {
-    document.querySelector("canvas")!.dataset.version = "previous";
+    const canvas = document.querySelector("canvas")!;
+    canvas.dataset.version = "previous";
     const seen = { blankFrames: 0 };
-    Object.assign(globalThis, { seen });
+    Object.assign(globalThis, { seen, previousGraphics: canvas.getContext("webgl2") });
     const watch = () => {
       const covered = [...document.body.children].some((element) => element.querySelector("canvas") && !element.id);
       const isPlayable = document.querySelector("#root canvas") && !document.querySelector("#root .office-loader");
@@ -145,14 +232,29 @@ it("keeps an open Activity in place while the frontend and then the server are r
     };
     watch();
   });
-  const expectSameOffice = async () => {
+  const expectSameOffice = async (watcher: Spectator) => {
     expect(crashes).toEqual([]);
     expect(await filter.inputValue()).toBe("release notes");
-    expect(spectator.position("Player")).toMatchObject({ x: position.x, y: position.y });
+    expect(distanceTo(position, watcher)).toBeLessThan(BUMP_OF_A_PASSER_BY);
     expect(await office.getByText("Retry").count()).toBe(0);
     expect(await page.evaluate(() => Reflect.get(globalThis, "handshakes"))).toBe(1);
     expect(await office.evaluate(() => Reflect.get(globalThis, "seen"))).toEqual({ blankFrames: 0 });
   };
+
+  const inspector = await page.context().newCDPSession(office);
+  const measureUsualMemory = async (): Promise<number> => {
+    const readings: number[] = [];
+    while (readings.length < READINGS) {
+      await page.waitForTimeout(500);
+      await inspector.send("HeapProfiler.collectGarbage");
+      const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
+      readings.push((usedSize + backingStorageSize) / 1e6);
+    }
+    return readings.toSorted((a, b) => a - b)[Math.floor(READINGS / 2)]!;
+  };
+  const memory = await measureUsualMemory();
+  const previousWorkers = page.workers();
+  expect(previousWorkers).not.toEqual([]);
 
   deployNextFrontend();
   await office.waitForFunction(
@@ -165,17 +267,27 @@ it("keeps an open Activity in place while the frontend and then the server are r
     { timeout: 90_000 },
   );
   await takeScreenshot("after-frontend");
-  await expectSameOffice();
+  await expectSameOffice(spectator);
+  const isPreviousGraphicsReleased = await office.evaluate(() => {
+    const previousGraphics = Reflect.get(globalThis, "previousGraphics") as WebGL2RenderingContext;
+    Reflect.deleteProperty(globalThis, "previousGraphics");
+    return previousGraphics.isContextLost();
+  });
+  expect(isPreviousGraphicsReleased).toBe(true);
+  await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
+  const growth = (await measureUsualMemory()) - memory;
+  console.info(`An update leaves ${growth.toFixed(2)} MB behind`);
+  expect(growth).toBeLessThan(MAX_GROWTH_MB);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 
   await server.close({ stayInVoiceChannel: true });
-  server = await start();
+  server = await start("state");
   const nextSpectator = new Spectator(port);
-  await expect.poll(() => nextSpectator.position("Player").x, { timeout: 10_000 }).toBe(position.x);
+  await expect.poll(() => distanceTo(position, nextSpectator), { timeout: 10_000 }).toBeLessThan(BUMP_OF_A_PASSER_BY);
   await page.waitForTimeout(2_000);
   await takeScreenshot("after-server");
-  await expectSameOffice();
+  await expectSameOffice(nextSpectator);
   nextSpectator.close();
   await page.close();
   await server.close();

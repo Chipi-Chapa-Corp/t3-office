@@ -1,12 +1,14 @@
-import { getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
+import { getOfficeExteriorBounds, getSkateparkBounds, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 import type { OpenGround } from "../audio/acoustics.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
-import { WORLD_SCALE } from "../office3dBuilder.ts";
-import { getSkateparkWorldRect } from "../skatepark3d.ts";
-import { type CityPlan, GROUND_Y, planCity } from "./cityPlan.ts";
+import { ANY_PITCH, floorCellar, isBelowStreet, isInCellar, leastPitchOnSteps, moveWithCellar } from "./cellar/cellarPlan.ts";
+import { type CityFrame, type CityPlan, GROUND_Y, type GroundSurvey, planCity, surveyCity } from "./cityPlan.ts";
+import { Floors } from "./floors.ts";
+import { OpenHouses } from "./houses/open/openHouses.ts";
+import { BLOCK_Y } from "./levels.ts";
 import { toQuad } from "./officePlan.ts";
-import { type GroundPainter, inQuad, type Quad, UNPAINTED } from "./plan.ts";
-import { Shops } from "./shops.ts";
+import { type GroundPainter, inQuad, type Quad, type Room, type Stance, UNPAINTED } from "./plan.ts";
+import { ShopRooms } from "./shopRooms.ts";
 
 export interface Footprint {
   readonly width: number;
@@ -15,27 +17,33 @@ export interface Footprint {
   readonly centerZ: number;
 }
 
-export class Place {
-  readonly plan: CityPlan;
-  readonly skatepark: Quad;
-  readonly shops: Shops;
+export function frameCity(layout: OfficeLayout, { width, depth, centerX, centerZ }: Footprint): CityFrame {
+  return {
+    centerX,
+    centerZ,
+    halfW: width / 2,
+    halfD: depth / 2,
+    skatepark: toQuad(getSkateparkBounds(layout)),
+    walkable: toQuad(getOfficeExteriorBounds(layout)),
+    hallZ: (layout.hallwayRect.y + layout.hallwayRect.h / 2) * WORLD_SCALE,
+  };
+}
 
-  constructor(layout: OfficeLayout, footprint: Footprint, ground: GroundPainter = UNPAINTED) {
-    const park = getSkateparkWorldRect(layout);
-    this.skatepark = { x0: park.minX, x1: park.maxX, z0: park.minZ, z1: park.maxZ };
-    this.plan = planCity(
-      {
-        centerX: footprint.centerX,
-        centerZ: footprint.centerZ,
-        halfW: footprint.width / 2,
-        halfD: footprint.depth / 2,
-        skatepark: this.skatepark,
-        walkable: toQuad(getOfficeExteriorBounds(layout)),
-        hallZ: (layout.hallwayRect.y + layout.hallwayRect.h / 2) * WORLD_SCALE,
-      },
-      ground,
-    );
-    this.shops = new Shops(this.plan.buildings);
+export class Place<Rooms extends ShopRooms = ShopRooms> {
+  readonly skatepark: Quad;
+  readonly houses: OpenHouses;
+  readonly floors: Floors;
+  readonly #ground: GroundSurvey;
+
+  constructor(
+    frame: CityFrame,
+    readonly plan: CityPlan,
+    readonly shops: Rooms,
+  ) {
+    this.skatepark = frame.skatepark;
+    this.#ground = surveyCity(frame, plan);
+    this.houses = new OpenHouses(plan.buildings);
+    this.floors = new Floors([floorCellar(plan.cellar), ...this.houses.list.map(({ floors }) => floors), ...shops.halls.map((hall) => hall.plan.floors(hall, shops.notesIn(hall)))], (x, z) => this.sampleGroundY(x, z));
   }
 
   get pickupRoad(): PickupRoad {
@@ -44,10 +52,42 @@ export class Place {
 
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
-    return this.shops.roomAt(x, z)?.y ?? this.plan.surfaceAt(x, z);
+    return this.shops.roomAt(x, z)?.y ?? this.#ground.levelAt(x, z);
   }
 
-  getGround(x: number, z: number): OpenGround {
-    return inQuad(this.skatepark, x, z) || this.plan.isPavedAt(x, z) ? "stone" : "grass";
+  isTiledAt(x: number, z: number, y = BLOCK_Y): boolean {
+    return isBelowStreet(this.plan.cellar, x, z, y) || this.shops.premisesAt(x, z, y)?.decor.floor === "tiles";
   }
+
+  getGround(x: number, z: number, y = BLOCK_Y): OpenGround {
+    if (this.isTiledAt(x, z, y)) return "stone";
+    if (this.roomAt(x, z, y)) return "wood";
+    return inQuad(this.skatepark, x, z) || this.#ground.isPavedAt(x, z) ? "stone" : "grass";
+  }
+
+  isInWell(x: number, z: number, y: number): boolean {
+    return isBelowStreet(this.plan.cellar, x, z, y) && !isInCellar(this.plan.cellar, x, z, y);
+  }
+
+  leastPitchAt(eye: { readonly x: number; readonly y: number; readonly z: number }, yaw: number): number {
+    return this.isInWell(eye.x, eye.z, eye.y) ? leastPitchOnSteps(this.plan.cellar, eye, yaw) : ANY_PITCH;
+  }
+
+  shelterAt(x: number, z: number, y: number): Room | null {
+    return this.isInWell(x, z, y) ? this.plan.cellar : this.roomAt(x, z, y);
+  }
+
+  roomAt(x: number, z: number, y = BLOCK_Y): Room | null {
+    return isInCellar(this.plan.cellar, x, z, y) ? this.plan.cellar : (this.shops.premisesAt(x, z, y) ?? this.houses.roomAt(x, z, y));
+  }
+
+  follow(before: Place, spot: Pick<Stance, "x" | "y" | "z">): Pick<Stance, "x" | "z"> {
+    return this.houses.follow(before.houses, spot) ?? moveWithCellar(before.plan.cellar, this.plan.cellar, spot);
+  }
+}
+
+export function planPlace(layout: OfficeLayout, footprint: Footprint, ground: GroundPainter = UNPAINTED): Place {
+  const frame = frameCity(layout, footprint);
+  const plan = planCity(frame, ground);
+  return new Place(frame, plan, new ShopRooms(plan.buildings));
 }

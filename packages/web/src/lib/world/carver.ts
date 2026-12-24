@@ -1,6 +1,9 @@
 import * as THREE from "three";
+import { assemble } from "./assembly.ts";
 import { Draft } from "./draft.ts";
-import { MATTE_CODE, type PackedGeometry } from "./kitFormat.ts";
+import type { GoodKind } from "../things/goodKinds.ts";
+import { measureGood } from "./goodShape.ts";
+import { MATTE_CODE, type PackedGeometry, STILL_LEAF } from "./kitFormat.ts";
 import { advanceOf, STROKES } from "./lettering.ts";
 import { Mesh, type Skin } from "./mesh.ts";
 import { seeded } from "./random.ts";
@@ -13,6 +16,7 @@ const CREASE = 42;
 const UNTURNED: Vec = [0, 0, 0];
 const UNSTRETCHED: Vec = [1, 1, 1];
 const IN_PLACE = new THREE.Matrix4();
+const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
 const BALLS = [ballForm(6, 3), ballForm(9, 5), ballForm(14, 8)] as const;
 const BEVELLED = boxForm(true);
 const SHARP = boxForm(false);
@@ -36,6 +40,14 @@ export interface Finish {
   readonly smooth?: number;
   readonly turn?: Vec;
   readonly code?: number;
+}
+
+interface Noted {
+  readonly kind: GoodKind;
+  readonly start: number;
+  readonly count: number;
+  readonly isHalf: boolean;
+  readonly frame: THREE.Matrix4;
 }
 
 interface BoxForm {
@@ -139,7 +151,13 @@ export class Carver {
   readonly #mesh = new Mesh();
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
+  readonly #goods: Noted[] = [];
+  #isLackingSole = false;
+  #isGood = false;
   #caster: Carver | null = null;
+  #trim: Carver | null = null;
+  #half: Mesh | null = null;
+  #isMirrored = false;
 
   constructor(seed: number, reach = 0.7, stack = [new THREE.Matrix4()]) {
     this.random = seeded(seed);
@@ -152,10 +170,32 @@ export class Carver {
     return this.#caster;
   }
 
+  get trim(): Carver {
+    this.#trim ??= new Carver(1, 0, this.#stack);
+    return this.#trim;
+  }
+
+  mirrored(draw: () => void): void {
+    const wasMirrored = this.#isMirrored;
+    this.#isMirrored = true;
+    draw();
+    this.#isMirrored = wasMirrored;
+  }
+
   at(at: Vec, turn: Vec, draw: () => void): void {
     this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn)));
     draw();
     this.#stack.pop();
+  }
+
+  good(kind: GoodKind, draw: () => void, turn: Vec = UNTURNED): void {
+    const [start, startOfHalf] = [this.#mesh.cornerCount, this.#half?.cornerCount ?? 0];
+    this.#isLackingSole = this.#isGood = true;
+    draw();
+    this.#isLackingSole = this.#isGood = false;
+    const count = this.#mesh.cornerCount - start;
+    const frame = this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn));
+    this.#goods.push(count > 0 ? { kind, start, count, isHalf: false, frame } : { kind, start: startOfHalf, count: this.#half!.cornerCount - startOfHalf, isHalf: true, frame });
   }
 
   box(dimensions: Vec, at: Vec, color: number, bevel = 0, finish: Finish & { readonly taper?: number } = {}): void {
@@ -195,7 +235,7 @@ export class Carver {
     this.#emit(place(at, finish.turn), color, finish);
   }
 
-  lathe(profile: readonly (readonly [number, number])[], at: Vec, color: number, sides: number, finish: Finish & { readonly stretch?: Vec } = {}): void {
+  lathe(profile: readonly (readonly [number, number])[], at: Vec, color: number, sides: number, finish: Finish & { readonly stretch?: Vec; readonly isOpen?: boolean } = {}): void {
     const circle = circleOf(sides);
     draft.clear();
     let below = -1;
@@ -208,7 +248,7 @@ export class Carver {
       if (isPole) draft.point(r, 0, z);
       else for (let i = 0; i < sides; i += 1) draft.point(circle[i * 2]! * r, circle[i * 2 + 1]! * r, z);
       if (below < 0) {
-        if (!isPole) draft.fan(ring, sides, true);
+        if (!isPole && (!finish.isOpen || this.#isLackingSole)) draft.fan(ring, sides, true);
       } else if (isBelowPole !== isPole) {
         for (let i = 0; i < sides; i += 1) {
           const j = i + 1 === sides ? 0 : i + 1;
@@ -219,9 +259,34 @@ export class Carver {
       below = ring;
       isBelowPole = isPole;
     }
-    if (!isBelowPole) draft.fan(below, sides, false);
+    if (!isBelowPole && !finish.isOpen) draft.fan(below, sides, false);
+    this.#isLackingSole = false;
     draft.faceOutward();
     this.#emit(place(at, finish.turn, finish.stretch), color, finish);
+  }
+
+  plate(outline: readonly (readonly [number, number])[], height: number, at: Vec, color: number, bevel = 0, finish: Finish = {}): void {
+    const count = outline.length;
+    const [cx, cy] = [0, 1].map((axis) => outline.reduce((sum, point) => sum + point[axis]!, 0) / count) as [number, number];
+    const levels = bevel > 0 ? [[bevel, 0], [0, bevel], [0, height - bevel], [bevel, height]] as const : [[0, 0], [0, height]] as const;
+    draft.clear();
+    for (const [inset, z] of levels) {
+      for (const [x, y] of outline) {
+        const share = 1 - inset / (Math.hypot(x - cx, y - cy) || 1);
+        draft.point(cx + (x - cx) * share, cy + (y - cy) * share, z);
+      }
+    }
+    for (let level = 1; level < levels.length; level += 1) join((level - 1) * count, level * count, count);
+    for (const [z, ring, isTop] of [[0, 0, false], [height, (levels.length - 1) * count, true]] as const) {
+      const middle = draft.point(cx, cy, z);
+      for (let i = 0; i < count; i += 1) {
+        const [a, b] = [ring + i, ring + ((i + 1) % count)];
+        if (isTop) draft.triangle(middle, a, b);
+        else draft.triangle(middle, b, a);
+      }
+    }
+    draft.faceOutward();
+    this.#emit(place(at, finish.turn), color, finish);
   }
 
   cylinder(radius: number, height: number, at: Vec, color: number, bevel = 0, sides = 16, finish: Finish = {}): void {
@@ -332,7 +397,7 @@ export class Carver {
     this.at(at, turn, () => {
       let from = -total / 2;
       for (const letter of text) {
-        for (const stroke of STROKES[letter] ?? []) {
+        for (const stroke of letter === " " ? [] : STROKES[letter]!) {
           this.tube(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]), thickness, color, 4, finish);
         }
         from += advanceOf(letter);
@@ -363,17 +428,30 @@ export class Carver {
     if (paint) return PAINT_CODE;
     if (glass) return GLASS_CODE + Math.floor(this.random() * GLASS_SHADES);
     if (code !== undefined) return code;
-    return MATTE_CODE + (sway === undefined ? 0 : Math.round(Math.min(1, sway) * 15));
+    if (sway === undefined) return MATTE_CODE;
+    return MATTE_CODE + (this.#isGood ? STILL_LEAF : Math.round(Math.min(1, sway) * 15));
   }
 
-  #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: readonly Skin[] | null = null): void {
+  #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: Skin[] | null = null): void {
     world.multiplyMatrices(this.#stack.at(-1)!, matrix);
+    const half = this.#isMirrored ? draft.halve(world.elements, skins) : "whole";
+    if (half === "right") return;
     facing.getNormalMatrix(world);
-    this.#mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins);
+    const mesh = half === "whole" ? this.#mesh : (this.#half ??= new Mesh());
+    mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
   }
 
   build(): PackedGeometry {
-    return this.#mesh.pack(this.#reach);
+    const first = this.#mesh.cornerCount;
+    if (this.#half) this.#mesh.reflect(this.#half);
+    const end = this.#mesh.cornerCount;
+    const shaded = this.#mesh.pack(this.#reach);
+    const packed = this.#trim ? assemble([{ geometry: shaded, matrix: null }, { geometry: this.#trim.build(), matrix: null }]) : shaded;
+    if (this.#goods.length === 0) return packed;
+    const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
+      isHalf ? [{ kind, start: first + start, count, frame }, { kind, start: end - start - count, count, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }] : [{ kind, start, count, frame }],
+    );
+    return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(packed, good.start, good.count, frame) })) };
   }
 
   buildCaster(): PackedGeometry | null {

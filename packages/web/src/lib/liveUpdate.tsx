@@ -1,8 +1,9 @@
 import { StrictMode, useEffect, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import type { FrontendBuildInfo } from "@t3-office/protocol";
-import { withBasePath } from "./appUrl.ts";
+import { reportFault } from "./faults.ts";
 import { pageValue } from "./pageState.ts";
+import { releaseAll } from "./releases.ts";
 
 const QUIET_MS = 10_000;
 const READY_TIMEOUT_MS = 60_000;
@@ -37,6 +38,12 @@ export function announceReady(): void {
 }
 
 export function useLiveUpdate(build: FrontendBuildInfo | null, isBusy: boolean): void {
+  useEffect(
+    () => () => {
+      if (handover.onReady) releaseAll();
+    },
+    [],
+  );
   useEffect(() => {
     if (!build || isBusy) return;
     let timer = 0;
@@ -72,6 +79,17 @@ function loadStylesheet(href: string): Promise<void> {
   });
 }
 
+function styleLinks(): HTMLLinkElement[] {
+  return [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
+}
+
+function removeStyles(hrefs: readonly string[], kept: readonly string[]): void {
+  for (const link of styleLinks()) {
+    const href = link.getAttribute("href")!;
+    if (hrefs.includes(href) && !kept.includes(href)) link.remove();
+  }
+}
+
 function copyPixels(source: HTMLCanvasElement, target: HTMLCanvasElement): void {
   if (source.width > 0 && source.height > 0) target.getContext("2d")!.drawImage(source, 0, 0);
 }
@@ -100,8 +118,10 @@ async function takeStill(container: HTMLElement): Promise<HTMLElement | null> {
 
 export function startApp(container: HTMLElement, App: ComponentType, entryUrl: string): void {
   let shown = App;
-  let previous: ComponentType | null = null;
+  let onCrash: ((error: unknown) => void) | null = null;
   let currentEntry = fileName(entryUrl);
+  const loadedApps = new Map([[currentEntry, App]]);
+  const refusedEntries = new Set<string>();
   let registered: ComponentType | null = null;
   let isUpdating = false;
 
@@ -118,37 +138,61 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   const root = createRoot(container, {
     onUncaughtError: (error) => {
       console.error("[t3-office] the office crashed:", error);
-      if (!previous) return;
-      const working = previous;
-      previous = null;
-      render(working);
-      announceReady();
+      onCrash?.(error);
     },
   });
 
-  const update = async (build: FrontendBuildInfo) => {
-    await import(/* @vite-ignore */ withBasePath(build.entryJs));
-    const next = registered!;
-    const previousStyles = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
-    const stylesheets = build.cssFiles.map(withBasePath);
-    await Promise.all(stylesheets.map(loadStylesheet));
-    const still = await takeStill(container);
-    await new Promise<void>((resolve) => {
-      handover.onReady = resolve;
-      window.setTimeout(resolve, READY_TIMEOUT_MS);
-      previous = shown;
-      render(next);
-    });
-    handover.onReady = null;
-    if (still) {
-      still.style.opacity = "0";
-      window.setTimeout(() => still.remove(), STILL_FADE_MS);
+  const showUntilReady = async (next: ComponentType) => {
+    const settled = new AbortController();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        handover.onReady = resolve;
+        onCrash = reject;
+        let timer = 0;
+        const waitForReady = () => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            if (document.hidden) resolve();
+            else reject(new Error(`Not ready after ${READY_TIMEOUT_MS} ms`));
+          }, READY_TIMEOUT_MS);
+        };
+        waitForReady();
+        document.addEventListener("visibilitychange", waitForReady, { signal: settled.signal });
+        render(next);
+      });
+    } finally {
+      settled.abort();
+      handover.onReady = null;
+      onCrash = null;
     }
-    currentEntry = fileName(build.entryJs);
-    if (shown !== next) return;
-    previous = null;
-    for (const link of previousStyles) {
-      if (!stylesheets.includes(link.getAttribute("href")!)) link.remove();
+  };
+
+  const update = async (build: FrontendBuildInfo) => {
+    await import(/* @vite-ignore */ build.entryJs);
+    const entry = fileName(build.entryJs);
+    const next = loadedApps.get(entry) ?? registered!;
+    loadedApps.set(entry, next);
+    const working = shown;
+    const workingStyles = styleLinks().map((link) => link.getAttribute("href")!);
+    await Promise.all(build.cssFiles.map(loadStylesheet));
+    const still = await takeStill(container);
+    try {
+      await showUntilReady(next);
+      currentEntry = entry;
+      removeStyles(workingStyles, build.cssFiles);
+    } catch (error) {
+      removeStyles(build.cssFiles, workingStyles);
+      await showUntilReady(working);
+      refusedEntries.add(entry);
+      reportFault(
+        `version ${build.buildId}`,
+        error instanceof Error ? `${error.message}\n${error.stack}` : String(error),
+      );
+    } finally {
+      if (still) {
+        still.style.opacity = "0";
+        window.setTimeout(() => still.remove(), STILL_FADE_MS);
+      }
     }
   };
 
@@ -157,7 +201,9 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
       registered = next;
     },
     applyUpdate(build) {
-      if (isUpdating || !build.entryJs || fileName(build.entryJs) === currentEntry) return;
+      if (isUpdating || !build.entryJs) return;
+      const entry = fileName(build.entryJs);
+      if (entry === currentEntry || refusedEntries.has(entry)) return;
       isUpdating = true;
       update(build)
         .catch((error: unknown) => console.error("[t3-office] live update failed:", error))

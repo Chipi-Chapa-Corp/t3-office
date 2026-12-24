@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { clasp } from "../poses.ts";
+import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.058;
 const HEART = 0.022;
@@ -13,27 +14,32 @@ const TAKEN_AT = 0.4;
 const CENTRE = new THREE.Matrix4();
 const rest = { roll: 0, lift: FLESH, motion: AT_REST };
 const assetAfter = (bites: number) => (bites === 0 ? "apple" : `apple#${bites}`);
-const palm = [0, -0.035, -0.02] as const;
+const palm = clasp([0, 0, 0], RADIUS * 0.95, [-0.5, -0.75, -0.45]);
 
 export const apple: ThingSpec = {
   name: "Apple",
   model: "apple",
   isSolid: false,
+  afloat: CALM,
   pieces: ({ step, beat }) => {
     const shown = Math.max(0, beat < TAKEN_AT ? step - 1 : step);
     return LEFT_AFTER.map((_, bites) => ({ asset: assetAfter(bites), matrix: bites === shown ? CENTRE : null }));
   },
   paints: [0xc9362f, 0xd94f38, 0xa9bf45, 0xb92f3a],
   halfLength: RADIUS,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest] },
+  body: { type: "round", radius: FLESH, bounce: 0.3, drag: 3 },
   carry: { type: "held", at: [-0.2, 1.08, 0.34], turn: [0, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.17, 0.44], turn: [0, 0, 0] } },
   use: {
-    type: "eat",
+    type: "consume",
     start: "Bite",
-    bites: BITES,
+    portions: BITES,
+    isMeal: true,
+    leftover: THROW_AWAY,
+    seconds: 0.75,
     hold: { at: [0, 1.555, 0.24], turn: [0.3, 0, 0], hands: [palm, null], gaze: 0.12, view: { at: [-0.02, -0.1, 0.2], turn: [0.3, 0, 0] } },
   },
-  sound: (play, moment) => (moment === "step" ? play("bite") : play("ballKnock", 0.12)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBite(loudness) : sounds.playBallKnock(loudness * 0.12)),
 };
 
 function carveAfter(bites: number): Carver {

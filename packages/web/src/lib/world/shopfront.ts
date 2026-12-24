@@ -1,11 +1,11 @@
-import { SIGNS } from "./cityPlan.ts";
-import type { Finish, Opening } from "./masonry.ts";
+import { BOARDS, FILM_TITLE } from "./cityPlan.ts";
+import type { Finish, Masonry, Opening } from "./masonry.ts";
 import type { Building } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
 import { DOOR_ZONE, joineryOf, type Site, TRIM } from "./site.ts";
 
-export const SIGN_ROW = 1 / SIGNS.length;
+export const SIGN_ROW = 1 / (BOARDS.length + 1);
 const IRON = 0x23272e;
 const HEAD = DOOR.h;
 const TRANSOM = 1.98;
@@ -17,10 +17,14 @@ const CLOTHS = [0x9c3f38, 0x2f5d50, 0x2f4468, 0xb27a35, 0x7a4a5e, 0x4f6b3c] as c
 
 export function signBand({ stone }: Site, sign: number, x: number, y: number, w: number, h: number, z: number, color: number): void {
   stone.relief(x, y, w, h, 0.14, color, z - 0.14);
+  signPaint(stone, sign, x, y, w, h, z, color);
+}
+
+export function signPaint(stone: Masonry, sign: number, x: number, y: number, w: number, h: number, z: number, color: number): void {
   stone.upright(x - w / 2, x + w / 2, y, y + h, z + 0.012, { kind: "sign", color, plan: [1 - (sign + 1) * SIGN_ROW, SIGN_ROW, 0, 0] });
 }
 
-function awning({ stone, shade }: Site, w: number, y: number, color: number): void {
+export function awning({ stone, shade }: Site, w: number, y: number, color: number): void {
   const [x0, x1, out, drop] = [-w / 2 + 0.2, w / 2 - 0.2, 1.05, 0.3];
   stone.quad([x0, y - drop, out], [x1, y - drop, out], [x1, y, 0.03], [x0, y, 0.03], "awning", color);
   stone.quad([x0, y - drop - 0.17, out], [x1, y - drop - 0.17, out], [x1, y - drop, out], [x0, y - drop, out], "awning", color, [1, 1, 0, 0]);
@@ -81,7 +85,7 @@ export function raiseShopfront(site: Site, b: Building): void {
       if (i % cells === 0) stone.relief(x, HEAD - 0.06, 0.22, 0.62, 0.17, joinery);
     }
   }
-  signBand(site, sign, 0, 2.46, w - 0.5, 0.52, 0.12, style === "arches" ? joinery : front);
+  signBand(site, b.kind === "cinema" ? BOARDS.indexOf(FILM_TITLE) : sign, 0, 2.46, w - 0.5, 0.52, 0.12, style === "arches" ? joinery : front);
   stone.relief(0, DOOR_ZONE - 0.1, w + 0.12, 0.13, 0.3, TRIM);
   const teeth = Math.round(w / 0.32);
   if (style !== "steel") for (let i = 0; i < teeth; i += 1) stone.relief(-w / 2 + ((i + 0.5) * w) / teeth, DOOR_ZONE - 0.18, 0.12, 0.08, 0.22, TRIM);

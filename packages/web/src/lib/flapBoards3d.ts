@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { type FlapMessage, changeFlapMessage, layoutFlapText } from "./flapText.ts";
+import { onRelease } from "./releases.ts";
 
 export interface FlapBoardSpec {
   readonly id: string;
@@ -87,6 +88,11 @@ class GlyphSheet {
 
 let sharedSheet: GlyphSheet | null = null;
 let sharedFlapMaterial: THREE.MeshStandardMaterial | null = null;
+
+onRelease(() => {
+  sharedSheet = null;
+  sharedFlapMaterial = null;
+});
 
 function createFlapMaterial(sheet: GlyphSheet): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide });

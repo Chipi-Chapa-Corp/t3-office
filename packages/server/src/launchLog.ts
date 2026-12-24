@@ -1,29 +1,25 @@
-import fs from "node:fs";
-import type { LaunchTimings } from "@t3-office/protocol";
+import type http from "node:http";
+import { type LaunchTimings, LaunchTimingsSchema } from "@t3-office/protocol";
+import { handleReport, type Recorded, ReportLog } from "./reportLog.ts";
 
 const KEPT_LAUNCHES = 60;
+const AbandonedLaunchSchema = LaunchTimingsSchema.refine((timings) => !isFinished(timings));
 
-export interface RecordedLaunch extends LaunchTimings {
-  readonly at: string;
+function isFinished({ stages }: LaunchTimings): boolean {
+  return stages.playable !== undefined;
 }
 
-export class LaunchLog {
-  readonly #file: string | null;
-  #launches: readonly RecordedLaunch[] = [];
-
+export class LaunchLog extends ReportLog<LaunchTimings> {
   constructor(file: string | null) {
-    this.#file = file;
-    if (file && fs.existsSync(file)) this.#launches = JSON.parse(fs.readFileSync(file, "utf8")) as RecordedLaunch[];
+    super(file, (launches) => {
+      const surplus = new Set([true, false].flatMap((finished) => launches.filter((launch) => isFinished(launch) === finished).slice(0, -KEPT_LAUNCHES)));
+      return launches.filter((launch) => !surplus.has(launch));
+    });
   }
+}
 
-  record(timings: LaunchTimings): void {
-    this.#launches = [...this.#launches.slice(1 - KEPT_LAUNCHES), { at: new Date().toISOString(), ...timings }];
-    if (!this.#file) return;
-    fs.writeFileSync(`${this.#file}.next`, JSON.stringify(this.#launches));
-    fs.renameSync(`${this.#file}.next`, this.#file);
-  }
+export type RecordedLaunch = Recorded<LaunchTimings>;
 
-  recent(): readonly RecordedLaunch[] {
-    return this.#launches;
-  }
+export function handleAbandonedLaunch(req: http.IncomingMessage, res: http.ServerResponse, log: LaunchLog): Promise<void> {
+  return handleReport(req, res, AbandonedLaunchSchema, log);
 }

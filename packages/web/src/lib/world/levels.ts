@@ -6,3 +6,6 @@ export const LANE_Y = BLOCK_Y + 0.012;
 export const BUILDING_LIFT = 0.05;
 export const WALK_WIDTH = 1.55;
 export const FRONT = WALK_WIDTH + 0.35;
+export const HIGH_FRONT = FRONT + 1.4;
+export const ARCHWAY = { w: 6, h: 4.9 } as const;
+export const CHURCH_TOWER = { half: 1.9, out: 1.2 } as const;

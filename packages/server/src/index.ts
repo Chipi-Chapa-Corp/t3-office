@@ -17,11 +17,12 @@ import {
   findNearestWalkablePoint,
   FrontendBuildInfoSchema,
   isNavPointWalkable,
+  isTownSeat,
+  type CatPlan,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
-  SPRAY_PAINT_COLORS,
-  VEHICLE_TRICKS,
+  paintOfCan,
   VINYL_TRACKS,
   getSkateparkBounds,
   type AvatarState,
@@ -40,7 +41,6 @@ import {
   type T3Attachment,
   type UploadAttachmentInput,
   type T3AttachmentKind,
-  type T3BrowserTab,
   type T3DeviceSession,
   type T3StandSummary,
   type T3ThreadSummary,
@@ -57,10 +57,12 @@ import {
   resolveT3Credentials,
   startMcpOAuthAuthorization,
   type PendingMcpOAuthFlow,
+  type T3HostAdapter,
 } from "@t3-office/t3-bridge";
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { MediaHistory } from "./mediaHistory.ts";
+import { CatController } from "./catController.ts";
 import { JanitorController } from "./janitorController.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
@@ -71,12 +73,24 @@ import {
 } from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
+import { Arcade } from "./arcade.ts";
+import { Boards } from "./boards.ts";
+import { CellarSwitchboard } from "./cellar.ts";
+import { OpenPages } from "./openPages.ts";
+import { StreetWatch } from "./streetWatch.ts";
+import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
-import { LaunchLog } from "./launchLog.ts";
+import { FaultLog, handlePageFault } from "./faultLog.ts";
+import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
+import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
+import { Meetings } from "./meetings.ts";
+import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
+import { Gestures } from "./gestures.ts";
+import { VoiceLevels } from "./voiceLevels.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
 import {
@@ -167,8 +181,8 @@ const MAX_MEMORY_OFFICE_ATTACHMENTS = 200;
 const MAX_RECORDED_ATTACHMENTS_PER_THREAD = 50;
 const ATTACHMENT_MATCH_WINDOW_MS = 180_000;
 
-const COMPRESSIBLE_STATIC_EXTS = new Set([".html", ".js", ".css", ".svg", ".json", ".glb"]);
-const MAX_CACHED_STATIC_BYTES = 2 * 1024 * 1024;
+const COMPRESSIBLE_STATIC_EXTS = new Set([".html", ".js", ".css", ".svg", ".json", ".glb", ".bin"]);
+const MAX_CACHED_STATIC_BYTES = 4 * 1024 * 1024;
 const MAX_CACHED_STATIC_ENTRIES = 200;
 
 interface CachedStaticAsset {
@@ -250,6 +264,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ".json": "application/json",
   ".woff2": "font/woff2",
   ".glb": "model/gltf-binary",
+  ".bin": "application/octet-stream",
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
   ".mp3": "audio/mpeg",
@@ -323,11 +338,12 @@ export async function startOfficeServer(
     options.stateFile ? new HostStore(options.stateFile) : null,
     { pinAllByDefault: options.pinAllByDefault ?? Boolean(options.demoMode) },
   );
+  const lookBook = new LookBook(options.stateFile ? path.join(path.dirname(options.stateFile), "looks.json") : null);
   const office = new OfficeState(hosts, (carrier, zoneId) => {
     if (zoneId === JANITOR_ID) {
       janitor.putDown(carrier, FACING_ANGLE[carrier.facing], JANITOR_DROP_MS);
     }
-  });
+  }, lookBook);
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
@@ -388,8 +404,7 @@ export async function startOfficeServer(
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
-  const trickIndexByAvatar = new Map<string, number>();
-  const lastTrickAtByAvatar = new Map<string, number>();
+  const gestures = new Gestures();
   const MAX_GRAFFITI_STROKES = 450;
   const graffitiFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "graffiti.json")
@@ -397,6 +412,7 @@ export async function startOfficeServer(
   const launchLog = new LaunchLog(
     options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
   );
+  const faultLog = new FaultLog(options.stateFile ? path.join(path.dirname(options.stateFile), "faults.json") : null);
   const leaderboardFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "leaderboard.json")
     : null;
@@ -660,7 +676,13 @@ export async function startOfficeServer(
       broadcast({ type: "vakhter_state", state });
     },
   });
-  const vakhterBot =
+  const voiceLevels = new VoiceLevels((levels) => {
+    for (const [socketId, ws] of clients) {
+      const listener = extractDiscordUserId(avatarIdBySocket.get(socketId) ?? "");
+      if (listener && vakhterBot?.isUserInVoiceChannel(listener)) sendTo(ws, { type: "voice_levels", levels });
+    }
+  });
+  const vakhterBot: DiscordVakhterBot | null =
     discordBotToken.length > 0
       ? new DiscordVakhterBot(
           {
@@ -673,6 +695,10 @@ export async function startOfficeServer(
               ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
               : undefined,
             recorder: callRecorder,
+            onVoice: (discordUserId, pcm16) => {
+              const speaker = office.getAvatars().find(({ id }) => extractDiscordUserId(id) === discordUserId);
+              if (speaker) voiceLevels.hear(speaker.id, pcm16);
+            },
             onVoicePresenceChange: (event) => {
               onVoicePresenceRef?.(event);
             },
@@ -816,7 +842,8 @@ export async function startOfficeServer(
     const { avatar, droppedKind } = stun;
     broadcast({ type: "avatar_updated", avatar });
     if (!droppedKind) return;
-    hosts.placeFurniture(droppedKind, Math.round(avatar.x), Math.round(avatar.y), 0, office.getLayout());
+    const { id } = hosts.placeFurniture(droppedKind, Math.round(avatar.x), Math.round(avatar.y), 0, office.getLayout());
+    boards.carry(avatar.id, id);
     broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
   }
 
@@ -1047,28 +1074,19 @@ export async function startOfficeServer(
       return { item, outcome: "effect", label, targetPerson: targetPersonName };
     }
 
-    if (item.kind === "spray_rack") {
-      const pick =
-        SPRAY_PAINT_COLORS[Math.floor(Math.random() * SPRAY_PAINT_COLORS.length)]!;
-      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
-      if (recipientId) {
-        const updatedAvatar = office.setHeldSpray(recipientId, pick.hex);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-      }
-      const label = `${pick.name} spray can`;
+    const lent = thingDesk.lendFrom(item.kind, params.targetAvatarId ?? actorId);
+    if (lent) {
       broadcast({
         type: "furniture_interaction",
         furnitureId: item.id,
         kind: item.kind,
-        actorId: recipientId ?? actorId,
+        actorId: params.targetAvatarId ?? actorId,
         actorName,
         outcome: "effect",
-        label,
+        label: lent,
         timestamp: now,
       });
-      return { item, outcome: "effect", label };
+      return { item, outcome: "effect", label: lent };
     }
 
     if (item.kind === "mop_bucket") {
@@ -1098,30 +1116,6 @@ export async function startOfficeServer(
         actorName,
         summary: `${actorName}: ${label}`,
         furnitureId: item.id,
-        timestamp: now,
-      });
-      return { item, outcome: "effect", label };
-    }
-
-    if (item.kind === "ride_rack") {
-      const vehicles = ["rollerblades", "skateboard", "scooter"] as const;
-      const pick = vehicles[Math.floor(Math.random() * vehicles.length)]!;
-      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
-      if (recipientId) {
-        const updatedAvatar = office.setVehicle(recipientId, pick);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-      }
-      const label = `Equipped ${pick} · Press Ctrl for tricks`;
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId: recipientId ?? actorId,
-        actorName,
-        outcome: "effect",
-        label,
         timestamp: now,
       });
       return { item, outcome: "effect", label };
@@ -1164,14 +1158,10 @@ export async function startOfficeServer(
     }
 
     const labelByKind: Partial<Record<typeof item.kind, string[]>> = {
-      coffee_table: ["Rustled blueprints", "Shuffled sticky notes", "Clinked espresso cup"],
       meeting_table: ["Reviewed sprint notes", "Shuffled deck", "Clinked mugs"],
-      bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
-      plant: ["Rustled leaves", "Watered ficus"],
       arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
-      whiteboard: ["Sketched architecture", "Updated roadmap", "Drew state graph"],
       ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
-      aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
+      aquarium: ["Fed the fish"],
       synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
     };
     const pool = labelByKind[item.kind] ?? ["Interacted"];
@@ -1230,17 +1220,6 @@ export async function startOfficeServer(
     return `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(normalized)}`;
   }
 
-  function proxyBrowserTabs(
-    hostId: string,
-    threadId: string,
-    tabs: readonly T3BrowserTab[],
-  ): T3BrowserTab[] {
-    return tabs.map((tab) => ({
-      ...tab,
-      screenshotUrl: proxyAssetUrl(hostId, threadId, tab.screenshotUrl),
-    }));
-  }
-
   function proxyDevices(
     hostId: string,
     threadId: string,
@@ -1276,7 +1255,6 @@ export async function startOfficeServer(
       messages,
       media: history.size > knownMediaCount ? [...history.values()].reverse() : undefined,
       standSummary,
-      browserTabs: proxyBrowserTabs(hostId, threadId, result.browserTabs),
       devices: proxyDevices(hostId, threadId, result.devices),
     };
   }
@@ -1386,6 +1364,7 @@ export async function startOfficeServer(
               const prev = standSummaryByThread.get(key)?.summary;
               const { standSummary } = collectThreadMedia(hostId, threadId, result);
               recordThreadStandSummary(hostId, threadId, standSummary, false);
+              await robotCalls.notice(hostId, threadId, result.pendingRequestCount);
               if (!standSummaryEqual(prev, standSummary)) {
                 changed = true;
               }
@@ -1629,10 +1608,11 @@ export async function startOfficeServer(
     return erasedPoints;
   }
 
-  const janitor = new JanitorController({
-    sleepDurationMs: 10_000,
+  const janitor: JanitorController = new JanitorController({
+    sleepDurationMs: 45_000,
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
+    getLyingCat: () => cat.getLyingPoint(),
     getGraffitiStrokes: () => graffitiStrokes,
     eraseGraffitiAt: (x, y, r) => eraseGraffitiAt(x, y, r, JANITOR_ID, JANITOR_NAME),
     onStateChange: (state) => {
@@ -1645,13 +1625,126 @@ export async function startOfficeServer(
       broadcast({ type: "avatar_updated", avatar: carrier });
       return { x: carrier.x, y: carrier.y };
     },
+    onCannotReach: (area) => console.warn(`[janitor] cannot reach "${area}": furniture is in the way`),
   });
   janitor.start();
+  const robotCalls = new RobotCalls({
+    layout: () => office.getLayout(),
+    furniture: () => hosts.getFurniture(),
+    avatars: () => office.getAvatars(),
+    ownerOf: (hostId) => office.getAvatars().find(({ id, name }) => hosts.isHostOwner(hostId, id, name)) ?? null,
+    angleOf: ({ facing, seatRotation }) => seatRotation ?? FACING_ANGLE[facing],
+    isRiding: ({ id }) => thingDesk.isRiding(id),
+    listAsks: (hostId, threadId) => getHost(hostId).listAsks(threadId),
+    answerAsk: (hostId, threadId, askId, answers) => getHost(hostId).answerAsk(threadId, askId, answers),
+    tell: (hostId, threadId, text) => getHost(hostId).sendMessage(threadId, text, "auto"),
+    onChange: () => {
+      broadcast({ type: "robot_calls", calls: robotCalls.list() });
+      for (const [socketId, ws] of clients) sendAsks(socketId, ws);
+    },
+  });
+  const meetings = new Meetings({
+    layout: () => office.getLayout(),
+    furniture: () => hosts.getFurniture(),
+    avatars: () => office.getAvatars(),
+    adapterOf: getHost,
+    mayWrite: ({ id, name }, { hostId, targetThreadId }) => {
+      if (!hostId || !targetThreadId || !hosts.isHostEnabled(hostId)) return false;
+      if (hosts.isHostOwner(hostId, id, name)) return true;
+      const room = findSharedOfficeRoom(office.getLayout(), hostId, targetThreadId);
+      return room !== null && !room.isPrivate && room.unlocked;
+    },
+    attachNote: (hostId, threadId, note) => briefings.attachNote(hostId, threadId, note),
+    onChange: () => {
+      for (const [socketId, ws] of clients) sendMeetings(socketId, ws);
+    },
+  });
+  const robotCallsTimer = setInterval(() => {
+    robotCalls.tick();
+    meetings.tick();
+  }, 1_000);
+
+  function getHost(hostId: string): T3HostAdapter {
+    const adapter = hosts.getAdapter(hostId);
+    if (!adapter) throw new Error("T3 host not found");
+    return adapter;
+  }
+
+  function sendMeetings(socketId: string, ws: WebSocket): void {
+    const avatarId = avatarIdBySocket.get(socketId);
+    const avatar = avatarId && office.getAvatar(avatarId);
+    if (avatar) sendTo(ws, { type: "meetings", meetings: meetings.listFor(avatar) });
+  }
+
+  function sendAsks(socketId: string, ws: WebSocket): void {
+    const avatarId = avatarIdBySocket.get(socketId);
+    if (avatarId) sendTo(ws, { type: "asks_for_you", asks: robotCalls.asksFor(avatarId) });
+  }
+
+  const announceCat = (plan: CatPlan, petters: readonly string[]) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan, petters: [...petters] });
+  const cat: CatController = new CatController({
+    getLayout: () => office.getLayout(),
+    getFurniture: () => hosts.getFurniture(),
+    getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
+    getWalkers: () => [...office.getAvatars().filter(({ sittingOnId }) => sittingOnId === null).map(({ id, x, y }) => ({ id, x, y })), { id: JANITOR_ID, ...janitor.getState() }],
+    onChange: (plan, petters) => broadcast(announceCat(plan, petters)),
+  });
+  cat.start();
   const thingDesk = new ThingDesk(
-    options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
+    options.stateFile ? path.dirname(options.stateFile) : null,
     office,
     broadcast,
+    (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
+  const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
+  const boards = new Boards(options.stateFile ? path.join(path.dirname(options.stateFile), "boards") : null, {
+    office,
+    boardAt: (id) => {
+      const item = hosts.getFurnitureById(id);
+      return item?.kind === "whiteboard" ? item : null;
+    },
+    canSee: (avatarId, item) => {
+      const room = findRoomAt(item);
+      return !room?.isPrivate || ownsHost(room.hostId, avatarId);
+    },
+    canDraw: (avatarId, { x, y }) => canFurnish(avatarId, x, y),
+    present: () => avatarIdBySocket,
+    send: (socketId, message) => {
+      const socket = clients.get(socketId);
+      if (socket) sendTo(socket, message);
+    },
+    broadcast,
+  });
+
+  const openPages = new OpenPages(options.stateFile ? path.join(path.dirname(options.stateFile), "shared-pages.json") : null, {
+    ownsHost: (socketId, hostId) => ownsHost(hostId, avatarIdBySocket.get(socketId) ?? ""),
+    mayRead: canReadThread,
+    list: async (hostId, threadId) => (await hosts.getAdapter(hostId)?.listPages(threadId)) ?? [],
+    watch: (hostId, threadId, ...watching) => hosts.getAdapter(hostId)!.watchPage(threadId, ...watching),
+    send: (socketId, message) => {
+      const socket = clients.get(socketId);
+      if (socket) sendTo(socket, message);
+    },
+  });
+
+  function findRoomAt({ x, y }: Pick<AvatarState, "x" | "y">): OfficeRoom | null {
+    return office.getLayout().rooms.find(({ rect }) => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) ?? null;
+  }
+
+  function ownsHost(hostId: string, avatarId: string): boolean {
+    return hosts.isHostOwner(hostId, avatarId, office.getAvatar(avatarId)?.name ?? "");
+  }
+
+  function canFurnish(avatarId: string, x: number, y: number): boolean {
+    const room = findRoomAt({ x, y });
+    return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
+  }
+  const cellar = new CellarSwitchboard(broadcast);
+  const streetWatch = new StreetWatch({
+    ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
+    tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
+  });
+  const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -1659,7 +1752,7 @@ export async function startOfficeServer(
       hosts.getMinHallwayWidth(),
     );
     for (const avatar of office.getAvatars()) {
-      if (avatar.sittingOnId && !hosts.getFurnitureById(avatar.sittingOnId)) {
+      if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId) && !hosts.getFurnitureById(avatar.sittingOnId)) {
         office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null);
       }
     }
@@ -1682,7 +1775,10 @@ export async function startOfficeServer(
       );
     }
     janitor.onLayoutChanged();
+    cat.tick();
     thingDesk.tidy();
+    boards.showAllowed();
+    openPages.recheck();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
@@ -2202,6 +2298,8 @@ export async function startOfficeServer(
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         briefings,
+        robotCalls,
+        meetings,
         launchPermissions,
         getVoiceParticipants: () =>
           (vakhterBot?.getVoiceParticipants() ?? []).map(({ userId, displayName }) => ({
@@ -2267,6 +2365,7 @@ export async function startOfficeServer(
           const existing = hosts.getFurnitureById(id);
           if (!existing) return null;
           if (!hosts.removeFurniture(id)) return null;
+          boards.forget(id);
           unseatAvatarsFromFurniture(id);
           activityTracker.removeFurniture(id);
           broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
@@ -2289,10 +2388,22 @@ export async function startOfficeServer(
           }),
         tracker: activityTracker,
         getRecentLaunches: () => launchLog.recent(),
+        getRecentFaults: () => faultLog.recent(),
         agentSpeech,
+        boards,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
+      return;
+    }
+
+    if (url.pathname === "/api/abandoned-launch" && req.method === "POST") {
+      await handleAbandonedLaunch(req, res, launchLog);
+      return;
+    }
+
+    if (url.pathname === "/api/page-fault" && req.method === "POST") {
+      await handlePageFault(req, res, faultLog);
       return;
     }
 
@@ -2644,7 +2755,7 @@ export async function startOfficeServer(
         const isImmutableAsset =
           (relPath.startsWith("assets/") &&
             (ext === ".js" || ext === ".css" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
-          ((relPath.startsWith("models/") || relPath.startsWith("textures/")) && url.searchParams.has("v"));
+          (/^(models|textures|sounds)\//.test(relPath) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
           : ext === ".html" || relPath === "build-manifest.json"
@@ -2669,6 +2780,7 @@ export async function startOfficeServer(
         if (ext === ".html") {
           headers["Content-Security-Policy"] =
             "frame-ancestors 'self' https://discord.com https://*.discordsays.com";
+          headers["Server-Timing"] = `sent;dur=${Date.now()}`;
         }
         const cached = getCachedStaticAsset(filePath, stat);
         if (cached) {
@@ -2692,7 +2804,7 @@ export async function startOfficeServer(
       }
     }
 
-    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
     res.end("Not found");
   }
 
@@ -2955,20 +3067,10 @@ export async function startOfficeServer(
       socketAlive.set(socketId, true);
     });
 
-    ws.on("message", (raw, isBinary) => {
-      if (closed) return;
-      socketAlive.set(socketId, true);
-      if (isBinary) {
-        const bytes = new Uint8Array(
-          Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
-        );
-        voiceRouter.feedPcm16(socketId, bytes);
-        return;
-      }
-
+    const receive = (text: string) => {
       let parsedJson: unknown;
       try {
-        parsedJson = JSON.parse(raw.toString());
+        parsedJson = JSON.parse(text);
       } catch {
         sendTo(ws, { type: "error", message: "Invalid JSON payload" });
         return;
@@ -3006,6 +3108,19 @@ export async function startOfficeServer(
           set.add(socketId);
         },
       );
+    };
+
+    ws.on("message", (raw, isBinary) => {
+      if (closed) return;
+      socketAlive.set(socketId, true);
+      if (isBinary) {
+        const bytes = new Uint8Array(
+          Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
+        );
+        voiceRouter.feedPcm16(socketId, bytes);
+        return;
+      }
+      receive(raw.toString());
     });
 
     ws.on("close", () => {
@@ -3015,6 +3130,9 @@ export async function startOfficeServer(
       avatarIdBySocket.delete(socketId);
       socketAlive.delete(socketId);
       socketOriginById.delete(socketId);
+      boards.leave(socketId);
+      openPages.leave(socketId);
+      streetWatch.leave(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -3024,15 +3142,17 @@ export async function startOfficeServer(
           const leavingAvatar = office.getAvatar(leavingId);
           const leavingName = leavingAvatar?.name ?? "";
           if (leavingAvatar?.carriedFurnitureKind) {
-            hosts.placeFurniture(
+            const { id } = hosts.placeFurniture(
               leavingAvatar.carriedFurnitureKind,
               leavingAvatar.x,
               leavingAvatar.y,
               0,
               office.getLayout(),
             );
+            boards.carry(leavingId, id);
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
+          thingDesk.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
@@ -3056,6 +3176,9 @@ export async function startOfficeServer(
         }
       }
     });
+
+    const join = safeParseRequestUrl(req)?.searchParams.get("join");
+    if (join) receive(join);
   });
 
   async function handleClientMessage(
@@ -3087,6 +3210,7 @@ export async function startOfficeServer(
             existingSockets.delete(existingSid);
             clients.delete(existingSid);
             socketAlive.delete(existingSid);
+            streetWatch.leave(existingSid);
           }
         }
       }
@@ -3107,14 +3231,13 @@ export async function startOfficeServer(
           return discordUid ? vakhterBot.isUserInVoiceChannel(discordUid) : false;
         })();
       if (canRestorePresence) {
-        let restoredAny = false;
-        for (const hostId of hosts.getOwnedHostIds(targetAvatarId, avatar.name)) {
-          if (absentHostIds.delete(hostId)) {
-            restoredAny = true;
-          }
+        const ownedHostIds = hosts.getOwnedHostIds(targetAvatarId, avatar.name);
+        for (const hostId of ownedHostIds) {
+          absentHostIds.delete(hostId);
         }
-        if (restoredAny) {
+        if (ownedHostIds.length > 0 && !isReturning) {
           hosts.notifyPresenceChanged();
+          syncAll();
         }
       }
       sendTo(ws, {
@@ -3130,7 +3253,11 @@ export async function startOfficeServer(
         threads: getSharedThreads(),
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
-        things: thingDesk.things.list(),
+        things: thingDesk.all,
+        runs: arcade.runs,
+        champions: arcade.champions,
+        cellar: cellar.state,
+        benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3138,7 +3265,13 @@ export async function startOfficeServer(
         graffiti: graffitiStrokes,
         leaderboard: getLeaderboardSnapshot(),
         frontendBuild: currentFrontendBuild,
+        isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
+      sendTo(ws, { type: "robot_calls", calls: robotCalls.list() });
+      sendMeetings(socketId, ws);
+      sendAsks(socketId, ws);
+      sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
+      streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -3161,6 +3294,32 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "start_run" || msg.type === "play_run") {
+      arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (msg.type === "pull_lever" || msg.type === "stay_in_cellar") {
+      cellar.handle(msg, avatarId);
+      return;
+    }
+
+    if (boards.isAbout(msg)) {
+      boards.handle(msg, { socketId, avatarId });
+      return;
+    }
+
+    if (openPages.isAbout(msg)) {
+      openPages.handle(msg, socketId);
+      return;
+    }
+
+    if (msg.type === "work_bench") {
+      const bench = benches.work(msg, avatarId);
+      if (bench) broadcast({ type: "bench_updated", bench });
+      return;
+    }
+
     if (msg.type === "launch_timings") {
       launchLog.record(msg.timings);
       return;
@@ -3168,10 +3327,61 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
+      return;
+    }
+
+    if (msg.type === "change_look") {
+      const avatar = office.changeLook(avatarId, msg.look);
+      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "answer_ask") {
+      try {
+        await robotCalls.answer(avatarId, msg.askId, msg.answers);
+      } catch (err) {
+        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "Failed to answer" });
+        sendAsks(socketId, ws);
+      }
+      return;
+    }
+
+    if (msg.type === "convene_meeting" || msg.type === "say_at_meeting" || msg.type === "dismiss_meeting") {
+      const person = office.getAvatar(avatarId);
+      if (!person) return;
+      try {
+        if (msg.type === "convene_meeting") {
+          meetings.convene({ convener: person, topic: msg.topic, names: msg.zoneIds, tableId: msg.tableId });
+        } else if (msg.type === "say_at_meeting") meetings.say(person, msg.meetingId, msg.text);
+        else await meetings.dismiss(person, msg.meetingId, msg.wantsMinutes);
+      } catch (err) {
+        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "The meeting failed" });
+      }
+      return;
+    }
+
+    if (msg.type === "send_robot_back") {
+      robotCalls.sendBack(avatarId, msg.askId);
+      return;
+    }
+
+    if (msg.type === "set_do_not_disturb") {
+      const avatar = office.setDoNotDisturb(avatarId, msg.active);
+      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "wardrobe_noticed") {
+      office.noticeWardrobe(avatarId);
+      return;
+    }
+
+    if (msg.type === "street_report") {
+      streetWatch.hear(socketId, msg.report);
       return;
     }
 
@@ -3200,10 +3410,8 @@ export async function startOfficeServer(
       return;
     }
 
-    const isHostOwner = (hostId: string): boolean => {
-      const avatar = office.getAvatar(avatarId);
-      return hosts.isHostOwner(hostId, avatarId, avatar?.name ?? "");
-    };
+    const isHostOwner = (hostId: string): boolean => ownsHost(hostId, avatarId);
+    const canModifyFurnitureAt = (x: number, y: number): boolean => canFurnish(avatarId, x, y);
 
     const canWriteThread = (hostId: string, threadId: string): boolean => {
       if (!hosts.isHostEnabled(hostId)) return false;
@@ -3215,17 +3423,6 @@ export async function startOfficeServer(
     if (msg.type === "composer_draft") {
       return;
     }
-
-    const canModifyFurnitureAt = (x: number, y: number): boolean => {
-      for (const room of office.getLayout().rooms) {
-        const r = room.rect;
-        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
-          if (!hosts.isHostEnabled(room.hostId)) return false;
-          return isHostOwner(room.hostId) || hosts.isRoomUnlocked(room.hostId, room.threadId);
-        }
-      }
-      return true;
-    };
 
     if (msg.type === "pickup_furniture") {
       if (office.isStunned(avatarId)) return;
@@ -3243,12 +3440,13 @@ export async function startOfficeServer(
       if (Math.hypot(actor.x - item.x, actor.y - item.y) > 120) {
         return;
       }
-      const someoneSitting = office.getAvatars().some((a) => a.sittingOnId === item.id);
-      if (someoneSitting) {
+      const isInUse = office.getAvatars().some((a) => a.sittingOnId === item.id || a.atBoard === item.id);
+      if (isInUse) {
         return;
       }
       if (!hosts.removeFurniture(item.id)) return;
       activityTracker.removeFurniture(item.id);
+      boards.carry(item.id, avatarId);
       const updated = office.setCarriedFurniture(avatarId, item.kind);
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       if (updated) {
@@ -3386,30 +3584,17 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "equip_spray") {
-      if (office.isStunned(avatarId)) return;
-      const actor = office.getAvatar(avatarId);
-      if (!actor) return;
-      if (msg.color !== null) {
-        const allowed = SPRAY_PAINT_COLORS.some((c) => c.hex.toLowerCase() === msg.color!.toLowerCase());
-        if (!allowed) return;
-      }
-      const updated = office.setHeldSpray(avatarId, msg.color);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
-      return;
-    }
-
     if (msg.type === "paint_graffiti") {
       if (office.isStunned(avatarId)) return;
       const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.heldSprayColor) return;
+      const can = thingDesk.things.heldBy(avatarId);
+      const paint = can && paintOfCan(can.id);
+      if (!actor || !paint) return;
       const stroke: GraffitiStroke = {
         id: msg.strokeId,
         authorId: avatarId,
         authorName: actor.name,
-        color: msg.color,
+        color: paint.hex,
         radius: msg.radius ?? 0.14,
         surface: msg.surface,
         nx: msg.nx,
@@ -3467,59 +3652,38 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "equip_vehicle") {
-      if (office.isStunned(avatarId)) return;
-      const updated = office.setVehicle(avatarId, msg.vehicle);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+    if (msg.type === "gesture") {
+      const person = office.getAvatar(avatarId);
+      if (!person || office.isStunned(avatarId)) return;
+      gestures.make(person, msg.gesture, office.getAvatars(), Date.now()).forEach(broadcast);
       return;
     }
 
-    if (msg.type === "perform_trick") {
-      if (office.isStunned(avatarId)) return;
-      const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.vehicle || actor.sittingOnId !== null) return;
-      const now = Date.now();
-      const lastAt = lastTrickAtByAvatar.get(avatarId) ?? 0;
-      if (now - lastAt < 580) return;
-      lastTrickAtByAvatar.set(avatarId, now);
-      const tricks = VEHICLE_TRICKS[actor.vehicle];
-      const requested = msg.trick && tricks.includes(msg.trick) ? msg.trick : null;
-      const idx = trickIndexByAvatar.get(avatarId) ?? 0;
-      const chosen = requested ?? tricks[idx % tricks.length]!;
-      trickIndexByAvatar.set(avatarId, (idx + 1) % tricks.length);
-      const durationMs = 920;
-      broadcast({
-        type: "vehicle_trick",
-        id: crypto.randomBytes(6).toString("hex"),
-        avatarId,
-        avatarName: actor.name,
-        vehicle: actor.vehicle,
-        trick: chosen,
-        durationMs,
-        timestamp: now,
-      });
+    if (msg.type === "pet_cat") {
+      cat.pet(avatarId, msg.isPetting && !office.isStunned(avatarId));
+      return;
+    }
+
+    if (msg.type === "take_stance") {
+      const avatar = office.takeStance(avatarId, msg.stance);
+      if (avatar) broadcast({ type: "avatar_updated", avatar });
       return;
     }
 
     if (msg.type === "vehicle_crash") {
-      const actor = office.getAvatar(avatarId);
-      if (!actor || !(actor.vehicle || thingDesk.things.heldBy(avatarId))) return;
-      const updated = office.crashVehicle(avatarId, 2200);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-        activityTracker.recordActivity({
-          kind: "vehicle_crash",
-          actorName: updated.name,
-          summary: `${updated.name} wiped out on their ride!`,
-        });
-      }
+      const flung = thingDesk.things.heldBy(avatarId) ? office.flingAvatar(avatarId, true) : null;
+      if (!flung) return;
+      showStun(flung);
+      activityTracker.recordActivity({
+        kind: "vehicle_crash",
+        actorName: flung.avatar.name,
+        summary: `${flung.avatar.name} wiped out on their ride!`,
+      });
       return;
     }
 
     if (msg.type === "hit_by_car") {
-      const flung = office.flingAvatar(avatarId);
+      const flung = office.flingAvatar(avatarId, msg.fallsForward);
       if (!flung) return;
       showStun(flung);
       activityTracker.recordActivity({
@@ -3653,6 +3817,7 @@ export async function startOfficeServer(
       const hitJanitor = hitAvatar?.id === JANITOR_ID;
       const stunDurationMs = hitJanitor ? JANITOR_KNOCKOUT_MS : CHAIR_STUN_DURATION_MS;
       const throwId = crypto.randomBytes(6).toString("hex");
+      boards.carry(avatarId, throwId);
       broadcast({
         type: "furniture_thrown",
         id: throwId,
@@ -3697,23 +3862,10 @@ export async function startOfficeServer(
             landY = bounceY;
           }
         }
-        if (isPointInWalkableMap(curLayout, landX, landY, 10)) {
-          hosts.placeFurniture(
-            kind,
-            Math.round(landX),
-            Math.round(landY),
-            Math.atan2(nx, ny),
-            curLayout,
-          );
-        } else {
-          hosts.placeFurniture(
-            kind,
-            Math.round(fromX),
-            Math.round(fromY),
-            0,
-            curLayout,
-          );
-        }
+        const isFree = isPointInWalkableMap(curLayout, landX, landY, 10);
+        const [restX, restY, turn] = isFree ? [landX, landY, Math.atan2(nx, ny)] : [fromX, fromY, 0];
+        const { id } = hosts.placeFurniture(kind, Math.round(restX), Math.round(restY), turn, curLayout);
+        boards.carry(throwId, id);
         broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       }, flightMs);
       throwTimers.add(timer);
@@ -3895,6 +4047,7 @@ export async function startOfficeServer(
         const snapshot = threadSnapshot(msg.hostId, msg.threadId, result, msg.knownMediaCount);
         recordThreadStandSummary(msg.hostId, msg.threadId, snapshot.standSummary);
         sendTo(ws, snapshot);
+        await robotCalls.notice(msg.hostId, msg.threadId, result.pendingRequestCount);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Failed to read thread";
         if (/thread not found|not found/i.test(message)) {
@@ -3992,6 +4145,7 @@ export async function startOfficeServer(
         const result = await adapter.readThread(deliverThreadId);
         const snapshot = threadSnapshot(msg.hostId, deliverThreadId, result);
         recordThreadStandSummary(msg.hostId, deliverThreadId, snapshot.standSummary);
+        await robotCalls.notice(msg.hostId, deliverThreadId, result.pendingRequestCount);
         broadcastToThreadReaders(msg.hostId, deliverThreadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
@@ -4384,6 +4538,7 @@ export async function startOfficeServer(
       }
       if (hosts.removeFurniture(msg.id)) {
         unseatAvatarsFromFurniture(msg.id);
+        boards.forget(msg.id);
         activityTracker.removeFurniture(msg.id);
         broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       }
@@ -4603,11 +4758,19 @@ export async function startOfficeServer(
             })),
           });
         }
+        lookBook.flush();
+        benches.save();
         janitor.stop();
+        cat.stop();
         thingDesk.stop();
+        cellar.stop();
         clearInterval(standProbeTimer);
+        clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);
+        streetWatch.stop();
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
+        boards.flush();
+        openPages.close();
         if (graffitiSaveTimer) {
           clearTimeout(graffitiSaveTimer);
           saveGraffiti();
@@ -4637,7 +4800,8 @@ export async function startOfficeServer(
         }
         roomWss.close();
         tunnelWss.close();
-        server.close(() => resolve());
+        const deliveries = robotCalls.close();
+        server.close(() => void deliveries.then(resolve));
       }),
   };
 }
@@ -4696,6 +4860,8 @@ if (isEntrypoint) {
         }
       : null;
 
+  const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
+  process.once("exit", exitDespiteNativeWork);
   void warmUpLocalRecognition();
   if (isStandby) await waitForPreviousVersion();
 
@@ -4739,7 +4905,6 @@ if (isEntrypoint) {
       if (shuttingDown) return;
       shuttingDown = true;
       clearInterval(activityTimer);
-      const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
       setTimeout(exitDespiteNativeWork, 500).unref();
       void running.close({ stayInVoiceChannel }).finally(exitDespiteNativeWork);
     };

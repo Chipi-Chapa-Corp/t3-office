@@ -1,10 +1,10 @@
 import {
+  type Ask,
+  type AskAnswers,
   createStandSummary,
   type T3ActivityItem,
   type T3Attachment,
   type T3AttachmentKind,
-  type T3BrowserTab,
-  type T3BrowserTabViewport,
   type T3DevicePlatform,
   type T3DeviceSession,
   type T3DeviceStatus,
@@ -29,6 +29,7 @@ import {
   type T3ThreadSummary,
   type UploadAttachmentInput,
 } from "@t3-office/protocol";
+import { answerAsk, listAsks } from "./asks.ts";
 import type { T3Transport } from "./transport.ts";
 
 function classifyAttachmentKind(mimeType: string, name: string): T3AttachmentKind {
@@ -126,10 +127,6 @@ function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function asFiniteNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
 function asNonNegativeInt(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 }
@@ -137,13 +134,6 @@ function asNonNegativeInt(value: unknown): number | null {
 const IMAGE_PATH_RE =
   /(?:file:\/\/)?(\/[^\s"'`<>()[\]{},;\\]+\.(?:png|jpe?g|webp|gif|avif|bmp|svg))/gi;
 const MARKDOWN_MEDIA_RE = /!\[[^\]]*\]\(([^)\s]+)\)/g;
-const HTTP_URL_RE = /https?:\/\/[^\s"'`<>()[\]{}]+/gi;
-
-const BROWSER_TOOL_RE =
-  /(?:^|[:/._\-\s])(preview_(?:open|navigate|status|snapshot|screenshot|resize|act|evaluate|dialog|set_appearance|close)|t3_preview_close|chrome_tab|firefox_tab|opera_tab|browser_(?:open|navigate|tab|tabs|status|screenshot|close))(?:$|[:/._\-\s])/i;
-
-const BROWSER_CLOSE_RE = /(?:t3_preview_close|preview_close|browser_close)/i;
-
 const DEVICE_TOOL_RE =
   /(?:^|[:/._\-\s])(device_(?:open|list|screenshot|close|status|tap|act)|simulator_open|emulator_open|agent-device)(?:$|[:/._\-\s])/i;
 
@@ -354,63 +344,6 @@ function extractScreenshotFromText(text: string): string | null {
   return lastMatch;
 }
 
-function resolvePreviewTargetUrl(rec: Record<string, unknown>): string | null {
-  const direct = asString(rec.url)?.trim() ?? asString(rec.href)?.trim() ?? asString(rec.pageUrl)?.trim();
-  if (direct && direct.length > 0) {
-    return direct;
-  }
-  const target = asRecord(rec.target);
-  if (!target) return null;
-  const targetUrl = asString(target.url)?.trim();
-  if (targetUrl) return targetUrl;
-  const port = asFiniteNumber(target.port);
-  if (port !== null && port > 0 && port < 65536) {
-    const protocol = asString(target.protocol) === "https" ? "https" : "http";
-    const rawPath = asString(target.path)?.trim() ?? "";
-    const normalizedPath = rawPath.length === 0 ? "" : rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
-    return `${protocol}://localhost:${Math.round(port)}${normalizedPath}`;
-  }
-  return null;
-}
-
-function deriveTabTitle(explicitTitle: string | null, url: string, fallbackId: string): string {
-  const cleanTitle = explicitTitle?.trim();
-  if (cleanTitle && cleanTitle.length > 0 && !BROWSER_TOOL_RE.test(cleanTitle)) {
-    return cleanTitle;
-  }
-  if (url.length > 0) {
-    try {
-      const parsed = new URL(url.includes("://") ? url : `https://${url}`);
-      const pathPart = parsed.pathname === "/" ? "" : parsed.pathname;
-      return `${parsed.host}${pathPart}`.slice(0, 80);
-    } catch {
-      return url.slice(0, 80);
-    }
-  }
-  return fallbackId;
-}
-
-function normalizeBrowserTabKey(tabId: string | null, url: string): string | null {
-  if (tabId && tabId.trim().length > 0) {
-    return `id:${tabId.trim()}`;
-  }
-  const trimmedUrl = url.trim();
-  if (trimmedUrl.length > 0) {
-    return `url:${trimmedUrl.replace(/\/+$/, "")}`;
-  }
-  return null;
-}
-
-function parseViewport(rec: Record<string, unknown>): T3BrowserTabViewport | null {
-  const vp = asRecord(rec.viewport) ?? rec;
-  const width = asNonNegativeInt(vp.width);
-  const height = asNonNegativeInt(vp.height);
-  if (width && height && width >= 100 && height >= 100) {
-    return { width, height };
-  }
-  return null;
-}
-
 function parseDevicePlatform(raw: unknown, nameHint = ""): T3DevicePlatform {
   const hay = `${asString(raw) ?? ""} ${nameHint}`.toLowerCase();
   if (
@@ -447,16 +380,8 @@ function parseDeviceStatus(rec: Record<string, unknown>): T3DeviceStatus {
 
 function extractSummaryStandCounts(rec: Record<string, unknown>): T3StandSummary | null {
   const explicitMedia = asNonNegativeInt(rec.mediaCount);
-  const explicitBrowser = asNonNegativeInt(rec.browserTabCount);
   const explicitDevice = asNonNegativeInt(rec.deviceCount);
 
-  const rawTabs =
-    (Array.isArray(rec.previewTabs) && rec.previewTabs) ||
-    (Array.isArray(rec.browserTabs) && rec.browserTabs) ||
-    (Array.isArray(rec.tabs) && rec.tabs) ||
-    (Array.isArray(rec.openTabs) && rec.openTabs) ||
-    (Array.isArray(asRecord(rec.preview)?.tabs) && (asRecord(rec.preview)?.tabs as unknown[])) ||
-    null;
   const rawDevices =
     (Array.isArray(rec.openDevices) && rec.openDevices) ||
     (Array.isArray(rec.deviceSessions) && rec.deviceSessions) ||
@@ -470,9 +395,7 @@ function extractSummaryStandCounts(rec: Record<string, unknown>): T3StandSummary
 
   if (
     explicitMedia === null &&
-    explicitBrowser === null &&
     explicitDevice === null &&
-    rawTabs === null &&
     rawDevices === null &&
     rawMedia === null
   ) {
@@ -481,7 +404,7 @@ function extractSummaryStandCounts(rec: Record<string, unknown>): T3StandSummary
 
   return createStandSummary({
     mediaCount: explicitMedia ?? rawMedia?.length ?? 0,
-    browserTabCount: explicitBrowser ?? rawTabs?.length ?? 0,
+    browserTabCount: 0,
     deviceCount: explicitDevice ?? rawDevices?.length ?? 0,
   });
 }
@@ -493,84 +416,14 @@ export function extractThreadStandsData(options: {
   readonly mediaActivity: readonly T3ActivityItem[];
   readonly activityItems: readonly unknown[];
 }): {
-  readonly browserTabs: T3BrowserTab[];
   readonly devices: T3DeviceSession[];
   readonly standSummary: T3StandSummary;
 } {
   const { msgData, activityData, messages, mediaActivity, activityItems } = options;
 
-  const browserMap = new Map<string, T3BrowserTab>();
   const deviceCatalog = new Map<string, Partial<T3DeviceSession>>();
   const deviceMap = new Map<string, T3DeviceSession>();
   const fallbackIso = new Date().toISOString();
-
-  const upsertBrowserTab = (
-    raw: Record<string, unknown>,
-    updatedAt: string,
-    fallbackScreenshot: string | null = null,
-  ) => {
-    const tabId =
-      asString(raw.tabId)?.trim() ??
-      asString(raw.browserTabId)?.trim() ??
-      asString(raw.previewTabId)?.trim() ??
-      asString(raw.id)?.trim() ??
-      null;
-    const url = resolvePreviewTargetUrl(raw) ?? "";
-    const key = normalizeBrowserTabKey(tabId, url);
-    if (!key) return;
-    if (!tabId && !url) return;
-
-    const existing = browserMap.get(key);
-    const mergedUrl = url || existing?.url || "";
-    const explicitTitle = asString(raw.title) ?? asString(raw.pageTitle) ?? asString(raw.label);
-    const mergedTitle = deriveTabTitle(explicitTitle ?? existing?.title ?? null, mergedUrl, tabId ?? "Tab");
-    const screenshotUrl =
-      extractScreenshotFromRecord(raw) ?? fallbackScreenshot ?? existing?.screenshotUrl ?? null;
-    const viewport = parseViewport(raw) ?? existing?.viewport ?? null;
-    const loading =
-      typeof raw.loading === "boolean" ? raw.loading : (existing?.loading ?? false);
-    const active =
-      typeof raw.active === "boolean"
-        ? raw.active
-        : typeof raw.visible === "boolean"
-          ? raw.visible
-          : typeof raw.focused === "boolean"
-            ? raw.focused
-            : (existing?.active ?? false);
-
-    if (active) {
-      for (const [otherKey, other] of browserMap) {
-        if (otherKey !== key && other.active) {
-          browserMap.set(otherKey, { ...other, active: false });
-        }
-      }
-    }
-
-    browserMap.set(key, {
-      id: tabId ?? existing?.id ?? key,
-      title: mergedTitle,
-      url: mergedUrl,
-      screenshotUrl,
-      active,
-      loading,
-      ...(viewport ? { viewport } : {}),
-      updatedAt,
-    });
-  };
-
-  const closeBrowserTab = (raw: Record<string, unknown>) => {
-    const tabId =
-      asString(raw.tabId)?.trim() ??
-      asString(raw.browserTabId)?.trim() ??
-      asString(raw.id)?.trim() ??
-      null;
-    if (tabId) {
-      browserMap.delete(`id:${tabId}`);
-      for (const [k, v] of browserMap) {
-        if (v.id === tabId) browserMap.delete(k);
-      }
-    }
-  };
 
   const catalogDevice = (raw: Record<string, unknown>) => {
     const id = asString(raw.deviceId)?.trim() ?? asString(raw.id)?.trim();
@@ -661,26 +514,6 @@ export function extractThreadStandsData(options: {
   const ingestTopLevelContainer = (container: Record<string, unknown> | null) => {
     if (!container) return;
     const updatedAt = asString(container.updatedAt) ?? fallbackIso;
-    for (const key of ["previewTabs", "browserTabs", "tabs", "openTabs"]) {
-      const list = container[key];
-      if (!Array.isArray(list)) continue;
-      for (const entry of list) {
-        const rec = asRecord(entry);
-        if (rec) upsertBrowserTab(rec, asString(rec.updatedAt) ?? updatedAt);
-      }
-    }
-    const previewObj = asRecord(container.preview);
-    if (previewObj) {
-      if (Array.isArray(previewObj.tabs)) {
-        for (const entry of previewObj.tabs) {
-          const rec = asRecord(entry);
-          if (rec) upsertBrowserTab(rec, asString(rec.updatedAt) ?? updatedAt);
-        }
-      } else if (previewObj.tabId || previewObj.url) {
-        upsertBrowserTab(previewObj, asString(previewObj.updatedAt) ?? updatedAt);
-      }
-    }
-
     const devicePanel = asRecord(container.devicePanel);
     if (devicePanel) {
       if (Array.isArray(devicePanel.devices)) {
@@ -731,62 +564,6 @@ export function extractThreadStandsData(options: {
     const updatedAt = asString(rec.updatedAt) ?? fallbackIso;
     const toolCue = `${toolName} ${rawTitle}`;
     const itemScreenshot = extractScreenshotFromRecord(rec) ?? extractScreenshotFromText(rawText);
-
-    if (BROWSER_TOOL_RE.test(toolCue)) {
-      const candidates = collectCandidateRecords(rec, rawText);
-      if (BROWSER_CLOSE_RE.test(toolCue)) {
-        for (const cand of candidates) {
-          closeBrowserTab(cand);
-        }
-        continue;
-      }
-
-      let matchedStructured = false;
-      for (const cand of candidates) {
-        for (const listKey of ["tabs", "previewTabs", "browserTabs", "openTabs"]) {
-          const list = cand[listKey];
-          if (!Array.isArray(list)) continue;
-          for (const entry of list) {
-            const tabRec = asRecord(entry);
-            if (tabRec) {
-              matchedStructured = true;
-              upsertBrowserTab(tabRec, asString(tabRec.updatedAt) ?? updatedAt, itemScreenshot);
-            }
-          }
-        }
-        const tabId =
-          asString(cand.tabId) ??
-          asString(cand.browserTabId) ??
-          asString(cand.previewTabId) ??
-          (cand !== rec ? asString(cand.id) : null);
-        const url = resolvePreviewTargetUrl(cand);
-        if (tabId || url) {
-          matchedStructured = true;
-          upsertBrowserTab(
-            { ...cand, ...(tabId ? { tabId } : {}), ...(url ? { url } : {}) },
-            updatedAt,
-            itemScreenshot,
-          );
-        }
-      }
-
-      if (!matchedStructured) {
-        HTTP_URL_RE.lastIndex = 0;
-        const urlMatch = HTTP_URL_RE.exec(`${rawTitle}\n${rawText}`);
-        const tabIdMatch = /tabId["']?\s*[:=]\s*["']?([A-Za-z0-9._:-]+)/i.exec(rawText);
-        if (urlMatch?.[0] || tabIdMatch?.[1]) {
-          upsertBrowserTab(
-            {
-              ...(tabIdMatch?.[1] ? { tabId: tabIdMatch[1] } : {}),
-              ...(urlMatch?.[0] ? { url: urlMatch[0] } : {}),
-            },
-            updatedAt,
-            itemScreenshot,
-          );
-        }
-      }
-      continue;
-    }
 
     const emulatorCmdMatch =
       itemType === "command_execution"
@@ -907,12 +684,6 @@ export function extractThreadStandsData(options: {
     }
   }
 
-  const browserTabs = Array.from(browserMap.values());
-  if (browserTabs.length > 0 && !browserTabs.some((t) => t.active)) {
-    const last = browserTabs[browserTabs.length - 1]!;
-    browserTabs[browserTabs.length - 1] = { ...last, active: true };
-  }
-
   const devices = Array.from(deviceMap.values());
 
   const uniqueMediaKeys = new Set<string>();
@@ -942,12 +713,11 @@ export function extractThreadStandsData(options: {
 
   const standSummary = createStandSummary({
     mediaCount: uniqueMediaKeys.size,
-    browserTabCount: browserTabs.length,
+    browserTabCount: 0,
     deviceCount: devices.length,
   });
 
   return {
-    browserTabs,
     devices,
     standSummary,
   };
@@ -983,7 +753,6 @@ const STATUS_SYNONYMS: Record<string, T3ThreadStatus> = {
 const FINISHED_SUBAGENT_MAX_AGE_MS = 15 * 60_000;
 const PROVIDER_SUBAGENT_ACTIVE_WINDOW_MS = 25_000;
 const KILLED_SUBAGENT_GRACE_MS = 15_000;
-const MAX_SUBAGENTS_PER_THREAD = 12;
 const SUBAGENT_TOOL_UUID_RE = /(?:%3A|:)tool(?:%3A|:)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:%3A|:)/i;
 const KILLED_ROLES_RE = /Killed roles:\s*([^\n]+)/i;
 const CONVERSATION_ID_RE = /"conversationId"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
@@ -1323,15 +1092,29 @@ export class T3McpClient {
     return unwrapMcpToolResult(raw);
   }
 
+  async #listEveryPage(
+    tool: "t3_project_list" | "t3_thread_list",
+    key: "projects" | "threads",
+    args: Record<string, unknown>,
+  ): Promise<ReadonlyMap<string, Record<string, unknown>>> {
+    const listed = new Map<string, Record<string, unknown>>();
+    let cursor: number | null = null;
+    do {
+      const page = asRecord(await this.callTool(tool, cursor === null ? args : { ...args, cursor }));
+      for (const entry of Array.isArray(page?.[key]) ? page[key] : []) {
+        const rec = asRecord(entry);
+        const id = asString(rec?.id) ?? asString(rec?.threadId) ?? asString(rec?.projectId);
+        if (rec && id) listed.set(id, rec);
+      }
+      cursor = asNonNegativeInt(page?.nextCursor);
+    } while (cursor !== null);
+    return listed;
+  }
+
   async listProjects(): Promise<T3Project[]> {
-    const data = asRecord(await this.callTool("t3_project_list", {}));
-    const list = Array.isArray(data?.projects) ? data.projects : [];
     const projects: T3Project[] = [];
-    for (const entry of list) {
-      const rec = asRecord(entry);
-      if (!rec) continue;
-      const id = asString(rec.id) ?? asString(rec.projectId);
-      if (!id) continue;
+    for (const [id, rec] of await this.#listEveryPage("t3_project_list", "projects", {})) {
+      if (rec.archivedAt || rec.deletedAt) continue;
       const path = asString(rec.path) ?? asString(rec.cwd) ?? "";
       const name = asString(rec.name) ?? asString(rec.title) ?? (path.split("/").pop() || id);
       projects.push({ id, name, path });
@@ -1460,31 +1243,24 @@ export class T3McpClient {
   }
 
   async listThreads(projects: readonly T3Project[]): Promise<T3ThreadSummary[]> {
-    const data = asRecord(
-      await this.callTool("t3_thread_list", {
-        allProjects: true,
-        includeSubagents: true,
-        settled: false,
-        limit: 80,
-      }),
-    );
-    const list = Array.isArray(data?.threads) ? data.threads : [];
+    const listed = await this.#listEveryPage("t3_thread_list", "threads", {
+      allProjects: true,
+      includeSubagents: true,
+      settled: false,
+      limit: 80,
+    });
     const projectMap = new Map(projects.map((p) => [p.id, p.name]));
     const nowMs = Date.now();
 
     const parentThreads = new Map<string, T3ThreadSummary>();
     const childEntriesByParent = new Map<
       string,
-      Array<{ node: T3SubagentNode; updatedAtMs: number | null }>
+      Array<{ node: T3SubagentNode; creationOrder: string }>
     >();
     const seenProviderSubIds = new Set<string>();
 
-    for (const entry of list) {
-      const rec = asRecord(entry);
-      if (!rec) continue;
+    for (const [id, rec] of listed) {
       if (rec.settled === true || rec.archived === true) continue;
-      const id = asString(rec.id) ?? asString(rec.threadId);
-      if (!id) continue;
       const title = asString(rec.title) ?? "Untitled Thread";
       let status = parseStatus(rec.status ?? rec.state);
       const parentThreadId =
@@ -1568,7 +1344,7 @@ export class T3McpClient {
         const subStands = extractSummaryStandCounts(rec);
         const bucket = childEntriesByParent.get(parentThreadId) ?? [];
         bucket.push({
-          updatedAtMs,
+          creationOrder: `${asString(rec.createdAt)} ${id}`,
           node: {
             id,
             parentThreadId,
@@ -1630,17 +1406,8 @@ export class T3McpClient {
     for (const [parentId, entries] of childEntriesByParent) {
       const parent = parentThreads.get(parentId);
       if (!parent) continue;
-      entries.sort((a, b) => {
-        const aActive = isActiveStatus(a.node.status) ? 1 : 0;
-        const bActive = isActiveStatus(b.node.status) ? 1 : 0;
-        if (aActive !== bActive) {
-          return bActive - aActive;
-        }
-        return (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
-      });
-      for (const entry of entries.slice(0, MAX_SUBAGENTS_PER_THREAD)) {
-        parent.subagents.push(entry.node);
-      }
+      entries.sort((a, b) => a.creationOrder.localeCompare(b.creationOrder));
+      parent.subagents.push(...entries.map(({ node }) => node));
     }
 
     for (const trackedId of this.#providerSubagentActivity.keys()) {
@@ -2109,7 +1876,7 @@ export class T3McpClient {
       activity.push(item);
     }
 
-    const { browserTabs, devices: rawDevices, standSummary } = extractThreadStandsData({
+    const { devices: rawDevices, standSummary } = extractThreadStandsData({
       msgData,
       activityData,
       messages,
@@ -2124,11 +1891,11 @@ export class T3McpClient {
       messages,
       subagents,
       activity,
-      browserTabs,
       devices,
       standSummary,
       threadStatus: resolvedStatus,
       threadConfig,
+      pendingRequestCount: typeof threadMeta?.pendingRequestCount === "number" ? threadMeta.pendingRequestCount : 0,
     };
   }
 
@@ -2360,6 +2127,14 @@ export class T3McpClient {
       throw new Error("T3 did not return a threadId for launched thread");
     }
     return threadId;
+  }
+
+  listAsks(threadId: string): Promise<Ask[]> {
+    return listAsks((name, args) => this.callTool(name, args), threadId);
+  }
+
+  answerAsk(threadId: string, askId: string, answers: AskAnswers): Promise<void> {
+    return answerAsk((name, args) => this.callTool(name, args), threadId, askId, answers);
   }
 
   async settleThread(threadId: string): Promise<void> {

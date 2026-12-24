@@ -4,6 +4,7 @@ import {
   colorForUser,
   getOfficeExteriorBounds,
   getSkateparkBounds,
+  isTownSeat,
   reanchorPointForLayoutShift,
   type AvatarState,
   type Facing,
@@ -11,6 +12,8 @@ import {
   type HeldDrink,
   type OfficeLayout,
   type OfficeZone,
+  type Perch,
+  type Stance,
   type VoiceSourceKind,
 } from "@t3-office/protocol";
 import {
@@ -19,11 +22,14 @@ import {
   findZoneAtPoint,
   isPointInOffice,
 } from "./layout.ts";
+import { canGesture } from "./gestures.ts";
 import type { HostRegistry } from "./hostRegistry.ts";
+import { LookBook } from "./lookBook.ts";
 
 interface RememberedUserState {
   x: number;
   y: number;
+  floor: number;
   facing: Facing;
   personalT3HostId: string | null;
 }
@@ -31,6 +37,7 @@ interface RememberedUserState {
 export class OfficeState {
   readonly #hosts: HostRegistry;
   readonly #onAgentDropped: (carrier: AvatarState, zoneId: string) => void;
+  readonly #looks: LookBook;
   readonly #avatars = new Map<string, AvatarState>();
   readonly #flungUntil = new Map<string, number>();
   readonly #externalIdByAvatar = new Map<string, string>();
@@ -42,9 +49,11 @@ export class OfficeState {
   constructor(
     hosts: HostRegistry,
     onAgentDropped: (carrier: AvatarState, zoneId: string) => void = () => {},
+    looks = new LookBook(null),
   ) {
     this.#hosts = hosts;
     this.#onAgentDropped = onAgentDropped;
+    this.#looks = looks;
     let maxSlot = -1;
     for (const [key, slot] of hosts.getRoomSlots()) {
       this.#slotByThreadKey.set(key, slot);
@@ -114,6 +123,7 @@ export class OfficeState {
       this.#hosts.getUnlockedKeys(),
       minHallwayWidth,
       this.#hosts.getPrivateKeys(),
+      this.#hosts.getCubicleSeats(),
     );
     const furnitureShifts = reanchorFurniture
       ? reanchorFurniture(prevLayout, this.#layout)
@@ -123,7 +133,7 @@ export class OfficeState {
     const ext = getOfficeExteriorBounds(this.#layout);
     for (const avatar of this.#avatars.values()) {
       let shifted = false;
-      if (avatar.sittingOnId) {
+      if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId)) {
         const delta = furnitureShifts?.get(avatar.sittingOnId);
         if (delta) {
           avatar.x = Math.max(ext.x, Math.min(ext.x + ext.w, Math.round(avatar.x + delta.dx)));
@@ -158,9 +168,7 @@ export class OfficeState {
       if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12) && !inExterior) {
         avatar.x = Math.round(hallway.x + Math.min(180, hallway.w / 2));
         avatar.y = Math.round(hallway.y + hallway.h / 2);
-        avatar.sittingOnId = null;
-        avatar.seatSlot = null;
-        avatar.seatRotation = null;
+        this.#getUp(avatar);
         shifted = true;
       }
       if (shifted) {
@@ -208,6 +216,8 @@ export class OfficeState {
       if (options.externalUserId) {
         this.#externalIdByAvatar.set(existing.id, options.externalUserId);
       }
+      existing.look = this.#looks.lookOf(options.externalUserId ?? options.id, options.name);
+      existing.doNotDisturb = this.#looks.isUndisturbed(options.externalUserId ?? options.id);
       return existing;
     }
     const remembered = options.externalUserId
@@ -236,9 +246,12 @@ export class OfficeState {
       id: options.id,
       name: options.name,
       color,
+      look: this.#looks.lookOf(options.externalUserId ?? options.id, options.name),
       x,
       y,
       elev: 0,
+      perch: null,
+      floor: remembered?.floor ?? 0,
       facing,
       activeZoneId: zone ? zone.id : null,
       holdingPtt: false,
@@ -249,12 +262,14 @@ export class OfficeState {
       sittingOnId: null,
       seatSlot: null,
       seatRotation: null,
+      stance: null,
+      atBoard: null,
       carriedFurnitureKind: null,
       carriedAgentZoneId: null,
-      heldSprayColor: null,
       holdingMop: false,
-      vehicle: null,
       stunnedUntil: null,
+      fallsForward: false,
+      doNotDisturb: this.#looks.isUndisturbed(options.externalUserId ?? options.id),
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: remembered?.personalT3HostId ?? null,
     };
@@ -275,6 +290,8 @@ export class OfficeState {
   restoreAvatar(externalUserId: string, saved: AvatarState): void {
     const avatar: AvatarState = {
       ...saved,
+      look: this.#looks.lookOf(externalUserId, saved.name),
+      doNotDisturb: this.#looks.isUndisturbed(externalUserId),
       holdingPtt: false,
       typing: false,
       drinking: false,
@@ -292,12 +309,13 @@ export class OfficeState {
     this.#rememberedByExternalId.set(extId, {
       x: avatar.x,
       y: avatar.y,
+      floor: avatar.floor,
       facing: avatar.facing,
       personalT3HostId: avatar.personalT3HostId,
     });
   }
 
-  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0): AvatarState | null {
+  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0, floor = 0, perch: Perch | null = null): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     const ext = getOfficeExteriorBounds(this.#layout);
@@ -308,13 +326,18 @@ export class OfficeState {
     const maxY = Math.max(ext.y + ext.h, skate.y + skate.h);
     const clampedX = Math.max(minX, Math.min(maxX, x));
     const clampedY = Math.max(minY, Math.min(maxY, y));
+    const { stance, perch: was } = avatar;
+    const isStaying = perch && was
+      ? perch.vehicle === was.vehicle && perch.ahead === was.ahead && perch.side === was.side
+      : perch === was && avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev && floor === avatar.floor;
     avatar.x = clampedX;
     avatar.y = clampedY;
     avatar.elev = Number.isFinite(elev) ? Math.max(0, Math.min(12, elev)) : 0;
+    avatar.floor = floor;
     avatar.facing = facing;
-    avatar.sittingOnId = null;
-    avatar.seatSlot = null;
-    avatar.seatRotation = null;
+    this.#getUp(avatar);
+    avatar.perch = perch;
+    if (isStaying) avatar.stance = stance;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
     this.#remember(id, avatar);
@@ -336,7 +359,9 @@ export class OfficeState {
     const clampedY = Math.max(ext.y, Math.min(ext.y + ext.h, y));
     avatar.x = clampedX;
     avatar.y = clampedY;
+    this.#getUp(avatar);
     avatar.sittingOnId = furnitureId;
+    avatar.atBoard = null;
     avatar.seatSlot = furnitureId ? seatSlot : null;
     avatar.seatRotation = furnitureId ? rotation : null;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
@@ -344,11 +369,61 @@ export class OfficeState {
     return avatar;
   }
 
+  takeStance(id: string, stance: Stance): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || !canGesture(avatar) || avatar.sittingOnId !== null || this.isStunned(id)) return null;
+    avatar.stance = avatar.stance === stance ? null : stance;
+    return avatar;
+  }
+
+  stepToBoard(id: string, board: string | null): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || avatar.atBoard === board || (board !== null && (!canGesture(avatar) || this.isStunned(id)))) return null;
+    if (board !== null) this.#getUp(avatar);
+    avatar.atBoard = board;
+    return avatar;
+  }
+
+  #getUp(avatar: AvatarState): void {
+    avatar.sittingOnId = null;
+    avatar.seatSlot = null;
+    avatar.seatRotation = null;
+    avatar.stance = null;
+    avatar.perch = null;
+  }
+
   setHoldingPtt(id: string, active: boolean): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     avatar.holdingPtt = active;
     return avatar;
+  }
+
+  changeLook(id: string, look: string): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.look = look;
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    if (externalUserId) this.#looks.remember(externalUserId, look);
+    return avatar;
+  }
+
+  setDoNotDisturb(id: string, active: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.doNotDisturb = active;
+    this.#looks.setUndisturbed(this.#externalIdByAvatar.get(id) ?? id, active);
+    return avatar;
+  }
+
+  isNewToWardrobe(id: string): boolean {
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    return externalUserId !== undefined && this.#looks.isNewToWardrobe(externalUserId);
+  }
+
+  noticeWardrobe(id: string): void {
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    if (externalUserId) this.#looks.noticeWardrobe(externalUserId);
   }
 
   setSmoking(id: string, active: boolean): AvatarState | null {
@@ -371,11 +446,8 @@ export class OfficeState {
     avatar.carriedFurnitureKind = kind;
     if (kind !== null) {
       avatar.carriedAgentZoneId = null;
-      avatar.heldSprayColor = null;
       avatar.holdingMop = false;
-      avatar.sittingOnId = null;
-      avatar.seatSlot = null;
-      avatar.seatRotation = null;
+      this.#getUp(avatar);
     }
     return avatar;
   }
@@ -392,23 +464,8 @@ export class OfficeState {
     avatar.carriedAgentZoneId = zoneId;
     if (zoneId !== null) {
       avatar.carriedFurnitureKind = null;
-      avatar.heldSprayColor = null;
       avatar.holdingMop = false;
-      avatar.sittingOnId = null;
-      avatar.seatSlot = null;
-      avatar.seatRotation = null;
-    }
-    return avatar;
-  }
-
-  setHeldSpray(id: string, color: string | null): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.heldSprayColor = color;
-    if (color !== null) {
-      avatar.holdingMop = false;
-      avatar.heldDrink = null;
-      avatar.drinking = false;
+      this.#getUp(avatar);
     }
     return avatar;
   }
@@ -419,23 +476,10 @@ export class OfficeState {
     avatar.holdingMop = active;
     if (active) {
       this.#dropCarriedAgent(avatar);
-      avatar.heldSprayColor = null;
       avatar.heldDrink = null;
       avatar.drinking = false;
       avatar.carriedFurnitureKind = null;
       avatar.carriedAgentZoneId = null;
-    }
-    return avatar;
-  }
-
-  setVehicle(id: string, vehicle: AvatarState["vehicle"]): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.vehicle = vehicle;
-    if (vehicle !== null) {
-      avatar.sittingOnId = null;
-      avatar.seatSlot = null;
-      avatar.seatRotation = null;
     }
     return avatar;
   }
@@ -445,21 +489,7 @@ export class OfficeState {
     if (!avatar || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId) return null;
     avatar.heldDrink = null;
     avatar.drinking = false;
-    avatar.heldSprayColor = null;
     avatar.holdingMop = false;
-    avatar.vehicle = null;
-    return avatar;
-  }
-
-  crashVehicle(id: string, durationMs = 2200, now = Date.now()): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.vehicle = null;
-    avatar.elev = 0;
-    avatar.stunnedUntil = now + durationMs;
-    avatar.sittingOnId = null;
-    avatar.seatSlot = null;
-    avatar.seatRotation = null;
     return avatar;
   }
 
@@ -467,12 +497,11 @@ export class OfficeState {
     return !this.isStunned(id, now) || now < (this.#flungUntil.get(id) ?? 0);
   }
 
-  flingAvatar(id: string, now = Date.now()) {
+  flingAvatar(id: string, fallsForward: boolean, now = Date.now()) {
     const avatar = this.#avatars.get(id);
     if (!avatar || this.isStunned(id, now)) return null;
-    avatar.vehicle = null;
     this.#flungUntil.set(id, now + CAR_FLIGHT_MS);
-    return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS);
+    return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS, fallsForward);
   }
 
   isStunned(id: string, now = Date.now()): boolean {
@@ -484,6 +513,7 @@ export class OfficeState {
   stunAvatar(
     id: string,
     untilMs: number,
+    fallsForward = false,
   ): {
     readonly avatar: AvatarState;
     readonly droppedKind: FurnitureKind | null;
@@ -495,11 +525,10 @@ export class OfficeState {
     const droppedAgentZoneId = avatar.carriedAgentZoneId;
     this.#dropCarriedAgent(avatar);
     avatar.stunnedUntil = untilMs;
+    avatar.fallsForward = fallsForward;
     avatar.carriedFurnitureKind = null;
     avatar.carriedAgentZoneId = null;
-    avatar.sittingOnId = null;
-    avatar.seatSlot = null;
-    avatar.seatRotation = null;
+    this.#getUp(avatar);
     return { avatar, droppedKind, droppedAgentZoneId };
   }
 

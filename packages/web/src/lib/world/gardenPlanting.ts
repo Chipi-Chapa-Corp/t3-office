@@ -23,6 +23,7 @@ export const SPECIES = {
   pine: { asset: "pine_a", r: 1.6, height: 5.4, scale: 0.95 },
   poplar: { asset: "poplar", r: 0.9, height: 5.6, scale: 0.95 },
   willow: { asset: "willow", r: 2.3, height: 4.6, scale: 0.92 },
+  linden: { asset: "linden", r: 1.6, height: 5.2, scale: 0.95 },
   veteran: { asset: "grand_oak", r: 3.6, height: 7.2, scale: 0.9 },
 } as const satisfies Readonly<Record<string, Species>>;
 
@@ -38,26 +39,35 @@ const layer = (asset: string, out: number, step: number, count: number, scale: n
 export type Bed = readonly (readonly Layer[])[];
 export const BED_MODULE = 3.9;
 export const SUNNY_BED: Bed = [
-  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("lavender", 1.75, 0.85, 3, 1.35), layer("tulips_a", 2.1, 0.62, 7, 1.2)],
-  [layer("bush_b", 1.15, 1.45, 2, 0.95), layer("tulips_b", 1.7, 0.66, 5, 1.35), layer("fern", 1.15, 1, 1, 1.05)],
-  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("tulips_b", 1.75, 0.66, 4, 1.3), layer("tulips_a", 2.1, 0.62, 6, 1.15)],
-  [layer("bush_a", 1.15, 1.45, 2, 0.95), layer("lavender", 1.7, 0.9, 2, 1.35), layer("tulips_a", 1.75, 0.62, 3, 1.25)],
+  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("salvia", 1.75, 0.62, 5, 1.05), layer("moor_grass", 2.15, 1.3, 2, 0.8)],
+  [layer("hydrangea", 1.15, 1.45, 2, 1.05), layer("tulips_b", 1.75, 0.66, 5, 1.3)],
+  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("echinacea", 1.75, 0.62, 4, 0.95), layer("sedum", 2.15, 0.62, 5, 1)],
+  [layer("feather_reed", 1.05, 0.95, 3, 0.9), layer("yarrow", 1.7, 0.66, 4, 1)],
 ];
 export const SHADY_BED: Bed = [
-  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("fern", 1.8, 1.1, 4, 0.8)],
-  [layer("bush_a", 1.15, 1.5, 1, 0.95), layer("fern", 1.25, 1, 2, 1.1), layer("tulips_b", 1.8, 0.68, 4, 1.2)],
+  [layer("hedge", 1.15, 1.5, 3, 0.8), layer("astilbe", 1.8, 0.85, 4, 1)],
+  [layer("dogwood", 1.15, 1.5, 1, 0.9), layer("fern", 1.25, 1, 2, 1.1), layer("astilbe", 1.8, 0.7, 4, 1.05)],
 ];
-export const TERRACE_BED: Bed = [[layer("lavender", 0.4, 0.8, 4, 1.35), layer("tulips_b", 0.95, 0.62, 6, 1.2)], [layer("hedge", 0.5, 1.5, 2, 0.72), layer("tulips_a", 1.05, 0.62, 6, 1.2)]];
+export const TERRACE_BED: Bed = [[layer("salvia", 0.4, 0.8, 4, 1.05), layer("sedum", 0.95, 0.66, 5, 1)], [layer("hedge", 0.5, 1.5, 2, 0.72), layer("salvia", 1.05, 0.66, 5, 0.95)]];
 export const POND_BED: Bed = [
-  [layer("bush_b", 0.95, 1.5, 2, 0.9), layer("tulips_b", 0.4, 0.62, 4, 1.15)],
-  [layer("fern", 0.75, 0.9, 2, 1.05), layer("lavender", 0.35, 0.85, 3, 1.25)],
+  [layer("bush_a", 0.95, 1.5, 2, 0.9), layer("moor_grass", 0.4, 1, 3, 0.85)],
+  [layer("fern", 0.75, 0.9, 2, 1.05), layer("astilbe", 0.35, 0.85, 3, 1)],
 ];
+export const POND_BANK = [
+  { asset: "sedum", reach: 1.32, step: 0.5 },
+  { asset: "astilbe", reach: 1.56, step: 0.62 },
+  { asset: "sedum", reach: 1.8, step: 0.6 },
+] as const;
+const CALM_LAWN: readonly Layer[] = [];
 export const PATH_DRIFTS: Bed = [
-  [layer("lavender", 0.95, 0.85, 3, 1.35), layer("tulips_b", 0.45, 0.62, 5, 1.15)],
-  [layer("tulips_a", 0.45, 0.62, 6, 1.2), layer("tulips_a", 0.95, 0.66, 4, 1.35)],
-  [layer("fern", 1.1, 1, 2, 0.95), layer("tulips_b", 0.45, 0.62, 6, 1.2)],
+  [layer("salvia", 0.95, 0.5, 7, 1.1), layer("sedum", 0.45, 0.55, 6, 1)],
+  CALM_LAWN,
+  [layer("feather_reed", 1.35, 0.9, 3, 0.85), layer("echinacea", 0.9, 0.52, 6, 0.95), layer("sedum", 0.45, 0.55, 6, 0.95)],
+  CALM_LAWN,
+  [layer("allium", 1.05, 0.62, 5, 0.95), layer("yarrow", 0.55, 0.55, 6, 0.95)],
+  CALM_LAWN,
 ];
-export const MEADOW_FLOWERS = ["tulips_a", "lavender", "tulips_b", "tulips_b", "tulips_a"] as const;
+export const MEADOW_ISLANDS = [["feather_reed", "echinacea"], ["moor_grass", "salvia"], ["feather_reed", "yarrow"], ["moor_grass", "allium"]] as const;
 
 export interface Bloom {
   readonly asset: string;
@@ -104,7 +114,7 @@ export function lineAvenues(garden: Quad, fence: number, { southWalk, westWalk, 
     { species: SPECIES.oak, spots: row(westWalk + 5.8, garden.x1 - 2, (x) => [x, southWalk - 2.7]) },
     { species: SPECIES.cherry, spots: row(west, east, (x) => [x, garden.z0 + 0.95]) },
     { species: SPECIES.poplar, spots: row(garden.z0 + 3, garden.z1 - 3, (z) => [fence - 2.4, z]) },
-    { species: SPECIES.oak, spots: row(garden.z0 + 5, garden.z1 - 5, (z) => [garden.x0 + 1, z]) },
+    { species: SPECIES.linden, spots: row(garden.z0 + 5, garden.z1 - 5, (z) => [garden.x0 + 1, z]) },
   ];
 }
 

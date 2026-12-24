@@ -1,15 +1,62 @@
 import { raiseBuildings } from "./architecture.ts";
-import type { TownOrder } from "./kit.ts";
-import { type Workshop, WORKSHOPS } from "./workshop.ts";
+import { drawBlueprint } from "./blueprint.ts";
+import { joinKits, type PackedKit } from "./kitFormat.ts";
+import type { CarveJob, CarveWork, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
+import { openParcel, type Parcel, wrapParcel } from "./parcel.ts";
+import { putOnShelf } from "./shelf.ts";
+import type { StreetPlan } from "./streets/streets.ts";
+import { rehearseTraffic } from "./streets/trafficPlan.ts";
+import { openOnApproach, openWorkshop, packModels, WORKSHOPS } from "./workshop.ts";
 
-const kit = new Map(WORKSHOPS[self.name as Workshop]());
-postMessage(kit, { transfer: [...kit.values()].flatMap(({ position, normal, tone, index }) => [position.buffer, normal.buffer, tone.buffer, index.buffer]) });
+const ROOM_TO_GROW = 1.6;
 
-self.addEventListener("message", ({ data: { buildings, groundY } }: MessageEvent<TownOrder>) => {
-  const blocks = raiseBuildings(buildings, groundY);
-  const transfer = blocks.flatMap(({ stone, glass, shade }) => [
-    ...[stone, glass, shade].flatMap(({ position, normal, index }) => [position.buffer, normal.buffer, index.buffer]),
-    ...[stone.wall.buffer, stone.style.buffer, stone.plan.buffer],
-  ]);
-  postMessage(blocks, { transfer });
+function receive(helper: MessagePort): Promise<PackedKit> {
+  return new Promise((resolve) => {
+    helper.onmessage = ({ data }: MessageEvent<Parcel<PackedKit>>) => resolve(openParcel(data));
+  });
+}
+
+async function carveKit(helpers: readonly MessagePort[]): Promise<PackedKit> {
+  const helped = helpers.map(receive);
+  const own = packModels(WORKSHOPS.town());
+  return joinKits([...own, ...(await Promise.all(helped))], ROOM_TO_GROW);
+}
+
+function raiseTown(order: string): RaisedTown {
+  const { buildings, groundY } = JSON.parse(order) as TownOrder;
+  return { order, blocks: raiseBuildings(buildings, groundY) };
+}
+
+function rehearse(order: string): Rehearsal {
+  return { order, log: rehearseTraffic(JSON.parse(order) as StreetPlan) };
+}
+
+async function carve(work: CarveWork, helpers: readonly MessagePort[]): Promise<unknown> {
+  switch (work.kind) {
+    case "workshop":
+      return openWorkshop(work.workshop);
+    case "kit":
+      return carveKit(helpers);
+    case "models":
+      return openOnApproach(work.names);
+    case "blueprint":
+      return drawBlueprint(work.layout, work.footprint);
+    case "town":
+      return raiseTown(work.order);
+    case "rehearsal":
+      return rehearse(work.order);
+  }
+}
+
+self.addEventListener("unhandledrejection", ({ reason }) => {
+  throw reason;
+});
+
+self.addEventListener("message", async ({ data: { work, label, isLast }, ports }: MessageEvent<CarveJob>) => {
+  const [desk, ...helpers] = ports as [MessagePort, ...MessagePort[]];
+  const goods = await carve(work, helpers);
+  const parcel = wrapParcel(goods);
+  desk.postMessage(parcel, [parcel]);
+  if (label) await putOnShelf(label, wrapParcel(goods)).catch(() => undefined);
+  if (isLast) self.close();
 });

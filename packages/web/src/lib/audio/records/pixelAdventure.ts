@@ -3,7 +3,7 @@ import type { PrintedScore } from "../score.ts";
 export const PIXEL_ADVENTURE: PrintedScore = {
   bpm: 123,
   beatsPerBar: 4,
-  gain: 1.748,
+  gain: 1.558,
   room: { seconds: 0.2, bright: 5000, gain: 0 },
   parts: {
     lead: {

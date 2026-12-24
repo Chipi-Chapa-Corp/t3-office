@@ -1,11 +1,12 @@
 import * as THREE from "three";
+import { findLawn, type LawnPatch, PATCH } from "./lawn.ts";
 import type { Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
-import { NOISE_GLSL } from "./surfaces.ts";
+import { NOISE_GLSL } from "./noiseShader.ts";
+import { type Edge, isBeyond } from "./surfaceCut.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
-const PATCH = 4;
 const MASK_SIZE = 1024;
 
 const BLADES = 1500;
@@ -26,17 +27,19 @@ export const GRASS_LEVELS = [
   { from: 128, steps: 1 },
 ].map(({ from, steps }) => ({ from, steps, blades: Math.ceil(neededBlades(from)) }));
 
-type GrassLevel = (typeof GRASS_LEVELS)[number];
-
 export function levelAt(distance: number): number {
   return GRASS_LEVELS.findLastIndex(({ from }) => distance >= from);
 }
 
-function patchGeometry({ steps, blades }: GrassLevel, capacity: number): THREE.InstancedBufferGeometry {
+type Tuft = Pick<THREE.InstancedBufferGeometry, "attributes" | "index">;
+
+function growTuft(steps: number, blades: number): Tuft {
   const rnd = seeded(77);
-  const blade: number[] = [];
-  const root: number[] = [];
-  const index: number[] = [];
+  const corners = steps * 2 + 1;
+  const triangles = steps * 2 - 1;
+  const blade = new Float32Array(blades * corners * 4);
+  const root = new Float32Array(blades * corners * 4);
+  const index = new Uint16Array(blades * triangles * 3);
   const clumps = Array.from({ length: Math.ceil(BLADES / 9) }, () => [rnd() * PATCH, rnd() * PATCH, rnd()] as const);
   for (let i = 0; i < blades; i += 1) {
     const [cx, cz, hue] = clumps[i % clumps.length]!;
@@ -45,32 +48,53 @@ function patchGeometry({ steps, blades }: GrassLevel, capacity: number): THREE.I
     const x = (cx + Math.cos(angle) * spread + PATCH) % PATCH;
     const z = (cz + Math.sin(angle) * spread + PATCH) % PATCH;
     const seed = rnd();
-    const first = blade.length / 4;
-    for (let k = 0; k <= steps; k += 1) {
-      const t = k / steps;
-      for (const side of k === steps ? [0] : [-1, 1]) {
-        blade.push(side, t, angle, seed);
-        root.push(x, z, hue, i / BLADES);
-      }
+    const first = i * corners;
+    for (let corner = 0; corner < corners; corner += 1) {
+      const at = (first + corner) * 4;
+      const isTip = corner === corners - 1;
+      blade[at] = isTip ? 0 : (corner % 2) * 2 - 1;
+      blade[at + 1] = Math.floor(corner / 2) / steps;
+      blade[at + 2] = angle;
+      blade[at + 3] = seed;
+      root[at] = x;
+      root[at + 1] = z;
+      root[at + 2] = hue;
+      root[at + 3] = i / BLADES;
     }
-    for (let k = 0; k < steps; k += 1) {
-      const a = first + k * 2;
-      if (k === steps - 1) index.push(a, a + 1, a + 2);
-      else index.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    for (let k = 0, to = i * triangles * 3; k < triangles; k += 1, to += 3) {
+      const low = first + k - (k % 2);
+      index[to] = low;
+      index[to + 1] = k % 2 ? low + 3 : low + 1;
+      index[to + 2] = k % 2 || k === triangles - 1 ? low + 2 : low + 3;
     }
   }
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array((blade.length / 4) * 3), 3));
-  geometry.setAttribute("normal", new THREE.Int8BufferAttribute(new Int8Array((blade.length / 4) * 3), 3));
-  geometry.setAttribute("blade", new THREE.Float32BufferAttribute(blade, 4));
-  geometry.setAttribute("root", new THREE.Float32BufferAttribute(root, 4));
-  geometry.setIndex(index);
-  const cells = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
-  cells.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute("cell", cells);
-  geometry.instanceCount = 0;
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-  return geometry;
+  return {
+    attributes: {
+      position: new THREE.BufferAttribute(new Float32Array(blades * corners * 3), 3),
+      normal: new THREE.BufferAttribute(new Int8Array(blades * corners * 3), 3),
+      blade: new THREE.BufferAttribute(blade, 4),
+      root: new THREE.BufferAttribute(root, 4),
+    },
+    index: new THREE.BufferAttribute(index, 1),
+  };
+}
+
+export function growPatches(capacity: number): THREE.InstancedBufferGeometry[] {
+  const tufts = new Map<number, Tuft>();
+  return GRASS_LEVELS.map(({ steps, blades }) => {
+    const tuft = tufts.get(steps) ?? growTuft(steps, blades);
+    tufts.set(steps, tuft);
+    const geometry = new THREE.InstancedBufferGeometry();
+    for (const [name, attribute] of Object.entries(tuft.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setIndex(tuft.index);
+    geometry.setDrawRange(0, blades * (steps * 2 - 1) * 3);
+    const cells = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
+    cells.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("cell", cells);
+    geometry.instanceCount = 0;
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+    return geometry;
+  });
 }
 
 const grassUniforms = {
@@ -112,7 +136,8 @@ float width = keep * 0.026 * (1.0 - t * 0.55) * (0.8 + 0.5 * seed) / min(1.0, sh
 float facing = blade.z + turn;
 vec2 side = vec2(cos(facing + 1.57), sin(facing + 1.57));
 vec2 lean = vec2(cos(facing), sin(facing)) * (0.22 + 0.5 * seed);
-vec3 wind = swayAt(spot, seed) * 0.62;
+float gust = gustAt(spot);
+vec3 wind = swayIn(gust, spot, seed) * (0.62 + 0.55 * mask.g);
 vec2 parted = share > 1.0 ? partAround(vec3(spot.x, uGround, spot.y), 0.85).xy : vec2(0.0);
 float pressed = min(1.0, length(parted));
 vec2 push = parted * 1.3;
@@ -124,15 +149,16 @@ vec3 low = lawnTone(spot) * 0.62;
 vec3 high = lawnTone(spot + 1.3) * 1.42 + vec3(0.05, 0.05, 0.0);
 high = mix(high, vec3(0.50, 0.66, 0.20), root.z * 0.35);
 high = mix(high, vec3(0.80, 0.62, 0.26), step(0.93, hash21(vec2(seed, root.z) * 91.0)) * 0.7);
-float gleam = gustAt(spot);
-vBlade = mix(low, high, t * (0.75 + 0.25 * clump)) * (0.94 + gleam * 0.18 * t);
+float gleam = gust * t;
+vBlade = mix(low, high, t * (0.75 + 0.25 * clump)) * (0.88 + gleam * 0.5);
+vBlade = mix(vBlade, vec3(0.8, 0.88, 0.5), gleam * (0.24 + 0.36 * mask.g));
 `;
 
 const NORMAL = `
 vec3 objectNormal = normalize(vec3(cos(blade.z) * 0.28, 1.0, sin(blade.z) * 0.28));
 `;
 
-const grassMaterial = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+export const grassMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
 grassMaterial.customProgramCacheKey = () => "world-grass";
 grassMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, grassUniforms, windUniforms, footfallUniforms);
@@ -141,7 +167,7 @@ grassMaterial.onBeforeCompile = (shader) => {
     .replace("#include <beginnormal_vertex>", NORMAL)
     .replace("#include <begin_vertex>", BEGIN);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vBlade;")
+    .replace("#include <common>", "#define BANDING 0.0\n#define GLOSS_SHARE 0.0\n#include <common>\nvarying vec3 vBlade;")
     .replace("#include <color_fragment>", "diffuseColor.rgb = vBlade;")
     .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
 };
@@ -155,24 +181,21 @@ export type MaskPainter = (context: CanvasRenderingContext2D) => void;
 export class Grass {
   readonly root = new THREE.Group();
   readonly #levels: readonly { readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; readonly cells: THREE.InstancedBufferAttribute }[];
-  readonly #area: Quad;
   readonly #ground: number;
   readonly #mask: THREE.CanvasTexture;
-  readonly #lawnCells: Uint8Array;
-  readonly #columns: number;
+  readonly #lawn: readonly LawnPatch[];
   readonly #seen = new THREE.Matrix4();
+  #hole: readonly Edge[] | null = null;
 
-  constructor(area: Quad, ground: number, paint: MaskPainter) {
-    this.#area = area;
+  constructor(area: Quad, covered: readonly Quad[], lawns: readonly Quad[], ground: number, paint: MaskPainter) {
     this.#ground = ground;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = MASK_SIZE;
-    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const context = canvas.getContext("2d")!;
     context.scale(MASK_SIZE / (area.x1 - area.x0), MASK_SIZE / (area.z1 - area.z0));
     context.translate(-area.x0, -area.z0);
     paint(context);
-    this.#columns = Math.ceil((area.x1 - area.x0) / PATCH) + 1;
-    this.#lawnCells = this.#findLawn(context);
+    this.#lawn = findLawn(area, covered, lawns);
     this.#mask = new THREE.CanvasTexture(canvas);
     this.#mask.flipY = false;
     this.#mask.generateMipmaps = false;
@@ -180,9 +203,7 @@ export class Grass {
     grassUniforms.uMask.value = this.#mask;
     grassUniforms.uMaskArea.value.set(area.x0, area.z0, 1 / (area.x1 - area.x0), 1 / (area.z1 - area.z0));
     grassUniforms.uGround.value = ground;
-    const lawnCount = this.#lawnCells.reduce((sum, isLawn) => sum + isLawn, 0);
-    this.#levels = GRASS_LEVELS.map((level) => {
-      const geometry = patchGeometry(level, lawnCount);
+    this.#levels = growPatches(this.#lawn.length).map((geometry) => {
       const mesh = new THREE.Mesh(geometry, grassMaterial);
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
@@ -192,46 +213,23 @@ export class Grass {
     });
   }
 
-  #findLawn(context: CanvasRenderingContext2D): Uint8Array {
-    const { data } = context.getImageData(0, 0, MASK_SIZE, MASK_SIZE);
-    const rows = Math.ceil((this.#area.z1 - this.#area.z0) / PATCH) + 1;
-    const cells = new Uint8Array(this.#columns * rows);
-    const firstX = Math.floor(this.#area.x0 / PATCH);
-    const firstZ = Math.floor(this.#area.z0 / PATCH);
-    const unitX = (this.#area.x1 - this.#area.x0) / MASK_SIZE;
-    const unitZ = (this.#area.z1 - this.#area.z0) / MASK_SIZE;
-    for (let j = 0; j < MASK_SIZE; j += 2) {
-      for (let i = 0; i < MASK_SIZE; i += 2) {
-        if (data[(j * MASK_SIZE + i) * 4]! < 48) continue;
-        const column = Math.floor((this.#area.x0 + i * unitX) / PATCH) - firstX;
-        const row = Math.floor((this.#area.z0 + j * unitZ) / PATCH) - firstZ;
-        cells[row * this.#columns + column] = 1;
-      }
-    }
-    return cells;
-  }
-
-  update(camera: THREE.PerspectiveCamera): void {
+  update(camera: THREE.PerspectiveCamera, hole: readonly Edge[] | null): void {
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (viewProjection.equals(this.#seen)) return;
+    if (viewProjection.equals(this.#seen) && hole === this.#hole) return;
+    this.#hole = hole;
     this.#seen.copy(viewProjection);
     frustum.setFromProjectionMatrix(viewProjection);
     const counts = this.#levels.map(() => 0);
-    const rows = this.#lawnCells.length / this.#columns;
-    const firstX = Math.floor(this.#area.x0 / PATCH);
-    const firstZ = Math.floor(this.#area.z0 / PATCH);
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < this.#columns; column += 1) {
-        if (this.#lawnCells[row * this.#columns + column] === 0) continue;
-        const x = (firstX + column) * PATCH;
-        const z = (firstZ + row) * PATCH;
-        box.min.set(x - 0.3, this.#ground, z - 0.3);
-        box.max.set(x + PATCH + 0.3, this.#ground + 0.8, z + PATCH + 0.3);
-        if (!frustum.intersectsBox(box)) continue;
-        const level = levelAt(box.distanceToPoint(camera.position));
-        this.#levels[level]!.cells.setXY(counts[level]!, firstX + column, firstZ + row);
-        counts[level]! += 1;
-      }
+    for (const [column, row] of this.#lawn) {
+      const x = column * PATCH;
+      const z = row * PATCH;
+      box.min.set(x - 0.3, this.#ground, z - 0.3);
+      box.max.set(x + PATCH + 0.3, this.#ground + 0.8, z + PATCH + 0.3);
+      if (!frustum.intersectsBox(box)) continue;
+      if (hole && !isBeyond([[x, z], [x + PATCH, z], [x + PATCH, z + PATCH], [x, z + PATCH]], hole)) continue;
+      const level = levelAt(box.distanceToPoint(camera.position));
+      this.#levels[level]!.cells.setXY(counts[level]!, column, row);
+      counts[level]! += 1;
     }
     this.#levels.forEach(({ mesh, cells }, level) => {
       const count = counts[level]!;

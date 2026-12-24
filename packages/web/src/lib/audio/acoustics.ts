@@ -28,7 +28,7 @@ export interface AcousticMap {
   readonly terrace: AcousticSpace;
 }
 
-export type OpenGround = "stone" | "grass";
+export type OpenGround = "wood" | "stone" | "grass";
 
 export interface HeardSound {
   readonly gain: number;
@@ -91,7 +91,7 @@ export function locate(map: AcousticMap, point: AcousticPoint): Whereabouts {
   return map.rooms.find(isHere) ?? map.shops.find(isHere) ?? "outside";
 }
 
-export function getFloor(map: AcousticMap, point: AcousticPoint, openGround: OpenGround): "wood" | OpenGround {
+export function getFloor(map: AcousticMap, point: AcousticPoint, openGround: OpenGround): OpenGround {
   const place = locate(map, point);
   if (place === "hall") return "stone";
   if (place !== "outside") return place.floor;

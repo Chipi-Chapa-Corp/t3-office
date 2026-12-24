@@ -1,4 +1,4 @@
-import { type Collider, distanceToCollider, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, distanceToCollider, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import type { Stance } from "./spots.ts";
 import { collideThing, overlap, restOn } from "./spots.ts";
 import type { ThingRest, ThingSpec } from "./thing.ts";
@@ -14,12 +14,13 @@ const TURNS = [0, 0.5, -0.5, Math.PI / 2] as const;
 
 export interface PlacingWorld {
   readonly colliders: readonly Collider[];
-  groundAt(x: number, z: number): number;
+  readonly rise: number;
+  groundAt(x: number, z: number, below?: number): number;
 }
 
-type Wish = Pick<Stance, "x" | "z" | "yaw">;
+export type Wish = Pick<Stance, "x" | "z" | "yaw">;
 
-function standAt({ halfLength }: ThingSpec, x: number, z: number, yaw: number, { groundAt }: PlacingWorld): Stance | null {
+export function standAt({ halfLength }: ThingSpec, x: number, z: number, yaw: number, { groundAt }: PlacingWorld): Stance | null {
   const reach = halfLength * 0.6;
   const [dx, dz] = [Math.sin(yaw) * reach, Math.cos(yaw) * reach];
   const [front, rear, middle] = [groundAt(x + dx, z + dz), groundAt(x - dx, z - dz), groundAt(x, z)];
@@ -32,8 +33,8 @@ function standSolid(spec: ThingSpec, rest: ThingRest, { x, z, yaw }: Wish, world
     const stance = standAt(spec, x, z, yaw + turned, world);
     if (!stance) continue;
     const spot = restOn(rest, stance);
-    const own = collideThing(spec.model, spot);
-    if (!world.colliders.some((other) => own.some((part) => other.top > Math.max(0, stance.y) + EVEN && overlap(part, other)))) return spot;
+    const own = collideThing(spec, spot);
+    if (!world.colliders.some((other) => own.some((part) => other.top > Math.max(world.rise, stance.y) + EVEN && other.bottom < stance.y + BODY_SLAB.to && overlap(part, other)))) return spot;
   }
   return null;
 }
@@ -42,9 +43,10 @@ function laySmall(spec: ThingSpec, rest: ThingRest, { x, z, yaw }: Wish, world: 
   const stance = standAt(spec, x, z, yaw, world);
   if (!stance) return null;
   const near = world.colliders
+    .filter(({ bottom }) => bottom < stance.y + BODY_SLAB.to)
     .map((collider) => ({ top: collider.top, gap: distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE }))
     .filter(({ gap }) => gap < spec.halfLength);
-  const y = Math.max(stance.y, ...near.filter(({ top, gap }) => top <= HIGHEST_SHELF && gap <= -spec.halfLength * ON_THE_EDGE).map(({ top }) => top));
+  const y = Math.max(stance.y, ...near.filter(({ top, gap }) => top <= world.rise + HIGHEST_SHELF && gap <= -spec.halfLength * ON_THE_EDGE).map(({ top }) => top));
   if (near.some(({ top }) => top > y + EVEN)) return null;
   return restOn(rest, y === stance.y ? stance : { ...stance, y, pitch: 0 });
 }

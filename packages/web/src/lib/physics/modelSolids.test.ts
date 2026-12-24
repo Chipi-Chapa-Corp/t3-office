@@ -4,10 +4,9 @@ import { createFurnitureMesh } from "../furniture3d.ts";
 import { getModelPrototype, loadModel, type ModelKey } from "../modelLoader.ts";
 import { buildVakhterBooth3D } from "../vakhterBooth3d.ts";
 import { shapesFromTriangles } from "./deriveSolids.ts";
-import { listModelFiles, stubBrowser, visibleTriangles } from "./testing/realModels.ts";
+import { MODELS, stubBrowser, visibleTriangles } from "./testing/realModels.ts";
 
 const NEVER_PLACED_ON_THE_FLOOR: ReadonlySet<ModelKey> = new Set([
-  "player",
   "agent-claude",
   "agent-codex",
   "agent-gemini",
@@ -44,7 +43,7 @@ export type SolidModel = keyof typeof MODEL_SOLIDS;
 it("derives the solid shape of every model from its own geometry (vitest -u regenerates)", async () => {
   const hallway: Rect = { x: 0, y: 0, w: 900, h: 140 };
   const shapes: Record<string, readonly SolidShape[]> = {};
-  for (const model of listModelFiles().filter((key) => !NEVER_PLACED_ON_THE_FLOOR.has(key))) {
+  for (const model of MODELS.filter((key) => !NEVER_PLACED_ON_THE_FLOOR.has(key))) {
     await loadModel(model);
     shapes[model] = shapesFromTriangles(visibleTriangles(getModelPrototype(model)!), null);
   }

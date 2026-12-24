@@ -10,6 +10,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./bowling": {
+      "types": "./src/bowling/index.ts",
+      "default": "./src/bowling/index.ts"
     }
   },
   "scripts": {

@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { onRelease } from "./releases.ts";
 
 export type ParticleKind = "spark" | "smoke" | "ring";
 
 export interface SpawnSpeechSymbolParams {
+  readonly symbol?: (typeof SPEECH_SYMBOLS)[number];
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -100,6 +102,8 @@ const SPEECH_SYMBOLS = ["!", "?", "…", "♪", "✦", "~", "#", "@", "«»", "�
 const BLANK_SYMBOL = new THREE.Texture();
 let cachedSpeechSymbolTextures: THREE.CanvasTexture[] | null = null;
 
+onRelease(() => (cachedSpeechSymbolTextures = null));
+
 function createSpeechSymbolTexture(glyph: string): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 64;
@@ -137,7 +141,7 @@ const SHARED_SPARK_GEO = new THREE.OctahedronGeometry(0.06, 0);
 const SHARED_BEAM_RING_GEO = new THREE.RingGeometry(0.32, 0.5, 22);
 const SHARED_BEAM_PILLAR_GEO = new THREE.CylinderGeometry(0.4, 0.54, 4.0, 14, 1, true);
 
-function createInstancedParticleMaterial(doubleSide: boolean): THREE.MeshBasicMaterial {
+export function createInstancedParticleMaterial(doubleSide: boolean): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
@@ -359,6 +363,7 @@ export class ParticlePool3D {
     if (idx === this.#lastSymbolIndex && textures.length > 1) {
       idx = (idx + 1 + Math.floor(Math.random() * (textures.length - 1))) % textures.length;
     }
+    if (params.symbol) idx = SPEECH_SYMBOLS.indexOf(params.symbol);
     this.#lastSymbolIndex = idx;
 
     scratchColor.setHex(params.colorHex);

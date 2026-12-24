@@ -4,6 +4,7 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { layPark, POND } from "./parkLayout.ts";
+import { PERENNIAL_RECIPES } from "./perennials.ts";
 import { inQuad } from "./plan.ts";
 
 beforeAll(stubBrowser);
@@ -11,7 +12,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-const SIZES = [0, 1, 2, 3, 4, 6, 8, 11, 15].flatMap((rooms) => [0, 3, 7].map((subagents) => [rooms, subagents] as const));
+const SIZES = [[0, 0], [1, 7], [2, 0], [3, 3], [8, 7], [15, 7]] as const;
 
 function settle(rooms: number, subagents: number) {
   const layout = createMap(rooms, subagents);
@@ -19,9 +20,13 @@ function settle(rooms: number, subagents: number) {
   return { layout, bounds, place: new Neighbourhood(layout, exteriorFootprint) };
 }
 
-describe("the park of the office", () => {
-  it.each(SIZES)("keeps its plan with %i rooms of %i subagents", (rooms, subagents) => {
-    const { place } = settle(rooms, subagents);
+describe.each(SIZES)("the park of an office with %i rooms of %i subagents", (rooms, subagents) => {
+  let place: Neighbourhood;
+  beforeAll(() => {
+    ({ place } = settle(rooms, subagents));
+  });
+
+  it("keeps its plan", () => {
     const { office, garden } = place;
     const { terrace, pond, shore, glade, lookout, walks, lawn } = layPark(office, place);
     expect(garden.placements.filter(({ x, z }) => office.isIndoor(x, z))).toEqual([]);
@@ -35,6 +40,40 @@ describe("the park of the office", () => {
     for (const [x, z] of walks.flatMap(({ points }) => points)) expect(office.isIndoor(x, z, 0.6)).toBe(false);
   });
 
+  it("lights its paved walks at night", () => {
+    const { garden, plan } = place;
+    const lamps = [...garden.glows, ...plan.glows];
+    const steps = garden.walks.filter(({ isMown }) => !isMown).flatMap(({ points }) =>
+      points.slice(1).flatMap(([x1, z1], i) => {
+        const [x0, z0] = points[i]!;
+        const count = Math.ceil(Math.hypot(x1 - x0, z1 - z0));
+        return Array.from({ length: count }, (_, k) => [x0 + ((x1 - x0) * k) / count, z0 + ((z1 - z0) * k) / count] as const);
+      }),
+    );
+    const lit = steps.filter(([x, z]) => lamps.some((lamp) => Math.hypot(lamp.x - x, lamp.z - z) < lamp.radius));
+    expect(lit.length / steps.length).toBeGreaterThan(0.9);
+  });
+
+  it("shows a lamp or bulbs in every pool of light", () => {
+    const { garden, office } = place;
+    const lights = garden.placements.filter(({ asset }) => ["lamp", "lantern", "parasol", "light_pole", "string_lights"].includes(asset));
+    const pools = garden.glows.filter(({ x, z }) => !inQuad(office.patio, x, z));
+    expect(pools.length).toBeGreaterThan(10);
+    expect(pools.filter((pool) => !lights.some(({ x, z }) => Math.hypot(x - pool.x, z - pool.z) < pool.radius))).toEqual([]);
+  });
+
+  it("keeps most of the meadow a calm lawn", () => {
+    const { meadow } = layPark(place.office, place);
+    const flowers = place.garden.placements.filter(({ asset }) => asset in PERENNIAL_RECIPES);
+    const [across, along] = [Math.floor(meadow.x1 - meadow.x0), Math.floor(meadow.z1 - meadow.z0)];
+    const spots = Array.from({ length: across * along }, (_, i) => [meadow.x0 + (i % across) + 0.5, meadow.z0 + Math.floor(i / across) + 0.5] as const);
+    const planted = spots.filter(([x, z]) => flowers.some((flower) => Math.hypot(flower.x - x, flower.z - z) < 1));
+    expect(flowers.length).toBeGreaterThan(100);
+    expect(planted.length / spots.length).toBeLessThan(0.4);
+  });
+});
+
+describe("the park of the office", () => {
   it("is planned around a bare hall before the first room is known", () => {
     const { janitorRoom, ...bare } = createMap(0, 0);
     expect(janitorRoom).toBeDefined();

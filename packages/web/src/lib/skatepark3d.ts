@@ -27,6 +27,7 @@ export interface SkateparkSurfaceSample {
   readonly launchSpeedFactor: number;
   readonly isRail: boolean;
   readonly isLip: boolean;
+  readonly isDeck: boolean;
 }
 
 export interface SkateparkWallResolution {
@@ -56,7 +57,7 @@ function layoutToWorldZ(ly: number): number {
   return toWorldZ(ly);
 }
 
-export function getSkateparkWorldRect(layout: OfficeLayout): {
+interface SkateparkWorldRect {
   readonly minX: number;
   readonly maxX: number;
   readonly minZ: number;
@@ -65,22 +66,21 @@ export function getSkateparkWorldRect(layout: OfficeLayout): {
   readonly cz: number;
   readonly width: number;
   readonly depth: number;
-} {
+}
+
+const parkByLayout = new WeakMap<OfficeLayout, SkateparkWorldRect>();
+
+export function getSkateparkWorldRect(layout: OfficeLayout): SkateparkWorldRect {
+  const known = parkByLayout.get(layout);
+  if (known) return known;
   const b: Rect = getSkateparkBounds(layout);
   const minX = layoutToWorldX(b.x);
   const maxX = layoutToWorldX(b.x + b.w);
   const minZ = layoutToWorldZ(b.y);
   const maxZ = layoutToWorldZ(b.y + b.h);
-  return {
-    minX,
-    maxX,
-    minZ,
-    maxZ,
-    cx: (minX + maxX) * 0.5,
-    cz: (minZ + maxZ) * 0.5,
-    width: maxX - minX,
-    depth: maxZ - minZ,
-  };
+  const park = { minX, maxX, minZ, maxZ, cx: (minX + maxX) * 0.5, cz: (minZ + maxZ) * 0.5, width: maxX - minX, depth: maxZ - minZ };
+  parkByLayout.set(layout, park);
+  return park;
 }
 
 function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
@@ -91,7 +91,7 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "west-mega-quarter",
       kind: "quarter",
-      cx: r.minX + 2.55,
+      cx: r.minX + 2.8,
       cz,
       halfW: 2.15,
       halfD: 7.4,
@@ -127,7 +127,7 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "north-east-quarter",
       kind: "quarter",
-      cx: r.maxX - 2.35,
+      cx: r.maxX - 2.4,
       cz: cz - 7.3,
       halfW: 1.8,
       halfD: 3.3,
@@ -175,7 +175,7 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "south-east-quarter",
       kind: "quarter",
-      cx: r.maxX - 2.35,
+      cx: r.maxX - 2.4,
       cz: cz + 6.9,
       halfW: 1.8,
       halfD: 3.3,
@@ -226,6 +226,7 @@ export function sampleSkateparkSurface(
       launchSpeedFactor: 0,
       isRail: false,
       isLip: false,
+      isDeck: false,
     };
   }
 
@@ -236,6 +237,7 @@ export function sampleSkateparkSurface(
   let bestLaunch = 0;
   let isRail = false;
   let isLip = false;
+  let isDeck = false;
 
   for (const s of specs) {
     const dx = wx - s.cx;
@@ -248,6 +250,7 @@ export function sampleSkateparkSurface(
       bestLaunch = 0;
       isRail = false;
       isLip = false;
+      isDeck = true;
     }
     if (Math.abs(dx) > s.halfW || Math.abs(dz) > s.halfD) continue;
 
@@ -328,6 +331,7 @@ export function sampleSkateparkSurface(
     launchSpeedFactor: bestLaunch,
     isRail,
     isLip,
+    isDeck,
   };
 }
 

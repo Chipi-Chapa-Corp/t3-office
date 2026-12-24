@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { Draft } from "./draft.ts";
 import { grown, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
-import { blend, GLOW_CODE } from "./sculptor.ts";
+import { blend, GLOW_CODE, LAMP_CODES } from "./sculptor.ts";
 import { VoxelShade } from "./voxelShade.ts";
 
 const AMBIENT = 0.42;
@@ -9,6 +9,7 @@ const OPEN_ENOUGH = 1.25;
 const BLUE_LIFT = 0.1;
 const LUT_SIZE = 4096;
 const NONE = -1;
+const SEAM = 1e-6;
 
 const LINEAR = Float64Array.from({ length: 256 }, (_, channel) => {
   const c = channel / 255;
@@ -28,22 +29,56 @@ const vertexAt: number[] = [];
 const firstTwin: number[] = [];
 const nextTwin: number[] = [];
 const sums: number[] = [];
-let slots = new Int32Array(1 << 14);
-let placedAs = new Int32Array(1 << 13);
+const whole: number[] = [];
+const isWhole: boolean[] = [];
+
+function mirroredCode(code: number): number {
+  if (code === LAMP_CODES.left) return LAMP_CODES.right;
+  return code === LAMP_CODES.right ? LAMP_CODES.left : code;
+}
 
 export interface Skin {
   readonly color: number;
   readonly code?: number;
 }
 
+interface Buffers {
+  readonly spot: Float64Array;
+  readonly facing: Float64Array;
+  readonly paint: Uint32Array;
+  readonly code: Uint8Array;
+  readonly index: Uint32Array;
+}
+
+const spare: Buffers[] = [];
+
+function takeBuffers(): Buffers {
+  return spare.pop() ?? { spot: new Float64Array(768 * 3), facing: new Float64Array(768 * 3), paint: new Uint32Array(768), code: new Uint8Array(768), index: new Uint32Array(1536) };
+}
+
 export class Mesh {
-  #spot = new Float64Array(768 * 3);
-  #facing = new Float64Array(768 * 3);
-  #paint = new Uint32Array(768);
-  #code = new Uint8Array(768);
-  #index = new Uint32Array(1536);
+  #spot: Float64Array;
+  #facing: Float64Array;
+  #paint: Uint32Array;
+  #code: Uint8Array;
+  #index: Uint32Array;
   #count = 0;
   #cornerCount = 0;
+  #twinCount = 0;
+  #twinCornerCount = 0;
+
+  get cornerCount(): number {
+    return this.#cornerCount;
+  }
+
+  constructor() {
+    const { spot, facing, paint, code, index } = takeBuffers();
+    this.#spot = spot;
+    this.#facing = facing;
+    this.#paint = paint;
+    this.#code = code;
+    this.#index = index;
+  }
 
   #reserve(vertices: number, corners: number): void {
     if (this.#count + vertices > this.#paint.length) {
@@ -58,7 +93,7 @@ export class Mesh {
     }
   }
 
-  add(draft: Draft, local: THREE.Matrix4, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, foot: number | undefined, code: number, smooth: number, skins: readonly Skin[] | null): void {
+  add(draft: Draft, local: THREE.Matrix4, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, foot: number | undefined, code: number, smooth: number, skins: readonly Skin[] | null, isCut: boolean): void {
     const { corners, ends, faceCount } = draft;
     const cornerCount = ends[faceCount - 1]!;
     this.#reserve(draft.hasNormals ? draft.pointCount : cornerCount, cornerCount * 3);
@@ -71,6 +106,7 @@ export class Mesh {
       this.#measureFaces(draft);
       this.#pushSmoothed(draft, world, turn, color, code, Math.cos((smooth * Math.PI) / 180), skins);
       if (foot !== undefined) this.#fade(draft, local, base, vertexAt, foot, color);
+      if (isCut) this.#closeSeam(base, smooth);
     }
     const index = this.#index;
     let to = this.#cornerCount;
@@ -85,6 +121,47 @@ export class Mesh {
       start = end;
     }
     this.#cornerCount = to;
+  }
+
+  #closeSeam(from: number, smooth: number): void {
+    const lean = Math.sin((smooth * Math.PI) / 360);
+    for (let at = from * 3; at < this.#count * 3; at += 3) {
+      if (Math.abs(this.#spot[at]!) > SEAM || Math.abs(this.#facing[at]!) > lean) continue;
+      const scale = 1 / Math.hypot(this.#facing[at + 1]!, this.#facing[at + 2]!);
+      this.#facing[at] = 0;
+      this.#facing[at + 1]! *= scale;
+      this.#facing[at + 2]! *= scale;
+    }
+  }
+
+  reflect(half: Mesh): void {
+    const [count, cornerCount] = [half.#count, half.#cornerCount];
+    this.#reserve(count * 2, cornerCount * 2);
+    const [first, twin] = [this.#count, this.#count + count];
+    for (const from of [first, twin]) {
+      this.#spot.set(half.#spot.subarray(0, count * 3), from * 3);
+      this.#facing.set(half.#facing.subarray(0, count * 3), from * 3);
+      this.#paint.set(half.#paint.subarray(0, count), from);
+      this.#code.set(half.#code.subarray(0, count), from);
+    }
+    for (let at = twin * 3; at < (twin + count) * 3; at += 3) {
+      this.#spot[at]! *= -1;
+      this.#facing[at]! *= -1;
+    }
+    for (let i = 0; i < cornerCount; i += 1) {
+      const vertex = half.#index[i]!;
+      this.#index[this.#cornerCount + i] = first + vertex;
+      this.#index[this.#cornerCount + cornerCount * 2 - 1 - i] = twin + vertex;
+    }
+    this.#count += count * 2;
+    this.#cornerCount += cornerCount * 2;
+    this.#twinCount = count;
+    this.#twinCornerCount = cornerCount;
+    half.#release();
+  }
+
+  #release(): void {
+    spare.push({ spot: this.#spot, facing: this.#facing, paint: this.#paint, code: this.#code, index: this.#index });
   }
 
   #push({ points }: Draft, point: number, normals: readonly number[], normal: number, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, code: number): number {
@@ -119,7 +196,9 @@ export class Mesh {
     for (let face = faceCount - 1; face >= 0; face -= 1) {
       const start = face === 0 ? 0 : ends[face - 1]!;
       const end = ends[face]!;
-      let [nx, ny, nz] = [0, 0, 0];
+      let nx = 0;
+      let ny = 0;
+      let nz = 0;
       for (let i = start; i < end; i += 1) {
         const a = corners[i]! * 3;
         const b = corners[i + 1 === end ? start : i + 1]! * 3;
@@ -148,8 +227,34 @@ export class Mesh {
     }
   }
 
+  #sumSmoothPoints(pointCount: number, limit: number): void {
+    const leans = Math.sqrt((1 + Math.max(-1, limit)) / 2) + 1e-9;
+    for (let point = 0; point < pointCount; point += 1) {
+      let nx = 0;
+      let ny = 0;
+      let nz = 0;
+      for (let near = firstFace[point]!; near !== NONE; near = nextFace[near]!) {
+        const face = faceAt[near]! * 3;
+        nx += flat[face]!;
+        ny += flat[face + 1]!;
+        nz += flat[face + 2]!;
+      }
+      const least = leans * Math.sqrt(nx * nx + ny * ny + nz * nz);
+      let isSmooth = true;
+      for (let near = firstFace[point]!; near !== NONE && isSmooth; near = nextFace[near]!) {
+        const face = faceAt[near]! * 3;
+        isSmooth = unit[face]! * nx + unit[face + 1]! * ny + unit[face + 2]! * nz > least;
+      }
+      whole[point * 3] = nx;
+      whole[point * 3 + 1] = ny;
+      whole[point * 3 + 2] = nz;
+      isWhole[point] = isSmooth;
+    }
+  }
+
   #pushSmoothed(draft: Draft, world: THREE.Matrix4, turn: THREE.Matrix3, color: number, code: number, limit: number, skins: readonly Skin[] | null): void {
     const { corners, ends, faceCount, pointCount } = draft;
+    this.#sumSmoothPoints(pointCount, limit);
     for (let point = 0; point < pointCount; point += 1) firstTwin[point] = NONE;
     const base = this.#count;
     for (let face = 0, start = 0; face < faceCount; face += 1) {
@@ -161,8 +266,10 @@ export class Mesh {
       const faceCode = skins ? (skins[face]!.code ?? MATTE_CODE) : code;
       for (let i = start; i < end; i += 1) {
         const point = corners[i]!;
-        let [nx, ny, nz] = [0, 0, 0];
-        for (let near = firstFace[point]!; near !== NONE; near = nextFace[near]!) {
+        let nx = isWhole[point] ? whole[point * 3]! : 0;
+        let ny = isWhole[point] ? whole[point * 3 + 1]! : 0;
+        let nz = isWhole[point] ? whole[point * 3 + 2]! : 0;
+        for (let near = isWhole[point] ? NONE : firstFace[point]!; near !== NONE; near = nextFace[near]!) {
           const other = faceAt[near]! * 3;
           if (unit[other]! * ux + unit[other + 1]! * uy + unit[other + 2]! * uz < limit) continue;
           nx += flat[other]!;
@@ -204,65 +311,46 @@ export class Mesh {
   }
 
   pack(reach: number): PackedGeometry {
-    const [spot, facing, paints, codes, index] = [this.#spot, this.#facing, this.#paint, this.#code, this.#index];
-    const shade = reach > 0 ? new VoxelShade(spot, this.#count, index, this.#cornerCount, reach) : null;
-    let size = 1024;
-    while (size < this.#count * 2) size *= 2;
-    if (slots.length < size) slots = new Int32Array(size);
-    slots.fill(NONE, 0, size);
-    if (placedAs.length < this.#count) placedAs = new Int32Array(this.#count * 2);
-    placedAs.fill(NONE, 0, this.#count);
-    const position = new Int16Array(this.#count * 4);
-    const normal = new Int8Array(this.#count * 4);
-    const tone = new Uint8Array(this.#count * 4);
-    const source = new Uint32Array(this.#count);
-    let used = 0;
-    for (let i = 0; i < this.#cornerCount; i += 1) {
-      const vertex = index[i]!;
-      if (placedAs[vertex] !== NONE) continue;
+    const [spot, facing, paint, code, index, count] = [this.#spot, this.#facing, this.#paint, this.#code, this.#index, this.#count];
+    const shade = reach > 0 ? new VoxelShade(spot, count, index, this.#cornerCount, this.#twinCornerCount, reach) : null;
+    const position = new Int16Array(count * 4);
+    const normal = new Int8Array(count * 4);
+    const tone = new Uint8Array(count * 4);
+    const firstTwin = count - this.#twinCount;
+    for (let vertex = 0; vertex < firstTwin; vertex += 1) {
       const at = vertex * 3;
-      const x = Math.round(spot[at]! * TO_UNIT);
-      const y = Math.round(spot[at + 2]! * TO_UNIT);
-      const z = Math.round(-spot[at + 1]! * TO_UNIT);
-      const nx = Math.round(facing[at]! * 127);
-      const ny = Math.round(facing[at + 2]! * 127);
-      const nz = Math.round(-facing[at + 1]! * 127);
-      const color = paints[vertex]!;
-      const code = codes[vertex]!;
-      let slot = Math.imul(Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(nx * 65536 + ny * 256 + nz, 1640531527), 0x9e3779b1) >>> 7;
-      slot &= size - 1;
-      let id = slots[slot]!;
-      while (id !== NONE) {
-        const p = id * 4;
-        if (position[p] === x && position[p + 1] === y && position[p + 2] === z && normal[p] === nx && normal[p + 1] === ny && normal[p + 2] === nz && paints[source[id]!] === color && codes[source[id]!] === code) break;
-        slot = (slot + 1) & (size - 1);
-        id = slots[slot]!;
-      }
-      if (id === NONE) {
-        id = used;
-        used += 1;
-        slots[slot] = id;
-        source[id] = vertex;
-        const p = id * 4;
-        position[p] = x;
-        position[p + 1] = y;
-        position[p + 2] = z;
-        normal[p] = nx;
-        normal[p + 1] = ny;
-        normal[p + 2] = nz;
-        const light =
-          shade && code !== GLOW_CODE
-            ? AMBIENT + (1 - AMBIENT) * Math.min(1, shade.openness(spot[at]!, spot[at + 1]!, spot[at + 2]!, facing[at]!, facing[at + 1]!, facing[at + 2]!) * OPEN_ENOUGH)
-            : 1;
-        tone[p] = DISPLAY[Math.round(LINEAR[color >> 16]! * light * LUT_SIZE)]!;
-        tone[p + 1] = DISPLAY[Math.round(LINEAR[(color >> 8) & 255]! * light * LUT_SIZE)]!;
-        tone[p + 2] = DISPLAY[Math.round(LINEAR[color & 255]! * (light * (1 - BLUE_LIFT) + BLUE_LIFT) * LUT_SIZE)]!;
-        tone[p + 3] = code;
-      }
-      placedAs[vertex] = id;
+      const to = vertex * 4;
+      const x = spot[at]!;
+      const y = spot[at + 1]!;
+      const z = spot[at + 2]!;
+      const nx = facing[at]!;
+      const ny = facing[at + 1]!;
+      const nz = facing[at + 2]!;
+      position[to] = Math.round(x * TO_UNIT);
+      position[to + 1] = Math.round(z * TO_UNIT);
+      position[to + 2] = Math.round(-y * TO_UNIT);
+      normal[to] = Math.round(nx * 127);
+      normal[to + 1] = Math.round(nz * 127);
+      normal[to + 2] = Math.round(-ny * 127);
+      const isShaded = shade !== null && code[vertex] !== GLOW_CODE;
+      const light = isShaded ? AMBIENT + (1 - AMBIENT) * Math.min(1, shade.openness(x, y, z, nx, ny, nz) * OPEN_ENOUGH) : 1;
+      const color = paint[vertex]!;
+      tone[to] = DISPLAY[Math.round(LINEAR[color >> 16]! * light * LUT_SIZE)]!;
+      tone[to + 1] = DISPLAY[Math.round(LINEAR[(color >> 8) & 255]! * light * LUT_SIZE)]!;
+      tone[to + 2] = DISPLAY[Math.round(LINEAR[color & 255]! * (light * (1 - BLUE_LIFT) + BLUE_LIFT) * LUT_SIZE)]!;
+      tone[to + 3] = code[vertex]!;
     }
-    const packed = used < 65536 ? new Uint16Array(this.#cornerCount) : new Uint32Array(this.#cornerCount);
-    for (let i = 0; i < packed.length; i += 1) packed[i] = placedAs[index[i]!]!;
-    return { position: position.slice(0, used * 4), normal: normal.slice(0, used * 4), tone: tone.slice(0, used * 4), index: packed };
+    const back = this.#twinCount * 4;
+    position.copyWithin(firstTwin * 4, firstTwin * 4 - back, firstTwin * 4);
+    normal.copyWithin(firstTwin * 4, firstTwin * 4 - back, firstTwin * 4);
+    tone.copyWithin(firstTwin * 4, firstTwin * 4 - back, firstTwin * 4);
+    for (let at = firstTwin * 4; at < count * 4; at += 4) {
+      position[at]! *= -1;
+      normal[at]! *= -1;
+      tone[at + 3] = mirroredCode(tone[at + 3]!);
+    }
+    const corners = index.subarray(0, this.#cornerCount);
+    this.#release();
+    return { position, normal, tone, index: count < 65536 ? new Uint16Array(corners) : new Uint32Array(corners) };
   }
 }

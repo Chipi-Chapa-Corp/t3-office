@@ -1,10 +1,25 @@
+import type { Carver } from "../carver.ts";
 import type { Vec } from "../sculptor.ts";
+import { loadBakery } from "./bakery.ts";
 import { CHROME, CREAM, DARK, PAINTED, spot } from "./bodyPlan.ts";
 import { allPainted, type Design, SLAB } from "./design.ts";
 import { TOWNSPEOPLE } from "./people.ts";
 import { carveWheel, handles, headlamps, indicators, mirrors, plate, SIDES, slats, tailLamps, tailPanels, TURN } from "./trim.ts";
 
 const CAMPER_BELT = 0.98;
+
+function furnishCamper(a: Carver): void {
+  a.box([1.4, 1.1, 0.12], spot(-1.5, 0, 0.86), 0xf6eedc, 0.03);
+  a.box([1.42, 0.66, 0.05], spot(-1.3, 0, 0.93), 0xc8553d, 0.02);
+  for (const ahead of [-1.14, -1.46]) a.box([1.43, 0.07, 0.054], spot(ahead, 0, 0.932), 0xeabf62);
+  a.mirrored(() => a.box([0.5, 0.26, 0.12], spot(-1.86, 0.33, 0.98), 0x9fc7b4, 0.05));
+  a.box([0.46, 0.34, 0.72], spot(-0.76, -0.5, 0.66), 0x57a39a, 0.02);
+  a.box([0.48, 0.36, 0.03], spot(-0.76, -0.5, 1.03), 0xcf9a5b);
+  a.lathe([[0.075, 0], [0.085, 0.05], [0.05, 0.12], [0.012, 0.13], [0.014, 0.155], [0, 0.16]], spot(-0.72, -0.42, 1.045), 0xc94b3e, 9, { isOpen: true, smooth: 80 });
+  a.tube([spot(-0.72, -0.35, 1.09), spot(-0.72, -0.31, 1.15)], 0.012, 0xc94b3e, 4);
+  a.cylinder(0.035, 0.08, spot(-0.8, -0.6, 1.085), 0xf6eedc, 0.004, 7);
+}
+
 export const CAMPER: Design = {
   plan: {
     nose: { depth: 0.36, square: 3.1 },
@@ -38,7 +53,7 @@ export const CAMPER: Design = {
   size: 1,
   dress(body, a) {
     headlamps(body, a, 0.56, 0.69, 0.1, 0.015);
-    for (const s of SIDES) body.patch("nose", [s * 0.47, s * 0.66], [0.87, 0.925], 0.014, s > 0 ? TURN.left : TURN.right, 2);
+    body.patch("nose", [0.47, 0.66], [0.87, 0.925], 0.014, TURN, 2);
     slats(body, "nose", 0.36, 0.86, 0.93, 3, DARK, CREAM);
     if (!body.isFar) a.at(body.face("nose", 0, 0.7, 0.07), [0.05, 0, -Math.PI / 2], () => carveWheel(a, "van"));
     body.band("nose", 0.35, 0.45, 0.07, 0.12, CREAM);
@@ -52,23 +67,19 @@ export const CAMPER: Design = {
     handles(body, a, 1, 0.86);
     mirrors(body, a, spot(1.66, 0.82, 1.06), [0.17, 0, 0.12], true);
     if (body.isFar) return;
-    for (const s of SIDES) {
-      for (let i = 0; i < 6; i += 1) {
-        const [side, y, z] = body.flank(-1.72 - i * 0.05, 0.89, 0.004);
-        a.box([0.012, 0.022, 0.1], [side * s, y, z], DARK.color);
+    furnishCamper(a);
+    a.mirrored(() => {
+      for (let i = 0; i < 6; i += 1) a.box([0.012, 0.022, 0.1], body.flank(-1.72 - i * 0.05, 0.89, 0.004), DARK.color);
+      a.tube([-1.5, -0.6, 0.3].map((ahead) => spot(ahead, 0.5, 1.945)), 0.016, 0xcf9a5b, 5);
+      for (const ahead of [-1.35, 0.15]) a.tube([spot(ahead, 0.5, 1.945), spot(ahead, 0.52, 1.85)], 0.014, CHROME.color, 5, { code: CHROME.code });
+      for (const [at, wide] of [[0.28, 0.12], [-0.42, 0.1], [-0.66, 0.12], [-1.24, 0.1], [-1.5, 0.12]] as const) {
+        const folds = Array.from({ length: 7 }, (_, i) => [at - (i / 6) * wide, 0.755 - (i % 2) * 0.022] as const);
+        a.sheet([1.1, 1.62].map((up) => folds.map(([ahead, side]) => spot(ahead, side - (up - 1.1) * 0.09, up))), spot(at, 0, 1.36), () => ({ color: 0xeabf62 }), 20);
       }
-      a.tube([-1.5, -0.6, 0.3].map((ahead) => spot(ahead, s * 0.5, 1.945)), 0.016, 0xcf9a5b, 5);
-      for (const ahead of [-1.35, 0.15]) a.tube([spot(ahead, s * 0.5, 1.945), spot(ahead, s * 0.52, 1.85)], 0.014, CHROME.color, 5, { code: CHROME.code });
-    }
+    });
     for (let i = 0; i < 6; i += 1) a.box([0.98, 0.07, 0.02], spot(-1.35 + i * 0.3, 0, 1.955), 0xcf9a5b, 0.006);
     a.box([0.46, 0.7, 0.18], spot(-0.95, 0.2, 2.055), 0x57a39a, 0.05);
     a.cylinder(0.11, 0.8, spot(-0.1, -0.4, 2.07), 0xe98b7e, 0.03, 10, { turn: [0, Math.PI / 2, 0] });
-    for (const s of SIDES) {
-      for (const [at, wide] of [[0.28, 0.12], [-0.42, 0.1], [-0.66, 0.12], [-1.24, 0.1], [-1.5, 0.12]] as const) {
-        const folds = Array.from({ length: 7 }, (_, i) => [at - (i / 6) * wide, 0.755 - (i % 2) * 0.022] as const);
-        a.sheet([1.1, 1.62].map((up) => folds.map(([ahead, side]) => spot(ahead, s * (side - (up - 1.1) * 0.09), up))), spot(at, 0, 1.36), () => ({ color: 0xeabf62 }), 20);
-      }
-    }
   },
 };
 
@@ -128,8 +139,8 @@ export const BAKER: Design = {
     for (let i = 0; i < 9; i += 1) {
       const up = 0.46 + i * 0.075;
       const from = up < 0.76 ? 0.8 : 1.4;
-      body.strip(up < 0.76 ? -0.76 : -2, from, () => up, 0.011, PAINTED);
-      if (up < 0.76) body.strip(-2, -1.68, () => up, 0.011, PAINTED);
+      body.strip(up < 0.76 ? -0.76 : -2, from, () => up, 0.011, PAINTED, 4);
+      if (up < 0.76) body.strip(-2, -1.68, () => up, 0.011, PAINTED, 1);
     }
     for (let i = 0; i < 10; i += 1) {
       const y = 0.18 * i + 0.1;
@@ -139,6 +150,6 @@ export const BAKER: Design = {
     handles(body, a, 0.7, 1.02);
     body.seam([body.face("tail", 0, 0.42, 0.004), body.face("tail", 0, 1.14, 0.004)]);
     a.box([0.06, 0.03, 0.1], body.face("tail", 0.07, 1, 0.02), CHROME.color, 0.01, { code: CHROME.code });
-    for (let i = 0; i < 3; i += 1) a.box([1.5, 0.5, 0.05], spot(-0.35, 0, 0.75 + i * 0.4), 0xcf9a5b, 0.01);
+    loadBakery(a, spot(0.78, -0.42, 0.89));
   },
 };

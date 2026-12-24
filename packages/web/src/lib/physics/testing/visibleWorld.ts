@@ -13,30 +13,42 @@ import {
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
 import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
-import { raiseBuildings } from "../../world/architecture.ts";
+import { type RaisedBlock, raiseBuildings } from "../../world/architecture.ts";
+import { furnishCellar } from "../../world/cellar/cellarFittings.ts";
+import { isBelowStreet } from "../../world/cellar/cellarPlan.ts";
+import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
-import type { Kit } from "../../world/kit.ts";
+import { HouseStage } from "../../world/houses/open/houseStage.ts";
+import { KEEPER_GIRTH } from "../../world/keeper.ts";
+import { FACADE } from "../../world/facadeShader.ts";
+import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
-import { type Disc, type Placement, SHRUBS } from "../../world/plan.ts";
-import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
+import { type Disc, type Placement, type Stance, SHRUBS } from "../../world/plan.ts";
+import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
+import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";
-import { sampleGroundHeight } from "../groundHeight.ts";
+import { type Floors, type Foothold, GROUND_FLOOR } from "../../world/floors.ts";
+import { sampleFloorUnder } from "../groundHeight.ts";
 import { isPassable } from "../passable.ts";
+
+const FLOORS: ReadonlySet<string> = new Set(["cellar_steps"]);
 
 export interface VisibleWorld {
   readonly root: THREE.Object3D;
   readonly colliders: readonly Collider[];
   readonly floorYAt: (x: number, z: number) => number;
+  readonly floors: Floors;
+  readonly isUpstairs: (spot: Foothold) => boolean;
 }
 
 export type SolidParts = ReadonlyMap<string, THREE.BufferGeometry>;
 
-export function extractSolidParts(kit: Kit): SolidParts {
+export function extractSolidParts(kit: KitModels): SolidParts {
   return new Map(
     [...kit]
       .filter(([name]) => !name.includes("#"))
@@ -44,13 +56,17 @@ export function extractSolidParts(kit: Kit): SolidParts {
   );
 }
 
-function stand({ asset, x, y, z, rotY, roll = 0, scale }: Placement, parts: SolidParts): THREE.Mesh {
+export function standProp({ asset, x, y, z, rotY, roll = 0, scale }: Placement, parts: SolidParts): THREE.Mesh {
   const mesh = new THREE.Mesh(parts.get(asset)!, new THREE.MeshBasicMaterial());
   mesh.name = asset;
   mesh.position.set(x, y, z);
   mesh.rotation.set(0, rotY, roll, "YXZ");
   mesh.scale.set(...(typeof scale === "number" ? ([scale, scale, scale] as const) : scale));
   return mesh;
+}
+
+function stripIvy({ stone, ...block }: RaisedBlock): RaisedBlock {
+  return { ...block, stone: { ...stone, index: stone.index.filter((vertex) => stone.style[vertex * 4 + 3] !== FACADE.ivy) } };
 }
 
 function fillPond({ x, z }: Disc): THREE.Mesh {
@@ -61,6 +77,13 @@ function fillPond({ x, z }: Disc): THREE.Mesh {
   return pond;
 }
 
+function standKeeper({ x, y, z }: Stance): THREE.Mesh {
+  const keeper = new THREE.Mesh(new THREE.CylinderGeometry(KEEPER_GIRTH, KEEPER_GIRTH, 1.7, 16).translate(0, 0.85, 0), new THREE.MeshBasicMaterial());
+  keeper.name = "shopkeeper";
+  keeper.position.set(x, y, z);
+  return keeper;
+}
+
 export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[], parts: SolidParts): VisibleWorld {
   const root = new THREE.Group();
   const office = buildOfficeWorld3D(layout);
@@ -69,13 +92,21 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
   const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
-  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT));
+  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy));
   buildings.name = "buildings";
-  const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
+  const ground = [layOfficeFloor(exterior.office, zones), ...exterior.ground].map(laySurface);
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
-  root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
-  root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [stand(placement, parts)])));
-  root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && !isSteppedOver(prop)).map((prop) => stand(prop, parts)));
+  const cellar = wrapTown([raiseCellar(plan.cellar)]);
+  cellar.name = "cellar";
+  const houses = new HouseStage(exterior.houses, plan.buildings);
+  for (const { rooms: [ground] } of exterior.houses.list) houses.approach(ground!, null);
+  houses.root.name = "open houses";
+  root.add(cellar, ...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
+  root.add(office.root, buildSkateparkMesh(layout), buildings, houses.root, fillPond(garden.pond!), ...ground);
+  const fittings = exterior.shops.fittings.flat().map(({ placement }) => placement);
+  root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
+  root.add(...exterior.shops.posts.flatMap((post) => (post ? [standKeeper(post)] : [])));
+  root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && (FLOORS.has(prop.asset) || !isSteppedOver(prop))).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
   for (const item of furniture) {
     const mesh = createFurnitureMesh(item.kind);
@@ -90,15 +121,26 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
+      ...exterior.parked,
       ...collideHomes(exterior.things),
+      ...collideLoose([...props, ...fittings]),
       ...collideFurnishing(layout, furniture),
     ],
-    floorYAt: (x, z) => sampleGroundHeight(world, x, z),
+    floorYAt: (x, z) => {
+      const deepest = isBelowStreet(plan.cellar, x, z, plan.cellar.y) ? exterior.floors.under(x, plan.cellar.y, z, 0) : null;
+      return deepest && deepest.floor !== GROUND_FLOOR ? deepest.y : sampleFloorUnder(world, x, 0, z, 0);
+    },
+    floors: exterior.floors,
+    isUpstairs: (spot) => {
+      const level = exterior.floors.levelOf(spot, 0);
+      return exterior.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
+    },
   };
 }
 
-const LOWEST_FLOOR = -0.36;
-const HIGHEST_FLOOR = 4;
+const ON_THE_FLOOR = 0.05;
+const LOWEST_FLOOR = -3.25;
+const HIGHEST_FLOOR = 4.5;
 export const CEILING_SLACK = 0.15;
 
 export interface VisibleSolids {

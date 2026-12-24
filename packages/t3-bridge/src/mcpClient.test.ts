@@ -63,8 +63,35 @@ describe("parseStatus", () => {
   });
 });
 
+describe("T3McpClient lists", () => {
+  const answerInPages =
+    (key: string, entries: readonly { readonly id: string }[]) =>
+    (_name: string, { cursor }: Record<string, unknown>) => {
+      const from = Number(cursor ?? 0);
+      const end = from + 2;
+      return { [key]: entries.slice(from, end), nextCursor: end < entries.length ? end : null };
+    };
+
+  it("lists the threads of every page and hangs subagents on parents from other pages", async () => {
+    const updatedAt = new Date().toISOString();
+    const thread = (id: string, parentThreadId?: string) => ({ id, title: id, projectId: "p", status: "running", updatedAt, parentThreadId });
+    const pages = answerInPages("threads", [thread("a"), thread("a-1", "a"), thread("b-1", "b"), thread("b"), thread("c")]);
+    const { transport } = createMockTransport(pages);
+    const threads = await new T3McpClient("host-1", transport).listThreads([]);
+    expect(threads.map(({ id, subagents }) => [id, subagents.map((s) => s.id)])).toEqual([["a", ["a-1"]], ["b", ["b-1"]], ["c", []]]);
+  });
+
+  it("lists the projects of every page without the archived ones", async () => {
+    const project = (id: string, archivedAt: string | null = null) => ({ id, title: id.toUpperCase(), archivedAt });
+    const pages = answerInPages("projects", [project("a"), project("old", "2026-11-02T01:13:47.481Z"), project("b"), project("c"), project("d")]);
+    const { transport } = createMockTransport(pages);
+    const projects = await new T3McpClient("host-1", transport).listProjects();
+    expect(projects.map(({ name }) => name)).toEqual(["A", "B", "C", "D"]);
+  });
+});
+
 describe("T3McpClient.listThreads", () => {
-  it("passes settled: false and filters settled, archived, and stale subagents while sorting and capping at 12", async () => {
+  it("passes settled: false and filters settled, archived, and stale subagents in the order of their creation", async () => {
     const now = Date.now();
     const fiveMinAgo = new Date(now - 5 * 60_000).toISOString();
     const tenMinAgo = new Date(now - 10 * 60_000).toISOString();
@@ -75,6 +102,7 @@ describe("T3McpClient.listThreads", () => {
       parentThreadId: "main-1",
       title: `Recent Worker ${idx}`,
       status: "completed",
+      createdAt: new Date(now - (idx + 60) * 60_000).toISOString(),
       updatedAt: new Date(now - (idx + 1) * 30_000).toISOString(),
     }));
 
@@ -132,6 +160,7 @@ describe("T3McpClient.listThreads", () => {
               parentThreadId: "main-1",
               title: "Old Failed Subagent",
               status: "error",
+              createdAt: thirtyMinAgo,
               updatedAt: thirtyMinAgo,
             },
             {
@@ -139,6 +168,7 @@ describe("T3McpClient.listThreads", () => {
               parentThreadId: "main-1",
               title: "Active Subagent Old",
               status: "in_progress",
+              createdAt: fiveMinAgo,
               updatedAt: tenMinAgo,
             },
             {
@@ -146,6 +176,7 @@ describe("T3McpClient.listThreads", () => {
               parentThreadId: "main-1",
               title: "Active Subagent New",
               status: "running",
+              createdAt: tenMinAgo,
               updatedAt: fiveMinAgo,
             },
             ...extraRecentSubs,
@@ -172,13 +203,12 @@ describe("T3McpClient.listThreads", () => {
     const main = threads[0]!;
     expect(main.id).toBe("main-1");
     expect(main.status).toBe("running");
-    expect(main.subagents).toHaveLength(12);
-    expect(main.subagents[0]?.id).toBe("sub-active-new");
-    expect(main.subagents[1]?.id).toBe("sub-active-old");
-    expect(main.subagents.some((s) => s.id === "sub-settled")).toBe(false);
-    expect(main.subagents.some((s) => s.id === "sub-stale-done")).toBe(false);
-    expect(main.subagents.some((s) => s.id === "sub-stale-cancelled")).toBe(false);
-    expect(main.subagents[2]?.id).toBe("sub-recent-0");
+    expect(main.subagents.map(({ id }) => id)).toEqual([
+      ...extraRecentSubs.map(({ id }) => id).reverse(),
+      "sub-failed-old",
+      "sub-active-new",
+      "sub-active-old",
+    ]);
   });
 
   it("keeps all failed subagents visible regardless of age while pruning stale done subagents", async () => {
@@ -230,9 +260,9 @@ describe("T3McpClient.listThreads", () => {
     const client = new T3McpClient("host-1", transport);
     const threads = await client.listThreads([]);
     const subIds = threads[0]?.subagents.map((s) => s.id);
-    expect(subIds).toEqual(["sub-recent", "sub-failed-recent", "sub-failed-stale"]);
+    expect(subIds).toEqual(["sub-failed-recent", "sub-failed-stale", "sub-recent"]);
+    expect(threads[0]?.subagents[0]?.status).toBe("failed");
     expect(threads[0]?.subagents[1]?.status).toBe("failed");
-    expect(threads[0]?.subagents[2]?.status).toBe("failed");
   });
 });
 
@@ -560,7 +590,6 @@ describe("T3McpClient.readThread", () => {
     expect(toolSteps[0]?.position).toBe(20);
     expect(toolSteps[11]?.id).toBe("tool-12");
     expect(toolSteps[11]?.position).toBe(31);
-    expect(result.browserTabs).toEqual([]);
     expect(result.devices).toEqual([]);
     expect(result.standSummary).toEqual({
       mediaCount: 1,
@@ -586,7 +615,7 @@ describe("T3McpClient.readThread", () => {
       .toEqual(items.map((item) => item.text));
   });
 
-  it("extracts browser tabs, device sessions, closes removed ones, and computes standSummary accurately", async () => {
+  it("extracts device sessions, closes removed ones, and computes standSummary accurately", async () => {
     const nowIso = new Date().toISOString();
     const { transport } = createMockTransport((name, args) => {
       if (name === "t3_thread_configure") return {};
@@ -616,63 +645,6 @@ describe("T3McpClient.readThread", () => {
         return {
           thread: { status: "running", latestRunId: "run-2" },
           items: [
-            {
-              itemId: "act-browser-1",
-              position: 2,
-              runId: "run-2",
-              type: "mcp_tool",
-              toolName: "preview_open",
-              title: "preview_open",
-              status: "completed",
-              text: JSON.stringify({
-                tabId: "tab-app",
-                url: "http://localhost:5173",
-                title: "T3 Office",
-                viewport: { width: 1280, height: 800 },
-              }),
-              updatedAt: nowIso,
-            },
-            {
-              itemId: "act-browser-2",
-              position: 3,
-              runId: "run-2",
-              type: "mcp_tool",
-              toolName: "preview_open",
-              title: "preview_open",
-              status: "completed",
-              text: JSON.stringify({
-                tabId: "tab-temp",
-                target: { kind: "environment-port", port: 4173, path: "/preview" },
-              }),
-              updatedAt: nowIso,
-            },
-            {
-              itemId: "act-browser-snap",
-              position: 4,
-              runId: "run-2",
-              type: "mcp_tool",
-              toolName: "preview_snapshot",
-              title: "preview_snapshot",
-              status: "completed",
-              text: JSON.stringify({
-                tabId: "tab-app",
-                title: "T3 Office · Studio",
-                url: "http://localhost:5173/studio",
-                screenshotPath: "/tmp/snaps/studio.png",
-              }),
-              updatedAt: nowIso,
-            },
-            {
-              itemId: "act-browser-close",
-              position: 5,
-              runId: "run-2",
-              type: "mcp_tool",
-              toolName: "t3_preview_close",
-              title: "t3_preview_close",
-              status: "completed",
-              text: JSON.stringify({ tabId: "tab-temp" }),
-              updatedAt: nowIso,
-            },
             {
               itemId: "act-dev-list",
               position: 6,
@@ -743,16 +715,6 @@ describe("T3McpClient.readThread", () => {
     const client = new T3McpClient("host-1", transport);
     const result = await client.readThread("thread-stands");
 
-    expect(result.browserTabs).toHaveLength(1);
-    expect(result.browserTabs[0]).toMatchObject({
-      id: "tab-app",
-      title: "T3 Office · Studio",
-      url: "http://localhost:5173/studio",
-      screenshotUrl: "/tmp/snaps/studio.png",
-      active: true,
-      viewport: { width: 1280, height: 800 },
-    });
-
     expect(result.devices).toHaveLength(1);
     expect(result.devices[0]).toMatchObject({
       id: "emulator-5554",
@@ -765,9 +727,8 @@ describe("T3McpClient.readThread", () => {
     });
 
     expect(result.standSummary.mediaCount).toBeGreaterThanOrEqual(2);
-    expect(result.standSummary.browserTabCount).toBe(1);
     expect(result.standSummary.deviceCount).toBe(1);
-    expect(result.standSummary.stands).toEqual(["media", "browser", "device"]);
+    expect(result.standSummary.stands).toEqual(["media", "device"]);
   });
 
   it("extracts stand summary counts from top-level fields in listThreads", async () => {
@@ -783,7 +744,6 @@ describe("T3McpClient.readThread", () => {
               status: "running",
               updatedAt: nowIso,
               mediaCount: 3,
-              previewTabs: [{ tabId: "tab-1", url: "http://localhost:3000" }],
               openDevices: [{ id: "sim-1", name: "iPhone 16 Pro", platform: "ios" }],
             },
             {
@@ -805,9 +765,8 @@ describe("T3McpClient.readThread", () => {
 
     const rich = threads.find((t) => t.id === "t-rich");
     expect(rich?.mediaCount).toBe(3);
-    expect(rich?.browserTabCount).toBe(1);
     expect(rich?.deviceCount).toBe(1);
-    expect(rich?.stands).toEqual(["media", "browser", "device"]);
+    expect(rich?.stands).toEqual(["media", "device"]);
 
     const single = threads.find((t) => t.id === "t-one-media");
     expect(single?.mediaCount).toBe(1);

@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import type { GraffitiStroke } from "@t3-office/protocol";
+import { onRelease } from "./releases.ts";
 
 const SPRAY_DAB_GEO = new THREE.CircleGeometry(1, 14);
 const UP_VEC = new THREE.Vector3(0, 0, 1);
 
 let cachedSprayTexture: THREE.CanvasTexture | null = null;
+
+onRelease(() => (cachedSprayTexture = null));
 
 function getSprayDabTexture(): THREE.CanvasTexture {
   if (cachedSprayTexture) return cachedSprayTexture;
@@ -87,42 +90,4 @@ export function createGraffitiStrokeObject(stroke: GraffitiStroke): THREE.Object
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
   return mesh;
-}
-
-export function createHeldSprayCanMesh(): {
-  readonly group: THREE.Group;
-  readonly bodyMat: THREE.MeshStandardMaterial;
-} {
-  const group = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    roughness: 0.28,
-    metalness: 0.35,
-  });
-  const silverMat = new THREE.MeshStandardMaterial({
-    color: 0xe2e8f0,
-    roughness: 0.22,
-    metalness: 0.85,
-  });
-  const nozzleMat = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
-    roughness: 0.4,
-  });
-
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.05, 0.19, 12), bodyMat);
-  body.position.y = 0.04;
-  group.add(body);
-
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.047, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
-    silverMat,
-  );
-  dome.position.y = 0.135;
-  group.add(dome);
-
-  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.028, 8), nozzleMat);
-  nozzle.position.y = 0.188;
-  group.add(nozzle);
-
-  return { group, bodyMat };
 }

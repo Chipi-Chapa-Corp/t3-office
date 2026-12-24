@@ -625,7 +625,7 @@ function useTableMatch(params: {
       clickVol = 0.65,
     ) => {
       soundEngine.unlock();
-      soundEngine.play("button", { gain: clickVol });
+      soundEngine.cue("button", { gain: clickVol });
       revRef.current += 1;
       commitSlots(next);
       sendRef.current?.(furnitureId, kind, {
@@ -714,7 +714,7 @@ function useTableMatch(params: {
     const filled = cur.filter((s) => s.kind !== "empty");
     if (filled.length < 2) return;
     soundEngine.unlock();
-    soundEngine.play("coin");
+    soundEngine.cue("coin");
     const nextMatchId = matchIdRef.current + 1;
     const nextHost = resolveMatchHostId(cur, myId);
     matchIdRef.current = nextMatchId;
@@ -739,7 +739,7 @@ function useTableMatch(params: {
 
   const returnToLobby = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.play("button", { gain: 0.6 });
+    soundEngine.cue("button", { gain: 0.6 });
     revRef.current += 1;
     commitPhase("lobby");
     sendRef.current?.(furnitureId, kind, {
@@ -1614,7 +1614,7 @@ function BlitzChessGame(props: MiniGameQTEProps) {
 
       const mine = myColorRef.current;
       if (isSpectatorRef.current || mine === null) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
         return;
       }
 
@@ -1623,9 +1623,9 @@ function BlitzChessGame(props: MiniGameQTEProps) {
       const won = winnerColor === null ? myCaps >= rivalCaps : winnerColor === mine;
       const score = winnerColor === null ? 6 + myCaps : won ? 15 + myCaps * 2 : Math.max(2, myCaps);
       if (won) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
       } else {
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
       }
       onFinish(game.furnitureId, score, won, summary);
     },
@@ -1648,7 +1648,7 @@ function BlitzChessGame(props: MiniGameQTEProps) {
       setTurn(nextTurn);
       setSelectedSq(null);
       setLastMove({ from, to });
-      soundEngine.play("chess");
+      soundEngine.cue("chess");
 
       if (applied.captured) {
         if (movingPiece.color === "w") {
@@ -2182,7 +2182,7 @@ function PingPongGame(props: MiniGameQTEProps) {
 
       const mine = mySeatRef.current;
       if (isSpectatorRef.current || mine === null) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
         return;
       }
 
@@ -2190,9 +2190,9 @@ function PingPongGame(props: MiniGameQTEProps) {
       const rivalPts = mine === 0 ? s1 : s0;
       const won = myPts > rivalPts;
       if (won) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
       } else {
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
       }
       onFinish(game.furnitureId, myPts, won, summary);
     },
@@ -2253,10 +2253,10 @@ function PingPongGame(props: MiniGameQTEProps) {
       const mine = mySeatRef.current;
       const iScored = mine !== null && scorerSlot === mine;
       if (iScored || mine === null) {
-        soundEngine.play("hit", { semitones: Math.min(9, (scorerSlot === 0 ? p.s0 : p.s1) + 2) });
+        soundEngine.cue("hit", { semitones: Math.min(9, (scorerSlot === 0 ? p.s0 : p.s1) + 2) });
         pushCallout(`${scorerName} +1`, "perfect", p.ballX);
       } else {
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
         pushCallout(`${scorerName} +1`, "miss", p.ballX);
       }
 
@@ -2322,7 +2322,7 @@ function PingPongGame(props: MiniGameQTEProps) {
       p.vy = -p.speed;
       p.ballY = Math.min(p.ballY, 0.9);
       assignBotReaction(now, true, false);
-      soundEngine.play("paddle");
+      soundEngine.cue("paddle");
       pushCallout("Smash!", "perfect", p.ballX);
       if (isPvpRef.current) {
         onSendMatchEvent?.(game.furnitureId, "ping_pong", {
@@ -2438,7 +2438,7 @@ function PingPongGame(props: MiniGameQTEProps) {
         p.ballCharged = isSmash;
         p.waitingRemoteSince = 0;
         p.pauseUntil = 0;
-        soundEngine.play("paddle");
+        soundEngine.cue("paddle");
       } else if (type === "pp_point") {
         const scorerSlot = readNumber(ev.payload, "scorerSlot");
         if (scorerSlot !== null) {
@@ -2682,7 +2682,7 @@ function PingPongGame(props: MiniGameQTEProps) {
               p.vx = (Math.random() - 0.5) * 0.68;
               p.vy = Math.max(0.8, p.speed);
               p.spin = 0;
-              soundEngine.play("paddle");
+              soundEngine.cue("paddle");
             }
           } else if (now >= p.pauseUntil) {
             const subSteps = Math.max(1, Math.min(8, Math.ceil(dt / (1 / 180))));
@@ -2750,7 +2750,7 @@ function PingPongGame(props: MiniGameQTEProps) {
                   p.vy = -p.speed;
                   p.ballY = 0.9;
                   assignBotReaction(now, isSmash, false);
-                  soundEngine.play("paddle");
+                  soundEngine.cue("paddle");
                   if (!botNear && isSmash) {
                     pushCallout("Smash!", "perfect", p.ballX);
                   }
@@ -2779,7 +2779,7 @@ function PingPongGame(props: MiniGameQTEProps) {
                     p.ballY = 0.095;
                     p.vx = clamp(predOffset * 0.85, -1.25, 1.25);
                     p.vy = p.speed;
-                    soundEngine.play("paddle");
+                    soundEngine.cue("paddle");
                   } else if (p.ballY <= 0.02) {
                     p.ballY = 0.02;
                     p.vx *= 0.25;
@@ -2798,7 +2798,7 @@ function PingPongGame(props: MiniGameQTEProps) {
                     p.vy = p.speed;
                     p.ballY = 0.095;
                     if (botNear) assignBotReaction(now, false, true);
-                    soundEngine.play("paddle");
+                    soundEngine.cue("paddle");
                   }
                 } else if (p.ballY < -0.025) {
                   applyPoint(activeMySlot, true);
@@ -3076,9 +3076,9 @@ function SynthJamGame(props: MiniGameQTEProps) {
       const summary = `${game.playerName} · ${finalScore} pts (${bestCombo}x)`;
       setDoneSummary(summary);
       if (won) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
       } else {
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
       }
       onFinish(game.furnitureId, finalScore, won, summary);
     },
@@ -3169,7 +3169,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
         s.score += (perfect ? 2 : 1) * mult;
         setScore(s.score);
         setCombo(s.combo);
-        soundEngine.play("synth", { variant: lane });
+        soundEngine.cue("synth", { variant: lane });
         if (laneMeta) {
           s.sparks.push({ lane, color: laneMeta.color, age: 0 });
         }
@@ -3184,7 +3184,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
       } else {
         s.combo = 0;
         setCombo(0);
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
         pushCallout("Early", "miss", laneX);
       }
     },
@@ -3258,7 +3258,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
               s.lives -= 1;
               setCombo(0);
               setLives(s.lives);
-              soundEngine.play("miss");
+              soundEngine.cue("miss");
               pushCallout("Miss", "miss", (note.lane + 0.5) / 4);
               if (s.lives <= 0) {
                 conclude(s.score, s.bestCombo);
@@ -3655,9 +3655,9 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       const summary = `${game.playerName} · ${finalScore} pts (W${reachedWave})`;
       setDoneSummary(summary);
       if (won) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
       } else {
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
       }
       onFinish(game.furnitureId, finalScore, won, summary);
     },
@@ -3709,11 +3709,11 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       s.accurateStreak = 0;
       setRailCharge(0);
       s.heat = Math.min(100, s.heat + 14);
-      soundEngine.play("synth", { variant: 3 });
+      soundEngine.cue("synth", { variant: 3 });
       pushCallout("RAIL SHOT!", "perfect", s.shipX);
     } else {
       s.heat = Math.min(100, s.heat + ARCADE_HEAT_PER_SHOT);
-      soundEngine.play("laser");
+      soundEngine.cue("laser");
     }
 
     s.bolts.push({
@@ -3728,7 +3728,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       s.overheatUntil = now + ARCADE_OVERHEAT_MS;
       overheatedRef.current = true;
       setOverheated(true);
-      soundEngine.play("steam");
+      soundEngine.cue("steam");
       pushCallout("OVERHEAT!", "miss", s.shipX);
     }
 
@@ -4059,7 +4059,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
             setLives(s.lives);
             setCombo(0);
             setRailCharge(0);
-            soundEngine.play("miss");
+            soundEngine.cue("miss");
             pushCallout("Shield Hit!", "miss", s.shipX);
             for (let k = 0; k < 14; k += 1) {
               const ang = (Math.PI * 2 * k) / 14;
@@ -4137,7 +4137,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
                 s.score += pts;
                 setScore(s.score);
                 setCombo(s.combo);
-                soundEngine.play("hit", { semitones: Math.min(9, s.combo) });
+                soundEngine.cue("hit", { semitones: Math.min(9, s.combo) });
                 if (s.combo % 5 === 0) {
                   pushCallout(`${s.combo}x`, "perfect", inv.x);
                 }
@@ -4149,7 +4149,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
                   });
                 }
               } else {
-                soundEngine.play("slotTick");
+                soundEngine.cue("slotTick");
               }
 
               if (removeBolt) break;
@@ -4172,7 +4172,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
             setLives(s.lives);
             setCombo(0);
             setRailCharge(0);
-            soundEngine.play("miss");
+            soundEngine.cue("miss");
             pushCallout("Breach!", "miss", inv.x);
             if (s.lives <= 0) {
               conclude(s.score, s.wave);
@@ -4183,7 +4183,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
         if (s.invaders.length === 0 && !finishedRef.current) {
           s.wave += 1;
           setWave(s.wave);
-          soundEngine.play("coin");
+          soundEngine.cue("coin");
           const next = createInvaderWave(s.wave, s.nextId);
           s.invaders = next.items;
           s.nextId = next.nextId;
@@ -4621,15 +4621,15 @@ function PartyDuelBoard(props: PartyBoardProps) {
 
       const mine = mySeatRef.current;
       if (isSpectatorRef.current || mine === null) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
         return;
       }
 
       const won = winnerSeat === mine;
       if (won) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
       } else {
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
       }
       const myPts = finalWins[mine] ?? 0;
       onFinish(
@@ -4680,13 +4680,13 @@ function PartyDuelBoard(props: PartyBoardProps) {
         const msText = winnerRes && !winnerRes.falseStart ? `${winnerRes.ms} ms` : "+1";
         if (mine !== null && winnerSeat === mine) {
           pushCallout(msText, "perfect");
-          soundEngine.play("hit", { semitones: Math.min(9, (nextWins[mine] ?? 1) + 3) });
+          soundEngine.cue("hit", { semitones: Math.min(9, (nextWins[mine] ?? 1) + 3) });
         } else {
           pushCallout(`${winnerName} · ${msText}`, mine === null ? "good" : "miss");
           if (mine === null) {
-            soundEngine.play("hit", { semitones: 3 });
+            soundEngine.cue("hit", { semitones: 3 });
           } else {
-            soundEngine.play("miss");
+            soundEngine.cue("miss");
           }
         }
       }
@@ -4815,7 +4815,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         drawAtRef.current = performance.now();
         phaseRef.current = "draw";
         setDuelPhase("draw");
-        soundEngine.play("coin");
+        soundEngine.cue("coin");
 
         if (isHostRef.current) {
           for (const seat of slotsRef.current) {
@@ -4901,7 +4901,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
             drawAtRef.current = performance.now();
             phaseRef.current = "draw";
             setDuelPhase("draw");
-            soundEngine.play("coin");
+            soundEngine.cue("coin");
           }
         }, remMs);
       }
@@ -5022,7 +5022,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
 
     if (currentPhase === "waiting") {
       setMyFault(true);
-      soundEngine.play("miss");
+      soundEngine.cue("miss");
       pushCallout("FAULT", "miss");
       onSendMatchEvent?.(furnitureId, kind, {
         type: "duel_react",
@@ -5044,7 +5044,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
 
     const ms = Math.max(1, Math.round(performance.now() - drawAtRef.current));
     bestMsRef.current = Math.min(bestMsRef.current, ms);
-    soundEngine.play("hit", { semitones: 4 });
+    soundEngine.cue("hit", { semitones: 4 });
     onSendMatchEvent?.(furnitureId, kind, {
       type: "duel_react",
       senderId: table.myId,
@@ -5379,15 +5379,15 @@ function PartyMemoryBoard(props: PartyBoardProps) {
 
       const mine = mySeatRef.current;
       if (isSpectatorRef.current || mine === null) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
         return;
       }
 
       const won = winnerSeat === mine;
       if (won) {
-        soundEngine.play("slotWin");
+        soundEngine.cue("slotWin");
       } else {
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
       }
       onFinish(furnitureId, (finalScores[mine] ?? 0) * 15, won, summary);
     },
@@ -5425,13 +5425,13 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         const winnerName = slotsRef.current[winnerSeat]?.name || "Player";
         setStatusLabel(`${winnerName} +1`);
         if (mine !== null && winnerSeat === mine) {
-          soundEngine.play("hit", { semitones: 5 });
+          soundEngine.cue("hit", { semitones: 5 });
           pushCallout("Clean!", "perfect");
         } else {
           if (mine === null) {
-            soundEngine.play("hit", { semitones: 3 });
+            soundEngine.cue("hit", { semitones: 3 });
           } else {
-            soundEngine.play("miss");
+            soundEngine.cue("miss");
           }
           pushCallout(`${winnerName} +1`, mine === null ? "good" : "miss");
         }
@@ -5548,7 +5548,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       setShowingStep(-1);
       setStatusLabel("PLAY");
       if (playCue) {
-        soundEngine.play("coin");
+        soundEngine.cue("coin");
       }
       if (isHostRef.current) {
         for (const seat of slotsRef.current) {
@@ -5607,7 +5607,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
           if (isLast) {
             lastTileShownRef.current = true;
           }
-          soundEngine.play("synth", { variant: tile % 4 });
+          soundEngine.cue("synth", { variant: tile % 4 });
         }, step.litAtMs);
 
         if (!isLast) {
@@ -5795,10 +5795,10 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       const { outcome, nextProgress } = result;
       if (outcome === "good") {
         triggerFlash(tile, "good", 180);
-        soundEngine.play("synth", { variant: tile % 4 });
+        soundEngine.cue("synth", { variant: tile % 4 });
       } else {
         triggerFlash(tile, "miss", 320);
-        soundEngine.play("miss");
+        soundEngine.cue("miss");
         pushCallout("Fault", "miss");
       }
       onSendMatchEvent?.(furnitureId, kind, {
@@ -6103,7 +6103,7 @@ function PartyTableHub(props: MiniGameQTEProps) {
   const selectSubGame = (next: PartySubGame) => {
     if (next === subGame || table.phase !== "lobby") return;
     soundEngine.unlock();
-    soundEngine.play("button", { gain: 0.7 });
+    soundEngine.cue("button", { gain: 0.7 });
     subGameRef.current = next;
     setSubGame(next);
     onSendMatchEvent?.(game.furnitureId, partyKind, {

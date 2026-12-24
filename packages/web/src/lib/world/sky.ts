@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
+import { FullScreenQuad } from "../render/gl/screenPasses.ts";
 import { compileScreenMaterials, whenProgramsReady } from "../shaderPrograms.ts";
 
 const NOISE_SIZE = 96;
@@ -10,6 +11,7 @@ const SLICES_PER_FRAME = 4;
 const DOMES_SHOWN = 2;
 const LOWEST_LIGHT = 0.16;
 const DRIFT_KM_PER_SEC = 0.008;
+const RAINBOW_LIGHT = 0.2;
 
 const PASS_THROUGH = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 
@@ -21,11 +23,12 @@ vec3 hash33(vec3 p) {
   uint n = q.x ^ q.y ^ q.z;
   return vec3(n * uvec3(1597334673u, 3812015801u, 2798796415u)) * (1.0 / float(0xffffffffu));
 }
+vec3 wrap(vec3 cell, float period) { return cell - period * (step(period, cell) + step(2.0 * period, cell)); }
 float cells(vec3 p, float period) {
   vec3 i = floor(p); vec3 f = fract(p); float nearest = 1.0;
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
     vec3 o = vec3(x, y, z);
-    vec3 r = o + hash33(mod(i + o + period, period)) - f;
+    vec3 r = o + hash33(wrap(i + o + period, period)) - f;
     nearest = min(nearest, dot(r, r));
   }
   return 1.0 - sqrt(nearest);
@@ -36,20 +39,27 @@ float gradientNoise(vec3 p, float period) {
   for (int x = 0; x <= 1; x++) for (int y = 0; y <= 1; y++) for (int z = 0; z <= 1; z++) {
     vec3 o = vec3(x, y, z);
     vec3 w = mix(1.0 - u, u, o);
-    sum += w.x * w.y * w.z * dot(hash33(mod(i + o + period, period) + 17.0) * 2.0 - 1.0, f - o);
+    sum += w.x * w.y * w.z * dot(hash33(wrap(i + o + period, period) + 17.0) * 2.0 - 1.0, f - o);
   }
   return sum * 0.5 + 0.5;
 }
-float cellular(vec3 p, float period) {
-  return cells(p * period, period) * 0.625 + cells(p * period * 2.0, period * 2.0) * 0.25 + cells(p * period * 4.0, period * 4.0) * 0.125;
-}
+struct Octave { float cells; float cellShare; float waves; float waveShare; };
+const Octave OCTAVES[6] = Octave[6](
+  Octave(4.0, 0.625, 4.0, 0.55), Octave(8.0, 0.25, 8.0, 0.28), Octave(16.0, 0.125, 16.0, 0.17),
+  Octave(6.0, 0.625, 3.0, 0.6), Octave(12.0, 0.25, 6.0, 0.4), Octave(24.0, 0.125, 1.0, 0.0)
+);
 void main() {
   vec3 p = vec3(vUv, uSlice);
-  float soft = gradientNoise(p * 4.0, 4.0) * 0.55 + gradientNoise(p * 8.0, 8.0) * 0.28 + gradientNoise(p * 16.0, 16.0) * 0.17;
-  float billows = cellular(p, 4.0);
-  float puffy = clamp((clamp(soft * 1.5 - 0.25, 0.0, 1.0) - (billows - 1.0)) / (2.0 - billows), 0.0, 1.0);
-  float broad = gradientNoise(p * 3.0, 3.0) * 0.6 + gradientNoise(p * 6.0 + 0.5, 6.0) * 0.4;
-  gl_FragColor = vec4(puffy, cellular(p, 6.0), clamp((broad - 0.5) * 1.9 + 0.5, 0.0, 1.0), soft);
+  vec2 billows = vec2(0.0);
+  vec2 waves = vec2(0.0);
+  for (int k = 0; k < 6; k++) {
+    Octave octave = OCTAVES[k];
+    vec2 layer = k < 3 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    billows += layer * cells(p * octave.cells, octave.cells) * octave.cellShare;
+    waves += layer * gradientNoise(p * octave.waves + (k == 4 ? 0.5 : 0.0), octave.waves) * octave.waveShare;
+  }
+  float puffy = clamp((clamp(waves.x * 1.5 - 0.25, 0.0, 1.0) - (billows.x - 1.0)) / (2.0 - billows.x), 0.0, 1.0);
+  gl_FragColor = vec4(puffy, billows.y, clamp((waves.y - 0.5) * 1.9 + 0.5, 0.0, 1.0), waves.x);
 }
 `;
 
@@ -202,7 +212,7 @@ vec3 skyTowards(vec3 dir) {
   float isNight = uSkyMix.z;
   float isDay = uSkyMix.x;
 
-  if (isNight > 0.02) {
+  if (min(isNight - 0.02, max(up, toSun)) > 0.0) {
     sky += vec3(0.78, 0.86, 1.0) * starField(dir) * isNight * smoothstep(0.0, 0.25, up);
     vec3 across = normalize(cross(uSunward, vec3(0.0, 1.0, 0.0)));
     vec2 face = vec2(dot(dir, across), dot(dir, cross(across, uSunward))) / 0.034;
@@ -215,11 +225,9 @@ vec3 skyTowards(vec3 dir) {
   float sun = smoothstep(0.99935, 0.9996, toSun);
   sky += uSunOnClouds * isDay * (sun * 5.0 + pow(max(toSun, 0.0), 1400.0) * 1.1 + pow(max(toSun, 0.0), 90.0) * 0.16);
 
-  if (uRainbow > 0.01) {
-    float bow = (degrees(acos(clamp(-toSun, -1.0, 1.0))) - 39.6) / 3.0;
-    vec3 hue = clamp(vec3(1.0 - abs(bow - 0.86) * 2.6, 1.0 - abs(bow - 0.52) * 2.8, 1.0 - abs(bow - 0.2) * 2.8), 0.0, 1.0);
-    sky += hue * uRainbow * 0.3 * smoothstep(0.0, 0.12, up);
-  }
+  float fromBow = -dot(dir, normalize(uSunward * vec3(1.0, 0.3, 1.0)));
+  float bow = (degrees(acos(clamp(fromBow, -1.0, 1.0))) - 40.1) / 2.0;
+  vec3 bands = clamp(vec3(1.0 - abs(bow - 0.84) * 2.3, 1.0 - abs(bow - 0.52) * 2.6, 1.0 - abs(bow - 0.18) * 2.6), 0.0, 1.0);
 
   vec2 uv = vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, pow(up, 0.75));
   vec4 cloud = mix(textureLod(tCloudsFrom, uv, 0.0), textureLod(tCloudsTo, uv, 0.0), uCloudBlend);
@@ -228,7 +236,9 @@ vec3 skyTowards(vec3 dir) {
   float lit = cloud.r * cloud.r * (0.98 + wisp * 0.04);
   vec3 body = uSunOnClouds * lit * (3.0 + 0.9 * uSkyMix.y) + uSkyOnClouds * cloud.g;
   body = mix(body, airTowards(vec3(dir.x, 0.02, dir.z)), cloud.b * 0.72);
-  return mix(sky, body, cover * smoothstep(0.004, 0.06, up));
+  vec3 behind = mix(sky, body, cover * smoothstep(0.004, 0.06, up));
+  float strongest = max(bands.r, max(bands.g, bands.b));
+  return mix(behind, bands / max(strongest, 0.01) + behind * 0.4, smoothstep(0.0, 1.0, strongest) * uRainbow * smoothstep(0.03, 0.42, up) * (1.0 - 0.6 * cover));
 }
 `;
 
@@ -236,6 +246,7 @@ export interface SkyState {
   readonly sunward: THREE.Vector3;
   readonly day: number;
   readonly rain: number;
+  readonly rainbow: number;
   readonly timeSec: number;
   readonly isSeen: boolean;
 }
@@ -258,7 +269,7 @@ const hue = (zenith: number, horizon: number, glow: number, sun: number, ambient
 const NOON = hue(0x2f86e6, 0xc4e6f8, 0xfff1d2, 0xfff8ea, 0x86b1ec);
 const DUSK = hue(0x3f5fb4, 0xf2b9a0, 0xff9a52, 0xffa468, 0x8f86bd);
 const NIGHT = hue(0x0a1432, 0x24365f, 0x3c5788, 0x7f9bd0, 0x1b2748);
-const STORM = hue(0x66788f, 0xa9b7c4, 0xc3ccd2, 0xc9d2d8, 0x8593a4);
+const STORM = hue(0x757c85, 0xb0b6ba, 0xc6cacc, 0xcdd1d3, 0x90979e);
 
 function volume(): THREE.WebGL3DRenderTarget {
   const target = new THREE.WebGL3DRenderTarget(NOISE_SIZE, NOISE_SIZE, NOISE_SIZE, { depthBuffer: false });
@@ -315,13 +326,13 @@ export class Sky {
     this.#showDomes();
   }
 
-  async open(renderer: THREE.WebGLRenderer): Promise<void> {
+  async open(renderer: SceneRenderer): Promise<void> {
     compileScreenMaterials(renderer, this.#domes[0]!, [this.#noiseMaterial, this.#material]);
     await whenProgramsReady(renderer);
     this.#isOpen = true;
   }
 
-  update(renderer: THREE.WebGLRenderer, state: SkyState): void {
+  update(renderer: SceneRenderer, state: SkyState): void {
     this.#mix(state);
     if (!this.#isOpen || (!state.isSeen && this.#domesPainted >= DOMES_SHOWN)) return;
     if (this.#slice < NOISE_SIZE) {
@@ -346,7 +357,6 @@ export class Sky {
     for (const dome of this.#domes) dome.dispose();
     this.#noiseMaterial.dispose();
     this.#material.dispose();
-    this.#quad.dispose();
   }
 
   #showDomes(): void {
@@ -354,7 +364,7 @@ export class Sky {
     this.uniforms.tCloudsTo.value = this.#domes[1]!.texture;
   }
 
-  #stirNoise(renderer: THREE.WebGLRenderer): void {
+  #stirNoise(renderer: SceneRenderer): void {
     const before = renderer.getRenderTarget();
     this.#quad.material = this.#noiseMaterial;
     for (const last = this.#slice + SLICES_PER_FRAME; this.#slice < last; this.#slice += 1) {
@@ -375,7 +385,7 @@ export class Sky {
     uCover!.value = 0.74 + rain * 0.34;
   }
 
-  #bake(renderer: THREE.WebGLRenderer, dome: THREE.WebGLRenderTarget, x: number, y: number, width: number, height: number): void {
+  #bake(renderer: SceneRenderer, dome: THREE.WebGLRenderTarget, x: number, y: number, width: number, height: number): void {
     const before = renderer.getRenderTarget();
     dome.scissor.set(x, y, width, height);
     renderer.setRenderTarget(dome);
@@ -383,7 +393,7 @@ export class Sky {
     renderer.setRenderTarget(before);
   }
 
-  #mix({ sunward, day, rain }: SkyState): void {
+  #mix({ sunward, day, rain, rainbow }: SkyState): void {
     const u = this.uniforms;
     const dusk = THREE.MathUtils.smoothstep(day, 0.14, 0.42) * (1 - THREE.MathUtils.smoothstep(day, 0.5, 0.86));
     const storm = rain * (0.35 + day * 0.5);
@@ -400,6 +410,6 @@ export class Sky {
       dusk * (1 - rain * 0.8),
       1 - THREE.MathUtils.smoothstep(day, 0.08, 0.36),
     );
-    u.uRainbow.value = 4 * rain * (1 - rain) * THREE.MathUtils.smoothstep(day, 0.4, 0.7);
+    u.uRainbow.value = rainbow * RAINBOW_LIGHT * THREE.MathUtils.smoothstep(day, 0.4, 0.7);
   }
 }

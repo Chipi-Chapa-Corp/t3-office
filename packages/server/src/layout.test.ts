@@ -137,6 +137,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -285,6 +286,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       ],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => new Map<string, number>(),
       setRoomSlot: () => {},
     } as unknown as HostRegistry;
@@ -317,7 +319,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
         ];
       } else if (action < 0.72 && activeThreads.length > 0) {
         const idx = Math.floor(rand() * activeThreads.length);
-        const nextCount = Math.floor(rand() * 20);
+        const nextCount = Math.floor(rand() * 45);
         activeThreads = activeThreads.map((t, i) =>
           i === idx
             ? { ...t, subagents: Array.from({ length: nextCount }, (_, s) => makeSub(t.id, s)) }
@@ -462,6 +464,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -523,6 +526,8 @@ describe("buildOfficeLayout & spatial proximity", () => {
       top2Before.rect.y + 260,
       "down",
     );
+    const onTownSeat = office.addAvatar({ id: "av-bench", name: "Dana" });
+    office.sitAvatar(onTownSeat.id, "seat:bench-1-1", standingAvatar.x, standingAvatar.y, 0);
 
     const manySubs = Array.from({ length: 7 }, (_, i) => ({
       id: `sub-${i}`,
@@ -597,6 +602,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
     expect(seatedAfter.activeZoneId).toBe(top2After.mainDeskZoneId);
 
     const standingAfter = office.getAvatar(standingAvatar.id)!;
+    expect(office.getAvatar(onTownSeat.id)).toMatchObject({ x: standingAfter.x, y: standingAfter.y, sittingOnId: "seat:bench-1-1" });
     expect(standingAfter.x).toBe(top2Before.rect.x + 200 + top2Dx);
     expect(standingAfter.y).toBe(top2Before.rect.y + 260);
     expect(standingAfter.activeZoneId).toBe(top2After.mainDeskZoneId);
@@ -625,6 +631,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -783,6 +790,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -881,6 +889,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);

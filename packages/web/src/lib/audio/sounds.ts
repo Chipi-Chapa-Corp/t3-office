@@ -841,28 +841,6 @@ export const SOUNDS = {
       });
     },
   },
-  sipSoda: {
-    variants: 3,
-    seconds: 0.5,
-    level: -40.5,
-    reach: 8,
-    render(out, random) {
-      addAir(out, random, { at: 0, seconds: 0.27, peak: 0.65, hz: 1500, sweep: 1, focus: 2, gain: 0.12 });
-      for (let gulp = 0; gulp < 2; gulp += 1) addBubble(out, between(random, 230, 300), 0.27 + gulp * 0.11, 0.14);
-      addFriction(out, random, { at: 0.05, seconds: 0.44, low: 3500, high: 12000, gain: 0.012, grain: 400 });
-    },
-  },
-  sipCoffee: {
-    variants: 3,
-    seconds: 0.5,
-    level: -40.3,
-    reach: 8,
-    render(out, random) {
-      addAir(out, random, { at: 0, seconds: 0.32, peak: 0.7, hz: 1900, sweep: 1.2, focus: 2, gain: 0.12 });
-      addFriction(out, random, { at: 0.04, seconds: 0.29, peak: 0.7, low: 650, high: 2900, gain: 0.06, grain: 45 });
-      addBubble(out, between(random, 200, 250), 0.37, 0.14);
-    },
-  },
   hit: {
     variants: 1,
     seconds: 0.5,
@@ -951,12 +929,12 @@ export const SOUNDS = {
   },
   bite: {
     variants: 4,
-    seconds: 0.36,
+    seconds: 0.6,
     level: -46,
     reach: 10,
     echo: 0.1,
     render(out, random) {
-      let at = 0.004;
+      let at = 0.24;
       for (const gain of [0.5, 1, 0.55, 0.7, 0.3]) {
         for (let crack = 0; crack < 6; crack += 1) {
           addImpact(out, random, APPLE, { at: at + 0.022 * random() ** 1.5, gain: gain * between(random, 0.1, 1) ** 2, contact: between(random, 0.00005, 0.00015), pitch: between(random, 0.6, 1.05) });

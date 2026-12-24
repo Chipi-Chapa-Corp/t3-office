@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type SwayBody, createSway } from "./bodySway3d.ts";
+import { type Posture, type SwayBody, createSway } from "./bodySway3d.ts";
 
 export interface GaitBody extends SwayBody {
   readonly root: THREE.Object3D;
@@ -7,10 +7,22 @@ export interface GaitBody extends SwayBody {
   readonly legs: readonly [LegJoints, LegJoints];
 }
 
+interface GroundPoint {
+  readonly z: number;
+  readonly y: number;
+}
+
 interface LegJoints {
   readonly hip: THREE.Object3D;
   readonly knee: THREE.Object3D;
   readonly ankle: THREE.Object3D;
+  readonly footprint: readonly GroundPoint[];
+}
+
+interface ArmHang {
+  readonly arm: number;
+  readonly spread: number;
+  readonly elbow: number;
 }
 
 interface Arms {
@@ -28,7 +40,7 @@ export interface GaitFrame {
 }
 
 export interface Gait {
-  step(dt: number, isGrounded: boolean): GaitFrame;
+  step(dt: number, isGrounded: boolean, posture?: Posture): GaitFrame;
   release(): void;
 }
 
@@ -40,9 +52,7 @@ export interface Leg extends LegJoints {
   readonly sole: readonly SolePoint[];
 }
 
-interface SolePoint {
-  readonly z: number;
-  readonly y: number;
+interface SolePoint extends GroundPoint {
   readonly rolled: number;
 }
 
@@ -80,6 +90,7 @@ interface Style {
   readonly crouch: number;
 }
 
+const UPRIGHT: Posture = { aside: 0, arch: 0 };
 const GRAVITY = 9.8;
 const STRIDE_FACTOR = 2.3;
 const STRIDE_EXPONENT = 0.6;
@@ -123,12 +134,29 @@ const hipSpot = new THREE.Vector3();
 const turn = new THREE.Quaternion();
 const footTurn = new THREE.Quaternion();
 const shinTurn = new THREE.Quaternion();
+const bodyTurn = new THREE.Quaternion();
+const intoBody = new THREE.Matrix4();
+
+function verticesUnder(ankle: THREE.Object3D): GroundPoint[] {
+  ankle.updateWorldMatrix(true, true);
+  const toAnkle = ankle.matrixWorld.clone().invert();
+  const vertices: GroundPoint[] = [];
+  ankle.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const position: THREE.BufferAttribute = object.geometry.getAttribute("position");
+    for (let index = 0; index < position.count; index += 1) {
+      const { z, y } = point.fromBufferAttribute(position, index).applyMatrix4(object.matrixWorld).applyMatrix4(toAnkle);
+      vertices.push({ z, y });
+    }
+  });
+  return vertices;
+}
 
 export function findGaitBody(root: THREE.Object3D): GaitBody | null {
   const [bodyPivot, spine, neck, head] = ["Body", "Spine", "Neck", "Head"].map((joint) => root.getObjectByName(`${joint}Pivot`));
   const [left, right] = ["Left", "Right"].map((side): LegJoints | null => {
     const [hip, knee, ankle] = ["Leg", "Knee", "Ankle"].map((joint) => root.getObjectByName(`${side}${joint}Pivot`));
-    return hip && knee && ankle ? { hip, knee, ankle } : null;
+    return hip && knee && ankle ? { hip, knee, ankle, footprint: verticesUnder(ankle) } : null;
   });
   return bodyPivot && spine && neck && head && left && right
     ? { root, bodyPivot, spine, neck, head, legs: [left, right] }
@@ -162,6 +190,13 @@ export function planArmSwing(legLead: number, running: number): { readonly arm: 
   return { arm: back - 0.1 * running, elbow: -mix(0.2, 1.35, running) - Math.max(0, -back) * 0.4 };
 }
 
+export function hangArms(seconds: number) {
+  return [-1, 1].map((side) => {
+    const drift = Math.sin(seconds * 0.7 + side) * 0.03;
+    return { arm: 0.1 + drift, spread: side * 0.075, elbow: -0.36 - side * 0.07 + drift };
+  }) as [ArmHang, ArmHang];
+}
+
 export function swingArms({ leftArm, rightArm, leftElbow, rightElbow }: Arms, leftLead: number, running: number): void {
   const left = planArmSwing(leftLead, running);
   const right = planArmSwing(-leftLead, running);
@@ -171,19 +206,9 @@ export function swingArms({ leftArm, rightArm, leftElbow, rightElbow }: Arms, le
   if (rightElbow) rightElbow.rotation.x = right.elbow;
 }
 
-function measureSole(ankle: THREE.Object3D): SolePoint[] {
-  const toAnkle = ankle.matrixWorld.clone().invert();
-  const vertices: { readonly z: number; readonly y: number }[] = [];
-  ankle.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const position: THREE.BufferAttribute = object.geometry.getAttribute("position");
-    for (let index = 0; index < position.count; index += 1) {
-      const { z, y } = point.fromBufferAttribute(position, index).applyMatrix4(object.matrixWorld).applyMatrix4(toAnkle);
-      vertices.push({ z, y });
-    }
-  });
-  const outline: typeof vertices = [];
-  for (const vertex of vertices.sort((a, b) => a.z - b.z || b.y - a.y)) {
+function measureSole(footprint: readonly GroundPoint[]): SolePoint[] {
+  const outline: GroundPoint[] = [];
+  for (const vertex of [...footprint].sort((a, b) => a.z - b.z || b.y - a.y)) {
     while (outline.length > 1) {
       const [before, last] = [outline.at(-2)!, outline.at(-1)!];
       if ((last.z - before.z) * (vertex.y - before.y) > (last.y - before.y) * (vertex.z - before.z)) break;
@@ -201,12 +226,11 @@ function measureSole(ankle: THREE.Object3D): SolePoint[] {
   return outline.map(({ z, y }, index) => ({ z, y, rolled: rolled[index]! - rolled[lowest]! + outline[lowest]!.z }));
 }
 
-export function measureLeg({ hip, knee, ankle }: LegJoints): Leg {
-  const sole = measureSole(ankle);
+export function measureLeg(joints: LegJoints): Leg {
+  const { knee, ankle } = joints;
+  const sole = measureSole(joints.footprint);
   return {
-    hip,
-    knee,
-    ankle,
+    ...joints,
     thigh: Math.hypot(knee.position.y, knee.position.z),
     shin: Math.hypot(ankle.position.y, ankle.position.z),
     shinLean: Math.atan2(ankle.position.z, -ankle.position.y),
@@ -215,8 +239,8 @@ export function measureLeg({ hip, knee, ankle }: LegJoints): Leg {
   };
 }
 
-export function bendLeg({ hip, knee, thigh, shin, shinLean }: Leg, target: THREE.Vector3): void {
-  const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(DEEPEST_KNEE));
+export function bendLeg({ hip, knee, thigh, shin, shinLean }: Leg, target: THREE.Vector3, deepest = DEEPEST_KNEE): void {
+  const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(deepest));
   const roll = Math.atan2(target.x, Math.max(-target.y, LOWEST_ROLL * (thigh + shin)));
   const down = target.x * Math.sin(roll) - target.y * Math.cos(roll);
   const distance = Math.min((thigh + shin) * LONGEST_REACH, Math.max(folded, Math.hypot(down, target.z)));
@@ -447,7 +471,7 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
 
   const sagToReach = (foot: Foot, height: number): number => {
     const { hip, thigh, shin } = foot.leg;
-    hip.getWorldPosition(hipSpot);
+    hipSpot.copy(hip.position).applyMatrix4(bodyPivot.matrixWorld);
     const ankle = ankleSpot(foot);
     const aside = Math.hypot(ankle.x - hipSpot.x, ankle.z - hipSpot.z);
     const reach = (thigh + shin) * LONGEST_REACH * scale;
@@ -463,14 +487,16 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
 
   const reachAnkle = (foot: Foot) => {
     const { hip, knee, ankle } = foot.leg;
-    bendLeg(foot.leg, bodyPivot.worldToLocal(ankleSpot(foot)).sub(hip.position));
+    bendLeg(foot.leg, ankleSpot(foot).applyMatrix4(intoBody).sub(hip.position));
     footTurn.setFromAxisAngle(UP, foot.yaw).multiply(turn.setFromAxisAngle(RIGHT, foot.tilt));
-    bodyPivot.getWorldQuaternion(shinTurn).multiply(hip.quaternion).multiply(knee.quaternion);
+    shinTurn.copy(bodyTurn).multiply(hip.quaternion).multiply(knee.quaternion);
     ankle.quaternion.copy(shinTurn.invert().multiply(footTurn));
   };
 
   const pose = (height: number) => {
     bodyPivot.position.y = height * (legLength / scale);
+    bodyPivot.getWorldQuaternion(bodyTurn);
+    intoBody.copy(bodyPivot.matrixWorld).invert();
     for (const foot of feet) reachAnkle(foot);
   };
 
@@ -485,7 +511,7 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
         leg.ankle.rotation.set(0, 0, 0);
       }
     },
-    step(dt, isGrounded) {
+    step(dt, isGrounded, posture = UPRIGHT) {
       bodyPivot.updateWorldMatrix(true, false);
       point.set(0, 0, 1).transformDirection(bodyPivot.matrixWorld);
       const lastYaw = yaw;
@@ -537,7 +563,8 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
       if (isMoving) phase = wrap(phase + distance / (style.stride * legLength));
       const { lead, stance } = beat(style);
       const leftLead = (lead + skipped.lead) * effort;
-      sway.step({ leftLead: lead + skipped.lead, leftStance: stance + skipped.stance, running: style.running, effort }, push, dt);
+      sway.step({ leftLead: lead + skipped.lead, leftStance: stance + skipped.stance, running: style.running, effort }, push, posture, dt);
+      bodyPivot.updateWorldMatrix(true, false);
 
       if (!isGrounded) {
         for (const foot of feet) {
@@ -550,7 +577,6 @@ export function createGait({ root, bodyPivot, spine, neck, head, legs }: GaitBod
         pose(0);
         return { isMoving, leftLead: 0, running: style.running, landed: false };
       }
-
 
       const height = hipHeight(style);
       let landed = false;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { boxBody } from "../spots.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const WIDTH = 0.17;
 const HEIGHT = 0.25;
@@ -21,6 +22,7 @@ export const book: ThingSpec = {
   name: "Book",
   model: "book",
   isSolid: false,
+  afloat: CALM,
   pieces: ({ used, beat }) => [
     { asset: "book#right", matrix: STILL },
     { asset: "book#left", matrix: swing(Math.PI * (1 - ease(used))) },
@@ -28,12 +30,13 @@ export const book: ThingSpec = {
   ],
   paints: [0x8c3b3b, 0x2f5d62, 0xc58b3a, 0x46507a, 0x5f7a4a],
   halfLength: HEIGHT / 2,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest, { ...rest, roll: Math.PI }] },
+  body: boxBody([-WIDTH / 2, 0, 0], [WIDTH, THICK * 2, HEIGHT], 0.2, 0.6),
   carry: {
     type: "held",
     at: [-0.24, 1, 0.26],
     turn: [0.25, 0.15, 1.35],
-    hands: [[-0.1, -0.02, -0.02], null],
+    hands: [{ at: [0, -0.01, -0.02], palm: [1, 0, 0], fingers: null, fold: 0.15 }, null],
     gaze: 0,
     view: { at: [-0.12, -0.3, 0.5], turn: [-0.5, 0.2, 0.2] },
   },
@@ -46,12 +49,12 @@ export const book: ThingSpec = {
     hold: {
       at: [0, 1.16, 0.38],
       turn: [-0.8, 0, 0],
-      hands: [[-0.165, -0.012, -0.07], [0.165, -0.012, -0.07]],
+      hands: [{ at: [-0.14, -0.02, -0.06], palm: [0.3, 1, 0], fingers: null, fold: 0.05 }, { at: [0.14, -0.02, -0.06], palm: [-0.3, 1, 0], fingers: null, fold: 0.05 }],
       gaze: 0.42,
       view: { at: [0, -0.17, 0.43], turn: [-1.02, 0, 0] },
     },
   },
-  sound: (play, moment) => (moment === "step" ? play("page") : play("ballKnock", 0.2)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBookFlip() : sounds.playBallKnock(loudness * 0.2)),
 };
 
 function drawPage(a: Carver, side: -1 | 1, hasPicture: boolean): void {

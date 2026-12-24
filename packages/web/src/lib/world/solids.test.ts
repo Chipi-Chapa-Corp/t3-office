@@ -5,27 +5,33 @@ import {
   findOfficePath,
   WORLD_SCALE,
 } from "@t3-office/protocol";
+import { ColliderField } from "../colliderField.ts";
 import { loadModel } from "../modelLoader.ts";
-import { buildOfficeWorld3D } from "../office3dBuilder.ts";
+import { type BuiltOfficeWorld, buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { sampleGroundHeight } from "../physics/groundHeight.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
-import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
-import { type Kit, unpackKit } from "./kit.ts";
+import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
+import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, type Placement, SHRUBS, toLocalSpot } from "./plan.ts";
 import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
-import { carveKit } from "./workshop.ts";
+import { venueOf } from "../venues/index.ts";
 
-const PLANTED: ReadonlySet<string> = new Set(["bush_a"]);
+const PLANTED: ReadonlySet<string> = new Set(["bush_a", "hydrangea"]);
+const HANGS_FROM_A_BALLOON = "balloon_basket";
 const MAX_GAP = 0.05;
 const layout = createMap(8, 7);
-let kit: Kit;
+let kit: KitModels;
+let office: BuiltOfficeWorld;
+let place: Neighbourhood;
 
 beforeAll(async () => {
   stubBrowser();
-  await Promise.all(listModelFiles().map((model) => loadModel(model)));
-  kit = unpackKit(carveKit());
+  await Promise.all(MODELS.map((model) => loadModel(model)));
+  kit = carveGeometries();
+  office = buildOfficeWorld3D(layout);
+  place = new Neighbourhood(layout, office.exteriorFootprint);
 }, 60_000);
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -37,7 +43,7 @@ describe("the neighbourhood is built the way it looks", () => {
   }, 60_000);
 
   it("fits out every shop with goods of its own trade that the workshop knows how to carve", () => {
-    const { shops } = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+    const { shops } = place;
     const stock = new Map<string, Set<string>>();
     for (const [i, shop] of shops.list.entries()) {
       const goods = shops.fittings[i]!.map(({ placement }) => placement);
@@ -48,7 +54,7 @@ describe("the neighbourhood is built the way it looks", () => {
         expect(out).toBeGreaterThan(shop.back);
         expect(out).toBeLessThan(0);
       }
-      stock.set(shop.trade, new Set([...(stock.get(shop.trade) ?? []), ...goods.map(({ asset }) => asset)]));
+      if (!venueOf(shop.trade)) stock.set(shop.trade, new Set([...(stock.get(shop.trade) ?? []), ...goods.map(({ asset }) => asset)]));
     }
     const wares = [...stock.values()].map((assets) => [...assets].sort().join());
     expect(stock.size).toBeGreaterThan(12);
@@ -56,11 +62,9 @@ describe("the neighbourhood is built the way it looks", () => {
   });
 
   it("stands every prop on the ground", () => {
-    const office = buildOfficeWorld3D(layout);
-    const place = new Neighbourhood(layout, office.exteriorFootprint);
     const world = { offices: [office], exterior: place, layout };
     const standing = [...place.plan.placements, ...place.garden.placements].filter(
-      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && inQuad(place.plan.walkable, x, z),
+      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && asset !== HANGS_FROM_A_BALLOON && inQuad(place.plan.walkable, x, z),
     );
     const adrift = standing.flatMap(({ asset, x, y, z }) => {
       const gap = y - sampleGroundHeight(world, x, z);
@@ -70,7 +74,6 @@ describe("the neighbourhood is built the way it looks", () => {
   });
 
   it("lets a walker push through shrubs and step over stones, slowed and lifted by them", () => {
-    const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
     const within = ({ x, z }: Placement) => inQuad(place.plan.walkable, x, z);
     const isFree = ({ x, z }: Placement) => place.colliders.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) > 0);
     const shrubs = place.garden.placements.filter((prop) => SHRUBS.has(prop.asset) && within(prop));
@@ -85,9 +88,9 @@ describe("the neighbourhood is built the way it looks", () => {
   });
 
   it("leaves a clear way from the kerb to every room", () => {
-    const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
     const outdoorColliders = [...place.colliders, ...collideFurnishing(layout, [])];
     const grid = buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders });
+    const field = new ColliderField(outdoorColliders);
     const { kerbX, slotZ } = place.pickupRoad;
     for (const z of slotZ) {
       const kerb = { x: (kerbX + 0.5) / WORLD_SCALE, y: z / WORLD_SCALE };
@@ -98,7 +101,7 @@ describe("the neighbourhood is built the way it looks", () => {
           const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 5);
           for (let k = 0; k <= steps; k += 1) {
             const at = { x: from.x + ((to.x - from.x) * k) / steps, y: from.y + ((to.y - from.y) * k) / steps };
-            expect(Math.min(...outdoorColliders.map((collider) => distanceToCollider(collider, at.x, at.y)))).toBeGreaterThan(0);
+            expect(field.around(at.x, at.y).filter((collider) => distanceToCollider(collider, at.x, at.y) <= 0)).toEqual([]);
           }
         }
       }

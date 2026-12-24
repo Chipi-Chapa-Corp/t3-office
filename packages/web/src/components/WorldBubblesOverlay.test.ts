@@ -35,6 +35,7 @@ const render = (speaker: AgentSpeaker | null) =>
     expandedChatOpen: false,
     onExpandChat: () => {},
     speaker,
+    robotAskCard: null,
     onVisitSpeaker: () => {},
   }));
 
