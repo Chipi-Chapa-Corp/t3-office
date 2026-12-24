@@ -73,8 +73,8 @@ export const DISHES = {
   scallion_pinch: carve(1211, 0.15, (a) => scattered(a, 18, 0.105, (x, y) => scallionRing(a, [x, y, 0.045 - Math.hypot(x, y) * 0.35 + a.random() * 0.02]))),
   corn_pinch: carve(1212, 0.15, (a) => scattered(a, 17, 0.095, (x, y) => cornKernel(a, [x, y, 0.045 - Math.hypot(x, y) * 0.35 + a.random() * 0.012]))),
   butter: carve(1213, 0, (a) => {
-    a.lathe([[0.13, 0], [0.1, 0.012], [0, 0.014]], FLAT, 0xffd964, 16, { ...GLOSSY, isOpen: true, stretch: [1.2, 0.9, 1] });
-    a.box([0.15, 0.14, 0.07], [-0.01, 0, 0.044], 0xffe27a, 0.016, { ...GLOSSY, turn: [0.12, 0.08, 0.5] });
+    a.lathe([[0.13, 0], [0.1, 0.012], [0, 0.014]], FLAT, 0xf2ae1e, 16, { ...GLOSSY, isOpen: true, stretch: [1.2, 0.9, 1] });
+    a.box([0.15, 0.14, 0.07], [-0.01, 0, 0.044], 0xffc93a, 0.016, { ...GLOSSY, turn: [0.12, 0.08, 0.5] });
   }),
   chili_threads: carve(1214, 0, (a) => {
     for (let i = 0; i < 16; i += 1) {

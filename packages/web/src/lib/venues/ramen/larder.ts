@@ -55,8 +55,11 @@ const tablet = (seed: number, picture: (a: Carver) => void) => (): Carver => {
   const a = new Carver(seed, 0);
   a.box([0.125, 0.016, 0.48], [0, 0, -0.26], 0xffffff, 0.004, { smooth: 80, paint: true });
   a.at([0, -0.0095, -0.13], [Math.PI / 2, 0, 0], () => picture(a));
-  for (const [i, width] of [0.062, 0.04, 0.056, 0.03].entries()) a.quad(width, 0.011, [(i % 2) * 0.006 - 0.003, -0.0095, -0.25 - i * 0.042], INK);
-  a.quad(0.011, 0.15, [0, -0.0098, -0.31], INK);
+  for (const top of [-0.245, -0.325, -0.405]) {
+    const lean = (a.random() - 0.5) * 0.5;
+    for (let i = 0; i < 2; i += 1) a.quad(0.034 + a.random() * 0.032, 0.01, [(a.random() - 0.5) * 0.012, -0.0095, top - i * 0.03], INK);
+    a.quad(0.01, 0.03 + a.random() * 0.028, [(a.random() - 0.5) * 0.034, -0.0098, top - 0.018], INK, { turn: [0, lean, 0] });
+  }
   return a;
 };
 
