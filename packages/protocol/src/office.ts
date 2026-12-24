@@ -3,6 +3,7 @@ import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchem
 import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
 import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
+import { QuarterNameSchema } from "./quarters.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
@@ -20,11 +21,13 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
+import { CellarChangedSchema, CellarStateSchema, PullLeverSchema, StayInCellarSchema } from "./cellar.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChronicleOpenedSchema, DeedToldSchema, ElsewhereSchema, EnterElsewhereSchema, LeaveElsewhereSchema, RestartElsewhereSchema, TellDeedSchema } from "./elsewhere.ts";
 import { FacingSchema } from "./facing.ts";
 import { StreetReportSchema } from "./streets.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
+import { reanchorInQuarter } from "./walkable.ts";
 import {
   AddBoardFileSchema,
   BoardChangedSchema,
@@ -162,8 +165,9 @@ export const OfficeLayoutSchema = z.object({
   zones: z.array(OfficeZoneSchema),
   newRoomDoor: OfficeZoneSchema,
   janitorRoom: JanitorRoomSchema.optional(),
+  quarters: z.array(QuarterNameSchema).readonly(),
 });
-export type OfficeLayout = z.infer<typeof OfficeLayoutSchema>;
+export type OfficeLayout= z.infer<typeof OfficeLayoutSchema>;
 
 export const VoiceSourceKindSchema = z.enum(["browser", "discord"]);
 export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
@@ -416,7 +420,7 @@ export function reanchorPointForLayoutShift(
     if (nx === x && ny === y) return null;
     return { x: nx, y: ny };
   }
-  return null;
+  return reanchorInQuarter(x, y, prevLayout, nextLayout);
 }
 
 export const FurnitureKindSchema = z.enum([
@@ -753,6 +757,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
+  PullLeverSchema,
+  StayInCellarSchema,
   ConveneMeetingSchema,
   SayAtMeetingSchema,
   DismissMeetingSchema,
@@ -1058,6 +1064,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   SketchWantedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
+  CellarChangedSchema,
   MeetingsSchema,
   BenchUpdatedSchema,
   ChronicleOpenedSchema,
@@ -1099,6 +1106,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     things: z.array(ThingStateSchema),
     runs: z.array(RunSchema),
     champions: ChampionsSchema,
+    cellar: CellarStateSchema,
     benches: z.array(BenchSchema),
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,

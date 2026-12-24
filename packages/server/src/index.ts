@@ -17,11 +17,11 @@ import {
   findNearestWalkablePoint,
   FrontendBuildInfoSchema,
   isNavPointWalkable,
+  isPointWalkable,
   isTownSeat,
   type CatPlan,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
-  getOfficeExteriorBounds,
   paintOfCan,
   VINYL_TRACKS,
   getSkateparkBounds,
@@ -75,6 +75,7 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
+import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
 import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
@@ -1740,6 +1741,7 @@ export async function startOfficeServer(
     const room = findRoomAt({ x, y });
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
+  const cellar = new CellarSwitchboard(broadcast);
   const streetWatch = new StreetWatch({
     ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
     tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
@@ -3257,6 +3259,7 @@ export async function startOfficeServer(
         things: thingDesk.all,
         runs: arcade.runs,
         champions: arcade.champions,
+        cellar: cellar.state,
         benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
@@ -3297,6 +3300,11 @@ export async function startOfficeServer(
 
     if (msg.type === "start_run" || msg.type === "play_run") {
       arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (msg.type === "pull_lever" || msg.type === "stay_in_cellar") {
+      cellar.handle(msg, avatarId);
       return;
     }
 
@@ -3511,7 +3519,6 @@ export async function startOfficeServer(
       const clampedDist = Math.min(dist, maxDist);
       const nx = dx / dist;
       const ny = dy / dist;
-      const ext = getOfficeExteriorBounds(layout);
       const others = office.getAvatars().filter((a) => a.id !== avatarId);
       let toX = fromX;
       let toY = fromY;
@@ -3519,7 +3526,7 @@ export async function startOfficeServer(
       for (let s = 6; s <= clampedDist; s += 6) {
         const px = fromX + nx * s;
         const py = fromY + ny * s;
-        if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
+        if (!isPointWalkable(px, py, layout, 12)) {
           break;
         }
         if (!isNavPointWalkable(bodyGrid, px, py)) {
@@ -4765,6 +4772,7 @@ export async function startOfficeServer(
         janitor.stop();
         cat.stop();
         thingDesk.stop();
+        cellar.stop();
         clearInterval(standProbeTimer);
         clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);

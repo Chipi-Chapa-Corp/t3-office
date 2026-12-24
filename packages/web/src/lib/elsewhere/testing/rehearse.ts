@@ -2,7 +2,7 @@ import { type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protoc
 import type { Moment as CatMoment } from "../../cat/journey.ts";
 import { ColliderField } from "../../colliderField.ts";
 import { resolveCircleCollisions } from "../../collisions.ts";
-import { createSkeleton } from "../../people/skeleton.ts";
+import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { collidePieces } from "../../venues/livingVenue.ts";
 import type { Deed, Piece, VenuePack } from "../../venues/venue.ts";
@@ -78,7 +78,7 @@ export class Rehearsal {
       signal: () => undefined,
       shine: () => undefined,
       play: () => undefined,
-      bend: (_, bend) => bend(this.#body),
+      bend: (_, bend) => bend(this.#body, bearerBodyOf(gaitBodyOf(this.#body.root, this.#body), this.#body)),
       cast: () => undefined,
       lead: (cat) => void (this.cat = cat),
       breathe: () => undefined,

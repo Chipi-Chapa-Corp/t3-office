@@ -75,20 +75,20 @@ describe("the neighbourhood is built the way it looks", () => {
 
   it("lets a walker push through shrubs and step over stones, slowed and lifted by them", () => {
     const within = ({ x, z }: Placement) => inQuad(place.plan.walkable, x, z);
-    const isFree = ({ x, z }: Placement) => place.colliders.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) > 0);
+    const isFree = ({ x, z }: Placement) => place.town.colliders.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) > 0);
     const shrubs = place.garden.placements.filter((prop) => SHRUBS.has(prop.asset) && within(prop));
     const stones = place.garden.placements.filter((prop) => isSteppedOver(prop) && within(prop));
     expect(shrubs.filter(isFree).length).toBeGreaterThan(10);
     expect(stones.filter(isFree).length).toBeGreaterThan(5);
-    for (const { x, z } of shrubs) expect(place.thicknessAt(x, z)).toBeGreaterThan(0.5);
+    for (const { x, z } of shrubs) expect(place.town.thicknessAt(x, z)).toBeGreaterThan(0.5);
     for (const { x, z } of stones) {
-      expect(place.footingAt(x, z)).toBeGreaterThan(0);
-      expect(place.footingAt(x, z)).toBeLessThanOrEqual(STEP_OVER);
+      expect(place.town.footingAt(x, z)).toBeGreaterThan(0);
+      expect(place.town.footingAt(x, z)).toBeLessThanOrEqual(STEP_OVER);
     }
   });
 
   it("leaves a clear way from the kerb to every room", () => {
-    const outdoorColliders = [...place.colliders, ...collideFurnishing(layout, [])];
+    const outdoorColliders = [...place.town.colliders, ...collideFurnishing(layout, [])];
     const grid = buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders });
     const field = new ColliderField(outdoorColliders);
     const { kerbX, slotZ } = place.pickupRoad;

@@ -1,13 +1,11 @@
 import * as THREE from "three";
-import { BLOCK_Y, GROUND_Y } from "../levels.ts";
 import { boundsOf, overlaps, padded, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
 import { cutHole, type Edge, SURFACE_PARTS, type SurfaceVertices } from "../surfaceCut.ts";
-import { type Cellar, STAIRS } from "./cellarPlan.ts";
+import { type Cellar, LAWN_OVER_FLOOR, STAIRS } from "./cellarPlan.ts";
 
 const REACH = 7;
 const ABOVE_STREET = 0.4;
-export const LAWN_OVER_FLOOR = STAIRS.depth - (BLOCK_Y - GROUND_Y);
 const SPARE = 1.5;
 
 type Point = readonly [number, number];

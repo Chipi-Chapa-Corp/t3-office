@@ -2,7 +2,8 @@ import type { Piece } from "../../venues/venue.ts";
 import type { Quad } from "../../world/plan.ts";
 import { seeded } from "../../world/random.ts";
 import { CEILING, EARTH_TILE, FLOOR_TILE, PENDANT } from "./sizes.ts";
-import { quadOf, type ShiftPlan, WALL, type WallRun } from "./shiftPlan.ts";
+import { LAST_LETTER, LETTERS, typedOn } from "./paper.ts";
+import { quadOf, type ShiftPlan, TYPISTS, WALL, type WallRun } from "./shiftPlan.ts";
 import type { RoomBelow } from "./sketch.ts";
 
 const PANEL = 2.4;
@@ -84,6 +85,8 @@ export function dressShift(plan: ShiftPlan): { readonly pieces: Piece[]; readonl
       { asset: "old_desk", at: [sitter[0] + 1.02, 0, sitter[1]], turn: -QUARTER },
       { asset: "old_chair", at: [sitter[0], 0, sitter[1]], turn: -QUARTER },
       { asset: "typewriter", at: [sitter[0] + 0.85, 0.76, sitter[1]], turn: -QUARTER },
+      ...typedOn([sitter[0] + 0.85, 0.76, sitter[1]], LAST_LETTER),
+      ...TYPISTS.flatMap((typist, i) => typedOn([tables[i]![0], 1.003, tables[i]![1]], LETTERS[typist]!)),
       { asset: "desk_lamp", at: [sitter[0] + 1.05, 0.76, sitter[1] - 0.72], turn: -QUARTER },
       { asset: "clock_face", at: [length - WALL.thick / 2, 2.35, sitter[1]], turn: -QUARTER },
       { asset: "mop", at: [length - 0.35, 0, half - 0.5], turn: -QUARTER },

@@ -3,7 +3,7 @@ import type { Window } from "./flat.ts";
 import { sunOnFloor } from "./sunlight.ts";
 
 const ROOM = { x0: -1.5, x1: 3.5, z0: -3.75, z1: -0.3 };
-const STREET: Window = { x: 0.4, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0, balcony: null };
+const STREET: Window = { x: 0.4, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0 };
 const YARD: Window = { ...STREET, z: -3.85 };
 
 const areaOf = (shape: readonly (readonly [number, number])[]) => Math.abs(shape.reduce((sum, [x, z], i) => sum + x * shape[(i + 1) % shape.length]![1] - shape[(i + 1) % shape.length]![0] * z, 0)) / 2;

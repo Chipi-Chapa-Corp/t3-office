@@ -11,6 +11,10 @@ export function readTownTime(zone: Intl.DateTimeFormat, now: number): number {
   return hour * 60 + minute;
 }
 
+export function hourAt(sinceNoon: number): number {
+  return (12 + sinceNoon * 24) % 24;
+}
+
 export class TownClock {
   readonly #zone = openZone();
   #minute: number | null = null;

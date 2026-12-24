@@ -1,6 +1,7 @@
 import type { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { print } from "../print.ts";
+import { PAGE, pageAt, PLATEN } from "./paper.ts";
 
 const [JAPAN, EDGE, STEEL, BRASS, PAPER, KEY, RUBBER, RIBBON, RED] = [0x14161a, 0x2b2f36, 0x9a9fa6, 0xa8833f, 0xdcd2b8, 0xe6dfcb, 0x26262a, 0x1b1a22, 0x8a2524] as const;
 const UP = Math.PI / 2;
@@ -10,8 +11,6 @@ const ALONG: Vec = [0, UP, 0];
 const LETTERS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"] as const;
 const [ROW, PITCH] = [0.031, 0.031] as const;
 const BARS = 19;
-const PLATEN: Vec = [0, 0.085, 0.205];
-const LINES = [0.15, 0.128, 0.15, 0.09, 0.15, 0.141, 0.062] as const;
 
 function body(a: Carver): void {
   for (const side of SIDES) {
@@ -76,8 +75,8 @@ function ribbon(a: Carver): void {
 }
 
 function carriage(a: Carver): void {
-  const [, y, z] = PLATEN;
-  const shift = 0.045;
+  const [, y, z] = PLATEN.at;
+  const shift = PLATEN.carriage;
   a.box([0.44, 0.04, 0.012], [shift, y + 0.03, z - 0.028], EDGE, 0.004);
   a.cylinder(0.021, 0.37, [shift - 0.185, y, z], RUBBER, 0, 18, { turn: ALONG });
   for (const side of SIDES) {
@@ -89,16 +88,11 @@ function carriage(a: Carver): void {
   a.ball(0.0075, [shift - 0.257, y - 0.09, z + 0.028], STEEL, 2);
   a.tube([[shift - 0.165, y - 0.024, z + 0.02], [shift + 0.165, y - 0.024, z + 0.02]], 0.0024, STEEL, 6);
   for (const x of [-0.09, 0.09]) a.cylinder(0.007, 0.02, [shift + x - 0.01, y - 0.024, z + 0.02], RUBBER, 0.001, 12, { turn: ALONG });
-  const page = (u: number, up: number): Vec => [shift - 0.01 + u, y + 0.004 + 0.3 * up * up + up * 0.1, z + 0.02 + up];
-  a.sheet(Array.from({ length: 6 }, (_, row) => [-0.105, 0.105].map((u) => page(u, (row / 5) * 0.21))), [0, y - 1, z], () => ({ color: PAPER }), 180);
+  a.sheet(Array.from({ length: 6 }, (_, row) => [-0.105, 0.105].map((u) => pageAt(u, (row / 5) * PAGE.high))), [0, y - 1, z], () => ({ color: PAPER }), 180);
   a.sheet(Array.from({ length: 6 }, (_, row) => [-0.105, 0.105].map((u): Vec => {
-    const [px, py, pz] = page(u, (row / 5) * 0.21);
+    const [px, py, pz] = pageAt(u, (row / 5) * PAGE.high);
     return [px, py + 0.0015, pz];
   })), [0, y + 2, z], () => ({ color: PAPER }), 180);
-  LINES.forEach((long, i) => {
-    const [px, py, pz] = page(-0.085 + long / 2, 0.165 - i * 0.02);
-    for (let from = -long / 2; from < long / 2 - 0.01; from += 0.028) a.quad(0.021, 0.0045, [px + from + 0.012, py - 0.0016, pz], 0x3a3530, { turn: [-0.18, 0, 0] });
-  });
 }
 
 function bell(a: Carver): void {
