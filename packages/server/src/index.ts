@@ -4763,6 +4763,8 @@ if (isEntrypoint) {
         }
       : null;
 
+  const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
+  process.once("exit", exitDespiteNativeWork);
   void warmUpLocalRecognition();
   if (isStandby) await waitForPreviousVersion();
 
@@ -4806,7 +4808,6 @@ if (isEntrypoint) {
       if (shuttingDown) return;
       shuttingDown = true;
       clearInterval(activityTimer);
-      const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
       setTimeout(exitDespiteNativeWork, 500).unref();
       void running.close({ stayInVoiceChannel }).finally(exitDespiteNativeWork);
     };
