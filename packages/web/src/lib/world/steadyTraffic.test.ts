@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { type CityPlan, planCity } from "./cityPlan.ts";
 import { inQuad, UNPAINTED } from "./plan.ts";
+import { SEEN_WITHIN } from "./streets/liveStreets.ts";
 import { PERIOD } from "./streets/timetable.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
 import { gapBetween } from "./testing/outline.ts";
@@ -52,10 +53,11 @@ describe("cars drive like cars", { timeout: 120_000 }, () => {
       const time = from + frame * dt;
       const people = crowd(time);
       show(traffic, time, people);
-      const here = new Set<object>(traffic.cars);
+      const here = new Set<object>(traffic.cars.filter(({ x, z }) => Math.hypot(x, z) < SEEN_WITHIN));
       for (const car of last.keys()) if (!here.has(car)) last.delete(car);
       for (const car of traffic.cars) {
         const { x, z, yaw, speed } = car;
+        if (!here.has(car)) continue;
         const before = last.get(car);
         last.set(car, { x, z, speed });
         if (!before) continue;

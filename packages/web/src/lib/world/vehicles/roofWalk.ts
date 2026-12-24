@@ -121,6 +121,10 @@ export class RoofWalk {
     return this.#hold?.on ?? null;
   }
 
+  get height(): number | null {
+    return this.#hold?.height ?? null;
+  }
+
   get perch(): Perch | null {
     return this.#hold && { vehicle: this.#hold.vehicle, ahead: hundredths(this.#hold.ahead), side: hundredths(this.#hold.side) };
   }

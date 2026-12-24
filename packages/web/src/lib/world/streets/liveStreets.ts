@@ -18,6 +18,7 @@ const NOTICEABLE = 0.5;
 const ENTERS_WITHIN = 0.5;
 const ENTRY_ROOM = 2;
 const MOST_LATE = 8;
+export const SEEN_WITHIN = 70;
 const HASTE = 0.4;
 const HASTE_FROM = 8;
 const CLOSES_PER_SECOND = 1.2;
@@ -49,6 +50,11 @@ export interface Surroundings {
   readonly things: readonly Collider[];
 }
 
+interface Place {
+  readonly x: number;
+  readonly z: number;
+}
+
 type Occupied = Driven & { mover: Mover };
 
 export interface Visit {
@@ -72,6 +78,7 @@ export class LiveStreets {
   #recordings: readonly (Recording | null)[] | null = null;
   #watch: CrossingWatch;
   #time = Number.NEGATIVE_INFINITY;
+  #onlookers: readonly Place[] = [];
 
   constructor(streets: Streets, roads: readonly Quad[], roster: Roster, rehearse: Rehearse) {
     this.#streets = streets;
@@ -124,8 +131,9 @@ export class LiveStreets {
     this.#rehearse = null;
   }
 
-  follow(clockSec: number, { people, vehicles, things }: Surroundings): void {
+  follow(clockSec: number, viewer: Place, { people, vehicles, things }: Surroundings): void {
     this.#askOnce();
+    this.#onlookers = [viewer, ...people, ...vehicles];
     if (!this.#recordings) return;
     this.#detours.look(things);
     const hazards = toHazards([...people, ...vehicles], this.#roads);
@@ -161,6 +169,10 @@ export class LiveStreets {
       const since = this.#time - setOff;
       const isOver = since >= recording.seconds;
       const reading = recording.read(since);
+      if (vehicle.isLate && !isOver && this.#isOutOfSight(service.route, mover.at) && this.#mayAppear(mover, reading.at, movers)) {
+        Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
+        vehicle.isLate = false;
+      }
       const before = { at: mover.at, speed: mover.speed };
       const isBeside = this.#losePatience(vehicle, hazards, asked, dt);
       const isCreeping = isBeside && !mover.build.hugsKerb;
@@ -212,16 +224,32 @@ export class LiveStreets {
     const isJammed = !isOpening && this.driven.filter(({ mover, isLate }) => mover && isLate).length > MOST_LATE;
     this.driven.forEach((vehicle, index) => {
       if (vehicle.mover || (isJammed && vehicle.name !== TRAM)) return;
-      const trip = this.#trips[index]!.find((i) => wrap(this.#time - this.#roster.services[i]!.at) < Math.min(isOpening ? Infinity : ENTERS_WITHIN, recordings[i]?.seconds ?? 0));
+      const trip = this.#trips[index]!.find((i) => wrap(this.#time - this.#roster.services[i]!.at) < (recordings[i]?.seconds ?? 0));
       if (trip === undefined) return;
       const { route, build, at } = this.#roster.services[trip]!;
       const since = wrap(this.#time - at);
+      const isDone = trip === vehicle.trip && Math.abs(this.#time - since - vehicle.setOff) < ENTERS_WITHIN;
+      if (isDone && !isOpening) return;
       const reading = recordings[trip]!.read(since);
       const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(reading.at), ...reading };
       const others = this.driven.flatMap((other) => other.mover ?? []);
-      if (!isOpening && findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM)) return;
+      if (!isOpening && (since < ENTERS_WITHIN ? findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM) : !this.#mayAppear(mover, reading.at, others))) return;
       Object.assign(vehicle, { mover, trip, setOff: this.#time - since, isLate: false, waited: 0, creepsTo: 0 });
     });
+  }
+
+  #isOutOfSight({ path }: Route, at: number): boolean {
+    const { x, z } = path.pointAt(at);
+    return this.#onlookers.every((onlooker) => Math.hypot(onlooker.x - x, onlooker.z - z) > SEEN_WITHIN);
+  }
+
+  #mayAppear(me: Mover, at: number, others: readonly Mover[]): boolean {
+    const { x, z } = me.route.path.pointAt(at);
+    const isFree = (other: Mover) => {
+      const spot = other.route.path.pointAt(other.at);
+      return other === me || Math.hypot(spot.x - x, spot.z - z) > (me.build.length + other.build.length) / 2 + ENTRY_ROOM;
+    };
+    return this.#isOutOfSight(me.route, at) && others.every(isFree);
   }
 
   #spansOf(route: Route): readonly Span[] {

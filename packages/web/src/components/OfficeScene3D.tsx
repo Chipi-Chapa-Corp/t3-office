@@ -5233,7 +5233,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const catchUp = viewpoint.isInsideHead ? 1 : Math.min(1, dt * 8);
         cameraTargetRef.current.x += (targetWX - cameraTargetRef.current.x) * catchUp;
         cameraTargetRef.current.z += (targetWZ - cameraTargetRef.current.z) * catchUp;
-        const risen = Math.max(0, (pos.sittingOnId ? findTownSeat(pos.sittingOnId)?.floor : exteriorRef.current?.sampleGroundY(targetWX, targetWZ)) ?? 0);
+        const risen = Math.max(0, (pos.sittingOnId ? findTownSeat(pos.sittingOnId)?.floor : (roofWalk.height ?? exteriorRef.current?.sampleGroundY(targetWX, targetWZ))) ?? 0);
         cameraTargetRef.current.y += (risen - cameraTargetRef.current.y) * catchUp;
       }
 
