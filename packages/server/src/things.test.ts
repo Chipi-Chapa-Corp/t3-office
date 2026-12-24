@@ -105,7 +105,7 @@ describe("a bicycle shared by the whole office", () => {
     cleanups.push(() => office.close());
     const ann = await join(office.port, "Ann");
     const bob = await join(office.port, "Bob");
-    const add: Omit<MakeThing, "what"> = { type: "make_thing", id: "ramen:counter-1", x: ann.x, y: ann.y, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null };
+    const add: Omit<MakeThing, "what"> = { type: "make_thing", id: "ramen:counter-1", isKept: false, x: ann.x, y: ann.y, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null };
     ann.socket.send({ ...add, x: ann.x + 900, what: "z" });
     ann.socket.send({ ...add, what: "b" });
     bob.socket.send({ ...add, x: bob.x, y: bob.y, what: "n" });

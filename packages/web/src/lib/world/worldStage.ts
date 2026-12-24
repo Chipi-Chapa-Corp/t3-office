@@ -32,7 +32,7 @@ import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, Easte
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
-import { enableLitChannel, PaintPass } from "./paintPass.ts";
+import { PaintPass } from "./paintPass.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
@@ -120,7 +120,6 @@ export class WorldStage {
   readonly #sight = new THREE.Vector3();
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
-  readonly #removeLitChannel = enableLitChannel();
   #kit: Kit | null = null;
   #isKitSettled = false;
   #interior: Interior | null = null;
@@ -226,7 +225,6 @@ export class WorldStage {
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();
-    this.#removeLitChannel();
   }
 
   #setAir(frame: StageFrame): void {

@@ -134,7 +134,7 @@ describe("what a client believes about things", () => {
 
   it("adds what is done to a thing at once by the clock of the server, and keeps it until it goes home", () => {
     const store = new ThingStore(() => 5_000);
-    const add = (what: string) => store.expect({ type: "make_thing", id, what, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
+    const add = (what: string) => store.expect({ type: "make_thing", id, what, isKept: false, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
     add("b");
     expect(store.get(id)?.place.type).toBe("left");
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: false }, "me");
@@ -143,6 +143,19 @@ describe("what a client believes about things", () => {
     expect(store.get(id)?.made).toEqual([{ what: "b", at: 5_000 }, { what: "n", at: 5_000 }]);
     store.expect({ type: "finish_thing", id, departure: null }, "me");
     expect(store.get(id)?.made).toHaveLength(2);
+  });
+
+  it("goes back to its shelf as it is when somebody made it their own", () => {
+    const store = new ThingStore(() => 5_000);
+    const made = [{ what: "9abc", at: 1_000 }];
+    const vase = { id, step: 0, made, place: { type: "held", by: "me", isUsed: false } } as const;
+    store.update({ ...vase, made: [...made], isKept: true });
+    store.expect({ type: "return_thing", id }, "me");
+    expect(store.isHome(id)).toBe(true);
+    expect(store.get(id)?.made).toEqual(made);
+    store.update({ ...vase, made: [...made] });
+    store.expect({ type: "return_thing", id }, "me");
+    expect(store.get(id)).toBeNull();
   });
 
   it("puts a shared piece into the hands at once and marks it on the whole, which stays with its holder", () => {
