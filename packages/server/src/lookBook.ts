@@ -6,21 +6,24 @@ const SAVE_AFTER_MS = 400;
 const LookBookSchema = z.object({
   looks: z.record(z.string(), LookCodeSchema),
   noticed: z.array(z.string()),
+  undisturbed: z.array(z.string()).default([]),
 });
 
 export class LookBook {
   readonly #file: string | null;
   readonly #looks: Map<string, string>;
   readonly #noticed: Set<string>;
+  readonly #undisturbed: Set<string>;
   #saving: ReturnType<typeof setTimeout> | null = null;
 
   constructor(file: string | null) {
     this.#file = file;
     const saved = file && fs.existsSync(file)
       ? LookBookSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")))
-      : { looks: {}, noticed: [] };
+      : { looks: {}, noticed: [], undisturbed: [] };
     this.#looks = new Map(Object.entries(saved.looks));
     this.#noticed = new Set(saved.noticed);
+    this.#undisturbed = new Set(saved.undisturbed);
   }
 
   lookOf(externalUserId: string, name: string): string {
@@ -41,6 +44,16 @@ export class LookBook {
     this.#save();
   }
 
+  isUndisturbed(externalUserId: string): boolean {
+    return this.#undisturbed.has(externalUserId);
+  }
+
+  setUndisturbed(externalUserId: string, active: boolean): void {
+    if (active) this.#undisturbed.add(externalUserId);
+    else this.#undisturbed.delete(externalUserId);
+    this.#save();
+  }
+
   #save(): void {
     this.#saving ??= setTimeout(() => this.flush(), SAVE_AFTER_MS);
   }
@@ -50,7 +63,7 @@ export class LookBook {
     clearTimeout(this.#saving);
     this.#saving = null;
     if (!this.#file) return;
-    fs.writeFileSync(`${this.#file}.next`, JSON.stringify({ looks: Object.fromEntries(this.#looks), noticed: [...this.#noticed] }), { mode: 0o600 });
+    fs.writeFileSync(`${this.#file}.next`, JSON.stringify({ looks: Object.fromEntries(this.#looks), noticed: [...this.#noticed], undisturbed: [...this.#undisturbed] }), { mode: 0o600 });
     fs.renameSync(`${this.#file}.next`, this.#file);
   }
 }

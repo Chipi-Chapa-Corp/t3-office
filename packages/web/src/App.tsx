@@ -20,7 +20,6 @@ import {
   CheckCheck,
   CloudRain,
   Disc3,
-  Footprints,
   GitBranch,
   Home,
   Layers,
@@ -43,13 +42,15 @@ import {
   DEFAULT_VINYL_TRACK_ID,
   type AgentSpeaker,
   type AgentSpeechState,
+  type ClientMessage,
+  type RobotCall,
+  type ZoneAsk,
   type AgentStandKind,
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
-  type ThingRequest,
-  type ThingSignal,
   type GraffitiPoint,
+  type HandsRequest,
   type GraffitiStroke,
   type GraffitiSurface,
   type CatPlan,
@@ -75,19 +76,19 @@ import {
   type T3ThreadConfig,
   type T3ThreadStatus,
   type T3ThreadSummary,
-  type VehicleKind,
-  type VinylTrackId,
   type UploadAttachmentInput,
   type VakhterStatus,
 } from "@t3-office/protocol";
-import { AgentSpeechConsent, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
+import { ConsentSwitch, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
 import type { BoardReader } from "./components/WhiteboardDesk.tsx";
 import { type GestureChoice, GestureMenu } from "./components/GestureMenu.tsx";
 import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
+import { RobotAskCard } from "./components/RobotAskCard.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
+import { useRobotAsk } from "./lib/useRobotAsk.ts";
 import { WorldComposer } from "./components/WorldComposer.tsx";
 import type { AgentStandMediaItem } from "./components/AgentStandBoard.tsx";
 import { ComposerBar, releaseComposerFocus } from "./components/ComposerBar.tsx";
@@ -108,13 +109,12 @@ import {
   type SmokePuffEvent,
   type ThrownAgentEvent,
   type ThrownFurnitureEvent,
-  type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
 import { BenchStore } from "./lib/benchStore.ts";
-import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
+import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -163,16 +163,6 @@ const MediaLightbox = lazy(() =>
 );
 const WhiteboardDesk = lazy(() => import("./components/WhiteboardDesk.tsx").then((m) => ({ default: m.WhiteboardDesk })));
 const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
-const RideShop = lazy(() =>
-  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.RideShop })),
-);
-const SprayShop = lazy(() =>
-  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.SprayShop })),
-);
-const VinylPlayer = lazy(() =>
-  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.VinylPlayer })),
-);
-
 const EMPTY_LAYOUT: OfficeLayout = {
   width: 1240,
   height: 2560,
@@ -336,6 +326,10 @@ export function App() {
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
   const [furniture, setFurniture] = useState<PlacedFurniture[]>([]);
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
+  const [robotCalls, setRobotCalls] = useState<readonly RobotCall[]>([]);
+  const robotCallsRef = useRef<readonly RobotCall[]>([]);
+  const [asks, setAsks] = useState<readonly ZoneAsk[]>([]);
+  const [doNotDisturb, setDoNotDisturb] = useState(false);
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
   const janitorStateRef = useRef<JanitorState | null>(null);
   const catPlanRef = useRef<CatPlan | null>(null);
@@ -394,7 +388,6 @@ export function App() {
   );
   const [thrownFurnitureEvents, setThrownFurnitureEvents] = useState<ThrownFurnitureEvent[]>([]);
   const [thrownAgentEvents, setThrownAgentEvents] = useState<ThrownAgentEvent[]>([]);
-  const [vehicleTrickEvents, setVehicleTrickEvents] = useState<VehicleTrickEvent[]>([]);
   const [mopScrubEvents, setMopScrubEvents] = useState<
     Array<{
       readonly id: string;
@@ -407,9 +400,7 @@ export function App() {
   >([]);
   const [graffitiStrokes, setGraffitiStrokes] = useState<GraffitiStroke[]>([]);
   const [leaderboard, setLeaderboard] = useState<MinigameLeaderboard>({});
-  const [selfSprayColor, setSelfSprayColor] = useState<string | null>(null);
   const [selfHoldingMop, setSelfHoldingMop] = useState(false);
-  const [selfVehicle, setSelfVehicle] = useState<VehicleKind | null>(null);
   const [showHostModal, setShowHostModal] = useState(false);
   const [oauthAuthorizeUrl, setOauthAuthorizeUrl] = useState<string | null>(null);
   const [matchEvents, setMatchEvents] = useState<MiniGameMatchEvent[]>([]);
@@ -423,22 +414,6 @@ export function App() {
   }, []);
   const [showAddThreadMenu, setShowAddThreadMenu] = useSurvivingState("thread-menu", false);
   const [threadFilter, setThreadFilter] = useSurvivingState("thread-filter", "");
-  const [menuItemId, setMenuItemId] = useSurvivingState<string | null>("furniture-menu", null);
-  const menuItem = menuItemId ? furniture.find((item) => item.id === menuItemId) : null;
-  const closeFurnitureMenu = () => setMenuItemId(null);
-  const lastVehicleRef = useRef<Ride | null>(
-    (() => {
-      try {
-        const saved = localStorage.getItem("t3-office:last-vehicle");
-        return saved === "rollerblades" || saved === "skateboard" || saved === "scooter"
-          ? saved
-          : null;
-      } catch {
-        return null;
-      }
-    })(),
-  );
-  const selfVehicleRef = useRef<VehicleKind | null>(null);
   const [buildMode, setBuildMode] = useSurvivingState("build-mode", false);
   const [buildTool, setBuildTool] = useSurvivingState<FurnitureKind | "delete">("build-tool", "sofa");
   const handleToggleBuildDelete = useCallback(
@@ -682,6 +657,7 @@ export function App() {
       const sid = selfIdRef.current;
       const self = sid ? avatarStore.get(sid) : null;
       if (self) setSelfLook(self.look);
+      setDoNotDisturb(self?.doNotDisturb ?? false);
       const nextZone = self?.activeZoneId ?? null;
       if (nextZone !== selfZoneRef.current) {
         selfZoneRef.current = nextZone;
@@ -708,21 +684,8 @@ export function App() {
           prev && prev.name === d.name ? Math.max(prev.maxSips, d.sipsLeft) : Math.max(100, d.sipsLeft);
         return { kind: d.kind, name: d.name, color: d.color, sipsLeft: d.sipsLeft, maxSips };
       });
-      const nextSpray = self?.heldSprayColor ?? null;
-      setSelfSprayColor((prev) => (prev === nextSpray ? prev : nextSpray));
       const nextMop = Boolean(self?.holdingMop);
       setSelfHoldingMop((prev) => (prev === nextMop ? prev : nextMop));
-      const nextVehicle = self?.vehicle ?? null;
-      selfVehicleRef.current = nextVehicle;
-      if (nextVehicle) {
-        lastVehicleRef.current = nextVehicle;
-        try {
-          localStorage.setItem("t3-office:last-vehicle", nextVehicle);
-        } catch {
-          void 0;
-        }
-      }
-      setSelfVehicle((prev) => (prev === nextVehicle ? prev : nextVehicle));
       const colorEntries: [string, string][] = [];
       for (const av of avatarStore.values()) {
         const key = av.name.trim().toLowerCase();
@@ -906,21 +869,6 @@ export function App() {
           ]);
           return;
         }
-        if (msg.type === "vehicle_trick") {
-          setVehicleTrickEvents((prev) => [
-            ...prev.slice(-24),
-            {
-              id: msg.id,
-              avatarId: msg.avatarId,
-              avatarName: msg.avatarName,
-              vehicle: msg.vehicle,
-              trick: msg.trick,
-              durationMs: msg.durationMs,
-              timestamp: msg.timestamp,
-            },
-          ]);
-          return;
-        }
         if (msg.type === "state_sync") {
           if (typeof msg.serverTimeMs === "number") {
             refineServerClock(msg.serverTimeMs);
@@ -963,6 +911,15 @@ export function App() {
         }
         if (msg.type === "vakhter_state") {
           receive(receivedVakhterRef, msg.state, setVakhter);
+          return;
+        }
+        if (msg.type === "robot_calls") {
+          robotCallsRef.current = msg.calls;
+          setRobotCalls(msg.calls);
+          return;
+        }
+        if (msg.type === "asks_for_you") {
+          setAsks(msg.asks);
           return;
         }
         if (msg.type === "agent_speech_state") {
@@ -1292,7 +1249,14 @@ export function App() {
       ? `${activeZone.hostId}:${activeZone.targetThreadId}`
       : null;
 
-  const activeChannelKey = isInVakhterZone ? "vakhter" : activeThreadKey;
+  const sendToOffice = useCallback((message: ClientMessage) => clientRef.current?.send(message) ?? false, []);
+  const [lampZoneId, setLampZoneId] = useState<string | null>(null);
+  const isAskedAtLamp = asks.some(({ zoneId }) => zoneId === lampZoneId);
+  const robotAsk = useRobotAsk(asks, robotCalls, selfId, isAskedAtLamp ? lampZoneId : selfActiveZoneId, sendToOffice);
+  const askingZone = layout.zones.find(({ id }) => id === robotAsk?.zoneId) ?? null;
+  const repliedZone = robotAsk?.isAnsweringInWords ? askingZone : null;
+
+  const activeChannelKey = repliedZone && robotAsk ? `ask:${robotAsk.ask.id}` : isInVakhterZone ? "vakhter" : activeThreadKey;
   const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeChannelKey ?? "hallway"}`;
 
   draftStorageKeyRef.current = draftStorageKey;
@@ -1486,18 +1450,6 @@ export function App() {
   }, []);
   const stepBackFromBoard = useCallback(() => setOpenBoard(null), []);
 
-  const handleSelectJukeboxTrack = useCallback(
-    (furnitureId: string, track: VinylTrackId | null) => {
-      clientRef.current?.send({
-        type: "interact_furniture",
-        furnitureId,
-        track,
-      });
-      setMenuItemId(null);
-    },
-    [],
-  );
-
   const handleInteractFurniture = useCallback(
     (furnitureId: string) => {
       const target = furnitureRef.current.find((f) => f.id === furnitureId);
@@ -1616,20 +1568,9 @@ export function App() {
     });
   }, []);
 
-  const handleEquipSpray = useCallback((color: string | null) => {
-    setMenuItemId(null);
-    clientRef.current?.send({ type: "equip_spray", color });
-  }, []);
-
-  const handleClearGraffiti = useCallback(() => {
-    setMenuItemId(null);
-    clientRef.current?.send({ type: "clear_graffiti" });
-  }, []);
-
   const handlePaintGraffiti = useCallback(
     (payload: {
       readonly strokeId: string;
-      readonly color: string;
       readonly surface: GraffitiSurface;
       readonly nx: number;
       readonly ny: number;
@@ -1639,7 +1580,6 @@ export function App() {
       clientRef.current?.send({
         type: "paint_graffiti",
         strokeId: payload.strokeId,
-        color: payload.color,
         surface: payload.surface,
         nx: payload.nx,
         ny: payload.ny,
@@ -1650,27 +1590,6 @@ export function App() {
     [],
   );
 
-  const handleEquipVehicle = useCallback((vehicle: Ride | null) => {
-    setMenuItemId(null);
-    if (vehicle) {
-      lastVehicleRef.current = vehicle;
-      try {
-        localStorage.setItem("t3-office:last-vehicle", vehicle);
-      } catch {
-        void 0;
-      }
-    }
-    if (vehicle !== "skateboard") {
-      clientRef.current?.send({ type: "equip_vehicle", vehicle });
-      return;
-    }
-    const self = selfIdRef.current ? avatarStore.get(selfIdRef.current) : null;
-    const request = self && boardUnderFeet(self, thingStore.heldBy(self.id));
-    if (!request) return;
-    thingStore.expect(request, self.id);
-    clientRef.current?.send(request);
-  }, [avatarStore, thingStore]);
-
   const handleEquipMop = useCallback((active: boolean) => {
     clientRef.current?.send({ type: "equip_mop", active });
   }, []);
@@ -1679,19 +1598,17 @@ export function App() {
     clientRef.current?.send({ type: "mop_scrub", x, y, radius });
   }, []);
 
-  const handlePerformTrick = useCallback(() => {
-    clientRef.current?.send({ type: "perform_trick" });
-  }, []);
-
   const handleGesture = useCallback((choice: GestureChoice) => {
     clientRef.current?.send(choice);
   }, []);
 
-  const handleVehicleCrash = useCallback(() => {
+  const handleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
-  const handleThing = useCallback((request: ThingRequest | ThingSignal) => {
+  const handleThing = useCallback((request: HandsRequest) => {
+    const ride = rideOf(request);
+    if (ride) localStorage.setItem(LAST_RIDE_KEY, ride);
     clientRef.current?.send(request);
   }, []);
 
@@ -1789,19 +1706,17 @@ export function App() {
         !e.altKey &&
         !isEditableKeyboardEvent(e)
       ) {
-        const current = selfVehicleRef.current;
-        if (current) {
-          e.preventDefault();
-          handleEquipVehicle(null);
-        } else if (lastVehicleRef.current) {
-          e.preventDefault();
-          handleEquipVehicle(lastVehicleRef.current);
-        }
+        const self = selfIdRef.current ? avatarStore.get(selfIdRef.current) : null;
+        const request = self && rideUnderFeet(self, thingStore.heldBy(self.id), localStorage.getItem(LAST_RIDE_KEY));
+        if (!request) return;
+        e.preventDefault();
+        thingStore.expect(request, self.id);
+        handleThing(request);
       }
     };
     window.addEventListener("keydown", onGlobalVakhterKey, true);
     return () => window.removeEventListener("keydown", onGlobalVakhterKey, true);
-  }, [joined, soundEngine, handleEquipVehicle]);
+  }, [joined, soundEngine, avatarStore, thingStore, handleThing]);
 
   const handleToggleMute = useCallback(() => {
     const next = !soundEngine.isMuted();
@@ -1918,8 +1833,9 @@ export function App() {
       return;
     }
 
+    const voiceZone = repliedZone ?? activeZone;
     const hostId =
-      activeZone?.hostId ??
+      voiceZone?.hostId ??
       selectedQuickHost?.id ??
       hosts.find((h) => h.enabled)?.id ??
       null;
@@ -1938,7 +1854,7 @@ export function App() {
     const useDiscordVoice = isDiscordActivity() || identity?.voiceSource === "discord";
     clientRef.current?.send({
       type: "voice_start",
-      zoneId: activeZone?.id ?? null,
+      zoneId: voiceZone?.id ?? null,
       hostId,
       source: useDiscordVoice ? "discord" : "browser",
     });
@@ -1995,7 +1911,7 @@ export function App() {
               : "Microphone access denied",
         );
       });
-  }, [activeZone, selectedQuickHost, hosts, identity?.voiceSource, showError, soundEngine, stopSpeakingState, syncExpressingState]);
+  }, [activeZone, repliedZone, selectedQuickHost, hosts, identity?.voiceSource, showError, soundEngine, stopSpeakingState, syncExpressingState]);
 
   const stopVoiceForSend = useCallback(
     (client: RoomClient) => {
@@ -2024,6 +1940,17 @@ export function App() {
       if (!client) {
         showError("Not connected to T3 Office server.");
         return false;
+      }
+
+      if (repliedZone && robotAsk) {
+        if (!robotAsk.answerInWords(text)) {
+          showError("Connection lost — message kept in draft. Retry in a second.");
+          return false;
+        }
+        stopVoiceForSend(client);
+        lastSentDraftRef.current = { text, sentAt: Date.now() };
+        localStorage.removeItem(draftStorageKey);
+        return true;
       }
 
       if (isInVakhterZone) {
@@ -2091,6 +2018,8 @@ export function App() {
     [
       stopTypingState,
       stopVoiceForSend,
+      repliedZone,
+      robotAsk,
       isInVakhterZone,
       isInAgentZone,
       activeZone,
@@ -2466,6 +2395,11 @@ export function App() {
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
+  const registerBubble = useCallback((key: string) => (element: HTMLElement | null) => {
+    if (element) bubbleAnchorElsRef.current.set(key, element);
+    else bubbleAnchorElsRef.current.delete(key);
+  }, []);
+
   const registerComposer = useCallback((element: HTMLDivElement | null) => {
     if (!selfId) return;
     const key = `avatar:${selfId}`;
@@ -2482,7 +2416,7 @@ export function App() {
     }
   }, [activeZoneId, setComposerZoneId]);
 
-  const threadComposer = isInAgentZone && activeZone.writable &&
+  const threadComposer = !repliedZone && isInAgentZone && activeZone.writable &&
     !activeZone.targetThreadId?.startsWith("thread:subagent:");
   const threadComposerOpen = threadComposer && composerZoneId === activeZoneId;
   const threadSettings = threadComposer && !isInVakhterZone && activeZoneHost &&
@@ -2497,10 +2431,10 @@ export function App() {
         onChangeSelection={handleConfigureActiveThread}
       />
     ) : null;
-  const quickComposer = !threadComposer && showQuickLaunch && selectedQuickHost;
+  const quickComposer = !repliedZone && !threadComposer && showQuickLaunch && selectedQuickHost;
   const composer = (
     <ComposerBar
-      autoFocus={threadComposerOpen || Boolean(quickComposer)}
+      autoFocus={threadComposerOpen || Boolean(quickComposer) || repliedZone !== null}
       draft={composerDraft}
       attachments={threadComposer && activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
       recording={recording}
@@ -2554,7 +2488,7 @@ export function App() {
               showHostModal ||
               showWardrobe ||
               expandedChatOpen ||
-              Boolean(menuItem || openBoard || activeMiniGame || activeStand || mediaLightbox)
+              Boolean(openBoard || activeMiniGame || activeStand || mediaLightbox)
             }
             onUseMirror={() => setShowWardrobe(true)}
             layout={layout}
@@ -2572,7 +2506,6 @@ export function App() {
             furnitureInteractions={furnitureInteractions}
             thrownFurnitureEvents={thrownFurnitureEvents}
             thrownAgentEvents={thrownAgentEvents}
-            vehicleTrickEvents={vehicleTrickEvents}
             mopScrubEvents={mopScrubEvents}
             graffitiStrokes={graffitiStrokes}
             buildMode={buildMode}
@@ -2584,7 +2517,6 @@ export function App() {
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
-            onOpenFurnitureMenu={setMenuItemId}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
@@ -2595,8 +2527,7 @@ export function App() {
             onThrowAgent={handleThrowAgent}
             onPaintGraffiti={handlePaintGraffiti}
             onMopScrub={handleMopScrub}
-            onPerformTrick={handlePerformTrick}
-            onVehicleCrash={handleVehicleCrash}
+            onCrash={handleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
             arcadeStore={arcadeStore}
@@ -2618,6 +2549,8 @@ export function App() {
             vakhter={sceneVakhter}
             catPlanRef={catPlanRef}
             janitorRef={janitorStateRef}
+            robotCallsRef={robotCallsRef}
+            onPressLamp={setLampZoneId}
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={handleSelectVakhter}
           />
@@ -2643,6 +2576,9 @@ export function App() {
               activeRoom
                 ? () => handleSettleRoom(activeRoom.hostId, activeRoom.threadId)
                 : undefined
+            }
+            robotAskCard={
+              robotAsk && askingZone ? <RobotAskCard ask={robotAsk} zone={askingZone} anchor={registerBubble} /> : null
             }
             expandedChatOpen={expandedChatOpen}
             speaker={agentSpeech?.speaker ?? null}
@@ -2843,8 +2779,16 @@ export function App() {
                       </label>
                     ))}
                   </div>
+                  <ConsentSwitch
+                    label="Let robots come to me"
+                    hint="When they wait for an answer"
+                    allowed={!doNotDisturb}
+                    onChange={(allowed) => sendToOffice({ type: "set_do_not_disturb", active: !allowed })}
+                  />
                   {agentSpeech && ownHost && vakhter.enabled && (
-                    <AgentSpeechConsent
+                    <ConsentSwitch
+                      label="Let my agents speak in the call"
+                      hint="Experimental"
                       allowed={agentSpeech.allowedHostIds.includes(ownHost.id)}
                       onChange={(allowed) =>
                         clientRef.current?.send({
@@ -2860,70 +2804,21 @@ export function App() {
             </div>
           </div>
 
-          <Suspense fallback={null}>
-            {menuItem?.kind === "jukebox" && (
-              <VinylPlayer
-                track={menuItem.track ?? DEFAULT_VINYL_TRACK_ID}
-                playing={menuItem.lit ?? true}
-                onPlay={(track) => handleSelectJukeboxTrack(menuItem.id, track)}
-                onClose={closeFurnitureMenu}
-              />
-            )}
-            {menuItem?.kind === "spray_rack" && (
-              <SprayShop
-                color={selfSprayColor}
-                graffitiCount={graffitiStrokes.length}
-                onEquip={handleEquipSpray}
-                onClear={handleClearGraffiti}
-                onClose={closeFurnitureMenu}
-              />
-            )}
-            {menuItem?.kind === "ride_rack" && (
-              <RideShop vehicle={selfVehicle} onEquip={handleEquipVehicle} onClose={closeFurnitureMenu} />
-            )}
-          </Suspense>
-          {(selfSprayColor || selfHoldingMop || selfVehicle) && !buildMode && !activeMiniGame && (
+          {selfHoldingMop && !buildMode && !activeMiniGame && (
             <div className="equipped-gear-hud">
-              {selfSprayColor && (
-                <button
-                  type="button"
-                  className="equipped-gear-pill"
-                  onClick={() => handleEquipSpray(null)}
-                  title="Hold LMB on floor or walls to spray"
-                >
-                  <span className="spray-swatch" style={{ background: selfSprayColor }} />
-                  <span>Spray</span>
-                  <X size={14} />
-                </button>
-              )}
-              {selfHoldingMop && (
-                <button
-                  type="button"
-                  className="equipped-gear-pill"
-                  onClick={() => handleEquipMop(false)}
-                  title="Hold LMB to mop floors and erase graffiti"
-                >
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M15 3 9 14" />
-                    <path d="M5 15h9l1.5 5H3.5L5 15z" />
-                  </svg>
-                  <span>Mop</span>
-                  <X size={14} />
-                </button>
-              )}
-              {selfVehicle && (
-                <button
-                  type="button"
-                  className="equipped-gear-pill"
-                  onClick={() => handleEquipVehicle(null)}
-                >
-                  <Footprints size={15} />
-                  <span>
-                    {selfVehicle === "rollerblades" ? "Rollerblades" : "Scooter"}
-                  </span>
-                  <X size={14} />
-                </button>
-              )}
+              <button
+                type="button"
+                className="equipped-gear-pill"
+                onClick={() => handleEquipMop(false)}
+                title="Hold LMB to mop floors and erase graffiti"
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M15 3 9 14" />
+                  <path d="M5 15h9l1.5 5H3.5L5 15z" />
+                </svg>
+                <span>Mop</span>
+                <X size={14} />
+              </button>
             </div>
           )}
 
@@ -3123,8 +3018,19 @@ export function App() {
             />
           )}
           {!buildMode && !activeMiniGame && !openBoard && !expandedChatOpen && (
-            <div className={threadComposerOpen || quickComposer ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
-              {threadComposerOpen ? (
+            <div className={threadComposerOpen || quickComposer || repliedZone ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
+              {repliedZone && robotAsk ? (
+                <WorldComposer
+                  key={robotAsk.ask.id}
+                  anchor={registerComposer}
+                  project={`Answer ${repliedZone.label}`}
+                  model={undefined}
+                  settings={null}
+                  onClose={robotAsk.stopWords}
+                >
+                  {composer}
+                </WorldComposer>
+              ) : threadComposerOpen ? (
                 <WorldComposer
                   key={activeZone.id}
                   anchor={registerComposer}
