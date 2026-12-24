@@ -275,6 +275,19 @@ describe("things people move", () => {
     expect(things.heldBy("bob")?.id).toBe("goods:bread_rack-0-0-0-1");
   });
 
+  it("keep only the newest photos", () => {
+    const { things, after } = open(["ann"]);
+    const camera = "instant_camera:picnic_blanket-1-5";
+    things.take(camera, "ann", false);
+    const { id: _bicycle, ...landing } = put("hall");
+    const photos = Array.from({ length: MOST_LYING.photo! + 1 }, (_, i) => `photo:${i}`);
+    for (const photo of photos) {
+      things.snap({ id: camera, photo, picture: "picture", ...landing }, "ann");
+      after(1);
+    }
+    expect(things.list().map(({ id }) => id)).toEqual([camera, ...photos.slice(1)]);
+  });
+
   it("do not fill the town up even while somebody stands there and watches", () => {
     const { things, after } = open(["ann"], null, () => true);
     const hardLimit = MOST_LYING.goods! * 2;

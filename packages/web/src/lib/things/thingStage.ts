@@ -1,4 +1,4 @@
-import { type Collider, FLIGHT_STEP_MS, type Landing, type ThingFrame, type ThingPlace, type ThingSpot } from "@t3-office/protocol";
+import { type Collider, FLIGHT_STEP_MS, type Landing, type ThingFrame, type ThingPlace, type ThingSpot, type ThingState } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import { ColliderField } from "../colliderField.ts";
@@ -11,6 +11,7 @@ import { KINDS, paintOf, specOf } from "./catalog.ts";
 import { type Goal, goalAt } from "./goals.ts";
 import type { Shelves } from "./goods.ts";
 import { homeSpot } from "./homes.ts";
+import { otherEndOf } from "./kinds/tugRope.ts";
 import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
@@ -48,6 +49,16 @@ export interface PlayingThing {
   readonly id: string;
   readonly tune: TuneName;
   readonly matrix: THREE.Matrix4;
+}
+
+export interface Rope {
+  readonly ids: readonly [string, string];
+  readonly ends: readonly [THREE.Matrix4, THREE.Matrix4];
+}
+
+export interface ShownPhoto extends Pick<ThingState, "id" | "note" | "picture"> {
+  readonly matrix: THREE.Matrix4;
+  readonly isNew: boolean;
 }
 
 export interface CarriedThing {
@@ -135,6 +146,7 @@ export class ThingStage {
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
   readonly #events: StageEvents;
   #homes: readonly ThingHome[] = [];
+  #ropeIds: readonly Rope["ids"][] = [];
   #racked: readonly ThingHome[] = [];
   readonly #shining = new Map<string, number>();
   #areas: ThingAreas | null = null;
@@ -222,6 +234,10 @@ export class ThingStage {
 
   settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Nets): void {
     this.#homes = homes;
+    this.#ropeIds = homes.flatMap(({ id }) => {
+      const other = otherEndOf(id);
+      return other ? [[id, other] as const] : [];
+    });
     this.#areas = areas;
     this.#goals = goals;
     this.#nets = nets;
@@ -292,9 +308,30 @@ export class ThingStage {
     return best;
   }
 
+  get #shown(): readonly { readonly id: string; readonly spec: ThingSpec; readonly matrix: THREE.Matrix4 }[] {
+    return [
+      ...this.#carried.map(({ id, spec, shown }) => ({ id, spec, matrix: shown })),
+      ...this.#settled.map(({ id, spec, place }) => ({ id, spec, matrix: place })),
+      ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, matrix: matrixOf(spot) })),
+    ];
+  }
+
+  get ropes(): readonly Rope[] {
+    return this.#ropeIds.flatMap((ids) => {
+      const [from, to] = ids.map((id) => this.#whereIs(id));
+      return from && to ? [{ ids, ends: [from, to] as const }] : [];
+    });
+  }
+
+  get photos(): readonly ShownPhoto[] {
+    return this.#shown.flatMap(({ id, spec, matrix }) => {
+      const known = spec.isPinned && this.#store.get(id);
+      return known ? [{ id, matrix, note: known.note, picture: known.picture, isNew: this.#store.isAirborne(id) }] : [];
+    });
+  }
+
   get playing(): readonly PlayingThing[] {
-    const played = [...this.#carried.map(({ id, spec, shown }) => ({ id, spec, matrix: shown })), ...this.#settled.map(({ id, spec, place }) => ({ id, spec, matrix: place })), ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, matrix: matrixOf(spot) }))];
-    return played.flatMap(({ id, spec: { use }, matrix }) => {
+    return this.#shown.flatMap(({ id, spec: { use }, matrix }) => {
       const tune = use.type === "tune" && use.tunes[(this.#store.get(id)?.step ?? 0) - 1];
       return tune ? [{ id, tune, matrix }] : [];
     });
@@ -478,6 +515,12 @@ export class ThingStage {
       this.#moved?.setVisible(first + i, place !== null && matrix !== null);
       if (place && matrix) this.#moved?.pose(first + i, pieceMatrix.multiplyMatrices(place, matrix));
     });
+  }
+
+  #whereIs(id: string): THREE.Matrix4 | null {
+    const shown = this.#shown.find((thing) => thing.id === id)?.matrix;
+    const resting = shown ? null : this.#resting.find((thing) => thing.id === id);
+    return shown ?? (resting ? matrixOf(resting.spot) : null);
   }
 
   #rest(id: string, spec: ThingSpec, spot: ThingSpot): FoundThing {

@@ -121,4 +121,35 @@ describe("a bicycle shared by the whole office", () => {
     expect(slices[0]!.thing).toEqual(slices[1]!.thing);
     expect([ann.id, bob.id]).toContain(slices[0]!.thing.place.type === "held" && slices[0]!.thing.place.by);
   });
+
+  it("hands everybody the photo that was taken and lets nobody print without a camera", async () => {
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+    const ann = await join(office.port, "Ann");
+    const bob = await join(office.port, "Bob");
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5]);
+    const camera = "instant_camera:picnic_blanket-1-5";
+    const photo = (i: number) => `photo:${i.toString(16).padStart(8, "0")}`;
+    const frame = { area: "hall", isEast: false, isSouth: false };
+    const spot: ThingSpot = { at: [2, 0, 1], turn: [0, 0, 0, 1] };
+    const snap = (i: number) => ({ type: "snap_thing", id: camera, photo: photo(i), jpeg: jpeg.toString("base64"), frame, spot, flight: null }) as const;
+
+    bob.socket.send(snap(99));
+    ann.socket.send({ type: "take_thing", id: camera, x: ann.x, y: ann.y, isUsed: false });
+    ann.socket.send(snap(0));
+    const { thing } = await bob.socket.waitFor("thing_updated", (message) => message.thing.id.startsWith("photo:"));
+    expect(thing).toMatchObject({ id: photo(0), place: { type: "left", spot } });
+    const shown = await fetch(`http://127.0.0.1:${office.port}/api/office-attachments/${thing.picture}`);
+    expect(shown.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await shown.arrayBuffer())).toEqual(jpeg);
+
+    bob.socket.send({ type: "take_thing", id: photo(0), x: bob.x, y: bob.y, isUsed: false });
+    bob.socket.send({ type: "write_thing", id: photo(0), note: "us" });
+    bob.socket.send({ type: "put_thing", id: photo(0), frame, spot, flight: null });
+    const hung = await ann.socket.waitFor("thing_updated", (message) => message.thing.note === "us" && message.thing.place.type === "left");
+    expect(hung.thing.picture).toBe(thing.picture);
+
+    bob.socket.send({ type: "take_thing", id: photo(99), x: bob.x, y: bob.y, isUsed: false });
+    await bob.socket.waitFor("things_went_home", ({ ids }) => ids.includes(photo(99)));
+  });
 });

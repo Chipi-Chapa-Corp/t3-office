@@ -29,11 +29,12 @@ export interface ThingMotion {
   readonly step: number;
   readonly beat: number;
   readonly used: number;
+  readonly isDrawing: boolean;
   readonly swing: readonly [side: number, ahead: number];
   readonly feet: readonly [THREE.Matrix4, THREE.Matrix4] | null;
 }
 
-export const AT_REST: ThingMotion = { travel: 0, pedalling: 0, steer: 0, stands: false, step: 0, beat: 1, used: 0, swing: [0, 0], feet: null };
+export const AT_REST: ThingMotion = { travel: 0, pedalling: 0, steer: 0, stands: false, step: 0, beat: 1, used: 0, isDrawing: false, swing: [0, 0], feet: null };
 
 export const CALM = { seconds: 0, motion: (_seconds: number, end: ThingMotion) => end } as const;
 
@@ -110,6 +111,14 @@ export interface Throw {
   readonly aims: GoalKind | "people" | "hoop" | null;
 }
 
+export interface Drawing {
+  readonly action: string;
+  readonly figures: number;
+  readonly seconds: number;
+  readonly isDown: (share: number) => boolean;
+  readonly hold: (figure: number, share: number) => Hold;
+}
+
 export type ThingUse =
   | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly on: RideOn; readonly signals: Signals }
   | ({ readonly type: "throw"; readonly windUp: Hold | null } & Throw)
@@ -135,8 +144,11 @@ export type ThingUse =
       readonly seconds: number;
       readonly burnsOut: boolean;
       readonly hold: (beat: number) => Hold;
+      readonly draws?: Drawing;
     }
   | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly hush: (sounds: OfficeSoundEngine, id: string) => void; readonly signals: Signals }
+  | { readonly type: "snap"; readonly start: string; readonly turn: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
+  | { readonly type: "tug"; readonly start: string; readonly seconds: number }
   | { readonly type: "pour"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
   | { readonly type: "tune"; readonly start: string; readonly next: string; readonly stop: string; readonly tunes: readonly TuneName[]; readonly hold: Hold }
   | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly coversHair: boolean; readonly on: Pose };
@@ -191,6 +203,7 @@ export interface ThingSpec {
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
   readonly hung?: ThingRest;
   readonly isPaper?: true;
+  readonly isPinned?: true;
   readonly leaning?: readonly Leaning[];
   readonly dribble?: Dribble;
   readonly body: RollingBody | GlidingBody | FloatingBody | FragileBody | SoaringBody | RigidBody;

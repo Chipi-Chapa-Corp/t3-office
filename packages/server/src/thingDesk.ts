@@ -23,6 +23,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "use_thing",
   "wear_thing",
   "write_thing",
+  "snap_thing",
   "finish_thing",
   "water_things",
   "return_thing",
@@ -41,14 +42,16 @@ export class ThingDesk {
   readonly things: ThingRegistry;
   readonly #office: OfficeState;
   readonly #broadcast: (message: ServerMessage) => void;
+  readonly #keepJpeg: (bytes: Uint8Array) => string;
   readonly #timer: ReturnType<typeof setInterval>;
   readonly #leftAround = new Map<string, Pick<AvatarState, "x" | "y">>();
   #stood: ReadonlyMap<string, Pick<AvatarState, "x" | "y"> & { readonly since: number }> = new Map();
 
-  constructor(filePath: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void) {
+  constructor(filePath: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void, keepJpeg: (bytes: Uint8Array) => string) {
     this.things = new ThingRegistry(filePath);
     this.#office = office;
     this.#broadcast = broadcast;
+    this.#keepJpeg = keepJpeg;
     this.#timer = setInterval(() => this.tidy(), TIDY_EVERY_MS);
     this.#timer.unref();
   }
@@ -77,8 +80,7 @@ export class ThingDesk {
       return;
     }
     if (request.type === "water_things" || request.type === "return_thing") {
-      const ids = request.type === "water_things" ? this.things.water(request, avatarId) : this.things.bringBack(request.id, avatarId);
-      if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
+      this.#sayGoneHome(request.type === "water_things" ? this.things.water(request, avatarId) : this.things.bringBack(request.id, avatarId));
       return;
     }
     const actor = this.#office.getAvatar(avatarId);
@@ -112,7 +114,7 @@ export class ThingDesk {
       },
     });
     for (const id of ids) this.#leftAround.delete(id);
-    if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
+    this.#sayGoneHome(ids);
   }
 
   #whoIsAwake(): AvatarState[] {
@@ -131,6 +133,10 @@ export class ThingDesk {
     clearInterval(this.#timer);
   }
 
+  #sayGoneHome(ids: readonly string[]): void {
+    if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids: [...ids] });
+  }
+
   #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" }>, avatarId: string): ThingState | readonly ThingState[] | null {
     if (request.type === "put_thing") return this.things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
@@ -138,6 +144,7 @@ export class ThingDesk {
     if (request.type === "wear_thing") return this.things.wear(request.id, avatarId, request.isWorn);
     if (request.type === "write_thing") return this.things.write(request, avatarId);
     if (request.type === "finish_thing") return this.things.finish(request, avatarId);
+    if (request.type === "snap_thing") return this.things.heldBy(avatarId)?.id === request.id ? this.things.snap({ ...request, picture: this.#keepJpeg(Buffer.from(request.jpeg, "base64")) }, avatarId) : null;
     const actor = this.#office.getAvatar(avatarId);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
     if (request.type === "kick_thing") return this.things.kick(request);

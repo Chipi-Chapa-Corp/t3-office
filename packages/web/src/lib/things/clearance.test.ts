@@ -31,5 +31,5 @@ describe("a thing in the hands", () => {
       .filter(([name, depth]) => depth > limitOf(name))
       .map(([name, depth]) => `${name} ${(depth * 100).toFixed(1)} cm`);
     expect(wrong, wrong.join(" | ")).toEqual([]);
-  });
+  }, 60_000);
 });

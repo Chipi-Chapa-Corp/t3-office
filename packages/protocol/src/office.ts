@@ -22,7 +22,19 @@ import {
 } from "./t3.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
+import {
+  BoardShownSchema,
+  BoardWrittenSchema,
+  DrawLineSchema,
+  LineDrawnSchema,
+  MarkUndoneSchema,
+  StepToBoardSchema,
+  UndoOnBoardSchema,
+  WatchBoardsSchema,
+  WipeBoardSchema,
+  WriteOnBoardSchema,
+} from "./whiteboard.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -642,6 +654,7 @@ export const AvatarStateSchema = z.object({
   seatSlot: z.number().int().nonnegative().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
   stance: StanceSchema.nullable().default(null),
+  atBoard: z.string().nullable().default(null),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
   holdingMop: z.boolean().default(false),
@@ -698,6 +711,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   UseThingSchema,
   WearThingSchema,
   WriteThingSchema,
+  SnapThingSchema,
   FinishThingSchema,
   WaterThingsSchema,
   ReturnThingSchema,
@@ -709,6 +723,12 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
+  WatchBoardsSchema,
+  StepToBoardSchema,
+  DrawLineSchema,
+  WriteOnBoardSchema,
+  UndoOnBoardSchema,
+  WipeBoardSchema,
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
@@ -993,6 +1013,10 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  BoardShownSchema,
+  LineDrawnSchema,
+  BoardWrittenSchema,
+  MarkUndoneSchema,
   RobotCallsSchema,
   AsksForYouSchema,
   BenchUpdatedSchema,
