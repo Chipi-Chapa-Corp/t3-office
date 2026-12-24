@@ -29,6 +29,7 @@ type BodyPose = readonly {
   readonly joint: THREE.Object3D;
   readonly position: THREE.Vector3;
   readonly turn: THREE.Quaternion;
+  readonly scale: THREE.Vector3;
 }[];
 
 interface DeskSeatPose extends SeatPose {
@@ -139,14 +140,15 @@ export function findSpotBesideDesk({ worldX, worldZ, scootDir }: AnimatedAgentRi
 export function readBodyPose(mesh: THREE.Object3D): BodyPose {
   return JOINTS.map((name) => mesh.getObjectByName(name))
     .filter((joint) => joint !== undefined)
-    .map((joint) => ({ joint, position: joint.position.clone(), turn: joint.quaternion.clone() }));
+    .map((joint) => ({ joint, position: joint.position.clone(), turn: joint.quaternion.clone(), scale: joint.scale.clone() }));
 }
 
 function blendBody(standing: BodyPose, seated: BodyPose, seatShare: number): void {
-  for (const [i, { joint, position, turn }] of standing.entries()) {
+  for (const [i, { joint, position, turn, scale }] of standing.entries()) {
     const seatedJoint = seated[i]!;
     joint.position.lerpVectors(position, seatedJoint.position, seatShare);
     joint.quaternion.slerpQuaternions(turn, seatedJoint.turn, seatShare);
+    joint.scale.lerpVectors(scale, seatedJoint.scale, seatShare);
   }
 }
 

@@ -8,7 +8,8 @@ export interface LampSpot {
 }
 
 const UNLIT = new THREE.Color(0x2a1c0c);
-const LIT = new THREE.Color(0xffb347);
+const LIT = new THREE.Color(0xffa21f);
+const SIZE = 1.5;
 const FOOT = [
   [0, 0],
   [0.06, 0],
@@ -31,7 +32,7 @@ const GLASS = [
 ] as const;
 
 function turnOnLathe(outline: readonly (readonly [number, number])[]): THREE.LatheGeometry {
-  return new THREE.LatheGeometry(outline.map(([radius, y]) => new THREE.Vector2(radius, y)), 14);
+  return new THREE.LatheGeometry(outline.map(([radius, y]) => new THREE.Vector2(radius * SIZE, y * SIZE)), 14);
 }
 
 const FOOT_GEOMETRY = turnOnLathe(FOOT);

@@ -82,6 +82,8 @@ const LIFTED_WRIST = -0.3;
 const FULL_TURN = Math.PI * 2;
 const IDLE_ENERGY = { waiting: 0.22, resting: 0.16, listening: 0.1, calling: 0.12 } as const;
 const LONGEST_REACH = 0.985;
+const RAISED_ARM_STRETCH = 0.7;
+const RAISED_SHOULDER_LIFT = 0.05;
 
 const FINGERTIP = new THREE.Vector3(0, -0.128, -0.024);
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -147,6 +149,7 @@ interface Arm {
   readonly templeTurn: THREE.Quaternion;
   readonly cheerTurn: THREE.Quaternion;
   readonly raised: THREE.Vector3;
+  readonly shoulderHeight: number;
 }
 
 interface Body {
@@ -193,7 +196,8 @@ function findArm(root: THREE.Object3D, side: HandSide): Arm | null {
       new THREE.Euler(0.1, sign * (Math.PI / 2 - 0.15), Math.PI - sign * 0.12, HAND_ORDER),
     ),
     cheerTurn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0, Math.PI + sign * 0.35, HAND_ORDER)),
-    raised: new THREE.Vector3(sign * 0.46, 0.94, 0.05),
+    raised: new THREE.Vector3(sign * 0.58, 1.2, 0.04),
+    shoulderHeight: shoulder.position.y,
   };
 }
 
@@ -237,11 +241,13 @@ function aimBone(target: THREE.Quaternion, direction: THREE.Vector3): void {
 function reachWith(arm: Arm, body: THREE.Object3D): void {
   shoulderPoint.copy(arm.shoulder.position).applyQuaternion(body.quaternion).add(body.position);
   reach.subVectors(wrist, shoulderPoint);
-  const longest = (arm.upper + arm.lower) * LONGEST_REACH;
+  const upper = arm.upper * arm.shoulder.scale.y;
+  const lower = arm.lower * arm.shoulder.scale.y;
+  const longest = (upper + lower) * LONGEST_REACH;
   const distance = Math.min(reach.length(), longest);
   reach.normalize();
-  const along = (arm.upper ** 2 - arm.lower ** 2 + distance ** 2) / (2 * distance);
-  const aside = Math.sqrt(arm.upper ** 2 - along ** 2);
+  const along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance);
+  const aside = Math.sqrt(upper ** 2 - along ** 2);
   bend.copy(arm.elbowOut).addScaledVector(reach, -arm.elbowOut.dot(reach)).normalize();
   upperDirection.copy(reach).multiplyScalar(along).addScaledVector(bend, aside);
   lowerDirection.copy(reach).multiplyScalar(distance).sub(upperDirection).normalize();
@@ -401,8 +407,8 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     } else if (activity === "calling") {
       lookPitch = -0.1;
       lookYaw = Math.sin(clock * 0.5) * 0.12;
-      lookRoll = Math.sin(clock * 0.7) * 0.08;
-      swayTarget = -0.07 * raise.at;
+      lookRoll = 0.14 * raise.at + Math.sin(clock * 0.7) * 0.05;
+      swayTarget = 0.16 * raise.at;
     } else if (activity === "resting") {
       leanTarget -= 0.17 * (1 - cheer.at);
       lookYaw = Math.sin(clock * 0.31 + 1) * 0.42 * (1 - cheer.at);
@@ -521,12 +527,14 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
       wristTurn.slerp(headTurn.copy(pivot.quaternion).multiply(arm.cheerTurn), joy);
     }
 
-    if (arm.side === "Right" && raise.at > 0.001) {
+    if (arm.side === "Right") {
       const height = ease(raise.at);
+      arm.shoulder.scale.setScalar(1 + height * RAISED_ARM_STRETCH);
+      arm.shoulder.position.y = arm.shoulderHeight + height * RAISED_SHOULDER_LIFT;
       deskPoint.copy(arm.raised).applyQuaternion(pivot.quaternion).add(pivot.position);
       deskPoint.x += arm.sign * (1 + Math.sin(clock * 2.6)) * 0.03;
       wrist.lerp(deskPoint, height);
-      wrist.x += arm.sign * Math.sin(height * Math.PI) * 0.2;
+      wrist.x += arm.sign * Math.sin(height * Math.PI) * 0.26;
       wristTurn.slerp(headTurn.copy(pivot.quaternion).multiply(arm.cheerTurn), height);
     }
 

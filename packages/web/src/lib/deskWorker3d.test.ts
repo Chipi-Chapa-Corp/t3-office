@@ -272,6 +272,26 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
     },
   );
 
+  it("raises a hand well above its head to call, and keeps it up as it gets off the chair", () => {
+    const workplace = openOffice()[place];
+    const { root, brand, isMain } = workplace.rig;
+    run(workplace, "calling", 3);
+    const point = new THREE.Vector3();
+    const headTop = new THREE.Box3().setFromObject(root.getObjectByName("HeadPivot")!).max.y;
+    const highest = Math.max(
+      ...workplace.armPoints.flatMap(({ mesh, points }) => points.map((local) => point.copy(local).applyMatrix4(mesh.matrixWorld).y)),
+    );
+    expect(highest).toBeGreaterThan(headTop + 0.05);
+
+    const mesh = createDepartingAgentMesh(brand, isMain);
+    mirrorDeskWorker(mesh, readBodyPose(mesh), workplace.rig);
+    mesh.updateMatrixWorld(true);
+    const [seated, leaving] = [root, mesh].map((body) =>
+      new THREE.Vector3().setFromMatrixPosition(body.getObjectByName("RightHandPivot")!.matrixWorld),
+    );
+    expect(leaving!.distanceTo(seated!)).toBeLessThan(1e-6);
+  });
+
   it("rolls back from the keyboard, gets off the chair and sits down again without a single jump", () => {
     const { rig, step } = openOffice()[place];
     const worker = rig.worker!;

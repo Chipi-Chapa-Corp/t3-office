@@ -6649,7 +6649,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const agentRig = worldRef.current?.agentRigByZoneId.get(zid);
             const visitor = robotVisitsRef.current?.positionOf(zid);
             if (visitor) {
-              placeBubble(el, visitor.x, visitor.y + 1.7, visitor.z);
+              placeBubble(el, visitor.x, visitor.y + 2.3, visitor.z);
             } else if (agentRig) {
               placeBubble(el, agentRig.worldX, 2.05, agentRig.worldZ);
             } else {
