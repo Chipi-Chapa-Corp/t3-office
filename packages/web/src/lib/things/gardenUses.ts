@@ -52,7 +52,7 @@ export const GARDEN_USES = {
       parts: [
         { asset: "bee_hive#lid", at: [0, 1.11, 0], pose: lidAt },
         { asset: "bee_hive#bees", at: [0, 0.7, 0], pose: beesAt(1) },
-        { asset: "bee_hive#bees", at: [0, 0.76, 0], pose: beesAt(-0.8) },
+        { asset: "bee_hive#bees", at: [0, 0.76, 0], pose: beesAt(0.7) },
       ],
     },
     beat: { every: 1.5, sound: (sounds) => sounds.play(BUZZ) },

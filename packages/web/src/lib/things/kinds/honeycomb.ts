@@ -7,8 +7,9 @@ import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 const LENGTH = 0.13;
 const WIDTH = 0.09;
 const THICK = 0.026;
-const WAX = 0xe9b64c;
-const CELL = { radius: 0.0085, apart: 0.0165, deep: 0.004 } as const;
+const WAX = 0xffd87a;
+const HONEY = [0xc9760f, 0xb5620a, 0xdb8c1c] as const;
+const CELL = { radius: 0.0083, apart: 0.0168, proud: 0.0006 } as const;
 const LEFT_AFTER = [1, 0.74, 0.48, 0.22] as const;
 const BITES = LEFT_AFTER.length;
 const TAKEN_AT = 0.4;
@@ -26,11 +27,11 @@ export const honeycomb: ThingSpec = {
     const shown = Math.max(0, beat < TAKEN_AT ? step - 1 : step);
     return LEFT_AFTER.map((_, bites) => ({ asset: assetAfter(bites), matrix: bites === shown ? STILL : null }));
   },
-  paints: [0xe39a22, 0xd9861a, 0xf0b13a],
+  paints: [WAX],
   halfLength: LENGTH / 2,
   rests: { put: rest, fallen: [rest] },
   body: boxBody([0, THICK / 2, 0], [WIDTH, THICK, LENGTH], 0.05, 0.95),
-  carry: { type: "held", at: [-0.2, 1.08, 0.34], turn: [0.2, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.17, 0.44], turn: [0.5, 0, 0] } },
+  carry: { type: "held", at: [-0.2, 1.08, 0.34], turn: [-0.35, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.17, 0.44], turn: [-0.85, 0, 0] } },
   use: {
     type: "consume",
     start: "Bite",
@@ -47,11 +48,12 @@ function carveAfter(bites: number): Carver {
   const a = new Carver(1031, 0.05);
   const length = LENGTH * LEFT_AFTER[bites]!;
   const front = -LENGTH / 2;
-  a.box([WIDTH, length, THICK - 0.004], [0, front + length / 2, THICK / 2 - 0.002], WAX, 0.004);
+  a.box([WIDTH, length, THICK], [0, front + length / 2, THICK / 2], WAX, 0.005);
   for (let row = 0; row * CELL.apart * 0.87 < length - 0.02; row += 1) {
     for (let k = -2; k <= 2; k += 1) {
       const x = (k + (row % 2) / 2 - 0.25) * CELL.apart;
-      a.cylinder(CELL.radius, CELL.deep, [x, front + 0.012 + row * CELL.apart * 0.87, THICK - CELL.deep], 0xffffff, 0, 6, { paint: true });
+      const honey = HONEY[(row * 2 + k + 4) % 3]!;
+      a.cylinder(CELL.radius, THICK + CELL.proud * 2, [x, front + 0.012 + row * CELL.apart * 0.87, -CELL.proud], honey, 0, 6);
     }
   }
   return a;

@@ -7,6 +7,8 @@ const { cream, navy, ink, oak, walnut, red, warm, lemon, leaf, lime, amber, oran
 const TAU = Math.PI * 2;
 const SIDES = [-1, 1] as const;
 const RIBS = 8;
+const BEE_BLACK = 0x2a1d14;
+const HONEY = 0x6b3f12;
 
 function parasol(): Carver {
   const a = new Carver(71, 0.9);
@@ -189,7 +191,7 @@ function beeHive(): Carver {
     for (const s of SIDES) a.box([0.02, 0.14, 0.035], [s * 0.265, 0, z + h * 0.62], oak);
   }
   a.box([0.34, 0.03, 0.045], [0, -0.25, 0.33], ink);
-  a.box([0.46, 0.44, 0.004], [0, 0, 1.066], ink);
+  a.box([0.46, 0.44, 0.004], [0, 0, 1.066], HONEY);
   for (let i = 0; i < 6; i += 1) a.box([0.026, 0.44, 0.008], [(i - 2.5) * 0.076, 0, 1.068], i % 2 ? oak : amber);
   a.good("brick", () => a.box([0.2, 0.12, 0.09], [0.16, 0.42, 0.045], brick, 0.012, { turn: [0, 0, 0.3] }), [0, 0, 0.3]);
   return a;
@@ -204,9 +206,14 @@ function beeHiveLid(): Carver {
 function bees(): Carver {
   const a = new Carver(1035, 0);
   for (let i = 0; i < 9; i += 1) {
-    const [x, y, z] = [Math.cos(i * 2.4) * (0.05 + i * 0.016), Math.sin(i * 2.4) * (0.05 + i * 0.016), ((i * 5) % 9) * 0.024 - 0.1];
-    a.ball(0.013, [x, y, z], i % 2 ? amber : lemon, 1, { stretch: [1, 1.5, 1] });
-    a.box([0.034, 0.012, 0.003], [x, y, z + 0.012], white);
+    const angle = i * 2.4;
+    const out = 0.05 + i * 0.016;
+    a.at([Math.cos(angle) * out, Math.sin(angle) * out, ((i * 5) % 9) * 0.024 - 0.1], [0, 0, angle + Math.PI], () => {
+      a.ball(0.0115, [0, 0.008, 0], amber, 1, { stretch: [1, 1.5, 1] });
+      for (const y of [0.002, 0.014]) a.cylinder(0.0118, 0.004, [0, y + 0.002, 0], BEE_BLACK, 0, 7, { turn: [Math.PI / 2, 0, 0] });
+      a.ball(0.0085, [0, -0.013, 0.001], BEE_BLACK, 1);
+      for (const s of SIDES) a.leaf(0.024, 0.012, [s * 0.004, 0, 0.011], [0.35, s * 0.3, s * -1.1], white, white, 0);
+    });
   }
   return a;
 }
