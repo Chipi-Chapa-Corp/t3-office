@@ -1,4 +1,5 @@
-import type { Carver, Skin } from "../carver.ts";
+import type { Carver } from "../carver.ts";
+import type { Skin } from "../mesh.ts";
 import { CHROME_CODE, LACQUER_CODE, mix, PAINT_CODE, type Vec } from "../sculptor.ts";
 
 export type Curve = readonly (readonly [at: number, value: number])[];

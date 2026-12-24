@@ -1,4 +1,5 @@
-import type { Carver, Skin } from "../carver.ts";
+import type { Carver } from "../carver.ts";
+import type { Skin } from "../mesh.ts";
 import { LAMP_CODES, mix, type Vec } from "../sculptor.ts";
 import { WHEEL_RADIUS, WHEEL_WIDTH, type WheelStyle } from "./catalog.ts";
 import { CHROME, type Coachwork, DARK, type End, mirror, PAINTED, RUBBER, spot } from "./coachwork.ts";
