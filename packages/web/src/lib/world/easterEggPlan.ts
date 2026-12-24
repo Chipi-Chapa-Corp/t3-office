@@ -1,7 +1,7 @@
 import type { Gardener } from "./gardener.ts";
 import { WALK_WIDTH } from "./levels.ts";
 import { MARKET_WIDTH } from "./marketSquare.ts";
-import type { ParkLayout } from "./parkLayout.ts";
+import type { ParkLayout, Spot } from "./parkLayout.ts";
 import type { Shop } from "./shopPlan.ts";
 import type { TownPlan } from "./townPlan.ts";
 
@@ -18,8 +18,9 @@ export const SHOP_EASTER_EGGS: Readonly<Partial<Record<Shop["trade"], string>>> 
   TOYS: "doge_shrine",
 };
 
-const SEARCHED = 900;
-const SPREAD = 0.5;
+const SEARCHED = 3600;
+const SPREAD = 0.6;
+const APART = 8;
 const MOWN_AROUND = 0.8;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
@@ -51,16 +52,20 @@ export function layTownEasterEggs(town: TownPlan): void {
 export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
   const { orchard, meadow, crossing, southWalk, lookout } = park;
   const [mx, mz] = [(meadow.x0 + meadow.x1) / 2, (meadow.z0 + meadow.z1) / 2];
+  const hidden: Spot[] = [];
   const put = (asset: string, x: number, z: number, rotY: number, radius: number) => {
     gardener.put(asset, x, z, rotY);
     gardener.keep(x, z, radius);
+    hidden.push([x, z]);
     const mown = radius * MOWN_AROUND;
     gardener.bare.push({ x0: x - mown, x1: x + mown, z0: z - mown, z1: z + mown });
   };
   const putNear = (asset: string, x: number, z: number, rotY: number, radius: number) => {
-    const spot = Array.from({ length: SEARCHED }, (_, i) => ({ x: x + Math.sqrt(i) * SPREAD * Math.cos(i * GOLDEN_ANGLE), z: z + Math.sqrt(i) * SPREAD * Math.sin(i * GOLDEN_ANGLE) })).find((each) => gardener.isFree(each.x, each.z, radius));
+    const spot = Array.from({ length: SEARCHED }, (_, i) => ({ x: x + Math.sqrt(i) * SPREAD * Math.cos(i * GOLDEN_ANGLE), z: z + Math.sqrt(i) * SPREAD * Math.sin(i * GOLDEN_ANGLE) })).find((each) => gardener.isFree(each.x, each.z, radius) && hidden.every(([hx, hz]) => Math.hypot(hx - each.x, hz - each.z) > APART));
     if (spot) put(asset, spot.x, spot.z, rotY, radius);
   };
+  put("forrest_gump_case", crossing.x - 1.35, southWalk + 1.05, Math.PI - 0.2, 0.45);
+  put("sad_keanu_snack", lookout.x - 0.55, lookout.z + 0.7, Math.PI - 0.15, 0.4);
   putNear("dark_souls_bonfire", orchard[0] - 2.6, orchard[1] - 0.4, 0.4, 0.85);
   putNear("monolith_2001", mx + 1.2, mz - 2.8, 0.3, 0.9);
   putNear("shrek_outhouse", meadow.x1 - 2.6, meadow.z0 + 3.4, -0.4, 1.1);
@@ -69,6 +74,4 @@ export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
   putNear("payphone", meadow.x0 + 1.4, meadow.z1 - 1.6, 0.6, 0.6);
   putNear("payphone", meadow.x1 - 1.6, mz + 1.2, -1.2, 0.6);
   putNear("payphone", lookout.x + 3.4, lookout.z - 1.6, -0.5, 0.6);
-  put("forrest_gump_case", crossing.x - 1.35, southWalk + 1.05, Math.PI - 0.2, 0.45);
-  put("sad_keanu_snack", lookout.x - 0.55, lookout.z + 0.7, Math.PI - 0.15, 0.4);
 }
