@@ -3,11 +3,12 @@ import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { CARS } from "./vehicles.ts";
 import { planGarden } from "./gardenPlan.ts";
-import { type Kit, KIT_UNIT } from "./kitBatch.ts";
+import { type Kit, unpackKit } from "./kit.ts";
+import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
 import { UNPAINTED } from "./plan.ts";
-import { makeOfficeKit, makeOutdoorKit } from "./workshop.ts";
+import { carveKit } from "./workshop.ts";
 
 function room(id: string, rect: Rect, doorRect: Rect): OfficeRoom {
   return {
@@ -63,13 +64,10 @@ const FURNITURE: PlacedFurniture[] = [
   { id: "b", kind: "sofa", x: 300, y: 2060, rotation: 0, lit: false },
 ];
 
-let office: Kit;
-let outdoor: Kit;
+let kit: Kit;
 
-beforeAll(async () => {
-  Object.assign(globalThis, { requestAnimationFrame: (run: (time: number) => void) => setTimeout(run, 0) });
-  office = makeOfficeKit();
-  outdoor = await makeOutdoorKit(office);
+beforeAll(() => {
+  kit = unpackKit(carveKit());
 }, 60_000);
 
 function volumeOf(geometry: THREE.BufferGeometry): number {
@@ -92,25 +90,24 @@ describe("models made by code", () => {
     const place = new Place(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
-    const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements.map((p) => p.asset);
-    expect([...new Set(outside.map((p) => p.asset))].filter((name) => !outdoor.has(name))).toEqual([]);
-    expect([...CARS, "tram"].filter((name) => !outdoor.has(name))).toEqual([]);
-    expect([...new Set(inside)].filter((name) => !office.has(name))).toEqual([]);
+    const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
+    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, "tram"));
+    expect([...used].filter((name) => !kit.has(name))).toEqual([]);
   });
 
   it("are solid shapes turned outwards that fit the packed vertex range", () => {
-    for (const [name, geometry] of outdoor) {
+    for (const [name, geometry] of kit) {
       const position = geometry.getAttribute("position").array;
       expect(geometry.getIndex()!.count, name).toBeGreaterThan(0);
       expect(position.every((value) => Math.abs(value) < 32767), name).toBe(true);
     }
     for (const name of ["bench", "lamp", "tram", "crane", "fountain", "hydrant", "bookcase", "fence"]) {
-      expect(volumeOf(outdoor.get(name)!), name).toBeGreaterThan(0.01);
+      expect(volumeOf(kit.get(name)!), name).toBeGreaterThan(0.01);
     }
   });
 
   it("stay light enough to draw a whole street of them", () => {
-    const triangles = (name: string) => outdoor.get(name)!.getIndex()!.count / 3;
+    const triangles = (name: string) => kit.get(name)!.getIndex()!.count / 3;
     for (const name of CARS) expect(triangles(name), name).toBeLessThan(1600);
     for (const name of ["lamp", "bench", "fence", "bollard", "hydrant"]) expect(triangles(name), name).toBeLessThan(700);
   });

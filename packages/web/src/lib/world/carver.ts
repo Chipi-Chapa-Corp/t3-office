@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { KIT_UNIT, MATTE_CODE } from "./kitBatch.ts";
+import { KIT_UNIT, MATTE_CODE, type PackedGeometry, packGeometry } from "./kitFormat.ts";
 import { seeded } from "./random.ts";
 import { blend, GLOW_CODE, PAINT_CODE, type Vec } from "./sculptor.ts";
 
@@ -355,7 +355,7 @@ export class Carver {
     });
   }
 
-  build(): THREE.BufferGeometry {
+  build(): PackedGeometry {
     const shade = this.#reach > 0 ? new VoxelShade(this.#corners, this.#reach) : null;
     const ids = new Map<string, number>();
     const position: number[] = [];
@@ -374,15 +374,10 @@ export class Carver {
       ids.set(key, ids.size);
       return ids.size - 1;
     });
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(Int16Array.from(position), 4, true));
-    geometry.setAttribute("normal", new THREE.BufferAttribute(Int8Array.from(normal), 4, true));
-    geometry.setAttribute("tone", new THREE.BufferAttribute(Uint8Array.from(tone), 4, true));
-    geometry.setIndex(new THREE.BufferAttribute(ids.size < 65536 ? Uint16Array.from(index) : Uint32Array.from(index), 1));
-    return geometry;
+    return packGeometry(Int16Array.from(position), Int8Array.from(normal), Uint8Array.from(tone), index);
   }
 
-  buildCaster(): THREE.BufferGeometry | null {
+  buildCaster(): PackedGeometry | null {
     return this.#caster && this.#caster.build();
   }
 }
