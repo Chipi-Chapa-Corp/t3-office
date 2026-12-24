@@ -265,7 +265,7 @@ it("leans the next thing beside the one that already leans there", () => {
     store.update({ id: `${kind}:home`, step: 0, place: { type: "held", by: "me", isUsed: false } });
     press("Q");
   }
-  const [first, second] = stage.loose.map(({ spec, spot }) => collideThing(spec.model, spot));
+  const [first, second] = stage.loose.map(({ spec, spot }) => collideThing(spec, spot));
   expect(stage.loose.map(({ spot }) => new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(...spot.turn)).y > 0.9)).toEqual([true, true]);
   expect(first!.some((part) => second!.some((other) => overlap(part, other)))).toBe(false);
 });

@@ -71,11 +71,11 @@ function collideBox({ x, z, halfW, halfD, round: rim, bottom, top }: SolidShape,
   );
 }
 
-export function collideThing(model: string, spot: ThingSpot): Collider[] {
+export function collideThing({ model, shapes = WORLD_SOLIDS[model as SolidProp] }: Pick<ThingSpec, "model" | "shapes">, spot: ThingSpot): Collider[] {
   const [x, y, z, w] = spot.turn;
   facing.set(0, 0, 1).applyQuaternion(turn.set(x, y, z, w));
   const yaw = Math.atan2(facing.x, facing.z);
-  return WORLD_SOLIDS[model as SolidProp].map((shape) => collideBox(shape, spot, yaw));
+  return shapes.map((shape) => collideBox(shape, spot, yaw));
 }
 
 export function reachAlong({ cos, sin, halfW, halfH, round: rim }: Collider, x: number, y: number): number {

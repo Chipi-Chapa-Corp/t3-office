@@ -228,7 +228,7 @@ export class ThingHands {
     const spot = isOnTable ? laid : (leaned ?? laid);
     if (!spot) return true;
     this.#ask({ type: "put_thing", id: held.id, ...this.#frame([spot], world), flight: null }, world);
-    if (spec.isSolid) this.#stepAside(self, [...colliders, ...collideThing(spec.model, spot)]);
+    if (spec.isSolid) this.#stepAside(self, [...colliders, ...collideThing(spec, spot)]);
     spec.sound(this.#sounds(), "put", 1);
     return true;
   }
