@@ -1,8 +1,8 @@
 import { packSheet } from "../src/lib/world/patterns/patternPack.ts";
 import { paintPatterns } from "../src/lib/world/patterns/patterns.ts";
-import { packOf, SHEET_NAMES, SHEETS } from "../src/lib/world/patterns/sheet.ts";
+import { SHEET_NAMES, SHEETS, type SheetName } from "../src/lib/world/patterns/sheet.ts";
 
-export function bakePatterns(): readonly (readonly [fileName: string, pack: Uint8Array])[] {
+export function bakePatterns(): readonly (readonly [SheetName, Uint8Array])[] {
   const painted = paintPatterns();
-  return SHEET_NAMES.map((name) => [packOf(name), packSheet(SHEETS[name], painted[name])]);
+  return SHEET_NAMES.map((name) => [name, packSheet(SHEETS[name], painted[name])]);
 }
