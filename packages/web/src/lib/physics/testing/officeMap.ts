@@ -2,9 +2,12 @@ import type { OfficeLayout, T3ThreadSummary } from "@t3-office/protocol";
 import { buildOfficeLayout } from "../../../../../server/src/layout.ts";
 
 export function createMap(roomCount: number, subagentsPerRoom: number): OfficeLayout {
-  const threads = Array.from(
-    { length: roomCount },
-    (_, room): T3ThreadSummary => ({
+  return createMapOfRooms(Array.from({ length: roomCount }, (_, room) => (room * subagentsPerRoom) % 8));
+}
+
+export function createMapOfRooms(subagentCounts: readonly number[]): OfficeLayout {
+  const threads = subagentCounts.map(
+    (subagentCount, room): T3ThreadSummary => ({
       id: `t-${room}`,
       hostId: "host",
       projectId: "project",
@@ -16,7 +19,7 @@ export function createMap(roomCount: number, subagentsPerRoom: number): OfficeLa
       provider: "claude",
       branch: null,
       lastActivity: null,
-      subagents: Array.from({ length: (room * subagentsPerRoom) % 8 }, (_, sub) => ({
+      subagents: Array.from({ length: subagentCount }, (_, sub) => ({
         id: `s-${room}-${sub}`,
         parentThreadId: `t-${room}`,
         childThreadId: null,

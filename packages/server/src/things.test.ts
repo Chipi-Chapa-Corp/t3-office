@@ -1,7 +1,9 @@
-import type { ThingSpot } from "@t3-office/protocol";
+import type { ThingRequest, ThingSpot } from "@t3-office/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
+
+type MakeThing = Extract<ThingRequest, { type: "make_thing" }>;
 
 const BICYCLE = "bicycle:entrance-1";
 const SPOT = { at: [2, 0, 1], turn: [0, 0, 0, 1] } as const;
@@ -80,5 +82,19 @@ describe("a bicycle shared by the whole office", () => {
     ann.socket.send({ type: "take_thing", id: "bicycle:one", x: ann.x, y: ann.y, isUsed: true });
     ann.socket.send({ type: "signal_thing", id: "bicycle:one", signal: 0 });
     expect(await bob.socket.waitFor("thing_signalled")).toMatchObject({ id: "bicycle:one", signal: 0 });
+  });
+
+  it("is made by two cooks at once, and both see the same dish", async () => {
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+    const ann = await join(office.port, "Ann");
+    const bob = await join(office.port, "Bob");
+    const add: Omit<MakeThing, "what"> = { type: "make_thing", id: "ramen:counter-1", x: ann.x, y: ann.y, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null };
+    ann.socket.send({ ...add, x: ann.x + 900, what: "z" });
+    ann.socket.send({ ...add, what: "b" });
+    bob.socket.send({ ...add, x: bob.x, y: bob.y, what: "n" });
+    const dishes = await Promise.all([ann, bob].map(({ socket }) => socket.waitFor("thing_updated", ({ thing }) => thing.made?.length === 2)));
+    expect(dishes[0]!.thing).toEqual(dishes[1]!.thing);
+    expect(dishes[0]!.thing.made!.map(({ what }) => what).sort()).toEqual(["b", "n"]);
   });
 });

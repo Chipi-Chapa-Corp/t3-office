@@ -137,6 +137,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -285,6 +286,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       ],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => new Map<string, number>(),
       setRoomSlot: () => {},
     } as unknown as HostRegistry;
@@ -317,7 +319,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
         ];
       } else if (action < 0.72 && activeThreads.length > 0) {
         const idx = Math.floor(rand() * activeThreads.length);
-        const nextCount = Math.floor(rand() * 20);
+        const nextCount = Math.floor(rand() * 45);
         activeThreads = activeThreads.map((t, i) =>
           i === idx
             ? { ...t, subagents: Array.from({ length: nextCount }, (_, s) => makeSub(t.id, s)) }
@@ -462,6 +464,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -628,6 +631,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -786,6 +790,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -884,6 +889,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
       getPrivateKeys: () => new Set<string>(),
+      getCubicleSeats: () => new Map<string, readonly string[]>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
