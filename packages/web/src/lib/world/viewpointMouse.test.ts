@@ -48,3 +48,15 @@ it("never takes the mouse from someone who looks from above", () => {
   viewpoint.resume();
   expect(viewpoint.isHoldingMouse).toBe(false);
 });
+
+it("lets a finger press what it touches instead of asking for the mouse, and forgets it when it lifts", () => {
+  const touch = (type: string) => canvas.dispatchEvent(Object.assign(new Event(type), { pointerType: "touch", clientX: 0, clientY: 0 }));
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect;
+  const ahead = viewpoint.sight!.direction.clone();
+  touch("pointerdown");
+  expect(viewpoint.isByTouch).toBe(true);
+  expect(viewpoint.takesPress(0)).toBe(false);
+  expect(viewpoint.sight!.direction.angleTo(ahead)).toBeGreaterThan(0.1);
+  touch("pointerup");
+  expect(viewpoint.sight!.direction.angleTo(ahead)).toBeCloseTo(0);
+});

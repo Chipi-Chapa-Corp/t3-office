@@ -978,6 +978,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       elevation: skateparkAirRef.current.airY,
       aim: viewpointRef.current!.throwAngle,
       sight: viewpointRef.current!.sight,
+      isByTouch: viewpointRef.current!.isByTouch,
       get areas() {
         return new ThingAreas(layout, place);
       },
@@ -3992,6 +3993,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           capturePointer(e.pointerId);
           return;
         }
+      }
+
+      const handsWorld = getHandsWorld();
+      if (handsWorld && !selfStunnedLmb && things.hands.pressSight(handsWorld)) {
+        tellWhereIAm();
+        return;
       }
 
       const pickStandAtPointer = (

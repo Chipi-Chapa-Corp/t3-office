@@ -54,6 +54,7 @@ export interface HandsWorld extends LeaningWorld, FlightWorld {
   readonly elevation: number;
   readonly aim: number;
   readonly sight: THREE.Ray | null;
+  readonly isByTouch: boolean;
   readonly areas: ThingAreas;
   readonly isBusy: boolean;
 }
@@ -180,6 +181,12 @@ export class ThingHands {
     return true;
   }
 
+  pressSight(world: HandsWorld): boolean {
+    if (!world.sight) return false;
+    const held = this.#store.heldBy(world.selfId);
+    return held ? this.#putBack(held, world, true) : this.#takeNearest(world, Infinity, true, true);
+  }
+
   pressSignal(code: string, { selfId }: HandsWorld): boolean {
     const held = this.#store.heldBy(selfId);
     const use = held?.isUsed && specOf(held.id)!.use;
@@ -264,7 +271,7 @@ export class ThingHands {
   hint(world: HandsWorld, rivalDistance: number): ThingHint | null {
     const { self, selfId, elevation } = world;
     const held = this.#store.heldBy(selfId);
-    const isFresh = performance.now() - this.#changedAt < HINT_LINGERS_MS;
+    const isFresh = world.isByTouch || performance.now() - this.#changedAt < HINT_LINGERS_MS;
     const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
     const place = held && this.#placeFor(held, world);
     if (place) return { ...labelFor(place, world.sight), keys: [["E", "Put back"]] };
@@ -302,7 +309,7 @@ export class ThingHands {
     }
   }
 
-  #nearest({ self, sight, isBusy }: HandsWorld, rivalDistance: number, among: readonly FoundThing[]): FoundThing | null {
+  #nearest({ self, sight, isBusy }: HandsWorld, rivalDistance: number, among: readonly FoundThing[], isSeen = false): FoundThing | null {
     if (isBusy) return null;
     let best: FoundThing | null = null;
     let least = Infinity;
@@ -312,7 +319,7 @@ export class ThingHands {
       if (away * WORLD_SCALE > SIGHT_REACH || away > rivalDistance) continue;
       const off = sight ? offCentre(sight, thing) : Infinity;
       const gap = Math.min(away, ...thing.colliders.map((collider) => distanceToCollider(collider, self.x, self.y))) * WORLD_SCALE;
-      if (off >= 1 && (gap > REACH || away * WORLD_SCALE > REACH + thing.spec.halfLength)) continue;
+      if (off >= 1 && (isSeen || gap > REACH || away * WORLD_SCALE > REACH + thing.spec.halfLength)) continue;
       const facing = (dx * Math.sin(self.angle) + dy * Math.cos(self.angle)) / Math.max(1, away);
       const score = off < 1 ? off - LOOKED_AT : gap - facing * FACING_COUNTS;
       if (score < least) [best, least] = [thing, score];
@@ -324,20 +331,20 @@ export class ThingHands {
     return [...this.#stage.loose, ...this.#stage.vacancies];
   }
 
-  #placeFor({ id }: HeldThing, world: HandsWorld): FoundThing | null {
+  #placeFor({ id }: HeldThing, world: HandsWorld, isSeen = false): FoundThing | null {
     const isSpare = id === spareOf(kindOf(id), world.selfId);
-    return this.#nearest(world, Infinity, this.#stage.vacancies.filter((vacancy) => vacancy.id === id || (isSpare && kindOf(vacancy.id) === kindOf(id))));
+    return this.#nearest(world, Infinity, this.#stage.vacancies.filter((vacancy) => vacancy.id === id || (isSpare && kindOf(vacancy.id) === kindOf(id))), isSeen);
   }
 
-  #putBack(held: HeldThing, world: HandsWorld): boolean {
-    if (!this.#placeFor(held, world)) return false;
+  #putBack(held: HeldThing, world: HandsWorld, isSeen = false): boolean {
+    if (!this.#placeFor(held, world, isSeen)) return false;
     this.#ask({ type: "return_thing", id: held.id }, world);
     specOf(held.id)!.sound(this.#sounds(), "put", 1);
     return true;
   }
 
-  #takeNearest(world: HandsWorld, rivalDistance: number, isUsed: boolean): boolean {
-    const thing = this.#nearest(world, rivalDistance, this.#offered());
+  #takeNearest(world: HandsWorld, rivalDistance: number, isUsed: boolean, isSeen = false): boolean {
+    const thing = this.#nearest(world, rivalDistance, this.#offered(), isSeen);
     if (!thing) return false;
     if (!thing.isVacant) this.#take(thing, world, isUsed);
     else {

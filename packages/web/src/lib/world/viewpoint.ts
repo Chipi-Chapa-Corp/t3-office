@@ -159,6 +159,7 @@ export class Viewpoint {
   #isRunning = false;
   #refusedPresses = 0;
   #pointed: THREE.Vector2 | null = null;
+  #isByTouch = false;
   #before: View | null = null;
   #peering: Peering | null = null;
 
@@ -185,6 +186,7 @@ export class Viewpoint {
     window.addEventListener("blur", () => (this.#isRunning = false), { signal });
     canvas.addEventListener("pointermove", ({ movementX, movementY }) => this.#turn(movementX, movementY), { signal });
     for (const move of ["pointermove", "pointerdown"] as const) canvas.addEventListener(move, (event) => this.#point(event), { signal });
+    canvas.addEventListener("pointerup", ({ pointerType }) => pointerType === "touch" && this.forgetPointer(), { signal });
     this.#tell();
   }
 
@@ -274,7 +276,7 @@ export class Viewpoint {
   }
 
   takesPress(button: number): boolean {
-    if (!this.isFirstPerson || this.isHoldingMouse || this.#isMouseLent() || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
+    if (!this.isFirstPerson || this.isHoldingMouse || this.#isByTouch || this.#isMouseLent() || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
     void this.#hold().catch(() => (this.#refusedPresses += 1));
     return true;
   }
@@ -288,10 +290,14 @@ export class Viewpoint {
   }
 
   get sight(): THREE.Ray | null {
-    const spot = this.isFirstPerson ? MIDDLE : this.#pointed;
+    const spot = this.isHoldingMouse ? MIDDLE : (this.#pointed ?? (this.isFirstPerson ? MIDDLE : null));
     if (!spot) return null;
     caster.setFromCamera(spot, this.#camera);
     return caster.ray;
+  }
+
+  get isByTouch(): boolean {
+    return this.#isByTouch;
   }
 
   forgetPointer(): void {
@@ -391,7 +397,8 @@ export class Viewpoint {
     this.#pose.pitch.current = this.limitPitch(this.#pose.pitch.current + down * TURN_PER_PIXEL * this.steadiness);
   }
 
-  #point({ clientX, clientY }: PointerEvent): void {
+  #point({ clientX, clientY, pointerType }: PointerEvent): void {
+    this.#isByTouch = pointerType === "touch";
     const { left, top, width, height } = this.#canvas.getBoundingClientRect();
     this.#pointed = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
   }

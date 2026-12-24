@@ -92,8 +92,8 @@ describe.each(FRAME_RATES)("a skateboard at %i frames a second", (fps) => {
     });
     const { signal, at } = trick!;
     const landing = run.find(({ time, isUp }) => time > at && !isUp)!.time;
-    expect(trickAt({ signal, seconds: (landing - at) / 2 }).roll).not.toBe(0);
-    expect(trickAt({ signal, seconds: landing - at }).roll).toBe(0);
+    expect(trickAt({ signal, seconds: (landing - at) / 2 }, BOARD_TRICKS).roll).not.toBe(0);
+    expect(trickAt({ signal, seconds: landing - at }, BOARD_TRICKS).roll).toBe(0);
     expect(landing - at).toBeGreaterThan(0.5);
   });
 

@@ -96,4 +96,19 @@ describe("a rack one can take from", () => {
     expect(store.heldBy("me")).toBeNull();
     expect(store.heldBy("bob")?.id).toBe(board);
   });
+
+  it("gives a click or a tap only what is under it, and takes it back at its own place", () => {
+    const { lookAt, store, hands, world } = standAtRack();
+    const blades = homes[1]!.id;
+    lookAt([RACK_AT.x, 0, RACK_AT.z + 1.2]);
+    expect(hands.pressSight(world)).toBe(false);
+    lookAt(middleOf(blades));
+    expect(hands.pressSight(world)).toBe(true);
+    expect(store.heldBy("me")).toMatchObject({ id: blades, isUsed: true });
+    lookAt(middleOf(homes[2]!.id));
+    expect(hands.pressSight(world)).toBe(false);
+    lookAt(middleOf(blades));
+    expect(hands.pressSight(world)).toBe(true);
+    expect(store.get(blades)).toBeNull();
+  });
 });
