@@ -193,7 +193,7 @@ export function isRoomFacingSouth(room: { readonly rect: Rect; readonly doorRect
   return room.doorRect.y < room.rect.y + room.rect.h / 2;
 }
 
-export function planWorkstation(zone: OfficeZone, isFacingSouth: boolean): WorkstationPlan {
+export function planWorkstation(zone: Pick<OfficeZone, "kind" | "rect">, isFacingSouth: boolean): WorkstationPlan {
   const isMain = zone.kind === "main_desk";
   const dir = isFacingSouth ? -1 : 1;
   const width = zone.rect.w * WORLD_SCALE;
