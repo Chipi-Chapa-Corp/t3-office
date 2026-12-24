@@ -1,4 +1,4 @@
-import { GLAZING } from "../../facadeShader.ts";
+import { GLAZING } from "../../windows.ts";
 import type { Finish, Opening } from "../../masonry.ts";
 import type { Site } from "../../site.ts";
 

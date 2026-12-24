@@ -81,3 +81,4 @@ export const WHISTLE = ringOf([tone(1850, 0.05, 0.62, { to: 1980 }), tone(1866, 
 export const GAS = ringOf([], [hiss(1200, 0.12, 0.3), hiss(300, 0.14, 0.12, { after: 0.12 })]);
 export const CLANK = ringOf([tone(420, 0.09, 0.3), tone(1130, 0.05, 0.18), tone(395, 0.05, 0.25, { after: 0.22 })]);
 export const DRAWER_SLIDES = ringOf([tone(170, 0.04, 0.3, { shape: "triangle", to: 210 }), tone(120, 0.1, 0.07, { after: 0.28 })], [hiss(900, 0.06, 0.3)]);
+export const KNOCKING = ringOf([0, 0.2, 0.4].map((after) => tone(190, 0.2, 0.08, { shape: "triangle", to: 90, after })).concat(tone(260, 0.12, 0.07, { shape: "triangle", to: 140, after: 1 })), [0, 0.2, 0.4].map((after) => hiss(700, 0.1, 0.03, { after })));

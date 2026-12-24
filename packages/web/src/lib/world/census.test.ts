@@ -25,14 +25,15 @@ let rows: readonly Counted[];
 beforeAll(async () => {
   stubBrowser();
   const layout = createMap(8, 7);
-  const town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
   const plan = new OfficePlan(layout);
-  const { garden, walkable } = town.plan;
+  const { town } = place;
+  const { garden, walkable } = place.plan;
   const isInGarden = ({ x, z }: { readonly x: number; readonly z: number }) => inQuad(garden, x, z);
   const sites = [
     { place: "office", placements: furnishOffice(plan, findZones(plan, []), []).placements, things: stockDesks(layout) },
-    { place: "park", placements: [...town.garden.placements, ...town.plan.placements.filter(isInGarden)], things: town.outdoorThings.filter(isInGarden) },
-    { place: "street", placements: town.plan.placements.filter((prop) => !isInGarden(prop)), things: town.outdoorThings.filter((home) => !isInGarden(home)) },
+    { place: "park", placements: [...place.garden.placements, ...place.plan.placements.filter(isInGarden)], things: town.outdoorThings.filter(isInGarden) },
+    { place: "street", placements: place.plan.placements.filter((prop) => !isInGarden(prop)), things: town.outdoorThings.filter((home) => !isInGarden(home)) },
     ...town.shops.list.map((shop, i) => ({
       place: `shop ${shop.trade}`,
       placements: town.shops.fittings[i]!.map(({ placement }) => placement),
@@ -45,9 +46,9 @@ beforeAll(async () => {
       const { pieces, moving } = venue.furnish(roomOf(shop));
       return { place: `shop ${trade}`, placements: [...pieces, ...Object.values(moving)].map((piece) => standPiece(shop, piece)), things: [] };
     });
-    return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!, "owes take");
+    return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!);
   }));
-  const cellar = { place: "cellar", placements: furnishCellar(town.plan.cellar), things: [] };
+  const cellar = { place: "cellar", placements: furnishCellar(place.plan.cellar), things: [] };
   rows = [...takeCensus([cellar], joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry))), walkable), ...takeCensus(sites, openEverything(), walkable), ...venues.flat()];
 }, 60_000);
 

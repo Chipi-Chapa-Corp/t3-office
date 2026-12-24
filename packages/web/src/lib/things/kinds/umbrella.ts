@@ -21,8 +21,9 @@ const rest = { roll: 0, lift: ROLLED, motion: AT_REST };
 
 export const CANOPY = { radius: SLOPE.at(-1)![0], apex: TIP, depth: -SLOPE.at(-1)![1] } as const;
 
-function spread(used: number): THREE.Matrix4 {
-  const open = THREE.MathUtils.smoothstep(used, 0, 1);
+export const openedTo = (radius: number): number => (radius / CANOPY.radius - FOLDED_SPREAD) / (1 - FOLDED_SPREAD);
+
+function spread(open: number): THREE.Matrix4 {
   const across = THREE.MathUtils.lerp(FOLDED_SPREAD, 1, open);
   return new THREE.Matrix4().makeScale(across, across, THREE.MathUtils.lerp(FOLDED_STRETCH, 1, open)).setPosition(0, 0, TIP);
 }

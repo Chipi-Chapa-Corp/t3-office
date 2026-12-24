@@ -2,6 +2,7 @@ import type { Bench } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { bendDrinker, drawDose, Footprints, type Print, soundsBetween } from "./effects.ts";
+import { blowFlask } from "./glassware.ts";
 import { BREWS, cupFor, type Dose, doseOf, GRINDS, INGREDIENTS, isFound, mixtureIn, MIXTURES, phaseOf, readMortar, SIPS, titleOf, withFound, writeMortar } from "./mixtures.ts";
 import { ease, FLASK_AT, hideAway, jarAngle, MORTAR_AT, placeMixture, placePhial, raised } from "./placing.ts";
 import { onCounter, WALL } from "./sizes.ts";
@@ -32,6 +33,7 @@ export class Mixing {
 
   constructor(room: LiveRoom) {
     this.#room = room;
+    room.hang(blowFlask());
   }
 
   step({ dt, clock, guests, passers }: Moment): void {
