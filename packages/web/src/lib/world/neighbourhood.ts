@@ -19,7 +19,7 @@ import type { Hall } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
-import { boundsOf, inQuad, type Quad } from "./plan.ts";
+import { boundsOf, inQuad, type Quad, type Room } from "./plan.ts";
 import { orderQuarter } from "./quarters/orderQuarter.ts";
 import { Quarter, type StandingQuarter } from "./quarters/quarter.ts";
 import { collideProps, openColliders } from "./solids.ts";
@@ -153,6 +153,10 @@ export class Neighbourhood extends Place<Shops> {
 
   protected override premisesAt(x: number, z: number, y: number): Shop | Hall | null {
     return this.#open.shops.premisesAt(x, z, y);
+  }
+
+  protected override homeAt(x: number, z: number, y: number): Room | null {
+    return this.#open.houses.roomAt(x, z, y);
   }
 
   coverAt(x: number, z: number, y: number): Quad | null {
