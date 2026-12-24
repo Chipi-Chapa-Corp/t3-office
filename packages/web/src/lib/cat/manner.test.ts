@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { carveCat } from "../../../bake/bakeCat.ts";
 import type { PackedFigure } from "../people/form.ts";
 import { Manner, type Senses } from "./manner.ts";
-import { POSES } from "./poses.ts";
+import { POSES, RESTS } from "./poses.ts";
 import type { Pose } from "./rig.ts";
 import { lowestOf } from "./testing/contact.ts";
 
@@ -22,8 +22,8 @@ beforeAll(async () => {
 }, 60_000);
 
 describe("the manner of the cat", () => {
-  it.each(Object.keys(POSES) as (keyof typeof POSES)[])("breathes without sinking into the floor: %s", (name) => {
-    const frames = live(POSES[name], ALONE, 5);
+  it.each(Object.keys(RESTS) as (keyof typeof RESTS)[])("breathes without sinking into the floor: %s", (name) => {
+    const frames = live(RESTS[name], ALONE, 5);
     const deepest = frames.reduce((a, b) => (b.girth[0]! > a.girth[0]! ? b : a));
     const shallowest = frames.reduce((a, b) => (b.girth[0]! < a.girth[0]! ? b : a));
     expect(deepest.girth[0]! / shallowest.girth[0]!).toBeGreaterThan(1.015);
