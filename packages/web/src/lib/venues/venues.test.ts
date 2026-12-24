@@ -19,8 +19,9 @@ import { VoxelShade } from "../world/voxelShade.ts";
 import { VENUES } from "./index.ts";
 import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
 import { premisesOf, roomOf } from "./premises.ts";
-import type { Deed, LiveRoom, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
+import type { Deed, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
+import { stubRoom } from "./testing/stubRoom.ts";
 import { Venues } from "./venues.ts";
 
 const BUDGET = { kilobytes: 250, shadedCorners: 30_000 } as const;
@@ -51,11 +52,6 @@ const openPack = (name: string) => openParcel<VenuePack>(packs.get(name)!.bytes.
 
 function shopOf(trade: string): Shop {
   return place.shops.list.find((shop) => shop.trade === trade)!;
-}
-
-function stubRoom(room: Room): LiveRoom {
-  const ignore = () => undefined;
-  return { room, inWorld: new THREE.Matrix4(), notes: { read: () => null, write: ignore }, move: ignore, pose: ignore, sculpt: () => ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore, hang: ignore, inRoom: ({ x, y, z }) => [x, y, z] };
 }
 
 function frameAt(shop: Shop, away: number): VenueFrame {
