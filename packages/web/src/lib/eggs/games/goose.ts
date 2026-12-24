@@ -11,6 +11,7 @@ const TOUCHES = 0.95;
 const PACE = { stroll: 0.7, charge: 12.2, chase: 12.6 } as const;
 const CHARGES_FOR = 3;
 const GETS_AWAY_AFTER = 25;
+const STUNNED_FOR = 0.9;
 const SOULS = 300;
 const TURNS = 9;
 const STRIDE = { stroll: 7, run: 19 } as const;
@@ -112,6 +113,7 @@ export class Goose implements Egg {
       return;
     }
     this.#face(headingTo(this.#at, you), dt);
+    if (this.#mood === "chases" && this.#until - clock > GETS_AWAY_AFTER - STUNNED_FOR) return;
     this.#walk(PACE[this.#mood === "chases" ? "chase" : "charge"], dt);
     if (Math.random() < dt * 0.9) this.#stage.play(GOOSE_HONK, this.#at);
     if (awayFrom(you, this.#at) > TOUCHES || you.isUp) return;

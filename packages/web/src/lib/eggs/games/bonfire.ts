@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Placement } from "../../world/plan.ts";
-import { above, awayFrom, type Choice, type Egg, type EggFrame, type Hud, isNear, type Offer, type Spot, type Stage } from "../egg.ts";
+import { above, awayFrom, type Choice, type Egg, type EggFrame, type Hud, isNear, type Offer, type Spot, type Stage, type You } from "../egg.ts";
 import { BONFIRE_LIT, SOUL_GAINED, WRONG } from "../sounds.ts";
 import { EGG_SPOTS } from "../spots.ts";
 
@@ -20,6 +20,7 @@ const BESIDE = 1.5;
 interface Stain {
   readonly at: Spot;
   readonly souls: number;
+  isLeft: boolean;
 }
 
 export class Bonfire implements Egg {
@@ -80,12 +81,7 @@ export class Bonfire implements Egg {
     this.#isResting &&= isHere;
     this.#offers = isHere && !this.#isResting ? [{ at: above(this.#fire, UP), reach: REACH, verb: this.#isBurning ? "Rest" : "Kindle", press: () => (this.#isBurning ? this.#rest() : this.#kindle()) }] : [];
     if (this.#wakesAt !== null && clock > this.#wakesAt) this.#wake();
-    const { at, souls } = this.#stain ?? { at: null, souls: 0 };
-    if (at && this.#wakesAt === null && isNear(you, at, TOUCHES)) {
-      this.#stain = null;
-      this.#stage.purse.earn(souls, at);
-      this.#stage.say("SOULS RETRIEVED", `${souls} of your own came back to you`, "bonfire");
-    }
+    if (this.#stain) this.#mourn(this.#stain, you);
     this.#stage.troupe.show("blood_stain", this.#stain ? this.#mark.makeRotationY(clock * 0.4).setPosition(this.#stain.at.x, this.#stain.at.y + 0.02, this.#stain.at.z) : null);
   }
 
@@ -94,11 +90,8 @@ export class Bonfire implements Egg {
     const you = this.#frame?.you;
     if (!you || this.#wakesAt !== null) return;
     const lost = purse.souls;
-    const isForgotten = this.#stain !== null;
-    if (lost > 0) {
-      purse.spend(lost);
-      this.#stain = { at: { x: you.x, y: you.y, z: you.z }, souls: lost };
-    } else if (isForgotten) this.#stain = null;
+    purse.spend(lost);
+    this.#stain = lost > 0 ? { at: { x: you.x, y: you.y, z: you.z }, souls: lost, isLeft: false } : null;
     if (!this.#hasRested) return;
     this.#wakesAt = this.#frame!.clock + LIES_FOR;
     say("YOU DIED", lost > 0 ? `${lost} souls stay where you fell` : "There was nothing left to lose", "wasted");
@@ -133,6 +126,15 @@ export class Bonfire implements Egg {
     this.#stage.memory.write(STRIDES, String(strides + 1));
     this.#stage.play(BONFIRE_LIT, this.#fire);
     this.#stage.burst(above(this.#fire, 0.8), 24, FLAMES);
+  }
+
+  #mourn(stain: Stain, you: You | null): void {
+    const isThere = isNear(you, stain.at, TOUCHES);
+    stain.isLeft ||= !isThere;
+    if (!isThere || !stain.isLeft) return;
+    this.#stain = null;
+    this.#stage.purse.refund(stain.souls, stain.at);
+    this.#stage.say("SOULS RETRIEVED", `${stain.souls} of your own came back to you`, "bonfire");
   }
 
   #wake(): void {
