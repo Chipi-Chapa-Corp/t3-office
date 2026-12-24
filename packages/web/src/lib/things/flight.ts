@@ -2,7 +2,7 @@ import { type Collider, distanceToCollider, FLIGHT_STEP_MS, type ThingSpot, WORL
 import * as THREE from "three";
 import { holdInNet, type Hoop, touchHoop } from "./hoop.ts";
 import type { PlacingWorld } from "./placing.ts";
-import type { RollingBody } from "./thing.ts";
+import type { FragileBody, RollingBody } from "./thing.ts";
 
 export const GRAVITY = 12;
 const SUBSTEPS = 5;
@@ -67,6 +67,24 @@ export function colliderAt(colliders: readonly Collider[], worldX: number, heigh
   if (normal.lengthSq() < 1e-6) normal.set(x - wall.x, 0, y - wall.y);
   normal.normalize();
   return wall;
+}
+
+export function plunge({ at: start, turn: startTurn, velocity: push, spin }: Launch, { radius }: FragileBody, world: PlacingWorld): ThingSpot[] {
+  const [at, velocity, turn] = [start.clone(), push.clone(), startTurn.clone()];
+  const [axis, step, normal] = [spin.clone().normalize(), new THREE.Quaternion(), new THREE.Vector3()];
+  const colliders = nearbyColliders(world, at, FURTHEST);
+  const spots = [spotOf(at, turn)];
+  for (let isWhole = true; isWhole && spots.length < LONGEST; ) {
+    for (let i = 0; i < SUBSTEPS && isWhole; i += 1) {
+      velocity.y -= GRAVITY * DT;
+      at.addScaledVector(velocity, DT);
+      const floor = Math.max(world.groundAt(at.x, at.z), shelfUnder(colliders, at.x, at.z, at.y + radius));
+      isWhole = at.y - radius > floor && colliderAt(colliders, at.x, at.y, at.z, radius, normal) === null;
+    }
+    turn.premultiply(step.setFromAxisAngle(axis, spin.length() * DT * SUBSTEPS));
+    spots.push(spotOf(at, turn));
+  }
+  return spots;
 }
 
 export function roll({ at: start, turn: startTurn, velocity: push, spin: twist }: Launch, { radius, bounce, drag }: RollingBody, world: FlightWorld): ThingSpot[] {

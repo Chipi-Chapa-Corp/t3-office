@@ -31,7 +31,7 @@ export interface Stance {
   readonly rotY: number;
 }
 
-type Footing = Pick<Stance, "x" | "z" | "rotY">;
+export type Footing = Pick<Stance, "x" | "z" | "rotY">;
 
 export function toWorldSpot({ x, z, rotY }: Footing, across: number, out: number): { readonly x: number; readonly z: number } {
   const [cos, sin] = [Math.cos(rotY), Math.sin(rotY)];
@@ -51,9 +51,9 @@ export function boundsOf(footing: Footing, across: readonly [number, number], ou
 
 export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "barn";
 
-export type AccentKind = "cathedral" | "belfry" | "opera" | "brewery";
+export type AccentKind = "cathedral" | "minster" | "belfry" | "opera" | "brewery";
 
-export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "mural" | LandmarkKind | AccentKind;
+export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | LandmarkKind | AccentKind;
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 

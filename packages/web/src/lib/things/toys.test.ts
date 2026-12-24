@@ -1,0 +1,170 @@
+import { createCollider, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { KINDS } from "./catalog.ts";
+import { Pavement } from "./effects/pavement.ts";
+import { Soaking } from "./effects/soaking.ts";
+import { letFly } from "./falling.ts";
+import { HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
+
+const OPEN_GROUND = { colliders: [], hoops: [], groundAt: () => 0 };
+const person = (x: number, z: number) => new THREE.Vector3(x, 0, z);
+
+beforeEach(stopTheClock);
+afterEach(startTheClock);
+
+describe("a water balloon", () => {
+  function throwAt(friend: THREE.Vector3) {
+    const stand = standWith(["water_balloon"], { people: [friend] });
+    stand.press("E");
+    stand.press("E", 0);
+    return stand;
+  }
+
+  it("bursts on whoever stands in its way, once, and is gone", () => {
+    const { pass, store, stage, bumps } = throwAt(person(HERE.x, HERE.z + 6));
+    for (let i = 0; i < 200; i += 1) pass(16);
+    expect(bumps.filter((bump) => bump.endsWith("vanish"))).toEqual(["water_balloon:home vanish"]);
+    expect(store.get("water_balloon:home")?.place.type).toBe("gone");
+    expect(stage.loose).toEqual([]);
+  });
+
+  it("flies on and bursts on the ground behind whoever steps aside", () => {
+    const friend = person(HERE.x, HERE.z + 6);
+    const { pass, bumps, store } = throwAt(friend);
+    const flight = store.get("water_balloon:home")!.place;
+    friend.x += 2;
+    const seconds = flight.type === "gone" ? (flight.departure!.flight.length - 1) * 0.05 : 0;
+    pass(seconds * 1000 - 60);
+    expect(bumps.some((bump) => bump.endsWith("vanish"))).toBe(false);
+    pass(120);
+    expect(bumps.filter((bump) => bump.endsWith("vanish"))).toHaveLength(1);
+  });
+
+  it("does not get past a wall", () => {
+    const wall = createCollider(HERE.x / WORLD_SCALE, (HERE.z + 3) / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 6);
+    const launch = { at: new THREE.Vector3(HERE.x, 1.2, HERE.z), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(0, 3, 9), spin: new THREE.Vector3(1, 0, 0) };
+    const path = letFly(KINDS.water_balloon!, launch, { ...OPEN_GROUND, colliders: [wall] });
+    expect(path.at(-1)!.at[2]).toBeLessThan(HERE.z + 3);
+    expect(path.at(-1)!.at[1]).toBeGreaterThan(0.5);
+  });
+
+  it("soaks whoever is close, spares those further away and under an umbrella, and clothes dry again", () => {
+    const soaking = new Soaking();
+    const people = [["hit", person(0, 0)], ["beside", person(0.9, 0)], ["far", person(3, 0)], ["sheltered", person(0.2, 0)]] as const;
+    soaking.splash(new THREE.Vector3(0, 1.2, 0.2), people, ({ x }) => x === 0.2, 10);
+    const wetness = (after: number) => people.map(([id]) => soaking.wetnessOf(id, 10 + after));
+    const [hit, beside, far, sheltered] = wetness(0);
+    expect(hit).toBe(1);
+    expect(beside).toBeGreaterThan(0);
+    expect(beside).toBeLessThan(hit!);
+    expect([far, sheltered]).toEqual([0, 0]);
+    expect(wetness(10)[0]).toBeLessThan(0.8);
+    expect(wetness(60)).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("a paper plane", () => {
+  const fly = (velocity: THREE.Vector3, colliders = OPEN_GROUND.colliders as ReturnType<typeof createCollider>[]) =>
+    letFly(KINDS.paper_plane!, { at: new THREE.Vector3(0, 1.35, 0), turn: new THREE.Quaternion(), velocity, spin: new THREE.Vector3() }, { ...OPEN_GROUND, colliders });
+  const up = new THREE.Vector3();
+  const isUpsideDown = ({ turn }: { turn: readonly [number, number, number, number] }) => up.set(0, 1, 0).applyQuaternion(new THREE.Quaternion(...turn)).y < -0.5;
+
+  it("glides far and slowly, and comes down flat", () => {
+    const path = fly(new THREE.Vector3(0, 1.4, 5.2));
+    const last = path.at(-1)!;
+    expect(Math.hypot(last.at[0], last.at[2])).toBeGreaterThan(10);
+    expect(path.length * 0.05).toBeGreaterThan(3);
+    expect(last.at[1]).toBe(0);
+    expect(up.set(0, 1, 0).applyQuaternion(new THREE.Quaternion(...last.turn)).y).toBeCloseTo(1, 3);
+    expect(path.some(isUpsideDown)).toBe(false);
+  });
+
+  it("loops the loop when somebody throws it on the run", () => {
+    expect(fly(new THREE.Vector3(0, 2.5, 9)).some(isUpsideDown)).toBe(true);
+  });
+
+  it.each([[0, 1.4, 5.2], [0, 2.5, 9], [3, 3, 10], [0, 8, 9], [0, -3, 11]])("always comes down before its flight is over, thrown at %s %s %s", (...velocity) => {
+    const path = fly(new THREE.Vector3(...velocity));
+    expect(path.length).toBeLessThanOrEqual(160);
+    expect(path.at(-1)!.at[1]).toBe(0);
+  });
+
+  it("drops at a wall and stays on its near side", () => {
+    const wall = createCollider(0, 4 / WORLD_SCALE, 10 / WORLD_SCALE, 0.1 / WORLD_SCALE, 6);
+    const path = fly(new THREE.Vector3(0, 1, 5), [wall]);
+    expect(Math.max(...path.map(({ at }) => at[2]))).toBeLessThan(4);
+    expect(path.at(-1)!.at[1]).toBe(0);
+  });
+
+  it("carries what was written on it to whoever holds it next", () => {
+    const { press, hands, world, store, sent } = standWith(["paper_plane", "apple"]);
+    expect(hands.isWritable(world)).toBe(false);
+    press("E");
+    expect(hands.hint(world, Infinity)?.keys).toContainEqual(["R", "Write on it"]);
+    hands.write("Lunch?", world);
+    expect(sent.at(-1)).toEqual({ type: "write_thing", id: "paper_plane:home", note: "Lunch?" });
+    press("E", 10_000);
+    const { note, step, place } = store.get("paper_plane:home")!;
+    expect(place.type).toBe("left");
+    store.update({ id: "paper_plane:home", step, note, place: { type: "held", by: "me", isUsed: false } });
+    expect(hands.hint(world, Infinity)).toMatchObject({ note: "Lunch?" });
+  });
+});
+
+describe("chalk on the pavement", () => {
+  const walk = (pavement: Pavement, metres: number, from = 0) => {
+    for (let z = 0; z <= metres; z += 0.03) pavement.draw("chalk:one", new THREE.Vector3(0, 0, from + z));
+  };
+
+  it("draws where its tip goes, and nothing between two places when it is lifted or carried off", () => {
+    const pavement = new Pavement();
+    walk(pavement, 2);
+    const drawn = pavement.strokes.length;
+    expect(drawn).toBeGreaterThan(60);
+    pavement.lift("chalk:one");
+    walk(pavement, 1, 2.5);
+    pavement.draw("chalk:one", new THREE.Vector3(9, 0, 9));
+    expect(pavement.strokes.length).toBeGreaterThan(drawn);
+    expect(pavement.strokes.filter(({ at }) => (at.z > 2.05 && at.z < 2.45) || at.x > 1)).toEqual([]);
+  });
+
+  it("wears off, sooner in the rain and at once where water spills", () => {
+    const after = (rain: number, seconds: number) => {
+      const pavement = new Pavement();
+      walk(pavement, 2);
+      pavement.update(seconds, rain, seconds);
+      return pavement.strokes.length;
+    };
+    expect(after(0, 120)).toBeGreaterThan(0);
+    expect(after(1, 120)).toBe(0);
+    expect(after(0, 600)).toBe(0);
+    const pavement = new Pavement();
+    walk(pavement, 2);
+    pavement.spill(new THREE.Vector3(0, 0, 1), 0.5);
+    pavement.update(10, 0, 10);
+    expect(pavement.strokes.some(({ at }) => Math.abs(at.z - 1) < 0.4)).toBe(false);
+    expect(pavement.strokes.some(({ at }) => at.z < 0.2)).toBe(true);
+  });
+});
+
+describe("a boombox", () => {
+  it("goes through its tunes, falls silent after the last, and plays on where it is put down", () => {
+    const { press, stage, store, hands, world } = standWith(["boombox"]);
+    const use = KINDS.boombox!.use;
+    const tunes = use.type === "tune" ? use.tunes : [];
+    press("E");
+    expect(stage.playing).toEqual([]);
+    for (const tune of tunes) {
+      press("E");
+      expect(stage.playing.map((playing) => playing.tune)).toEqual([tune]);
+    }
+    expect(hands.hint(world, Infinity)?.keys[0]).toEqual(["E", "Turn off"]);
+    press("E");
+    expect(stage.playing).toEqual([]);
+    press("E");
+    press("Q");
+    expect(store.get("boombox:home")?.place.type).toBe("left");
+    expect(stage.playing.map(({ tune }) => tune)).toEqual([tunes[0]]);
+  });
+});

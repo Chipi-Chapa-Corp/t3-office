@@ -4,9 +4,11 @@ import { getOfficeExteriorBounds, type FurnitureKind, type OfficeLayout, type Pl
 import { FURNITURE_CATALOG } from "../../furniture3d.ts";
 import { loadModel } from "../../modelLoader.ts";
 import { carveGeometries } from "../../world/testing/kitModels.ts";
-import { listModelFiles, stubBrowser } from "./realModels.ts";
+import { MODELS, stubBrowser } from "./realModels.ts";
 import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./visibleWorld.ts";
 import { walkEverywhere } from "./walkEverywhere.ts";
+
+const LOOKOUT_FLOOR = 3.9;
 
 function furnish(layout: OfficeLayout): PlacedFurniture[] {
   const bounds = getOfficeExteriorBounds(layout);
@@ -32,7 +34,7 @@ export function testWalk(name: string, layout: OfficeLayout): void {
 
   beforeAll(async () => {
     stubBrowser();
-    await Promise.all(listModelFiles().map((model) => loadModel(model)));
+    await Promise.all(MODELS.map((model) => loadModel(model)));
     parts = extractSolidParts(carveGeometries());
   }, 60_000);
   afterEach(() => setImmediate());
@@ -41,8 +43,9 @@ export function testWalk(name: string, layout: OfficeLayout): void {
   });
 
   it(`what looks solid is solid, and what stops a player is visible: ${name}`, () => {
-    const { reached, ...findings } = walkEverywhere(buildVisibleWorld(layout, furnish(layout), parts), layout);
+    const { reached, highest, ...findings } = walkEverywhere(buildVisibleWorld(layout, furnish(layout), parts), layout);
     expect(reached).toBeGreaterThan(5000);
-    expect(findings).toEqual({ invisibleWalls: [], walkedThrough: [], offTheGround: [] });
+    expect(highest).toBeGreaterThan(LOOKOUT_FLOOR);
+    expect(findings).toEqual({ cliffs: [], invisibleWalls: [], walkedThrough: [], offTheGround: [] });
   }, 90_000);
 }

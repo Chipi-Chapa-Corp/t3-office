@@ -69,8 +69,8 @@ export class Cutaway {
   #shop: Shop | null = null;
   #open = 0;
 
-  update(camera: THREE.Vector3, focus: THREE.Vector3, room: Shop | null, dt: number): void {
-    const isCloseUp = camera.distanceTo(focus) < CLOSE_UP;
+  update(camera: THREE.Vector3, focus: THREE.Vector3, room: Shop | null, isPeering: boolean, dt: number): void {
+    const isShut = isPeering || camera.distanceTo(focus) < CLOSE_UP;
     const wanted = room && !isWithin(room, camera) && Math.hypot(camera.x - focus.x, camera.z - focus.z) > 0.3 ? room : null;
     if (wanted && wanted !== this.#shop) {
       this.#shop = wanted;
@@ -78,7 +78,7 @@ export class Cutaway {
     }
     this.#open = THREE.MathUtils.clamp(this.#open + (wanted ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
     const { uPeek, uRoomAt, uRoomTurn, uRoomSize } = cutawayUniforms;
-    uPeek.value.set(focus.x, focus.y + 0.7, focus.z, isCloseUp ? PEEK_OFF : room ? PEEK_RADIUS.inside : PEEK_RADIUS.outside);
+    uPeek.value.set(focus.x, focus.y + 0.7, focus.z, isShut ? PEEK_OFF : room ? PEEK_RADIUS.inside : PEEK_RADIUS.outside);
     uRoomAt.value.w = this.#open;
     if (!this.#shop) return;
     const { x, y, z, rotY, halfWidth, back, building } = this.#shop;

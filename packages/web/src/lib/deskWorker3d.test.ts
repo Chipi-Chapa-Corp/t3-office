@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import * as THREE from "three";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { OfficeLayout } from "@t3-office/protocol";
 import { buildOfficeLayout } from "../../../server/src/layout.ts";
 import { findChairSpot, leaveChair, mirrorDeskWorker, readBodyPose, stepDeskHop, takeChair } from "./agentRide3d.ts";
@@ -9,50 +7,11 @@ import { NO_DETOUR, type Walker, getWalkerLimbs } from "./agentWalk3d.ts";
 import { DESK_MODEL, type DeskActivity } from "./deskWorker3d.ts";
 import { getModelPrototypeParts, preloadOfficeModels } from "./modelLoader.ts";
 import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh } from "./office3dBuilder.ts";
+import { stubBrowser } from "./physics/testing/realModels.ts";
 
-const MODELS_DIR = path.resolve(import.meta.dirname, "../../public/models");
 const FRAME = 1 / 60;
 const ACTIVITIES: readonly DeskActivity[] = ["typing", "waiting", "failed", "resting", "listening"];
 const SPEAKER_YAW = 2.6;
-
-function stubBrowser(): void {
-  const context: object = new Proxy(
-    {},
-    {
-      get: (_target, key) => {
-        if (key === "measureText") return () => ({ width: 10 });
-        if (key === "createImageData" || key === "getImageData") {
-          return (...size: number[]) => ({ data: new Uint8ClampedArray(size.at(-1)! * size.at(-2)! * 4) });
-        }
-        return () => ({ addColorStop: () => undefined });
-      },
-      set: () => true,
-    },
-  );
-  const createElement = () => ({
-    width: 1,
-    height: 1,
-    style: {},
-    getContext: () => context,
-    addEventListener: (event: string, listener: () => void) => {
-      if (event === "load") queueMicrotask(listener);
-    },
-    removeEventListener: () => undefined,
-  });
-  vi.stubGlobal("self", globalThis);
-  vi.stubGlobal("document", { createElement, createElementNS: createElement });
-  vi.stubGlobal(
-    "Request",
-    class {
-      constructor(readonly url: string) {}
-    },
-  );
-  vi.stubGlobal("fetch", async ({ url }: { readonly url: string }) => {
-    const file = readFileSync(path.join(MODELS_DIR, url.split("/models/")[1]!.split("?")[0]!));
-    const arrayBuffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-    return { status: 200, url, arrayBuffer: async () => arrayBuffer };
-  });
-}
 
 function createOffice(): OfficeLayout {
   const base = { hostId: "host", provider: "claude", lastActivity: null } as const;

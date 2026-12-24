@@ -18,6 +18,7 @@ const ON_TABLE = 0.77;
 const ON_SHOP_COUNTER = 0.993;
 const BUS_STOP_FLOOR = 0.05;
 const ON_SECOND_ROW = 0.805;
+const SPLASHES = { many: 12, from: 0.9, apart: 0.17 } as const;
 const COINS = { heaps: 8, each: 2 } as const;
 const ON_THE_RIM = { radius: 2.35, height: 0.632 } as const;
 const LENGTHWAYS = Math.PI / 2;
@@ -37,10 +38,16 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     ...[0, 1, 2, 3].map((i): Good => ({ kind: "party_balloon", at: [Math.sin(i * LENGTHWAYS) * 0.26, ON_TRAY, Math.cos(i * LENGTHWAYS) * 0.26], rotY: i * 1.9 })),
     { kind: "party_balloon", at: [0, ON_TRAY + 0.35, 0] },
     ...[1, 3, 5, 7].map((i): Good => ({ kind: "popper", at: [Math.sin((i * LENGTHWAYS) / 2) * 0.24, ON_TRAY, Math.cos((i * LENGTHWAYS) / 2) * 0.24], rotY: (i * LENGTHWAYS) / 2 })),
+    ...Array.from({ length: SPLASHES.many }, (_, i): Good => {
+      const [turn, away] = [SPLASHES.from + i * SPLASHES.apart, 0.46 + (i % 2) * 0.15];
+      return { kind: "water_balloon", at: [Math.sin(turn) * away, 0, Math.cos(turn) * away], rotY: i * 1.3 };
+    }),
+    { kind: "chalk", at: [-1.05, 0, 0.35], rotY: 0.35 },
   ],
   food_truck: [
     ...[[-0.52, 1.2], [-0.36, 1.12], [-0.2, 1.22]].map(([x, z]): Good => ({ kind: "coffee", at: [x!, ON_COUNTER, z!], rotY: x! * 2 })),
     ...[0.98, 1.16, 1.34, 1.52].map((x, i): Good => ({ kind: "soft_ice", at: [x, ON_COUNTER, 1.14 + (i % 2) * 0.09], rotY: i })),
+    { kind: "boombox", at: [0.36, ON_COUNTER, 1.17] },
   ],
   bus_stop: [
     { kind: "umbrella", at: [-1.2, BUS_STOP_FLOOR, -0.36], rotY: LENGTHWAYS },
@@ -49,14 +56,22 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
   picnic_table: [
     { kind: "bubbles", at: [-0.62, ON_TABLE, 0.12] },
     ...[0, 1, 2].map((i): Good => ({ kind: "sparkler", at: [0.42 + i * 0.045, ON_TABLE, 0.02], rotY: 0.16 - i * 0.1 })),
+    ...[[-0.28, -0.24, 2.5], [-0.1, 0.24, 0.4]].map(([x, z, rotY]): Good => ({ kind: "paper_plane", at: [x!, ON_TABLE, z!], rotY: rotY! })),
   ],
-  swing_set: [{ kind: "bubbles", at: [2, 0, 0.55] }],
-  bleacher: [{ kind: "frisbee", at: [1.15, ON_SECOND_ROW, -0.62] }],
+  swing_set: [
+    { kind: "bubbles", at: [2, 0, 0.55] },
+    ...[0, 1, 2, 3, 4].map((i): Good => ({ kind: "water_balloon", at: [2.35 + (i % 2) * 0.16, 0, 0.15 + i * 0.13], rotY: i })),
+  ],
+  bleacher: [
+    { kind: "frisbee", at: [1.15, ON_SECOND_ROW, -0.62] },
+    { kind: "boombox", at: [-1.15, ON_SECOND_ROW, -0.6] },
+  ],
   barrier: [{ kind: "traffic_cone", at: [1.25, 0, 0.25], rotY: 0.2 }],
   site_supplies: [{ kind: "traffic_cone", at: [0.4, 0, 1], rotY: 0.3 }],
   hoop: [
     { kind: "basketball", at: [1.1, 0, 1.4] },
     { kind: "ball", at: [-2.4, 0, 5.2] },
+    { kind: "chalk", at: [-1.5, 0, 1.2], rotY: 0.6 },
   ],
   book_box: [
     { kind: "book", at: [-0.12, 1.29, 0.02], rotY: 0.12 },

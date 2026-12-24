@@ -43,6 +43,7 @@ export interface StageFrame {
   readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
+  readonly isPeering: boolean;
   readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
@@ -159,7 +160,7 @@ export class WorldStage {
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
-    this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
+    this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), frame.isPeering, dt);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
 
@@ -294,10 +295,7 @@ export class WorldStage {
 
   #paintLight(): void {
     const { place, garden } = this.#exterior!;
-    this.#light.paint(place.plan.walkable, garden.glows, [
-      ...place.plan.glows,
-      ...this.#interior!.glows,
-    ]);
+    this.#light.paint(place.plan.walkable, [...place.plan.glows, ...garden.glows], this.#interior!.glows);
   }
 
   #sow(plan: OfficePlan, place: Neighbourhood, garden: Garden): Grass {

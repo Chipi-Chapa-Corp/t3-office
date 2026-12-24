@@ -2,6 +2,8 @@ import * as THREE from "three";
 import type { Vec } from "../world/sculptor.ts";
 import { type BearerBody, reachWithArm, showHead } from "./bearerBody.ts";
 import { Cyclist } from "./cyclist3d.ts";
+import { dance } from "./dancing.ts";
+import type { Beat } from "./effects/boomboxes.ts";
 import { specOf } from "./catalog.ts";
 import { Dribbling } from "./dribbling.ts";
 import { Handover } from "./handover.ts";
@@ -17,11 +19,12 @@ const GRASP_SECONDS = 0.18;
 const RAISE_SPEED = 9;
 const GLIDE_SPEED = 22;
 const WORN: ThingMotion = { ...AT_REST, used: 1 };
-const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "ride" | "play" | "raise" | "consume" | "pour">, number>> = { throw: 0.3, release: 0.3, read: 0.65, wear: 0.3 };
+const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "ride" | "play" | "raise" | "consume" | "pour">, number>> = { throw: 0.3, tune: 0.3, release: 0.3, read: 0.65, wear: 0.3 };
 const CATCH = { seconds: 0.42, give: 0.34 } as const;
 const AT_THE_MOUTH = 0.6;
 const LEG_REACH = 1.8;
 const KNEE = 0.6;
+const STROLLS = 0.4;
 const SWING = { perMetrePerSecond: 0.13, furthest: 0.8, stiffness: 42, damping: 4.6, longestStep: 1 / 30, fastest: 8 } as const;
 
 export interface BearerStep {
@@ -57,6 +60,7 @@ interface Swing {
 export interface Sky {
   readonly caughtAt: (id: string) => THREE.Matrix4 | null;
   readonly incomingTo: (person: THREE.Vector3) => IncomingThing | null;
+  readonly beatAt: (person: THREE.Vector3) => Beat | null;
 }
 
 interface Hat {
@@ -76,7 +80,7 @@ function glide(bearer: Bearer, hold: Hold, dt: number): Hold {
 }
 
 function usedHold(use: ThingUse, carry: Hold, signal: number, bearer: Bearer, dt: number): Hold {
-  if (use.type === "consume" || use.type === "read" || use.type === "pour") return use.hold;
+  if (use.type === "consume" || use.type === "read" || use.type === "pour" || use.type === "tune") return use.hold;
   if (use.type === "raise") return use.hold(bearer.motion.beat);
   if (use.type === "throw") return use.windUp ?? carry;
   return use.type === "play" ? glide(bearer, use.hold(signal, bearer.motion.beat), dt) : carry;
@@ -137,8 +141,12 @@ export class ThingBearers {
     return this.#eyesOf === avatarId;
   }
 
+  *company(): Iterable<readonly [id: string, at: THREE.Vector3]> {
+    for (const [id, { position }] of this.#people) yield [id, position];
+  }
+
   *whereabouts(): Iterable<THREE.Vector3> {
-    for (const { position } of this.#people.values()) yield position;
+    for (const [, at] of this.company()) yield at;
   }
 
   kickFrom([x, y, z]: Vec, strength: number): void {
@@ -158,7 +166,14 @@ export class ThingBearers {
     else this.#kicks.delete(avatarId);
     const handover = this.#handovers.get(avatarId);
     if (handover && (handover.body !== step.body || !handover.step(step.dt))) this.#handovers.delete(avatarId);
+    this.#dance(avatarId, step);
     this.#poseHat(avatarId, step);
+  }
+
+  #dance(avatarId: string, { body, distance, yaw, dt }: BearerStep): void {
+    const beat = distance < STROLLS * dt ? this.#sky.beatAt(body.gait.root.position) : null;
+    const held = this.#store.heldBy(avatarId);
+    if (beat && (!held || specOf(held.id)?.use.type === "tune")) dance(body, yaw, beat, held === null);
   }
 
   #poseHeld(avatarId: string, step: BearerStep): void {
@@ -241,7 +256,7 @@ export class ThingBearers {
     const signal = this.#store.lastSignal(id);
     const seconds = use.type === "play" ? (signal?.seconds ?? Infinity) : this.#store.secondsSinceStep(id);
     const beat = use.type === "pour" ? (performance.now() / 1000 / use.seconds) % 1 : Math.min(1, seconds / ("seconds" in use ? use.seconds : BEAT_SECONDS[use.type]));
-    const isUp = use.type === "consume" ? beat < AT_THE_MOUTH : isUsed;
+    const isUp = use.type === "consume" ? beat < AT_THE_MOUTH : use.type === "tune" ? step > 0 : isUsed;
     bearer.used += (Number(isUp) - bearer.used) * (1 - Math.exp(-dt * RAISE_SPEED));
     bearer.motion = { ...AT_REST, step, beat, used: bearer.used, swing: swingBehind(bearer.swing, bearerStep) };
     holdThing(bearer.body, carry, usedHold(use, carry, signal?.signal ?? 0, bearer, dt), bearer.used, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, bearer.matrix);

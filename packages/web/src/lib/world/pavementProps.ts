@@ -91,9 +91,23 @@ function bikeShed(): Carver {
   return a;
 }
 
+function telescope(): Carver {
+  const a = new Carver(95, 0.4);
+  a.cylinder(0.24, 0.05, [0, 0, 0], navy, 0, 10);
+  a.cylinder(0.055, 1.12, [0, 0, 0.05], navy, 0, 8);
+  a.box([0.2, 0.16, 0.24], [0, 0.02, 0.98], amber, 0.02);
+  a.box([0.05, 0.012, 0.09], [0, 0.105, 1], ink);
+  for (const s of SIDES) a.box([0.03, 0.09, 0.26], [s * 0.15, 0, 1.26], navy);
+  a.at([0, 0, 1.36], [Math.PI / 2, 0, 0], () => {
+    a.lathe([[0, -0.36], [0.05, -0.36], [0.05, -0.26], [0.1, -0.2], [0.115, 0.1], [0.14, 0.2], [0.14, 0.42], [0.11, 0.42], [0.1, 0.36], [0, 0.36]], [0, 0, 0], CHROME, 12, { smooth: 40 });
+  });
+  return a;
+}
+
 export const PAVEMENT_PROPS: Record<string, () => Carver> = {
   fruit_crates: fruitCrates,
   flower_buckets: flowerBuckets,
   moped,
   bike_shed: bikeShed,
+  telescope,
 };

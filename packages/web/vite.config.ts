@@ -3,9 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { bakePack } from "./bake/bakeModels.ts";
+import { MODEL_PACKS, type PackName } from "./src/lib/models/modelKeys.ts";
 
-function computePublicAssetsHash(publicDir: string): string {
+function computeAssetsHash(publicDir: string): string {
   const hash = crypto.createHash("sha256");
+  for (const pack of modelPacks.values()) hash.update(pack);
   const walk = (dir: string) => {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -24,7 +27,28 @@ function computePublicAssetsHash(publicDir: string): string {
   return hash.digest("hex").slice(0, 12);
 }
 
-const assetVersion = computePublicAssetsHash(path.resolve(__dirname, "public"));
+const packNames = Object.keys(MODEL_PACKS) as PackName[];
+const modelPacks: ReadonlyMap<string, Uint8Array> = new Map(await Promise.all(packNames.map(async (name) => [`models/${name}.pack`, await bakePack(name)] as const)));
+const assetVersion = computeAssetsHash(path.resolve(import.meta.dirname, "public"));
+
+function serveModelPacks(): Plugin {
+  return {
+    name: "serve-model-packs",
+    generateBundle() {
+      for (const [fileName, source] of modelPacks) this.emitFile({ type: "asset", fileName, source });
+    },
+    configureServer(server) {
+      server.watcher.on("change", (file) => {
+        if (file.endsWith(".glb")) void server.restart();
+      });
+      server.middlewares.use((request, response, next) => {
+        const pack = modelPacks.get(request.url!.slice(1).split("?")[0]!);
+        if (pack) response.end(pack);
+        else next();
+      });
+    },
+  };
+}
 
 function emitFrontendBuildManifest(): Plugin {
   return {
@@ -65,7 +89,7 @@ export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), emitFrontendBuildManifest()],
+  plugins: [react(), serveModelPacks(), emitFrontendBuildManifest()],
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],
     rollupOptions: {

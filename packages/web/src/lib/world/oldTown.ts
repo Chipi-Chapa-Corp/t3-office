@@ -1,3 +1,4 @@
+import { CHURCHYARD } from "./churchyard.ts";
 import { HOUSE_DEPTH } from "./houseRow.ts";
 import { layHighStreet } from "./highStreet.ts";
 import { FRONT, HIGH_FRONT, LANE_Y, WALK_WIDTH } from "./levels.ts";
@@ -40,7 +41,7 @@ export function layOldTown(town: TownPlan): void {
   const north = (x: number): Spot => [x, upperNorth - risen(x)];
   const south = (x: number): Spot => [x, upperSouth - risen(x)];
   const middle = (x: number): Spot => [x, (upperNorth + upperSouth) / 2 - risen(x)];
-  town.row([wi + FRONT, upperNorth], [bend - 1.6, upperNorth], ["terrace", "boulevard:TEA HOUSE", "civic", "deco:RECORDS"]);
+  town.row([wi + CHURCHYARD, upperNorth], [bend - 1.6, upperNorth], ["civic", "deco:RECORDS"]);
   const upper = [
     ...town.row(north(bend), north(knee), ["painted", "timber", "gap", "terrace", "canal", "painted", "gap"]),
     ...town.row(north(knee), north(cityEnd), ["terrace", "timber", "gap", "canal", "painted"]),

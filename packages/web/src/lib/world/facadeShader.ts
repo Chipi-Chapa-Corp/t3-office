@@ -1,6 +1,8 @@
+import * as THREE from "three";
 import { CUTAWAY_GLSL } from "./cutaway.ts";
 import { HOUSE_LIGHTS_GLSL } from "./houseLights.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
+import { THEME } from "./theme.ts";
 
 export const FACADE = {
   plain: 0,
@@ -27,6 +29,10 @@ export const FACADE = {
 
 export type FacadeKind = keyof typeof FACADE;
 
+const LAMPLIGHT = new THREE.Color(THEME.lamplight).toArray().map((share) => share.toFixed(3)).join(", ");
+
+export const NIGHT = { homely: 0, drowsy: 32, floodlit: 64 } as const;
+
 export const ROOM_DEPTH = 2.8;
 export const GLAZING = { sash: 0, french: 1, grid: 2, single: 3, cross: 4 } as const;
 export type Glazing = keyof typeof GLAZING;
@@ -38,6 +44,7 @@ flat varying vec4 vPlan;
 varying vec3 vSpot;
 flat varying vec3 vFace;
 uniform float uNight;
+uniform float uClock;
 uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
@@ -90,10 +97,10 @@ vec3 roomTone(float id) {
 
 struct Room { vec3 tone; float glow; };
 
-vec3 eveningLight(float seed) {
+vec3 eveningLight(float seed, float share) {
   float mood = fract(seed * 57.0);
   float dusk = smoothstep(0.35, 0.8, uNight + fract(seed * 31.0) * 0.2);
-  if (mood < 0.34 || dusk == 0.0) return vec3(0.0);
+  if (mood < share || dusk == 0.0) return vec3(0.0);
   if (mood < 0.46) {
     float reel = uWindTime * 1.7 + seed * 90.0;
     float scene = mix(hash21(vec2(floor(reel), seed)), hash21(vec2(floor(reel) + 1.0, seed)), smoothstep(0.75, 1.0, fract(reel)));
@@ -280,10 +287,14 @@ vec3 glassOver(vec3 inside, vec2 uv, vec3 ray, float seed) {
 
 export const FACADE_COLOR = `
 if (isCutAway(vSpot, -100.0)) discard;
-int kind = int(vStyle.w + 0.5);
+int style = int(vStyle.w + 0.5);
+int kind = style % ${NIGHT.drowsy};
+int night = style - kind;
+float unlit = night == ${NIGHT.drowsy} ? 0.7 : 0.34;
 vec3 base = vStyle.rgb;
 vec3 tone = base;
 vec3 glow = vec3(0.0);
+vec3 beam = vec3(0.0);
 float warmth = 0.0;
 vec2 uv = vWall.xy;
 vec2 size = vWall.zw;
@@ -336,7 +347,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
       if (sash < 0.0) pane = joinery * (0.86 + 0.2 * step(-0.02, e));
       else {
         float roomSeed = hash21(id * 1.7 + floor(seed * 91.0));
-        vec3 light = eveningLight(roomSeed);
+        vec3 light = eveningLight(roomSeed, unlit);
         Room room = lookInside(inner, vec2(bay, storey) * 0.5, -storey * 0.5, ray, roomSeed, light.r);
         vec4 cloth = dressing(inner, hole, ray, roomSeed);
         vec3 inside = mix(room.tone * mix(0.5, 0.12, uNight), cloth.rgb * mix(0.62, 0.18, uNight), cloth.a);
@@ -358,7 +369,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   vec2 q = uv - hole;
   float glazing = floor(vPlan.y);
   float arch = fract(vPlan.y) * 10.0 * hole.x;
-  vec3 light = eveningLight(seed);
+  vec3 light = eveningLight(seed, unlit);
   float floorY = -hole.y - vPlan.z;
   Room room = lookInside(q, vec2(vPlan.x * 0.5, 1.33), floorY, ray, seed, light.r);
   vec3 inside = room.tone * mix(0.58, 0.14, uNight);
@@ -452,7 +463,8 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   if (r > 1.0) discard;
   float a = atan(p.x, p.y);
   float tick = step(abs(fract(a / 6.2832 * 12.0 + 0.5) - 0.5), 0.07) * step(0.74, r) * step(r, 0.88);
-  vec2 minuteHand = vec2(0.5, 0.866); vec2 hourHand = vec2(-0.866, 0.5);
+  vec2 turn = uClock * vec2(6.28319 / 60.0, 6.28319 / 720.0);
+  vec2 minuteHand = vec2(sin(turn.x), cos(turn.x)); vec2 hourHand = vec2(sin(turn.y), cos(turn.y));
   vec2 n = p / (size.x * 0.5);
   float hands = min(max(abs(n.x * minuteHand.y - n.y * minuteHand.x) - 0.03, max(-dot(n, minuteHand), dot(n, minuteHand) - 0.7)), max(abs(n.x * hourHand.y - n.y * hourHand.x) - 0.045, max(-dot(n, hourHand), dot(n, hourHand) - 0.48)));
   tone = mix(vec3(0.92, 0.88, 0.78), vec3(0.08, 0.1, 0.15), max(max(tick, step(0.92, r)), step(hands, 0.0)));
@@ -513,5 +525,11 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   } else tone = bricks(tone * 0.94, uv, px);
   tone *= 0.9 + 0.12 * softNoise(uv * 3.0);
 }
+if (night == ${NIGHT.floodlit}) {
+  float height = smoothstep(9.0, 48.0, vSpot.y);
+  vec3 lamplight = mix(vec3(${LAMPLIGHT}), vec3(1.0, 0.75, 0.5), 0.5 + 0.5 * height) * (0.05 + 1.5 * pow(1.0 - height, 2.2));
+  glow += mix(tone, vec3(0.6, 0.52, 0.42), 0.45) * lamplight * (1.0 - 0.6 * max(vFace.y, 0.0)) * uNight;
+}
+if (night > 0) beam = glow * uNight;
 diffuseColor.rgb = tone;
 `;

@@ -4,14 +4,17 @@ import { apple, carveApple } from "./kinds/apple.ts";
 import { ball, basketball, carveBall } from "./kinds/ball.ts";
 import { bicycle, carveBicycle } from "./kinds/bicycle.ts";
 import { book, carveBook } from "./kinds/book.ts";
+import { boombox, carveBoombox } from "./kinds/boombox.ts";
 import { boule, carveBoule, jack } from "./kinds/boule.ts";
 import { bread, carveBread } from "./kinds/bread.ts";
 import { bubbles, carveBubbles } from "./kinds/bubbles.ts";
+import { carveChalk, chalk } from "./kinds/chalk.ts";
 import { carveCoffee, coffee } from "./kinds/coffee.ts";
 import { carveCoin, coin } from "./kinds/coin.ts";
 import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
+import { carvePaperPlane, paperPlane } from "./kinds/paperPlane.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
 import { carvePopcorn, popcorn } from "./kinds/popcorn.ts";
 import { carvePopper, popper } from "./kinds/popper.ts";
@@ -21,6 +24,7 @@ import { carveStrawHat, strawHat } from "./kinds/strawHat.ts";
 import { carveTomato, tomato } from "./kinds/tomato.ts";
 import { carveTrafficCone, trafficCone } from "./kinds/trafficCone.ts";
 import { carveUmbrella, umbrella } from "./kinds/umbrella.ts";
+import { carveWaterBalloon, waterBalloon } from "./kinds/waterBalloon.ts";
 import { carveWateringCan, wateringCan } from "./kinds/wateringCan.ts";
 import { carveNet } from "./nets.ts";
 import type { ThingSpec } from "./thing.ts";
@@ -31,14 +35,17 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   basketball,
   bicycle,
   book,
+  boombox,
   boule,
   bread,
   bubbles,
+  chalk,
   coffee,
   coin,
   flower,
   frisbee,
   jack,
+  paper_plane: paperPlane,
   party_balloon: partyBalloon,
   popcorn,
   popper,
@@ -48,6 +55,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   tomato,
   traffic_cone: trafficCone,
   umbrella,
+  water_balloon: waterBalloon,
   watering_can: wateringCan,
   ...guitars,
 };
@@ -58,15 +66,18 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveBall(),
   ...carveBicycle(),
   ...carveBook(),
+  ...carveBoombox(),
   ...carveBoule(),
   ...carveBread(),
   ...carveBubbles(),
+  ...carveChalk(),
   ...carveCoffee(),
   ...carveCoin(),
   ...carveFlower(),
   ...carveFrisbee(),
   ...carveGuitars(),
   ...carveNet(),
+  ...carvePaperPlane(),
   ...carvePartyBalloon(),
   ...carvePopcorn(),
   ...carvePopper(),
@@ -76,6 +87,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveTomato(),
   ...carveTrafficCone(),
   ...carveUmbrella(),
+  ...carveWaterBalloon(),
   ...carveWateringCan(),
 });
 

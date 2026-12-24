@@ -75,14 +75,14 @@ describe("a coin", () => {
 });
 
 describe("thrown to a friend", () => {
-  it.each([["frisbee", 4, 0.6], ["frisbee", 9, -1.5], ["frisbee", 16, 3], ["ball", 4, 0.6], ["ball", 9, -1.5]])("a %s comes to the chest %s m away", (kind, ahead, side) => {
+  it.each([["frisbee", 4, 0.6], ["frisbee", 9, -1.5], ["frisbee", 16, 3], ["frisbee", 20, -2], ["ball", 4, 0.6], ["ball", 7, 1], ["ball", 10, -1.5], ["ball", 16, 2], ["ball", 20, -2]])("a %s comes to the chest %s m away", (kind, ahead, side) => {
     const friend = new THREE.Vector3(HERE.x + side, 0, HERE.z + ahead);
     const stand = standWith([kind], { people: [new THREE.Vector3(HERE.x, 0, HERE.z), friend] });
     stand.press("E");
     stand.press("E", 300);
     const nearest = flightOf(stand).reduce((a, b) => (Math.hypot(b.at[0] - friend.x, b.at[2] - friend.z) < Math.hypot(a.at[0] - friend.x, a.at[2] - friend.z) ? b : a));
     expect(Math.hypot(nearest.at[0] - friend.x, nearest.at[2] - friend.z)).toBeLessThan(0.6);
-    expect(nearest.at[1]).toBeGreaterThan(0.5);
+    expect(nearest.at[1]).toBeGreaterThan(0.8);
     expect(nearest.at[1]).toBeLessThan(1.9);
   });
 });

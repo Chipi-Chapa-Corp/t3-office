@@ -5,18 +5,19 @@ import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, overlap
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
+import { climbAt } from "./lookout.ts";
 import { hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
 import { THEME } from "./theme.ts";
 import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
 
-export const LAMP_GLOW = 0xffb765;
 const FENCE_PANEL = 3;
 const BOLLARD_STEP = 0.88;
 const GAP_WIDTH = 3.2;
 const PARTY_GAP = 0.06;
 const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
+export const LAMP = { radius: 3.5, apart: 4.9 } as const;
 const STREET_TREES = ["oak_a", "maple", "cherry", "birch"] as const;
 
 export type Spot = readonly [number, number];
@@ -41,6 +42,7 @@ export interface TownLines {
   readonly northEnd: number;
   readonly southEnd: number;
   readonly squareWest: number;
+  readonly northGate: number;
   readonly upperNorth: number;
   readonly upperSouth: number;
   readonly westStreetEast: number;
@@ -76,10 +78,15 @@ export interface Relief {
   readonly roads: Pick<Roads, "heightOn">;
   readonly paved: readonly Quad[];
   readonly blocks: readonly Quad[];
+  readonly climbs: readonly Building[];
   readonly heightAt: (x: number, z: number) => number;
 }
 
-export function levelAt({ roads, paved, blocks, heightAt }: Relief, x: number, z: number): number {
+export function levelAt({ roads, paved, blocks, climbs, heightAt }: Relief, x: number, z: number): number {
+  for (const climb of climbs) {
+    const height = climbAt(climb, x, z);
+    if (height !== null) return height;
+  }
   const isOn = (q: Quad) => inQuad(q, x, z);
   return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) ? BLOCK_Y : heightAt(x, z));
 }
@@ -92,6 +99,7 @@ export class TownPlan implements Relief {
   readonly glows: Glow[] = [];
   readonly blocks: Quad[] = [];
   readonly paved: Quad[] = [];
+  readonly climbs: Building[] = [];
   readonly things: ThingHome[] = [];
   readonly parked: ParkedCar[] = [];
   readonly paths: { readonly points: readonly Spot[]; readonly width: number }[] = [];
@@ -121,8 +129,9 @@ export class TownPlan implements Relief {
   }
 
   lamp(x: number, z: number, rotY = 0): void {
+    if (isInShopsWay(this.shops, x, z) || this.placements.some((other) => other.asset === "lamp" && Math.hypot(other.x - x, other.z - z) < LAMP.apart)) return;
     this.put("lamp", x, z, rotY);
-    this.glows.push({ x, z, radius: 6.4, color: LAMP_GLOW, strength: 1 });
+    this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6 });
   }
 
   block(quad: Quad): void {
@@ -207,8 +216,8 @@ export class TownPlan implements Relief {
       this.buildings.push(building);
       if (hasShop(building)) this.shops.push(planShop(building));
       if (item.sign >= 0 || item.kind === "civic") {
-        const reach = w * 0.95;
-        this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.8, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
+        const reach = w * 0.6;
+        this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
       }
       along += w + PARTY_GAP;
     }
@@ -257,7 +266,7 @@ export class TownPlan implements Relief {
       const footing = { x: from[0] + dx * middle, z: from[1] + dz * middle, rotY: Math.atan2(-dz, dx) };
       const plot = plotOf({ ...design, ...footing });
       const isTaken = this.buildings.some((b) => overlaps(plotOf(b), plot));
-      if (!isTaken) this.buildings.push({ ...design, ...footing, floors: design.floors + lift });
+      if (!isTaken) this.buildings.push({ ...design, ...footing, kind: lift === 0 ? "backdrop" : "horizon", floors: design.floors + lift });
       along += isTaken ? STEP_ASIDE : design.w + (this.rnd() < 0.7 ? PARTY_GAP : 2 + this.rnd() * 4);
     }
   }

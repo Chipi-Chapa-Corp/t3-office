@@ -1,7 +1,7 @@
 import { FLIGHT_STEP_MS, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
 
 export type Situation = Omit<ThingState, "id">;
-export type HeldThing = Pick<ThingState, "id" | "step"> & { readonly isUsed: boolean };
+export type HeldThing = Pick<ThingState, "id" | "step" | "note"> & { readonly isUsed: boolean };
 
 function flightOf(place: ThingPlace) {
   if (place.type === "left") return place.flight;
@@ -39,7 +39,7 @@ export class ThingStore {
     this.#version += 1;
   }
 
-  update({ id, step, place }: ThingState): void {
+  update({ id, step, note, place }: ThingState): void {
     const known = this.#moved.get(id);
     const hasStepped = place.type === "held" && (known?.step ?? 0) !== step;
     const isTaken = place.type === "held" && known?.place.type !== "held";
@@ -47,7 +47,7 @@ export class ThingStore {
     if (isTaken) this.#rallies.set(id, isCaught ? this.rallyOf(id) + 1 : 0);
     const isThrown = takesOff(known?.place, place);
     if (isThrown) this.#tookOff.set(id, performance.now());
-    this.#moved.set(id, { step, place });
+    this.#moved.set(id, { step, note, place });
     this.#version += 1;
     if (isCaught) this.#listener(id, "catch");
     if (isThrown && known?.place.type === "held") this.#listener(id, "throw");
@@ -68,14 +68,19 @@ export class ThingStore {
 
   expect(request: ThingRequest, selfId: string): void {
     const { id } = request;
-    const step = this.get(id)?.step ?? 0;
+    const { step, note }: Pick<Situation, "step" | "note"> = this.get(id) ?? { step: 0 };
     const held = (isUsed: boolean) => ({ type: "held", by: selfId, isUsed }) as const;
-    if (request.type === "take_thing") this.update({ id, step, place: held(request.isUsed) });
-    else if (request.type === "use_thing") this.update({ id, step: request.step, place: held(request.isUsed) });
-    else if (request.type === "wear_thing") this.update({ id, step, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
+    if (request.type === "take_thing") this.update({ id, step, note, place: held(request.isUsed) });
+    else if (request.type === "use_thing") this.update({ id, step: request.step, note, place: held(request.isUsed) });
+    else if (request.type === "wear_thing") this.update({ id, step, note, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
+    else if (request.type === "write_thing") this.update({ id, step, note: request.note, place: held(false) });
     else if (request.type === "water_things") this.forget(request.ids);
     else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
-    else this.update({ id, step, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
+    else this.update({ id, step, note, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
+  }
+
+  land(id: string): void {
+    this.#tookOff.set(id, -Infinity);
   }
 
   get(id: string): Situation | null {
@@ -106,7 +111,7 @@ export class ThingStore {
   }
 
   heldBy(avatarId: string): HeldThing | null {
-    for (const [id, { step, place }] of this.#moved) if (place.type === "held" && place.by === avatarId) return { id, step, isUsed: place.isUsed };
+    for (const [id, { step, note, place }] of this.#moved) if (place.type === "held" && place.by === avatarId) return { id, step, note, isUsed: place.isUsed };
     return null;
   }
 
