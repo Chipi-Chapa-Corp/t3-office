@@ -55,6 +55,7 @@ export interface Surroundings {
   readonly body: Body;
   readonly feet: THREE.Vector3 | null;
   readonly hasFreeHand: boolean;
+  readonly isNewlySeated: boolean;
   readonly freeSeat: TownSeat | null;
   readonly ride: { readonly id: string; readonly carrier: Carrier } | null;
   readonly handsWorld: HandsWorld;
