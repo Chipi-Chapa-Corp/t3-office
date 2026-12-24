@@ -4,8 +4,8 @@ import { GROUND_Y } from "../world/cityPlan.ts";
 import type { Garden } from "../world/gardener.ts";
 import type { KitBatch } from "../world/kitBatch.ts";
 import type { Disc, Placement } from "../world/plan.ts";
+import type { TownSeat } from "../world/seats.ts";
 import { DuckFlock, keepInPond } from "./ducks.ts";
-import type { ParkSeat } from "./seats.ts";
 
 const DUCKS = ["duck_drake", "duck_hen", "duck_hen", "duck_drake"] as const;
 const WATER_Y = GROUND_Y + 0.03;
@@ -63,9 +63,9 @@ export class ParkLife {
     this.#flock = null;
   }
 
-  swayOf(seat: ParkSeat): number {
+  swayOf(seat: TownSeat): number {
     const hammock = this.#hammocks.find(({ at }) => Math.hypot(at.x - seat.x, at.z - seat.z) < 0.5);
-    if (seat.asset !== "hammock" || !hammock) return 0;
+    if (!hammock) return 0;
     hammock.isUsed = true;
     return this.#angleOf(hammock) * SWING.hang;
   }

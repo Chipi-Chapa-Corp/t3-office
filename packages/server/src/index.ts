@@ -17,6 +17,7 @@ import {
   findNearestWalkablePoint,
   FrontendBuildInfoSchema,
   isNavPointWalkable,
+  isTownSeat,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
@@ -24,7 +25,6 @@ import {
   VEHICLE_TRICKS,
   VINYL_TRACKS,
   getSkateparkBounds,
-  isParkSeat,
   type AvatarState,
   type ClientMessage,
   type Facing,
@@ -1660,7 +1660,7 @@ export async function startOfficeServer(
       hosts.getMinHallwayWidth(),
     );
     for (const avatar of office.getAvatars()) {
-      if (avatar.sittingOnId && !isParkSeat(avatar.sittingOnId) && !hosts.getFurnitureById(avatar.sittingOnId)) {
+      if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId) && !hosts.getFurnitureById(avatar.sittingOnId)) {
         office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null);
       }
     }

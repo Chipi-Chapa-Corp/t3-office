@@ -4,6 +4,7 @@ import {
   colorForUser,
   getOfficeExteriorBounds,
   getSkateparkBounds,
+  isTownSeat,
   reanchorPointForLayoutShift,
   type AvatarState,
   type Facing,
@@ -123,7 +124,7 @@ export class OfficeState {
     const ext = getOfficeExteriorBounds(this.#layout);
     for (const avatar of this.#avatars.values()) {
       let shifted = false;
-      if (avatar.sittingOnId) {
+      if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId)) {
         const delta = furnitureShifts?.get(avatar.sittingOnId);
         if (delta) {
           avatar.x = Math.max(ext.x, Math.min(ext.x + ext.w, Math.round(avatar.x + delta.dx)));
