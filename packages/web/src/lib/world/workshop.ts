@@ -19,12 +19,12 @@ import { assembleThings, carveShopThings, carveTownThings } from "../things/cata
 
 export const WORKSHOPS = {
   town: () => [
-    ...carveRecipes({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...TOWN_PROPS }),
+    ...carveRecipes({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...TOWN_PROPS, ...CELLAR_PROPS, ...BIRD_PROPS, ...carvePigeon() }),
     ...assembleThings(carveRecipes(carveTownThings())),
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
-    ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],
-  shops: () => carveRecipes({ ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS, ...TOWN_EASTER_EGG_PROPS, ...SHOP_EASTER_EGG_PROPS, ...CELLAR_PROPS, ...BIRD_PROPS, ...carvePigeon(), ...carveShopThings() }),
+  greenery: () => Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
+  shops: () => carveRecipes({ ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS, ...TOWN_EASTER_EGG_PROPS, ...SHOP_EASTER_EGG_PROPS, ...carveShopThings() }),
   fleet: carveFleet,
 } as const;
 

@@ -32,7 +32,7 @@ export function layChurchyard(town: TownPlan, church: Building): void {
   town.put("oak_b", lawn.x1 - 2.2, (lawn.z0 + south) / 2, 0.7, 0.9);
   town.put("birch_gold", east - 1, wall - 4.4, 2, 0.85);
   for (const [share, out, turn, roll, scale] of GRAVES) town.put("headstone", at(share), lawn.z0 + out, turn, scale, { roll });
-  for (const [i, [share, out]] of FLOWERS.entries()) town.put(i % 2 ? "tulips_b" : "lavender", at(share), lawn.z0 + out, i);
+  for (const [i, [share, out]] of FLOWERS.entries()) town.put(i % 2 ? "tulips_b" : "salvia", at(share), lawn.z0 + out, i);
   town.put("bench", at(0.5), south - 0.75, Math.PI);
   for (const side of [-1, 1]) town.plant(at(0.5) + side * 1.75, south - 0.7, 0, 0.6);
   town.put("bench", east - 0.7, (wall + south) / 2 + 0.6, -Math.PI / 2);

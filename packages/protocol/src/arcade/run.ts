@@ -1,17 +1,18 @@
 import { z } from "zod";
+import { Claw } from "./claw.ts";
 import type { Game } from "./game.ts";
 import { MoonCat } from "./moonCat.ts";
 import { MoonStep } from "./moonStep.ts";
 
 const LARGEST_SEED = 2147483646;
-const MOST_BUTTONS = 15;
+const MOST_BUTTONS = 31;
 const MOST_PRESSES = 64;
-const MACHINE = /^seat:(moon_cat_cabinet|dance_machine)-\d{1,3}-1$/;
+const MACHINE = /^seat:(moon_cat_cabinet|dance_machine|claw_machine)-\d{1,3}-1$/;
 
-export const GameNameSchema = z.enum(["moon_cat", "moon_step"]);
+export const GameNameSchema = z.enum(["moon_cat", "moon_step", "claw"]);
 export type GameName = z.infer<typeof GameNameSchema>;
 
-const NAMES: Readonly<Record<string, GameName>> = { moon_cat_cabinet: "moon_cat", dance_machine: "moon_step" };
+const NAMES: Readonly<Record<string, GameName>> = { moon_cat_cabinet: "moon_cat", dance_machine: "moon_step", claw_machine: "claw" };
 
 export const MachineIdSchema = z.string().regex(MACHINE);
 
@@ -51,6 +52,7 @@ export function gameOf(machine: string): GameName {
 }
 
 function createGame(name: GameName, seed: number): Game {
+  if (name === "claw") return new Claw(seed);
   return name === "moon_cat" ? new MoonCat(seed) : new MoonStep();
 }
 
