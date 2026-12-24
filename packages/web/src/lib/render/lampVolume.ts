@@ -169,6 +169,12 @@ export class LampVolume {
     this.#mesh.frustumCulled = false;
   }
 
+  compile(renderer: SceneRenderer): void {
+    renderer.setRenderTarget(this.#target);
+    renderer.compile(this.#mesh, SCREEN);
+    renderer.setRenderTarget(null);
+  }
+
   darken(): void {
     this.#shining.length = 0;
   }

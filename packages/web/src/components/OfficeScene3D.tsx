@@ -3587,6 +3587,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     let sceneReadyReported = false;
     atmosphere.compilePostProcessing(worldStage.paintMaterial);
+    lampVolume.compile(renderer);
     reachLaunchStage("graphics");
     const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
     let unmounted = false;
