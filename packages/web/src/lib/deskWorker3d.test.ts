@@ -290,7 +290,7 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
     const intervals = times.slice(1).map((time, i) => time - times[i]!);
     expect(intervals.filter((interval) => interval < 0.25).length / intervals.length).toBeGreaterThan(0.7);
     expect(intervals.filter((interval) => interval > 0.3).length).toBeGreaterThan(9);
-        expect(Math.max(...intervals)).toBeLessThan(6);
+    expect(Math.max(...intervals)).toBeLessThan(6);
   });
 
   it.each(ACTIVITIES.flatMap((from) => ACTIVITIES.filter((to) => to !== from).map((to) => [from, to] as const)))(

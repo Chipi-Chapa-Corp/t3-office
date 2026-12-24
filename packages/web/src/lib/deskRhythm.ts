@@ -188,7 +188,8 @@ export function createDeskRhythm(seed: number, reach: KeyboardReach): DeskRhythm
         hand.releaseIn = Infinity;
         hand.lift = rhythm.energy * pattern.lift;
       }
-      if (hand.pressIn !== Infinity) hand.lift = hand.pressIn > (hand.nextKey === "enter" ? ENTER_DROP_SECONDS : DROP_SECONDS) ? hand.nextLift : 0;
+      const dropSeconds = hand.nextKey === "enter" ? ENTER_DROP_SECONDS : DROP_SECONDS;
+      if (hand.pressIn !== Infinity) hand.lift = hand.pressIn > dropSeconds ? hand.nextLift : 0;
       if (hand.pressIn <= 0) press(hand);
     }
   };
