@@ -48,19 +48,13 @@ function findSpotAhead({ x, z, yaw, halfLength }: VehiclePose, room: number) {
 function pickCarOnStraight({ exterior, colliders }: Street, room: number) {
   for (let i = 0; i < 1200; i += 1) {
     exterior.updateCars(1 / 30, FAR_AWAY, FAR_AWAY, []);
-    const car = exterior.traffic.find(
-      (car) => {
-        const { yaw, speed, x, z } = car;
-        const spot = findSpotAhead(car, room);
-        const reached = movePlayer(spot, spot, colliders, MAP, 0);
-        return (
-        reached.x === spot.x && reached.y === spot.y &&
-        speed > 5 &&
-        Math.abs(Math.sin(yaw * 2)) < 0.001 &&
-        !exterior.traffic.some((other) => other.x !== x && Math.hypot(other.x - x, other.z - z) < 14)
-        );
-      },
-    );
+    const car = exterior.traffic.find((candidate) => {
+      const { yaw, speed, x, z } = candidate;
+      const spot = findSpotAhead(candidate, room);
+      const reached = movePlayer(spot, spot, colliders, MAP, 0);
+      const isAlone = !exterior.traffic.some((other) => other !== candidate && Math.hypot(other.x - x, other.z - z) < 14);
+      return isAlone && speed > 5 && Math.abs(Math.sin(yaw * 2)) < 0.001 && reached.x === spot.x && reached.y === spot.y;
+    });
     if (car) return car;
   }
   throw new Error("no car drives alone on a straight");
