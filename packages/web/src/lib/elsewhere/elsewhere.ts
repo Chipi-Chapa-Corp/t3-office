@@ -94,7 +94,7 @@ export interface Companion extends Guest {
   readonly speed: number;
 }
 
-export interface Now extends Omit<Moment, "guests"> {
+export interface Now extends Omit<Moment, "guests" | "passers"> {
   readonly guests: readonly Companion[];
   readonly beat: number;
   readonly overhead: readonly (readonly [x: number, z: number])[];
