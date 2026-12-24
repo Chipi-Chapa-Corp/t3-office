@@ -1,63 +1,11 @@
 import type { PackedGeometry } from "./kitFormat.ts";
+import { blade, PERENNIAL_RECIPES } from "./perennials.ts";
 import { seeded } from "./random.ts";
 import { along, blend, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
 import { SHRUB_RECIPES } from "./shrubs.ts";
 import { growTree, streetTree, TREE_FORMS, treePit } from "./trees.ts";
 
 const GOLDEN = 2.39996;
-
-function blade(m: Sculptor, root: Vec, angle: number, height: number, width: number, lean: number, low: number, high: number): void {
-  const side: Vec = [-Math.sin(angle), 0, Math.cos(angle)];
-  const normal = unit([Math.cos(angle) * 0.5, 0.8, Math.sin(angle) * 0.5]);
-  let last: readonly [number, number] | null = null;
-  for (let k = 0; k <= 3; k += 1) {
-    const t = k / 3;
-    const p: Vec = [root[0] + Math.cos(angle) * lean * t * t, root[1] + height * (t - 0.18 * t * t * lean), root[2] + Math.sin(angle) * lean * t * t];
-    const w = width * (1 - t * t) + 0.002;
-    const row = [m.vertex(along(p, side, w), normal, blend(low, high, t), 0.12 + 0.6 * t), m.vertex(along(p, side, -w), normal, blend(low, high, t), 0.12 + 0.6 * t)] as const;
-    if (last) {
-      m.triangle(last[0], row[0], row[1]);
-      m.triangle(last[0], row[1], last[1]);
-    }
-    last = row;
-  }
-}
-
-function tulips(colors: readonly number[], seed: number): Sculptor {
-  const m = new Sculptor();
-  const rnd = seeded(seed);
-  for (let i = 0; i < 9; i += 1) {
-    const a = i * GOLDEN;
-    const r = 0.1 * Math.sqrt(i);
-    const root: Vec = [Math.cos(a) * r, -0.02, Math.sin(a) * r];
-    const height = mix(0.34, 0.5, rnd());
-    const head: Vec = [root[0] * 1.25, height, root[2] * 1.25];
-    m.tube([root, [root[0] * 1.1, height * 0.5, root[2] * 1.1], head], [0.012, 0.01, 0.01], 4, () => 0x5b7d3a, (ring) => ring * 0.2);
-    for (let k = 0; k < 2; k += 1) blade(m, root, a + k * 2.6 + rnd(), height * 0.72, 0.03, 0.12, 0x3c5f2e, 0x7f9f55);
-    const color = colors[i % colors.length]!;
-    m.dome([head[0], head[1] + 0.045, head[2]], [0.044, 0.066, 0.044], 4, 7, (up) => blend(blend(color, 0x4a2a22, 0.3), color, up * 1.4), (n) => (n[1] > 0.6 ? 0.8 : 1), -1, 0.45);
-  }
-  return m;
-}
-
-function lavender(): Sculptor {
-  const m = new Sculptor();
-  const rnd = seeded(31);
-  for (let i = 0; i < 17; i += 1) {
-    const a = i * GOLDEN;
-    const r = 0.058 * Math.sqrt(i);
-    const lean = 0.12 + r * 0.7;
-    const height = mix(0.36, 0.56, rnd());
-    const at = (t: number): Vec => [Math.cos(a) * (r + lean * t * t), height * t - 0.02, Math.sin(a) * (r + lean * t * t)];
-    m.tube([at(0), at(0.55), at(1)], [0.007, 0.006, 0.005], 3, () => 0x748a5c, (ring) => ring * 0.3);
-    for (let k = 0; k < 5; k += 1) {
-      const t = 0.6 + k * 0.09;
-      m.dome(at(t), [0.021 - k * 0.0022, 0.026, 0.021 - k * 0.0022], 2, 5, (up) => blend(0x5a4a86, 0xa796cf, up * 0.7 + k * 0.06), () => 1, -1, 0.5 + k * 0.05);
-    }
-  }
-  for (let i = 0; i < 12; i += 1) blade(m, [0, 0, 0], i * 0.55, 0.22, 0.012, 0.18, 0x5c7350, 0x92a67d);
-  return m;
-}
 
 function fern(): Sculptor {
   const m = new Sculptor();
@@ -180,9 +128,7 @@ const PLANTS: Readonly<Record<string, () => { build(): PackedGeometry }>> = {
   tree_pit: treePit,
   petal_drift: petalDrift,
   ...SHRUB_RECIPES,
-  tulips_a: () => tulips([0xb9503f, 0xd98a4a, 0xe9c46a], 3),
-  tulips_b: () => tulips([0xe9d9dc, 0xc78fa0, 0xa796cf], 5),
-  lavender,
+  ...PERENNIAL_RECIPES,
   fern,
   reeds,
   lily,

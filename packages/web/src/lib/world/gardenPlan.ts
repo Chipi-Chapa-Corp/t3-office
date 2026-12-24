@@ -1,7 +1,8 @@
 import { BIKE_RACK } from "./bikeRack.ts";
 import { GROUND_Y } from "./cityPlan.ts";
+import { layParkEasterEggs } from "./easterEggPlan.ts";
 import { type Garden, Gardener, ON_PAVING, PAVED_Y } from "./gardener.ts";
-import { lineAvenues, MEADOW_FLOWERS, plantBed, plantGroves, POND_BED, TERRACE_BED } from "./gardenPlanting.ts";
+import { lineAvenues, MEADOW_ISLANDS, plantBed, plantGroves, POND_BANK, POND_BED, TERRACE_BED } from "./gardenPlanting.ts";
 import type { OfficePlan } from "./officePlan.ts";
 import { layPark, type ParkLayout, POND } from "./parkLayout.ts";
 import type { Place } from "./place.ts";
@@ -11,7 +12,7 @@ import { THEME } from "./theme.ts";
 import { ROPE_SPAN } from "./townProps.ts";
 
 const GOLDEN_ANGLE = 2.4;
-const MEADOW_DRIFT = { gap: 5.4, r: 1.5, plants: 10 } as const;
+const MEADOW_ISLAND = { gap: 13, r: 1.6, plants: 18, grasses: 6 } as const;
 const PATIO_POST = 1;
 const CANOPY_ROOM = 5;
 const DECK = 1.25;
@@ -101,6 +102,13 @@ function digPond(gardener: Gardener, { x, z, r }: Disc, shore: Disc, surfaces: G
   gardener.put("lily", x + 1.3, z - 0.7, 2.4, 1, { y: GROUND_Y + 0.045 });
   gardener.put("rubber_duck", x + 0.5, z + 0.5, 0.7, 0.95, { y: GROUND_Y - 0.06 });
   for (const a of [-2.3, -0.85]) gardener.stand("lantern", x + Math.cos(a) * POND.halfLength * 1.5, z + Math.sin(a) * POND.halfWidth * 1.5, a);
+  for (const { asset, reach, step } of POND_BANK) {
+    const count = Math.floor((Math.PI * POND.halfLength * reach) / step);
+    for (let i = 0; i < count; i += 1) {
+      const angle = Math.PI * (1 + (i + 0.5) / count);
+      gardener.bloom(asset, x + Math.cos(angle) * POND.halfLength * reach, z + Math.sin(angle) * POND.halfWidth * reach, 0.95);
+    }
+  }
   gardener.keep(x, z, r);
   for (const { asset, at, out, scale } of plantBed(Math.PI * 2 * r, POND_BED, 0, 3.4)) {
     const angle = at / r;
@@ -193,15 +201,15 @@ function furnishMooring(gardener: Gardener, { mooring: { x, z, r } }: ParkLayout
 }
 
 function sowMeadow(gardener: Gardener, { meadow }: ParkLayout): void {
-  let drift = 0;
-  gardener.scatter(meadow, MEADOW_DRIFT.gap, (x, z) => {
-    gardener.shaggy.push({ x, z, r: MEADOW_DRIFT.gap * 0.62 });
-    const asset = MEADOW_FLOWERS[drift % MEADOW_FLOWERS.length]!;
-    for (let i = 0; i < MEADOW_DRIFT.plants; i += 1) {
-      const [angle, r] = [i * GOLDEN_ANGLE + drift, MEADOW_DRIFT.r * Math.sqrt((i + 0.5) / MEADOW_DRIFT.plants)];
-      gardener.bloom(asset, x + Math.cos(angle) * r, z + Math.sin(angle) * r * 1.5, 1.7 - 0.35 * (r / MEADOW_DRIFT.r));
+  let island = 0;
+  gardener.scatter(meadow, MEADOW_ISLAND.gap, (x, z) => {
+    gardener.shaggy.push({ x, z, r: MEADOW_ISLAND.r * 1.3 });
+    const [grass, flower] = MEADOW_ISLANDS[island % MEADOW_ISLANDS.length]!;
+    for (let i = 0; i < MEADOW_ISLAND.plants; i += 1) {
+      const [angle, r] = [i * GOLDEN_ANGLE + island, MEADOW_ISLAND.r * Math.sqrt((i + 0.5) / MEADOW_ISLAND.plants)];
+      gardener.bloom(i < MEADOW_ISLAND.grasses ? grass : flower, x + Math.cos(angle) * r, z + Math.sin(angle) * r * 1.4, 1.15);
     }
-    drift += 1;
+    island += 1;
   });
 }
 
@@ -222,6 +230,7 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   keepOrchard(gardener, park);
   furnishMooring(gardener, park);
   seatPeople(gardener, park);
+  layParkEasterEggs(gardener, park);
   for (const { species, spots } of lineAvenues(garden, walkable.x1, park)) for (const [x, z] of spots) gardener.tree(species, x, z);
   for (const { species, spots } of plantGroves(park)) gardener.grove(species, spots);
   gardener.border();

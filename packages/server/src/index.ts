@@ -74,6 +74,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
+import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1702,6 +1703,7 @@ export async function startOfficeServer(
     broadcast,
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
+  const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -2730,6 +2732,7 @@ export async function startOfficeServer(
         if (ext === ".html") {
           headers["Content-Security-Policy"] =
             "frame-ancestors 'self' https://discord.com https://*.discordsays.com";
+          headers["Server-Timing"] = `sent;dur=${Date.now()}`;
         }
         const cached = getCachedStaticAsset(filePath, stat);
         if (cached) {
@@ -3016,20 +3019,10 @@ export async function startOfficeServer(
       socketAlive.set(socketId, true);
     });
 
-    ws.on("message", (raw, isBinary) => {
-      if (closed) return;
-      socketAlive.set(socketId, true);
-      if (isBinary) {
-        const bytes = new Uint8Array(
-          Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
-        );
-        voiceRouter.feedPcm16(socketId, bytes);
-        return;
-      }
-
+    const receive = (text: string) => {
       let parsedJson: unknown;
       try {
-        parsedJson = JSON.parse(raw.toString());
+        parsedJson = JSON.parse(text);
       } catch {
         sendTo(ws, { type: "error", message: "Invalid JSON payload" });
         return;
@@ -3067,6 +3060,19 @@ export async function startOfficeServer(
           set.add(socketId);
         },
       );
+    };
+
+    ws.on("message", (raw, isBinary) => {
+      if (closed) return;
+      socketAlive.set(socketId, true);
+      if (isBinary) {
+        const bytes = new Uint8Array(
+          Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
+        );
+        voiceRouter.feedPcm16(socketId, bytes);
+        return;
+      }
+      receive(raw.toString());
     });
 
     ws.on("close", () => {
@@ -3117,6 +3123,9 @@ export async function startOfficeServer(
         }
       }
     });
+
+    const join = safeParseRequestUrl(req)?.searchParams.get("join");
+    if (join) receive(join);
   });
 
   async function handleClientMessage(
@@ -3194,6 +3203,7 @@ export async function startOfficeServer(
         things: thingDesk.things.list(),
         runs: arcade.runs,
         champions: arcade.champions,
+        benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3229,6 +3239,12 @@ export async function startOfficeServer(
 
     if (msg.type === "start_run" || msg.type === "play_run") {
       arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (msg.type === "work_bench") {
+      const bench = benches.work(msg, avatarId);
+      if (bench) broadcast({ type: "bench_updated", bench });
       return;
     }
 
@@ -4724,6 +4740,7 @@ export async function startOfficeServer(
           });
         }
         lookBook.flush();
+        benches.save();
         janitor.stop();
         thingDesk.stop();
         clearInterval(standProbeTimer);
@@ -4818,6 +4835,8 @@ if (isEntrypoint) {
         }
       : null;
 
+  const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
+  process.once("exit", exitDespiteNativeWork);
   void warmUpLocalRecognition();
   if (isStandby) await waitForPreviousVersion();
 
@@ -4861,7 +4880,6 @@ if (isEntrypoint) {
       if (shuttingDown) return;
       shuttingDown = true;
       clearInterval(activityTimer);
-      const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
       setTimeout(exitDespiteNativeWork, 500).unref();
       void running.close({ stayInVoiceChannel }).finally(exitDespiteNativeWork);
     };

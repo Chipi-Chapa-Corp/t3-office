@@ -986,7 +986,6 @@ const STATUS_SYNONYMS: Record<string, T3ThreadStatus> = {
 const FINISHED_SUBAGENT_MAX_AGE_MS = 15 * 60_000;
 const PROVIDER_SUBAGENT_ACTIVE_WINDOW_MS = 25_000;
 const KILLED_SUBAGENT_GRACE_MS = 15_000;
-const MAX_SUBAGENTS_PER_THREAD = 12;
 const SUBAGENT_TOOL_UUID_RE = /(?:%3A|:)tool(?:%3A|:)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:%3A|:)/i;
 const KILLED_ROLES_RE = /Killed roles:\s*([^\n]+)/i;
 const CONVERSATION_ID_RE = /"conversationId"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
@@ -1489,7 +1488,7 @@ export class T3McpClient {
     const parentThreads = new Map<string, T3ThreadSummary>();
     const childEntriesByParent = new Map<
       string,
-      Array<{ node: T3SubagentNode; updatedAtMs: number | null }>
+      Array<{ node: T3SubagentNode; creationOrder: string }>
     >();
     const seenProviderSubIds = new Set<string>();
 
@@ -1578,7 +1577,7 @@ export class T3McpClient {
         const subStands = extractSummaryStandCounts(rec);
         const bucket = childEntriesByParent.get(parentThreadId) ?? [];
         bucket.push({
-          updatedAtMs,
+          creationOrder: `${asString(rec.createdAt)} ${id}`,
           node: {
             id,
             parentThreadId,
@@ -1640,17 +1639,8 @@ export class T3McpClient {
     for (const [parentId, entries] of childEntriesByParent) {
       const parent = parentThreads.get(parentId);
       if (!parent) continue;
-      entries.sort((a, b) => {
-        const aActive = isActiveStatus(a.node.status) ? 1 : 0;
-        const bActive = isActiveStatus(b.node.status) ? 1 : 0;
-        if (aActive !== bActive) {
-          return bActive - aActive;
-        }
-        return (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
-      });
-      for (const entry of entries.slice(0, MAX_SUBAGENTS_PER_THREAD)) {
-        parent.subagents.push(entry.node);
-      }
+      entries.sort((a, b) => a.creationOrder.localeCompare(b.creationOrder));
+      parent.subagents.push(...entries.map(({ node }) => node));
     }
 
     for (const trackedId of this.#providerSubagentActivity.keys()) {

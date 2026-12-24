@@ -1,4 +1,4 @@
-import { ARCHWAY } from "./levels.ts";
+import { ARCHWAY, CHURCH_TOWER } from "./levels.ts";
 import { LOOKOUT, raiseLookout } from "./lookout.ts";
 import { BLANK, type Finish, type Masonry } from "./masonry.ts";
 import type { Building, LandmarkKind } from "./plan.ts";
@@ -6,7 +6,6 @@ import { seeded } from "./random.ts";
 import { cornice, FREE, gableWall, pitched } from "./roofs.ts";
 import { type Site, TRIM } from "./site.ts";
 
-export const CHURCH_TOWER = { half: 1.9, out: 1.2 } as const;
 const SILO = 15.4;
 const THRESHOLD = 0.02;
 const UNDER_TILES = 0.12;
