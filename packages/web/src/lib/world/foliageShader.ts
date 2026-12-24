@@ -71,6 +71,8 @@ if (isCard > 0.5) {
 #else
   float reach = distance(cameraPosition, foot);
   size *= thinning(detail, reach) * smoothstep(0.4, 1.5, distance(cameraPosition, spot));
+  float parting = fract(seed * 13.0) * 1.3;
+  size *= 1.0 - smoothstep(parting, parting + 0.15, vState);
 #endif
   vec3 outward = normalize(mat3(batchingMatrix) * facing.xyz);
   vec3 toEye = normalize(cameraPosition - spot);

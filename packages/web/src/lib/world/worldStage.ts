@@ -134,6 +134,7 @@ export class WorldStage {
     this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
     this.#seenAt = frame.timeSec;
     const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;
+    this.#exterior!.street?.clearSight(this.#camera.position, frame.focus, isCloseUp);
     kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, isCloseUp ? 0.01 : PEEK_RADIUS);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }

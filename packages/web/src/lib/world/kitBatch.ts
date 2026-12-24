@@ -9,6 +9,7 @@ import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const STEP_BETWEEN_CHECKS = 2;
+const THINNING_STEPS = 48;
 const LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + STEP_BETWEEN_CHECKS }))];
 
 export const kitUniforms = {
@@ -110,9 +111,7 @@ const FRAGMENT_COLOR = `
   vec3 offset = vSpot - cameraPosition;
   float along = dot(offset, ray);
   float gap = length(offset - ray * along);
-  float isHeart = step(${BARKS.leafy - 0.5}, vSkin) * step(vSkin, ${BARKS.leafy + 0.5});
-  float hole = uPeek.w * (1.0 + isHeart);
-  float open = (1.0 - smoothstep(hole * 0.62, hole, gap)) * step(along, reach - 1.1 + isHeart * 3.0) * smoothstep(-0.2, 0.5, vSpot.y);
+  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(-0.2, 0.5, vSpot.y) * step(vSkin, 0.5);
   float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
   if (open > grain + 0.02) discard;
 }
@@ -135,7 +134,8 @@ if (vSkin > ${LEAF_SKIN - 0.5}) {
 } else if (vSkin > 0.5 && vSkin < ${BARKS.leafy - 0.5}) {
   kitTone = barkTone(kitTone, int(vSkin), vSpot, vNormal * mat3(viewMatrix));
 } else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
-  if (vSkin > 0.5 && distance(cameraPosition, vSpot) < 7.0 + 3.0 * hash21(floor(gl_FragCoord.xy))) discard;
+  float speck = hash21(floor(gl_FragCoord.xy));
+  if (vSkin > 0.5 && (distance(cameraPosition, vSpot) < 7.0 + 3.0 * speck || vState * 1.5 > speck)) discard;
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
   float grainSize = length(fwidth(bed)) * 7.0;
@@ -214,8 +214,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
 }
 
 const materials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
-const casterMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-const casterDepth = new THREE.MeshDepthMaterial();
+const casterDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 casterDepth.defines = { KIT_CASTER: 1 };
 casterDepth.customProgramCacheKey = () => "world-kit-caster";
 casterDepth.onBeforeCompile = (shader) => {
@@ -233,6 +232,8 @@ const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const matrix = new THREE.Matrix4();
 const tint = new THREE.Color();
 const livery = new THREE.Vector4();
+const outlook = new THREE.Vector3();
+const sight = new THREE.Vector3();
 
 function composeMatrix(p: Placement): THREE.Matrix4 {
   position.set(p.x, p.y, p.z);
@@ -257,10 +258,31 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
   return { mesh, ids };
 }
 
+interface Crown {
+  readonly center: THREE.Vector3;
+  readonly radius: THREE.Vector3;
+}
+
 interface Grown {
   readonly id: number;
   readonly foot: THREE.Vector3;
   readonly levels: readonly number[];
+  readonly crown: Crown;
+  thinned: number;
+}
+
+function measureCrown(geometry: THREE.BufferGeometry, p: Placement): Crown {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  const center = new THREE.Vector3((min.x + max.x) / 2, THREE.MathUtils.lerp(min.y, max.y, 0.6), (min.z + max.z) / 2).applyMatrix4(composeMatrix(p));
+  return { center, radius: new THREE.Vector3().subVectors(max, min).multiplyScalar(0.45).multiply(scaling) };
+}
+
+function coverOf({ center, radius }: Crown, eye: THREE.Vector3, focus: THREE.Vector3): number {
+  outlook.subVectors(eye, center).divide(radius);
+  sight.subVectors(focus, center).divide(radius).sub(outlook);
+  const nearest = THREE.MathUtils.clamp(-outlook.dot(sight) / sight.lengthSq(), 0, 1);
+  return 1 - THREE.MathUtils.smoothstep(outlook.addScaledVector(sight, nearest).length(), 0.8, 1.15);
 }
 
 export class KitBatch {
@@ -284,7 +306,7 @@ export class KitBatch {
       const id = mesh.addInstance(levels[0]!);
       mesh.setMatrixAt(id, composeMatrix(p));
       mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
-      return levels.length > 1 ? [{ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels }] : [];
+      return levels.length > 1 ? [{ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels, crown: measureCrown(kit.get(p.asset + LEVEL_SUFFIXES[1])!, p), thinned: 0 }] : [];
     });
     this.#mesh = mesh;
     this.#ids = ids;
@@ -297,7 +319,7 @@ export class KitBatch {
       return;
     }
     const casters = [...new Set(casting.map((p) => p.asset))].map((name) => ({ name, geometry: kit.get(name + SHADOW_SUFFIX) ?? kit.get(name + LEVEL_SUFFIXES[0]) ?? kit.get(name)! }));
-    const shadow = buildMesh(casters, casting.length, casterMaterial);
+    const shadow = buildMesh(casters, casting.length, casterDepth);
     shadow.mesh.castShadow = true;
     shadow.mesh.customDepthMaterial = casterDepth;
     shadow.mesh.layers.set(SHADOW_ONLY_LAYER);
@@ -324,6 +346,17 @@ export class KitBatch {
       const distance = foot.distanceTo(eye);
       const level = levels[LEVELS.findLastIndex(({ from }) => distance >= from)]!;
       if (this.#mesh.getGeometryIdAt(id) !== level) this.#mesh.setGeometryIdAt(id, level);
+    }
+  }
+
+  clearSight(eye: THREE.Vector3, focus: THREE.Vector3, isCloseUp: boolean): void {
+    for (const tree of this.#grown) {
+      const thinned = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * THINNING_STEPS) / THINNING_STEPS;
+      if (thinned === tree.thinned) continue;
+      tree.thinned = thinned;
+      this.#mesh.getColorAt(tree.id, livery);
+      livery.w = 1 + thinned;
+      this.#mesh.setColorAt(tree.id, livery);
     }
   }
 
