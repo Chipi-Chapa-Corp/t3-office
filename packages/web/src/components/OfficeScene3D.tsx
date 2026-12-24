@@ -214,7 +214,7 @@ import { FLAT, PUSHED_SPEED, type Pushed } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
-import { choosePress, chooseTag, type Offer } from "../lib/offers/offer.ts";
+import { type Body, choosePress, chooseTag, type Offer } from "../lib/offers/offer.ts";
 import { offersAround } from "../lib/offers/offers.ts";
 import { Things } from "../lib/things/things.ts";
 import type { ThingStore } from "../lib/things/thingStore.ts";
@@ -1113,6 +1113,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       aim: viewpointRef.current!.throwAngle,
       sight: viewpointRef.current!.sight,
       isByTouch: viewpointRef.current!.isByTouch,
+      isAhead: (spot) => viewpointRef.current!.isAhead(spot),
       get areas() {
         return new ThingAreas(layout, place);
       },
@@ -1180,7 +1181,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (gate.living) return gate.living.seats.nearest(toWorldX(pos.x), toWorldZ(pos.y), pos.angle, ({ id, floor }) => !isSeatTaken(id) && Math.abs(floor - levelOfSelf()) < SAME_STOREY);
     const [x, z, level] = [toWorldX(pos.x), toWorldZ(pos.y), levelOfSelf()];
     const car = isAtStreetLevel(level) ? motoringRef.current?.motors.seatNear([x, z], isSeatTaken) : null;
-    return car ?? place.seatNear(x, z, pos.angle, isSeatTaken, level) ?? worldStageRef.current!.seatNear(x, z, pos.angle, isSeatTaken);
+    const seat = car ?? place.seatNear(x, z, pos.angle, isSeatTaken, level) ?? worldStageRef.current!.seatNear(x, z, pos.angle, isSeatTaken);
+    return seat && viewpointRef.current!.isAhead(seat) ? seat : null;
   };
   const isSeatTaken = (id: string): boolean => {
     const { selfId, avatarStore } = propsRef.current;
@@ -1287,7 +1289,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       selfId,
       self,
       at: [toWorldX(self.x), toWorldZ(self.y)],
-      body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, aimPaint: aimPaintRef.current, lookThrough, operate, burst: spawnInteractionBurst },
+      body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, aimPaint: aimPaintRef.current, aimFurniture: aimFurnitureRef.current, lookThrough, operate, burst: spawnInteractionBurst },
       feet: rig?.root.position ?? null,
       hasFreeHand: rig !== undefined && rig.freeSides.length > 0,
       freeSeat,
@@ -1397,6 +1399,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   );
   const activeSprayStrokeRef = useRef<SprayStroke | null>(null);
   const aimPaintRef = useRef<() => (() => void) | null>(() => null);
+  const aimFurnitureRef = useRef<Body["aimFurniture"]>(() => null);
   const throwAimRingRef = useRef<THREE.Mesh | null>(null);
   const smoothSunRef = useRef({ az: -0.82, el: 24 });
   const synthStepRef = useRef(0);
@@ -3764,15 +3767,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       return raycaster.ray.intersectPlane(groundPlane, hit) ? hit : null;
     };
 
-    const pickFurnitureAtPointer = (
-      clientX: number,
-      clientY: number,
-    ): PlacedFurniture | null => {
+    const furnitureUnder = (clientX: number, clientY: number, reach: number): PlacedFurniture | null => {
       const rect = cachedCanvasRect;
       pointerNdc.x = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
-      const reach = viewpoint.isFirstPerson ? viewpoint.reach : Infinity;
 
       let bestId: string | null = null;
       let bestDist = reach;
@@ -3784,9 +3783,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           bestId = id;
         }
       }
-      if (bestId) {
-        return furnitureByIdRef.current.get(bestId) ?? null;
-      }
+      return (bestId && furnitureByIdRef.current.get(bestId)) || null;
+    };
+
+    const pickFurnitureAtPointer = (clientX: number, clientY: number): PlacedFurniture | null => {
+      const reach = viewpoint.isFirstPerson ? viewpoint.reach : Infinity;
+      const under = furnitureUnder(clientX, clientY, reach);
+      if (under) return under;
 
       const ground = screenToGround(clientX, clientY);
       const groundHit = ground && ground.distanceTo(camera.position) <= reach ? ground : null;
@@ -3913,6 +3916,45 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       return true;
     };
 
+    const useFurniture = (target: PlacedFurniture, { clientX, clientY }: Pick<PointerAim, "clientX" | "clientY">): void => {
+      if (SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {
+        if (
+          (target.kind === "meeting_table" || target.kind === "sofa") &&
+          localPosRef.current.sittingOnId === target.id
+        ) {
+          propsRef.current.onInteractFurniture(target.id);
+          return;
+        }
+        const hit = screenToGround(clientX, clientY);
+        const clickLX = hit ? toLayoutX(hit.x) : target.x;
+        const clickLY = hit ? toLayoutY(hit.z) : target.y;
+        const occupied = new Set<number>();
+        for (const av of propsRef.current.avatarStore.values()) {
+          if (
+            av.id !== propsRef.current.selfId &&
+            av.sittingOnId === target.id &&
+            av.seatSlot !== null &&
+            av.seatSlot !== undefined
+          ) {
+            occupied.add(av.seatSlot);
+          }
+        }
+        for (const { tableId, robots } of propsRef.current.meetingsRef.current) {
+          for (const { place } of robots) if (tableId === target.id && place && place.seatSlot !== null) occupied.add(place.seatSlot);
+        }
+        const placement = pickAvailableSeatSlot(target, clickLX, clickLY, occupied);
+        if (placement) {
+          sitDown(target.id, placement.slot, placement.x, placement.y, placement.rotation);
+          return;
+        }
+        if (target.kind === "meeting_table" || target.kind === "sofa") {
+          propsRef.current.onInteractFurniture(target.id);
+        }
+        return;
+      }
+      operate(target);
+    };
+
     const press = (e: PointerAim) => {
       propsRef.current.soundEngine.unlock();
       if (viewpoint.takesPress(e.button)) return;
@@ -4009,42 +4051,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           propsRef.current.onPickupFurniture?.(target.id);
           return;
         }
-        if (SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {
-          if (
-            (target.kind === "meeting_table" || target.kind === "sofa") &&
-            localPosRef.current.sittingOnId === target.id
-          ) {
-            propsRef.current.onInteractFurniture(target.id);
-            return;
-          }
-          const hit = screenToGround(e.clientX, e.clientY);
-          const clickLX = hit ? toLayoutX(hit.x) : target.x;
-          const clickLY = hit ? toLayoutY(hit.z) : target.y;
-          const occupied = new Set<number>();
-          for (const av of propsRef.current.avatarStore.values()) {
-            if (
-              av.id !== propsRef.current.selfId &&
-              av.sittingOnId === target.id &&
-              av.seatSlot !== null &&
-              av.seatSlot !== undefined
-            ) {
-              occupied.add(av.seatSlot);
-            }
-          }
-          for (const { tableId, robots } of propsRef.current.meetingsRef.current) {
-            for (const { place } of robots) if (tableId === target.id && place && place.seatSlot !== null) occupied.add(place.seatSlot);
-          }
-          const placement = pickAvailableSeatSlot(target, clickLX, clickLY, occupied);
-          if (placement) {
-            sitDown(target.id, placement.slot, placement.x, placement.y, placement.rotation);
-            return;
-          }
-          if (target.kind === "meeting_table" || target.kind === "sofa") {
-            propsRef.current.onInteractFurniture(target.id);
-          }
-          return;
-        }
-        operate(target);
+        useFurniture(target, e);
         return;
       }
       if (e.button !== 0) return;
@@ -4556,15 +4563,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (viewpoint.isFirstPerson) cameraFollowSelfRef.current = true;
     };
 
-    const onUseKey = (e: KeyboardEvent) => {
-      if (e.code !== "KeyE" || e.repeat || !viewpoint.isHoldingMouse || propsRef.current.buildMode) return;
-      if (localPosRef.current?.sittingOnId || shouldIgnoreSceneKeyDown(e)) return;
-      const ahead = viewpoint.aimAhead(2, e);
-      if (!pickFurnitureAtPointer(ahead.clientX, ahead.clientY)) return;
-      e.preventDefault();
-      press(ahead);
+    aimFurnitureRef.current = () => {
+      const ahead = viewpoint.aimAhead(2, { shiftKey: false });
+      const item = furnitureUnder(ahead.clientX, ahead.clientY, viewpoint.arm);
+      return item && { item, use: () => useFurniture(item, ahead) };
     };
-    window.addEventListener("keydown", onUseKey, true);
     aimPaintRef.current = () => aimStroke(viewpoint.aimAhead(0, { shiftKey: false }), true);
     const liftKey = (e: Event) => {
       if (activeSprayStrokeRef.current?.isByKey && (!(e instanceof KeyboardEvent) || e.code === "KeyE")) finishStroke(activeSprayStrokeRef.current);
@@ -6371,7 +6374,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         setMatrixOverlayActive((prev) => (prev === nextMatrix ? prev : nextMatrix));
       }
       things.stage.shine(noticedThing, dt);
-      if (thingHintElRef.current && thingHintAnchor) projectLabel(thingHintElRef.current, ...thingHintAnchor);
+      if (thingHintElRef.current && thingHintAnchor) projectLabel(thingHintElRef.current, ...viewpoint.keepInSight(thingHintAnchor));
 
       const throwsList = activeThrowsRef.current;
       let throwWrite = 0;
@@ -7475,7 +7478,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       resizeObserver.disconnect();
       window.removeEventListener("scroll", refreshCanvasRect);
       window.removeEventListener("resize", refreshCanvasRect);
-      window.removeEventListener("keydown", onUseKey, true);
       whiteboards.dispose();
       whiteboardsRef.current = null;
       window.removeEventListener("keyup", liftKey);

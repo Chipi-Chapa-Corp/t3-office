@@ -32,7 +32,12 @@ type Feature = (typeof STANDING | typeof SEATED)[number][0] | (typeof SILENT)[nu
 const says = (verb: string): ThingHint => ({ at: [0, 0, 0], keys: [["E", verb]] });
 const furniture = (id: string, kind: PlacedFurniture["kind"]): PlacedFurniture => ({ id, kind, x: 0, y: 0, rotation: 0, lit: true });
 
-function standAmong(features: readonly Feature[], sittingOnId: string | null = null) {
+interface Eyes {
+  readonly sees: (spot: { readonly x: number; readonly z: number }) => boolean;
+  readonly aimsAt: PlacedFurniture | null;
+}
+
+function standAmong(features: readonly Feature[], sittingOnId: string | null = null, eyes: Eyes | null = null) {
   const done: string[] = [];
   const has = (feature: Feature) => features.includes(feature);
   const does = (deed: string) => () => void done.push(deed);
@@ -65,6 +70,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       sitDown: does("sat"),
       standUp: does("stood up"),
       aimPaint: () => (has("paint") ? does("painted") : null),
+      aimFurniture: () => (eyes?.aimsAt ? { item: eyes.aimsAt, use: does(`used ${eyes.aimsAt.id}`) } : null),
       lookThrough: does("looked through"),
       operate: ({ id }: PlacedFurniture) => done.push(`used ${id}`),
       burst: () => undefined,
@@ -95,7 +101,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
         return {};
       },
     },
-    viewpoint: { caption: [0, 0, 0] },
+    viewpoint: { caption: [0, 0, 0], isFirstPerson: eyes !== null, isAhead: eyes?.sees ?? (() => true) },
     zaplatka: { hint: () => (has("cat") ? says("Pet Zaplatka") : null), isPettedBy: () => false },
     whiteboards: { near: () => (has("whiteboard") ? furniture("board", "whiteboard") : null) },
     pageBoards: { near: () => (has("page") ? { placement: { x: 0, z: 0, scale: 1 }, hit: {} } : null), open: () => true },
@@ -129,6 +135,27 @@ describe("what one can do here", () => {
   it("uses furniture without a label when nothing else is near, and still reads the notice", () => {
     expect(standAmong(["notice", "lamp"])).toMatchObject({ verb: undefined, note: "Next tram at noon", done: ["used lamp"] });
     expect(standAmong(["seat", "notice"])).toMatchObject({ verb: "Sit down", note: "Next tram at noon", done: ["sat"] });
+  });
+
+  describe("through one's own eyes", () => {
+    const lookingAt = (aimsAt: PlacedFurniture | null): Eyes => ({ sees: () => true, aimsAt });
+
+    it("offers nothing that is behind one's back, except to get up from where one sits", () => {
+      const lookingAway: Eyes = { sees: () => false, aimsAt: null };
+      expect(standAmong(["cat", "handle", "deed", "seat", "mirror", "whiteboard", "page", "telescope", "egg", "lamp"], null, lookingAway)).toMatchObject({ verb: undefined, done: [] });
+      expect(standAmong(["doorstep"], "tram", lookingAway)).toMatchObject({ verb: "Get off", done: ["got off"] });
+    });
+
+    it("uses only the furniture in the middle of the view, and says what will happen", () => {
+      expect(standAmong(["lamp"], null, lookingAt(null)).done).toEqual([]);
+      expect(standAmong(["lamp"], null, lookingAt(furniture("tank", "aquarium")))).toMatchObject({ verb: "Feed the fish", done: ["used tank"] });
+      expect(standAmong([], null, lookingAt({ ...furniture("fire", "fireplace"), lit: false })).verb).toBe("Light the fire");
+      expect(standAmong([], null, lookingAt(furniture("rack", "ride_rack"))).done).toEqual([]);
+    });
+
+    it("keeps to what the label says when furniture stands behind it", () => {
+      for (const [feature, verb, deed] of STANDING) expect(standAmong([feature], null, lookingAt(furniture("tank", "aquarium"))), feature).toMatchObject({ verb, done: [deed] });
+    });
   });
 
   it("lights up a thing only while its label is the one shown", () => {

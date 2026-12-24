@@ -69,6 +69,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     aim: 0.5,
     sight: null,
     isByTouch: false,
+    isAhead: () => true,
     areas,
     isBusy: false,
     colliders: [],

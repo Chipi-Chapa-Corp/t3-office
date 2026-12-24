@@ -1,6 +1,7 @@
 import { offerCat } from "../cat/zaplatka.ts";
 import { offerElsewhere } from "../elsewhere/gate.ts";
 import { offerPage } from "../pages/pageBoards.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import { offerPaint, offerThing } from "../things/thingOffers.ts";
 import { offerDeed, offerVenueKeys } from "../venues/venues.ts";
 import { offerWhiteboard } from "../whiteboard/whiteboards.ts";
@@ -33,9 +34,11 @@ export const OFFERINGS: readonly Offering[] = [
   offerFurniture,
 ];
 
+const spotOf = ({ at: [x, , z] }: ThingHint) => ({ x, z });
+
 export function* offersAround(around: Surroundings): Generator<Offer> {
   for (const offering of OFFERINGS) {
     const offer = offering(around);
-    if (offer) yield offer;
+    if (offer && (around.self.sittingOnId || !offer.label || around.viewpoint.isAhead(spotOf(offer.label)))) yield offer;
   }
 }
