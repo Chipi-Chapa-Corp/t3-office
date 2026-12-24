@@ -31,7 +31,7 @@ function keys(a: Carver): void {
     const [y, z] = [-0.038 - row * ROW, 0.116 - row * 0.0165];
     [...letters].forEach((letter, i) => {
       const x = (i - 4.5) * PITCH + [0, 0.008, 0.018, 0.034][row]!;
-      a.lathe([[0.0115, 0], [0.0125, 0.0025], [0.0112, 0.005]], [x, y, z], STEEL, 9, { smooth: 60, isOpen: true });
+      a.lathe([[0.0125, 0], [0.0115, 0.005]], [x, y, z], STEEL, 9, { smooth: 60, isOpen: true });
       a.lathe([[0.0103, 0.0055], [0, 0.0056]], [x, y, z], KEY, 9, { isOpen: true });
       print(a, letter, 0.009, [x, y, z + 0.0064], JAPAN, [-UP, 0, 0], 0.0014);
       a.tube([[x, y, z], [x, y + 0.006, z - 0.045]], 0.0016, STEEL, 3);
