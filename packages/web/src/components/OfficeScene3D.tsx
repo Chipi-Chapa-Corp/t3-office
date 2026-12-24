@@ -2952,10 +2952,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
-    syncAvatarsFromStore();
     const syncNextFrame = () => {
       pendingAvatarSyncRef.current = syncAvatarsFromStore;
     };
+    syncNextFrame();
     const unsubscribe = props.avatarStore.subscribe(syncNextFrame);
     return () => {
       unsubscribe();
