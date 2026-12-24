@@ -29,8 +29,8 @@ export interface HallPlan extends Enclosure {
   floors(at: Stance, notes: Pick<SharedNotes, "read">): FloorPlan;
 }
 
-export function encloseSpace({ quad: { x0, x1, z0, z1 }, low, high }: Space, thick: number, openings: readonly Opening[]): Enclosure {
-  const front = (from: number, to: number): Space => ({ quad: { x0: from, x1: to, z0: z1, z1: z1 + thick }, low, high });
+export function encloseSpace({ quad: { x0, x1, z0, z1 }, low, high }: Space, thick: number, face: number, openings: readonly Opening[]): Enclosure {
+  const front = (from: number, to: number): Space => ({ quad: { x0: from, x1: to, z0: z1, z1: z1 + face }, low, high });
   const doors = openings.filter(({ isDoor }) => isDoor).toSorted((a, b) => a.x - b.x);
   const edges = [x0 - thick, ...doors.flatMap(({ x, w }) => [x - w / 2, x + w / 2]), x1 + thick];
   return {

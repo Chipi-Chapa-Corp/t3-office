@@ -3,7 +3,7 @@ import { GALLERY } from "../venues/market_hall/marketPlan.ts";
 import { Masonry, type Opening } from "./masonry.ts";
 import { type Heading, Stance } from "./stance.ts";
 import { type AccentKind, type Building, type LandmarkKind, type Placement } from "./plan.ts";
-import { type Glazing, GLAZING, NIGHT_OWLS } from "./facadeShader.ts";
+import { type Glazing, GLAZING, NIGHT_OWLS } from "./windows.ts";
 import { seeded } from "./random.ts";
 
 export const DOOR_ZONE = 3.1;

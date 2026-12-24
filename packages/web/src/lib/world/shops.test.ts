@@ -65,7 +65,7 @@ describe("a shop", () => {
 
   it("leaves a way from the pavement to the far end of the room", () => {
     expect(reachable.length).toBeGreaterThan(12);
-    for (const shop of reachable) expect(Math.min(...stepsInside(shop, place.colliders).map(({ out }) => out)), shop.trade).toBeLessThan(shop.back + 1.3);
+    for (const shop of reachable) expect(Math.min(...stepsInside(shop, place.town.colliders).map(({ out }) => out)), shop.trade).toBeLessThan(shop.back + 1.3);
   });
 
   it("has room for the shopkeeper between the counter and the shelves", () => {
