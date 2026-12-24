@@ -120,6 +120,16 @@ export const MODELS = {
     for (let i = 1; i < 6; i += 1) a.box([0.86, 0.022, 0.014], [0, -0.004, 0.08 + i * 0.32], WALNUT);
     return a;
   },
+  garden_view: () => {
+    const a = new Carver(718, 0.1);
+    a.box([0.86, 0.012, 1.9], [0, 0.012, 1.05], 0xdfe7c8, 0, LIT);
+    a.ball(0.13, [0.2, 0.004, 1.62], 0xfff3cf, 2, { ...LIT, stretch: [1, 0.05, 1] });
+    a.ball(0.42, [-0.1, 0.004, 0.14], 0x7d9a58, 2, { stretch: [1, 0.03, 0.32] });
+    a.ball(0.2, [0.24, 0, 0.2], GRANITE, 2, { stretch: [1, 0.05, 0.6] });
+    for (const [x, length] of [[-0.3, 1.7], [-0.18, 1.5], [0.05, 1.62]] as const) bamboo(a, [x, 0, 0.16], length, 0.018, [0, 0, 0]);
+    for (let i = 0; i < 12; i += 1) a.leaf(0.17, 0.04, [-0.22 + (i % 3) * 0.2, -0.004, 0.9 + (i % 4) * 0.26], [-0.2, 0, i % 2 ? 1.9 : -1.9], LEAVES[1], LEAVES[0], 0);
+    return a;
+  },
   paper_lantern: () => {
     const a = new Carver(713, 0);
     a.box([0.012, 0.012, 0.5], [0, 0, -0.25], IRON);
@@ -178,7 +188,8 @@ export const ANSWERS = {
   iron_kettle: "built in",
   alcove: "built in",
   ikebana: "owes take",
-  shoji: "owes use",
+  shoji: "use",
+  garden_view: "backdrop",
   paper_lantern: "out of reach",
   bonsai: "owes take",
   bonsai_stand: "built in",
