@@ -76,6 +76,7 @@ import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
 import { OpenPages } from "./openPages.ts";
+import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
 import { Chronicles } from "./chronicles.ts";
 import { ElsewhereDesk } from "./elsewhereDesk.ts";
@@ -1739,6 +1740,10 @@ export async function startOfficeServer(
     const room = findRoomAt({ x, y });
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
+  const streetWatch = new StreetWatch({
+    ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
+    tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
+  });
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
   const elsewhereDesk = new ElsewhereDesk(new Chronicles(options.stateFile ? path.join(path.dirname(options.stateFile), "chronicles.json") : null), office, broadcast);
 
@@ -3128,6 +3133,7 @@ export async function startOfficeServer(
       socketOriginById.delete(socketId);
       boards.leave(socketId);
       openPages.leave(socketId);
+      streetWatch.leave(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -3205,6 +3211,7 @@ export async function startOfficeServer(
             existingSockets.delete(existingSid);
             clients.delete(existingSid);
             socketAlive.delete(existingSid);
+            streetWatch.leave(existingSid);
           }
         }
       }
@@ -3265,6 +3272,7 @@ export async function startOfficeServer(
       sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
       elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
+      streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -3370,6 +3378,11 @@ export async function startOfficeServer(
 
     if (msg.type === "wardrobe_noticed") {
       office.noticeWardrobe(avatarId);
+      return;
+    }
+
+    if (msg.type === "street_report") {
+      streetWatch.hear(socketId, msg.report);
       return;
     }
 
@@ -4755,6 +4768,7 @@ export async function startOfficeServer(
         clearInterval(standProbeTimer);
         clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);
+        streetWatch.stop();
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
         openPages.close();
