@@ -248,7 +248,7 @@ prepare_one_build_in_advance() {
   for tree in $(newest_builds 20); do
     [[ ! -e "$releases/$tree/.installed" && ! -e "$releases/$tree/.not-prepared" ]] || continue
     prepare "$tree" &
-    wait $! || { log "could not prepare $tree in advance"; touch "$releases/$tree/.not-prepared"; }
+    wait $! || { log "could not prepare $tree in advance"; mkdir -p "$releases/$tree"; touch "$releases/$tree/.not-prepared"; }
     return
   done
 
