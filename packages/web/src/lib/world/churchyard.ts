@@ -10,6 +10,7 @@ export const CHURCHYARD = 19;
 const GATE_WIDTH = 2.4;
 const TOWN_HALL_DEPTH = 7.8;
 const BED = { halfWidth: 0.78, from: 0.2, to: 2.3 } as const;
+const EARTH = BED.halfWidth / 2;
 const GRAVES = [[0.07, 1.1, 0.08, 0.05, 1], [0.2, 1.2, -0.1, -0.03, 0.85], [0.36, 1, 0.05, 0.02, 1.1], [0.51, 1.15, -0.05, -0.08, 0.9], [0.12, 2.9, 0.12, -0.04, 1.05], [0.28, 2.7, -0.08, 0.07, 0.95]] as const;
 const FLOWERS = [[0.09, 1.5], [0.38, 1.5], [0.63, 1.5], [0.27, 3.1], [0.14, 3.35]] as const;
 
@@ -36,8 +37,9 @@ export function layChurchyard(town: TownPlan, church: Building): void {
   for (const [share, out, turn, roll, scale] of GRAVES) town.put("headstone", at(share), lawn.z0 + out, turn, scale, { roll });
   const [share, out] = GRAVES[THE_GRAVE];
   const bed: Quad = { x0: at(share) - BED.halfWidth, x1: at(share) + BED.halfWidth, z0: lawn.z0 + out + BED.from, z1: lawn.z0 + out + BED.to };
-  town.surfaces.rect(bed, LANE_Y + 0.006, "gravel", THEME.gravel);
-  town.paved.push(bed);
+  town.surfaces.rect(bed, LANE_Y + 0.006, "gravel", THEME.soil);
+  const [left, right, head, feet] = [bed.x0 + EARTH, bed.x1 - EARTH, bed.z0 + EARTH, bed.z1 - EARTH];
+  town.paths.push({ points: [[left, head], [right, head], [right, feet], [left, feet], [left, head]], width: EARTH * 2 });
   for (const [i, [share, out]] of FLOWERS.entries()) town.put(i % 2 ? "tulips_b" : "salvia", at(share), lawn.z0 + out, i);
   town.put("bench", at(0.5), south - 0.75, Math.PI);
   for (const side of [-1, 1]) town.plant(at(0.5) + side * 1.75, south - 0.7, 0, 0.6);

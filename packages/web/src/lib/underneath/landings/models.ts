@@ -1,6 +1,8 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { BRASS, CREAM, IRON, SIDES, TAU, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { organPipes, pillar } from "../giants.ts";
+import { airy, stating } from "../solids.ts";
 import { hooded, typewriter, writingDesk } from "../typist.ts";
 import { ROOM, RUN, STAIR } from "./sizes.ts";
 
@@ -10,8 +12,12 @@ const { halfWidth, halfDepth, height } = ROOM;
 const COURSE = 0.325;
 const STONE = 0.72;
 const THICK = 0.3;
+const BEHIND = 0.04;
 
 function wallOf(a: Carver, length: number, rise: number, doorway: number): void {
+  const jamb = (length - doorway) / 2;
+  for (const side of SIDES) a.box([jamb, BEHIND, rise], [(side * (length - jamb)) / 2, THICK, rise / 2], MORTAR);
+  if (doorway > 0) a.box([doorway, BEHIND, rise - STAIR.headroom], [0, THICK, (rise + STAIR.headroom) / 2], MORTAR);
   for (let course = 0; course * COURSE < rise - 0.01; course += 1) {
     const z = (course + 0.5) * COURSE;
     for (let x = -length / 2 - (course % 2 ? STONE / 2 : 0); x < length / 2; x += STONE) {
@@ -50,7 +56,7 @@ function framed(a: Carver, isSomebodyIn: boolean): void {
   }
 }
 
-export const MODELS = {
+const CARVED = {
   room: () => {
     const a = new Carver(9201, 0.3);
     for (const [length, away, turn] of [[halfWidth * 2, halfDepth, 0], [halfWidth * 2, halfDepth, Math.PI]] as const) a.at([0, 0, 0], [0, 0, turn], () => a.at([0, away, 0], [0, 0, 0], () => wallOf(a, length, height, STAIR.width)));
@@ -67,6 +73,9 @@ export const MODELS = {
   flight: () => {
     const a = new Carver(9202, 0.3);
     const rise = STAIR.drop / STAIR.steps;
+    const top = STAIR.headroom + 0.6;
+    for (const side of SIDES) a.box([BEHIND, RUN, STAIR.drop + top], [side * (STAIR.width / 2 + THICK), RUN / 2, (top - STAIR.drop) / 2], MORTAR);
+    a.box([STAIR.width + THICK * 2, Math.hypot(RUN, STAIR.drop), BEHIND], [0, RUN / 2, top - 0.15 - STAIR.drop / 2], 0x2c221a, 0, { turn: [-Math.atan2(STAIR.drop, RUN), 0, 0] });
     for (let i = 0; i < STAIR.steps - 1; i += 1) {
       const [y, z] = [(i + 0.5) * STAIR.tread, -(i + 1) * rise];
       a.box([STAIR.width, STAIR.tread + 0.03, 0.16], [0, y, z - 0.08], i % 3 ? SLAB : MORTAR, 0.018);
@@ -240,25 +249,24 @@ export const MODELS = {
   typist: () => {
     const a = new Carver(9226, 0.25);
     hooded(a);
+    return a;
+  },
+  desk: () => {
+    const a = new Carver(9229, 0.25);
     writingDesk(a);
     return a;
   },
   organ: () => {
     const a = new Carver(9227, 1.2);
-    for (let i = -11; i <= 11; i += 1) {
-      const [x, tall] = [i * 1.15, 34 - Math.abs(i) * 1.9 + (i % 2 ? 2.6 : 0)];
-      a.cylinder(0.42, tall, [x, Math.abs(i) * 0.24, 4], i % 3 ? 0x8a6a38 : 0x5f4a2c, 0.05, 10);
-      a.box([0.5, 0.06, 1.1], [x, Math.abs(i) * 0.24 - 0.42, 6], 0x0a0806);
-      a.box([0.5, 0.05, 0.62], [x, Math.abs(i) * 0.24 - 0.44, 6 + tall * 0.55], EMBER, 0, { glow: true });
-    }
-    a.box([30, 4, 4], [0, 2.4, 2], 0x2a1e17, 0.2);
+    organPipes(a);
+    a.box([15, 2, 2], [0, 1.2, 1], 0x2a1e17, 0.1);
     return a;
   },
   pillar: () => {
     const a = new Carver(9228, 0.8);
-    a.cylinder(1.1, 46, [0, 0, 0], 0x4a433b, 0.1, 12);
-    a.cylinder(1.6, 1.4, [0, 0, 0], 0x554d44, 0.2, 12);
-    for (let i = 0; i < 6; i += 1) a.ball(0.26, [Math.cos((i / 6) * TAU) * 1.25, Math.sin((i / 6) * TAU) * 1.25, 3.4], FLAME, 1, { glow: true });
+    pillar(a);
     return a;
   },
 } satisfies Recipes;
+
+export const MODELS: Recipes = stating(CARVED, airy(...(Object.keys(CARVED) as (keyof typeof CARVED)[])));
