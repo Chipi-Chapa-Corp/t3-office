@@ -112,7 +112,7 @@ export class Actor {
     const freeSides = SIDES.filter((side) => bearers.isHandFree("me", side));
     this.#standing.pose(body, freeSides, null);
     this.#gesturing.reach(body, freeSides, null, null);
-    bearers.pose("me", { body, distance: pace * DT, yaw: this.#yaw, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: this.#gesturing.isActive || this.#standing.isActive, walls: this.walls });
+    bearers.pose("me", { body, distance: pace * DT, yaw: this.#yaw, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: this.#gesturing.isActive || this.#standing.isActive, around: { walls: this.walls, rise: 0 } });
     root.updateMatrixWorld(true);
   }
 

@@ -1,8 +1,7 @@
-import type { Collider } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Vec } from "../world/sculptor.ts";
 import { type BearerBody, isInsideHead, showHead } from "./bearerBody.ts";
-import { BesideWalls } from "./besideWalls.ts";
+import { BesideWalls, type Surroundings } from "./besideWalls.ts";
 import { dance } from "./dancing.ts";
 import type { Beat } from "./effects/boomboxes.ts";
 import { specOf } from "./catalog.ts";
@@ -40,7 +39,7 @@ export interface BearerStep {
   readonly dt: number;
   readonly view: THREE.Matrix4 | null;
   readonly isGesturing: boolean;
-  readonly walls: readonly Collider[];
+  readonly around: Surroundings;
 }
 
 interface Bearer {
@@ -291,7 +290,7 @@ export class ThingBearers {
   }
 
   #hold(bearer: Bearer, { id, step, isUsed }: HeldThing, spec: ThingSpec, carry: Hold, bearerStep: BearerStep): void {
-    const { dt, view, yaw, distance, walls, body } = bearerStep;
+    const { dt, view, yaw, distance, around, body } = bearerStep;
     const { use } = spec;
     const { dribbling, besideWalls } = bearer;
     const hasBounced = dribbling?.step(distance, dt, !isUsed);
@@ -304,7 +303,7 @@ export class ThingBearers {
     bearer.motion = { ...AT_REST, step, beat, used: bearer.used, isDrawing: drawn?.isDown ?? false, swing: swingBehind(bearer.swing, bearerStep) };
     const used = drawn?.hold ?? usedHold(use, carry, signal?.signal ?? 0, bearer, dt);
     bearer.isFree = [!carry.hands[0] && !used.hands[0], !carry.hands[1] && !used.hands[1]];
-    holdThing(bearer.body, carry, used, bearer.used, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, (held, hold) => besideWalls.keepOut(walls, spec, held, hold, body, yaw, dt), bearer.matrix);
+    holdThing(bearer.body, carry, used, bearer.used, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, (held, hold) => besideWalls.keepOut(around, spec, held, hold, body, yaw, dt), bearer.matrix);
     dribbling?.pose(bearer.body, yaw, view !== null, bearer.matrix);
     if (hasBounced) this.#onTap(id, spot.setFromMatrixPosition(bearer.matrix));
     if (use.type !== "release") return;

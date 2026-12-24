@@ -3,6 +3,11 @@ import * as THREE from "three";
 import type { BearerBody } from "./bearerBody.ts";
 import type { Hold, ThingSpec } from "./thing.ts";
 
+export interface Surroundings {
+  readonly walls: readonly Collider[];
+  readonly rise: number;
+}
+
 const STRIDE = Math.PI / 12;
 const FURTHEST = { oneHand: 8, bothHands: 3 } as const;
 const BEHIND = -0.25;
@@ -22,11 +27,11 @@ const needsBoth = ({ hands: [right, left] }: Hold) => right !== null && left !==
 
 const metresFrom = (wall: Collider, x: number, z: number) => distanceToCollider(wall, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE;
 
-function depthIn(walls: readonly Collider[], points: readonly THREE.Vector3[], { gait: { root }, scale }: BearerBody, yaw: number): number {
+function depthIn({ walls, rise }: Surroundings, points: readonly THREE.Vector3[], { gait: { root }, scale }: BearerBody, yaw: number): number {
   const [sin, cos] = [Math.sin(yaw) * scale, Math.cos(yaw) * scale];
   let deepest = 0;
   for (const { x, y, z } of points) for (const wall of walls) {
-    if (wall.top > y * scale) deepest = Math.max(deepest, -metresFrom(wall, root.position.x + x * cos + z * sin, root.position.z - x * sin + z * cos));
+    if (wall.bottom < rise + y * scale && wall.top > rise + y * scale) deepest = Math.max(deepest, -metresFrom(wall, root.position.x + x * cos + z * sin, root.position.z - x * sin + z * cos));
   }
   return deepest;
 }
@@ -38,18 +43,19 @@ interface Way {
 
 const STRAIGHT: Way = { turn: 0, draw: 0 };
 
-function awayFrom(all: readonly Collider[], spec: ThingSpec, held: THREE.Matrix4, hold: Hold, body: BearerBody, yaw: number): Way {
+function awayFrom({ walls: all, rise }: Surroundings, spec: ThingSpec, held: THREE.Matrix4, hold: Hold, body: BearerBody, yaw: number): Way {
   const { x, z } = body.gait.root.position;
   middle.setFromMatrixPosition(held);
   const reach = (Math.hypot(middle.x, middle.z) + spec.halfLength * 2) * body.scale;
   const walls = all.filter((wall) => metresFrom(wall, x, z) < reach);
   if (walls.length === 0) return STRAIGHT;
+  const near = { walls, rise };
   const points = outline(spec, held);
-  let [best, least] = [0, depthIn(walls, points, body, yaw)];
+  let [best, least] = [0, depthIn(near, points, body, yaw)];
   const furthest = needsBoth(hold) ? FURTHEST.bothHands : FURTHEST.oneHand;
   for (let i = 1; i <= furthest && least > 0; i += 1) for (const turn of [i * STRIDE, -i * STRIDE]) {
     if (middle.z * Math.cos(turn) - middle.x * Math.sin(turn) < BEHIND) continue;
-    const depth = depthIn(walls, points, body, yaw + turn);
+    const depth = depthIn(near, points, body, yaw + turn);
     if (depth < least) [best, least] = [turn, depth];
   }
   return { turn: best, draw: Math.min(least, Math.max(0, Math.min(...points.map(({ x: side, z: ahead }) => (side * middle.x + ahead * middle.z) / Math.hypot(middle.x, middle.z))) - CHEST)) };
@@ -59,8 +65,8 @@ export class BesideWalls {
   #turn = 0;
   #draw = 0;
 
-  keepOut(walls: readonly Collider[], spec: ThingSpec, held: THREE.Matrix4, hold: Hold, body: BearerBody, yaw: number, dt: number): void {
-    const { turn, draw } = awayFrom(walls, spec, held, hold, body, yaw);
+  keepOut(around: Surroundings, spec: ThingSpec, held: THREE.Matrix4, hold: Hold, body: BearerBody, yaw: number, dt: number): void {
+    const { turn, draw } = awayFrom(around, spec, held, hold, body, yaw);
     const share = 1 - Math.exp(-dt * FOLLOWS);
     this.#turn += (turn - this.#turn) * share;
     this.#draw += (draw - this.#draw) * share;
