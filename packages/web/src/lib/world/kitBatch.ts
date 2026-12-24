@@ -233,7 +233,7 @@ const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const matrix = new THREE.Matrix4();
 const tint = new THREE.Color();
 const livery = new THREE.Vector4();
-const box = new THREE.Box3();
+const WHITE = new THREE.Color(0xffffff);
 
 export function composeMatrix(p: Placement, unit = KIT_UNIT): THREE.Matrix4 {
   position.set(p.x, p.y, p.z);
@@ -243,10 +243,39 @@ export function composeMatrix(p: Placement, unit = KIT_UNIT): THREE.Matrix4 {
   return matrix.compose(position, rotation, scaling.multiplyScalar(unit));
 }
 
-interface Detailed {
-  readonly id: number;
-  readonly foot: THREE.Vector3;
+interface Form {
+  readonly geometry: number;
   readonly levels: readonly { readonly geometry: number; readonly from: number }[];
+  readonly bounds: THREE.Box3 | null;
+  readonly shade: number;
+}
+
+function findForm(kit: Kit, asset: string): Form {
+  const geometry = kit.idOf(asset)!;
+  const middle = kit.idOf(asset + LEVEL_SUFFIXES[0]);
+  const levels = (middle === undefined ? PROP_LEVELS : PLANT_LEVELS).flatMap(({ suffix, from }) => {
+    const level = kit.idOf(asset + suffix);
+    return level === undefined ? [] : [{ geometry: level, from }];
+  });
+  return {
+    geometry,
+    levels,
+    bounds: middle === undefined ? null : kit.ranges[levels.at(-1)!.geometry]!.boundingBox,
+    shade: kit.idOf(asset + SHADOW_SUFFIX) ?? middle ?? geometry,
+  };
+}
+
+function createCaster(kit: Kit, count: number): KitMesh {
+  const caster = new KitMesh(kit, count, casterDepth);
+  caster.castShadow = true;
+  caster.customDepthMaterial = casterDepth;
+  caster.layers.set(SHADOW_ONLY_LAYER);
+  return caster;
+}
+
+interface Detailed extends Pick<Form, "levels"> {
+  readonly id: number;
+  readonly foot: Placement;
 }
 
 interface Grown {
@@ -273,47 +302,36 @@ export class KitBatch implements Fixture {
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
     const mesh = new KitMesh(kit, placements.length, typeof setting === "string" ? kitMaterials[setting] : setting);
     mesh.receiveShadow = true;
-    for (const p of placements) {
-      const id = mesh.addInstance(kit.idOf(p.asset)!);
-      const isPlant = kit.idOf(p.asset + LEVEL_SUFFIXES[0]) !== undefined;
-      const levels = (isPlant ? PLANT_LEVELS : PROP_LEVELS).flatMap(({ suffix, from }) => {
-        const geometry = kit.idOf(p.asset + suffix);
-        return geometry === undefined ? [] : [{ geometry, from }];
-      });
-      if (levels.length > 1) this.#detailed.push({ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels });
-      if (isPlant) this.#grown.push({ id, crown: crownOf(mesh.getBoundingBoxAt(levels.at(-1)!.geometry, box)!, composeMatrix(p)), fade: 0 });
-      mesh.setMatrixAt(id, composeMatrix(p));
-      mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
-    }
+    const castingCount = placements.filter((p) => !p.isShadowless).length;
+    const caster = castingCount > 0 ? createCaster(kit, castingCount) : null;
+    const forms = new Map<string, Form>();
+    this.#casterIds = placements.map((p) => {
+      let form = forms.get(p.asset);
+      if (!form) forms.set(p.asset, (form = findForm(kit, p.asset)));
+      const { geometry, levels, bounds, shade } = form;
+      const spot = composeMatrix(p);
+      const id = mesh.addInstance(geometry);
+      mesh.setMatrixAt(id, spot);
+      mesh.setColorAt(id, p.tint === undefined ? WHITE : tint.set(p.tint));
+      if (levels.length > 1) this.#detailed.push({ id, foot: p, levels });
+      if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), fade: 0 });
+      if (!caster || p.isShadowless) return null;
+      const shadow = caster.addInstance(shade);
+      caster.setMatrixAt(shadow, spot);
+      return shadow;
+    });
     this.#kit = kit;
     this.#mesh = mesh;
-    this.root.add(mesh);
-
-    const castingCount = placements.filter((p) => !p.isShadowless).length;
-    if (castingCount === 0) {
-      this.#caster = null;
-      this.#casterIds = [];
-      return;
-    }
-    const caster = new KitMesh(kit, castingCount, casterDepth);
-    caster.castShadow = true;
-    caster.customDepthMaterial = casterDepth;
-    caster.layers.set(SHADOW_ONLY_LAYER);
-    this.#casterIds = placements.map((p) => {
-      if (p.isShadowless) return null;
-      const id = caster.addInstance(kit.idOf(p.asset + SHADOW_SUFFIX) ?? kit.idOf(p.asset + LEVEL_SUFFIXES[0]) ?? kit.idOf(p.asset)!);
-      caster.setMatrixAt(id, composeMatrix(p));
-      return id;
-    });
     this.#caster = caster;
-    this.root.add(caster);
+    this.root.add(mesh);
+    if (caster) this.root.add(caster);
   }
 
   refine(eye: THREE.Vector3): void {
     if (eye.distanceTo(this.#sortedFrom) < RESORT_AFTER) return;
     this.#sortedFrom.copy(eye);
     for (const { id, foot, levels } of this.#detailed) {
-      const distance = foot.distanceTo(eye);
+      const distance = eye.distanceTo(foot);
       const { geometry } = levels.findLast(({ from }) => distance >= from)!;
       if (this.#mesh.getGeometryIdAt(id) !== geometry) this.#mesh.setGeometryIdAt(id, geometry);
     }

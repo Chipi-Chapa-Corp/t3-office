@@ -1,7 +1,7 @@
 import type { Look } from "@t3-office/protocol";
 import { type Vec, along, blend, cross, mix, unit } from "../world/sculptor.ts";
-import { type Body, NECK_BASE, SIDES, type Side, steps, torsoBind, turns } from "./anatomy.ts";
-import { type Form, type Ring, type Sheet, collapse, profile, rigid, smooth } from "./form.ts";
+import { type Body, EYE_HEIGHT, LASH_HEIGHT, NECK_BASE, SIDES, SMILE_HEIGHT, type Side, steps, torsoBind, turns } from "./anatomy.ts";
+import { type Bind, type Form, type Ring, type Sheet, collapse, profile, rigid, smooth } from "./form.ts";
 
 export const CROWN = 0.252;
 const SKULL = profile([
@@ -20,6 +20,7 @@ const SKULL = profile([
 ]);
 
 const HEAD = rigid("head");
+const GAZE = rigid("gaze");
 const FACE_LIGHT = 0xc9977a;
 const LIP_LIGHT = 0xd08c7e;
 
@@ -89,22 +90,33 @@ const BROWS: Readonly<Record<Look["brows"], { readonly width: number; readonly c
   thick: { width: 0.0074, curve: 9, rise: 0.001 },
 };
 
-function makeEye(form: Form, side: Side, look: Look): void {
+const LID_WIDTH = 1.12;
+
+function makeEye(form: Form, side: Side, look: Look, skin: Paint): void {
   const { size, tilt, lid } = EYE_SHAPES[look.eyeShape];
-  const [x, height] = [side * 0.0415, 0.114];
+  const [x, height] = [side * 0.0415, EYE_HEIGHT];
   const inward = x - side * 0.0015;
-  const paint = (color: number): Paint => ({ color, fabric: "gloss", bind: HEAD });
+  const paint = (color: number): Paint => ({ color, fabric: "gloss", bind: GAZE });
   const top = size[1] * lid;
-  spot(form, x, height, size, 0.0022, paint(0xfbfaf6), side * tilt, 18, lid);
+  spot(form, x, height, size, 0.0022, { ...paint(0xfbfaf6), bind: HEAD }, side * tilt, 18, lid);
   spot(form, inward, height - 0.001, [0.0152, size[1] * 0.86], 0.0034, paint(look.eyes), 0, 16, lid);
   spot(form, inward, height - 0.001, [0.0088, size[1] * 0.53], 0.0044, paint(INK), 0, 12, Math.min(1, lid * 1.7));
-  spot(form, x + 0.0045, height + top * 0.36, [0.0044, 0.0048], 0.0056, { color: 0xffffff, fabric: "glow", bind: HEAD }, 0, 8);
-  spot(form, x - 0.0055, height - 0.0095, [0.0022, 0.0025], 0.0052, { color: 0xffffff, fabric: "glow", bind: HEAD }, 0, 6);
-  const lash = [-0.021, -0.014, -0.007, 0, 0.008, 0.016, 0.0235].map((across): [number, number] => [
-    x + side * across,
-    height + top - 0.001 - (lid < 1 ? 9 : 24) * (across - 0.001) ** 2 + across * tilt * 1.2,
-  ]);
-  stroke(form, lash, 0.0036, 0.0045, { color: INK, bind: HEAD });
+  spot(form, x + 0.0045, height + top * 0.36, [0.0044, 0.0048], 0.0056, { color: 0xffffff, fabric: "glow", bind: GAZE }, 0, 8);
+  spot(form, x - 0.0055, height - 0.0095, [0.0022, 0.0025], 0.0052, { color: 0xffffff, fabric: "glow", bind: GAZE }, 0, 6);
+  const lashOver = (across: number) => top - 0.001 - (lid < 1 ? 9 : 24) * (across - 0.001) ** 2 + across * tilt * 1.2;
+  const columns = [-0.021, -0.014, -0.007, 0, 0.008, 0.016, 0.0235];
+  const lash = columns.map((across): [number, number] => [x + side * across, height + lashOver(across)]);
+  const middle = (top - size[1]) / 2;
+  const closing = ([at]: Vec): Bind => ["head", "lashes", (lashOver(side * (at - x)) - middle) / LASH_HEIGHT];
+  stroke(form, lash, 0.0036, 0.0045, { color: INK, bind: closing });
+  const above = (up: number, bend: number, lift: number) =>
+    columns.map((column) => {
+      const across = column * LID_WIDTH;
+      const { point, out } = onFace(x + side * across, height + lashOver(across) + up + bend * across ** 2);
+      return along(point, out, lift);
+    });
+  const [crease, edge] = [above(0.0045, 9, 0.005), above(0.0015, 0, 0.0055)];
+  form.sheet({ ...skin, rings: [edge, crease], bind: (point) => (edge.includes(point) ? closing(point) : HEAD), isOpen: true });
   const { width, curve, rise } = BROWS[look.brows];
   const brow = [-0.021, -0.013, -0.005, 0.003, 0.011, 0.019, 0.026].map((across): [number, number] => [
     x + side * across,
@@ -205,7 +217,7 @@ export function makeHead(form: Form, body: Body): void {
   });
   makeNose(form, look, { ...skin, color: blend(lit(0.6), flush, 0.35 * (1 - depth)) });
   for (const side of SIDES) {
-    makeEye(form, side, look);
+    makeEye(form, side, look, { ...skin, color: lit(0.36) });
     spot(form, side * 0.066, 0.074, [0.0155, 0.0088], 0.0006, { ...skin, color: flush }, 0, 12);
     if (look.hair !== "hijab") {
       form.ball([side * 0.116, NECK_BASE + 0.101, -0.012], [0.0126, 0.03, 0.0216], 8, 12, skin);
@@ -219,7 +231,7 @@ export function makeHead(form: Form, body: Body): void {
   const smile = ([[-0.026, 0.056], [-0.016, 0.0495], [-0.004, 0.047], [0.009, 0.0475], [0.019, 0.0515], [0.027, 0.058]] as const).map(
     ([x, height]): [number, number] => [x, height - 0.006],
   );
-  stroke(form, smile, 0.0027, 0.003, { color: blend(blend(look.skin, 0x5c1f1c, 0.68), LIP_LIGHT, depth * 0.9), fabric: "skin", bind: HEAD });
+  stroke(form, smile, 0.0027, 0.003, { color: blend(blend(look.skin, 0x5c1f1c, 0.68), LIP_LIGHT, depth * 0.9), fabric: "skin", bind: rigid("smile") });
   spot(form, 0.001, 0.046, [0.0235, 0.014], 0.0075, { color: 0x7e3732, bind: rigid("mouth") });
   spot(form, 0, 0.04, [0.011, 0.005], 0.0095, { color: 0xd9796f, bind: rigid("mouth") }, 0, 10);
   makeBeard(form, look);

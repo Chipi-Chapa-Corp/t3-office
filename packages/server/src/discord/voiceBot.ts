@@ -566,6 +566,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       decoder.on("data", (buf: Buffer) => {
         if (pipeline.disposed || pipeline.decoder !== decoder) return;
         const view = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+        this.#config.onVoice(pipeline.userId, view);
         if (this.#dictationRouter.has(pipeline.userId)) {
           if (pipeline.vakhterBytes > 0) {
             this.#discardVakhterBuffer(pipeline);
