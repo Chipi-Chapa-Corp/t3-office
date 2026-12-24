@@ -1,4 +1,4 @@
-import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
+import { WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { ColliderField } from "../colliderField.ts";
 import type { Block } from "../elsewhere/elsewhere.ts";
