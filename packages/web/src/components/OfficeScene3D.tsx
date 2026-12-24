@@ -89,7 +89,6 @@ import {
   stepDeskHop,
   takeChair,
 } from "../lib/agentRide3d.ts";
-import { type WalkPoint, findWalkRoute, getRouteLength, getWalkerLimbs, poseWalk, stepWalk } from "../lib/agentWalk3d.ts";
 import {
   NO_DETOUR,
   type WalkPoint,

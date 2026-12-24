@@ -40,19 +40,24 @@ function walkAll(layout: OfficeLayout, walkers: readonly Walker[]): void {
   const colliders = buildOfficeColliders(layout, []);
   const active = new Set(walkers);
   const previous = new THREE.Vector3();
+  let topSpeedShare = 0;
+  let deepest = { inside: 0, x: 0, y: 0 };
   for (let time = 0; active.size > 0; time += DT) {
     if (time > 90) throw new Error(`${active.size} agents never arrived`);
     for (const walker of active) {
       const { position } = walker.mesh;
       previous.copy(position);
       if (stepWalk(walker, walker.waypoints.at(-1)!, { walkers, people: [], isFree: () => true }, DT)) active.delete(walker);
-      expect(previous.distanceTo(position) / DT).toBeLessThan(walker.speed + 0.01);
+      topSpeedShare = Math.max(topSpeedShare, previous.distanceTo(position) / DT / walker.speed);
       const x = toLayoutX(position.x);
       const y = toLayoutY(position.z);
       const free = resolveCircleCollisions(x, y, BODY_RADIUS, colliders);
-      expect(Math.hypot(free.x - x, free.y - y), `inside a wall or a desk at ${x}, ${y}`).toBeLessThan(0.5);
+      const inside = Math.hypot(free.x - x, free.y - y);
+      if (inside > deepest.inside) deepest = { inside, x, y };
     }
   }
+  expect(topSpeedShare).toBeLessThan(1.01);
+  expect(deepest.inside, `inside a wall or a desk at ${deepest.x}, ${deepest.y}`).toBeLessThan(0.5);
 }
 
 describe("agents walking through a real office", () => {

@@ -58,7 +58,7 @@ const PERSON_GAP = 0.95;
 const PERSON_REACH = 3.6;
 const PERSON_FULL_GAP_WITHIN = 1.1;
 const DETOUR_ENDS_BEFORE = 1.5;
-const DETOUR_SPEED = 2.8;
+const DETOUR_SHARE = 0.5;
 const STRIDE_PER_UNIT = 2.7;
 const WALL_CLEARANCE = 7;
 
@@ -102,28 +102,30 @@ function getDetour(
   { people, isFree }: WalkSurroundings,
 ): WalkPoint {
   const right = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+  const nearby = people
+    .map((person) => {
+      const dx = person.x - position.x;
+      const dz = person.z - position.z;
+      return { away: Math.abs(dx * right.z - dz * right.x), aside: dx * right.x + dz * right.z };
+    })
+    .filter(({ away }) => away < PERSON_REACH);
+  const inTheWay = nearby.filter(({ aside }) => Math.abs(aside) < PERSON_GAP);
+  if (inTheWay.length === 0) return NO_DETOUR;
   const current = detour.x * right.x + detour.z * right.z;
+  const [shift] = nearby
+    .flatMap(({ aside }) => [aside - PERSON_GAP, aside + PERSON_GAP])
+    .filter(
+      (option) =>
+        nearby.every(({ aside }) => Math.abs(option - aside) > PERSON_GAP - 0.01) &&
+        isFree(position.x + right.x * option, position.z + right.z * option),
+    )
+    .sort((a, b) => Math.abs(a - current / 2) - Math.abs(b - current / 2));
+  if (shift === undefined) return NO_DETOUR;
+  const away = Math.min(...inTheWay.map((person) => person.away));
+  const closeness = Math.min(1, (PERSON_REACH - away) / (PERSON_REACH - PERSON_FULL_GAP_WITHIN));
   const toGo = Math.hypot(destination.x - position.x, destination.z - position.z);
-  let nearest = PERSON_REACH;
-  let wanted = NO_DETOUR;
-  for (const person of people) {
-    const dx = person.x - position.x;
-    const dz = person.z - position.z;
-    const away = Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw));
-    const lateral = dx * right.x + dz * right.z;
-    if (away >= nearest || Math.abs(lateral) >= PERSON_GAP) continue;
-    nearest = away;
-    const closeness = Math.min(1, (PERSON_REACH - away) / (PERSON_REACH - PERSON_FULL_GAP_WITHIN));
-    const share = closeness * Math.min(1, toGo / DETOUR_ENDS_BEFORE);
-    const preferred = Math.abs(current) > 0.05 ? Math.sign(current) : lateral > 0 ? -1 : 1;
-    const side = [preferred, -preferred].find((sign) => {
-      const aside = sign * PERSON_GAP + lateral;
-      return isFree(position.x + right.x * aside, position.z + right.z * aside);
-    });
-    const aside = side === undefined ? 0 : (side * PERSON_GAP + lateral) * share;
-    wanted = { x: right.x * aside, z: right.z * aside };
-  }
-  return wanted;
+  const aside = shift * closeness * Math.min(1, toGo / DETOUR_ENDS_BEFORE);
+  return { x: right.x * aside, z: right.z * aside };
 }
 
 function approach(from: WalkPoint, to: WalkPoint, longest: number): WalkPoint {
@@ -136,16 +138,24 @@ function approach(from: WalkPoint, to: WalkPoint, longest: number): WalkPoint {
 export function stepWalk(walker: Walker, destination: WalkPoint, surroundings: WalkSurroundings, dt: number): boolean {
   const { position } = walker.mesh;
   const queuePace = getQueuePace(walker, surroundings.walkers);
-  position.x -= walker.detour.x;
-  position.z -= walker.detour.z;
-  const hasArrived = followRoute(walker, destination, queuePace, dt);
-  walker.detour = approach(walker.detour, getDetour(walker, destination, surroundings), DETOUR_SPEED * dt);
+  const { x, z } = walker.detour;
+  position.x -= x;
+  position.z -= z;
+  walker.detour = approach(walker.detour, getDetour(walker, destination, surroundings), walker.pace * dt * DETOUR_SHARE);
+  const sidestep = Math.hypot(walker.detour.x - x, walker.detour.z - z);
+  const hasArrived = followRoute(walker, destination, queuePace, sidestep, dt);
   position.x += walker.detour.x;
   position.z += walker.detour.z;
   return hasArrived;
 }
 
-function followRoute(walker: Walker, destination: WalkPoint, queuePace: number, dt: number): boolean {
+function followRoute(
+  walker: Walker,
+  destination: WalkPoint,
+  queuePace: number,
+  sidestep: number,
+  dt: number,
+): boolean {
   const { position } = walker.mesh;
   const target = walker.waypoints[walker.waypointIdx] ?? destination;
   const isLastLeg = target === destination;
@@ -163,6 +173,7 @@ function followRoute(walker: Walker, destination: WalkPoint, queuePace: number, 
 
   let reach = walker.pace * dt;
   walker.stride += reach * STRIDE_PER_UNIT;
+  reach -= sidestep;
   for (;;) {
     const next = walker.waypoints[walker.waypointIdx] ?? destination;
     const dx = next.x - position.x;

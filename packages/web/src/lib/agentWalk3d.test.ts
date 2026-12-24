@@ -107,7 +107,7 @@ describe("walking agents", () => {
       () => {
         const { position } = walker.mesh;
         closest = Math.min(closest, Math.hypot(position.x - person.x, position.z - person.z));
-        expect(position.distanceTo(previous) / DT).toBeLessThan(5.5);
+        expect(position.distanceTo(previous) / DT).toBeLessThan(walker.speed + 0.01);
         previous.copy(position);
       },
       [person],
@@ -130,6 +130,25 @@ describe("walking agents", () => {
     expect(furthest).toBeGreaterThan(1);
   });
 
+  it("find a way through a loose group without walking into anybody", () => {
+    const people = [
+      { x: 0, z: 8 },
+      { x: 1.5, z: 9.2 },
+      { x: -0.4, z: 13 },
+    ];
+    const walker = createWalker({ x: 0, z: 0 }, [{ x: 0, z: 20 }]);
+    let closest = Infinity;
+    walkAll(
+      [walker],
+      () => {
+        const { x, z } = walker.mesh.position;
+        closest = Math.min(closest, ...people.map((person) => Math.hypot(x - person.x, z - person.z)));
+      },
+      people,
+    );
+    expect(closest).toBeGreaterThan(0.75);
+  });
+
   it("do not twitch when somebody runs across their way", () => {
     const person = { x: -6, z: 8 };
     const walker = createWalker({ x: 0, z: 0 }, [{ x: 0, z: 16 }]);
@@ -138,7 +157,7 @@ describe("walking agents", () => {
       [walker],
       () => {
         person.x += 5 * DT;
-        expect(walker.mesh.position.distanceTo(previous) / DT).toBeLessThan(5.5);
+        expect(walker.mesh.position.distanceTo(previous) / DT).toBeLessThan(walker.speed + 0.01);
         previous.copy(walker.mesh.position);
       },
       [person],
