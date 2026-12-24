@@ -8,7 +8,7 @@ import type { Cellar } from "./cellarPlan.ts";
 import { LEVER, LEVER_ACROSS } from "./leverPlan.ts";
 import type { Switchboard } from "./switchboard.ts";
 
-const ARM = 1.25;
+const ARM = 0.7;
 const HAND_MS = 620;
 const SWING_MS = 260;
 const ABOVE_THE_HAND = 0.35;
@@ -23,7 +23,7 @@ const WORDS: Readonly<Record<Handle, readonly [off: string, on: string]>> = {
 };
 const FIXED = {
   wash: { on: "washing_machines", aside: -0.14, up: 0.82, ahead: 0.33 },
-  steam: { on: "boiler", aside: 0.62, up: 1.02, ahead: 0.1 },
+  steam: { on: "boiler", aside: 0.62, up: 1.02, ahead: 0.47 },
 } as const;
 
 const [matrix, turn, grip] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3()];
@@ -67,6 +67,10 @@ export class CellarHandles {
     return this.#spots.get(handle)!;
   }
 
+  gripOf(handle: Handle, state: CellarState, now: number): THREE.Vector3 {
+    return isLever(handle) ? grip.set(0, LEVER.length, 0).applyMatrix4(leverMatrix(this.#cellar, handle, state[handle], now)) : this.spotOf(handle);
+  }
+
   deedNear(x: number, z: number, state: CellarState, pull: (handle: Handle) => void): CellarDeed | null {
     const away = (handle: Handle) => Math.hypot(this.spotOf(handle).x - x, this.spotOf(handle).z - z);
     const nearest = HANDLES.filter((handle) => away(handle) < ARM).toSorted((a, b) => away(a) - away(b))[0];
@@ -80,9 +84,7 @@ export class CellarHandles {
       const { by, at } = state[handle];
       const since = now - at;
       if (by !== avatarId || since > HAND_MS) continue;
-      if (isLever(handle)) grip.set(0, LEVER.length, 0).applyMatrix4(leverMatrix(this.#cellar, handle, state[handle], now));
-      else grip.copy(this.spotOf(handle));
-      reachTo(body.arms[0], grip, Math.sin((since / HAND_MS) * Math.PI) ** 0.5, -1);
+      reachTo(body.arms[0], this.gripOf(handle, state, now), Math.sin((since / HAND_MS) * Math.PI) ** 0.5, -1);
     }
   }
 }
