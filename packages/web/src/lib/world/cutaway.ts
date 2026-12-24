@@ -4,7 +4,7 @@ import { SHOP } from "./shopPlan.ts";
 
 const PEEK_RADIUS = { outside: 2.1, inside: 0.75 } as const;
 const PEEK_OFF = 0.01;
-const PEEK_STOPS = { onFoot: { around: 1.1, overhead: 0.3 }, inBasket: { around: 2.2, overhead: 2.2 } } as const;
+const PEEK_STOPS = { onFoot: { around: 1.1, overhead: 0.3 }, inBasket: { around: 2.2, overhead: 2.2 }, inCar: { around: 3.6, overhead: 3.6 } } as const;
 const WALL_STOP = 0.2;
 const FADE_PER_SECOND = 5;
 export const CLOSE_UP = 3.5;
@@ -41,7 +41,7 @@ const float WALL_STOP = ${WALL_STOP.toFixed(1)};
 const float HALF_OPEN = 0.81;
 const float DEEPEST_INSIDE = 1.6;
 const float HEADROOM = 0.85;
-const vec3 CUT_TONE = vec3(0.035, 0.045, 0.075);
+const vec3 CUT_SHADE = vec3(0.42, 0.43, 0.5);
 vec3 inRoom(vec3 spot) {
   vec3 d = spot - uRoomAt.xyz;
   return vec3(d.x * uRoomTurn.x - d.z * uRoomTurn.y, d.y, d.x * uRoomTurn.y + d.z * uRoomTurn.x);
