@@ -112,13 +112,19 @@ if (isGlass > 0.5) {
   kitTone *= mix(1.0, 0.45, uNight);
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
+#ifdef KIT_LAMPLIT
+kitGlow += kitTone * vec3(1.0, 0.84, 0.64) * mix(0.36, 0.66, uNight);
+#endif
 diffuseColor.rgb = kitTone;
 `;
 
-function createKitMaterial(isPeekable: boolean): THREE.MeshStandardMaterial {
+export type KitSetting = "office" | "street" | "shop";
+
+function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
-  if (isPeekable) material.defines = { ...material.defines, KIT_PEEK: 1 };
-  material.customProgramCacheKey = () => `world-kit-${isPeekable}`;
+  if (setting !== "office") material.defines = { ...material.defines, KIT_PEEK: 1 };
+  if (setting === "shop") material.defines = { ...material.defines, KIT_LAMPLIT: 1 };
+  material.customProgramCacheKey = () => `world-kit-${setting}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, kitUniforms, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
@@ -133,7 +139,7 @@ function createKitMaterial(isPeekable: boolean): THREE.MeshStandardMaterial {
   return material;
 }
 
-const materials = { peek: createKitMaterial(true), solid: createKitMaterial(false) };
+const materials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
 const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 
 const position = new THREE.Vector3();
@@ -171,10 +177,10 @@ export class KitBatch {
   readonly #caster: THREE.BatchedMesh | null;
   readonly #casterIds: (number | null)[];
 
-  constructor(kit: Kit, placements: readonly Placement[], isPeekable = false) {
+  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting) {
     const modelOf = (p: Placement) => (p.isShadowless && kit.has(p.asset + FAR_SUFFIX) ? p.asset + FAR_SUFFIX : p.asset);
     const used = [...new Set(placements.map(modelOf))].map((name) => ({ name, geometry: kit.get(name)! }));
-    const { mesh, ids } = buildMesh(used, placements.length, isPeekable ? materials.peek : materials.solid);
+    const { mesh, ids } = buildMesh(used, placements.length, materials[setting]);
     mesh.receiveShadow = true;
     for (const p of placements) {
       const id = mesh.addInstance(ids.get(modelOf(p))!);

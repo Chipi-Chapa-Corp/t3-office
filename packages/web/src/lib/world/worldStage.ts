@@ -236,7 +236,7 @@ export class WorldStage {
     }
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
-    interior.props = new KitBatch(this.#kit, interior.placements);
+    interior.props = new KitBatch(this.#kit, interior.placements, "office");
     interior.root.add(interior.props.root);
     interior.root.updateMatrixWorld(true);
     return true;
@@ -255,7 +255,8 @@ export class WorldStage {
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     exterior.batches = [
-      new KitBatch(this.#kit, [...place.plan.placements, ...exterior.garden.placements], true),
+      new KitBatch(this.#kit, [...place.plan.placements, ...exterior.garden.placements, ...exterior.city.outdoors], "street"),
+      new KitBatch(this.#kit, exterior.city.indoors, "shop"),
       place.flow.attach(this.#kit),
     ];
     exterior.root.add(...exterior.batches.map((batch) => batch.root));

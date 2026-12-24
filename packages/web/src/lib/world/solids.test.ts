@@ -103,6 +103,22 @@ describe("in the experimental artstyle what looks solid is solid, and what stops
     expect({ ...findings, walkedThrough }).toEqual({ invisibleWalls: [], walkedThrough: [], offTheGround: [] });
   }, 90_000);
 
+  it("fits out every shop with goods of its own trade that the workshop knows how to carve", () => {
+    const { buildings } = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan;
+    const shops = buildings.filter(({ kind, sign }) => kind === "shop" && sign >= 0);
+    const stock = new Map<number, Set<string>>();
+    for (const shop of shops) {
+      const { indoors, outdoors } = raiseBuildings([shop], GROUND_Y);
+      expect([...indoors, ...outdoors].filter(({ asset }) => !kit.has(asset))).toEqual([]);
+      const reach = Math.hypot(shop.w / 2, shop.d);
+      expect(indoors.filter(({ x, z }) => Math.hypot(x - shop.x, z - shop.z) > reach)).toEqual([]);
+      stock.set(shop.sign, new Set([...(stock.get(shop.sign) ?? []), ...indoors.map(({ asset }) => asset)]));
+    }
+    const wares = [...stock.values()].map((assets) => [...assets].sort().join());
+    expect(stock.size).toBeGreaterThan(12);
+    expect(new Set(wares).size).toBe(stock.size);
+  });
+
   it("stands every prop on the ground", () => {
     const office = buildOfficeWorld3D(layout);
     const place = new Neighbourhood(layout, office.exteriorFootprint);
