@@ -15,7 +15,7 @@ const ON = DECKS.map((deck) => deck + 0.0155) as [number, number, number, number
 
 const turnedBy = (turn: number): Vec => [0, 0, turn];
 
-function rack(a: Carver, w: number): void {
+function rack(a: Carver, w: number, print: string): void {
   const height = DECKS[3] + 0.08;
   for (const x of SIDES) for (const y of SIDES) {
     const [px, py] = [(x * (w - 0.05)) / 2, y * 0.2];
@@ -32,14 +32,15 @@ function rack(a: Carver, w: number): void {
       if (y < 0) for (const x of SIDES) screw(a, [(x * (w - 0.05)) / 2, -0.223, z - 0.022], STEEL, 0.008);
     }
   }
-  a.box([0.1, 0.002, 0.042], [w * 0.3, -0.2232, DECKS[2] - 0.022], CREAM);
+  a.box([0.14, 0.002, 0.042], [w * 0.3, -0.2232, DECKS[2] - 0.022], CREAM);
+  a.write(print, 0.022, [w * 0.3, -0.2252, DECKS[2] - 0.022], IRON, [0, 0, 0], 0.0013);
   for (const side of SIDES) a.at([0, 0.205, height / 2], [0, side * Math.atan2(w - 0.1, height - 0.4), 0], () => a.box([0.02, 0.003, Math.hypot(w - 0.1, height - 0.4)], [0, side * 0.002, 0], NAVY));
 }
 
 function shelfOffice(): Carver {
   const a = new Carver(952, 0.35);
   const [floor, low, high] = ON;
-  rack(a, 1.6);
+  rack(a, 1.6, "OFFICE");
   a.good("monitor", () => monitor(a, [-0.5, 0.02, low], 0.12), turnedBy(0.12));
   a.good("monitor", () => monitor(a, [0.02, 0.05, low], -0.18), turnedBy(-0.18));
   carton(a, [0.42, 0.36, 0.28], [0.53, 0, low], 0.05, "CABLES");
@@ -66,10 +67,10 @@ function shelfOffice(): Carver {
 function shelfPaint(): Carver {
   const a = new Carver(953, 0.35);
   const [floor, low, high, top] = ON;
-  rack(a, 1.6);
+  rack(a, 1.6, "PAINT");
   for (const [x, color, turn] of [[-0.62, 0xd9534a, 0.2], [-0.38, 0x3f86b8, -0.3]] as const) paintTin(a, [x, 0.03, low], 1, color, turn);
   for (const [x, y, z, size, color, turn] of [[-0.5, 0.02, low + 0.201, 1, 0xf0c04c, 0.5], [-0.13, -0.03, low, 0.8, 0x5aa36a, 0.1], [0.08, 0.05, low, 0.8, 0xe08a5a, -0.4], [-0.66, 0, high, 0.7, 0x6f4a7c, 0.3], [-0.48, 0.06, high, 0.7, 0x3f7f8c, -0.2]] as const) {
-    a.good("tin", () => paintTin(a, [x, y, z], size, color, turn), turnedBy(turn));
+    a.good("paint", () => paintTin(a, [x, y, z], size, color, turn), turnedBy(turn));
   }
   a.good("bucket", () => bucket(a, [0.5, 0, low]), turnedBy(0.3));
   carton(a, [0.54, 0.38, 0.3], [-0.45, 0, floor], 0.03, "WINTER", 0xb8443f);
@@ -126,14 +127,14 @@ function workbench(): Carver {
   for (const [i, x] of [0.45, 0.58, 0.71].entries()) a.good("jar", () => {
     turned(a, [[0.034, 0], [0.038, 0.004], [0.038, 0.075], [0.031, 0.085], [0.031, 0.09]], [x, 0.235, 1.126], 0xbfd3d0, 18);
     turned(a, [[0.0345, 0.084], [0.0345, 0.1], [0.032, 0.103], [0, 0.103]], [x, 0.235, 1.126], [0xc8463c, 0xf0c04c, 0x3f86b8][i]!, 18);
-    turned(a, [[0.0386, 0.008], [0.0386, 0.05]], [x, 0.235, 1.126], [STEEL, BRASS, 0x7a6a58][i]!, 18);
+    turned(a, [[0.0405, 0.006], [0.0405, 0.05]], [x, 0.235, 1.126], [STEEL, BRASS, 0x7a6a58][i]!, 18);
   });
   vice(a, [0.58, -0.1, top]);
   a.good("mug", () => {
     turned(a, [[0.03, 0], [0.034, 0.004], [0.036, 0.085], [0.0375, 0.09], [0.033, 0.09], [0.031, 0.07], [0, 0.07]], [-0.24, -0.1, top], 0xe9e2d4, 22, { smooth: 40 });
     a.ring(0.022, 0.005, [-0.284, -0.1, top + 0.046], 0xe9e2d4, 14, 7, [UP, 0, 0]);
     turned(a, [[0.0315, 0.0705], [0, 0.071]], [-0.24, -0.1, top], 0x5a3a26, 18);
-    turned(a, [[0.0358, 0.03], [0.0362, 0.044]], [-0.24, -0.1, top], REDS[0], 22);
+    turned(a, [[0.0372, 0.03], [0.0376, 0.044]], [-0.24, -0.1, top], REDS[0], 22);
   });
   a.good("paper", () => a.at([0.09, -0.08, top], turnedBy(0.3), () => {
     a.box([0.297, 0.21, 0.0016], [0, 0, 0.0015], 0x4a78a0);
@@ -147,15 +148,15 @@ function workbench(): Carver {
 
 function chairStack(): Carver {
   const a = new Carver(956, 0.35);
-  const pitch = 0.075;
+  const [up, ahead] = [0.075, -0.045];
   chair(a, [0, 0, 0], 0, TEAL);
-  chair(a, [0, 0, pitch], 0.03, 0xd98663);
-  a.good("chair", () => chair(a, [0, 0, pitch * 2], -0.04, MUSTARD), turnedBy(-0.04));
+  chair(a, [0.004, ahead, up], 0.012, 0xd98663);
+  a.good("chair", () => chair(a, [-0.004, ahead * 2, up * 2], -0.018, MUSTARD), turnedBy(-0.018));
   const [wine, back] = [0x7a4a5e, 0xb9a58c];
   a.at([0.52, 0.12, 0], [0.06, -0.05, 0], () => {
     turned(a, [[0.03, 0.012], [0.03, 0], [0.108, 0], [0.112, 0.01], [0.112, 1.54], [0.108, 1.55], [0.03, 1.55], [0.03, 1.53]], [0, 0, 0], back, 24, { smooth: 40 });
     for (const z of [0, 1.55]) a.tube(Array.from({ length: 49 }, (_, i): Vec => [Math.cos(i * 0.39) * (0.034 + i * 0.0015), Math.sin(i * 0.39) * (0.034 + i * 0.0015), z]), 0.0035, wine, 4);
-    a.box([0.012, 0.05, 1.54], [0.094, -0.07, 0.775], wine, 0.004, { turn: [0, 0, 0.6] });
+    a.box([0.008, 0.03, 1.54], [0.092, -0.068, 0.775], wine, 0.004, { turn: [0, 0, 0.6] });
     for (const z of [0.4, 1.12]) {
       turned(a, [[0.113, -0.009], [0.1165, 0], [0.113, 0.009]], [0, 0, z], CREAM, 24);
       a.ball(0.013, [0, -0.118, z], CREAM, 2);

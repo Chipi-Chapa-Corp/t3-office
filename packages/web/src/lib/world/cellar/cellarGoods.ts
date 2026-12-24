@@ -213,11 +213,13 @@ export function chair(a: Carver, at: Vec, turn: number, cloth: number): void {
     a.box([0.4, 0.018, 0.018], [0, -0.13, 0.428], STEEL, 0.004);
     a.box([0.42, 0.41, 0.012], [0, -0.012, 0.45], WALNUT, 0.005);
     a.box([0.418, 0.408, 0.042], [0, -0.012, 0.472], cloth, 0.019);
-    a.tube([[-0.2, -0.207, 0.457], [0.2, -0.207, 0.457], [0.2, 0.183, 0.457], [-0.2, 0.183, 0.457]], 0.0045, blend(cloth, SHADOW, 0.35), 5, { isClosed: true });
+    for (const y of [-0.19, 0.166]) a.box([0.36, 0.004, 0.002], [0, y, 0.4935], blend(cloth, SHADOW, 0.3));
+    for (const x of SIDES) a.box([0.004, 0.36, 0.002], [x * 0.18, -0.012, 0.4935], blend(cloth, SHADOW, 0.3));
     a.at([0, 0.236, 0.72], [-0.13, 0, 0], () => {
       a.box([0.41, 0.012, 0.26], [0, 0.008, 0], WALNUT, 0.005);
       a.box([0.406, 0.036, 0.25], [0, -0.014, 0], cloth, 0.016);
-      a.tube([[-0.198, -0.006, -0.122], [0.198, -0.006, -0.122], [0.198, -0.006, 0.122], [-0.198, -0.006, 0.122]], 0.0045, blend(cloth, SHADOW, 0.35), 5, { isClosed: true });
+      for (const [z, wide] of [[-0.1, 0.36], [0.1, 0.36]] as const) a.box([wide, 0.002, 0.004], [0, -0.0325, z], blend(cloth, SHADOW, 0.3));
+      for (const x of SIDES) a.box([0.004, 0.002, 0.2], [x * 0.18, -0.0325, 0], blend(cloth, SHADOW, 0.3));
     });
   });
 }

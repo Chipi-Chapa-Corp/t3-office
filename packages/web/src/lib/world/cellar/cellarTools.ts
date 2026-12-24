@@ -1,3 +1,4 @@
+import type { GoodKind } from "../../things/goodKinds.ts";
 import type { Carver } from "../carver.ts";
 import { blend } from "../sculptor.ts";
 import { BRASS, IRON, OAK, SIDES, STEEL, turned, UP, WALNUT } from "../shopJoinery.ts";
@@ -9,7 +10,8 @@ const BLUE = 0x3f86b8;
 
 type Outline = readonly (readonly [number, number])[];
 
-export interface Tool {
+interface Tool {
+  readonly kind: GoodKind;
   readonly outline: Outline;
   readonly draw: (a: Carver) => void;
 }
@@ -18,10 +20,11 @@ const boxed = (width: number, low: number, high: number): Outline => [[-width / 
 
 function screwdriver(length: number, color: number): Tool {
   return {
+    kind: "screwdriver",
     outline: [[-0.009, -length], [0.009, -length], [0.009, -0.01], [0.023, 0.005], [0.023, 0.1], [0.012, 0.118], [-0.012, 0.118], [-0.023, 0.1], [-0.023, 0.005], [-0.009, -0.01]],
     draw: (a) => {
       turned(a, [[0.008, 0], [0.0145, 0.008], [0.016, 0.03], [0.0125, 0.045], [0.0165, 0.068], [0.0165, 0.094], [0.01, 0.108], [0, 0.11]], [0, 0, 0], color, 16);
-      turned(a, [[0.0168, 0.074], [0.0168, 0.084]], [0, 0, 0], blend(color, 0xffffff, 0.55), 16);
+      turned(a, [[0.0182, 0.072], [0.0182, 0.085]], [0, 0, 0], blend(color, 0xffffff, 0.55), 16);
       turned(a, [[0.0085, -0.014], [0.0085, 0.001], [0.004, 0.002]], [0, 0, 0], BRASS, 12);
       a.cylinder(0.004, length - 0.03, [0, 0, 0.02 - length], STEEL, 0, 10);
       a.box([0.0095, 0.0026, 0.026], [0, 0, 0.012 - length], STEEL, 0, { taper: 0.75 });
@@ -30,6 +33,7 @@ function screwdriver(length: number, color: number): Tool {
 }
 
 const HAMMER: Tool = {
+  kind: "hammer",
   outline: [[-0.024, -0.26], [0.024, -0.26], [0.02, 0.02], [0.092, 0.02], [0.092, 0.075], [-0.03, 0.078], [-0.1, 0.045], [-0.1, 0.025], [-0.02, 0.02]],
   draw: (a) => {
     a.plate([[-0.016, -0.25], [0.016, -0.25], [0.018, -0.2], [0.0125, -0.08], [0.0115, 0.066], [-0.0115, 0.066], [-0.0125, -0.08], [-0.018, -0.2]], 0.022, [0, 0.011, 0], OAK, 0.005, { turn: [UP, 0, 0] });
@@ -42,17 +46,19 @@ const HAMMER: Tool = {
 };
 
 const SAW: Tool = {
+  kind: "saw",
   outline: [[-0.27, -0.05], [0.12, -0.075], [0.25, -0.08], [0.25, 0.075], [0.1, 0.07], [-0.27, 0.005]],
   draw: (a) => {
     const teeth = Array.from({ length: 27 }, (_, i): [number, number] => [-0.25 + i * 0.013, -0.036 - i * 0.0009 - (i % 2) * 0.006]);
     a.plate([...teeth, [0.12, -0.062], [0.12, 0.054], [-0.25, -0.004]], 0.0022, [0, 0.001, 0], STEEL, 0, { turn: [UP, 0, 0] });
     a.plate([[0.1, 0.06], [0.118, -0.03], [0.16, -0.07], [0.2, -0.062], [0.232, -0.068], [0.238, -0.04], [0.222, 0.0], [0.232, 0.05], [0.216, 0.064], [0.17, 0.05]], 0.022, [0, 0.011, 0], WALNUT, 0.005, { turn: [UP, 0, 0] });
-    a.plate([[0.158, 0.022], [0.166, -0.034], [0.198, -0.036], [0.194, 0.024]], 0.0225, [0, 0.01125, 0], blend(WALNUT, 0x000000, 0.6), 0, { turn: [UP, 0, 0] });
+    a.plate([[0.158, 0.022], [0.166, -0.034], [0.198, -0.036], [0.194, 0.024]], 0.026, [0, 0.013, 0], blend(WALNUT, 0x000000, 0.6), 0, { turn: [UP, 0, 0] });
     for (const [x, z] of [[0.122, 0.034], [0.132, -0.02]] as const) turned(a, [[0.0065, 0], [0.0065, 0.0125], [0, 0.0135]], [x, 0, z], BRASS, 10, { turn: [UP, 0, 0] });
   },
 };
 
 const SPANNER: Tool = {
+  kind: "spanner",
   outline: boxed(0.052, -0.13, 0.13),
   draw: (a) => {
     a.box([0.014, 0.006, 0.17], [0, 0, 0], STEEL, 0.002);
@@ -62,6 +68,7 @@ const SPANNER: Tool = {
 };
 
 const PLIERS: Tool = {
+  kind: "pliers",
   outline: [[-0.034, -0.12], [0.034, -0.12], [0.03, 0], [0.02, 0.07], [-0.02, 0.07], [-0.03, 0]],
   draw: (a) => {
     for (const side of SIDES) {
@@ -73,6 +80,7 @@ const PLIERS: Tool = {
 };
 
 const TAPE_ROLL: Tool = {
+  kind: "tape",
   outline: Array.from({ length: 18 }, (_, i): [number, number] => [Math.cos((i / 18) * Math.PI * 2) * 0.062, Math.sin((i / 18) * Math.PI * 2) * 0.062]),
   draw: (a) => {
     turned(a, [[0.036, -0.012], [0.057, -0.012], [0.057, 0.012], [0.036, 0.012], [0.036, -0.012]], [0, 0, 0], YELLOW, 24, { smooth: 30, turn: [UP, 0, 0] });
@@ -94,11 +102,11 @@ const HUNG: readonly (readonly [x: number, z: number, turn: number, tool: Tool])
 ];
 
 export function hangTools(a: Carver, board: number): void {
-  for (const [x, z, turn, { outline, draw }] of HUNG) {
+  for (const [x, z, turn, { kind, outline, draw }] of HUNG) {
     a.at([x, board, z], [0, turn, 0], () => {
       a.plate(outline, 0.0012, [0, 0, 0], SHADE, 0, { turn: [UP, 0, 0] });
       a.cylinder(0.0032, 0.03, [0, 0, 0.008], STEEL, 0, 6, { turn: [UP, 0, 0] });
     });
-    a.good("tool", () => a.at([x, board - 0.024, z], [0, turn, 0], () => draw(a)), [0, turn, 0]);
+    a.good(kind, () => a.at([x, board - 0.024, z], [0, turn, 0], () => draw(a)), [0, turn, 0]);
   }
 }
