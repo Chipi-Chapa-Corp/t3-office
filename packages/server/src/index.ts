@@ -2788,7 +2788,7 @@ export async function startOfficeServer(
         const relPath = path.relative(staticDir, filePath).replace(/\\/g, "/");
         const isImmutableAsset =
           (relPath.startsWith("assets/") &&
-            (ext === ".js" || ext === ".css" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
+            (ext === ".js" || ext === ".css" || ext === ".bin" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
           (/^(models|textures|sounds)\//.test(relPath) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
