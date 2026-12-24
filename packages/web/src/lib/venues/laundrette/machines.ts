@@ -139,7 +139,7 @@ export const MACHINES = {
     pierced(a, w, h, radius + 0.02, up, 0, PINE, 0.14);
     for (const side of SIDES) a.box([0.06, house, h], [side * (w / 2), house / 2, h / 2], PINE, 0.015);
     a.box([w + 0.12, house, 0.08], [0, house / 2, h + 0.03], HONEY, 0.02);
-    a.at([0, -0.005, up], INWARD, () => a.lathe(closed([[radius + 0.02, 0.02], [radius + 0.02, -0.03], [radius + 0.1, -0.03], [radius + 0.13, 0.02]]), [0, 0, 0], BRASS, 48, { smooth: 40, isOpen: true }));
+    a.at([0, -0.005, up], INWARD, () => a.lathe(closed([[radius + 0.02, 0.02], [radius + 0.02, -0.03], [radius + 0.075, -0.03], [radius + 0.095, 0.02]]), [0, 0, 0], BRASS, 48, { smooth: 40, isOpen: true }));
     for (let i = 0; i < 24; i += 1) {
       const angle = ((i + 0.5) / 24) * TAU;
       if (Math.sin(angle) > -0.93) a.ball(0.026, [Math.cos(angle) * (radius + 0.07), -0.045, up + Math.sin(angle) * (radius + 0.07)], 0xffc774, 1, LIT);

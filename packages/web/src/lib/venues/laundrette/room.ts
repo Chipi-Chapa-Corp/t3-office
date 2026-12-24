@@ -88,8 +88,8 @@ export function furnish(doorX: number): Piece[] {
       ...[0, 1, 2, 3, 4, 5].map((i) => stand("towel", -INSIDE.side + 0.17, 8.9 + (i % 3) * 0.45, 1.32 + row * 0.44 + Math.floor(i / 3) * 0.066, QUARTER, tone([[5, 0, 3], [1, 8, 0]][row]![(i + row) % 3]!))),
     ]),
     stand("drying_lines", 0, LINES.into[1]),
-    stand("wash_fern", fernX, 0.8),
-    stand("wash_fern", -1.65, 11.35, 0, 1),
+    stand("wash_fern", fernX, 0.98),
+    stand("wash_fern", -1.65, 11.15, 0, 1),
     stand("rail_track", RAIL.x, (RAIL.from + RAIL.to) / 2, RAIL.up),
     ...([[table.x - 0.95, table.into], [table.x + 0.95, table.into], [BAR.x - 0.9, bar], [BAR.x + 0.9, bar]] as const).map(([x, into]) => stand("wash_lamp", x, into, ROOM.height)),
   ];

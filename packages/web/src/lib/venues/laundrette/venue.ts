@@ -5,7 +5,7 @@ import { HANDS, Laundering } from "./laundering.ts";
 import { furnish, heldPiece, lights, moving } from "./room.ts";
 import { BAR, BENCH_TOP, INSIDE, PORTHOLES, STAND } from "./sizes.ts";
 
-const NOWHERE: Vec = [0, 0, 0];
+const NOWHERE: Vec = [0, 1, -3];
 const A_ROW = 4;
 const FROM_THE_EDGE = 0.16;
 
