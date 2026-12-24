@@ -361,7 +361,7 @@ export interface ProductionAtmospherePipeline {
   setQualityTier(tier: 0 | 1 | 2): void;
   resize(width: number, height: number): void;
   render(): void;
-  compile(drawables: readonly THREE.Object3D[]): Promise<void>;
+  compile(drawables: readonly THREE.Object3D[]): Promise<void> | null;
   compilePostProcessing(): void;
   dispose(): void;
 }

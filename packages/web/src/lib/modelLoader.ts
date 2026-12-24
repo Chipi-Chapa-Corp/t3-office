@@ -852,8 +852,20 @@ export interface PbrTextureSet {
   readonly roughnessMap?: THREE.Texture;
 }
 
-const textureLoader = new THREE.TextureLoader();
+const bitmapLoader = new THREE.ImageBitmapLoader().setOptions({
+  imageOrientation: "flipY",
+  premultiplyAlpha: "none",
+  colorSpaceConversion: "none",
+});
 const textureSetCache = new Map<PbrTextureName, PbrTextureSet>();
+let uploadDecoded: (texture: THREE.Texture) => void = () => undefined;
+
+export function preloadPbrTextures(renderer: THREE.WebGLRenderer): void {
+  uploadDecoded = (texture) => renderer.initTexture(texture);
+  for (const name of Object.keys(PBR_HAS_ROUGHNESS) as PbrTextureName[]) {
+    getPbrTextureSet(name, renderer.capabilities.getMaxAnisotropy());
+  }
+}
 
 export function getPbrTextureSet(
   name: PbrTextureName,
@@ -863,18 +875,20 @@ export function getPbrTextureSet(
   const cached = textureSetCache.get(name);
   if (cached) return cached;
 
-  const configure = (tex: THREE.Texture, isColor: boolean): THREE.Texture => {
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = Math.min(8, anisotropy);
-    if (isColor) {
-      tex.colorSpace = THREE.SRGBColorSpace;
-    }
-    return tex;
+  const load = (kind: "color" | "normal" | "rough"): THREE.Texture => {
+    const texture = new THREE.Texture();
+    texture.flipY = false;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = Math.min(8, anisotropy);
+    if (kind === "color") texture.colorSpace = THREE.SRGBColorSpace;
+    bitmapLoader.load(withBasePath(`/textures/${name}_${kind}.webp${ASSET_QUERY}`), (bitmap) => {
+      texture.image = bitmap;
+      texture.needsUpdate = true;
+      uploadDecoded(texture);
+    });
+    return texture;
   };
-
-  const load = (kind: "color" | "normal" | "rough") =>
-    configure(textureLoader.load(withBasePath(`/textures/${name}_${kind}.webp${ASSET_QUERY}`)), kind === "color");
   const map = load("color");
   const normalMap = load("normal");
   const roughnessMap = hasRoughness ? load("rough") : undefined;

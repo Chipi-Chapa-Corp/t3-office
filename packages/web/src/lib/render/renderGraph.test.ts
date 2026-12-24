@@ -365,6 +365,21 @@ describe("RenderGraph", () => {
     expect(drawables.some((drawable) => drawable instanceof THREE.Light)).toBe(false);
   });
 
+  it("draws only what is compiled, and the lights", () => {
+    const compiled = new THREE.Points(box, new THREE.PointsMaterial());
+    const waiting = new THREE.Points(box, new THREE.PointsMaterial());
+    const lamp = new THREE.PointLight();
+    source.add(compiled, waiting, lamp);
+    draw();
+    const [first, second] = graph.visibleToCompile();
+    graph.keepVisible((drawable) => drawable === first);
+    expect(graph.scene.children).toContain(first);
+    expect(graph.scene.children).not.toContain(second);
+    expect(graph.scene.children.some((drawable) => drawable instanceof THREE.Light)).toBe(true);
+    draw();
+    expect(graph.visibleToCompile()).toEqual([first, second]);
+  });
+
   it("compiles shadow casters with the depth material that draws them", () => {
     const caster = new THREE.Mesh(box, solid(0xff0000));
     caster.castShadow = true;
