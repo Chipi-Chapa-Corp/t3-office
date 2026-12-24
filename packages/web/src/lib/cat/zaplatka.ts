@@ -80,6 +80,14 @@ export class Zaplatka {
     return this.isUnderWay;
   }
 
+  appear({ x, y, z, heading, pose }: Moment): void {
+    this.root.visible = this.#hasBody;
+    this.root.position.set(x, y, z);
+    this.root.rotation.y = heading;
+    this.pose = pose;
+    this.isUnderWay = false;
+  }
+
   get fur(): Fur {
     return this.#fur;
   }

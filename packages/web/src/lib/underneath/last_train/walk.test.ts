@@ -31,6 +31,8 @@ class Traveller {
     this.walk(DOOR_AT, PLATFORM.out + 1.6);
     this.walk(DOOR_AT, PLATFORM.out + STATION.edge + 0.5);
     this.rehearsal.press("Board the train");
+    this.rehearsal.wait(0.1);
+    expect(this.rehearsal.cat!.x).toBeGreaterThan(this.rehearsal.at[0]);
   }
 
   passTheConductor(): void {

@@ -1,7 +1,7 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
-import { hooded } from "../typist.ts";
+import { hooded, mop } from "../typist.ts";
 import { COACH, INSIDE, TABLE } from "./sizes.ts";
 
 const [WHITE, WOOD, WOOD_DARK, BRASS, IRON, INK, PLUSH, PAPER] = [0xffffff, 0x6b4a30, 0x35241a, 0xa8833f, 0x2a2e34, 0x111214, 0x6d2228, 0xd9cfb4] as const;
@@ -200,6 +200,11 @@ export const INTERIOR_MODELS = {
     const a = new Carver(5252, 0.3);
     a.box([0.8, 0.5, 2.1], [0, 0, 1.05], 0x59645f, 0.012);
     for (const x of SIDES) a.box([0.37, 0.02, 1.96], [x * 0.19, -0.25, 1.05], 0x6e7b75, 0.012);
+    return a;
+  },
+  mop: () => {
+    const a = new Carver(5255, 0.2);
+    mop(a);
     return a;
   },
   thermos: () => {

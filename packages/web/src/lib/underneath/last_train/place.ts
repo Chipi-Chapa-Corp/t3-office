@@ -3,12 +3,13 @@ import type { Air, Block, Elsewhere, LiveElsewhere, Names, Now, Shaft, Space } f
 import type { Guest, Piece } from "../../venues/venue.ts";
 import { flat } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { Guide } from "../guide.ts";
 import { Moves } from "../moves.ts";
 import { chime, GATE_FALLS, LIFT_BELL, PLANK_FALLS, strike } from "../other_office/sounds.ts";
 import { berthAt, type Berth, berthsOf, CARRIAGES, type Carriage, carryOver, LENGTH, type Train } from "./carriages.ts";
-import { BEANSTALK, CLOCK, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, LAMPS_ALONG, lampOf, middleOf, PLATFORM, ROOF, TERMINUS, THERMOS, TRAIN_STANDS, TOY_UP, toySpot } from "./dress.ts";
+import { BEANSTALK, CLOCK, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, LAMPS_ALONG, lampOf, middleOf, PLATFORM, ROOF, TABLE_OUT, TERMINUS, THERMOS, TRAIN_STANDS, TOY_UP, toySpot } from "./dress.ts";
 import { BELONGINGS, type Belonging, DEEDS, find, FIRST_RIDE, isWithinReach, type Journey, lift, readJourney, readRide, setDown, writeRide } from "./journey.ts";
-import { COACH, CONDUCTOR, GREAT_CLOCK, INSIDE, STATION, TOY } from "./sizes.ts";
+import { COACH, CONDUCTOR, GREAT_CLOCK, INSIDE, STATION, TABLE, TOY } from "./sizes.ts";
 import { VOICES } from "./voices.ts";
 
 const QUARTER = Math.PI / 2;
@@ -20,6 +21,7 @@ const ARM = 1.15;
 const TELL_AGAIN = 1.2;
 const [MOST_RAIN, MOST_STREAKS, MOST_TUNNEL, MOST_GIANTS] = [14, 10, 8, 4] as const;
 const FALLS_AT = 7;
+const SHY = 3.2;
 const RUSHES_AT = 24;
 const PULSE = { beats: 16, lit: 8 } as const;
 const GIANT = 1 / TOY.scale;
@@ -69,6 +71,7 @@ class LiveTrain {
   readonly #berths: readonly Berth[];
   readonly #moves = new Map<string, Moves>();
   readonly #told = new Map<string, number>();
+  readonly #guide = new Guide();
   #size = 1;
   #pull = 0;
   #before = -Infinity;
@@ -114,6 +117,7 @@ class LiveTrain {
     this.#act(you, berth, journey, clock);
     this.#sing(you.at, berth, journey);
     this.#breathe(you.at, berth, journey, isLit);
+    this.#live.lead(this.#guide.lead(this.#nextDoor(you.at), -QUARTER, clock));
     this.#arrive(you, journey, clock);
     this.#before = clock;
   }
@@ -122,6 +126,16 @@ class LiveTrain {
     if (clock - (this.#told.get(what) ?? -Infinity) < TELL_AGAIN) return;
     this.#told.set(what, clock);
     this.#live.log.tell(what);
+  }
+
+  #nextDoor(you: Vec): Vec {
+    if (isAt(you, PLATFORM.out)) return [DOOR_AT + 0.5, 0, PLATFORM.out + STATION.edge + 0.55];
+    if (isAt(you, ROOF.out)) return [WALKER.front + 0.9, 0.03, ROOF.out];
+    if (isAt(you, TERMINUS.out)) return [0.6, 0, TERMINUS.out - 2.6];
+    const doors = this.#berths.map(({ to }) => to + LENGTH.gangway / 2);
+    const ahead = doors.findLast((door) => door > you[0] + SHY);
+    const isLast = you[0] > this.#berths[0]!.from - SHY || ahead === undefined;
+    return isLast ? [middleOf(this.#berth("model")) - 1.45, TABLE.high, TABLE_OUT + 0.2] : [ahead, 0, 0];
   }
 
   #berth(carriage: Carriage): Berth {

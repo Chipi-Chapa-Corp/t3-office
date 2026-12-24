@@ -44,7 +44,7 @@ const FURNISH: Readonly<Record<Carriage, Furnish>> = {
   long: (across) => [{ asset: "door_row", at: [across, 0, 0] }],
   kitchen: (across, i) => {
     if (i === 1) return [{ asset: "kitchen_units", at: [across, 0, -HALF + 0.32] }, { asset: "tea_table", at: [across + 0.4, 0, 0.95] }, { asset: "reader", at: [across - 0.35, 0, 0.98], turn: QUARTER }, { asset: "cake", at: [across + 0.3, 0.75, 0.8] }];
-    if (i === 2) return [{ asset: "fridge", at: [across - 0.7, 0, -HALF + 0.36] }, { asset: "cupboard", at: [across + 0.6, 0, -HALF + 0.27] }];
+    if (i === 2) return [{ asset: "fridge", at: [across - 0.7, 0, -HALF + 0.36] }, { asset: "cupboard", at: [across + 0.6, 0, -HALF + 0.27] }, { asset: "mop", at: [across + 0.95, 0, HALF - 0.3] }];
     return [{ asset: "kitchen_units", at: [across, 0, i % 2 ? HALF - 0.32 : -HALF + 0.32], turn: i % 2 ? Math.PI : 0 }];
   },
   ceiling: (across, i) => [

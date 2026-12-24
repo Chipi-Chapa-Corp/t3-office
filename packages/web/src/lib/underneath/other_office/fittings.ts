@@ -1,6 +1,7 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { mop } from "../typist.ts";
 import { DECK, LIFT } from "./shiftPlan.ts";
 import { CLOCK_RADIUS, FLAP, GATE } from "./sizes.ts";
 
@@ -246,11 +247,7 @@ export const FITTINGS = {
   },
   mop: () => {
     const a = new Carver(4242, 0.2);
-    a.tube([[0, 0, 0.12], [0, 0.32, 1.45]], 0.014, WOOD, 7);
-    for (let i = 0; i < 14; i += 1) {
-      const angle = (i / 14) * Math.PI * 2;
-      a.tube([[0, 0, 0.14], [Math.cos(angle) * 0.07, Math.sin(angle) * 0.07, 0.07], [Math.cos(angle) * 0.13, Math.sin(angle) * 0.13, 0.012]] satisfies Vec[], 0.012, 0xa9a290, 4);
-    }
+    mop(a);
     return a;
   },
 } satisfies Recipes;

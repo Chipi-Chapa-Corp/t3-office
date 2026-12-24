@@ -1,3 +1,4 @@
+import type { Moment as CatMoment } from "../cat/journey.ts";
 import type { Deed as Told, OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Score } from "../audio/score.ts";
@@ -89,6 +90,7 @@ export interface LiveElsewhere<N extends Names = Names> extends Omit<LiveRoom<N[
   shift(by: Vec): void;
   become(copy: string, shift: Vec): void;
   cast(key: string, figure: Figure | null): void;
+  lead(cat: CatMoment | null): void;
   go(place: string, arrival: string): void;
   leave(): void;
 }

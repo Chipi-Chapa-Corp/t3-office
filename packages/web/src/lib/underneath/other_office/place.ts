@@ -6,6 +6,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { BRIDGE, dressShift } from "./dress.ts";
 import { ECHO, echoesOf, isWithin, pressedAt, type Span, stepOff, stepOn } from "./echo.ts";
 import { CEILING, GATE } from "./sizes.ts";
+import { Guide } from "../guide.ts";
 import { askToWait, carry, HAND, holdOut, inHand, rest, shuffle, sit, standAt, turnCrank, type } from "./figures.ts";
 import { DEEDS, DOWN, giveTo, HELD_OUT, readShift, type Shift } from "./riddles.ts";
 import { blockOf, DECK, planShift, quadOf, type ShiftPlan, type Stand, travelOf, TYPISTS, WALL } from "./shiftPlan.ts";
@@ -73,6 +74,7 @@ class LiveShift {
   #size = 1;
   #turned = 0;
   #bridge = 0;
+  readonly #guide = new Guide();
   #dust: { readonly at: Vec; readonly since: number }[] = [];
 
   constructor(live: LiveElsewhere<ShiftNames>) {
@@ -94,6 +96,7 @@ class LiveShift {
     this.#pourCoffee(shift, now);
     this.#seatTheOther(shift, now);
     this.#shakeDust(now);
+    this.#live.lead(this.#guide.lead(this.#nextDoor(shift), -QUARTER, clock));
     this.#ring(shift, clock);
     this.#sing(shift);
     const you = guests.find(({ isYou }) => isYou);
@@ -292,6 +295,13 @@ class LiveShift {
     const bend = hasRisen ? (turned < 1 ? shuffle(clock) : shift.ticketSince === null ? holdOut : rest) : sit(isClose ? askToWait(clock) : type(clock, 1));
     this.#live.cast("sitter", isGone ? null : { like: you.id, place: standAt(at, turn, this.#size), bend });
     this.#live.move("ticket", { asset: "ticket", at: turned === 1 && shift.ticketSince === null ? inHand(at, turn, HAND.offering) : HIDDEN, turn: turn + Math.PI });
+  }
+
+  #nextDoor({ isFirstPassed, isSecondPassed, isAcross }: Shift): Vec {
+    const { gates, gap, sitter } = this.#plan;
+    if (isAcross) return [sitter[0] + 1.05, 0.76, sitter[1] + 0.62];
+    if (isSecondPassed) return [gap[1] + 1.2, 0, 0.7];
+    return isFirstPassed ? [gates[1] + 1.2, 0, -0.65] : [gates[0] + 1.2, 0, 0.6];
   }
 
   #shakeDust({ clock, overhead }: Now): void {

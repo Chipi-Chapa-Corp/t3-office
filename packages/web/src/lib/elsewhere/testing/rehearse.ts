@@ -1,4 +1,5 @@
 import { type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
+import type { Moment as CatMoment } from "../../cat/journey.ts";
 import { ColliderField } from "../../colliderField.ts";
 import { resolveCircleCollisions } from "../../collisions.ts";
 import { createSkeleton } from "../../people/skeleton.ts";
@@ -24,6 +25,7 @@ export class Rehearsal {
   readonly sung = new Map<string, number>();
   clock = 1_000;
   isLeft = false;
+  cat: CatMoment | null = null;
   wentTo: string | null = null;
   readonly #plan: Elsewhere;
   readonly #copy: string;
@@ -78,6 +80,7 @@ export class Rehearsal {
       play: () => undefined,
       bend: (_, bend) => bend(this.#body),
       cast: () => undefined,
+      lead: (cat) => void (this.cat = cat),
       breathe: () => undefined,
       offer: (deed) => void this.#offered.push(deed),
       sing: (voice, loudness) => void this.sung.set(voice, loudness),
