@@ -2,7 +2,7 @@ import { WORLD_SCALE, distanceToCollider, type ThingSpot } from "@t3-office/prot
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createMap } from "../physics/testing/officeMap.ts";
-import { carveModels, type KitModels } from "../world/testing/kitModels.ts";
+import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { openWorkshop } from "../world/workshop.ts";
@@ -21,7 +21,7 @@ const FLAT = { x: 3, y: 0, z: 5, yaw: 0.7, pitch: 0 };
 let models: KitModels;
 
 beforeAll(() => {
-  models = carveModels();
+  models = carveGeometries();
 }, 60_000);
 
 function lowestPoint(spot: ThingSpot, pieces: readonly ThingPiece[]): number {

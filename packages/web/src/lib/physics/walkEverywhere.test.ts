@@ -5,7 +5,7 @@ import { FURNITURE_CATALOG } from "../furniture3d.ts";
 import { loadModel } from "../modelLoader.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
-import { carveModels } from "../world/testing/kitModels.ts";
+import { carveGeometries } from "../world/testing/kitModels.ts";
 import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./testing/visibleWorld.ts";
 import { walkEverywhere } from "./testing/walkEverywhere.ts";
 
@@ -14,7 +14,7 @@ let parts: SolidParts;
 beforeAll(async () => {
   stubBrowser();
   await Promise.all(listModelFiles().map((model) => loadModel(model)));
-  parts = extractSolidParts(carveModels());
+  parts = extractSolidParts(carveGeometries());
 }, 60_000);
 afterEach(() => setImmediate());
 afterAll(() => {

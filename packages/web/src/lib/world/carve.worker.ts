@@ -3,7 +3,7 @@ import { joinKits, type PackedKit } from "./kitFormat.ts";
 import type { CarveJob, RaisedTown, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel, wrapParcel } from "./parcel.ts";
 import { putOnShelf } from "./shelf.ts";
-import { openWorkshop } from "./workshop.ts";
+import { carveModels, openWorkshop } from "./workshop.ts";
 
 function receive(helper: MessagePort): Promise<PackedKit> {
   return new Promise((resolve) => {
@@ -13,8 +13,8 @@ function receive(helper: MessagePort): Promise<PackedKit> {
 
 async function carveKit(helpers: readonly MessagePort[]): Promise<PackedKit> {
   const helped = helpers.map(receive);
-  const own = openWorkshop("town");
-  return joinKits([own, ...(await Promise.all(helped))]);
+  const own = carveModels("town");
+  return joinKits([...own, ...(await Promise.all(helped))]);
 }
 
 function raiseTown(order: string): RaisedTown {
@@ -24,8 +24,8 @@ function raiseTown(order: string): RaisedTown {
 
 function send(desk: MessagePort, goods: unknown, label: string | null): void {
   const parcel = wrapParcel(goods);
-  if (label) putOnShelf(label, parcel).catch(() => undefined);
   desk.postMessage(parcel, [parcel]);
+  if (label) putOnShelf(label, wrapParcel(goods)).catch(() => undefined);
 }
 
 self.addEventListener("message", async ({ data: job, ports }: MessageEvent<CarveJob>) => {
