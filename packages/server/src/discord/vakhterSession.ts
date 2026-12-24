@@ -1466,7 +1466,7 @@ export class VakhterSession {
   ): Promise<PreparedSpeech> {
     for (const { name, open } of this.#cloudVoices(text, signal)) {
       try {
-        return bufferSpeech((await open()).stream);
+        return bufferSpeech(await open());
       } catch (err) {
         signal.throwIfAborted();
         const msg = err instanceof Error ? err.message : String(err);
