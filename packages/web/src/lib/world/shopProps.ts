@@ -1,3 +1,4 @@
+import { croissant } from "./bakery/pastries.ts";
 import { Carver } from "./carver.ts";
 import { along, any, BLOOMS, BRASS, counter, COUNTER_TOP, CREAM, CRUST, disc, hanging, IRON, LEAVES, LIT, OAK, PAINTED, plinths, REDS, register, shelves, SIDES, SPINES, STEEL, stool, TAU, TOYS, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 import { bunch, daisy, ranunculus } from "./florist/flowers.ts";
