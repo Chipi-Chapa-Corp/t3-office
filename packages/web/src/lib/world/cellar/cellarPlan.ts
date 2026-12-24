@@ -34,7 +34,7 @@ export function digCellar(building: Building): Cellar {
     rotY,
     halfWidth: w / 2 - SHOP.wall,
     back: -(HOUSE_DEPTH + BEHIND_THE_HOUSE),
-    height: DEPTH,
+    height: SHOP.height,
     well: boundsOf(building, [w / 2, w / 2 + WELL_WIDTH - 0.04], [-WELL.length - STAIRS.wall + 0.04, -0.04]),
   };
 }
