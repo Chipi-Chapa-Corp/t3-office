@@ -263,7 +263,6 @@ export class OfficeState {
       carriedAgentZoneId: null,
       heldSprayColor: null,
       holdingMop: false,
-      vehicle: null,
       stunnedUntil: null,
       fallsForward: false,
       doNotDisturb: this.#looks.isUndisturbed(options.externalUserId ?? options.id),
@@ -362,7 +361,7 @@ export class OfficeState {
 
   takeStance(id: string, stance: Stance): AvatarState | null {
     const avatar = this.#avatars.get(id);
-    if (!avatar || !canGesture(avatar) || avatar.sittingOnId !== null || avatar.vehicle !== null || this.isStunned(id)) return null;
+    if (!avatar || !canGesture(avatar) || avatar.sittingOnId !== null || this.isStunned(id)) return null;
     avatar.stance = avatar.stance === stance ? null : stance;
     return avatar;
   }
@@ -481,16 +480,6 @@ export class OfficeState {
     return avatar;
   }
 
-  setVehicle(id: string, vehicle: AvatarState["vehicle"]): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.vehicle = vehicle;
-    if (vehicle !== null) {
-      this.#getUp(avatar);
-    }
-    return avatar;
-  }
-
   emptyHands(id: string): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId) return null;
@@ -498,18 +487,6 @@ export class OfficeState {
     avatar.drinking = false;
     avatar.heldSprayColor = null;
     avatar.holdingMop = false;
-    avatar.vehicle = null;
-    return avatar;
-  }
-
-  crashVehicle(id: string, durationMs = 2200, now = Date.now()): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.vehicle = null;
-    avatar.elev = 0;
-    avatar.stunnedUntil = now + durationMs;
-    avatar.fallsForward = false;
-    this.#getUp(avatar);
     return avatar;
   }
 
@@ -520,7 +497,6 @@ export class OfficeState {
   flingAvatar(id: string, fallsForward: boolean, now = Date.now()) {
     const avatar = this.#avatars.get(id);
     if (!avatar || this.isStunned(id, now)) return null;
-    avatar.vehicle = null;
     this.#flungUntil.set(id, now + CAR_FLIGHT_MS);
     return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS, fallsForward);
   }
