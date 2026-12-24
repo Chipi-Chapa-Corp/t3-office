@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { Bench } from "@t3-office/protocol";
 import type { KeeperPose } from "../../world/keeper.ts";
@@ -17,6 +18,8 @@ function openNight() {
   let [clock, played, bow] = [1000, 0, null as KeeperPose | null];
   const live: LiveRoom<NightMover | `lantern${number}`> = {
     room: ROOM,
+    inWorld: new THREE.Matrix4(),
+    sculpt: () => () => undefined,
     notes: { read: (name) => notes.get(name) ?? null, write: () => undefined },
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),
