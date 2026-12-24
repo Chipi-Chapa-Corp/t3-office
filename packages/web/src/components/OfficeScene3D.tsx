@@ -7504,6 +7504,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             : cameraTargetRef.current,
           peek: viewpoint.isPeering ? "shut" : findRide()?.carrier === place.balloon ? "inBasket" : "onFoot",
           sun,
+          rim,
           hemi,
           day: dayFactor,
           rain: rainFactor,

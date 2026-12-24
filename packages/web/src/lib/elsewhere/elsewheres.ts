@@ -55,6 +55,7 @@ interface Journey {
 }
 
 interface Raised extends Whereabouts {
+  readonly brief: string;
   readonly living: LivingElsewhere;
 }
 
