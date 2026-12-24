@@ -4,6 +4,7 @@ import type { Garden } from "./gardener.ts";
 import { KEEPER_GIRTH } from "./keeper.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
+import { planGround } from "./houses/groundPlan.ts";
 import { type Building, type Disc, inQuad, type Placement, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
@@ -16,7 +17,6 @@ export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
 const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
 const STAIRS = { front: 3.1, share: 0.6 } as const;
-const STOOP = { front: 0.6, halfWidth: 0.8 } as const;
 const WALL_TOP = 6;
 const FRONT_RELIEF = 0.14;
 
@@ -67,7 +67,14 @@ function collideBuilding(building: Building): Collider[] {
       body,
     ];
   }
-  if (kind === "shop" && sign < 0) return [body, collideBlock(building, -STOOP.halfWidth, STOOP.halfWidth, 0, STOOP.front, 0.26)];
+  if (kind === "shop" && sign < 0) {
+    const { stoop, bay } = planGround(building);
+    const steps = collideBlock(building, stoop.x - stoop.halfWidth, stoop.x + stoop.halfWidth, 0, stoop.front, stoop.top);
+    if (!bay) return [body, steps];
+    const { x, half, out } = bay;
+    const wing = half + out / 2;
+    return [body, steps, collideBlock(building, x - half, x + half, 0, out + FRONT_RELIEF, WALL_TOP), collideBlock(building, x - wing, x + wing, 0, out / 2 + FRONT_RELIEF, WALL_TOP)];
+  }
   return [body];
 }
 

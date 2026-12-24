@@ -1,7 +1,10 @@
 import { type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { ParticlePool3D } from "../particlePool3d.ts";
 import { ThingBearers } from "./bearers.ts";
-import { specOf } from "./catalog.ts";
+import { paintOf, specOf } from "./catalog.ts";
+import type { Air } from "./effects/moments.ts";
+import { ThingEffects } from "./effects/thingEffects.ts";
 import { type HandsWorld, ThingHands } from "./thingHands.ts";
 import type { ThingMoment } from "./thing.ts";
 import { ThingStage } from "./thingStage.ts";
@@ -15,20 +18,29 @@ export class Things {
   readonly stage: ThingStage;
   readonly bearers: ThingBearers;
   readonly hands: ThingHands;
+  readonly effects: ThingEffects;
   readonly #sounds: () => OfficeSoundEngine;
   readonly #store: ThingStore;
   readonly #ear = { x: 0, z: 0 };
   readonly #sounding = new Set<string>();
 
-  constructor(store: ThingStore, send: (request: ThingRequest | ThingSignal) => void, sounds: () => OfficeSoundEngine, sparkle: (at: ThingSpot["at"], count: number) => void) {
+  constructor(
+    store: ThingStore,
+    send: (request: ThingRequest | ThingSignal) => void,
+    sounds: () => OfficeSoundEngine,
+    sparkle: (at: ThingSpot["at"], count: number) => void,
+    particles: () => ParticlePool3D | null,
+  ) {
     const carriageOf = (avatarId: string, id: string) => this.bearers.carriageOf(avatarId, id);
     this.#sounds = sounds;
     this.#store = store;
     this.bearers = new ThingBearers(store);
-    this.stage = new ThingStage(store, carriageOf, ({ spec, spot: { at } }, bump, strength) => {
+    this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
+    this.stage = new ThingStage(store, carriageOf, ({ id, spec, spot: { at } }, bump, strength) => {
       if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
       const loudness = strength * this.#loudnessAt(at[0], at[2]);
       if (loudness > 0) spec.sound(sounds(), bump, loudness);
+      if (bump === "vanish") this.effects.burst(at, paintOf(id, spec));
     });
     this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds);
   }
@@ -37,11 +49,12 @@ export class Things {
     this.#store.listen((id, what) => this.#hear(id, what));
   }
 
-  live(world: HandsWorld): void {
+  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "particles" | "facing">): void {
     this.#ear.x = world.self.x * WORLD_SCALE;
     this.#ear.z = world.self.y * WORLD_SCALE;
     this.hands.live(world);
     this.#hushTheStopped();
+    this.effects.live(this.stage.carried, { ...air, world });
   }
 
   #hear(id: string, what: Extract<ThingMoment, "step"> | number): void {

@@ -12,6 +12,12 @@ const ON_CRAFTS = 1.034;
 const FRONT_ROW = 0.25;
 const BLANKET = 0.04;
 const crate = (i: number) => -1 + i * 0.4;
+const ON_COUNTER = 1.09;
+const ON_TRAY = 1.21;
+const ON_TABLE = 0.77;
+const BUS_STOP_FLOOR = 0.05;
+const ON_SECOND_ROW = 0.805;
+const LENGTHWAYS = Math.PI / 2;
 
 const STOCK: Readonly<Record<string, readonly Good[]>> = {
   stall_fruit: [0, 1, 2, 3, 4, 5].map((i) => ({ kind: "apple", at: [crate(i), ON_FRUIT, FRONT_ROW], rotY: i * 1.7 })),
@@ -19,11 +25,32 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     ...[0, 2, 4].map((i): Good => ({ kind: "book", at: [crate(i) + 0.085, ON_CRAFTS, FRONT_ROW], rotY: (i - 2) * 0.12 })),
     ...[1, 3].map((i): Good => ({ kind: "straw_hat", at: [crate(i), ON_CRAFTS, FRONT_ROW + 0.02] })),
   ],
+  balloon_stand: [
+    ...[0, 1, 2, 3].map((i): Good => ({ kind: "party_balloon", at: [Math.sin(i * LENGTHWAYS) * 0.26, ON_TRAY, Math.cos(i * LENGTHWAYS) * 0.26], rotY: i * 1.9 })),
+    { kind: "party_balloon", at: [0, ON_TRAY + 0.35, 0] },
+  ],
+  food_truck: [
+    ...[[-0.52, 1.2], [-0.36, 1.12], [-0.2, 1.22]].map(([x, z]): Good => ({ kind: "coffee", at: [x!, ON_COUNTER, z!], rotY: x! * 2 })),
+    ...[0.98, 1.16, 1.34, 1.52].map((x, i): Good => ({ kind: "soft_ice", at: [x, ON_COUNTER, 1.14 + (i % 2) * 0.09], rotY: i })),
+  ],
+  bus_stop: [
+    { kind: "umbrella", at: [-1.2, BUS_STOP_FLOOR, -0.36], rotY: LENGTHWAYS },
+    { kind: "umbrella", at: [-1.22, BUS_STOP_FLOOR, -0.18], rotY: -LENGTHWAYS + 0.1 },
+  ],
+  picnic_table: [
+    { kind: "bubbles", at: [-0.62, ON_TABLE, 0.12] },
+    ...[0, 1, 2].map((i): Good => ({ kind: "sparkler", at: [0.42 + i * 0.045, ON_TABLE, 0.02], rotY: 0.16 - i * 0.1 })),
+  ],
+  swing_set: [{ kind: "bubbles", at: [2, 0, 0.55] }],
+  bleacher: [{ kind: "frisbee", at: [1.15, ON_SECOND_ROW, -0.62] }],
+  barrier: [{ kind: "traffic_cone", at: [1.25, 0, 0.25], rotY: 0.2 }],
+  site_supplies: [{ kind: "traffic_cone", at: [0.4, 0, 1], rotY: 0.3 }],
   hoop: [{ kind: "ball", at: [1.1, 0, 1.4] }],
   picnic_blanket: [
     { kind: "ball", at: [1.4, 0, 0.5] },
     { kind: "book", at: [0.72, BLANKET, 0.5], rotY: 0.5 },
     { kind: "apple", at: [0.34, BLANKET, 0.62] },
+    { kind: "frisbee", at: [-1.35, 0, 0.75] },
   ],
   ...GUITARS_ON,
 };

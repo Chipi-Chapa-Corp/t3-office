@@ -5,7 +5,7 @@ import { seeded } from "./random.ts";
 import { cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
 import { DOOR_ZONE, joineryOf, type Site, TRIM } from "./site.ts";
 
-export const SIGN_ROW = 1 / SIGNS.length;
+export const SIGN_ROW = 1 / (SIGNS.length + 1);
 const IRON = 0x23272e;
 const HEAD = DOOR.h;
 const TRANSOM = 1.98;
