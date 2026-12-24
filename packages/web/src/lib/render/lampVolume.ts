@@ -80,7 +80,8 @@ void main() {
   vGlow = glow;
   vRoom = room;
   vTurn = storey.xy;
-  float isTouched = step( abs( lamp.y - uHeight ), lamp.w ) * step( storey.z, uHeight ) * step( uHeight, storey.w );
+  float slab = min( 0.5 * uCell, 0.3 );
+  float isTouched = step( abs( lamp.y - uHeight ), lamp.w ) * step( storey.z + slab, uHeight ) * step( uHeight, storey.w - slab );
   vec2 low = max( lamp.xz - lamp.w, uMiddle.xz - uCell * ${float(CELLS / 2 - 1)} );
   vec2 high = min( lamp.xz + lamp.w, uMiddle.xz + uCell * ${float(CELLS / 2 - 1)} );
   vec2 spot = mix( low, max( low, high ), position.xy * isTouched );
