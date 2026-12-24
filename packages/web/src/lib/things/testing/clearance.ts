@@ -31,10 +31,21 @@ export function solidOf(triangles: Float32Array): Solid {
   return { triangles, grid, isFull: fill(grid, triangles) };
 }
 
-export const solidOfCarving = (make: () => Carver): Solid => solidOfModel(make().build());
+export function solidOfCarving(make: () => Carver): Solid {
+  return solidOfModel(make().build());
+}
 
 export function solidOfModel({ position, index }: Pick<PackedGeometry, "position" | "index">): Solid {
   return solidOf(Float32Array.from({ length: index.length * 3 }, (_, i) => (position[index[Math.floor(i / 3)]! * 4 + (i % 3)]! / 32767) * KIT_UNIT));
+}
+
+export function solidsOf(make: (asset: string) => Solid): (asset: string) => Solid {
+  const known = new Map<string, Solid>();
+  return (asset) => {
+    const solid = known.get(asset) ?? make(asset);
+    known.set(asset, solid);
+    return solid;
+  };
 }
 
 const corner = new THREE.Vector3();

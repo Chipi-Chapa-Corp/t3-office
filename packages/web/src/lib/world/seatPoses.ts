@@ -20,13 +20,13 @@ export interface SeatPose extends Perch {
 export const UPRIGHT: Posture = { verb: "Sit down", feet: "floor", back: 0, thigh: -1.44, shin: 0, toes: 0, arm: -0.22, elbow: -0.68 };
 export const AT_TABLE: Posture = { ...UPRIGHT, feet: "tucked", arm: -0.3, elbow: -1 };
 const RECLINED: Posture = { verb: "Lean back", feet: "free", back: -0.56, thigh: -1.72, shin: -0.4, toes: 0, arm: -0.3, elbow: -0.75 };
-const LYING: Posture = { verb: "Lie down", feet: "free", back: -1.3, thigh: -1.8, shin: -1.85, toes: 0, arm: -2.75, elbow: -2.1 };
-const GROUNDED: Posture = { verb: "Sit down", feet: "free", back: -0.24, thigh: -2.15, shin: -0.6, toes: 0, arm: 0.62, elbow: 0 };
+export const LYING: Posture = { verb: "Lie down", feet: "free", back: -1.3, thigh: -1.8, shin: -1.85, toes: 0, arm: -2.75, elbow: -2.1 };
+export const GROUNDED: Posture = { verb: "Sit down", feet: "free", back: -0.24, thigh: -2.15, shin: -0.6, toes: 0, arm: 0.62, elbow: 0 };
 export const AT_LOW_TABLE: Posture = { verb: "Kneel down", feet: "free", back: 0, thigh: -0.965, shin: 1.545, toes: 1.4, arm: -0.35, elbow: -0.85 };
 const SWINGING: Posture = { ...UPRIGHT, verb: "Swing", feet: "free", arm: 1, elbow: -2.4 };
 const AT_CABINET: Posture = { ...UPRIGHT, verb: "Play" };
 const AT_CLAW: Posture = { ...UPRIGHT, verb: "Win a toy" };
-const IN_THE_CHAIR: Posture = { ...UPRIGHT, verb: "New haircut" };
+const IN_THE_CHAIR: Posture = { ...UPRIGHT, verb: "New haircut", feet: "free", thigh: -1.3, shin: -0.3 };
 const ON_THE_PAD: Posture = { ...UPRIGHT, verb: "Dance" };
 export const SWING_ROPE = 0.265;
 export const STOOL_RING = 0.22;
@@ -56,7 +56,7 @@ export const SEAT_POSES = {
   sofa_set: row([-0.3, 0.3], 0.48, 0.04),
   cellar_sofa: [pose([-0.32, 0.495, 0.05]), pose([0.46, 0.505, 0.08])],
   armchair: row([0], 0.51, 0.06),
-  barber_chair: [pose([0, 0.59, 0], 0, IN_THE_CHAIR, 0.24)],
+  barber_chair: [pose([0, 0.6, 0.07], 0, IN_THE_CHAIR, 0.24)],
   claw_machine: [pose([0, 0, 0.68], Math.PI, AT_CLAW)],
   moon_cat_cabinet: [pose([0, 0, 0.66], Math.PI, AT_CABINET)],
   dance_machine: [pose([0, 0.043, 0.3], Math.PI, ON_THE_PAD, 0.043)],

@@ -25,7 +25,7 @@ import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
 import { type Disc, type Placement, type Stance, SHRUBS } from "../../world/plan.ts";
-import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
+import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
@@ -97,7 +97,8 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   cellar.name = "cellar";
   root.add(cellar, ...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
   root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
-  root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
+  const fittings = exterior.shops.fittings.flat().map(({ placement }) => placement);
+  root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
   root.add(...exterior.shops.posts.flatMap((post) => (post ? [standKeeper(post)] : [])));
   root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && (FLOORS.has(prop.asset) || !isSteppedOver(prop))).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
@@ -114,7 +115,9 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
+      ...exterior.parked,
       ...collideHomes(exterior.things),
+      ...collideLoose([...props, ...fittings]),
       ...collideFurnishing(layout, furniture),
     ],
     floorYAt: (x, z) => {

@@ -81,6 +81,14 @@ export class Seating {
     return this.#ridden !== null || this.#down > 0;
   }
 
+  get isSettled(): boolean {
+    return this.#down === 1;
+  }
+
+  get feetAhead(): number {
+    return this.#ahead;
+  }
+
   get isWalking(): boolean {
     return this.#isWalking;
   }

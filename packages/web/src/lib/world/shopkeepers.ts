@@ -45,6 +45,7 @@ export class Shopkeepers {
       rightElbow.rotation.x = right[2];
       [leftArm.rotation.x, leftElbow.rotation.x] = left;
       root.updateMatrixWorld(true);
+      direction?.bend(person.skeleton);
     }
   }
 
