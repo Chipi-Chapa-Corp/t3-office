@@ -101,7 +101,7 @@ export interface OutdoorSolids {
   readonly stones: readonly Collider[];
 }
 
-export function collideOutdoors(city: CityPlan, garden: Garden, shops: Shops): OutdoorSolids {
+export function collideOutdoors(city: CityPlan, garden: Garden, shops: Pick<Shops, "list" | "fittings" | "posts">): OutdoorSolids {
   const isInReach = ({ x, z }: Placement) => inQuad(city.walkable, x, z, REACH_BEYOND_EDGE);
   const bollards = city.gates.flatMap((gate) => gate.bollards);
   const props = [...city.placements, ...city.parked, ...bollards, ...garden.placements].filter(isInReach);
