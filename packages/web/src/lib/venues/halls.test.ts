@@ -115,7 +115,7 @@ describe("a hall larger than a shop", () => {
     const pieces = [0, 4, BODY_SLAB.to + 0.1].map((up) => ({ asset: "stool", at: [0, up, -8] }) as const);
     const venue: Venue = { furnish: () => ({ pieces, moving: {}, panes: [], seats: {}, keys: {}, lights: [], keeper: { at: [3, 4, -8], turn: 0 } }), run: () => ({ step: () => undefined }) };
     const [{ name, stance, room }] = hallPremisesOf([hall]) as [Premises];
-    const raising = raiseVenue(name, stance, room, { venue, kit: new Kit(kit), solids }, new BenchStore(() => undefined, () => 0));
+    const raising = raiseVenue(name, stance, room, { venue, kit: new Kit(kit), solids, walls: null }, new BenchStore(() => undefined, () => 0));
     let raised = raising.next();
     while (!raised.done) raised = raising.next();
     const standing = raised.value.colliders.all;

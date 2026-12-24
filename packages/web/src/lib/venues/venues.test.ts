@@ -164,7 +164,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const { stance: shop, room, walls } = address;
     const offered: Deed[] = [];
     venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
-    const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids });
+    const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids, walls: null });
     living.step(frameAt(shop, 0));
     const reached = findReachable(address, [...walls, ...living.colliders.all]);
     const isWithinReach = ({ at }: Deed) =>
@@ -185,7 +185,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const { back, front: ahead, halfWidth } = room;
     const middle = (back + ahead) / 2;
     const parts = [{ x0: -halfWidth, x1: 0, z0: back, z1: ahead }, { x0: 0, x1: halfWidth, z0: back, z1: middle }];
-    const living = raise(name, shop, { ...room, parts, deep: 0.8 }, { venue, kit: new Kit(kit), solids });
+    const living = raise(name, shop, { ...room, parts, deep: 0.8 }, { venue, kit: new Kit(kit), solids, walls: null });
     const isInside = (across: number, up: number, out: number) => living.holds({ ...toWorldSpot(shop, across, out), y: shop.y + up });
     expect([isInside(-1, 0, ahead - 0.3), isInside(1, 0, middle - 0.3), isInside(-1, -0.7, middle)]).toEqual([true, true, true]);
     expect([isInside(1, 0, ahead - 0.3), isInside(-1, room.height + 0.1, middle), isInside(-1, -0.9, middle)]).toEqual([false, false, false]);

@@ -14,6 +14,10 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" 
     return this.#all.flatMap(({ colliders }) => colliders);
   }
 
+  get homes(): readonly LivingVenue[] {
+    return this.#all.flatMap(({ homes }) => homes);
+  }
+
   livingIn(key: object): LivingVenue | null {
     return this.#first((venues) => venues.livingIn(key));
   }
@@ -48,6 +52,10 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" 
 
   bend(...guest: Parameters<Venues["bend"]>): void {
     for (const venues of this.#all) venues.bend(...guest);
+  }
+
+  isBending(guest: string): boolean {
+    return this.#all.some((venues) => venues.isBending(guest));
   }
 
   step(frame: VenueFrame): void {

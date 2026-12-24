@@ -1,16 +1,22 @@
 import type { SolidShape } from "@t3-office/protocol";
+import { FLAT_PACKS, FLATS } from "../homes/flats/deliveries.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { openParcel, type Parcel } from "../world/parcel.ts";
-import type { Venue, VenuePack } from "./venue.ts";
+import type { RaisedWalls, Venue, VenuePack } from "./venue.ts";
 
 const VENUES = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
 const PACKS = import.meta.glob<string>("./*/models.ts", { query: "?pack", import: "default", eager: true });
 const RETRY_AFTER = 15_000;
 
+export type Quarter = "venues" | "flats";
+
+const QUARTERS = { venues: { recipes: VENUES, packs: PACKS }, flats: { recipes: FLATS, packs: FLAT_PACKS } } as const satisfies Readonly<Record<Quarter, unknown>>;
+
 export interface Opened<Plan> {
   readonly plan: Plan;
   readonly kit: Kit;
   readonly solids: Readonly<Record<string, readonly SolidShape[]>>;
+  readonly walls: RaisedWalls | null;
 }
 
 export interface OpenVenue extends Omit<Opened<Venue>, "plan"> {
@@ -50,8 +56,8 @@ export class Package<Plan> {
 
   unpack(): boolean {
     if (!this.#delivered || this.#opened) return false;
-    const { plan, kit, solids } = this.#delivered;
-    this.#opened = { plan, kit: new Kit(kit), solids };
+    const { plan, kit, solids, walls } = this.#delivered;
+    this.#opened = { plan, kit: new Kit(kit), solids, walls };
     return true;
   }
 
@@ -61,6 +67,7 @@ export class Package<Plan> {
   }
 }
 
-export function orderVenue(name: string): Package<Venue> {
-  return new Package(VENUES[`./${name}/venue.ts`]!, PACKS[`./${name}/models.ts`]!);
+export function orderVenue(quarter: Quarter, name: string): Package<Venue> {
+  const { recipes, packs } = QUARTERS[quarter];
+  return new Package(recipes[`./${name}/venue.ts`]!, packs[`./${name}/models.ts`]!);
 }
