@@ -108,7 +108,7 @@ function raiseSides(site: Site): void {
 }
 
 function furnishYard({ stone }: Site): void {
-  const { back, eaves } = OUTER;
+  const { eaves } = OUTER;
   const ground = HALL.drop;
   const { door } = YARD;
   stone.relief(door, ground, 1.34, 2.36, 0.07, TONE.cream);
@@ -116,14 +116,14 @@ function furnishYard({ stone }: Site): void {
   for (const up of [0.24, 1.02]) stone.relief(door, ground + up, 0.78, 0.62, 0.125, 0xc8553b);
   stone.box(door, ground + 1.76, 0.1, 0.5, 0.26, 0.03, BULB, "lamp");
   stone.box(door + 0.4, ground + 1.04, 0.1, 0.035, 0.2, 0.07, TONE.brass);
-  stone.box(door, ground - 0.09, 0.36, 1.6, 0.1, 0.72, 0xb9b2a4);
+  stone.box(door, ground - 0.12, 0.36, 1.6, 0.1, 0.72, 0xb9b2a4);
   stone.relief(door, ground + 2.5, 1.5, 0.08, 0.62, ZINC);
   stone.box(door, ground + 2.4, 0.34, 0.16, 0.1, 0.16, BULB, "lamp");
   for (const [x, up, out, w, h, tone] of [[8.7, 0, 0.42, 0.72, 0.5, 0xb98a54], [8.76, 0.5, 0.4, 0.6, 0.42, 0xcfa06a], [9.5, 0, 0.4, 0.66, 0.44, 0xa87a48]] as const) {
     stone.box(x, ground + up, out, w, h, 0.56, tone);
     for (const at of [0.08, 0.5, 0.92]) stone.box(x, ground + up + at * h - 0.035, out + 0.02, w + 0.03, 0.07, 0.57, blend(tone, TONE.ink, 0.25));
   }
-  for (const x of [back / 2 + 0.35, 5.6, -back / 2 - 0.35]) {
+  for (const x of YARD.pipes.at) {
     stone.tube(x, ground, 0.11, eaves - 0.3 - ground, 0.055, 0.055, 10, ZINC, true);
     for (const up of [0.4, 1.9, 3.3]) stone.box(x, ground + up, 0.07, 0.17, 0.05, 0.14, 0x55686f);
     stone.box(x, eaves - 0.32, 0.12, 0.26, 0.24, 0.24, ZINC);

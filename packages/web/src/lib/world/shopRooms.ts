@@ -38,9 +38,10 @@ export class ShopRooms {
   }
 
   get acousticRooms(): AcousticRoom[] {
-    return this.list.map((shop) => {
-      const { x0, x1, z0, z1 } = this.#covers.get(shop)!;
-      return { minX: x0, maxX: x1, minZ: z0, maxZ: z1, door: toWorldSpot(shop, shop.doorX, 0), floor: shop.decor.floor === "tiles" ? "stone" : "wood" };
+    const doors = [...this.list.map((shop) => [shop, shop.doorX] as const), ...this.halls.map((hall) => [hall, (hall.plan.doors[0]!.quad.x0 + hall.plan.doors[0]!.quad.x1) / 2] as const)];
+    return doors.map(([room, doorX]) => {
+      const { x0, x1, z0, z1 } = this.#covers.get(room)!;
+      return { minX: x0, maxX: x1, minZ: z0, maxZ: z1, door: toWorldSpot(room, doorX, 0), floor: room.decor.floor === "tiles" ? "stone" : "wood" };
     });
   }
 
