@@ -14,6 +14,7 @@ const JAW = 0.62;
 const BLADE_SLIDE = 0.032;
 
 const turnOf = new THREE.Euler(0, 0, 0, "YXZ");
+const turnOfFoot = new THREE.Euler(0, 0, 0, "YZX");
 const spin = new THREE.Matrix4();
 const [pole, place] = [new THREE.Vector3(), new THREE.Vector3()];
 const [side, ahead, toward] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -113,17 +114,17 @@ export class Rig {
     }
     for (const limb of this.#limbs) {
       const { flank, isFore } = limb;
-      const [px, py, pz, lean, turn, out, up, tuck, droop] = pose[`${flank}${isFore ? "Fore" : "Hind"}`] as [number, number, number, number, number, number, number, number, number];
+      const [px, py, pz, lean, turn, out, up, tuck, droop, roll] = pose[`${flank}${isFore ? "Fore" : "Hind"}`] as [number, number, number, number, number, number, number, number, number, number];
       const under = new THREE.Vector3(...sole[isFore ? "fore" : "hind"]);
       if (flank === "right") under.x *= -1;
       const [foot, heel] = isFore ? ([`${flank}Paw`, `${flank}Paw`] as const) : ([`${flank}Toes`, `${flank}Hock`] as const);
       const joint = this.#restOf(foot).sub(under);
-      bones[foot].makeRotationFromEuler(turnOf.set(isFore ? lean : droop, turn, 0));
+      bones[foot].makeRotationFromEuler(turnOfFoot.set(isFore ? lean : droop, turn, roll));
       joint.applyMatrix4(bones[foot]).add(side.set(px, py, pz));
       bones[foot].setPosition(joint);
       const end = joint.clone();
       if (!isFore) {
-        bones[heel].makeRotationFromEuler(turnOf.set(lean, turn, 0));
+        bones[heel].makeRotationFromEuler(turnOfFoot.set(lean, turn, roll));
         end.add(this.#restOf(heel).sub(this.#restOf(foot)).applyMatrix4(bones[heel]));
       }
       const wanted = end.clone();

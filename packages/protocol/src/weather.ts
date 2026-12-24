@@ -1,4 +1,5 @@
 export const DAY_SECONDS = 240;
+export const NOON_AZIMUTH = 2.3;
 const RAINY_DAYS = 1 / 8;
 const RAIN = { from: 0.62 * DAY_SECONDS, pours: 76, fades: 8 } as const;
 const SUNNY_RAIN = { lasts: 34, strength: 0.22 } as const;
@@ -19,6 +20,8 @@ function chance(day: number, seed: number): number {
 }
 
 const between = (value: number) => Math.min(1, Math.max(0, value));
+
+export const daylightAt = (hour: number): number => 0.5 + 0.5 * Math.cos(hour * Math.PI * 2);
 
 export function weatherAt(seconds: number, seed: number): Weather {
   const day = Math.floor((seconds - RAIN.from) / DAY_SECONDS);

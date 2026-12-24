@@ -1,4 +1,4 @@
-import { type CatPlan, type OfficeLayout, type PlacedFurniture, type Point2D, WORLD_SCALE, buildOfficeNavGrid, catArrivesAt, catGroundPoint, catStage, hasClearLineOfSight } from "@t3-office/protocol";
+import { type CatPlan, DAY_SECONDS, type OfficeLayout, type PlacedFurniture, type Point2D, WORLD_SCALE, buildOfficeNavGrid, catArrivesAt, catGroundPoint, catStage, daylightAt, hasClearLineOfSight, weatherAt } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { CatController, type Walker } from "./catController.ts";
 import { JanitorController } from "./janitorController.ts";
@@ -11,8 +11,10 @@ const layout: OfficeLayout = buildOfficeLayout(
 const { hallwayRect: hall } = layout;
 const placed = (id: string, kind: PlacedFurniture["kind"], share: number): PlacedFurniture => ({ id, kind, x: hall.x + hall.w * share, y: hall.y + hall.h * 0.35, rotation: 0, lit: true });
 
+const [MIDNIGHT, SEED] = [1_080_000, 1];
+
 function office(furniture: PlacedFurniture[]) {
-  let now = 1_000_000;
+  let now = MIDNIGHT;
   let seed = 7;
   const sitters: Point2D[] = [];
   const plans: CatPlan[] = [];
@@ -27,6 +29,7 @@ function office(furniture: PlacedFurniture[]) {
     },
     random: () => (seed = (seed * 48271) % 2147483647) / 2147483647,
     now: () => now,
+    weatherSeed: SEED,
   });
   const live = (ms: number) => {
     for (const until = now + ms; now < until; now += 1000) cat.tick();
@@ -55,7 +58,20 @@ describe("the day of the cat", () => {
     live(60 * MINUTE);
     expect(plans.length).toBeGreaterThan(6);
     expect(plans.length).toBeLessThan(90);
-    expect(new Set(plans.map(({ spot }) => spot.doing)).size).toBe(3);
+    expect(new Set(plans.map(({ spot }) => spot.doing)).size).toBe(4);
+  });
+
+  it("lies in the sun only while it shines, on open floor and in ever new spots", () => {
+    const { plans, furniture, live } = office(lounge());
+    live(180 * MINUTE);
+    const isSunny = (at: number) => daylightAt(at / 1000 / DAY_SECONDS) > 0.5 && weatherAt(at / 1000, SEED).rain === 0;
+    const basks = plans.flatMap((plan, i) => (plan.spot.doing === "sprawl" && plans[i + 1] ? [{ plan, leavesAt: plans[i + 1]!.startsAt }] : []));
+    expect(basks.length).toBeGreaterThan(10);
+    for (const { plan, leavesAt } of basks) {
+      for (let at = plan.startsAt; at < leavesAt; at += 1000) expect(isSunny(at)).toBe(true);
+      for (const { x, y } of furniture) expect(Math.hypot(x - plan.spot.x, y - plan.spot.y) * WORLD_SCALE).toBeGreaterThan(1.5);
+    }
+    expect(new Set(basks.map(({ plan: { spot } }) => Math.round(spot.x))).size).toBeGreaterThan(basks.length / 2);
   });
 
   it("walks around furniture and through walls never", () => {

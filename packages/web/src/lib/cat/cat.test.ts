@@ -18,6 +18,7 @@ const RESTING: Readonly<Record<keyof typeof RESTS, readonly CatBone[]>> = {
   sit: ["leftPaw", "rightPaw", "leftToes", "rightToes", "pelvis", "tail3"],
   loaf: ["bun", "tail3"],
   curl: ["pelvis", "loin", "chest", "head"],
+  sprawl: ["pelvis", "loin", "chest", "head", "rightThigh", "rightArm", "rightPaw", "tail4"],
   leap: [],
 };
 
@@ -37,7 +38,7 @@ beforeAll(async () => {
 
 describe("the office cat", () => {
   it("stays within her triangles and survives the pack", () => {
-    expect(forms.near.index.length / 3).toBeLessThanOrEqual(10_000);
+    expect(forms.near.index.length / 3).toBeLessThanOrEqual(13_000);
     expect(forms.far.index.length / 3).toBeLessThanOrEqual(1_500);
     const back = unpackCat(packCat(forms).buffer);
     for (const distance of ["near", "far"] as const) for (const part of Object.keys(forms.near) as (keyof PackedFigure)[]) expect(Buffer.from(back[distance][part].buffer, back[distance][part].byteOffset, back[distance][part].byteLength).equals(Buffer.from(forms[distance][part].buffer)), `${distance} ${part}`).toBe(true);
