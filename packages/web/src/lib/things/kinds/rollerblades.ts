@@ -77,15 +77,10 @@ export const rollerblades: ThingSpec = {
   sound: (sounds, moment, loudness) => sounds.playSkateboardPop(loudness * (moment === "knock" ? 0.7 : 0.35)),
 };
 
-const carve = (draw: (a: Carver) => void) => () => {
-  const a = new Carver(1301, 0);
-  draw(a);
-  return a;
-};
-
 export const carveRollerblades = () => ({
-  rollerblades: carve((a) => {
-    for (const side of SIDES) a.at([side * APART, 0, 0], [0, 0, 0], () => drawBoot(a));
-  }),
-  "rollerblades#boot": carve(drawBoot),
+  "rollerblades#boot": () => {
+    const a = new Carver(1301, 0);
+    drawBoot(a);
+    return a;
+  },
 });
