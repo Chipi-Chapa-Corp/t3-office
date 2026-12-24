@@ -1,0 +1,1 @@
+export const PARTY_COLORS = [0xff4fa3, 0x4fd8ff, 0xffb02e, 0x8a5cff] as const;
