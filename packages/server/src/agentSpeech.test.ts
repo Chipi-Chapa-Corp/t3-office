@@ -161,7 +161,7 @@ describe("agent speech in a voice call", () => {
     expect((await toolNames()).filter((name) => /spe(ak|ech)/.test(name))).toEqual([]);
     expect(await speak("room-1")).toMatchObject({ status: "disabled" });
     await pause(2_000);
-    expect(call.heard).toEqual([]);
+    expect(call.audibleSince(0)).toEqual([]);
   });
 
   it("tells newly launched agents about the tool only after the owner turns it on", async () => {
