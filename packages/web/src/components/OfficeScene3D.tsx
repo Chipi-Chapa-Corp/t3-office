@@ -183,6 +183,8 @@ import { Barber } from "../lib/world/barber.ts";
 import { serviceAt } from "../lib/world/services.ts";
 import { PageBoards } from "../lib/pages/pageBoards.ts";
 import type { PageStore } from "../lib/pages/pageStore.ts";
+import type { MailCorner } from "../lib/mail/mailCorner.ts";
+import type { MailStore } from "../lib/mail/mailStore.ts";
 import type { BoardStore } from "../lib/whiteboard/boardStore.ts";
 import { stepAlongBoard, Whiteboards } from "../lib/whiteboard/whiteboards.ts";
 import { type Carrier, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
@@ -401,6 +403,7 @@ export interface OfficeScene3DProps {
   readonly motorStore: MotorStore;
   readonly boardStore: BoardStore;
   readonly pageStore: PageStore;
+  readonly mailStore: MailStore;
   readonly openBoard: string | null;
   readonly benchStore: BenchStore;
   readonly switchboard: Switchboard;
@@ -1273,6 +1276,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onSitSelf(null, pos.x, pos.y, null, null);
   };
   const worldStageRef = useRef<WorldStage | null>(null);
+  const mailCornerRef = useRef<MailCorner | null>(null);
+  const getMailEyes = () => {
+    const pos = localPosRef.current;
+    return pos && !pos.sittingOnId ? { x: toWorldX(pos.x), z: toWorldZ(pos.y), isFirstPerson: viewpointRef.current!.isFirstPerson } : null;
+  };
   const zaplatkaRef = useRef<Zaplatka | null>(null);
   const findTravellers = () => {
     const { avatarStore } = propsRef.current;
@@ -1325,6 +1333,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       viewpoint: viewpointRef.current!,
       zaplatka,
       whiteboards: whiteboardsRef.current!,
+      mailCorner: mailCornerRef.current,
       pageBoards,
       elsewhere: gate,
     });
@@ -3708,10 +3717,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let isSettled = false;
     const finishBehindTheScenes = async () => {
       startBackgroundFurniturePreload();
-      const { Motoring } = await import("../lib/motoring/motoring.ts");
+      const [{ Motoring }, { MailCorner }] = await Promise.all([import("../lib/motoring/motoring.ts"), import("../lib/mail/mailCorner.ts")]);
       if (unmounted) return;
       motoringRef.current = new Motoring(propsRef.current.motorStore, (request) => propsRef.current.onThing(request), () => propsRef.current.soundEngine);
-      scene.add(motoringRef.current.stage.root);
+      mailCornerRef.current = new MailCorner(propsRef.current.mailStore, camera, renderer.domElement);
+      scene.add(motoringRef.current.stage.root, mailCornerRef.current.root);
       if (atmosphere.isSoftwareGpu) return;
       await worldStage.openSky();
       while (true) {
@@ -6273,6 +6283,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (townSeat) motoringRef.current?.sit(townSeat.id, rig.person.skeleton, rig.bearer);
           exteriorRef.current?.cellarParty.reach(avatar.id, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
+        mailCornerRef.current?.pose(avatar.id, avatar.isReading, rig.bearer, isWithin, dt);
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.open.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
           exteriorRef.current?.open.shops.venues.bend(avatar.id, rig.person.skeleton, rig.bearer);
           const voiceActive = isSelf
@@ -6347,6 +6358,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       whiteboards.leave((avatarId) => playerRigsRef.current.has(avatarId));
       whiteboards.live(cameraTargetRef.current, dt);
       pageBoards.live(cameraTargetRef.current, viewpoint.isHoldingMouse ? camera : null, dt);
+      mailCornerRef.current?.leave((avatarId) => playerRigsRef.current.has(avatarId));
+      if (world) mailCornerRef.current?.live(world.vakhterBooth, getMailEyes(), nightFactor, dt);
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.open.live(dt)) shadowCasterMoved = true;
       const catPlan = propsRef.current.catPlanRef.current;
@@ -7149,6 +7162,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 seatRotation: null,
                 stance: null,
                 atBoard: null,
+                isReading: false,
                 carriedFurnitureKind: null,
                 carriedAgentZoneId: null,
                 holdingMop: false,
@@ -7498,6 +7512,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       window.removeEventListener("scroll", refreshCanvasRect);
       window.removeEventListener("resize", refreshCanvasRect);
       window.removeEventListener("keydown", onUseKey, true);
+      mailCornerRef.current?.dispose();
+      mailCornerRef.current = null;
       whiteboards.dispose();
       whiteboardsRef.current = null;
       window.removeEventListener("keyup", liftKey);
