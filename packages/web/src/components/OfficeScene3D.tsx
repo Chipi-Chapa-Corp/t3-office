@@ -209,7 +209,7 @@ import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { isRack, stockDesks, stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
-import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
+import { FULL_SPEED, pedal, rollBicycle, walkWith } from "../lib/things/cycling.ts";
 import { FLAT, PUSHED_SPEED, type Pushed } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
@@ -5117,6 +5117,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const isRiding = selfId !== null && things.bearers.isRiding(selfId);
       const openBoard = propsRef.current.openBoard !== null && whiteboards.has(propsRef.current.openBoard) ? propsRef.current.openBoard : null;
       const skating = selfId === null ? null : things.hands.skatingOf(selfId);
+      const alongside = selfId === null ? null : things.hands.pushedBy(selfId);
       let selfMoving = false;
       let skated: (MapPoint & { readonly pushed: Pushed }) | null = null;
       if (pos && selfId && !pos.sittingOnId) {
@@ -5231,11 +5232,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (currentSpeed > (isRiding && !isFlung ? 0 : 6) || skating?.isUp || drift.x !== 0 || drift.z !== 0) {
           const carried = { x: (drift.x / WORLD_SCALE) * dt, y: (drift.z / WORLD_SCALE) * dt };
           const intended = skated ? { x: skated.x + carried.x, y: skated.y + carried.y } : { x: prevX + pos.vx * dt + carried.x, y: prevY + pos.vy * dt + carried.y };
+          const heading = currentSpeed > 6 ? Math.atan2(pos.vx, pos.vy) : pos.angle;
           const moved = skated
             ? { x: intended.x + skated.pushed.x, y: intended.y + skated.pushed.y, hitWall: skated.pushed.hitWall, angle: pos.angle }
             : isRiding
               ? rollBicycle(pos, intended, pos.angle, obstaclesTo(intended), moveLayout, elevation)
-              : { ...movePlayer(pos, intended, obstaclesTo(intended), moveLayout, elevation), angle: currentSpeed > 6 ? Math.atan2(pos.vx, pos.vy) : pos.angle };
+              : { ...(alongside ? walkWith(alongside, pos, intended, heading, obstaclesTo(intended), moveLayout, elevation) : movePlayer(pos, intended, obstaclesTo(intended), moveLayout, elevation)), angle: heading };
           const finalPos = { ...moved, ...walkTo(moved) };
           const pushX = finalPos.x - intended.x;
           const pushY = finalPos.y - intended.y;
