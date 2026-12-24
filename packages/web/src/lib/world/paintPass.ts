@@ -37,6 +37,7 @@ const FRAGMENT = `
 uniform sampler2D tDiffuse;
 uniform sampler2D tDepth;
 uniform sampler2D tGlow;
+uniform vec3 uBackdrop;
 uniform vec4 uGlowArea;
 uniform vec2 uTexel;
 uniform float uNear;
@@ -72,7 +73,8 @@ void main() {
   vec3 col = tex.rgb;
   float d = depthAt(vUv);
   if (d > 0.99999) {
-    gl_FragColor = vec4(skyTowards(normalize(mat3(uCameraWorld) * viewPosition(vUv, 1.0))), 1.0);
+    vec3 sky = skyTowards(normalize(mat3(uCameraWorld) * viewPosition(vUv, 1.0)));
+    gl_FragColor = vec4(max(col + (sky - uBackdrop) * (1.0 - tex.a), 0.0), 1.0);
     return;
   }
   float dist = (uNear * uFar) / (uFar - d * (uFar - uNear));
@@ -140,7 +142,7 @@ export class PaintPass extends Pass {
   readonly material: THREE.ShaderMaterial;
   readonly #quad: FullScreenQuad;
 
-  constructor(camera: THREE.PerspectiveCamera, light: LightField, sky: Sky) {
+  constructor(camera: THREE.PerspectiveCamera, light: LightField, sky: Sky, backdrop: THREE.Color) {
     super();
     this.#camera = camera;
     this.material = new THREE.ShaderMaterial({
@@ -149,6 +151,7 @@ export class PaintPass extends Pass {
         tDiffuse: { value: null },
         tDepth: { value: null },
         tGlow: { value: light.texture },
+        uBackdrop: { value: backdrop },
         uGlowArea: { value: light.area },
         uTexel: { value: new THREE.Vector2() },
         uNear: { value: camera.near },
