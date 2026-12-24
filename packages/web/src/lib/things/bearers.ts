@@ -1,6 +1,8 @@
+import type { Collider } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Vec } from "../world/sculptor.ts";
 import { type BearerBody, showHead } from "./bearerBody.ts";
+import { BesideWalls } from "./besideWalls.ts";
 import { dance } from "./dancing.ts";
 import type { Beat } from "./effects/boomboxes.ts";
 import { specOf } from "./catalog.ts";
@@ -36,6 +38,7 @@ export interface BearerStep {
   readonly dt: number;
   readonly view: THREE.Matrix4 | null;
   readonly isGesturing: boolean;
+  readonly walls: readonly Collider[];
 }
 
 interface Bearer {
@@ -45,6 +48,7 @@ interface Bearer {
   readonly hasSaddle: boolean;
   readonly matrix: THREE.Matrix4;
   readonly swing: Swing;
+  readonly besideWalls: BesideWalls;
   readonly dribbling: Dribbling | null;
   motion: ThingMotion;
   grasp: number;
@@ -213,7 +217,7 @@ export class ThingBearers {
       const rider = spec.use.type === "ride" && isRiding ? riderFor(spec.use.on, body, step.yaw) : null;
       const swing = { from: new THREE.Vector2(body.gait.root.position.x, body.gait.root.position.z), at: new THREE.Vector2(), speed: new THREE.Vector2() };
       if (rider) this.#handovers.set(avatarId, new Handover(body, step.yaw, true, hasSaddle));
-      bearer = { id: held.id, body, rider, hasSaddle, matrix: new THREE.Matrix4(), swing, dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
+      bearer = { id: held.id, body, rider, hasSaddle, matrix: new THREE.Matrix4(), swing, besideWalls: new BesideWalls(), dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
       if (bearer.caughtAt) bearer.grasp = 1;
       this.#reaching.forget(avatarId);
       this.#bearers.set(avatarId, bearer);
@@ -260,9 +264,10 @@ export class ThingBearers {
     wearThing(hat.body, spec.use.on, hat.matrix);
   }
 
-  #hold(bearer: Bearer, { id, step, isUsed }: HeldThing, { use }: ThingSpec, carry: Hold, bearerStep: BearerStep): void {
-    const { dt, view, yaw, distance } = bearerStep;
-    const { dribbling } = bearer;
+  #hold(bearer: Bearer, { id, step, isUsed }: HeldThing, spec: ThingSpec, carry: Hold, bearerStep: BearerStep): void {
+    const { dt, view, yaw, distance, walls, body } = bearerStep;
+    const { use } = spec;
+    const { dribbling, besideWalls } = bearer;
     const hasBounced = dribbling?.step(distance, dt, !isUsed);
     const signal = this.#store.lastSignal(id);
     const seconds = use.type === "play" ? (signal?.seconds ?? Infinity) : this.#store.secondsSinceStep(id);
@@ -272,7 +277,7 @@ export class ThingBearers {
     bearer.motion = { ...AT_REST, step, beat, used: bearer.used, swing: swingBehind(bearer.swing, bearerStep) };
     const used = usedHold(use, carry, signal?.signal ?? 0, bearer, dt);
     bearer.isFree = [!carry.hands[0] && !used.hands[0], !carry.hands[1] && !used.hands[1]];
-    holdThing(bearer.body, carry, used, bearer.used, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, bearer.matrix);
+    holdThing(bearer.body, carry, used, bearer.used, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, (held, hold) => besideWalls.keepOut(walls, spec, held, hold, body, yaw, dt), bearer.matrix);
     dribbling?.pose(bearer.body, yaw, view !== null, bearer.matrix);
     if (hasBounced) this.#onTap(id, spot.setFromMatrixPosition(bearer.matrix));
     if (use.type !== "release") return;

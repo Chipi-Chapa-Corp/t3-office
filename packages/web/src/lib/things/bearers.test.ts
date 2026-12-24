@@ -37,7 +37,7 @@ function standHolding(kind: string, isUsed: boolean) {
       root.position.x += Math.sin(YAW) * pace * DT;
       root.position.z += Math.cos(YAW) * pace * DT;
       root.updateMatrixWorld(true);
-      bearers.pose("me", { body, distance: pace * DT, yaw: YAW, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: false });
+      bearers.pose("me", { body, distance: pace * DT, yaw: YAW, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: false, walls: [] });
     }
     root.updateMatrixWorld(true);
     return bearers.carriageOf("me", id)!;

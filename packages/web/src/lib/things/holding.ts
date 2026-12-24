@@ -106,13 +106,14 @@ function bringWithinReach({ arms, scale, gait: { spine } }: BearerBody, thing: T
   });
 }
 
-export function holdThing(body: BearerBody, carried: Hold, raised: Hold, share: number, grasped: number, view: THREE.Matrix4 | null, landing: Landing | null, target: THREE.Matrix4): void {
+export function holdThing(body: BearerBody, carried: Hold, raised: Hold, share: number, grasped: number, view: THREE.Matrix4 | null, landing: Landing | null, keepOut: (held: THREE.Matrix4, hold: Hold) => void, target: THREE.Matrix4): void {
   const { spine, neck, head } = body.gait;
   const [hold, used] = [share > SETTLED ? raised : carried, share < 1 - SETTLED ? carried : raised];
   turnAbout(neck, head.position.y, THREE.MathUtils.lerp(hold.gaze, used.gaze, share) * grasped, 0, 0);
   if (view) mix(hold.view, used.view, share, target).premultiply(view);
   else {
     mix(hold, used, share, target);
+    keepOut(target, share < 0.5 ? hold : used);
     target.setPosition(makeRoom(body.girth, held.at.setFromMatrixPosition(target)));
     target.premultiply(frameOf(spine, body.scale));
     bringWithinReach(body, target, hold.hands, hold === used ? 1 : 1 - share);

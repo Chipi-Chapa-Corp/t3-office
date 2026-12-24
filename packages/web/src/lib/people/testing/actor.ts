@@ -1,4 +1,4 @@
-import { type Look, type Stance, encodeLook } from "@t3-office/protocol";
+import { type Collider, type Look, type Stance, encodeLook } from "@t3-office/protocol";
 import * as THREE from "three";
 import { vi } from "vitest";
 import type { Gestured } from "../../avatarStore.ts";
@@ -32,6 +32,7 @@ export class Actor {
   readonly body: BearerBody;
   readonly root = new THREE.Group();
   readonly store = new ThingStore();
+  walls: readonly Collider[] = [];
   readonly bearers = new ThingBearers(this.store, { caughtAt: () => null, incomingTo: () => null, beatAt: () => null }, () => undefined);
   readonly #gait;
   readonly #idle: Idle;
@@ -111,7 +112,7 @@ export class Actor {
     const freeSides = SIDES.filter((side) => bearers.isHandFree("me", side));
     this.#standing.pose(body, freeSides, null);
     this.#gesturing.reach(body, freeSides, null, null);
-    bearers.pose("me", { body, distance: pace * DT, yaw: this.#yaw, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: this.#gesturing.isActive || this.#standing.isActive });
+    bearers.pose("me", { body, distance: pace * DT, yaw: this.#yaw, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: this.#gesturing.isActive || this.#standing.isActive, walls: this.walls });
     root.updateMatrixWorld(true);
   }
 
