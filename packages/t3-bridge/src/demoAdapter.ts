@@ -18,7 +18,7 @@ import {
   type T3ThreadSummary,
   type UploadAttachmentInput,
 } from "@t3-office/protocol";
-import type { T3HostAdapter } from "./adapter.ts";
+import type { LaunchThreadOptions, T3HostAdapter } from "./adapter.ts";
 import { DeviceHubError, type DeviceActionResult } from "./deviceHubClient.ts";
 import type { PageWatch } from "./previewClient.ts";
 import type { T3HttpResponse } from "./transport.ts";
@@ -108,6 +108,12 @@ const DEMO_SVG_DEVICE = `<svg xmlns="http://www.w3.org/2000/svg" width="420" hei
   <rect x="28" y="384" width="364" height="132" rx="18" fill="#141822" stroke="#252b3b"/>
   <rect x="28" y="540" width="364" height="132" rx="18" fill="#141822" stroke="#252b3b"/>
 </svg>`;
+
+const DEMO_PICTURES = [
+  { name: "chart.svg", svg: DEMO_SVG_PREVIEW },
+  { name: "architecture.svg", svg: DEMO_SVG_ARCH },
+  { name: "device-screen.svg", svg: DEMO_SVG_DEVICE },
+];
 
 export class DemoT3HostAdapter implements T3HostAdapter {
   readonly id = "demo-t3";
@@ -466,17 +472,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     if (wanted) this.#asks.set(threadId, { ...wanted.ask, id: `${wanted.ask.id}-${this.#counter++}` });
   }
 
-  async launchThread(options: {
-    projectId?: string | null;
-    title: string;
-    message?: string;
-    attachments?: readonly UploadAttachmentInput[];
-    scratch?: boolean;
-    worktree?: boolean;
-    modelSelection?: T3ModelSelection;
-    runtimeMode?: T3RuntimeMode;
-    interactionMode?: T3InteractionMode;
-  }): Promise<string> {
+  async launchThread(options: LaunchThreadOptions): Promise<string> {
     const id = `thread-custom-${this.#counter++}`;
     const project =
       this.#projects.find((p) => p.id === options.projectId) ?? this.#projects[0]!;
@@ -589,25 +585,12 @@ export class DemoT3HostAdapter implements T3HostAdapter {
   }
 
   async proxyAsset(assetPath: string): Promise<T3HttpResponse> {
-    if (assetPath.includes("chart.svg")) {
+    const picture = DEMO_PICTURES.find(({ name }) => assetPath.includes(name));
+    if (picture) {
       return {
         status: 200,
         headers: { "content-type": "image/svg+xml" },
-        body: new TextEncoder().encode(DEMO_SVG_PREVIEW),
-      };
-    }
-    if (assetPath.includes("architecture.svg")) {
-      return {
-        status: 200,
-        headers: { "content-type": "image/svg+xml" },
-        body: new TextEncoder().encode(DEMO_SVG_ARCH),
-      };
-    }
-    if (assetPath.includes("device-screen.svg")) {
-      return {
-        status: 200,
-        headers: { "content-type": "image/svg+xml" },
-        body: new TextEncoder().encode(DEMO_SVG_DEVICE),
+        body: new TextEncoder().encode(picture.svg),
       };
     }
     return {

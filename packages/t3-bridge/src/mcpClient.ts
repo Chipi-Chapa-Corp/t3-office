@@ -29,6 +29,7 @@ import {
   type T3ThreadSummary,
   type UploadAttachmentInput,
 } from "@t3-office/protocol";
+import type { LaunchThreadOptions } from "./adapter.ts";
 import { answerAsk, listAsks } from "./asks.ts";
 import type { T3Transport } from "./transport.ts";
 
@@ -2026,17 +2027,7 @@ export class T3McpClient {
     }
   }
 
-  async launchThread(options: {
-    projectId?: string | null;
-    title: string;
-    message?: string;
-    attachments?: readonly UploadAttachmentInput[];
-    scratch?: boolean;
-    worktree?: boolean;
-    modelSelection?: T3ModelSelection;
-    runtimeMode?: T3RuntimeMode;
-    interactionMode?: T3InteractionMode;
-  }): Promise<string> {
+  async launchThread(options: LaunchThreadOptions): Promise<string> {
     const args: Record<string, unknown> = {
       title: options.title,
     };
