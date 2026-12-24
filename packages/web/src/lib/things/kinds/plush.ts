@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import type { Vec } from "../../world/sculptor.ts";
+import { clasp } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
@@ -9,7 +9,8 @@ const GIRTH = 0.06;
 const INK = 0x1b1a26;
 const BLUSH = 0xf0a0a8;
 const SIDES = [-1, 1] as const;
-const palm: Vec = [-GIRTH, 0.05, 0];
+const BELLY = 0.046;
+const palm = clasp([0, BELLY, 0], BELLY, [-0.4, -0.8, -0.5]);
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 
 type Animal = "cat" | "bear" | "duck" | "rabbit";

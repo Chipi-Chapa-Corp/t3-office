@@ -3,6 +3,7 @@ import { Actor } from "../people/testing/actor.ts";
 import { Doll } from "../people/testing/doll.ts";
 import { LOOKS } from "../people/testing/looks.ts";
 import { KINDS, carveThings } from "./catalog.ts";
+import { carvePlushes } from "./kinds/plush.ts";
 import { type Solid, cutsBetween, gapBetween, solidOfCarving } from "./testing/clearance.ts";
 import type { ThingSpec } from "./thing.ts";
 
@@ -22,7 +23,7 @@ const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly
   { what: /^bicycle used .*: (legs|hem) inside/, upTo: 0.055, because: "the saddle is between the legs, riding gets its own fix" },
 ];
 
-const carving = carveThings();
+const carving = { ...carveThings(), ...carvePlushes() };
 const solids = new Map<string, Solid>();
 
 function solidFor(asset: string): Solid {
