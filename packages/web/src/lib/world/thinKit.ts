@@ -47,11 +47,11 @@ function planesOf(values: readonly number[], width: number): Uint8Array<ArrayBuf
 
 function wind(numbers: readonly number[]): Reel {
   const [low, high] = numbers.reduce(([least, most], number) => [Math.min(least, number), Math.max(most, number)], [0, 0]);
-  const width = Math.max(1, Math.ceil(Math.log2(high - low + 1) / 8));
+  const width = high - low > maskOf(1) ? 2 : 1;
   const values = numbers.map((number) => number - low);
   const [plain, stepped] = [planesOf(values, width), planesOf(stepsOf(values, maskOf(width)), width)];
   const isStepped = deflateSync(stepped).length < deflateSync(plain).length;
-  return { low, width, isStepped, bytes: isStepped ? stepped : plain };
+  return { count: numbers.length, low, isStepped, bytes: isStepped ? stepped : plain };
 }
 
 export function thinKit(models: readonly (readonly [name: string, geometry: PackedGeometry])[]): ThinKit {
@@ -87,7 +87,7 @@ export function thinKit(models: readonly (readonly [name: string, geometry: Pack
       streams.facingX.push(facingX);
       streams.facingY.push(facingY);
       streams.excessZ.push((Math.abs(facingZ) - depthOf(facingX, facingY)) * 2 + (facingZ < 0 ? 1 : 0));
-      streams.skin.push(skinAt(normal, vertex));
+      streams.skin.push(normal[at + 3]!);
       if (dye) {
         const paint = dye.paint[vertex]!;
         if (!paints.has(paint)) paints.set(paint, paints.size);

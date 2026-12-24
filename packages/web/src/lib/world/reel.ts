@@ -1,6 +1,6 @@
 export interface Reel {
+  readonly count: number;
   readonly low: number;
-  readonly width: number;
   readonly isStepped: boolean;
   readonly bytes: Uint8Array<ArrayBuffer>;
 }
@@ -9,20 +9,19 @@ export function maskOf(width: number): number {
   return 2 ** (8 * width) - 1;
 }
 
-export function unwind({ low, width, isStepped, bytes }: Reel): Int32Array {
-  const count = bytes.length / width;
-  const mask = maskOf(width);
-  const numbers = new Int32Array(count);
+export function unwind<T extends Int32Array | Int16Array | Int8Array | Uint8Array = Int32Array>(reel: Reel, target: T, part: number, stride: number): T;
+export function unwind(reel: Reel): Int32Array;
+export function unwind({ count, low, isStepped, bytes }: Reel, target: Int32Array | Int16Array | Int8Array | Uint8Array = new Int32Array(count), part = 0, stride = 1): Int32Array | Int16Array | Int8Array | Uint8Array {
+  const isWide = bytes.length > count;
+  const mask = maskOf(isWide ? 2 : 1);
   let last = 0;
-  for (let i = 0; i < count; i += 1) {
-    let number = bytes[i]!;
-    if (width > 1) number |= bytes[count + i]! << 8;
-    if (width > 2) number |= bytes[count * 2 + i]! << 16;
+  for (let i = 0, at = part; i < count; i += 1, at += stride) {
+    let number = isWide ? bytes[i]! | (bytes[count + i]! << 8) : bytes[i]!;
     if (isStepped) {
       last = (last + ((number >>> 1) ^ -(number & 1))) & mask;
       number = last;
     }
-    numbers[i] = number + low;
+    target[at] = number + low;
   }
-  return numbers;
+  return target;
 }
