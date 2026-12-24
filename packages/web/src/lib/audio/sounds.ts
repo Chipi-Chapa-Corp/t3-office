@@ -69,6 +69,7 @@ const CUSHION: Body = { low: 70, high: 620, modes: 12, tilt: -4, ring: 0.012, da
 const GROUND: Body = { low: 95, high: 700, modes: 12, tilt: -3.7, ring: 0.008, damping: 0.22 };
 const TIN: Body = { low: 380, high: 7600, modes: 15, tilt: -3, ring: 0.03, damping: 0.4 };
 const COIN: Ring = { hz: 5200, partials: [1, 1.07, 1.77], split: 0.002, brightness: 0.7, ring: 0.06 };
+const CHESS_PIECE: Body = { low: 900, high: 3800, modes: 18, tilt: -1.5, ring: 0.009, damping: 0.7 };
 const QUARTER = [
   { hz: 1895, share: 0.6, decay: 0.014 },
   { hz: 3695, share: 0.9, decay: 0.012 },
@@ -683,14 +684,15 @@ export const SOUNDS = {
   },
   chess: {
     variants: 5,
-    seconds: 0.18,
-    level: -41.5,
+    seconds: 0.14,
+    level: -50,
     reach: 13,
+    echo: 0.3,
     render(out, random) {
-      const pitch = between(random, 0.9, 1.12);
-      addFriction(out, random, { at: 0, seconds: 0.05, low: 500, high: 3000, gain: 0.03, grain: 200 });
-      addImpact(out, random, WOOD, { at: 0.04, contact: 0.00001, pitch });
-      addImpact(out, random, WOOD, { at: 0.04 + between(random, 0.016, 0.03), gain: 0.3, contact: 0.00001, pitch: pitch * 1.05 });
+      const pitch = between(random, 0.94, 1.06);
+      addImpact(out, random, CHESS_PIECE, { at: 0.001, contact: 0.00014, pitch });
+      addImpact(out, random, CHESS_PIECE, { at: between(random, 0.006, 0.01), gain: 0.6, contact: 0.0002, pitch: pitch * 0.92 });
+      addImpact(out, random, WOOD, { at: 0.002, gain: 0.5, contact: 0.0007, pitch: 0.7 });
     },
   },
   vending: {
