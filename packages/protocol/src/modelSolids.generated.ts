@@ -189,7 +189,7 @@ export const MODEL_SOLIDS = {
     { x: 0, z: 0.063, halfW: 0.825, halfD: 0.138, round: 0, bottom: 0, top: 0.699 },
     { x: -0.763, z: 0, halfW: 0.062, halfD: 0.225, round: 0, bottom: 0, top: 0.699 },
     { x: 0.763, z: 0, halfW: 0.063, halfD: 0.225, round: 0, bottom: 0, top: 0.699 },
-    { x: 0, z: 0.013, halfW: 0.825, halfD: 0.062, round: 0, bottom: 0, top: 1.847 },
+    { x: 0, z: 0, halfW: 0.825, halfD: 0.05, round: 0, bottom: 0, top: 1.85 },
   ],
   "janitor/bed": [
     { x: 0, z: 0, halfW: 1.9, halfD: 1.1, round: 0, bottom: 0, top: 0.572 },

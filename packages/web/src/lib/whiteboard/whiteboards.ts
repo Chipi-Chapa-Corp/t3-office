@@ -16,6 +16,7 @@ const LOOKS_EVERY = 0.4;
 const SHARPNESS = { near: 1.5, far: 0.5 } as const;
 const STANDS_BEFORE = 0.52;
 const RIGHT_OF_THE_BODY = 0.27;
+const STEPS_AFTER = 0.2;
 const KEEPS_FROM_THE_SIDE = 0.25;
 const PEN_LEANS = new THREE.Vector3(0.3, 0.75, 0.75).normalize();
 const RESTING_PEN = new THREE.Vector3(0, 0.3, -1).normalize();
@@ -73,6 +74,7 @@ export class Whiteboards {
   readonly #mounted = new Map<string, Mounted>();
   readonly #drawers = new Map<string, Drawer>();
   #sinceLook = LOOKS_EVERY;
+  #stand = { board: "", across: 0 };
 
   constructor(store: BoardStore, camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement) {
     this.#store = store;
@@ -121,8 +123,9 @@ export class Whiteboards {
     const { frame } = this.#mounted.get(id)!;
     const pen = this.#store.board(id)?.penOf(author) ?? this.#store.ownPen;
     const widest = (BOARD.width / 2) * METRES - KEEPS_FROM_THE_SIDE;
-    const across = pen ? (pen.x - BOARD.width / 2) * METRES - RIGHT_OF_THE_BODY : 0;
-    local.set(THREE.MathUtils.clamp(across, -widest - RIGHT_OF_THE_BODY, widest), 0, STANDS_BEFORE).applyMatrix4(frame);
+    const across = pen ? THREE.MathUtils.clamp((pen.x - BOARD.width / 2) * METRES - RIGHT_OF_THE_BODY, -widest - RIGHT_OF_THE_BODY, widest) : 0;
+    if (this.#stand.board !== id || Math.abs(across - this.#stand.across) > STEPS_AFTER) this.#stand = { board: id, across };
+    local.set(this.#stand.across, 0, STANDS_BEFORE).applyMatrix4(frame);
     return { x: local.x / WORLD_SCALE, y: local.z / WORLD_SCALE };
   }
 
