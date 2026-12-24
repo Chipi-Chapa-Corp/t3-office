@@ -50,7 +50,6 @@ type Answered = keyof typeof SEAT_POSES | keyof typeof MOUTHS | keyof typeof INT
 type Plant = keyof typeof TREE_FORMS | keyof typeof SHRUB_RECIPES | keyof typeof PERENNIAL_RECIPES;
 
 export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | VehicleName>, Answer>> = {
-  apothecary: "owes use",
   arcade_row: "owes use",
   balloon_basket: "use",
   balloon_canopy: "out of reach",
@@ -143,7 +142,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   mirror: "use",
   mirror_station: "owes use",
   moped: "owes use",
-  mortar_island: "owes use",
   mushrooms: "owes take",
   neon_tube: "out of reach",
   office_sign: "built in",
@@ -220,7 +218,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   window_bread: "built in",
   window_cakes: "built in",
   window_curios: "built in",
-  window_globes: "built in",
   window_guitars: "built in",
   window_plants: "built in",
   window_records: "owes use",
