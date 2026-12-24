@@ -9,12 +9,14 @@ export class Kit {
   readonly geometry = new THREE.BufferGeometry();
   readonly ranges: readonly object[];
   readonly #ids: ReadonlyMap<string, number>;
+  readonly #models: PackedKit["models"];
 
   constructor({ position, normal, tone, index, models }: PackedKit) {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
     this.geometry.setAttribute("facing", new THREE.BufferAttribute(normal, 4, true));
     this.geometry.setAttribute("tone", new THREE.BufferAttribute(tone, 4, true));
     this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    this.#models = models;
     this.#ids = new Map(models.map(({ name }, id) => [name, id]));
     this.ranges = models.map(({ start, count, low, high, radius }) => {
       const boundingBox = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high));
@@ -24,6 +26,10 @@ export class Kit {
 
   idOf(name: string): number | undefined {
     return this.#ids.get(name);
+  }
+
+  modelOf(name: string): PackedKit["models"][number] {
+    return this.#models[this.#ids.get(name)!]!;
   }
 }
 

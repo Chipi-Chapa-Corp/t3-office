@@ -1,11 +1,7 @@
-import { type KitTape, recordKit } from "./kitTape.ts";
 import { type Parcel, wrapParcel } from "./parcel.ts";
+import { type ThinKit, thinKit } from "./thinKit.ts";
 import { type Workshop, WORKSHOPS } from "./workshop.ts";
 
-function bake(workshop: Workshop): Parcel<KitTape> {
-  return wrapParcel(recordKit(WORKSHOPS[workshop]()));
+export function kit(): Parcel<ThinKit> {
+  return wrapParcel(thinKit((Object.keys(WORKSHOPS) as Workshop[]).flatMap((workshop) => WORKSHOPS[workshop]())));
 }
-
-export const town = () => bake("town");
-export const shops = () => bake("shops");
-export const fleet = () => bake("fleet");

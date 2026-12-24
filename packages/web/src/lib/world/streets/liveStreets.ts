@@ -1,0 +1,183 @@
+import { type Lead, type MovingPose, drive } from "../../driving.ts";
+import type { Collider } from "@t3-office/protocol";
+import type { Quad } from "../plan.ts";
+import { Detours, mustWait, roomToWait } from "./detours.ts";
+import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
+import type { Route } from "./route.ts";
+import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, lookAround, type Mover } from "./rules.ts";
+import { planServices, type Roster, type VehicleName } from "./services.ts";
+import type { BayName, Streets } from "./streets.ts";
+import { PERIOD, type Reading, type Recording, Timetable } from "./timetable.ts";
+
+const REHEARSAL_MS = 1.5;
+const REHEARSED_AT_ONCE = 2;
+const CATCH_UP_MS = 4;
+const LONGEST_STEP = 0.1;
+const LONGEST_GAP = 2;
+const REMEMBERS_SECONDS = 45;
+const NOTICEABLE = 0.5;
+const ENTERS_WITHIN = 0.5;
+const ENTRY_ROOM = 2;
+const HASTE = 0.4;
+const HASTE_FROM = 8;
+const ON_TIME = 0.05;
+const DRIFT_WITHIN = 0.5;
+const DRIFT_RATE = 1.2;
+
+export interface Driven {
+  readonly name: VehicleName;
+  readonly build: Build;
+  mover: Mover | null;
+  trip: number;
+  isLate: boolean;
+  braking: number;
+  aside: number;
+  isPassing: boolean;
+}
+
+export interface Surroundings {
+  readonly people: readonly MovingPose[];
+  readonly vehicles: readonly MovingPose[];
+  readonly things: readonly Collider[];
+}
+
+type Occupied = Driven & { mover: Mover };
+
+export interface Visit {
+  readonly since: number;
+  readonly hold: number;
+  readonly isHere: boolean;
+}
+
+const wrap = (time: number) => ((time % PERIOD) + PERIOD) % PERIOD;
+
+export class LiveStreets {
+  readonly driven: readonly Driven[];
+  readonly #streets: Streets;
+  readonly #roads: readonly Quad[];
+  readonly #roster: Roster;
+  readonly #timetable: Timetable;
+  readonly #trips: readonly (readonly number[])[];
+  readonly #watch: CrossingWatch;
+  readonly #detours: Detours;
+  readonly #spans = new Map<Route, readonly Span[]>();
+  #recordings: readonly (Recording | null)[] | null = null;
+  #time = Number.NEGATIVE_INFINITY;
+  #clock = Number.NEGATIVE_INFINITY;
+
+  constructor(streets: Streets, roads: readonly Quad[]) {
+    this.#streets = streets;
+    this.#roads = roads;
+    this.#roster = planServices(streets);
+    this.#timetable = new Timetable(streets, this.#roster.services);
+    this.#trips = this.#roster.vehicles.map((_, index) => this.#roster.services.flatMap(({ vehicle }, i) => (vehicle === index ? [i] : [])));
+    this.#watch = new CrossingWatch(streets.plan.crossings);
+    this.#detours = new Detours(roads);
+    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, isLate: false, braking: 0, aside: 0, isPassing: false }));
+  }
+
+  visit(bay: BayName): Visit | null {
+    const trip = this.#roster.services.findIndex(({ route }) => route.segments.some(({ id }) => id.startsWith(`${bay}=`)));
+    const recording = this.#recordings?.[trip];
+    if (!recording) return null;
+    const { at, route } = this.#roster.services[trip]!;
+    const { mover } = this.driven[this.#roster.services[trip]!.vehicle]!;
+    return { since: wrap(this.#time - at - recording.arrival), hold: route.calls[0]!.hold, isHere: mover !== null && mover.route === route && isStanding(mover) };
+  }
+
+  #rehearse(): void {
+    const until = performance.now() + REHEARSAL_MS;
+    while (!this.#recordings && performance.now() < until) {
+      this.#timetable.rehearse(REHEARSED_AT_ONCE);
+      this.#recordings = this.#timetable.recordings;
+    }
+  }
+
+  follow(clockSec: number, { people, vehicles, things }: Surroundings): void {
+    if (!this.#recordings) this.#rehearse();
+    if (!this.#recordings) return;
+    this.#detours.look(things);
+    const hazards = toHazards([...people, ...vehicles], this.#roads);
+    const hasJumped = Math.abs(clockSec - this.#clock) > LONGEST_GAP;
+    this.#clock = clockSec;
+    if (hasJumped) {
+      this.#time = clockSec - (hazards.length > 0 ? REMEMBERS_SECONDS : LONGEST_STEP);
+      for (const vehicle of this.driven) vehicle.mover = null;
+      this.#seat(this.#recordings, true);
+    }
+    if (this.#time >= clockSec) return;
+    const until = performance.now() + CATCH_UP_MS;
+    do {
+      const dt = Math.min(LONGEST_STEP, clockSec - this.#time);
+      this.#time += dt;
+      this.#watch.update(people, dt);
+      this.#step(this.#recordings, hazards, dt);
+    } while (this.#time < clockSec && performance.now() < until);
+  }
+
+  #step(recordings: readonly (Recording | null)[], hazards: readonly Hazard[], dt: number): void {
+    const { services } = this.#roster;
+    this.#seat(recordings, false);
+    const running = this.driven.filter((vehicle): vehicle is Occupied => vehicle.mover !== null);
+    const movers = running.map(({ mover }) => mover);
+    const late = running.filter(({ isLate }) => isLate).map(({ mover }) => mover);
+    for (const vehicle of running) {
+      const { mover, trip } = vehicle;
+      const service = services[trip]!;
+      const recording = recordings[trip]!;
+      const since = wrap(this.#time - service.at);
+      const isOver = since >= recording.seconds;
+      const reading = recording.read(since);
+      const before = mover.speed;
+      const leads: Lead[] = [...findHazards(mover, hazards), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
+      const detour = this.#detours.find(mover);
+      const isClear = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers));
+      vehicle.isPassing = isClear && detour.share > 0;
+      if (detour && !isClear) leads.push({ room: Math.max(0, roomToWait(detour)), speed: 0 });
+      if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
+      const isHeld = isOver || (leads.length > 0 && isHeldBack(mover, reading, leads, dt));
+      vehicle.isLate ||= isHeld && !isOver;
+      if (vehicle.isLate) {
+        const lag = isOver ? HASTE_FROM : reading.at - mover.at;
+        const haste = 1 + HASTE * Math.min(1, lag / HASTE_FROM);
+        leads.push(...findTraffic(mover, movers));
+        advance(this.#streets, mover, movers, leads, this.#time, dt, haste);
+        if (lag < DRIFT_WITHIN) mover.at += Math.min(lag, 1) * DRIFT_RATE * dt * Math.min(1, mover.speed);
+        if (!isHeld && reading.at - mover.at < ON_TIME && reading.called >= mover.called) vehicle.isLate = false;
+      }
+      if (!vehicle.isLate) {
+        Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
+        lookAround(mover, movers);
+      }
+      vehicle.braking = (before - mover.speed) / dt;
+      vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover);
+      if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) (vehicle as Driven).mover = null;
+    }
+  }
+
+  #seat(recordings: readonly (Recording | null)[], isOpening: boolean): void {
+    this.driven.forEach((vehicle, index) => {
+      if (vehicle.mover) return;
+      const trip = this.#trips[index]!.find((i) => wrap(this.#time - this.#roster.services[i]!.at) < Math.min(isOpening ? Infinity : ENTERS_WITHIN, recordings[i]?.seconds ?? 0));
+      if (trip === undefined) return;
+      const { route, build, at } = this.#roster.services[trip]!;
+      const reading = recordings[trip]!.read(wrap(this.#time - at));
+      const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(reading.at), ...reading };
+      const others = this.driven.flatMap((other) => other.mover ?? []);
+      if (!isOpening && findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM)) return;
+      Object.assign(vehicle, { mover, trip, isLate: false });
+    });
+  }
+
+  #spansOf(route: Route): readonly Span[] {
+    const spans = this.#spans.get(route) ?? findSpans(route, this.#streets.plan.crossings);
+    this.#spans.set(route, spans);
+    return spans;
+  }
+}
+
+function isHeldBack({ speed, build }: Mover, reading: Reading, leads: readonly Lead[], dt: number): boolean {
+  const held = { speed, cruise: build.cruise * (1 + HASTE), alarm: 0 };
+  drive(held, leads, dt);
+  return (held.speed - reading.speed) / dt < -NOTICEABLE;
+}
