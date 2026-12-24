@@ -1,0 +1,117 @@
+import { Carver } from "../../world/carver.ts";
+import { IRON, LIT, STEEL } from "../../world/shopJoinery.ts";
+import { blend, type Vec } from "../../world/sculptor.ts";
+import type { Placement } from "../../world/plan.ts";
+import { climbAlong, type Escalator, ESCALATOR, ESCALATOR_RUN, ESCALATORS, LIFT, MALL, RAILING } from "./mallPlan.ts";
+
+const NAVY = 0x2b3a57;
+const PANEL = 0xe9dfca;
+const RUBBER = 0x23262b;
+const WARM = 0xffd9a0;
+const { width, tread, flat, step } = ESCALATOR;
+const SKIRT = (width - tread) / 2;
+export const HAND = 0.96;
+const DEPTH = 0.62;
+const LAST = ESCALATOR_RUN;
+const BENDS = [0, 0.35, flat - 0.25, flat + 0.25, LAST - flat - 0.25, LAST - flat + 0.25, LAST - 0.35, LAST] as const;
+
+export function soften(along: number): number {
+  return (climbAlong(along - 0.25) + climbAlong(along) * 2 + climbAlong(along + 0.25)) / 4;
+}
+
+function strip(a: Carver, x: number, low: number, high: number, color: number, from = 0, to = LAST): void {
+  const spots = [from, ...BENDS.filter((at) => at > from && at < to), to];
+  a.sheet([low, high].map((up) => spots.map((at): Vec => [x, at, soften(at) + up])), [x + (x > 0 ? -1 : 1), LAST / 2, MALL.storey / 2], () => ({ color }));
+}
+
+function frame(): Carver {
+  const a = new Carver(3201, 0);
+  for (const side of [-1, 1]) {
+    const [outer, inner] = [(side * width) / 2, (side * tread) / 2];
+    strip(a, outer, -DEPTH, 0.14, PANEL, 0.35, LAST - 0.35);
+    strip(a, inner, -0.1, 0.14, STEEL);
+    a.sheet([outer, inner].map((x) => BENDS.map((at): Vec => [x, at, soften(at) + 0.14])), [0, LAST / 2, -4], () => ({ color: blend(STEEL, 0, 0.12) }));
+    strip(a, outer * 1.002, -DEPTH, -DEPTH + 0.09, NAVY, 0.35, LAST - 0.35);
+    const rail = BENDS.map((at): Vec => [(outer + inner) / 2, at, soften(at) + HAND]);
+    const [first, last] = [rail[0]!, rail.at(-1)!];
+    const round = ([x, y, z]: Vec, out: number): Vec[] => [[x, y + out * 0.16, z - 0.03], [x, y + out * 0.3, z - 0.2], [x, y + out * 0.3, z - 0.5], [x, y + out * 0.12, z - 0.72]];
+    a.tube([...round(first, -1).toReversed(), ...rail, ...round(last, 1)], 0.034, RUBBER, 6);
+    a.tube(BENDS.map((at): Vec => [(outer + inner) / 2, at, soften(at) + 0.19]), 0.012, WARM, 4, LIT);
+    for (const [at, out] of [[0, -1], [LAST, 1]] as const) a.box([SKIRT - 0.02, 0.5, 0.2], [(outer + inner) / 2, at + out * 0.12, soften(at) + 0.08], NAVY, 0.03);
+  }
+  a.sheet([-width / 2, width / 2].map((x) => BENDS.map((at): Vec => [x, at, soften(at) - (at < 0.4 || at > LAST - 0.4 ? 0.12 : DEPTH)])), [0, LAST / 2, 8], () => ({ color: 0x8fa58c }));
+  for (const [at, turn] of [[0.28, 0], [LAST - 0.28, 1]] as const) {
+    a.box([tread, 0.62, 0.02], [0, at, soften(at) - 0.004], blend(STEEL, 0, 0.25));
+    for (let i = 0; i < 13; i += 1) a.box([0.02, 0.1, 0.012], [((i + 0.5) / 13 - 0.5) * tread, at + (turn ? -0.36 : 0.36), soften(at) + 0.006], 0xe6c14a);
+  }
+  return a;
+}
+
+function stair(): Carver {
+  const a = new Carver(3202, 0);
+  a.box([tread - 0.02, step - 0.012, 0.03], [0, 0, -0.015], blend(STEEL, 0, 0.3));
+  a.box([tread - 0.02, 0.02, 0.22], [0, -step / 2 + 0.012, -0.12], blend(STEEL, 0, 0.45));
+  for (let i = 0; i < 9; i += 1) a.box([0.03, step - 0.03, 0.008], [((i + 0.5) / 9 - 0.5) * (tread - 0.05), 0, 0.003], blend(STEEL, 0, 0.12));
+  for (const side of [-1, 1]) a.box([0.018, step - 0.02, 0.01], [side * (tread / 2 - 0.02), 0, 0.004], 0xe6c14a);
+  return a;
+}
+
+const STEPS = Math.floor((ESCALATOR_RUN - 0.6) / step);
+
+export function placeEscalator({ from, x, foot, heading }: Escalator): Placement {
+  return { asset: "escalator", x, y: from * MALL.storey, z: foot, rotY: heading < 0 ? 0 : Math.PI, scale: 1 };
+}
+
+export function stepsAt(clock: number): Placement[] {
+  return ESCALATORS.flatMap((escalator) => {
+    const { from, x, foot, heading, goesUp } = escalator;
+    const moved = (((clock * ESCALATOR.speed) % step) + step) % step;
+    return Array.from({ length: STEPS }, (_, i): Placement => {
+      const along = 0.3 + i * step + (goesUp ? moved : step - moved);
+      return { asset: "escalator_step", x, y: from * MALL.storey + soften(along) + 0.006, z: foot + heading * along, rotY: heading < 0 ? 0 : Math.PI, scale: 1, isShadowless: true };
+    });
+  });
+}
+
+const CAR = LIFT.car;
+const CAR_W = CAR.x1 - CAR.x0;
+const CAR_D = CAR.z1 - CAR.z0;
+const BRASS = 0xc9a053;
+
+function shaft(): Carver {
+  const a = new Carver(3203, 0);
+  const top = MALL.storey * MALL.storeys + LIFT.height + 0.55;
+  const [hw, hd] = [CAR_W / 2 + 0.1, CAR_D / 2 + 0.1];
+  for (const x of [-hw, hw]) for (const y of [-hd, hd]) a.box([0.1, 0.1, top], [x, y, top / 2], NAVY, 0.012);
+  for (let level = 0; level <= MALL.storeys; level += 1) {
+    for (const up of [0.06, LIFT.height + 0.1]) {
+      const z = level * MALL.storey + up;
+      if (level > 0 || up > 1) for (const x of [-hw, hw]) a.box([0.08, hd * 2, 0.1], [x, 0, z], NAVY);
+      if (level > 0 || up > 1) a.box([hw * 2, 0.08, 0.1], [0, -hd, z], NAVY);
+      if (up > 1) a.box([hw * 2, 0.08, 0.1], [0, hd, z], NAVY);
+    }
+    a.box([0.12, 0.05, 0.34], [hw + 0.12, hd + 0.03, level * MALL.storey + 1.15], BRASS, 0.01);
+    for (const [k, up] of [1.08, 1.22].entries()) a.cylinder(0.032, 0.02, [hw + 0.12, hd + 0.055, level * MALL.storey + up], k ? 0xffe2a8 : WARM, 0, 12, { turn: [-Math.PI / 2, 0, 0], glow: true });
+  }
+  a.box([hw * 2 + 0.2, hd * 2 + 0.2, 0.12], [0, 0, top + 0.06], NAVY, 0.02);
+  a.cylinder(0.3, 0.09, [0, 0, top - 0.09], IRON, 0.01, 16);
+  return a;
+}
+
+function car(): Carver {
+  const a = new Carver(3204, 0);
+  a.box([CAR_W, CAR_D, 0.1], [0, 0, -0.05], blend(NAVY, 0, 0.2), 0.012);
+  a.box([CAR_W - 0.12, CAR_D - 0.12, 0.012], [0, 0, 0.004], 0xa66f45);
+  a.box([CAR_W, CAR_D, 0.12], [0, 0, LIFT.height + 0.06], NAVY, 0.02);
+  a.box([CAR_W - 0.5, CAR_D - 0.5, 0.02], [0, 0, LIFT.height - 0.01], WARM, 0, LIT);
+  for (const x of [-1, 1]) for (const y of [-1, 1]) a.box([0.05, 0.05, LIFT.height], [x * (CAR_W / 2 - 0.025), y * (CAR_D / 2 - 0.025), LIFT.height / 2], BRASS, 0.006);
+  for (const z of [0.12, RAILING - 0.12]) {
+    a.tube([[-CAR_W / 2 + 0.08, CAR_D / 2 - 0.1, z], [-CAR_W / 2 + 0.08, -CAR_D / 2 + 0.08, z], [CAR_W / 2 - 0.08, -CAR_D / 2 + 0.08, z], [CAR_W / 2 - 0.08, CAR_D / 2 - 0.1, z]], z > 0.5 ? 0.024 : 0.014, z > 0.5 ? BRASS : STEEL, 6);
+  }
+  a.box([0.05, 0.24, 0.52], [CAR_W / 2 - 0.05, 0.5, 1.25], BRASS, 0.008);
+  for (let i = 0; i <= MALL.storeys; i += 1) a.cylinder(0.034, 0.02, [CAR_W / 2 - 0.075, 0.5, 1.07 + i * 0.12], WARM, 0, 12, { turn: [0, -Math.PI / 2, 0], glow: true });
+  for (let i = 0; i < 4; i += 1) a.tube([[(i % 2 ? 1 : -1) * 0.12, (i < 2 ? 1 : -1) * 0.1, LIFT.height + 0.12], [(i % 2 ? 1 : -1) * 0.12, (i < 2 ? 1 : -1) * 0.1, LIFT.height + 0.4]], 0.012, IRON, 4);
+  return a;
+}
+
+export const ESCALATOR_PROPS: Readonly<Record<string, () => Carver>> = { escalator: frame, escalator_step: stair, lift_shaft: shaft, lift_car: car };
