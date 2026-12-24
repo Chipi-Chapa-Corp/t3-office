@@ -113,11 +113,11 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
       const settled = landing < surface ? movePlayer(moved, moved, colliders, layout, rise + landing) : moved;
       const { x, z, floor } = world.floors.walk(standing, { x: toWorldX(settled.x), z: toWorldZ(settled.y) }, 0);
       const to = { x: toLayoutX(x), y: toLayoutY(z), floor };
+      if (dx > 0 && standing.x > 57.3 && standing.x < 58.9 && standing.z > 82 && standing.z < 83.5) {
+        console.log("STEP", JSON.stringify({ standing, target: [toWorldX(target.x), toWorldZ(target.y)], moved: [toWorldX(moved.x), toWorldZ(moved.y), moved.hitWall], settled: [toWorldX(settled.x), toWorldZ(settled.y)], to: [x, z, floor], rise, surface, upstairs: world.isUpstairs({ x, z, floor }), known: reached.has(keyOf(to.x, to.y)), touching: colliders.filter((one) => distanceToCollider(one, target.x, target.y) < PLAYER_COLLISION_RADIUS) }));
+      }
       if (world.isUpstairs({ x, z, floor })) continue;
       const missedBy = Math.hypot(to.x - target.x, to.y - target.y);
-      if (dx > 0 && Math.abs(standing.x - 58.4) < 0.45 && standing.z > 80 && standing.z < 85.5) {
-        console.log("STEP", JSON.stringify({ standing, target: [toWorldX(target.x), toWorldZ(target.y)], moved: [toWorldX(moved.x), toWorldZ(moved.y), moved.hitWall], settled: [toWorldX(settled.x), toWorldZ(settled.y)], to: [x, z, floor], rise, surface, known: reached.has(keyOf(to.x, to.y)), touching: colliders.filter((one) => distanceToCollider(one, target.x, target.y) < PLAYER_COLLISION_RADIUS) }));
-      }
       if (missedBy > 2) {
         if (gapAt(target.x, target.y) > radius + TOUCH_GAP && !moved.hitWall && !settled.hitWall) {
           invisibleWalls.push({ x: toWorldX(target.x), z: toWorldZ(target.y), what: "nothing visible" });
