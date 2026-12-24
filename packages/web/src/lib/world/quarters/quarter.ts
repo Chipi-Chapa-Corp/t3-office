@@ -1,5 +1,5 @@
 import type { QuarterName } from "@t3-office/protocol";
-import type { QuarterPlan, Survey } from "../cityPlan.ts";
+import type { GroundSurvey, QuarterPlan } from "../cityPlan.ts";
 import type { FloorPlan } from "../floors.ts";
 import type { Quad } from "../plan.ts";
 import { Shops } from "../shops.ts";
@@ -14,13 +14,13 @@ const CLOSE_BEYOND = 54;
 export interface StandingQuarter {
   readonly blueprint: QuarterBlueprint;
   readonly ward: Ward;
-  readonly groundAt: Survey;
+  readonly survey: GroundSurvey;
   readonly floors: readonly FloorPlan[];
 }
 
 export interface QuarterOffice {
   readonly draw: () => Promise<QuarterBlueprint>;
-  readonly survey: (plan: QuarterPlan) => Survey;
+  readonly survey: (plan: QuarterPlan) => GroundSurvey;
 }
 
 function* settle(name: QuarterName, blueprint: QuarterBlueprint, survey: QuarterOffice["survey"]): Generator<void, StandingQuarter> {
@@ -31,7 +31,7 @@ function* settle(name: QuarterName, blueprint: QuarterBlueprint, survey: Quarter
   yield;
   const floors = shops.planFloors();
   yield;
-  return { blueprint, ward, groundAt: survey(plan), floors };
+  return { blueprint, ward, survey: survey(plan), floors };
 }
 
 export function gapTo({ x0, x1, z0, z1 }: Quad, x: number, z: number): number {
