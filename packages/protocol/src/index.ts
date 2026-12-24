@@ -1,5 +1,6 @@
 export * from "./t3.ts";
 export * from "./userColor.ts";
+export * from "./arcade/claw.ts";
 export * from "./arcade/game.ts";
 export * from "./arcade/moonCat.ts";
 export * from "./arcade/moonStep.ts";
