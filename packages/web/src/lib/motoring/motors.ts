@@ -1,5 +1,6 @@
 import { type Collider, type Course, type DriveThing, getOfficeExteriorBounds, type OfficeLayout, type ThingRequest, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { BenchStore } from "../benchStore.ts";
 import type { MovingPose } from "../driving.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { type FramedSpot, moveSpot, type ThingAreas } from "../things/areas.ts";
@@ -14,12 +15,14 @@ import { type Block, blockAt, blockOf, type MovingBlock } from "./bump.ts";
 import { CLIMBS, type Pose, restOn, type Terrain } from "./chassis.ts";
 import { Controls } from "./controls.ts";
 import { Motor, parkedAt } from "./motor.ts";
+import type { Mainspring } from "./mainspring.ts";
 import type { MotorStore } from "./motorStore.ts";
 import { MODELS, type MotorHome } from "./models.ts";
 import { surfaceAt } from "./underfoot.ts";
 import { stepAside } from "./wayside.ts";
 
 const REACHES = 1.2;
+const REACHES_KEY = 1.1;
 const FEELS = 7;
 const LEAVES_BELOW = 1.2;
 const BODY = 0.36;
@@ -42,6 +45,7 @@ export interface MotorWorld {
   readonly homes: readonly MotorHome[];
   readonly dark: number;
   readonly rain: number;
+  readonly benches: Pick<BenchStore, "get" | "work">;
   readonly heightAt: (x: number, z: number) => number;
   readonly solidsNear: (x: number, y: number) => readonly Collider[];
 }
@@ -63,6 +67,8 @@ function shiftCourse(course: Course, by: FramedSpot["origin"], sign: 1 | -1): Co
   const [x, y, z] = course.at;
   return { ...course, at: [x + by.x * sign, y, z + by.z * sign] };
 }
+
+const springNote = ({ id }: Motor): string => id.replace(":", "-");
 
 const wallOf = ({ x0, x1, z0, z1 }: Quad): Block => blockAt((x0 + x1) / 2, (z0 + z1) / 2, 0, (x1 - x0) / 2, (z1 - z0) / 2, 0);
 
@@ -172,6 +178,21 @@ export class Motors implements Carrier {
     const { driven } = this;
     if (driven) this.#drive(driven, world);
     for (const motor of this.#all) motor.step(now, dt);
+    const spent = driven?.spring?.tellSpent();
+    if (spent) world.benches.work(springNote(driven!), spent);
+  }
+
+  keyholeNear([x, z]: Spot): { readonly motor: Motor; readonly spring: Mainspring } | null {
+    for (const motor of this.#all) {
+      if (!motor.spring || !motor.isStanding) continue;
+      const { x: holeX, z: holeZ } = motor.keyhole;
+      if (Math.hypot(holeX - x, holeZ - z) < REACHES_KEY) return { motor, spring: motor.spring };
+    }
+    return null;
+  }
+
+  crank(motor: Motor): void {
+    this.#world!.benches.work(springNote(motor), motor.spring!.crank());
   }
 
   isAboard(id: string): boolean {
@@ -190,7 +211,7 @@ export class Motors implements Carrier {
   seatNear([x, z]: Spot, isTaken: (id: string) => boolean): TownSeat | null {
     let [best, least]: [TownSeat | null, number] = [null, REACHES];
     for (const motor of this.#all) {
-      if (!motor.isStanding || Math.hypot(motor.pose.x - x, motor.pose.z - z) > FEELS) continue;
+      if (!motor.isStanding || motor.isUnderCover || Math.hypot(motor.pose.x - x, motor.pose.z - z) > FEELS) continue;
       motor.model.places.forEach((place, index) => {
         const [doorX, doorZ] = motor.beside(place);
         const away = Math.hypot(doorX - x, doorZ - z);
@@ -260,6 +281,7 @@ export class Motors implements Carrier {
     const { now, areas } = world;
     const place = this.#store.places.get(motor.id)?.place ?? null;
     motor.isRunning = place?.type === "held";
+    motor.spring?.hear(world.benches.get(springNote(motor)), place !== null, now);
     if (place?.type === "held") {
       const report = this.#store.reportOn(motor.id);
       if (report && !this.#isMine(motor)) motor.hear(shiftCourse(report.course, areas.streetOrigin(report.isSouth), 1), now);
@@ -315,7 +337,7 @@ export class Motors implements Carrier {
     const { now, dt, dark, rain } = world;
     const chassis = motor.takeWheel();
     const pedals = this.#leaving === null ? this.controls.pedals : { drive: motor.isStanding ? 0 : -Math.sign(motor.speed), steer: 0, isHandbrakeOn: true };
-    chassis.drive(pedals, this.#terrain(motor, world), dt);
+    chassis.drive(motor.spring?.pull(pedals, motor.speed) ?? pedals, this.#terrain(motor, world), dt);
     motor.lights = this.controls.lights({ dark, rain, steer: chassis.body.steer });
     const strength = chassis.takeHit();
     if (strength > 0.6) this.#knocks.push({ at: [chassis.body.x, chassis.body.z], strength });

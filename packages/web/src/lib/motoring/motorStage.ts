@@ -7,10 +7,12 @@ import type { Placement } from "../world/plan.ts";
 import { GROUND_SIZE, WHEEL_RADIUS, WHEEL_WIDTH } from "../world/vehicles/catalog.ts";
 import { glazing, LIGHTS } from "../world/vehicles/fleet.ts";
 import { placeHelm } from "./aboard.ts";
+import type { Mainspring } from "./mainspring.ts";
 import type { Motor } from "./motor.ts";
 import { type Dial, DIAL_FROM, DIAL_SWEEP, readDials } from "./models.ts";
 import { PARTS } from "./parts.ts";
 
+const TAU = Math.PI * 2;
 const ORDERS_WITHIN = 70;
 const DETAIL_REACH = 40;
 const DETAIL_SLACK = 5;
@@ -20,9 +22,12 @@ const BLINK_MS = 740;
 const INSIDE = 2;
 const [HELM, SPEED, REVS, WHEELS, DOORS] = [1, 2, 3, 4, 8] as const;
 const CLEAR_PARTS = 2;
+const CLOCKWORK_PARTS = [PARTS.key, PARTS.cover] as const;
 const NOWHERE = { x: 0, y: 0, z: 0, rotY: 0, scale: 1, isShadowless: true } as const;
 
-type Detail = "near" | "far" | "away";
+const PILE = { back: 2.05, narrower: 0.35, flat: 0.07, shorter: 0.72 } as const;
+
+type Detail = "near" | "far" | "covered";
 
 interface Shown {
   readonly first: number;
@@ -89,7 +94,7 @@ export class MotorStage {
     let parts = 0;
     this.#shown = motors.map(({ model }) => {
       const first = parts;
-      parts += DOORS + model.doors.length;
+      parts += DOORS + model.doors.length + (model.clockwork ? CLOCKWORK_PARTS.length : 0);
       return { first, detail: null, lights: -1 };
     });
     this.#solid = new KitBatch(
@@ -101,6 +106,7 @@ export class MotorStage {
         place(PARTS.needle),
         ...Array.from({ length: 4 }, () => place(PARTS.wheel + model.wheels.style)),
         ...model.doors.map((_, door) => place(home.model + PARTS.door + door)),
+        ...(model.clockwork ? CLOCKWORK_PARTS.map((part) => place(home.model + part)) : []),
       ]),
       "street",
     );
@@ -117,7 +123,9 @@ export class MotorStage {
     const { wheels, handling } = model;
     const { first } = shown;
     const away = Math.hypot(pose.x - eye.x, pose.y - eye.y, pose.z - eye.z);
-    this.#setDetail(shown, i, motor, away < DETAIL_REACH + (shown.detail === "near" ? DETAIL_SLACK : 0) ? "near" : "far", away < INSIDE);
+    const detail = away < DETAIL_REACH + (shown.detail === "near" ? DETAIL_SLACK : 0) ? "near" : "far";
+    this.#setDetail(shown, i, motor, motor.spring?.cover === 1 ? "covered" : detail, away < INSIDE);
+    if (motor.spring) this.#drawClockwork(motor, motor.spring, first + DOORS + model.doors.length);
     const lights = blinking(lamps, now);
     if (shown.lights !== lights) {
       shown.lights = lights;
@@ -128,7 +136,7 @@ export class MotorStage {
     const { spread } = GROUND_SIZE;
     size.set((handling.halfWidth + spread) / (GROUND_SIZE.halfWidth + spread), 1, (handling.halfLength + spread) / (GROUND_SIZE.length / 2 + spread));
     clear.pose(i * CLEAR_PARTS + 1, placed.copy(ground).multiply(local.makeTranslation(0, GROUND_LIFT, 0)).scale(size));
-    if (shown.detail === "far") return;
+    if (shown.detail !== "near") return;
     clear.pose(i * CLEAR_PARTS, body);
     for (const [door, { side, front }] of model.doors.entries()) {
       const hinge = side * (handling.halfWidth - 0.05);
@@ -136,7 +144,8 @@ export class MotorStage {
       solid.pose(first + DOORS + door, placed.multiplyMatrices(body, local.multiply(spun.makeTranslation(-hinge, 0, -front))));
     }
     solid.pose(first + HELM, placeHelm(body, model.helm, placed).multiply(local.makeRotationY(steer * model.helm.perSteer)));
-    const readings = readDials(speed, gain, model);
+    const [pace, revs] = readDials(speed, gain, model);
+    const readings = [pace, motor.spring ? motor.spring.coiled / motor.spring.clockwork.turns : revs] as const;
     [SPEED, REVS].forEach((part, dial) => solid.pose(first + part, placeNeedle(body, model.dials[dial as 0 | 1], readings[dial as 0 | 1])));
     [wheels.front, wheels.rear].forEach(({ at: ahead, track }, axle) => {
       for (const [k, side] of [1, -1].entries()) {
@@ -147,11 +156,21 @@ export class MotorStage {
     });
   }
 
+  #drawClockwork({ body, berth }: Motor, { clockwork: { key }, hasKey, cover, coiled }: Mainspring, first: number): void {
+    const solid = this.#solid!;
+    solid.setVisible(first, hasKey);
+    solid.pose(first, placed.makeRotationX(-key.lean).setPosition(0, key.up, key.ahead).premultiply(body).multiply(local.makeRotationY(coiled * TAU)));
+    const off = 1 - THREE.MathUtils.smoothstep(cover!, 0, 1);
+    size.set(1 - off * PILE.narrower, 1 - off * (1 - PILE.flat), 1 - off * PILE.shorter);
+    solid.pose(first + 1, placed.makeTranslation(0, 0, -off * PILE.back).premultiply(berth).scale(size));
+  }
+
   #setDetail(shown: Shown, i: number, { home, model: { doors } }: Motor, detail: Detail, isInside: boolean): void {
     this.#clear!.setVisible(i * CLEAR_PARTS, detail === "near" && !isInside);
     if (shown.detail === detail) return;
     shown.detail = detail;
     const isNear = detail === "near";
+    this.#solid!.setVisible(shown.first, detail !== "covered");
     this.#solid!.reshape(shown.first, isNear ? home.model : home.model + PARTS.far);
     for (let part = 1; part < DOORS + doors.length; part += 1) this.#solid!.setVisible(shown.first + part, isNear);
   }

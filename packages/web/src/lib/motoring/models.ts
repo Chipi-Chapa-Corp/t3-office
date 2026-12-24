@@ -1,6 +1,7 @@
 import type { Posture } from "../world/seatPoses.ts";
 import type { Undercarriage } from "../world/vehicles/catalog.ts";
 import type { Handling } from "./chassis.ts";
+import type { Clockwork } from "./mainspring.ts";
 
 export interface Place {
   readonly ahead: number;
@@ -52,6 +53,7 @@ export interface Model {
   readonly dials: readonly [speed: Dial, revs: Dial];
   readonly voice: Voice;
   readonly paints: readonly number[];
+  readonly clockwork: Clockwork | null;
 }
 
 export const DIAL_FROM = -2.2;
@@ -69,11 +71,11 @@ const RIDES: Posture = { verb: "Get in", ...HIGH_SEAT };
 const ASTRIDE = { back: 0.02, thigh: -1.38, shin: -0.12, arm: 0, elbow: -0.8 } as const;
 const PERCHED: Posture = { verb: "Climb on", ...HIGH_SEAT, back: -0.04, shin: -0.5, arm: 0.1 };
 
-function wheeled(wheels: Undercarriage, handling: Omit<Handling, "wheelBase" | "track" | "leansIn">): Pick<Model, "wheels" | "handling"> {
-  return { wheels, handling: { ...handling, wheelBase: wheels.front.at - wheels.rear.at, track: Math.max(NARROWEST, wheels.front.track * 2), leansIn: wheels.front.track === 0 } };
+function wheeled(wheels: Undercarriage, handling: Omit<Handling, "wheelBase" | "track" | "leansIn">, clockwork: Clockwork | null = null): Pick<Model, "wheels" | "handling" | "clockwork"> {
+  return { wheels, clockwork, handling: { ...handling, wheelBase: wheels.front.at - wheels.rear.at, track: Math.max(NARROWEST, wheels.front.track * 2), leansIn: wheels.front.track === 0 } };
 }
 
-export type ModelName = "spider" | "riviera" | "woody" | "pickup" | "scooter";
+export type ModelName = "spider" | "riviera" | "woody" | "pickup" | "scooter" | "racer";
 
 export const MODELS: Readonly<Record<ModelName, Model>> = {
   spider: {
@@ -173,6 +175,22 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
     ],
     voice: { idle: 1200, redline: 6800, gears: [4.5, 8.5, 12.5, 17.5], cylinders: 1, horn: [622, 740] },
     paints: [0x9fd0b8, 0xb8402f, 0xf0e4cb],
+  },
+  racer: {
+    ...wheeled(
+      { style: "dish", radius: 0.32, width: 0.17, front: { at: 0.96, track: 0.56 }, rear: { at: -0.92, track: 0.57 } },
+      { halfWidth: 0.68, halfLength: 1.5, round: 0.24, push: 11, power: 88, topSpeed: 15, brakes: 13, grip: 1.15, softness: 0.4 },
+      { turns: 8, metresPerTurn: 22, key: { ahead: -1.06, up: 0.76, lean: 0.42 } },
+    ),
+    places: [{ ahead: -0.42, side: 0.01, hip: 0.37, door: null, posture: { verb: "Drive", ...LOW_SEAT } }],
+    doors: [],
+    helm: { ahead: -0.16, side: 0, up: 0.71, tilt: -1.2, radius: 0.185, ...ROUND },
+    dials: [
+      { ahead: 0.2, side: 0.1, up: 0.84, tilt: DIAL_TILT, radius: 0.055 },
+      { ahead: 0.2, side: -0.1, up: 0.84, tilt: DIAL_TILT, radius: 0.055 },
+    ],
+    voice: { idle: 700, redline: 5200, gears: [16], cylinders: 8, horn: [880, 1109] },
+    paints: [0xc9382c],
   },
 };
 

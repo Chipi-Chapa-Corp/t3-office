@@ -14,6 +14,7 @@ const SKIDS_FROM = 2.2;
 const WIND = 0.05;
 const THUD = 0.3;
 const HARD = 9;
+const PAWL = { winding: 2600, running: 3900, rings: 6, level: 0.35, seconds: 0.035 } as const;
 const NOISE_SECONDS = 2;
 
 interface Voice {
@@ -33,6 +34,7 @@ export class MotorSounds {
   readonly #sounds: () => OfficeSoundEngine;
   readonly #voices = new Map<string, Voice>();
   readonly #engines = new Map<number, AudioBuffer>();
+  readonly #clicks = new Map<string, number>();
   #noise: AudioBuffer | null = null;
   #wind: GainNode | null = null;
 
@@ -46,10 +48,11 @@ export class MotorSounds {
       this.hush();
       return;
     }
-    const audible = motors.all.filter((motor) => motor.isRunning && loudnessOf(motor.pose, ear) > 0);
+    const audible = motors.all.filter((motor) => motor.isAudible && loudnessOf(motor.pose, ear) > 0);
     for (const id of this.#voices.keys()) if (!audible.some((motor) => motor.id === id)) this.#stop(id);
     for (const motor of audible) this.#tune(this.#voices.get(motor.id) ?? this.#start(motor, outlet), motor, loudnessOf(motor.pose, ear), outlet.ctx.currentTime);
     this.#blow(motors.driven, outlet);
+    for (const { id, spring, pose } of motors.all) if (spring) this.#clack(id, spring.clicks, loudnessOf(pose, ear), outlet);
     for (const { at: [x, z], strength } of knocks) this.#thud(outlet, Math.min(1, strength / HARD) * loudnessOf({ x, z }, ear));
   }
 
@@ -129,6 +132,23 @@ export class MotorSounds {
     air.start();
     connect(wind);
     return wind;
+  }
+
+  #clack(id: string, clicks: number, loudness: number, { ctx, connect }: Outlet): void {
+    const before = this.#clicks.get(id) ?? clicks;
+    this.#clicks.set(id, clicks);
+    if (clicks === before || loudness <= 0) return;
+    const now = ctx.currentTime;
+    const [pawl, tin, out] = [ctx.createBufferSource(), ctx.createBiquadFilter(), ctx.createGain()];
+    pawl.buffer = this.#noiseOf(ctx);
+    Object.assign(tin, { type: "bandpass" });
+    tin.frequency.value = clicks > before ? PAWL.winding : PAWL.running;
+    tin.Q.value = PAWL.rings;
+    out.gain.setValueAtTime(PAWL.level * loudness, now);
+    out.gain.exponentialRampToValueAtTime(0.0001, now + PAWL.seconds);
+    pawl.connect(tin).connect(out);
+    connect(out);
+    pawl.start(now, Math.random() * (NOISE_SECONDS - PAWL.seconds), PAWL.seconds);
   }
 
   #thud({ ctx, connect }: Outlet, loudness: number): void {

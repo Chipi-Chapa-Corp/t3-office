@@ -4744,6 +4744,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           homes: motorHomesRef.current.homes,
           dark: 1 - smoothAtmoRef.current.day,
           rain: smoothAtmoRef.current.rain,
+          benches: propsRef.current.benchStore,
           heightAt: (x, z) => sampleGroundHeight(ground, x, z),
           solidsNear: (x, y) => [...collidersRef.current.around(x, y), ...things.stage.colliders.around(x, y), ...bodies],
         },
