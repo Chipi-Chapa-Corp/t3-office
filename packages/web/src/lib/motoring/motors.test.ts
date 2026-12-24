@@ -116,6 +116,26 @@ describe("a car that people share", () => {
     expect(gap(ann!, bob!)).toBeLessThan(0.03);
   });
 
+  it("counts as traffic while it rolls and as parked a while after it stops, whoever sits in it", () => {
+    const { players: [ann], pass } = meet(["ann"]);
+    const { motors } = ann!;
+    const atHome = motors.parked;
+    expect(atHome).toHaveLength(HOMES.length);
+    sitDown(ann!, []);
+    pass(0.5);
+    press(ann!, "KeyW");
+    pass(3);
+    expect([motors.poses.length, motors.parked.length]).toEqual([1, HOMES.length - 1]);
+    motors.controls.release("KeyW");
+    motors.controls.press("Space");
+    pass(9);
+    expect([motors.poses.length, motors.parked.length]).toEqual([0, HOMES.length]);
+    const { parked } = motors;
+    expect(parked).not.toBe(atHome);
+    pass(1);
+    expect(motors.parked, "traffic looks for a way round only when a car stands somewhere else").toBe(parked);
+  });
+
   it("has one driver: who comes second is put back on the pavement", () => {
     const { players: [ann, bob], pass } = meet(["ann", "bob"]);
     sitDown(ann!, []);

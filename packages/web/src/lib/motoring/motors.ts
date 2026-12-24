@@ -91,6 +91,7 @@ export class Motors implements Carrier {
   readonly #send: (request: ThingRequest | DriveThing) => void;
   #homes: readonly MotorHome[] = [];
   #all: readonly Motor[] = [];
+  #parked: readonly Collider[] = [];
   #seen = new Map<string, unknown>();
   #seated: readonly string[] = [];
   #own: string | null = null;
@@ -115,7 +116,14 @@ export class Motors implements Carrier {
   }
 
   get poses(): readonly (MovingPose & { readonly halfWidth: number; readonly model: string })[] {
-    return this.#all.map(({ pose: { x, z, yaw }, speed, home, model: { handling } }) => ({ x, z, yaw, speed, halfWidth: handling.halfWidth, halfLength: handling.halfLength, model: home.model }));
+    return this.#all.filter(({ isParked }) => !isParked).map(({ pose: { x, z, yaw }, speed, home, model: { handling } }) => ({ x, z, yaw, speed, halfWidth: handling.halfWidth, halfLength: handling.halfLength, model: home.model }));
+  }
+
+  get parked(): readonly Collider[] {
+    const parked = this.#all.flatMap(({ isParked, collider }) => (isParked ? [collider] : []));
+    const isAsBefore = parked.length === this.#parked.length && parked.every(({ x, y }, i) => x === this.#parked[i]!.x && y === this.#parked[i]!.y);
+    if (!isAsBefore) this.#parked = parked;
+    return this.#parked;
   }
 
   read(id: string): Ticket | null {

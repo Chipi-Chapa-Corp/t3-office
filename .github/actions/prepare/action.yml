@@ -24,4 +24,5 @@ runs:
       if: steps.content.outputs.needed
       with:
         cache: true
+        save-cache: ${{ github.event_name == 'push' }}
         require-lockfile: true
