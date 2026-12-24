@@ -9,6 +9,7 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
+import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { openParcel } from "../world/parcel.ts";
 import { toWorldSpot } from "../world/plan.ts";
@@ -22,6 +23,7 @@ import { Venues } from "./venues.ts";
 const BUDGET = { kilobytes: 250, shadedCorners: 30_000 } as const;
 const STRIDE = 0.1;
 const ARM = 1.35;
+const SLACK = 0.03;
 const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>("./*/models.ts");
 const venues = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
 const packs = new Map<string, { readonly bytes: ArrayBuffer; readonly corners: number }>();
@@ -89,14 +91,14 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const placed = [...pieces, ...Object.values(moving)];
     expect(new Set(placed.map(({ asset }) => asset))).toEqual(new Set(Object.keys(solids)));
     expect(Object.keys(seats).filter((asset) => !(asset in solids))).toEqual([]);
-    const outside = placed.filter(({ asset, at, turn = 0, scale = [1, 1, 1], pitch = 0, roll = 0 }) => {
+    const outside = placed.flatMap(({ asset, at, turn = 0, scale = [1, 1, 1], pitch = 0, roll = 0 }) => {
       const { low, high } = kit.models.find((model) => model.name === asset)!;
-      const box = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high));
-      const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(32));
-      box.applyMatrix4(spot);
-      return box.min.x < -room.halfWidth - 0.03 || box.max.x > room.halfWidth + 0.03 || box.min.z < room.back - 0.03 || box.max.z > room.front + 0.03 || box.min.y < -0.03 || box.max.y > room.height + 0.03;
+      const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
+      const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
+      const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -min.y, ceiling: max.y - room.height };
+      return Object.entries(beyond).flatMap(([side, by]) => (by > SLACK ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
     });
-    expect(outside.map(({ asset, at }) => `${asset} at ${at.map((side) => side.toFixed(2)).join(", ")}`)).toEqual([]);
+    expect(outside).toEqual([]);
   });
 
   it("lets a visitor walk from the door to every seat and up to the keeper", async () => {
