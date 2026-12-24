@@ -960,9 +960,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
   const skateparkRef = useRef<{ readonly key: string; readonly mesh: THREE.Group } | null>(null);
   const exteriorRef = useRef<Neighbourhood | null>(null);
-  const [things] = useState(
-    () => new Things(props.thingStore, (request) => propsRef.current.onThing(request), () => propsRef.current.soundEngine),
-  );
+  const tellWhereIAm = () => {
+    const { x, y, facing, sittingOnId } = localPosRef.current!;
+    if (sittingOnId) return;
+    propsRef.current.onMoveSelf(Math.round(x), Math.round(y), facing, Math.round(skateparkAirRef.current.airY * 100) / 100);
+  };
+  const [things] = useState(() => {
+    const send = (request: ThingRequest | ThingSignal) => {
+      tellWhereIAm();
+      propsRef.current.onThing(request);
+    };
+    return new Things(props.thingStore, send, () => propsRef.current.soundEngine);
+  });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
   const thingHintElRef = useRef<HTMLDivElement | null>(null);
   const getGroundWorld = (): GroundWorld => ({
@@ -999,9 +1008,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const world = getHandsWorld();
     if (!world) return false;
     const { self } = world;
-    const tellWhereIAm = () => propsRef.current.onMoveSelf(Math.round(self.x), Math.round(self.y), self.facing);
     const toFurniture = [...furnitureByIdRef.current.values()].map((item) => Math.hypot(item.x - self.x, item.y - self.y));
-    tellWhereIAm();
     if (!things.hands[key](world, Math.min(...toFurniture))) return false;
     tellWhereIAm();
     return true;
