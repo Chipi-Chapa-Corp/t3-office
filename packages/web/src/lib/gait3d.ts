@@ -392,7 +392,6 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
 
   const pose = (height: number) => {
     bodyPivot.position.y = height * (legLength / scale);
-    bodyPivot.updateMatrixWorld();
     for (const foot of feet) reachAnkle(foot);
   };
 
@@ -408,7 +407,7 @@ export function createGait({ root, bodyPivot, legs }: GaitBody): Gait {
     },
     step(dt, isGrounded) {
       bodyPivot.position.y = 0;
-      root.updateMatrixWorld(true);
+      bodyPivot.updateWorldMatrix(true, false);
       point.set(0, 0, 1).transformDirection(bodyPivot.matrixWorld);
       yaw = Math.atan2(point.x, point.z);
       const moved = isActive ? Math.hypot(root.position.x - lastRoot.x, root.position.z - lastRoot.z) : 0;

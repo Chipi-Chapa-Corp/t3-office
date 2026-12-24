@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
   buildOfficeColliders,
+  createCollider,
+  distanceToCollider,
   getOfficeExteriorBounds,
   getSkateparkBounds,
   reanchorPointForLayoutShift,
@@ -16,6 +18,7 @@ import {
   isPointWalkable,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
+  sampleColliderSupportY,
 } from "./collisions.ts";
 import { freezeStaticFurniture, getFurnitureBaseY, syncFurnitureMeshTransform } from "./furniture3d.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
@@ -639,4 +642,26 @@ describe("office collisions", () => {
     expect(isPointWalkable(westOutdoorX, centerY, layout, 8)).toBe(true);
     expect(isPointWalkable(skate.x + skate.w / 2, skate.y + skate.h / 2, layout, 8)).toBe(true);
   });
+});
+
+it("stands on the highest solid under the feet, whatever its angle and rounding", () => {
+  let seed = 7;
+  const random = (from: number, to: number) => {
+    seed = (seed * 16807) % 2147483647;
+    return from + (seed / 2147483647) * (to - from);
+  };
+  const solids = Array.from({ length: 60 }, () =>
+    createCollider(random(0, 200), random(0, 200), random(1, 30), random(1, 30), random(0.05, 0.6), random(0, 7), random(0, 6)),
+  );
+  let raised = 0;
+  for (let i = 0; i < 3000; i += 1) {
+    const x = random(-20, 220);
+    const y = random(-20, 220);
+    const elevation = random(0, 0.5);
+    const underFeet = solids.filter((solid) => solid.top <= elevation + 0.24 && distanceToCollider(solid, x, y) <= 9 * 0.55);
+    const expected = Math.max(0, ...underFeet.map(({ top }) => top));
+    if (expected > 0) raised += 1;
+    expect(sampleColliderSupportY(x, y, 9, solids, elevation)).toBe(expected);
+  }
+  expect(raised).toBeGreaterThan(300);
 });

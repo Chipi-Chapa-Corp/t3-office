@@ -116,6 +116,7 @@ export function sampleColliderSupportY(
   let best = 0;
   for (const collider of colliders) {
     if (collider.top <= best || collider.top > currentElevY + 0.24) continue;
+    if (Math.abs(x - collider.x) > collider.reachX + footPad || Math.abs(y - collider.y) > collider.reachY + footPad) continue;
     if (distanceToCollider(collider, x, y) <= footPad) best = collider.top;
   }
   return best;

@@ -167,3 +167,20 @@ describe("legs move like legs", () => {
     expect((highest - lowest) * scale).toBeLessThan(0.16 * legLength);
   });
 });
+
+it("walks without recomputing the matrices of parts the legs do not carry", () => {
+  const root = new THREE.Group();
+  root.add(cloneModel("player")!);
+  const gait = createGait(findGaitBody(root)!);
+  const meshes: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    if (object instanceof THREE.Mesh) meshes.push(object);
+  });
+  const updates = meshes.flatMap((mesh) => [vi.spyOn(mesh, "updateMatrixWorld"), vi.spyOn(mesh, "updateWorldMatrix")]);
+  for (let frame = 0; frame < 30; frame += 1) {
+    root.position.z += 0.08;
+    gait.step(1 / 60, true);
+  }
+  expect(updates.length).toBeGreaterThan(20);
+  for (const update of updates) expect(update).not.toHaveBeenCalled();
+});
