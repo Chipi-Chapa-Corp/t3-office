@@ -8,26 +8,36 @@ const PATCH = 4;
 const MASK_SIZE = 1024;
 
 const BLADES = 1500;
-const FULL_WITHIN = 24;
+const FULL_WITHIN = 18;
 const GROWING_SHARE = 0.3;
-const STEPS_BY_LEVEL = [3, 2, 1, 1] as const;
 
-export function neededShare(distance: number): number {
-  return ((1 + GROWING_SHARE) * FULL_WITHIN) / distance;
+export function neededBlades(distance: number): number {
+  return BLADES * Math.min(1, ((1 + GROWING_SHARE) * FULL_WITHIN) / distance);
 }
+
+export const GRASS_LEVELS = [
+  { from: 0, steps: 3 },
+  { from: 9, steps: 2 },
+  { from: 32, steps: 1 },
+  { from: 45, steps: 1 },
+  { from: 64, steps: 1 },
+  { from: 90, steps: 1 },
+  { from: 128, steps: 1 },
+].map(({ from, steps }) => ({ from, steps, blades: Math.ceil(neededBlades(from)) }));
+
+type GrassLevel = (typeof GRASS_LEVELS)[number];
 
 export function levelAt(distance: number): number {
-  return Math.max(0, Math.min(STEPS_BY_LEVEL.length - 1, Math.floor(-Math.log2(neededShare(distance)))));
+  return GRASS_LEVELS.findLastIndex(({ from }) => distance >= from);
 }
 
-function patchGeometry(level: number, capacity: number): THREE.InstancedBufferGeometry {
-  const steps = STEPS_BY_LEVEL[level]!;
+function patchGeometry({ steps, blades }: GrassLevel, capacity: number): THREE.InstancedBufferGeometry {
   const rnd = seeded(77);
   const blade: number[] = [];
   const root: number[] = [];
   const index: number[] = [];
   const clumps = Array.from({ length: Math.ceil(BLADES / 9) }, () => [rnd() * PATCH, rnd() * PATCH, rnd()] as const);
-  for (let i = 0; i < BLADES / 2 ** level; i += 1) {
+  for (let i = 0; i < blades; i += 1) {
     const [cx, cz, hue] = clumps[i % clumps.length]!;
     const angle = rnd() * Math.PI * 2;
     const spread = Math.sqrt(rnd()) * 0.2;
@@ -97,7 +107,7 @@ float height = tall * (0.2 + reach);
 float keep = step(0.16, mask.r) * step(hash21(spot * 3.1), 0.25 + mask.r);
 float share = ${FULL_WITHIN}.0 / distance(cameraPosition, vec3(spot.x, uGround, spot.y));
 keep *= clamp((share * ${1 + GROWING_SHARE} - root.w) / (share * ${GROWING_SHARE}), 0.0, 1.0);
-height *= keep;
+height *= keep * pow(min(1.0, share), -0.35);
 float width = keep * 0.026 * (1.0 - t * 0.55) * (0.8 + 0.5 * seed) / min(1.0, share * ${1 + GROWING_SHARE / 2});
 float facing = blade.z + turn;
 vec2 side = vec2(cos(facing + 1.57), sin(facing + 1.57));
@@ -172,7 +182,7 @@ export class Grass {
     grassUniforms.uMaskArea.value.set(area.x0, area.z0, 1 / (area.x1 - area.x0), 1 / (area.z1 - area.z0));
     grassUniforms.uGround.value = ground;
     const lawnCount = this.#lawnCells.reduce((sum, isLawn) => sum + isLawn, 0);
-    this.#levels = STEPS_BY_LEVEL.map((_, level) => {
+    this.#levels = GRASS_LEVELS.map((level) => {
       const geometry = patchGeometry(level, lawnCount);
       const mesh = new THREE.Mesh(geometry, grassMaterial);
       mesh.receiveShadow = true;
