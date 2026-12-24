@@ -12,6 +12,8 @@ import type {
   UploadAttachmentInput,
 } from "@t3-office/protocol";
 import { T3AssetClient, type T3AssetLookup } from "./assetClient.ts";
+import { type PageWatch, type PreviewPage, T3PreviewClient } from "./previewClient.ts";
+import { T3Rpc } from "./rpc.ts";
 import {
   T3DeviceHubClient,
   type DeviceActionParams,
@@ -92,6 +94,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   readonly #mcp: T3McpClient;
   readonly #voice: T3VoiceClient;
   readonly #assets: T3AssetClient;
+  readonly #preview: T3PreviewClient;
   readonly #deviceHub: T3DeviceHubClient;
   #projects: T3Project[] = [];
   #projectsReadAt = 0;
@@ -114,7 +117,9 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     this.#transport = options.transport;
     this.#mcp = new T3McpClient(options.id, options.transport);
     this.#voice = new T3VoiceClient(options.transport);
-    this.#assets = new T3AssetClient(options.transport);
+    const rpc = new T3Rpc(options.transport);
+    this.#assets = new T3AssetClient(rpc);
+    this.#preview = new T3PreviewClient(options.transport, rpc);
     this.#deviceHub = new T3DeviceHubClient(options.transport, options.transport.baseUrl);
   }
 
