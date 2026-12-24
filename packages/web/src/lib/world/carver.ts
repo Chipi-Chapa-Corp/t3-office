@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Draft } from "./draft.ts";
 import { MATTE_CODE, type PackedGeometry } from "./kitFormat.ts";
+import { assemble } from "./assembly.ts";
 import { advanceOf, STROKES } from "./lettering.ts";
 import { Mesh, type Skin } from "./mesh.ts";
 import { seeded } from "./random.ts";
@@ -140,6 +141,7 @@ export class Carver {
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
   #caster: Carver | null = null;
+  #trim: Carver | null = null;
   #half: Mesh | null = null;
   #isMirrored = false;
 
@@ -152,6 +154,11 @@ export class Carver {
   get caster(): Carver {
     this.#caster ??= new Carver(1, 0, this.#stack);
     return this.#caster;
+  }
+
+  get trim(): Carver {
+    this.#trim ??= new Carver(1, 0, this.#stack);
+    return this.#trim;
   }
 
   mirrored(draw: () => void): void {
@@ -410,7 +417,8 @@ export class Carver {
 
   build(): PackedGeometry {
     if (this.#half) this.#mesh.reflect(this.#half);
-    return this.#mesh.pack(this.#reach);
+    const shaded = this.#mesh.pack(this.#reach);
+    return this.#trim ? assemble([{ geometry: shaded, matrix: null }, { geometry: this.#trim.build(), matrix: null }]) : shaded;
   }
 
   buildCaster(): PackedGeometry | null {
