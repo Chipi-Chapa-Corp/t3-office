@@ -75,11 +75,14 @@ function tools(a: Carver, x: number, y: number, z: number): void {
 export const MODELS = {
   ...KILN_MODELS,
   platform: carve(4200, 0, (a) => {
-    const { width, depth, height, step } = PLATFORM;
+    const { width, depth, height } = PLATFORM;
     a.box([width - 0.04, depth - 0.04, height - 0.03], [0, 0, (height - 0.03) / 2], WALNUT);
     const boards = 13;
     for (let i = 0; i < boards; i += 1) a.box([width, depth / boards - 0.005, 0.03], [0, ((i + 0.5) / boards - 0.5) * depth, height - 0.015], blend(OAK, WALNUT, a.random() * 0.3), 0.003);
-    a.box([step.width, step.tread, height / 2], [step.aside, (depth + step.tread) / 2, height / 4], OAK, 0.01);
+  }),
+  platform_step: carve(4218, 0, (a) => {
+    const { step, height } = PLATFORM;
+    a.box([step.width, step.tread, height / 2], [0, 0, height / 4], OAK, 0.01);
   }),
   wheel: carve(4201, 0.3, wheelFrame),
   wheel_head: carve(4202, 0, (a) => {
@@ -242,6 +245,7 @@ export const ANSWERS = {
   kiln_door: "use",
   kiln_fire: "built in",
   platform: "built in",
+  platform_step: "built in",
   wheel: "use",
   wheel_head: "use",
   rack: "built in",
