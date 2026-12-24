@@ -131,7 +131,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const shop = shopOf(trade);
     const room = roomOf(shop);
     const offered: Deed[] = [];
-    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], held: new Set() });
+    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
     const raising = raiseVenue(name, shop, room, { venue, kit: new Kit(kit), solids }, frameAt(shop, 0).benches);
     let raised = raising.next();
     while (!raised.done) raised = raising.next();
@@ -155,7 +155,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const watch = (from: number) => {
       const seen = new Map<string, Piece>();
       const running = venue.run({ ...stubRoom(room), move: (mover, piece) => seen.set(mover, piece) });
-      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], held: new Set() };
+      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], passers: [], held: new Set() };
       for (let clock = from; clock < 1000; clock += 1 / 60) running.step({ ...moment, clock });
       running.step({ ...moment, clock: 1000 });
       return seen;

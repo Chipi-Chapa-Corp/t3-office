@@ -462,15 +462,6 @@ export const SHOP_PROPS = {
     for (const x of SIDES) bear(a, x * 0.6, 0.1, 0.62, 0.22, x < 0 ? 0xd9b48a : 0x7a5a44);
     return a;
   },
-  window_globes: () => {
-    const a = new Carver(338, 0.3);
-    plinths(a, [0.62, 0.78, 0.62], CREAM);
-    for (const [x, z, color] of [[-0.48, 0.64, 0x3fa38c], [0, 0.8, 0xd4544a], [0.48, 0.64, 0x3f86b8]] as const) {
-      a.good("flask", () => a.lathe([[0.07, 0], [0.03, 0.05], [0.13, 0.18], [0.15, 0.28], [0.1, 0.4], [0.03, 0.46], [0.045, 0.52], [0, 0.62]], [x, 0, z], color, 12, { smooth: 60, glow: true }));
-    }
-    along(6, 1.3, (x) => jar(a, x, -0.2, Math.abs(x) < 0.24 ? 0.8 : 0.64, 0.11, any(a, [0xdfe8e4, 0xb8d4cc, 0xf0dca0]), CREAM));
-    return a;
-  },
   window_bike: () => {
     const a = new Carver(340, 0.3);
     a.box([1.4, 0.5, 0.2], [0, 0, 0.1], OAK, 0.015);
@@ -699,19 +690,6 @@ export const SHOP_PROPS = {
     for (let i = 0; i < 5; i += 1) a.ball(0.055, [0.19 + i * 0.03, 0, 0.7 + i * 0.075], 0x8a4a34, 1);
     a.tube([[-0.3, 0, 0.58], [-0.42, 0, 0.5], [-0.44, 0, 0.34]], 0.04, 0x8a4a34, 6);
     a.box([0.24, 0.28, 0.05], [0, 0, 0.69], 0x3f86b8, 0.02);
-    return a;
-  },
-  apothecary: () => {
-    const a = new Carver(361, 0.3);
-    a.box([1.3, 0.34, 1.1], [0, 0, 0.55], WHITE, 0.012, PAINTED);
-    for (let row = 0; row < 5; row += 1) along(5, 1.24, (x) => {
-      a.box([0.225, 0.02, 0.18], [x, -0.172, 0.16 + row * 0.2], CREAM, 0.008);
-      a.ball(0.016, [x, -0.19, 0.16 + row * 0.2], BRASS, 1);
-    });
-    a.box([1.34, 0.38, 0.045], [0, 0, 1.12], OAK, 0.012);
-    along(6, 1.2, (x, i) => (i % 2 ? jar(a, x, 0, 1.14, 0.22, any(a, [0xf4efe4, 0x54707a])) : bottle(a, x, 0, 1.14, 0.3, any(a, [0x3f6b4a, 0x3f6b8c, 0x8c5a2c]))));
-    a.box([0.34, 0.04, 0.1], [0, 0.13, 1.9], 0x3fa36a, 0, LIT);
-    a.box([0.1, 0.042, 0.34], [0, 0.13, 1.9], 0x3fa36a, 0, LIT);
     return a;
   },
   wheel_wall: () => {

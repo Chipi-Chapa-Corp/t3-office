@@ -31,7 +31,7 @@ class Client {
 
   step(clock: number, guests: readonly Omit<Guest, "isYou">[]): void {
     this.deeds = [];
-    const moment: Moment = { dt: FRAME, clock, hour: 12, day: 1, held: new Set(), guests: guests.map((guest) => ({ ...guest, isYou: guest.id === this.#id })) };
+    const moment: Moment = { dt: FRAME, clock, hour: 12, day: 1, held: new Set(), passers: [], guests: guests.map((guest) => ({ ...guest, isYou: guest.id === this.#id })) };
     this.#running.step(moment);
   }
 
