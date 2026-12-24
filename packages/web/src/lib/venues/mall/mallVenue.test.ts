@@ -1,5 +1,4 @@
 import { type Bench, BODY_SLAB, type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
-import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../../bake/bakeVenue.ts";
 import { ColliderField } from "../../colliderField.ts";
@@ -10,7 +9,8 @@ import { BLOCK_Y } from "../../world/levels.ts";
 import { openParcel } from "../../world/parcel.ts";
 import { inQuad } from "../../world/plan.ts";
 import { collidePieces } from "../livingVenue.ts";
-import type { Deed, LiveRoom, Piece, Room, VenuePack } from "../venue.ts";
+import { stubRoom } from "../testing/stubRoom.ts";
+import type { Deed, Piece, Room, VenuePack } from "../venue.ts";
 import { MALL_HALL } from "./mallHall.ts";
 import { climbAlong, ENTRANCE, ESCALATOR_RUN, ESCALATORS, floorsAt, INSIDE, type Level, LEVELS, LIFT, MALL, SIDE_DOOR, UNITS } from "./mallPlan.ts";
 import { MALL_SEATS } from "./mallSeats.ts";
@@ -24,13 +24,11 @@ const CELL = 0.2;
 const ARM = 1.3;
 
 let pack: VenuePack;
-let bytes: ArrayBuffer;
 let field: ColliderField;
 
 beforeAll(() => {
   stubBrowser();
-  bytes = bakeVenue(MODELS);
-  pack = openParcel<VenuePack>(bytes.slice(0));
+  pack = openParcel<VenuePack>(bakeVenue(MODELS));
   const { pieces } = venue.furnish(ROOM);
   field = new ColliderField([...collideSpaces(HOME, MALL_HALL.walls), ...collidePieces(HOME, pieces, pack.solids)]);
 }, 120_000);
@@ -63,18 +61,12 @@ function strollOn(level: Level): (readonly [number, number])[] {
 function open(): { step(clock: number): void; readonly deeds: Deed[]; readonly moved: Map<string, Piece>; readonly now: { clock: number } } {
   const notes = new Map<string, Bench>();
   const [deeds, moved, now]: [Deed[], Map<string, Piece>, { clock: number }] = [[], new Map(), { clock: 0 }];
-  const ignore = () => undefined;
-  const room: LiveRoom = {
-    room: ROOM,
-    inWorld: new THREE.Matrix4(),
+  const running = venue.run({
+    ...stubRoom(ROOM),
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "somebody", at: now.clock * 1000 }) },
     move: (mover, piece) => void moved.set(mover, piece),
     offer: (deed) => void deeds.push(deed),
-    pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore,
-    sculpt: () => ignore,
-    inRoom: ({ x, y, z }) => [x, y, z],
-  };
-  const running = venue.run(room);
+  });
   return {
     deeds, moved, now,
     step(clock) {

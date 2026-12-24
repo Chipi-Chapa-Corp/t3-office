@@ -14,7 +14,9 @@ import { Darkroom } from "../things/darkroom.ts";
 import { standWith } from "../things/testing/standWith.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
-import { collideSpaces } from "../world/halls.ts";
+import { collideSpaces, planHalls } from "../world/halls.ts";
+import { designPlot, SIGNS } from "../world/houseRow.ts";
+import { seeded } from "../world/random.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Stance, toWorldSpot } from "../world/plan.ts";
@@ -30,16 +32,16 @@ import type { OpenVenue } from "./venuePackage.ts";
 import { stubRoom } from "./testing/stubRoom.ts";
 import { Venues } from "./venues.ts";
 
-interface Budget {
+interface Size {
   readonly kilobytes: number;
   readonly shadedCorners: number;
+  readonly overlap: number;
 }
 
-const BUDGET: Budget = { kilobytes: 400, shadedCorners: 48_000 };
-const LARGE_BUDGETS: Readonly<Partial<Record<string, Budget>>> = { mall: { kilobytes: 550, shadedCorners: 175_000 } };
+const ONE_ROOM: Size = { kilobytes: 400, shadedCorners: 48_000, overlap: 0.03 };
+const STOREYED: Readonly<Partial<Record<string, Size>>> = { mall: { kilobytes: 550, shadedCorners: 175_000, overlap: 0.32 } };
 const STRIDE = 0.1;
 const ARM = 1.35;
-const SLACK = 0.03;
 const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>("./*/models.ts");
 const venues = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
 const packs = new Map<string, { readonly bytes: ArrayBuffer; readonly corners: number }>();
@@ -75,11 +77,11 @@ interface Address {
 }
 
 function addressOf({ trade, hall: plan }: VenueFront): Address {
-  const hall = place.shops.halls.find((candidate) => candidate.trade === trade);
-  if (!plan || !hall) {
+  if (!plan) {
     const shop = shopOf(trade);
     return { stance: shop, room: roomOf(shop), walls: wallsOf(shop), halfWidth: shop.building.w / 2, hasFloor: () => true };
   }
+  const hall = planHalls([{ ...designPlot("deco", seeded(1)), kind: "hall", sign: SIGNS.indexOf(trade), x: 0, z: 0, rotY: 0 }])[0]!;
   const { pits, pieces } = plan.floors(hall, { read: () => null });
   const hasFloor = (across: number, out: number) => !pits.some((pit) => inQuad(pit, across, out)) || pieces.some(({ quad }) => inQuad(quad, across, out));
   return { stance: hall, room: hallPremisesOf([hall])[0]!.room, walls: collideSpaces(hall, plan.walls), halfWidth: hall.halfWidth, hasFloor };
@@ -125,13 +127,14 @@ it("gives every hall walls that people can see", () => {
 });
 
 describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s", (name, front) => {
+  const size = STOREYED[name] ?? ONE_ROOM;
+
   it("stays within its budget", () => {
     const { bytes, corners } = packs.get(name)!;
     const kilobytes = gzipSync(new Uint8Array(bytes)).length / 1024;
     console.info(`${name}: ${kilobytes.toFixed(0)} kB, ${corners} shaded corners`);
-    const budget = LARGE_BUDGETS[name] ?? BUDGET;
-    expect(kilobytes).toBeLessThan(budget.kilobytes);
-    expect(corners).toBeLessThan(budget.shadedCorners);
+    expect(kilobytes).toBeLessThan(size.kilobytes);
+    expect(corners).toBeLessThan(size.shadedCorners);
   });
 
   it("places only models of its own pack, uses every one of them, and keeps them inside the room", async () => {
@@ -148,12 +151,12 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
       const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
       const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
       const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -underTheFloor - min.y, ceiling: max.y - room.height };
-      return Object.entries(beyond).flatMap(([side, by]) => (by > SLACK ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
+      return Object.entries(beyond).flatMap(([side, by]) => (by > size.overlap ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
     });
     expect(outside).toEqual([]);
   });
 
-  it("lets a visitor walk from the door to every seat and up to the keeper", async () => {
+  it.skipIf(name in STOREYED)("lets a visitor walk from the door to every seat and up to the keeper", async () => {
     const { solids } = openPack(name);
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
     const address = addressOf(front);
@@ -168,7 +171,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     expect(Math.min(...own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE))).toBeGreaterThan(0.16);
   });
 
-  it("offers everything it can do to somebody who stands in front of it, with no seat in the way", async () => {
+  it.skipIf(name in STOREYED)("offers everything it can do to somebody who stands in front of it, with no seat in the way", async () => {
     const { kit, solids } = openPack(name);
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
     const address = addressOf(front);

@@ -31,7 +31,7 @@ export function solidOf(triangles: Float32Array): Solid {
   return { triangles, grid, isFull: fill(grid, triangles) };
 }
 
-export function solidOfCarving(make: () => Carver): Solid {
+export function solidOfCarving(make: () => Pick<Carver, "build">): Solid {
   return solidOfModel(make().build());
 }
 
