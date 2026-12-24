@@ -83,6 +83,14 @@ export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: Thing
 export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
 export const CountThingSchema = z.object({ type: z.literal("count_thing"), id: ThingIdSchema, ...near, ...landing });
 export const MakeThingSchema = z.object({ type: z.literal("make_thing"), id: ThingIdSchema, what: makingSchema, ...near, ...landing });
+export const ShareThingSchema = z.object({
+  type: z.literal("share_thing"),
+  id: z.string().regex(/^[a-z_]+:[a-z0-9_-]{1,62}$/),
+  kind: z.string().regex(/^[a-z_]{1,48}$/),
+  part: z.number().int().min(0).max(9),
+  ...near,
+  ...landing,
+});
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
 
 export type Landing = Pick<LeftPlace, "frame" | "spot" | "flight">;
@@ -97,5 +105,10 @@ export type ThingRequest =
   | z.infer<typeof PutThingSchema>
   | z.infer<typeof KickThingSchema>
   | z.infer<typeof CountThingSchema>
-  | z.infer<typeof MakeThingSchema>;
+  | z.infer<typeof MakeThingSchema>
+  | z.infer<typeof ShareThingSchema>;
 export type ThingSignal = z.infer<typeof SignalThingSchema>;
+
+export function shareOf({ id, kind, part }: Pick<z.infer<typeof ShareThingSchema>, "id" | "kind" | "part">): { readonly piece: string; readonly what: string } {
+  return { piece: `${kind}:${id.slice(id.indexOf(":") + 1)}-${part}`, what: `shared${part}` };
+}
