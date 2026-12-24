@@ -21,7 +21,7 @@ export function FirstPersonHud({ isHoldingMouse }: { readonly isHoldingMouse: bo
           style={{
             position: "absolute",
             left: "50%",
-            top: "58%",
+            top: "5.5rem",
             transform: "translateX(-50%)",
             padding: "0.625rem 1rem",
             borderRadius: "999px",

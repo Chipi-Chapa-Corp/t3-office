@@ -3565,7 +3565,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const capturePointer = (pointerId: number) => {
-      if (!viewpoint?.isHoldingMouse) renderer.domElement.setPointerCapture(pointerId);
+      if (!viewpoint?.isFirstPerson) renderer.domElement.setPointerCapture(pointerId);
     };
 
     const press = (e: PointerAim) => {
