@@ -53,6 +53,7 @@ describe("city traffic", () => {
     const traffic = new Traffic(plan);
     const cars = traffic.rides.filter(({ asset }) => asset !== TRAM);
     let braked = 0;
+    traffic.step(STEP, 0, 0, []);
     for (let frame = 0; frame < 40 / STEP; frame += 1) {
       const before = traffic.rides.map((ride) => ({ ...ride }));
       const speeds = traffic.cars.map(({ speed }) => speed);
