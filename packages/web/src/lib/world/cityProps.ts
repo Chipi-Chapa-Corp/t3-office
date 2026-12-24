@@ -4,7 +4,7 @@ import { BALLOON_PROPS } from "./balloonProps.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
-import { blend, type Vec } from "./sculptor.ts";
+import { blend } from "./sculptor.ts";
 import { SWING_ROPE } from "./seatPoses.ts";
 import { carveWheel } from "./vehicles/trim.ts";
 

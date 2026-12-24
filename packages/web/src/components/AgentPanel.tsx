@@ -39,7 +39,6 @@ import {
   markImageFailed,
   markImageLoaded,
   resolveMediaSrc,
-  type ChatMarkdownProps,
 } from "./ChatMarkdown.tsx";
 
 export interface AgentPanelProps {

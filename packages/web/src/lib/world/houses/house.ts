@@ -2,15 +2,12 @@ import type { Glazing } from "../windows.ts";
 import { type Finish, fromLeft, type Opening } from "../masonry.ts";
 import type { Address, Building } from "../plan.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
+import { type Neighbour, neighboursOf, TOUCHING } from "./neighbours.ts";
 import { isReachedFromYard, roomBehind } from "./yard.ts";
 
 export const REVEAL = 0.2;
 export const TOWER = { reach: 1.95, inset: 0.8, apothem: 1.4 } as const;
-const TOUCHING = 0.3;
 const PASSAGE = 4.6;
-const OVERLAP = 0.4;
-const PARALLEL = 0.02;
-const NEARBY = 32;
 const NUMBERS: Readonly<Record<Address, number>> = { second_hand: 47, south_street_63: 63 };
 
 export type Side = -1 | 1;
@@ -74,32 +71,10 @@ export function isOpen({ gap }: Flank): boolean {
   return gap > PASSAGE;
 }
 
-const OPEN: Flank = { gap: Infinity, height: 0 };
-
 function flanksOf(b: Building, rows: readonly Building[]): Pick<Lot, "left" | "right"> {
-  const cos = Math.cos(b.rotY);
-  const sin = Math.sin(b.rotY);
-  let left = OPEN;
-  let right = OPEN;
-  for (let at = 0; at < rows.length; at += 1) {
-    const other = rows[at]!;
-    if (other === b || Math.abs(other.x - b.x) + Math.abs(other.z - b.z) > NEARBY) continue;
-    const turnCos = Math.abs(Math.cos(other.rotY - b.rotY));
-    const turnSin = Math.abs(Math.sin(other.rotY - b.rotY));
-    const dx = other.x - (Math.sin(other.rotY) * other.d) / 2 - b.x;
-    const dz = other.z - (Math.cos(other.rotY) * other.d) / 2 - b.z;
-    const along = dx * cos - dz * sin;
-    const away = dx * sin + dz * cos + b.d / 2;
-    const between = Math.abs(along) - b.w / 2 - (turnCos * other.w + turnSin * other.d) / 2;
-    const overlap = (b.d + turnSin * other.w + turnCos * other.d) / 2 - Math.abs(away);
-    if (overlap < OVERLAP || between < -TOUCHING) continue;
-    const gap = turnSin < PARALLEL && overlap > b.d - OVERLAP ? between : Math.max(between, TOUCHING);
-    if (gap >= (along < 0 ? left : right).gap) continue;
-    const flank: Flank = { gap, height: eavesOf(other) };
-    if (along < 0) left = flank;
-    else right = flank;
-  }
-  return { left, right };
+  const { left, right } = neighboursOf(b, rows);
+  const flankOf = ({ gap, building }: Neighbour): Flank => ({ gap, height: building ? eavesOf(building) : 0 });
+  return { left: flankOf(left), right: flankOf(right) };
 }
 
 export function surveyLots(buildings: readonly Building[]): ReadonlyMap<Building, Lot> {
