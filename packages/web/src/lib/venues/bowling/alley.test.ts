@@ -26,6 +26,7 @@ class Client {
       offer: (deed) => void this.deeds.push(deed),
       inRoom: ({ x, y, z }) => [x, y, z],
       sculpt: () => ignore,
+      isTaken: () => false,
       move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore, cast: ignore, prepare: ignore, enter: ignore,
     };
     this.#running = ALLEY.run(room);

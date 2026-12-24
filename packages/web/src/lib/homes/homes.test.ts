@@ -4,6 +4,7 @@ import { BenchStore } from "../benchStore.ts";
 import { Crowd } from "../people/crowd.ts";
 import { createSkeleton } from "../people/skeleton.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
+import { standWith } from "../things/testing/standWith.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece, Room } from "../venues/venue.ts";
 import { LYING } from "../world/seatPoses.ts";
 import { type LivingVenue, raiseVenue, standPiece } from "../venues/livingVenue.ts";
@@ -58,6 +59,7 @@ function live(household: Household) {
       read: (name) => notes.get(name) ?? null,
       write: (name, work) => void (work === "" ? notes.delete(name) : notes.set(name, { id: name, work, by: "you", at: clock * 1000 })),
     },
+    isTaken: () => false,
     move: (name, piece) => void shown.set(name, piece),
     pose: () => undefined,
     signal: () => undefined,
@@ -148,13 +150,14 @@ describe.each([
     const sounds = new OfficeSoundEngine();
     const [skeleton, crowd] = [createSkeleton(""), new Crowd(async () => new THREE.BufferGeometry())];
     const gate = { prepare: () => undefined, enter: () => undefined };
+    const things = standWith([]).stage;
     for (const { x0, x1, z0, z1 } of shell.rooms) {
       for (let x = x0 + 0.1; x < x1; x += 0.1) {
         for (let z = z0 + 0.1; z < z1; z += 0.1) {
           if (!reaches([x, z], 0.08)) continue;
           const spot = new THREE.Vector3(x, 0, z);
           const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
-          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null, look: "", skeleton, elsewhere: null }], selfId: "you", sounds, benches, crowd, gate });
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null, look: "", skeleton, elsewhere: null }], selfId: "you", sounds, benches, crowd, gate, things });
           for (const at of [...missed.values()]) {
             const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z));
             if (found && found.away < nearestSeat) missed.delete(placeOf(found));

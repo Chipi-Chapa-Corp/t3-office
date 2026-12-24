@@ -97,6 +97,7 @@ export interface LiveRoom<Moving extends string = string> {
   readonly room: Room;
   readonly notes: SharedNotes;
   readonly inWorld: THREE.Matrix4;
+  isTaken(asset: string): boolean;
   move(name: Moving, piece: Piece): void;
   pose(name: Moving, place: THREE.Matrix4): void;
   sculpt(kit: Kit, asset: string): (place: THREE.Matrix4) => void;

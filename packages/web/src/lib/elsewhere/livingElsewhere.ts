@@ -1,5 +1,6 @@
 import { type Collider, createCollider, ELSEWHERE_REACH, ELSEWHERE_X, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { Moment as CatMoment } from "../cat/journey.ts";
 import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Crowd } from "../people/crowd.ts";
@@ -66,6 +67,7 @@ export function collideBlock({ from, to }: Block): Collider {
 export class LivingElsewhere {
   readonly root = new THREE.Group();
   readonly seats: TownSeats;
+  cat: CatMoment | null = null;
   readonly #setting: Setting;
   readonly #fixtures: Fixture[];
   readonly #shafts: Shafts;
@@ -155,6 +157,7 @@ export class LivingElsewhere {
     }
     this.#rung = [];
     this.#voices.step(sounds, now.clock);
+    this.#shafts.step(now.clock % 86_400);
     this.#cast.step(crowd, IN_WORLD, originalOf);
   }
 
@@ -244,6 +247,7 @@ export class LivingElsewhere {
       },
       cast: (key, figure) => this.#cast.set(key, figure),
       inRoom: ({ x, y, z }) => this.toLocal(x, y, z),
+      lead: (cat) => (this.cat = cat && { ...cat, ...this.#toWorld([cat.x, cat.y, cat.z]) }),
       shift: passage.shift,
       become: passage.become,
       go: passage.go,

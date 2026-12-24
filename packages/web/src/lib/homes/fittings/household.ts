@@ -1,6 +1,6 @@
 import type { Piece, Ring, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { GROUNDED, LYING, pose } from "../../world/seatPoses.ts";
+import { GROUNDED, LYING, pose, type Posture } from "../../world/seatPoses.ts";
 import { DRAWER, FRIDGE, SPOUT, WARDROBE } from "../props/sizes.ts";
 import { type Fitting, STILL } from "./fitting.ts";
 import { plume } from "./plume.ts";
@@ -32,10 +32,12 @@ export function stand(...pieces: readonly Piece[]): Fitting {
   return { ...STILL, pieces };
 }
 
+const IN_THE_TUB: Posture = { ...GROUNDED, arm: 0.2, elbow: -0.5 };
+
 export const SEATS = {
   home_chair: [pose([0, 0.47, 0.02])],
   home_bed: [pose([0, 0.62, 1.12], 0, LYING)],
-  home_tub: [pose([-0.22, 0.34, 0.41], Math.PI / 2, GROUNDED)],
+  home_tub: [pose([-0.22, 0.34, 0.41], Math.PI / 2, IN_THE_TUB)],
   home_toilet: [pose([0, 0.43, 0.36])],
 } as const;
 

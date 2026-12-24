@@ -110,11 +110,11 @@ export const WARES = {
       if (isSip) print(a, `${i / 2}`, 0.017, { ...glass, spotOf: (x, up) => glass.spotOf(x + 0.021, up) }, z - 0.002, LABEL);
     }
     a.at([-radius - 0.004, 0, foot + 0.045], [0, -UP, 0], () => {
-      turned(a, [[0.016, -0.004], [0.017, 0.006], [0.0095, 0.009], [0.0095, 0.034], [0.0125, 0.037], [0.0125, 0.056], [0.0075, 0.06], [0, 0.061]], [0, 0, 0], BRASS, 12, POLISHED);
+      turned(a, [[0.016, -0.004], [0.017, 0.006], [0.0095, 0.009], [0.0095, 0.018], [0.0115, 0.02], [0.0115, 0.034], [0.0075, 0.037], [0, 0.038]], [0, 0, 0], BRASS, 12, POLISHED);
     });
-    a.tube([[-radius - 0.05, 0, foot + 0.042], [-radius - 0.053, 0, foot + 0.02], [-radius - 0.055, 0, foot - 0.004]], 0.0068, BRASS, 7, POLISHED);
-    a.cylinder(0.0045, 0.024, [-radius - 0.05, 0, foot + 0.05], BRASS, 0, 8, POLISHED);
-    a.box([0.011, 0.05, 0.0075], [-radius - 0.05, 0, foot + 0.077], GILT, 0.003, { ...POLISHED, turn: [0, 0, 0.5] });
+    a.tube([[-radius - 0.031, 0, foot + 0.042], [-radius - 0.033, 0, foot + 0.02], [-radius - 0.034, 0, foot - 0.004]], 0.0068, BRASS, 7, POLISHED);
+    a.cylinder(0.0045, 0.024, [-radius - 0.031, 0, foot + 0.05], BRASS, 0, 8, POLISHED);
+    a.box([0.011, 0.05, 0.0075], [-radius - 0.031, 0, foot + 0.077], GILT, 0.003, { ...POLISHED, turn: [0, 0, 0.5] });
     return a;
   },
   flask_liquid: () => {

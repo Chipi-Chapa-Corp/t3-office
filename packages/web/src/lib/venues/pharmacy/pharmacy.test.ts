@@ -36,6 +36,7 @@ class Town {
         read: (name) => this.notes.get(name) ?? null,
         write: (name, work) => void (work === "" ? this.notes.delete(name) : this.notes.set(name, { id: name, work, by: id, at: this.clock * 1000 })),
       },
+      isTaken: () => false,
       move: (mover, piece) => seen.set(mover, piece),
       sculpt: () => ignore,
       pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, direct: ignore,
