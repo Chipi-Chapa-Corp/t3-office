@@ -44,6 +44,10 @@ async function carve(work: CarveWork, helpers: readonly MessagePort[]): Promise<
   }
 }
 
+self.addEventListener("unhandledrejection", ({ reason }) => {
+  throw reason;
+});
+
 self.addEventListener("message", async ({ data: { work, label, isLast }, ports }: MessageEvent<CarveJob>) => {
   const [desk, ...helpers] = ports as [MessagePort, ...MessagePort[]];
   const goods = await carve(work, helpers);
