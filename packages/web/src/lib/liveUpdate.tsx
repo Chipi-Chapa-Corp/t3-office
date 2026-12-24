@@ -13,7 +13,7 @@ const INPUT_EVENTS = ["pointerdown", "pointermove", "wheel", "keydown", "visibil
 
 interface HotRuntime {
   registerApp?(App: ComponentType, prepared: Promise<unknown>): void;
-  applyUpdate(build: FrontendBuildInfo): void;
+  applyUpdate(build: FrontendBuildInfo, isUrgent: boolean): void;
 }
 
 declare global {
@@ -54,7 +54,7 @@ export function useLiveUpdate(build: FrontendBuildInfo | null, isBusy: boolean):
       window.clearTimeout(timer);
       timer = window.setTimeout(
         () => {
-          window.__T3_OFFICE_HOT__?.applyUpdate(build);
+          window.__T3_OFFICE_HOT__?.applyUpdate(build, false);
           waitForQuiet();
         },
         document.hidden ? HIDDEN_MS : QUIET_MS,
@@ -130,6 +130,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   const refusedEntries = new Set<string>();
   let registered: { readonly App: ComponentType; readonly prepared: Promise<unknown> } | null = null;
   let isUpdating = false;
+  let hasFailed = false;
 
   const render = (next: ComponentType) => {
     shown = next;
@@ -179,6 +180,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
     const { App: next, prepared } = registered!;
     await prepared;
     loadedApps.set(fileName(entryJs), next);
+    return next;
   };
 
   const update = async (build: FrontendBuildInfo, next: ComponentType) => {
@@ -190,6 +192,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
     try {
       await showUntilReady(next);
       currentEntry = entry;
+      hasFailed = false;
       removeStyles(workingStyles, build.cssFiles);
       window.__T3_OFFICE_VERSIONS__?.keep(build);
     } catch (error) {
@@ -212,13 +215,15 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
     registerApp(App, prepared) {
       registered = { App, prepared };
     },
-    applyUpdate(build) {
+    applyUpdate(build, isUrgent) {
+      hasFailed ||= isUrgent;
       if (isUpdating || !build.entryJs) return;
       const entry = fileName(build.entryJs);
       if (entry === currentEntry || refusedEntries.has(entry)) return;
       isUpdating = true;
-      const next = loadedApps.get(entry);
-      (next ? update(build, next) : load(build))
+      const loaded = loadedApps.get(entry);
+      Promise.resolve(loaded ?? load(build))
+        .then((next) => (loaded || hasFailed ? update(build, next) : undefined))
         .catch((error: unknown) => console.error("[t3-office] live update failed:", error))
         .finally(() => (isUpdating = false));
     },

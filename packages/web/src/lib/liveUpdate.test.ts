@@ -10,10 +10,10 @@ afterEach(() => {
 
 async function update(buildId: string, entryJs: string): Promise<void> {
   const build = { buildId, entryJs, earlyJs: entryJs, cssFiles: [], startFiles: [] };
-  window.__T3_OFFICE_HOT__!.applyUpdate(build);
+  window.__T3_OFFICE_HOT__!.applyUpdate(build, false);
   await import(/* @vite-ignore */ entryJs);
   await new Promise((resolve) => setImmediate(resolve));
-  window.__T3_OFFICE_HOT__!.applyUpdate(build);
+  window.__T3_OFFICE_HOT__!.applyUpdate(build, false);
 }
 
 it("shows the working version again when the next one crashes, and does not try that one twice", async () => {
@@ -74,6 +74,18 @@ it("keeps the working version on the screen until the next one has prepared its 
   await new Promise((resolve) => setTimeout(resolve));
   await update("next", entryJs);
   await vi.waitFor(() => expect(container.textContent).toBe("next"));
+  announceReady();
+});
+
+it("shows the next version as soon as it is loaded when the one on the screen fails meanwhile", async () => {
+  Object.assign(globalThis, { show: (text: string) => () => createElement("p", null, text) });
+  const container = document.body.appendChild(document.createElement("div"));
+  startApp(container, () => createElement("p", null, "stuck"), "/assets/old.js");
+  const entryJs = `data:text/javascript,window.__T3_OFFICE_HOT__.registerApp(show("rescue"))`;
+  const build = { buildId: "rescue", entryJs, earlyJs: entryJs, cssFiles: [], startFiles: [] };
+  window.__T3_OFFICE_HOT__!.applyUpdate(build, false);
+  window.__T3_OFFICE_HOT__!.applyUpdate(build, true);
+  await vi.waitFor(() => expect(container.textContent).toBe("rescue"));
   announceReady();
 });
 
