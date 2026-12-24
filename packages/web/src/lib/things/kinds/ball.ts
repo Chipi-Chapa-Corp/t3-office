@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.14;
@@ -16,16 +17,16 @@ const QUARTER = Math.PI / 2;
 const rest = { roll: 0, lift: RADIUS, motion: AT_REST };
 
 const AT_THE_CHEST: Hold = {
-  at: [0, 1.06, 0.36],
+  at: [0, 1.06, 0.375],
   turn: [0, 0, 0],
-  hands: [[-RADIUS - 0.01, -0.03, 0], [RADIUS + 0.01, -0.03, 0]],
+  hands: [clasp([0, 0, 0], RADIUS, [-1, -0.25, -0.15]), clasp([0, 0, 0], RADIUS, [1, -0.25, -0.15])],
   gaze: 0,
   view: { at: [0, -0.34, 0.52], turn: [0, 0, 0] },
 };
 const OVERHEAD: Hold = {
   at: [0, 1.72, 0.3],
   turn: [-0.6, 0, 0],
-  hands: [[-RADIUS * 0.8, -0.09, -0.03], [RADIUS * 0.8, -0.09, -0.03]],
+  hands: [clasp([0, 0, 0], RADIUS, [-0.75, -0.25, -0.6], [0.5, 1, 0]), clasp([0, 0, 0], RADIUS, [0.75, -0.25, -0.6], [-0.5, 1, 0])],
   gaze: -0.22,
   view: { at: [0, 0.16, 0.56], turn: [-0.6, 0, 0] },
 };

@@ -99,6 +99,19 @@ describe("a shop", () => {
     }
   });
 
+  it("is seen through its window from the pavement, the closer the better, and not from behind the house", () => {
+    for (const shop of place.shops.list) {
+      const seenFrom = (out: number) => {
+        const { x, z } = toWorldSpot(shop, 0, out);
+        return place.shops.windowAt(x, z);
+      };
+      expect(seenFrom(1)?.shop, shop.trade).toBe(shop);
+      expect(seenFrom(1)!.closeness).toBeGreaterThan(seenFrom(3)!.closeness);
+      expect(seenFrom(shop.back - 1)?.shop).not.toBe(shop);
+      expect(seenFrom(20)?.shop).not.toBe(shop);
+    }
+  });
+
   it("has nothing of the street standing inside it", () => {
     const intruders = place.plan.placements.filter(({ x, z }) => place.shops.roomAt(x, z));
     expect(intruders).toEqual([]);

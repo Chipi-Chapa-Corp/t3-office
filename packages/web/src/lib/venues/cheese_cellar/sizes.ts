@@ -1,5 +1,5 @@
-export const BAY = { width: 2.07, depth: 0.34, pier: 0.34, spring: 1.45, top: 2.8 } as const;
-export const VAULT = { depth: 2.15, spring: 1.72, rise: 1.06 } as const;
+export const BAY = { width: 2.07, depth: 0.34, pier: 0.34, spring: 1.92, rise: 0.64, top: 2.8 } as const;
+export const VAULT = { depth: 2.15, spring: 1.92, rise: 0.86 } as const;
 export const RACK = { width: 1.96, depth: 0.5, boards: [0.22, 0.66, 1.1, 1.54], thick: 0.035 } as const;
 export const COUNTER = { width: 2.5, depth: 0.74, top: 0.95 } as const;
 export const WHEEL = { radius: 0.28, height: 0.16, sliceTurn: Math.PI / 60, slices: 20 } as const;

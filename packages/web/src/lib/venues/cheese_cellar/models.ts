@@ -1,6 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { along, any, BRASS, CREAM, IRON, LIT, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import type { Answer } from "../../world/register.ts";
 import type { Recipes } from "../venue.ts";
 import { BALANCE, BARREL, BAY, BLOCK, CLOCHE, COUNTER, CRATE, RACK, STOOL, VAULT, WHEEL } from "./sizes.ts";
 
@@ -29,11 +30,11 @@ function wheel(a: Carver, radius: number, height: number, bulge: number, sides =
 export const MODELS = {
   brick_bay: () => {
     const a = new Carver(1201, 0.6);
-    const { width, depth, pier, spring, top } = BAY;
+    const { width, depth, pier, spring, rise, top } = BAY;
     const radius = (width - pier) / 2;
     const arch = Array.from({ length: ARCH_STEPS + 1 }, (_, i) => {
       const turn = Math.PI - (i / ARCH_STEPS) * Math.PI;
-      return [Math.cos(turn) * radius, spring + Math.sin(turn) * radius] as const;
+      return [Math.cos(turn) * radius, spring + Math.sin(turn) * rise] as const;
     });
     a.at([0, depth / 2, 0], [UP, 0, 0], () => {
       for (let i = 0; i < ARCH_STEPS; i += 1) {
@@ -44,8 +45,7 @@ export const MODELS = {
     });
     for (let i = 0; i < ARCH_STEPS + 1; i += 1) {
       const turn = Math.PI - (i / ARCH_STEPS) * Math.PI;
-      const reach = radius + 0.07;
-      a.box([0.17, depth + 0.05, 0.19], [Math.cos(turn) * reach, 0, spring + Math.sin(turn) * reach], BRICKS[(i % 3) + 1]!, 0.012, { turn: [0, UP - turn - UP, 0] });
+      a.box([0.17, depth + 0.05, 0.19], [Math.cos(turn) * (radius + 0.07), 0, spring + 0.09 + Math.sin(turn) * (rise - 0.02)], BRICKS[(i % 3) + 1]!, 0.012, { turn: [0, -turn, 0] });
     }
     return a;
   },
@@ -55,7 +55,7 @@ export const MODELS = {
     a.box([pier, depth, spring], [0, 0, spring / 2], MORTAR);
     a.box([pier + 0.08, depth + 0.08, 0.12], [0, 0, 0.06], STONE, 0.015);
     a.box([pier + 0.08, depth + 0.08, 0.09], [0, 0, spring - 0.045], STONE, 0.015);
-    const courses = 11;
+    const courses = 14;
     const rise = (spring - 0.24) / courses;
     for (let row = 0; row < courses; row += 1) {
       const z = 0.13 + rise * (row + 0.5);
@@ -90,16 +90,20 @@ export const MODELS = {
   },
   alpine_wheel: () => {
     const a = new Carver(1205, 0.12);
-    wheel(a, 0.2, 0.105, 0.006, 20);
-    for (const z of [0.03, 0.075]) a.ring(0.204, 0.005, [0, 0, z], RIND_DARK, 20, 4);
-    a.ring(0.13, 0.004, [0, 0, 0.105], RIND_DARK, 16, 4);
+    a.good("cheese", () => {
+      wheel(a, 0.2, 0.105, 0.006, 20);
+      for (const z of [0.03, 0.075]) a.ring(0.204, 0.005, [0, 0, z], RIND_DARK, 20, 4);
+      a.ring(0.13, 0.004, [0, 0, 0.105], RIND_DARK, 16, 4);
+    });
     return a;
   },
   waxed_ball: () => {
     const a = new Carver(1206, 0.12);
-    a.ball(0.15, [0, 0, 0.115], WHITE, 3, { ...PAINTED, stretch: [1, 1, 0.77] });
-    a.cylinder(0.055, 0.004, [0, 0, 0.228], CREAM, 0, 14);
-    a.write("T3", 0.045, [0, 0, 0.234], IRON, [-UP, 0, 0], 0.004);
+    a.good("cheese", () => {
+      a.ball(0.15, [0, 0, 0.115], WHITE, 3, { ...PAINTED, stretch: [1, 1, 0.77] });
+      a.cylinder(0.055, 0.004, [0, 0, 0.228], CREAM, 0, 14);
+      a.write("T3", 0.045, [0, 0, 0.234], IRON, [-UP, 0, 0], 0.004);
+    });
     return a;
   },
   ash_log: () => {
@@ -115,19 +119,23 @@ export const MODELS = {
   },
   blue_drum: () => {
     const a = new Carver(1208, 0.1);
-    a.lathe([[0.105, 0], [0.12, 0.02], [0.12, 0.17], [0.105, 0.19]], [0, 0, 0], CREAM, 16, { smooth: 40 });
-    for (let i = 0; i < 16; i += 1) {
-      const turn = a.random() * TAU;
-      a.ball(0.008 + a.random() * 0.012, [Math.cos(turn) * 0.119, Math.sin(turn) * 0.119, 0.03 + a.random() * 0.13], any(a, [0x6d8fa8, 0x4f7388, 0x8aa6a4]), 1);
-    }
-    a.cylinder(0.075, 0.006, [0, 0, 0.187], 0x58806f, 0, 14);
+    a.good("cheese", () => {
+      a.lathe([[0.105, 0], [0.12, 0.02], [0.12, 0.17], [0.105, 0.19]], [0, 0, 0], CREAM, 16, { smooth: 40 });
+      for (let i = 0; i < 16; i += 1) {
+        const turn = a.random() * TAU;
+        a.ball(0.008 + a.random() * 0.012, [Math.cos(turn) * 0.119, Math.sin(turn) * 0.119, 0.03 + a.random() * 0.13], any(a, [0x6d8fa8, 0x4f7388, 0x8aa6a4]), 1);
+      }
+      a.cylinder(0.075, 0.006, [0, 0, 0.187], 0x58806f, 0, 14);
+    });
     return a;
   },
   cloth_drum: () => {
     const a = new Carver(1209, 0.12);
-    a.lathe([[0.145, 0], [0.165, 0.02], [0.165, 0.2], [0.145, 0.22]], [0, 0, 0], LINEN, 14, { smooth: 40 });
-    for (const z of [0.045, 0.11, 0.175]) a.ring(0.167, 0.006, [0, 0, z], 0xb59b6e, 14, 4);
-    for (const turn of [0, UP]) a.box([0.3, 0.014, 0.008], [0, 0, 0.222], 0xb59b6e, 0, { turn: [0, 0, turn] });
+    a.good("cheese", () => {
+      a.lathe([[0.145, 0], [0.165, 0.02], [0.165, 0.2], [0.145, 0.22]], [0, 0, 0], LINEN, 14, { smooth: 40 });
+      for (const z of [0.045, 0.11, 0.175]) a.ring(0.167, 0.006, [0, 0, z], 0xb59b6e, 14, 4);
+      for (const turn of [0, UP]) a.box([0.3, 0.014, 0.008], [0, 0, 0.222], 0xb59b6e, 0, { turn: [0, 0, turn] });
+    });
     return a;
   },
   marble_counter: () => {
@@ -311,3 +319,36 @@ export const MODELS = {
     return a;
   },
 } satisfies Recipes;
+
+export const ANSWERS = {
+  brick_bay: "built in",
+  brick_pier: "built in",
+  vault_bay: "out of reach",
+  ripening_rack: "built in",
+  alpine_wheel: "use",
+  waxed_ball: "owes take",
+  ash_log: "owes take",
+  blue_drum: "owes take",
+  cloth_drum: "owes take",
+  marble_counter: "built in",
+  cutting_block: "built in",
+  great_wheel: "use",
+  great_slice: "use",
+  wire_bow: "use",
+  balance_stand: "built in",
+  balance_beam: "use",
+  balance_pan: "use",
+  brass_weight: "owes take",
+  cloche_plate: "built in",
+  cheese_cubes: "owes take",
+  cloche: "use",
+  desk_bell: "use",
+  hanging_cheeses: "out of reach",
+  cellar_lantern: "out of reach",
+  order_slate: "built in",
+  milk_can: "owes take",
+  straw_crate: "built in",
+  tasting_barrel: "built in",
+  milk_stool: "use",
+  grape_plate: "owes take",
+} satisfies Readonly<Record<keyof typeof MODELS, Answer>>;

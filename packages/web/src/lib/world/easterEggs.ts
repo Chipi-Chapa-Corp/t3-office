@@ -131,7 +131,7 @@ interface InteractiveSpot {
   readonly verb: string;
 }
 
-const INTERACT_META: Readonly<Record<string, { readonly reach: number; readonly hintY: number; readonly verb: string }>> = {
+export const INTERACT_META = {
   delorean: { reach: 3.1, hintY: 1.85, verb: "Hit 88 MPH" },
   tardis: { reach: 2.3, hintY: 3.1, verb: "Dematerialize" },
   companion_cube: { reach: 2.0, hintY: 1.25, verb: "Hug Companion Cube" },
@@ -156,7 +156,8 @@ const INTERACT_META: Readonly<Record<string, { readonly reach: number; readonly 
   deadlock_trooper: { reach: 1.9, hintY: 1.25, verb: "Secure Soul" },
   valheim_portal: { reach: 2.5, hintY: 2.6, verb: "Step into Portal" },
   valheim_runestone: { reach: 2.3, hintY: 2.3, verb: "Read Runestone" },
-};
+} satisfies Readonly<Record<string, { readonly reach: number; readonly hintY: number; readonly verb: string }>>;
+const metaOf: Readonly<Record<string, { readonly reach: number; readonly hintY: number; readonly verb: string }>> = INTERACT_META;
 
 function makePortalMesh(color: number, core: number): THREE.Group {
   const group = markPassable(new THREE.Group(), "hologram");
@@ -362,7 +363,7 @@ export class EasterEggs {
     ];
 
     for (const p of allPlacements) {
-      const meta = INTERACT_META[p.asset];
+      const meta = metaOf[p.asset];
       if (!meta) continue;
       this.#spots.push({
         kind: p.asset,

@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import type { Vec } from "../../world/sculptor.ts";
 import { boxBody, onItsSide } from "../spots.ts";
-import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
+import { clasp } from "../poses.ts";
+import { AT_REST, CALM, type Grip, THROW_AWAY, type ThingSpec } from "../thing.ts";
 
 const TUB = { foot: 0.1, rim: 0.135, height: 0.15 } as const;
 const HEAPS = [15, 11, 7, 3, 0] as const;
@@ -14,9 +14,9 @@ const BUTTER = 0xe9cc7c;
 const BOTTOM = 0x4a1512;
 const PUFFS = [0xfbeec2, 0xf6dc8c] as const;
 const STILL = new THREE.Matrix4();
-const palm: Vec = [-0.062, 0.06, 0];
-const scooping: Vec = [0.03, TUB.height + 0.03, 0];
-const atTheMouth: Vec = [0.1, 0.33, -0.17];
+const palm = clasp([0, 0.06, 0], (TUB.foot + TUB.rim) / 4 + 0.004, [-1, 0, 0], [0, 0, 1]);
+const scooping: Grip = { at: [0.02, TUB.height + 0.06, 0], palm: [0, -1, 0], fingers: null, fold: 0.4 };
+const atTheMouth: Grip = { at: [0.1, 0.33, -0.15], palm: [0, 0.3, -1], fingers: [-0.5, 1, 0], fold: 0.5 };
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 const assetAfter = (handfuls: number) => (handfuls === 0 ? "popcorn_tub" : `popcorn_tub#${handfuls}`);
 

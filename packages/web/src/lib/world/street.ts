@@ -109,11 +109,11 @@ function bollard(): Sculptor {
   return m;
 }
 
-export const STREET_PROPS: Record<string, () => Sculptor> = {
+export const STREET_PROPS = {
   bollard,
   bus_stop: busStop,
   planter,
   bleacher,
   chain_fence: chainFence,
   picnic_table: picnicTable,
-};
+} satisfies Record<string, () => Sculptor>;
