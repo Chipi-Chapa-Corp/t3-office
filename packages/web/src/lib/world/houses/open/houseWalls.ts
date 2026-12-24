@@ -3,7 +3,7 @@ import { type Building, type Quad, toWorldSpot } from "../../plan.ts";
 import { eavesOf } from "../house.ts";
 import type { Tenants } from "./addresses.ts";
 import { coverYardPerch } from "../yardPerch.ts";
-import { fenceYardStair, planYardStair } from "../yardStair.ts";
+import { type Barrier, fenceYardStair, planYardStair } from "../yardStair.ts";
 import { thingsIn } from "./hallThings.ts";
 import { layStairs, type StairLevel } from "../houseFloors.ts";
 import { BANISTER, STAIR } from "../stairSize.ts";
@@ -30,11 +30,6 @@ function pierce(building: Building, wall: Quad, [bottom, top]: Reach, doors: rea
     from = at + w / 2;
   }
   return [...parts, raiseWall(building, strip(from, end), [bottom, top])];
-}
-
-interface Barrier extends Quad {
-  readonly bottom: number;
-  readonly top: number;
 }
 
 function fenceStairs({ from }: HousePlan["stair"], { up, down }: StairLevel, y: number, above: number): Barrier[] {
