@@ -8,12 +8,12 @@ import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import type { VehiclePose, VehicleSpec } from "../vehicleRide.ts";
-import { drawBlueprint, outlineOf } from "./blueprint.ts";
+import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { ROAD_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
-import { collideProps } from "./solids.ts";
+import { collideProps, openColliders } from "./solids.ts";
 import { type TownSeat, TownSeats } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
@@ -71,14 +71,15 @@ export class Neighbourhood extends Place<Shops> {
   readonly #things: readonly ThingHome[];
   #night = 0;
 
-  constructor(layout: OfficeLayout, footprint: Footprint, { outline, city, fittings, garden, solids, ground } = drawBlueprint(layout, footprint)) {
+  constructor(layout: OfficeLayout, footprint: Footprint, { draw, rehearse }: Drafting = DRAFTING) {
+    const { outline, city, traffic, fittings, garden, solids, ground } = draw(layout, footprint);
     super(frameCity(layout, footprint), city, new Shops(city.buildings, fittings));
     this.outline = outline;
     this.ground = ground;
-    this.flow = new Traffic(city);
+    this.flow = new Traffic(city, traffic, rehearse);
     this.office = new OfficePlan(layout);
     this.garden = garden;
-    const { blocking, shrubs, stones } = solids;
+    const [blocking, shrubs, stones] = [solids.blocking, solids.shrubs, solids.stones].map(openColliders) as [Collider[], Collider[], Collider[]];
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];
     this.#shrubs = new ColliderField(shrubs);
@@ -93,9 +94,9 @@ export class Neighbourhood extends Place<Shops> {
     this.footprint = footprint;
   }
 
-  static around(layout: OfficeLayout, latest: Footprint, bounds: WorldBounds, previous: Neighbourhood | null, draw = drawBlueprint): Neighbourhood {
+  static around(layout: OfficeLayout, latest: Footprint, bounds: WorldBounds, previous: Neighbourhood | null, drafting = DRAFTING): Neighbourhood {
     const footprint = previous && encloses(previous.footprint, bounds) ? previous.footprint : latest;
-    return previous?.outline === outlineOf(layout, footprint) ? previous : new Neighbourhood(layout, footprint, draw(layout, footprint));
+    return previous?.outline === outlineOf(layout, footprint) ? previous : new Neighbourhood(layout, footprint, drafting);
   }
 
   get things(): readonly ThingHome[] {
