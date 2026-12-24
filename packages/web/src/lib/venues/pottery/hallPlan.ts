@@ -1,3 +1,4 @@
+import { ROOM_ECHO } from "../../audio/acoustics.ts";
 import { flat } from "../../world/floors.ts";
 import { encloseSpace, type HallPlan, type Space } from "../hall.ts";
 import { DOOR, PLATFORM, SHOP_ROOM, THICK, WINDOW } from "./sizes.ts";
@@ -11,6 +12,7 @@ const stepAt = (stage.x0 + stage.x1) / 2 + PLATFORM.step.aside;
 export const POTTERY_HALL: HallPlan = {
   spaces: [INSIDE],
   entrance: 0,
+  echo: ROOM_ECHO,
   ...encloseSpace(INSIDE, THICK, -front, [{ ...DOOR, isDoor: true }, { ...WINDOW, isDoor: false }]),
   floors: (at) => ({
     ...at,
