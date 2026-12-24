@@ -25,8 +25,8 @@ export function layTownEasterEggs(town: TownPlan): void {
   const z0 = upperSouth;
   const z1 = no - WALK_WIDTH;
 
-  town.put("delorean", x1 - 10.2, z0 + 2.6, Math.PI * 0.14);
-  town.glows.push({ x: x1 - 10.2, z: z0 + 2.6, radius: 4.5, color: 0x5beeff, strength: 0.7 });
+  town.put("delorean", x1 - 13.1, z0 + 2.6, Math.PI * 0.14);
+  town.glows.push({ x: x1 - 13.1, z: z0 + 2.6, radius: 4.5, color: 0x5beeff, strength: 0.7 });
 
   town.put("tardis", x0 + 4.3, z1 - 4.6, 0.25);
   town.glows.push({ x: x0 + 4.3, z: z1 - 4.6, radius: 4.2, color: 0x7acbff, strength: 0.7 });
@@ -38,7 +38,7 @@ export function layTownEasterEggs(town: TownPlan): void {
 
   town.put("companion_cube", x1 - 9.4, z1 - 6.7, -0.4);
   town.put("change_my_mind_desk", x0 + 14.3, z1 - 3.4, 0);
-  town.put("red_balloon_grate", x0 + 0.7, z1 - 8.2, Math.PI / 2);
+  town.put("red_balloon_grate", x0 + 0.7, z1 - 7.2, Math.PI / 2);
 }
 
 export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
