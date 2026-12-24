@@ -16,6 +16,7 @@ import { LINE_FOUR, shapeTramDriver, tramDriver } from "./homes/tramDriver.ts";
 import { HOME_PROPS } from "./props/common.ts";
 import { STAIRWELL_PROPS } from "./props/stairwell.ts";
 import { SYNTH_BUILDER_PROPS } from "./props/synthBuilder.ts";
+import { DESTINATIONS } from "./props/sizes.ts";
 import { TRAM_DRIVER_PROPS } from "./props/tramDriver.ts";
 import { type Bounds, depthOf, footprintsOf, walkFrom } from "./testing/floorPlan.ts";
 
@@ -46,7 +47,7 @@ function live(household: Household) {
   const { pieces, moving } = venue.furnish(ROOM);
   const notes = new Map<string, { readonly id: string; readonly work: string; readonly by: string; readonly at: number }>();
   const shown = new Map<string, Piece | boolean>(Object.entries(moving));
-  const play = vi.fn<LiveRoom["play"]>();
+  const [play, enter] = [vi.fn<LiveRoom["play"]>(), vi.fn<LiveRoom["enter"]>()];
   let clock = 1000;
   let deeds: Deed[] = [];
   const running = venue.run({
@@ -69,6 +70,9 @@ function live(household: Household) {
     direct: () => undefined,
     hang: () => undefined,
     inRoom: ({ x, y, z }) => [x, y, z],
+    prepare: () => undefined,
+    noteFrom: (place, copy, name) => notes.get(`${place}-${copy}-${name}`) ?? null,
+    enter,
   });
   const step = (seconds: number, rest: Partial<Moment> = {}) => {
     for (const end = clock + seconds; clock < end - 1e-6; ) {
@@ -79,7 +83,7 @@ function live(household: Household) {
   };
   step(1);
   const press = (verb: string) => deeds.find((deed) => deed.verb === verb)!.press();
-  return { placed: [...pieces, ...Object.values(moving)], notes, shown, play, step, press, deeds: () => deeds };
+  return { placed: [...pieces, ...Object.values(moving)], notes, shown, play, enter, step, press, deeds: () => deeds };
 }
 
 function raise(household: Household): LivingVenue {
@@ -143,6 +147,7 @@ describe.each([
     const missed = new Map(live(household).deeds().map((deed) => [placeOf(deed), deed.at]));
     const home = raise(household);
     const sounds = new OfficeSoundEngine();
+    const gate = { prepare: () => undefined, enter: () => undefined };
     const { stage: things } = standWith([]);
     for (const { x0, x1, z0, z1 } of shell.rooms) {
       for (let x = x0 + 0.1; x < x1; x += 0.1) {
@@ -150,7 +155,7 @@ describe.each([
           if (!reaches([x, z], 0.08)) continue;
           const spot = new THREE.Vector3(x, 0, z);
           const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
-          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, things });
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, gate, things });
           for (const at of [...missed.values()]) {
             const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z));
             if (found && found.away < nearestSeat) missed.delete(placeOf(found));
@@ -246,6 +251,35 @@ describe("line four", () => {
     expect(gone(0.5)).toBeGreaterThan(usual);
     for (let i = 0; i < 9; i += 1) press("KeyS");
     expect(gone(2)).toBe(0);
+  });
+
+  it("shows a name that is on no map only while the tram stands at its pole, and then the wall takes the driver in", () => {
+    const room = live(tramDriver([]));
+    const inTheCab = you([1.98, 0, -0.9], "tram_stool-0-0");
+    const nameOnTheRoll = () => DESTINATIONS.findIndex((name) => room.shown.get(`line_${name} is shown`));
+    const turnTheRoll = () => {
+      room.press("Turn the destination");
+      room.step(0.25);
+      return nameOnTheRoll();
+    };
+    expect(Math.max(...Array.from({ length: 5 }, turnTheRoll))).toBe(2);
+    room.press("Press for a stop");
+    for (let turns = 0; nameOnTheRoll() < 3 && turns < 200; turns += 1) turnTheRoll();
+    expect(nameOnTheRoll()).toBe(3);
+    expect(room.deeds().map(({ verb }) => verb)).toContain("Get on");
+    room.step(1 / 60, { ...inTheCab, held: new Set(["KeyW"]) });
+    expect(room.enter).not.toHaveBeenCalled();
+    room.step(30, inTheCab);
+    expect(room.enter).toHaveBeenCalledWith("line_four", String(ROOM.seed));
+  });
+
+  it("remembers who came: a second person in the photo and a second cap", () => {
+    const room = live(tramDriver([]));
+    const seen = () => ["photo_a_frame", "photo_a_joined", "cap_cap"].map((name) => room.shown.get(`${name} is shown`));
+    expect(seen()).toEqual([true, false, false]);
+    room.notes.set(`line_four-${ROOM.seed}-together`, { id: "", work: "yes", by: "you", at: 1 });
+    room.step(1 / 60);
+    expect(seen()).toEqual([false, true, true]);
   });
 
   it("halts at the pole for somebody who presses there, and goes on", () => {
