@@ -23,6 +23,7 @@ export const GOOD_KINDS = {
   bun: { name: "Bun", material: "crust", isRound: true },
   cake: { name: "Cake", material: "crust" },
   candlestick: { name: "Candlestick", material: "metal" },
+  car_key: { name: "Car key", material: "metal" },
   cheese: { name: "Cheese", material: "flesh" },
   coat: { name: "Coat", material: "cloth" },
   croissant: { name: "Croissant", material: "crust" },

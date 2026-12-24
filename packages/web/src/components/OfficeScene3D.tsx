@@ -4751,6 +4751,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           place,
           areas: new ThingAreas(layout, place),
           homes: motorHomesRef.current.homes,
+          gate: null,
+          things: things.store,
           dark: 1 - smoothAtmoRef.current.day,
           rain: smoothAtmoRef.current.rain,
           benches: propsRef.current.benchStore,

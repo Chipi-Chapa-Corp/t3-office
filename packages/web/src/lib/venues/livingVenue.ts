@@ -206,6 +206,7 @@ export class LivingVenue {
         read: (note) => this.#benches.get(`${this.#name}-${note}`),
         write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
       },
+      isTaken: (asset) => this.shelves.misses(asset),
       move: (mover, piece) => {
         const { index, piece: before } = movers.get(mover)!;
         if (piece.asset !== before.asset) batch.reshape(index, piece.asset);

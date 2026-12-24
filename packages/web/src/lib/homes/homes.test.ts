@@ -55,6 +55,7 @@ function live(household: Household) {
       read: (name) => notes.get(name) ?? null,
       write: (name, work) => void (work === "" ? notes.delete(name) : notes.set(name, { id: name, work, by: "you", at: clock * 1000 })),
     },
+    isTaken: () => false,
     move: (name, piece) => void shown.set(name, piece),
     pose: () => undefined,
     signal: () => undefined,

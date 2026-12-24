@@ -6,6 +6,7 @@ import { LIGHTS } from "../world/vehicles/fleet.ts";
 import { blockAt, type MovingBlock } from "./bump.ts";
 import { Chassis, leanAt, type Pose, SAG, speedOf } from "./chassis.ts";
 import { Follower, plot, Reporter } from "./course.ts";
+import { CALL, isCalling } from "./hire.ts";
 import { Mainspring } from "./mainspring.ts";
 import { type Model, type MotorHome, MODELS, type Place } from "./models.ts";
 
@@ -40,6 +41,8 @@ export class Motor {
   readonly #doorStays: number[];
   #dip = 0;
   #lean = 0;
+  #unlockedAt = -Infinity;
+  #isCalling = false;
   pose: Pose;
   speed = 0;
   gain = 0;
@@ -47,6 +50,7 @@ export class Motor {
   steer = 0;
   lights = 0;
   isRunning = false;
+  isLocked = false;
   travelled = 0;
   moved: Spot = [0, 0];
   rose = 0;
@@ -118,6 +122,12 @@ export class Motor {
     return this.#reporter.reportOn(plot(this.#chassis!.body, now, this.lights));
   }
 
+  hearKey(isTaken: boolean, isAtHome: boolean, now: number): void {
+    if (this.isLocked && isTaken) this.#unlockedAt = now;
+    this.isLocked = isAtHome && !isTaken;
+    this.#isCalling = isAtHome && isTaken && (now - this.#unlockedAt < CALL.eagerMs || isCalling(now));
+  }
+
   swing({ door }: Place): void {
     if (door !== null) this.#doorStays[door] = DOOR_STAYS;
   }
@@ -154,7 +164,7 @@ export class Motor {
 
   get lamps(): number {
     const isBraking = this.gain * Math.sign(this.speed) < -BRAKES_FROM || (Math.abs(this.speed) < HOLDS_FROM && this.#chassis !== null);
-    return this.lights + (isBraking ? LIGHTS.brake : 0);
+    return this.lights + (isBraking ? LIGHTS.brake : 0) + (this.#isCalling ? LIGHTS.left + LIGHTS.right : 0);
   }
 
   seat(index: number): TownSeat {

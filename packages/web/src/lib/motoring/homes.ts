@@ -2,15 +2,9 @@ import { WORLD_SCALE } from "@t3-office/protocol";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import { type Block, blockAt, blockOf, findBumps } from "./bump.ts";
 import type { Handling } from "./chassis.ts";
-import { type ModelName, type MotorHome, MODELS } from "./models.ts";
+import { FOR_HIRE } from "./hire.ts";
+import { type MotorHome, MODELS } from "./models.ts";
 
-const PARKED: readonly { readonly name: string; readonly model: ModelName }[] = [
-  { name: "spider-1", model: "spider" },
-  { name: "riviera-1", model: "riviera" },
-  { name: "woody-1", model: "woody" },
-  { name: "pickup-1", model: "pickup" },
-  { name: "scooter-1", model: "scooter" },
-];
 const ALONG_THE_STREET = Math.PI / 2;
 const FROM_KERB = 0.6;
 const STRIP = 6;
@@ -37,11 +31,11 @@ export function parkMotors({ plan, colliders }: Pick<Neighbourhood, "plan" | "co
   const z = garden.z1 + FROM_KERB;
   const posts = colliders.filter(({ y }) => Math.abs(y * WORLD_SCALE - z) < STRIP).map(blockOf);
   let x = garden.x0 + STARTS_AT;
-  return PARKED.map(({ name, model }, i) => {
-    const { paints, handling } = MODELS[model];
+  return FOR_HIRE.map(({ name, model, paint }) => {
+    const { handling } = MODELS[model];
     const canLeave = (at: number) => [...wayOut(at, z, handling)].every((bay) => posts.every((post) => findBumps(bay, post).length === 0));
     for (const end = x + SEARCHED; x < end && !canLeave(x); ) x += STRIDE;
-    const home = { id: `motor:${name}`, model, x, z, yaw: ALONG_THE_STREET, paint: paints[i % paints.length]! };
+    const home = { id: `motor:${name}`, model, x, z, yaw: ALONG_THE_STREET, paint };
     x += handling.halfLength * 2 + ROOM_TO_LEAVE;
     return home;
   });

@@ -52,7 +52,8 @@ export class MotorSounds {
     for (const id of this.#voices.keys()) if (!audible.some((motor) => motor.id === id)) this.#stop(id);
     for (const motor of audible) this.#tune(this.#voices.get(motor.id) ?? this.#start(motor, outlet), motor, loudnessOf(motor.pose, ear), outlet.ctx.currentTime);
     this.#blow(motors.driven, outlet);
-    for (const { id, spring, pose } of motors.all) if (spring) this.#clack(id, spring.clicks, loudnessOf(pose, ear), outlet);
+    for (const { id, spring, isLocked, pose } of motors.all) this.#clack(id, spring ? spring.clicks : Number(!isLocked), loudnessOf(pose, ear), outlet);
+    if (motors.gate) this.#clack("gate", motors.gate.notch, loudnessOf(motors.gate.at, ear), outlet);
     for (const { at: [x, z], strength } of knocks) this.#thud(outlet, Math.min(1, strength / HARD) * loudnessOf({ x, z }, ear));
   }
 

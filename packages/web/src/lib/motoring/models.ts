@@ -52,7 +52,6 @@ export interface Model {
   readonly helm: Helm;
   readonly dials: readonly [speed: Dial, revs: Dial];
   readonly voice: Voice;
-  readonly paints: readonly number[];
   readonly clockwork: Clockwork | null;
 }
 
@@ -94,7 +93,6 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: 0.3, side: 0.265, up: 0.835, tilt: DIAL_TILT, radius: 0.062 },
     ],
     voice: { idle: 850, redline: 6400, gears: [7.5, 12.5, 18, 26], cylinders: 4, horn: [392, 494] },
-    paints: [0xb8322c, 0xf0e4cb, 0x2f5d74, 0x3f6b52],
   },
   riviera: {
     ...wheeled(
@@ -114,7 +112,6 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: 0.66, side: 0.13, up: 0.85, tilt: DIAL_TILT, radius: 0.034 },
     ],
     voice: { idle: 980, redline: 5600, gears: [5.5, 10, 18.5], cylinders: 2, horn: [523, 659] },
-    paints: [0x8fd0c4, 0xf4a7a0, 0xf6e0a0],
   },
   woody: {
     ...wheeled(
@@ -134,7 +131,6 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: 0.78, side: 0.29, up: 1.03, tilt: DIAL_TILT, radius: 0.06 },
     ],
     voice: { idle: 720, redline: 5000, gears: [6.5, 11.5, 16.5, 23], cylinders: 6, horn: [330, 415] },
-    paints: [0x3f6b52, 0x36587a, 0x7d2f2c],
   },
   pickup: {
     ...wheeled(
@@ -156,7 +152,6 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: 1.72, side: 0.21, up: 1.28, tilt: DIAL_TILT, radius: 0.036 },
     ],
     voice: { idle: 800, redline: 4800, gears: [5.5, 10, 15, 21], cylinders: 4, horn: [294, 370] },
-    paints: [0xe0a63a, 0x5f9d98, 0xd77b4b],
   },
   scooter: {
     ...wheeled(
@@ -174,7 +169,6 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: 0.335, side: -0.06, up: 0.9, tilt: DIAL_TILT, radius: 0.028 },
     ],
     voice: { idle: 1200, redline: 6800, gears: [4.5, 8.5, 12.5, 17.5], cylinders: 1, horn: [622, 740] },
-    paints: [0x9fd0b8, 0xb8402f, 0xf0e4cb],
   },
   racer: {
     ...wheeled(
@@ -190,7 +184,6 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: 0.2, side: -0.1, up: 0.84, tilt: DIAL_TILT, radius: 0.055 },
     ],
     voice: { idle: 700, redline: 5200, gears: [16], cylinders: 8, horn: [880, 1109] },
-    paints: [0xc9382c],
   },
 };
 

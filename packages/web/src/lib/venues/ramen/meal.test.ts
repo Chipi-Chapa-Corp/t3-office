@@ -21,6 +21,7 @@ function openBar() {
   const live: LiveRoom<Mover> = {
     room: ROOM,
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "you", at: clock * 1000 }) },
+    isTaken: () => false,
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),
     play: (ring) => void heard.push(ring.name),

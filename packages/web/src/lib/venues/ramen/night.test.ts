@@ -18,6 +18,7 @@ function openNight() {
   const live: LiveRoom<NightMover | `lantern${number}`> = {
     room: ROOM,
     notes: { read: (name) => notes.get(name) ?? null, write: () => undefined },
+    isTaken: () => false,
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),
     signal: (name, _, state) => void states.set(name, state),

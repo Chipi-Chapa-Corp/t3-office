@@ -2,11 +2,14 @@ import * as THREE from "three";
 import { KitBatch } from "../world/kitBatch.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
+import { ROAD_Y } from "../world/levels.ts";
 import { openParcel, type Parcel } from "../world/parcel.ts";
 import type { Placement } from "../world/plan.ts";
 import { GROUND_SIZE, WHEEL_RADIUS, WHEEL_WIDTH } from "../world/vehicles/catalog.ts";
 import { glazing, LIGHTS } from "../world/vehicles/fleet.ts";
 import { placeHelm } from "./aboard.ts";
+import { GATE, type Gate } from "./gate.ts";
+import { isFlashing } from "./hire.ts";
 import type { Mainspring } from "./mainspring.ts";
 import type { Motor } from "./motor.ts";
 import { type Dial, DIAL_FROM, DIAL_SWEEP, readDials } from "./models.ts";
@@ -18,7 +21,6 @@ const DETAIL_REACH = 40;
 const DETAIL_SLACK = 5;
 const GROUND_LIFT = 0.03;
 const DOOR_SWING = 1.15;
-const BLINK_MS = 740;
 const INSIDE = 2;
 const [HELM, SPEED, REVS, WHEELS, DOORS] = [1, 2, 3, 4, 8] as const;
 const CLEAR_PARTS = 2;
@@ -62,19 +64,22 @@ export class MotorStage {
   #solid: KitBatch | null = null;
   #clear: KitBatch | null = null;
   #shown: Shown[] = [];
+  #arm = 0;
+  #raised: number | null = null;
 
   constructor() {
     this.root.userData.staticWorld = true;
   }
 
-  draw(motors: readonly Motor[], eye: THREE.Vector3, now: number): void {
+  draw(motors: readonly Motor[], gate: Gate | null, eye: THREE.Vector3, now: number): void {
     if (!this.#isOrdered && motors.some(({ pose }) => Math.hypot(pose.x - eye.x, pose.z - eye.z) < ORDERS_WITHIN)) {
       this.#isOrdered = true;
       void order().then((parcel) => (this.#kit = new Kit(openParcel(parcel))));
     }
     if (!this.#kit) return;
-    if (this.#motors !== motors) this.#stand(this.#kit, motors);
+    if (this.#motors !== motors) this.#stand(this.#kit, motors, gate);
     motors.forEach((motor, i) => this.#drawMotor(motor, i, eye, now));
+    if (gate && this.#raised !== gate.lift) this.#raise(gate);
   }
 
   dispose(): void {
@@ -88,18 +93,20 @@ export class MotorStage {
     this.#clear?.dispose();
   }
 
-  #stand(kit: Kit, motors: readonly Motor[]): void {
+  #stand(kit: Kit, motors: readonly Motor[], gate: Gate | null): void {
     this.#clearAway();
     this.#motors = motors;
+    this.#raised = null;
     let parts = 0;
     this.#shown = motors.map(({ model }) => {
       const first = parts;
       parts += DOORS + model.doors.length + (model.clockwork ? CLOCKWORK_PARTS.length : 0);
       return { first, detail: null, lights: -1 };
     });
+    this.#arm = parts;
     this.#solid = new KitBatch(
       kit,
-      motors.flatMap(({ home, model }) => [
+      [...motors.flatMap(({ home, model }) => [
         place(home.model),
         place(home.model + PARTS.helm),
         place(PARTS.needle),
@@ -107,7 +114,7 @@ export class MotorStage {
         ...Array.from({ length: 4 }, () => place(PARTS.wheel + model.wheels.style)),
         ...model.doors.map((_, door) => place(home.model + PARTS.door + door)),
         ...(model.clockwork ? CLOCKWORK_PARTS.map((part) => place(home.model + part)) : []),
-      ]),
+      ]), ...(gate ? [place(PARTS.gateArm), { ...place(PARTS.gatePost), ...gate.at, y: ROAD_Y }] : [])],
       "street",
     );
     this.#clear = new KitBatch(kit, motors.flatMap(({ home }) => [place(home.model + PARTS.glass), place(PARTS.ground)]), glazing);
@@ -115,6 +122,12 @@ export class MotorStage {
       for (let part = WHEELS; part < DOORS + model.doors.length; part += 1) this.#solid!.signal(this.#shown[i]!.first + part, home.paint, 0);
     });
     this.root.add(this.#solid.root, this.#clear.root);
+  }
+
+  #raise({ at: { x, z, rotY }, lift }: Gate): void {
+    this.#raised = lift;
+    const angle = THREE.MathUtils.smoothstep(lift, 0, 1) * GATE.steepest;
+    this.#solid!.pose(this.#arm, placed.makeRotationY(rotY).setPosition(x, ROAD_Y + GATE.up, z).multiply(local.makeRotationZ(angle)));
   }
 
   #drawMotor(motor: Motor, i: number, eye: THREE.Vector3, now: number): void {
@@ -177,8 +190,7 @@ export class MotorStage {
 }
 
 function blinking(lamps: number, now: number): number {
-  const isDark = now % BLINK_MS > BLINK_MS / 2;
-  return (lamps % 16) & (isDark ? ~(LIGHTS.left | LIGHTS.right) : ~0);
+  return (lamps % 16) & (isFlashing(now) ? ~0 : ~(LIGHTS.left | LIGHTS.right));
 }
 
 function placeNeedle(body: THREE.Matrix4, { ahead, side, up, tilt, radius }: Dial, reading: number): THREE.Matrix4 {

@@ -182,8 +182,8 @@ export class Carver {
     this.#isMirrored = wasMirrored;
   }
 
-  at(at: Vec, turn: Vec, draw: () => void): void {
-    this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn)));
+  at(at: Vec, turn: Vec, draw: () => void, scale = 1): void {
+    this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn, [scale, scale, scale])));
     draw();
     this.#stack.pop();
   }
