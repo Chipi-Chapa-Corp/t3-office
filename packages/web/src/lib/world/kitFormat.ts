@@ -4,6 +4,7 @@ export const KIT_UNIT = 32;
 const FULL_REACH = 32767;
 export const TO_UNIT = FULL_REACH / KIT_UNIT;
 export const MATTE_CODE = 240;
+export const STILL_LEAF = 1;
 export const SHADOW_SUFFIX = "#shadow";
 export const LEVEL_SUFFIXES = ["#mid", "#far"] as const;
 

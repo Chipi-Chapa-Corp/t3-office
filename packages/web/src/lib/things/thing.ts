@@ -70,7 +70,7 @@ export interface Grip {
 export interface Hold extends Pose {
   readonly hands: readonly [right: Grip | null, left: Grip | null];
   readonly gaze: number;
-  readonly view: Pose;
+  readonly view: Pose & Partial<Pick<Hold, "hands">>;
 }
 
 export interface Dribble {

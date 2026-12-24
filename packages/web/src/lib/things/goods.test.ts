@@ -5,7 +5,7 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { composeMatrix } from "../world/kitBatch.ts";
-import { joinKits, type PackedGood, type PackedKit, type PackedModel, TO_UNIT } from "../world/kitFormat.ts";
+import { joinKits, MATTE_CODE, type PackedGood, type PackedKit, type PackedModel, STILL_LEAF, TO_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Placement } from "../world/plan.ts";
@@ -74,6 +74,12 @@ describe("goods on the shelves of the town", () => {
       return below < girth.half[0] * girth.half[2] ? [`${name} ${kind}`] : [];
     };
     expect(models.filter(({ good }) => good).flatMap(isHollow)).toEqual([]);
+  });
+
+  it("does not bend its leaves like a plant that somebody walks through", () => {
+    const { tone, index, models } = packed;
+    const bends = ({ start, count, good }: PackedModel) => good && index.subarray(start, start + count).some((corner) => tone[corner * 4 + 3]! > MATTE_CODE + STILL_LEAF && tone[corner * 4 + 3]! <= MATTE_CODE + 15);
+    expect(models.filter(bends).map(({ name }) => name)).toEqual([]);
   });
 
   it("stands in the way only until somebody carries it off, when it is a prop of its own", () => {
