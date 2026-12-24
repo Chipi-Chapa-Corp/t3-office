@@ -30,7 +30,7 @@ function openBar() {
   const running = eat(live, [[0, 2]], [0, 0, -3.7]);
   const sit = (stool: number, id = "you"): Guest => ({ id, name: id, at: [0, 0, -2], facing: 0, seat: `stool-${stool}-1`, isYou: id === "you" });
   const wait = (seconds: number, guests: readonly Guest[], held: readonly string[] = []) => {
-    for (const until = clock + seconds; clock < until; clock += FRAME) running.step({ dt: FRAME, clock, hour: 12, day: 1, guests, passers: [], held: new Set(held) } satisfies Moment);
+    for (const until = clock + seconds; clock < until; clock += FRAME) running.step({ dt: FRAME, clock, hour: 12, day: 1, guests, passers: [], away: [], held: new Set(held) } satisfies Moment);
   };
   const tap = (code: string, guests: readonly Guest[]) => {
     wait(FRAME, guests, [code]);

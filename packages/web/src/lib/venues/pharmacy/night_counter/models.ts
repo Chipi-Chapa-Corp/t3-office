@@ -30,6 +30,7 @@ const onWall = (angle: number, away: number, up: number): Vec => [Math.sin(angle
 const wallAt = (angle: number, away: number): Sheet => ({
   spotOf: (across, up) => onWall(angle + across / insideAt(up), away, up),
   behind: onWall(angle, -30, 4),
+  isRound: true,
 });
 
 function holeAt(row: number, column: number): boolean {
@@ -273,7 +274,7 @@ const OWN = {
     const wall = radiusOf([[0.64, 0.24], [0.605, 0.5], [0.565, 0.85], [0.52, 1.1], [0.45, 1.25]], 0.001);
     for (let row = 0; row < 8; row += 1) {
       const up = 0.32 + row * 0.108;
-      for (let i = 0; i < 22; i += 1) a.at([0, 0, up], [0, 0, ((i + (row % 2) / 2) / 22) * TAU], () => dot(a, 0.038, [0, 0], 0x7d5c24, { spotOf: (across, over) => [wall(up + over) + 0.003, across, up + over], behind: [0, 0, up] }));
+      for (let i = 0; i < 22; i += 1) a.at([0, 0, up], [0, 0, ((i + (row % 2) / 2) / 22) * TAU], () => dot(a, 0.038, [0, 0], 0x7d5c24, { spotOf: (across, over) => [wall(up + over) + 0.003, across, up + over], behind: [0, 0, up], isRound: true }));
     }
     return a;
   },

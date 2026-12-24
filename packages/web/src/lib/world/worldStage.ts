@@ -224,7 +224,7 @@ export class WorldStage {
     houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
-    if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: hourAt(frame.hour), day: frame.day, focus: frame.focus });
+    if (frame.venues) shops.venues.step({ ...frame.venues, things: frame.things, dt, clock: frame.clockSec, hour: hourAt(frame.hour), day: frame.day, focus: frame.focus });
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#residents.step(shops.venues.homes, frame.crowd, frame.focus, frame.clockSec, dt);
@@ -518,6 +518,7 @@ export class WorldStage {
       ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
       ...city.blocks,
       ...city.paved,
+      ...city.yards,
       padded(place.skatepark, 0.3),
       ...[plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)].map((q) => padded(q, 0.2)),
       padded(garden.site, -0.7),

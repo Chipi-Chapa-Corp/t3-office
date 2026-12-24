@@ -8,10 +8,10 @@ import { collideBlock, STANCE } from "../../../elsewhere/livingElsewhere.ts";
 import { Rehearsal } from "../../../elsewhere/testing/rehearse.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../../playerMotion.ts";
 import { type FloorPiece, Floors, type Foothold } from "../../../world/floors.ts";
-import { openParcel } from "../../../world/parcel.ts";
+import { openVenue } from "../../venuePack.ts";
 import type { Vec } from "../../../world/sculptor.ts";
 import { collidePieces } from "../../livingVenue.ts";
-import type { Deed, Piece, VenuePack } from "../../venue.ts";
+import type { Deed, Piece } from "../../venue.ts";
 import { MODELS as LENT } from "../models.ts";
 import { onCounter, RING } from "../sizes.ts";
 import { grown, shrunk } from "./growth.ts";
@@ -23,8 +23,8 @@ import { DEEDS, LAPS } from "./waking.ts";
 const EVERYWHERE = { x0: -400, x1: 400, z0: -400, z1: 400 };
 const PACE = 0.06;
 const setting: Setting = place.furnish();
-const { solids } = openParcel<VenuePack>(bakeVenue(MODELS));
-const { solids: lentSolids } = openParcel<VenuePack>(bakeVenue(LENT));
+const { solids } = openVenue(bakeVenue(MODELS));
+const { solids: lentSolids } = openVenue(bakeVenue(LENT));
 const field = new ColliderField([...setting.walls.map(collideBlock), ...collidePieces(STANCE, setting.pieces, solids), ...collidePieces(STANCE, setting.borrowed, lentSolids)]);
 const floors = new Floors([], () => 0);
 floors.stand({ ...STANCE, pits: [EVERYWHERE], pieces: [...setting.floors, BUBBLE_FLOOR] });
@@ -61,8 +61,8 @@ describe("the furniture", () => {
 
 describe("the way up", () => {
   it("leads all the way round the counter", () => {
-    const once = walk(standAt(START), onRing(0, Math.PI * 2, 17.6));
-    expect(missedBy(once, [0, 0, 17.6])).toBeLessThan(0.3);
+    const once = walk(standAt(START), onRing(0, Math.PI * 2, 17.4));
+    expect(missedBy(once, [0, 0, 17.4])).toBeLessThan(0.3);
   });
 
   it("leads up the ruler, over the rim into the mortar, and out again", () => {
@@ -109,7 +109,7 @@ describe("the whole night", () => {
       if (!night.walk(across, out)) throw new Error(`Stuck at ${night.at.map((part) => part.toFixed(2)).join(", ")} on the way to ${across.toFixed(2)}, ${out.toFixed(2)}`);
     };
     const round = (from: number, to: number) => {
-      for (const [across, , out] of onRing(from, to, 17.6)) go(across, out);
+      for (const [across, , out] of onRing(from, to, 17.4)) go(across, out);
     };
     const angleOf = ([across, , out]: Vec) => Math.atan2(across, out);
     const [ramp, cricket, thimble, bubble] = [angleOf(RAMP_FRONT), angleOf(CRICKET_HOME), angleOf(THIMBLE), angleOf(BUBBLE_FOOT)];
@@ -182,7 +182,7 @@ class Night {
       cast: (key, figure) => void (figure ? this.cast.set(key, figure) : this.cast.delete(key)),
       leave: () => void (this.hasLeft = true),
       inRoom: ({ x, y, z }) => [x, y, z],
-      pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, hang: ignore, bar: ignore, sing: ignore, breathe: ignore, wake: ignore, rest: ignore, shift: ignore, become: ignore, go: ignore,
+      pose: ignore, signal: ignore, lead: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, hang: ignore, bar: ignore, sing: ignore, breathe: ignore, wake: ignore, rest: ignore, shift: ignore, become: ignore, go: ignore,
     };
     this.#running = place.run(live);
   }

@@ -1,11 +1,11 @@
 import type { Carver } from "../world/carver.ts";
 import type { Vec } from "../world/sculptor.ts";
-import { TAU } from "../world/shopJoinery.ts";
 
 export const GIANT: Vec = [2, 2, 2];
 export const PILLAR_RADIUS = 1.7;
 const [BRONZE, TARNISHED, SOOT, GLOW, STONE, FOOT, FLAME] = [0x8a6a38, 0x5f4a2c, 0x0a0806, 0xff7a2a, 0x4a433b, 0x554d44, 0xffc070] as const;
 const PIPES = 11;
+const TAU = Math.PI * 2;
 
 export function organPipes(a: Carver): void {
   for (let i = -PIPES; i <= PIPES; i += 1) {

@@ -21,6 +21,7 @@ export const BOWLING_HALL: HallPlan = {
     ...ENCLOSURE.walls,
     standInYard(YARD.ball.at - YARD.ball.radius * 0.8, YARD.ball.at + YARD.ball.radius * 0.8, YARD.ball.depth, YARD.ball.radius * 2),
     standInYard(YARD.pins.from, YARD.pins.to, YARD.pins.depth, YARD.pins.height),
+    ...YARD.pipes.at.map((at) => standInYard(at - YARD.pipes.reach, at + YARD.pipes.reach, YARD.pipes.depth, HALL.height - YARD.ground)),
     standInYard(YARD.crates.from, YARD.crates.to, YARD.crates.depth, YARD.crates.height),
   ],
   floors: (at) => ({

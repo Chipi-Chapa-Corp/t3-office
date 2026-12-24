@@ -1,26 +1,32 @@
 import { type Collider, type Course, type DriveThing, getWalkableRects, type OfficeLayout, type ThingRequest, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { BenchStore } from "../benchStore.ts";
 import type { MovingPose } from "../driving.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { type FramedSpot, moveSpot, type ThingAreas } from "../things/areas.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import type { ThingStore } from "../things/thingStore.ts";
 import type { Lamp } from "../world/beam.ts";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import { toQuad } from "../world/officePlan.ts";
-import type { Quad } from "../world/plan.ts";
+import type { Footing, Quad } from "../world/plan.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
 import { carveOut, type Spot } from "../world/townPlan.ts";
 import type { Wards } from "../world/wards.ts";
 import { type Block, blockAt, blockOf, type MovingBlock } from "./bump.ts";
 import { CLIMBS, type Pose, restOn, type Terrain } from "./chassis.ts";
 import { Controls } from "./controls.ts";
+import { DoorKeys } from "./doorKeys.ts";
+import { Gate } from "./gate.ts";
 import { Motor, parkedAt } from "./motor.ts";
+import type { Mainspring } from "./mainspring.ts";
 import type { MotorStore } from "./motorStore.ts";
 import { MODELS, type MotorHome } from "./models.ts";
 import { surfaceAt } from "./underfoot.ts";
 import { stepAside } from "./wayside.ts";
 
 const REACHES = 1.2;
+const REACHES_KEY = 1.1;
 const FEELS = 7;
 const LEAVES_BELOW = 1.2;
 const BODY = 0.36;
@@ -41,8 +47,11 @@ export interface MotorWorld {
   readonly place: Pick<Neighbourhood, "traffic" | "office"> & { readonly open: Pick<Wards, "thicknessAt"> };
   readonly areas: ThingAreas;
   readonly homes: readonly MotorHome[];
+  readonly gate: Footing | null;
+  readonly things: Pick<ThingStore, "version" | "entries">;
   readonly dark: number;
   readonly rain: number;
+  readonly benches: Pick<BenchStore, "get" | "work">;
   readonly heightAt: (x: number, z: number) => number;
   readonly solidsNear: (x: number, y: number) => readonly Collider[];
 }
@@ -65,6 +74,8 @@ function shiftCourse(course: Course, by: FramedSpot["origin"], sign: 1 | -1): Co
   return { ...course, at: [x + by.x * sign, y, z + by.z * sign] };
 }
 
+const springNote = ({ id }: Motor): string => id.replace(":", "-");
+
 const wallOf = ({ x0, x1, z0, z1 }: Quad): Block => blockAt((x0 + x1) / 2, (z0 + z1) / 2, 0, (x1 - x0) / 2, (z1 - z0) / 2, 0);
 
 function edgesOf(layout: OfficeLayout): Block[] {
@@ -74,6 +85,8 @@ function edgesOf(layout: OfficeLayout): Block[] {
 
 export class Motors implements Carrier {
   readonly controls = new Controls();
+  readonly #keys = new DoorKeys();
+  gate: Gate | null = null;
   readonly #store: MotorStore;
   readonly #send: (request: ThingRequest | DriveThing) => void;
   #homes: readonly MotorHome[] = [];
@@ -116,7 +129,7 @@ export class Motors implements Carrier {
   }
 
   collidersNear(x: number, z: number): Collider[] {
-    return this.#all.filter(({ pose }) => Math.hypot(pose.x - x, pose.z - z) < FEELS).map(({ collider }) => collider);
+    return [...this.#all.filter(({ pose }) => Math.hypot(pose.x - x, pose.z - z) < FEELS).map(({ collider }) => collider), ...(this.gate?.colliders ?? [])];
   }
 
   asideAt(x: number, z: number): Spot {
@@ -173,6 +186,22 @@ export class Motors implements Carrier {
     const { driven } = this;
     if (driven) this.#drive(driven, world);
     for (const motor of this.#all) motor.step(now, dt);
+    this.gate?.step(this.#all, dt);
+    const spent = driven?.spring?.tellSpent();
+    if (spent) world.benches.work(springNote(driven!), spent);
+  }
+
+  keyholeNear([x, z]: Spot): { readonly motor: Motor; readonly spring: Mainspring } | null {
+    for (const motor of this.#all) {
+      if (!motor.spring || !motor.isStanding) continue;
+      const { x: holeX, z: holeZ } = motor.keyhole;
+      if (Math.hypot(holeX - x, holeZ - z) < REACHES_KEY) return { motor, spring: motor.spring };
+    }
+    return null;
+  }
+
+  crank(motor: Motor): void {
+    this.#world!.benches.work(springNote(motor), motor.spring!.crank());
   }
 
   isAboard(id: string): boolean {
@@ -191,7 +220,7 @@ export class Motors implements Carrier {
   seatNear([x, z]: Spot, isTaken: (id: string) => boolean): TownSeat | null {
     let [best, least]: [TownSeat | null, number] = [null, REACHES];
     for (const motor of this.#all) {
-      if (!motor.isStanding || Math.hypot(motor.pose.x - x, motor.pose.z - z) > FEELS) continue;
+      if (!motor.isStanding || motor.isUnderCover || motor.isLocked || Math.hypot(motor.pose.x - x, motor.pose.z - z) > FEELS) continue;
       motor.model.places.forEach((place, index) => {
         const [doorX, doorZ] = motor.beside(place);
         const away = Math.hypot(doorX - x, doorZ - z);
@@ -199,6 +228,13 @@ export class Motors implements Carrier {
       });
     }
     return best;
+  }
+
+  lockedNear([x, z]: Spot): Motor | null {
+    return this.#all.find((motor) => motor.isLocked && motor.model.places.some((place) => {
+      const [doorX, doorZ] = motor.beside(place);
+      return Math.hypot(doorX - x, doorZ - z) < REACHES;
+    })) ?? null;
   }
 
   seatBeyond(id: string, heading: number, isTaken: (id: string) => boolean): TownSeat | null {
@@ -250,6 +286,7 @@ export class Motors implements Carrier {
   #park(world: MotorWorld): void {
     this.#homes = world.homes;
     this.#seen.clear();
+    this.gate = world.gate && new Gate(world.gate);
     this.#all = world.homes.map((home) => this.#all.find(({ id }) => id === home.id) ?? new Motor(home, this.#homeOf(home, world), world.now));
   }
 
@@ -261,6 +298,8 @@ export class Motors implements Carrier {
     const { now, areas } = world;
     const place = this.#store.places.get(motor.id)?.place ?? null;
     motor.isRunning = place?.type === "held";
+    motor.spring?.hear(world.benches.get(springNote(motor)), place !== null, now);
+    if (motor.home.key) motor.hearKey(this.#keys.takenFrom(world.things).has(motor.home.key), place === null, now);
     if (place?.type === "held") {
       const report = this.#store.reportOn(motor.id);
       if (report && !this.#isMine(motor)) motor.hear(shiftCourse(report.course, areas.streetOrigin(report.isSouth), 1), now);
@@ -316,7 +355,7 @@ export class Motors implements Carrier {
     const { now, dt, dark, rain } = world;
     const chassis = motor.takeWheel();
     const pedals = this.#leaving === null ? this.controls.pedals : { drive: motor.isStanding ? 0 : -Math.sign(motor.speed), steer: 0, isHandbrakeOn: true };
-    chassis.drive(pedals, this.#terrain(motor, world), dt);
+    chassis.drive(motor.spring?.pull(pedals, motor.speed) ?? pedals, this.#terrain(motor, world), dt);
     motor.lights = this.controls.lights({ dark, rain, steer: chassis.body.steer });
     const strength = chassis.takeHit();
     if (strength > 0.6) this.#knocks.push({ at: [chassis.body.x, chassis.body.z], strength });
@@ -339,7 +378,7 @@ export class Motors implements Carrier {
       heightAt,
       gripAt: () => grip,
       dragAt: () => drag,
-      still: [...solidsNear(x / WORLD_SCALE, z / WORLD_SCALE).filter(({ top }) => top > CLIMBS).map(blockOf), ...edgesOf(layout), ...place.office.indoor.map(wallOf)].filter(isNear),
+      still: [...(this.gate?.colliders ?? []).map(blockOf), ...solidsNear(x / WORLD_SCALE, z / WORLD_SCALE).filter(({ top }) => top > CLIMBS).map(blockOf), ...edgesOf(layout), ...place.office.indoor.map(wallOf)].filter(isNear),
       moving: [...traffic, ...this.#all.filter((other) => other !== motor).map(({ block }) => block)].filter(isNear),
     };
   }
