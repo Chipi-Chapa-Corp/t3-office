@@ -22,7 +22,8 @@ const IDLE_SHUDDER = 0.0014;
 const IDLE_BEAT = 37;
 const STEER_FROM = 0.3;
 const STEER_TO = 1.3;
-const ASIDE_RATE = 1.4;
+const ASIDE_RATE = 4;
+const LONGEST_STEP = 0.1;
 const BLINK_SECONDS = 0.74;
 const GATE_REACH = 7;
 const BOLLARD_SINK = 0.95;
@@ -179,7 +180,7 @@ export class Traffic {
   }
 
   step(clockSec: number, listener: { readonly x: number; readonly z: number }, people: readonly MovingPose[], vehicles: readonly MovingPose[]): number {
-    const dt = Math.min(0.1, Math.max(0, clockSec - this.#clock));
+    const dt = Math.min(LONGEST_STEP, Math.max(0, clockSec - this.#clock));
     this.#clock = clockSec;
     this.#streets.follow(clockSec, people, vehicles);
     for (const body of this.#bodies) this.#place(body, dt);
@@ -191,6 +192,7 @@ export class Traffic {
   #place(body: Body, dt: number): void {
     const { driven, softness, wheelBase, axle, isLeaning, coaches, pose } = body;
     const { mover, braking } = driven;
+    if (coaches[0]!.ride.isAway) body.aside = driven.aside;
     for (const { ride } of coaches) ride.isAway = mover === null;
     if (!mover) return;
     const { at, speed, route } = mover;

@@ -16,6 +16,8 @@ const PERSON = { yaw: 0, speed: 0, halfLength: 0.36 } as const;
 const MAP = createMap(3, 3);
 const FAR_AWAY = { x: 1e6, z: 1e6 };
 const NOON = 1_800_000_000;
+const BICYCLE_HALF_WIDTH = 0.5;
+const FLIES_WITHIN = 8;
 
 interface Street {
   readonly exterior: Neighbourhood;
@@ -55,11 +57,14 @@ function pickCarOnStraight({ exterior, colliders, pass }: Street, room: number) 
   for (let i = 0; i < 1200; i += 1) {
     pass(1 / 30, []);
     const car = exterior.traffic.find((candidate) => {
-      const { yaw, speed, x, z } = candidate;
-      const spot = findSpotAhead(candidate, room);
-      const reached = movePlayer(spot, spot, colliders, MAP, 0);
+      const { yaw, speed, x, z, halfWidth } = candidate;
+      const isFree = Array.from({ length: FLIES_WITHIN * 2 }, (_, i) => room + i / 2).every((ahead) => {
+        const spot = findSpotAhead(candidate, ahead);
+        const reached = movePlayer(spot, spot, colliders, MAP, 0);
+        return reached.x === spot.x && reached.y === spot.y;
+      });
       const isAlone = !exterior.traffic.some((other) => other !== candidate && Math.hypot(other.x - x, other.z - z) < 14);
-      return isAlone && speed > 5 && Math.abs(Math.sin(yaw * 2)) < 0.001 && reached.x === spot.x && reached.y === spot.y;
+      return isAlone && halfWidth > BICYCLE_HALF_WIDTH && speed > 5 && Math.abs(Math.sin(yaw * 2)) < 0.001 && isFree;
     });
     if (car) return car;
   }

@@ -132,6 +132,7 @@ export class Route {
         for (const stay of stays) {
           if ("lane" in stay && stay.lane === index && stay.along > start && stay.along < feature.from) calls.push({ mark: put(lane, stay.along), hold: stay.hold, isAside: false });
         }
+        const free = start;
         start = feature.to;
         if (feature.kind === "bay") {
           passBay(lane, feature);
@@ -140,9 +141,9 @@ export class Route {
         }
         const quad = plan.junctions[feature.index]!;
         const to = next !== undefined && crosses(plan.lanes[next]!, quad) ? next : index;
-        const { turn, before, corner, leave } = layTurn(lane, plan.lanes[to]!, quad, handling);
+        const { turn, before, corner, leave, drift } = layTurn(lane, plan.lanes[to]!, quad, handling, free + 1);
         waypoints.push(...before);
-        const mark = put(lane, feature.from, turn === "right" ? handling.swing : 0);
+        const mark = put(lane, feature.from, drift);
         cut(movement(feature.index, index, to), mark);
         plan.lanes.forEach((_, other) => likenesses.push({ id: movement(feature.index, index, other), mark, offset: 0, until: TAIL_CLEARS_AFTER }));
         waypoints.push(...corner);

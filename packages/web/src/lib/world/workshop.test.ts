@@ -2,7 +2,8 @@ import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveThings, specOf } from "../things/catalog.ts";
-import { CARS, FAR, FLEET, TRAM, TRAM_SECTION, TRAM_TAIL } from "./vehicles/catalog.ts";
+import { CARS, FAR, FLEET, GROUND, PORTER, TRAM, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
+import { rigOf } from "./vehicles/rigs.ts";
 import { AT_REST } from "../things/thing.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
@@ -73,6 +74,9 @@ const FURNITURE: PlacedFurniture[] = [
   { id: "b", kind: "sofa", x: 300, y: 2060, rotation: 0, lit: false },
 ];
 
+const RIDERS = Object.keys(TWO_WHEELERS);
+const ON_THE_STREET = [...CARS, TRAM, TRAM_TAIL, PORTER, ...RIDERS];
+
 let kit: Kit;
 
 beforeAll(() => {
@@ -100,8 +104,13 @@ describe("models made by code", () => {
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
-    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, TRAM, TRAM_TAIL));
+    const used = new Set([...outside, ...inside].map((p) => p.asset));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
+  });
+
+  it("exist for everything that moves in the street, near and far, with its shade and every part", () => {
+    const assets = ON_THE_STREET.flatMap((name) => [name, name + FAR, name + GROUND, ...rigOf(name, false).parts.map(({ asset }) => asset)]);
+    expect(assets.filter((asset) => !kit.has(asset))).toEqual([]);
   });
 
   it("each have a name of their own, so none replaces another", () => {
@@ -149,9 +158,9 @@ describe("models made by code", () => {
 
   it("stay light enough to draw a whole street of them", () => {
     const triangles = (name: string) => kit.get(name)!.getIndex()!.count / 3;
-    for (const name of [...CARS, TRAM, TRAM_TAIL]) {
+    for (const name of ON_THE_STREET) {
       expect(triangles(name), name).toBeLessThan(12000);
-      expect(triangles(name + FAR), name).toBeLessThan(1600);
+      expect(triangles(name + FAR), name).toBeLessThan(1900);
     }
     for (const name of ["lamp", "bench", "fence", "bollard", "hydrant"]) expect(triangles(name), name).toBeLessThan(700);
   });

@@ -22,7 +22,27 @@ function divide(from: number, to: number, step: number): number[] {
   return Array.from({ length: count }, (_, i) => mix(from, to, i / count));
 }
 
-type Station = { readonly end: End | null; readonly at: number };
+interface Station {
+  readonly end: End | null;
+  readonly at: number;
+  readonly ahead: number;
+  readonly half: number;
+  readonly low: number;
+  readonly high: number;
+  readonly far: number;
+  readonly wide: number;
+}
+
+interface HoopStation {
+  readonly end: End | null;
+  readonly at: number;
+}
+
+interface BodyEnd {
+  readonly at: number;
+  readonly half: number;
+  readonly edge: Station;
+}
 
 export class Coachwork {
   readonly plan: BodyPlan;
@@ -30,6 +50,8 @@ export class Coachwork {
   readonly #a: Carver;
   readonly #glass: Carver;
   readonly #inside: Vec;
+  readonly #ends: Readonly<Record<End, BodyEnd>>;
+  readonly #body: readonly Station[];
 
   constructor(a: Carver, glass: Carver, plan: BodyPlan, isFar: boolean) {
     this.#a = a;
@@ -37,45 +59,50 @@ export class Coachwork {
     this.plan = plan;
     this.isFar = isFar;
     this.#inside = spot(0, 0, follow(plan.deck, 0) * 0.7);
+    this.#ends = { nose: this.#endAt(plan.length / 2, plan.nose), tail: this.#endAt(-plan.length / 2, plan.tail) };
+    this.#body = this.#stations();
   }
 
   build(): void {
-    this.#panels();
-    this.#decks();
-    this.#cabin();
-    this.#roof();
+    const draw = () => {
+      this.#panels();
+      this.#decks();
+      this.#cabin();
+      this.#roof();
+    };
+    if (this.plan.doorways && !this.isFar) draw();
+    else this.#glass.mirrored(() => this.#a.mirrored(draw));
   }
 
   flank(ahead: number, up: number, out = 0): Vec {
-    return this.#skin({ end: null, at: ahead }, up, out);
+    return this.#skin(this.#alongside(ahead), up, out);
   }
 
   face(end: End, side: number, up: number, out = 0): Vec {
-    const { half } = this.#corner(end);
-    const [, sideInset] = this.#insets(end, this.#edge(end), up);
-    const share = Math.min(1, Math.abs(side) / (half - sideInset + out));
+    const { half, edge } = this.#ends[end];
+    const share = Math.min(1, Math.abs(side) / (half - this.#inset("side", edge, up) + out));
     const { square } = this.plan[end];
-    const [x, y, z] = this.#skin({ end, at: Math.asin(share ** (square / 2)) / QUARTER }, up, out);
+    const [x, y, z] = this.#skin(this.#around(end, Math.asin(share ** (square / 2)) / QUARTER), up, out);
     return [side < 0 ? -x : x, y, z];
   }
 
   band(end: End, low: number, high: number, out: number, wrap: number, skin: Skin, span = 1): void {
-    const from = this.#corner(end).at;
+    const from = this.#ends[end].at;
     const sign = end === "nose" ? -1 : 1;
     const quarter = this.isFar ? [0, 0.5, 0.8, 1] : [0, 0.25, 0.42, 0.56, 0.7, 0.82, 0.92, 1];
-    const half: Station[] = quarter.map((at) => ({ end, at: at * span }));
-    if (wrap > 0) half.push({ end: null, at: from + sign * wrap });
+    const half: Station[] = quarter.map((at) => this.#around(end, at * span));
+    if (wrap > 0) half.push(this.#alongside(from + sign * wrap));
     const row = (up: number, reach: number) => {
       const left = half.map((station) => this.#skin(station, up, reach));
       return [...left.slice(1).toReversed().map(mirror), ...left];
     };
     const edge = Math.min(out * 0.4, (high - low) * 0.25);
     const rows = [row(low, 0), row(low, out - edge), row(low + edge, out), row(high - edge, out), row(high, out - edge), row(high, 0)];
-    this.#a.sheet(rows, this.#inside, () => skin, 60);
-    for (const side of [0, rows[0]!.length - 1]) {
-      const cap = rows.map((points) => points[side]!);
+    const cap = rows.map((points) => points.at(-1)!);
+    this.#a.mirrored(() => {
+      this.#a.sheet(rows, this.#inside, () => skin, 60);
       this.#a.sheet([cap.slice(0, 3), cap.slice(3).toReversed()], [0, 0, cap[0]![2]], () => skin);
-    }
+    });
   }
 
   patch(end: End, sides: readonly [number, number], ups: readonly [number, number], out: number, skin: Skin, steps = 4): void {
@@ -83,7 +110,7 @@ export class Coachwork {
     const rows = Array.from({ length: levels + 1 }, (_, level) =>
       Array.from({ length: steps + 1 }, (__, i) => this.face(end, mix(sides[0], sides[1], i / steps), mix(ups[0], ups[1], level / levels), out)),
     );
-    this.#a.sheet(rows, this.#inside, () => skin);
+    this.#a.mirrored(() => this.#a.sheet(rows, this.#inside, () => skin));
   }
 
   seam(points: readonly Vec[], radius = 0.0075, skin: Skin = DARK): void {
@@ -92,16 +119,13 @@ export class Coachwork {
 
   door(ahead: number, low: number): void {
     const high = follow(this.plan.deck, ahead);
-    for (const side of [1, -1]) {
-      const path = Array.from({ length: 7 }, (_, i) => this.flank(ahead, mix(low, high - 0.005, i / 6), 0.002));
-      this.seam(side > 0 ? path : path.map(mirror));
-    }
+    this.#a.mirrored(() => this.seam(Array.from({ length: 7 }, (_, i) => this.flank(ahead, mix(low, high - 0.005, i / 6), 0.002))));
   }
 
   strip(from: number, to: number, upAt: (ahead: number) => number, radius: number, skin: Skin): void {
     if (this.isFar) return;
     const path = Array.from({ length: 13 }, (_, i) => mix(from, to, i / 12)).map((ahead) => this.flank(ahead, upAt(ahead), radius * 0.5));
-    for (const side of [path, path.map(mirror)]) this.#a.tube(side, radius, skin.color, 4, { code: skin.code });
+    this.#a.mirrored(() => this.#a.tube(path, radius, skin.color, 4, { code: skin.code }));
   }
 
   leaf(half: number, low: number, gap: number): void {
@@ -120,13 +144,12 @@ export class Coachwork {
     this.#a.tube(rows.at(-1)!, 0.016, RUBBER.color, 4);
   }
 
-  bonnetSeam(points: readonly (readonly [ahead: number, share: number])[], isMirrored: boolean): void {
+  bonnetSeam(points: readonly (readonly [ahead: number, share: number])[]): void {
     const path = points.map(([ahead, share]) => {
       const [side] = this.flank(ahead, follow(this.plan.deck, ahead));
       return spot(ahead, side * share, this.#deckAt(ahead, share) + 0.003);
     });
-    this.seam(path);
-    if (isMirrored) this.seam(path.map(mirror));
+    this.#a.mirrored(() => this.seam(path));
   }
 
   cabinPoint(isTop: boolean, u: number): Vec {
@@ -161,45 +184,43 @@ export class Coachwork {
     return doorways && !this.isFar ? doorways.at.flatMap((at) => [at + doorways.half, at - doorways.half]) : [];
   }
 
-  #corner(end: End): { readonly at: number; readonly half: number } {
-    const { length, nose, tail } = this.plan;
-    const at = end === "nose" ? length / 2 - nose.depth : -length / 2 + tail.depth;
-    return { at, half: this.#half(at) };
-  }
-
-  #edge(end: End): number {
-    return ((end === "nose" ? 1 : -1) * this.plan.length) / 2;
+  #endAt(edge: number, { depth }: Corner): BodyEnd {
+    const at = edge - Math.sign(edge) * depth;
+    return { at, half: this.#half(at), edge: this.#alongside(edge) };
   }
 
   #half(ahead: number): number {
     return this.plan.half * follow(this.plan.waist, ahead);
   }
 
-  #insets(end: End | null, ahead: number, up: number): readonly [number, number] {
-    const { rails, sill, deck } = this.plan;
-    const low = follow(sill, ahead);
-    const share = Math.max(0, Math.min(1, (up - low) / (follow(deck, ahead) - low)));
-    const next = Math.max(1, rails.findIndex(({ at }) => at >= share));
-    const [a, b] = [rails[next - 1]!, rails[next]!];
-    const t = (share - a.at) / (b.at - a.at);
-    return [end === null ? 0 : mix(a[end === "nose" ? "front" : "rear"], b[end === "nose" ? "front" : "rear"], t), mix(a.side, b.side, t)];
+  #alongside(ahead: number): Station {
+    return { end: null, at: ahead, ahead, half: this.#half(ahead), low: follow(this.plan.sill, ahead), high: follow(this.plan.deck, ahead), far: 0, wide: 1 };
   }
 
-  #ahead({ end, at }: Station): number {
-    if (end === null) return at;
-    const corner = this.#corner(end);
-    return corner.at + (this.#edge(end) - corner.at) * round(this.plan[end], at)[0];
+  #around(end: End, at: number): Station {
+    const { at: corner, half, edge } = this.#ends[end];
+    const [far, wide] = round(this.plan[end], at);
+    const ahead = corner + (edge.ahead - corner) * far;
+    return { end, at, ahead, half, low: follow(this.plan.sill, ahead), high: follow(this.plan.deck, ahead), far, wide };
+  }
+
+  #inset(face: "side" | "front" | "rear", { low, high }: Station, up: number): number {
+    const { rails } = this.plan;
+    const share = Math.max(0, Math.min(1, (up - low) / (high - low)));
+    let next = 1;
+    while (rails[next]!.at < share) next += 1;
+    const from = rails[next - 1]!;
+    const to = rails[next]!;
+    return mix(from[face], to[face], (share - from.at) / (to.at - from.at));
   }
 
   #skin(station: Station, up: number, out: number): Vec {
-    const { end, at } = station;
-    const ahead = this.#ahead(station);
-    const [endInset, sideInset] = this.#insets(end, ahead, up);
-    if (end === null) return spot(at, this.#half(at) - sideInset + out, up);
-    const corner = this.#corner(end);
-    const [far, wide] = round(this.plan[end], at);
-    const reach = this.plan[end].depth - endInset + out;
-    return spot(corner.at + Math.sign(this.#edge(end)) * reach * far, (corner.half - sideInset + out) * wide, up);
+    const { end, half, far, wide } = station;
+    const side = half - this.#inset("side", station, up) + out;
+    if (end === null) return spot(station.ahead, side, up);
+    const isNose = end === "nose";
+    const reach = this.plan[end].depth - this.#inset(isNose ? "front" : "rear", station, up) + out;
+    return spot(this.#ends[end].at + (isNose ? reach : -reach) * far, side * wide, up);
   }
 
   #archAt(ahead: number): number {
@@ -209,7 +230,7 @@ export class Coachwork {
 
   #stations(): Station[] {
     const { arches, cabin, nose, tail } = this.plan;
-    const [front, rear] = [this.#corner("nose").at, this.#corner("tail").at];
+    const [front, rear] = [this.#ends.nose.at, this.#ends.tail.at];
     const bends = this.isFar ? 4 : 10;
     const cuts = arches.flatMap(({ at, radius }) => [at + radius + 0.004, ...Array.from({ length: bends + 1 }, (_, i) => at + radius * Math.cos((i / bends) * Math.PI)), at - radius - 0.004]);
     cuts.push(...this.#doorEdges(), cabin.foot.front - cabin.foot.bow.depth, cabin.foot.rear + cabin.foot.stern.depth, front, rear);
@@ -218,25 +239,22 @@ export class Coachwork {
     const along = [...cuts, ...fill].filter((ahead) => ahead <= front && ahead >= rear).sort((a, b) => b - a);
     const quarter = ({ square }: Corner) => (this.isFar ? [0, 0.6] : square > 3 ? [0, 0.2, 0.36, 0.5, 0.64, 0.78, 0.9] : [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85]);
     return [
-      ...quarter(nose).map((at): Station => ({ end: "nose", at })),
-      ...along.map((at): Station => ({ end: null, at })),
-      ...quarter(tail).toReversed().map((at): Station => ({ end: "tail", at })),
+      ...quarter(nose).map((at) => this.#around("nose", at)),
+      ...along.map((ahead) => this.#alongside(ahead)),
+      ...quarter(tail).toReversed().map((at) => this.#around("tail", at)),
     ];
   }
 
   #panels(): void {
-    const { rails, deck, arches, skinAt } = this.plan;
-    const stations = this.#stations();
+    const { rails, arches, skinAt } = this.plan;
+    const stations = this.#body;
+    const floors = stations.map(({ end, ahead }) => (end === null ? this.#archAt(ahead) : -Infinity));
     const used = this.isFar ? rails.filter((_, i) => i % 2 === 0 || i === rails.length - 1) : rails;
     const rows = used.map((rail) => {
-      const half = stations.map((station) => {
-        const ahead = this.#ahead(station);
-        const up = mix(follow(this.plan.sill, ahead), follow(deck, ahead), rail.at);
-        return this.#skin(station, station.end === null ? Math.max(up, this.#archAt(ahead)) : up, 0);
-      });
+      const half = stations.map((station, i) => this.#skin(station, Math.max(mix(station.low, station.high, rail.at), floors[i]!), 0));
       return [...half, ...half.slice(0, -1).toReversed().map(mirror)];
     });
-    const middles = stations.slice(1).map((station, i) => (this.#ahead(station) + this.#ahead(stations[i]!)) / 2);
+    const middles = stations.slice(1).map((station, i) => (station.ahead + stations[i]!.ahead) / 2);
     this.#a.sheet(rows, this.#inside, (row, column) => {
       const isLeft = column < middles.length;
       const ahead = middles[isLeft ? column : middles.length * 2 - 1 - column]!;
@@ -246,6 +264,7 @@ export class Coachwork {
     const reach = this.plan.length / 2 - 0.2;
     const floor = follow(this.plan.sill, 0) + 0.05;
     this.#a.box([(this.plan.half - WELL_DEPTH) * 2, reach * 2, 0.05], [0, 0, floor], DARK.color);
+    if (arches.length === 0) return;
     const [first, last] = [Math.max(...arches.map(({ at, radius }) => at - radius).filter((at) => at > -0.1)), Math.min(...arches.map(({ at, radius }) => at + radius).filter((at) => at < 0.1))];
     this.#a.box([(this.plan.half - 0.04) * 2, first - last, 0.05], spot((first + last) / 2, 0, floor), DARK.color);
   }
@@ -255,10 +274,8 @@ export class Coachwork {
     const edge = Array.from({ length: bends + 1 }, (_, i) => at + radius * Math.cos((i / bends) * Math.PI)).map((ahead) => this.flank(ahead, this.#archAt(ahead)));
     const deep = edge.map(([side, y, z]): Vec => [side - WELL_DEPTH, y, z]);
     const base = deep.map(([side, y]): Vec => [side, y, up - 0.05]);
-    for (const flip of [(p: Vec) => p, mirror]) {
-      this.#a.sheet([edge.map(flip), deep.map(flip), base.map(flip)], flip(spot(at, this.plan.half, up)), () => DARK, 60);
-      if (!this.isFar) this.#a.tube(edge.map(flip), 0.014, PAINTED.color, 4, { code: PAINT_CODE });
-    }
+    this.#a.sheet([edge, deep, base], spot(at, this.plan.half, up), () => DARK, 60);
+    if (!this.isFar) this.#a.tube(edge, 0.014, PAINTED.color, 4, { code: PAINT_CODE });
   }
 
   #deckAt(ahead: number, share: number): number {
@@ -266,32 +283,31 @@ export class Coachwork {
   }
 
   #decks(): void {
-    const { cabin, deck, skinAt } = this.plan;
+    const { cabin, crown, skinAt } = this.plan;
     const cowl = cabin.foot.front - cabin.foot.bow.depth;
     const boot = cabin.foot.rear + cabin.foot.stern.depth;
-    const stations = this.#stations();
+    const stations = this.#body;
     const shares = this.isFar ? [1, 0, -1] : [1, 0.86, 0.6, 0.3, 0, -0.3, -0.6, -0.86, -1];
     const sheetOver = (isOver: (ahead: number) => boolean) => {
-      const row = stations.filter((station) => isOver(this.#ahead(station)));
+      const row = stations.filter(({ ahead }) => isOver(ahead));
       if (row.length < 2) return;
       const rows = row.map((station) => {
-        const ahead = this.#ahead(station);
-        const [side, y] = this.#skin(station, follow(deck, ahead), 0);
-        return shares.map((share): Vec => [side * share, y, this.#deckAt(ahead, share)]);
+        const [side, y] = this.#skin(station, station.high, 0);
+        return shares.map((share): Vec => [side * share, y, station.high + crown * (1 - share * share)]);
       });
-      this.#a.sheet(rows, this.#inside, (index) => skinAt(1, this.#ahead(row[index]!)), 50);
+      this.#a.sheet(rows, this.#inside, (index) => skinAt(1, row[index]!.ahead), 50);
     };
     sheetOver((ahead) => ahead >= cowl - 1e-4);
     sheetOver((ahead) => ahead <= boot + 1e-4);
-    const open = stations.filter((station) => this.#ahead(station) <= cowl + 1e-4 && this.#ahead(station) >= boot - 1e-4);
+    const open = stations.filter(({ ahead }) => ahead <= cowl + 1e-4 && ahead >= boot - 1e-4);
     for (const [side, flip] of [[1, (p: Vec) => p], [-1, mirror]] as const) {
-      const outer = open.map(({ at }) => flip(this.flank(at, follow(deck, at))));
-      const inner = open.map(({ at }) => flip(spot(at, mix(cabin.foot.half, cabin.foot.halfRear, (cowl - at) / (cowl - boot)) - 0.03, follow(deck, at) + 0.006)));
-      this.#a.sheet([outer, inner], this.#inside, (_, column) => (this.#opens((open[column]!.at + open[column + 1]!.at) / 2, side) ? null : skinAt(1, open[column]!.at)), 50);
+      const outer = open.map((station) => flip(this.#skin(station, station.high, 0)));
+      const inner = open.map(({ ahead, high }) => flip(spot(ahead, mix(cabin.foot.half, cabin.foot.halfRear, (cowl - ahead) / (cowl - boot)) - 0.03, high + 0.006)));
+      this.#a.sheet([outer, inner], this.#inside, (_, column) => (this.#opens((open[column]!.ahead + open[column + 1]!.ahead) / 2, side) ? null : skinAt(1, open[column]!.ahead)), 50);
     }
   }
 
-  #hoop(isTop: boolean, stations: readonly Station[]): Vec[] {
+  #hoop(isTop: boolean, stations: readonly HoopStation[]): Vec[] {
     const { foot, top, cant } = this.plan.cabin;
     const hoop = isTop ? top : foot;
     const half = stations.map(({ end, at }) => {
@@ -307,10 +323,10 @@ export class Coachwork {
     const { bulge, sash, windscreen, backlight, windows, pillars, isLit } = this.plan.cabin;
     const quarter = (edge: number) => (this.isFar ? [0, edge] : [0, edge * 0.45, edge * 0.8, edge, mix(edge, 1, 0.5)]);
     const cuts = [...new Set([0, ...windows.flat(), ...this.#doorEdges().map((ahead) => this.#share(ahead)), 1])].sort((a, b) => a - b);
-    const stations: Station[] = [
-      ...quarter(windscreen).map((at): Station => ({ end: "nose", at })),
-      ...cuts.map((at): Station => ({ end: null, at })),
-      ...quarter(backlight).toReversed().map((at): Station => ({ end: "tail", at })),
+    const stations: HoopStation[] = [
+      ...quarter(windscreen).map((at): HoopStation => ({ end: "nose", at })),
+      ...cuts.map((at): HoopStation => ({ end: null, at })),
+      ...quarter(backlight).toReversed().map((at): HoopStation => ({ end: "tail", at })),
     ];
     const [low, high] = [this.#hoop(false, stations), this.#hoop(true, stations)];
     const count = low.length;
@@ -322,7 +338,7 @@ export class Coachwork {
       const swell = 1 + (bulge * 4 * v * (1 - v)) / reach;
       return [x * swell, y * swell, z];
     };
-    const isScreen = (station: Station, next: Station) => {
+    const isScreen = (station: HoopStation, next: HoopStation) => {
       if (station.end === "nose" && next.end === "nose") return next.at <= windscreen;
       if (station.end === "tail" && next.end === "tail") return station.at <= backlight;
       return windows.some(([from, to]) => station.end === null && next.end === null && station.at >= from && next.at <= to);
@@ -388,10 +404,10 @@ export class Coachwork {
 
   #roof(): void {
     const { top, cant, crown, roof, windscreen, backlight, windows } = this.plan.cabin;
-    const stations: Station[] = [
-      ...(this.isFar ? [0, windscreen] : [0, windscreen * 0.45, windscreen * 0.8, windscreen, mix(windscreen, 1, 0.5)]).map((at): Station => ({ end: "nose", at })),
-      ...[...new Set([0, ...windows.flat(), 1])].map((at): Station => ({ end: null, at })),
-      ...(this.isFar ? [0, backlight] : [0, backlight * 0.45, backlight * 0.8, backlight, mix(backlight, 1, 0.5)]).toReversed().map((at): Station => ({ end: "tail", at })),
+    const stations: HoopStation[] = [
+      ...(this.isFar ? [0, windscreen] : [0, windscreen * 0.45, windscreen * 0.8, windscreen, mix(windscreen, 1, 0.5)]).map((at): HoopStation => ({ end: "nose", at })),
+      ...[...new Set([0, ...windows.flat(), 1])].map((at): HoopStation => ({ end: null, at })),
+      ...(this.isFar ? [0, backlight] : [0, backlight * 0.45, backlight * 0.8, backlight, mix(backlight, 1, 0.5)]).toReversed().map((at): HoopStation => ({ end: "tail", at })),
     ];
     const rim = this.#hoop(true, stations);
     const middle = -(top.front + top.rear) / 2;

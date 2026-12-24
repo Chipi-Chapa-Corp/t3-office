@@ -9,6 +9,7 @@ import { PERIOD, type Reading, type Recording, Timetable } from "./timetable.ts"
 
 const REHEARSAL_MS = 1.5;
 const REHEARSED_AT_ONCE = 2;
+const CATCH_UP_MS = 4;
 const LONGEST_STEP = 0.1;
 const LONGEST_GAP = 2;
 const REMEMBERS_SECONDS = 45;
@@ -49,8 +50,9 @@ export class LiveStreets {
   readonly #timetable: Timetable;
   readonly #watch: CrossingWatch;
   readonly #spans = new Map<Route, readonly Span[]>();
-  #recordings: readonly Recording[] | null = null;
+  #recordings: readonly (Recording | null)[] | null = null;
   #time = Number.NEGATIVE_INFINITY;
+  #clock = Number.NEGATIVE_INFINITY;
 
   constructor(streets: Streets, roads: readonly Quad[]) {
     this.#streets = streets;
@@ -82,12 +84,15 @@ export class LiveStreets {
     if (!this.#recordings) this.#rehearse();
     if (!this.#recordings) return;
     const hazards = toHazards([...people, ...vehicles], this.#roads);
-    if (Math.abs(clockSec - this.#time) > LONGEST_GAP) {
+    const hasJumped = Math.abs(clockSec - this.#clock) > LONGEST_GAP;
+    this.#clock = clockSec;
+    if (hasJumped) {
       this.#time = clockSec - (hazards.length > 0 ? REMEMBERS_SECONDS : LONGEST_STEP);
       for (const vehicle of this.driven) vehicle.mover = null;
       this.#seat(this.#recordings, true);
     }
-    while (this.#time < clockSec) {
+    const until = performance.now() + CATCH_UP_MS;
+    while (this.#time < clockSec && performance.now() < until) {
       const dt = Math.min(LONGEST_STEP, clockSec - this.#time);
       this.#time += dt;
       this.#watch.update(people, dt);
@@ -95,7 +100,7 @@ export class LiveStreets {
     }
   }
 
-  #step(recordings: readonly Recording[], hazards: readonly Hazard[], dt: number): void {
+  #step(recordings: readonly (Recording | null)[], hazards: readonly Hazard[], dt: number): void {
     const { services } = this.#roster;
     this.#seat(recordings, false);
     const running = this.driven.filter((vehicle): vehicle is Occupied => vehicle.mover !== null);
@@ -110,17 +115,16 @@ export class LiveStreets {
       const reading = recording.read(since);
       const before = mover.speed;
       const leads: Lead[] = [...findHazards(mover, hazards), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
-      if (!vehicle.isLate && !isOver) {
-        if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
-        vehicle.isLate = leads.length > 0 && isHeldBack(mover, reading, leads, dt);
-      }
+      if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
+      const isHeld = isOver || (leads.length > 0 && isHeldBack(mover, reading, leads, dt));
+      vehicle.isLate ||= isHeld && !isOver;
       if (vehicle.isLate) {
         const lag = isOver ? HASTE_FROM : reading.at - mover.at;
         const haste = 1 + HASTE * Math.min(1, lag / HASTE_FROM);
         leads.push(...findTraffic(mover, movers));
         advance(this.#streets, mover, movers, leads, this.#time, dt, haste);
         if (lag < DRIFT_WITHIN) mover.at += Math.min(lag, 1) * DRIFT_RATE * dt * Math.min(1, mover.speed);
-        if (!isOver && reading.at - mover.at < ON_TIME && reading.called >= mover.called) vehicle.isLate = false;
+        if (!isHeld && reading.at - mover.at < ON_TIME && reading.called >= mover.called) vehicle.isLate = false;
       }
       if (!vehicle.isLate) Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
       vehicle.braking = (before - mover.speed) / dt;
@@ -129,10 +133,10 @@ export class LiveStreets {
     }
   }
 
-  #seat(recordings: readonly Recording[], isOpening: boolean): void {
+  #seat(recordings: readonly (Recording | null)[], isOpening: boolean): void {
     this.driven.forEach((vehicle, index) => {
       if (vehicle.mover) return;
-      const trip = this.#roster.services.findIndex((service, i) => service.vehicle === index && wrap(this.#time - service.at) < (isOpening ? recordings[i]!.seconds : ENTERS_WITHIN));
+      const trip = this.#roster.services.findIndex((service, i) => service.vehicle === index && wrap(this.#time - service.at) < Math.min(isOpening ? Infinity : ENTERS_WITHIN, recordings[i]?.seconds ?? 0));
       if (trip < 0) return;
       const { route, build, at } = this.#roster.services[trip]!;
       const reading = recordings[trip]!.read(wrap(this.#time - at));

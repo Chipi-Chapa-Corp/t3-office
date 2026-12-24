@@ -1,6 +1,6 @@
 import type { PackedGeometry } from "../kitFormat.ts";
 import { Carver } from "../carver.ts";
-import { blend, GLOW_CODE, LAMP_CODES, Sculptor, type Vec } from "../sculptor.ts";
+import { blend, GLOW_CODE, LAMP_CODES, mix, Sculptor, type Vec } from "../sculptor.ts";
 import { CARS, DRIVER, FAR, FLEET, GLAZING, GROUND, SIGNAL_LAMPS, TRAM, TRAM_DOOR, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type TwoWheelerName, WHEEL, WHEEL_STYLES } from "./catalog.ts";
 import { type CarvedCar, carveCar, carveDriverOf } from "./cars.ts";
 import { carvePorter } from "./porter.ts";
@@ -10,7 +10,10 @@ import { carveLegs, carveTwoWheeler } from "./twoWheelers.ts";
 
 const BEAM_LENGTH = 8.5;
 const BEAM_COLOR = 0xe8c98a;
-const SHADE_SPREAD = 0.28;
+const SHADE_SPREAD = 0.3;
+const SHADE_CORNER = 0.32;
+const SHADE_RINGS = [0, 0.28, 0.5, 0.74, 1] as const;
+const CORNER_STEPS = 5;
 
 function layGrid(sculptor: Sculptor, rows: number, columns: number, pointAt: (across: number, along: number) => { readonly at: Vec; readonly color: number }): void {
   const ids = Array.from({ length: rows + 1 }, (_, row) =>
@@ -28,14 +31,33 @@ function layGrid(sculptor: Sculptor, rows: number, columns: number, pointAt: (ac
   }
 }
 
+function layShade(sculptor: Sculptor, length: number, halfWidth: number): void {
+  const corner = Math.min(SHADE_CORNER, halfWidth);
+  const inner = corner * 0.1;
+  const around = CORNER_STEPS * 4;
+  const rings = SHADE_RINGS.map((t) =>
+    Array.from({ length: around }, (_, i) => {
+      const quarter = Math.floor(i / CORNER_STEPS);
+      const angle = ((quarter + (i % CORNER_STEPS) / (CORNER_STEPS - 1)) * Math.PI) / 2;
+      const reach = mix(inner, corner + SHADE_SPREAD, t);
+      const x = (quarter === 0 || quarter === 3 ? 1 : -1) * (halfWidth - corner) + Math.cos(angle) * reach;
+      const z = (quarter < 2 ? 1 : -1) * (length / 2 - corner) + Math.sin(angle) * reach;
+      return sculptor.vertex([x, 0, z], [0, 1, 0], blend(0xffffff, 0, t * t * (3 - 2 * t)));
+    }),
+  );
+  for (let i = 2; i < around; i += 1) sculptor.triangle(rings[0]![0]!, rings[0]![i]!, rings[0]![i - 1]!);
+  for (const [k, ring] of rings.slice(1).entries()) {
+    ring.forEach((far, i) => {
+      const next = (i + 1) % around;
+      sculptor.triangle(rings[k]![i]!, rings[k]![next]!, ring[next]!);
+      sculptor.triangle(rings[k]![i]!, ring[next]!, far);
+    });
+  }
+}
+
 function carveGround(length: number, halfWidth: number): PackedGeometry {
   const sculptor = new Sculptor();
-  const [reachX, reachZ] = [halfWidth + SHADE_SPREAD, length / 2 + SHADE_SPREAD];
-  layGrid(sculptor, 8, 6, (across, along) => {
-    const [x, z] = [across * reachX, (along * 2 - 1) * reachZ];
-    const inside = Math.min(reachX - Math.abs(x), reachZ - Math.abs(z)) / (SHADE_SPREAD * 2);
-    return { at: [x, 0, z], color: blend(0, 0xffffff, Math.min(1, inside)) };
-  });
+  layShade(sculptor, length, halfWidth);
   sculptor.code = GLOW_CODE;
   layGrid(sculptor, 10, 10, (across, along) => {
     const strength = Math.min(1, along * 5) * (1 - along) ** 1.4 * Math.max(0, Math.cos(across * Math.PI * 0.5)) * (0.7 + 0.3 * Math.abs(Math.sin(across * Math.PI)));

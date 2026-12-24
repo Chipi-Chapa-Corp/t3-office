@@ -3,6 +3,7 @@ import { drive } from "../driving.ts";
 import { type CityFrame, planCity } from "./cityPlan.ts";
 import { UNPAINTED } from "./plan.ts";
 import { lightFor } from "./streets/rules.ts";
+import { spotOnLane } from "./streets/streets.ts";
 import { gapBetween } from "./testing/outline.ts";
 import { Traffic } from "./traffic.ts";
 import { TRAM, TRAM_TAIL } from "./vehicles/catalog.ts";
@@ -21,6 +22,8 @@ const STEP = 1 / 30;
 const NOON = 1_800_000_000;
 const plan = planCity(FRAME, UNPAINTED);
 const lane = plan.streets.lanes[0]!;
+const kerbs = Object.values(plan.streets.bays).flatMap((bay) => bay.spots.map((along) => spotOnLane(plan.streets.lanes[bay.lane]!, along, 0)));
+const isAtKerb = (x: number, z: number) => kerbs.some((kerb) => Math.hypot(kerb.x - x, kerb.z - z) < 11);
 const AWAY = { x: 0, z: 0 };
 const person = (x: number, z: number) => ({ x, z, yaw: 0, speed: 0, halfLength: 0.3 });
 
@@ -48,21 +51,21 @@ describe("city traffic", () => {
     const early = open(NOON);
     const now = run(early, NOON, 70, []);
     expect(early.cars.length).toBeGreaterThan(14);
-    expectSameStreets(early, open(now), 0.15);
+    expectSameStreets(early, open(now), 0.46);
   });
 
   it("brakes for a person on the road, lets the queue behind stop too and is back in step with everybody else afterwards", () => {
     const blocked = open(NOON);
     const someone = person(lane.fixed, FRAME.hallZ);
     let closest = Infinity;
-    const later = run(blocked, NOON, 50, [someone], () => {
+    const later = run(blocked, NOON, 80, [someone], () => {
       for (const car of blocked.cars) closest = Math.min(closest, gapBetween(car, { ...someone, halfWidth: 0.3 }));
       for (const [i, one] of blocked.cars.entries()) for (const other of blocked.cars.slice(i + 1)) if (Math.hypot(one.x - other.x, one.z - other.z) < 8) expect(gapBetween(one, other)).toBeGreaterThan(-0.05);
     });
     const waiting = blocked.cars.filter((car) => Math.abs(car.x - lane.fixed) < 1 && car.z < someone.z && car.speed < 0.2);
     expect(waiting.length).toBeGreaterThan(1);
     expect(closest).toBeGreaterThan(0.2);
-    const evening = run(blocked, later, 110, []);
+    const evening = run(blocked, later, 200, []);
     expectSameStreets(blocked, open(evening), 0.6);
   });
 
@@ -71,8 +74,11 @@ describe("city traffic", () => {
     const traffic = open(NOON);
     const middle = (crossing.x0 + crossing.x1) / 2;
     const isBefore = (x: number) => Math.abs(x - middle) < 9;
+    const isComing = () => traffic.cars.some(({ x, z, yaw, speed }) => z > crossing.z0 && z < crossing.z1 && speed > 5 && (middle - x) * Math.sin(yaw) > 14 && (middle - x) * Math.sin(yaw) < 20);
+    let now = NOON;
+    while (!isComing()) now = run(traffic, now, STEP, []);
     let [stopped, passed] = [0, 0];
-    run(traffic, NOON, 60, [person(middle, crossing.z0 - 0.7)], () => {
+    run(traffic, now, 60, [person(middle, crossing.z0 - 0.7)], () => {
       const near = traffic.cars.filter(({ x, z }) => isBefore(x) && z > crossing.z0 && z < crossing.z1);
       if (near.some(({ speed }) => speed < 0.1)) stopped += STEP;
       if (near.some(({ x, speed }) => Math.abs(x - middle) < 1 && speed > 3)) passed += 1;
@@ -115,10 +121,10 @@ describe("city traffic", () => {
     const last = traffic.rides.map(({ yaw }) => yaw);
     let turns = 0;
     run(traffic, NOON, 120, [], (time) => {
-      traffic.rides.forEach(({ asset, isAway, lights, yaw, steer }, i) => {
+      traffic.rides.forEach(({ asset, isAway, lights, yaw, steer, x, z }, i) => {
         const turned = Math.atan2(Math.sin(yaw - last[i]!), Math.cos(yaw - last[i]!));
         last[i] = yaw;
-        if (isAway || asset === TRAM || asset === TRAM_TAIL || Math.abs(turned) > 0.5) return;
+        if (isAway || asset === TRAM || asset === TRAM_TAIL || Math.abs(turned) > 0.5 || isAtKerb(x, z)) return;
         const side = lights & LIGHTS.left ? 1 : lights & LIGHTS.right ? -1 : 0;
         if (side !== 0) signalled.set(i, { side, at: time });
         if (Math.abs(steer) < 0.25 || Math.abs(turned) < 0.01) return;

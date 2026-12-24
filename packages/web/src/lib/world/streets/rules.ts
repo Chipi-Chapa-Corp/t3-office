@@ -5,7 +5,7 @@ import type { Lane, Streets } from "./streets.ts";
 const PHASE_SECONDS = 12;
 const CLEAR_SECONDS = 2.4;
 export const LIGHTS_CYCLE = PHASE_SECONDS * 2;
-const SETS_OFF_SECONDS = 0.8;
+const SETS_OFF_SECONDS = 1.2;
 const DECIDES_WITHIN = 26;
 const SLOWEST_APPROACH = 4;
 const ONCOMING_SECONDS = 3.6;
@@ -15,6 +15,7 @@ const YIELDS_FIRST = 1.5;
 const QUEUE_SPEED = 1.5;
 const LINE_MARGIN = 0.7;
 const CORNER_BRAKING = 2;
+const GENTLE_BRAKING = 3.5;
 const CORNER_LOOKAHEAD = 26;
 const OVERTAKES_UNTIL = 25;
 const MERGE_SECONDS = 3.2;
@@ -22,6 +23,8 @@ const MERGE_ROOM = 2;
 const ARRIVED_WITHIN = 0.12;
 const STANDS_BELOW = 0.12;
 const PASS_ASIDE = 0.45;
+const BESIDE = 0.6;
+const SHIFTS_WITHIN = 6;
 const WIDE = 1;
 
 export interface Build {
@@ -113,8 +116,9 @@ function mayPullOut(me: Mover, others: readonly Mover[]): boolean {
   });
 }
 
-function isPassable(me: Mover, bicycle: Mover): boolean {
+function isPassable(me: Mover, bicycle: Mover, ahead: number): boolean {
   if (me.build.halfWidth > WIDE || !bicycle.build.hugsKerb || me.build.hugsKerb) return false;
+  if (Math.abs(ahead) < (me.build.length + bicycle.build.length) / 2) return true;
   const gate = me.route.gates.find(({ clear }) => clear > me.at);
   return !gate || gate.turn === "straight" || gate.line - me.at > OVERTAKES_UNTIL;
 }
@@ -124,7 +128,7 @@ export function findTraffic(me: Mover, others: Iterable<Mover>): Lead[] {
   for (const other of others) {
     if (other === me) continue;
     const spot = whereIs(other, me.route);
-    if (spot === null || spot <= me.at || isPassable(me, other)) continue;
+    if (spot === null || spot <= me.at || isPassable(me, other, spot - me.at)) continue;
     const room = spot - me.at - (me.build.length + other.build.length) / 2;
     if (me.build.hugsKerb && !other.build.hugsKerb && (room < -0.5 || other.speed > me.speed + 0.3)) continue;
     leads.push({ room, speed: other.speed });
@@ -133,14 +137,15 @@ export function findTraffic(me: Mover, others: Iterable<Mover>): Lead[] {
 }
 
 export function asideFor(me: Mover, others: Iterable<Mover>): number {
+  let aside = 0;
   for (const other of others) {
-    if (other === me || !isPassable(me, other)) continue;
-    const spot = whereIs(other, me.route);
+    const spot = other === me ? null : whereIs(other, me.route);
     if (spot === null) continue;
     const ahead = spot - me.at;
-    if (ahead > -me.build.length / 2 - 2 && ahead < me.build.length / 2 + 9) return PASS_ASIDE;
+    const apart = Math.abs(ahead) - (me.build.length + other.build.length) / 2;
+    if (apart < BESIDE + SHIFTS_WITHIN && isPassable(me, other, ahead)) aside = Math.max(aside, PASS_ASIDE * Math.min(1, (BESIDE + SHIFTS_WITHIN - apart) / SHIFTS_WITHIN));
   }
-  return 0;
+  return aside;
 }
 
 function paceThroughCorners({ route, at, cruise, build }: Mover): number {
@@ -155,7 +160,13 @@ function paceThroughCorners({ route, at, cruise, build }: Mover): number {
   return pace;
 }
 
+function askAgain(me: Mover): void {
+  const entered = me.route.gates[me.granted - 1];
+  if (entered && entered.line - noseOf(me) > (me.speed * me.speed) / (2 * GENTLE_BRAKING)) me.granted -= 1;
+}
+
 export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, haste = 1): void {
+  askAgain(me);
   const gate = me.route.gates[me.granted];
   const call = me.route.calls[me.called];
   if (gate && !(call && call.at < gate.line)) {

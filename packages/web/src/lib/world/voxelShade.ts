@@ -11,25 +11,57 @@ const LOCAL_RAYS = Float64Array.from({ length: RAYS * 3 }, (_, i) => {
   return [Math.cos(ray * GOLDEN) * flat, Math.sin(ray * GOLDEN) * flat, Math.sqrt(1 - flat * flat)][i % 3]!;
 });
 
+const TILTS = 6;
+const TILT_COUNT = TILTS * 2 + 1;
+const FAN = RAYS * 3;
+const fans = new Float64Array(TILT_COUNT ** 3 * FAN);
+const isFanned = new Uint8Array(TILT_COUNT ** 3);
+
 let filled = new Uint8Array(1 << 20);
+
+function fanFor(facingX: number, facingY: number, facingZ: number): number {
+  const tiltX = Math.round(facingX * TILTS);
+  const tiltY = Math.round(facingY * TILTS);
+  const tiltZ = Math.round(facingZ * TILTS);
+  const tilt = ((tiltX + TILTS) * TILT_COUNT + tiltY + TILTS) * TILT_COUNT + tiltZ + TILTS;
+  if (isFanned[tilt] === 0) {
+    isFanned[tilt] = 1;
+    layFan(tilt * FAN, tiltX, tiltY, tiltZ);
+  }
+  return tilt * FAN;
+}
+
+function layFan(fan: number, tiltX: number, tiltY: number, tiltZ: number): void {
+  const tilt = Math.hypot(tiltX, tiltY, tiltZ);
+  const [nx, ny, nz] = [tiltX / tilt, tiltY / tilt, tiltZ / tilt];
+  const isSteep = Math.abs(nz) > 0.9;
+  const [ax, ay, az] = isSteep ? [0, -nz, ny] : [-ny, nx, 0];
+  const across = Math.hypot(ax, ay, az);
+  const [rx, ry, rz] = [ax / across, ay / across, az / across];
+  const [fx, fy, fz] = [ny * rz - nz * ry, nz * rx - nx * rz, nx * ry - ny * rx];
+  for (let at = 0; at < FAN; at += 3) {
+    const [i, j, k] = [LOCAL_RAYS[at]!, LOCAL_RAYS[at + 1]!, LOCAL_RAYS[at + 2]!];
+    fans[fan + at] = rx * i + fx * j + nx * k;
+    fans[fan + at + 1] = ry * i + fy * j + ny * k;
+    fans[fan + at + 2] = rz * i + fz * j + nz * k;
+  }
+}
 
 export class VoxelShade {
   readonly #cell: number;
-  readonly #rays = new Float64Array(RAYS * 3);
   #x0 = 0;
   #y0 = 0;
   #z0 = 0;
   #across = 0;
   #layer = 0;
-  #facing: readonly [number, number, number] = [0, 0, 0];
 
-  constructor(points: Float64Array, pointCount: number, index: Uint32Array, cornerCount: number, reach: number) {
+  constructor(points: Float64Array, pointCount: number, index: Uint32Array, cornerCount: number, twinCornerCount: number, reach: number) {
     this.#cell = reach / STEPS;
-    this.#measure(points, pointCount);
-    this.#fill(points, index, cornerCount);
+    this.#measure(points, pointCount, twinCornerCount > 0);
+    this.#fill(points, index, cornerCount - twinCornerCount, twinCornerCount);
   }
 
-  #measure(points: Float64Array, pointCount: number): void {
+  #measure(points: Float64Array, pointCount: number, isTwinned: boolean): void {
     let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (let i = 0; i < pointCount * 3; i += 3) {
       const x = points[i]!;
@@ -41,6 +73,10 @@ export class VoxelShade {
       if (y > y1) y1 = y;
       if (z < z0) z0 = z;
       if (z > z1) z1 = z;
+    }
+    if (isTwinned) {
+      x1 = Math.max(x1, -x0);
+      x0 = -x1;
     }
     const start = (low: number) => Math.floor(low / this.#cell) - STEPS - 1;
     const size = (high: number, from: number) => Math.floor(high / this.#cell) + STEPS + 2 - from;
@@ -54,12 +90,14 @@ export class VoxelShade {
     else filled.fill(0, 0, volume);
   }
 
-  #fill(points: Float64Array, index: Uint32Array, cornerCount: number): void {
+  #fill(points: Float64Array, index: Uint32Array, cornerCount: number, twinnedCount: number): void {
     const scale = 1 / this.#cell;
     const across = this.#across;
     const layer = this.#layer;
     const cells = filled;
+    const twin = -1 - 2 * this.#x0;
     for (let i = 0; i < cornerCount; i += 3) {
+      const isTwinned = i >= cornerCount - twinnedCount;
       const p = index[i]! * 3;
       const q = index[i + 1]! * 3;
       const r = index[i + 2]! * 3;
@@ -83,40 +121,18 @@ export class VoxelShade {
         const z = pz + uz * s;
         for (let v = 0; v <= last; v += 1) {
           const t = v * alongV;
-          cells[((z + vz * t) | 0) * layer + ((y + vy * t) | 0) * across + ((x + vx * t) | 0)] = 1;
+          const row = ((z + vz * t) | 0) * layer + ((y + vy * t) | 0) * across;
+          const cell = (x + vx * t) | 0;
+          cells[row + cell] = 1;
+          if (isTwinned) cells[row + twin - cell] = 1;
         }
       }
     }
   }
 
-  #aim(nx: number, ny: number, nz: number): void {
-    const [lastX, lastY, lastZ] = this.#facing;
-    if (nx === lastX && ny === lastY && nz === lastZ) return;
-    this.#facing = [nx, ny, nz];
-    const isSteep = Math.abs(nz) > 0.9;
-    let rx = isSteep ? 0 : -ny;
-    let ry = isSteep ? -nz : nx;
-    let rz = isSteep ? ny : 0;
-    const length = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1;
-    rx /= length;
-    ry /= length;
-    rz /= length;
-    const fx = ny * rz - nz * ry;
-    const fy = nz * rx - nx * rz;
-    const fz = nx * ry - ny * rx;
-    for (let at = 0; at < RAYS * 3; at += 3) {
-      const i = LOCAL_RAYS[at]!;
-      const j = LOCAL_RAYS[at + 1]!;
-      const k = LOCAL_RAYS[at + 2]!;
-      this.#rays[at] = rx * i + fx * j + nx * k;
-      this.#rays[at + 1] = ry * i + fy * j + ny * k;
-      this.#rays[at + 2] = rz * i + fz * j + nz * k;
-    }
-  }
-
   openness(x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
-    this.#aim(nx, ny, nz);
-    const rays = this.#rays;
+    const fan = fanFor(nx, ny, nz);
+    const rays = fans;
     const cells = filled;
     const across = this.#across;
     const layer = this.#layer;
@@ -125,7 +141,7 @@ export class VoxelShade {
     const py = y / this.#cell - this.#y0;
     const pz = z / this.#cell - this.#z0;
     let hidden = 0;
-    for (let ray = 0; ray < RAYS * 3; ray += 3) {
+    for (let ray = fan; ray < fan + FAN; ray += 3) {
       const dx = rays[ray]!;
       const dy = rays[ray + 1]!;
       const dz = rays[ray + 2]!;

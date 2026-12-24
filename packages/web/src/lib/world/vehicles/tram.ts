@@ -1,10 +1,10 @@
 import { Carver } from "../carver.ts";
 import type { Vec } from "../sculptor.ts";
 import { TRAM_SECTION } from "./catalog.ts";
-import { type BodyPlan, CHROME, CREAM, DARK, lacquer, mirror, spot } from "./bodyPlan.ts";
+import { type BodyPlan, CHROME, CREAM, DARK, lacquer, spot } from "./bodyPlan.ts";
 import { Coachwork } from "./coachwork.ts";
 import { carveDriver, carveHead, type Person, TOWNSPEOPLE } from "./people.ts";
-import { carveFarWheel, LENS, roundLamp, SIDES, STOP, TURN } from "./trim.ts";
+import { carveFarWheels, LENS, roundLamp, SIDES, STOP, TURN } from "./trim.ts";
 import type { CarvedCar } from "./cars.ts";
 
 const LIVERY = lacquer(0xe0703a);
@@ -93,10 +93,10 @@ function furnish(a: Carver, isTail: boolean): void {
 
 function dressFace(body: Coachwork, a: Carver, isTail: boolean): void {
   if (!isTail) roundLamp(a, body.isFar, "nose", body.face("nose", 0, 1, 0.03), 0.13, LENS, CHROME, 0.08);
-  for (const s of SIDES) {
-    roundLamp(a, body.isFar, "nose", body.face("nose", s * 0.72, 0.8, 0.02), 0.065, STOP, CHROME, 0.05);
-    roundLamp(a, body.isFar, "nose", body.face("nose", s * 0.72, 0.98, 0.02), 0.05, s > 0 ? TURN.left : TURN.right, CHROME, 0.05);
-  }
+  a.mirrored(() => {
+    roundLamp(a, body.isFar, "nose", body.face("nose", 0.72, 0.8, 0.02), 0.065, STOP, CHROME, 0.05);
+    roundLamp(a, body.isFar, "nose", body.face("nose", 0.72, 0.98, 0.02), 0.05, TURN, CHROME, 0.05);
+  });
   body.band("nose", 0.4, 0.5, 0.07, 0.12, DARK);
   if (!body.isFar) for (const up of [0.58, 0.65, 0.72]) body.band("nose", up - 0.014, up + 0.014, 0.014, 0, CREAM);
   a.at(spot(HALF - 0.36, 0, 2.52), [0.32, 0, 0], () => {
@@ -128,15 +128,17 @@ export function carveTramSection(isFar: boolean, isTail: boolean): CarvedCar {
   body.box([1.7, 0.36, 1.9], spot(-HALF - 0.1, 0, 1.6), 0x39435e, 0.02);
   body.box([1.5, 1.9, 0.3], spot(-0.9, 0, 0.42), DARK.color, 0.04);
   if (isFar) {
-    for (const { at, track } of [TRAM_SECTION.wheels.front, TRAM_SECTION.wheels.rear]) for (const s of SIDES) carveFarWheel(body, spot(at, s * track, TRAM_SECTION.wheels.radius), TRAM_SECTION.wheels.radius, 0.1);
+    carveFarWheels(body, TRAM_SECTION.wheels, 0.1);
     return { body, glass };
   }
   for (let i = 0; i < 4; i += 1) body.box([1.78, 0.05, 1.98], spot(-HALF - 0.02 - i * 0.075, 0, 1.6), 0x2b344c, 0.015);
   const [fore, aft] = DOORS.at;
   for (const [from, to] of [[-HALF + 0.02, aft - DOORS.half], [aft + DOORS.half, fore - DOORS.half], [fore + DOORS.half, HALF - 0.75]] as const) shell.strip(from, to, () => 1.11, 0.016, CHROME);
   furnish(body, isTail);
-  for (const flip of [(p: Vec) => p, mirror]) body.tube([flip(spot(2.5, 1.02, 2.2)), flip(spot(2.62, 1.26, 2.24)), flip(spot(2.62, 1.26, 1.9))], 0.016, DARK.color, 5);
-  for (const s of SIDES) body.box([0.13, 0.05, 0.34], spot(2.62, s * 1.27, 1.9), DARK.color, 0.02);
+  body.mirrored(() => {
+    body.tube([spot(2.5, 1.02, 2.2), spot(2.62, 1.26, 2.24), spot(2.62, 1.26, 1.9)], 0.016, DARK.color, 5);
+    body.box([0.13, 0.05, 0.34], spot(2.62, 1.27, 1.9), DARK.color, 0.02);
+  });
   return { body, glass };
 }
 

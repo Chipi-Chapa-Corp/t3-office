@@ -6,9 +6,10 @@ export const PERIOD = LIGHTS_CYCLE * 10;
 const TICK = 0.1;
 const TICKS_PER_SAMPLE = 2;
 const SAMPLE_SECONDS = TICK * TICKS_PER_SAMPLE;
-const WARM_UP = 150;
 const PERIOD_TICKS = Math.round(PERIOD / TICK);
 const ENTRY_ROOM = 3;
+const SAME_PLACE = 0.05;
+const MOST_PERIODS = 12;
 
 export interface Departure {
   readonly route: Route;
@@ -26,8 +27,13 @@ export interface Reading {
 
 interface Running {
   readonly mover: Mover;
-  readonly log: number[] | null;
+  log: number[] | null;
   readonly departure: number;
+}
+
+interface Standing {
+  readonly departure: number;
+  readonly at: number;
 }
 
 const FIELDS = 5;
@@ -68,7 +74,10 @@ export class Timetable {
   readonly #recordings: (Recording | null)[];
   #running: Running[] = [];
   #movers: Mover[] = [];
-  #tick = PERIOD_TICKS - Math.round(WARM_UP / TICK);
+  #tick = -1;
+  #periods = 0;
+  #lastPeriod: readonly Standing[] = [];
+  #isRepeating = false;
 
   constructor(streets: Streets, departures: readonly Departure[]) {
     this.#streets = streets;
@@ -80,8 +89,8 @@ export class Timetable {
     });
   }
 
-  get recordings(): readonly Recording[] | null {
-    return this.#tick >= PERIOD_TICKS * 2 && this.#running.every(({ log }) => log === null) ? (this.#recordings as readonly Recording[]) : null;
+  get recordings(): readonly (Recording | null)[] | null {
+    return this.#isRepeating && this.#running.every(({ log }) => log === null) ? this.#recordings : null;
   }
 
   rehearse(seconds: number): void {
@@ -89,13 +98,14 @@ export class Timetable {
   }
 
   #step(): void {
-    this.#tick += 1;
-    const isRecorded = this.#tick >= PERIOD_TICKS && this.#tick < PERIOD_TICKS * 2;
-    for (const departure of this.#leaving.get(this.#tick % PERIOD_TICKS) ?? []) {
+    this.#tick = (this.#tick + 1) % PERIOD_TICKS;
+    if (this.#tick === 0) this.#startPeriod();
+    for (const departure of this.#leaving.get(this.#tick) ?? []) {
       const { route, build } = this.#departures[departure]!;
       const mover = enter(route, build);
-      if (findTraffic(mover, this.#movers).some(({ room }) => room < ENTRY_ROOM)) throw new Error(`Departure ${departure} finds its street full`);
-      this.#running.push({ mover, departure, log: isRecorded ? [] : null });
+      if (!this.#isRepeating) this.#recordings[departure] = null;
+      if (findTraffic(mover, this.#movers).some(({ room }) => room < ENTRY_ROOM)) continue;
+      this.#running.push({ mover, departure, log: this.#isRepeating ? null : [] });
       this.#movers.push(mover);
     }
     const isSampled = this.#tick % TICKS_PER_SAMPLE === 0;
@@ -106,6 +116,16 @@ export class Timetable {
       hasArrived ||= mover.at >= mover.route.path.length;
     }
     if (hasArrived) this.#clearArrived();
+  }
+
+  #startPeriod(): void {
+    const standing = this.#running.map(({ departure, mover: { at } }): Standing => ({ departure, at }));
+    this.#periods += 1;
+    this.#isRepeating =
+      this.#periods > MOST_PERIODS ||
+      (standing.length > 0 && standing.length === this.#lastPeriod.length && standing.every(({ departure, at }, i) => departure === this.#lastPeriod[i]!.departure && Math.abs(at - this.#lastPeriod[i]!.at) < SAME_PLACE));
+    this.#lastPeriod = standing;
+    if (!this.#isRepeating) for (const running of this.#running) running.log = null;
   }
 
   #clearArrived(): void {

@@ -2,10 +2,13 @@ import type { Quad } from "../plan.ts";
 import { Path } from "./path.ts";
 
 export const LANE_WIDTH = 2.8;
-export const STOP_SETBACK = 2.4;
+export const STOP_SETBACK = 3.1;
 const SAME_SPACE = 2.1;
 const SAMPLE = 0.5;
 const REVERSE = -0.9;
+const SWING_FROM = 12;
+const SWING_FULL = 5.5;
+const SWING_RADIUS = 16;
 
 export interface Lane {
   readonly axis: "x" | "z";
@@ -83,17 +86,17 @@ export function crosses({ axis, fixed }: Lane, quad: Quad): boolean {
 
 export const movement = (junction: number, from: number, to: number): string => `${junction}:${from}>${to}`;
 
-export function layTurn(from: Lane, to: Lane, junction: Quad, { aside, swing, right, left }: Handling) {
+export function layTurn(from: Lane, to: Lane, junction: Quad, { aside, swing, right, left }: Handling, free: number) {
   const turn = turnBetween(from, to);
   const [entry, leave] = [spanOf(from, junction)[0], spanOf(to, junction)[1]];
-  if (turn === "straight") return { turn, entry, leave, before: [], corner: [] };
-  const drift = turn === "right" ? swing : 0;
+  if (turn === "straight") return { turn, entry, leave, drift: 0, before: [], corner: [] };
+  const drift = turn === "right" && entry - free > SWING_FROM ? swing : 0;
   const corner = (extra: number) => {
     const along = alongLane(from, spotOnLane(to, 0, aside));
     return { ...spotOnLane(from, along, aside + extra), radius: turn === "right" ? right : left };
   };
-  const before = drift > 0 ? [{ ...spotOnLane(from, entry - 12, aside), radius: 16 }, { ...spotOnLane(from, entry - 5.5, aside + drift), radius: 16 }] : [];
-  return { turn, entry, leave, before, corner: [corner(drift)] };
+  const before = drift > 0 ? [{ ...spotOnLane(from, entry - SWING_FROM, aside), radius: SWING_RADIUS }, { ...spotOnLane(from, entry - SWING_FULL, aside + drift), radius: SWING_RADIUS }] : [];
+  return { turn, entry, leave, drift, before, corner: [corner(drift)] };
 }
 
 export class Streets {
@@ -130,7 +133,7 @@ export class Streets {
   }
 
   #trail(from: Lane, to: Lane, junction: Quad) {
-    const { entry, leave, corner } = layTurn(from, to, junction, CAR_HANDLING);
+    const { entry, leave, corner } = layTurn(from, to, junction, CAR_HANDLING, 0);
     const path = new Path([{ ...spotOnLane(from, entry - STOP_SETBACK, 0), radius: 0 }, ...corner, { ...spotOnLane(to, leave + STOP_SETBACK, 0), radius: 0 }]);
     return Array.from({ length: Math.ceil(path.length / SAMPLE) }, (_, i) => path.pointAt(i * SAMPLE));
   }

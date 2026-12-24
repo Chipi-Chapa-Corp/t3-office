@@ -47,7 +47,7 @@ export const BAMBINO: Design = {
     }
     a.ball(0.045, body.face("nose", 0, 0.555, 0.008), 0xb8402f, 1, { stretch: [1, 0.4, 1], code: CREAM.code });
     plate(body, a, "tail", 0.47, 0.03, 0.34);
-    body.bonnetSeam([[0.6, 0.72], [0.95, 0.74], [1.2, 0.66], [1.27, 0.4], [1.28, 0]], true);
+    body.bonnetSeam([[0.6, 0.72], [0.95, 0.74], [1.2, 0.66], [1.27, 0.4], [1.28, 0]]);
     body.door(0.56, 0.24);
     body.door(-0.36, 0.24);
     handles(body, a, -0.24, 0.7);
@@ -97,12 +97,9 @@ export const COOPER: Design = {
     tailPanels(body, 0.5, 0.6, 0.46, 0.68);
     plate(body, a, "nose", 0.4, 0.03, 0.36);
     plate(body, a, "tail", 0.56, 0.02, 0.36);
-    for (const s of SIDES) {
-      const [x, y, z] = body.face("nose", s * 0.18, 0.42, 0.09);
-      roundLamp(a, body.isFar, "nose", [x, y, z], 0.055, { color: 0xffe9a8, code: CREAM.code }, CHROME, 0.04);
-      for (const share of [0.38, 0.52]) body.bonnetSeam(Array.from({ length: 5 }, (_, i) => [0.68 + i * 0.17, (s * share) / 1] as const), false);
-    }
-    body.bonnetSeam([[0.62, 0.82], [1, 0.82], [1.3, 0.74], [1.4, 0.4], [1.41, 0]], true);
+    a.mirrored(() => roundLamp(a, body.isFar, "nose", body.face("nose", 0.18, 0.42, 0.09), 0.055, { color: 0xffe9a8, code: CREAM.code }, CHROME, 0.04));
+    for (const share of [0.38, 0.52]) body.bonnetSeam(Array.from({ length: 5 }, (_, i) => [0.68 + i * 0.17, share] as const));
+    body.bonnetSeam([[0.62, 0.82], [1, 0.82], [1.3, 0.74], [1.4, 0.4], [1.41, 0]]);
     body.door(0.57, 0.22);
     body.door(-0.33, 0.22);
     handles(body, a, -0.2, 0.73);
@@ -151,7 +148,7 @@ export const QUATRELLE: Design = {
     tailPanels(body, 0.52, 0.62, 0.54, 0.74);
     plate(body, a, "nose", 0.5, 0.02);
     plate(body, a, "tail", 0.6, 0.02);
-    body.bonnetSeam([[0.76, 0.97], [1.3, 0.97], [1.66, 0.95]], true);
+    body.bonnetSeam([[0.76, 0.97], [1.3, 0.97], [1.66, 0.95]]);
     for (const ahead of [0.76, -0.08, -0.9]) body.door(ahead, 0.3);
     handles(body, a, 0.05, 0.8);
     handles(body, a, -0.76, 0.8);

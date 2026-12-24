@@ -99,18 +99,17 @@ function carveScooter(a: Carver, isFar: boolean): void {
   a.tube([spot(0.63, 0.06, 0.22), spot(0.5, 0.03, 0.5), spot(0.38, 0, 0.94)], 0.024, STEEL, 6);
   a.ball(0.085, spot(0.4, 0, 0.98), 0xffffff, isFar ? 1 : 2, { stretch: [1.25, 1.05, 0.95], paint: true });
   a.cylinder(0.058, 0.02, spot(0.475, 0, 0.98), LENS.color, 0.006, isFar ? 6 : 12, { turn: [UP, 0, 0], code: LENS.code });
-  for (const s of SIDES) {
-    a.tube([spot(0.4, s * 0.06, 0.98), spot(0.36, s * 0.31, 1)], 0.014, STEEL, 6);
-    a.tube([spot(0.365, s * 0.21, 0.995), spot(0.355, s * 0.32, 1)], 0.021, RUBBER_COLOR, 6);
-    const turn = s > 0 ? TURN.left : TURN.right;
-    a.ball(0.026, spot(0.44, s * 0.22, 0.62), turn.color, 1, { code: turn.code });
-    a.ball(0.026, spot(-0.82, s * 0.17, 0.5), turn.color, 1, { code: turn.code });
-    a.tube([spot(-0.16, s * 0.1, 0.8), spot(0.18, s * 0.12, 0.8), spot(0.2, s * 0.11, 0.38)], 0.062, 0xe7dcc6, 7);
-    a.box([0.08, 0.2, 0.06], spot(0.25, s * 0.11, 0.33), 0xc94b3e, 0.02);
-    if (isFar) continue;
-    a.tube([spot(0.38, s * 0.24, 1), spot(0.3, s * 0.36, 1.2)], 0.007, CHROME.color, 4, { code: CHROME.code });
-    a.cylinder(0.05, 0.012, spot(0.3, s * 0.36, 1.21), CHROME.color, 0.004, 10, { turn: [UP, 0, 0], code: CHROME.code });
-  }
+  a.mirrored(() => {
+    a.tube([spot(0.4, 0.06, 0.98), spot(0.36, 0.31, 1)], 0.014, STEEL, 6);
+    a.tube([spot(0.365, 0.21, 0.995), spot(0.355, 0.32, 1)], 0.021, RUBBER_COLOR, 6);
+    a.ball(0.026, spot(0.44, 0.22, 0.62), TURN.color, 1, { code: TURN.code });
+    a.ball(0.026, spot(-0.82, 0.17, 0.5), TURN.color, 1, { code: TURN.code });
+    a.tube([spot(-0.16, 0.1, 0.8), spot(0.18, 0.12, 0.8), spot(0.2, 0.11, 0.38)], 0.062, 0xe7dcc6, 7);
+    a.box([0.08, 0.2, 0.06], spot(0.25, 0.11, 0.33), 0xc94b3e, 0.02);
+    if (isFar) return;
+    a.tube([spot(0.38, 0.24, 1), spot(0.3, 0.36, 1.2)], 0.007, CHROME.color, 4, { code: CHROME.code });
+    a.cylinder(0.05, 0.012, spot(0.3, 0.36, 1.21), CHROME.color, 0.004, 10, { turn: [UP, 0, 0], code: CHROME.code });
+  });
   a.box([0.09, 0.03, 0.05], spot(-0.87, 0, 0.55), STOP.color, 0.012, { code: STOP.code });
   a.box([0.16, 0.012, 0.1], spot(-0.885, 0, 0.42), 0xf6f3ea, 0.004);
   if (isFar) return;

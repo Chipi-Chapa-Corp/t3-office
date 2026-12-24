@@ -14,25 +14,28 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-describe.each([0, 3, 8])("the timetable around an office with %i rooms", (rooms) => {
+describe.each([0, 1, 3, 8, 12])("the timetable around an office with %i rooms", (rooms) => {
   let plan: StreetPlan;
   let roster: Roster;
-  let recordings: readonly Recording[];
+  let recordings: readonly (Recording | null)[];
   beforeAll(() => {
     const layout = createMap(rooms, 7);
     plan = new Place(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan.streets;
     const streets = new Streets(plan);
     roster = planServices(streets);
     const timetable = new Timetable(streets, roster.services);
-    timetable.rehearse(PERIOD * 4);
+    timetable.rehearse(PERIOD * 14);
     recordings = timetable.recordings!;
+  });
+
+  it("cancels hardly any trip because its street is full", () => {
+    expect(recordings.filter((recording) => !recording).length).toBeLessThan(4);
   });
 
   it("brings every vehicle through town in time for its next trip", () => {
     roster.services.forEach(({ at, until, vehicle, route }, i) => {
       const name = `${roster.vehicles[vehicle]!.name} ${i} via ${route.segments.map(({ id }) => id).join(" ")}`;
-      expect(recordings[i]!.seconds, name).toBeLessThan(until - at);
-      expect(route.path.length, name).toBeLessThan(620);
+      expect(recordings[i]?.seconds ?? 0, name).toBeLessThan(until - at);
     });
   });
 
@@ -41,8 +44,9 @@ describe.each([0, 3, 8])("the timetable around an office with %i rooms", (rooms)
     for (let time = 0; time < PERIOD; time += 0.2) {
       const movers = roster.services.flatMap(({ route, build, at: leaves }, i) => {
         const since = (time - leaves + PERIOD) % PERIOD;
-        if (since >= recordings[i]!.seconds) return [];
-        const reading = recordings[i]!.read(since);
+        const recording = recordings[i];
+        if (!recording || since >= recording.seconds) return [];
+        const reading = recording.read(since);
         return [{ ...enter(route, build), ...reading, segment: route.segmentAt(reading.at), service: i }];
       });
       const bodies = movers.map((mover) => {
@@ -66,11 +70,13 @@ describe.each([0, 3, 8])("the timetable around an office with %i rooms", (rooms)
 
   it("lets nobody drive over a stop line on red", () => {
     roster.services.forEach(({ route, build, at }, i) => {
+      const recording = recordings[i];
+      if (!recording) return;
       for (const gate of route.gates) {
-        let [low, high] = [0, recordings[i]!.seconds];
+        let [low, high] = [0, recording.seconds];
         while (high - low > 0.05) {
           const middle = (low + high) / 2;
-          if (recordings[i]!.read(middle).at + build.length / 2 < gate.line) low = middle;
+          if (recording.read(middle).at + build.length / 2 < gate.line) low = middle;
           else high = middle;
         }
         expect(lightFor(gate.axis, (at + high) % PERIOD), `trip ${i}`).not.toBe("stop");

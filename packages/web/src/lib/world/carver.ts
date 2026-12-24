@@ -140,6 +140,8 @@ export class Carver {
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
   #caster: Carver | null = null;
+  #half: Mesh | null = null;
+  #isMirrored = false;
 
   constructor(seed: number, reach = 0.7, stack = [new THREE.Matrix4()]) {
     this.random = seeded(seed);
@@ -150,6 +152,13 @@ export class Carver {
   get caster(): Carver {
     this.#caster ??= new Carver(1, 0, this.#stack);
     return this.#caster;
+  }
+
+  mirrored(draw: () => void): void {
+    const wasMirrored = this.#isMirrored;
+    this.#isMirrored = true;
+    draw();
+    this.#isMirrored = wasMirrored;
   }
 
   at(at: Vec, turn: Vec, draw: () => void): void {
@@ -366,13 +375,17 @@ export class Carver {
     return MATTE_CODE + (sway === undefined ? 0 : Math.round(Math.min(1, sway) * 15));
   }
 
-  #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: readonly Skin[] | null = null): void {
+  #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: Skin[] | null = null): void {
     world.multiplyMatrices(this.#stack.at(-1)!, matrix);
+    const half = this.#isMirrored ? draft.halve(world.elements, skins) : "whole";
+    if (half === "right") return;
     facing.getNormalMatrix(world);
-    this.#mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins);
+    const mesh = half === "whole" ? this.#mesh : (this.#half ??= new Mesh());
+    mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
   }
 
   build(): PackedGeometry {
+    if (this.#half) this.#mesh.reflect(this.#half);
     return this.#mesh.pack(this.#reach);
   }
 
