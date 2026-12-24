@@ -26,7 +26,7 @@ const CONDIMENTS = [
   { asset: "condiment_tray", aside: 0, up: 0 },
   { asset: "chopstick_jar", aside: -0.13, up: 0.014 },
   { asset: "sauce_bottle", aside: -0.057, up: 0.014, tint: 0x3a1a10 },
-  { asset: "sauce_bottle", aside: 0.01, up: 0.014, tint: 0xe9dcc0 },
+  { asset: "sauce_bottle", aside: 0.011, up: 0.014, tint: 0xe9dcc0 },
   { asset: "chili_pot", aside: 0.082, up: 0.014 },
   { asset: "pepper_shaker", aside: 0.145, up: 0.014 },
 ] as const;
