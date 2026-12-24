@@ -1,57 +1,16 @@
 import { Carver } from "./carver.ts";
-import { along, any, BLOOMS, BRASS, counter, CREAM, CRUST, disc, IRON, LEAVES, LIT, OAK, PAINTED, plinths, REDS, register, SIDES, SPINES, STEEL, stool, TAU, TOYS, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
+import { books, pile, shown } from "./pieces/books.ts";
+import { counter, type Fill, plinths, shelves } from "./pieces/counters.ts";
+import { chandelier, hanging, lampDome, lampGlobe, lampNeon, lanternRed } from "./pieces/hangingLamps.ts";
+import { chair, cushion, stool } from "./pieces/seats.ts";
+import { till } from "./pieces/till.ts";
+import { bottle, cup, jar } from "./pieces/vessels.ts";
+import { along, any, BLOOMS, BRASS, CREAM, CRUST, disc, IRON, LEAVES, LIT, OAK, PAINTED, REDS, SIDES, SPINES, STEEL, TAU, TOYS, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 import { blend, type Vec } from "./sculptor.ts";
-
-type Fill = (a: Carver, z: number, row: number) => void;
-
-function shelves(seed: number, fill: Fill, rows = 4, back = WALNUT): () => Carver {
-  return () => {
-    const a = new Carver(seed, 0.4);
-    const gap = 1.9 / rows;
-    a.box([1.3, 0.03, 2.12], [0, 0.17, 1.06], back);
-    for (const s of SIDES) a.box([0.05, 0.34, 2.12], [s * 0.625, 0, 1.06], WHITE, 0, PAINTED);
-    a.box([1.36, 0.4, 0.09], [0, -0.01, 2.16], WHITE, 0.015, PAINTED);
-    a.box([1.3, 0.32, 0.12], [0, 0, 0.06], WHITE, 0, PAINTED);
-    for (let row = 0; row < rows; row += 1) {
-      const z = 0.14 + row * gap;
-      a.box([1.22, 0.33, 0.035], [0, 0, z], OAK);
-      fill(a, z + 0.018, row);
-    }
-    return a;
-  };
-}
 
 function loaf(a: Carver, x: number, y: number, z: number, isLong = false): void {
   const color = any(a, CRUST);
   a.good(isLong ? "baguette" : "loaf", () => a.ball(0.1, [x, y, z + 0.07], color, 1, { stretch: isLong ? [0.6, 2.2, 0.62] : [1.15, 1, 0.8], foot: blend(color, 0x6b3d1c, 0.5) }));
-}
-
-function books(a: Carver, x0: number, x1: number, y: number, z: number, height: number): void {
-  let x = x0;
-  while (x < x1 - 0.06) {
-    const t = 0.04 + a.random() * 0.045;
-    const h = height * (0.7 + a.random() * 0.3);
-    const isLying = a.random() < 0.08;
-    a.good("book", () => (isLying ? a.box([0.16, 0.18, 0.05], [x + 0.08, y, z + 0.025], any(a, SPINES)) : a.box([t - 0.005, 0.22, h], [x + t / 2, y, z + h / 2], any(a, SPINES))));
-    x += a.random() < 0.08 ? 0.17 : t;
-  }
-}
-
-function pile(a: Carver, size: Vec, at: Vec, mess: number): void {
-  const color = any(a, SPINES);
-  const turn: Vec = [0, 0, (a.random() - 0.5) * mess];
-  a.good("book", () => a.box(size, at, color, 0, { turn }), turn);
-}
-
-function jar(a: Carver, x: number, y: number, z: number, h: number, color: number, lid = BRASS): void {
-  a.good("jar", () => {
-    turned(a, [[0.065, 0], [0.065, h - 0.015], [0.053, h]], [x, y, z], color, 8);
-    disc(a, 0.055, 0.03, [x, y, z + h], lid, 8);
-  });
-}
-
-function bottle(a: Carver, x: number, y: number, z: number, h: number, color: number): void {
-  a.good("bottle", () => turned(a, [[0.042, 0], [0.042, h * 0.6], [0.016, h * 0.78], [0.016, h], [0, h]], [x, y, z], color, 7));
 }
 
 function sprig(a: Carver, x: number, y: number, z: number, size: number, bloom: readonly number[]): void {
@@ -63,26 +22,10 @@ function sprig(a: Carver, x: number, y: number, z: number, size: number, bloom: 
   }
 }
 
-function cup(a: Carver, x: number, y: number, z: number, color = CREAM): void {
-  a.good("cup", () => {
-    disc(a, 0.07, 0.01, [x, y, z], color, 8);
-    turned(a, [[0.025, 0], [0.045, 0.06], [0, 0.06]], [x, y, z + 0.01], color, 8);
-  });
-}
-
 function table(a: Carver, radius: number, h: number, top: number, leg = IRON): void {
   a.cylinder(radius, 0.04, [0, 0, h - 0.04], top, 0.012, 16);
   a.cylinder(0.035, h - 0.06, [0, 0, 0.02], leg, 0, 7);
   a.lathe([[radius * 0.62, 0], [radius * 0.55, 0.03], [0.05, 0.06]], [0, 0, 0], leg, 12);
-}
-
-function chair(a: Carver, x: number, y: number, turn: number, color: number): void {
-  a.at([x, y, 0], [0, 0, turn], () => {
-    a.box([0.38, 0.38, 0.045], [0, 0, 0.45], color, 0.015);
-    for (const [lx, ly] of [[-0.16, -0.16], [0.16, -0.16], [-0.16, 0.16], [0.16, 0.16]] as const) a.box([0.035, 0.035, 0.44], [lx, ly, 0.22], WALNUT);
-    for (const lx of [-0.16, 0, 0.16]) a.box([0.03, 0.03, 0.4], [lx, 0.17, 0.66], WALNUT);
-    a.box([0.38, 0.04, 0.09], [0, 0.17, 0.87], color, 0.015);
-  });
 }
 
 function chalk(a: Carver, w: number, h: number, z: number): void {
@@ -94,16 +37,6 @@ function chalk(a: Carver, w: number, h: number, z: number): void {
     a.box([w * (0.28 + a.random() * 0.2), 0.01, 0.028], [-w * 0.2, 0.06, y], CREAM);
     a.box([0.09, 0.01, 0.028], [w * 0.34, 0.06, y], 0xe88a4a);
   }
-}
-
-function hanging(drop: number, draw: (a: Carver) => void): () => Carver {
-  return () => {
-    const a = new Carver(400, 0);
-    a.cylinder(0.05, 0.03, [0, 0, -0.03], IRON, 0, 8);
-    a.box([0.012, 0.012, drop], [0, 0, -drop / 2], IRON);
-    a.at([0, 0, -drop], [0, 0, 0], () => draw(a));
-    return a;
-  };
 }
 
 function showcase(seed: number, w: number, fill: Fill): () => Carver {
@@ -237,7 +170,7 @@ const distantWindowBox = (bloom: readonly number[], seed: number) => () => {
 
 export const SHOP_PROPS = {
   shelf_bread: shelves(301, (a, z, row) => along(row === 3 ? 7 : 5, 1.16, (x) => loaf(a, x, 0, z, row === 3))),
-  shelf_books: shelves(302, (a, z) => books(a, -0.58, 0.58, 0.02, z, 0.32), 5),
+  shelf_books: shelves(302, (a, z) => books(a, -0.58, 0.58, 0.02, z, 0.32), 5, WALNUT, false),
   shelf_bottles: shelves(303, (a, z, row) => along(9, 1.14, (x) => (row % 2 ? bottle(a, x, 0, z, 0.26 + a.random() * 0.1, any(a, [0x3f6b4a, 0x8c5a2c, 0x9fc0c4, 0x7a2f32])) : jar(a, x, 0, z, 0.16 + a.random() * 0.08, any(a, [0xdfe8e4, 0xb8d4cc, 0xe0c890, 0xd49a8a]), CREAM))), 5, CREAM),
   shelf_jars: shelves(304, (a, z, row) => along(7, 1.14, (x) => jar(a, x, 0, z, 0.2 + ((row + 1) % 2) * 0.08, any(a, [0xb5552f, 0xd9a13c, 0x7a8f3c, 0xa8323a, 0x8a5a34, 0xe0cfa4]))), 4),
   paper_blind: () => {
@@ -284,7 +217,7 @@ export const SHOP_PROPS = {
   till_counter: () => {
     const a = new Carver(314, 0.35);
     counter(a, 1.7);
-    register(a, 0.45);
+    till(a, 0.45);
     a.good("notebook", () => a.box([0.26, 0.2, 0.05], [-0.5, 0, 1.015], CREAM, 0.01));
     a.good("posy", () => {
       a.lathe([[0.05, 0], [0.07, 0.09], [0.04, 0.16]], [-0.15, 0.1, 0.99], 0x6f8c94, 10, { smooth: 60 });
@@ -398,14 +331,7 @@ export const SHOP_PROPS = {
     plinths(a, [0.58, 0.76, 0.58], WALNUT);
     along(5, 1.36, (x, i) => {
       const z = Math.abs(x) < 0.24 ? 0.78 : 0.6;
-      a.at([x, -0.12, z + 0.15], [-0.22, 0, 0], () => {
-        const color = SPINES[(i * 2 + 1) % 9]!;
-        a.good("book", () => {
-          a.box([0.2, 0.035, 0.28], [0, 0, 0], color);
-          a.box([0.13, 0.04, 0.03], [0, -0.002, 0.07], CREAM);
-          a.box([0.1, 0.04, 0.09], [0, -0.002, -0.05], blend(color, WHITE, 0.4));
-        });
-      });
+      a.at([x, -0.12, z + 0.15], [-0.22, 0, 0], () => shown(a, [0.2, 0.035, 0.28], SPINES[(i * 2 + 1) % 9]!));
     });
     for (const [x, base] of [[-0.5, 0.6], [0, 0.78], [0.5, 0.6]] as const) for (let k = 0; k < 7; k += 1) pile(a, [0.24 - a.random() * 0.03, 0.18, 0.045], [x + (a.random() - 0.5) * 0.03, 0.15, base + 0.022 + k * 0.045], 0.3);
     return a;
@@ -612,7 +538,7 @@ export const SHOP_PROPS = {
     for (const s of SIDES) {
       a.cylinder(0.1, 0.6, [s * 0.66, 0.34, 0.52], cloth, 0.03, 10, { turn: [UP, 0, 0] });
       a.box([0.6, 0.48, 0.12], [s * 0.3, -0.02, 0.42], blend(cloth, WHITE, 0.12), 0.05);
-      a.good("cushion", () => a.box([0.26, 0.1, 0.26], [s * 0.42, 0.14, 0.6], BRASS, 0.045, { turn: [-0.25, 0, 0.1 * s] }), [-0.25, 0, 0.1 * s]);
+      cushion(a, [0.26, 0.1, 0.26], [s * 0.42, 0.14, 0.6], BRASS, [-0.25, 0, 0.1 * s], 0.045);
     }
     a.good("suitcase", () => {
       a.box([0.24, 0.42, 0.32], [0, -0.48, 0.16], 0x8a5a34, 0.025);
@@ -720,30 +646,11 @@ export const SHOP_PROPS = {
     }
     return a;
   },
-  lamp_dome: hanging(0.62, (a) => {
-    a.lathe([[0.21, 0], [0.2, 0.05], [0.09, 0.16], [0.03, 0.2]], [0, 0, -0.16], WHITE, 14, { smooth: 50, paint: true });
-    a.ball(0.065, [0, 0, -0.13], 0xffe6b4, 1, LIT);
-  }),
-  lamp_globe: hanging(0.5, (a) => a.ball(0.15, [0, 0, -0.13], 0xffeccc, 2, LIT)),
-  lamp_neon: hanging(0.24, (a) => {
-    a.box([0.9, 0.04, 0.03], [0, -0.05, 0], 0xf07ab8, 0, LIT);
-    a.box([0.9, 0.04, 0.03], [0, 0.05, 0], 0x54d8d0, 0, LIT);
-  }),
-  lantern_red: hanging(0.34, (a) => {
-    a.lathe([[0.08, 0], [0.17, 0.08], [0.19, 0.2], [0.17, 0.32], [0.08, 0.4]], [0, 0, -0.4], 0xe0442f, 12, { smooth: 60, glow: true });
-    for (const z of [-0.42, -0.02]) a.cylinder(0.085, 0.03, [0, 0, z], IRON, 0, 10);
-    a.box([0.02, 0.02, 0.14], [0, 0, -0.49], BRASS);
-  }),
-  chandelier: hanging(0.42, (a) => {
-    a.lathe([[0, 0], [0.05, 0.06], [0.03, 0.18]], [0, 0, -0.2], BRASS, 9);
-    for (let k = 0; k < 6; k += 1) {
-      const [x, y] = [Math.cos((k / 6) * TAU), Math.sin((k / 6) * TAU)];
-      a.tube([[0, 0, -0.12], [x * 0.16, y * 0.16, -0.2], [x * 0.3, y * 0.3, -0.1]], 0.012, BRASS, 5);
-      a.cylinder(0.014, 0.08, [x * 0.3, y * 0.3, -0.1], CREAM, 0, 6);
-      a.ball(0.03, [x * 0.3, y * 0.3, 0.01], 0xffe0a0, 1, { glow: true, stretch: [1, 1, 1.5] });
-      a.ball(0.022, [x * 0.2, y * 0.2, -0.28], 0xe8f0f4, 1);
-    }
-  }),
+  lamp_dome: hanging(0.62, lampDome),
+  lamp_globe: hanging(0.5, lampGlobe),
+  lamp_neon: hanging(0.24, lampNeon),
+  lantern_red: hanging(0.34, lanternRed),
+  chandelier: hanging(0.42, chandelier),
   hanging_fern: hanging(0.44, (a) => {
     a.lathe([[0.08, 0], [0.15, 0.12], [0.16, 0.14]], [0, 0, -0.14], 0xb8623f, 10);
     for (let k = 0; k < 14; k += 1) a.leaf(0.5, 0.1, [0, 0, -0.02], [0.35 - (k % 3) * 0.4, 0, k * 2.4], LEAVES[1], LEAVES[0], 0.25);
