@@ -112,8 +112,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   guitar_wall_acoustic: "built in",
   guitar_wall_electric: "built in",
   guitar_wall_low: "built in",
-<<<<<<< feature/hall-craft
-  guitar_wall_small: "owes use",
   hall_baluster: "built in",
   hall_bells: "owes use",
   hall_ceiling_lamp: "out of reach",
@@ -137,8 +135,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   hall_switch: "owes use",
   hall_tread: "built in",
   hall_umbrellas: "owes take",
-=======
->>>>>>> origin/main
   hammock_sling: "use",
   hanging_fern: "out of reach",
   hay: "owes use",
