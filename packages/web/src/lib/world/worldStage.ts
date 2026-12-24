@@ -16,6 +16,7 @@ import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { shineLamps } from "./beam.ts";
 import { Footfall } from "./footfall.ts";
+import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
 import type { Kit } from "./kitMesh.ts";
@@ -69,6 +70,7 @@ interface Exterior {
   readonly grass: Grass;
   batches: readonly Fixture[];
   street: KitBatch | null;
+  jets: FountainJets | null;
 }
 
 export function hintToLook({ x, y, z }: Placement): ThingHint {
@@ -144,6 +146,7 @@ export class WorldStage {
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera);
     this.#exterior!.street?.refine(this.#camera.position);
+    this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
@@ -222,6 +225,7 @@ export class WorldStage {
     this.#exterior = null;
     this.#scene.remove(exterior.root);
     for (const batch of exterior.batches) batch.dispose();
+    exterior.jets?.dispose();
     for (const mesh of exterior.surfaces) mesh.geometry.dispose();
     exterior.grass.dispose();
   }
@@ -251,7 +255,7 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -263,13 +267,14 @@ export class WorldStage {
     place.sways.attach(moving, 0);
     place.life.attach(moving, swaying.length);
     exterior.street = street;
+    exterior.jets = new FountainJets(outdoors);
     exterior.batches = [
       street,
       moving,
       ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];
-    exterior.root.add(...exterior.batches.map((batch) => batch.root));
+    exterior.root.add(exterior.jets.root, ...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);
     return true;
   }

@@ -1,6 +1,7 @@
 import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
+import { carvePigeon } from "../pigeons/pigeonModel.ts";
 import { carveThings, specOf } from "../things/catalog.ts";
 import { CARS, FAR, FLEET, GROUND, PORTER, TRAM, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
 import { rigOf } from "./vehicles/rigs.ts";
@@ -124,7 +125,7 @@ describe("models made by code", () => {
   });
 
   it("each have a name of their own, so none replaces another", () => {
-    const names = [OFFICE_PROPS, CITY_PROPS, PARK_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings()].flatMap((recipes) => Object.keys(recipes));
+    const names = [OFFICE_PROPS, CITY_PROPS, PARK_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings(), carvePigeon()].flatMap((recipes) => Object.keys(recipes));
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 

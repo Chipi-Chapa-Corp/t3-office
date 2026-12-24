@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.058;
 const HEART = 0.022;
@@ -30,9 +30,11 @@ export const apple: ThingSpec = {
   body: { type: "round", radius: FLESH, bounce: 0.3, drag: 3 },
   carry: { type: "held", at: [-0.2, 1.08, 0.34], turn: [0, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.17, 0.44], turn: [0, 0, 0] } },
   use: {
-    type: "eat",
+    type: "consume",
     start: "Bite",
-    bites: BITES,
+    portions: BITES,
+    isMeal: true,
+    leftover: THROW_AWAY,
     seconds: 0.75,
     hold: { at: [0, 1.555, 0.24], turn: [0.3, 0, 0], hands: [palm, null], gaze: 0.12, view: { at: [-0.02, -0.1, 0.2], turn: [0.3, 0, 0] } },
   },
