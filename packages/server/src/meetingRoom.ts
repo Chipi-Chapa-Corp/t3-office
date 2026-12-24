@@ -98,7 +98,6 @@ export class MeetingRoom {
       const answer = await this.#ask(seat, question ?? "It is your turn. Answer in at most 80 words.", this.#dismissal.signal);
       if (!answer || answer === PASS) continue;
       this.#write(seat.robot.name, true, answer.replace(QUESTION_LINE, "$1, $2"));
-      seat.heard = this.#messages.length;
       const [, name, asked] = QUESTION_LINE.exec(answer) ?? [];
       const addressed = this.#seats.find((other) => other !== seat && other.robot.name === name);
       const isStillToSpeak = turns.some((next) => next.seat === addressed);
