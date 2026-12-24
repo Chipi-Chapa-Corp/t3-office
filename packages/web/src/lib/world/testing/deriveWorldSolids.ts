@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
-import type { Kit } from "../kit.ts";
+import type { KitModels } from "./kitModels.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
 import { DOOR_LEAVES, OVERHEAD_PROPS, SOFT_PROPS } from "../solids.ts";
 import { FAR } from "../vehicles/catalog.ts";
@@ -48,7 +48,7 @@ function describeShape(shape: SolidShape): string {
   return `    { ${sides.join(", ")} },\n`;
 }
 
-export function writeWorldSolids(kit: Kit): string {
+export function writeWorldSolids(kit: KitModels): string {
   const rows = [...kit]
     .filter(([name]) => !name.includes("#") && !SOFT_PROPS.has(name) && !OVERHEAD_PROPS.has(name) && !DOOR_LEAVES.has(name))
     .sort(([a], [b]) => (a < b ? -1 : 1))

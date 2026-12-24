@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createGlazingMaterial } from "../glazing.ts";
-import type { Kit } from "../kit.ts";
+import type { Kit } from "../kitMesh.ts";
 import { KitBatch } from "../kitBatch.ts";
 import type { Placement } from "../plan.ts";
 import { FAR, GLAZING, GROUND, type Undercarriage, WHEEL, WHEEL_RADIUS, WHEEL_WIDTH } from "./catalog.ts";
@@ -41,13 +41,11 @@ export class Fleet {
 
   constructor(kit: Kit, rides: readonly Ride[], extras: readonly Placement[]) {
     const place = (asset: string): Placement => ({ ...NOWHERE, asset });
-    const bodies = rides.map(({ asset }) => asset);
     this.#count = rides.length;
     this.#solid = new KitBatch(
       kit,
       [...rides.flatMap(({ asset, wheels }) => [place(asset), ...Array.from({ length: PARTS - 1 }, () => place(WHEEL + wheels.style))]), ...extras],
       "street",
-      [...new Set(bodies)].map((asset) => asset + FAR),
     );
     this.#clear = new KitBatch(kit, rides.flatMap(({ asset }) => [place(asset + GLAZING), place(asset + GROUND)]), glazing);
     this.#isClose = rides.map(() => true);

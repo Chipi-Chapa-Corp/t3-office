@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { type DoorActorProximity, type SwingDoor, swingDoor } from "../doorSwing.ts";
 import { shopGlass } from "./glass.ts";
-import type { Kit } from "./kit.ts";
+import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
 import { boundsOf, type Building, inQuad, type Placement, type Quad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";

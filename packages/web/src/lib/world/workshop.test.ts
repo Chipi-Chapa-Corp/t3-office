@@ -5,7 +5,7 @@ import { carveThings, specOf } from "../things/catalog.ts";
 import { CARS, FAR, FLEET, TRAM, TRAM_SECTION, TRAM_TAIL } from "./vehicles/catalog.ts";
 import { AT_REST } from "../things/thing.ts";
 import { planGarden } from "./gardenPlan.ts";
-import { type Kit, unpackKit } from "./kit.ts";
+import { carveModels, type KitModels } from "./testing/kitModels.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
@@ -17,7 +17,6 @@ import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
-import { carveKit } from "./workshop.ts";
 
 function room(id: string, rect: Rect, doorRect: Rect): OfficeRoom {
   return {
@@ -73,10 +72,10 @@ const FURNITURE: PlacedFurniture[] = [
   { id: "b", kind: "sofa", x: 300, y: 2060, rotation: 0, lit: false },
 ];
 
-let kit: Kit;
+let kit: KitModels;
 
 beforeAll(() => {
-  kit = unpackKit(carveKit());
+  kit = carveModels();
 }, 60_000);
 
 function volumeOf(geometry: THREE.BufferGeometry): number {

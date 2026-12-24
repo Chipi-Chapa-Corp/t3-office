@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { Kit } from "./kit.ts";
 import { KIT_UNIT, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
+import { type Kit, KitMesh } from "./kitMesh.ts";
 import type { Placement } from "./plan.ts";
 import { CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
@@ -186,22 +186,6 @@ function composeMatrix(p: Placement): THREE.Matrix4 {
   return matrix.compose(position, rotation, scaling.multiplyScalar(KIT_UNIT));
 }
 
-function buildMesh(geometries: readonly { readonly name: string; readonly geometry: THREE.BufferGeometry }[], count: number, material: THREE.Material) {
-  let vertices = 0;
-  let indices = 0;
-  for (const { geometry } of geometries) {
-    vertices += geometry.attributes.position!.count;
-    indices += geometry.index!.count;
-  }
-  const mesh = new THREE.BatchedMesh(count, vertices, indices, material);
-  mesh.sortObjects = false;
-  mesh.frustumCulled = false;
-  mesh.boundingSphere = new THREE.Sphere();
-  mesh.userData.sharedMaterial = true;
-  const ids = new Map(geometries.map(({ name, geometry }) => [name, mesh.addGeometry(geometry)]));
-  return { mesh, ids };
-}
-
 interface Detailed {
   readonly id: number;
   readonly near: number;
@@ -218,46 +202,44 @@ export interface Fixture {
 
 export class KitBatch implements Fixture {
   readonly root = new THREE.Group();
-  readonly #mesh: THREE.BatchedMesh;
-  readonly #caster: THREE.BatchedMesh | null;
+  readonly #kit: Kit;
+  readonly #mesh: KitMesh;
+  readonly #caster: KitMesh | null;
   readonly #casterIds: (number | null)[];
   readonly #detailed: Detailed[] = [];
   readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
-  readonly #ids: ReadonlyMap<string, number>;
 
-  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material, spares: readonly string[] = []) {
-    const used = [...new Set([...placements.flatMap(({ asset }) => [asset, asset + FAR_SUFFIX]), ...spares])].filter((name) => kit.has(name)).map((name) => ({ name, geometry: kit.get(name)! }));
-    const { mesh, ids } = buildMesh(used, placements.length, typeof setting === "string" ? materials[setting] : setting);
+  constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
+    const mesh = new KitMesh(kit, placements.length, typeof setting === "string" ? materials[setting] : setting);
     mesh.receiveShadow = true;
     for (const p of placements) {
-      const near = ids.get(p.asset)!;
+      const near = kit.idOf(p.asset)!;
       const id = mesh.addInstance(near);
-      const far = ids.get(p.asset + FAR_SUFFIX);
+      const far = kit.idOf(p.asset + FAR_SUFFIX);
       if (far !== undefined) this.#detailed.push({ id, near, far, x: p.x, z: p.z, isFar: false });
       mesh.setMatrixAt(id, composeMatrix(p));
       mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
     }
+    this.#kit = kit;
     this.#mesh = mesh;
-    this.#ids = ids;
     this.root.add(mesh);
 
-    const casting = placements.filter((p) => !p.isShadowless);
-    if (casting.length === 0) {
+    const castingCount = placements.filter((p) => !p.isShadowless).length;
+    if (castingCount === 0) {
       this.#caster = null;
       this.#casterIds = [];
       return;
     }
-    const casters = [...new Set(casting.map((p) => p.asset))].map((name) => ({ name, geometry: kit.get(name + SHADOW_SUFFIX) ?? kit.get(name)! }));
-    const shadow = buildMesh(casters, casting.length, casterMaterial);
-    shadow.mesh.castShadow = true;
+    const caster = new KitMesh(kit, castingCount, casterMaterial);
+    caster.castShadow = true;
     this.#casterIds = placements.map((p) => {
       if (p.isShadowless) return null;
-      const id = shadow.mesh.addInstance(shadow.ids.get(p.asset)!);
-      shadow.mesh.setMatrixAt(id, composeMatrix(p));
+      const id = caster.addInstance(kit.idOf(p.asset + SHADOW_SUFFIX) ?? kit.idOf(p.asset)!);
+      caster.setMatrixAt(id, composeMatrix(p));
       return id;
     });
-    this.#caster = shadow.mesh;
-    this.root.add(shadow.mesh);
+    this.#caster = caster;
+    this.root.add(caster);
   }
 
   refine(eye: THREE.Vector3): void {
@@ -283,7 +265,7 @@ export class KitBatch implements Fixture {
   }
 
   reshape(index: number, asset: string): void {
-    this.#mesh.setGeometryIdAt(index, this.#ids.get(asset)!);
+    this.#mesh.setGeometryIdAt(index, this.#kit.idOf(asset)!);
   }
 
   signal(index: number, color: number, state: number): void {

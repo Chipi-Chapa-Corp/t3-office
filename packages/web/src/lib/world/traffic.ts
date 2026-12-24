@@ -4,7 +4,7 @@ import { gapAhead, type TrafficCar, type VehiclePose } from "../vehicleRide.ts";
 import { type CityPlan, type Lane, ROAD_Y, type RoadGate } from "./cityPlan.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
-import type { Kit } from "./kit.ts";
+import type { Kit } from "./kitMesh.ts";
 import { type CarName, CARS, FLEET, TRAM, TRAM_SECTION, TRAM_SPEED, TRAM_TAIL, type Undercarriage } from "./vehicles/catalog.ts";
 import { Fleet, LIGHTS, type Ride } from "./vehicles/fleet.ts";
 

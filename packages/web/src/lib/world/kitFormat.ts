@@ -11,15 +11,19 @@ export interface PackedGeometry {
   readonly index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
 }
 
-export interface PackedModel extends PackedGeometry {
+export interface PackedModel {
+  readonly name: string;
+  readonly start: number;
+  readonly count: number;
   readonly center: readonly [number, number, number];
   readonly radius: number;
 }
 
-export type PackedKit = readonly (readonly [name: string, model: PackedModel])[];
+export interface PackedKit extends PackedGeometry {
+  readonly models: readonly PackedModel[];
+}
 
-export function measure(geometry: PackedGeometry): PackedModel {
-  const { position } = geometry;
+function boundsOf(position: Int16Array): Pick<PackedModel, "center" | "radius"> {
   const low = [Infinity, Infinity, Infinity];
   const high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < position.length; i += 4) {
@@ -34,7 +38,34 @@ export function measure(geometry: PackedGeometry): PackedModel {
   for (let i = 0; i < position.length; i += 4) {
     reach = Math.max(reach, (position[i]! - x) ** 2 + (position[i + 1]! - y) ** 2 + (position[i + 2]! - z) ** 2);
   }
-  return { ...geometry, center: [x * FROM_UNIT, y * FROM_UNIT, z * FROM_UNIT], radius: Math.sqrt(reach) * FROM_UNIT };
+  return { center: [x * FROM_UNIT, y * FROM_UNIT, z * FROM_UNIT], radius: Math.sqrt(reach) * FROM_UNIT };
+}
+
+export function packModel(name: string, geometry: PackedGeometry): PackedKit {
+  return { ...geometry, models: [{ name, start: 0, count: geometry.index.length, ...boundsOf(geometry.position) }] };
+}
+
+export function joinKits(kits: readonly PackedKit[]): PackedKit {
+  const numbers = kits.reduce((sum, { position }) => sum + position.length, 0);
+  const corners = kits.reduce((sum, { index }) => sum + index.length, 0);
+  const position = new Int16Array(numbers);
+  const normal = new Int8Array(numbers);
+  const tone = new Uint8Array(numbers);
+  const index = new Uint32Array(corners);
+  let at = 0;
+  let start = 0;
+  const models = kits.flatMap((kit) => {
+    const first = start;
+    const vertex = at / 4;
+    position.set(kit.position, at);
+    normal.set(kit.normal, at);
+    tone.set(kit.tone, at);
+    for (let i = 0; i < kit.index.length; i += 1) index[first + i] = kit.index[i]! + vertex;
+    at += kit.position.length;
+    start += kit.index.length;
+    return kit.models.map((model) => ({ ...model, start: model.start + first }));
+  });
+  return { position, normal, tone, index, models };
 }
 
 export function grown<T extends Int16Array | Int8Array | Uint8Array | Uint32Array | Float64Array>(from: T, to: T): T {

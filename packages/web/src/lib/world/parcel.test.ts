@@ -15,7 +15,7 @@ it("brings the kit and the town back byte for byte", () => {
   const goods = { shops: openWorkshop("shops"), blocks: raiseBuildings([HOUSE], 0.1) };
   const parcel = wrapParcel(goods);
   const opened = openParcel(parcel);
-  expect(bytesOf(opened.shops.map(([, model]) => model)).equals(bytesOf(goods.shops.map(([, model]) => model)))).toBe(true);
+  expect(bytesOf([opened.shops]).equals(bytesOf([goods.shops]))).toBe(true);
   expect(bytesOf(opened.blocks.map(({ stone }) => stone)).equals(bytesOf(goods.blocks.map(({ stone }) => stone)))).toBe(true);
   expect(Buffer.from(wrapParcel(opened)).equals(Buffer.from(parcel))).toBe(true);
 });

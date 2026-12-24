@@ -1,26 +1,11 @@
-import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
 import carverUrl from "./carve.worker.ts?worker&url";
-import type { PackedKit } from "./kitFormat.ts";
+import { joinKits, type PackedKit } from "./kitFormat.ts";
+import { Kit } from "./kitMesh.ts";
 import { BUILDER, type CarveJob, type RaisedTown, type TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
 import { takeFromShelf } from "./shelf.ts";
 import type { Workshop } from "./workshop.ts";
-
-export type Kit = ReadonlyMap<string, THREE.BufferGeometry>;
-
-export function unpackKit(packed: PackedKit): Kit {
-  return new Map(
-    packed.map(([name, { position, normal, tone, index, center, radius }]) => {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
-      geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 4, true));
-      geometry.setAttribute("tone", new THREE.BufferAttribute(tone, 4, true));
-      geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(...center), radius);
-      return [name, geometry.setIndex(new THREE.BufferAttribute(index, 1))];
-    }),
-  );
-}
 
 const WORKSHOP_NAMES: readonly Workshop[] = ["town", "shops", "fleet"];
 
@@ -59,7 +44,7 @@ async function deliver(workshop: Workshop): Promise<PackedKit> {
 async function assemble(): Promise<Kit> {
   const label = labelOf("raised");
   if (label) keptTown = takeFromShelf(label);
-  return unpackKit((await Promise.all(WORKSHOP_NAMES.map(deliver))).flat());
+  return new Kit(joinKits(await Promise.all(WORKSHOP_NAMES.map(deliver))));
 }
 
 export function orderKit(): Promise<Kit> {
