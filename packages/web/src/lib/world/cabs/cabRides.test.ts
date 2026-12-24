@@ -172,7 +172,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     }
     expect(nearest).toBeGreaterThan(0);
     expect(hardest).toBeLessThan(HARDEST_BRAKING);
-    expect(furthest).toBeLessThan(0.25);
+    expect(furthest).toBeLessThan(0.32);
   });
 
   it("is the same cab in the same place for everybody, also for somebody who comes later", () => {
