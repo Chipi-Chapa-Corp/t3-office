@@ -3,6 +3,7 @@ import { encodeLook, lookOfIdentity } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../people/skeleton.ts";
 import { ThingBearers } from "./bearers.ts";
+import { EMPTY_SKY } from "./testing/standWith.ts";
 import { ThingStore } from "./thingStore.ts";
 
 const id = "bicycle:entrance-1";
@@ -21,7 +22,7 @@ describe("getting on and off", () => {
   it("starts a flight from the saddle in the pose the rider had, and never leaves the body behind", () => {
     const { root, skeleton: { body: hips, leftArm: arm }, body } = person("towering");
     const store = new ThingStore();
-    const bearers = new ThingBearers(store);
+    const bearers = new ThingBearers(store, EMPTY_SKY);
     const frame = () => {
       bearers.pose("me", { body, distance: 0, yaw: 0, slope: 0, dt: 1 / 60, view: null });
       root.updateMatrixWorld(true);
@@ -48,7 +49,7 @@ describe("getting on and off", () => {
     const { root, skeleton, body } = person(height);
     const parts = PARTS.map((name) => skeleton[name]);
     const store = new ThingStore();
-    const bearers = new ThingBearers(store);
+    const bearers = new ThingBearers(store, EMPTY_SKY);
     const where = () => parts.map((part) => part.getWorldPosition(new THREE.Vector3()));
     const own = MOVED.map((name) => skeleton[name]).map((joint) => ({ joint, at: joint.position.clone(), turn: joint.quaternion.clone() }));
     const frame = () => {
