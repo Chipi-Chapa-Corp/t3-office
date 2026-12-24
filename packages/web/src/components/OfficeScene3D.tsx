@@ -129,6 +129,7 @@ import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { orderFigure } from "../lib/people/figures.ts";
+import { Idle } from "../lib/people/idle.ts";
 import { bearerBodyOf, gaitBodyOf } from "../lib/people/skeleton.ts";
 import { JANITOR_LOOK } from "../lib/people/uniforms.ts";
 import {
@@ -375,6 +376,7 @@ export interface OfficeScene3DProps {
 interface PlayerMeshRig {
   readonly root: THREE.Group;
   readonly person: Person;
+  readonly idle: Idle;
   readonly bodyPivot: THREE.Object3D;
   readonly headPivot: THREE.Object3D;
   readonly leftLeg: THREE.Object3D;
@@ -800,6 +802,7 @@ function createPlayerRig(
   const rig: PlayerMeshRig = {
     root,
     person,
+    idle: new Idle(avatar.id, avatar.look),
     bodyPivot: skeleton.body,
     headPivot: skeleton.head,
     leftLeg: skeleton.leftLeg,
@@ -5731,7 +5734,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
             rig.headPivot.rotation.y = 0;
           } else {
-            rig.person.expression.turnHead(dt, isSelf && viewpoint.isInsideHead ? 0 : moving ? 0.45 : 1);
+            rig.person.expression.turnHead(dt, isSelf && viewpoint.isInsideHead ? 0 : moving ? 0.45 : 1, rig.idle.idling);
           }
 
           const jointLerp = Math.min(1, dt * 14);
@@ -6191,6 +6194,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.bodyPivot.rotation.z *= 0.82;
           }
 
+          const isBusy = shouting || inhaling || heldDrink || heldSprayColor || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
+          const isAtEase = usesLegs && !moving && !isBusy && !(isSelf && viewpoint.isInsideHead);
+          rig.idle.step(avatar.look, (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, isAtEase, dt);
           lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
           lerpJoint(rig.leftElbow, targetLeftElbowX, 0, targetLeftElbowZ);
           lerpJoint(rig.rightArm, targetRightArmX, targetRightArmY, targetRightArmZ);
@@ -6199,7 +6205,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const isAirborne = isSelf
               ? skateparkAirRef.current.airY > skateparkAirRef.current.prevSurfaceY + 0.02
               : (avatar.elev ?? 0) > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
-            const gaitFrame = rig.gait.step(dt, !isAirborne);
+            const gaitFrame = rig.gait.step(dt, !isAirborne, rig.idle.idling);
             rig.leftLead = gaitFrame.leftLead;
             rig.running = gaitFrame.running;
             if (isSelf && gaitFrame.landed && moving) {
@@ -6216,6 +6222,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             lerpJoint(rig.rightKnee, targetRightKneeX, 0, 0);
           }
 
+        rig.idle.reach(rig.bearer);
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view: isSelf && viewpoint.isInsideHead ? viewpoint.frame : null });
           const voiceActive = isSelf

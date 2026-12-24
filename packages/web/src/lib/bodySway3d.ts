@@ -19,8 +19,13 @@ export interface Push {
   readonly turning: number;
 }
 
+export interface Posture {
+  readonly aside: number;
+  readonly arch: number;
+}
+
 export interface Sway {
-  step(stride: Stride, push: Push, dt: number): void;
+  step(stride: Stride, push: Push, posture: Posture, dt: number): void;
   release(): void;
 }
 
@@ -36,6 +41,8 @@ const SPINE_SHARE = 0.35;
 const LEVEL_HEAD = 0.75;
 const PIVOT_AT_HIP = 0.6;
 const WAIST_ABOVE_HIP = 1.07;
+const ASIDE = { shift: 0.07, drop: 0.12 } as const;
+const ARCH = 0.16;
 
 export function turnAbout(node: THREE.Object3D, height: number, x: number, y: number, z: number): void {
   node.rotation.set(x, y, z, "YXZ");
@@ -59,7 +66,7 @@ export function createSway({ bodyPivot, spine, neck }: SwayBody, hipHeight: numb
       turnAbout(spine, 0, 0, 0, 0);
       turnAbout(neck, 0, 0, 0, 0);
     },
-    step({ leftLead, leftStance, running, effort }, { forward, sideways, turning }, dt) {
+    step({ leftLead, leftStance, running, effort }, { forward, sideways, turning }, { aside, arch }, dt) {
       const catchUp = 1 - Math.exp(-dt / LEAN_SECONDS);
       const surge = Math.tanh(forward / HARD_PUSH) * (forward > 0 ? START_LEAN : BRAKE_LEAN);
       pitch = mix(pitch, surge + RUNNING_LEAN * running * effort, catchUp);
@@ -68,7 +75,7 @@ export function createSway({ bodyPivot, spine, neck }: SwayBody, hipHeight: numb
 
       const pelvisTwist = effort * leftLead * mix(0.1, 0.2, running);
       const chestTwist = look - effort * leftLead * mix(0.13, 0.34, running);
-      const pelvisDrop = -effort * leftStance * mix(0.045, 0.075, running);
+      const pelvisDrop = aside * ASIDE.drop - effort * leftStance * mix(0.045, 0.075, running);
       const chestTilt = effort * leftStance * mix(0.03, 0.06, running);
       const nod = effort * running * 0.05 * (2 * leftStance * leftStance - 1);
 
@@ -80,7 +87,7 @@ export function createSway({ bodyPivot, spine, neck }: SwayBody, hipHeight: numb
         "YXZ",
       );
       hip.set(0, hipHeight, 0).applyEuler(bodyPivot.rotation);
-      const shift = -effort * leftStance * hipHeight * mix(0.035, 0.02, running);
+      const shift = hipHeight * (aside * ASIDE.shift - effort * leftStance * mix(0.035, 0.02, running));
       bodyPivot.position.set(
         -hip.x * PIVOT_AT_HIP + Math.cos(facing) * shift,
         0,
@@ -89,7 +96,7 @@ export function createSway({ bodyPivot, spine, neck }: SwayBody, hipHeight: numb
       turnAbout(
         spine,
         hipHeight * WAIST_ABOVE_HIP,
-        pitch * SPINE_SHARE + nod,
+        pitch * SPINE_SHARE + nod - arch * ARCH,
         chestTwist - pelvisTwist,
         roll * SPINE_SHARE - pelvisDrop + chestTilt,
       );
