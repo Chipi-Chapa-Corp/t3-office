@@ -85,3 +85,10 @@ it("bounds a packed shape exactly as Three.js does", () => {
   expect(ours!.center.distanceTo(theirs!.center)).toBeCloseTo(0, 4);
   expect(ours!.radius).toBeCloseTo(theirs!.radius, 4);
 });
+
+it("sends its order to the graphics card even when only the first piece is drawn", () => {
+  const shape = new THREE.BoxGeometry();
+  const kit = new KitMesh(1, shape.attributes.position!.count, shape.index!.count, new THREE.MeshBasicMaterial());
+  kit.setMatrixAt(kit.addInstance(kit.addGeometry(shape)), new THREE.Matrix4());
+  expect(kit._indirectTexture.version).toBeGreaterThan(0);
+});
