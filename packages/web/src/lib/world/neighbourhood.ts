@@ -133,8 +133,8 @@ export class Neighbourhood extends Place<Shops> {
       const seat = carrier.seatNear([x, z], isTaken);
       if (seat) return seat;
     }
-    const shop = this.shops.roomAt(x, z, y);
-    const seats = (shop && this.shops.venues.livingIn(shop)?.seats) ?? this.seats;
+    const venue = this.shops.premisesAt(x, z, y);
+    const seats = (venue && this.shops.venues.livingIn(venue)?.seats) ?? this.seats;
     return seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && Math.abs(seat.floor - y) < SAME_STOREY && this.roomAt(seat.x, seat.z, seat.floor) === room);
   }
 
