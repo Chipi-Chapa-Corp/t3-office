@@ -30,7 +30,7 @@ export interface GoodShape {
   readonly foot: readonly [number, number, number];
   readonly turn: readonly [number, number, number, number];
   readonly size: readonly [number, number, number];
-  readonly girth: { readonly at: Spot; readonly half: Spot; readonly outside: Spot; readonly ends: readonly [Spot, Spot] };
+  readonly girth: { readonly at: Spot; readonly half: Spot; readonly outside: Spot; readonly under: Spot; readonly ends: readonly [Spot, Spot] };
 }
 
 export interface PackedGood extends GoodShape {

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { gripHeights, isSlicedAcross } from "../things/handling.ts";
+import { gripHeights, isSlicedAcross, trayGrip } from "../things/handling.ts";
 import { type GoodShape, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
 
 const RAISED = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
@@ -36,6 +36,11 @@ function touchedBy(corners: readonly THREE.Vector3[], slice: THREE.Box3, axis: "
   return touched.isEmpty() ? slice : touched;
 }
 
+function soleAt(corners: readonly THREE.Vector3[], z: number): number {
+  const heights = sliceAt(corners, "z", z).flatMap(({ x, y }) => (Math.abs(x) < HALF_A_HAND ? [y] : []));
+  return heights.length > 0 ? Math.min(...heights) : 0;
+}
+
 export function measureGood({ position, index }: Pick<PackedGeometry, "position" | "index">, start: number, count: number, frame: THREE.Matrix4): GoodShape {
   const turn = RAISED.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(frame)).multiply(LAID);
   const spots = Array.from({ length: count }, (_, i) => new THREE.Vector3().fromArray(position, index[start + i]! * 4).divideScalar(TO_UNIT));
@@ -60,6 +65,6 @@ export function measureGood({ position, index }: Pick<PackedGeometry, "position"
   const half = slice.getSize(new THREE.Vector3()).divideScalar(2).toArray();
   const [back, near] = [slice.min.z + Math.min(half[2], WRIST_OUT), slice.max.x - Math.min(half[0], WRIST_OUT)];
   const [behind, beside] = [touchedBy(corners, slice, "z", back), touchedBy(corners, slice, "x", near)];
-  const girth: GoodShape["girth"] = { at, half, outside: [behind.min.x, at[1], back], ends: [[near, at[1], beside.min.z], [near, at[1], beside.max.z]] };
+  const girth: GoodShape["girth"] = { at, half, outside: [behind.min.x, at[1], back], under: [0, soleAt(corners, trayGrip(measures)), trayGrip(measures)], ends: [[near, at[1], beside.min.z], [near, at[1], beside.max.z]] };
   return { foot: foot.applyQuaternion(turn).toArray(), turn: turn.toArray(), size: measures, girth };
 }

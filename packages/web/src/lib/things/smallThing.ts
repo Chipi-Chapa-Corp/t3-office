@@ -3,7 +3,7 @@ import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { GoodShape } from "../world/kitFormat.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { GoodWords, Material } from "./goodKinds.ts";
-import { type Handling, handlingOf } from "./handling.ts";
+import { type Handling, handlingOf, isSlicedAcross } from "./handling.ts";
 import { clasp, gripped } from "./poses.ts";
 import { boxBody, onItsSide } from "./spots.ts";
 import { AT_REST, CALM, type Grip, type Hold, type ThingRest, type ThingSpec, type Throw } from "./thing.ts";
@@ -12,7 +12,6 @@ const QUARTER = Math.PI / 2;
 const CLEAR_OF_THE_CHEST = 0.25;
 const ABOVE_THE_THIGHS = 0.92;
 const ELBOW_HEIGHT = 1.06;
-const WIDEST_SPAN = 0.7;
 const HANDS_APART = 0.28;
 const FLAT_HAND = 0.1;
 const HAND = 0.05;
@@ -63,10 +62,10 @@ const CARRIED: Readonly<Record<Handling, Carry>> = {
     hands: [clasp([...at], half[0], [-1, 0, 0], [0, -1, 0]), null],
     view: gripped([-0.2, -0.28, 0.5], [-0.25, 0.35, 0], [...at]),
   }),
-  "on the palm": ({ size: [, , d] }) => ({
+  "on the palm": ({ size: [, , d], girth: { under } }) => ({
     at: [-0.17, d > FOREARM_BELOW ? ON_A_TRAY : ELBOW_HEIGHT, CLEAR_OF_THE_CHEST + Math.max(0.1, d / 2)],
     turn: [0, 0, 0],
-    hands: [{ at: [0, 0, -Math.max(0, d / 2 - HAND * 2)], palm: [0, 1, 0], fingers: null, fold: 0 }, null],
+    hands: [{ at: under, palm: [0, 1, 0], fingers: null, fold: 0 }, null],
     view: { at: [-0.12, -0.24, 0.42 + d * 0.4], turn: [0.1, 0, 0] },
   }),
   "by the edge": ({ size: [w, h] }) => ({
@@ -74,8 +73,8 @@ const CARRIED: Readonly<Record<Handling, Carry>> = {
     hands: [{ at: [-w / 2 - LOOSELY, h - EDGE, 0], palm: [1, 0, 0], fingers: [0, -1, 0], fold: FLAT_HAND }, null],
     view: { at: [-0.14, -0.2 - h * 0.5, 0.5], turn: [-0.1, 1.2, 0] },
   }),
-  "with both hands": ({ size: [w, h], girth: { at, half, ends } }) => {
-    const isWide = half[2] * 2 > WIDEST_SPAN;
+  "with both hands": ({ size: [w, h, d], girth: { at, ends } }) => {
+    const isWide = isSlicedAcross([w, h, d]);
     const ahead = CLEAR_OF_THE_CHEST + Math.min(CANOPY_GIVES, w / 2);
     const end = (side: -1 | 1): Grip =>
       isWide ? { at: [w / 2 - HAND, 0, side * HANDS_APART], palm: [0, 1, 0], fingers: [-1, 0, 0], fold: 0 } : { at: ends[side < 0 ? 0 : 1], palm: [0, 0, -side], fingers: [-1, 0, 0], fold: FLAT_HAND };

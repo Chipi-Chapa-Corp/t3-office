@@ -25,3 +25,5 @@ export function handlingOf([w, h, d]: Vec, half: Vec): Handling {
 }
 
 export const isSlicedAcross = ([w, h, d]: Vec): boolean => d > LANKY * Math.max(w, h);
+
+export const trayGrip = ([, , d]: Vec): number => -Math.max(0, d / 2 - 0.1);
