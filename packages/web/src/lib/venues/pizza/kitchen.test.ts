@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
+import { stubRoom } from "../testing/stubRoom.ts";
 import type { Guest, LiveRoom, Piece } from "../venue.ts";
 import { readFeast } from "./feast.ts";
 import { cook, type Mover } from "./kitchen.ts";
@@ -17,19 +18,10 @@ function openPizzeria() {
   const bearer = bearerBodyOf(gaitBodyOf(skeleton.root, skeleton), skeleton);
   let clock = 1000;
   const live: LiveRoom<Mover> = {
-    room: ROOM,
+    ...stubRoom<Mover>(ROOM),
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "you", at: clock * 1000 }) },
     show: (name, isShown) => void shown.set(name, isShown),
     bend: (_, bend) => bend(skeleton, bearer),
-    inRoom: ({ x, y, z }) => [x, y, z],
-    move: () => undefined,
-    pose: () => undefined,
-    signal: () => undefined,
-    shine: () => undefined,
-    play: () => undefined,
-    offer: () => undefined,
-    direct: () => undefined,
-    hang: () => undefined,
   };
   const running = cook(live, [-1, 0, -4.7], { table: TABLEWARE, tallies: [] });
   const at = (seat: string): Guest => ({ id: "you", name: "Ann", at: [0, 0, -2], facing: 0, seat, isYou: true });
