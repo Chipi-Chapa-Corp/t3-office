@@ -233,13 +233,10 @@ describe("RenderGraph", () => {
     expect(graph.scene.children).toContain(mesh);
   });
 
-  it("draws both sides of see-through surfaces without touching their material", () => {
-    const material = new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide });
-    add(source, new THREE.Mesh(box, material));
+  it("hands a see-through surface to the renderer as its owner made it", () => {
+    const glass = add(source, new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })));
     draw();
-    const sides = graph.scene.children.map((child) => ((child as THREE.Mesh).material as THREE.Material).side);
-    expect(sides).toEqual([THREE.BackSide, THREE.FrontSide]);
-    expect(material.version).toBe(0);
+    expect(graph.scene.children).toEqual([glass]);
   });
 
   it("casts the shadow of see-through furniture from the shared batch, once", () => {

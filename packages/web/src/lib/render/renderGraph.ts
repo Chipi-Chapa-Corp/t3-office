@@ -386,7 +386,7 @@ export class RenderGraph {
   }
 
   allToCompile(): readonly THREE.Object3D[] {
-    const direct = [...this.#units.values()].flatMap((unit) => unit.direct.flatMap((leaf) => leaf.drawables));
+    const direct = [...this.#units.values()].flatMap((unit) => unit.direct.map(({ drawable }) => drawable));
     return toCompile([...this.#batches.values(), ...direct]);
   }
 
@@ -572,7 +572,7 @@ export class RenderGraph {
     for (const leaf of unit.direct) {
       if (unit.shown[leaf.node] === 0) continue;
       if (!isCurrentDirect(leaf)) unit.dirty = true;
-      for (const drawable of leaf.drawables) visible.push(drawable);
+      visible.push(leaf.drawable);
     }
   }
 }

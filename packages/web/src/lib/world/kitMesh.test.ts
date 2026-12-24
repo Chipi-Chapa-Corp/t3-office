@@ -13,7 +13,7 @@ function drawn(mesh: KitMesh | THREE.BatchedMesh): number[][] {
   return Array.from({ length: _multiDrawCount }, (_, draw) => [instances[draw]!, _multiDrawStarts[draw]!, _multiDrawCounts[draw]!]);
 }
 
-it("draws everything Three.js would from any place, and nothing far outside, while the camera drifts and pieces move and hide", () => {
+it("draws everything Three.js would from any place, and nothing far outside, while the camera drifts and pieces move, change shape and hide", () => {
   const shapes = [new THREE.BoxGeometry(2, 1, 4), new THREE.SphereGeometry(1.5), new THREE.ConeGeometry(1, 5)];
   const vertices = shapes.reduce((total, shape) => total + shape.attributes.position!.count, 0);
   const indices = shapes.reduce((total, shape) => total + shape.index!.count, 0);
@@ -52,6 +52,7 @@ it("draws everything Three.js would from any place, and nothing far outside, whi
       for (const mesh of [kit, reference]) mesh.setMatrixAt(step % 200, matrix);
     }
     if (step % 3 === 2) for (const mesh of [kit, reference]) mesh.setVisibleAt(step, false);
+    if (step % 5 === 4) for (const mesh of [kit, reference]) mesh.setGeometryIdAt(step, step % shapes.length);
     for (const mesh of [kit, reference]) {
       mesh.onBeforeRender({} as never, undefined as never, camera, mesh.geometry, material, undefined as never);
     }
