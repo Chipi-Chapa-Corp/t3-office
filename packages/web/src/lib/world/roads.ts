@@ -15,6 +15,7 @@ const MARKET_BAY = 27;
 const PARK_BAY = [7, 13] as const;
 const PARK_STOP = -5.7;
 const MARKET_STOP = -12;
+const HIGH_STREET_STOPS = { southbound: 18, northbound: 10 } as const;
 
 export interface RoadGate {
   readonly axis: Lane["axis"];
@@ -144,6 +145,8 @@ export function layRoads(lines: TownLines, hallZ: number, parkZ: number, surface
       bays: { market: market.bay, park: park.bay },
       halts: [
         { lane: 0, at: parkZ + PARK_STOP - northEnd },
+        { lane: 0, at: so + HIGH_STREET_STOPS.southbound - northEnd },
+        { lane: 1, at: southEnd - (so + HIGH_STREET_STOPS.northbound) },
         { lane: 1, at: southEnd - (no + MARKET_STOP) },
       ],
     },
@@ -198,6 +201,8 @@ export function lineRoads(town: TownPlan, hallZ: number, bayHalf: number, parkZ:
     if (i % 2 === 0 && Math.abs(z + 1 - parkZ - PARK_STOP) > 3.4 && town.groundAt(wo - 0.35, z + 1) !== ROAD_Y) town.lamp(wo - 0.35, z + 1, Math.PI / 2);
   }
   town.put("bus_stop", wo - WALK_WIDTH / 2 - 0.1, parkZ + PARK_STOP, Math.PI / 2);
+  town.put("bus_stop", wo - WALK_WIDTH / 2 - 0.1, so + HIGH_STREET_STOPS.southbound, Math.PI / 2);
+  town.put("bus_stop", wi + WALK_WIDTH / 2 + 0.1, so + HIGH_STREET_STOPS.northbound, -Math.PI / 2);
   town.put("bus_stop", wi + WALK_WIDTH / 2 + 0.1, no + MARKET_STOP, -Math.PI / 2);
   town.put("hydrant", wi + 0.5, si - 3.4);
   town.put("mailbox", wi + 1.1, ni + 1.1);

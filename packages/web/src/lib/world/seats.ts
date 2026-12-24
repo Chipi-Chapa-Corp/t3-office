@@ -3,14 +3,19 @@ import type { ThingHint } from "../things/thingHands.ts";
 import { perchOn } from "./perches.ts";
 import type { Placement } from "./plan.ts";
 import { type Posture, SEAT_POSES } from "./seatPoses.ts";
+import type { Spot } from "./townPlan.ts";
 
 const REACH = 1.35;
 const FACING_COUNTS = 0.5;
+const SLIDES_WITHIN = 14;
+const SLIDE_RATE = 9;
+const STANDING_HIPS = 0.68;
+const FIXED: Spot = [0, 0];
 const NEIGHBOURS = [-1, 0, 1] as const;
 
 export interface Seated {
   readonly floor: number;
-  readonly height: number;
+  readonly height: number | null;
   readonly posture: Posture;
 }
 
@@ -19,6 +24,17 @@ export interface TownSeat extends Seated {
   readonly x: number;
   readonly z: number;
   readonly yaw: number;
+  readonly moved: Spot;
+}
+
+export interface Carrier {
+  isAboard(id: string): boolean;
+  seatAt(id: string): TownSeat | null;
+  seatNear(at: Spot, isTaken: (id: string) => boolean): TownSeat | null;
+  seatBeyond(id: string, heading: number, isTaken: (id: string) => boolean): TownSeat | null;
+  doorstep(id: string): Spot | null;
+  lastStop(id: string): Spot;
+  isOver(id: string): boolean;
 }
 
 const cellOf = (at: number) => Math.floor(at / REACH);
@@ -30,7 +46,7 @@ export class TownSeats {
 
   constructor(placements: readonly Placement[]) {
     for (const { name, perch, spot: { x, y, z, rotY } } of perchOn(SEAT_POSES, placements)) {
-      const seat = { id: TOWN_SEAT + name, x, z, yaw: rotY, floor: y - perch.at[1], height: perch.at[1], posture: perch.posture };
+      const seat = { id: TOWN_SEAT + name, x, z, yaw: rotY, floor: y - perch.at[1], height: perch.at[1], posture: perch.posture, moved: FIXED };
       this.#byId.set(seat.id, seat);
       const key = keyOf(cellOf(x), cellOf(z));
       const cell = this.#cells.get(key);
@@ -61,6 +77,13 @@ export class TownSeats {
   }
 }
 
+export function slideOnto({ x, z }: { readonly x: number; readonly z: number }, seat: TownSeat, dt: number): Spot {
+  const [fromX, fromZ] = [x + seat.moved[0], z + seat.moved[1]];
+  const [dx, dz] = [seat.x - fromX, seat.z - fromZ];
+  const share = Math.hypot(dx, dz) < SLIDES_WITHIN ? Math.min(1, dt * SLIDE_RATE) : 1;
+  return [fromX + dx * share, fromZ + dz * share];
+}
+
 export function hintToSit({ x, z, floor, height, posture: { verb } }: TownSeat): ThingHint {
-  return { at: [x, floor + height + 0.75, z], keys: [["E", verb]] };
+  return { at: [x, floor + (height ?? STANDING_HIPS) + 0.75, z], keys: [["E", verb]] };
 }

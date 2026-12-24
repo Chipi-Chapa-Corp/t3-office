@@ -26,6 +26,7 @@ const ARM_SPEED = 12;
 const STROLL = 0.52;
 const REACH = 5.5;
 const PATIENCE = 2;
+const CAPTION = { ahead: 3, below: 0.75, overhead: 3.3 } as const;
 const THROW_ANGLE = 0.62;
 const THROW_ABOVE_LOOK = 0.24;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -108,6 +109,7 @@ export class Viewpoint {
   readonly position = new THREE.Vector3();
   readonly look = new THREE.Vector3();
   readonly frame = new THREE.Matrix4();
+  readonly caption: [number, number, number] = [0, 0, 0];
   readonly reach = REACH;
   readonly #canvas: HTMLCanvasElement;
   readonly #pose: CameraPose;
@@ -236,6 +238,9 @@ export class Viewpoint {
     }
     this.look.copy(this.position).sub(direction);
     this.frame.lookAt(this.position, this.look, UP).multiply(FACE_AHEAD).setPosition(this.position);
+    const { x, y, z } = this.position;
+    if (this.isInsideHead) [this.caption[0], this.caption[1], this.caption[2]] = [x - direction.x * CAPTION.ahead, y - direction.y * CAPTION.ahead - CAPTION.below, z - direction.z * CAPTION.ahead];
+    else [this.caption[0], this.caption[1], this.caption[2]] = [focus.x, CAPTION.overhead, focus.z];
     this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, closeness);
     this.#near = THREE.MathUtils.clamp(arm * (1 - closeness) * 0.06, 0.08, 0.5);
   }

@@ -4,12 +4,12 @@ import { Greenhouse } from "./cabin.ts";
 import { TRAM_CREWS, TRAM_SECTION } from "./catalog.ts";
 import { type BodyPlan, type Cabin, CHROME, CREAM, DARK, lacquer, spot } from "./bodyPlan.ts";
 import { Coachwork } from "./coachwork.ts";
-import { carveDriver, carveHead, type Person, TOWNSPEOPLE } from "./people.ts";
+import { carveDriver, carveHead, TOWNSPEOPLE } from "./people.ts";
+import { BENCH_HEIGHT, BENCH_SIDE, BENCHES, PASSENGERS, POLES, TRAM_FLOOR } from "./tramPlaces.ts";
 import { carveFarWheels, LENS, roundLamp, SIDES, STOP, TURN } from "./trim.ts";
 import type { CarvedCar } from "./cars.ts";
 
 const LIVERY = lacquer(0xe0703a);
-const FLOOR = 0.62;
 const BELT = 1.42;
 const HALF = TRAM_SECTION.length / 2;
 const OAK = 0xc98f55;
@@ -51,67 +51,43 @@ const PLAN: BodyPlan & { readonly cabin: Cabin } = {
   },
 };
 
-const BENCHES = [
-  { ahead: 0.44, faces: -1 },
-  { ahead: -0.74, faces: 1 },
-  { ahead: -2.45, faces: 1 },
-] as const;
-const BENCH_SIDE = 0.74;
-const SEAT_UP = FLOOR + 0.44;
-
-interface Passenger {
-  readonly bench: 0 | 1 | 2;
-  readonly side: 1 | -1;
-  readonly who: Person;
-}
-
-const PASSENGERS: Readonly<Record<(typeof TRAM_CREWS)[number], readonly Passenger[]>> = {
-  "tram#front": [
-    { bench: 0, side: 1, who: TOWNSPEOPLE.nurse },
-    { bench: 1, side: -1, who: TOWNSPEOPLE.professor },
-    { bench: 2, side: 1, who: TOWNSPEOPLE.student },
-  ],
-  "tram#rear": [
-    { bench: 1, side: 1, who: TOWNSPEOPLE.teacher },
-    { bench: 0, side: -1, who: TOWNSPEOPLE.farmer },
-    { bench: 2, side: -1, who: TOWNSPEOPLE.diva },
-  ],
-};
+const SEAT_UP = TRAM_FLOOR + BENCH_HEIGHT;
 
 function furnish(a: Carver): void {
-  a.box([2.06, TRAM_SECTION.length - 0.5, 0.05], spot(-0.15, 0, FLOOR), 0x7d6a58);
+  a.box([2.06, TRAM_SECTION.length - 0.5, 0.05], spot(-0.15, 0, TRAM_FLOOR), 0x7d6a58);
   a.mirrored(() => {
     for (const { ahead, faces } of BENCHES) {
       a.box([0.56, 0.44, 0.06], spot(ahead, BENCH_SIDE, SEAT_UP), OAK, 0.02);
       a.box([0.56, 0.05, 0.5], spot(ahead - 0.26 * faces, BENCH_SIDE, SEAT_UP + 0.3), OAK, 0.02, { turn: [-0.14 * faces, 0, 0] });
-      a.box([0.06, 0.3, 0.4], spot(ahead, BENCH_SIDE, FLOOR + 0.22), 0x39435e);
+      a.box([0.06, 0.3, 0.4], spot(ahead, BENCH_SIDE, TRAM_FLOOR + 0.22), 0x39435e);
     }
     for (const ahead of DOORS.at) {
       a.box([0.34, DOORS.half * 2 - 0.02, 0.05], spot(ahead, 0.9, 0.48), 0x8d98a8);
       a.box([0.02, DOORS.half * 2 - 0.02, 0.2], spot(ahead, 0.74, 0.55), 0x39435e);
     }
     a.tube([spot(1.2, 0.42, 2.5), spot(-2.9, 0.42, 2.5)], 0.018, CHROME.color, 4, { code: CHROME.code });
-    for (const ahead of [0.74, -1.08, -2]) a.tube([spot(ahead, 0.44, FLOOR), spot(ahead, 0.44, 2.5)], 0.018, CREAM.color, 4, { code: CREAM.code });
+    for (const ahead of POLES.ahead) a.tube([spot(ahead, POLES.side, TRAM_FLOOR), spot(ahead, POLES.side, 2.5)], 0.018, CREAM.color, 4, { code: CREAM.code });
   });
   for (const ahead of [0.6, -0.8, -2.2]) a.box([0.16, 0.9, 0.03], spot(ahead, 0, 2.66), 0xffe9c0, 0.01, { glow: true });
-  a.box([1.7, 0.05, 1.5], spot(1.68, 0, FLOOR + 0.75), OAK, 0.01);
-  a.box([1.3, 0.36, 0.62], spot(HALF - 0.62, 0, FLOOR + 0.4), 0x4d5a78, 0.05);
-  a.cylinder(0.05, 0.05, spot(HALF - 0.66, 0.3, FLOOR + 0.71), CHROME.color, 0.01, 10, { code: CHROME.code });
-  a.box([0.24, 0.035, 0.03], spot(HALF - 0.66, 0.3, FLOOR + 0.78), DARK.color, 0.01);
-  a.box([0.42, 0.4, 0.08], spot(2.02, 0, FLOOR + 0.42), DARK.color, 0.03);
+  a.box([1.7, 0.05, 1.5], spot(1.68, 0, TRAM_FLOOR + 0.75), OAK, 0.01);
+  a.box([1.3, 0.36, 0.62], spot(HALF - 0.62, 0, TRAM_FLOOR + 0.4), 0x4d5a78, 0.05);
+  a.cylinder(0.05, 0.05, spot(HALF - 0.66, 0.3, TRAM_FLOOR + 0.71), CHROME.color, 0.01, 10, { code: CHROME.code });
+  a.box([0.24, 0.035, 0.03], spot(HALF - 0.66, 0.3, TRAM_FLOOR + 0.78), DARK.color, 0.01);
+  a.box([0.42, 0.4, 0.08], spot(2.02, 0, TRAM_FLOOR + 0.42), DARK.color, 0.03);
 }
 
 export function carveTramCrews(): (readonly [string, Carver])[] {
   return TRAM_CREWS.map((name) => {
     const a = new Carver(38, 0);
     for (const { bench, side, who } of PASSENGERS[name]) {
-      const { ahead, faces } = BENCHES[bench];
+      const { ahead, faces } = BENCHES[bench]!;
+      const person = TOWNSPEOPLE[who];
       a.at(spot(ahead - 0.06 * faces, side * BENCH_SIDE, SEAT_UP), [0, 0, faces > 0 ? 0 : Math.PI], () => {
-        a.lathe([[0.15, 0.02], [0.17, 0.14], [0.19, 0.42], [0.15, 0.52], [0.05, 0.57]], [0, 0, 0], who.top, 9, { stretch: [1.05, 0.72, 1], smooth: 70 });
-        carveHead(a, [0, 0, 0.73], who);
+        a.lathe([[0.15, 0.02], [0.17, 0.14], [0.19, 0.42], [0.15, 0.52], [0.05, 0.57]], [0, 0, 0], person.top, 9, { stretch: [1.05, 0.72, 1], smooth: 70 });
+        carveHead(a, [0, 0, 0.73], person);
       });
     }
-    if (name === "tram#front") carveDriver(a, TOWNSPEOPLE.cabbie, [2, 0, FLOOR + 0.52], [2.45, FLOOR + 0.82]);
+    if (name === "tram#front") carveDriver(a, TOWNSPEOPLE.cabbie, [2, 0, TRAM_FLOOR + 0.52], [2.45, TRAM_FLOOR + 0.82]);
     return [name, a];
   });
 }
