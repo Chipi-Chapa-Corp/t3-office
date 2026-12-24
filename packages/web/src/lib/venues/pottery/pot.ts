@@ -12,6 +12,7 @@ const ROWS = OUTSIDE + LIP + INSIDE + 2;
 const FLOOR = 0.009;
 const FOOT = 0.045;
 const GROOVES = { every: 0.0115, deep: 0.0006 } as const;
+const SOLID_TOP = 0.9;
 const DEEP_SHADE = 0.62;
 const BARE_FOOT = 0.004;
 const TAU = Math.PI * 2;
@@ -62,7 +63,7 @@ function rowsOf(clay: Clay): Row[] {
   const within = Array.from({ length: INSIDE }, (_, i): Row => {
     const depth = i / (INSIDE - 1);
     const y = mix(height, floor, depth);
-    const curl = mix(1 - depth, Math.sqrt(1 - Math.max(0, depth - 0.8) ** 2 / 0.06), clay.raised);
+    const curl = mix(1 - depth * SOLID_TOP, Math.sqrt(1 - Math.max(0, depth - 0.8) ** 2 / 0.06), clay.raised);
     return { radius: innerRadius(radiusAt(clay, y / height), clay.raised) * curl, y, level: y / height, depth };
   });
   return [{ radius: 0, y: 0, level: 0, depth: 0 }, ...outer, ...lip, ...within, { radius: 0, y: floor, level: floor / height, depth: 1 }];

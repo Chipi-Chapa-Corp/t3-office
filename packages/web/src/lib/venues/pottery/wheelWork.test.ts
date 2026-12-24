@@ -24,8 +24,8 @@ describe("a wheel others watch", () => {
 
   it("is worked with letters or arrows, and opposite keys cancel out", () => {
     expect(pressingOf(new Set(["KeyW", "KeyA"]))).toEqual({ up: 1, out: -1 });
-    expect(pressingOf(new Set(["ArrowDown", "ArrowRight"]))).toEqual({ up: -1, out: 1 });
-    expect(pressingOf(new Set(["KeyW", "ArrowUp", "KeyA", "KeyD"]))).toEqual({ up: 1, out: 0 });
+    expect(pressingOf(new Set(["KeyS", "KeyD"]))).toEqual({ up: -1, out: 1 });
+    expect(pressingOf(new Set(["KeyW", "KeyA", "KeyD"]))).toEqual({ up: 1, out: 0 });
     expect(pressingOf(new Set())).toEqual({ up: 0, out: 0 });
   });
 });

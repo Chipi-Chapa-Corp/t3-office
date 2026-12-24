@@ -4,6 +4,7 @@ import type { Skeleton } from "../people/skeleton.ts";
 import type { Carver } from "../world/carver.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
+import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
@@ -79,15 +80,17 @@ export interface SharedNotes {
 export interface LiveRoom<Moving extends string = string> {
   readonly room: Room;
   readonly notes: SharedNotes;
+  readonly inWorld: THREE.Matrix4;
   move(name: Moving, piece: Piece): void;
   pose(name: Moving, place: THREE.Matrix4): void;
+  sculpt(kit: Kit, asset: string): (place: THREE.Matrix4) => void;
   signal(name: Moving, color: number, state: number): void;
   show(name: Moving, isShown: boolean): void;
   shine(light: number, strength: number): void;
   play(ring: Ring, at: Vec): void;
   offer(deed: Deed): void;
   bend(guest: Guest, bend: (skeleton: Skeleton) => void): void;
-  direct(at: Vec, pose: KeeperPose): void;
+  direct(at: Vec, pose: KeeperPose, bend?: (skeleton: Skeleton) => void): void;
 }
 
 export interface Guest {

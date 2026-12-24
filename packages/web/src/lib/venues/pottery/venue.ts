@@ -4,16 +4,17 @@ import type { Piece, Room, Venue } from "../venue.ts";
 import { DOOR } from "./firing.ts";
 import { GLAZES } from "./glazes.ts";
 import { AT_THE_WHEEL } from "./potter.ts";
-import { KILN, PLATFORM, RACK, TUBS } from "./sizes.ts";
+import { KILN, KILN_AT, PLATFORM, RACK, TUBS, WHEELS } from "./sizes.ts";
+import { WHEEL_KEYS } from "./wheelWork.ts";
+import { type Moving, openWorkshop, placeKilnDoor } from "./workshop.ts";
 
 const QUARTER = Math.PI / 2;
 const PLATFORM_OUT = -1.7;
-export const KILN_AT: Vec = [0.25, 0, -5.75];
-export const WHEELS: readonly Vec[] = [[-2.75, PLATFORM.height, -1.25], [-0.75, PLATFORM.height, -1.25]];
 const GLAZE_OUT = -5.35;
 const RACKS_OUT = [-4.05, -5.65, -7.25] as const;
 const LAMPS = [[-2.75, -1.35], [-0.75, -1.35], [2.6, -1.7], [2.5, -4.6], [-2.4, -5.3], [-1.9, -8.2], [1.6, -8.2]] as const;
 const LAMPLIGHT = { color: 0xffd296, strength: 2.2, reach: 7 } as const;
+const FIRELIGHT = { at: [KILN_AT[0], 0.95, KILN_AT[2] + KILN.radius + 0.4], color: 0xff8a3a, reach: 6, strength: 5 } as const;
 const LAMP_DROP = 1;
 
 const inFrontOfTheRack = ({ halfWidth }: Room) => halfWidth - RACK.depth / 2 - 0.02;
@@ -24,11 +25,6 @@ export function placesOnRacks(room: Room): Vec[] {
 
 export function tubAt({ halfWidth }: Room, glaze: number): Vec {
   return [-halfWidth + 0.36 + TUBS.ahead, TUBS.height, GLAZE_OUT - (glaze - (GLAZES.length - 1) / 2) * TUBS.across];
-}
-
-function placeKilnDoor(turn: number): Piece {
-  const [across, up, out] = KILN_AT;
-  return { asset: "kiln_door", at: [across - KILN.mouth.half, up + KILN.sill, out + KILN.radius - 0.08], turn };
 }
 
 function furnishPieces(room: Room): Piece[] {
@@ -62,11 +58,18 @@ export default {
     const [across, up, out] = WHEELS[0]!;
     return {
       pieces: furnishPieces(room),
-      moving: { kilnDoor: placeKilnDoor(DOOR.open) },
+      moving: {
+        kilnDoor: placeKilnDoor(DOOR.open),
+        kilnFire: { asset: "kiln_fire", at: KILN_AT },
+        head1: { asset: "wheel_head", at: WHEELS[0]! },
+        head2: { asset: "wheel_head", at: WHEELS[1]! },
+      },
+      panes: [],
       seats: { wheel: [pose(AT_THE_WHEEL.at, 0, AT_THE_WHEEL.posture)] },
+      keys: { wheel: WHEEL_KEYS },
       keeper: { at: [across, up, out + AT_THE_WHEEL.at[2]], turn: 0 },
-      lights: LAMPS.map(([lampAcross, lampOut]) => ({ ...LAMPLIGHT, at: [lampAcross, room.height - LAMP_DROP, lampOut] })),
+      lights: [...LAMPS.map(([lampAcross, lampOut]) => ({ ...LAMPLIGHT, at: [lampAcross, room.height - LAMP_DROP, lampOut] as const })), { ...FIRELIGHT, strength: 0 }],
     };
   },
-  run: () => ({ step: () => undefined }),
-} satisfies Venue<"kilnDoor">;
+  run: (live) => openWorkshop(live, { nth: LAMPS.length, strength: FIRELIGHT.strength }),
+} satisfies Venue<Moving>;

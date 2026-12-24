@@ -8,7 +8,7 @@ const SECONDS = { centring: 5, throwing: 26, admiring: 7 } as const;
 export const ONE_POT = SECONDS.centring + SECONDS.throwing + SECONDS.admiring;
 const STROKES = 5;
 
-export const AT_THE_WHEEL: SeatPose = { at: [0, 0.71, -0.6], posture: { verb: "Throw a pot", back: 0.1, thigh: -1.3, shin: -0.12, arm: -0.6, elbow: -0.8 } };
+export const AT_THE_WHEEL: SeatPose = { at: [0, 0.68, -0.6], posture: { verb: "Throw a pot", feet: "free", back: 0.1, thigh: -1.3, shin: -0.12, arm: -0.6, elbow: -0.8 } };
 
 const FORMS: readonly (readonly [number, number][])[] = [
   [[0, 0.052], [0.32, 0.108], [0.62, 0.085], [0.82, 0.034], [1, 0.05]],
@@ -48,13 +48,20 @@ export function throwPot(clock: number, seed: number): Throwing {
   return { clay, level: share === 1 ? 1 : stroke, pressure: share === 1 ? 0 : 0.6, isWorking: share < 1 };
 }
 
-export function leanOverWheel({ body, spine, head, leftLeg, rightLeg, leftKnee, rightKnee }: Skeleton, isWorking: boolean, seconds: number): void {
+export function leanOverWheel({ body, spine, head, leftLeg, rightLeg, leftKnee, rightKnee }: Skeleton, isWorking: boolean, seconds: number, glance: number): void {
   const kick = isWorking ? Math.max(0, Math.sin(seconds * 2.6)) : 0;
   body.rotation.x = 0.1;
   spine.rotation.set(0.32, 0, Math.sin(seconds * 0.7) * 0.02);
-  head.rotation.set(0.42, Math.sin(seconds * 0.5) * 0.05, 0);
+  head.rotation.set(glance === 0 ? 0.42 : 0, glance + Math.sin(seconds * 0.5) * 0.05, 0);
   leftLeg.rotation.set(-1.36, 0, -0.34);
   rightLeg.rotation.set(-1.36 - kick * 0.1, 0, 0.34);
   leftKnee.rotation.set(1.2, 0, 0);
   rightKnee.rotation.set(1.2 - kick * 0.26, 0, 0);
+}
+
+export function standStraight({ body, spine, leftLeg, rightLeg, leftKnee, rightKnee, root }: Skeleton): void {
+  body.position.set(0, 0, 0);
+  body.rotation.x = 0;
+  for (const joint of [spine, leftLeg, rightLeg, leftKnee, rightKnee]) joint.rotation.set(0, 0, 0);
+  root.updateMatrixWorld(true);
 }

@@ -1,67 +1,108 @@
 import * as THREE from "three";
-import { reachTo } from "../../things/holding.ts";
 import type { BearerBody } from "../../things/bearerBody.ts";
-import { type Fixture, KitBatch } from "../../world/kitBatch.ts";
+import { reachTo } from "../../things/holding.ts";
 import { KIT_UNIT } from "../../world/kitFormat.ts";
 import { Kit } from "../../world/kitMesh.ts";
-import type { Placement } from "../../world/plan.ts";
+import type { Guest, LiveRoom, Moment } from "../venue.ts";
 import { type Clay, heightOf, LUMP_OF_CLAY, radiusAt, shapeClay } from "./clay.ts";
+import type { Throwing } from "./potter.ts";
 import { turnPot } from "./pot.ts";
-import { WHEEL } from "./sizes.ts";
-import type { Pressing, WheelWork } from "./wheelWork.ts";
+import { WHEEL, WHEELS } from "./sizes.ts";
+import { swishClay } from "./sounds.ts";
+import { followWork, NEW_CLAY, pressingOf, readWork, type WheelWork, writeWork } from "./wheelWork.ts";
 
 const FULL_SPEED = 13;
 const SPINS_UP = 1.6;
 const HANDS_PER_SECOND = 0.5;
+const SWISHES_EVERY = 0.42;
 const TREMBLE = { still: 0.0008, pressed: 0.0035 } as const;
 const PALM = 0.03;
 const AHEAD = 0.2;
 const FURTHEST = 0.5;
 const SIDES = [-1, 1] as const;
+const FRESH: WheelWork = { clay: LUMP_OF_CLAY, level: 0.5, pressure: 0 };
+
+export type WheelHead = "head1" | "head2";
 
 const spot = new THREE.Vector3();
 const place = new THREE.Matrix4();
 const spin = new THREE.Matrix4();
 
+const turnWet = (clay: Clay) => turnPot({ clay, dips: [], state: "wet", heat: 0, seed: 0 });
+
 function kitOf(clay: Clay): Kit {
-  const geometry = turnPot({ clay, dips: [], state: "wet", heat: 0, seed: 0 });
+  const geometry = turnWet(clay);
   const reach = FURTHEST / KIT_UNIT;
   return new Kit({ ...geometry, models: [{ name: "clay", start: 0, count: geometry.index.length, low: [-reach, 0, -reach], high: [reach, reach, reach], radius: reach }] });
 }
 
-export class PottersWheel implements Fixture {
-  readonly root = new THREE.Group();
-  readonly #foot: THREE.Matrix4;
-  readonly #kit: Kit;
-  readonly #clayBatch: KitBatch;
-  readonly #head: KitBatch;
-  #work: WheelWork = { clay: LUMP_OF_CLAY, level: 0.5, pressure: 0 };
+export class PottersWheel {
+  readonly #live: LiveRoom<WheelHead>;
+  readonly #name: `wheel-${number}`;
+  readonly #head: WheelHead;
+  readonly #foot = new THREE.Matrix4();
+  readonly #inWorld = new THREE.Matrix4();
+  readonly #kit = kitOf(LUMP_OF_CLAY);
+  readonly #placeClay: (place: THREE.Matrix4) => void;
+  #work = FRESH;
   #speed = 0;
-  #turn = 0;
+  #turned = 0;
 
-  constructor(pack: Kit, at: Placement) {
-    this.#foot = new THREE.Matrix4().makeRotationY(at.rotY).setPosition(at.x, at.y, at.z);
-    this.#kit = kitOf(this.#work.clay);
-    this.#clayBatch = new KitBatch(this.#kit, [{ ...at, asset: "clay" }], "shop");
-    this.#head = new KitBatch(pack, [{ ...at, asset: "wheel_head" }], "shop");
-    this.root.add(this.#head.root, this.#clayBatch.root);
+  constructor(live: LiveRoom<WheelHead>, nth: 1 | 2) {
+    this.#live = live;
+    this.#name = `wheel-${nth}`;
+    this.#head = `head${nth}`;
+    this.#foot.setPosition(...WHEELS[nth - 1]!);
+    this.#inWorld.multiplyMatrices(live.inWorld, this.#foot);
+    this.#placeClay = live.sculpt(this.#kit, "clay");
   }
 
-  get work(): WheelWork {
-    return this.#work;
+  sitterAmong(guests: readonly Guest[]): Guest | null {
+    return guests.find(({ seat }) => seat?.startsWith(`${this.#name}-`)) ?? null;
   }
 
-  press({ up, out }: Pressing, dt: number): void {
+  leftAt(): number {
+    return this.#live.notes.read(this.#name)?.at ?? -Infinity;
+  }
+
+  step({ dt, clock, held }: Moment, sitter: Guest | null, master: Throwing | null): void {
+    if (sitter?.isYou) this.#throw(held, dt);
+    else this.#show(master ?? this.#follow(dt));
+    this.#spin(sitter !== null || master?.isWorking === true, dt);
+    const isPressed = this.#work.pressure > 0 && this.#speed > FULL_SPEED / 2;
+    if (isPressed && clock % SWISHES_EVERY < dt) this.#live.play(swishClay, WHEELS[this.#head === "head1" ? 0 : 1]!);
+  }
+
+  reach(body: BearerBody): void {
+    const { clay, level } = this.#work;
+    const height = heightOf(clay);
+    const radius = radiusAt(clay, level) + PALM;
+    for (const [i, side] of SIDES.entries()) {
+      spot.set(side * radius * Math.cos(AHEAD), WHEEL.head + Math.max(0.03, level * height), -radius * Math.sin(AHEAD)).applyMatrix4(this.#inWorld);
+      reachTo(body.arms[i]!, spot, 1, side);
+    }
+  }
+
+  #follow(dt: number): WheelWork {
+    const told = this.#live.notes.read(this.#name);
+    return followWork(this.#work, told ? readWork(told.work) : FRESH, dt);
+  }
+
+  #throw(held: ReadonlySet<string>, dt: number): void {
+    const { up, out } = pressingOf(held);
     const { clay, level: from } = this.#work;
     const level = THREE.MathUtils.clamp(from + up * HANDS_PER_SECOND * dt, 0, 1);
-    this.show({ clay: shapeClay(clay, { level, push: out, lift: (level - from) / dt }, dt), level, pressure: Math.abs(out) });
+    if (held.has(NEW_CLAY)) this.#show(FRESH);
+    else this.#show({ clay: up || out ? shapeClay(clay, { level, push: out, lift: (level - from) / dt }, dt) : clay, level, pressure: Math.abs(out) });
+    const work = writeWork(this.#work);
+    if (work !== this.#live.notes.read(this.#name)?.work) this.#live.notes.write(this.#name, work);
   }
 
-  show(work: WheelWork): void {
+  #show(work: WheelWork): void {
     const { clay } = this.#work;
     this.#work = work;
     if (work.clay === clay) return;
-    const { position, normal, tone } = turnPot({ clay: work.clay, dips: [], state: "wet", heat: 0, seed: 0 });
+    const { position, normal, tone } = turnWet(work.clay);
     for (const [name, values] of Object.entries({ position, facing: normal, tone })) {
       const attribute = this.#kit.geometry.getAttribute(name) as THREE.BufferAttribute;
       attribute.array.set(values);
@@ -69,27 +110,12 @@ export class PottersWheel implements Fixture {
     }
   }
 
-  turn(isWorked: boolean, dt: number): void {
+  #spin(isWorked: boolean, dt: number): void {
     this.#speed = THREE.MathUtils.damp(this.#speed, isWorked ? FULL_SPEED : 0, SPINS_UP, dt);
-    this.#turn = (this.#turn + this.#speed * dt) % (Math.PI * 2);
-    place.multiplyMatrices(this.#foot, spin.makeRotationY(this.#turn));
-    this.#head.pose(0, place);
+    this.#turned = (this.#turned + this.#speed * dt) % (Math.PI * 2);
+    place.multiplyMatrices(this.#foot, spin.makeRotationY(this.#turned));
+    this.#live.pose(this.#head, place);
     const tremble = THREE.MathUtils.lerp(TREMBLE.still, TREMBLE.pressed, this.#work.pressure) * (this.#speed / FULL_SPEED);
-    this.#clayBatch.pose(0, place.multiply(spin.makeTranslation(tremble, WHEEL.head, 0)));
-  }
-
-  pose(body: BearerBody): void {
-    const { clay, level } = this.#work;
-    const height = heightOf(clay);
-    const radius = radiusAt(clay, level) + PALM;
-    for (const [i, side] of SIDES.entries()) {
-      spot.set(side * radius * Math.cos(AHEAD), WHEEL.head + Math.max(0.03, level * height), -radius * Math.sin(AHEAD)).applyMatrix4(this.#foot);
-      reachTo(body.arms[i]!, spot, 1, side);
-    }
-  }
-
-  dispose(): void {
-    this.#head.dispose();
-    this.#clayBatch.dispose();
+    this.#placeClay(place.multiply(spin.makeTranslation(tremble, WHEEL.head, 0)));
   }
 }

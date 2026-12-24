@@ -54,6 +54,12 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
   });
 }
 
+interface Direction {
+  readonly spot: Stance;
+  readonly pose: KeeperPose;
+  bend(skeleton: Skeleton): void;
+}
+
 export class LivingVenue {
   readonly root = new THREE.Group();
   readonly post: Stance;
@@ -61,7 +67,7 @@ export class LivingVenue {
   readonly colliders: ColliderField;
   readonly #name: string;
   readonly #shop: Shop;
-  readonly #fixtures: readonly Fixture[];
+  readonly #fixtures: Fixture[];
   readonly #running: Running;
   readonly #lamps: RoomLamp[];
   readonly #keys: Furnishing["keys"];
@@ -70,7 +76,7 @@ export class LivingVenue {
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
   #deeds: Deed[] = [];
   #bends = new Map<string, (skeleton: Skeleton) => void>();
-  #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
+  #direction: Direction | null = null;
 
   constructor(name: string, shop: Shop, { venue, kit, solids }: OpenVenue, benches: BenchStore) {
     const room = roomOf(shop);
@@ -94,7 +100,7 @@ export class LivingVenue {
     return this.#lamps;
   }
 
-  get direction(): { readonly spot: Stance; readonly pose: KeeperPose } | null {
+  get direction(): Direction | null {
     return this.#direction;
   }
 
@@ -155,6 +161,7 @@ export class LivingVenue {
     const indexOf = (mover: string) => movers.get(mover)!.index;
     return {
       room,
+      inWorld,
       notes: {
         read: (note) => this.#benches.get(`${this.#name}-${note}`),
         write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
@@ -167,6 +174,12 @@ export class LivingVenue {
         movers.set(mover, { index, piece });
       },
       pose: (mover, spot) => batch.pose(indexOf(mover), place.multiplyMatrices(inWorld, spot)),
+      sculpt: (kit, asset) => {
+        const sculpture = new KitBatch(kit, [standPiece(this.#shop, { asset, at: [0, 0, 0] })], "shop");
+        this.root.add(sculpture.root);
+        this.#fixtures.push(sculpture, { root: sculpture.root, dispose: () => kit.geometry.dispose() });
+        return (spot) => sculpture.pose(0, place.multiplyMatrices(inWorld, spot));
+      },
       signal: (mover, color, state) => batch.signal(indexOf(mover), color, state),
       show: (mover, isShown) => batch.setVisible(indexOf(mover), isShown),
       shine: (light, strength) => {
@@ -175,8 +188,8 @@ export class LivingVenue {
       play: (ring, at) => this.#rung.push({ ring, at }),
       offer: (deed) => this.#deeds.push(deed),
       bend: ({ id }, bend) => this.#bends.set(id, bend),
-      direct: (at, pose) => {
-        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#shop.rotY + pose.yaw }, pose };
+      direct: (at, pose, bend = () => undefined) => {
+        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#shop.rotY + pose.yaw }, pose, bend };
       },
     };
   }
