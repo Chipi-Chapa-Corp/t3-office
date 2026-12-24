@@ -2,16 +2,16 @@ import type { CabOrder } from "@t3-office/protocol";
 import type { Spot } from "../townPlan.ts";
 import { featuresOf, type Journey, type Route } from "./route.ts";
 import type { Mover } from "./rules.ts";
-import { alongLane, CAR_HANDLING, crosses, LANE_WIDTH, spanOf, spotOnLane, STOP_SETBACK, type Streets, SWING_FROM } from "./streets.ts";
+import { alongLane, CAR_HANDLING, crosses, LANE_WIDTH, spanOf, spotOnLane, STOP_SETBACK, type Streets, SWING_FROM, turnBetween } from "./streets.ts";
 
 const SETTLED = /^(\d+)\/(\d+)$/;
 const EASY_BRAKING = 2;
-const DECIDES_BEFORE = SWING_FROM - STOP_SETBACK;
+const DECIDES_BEFORE = 1;
 const CLEARS_LINE = 1;
 const ENTRY_ROOM = 8;
 const TURNING_COSTS = 12;
 const LIGHTS_COST = 50;
-const AS_NEAR = 8;
+const AS_NEAR = 16;
 const MOST_TURNS = 8;
 
 export type Turns = CabOrder["turns"];
@@ -72,7 +72,8 @@ export function findWay({ plan }: Streets, from: LanePlace, goal: LanePlace): Wa
     }
     ahead.forEach(({ junction, quad, enter }, passed) => {
       plan.lanes.forEach((other, next) => {
-        if (!seen.includes(next) && crosses(other, quad)) explore(next, spanOf(other, quad)[1] + STOP_SETBACK, [...turns, { junction, lane: next }], [...seen, next], length + enter - along + TURNING_COSTS + (passed + 1) * LIGHTS_COST);
+        const hasMissedSwing = length === 0 && passed === 0 && enter - along < SWING_FROM && turnBetween(plan.lanes[lane]!, other) === "right";
+        if (!seen.includes(next) && !hasMissedSwing && crosses(other, quad)) explore(next, spanOf(other, quad)[1] + STOP_SETBACK, [...turns, { junction, lane: next }], [...seen, next], length + enter - along + TURNING_COSTS + (passed + 1) * LIGHTS_COST);
       });
     });
   };

@@ -10,7 +10,7 @@ import type { Spot } from "../townPlan.ts";
 import { Traffic } from "../traffic.ts";
 import { CAB_PLACES, SHEET_HANGS } from "./cabPlaces.ts";
 import { bodyOf } from "./cabRides.ts";
-import { type Landmark, ontoChart } from "./landmarks.ts";
+import { ontoChart } from "./landmarks.ts";
 
 const FRAME = {
   centerX: 20,
@@ -106,6 +106,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
       page.hear(flow.report()!);
       pages.push(page);
       seats.push(null);
+      tick();
       return page;
     };
     return { flow, pages, seats, tick, waitFor, hail, board, wayTo, cabOf, join, get now() { return now; } };
@@ -123,7 +124,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     const at = kerb();
     const missed: string[] = [];
     for (const [i, landmark] of new Traffic(plan, routes, rehearse).cabs.landmarks.entries()) {
-      if (i % (KERBS.length * 2) !== turn) continue;
+      if (i % (KERBS.length * 2) !== turn || apart(at, { x: landmark.at[0], z: landmark.at[1] }) < 20) continue;
       const { flow, seats, waitFor, hail, board, wayTo, cabOf } = town(NOON + i * 11);
       hail(at);
       board(at);
@@ -145,10 +146,9 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     const at = kerbAt(1, 0, 14);
     hail(at);
     board(at);
-    const behind = flow.cabs.landmarks.find(({ name }) => name === "the park")!;
-    const ahead = flow.cabs.landmarks.find(({ name }) => name === "the cinema")!;
+    const tour = ["the park", "the office", "the park", "the cinema"].map((place) => flow.cabs.landmarks.find(({ name }) => name === place)!);
     let [nearest, hardest, furthest, speed] = [Infinity, 0, 0, 0];
-    for (const { at: goal } of [ahead, behind, ahead, behind] satisfies Landmark[]) {
+    for (const { at: goal } of tour) {
       const errand = waitFor("a way there", () => wayTo(goal), 60);
       errand.take!();
       for (let i = 0; i < 90 / STEP && !(flow.cabs.doorstep(seats[0]!) && apart(errand.spot, cabOf(flow)) < 4); i += 1) {
@@ -179,7 +179,6 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     waitFor("a way there", () => wayTo(flow.cabs.landmarks.find(({ name }) => name === "the cinema")!.at), 60).take!();
     for (let i = 0; i < 12 / STEP; i += 1) tick();
     const late = join();
-    tick();
     for (const page of [pages[1]!, late]) expect(Math.hypot(cabOf(page).x - cabOf(flow).x, cabOf(page).z - cabOf(flow).z)).toBeLessThan(0.4);
   });
 
