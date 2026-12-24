@@ -104,10 +104,12 @@ export const offerRide: Offering = ({ ride, freeSeat, place, motors, viewpoint, 
   return carrier && { label: hintToSit(freeSeat), press: () => body.getOn(freeSeat, carrier) };
 };
 
-export const offerSeat: Offering = ({ self, ride, freeSeat, place, at, body }) => {
+const STANDS_UP: ThingHint["keys"] = [["E", "Stand up"]];
+
+export const offerSeat: Offering = ({ self, ride, freeSeat, isNewlySeated, place, at, viewpoint, body }) => {
   if (freeSeat) return { label: { ...hintToSit(freeSeat), note: place.noticeNear(...at)?.note }, press: () => body.sitDown(freeSeat) };
   if (ride) return { label: null, press: () => undefined };
-  return self.sittingOnId && isTownSeat(self.sittingOnId) ? { label: null, press: body.standUp } : null;
+  return self.sittingOnId && isTownSeat(self.sittingOnId) ? { label: isNewlySeated ? { at: viewpoint.caption, keys: STANDS_UP } : null, press: body.standUp } : null;
 };
 
 export const offerNotice: Offering = ({ ride, place, at }) => (ride ? null : { label: place.noticeNear(...at), press: null });

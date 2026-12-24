@@ -30,7 +30,7 @@ import { type DoorActorProximity, type SwingDoor, swingDoor } from "./doorSwing.
 import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from "./flapBoards3d.ts";
 import { markPassable } from "./physics/passable.ts";
 import { FOUNDATION_ORDER } from "./render/drawOrder.ts";
-import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
+import { type VakhterBooth, buildVakhterBooth } from "./vakhter/booth.ts";
 import { onRelease } from "./releases.ts";
 import { partitionGlass } from "./world/glass.ts";
 import { THEME } from "./world/theme.ts";
@@ -270,7 +270,7 @@ export interface BuiltOfficeWorld {
   readonly agentRigByZoneId: ReadonlyMap<string, AnimatedAgentRig>;
   readonly animatedDoors: AnimatedDoubleDoor[];
   readonly newRoomSpinner: THREE.Group;
-  readonly vakhterBooth: VakhterBoothRig;
+  readonly vakhterBooth: VakhterBooth;
   readonly janitorBucketMop: THREE.Object3D | null;
   readonly labels: WorldLabelAnchor[];
   readonly roomLightSpecs: RoomLightSpec[];
@@ -2463,7 +2463,7 @@ export function buildOfficeWorld3D(
     z: dz,
   });
 
-  const vakhterBooth = buildVakhterBooth3D(layout.hallwayRect, previous?.vakhterBooth);
+  const vakhterBooth = buildVakhterBooth(layout.hallwayRect, previous?.vakhterBooth);
   root.add(vakhterBooth.root);
 
   root.updateMatrixWorld(true);
