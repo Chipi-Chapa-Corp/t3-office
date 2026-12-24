@@ -49,8 +49,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-n
 RUN mkdir -p /opt/stt && cd /opt/stt \
  && curl -fsSLO https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF/resolve/102584fc3d286fb9bbfdffdec223141fe8000a2f/GigaAM-Dev-Q8_0.gguf \
  && curl -fsSLO https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf \
+ && curl -fsSLO https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q8_0.gguf \
  && echo "058bf20a7e3ad2184b25178aa4ec00fcaf6f7622d4563641521d0e98f6b7448b  GigaAM-Dev-Q8_0.gguf" | sha256sum -c \
- && echo "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6  silero-vad-v6.2-F32.gguf" | sha256sum -c
+ && echo "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6  silero-vad-v6.2-F32.gguf" | sha256sum -c \
+ && echo "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59  parakeet-ultra-Q8_0.gguf" | sha256sum -c
 ENV STT_MODELS_DIR=/opt/stt
 
 FROM stt-models AS runner

@@ -32,7 +32,7 @@ import {
   soundsUnfinished,
   vakhterThreadTitle,
 } from "./hotwords.ts";
-import { transcribeSpeechLocally } from "./localStt.ts";
+import { transcribeSpeechLocally, transcribeTermsLocally } from "./localStt.ts";
 import {
   openFirstVoice,
   openOfficeVoicePcm48kStereoStream,
@@ -58,6 +58,7 @@ const CONTINUATION_WINDOW_MS = 4_500;
 const STEER_PICKUP_MS = 10_000;
 const QUIET_POLL_MS = 30;
 const SPEECH_BUFFER_BYTES = 64 * 1024 * 1024;
+const SECOND_HEARING_DEADLINE_MS = 3_000;
 const DEFAULT_POLL_INTERVAL_MS = 80;
 const DEFAULT_QUIET_WINDOW_MS = 650;
 const DEFAULT_MAX_WAIT_FOR_QUIET_MS = 30_000;
@@ -135,6 +136,7 @@ export interface VakhterSessionOptions {
   readonly quietWindowMs?: number;
   readonly maxWaitForQuietMs?: number;
   readonly transcribeSpeech?: (pcm16: Uint8Array) => Promise<string>;
+  readonly transcribeTerms?: (pcm16: Uint8Array, signal: AbortSignal) => Promise<string>;
   readonly fallbackSynthesizeSpeech?: (
     text: string,
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
@@ -153,12 +155,18 @@ export interface SpeakerUtterance {
   readonly speechEndedAt: number;
 }
 
+interface SecondHearing {
+  readonly abort: AbortController;
+  readonly text: Promise<string>;
+}
+
 interface SpeakerLane {
   readonly speakerId: string;
   speakerName: string;
   readonly hotwords: VakhterHotwordAccumulator;
   readonly queue: SpeakerUtterance[];
   commandAudio: readonly Uint8Array[];
+  secondHearing: SecondHearing | null;
   draining: boolean;
   speaking: boolean;
   buffering: boolean;
@@ -176,7 +184,7 @@ interface Speaker {
 interface HostTurn {
   readonly id: string;
   readonly adapter: T3HostAdapter;
-  readonly prompt: string;
+  readonly prompt: Promise<string>;
   readonly attachments: readonly UploadAttachmentInput[];
   readonly displayCommand: string;
   readonly speaker: Speaker;
@@ -232,6 +240,8 @@ function buildOwnerGuardLine(ownerName: string): string {
 }
 
 const commandHeader = "Запрос из голосового звонка:";
+const secondHearingLabel =
+  "(Та же речь, услышанная вторым распознавателем. В обеих расшифровках бывают ошибки, особенно в терминах: сопоставь их и восстанови смысл, об ошибках распознавания не говори.)";
 
 function buildInitialPrompt(
   commandPrompt: string,
@@ -283,6 +293,7 @@ export class VakhterSession {
   readonly #quietWindowMs: number;
   readonly #maxWaitForQuietMs: number;
   readonly #transcribeSpeech: (pcm16: Uint8Array) => Promise<string>;
+  readonly #transcribeTerms: (pcm16: Uint8Array, signal: AbortSignal) => Promise<string>;
   readonly #fallbackSynthesizeSpeech: (
     text: string,
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
@@ -323,6 +334,7 @@ export class VakhterSession {
     this.#quietWindowMs = options.quietWindowMs ?? DEFAULT_QUIET_WINDOW_MS;
     this.#maxWaitForQuietMs = options.maxWaitForQuietMs ?? DEFAULT_MAX_WAIT_FOR_QUIET_MS;
     this.#transcribeSpeech = options.transcribeSpeech ?? transcribeSpeechLocally;
+    this.#transcribeTerms = options.transcribeTerms ?? transcribeTermsLocally;
     this.#fallbackSynthesizeSpeech =
       options.fallbackSynthesizeSpeech ?? synthesizeBackupSpeech;
     this.#pollyTts = options.pollyTts ?? null;
@@ -431,6 +443,7 @@ export class VakhterSession {
         hotwords: new VakhterHotwordAccumulator(),
         queue: [],
         commandAudio: [],
+        secondHearing: null,
         draining: false,
         speaking: false,
         buffering: false,
@@ -698,7 +711,7 @@ export class VakhterSession {
     const threadId = await new Promise<string>((onDelivered, onFailed) => {
       this.#enqueueHostTurn({
         adapter,
-        prompt: `[${senderName}]: ${trimmed}`,
+        prompt: Promise.resolve(`[${senderName}]: ${trimmed}`),
         attachments,
         displayCommand: trimmed,
         speaker,
@@ -946,6 +959,7 @@ export class VakhterSession {
       timestamp: startedAt,
     });
     if (transition.action !== "ignore") lane.speechEndedAt = speechEndedAt;
+    if (transition.action === "submit" || lane.hotwords.activeTranscript) this.#hearAgain(lane);
 
     switch (transition.action) {
       case "ignore":
@@ -998,6 +1012,35 @@ export class VakhterSession {
     return (await this.#transcribeSpeech(audio)).trim() || null;
   }
 
+  #hearAgain(lane: SpeakerLane): void {
+    lane.secondHearing?.abort.abort();
+    const audio = Buffer.concat(lane.commandAudio);
+    if (audio.byteLength > MAX_COMMAND_AUDIO_BYTES) {
+      lane.secondHearing = null;
+      return;
+    }
+    const abort = new AbortController();
+    const text = this.#transcribeTerms(audio, abort.signal).catch((err: unknown) => {
+      if (!abort.signal.aborted) {
+        process.stderr.write(`[t3-office:vakhter] Second hearing failed (${String(err)})\n`);
+      }
+      return "";
+    });
+    lane.secondHearing = { abort, text };
+  }
+
+  async #addSecondHearing(prompt: string, hearing: SecondHearing | null): Promise<string> {
+    if (!hearing) return prompt;
+    const giveUp = new Promise<string>((resolve) =>
+      setTimeout(() => {
+        hearing.abort.abort();
+        resolve("");
+      }, SECOND_HEARING_DEADLINE_MS),
+    );
+    const text = (await Promise.race([hearing.text, giveUp])).trim();
+    return text ? `${prompt}\n${secondHearingLabel} ${text}` : prompt;
+  }
+
   #continuesSubmittedCommand(lane: SpeakerLane, utterance: SpeakerUtterance, text: string): boolean {
     if (lane.hotwords.isListening || hasWakeHotword(text) || !text.includes(" ")) return false;
     if (utterance.startedAt - lane.submittedAt >= CONTINUATION_WINDOW_MS) return false;
@@ -1023,10 +1066,12 @@ export class VakhterSession {
       return null;
     }
     lane.submittedAt = Date.now();
+    const { secondHearing } = lane;
+    lane.secondHearing = null;
     void this.#playChimeSafe("ack").then(() => this.#syncKeepalive());
     return this.#enqueueHostTurn({
       adapter,
-      prompt: command.prompt,
+      prompt: this.#addSecondHearing(command.prompt, secondHearing),
       attachments: [],
       displayCommand: command.displayCommand,
       speaker: { userId: lane.speakerId, displayName: lane.speakerName },
@@ -1122,7 +1167,8 @@ export class VakhterSession {
     return summary?.ownerName.trim() || adapter.name;
   }
 
-  #followupFor({ adapter, prompt, speaker }: HostTurn): string {
+  async #followupFor({ adapter, prompt: heardPrompt, speaker }: HostTurn): Promise<string> {
+    const prompt = await heardPrompt;
     return adapter.mode === "demo"
       ? prompt
       : buildFollowupPrompt(prompt, this.#ownerNameOf(adapter), speaker.displayName);
@@ -1136,7 +1182,12 @@ export class VakhterSession {
   ): Promise<void> {
     turn.steersInFlight += 1;
     try {
-      await request.adapter.sendMessage(threadId, this.#followupFor(request), "steer", request.attachments);
+      await request.adapter.sendMessage(
+        threadId,
+        await this.#followupFor(request),
+        "steer",
+        request.attachments,
+      );
       turn.steeredAt = Date.now();
       request.onDelivered(threadId);
       if (request.isSpoken) {
@@ -1162,7 +1213,7 @@ export class VakhterSession {
 
   async #sendReopening(turn: HostTurn, threadId: string): Promise<void> {
     const { adapter, attachments } = turn;
-    const followup = this.#followupFor(turn);
+    const followup = await this.#followupFor(turn);
     try {
       await adapter.sendMessage(threadId, followup, "steer", attachments);
     } catch (err) {
@@ -1176,7 +1227,7 @@ export class VakhterSession {
   }
 
   async #deliver(turn: HostTurn): Promise<ReadonlySet<string>> {
-    const { adapter, prompt } = turn;
+    const { adapter } = turn;
     const ownerName = this.#ownerNameOf(adapter);
     const existing = await this.#findThread(adapter, ownerName);
     if (existing) {
@@ -1191,6 +1242,7 @@ export class VakhterSession {
         return this.#deliver(turn);
       }
     }
+    const prompt = await turn.prompt;
     turn.threadId = await adapter.launchThread({
       title: vakhterThreadTitle(ownerName),
       scratch: true,
