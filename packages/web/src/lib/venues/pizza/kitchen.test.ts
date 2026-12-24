@@ -33,8 +33,8 @@ function openPizzeria() {
   };
   const running = cook(live, [-1, 0, -4.7], { table: TABLEWARE, tallies: [] });
   const at = (seat: string) => ({ id: "you", at: [0, 0, -2], seat, isYou: true }) as unknown as Guest;
-  const wait = (seconds: number, seat: string, held: readonly string[] = []) => {
-    for (const until = clock + seconds - FRAME / 2; clock < until; clock += FRAME) running.step({ dt: FRAME, clock, hour: 12, day: 1, guests: [at(seat)], passers: [], held: new Set(held) });
+  const wait = (seconds: number, seat: string, held: readonly string[] = [], frame = FRAME) => {
+    for (const until = clock + seconds - frame / 2; clock < until; clock += frame) running.step({ dt: frame, clock, hour: 12, day: 1, guests: [at(seat)], passers: [], held: new Set(held) });
   };
   const tap = (code: string, seat: string, seconds = 0.5) => {
     wait(FRAME, seat, [code]);
@@ -103,7 +103,7 @@ describe("somebody at the marble", () => {
     for (const round of [1, 2]) {
       for (let i = 0; i < HUGE; i += 1) throwAndCatch(3);
       expect(feast()!.count).toBe(round);
-      wait(160, "floor_mat-3-1");
+      wait(160, "floor_mat-3-1", [], 0.5);
       expect(shown.get("table0")).toBe(true);
     }
   });
