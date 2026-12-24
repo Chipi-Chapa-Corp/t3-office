@@ -12,7 +12,6 @@ import { OfficeSoundEngine } from "../soundEngine.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
-import { openParcel } from "../world/parcel.ts";
 import { toWorldSpot } from "../world/plan.ts";
 import type { Shop } from "../world/shopPlan.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
@@ -20,7 +19,8 @@ import { HALL_WALLS } from "./hallWalls.ts";
 import { VENUES } from "./index.ts";
 import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
 import { premisesOf, roomOf } from "./premises.ts";
-import type { Deed, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
+import type { Deed, Moment, Piece, Recipes, Room, Venue } from "./venue.ts";
+import { openVenue } from "./venuePack.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 import { stubRoom } from "./testing/stubRoom.ts";
 import { Venues } from "./venues.ts";
@@ -49,7 +49,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-const openPack = (name: string) => openParcel<VenuePack>(packs.get(name)!.bytes.slice(0));
+const openPack = (name: string) => openVenue(packs.get(name)!.bytes);
 
 function shopOf(trade: string): Shop {
   return place.shops.list.find((shop) => shop.trade === trade)!;

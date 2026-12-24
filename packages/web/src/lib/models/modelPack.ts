@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { type Numbers, toColumns, toRows } from "../columns.ts";
 import { getMergedPbrMaterial, MergedPbrMaterial } from "./modelShape.ts";
 
 const ARRAYS = { Float32Array, Uint32Array, Uint16Array, Int16Array, Uint8Array, Int8Array };
@@ -11,8 +12,6 @@ const MATERIALS = {
 const PER_MATERIAL = new Set(["uuid", "version"]);
 const TINT = ["color", "aMatProps"] as const;
 const TINT_SIZE = 5;
-
-type NumberArray = InstanceType<(typeof ARRAYS)[keyof typeof ARRAYS]>;
 
 interface StoredArray {
   readonly type: keyof typeof ARRAYS;
@@ -84,7 +83,8 @@ export function packModels(models: ReadonlyMap<string, THREE.Group>): Uint8Array
   const materials: THREE.Material[] = [];
   let end = 0;
 
-  const storeArray = (values: NumberArray): StoredArray => {
+  const storeArray = (rows: Numbers, width: number): StoredArray => {
+    const values = toColumns(rows, width);
     const stored = { type: values.constructor.name as keyof typeof ARRAYS, at: end, length: values.length };
     const bytes = new Uint8Array(Math.ceil(values.byteLength / 4) * 4);
     bytes.set(new Uint8Array(values.buffer, values.byteOffset, values.byteLength));
@@ -101,8 +101,8 @@ export function packModels(models: ReadonlyMap<string, THREE.Group>): Uint8Array
       return palette.get(tint)!;
     });
     return {
-      palette: storeArray(Float32Array.from([...palette.keys()].flatMap((tint) => tint.split(",").map(Number)))),
-      picks: storeArray(Uint16Array.from(picks)),
+      palette: storeArray(Float32Array.from([...palette.keys()].flatMap((tint) => tint.split(",").map(Number))), TINT_SIZE),
+      picks: storeArray(Uint16Array.from(picks), 1),
     };
   };
 
@@ -113,10 +113,10 @@ export function packModels(models: ReadonlyMap<string, THREE.Group>): Uint8Array
     const { center, radius } = geometry.boundingSphere!;
     return {
       attributes: Object.fromEntries(
-        attributes.map(([name, { array, itemSize, normalized }]) => [name, { values: storeArray(array as NumberArray), itemSize, normalized }]),
+        attributes.map(([name, { array, itemSize, normalized }]) => [name, { values: storeArray(array as Numbers, itemSize), itemSize, normalized }]),
       ),
       tints: isTinted ? storeTints(geometry) : null,
-      index: geometry.index && storeArray(geometry.index.array as NumberArray),
+      index: geometry.index && storeArray(geometry.index.array as Numbers, 1),
       center: center.toArray(),
       radius,
     };
@@ -167,16 +167,16 @@ export function unpackModels(pack: ArrayBuffer): Map<string, THREE.Group> {
   const start = 4 + Math.ceil(headerLength / 4) * 4;
   const materials = contents.materials.map(restoreMaterial);
 
-  const restoreArray = ({ type, at, length }: StoredArray): NumberArray => new ARRAYS[type](pack, start + at, length);
+  const restoreArray = ({ type, at, length }: StoredArray, width: number): Numbers => toRows<Numbers>(new ARRAYS[type](pack, start + at, length), width);
 
   const restoreGeometry = ({ attributes, tints, index, center, radius }: StoredGeometry): THREE.BufferGeometry => {
     const geometry = new THREE.BufferGeometry();
     for (const [name, { values, itemSize, normalized }] of Object.entries(attributes)) {
-      geometry.setAttribute(name, new THREE.BufferAttribute(restoreArray(values), itemSize, normalized));
+      geometry.setAttribute(name, new THREE.BufferAttribute(restoreArray(values, itemSize), itemSize, normalized));
     }
     if (tints) {
-      const palette = restoreArray(tints.palette);
-      const picks = restoreArray(tints.picks);
+      const palette = restoreArray(tints.palette, TINT_SIZE);
+      const picks = restoreArray(tints.picks, 1);
       const colors = new Float32Array(picks.length * 3);
       const properties = new Float32Array(picks.length * 2);
       for (let vertex = 0; vertex < picks.length; vertex += 1) {
@@ -190,7 +190,7 @@ export function unpackModels(pack: ArrayBuffer): Map<string, THREE.Group> {
       geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       geometry.setAttribute("aMatProps", new THREE.BufferAttribute(properties, 2));
     }
-    if (index) geometry.setIndex(new THREE.BufferAttribute(restoreArray(index), 1));
+    if (index) geometry.setIndex(new THREE.BufferAttribute(restoreArray(index, 1), 1));
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(...center), radius);
     return geometry;
   };

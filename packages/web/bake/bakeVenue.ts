@@ -1,8 +1,9 @@
 import type { SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../src/lib/physics/deriveSolids.ts";
 import type { Recipes, VenuePack } from "../src/lib/venues/venue.ts";
+import { wrapVenue } from "../src/lib/venues/venuePack.ts";
 import { carveRecipes, joinKits, MATTE_CODE, type PackedGeometry, packModel, TO_UNIT } from "../src/lib/world/kitFormat.ts";
-import { type Parcel, wrapParcel } from "../src/lib/world/parcel.ts";
+import type { Parcel } from "../src/lib/world/parcel.ts";
 
 function measureSolids({ position, tone, index }: PackedGeometry): SolidShape[] {
   const isLeaf = (vertex: number) => tone[vertex * 4 + 3]! > MATTE_CODE;
@@ -15,7 +16,7 @@ function measureSolids({ position, tone, index }: PackedGeometry): SolidShape[] 
 
 export function bakeVenue(recipes: Recipes): Parcel<VenuePack> {
   const carved = carveRecipes(recipes);
-  return wrapParcel({
+  return wrapVenue({
     kit: joinKits(carved.map(([name, geometry]) => packModel(name, geometry))),
     solids: Object.fromEntries(carved.filter(([name]) => !name.includes("#")).map(([name, geometry]) => [name, geometry.solids ?? measureSolids(geometry)])),
   });

@@ -8,7 +8,6 @@ import { flat, type Foothold } from "../world/floors.ts";
 import type { Hall } from "../world/halls.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { BLOCK_Y } from "../world/levels.ts";
-import { openParcel } from "../world/parcel.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { Place, planPlace } from "../world/place.ts";
 import { type Building, toLocalSpot, toWorldSpot } from "../world/plan.ts";
@@ -24,7 +23,8 @@ import { DOOR, WINDOW } from "./bowling/shell.ts";
 import { encloseSpace, type HallPlan } from "./hall.ts";
 import { raiseVenue } from "./livingVenue.ts";
 import { hallPremisesOf, type Premises } from "./premises.ts";
-import type { Venue, VenuePack } from "./venue.ts";
+import type { Venue } from "./venue.ts";
+import { openVenue } from "./venuePack.ts";
 
 const INSIDE = { quad: { x0: -HALL.halfWidth, x1: HALL.halfWidth, z0: HALL.back, z1: HALL.front }, low: 0, high: HALL.height };
 const STAIRS = { x0: STEPS.from, x1: STEPS.from + STEPS.width, z0: HALL.gallery - STEPS.risers * STEPS.tread, z1: HALL.gallery };
@@ -132,7 +132,7 @@ describe("a hall larger than a shop", () => {
   });
 
   it("stands its furniture and its keeper on the floor they belong to", () => {
-    const { kit, solids } = openParcel<VenuePack>(bakeVenue({ stool: carveStool }));
+    const { kit, solids } = openVenue(bakeVenue({ stool: carveStool }));
     const pieces = [0, 4, BODY_SLAB.to + 0.1].map((up) => ({ asset: "stool", at: [0, up, -8] }) as const);
     const venue: Venue = { furnish: () => ({ pieces, moving: {}, panes: [], seats: {}, keys: {}, lights: [], keeper: { at: [3, 4, -8], turn: 0 } }), run: () => ({ step: () => undefined }) };
     const [{ name, stance, room }] = hallPremisesOf([hall]) as [Premises];
