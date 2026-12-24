@@ -9,6 +9,7 @@ import { answerTo, LONGEST_PAUSE, READ_BACK } from "../stone/knocks.ts";
 import { knock } from "../stone/sounds.ts";
 import { choose, descend, pushShelf, RIGHT_ANSWERS, type Way } from "./descent.ts";
 import { FIRST_ROOM, type Furniture, furnish, type Thing, USUAL } from "./oddities.ts";
+import { OneDoorAhead, shiftOf } from "./oneDoorAhead.ts";
 import { VOICES } from "./score.ts";
 import { GREAT_DOOR, ROOM, RUN, STAIR, STOREY } from "./sizes.ts";
 
@@ -153,6 +154,7 @@ export default {
     const ledger = new Ledger(live.log);
     let [stoodOn, seenTurn] = [0, -1];
     let isRested = false;
+    const ahead = new OneDoorAhead();
     let knocks: readonly number[] = [];
     let [misses, heardUntil] = [0, 0];
     const show = (name: string, isShown: boolean) => {
@@ -165,7 +167,7 @@ export default {
       if (piece) live.move(name, piece);
     };
     return {
-      step({ clock, guests }) {
+      step({ clock, dt, guests }) {
         const deeds = ledger.read(clock);
         const you = guests.find(({ isYou }) => isYou);
         let landing = descend(live.copy, deeds);
@@ -179,7 +181,8 @@ export default {
             landing = descend(live.copy, ledger.read(clock));
             seenTurn = landing.turn;
           }
-          live.shift(way === "down" ? [0, STOREY.down, STOREY.out] : [0, -STOREY.down, -STOREY.out]);
+          live.shift(shiftOf(way));
+          ahead.shift(shiftOf(way));
           stoodOn = landing.turn;
         }
         const { turn, streak } = landing;
@@ -222,6 +225,7 @@ export default {
         put("leaf_left", isLast ? { asset: "door_leaf", at: [-HALF_STAIR, 0, -halfDepth - 0.14], turn: swing } : null);
         put("leaf_right", isLast ? { asset: "door_leaf", at: [HALF_STAIR, 0, -halfDepth - 0.14], turn: -swing, scale: [-1, 1, 1] } : null);
         live.bar("door", isLast);
+        if (you) live.lead(ahead.step(guests.map(({ at }) => at), you.at, { up: turn > 0, down: !isLast && (turn > 0 || aside === 1) }, dt));
         show("flight_down", !isLast);
         show("flight_up", true);
         for (const name of IN_VIEW) show(name, openness > 0);

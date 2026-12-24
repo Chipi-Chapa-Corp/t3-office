@@ -28,6 +28,7 @@ export class Rehearsal {
   isLeft = false;
   cat: CatMoment | null = null;
   wentTo: string | null = null;
+  watch: () => void = () => undefined;
   readonly #plan: Elsewhere;
   readonly #copy: string;
   readonly #solidsOf: VenuePack["solids"] | null;
@@ -160,6 +161,7 @@ export class Rehearsal {
     this.#offered = [];
     const you = { id: YOU, name: YOU, at: this.at, turn: this.#turn, facing: this.#turn - Math.PI, speed: this.#speed, seat: null, isYou: true, isSeen: true };
     this.#running.step({ dt: DT, clock: this.clock, hour: 0, day: 0, held: new Set(), beat: (this.clock * 96) / 60, overhead: [], guests: [you] });
+    this.watch();
   }
 
   #within(): Deed[] {

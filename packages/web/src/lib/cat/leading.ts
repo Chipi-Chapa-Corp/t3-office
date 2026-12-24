@@ -12,8 +12,9 @@ export interface Route {
 }
 
 const NOTICES = 2.4;
-export const KEEPS = 1.9;
+const KEEPS = 1.9;
 const TROTS = 1.6;
+const BOLTS = 20;
 const PICKS_UP = 9;
 const SLOWS = { from: 5, least: 0.25 } as const;
 const STEP = 0.04;
@@ -55,7 +56,7 @@ export class Leading {
     this.#speed = Math.min(this.#speed + PICKS_UP * dt, TROTS, left * SLOWS.from + SLOWS.least);
     const was = this.#way;
     this.#way = Math.min(goal, was + this.#speed * dt);
-    while (this.#way < length && guests.some((guest) => apart(guest, this.#at(this.#way)) < KEEPS)) this.#way += STEP;
+    while (this.#way < Math.min(length, was + BOLTS * dt) && guests.some((guest) => apart(guest, this.#at(this.#way)) < KEEPS)) this.#way += STEP;
     this.#way = Math.min(length, this.#way);
     this.#effort = mix(Math.min(1, (this.#way - was) / dt / STRIDES_AT), this.#effort, Math.exp(-SETTLES * dt));
     return this.#moment();

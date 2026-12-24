@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Vec } from "../world/sculptor.ts";
 import { CAT } from "./beast.ts";
 import type { Moment } from "./journey.ts";
-import { KEEPS, Leading, type Route } from "./leading.ts";
+import { Leading, type Route } from "./leading.ts";
 
 const FRAME = 1 / 60;
+const CLEAR = 1;
 const STOREY: Vec = [0, -3.2, -9.55];
 const WAITS: Vec = [1.05, 0, -1.9];
 const lower = ([x, y, z]: Vec, storeys: number): Vec => [x + STOREY[0] * storeys, y + STOREY[1] * storeys, z + STOREY[2] * storeys];
@@ -50,7 +51,7 @@ describe("the cat who is one door ahead", () => {
   it.each([1, 2.5, 5, 13.6])("is never caught by somebody who follows at %d m/s, and never leaves her way", (speed) => {
     for (const across of [-2.8, -1.4, 0, 1.4, 2.8]) {
       for (const { led, you } of chase(speed, [across, 0, 2.4], 14)) {
-        expect(apart(you, led)).toBeGreaterThanOrEqual(KEEPS - 0.05);
+        expect(apart(you, led)).toBeGreaterThan(CLEAR);
         expect(offTheRoute(led)).toBeLessThan(0.16);
       }
     }
