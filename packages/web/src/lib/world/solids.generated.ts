@@ -1120,23 +1120,6 @@ export const WORLD_SOLIDS = {
     { x: -0.388, z: -0.025, halfW: 0.013, halfD: 0.025, round: 0, bottom: 1.207, top: 1.513 },
     { x: 0.387, z: -0.025, halfW: 0.013, halfD: 0.025, round: 0, bottom: 1.207, top: 1.513 },
   ],
-  moped: [
-    { x: 0.038, z: -0.2, halfW: 0.163, halfD: 0.725, round: 0, bottom: 0, top: 0.284 },
-    { x: 0.038, z: 0.675, halfW: 0.087, halfD: 0.15, round: 0, bottom: 0, top: 0.284 },
-    { x: -0.05, z: 0.288, halfW: 0.25, halfD: 0.087, round: 0, bottom: 0, top: 0.284 },
-    { x: 0.437, z: 0.3, halfW: 0.087, halfD: 0.075, round: 0, bottom: 0, top: 0.284 },
-    { x: 0.075, z: 0.4, halfW: 0.25, halfD: 0.1, round: 0, bottom: 0, top: 0.284 },
-    { x: 0.075, z: -0.6, halfW: 0.2, halfD: 0.325, round: 0, bottom: 0, top: 0.284 },
-    { x: 0.063, z: -0.45, halfW: 0.213, halfD: 0.475, round: 0, bottom: 0, top: 0.611 },
-    { x: 0.088, z: 0.438, halfW: 0.263, halfD: 0.137, round: 0, bottom: 0, top: 0.611 },
-    { x: 0.4, z: 0.3, halfW: 0.125, halfD: 0.075, round: 0, bottom: 0, top: 0.611 },
-    { x: -0.187, z: 0.3, halfW: 0.113, halfD: 0.075, round: 0, bottom: 0, top: 0.611 },
-    { x: 0.063, z: 0.638, halfW: 0.062, halfD: 0.063, round: 0, bottom: 0, top: 0.611 },
-    { x: 0.088, z: -0.45, halfW: 0.188, halfD: 0.475, round: 0, bottom: 0, top: 0.902 },
-    { x: 0.088, z: 0.425, halfW: 0.288, halfD: 0.125, round: 0, bottom: 0, top: 0.902 },
-    { x: 0.4, z: 0.3, halfW: 0.125, halfD: 0.075, round: 0, bottom: 0, top: 0.902 },
-    { x: -0.225, z: 0.288, halfW: 0.075, halfD: 0.063, round: 0, bottom: 0, top: 1.1 },
-  ],
   neon_tube_off: [
   ],
   oak_a: [
