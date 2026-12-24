@@ -7,6 +7,7 @@ import { shrekOuthouse } from "./eggProps/outhouse.ts";
 import { payphone } from "./eggProps/payphone.ts";
 import { tardis } from "./eggProps/policeBox.ts";
 import { changeMyMindDesk, forrestGumpCase, sadKeanuSnack } from "./eggProps/roadside.ts";
+import { skidMarks } from "./eggProps/skidMarks.ts";
 import { platform934 } from "./eggProps/station.ts";
 import { stormDrain } from "./eggProps/stormDrain.ts";
 import { delorean } from "./eggProps/timeMachine.ts";
@@ -45,6 +46,7 @@ export const TOWN_EASTER_EGG_PROPS = {
   valheim_portal: valheimPortal,
   valheim_runestone: valheimRunestone,
   payphone,
+  skid_marks: skidMarks,
 } satisfies Readonly<Record<string, () => Carver>>;
 
 export const SHOP_EASTER_EGG_PROPS = {

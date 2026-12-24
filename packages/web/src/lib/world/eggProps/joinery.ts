@@ -1,5 +1,5 @@
 import type { Carver } from "../carver.ts";
-import { advanceOf, STROKES } from "../lettering.ts";
+import { advanceOf, STROKES, widthOfText } from "../lettering.ts";
 import type { Skin } from "../mesh.ts";
 import type { Vec } from "../sculptor.ts";
 
@@ -46,9 +46,8 @@ export function ribbon(a: Carver, path: readonly Flat[], width: number, skin: Sk
 }
 
 export function inscribe(a: Carver, text: string, size: number, at: Vec, skin: Skin, width: number, turn: Vec = [0, 0, 0]): void {
-  const total = [...text].reduce((sum, letter) => sum + advanceOf(letter), 0) - 0.22;
   a.at(at, turn, () => {
-    let from = -total / 2;
+    let from = -widthOfText(text) / 2;
     for (const letter of text) {
       if (letter !== " ") for (const stroke of STROKES[letter]!) ribbon(a, stroke.map(([x, z]): Flat => [(from + x) * size, (z - 0.5) * size]), width, skin);
       from += advanceOf(letter);

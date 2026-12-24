@@ -193,6 +193,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   shop_bell: "use",
   site_frame: "built in",
   site_supplies: "built in",
+  skid_marks: "built in",
   sleeve_wall: "built in",
   slide: "owes use",
   small_plant: "take",
