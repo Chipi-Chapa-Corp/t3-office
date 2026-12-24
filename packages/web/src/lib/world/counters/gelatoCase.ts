@@ -4,6 +4,7 @@ import { blend, type Vec } from "../sculptor.ts";
 import { along, BRASS, CREAM, IRON, LIT, PAINTED, SIDES, STEEL, TAU, UP, WHITE } from "../shopJoinery.ts";
 
 const [WIDE, RIM, STEP] = [1.5, 0.76, 0.27];
+const [FOLDS, PER_FOLD, LINES] = [2.1, 5, 12];
 const [CHOCOLATE, NUT, SYRUP, WAFER, WAFER_LINE, WATER] = [0x4a2a1e, 0x9fb25a, 0xc23a52, 0xd9a35a, 0xa9702f, 0x9fc4c8];
 
 interface Flavour {
@@ -33,18 +34,22 @@ function pan(a: Carver, at: Vec, { name, cream, fleck, left }: Flavour, tilt: nu
       a.box([0.006, deep, 0.05], [side * (wide / 2 + 0.002), 0, -0.012], STEEL, 0.002);
       a.box([wide + 0.016, 0.008, 0.05], [0, side * (deep / 2 + 0.002), -0.012], STEEL, 0.002);
     }
-    const [rows, columns] = [12, 10];
-    const swirl = (u: number, v: number) => 0.5 + 0.5 * Math.sin((v * 5.2 + Math.sin(u * 2.6 + tilt) * 0.9) * Math.PI);
+    const columns = 8;
+    const bend = (u: number) => 0.3 * Math.sin(u * 2.6 + tilt * 2);
+    const swirl = (u: number, v: number) => Math.abs(Math.sin((v * FOLDS + bend(u)) * Math.PI)) ** 0.7;
     const height = (u: number, v: number) => {
       const dome = Math.max(0, (1 - u ** 4) * (1 - v ** 6)) ** 0.6;
       const scooped = left < 0.95 ? Math.exp(-(((u - 0.35) / 0.42) ** 2 + ((v + 0.3) / 0.4) ** 2)) * (1 - left) * 0.16 : 0;
-      return -0.018 + left * dome * (0.052 + swirl(u, v) * 0.026) - scooped;
+      return -0.018 + left * dome * (0.046 + swirl(u, v) * 0.03) - scooped;
     };
     const spot = (u: number, v: number): Vec => [u * wide * 0.5, v * deep * 0.5, height(u, v)];
     a.sheet(
-      Array.from({ length: rows + 1 }, (_, row) => Array.from({ length: columns + 1 }, (__, i) => spot((i / columns) * 2 - 1, (row / rows) * 2 - 1))),
+      Array.from({ length: LINES * 2 + 1 }, (_, row) => Array.from({ length: columns + 1 }, (__, i) => {
+        const u = (i / columns) * 2 - 1;
+        return spot(u, Math.max(-1, Math.min(1, ((row - LINES) / PER_FOLD - bend(u)) / FOLDS)));
+      })),
       [0, 0, -1],
-      (row, column) => ({ color: blend(blend(cream, 0x3a2a3a, 0.2), blend(cream, WHITE, 0.32), swirl(((column + 0.5) / columns) * 2 - 1, ((row + 0.5) / rows) * 2 - 1)) }),
+      { color: blend(cream, WHITE, 0.3), foot: blend(cream, 0x4a2a3a, 0.3) },
       80,
     );
     if (fleck !== null) for (let i = 0; i < 15; i += 1) {
