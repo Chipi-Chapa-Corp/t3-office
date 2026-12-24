@@ -62,7 +62,7 @@ vSpot = spot;
 float swayCode = max(0.0, vCode - ${MATTE_CODE}.0);
 float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : swayCode / 15.0;
 if (skin > 0.5) spot += leanInWind(spot, foot, bendable, vSeed);
-else if (bendable > 0.0) spot += swayAt(spot.xz, vSeed) * bendable * 0.22;
+else if (bendable > 0.0) spot += swayIn(gustAt(spot.xz), spot.xz, vSeed) * bendable * 0.36;
 if (bendable > 0.0) {
   vec3 parted = partAround(spot, 0.95) * min(1.0, bendable * 5.0);
   spot.xz += parted.xy * 0.22;
