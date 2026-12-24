@@ -19,6 +19,23 @@ it("does not slow down the nodes it watches", () => {
   expect(hasFastProperties(mesh)).toBe(true);
 });
 
+it("leaves the scene of the running office alone when an updated office loads next to it", async () => {
+  const mesh = new THREE.Mesh();
+  const { material, geometry } = mesh;
+  mesh.castShadow = true;
+  const listener = createListener();
+  observeNode(mesh, listener);
+  vi.resetModules();
+  vi.doMock("three", () => THREE);
+  const updated = await import("./nodeObserver.ts");
+  expect(updated.observeNode).not.toBe(observeNode);
+  expect(mesh).toMatchObject({ visible: true, castShadow: true, receiveShadow: false });
+  expect(mesh.material).toBe(material);
+  expect(mesh.geometry).toBe(geometry);
+  mesh.visible = false;
+  expect(listener.onVisibilityChange).toHaveBeenCalledTimes(1);
+});
+
 it("reports real changes to the latest listener only", () => {
   const mesh = new THREE.Mesh();
   const [previous, current] = [createListener(), createListener()];

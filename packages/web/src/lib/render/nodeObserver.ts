@@ -9,12 +9,12 @@ export interface MotionListener {
   onMove(): void;
 }
 
-const LISTENER = Symbol("listener");
+const LISTENER: unique symbol = Symbol.for("t3-office:listener");
 
 type ObservedNode = THREE.Object3D & { [LISTENER]: NodeListener | undefined };
 
 function reportChanges(prototype: THREE.Object3D, property: string, report: (listener: NodeListener) => void): void {
-  const value = Symbol(property);
+  const value: unique symbol = Symbol.for(`t3-office:${property}`);
   type Holder = ObservedNode & Record<typeof value, unknown>;
   Object.defineProperty(prototype, property, {
     configurable: true,
