@@ -1,7 +1,8 @@
-import type { PlacedFurniture } from "@t3-office/protocol";
+import { type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { ThingHint } from "../things/thingHands.ts";
+import { offerThing } from "../things/thingOffers.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
 import { choosePress, chooseTag, type Surroundings } from "./offer.ts";
 import { offersAround } from "./offers.ts";
@@ -133,6 +134,14 @@ describe("what one can do here", () => {
   it("uses furniture without a label when nothing else is near, and still reads the notice", () => {
     expect(standAmong(["notice", "lamp"])).toMatchObject({ verb: undefined, note: "Next tram at noon", done: ["used lamp"] });
     expect(standAmong(["seat", "notice"])).toMatchObject({ verb: "Sit down", note: "Next tram at noon", done: ["sat"] });
+  });
+
+  it("lets a thing that is only somewhere near give way to a nearer deed", () => {
+    const reaches: number[] = [];
+    const hands = { isWishingForSeat: () => false, hint: (_: unknown, reach: number) => void reaches.push(reach), isUsable: () => false, noticed: () => null };
+    const beside = (away: number | null) => ({ self: { angle: 0, sittingOnId: null }, feet: new THREE.Vector3(), rivalDistance: 25, place: { shops: { venues: { deedNear: () => away && { away } } } }, things: { hands } }) as unknown as Surroundings;
+    for (const away of [null, 0.4, 2]) offerThing(beside(away));
+    expect(reaches.map((reach) => reach * WORLD_SCALE)).toEqual([1, 0.4, 1].map((metres) => expect.closeTo(metres)));
   });
 
   it("lights up a thing only while its label is the one shown", () => {
