@@ -5,7 +5,7 @@ import { SOUNDS, SOUND_NAMES } from "./audio/sounds.ts";
 import { TENSION_LAYER_NAMES } from "./audio/tension.ts";
 import { OfficeSoundEngine, type Surroundings } from "./soundEngine.ts";
 import * as things from "./things/thingSounds.ts";
-import * as eggs from "./world/easterEggSounds.ts";
+import * as eggs from "./eggs/sounds.ts";
 import * as town from "./world/townSounds.ts";
 
 class FakeParam {

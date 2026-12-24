@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
-import { orderTown } from "./kit.ts";
+import { orderPatterns, orderTown } from "./kit.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
 import type { Kit } from "./kitMesh.ts";
 import type { Building } from "./plan.ts";
@@ -44,8 +44,8 @@ export class Town {
 
   #order(buildings: readonly Building[]): void {
     this.#ordered = buildings;
-    orderTown({ buildings, groundY: GROUND_Y + BUILDING_LIFT }).then(
-      (blocks) => {
+    Promise.all([orderTown({ buildings, groundY: GROUND_Y + BUILDING_LIFT }), orderPatterns()]).then(
+      ([blocks]) => {
         if (this.#ordered === buildings) this.#delivered = blocks;
       },
       (failure: unknown) => {

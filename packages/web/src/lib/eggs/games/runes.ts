@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { markPassable } from "../../physics/passable.ts";
 import type { Placement } from "../../world/plan.ts";
 import { above, awayFrom, type Choice, type Egg, type EggFrame, type Hud, isNear, type Lot, type Offer, type Stage } from "../egg.ts";
+import { RAVEN, RUNE_GATE } from "../joints.ts";
 import { PORTAL_WHOOSH, RUNES, VALHEIM_HORN, WRONG } from "../sounds.ts";
 import { EGG_SPOTS } from "../spots.ts";
 
@@ -23,6 +24,7 @@ const FOUND = "ways";
 const SOULS = 120;
 const FORBIDDEN = new Set(["coin", "guitars", "bucket", "wateringCan", "boombox", "bicycle", "scooter", "skateboard"]);
 const WEEK = 604_800;
+const FLIGHT = { up: 9, out: 7, takes: 2.4, scares: 1.1, returns: 14 } as const;
 const { portal, stone } = { portal: EGG_SPOTS.valheim_portal, stone: EGG_SPOTS.valheim_runestone };
 
 export function wordFor(way: number, week: number): readonly number[] {
@@ -48,6 +50,7 @@ export class Runes implements Egg {
   #open: { readonly way: number; readonly since: number } | null = null;
   #travelledAt = -Infinity;
   #clock = 0;
+  #flewAt = -Infinity;
 
   constructor(stage: Stage, gate: Placement, runestone: Placement | undefined, lot: Lot) {
     [this.#stage, this.#portal, this.#stone, this.#lot] = [stage, gate, runestone, lot];
@@ -58,7 +61,7 @@ export class Runes implements Egg {
       const free = spots.find(({ x, z }) => lot.isFree(x, z));
       return free ? [{ name, index, gate: { ...free, y: lot.groundAt(free.x, free.z) } }] : [];
     });
-    this.#vortices = [0.86, 0.68].map((radius) => {
+    this.#vortices = [0.86, RUNE_GATE.radius].map((radius) => {
       const mesh = markPassable(new THREE.Mesh(new THREE.CircleGeometry(radius, 36), new THREE.MeshBasicMaterial({ color: 0xff7722, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })), "hologram");
       mesh.visible = false;
       stage.root.add(mesh);
@@ -93,8 +96,9 @@ export class Runes implements Egg {
     this.#offers = this.#stone && isAtStone && !this.#reading ? [{ at: above(this.#stone, stone.up), reach: stone.reach, verb: "Read the runes", press: () => this.#read() }] : [];
     const gate = this.#open && this.#ways[this.#open.way]!.gate;
     this.#stage.troupe.show("rune_gate", gate && new THREE.Matrix4().makeRotationY(gate.rotY).setPosition(gate.x, gate.y, gate.z));
+    if (this.#stone) this.#perch(this.#stone, you);
     this.#swirl(this.#vortices[0]!, gate && this.#portal, 1.36);
-    this.#swirl(this.#vortices[1]!, gate, 1.05);
+    this.#swirl(this.#vortices[1]!, gate, RUNE_GATE.middle[1]);
     if (!you || !gate || you.isSeated || clock - this.#travelledAt < COOLS_FOR) return;
     const [from, to] = awayFrom(you, this.#portal) < STEPS_IN ? [this.#portal, gate] : awayFrom(you, gate) < STEPS_IN ? [gate, this.#portal] : [null, null];
     if (!from || !to) return;
@@ -113,6 +117,18 @@ export class Runes implements Egg {
 
   #word(way: number): readonly number[] {
     return wordFor(this.#ways[way]!.index, Math.floor(this.#clock / WEEK));
+  }
+
+  #perch(stone: Placement, you: EggFrame["you"]): void {
+    if (you && awayFrom(you, stone) < FLIGHT.scares && this.#clock - this.#flewAt > FLIGHT.returns) this.#flewAt = this.#clock;
+    const since = this.#clock - this.#flewAt;
+    const away = THREE.MathUtils.smoothstep(Math.min(since, FLIGHT.returns - since), 0, FLIGHT.takes);
+    const [, up] = RAVEN.perch;
+    const nod = away > 0 ? 0 : Math.max(0, Math.sin(this.#clock * 0.9)) ** 12;
+    const turn = stone.rotY + away * 5 + (away > 0 ? 0 : Math.sin(this.#clock * 0.31) * 0.5);
+    const seat = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(nod * 0.35 - away * 0.3, turn, away > 0 ? Math.sin(this.#clock * 16) * 0.35 : 0, "YXZ"));
+    seat.setPosition(stone.x + Math.sin(turn) * away * FLIGHT.out, stone.y + up + away * FLIGHT.up, stone.z + Math.cos(turn) * away * FLIGHT.out);
+    this.#stage.troupe.show("raven", away < 1 ? seat : null);
   }
 
   #swirl(vortex: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>, at: Placement | null, up: number): void {

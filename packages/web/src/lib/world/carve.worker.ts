@@ -2,6 +2,8 @@ import { raiseBuildings } from "./architecture.ts";
 import { drawBlueprint } from "./blueprint.ts";
 import { joinKits, type PackedKit } from "./kitFormat.ts";
 import type { CarveJob, CarveWork, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
+import { unpackSheet } from "./patterns/patternPack.ts";
+import { type Painted, type SheetName, SHEETS } from "./patterns/sheet.ts";
 import { openParcel, type Parcel, wrapParcel } from "./parcel.ts";
 import { putOnShelf } from "./shelf.ts";
 import type { StreetPlan } from "./streets/streets.ts";
@@ -31,12 +33,25 @@ function rehearse(order: string): Rehearsal {
   return { order, log: rehearseTraffic(JSON.parse(order) as StreetPlan) };
 }
 
+async function fetchSheet(name: SheetName, url: string): Promise<Uint8ClampedArray<ArrayBuffer>> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`The ${name} answered ${response.status}`);
+  return unpackSheet(SHEETS[name], new Uint8Array(await response.arrayBuffer()));
+}
+
+async function fetchPatterns(urls: Readonly<Record<SheetName, string>>): Promise<Painted> {
+  const [weaves, pictures, murals] = await Promise.all([fetchSheet("weaves", urls.weaves), fetchSheet("pictures", urls.pictures), fetchSheet("murals", urls.murals)]);
+  return { weaves, pictures, murals };
+}
+
 async function carve(work: CarveWork, helpers: readonly MessagePort[]): Promise<unknown> {
   switch (work.kind) {
     case "workshop":
       return openWorkshop(work.workshop);
     case "kit":
       return carveKit(helpers);
+    case "patterns":
+      return fetchPatterns(work.urls);
     case "models":
       return openOnApproach(work.names);
     case "blueprint":
