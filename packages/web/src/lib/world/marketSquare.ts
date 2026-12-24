@@ -1,12 +1,12 @@
 import { FRONT, LANE_Y, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
-import { LAMP_GLOW, type Town } from "./town.ts";
+import { LAMP_GLOW, type TownPlan } from "./townPlan.ts";
 
 export const MARKET_WIDTH = 32;
 const PARASOLS = [0xe9605a, 0xf6ae45, 0x3e9f9b] as const;
 
-export function layMarketSquare(town: Town): void {
+export function layMarketSquare(town: TownPlan): void {
   const { wi, no, upperSouth } = town.lines;
   const square: Quad = { x0: wi + WALK_WIDTH, x1: wi + MARKET_WIDTH, z0: upperSouth, z1: no - WALK_WIDTH };
   town.surfaces.rect(square, LANE_Y, "herringbone", THEME.brick);
@@ -24,7 +24,7 @@ export function layMarketSquare(town: Town): void {
   const alley = square.z0 + 4.4;
   for (const [i, asset] of ["stall_fruit", "stall_bread", "stall_craft"].entries()) town.put(asset, square.x0 + 5 + i * 3.6, alley - 2.5, (i - 1) * 0.04);
   for (const [i, asset] of ["stall_flowers", "stall_fruit", "stall_craft"].entries()) town.put(asset, square.x0 + 5 + i * 3.6, alley + 2.5, Math.PI - (i - 1) * 0.04);
-  town.put("car_van", square.x0 + 15.6, upperSouth - 1.3, Math.PI / 2, 1, { tint: 0xfff6e6 });
+  town.park("car_baker", square.x0 + 15.6, upperSouth - 1.3, Math.PI / 2);
   town.put("food_truck", square.x1 - 6.2, square.z1 - 2.8, Math.PI + 0.06);
   town.glows.push({ x: square.x0 + 8.6, z: alley, radius: 7.5, color: LAMP_GLOW, strength: 1 }, { x: square.x1 - 6.2, z: square.z1 - 5, radius: 5, color: LAMP_GLOW, strength: 1 });
 

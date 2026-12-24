@@ -60,7 +60,8 @@ interface Exterior {
   readonly surfaces: readonly THREE.Mesh[];
   readonly grass: Grass;
   readonly city: Architecture;
-  batches: readonly KitBatch[];
+  batches: readonly { readonly root: THREE.Object3D; dispose(): void }[];
+  props: readonly KitBatch[];
 }
 
 export class WorldStage {
@@ -88,7 +89,7 @@ export class WorldStage {
     this.#camera = camera;
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
-    this.#sky = new Sky(renderer);
+    this.#sky = new Sky();
     this.#pass = new PaintPass(camera, this.#light, this.#sky);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
@@ -109,6 +110,14 @@ export class WorldStage {
     return this.#isKitSettled && this.#interior !== null;
   }
 
+  get paintMaterial(): THREE.Material {
+    return this.#pass.material;
+  }
+
+  openSky(): Promise<void> {
+    return this.#sky.open(this.#renderer);
+  }
+
   sync(frame: StageFrame): void {
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
@@ -119,7 +128,8 @@ export class WorldStage {
     }
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera);
-    for (const batch of this.#exterior!.batches) batch.refine(this.#camera.position);
+    for (const batch of this.#exterior!.props) batch.refine(this.#camera.position);
+    frame.place.flow.draw(this.#camera.position);
     this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
     this.#seenAt = frame.timeSec;
     const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;
@@ -153,6 +163,7 @@ export class WorldStage {
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
     this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
+    kitUniforms.uSunward.value.copy(this.#sunward);
     kitUniforms.uSkyTone.value.copy(background);
     surfaceUniforms.uWet.value = rain;
     for (const pass of this.#atmosphere.composer.passes) {
@@ -215,18 +226,15 @@ export class WorldStage {
       const surfaces = [place.surfaces.build(), place.yard.build()];
       const grass = this.#sow(place.office, place, garden);
       const city = raiseBuildings(place.plan.buildings, GROUND_Y + BUILDING_LIFT);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, city.root), garden, surfaces, grass, city, batches: [] };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, city.root), garden, surfaces, grass, city, batches: [], props: [] };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     const outdoors = [...place.plan.placements, ...exterior.garden.placements, ...exterior.city.outdoors];
     const street = new KitBatch(this.#kit, [...outdoors, ...place.things.map(placeHome)], "street");
     things.attachHomes(street, outdoors.length);
-    exterior.batches = [
-      street,
-      new KitBatch(this.#kit, exterior.city.indoors, "shop"),
-      place.flow.attach(this.#kit),
-    ];
+    exterior.props = [street, new KitBatch(this.#kit, exterior.city.indoors, "shop")];
+    exterior.batches = [...exterior.props, place.flow.attach(this.#kit)];
     exterior.root.add(...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);
     return true;

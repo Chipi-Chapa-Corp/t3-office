@@ -2,7 +2,7 @@ import { HOUSE_DEPTH } from "./houseRow.ts";
 import { FRONT, WALK_WIDTH } from "./levels.ts";
 import { MARKET_WIDTH } from "./marketSquare.ts";
 import type { Quad } from "./plan.ts";
-import type { Spot, Town } from "./town.ts";
+import type { Spot, TownPlan } from "./townPlan.ts";
 
 const CORNER = HOUSE_DEPTH + 0.1;
 const LANE_WIDTH = 3.4;
@@ -10,9 +10,9 @@ const UPPER_STREET = 6.4;
 const RISE = 0.24;
 const RISING_LENGTH = 34;
 const GREEN = 13;
-const CAR_TINTS = [0x6fb3dc, 0xe9605a, 0xfff6e6, 0x58a89b, 0x4d6aa3] as const;
+const RESIDENTS = ["car_escargot", "car_bambino", "car_quatrelle", "car_cooper"] as const;
 
-export function layOldTown(town: Town): void {
+export function layOldTown(town: TownPlan): void {
   const { wo, wi, no, cityEnd, eastEdge, upperNorth, upperSouth, westStreetEast, westStreetWest } = town.lines;
   const high = no - FRONT;
   const start = wi + MARKET_WIDTH + 0.35 + CORNER;
@@ -64,7 +64,7 @@ export function layOldTown(town: Town): void {
   town.furnish(lower, 0.85, ["planter", "lamp"]);
   town.furnish(shady, 1.05, ["cherry", "lamp", "bench"]);
   town.furnish(sunny, 0.85, ["lamp", "planter"]);
-  for (let i = 0, x = green.x1 + 4; x < eastEdge - 3; i += 1, x += 6.2) town.put(i % 2 ? "car_wagon" : "car_hatch", x, middle(x)[1] + 1.6, Math.PI / 2, 1, { tint: CAR_TINTS[i % CAR_TINTS.length]! });
+  for (let i = 0, x = green.x1 + 4; x < eastEdge - 3; i += 1, x += 6.2) town.park(RESIDENTS[i % RESIDENTS.length]!, x, middle(x)[1] + 1.6, Math.PI / 2);
   for (let i = 0, x = bend + 5; x < cityEnd; i += 1, x += 6.4) town.overhead(i % 2 ? "string_lights" : "bunting", north(x), south(x));
   for (let i = 0, x = westStreetEast + 5; x < wo - 4; i += 1, x += 8.2) town.overhead(i % 3 === 1 ? "laundry" : "string_lights", [x, upperNorth], [x, upperSouth]);
 

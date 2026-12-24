@@ -1,7 +1,7 @@
 import { designPlot } from "./houseRow.ts";
-import type { Town } from "./town.ts";
+import type { TownPlan } from "./townPlan.ts";
 
-export function layOutskirts(town: Town, centerZ: number): void {
+export function layOutskirts(town: TownPlan, centerZ: number): void {
   const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest } = town.lines;
   const { rnd } = town;
   const back = upperNorth - 13;

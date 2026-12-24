@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import { compileScreenMaterials, whenProgramsReady } from "../shaderPrograms.ts";
 
 const NOISE_SIZE = 96;
 const DOME = { width: 3072, height: 768 } as const;
 const TILES = { columns: 12, rows: 8 } as const;
 const TILE_COUNT = TILES.columns * TILES.rows;
+const SLICES_PER_FRAME = 4;
+const DOMES_SHOWN = 2;
 const LOWEST_LIGHT = 0.16;
 const DRIFT_KM_PER_SEC = 0.008;
 
@@ -257,20 +260,11 @@ const DUSK = hue(0x3f5fb4, 0xf2b9a0, 0xff9a52, 0xffa468, 0x8f86bd);
 const NIGHT = hue(0x0a1432, 0x24365f, 0x3c5788, 0x7f9bd0, 0x1b2748);
 const STORM = hue(0x66788f, 0xa9b7c4, 0xc3ccd2, 0xc9d2d8, 0x8593a4);
 
-function volume(renderer: THREE.WebGLRenderer): THREE.WebGL3DRenderTarget {
+function volume(): THREE.WebGL3DRenderTarget {
   const target = new THREE.WebGL3DRenderTarget(NOISE_SIZE, NOISE_SIZE, NOISE_SIZE, { depthBuffer: false });
   const { texture } = target;
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.wrapS = texture.wrapT = texture.wrapR = THREE.RepeatWrapping;
-  const material = new THREE.ShaderMaterial({ uniforms: { uSlice: { value: 0 } }, vertexShader: PASS_THROUGH, fragmentShader: NOISE_FRAGMENT });
-  const quad = new FullScreenQuad(material);
-  for (let slice = 0; slice < NOISE_SIZE; slice += 1) {
-    material.uniforms.uSlice!.value = (slice + 0.5) / NOISE_SIZE;
-    renderer.setRenderTarget(target, slice);
-    quad.render(renderer);
-  }
-  quad.dispose();
-  material.dispose();
   return target;
 }
 
@@ -288,15 +282,17 @@ export class Sky {
     uSkyMix: { value: new THREE.Vector3() },
     uRainbow: { value: 0 },
   };
-  readonly #noise: THREE.WebGL3DRenderTarget;
+  readonly #noise = volume();
+  readonly #noiseMaterial = new THREE.ShaderMaterial({ uniforms: { uSlice: { value: 0 } }, vertexShader: PASS_THROUGH, fragmentShader: NOISE_FRAGMENT });
   readonly #domes: THREE.WebGLRenderTarget[];
   readonly #material: THREE.ShaderMaterial;
   readonly #quad: FullScreenQuad;
+  #isOpen = false;
+  #slice = 0;
   #tile = 0;
+  #domesPainted = 0;
 
-  constructor(renderer: THREE.WebGLRenderer) {
-    const before = renderer.getRenderTarget();
-    this.#noise = volume(renderer);
+  constructor() {
     this.#domes = Array.from({ length: 3 }, () => {
       const dome = new THREE.WebGLRenderTarget(DOME.width, DOME.height, { depthBuffer: false });
       dome.texture.wrapS = THREE.RepeatWrapping;
@@ -316,20 +312,22 @@ export class Sky {
       depthWrite: false,
     });
     this.#quad = new FullScreenQuad(this.#material);
-    renderer.setRenderTarget(before);
+    this.#showDomes();
+  }
+
+  async open(renderer: THREE.WebGLRenderer): Promise<void> {
+    compileScreenMaterials(renderer, this.#domes[0]!, [this.#noiseMaterial, this.#material]);
+    await whenProgramsReady(renderer);
+    this.#isOpen = true;
   }
 
   update(renderer: THREE.WebGLRenderer, state: SkyState): void {
     this.#mix(state);
-    const u = this.uniforms;
-    if (u.tCloudsTo.value === null) {
-      this.#look(state);
-      for (const dome of this.#domes.slice(0, 2)) this.#bake(renderer, dome, 0, 0, DOME.width, DOME.height);
-      u.tCloudsFrom.value = this.#domes[0]!.texture;
-      u.tCloudsTo.value = this.#domes[1]!.texture;
+    if (!this.#isOpen || (!state.isSeen && this.#domesPainted >= DOMES_SHOWN)) return;
+    if (this.#slice < NOISE_SIZE) {
+      this.#stirNoise(renderer);
       return;
     }
-    if (!state.isSeen) return;
     if (this.#tile === 0) this.#look(state);
     const width = DOME.width / TILES.columns;
     const height = DOME.height / TILES.rows;
@@ -337,17 +335,35 @@ export class Sky {
     this.#tile = (this.#tile + 1) % TILE_COUNT;
     if (this.#tile === 0) {
       this.#domes.push(this.#domes.shift()!);
-      u.tCloudsFrom.value = this.#domes[0]!.texture;
-      u.tCloudsTo.value = this.#domes[1]!.texture;
+      this.#domesPainted += 1;
+      this.#showDomes();
     }
-    u.uCloudBlend.value = this.#tile / TILE_COUNT;
+    this.uniforms.uCloudBlend.value = this.#tile / TILE_COUNT;
   }
 
   dispose(): void {
     this.#noise.dispose();
     for (const dome of this.#domes) dome.dispose();
+    this.#noiseMaterial.dispose();
     this.#material.dispose();
     this.#quad.dispose();
+  }
+
+  #showDomes(): void {
+    this.uniforms.tCloudsFrom.value = this.#domes[0]!.texture;
+    this.uniforms.tCloudsTo.value = this.#domes[1]!.texture;
+  }
+
+  #stirNoise(renderer: THREE.WebGLRenderer): void {
+    const before = renderer.getRenderTarget();
+    this.#quad.material = this.#noiseMaterial;
+    for (const last = this.#slice + SLICES_PER_FRAME; this.#slice < last; this.#slice += 1) {
+      this.#noiseMaterial.uniforms.uSlice!.value = (this.#slice + 0.5) / NOISE_SIZE;
+      renderer.setRenderTarget(this.#noise, this.#slice);
+      this.#quad.render(renderer);
+    }
+    this.#quad.material = this.#material;
+    renderer.setRenderTarget(before);
   }
 
   #look({ sunward, rain, timeSec }: SkyState): void {

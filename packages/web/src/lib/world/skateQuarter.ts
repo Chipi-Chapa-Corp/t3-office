@@ -2,12 +2,12 @@ import { HOUSE_DEPTH } from "./houseRow.ts";
 import { BLOCK_Y, FRONT, GROUND_Y, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
-import { LAMP_GLOW, type Town } from "./town.ts";
+import { LAMP_GLOW, type TownPlan } from "./townPlan.ts";
 
 const CORNER = HOUSE_DEPTH + 0.1;
 const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, d: 0.3, floors: 1 } as const;
 
-export function laySkateQuarter(town: Town, park: Quad): void {
+export function laySkateQuarter(town: TownPlan, park: Quad): void {
   const { wo, ni, si, squareWest, westStreetEast, westStreetWest } = town.lines;
   const { surfaces } = town;
   const front = squareWest - 0.5;
@@ -39,7 +39,7 @@ export function laySkateQuarter(town: Town, park: Quad): void {
   layPlayground(town, play);
 }
 
-function layGrove(town: Town, grove: Quad): void {
+function layGrove(town: TownPlan, grove: Quad): void {
   const x = grove.x0 + 9.4;
   const z = (grove.z0 + grove.z1) / 2;
   town.put("bandstand", x, z, 0, 0.92);
@@ -53,7 +53,7 @@ function layGrove(town: Town, grove: Quad): void {
   town.lamp(grove.x1 - 8.2, z + 2.2);
 }
 
-function laySkatepark(town: Town, park: Quad): void {
+function laySkatepark(town: TownPlan, park: Quad): void {
   const { surfaces } = town;
   const x = (park.x0 + park.x1) / 2;
   surfaces.rect({ x0: park.x0 - 0.38, x1: park.x1 + 0.38, z0: park.z0 - 0.12, z1: park.z1 + 0.12 }, GROUND_Y + 0.066, "skate", 0xb7b1a6);
@@ -64,7 +64,7 @@ function laySkatepark(town: Town, park: Quad): void {
   town.plant(park.x1 - 0.05, park.z0 + 11.8, Math.PI / 2);
 }
 
-function layPlayground(town: Town, play: Quad): void {
+function layPlayground(town: TownPlan, play: Quad): void {
   const { surfaces } = town;
   const court: Quad = { x0: play.x1 - 9.4, x1: play.x1 - 1, z0: play.z0 + 1, z1: Math.min(play.z1 - 1, play.z0 + 12) };
   const sand: Quad = { x0: play.x0 + 2, x1: play.x0 + 13, z0: play.z0 + 1.6, z1: Math.min(play.z1 - 2, play.z0 + 10) };

@@ -67,7 +67,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const { plan, garden } = exterior;
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
-  const props = [...plan.placements, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
+  const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
   const buildings = raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).root;
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];

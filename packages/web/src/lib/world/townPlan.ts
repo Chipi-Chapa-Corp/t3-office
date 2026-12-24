@@ -7,6 +7,7 @@ import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
 import { THEME } from "./theme.ts";
 import { ROPE_SPAN } from "./townProps.ts";
+import { type CarName, FLEET } from "./vehicles/catalog.ts";
 
 export const LAMP_GLOW = 0xffb765;
 const FENCE_PANEL = 3;
@@ -60,13 +61,19 @@ function touchesFront({ x, z, rotY, w }: Building, px: number, pz: number): bool
   return Math.abs(across) < w / 2 - 0.3 && Math.abs(ahead) < 0.4;
 }
 
-export class Town {
+export interface ParkedCar extends Placement {
+  readonly asset: CarName;
+  readonly tint: number;
+}
+
+export class TownPlan {
   readonly placements: Placement[] = [];
   readonly buildings: Building[] = [];
   readonly glows: Glow[] = [];
   readonly blocks: Quad[] = [];
   readonly paved: Quad[] = [];
   readonly things: ThingHome[] = [];
+  readonly parked: ParkedCar[] = [];
   readonly paths: { readonly points: readonly Spot[]; readonly width: number }[] = [];
   readonly rnd = seeded(2027);
 
@@ -88,6 +95,10 @@ export class Town {
 
   put(asset: string, x: number, z: number, rotY = 0, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}): void {
     this.placements.push({ asset, x, y: this.groundAt(x, z), z, rotY, scale, ...extra });
+  }
+
+  park(car: CarName, x: number, z: number, rotY: number): void {
+    this.parked.push({ asset: car, x, y: this.groundAt(x, z), z, rotY, scale: 1, tint: this.pick(FLEET[car].paints) });
   }
 
   lamp(x: number, z: number, rotY = 0): void {

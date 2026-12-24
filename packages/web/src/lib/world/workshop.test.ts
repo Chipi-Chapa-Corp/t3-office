@@ -2,8 +2,8 @@ import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveThings, specOf } from "../things/catalog.ts";
+import { CARS, FAR, FLEET, TRAM, TRAM_SECTION, TRAM_TAIL } from "./vehicles/catalog.ts";
 import { AT_REST } from "../things/thing.ts";
-import { CARS } from "./vehicles.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
@@ -13,6 +13,7 @@ import { UNPAINTED } from "./plan.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { FLORA_RECIPES } from "./flora.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
+import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
@@ -99,12 +100,12 @@ describe("models made by code", () => {
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
-    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, "tram"));
+    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, TRAM, TRAM_TAIL));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
   });
 
   it("each have a name of their own, so none replaces another", () => {
-    const names = [OFFICE_PROPS, CITY_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings()].flatMap((recipes) => Object.keys(recipes));
+    const names = [OFFICE_PROPS, CITY_PROPS, PARK_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings()].flatMap((recipes) => Object.keys(recipes));
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 
@@ -130,9 +131,28 @@ describe("models made by code", () => {
     }
   });
 
+  it("are vehicles as long and wide as the traffic believes, standing on the road", () => {
+    const sizes = [...CARS.map((name) => ({ name, ...FLEET[name] })), { name: TRAM, ...TRAM_SECTION }, { name: TRAM_TAIL, ...TRAM_SECTION }];
+    for (const { name, length, halfWidth } of sizes) {
+      for (const model of [name, name + FAR]) {
+        const geometry = kit.get(model)!;
+        geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox!;
+        expect((max.z - min.z) * KIT_UNIT - length, model).toBeGreaterThan(-0.02);
+        expect((max.z - min.z) * KIT_UNIT - length, model).toBeLessThan(0.4);
+        expect(Math.min(max.x, -min.x) * KIT_UNIT - halfWidth, model).toBeGreaterThan(-0.02);
+        expect(Math.max(max.x, -min.x) * KIT_UNIT - halfWidth, model).toBeLessThan(0.3);
+        expect(min.y * KIT_UNIT, model).toBeGreaterThan(-0.01);
+      }
+    }
+  });
+
   it("stay light enough to draw a whole street of them", () => {
     const triangles = (name: string) => kit.get(name)!.getIndex()!.count / 3;
-    for (const name of CARS) expect(triangles(name), name).toBeLessThan(1600);
+    for (const name of [...CARS, TRAM, TRAM_TAIL]) {
+      expect(triangles(name), name).toBeLessThan(12000);
+      expect(triangles(name + FAR), name).toBeLessThan(1600);
+    }
     for (const name of ["lamp", "bench", "fence", "bollard", "hydrant"]) expect(triangles(name), name).toBeLessThan(700);
   });
 });

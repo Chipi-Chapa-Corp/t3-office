@@ -1,14 +1,14 @@
 import { HOUSE_DEPTH } from "./houseRow.ts";
 import { FRONT, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
-import { around, type Town } from "./town.ts";
+import { around, type TownPlan } from "./townPlan.ts";
 
 const CORNER = HOUSE_DEPTH + 0.1;
 const GREEN_WIDTH = 34;
 const PAVEMENT = 2.6;
 const MEWS = { from: 19.6, to: 23.8 } as const;
 
-export function layGardenQuarter(town: Town): void {
+export function layGardenQuarter(town: TownPlan): void {
   const { wo, wi, so, cityEnd, gardenSouth, westStreetWest } = town.lines;
   const front = so + FRONT;
   const x0 = wi + 30;
@@ -52,7 +52,7 @@ export function layGardenQuarter(town: Town): void {
   layGreen(town, green);
 }
 
-function layGreen(town: Town, green: Quad): void {
+function layGreen(town: TownPlan, green: Quad): void {
   const [x, z] = [(green.x0 + green.x1) / 2, (green.z0 + green.z1) / 2];
   const [reachX, reachZ] = [(green.x1 - green.x0) / 2 - 3.4, (green.z1 - green.z0) / 2 - 3.6];
   const loop = Array.from({ length: 33 }, (_, i) => {

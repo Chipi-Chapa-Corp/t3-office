@@ -29,20 +29,6 @@ function cafeSet(): Carver {
   return a;
 }
 
-function parasol(): Carver {
-  const a = new Carver(81, 0.5);
-  a.cylinder(0.26, 0.08, [0, 0, 0], stone, 0.02, 12);
-  a.cylinder(0.028, 2.6, [0, 0, 0.06], oak, 0, 6);
-  a.lathe([[1.42, 0], [1.4, 0.05], [0.7, 0.34], [0, 0.52]], [0, 0, 2.12], white, 8, { paint: true, smooth: 20 });
-  for (let k = 0; k < 8; k += 1) {
-    const t = ((k + 0.5) / 8) * TAU;
-    a.box([1.06, 0.015, 0.16], [Math.cos(t) * 1.31, Math.sin(t) * 1.31, 2.06], k % 2 ? cream : white, 0, { turn: [0, 0, t + Math.PI / 2], paint: k % 2 === 0 });
-  }
-  a.ball(0.05, [0, 0, 2.68], amber, 1);
-  a.caster.lathe([[1.42, 0], [0, 0.5]], [0, 0, 2.12], 0, 8);
-  return a;
-}
-
 function posterColumn(): Carver {
   const a = new Carver(82, 0.8);
   const half = 0.6;
@@ -137,7 +123,6 @@ function ivy(): Carver {
 
 export const TOWN_PROPS: Record<string, () => Carver> = {
   cafe_set: cafeSet,
-  parasol,
   poster_column: posterColumn,
   pavement_menu: pavementMenu,
   bunting,

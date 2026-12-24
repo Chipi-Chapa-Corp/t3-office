@@ -3,7 +3,7 @@ import { FRONT, ROAD_Y, GROUND_Y, WALK_WIDTH, WALK_Y } from "./levels.ts";
 import { MARKET_WIDTH } from "./marketSquare.ts";
 import { type GroundPainter, inQuad, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
-import type { Spot, Town, TownLines } from "./town.ts";
+import type { Spot, TownPlan, TownLines } from "./townPlan.ts";
 
 const LANE_INSET = 1.4;
 const KERB_MITRE = 0.64;
@@ -140,7 +140,7 @@ export function layRoads(lines: TownLines, hallZ: number, surfaces: GroundPainte
   };
 }
 
-export function closeRoads(town: Town): RoadGate[] {
+export function closeRoads(town: TownPlan): RoadGate[] {
   const { wo, wi, no, ni, si, so, eastEdge, westStreetWest, upperNorth, gardenSouth } = town.lines;
   const close = (axis: Lane["axis"], at: number, from: number, to: number, [near, far]: Spot): RoadGate => {
     const spot = (side: number): Spot => (axis === "x" ? [at, side] : [side, at]);
@@ -159,7 +159,7 @@ export function closeRoads(town: Town): RoadGate[] {
   ];
 }
 
-export function lineRoads(town: Town, hallZ: number, bayHalf: number, busStopZ: number): void {
+export function lineRoads(town: TownPlan, hallZ: number, bayHalf: number, busStopZ: number): void {
   const { wo, wi, no, ni, si, so, cityEnd, westStreetWest } = town.lines;
   for (const [a, b] of [[no, ni], [si, so]] as const) {
     for (const [x, z, rotY] of [[wo - 0.4, a - 0.4, 0], [wi + 0.4, b + 0.4, Math.PI], [wo - 0.4, b + 0.4, Math.PI / 2], [wi + 0.4, a - 0.4, -Math.PI / 2]] as const) town.put("traffic_light", x, z, rotY);

@@ -77,7 +77,7 @@ export interface OutdoorSolids {
 export function collideOutdoors(city: CityPlan, garden: Garden): OutdoorSolids {
   const isInReach = ({ x, z }: Placement) => inQuad(city.walkable, x, z, REACH_BEYOND_EDGE);
   const bollards = city.gates.flatMap((gate) => gate.bollards);
-  const props = [...city.placements, ...bollards, ...garden.placements].filter(isInReach);
+  const props = [...city.placements, ...city.parked, ...bollards, ...garden.placements].filter(isInReach);
   const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
   return {
