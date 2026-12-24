@@ -107,6 +107,10 @@ export class ThingStage {
     return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [] }]))];
   }
 
+  get eaten(): readonly ThingHome[] {
+    return this.#homes.filter(({ id }) => this.#store.get(id)?.place.type === "gone");
+  }
+
   get colliders(): ColliderField {
     return this.#colliders;
   }

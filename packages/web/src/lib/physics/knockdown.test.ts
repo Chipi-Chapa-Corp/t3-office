@@ -18,7 +18,7 @@ describe("a stunned person", () => {
     let isFalling = true;
     const measure = (fallen: number) => {
       bodyPivot.rotation.x = 0;
-      bodyPivot.position.y = 0;
+      bodyPivot.position.set(0, 0, 0);
       layDown(bodyPivot, fallen, fallsForward && isFalling);
       return extent();
     };

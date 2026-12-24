@@ -108,6 +108,10 @@ export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrang
 
 export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {} };
 
+export function padded({ x0, x1, z0, z1 }: Quad, pad: number): Quad {
+  return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
+}
+
 export function inQuad(q: Quad, x: number, z: number, pad = 0): boolean {
   return x >= q.x0 - pad && x <= q.x1 + pad && z >= q.z0 - pad && z <= q.z1 + pad;
 }
