@@ -27,12 +27,12 @@ interface Gait {
 
 export const GAITS = {
   walk: {
-    stride: 0.5, duty: 0.64, lift: 0.032, bob: 0.004, crouch: 0.008,
+    stride: 0.44, duty: 0.62, lift: 0.03, bob: 0.004, crouch: 0.012,
     starts: { leftHind: 0, leftFore: 0.25, rightHind: 0.5, rightFore: 0.75 },
     tail: [[0.45, 0], [0.85, 0.02], [1.15, 0.05], [1.2, 0.08], [0.7, 0.2]],
   },
   trot: {
-    stride: 0.74, duty: 0.46, lift: 0.05, bob: 0.011, crouch: 0.014,
+    stride: 0.62, duty: 0.42, lift: 0.045, bob: 0.009, crouch: 0.02,
     starts: { leftHind: 0, rightFore: 0.03, rightHind: 0.5, leftFore: 0.53 },
     tail: [[0.1, 0], [0.2, 0.02], [0.3, 0.04], [0.35, 0.05], [0.2, 0.08]],
   },
@@ -42,7 +42,7 @@ export type Pace = keyof typeof GAITS;
 const FEET = [["leftHind", 1], ["rightHind", -1], ["leftFore", 1], ["rightFore", -1]] as const;
 const HALF_BODY = 0.14;
 const NARROW = 0.72;
-const HEEL_RISES = { fore: 0.95, hind: 0.75 } as const;
+const HEEL_RISES = { fore: 0.95, hind: 1 } as const;
 
 const turned = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
@@ -66,7 +66,7 @@ export function stride(track: Track, way: number, pace: Pace, effort: number): P
       const [aside, ahead] = [side * sole[0] * NARROW, sole[2]];
       const from = planted(cycle, start, aside, ahead);
       if (share < duty) {
-        const rolls = smooth(duty * 0.7, duty, share) * HEEL_RISES[isFore ? "fore" : "hind"] * effort;
+        const rolls = smooth(duty * 0.45, duty, share) * HEEL_RISES[isFore ? "fore" : "hind"] * effort;
         return [foot, [from.x, 0.002, from.z, rolls * 0.55, from.turn, 0.15, 0.25, 0]];
       }
       const to = planted(cycle + 1, start, aside, ahead);

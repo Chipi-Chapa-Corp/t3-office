@@ -2,8 +2,8 @@ import { smooth } from "../people/form.ts";
 import { type Vec, blend } from "../world/sculptor.ts";
 import { onHead } from "./anatomy.ts";
 
-export const CREAM = 0xf8efe2;
-const WARM_SHADE = 0xe6d0ba;
+export const CREAM = 0xf0e3d0;
+const WARM_SHADE = 0xdcc3aa;
 const GINGER = 0xe0a068;
 const RUST = 0xc27d48;
 const CHARCOAL = 0x4b474d;

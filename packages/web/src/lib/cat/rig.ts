@@ -11,7 +11,7 @@ const LONGEST_REACH = 0.998;
 const LID_TRAVEL = 0.97;
 const SINK = 0.0045;
 const JAW = 0.62;
-const BLADE_SLIDE = 0.022;
+const BLADE_SLIDE = 0.032;
 
 const turnOf = new THREE.Euler(0, 0, 0, "YXZ");
 const spin = new THREE.Matrix4();
