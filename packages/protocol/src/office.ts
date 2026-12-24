@@ -828,6 +828,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     gesture: GestureSchema,
   }),
   z.object({
+    type: z.literal("pet_cat"),
+    isPetting: z.boolean(),
+  }),
+  z.object({
     type: z.literal("take_stance"),
     stance: StanceSchema,
   }),
@@ -1102,6 +1106,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("cat_plan"),
     serverTimeMs: z.number(),
     plan: CatPlanSchema,
+    petters: z.array(z.string()),
   }),
   z.object({
     type: z.literal("janitor_updated"),
