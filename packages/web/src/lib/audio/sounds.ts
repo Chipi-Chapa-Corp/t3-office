@@ -59,6 +59,9 @@ const CUSHION: Body = { low: 70, high: 620, modes: 12, tilt: -4, ring: 0.012, da
 const GROUND: Body = { low: 95, high: 700, modes: 12, tilt: -3.7, ring: 0.008, damping: 0.22 };
 const TIN: Body = { low: 380, high: 7600, modes: 15, tilt: -3, ring: 0.03, damping: 0.4 };
 const COIN: Body = { low: 2300, high: 12500, modes: 5, tilt: -5, ring: 0.03, damping: 0.5 };
+const SHOP_BELL: Body = { low: 1700, high: 11500, modes: 5, tilt: -5, ring: 0.5, damping: 0.7 };
+const BIKE_BELL: Body = { low: 1900, high: 9000, modes: 4, tilt: -5, ring: 0.42, damping: 0.8 };
+const APPLE: Body = { low: 500, high: 6500, modes: 20, tilt: -3, ring: 0.005, damping: 0.6 };
 const BALL: Body = { low: 780, high: 7500, modes: 12, tilt: -4, ring: 0.007, damping: 0.8 };
 
 function midiToHz(midi: number): number {
@@ -678,6 +681,50 @@ export const SOUNDS = {
     render(out, random) {
       addImpact(out, random, SWITCH, { at: 0.001, gain: 0.006, contact: 0.0002, pitch: 0.7 });
       addAir(out, random, { at: 0.004, seconds: 0.16, peak: 0.25, hz: between(random, 6400, 7600), sweep: 0.8, focus: 0.8, gain: 0.2 });
+    },
+  },
+  shopBell: {
+    variants: 3,
+    seconds: 1.4,
+    level: -41,
+    reach: 18,
+    render(out, random) {
+      for (const [at, gain] of [[0.002, 1], [0.11, 0.55], [0.2, 0.7], [0.34, 0.34], [0.45, 0.2]] as const) {
+        addImpact(out, random, SHOP_BELL, { at: at * between(random, 0.94, 1.06) + 0.001, gain, contact: 0.00005 });
+      }
+    },
+  },
+  bikeBell: {
+    variants: 3,
+    seconds: 1.2,
+    level: -38,
+    reach: 24,
+    render(out, random) {
+      for (const at of [0.002, 0.17]) {
+        for (let tap = 0; tap < 3; tap += 1) addImpact(out, random, BIKE_BELL, { at: at + tap * 0.028, gain: 0.6 ** tap, contact: 0.00004 });
+      }
+    },
+  },
+  bite: {
+    variants: 3,
+    seconds: 0.4,
+    level: -43,
+    reach: 10,
+    render(out, random) {
+      const snap = between(random, 0.05, 0.08);
+      addImpact(out, random, APPLE, { at: snap, contact: 0.0001 });
+      addGrains(out, random, { at: snap, seconds: 0.2, peak: 0.1, low: 900, high: 6500, gain: 0.3, count: 90, rough: 1.4, cycles: 2 });
+    },
+  },
+  ballKnock: {
+    variants: 4,
+    seconds: 0.3,
+    level: -38,
+    reach: 18,
+    render(out, random) {
+      const pitch = between(random, 0.92, 1.08);
+      addMode(out, { hz: 96 * pitch, fromHz: 205 * pitch, glide: 0.03, gain: 0.5, decay: 0.045, attack: 0.002 });
+      addImpact(out, random, CUSHION, { at: 0.001, gain: 0.8, contact: 0.0006, pitch: 1.6 * pitch });
     },
   },
   jump: {

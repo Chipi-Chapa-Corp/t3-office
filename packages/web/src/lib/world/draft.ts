@@ -62,24 +62,24 @@ export class Draft {
     this.close();
   }
 
-  faceOutward(): void {
+  faceOutward([ox, oy, oz]: readonly [number, number, number] = [0, 0, 0]): void {
     const { points, corners, ends } = this;
     let volume = 0;
     for (let face = 0, start = 0; face < this.faceCount; face += 1) {
       const end = ends[face]!;
       const a = corners[start]! * 3;
-      const ax = points[a]!;
-      const ay = points[a + 1]!;
-      const az = points[a + 2]!;
+      const ax = points[a]! - ox;
+      const ay = points[a + 1]! - oy;
+      const az = points[a + 2]! - oz;
       for (let k = start + 2; k < end; k += 1) {
         const b = corners[k - 1]! * 3;
         const c = corners[k]! * 3;
-        const bx = points[b]!;
-        const by = points[b + 1]!;
-        const bz = points[b + 2]!;
-        const cx = points[c]!;
-        const cy = points[c + 1]!;
-        const cz = points[c + 2]!;
+        const bx = points[b]! - ox;
+        const by = points[b + 1]! - oy;
+        const bz = points[b + 2]! - oz;
+        const cx = points[c]! - ox;
+        const cy = points[c + 1]! - oy;
+        const cz = points[c + 2]! - oz;
         volume += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
       }
       start = end;

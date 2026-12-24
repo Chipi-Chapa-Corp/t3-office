@@ -1,3 +1,5 @@
+import { CUTAWAY_GLSL } from "./cutaway.ts";
+
 export const FACADE = {
   plain: 0,
   brick: 1,
@@ -28,13 +30,13 @@ export type Glazing = keyof typeof GLAZING;
 
 export const FACADE_HEAD = `
 varying vec4 vWall;
-varying vec4 vStyle;
-varying vec4 vPlan;
+flat varying vec4 vStyle;
+flat varying vec4 vPlan;
 varying vec3 vSpot;
-varying vec3 vFace;
+flat varying vec3 vFace;
 uniform float uNight;
 uniform vec3 uSkyTone;
-uniform vec4 uPeek;
+${CUTAWAY_GLSL}
 uniform sampler2D uSigns;
 float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float softNoise(vec2 p) {
@@ -238,23 +240,12 @@ vec3 glassOver(vec3 inside, vec2 uv, vec3 ray, float seed) {
 `;
 
 export const FACADE_COLOR = `
-#ifdef FACADE_PEEK
-{
-  vec3 toFocus = uPeek.xyz - cameraPosition;
-  float reachToFocus = length(toFocus);
-  vec3 sight = toFocus / reachToFocus;
-  vec3 offset = vSpot - cameraPosition;
-  float alongSight = dot(offset, sight);
-  float gap = length(offset - sight * alongSight);
-  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(alongSight, reachToFocus - 1.1);
-  float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-  if (open > grain + 0.02) discard;
-}
-#endif
+if (isCutAway(vSpot, -100.0)) discard;
 int kind = int(vStyle.w + 0.5);
 vec3 base = vStyle.rgb;
 vec3 tone = base;
 vec3 glow = vec3(0.0);
+float warmth = 0.0;
 vec2 uv = vWall.xy;
 vec2 size = vWall.zw;
 float px = max(length(fwidth(uv)) * 0.7, 0.0008);
@@ -379,10 +370,19 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
     tone = mix(tone, vec3(0.42, 0.29, 0.19) * (1.0 - 0.3 * step(abs(fract(uv.x / 0.42) - 0.5), 0.04)), wainscot * step(pattern, 2.5));
     tone = mix(tone, vec3(0.7, 0.6, 0.46), step(abs(uv.y - 0.97), 0.03) * step(0.5, pattern));
   }
-  float isWall = float(kind == ${FACADE.inside});
+  bool isWall = kind == ${FACADE.inside};
   float corner = min(uv.x, size.x - uv.x);
-  float pool = mix(0.8, 0.55 + 0.45 * smoothstep(0.0, 0.9, corner), isWall) * mix(1.0, 0.7 + 0.45 * smoothstep(0.0, 2.2, uv.y), isWall);
-  glow = tone * vec3(1.0, 0.82, 0.6) * pool * mix(0.34, 0.62, uNight);
+  float lamplight = 0.62;
+  if (isWall && vPlan.y > 0.0) {
+    float bulb = (fract(uv.x / vPlan.y) - 0.5) * vPlan.y;
+    float scallop = exp(-bulb * bulb * 1.1 - (uv.y - 1.75) * (uv.y - 1.75) * 0.75);
+    lamplight = (0.52 + 0.62 * scallop) * (0.6 + 0.4 * smoothstep(0.0, 0.7, corner));
+  } else if (!isWall) {
+    vec2 bulb = (fract(uv / vPlan.xy) - 0.5) * vPlan.xy;
+    lamplight = (0.5 + 0.7 * exp(-dot(bulb, bulb) * 0.95)) * (0.62 + 0.38 * smoothstep(0.0, 0.8, min(corner, size.y - uv.y)));
+  }
+  glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight);
+  warmth = 0.9;
 } else if (kind == ${FACADE.slate}) {
   vec2 p = uv / vec2(0.32, 0.22); p.x += 0.5 * mod(floor(p.y), 2.0);
   vec2 f = fract(p); float id = hash21(floor(p) + seed);

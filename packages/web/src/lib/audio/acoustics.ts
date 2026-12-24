@@ -18,11 +18,13 @@ export interface AcousticSpace {
 
 export interface AcousticRoom extends AcousticSpace {
   readonly door: AcousticPoint;
+  readonly floor: "wood" | "stone";
 }
 
 export interface AcousticMap {
   readonly hall: AcousticSpace;
   readonly rooms: readonly AcousticRoom[];
+  readonly shops: readonly AcousticRoom[];
   readonly terrace: AcousticSpace;
 }
 
@@ -62,13 +64,15 @@ function toSpace(rect: OfficeRect): AcousticSpace {
   };
 }
 
-export function createAcousticMap(layout: OfficeLayout): AcousticMap {
+export function createAcousticMap(layout: OfficeLayout, shops: readonly AcousticRoom[]): AcousticMap {
   const { hallwayRect, rooms, janitorRoom, newRoomDoor } = layout;
   return {
+    shops,
     hall: toSpace(hallwayRect),
     terrace: toSpace(newRoomDoor.rect),
     rooms: [...rooms, ...(janitorRoom ? [janitorRoom] : [])].map(({ rect, doorRect }) => ({
       ...toSpace(rect),
+      floor: "wood",
       door: {
         x: (doorRect.x + doorRect.w / 2) * WORLD_SCALE,
         z: (doorRect.y + doorRect.h / 2) * WORLD_SCALE,
@@ -83,13 +87,15 @@ function contains(space: AcousticSpace, { x, z }: AcousticPoint): boolean {
 
 export function locate(map: AcousticMap, point: AcousticPoint): Whereabouts {
   if (contains(map.hall, point)) return "hall";
-  return map.rooms.find((room) => contains(room, point)) ?? "outside";
+  const isHere = (room: AcousticRoom) => contains(room, point);
+  return map.rooms.find(isHere) ?? map.shops.find(isHere) ?? "outside";
 }
 
 export function getFloor(map: AcousticMap, point: AcousticPoint, openGround: OpenGround): "wood" | OpenGround {
   const place = locate(map, point);
   if (place === "hall") return "stone";
-  return place !== "outside" || contains(map.terrace, point) ? "wood" : openGround;
+  if (place !== "outside") return place.floor;
+  return contains(map.terrace, point) ? "wood" : openGround;
 }
 
 function distanceBetween(a: AcousticPoint, b: AcousticPoint): number {

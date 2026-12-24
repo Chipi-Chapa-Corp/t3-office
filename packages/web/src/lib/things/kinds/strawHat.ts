@@ -1,0 +1,33 @@
+import * as THREE from "three";
+import { Carver } from "../../world/carver.ts";
+import { AT_REST, type ThingSpec } from "../thing.ts";
+
+const BRIM = 0.215;
+const STRAW = 0xe3c580;
+const CENTRE = new THREE.Matrix4();
+const rest = { roll: 0, lift: 0.004, motion: AT_REST };
+
+export const strawHat: ThingSpec = {
+  name: "Straw hat",
+  model: "straw_hat",
+  isSolid: false,
+  pieces: () => [{ asset: "straw_hat", matrix: CENTRE }],
+  paints: [0x2b3a67, 0xb8443f, 0x3f6f5a],
+  halfLength: BRIM,
+  rests: { put: rest, dropped: rest },
+  carry: { type: "held", at: [-0.24, 1, 0.3], turn: [0.5, 0, 0.15], hands: [[-0.17, 0, 0.04], null], gaze: 0, view: { at: [-0.24, -0.34, 0.6], turn: [0.45, 0, 0.1] } },
+  use: { type: "wear", start: "Put on", stop: "Take off", on: { at: [0, 0.27, -0.01], turn: [-0.08, 0, 0] } },
+  sound: (play) => play("ballKnock", 0.08),
+};
+
+export const carveStrawHat = () => ({
+  straw_hat: () => {
+    const a = new Carver(941, 0.12);
+    a.lathe(
+      [[BRIM, -0.006], [BRIM + 0.003, 0.002], [0.17, 0.004], [0.128, 0.012], [0.124, 0.05], [0.112, 0.09], [0.08, 0.108], [0.03, 0.104], [0, 0.1]],
+      [0, 0, 0], STRAW, 24, { smooth: 55, stretch: [0.94, 1.06, 1] },
+    );
+    a.lathe([[0.1295, 0.014], [0.1275, 0.044], [0.12, 0.045]], [0, 0, 0], 0xffffff, 24, { smooth: 55, stretch: [0.945, 1.065, 1], paint: true });
+    return a;
+  },
+});

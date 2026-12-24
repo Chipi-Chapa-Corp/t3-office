@@ -10,12 +10,10 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { sampleGroundHeight } from "../physics/groundHeight.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
-import { raiseBuildings } from "./architecture.ts";
-import { GROUND_Y } from "./cityPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import { inQuad, type Placement } from "./plan.ts";
-import { collideFurnishing, isSteppedOver, SHRUBS, SOFT_PROPS, STEP_OVER } from "./solids.ts";
+import { inQuad, type Placement, SHRUBS, toLocalSpot } from "./plan.ts";
+import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
 import { carveKit } from "./workshop.ts";
 
@@ -39,15 +37,18 @@ describe("the neighbourhood is built the way it looks", () => {
   }, 60_000);
 
   it("fits out every shop with goods of its own trade that the workshop knows how to carve", () => {
-    const { buildings } = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan;
-    const shops = buildings.filter(({ kind, sign }) => kind === "shop" && sign >= 0);
-    const stock = new Map<number, Set<string>>();
-    for (const shop of shops) {
-      const { indoors, outdoors } = raiseBuildings([shop], GROUND_Y);
-      expect([...indoors, ...outdoors].filter(({ asset }) => !kit.has(asset))).toEqual([]);
-      const reach = Math.hypot(shop.w / 2, shop.d);
-      expect(indoors.filter(({ x, z }) => Math.hypot(x - shop.x, z - shop.z) > reach)).toEqual([]);
-      stock.set(shop.sign, new Set([...(stock.get(shop.sign) ?? []), ...indoors.map(({ asset }) => asset)]));
+    const { shops } = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+    const stock = new Map<string, Set<string>>();
+    for (const [i, shop] of shops.list.entries()) {
+      const goods = shops.fittings[i]!.map(({ placement }) => placement);
+      expect(goods.filter(({ asset }) => !kit.has(asset))).toEqual([]);
+      for (const { x, z } of goods) {
+        const { across, out } = toLocalSpot(shop, x, z);
+        expect(Math.abs(across)).toBeLessThan(shop.halfWidth);
+        expect(out).toBeGreaterThan(shop.back);
+        expect(out).toBeLessThan(0);
+      }
+      stock.set(shop.trade, new Set([...(stock.get(shop.trade) ?? []), ...goods.map(({ asset }) => asset)]));
     }
     const wares = [...stock.values()].map((assets) => [...assets].sort().join());
     expect(stock.size).toBeGreaterThan(12);

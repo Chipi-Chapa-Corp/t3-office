@@ -47,6 +47,8 @@ import {
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
+  type ThingRequest,
+  type ThingSignal,
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
@@ -104,6 +106,7 @@ import {
   type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
+import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
 import { reuseUnchanged } from "./lib/reuseUnchanged.ts";
@@ -120,7 +123,6 @@ import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { announceJoined, leaveAfterHandover, useLiveUpdate } from "./lib/liveUpdate.tsx";
 import { useSurvivingState } from "./lib/pageState.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
-import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
@@ -278,6 +280,7 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
+  const thingStore = useMemo(() => new ThingStore(), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -522,6 +525,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!sceneReady) return;
     const unlockOnGesture = () => {
       soundEngine.unlock();
     };
@@ -533,7 +537,7 @@ export function App() {
       window.removeEventListener("keydown", unlockOnGesture, true);
       soundEngine.dispose();
     };
-  }, [soundEngine]);
+  }, [soundEngine, sceneReady]);
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
@@ -598,10 +602,6 @@ export function App() {
     if (identity.displayName.trim().length === 0) return;
     clientRef.current?.send(joinMessage(identity, matchLink.resumeFrom));
   }, [connected, joined, identityReady, identity, matchLink]);
-
-  useEffect(() => {
-    void preloadOfficeModels();
-  }, []);
 
   useEffect(() => {
     if (!sceneReady) return;
@@ -745,6 +745,7 @@ export function App() {
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
+          thingStore.setAll(msg.things);
           syncUiFromAvatarStore();
           receive(receivedHostsRef, msg.hosts, setHosts);
           receive(receivedThreadsRef, msg.threads, setThreads);
@@ -767,6 +768,18 @@ export function App() {
           matchLink.onJoined(msg.serverTimeMs);
           setJoined(true);
           announceJoined();
+          return;
+        }
+        if (msg.type === "thing_updated") {
+          thingStore.update(msg.thing);
+          return;
+        }
+        if (msg.type === "thing_signalled") {
+          thingStore.signal(msg);
+          return;
+        }
+        if (msg.type === "things_went_home") {
+          thingStore.forget(msg.ids);
           return;
         }
         if (msg.type === "leaderboard_sync") {
@@ -1584,6 +1597,10 @@ export function App() {
 
   const handleVehicleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
+  }, []);
+
+  const handleThing = useCallback((request: ThingRequest | ThingSignal) => {
+    clientRef.current?.send(request);
   }, []);
 
   const handleHitByCar = useCallback(() => {
@@ -2439,6 +2456,8 @@ export function App() {
             onPerformTrick={handlePerformTrick}
             onVehicleCrash={handleVehicleCrash}
             onHitByCar={handleHitByCar}
+            thingStore={thingStore}
+            onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
             onCancelMiniGame={handleCancelMiniGame}

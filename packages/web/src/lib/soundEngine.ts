@@ -2,6 +2,7 @@ import type { OfficeLayout, VinylTrackId } from "@t3-office/protocol";
 import {
   type AcousticMap,
   type AcousticPoint,
+  type AcousticRoom,
   type HeardSound,
   type Listener,
   type OpenGround,
@@ -180,6 +181,7 @@ export class OfficeSoundEngine {
   readonly #recordLayers = new Map<RecordLayer, AudioBuffer>();
   readonly #orderedLayers = new Set<RecordLayer>();
   #deck: Deck | null = null;
+  #shops: readonly AcousticRoom[] = [];
   #tension = 0;
   #nextCallAt = 0;
   #nextThunderAt = Infinity;
@@ -320,8 +322,13 @@ export class OfficeSoundEngine {
   }
 
   setLayout(layout: OfficeLayout): void {
-    this.#map = createAcousticMap(layout);
+    this.#map = createAcousticMap(layout, this.#shops);
     this.#tension = getTension(layout.rooms.length);
+  }
+
+  setShops(shops: readonly AcousticRoom[]): void {
+    this.#shops = shops;
+    if (this.#map) this.#map = { ...this.#map, shops };
   }
 
   listenFrom(listener: Listener): void {

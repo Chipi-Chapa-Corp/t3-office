@@ -39,7 +39,7 @@ const layout: OfficeLayout = {
     rect: { x: 900, y: 0, w: 100, h: 200 },
   } as unknown as OfficeLayout["newRoomDoor"],
 };
-const map = createAcousticMap(layout);
+const map = createAcousticMap(layout, []);
 const listenFrom = (x: number, z: number, yaw = 0) => ({ x, z, yaw });
 const hear = (listener: ReturnType<typeof listenFrom>, x: number, z: number, reach = REACH) =>
   hearSound(map, listener, { x, z }, reach);
@@ -98,6 +98,17 @@ describe("how sound travels through the office", () => {
     expect(getFloor(map, { x: map.terrace.minX, z: map.terrace.minZ }, "grass")).toBe("wood");
     expect(getFloor(map, { x: 20, z: 13.5 }, "grass")).toBe("grass");
     expect(getFloor(map, { x: 20, z: 13.5 }, "stone")).toBe("stone");
+  });
+
+  it("shelters whoever steps into a shop", () => {
+    const shop = { minX: 60, maxX: 68, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, floor: "stone" } as const;
+    const city = createAcousticMap(layout, [shop]);
+    expect(getFloor(city, { x: 64, z: 4 }, "grass")).toBe("stone");
+    const street = { x: 64, z: 14 };
+    const inside = hearSound(city, listenFrom(64, 4), street, REACH)!;
+    const outside = hearSound(map, listenFrom(64, 4), street, REACH)!;
+    expect(inside.gain).toBeLessThan(outside.gain);
+    expect(inside.cutoff).toBeLessThan(outside.cutoff / 5);
   });
 
   it("never seats a bird indoors", () => {

@@ -25,6 +25,7 @@ import {
   getModelPrototypeParts,
 } from "./modelLoader.ts";
 import { type DeskWorker, createDeskWorker } from "./deskWorker3d.ts";
+import { type DoorActorProximity, type SwingDoor, swingDoor } from "./doorSwing.ts";
 import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from "./flapBoards3d.ts";
 import { markPassable } from "./physics/passable.ts";
 import { FOUNDATION_ORDER } from "./render/drawOrder.ts";
@@ -221,90 +222,44 @@ export interface RoomLightSpec {
   offline: boolean;
 }
 
-export interface AnimatedDoubleDoor {
+export interface AnimatedDoubleDoor extends SwingDoor {
   readonly id: string;
   readonly cx: number;
   readonly cz: number;
   readonly rotY: number;
   readonly spanW: number;
-  readonly maxOpenRad: number;
   readonly leftPivot: THREE.Group;
   readonly rightPivot: THREE.Group;
-  currentAngle: number;
-  holdOpenSec: number;
-  lastSwingDir: 1 | -1;
 }
 
-export interface DoorActorProximity {
-  readonly x: number;
-  readonly z: number;
-  readonly vx?: number;
-  readonly vz?: number;
-}
+const DOOR_REACH = 2.35;
 
-export function stepAnimatedDoubleDoor(
-  door: AnimatedDoubleDoor,
-  actors: readonly DoorActorProximity[],
-  dt: number,
-): boolean {
+function pushDoor(door: AnimatedDoubleDoor, actors: readonly DoorActorProximity[]): 1 | -1 | null {
   const cosD = Math.cos(door.rotY);
   const sinD = Math.sin(door.rotY);
   const halfAlong = door.spanW / 2 + 0.75;
-  const triggerNormal = 2.35;
-
-  let triggered = false;
-  let closestDist = Infinity;
-  let desiredDir: 1 | -1 = door.lastSwingDir;
-
-  for (let i = 0; i < actors.length; i += 1) {
-    const a = actors[i]!;
+  let closest = Infinity;
+  let pushedTo: 1 | -1 | null = null;
+  for (const a of actors) {
     const rx = a.x - door.cx;
     const rz = a.z - door.cz;
     const along = rx * cosD - rz * sinD;
-    if (Math.abs(along) > halfAlong) continue;
     const normal = rx * sinD + rz * cosD;
-    if (Math.abs(normal) > triggerNormal) continue;
-    const d = Math.hypot(along, normal);
-    if (d < closestDist) {
-      closestDist = d;
-      triggered = true;
-      if (Math.abs(normal) > 0.12) {
-        desiredDir = normal >= 0 ? -1 : 1;
-      } else {
-        const vNormal = (a.vx ?? 0) * sinD + (a.vz ?? 0) * cosD;
-        if (Math.abs(vNormal) > 0.08) {
-          desiredDir = vNormal > 0 ? 1 : -1;
-        }
-      }
-    }
+    const distance = Math.hypot(along, normal);
+    if (Math.abs(along) > halfAlong || Math.abs(normal) > DOOR_REACH || distance >= closest) continue;
+    closest = distance;
+    const heading = a.vx * sinD + a.vz * cosD;
+    if (Math.abs(normal) > 0.12) pushedTo = normal >= 0 ? -1 : 1;
+    else if (Math.abs(heading) > 0.08) pushedTo = heading > 0 ? 1 : -1;
+    else pushedTo ??= door.lastSwingDir;
   }
+  return pushedTo;
+}
 
-  if (triggered) {
-    if (Math.abs(door.currentAngle) <= 0.18) {
-      door.lastSwingDir = desiredDir;
-    }
-    door.holdOpenSec = 0.28;
-  } else if (door.holdOpenSec > 0) {
-    door.holdOpenSec = Math.max(0, door.holdOpenSec - dt);
-  }
-
-  const targetAngle = triggered || door.holdOpenSec > 0 ? door.lastSwingDir * door.maxOpenRad : 0;
-  const opening = Math.abs(targetAngle) > Math.abs(door.currentAngle);
-  const rate = opening ? 9.5 : 3.8;
-  const blend = 1 - Math.exp(-rate * Math.max(0, dt));
-  const prevAngle = door.currentAngle;
-  let nextAngle = prevAngle + (targetAngle - prevAngle) * blend;
-  if (Math.abs(targetAngle - nextAngle) < 0.0015) {
-    nextAngle = targetAngle;
-  }
-
-  if (Math.abs(nextAngle - prevAngle) < 1e-5) {
-    return false;
-  }
-
-  door.currentAngle = nextAngle;
-  door.leftPivot.rotation.y = door.rotY - nextAngle;
-  door.rightPivot.rotation.y = door.rotY + nextAngle;
+export function stepAnimatedDoubleDoor(door: AnimatedDoubleDoor, actors: readonly DoorActorProximity[], dt: number): boolean {
+  if (!swingDoor(door, pushDoor(door, actors), dt)) return false;
+  door.leftPivot.rotation.y = door.rotY - door.currentAngle;
+  door.rightPivot.rotation.y = door.rotY + door.currentAngle;
   door.leftPivot.updateMatrixWorld(true);
   door.rightPivot.updateMatrixWorld(true);
   return true;
@@ -1525,7 +1480,6 @@ export function buildOfficeWorld3D(
   maxAnisotropy = 8,
   extraBoundsRects: readonly Rect[] = [],
   unbatchedZoneIds?: ReadonlySet<string>,
-  exteriorWalkMaxZ?: number,
   previous?: BuiltOfficeWorld,
 ): BuiltOfficeWorld {
   const root = new THREE.Group();
@@ -2052,7 +2006,6 @@ export function buildOfficeWorld3D(
   }
 
   const pushEntranceSteps = (
-    pathLength: number,
     place: (along: number, width: number, y: number, height: number, depth: number) => WallBoxSpec,
   ) => {
     const bottomY = -0.38;
@@ -2060,10 +2013,6 @@ export function buildOfficeWorld3D(
       const height = topY - bottomY;
       stepSpecs.push(place(start + depth / 2, width, bottomY + height / 2, height, depth));
     }
-    const stepsEnd = 1.36;
-    if (pathLength <= stepsEnd + 0.04) return;
-    const apronDepth = pathLength - stepsEnd + 0.08;
-    stepSpecs.push(place(stepsEnd - 0.04 + apronDepth / 2, 3.56, -0.345, 0.06, apronDepth));
   };
 
   const mainDoorW = Math.min(2.8, Math.max(0, hallW - 1.2));
@@ -2100,17 +2049,14 @@ export function buildOfficeWorld3D(
       sz: 0.04,
     });
 
-    if (Math.abs(hallMaxZ - bMaxZ) < 0.25) {
-      const walkInnerZ = exteriorWalkMaxZ ?? qCZ + qD / 2 + 1.45;
-      pushEntranceSteps(walkInnerZ - hallMaxZ, (along, width, y, height, depth) => ({
-        x: hallCX,
-        y,
-        z: hallMaxZ + along,
-        sx: width,
-        sy: height,
-        sz: depth,
-      }));
-    }
+    pushEntranceSteps((along, width, y, height, depth) => ({
+      x: hallCX,
+      y,
+      z: hallMaxZ + along,
+      sx: width,
+      sy: height,
+      sz: depth,
+    }));
   }
 
   for (const [x0, x1] of subtractSpans(hallMinX, hallMaxX, allSouthCutouts)) {
@@ -2280,7 +2226,7 @@ export function buildOfficeWorld3D(
       sz: Math.max(0.1, westDoorW - jambWidth + 0.02),
     });
     pushDoubleGlassDoor("west-park-door", hallMinX, hallCZ, westDoorW, Math.PI / 2);
-    pushEntranceSteps(hallMinX - (qCX - qW / 2 - 1.45), (along, width, y, height, depth) => ({
+    pushEntranceSteps((along, width, y, height, depth) => ({
       x: hallMinX - along,
       y,
       z: hallCZ,

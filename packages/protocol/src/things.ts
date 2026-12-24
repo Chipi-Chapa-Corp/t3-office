@@ -1,0 +1,73 @@
+import { z } from "zod";
+
+export const THING_REACH = 2.6;
+export const FLIGHT_STEP_MS = 50;
+export const LAST_STEP = 999;
+const LONGEST_FLIGHT = 160;
+const LONGEST_FLIGHT_STEP = 3;
+const FURTHEST = 400;
+
+const coordinate = z.number().min(-FURTHEST).max(FURTHEST);
+const share = z.number().min(-1.001).max(1.001);
+
+export const ThingIdSchema = z.string().regex(/^[a-z_]+:[a-z0-9_-]{1,64}$/);
+
+export const ThingSpotSchema = z.object({
+  at: z.tuple([coordinate, z.number().min(-4).max(60), coordinate]),
+  turn: z
+    .tuple([share, share, share, share])
+    .refine((turn) => Math.abs(Math.hypot(...turn) - 1) < 0.01, "a turn is a unit quaternion"),
+});
+export type ThingSpot = z.infer<typeof ThingSpotSchema>;
+
+export const ThingFrameSchema = z.object({
+  area: z.string().regex(/^(hall|patio|skatepark|street|room:.{1,240})$/),
+  isEast: z.boolean(),
+  isSouth: z.boolean(),
+});
+export type ThingFrame = z.infer<typeof ThingFrameSchema>;
+
+const FlightSchema = z
+  .array(ThingSpotSchema)
+  .min(2)
+  .max(LONGEST_FLIGHT)
+  .refine(
+    (spots) => spots.every(({ at }, i) => i === 0 || Math.hypot(...at.map((value, axis) => value - spots[i - 1]!.at[axis]!)) < LONGEST_FLIGHT_STEP),
+    "nothing flies that fast",
+  );
+
+const stepSchema = z.number().int().min(0).max(LAST_STEP);
+const landing = { frame: ThingFrameSchema, spot: ThingSpotSchema, flight: FlightSchema.nullable() };
+
+export const ThingStateSchema = z.object({
+  id: ThingIdSchema,
+  step: stepSchema,
+  place: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("held"), by: z.string(), isUsed: z.boolean() }),
+    z.object({ type: z.literal("worn"), by: z.string() }),
+    z.object({ type: z.literal("left"), since: z.number(), ...landing }),
+    z.object({ type: z.literal("gone"), since: z.number() }),
+  ]),
+});
+export type ThingState = z.infer<typeof ThingStateSchema>;
+export type ThingPlace = ThingState["place"];
+export type LeftPlace = Extract<ThingPlace, { type: "left" }>;
+
+const near = { x: z.number(), y: z.number() };
+export const TakeThingSchema = z.object({ type: z.literal("take_thing"), id: ThingIdSchema, ...near, isUsed: z.boolean() });
+export const UseThingSchema = z.object({ type: z.literal("use_thing"), id: ThingIdSchema, isUsed: z.boolean(), step: stepSchema });
+export const WearThingSchema = z.object({ type: z.literal("wear_thing"), id: ThingIdSchema, isWorn: z.boolean() });
+export const FinishThingSchema = z.object({ type: z.literal("finish_thing"), id: ThingIdSchema });
+export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: ThingIdSchema, ...landing });
+export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
+export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
+
+export type Landing = Pick<LeftPlace, "frame" | "spot" | "flight">;
+export type ThingRequest =
+  | z.infer<typeof TakeThingSchema>
+  | z.infer<typeof UseThingSchema>
+  | z.infer<typeof WearThingSchema>
+  | z.infer<typeof FinishThingSchema>
+  | z.infer<typeof PutThingSchema>
+  | z.infer<typeof KickThingSchema>;
+export type ThingSignal = z.infer<typeof SignalThingSchema>;
