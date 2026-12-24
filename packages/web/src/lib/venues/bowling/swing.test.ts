@@ -2,7 +2,7 @@ import { FULL_RACK, readShot, Roll, ShotSchema } from "@t3-office/protocol/bowli
 import { describe, expect, it } from "vitest";
 import { armAt, shotOf, type Stand, SWING } from "./swing.ts";
 
-const STAND: Stand = { aside: 0, heading: 0, run: 3, ball: 2 };
+const STAND: Stand = { aside: 0, heading: 0, pace: 3, ball: 2 };
 
 function pinsDown(stand: Partial<Stand>, released: number = SWING.best, wrist = 0): number {
   const roll = new Roll(readShot(shotOf({ ...STAND, ...stand }, released, wrist)), FULL_RACK);
@@ -13,7 +13,7 @@ function pinsDown(stand: Partial<Stand>, released: number = SWING.best, wrist = 
 describe("the swing", () => {
   it("only ever makes throws the server accepts", () => {
     for (const aside of [-2, 0, 2]) for (const heading of [-1, 0, 1]) for (const released of [SWING.back, SWING.best, 9]) for (const wrist of [-3, 3]) {
-      expect(ShotSchema.safeParse(shotOf({ aside, heading, run: 9, ball: 0 }, released, wrist)).success).toBe(true);
+      expect(ShotSchema.safeParse(shotOf({ aside, heading, pace: 9, ball: 0 }, released, wrist)).success).toBe(true);
     }
   });
 
