@@ -1,16 +1,13 @@
+import type { Lamp, LampRoom } from "../render/lampVolume.ts";
 import { boundsOf, type Building, inQuad, type Quad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
-const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
+const LAMPLIGHT = { height: 2.2, reach: 9, decay: 1.3, color: 0xffd296, strength: 3 } as const;
 
-export interface RoomLamp {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly reach: number;
-  readonly color: number;
-  readonly strength: number;
+export function wallsAround(shop: Shop): LampRoom {
+  const { halfWidth, back, rotY, y } = shop;
+  return { ...toWorldSpot(shop, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + SHOP.height };
 }
 
 export class ShopRooms {
@@ -38,10 +35,10 @@ export class ShopRooms {
     return shop && this.#covers[this.list.indexOf(shop)]!;
   }
 
-  lampsNear(x: number, z: number): RoomLamp[] {
+  lampsNear(x: number, z: number): Lamp[] {
     const shop = this.roomAt(x, z);
     if (!shop) return [];
     const { height, ...lamp } = LAMPLIGHT;
-    return [0.3, 0.75].map((share) => ({ ...lamp, ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + height }));
+    return [0.3, 0.75].map((share) => ({ ...lamp, ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + height, room: wallsAround(shop) }));
   }
 }

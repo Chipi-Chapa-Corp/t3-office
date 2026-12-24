@@ -5,7 +5,6 @@ import { reachLaunchStage } from "../lib/launchTimings.ts";
 import { pageValue, setPageValue } from "../lib/pageState.ts";
 import { watchGraphics } from "../lib/graphicsReturn.ts";
 import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
-import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
   gameOf,
   isMachine,
@@ -225,6 +224,7 @@ import {
   stepShadowSync,
 } from "../lib/shadowSync.ts";
 import { CameraView } from "../lib/render/cameraView.ts";
+import { LampVolume } from "../lib/render/lampVolume.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
@@ -546,7 +546,6 @@ interface ActiveFurnitureFx {
 }
 
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
-const SCENE_POINT_LIGHT_COUNT = 8;
 const BLURRED_RESOLUTION = 0.5;
 const ALT_LABEL_FADE_MS = 150;
 const PLAYER_SHADOW_GEO = new THREE.PlaneGeometry(1.18, 1.18);
@@ -575,17 +574,6 @@ const SCRATCH_MOP_LEFT = new THREE.Vector3();
 const SCRATCH_MOP_TARGET = new THREE.Vector3();
 const SCRATCH_SPOT = new THREE.Vector3();
 const CLAP_LOUDNESS = { clap: 0.7, palms: 1.4, pat: 0.35 } as const;
-
-interface PooledLightCandidate {
-  x: number;
-  y: number;
-  z: number;
-  color: number;
-  distance: number;
-  decay: number;
-  intensity: number;
-  score: number;
-}
 
 interface IndoorRainBox {
   readonly minX: number;
@@ -1157,7 +1145,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     tellWhereIAm();
     return true;
   };
-  const sceneLightPoolRef = useRef<THREE.PointLight[]>([]);
   const particlePoolRef = useRef<ParticlePool3D | null>(null);
   const furnitureByIdRef = useRef<Map<string, PlacedFurniture>>(new Map());
   const syncedFurnitureRef = useRef<readonly PlacedFurniture[] | null>(null);
@@ -3484,7 +3471,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const scene = new THREE.Scene();
     scene.matrixWorldAutoUpdate = false;
-    enableStylizedCelShading();
     scene.background = new THREE.Color(0x59b8ff);
     const fog = new THREE.Fog(0x59b8ff, 78, 195);
     scene.fog = fog;
@@ -3568,14 +3554,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(rim);
     rimRef.current = rim;
 
-    const sceneLightPool: THREE.PointLight[] = [];
-    for (let i = 0; i < SCENE_POINT_LIGHT_COUNT; i += 1) {
-      const pt = new THREE.PointLight(0xffd296, 0, 20, 1.2);
-      pt.position.set(totalCX, 3.1, totalCZ);
-      scene.add(pt);
-      sceneLightPool.push(pt);
-    }
-    sceneLightPoolRef.current = sceneLightPool;
+    const lampVolume = new LampVolume();
 
     const particlePool = new ParticlePool3D(scene);
     particlePoolRef.current = particlePool;
@@ -4642,70 +4621,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const speakerTargets = new Map<string, { x: number; z: number }>();
     const pulseByFurnitureId = new Map<string, number>();
 
-    const lightCandidates: PooledLightCandidate[] = [];
-    for (let i = 0; i < 64; i += 1) {
-      lightCandidates.push({
-        x: 0,
-        y: 0,
-        z: 0,
-        color: 0xffffff,
-        distance: 18,
-        decay: 1.2,
-        intensity: 0,
-        score: 0,
-      });
-    }
-    let lightCandidateCount = 0;
-    const pushLightCandidate = (
-      x: number,
-      y: number,
-      z: number,
-      color: number,
-      distance: number,
-      decay: number,
-      intensity: number,
-      camX: number,
-      camZ: number,
-    ) => {
-      if (intensity <= 0.04) return;
-      const dx = x - camX;
-      const dz = z - camZ;
-      const distSq = dx * dx + dz * dz;
-      const maxRange = distance + 28;
-      if (distSq >= maxRange * maxRange) return;
-      const dist = Math.sqrt(distSq);
-      const fadeStart = maxRange * 0.72;
-      const horizonFade =
-        dist <= fadeStart ? 1 : Math.max(0, 1 - (dist - fadeStart) / Math.max(0.01, maxRange - fadeStart));
-      const smoothIntensity = intensity * horizonFade * horizonFade;
-      if (smoothIntensity <= 0.02) return;
-      const score = smoothIntensity / (1 + distSq * 0.014);
-      if (lightCandidateCount >= lightCandidates.length) {
-        lightCandidates.push({
-          x,
-          y,
-          z,
-          color,
-          distance,
-          decay,
-          intensity: smoothIntensity,
-          score,
-        });
-        lightCandidateCount += 1;
-        return;
-      }
-      const slot = lightCandidates[lightCandidateCount]!;
-      slot.x = x;
-      slot.y = y;
-      slot.z = z;
-      slot.color = color;
-      slot.distance = distance;
-      slot.decay = decay;
-      slot.intensity = smoothIntensity;
-      slot.score = score;
-      lightCandidateCount += 1;
-    };
-
     let cachedRainLayout: OfficeLayout | null = null;
     let cachedIndoorBoxes: IndoorRainBox[] = [];
 
@@ -4753,8 +4668,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const qualityDprCap = (tier: ShadowQualityTier): number =>
       tier === 0 ? 2 : tier === 1 ? 1.25 : 0.85;
-    const qualityLightBudget = (tier: ShadowQualityTier): number =>
-      tier === 0 ? SCENE_POINT_LIGHT_COUNT : tier === 1 ? 5 : 3;
 
     let behindBlur = false;
     const syncPixelRatio = () => {
@@ -5466,7 +5379,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       listeningAgents.clear();
       listeningPlayers.clear();
       speakerTargets.clear();
-      lightCandidateCount = 0;
+      lampVolume.darken();
 
       const shouldUpdateAudio = now - lastAudioUpdateRef.current >= 100;
       if (shouldUpdateAudio) {
@@ -5490,48 +5403,28 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
             world.vakhterBooth.update(vakhterState, t, dt);
             const vLight = world.vakhterBooth.getLightSpec(vakhterState, t);
-            pushLightCandidate(
-              vLight.x,
-              vLight.y,
-              vLight.z,
-              vLight.color,
-              vLight.distance,
-              1.6,
-              vLight.intensity,
-              camX,
-              camZ,
-            );
+            lampVolume.shine({ x: vLight.x, y: vLight.y, z: vLight.z, color: vLight.color, reach: vLight.distance, decay: 1.6, strength: vLight.intensity });
           }
 
           const hallInt = warmBoost * warmBoost * 2.4;
           if (hallInt > 0.04) {
-            pushLightCandidate(
-              world.hallLightPos.x,
-              world.hallLightPos.y,
-              world.hallLightPos.z,
-              0xffe7c2,
-              22,
-              1.5,
-              hallInt,
-              camX,
-              camZ,
-            );
+            lampVolume.shine({ x: world.hallLightPos.x, y: world.hallLightPos.y, z: world.hallLightPos.z, color: 0xffe7c2, reach: 22, decay: 1.5, strength: hallInt });
           }
           const roomInt = warmBoost * warmBoost * 3.2;
           if (roomInt > 0.04) {
             for (let i = 0; i < world.roomLightSpecs.length; i += 1) {
               const spec = world.roomLightSpecs[i]!;
               if (!spec.offline) {
-                pushLightCandidate(spec.x, spec.y, spec.z, 0xffd296, 19, 1.15, roomInt, camX, camZ);
+                lampVolume.shine({ x: spec.x, y: spec.y, z: spec.z, color: 0xffd296, reach: 19, decay: 1.15, strength: roomInt });
               }
             }
           }
           const selfWX = pos ? toWorldX(pos.x) : camX;
           const selfWZ = pos ? toWorldZ(pos.y) : camZ;
         for (const lamp of ext?.shops.lampsNear(selfWX, selfWZ) ?? []) {
-          pushLightCandidate(lamp.x, lamp.y, lamp.z, lamp.color, lamp.reach, 1.3, lamp.strength, camX, camZ);
+          lampVolume.shine(lamp);
         }
-          if (findRide()) pushLightCandidate(selfWX, CABIN_LAMP.height, selfWZ, CABIN_LAMP.color, CABIN_LAMP.reach, 1.3, CABIN_LAMP.strength * warmBoost, camX, camZ);
+          if (findRide()) lampVolume.shine({ x: selfWX, y: CABIN_LAMP.height, z: selfWZ, color: CABIN_LAMP.color, reach: CABIN_LAMP.reach, decay: 1.3, strength: CABIN_LAMP.strength * warmBoost });
           ext?.shops.runCinemas(epochSec, { x: selfWX, z: selfWZ }, soundEngine);
           const playerAt = (machine: string) => (pos?.sittingOnId === machine ? selfId : [...avatarStore.values()].find(({ id, sittingOnId }) => id !== selfId && sittingOnId === machine)?.id ?? null);
           if (!pos?.sittingOnId) {
@@ -6040,17 +5933,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.cigLightIntensity = 0.14 + charge * 0.28 + Math.sin(t * 22) * 0.04;
             const fwdX = Math.sin(rig.currentYaw);
             const fwdZ = Math.cos(rig.currentYaw);
-            pushLightCandidate(
-              rig.root.position.x + fwdX * 0.2,
-              1.42 + seatOffset,
-              rig.root.position.z + fwdZ * 0.2,
-              0xff6b2b,
-              1.35,
-              2.0,
-              rig.cigLightIntensity,
-              camX,
-              camZ,
-            );
+            lampVolume.shine({ x: rig.root.position.x + fwdX * 0.2, y: 1.42 + seatOffset, z: rig.root.position.z + fwdZ * 0.2, color: 0xff6b2b, reach: 1.35, decay: 2.0, strength: rig.cigLightIntensity });
             if (Math.random() < 0.24 && particlePool.totalActive < 180) {
               const rightX = Math.cos(rig.currentYaw);
               const rightZ = -Math.sin(rig.currentYaw);
@@ -6872,17 +6755,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (lightIntensity > 0.04) {
           const spec = mesh.userData.lightSpec as FurnitureLightSpec | undefined;
           if (spec) {
-            pushLightCandidate(
-              mesh.position.x + Math.sin(item.rotation) * 0.22,
-              mesh.position.y + spec.y,
-              mesh.position.z + Math.cos(item.rotation) * 0.22,
-              spec.color,
-              spec.distance,
-              spec.decay,
-              lightIntensity,
-              camX,
-              camZ,
-            );
+            lampVolume.shine({ x: mesh.position.x + Math.sin(item.rotation) * 0.22, y: mesh.position.y + spec.y, z: mesh.position.z + Math.cos(item.rotation) * 0.22, color: spec.color, reach: spec.distance, decay: spec.decay, strength: lightIntensity });
           }
         }
       }
@@ -6890,55 +6763,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         soundEngine.updateFireplace(nearestFireplaceProx);
       }
 
-      for (const { x, y, z } of things.effects.flames) pushLightCandidate(x, y, z, 0xffc680, 5, 1.4, 1.8 + Math.random() * 0.8, camX, camZ);
-      const poolLights = sceneLightPoolRef.current;
-      const activePoolBudget = Math.min(poolLights.length, qualityLightBudget(qualityTier));
-      const pickCount = Math.min(activePoolBudget, lightCandidateCount);
-      for (let slot = 0; slot < pickCount; slot += 1) {
-        let bestIdx = slot;
-        let bestScore = lightCandidates[slot]!.score;
-        for (let j = slot + 1; j < lightCandidateCount; j += 1) {
-          const s = lightCandidates[j]!.score;
-          if (s > bestScore) {
-            bestScore = s;
-            bestIdx = j;
-          }
-        }
-        if (bestIdx !== slot) {
-          const tmp = lightCandidates[slot]!;
-          lightCandidates[slot] = lightCandidates[bestIdx]!;
-          lightCandidates[bestIdx] = tmp;
-        }
-      }
-      let cutoffScore = 0;
-      if (lightCandidateCount > activePoolBudget) {
-        for (let j = activePoolBudget; j < lightCandidateCount; j += 1) {
-          if (lightCandidates[j]!.score > cutoffScore) {
-            cutoffScore = lightCandidates[j]!.score;
-          }
-        }
-      }
-      for (let slot = 0; slot < pickCount; slot += 1) {
-        const cand = lightCandidates[slot]!;
-        const pt = poolLights[slot]!;
-        let boundaryFade = 1;
-        if (cutoffScore > 0 && cand.score < cutoffScore * 1.45) {
-          const u = Math.max(0, Math.min(1, (cand.score - cutoffScore) / (cutoffScore * 0.45)));
-          boundaryFade = u * u * (3 - 2 * u);
-        }
-        if (pt.position.x !== cand.x || pt.position.y !== cand.y || pt.position.z !== cand.z) {
-          pt.position.set(cand.x, cand.y, cand.z);
-          pt.updateMatrixWorld();
-        }
-        pt.color.setHex(cand.color);
-        pt.distance = cand.distance;
-        pt.decay = cand.decay;
-        pt.intensity = cand.intensity * boundaryFade;
-      }
-      for (let slot = pickCount; slot < poolLights.length; slot += 1) {
-        poolLights[slot]!.intensity = 0;
-      }
-
+      for (const { x, y, z } of things.effects.flames) lampVolume.shine({ x, y, z, color: 0xffc680, reach: 5, decay: 1.4, strength: 1.8 + Math.random() * 0.8 });
       if (qualityTier === 0 || frameIndex % (qualityTier === 1 ? 2 : 3) === 0) {
         particlePool.update(qualityTier === 0 ? dt : dt * (qualityTier === 1 ? 2 : 3));
       }
@@ -7572,6 +7397,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (drawsFrame) {
         renderGraph.uploadTextures(renderer);
         hideUncompiled();
+        lampVolume.paint(renderer, cameraTargetRef.current);
         atmosphere.render();
       }
       if (drawsFrame && !sceneReadyReported) {
@@ -7627,7 +7453,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       worldRef.current = null;
       skateparkRef.current = null;
       exteriorRef.current = null;
-      sceneLightPoolRef.current = [];
+      lampVolume.dispose();
       particlePool.dispose();
       particlePoolRef.current = null;
       for (const rig of playerRigsRef.current.values()) dismissPlayerRig(scene, rig);

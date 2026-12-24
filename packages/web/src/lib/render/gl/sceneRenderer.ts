@@ -5,7 +5,8 @@ import { GeometryStore } from "./geometryStore.ts";
 import { GlState, type WebGL } from "./glState.ts";
 import { readerOf } from "./materialReaders.ts";
 import { SceneProgram } from "./program.ts";
-import { reflectanceTable } from "./reflectance.ts";
+import { lampVolumeUniforms } from "../lampVolume.ts";
+import { PAINTED_FRAGMENT } from "./paintedLight.ts";
 import { describeShader, hasBatchColors, isLitMaterial, type RawShader } from "./shaderSource.ts";
 import { TargetStore } from "./targets.ts";
 import { TextureStore } from "./textures.ts";
@@ -81,9 +82,8 @@ interface DrawCall {
   depth: number;
 }
 
-const SHADER_IDS: Readonly<Record<string, "basic" | "lambert" | "standard" | "physical" | "points" | "sprite" | "depth">> = {
+const SHADER_IDS: Readonly<Record<string, "basic" | "physical" | "points" | "sprite" | "depth">> = {
   MeshBasicMaterial: "basic",
-  MeshLambertMaterial: "lambert",
   MeshStandardMaterial: "physical",
   MeshPhysicalMaterial: "physical",
   LineBasicMaterial: "basic",
@@ -101,8 +101,7 @@ const SHADOW_SIDES: Readonly<Record<THREE.Side, THREE.Side>> = {
 const EMPTY_SCENE = new THREE.Scene();
 const SHADOW_VARIANT_TARGET = new THREE.WebGLRenderTarget(1, 1);
 const OBJECT_UNIFORMS: ReadonlySet<string> = new Set(["modelMatrix", "normalWorldMatrix", "receiveShadow", "center", "firstDraw", "_gl_DrawID"]);
-const NO_LIGHTS: SceneLights = { directional: [], point: [], hemisphere: [], shadowed: [], ambient: [] };
-const NO_TURN = new THREE.Euler();
+const NO_LIGHTS: SceneLights = { directional: [], hemisphere: [], shadowed: [], ambient: [] };
 const NO_GROUPS: readonly THREE.GeometryGroup[] = [];
 const depthPoint = new THREE.Vector4();
 const viewProjection = new THREE.Matrix4();
@@ -263,7 +262,6 @@ export class SceneRenderer {
   #layer = 0;
   #level = 0;
   #surroundings: FrameSurroundings = this.#describeSurroundings(null, NO_LIGHTS);
-  #environment: THREE.Texture | null = null;
   #variant = 0;
 
   constructor(options: { readonly powerPreference: WebGLPowerPreference }) {
@@ -449,7 +447,6 @@ export class SceneRenderer {
       lights,
       fog: scene ? (scene.fog as THREE.Fog | null) : null,
       environmentIntensity: scene ? scene.environmentIntensity : 1,
-      environmentRotation: scene ? scene.environmentRotation : NO_TURN,
       exposure: this.toneMappingExposure,
     };
   }
@@ -457,16 +454,13 @@ export class SceneRenderer {
   #enterScene(root: THREE.Object3D, lights: SceneLights): void {
     const scene = root instanceof THREE.Scene ? root : null;
     this.#surroundings = this.#describeSurroundings(scene, lights);
-    this.#environment = scene?.environment ?? null;
-    const { directional, point, hemisphere, shadowed } = countLights(lights);
+    const { directional, hemisphere, shadowed } = countLights(lights);
     const toneMapping = this.#target ? THREE.NoToneMapping : this.toneMapping;
     const key = [
       directional,
-      point,
       hemisphere,
       shadowed,
       this.#surroundings.fog ? 1 : 0,
-      this.#environment ? this.#environment.id : 0,
       toneMapping,
       this.#target ? 1 : 0,
     ].join();
@@ -489,7 +483,6 @@ export class SceneRenderer {
     return {
       shadowed,
       directional: [...shadowed, ...directional.filter((light) => !light.castShadow)],
-      point: lights.filter((light) => light instanceof THREE.PointLight),
       hemisphere: lights.filter((light) => light instanceof THREE.HemisphereLight),
       ambient: lights.filter((light) => light instanceof THREE.AmbientLight),
     };
@@ -616,14 +609,13 @@ export class SceneRenderer {
   }
 
   #compileShadow(caster: Drawable): readonly SceneProgram[] {
-    const returnTo = { surroundings: this.#surroundings, environment: this.#environment, variant: this.#variant };
+    const returnTo = { surroundings: this.#surroundings, variant: this.#variant };
     const target = this.#target;
     this.#target = SHADOW_VARIANT_TARGET;
     this.#enterScene(EMPTY_SCENE, NO_LIGHTS);
     const programs = [caster.material].flat().map((material) => this.#skinOf(caster, this.#depthMaterialFor(caster, material)).program);
     this.#target = target;
     this.#surroundings = returnTo.surroundings;
-    this.#environment = returnTo.environment;
     this.#variant = returnTo.variant;
     return programs;
   }
@@ -778,7 +770,6 @@ export class SceneRenderer {
 
   #createSkin(object: Drawable, material: THREE.Material): Skin {
     const { uniforms, body } = this.#bodyOf(material);
-    const isLit = isLitMaterial(material);
     const { lights, fog } = this.#surroundings;
     const description = describeShader(
       {
@@ -788,7 +779,6 @@ export class SceneRenderer {
         object,
         placement: object instanceof DrawBatch ? "world" : "object",
         fog: fog !== null,
-        environment: isLit ? this.#environment : null,
         shadows: lights.shadowed.length > 0,
         lights: countLights(lights),
         toneMapping: material.toneMapped && !this.#target ? this.toneMapping : THREE.NoToneMapping,
@@ -811,7 +801,9 @@ export class SceneRenderer {
     const id = SHADER_IDS[material.type];
     if (id === undefined) throw new Error(`Unsupported material ${material.type}`);
     const { vertexShader, fragmentShader } = THREE.ShaderLib[id];
-    const shader = { uniforms: {} as Uniforms, vertexShader, fragmentShader };
+    const shader = isLitMaterial(material)
+      ? { uniforms: { ...lampVolumeUniforms } as Uniforms, vertexShader, fragmentShader: PAINTED_FRAGMENT }
+      : { uniforms: {} as Uniforms, vertexShader, fragmentShader };
     material.onBeforeCompile(
       shader as unknown as THREE.WebGLProgramParametersWithUniforms,
       this as unknown as THREE.WebGLRenderer,
@@ -847,10 +839,6 @@ export class SceneRenderer {
         switch (name) {
           case "directionalShadowMap":
             return [{ unit, target, read: () => this.#surroundings.lights.shadowed[0]!.shadow.map?.depthTexture ?? null }];
-          case "envMap":
-            return [{ unit, target, read: () => this.#environment }];
-          case "dfgLUT":
-            return [{ unit, target, read: reflectanceTable }];
           case "placeTable":
             return [{ unit, target, read: (object) => (object as DrawBatch).tables.places.uniform.value }];
           case "drawTable":

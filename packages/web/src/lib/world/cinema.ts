@@ -8,7 +8,8 @@ import type { Fixture } from "./kitBatch.ts";
 import { boundsOf, type Quad, toWorldSpot } from "./plan.ts";
 import { Projector } from "./projector.ts";
 import type { Shop } from "./shopPlan.ts";
-import type { RoomLamp } from "./shopRooms.ts";
+import type { Lamp } from "../render/lampVolume.ts";
+import { wallsAround } from "./shopRooms.ts";
 import type { Spot } from "./shops.ts";
 
 const FRAMES_PER_SECOND = 12;
@@ -21,7 +22,7 @@ export class Cinema implements Fixture {
   readonly root = new THREE.Group();
   readonly #hall: Quad;
   readonly #screen: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  readonly #screenLamp: Omit<RoomLamp, "color" | "strength">;
+  readonly #screenLamp: Omit<Lamp, "color" | "strength">;
   readonly #projector: Projector;
   readonly #score = new CinemaScore();
   readonly #pen: CanvasRenderingContext2D;
@@ -37,7 +38,7 @@ export class Cinema implements Fixture {
     this.#screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.width, SCREEN.height), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
     const middle = new THREE.Vector3(0, SCREEN.foot + SCREEN.height / 2, shop.back + SCREEN.out);
     this.#screen.position.copy(middle);
-    this.#screenLamp = { ...toWorldSpot(shop, 0, middle.z + SCREEN_LAMP.ahead), y: shop.y + middle.y, reach: SCREEN_LAMP.reach };
+    this.#screenLamp = { ...toWorldSpot(shop, 0, middle.z + SCREEN_LAMP.ahead), y: shop.y + middle.y, reach: SCREEN_LAMP.reach, decay: 1.3, room: wallsAround(shop) };
     this.#projector = new Projector(new THREE.Vector3(...LENS), middle);
     this.root.position.set(shop.x, shop.y, shop.z);
     this.root.rotation.y = shop.rotY;
@@ -48,7 +49,7 @@ export class Cinema implements Fixture {
     return houseLightDuring(this.#time);
   }
 
-  get screenLamp(): RoomLamp {
+  get screenLamp(): Lamp {
     return { ...this.#screenLamp, color: screenLightDuring(this.#time), strength: SCREEN_LAMP.strength * (1 - this.houseLight) };
   }
 

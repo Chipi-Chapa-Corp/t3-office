@@ -7,6 +7,7 @@ import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
@@ -16,7 +17,7 @@ import { type Building, type Placement, type Stance, toLocalSpot, toWorldSpot } 
 import { PANE } from "./shopDoorProps.ts";
 import { type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
-import { type RoomLamp, ShopRooms } from "./shopRooms.ts";
+import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
 
 const DETAIL_REACH = 15;
@@ -102,7 +103,7 @@ export class Shops extends ShopRooms {
     this.#isDetailed = this.list.map(() => true);
   }
 
-  override lampsNear(x: number, z: number): RoomLamp[] {
+  override lampsNear(x: number, z: number): Lamp[] {
     const lamps = super.lampsNear(x, z);
     const cinema = this.#cinemas.find(({ shop }) => shop === this.roomAt(x, z));
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
