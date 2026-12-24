@@ -13,8 +13,8 @@ const LIT = { glow: true } as const;
 export const RETURN = { length: 1.9, width: 0.62, deck: 0.62, lane: 0.125 } as const;
 export const SOFA = { width: 2.4, depth: 0.78 } as const;
 export const RIB = { reach: HALL.halfWidth, foot: 1.9, crown: HALL.height - 0.1 } as const;
-const BOARD_UP = 2.62;
-export const BOARD = { width: 1.5, height: 0.62, up: BOARD_UP, rod: HALL.height - BOARD_UP - 0.31 } as const;
+const BOARD_UP = 2.72;
+export const BOARD = { width: 2.04, height: 0.842, up: BOARD_UP, rod: HALL.height - BOARD_UP - 0.421 } as const;
 
 function along(count: number, width: number, place: (x: number, i: number) => void): void {
   for (let i = 0; i < count; i += 1) place(((i + 0.5) / count - 0.5) * width, i);
@@ -42,15 +42,16 @@ function rib(): Carver {
   const a = new Carver(1321, 0.5);
   const spots = ribSpots();
   const deep = 0.24;
-  const slab = (from: Vec, to: Vec, width: number, depth: number, drop: number, color: number, code?: number) => {
+  const slab = (from: Vec, to: Vec, width: number, depth: number, drop: number, color: number, code?: number, aside = 0) => {
     const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
     const length = Math.hypot(dx, dz);
     const lean = Math.atan2(dz, dx);
-    a.box([length + 0.02, width, depth], [(from[0] + to[0]) / 2 + Math.sin(lean) * drop, 0, (from[2] + to[2]) / 2 - Math.cos(lean) * drop], color, 0, code === undefined ? { turn: [0, -lean, 0] } : { turn: [0, -lean, 0], code });
+    a.box([length + 0.02, width, depth], [(from[0] + to[0]) / 2 + Math.sin(lean) * drop, aside, (from[2] + to[2]) / 2 - Math.cos(lean) * drop], color, 0, code === undefined ? { turn: [0, -lean, 0] } : { turn: [0, -lean, 0], code });
   };
   for (let i = 1; i < spots.length; i += 1) {
     slab(spots[i - 1]!, spots[i]!, 0.15, deep, 0, i % 2 ? TIMBER.honey : blend(TIMBER.honey, TIMBER.walnut, 0.12));
-    slab(spots[i - 1]!, spots[i]!, 0.05, 0.02, deep / 2 + 0.008, 0xffd9a0, LAMP_CODES.brake);
+    slab(spots[i - 1]!, spots[i]!, 0.05, 0.02, deep / 2 + 0.008, 0xffc06a, LAMP_CODES.parked);
+    for (const side of SIDES) slab(spots[i - 1]!, spots[i]!, 0.02, 0.02, deep / 2 + 0.006, 0xffd9a0, LAMP_CODES.brake, side * 0.045);
   }
   for (const side of SIDES) {
     a.box([0.2, 0.17, RIB.foot + 0.06], [side * (RIB.reach - 0.1), 0, RIB.foot / 2 + 0.03], TIMBER.honey, 0.015);

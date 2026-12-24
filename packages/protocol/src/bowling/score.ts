@@ -39,11 +39,3 @@ export function isTurnOver(rolls: readonly number[]): boolean {
   const last = frames.at(-1);
   return last !== undefined && isComplete(last.rolls, frames.length === FRAMES);
 }
-
-export function pinsAwaiting(rolls: readonly number[]): number {
-  const frames = framesOf(rolls);
-  const last = frames.at(-1);
-  if (!last || isTurnOver(rolls)) return PINS;
-  const down = last.rolls.reduce((left, pins) => (left === pins ? PINS : left - pins), PINS);
-  return down;
-}

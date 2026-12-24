@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LANE } from "./lane.ts";
 import { FULL_RACK, Roll, ROLL_STEPS_PER_SECOND } from "./roll.ts";
-import { framesOf, isGameOver, isTurnOver, pinsAwaiting } from "./score.ts";
+import { framesOf, isGameOver, isTurnOver } from "./score.ts";
 import { readShot, type ShotRecord } from "./shot.ts";
 
 const STRAIGHT: ShotRecord = { acrossMm: 0, slopePer10000: 0, speedCm: 780, hookPer100: 0, ball: 2 };
@@ -66,13 +66,9 @@ describe("the score", () => {
     expect(framesOf([6, 4, 5]).map(({ total }) => total)).toEqual([15, null]);
   });
 
-  it("knows whose pins stand and when the last frame ends", () => {
+  it("knows when a turn and when the last frame ends", () => {
     expect([isTurnOver([10]), isTurnOver([3]), isTurnOver([3, 7])]).toEqual([true, false, true]);
-    expect([pinsAwaiting([]), pinsAwaiting([3]), pinsAwaiting([3, 7])]).toEqual([10, 7, 10]);
     const nine = Array(9).fill(10);
-    expect(pinsAwaiting([...nine, 10])).toBe(10);
-    expect(pinsAwaiting([...nine, 10, 4])).toBe(6);
-    expect(pinsAwaiting([...nine, 4, 6])).toBe(10);
     expect([isGameOver([...nine, 4, 5]), isGameOver([...nine, 4, 6]), isGameOver([...nine, 4, 6, 1])]).toEqual([true, false, true]);
   });
 });
