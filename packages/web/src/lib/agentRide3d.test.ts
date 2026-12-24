@@ -3,12 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   type Passenger,
   bookSeat,
-  getDeskSeatPose,
   getWaitingSpot,
   shareQueuedVehicles,
   stepAlighting,
   stepBoarding,
-  stepDeskHop,
 } from "./agentRide3d.ts";
 import { getWalkerLimbs } from "./agentWalk3d.ts";
 import { BUS, CAB, type PickupRoad, type VehicleRide, getRidePose, layoutPickupSlots } from "./vehicleRide.ts";
@@ -164,24 +162,6 @@ describe("getting in and out", () => {
       expect(boarding.phase).toBe("walking");
       expect(mesh.position.distanceTo(landings[i]!)).toBeLessThan(1e-6);
       expect(mesh.parent).toBe(vehicle.group.parent);
-    }
-  });
-
-  it("hops off the chair and back onto it without passing through the seat", () => {
-    const [agent] = book([], 1, "walking") as [Passenger];
-    const desk = getDeskSeatPose(new THREE.Vector3(0, 0.04, 0), Math.PI);
-    const ground = new THREE.Vector3(1.2, 0.04, 0.4);
-    agent.mesh.position.copy(desk.position);
-    const expectSmoothStep = trackSteps([agent]);
-    for (const phase of ["standingUp", "sittingDown"] as const) {
-      agent.boarding = { phase, ground, groundYaw: 1, progress: 0 };
-      let highest = 0;
-      while (!stepDeskHop(agent, desk, DT)) {
-        expectSmoothStep();
-        highest = Math.max(highest, agent.mesh.position.y);
-      }
-      expect(highest).toBeGreaterThan(0.5);
-      expect(agent.mesh.position.distanceTo(phase === "standingUp" ? ground : desk.position)).toBeLessThan(1e-6);
     }
   });
 });

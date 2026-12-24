@@ -69,6 +69,23 @@ describe("walking agents", () => {
     expect(closest).toBeGreaterThan(0.6);
   });
 
+  it("fall into line when their ways merge from the side", () => {
+    const merge = { x: 0, z: 6 };
+    const walkers = [-1, 1].flatMap((side) =>
+      [0, 1.2, 2.4].map((back) =>
+        createWalker({ x: side * (5 + back), z: 3 }, [merge, { x: 0, z: 24 + back + side * 0.6 }]),
+      ),
+    );
+    let closest = Infinity;
+    walkAll(walkers, () => {
+      const inLine = walkers.filter(({ mesh, pace }) => pace > 0 && mesh.position.z > 8);
+      for (const [i, a] of inLine.entries()) {
+        for (const b of inLine.slice(i + 1)) closest = Math.min(closest, a.mesh.position.distanceTo(b.mesh.position));
+      }
+    });
+    expect(closest).toBeGreaterThan(0.6);
+  });
+
   it("pass each other when they walk in opposite directions and never block one another", () => {
     const there = createWalker({ x: 0, z: 0 }, [{ x: 0, z: 12 }]);
     const back = createWalker({ x: 0, z: 12 }, [{ x: 0, z: 0 }]);

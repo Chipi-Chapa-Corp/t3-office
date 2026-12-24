@@ -44,7 +44,7 @@ const MIN_PACE = 0.5;
 const TURN_RATE = 7;
 const PERSONAL_SPACE = 1.05;
 const LOOK_AHEAD = 2.4;
-const PATH_HALF_WIDTH = 0.6;
+const PATH_HALF_WIDTH = 0.75;
 const STRIDE_PER_UNIT = 2.7;
 const WALL_CLEARANCE = 7;
 
