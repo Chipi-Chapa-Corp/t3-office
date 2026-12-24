@@ -101,7 +101,7 @@ function raisePosts(a: Carver, { path, pieces }: BallRun): void {
       a.tube([toCarver([px, low - 0.22, pz]), toCarver([(px + x) / 2, low - 0.1, (pz + z) / 2]), toCarver([x, low, z])], 0.016, NAVY, 3);
     }
   }
-  for (const height of HOOPS) a.ring(POST.reach, 0.04, [RUN.x, -RUN.z, height], NAVY, 30, 4);
+  for (const height of HOOPS) a.ring(POST.reach, 0.04, [RUN.x, -RUN.z, height], NAVY, 24, 4);
   for (let i = 0; i < POST.count; i += 1) {
     const [px, pz] = postAt(i);
     const [bx, bz] = postAt(i, BOWL.rim + 0.03);

@@ -1,9 +1,13 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { KIT_UNIT } from "../../world/kitFormat.ts";
 import { inQuad, type Quad } from "../../world/plan.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { wrapGeometry } from "../../world/testing/kitModels.ts";
 import { BALL, ballAt, rollBall, RUN } from "./ballRun.ts";
 import { BASIN, POST, postAt } from "./ballTrack.ts";
 import { BRIDGE, climbAlong, ENTRANCE, ESCALATOR_RUN, ESCALATORS, floorsAt, footprintOf, HALL, holesAt, type Level, LEVELS, LIFT, LIFT_BRIDGE, MALL, UNITS, WELL } from "./mallPlan.ts";
+import { placeFronts } from "./mallFronts.ts";
 import { MALL_PROPS } from "./mallProps.ts";
 import { edgesOf, railsAt } from "./mallTrim.ts";
 
@@ -108,6 +112,39 @@ describe("the shopping centre", () => {
         if (from + 1 === level) expect(reaches(x, foot + heading * ESCALATOR_RUN, 0.8), `escalator to ${level}`).toBe(true);
       }
       expect(reaches(0, level === 0 ? LIFT.car.z0 : LIFT_BRIDGE.z1, 0.9), `lift on storey ${level}`).toBe(true);
+    }
+  });
+
+  it("turns every surface towards the people in the hall, so that none is painted as cut open", () => {
+    const [ray, material] = [new THREE.Raycaster(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })];
+    const normal = new THREE.Vector3();
+    for (const level of LEVELS) {
+      const y = level * MALL.storey;
+      const placed = [...["storey", "trim"].map((part) => ({ asset: `mall_${part}_${level}`, x: 0, y: 0, z: 0, rotY: 0 })), ...placeFronts().filter((front) => front.y === y)];
+      const meshes = placed.map(({ asset, ...at }) => {
+        const mesh = new THREE.Mesh(wrapGeometry(MALL_PROPS[asset]!().build()), material);
+        mesh.name = asset;
+        mesh.position.set(at.x, at.y, at.z);
+        mesh.rotation.y = at.rotY;
+        mesh.scale.setScalar(KIT_UNIT);
+        mesh.updateMatrixWorld(true);
+        return mesh;
+      });
+      const turned = new Set<string>();
+      for (const [x, z] of [[-8.6, -4], [-8.4, -19], [8.6, -12], [0.4, -2], [2, -24.3]] as const) {
+        for (let i = 0; i < 64; i += 1) {
+          const [up, turn] = [1 - (2 * (i + 0.5)) / 64, i * 2.39996];
+          const flat = Math.sqrt(1 - up * up);
+          ray.set(new THREE.Vector3(x, y + 1.65, z), new THREE.Vector3(Math.cos(turn) * flat, up, Math.sin(turn) * flat));
+          const [hit] = ray.intersectObjects(meshes);
+          if (!hit) continue;
+          const facing = (hit.object as (typeof meshes)[number]).geometry.getAttribute("facing");
+          const isTurned = [hit.face!.a, hit.face!.b, hit.face!.c].every((corner) => normal.fromBufferAttribute(facing, corner).transformDirection(hit.object.matrixWorld).dot(ray.ray.direction) > 0.08);
+          if (!isTurned) continue;
+          turned.add(`${hit.object.name} at ${hit.point.toArray().map((side) => side.toFixed(1)).join(", ")} seen from ${x}, ${z}`);
+        }
+      }
+      expect([...turned], `storey ${level}`).toEqual([]);
     }
   });
 

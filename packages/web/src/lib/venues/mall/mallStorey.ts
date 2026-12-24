@@ -44,7 +44,7 @@ function pave(a: Carver, level: Level, y: number): void {
 }
 
 function inlay(a: Carver): void {
-  for (const [low, high, color] of RINGS) a.lathe([[low, 0], [high, 0]], [RUN.x, -RUN.z, 0.005], color, 56, { isOpen: true });
+  for (const [low, high, color] of RINGS) a.lathe([[high, 0], [low, 0]], [RUN.x, -RUN.z, 0.005], color, 56, { isOpen: true });
   for (let i = 0; i < 16; i += 1) {
     const turn = ((i + 0.5) / 16) * Math.PI * 2;
     a.at([RUN.x, -RUN.z, 0.008], [0, 0, turn], () => a.quad(0.09, 1.52, [0, 3.95, 0], BRASS, { turn: [-UP, 0, 0] }));
@@ -60,7 +60,7 @@ function ceil(a: Carver, level: Level): void {
     if (x1 - x0 < 0.5 || z1 - z0 < 0.1) continue;
     for (let x = x0 + 0.2; x < x1; x += 0.4) {
       a.quad(0.25, z1 - z0, [x, -(z0 + z1) / 2, y - 0.09], LATH, { turn: [UP, 0, 0] });
-      a.quad(0.09, z1 - z0, [x - 0.125, -(z0 + z1) / 2, y - 0.045], blend(LATH, 0, 0.3), { turn: [UP, UP, 0] });
+      for (const side of [-1, 1]) a.quad(0.09, z1 - z0, [x + side * 0.125, -(z0 + z1) / 2, y - 0.045], blend(LATH, 0, 0.3), { turn: [UP, -side * UP, 0] });
     }
   }
   for (const side of [-1, 1]) for (let z = -4.6; z > -25; z -= 2.6) a.cylinder(0.15, 0.03, [side * 8.3, -z, y - 0.12], WARM, 0, 12, LIT);
@@ -123,9 +123,9 @@ function paintUnits(a: Carver, level: Level, y: number): void {
     a.quad(wide, deep, [x, -z, high], blend(paint, 0xffffff, 0.25), { turn: [UP, 0, 0] });
     const inset = 0.09;
     if (opens !== "left") a.quad(deep, high - low, [x0 + inset, -z, up], paint, { turn: [0, 0, UP] });
-    else a.quad(deep, high - low, [x1 - inset, -z, up], paint, { turn: [0, 0, UP] });
-    if (opens === "front") a.quad(deep, high - low, [x1 - inset, -z, up], paint, { turn: [0, 0, UP] });
-    else a.quad(wide, high - low, [x, -z1 + inset, up], paint);
+    else a.quad(deep, high - low, [x1 - inset, -z, up], paint, { turn: [0, 0, -UP] });
+    if (opens === "front") a.quad(deep, high - low, [x1 - inset, -z, up], paint, { turn: [0, 0, -UP] });
+    else a.quad(wide, high - low, [x, -z1 + inset, up], paint, { turn: [0, 0, Math.PI] });
     a.quad(wide, high - low, [x, -z0 - inset, up], paint);
   }
 }
