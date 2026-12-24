@@ -32,8 +32,8 @@ export const counter = (): Carver => {
   sweep(a, track, [[-0.12, 0.1], [-0.12, top - 0.05]], () => ({ color: 0x1f1b1c }));
   sweep(a, track, [[-0.05, 0], [-0.05, 0.12], [-0.13, 0.12]], () => ({ color: 0x241f20 }));
   every(track, 0.115, ([x, y], turn) => {
-    const [out, color] = [-0.105 - a.random() * 0.012, any(a, CHARRED)];
-    a.box([0.107, 0.026, top - 0.2], [x + Math.sin(turn) * out, y - Math.cos(turn) * out, 0.14 + (top - 0.2) / 2], color, 0.005, { turn: [0, 0, turn] });
+    const out = -0.092 - a.random() * 0.014;
+    a.quad(0.104, top - 0.18, [x + Math.sin(turn) * out, y - Math.cos(turn) * out, 0.12 + (top - 0.18) / 2], any(a, CHARRED), { turn: [0, 0, turn] });
   });
   for (let board = 0; board < 3; board += 1) {
     const [from, to] = [-boards[board]!, -boards[board + 1]!];
@@ -86,9 +86,9 @@ export const condiments = (): Carver => {
   const a = new Carver(1303, 0.12);
   a.box([0.34, 0.13, 0.014], [0, 0, 0.007], 0x4a2f22, 0.005, GLOSSY);
   a.lathe([[0.03, 0], [0.036, 0.004], [0.038, 0.1], [0.034, 0.104]], [-0.12, 0, 0.014], 0x5c3a26, 14, { ...GLOSSY, isOpen: true });
-  for (let i = 0; i < 11; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     const turn = i * 2.4;
-    a.tube([[-0.12 + Math.cos(turn) * 0.012, Math.sin(turn) * 0.012, 0.03], [-0.12 + Math.cos(turn) * 0.029, Math.sin(turn) * 0.029, 0.215 + (i % 3) * 0.008]], 0.0036, i % 4 === 0 ? 0xb5382a : 0xd9a866, 5);
+    a.tube([[-0.12 + Math.cos(turn) * 0.012, Math.sin(turn) * 0.012, 0.03], [-0.12 + Math.cos(turn) * 0.029, Math.sin(turn) * 0.029, 0.215 + (i % 3) * 0.008]], 0.0036, i % 4 === 0 ? 0xb5382a : 0xd9a866, 4);
   }
   for (const [x, body, cap] of [[-0.045, 0x3a1a10, RED], [0.02, 0xe9dcc0, 0x2f6b52]] as const) {
     a.lathe([[0.024, 0], [0.027, 0.006], [0.026, 0.055], [0.013, 0.084], [0.012, 0.1]], [x, 0.012, 0.014], body, 12, { ...GLOSSY, isOpen: true });

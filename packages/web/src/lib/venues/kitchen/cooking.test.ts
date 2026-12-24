@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTake, NOODLE_BATH, partsOf } from "../ramen/recipe.ts";
+import { canTake, contentOf, NOODLE_BATH } from "../ramen/recipe.ts";
 import { cookedFor, donenessOf, type Made } from "./cooking.ts";
 
 const steps = (...list: readonly (readonly [what: string, second: number])[]): Made => list.map(([what, second]) => ({ what, at: second * 1000 }));
@@ -25,11 +25,12 @@ describe("cooking", () => {
 describe("a bowl of ramen", () => {
   it("looks the same whatever order two cooks fill it in", () => {
     const [one, other] = [steps(["miso", 1], ["egg", 2], ["corn", 3]), steps(["miso", 1], ["corn", 2], ["egg", 3])];
-    expect(partsOf(one).toSorted()).toEqual(partsOf(other).toSorted());
+    expect(contentOf(one).broth).toBe(contentOf(other).broth);
+    expect(contentOf(one).fillings.toSorted()).toEqual(contentOf(other).fillings.toSorted());
   });
 
   it("keeps the first broth and one helping of everything when both cooks were quick", () => {
-    expect(partsOf(steps(["miso", 1], ["shoyu", 1.1], ["egg", 2], ["egg", 2.1]))).toEqual(["bowl", "broth_miso", "in_bowl_egg"]);
+    expect(contentOf(steps(["miso", 1], ["shoyu", 1.1], ["egg", 2], ["egg", 2.1]))).toEqual({ broth: "miso", fillings: ["egg"] });
   });
 
   it("takes broth first, then each filling once", () => {

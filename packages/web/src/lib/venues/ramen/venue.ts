@@ -1,11 +1,8 @@
 import { pose } from "../../world/seatPoses.ts";
-import type { Vec } from "../../world/sculptor.ts";
-import { DISH_SCALE } from "../kitchen/ingredients.ts";
 import { bubble } from "../kitchen/sounds.ts";
 import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
-import { HOUSE_BOWLS } from "./bowl.ts";
 import { basketSpots } from "./hearth.ts";
-import { TRAYS } from "./larder.ts";
+import { HOUSE_BOWLS, lay, serve, TRAYS } from "./heaps.ts";
 import { BENCH, COUNTER, HEARTH, STOOL_HEIGHT } from "./sizes.ts";
 
 const QUARTER = Math.PI / 2;
@@ -13,7 +10,6 @@ const TO_COUNTER = 2.35;
 const HEARTH_DEEP = TO_COUNTER + 2.16;
 const POT_TOP = HEARTH.top + 0.1;
 const RACK = 2.02;
-const FINE: Vec = [DISH_SCALE, DISH_SCALE, DISH_SCALE];
 const LAMPLIGHT = { color: 0xffa862, strength: 3.2, reach: 7.5 } as const;
 const FIRELIGHT = { color: 0xff8a3c, strength: 2.2, reach: 4.5 } as const;
 const CAT = { across: 1.62, fromWall: 0.4 } as const;
@@ -27,23 +23,23 @@ interface Place {
   readonly turn: number;
 }
 
+const POTTERY = [0x23365c, 0xb23a2a, 0x26262a, 0xe9dcc0, 0x3f6f62] as const;
+const SHELVED = POTTERY.map((tint, i) => ({ across: -0.42 + i * 0.36, tint, tall: 2 + ((i * 2) % 3) }));
+const NEST = { asset: "noodle_nest", at: [0, 0, 0], turn: [0, 0, 0] } as const;
+const SLICED = [0, 1, 2, 3].map((i) => ({ asset: "pork_slice", at: [0.62 + i * 0.13, 0.02, 0.05], turn: [0, 0.45, i * 1.2] }) as const);
+const SIDE = COUNTER.corners[2][0];
 const PLACES: readonly Place[] = [
-  ...[1.95, 1.2].map((back) => ({ across: -2.5, deep: TO_COUNTER + back, turn: -QUARTER })),
-  ...[-1.6, -0.8, 0, 0.8, 1.6].map((across) => ({ across, deep: TO_COUNTER, turn: 0 })),
-  ...[0.95, 1.7, 2.45].map((back) => ({ across: 2.5, deep: TO_COUNTER + back, turn: QUARTER })),
+  ...[1.95, 1.2].map((back) => ({ across: -SIDE, deep: TO_COUNTER + back, turn: -QUARTER })),
+  ...[-1.76, -0.88, 0, 0.88, 1.76].map((across) => ({ across, deep: TO_COUNTER, turn: 0 })),
+  ...[0.95, 1.7, 2.45].map((back) => ({ across: SIDE, deep: TO_COUNTER + back, turn: QUARTER })),
 ];
 
-function stand(asset: string, across: number, deep: number, up = 0, turn = 0, finish: Pick<Piece, "scale" | "tint"> = {}): Piece {
+function stand(asset: string, across: number, deep: number, up = 0, turn = 0, finish: Pick<Piece, "tint"> = {}): Piece {
   return { asset, at: [across, up, -deep], turn, ...finish };
 }
 
 function before({ across, deep, turn }: Place, away: number, aside = 0): readonly [across: number, deep: number] {
   return [across - Math.sin(turn) * away + Math.cos(turn) * aside, deep + Math.cos(turn) * away + Math.sin(turn) * aside];
-}
-
-function serve(name: keyof typeof HOUSE_BOWLS, [across, deep]: readonly [number, number], up: number, turn: number): Piece[] {
-  const { parts, tint } = HOUSE_BOWLS[name];
-  return parts.map((asset) => stand(asset, across, deep, up, turn, { tint, scale: FINE }));
 }
 
 function layPlace(place: Place, i: number): Piece[] {
@@ -62,7 +58,7 @@ function wave({ back }: Room, clock: number): Piece {
 
 const lanternSpots = [
   ...[-1.85, -0.62, 0.62, 1.85].map((across) => [across, TO_COUNTER + 0.25] as const),
-  ...[1.5, 2.9].flatMap((far) => [-2.45, 2.45].map((across) => [across, TO_COUNTER + far] as const)),
+  ...[1.5, 2.9].flatMap((far) => [-SIDE, SIDE].map((across) => [across, TO_COUNTER + far] as const)),
 ];
 
 export default {
@@ -70,29 +66,36 @@ export default {
     const { halfWidth, back, height } = room;
     const wall = -back;
     const bench = wall - BENCH.depth / 2;
-    const menu = Object.keys(HOUSE_BOWLS) as (keyof typeof HOUSE_BOWLS)[];
     return {
       pieces: [
         stand("counter", 0, TO_COUNTER),
         ...PLACES.flatMap(layPlace),
         ...SERVED.flatMap((seat, i) => {
           const place = PLACES[seat]!;
+          const [across, deep] = before(place, COUNTER.depth / 2 - 0.02, -0.03);
           return [
-            ...serve(menu[i % menu.length]!, before(place, COUNTER.depth / 2 - 0.02, -0.03), COUNTER.top + 0.006, place.turn + (i - 2) * 0.12),
+            ...lay(HOUSE_BOWLS[i % HOUSE_BOWLS.length]!, { across, deep, up: COUNTER.top + 0.006, turn: place.turn + (i - 2) * 0.12 }),
             stand("spoon", ...before(place, COUNTER.depth / 2 - 0.02, 0.105), COUNTER.top + 0.007, place.turn + 0.1),
           ];
         }),
-        ...Object.keys(TRAYS).map((asset, i) => stand(asset, -1.2 + i * 0.27, TO_COUNTER + COUNTER.ledge.to + 0.17, 0.902, Math.PI, { scale: FINE })),
+        ...TRAYS.flatMap((tray, i) => lay(tray, { across: -0.84 + i * 0.28, deep: TO_COUNTER + COUNTER.ledge.to + 0.15, up: 0.902, turn: Math.PI })),
         stand("hearth", 0, HEARTH_DEEP),
         stand("noodle_boiler", -0.5, HEARTH_DEEP, POT_TOP),
         stand("broth_pot", 0.5, HEARTH_DEEP, POT_TOP),
-        ...basketSpots.slice(0, 4).map(([across, deep, turn]) => stand("strainer", across - 0.5, HEARTH_DEEP + deep, POT_TOP + 0.378, turn)),
+        ...basketSpots.slice(0, 4).flatMap(([across, deep, turn], i) => [
+          stand("strainer", across - 0.5, HEARTH_DEEP + deep, POT_TOP + 0.378, turn),
+          ...(i % 2 ? [] : lay([NEST], { across: across - 0.5, deep: HEARTH_DEEP + deep, up: POT_TOP + 0.285, turn })),
+        ]),
         stand("rack", 0, HEARTH_DEEP, RACK),
         ...[-0.75, -0.5, 0.52, 0.76].map((across, i) => stand(i % 3 === 1 ? "strainer_hung" : "ladle", across, HEARTH_DEEP - 0.42, RACK - 0.015, i * 0.2)),
         ...[-0.4, 0.42].map((across) => stand("ladle", across, HEARTH_DEEP + 0.42, RACK - 0.015, Math.PI)),
         stand("cutting_bench", -0.45, bench),
         stand("stove_bench", 1.05, bench),
         stand("cutting_bench", 2.55, bench),
+        ...SHELVED.flatMap(({ across, tint, tall }) => Array.from({ length: tall }, (_, i) => lay(serve(tint, null, []), { across, deep: wall - 0.15, up: 1.518 + i * 0.034, turn: i }))).flat(),
+        ...SHELVED.flatMap(({ across, tint }, i) => [stand("flask", across - 0.12, wall - 0.14, 1.938, 0, { tint }), stand("cup", across + 0.02, wall - 0.14, 1.938, 0, { tint: SHELVED[(i + 2) % SHELVED.length]!.tint }), stand("cup", across + 0.02, wall - 0.14, 1.98, 0, { tint })]),
+        ...lay(SLICED, { across: -0.63, deep: bench - 0.03, up: BENCH.top + 0.052, turn: 0 }),
+        ...[0, 1, 2, 3, 4, 5].flatMap((i) => lay([NEST], { across: 2.335 + (i % 3) * 0.155, deep: 0.675 + Math.floor(i / 3) * 0.15, up: 0.912, turn: i * 1.7 })),
         stand("bowl_shelf", 0.3, wall - 0.16, 1.5),
         stand("menu_tablets", 2.55, wall - 0.02, 1.6),
         stand("menu_tablets", halfWidth - 0.03, 3.6, 1.5, -QUARTER),

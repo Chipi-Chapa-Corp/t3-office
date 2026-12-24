@@ -33,18 +33,18 @@ export function halfEgg(a: Carver, at: Vec, turn: Vec): void {
 
 export function porkSlice(a: Carver, at: Vec, turn: Vec, size = 0.155): void {
   const wave = a.random() * 6;
-  const outline = (share: number) => Array.from({ length: 26 }, (_, i): [number, number] => {
-    const angle = (i / 26) * TAU;
+  const outline = (share: number) => Array.from({ length: 22 }, (_, i): [number, number] => {
+    const angle = (i / 22) * TAU;
     const r = size * share * (1 + 0.07 * Math.sin(angle * 2 + wave) + 0.03 * Math.sin(angle * 3 - wave));
     return [Math.cos(angle) * r, Math.sin(angle) * r * 0.9];
   });
   const layer = (share: number, from: number, to: number, color: number, thick: number) => {
-    const path = Array.from({ length: 13 }, (_, i): Vec => {
-      const angle = from + ((to - from) * i) / 12;
+    const path = Array.from({ length: 11 }, (_, i): Vec => {
+      const angle = from + ((to - from) * i) / 10;
       const r = size * share * (1 + 0.07 * Math.sin(angle * 2 + wave));
       return [Math.cos(angle) * r, Math.sin(angle) * r * 0.9, 0.031];
     });
-    a.tube(path, thick, color, 5, GLOSSY);
+    a.tube(path, thick, color, 4, GLOSSY);
   };
   a.at(at, turn, () => {
     a.plate(outline(1), 0.028, [0, 0, 0], PORK.crust, 0.006, GLOSSY);
@@ -57,19 +57,19 @@ export function porkSlice(a: Carver, at: Vec, turn: Vec, size = 0.155): void {
 }
 
 export function fishCake(a: Carver, at: Vec, turn: Vec, size = 0.1): void {
-  const outline = Array.from({ length: 56 }, (_, i): [number, number] => {
-    const angle = (i / 56) * TAU;
+  const outline = Array.from({ length: 42 }, (_, i): [number, number] => {
+    const angle = (i / 42) * TAU;
     const r = size * (1 + 0.055 * Math.cos(angle * 14));
     return [Math.cos(angle) * r, Math.sin(angle) * r];
   });
-  const swirl = Array.from({ length: 30 }, (_, i): Vec => {
-    const [angle, r] = [i * 0.43, size * (0.08 + (i / 29) * 0.62)];
+  const swirl = Array.from({ length: 24 }, (_, i): Vec => {
+    const [angle, r] = [i * 0.54, size * (0.08 + (i / 23) * 0.62)];
     return [Math.cos(angle) * r, Math.sin(angle) * r, 0.034];
   });
   a.at(at, turn, () => {
     a.plate(outline, 0.032, [0, 0, 0], FISH_CAKE.edge, 0.004);
     a.lathe([[size * 0.92, 0], [size * 0.88, 0.003], [0, 0.003]], [0, 0, 0.031], FISH_CAKE.body, 28, { ...GLOSSY, isOpen: true });
-    a.tube(swirl, 0.0085, FISH_CAKE.swirl, 5, GLOSSY);
+    a.tube(swirl, 0.0085, FISH_CAKE.swirl, 4, GLOSSY);
   });
 }
 
@@ -88,8 +88,8 @@ export function seaweedSheet(a: Carver, at: Vec, turn: Vec, [width, height]: rea
 export function scallionRing(a: Carver, at: Vec): void {
   const [size, shade] = [0.017 + a.random() * 0.017, a.random()];
   const color = shade < 0.75 ? blend(SCALLION[0], SCALLION[1], shade / 0.75) : blend(SCALLION[2], SCALLION[3], (shade - 0.75) * 4);
-  a.ring(size, 0.0058, at, color, 9, 4, [(a.random() - 0.5) * 1.1, (a.random() - 0.5) * 1.1, a.random() * TAU]);
-  if (a.random() < 0.35) a.ring(size * 0.5, 0.004, at, SCALLION[2], 7, 4, [(a.random() - 0.5) * 0.8, 0, 0]);
+  a.ring(size, 0.0062, at, color, 8, 3, [(a.random() - 0.5) * 1.1, (a.random() - 0.5) * 1.1, a.random() * TAU]);
+  if (a.random() < 0.35) a.ring(size * 0.5, 0.004, at, SCALLION[2], 6, 3, [(a.random() - 0.5) * 0.8, 0, 0]);
 }
 
 export function bambooShoot(a: Carver, at: Vec, turn: Vec, length = 0.24): void {
