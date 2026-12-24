@@ -9,8 +9,8 @@ const CREAM = 0xf1e6d0;
 const NAVY = 0x2b3a57;
 const GAUGE = 0.095;
 const SINK = 0.108;
-const RAIL_STEP = 5;
-const TIE_STEP = 9;
+const RAIL_STEP = 6;
+const TIE_STEP = 14;
 export const POST = { reach: 2.86, count: 4, top: 9 } as const;
 const HOOPS = [1.75, 4.45, 8.25] as const;
 export const BASIN = { rim: 2.5, seat: 0.45, wide: 0.46, drum: 1.3 } as const;
@@ -75,10 +75,10 @@ function spinBowl(a: Carver): void {
   const inner = radii.map((r): [number, number] => [r, bowlHeight(r) - BALL]);
   const outer = radii.toReversed().map((r): [number, number] => [r + 0.02, bowlHeight(r) - BALL - 0.035]);
   a.lathe([...inner, [BOWL.rim + 0.05, bowlHeight(BOWL.rim) - BALL + 0.02], ...outer], [RUN.x, -RUN.z, BOWL.y], COPPER, 32, { smooth: 60, isOpen: true });
-  a.ring(BOWL.rim + 0.03, 0.03, [RUN.x, -RUN.z, BOWL.y + bowlHeight(BOWL.rim) - BALL + 0.01], RAIL, 36, 5);
+  a.ring(BOWL.rim + 0.03, 0.03, [RUN.x, -RUN.z, BOWL.y + bowlHeight(BOWL.rim) - BALL + 0.01], RAIL, 32, 4);
 }
 
-export const postAt = (i: number, radius = POST.reach): readonly [number, number] => {
+export const postAt = (i: number, radius: number = POST.reach): readonly [number, number] => {
   const turn = ((i + 0.5) / POST.count) * Math.PI * 2;
   return [RUN.x + Math.sin(turn) * radius, RUN.z + Math.cos(turn) * radius];
 };
@@ -101,7 +101,7 @@ function raisePosts(a: Carver, { path, pieces }: BallRun): void {
       a.tube([toCarver([px, low - 0.22, pz]), toCarver([(px + x) / 2, low - 0.1, (pz + z) / 2]), toCarver([x, low, z])], 0.016, NAVY, 3);
     }
   }
-  for (const height of HOOPS) a.ring(POST.reach, 0.04, [RUN.x, -RUN.z, height], NAVY, 32, 4);
+  for (const height of HOOPS) a.ring(POST.reach, 0.04, [RUN.x, -RUN.z, height], NAVY, 30, 4);
   for (let i = 0; i < POST.count; i += 1) {
     const [px, pz] = postAt(i);
     const [bx, bz] = postAt(i, BOWL.rim + 0.03);
@@ -113,13 +113,13 @@ function raisePosts(a: Carver, { path, pieces }: BallRun): void {
 function buildBasin(a: Carver): void {
   const at: Vec = [RUN.x, -RUN.z, 0];
   const { rim, seat, wide, drum } = BASIN;
-  a.lathe([[rim - 0.06, 0], [rim - 0.06, 0.07], [rim - 0.1, 0.09], [rim - 0.1, seat - 0.06]], at, CREAM, 40, { isOpen: true, smooth: 30 });
-  a.lathe([[rim - wide, seat - 0.06], [rim, seat - 0.06], [rim + 0.02, seat - 0.03], [rim, seat], [rim - wide, seat], [rim - wide, seat - 0.06]], at, OAK, 40, { isOpen: true, smooth: 30 });
-  a.lathe([[rim - wide, seat - 0.2], [rim - wide, seat]], at, blend(OAK, 0, 0.35), 40, { isOpen: true });
-  a.lathe([[rim - wide, seat - 0.12], [drum, seat - 0.1]], at, 0x5a4632, 40, { isOpen: true });
-  a.lathe([[drum, 0.2], [drum, 0.52], [drum - 0.05, 0.56], [drum - 0.1, 0.52], [0.4, 0.44], [0, 0.42]], at, COPPER, 40, { isOpen: true, smooth: 40 });
-  a.ring(drum - 0.03, 0.03, [RUN.x, -RUN.z, 0.555], BRASS, 40, 5);
-  a.ring(rim - 0.09, 0.02, [RUN.x, -RUN.z, 0.12], 0xffd9a0, 40, 4);
+  a.lathe([[rim - 0.06, 0], [rim - 0.06, 0.07], [rim - 0.1, 0.09], [rim - 0.1, seat - 0.06]], at, CREAM, 32, { isOpen: true, smooth: 30 });
+  a.lathe([[rim - wide, seat - 0.06], [rim, seat - 0.06], [rim + 0.02, seat - 0.03], [rim, seat], [rim - wide, seat], [rim - wide, seat - 0.06]], at, OAK, 32, { isOpen: true, smooth: 30 });
+  a.lathe([[rim - wide, seat - 0.2], [rim - wide, seat]], at, blend(OAK, 0, 0.35), 32, { isOpen: true });
+  a.lathe([[rim - wide, seat - 0.12], [drum, seat - 0.1]], at, 0x5a4632, 32, { isOpen: true });
+  a.lathe([[drum, 0.2], [drum, 0.52], [drum - 0.05, 0.56], [drum - 0.1, 0.52], [0.4, 0.44], [0, 0.42]], at, COPPER, 32, { isOpen: true, smooth: 40 });
+  a.ring(drum - 0.03, 0.03, [RUN.x, -RUN.z, 0.555], BRASS, 32, 4);
+  a.ring(rim - 0.09, 0.02, [RUN.x, -RUN.z, 0.12], 0xffd9a0, 32, 3);
 }
 
 function buildHopper(a: Carver): void {
@@ -127,7 +127,7 @@ function buildHopper(a: Carver): void {
   a.box([0.58, 0.46, 1.02], [0, z - 0.1, 8.51], NAVY, 0.02);
   a.box([0.66, 0.54, 0.05], [0, z - 0.1, 9.045], OAK, 0.015);
   for (const side of [-1, 1]) a.tube([[side * 0.28, z - 0.32, 9.07], [side * 0.28, z - 0.2, 9.22], [side * 0.16, z + 0.04, y + 0.12], [side * GAUGE, z + 0.16, y - SINK]], 0.014, RAIL, 5);
-  a.lathe([[0.1, 0], [0.12, 0.05], [0.24, 0.16], [0.26, 0.18]], [0, z - 0.14, 9.06], BRASS, 20, { isOpen: true, smooth: 60 });
+  a.lathe([[0.1, 0], [0.12, 0.05], [0.24, 0.16], [0.26, 0.18]], [0, z - 0.14, 9.06], BRASS, 16, { isOpen: true, smooth: 60 });
   a.tube([[0.29, z - 0.2, 8.8], [0.42, z - 0.24, 8.86], [0.46, z - 0.28, 9.08]], 0.013, BRASS, 6);
   a.ball(0.045, [0.46, z - 0.28, 9.12], RAIL, 2);
   a.box([0.42, 0.012, 0.16], [0, z - 0.335, 8.8], CREAM, 0.004);

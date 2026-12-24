@@ -82,7 +82,7 @@ function shaft(): Carver {
   const a = new Carver(3203, 0);
   const top = MALL.storey * MALL.storeys + LIFT.height + 0.55;
   const [hw, hd] = [CAR_W / 2 + 0.1, CAR_D / 2 + 0.1];
-  for (const x of [-hw, hw]) for (const y of [-hd, hd]) a.box([0.1, 0.1, top], [x, y, top / 2], NAVY, 0.012);
+  for (const x of [-hw, hw]) for (const y of [-hd, hd]) a.box([0.1, 0.1, top], [x, y, top / 2], NAVY);
   for (let level = 0; level <= MALL.storeys; level += 1) {
     for (const up of [0.06, LIFT.height + 0.1]) {
       const z = level * MALL.storey + up;

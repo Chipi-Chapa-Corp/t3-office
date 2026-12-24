@@ -59,7 +59,7 @@ export interface Unit {
   readonly name: string;
   readonly level: Level;
   readonly quad: Quad;
-  readonly opens: "right" | "right" | "front";
+  readonly opens: "left" | "right" | "front";
   readonly builder: Builder;
   readonly does: string;
 }

@@ -154,8 +154,8 @@ function vault(a: Carver): void {
   const ribs = Math.round((to - from) / VAULT.rib);
   for (let i = 0; i <= ribs; i += 1) {
     const y = from + ((to - from) * i) / ribs;
-    const rows = [0, 0.25].map((inset) => [-0.06, 0.06].map((wide) => Array.from({ length: 19 }, (_, k): Vec => {
-      const [x, z] = arch(k / 18, inset);
+    const rows = [0, 0.25].map((inset) => [-0.06, 0.06].map((wide) => Array.from({ length: 15 }, (_, k): Vec => {
+      const [x, z] = arch(k / 14, inset);
       return [x, y + wide, z];
     })));
     const [outer, inner] = rows as [Vec[][], Vec[][]];
@@ -197,8 +197,8 @@ function lamps(a: Carver): void {
   for (const [x, z, y, r] of hang) {
     const top = VAULT.spring + (VAULT.ridge - VAULT.spring) * Math.sqrt(1 - (x / WELL.x1) ** 2) - 0.1;
     a.tube([[x, -z, y + r], [x, -z, top]], 0.008, IRON, 3);
-    a.ball(r, [x, -z, y], 0xffe9c4, 3, LIT);
-    a.ring(r + 0.012, 0.016, [x, -z, y], 0xc9a053, 18, 3);
+    a.ball(r, [x, -z, y], 0xffe9c4, r > 0.35 ? 3 : 2, LIT);
+    a.ring(r + 0.012, 0.016, [x, -z, y], 0xc9a053, 14, 3);
   }
 }
 
