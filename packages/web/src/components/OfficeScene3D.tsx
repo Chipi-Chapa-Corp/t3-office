@@ -5188,11 +5188,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const { x, y } = whiteboards.placeFor(openBoard, selfId!);
           const [away, stride] = [Math.hypot(x - pos.x, y - pos.y), BOARD_STRIDE * dt];
           if (away > stride) {
-            const { x: nextX, y: nextY } = movePlayer(pos, { x: pos.x + ((x - pos.x) / away) * stride, y: pos.y + ((y - pos.y) / away) * stride }, collidersRef.current.all, layout, 0);
-            [pos.x, pos.y] = [nextX, nextY];
+            Object.assign(pos, walkTo(movePlayer(pos, { x: pos.x + ((x - pos.x) / away) * stride, y: pos.y + ((y - pos.y) / away) * stride }, collidersRef.current.all, layout, 0)));
             if (now - lastBroadcastRef.current >= 90) {
               lastBroadcastRef.current = now;
-              onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
+              tellMove();
             }
           }
           pos.angle = whiteboards.facing(openBoard)!;
