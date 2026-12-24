@@ -1,6 +1,7 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { BRASS, CREAM, IRON, SIDES, TAU, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { airy, stating } from "../solids.ts";
 import { hooded, typewriter, writingDesk } from "../typist.ts";
 import { ROOM, RUN, STAIR } from "./sizes.ts";
 
@@ -50,7 +51,7 @@ function framed(a: Carver, isSomebodyIn: boolean): void {
   }
 }
 
-export const MODELS = {
+const CARVED = {
   room: () => {
     const a = new Carver(9201, 0.3);
     for (const [length, away, turn] of [[halfWidth * 2, halfDepth, 0], [halfWidth * 2, halfDepth, Math.PI]] as const) a.at([0, 0, 0], [0, 0, turn], () => a.at([0, away, 0], [0, 0, 0], () => wallOf(a, length, height, STAIR.width)));
@@ -262,3 +263,5 @@ export const MODELS = {
     return a;
   },
 } satisfies Recipes;
+
+export const MODELS: Recipes = stating(CARVED, airy(...(Object.keys(CARVED) as (keyof typeof CARVED)[])));

@@ -1,8 +1,9 @@
-import { type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
 import { ColliderField } from "../../colliderField.ts";
 import { resolveCircleCollisions } from "../../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
-import type { Deed, Piece } from "../../venues/venue.ts";
+import { collidePieces } from "../../venues/livingVenue.ts";
+import type { Deed, Piece, VenuePack } from "../../venues/venue.ts";
 import { type FloorPiece, Floors, type Foothold } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Arrival, Elsewhere, LiveElsewhere, Setting } from "../elsewhere.ts";
@@ -23,28 +24,49 @@ export class Rehearsal {
   clock = 1_000;
   isLeft = false;
   wentTo: string | null = null;
-  readonly #setting: Setting;
-  readonly #shut: Set<string>;
-  readonly #footings: Map<string, FloorPiece | null>;
+  readonly #plan: Elsewhere;
+  readonly #copy: string;
+  readonly #solidsOf: VenuePack["solids"] | null;
+  #setting!: Setting;
+  #shut!: Set<string>;
+  #footings!: Map<string, FloorPiece | null>;
+  #furniture: readonly Collider[] = [];
+  #solids!: ColliderField;
   readonly #floors = new Floors([], () => 0);
-  readonly #running: ReturnType<Elsewhere["run"]>;
+  #running!: ReturnType<Elsewhere["run"]>;
   #offered: Deed[] = [];
   #at: Foothold = { x: 0, z: 0, floor: 1 };
   #turn = 0;
   #speed = 0;
 
-  constructor(plan: Elsewhere, copy: string, brief = "") {
-    const setting = plan.furnish(brief);
+  constructor(plan: Elsewhere, copy: string, brief = "", solidsOf: VenuePack["solids"] | null = null) {
+    [this.#plan, this.#copy, this.#solidsOf] = [plan, copy, solidsOf];
+    this.#raise(brief);
+    this.#put(this.#setting.arrivals.start!);
+    this.wait(DT);
+  }
+
+  #raise(brief: string): void {
+    const setting = this.#plan.furnish(brief);
     this.#setting = setting;
+    this.#furniture = this.#solidsOf ? collidePieces(STANCE, setting.pieces, this.#solidsOf) : [];
     this.#shut = new Set(Object.keys(setting.gates));
     this.#footings = new Map(Object.entries(setting.footings));
+    this.#collide();
     this.#layFloors();
     const { log } = this;
     const tell = (what: string) => void log.push({ who: YOU, what, at: this.clock * 1000 });
     const live: LiveElsewhere = {
-      copy,
+      copy: this.#copy,
       brief,
-      log: { read: () => log, tell, restart: () => log.splice(0) },
+      log: {
+        read: () => log,
+        tell,
+        restart: (next) => {
+          log.splice(0);
+          this.#raise(next);
+        },
+      },
       notes: { read: () => null, write: () => undefined },
       move: (name, piece) => void this.pieces.set(name, piece),
       show: (name, isShown) => void this.shown.set(name, isShown),
@@ -57,7 +79,12 @@ export class Rehearsal {
       breathe: () => undefined,
       offer: (deed) => void this.#offered.push(deed),
       sing: (voice, loudness) => void this.sung.set(voice, loudness),
-      bar: (gate, isShut) => void (isShut ? this.#shut.add(gate) : this.#shut.delete(gate)),
+      bar: (gate, isShut) => {
+        if (this.#shut.has(gate) === isShut) return;
+        if (isShut) this.#shut.add(gate);
+        else this.#shut.delete(gate);
+        this.#collide();
+      },
       lay: (footing, piece) => {
         this.#footings.set(footing, piece);
         this.#layFloors();
@@ -69,9 +96,7 @@ export class Rehearsal {
       go: (place) => void (this.wentTo = place),
       leave: () => void (this.isLeft = true),
     };
-    this.#put(setting.arrivals.start!);
-    this.#running = plan.run(live);
-    this.wait(DT);
+    this.#running = this.#plan.run(live);
   }
 
   get at(): Vec {
@@ -101,7 +126,7 @@ export class Rehearsal {
       const stride = Math.min(away, PACE * DT);
       this.#turn = Math.atan2(across - x, out - z);
       const [toX, toZ] = [this.#at.x + Math.sin(this.#turn) * stride, this.#at.z + Math.cos(this.#turn) * stride];
-      const solids = this.#solids().around(toX / WORLD_SCALE, toZ / WORLD_SCALE);
+      const solids = this.#solids.around(toX / WORLD_SCALE, toZ / WORLD_SCALE);
       const free = resolveCircleCollisions(toX / WORLD_SCALE, toZ / WORLD_SCALE, PLAYER_COLLISION_RADIUS, solids, this.#floors.riseOf(this.#at, this.clock));
       this.#at = this.#floors.walk(this.#at, { x: free.x * WORLD_SCALE, z: free.y * WORLD_SCALE }, this.clock);
       this.#speed = PACE;
@@ -121,12 +146,13 @@ export class Rehearsal {
 
   #within(): Deed[] {
     const [x, y, z] = this.at;
-    return this.#offered.filter(({ at }) => Math.hypot(at[0] - x, at[2] - z) < ARM && Math.abs(at[1] - y) < 2.2);
+    const away = ({ at }: Deed) => Math.hypot(at[0] - x, at[2] - z);
+    return this.#offered.filter((deed) => away(deed) < ARM && Math.abs(deed.at[1] - y) < 2.2).toSorted((a, b) => away(a) - away(b));
   }
 
-  #solids(): ColliderField {
+  #collide(): void {
     const { walls, gates } = this.#setting;
-    return new ColliderField([...walls, ...Object.entries(gates).flatMap(([name, gate]) => (this.#shut.has(name) ? [gate] : []))].map(collideBlock));
+    this.#solids = new ColliderField([...this.#furniture, ...[...walls, ...Object.entries(gates).flatMap(([name, gate]) => (this.#shut.has(name) ? [gate] : []))].map(collideBlock)]);
   }
 
   #layFloors(): void {
