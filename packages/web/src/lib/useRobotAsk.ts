@@ -28,7 +28,7 @@ function startOf(askId: string): Progress {
 }
 
 function isAnswered(shown: ZoneAsk | null, { answers }: Progress): boolean {
-  return shown?.ask.kind === "question" && shown.ask.questions.every(({ id }) => id in answers);
+  return shown !== null && shown.ask.kind !== "approval" && shown.ask.questions.every(({ id }) => id in answers);
 }
 
 export function useRobotAsk(
@@ -50,7 +50,7 @@ export function useRobotAsk(
 
   const answer = useCallback(
     (question: AskQuestion, given: string | string[]): boolean => {
-      if (shown?.ask.kind !== "question") return false;
+      if (!shown || shown.ask.kind === "approval") return false;
       const answers = { ...progress.answers, [question.id]: given };
       const isLast = shown.ask.questions.every(({ id }) => id in answers);
       if (isLast && !send({ type: "answer_ask", askId, answers })) return false;
@@ -63,8 +63,8 @@ export function useRobotAsk(
   return useMemo(() => {
     if (!shown) return null;
     const { ask, zoneId } = shown;
-    const question = ask.kind === "question" ? (ask.questions.find(({ id }) => !(id in progress.answers)) ?? null) : null;
-    if (ask.kind === "question" && !question) return null;
+    const question = ask.kind === "approval" ? null : (ask.questions.find(({ id }) => !(id in progress.answers)) ?? null);
+    if (ask.kind !== "approval" && !question) return null;
     const { picked, isAnsweringInWords } = progress;
     const setWords = (isOn: boolean) => setSaved({ ...progress, isAnsweringInWords: isOn });
     return {

@@ -1,16 +1,27 @@
 import type { Ask, AskAnswers, AvatarState } from "@t3-office/protocol";
 import { buildOfficeNavGrid, isNavPointWalkable } from "@t3-office/protocol";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findSpotBeside } from "./besidePerson.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { startOfficeServer } from "./index.ts";
 import { buildOfficeLayout } from "./layout.ts";
 import { OfficeState } from "./officeState.ts";
-import { ASK_REFRESH_MS, RobotCalls, SETTLED_MS, UNNOTICED_MS, VISIT_MS } from "./robotCalls.ts";
+import {
+  ASK_REFRESH_MS,
+  AWAY_MS,
+  CALL_PAUSE_MS,
+  LATER_PAUSE_MS,
+  MAX_CALLS_PER_PERSON,
+  QUICK_ANSWER_MS,
+  RobotCalls,
+  SETTLED_MS,
+  UNNOTICED_MS,
+  VISIT_MS,
+} from "./robotCalls.ts";
 import { TestSocket } from "./testSocket.ts";
 
 const layout = buildOfficeLayout(
-  ["a", "b", "c"].map((id) => ({
+  ["a", "b", "c", "d", "e"].map((id) => ({
     id,
     hostId: "host",
     projectId: "project",
@@ -42,6 +53,8 @@ describe("robots that wait for an answer", () => {
   let asks: Map<string, Ask[]>;
   let answers: AskAnswers[];
   let calls: RobotCalls;
+  let told: string[];
+  let present: AvatarState[];
   let now: number;
 
   const pass = async (ms: number) => {
@@ -60,10 +73,12 @@ describe("robots that wait for an answer", () => {
     guest = createPerson("guest", { x: hall.x + 200, y: hall.y });
     asks = new Map();
     answers = [];
+    told = [];
+    present = [owner, guest];
     calls = new RobotCalls({
       layout: () => layout,
       furniture: () => [],
-      avatars: () => [owner, guest],
+      avatars: () => present,
       ownerOf: () => owner,
       angleOf: () => 0,
       listAsks: async (_, threadId) => asks.get(threadId) ?? [],
@@ -71,6 +86,7 @@ describe("robots that wait for an answer", () => {
         asks.delete(threadId);
         answers.push(given);
       },
+      tell: async (_, threadId, text) => void told.push(`${threadId} ${text}`),
       onChange: () => {},
     });
   });
@@ -159,6 +175,118 @@ describe("robots that wait for an answer", () => {
     await calls.notice("host", "a", 1, now);
     await expect(calls.answer("owner", "a", {})).rejects.toThrow("T3 Code");
     expect(calls.list()).toHaveLength(1);
+  });
+
+  describe("sent by their agents to a person", () => {
+    const callGuest = (threadId = "a") =>
+      calls.callPerson(
+        { hostId: "host", threadId, person: { id: "guest", name: "Guest" }, about: "Ship it?", context: "Tests pass.", choices: ["Yes", "No"] },
+        now,
+      );
+    const passWith = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      await pass(ms);
+    };
+    const askId = () => calls.asksFor("guest")[0]!.ask.id;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("go to that person at once, tell nobody else what about and bring the answer back", async () => {
+      const result = callGuest();
+      expect(calls.asksFor("owner")).toEqual([]);
+      expect(calls.asksFor("guest")[0]!.ask).toMatchObject({ kind: "call", context: "Tests pass.", questions: [{ question: "Ship it?" }] });
+      await pass(SETTLED_MS + 2_000);
+      expect(visits()).toMatchObject([{ personId: "guest" }]);
+      await expect(calls.answer("owner", askId(), { answer: "No" })).rejects.toThrow();
+      await calls.answer("guest", askId(), { answer: "Yes" });
+      expect(await result).toEqual({ status: "answered", answer: "Yes" });
+      expect(calls.list()).toEqual([]);
+      expect(told).toEqual([]);
+    });
+
+    it("write a late answer to the agent's thread, once", async () => {
+      const result = callGuest();
+      await passWith(QUICK_ANSWER_MS);
+      expect(await result).toEqual({ status: "waiting" });
+      await calls.answer("guest", askId(), { answer: "On Monday" });
+      await passWith(1_000);
+      expect(told).toEqual([expect.stringMatching(/^a .*Ship it\?.*Guest answered: On Monday$/)]);
+    });
+
+    it("say that they were ignored, sent away, not wanted or that the person left", async () => {
+      const endings: Record<string, () => void | Promise<void>> = {
+        no_answer: () => pass(VISIT_MS + SETTLED_MS + 5_000),
+        later: () => calls.sendBack("guest", askId()),
+        do_not_disturb: () => {
+          present = [owner, { ...guest, doNotDisturb: true }];
+          return pass(1_000);
+        },
+        not_here: () => {
+          present = [owner];
+          return pass(AWAY_MS + 1_000);
+        },
+      };
+      for (const [status, end] of Object.entries(endings)) {
+        present = [owner, guest];
+        now += LATER_PAUSE_MS;
+        vi.setSystemTime(now);
+        const result = callGuest();
+        await end();
+        expect(await result).toEqual({ status });
+        expect(calls.list()).toEqual([]);
+      }
+    });
+
+    it("survive a short reconnect of the person", async () => {
+      void callGuest();
+      present = [owner];
+      await pass(AWAY_MS / 2);
+      present = [owner, guest];
+      await pass(AWAY_MS - 5_000);
+      expect(calls.asksFor("guest")).toHaveLength(1);
+    });
+
+    it("do not go out too often, in a crowd, to people who are away or do not want it", async () => {
+      void callGuest("a");
+      await calls.answer("guest", askId(), { answer: "Yes" });
+      expect(await callGuest("a")).toEqual({ status: "too_often", retryInSeconds: CALL_PAUSE_MS / 1_000 });
+      now += CALL_PAUSE_MS;
+      vi.setSystemTime(now);
+      void callGuest("a");
+      calls.sendBack("guest", askId());
+      expect(await callGuest("a")).toEqual({ status: "too_often", retryInSeconds: LATER_PAUSE_MS / 1_000 });
+      expect(await callGuest("nowhere")).toEqual({ status: "no_room" });
+      present = [owner, { ...guest, doNotDisturb: true }];
+      expect(await callGuest("b")).toEqual({ status: "do_not_disturb" });
+      present = [owner];
+      expect(await callGuest("b")).toEqual({ status: "not_here" });
+      present = [owner, guest];
+      const threads = ["b", "c", "d", "e"];
+      expect(threads).toHaveLength(MAX_CALLS_PER_PERSON + 1);
+      for (const threadId of threads.slice(0, MAX_CALLS_PER_PERSON)) void callGuest(threadId);
+      expect(await callGuest("e")).toEqual({ status: "busy" });
+    });
+
+    it("keep the agent's own question to its owner apart from the call", async () => {
+      void callGuest("a");
+      await calls.notice("host", "a", 0, now);
+      await pass(ASK_REFRESH_MS + 1_000);
+      expect(calls.asksFor("guest")).toHaveLength(1);
+    });
+
+    it("tell waiting agents when the office restarts", async () => {
+      const [quick, late] = [callGuest("b"), callGuest("a")];
+      calls.answer("guest", askId(), { answer: "Yes" });
+      await passWith(QUICK_ANSWER_MS);
+      expect([await quick, await late]).toEqual([{ status: "answered", answer: "Yes" }, { status: "waiting" }]);
+      await calls.close();
+      expect(told).toEqual([expect.stringContaining("restarted")]);
+    });
   });
 });
 
