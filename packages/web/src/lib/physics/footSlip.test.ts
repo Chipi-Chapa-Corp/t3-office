@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createGait, findGaitBody } from "../gait3d.ts";
+import { createGait, findGaitBody, turnToward } from "../gait3d.ts";
 import { cloneModel, loadModel, type ModelKey } from "../modelLoader.ts";
 import { createFootProbe } from "./testing/footContact.ts";
 import { stubBrowser } from "./testing/realModels.ts";
@@ -96,8 +96,7 @@ describe("a foot on the ground stays where it stands", () => {
       lastX = root.position.x;
       lastZ = root.position.z;
       if (Math.hypot(movedX, movedZ) > 0.01) {
-        const turn = Math.atan2(movedX, movedZ) - yaw;
-        yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12);
+        yaw = turnToward(yaw, Math.atan2(movedX, movedZ), dt);
       }
       body.bodyPivot.rotation.y = yaw;
       root.updateMatrixWorld(true);
@@ -142,6 +141,7 @@ describe("legs move like legs", () => {
       const isCruising = frame > 90 && frame < 270;
       pace += ((frame < 270 ? speed : 0) - pace) * Math.min(1, dt * 15);
       root.position.z += pace * dt;
+      body.bodyPivot.rotation.y = 0;
       if (gait.step(dt, true).landed && isCruising) steps += 1;
       root.updateMatrixWorld(true);
       if (isCruising) {
@@ -165,5 +165,63 @@ describe("legs move like legs", () => {
     expect(stepLength).toBeLessThan(3.4);
     expect((highest - lowest) * scale, "the body rises and falls with every step").toBeGreaterThan(0.02 * legLength);
     expect((highest - lowest) * scale).toBeLessThan(0.16 * legLength);
+  });
+});
+
+describe("the body carries a run through sharp turns", () => {
+  const TURNS = [0, Math.PI / 2, Math.PI / 4, (-3 * Math.PI) / 4, 0];
+  const LEG_SECONDS = 0.8;
+
+  it.each(WALKERS)("$name", ({ model, scale, speed }) => {
+    const root = new THREE.Group();
+    const mesh = cloneModel(model)!;
+    mesh.scale.setScalar(scale);
+    root.add(mesh);
+    const body = findGaitBody(root)!;
+    const gait = createGait(body);
+    const spot = (name: string) => root.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+    const facingOf = (name: string) => {
+      const facing = new THREE.Vector3(0, 0, 1).transformDirection(root.getObjectByName(name)!.matrixWorld);
+      return Math.atan2(facing.x, facing.z);
+    };
+    const legLength = spot("LeftLegPivot").y;
+    const turnFrom = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+    const dt = 1 / 60;
+    const velocity = new THREE.Vector3();
+    let yaw = 0;
+    const asides: number[] = [];
+    const twists: number[] = [];
+    let shoulders = { least: Infinity, most: -Infinity };
+    let deepestBank = 0;
+    for (let frame = 0; frame < (TURNS.length * LEG_SECONDS) / dt; frame += 1) {
+      const course = TURNS[Math.floor((frame * dt) / LEG_SECONDS)]!;
+      velocity.x += (Math.sin(course) * speed - velocity.x) * dt * 15;
+      velocity.z += (Math.cos(course) * speed - velocity.z) * dt * 15;
+      root.position.addScaledVector(velocity, dt);
+      yaw = turnToward(yaw, Math.atan2(velocity.x, velocity.z), dt);
+      body.bodyPivot.rotation.y = yaw;
+      gait.step(dt, true);
+      root.updateMatrixWorld(true);
+      for (const side of ["Left", "Right"]) {
+        const leg = spot(`${side}AnklePivot`).sub(spot(`${side}LegPivot`));
+        const aside = leg.x * Math.cos(yaw) - leg.z * Math.sin(yaw);
+        asides.push(Math.abs(aside) / legLength);
+        const kneeFacing = new THREE.Vector3(1, 0, 0).transformDirection(root.getObjectByName(`${side}KneePivot`)!.matrixWorld);
+        const footFacing = new THREE.Vector3(1, 0, 0).transformDirection(root.getObjectByName(`${side}AnklePivot`)!.matrixWorld);
+        twists.push(kneeFacing.angleTo(footFacing));
+      }
+      const twist = turnFrom(yaw, facingOf("SpinePivot"));
+      shoulders = { least: Math.min(shoulders.least, twist), most: Math.max(shoulders.most, twist) };
+      const up = new THREE.Vector3(0, 1, 0).transformDirection(body.spine.matrixWorld);
+      deepestBank = Math.max(deepestBank, up.angleTo(new THREE.Vector3(0, 1, 0)));
+    }
+    asides.sort((a, b) => a - b);
+    expect(asides[Math.floor(asides.length * 0.95)], "legs swing forward and back, not out to the side").toBeLessThan(0.5);
+    expect(asides.at(-1), "a leg never does the splits").toBeLessThan(0.85);
+    twists.sort((a, b) => a - b);
+    expect(twists[Math.floor(twists.length * 0.97)], "a foot points where its knee points").toBeLessThan(1.1);
+    expect(shoulders.most - shoulders.least, "shoulders turn against the hips").toBeGreaterThan(0.2);
+    expect(deepestBank, "the body leans into a turn").toBeGreaterThan(0.15);
+    expect(deepestBank).toBeLessThan(0.8);
   });
 });

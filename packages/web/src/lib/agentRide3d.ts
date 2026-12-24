@@ -82,6 +82,8 @@ const DESK_HOP_ARM_SWING = -1.4;
 const BESIDE_CHAIR = 1.1;
 const JOINTS = [
   "BodyPivot",
+  "SpinePivot",
+  "NeckPivot",
   "HeadPivot",
   ...["Left", "Right"].flatMap((side) => ["Leg", "Knee", "Ankle", "Arm", "Elbow", "Hand"].map((part) => `${side}${part}Pivot`)),
 ];
