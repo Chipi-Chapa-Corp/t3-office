@@ -103,19 +103,19 @@ export interface OfficeMcpContext {
   readonly boards: BoardArtist;
   readonly bearerToken?: string;
   readonly requireAuth?: boolean;
-  readonly isHostOwner?: (hostId: string, userId: string, name: string) => boolean;
-  readonly isHostPresent?: (hostId: string) => boolean;
-  readonly getVakhterHostId?: () => string | null;
-  readonly getVakhterThreads?: () => ReadonlyArray<{
+  readonly isHostOwner: (hostId: string, userId: string, name: string) => boolean;
+  readonly isHostPresent: (hostId: string) => boolean;
+  readonly getVakhterHostId: () => string | null;
+  readonly getVakhterThreads: () => ReadonlyArray<{
     readonly hostId: string;
     readonly threadId: string;
     readonly ownerName: string;
   }>;
-  readonly getActiveVakhterSpeaker?: (hostId?: string) => {
+  readonly getActiveVakhterSpeaker: (hostId?: string) => {
     readonly userId: string;
     readonly displayName: string;
   } | null;
-  readonly resolveOwnerByToken?: (token: string) => {
+  readonly resolveOwnerByToken: (token: string) => {
     readonly userId: string;
     readonly displayName: string;
     readonly hostId?: string;
@@ -139,7 +139,6 @@ const OWNER_ONLY_T3_TOOL_PREFIXES = [
 ];
 
 const OWNER_ONLY_T3_TOOLS = new Set([
-  "t3_thread_launch",
   "create_threads",
   "delegate_task",
 ]);
@@ -172,12 +171,10 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
   const bearer = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
   const candidateToken =
     ownerHeaderToken || queryOwnerToken || (bearer && bearer !== ctx.bearerToken ? bearer : "");
-  if (candidateToken && ctx.resolveOwnerByToken) {
+  if (candidateToken) {
     const owner = ctx.resolveOwnerByToken(candidateToken);
     if (owner) {
-      const hostActiveSpeaker = owner.hostId
-        ? (ctx.getActiveVakhterSpeaker?.(owner.hostId) ?? null)
-        : null;
+      const hostActiveSpeaker = owner.hostId ? ctx.getActiveVakhterSpeaker(owner.hostId) : null;
       if (hostActiveSpeaker) {
         return {
           userId: hostActiveSpeaker.userId,
@@ -186,11 +183,10 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
           hostId: owner.hostId ?? null,
         };
       }
-      const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
-      const vakhterHostId = ctx.getVakhterHostId?.() ?? null;
+      const activeSpeaker = ctx.getActiveVakhterSpeaker();
+      const vakhterHostId = ctx.getVakhterHostId();
       const isTokenFromVakhterHost =
         vakhterHostId !== null &&
-        ctx.isHostOwner !== undefined &&
         ctx.isHostOwner(vakhterHostId, owner.userId, owner.displayName);
       if (activeSpeaker && isTokenFromVakhterHost && !owner.hostId) {
         return {
@@ -212,9 +208,7 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
 }
 
 function getVisibleHosts(ctx: OfficeMcpContext): readonly T3HostSummary[] {
-  const all = ctx.getHosts();
-  if (!ctx.isHostPresent) return all;
-  return all.filter((h) => ctx.isHostPresent!(h.id));
+  return ctx.getHosts().filter((h) => ctx.isHostPresent(h.id));
 }
 
 function isRequesterHostOwner(
@@ -223,11 +217,7 @@ function isRequesterHostOwner(
   host: T3HostSummary,
 ): boolean {
   if (requester.source === "anonymous") return false;
-  if (ctx.isHostOwner) {
-    return ctx.isHostOwner(host.id, requester.userId ?? "", requester.displayName ?? "");
-  }
-  if (!requester.displayName) return false;
-  return host.ownerName.trim().toLowerCase() === requester.displayName.trim().toLowerCase();
+  return ctx.isHostOwner(host.id, requester.userId ?? "", requester.displayName ?? "");
 }
 
 function listPeople(ctx: OfficeMcpContext): readonly Person[] {
@@ -288,8 +278,7 @@ function isVakhterThread(
   hostId: string,
   threadId: string,
 ): boolean {
-  const list = ctx.getVakhterThreads?.() ?? [];
-  return list.some((t) => t.hostId === hostId && t.threadId === threadId);
+  return ctx.getVakhterThreads().some((t) => t.hostId === hostId && t.threadId === threadId);
 }
 
 function openRoomsForLaunchedThreads(ctx: OfficeMcpContext, hostId: string, result: unknown): void {
@@ -307,7 +296,7 @@ function checkThreadReadAccess(
   host: T3HostSummary,
   threadId: string,
 ): { readonly allowed: true } | { readonly allowed: false; readonly error: string } {
-  if (ctx.isHostPresent && !ctx.isHostPresent(host.id)) {
+  if (!ctx.isHostPresent(host.id)) {
     return {
       allowed: false,
       error: `Access denied: ${host.ownerName} is not currently in T3 Office.`,
@@ -335,7 +324,7 @@ function checkThreadWriteAccess(
   host: T3HostSummary,
   threadId: string,
 ): { readonly allowed: true } | { readonly allowed: false; readonly error: string } {
-  if (ctx.isHostPresent && !ctx.isHostPresent(host.id)) {
+  if (!ctx.isHostPresent(host.id)) {
     return {
       allowed: false,
       error: `Access denied: ${host.ownerName} is not currently in T3 Office.`,
@@ -415,6 +404,26 @@ const PLACEMENT_SPOT_ENUM = [
   "bottom_right",
 ] as const;
 type PlacementSpot = (typeof PLACEMENT_SPOT_ENUM)[number];
+
+const ACTOR_NAME = {
+  type: "string",
+  description: "Optional actor label for the activity feed (default 'Вахтёр').",
+};
+
+const HOST_OF_THREAD = {
+  type: "string",
+  description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
+};
+
+const MODEL_SELECTION = {
+  type: "object",
+  properties: {
+    instanceId: { type: "string" },
+    model: { type: "string" },
+    options: { type: "object" },
+  },
+  required: ["instanceId", "model"],
+};
 
 const HALLWAY_ALIASES = new Set(["hallway", "corridor", "lobby", "main", "коридор", "холл"]);
 
@@ -552,10 +561,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
           type: "number",
           description: "Rotation in degrees (e.g. 0, 90, 180, 270; default 0).",
         },
-        actorName: {
-          type: "string",
-          description: "Optional actor label for the activity feed (default 'Вахтёр').",
-        },
+        actorName: ACTOR_NAME,
       },
       required: ["kind"],
       additionalProperties: false,
@@ -605,10 +611,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
           type: "number",
           description: "New rotation in degrees (omit to keep current rotation).",
         },
-        actorName: {
-          type: "string",
-          description: "Optional actor label for the activity feed (default 'Вахтёр').",
-        },
+        actorName: ACTOR_NAME,
       },
       required: ["furnitureId"],
       additionalProperties: false,
@@ -632,10 +635,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
           maxItems: 40,
           description: "Multiple furniture ids to remove in one call.",
         },
-        actorName: {
-          type: "string",
-          description: "Optional actor label for the activity feed (default 'Вахтёр').",
-        },
+        actorName: ACTOR_NAME,
       },
       additionalProperties: false,
     },
@@ -666,10 +666,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
           description:
             "For vending_machine or espresso_bar: optional name of a person on the map to hand the drink to.",
         },
-        actorName: {
-          type: "string",
-          description: "Optional actor label for the activity feed (default 'Вахтёр').",
-        },
+        actorName: ACTOR_NAME,
       },
       required: ["furnitureId"],
       additionalProperties: false,
@@ -695,10 +692,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
           type: "string",
           description: "Optional jukebox furnitureId (defaults to the first jukebox on the map).",
         },
-        actorName: {
-          type: "string",
-          description: "Optional actor label for the activity feed (default 'Вахтёр').",
-        },
+        actorName: ACTOR_NAME,
       },
       required: ["action"],
       additionalProperties: false,
@@ -749,10 +743,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        hostId: {
-          type: "string",
-          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
-        },
+        hostId: HOST_OF_THREAD,
         threadId: { type: "string" },
         view: { type: "string", enum: ["messages", "activity"] },
         itemId: { type: "string" },
@@ -774,10 +765,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        hostId: {
-          type: "string",
-          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
-        },
+        hostId: HOST_OF_THREAD,
         threadId: { type: "string" },
         message: { type: "string" },
         mode: { type: "string", enum: ["steer", "restart"], default: "steer" },
@@ -803,15 +791,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
         projectId: { type: "string" },
         scratch: { type: "boolean" },
         message: { type: "string" },
-        modelSelection: {
-          type: "object",
-          properties: {
-            instanceId: { type: "string" },
-            model: { type: "string" },
-            options: { type: "object" },
-          },
-          required: ["instanceId", "model"],
-        },
+        modelSelection: MODEL_SELECTION,
         runtimeMode: {
           type: "string",
           enum: ["approval-required", "auto-accept-edits", "auto", "full-access"],
@@ -849,20 +829,9 @@ const MCP_TOOLS: readonly McpToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        hostId: {
-          type: "string",
-          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
-        },
+        hostId: HOST_OF_THREAD,
         threadId: { type: "string" },
-        modelSelection: {
-          type: "object",
-          properties: {
-            instanceId: { type: "string" },
-            model: { type: "string" },
-            options: { type: "object" },
-          },
-          required: ["instanceId", "model"],
-        },
+        modelSelection: MODEL_SELECTION,
       },
       required: ["threadId"],
       additionalProperties: false,
@@ -875,10 +844,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        hostId: {
-          type: "string",
-          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
-        },
+        hostId: HOST_OF_THREAD,
         threadId: { type: "string" },
         action: {
           type: "string",
@@ -897,10 +863,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        hostId: {
-          type: "string",
-          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
-        },
+        hostId: HOST_OF_THREAD,
         threadId: { type: "string" },
         runId: { type: "string" },
         reason: { type: "string" },
@@ -1610,9 +1573,7 @@ function buildOverviewSnapshot(ctx: OfficeMcpContext) {
       connected: vakhter.connected,
       channelName: vakhter.channelName,
       phase: vakhter.phase,
-      threads: (ctx.getVakhterThreads?.() ?? []).filter(
-        (t) => !ctx.isHostPresent || ctx.isHostPresent(t.hostId),
-      ),
+      threads: ctx.getVakhterThreads().filter((t) => ctx.isHostPresent(t.hostId)),
     },
     gamesSummary: {
       totalStations: allGames.totalStations,
@@ -1750,7 +1711,7 @@ function resolveTargetHost(
         matchingHostIds.add(z.hostId);
       }
     }
-    for (const vt of ctx.getVakhterThreads?.() ?? []) {
+    for (const vt of ctx.getVakhterThreads()) {
       if (vt.threadId === threadIdHint) {
         matchingHostIds.add(vt.hostId);
       }
@@ -1773,6 +1734,17 @@ function resolveTargetHost(
     ok: false,
     error: `Specify hostId (or ownerName). Connected hosts: ${availableLabel}`,
   };
+}
+
+function listTargetHosts(ctx: OfficeMcpContext, hostQuery: string | undefined) {
+  if (hostQuery) {
+    const resolved = resolveTargetHost(ctx, hostQuery);
+    return resolved.ok ? [resolved] : resolved;
+  }
+  return getVisibleHosts(ctx)
+    .filter((h) => h.enabled && h.connected)
+    .map((host) => ({ host, adapter: ctx.getAdapter(host.id) }))
+    .filter((x): x is { host: T3HostSummary; adapter: T3HostAdapter } => x.adapter !== null);
 }
 
 function asObj(value: unknown): Record<string, unknown> | null {
@@ -2284,15 +2256,7 @@ async function executeTool(
   if (name === "office_t3_project_list") {
     const hostQuery = typeof args.hostId === "string" ? args.hostId : undefined;
     const layout = ctx.getLayout();
-    const targetHosts = hostQuery
-      ? (() => {
-          const r = resolveTargetHost(ctx, hostQuery);
-          return r.ok ? [r] : r;
-        })()
-      : getVisibleHosts(ctx)
-          .filter((h) => h.enabled && h.connected)
-          .map((host) => ({ host, adapter: ctx.getAdapter(host.id) }))
-          .filter((x): x is { host: T3HostSummary; adapter: T3HostAdapter } => x.adapter !== null);
+    const targetHosts = listTargetHosts(ctx, hostQuery);
     if (!Array.isArray(targetHosts)) {
       return { ok: false, errorMessage: targetHosts.error };
     }
@@ -2356,15 +2320,7 @@ async function executeTool(
     const layout = ctx.getLayout();
     const roomByThreadKey = new Map(layout.rooms.map((r) => [`${r.hostId}:${r.threadId}`, r]));
 
-    const targetHosts = hostQuery
-      ? (() => {
-          const r = resolveTargetHost(ctx, hostQuery);
-          return r.ok ? [r] : r;
-        })()
-      : getVisibleHosts(ctx)
-          .filter((h) => h.enabled && h.connected)
-          .map((host) => ({ host, adapter: ctx.getAdapter(host.id) }))
-          .filter((x): x is { host: T3HostSummary; adapter: T3HostAdapter } => x.adapter !== null);
+    const targetHosts = listTargetHosts(ctx, hostQuery);
     if (!Array.isArray(targetHosts)) {
       return { ok: false, errorMessage: targetHosts.error };
     }
@@ -2380,7 +2336,7 @@ async function executeTool(
     };
 
     const vakhterThreadsByHost = new Map<string, Array<{ readonly threadId: string; readonly ownerName: string }>>();
-    for (const vt of ctx.getVakhterThreads?.() ?? []) {
+    for (const vt of ctx.getVakhterThreads()) {
       let arr = vakhterThreadsByHost.get(vt.hostId);
       if (!arr) {
         arr = [];
