@@ -5,7 +5,7 @@ import { kitMaterials } from "./kitBatch.ts";
 import { packModel } from "./kitFormat.ts";
 import { Kit, KitMesh } from "./kitMesh.ts";
 import { surfaceMaterial } from "./surfaces.ts";
-import { facadeMaterial } from "./townMesh.ts";
+import { facadeMaterials } from "./townMesh.ts";
 
 const TILE = new THREE.PlaneGeometry().deleteAttribute("uv");
 const PANE = new THREE.PlaneGeometry();
@@ -27,7 +27,7 @@ function kitSwatch(material: THREE.Material): KitMesh {
 
 export function createWorldSwatches(): readonly THREE.Object3D[] {
   return [
-    ...[surfaceMaterial, facadeMaterial, grassMaterial, shopGlass].map((material) => new THREE.Mesh(TILE, material)),
+    ...[surfaceMaterial, ...Object.values(facadeMaterials), grassMaterial, shopGlass].map((material) => new THREE.Mesh(TILE, material)),
     ...[partitionGlass, shopGlass].map((material) => new THREE.InstancedMesh(PANE, material, 1)),
     ...Object.values(kitMaterials).map(kitSwatch),
   ];

@@ -176,7 +176,7 @@ export class TownPlan implements Relief {
   lamp(x: number, z: number, rotY = 0): void {
     if (isInShopsWay(this.entrances, x, z) || this.placements.some((other) => other.asset === "lamp" && Math.hypot(other.x - x, other.z - z) < LAMP.apart)) return;
     this.put("lamp", x, z, rotY);
-    this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6 });
+    this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6, isLamp: true });
   }
 
   block(quad: Quad, holes: readonly Quad[] = []): void {

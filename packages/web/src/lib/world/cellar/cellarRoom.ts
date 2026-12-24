@@ -59,7 +59,7 @@ export class CellarRoom implements Fixture {
 
   #moveIn({ shell, kit }: FittedCellar): void {
     this.#kit = new Kit(kit);
-    this.#walls = wrapTown([shell]);
+    this.#walls = wrapTown([shell], "indoors");
     const placements = furnishCellar(this.#cellar);
     this.#goods = new KitBatch(this.#kit, placements, "shop");
     this.#party.furnish(this.#goods, placements);
