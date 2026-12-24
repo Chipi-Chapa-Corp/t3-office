@@ -1,5 +1,5 @@
 import { designPlot, type Trade } from "../houseRow.ts";
-import { isOverGrate } from "../houses/steam.ts";
+import { isAtLouvre } from "../houses/steam.ts";
 import { LANE_Y, WALK_WIDTH } from "../levels.ts";
 import { type Footing, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
 import { quarterStops } from "../roads.ts";
@@ -211,7 +211,7 @@ function liveAtWall(town: TownPlan, turn: number, standAt: (share: number, out: 
     const spots = Array.from({ length: 40 }, (_, i) => standAt(share, WALK_WIDTH + 0.4 + i * 0.1));
     const wall = spots.findIndex(({ x, z }) => !isClear(town, x, z, room));
     const [spot, street] = [spots[wall - 1], spots[0]!];
-    if (!spot || !isFree(spot) || town.buildings.some((house) => isOverGrate(house, spot.x, spot.z))) continue;
+    if (!spot || !isFree(spot) || town.buildings.some((house) => isAtLouvre(house, spot.x, spot.z))) continue;
     return town.put(asset, spot.x, spot.z, Math.atan2(street.x - spot.x, street.z - spot.z));
   }
 }

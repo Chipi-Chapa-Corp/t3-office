@@ -9,7 +9,7 @@ import { dutchGable } from "./houses/gables.ts";
 import { climbFront } from "./houses/greenery.ts";
 import { type Dress, eavesOf, type Front, type House, isOpen, isTouching, type Lot, type Side, TOWER } from "./houses/house.ts";
 import { sill, surround, WHITE } from "./houses/ornaments.ts";
-import { kitchenGrate } from "./houses/steam.ts";
+import { kitchenLouvre } from "./houses/steam.ts";
 import { dressDeco, dressLoft, LOFT_STONE } from "./houses/studio.ts";
 import { dressTerrace, terraceBay } from "./houses/terrace.ts";
 import { cornerTurret } from "./houses/turret.ts";
@@ -70,7 +70,7 @@ function raiseFront(site: Site, house: House, look: Look, front: Front): void {
   const { w, style } = b;
   if (b.sign >= 0) {
     raiseShopfront(site, b);
-    kitchenGrate(site, b);
+    kitchenLouvre(site, b);
   } else groundFloor(site, house, baseOf(b));
   const lean = style === "canal" ? CANAL_LEAN : 0;
   site.within((turret * (front.w - w)) / 2, 0, -DOOR_ZONE * lean, 0, () => {

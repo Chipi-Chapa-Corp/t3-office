@@ -11,7 +11,7 @@ const PUFFS = 9;
 const SPARK = 0.04;
 const SHAFT = 0x1a1c20;
 const HOT_KITCHENS: ReadonlySet<string | undefined> = new Set(["BAKERY", "RAMEN", "PIZZA"]);
-const GRATE = { w: 0.9, d: 0.42, out: 0.36, bars: 9, clear: 1.6 } as const;
+const LOUVRE = { w: 0.8, h: 0.21, out: 0.14, slats: 4, clear: 1.6 } as const;
 
 interface Vapour {
   readonly size: number;
@@ -29,24 +29,24 @@ function hasKitchen({ sign }: Building): boolean {
   return HOT_KITCHENS.has(BOARDS[sign]);
 }
 
-function grateAcross(building: Building): number {
+function louvreAcross(building: Building): number {
   const shop = planShop(building);
   return cellCentre(shop, shop.door === 0 ? shop.cells - 1 : 0);
 }
 
-export function isOverGrate(building: Building, x: number, z: number): boolean {
+export function isAtLouvre(building: Building, x: number, z: number): boolean {
   if (!hasKitchen(building)) return false;
   const { across, out } = toLocalSpot(building, x, z);
-  return Math.abs(across - grateAcross(building)) < GRATE.clear && out > 0 && out < GRATE.clear;
+  return Math.abs(across - louvreAcross(building)) < LOUVRE.clear && out > 0 && out < LOUVRE.clear;
 }
 
-export function kitchenGrate({ stone }: Site, building: Building): void {
+export function kitchenLouvre({ stone }: Site, building: Building): void {
   if (!hasKitchen(building)) return;
-  const x = grateAcross(building);
-  const { w, d, out, bars } = GRATE;
-  const z = out + d / 2;
-  stone.box(x, 0, z, w, 0.012, d, SHAFT);
-  for (const rim of [out, out + d]) stone.box(x, 0, rim, w + 0.05, 0.03, 0.05, IRON);
-  for (let i = 0; i <= bars; i += 1) stone.box(x + (i / bars - 0.5) * w, 0, z, 0.035, 0.026, d, IRON);
-  puffs(stone, x, 0.03, z, seeded(building.seed + 11)(), KITCHEN);
+  const x = louvreAcross(building);
+  const { w, h, out, slats } = LOUVRE;
+  stone.box(x, 0, out / 2, w, h, out - 0.03, SHAFT);
+  stone.box(x, h, out / 2, w + 0.08, 0.03, out + 0.03, IRON);
+  for (const side of [-1, 1]) stone.box(x + (side * w) / 2, 0, out / 2, 0.04, h, out, IRON);
+  for (let i = 0; i < slats; i += 1) stone.box(x, ((i + 0.3) / slats) * h, out / 2, w, 0.022, out, IRON);
+  puffs(stone, x, h * 0.6, out + SPARK, seeded(building.seed + 11)(), KITCHEN);
 }
