@@ -116,6 +116,8 @@ import {
   shouldIgnoreGlobalVakhterShortcut,
 } from "./lib/keyboardShortcuts.ts";
 import { getDiscordActivity } from "./lib/discordActivity.ts";
+import { announceJoined, leaveAfterHandover, useLiveUpdate } from "./lib/liveUpdate.tsx";
+import { useSurvivingState } from "./lib/pageState.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
@@ -338,9 +340,9 @@ export function App() {
   const composerDraft = useMemo(() => new ComposerDraft(), []);
   const draftStorageKeyRef = useRef<string>("");
   const canWriteActiveZoneRef = useRef<boolean>(false);
-  const [attachmentsByKey, setAttachmentsByKey] = useState<
+  const [attachmentsByKey, setAttachmentsByKey] = useSurvivingState<
     Record<string, UploadAttachmentInput[]>
-  >({});
+  >("draft-attachments", {});
   const [avatarColorMap, setAvatarColorMap] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );
@@ -348,7 +350,7 @@ export function App() {
   const [isSelfTyping, setIsSelfTyping] = useState(false);
   const [isSelfSpeaking, setIsSelfSpeaking] = useState(false);
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
-  const [showAudioMixer, setShowAudioMixer] = useState(false);
+  const [showAudioMixer, setShowAudioMixer] = useSurvivingState("audio-mixer", false);
   const [mixerVolumes, setMixerVolumes] = useState<AudioMixerVolumes>(() =>
     soundEngine.getMixerVolumes(),
   );
@@ -387,9 +389,9 @@ export function App() {
       realtimeMatchListenersRef.current.delete(listener);
     };
   }, []);
-  const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
-  const [threadFilter, setThreadFilter] = useState("");
-  const [menuItemId, setMenuItemId] = useState<string | null>(null);
+  const [showAddThreadMenu, setShowAddThreadMenu] = useSurvivingState("thread-menu", false);
+  const [threadFilter, setThreadFilter] = useSurvivingState("thread-filter", "");
+  const [menuItemId, setMenuItemId] = useSurvivingState<string | null>("furniture-menu", null);
   const menuItem = menuItemId ? furniture.find((item) => item.id === menuItemId) : null;
   const closeFurnitureMenu = () => setMenuItemId(null);
   const lastVehicleRef = useRef<VehicleKind | null>(
@@ -405,22 +407,22 @@ export function App() {
     })(),
   );
   const selfVehicleRef = useRef<VehicleKind | null>(null);
-  const [buildMode, setBuildMode] = useState(false);
-  const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
+  const [buildMode, setBuildMode] = useSurvivingState("build-mode", false);
+  const [buildTool, setBuildTool] = useSurvivingState<FurnitureKind | "delete">("build-tool", "sofa");
   const handleToggleBuildDelete = useCallback(
     () => setBuildTool((curr) => (curr === "delete" ? "sofa" : "delete")),
     [],
   );
   const handleCloseBuildMode = useCallback(() => setBuildMode(false), []);
-  const [expandedChatOpen, setExpandedChatOpen] = useState(false);
+  const [expandedChatOpen, setExpandedChatOpen] = useSurvivingState("expanded-chat", false);
   const expandedChatBackdropDismiss = useBackdropDismiss(() => setExpandedChatOpen(false));
-  const [showQuickLaunch, setShowQuickLaunch] = useState(false);
-  const [showThreadComposer, setShowThreadComposer] = useState(false);
+  const [showQuickLaunch, setShowQuickLaunch] = useSurvivingState("quick-launch", false);
+  const [composerZoneId, setComposerZoneId] = useSurvivingState<string | null>("composer-zone", null);
   const bubbleAnchorElsRef = useRef<Map<string, HTMLElement>>(new Map());
   const [preferredProjectId, setQuickProjectId] = useState<string>(
     () => localStorage.getItem(STORAGE_PROJECT_KEY) ?? "",
   );
-  const [quickWorktree, setQuickWorktree] = useState(false);
+  const [quickWorktree, setQuickWorktree] = useSurvivingState("quick-worktree", false);
   const [quickModelSelection, setQuickModelSelection] = useState<T3ModelSelection | null>(
     loadInitialModelSelection,
   );
@@ -444,11 +446,13 @@ export function App() {
   const [matchLink] = useState(() => new MatchLink((message) => clientRef.current?.send(message)));
   const [frontendBuild, setFrontendBuild] = useState<FrontendBuildInfo | null>(null);
 
-  useEffect(() => {
-    if (frontendBuild && !activeMiniGame) {
-      window.__T3_OFFICE_HOT__?.applyUpdate(frontendBuild);
-    }
-  }, [activeMiniGame, frontendBuild]);
+  useLiveUpdate(
+    frontendBuild,
+    Boolean(activeMiniGame || activeStand || mediaLightbox || walkTarget) ||
+      showHostModal ||
+      recording ||
+      holdingDrinkBtn,
+  );
   const micRef = useRef<MicCaptureSession | null>(null);
   const threadPopoverRef = useRef<HTMLDivElement | null>(null);
   const recordingRef = useRef(false);
@@ -524,6 +528,7 @@ export function App() {
     };
     window.addEventListener("pointerdown", unlockOnGesture, { capture: true, passive: true });
     window.addEventListener("keydown", unlockOnGesture, { capture: true, passive: true });
+    if (navigator.userActivation?.hasBeenActive) soundEngine.unlock();
     return () => {
       window.removeEventListener("pointerdown", unlockOnGesture, true);
       window.removeEventListener("keydown", unlockOnGesture, true);
@@ -609,7 +614,7 @@ export function App() {
         setBuildMode(false);
         setShowAddThreadMenu(false);
         setShowQuickLaunch(false);
-        setShowThreadComposer(false);
+        setComposerZoneId(null);
       }
     };
     const onCaptureKeyDown = (e: KeyboardEvent) => {
@@ -761,6 +766,7 @@ export function App() {
           }
           matchLink.onJoined(msg.serverTimeMs);
           setJoined(true);
+          announceJoined();
           return;
         }
         if (msg.type === "leaderboard_sync") {
@@ -1114,7 +1120,8 @@ export function App() {
     if (!isDiscordActivity() || identityProvider.rememberedIdentity()) client.connect();
     return () => {
       micRef.current?.stop();
-      client.close();
+      client.mute();
+      leaveAfterHandover(() => client.close());
     };
   }, [avatarStore, showError, identityReady, matchLink]);
 
@@ -2326,13 +2333,17 @@ export function App() {
   }, [selfId]);
 
   const activeZoneId = activeZone?.id ?? null;
+  const hasBeenInZoneRef = useRef(false);
   useEffect(() => {
-    setShowThreadComposer(false);
-  }, [activeZoneId]);
+    hasBeenInZoneRef.current ||= activeZoneId !== null;
+    if (hasBeenInZoneRef.current) {
+      setComposerZoneId((zoneId) => (zoneId === activeZoneId ? zoneId : null));
+    }
+  }, [activeZoneId, setComposerZoneId]);
 
   const threadComposer = isInAgentZone && activeZone.writable &&
     !activeZone.targetThreadId?.startsWith("thread:subagent:");
-  const threadComposerOpen = threadComposer && showThreadComposer;
+  const threadComposerOpen = threadComposer && composerZoneId === activeZoneId;
   const threadSettings = threadComposer && !isInVakhterZone && activeZoneHost &&
     (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
       <ModelSelectorBar
@@ -2363,7 +2374,7 @@ export function App() {
         const sent = handleSendMessage(text, mode, attachments);
         if (sent) {
           setShowQuickLaunch(false);
-          if (!expandedChatOpen) setShowThreadComposer(false);
+          if (!expandedChatOpen) setComposerZoneId(null);
         }
         return sent;
       }}
@@ -2941,7 +2952,7 @@ export function App() {
                   model={activeThreadModelSelection?.model}
                   settings={threadSettings}
                   onExpand={() => setExpandedChatOpen(true)}
-                  onClose={() => setShowThreadComposer(false)}
+                  onClose={() => setComposerZoneId(null)}
                 >
                   {composer}
                 </WorldComposer>
@@ -2993,7 +3004,7 @@ export function App() {
                   type="button"
                   className="floating-new-task-pill"
                   onPointerDown={(event) => event.stopPropagation()}
-                  onClick={() => setShowThreadComposer(true)}
+                  onClick={() => setComposerZoneId(activeZoneId)}
                 >
                   <Plus size={16} />
                   New Message

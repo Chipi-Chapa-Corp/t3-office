@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getModelLoadProgress, onModelLoadProgress } from "../lib/modelLoader.ts";
 import { reachLaunchStage } from "../lib/launchTimings.ts";
+import { announceReady } from "../lib/liveUpdate.tsx";
 import "./OfficeLoader.css";
 
 export interface OfficeLoaderProps {
@@ -105,7 +106,12 @@ export function OfficeLoader({
     return () => window.clearTimeout(timer);
   }, [phase]);
 
-  if (blockedByJoinModal || phase === "suspended" || phase === "dismissed") {
+  const isHidden = blockedByJoinModal || phase === "suspended" || phase === "dismissed";
+  useEffect(() => {
+    if (isHidden) announceReady();
+  }, [isHidden]);
+
+  if (isHidden) {
     return null;
   }
 

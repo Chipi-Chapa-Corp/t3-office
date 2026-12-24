@@ -3075,6 +3075,7 @@ export async function startOfficeServer(
           }
         }
       }
+      const isReturning = office.getAvatar(targetAvatarId) !== null;
       const avatar = office.addAvatar({
         id: targetAvatarId,
         name: effectiveName,
@@ -3128,6 +3129,7 @@ export async function startOfficeServer(
         }
       }
       broadcast({ type: "avatar_updated", avatar });
+      if (isReturning) return;
       activityTracker.recordActivity({
         kind: "join",
         actorName: avatar.name,

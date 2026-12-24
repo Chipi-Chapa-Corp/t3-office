@@ -16,7 +16,7 @@ export class RoomClient {
   #closedManually = false;
   #reconnectTimer: number | null = null;
   #reconnectAttempts = 0;
-  readonly #callbacks: RoomClientCallbacks;
+  #callbacks: RoomClientCallbacks;
 
   constructor(callbacks: RoomClientCallbacks) {
     this.#callbacks = callbacks;
@@ -75,6 +75,10 @@ export class RoomClient {
     if (this.#ws && this.#ws.readyState === WebSocket.OPEN) {
       this.#ws.send(pcm16);
     }
+  }
+
+  mute(): void {
+    this.#callbacks = { onOpen() {}, onMessage() {}, onClose() {} };
   }
 
   close(): void {
