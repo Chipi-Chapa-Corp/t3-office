@@ -70,12 +70,13 @@ export class Elsewheres {
   #journey: Journey | null = null;
   #arrival: string | null = null;
   #raised: Raised | null = null;
-  #darkness = 0;
+  #darkness: number;
 
   constructor(store: ElsewhereStore, benches: BenchStore, traveller: Traveller) {
     this.#store = store;
     this.#benches = benches;
     this.#traveller = traveller;
+    this.#darkness = this.isAway ? 1 : 0;
   }
 
   get living(): LivingElsewhere | null {

@@ -128,14 +128,15 @@ export function doorLeaf(a: Carver): void {
 }
 
 const HEAT = [0xffc070, 0xff9a40, 0xe86a1c, 0xb8420c, 0x7a2406, 0x3c0f03, 0x140401] as const;
+const SHADES = 9;
 
 export function speakingMouth(a: Carver): void {
-  const [columns, steps] = [28, (HEAT.length - 1) * 3] as const;
+  const [columns, steps] = [24, (HEAT.length - 1) * SHADES] as const;
   const loops = Array.from({ length: steps + 1 }, (_, ring) => Array.from({ length: columns + 1 }, (_, i): Vec => {
     const [across, rise] = [Math.cos((i / columns) * TAU), Math.sin((i / columns) * TAU)];
     const share = ring / steps;
     const [wide, high] = [0.335 * share ** 0.8, 0.2 * share];
     return [Math.sign(across) * Math.abs(across) ** 0.55 * wide, -0.56 + share * 0.034, 1.915 + share * 0.03 + Math.sign(rise) * Math.abs(rise) ** 0.6 * high];
   }));
-  a.sheet(loops, [0, 5, 1.95], (ring) => ({ color: blend(HEAT[Math.floor(ring / 3)]!, HEAT[Math.floor(ring / 3) + 1]!, (ring % 3) / 3), code: GLOW_CODE }), 80);
+  a.sheet(loops, [0, 5, 1.95], (ring) => ({ color: blend(HEAT[Math.floor(ring / SHADES)]!, HEAT[Math.floor(ring / SHADES) + 1]!, (ring % SHADES) / SHADES), code: GLOW_CODE }), 80);
 }
