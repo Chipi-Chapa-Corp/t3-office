@@ -152,13 +152,19 @@ export class ThingHands {
     this.#kick(world);
   }
 
-  hint(world: HandsWorld): ThingHint | null {
+  isWishingForSeat({ selfId }: HandsWorld): boolean {
+    const held = this.#store.heldBy(selfId);
+    const type = held && !held.isUsed ? specOf(held.id)!.use.type : null;
+    return type === "read" || type === "eat";
+  }
+
+  hint(world: HandsWorld, rivalDistance: number): ThingHint | null {
     const { self, selfId, elevation } = world;
     const held = this.#store.heldBy(selfId);
     const isFresh = performance.now() - this.#changedAt < HINT_LINGERS_MS;
     const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
     if (held) return isFresh ? { at: overhead, keys: hintHeld(held, specOf(held.id)!) } : null;
-    const nearest = this.#nearest(world, Infinity);
+    const nearest = this.#nearest(world, rivalDistance);
     if (nearest) {
       const { spec, spot } = nearest;
       const above = spec.isSolid ? 1.35 : 0.45;

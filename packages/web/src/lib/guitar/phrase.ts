@@ -6,6 +6,7 @@ export const SAMPLE_RATE = 32000;
 const RING_OUT = 1.6;
 const FADE = 0.5;
 const LOUDEST = 0.86;
+const EVEN_POWER = 0.16;
 const STILL_MOVING = 0.35;
 const LEAST_DELAY = 0.2;
 
@@ -111,7 +112,9 @@ export function renderPhrase(voice: Voice, chord: number): Signal {
     for (let i = 0; i < out.length; i += 1) out[i] = Math.tanh(out[i]! * push);
   }
   soften(out, top);
-  const level = LOUDEST / peakOf(out);
+  const played = out.subarray(0, BAR * SAMPLE_RATE);
+  const power = Math.sqrt(played.reduce((sum, value) => sum + value * value, 0) / played.length);
+  const level = Math.min(LOUDEST / peakOf(out), EVEN_POWER / power);
   const fade = FADE * SAMPLE_RATE;
   return out.map((value, i) => value * level * Math.min(1, (out.length - i) / fade));
 }

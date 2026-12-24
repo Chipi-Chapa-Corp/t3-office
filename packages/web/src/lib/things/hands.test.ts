@@ -129,7 +129,7 @@ describe("using what is in the hands", () => {
     press("E");
     expect(hands.pressSignal("Digit2", world)).toBe(false);
     press("E");
-    expect(hands.hint(world)?.keys).toContainEqual(["1-8", "Strum"]);
+    expect(hands.hint(world, Infinity)?.keys).toContainEqual(["1-8", "Strum"]);
     expect(hands.pressSignal("Digit9", world)).toBe(false);
     expect(hands.pressSignal("Digit2", world)).toBe(true);
     expect(sent.at(-1)).toEqual({ type: "signal_thing", id: "dreadnought:home", signal: 1 });
