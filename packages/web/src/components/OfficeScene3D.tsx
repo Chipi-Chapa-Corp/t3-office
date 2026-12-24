@@ -913,6 +913,10 @@ function setRoomLabelContent(el: HTMLDivElement, title: string, locked: boolean)
   el.appendChild(span);
 }
 
+function describePerson({ name, doNotDisturb }: AvatarState): string {
+  return doNotDisturb ? `${name} 🌙` : name;
+}
+
 function setPlayerLabelContent(
   el: HTMLDivElement,
   name: string,
@@ -1998,7 +2002,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       playerRigsRef.current.set(avatar.id, rig);
       if (layer) {
         const el = document.createElement("div");
-        setPlayerLabelContent(el, avatar.name, avatar.color, isSelf);
+        setPlayerLabelContent(el, describePerson(avatar), avatar.color, isSelf);
         layer.appendChild(el);
         playerLabelElsRef.current.set(avatar.id, el);
       }
@@ -3095,7 +3099,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           avatarsChanged = true;
           if (layer) {
             const el = document.createElement("div");
-            setPlayerLabelContent(el, avatar.name, avatar.color, isSelf);
+            setPlayerLabelContent(el, describePerson(avatar), avatar.color, isSelf);
             layer.appendChild(el);
             playerLabelElsRef.current.set(avatar.id, el);
           }
@@ -3107,7 +3111,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ringMat.opacity = isSelf ? 0.36 : 0.2;
           const labelEl = playerLabelElsRef.current.get(avatar.id);
           if (labelEl) {
-            setPlayerLabelContent(labelEl, avatar.name, avatar.color, isSelf);
+            setPlayerLabelContent(labelEl, describePerson(avatar), avatar.color, isSelf);
           }
         }
         if (isSelf && !localPosRef.current) {
