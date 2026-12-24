@@ -3,7 +3,7 @@ import type { TownSeat } from "../world/seats.ts";
 import type { LivingVenue, VenueFrame } from "./livingVenue.ts";
 import type { Venues } from "./venues.ts";
 
-export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" | "isLocked" | "notesIn"> {
+export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" | "notesIn"> {
   readonly #all: readonly Venues[];
 
   constructor(all: readonly Venues[]) {
@@ -16,6 +16,10 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" 
 
   get homes(): readonly LivingVenue[] {
     return this.#all.flatMap(({ homes }) => homes);
+  }
+
+  isLocked(key: object): boolean {
+    return this.#all.some((venues) => venues.isLocked(key));
   }
 
   livingIn(key: object): LivingVenue | null {
