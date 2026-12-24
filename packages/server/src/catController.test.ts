@@ -153,6 +153,17 @@ describe("the day of the cat", () => {
     expect(cat.getPetters()).toEqual([]);
   });
 
+  it("is not reached through a wall", () => {
+    const { cat, plans, live, stand, now } = office([{ ...placed("sofa", "sofa", 0.5), y: hall.y + 12 }]);
+    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
+    const { x } = cat.getPlan().spot;
+    for (const [id, y] of [["behind", hall.y - 3], ["before", hall.y + 30]] as const) {
+      stand({ id, x, y });
+      cat.pet(id, true);
+      expect(cat.getPetters()).toEqual(id === "before" ? [id] : []);
+    }
+  });
+
   it("is walked around by the janitor while she lies on the floor", () => {
     const strokes = [{ id: "g", authorId: "a", authorName: "a", color: "#fff", radius: 0.3, surface: "floor" as const, nx: 0, ny: 1, nz: 0, points: [{ x: (hall.x + hall.w * 0.9) * WORLD_SCALE, y: 0, z: (hall.y + hall.h * 0.5) * WORLD_SCALE }], timestamp: 0 }];
     const nearestTo = (lying: Point2D | null) => {

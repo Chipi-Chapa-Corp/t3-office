@@ -1,4 +1,4 @@
-import { type CatPlan, catStage, isCatInReach } from "@t3-office/protocol";
+import { type CatPlan, type OfficeLayout, catStage, isCatInReach } from "@t3-office/protocol";
 import * as THREE from "three";
 import { publicAssetUrl } from "../appUrl.ts";
 import type { Crowd } from "../people/crowd.ts";
@@ -88,8 +88,8 @@ export class Zaplatka {
     return this.#petters.includes(id);
   }
 
-  hint(id: string, { x, y, angle }: { readonly x: number; readonly y: number; readonly angle: number }): ThingHint | null {
-    if (!this.#plan || this.isUnderWay || !isCatInReach(this.#plan, { x, y })) return null;
+  hint(id: string, { x, y, angle }: { readonly x: number; readonly y: number; readonly angle: number }, layout: OfficeLayout): ThingHint | null {
+    if (!this.#plan || this.isUnderWay || !isCatInReach(this.#plan, { x, y }, layout)) return null;
     const { spot } = this.#plan;
     const isPetting = this.isPettedBy(id);
     if (!isPetting && Math.cos(Math.atan2(spot.x - x, spot.y - y) - angle) < FACED) return null;

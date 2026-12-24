@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OfficeLayout } from "./office.ts";
 
 export const CatDoingSchema = z.enum(["stand", "sit", "loaf", "curl"]);
 export type CatDoing = z.infer<typeof CatDoingSchema>;
@@ -33,8 +34,9 @@ export function catPathLength({ path }: CatPlan): number {
   return path.slice(1).reduce((sum, { x, y }, i) => sum + Math.hypot(x - path[i]!.x, y - path[i]!.y), 0);
 }
 
-export function isCatInReach({ spot }: CatPlan, { x, y }: { readonly x: number; readonly y: number }, slack = 0): boolean {
-  return Math.hypot(x - spot.x, y - spot.y) <= CAT_REACH + slack;
+export function isCatInReach({ spot }: CatPlan, person: { readonly x: number; readonly y: number }, { hallwayRect, rooms, janitorRoom }: OfficeLayout, slack = 0): boolean {
+  if (Math.hypot(person.x - spot.x, person.y - spot.y) > CAT_REACH + slack) return false;
+  return [hallwayRect, ...[...rooms, ...(janitorRoom ? [janitorRoom] : [])].map(({ rect }) => rect)].some((room) => [spot, person].every(({ x, y }) => x >= room.x && x <= room.x + room.w && y >= room.y && y <= room.y + room.h));
 }
 
 export function catArrivesAt(plan: CatPlan): number {

@@ -119,7 +119,7 @@ export class CatController {
   pet(id: string, isPetting: boolean): void {
     const { getWalkers, now, random } = this.#options;
     const person = getWalkers().find((walker) => walker.id === id);
-    if (this.#petters.includes(id) === isPetting || (isPetting && (!person || !isCatInReach(this.#plan, person) || catStage(this.#plan, now()).kind !== "resting"))) return;
+    if (this.#petters.includes(id) === isPetting || (isPetting && (!person || !isCatInReach(this.#plan, person, this.#options.getLayout()) || catStage(this.#plan, now()).kind !== "resting"))) return;
     if (isPetting && this.#petters.length === 0) this.#enoughAt = now() + PATIENCE.least + random() * (PATIENCE.most - PATIENCE.least);
     this.#changePetters(isPetting ? [...this.#petters, id] : this.#petters.filter((petter) => petter !== id));
   }
@@ -154,7 +154,7 @@ export class CatController {
     const { getWalkers, now } = this.#options;
     const [at, was] = [now(), this.#seen];
     const walkers = getWalkers();
-    const stay = walkers.filter((walker) => this.#petters.includes(walker.id) && isCatInReach(this.#plan, walker, PATIENCE.slack)).map(({ id }) => id);
+    const stay = walkers.filter((walker) => this.#petters.includes(walker.id) && isCatInReach(this.#plan, walker, this.#options.getLayout(), PATIENCE.slack)).map(({ id }) => id);
     if (stay.length < this.#petters.length) this.#changePetters(stay);
     this.#seen = { at, walkers: new Map(walkers.map(({ id, x, y }) => [id, { x, y }])) };
     const stage = catStage(this.#plan, at);
