@@ -36,6 +36,14 @@ export class ThingAreas {
     return { frame, origin: cornerOf(quad, frame) };
   }
 
+  isSouthOnStreet(z: number): boolean {
+    return z > (this.#lot.z0 + this.#lot.z1) / 2;
+  }
+
+  streetOrigin(isSouth: boolean): FramedSpot["origin"] {
+    return cornerOf(this.#lot, { isEast: false, isSouth });
+  }
+
   originOf(frame: ThingFrame): FramedSpot["origin"] | null {
     const quad = this.#quadOf(frame.area);
     return quad && cornerOf(quad, frame);

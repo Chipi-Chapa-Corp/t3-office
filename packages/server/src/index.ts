@@ -1668,7 +1668,7 @@ export async function startOfficeServer(
   });
   janitor.start();
   const thingDesk = new ThingDesk(
-    options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
+    options.stateFile ? path.dirname(options.stateFile) : null,
     office,
     broadcast,
   );
@@ -3065,6 +3065,7 @@ export async function startOfficeServer(
             );
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
+          thingDesk.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
@@ -3162,7 +3163,7 @@ export async function startOfficeServer(
         threads: getSharedThreads(),
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
-        things: thingDesk.things.list(),
+        things: thingDesk.all,
         runs: arcade.runs,
         champions: arcade.champions,
         vakhter: vakhterSession.getStatus(),

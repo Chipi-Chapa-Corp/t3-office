@@ -16,6 +16,7 @@ const LOOK_AHEAD = 0.04;
 const TURN_PER_PIXEL = 0.0022;
 const ORBIT_FOV = 34;
 const EYE_FOV = 62;
+const WIDENS_INSIDE = 0.35;
 const SCOPE_FOV = { closest: 7, opening: 24, widest: 40 } as const;
 const SCOPE_PITCH = { lowest: -0.35, opening: 0.16, highest: 0.7 } as const;
 const SCOPE_SIGHT = 45;
@@ -74,6 +75,8 @@ export interface ViewFrame {
   readonly floorAt: (x: number, z: number) => number;
   readonly room: Shop | null;
   readonly rose: number;
+  readonly eye: THREE.Vector3 | null;
+  readonly widens: number;
   readonly dt: number;
 }
 
@@ -290,7 +293,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, distance, buildings, solids, floorAt, room, rose, dt }: ViewFrame): void {
+  update({ focus, head, distance, buildings, solids, floorAt, room, rose, eye, widens, dt }: ViewFrame): void {
     if (this.#peering) {
       this.#peer(this.#peering);
       return;
@@ -323,6 +326,7 @@ export class Viewpoint {
       this.#eye.z = focus.z;
       this.#eye.y += rose;
       this.#eye.y += (headAt.y + rose - this.#eye.y) * (closeness === 0 ? 1 : Math.min(1, dt * 14));
+      if (eye) this.#eye.copy(eye);
       this.position.lerp(this.#eye, closeness);
     }
     this.look.copy(this.position).sub(direction);
@@ -330,7 +334,7 @@ export class Viewpoint {
     const { x, y, z } = this.position;
     if (this.isInsideHead) [this.caption[0], this.caption[1], this.caption[2]] = [x - direction.x * CAPTION.ahead, y - direction.y * CAPTION.ahead - CAPTION.below, z - direction.z * CAPTION.ahead];
     else [this.caption[0], this.caption[1], this.caption[2]] = [focus.x, focus.y + CAPTION.overhead, focus.z];
-    this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, closeness);
+    this.#fov = THREE.MathUtils.lerp(ORBIT_FOV + widens, EYE_FOV + widens * WIDENS_INSIDE, closeness);
     this.#near = THREE.MathUtils.clamp(arm * (1 - closeness) * 0.06, 0.08, 0.5);
   }
 

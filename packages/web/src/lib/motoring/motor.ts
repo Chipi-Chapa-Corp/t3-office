@@ -1,0 +1,168 @@
+import { type Collider, type Course, createCollider, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import type { TownSeat } from "../world/seats.ts";
+import type { Spot } from "../world/townPlan.ts";
+import { LIGHTS } from "../world/vehicles/fleet.ts";
+import { blockAt, type MovingBlock } from "./bump.ts";
+import { Chassis, type Pose, SAG, speedOf } from "./chassis.ts";
+import { Follower, plot, Reporter } from "./course.ts";
+import { type Model, type MotorHome, MODELS, type Place } from "./models.ts";
+
+const SWAY_SETTLES = 9;
+const DOOR_STAYS = 0.5;
+const DOOR_RATE = 7;
+const STEPS_OUT = 0.5;
+const STANDS_BELOW = 0.4;
+const BRAKES_FROM = 1.2;
+const HOLDS_FROM = 0.15;
+const ROOF = 1.25;
+
+const turn = new THREE.Euler(0, 0, 0, "YXZ");
+const sway = new THREE.Matrix4();
+const spot = new THREE.Vector3();
+
+export function parkedAt({ x, y, z, yaw, pitch, roll }: Pose, clock: number): Course {
+  return { clock, at: [x, y, z], turn: [yaw, pitch, roll], heading: 0, speed: 0, gain: 0, bend: 0, spin: 0, steer: 0, lights: 0 };
+}
+
+export class Motor {
+  readonly home: MotorHome;
+  readonly model: Model;
+  readonly ground = new THREE.Matrix4();
+  readonly body = new THREE.Matrix4();
+  readonly doors: [left: number, right: number] = [0, 0];
+  readonly #follower: Follower;
+  #reporter = new Reporter();
+  #chassis: Chassis | null = null;
+  #doorStays: [left: number, right: number] = [0, 0];
+  #dip = 0;
+  #lean = 0;
+  pose: Pose;
+  speed = 0;
+  gain = 0;
+  slide = 0;
+  steer = 0;
+  lights = 0;
+  isRunning = false;
+  travelled = 0;
+  moved: Spot = [0, 0];
+  rose = 0;
+
+  constructor(home: MotorHome, at: Pose, now: number) {
+    this.home = home;
+    this.model = MODELS[home.model];
+    this.pose = at;
+    this.#follower = new Follower(parkedAt(at, now), now);
+    this.#settle(0);
+  }
+
+  get id(): string {
+    return this.home.id;
+  }
+
+  get chassis(): Chassis | null {
+    return this.#chassis;
+  }
+
+  get isStanding(): boolean {
+    return Math.abs(this.speed) < STANDS_BELOW;
+  }
+
+  get block(): MovingBlock {
+    const { halfWidth, halfLength, round } = this.model.handling;
+    const { x, z, yaw } = this.pose;
+    return { ...blockAt(x, z, yaw, halfWidth, halfLength, round), vx: Math.sin(yaw) * this.speed, vz: Math.cos(yaw) * this.speed };
+  }
+
+  get collider(): Collider {
+    const { halfWidth, halfLength, round } = this.model.handling;
+    const { x, z, yaw } = this.pose;
+    return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, (halfWidth - round) / WORLD_SCALE, (halfLength - round) / WORLD_SCALE, ROOF, yaw, round / WORLD_SCALE);
+  }
+
+  takeWheel(): Chassis {
+    this.#chassis ??= new Chassis(this.model.handling, this.pose);
+    return this.#chassis;
+  }
+
+  letGo(): void {
+    this.#chassis = null;
+    this.#reporter = new Reporter();
+  }
+
+  hear(course: Course, now: number): void {
+    this.#follower.hear(course, now);
+  }
+
+  report(now: number): Course | null {
+    return this.#reporter.reportOn(plot(this.#chassis!.body, now, this.lights));
+  }
+
+  swing(door: number): void {
+    this.#doorStays[door > 0 ? 0 : 1] = DOOR_STAYS;
+  }
+
+  step(now: number, dt: number): void {
+    const { x, y, z } = this.pose;
+    const body = this.#chassis?.body;
+    if (body) {
+      this.pose = { x: body.x, y: body.y, z: body.z, yaw: body.yaw, pitch: body.pitch, roll: body.roll };
+      [this.speed, this.gain, this.steer, this.slide, this.#dip, this.#lean] = [speedOf(body), body.push, body.steer, body.slide, body.dip, body.lean];
+      this.hear(plot(body, now, this.lights), now);
+    } else {
+      const { course } = this.#follower;
+      const { speed, ...pose } = this.#follower.showAt(now);
+      const catchUp = 1 - Math.exp(-dt * SWAY_SETTLES);
+      const reach = SAG * this.model.handling.softness;
+      const isRolling = speed !== 0;
+      this.pose = pose;
+      this.speed = speed;
+      this.gain = isRolling ? course.gain * Math.sign(speed) : 0;
+      this.steer += (course.steer - this.steer) * catchUp;
+      this.slide = isRolling ? Math.abs(Math.sin(course.heading - pose.yaw)) * course.speed : 0;
+      this.lights = course.lights;
+      this.#dip += (-this.gain * reach - this.#dip) * catchUp;
+      this.#lean += ((isRolling ? speed * course.spin * reach : 0) - this.#lean) * catchUp;
+    }
+    this.moved = [this.pose.x - x, this.pose.z - z];
+    this.rose = this.pose.y - y;
+    this.travelled += this.moved[0] * Math.sin(this.pose.yaw) + this.moved[1] * Math.cos(this.pose.yaw);
+    this.#settle(dt);
+  }
+
+  get lamps(): number {
+    const isBraking = this.gain * Math.sign(this.speed) < -BRAKES_FROM || (Math.abs(this.speed) < HOLDS_FROM && this.#chassis !== null);
+    return this.lights + (isBraking ? LIGHTS.brake : 0);
+  }
+
+  seat(index: number): TownSeat {
+    const { ahead, side, hip, posture } = this.model.places[index]!;
+    spot.set(side, 0, ahead).applyMatrix4(this.body);
+    return { id: this.ticket(index), x: spot.x, z: spot.z, yaw: this.pose.yaw, floor: spot.y, height: hip, posture, moved: this.moved, rose: this.rose };
+  }
+
+  ticket(index: number): string {
+    return `${TOWN_SEAT}${this.id.replace(":", "-")}-${index}`;
+  }
+
+  beside({ ahead, door }: Place): Spot {
+    return this.around(door * (this.model.handling.halfWidth + STEPS_OUT), ahead + 0.1);
+  }
+
+  around(side: number, ahead: number): Spot {
+    const { x, z, yaw } = this.pose;
+    return [x + Math.cos(yaw) * side + Math.sin(yaw) * ahead, z - Math.sin(yaw) * side + Math.cos(yaw) * ahead];
+  }
+
+  #settle(dt: number): void {
+    const { x, y, z, yaw, pitch, roll } = this.pose;
+    this.ground.makeRotationFromEuler(turn.set(pitch, yaw, roll)).setPosition(x, y, z);
+    this.body.multiplyMatrices(this.ground, sway.makeRotationFromEuler(turn.set(this.#dip, 0, this.#lean)));
+    for (const door of [0, 1] as const) {
+      const wanted = this.#doorStays[door] > 0 ? 1 : 0;
+      this.#doorStays[door] = Math.max(0, this.#doorStays[door] - dt);
+      const open = this.doors[door] + (wanted - this.doors[door]) * (1 - Math.exp(-dt * DOOR_RATE));
+      this.doors[door] = Math.abs(wanted - open) < 0.004 ? wanted : open;
+    }
+  }
+}

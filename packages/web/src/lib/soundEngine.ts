@@ -236,6 +236,11 @@ export function startBrowserAudioService(): void {
   if (window.isSecureContext) navigator.mediaDevices.enumerateDevices().catch(() => undefined);
 }
 
+export interface Outlet {
+  readonly ctx: AudioContext;
+  readonly connect: (node: AudioNode) => void;
+}
+
 export class OfficeSoundEngine {
   #ctx: AudioContext | null = null;
   #muted = loadAudioMuted();
@@ -2465,6 +2470,11 @@ export class OfficeSoundEngine {
 
   hushInstrument(id: string): void {
     this.#instruments.hush(id);
+  }
+
+  get outlet(): Outlet | null {
+    const ctx = this.#activeContext();
+    return ctx && { ctx, connect: (node) => this.#routeOutput(node, true) };
   }
 
   playShopBell(volume: number): void {

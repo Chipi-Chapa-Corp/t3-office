@@ -19,7 +19,7 @@ import {
   UploadAttachmentInputSchema,
 } from "./t3.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -706,6 +706,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PutThingSchema,
   KickThingSchema,
   CountThingSchema,
+  DriveThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
@@ -1013,6 +1014,12 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("thing_signalled"),
     id: z.string(),
     signal: z.number(),
+  }),
+  z.object({
+    type: z.literal("thing_driven"),
+    id: z.string(),
+    isSouth: z.boolean(),
+    course: CourseSchema,
   }),
   z.object({
     type: z.literal("welcome"),

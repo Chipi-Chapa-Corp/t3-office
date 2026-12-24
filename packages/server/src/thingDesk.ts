@@ -1,7 +1,10 @@
+import path from "node:path";
 import {
   type AvatarState,
   type ClientMessage,
+  type DriveThing,
   type FurnitureKind,
+  isMotor,
   type ServerMessage,
   THING_REACH,
   type ThingRequest,
@@ -13,7 +16,8 @@ import type { OfficeState } from "./officeState.ts";
 import { ThingRegistry } from "./thingRegistry.ts";
 
 const TIDY_EVERY_MS = 10_000;
-const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest | ThingSignal)["type"]>([
+const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest | ThingSignal | DriveThing)["type"]>([
+  "drive_thing",
   "take_thing",
   "use_thing",
   "wear_thing",
@@ -30,16 +34,22 @@ const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_
 
 export class ThingDesk {
   readonly things: ThingRegistry;
+  readonly #motors: ThingRegistry;
   readonly #office: OfficeState;
   readonly #broadcast: (message: ServerMessage) => void;
   readonly #timer: ReturnType<typeof setInterval>;
 
-  constructor(filePath: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void) {
-    this.things = new ThingRegistry(filePath);
+  constructor(directory: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void) {
+    this.things = new ThingRegistry(directory && path.join(directory, "things.json"));
+    this.#motors = new ThingRegistry(directory && path.join(directory, "motors.json"));
     this.#office = office;
     this.#broadcast = broadcast;
     this.#timer = setInterval(() => this.tidy(), TIDY_EVERY_MS);
     this.#timer.unref();
+  }
+
+  get all(): ThingState[] {
+    return [...this.things.list(), ...this.#motors.list()];
   }
 
   needsFreeHands({ type }: ClientMessage): boolean {
@@ -50,14 +60,18 @@ export class ThingDesk {
     return HANDS_OUT.has(kind);
   }
 
-  isAbout(message: ClientMessage): message is ThingRequest | ThingSignal {
+  isAbout(message: ClientMessage): message is ThingRequest | ThingSignal | DriveThing {
     return ABOUT_THINGS.has(message.type);
   }
 
-  handle(request: ThingRequest | ThingSignal, avatarId: string, reply: (message: ServerMessage) => void): void {
+  handle(request: ThingRequest | ThingSignal | DriveThing, avatarId: string, reply: (message: ServerMessage) => void): void {
+    if (request.type === "drive_thing") {
+      if (this.#motors.drive(request, avatarId)) this.#broadcast({ ...request, type: "thing_driven" });
+      return;
+    }
     if (request.type === "signal_thing") {
       const { id, signal } = request;
-      if (this.things.heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
+      if (this.#registryOf(id).heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
       return;
     }
     if (request.type === "water_things") {
@@ -70,15 +84,18 @@ export class ThingDesk {
       this.#broadcast({ type: "thing_updated", thing: updated });
       return;
     }
-    const thing = this.things.get(request.id);
+    const thing = this.#registryOf(request.id).get(request.id);
     reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [request.id] });
   }
 
+  leave(avatarId: string): void {
+    const thing = this.#motors.leaveBehind(avatarId);
+    if (thing) this.#broadcast({ type: "thing_updated", thing });
+  }
+
   tidy(): void {
-    const ids = this.things.sendHome({
-      layout: this.#office.getLayout(),
-      isPresent: (avatarId) => this.#office.getAvatar(avatarId) !== null,
-    });
+    const surroundings = { layout: this.#office.getLayout(), isPresent: (avatarId: string) => this.#office.getAvatar(avatarId) !== null };
+    const ids = [this.things, this.#motors].flatMap((registry) => registry.sendHome(surroundings));
     if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
   }
 
@@ -86,19 +103,24 @@ export class ThingDesk {
     clearInterval(this.#timer);
   }
 
+  #registryOf(id: string): ThingRegistry {
+    return isMotor(id) ? this.#motors : this.things;
+  }
+
   #carryOut(request: Exclude<ThingRequest, { type: "water_things" }>, avatarId: string): ThingState | null {
-    if (request.type === "put_thing") return this.things.put(request, avatarId);
+    const things = this.#registryOf(request.id);
+    if (request.type === "put_thing") return things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
-    if (request.type === "use_thing") return this.things.use(request, avatarId);
-    if (request.type === "wear_thing") return this.things.wear(request.id, avatarId, request.isWorn);
-    if (request.type === "write_thing") return this.things.write(request, avatarId);
-    if (request.type === "finish_thing") return this.things.finish(request, avatarId);
+    if (request.type === "use_thing") return things.use(request, avatarId);
+    if (request.type === "wear_thing") return things.wear(request.id, avatarId, request.isWorn);
+    if (request.type === "write_thing") return things.write(request, avatarId);
+    if (request.type === "finish_thing") return things.finish(request, avatarId);
     const actor = this.#office.getAvatar(avatarId);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
-    if (request.type === "kick_thing") return this.things.kick(request);
-    if (request.type === "count_thing") return this.things.count(request);
+    if (request.type === "kick_thing") return things.kick(request);
+    if (request.type === "count_thing") return things.count(request);
     const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
-    const taken = isBusy ? null : this.things.take(request.id, avatarId, request.isUsed);
+    const taken = isBusy ? null : things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);
     return taken;
   }

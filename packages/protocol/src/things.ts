@@ -12,6 +12,12 @@ export const LONGEST_NOTE = 60;
 const coordinate = z.number().min(-FURTHEST).max(FURTHEST);
 const share = z.number().min(-1.001).max(1.001);
 
+const MOTOR = "motor:";
+
+export function isMotor(id: string): boolean {
+  return id.startsWith(MOTOR);
+}
+
 export const ThingIdSchema = z.string().regex(/^[a-z_]+:[a-z0-9_-]{1,64}$/);
 
 export const ThingSpotSchema = z.object({
@@ -71,6 +77,33 @@ export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: Thing
 export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
 export const CountThingSchema = z.object({ type: z.literal("count_thing"), id: ThingIdSchema, ...near, ...landing });
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
+
+
+const spin = z.number().min(-12).max(12);
+const pace = z.number().min(-40).max(40);
+export const CourseSchema = z.object({
+  clock: z.number(),
+  at: z.tuple([coordinate, z.number().min(-4).max(60), coordinate]),
+  turn: z.tuple([spin, spin, spin]),
+  heading: spin,
+  speed: pace,
+  gain: pace,
+  bend: spin,
+  spin,
+  steer: spin,
+  lights: z.number().int().min(0).max(31),
+});
+export type Course = z.infer<typeof CourseSchema>;
+export const DriveThingSchema = z.object({ type: z.literal("drive_thing"), id: ThingIdSchema, isSouth: z.boolean(), course: CourseSchema });
+export type DriveThing = z.infer<typeof DriveThingSchema>;
+
+export function spotOf({ at, turn: [yaw, pitch, roll] }: Pick<Course, "at" | "turn">): ThingSpot {
+  const [[sinX, cosX], [sinY, cosY], [sinZ, cosZ]] = [pitch, yaw, roll].map((angle) => [Math.sin(angle / 2), Math.cos(angle / 2)]) as [[number, number], [number, number], [number, number]];
+  return {
+    at,
+    turn: [sinX * cosY * cosZ + cosX * sinY * sinZ, cosX * sinY * cosZ - sinX * cosY * sinZ, cosX * cosY * sinZ - sinX * sinY * cosZ, cosX * cosY * cosZ + sinX * sinY * sinZ],
+  };
+}
 
 export type Landing = Pick<LeftPlace, "frame" | "spot" | "flight">;
 export type ThingRequest =

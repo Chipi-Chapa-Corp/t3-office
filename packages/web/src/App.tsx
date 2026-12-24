@@ -47,6 +47,8 @@ import {
   type FrontendBuildInfo,
   type FurnitureKind,
   type ThingRequest,
+  isMotor,
+  type DriveThing,
   type ThingSignal,
   type GraffitiPoint,
   type GraffitiStroke,
@@ -109,6 +111,7 @@ import {
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
+import { MotorStore } from "./lib/motoring/motorStore.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -290,6 +293,7 @@ function deriveRoomTitle(text: string): string {
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const thingStore = useMemo(() => new ThingStore(), []);
+  const motorStore = useMemo(() => new MotorStore(), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
@@ -767,7 +771,8 @@ export function App() {
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
-          thingStore.setAll(msg.things);
+          thingStore.setAll(msg.things.filter(({ id }) => !isMotor(id)));
+          motorStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
@@ -799,7 +804,7 @@ export function App() {
           return;
         }
         if (msg.type === "thing_updated") {
-          thingStore.update(msg.thing);
+          (isMotor(msg.thing.id) ? motorStore.places : thingStore).update(msg.thing);
           return;
         }
         if (msg.type === "gestured") {
@@ -810,12 +815,17 @@ export function App() {
           avatarStore.hear(msg.levels);
           return;
         }
+        if (msg.type === "thing_driven") {
+          motorStore.hear(msg);
+          return;
+        }
         if (msg.type === "thing_signalled") {
           thingStore.hearSignal(msg);
           return;
         }
         if (msg.type === "things_went_home") {
           thingStore.forget(msg.ids);
+          motorStore.places.forget(msg.ids);
           return;
         }
         if (msg.type === "leaderboard_sync") {
@@ -1647,7 +1657,7 @@ export function App() {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
-  const handleThing = useCallback((request: ThingRequest | ThingSignal) => {
+  const handleThing = useCallback((request: ThingRequest | ThingSignal | DriveThing) => {
     clientRef.current?.send(request);
   }, []);
 
@@ -2513,6 +2523,7 @@ export function App() {
             onVehicleCrash={handleVehicleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
+            motorStore={motorStore}
             arcadeStore={arcadeStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
