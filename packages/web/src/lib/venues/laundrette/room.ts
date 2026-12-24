@@ -2,7 +2,7 @@ import type { Held } from "./chores.ts";
 import { DYES } from "./dye.ts";
 import { CORAL, POWDERS, SAGE } from "./palette.ts";
 import type { Piece } from "../venue.ts";
-import { BAR, DOORWAY, HINGE, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WET, WHEEL } from "./sizes.ts";
+import { BAR, HINGE, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WET, WHEEL } from "./sizes.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 import type { Vec } from "../../world/sculptor.ts";
 
@@ -14,7 +14,7 @@ const DOOR_OPEN = 1.9;
 const DRUM_AT = 0.1;
 const OVERFLOWS = 1.2;
 const RAIL_DYES = [0, 6, 8, 11, 5, 1, 9, 3] as const;
-const CHILDREN = 0.64;
+const CHILDREN = 0.56;
 const PUSH = { reach: 0.75, tilt: 0.62 } as const;
 const TIER = { from: INSIDE.side - STAND.tiers * STAND.tread, into: STAND.from + STAND.length / 2 } as const;
 export const POWDER_NAMES = ["rose", "mint", "sun"] as const;
@@ -31,22 +31,28 @@ function stand(asset: string, x: number, into: number, up = 0, turn = 0, tint = 
   return { asset, at: [x, up, -into], turn, tint, scale: [size, size, size] };
 }
 
-export function furnish(): Piece[] {
+const TABLE = { x: 3, into: 1.12, half: 1.5 } as const;
+const TROLLEY = { x: 1.55, into: 8.25, turn: 0.5 } as const;
+const REST = { x: -0.9, into: 5.1 } as const;
+const BESIDE = { door: 1.5, things: 0.5 } as const;
+const AT_THE_WINDOW = [2.1, -2.1, 0, 4.5, -4.5] as const;
+
+const tableAt = (doorX: number): number => (doorX > 0 ? -TABLE.x : TABLE.x);
+const freeAtTheWindow = (doorX: number): readonly number[] => AT_THE_WINDOW.filter((x) => Math.abs(x - doorX) > BESIDE.door && Math.abs(x - tableAt(doorX)) > TABLE.half + BESIDE.things);
+export const pileSpots = (doorX: number): readonly (readonly [across: number, into: number])[] => [[freeAtTheWindow(doorX)[0]!, 1.1], [TROLLEY.x, TROLLEY.into], [REST.x + 0.95, REST.into - 1.1]];
+
+export function furnish(doorX: number): Piece[] {
   const middle = (ROOM.front + INSIDE.back) / 2;
   const washersInto = WASHERS.from + (WASHERS.columns * WASHERS.w) / 2;
   const tone = (i: number) => DYES[i]!;
   const cushions = [[0, -1.7, CORAL], [0, 0.35, SAGE], [1, -0.6, 0xf1d9a8], [1, 1.6, CORAL], [2, -1.5, SAGE], [2, 0.2, 0xf1d9a8], [2, 1.75, SAGE]] as const;
   const socks = [1, 6, 7, 5, 3, 8, 4] as const;
-  const [bar, table] = [INSIDE.back - BAR.out, { x: -2.95, into: 1.12 }];
-  const trolley = { x: 1.55, into: 8.25, turn: 0.5 };
-  const bench = { x: -0.9, into: 5.1 };
+  const [bar, table, trolley, bench] = [INSIDE.back - BAR.out, { x: tableAt(doorX), into: TABLE.into }, TROLLEY, REST];
+  const [basketX, fernX] = freeAtTheWindow(doorX) as [number, number];
   return [
-    stand("laundrette_hull", 0, 0),
-    stand("laundrette_front", 0, 0),
-    stand("laundrette_back", 0, INSIDE.back),
-    stand("laundrette_side", -INSIDE.side, middle, 0, QUARTER),
-    stand("laundrette_side", INSIDE.side, middle, 0, -QUARTER),
-    stand("laundrette_door", -DOORWAY.w / 2 + 0.05, ROOM.front / 2, 0.01, 1.25),
+    stand("tiles_back", 0, INSIDE.back),
+    stand("tiles_side", -INSIDE.side, middle, 0, QUARTER),
+    stand("tiles_side", INSIDE.side, middle, 0, -QUARTER),
     stand("washer_wall", -INSIDE.side + WASHERS.depth, washersInto, 0, QUARTER),
     ...PORTHOLES.map(({ x, into, up }) => stand("washer_front", x, into, up - 0.46, QUARTER)),
     ...Array.from({ length: WASHERS.columns }, (_, i) => stand("wet_mosaic", -INSIDE.side + WASHERS.depth + WET.d / 2, WASHERS.from + (i + 0.5) * WASHERS.w, 0, QUARTER)),
@@ -64,8 +70,8 @@ export function furnish(): Piece[] {
     stand("flat_iron", table.x - 0.75, table.into, 0.92, 0.6),
     ...[5, 0, 1, 3].map((dye, i) => stand("towel", table.x + 1.15 + (i % 2) * 0.01, table.into, 0.908 + i * 0.066, i * 0.04, tone(dye))),
     ...[6, 1, 5].map((dye, i) => stand("magazine", table.x + 0.55, table.into, 0.908 + i * 0.013, 0.3 - i * 0.35, tone(dye))),
-    stand("laundry_basket", 2.1, 1.1, 0, 0.3),
-    ...[0, 1, 6].map((dye, i) => stand(i === 1 ? "wash_twist" : "wash_lump", 2.1 + (i - 1) * 0.11, 1.1 + (i % 2) * 0.05, 0.23 + (i % 2) * 0.05, i * 1.4, tone(dye))),
+    stand("laundry_basket", basketX, 1.1, 0, 0.3),
+    ...[0, 1, 6].map((dye, i) => stand(i === 1 ? "wash_twist" : "wash_lump", basketX + (i - 1) * 0.11, 1.1 + (i % 2) * 0.05, 0.23 + (i % 2) * 0.05, i * 1.4, tone(dye))),
     stand("laundry_trolley", trolley.x, trolley.into, 0, trolley.turn),
     ...[0, 3, 0, 8].map((dye, i) => stand("wash_lump", trolley.x + (i % 2) * 0.28 - 0.14, trolley.into + Math.floor(i / 2) * 0.16 - 0.08, 0.24 + i * 0.06, i * 1.9, tone(dye))),
     ...([[-0.24, "hung_tee", 4], [0.02, "hung_dress", 8], [0.28, "hung_tee", 6]] as const).map(([along, asset, dye], i) => stand(asset, trolley.x + along * Math.cos(trolley.turn), trolley.into + along * Math.sin(trolley.turn), 1.56, trolley.turn + QUARTER - 0.25 + i * 0.2, tone(dye))),
@@ -74,7 +80,7 @@ export function furnish(): Piece[] {
     ...[8, 0, 3].map((dye, i) => stand(i === 1 ? "wash_twist" : "wash_lump", bench.x + 0.95 + (i % 2) * 0.06, bench.into - 1.1 + (i - 1) * 0.11, 0.23 + (i % 2) * 0.05, i * 1.4, tone(dye))),
     stand("soap_box", bench.x, bench.into + 0.95, 0.465, QUARTER + 0.3),
     stand("magazine", bench.x + 0.03, bench.into - 0.85, 0.465, QUARTER - 0.4, tone(7)),
-    stand("care_signs", INSIDE.side, TIER.into, 2.62, -QUARTER),
+    stand("care_signs", INSIDE.side, TIER.into, 2.4, -QUARTER),
     stand("sock_board", INSIDE.side, 1.45, 1.75, -QUARTER),
     ...socks.map((dye, i) => stand("odd_sock", INSIDE.side - 0.075, 1.45 + ((i % 4) - 1.5) * 0.33, 1.915 - Math.floor(i / 4) * 0.36, -QUARTER, tone(dye))),
     ...[0, 1].flatMap((row) => [
@@ -82,10 +88,10 @@ export function furnish(): Piece[] {
       ...[0, 1, 2, 3, 4, 5].map((i) => stand("towel", -INSIDE.side + 0.17, 8.9 + (i % 3) * 0.45, 1.32 + row * 0.44 + Math.floor(i / 3) * 0.066, QUARTER, tone([[5, 0, 3], [1, 8, 0]][row]![(i + row) % 3]!))),
     ]),
     stand("drying_lines", 0, LINES.into[1]),
-    stand("wash_fern", 4.6, 0.85),
+    stand("wash_fern", fernX, 0.8),
     stand("wash_fern", -1.65, 11.35, 0, 1),
     stand("rail_track", RAIL.x, (RAIL.from + RAIL.to) / 2, RAIL.up),
-    ...([[-3.9, table.into], [-2, table.into], [BAR.x - 0.9, bar], [BAR.x + 0.9, bar]] as const).map(([x, into]) => stand("wash_lamp", x, into, ROOM.height)),
+    ...([[table.x - 0.95, table.into], [table.x + 0.95, table.into], [BAR.x - 0.9, bar], [BAR.x + 0.9, bar]] as const).map(([x, into]) => stand("wash_lamp", x, into, ROOM.height)),
   ];
 }
 
@@ -154,7 +160,7 @@ export function alwaysMoving(seconds: number, run: number, guests: readonly Vec[
     const angle = Math.max(0, along - straight) / RAIL.half;
     const [side, into] = [Math.cos(angle) * RAIL.half, Math.min(along, straight) + Math.sin(angle) * RAIL.half];
     const sign = half === 0 ? 1 : -1;
-    pieces[`hanger${i}`] = stand(["hung_tee", "hung_coat", "hung_dress"][(i * 5) % 3]!, RAIL.x + side * sign, (RAIL.from + RAIL.to) / 2 + sign * (into - straight / 2), RAIL.up - 0.19, sign * (QUARTER - angle) + Math.sin(seconds * 1.7 + i) * 0.05, hungUp[i] ?? DYES[RAIL_DYES[i % RAIL_DYES.length]!]!, i % 3 === 0 ? 1 : CHILDREN);
+    pieces[`hanger${i}`] = stand(["hung_tee", "hung_coat", "hung_dress"][(i * 5) % 3]!, RAIL.x + side * sign, (RAIL.from + RAIL.to) / 2 + sign * (into - straight / 2), RAIL.up - 0.19, sign * (QUARTER - angle) + Math.sin(seconds * 1.7 + i) * 0.05, hungUp[i] ?? DYES[RAIL_DYES[i % RAIL_DYES.length]!]!, CHILDREN);
   }
   SHEETS.forEach(({ x, into, dye }, i) => {
     const push = guests.reduce((sum, [across, , out]) => {
@@ -174,8 +180,8 @@ export function moving(seconds: number, washes: readonly (Wash | null)[], run: n
 export function lights(night: number) {
   const lamp = (x: number, into: number, up: number, reach: number, color: number, strength: number) => ({ at: [x, up, -into] as const, reach, color, strength });
   return [
-    lamp(0.2, 3.4, 3, 11, 0xffd9a8, 3.2 + night * 1.6),
-    lamp(0.4, 8.4, 3, 11, 0xffcf94, 3 + night * 1.4),
+    lamp(0.2, 3.4, 2.3, 10, 0xffd9a8, 3.2 + night * 1.6),
+    lamp(0.4, 8.4, 2.3, 10, 0xffcf94, 3 + night * 1.4),
     lamp(-3.2, 5.1, 1.3, 5, 0x8fe8e0, night * 1.6),
     lamp(WHEEL.x, 9.6, 1.4, 4.5, 0xff9a45, 0.7 + night * 2.2),
   ];

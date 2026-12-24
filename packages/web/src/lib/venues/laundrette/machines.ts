@@ -81,13 +81,13 @@ export const MACHINES = {
     a.box([wide, 0.03, 0.05], [0, 0.015, tall + 0.028], PINE);
     a.box([wide - 0.3, 0.05, SIGN.tall], [0, depth - 0.1, SIGN.up], ENAMEL, 0.03);
     a.write("SIT DOWN AND WATCH", 0.2, [0, depth - 0.14, SIGN.up], PINE, [0, 0, 0], 0.016);
-    for (const x of [-1.95, 1.95]) a.tube([[x, depth - 0.18, tall + 0.1], [x, depth - 0.18, 3.6]], 0.045, BRASS, 8);
+    for (const x of [-1.95, 1.95]) a.tube([[x, depth - 0.1, tall + 0.1], [x, depth - 0.1, SIGN.up]], 0.045, BRASS, 8);
     return a;
   },
   dryer_house: () => {
     const a = new Carver(9015, 0.5);
     const { radius, up, house } = WHEEL;
-    const [w, h] = [2.84, 2.82];
+    const [w, h] = [2.84, 2.68];
     pierced(a, w, h, radius + 0.02, up, 0, PINE, 0.14);
     for (const side of SIDES) a.box([0.06, house, h], [side * (w / 2), house / 2, h / 2], PINE, 0.015);
     a.box([w + 0.12, house, 0.08], [0, house / 2, h + 0.03], HONEY, 0.02);

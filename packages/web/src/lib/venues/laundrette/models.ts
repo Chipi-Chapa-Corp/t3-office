@@ -8,11 +8,8 @@ import { SHELL } from "./shell.ts";
 export const MODELS = { ...SHELL, ...MACHINES, ...GOODS, ...FITTINGS } satisfies Recipes;
 
 export const ANSWERS = {
-  laundrette_side: "built in",
-  laundrette_back: "built in",
-  laundrette_hull: "built in",
-  laundrette_front: "built in",
-  laundrette_door: "owes use",
+  tiles_side: "built in",
+  tiles_back: "built in",
   washer_front: "use",
   washer_drum: "built in",
   washer_door: "use",

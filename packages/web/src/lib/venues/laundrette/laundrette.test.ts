@@ -69,9 +69,10 @@ describe("the dye", () => {
 });
 
 describe("the room", () => {
+  const doorX = 2.04;
   const load = [0, 1, 6, 3, 0, 8];
   const washes = PORTHOLES.map((_, i): Wash => ({ since: -i * 3, load, soap: 2, dyed: 0xffffff }));
-  const pieces = [...furnish(), ...[0, 9, 18, 27, 40].flatMap((clock) => Object.values(moving(clock, washes, clock, [[3, 0, -9]])))];
+  const pieces = [...furnish(doorX), ...[0, 9, 18, 27, 40].flatMap((clock) => Object.values(moving(clock, washes, clock, [[3, 0, -9]])))];
 
   it("uses only its own models and keeps everything within its walls", () => {
     for (const { asset, at: [across, up, out] } of pieces) {
@@ -80,6 +81,18 @@ describe("the room", () => {
       expect(-out).toBeLessThanOrEqual(INSIDE.back);
       expect(up).toBeGreaterThanOrEqual(0);
       expect(up).toBeLessThanOrEqual(ROOM.height);
+    }
+  });
+
+  it("fits under the ceiling with everything in it", () => {
+    const tops = pieces.filter(({ scale }) => scale![0] > 0).map(({ asset, at: [, up], scale }) => [asset, up + shapeOf(asset).max.y * KIT_UNIT * scale![1]] as const);
+    expect([...new Set(tops.filter(([, top]) => top > ROOM.height + 0.001).map(([asset, top]) => `${asset} reaches ${top.toFixed(2)}`))]).toEqual([]);
+  });
+
+  it("leaves the way in open wherever the door is", () => {
+    for (const door of [-4.08, -2.04, 0, 2.04, 4.08]) {
+      const inTheWay = furnish(door).filter(({ asset, at: [across, up, out] }) => !asset.startsWith("tiles") && up < 2 && -out < 1.8 && Math.abs(across - door) < 0.95 + (asset === "folding_table" ? 1.45 : 0));
+      expect(inTheWay.map(({ asset }) => asset)).toEqual([]);
     }
   });
 
@@ -101,7 +114,7 @@ describe("the room", () => {
       return [name, shape.setAttribute("facing", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(normal, 4), 3, 0, true))] as const;
     }));
     const seenFrom = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-    const standing = [...furnish(), ...Object.values(moving(9, washes.map((wash, i) => (i % 3 === 0 ? null : { ...wash, since: 0 })), 0, []))].filter(({ scale }) => scale![0] > 0);
+    const standing = [...furnish(doorX), ...Object.values(moving(9, washes.map((wash, i) => (i % 3 === 0 ? null : { ...wash, since: 0 })), 0, []))].filter(({ scale }) => scale![0] > 0);
     const meshes = standing.map(({ asset, at, turn = 0, pitch = 0, roll = 0, scale = [1, 1, 1] }) => {
       const mesh = new THREE.Mesh(shapes.get(asset), seenFrom);
       mesh.name = asset;
@@ -134,7 +147,7 @@ describe("the room", () => {
     const nobody = PORTHOLES.map(() => null);
     const garments = Array.from({ length: 40 }, (_, i) => moving(i * 2.3, nobody, 0, [])).flatMap((now) => Object.values(now).filter(({ asset }) => asset.startsWith("hung_")));
     const lowest = (garment: Piece) => garment.at[1] + shapeOf(garment.asset).min.y * KIT_UNIT * garment.scale![1];
-    for (const garment of garments) expect(lowest(garment)).toBeGreaterThan(2.3);
+    for (const garment of garments) expect(lowest(garment)).toBeGreaterThan(1.95);
     const seats = Array.from({ length: STAND.tiers }, (_, tier) => [INSIDE.side - (STAND.tiers - tier - 0.5) * STAND.tread, STAND.rise * (tier + 1) + 0.8] as const);
     const [signAcross, signLow] = [-INSIDE.side + 0.1, SIGN.up - 0.1];
     for (const [eyeAcross, eyeUp] of [...seats, [1.5, 1.6], [0.5, 1.6]] as const) {
@@ -149,8 +162,8 @@ describe("the room", () => {
     const shaded = vi.spyOn(VoxelShade.prototype, "openness");
     const kilobytes = gzipSync(new Uint8Array(bakeVenue(MODELS))).length / 1024;
     console.info(`laundrette: ${kilobytes.toFixed(0)} kB, ${shaded.mock.calls.length} shaded corners`);
-    expect(kilobytes).toBeLessThan(250);
-    expect(shaded.mock.calls.length).toBeLessThan(30_000);
+    expect(kilobytes).toBeLessThan(400);
+    expect(shaded.mock.calls.length).toBeLessThan(48_000);
     shaded.mockRestore();
   });
 

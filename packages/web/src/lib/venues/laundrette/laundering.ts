@@ -6,7 +6,7 @@ import { type Chore, choreAt, DYE_NAMES, handOf, hangUp, type Held, heldIn, PILE
 import { EMPTY_DRUM, pourSoap, putIn, readDrum, start, writeDrum } from "./drum.ts";
 import { DYES } from "./dye.ts";
 import { POWDERS } from "./palette.ts";
-import { alwaysMoving, drumPieces, heldPiece, POWDER_NAMES, type Wash } from "./room.ts";
+import { alwaysMoving, drumPieces, heldPiece, pileSpots, POWDER_NAMES, type Wash } from "./room.ts";
 import { BAR, INSIDE, PORTHOLES, RAIL, WASHERS, WHEEL } from "./sizes.ts";
 import { clunk, hum, pour, ready, rustle } from "./sounds.ts";
 import { phaseAt } from "./washCycle.ts";
@@ -105,11 +105,13 @@ export class Laundering {
       return;
     }
     if (held === null) {
-      PILES.forEach(({ at: [across, out], dyes }, i) => {
+      const spots = pileSpots(this.#room.room.doorX);
+      PILES.forEach((dyes, i) => {
+        const [across, into] = spots[i]!;
         const taken = Number(notes.read(`pile${i}`)?.work ?? 0);
         const dye = dyes[taken % dyes.length]!;
         offer({
-          at: [across, 0.5, out],
+          at: [across, 0.5, -into],
           verb: `Take something ${DYE_NAMES[dye]}`,
           press: () => {
             notes.write(`pile${i}`, `${(taken + 1) % dyes.length}`);

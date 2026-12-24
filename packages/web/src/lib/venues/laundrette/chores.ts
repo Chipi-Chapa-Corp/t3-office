@@ -6,11 +6,7 @@ import { RAIL } from "./sizes.ts";
 import { phaseAt } from "./washCycle.ts";
 
 export const DYE_NAMES = ["white", "red", "orange", "yellow", "green", "teal", "blue", "violet", "pink", "charcoal", "brown", "grey"] as const satisfies { readonly [K in keyof typeof DYES]: string };
-export const PILES = [
-  { at: [2.1, -1.1], dyes: [0, 1, 0, 6, 3] },
-  { at: [1.55, -8.25], dyes: [8, 0, 5, 7, 2] },
-  { at: [0.05, -4], dyes: [4, 0, 3, 11, 1] },
-] as const;
+export const PILES = [[0, 1, 0, 6, 3], [8, 0, 5, 7, 2], [4, 0, 3, 11, 1]] as const;
 const FORGOTTEN_AFTER = 180;
 const COLOUR = 6;
 

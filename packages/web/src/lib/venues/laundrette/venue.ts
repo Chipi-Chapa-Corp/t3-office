@@ -8,9 +8,9 @@ import { BENCH_TOP, PORTHOLES, STAND } from "./sizes.ts";
 const NOWHERE: Vec = [0, 0, 0];
 
 export default {
-  furnish(): Furnishing {
+  furnish({ doorX }): Furnishing {
     return {
-      pieces: furnish(),
+      pieces: furnish(doorX),
       moving: {
         ...moving(0, PORTHOLES.map(() => null), 0, []),
         ...Object.fromEntries(Array.from({ length: HANDS }, (_, k) => [`hold${k}`, heldPiece(null, NOWHERE, 0)])),

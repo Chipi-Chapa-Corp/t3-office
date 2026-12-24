@@ -4,8 +4,9 @@ import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.
 import type { Vec } from "../../world/sculptor.ts";
 import { ROOM, stubRoom } from "../testing/stubRoom.ts";
 import type { Deed, Guest, LiveRoom, Piece } from "../venue.ts";
-import { hangUp, heldIn, PILES, readRail, writeHeld } from "./chores.ts";
+import { hangUp, heldIn, readRail, writeHeld } from "./chores.ts";
 import { Laundering } from "./laundering.ts";
+import { pileSpots } from "./room.ts";
 import { BAR, INSIDE, PORTHOLES, RAIL, WHEEL } from "./sizes.ts";
 import { CYCLE } from "./washCycle.ts";
 
@@ -51,7 +52,7 @@ function openShop() {
     near.press();
     wait(FRAME, at, id);
   };
-  return { notes, pieces, wait, press, verbs: () => deeds.map(({ verb }) => verb), pile: (i: number): Vec => [PILES[i]!.at[0], 0, PILES[i]!.at[1]] };
+  return { notes, pieces, wait, press, verbs: () => deeds.map(({ verb }) => verb), pile: (i: number): Vec => [pileSpots(ROOM.doorX)[i]![0], 0, -pileSpots(ROOM.doorX)[i]![1]] };
 }
 
 describe("a load of washing", () => {
