@@ -14,7 +14,7 @@ export function stackingRings(a: Carver, at: Vec, turn: number): void {
 }
 
 export function spinningTop(a: Carver, at: Vec, lean: number): void {
-  a.at(at, [0, lean, 0], () => a.good("toy_ball", () => {
+  a.at(at, [0, 0, 0], () => a.good("toy_ball", () => a.at([0, 0, 0], [0, lean, 0], () => {
     for (const [i, [low, high]] of ([[0, 0.028], [0.028, 0.052], [0.052, 0.074], [0.074, 0.098]] as const).entries()) {
       const out = (z: number) => 0.006 + 0.072 * Math.sin((z / 0.104) * Math.PI) ** 0.72;
       a.lathe([low, (low + high) / 2, high].map((z) => [out(z), z] as const), [0, 0, 0.012], [RED, CREAM, BLUE, YELLOW][i]!, 28, { smooth: 80, isOpen: true });
@@ -22,7 +22,7 @@ export function spinningTop(a: Carver, at: Vec, lean: number): void {
     a.lathe([[0, 0], [0.004, 0.004], [0.008, 0.014]], [0, 0, 0], BRASS, 12, { isOpen: true });
     a.tube([[0, 0, 0.1], [0, 0, 0.15]], 0.004, BRASS, 8);
     a.lathe([[0.005, 0], [0.011, 0.006], [0.011, 0.018], [0.005, 0.024], [0, 0.025]], [0, 0, 0.148], WALNUT, 12, { smooth: 70 });
-  }));
+  })));
 }
 
 export function duckOnWheels(a: Carver, at: Vec, turn: number, string = true): void {

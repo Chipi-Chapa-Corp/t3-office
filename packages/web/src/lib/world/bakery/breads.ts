@@ -61,9 +61,9 @@ const domed = (share: number): number => WAIST + (1 - WAIST) * Math.sqrt(Math.ma
 
 function mound(a: Carver, radius: number, high: number, color: number, isFloured: boolean): Top {
   const sides = 22;
-  const rings = [[0.84, 0], [0.96, 0.1], ...[1, 0.985, 0.94, 0.87, 0.78, 0.67, 0.55, 0.42, 0.28, 0.14, 0].map((share) => [share, domed(share)] as const)] as const;
+  const rings = [[0, 0], [0.84, 0], [0.96, 0.1], ...[1, 0.985, 0.94, 0.87, 0.78, 0.67, 0.55, 0.42, 0.28, 0.14, 0].map((share) => [share, domed(share)] as const)] as const;
   const rows = rings.map(([share, up]) => Array.from({ length: sides + 1 }, (_, i): Vec => [Math.cos((i / sides) * TAU) * share * radius, Math.sin((i / sides) * TAU) * share * radius, up * high]));
-  a.sheet(rows, [0, 0, high * WAIST], (row) => ({ color: isFloured && row > 2 && row % 2 ? blend(color, FLOUR, 0.62) : browned(color, rings[row]![1]) }), 70);
+  a.sheet(rows, [0, 0, high * WAIST], (row) => ({ color: isFloured && row > 3 && row % 2 === 0 ? blend(color, FLOUR, 0.62) : browned(color, rings[row]![1]) }), 70);
   return (x, y) => high * domed(Math.min(1, Math.hypot(x, y) / radius));
 }
 

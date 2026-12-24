@@ -79,7 +79,7 @@ export function letterBlock(a: Carver, at: Vec, turn: number, size: number, colo
 }
 
 export function beachBall(a: Carver, at: Vec, radius: number, colors: readonly number[]): void {
-  a.at(at, [0.5, 0.35, 0], () => a.good("toy_ball", () => {
+  a.at(at, [0, 0, 0], () => a.good("toy_ball", () => a.at([0, 0, 0], [0.5, 0.35, 0], () => {
     const [rows, gores] = [8, 24];
     const grid = Array.from({ length: rows + 1 }, (_, row) => Array.from({ length: gores + 1 }, (__, i): Vec => {
       const [high, round] = [(row / rows) * Math.PI, (i / gores) * TAU];
@@ -87,7 +87,7 @@ export function beachBall(a: Carver, at: Vec, radius: number, colors: readonly n
     }));
     a.sheet(grid, [0, 0, 0], (_, column) => ({ color: colors[Math.floor(column / 4) % colors.length]! }), 80);
     for (const side of SIDES) a.cylinder(radius * 0.16, radius * 0.03, [0, 0, side > 0 ? radius * 0.975 : -radius * 1.005], CREAM, radius * 0.01, 14);
-  }));
+  })));
 }
 
 export function tinRobot(a: Carver, at: Vec, turn: number, size: number, color: number): void {
