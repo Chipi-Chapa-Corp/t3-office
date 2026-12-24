@@ -282,8 +282,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.525, halfW: 0.1, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
   ],
   hydrant: [
-    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.213, bottom: 0, top: 0.629 },
-    { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 0.73 },
+    { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.25, bottom: 0, top: 0.73 },
   ],
   lamp: [
     { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.195, bottom: 0, top: 0.343 },

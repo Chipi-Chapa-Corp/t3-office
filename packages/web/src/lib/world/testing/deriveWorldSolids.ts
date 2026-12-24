@@ -7,7 +7,7 @@ import { SHOP_PROPS } from "../shopProps.ts";
 import { SOFT_PROPS } from "../solids.ts";
 
 const TREES: ReadonlySet<string> = new Set(["grand_oak", "oak_a", "oak_b", "maple", "cherry", "birch", "birch_gold", "poplar", "willow", "pine_a", "pine_b"]);
-const ROUND_VOLUMES: ReadonlySet<string> = new Set(["bush_a", "bush_b", "topiary", "small_plant", "fountain", "windmill"]);
+const ROUND_VOLUMES: ReadonlySet<string> = new Set(["bush_a", "bush_b", "topiary", "small_plant", "fountain", "windmill", "hydrant"]);
 const SQUARE_VOLUMES: ReadonlySet<string> = new Set(["hedge", "pavement_menu"]);
 const BRANCHES_FROM = 0.9 / KIT_UNIT;
 
