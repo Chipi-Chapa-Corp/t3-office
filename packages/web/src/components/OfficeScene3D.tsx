@@ -6292,6 +6292,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
+      exteriorRef.current?.fireflies.live(nightFactor, { x: camX, z: camZ });
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();
       if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
