@@ -346,7 +346,6 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   };
   const verge = (x: number, z: number, i: number, inward: readonly [number, number]) => {
     if (i % 2 === 0) lampAt(x - inward[0] * 0.55, z - inward[1] * 0.55, inward[0] !== 0 ? Math.PI / 2 : 0);
-    else put(["oak_a", "maple", "oak_b", "cherry", "birch_gold", "oak_a", "pine_b"][(i >> 1) % 7]!, x + inward[0] * 1.35, z + inward[1] * 1.35, i * 1.9, 0.82 + rnd() * 0.24);
   };
   for (let i = 0, x = wi + 5; x < cityEnd + 24; i += 1, x += 4.4) {
     verge(x, ni + WALK_WIDTH / 2, i, [0, 1]);

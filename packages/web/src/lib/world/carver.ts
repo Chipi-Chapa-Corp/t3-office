@@ -298,13 +298,13 @@ export class Carver {
     this.at(at, turn, () => this.tube(path, thickness, color, sides, { isClosed }));
   }
 
-  skin(left: readonly Vec[], right: readonly Vec[], center: Vec, color: number): void {
+  skin(left: readonly Vec[], right: readonly Vec[], center: Vec, color: number, finish: Finish = {}): void {
     draft.clear(true);
     for (let i = 0; i < left.length; i += 1) {
       for (const [x, y, z] of [left[i]!, right[i]!]) draft.normal(draft.point(x, y, z), x - center[0], y - center[1], (z - center[2]) * 0.7);
       if (i > 0) draft.quad(i * 2 - 2, i * 2 - 1, i * 2 + 1, i * 2);
     }
-    this.#emit(IN_PLACE, color, {});
+    this.#emit(IN_PLACE, color, finish);
   }
 
   leaf(length: number, width: number, at: Vec, turn: Vec, tip: number, base: number, sway: number): void {
