@@ -300,7 +300,7 @@ export class WorldStage {
   #sow(plan: OfficePlan, place: Neighbourhood, garden: Garden): Grass {
     const { plan: city } = place;
     const yard = city.garden;
-    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 30, z1: yard.z1 + 44 };
+    const area: Quad = { x0: yard.x0 - 44, x1: yard.x1 + 58, z0: yard.z0 - 44, z1: yard.z1 + 44 };
     const covered = [
       ...[...city.roads, ...city.raised].map((q) => padded(q, 0.02)),
       ...city.blocks,
@@ -311,7 +311,7 @@ export class WorldStage {
       ...garden.paved.map((q) => padded(q, 0.05)),
       ...garden.bare,
     ];
-    return new Grass(area, covered, GROUND_Y, (context) => {
+    return new Grass(area, covered, city.lawns, GROUND_Y, (context) => {
       const fill = (q: Quad) => context.fillRect(q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0);
       context.fillStyle = "rgb(176, 40, 0)";
       fill(area);
@@ -326,6 +326,9 @@ export class WorldStage {
       }
       context.strokeStyle = context.fillStyle = "#000";
       covered.forEach(fill);
+      context.fillStyle = "rgb(200, 130, 0)";
+      city.lawns.forEach(fill);
+      context.fillStyle = "#000";
       context.lineJoin = context.lineCap = "round";
       for (const { points, width } of [...garden.walks, ...city.paths]) {
         context.lineWidth = width + 0.12;

@@ -47,14 +47,15 @@ float hidesRoom(vec3 spot) {
   return max(isAbove, isBefore * (1.0 - isStub));
 }
 float peekGrain() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
-bool isCutAway(vec3 spot, float peekFrom) {
+float isWallBetween(vec3 spot, vec3 face) { return step(dot(face, cameraPosition - spot) * dot(face, uPeek.xyz - spot), 0.0); }
+bool isCutAway(vec3 spot, float peekFrom, float isBetween) {
   vec3 toFocus = uPeek.xyz - cameraPosition;
   float reach = length(toFocus);
   vec3 sight = toFocus / reach;
   vec3 offset = spot - cameraPosition;
   float along = dot(offset, sight);
   float gap = length(offset - sight * along);
-  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y);
+  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y) * isBetween;
   if (uRoomAt.w > 0.0) open = max(open, hidesRoom(spot) * uRoomAt.w);
   return open > 0.02 + peekGrain() * 0.97;
 }
