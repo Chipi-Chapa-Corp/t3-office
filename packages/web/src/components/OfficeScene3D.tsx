@@ -481,6 +481,7 @@ interface ActiveFurnitureFx {
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
 const SCENE_POINT_LIGHT_COUNT = 8;
 const BLURRED_RESOLUTION = 0.5;
+const ALT_LABEL_FADE_MS = 150;
 const PLAYER_SHADOW_GEO = new THREE.PlaneGeometry(1.18, 1.18);
 const PLAYER_PTT_RING_GEO = new THREE.RingGeometry(0.56, 0.68, 24);
 const PLAYER_SELF_RING_COLOR = 0xf5c86b;
@@ -914,6 +915,7 @@ function createLabelElement(anchor: WorldLabelAnchor): HTMLDivElement {
 export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const labelLayerRef = useRef<HTMLDivElement | null>(null);
+  const altLabelsFollowUntilRef = useRef(0);
   const propsRef = useRef(props);
   propsRef.current = props;
   const { experiment } = props;
@@ -2952,6 +2954,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const syncAltLabels = (visible: boolean) => {
       labelLayerRef.current?.classList.toggle("alt-labels-visible", visible);
+      altLabelsFollowUntilRef.current = visible ? Infinity : performance.now() + ALT_LABEL_FADE_MS;
     };
 
     const onAltKeyDown = (e: KeyboardEvent) => {
@@ -4356,6 +4359,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
+    const projectAltLabel = (el: HTMLDivElement, wx: number, wy: number, wz: number) => {
+      if (performance.now() < altLabelsFollowUntilRef.current) projectLabel(el, wx, wy, wz);
+    };
+
     const listeningAgents = new Map<string, { x: number; z: number }>();
     const listeningPlayers = new Map<string, { x: number; z: number }>();
     const speakerTargets = new Map<string, { x: number; z: number }>();
@@ -5332,7 +5339,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         for (const anchor of world.labels) {
           const el = worldLabelElsRef.current.get(anchor.id);
           if (el) {
-            projectLabel(el, anchor.x, anchor.y, anchor.z);
+            const project = anchor.kind === "room" || anchor.kind === "subagent" ? projectAltLabel : projectLabel;
+            project(el, anchor.x, anchor.y, anchor.z);
           }
         }
       }
@@ -6067,7 +6075,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (labelEl) {
           labelEl.style.visibility = "";
           const labelY = 2.02 + seatOffset + vehicleLift + (activeTrickPose?.jumpY ?? 0);
-          projectLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
+          projectAltLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
         }
       }
 
@@ -7047,7 +7055,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                           ? "Уборщик · Идёт спать"
                           : "Уборщик · Обход";
           setPlayerLabelContent(jEntry.labelEl, phaseLabel, "#38bdf8", false);
-          projectLabel(
+          projectAltLabel(
             jEntry.labelEl,
             jRig.root.position.x,
             labelY,
