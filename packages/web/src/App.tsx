@@ -106,6 +106,7 @@ import {
   type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
+import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -285,6 +286,7 @@ function deriveRoomTitle(text: string): string {
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const thingStore = useMemo(() => new ThingStore(), []);
+  const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -758,6 +760,7 @@ export function App() {
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
+          arcadeStore.setAll(msg.runs, msg.champions);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -781,6 +784,10 @@ export function App() {
           matchLink.onJoined(msg.serverTimeMs);
           setJoined(true);
           announceJoined();
+          return;
+        }
+        if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
+          arcadeStore.hear(msg);
           return;
         }
         if (msg.type === "thing_updated") {
@@ -2478,6 +2485,7 @@ export function App() {
             onVehicleCrash={handleVehicleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
+            arcadeStore={arcadeStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
