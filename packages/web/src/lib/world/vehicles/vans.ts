@@ -1,4 +1,5 @@
 import type { Vec } from "../sculptor.ts";
+import { loadBakery } from "./bakery.ts";
 import { CHROME, CREAM, DARK, PAINTED, spot } from "./bodyPlan.ts";
 import { allPainted, type Design, SLAB } from "./design.ts";
 import { TOWNSPEOPLE } from "./people.ts";
@@ -123,8 +124,8 @@ export const BAKER: Design = {
     for (let i = 0; i < 9; i += 1) {
       const up = 0.46 + i * 0.075;
       const from = up < 0.76 ? 0.8 : 1.4;
-      body.strip(up < 0.76 ? -0.76 : -2, from, () => up, 0.011, PAINTED);
-      if (up < 0.76) body.strip(-2, -1.68, () => up, 0.011, PAINTED);
+      body.strip(up < 0.76 ? -0.76 : -2, from, () => up, 0.011, PAINTED, 4);
+      if (up < 0.76) body.strip(-2, -1.68, () => up, 0.011, PAINTED, 1);
     }
     for (let i = 0; i < 10; i += 1) {
       const y = 0.18 * i + 0.1;
@@ -134,6 +135,6 @@ export const BAKER: Design = {
     handles(body, a, 0.7, 1.02);
     body.seam([body.face("tail", 0, 0.42, 0.004), body.face("tail", 0, 1.14, 0.004)]);
     a.box([0.06, 0.03, 0.1], body.face("tail", 0.07, 1, 0.02), CHROME.color, 0.01, { code: CHROME.code });
-    for (let i = 0; i < 3; i += 1) a.box([1.5, 0.5, 0.05], spot(-0.35, 0, 0.75 + i * 0.4), 0xcf9a5b, 0.01);
+    loadBakery(a, spot(0.78, -0.42, 0.89));
   },
 };
