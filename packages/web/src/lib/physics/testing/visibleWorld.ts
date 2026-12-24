@@ -18,6 +18,7 @@ import { furnishCellar } from "../../world/cellar/cellarFittings.ts";
 import { isBelowStreet } from "../../world/cellar/cellarPlan.ts";
 import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
+import { HouseStage } from "../../world/houses/open/houseStage.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
@@ -31,7 +32,7 @@ import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";
-import { type Floors, GROUND_FLOOR } from "../../world/floors.ts";
+import { type Floors, type Foothold, GROUND_FLOOR } from "../../world/floors.ts";
 import { sampleFloorUnder } from "../groundHeight.ts";
 import { isPassable } from "../passable.ts";
 
@@ -43,6 +44,7 @@ export interface VisibleWorld {
   readonly floorYAt: (x: number, z: number) => number;
   readonly floors: Floors;
   readonly exterior: Neighbourhood;
+  readonly isUpstairs: (spot: Foothold) => boolean;
 }
 
 export type SolidParts = ReadonlyMap<string, THREE.BufferGeometry>;
@@ -97,8 +99,11 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
   const cellar = wrapTown([raiseCellar(plan.cellar)]);
   cellar.name = "cellar";
+  const houses = new HouseStage(exterior.houses, plan.buildings);
+  for (const { rooms: [ground] } of exterior.houses.list) houses.approach(ground!, null);
+  houses.root.name = "open houses";
   root.add(cellar, ...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
-  root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
+  root.add(office.root, buildSkateparkMesh(layout), buildings, houses.root, fillPond(garden.pond!), ...ground);
   const fittings = exterior.shops.fittings.flat().map(({ placement }) => placement);
   root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
   root.add(...exterior.shops.posts.flatMap((post) => (post ? [standKeeper(post)] : [])));
@@ -128,9 +133,14 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
     },
     floors: exterior.floors,
     exterior,
+    isUpstairs: (spot) => {
+      const level = exterior.floors.levelOf(spot, 0);
+      return exterior.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
+    },
   };
 }
 
+const ON_THE_FLOOR = 0.05;
 const LOWEST_FLOOR = -3.25;
 const HIGHEST_FLOOR = 4.5;
 export const CEILING_SLACK = 0.15;

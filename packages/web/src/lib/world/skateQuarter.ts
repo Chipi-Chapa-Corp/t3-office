@@ -9,7 +9,7 @@ const CORNER = HOUSE_DEPTH + 0.1;
 const STANDS = 2.7;
 const PANEL = 3.1;
 const PLAYGROUND = 14;
-const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, d: 0.3, floors: 1 } as const;
+const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, address: null, d: 0.3, floors: 1 } as const;
 
 export function laySkateQuarter(town: TownPlan, park: Quad): void {
   const { wo, ni, si, squareWest, westStreetEast, westStreetWest } = town.lines;

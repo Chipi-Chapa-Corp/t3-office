@@ -175,7 +175,7 @@ describe("what a client believes about things", () => {
     const shine = vi.spyOn(KitBatch.prototype, "shine");
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
-    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), new BenchStore(() => undefined, () => 0), { switched: () => undefined, bump: () => undefined, launch: () => undefined, swish: () => undefined, hits: () => false, score: () => undefined });
+    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), new BenchStore(() => undefined, () => 0), { heard: () => undefined, splashed: () => undefined, bump: () => undefined, launch: () => undefined, swish: () => undefined, hits: () => false, score: () => undefined });
     const { areas } = inWorld(2);
     stage.settle([], areas, [], new Nets([]));
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");

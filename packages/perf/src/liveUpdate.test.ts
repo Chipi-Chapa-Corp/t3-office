@@ -19,6 +19,8 @@ const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
 const builtFrontend = process.env.LIVE_UPDATE_DIST;
 const DISCORD_HOST = "1.discordsays.com";
 const BUMP_OF_A_PASSER_BY = 40;
+const READINGS = 7;
+const MAX_GROWTH_MB = 11;
 let browser: Browser;
 let port: number;
 let proxy: http.Server;
@@ -240,12 +242,17 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
 
   const inspector = await page.context().newCDPSession(office);
-  const measureMemory = async (): Promise<number> => {
-    await inspector.send("HeapProfiler.collectGarbage");
-    const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
-    return (usedSize + backingStorageSize) / 1e6;
+  const measureUsualMemory = async (): Promise<number> => {
+    const readings: number[] = [];
+    while (readings.length < READINGS) {
+      await page.waitForTimeout(500);
+      await inspector.send("HeapProfiler.collectGarbage");
+      const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
+      readings.push((usedSize + backingStorageSize) / 1e6);
+    }
+    return readings.toSorted((a, b) => a - b)[Math.floor(READINGS / 2)]!;
   };
-  const memory = await measureMemory();
+  const memory = await measureUsualMemory();
   const previousWorkers = page.workers();
   expect(previousWorkers).not.toEqual([]);
 
@@ -268,7 +275,9 @@ it("keeps an open Activity in place while the frontend and then the server are r
   });
   expect(isPreviousGraphicsReleased).toBe(true);
   await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
-  await expect.poll(async () => (await measureMemory()) - memory, { timeout: 30_000, interval: 1_000 }).toBeLessThan(15);
+  const growth = (await measureUsualMemory()) - memory;
+  console.info(`An update leaves ${growth.toFixed(2)} MB behind`);
+  expect(growth).toBeLessThan(MAX_GROWTH_MB);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 

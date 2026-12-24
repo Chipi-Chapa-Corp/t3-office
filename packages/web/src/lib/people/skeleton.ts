@@ -87,7 +87,7 @@ export function createSkeleton(lookCode: string): Skeleton {
   limbs.body.rotation.order = "YXZ";
   limbs.mouth.visible = false;
 
-  const girth = { aside: 0, ahead: 0, hem: 0 };
+  const girth = { aside: 0, ahead: 0, behind: 0, hem: 0 };
   const fit = (look: Look) => {
     const body = shapeBody(look);
     Object.assign(girth, girthOf(body));

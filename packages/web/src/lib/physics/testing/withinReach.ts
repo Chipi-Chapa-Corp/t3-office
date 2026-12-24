@@ -22,17 +22,17 @@ export function findOutOfReach(spots: readonly Spot[], layout: OfficeLayout, tow
   const { shops, plan, garden } = town;
   const indoors = furnishOffice(town.office, findZones(town.office, []), []).placements;
   const outdoors = [...plan.placements, ...garden.placements].filter(({ x, z }) => inQuad(plan.walkable, x, z));
-  const uses = new Usables(new BenchStore(() => undefined, () => 0), () => undefined);
-  uses.attach("office", indoors, UNDRAWN);
-  uses.attach("town", outdoors, UNDRAWN);
-  const shelves = new Shelves(kit, (x, z) => shops.roomAt(x, z));
-  const stocked = [...indoors, ...outdoors, ...shops.fittings.flat().map(({ placement }) => placement)];
+  const uses = new Usables(new BenchStore(() => undefined, () => 0), () => undefined, () => undefined);
+  const roomAt = (x: number, z: number) => shops.roomAt(x, z);
+  const fittings = shops.fittings.flat().map(({ placement }) => placement);
+  for (const [group, pieces] of [["office", indoors], ["town", outdoors], ["shops", fittings]] as const) uses.attach(group, pieces, UNDRAWN, (piece, x, z) => roomAt(x, z) === roomAt(piece.x, piece.z));
+  const shelves = new Shelves(kit, roomAt);
+  const stocked = [...indoors, ...outdoors, ...fittings];
   shelves.add(stocked, UNDRAWN);
   const homes = [...town.things, ...stockDesks(layout)].map((home): Pick<FoundThing, "id" | "spot"> => ({ id: home.id, spot: homeSpot(home) }));
   const around = (x: number, z: number) => [
-    ...uses.near(x, z, SIGHT_REACH),
+    ...[...uses.near(x, z), ...homes].filter(({ spot: { at } }) => Math.hypot(at[0] - x, at[2] - z) < SIGHT_REACH),
     ...shelves.around(x, z, SIGHT_REACH, nobodyHas),
-    ...homes.filter(({ spot: { at } }) => Math.hypot(at[0] - x, at[2] - z) < SIGHT_REACH),
   ];
   const missing = new Map([...stocked.flatMap(({ x, z }) => around(x, z)), ...homes].map(({ id, spot }) => [id, spot.at]));
   for (const { x, y, floorY } of spots) {

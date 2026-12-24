@@ -87,9 +87,7 @@ export const GOOD_KINDS = {
   toolbox: { name: "Toolbox", material: "metal" },
   toy_ball: { name: "Toy ball", material: "plastic", isRound: true },
   toy_tree: { name: "Toy tree", material: "wood" },
-  train: { name: "Toy train", material: "metal" },
   vase: { name: "Vase", material: "china" },
-  wheel: { name: "Bicycle wheel", material: "metal" },
   yarn: { name: "Ball of yarn", material: "cloth", isRound: true },
 } as const satisfies Readonly<Record<string, GoodWords>>;
 

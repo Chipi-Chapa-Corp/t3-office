@@ -15,11 +15,11 @@ import type { Heard, ThingStore } from "./thingStore.ts";
 import { Tugging } from "./tugging.ts";
 
 const HEARD_WITHIN = 16;
+const WATER = 0xe8f8ff;
 const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
 const CHEER = { above: 1.9, rally: 7 } as const;
 const DRIBBLE_LOUDNESS = 0.45;
-const WATER = 0xe8f8ff;
 const BODY = { girth: 0.34, height: 1.85, arm: 0.95 } as const;
 
 export class Things {
@@ -58,12 +58,11 @@ export class Things {
     );
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
     this.stage = new ThingStage(store, carriageOf, benches, {
-      switched: ({ sound, states }, state, [x, y, z]) => {
+      heard: ([x, , z], sound) => {
         const loudness = this.#loudnessAt(x, z);
-        if (loudness > 0) sound(sounds(), state, loudness);
-        const height = states[state]!.knock?.splashes;
-        if (height) this.effects.drench([x, y + height, z], WATER);
+        if (loudness > 0) sound(sounds(), loudness);
       },
+      splashed: (at) => this.effects.drench(at, WATER),
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
         if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
         const loudness = strength * this.#loudnessAt(at[0], at[2]);
@@ -94,7 +93,7 @@ export class Things {
     this.#store.listen((id, what) => this.#hear(id, what));
   }
 
-  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "coverOf" | "isForDucks">): boolean {
+  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "coverOf" | "isForDucks" | "concert">): boolean {
     this.#ear.set(world.self.x * WORLD_SCALE, world.elevation, world.self.y * WORLD_SCALE);
     this.hands.live(world);
     this.tugging.live((winner) => this.#celebrate(winner));

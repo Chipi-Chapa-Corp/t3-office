@@ -1,4 +1,4 @@
-import { type Bay, raiseBay, upperLevels } from "./bays.ts";
+import { alcoveBehind, type Bay, raiseBay, upperLevels } from "./bays.ts";
 import { planGround } from "./groundPlan.ts";
 import { type Front, glazePane, type Hole, type House, raiseStoreys, REVEAL } from "./house.ts";
 import { blend } from "../sculptor.ts";
@@ -7,7 +7,7 @@ import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 
 const SASH: Hole = { w: 1, h: 1.74, sill: 0.6, arch: 0 };
 
-function terraceBay({ b, character }: House, { w, isStreet }: Front): Bay | null {
+export function terraceBay({ b, character }: House, { w, isStreet }: Front): Bay | null {
   if (!isStreet) return null;
   const highest = b.floors - (character < 0.5 ? 1 : 2);
   if (b.sign < 0) {
@@ -45,6 +45,7 @@ export function dressTerrace(site: Site, house: House, front: Front): void {
       if (rnd() < 0.34) planted(site, pane, 0.14, rnd());
       if (hasBlinds && rnd() < 0.7) sunblind(site, pane, cloth, rnd());
     },
+    (floor) => (bay && DOOR_ZONE + floor * STOREY < reach + 0.1 ? alcoveBehind(bay, DOOR_ZONE + (floor - 1) * STOREY) : null),
   );
   if (bay) raiseBay(site, house, bay, 0x55606f);
   for (let floor = 1; floor < b.floors; floor += 1) {
