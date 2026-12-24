@@ -50,6 +50,10 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" 
     for (const venues of this.#all) venues.bend(...guest);
   }
 
+  isBending(guest: string): boolean {
+    return this.#all.some((venues) => venues.isBending(guest));
+  }
+
   step(frame: VenueFrame): void {
     for (const venues of this.#all) venues.step(frame);
   }

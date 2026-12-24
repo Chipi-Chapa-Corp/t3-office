@@ -3,7 +3,7 @@ import { BLANK, type Finish, type Opening, type Point } from "../../world/masonr
 import { blend } from "../../world/sculptor.ts";
 import { signBand } from "../../world/shopfront.ts";
 import type { Site } from "../../world/site.ts";
-import { HALL, PLINTH, THICK } from "./hall.ts";
+import { HALL, PLINTH, THICK, YARD } from "./hall.ts";
 import { TONE } from "./palette.ts";
 
 export const OUTER = { half: HALL.halfWidth + THICK, back: HALL.back - THICK, eaves: HALL.height + 0.25, crown: HALL.height + 1.2, top: HALL.height + 1.4 } as const;
@@ -100,9 +100,9 @@ function raiseSides(site: Site): void {
     stone.relief(0, eaves - 0.42, reach * 2, 0.16, 0.06, TONE.coral);
     stone.relief(0, eaves - 0.2, reach * 2, 0.16, 0.06, TONE.cream);
     const ground = HALL.drop + 0.42;
-    raiseFromWall(site, -7.4, ground, ballOutline(1.25, 8), () => TONE.coral);
+    raiseFromWall(site, YARD.ball.at, ground, ballOutline(YARD.ball.radius, 8), () => TONE.coral);
     for (const [i, streak] of [0.55, 1.1, 1.65, 2.1].entries()) stone.relief(-10.2 + (i % 2) * 0.3, ground + streak, 2.6 - (i % 2) * 0.7, 0.1, 0.02, TONE.cream);
-    for (const [x, lean] of [[-5.2, 0.42], [-3, 0.2], [-0.9, 0], [0.7, 0], [2.3, 0], [3.9, 0]] as const) raiseFromWall(site, x, ground, pinOutline(2.75), paintOfPin, lean);
+    for (const [x, lean] of [[-5.2, 0.42], [-3, 0.2], [-0.9, 0], [0.7, 0], [2.3, 0], [3.9, 0]] as const) raiseFromWall(site, x, ground, pinOutline(YARD.pins.height), paintOfPin, lean);
     furnishYard(site);
   });
 }
@@ -110,13 +110,13 @@ function raiseSides(site: Site): void {
 function furnishYard({ stone }: Site): void {
   const { back, eaves } = OUTER;
   const ground = HALL.drop;
-  const door = 7.2;
+  const { door } = YARD;
   stone.relief(door, ground, 1.34, 2.36, 0.07, TONE.cream);
   stone.relief(door, ground + 0.06, 1.06, 2.16, 0.1, TONE.coral);
   for (const up of [0.24, 1.02]) stone.relief(door, ground + up, 0.78, 0.62, 0.125, 0xc8553b);
   stone.box(door, ground + 1.76, 0.1, 0.5, 0.26, 0.03, BULB, "lamp");
   stone.box(door + 0.4, ground + 1.04, 0.1, 0.035, 0.2, 0.07, TONE.brass);
-  stone.box(door, ground - 0.02, 0.36, 1.6, 0.1, 0.72, 0xb9b2a4);
+  stone.box(door, ground - 0.09, 0.36, 1.6, 0.1, 0.72, 0xb9b2a4);
   stone.relief(door, ground + 2.5, 1.5, 0.08, 0.62, ZINC);
   stone.box(door, ground + 2.4, 0.34, 0.16, 0.1, 0.16, BULB, "lamp");
   for (const [x, up, out, w, h, tone] of [[8.7, 0, 0.42, 0.72, 0.5, 0xb98a54], [8.76, 0.5, 0.4, 0.6, 0.42, 0xcfa06a], [9.5, 0, 0.4, 0.66, 0.44, 0xa87a48]] as const) {
