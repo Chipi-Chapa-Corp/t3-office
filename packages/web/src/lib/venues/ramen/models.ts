@@ -1,4 +1,5 @@
 import type { Recipes } from "../venue.ts";
+import { wisp } from "../kitchen/steam.ts";
 import { DISHES } from "./bowl.ts";
 import { counter, lantern, stool, TABLE } from "./counter.ts";
 import { brothPot, burner, chiliBraid, garlicBraid, hearth, ladle, noodleBoiler, rack, strainer } from "./hearth.ts";
@@ -22,4 +23,5 @@ export const MODELS = {
   ...LARDER,
   ...PANTRY,
   ...DISHES,
+  wisp,
 } satisfies Recipes;

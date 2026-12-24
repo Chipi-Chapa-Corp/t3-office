@@ -1,5 +1,6 @@
 import { pose } from "../../world/seatPoses.ts";
 import { bubble } from "../kitchen/sounds.ts";
+import { type Source, steam, type Wisp } from "../kitchen/steam.ts";
 import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
 import { basketSpots } from "./hearth.ts";
 import { HOUSE_BOWLS, lay, serve, TRAYS } from "./heaps.ts";
@@ -84,8 +85,16 @@ const lanternSpots = [
   ...[1.5, 2.9].flatMap((far) => [-SIDE, SIDE].map((across) => [across, TO_COUNTER + far] as const)),
 ];
 
+const STEAMING: readonly Source[] = [
+  ...[-0.5, 0.5].flatMap((across) => Array.from({ length: 4 }, () => ({ at: [across, POT_TOP + 0.4, -HEARTH_DEEP], size: 1.5, reach: 0.17 }) as const)),
+  ...SERVED.flatMap((seat) => {
+    const [across, deep] = before(PLACES[seat]!, COUNTER.depth / 2 - 0.02, -0.03);
+    return Array.from({ length: 2 }, () => ({ at: [across, COUNTER.top + 0.1, -deep], size: 0.5, reach: 0.05 }) as const);
+  }),
+];
+
 export default {
-  furnish(room): Furnishing<"paw"> {
+  furnish(room): Furnishing<"paw" | Wisp> {
     const { halfWidth, back, height } = room;
     const wall = -back;
     const bench = wall - BENCH.depth / 2;
@@ -147,7 +156,7 @@ export default {
         ...Array.from({ length: 6 }, (_, i) => stand("cup", 0.12 - halfWidth + Math.floor(i / 2) * 0.085, 2.03 + (i % 2) * 0.09, 0.825, 0, { tint: 0xd9ecee })),
         ...lanternSpots.map(([across, deep]) => stand("lantern", across, deep, height)),
       ],
-      moving: { paw: wave(room, 0) },
+      moving: { paw: wave(room, 0), ...Object.fromEntries(steam(STEAMING, 0)) },
       seats: { stool: [pose([0, STOOL_HEIGHT, 0], Math.PI)] },
       keeper: { at: [0, 0, -(TO_COUNTER + 1.39)], turn: 0 },
       lights: [
@@ -159,7 +168,8 @@ export default {
   run: ({ room, move, play }) => ({
     step({ clock, dt }) {
       move("paw", wave(room, clock));
+      for (const [name, piece] of steam(STEAMING, clock)) move(name, piece);
       for (const across of [-0.5, 0.5]) if (Math.random() < BUBBLES_PER_SECOND * dt) play(bubble, [across, POT_TOP + 0.4, -HEARTH_DEEP]);
     },
   }),
-} satisfies Venue<"paw">;
+} satisfies Venue<"paw" | Wisp>;
