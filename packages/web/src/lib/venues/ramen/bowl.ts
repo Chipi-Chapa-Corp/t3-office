@@ -85,7 +85,7 @@ export const DISHES = {
     }
   }),
   moon: carve(1216, 0, (a) => {
-    a.ball(0.1, FLAT, 0xf6efcf, 3, LIT);
+    a.ball(0.1, FLAT, 0xf6efcf, 2, LIT);
     for (const [turn, up, r] of [[0.4, 0.3, 0.03], [1.5, -0.2, 0.022], [2.6, 0.5, 0.018], [3.7, 0.1, 0.034], [5.1, -0.4, 0.024], [5.4, 0.45, 0.016]] as const) {
       const flat = Math.sqrt(1 - up * up);
       a.ball(r, [Math.cos(turn) * flat * 0.096, Math.sin(turn) * flat * 0.096, up * 0.096], 0xd8cfae, 1, { ...LIT, stretch: [1 - 0.6 * Math.abs(Math.cos(turn) * flat), 1 - 0.6 * Math.abs(Math.sin(turn) * flat), 1 - 0.6 * Math.abs(up)] });

@@ -43,11 +43,11 @@ function moonAt([across, up, out]: Vec, night: number): Piece {
 }
 
 export function nightThings(room: Room, tablets: readonly Piece[]): Readonly<Record<NightMover, Piece>> {
-  return Object.fromEntries([
-    ["risen_moon", moonAt(HANGS, 0)],
-    ...Array.from({ length: STARS }, (_, i) => [`star${i}`, starAt(room, i, 0, 0)] as const),
-    ...tablets.map((tablet, i) => [`tablet${i}`, tablet] as const),
-  ]);
+  return {
+    risen_moon: moonAt(HANGS, 0),
+    ...Object.fromEntries(Array.from({ length: STARS }, (_, i) => [`star${i}`, starAt(room, i, 0, 0)] as const)),
+    ...Object.fromEntries(tablets.map((tablet, i) => [`tablet${i}`, tablet] as const)),
+  };
 }
 
 const bowlSpot = (seat: number): Vec => {
