@@ -42,4 +42,5 @@ export const TRADES: Readonly<Record<Trade, TradeLook>> = {
   ARCADE: { wall: [0x2b2946, 0x33264a], pattern: 0, floor: "tiles", ground: 0x3c3560, back: ["arcade_row"], side: ["arcade_row"], window: ["arcade_row", "claw_machine"], middle: ["dance_machine", "moon_cat_cabinet"], counter: [], hang: ["lamp_neon"], paints: [0x6a4fb0, 0xc2486a, 0x2f9a9a] },
   ANTIQUES: { wall: [0x6d5a48, 0x4b5b52], pattern: 2, ...DARK_PLANKS, back: ["shelf_curios", "grand_clock"], side: ["shelf_curios"], window: ["window_curios"], middle: ["carousel_horse", "armchair", "globe_stand"], counter: ["till_counter"], hang: ["chandelier"], paints: [0x6b4430, 0x3a4d46] },
   BOWLING: { wall: [0x4a7c8c], pattern: 0, floor: "planks", ground: 0xb9836d, ...FROM_ITS_VENUE, paints: [0x2b426b] },
+  LIBRARY: { wall: [0xd8c59c], pattern: 0, floor: "planks", ground: 0x8f5f41, ...FROM_ITS_VENUE, paints: [0x3a4a58] },
 };

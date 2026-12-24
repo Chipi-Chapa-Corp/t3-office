@@ -137,6 +137,7 @@ export class Elsewheres {
       this.#seenAt.set(id, at);
       return { id, name, at, turn, facing: turn - Math.PI, seat, isYou: id === selfId, speed: dt > 0 ? Math.hypot(at[0] - before[0], at[2] - before[2]) / dt : 0 };
     });
+    if (!guests.some(({ isYou }) => isYou)) return;
     living.step({ dt, clock, hour, day, guests, beat: (clock * TEMPO) / 60, overhead: overhead.map(({ x, z }) => [x, z] as const), upstairs: visitors.filter(({ elsewhere }) => !elsewhere).map(({ id, spot: { x, y, z }, turn }) => ({ id, at: [x, y, z], turn })), sounds, crowd, originalOf: (guest) => originals.get(guest) });
   }
 
