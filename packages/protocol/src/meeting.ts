@@ -20,7 +20,6 @@ export const MeetingMessageSchema = z.object({
   text: z.string(),
   at: z.number(),
 });
-export type MeetingMessage = z.infer<typeof MeetingMessageSchema>;
 
 export const MeetingSchema = z.object({
   id: z.string(),

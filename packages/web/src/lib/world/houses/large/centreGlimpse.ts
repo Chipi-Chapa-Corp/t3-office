@@ -1,5 +1,5 @@
 import { BOWL, bowlHeight, rollBall, RUN } from "../../../venues/mall/ballRun.ts";
-import { DECK, HALL, LEVELS, MALL, WELL } from "../../../venues/mall/mallPlan.ts";
+import { HALL, LEVELS, MALL, WELL } from "../../../venues/mall/mallPlan.ts";
 import type { Masonry, Plan } from "../../masonry.ts";
 import { blend } from "../../sculptor.ts";
 import type { Site } from "../../site.ts";

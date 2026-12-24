@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Film,
   Globe,
   Home,
   Images,
@@ -31,7 +30,6 @@ import {
 import type {
   AgentStandKind,
   StandMedia,
-  T3AttachmentKind,
   T3DeviceSession,
 } from "@t3-office/protocol";
 import { withBasePath } from "../lib/appUrl.ts";
@@ -1243,9 +1241,3 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     document.body,
   );
 });
-
-export function getMediaKindIcon(kind: T3AttachmentKind) {
-  if (kind === "video") return Film;
-  if (kind === "audio") return Music;
-  return Images;
-}
