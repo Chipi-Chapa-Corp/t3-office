@@ -12,6 +12,7 @@ import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
+import { BLOCK_Y } from "./levels.ts";
 import { type Building, type Footing, type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
 import { BLIND, type Fitting, postOf } from "./shopFittings.ts";
@@ -112,29 +113,29 @@ export class Shops extends ShopRooms {
     return this.venues.livingIn(shop)?.post ?? this.posts[this.list.indexOf(shop)]!;
   }
 
-  override lampsNear(x: number, z: number): readonly RoomLamp[] {
-    const room = this.roomAt(x, z);
+  override lampsNear(x: number, z: number, y = BLOCK_Y): readonly RoomLamp[] {
+    const room = this.roomAt(x, z, y);
     const venue = room && this.venues.livingIn(room);
     if (venue) return venue.lamps;
-    if (!room) return this.#lampsBehindWindow(x, z);
-    const lamps = super.lampsNear(x, z);
+    if (!room) return this.#lampsBehindWindow(x, z, y);
+    const lamps = super.lampsNear(x, z, y);
     const cinema = this.#cinemas.find(({ shop }) => shop === room);
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
   }
 
-  #lampsBehindWindow(x: number, z: number): readonly RoomLamp[] {
-    const seen = this.windowAt(x, z);
+  #lampsBehindWindow(x: number, z: number, y: number): readonly RoomLamp[] {
+    const seen = this.windowAt(x, z, y);
     const venue = seen && this.venues.livingIn(seen.shop);
     return venue ? venue.lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * seen.closeness })) : [];
   }
 
-  runCinemas(clock: number, listener: Spot, sounds: OfficeSoundEngine): void {
-    const room = this.roomAt(listener.x, listener.z);
+  runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {
+    const room = this.roomAt(listener.x, listener.z, listener.y);
     for (const cinema of this.#cinemas) cinema.run(clock, listener, cinema.shop === room, sounds);
   }
 
-  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Spot, dt: number, sounds: OfficeSoundEngine): void {
-    const room = this.roomAt(visitor.x, visitor.z);
+  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): void {
+    const room = this.roomAt(visitor.x, visitor.z, visitor.y);
     this.#machines?.run(store, playerAt, visitor, ({ x, z }) => this.roomAt(x, z) === room, dt, sounds);
   }
 
