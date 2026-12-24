@@ -451,18 +451,19 @@ export const SOUNDS = {
     },
   },
   paper: {
-    variants: 3,
-    seconds: 0.62,
-    level: -38.5,
+    variants: 4,
+    seconds: 0.6,
+    level: -51,
     reach: 11,
+    echo: 0.2,
     render(out, random) {
-      let at = 0.002;
-      for (let sheet = 0; sheet < 3; sheet += 1) {
-        const seconds = between(random, 0.09, 0.19);
-        const gain = between(random, 0.05, 0.13);
-        addNoise(out, random, { low: 700, high: 11000, gain, decay: 0.004, at });
-        addFriction(out, random, { at, seconds, peak: between(random, 0.15, 0.45), low: between(random, 450, 900), high: 6500, gain, grain: 250 });
-        at += seconds * between(random, 0.75, 1.1);
+      const down = between(random, 0.19, 0.23);
+      addImpact(out, random, PAPER, { at: 0.01, gain: 0.3, contact: 0.00008 });
+      addImpact(out, random, PAPER, { at: between(random, 0.07, 0.1), gain: 0.16, contact: 0.00008, pitch: 1.2 });
+      addFriction(out, random, { at: 0, seconds: down, peak: 0.5, low: 700, high: 4500, gain: 0.05, grain: 50 });
+      for (const [at, gain] of [[down, 1], [down + between(random, 0.11, 0.14), 0.5]] as const) {
+        addImpact(out, random, PAPER, { at, gain: 0.5 * gain, contact: 0.0002, pitch: 0.6 });
+        addImpact(out, random, WOOD, { at, gain: 0.12 * gain, contact: 0.0007 });
       }
     },
   },
