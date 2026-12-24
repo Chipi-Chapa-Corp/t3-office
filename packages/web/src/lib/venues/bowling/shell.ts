@@ -2,7 +2,7 @@ import type { RaisedBlock } from "../../world/architecture.ts";
 import { type Finish, fromLeft, type Opening } from "../../world/masonry.ts";
 import type { Stance } from "../../world/plan.ts";
 import { Site } from "../../world/site.ts";
-import { AISLE, DOOR, FOUL_LINE, HALL, MASK, STEPS, THICK, WINDOW } from "./hall.ts";
+import { AISLE, DOOR, FOUL_LINE, HALL, LANES, MASK, STEPS, THICK, WINDOW } from "./hall.ts";
 import { OUTER, raiseOutside } from "./outside.ts";
 import { TIMBER, TONE } from "./palette.ts";
 
@@ -13,6 +13,7 @@ const CEILING = 0x2f4a66;
 const TERRAZZO = 0xb9836d;
 const CARPET = 0x24406a;
 const PIT = 0.17;
+const EDGE_OF_LANES = 0.9;
 
 const plaster: Finish = { kind: "inside", color: WALL, plan: [0, LAMP_STEP, 0, 0] };
 const planks: Finish = { kind: "planks", color: TIMBER.walnut, plan: [LAMP_STEP, 4, 0, 0] };
@@ -48,6 +49,7 @@ export function raiseHall({ x, y, z, rotY }: Stance): RaisedBlock {
   const lay = (x0: number, x1: number, z0: number, z1: number, up: number, color: number) => stone.quad([x0, up, z1], [x1, up, z1], [x1, up, z0], [x0, up, z0], "inside", color, [0, 0, 0, 0]);
   lay(-w, w, FOUL_LINE, gallery, 0, CARPET);
   lay(-w, AISLE, back, FOUL_LINE, 0, CARPET);
+  lay(LANES[3]! + EDGE_OF_LANES, w, back, FOUL_LINE, 0, CARPET);
   lay(AISLE, w, back, FOUL_LINE, -PIT, TONE.ink);
   stone.quad([-w, height, front], [w, height, front], [w, height, back], [-w, height, back], "inside", CEILING, [0, 0, 0, 0]);
   const pane = ({ x: across, y: foot, w: wide, h }: Opening) => glass.upright(across - wide / 2, across + wide / 2, foot, foot + h, front + 0.1, { kind: "plain", color: 0 });
