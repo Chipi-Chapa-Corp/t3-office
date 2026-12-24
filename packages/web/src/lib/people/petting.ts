@@ -8,21 +8,24 @@ import { smooth } from "./form.ts";
 
 export interface Fur {
   readonly place: THREE.Matrix4;
-  readonly back: readonly [Vec, Vec, Vec];
+  readonly back: Stroke;
+  readonly crown: Stroke;
 }
 
+export type Stroke = readonly [Vec, Vec, Vec];
+
 const BENDS_IN = 0.45;
+const FACING = 0.5;
 const STROKE = { along: 1.25, returns: 0.55, lifts: 0.07 } as const;
 const FOLD = 0.12;
 
 const [middle, shoulder, pointing, slope] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const intoCat = new THREE.Matrix4();
 
-const middleOf = ({ place, back }: Fur) => middle.set(...back[1]).applyMatrix4(place);
-
 export class Petting {
   #share = 0;
   #seconds = 0;
+  #stroke: "back" | "crown" = "back";
 
   get isActive(): boolean {
     return this.#share > 0;
@@ -34,20 +37,26 @@ export class Petting {
   }
 
   stepUp(position: THREE.Vector3, fur: Fur): void {
-    stepTowards(position, middleOf(fur), smooth(0, 1, this.#share));
+    const { x, z } = pointing.copy(position).applyMatrix4(intoCat.copy(fur.place).invert());
+    this.#stroke = z > Math.hypot(x, z) * FACING ? "crown" : "back";
+    stepTowards(position, this.#middleOf(fur), smooth(0, 1, this.#share));
+  }
+
+  #middleOf(fur: Fur): THREE.Vector3 {
+    return middle.set(...fur[this.#stroke][1]).applyMatrix4(fur.place);
   }
 
   pose(body: BearerBody, [side]: readonly Side[], fur: Fur): void {
     if (!this.isActive || !side) return;
     const share = smooth(0, 1, this.#share);
-    crouchTo(body, middleOf(fur), share);
+    crouchTo(body, this.#middleOf(fur), share);
     const arm = body.arms[side < 0 ? 0 : 1];
     arm.shoulder.updateWorldMatrix(true, false);
     const { x, y, z } = pointing.subVectors(middle, shoulder.setFromMatrixPosition(arm.shoulder.matrixWorld)).setY(0).normalize().transformDirection(intoCat.copy(fur.place).invert());
-    grasp(body, side, fur.place, { ...this.#strokeOn(fur.back), fingers: [x, y, z], fold: FOLD }, share);
+    grasp(body, side, fur.place, { ...this.#strokeOn(fur[this.#stroke]), fingers: [x, y, z], fold: FOLD }, share);
   }
 
-  #strokeOn(back: Fur["back"]): { readonly at: Vec; readonly palm: Vec } {
+  #strokeOn(back: Stroke): { readonly at: Vec; readonly palm: Vec } {
     const beat = this.#seconds % (STROKE.along + STROKE.returns);
     const isStroking = beat < STROKE.along;
     const way = isStroking ? smooth(0, STROKE.along, beat) : smooth(STROKE.along + STROKE.returns, STROKE.along, beat);
