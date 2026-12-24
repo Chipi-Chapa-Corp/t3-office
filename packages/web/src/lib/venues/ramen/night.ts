@@ -11,10 +11,10 @@ import { isMoonBowl, lineBetween, nightAt, nightSongBetween, readMoons, signsRea
 import { bowlAt, PLACES } from "./places.ts";
 import { servedAt } from "./served.ts";
 
-const STARS = 40;
+const STARS = 64;
 const GOLDEN = 0.618034;
-const HANGS: Vec = [0, 2.24, -3.3];
-const GROWS = { from: DISH_SCALE, to: 2 } as const;
+const HANGS: Vec = [0, 2.3, -3.25];
+const GROWS = { from: DISH_SCALE, to: 2.7 } as const;
 const DUSK = { per: 1.4, signs: 0.7, lamp: 0.86, fire: 0.6 } as const;
 const LOOKS_FOR = 2.6;
 const BOWS_FOR = 5;
@@ -32,7 +32,7 @@ export const star = (): Carver => {
 
 function starAt({ halfWidth, back, height }: Room, i: number, clock: number, night: number): Piece {
   const [across, deep] = [(i * GOLDEN + clock * 0.0015) % 1, (i * GOLDEN * GOLDEN + 0.13) % 1];
-  const size = Math.max(0.001, Math.min(1, night * 2.4 - i / STARS)) * (0.9 + 0.5 * Math.sin(clock * (1 + (i % 5) * 0.4) + i * 2));
+  const size = Math.max(0.001, Math.min(1, night * 2.4 - i / STARS)) * (1.7 + 0.8 * Math.sin(clock * (1 + (i % 5) * 0.4) + i * 2));
   return { asset: "star", at: [(across * 2 - 1) * (halfWidth - 0.2), height - 0.12 - ((i * 7) % 11) * 0.045, back * (0.06 + deep * 0.88)], turn: clock * 0.4 + i, scale: [size, size, size] };
 }
 

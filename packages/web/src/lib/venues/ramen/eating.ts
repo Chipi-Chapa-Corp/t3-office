@@ -1,4 +1,6 @@
 import type { KeeperPose } from "../../world/keeper.ts";
+import { turnAbout } from "../../bodySway3d.ts";
+import { HIP_HEIGHT } from "../../people/anatomy.ts";
 import { type ArmPose, poseArm } from "../../people/armPose.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { pointed } from "../kitchen/inHand.ts";
@@ -20,7 +22,7 @@ const BREATH = 4;
 const ARC = 0.3;
 const STRAND = 0.33;
 const LEANS = { by: 0.4, hurry: 9 } as const;
-const EATS: ArmPose = { on: "head", at: [0.085, 1.37, 0.23], elbowOut: 0.35, palm: null, fold: 0.85, thumb: 0 };
+const EATS: ArmPose = { on: "head", at: [0.075, -0.03, 0.23], elbowOut: 0.35, palm: null, fold: 0.85, thumb: 0 };
 const PINCHED = 0.07;
 const SWING = { far: 0.3, fast: 4.2, calms: 0.9, for: 6 } as const;
 const CHEER: KeeperPose = { yaw: 0, headYaw: 0, headPitch: -0.1, isWaving: false, right: [-2.7, 0.1, -0.35], left: [-2.7, -0.35] };
@@ -213,7 +215,7 @@ export function eat({ room, notes, move, pose, show, play, bend, direct }: LiveR
   }
 
   function bringToMouth(seat: number, { skeleton, bearer, spotOf }: GuestBody, share: number, sucked: number): void {
-    skeleton.spine.rotation.x = LEANS.by * share;
+    turnAbout(skeleton.spine, HIP_HEIGHT, LEANS.by * share, 0, 0);
     poseArm(bearer, 1, EATS, share, null);
     const { across, up, deep } = bowls[seat]!;
     const [mouth, hand, soup]: readonly Vec[] = [spotOf(skeleton.mouth), spotOf(skeleton.rightHand), [across, up + 0.07, -deep]];
