@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
+import { lookOfPot, namePot } from "../venues/pottery/making.ts";
+import { formOf } from "../venues/pottery/potter.ts";
 import { KitBatch } from "./kitBatch.ts";
 import { joinKits, nearOf, type PackedGeometry } from "./kitFormat.ts";
 import { Kit, KitMesh } from "./kitMesh.ts";
@@ -60,6 +62,14 @@ describe("a model somebody walks up to", () => {
     expect(mesh.getGeometryIdAt(0)).toBe(kit.idOf("shelf_books#near"));
     await look(FAR_OFF);
     expect(mesh.getGeometryIdAt(0)).toBe(kit.idOf("shelf_books"));
+  });
+
+  it("stays as it is when it was carved in full from the start, like a pot from the wheel", async () => {
+    const { asset } = lookOfPot(namePot(formOf(2), 7), [], 0);
+    const { kit, batch, mesh, look } = await standBefore(asset);
+    await look(HERE);
+    expect(batch.isServed).toBe(true);
+    expect(mesh.getGeometryIdAt(0)).toBe(kit.idOf(asset));
   });
 
   it("keeps the place of a taken book empty in both cuts", async () => {

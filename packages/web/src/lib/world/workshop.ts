@@ -63,14 +63,15 @@ function carve(book: RecipeBook, names: readonly string[]): [string, PackedGeome
   const needed = new Set([...wanted, ...whole.flatMap(partsOf).map(familyOf)]);
   const carved = carveRecipes(Object.fromEntries(Object.entries(book).filter(([name]) => needed.has(familyOf(name)))));
   const parts = new Map(carved);
-  const pots = names.filter((name) => name.startsWith(`${POT}-`)).map((name): [string, PackedGeometry] => [name, carvePot(name)]);
-  return [...carved, ...pots, ...whole.map((spec): [string, PackedGeometry] => [spec.model, assembleThing(spec, parts)])];
+  return [...carved, ...whole.map((spec): [string, PackedGeometry] => [spec.model, assembleThing(spec, parts)])];
 }
 
 const sketches = (book: RecipeBook, names: readonly string[]): [string, PackedGeometry][] =>
   carve(book, names).map(([name, geometry]) => [name, { ...geometry, isSketch: true }]);
 
-export const carveOnApproach = (names: readonly string[]): [string, PackedGeometry][] => sketches(ON_APPROACH, names);
+const turnPots = (names: readonly string[]): [string, PackedGeometry][] => names.filter((name) => name.startsWith(`${POT}-`)).map((name) => [name, carvePot(name)]);
+
+export const carveOnApproach = (names: readonly string[]): [string, PackedGeometry][] => [...sketches(ON_APPROACH, names), ...turnPots(names)];
 
 export const carveNear = (names: readonly string[]): [string, PackedGeometry][] =>
   inDetail(() => carve({ ...OUTDOORS, ...ON_APPROACH }, names)).flatMap(([name, geometry]) => (FOR_AFAR.some((suffix) => name.endsWith(suffix)) ? [] : [[nearOf(name), geometry]]));
