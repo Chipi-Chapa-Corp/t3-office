@@ -1,5 +1,7 @@
+import { breadCounter } from "./bakery/bench.ts";
 import { baguette, batard, boule, bun, pretzel, tinLoaf, wreath } from "./bakery/breads.ts";
 import { berry, cakeStand, cherry, cinnamonRoll, croissant, doughnut, eclair, gingerbread, layers, rosette, strawberry, tart } from "./bakery/pastries.ts";
+import { cakeTins, flourSack, kitchenScale, rollingPins, tongs } from "./bakery/stores.ts";
 import { Carver } from "./carver.ts";
 import { paper } from "./paper.ts";
 import { blend, type Vec } from "./sculptor.ts";
@@ -130,13 +132,42 @@ function shelfOfLoaves(a: Carver, z: number, row: number): void {
   const level = z + 0.0035;
   if (row === 1) along(4, 1.14, (x, i) => batard(a, [x, 0, level], [0, 0, 0.62 + (a.random() - 0.5) * 0.2], CRUST[(i + 1) % 3]!));
   else if (row === 2) along(4, 1.14, (x, i) => boule(a, [x, 0, level], [0, 0, (a.random() - 0.5) * 0.7], i % 2 ? "cross" : "leaf", CRUST[i % 3]!, i % 2 ? 1 : 1.06));
-  else {
-    along(5, 0.86, (x, i) => tinLoaf(a, [x - 0.13, 0.01, level], [0, 0, (a.random() - 0.5) * 0.12], CRUST[i % 3]!, i % 2 === 1));
-    gingerbread(a, [0.5, 0.1, level + 0.072], [-0.16, 0, -0.3], 0.14);
+  else along(6, 1.14, (x, i) => tinLoaf(a, [x, 0.01, level], [0, 0, (a.random() - 0.5) * 0.12], CRUST[i % 3]!, i % 2 === 1));
+}
+
+function shelfOfStores(a: Carver, z: number, row: number): void {
+  if (row === 0) {
+    flourSack(a, [-0.42, 0.02, z], 0.08, false);
+    flourSack(a, [-0.1, 0, z], -0.12, true);
+    for (const [i, [x, y, up]] of ([[0.2, 0.02, 0], [0.42, 0.01, 0], [0.31, 0.015, 0.128]] as const).entries()) tinLoaf(a, [x, y, z + up], [0, 0, 0.05 - i * 0.06], CRUST[i]!, i === 2);
+  } else if (row === 1) {
+    kitchenScale(a, [-0.38, 0, z], 0.1);
+    rollingPins(a, [-0.06, 0.02, z]);
+    cakeTins(a, [0.34, 0.01, z]);
+  } else if (row === 2) {
+    runner(a, 1.12, z);
+    boule(a, [-0.42, 0, z + 0.0035], [0, 0, 0.3], "leaf", CRUST[1], 1.04);
+    tongs(a, [0.12, -0.02, z + 0.0035], 0.35);
+    for (let i = 0; i < 22; i += 1) a.box([0.005, 0.004, 0.003], [-0.2 + a.random() * 0.68, (a.random() - 0.5) * 0.18, z + 0.005], CRUST[i % 3]!, 0, { turn: [0, 0, i] });
+  } else {
+    along(3, 0.62, (x, i) => tinLoaf(a, [x - 0.24, 0.01, z], [0, 0, (i - 1) * 0.05], CRUST[(i + 1) % 3]!, i === 1));
+    wreath(a, [0.33, 0.06, z + 0.17], [UP - 0.25, 0, 0], 0.145, CRUST[0]);
   }
 }
 
-const LABELS = [["ROLLS", "STICKS"], ["BATARD", "RYE"], ["LEAF", "CROSS"], ["TIN", "SEEDED"]] as const;
+type Labels = readonly (readonly [left: string, right: string])[];
+
+const LOAVES: Labels = [["ROLLS", "STICKS"], ["BATARD", "RYE"], ["LEAF", "CROSS"], ["TIN", "SEEDED"]];
+const STORES: Labels = [["FLOUR", "TIN"], ["SCALE", "TINS"], ["LAST ONE", "SOLD OUT"], ["TIN", "PLAIT"]];
+
+const labelled = (labels: Labels, fill: typeof shelfOfLoaves) => (a: Carver, z: number, row: number): void => {
+  fill(a, z, row);
+  along(2, 1.1, (x, i) => {
+    const words = labels[row]![i]!;
+    a.box([0.066 + words.length * 0.014, 0.004, 0.034], [x, -0.1665, z - 0.019], 0x2f3433, 0.0015);
+    a.write(words, 0.018, [x, -0.1705, z - 0.019], 0xf4ead2, [0, 0, 0], 0.0013);
+  });
+};
 
 function trays(a: Carver, w: number, z: number, deep: number, back: number): void {
   along(3, w, (x) => {
@@ -193,13 +224,9 @@ function pastryCase(): Carver {
 }
 
 export const BAKERY_PROPS = {
-  shelf_bread: shelves(301, (a, z, row) => {
-    shelfOfLoaves(a, z, row);
-    along(2, 1.1, (x, i) => {
-      a.box([0.15, 0.004, 0.034], [x, -0.1665, z - 0.019], 0x2f3433, 0.0015);
-      a.write(LABELS[row]![i]!, 0.018, [x, -0.1705, z - 0.019], 0xf4ead2, [0, 0, 0], 0.0013);
-    });
-  }),
+  bread_counter: breadCounter,
+  shelf_bread: shelves(301, labelled(LOAVES, shelfOfLoaves)),
+  shelf_stores: shelves(302, labelled(STORES, shelfOfStores)),
   case_pastry: pastryCase,
   window_bread: () => {
     const a = new Carver(330, 0.35);

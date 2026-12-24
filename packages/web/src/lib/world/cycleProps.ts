@@ -2,10 +2,12 @@ import { drawCrank, drawFork, drawFrame, drawPedal, drawWheel, PEDALS_AT, WHEELS
 import { rolled } from "./bakery/breads.ts";
 import { Carver } from "./carver.ts";
 import { paper } from "./paper.ts";
+import { gearWall, helmet } from "./cycles/gear.ts";
+import { benchTop, legs, pegboard } from "./cycles/pegboard.ts";
 import { blend, type Vec } from "./sculptor.ts";
 import { BRASS, CREAM, IRON, OAK, plank, priceTag, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 
-const [PEGBOARD, HOLE, SHADOW, RED, BLUE, YELLOW, RUBBER, STAND] = [0xd2b98b, 0x8f7650, 0x4f6b70, 0xb83c38, 0x3f7f8c, 0xd9a441, 0x2c2d33, 0xa8372f];
+const [SHADOW, RED, BLUE, YELLOW, RUBBER, STAND] = [0x4f6b70, 0xb83c38, 0x3f7f8c, 0xd9a441, 0x2c2d33, 0xa8372f];
 export const ON_THE_STAND = 0.55;
 const LENGTHWAYS: Vec = [0, 0, UP];
 
@@ -128,33 +130,23 @@ export const CYCLE_PROPS = {
     a.at([0.55, 0.15, 0.2], [0, 0, 0], () => {
       a.tube([[0, 0, 0], [0, 0, 0.28]], 0.01, IRON, 8);
       a.cylinder(0.055, 0.012, [0, 0, 0], IRON, 0.004, 18);
-      a.at([0, 0, 0.27], [0, 0, -0.5], () => a.good("helmet", () => {
-        a.ball(0.125, [0, 0, 0.03], 0xe9dfc8, 3, { stretch: [0.86, 1.08, 0.78] });
-        a.lathe([[0.1, 0], [0.112, 0.004], [0.113, 0.018], [0.108, 0.022]], [0, 0, 0.002], RED, 28, { stretch: [0.94, 1.18, 1], smooth: 50 });
-        for (const x of [-0.045, 0, 0.045]) a.tube(Array.from({ length: 7 }, (_, i): Vec => [x * (1 - Math.abs(i - 3) * 0.06), Math.cos((i / 6) * Math.PI) * 0.1, 0.04 + Math.sin((i / 6) * Math.PI) * 0.0875 - Math.abs(x) * 0.18]), 0.006, 0x5a4a40, 6);
-        for (const side of SIDES) a.tube([[side * 0.095, -0.03, 0.01], [side * 0.075, -0.05, -0.07], [0, -0.055, -0.115]], 0.0035, 0x6a4a35, 5);
-      }));
+      helmet(a, [0, 0, 0.27], [0, 0, -0.5], 0xe9dfc8, RED);
     });
     pump(a, [-0.6, 0.16, 0.2], 0.5);
     return a;
   },
   wheel_wall: () => {
     const a = new Carver(364, 0.2);
-    a.box([1.3, 0.024, 1.16], [0, 0.168, 1.52], PEGBOARD, 0.004);
-    for (const side of SIDES) {
-      a.box([0.03, 0.036, 1.18], [side * 0.635, 0.16, 1.52], WALNUT, 0.005);
-      a.box([1.3, 0.036, 0.03], [0, 0.16, 1.52 + side * 0.58], WALNUT, 0.005);
-    }
-    for (let row = 0; row < 10; row += 1) for (let i = 0; i < 12; i += 1) a.box([0.008, 0.003, 0.008], [-0.55 + i * 0.1, 0.1555, 1.06 + row * 0.103], HOLE);
+    pegboard(a);
     for (const [x, z, draw, turn = 0] of TOOLS) {
       a.box([0.02, 0.05, 0.006], [x, 0.14, z + 0.045], IRON);
       onTheWall(a, x, z, () => draw(a), turn);
     }
     a.at([0.34, 0.153, 1.2], [UP, 0, 0], () => a.plate([[-0.03, -0.11], [0.03, -0.11], [0.014, 0.05], [0.05, 0.08], [0.04, 0.11], [-0.06, 0.11], [-0.07, 0.075], [-0.014, 0.05]], 0.002, [0, 0, 0], SHADOW));
     for (const x of [-0.32, 0.32]) a.lathe([[0.02, 0], [0.02, 0.012], [0.009, 0.016], [0.009, 0.075]], [x, 0.155, 1.72], IRON, 10, { turn: [UP, 0, 0] });
-    for (const [i, y] of [-0.128, 0, 0.128].entries()) plank(a, [1.3, 0.126, 0.05], [0, y, 0.865], blend(0xa97a4c, i % 2 ? WHITE : WALNUT, 0.08));
+    benchTop(a);
     drawers(a, -0.33);
-    for (const x of [0.12, 0.6]) for (const y of [-0.13, 0.14]) a.box([0.05, 0.05, 0.84], [x, y, 0.42], WALNUT, 0.007);
+    for (const x of [0.12, 0.6]) legs(a, x);
     a.box([0.5, 0.3, 0.026], [0.36, 0, 0.2], WALNUT, 0.005);
     a.good("box", () => {
       a.box([0.34, 0.24, 0.2], [0.36, 0, 0.314], 0xc09a68, 0.004);
@@ -178,6 +170,7 @@ export const CYCLE_PROPS = {
     });
     return a;
   },
+  gear_wall: gearWall,
   repair_stand: () => {
     const a = new Carver(732, 0.35);
     a.cylinder(0.64, 0.012, [0, 0, 0], 0x4a5158, 0.004, 44);
@@ -245,8 +238,9 @@ function cardInTheSpokes(a: Carver): void {
 }
 
 export const CYCLE_PARTS = {
-  "wheel_wall#wheel": spinning((a) => {
-    a.at([0, 0, 0], [0, 0, 0], () => drawWheel(a));
+  "wheel_wall#wheel": spinning(drawWheel),
+  "wheel_wall#wheel_with_card": spinning((a) => {
+    drawWheel(a);
     cardInTheSpokes(a);
   }),
   "repair_stand#wheel": spinning(drawWheel),

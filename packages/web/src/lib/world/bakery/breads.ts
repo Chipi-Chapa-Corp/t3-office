@@ -25,7 +25,7 @@ export function rolled(a: Carver, path: readonly Vec[], { radius, color, sides =
   const rows = path.map(([x, y, z], i): Vec[] => {
     const [from, to] = [path[Math.max(0, i - 1)]!, path[Math.min(last, i + 1)]!];
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    const [side, back] = [(to[1] - from[1]) / length, -(to[0] - from[0]) / length];
+    const [side, back] = [-(to[1] - from[1]) / length, (to[0] - from[0]) / length];
     const r = radius(i / last);
     return Array.from({ length: sides + 1 }, (_, k) => {
       const angle = (k / sides) * TAU - Math.PI / 2;
@@ -76,24 +76,29 @@ interface Loaf {
   readonly square?: number;
   readonly sides?: number;
   readonly rows?: number;
+  readonly cutAt?: number;
 }
 
-function log(a: Carver, { long, wide, high, color, blunt, square = 1, sides = 14, rows = 12 }: Loaf): Top {
-  const width = (along: number) => Math.sqrt(Math.max(0, 1 - Math.abs(along) ** blunt));
-  const height = (up: number, share: number) => high * (WAIST + (up > 0 ? 1 - WAIST : WAIST * 1.4) * up * share);
-  const power = (value: number) => Math.sign(value) * Math.abs(value) ** square;
-  const rings = Array.from({ length: rows + 1 }, (_, i): Vec[] => {
-    const along = Math.sin((i / rows - 0.5) * Math.PI);
-    return Array.from({ length: sides + 1 }, (__, k) => {
-      const angle = (k / sides) * TAU - Math.PI / 2;
-      return [power(Math.cos(angle)) * width(along) * wide * 0.5, along * long * 0.5, Math.max(0, height(power(Math.sin(angle)), width(along)))];
-    });
-  });
-  a.sheet(rings, [0, 0, high * WAIST], (row, column) => ({ color: browned(color, Math.max(0, power(Math.sin(((column + 0.5) / sides) * TAU - Math.PI / 2))) * width(Math.sin(((row + 0.5) / rows - 0.5) * Math.PI))) }), 75);
+const power = (value: number, square: number): number => Math.sign(value) * Math.abs(value) ** square;
+const roundOf = (corner: number, sides: number): number => (corner / sides) * TAU - Math.PI / 2;
+const above = (high: number, up: number): number => high * (up > 0 ? 1 - WAIST : WAIST * 1.4) * up;
+
+const sectionOf = ({ wide, high, square = 1, sides = 14 }: Pick<Loaf, "wide" | "high" | "square" | "sides">): Path =>
+  Array.from({ length: sides + 1 }, (_, k) => [power(Math.cos(roundOf(k, sides)), square) * wide * 0.5, above(high, power(Math.sin(roundOf(k, sides)), square))] as const);
+
+const ringOf = (section: Path, y: number, core: number, share: number): Vec[] => section.map(([x, z]) => [x * share, y, Math.max(0, core + z * share)]);
+
+function log(a: Carver, loaf: Loaf): Top {
+  const { long, wide, high, color, blunt, square = 1, sides = 14, rows = 12, cutAt = long } = loaf;
+  const tiltOf = (row: number) => (row / rows - 0.5) * Math.PI;
+  const reach = (row: number) => power(Math.sin(tiltOf(row)), 2 / blunt) * long * 0.5;
+  const section = sectionOf(loaf);
+  const rings = Array.from({ length: rows + 1 }, (_, row) => ringOf(section, Math.min(cutAt, reach(row)), high * WAIST, Math.cos(tiltOf(row))));
+  a.sheet(rings, [0, 0, high * WAIST], (row, column) => ({ color: reach(row) >= cutAt ? CRUMB : browned(color, Math.max(0, power(Math.sin(roundOf(column + 0.5, sides)), square)) * Math.cos(tiltOf(row + 0.5))) }), 75);
   return (x, y) => {
-    const share = width(Math.min(1, Math.abs(y) / (long * 0.5)));
+    const share = Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(y) / (long * 0.5)) ** blunt));
     const out = Math.min(1, Math.abs(x) / Math.max(0.001, share * wide * 0.5));
-    return height((1 - out ** (2 / square)) ** (square / 2), share);
+    return high * WAIST + above(high, (1 - out ** (2 / square)) ** (square / 2)) * share;
   };
 }
 
@@ -125,12 +130,27 @@ export function batard(a: Carver, at: Vec, turn: Vec, color: number): void {
   }));
 }
 
+const TIN = { long: 0.235, wide: 0.128, high: 0.125, blunt: 9, square: 0.56, sides: 20, rows: 14 } as const;
+
 export function tinLoaf(a: Carver, at: Vec, turn: Vec, color: number, isSeeded: boolean): void {
   a.at(at, turn, () => a.good("loaf", () => {
-    const top = log(a, { long: 0.235, wide: 0.128, high: 0.125, color, blunt: 9, square: 0.56, sides: 20, rows: 14 });
+    const top = log(a, { ...TIN, color });
     if (isSeeded) strewn(a, 46, [0.044, 0.1], top, 0.0046, [0xf0dfb4, 0x6a5232, 0xe4c98e]);
     else slash(a, top, straight([0, -0.1], [0, 0.1], 0, 9), 0.036);
   }));
+}
+
+export function cutLoaf(a: Carver, at: Vec, turn: Vec, color: number): void {
+  a.at(at, turn, () => a.good("loaf", () => {
+    const top = log(a, { ...TIN, color, cutAt: 0.03 });
+    slash(a, top, straight([0, -0.1], [0, 0.029], 0, 7), 0.036);
+  }));
+}
+
+export function slice(a: Carver, at: Vec, turn: Vec, color: number): void {
+  const [thick, core, section] = [0.013, TIN.high * WAIST, sectionOf(TIN)];
+  const rings = [[0, 0.02], [0, 0.95], [0.0015, 1], [thick - 0.0015, 1], [thick, 0.95], [thick, 0.02]] as const;
+  a.at(at, turn, () => a.sheet(rings.map(([y, share]) => ringOf(section, y, core, share)), [0, thick / 2, core], (row, column) => ({ color: row % 4 ? browned(color, Math.max(0, Math.sin(roundOf(column + 0.5, TIN.sides)))) : CRUMB }), 40));
 }
 
 export function baguette(a: Carver, at: Vec, turn: Vec, color: number): void {

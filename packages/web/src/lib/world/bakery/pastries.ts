@@ -33,13 +33,13 @@ export function croissant(a: Carver, at: Vec, turn: number, size = 1): void {
 }
 
 export function doughnut(a: Carver, at: Vec, icing: number, isSprinkled: boolean): void {
-  const [radius, thick, sides] = [0.034, 0.021, 22];
+  const [radius, thick, sides] = [0.034, 0.021, 20];
   const torus = (angle: number, around: number, fat: number): Vec => [Math.cos(angle) * (radius + Math.cos(around) * fat), Math.sin(angle) * (radius + Math.cos(around) * fat), thick * 0.82 + Math.sin(around) * fat * 0.86];
   const spin = a.random() * TAU;
   a.at(at, [0, 0, spin], () => a.good("doughnut", () => {
     const rings = 10;
-    a.sheet(Array.from({ length: rings + 1 }, (_, k) => Array.from({ length: sides + 1 }, (__, i) => torus((i / sides) * TAU, (k / rings) * TAU, thick))).toReversed(), null, (row) => ({ color: [0xd99a4e, 0xd99a4e, 0xf0cf94, 0xc98440][Math.min(3, Math.abs(row - 9))]! }), 80);
-    const edges = [1, 0.8, 0.5, 0.2, 0] as const;
+    a.sheet(Array.from({ length: rings + 1 }, (_, k) => Array.from({ length: sides + 1 }, (__, i) => torus((i / sides) * TAU, (k / rings) * TAU, thick))), null, (row) => ({ color: row % (rings - 1) ? 0xc98440 : 0xf0cf94 }), 80);
+    const edges = [0, 0.2, 0.5, 0.8, 1] as const;
     a.sheet(edges.map((share) => Array.from({ length: sides + 1 }, (_, i) => {
       const angle = (i / sides) * TAU;
       const [outer, inner] = [0.32 - 0.22 * Math.sin(angle * 5) - 0.12 * Math.sin(angle * 3 + 1), Math.PI - 0.35];
@@ -47,7 +47,7 @@ export function doughnut(a: Carver, at: Vec, icing: number, isSprinkled: boolean
     })), null, () => ({ color: icing }), 80);
     if (isSprinkled) for (let i = 0; i < 22; i += 1) {
       const [angle, up] = [i * 2.39996, 0.9 + ((i * 5) % 9) * 0.14];
-      a.box([0.0085, 0.0028, 0.0028], torus(angle, up, thick + 0.0042), SPRINKLES[i % 5]!, 0.001, { turn: [0, 0, i * 1.7] });
+      a.box([0.0085, 0.0028, 0.0028], torus(angle, up, thick + 0.0042), SPRINKLES[i % 5]!, 0, { turn: [0, 0, i * 1.7] });
     }
     else for (let i = 0; i < 3; i += 1) a.tube(Array.from({ length: 7 }, (_, k) => torus((i / 3) * TAU + k * 0.16 - 0.4, 0.5 + k * 0.33, thick + 0.0045)), 0.0017, SUGAR, 5);
   }));
@@ -55,15 +55,15 @@ export function doughnut(a: Carver, at: Vec, icing: number, isSprinkled: boolean
 
 export function cinnamonRoll(a: Carver, at: Vec, turn: number): void {
   a.at(at, [0, 0, turn], () => a.good("bun", () => {
-    const coil = Array.from({ length: 42 }, (_, i): Vec => {
-      const angle = i * 0.4;
-      const out = 0.008 + (i / 41) * 0.043;
-      return [Math.cos(angle) * out, Math.sin(angle) * out, 0.022 + (1 - i / 41) * 0.007];
+    const coil = Array.from({ length: 36 }, (_, i): Vec => {
+      const angle = i * 0.47;
+      const out = 0.008 + (i / 35) * 0.043;
+      return [Math.cos(angle) * out, Math.sin(angle) * out, 0.022 + (1 - i / 35) * 0.007];
     });
     a.cylinder(0.05, 0.02, [0, 0, 0], PASTRY_DARK, 0.004, 18);
     rolled(a, coil, { radius: (share) => (share > 0.97 ? 0.004 : 0.0092), color: (_, height) => blend(0x7a3f20, PASTRY, height * 1.35), sides: 8, flat: 1 });
     const glaze = Array.from({ length: 9 }, (_, i): Vec => [(i % 2 ? 1 : -1) * 0.036 * Math.sin(((i + 1) / 10) * Math.PI), (i / 8 - 0.5) * 0.08, 0.0375]);
-    rolled(a, smoothed(glaze, 32), { radius: () => 0.0034, color: () => SUGAR, sides: 6 });
+    rolled(a, smoothed(glaze, 28), { radius: () => 0.0034, color: () => SUGAR, sides: 5 });
   }));
 }
 
@@ -86,7 +86,7 @@ export function eclair(a: Carver, at: Vec, turn: number, icing: number): void {
 export function strawberry(a: Carver, at: Vec, turn: Vec, size: number): void {
   a.at(at, turn, () => {
     a.lathe([[0, -0.9], [0.32, -0.62], [0.58, -0.16], [0.62, 0.16], [0.44, 0.42], [0, 0.46]].map(([r, z]) => [r! * size, z! * size] as const), [0, 0, 0], 0xcf2f35, 10, { smooth: 80, foot: 0xe2513f });
-    for (let i = 0; i < 9; i += 1) a.ball(size * 0.05, [Math.cos(i * 2.4) * size * (0.36 + i * 0.026), Math.sin(i * 2.4) * size * (0.36 + i * 0.026), size * (-0.6 + i * 0.09)], 0xf3cf6d, 1);
+    for (let i = 0; i < 9; i += 1) a.box([size * 0.07, size * 0.07, size * 0.09], [Math.cos(i * 2.4) * size * (0.36 + i * 0.026), Math.sin(i * 2.4) * size * (0.36 + i * 0.026), size * (-0.6 + i * 0.09)], 0xf3cf6d, 0, { turn: [0, 0, i * 2.4] });
   });
 }
 
