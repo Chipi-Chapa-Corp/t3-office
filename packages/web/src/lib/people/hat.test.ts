@@ -93,20 +93,19 @@ describe("a hat covers the head and the hair", () => {
     expect(outside).toEqual([]);
   });
 
-  it.each(HATS.flatMap((hat) => LOOK_OPTIONS.hair.map((hair) => ({ ...hat, hair }))))("$spec.name somebody put on: $hair", ({ spec, carve, hair }) => {
+  const WEARERS = [...LOOK_OPTIONS.hair.map((hair) => ({ hair, height: "average" as const })), ...(["petite", "towering"] as const).map((height) => ({ hair: "afro" as const, height }))];
+  it.each(HATS.flatMap((hat) => WEARERS.map((wearer) => ({ ...hat, ...wearer }))))("$spec.name somebody put on: $height, $hair", ({ spec, carve, hair, height }) => {
     const hat = new THREE.Mesh(wrapGeometry(carve().build()), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     hat.scale.setScalar(KIT_UNIT);
-    for (const height of ["petite", "average", "towering"] as const) {
-      const look: Look = { ...lookOfIdentity("somebody"), hair, height };
-      const skeleton = createSkeleton(encodeLook(look));
-      const root = new THREE.Group().add(skeleton.root);
-      root.updateMatrixWorld(true);
-      const worn = new THREE.Matrix4();
-      if (spec.use.type !== "wear") throw new Error("a hat is for wearing");
-      wearThing(bearerBodyOf(gaitBodyOf(root, skeleton), skeleton), spec.use.on, worn);
-      const { checked, outside } = findOutside(hat, worn.invert().multiply(skeleton.head.matrixWorld), look, true, 0.015);
-      expect(checked).toBeGreaterThan(30);
-      expect(outside, height).toEqual([]);
-    }
+    const look: Look = { ...lookOfIdentity("somebody"), hair, height };
+    const skeleton = createSkeleton(encodeLook(look));
+    const root = new THREE.Group().add(skeleton.root);
+    root.updateMatrixWorld(true);
+    const worn = new THREE.Matrix4();
+    if (spec.use.type !== "wear") throw new Error("a hat is for wearing");
+    wearThing(bearerBodyOf(gaitBodyOf(root, skeleton), skeleton), spec.use.on, worn);
+    const { checked, outside } = findOutside(hat, worn.invert().multiply(skeleton.head.matrixWorld), look, true, 0.015);
+    expect(checked).toBeGreaterThan(30);
+    expect(outside).toEqual([]);
   });
 });

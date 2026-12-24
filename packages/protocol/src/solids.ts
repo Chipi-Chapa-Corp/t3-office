@@ -246,7 +246,7 @@ export function planWorkstation(zone: Pick<OfficeZone, "kind" | "rect">, isFacin
   };
 }
 
-function planWorkstations(layout: OfficeLayout): WorkstationPlan[] {
+export function planWorkstations(layout: OfficeLayout): WorkstationPlan[] {
   const southRooms = new Set(layout.rooms.filter(isRoomFacingSouth).map((room) => room.id));
   return layout.zones
     .filter((zone) => zone.kind === "main_desk" || zone.kind === "cubicle")

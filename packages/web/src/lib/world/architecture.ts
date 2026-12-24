@@ -3,7 +3,7 @@ import { raiseBackdrop } from "./backdrop.ts";
 import type { Building, BuildingKind, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Lot, surveyLots } from "./houses/house.ts";
-import { glazeFromAfar, raiseShoppingCentre } from "./houses/large/shoppingCentre.ts";
+import { HALLS } from "./houses/large/halls.ts";
 import { raiseHouse } from "./houses.ts";
 import { LANDMARKS } from "./landmarks.ts";
 import { BLANK, type Finish, type Masonry, type Point } from "./masonry.ts";
@@ -104,11 +104,10 @@ function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, ground
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);
   else if (b.kind === "mural") raiseMural(site.stone, b);
-  else if (b.kind === "shopping_centre") {
-    raiseShoppingCentre(site, b);
-    glazeFromAfar(site);
-  }
-  else return MONUMENTS[b.kind](site, b);
+  else if (b.kind === "shopping_centre" || b.kind === "market_hall") {
+    HALLS[b.kind].raise(site, b);
+    HALLS[b.kind].glaze(site);
+  } else return MONUMENTS[b.kind](site, b);
   site.shade.box(0, 0, -b.d / 2, b.w, heightOf(b), b.d, 0);
 }
 
