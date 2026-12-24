@@ -37,7 +37,7 @@ afterAll(() => {
 
 function worldOf(root: THREE.Object3D, supports: readonly Collider[], groundAt: LeaningWorld["groundAt"]): LeaningWorld {
   root.updateMatrixWorld();
-  return { colliders: supports, supports, obstaclesNear: () => [], groundAt, surfaceIn: (around) => new Surface([root], around, new Set()), outlineOf: (spec, way) => outlineOf(kit, spec, way) };
+  return { colliders: supports, supports, obstaclesNear: () => [], rise: 0, groundAt, surfaceIn: (around) => new Surface([root], around, new Set()), outlineOf: (spec, way) => outlineOf(kit, spec, way) };
 }
 
 function castAgainst(root: THREE.Object3D, around: THREE.Box3, toward: THREE.Vector3): (from: THREE.Vector3) => number {

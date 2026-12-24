@@ -1,3 +1,4 @@
+import type { Cellar } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
 import { layGardenQuarter } from "./gardenQuarter.ts";
@@ -55,6 +56,7 @@ export interface CityPlan {
   readonly parked: readonly ParkedCar[];
   readonly pickupRoad: PickupRoad;
   readonly walkable: Quad;
+  readonly cellar: Cellar;
 }
 
 function drawLines({ centerX, centerZ, halfW, halfD, skatepark, walkable }: CityFrame): TownLines {
@@ -138,6 +140,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     parked: town.parked,
     pickupRoad,
     walkable,
+    cellar: town.cellar!,
   };
 }
 

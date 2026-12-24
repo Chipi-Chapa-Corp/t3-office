@@ -86,6 +86,7 @@ import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
+import { Meetings } from "./meetings.ts";
 import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { Gestures } from "./gestures.ts";
@@ -1678,12 +1679,37 @@ export async function startOfficeServer(
       for (const [socketId, ws] of clients) sendAsks(socketId, ws);
     },
   });
-  const robotCallsTimer = setInterval(() => robotCalls.tick(), 1_000);
+  const meetings = new Meetings({
+    layout: () => office.getLayout(),
+    furniture: () => hosts.getFurniture(),
+    avatars: () => office.getAvatars(),
+    adapterOf: getHost,
+    mayWrite: ({ id, name }, { hostId, targetThreadId }) => {
+      if (!hostId || !targetThreadId || !hosts.isHostEnabled(hostId)) return false;
+      if (hosts.isHostOwner(hostId, id, name)) return true;
+      const room = findSharedOfficeRoom(office.getLayout(), hostId, targetThreadId);
+      return room !== null && !room.isPrivate && room.unlocked;
+    },
+    attachNote: (hostId, threadId, note) => briefings.attachNote(hostId, threadId, note),
+    onChange: () => {
+      for (const [socketId, ws] of clients) sendMeetings(socketId, ws);
+    },
+  });
+  const robotCallsTimer = setInterval(() => {
+    robotCalls.tick();
+    meetings.tick();
+  }, 1_000);
 
   function getHost(hostId: string): T3HostAdapter {
     const adapter = hosts.getAdapter(hostId);
     if (!adapter) throw new Error("T3 host not found");
     return adapter;
+  }
+
+  function sendMeetings(socketId: string, ws: WebSocket): void {
+    const avatarId = avatarIdBySocket.get(socketId);
+    const avatar = avatarId && office.getAvatar(avatarId);
+    if (avatar) sendTo(ws, { type: "meetings", meetings: meetings.listFor(avatar) });
   }
 
   function sendAsks(socketId: string, ws: WebSocket): void {
@@ -1704,6 +1730,7 @@ export async function startOfficeServer(
     options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
     office,
     broadcast,
+    (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
   const boards = new Boards(options.stateFile ? path.join(path.dirname(options.stateFile), "boards") : null, {
@@ -2290,6 +2317,7 @@ export async function startOfficeServer(
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         briefings,
         robotCalls,
+        meetings,
         launchPermissions,
         getVoiceParticipants: () =>
           (vakhterBot?.getVoiceParticipants() ?? []).map(({ userId, displayName }) => ({
@@ -3253,6 +3281,7 @@ export async function startOfficeServer(
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
       sendTo(ws, { type: "robot_calls", calls: robotCalls.list() });
+      sendMeetings(socketId, ws);
       sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan()));
       if (msg.resumeMinigamesFrom !== undefined) {
@@ -3300,7 +3329,7 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
@@ -3319,6 +3348,20 @@ export async function startOfficeServer(
       } catch (err) {
         sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "Failed to answer" });
         sendAsks(socketId, ws);
+      }
+      return;
+    }
+
+    if (msg.type === "convene_meeting" || msg.type === "say_at_meeting" || msg.type === "dismiss_meeting") {
+      const person = office.getAvatar(avatarId);
+      if (!person) return;
+      try {
+        if (msg.type === "convene_meeting") {
+          meetings.convene({ convener: person, topic: msg.topic, names: msg.zoneIds, tableId: msg.tableId });
+        } else if (msg.type === "say_at_meeting") meetings.say(person, msg.meetingId, msg.text);
+        else await meetings.dismiss(person, msg.meetingId, msg.wantsMinutes);
+      } catch (err) {
+        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "The meeting failed" });
       }
       return;
     }

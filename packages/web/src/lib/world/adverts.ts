@@ -1,7 +1,7 @@
 import { SIGNS } from "./houseRow.ts";
 import type { Masonry } from "./masonry.ts";
 import { PAINT } from "./paints.ts";
-import { signBand } from "./shopfront.ts";
+import { signPaint } from "./shopfront.ts";
 import { type Site, STOREY } from "./site.ts";
 
 const { cream, ink, amber, orange, oak, walnut, teal, mint, red, lemon, pink, sand, white } = PAINT;
@@ -31,8 +31,10 @@ class Painter {
     this.oval(at, r - width, r - width, coat + 1, this.ground);
   }
 
-  stroke(from: Spot, to: Spot, width: number, coat: number, color: number): void {
-    this.wall.beam(from, to, width, COAT, color, (coat - 1) * COAT);
+  stroke([ax, ay]: Spot, [bx, by]: Spot, width: number, coat: number, color: number): void {
+    const half = width / 2 / Math.hypot(bx - ax, by - ay);
+    const [nx, ny] = [(ay - by) * half, (bx - ax) * half];
+    this.shape([ax - nx, ay - ny], [bx - nx, by - ny], [bx + nx, by + ny], [ax + nx, ay + ny], coat, color);
   }
 }
 
@@ -117,8 +119,8 @@ export function paintAdvert(site: Site, seed: number, y: number): void {
   const { trade, ground, board, paint } = ADVERTS[Math.floor(seed * ADVERTS.length)]!;
   const { stone } = site;
   const { w, h } = ADVERT;
-  stone.relief(0, y, w, h, COAT, cream);
+  stone.upright(-w / 2, w / 2, y, y + h, COAT, { kind: "plain", color: cream });
   stone.upright(-w / 2 + RIM, w / 2 - RIM, y + RIM, y + h - RIM, COAT * 2, { kind: "plain", color: ground });
   stone.within(0, y + LETTERING + (h - LETTERING) / 2, COAT * 2, 0, () => paint(new Painter(stone, ground)));
-  signBand(site, SIGNS.indexOf(trade), 0, y + RIM, w - RIM * 2, LETTERING, COAT * 5, board);
+  signPaint(stone, SIGNS.indexOf(trade), 0, y + RIM, w - RIM * 2, LETTERING, COAT * 5, board);
 }
