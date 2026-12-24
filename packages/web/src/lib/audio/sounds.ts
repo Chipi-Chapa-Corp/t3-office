@@ -237,15 +237,16 @@ export const SOUNDS = {
   },
   stepGrass: {
     variants: 8,
-    seconds: 0.24,
-    level: -54.1,
+    seconds: 0.2,
+    level: -58,
     reach: 13,
+    echo: 0,
     crowd: "steps",
     render(out, random) {
-      const blades = { low: 700, high: 4500, grain: 260 };
-      addImpact(out, random, GROUND, { at: 0.002, gain: 0.52, contact: 0.00099, pitch: between(random, 0.8, 1.4) });
-      addFriction(out, random, { ...blades, at: 0, seconds: between(random, 0.07, 0.1), peak: 0.08, gain: 0.07 });
-      addFriction(out, random, { ...blades, at: between(random, 0.02, 0.05), seconds: between(random, 0.11, 0.15), peak: 0.35, gain: between(random, 0.012, 0.03) });
+      const press = { low: 260, high: 1500, grain: 180 };
+      addImpact(out, random, GROUND, { at: 0.002, gain: 0.05, contact: 0.0028, pitch: between(random, 0.7, 0.95) });
+      addFriction(out, random, { ...press, at: 0, seconds: between(random, 0.09, 0.12), peak: 0.3, gain: 0.05 });
+      addFriction(out, random, { ...press, at: between(random, 0.04, 0.06), seconds: between(random, 0.07, 0.1), peak: 0.4, gain: between(random, 0.015, 0.03) });
     },
   },
   sit: {
