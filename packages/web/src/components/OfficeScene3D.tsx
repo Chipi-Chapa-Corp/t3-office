@@ -7397,8 +7397,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           crowd,
           placed: propsRef.current.furniture,
           focus: localPosRef.current && !viewpoint.isPeering
-            ? walkerSpot.set(toWorldX(localPosRef.current.x), 0, toWorldZ(localPosRef.current.y))
+            ? walkerSpot.set(toWorldX(localPosRef.current.x), cameraTargetRef.current.y, toWorldZ(localPosRef.current.y))
             : cameraTargetRef.current,
+          isPeering: viewpoint.isPeering,
           sun,
           hemi,
           day: dayFactor,

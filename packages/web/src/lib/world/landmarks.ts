@@ -84,7 +84,7 @@ function raiseChurch(site: Site, b: Building): void {
   const wall: Finish = { kind: "stone", color, plan: BLANK };
   const [eaves, half, high] = [6.7, CHURCH_TOWER.half, 14.2];
   m.walls(-w / 2, w / 2, -d, 0, 0, eaves, wall, wall, wall);
-  m.box(0, 0, -d / 2, w + 0.3, 0.5, d + 0.3, FOOTING, "stone");
+  m.box(0, 0, -d / 2, w + 0.3, 0.5, d + 0.3, FOOTING);
   coverHall(site, b, eaves, wall, 0.62);
   for (const side of [-1, 1]) {
     for (let i = 0; i < 4; i += 1) {
@@ -174,7 +174,7 @@ function raiseBarn(site: Site, b: Building): void {
   const wall: Finish = { kind: "planks", color };
   const eaves = 4;
   m.walls(-w / 2, w / 2, -d, 0, 0, eaves, wall, wall, wall);
-  m.box(0, 0, -d / 2, w + 0.1, 0.4, d + 0.1, FOOTING, "stone");
+  m.box(0, 0, -d / 2, w + 0.1, 0.4, d + 0.1, FOOTING);
   const h = coverHall(site, b, eaves, wall, 0.6);
   const frame = (x: number, y: number, width: number, tall: number) => {
     m.relief(x, y, width, tall, 0.06, color);

@@ -74,8 +74,8 @@ export function raiseLookout({ stone: m, shade }: Site, { w, color }: Building):
       m.quad([near, y - RISE, inner], [near, y - RISE, 0], [near, y, 0], [near, y, inner], "plain", color);
       m.quad([far, y, inner], [near, y, inner], [near, y, 0], [far, y, 0], "plain", PAVING);
     }
-    m.box(thick / 2, HEIGHT, WIDTH / 2, thick, high, WIDTH, color, "stone");
-    m.box((TERRACE + thick) / 2, HEIGHT, WIDTH - thick / 2, TERRACE - thick, high, thick, color, "stone");
+    m.walls(0, thick, 0, WIDTH, HEIGHT, top, wall, wall, wall);
+    m.walls(thick, TERRACE, inner, WIDTH, HEIGHT, top, wall, wall, wall);
     m.box(thick / 2, top, WIDTH / 2, thick + 0.12, 0.1, WIDTH + 0.12, TRIM);
     m.box((TERRACE + thick) / 2, top, WIDTH - thick / 2, TERRACE - thick, 0.1, thick + 0.12, TRIM);
     m.beam([TERRACE, top + 0.05], [end, high + 0.05], 0.1, thick + 0.06, TRIM, inner);
