@@ -1,7 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { along, BRASS, disc, IRON, LEAVES, LIT, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
-import { boards, drawers, flatAt, grain, lyingAt, print, radiusOf, roundAt, stroke } from "./handwork.ts";
+import { boards, drawers, flatAt, grain, LIFT, lyingAt, print, radiusOf, roundAt, stroke } from "./handwork.ts";
 import { COPPER, GILT, GLAZED, INK, LABEL, MARBLE, PINE, POLISHED, VEIN } from "./palette.ts";
 import { BENCH, CHEST, COIL, coilAt, KETTLE, RING, SHELF, WALL } from "./sizes.ts";
 import { slide } from "./slide.ts";
@@ -31,7 +31,7 @@ function counterSegment(seed: number, herb: number): Carver {
   a.plate(wedge(inner, outer), 0.041, [0, 0, top - 0.041], MARBLE, 0.011, GLAZED);
   const front = (outer - 0.11) * Math.cos(HALF);
   drawers(a, { columns: 2, rows: 3, width: 2 * (outer - 0.11) * Math.sin(HALF) - 0.03, from: 0.12, to: top - 0.09, front: -front, herb });
-  const sheet = lyingAt([0, 0, top + 0.0008]);
+  const sheet = lyingAt([0, 0, top + LIFT]);
   for (let i = 0; i < 3; i += 1) {
     const heading = (a.random() - 0.5) * 0.5;
     const line = Array.from({ length: 7 }, (_, k) => {
@@ -51,15 +51,15 @@ function gauge(a: Carver): void {
     turned(a, [[0.03, 0], [0.03, 0.036], [radius, 0.042], [radius + 0.006, 0.048], [radius + 0.006, 0.062], [radius, 0.068], [radius - 0.006, 0.066], [radius - 0.007, 0.058]], [0, 0, 0], BRASS, 28, POLISHED);
     disc(a, radius - 0.006, 0.002, [0, 0, 0.056], LABEL, 28);
   });
-  const face = flatAt([0, -out - 0.0088, up]);
+  const face = flatAt([0, -out - 0.008 - LIFT, up]);
   for (let i = 0; i <= 10; i += 1) {
     const [angle, inside] = [(i / 10 - 0.5) * 4.4, i % 5 ? 0.047 : 0.041];
     stroke(a, [inside, 0.054].map((reach) => [Math.sin(angle) * reach, Math.cos(angle) * reach] as const), i % 5 ? 0.0018 : 0.003, i > 7 ? 0xc2452f : INK, face);
   }
-  print(a, "MILD", 0.0105, flatAt([-0.021, -out - 0.0088, up - 0.026]));
-  print(a, "WILD", 0.0105, flatAt([0.021, -out - 0.0088, up - 0.026]), 0, 0xc2452f);
-  a.box([0.004, 0.0025, 0.05], [0.011, -out - 0.011, up + 0.016], 0xc2452f, 0.001, { turn: [0, 0.6, 0] });
-  a.at([0, -out - 0.008, up], [UP, 0, 0], () => turned(a, [[0.006, 0], [0.006, 0.005], [0, 0.007]], [0, 0, 0], BRASS, 10, POLISHED));
+  print(a, "MILD", 0.0105, flatAt([-0.021, -out - 0.008 - LIFT, up - 0.026]));
+  print(a, "WILD", 0.0105, flatAt([0.021, -out - 0.008 - LIFT, up - 0.026]), 0, 0xc2452f);
+  a.box([0.004, 0.0025, 0.05], [0.011, -out - 0.0145, up + 0.016], 0xc2452f, 0.001, { turn: [0, 0.6, 0] });
+  a.at([0, -out - 0.0125, up], [UP, 0, 0], () => turned(a, [[0.006, 0], [0.006, 0.005], [0, 0.007]], [0, 0, 0], BRASS, 10, POLISHED));
 }
 
 function crossOf(arm: number, half: number): (readonly [number, number])[] {
@@ -88,7 +88,7 @@ export const FURNITURE = {
     for (const [r, z, half] of [[0.262, 0.2, 0.017], [0.079, 0.487, 0.013], [0.067, 0.72, 0.016]] as const) turned(a, [[r - 0.004, z - half - 0.003], [r + 0.004, z - half], [r + 0.0065, z - half * 0.4], [r + 0.0065, z + half * 0.4], [r + 0.004, z + half], [r - 0.004, z + half + 0.003]], [0, 0, 0], BRASS, r > 0.1 ? 40 : 24, POLISHED);
     for (let i = 0; i < 20; i += 1) a.ball(0.0075, [Math.cos((i / 20) * TAU) * 0.2685, Math.sin((i / 20) * TAU) * 0.2685, 0.2], GILT, 1, { ...POLISHED, stretch: [0.8, 0.8, 1] });
     for (let i = 0; i < 8; i += 1) a.ball(0.0065, [Math.cos((i / 8) * TAU) * 0.0755, Math.sin((i / 8) * TAU) * 0.0755, 0.72], GILT, 1, POLISHED);
-    const radiusAt = radiusOf(KETTLE_WALL, 0.0008);
+    const radiusAt = radiusOf(KETTLE_WALL, LIFT);
     for (const turn of [0.95, 3.6]) a.at([0, 0, 0], [0, 0, turn], () => {
       const seam = [0.23, 0.26, 0.29, 0.32, 0.35, 0.38];
       stroke(a, seam.map((z) => [0, z] as const), 0.003, SOOT, roundAt(radiusAt, 0.3));
@@ -150,7 +150,7 @@ export const FURNITURE = {
     drawers(a, { columns: 5, rows: 4, width: w - 0.05, from: 0.11, to: h - 0.06, front: -d / 2 + 0.03, herb: 3, ajar: 12 });
     a.box([w + 0.012, d, 0.014], [0, 0, h - 0.047], blend(MARBLE, INK, 0.12), 0.004, GLAZED);
     a.box([w + 0.03, d + 0.02, 0.04], [0, 0, h - 0.02], MARBLE, 0.012, GLAZED);
-    const sheet = lyingAt([0, 0, h + 0.0008]);
+    const sheet = lyingAt([0, 0, h + LIFT]);
     for (let i = 0; i < 6; i += 1) {
       const from = (i / 6 - 0.45) * w;
       stroke(a, Array.from({ length: 6 }, (_, k) => [from + k * 0.05 + a.random() * 0.03, (k / 5 - 0.5) * (d - 0.03)] as const), 0.003 + a.random() * 0.004, VEIN, sheet);
@@ -185,7 +185,7 @@ export const FURNITURE = {
     a.box([1.26, 0.37, 0.014], [0, 0, 0.6], blend(MARBLE, INK, 0.12), 0.004, GLAZED);
     a.box([1.2, 0.34, 0.09], [0, 0, 0.548], WHITE, 0.008, PAINTED);
     a.box([1.08, 0.346, 0.05], [0, 0, 0.55], 0xdedede, 0.004, PAINTED);
-    const sheet = lyingAt([0, 0, 0.6408]);
+    const sheet = lyingAt([0, 0, 0.64 + LIFT]);
     for (let i = 0; i < 6; i += 1) stroke(a, Array.from({ length: 5 }, (_, k) => [-0.62 + i * 0.2 + k * 0.05 + a.random() * 0.04, (k / 4 - 0.5) * 0.37] as const), 0.003 + a.random() * 0.004, VEIN, sheet);
     for (const x of SIDES) for (const y of SIDES) {
       rod(a, SPINDLE, [x * 0.55, y * 0.13, 0], 0.44, WALNUT);

@@ -1,7 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, GLOW_CODE, type Vec } from "../../world/sculptor.ts";
 import { BRASS, LIT, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
-import { flatAt, grain, hoop, knob, paper, print, radiusOf, roundAt, spun, stroke } from "./handwork.ts";
+import { flatAt, grain, hoop, knob, LIFT, paper, print, radiusOf, roundAt, spun, stroke } from "./handwork.ts";
 import { INGREDIENTS, SIPS } from "./mixtures.ts";
 import { CORK, GILT, GLASS, GLAZED, INK, LABEL, MARBLE, POLISHED, PORCELAIN, THICK_GLASS, VEIN } from "./palette.ts";
 import { FLASK, MORTAR } from "./sizes.ts";
@@ -15,17 +15,17 @@ const STEM = 0x5f9a4c;
 function jarLabel(jar: number): Carver {
   const a = new Carver(9160 + jar, 0);
   const sheet = (lift: number) => roundAt(radiusOf(JAR, lift), 0.115);
-  paper(a, [0.132, 0.084], sheet(0.0012), 0.116, { edge: 0.0035 });
+  paper(a, [0.132, 0.084], sheet(LIFT), 0.116, { edge: 0.0035 });
   const lines = INGREDIENTS[jar]!.name.toUpperCase().replace("-", " ").split(" ");
   const size = lines.length > 2 ? 0.0155 : 0.0175;
-  lines.forEach((line, row) => print(a, line, size, sheet(0.002), 0.116 + ((lines.length - 1) / 2 - row) * size * 1.5));
-  for (const side of SIDES) stroke(a, [-0.045, -0.03, -0.015, 0, 0.015, 0.03, 0.045].map((x) => [x, 0.116 + side * 0.034] as const), 0.0013, GILT, sheet(0.002));
+  lines.forEach((line, row) => print(a, line, size, sheet(LIFT * 2), 0.116 + ((lines.length - 1) / 2 - row) * size * 1.5));
+  for (const side of SIDES) stroke(a, [-0.045, -0.03, -0.015, 0, 0.015, 0.03, 0.045].map((x) => [x, 0.116 + side * 0.034] as const), 0.0013, GILT, sheet(LIFT * 2));
   return a;
 }
 
 function shelfLabel(a: Carver, radius: number, middle: number, width: number): void {
   paper(a, [width, 0.052], roundAt(() => radius, middle), middle, { edge: 0.003, frame: blend(LABEL, INK, 0.4) });
-  const ink = roundAt(() => radius + 0.0007, middle);
+  const ink = roundAt(() => radius + LIFT, middle);
   for (const [z, half, thick] of [[0.01, 0.024, 0.0045], [-0.003, 0.017, 0.0026], [-0.012, 0.02, 0.0018]] as const) stroke(a, [[-half, middle + z], [0, middle + z], [half, middle + z]], thick, INK, ink);
 }
 
@@ -35,7 +35,7 @@ export const WARES = {
     a.good("jar", () => {
       turned(a, [[0, 0], [0.073, 0], [0.081, 0.004], [0.082, 0.013], [0.077, 0.021], [0.075, 0.024]], [0, 0, 0], PORCELAIN, 30, GLAZED);
       turned(a, JAR, [0, 0, 0], WHITE, 30, { ...PAINTED, foot: SHADED });
-      const radiusAt = radiusOf(JAR, 0.0009);
+      const radiusAt = radiusOf(JAR, LIFT);
       for (const [low, high] of [[0.036, 0.041], [0.196, 0.201]] as const) turned(a, [[radiusAt(low), low], [radiusAt((low + high) / 2), (low + high) / 2], [radiusAt(high), high]], [0, 0, 0], GILT, 30, POLISHED);
       turned(a, [[0.068, 0.225], [0.0655, 0.231], [0.0655, 0.239]], [0, 0, 0], blend(PORCELAIN, INK, 0.35), 30, GLAZED);
       turned(a, [[0.066, 0.237], [0.0765, 0.239], [0.0785, 0.243], [0.0765, 0.248], [0.07, 0.251]], [0, 0, 0], PORCELAIN, 30, GLAZED);
@@ -62,7 +62,7 @@ export const WARES = {
     const inside = ([[0.168, 0.19], [0.143, 0.146], [0.105, 0.112], [0.06, 0.097], [0, 0.095]] as const).map(([r, z], i) => [r, z, worn(0.15 + i * 0.15)] as const);
     spun(a, [[0, 0, MARBLE], ...outside, ...lip, ...inside], 44, GLAZED.code);
     for (let i = 0; i < 4; i += 1) a.at([0, 0, 0], [0, 0, LUG + (i / 4) * TAU], () => a.box([0.05, 0.062, 0.056], [rim - 0.002, 0, up - 0.03], MARBLE, 0.02, GLAZED));
-    const sheet = roundAt(radiusOf(BOWL, 0.0014), 0.12);
+    const sheet = roundAt(radiusOf(BOWL, LIFT), 0.12);
     for (let i = 0; i < 11; i += 1) {
       const [slant, long] = [(a.random() - 0.5) * 0.13, 0.1 + a.random() * 0.055];
       a.at([0, 0, 0], [0, 0, (i / 11) * TAU], () => {
@@ -84,7 +84,7 @@ export const WARES = {
     turned(a, [[0, 0], [0.024, 0.003], [0.042, 0.014], [0.052, 0.034], [0.051, 0.056], [0.041, 0.078], [0.03, 0.098], [0.026, 0.118], [0.0265, 0.132]], [0, 0, 0], MARBLE, 24, { ...GLAZED, foot: blend(MARBLE, VEIN, 0.7) });
     turned(a, [[0.0265, 0.13], [0.0295, 0.133], [0.0302, 0.145], [0.0295, 0.158], [0.0255, 0.161]], [0, 0, 0], BRASS, 24, POLISHED);
     turned(a, [[0.0245, 0.16], [0.021, 0.2], [0.0205, 0.24], [0.023, 0.285], [0.027, 0.302], [0.022, 0.312], [0.0225, 0.318], [0.032, 0.335], [0.035, 0.356], [0.029, 0.378], [0.015, 0.392], [0, 0.395]], [0, 0, 0], WALNUT, 24, { ...GLAZED, foot: blend(WALNUT, INK, 0.3) });
-    for (let i = 0; i < 6; i += 1) a.at([0, 0, 0], [0, 0, (i / 6) * TAU], () => stroke(a, [[0, 0.17], [0.003, 0.2], [0.001, 0.235], [0.004, 0.27]], 0.0016, blend(WALNUT, INK, 0.35), roundAt(() => 0.0242, 0.22)));
+    for (let i = 0; i < 6; i += 1) a.at([0, 0, 0], [0, 0, (i / 6) * TAU], () => stroke(a, [[0, 0.17], [0.003, 0.2], [0.001, 0.235], [0.004, 0.27]], 0.0016, blend(WALNUT, INK, 0.35), roundAt(radiusOf([[0.0245, 0.16], [0.021, 0.2], [0.0205, 0.24], [0.023, 0.285]], LIFT), 0.22)));
     return a;
   },
   flask_stand: () => {
@@ -101,7 +101,7 @@ export const WARES = {
     for (const turn of [0, UP]) a.box([radius * 2, 0.008, 0.005], [0, 0, foot - 0.007], BRASS, 0.001, { ...POLISHED, turn: [0, 0, turn] });
     turned(a, [[radius - 0.02, -0.003], [radius - 0.004, 0], [radius + 0.0012, 0.008], [radius + 0.0012, 0.013]], [0, 0, foot], THICK_GLASS, 36, GLAZED);
     turned(a, [[0.029, 0.112], [0.036, 0.117], [0.0405, 0.124], [0.039, 0.131], [0.033, 0.132], [0.029, 0.126]], [0, 0, foot + tall], THICK_GLASS, 28, GLAZED);
-    const glass = roundAt(() => radius + 0.0014, foot + tall / 2);
+    const glass = roundAt(() => radius + LIFT, foot + tall / 2);
     for (let i = 1; i <= SIPS * 2; i += 1) {
       const [z, isSip] = [foot + (tall * i) / (SIPS * 2), i % 2 === 0];
       stroke(a, (isSip ? [-0.024, -0.008, 0.008] : [-0.024, -0.012]).map((x) => [x, z - 0.002] as const), 0.0024, LABEL, glass);
@@ -136,9 +136,9 @@ export const WARES = {
       turned(a, [[0.0405, 0.083], [0.036, 0.094], [0.025, 0.104], [0.0175, 0.111], [0.0165, 0.121]], [0, 0, 0], GLASS, 16, GLAZED);
       turned(a, [[0.0165, 0.121], [0.0215, 0.123], [0.0225, 0.1275], [0.0205, 0.131], [0.0155, 0.131]], [0, 0, 0], THICK_GLASS, 14, GLAZED);
       turned(a, [[0.0145, 0.128], [0.0165, 0.146], [0.015, 0.15], [0, 0.15]], [0, 0, 0], blend(CORK, WHITE, 0.15), 10, { foot: blend(CORK, INK, 0.25) });
-      const sheet = roundAt(() => 0.0428, 0.045);
+      const sheet = roundAt(() => 0.042 + LIFT, 0.045);
       paper(a, [0.044, 0.032], sheet, 0.045, { edge: 0.0025, frame: blend(LABEL, INK, 0.45) });
-      const ink = roundAt(() => 0.0434, 0.045);
+      const ink = roundAt(() => 0.042 + LIFT * 2, 0.045);
       for (const [z, half] of [[0.05, 0.012], [0.041, 0.008]] as const) stroke(a, [[-half, z], [0, z], [half, z]], 0.0024, INK, ink);
     });
     return a;
@@ -151,7 +151,7 @@ export const WARES = {
       turned(a, [[0.05, 0.155], [0.049, 0.163], [0.0575, 0.164], [0.0585, 0.17], [0.053, 0.174]], [0, 0, 0], PORCELAIN, 20, GLAZED);
       turned(a, [[0.053, 0.174], [0.044, 0.187], [0.02, 0.196], [0.0085, 0.198]], [0, 0, 0], WHITE, 20, { ...PAINTED, foot: SHADED });
       turned(a, [[0.008, 0.197], [0.0075, 0.202], [0.0145, 0.209], [0.0145, 0.216], [0, 0.222]], [0, 0, 0], GILT, 10, POLISHED);
-      shelfLabel(a, 0.0668, 0.086, 0.078);
+      shelfLabel(a, 0.066 + LIFT, 0.086, 0.078);
     });
     return a;
   },
@@ -163,7 +163,7 @@ export const WARES = {
       turned(a, [[0.0525, 0.14], [0.048, 0.157], [0.033, 0.172], [0.021, 0.182], [0.019, 0.202]], [0, 0, 0], GLASS, 20, GLAZED);
       turned(a, [[0.019, 0.202], [0.029, 0.204], [0.0305, 0.21], [0.027, 0.2145], [0.014, 0.2145]], [0, 0, 0], THICK_GLASS, 18, GLAZED);
       a.lathe([[0.014, 0.213], [0.012, 0.219], [0.023, 0.231], [0.023, 0.243], [0.012, 0.254], [0, 0.256]], [0, 0, 0], blend(GLASS, WHITE, 0.4), 8, { ...GLAZED, smooth: 5 });
-      shelfLabel(a, 0.0538, 0.076, 0.07);
+      shelfLabel(a, 0.053 + LIFT, 0.076, 0.07);
     });
     return a;
   },
@@ -172,7 +172,7 @@ export const WARES = {
     a.good("flask", () => {
       turned(a, [[0, 0], [0.084, 0], [0.09, 0.005], [0.088, 0.014], [0.07, 0.02], [0.04, 0.03], [0.026, 0.043], [0.033, 0.054], [0.05, 0.062], [0.056, 0.072], [0.05, 0.08]], [0, 0, 0], BRASS, 32, POLISHED);
       turned(a, [[0.044, 0.074], [0.085, 0.094], [0.12, 0.135], [0.14, 0.188], [0.1455, 0.24], [0.14, 0.292], [0.123, 0.342], [0.097, 0.384], [0.066, 0.41]], [0, 0, 0], 0xa4acb0, 40, { ...PAINTED, foot: WHITE });
-      const egg = radiusOf([[0.12, 0.135], [0.14, 0.188], [0.1455, 0.24], [0.14, 0.292], [0.123, 0.342], [0.097, 0.384]], 0.0014);
+      const egg = radiusOf([[0.12, 0.135], [0.14, 0.188], [0.1455, 0.24], [0.14, 0.292], [0.123, 0.342], [0.097, 0.384]], LIFT);
       for (const turn of [0, Math.PI]) a.at([0, 0, 0], [0, 0, turn - 0.65], () => {
         stroke(a, [[0, 0.225], [0.001, 0.25], [0.002, 0.275], [0.002, 0.3], [0, 0.325], [-0.003, 0.345]], 0.014, 0xf4fbff, roundAt(egg, 0.24));
         stroke(a, [[0, 0.188], [0, 0.2]], 0.013, 0xf4fbff, roundAt(egg, 0.24));
@@ -202,7 +202,7 @@ export const WARES = {
     a.at([0, -0.012, 0.312], [UP, 0, 0], () => turned(a, [[0.013, 0], [0.013, 0.005], [0.005, 0.01], [0, 0.012]], [0, 0, 0], GILT, 14, POLISHED));
     a.box([0.0035, 0.002, 0.09], [0.002, -0.016, 0.262], INK, 0, { turn: [0, 0.03, 0] });
     paper(a, [0.066, 0.02], flatAt([0, -0.0115, 0.214]), 0, { edge: 0.002 });
-    for (let i = -4; i <= 4; i += 1) stroke(a, [[i * 0.0065, 0.004], [i * 0.0065, i % 4 ? -0.001 : -0.005]], 0.0012, INK, flatAt([0, -0.0121, 0.214]));
+    for (let i = -4; i <= 4; i += 1) stroke(a, [[i * 0.0065, 0.004], [i * 0.0065, i % 4 ? -0.001 : -0.005]], 0.0012, INK, flatAt([0, -0.0115 - LIFT, 0.214]));
     for (const [side, up] of [[-1, 0.12], [1, 0.11]] as const) {
       for (let i = 0; i < 3; i += 1) {
         const angle = (i / 3) * TAU + 0.4;

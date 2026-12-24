@@ -12,7 +12,7 @@ export interface Sheet {
   readonly behind: Vec;
 }
 
-const PRINTED = 0.0007;
+export const LIFT = 0.002;
 const LETTER_GAP = 0.22;
 const BEND = 0.016;
 const HERBS = ["SAGE", "RUE", "DILL", "ANISE", "CLOVE", "MYRRH", "SENNA", "THYME", "FENNEL", "ORRIS", "SORREL", "BORAGE", "HYSSOP", "ARNICA", "TANSY", "BALM", "LOVAGE", "MALLOW", "LINDEN", "YARROW", "CUBEB", "GINGER", "MACE", "NETTLE"] as const;
@@ -98,13 +98,13 @@ export function drawers(a: Carver, { columns, rows, width, from, to, front, herb
     const z = from + (row + 0.5) * tall;
     const pulled = number === ajar ? 0.045 : 0;
     const face = front - 0.019 - pulled;
-    a.quad(wide - 0.006, tall - 0.006, [x, front - 0.0008, z], INK);
+    a.quad(wide - 0.006, tall - 0.006, [x, front - LIFT, z], INK);
     if (pulled) a.box([wide - 0.05, pulled + 0.01, tall - 0.05], [x, front - pulled / 2, z], blend(LABEL, INK, 0.45));
     a.box([wide - 0.02, 0.022, tall - 0.02], [x, face + 0.011, z], WHITE, 0.006, PAINTED);
     a.box([wide - 0.058, 0.006, tall - 0.058], [x, face - 0.001, z], WHITE, 0.0028, { ...PAINTED, foot: 0xe2e2e2 });
-    const card = flatAt([x, face - 0.0052, z + tall * 0.13]);
+    const card = flatAt([x, face - 0.004 - LIFT, z + tall * 0.13]);
     paper(a, [0.118, 0.036], card, 0, { edge: 0.0045, frame: BRASS });
-    print(a, HERBS[(herb + number) % HERBS.length]!, 0.0155, flatAt([x, face - 0.0052 - PRINTED, z + tall * 0.13]));
+    print(a, HERBS[(herb + number) % HERBS.length]!, 0.0155, flatAt([x, face - 0.004 - LIFT * 2, z + tall * 0.13]));
     knob(a, [x, face - 0.004, z - tall * 0.2]);
   });
 }
@@ -115,7 +115,7 @@ export function boards(a: Carver, width: number, [from, to]: readonly [number, n
 
 export function grain(a: Carver, [length, width]: readonly [number, number], at: Vec, wood: number, lines: number): void {
   const dark = blend(wood, INK, 0.3);
-  const sheet = lyingAt([at[0], at[1], at[2] + PRINTED]);
+  const sheet = lyingAt([at[0], at[1], at[2] + LIFT]);
   for (let i = 0; i < lines; i += 1) {
     const [aside, reach, start] = [((i + 0.2 + a.random() * 0.6) / lines - 0.5) * width, length * (0.35 + a.random() * 0.5), a.random()];
     const from = -length / 2 + start * (length - reach);
