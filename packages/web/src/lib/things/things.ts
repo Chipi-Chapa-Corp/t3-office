@@ -45,7 +45,10 @@ export class Things {
       if (bump === "vanish") this.effects.burst(at, paintOf(id, spec));
     });
     this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds);
-    store.listen((id, what) => this.#hear(id, what));
+  }
+
+  listen(): void {
+    this.#store.listen((id, what) => this.#hear(id, what));
   }
 
   live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "particles" | "facing">): void {

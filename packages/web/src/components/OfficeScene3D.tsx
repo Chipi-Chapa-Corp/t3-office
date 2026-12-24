@@ -3386,6 +3386,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const worldStage = new WorldStage(scene, camera, renderer, atmosphere);
     worldStageRef.current = worldStage;
     scene.add(things.stage.root, things.effects.root);
+    things.listen();
     const walkerSpot = new THREE.Vector3();
     const viewpoint = new Viewpoint(
       renderer.domElement,
@@ -7331,6 +7332,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ],
           layout: propsRef.current.layout,
           things: things.stage,
+          crowd,
           placed: propsRef.current.furniture,
           focus: localPosRef.current
             ? walkerSpot.set(toWorldX(localPosRef.current.x), 0, toWorldZ(localPosRef.current.y))

@@ -1,11 +1,12 @@
 import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
 import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
+import { KEEPER_GIRTH } from "./keeper.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import { planGround } from "./houses/groundPlan.ts";
 import { fitsShed, planYard, roomBehind } from "./houses/yard.ts";
-import { type Building, type Disc, inQuad, type Placement, SHRUBS, toWorldSpot } from "./plan.ts";
+import { type Building, type Disc, inQuad, type Placement, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
@@ -50,6 +51,10 @@ function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
     wall(-half, doorX - passage, SHOP.front, FRONT_RELIEF),
     wall(doorX + passage, half, SHOP.front, FRONT_RELIEF),
   ];
+}
+
+function collideKeeper({ x, z }: Stance): Collider {
+  return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0, 0, 1.75, 0, KEEPER_GIRTH / WORLD_SCALE);
 }
 
 function collideBuilding(building: Building): Collider[] {
@@ -103,13 +108,13 @@ export function collideOutdoors(city: CityPlan, garden: Garden, shops: Shops): O
   const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
   const nearby = city.buildings.filter(isBuildingInReach);
-  const rooms = shops.list.flatMap((shop, i) => (isBuildingInReach(shop.building) ? [{ shop, fittings: shops.fittings[i]!.map(({ placement }) => placement) }] : []));
+  const rooms = shops.list.flatMap((shop, i) => (isBuildingInReach(shop.building) ? [{ shop, post: shops.posts[i]!, fittings: shops.fittings[i]!.map(({ placement }) => placement) }] : []));
   return {
     blocking: [
       ...collideProps(props.filter((prop) => !isShrub(prop) && !isSteppedOver(prop))),
       ...nearby.filter((building) => !hasShop(building)).flatMap(collideBuilding),
       ...nearby.flatMap((building) => collideShed(building, city.buildings)),
-      ...rooms.flatMap(({ shop, fittings }) => [...collideRoom(shop), ...collideProps(fittings)]),
+      ...rooms.flatMap(({ shop, post, fittings }) => [...collideRoom(shop), ...collideProps(fittings), collideKeeper(post)]),
       ...(garden.pond ? [collidePond(garden.pond)] : []),
     ],
     shrubs: collideProps(props.filter(isShrub)),
