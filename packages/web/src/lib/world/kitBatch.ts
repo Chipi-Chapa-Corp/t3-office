@@ -198,6 +198,7 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
   }
   const mesh = new THREE.BatchedMesh(count, vertices, indices, material);
   mesh.sortObjects = false;
+  mesh.frustumCulled = false;
   mesh.userData.sharedMaterial = true;
   const ids = new Map(geometries.map(({ name, geometry }) => [name, mesh.addGeometry(geometry)]));
   return { mesh, ids };
@@ -260,6 +261,12 @@ export class KitBatch {
   signal(index: number, color: number, state: number): void {
     tint.set(color);
     this.#mesh.setColorAt(index, livery.set(tint.r, tint.g, tint.b, 1 + state));
+  }
+
+  pose(index: number, place: THREE.Matrix4): void {
+    matrix.copy(place).scale(scaling.setScalar(KIT_UNIT));
+    this.#mesh.setMatrixAt(index, matrix);
+    this.#caster!.setMatrixAt(this.#casterIds[index]!, matrix);
   }
 
   dispose(): void {

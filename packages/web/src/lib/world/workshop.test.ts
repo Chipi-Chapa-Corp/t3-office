@@ -2,6 +2,8 @@ import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { CARS, FAR, FLEET, TRAM, TRAM_SECTION } from "./vehicles/catalog.ts";
+import { specOf } from "../things/catalog.ts";
+import { AT_REST } from "../things/thing.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
@@ -93,6 +95,17 @@ describe("models made by code", () => {
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
     const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, TRAM));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
+  });
+
+  it("exist for every thing people can take, whole and in parts", () => {
+    const place = new Place(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
+    const { things } = planGarden(new OfficePlan(LAYOUT), place, UNPAINTED);
+    expect(things.length).toBeGreaterThan(0);
+    const assets = things.flatMap(({ id }) => {
+      const { model, pieces } = specOf(id)!;
+      return [model, ...[true, false].flatMap((stands) => pieces({ ...AT_REST, stands }).map(({ asset }) => asset))];
+    });
+    expect(assets.filter((asset) => !kit.has(asset))).toEqual([]);
   });
 
   it("are solid shapes turned outwards that fit the packed vertex range", () => {

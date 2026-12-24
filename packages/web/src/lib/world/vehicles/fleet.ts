@@ -53,9 +53,6 @@ export class Fleet {
     this.#isClose = rides.map(() => true);
     this.#shown = rides.map(() => -1);
     this.root.add(this.#solid.root, this.#clear.root);
-    this.root.traverse((part) => {
-      part.frustumCulled = false;
-    });
   }
 
   moveExtra(index: number, placement: Placement): void {
