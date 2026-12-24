@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
-import { type Counted, sum, takeCensus } from "./census.ts";
+import { type Counted, takeCensus } from "./census.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad } from "./plan.ts";
@@ -29,17 +29,15 @@ beforeAll(() => {
       things: town.shops.wares.filter(({ x, z }) => town.shops.roomAt(x, z) === shop),
     })),
   ];
-  rows = takeCensus(sites, joinKits([openWorkshop("town"), openWorkshop("shops")]), walkable, () => false);
+  rows = takeCensus(sites, joinKits([openWorkshop("town"), openWorkshop("shops")]), walkable);
 }, 60_000);
 
 describe("the census of the world", () => {
   it("has an answer for every object a person can reach", () => {
     expect(rows.filter(({ answer }) => answer === undefined)).toEqual([]);
-    process.stdout.write(rows.map(({ place, what, on, answer, count }) => `CENSUS|${place}|${what}|${on ?? ""}|${answer}|${count}\n`).join(""));
     const folder = process.env.CENSUS;
     if (!folder) return;
     mkdirSync(folder, { recursive: true });
     writeFileSync(`${folder}/census.json`, JSON.stringify(rows));
-    process.stdout.write(`${sum(rows)} pieces\n`);
   });
 });

@@ -35,7 +35,7 @@ export interface Site {
   readonly things: readonly ThingHome[];
 }
 
-export function takeCensus(sites: readonly Site[], { models }: PackedKit, within: Quad, takes: (kind: GoodKind) => boolean): Counted[] {
+export function takeCensus(sites: readonly Site[], { models }: PackedKit, within: Quad): Counted[] {
   const byName = new Map(models.map((model) => [model.name, model]));
   const goodsOf = (asset: string): PackedModel[] => {
     const goods: PackedModel[] = [];
@@ -44,7 +44,7 @@ export function takeCensus(sites: readonly Site[], { models }: PackedKit, within
   };
   const counted = new Map<string, Counted>();
   const count = (one: Omit<Counted, "count">) => {
-    const key = [one.place, one.what, one.on].join("|");
+    const key = [one.place, one.what, one.on, one.answer].join("|");
     counted.set(key, { ...one, count: (counted.get(key)?.count ?? 0) + 1 });
   };
   for (const { place, placements, things } of sites) {
@@ -54,16 +54,11 @@ export function takeCensus(sites: readonly Site[], { models }: PackedKit, within
       const isWhole = goods.length === 1 && goods[0]!.count === byName.get(asset)!.count;
       if (!isWhole) count({ place, what: asset, on: null, answer: answerTo(asset) });
       for (const { good } of goods) {
-        const kind = good!.kind as GoodKind;
         const height = y + good!.foot[1];
-        count({ place, what: GOOD_KINDS[kind].name, on: asset, answer: height > ARM ? "out of reach" : takes(kind) ? "take" : "owes take" });
+        count({ place, what: GOOD_KINDS[good!.kind as GoodKind].name, on: asset, answer: height > ARM ? "out of reach" : "owes take" });
       }
     }
     for (const { id } of things) count({ place, what: specOf(id)!.name, on: kindOf(id), answer: "take" });
   }
   return [...counted.values()];
-}
-
-export function sum(rows: readonly Counted[]): number {
-  return rows.reduce((total, { count }) => total + count, 0);
 }
