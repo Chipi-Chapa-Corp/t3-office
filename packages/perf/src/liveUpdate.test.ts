@@ -134,9 +134,10 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
   await takeScreenshot("before");
   await office.evaluate(() => {
-    document.querySelector("canvas")!.dataset.version = "previous";
+    const canvas = document.querySelector("canvas")!;
+    canvas.dataset.version = "previous";
     const seen = { blankFrames: 0 };
-    Object.assign(globalThis, { seen });
+    Object.assign(globalThis, { seen, previousGraphics: canvas.getContext("webgl2") });
     const watch = () => {
       const covered = [...document.body.children].some((element) => element.querySelector("canvas") && !element.id);
       const isPlayable = document.querySelector("#root canvas") && !document.querySelector("#root .office-loader");
@@ -166,6 +167,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   );
   await takeScreenshot("after-frontend");
   await expectSameOffice();
+  expect(await office.evaluate(() => Reflect.get(globalThis, "previousGraphics").isContextLost())).toBe(true);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 

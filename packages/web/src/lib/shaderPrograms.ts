@@ -32,11 +32,11 @@ export function onShaderProgress(listener: () => void): () => void {
 
 export function whenGpuFinishes(renderer: SceneRenderer): Promise<void> {
   const gl = renderer.getContext();
-  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   gl.flush();
   return new Promise((resolve) => {
     const poll = () => {
-      if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED) {
+      if (fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED) {
         setTimeout(poll, POLL_MS);
         return;
       }
