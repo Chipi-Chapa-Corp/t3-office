@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { TUNE_NAMES } from "../../boombox/tunes.ts";
+import { BOOMBOX_TUNES } from "../../boombox/tunes.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
 
@@ -31,7 +31,7 @@ export const boombox: ThingSpec = {
   rests: { put: rest, fallen: [rest, ...onItsBack] },
   body: boxBody([0, HEIGHT / 2, 0], [WIDTH, HEIGHT, DEPTH], 0.15, 0.6),
   carry: { type: "held", at: [-0.33, 0.47, 0.06], turn: [0, OUTWARDS, 0], hands: [HANDLE, null], gaze: 0, view: { at: [-0.3, -0.72, 0.42], turn: [0, OUTWARDS + 0.3, 0] } },
-  use: { type: "tune", start: "Play music", next: "Next tune", stop: "Turn off", tunes: TUNE_NAMES, hold: shouldered },
+  use: { type: "tune", start: "Play music", next: "Next tune", stop: "Turn off", tunes: BOOMBOX_TUNES, hold: shouldered },
   sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playCassette(loudness) : sounds.playBallKnock(loudness * 0.3)),
 };
 

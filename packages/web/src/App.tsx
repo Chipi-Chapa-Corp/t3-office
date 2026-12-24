@@ -108,6 +108,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
+import { Switchboard } from "./lib/world/cellar/switchboard.ts";
 import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -291,6 +292,7 @@ export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const thingStore = useMemo(() => new ThingStore(), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const switchboard = useMemo(() => new Switchboard((request) => clientRef.current?.send(request)), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -768,6 +770,7 @@ export function App() {
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
+          switchboard.hear(msg.cellar);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -791,6 +794,10 @@ export function App() {
           matchLink.onJoined(msg.serverTimeMs);
           setJoined(true);
           announceJoined();
+          return;
+        }
+        if (msg.type === "cellar_changed") {
+          switchboard.hear(msg.cellar);
           return;
         }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
@@ -2513,6 +2520,7 @@ export function App() {
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
             arcadeStore={arcadeStore}
+            switchboard={switchboard}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}

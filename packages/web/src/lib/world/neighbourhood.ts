@@ -11,6 +11,7 @@ import { ParkLife } from "../park/parkLife.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";
+import { CellarParty } from "./cellar/cellarParty.ts";
 import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
@@ -18,7 +19,7 @@ import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
 import { collideProps, openColliders } from "./solids.ts";
 import { boundsOf, type Quad } from "./plan.ts";
-import { lampsIn, type RoomLamp } from "./shopRooms.ts";
+import type { RoomLamp } from "./shopRooms.ts";
 import { type Carrier, type TownSeat, TownSeats } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
@@ -58,6 +59,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly sways: Sways;
   readonly nets: Nets;
   readonly cellarDoor: CellarDoor;
+  readonly cellarParty: CellarParty;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
   readonly #shrubs: ColliderField;
@@ -89,6 +91,7 @@ export class Neighbourhood extends Place<Shops> {
     this.sways = new Sways(outdoors);
     this.nets = new Nets(outdoors);
     this.cellarDoor = new CellarDoor(city.cellar);
+    this.cellarParty = new CellarParty(city.cellar);
     this.life = new ParkLife(this.garden);
     this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
     this.footprint = footprint;
@@ -134,9 +137,8 @@ export class Neighbourhood extends Place<Shops> {
     return isInCellar(cellar, x, z) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.shops.coverAt(x, z);
   }
 
-  lampsNear(x: number, z: number): RoomLamp[] {
-    const { cellar } = this.plan;
-    return isInCellar(cellar, x, z) ? lampsIn(cellar) : this.shops.lampsNear(x, z);
+  lampsNear(x: number, z: number): readonly RoomLamp[] {
+    return isInCellar(this.plan.cellar, x, z) ? this.cellarParty.lamps : this.shops.lampsNear(x, z);
   }
 
   thicknessAt(x: number, z: number): number {

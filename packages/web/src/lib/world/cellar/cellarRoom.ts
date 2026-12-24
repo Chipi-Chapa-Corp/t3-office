@@ -5,6 +5,7 @@ import { openParcel, type Parcel } from "../parcel.ts";
 import { wrapTown } from "../townMesh.ts";
 import type { FittedCellar } from "./cellar.worker.ts";
 import { furnishCellar } from "./cellarFittings.ts";
+import type { CellarParty } from "./cellarParty.ts";
 import type { Cellar } from "./cellarPlan.ts";
 import cellarUrl from "./cellar.worker.ts?worker&url";
 
@@ -23,6 +24,7 @@ function fitOut(cellar: Cellar): Promise<Parcel<FittedCellar>> {
 export class CellarRoom implements Fixture {
   readonly root = new THREE.Group();
   readonly #cellar: Cellar;
+  readonly #party: CellarParty;
   #isOrdered = false;
   #isGone = false;
   #delivered: FittedCellar | null = null;
@@ -30,8 +32,9 @@ export class CellarRoom implements Fixture {
   #walls: THREE.Group | null = null;
   #goods: KitBatch | null = null;
 
-  constructor(cellar: Cellar) {
+  constructor(cellar: Cellar, party: CellarParty) {
     this.#cellar = cellar;
+    this.#party = party;
   }
 
   get isFitted(): boolean {
@@ -56,13 +59,16 @@ export class CellarRoom implements Fixture {
   #moveIn({ shell, kit }: FittedCellar): void {
     this.#kit = new Kit(kit);
     this.#walls = wrapTown([shell]);
-    this.#goods = new KitBatch(this.#kit, furnishCellar(this.#cellar), "shop");
-    this.root.add(this.#walls, this.#goods.root);
+    const placements = furnishCellar(this.#cellar);
+    this.#goods = new KitBatch(this.#kit, placements, "shop");
+    this.#party.furnish(this.#goods, placements);
+    this.root.add(this.#walls, this.#goods.root, this.#party.root);
     this.root.updateMatrixWorld(true);
   }
 
   dispose(): void {
     this.#isGone = true;
+    this.#party.dispose();
     this.#goods?.dispose();
     this.#kit?.geometry.dispose();
     this.#walls?.traverse((part) => part instanceof THREE.Mesh && part.geometry.dispose());

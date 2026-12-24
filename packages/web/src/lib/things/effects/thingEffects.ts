@@ -12,7 +12,7 @@ import type { CarriedThing, FoundThing, ThingStage } from "../thingStage.ts";
 import { type Beat, Boomboxes } from "./boomboxes.ts";
 import { BubbleSwarm } from "./bubbleSwarm.ts";
 import { Confetti } from "./confetti.ts";
-import { type Air, EFFECTS } from "./moments.ts";
+import { type Air, type Concert, EFFECTS } from "./moments.ts";
 import { Pavement } from "./pavement.ts";
 import { Soaking } from "./soaking.ts";
 import { Splash } from "./splash.ts";
@@ -50,6 +50,7 @@ export class ThingEffects {
   #splats: readonly { readonly at: THREE.Vector3; readonly rubber: number }[] = [];
   readonly #acted = new Map<string, number>();
   #hasMusic = false;
+  #concert: Concert | null = null;
   #pigeons: Pigeons | null = null;
   #shelters: readonly THREE.Vector3[] = [];
   #flames: readonly THREE.Vector3[] = [];
@@ -119,7 +120,12 @@ export class ThingEffects {
     this.#water.update(this.#now);
     this.#soaking.drip(this.#bearers.company(), air.particles, this.#now, air.dt);
     this.#pavement.update(air.dt, air.rain, this.#now);
-    this.#playMusic(this.#boomboxes.live(playing, air.clock, air.particles, this.#loudnessAt), air.clock);
+    this.#concert = air.concert;
+    if (air.concert.breath) {
+      this.#show(this.#swarm.root);
+      this.#swarm.blow(air.concert.breath, this.#now);
+    }
+    this.#playMusic([...this.#boomboxes.live(playing, air.clock, air.particles, this.#loudnessAt), ...air.concert.broadcasts], air.clock);
     for (const at of soaring) this.#trail(at, air.dt);
     for (const { spot } of sunk) this.#glint(spot.at, ear, air.dt);
     if (this.#pigeons && Math.random() < COOS_PER_SECOND * air.dt) this.#coo(this.#pigeons.home);
@@ -148,7 +154,7 @@ export class ThingEffects {
   }
 
   beatAt(person: THREE.Vector3): Beat | null {
-    return this.#boomboxes.beatAt(person);
+    return this.#concert?.beatAt(person) ?? this.#boomboxes.beatAt(person);
   }
 
   cheer({ x, y, z }: THREE.Vector3, rally: number): void {

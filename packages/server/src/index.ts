@@ -73,6 +73,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
+import { CellarSwitchboard } from "./cellar.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1673,6 +1674,7 @@ export async function startOfficeServer(
     broadcast,
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
+  const cellar = new CellarSwitchboard(broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -3165,6 +3167,7 @@ export async function startOfficeServer(
         things: thingDesk.things.list(),
         runs: arcade.runs,
         champions: arcade.champions,
+        cellar: cellar.state,
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3198,6 +3201,11 @@ export async function startOfficeServer(
 
     if (msg.type === "start_run" || msg.type === "play_run") {
       arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (msg.type === "pull_lever" || msg.type === "stay_in_cellar") {
+      cellar.handle(msg, avatarId);
       return;
     }
 
@@ -4672,6 +4680,7 @@ export async function startOfficeServer(
         lookBook.flush();
         janitor.stop();
         thingDesk.stop();
+        cellar.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
