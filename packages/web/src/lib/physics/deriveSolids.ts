@@ -101,6 +101,18 @@ function largestRectangleAround(grid: HeightGrid, seed: number, allowed: Uint8Ar
   return best;
 }
 
+function least(values: Iterable<number>): number {
+  let found = Infinity;
+  for (const value of values) found = Math.min(found, value);
+  return found;
+}
+
+function greatest(values: Iterable<number>): number {
+  let found = -Infinity;
+  for (const value of values) found = Math.max(found, value);
+  return found;
+}
+
 function distanceToShape(shape: SolidShape, x: number, z: number): number {
   const dx = Math.max(0, Math.abs(x - shape.x) - shape.halfW);
   const dz = Math.max(0, Math.abs(z - shape.z) - shape.halfD);
@@ -137,15 +149,15 @@ function coverWithShapes(
     const countWanted = (indices: readonly number[]) => indices.filter((index) => wanted[index]).length;
     let shape: SolidShape;
     if (countWanted(insideCircle) > countWanted(insideRect)) {
-      const round = Math.max(...insideCircle.map((i) => Math.hypot(grid.x(i) - seedX, grid.z(i) - seedZ))) + half;
+      const round = greatest(insideCircle.map((i) => Math.hypot(grid.x(i) - seedX, grid.z(i) - seedZ))) + half;
       shape = { x: seedX, z: seedZ, halfW: 0, halfD: 0, round, bottom, top };
     } else {
       const xs = insideRect.map((index) => grid.x(index));
       const zs = insideRect.map((index) => grid.z(index));
-      const x0 = Math.min(...xs) - half;
-      const x1 = Math.max(...xs) + half;
-      const z0 = Math.min(...zs) - half;
-      const z1 = Math.max(...zs) + half;
+      const x0 = least(xs) - half;
+      const x1 = greatest(xs) + half;
+      const z0 = least(zs) - half;
+      const z1 = greatest(zs) + half;
       shape = {
         x: (x0 + x1) / 2,
         z: (z0 + z1) / 2,
@@ -191,8 +203,8 @@ export function shapesFromTriangles(
     const isAtLevel = (_: number, i: number) => grid.bottom[i]! >= from && grid.bottom[i]! < from + OVERHANG_STEP;
     const mask = Uint8Array.from(grid.bottom, (_, i) => (isAtLevel(_, i) ? 1 : 0));
     const range = {
-      bottom: Math.min(...grid.bottom.filter(isAtLevel)),
-      top: Math.max(...grid.top.filter(isAtLevel)),
+      bottom: least(grid.bottom.filter(isAtLevel)),
+      top: greatest(grid.top.filter(isAtLevel)),
     };
     overhanging.push(...coverWithShapes(grid, mask, range, TOLERANCE));
   }

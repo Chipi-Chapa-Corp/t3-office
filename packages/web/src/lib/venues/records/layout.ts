@@ -3,7 +3,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { pose } from "../../world/seatPoses.ts";
 import { SIDES, UP } from "../../world/shopJoinery.ts";
 import type { Furnishing, Guest, Piece } from "../venue.ts";
-import { ALBUMS, BARREL, BIN, binsOf, CONSOLE, DECKS, DOOR, PIT, type Rack, RACKS, RAIL, ROOM, SLEEVE, sleeveOf, TABLE } from "./sizes.ts";
+import { ALBUMS, BARREL, BIN, binsOf, CONSOLE, DECKS, DOOR, PANEL, PIT, PIT_SEAT, PIT_SEATS, type Rack, RACKS, RAIL, ROOM, SLEEVE, sleeveOf, TABLE } from "./sizes.ts";
 
 const [LEFT, RIGHT, BACK] = [-ROOM.w / 2, ROOM.w / 2, -ROOM.d];
 const RED = 0xd9503a;
@@ -18,7 +18,8 @@ const RAIL_BAYS = [-2.95, 0, 2.95] as const;
 const WITHIN_REACH = 1;
 const PENDANTS = [[-3.5, -2.2, TEAL], [-3.5, -4.4, TEAL], [1.25, -2.3, HONEY], [3.9, -2.4, RED]] as const;
 const CUSHIONS = [[0.6, TEAL], [2.35, HONEY], [2.95, CLOTH], [-0.4, CLOTH], [-1.3, TEAL], [-2.2, HONEY]] as const;
-const SEATS_IN_THE_PIT = [0.42, 1.0, 1.58, 2.16, 2.74, -2.74, -2.16, -1.58, -1.0, -0.42] as const;
+const CORD = [0xc4613f, 0xcf6f48, 0xb85638] as const;
+const SEATED = (PIT.bench + PIT.wall) / 2 - 0.06;
 const STRIDES = [1, 3, 7, 9] as const;
 
 export interface Stand {
@@ -39,9 +40,9 @@ export interface FilledBin {
 }
 
 const RACKED = [
-  { asset: "rack", x: LEFT + 0.42, z: -4.4, plan: RACKS.rack },
-  { asset: "rack_double", x: -2.35, z: -4.0, plan: RACKS.rack_double },
-] as const satisfies readonly { readonly asset: string; readonly x: number; readonly z: number; readonly plan: Rack }[];
+  { x: LEFT + 0.42, z: -4.4, plan: RACKS.wall },
+  { x: -2.35, z: -4.0, plan: RACKS.island },
+] as const satisfies readonly { readonly x: number; readonly z: number; readonly plan: Rack }[];
 
 export const BINS: readonly FilledBin[] = RACKED.flatMap(({ x, z, plan }) => binsOf(plan).map(({ along, aside, turn }) => ({ at: [x - aside, BIN.floor, z - along] as Vec, turn: UP + turn }))).map((bin, i) => ({
   ...bin,
@@ -67,6 +68,7 @@ function furnishPit(): Piece[] {
   const floor = -PIT.depth;
   return [
     { asset: "pit", at: [PIT.x, 0, PIT.z], turn: UP },
+    ...Array.from({ length: PIT_SEATS }, (_, i): Piece => ({ asset: "pit_seat", at: [PIT.x, 0, PIT.z], turn: UP - PIT.opensAt - PIT.gap - (i + 0.5) * PIT_SEAT, tint: CORD[i % CORD.length]! })),
     { asset: "console", at: [PIT.x, floor, PIT.z] },
     ...CUSHIONS.map(([turn, tint], i): Piece => ({ asset: "cushion", at: [PIT.x + Math.cos(turn) * 2.2, floor + 0.54, PIT.z + Math.sin(turn) * 2.2], tint, turn: -turn, pitch: 0.2, roll: i % 2 ? 0.25 : -0.15 })),
   ];
@@ -82,18 +84,18 @@ export function furnishRecords(): Omit<Furnishing, "moving"> {
     pieces: [
       { asset: "floor", at: [0, 0, 0] },
       { asset: "ceiling", at: [0, ROOM.height, 0] },
-      { asset: "wall_back", at: [0, 0, BACK] },
+      ...Array.from({ length: ROOM.w / PANEL }, (_, i): Piece => ({ asset: "panel", at: [LEFT + (i + 0.5) * PANEL, 0, BACK] })),
       { asset: "wall_front", at: [0, 0, 0] },
-      ...SIDES.map((side): Piece => ({ asset: "wall_side", at: [(side * ROOM.w) / 2, 0, -ROOM.d / 2], turn: -side * UP })),
+      ...SIDES.flatMap((side) => Array.from({ length: ROOM.d / PANEL }, (_, i): Piece => ({ asset: "panel", at: [(side * ROOM.w) / 2, 0, -(i + 0.5) * PANEL], turn: -side * UP }))),
       { asset: "neon", at: [PIT.x - 0.5, 3.02, BACK] },
       ...RAIL_HEIGHTS.flatMap((up) => RAIL_BAYS.map((across): Piece => ({ asset: "rail", at: [across, up, BACK] }))),
       ...ON_THE_WALL.map(({ at, album }): Piece => ({ asset: sleeveOf(album), at, pitch: -0.07 })),
       ...furnishPit(),
-      ...RACKED.map(({ asset, x, z }): Piece => ({ asset, at: [x, 0, z], turn: UP })),
+      ...BINS.map(({ at: [across, , out], turn }): Piece => ({ asset: "crate", at: [across, 0, out], turn })),
       { asset: "halo", at: [PIT.x, 2.35, PIT.z] },
       ...Array.from({ length: 5 }, (_, i): Piece => ({ asset: "gold", at: [LEFT + 0.01, 2.05 + (i % 2) * 0.36, -2.9 - i * 0.78], turn: UP, tint: i % 2 ? 0xd9dee6 : 0xf2c14e })),
       ...[1, 4, 7].flatMap((album, i) => hangFrame(ALBUMS[album]!, [RIGHT - 0.03, 2.75, -5.65 - i * 1.9])),
-      ...SIDES.map((side): Piece => ({ asset: "horn", at: [PIT.x + side * 3.15, 0, BACK + 0.62], turn: -side * 0.42, tint: RED })),
+      ...SIDES.map((side): Piece => ({ asset: "horn", at: [PIT.x + side * 3.15, 0, BACK + 1], turn: -side * 0.42, tint: RED })),
       ...SHELLS.flatMap(({ at, tint }): Piece[] => [{ asset: "shell", at, turn: -UP, tint }, { asset: "headphones", at: [RIGHT - 0.42, TABLE.shell, at[2] - 0.26], turn: -UP, tint, pitch: -1.2 }]),
       { asset: "till", at: [3.15, 0, -2.45], turn: -UP },
       { asset: "drum", at: DRUM.at, turn: DRUM.turn },
@@ -103,13 +105,13 @@ export function furnishRecords(): Omit<Furnishing, "moving"> {
       { asset: "poster_bin", at: [2.4, 0, -0.55] },
       { asset: "brush", at: [3.05, TABLE.till, -2.35], turn: 0.5 },
       ...[TEAL, RED, HONEY].map((tint, i): Piece => ({ asset: "bag", at: [RIGHT - 0.06, 1.3, -3.7 - i * 0.48], turn: -UP, tint })),
-      { asset: "plant", at: [RIGHT - 0.5, 0, -0.55], tint: CLOTH },
-      { asset: "plant", at: [LEFT + 0.55, 0, -7.4], tint: RED, turn: 1.2 },
+      { asset: "plant", at: [RIGHT - 0.8, 0, -0.82], tint: CLOTH },
+      { asset: "plant", at: [LEFT + 1.02, 0, -7.5], tint: RED, turn: 1.2 },
       ...PENDANTS.map(([across, out, tint]): Piece => ({ asset: "pendant", at: [across, 2.75, out], tint })),
     ],
     panes: [],
     seats: {
-      pit: SEATS_IN_THE_PIT.map((turn) => pose([Math.cos(turn) * ((PIT.bench + PIT.wall) / 2 - 0.06), PIT.cushion - PIT.depth, Math.sin(turn) * ((PIT.bench + PIT.wall) / 2 - 0.06)], Math.atan2(-Math.cos(turn), -Math.sin(turn)))),
+      pit_seat: [pose([SEATED, PIT.cushion - PIT.depth, 0], -UP)],
       stool: [pose([0, 0.69, 0])],
     },
     keys: {

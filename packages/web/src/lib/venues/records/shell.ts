@@ -1,14 +1,13 @@
 import { Carver } from "../../world/carver.ts";
-import { IRON, LIT, OAK, TAU, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { along, IRON, LIT, OAK, TAU, UP, WALNUT } from "../../world/shopJoinery.ts";
 import { blend } from "../../world/sculptor.ts";
 import type { Recipes } from "../venue.ts";
-import { DOOR, PIT, ROOM } from "./sizes.ts";
+import { DOOR, PANEL, PIT, ROOM } from "./sizes.ts";
 
 const PLASTER = 0x2f5a63;
 const PLASTER_TOP = 0x3a6a72;
 const TRIM = 0xe9d8b8;
-const PLANK = 0.18;
-const BOARD = 0.3;
+const PLANK = 0.24;
 const WAINSCOT = 1.05;
 const THICK = 0.16;
 const HOLE = PIT.rim - 0.06;
@@ -20,24 +19,6 @@ function plank(a: Carver, x0: number, x1: number, z: number): void {
   const joint = x0 + (x1 - x0) * (0.25 + a.random() * 0.5);
   for (const [from, to] of [[x0, joint], [joint, x1]] as const) a.box([to - from, PLANK, 0.05], [(from + to) / 2, -z, -0.025], blend(0xb98a5a, 0xd2a673, a.random()));
 }
-
-function wainscot(a: Carver, length: number): void {
-  const count = Math.round(length / BOARD);
-  const step = length / count;
-  a.box([length, 0.012, WAINSCOT], [0, -0.006, WAINSCOT / 2], 0x4a3226);
-  for (let i = 0; i < count; i += 1) a.box([step - 0.012, 0.03, WAINSCOT], [-length / 2 + (i + 0.5) * step, -0.015, WAINSCOT / 2], blend(WALNUT, 0x7d563b, a.random()), 0.006);
-  a.box([length, 0.075, 0.05], [0, -0.03, WAINSCOT + 0.02], OAK, 0.01);
-  a.box([length, 0.05, 0.12], [0, -0.03, 0.06], IRON, 0.008);
-}
-
-const wall = (seed: number, length: number) => () => {
-  const a = new Carver(seed, 0);
-  a.box([length, THICK, ROOM.height], [0, THICK / 2, ROOM.height / 2], PLASTER);
-  a.box([length, 0.012, 0.5], [0, -0.004, ROOM.height - 0.25], PLASTER_TOP);
-  a.box([length, 0.09, 0.09], [0, -0.035, ROOM.height - 0.52], TRIM, 0.02);
-  wainscot(a, length);
-  return a;
-};
 
 export const SHELL = {
   floor: () => {
@@ -52,8 +33,18 @@ export const SHELL = {
     }
     return a;
   },
-  wall_back: wall(1302, ROOM.w),
-  wall_side: wall(1303, ROOM.d),
+  panel: () => {
+    const a = new Carver(1302, 0);
+    const boards = 3;
+    a.box([PANEL, THICK, ROOM.height], [0, THICK / 2, ROOM.height / 2], PLASTER);
+    a.box([PANEL, 0.012, 0.5], [0, -0.004, ROOM.height - 0.25], PLASTER_TOP);
+    a.box([PANEL, 0.09, 0.09], [0, -0.035, ROOM.height - 0.52], TRIM);
+    a.box([PANEL, 0.012, WAINSCOT], [0, -0.006, WAINSCOT / 2], 0x4a3226);
+    along(boards, PANEL, (x) => a.box([PANEL / boards - 0.012, 0.03, WAINSCOT], [x, -0.015, WAINSCOT / 2], blend(WALNUT, 0x7d563b, a.random()), 0.006));
+    a.box([PANEL, 0.075, 0.05], [0, -0.03, WAINSCOT + 0.02], OAK);
+    a.box([PANEL, 0.05, 0.12], [0, -0.03, 0.06], IRON);
+    return a;
+  },
   wall_front: () => {
     const a = new Carver(1304, 0);
     const piers: [number, number, number, number][] = [];
@@ -78,7 +69,7 @@ export const SHELL = {
   ceiling: () => {
     const a = new Carver(1305, 0);
     a.box([ROOM.w, ROOM.d, 0.08], [0, ROOM.d / 2, 0.04], 0x4a3a33);
-    for (let i = 0; i < 6; i += 1) a.box([0.16, ROOM.d, 0.24], [-ROOM.w / 2 + 1 + i * 2, ROOM.d / 2, -0.12], WALNUT, 0.02);
+    for (let i = 0; i < 5; i += 1) a.box([0.16, ROOM.d, 0.24], [-ROOM.w / 2 + 1 + i * 2, ROOM.d / 2, -0.12], WALNUT, 0.02);
     return a;
   },
   neon: () => {

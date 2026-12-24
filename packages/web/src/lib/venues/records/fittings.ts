@@ -1,36 +1,25 @@
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { blend } from "../../world/sculptor.ts";
 import { along, any, BRASS, CREAM, IRON, LIT, OAK, PAINTED, SIDES, SPINES, STEEL, TAU, turned, UP, WALNUT } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
-import { BARREL, BIN, binsOf, RACKS, type Rack, RAIL, SLEEVE } from "./sizes.ts";
+import { BARREL, BIN, RAIL, SLEEVE } from "./sizes.ts";
 
 const HORN: readonly (readonly [number, number])[] = [[0.045, 0], [0.055, 0.2], [0.08, 0.42], [0.13, 0.62], [0.22, 0.8], [0.36, 0.94], [0.56, 1.02], [0.585, 1.02], [0.57, 1.0]];
 
-function bin(a: Carver, x: number, y: number, turn: number, width: number): void {
-  a.at([x, y, 0], [0, 0, turn], () => {
+export const FITTINGS = {
+  crate: () => {
+    const a = new Carver(1321, 0.35);
+    const { width, depth } = BIN;
+    a.box([width, depth - 0.12, 0.08], [0, 0, 0.12], IRON);
+    a.box([width, depth - 0.02, 0.05], [0, 0, 0.47], OAK, 0.01);
+    a.box([0.05, depth - 0.1, 0.46], [0, 0, 0.23], WALNUT, 0.01);
+    for (const side of SIDES) a.box([0.2, depth - 0.2, 0.26], [side * 0.125, 0, 0.3], 0xbd8c56, 0.012);
     a.box([width - 0.02, 0.62, 0.03], [0, 0, 0.5], WALNUT);
     for (const side of SIDES) a.box([0.025, 0.64, 0.3], [side * (width / 2 - 0.012), 0, 0.64], OAK, 0.006);
     a.box([width, 0.025, 0.24], [0, -0.32, 0.61], OAK, 0.008);
     a.box([width, 0.025, 0.32], [0, 0.32, 0.65], OAK, 0.008);
-  });
-}
-
-const rack = (seed: number, plan: Rack) => () => {
-  const a = new Carver(seed, 0.35);
-  const depth = plan.facings.length * BIN.depth;
-  const length = plan.bins * BIN.width;
-  a.box([length, depth - 0.12, 0.08], [0, 0, 0.12], IRON);
-  a.box([length, depth - 0.02, 0.05], [0, 0, 0.47], OAK, 0.01);
-  for (const x of [-1, 0, 1]) a.box([0.07, depth - 0.1, 0.46], [x * (length / 2 - 0.06), 0, 0.23], WALNUT, 0.01);
-  along(Math.round(length / 0.75), length - 0.2, (x, i) => a.box([0.62, depth - 0.2, 0.26], [x, 0, 0.3], blend(0xa8794c, 0xd0a06a, (i * 0.37) % 1), 0.012));
-  for (const { along: x, aside, turn } of binsOf(plan)) bin(a, x, aside, turn, BIN.width);
-  return a;
-};
-
-export const FITTINGS = {
-  rack: rack(1321, RACKS.rack),
-  rack_double: rack(1322, RACKS.rack_double),
+    return a;
+  },
   frame: () => {
     const a = new Carver(1337, 0);
     const side = SLEEVE.side + 0.07;
@@ -64,8 +53,8 @@ export const FITTINGS = {
     turned(a, [[0.05, 0.05], [0.16, 0.02], [0.27, 0]], [0, -0.26, 0.5], 0x4a4540, 22, { turn: [UP, 0, 0] });
     for (const x of SIDES) for (const y of SIDES) a.cylinder(0.03, 0.05, [x * 0.34, 0.1 + y * 0.24, 0], BRASS, 0, 8);
     a.at([0, 0.62, 1.5], [UP - 0.08, 0, 0], () => {
-      a.lathe(HORN, [0, 0, 0], 0xffffff, 30, { smooth: 70, isOpen: true, paint: true });
-      a.ring(0.575, 0.016, [0, 0, 1.02], BRASS, 34, 6);
+      a.lathe(HORN, [0, 0, 0], 0xffffff, 24, { smooth: 70, isOpen: true, paint: true });
+      a.ring(0.575, 0.016, [0, 0, 1.02], BRASS, 24, 5);
       a.cylinder(0.11, 0.18, [0, 0, -0.17], IRON, 0.02, 18);
     });
     a.tube([[0, 0.3, 0.95], [0, 0.42, 1.2], [0, 0.3, 1.34]], 0.024, IRON, 8, { smooth: 60 });
@@ -73,7 +62,7 @@ export const FITTINGS = {
   },
   shell: () => {
     const a = new Carver(1325, 0.4);
-    const hood = (radius: number, color: number, finish = {}) => a.lathe(Array.from({ length: 8 }, (_, i): [number, number] => [Math.max(0, Math.cos((i / 7) * UP) * radius), Math.sin((i / 7) * UP) * radius * 0.92]), [0, 0, 0], color, 26, { smooth: 70, isOpen: true, ...finish });
+    const hood = (radius: number, color: number, finish = {}) => a.lathe(Array.from({ length: 8 }, (_, i): [number, number] => [Math.max(0, Math.cos((i / 7) * UP) * radius), Math.sin((i / 7) * UP) * radius * 0.92]), [0, 0, 0], color, 18, { smooth: 70, isOpen: true, ...finish });
     a.at([0, -0.5, 1.78], [0.16, 0, 0], () => {
       hood(0.52, 0xffffff, PAINTED);
       hood(0.485, 0xf0dcc0);
@@ -103,7 +92,7 @@ export const FITTINGS = {
   till: () => {
     const a = new Carver(1327, 0.35);
     a.box([1.9, 0.6, 0.9], [0, 0, 0.45], WALNUT, 0.02);
-    for (let row = 0; row < 3; row += 1) along(20, 1.84, (x) => a.box([0.08, 0.012 + a.random() * 0.02, 0.27], [x, -0.305, 0.17 + row * 0.285], any(a, SPINES), 0.002));
+    for (let row = 0; row < 3; row += 1) along(11, 1.84, (x) => a.box([0.15, 0.012 + a.random() * 0.02, 0.27], [x, -0.305, 0.17 + row * 0.285], any(a, SPINES), 0.002));
     a.box([2.0, 0.72, 0.055], [0, 0, 0.93], OAK, 0.015);
     a.at([0.55, 0.02, 0.96], [0, 0, 0], () => {
       a.box([0.42, 0.36, 0.14], [0, 0, 0.07], BRASS, 0.02);
@@ -199,7 +188,7 @@ export const FITTINGS = {
   poster_bin: () => {
     const a = new Carver(1333, 0.2);
     turned(a, [[0.2, 0], [0.24, 0.42], [0.225, 0.42], [0.19, 0.03], [0, 0.03]], [0, 0, 0], 0xb98a5a, 18);
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       const turn = i * 2.4;
       const at: Vec = [Math.cos(turn) * 0.045 * Math.sqrt(i), Math.sin(turn) * 0.045 * Math.sqrt(i), 0.05];
       a.cylinder(0.026, 0.66 + a.random() * 0.12, at, any(a, [CREAM, 0xe2603d, 0x2f7a78, 0xf0a63c]), 0.003, 10, { turn: [Math.sin(turn) * -0.12, Math.cos(turn) * 0.12, 0] });
