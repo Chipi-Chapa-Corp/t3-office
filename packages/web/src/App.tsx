@@ -545,7 +545,8 @@ export function App() {
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
     setGraphicsLost(false);
-  }, []);
+    boardStore.startSketching();
+  }, [boardStore]);
 
   const startPlaying = useCallback(() => {
     setPlaying(true);
