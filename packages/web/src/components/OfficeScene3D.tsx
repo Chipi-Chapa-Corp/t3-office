@@ -2409,7 +2409,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         });
       } else {
         if (ev.kind === "espresso_bar") {
-          soundEngine.play("steam", { at });
+          soundEngine.play("coffee", { at });
           spawnInteractionBurst(wx, 1.12, wz, 8, [0xf8fafc, 0xe2e8f0], true);
         } else if (ev.kind === "coffee_table" || ev.kind === "meeting_table") {
           soundEngine.play("paper", { at });

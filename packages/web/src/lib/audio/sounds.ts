@@ -421,6 +421,22 @@ export const SOUNDS = {
       [67, 63, 60].forEach((midi, index) => addMallet(out, midi, index * 0.14, 0.2, 0.15));
     },
   },
+  coffee: {
+    variants: 2,
+    seconds: 1.7,
+    level: -48,
+    reach: 13,
+    echo: 0.4,
+    render(out, random) {
+      for (const [hz, gain] of [[200, 0.012], [300, 0.02], [350, 0.012], [400, 0.02], [450, 0.01]] as const) {
+        addMode(out, { hz, gain, decay: 0.05, attack: 0.09, hold: 0.85 });
+      }
+      addFriction(out, random, { at: 0, seconds: 1.15, peak: 0.3, low: 220, high: 1500, gain: 0.03, grain: 100 });
+      for (let at = 0.35; at < 1.4; at += between(random, 0.03, 0.07)) {
+        addBubble(out, between(random, 420, 900), at, 0.06 * getSwell((at - 0.35) / 1.05, 0.5) * between(random, 0.4, 1));
+      }
+    },
+  },
   steam: {
     variants: 2,
     seconds: 1.7,
