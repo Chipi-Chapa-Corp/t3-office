@@ -853,7 +853,7 @@ export const WORLD_SOLIDS = {
   ],
   espresso_counter: [
     { x: 0, z: 0, halfW: 1.025, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
-    { x: -0.25, z: -0.088, halfW: 0.55, halfD: 0.188, round: 0, bottom: 0, top: 1.44 },
+    { x: -0.3, z: -0.1, halfW: 0.5, halfD: 0.175, round: 0, bottom: 0, top: 1.456 },
   ],
   fence: [
     { x: 0, z: 0, halfW: 1.525, halfD: 0.075, round: 0, bottom: 0, top: 0.78 },
@@ -923,8 +923,8 @@ export const WORLD_SOLIDS = {
   frisbee: [
   ],
   fruit_crates: [
-    { x: 0, z: 0.05, halfW: 0.85, halfD: 0.45, round: 0, bottom: 0, top: 0.583 },
-    { x: 0, z: -0.163, halfW: 0.85, halfD: 0.238, round: 0, bottom: 0, top: 0.846 },
+    { x: 0, z: 0.037, halfW: 0.875, halfD: 0.438, round: 0, bottom: 0, top: 0.556 },
+    { x: 0, z: -0.163, halfW: 0.875, halfD: 0.238, round: 0, bottom: 0, top: 0.825 },
   ],
   gear_wall: [
     { x: 0, z: 0, halfW: 0.675, halfD: 0.225, round: 0, bottom: 0, top: 0.514 },
@@ -934,8 +934,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.162, halfW: 0.675, halfD: 0.038, round: 0, bottom: 0, top: 1.946 },
   ],
   gelato_case: [
-    { x: 0, z: 0, halfW: 0.775, halfD: 0.35, round: 0, bottom: 0, top: 0.785 },
-    { x: 0, z: -0.187, halfW: 0.775, halfD: 0.163, round: 0, bottom: 0, top: 1.275 },
+    { x: 0, z: 0, halfW: 0.775, halfD: 0.35, round: 0, bottom: 0, top: 0.773 },
+    { x: 0, z: -0.162, halfW: 0.75, halfD: 0.163, round: 0, bottom: 0, top: 1.272 },
+    { x: -0.262, z: -0.175, halfW: 0.037, halfD: 0.05, round: 0, bottom: 0, top: 1.572 },
   ],
   gift_counter: [
     { x: 0, z: 0.088, halfW: 0.925, halfD: 0.238, round: 0, bottom: 0, top: 0.992 },
@@ -1124,6 +1125,18 @@ export const WORLD_SOLIDS = {
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.298, bottom: 0, top: 0.85 },
   ],
   menu_board: [
+    { x: 0, z: -0.012, halfW: 0.65, halfD: 0.188, round: 0, bottom: 0, top: 0.942 },
+    { x: 0, z: -0.088, halfW: 0.6, halfD: 0.038, round: 0, bottom: 0, top: 2.27 },
+  ],
+  menu_bread: [
+    { x: 0, z: -0.012, halfW: 0.65, halfD: 0.188, round: 0, bottom: 0, top: 0.942 },
+    { x: 0, z: -0.088, halfW: 0.6, halfD: 0.038, round: 0, bottom: 0, top: 2.27 },
+  ],
+  menu_coffee: [
+    { x: 0, z: -0.012, halfW: 0.65, halfD: 0.188, round: 0, bottom: 0, top: 0.942 },
+    { x: 0, z: -0.088, halfW: 0.6, halfD: 0.038, round: 0, bottom: 0, top: 2.27 },
+  ],
+  menu_gelato: [
     { x: 0, z: -0.012, halfW: 0.65, halfD: 0.188, round: 0, bottom: 0, top: 0.942 },
     { x: 0, z: -0.088, halfW: 0.6, halfD: 0.038, round: 0, bottom: 0, top: 2.27 },
   ],
