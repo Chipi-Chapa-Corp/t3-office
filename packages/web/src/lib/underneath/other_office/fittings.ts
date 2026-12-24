@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { lining } from "../lining.ts";
 import { print } from "../print.ts";
 import { mop } from "../typist.ts";
+import { TYPE, typeOf, TYPES } from "./paper.ts";
 import { DECK, LIFT } from "./shiftPlan.ts";
 import { CLOCK_RADIUS, FLAP, GATE } from "./sizes.ts";
 import { typewriter } from "./typewriter.ts";
@@ -23,6 +24,11 @@ function shoe(a: Carver, side: number): void {
 }
 
 export const FITTINGS = {
+  ...Object.fromEntries(TYPES.map((letter) => [typeOf(letter), () => {
+    const a = new Carver(4300 + letter.charCodeAt(0), 0);
+    print(a, letter, TYPE.size, [0, 0, 0], INK, [0, 0, 0], TYPE.thick);
+    return a;
+  }])),
   gate: () => {
     const a = new Carver(4201, 0.3);
     const half = GATE.wide / 2;
@@ -65,8 +71,8 @@ export const FITTINGS = {
   },
   prints: () => {
     const a = new Carver(4204, 0.05);
-    a.lathe([[0.42, 0], [0.42, 0.004], [0.385, 0.006]], [0, 0, 0], BRASS, 26);
-    a.cylinder(0.375, 0.002, [0, 0, 0.004], IRON, 0, 26);
+    a.lathe([[0.42, 0], [0.418, 0.018], [0.41, 0.022], [0.39, 0.022], [0.385, 0.012]], [0, 0, 0], BRASS, 40, { isOpen: true, smooth: 40 });
+    a.lathe([[0.386, 0.012], [0, 0.0121]], [0, 0, 0], IRON, 40, { isOpen: true });
     return a;
   },
   prints_glow: () => {
@@ -83,7 +89,7 @@ export const FITTINGS = {
       a.cylinder(0.05, 0.03, [x * 0.45 - 0.015, y * 0.23, 0.05], INK, 0.005, 10, { turn: [0, UP, 0] });
     }
     a.at([-0.22, 0.02, 0.82], [0, 0, 0], () => {
-      a.lathe([[0.15, 0], [0.19, 0.012], [0.19, 0.03], [0.165, 0.045], [0.165, 0.075], [0.188, 0.095], [0.196, 0.14], [0.2, 0.35], [0.206, 0.362], [0.206, 0.378], [0.192, 0.39], [0.15, 0.46], [0.075, 0.5], [0.04, 0.51], [0.024, 0.53], [0.024, 0.555], [0.04, 0.575], [0.036, 0.6], [0, 0.615]], [0, 0, 0], BRASS, 26, { smooth: 50 });
+      a.lathe([[0.15, 0], [0.19, 0.012], [0.19, 0.03], [0.165, 0.045], [0.165, 0.075], [0.188, 0.095], [0.196, 0.14], [0.2, 0.35], [0.206, 0.362], [0.206, 0.378], [0.192, 0.39], [0.15, 0.46], [0.075, 0.5], [0.04, 0.51], [0.024, 0.53], [0.024, 0.555], [0.04, 0.575], [0.036, 0.6], [0, 0.615]], [0, 0, 0], BRASS, 24, { smooth: 50 });
       for (const x of SIDES) {
         a.tube([[x * 0.19, 0, 0.2], [x * 0.25, 0, 0.21], [x * 0.265, 0, 0.27], [x * 0.25, 0, 0.325], [x * 0.195, 0, 0.335]], 0.011, IRON, 8);
         a.cylinder(0.017, 0.07, [x * 0.262, 0, 0.235], WOOD_DARK, 0.004, 12);

@@ -386,7 +386,7 @@ export default {
         hand: { asset: "clock_hand", at: HIDDEN },
         flap: { asset: "flap_1", at: HIDDEN },
         ticket: { asset: "ticket", at: HIDDEN },
-        ...numbered("glow", names.length, (i) => ({ asset: "prints_glow", at: [stands[names[i]!][0], 0.004, stands[names[i]!][1]] as Vec, turn: QUARTER, tint: DARK })),
+        ...numbered("glow", names.length, (i) => ({ asset: "prints_glow", at: [stands[names[i]!][0], 0.012, stands[names[i]!][1]] as Vec, turn: QUARTER, tint: DARK })),
         ...numbered("cup", MOST_CUPS, () => ({ asset: "cup", at: HIDDEN })),
         ...numbered("saucer", clerks.length, () => ({ asset: "saucer", at: HIDDEN })),
         ...numbered("dust", MOST_DUST, () => ({ asset: "dust", at: HIDDEN })),
