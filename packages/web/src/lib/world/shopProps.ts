@@ -1,4 +1,5 @@
 import { Carver } from "./carver.ts";
+import { bistroTable, posy } from "./pieces/bistro.ts";
 import { books, pile, shown } from "./pieces/books.ts";
 import { counter, type Fill, plinths, shelves, stocked } from "./pieces/counters.ts";
 import { chandelier, hanging, lampDome, lampGlobe, lampNeon, lanternRed } from "./pieces/hangingLamps.ts";
@@ -24,9 +25,11 @@ function sprig(a: Carver, x: number, y: number, z: number, size: number, bloom: 
 }
 
 function table(a: Carver, radius: number, h: number, top: number, leg = IRON): void {
-  a.cylinder(radius, 0.04, [0, 0, h - 0.04], top, 0.012, 16);
-  a.cylinder(0.035, h - 0.06, [0, 0, 0.02], leg, 0, 7);
-  a.lathe([[radius * 0.62, 0], [radius * 0.55, 0.03], [0.05, 0.06]], [0, 0, 0], leg, 12);
+  a.closeUp(() => bistroTable(a, radius, h, top, leg), () => {
+    a.cylinder(radius, 0.04, [0, 0, h - 0.04], top, 0.012, 16);
+    a.cylinder(0.035, h - 0.06, [0, 0, 0.02], leg, 0, 7);
+    a.lathe([[radius * 0.62, 0], [radius * 0.55, 0.03], [0.05, 0.06]], [0, 0, 0], leg, 12);
+  });
 }
 
 function chalk(a: Carver, w: number, h: number, z: number): void {
@@ -666,10 +669,10 @@ export const FACADE_PROPS = {
     chair(a, 0.52, 0, -UP, 0xb98a5a);
     cup(a, -0.14, 0.02, 0.74);
     cup(a, 0.13, -0.06, 0.74, 0x6f8c94);
-    a.good("posy", () => {
+    a.good("posy", () => a.closeUp(() => a.at([0.02, 0.14, 0.74], [0, 0, 0], () => posy(a, 0x6f8c94)), () => {
       a.lathe([[0.03, 0], [0.045, 0.08], [0.025, 0.13]], [0.02, 0.14, 0.74], 0x6f8c94, 9, { smooth: 60 });
       sprig(a, 0.02, 0.14, 0.84, 0.06, BLOOMS);
-    });
+    }));
     return a;
   },
   window_box_red: windowBox(REDS, 380),

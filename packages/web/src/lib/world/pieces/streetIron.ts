@@ -6,6 +6,7 @@ import { arc, curved, GLOSSY, PAPER, POLISHED, wrap } from "./fittings.ts";
 
 const { red, lemon, navy, ink, amber, cream, white, warm } = PAINT;
 const FRONT = UP * 3;
+const UNTURNED: Vec = [0, 0, 0];
 const LENS_HEIGHTS = [2.99, 2.71, 2.43] as const;
 const COLLECTIONS = ["8.30", "12.00", "17.30"] as const;
 
@@ -50,7 +51,7 @@ export function hydrant(a: Carver): void {
     a.ball(0.011, [s * 0.106, -0.062, 0.452], red, 1, GLOSSY);
     chain(a, [[s * 0.112, -0.068, 0.45], [s * 0.13, -0.09, 0.41], [s * 0.158, -0.086, 0.388], [s * 0.166, -0.062, 0.396]], 0.0085);
   }
-  a.print("1926", 0.036, [0, -0.1225, 0.215], lemon, [0, 0, 0], 0.003);
+  a.print("1926", 0.036, [0, -0.1225, 0.215], lemon, UNTURNED, 0.003);
   wrap(a, arc(0.1285, FRONT - 0.5, FRONT + 0.5, 8), 0.255, 0.259, lemon);
   wrap(a, arc(0.1215, FRONT - 0.5, FRONT + 0.5, 8), 0.176, 0.18, lemon);
 }
@@ -73,7 +74,7 @@ export function mailbox(a: Carver): void {
     slab(0.03, 0.006, s * 0.2445, blend(navy, white, 0.06), 0.002);
     for (const [y, z] of [[-0.19, 0.3], [0.19, 0.3], [-0.19, 0.52], [0.19, 0.52], [-0.19, 0.74], [0.19, 0.74], [-0.135, 0.925], [0.135, 0.925], [0, 0.972]] as const) a.ball(0.007, [s * 0.245, y, z], blend(navy, white, 0.12), 1, { ...GLOSSY, stretch: [0.6, 1, 1] });
     a.at([s * 0.248, 0, 0.66], [0, 0, s * UP], () => {
-      a.print("POST", 0.082, [0, -0.0015, 0.06], cream, [0, 0, 0], 0.0065);
+      a.print("POST", 0.082, [0, -0.0015, 0.06], cream, UNTURNED, 0.0065);
       a.quad(0.2, 0.006, [0, -0.0015, 0.002], cream);
       a.quad(0.13, 0.086, [0, -0.0015, -0.066], amber);
       for (const [from, to] of [[[-0.065, -0.023], [0, -0.075]], [[0.065, -0.023], [0, -0.075]]] as const) a.tube([[from[0], -0.002, from[1]], [to[0], -0.002, to[1]]], 0.0022, navy, 4);
@@ -93,10 +94,10 @@ export function mailbox(a: Carver): void {
   for (const z of [0.38, 0.66]) a.cylinder(0.0085, 0.05, [-0.204, -0.222, z - 0.025], blend(navy, STEEL, 0.25), 0.002, 9, GLOSSY);
   a.box([0.226, 0.006, 0.156], [0, -0.225, 0.61], amber, 0.0025, GLOSSY);
   a.quad(0.206, 0.136, [0, -0.2295, 0.61], PAPER);
-  a.print("COLLECTION", 0.02, [0, -0.2305, 0.658], navy, [0, 0, 0], 0.0017);
+  a.print("COLLECTION", 0.02, [0, -0.2305, 0.658], navy, UNTURNED, 0.0017);
   COLLECTIONS.forEach((time, i) => {
     a.quad(0.18, 0.0015, [0, -0.2305, 0.642 - i * 0.026], 0xb7ab93);
-    a.print(time, 0.016, [0.045, -0.2305, 0.628 - i * 0.026], ink, [0, 0, 0], 0.0014);
+    a.print(time, 0.016, [0.045, -0.2305, 0.628 - i * 0.026], ink, UNTURNED, 0.0014);
     a.quad(0.055, 0.004, [-0.055, -0.2305, 0.628 - i * 0.026], i === 1 ? red : 0x8f8676);
   });
   a.cylinder(0.019, 0.007, [0.135, -0.2225, 0.45], STEEL, 0.002, 16, { ...POLISHED, turn: [UP, 0, 0] });
@@ -118,6 +119,16 @@ function visor(a: Carver, z: number): void {
   a.ring(0.111, 0.009, [0, -0.229, z], blend(ink, white, 0.12), 24, 6, [UP, 0, 0]);
 }
 
+function signalDoor(a: Carver, z: number): void {
+  a.box([0.27, 0.075, 0.25], [0, -0.006, z], blend(ink, white, 0.05), 0.012, GLOSSY);
+  for (const [x, up] of [[-0.138, 0.075], [-0.138, -0.075]] as const) a.cylinder(0.0085, 0.05, [x, 0.022, z + up - 0.025], blend(ink, STEEL, 0.4), 0.002, 10, GLOSSY);
+  for (const up of SIDES) {
+    a.cylinder(0.0105, 0.012, [0.112, 0.031, z + up * 0.088], STEEL, 0.002, 12, { ...POLISHED, turn: [-UP, 0, 0] });
+    a.box([0.034, 0.008, 0.009], [0.112, 0.045, z + up * 0.088], STEEL, 0.003, { ...POLISHED, turn: [0, up * 0.6, 0] });
+  }
+  a.tube(curved([[0.07, 0.03, z - 0.09], [0.082, 0.07, z - 0.13], [0.066, 0.05, z - 0.18], [0.045, 0.03, z - 0.2]], 4), 0.0075, 0x17191d, 7, GLOSSY);
+}
+
 export function trafficLight(a: Carver): void {
   a.lathe([[0.135, 0], [0.135, 0.018], [0.09, 0.026], [0.086, 0.06], [0.084, 0.52], [0.071, 0.56], [0.066, 0.6], [0.058, 3.28], [0.05, 3.3], [0.02, 3.315], [0, 3.317]], [0, 0, 0], navy, 16, { ...GLOSSY, smooth: 40 });
   bolts(a, 4, 0.112, 0.018, 0.012, STEEL);
@@ -126,7 +137,7 @@ export function trafficLight(a: Carver): void {
   a.box([0.1, 0.085, 0.17], [0, -0.105, 1.06], amber, 0.014, GLOSSY);
   a.cylinder(0.031, 0.008, [0, -0.146, 1.035], ink, 0.002, 20, { turn: [UP, 0, 0] });
   a.cylinder(0.023, 0.016, [0, -0.146, 1.035], STEEL, 0.005, 20, { ...POLISHED, turn: [UP, 0, 0] });
-  a.print("WAIT", 0.022, [0, -0.149, 1.105], ink, [0, 0, 0], 0.002);
+  a.print("WAIT", 0.022, [0, -0.149, 1.105], ink, UNTURNED, 0.002);
   for (const z of [1.0, 1.12, 2.36, 3.06]) wrap(a, arc(0.0675, 0, TAU, 16), z - 0.012, z + 0.012, STEEL, POLISHED);
   a.box([0.5, 0.012, 1.09], [0, -0.05, 2.71], ink, 0.004);
   for (const s of SIDES) {
@@ -138,7 +149,23 @@ export function trafficLight(a: Carver): void {
     a.box([0.3, 0.17, 0.272], [0, -0.14, z], ink, 0.014, GLOSSY);
     visor(a, z);
     a.box([0.012, 0.03, 0.05], [0.154, -0.15, z], blend(ink, white, 0.15), 0.003);
+    signalDoor(a, z);
   }
+  a.at([0, 0.036, 2.44], [0, 0.5, UP * 2], () => {
+    a.box([0.1, 0.002, 0.066], [0.075, 0, 0.02], lemon, 0);
+    a.print("HELLO", 0.022, [0.075, -0.0025, 0.02], ink, UNTURNED, 0.0016);
+  });
+  a.at([0, 0, 0], [0, 0, -0.5], () => {
+    wrap(a, arc(0.0665, FRONT - 1.1, FRONT + 1.1, 10), 1.42, 1.61, PAPER);
+    a.print("LOST CAT", 0.021, [0, -0.069, 1.585], ink, UNTURNED, 0.0016);
+    a.lathe([[0.026, 0], [0.026, 0.001]], [0, -0.0675, 1.515], ink, 16, { turn: [UP, 0, 0] });
+    for (const s of SIDES) {
+      a.box([0.013, 0.0015, 0.013], [s * 0.017, -0.0685, 1.54], ink, 0, { turn: [0, UP / 2, 0] });
+      a.quad(0.006, 0.008, [s * 0.01, -0.0695, 1.519], lemon);
+    }
+    a.quad(0.08, 0.004, [0, -0.0675, 1.457], 0x8f8676);
+    a.quad(0.056, 0.004, [0, -0.0675, 1.444], 0x8f8676);
+  });
   a.tube(curved([[0.05, -0.02, 2.2], [0.085, -0.03, 2.13], [0.07, -0.08, 2.2], [0.04, -0.12, 2.3]], 5), 0.008, 0x17191d, 7);
 }
 
@@ -194,5 +221,5 @@ export function streetLamp(a: Carver): void {
     lampHead(a);
   });
   a.box([0.082, 0.006, 0.05], [0, -0.0585, 1.72], cream, 0.0025, GLOSSY);
-  a.print("214", 0.03, [0, -0.0625, 1.72], ink, [0, 0, 0], 0.0025);
+  a.print("214", 0.03, [0, -0.0625, 1.72], ink, UNTURNED, 0.0025);
 }

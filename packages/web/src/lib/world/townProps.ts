@@ -1,6 +1,7 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { PAVEMENT_PROPS } from "./pavementProps.ts";
+import { bistroTable, foldingChair, mug } from "./pieces/bistro.ts";
 import { mix, type Vec } from "./sculptor.ts";
 
 const { cream, navy, ink, amber, orange, oak, walnut, sky, teal, red, lemon, stone, pink, sand, white, warm, mint } = PAINT;
@@ -15,17 +16,22 @@ export const ROPE_SPAN = ROPE.half * 2;
 
 function cafeSet(): Carver {
   const a = new Carver(80, 0.6);
-  a.cylinder(0.2, 0.03, [0, 0, 0], navy, 0, 10);
-  a.cylinder(0.03, 0.7, [0, 0, 0.02], navy, 0, 6);
-  a.cylinder(0.38, 0.035, [0, 0, 0.71], cream, 0.01, 16);
-  for (const s of SIDES) a.good("mug", () => a.cylinder(0.045, 0.07, [s * 0.16, 0.06 * s, 0.745], s < 0 ? white : teal, 0, 8));
+  a.closeUp(() => bistroTable(a, 0.38, 0.745, cream, navy), () => {
+    a.cylinder(0.2, 0.03, [0, 0, 0], navy, 0, 10);
+    a.cylinder(0.03, 0.7, [0, 0, 0.02], navy, 0, 6);
+    a.cylinder(0.38, 0.035, [0, 0, 0.71], cream, 0.01, 16);
+  });
+  for (const s of SIDES) {
+    const [spot, color]: [Vec, number] = [[s * 0.16, 0.06 * s, 0.745], s < 0 ? white : teal];
+    a.good("mug", () => a.closeUp(() => mug(a, spot, color), () => a.cylinder(0.045, 0.07, spot, color, 0, 8)));
+  }
   a.mirrored(() => {
-    a.at([0.78, 0, 0], [0, 0, 0.18], () => {
+    a.at([0.78, 0, 0], [0, 0, 0.18], () => a.closeUp(() => foldingChair(a, navy), () => {
       a.box([0.4, 0.4, 0.04], [0, 0, 0.45], oak, 0.01);
       for (const x of SIDES) for (const y of SIDES) a.tube([[x * 0.17, y * 0.17, 0.44], [x * 0.2, y * 0.2, 0]], 0.014, navy, 4);
       for (const y of SIDES) a.tube([[0.17, y * 0.17, 0.44], [0.24, y * 0.18, 0.88]], 0.014, navy, 4);
       for (const z of [0.66, 0.8]) a.box([0.025, 0.38, 0.07], [0.13 + z * 0.12, 0, z], oak);
-    });
+    }));
   });
   return a;
 }

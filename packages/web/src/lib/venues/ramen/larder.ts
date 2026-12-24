@@ -15,13 +15,34 @@ const RED = 0xb5382a;
 const bench = (): Carver => {
   const a = new Carver(1351, 0.4);
   const { depth, top, width } = BENCH;
-  a.box([width, depth - 0.06, top - 0.14], [0, 0.03, 0.1 + (top - 0.14) / 2], 0x8f979c);
-  a.box([width, depth - 0.12, 0.1], [0, 0.04, 0.05], 0x26262a);
-  a.box([width, depth, 0.045], [0, 0, top - 0.0225], TIN, 0.012, { code: LACQUER_CODE });
-  along(3, width, (x) => {
-    a.box([width / 3 - 0.02, 0.016, top - 0.2], [x, -depth / 2 + 0.052, 0.12 + (top - 0.2) / 2], 0xa3b0b4, 0, { code: LACQUER_CODE });
-    a.box([0.16, 0.02, 0.016], [x, -depth / 2 + 0.036, top - 0.15], 0xeef1f1, 0, { code: CHROME_CODE });
-  });
+  const [front, door, steel] = [-depth / 2 + 0.06, width / 3 - 0.01, 0xa3b0b4];
+  const shiny = { code: LACQUER_CODE };
+  const chrome = { code: CHROME_CODE };
+  const handle = (x: number, z: number, long: number) => {
+    a.tube([[x - long / 2, front - 0.046, z], [x + long / 2, front - 0.046, z]], 0.0075, 0xeef1f1, 8, chrome);
+    for (const side of [-0.4, 0.4]) a.cylinder(0.005, 0.036, [x + side * long, front - 0.01, z], 0xeef1f1, 0, 7, { ...chrome, turn: [Math.PI / 2, 0, 0] });
+  };
+  a.box([width, depth - 0.07, top - 0.14], [0, 0.035, 0.1 + (top - 0.14) / 2], 0x6f777c);
+  a.box([width - 0.04, 0.02, 0.09], [0, front + 0.05, 0.05], 0x26262a);
+  for (const x of [-0.7, -0.25, 0.25, 0.7]) {
+    a.cylinder(0.017, 0.1, [x, front + 0.02, 0.008], 0xc3cacc, 0, 10, chrome);
+    a.cylinder(0.026, 0.01, [x, front + 0.02, 0], 0x26262a, 0.003, 12);
+  }
+  a.box([width, depth, 0.036], [0, 0, top - 0.018], TIN, 0.011, shiny);
+  a.box([width, 0.02, 0.03], [0, -depth / 2 + 0.018, top - 0.045], TIN, 0.006, shiny);
+  for (const side of [-1, 1]) {
+    const x = (side * width) / 3;
+    a.box([door, 0.02, top - 0.19], [x, front, 0.115 + (top - 0.19) / 2], steel, 0.006, shiny);
+    a.box([door - 0.09, 0.012, top - 0.34], [x, front - 0.007, 0.105 + (top - 0.19) / 2], blend(steel, 0xffffff, 0.12), 0.005, shiny);
+    handle(x, top - 0.125, 0.2);
+    for (const z of [0.2, top - 0.2]) a.cylinder(0.007, 0.05, [x + side * (door / 2 - 0.004), front - 0.011, z - 0.025], 0xc3cacc, 0, 8, chrome);
+  }
+  for (const [z, tall] of [[0.735, 0.21], [0.5075, 0.235], [0.25, 0.27]] as const) {
+    a.box([door, 0.02, tall], [0, front, z], steel, 0.006, shiny);
+    handle(0, z + tall / 2 - 0.05, 0.26);
+  }
+  const hang = [[-0.0315, -0.16], [-0.0375, -0.05], [-0.037, 0.003], [-0.046, 0.0115], [-0.0555, 0.003], [-0.0585, -0.06], [-0.0615, -0.15], [-0.06, -0.24]] as const;
+  a.sheet(hang.map(([y, z], row) => Array.from({ length: 7 }, (_, k): Vec => [width / 3 - 0.05 + k * 0.0155, front + y - (row > 5 ? 0.004 * (k % 2) : 0), top - 0.125 + z])), null, (_, column) => ({ color: column === 1 || column === 4 ? RED : PAPER }), 80);
   return a;
 };
 
