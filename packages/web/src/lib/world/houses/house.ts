@@ -1,5 +1,5 @@
 import type { Glazing } from "../facadeShader.ts";
-import type { Finish, Opening } from "../masonry.ts";
+import { type Finish, fromLeft, type Opening } from "../masonry.ts";
 import type { Building } from "../plan.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { roomBehind } from "./yard.ts";
@@ -113,7 +113,7 @@ export interface Reveal {
 
 type Shape = (floor: number, column: number) => Hole | null;
 
-export function raiseStorey(site: Site, house: House, { w, columns }: Front, floor: number, reveal: Reveal, shape: Shape): readonly Pane[] {
+export function raiseStorey(site: Site, house: House, { w, columns }: Front, floor: number, reveal: Reveal, shape: Shape, alcove: Opening | null = null): readonly Pane[] {
   const bay = w / columns;
   const y = DOOR_ZONE + (floor - 1) * STOREY;
   const panes: Pane[] = [];
@@ -121,12 +121,12 @@ export function raiseStorey(site: Site, house: House, { w, columns }: Front, flo
     const hole = shape(floor, column);
     if (hole) panes.push({ x: (column + 0.5) * bay - w / 2, y: y + hole.sill, w: hole.w, h: hole.h, arch: hole.arch, floor, column });
   }
-  site.stone.pierced({ x0: -w / 2, x1: w / 2, y0: y, y1: y + STOREY }, panes, house.finish, reveal);
+  site.stone.pierced({ x0: -w / 2, x1: w / 2, y0: y, y1: y + STOREY }, alcove ? [...panes, alcove].toSorted(fromLeft) : panes, house.finish, reveal);
   return panes;
 }
 
-export function raiseStoreys(site: Site, house: House, front: Front, reveal: Reveal, shape: Shape, dress: (pane: Pane) => void): void {
-  for (let floor = 1; floor < house.b.floors; floor += 1) raiseStorey(site, house, front, floor, reveal, shape).forEach(dress);
+export function raiseStoreys(site: Site, house: House, front: Front, reveal: Reveal, shape: Shape, dress: (pane: Pane) => void, alcoveAt: (floor: number) => Opening | null = () => null): void {
+  for (let floor = 1; floor < house.b.floors; floor += 1) raiseStorey(site, house, front, floor, reveal, shape, alcoveAt(floor)).forEach(dress);
 }
 
 export function glazePane(site: Site, house: House, pane: Pane, width: number, depth = REVEAL): void {

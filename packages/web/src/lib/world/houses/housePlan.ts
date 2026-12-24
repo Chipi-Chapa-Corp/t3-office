@@ -14,6 +14,8 @@ const STRIPS = [1.9, 1.95, 1.85, 2, 2.05, 2.1, 2.15, 2.2, 2.25, 2.3] as const;
 const FLAT_DOOR = { w: 0.86, h: 2.05 } as const;
 const CLEARANCE = 0.03;
 const PARALLEL = 0.1;
+const UNDER_THE_CORNICE = 0.35;
+const CORNICED: ReadonlySet<Building["roof"]> = new Set(["flat", "mansard"]);
 const HALF_PI = Math.PI / 2;
 const ONE_FAMILY: ReadonlySet<HouseStyle> = new Set(["painted", "timber"]);
 
@@ -76,7 +78,7 @@ function storeysOf(b: Building): readonly Storey[] {
   const ground = b.sign < 0 ? planGround(b).door.y : 0;
   return Array.from({ length: b.floors }, (_, floor) => {
     const y = floor === 0 ? ground : DOOR_ZONE + (floor - 1) * STOREY;
-    return { y, height: DOOR_ZONE + floor * STOREY - SLAB - y };
+    return { y, height: DOOR_ZONE + floor * STOREY - (floor === b.floors - 1 && CORNICED.has(b.roof) ? UNDER_THE_CORNICE : SLAB) - y };
   });
 }
 

@@ -16,6 +16,17 @@ export interface Bay extends Bulge {
   readonly cap: "slab" | "hip" | "balcony";
 }
 
+export const BAY_CLEAR = 2.32;
+
+export function alcoveBehind({ x, half, out }: Bulge, y: number): Opening {
+  return { x, y, w: (half + out) * 2 - 0.1, h: BAY_CLEAR };
+}
+
+export function reaches({ levels }: Bay, top: number): boolean {
+  const { y, h } = levels.at(-1)!;
+  return y + h > top - 0.1;
+}
+
 export function upperLevels(from: number, to: number, sillAt = 0.72, hole = 1.6): Level[] {
   return Array.from({ length: to - from + 1 }, (_, i) => ({ y: DOOR_ZONE + (from + i - 1) * STOREY, h: STOREY, sill: sillAt, hole }));
 }
