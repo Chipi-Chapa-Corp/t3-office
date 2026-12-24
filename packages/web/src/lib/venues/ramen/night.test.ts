@@ -1,14 +1,13 @@
-import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { Bench } from "@t3-office/protocol";
 import type { KeeperPose } from "../../world/keeper.ts";
+import { ROOM, stubRoom } from "../testing/stubRoom.ts";
 import type { Guest, LiveRoom, Piece } from "../venue.ts";
 import { LANTERN } from "./counter.ts";
 import { type Item, type Meal, writeMeal } from "./meal.ts";
 import { NIGHT, writeMoons } from "./moon.ts";
 import { nightfall, type NightMover } from "./night.ts";
 
-const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, deep: 0.5, doorX: -2.9, paint: 0, seed: 1, parts: [{ x0: -4.1, x1: 4.1, z0: -6.4, z1: -0.12 }] };
 const TABLET: Piece = { asset: "tablet_egg", at: [0, 2, -6] };
 const guest: Guest = { id: "you", name: "Ann", at: [0, 0, -2], facing: 0, seat: "stool-1-0", isYou: true };
 
@@ -17,9 +16,7 @@ function openNight() {
   const [states, shown, placed, lights] = [new Map<string, number>(), new Map<string, boolean>(), new Map<string, Piece>(), [0, 0]];
   let [clock, played, bow] = [1000, 0, null as KeeperPose | null];
   const live: LiveRoom<NightMover | `lantern${number}`> = {
-    room: ROOM,
-    inWorld: new THREE.Matrix4(),
-    sculpt: () => () => undefined,
+    ...stubRoom(ROOM),
     notes: { read: (name) => notes.get(name) ?? null, write: () => undefined },
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),
@@ -27,11 +24,6 @@ function openNight() {
     shine: (light, strength) => void (lights[light] = strength),
     play: () => void (played += 1),
     direct: (_, pose) => void (bow = pose),
-    offer: () => undefined,
-    pose: () => undefined,
-    bend: () => undefined,
-    hang: () => undefined,
-    inRoom: ({ x, y, z }) => [x, y, z],
   };
   const step = nightfall(live, { lanterns: 8, tablets: [TABLET, TABLET], keeper: [0, 0, -3.7], lamps: [{ strength: 4 }, { strength: 2 }] });
   const wait = (seconds: number, guests: readonly Guest[]) => {

@@ -75,8 +75,12 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
+import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
+import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
+import { Chronicles } from "./chronicles.ts";
+import { ElsewhereDesk } from "./elsewhereDesk.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1737,7 +1741,13 @@ export async function startOfficeServer(
     const room = findRoomAt({ x, y });
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
+  const cellar = new CellarSwitchboard(broadcast);
+  const streetWatch = new StreetWatch({
+    ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
+    tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
+  });
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
+  const elsewhereDesk = new ElsewhereDesk(new Chronicles(options.stateFile ? path.join(path.dirname(options.stateFile), "chronicles.json") : null), office, broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -2854,7 +2864,7 @@ export async function startOfficeServer(
         avatar.x <= closingRoom.rect.x + closingRoom.rect.w + pad &&
         avatar.y >= closingRoom.rect.y - pad &&
         avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
-      if (inside || (triggerAvatarId && avatar.id === triggerAvatarId)) {
+      if (!avatar.elsewhere && (inside || (triggerAvatarId && avatar.id === triggerAvatarId))) {
         const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
         if (moved) {
           broadcast({ type: "avatar_updated", avatar: moved });
@@ -3125,6 +3135,7 @@ export async function startOfficeServer(
       socketOriginById.delete(socketId);
       boards.leave(socketId);
       openPages.leave(socketId);
+      streetWatch.leave(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -3202,6 +3213,7 @@ export async function startOfficeServer(
             existingSockets.delete(existingSid);
             clients.delete(existingSid);
             socketAlive.delete(existingSid);
+            streetWatch.leave(existingSid);
           }
         }
       }
@@ -3247,6 +3259,7 @@ export async function startOfficeServer(
         things: thingDesk.all,
         runs: arcade.runs,
         champions: arcade.champions,
+        cellar: cellar.state,
         benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
@@ -3261,6 +3274,8 @@ export async function startOfficeServer(
       sendMeetings(socketId, ws);
       sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
+      elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
+      streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -3288,8 +3303,18 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "pull_lever" || msg.type === "stay_in_cellar") {
+      cellar.handle(msg, avatarId);
+      return;
+    }
+
     if (boards.isAbout(msg)) {
       boards.handle(msg, { socketId, avatarId });
+      return;
+    }
+
+    if (elsewhereDesk.isAbout(msg)) {
+      elsewhereDesk.handle(msg, avatarId, (message) => sendTo(ws, message));
       return;
     }
 
@@ -3361,6 +3386,11 @@ export async function startOfficeServer(
 
     if (msg.type === "wardrobe_noticed") {
       office.noticeWardrobe(avatarId);
+      return;
+    }
+
+    if (msg.type === "street_report") {
+      streetWatch.hear(socketId, msg.report);
       return;
     }
 
@@ -4739,12 +4769,15 @@ export async function startOfficeServer(
         }
         lookBook.flush();
         benches.save();
+        elsewhereDesk.save();
         janitor.stop();
         cat.stop();
         thingDesk.stop();
+        cellar.stop();
         clearInterval(standProbeTimer);
         clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);
+        streetWatch.stop();
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
         openPages.close();

@@ -1,7 +1,7 @@
 import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
-import { type Design, designPlot, type Plot } from "./houseRow.ts";
+import { type Design, designPlot, isAddress, OPEN_HOUSES, type Plot } from "./houseRow.ts";
 import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
@@ -98,6 +98,10 @@ export function levelAt({ roads, paved, blocks, climbs, heightAt }: Relief, x: n
   }
   const isOn = (q: Quad) => inQuad(q, x, z);
   return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) ? BLOCK_Y : heightAt(x, z));
+}
+
+function isStretched({ kind, address }: Design): boolean {
+  return kind === "shop" && address === null;
 }
 
 export class TownPlan implements Relief {
@@ -198,7 +202,8 @@ export class TownPlan implements Relief {
     let spare = length;
     for (let i = 0; spare >= NARROWEST; i += 1) {
       const wanted = plots[i % plots.length]!;
-      const plot = wanted === "cellar" && line.includes("cellar") ? "gap" : wanted;
+      const isBuilt = line.some((item) => item === wanted || (typeof item !== "string" && item.address === wanted));
+      const plot = !isBuilt ? wanted : wanted === "cellar" ? "gap" : isAddress(wanted) ? OPEN_HOUSES[wanted].style : wanted;
       if (plot === "gap" || plot === "cellar") {
         if (plot === "gap" && spare < GAP_WIDTH + NARROWEST) continue;
         line.push(plot);
@@ -206,13 +211,12 @@ export class TownPlan implements Relief {
         continue;
       }
       const design = designPlot(plot, this.rnd);
-      const isLandmark = design.kind !== "shop";
-      if (isLandmark && design.w + PARTY_GAP > spare) continue;
+      if (!isStretched(design) && design.w + PARTY_GAP > spare) continue;
       const w = Math.min(design.w, spare - PARTY_GAP);
       line.push({ ...design, w });
       spare -= w + PARTY_GAP;
     }
-    const houses = line.filter((item) => typeof item !== "string" && item.kind === "shop").length;
+    const houses = line.filter((item) => typeof item !== "string" && isStretched(item)).length;
     const joints: Joint[] = [];
     let along = 0;
     for (const item of line) {
@@ -227,7 +231,7 @@ export class TownPlan implements Relief {
         along += GAP_WIDTH;
         continue;
       }
-      const w = item.kind === "shop" ? item.w + spare / houses : item.w;
+      const w = isStretched(item) ? item.w + spare / houses : item.w;
       const [x, z] = at(along + (w + PARTY_GAP) / 2);
       const building = { ...item, w, x, z, rotY };
       this.buildings.push(building);

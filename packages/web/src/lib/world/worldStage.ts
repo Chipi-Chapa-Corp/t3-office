@@ -5,6 +5,7 @@ import { type OfficeLayout, type PlacedFurniture, TOWN_SEAT, WORLD_SCALE } from 
 import { GROUND_Y } from "./cityPlan.ts";
 import { CellarLid } from "./cellar/cellarLid.ts";
 import { CellarRoom } from "./cellar/cellarRoom.ts";
+import { HouseStage } from "./houses/open/houseStage.ts";
 import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
@@ -20,6 +21,7 @@ import type { ThingStage } from "../things/thingStage.ts";
 import type { Usables } from "../things/usables.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import type { Gloom } from "../elsewhere/air.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { VenueFrame } from "../venues/livingVenue.ts";
 import { type Lamp, shineLamps } from "./beam.ts";
@@ -47,7 +49,10 @@ import { windUniforms } from "./wind.ts";
 const HAZE_CLEARANCE = 24;
 const CLEARER_ALOFT = 2.4;
 const MIRROR_REACH = 1.6;
+const GLOOM = 0.86;
 const MIRROR_HINT_HEIGHT = 2.15;
+
+export const EDGE = 0x93c5fd;
 
 export interface StageFrame {
   readonly world: BuiltOfficeWorld;
@@ -61,6 +66,7 @@ export interface StageFrame {
   readonly peek: Peek;
   readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
+  readonly rim: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly day: number;
   readonly rain: number;
@@ -69,6 +75,8 @@ export interface StageFrame {
   readonly timeSec: number;
   readonly clockSec: number;
   readonly hour: number;
+  readonly gloom: Gloom;
+  readonly isAway: boolean;
   readonly nowMs?: number;
   readonly playerSpot?: { readonly x: number; readonly z: number } | null;
   readonly burst?: EasterEggBurst;
@@ -99,6 +107,7 @@ interface Exterior {
   street: KitBatch | null;
   bystanders: Bystanders | null;
   readonly cellar: CellarRoom;
+  readonly houses: HouseStage;
   readonly lid: CellarLid;
   jets: FountainJets | null;
   songbirds: Songbirds | null;
@@ -173,12 +182,15 @@ export class WorldStage {
     const [interior, exterior] = [this.#interior, this.#exterior];
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
-    const isSwitched = frame.things.uses.refresh();
+    const isSwitched = frame.things.uses.refresh(frame);
+    frame.things.uses.run(frame);
     if (isSwitched || this.#interior !== interior || this.#exterior !== exterior) this.#paintLight(frame.things.uses);
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     const isKitLarger = this.#kit?.serve(frame.focus);
     if (frame.things.refresh(this.#kit) || isKitLarger || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
+    this.#darken(frame);
+    for (const root of [this.#interior!.root, this.#exterior!.root, this.#town.root, frame.world.root]) root.visible = !frame.isAway;
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
@@ -190,7 +202,8 @@ export class WorldStage {
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
-    const { cellar, lid } = this.#exterior!;
+    const { cellar, houses, lid } = this.#exterior!;
+    houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
@@ -242,6 +255,10 @@ export class WorldStage {
     hemi.groundColor.lerp(this.#tint.set(THEME.hemiGround), day * 0.75);
     hemi.intensity = Math.max(0.34, hemi.intensity) * 1.55;
     this.#scene.environmentIntensity *= 0.95;
+    const daylight = 1 - frame.place.cellarParty.gloom * GLOOM;
+    sun.intensity *= daylight;
+    hemi.intensity *= daylight;
+    this.#scene.environmentIntensity *= daylight;
     const background = this.#scene.background as THREE.Color;
     background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.9));
     this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.85));
@@ -262,6 +279,31 @@ export class WorldStage {
       }
       if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1 - rain * 0.3;
     }
+  }
+
+  #darken({ gloom: { air, share }, sun, rim, hemi, day }: StageFrame): void {
+    rim.color.set(EDGE);
+    if (share === 0) return;
+    const mix = (from: number, to: number) => THREE.MathUtils.lerp(from, to, share);
+    const background = this.#scene.background as THREE.Color;
+    const fog = this.#scene.fog as THREE.Fog;
+    this.#tint.set(air.fog.color);
+    background.lerp(this.#tint, share);
+    fog.color.lerp(this.#tint, share);
+    [fog.near, fog.far] = [mix(fog.near, air.fog.from), mix(fog.far, air.fog.to)];
+    this.#sky.shroud(this.#tint, share);
+    sun.intensity *= 1 - share;
+    rim.color.lerp(this.#tint.set(air.edge.color), share);
+    rim.intensity = mix(rim.intensity, air.edge.strength);
+    hemi.color.lerp(this.#tint.set(air.ambient.color), share);
+    hemi.groundColor.lerp(this.#tint, share);
+    hemi.intensity = mix(hemi.intensity, air.ambient.strength);
+    this.#scene.environmentIntensity *= 1 - share;
+    const night = mix(1 - day, air.dark);
+    kitUniforms.uNight.value = night;
+    kitUniforms.uSkyTone.value.copy(background);
+    this.#pass.darken(mix(1 - day, air.moon));
+    for (const pass of this.#atmosphere.composer.passes) if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = mix(pass.uniforms.uSaturation.value as number, air.colour);
   }
 
   #seesSky(): boolean {
@@ -343,7 +385,7 @@ export class WorldStage {
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
     interior.props = new KitBatch(this.#kit, interior.placements, "office");
-    things.uses.attach(interior.placements, interior.props);
+    things.uses.attach("office", interior.placements, interior.props, () => true);
     const shelves = new Shelves(this.#kit, () => null);
     shelves.add(interior.placements, interior.props);
     things.stock("office", shelves);
@@ -360,7 +402,7 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), jets: null, songbirds: null, easterEggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar, place.cellarParty), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -386,6 +428,7 @@ export class WorldStage {
     exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);
     exterior.batches = [
       exterior.cellar,
+      exterior.houses,
       street,
       moving,
       ...place.shops.attach(this.#kit, things),
