@@ -245,6 +245,7 @@ import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
 import { ShaderGate } from "../lib/render/shaderGate.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
+import { strikeSteel } from "../lib/steelSound.ts";
 
 export interface SmokePuffEvent {
   readonly id: number;
@@ -7485,7 +7486,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (exteriorRef.current?.cellarDoor.step(doorActors, dt)) {
           const { x, z } = exteriorRef.current.cellarDoor.placements[0];
           const volume = 1 - Math.hypot(x - camX, z - camZ) / BELL_CARRIES;
-          if (volume > 0) soundEngine.playSteel(volume * 0.6, 0.7);
+          if (volume > 0) soundEngine.play(strikeSteel(0.7), volume * 0.6);
         }
         }
       };

@@ -38,6 +38,7 @@ const WASH_SHAKES = 0.25;
 const SLOSH_EVERY_MS = 1100;
 const STEAM = { lastsMs: 1500, speed: 1.3 } as const;
 const JUST_NOW_MS = 900;
+const BUTTON_PITCH = 1.7;
 
 export interface PartyFrame {
   readonly board: Switchboard;
@@ -250,8 +251,7 @@ export class CellarParty implements Concert {
       if (this.#heardAt.get(handle) === at) continue;
       this.#heardAt.set(handle, at);
       if (!isBelow || this.#now - at > JUST_NOW_MS) continue;
-      if (handle === "steam") sounds.play(hissSteam, near(handle));
-      else sounds.play((ctx, volume) => strikeSteel(ctx, volume, (handle === "wash" ? 1.7 : 1) * (isOn ? 1 : 1.18)), near(handle));
+      sounds.play(handle === "steam" ? hissSteam : strikeSteel((handle === "wash" ? BUTTON_PITCH : 1) * (isOn ? 1 : 1.18)), near(handle));
     }
     const sloshes = Math.floor(this.#now / SLOSH_EVERY_MS);
     if (sloshes === this.#sloshes) return;

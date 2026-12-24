@@ -12,7 +12,7 @@ const THUMP = { from: 118, to: 46, seconds: 0.13, level: 1.6 } as const;
 const PEAK = 0.085;
 const STRIKE_SECONDS = 0.0015;
 
-export function strikeSteel(ctx: BaseAudioContext, volume: number, pitch: number): AudioNode {
+export const strikeSteel = (pitch: number) => (ctx: BaseAudioContext, volume: number): AudioNode => {
   const out = ctx.createGain();
   out.gain.value = volume * PEAK;
   const ring = (at: number, level: number, seconds: number, hertz: number, falls: number) => {
@@ -32,4 +32,4 @@ export function strikeSteel(ctx: BaseAudioContext, volume: number, pitch: number
     for (const { hertz, level, ring: seconds } of PARTIALS) ring(at, level * knock.level, seconds, hertz * pitch, hertz * pitch * 0.985);
   }
   return out;
-}
+};
