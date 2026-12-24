@@ -99,7 +99,7 @@ export interface Throw {
 }
 
 export type ThingUse =
-  | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat; readonly signals: Signals }
+  | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat | null; readonly signals: Signals }
   | ({ readonly type: "throw"; readonly windUp: Hold | null } & Throw)
   | { readonly type: "release"; readonly start: string }
   | {

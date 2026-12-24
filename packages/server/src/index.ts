@@ -173,7 +173,7 @@ const MAX_MEMORY_OFFICE_ATTACHMENTS = 200;
 const MAX_RECORDED_ATTACHMENTS_PER_THREAD = 50;
 const ATTACHMENT_MATCH_WINDOW_MS = 180_000;
 
-const COMPRESSIBLE_STATIC_EXTS = new Set([".html", ".js", ".css", ".svg", ".json", ".glb", ".pack"]);
+const COMPRESSIBLE_STATIC_EXTS = new Set([".html", ".js", ".css", ".svg", ".json", ".glb", ".bin"]);
 const MAX_CACHED_STATIC_BYTES = 4 * 1024 * 1024;
 const MAX_CACHED_STATIC_ENTRIES = 200;
 
@@ -256,7 +256,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ".json": "application/json",
   ".woff2": "font/woff2",
   ".glb": "model/gltf-binary",
-  ".pack": "application/octet-stream",
+  ".bin": "application/octet-stream",
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
   ".mp3": "audio/mpeg",
@@ -1124,7 +1124,7 @@ export async function startOfficeServer(
     }
 
     if (item.kind === "ride_rack") {
-      const vehicles = ["rollerblades", "skateboard", "scooter"] as const;
+      const vehicles = ["rollerblades", "scooter"] as const;
       const pick = vehicles[Math.floor(Math.random() * vehicles.length)]!;
       const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
       if (recipientId) {
@@ -2724,7 +2724,7 @@ export async function startOfficeServer(
       }
     }
 
-    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
     res.end("Not found");
   }
 

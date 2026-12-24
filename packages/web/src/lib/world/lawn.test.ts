@@ -4,6 +4,7 @@ import { inQuad, type Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
 
 const AREA: Quad = { x0: -31.3, x1: 45.9, z0: 12.4, z1: 70.2 };
+const LAWNS: readonly Quad[] = [{ x0: 4, x1: 14, z0: 30, z1: 36 }];
 const STEP = 0.1;
 const VISIBLE = 0.5;
 
@@ -13,8 +14,8 @@ it("grows grass wherever the ground is open and none under streets that cover a 
     const [x0, z0] = [AREA.x0 - 5 + random() * 80, AREA.z0 - 5 + random() * 60];
     return { x0, x1: x0 + 2 + random() * 16, z0, z1: z0 + 2 + random() * 16 };
   });
-  const lawn = new Set(findLawn(AREA, covered).map(String));
-  const isOpen = (x: number, z: number) => inQuad(AREA, x, z) && !covered.some((quad) => inQuad(quad, x, z));
+  const lawn = new Set(findLawn(AREA, covered, LAWNS).map(String));
+  const isOpen = (x: number, z: number) => inQuad(AREA, x, z) && (!covered.some((quad) => inQuad(quad, x, z)) || LAWNS.some((quad) => inQuad(quad, x, z)));
   let wasted = 0;
   for (let column = Math.floor(AREA.x0 / PATCH); column * PATCH < AREA.x1; column += 1) {
     for (let row = Math.floor(AREA.z0 / PATCH); row * PATCH < AREA.z1; row += 1) {

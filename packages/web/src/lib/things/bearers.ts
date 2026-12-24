@@ -11,6 +11,8 @@ import { grasp, holdThing, wearThing } from "./holding.ts";
 import { LegSwing } from "./legSwing.ts";
 import { AT_REST, type Hold, type ThingCarry, type ThingMotion, type ThingSpec, type ThingUse } from "./thing.ts";
 import { Reaching } from "./reaching.ts";
+import { type Rider, standUp } from "./rider.ts";
+import { Skater } from "./skater3d.ts";
 import type { Carriage, IncomingThing } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 
@@ -18,7 +20,7 @@ const GRASP_SECONDS = 0.18;
 const RAISE_SPEED = 9;
 const GLIDE_SPEED = 22;
 const WORN: ThingMotion = { ...AT_REST, used: 1 };
-const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "ride" | "play" | "raise" | "consume" | "pour">, number>> = { throw: 0.3, tune: 0.3, release: 0.3, read: 0.65, wear: 0.3 };
+const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "play" | "raise" | "consume" | "pour">, number>> = { ride: 0.3, throw: 0.3, tune: 0.3, release: 0.3, read: 0.65, wear: 0.3 };
 const CATCH = { seconds: 0.42, give: 0.34 } as const;
 const AT_THE_MOUTH = 0.6;
 const LEG_REACH = 1.8;
@@ -31,6 +33,7 @@ export interface BearerStep {
   readonly distance: number;
   readonly yaw: number;
   readonly slope: number;
+  readonly isAloft: boolean;
   readonly dt: number;
   readonly view: THREE.Matrix4 | null;
   readonly isGesturing: boolean;
@@ -39,7 +42,8 @@ export interface BearerStep {
 interface Bearer {
   readonly id: string;
   readonly body: BearerBody;
-  readonly cyclist: Cyclist | null;
+  readonly rider: Rider | null;
+  readonly hasSaddle: boolean;
   readonly matrix: THREE.Matrix4;
   readonly swing: Swing;
   readonly dribbling: Dribbling | null;
@@ -114,13 +118,13 @@ export class ThingBearers {
   readonly #people = new Map<string, THREE.Object3D>();
   readonly #handovers = new Map<string, Handover>();
   readonly #kicks = new Map<string, LegSwing>();
-  readonly #onDribble: (id: string, at: THREE.Vector3) => void;
+  readonly #onTap: (id: string, at: THREE.Vector3) => void;
   #eyesOf: string | null = null;
 
-  constructor(store: ThingStore, sky: Sky, onDribble: (id: string, at: THREE.Vector3) => void) {
+  constructor(store: ThingStore, sky: Sky, onTap: (id: string, at: THREE.Vector3) => void) {
     this.#store = store;
     this.#sky = sky;
-    this.#onDribble = onDribble;
+    this.#onTap = onTap;
   }
 
   isRiding(avatarId: string): boolean {
@@ -188,11 +192,11 @@ export class ThingBearers {
     const spec = held && specOf(held.id);
     const isRiding = this.isRiding(avatarId);
     let bearer = this.#bearers.get(avatarId);
-    if (bearer && (!spec || bearer.id !== held.id || (bearer.cyclist !== null) !== isRiding || bearer.body !== step.body)) {
-      if (bearer.cyclist) {
-        bearer.cyclist.sit(step.slope);
-        this.#handovers.set(avatarId, new Handover(bearer.body, step.yaw, false));
-        bearer.cyclist.getOff();
+    if (bearer && (!spec || bearer.id !== held.id || (bearer.rider !== null) !== isRiding || bearer.body !== step.body)) {
+      if (bearer.rider) {
+        bearer.rider.pose();
+        this.#handovers.set(avatarId, new Handover(bearer.body, step.yaw, false, bearer.hasSaddle));
+        standUp(bearer.body, step.yaw);
       }
       showHead(bearer.body, true);
       this.#bearers.delete(avatarId);
@@ -206,10 +210,11 @@ export class ThingBearers {
     }
     if (!bearer) {
       const { body } = step;
-      const cyclist = isRiding && spec.use.type === "ride" ? new Cyclist(body, spec.use.seat, step.yaw) : null;
+      const seat = spec.use.type === "ride" ? spec.use.seat : null;
+      const rider = !isRiding ? null : seat ? new Cyclist(body, seat, step.yaw) : new Skater(body, step.yaw);
       const swing = { from: new THREE.Vector2(body.gait.root.position.x, body.gait.root.position.z), at: new THREE.Vector2(), speed: new THREE.Vector2() };
-      if (cyclist) this.#handovers.set(avatarId, new Handover(body, step.yaw, true));
-      bearer = { id: held.id, body, cyclist, matrix: new THREE.Matrix4(), swing, dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
+      if (rider) this.#handovers.set(avatarId, new Handover(body, step.yaw, true, seat !== null));
+      bearer = { id: held.id, body, rider, hasSaddle: seat !== null, matrix: new THREE.Matrix4(), swing, dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
       if (bearer.caughtAt) bearer.grasp = 1;
       this.#reaching.forget(avatarId);
       this.#bearers.set(avatarId, bearer);
@@ -217,11 +222,12 @@ export class ThingBearers {
     showHead(bearer.body, step.view === null);
     bearer.heldFor += step.dt;
     bearer.grasp = Math.min(1, bearer.grasp + step.dt / GRASP_SECONDS);
-    if (bearer.cyclist) {
-      bearer.cyclist.step(step.distance, step.yaw, step.dt);
-      bearer.cyclist.sit(step.slope);
-      bearer.matrix.copy(bearer.cyclist.matrix);
-      bearer.motion = bearer.cyclist.motion;
+    if (bearer.rider) {
+      bearer.rider.step({ ...step, signal: this.#store.lastSignal(held.id) });
+      bearer.rider.pose();
+      bearer.matrix.copy(bearer.rider.matrix);
+      bearer.motion = bearer.rider.motion;
+      if (bearer.rider.hasLanded) this.#onTap(held.id, spot.setFromMatrixPosition(bearer.matrix));
     } else if (spec.carry.type === "beside") this.#walkBeside(bearer, spec.carry, step);
     else this.#hold(bearer, held, spec, spec.carry, step);
   }
@@ -256,7 +262,6 @@ export class ThingBearers {
   }
 
   #hold(bearer: Bearer, { id, step, isUsed }: HeldThing, { use }: ThingSpec, carry: Hold, bearerStep: BearerStep): void {
-    if (use.type === "ride") return;
     const { dt, view, yaw, distance } = bearerStep;
     const { dribbling } = bearer;
     const hasBounced = dribbling?.step(distance, dt, !isUsed);
@@ -270,7 +275,7 @@ export class ThingBearers {
     bearer.isFree = [!carry.hands[0] && !used.hands[0], !carry.hands[1] && !used.hands[1]];
     holdThing(bearer.body, carry, used, bearer.used, bearer.grasp * (1 - (dribbling?.share ?? 0)), view, bearer.caughtAt && bearer.heldFor < CATCH.seconds ? { from: bearer.caughtAt, share: settling(bearer.heldFor) } : null, bearer.matrix);
     dribbling?.pose(bearer.body, yaw, view !== null, bearer.matrix);
-    if (hasBounced) this.#onDribble(id, spot.setFromMatrixPosition(bearer.matrix));
+    if (hasBounced) this.#onTap(id, spot.setFromMatrixPosition(bearer.matrix));
     if (use.type !== "release") return;
     spot.setFromMatrixPosition(bearer.matrix);
     bearer.matrix.makeRotationY(yaw).setPosition(spot);

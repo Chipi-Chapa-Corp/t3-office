@@ -146,6 +146,15 @@ log_live() {
   log "live: $commit by $1, $(($(now_ms) - detected_at)) ms after it was seen, last step took $(($(now_ms) - switch_at)) ms"
 }
 
+fill_discord_cache() {
+  local client dist version
+  client=$(curl -fsS --max-time 5 "$APP_URL/api/discord/config" | grep -oP '"clientId":"\K\d+') || return 0
+  dist="$releases/$(read_file "$releases/running")/$WEB_DIST"
+  version=$(grep -oP '"assetVersion": *"\K\w+' "$dist/build-manifest.json")
+  { grep -oP '(src|href)="\./\Kassets/[^"]+' "$dist/index.html"; (cd "$dist" && printf "%s?v=$version\n" models/*.bin); } |
+    xargs -P 4 -I {} curl -fsS --compressed --max-time 20 -o /dev/null "https://$client.discordsays.com/{}"
+}
+
 swap_web() {
   local staging="$releases/.web" live="$releases/$running" file
   local files=()
@@ -278,6 +287,7 @@ elif has_build "$target" && [[ "$target" != "$deployed" && "$target" != "$(read_
   if wait $!; then
     rm -f .deploy-failed
     echo "$commit" >.deploy-commit
+    fill_discord_cache || log "could not fill the cache of Discord"
   else
     echo "$target" >.deploy-failed
     publish_status "$(read_file .deploy-commit)" "\"$commit\""

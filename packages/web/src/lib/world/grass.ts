@@ -185,7 +185,7 @@ export class Grass {
   readonly #lawn: readonly LawnPatch[];
   readonly #seen = new THREE.Matrix4();
 
-  constructor(area: Quad, covered: readonly Quad[], ground: number, paint: MaskPainter) {
+  constructor(area: Quad, covered: readonly Quad[], lawns: readonly Quad[], ground: number, paint: MaskPainter) {
     this.#ground = ground;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = MASK_SIZE;
@@ -193,7 +193,7 @@ export class Grass {
     context.scale(MASK_SIZE / (area.x1 - area.x0), MASK_SIZE / (area.z1 - area.z0));
     context.translate(-area.x0, -area.z0);
     paint(context);
-    this.#lawn = findLawn(area, covered);
+    this.#lawn = findLawn(area, covered, lawns);
     this.#mask = new THREE.CanvasTexture(canvas);
     this.#mask.flipY = false;
     this.#mask.generateMipmaps = false;
