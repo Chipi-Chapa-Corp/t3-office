@@ -258,6 +258,7 @@ describe("the venues of the town", () => {
     expect(rebuilt.isLocked(shop)).toBe(true);
     rebuilt.step(frame(20));
     expect(fetched).toHaveBeenCalledTimes(2);
+    rebuilt.dispose();
   });
 
   it("lend their goods to people who carry them out, and bring the models along after a reload", async () => {
