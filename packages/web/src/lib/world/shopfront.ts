@@ -105,7 +105,9 @@ function raiseRoom({ stone }: Site, { building, halfWidth, back, lampStep, decor
   stone.quad([x0, floor, front], [x1, floor, front], [x1, floor, back], [x0, floor, back], decor.floor, decor.ground, [...lampStep, 1, 0]);
   stone.quad([x0, height, front], [x1, height, front], [x1, height, back], [x0, height, back], "inside", CEILING, [0, 0, 0, 0]);
   const beams = Math.floor((front - back) / BEAM_STEP);
-  for (let i = 1; i < beams; i += 1) stone.box(0, height - 0.11, front - ((front - back) * i) / beams, halfWidth * 2, 0.11, 0.13, 0x6b4a35, "inside");
+  stone.indoors(() => {
+    for (let i = 1; i < beams; i += 1) stone.box(0, height - 0.11, front - ((front - back) * i) / beams, halfWidth * 2, 0.11, 0.13, 0x6b4a35);
+  });
   for (const y of [SILL, cut]) {
     for (const side of [-1, 1]) stone.quad([side * halfWidth, y, 0], [(side * w) / 2, y, 0], [(side * w) / 2, y, -d], [side * halfWidth, y, -d], "plain", CUT_EDGE);
     stone.quad([x0, y, back], [x1, y, back], [x1, y, -d], [x0, y, -d], "plain", CUT_EDGE);

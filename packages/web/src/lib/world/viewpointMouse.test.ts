@@ -232,3 +232,54 @@ describe("where the browser refuses to lock the mouse", () => {
     expect(viewpoint.isHoldingMouse).toBe(false);
   });
 });
+
+describe("what one's own eyes see", () => {
+  const camera = new PerspectiveCamera(62, 16 / 9);
+  const through = (at: readonly [number, number, number]) => new Vector3(...at).project(camera);
+
+  beforeEach(() => {
+    viewpoint.dispose();
+    viewpoint = new Viewpoint(canvas, camera, { yaw, pitch, zoom }, vi.fn(), () => isWindowOpen);
+  });
+
+  it("tells what is ahead from what is beside and behind, whichever way one looks", () => {
+    for (const turned of [0, 1, Math.PI, -2]) {
+      yaw.current = turned;
+      const spot = (aside: number, away = 1.2) => ({ x: -Math.sin(turned + aside) * away, z: -Math.cos(turned + aside) * away });
+      for (const aside of [0, 0.6, -0.6]) expect(viewpoint.isAhead(spot(aside))).toBe(true);
+      for (const aside of [1.2, -1.2, Math.PI]) expect(viewpoint.isAhead(spot(aside))).toBe(false);
+      expect(viewpoint.isAhead(spot(Math.PI, 0.2))).toBe(true);
+    }
+    zoom.current = 1;
+    expect(viewpoint.isAhead({ x: 0, z: 5 })).toBe(true);
+  });
+
+  it("turns round to where the seat looks, the short way, and lets the mouse look elsewhere meanwhile", () => {
+    yaw.current = 0.3;
+    viewpoint.turnTo(0);
+    wait(0.1);
+    expect(yaw.current).toBeGreaterThan(0.6);
+    wait(2);
+    expect(yaw.current).toBeCloseTo(Math.PI, 3);
+    viewpoint.turnTo(-0.5);
+    wait(0.1);
+    yaw.current += 1;
+    wait(2);
+    expect(yaw.current).toBeCloseTo(Math.PI - 0.5 + 1, 3);
+    zoom.current = 1;
+    viewpoint.turnTo(2);
+    wait(1);
+    expect(yaw.current).toBeCloseTo(Math.PI + 0.5, 3);
+  });
+
+  it("keeps a label on the screen when what it names is at one's feet or overhead", () => {
+    const seen = [0.2, 0.1, -3] as const;
+    expect(new Vector3(...viewpoint.keepInSight(seen)).distanceTo(new Vector3(...seen))).toBeLessThan(1e-6);
+    for (const at of [[0, -1.2, -0.4], [0.3, -1.6, 0.1], [0, 4, -0.5], [2, 0, -0.6], [-2, 0, -0.6]] as const) {
+      const { x, y, z } = through(viewpoint.keepInSight(at));
+      expect([Math.abs(x) < 0.85, Math.abs(y) < 0.8, z < 1], `${at}`).toEqual([true, true, true]);
+      if (at[0] !== 0) expect(Math.sign(x)).toBe(Math.sign(at[0]));
+      if (at[1] !== 0) expect(Math.sign(y)).toBe(Math.sign(at[1]));
+    }
+  });
+});

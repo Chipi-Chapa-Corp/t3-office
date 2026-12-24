@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { OfficeLayout } from "./office.ts";
 
-export const CatDoingSchema = z.enum(["stand", "sit", "loaf", "curl"]);
+export const CatDoingSchema = z.enum(["stand", "sit", "loaf", "curl", "held"]);
 export type CatDoing = z.infer<typeof CatDoingSchema>;
 
 export const CatSpotSchema = z.object({ x: z.number(), y: z.number(), height: z.number(), angle: z.number(), doing: CatDoingSchema });
@@ -15,6 +15,12 @@ export const CatPlanSchema = z.object({
   spot: CatSpotSchema,
 });
 export type CatPlan = z.infer<typeof CatPlanSchema>;
+
+export const CatMoodSchema = z.enum(["content", "asleep", "restless"]);
+export type CatMood = z.infer<typeof CatMoodSchema>;
+
+export const CatNewsSchema = z.object({ plan: CatPlanSchema, petters: z.array(z.string()).readonly(), carrier: z.object({ id: z.string(), mood: CatMoodSchema }).nullable() });
+export type CatNews = z.infer<typeof CatNewsSchema>;
 
 const CAT_REACH = 26;
 export const CAT_SPEED = { walk: 15.5, trot: 40 } as const satisfies Readonly<Record<CatPlan["pace"], number>>;
