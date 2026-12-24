@@ -242,7 +242,7 @@ export const FURRY = {
   },
   tortoise: () => {
     const a = new Carver(4131, 0.08);
-    pelt(a, [lobe([0, 0, 0], [0.128, 0.155, 0.112]), lobe([0, 0, -0.022], [0.142, 0.17, 0.034], 0.02)], { from: [0, -0.18, -0.01], to: [0, 0.18, -0.01], girth: 0.16, rows: 28, columns: 32, liftAt: (point) => (point[2] > -0.03 ? Math.min(0.006, scuteAt(point).margin * 0.42) - 0.003 : 0) }, (point) => {
+    pelt(a, [lobe([0, 0, 0], [0.128, 0.155, 0.112]), lobe([0, 0, -0.022], [0.142, 0.17, 0.034], 0.02)], { from: [0, -0.18, -0.01], to: [0, 0.18, -0.01], girth: 0.16, rows: 24, columns: 28, liftAt: (point) => (point[2] > -0.03 ? Math.min(0.006, scuteAt(point).margin * 0.42) - 0.003 : 0) }, (point) => {
       if (point[2] < -0.034) return 0xd8c284;
       const { nearest, margin } = scuteAt(point);
       if (margin < 0.008) return 0x3f3222;

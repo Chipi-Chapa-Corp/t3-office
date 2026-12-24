@@ -138,9 +138,9 @@ export const PADDOCKS = {
   },
   wheel: () => {
     const a = new Carver(4512, 0);
-    for (const y of [-0.05, 0.05]) a.ring(WHEEL.radius, 0.007, [0, y, 0], 0xf0c04c, 20, 5, [UP, 0, 0]);
-    for (let i = 0; i < 20; i += 1) {
-      const turn = (i / 20) * TAU;
+    for (const y of [-0.05, 0.05]) a.ring(WHEEL.radius, 0.007, [0, y, 0], 0xf0c04c, 18, 4, [UP, 0, 0]);
+    for (let i = 0; i < 14; i += 1) {
+      const turn = (i / 14) * TAU;
       a.box([0.008, 0.1, 0.004], [Math.cos(turn) * WHEEL.radius, 0, Math.sin(turn) * WHEEL.radius], 0xf0c04c, 0, { turn: [0, UP - turn, 0] });
     }
     for (let i = 0; i < 4; i += 1) a.tube([[0, 0.055, 0], [Math.cos(i * UP) * WHEEL.radius, 0.055, Math.sin(i * UP) * WHEEL.radius]], 0.0055, 0xf0c04c, 4);
@@ -150,7 +150,7 @@ export const PADDOCKS = {
     const a = new Carver(4513, 0);
     a.box([0.95, 0.03, 0.62], [0, -0.015, 0], OAK, 0.01);
     a.box([0.87, 0.01, 0.54], [0, -0.03, 0], 0x2f3d3a);
-    a.write("HOUDINI IS OUT", 0.062, [0, -0.04, 0.205], CREAM, [0, 0, 0], 0.0042);
+    a.write("HOUDINI", 0.075, [0, -0.04, 0.205], CREAM, [0, 0, 0], 0.0042);
     a.write("AGAIN", 0.062, [0, -0.04, 0.115], 0xf0c04c, [0, 0, 0], 0.0042);
     return a;
   },
@@ -169,15 +169,15 @@ export const PADDOCKS = {
   },
   cushion: () => {
     const a = new Carver(4516, 0.1);
-    const edge = Array.from({ length: 48 }, (_, i): readonly [number, number] => {
-      const [across, along] = [Math.cos((i / 48) * TAU), Math.sin((i / 48) * TAU)];
+    const edge = Array.from({ length: 32 }, (_, i): readonly [number, number] => {
+      const [across, along] = [Math.cos((i / 32) * TAU), Math.sin((i / 32) * TAU)];
       const swell = 0.24 / (Math.abs(across) ** 5 + Math.abs(along) ** 5) ** 0.2;
       return [across * swell, along * swell];
     });
     a.good("cushion", () => {
       const pillow = [[0.02, 0], [0.86, 0.008], [1, 0.055], [0.93, 0.086], [0.72, 0.11], [0.4, 0.122], [0.12, 0.112], [0.02, 0.1]].map(([size, up]) => [...edge, edge[0]!].map(([x, y]): Vec => [x * size!, y * size!, up!]));
       a.sheet(pillow, [0, 0, 0.05], () => ({ color: 0xffffff, code: PAINT_CODE }), 80);
-      a.tube(edge.map(([x, y]): Vec => [x * 1.005, y * 1.005, 0.055]), 0.0065, CREAM, 6, { smooth: 80, isClosed: true });
+      a.tube(edge.map(([x, y]): Vec => [x * 1.005, y * 1.005, 0.055]), 0.0065, CREAM, 4, { smooth: 80, isClosed: true });
       a.ball(0.014, [0, 0, 0.105], CREAM, 2, { stretch: [1, 1, 0.5] });
     });
     return a;

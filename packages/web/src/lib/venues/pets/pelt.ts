@@ -1,6 +1,6 @@
 import { type Lump, surfaceOf } from "../../cat/melt.ts";
 import type { Carver } from "../../world/carver.ts";
-import { along, blend, cross, LACQUER_CODE, PAINT_CODE, type Vec, unit } from "../../world/sculptor.ts";
+import { along, cross, LACQUER_CODE, PAINT_CODE, type Vec, unit } from "../../world/sculptor.ts";
 import { LIT, SIDES, TAU } from "../../world/shopJoinery.ts";
 
 export type Tone = (point: Vec, out: Vec) => number;

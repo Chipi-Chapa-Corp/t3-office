@@ -64,12 +64,12 @@ export const SHELL = {
     const a = new Carver(4406, 0);
     const letter = (x: number, strokes: readonly (readonly Vec[])[]) => a.at([x, 0, 0], [0, 0, 0], () => {
       for (const stroke of strokes) {
-        a.tube(stroke, 0.034, 0x7a3f26, 6, { smooth: 80 });
-        a.tube(stroke.map(([u, v, w]): Vec => [u, v - 0.034, w]), 0.015, 0xffc27a, 5, { smooth: 80, glow: true });
+        a.tube(stroke, 0.034, 0x7a3f26, 4, { smooth: 80 });
+        a.tube(stroke.map(([u, v, w]): Vec => [u, v - 0.034, w]), 0.015, 0xffc27a, 4, { smooth: 80, glow: true });
       }
     });
-    const bow = (wide: number, high: number, up: number, from: number, to: number): Vec[] => Array.from({ length: 17 }, (_, i) => {
-      const turn = from + ((to - from) * i) / 16;
+    const bow = (wide: number, high: number, up: number, from: number, to: number): Vec[] => Array.from({ length: 13 }, (_, i) => {
+      const turn = from + ((to - from) * i) / 12;
       return [Math.cos(turn) * wide, 0, up + Math.sin(turn) * high];
     });
     const round = bow(0.15, 0.2, 0, 0, TAU);
@@ -87,7 +87,7 @@ export const SHELL = {
     const a = new Carver(4416, 0);
     const [wide, low, high] = [7.4, 1.1, 3.14];
     a.box([wide, 0.012, high - low], [0, 0, (high + low) / 2], 0x9cc4c4);
-    a.cylinder(0.34, 0.008, [1.9, -0.006, 2.55], 0xf2c25e, 0, 40, { turn: [UP, 0, 0] });
+    a.cylinder(0.34, 0.008, [1.9, -0.006, 2.55], 0xf2c25e, 0, 24, { turn: [UP, 0, 0] });
     for (const [layer, color] of [0x7aa38c, 0x5f8f6c, 0x477a52].entries()) {
       const top = Array.from({ length: 31 }, (_, i): [number, number] => {
         const x = (i / 30 - 0.5) * wide;
@@ -97,11 +97,11 @@ export const SHELL = {
         a.plate([[-wide / 2, 0], [wide / 2, 0], ...top.toReversed()], 0.006, [0, 0, 0], color);
       });
     }
-    for (const [x, up, size] of [[-2.9, 2.75, 1], [-0.6, 2.9, 0.7], [0.7, 2.62, 0.85]] as const) for (const [dx, dz, r] of [[-0.24, 0, 0.13], [0, 0.05, 0.19], [0.24, 0, 0.14]] as const) a.cylinder(r * size, 0.006, [x + dx * size, -0.006, up + dz * size], 0xf0ead8, 0, 28, { turn: [UP, 0, 0] });
+    for (const [x, up, size] of [[-2.9, 2.75, 1], [-0.6, 2.9, 0.7], [0.7, 2.62, 0.85]] as const) for (const [dx, dz, r] of [[-0.24, 0, 0.13], [0, 0.05, 0.19], [0.24, 0, 0.14]] as const) a.cylinder(r * size, 0.006, [x + dx * size, -0.006, up + dz * size], 0xf0ead8, 0, 12, { turn: [UP, 0, 0] });
     for (const [x, up] of [[-1.7, 2.6], [-1.45, 2.72], [-1.2, 2.58]] as const) for (const side of SIDES) a.tube([[x, -0.012, up], [x + side * 0.05, -0.012, up + 0.035], [x + side * 0.1, -0.012, up + 0.01]], 0.0075, 0x3a4a52, 5, { smooth: 80 });
     a.at([-2.5, -0.022, 1.42], [0, 0, 0], () => {
-      a.ball(0.16, [0, 0, 0], 0x6b4a34, 3, { stretch: [1.5, 0.05, 0.8] });
-      a.ball(0.11, [0.25, 0, 0.12], 0x6b4a34, 3, { stretch: [1, 0.06, 0.95] });
+      a.ball(0.16, [0, 0, 0], 0x6b4a34, 2, { stretch: [1.5, 0.05, 0.8] });
+      a.ball(0.11, [0.25, 0, 0.12], 0x6b4a34, 2, { stretch: [1, 0.06, 0.95] });
       a.ball(0.06, [0.35, -0.002, 0.09], 0x8a6547, 2, { stretch: [1.2, 0.06, 0.75] });
       a.ball(0.05, [0.19, -0.006, 0.13], 0x4a3226, 2, { stretch: [0.6, 0.08, 1.4] });
       a.tube([[-0.22, 0, 0.05], [-0.33, 0, 0.15], [-0.34, 0, 0.27]], 0.022, 0x6b4a34, 7, { smooth: 80 });
@@ -122,8 +122,8 @@ export const SHELL = {
     const a = new Carver(4418, 0);
     a.box([0.17, 0.012, 0.09], [0, -0.006, 0], CREAM, 0.004);
     for (const x of SIDES) {
-      a.cylinder(0.026, 0.004, [x * 0.04, -0.012, 0], 0xd9cdb8, 0.001, 20, { turn: [UP, 0, 0] });
-      for (const up of SIDES) a.cylinder(0.0045, 0.004, [x * 0.04 + up * 0.01, -0.0145, 0], 0x2b2624, 0, 8, { turn: [UP, 0, 0] });
+      a.cylinder(0.026, 0.004, [x * 0.04, -0.012, 0], 0xd9cdb8, 0, 14, { turn: [UP, 0, 0] });
+      for (const up of SIDES) a.cylinder(0.0045, 0.004, [x * 0.04 + up * 0.01, -0.0145, 0], 0x2b2624, 0, 5, { turn: [UP, 0, 0] });
     }
     return a;
   },
@@ -159,7 +159,7 @@ export const SHELL = {
   curtain: () => {
     const a = new Carver(4410, 0);
     const [wide, tall, folds] = [DEN.door.w / 2, DEN.door.h - 0.1, 5];
-    along(folds, wide, (x, i) => a.cylinder(wide / folds / 1.7, tall, [x, i % 2 ? 0.012 : -0.012, 0.03], i % 2 ? 0x8a3d4a : 0xa14b58, 0.01, 8));
+    along(folds, wide, (x, i) => a.cylinder(wide / folds / 1.7, tall, [x, i % 2 ? 0.012 : -0.012, 0.03], i % 2 ? 0x8a3d4a : 0xa14b58, 0, 8));
     return a;
   },
   pendant: () => {
@@ -188,11 +188,23 @@ export const SHELL = {
   },
   prints: () => {
     const a = new Carver(4414, 0);
-    for (let step = 0; step < 11; step += 1) {
-      const [x, y] = [(step % 2 ? 0.075 : -0.075) + Math.sin(step * 0.8) * 0.05, -0.2 * step];
+    for (let step = 0; step < 8; step += 1) {
+      const [x, y] = [(step % 2 ? 0.075 : -0.075) + Math.sin(step * 0.8) * 0.05, -0.27 * step];
       for (const toe of [-0.6, 0, 0.6]) a.ball(0.017, [x + Math.sin(toe) * 0.038, y - Math.cos(toe) * 0.038, 0.004], 0x6fb87a, 1, { stretch: [0.7, 1.6, 0.14], turn: [0, 0, toe], glow: true });
       a.ball(0.018, [x, y, 0.004], 0x6fb87a, 1, { stretch: [1, 0.9, 0.14], glow: true });
     }
+    return a;
+  },
+  leash: () => {
+    const a = new Carver(4419, 0);
+    const [steps, drop] = [14, 0.5];
+    a.tube(Array.from({ length: steps }, (_, step): Vec => {
+      const turn = (step / steps) * TAU;
+      return [Math.sin(turn) * 0.034 * (1 - Math.cos(turn) * 0.45), Math.sin(turn * 2) * 0.006, -0.002 - ((1 - Math.cos(turn)) / 2) * drop];
+    }), 0.0065, 0xffffff, 5, { smooth: 80, isClosed: true, paint: true });
+    a.cylinder(0.011, 0.03, [0, 0, -0.07], 0x3b2d25, 0, 8);
+    a.cylinder(0.0085, 0.024, [0, 0, -0.03 - drop], BRASS, 0, 8);
+    a.tube([[0, 0, -0.026 - drop], [0.013, 0, -0.045 - drop], [0.011, 0, -0.066 - drop], [-0.003, 0, -0.072 - drop], [-0.011, 0, -0.058 - drop]], 0.0034, BRASS, 4, { smooth: 80 });
     return a;
   },
   leash_rack: () => {
@@ -200,20 +212,7 @@ export const SHELL = {
     a.box([1.1, 0.026, 0.12], [0, -0.013, 0.02], OAK, 0.01);
     a.box([1.0, 0.01, 0.05], [0, -0.028, 0.035], CREAM, 0.004);
     a.write("WALKIES", 0.032, [0, -0.036, 0.035], 0x5a3b28, [0, 0, 0], 0.0026);
-    along(6, 1.02, (x, i) => {
-      const color = [0xc2403a, 0x2f6f9f, 0xe0a030, 0x4a8a5a, 0x7a58a0, 0xc2403a][i]!;
-      const drop = 0.44 + (i % 3) * 0.07;
-      a.tube([[x, -0.012, -0.01], [x, -0.05, -0.014], [x, -0.066, 0.006]], 0.0075, BRASS, 8, { smooth: 80 });
-      a.at([x, -0.05, 0], [0, 0, i * 0.35 - 0.8], () => {
-        a.tube(Array.from({ length: 18 }, (_, step): Vec => {
-          const turn = (step / 18) * TAU;
-          return [Math.sin(turn) * 0.034 * (1 - Math.cos(turn) * 0.45), Math.sin(turn * 2) * 0.006, -0.002 - ((1 - Math.cos(turn)) / 2) * drop];
-        }), 0.0065, color, 6, { smooth: 80, isClosed: true });
-        a.cylinder(0.011, 0.03, [0, 0, -0.07], 0x3b2d25, 0.003, 10);
-        a.cylinder(0.0085, 0.024, [0, 0, -0.03 - drop], BRASS, 0.002, 10);
-        a.tube([[0, 0, -0.026 - drop], [0.013, 0, -0.045 - drop], [0.011, 0, -0.066 - drop], [-0.003, 0, -0.072 - drop], [-0.011, 0, -0.058 - drop]], 0.0034, BRASS, 6, { smooth: 80 });
-      });
-    });
+    along(6, 1.02, (x) => a.tube([[x, -0.012, -0.01], [x, -0.05, -0.014], [x, -0.066, 0.006]], 0.0075, BRASS, 5, { smooth: 80 }));
     return a;
   },
 } satisfies Recipes;

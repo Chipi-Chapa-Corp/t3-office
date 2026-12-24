@@ -111,6 +111,7 @@ function buildShop(): Piece[] {
     { asset: "food_bar", at: [LEFT + 0.42, 0, -1.45], turn: UP },
     ...ON_THE_BAR,
     { asset: "leash_rack", at: [LEFT + 0.02, 2.3, -1.45], turn: UP },
+    ...TREATS.map((tint, i): Piece => ({ asset: "leash", at: [LEFT + 0.07, 2.3, -1.45 - ((i + 0.5) / 6 - 0.5) * 1.02], turn: UP + i * 0.35 - 0.8, tint, scale: [1, 0.86 + (i % 3) * 0.14, 1] })),
     ...PORTRAITS.map(([out, tint]): Piece => ({ asset: "portrait", at: [LEFT + 0.03, 1.95, out], turn: UP, tint })),
     { asset: "tree", at: [TREE.x, 0, TREE.z] },
     { asset: "parrot_stand", at: STAND.at, turn: Math.PI },
