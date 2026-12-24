@@ -110,7 +110,8 @@ const awning: (color: number, sign: number) => Draw = (color, sign) => (a, front
 
 const court: Draw = (a, front) => {
   a.box([front.wide, 0.12, 0.34], [0, 0, HIGH - 0.17], 0x2b3a57, 0.02);
-  letters(a, front, 0.9, front.wide * 0.22, HIGH - 0.86, 0xffb765);
+  board(a, front, 0.9, front.wide * 0.22, HIGH - 0.86, -0.1);
+  letters(a, front, 0.9, front.wide * 0.22, HIGH - 0.86, 0xffb765, true, -0.15);
   for (let i = 0; i <= 5; i += 1) a.box([0.16, 0.16, HIGH], [(i / 5 - 0.5) * (front.wide - 0.2), 0, HIGH / 2], OAK, 0.012);
 };
 
