@@ -1,26 +1,46 @@
 import { Carver } from "../../world/carver.ts";
-import { blend } from "../../world/sculptor.ts";
-import { along, any, BRASS, counter, CREAM, IRON, LEAVES, LIT, OAK, register, REDS, SIDES, STEEL, stool, TAU, TOYS, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { blend, type Vec } from "../../world/sculptor.ts";
+import { along, any, BRASS, CREAM, IRON, LEAVES, LIT, OAK, REDS, SIDES, STEEL, stool, TAU, TOYS, UP, WALNUT } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
 import { BRANCHES, SHELF } from "./sizes.ts";
 
 const SAGE = 0x7fa88c;
 const TERRACOTTA = 0xd9784e;
+const MUSTARD = 0xe6b04a;
 const JAR = 0xcfe6e4;
 
+const FISH = [0.52, 0.8, 0.96, 1, 0.92, 0.72, 0.42] as const;
+
+function printFish(a: Carver, size: number, at: Vec, color: number): void {
+  a.at(at, [0, 0, 0], () => {
+    for (const [i, tall] of FISH.entries()) a.box([size / 7, 0.0015, size * 0.46 * tall], [(i / 7 - 0.43) * size, 0, 0], color);
+    for (const side of SIDES) a.box([size * 0.24, 0.0015, size * 0.11], [size * 0.55, 0, side * size * 0.09], color, 0, { turn: [0, side * -0.75, 0] });
+    a.cylinder(size * 0.05, 0.002, [-size * 0.27, 0, size * 0.05], CREAM, 0, 8, { turn: [UP, 0, 0] });
+  });
+}
+
 function tin(a: Carver, color: number): void {
-  a.cylinder(0.052, 0.13, [0, 0, 0], color, 0.006, 14);
-  a.cylinder(0.0535, 0.05, [0, 0, 0.04], CREAM, 0, 14);
-  a.cylinder(0.05, 0.012, [0, 0, 0.128], STEEL, 0.003, 14);
-  a.ball(0.018, [0, -0.052, 0.066], TERRACOTTA, 1, { stretch: [1.4, 0.2, 0.8] });
+  a.lathe([[0.046, 0], [0.052, 0.004], [0.052, 0.009], [0.05, 0.012], [0.05, 0.119], [0.052, 0.122], [0.052, 0.127]], [0, 0, 0], color, 24, { smooth: 30 });
+  for (const up of [0.032, 0.098]) a.ring(0.0503, 0.0014, [0, 0, up], CREAM, 24, 4);
+  a.cylinder(0.0508, 0.05, [0, 0, 0.04], CREAM, 0.001, 24);
+  a.lathe([[0.054, 0.122], [0.054, 0.137], [0.051, 0.14], [0.047, 0.1405], [0.045, 0.138], [0, 0.138]], [0, 0, 0], STEEL, 24, { smooth: 30, isOpen: true });
+  printFish(a, 0.042, [0, -0.0514, 0.068], TERRACOTTA);
+  a.write("MENU", 0.011, [0, -0.0512, 0.049], 0x35507a, [0, 0, 0], 0.0009);
 }
 
 function sack(a: Carver, color: number): void {
-  a.box([0.24, 0.14, 0.34], [0, 0, 0.17], color, 0.05);
-  a.box([0.2, 0.05, 0.05], [0, 0, 0.345], color, 0.015);
-  a.box([0.17, 0.01, 0.17], [0, -0.069, 0.17], CREAM, 0.004);
-  a.ball(0.034, [0, -0.074, 0.15], TERRACOTTA, 1, { stretch: [1.1, 0.16, 0.9] });
-  for (const x of [-0.034, 0, 0.034]) a.ball(0.014, [x, -0.074, 0.198 - Math.abs(x) * 0.3], TERRACOTTA, 1, { stretch: [0.8, 0.3, 1] });
+  const dark = blend(color, 0x2a2420, 0.25);
+  a.box([0.24, 0.13, 0.31], [0, 0, 0.155], color, 0.05);
+  a.box([0.225, 0.1, 0.05], [0, 0, 0.3], color, 0.022, { taper: 0.55 });
+  a.box([0.225, 0.03, 0.035], [0, 0, 0.335], dark, 0.006);
+  for (let i = 0; i < 12; i += 1) a.box([0.009, 0.033, 0.003], [-0.1 + i * 0.018, 0, 0.336], CREAM);
+  for (const x of SIDES) a.tube([[x * 0.112, -0.03, 0.05], [x * 0.121, -0.012, 0.16], [x * 0.106, -0.02, 0.29]], 0.004, dark, 5, { smooth: 70 });
+  a.box([0.17, 0.008, 0.17], [0, -0.063, 0.165], CREAM, 0.003);
+  a.box([0.17, 0.0095, 0.03], [0, -0.0635, 0.236], dark, 0.002);
+  a.write("SUPPER", 0.02, [0, -0.07, 0.236], CREAM, [0, 0, 0], 0.0016);
+  a.ball(0.03, [0, -0.066, 0.14], TERRACOTTA, 2, { stretch: [1.12, 0.12, 0.88] });
+  for (const [x, up] of [[-0.036, 0.166], [-0.013, 0.182], [0.013, 0.182], [0.036, 0.166]] as const) a.ball(0.0115, [x, -0.066, up], TERRACOTTA, 1, { stretch: [0.8, 0.3, 1.1] });
+  a.write("4 KG", 0.013, [0.045, -0.068, 0.096], dark, [0, 0, 0], 0.0011);
 }
 
 function bone(a: Carver, color: number): void {
@@ -41,23 +61,75 @@ function bulb(isLit: boolean): Carver {
   return a;
 }
 
+function tillMachine(a: Carver): void {
+  const [shell, key] = [0xe8dcc6, 0xfaf4e8];
+  a.box([0.42, 0.38, 0.11], [0, 0, 0.066], shell, 0.012);
+  a.box([0.37, 0.006, 0.075], [0, -0.19, 0.062], 0x4a4038);
+  a.box([0.36, 0.012, 0.066], [0, -0.194, 0.062], shell, 0.005);
+  a.cylinder(0.0085, 0.006, [0, -0.2, 0.074], BRASS, 0.002, 12, { turn: [UP, 0, 0] });
+  a.box([0.09, 0.01, 0.012], [0, -0.203, 0.046], STEEL, 0.004);
+  for (const x of SIDES) for (const y of SIDES) a.cylinder(0.014, 0.012, [x * 0.18, y * 0.16, 0], 0x2b2624, 0.003, 10);
+  a.box([0.4, 0.3, 0.09], [0, 0.03, 0.15], TERRACOTTA, 0.02, { taper: 0.94 });
+  a.at([-0.075, -0.045, 0.2], [0.34, 0, 0], () => {
+    a.box([0.2, 0.17, 0.012], [0, 0, 0], 0x6b3a28, 0.004);
+    for (let i = 0; i < 20; i += 1) a.box([0.03, 0.026, 0.016], [-0.076 + (i % 5) * 0.038, 0.062 - Math.floor(i / 5) * 0.036, 0.01], i % 5 === 4 ? (i > 14 ? 0x5aa36a : MUSTARD) : key, 0.004);
+  });
+  a.at([0.12, 0.0, 0.195], [0, 0, 0], () => {
+    a.box([0.09, 0.1, 0.03], [0, 0.02, 0.01], 0x6b3a28, 0.008);
+    a.cylinder(0.034, 0.07, [-0.035, 0.03, 0.04], 0xfdf6e6, 0.002, 18, { turn: [0, UP, 0] });
+    a.tube([[0, -0.005, 0.044], [0, -0.026, 0.062], [0, -0.044, 0.1], [0, -0.03, 0.13]], 0.002, 0xfdf6e6, 4);
+    a.box([0.064, 0.002, 0.075], [0, -0.036, 0.085], 0xfdf6e6, 0, { turn: [0.32, 0, 0] });
+    for (let i = 0; i < 4; i += 1) a.box([0.045 - (i % 2) * 0.015, 0.002, 0.003], [-0.004, -0.0395 + i * -0.004, 0.068 + i * 0.012], 0x6b7a86, 0, { turn: [0.32, 0, 0] });
+  });
+  a.cylinder(0.018, 0.1, [-0.06, 0.12, 0.18], IRON, 0.004, 12);
+  a.at([-0.06, 0.11, 0.33], [-0.2, 0, 0], () => {
+    a.box([0.26, 0.035, 0.12], [0, 0, 0], IRON, 0.012);
+    a.box([0.23, 0.006, 0.09], [0, -0.018, 0], 0x143028, 0.002);
+    a.write("GOOD BOY", 0.032, [0, -0.023, 0.018], 0x8fe6b0, [0, 0, 0], 0.0022, LIT);
+    a.write("3.50", 0.028, [0.06, -0.023, -0.022], 0xffd27a, [0, 0, 0], 0.002, LIT);
+  });
+  a.tube([[0.16, 0.18, 0.1], [0.2, 0.24, 0.02], [0.28, 0.27, 0.006], [0.42, 0.3, -0.08]], 0.005, IRON, 6, { smooth: 80 });
+}
+
+function glassJar(a: Carver): void {
+  a.lathe([[0, 0.004], [0.098, 0.004], [0.108, 0.012], [0.104, 0.02]], [0, 0, 0], JAR, 26, { smooth: 70, isOpen: true });
+  for (const up of [0.022, 0.236]) a.ring(0.108, 0.0042, [0, 0, up], JAR, 28, 6);
+  for (let i = 0; i < 4; i += 1) a.tube([[Math.cos(i * UP + 0.5) * 0.108, Math.sin(i * UP + 0.5) * 0.108, 0.02], [Math.cos(i * UP + 0.5) * 0.108, Math.sin(i * UP + 0.5) * 0.108, 0.24]], 0.0022, 0xf4ffff, 5);
+  a.ring(0.1, 0.0075, [0, 0, 0.25], JAR, 28, 7);
+  a.ring(0.111, 0.0024, [0, 0, 0.2], 0xc9a06a, 24, 5);
+  a.at([0, -0.118, 0.165], [0, 0.12, 0], () => {
+    a.box([0.07, 0.003, 0.042], [0, 0, 0], 0xf3e2bd, 0.001);
+    a.write("FOUND", 0.015, [0, -0.003, 0.004], 0x5a4632, [0, 0, 0], 0.0012);
+  });
+}
+
 const board = (a: Carver, up: number, fill: () => void) => a.at([0, -0.02, up], [0, 0, 0], fill);
 
 export const FURNITURE = {
   till: () => {
     const a = new Carver(4601, 0.35);
-    counter(a, 1.7);
-    register(a, 0.45);
-    a.at([-0.52, -0.05, 0.99], [0, 0, 0], () => {
-      a.lathe([[0.1, 0], [0.105, 0.015], [0.1, 0.03]], [0, 0, 0], JAR, 18);
-      for (const up of [0.1, 0.2]) a.ring(0.108, 0.004, [0, 0, up], JAR, 20, 4);
-      for (let i = 0; i < 6; i += 1) a.tube([[Math.cos(i) * 0.105, Math.sin(i) * 0.105, 0.02], [Math.cos(i) * 0.108, Math.sin(i) * 0.108, 0.24]], 0.0035, JAR, 4);
-      a.ring(0.098, 0.008, [0, 0, 0.245], JAR, 20, 5);
+    a.box([1.6, 0.46, 0.1], [0, 0.02, 0.05], 0x3b2d25);
+    a.box([1.7, 0.52, 0.8], [0, 0, 0.5], WALNUT, 0.014);
+    along(5, 1.62, (x) => {
+      a.box([0.3, 0.02, 0.66], [x, -0.262, 0.5], blend(SAGE, 0x6b9479, a.random() * 0.5), 0.008);
+      a.box([0.23, 0.014, 0.56], [x, -0.273, 0.5], blend(SAGE, 0x9dc2a6, a.random()), 0.012);
     });
-    a.at([0.02, -0.14, 0.992], [0, 0, 0.3], () => a.good("bell", () => {
-      a.cylinder(0.05, 0.012, [0, 0, 0], IRON, 0.003, 16);
-      a.lathe([[0.046, 0.012], [0.04, 0.035], [0.02, 0.05], [0, 0.053]], [0, 0, 0], BRASS, 14, { smooth: 70 });
+    a.box([1.8, 0.64, 0.05], [0, 0, 0.94], OAK, 0.018);
+    a.box([1.72, 0.012, 0.014], [0, -0.322, 0.94], BRASS, 0.004);
+    a.at([0.42, 0.03, 0.965], [0, 0, 0], () => tillMachine(a));
+    a.at([-0.52, -0.05, 0.965], [0, 0, 0], () => glassJar(a));
+    a.at([0.02, -0.16, 0.966], [0, 0, 0.3], () => a.good("bell", () => {
+      a.cylinder(0.052, 0.012, [0, 0, 0], IRON, 0.004, 22);
+      a.lathe([[0.046, 0.014], [0.047, 0.02], [0.041, 0.037], [0.022, 0.051], [0.008, 0.055], [0, 0.056]], [0, 0, 0], BRASS, 22, { smooth: 70 });
+      a.cylinder(0.006, 0.014, [0, 0, 0.055], STEEL, 0.002, 10);
     }));
+    a.at([0.0, 0.12, 0.965], [0, 0, -0.35], () => {
+      a.box([0.15, 0.21, 0.008], [0, 0, 0.004], 0x8a5a3a, 0.003);
+      a.box([0.132, 0.185, 0.005], [0, -0.004, 0.01], 0xfdf6e6, 0.001);
+      for (let i = 0; i < 7; i += 1) a.box([0.1 - (i % 3) * 0.018, 0.003, 0.001], [-0.004 - (i % 3) * 0.009, 0.062 - i * 0.021, 0.013], 0x8fa3b0);
+      a.box([0.05, 0.018, 0.01], [0, 0.098, 0.014], STEEL, 0.003);
+      a.tube([[0.05, -0.08, 0.018], [0.075, 0.05, 0.018]], 0.0036, 0xe0a030, 6);
+    });
     return a;
   },
   food_bar: () => {
@@ -83,27 +155,50 @@ export const FURNITURE = {
   lettuce: () => {
     const a = new Carver(4604, 0);
     a.good("lettuce", () => {
-      for (let i = 0; i < 8; i += 1) a.ball(0.055, [Math.sin(i * 2.4) * 0.028, Math.cos(i * 2.4) * 0.028, 0.05 + (i % 3) * 0.012], blend(any(a, LEAVES), 0xc5e08a, 0.55), 1, { stretch: [0.9, 0.42, 1.05], turn: [0.3, 0, -i * 2.4], rough: 0.18 });
-      a.ball(0.045, [0, 0, 0.055], 0xd9eaa0, 2, { rough: 0.12 });
+      a.ball(0.043, [0, 0, 0.052], 0xdceba6, 2, { rough: 0.1 });
+      for (let i = 0; i < 13; i += 1) {
+        const [turn, layer] = [i * 2.4, i / 12];
+        const size = 0.034 + layer * 0.018;
+        const tone = blend(0xc9e08a, 0x5f9440, layer * 0.8);
+        a.at([Math.sin(turn) * (0.016 + layer * 0.026), Math.cos(turn) * (0.016 + layer * 0.026), 0.058 - layer * 0.02], [0.2 + layer * 0.5, 0, -turn], () => {
+          a.ball(size, [0, 0, 0], tone, 2, { stretch: [1.1, 0.24, 1.15], rough: 0.17 });
+          a.tube([[0, size * 0.1, -size], [0, size * 0.27, 0], [0, size * 0.22, size * 0.95]], 0.0022, 0xeaf4c4, 4);
+          for (const side of SIDES) a.tube([[0, size * 0.26, -size * 0.2], [side * size * 0.55, size * 0.2, size * 0.45]], 0.0014, 0xeaf4c4, 3);
+        });
+      }
+      a.cylinder(0.014, 0.012, [0, 0, 0.002], 0xe6dfc0, 0.003, 9);
     });
     return a;
   },
   seeds: () => {
     const a = new Carver(4605, 0);
     a.good("jar", () => {
-      a.cylinder(0.052, 0.1, [0, 0, 0], 0xd8c08a, 0.008, 14);
-      a.cylinder(0.0545, 0.02, [0, 0, 0.1], TERRACOTTA, 0.004, 14);
-      a.ball(0.014, [0, 0, 0.124], CREAM, 1);
-      for (let i = 0; i < 18; i += 1) a.ball(0.0085, [Math.sin(i * 1.7) * 0.051, Math.cos(i * 1.7) * 0.051, 0.015 + (i % 5) * 0.017], i % 3 ? 0x3a332c : CREAM, 1, { stretch: [0.7, 0.7, 1.2] });
+      a.lathe([[0.046, 0], [0.052, 0.006], [0.052, 0.088], [0.044, 0.102]], [0, 0, 0], 0xd8c08a, 24, { smooth: 40 });
+      for (let i = 0; i < 40; i += 1) a.ball(0.0062, [Math.sin(i * 2.4) * 0.05, Math.cos(i * 2.4) * 0.05, 0.012 + (i / 40) * 0.074], [0x3a332c, 0xf2e6c8, 0xb8763a, 0xe6b04a][i % 4]!, 1, { stretch: [0.7, 0.7, 1.35], turn: [i, i * 2, 0] });
+      a.ring(0.045, 0.004, [0, 0, 0.102], JAR, 24, 6);
+      a.lathe([[0.041, 0.1], [0.045, 0.108], [0.043, 0.126], [0.036, 0.13], [0, 0.13]], [0, 0, 0], 0xb98a5a, 20, { smooth: 40, isOpen: true });
+      a.ring(0.049, 0.0018, [0, 0, 0.096], 0xc9a06a, 20, 4);
+      a.at([0.02, -0.0545, 0.05], [0, 0.16, 0.35], () => {
+        a.box([0.042, 0.002, 0.026], [0, 0, 0], 0xf3e2bd, 0.0006);
+        a.write("SEEDS", 0.0085, [0, -0.002, 0], 0x5a4632, [0, 0, 0], 0.0007);
+      });
     });
     return a;
   },
   comb: () => {
     const a = new Carver(4606, 0);
     a.good("tool", () => {
-      a.box([0.075, 0.12, 0.022], [0, 0.02, 0.028], 0xd4544a, 0.01);
-      a.cylinder(0.013, 0.12, [0, 0.08, 0.028], OAK, 0.004, 8, { turn: [-UP, 0, 0] });
-      for (let i = 0; i < 20; i += 1) a.cylinder(0.0026, 0.02, [((i % 4) - 1.5) * 0.017, -0.026 + Math.floor(i / 4) * 0.021, 0], CREAM, 0, 4);
+      a.plate(Array.from({ length: 20 }, (_, i): [number, number] => [Math.cos((i / 20) * TAU) * 0.035, Math.sin((i / 20) * TAU) * 0.062]), 0.016, [0, 0, 0.024], 0xb98a5a, 0.005);
+      a.plate(Array.from({ length: 20 }, (_, i): [number, number] => [Math.cos((i / 20) * TAU) * 0.029, Math.sin((i / 20) * TAU) * 0.055]), 0.004, [0, 0, 0.02], 0x8a3d4a, 0.001);
+      a.tube([[0, 0.055, 0.032], [0, 0.09, 0.034], [0, 0.13, 0.031], [0, 0.172, 0.034]], 0.0105, 0xb98a5a, 10, { smooth: 70 });
+      a.ball(0.0125, [0, 0.172, 0.034], 0xb98a5a, 2);
+      a.ring(0.0112, 0.002, [0, 0.078, 0.0335], BRASS, 14, 5, [UP, 0, 0]);
+      a.ring(0.009, 0.0016, [0, 0.19, 0.034], 0xd4544a, 12, 4, [0, UP, 0]);
+      for (let row = 0; row < 8; row += 1) for (let i = 0; i < 5; i += 1) {
+        const [x, y] = [(i - 2) * 0.0105 + (row % 2) * 0.004, (row - 3.5) * 0.0135];
+        if ((x / 0.027) ** 2 + (y / 0.052) ** 2 < 1) a.cylinder(0.0014, 0.02, [x, y, 0.001], 0xf6ecd4, 0, 4);
+      }
+      a.ball(0.012, [0.006, -0.02, 0.006], 0xe9b777, 1, { stretch: [1.6, 0.7, 0.4], rough: 0.4 });
     });
     return a;
   },
@@ -150,7 +245,7 @@ export const FURNITURE = {
     for (const x of SIDES) a.box([0.04, 0.36, 1.86], [x * (w / 2), 0.0, 0.93], OAK, 0.008);
     a.box([w, 0.02, 1.8], [0, 0.17, 0.93], blend(SAGE, CREAM, 0.4));
     for (const up of [0.08, ...boards, 1.86]) a.box([w, 0.36, 0.03], [0, 0, up - 0.016], OAK, 0.006);
-    board(a, 0.08, () => along(4, w - 0.1, (x, i) => a.at([x, 0, 0], [0, 0, 0], () => a.good("sack", () => sack(a, [SAGE, 0xe6b04a, 0x5b87a8, TERRACOTTA][i]!)))));
+    board(a, 0.08, () => along(4, w - 0.1, (x, i) => a.at([x, 0, 0], [0, 0, 0], () => a.good("sack", () => sack(a, [SAGE, MUSTARD, 0x5b87a8, TERRACOTTA][i]!)))));
     board(a, boards[0], () => along(8, w - 0.1, (x, i) => a.at([x, i % 2 ? 0.02 : -0.03, 0], [0, 0, a.random()], () => a.good("tin", () => tin(a, TOYS[i % TOYS.length]!)))));
     board(a, boards[1], () => along(6, w - 0.1, (x, i) => a.at([x, 0, 0], [0, 0, 0], () => {
       if (i % 2) a.good("toy_ball", () => {
