@@ -132,10 +132,11 @@ function isPassable(me: Mover, bicycle: Mover, ahead: number): boolean {
   if (me.build.halfWidth > WIDE || !bicycle.build.hugsKerb || me.build.hugsKerb) return false;
   const lengths = (me.build.length + bicycle.build.length) / 2;
   if (Math.abs(ahead) < lengths || me.passing.includes(bicycle)) return true;
-  const gate = me.route.gates.find(({ clear }) => clear > me.at);
-  if (!gate || gate.turn === "straight") return true;
   const passing = ((ahead + lengths) * me.build.cruise) / (me.build.cruise - bicycle.build.cruise);
-  return gate.line - me.at > Math.max(0, passing) + BACK_IN_LANE_BEFORE;
+  const isDoneBefore = (place: number) => place - me.at > Math.max(0, passing) + BACK_IN_LANE_BEFORE;
+  const gate = me.route.gates.find(({ clear }) => clear > me.at);
+  const bay = me.route.besideBays.find(({ to }) => to > me.at);
+  return (!gate || gate.turn === "straight" || isDoneBefore(gate.line)) && (!bay || isDoneBefore(bay.from));
 }
 
 export function lookAround(me: Mover, others: readonly Mover[]): void {

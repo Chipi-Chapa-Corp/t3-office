@@ -26,6 +26,7 @@ const RUNS = 13.6;
 type Person = ReturnType<typeof person>;
 type Crowd = (time: number) => readonly Person[];
 const person = (x: number, z: number) => ({ x, z, yaw: 0, speed: 0, halfLength: 0.3 });
+const describeCar = ({ x, z, speed, halfLength }: Traffic["cars"][number]) => `${(halfLength * 2).toFixed(1)} m at ${x.toFixed(1)}, ${z.toFixed(1)} v${speed.toFixed(1)}`;
 const nobody: Crowd = () => [];
 const thereAndBack = (time: number, seconds: number, reach: number) => Math.max(-reach, Math.min(reach, (Math.abs((time % (seconds * 2)) - seconds) - seconds / 2) * RUNS));
 
@@ -45,7 +46,8 @@ describe.each<{ quarters: readonly QuarterName[] }>([{ quarters: [] }, { quarter
 
   const watch = (traffic: Traffic, from: number, seconds: number, framesPerSecond: number, crowd: Crowd) => {
     const last = new Map<object, { x: number; z: number; speed: number }>();
-    const most = { backwards: 0, astray: 0, braking: 0, emergency: 0 };
+    const most = { backwards: 0, astray: 0, emergency: 0 };
+    const hard: string[] = [];
     const dt = 1 / framesPerSecond;
     for (let frame = 0; frame < seconds * framesPerSecond; frame += 1) {
       const time = from + frame * dt;
@@ -62,16 +64,21 @@ describe.each<{ quarters: readonly QuarterName[] }>([{ quarters: [] }, { quarter
         most.backwards = Math.max(most.backwards, -(dx * Math.sin(yaw) + dz * Math.cos(yaw)));
         most.astray = Math.max(most.astray, Math.hypot(dx, dz) - Math.max(speed, before.speed) * dt);
         const isStartled = people.some((someone) => Math.hypot(someone.x - x, someone.z - z) < BRAKES_FOR_PERSON_WITHIN);
-        const kind = isStartled ? "emergency" : "braking";
-        if (speed > 0.2) most[kind] = Math.max(most[kind], (before.speed - speed) / dt);
+        const braking = (before.speed - speed) / dt;
+        if (speed <= 0.2) continue;
+        if (isStartled) most.emergency = Math.max(most.emergency, braking);
+        else if (braking > HARDEST_BRAKING) {
+          const near = traffic.cars.filter((other) => other !== car && Math.hypot(other.x - x, other.z - z) < 20).map((other) => describeCar(other));
+          hard.push(`${time.toFixed(2)} s: ${describeCar(car)} brakes with ${braking.toFixed(1)}, near ${near.join(", ")}`);
+        }
       }
     }
-    return most;
+    return { ...most, hard };
   };
-  const expectSteady = ({ backwards, astray, braking, emergency }: ReturnType<typeof watch>) => {
+  const expectSteady = ({ backwards, astray, hard, emergency }: ReturnType<typeof watch>) => {
     expect(backwards).toBeLessThan(0.0005);
     expect(astray).toBeLessThan(0.03);
-    expect(braking).toBeLessThan(HARDEST_BRAKING);
+    expect(hard.slice(0, 12)).toEqual([]);
     expect(emergency).toBeLessThan(EMERGENCY_BRAKING + 0.01);
   };
   const onTheStreets: Crowd = (time) => {

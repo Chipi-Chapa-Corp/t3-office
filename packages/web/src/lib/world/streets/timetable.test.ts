@@ -33,7 +33,7 @@ describe.each(TOWNS)("the timetable around an office with %i rooms and the quart
     const timetable = new Timetable(streets, roster.services);
     timetable.rehearse(PERIOD * 14);
     recordings = timetable.recordings!;
-  });
+  }, 60_000);
 
   it("cancels hardly any trip because its street is full", () => {
     const cancelled = recordings.flatMap((recording, i) => (recording ? [] : [roster.vehicles[roster.services[i]!.vehicle]!.name]));

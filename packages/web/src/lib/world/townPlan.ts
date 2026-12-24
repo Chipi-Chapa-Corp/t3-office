@@ -275,7 +275,7 @@ export class TownPlan implements Relief {
     this.put(asset, (near[0] + far[0]) / 2, (near[1] + far[1]) / 2, Math.atan2(near[1] - far[1], far[0] - near[0]), [span / ROPE_SPAN, 1, 1], { isShadowless: true });
   }
 
-  skyline(from: Spot, to: Spot, lift: number): void {
+  skyline(from: Spot, to: Spot, lift: number, closed = 0.7): void {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
     const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
     let along = 0;
@@ -287,7 +287,7 @@ export class TownPlan implements Relief {
       const plot = plotOf({ ...design, ...footing });
       const isTaken = this.buildings.some((b) => overlaps(plotOf(b), plot));
       if (!isTaken) this.buildings.push({ ...design, ...footing, kind: lift === 0 ? "backdrop" : "horizon", floors: design.floors + lift });
-      along += isTaken ? STEP_ASIDE : design.w + (this.rnd() < 0.7 ? PARTY_GAP : 2 + this.rnd() * 4);
+      along += isTaken ? STEP_ASIDE : design.w + (this.rnd() < closed ? PARTY_GAP : 2 + this.rnd() * 4);
     }
   }
 }

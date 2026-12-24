@@ -15,6 +15,7 @@ const BERTH_RADIUS = 24;
 const SIDE_PULL = 2.6;
 const STRAIGHTEST = 1e-3;
 const ALWAYS = Number.MAX_VALUE;
+const PASSES = "|";
 
 export interface Gate {
   readonly junction: number;
@@ -65,6 +66,8 @@ export interface Limit {
   readonly pace: number;
 }
 
+type Stretch = Omit<Limit, "pace">;
+
 interface Cut {
   readonly id: string;
   readonly mark: number;
@@ -104,6 +107,7 @@ export class Route {
   readonly calls: readonly Call[];
   readonly signals: readonly Signal[];
   readonly limits: readonly Limit[];
+  readonly besideBays: readonly Stretch[];
 
   constructor(readonly plan: RoutePlan) {
     this.path = new Path(plan.path);
@@ -112,6 +116,7 @@ export class Route {
     this.calls = plan.calls;
     this.signals = plan.signals;
     this.limits = plan.limits;
+    this.besideBays = plan.segments.flatMap(({ id, start }, i) => (id.endsWith(PASSES) ? [{ from: start, to: plan.segments[i + 1]!.start }] : []));
   }
 
   static plan(streets: Streets, { lanes, handling, stays, limits: ordered }: Journey): RoutePlan {
@@ -134,7 +139,7 @@ export class Route {
       const stay = stays.find((other) => "bay" in other && other.bay === name);
       const mark = put(lane, from);
       if (!stay || !("bay" in stay)) {
-        cut(`${name}|`, mark);
+        cut(`${name}${PASSES}`, mark);
         bay.spots.forEach((along, spot) => {
           likenesses.push({ id: `${name}<${spot}`, mark, offset: 0, until: ALWAYS }, { id: `${name}>${spot}`, mark, offset: along + LEAVES_AFTER - from, until: ALWAYS });
         });
@@ -144,7 +149,7 @@ export class Route {
       const along = bay.spots[stay.spot]!;
       const shift = stay.halfWidth + KERB_GAP - LANE_WIDTH / 2 - bay.depth;
       cut(`${name}<${stay.spot}`, mark);
-      likenesses.push({ id: `${name}|`, mark, offset: 0, until: ALWAYS });
+      likenesses.push({ id: `${name}${PASSES}`, mark, offset: 0, until: ALWAYS });
       put(lane, along - 9, 0, BAY_RADIUS);
       put(lane, along - 3, shift, BAY_RADIUS);
       const arrival = put(lane, along - STANDS_WITHIN, shift);
