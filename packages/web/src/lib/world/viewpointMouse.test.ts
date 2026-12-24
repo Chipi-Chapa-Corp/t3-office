@@ -16,7 +16,7 @@ let viewpoint: Viewpoint;
 
 function wait(seconds: number, body = new Object3D(), head: Object3D | null = null, ridingBody: Object3D | null = null) {
   for (let frame = 0; frame < seconds * 30; frame++) {
-    viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, leastPitchAt: () => ANY_PITCH, rose: 0, eye: null, widens: 0, dt: 1 / 30 });
+    viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, space: null, leastPitchAt: () => ANY_PITCH, rose: 0, eye: null, widens: 0, dt: 1 / 30 });
   }
 }
 
