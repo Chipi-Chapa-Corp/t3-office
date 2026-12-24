@@ -1,6 +1,6 @@
-import { type CatMood, type CatNews, type ClientMessage, type OfficeLayout,catStage, isCatInReach } from "@t3-office/protocol";
+import { type CatMood, type CatNews, type ClientMessage, type OfficeLayout, catStage, isCatInReach } from "@t3-office/protocol";
 import * as THREE from "three";
-import { publicAssetUrl } from "../appUrl.ts";
+import { packFile } from "../models/packFiles.ts";
 import type { Offering } from "../offers/offer.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { unpackFigure } from "../people/figures.ts";
@@ -8,7 +8,7 @@ import { smooth } from "../people/form.ts";
 import type { Fur } from "../people/petting.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import { CAT } from "./beast.ts";
-import { CAT_PACK, unpackCat } from "./catPack.ts";
+import { unpackCat } from "./catPack.ts";
 import { type Arms, poseInArms } from "./inArms.ts";
 import { type Moment, blendMoments, journey } from "./journey.ts";
 import { Manner } from "./manner.ts";
@@ -61,7 +61,7 @@ export class Zaplatka {
   }
 
   async enter(crowd: Crowd): Promise<void> {
-    const response = await fetch(publicAssetUrl(`/${CAT_PACK}`));
+    const response = await fetch(packFile("cat"));
     if (!response.ok) throw new Error(`The cat answered ${response.status}`);
     const { near, far } = unpackCat(await response.arrayBuffer());
     const write = (target: Float32Array, start: number) => this.#rig.write(target, start, this.root.matrixWorld);

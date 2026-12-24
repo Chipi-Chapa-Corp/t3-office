@@ -2789,7 +2789,7 @@ export async function startOfficeServer(
         const relPath = path.relative(staticDir, filePath).replace(/\\/g, "/");
         const isImmutableAsset =
           (relPath.startsWith("assets/") &&
-            (ext === ".js" || ext === ".css" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
+            (ext === ".js" || ext === ".css" || ext === ".bin" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
           (/^(models|textures|sounds)\//.test(relPath) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
@@ -3188,7 +3188,7 @@ export async function startOfficeServer(
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
           thingDesk.leave(leavingId);
-          mail.leave(leavingId);
+          if (!closed) mail.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
