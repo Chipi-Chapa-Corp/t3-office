@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Clay, LUMP_OF_CLAY, readClay, RINGS, shapeClay, writeClay } from "./clay.ts";
 import { formOf } from "./potter.ts";
-import { hertzOf, MISSING, OLD_POTS, pitchOf, singsLike, songOf } from "./song.ts";
+import { Ear, hertzOf, hummedAt, MISSING, OLD_POTS, pitchOf, singsLike, PHRASE_SECONDS, songOf } from "./song.ts";
 
 const FRAME = 1 / 30;
 const HANDS_PER_SECOND = 0.5;
@@ -40,6 +40,22 @@ describe("the song of a pot", () => {
       expect(hertzOf(pitchOf(widest))).toBe(Math.min(...song.map(({ pitch }) => hertzOf(pitch))));
       expect(hertzOf(pitchOf(narrowest))).toBe(Math.max(...song.map(({ pitch }) => hertzOf(pitch))));
     }
+  });
+
+  it("reaches everybody whole, also when the picture stutters or the news comes late", () => {
+    const song = songOf(OLD_POTS[5]!);
+    const heardWith = (frame: number, late: number) => {
+      const ear = new Ear();
+      return Array.from({ length: Math.ceil((PHRASE_SECONDS - late) / frame) }, (_, i) => ear.catches("a", song, late + i * frame)).filter((note) => note !== null);
+    };
+    for (const frame of [1 / 144, 1 / 60, 1 / 12]) expect(heardWith(frame, 0)).toEqual(song);
+    expect(heardWith(1 / 60, 0.15)).toEqual(song);
+    expect(heardWith(1 / 60, 1.7)).toEqual(song.filter(({ from, steps }) => (from + steps) * 0.2 > 1.7));
+  });
+
+  it("is hummed by the potter with a gap where a phrase is missing", () => {
+    const phrases = OLD_POTS.map((_, nth) => hummedAt(640 + (nth + 0.5) * PHRASE_SECONDS)?.song ?? null);
+    expect(phrases).toEqual(OLD_POTS.map((clay, nth) => (nth === MISSING ? null : songOf(clay))));
   });
 
   it("survives being written down and read again", () => {

@@ -3,13 +3,15 @@ import type { BearerBody } from "../../things/bearerBody.ts";
 import { reachTo } from "../../things/holding.ts";
 import { KIT_UNIT } from "../../world/kitFormat.ts";
 import { Kit } from "../../world/kitMesh.ts";
+import type { Vec } from "../../world/sculptor.ts";
 import type { Guest, LiveRoom, Moment } from "../venue.ts";
-import { type Clay, heightOf, LUMP_OF_CLAY, radiusAt, shapeClay } from "./clay.ts";
+import { type Clay, heightOf, LUMP_OF_CLAY, radiusAt, readClay, shapeClay, writeClay } from "./clay.ts";
 import type { Throwing } from "./potter.ts";
 import { turnPot } from "./pot.ts";
 import { WHEEL, WHEELS } from "./sizes.ts";
-import { swishClay } from "./sounds.ts";
-import { followWork, NEW_CLAY, pressingOf, readWork, type WheelWork, writeWork } from "./wheelWork.ts";
+import { Ear, hertzOf, PHRASE_SECONDS, songOf, STEP_SECONDS } from "./song.ts";
+import { singPot, swishClay } from "./sounds.ts";
+import { followWork, LISTEN, NEW_CLAY, pressingOf, readWork, type WheelWork, writeWork } from "./wheelWork.ts";
 
 const FULL_SPEED = 13;
 const SPINS_UP = 1.6;
@@ -39,6 +41,8 @@ function kitOf(clay: Clay): Kit {
 export class PottersWheel {
   readonly #live: LiveRoom<WheelHead>;
   readonly #name: `wheel-${number}`;
+  readonly #song: `song-${number}`;
+  readonly #at: Vec;
   readonly #head: WheelHead;
   readonly #foot = new THREE.Matrix4();
   readonly #inWorld = new THREE.Matrix4();
@@ -47,12 +51,16 @@ export class PottersWheel {
   #work = FRESH;
   #speed = 0;
   #turned = 0;
+  #finger: number | null = null;
+  readonly #ear = new Ear();
 
   constructor(live: LiveRoom<WheelHead>, nth: 1 | 2) {
     this.#live = live;
     this.#name = `wheel-${nth}`;
+    this.#song = `song-${nth}`;
+    this.#at = WHEELS[nth - 1]!;
     this.#head = `head${nth}`;
-    this.#foot.setPosition(...WHEELS[nth - 1]!);
+    this.#foot.setPosition(...this.#at);
     this.#inWorld.multiplyMatrices(live.inWorld, this.#foot);
     this.#placeClay = live.sculpt(this.#kit, "clay");
   }
@@ -66,15 +74,17 @@ export class PottersWheel {
   }
 
   step({ dt, clock, held }: Moment, sitter: Guest | null, master: Throwing | null): void {
-    if (sitter?.isYou) this.#throw(held, dt);
+    if (sitter?.isYou) this.#throw(held, dt, clock);
     else this.#show(master ?? this.#follow(dt));
     this.#spin(sitter !== null || master?.isWorking === true, dt);
     const isPressed = this.#work.pressure > 0 && this.#speed > FULL_SPEED / 2;
-    if (isPressed && clock % SWISHES_EVERY < dt) this.#live.play(swishClay, WHEELS[this.#head === "head1" ? 0 : 1]!);
+    if (isPressed && clock % SWISHES_EVERY < dt) this.#live.play(swishClay, this.#at);
+    this.#sing(clock);
   }
 
   reach(body: BearerBody): void {
-    const { clay, level } = this.#work;
+    const { clay, level: pressedAt } = this.#work;
+    const level = this.#finger ?? pressedAt;
     const height = heightOf(clay);
     const radius = radiusAt(clay, level) + PALM;
     for (const [i, side] of SIDES.entries()) {
@@ -88,7 +98,21 @@ export class PottersWheel {
     return followWork(this.#work, told ? readWork(told.work) : FRESH, dt);
   }
 
-  #throw(held: ReadonlySet<string>, dt: number): void {
+  #songAt(clock: number): { readonly name: string; readonly clay: Clay; readonly second: number } | null {
+    const sung = this.#live.notes.read(this.#song);
+    const second = sung ? clock - sung.at / 1000 : Infinity;
+    return sung && second < PHRASE_SECONDS ? { name: `${sung.at}`, clay: readClay(sung.work), second } : null;
+  }
+
+  #sing(clock: number): void {
+    const sung = this.#songAt(clock);
+    this.#finger = sung && sung.second / PHRASE_SECONDS;
+    const note = sung && this.#ear.catches(sung.name, songOf(sung.clay), sung.second);
+    if (note) this.#live.play(singPot(hertzOf(note.pitch), note.steps * STEP_SECONDS), this.#at);
+  }
+
+  #throw(held: ReadonlySet<string>, dt: number, clock: number): void {
+    if (held.has(LISTEN) && !this.#songAt(clock)) this.#live.notes.write(this.#song, writeClay(this.#work.clay));
     const { up, out } = pressingOf(held);
     const { clay, level: from } = this.#work;
     const level = THREE.MathUtils.clamp(from + up * HANDS_PER_SECOND * dt, 0, 1);

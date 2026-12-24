@@ -8,7 +8,8 @@ import type { Guest, LiveRoom, Moment, Piece, Running } from "../venue.ts";
 import { DOOR, kilnAt } from "./firing.ts";
 import { AT_THE_WHEEL, leanOverWheel, standStraight, throwPot } from "./potter.ts";
 import { BESIDE_THE_WHEELS, KILN, KILN_AT, WHEELS } from "./sizes.ts";
-import { clankIron, crackle } from "./sounds.ts";
+import { Ear, hertzOf, hummedAt, STEP_SECONDS } from "./song.ts";
+import { clankIron, crackle, hum } from "./sounds.ts";
 import { PottersWheel, type WheelHead } from "./wheel.ts";
 
 export type Moving = "kilnDoor" | "kilnFire" | WheelHead;
@@ -65,6 +66,13 @@ export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: 
     live.direct(BESIDE_THE_WHEELS, { ...LOOKING_ON, yaw: yawTo(BESIDE_THE_WHEELS, watched) }, standStraight);
   };
 
+  const ear = new Ear();
+  const humAlong = (clock: number) => {
+    const hummed = hummedAt(clock);
+    const note = hummed && ear.catches(hummed.name, hummed.song, hummed.second);
+    if (note) live.play(hum(hertzOf(note.pitch), note.steps * STEP_SECONDS), WHEELS[0]!);
+  };
+
   const heat = (clock: number, dt: number) => {
     const { door, fire, isFiring } = kilnAt(live.notes.read("kiln"), clock * 1000);
     live.move("kilnDoor", placeKilnDoor(door));
@@ -89,6 +97,7 @@ export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: 
         if (sitter) live.bend(sitter, (skeleton) => work(wheel, skeleton, clock, true, 0));
       }
       mind(moment, sitters, isThrowing, master?.isWorking === true);
+      if (isThrowing) humAlong(clock);
       heat(clock, dt);
     },
   };

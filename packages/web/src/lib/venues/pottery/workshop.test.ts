@@ -3,10 +3,12 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Kit } from "../../world/kitMesh.ts";
-import type { Deed, Guest, LiveRoom, Piece, Room } from "../venue.ts";
+import type { Deed, Guest, LiveRoom, Piece, Ring, Room } from "../venue.ts";
+import { LUMP_OF_CLAY } from "./clay.ts";
 import { DOOR } from "./firing.ts";
 import { FIRING } from "./making.ts";
 import { BESIDE_THE_WHEELS, WHEELS } from "./sizes.ts";
+import { songOf } from "./song.ts";
 import { type Moving, openWorkshop } from "./workshop.ts";
 
 const ROOM: Room = { halfWidth: 3.8, back: -9.4, front: -0.2, height: 3.6, doorX: 2.6, paint: 0, seed: 1 };
@@ -19,6 +21,7 @@ class Watcher {
   keeperAt: Vec = [0, 0, 0];
   fire = 0;
   deeds: Deed[] = [];
+  heard: Ring[] = [];
   readonly #notes: Map<string, Bench>;
   readonly #name: string;
   readonly #running;
@@ -43,7 +46,7 @@ class Watcher {
       shine: (_, strength) => {
         this.fire = strength;
       },
-      play: ignore,
+      play: (ring) => void this.heard.push(ring),
       offer: (deed) => void this.deeds.push(deed),
       bend: ignore,
       direct: (at) => {
@@ -107,6 +110,18 @@ describe("the pottery", () => {
     expect(ann.isKeeperAtTheWheel).toBe(false);
     ann.see(START + 200);
     expect(ann.isKeeperAtTheWheel).toBe(true);
+  });
+
+  it("lets everybody hear the song of the pot you hold a finger on, once, note by note", () => {
+    const notes = new Map<string, Bench>();
+    const [ann, bob] = [new Watcher(notes, "ann"), new Watcher(notes, "bob")];
+    const seats = { ann: "wheel-1-1" };
+    for (const watcher of [ann, bob]) watcher.see(START, seats);
+    for (const watcher of [ann, bob]) watcher.heard = [];
+    ann.see(START, seats, ["KeyQ"]);
+    for (let i = 1; i < 150; i += 1) for (const watcher of [ann, bob]) watcher.see(START + i * FRAME, seats);
+    expect(ann.heard).toHaveLength(songOf(LUMP_OF_CLAY).length);
+    expect(bob.heard).toHaveLength(songOf(LUMP_OF_CLAY).length);
   });
 
   it("shuts the kiln, burns, and opens it again without anybody waiting for it", () => {
