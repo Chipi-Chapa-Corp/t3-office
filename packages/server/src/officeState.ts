@@ -18,6 +18,7 @@ import {
   type OfficeZone,
   type Perch,
   type Stance,
+  type T3ThreadSummary,
   type VoiceSourceKind,
 } from "@t3-office/protocol";
 import {
@@ -103,18 +104,12 @@ export class OfficeState {
         else activeBottom += 1;
       }
     }
-    const stableThreads = [...rawThreads].sort((a, b) => {
-      const slotA = this.#slotByThreadKey.get(`${a.hostId}:${a.id}`) ?? Number.MAX_SAFE_INTEGER;
-      const slotB = this.#slotByThreadKey.get(`${b.hostId}:${b.id}`) ?? Number.MAX_SAFE_INTEGER;
-      return slotA - slotB;
-    });
-    const colorByHostId = new Map<string, string>();
+    const slotOf = ({ hostId, id }: T3ThreadSummary) => this.#slotByThreadKey.get(`${hostId}:${id}`)!;
+    const stableThreads = [...rawThreads].sort((a, b) => slotOf(a) - slotOf(b));
     const hostMetaById = new Map<string, HostRoomMeta>();
     for (const host of this.#hosts.getHostSummaries()) {
-      const ownerColor = colorForUser(host.ownerName);
-      colorByHostId.set(host.id, ownerColor);
       hostMetaById.set(host.id, {
-        ownerColor,
+        ownerColor: colorForUser(host.ownerName),
         ownerName: host.ownerName,
         ownerUserId: host.ownerUserId ?? null,
         hostEnabled: host.enabled,
@@ -122,7 +117,6 @@ export class OfficeState {
     }
     this.#layout = buildOfficeLayout(
       stableThreads,
-      colorByHostId,
       this.#slotByThreadKey,
       hostMetaById,
       this.#hosts.getUnlockedKeys(),

@@ -18,16 +18,12 @@ const CUBICLE_GAP_X = 64;
 const CUBICLE_GAP_Y = 64;
 const ROOM_PAD_X = 52;
 const ROOM_GAP_X = 56;
-const MARGIN_X = 72;
+export const MARGIN_X = 72;
 const MARGIN_Y = 64;
-const HALLWAY_HEIGHT = 152;
+export const HALLWAY_HEIGHT = 152;
 const HALLWAY_GAP = 24;
-const FIXED_HALLWAY_Y = 2000;
+export const FIXED_HALLWAY_Y = 2000;
 const DOOR_WIDTH = 90;
-
-export const HALLWAY_ORIGIN_X = MARGIN_X;
-export const HALLWAY_ORIGIN_Y = FIXED_HALLWAY_Y;
-export const HALLWAY_BAND_HEIGHT = HALLWAY_HEIGHT;
 
 const ACCENT_PALETTE = [
   "#38bdf8",
@@ -161,7 +157,6 @@ export interface HostRoomMeta {
 
 export function buildOfficeLayout(
   threads: readonly T3ThreadSummary[],
-  colorByHostId?: ReadonlyMap<string, string>,
   slotByThreadKey?: ReadonlyMap<string, number>,
   hostMetaById?: ReadonlyMap<string, HostRoomMeta>,
   unlockedThreadKeys?: ReadonlySet<string>,
@@ -174,18 +169,11 @@ export function buildOfficeLayout(
     return sizeRoom(thread, index, slotByThreadKey?.get(key), cubicleSeats?.get(key));
   });
 
-  let maxTopHeight = MIN_ROOM_HEIGHT;
-  let maxBottomHeight = MIN_ROOM_HEIGHT;
-  for (const plan of plans) {
-    if (plan.isTop) {
-      maxTopHeight = Math.max(maxTopHeight, plan.height);
-    } else {
-      maxBottomHeight = Math.max(maxBottomHeight, plan.height);
-    }
-  }
-
-  const hallwayY = FIXED_HALLWAY_Y;
-  const bottomRowY = hallwayY + HALLWAY_HEIGHT + HALLWAY_GAP;
+  const maxBottomHeight = Math.max(
+    MIN_ROOM_HEIGHT,
+    ...plans.filter(({ isTop }) => !isTop).map(({ height }) => height),
+  );
+  const bottomRowY = FIXED_HALLWAY_Y + HALLWAY_HEIGHT + HALLWAY_GAP;
 
   let topCursorX = MARGIN_X;
   let bottomCursorX = MARGIN_X;
@@ -201,9 +189,9 @@ export function buildOfficeLayout(
     } else {
       bottomCursorX += roomW + ROOM_GAP_X;
     }
-    const roomY = isTop ? hallwayY - HALLWAY_GAP - roomH : bottomRowY;
+    const roomY = isTop ? FIXED_HALLWAY_Y -HALLWAY_GAP - roomH : bottomRowY;
     const hostMeta = hostMetaById?.get(thread.hostId);
-    const accent = hostMeta?.ownerColor ?? colorByHostId?.get(thread.hostId) ?? colorForIndex(index);
+    const accent = hostMeta?.ownerColor ?? colorForIndex(index);
     const roomId = `room:${thread.hostId}:${thread.id}`;
 
     const doorRect: Rect = {
@@ -301,7 +289,7 @@ export function buildOfficeLayout(
   const JANITOR_ROOM_W = 244;
   const JANITOR_ROOM_H = 210;
   const janitorX = topCursorX;
-  const janitorY = hallwayY - HALLWAY_GAP - JANITOR_ROOM_H;
+  const janitorY = FIXED_HALLWAY_Y -HALLWAY_GAP - JANITOR_ROOM_H;
   const janitorDoorRect: Rect = {
     x: janitorX + Math.floor((JANITOR_ROOM_W - DOOR_WIDTH) / 2),
     y: janitorY + JANITOR_ROOM_H - 12,
@@ -338,7 +326,7 @@ export function buildOfficeLayout(
 
   const hallwayRect: Rect = {
     x: MARGIN_X,
-    y: hallwayY,
+    y: FIXED_HALLWAY_Y,
     w: hallwayW,
     h: HALLWAY_HEIGHT,
   };
@@ -372,7 +360,7 @@ export function buildOfficeLayout(
     kind: "new_room_door",
     rect: {
       x: hallwayRect.x + hallwayRect.w + 28,
-      y: hallwayY + 18,
+      y: FIXED_HALLWAY_Y + 18,
       w: 142,
       h: HALLWAY_HEIGHT - 36,
     },
@@ -403,28 +391,14 @@ export function buildOfficeLayout(
 }
 
 export function findZoneAtPoint(layout: OfficeLayout, x: number, y: number): OfficeZone | null {
-  for (const zone of layout.zones) {
-    if (zone.kind === "cubicle" && pointInRect(x, y, zone.rect)) {
-      return zone;
-    }
-  }
-  for (const zone of layout.zones) {
-    if (zone.kind === "main_desk" && pointInRect(x, y, zone.rect)) {
-      return zone;
-    }
-  }
-  for (const room of layout.rooms) {
-    if (pointInRect(x, y, room.rect)) {
-      return layout.zones.find((z) => z.id === room.mainDeskZoneId) ?? null;
-    }
-  }
-  for (const zone of layout.zones) {
-    if (zone.kind === "vakhter" && pointInRect(x, y, zone.rect)) {
-      return zone;
-    }
-  }
-  if (pointInRect(x, y, layout.newRoomDoor.rect)) {
-    return layout.newRoomDoor;
-  }
-  return null;
+  const { rooms, zones, newRoomDoor } = layout;
+  const zoneAt = (kind: OfficeZone["kind"]) =>
+    zones.find((zone) => zone.kind === kind && pointInRect(x, y, zone.rect));
+  const room = rooms.find(({ rect }) => pointInRect(x, y, rect));
+  return (
+    zoneAt("cubicle") ??
+    zones.find(({ id }) => id === room?.mainDeskZoneId) ??
+    zoneAt("vakhter") ??
+    (pointInRect(x, y, newRoomDoor.rect) ? newRoomDoor : null)
+  );
 }
