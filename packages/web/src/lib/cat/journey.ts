@@ -1,4 +1,4 @@
-import { type CatPlan, type CatSpot, WORLD_SCALE, catPathMeters, catStage } from "@t3-office/protocol";
+import { type CatPlan, type CatSpot, WORLD_SCALE, catPathLength, catStage } from "@t3-office/protocol";
 import { smooth } from "../people/form.ts";
 import { mix } from "../world/sculptor.ts";
 import { type Track, stride } from "./gait.ts";
@@ -38,7 +38,7 @@ export function trackOf(plan: CatPlan): Track {
     return { x: fromX + sin * left, z: fromZ + cos * left };
   };
   return {
-    length: catPathMeters(plan),
+    length: catPathLength(plan) * WORLD_SCALE,
     at(way) {
       const [behind, before] = [pointAt(way - CORNER), pointAt(way + CORNER)];
       return { x: (behind.x + before.x) / 2, z: (behind.z + before.z) / 2, heading: Math.atan2(before.x - behind.x, before.z - behind.z) };
@@ -71,8 +71,9 @@ export function journey(plan: CatPlan, now: number): Moment {
     return { x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way === "start" ? 0 : track.length).heading : plan.from.angle, pose: POSES.stand };
   };
   if (stage.kind === "walking" && track) {
-    const effort = smooth(0, STARTS_WITHIN, Math.min(stage.meters, track.length - stage.meters));
-    return { ...track.at(stage.meters), y: 0, pose: blendPoses(POSES.stand, stride(track, stage.meters, plan.pace, effort), effort) };
+    const way = stage.walked * WORLD_SCALE;
+    const effort = smooth(0, STARTS_WITHIN, Math.min(way, track.length - way));
+    return { ...track.at(way), y: 0, pose: blendPoses(POSES.stand, stride(track, way, plan.pace, effort), effort) };
   }
   if (stage.kind === "leaving") {
     const rest = { ...restOf(plan.from), y: heightOf(plan.from) };

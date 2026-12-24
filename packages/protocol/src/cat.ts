@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { WORLD_SCALE } from "./office.ts";
 
 export const CatDoingSchema = z.enum(["stand", "sit", "loaf", "curl"]);
 export type CatDoing = z.infer<typeof CatDoingSchema>;
@@ -16,21 +15,21 @@ export const CatPlanSchema = z.object({
 });
 export type CatPlan = z.infer<typeof CatPlanSchema>;
 
-export const CAT_METERS_PER_SECOND = { walk: 0.62, trot: 1.6 } as const satisfies Readonly<Record<CatPlan["pace"], number>>;
+export const CAT_SPEED = { walk: 15.5, trot: 40 } as const satisfies Readonly<Record<CatPlan["pace"], number>>;
 export const CAT_HOP_MS = 900;
 
 export type CatStage =
   | { readonly kind: "leaving"; readonly share: number }
-  | { readonly kind: "walking"; readonly meters: number }
+  | { readonly kind: "walking"; readonly walked: number }
   | { readonly kind: "arriving"; readonly share: number }
   | { readonly kind: "resting"; readonly sinceMs: number };
 
-export function catPathMeters({ path }: CatPlan): number {
-  return path.slice(1).reduce((sum, { x, y }, i) => sum + Math.hypot(x - path[i]!.x, y - path[i]!.y), 0) * WORLD_SCALE;
+export function catPathLength({ path }: CatPlan): number {
+  return path.slice(1).reduce((sum, { x, y }, i) => sum + Math.hypot(x - path[i]!.x, y - path[i]!.y), 0);
 }
 
 export function catArrivesAt(plan: CatPlan): number {
-  return plan.startsAt + CAT_HOP_MS * 2 + (catPathMeters(plan) / CAT_METERS_PER_SECOND[plan.pace]) * 1000;
+  return plan.startsAt + CAT_HOP_MS * 2 + (catPathLength(plan) / CAT_SPEED[plan.pace]) * 1000;
 }
 
 export function catStage(plan: CatPlan, now: number): CatStage {
@@ -40,13 +39,13 @@ export function catStage(plan: CatPlan, now: number): CatStage {
   if (now >= arrivesAt) return { kind: "resting", sinceMs: now - arrivesAt };
   const left = arrivesAt - now;
   if (left < CAT_HOP_MS) return { kind: "arriving", share: 1 - left / CAT_HOP_MS };
-  return { kind: "walking", meters: ((sinceStart - CAT_HOP_MS) / 1000) * CAT_METERS_PER_SECOND[plan.pace] };
+  return { kind: "walking", walked: ((sinceStart - CAT_HOP_MS) / 1000) * CAT_SPEED[plan.pace] };
 }
 
 export function catGroundPoint(plan: CatPlan, now: number): { readonly x: number; readonly y: number } {
   const stage = catStage(plan, now);
   if (stage.kind !== "walking") return stage.kind === "leaving" ? plan.path[0]! : plan.path.at(-1)!;
-  let left = stage.meters / WORLD_SCALE;
+  let left = stage.walked;
   for (const [i, to] of plan.path.slice(1).entries()) {
     const from = plan.path[i]!;
     const length = Math.hypot(to.x - from.x, to.y - from.y);
