@@ -8,6 +8,7 @@ export interface Settling {
   readonly twist: number;
   readonly lean: number;
   readonly tucked: number;
+  readonly lifts: readonly [left: number, right: number];
 }
 
 const TUCKED = { across: 0.12, lower: 0.03, ahead: 0.28, shinsApart: 0.05 } as const;
@@ -20,7 +21,7 @@ const [ankleAt, crossed] = [new THREE.Vector3(), new THREE.Vector3()];
 const [soleTurn, legTurn] = [new THREE.Quaternion(), new THREE.Quaternion()];
 const intoBody = new THREE.Matrix4();
 
-export function settleHips({ gait: { bodyPivot }, legs }: BearerBody, { drop, twist, lean, tucked }: Settling): void {
+export function settleHips({ gait: { bodyPivot }, legs }: BearerBody, { drop, twist, lean, tucked, lifts }: Settling): void {
   bodyPivot.updateWorldMatrix(true, false);
   legs.forEach(({ ankle }, i) => {
     ankle.updateWorldMatrix(true, false);
@@ -41,7 +42,7 @@ export function settleHips({ gait: { bodyPivot }, legs }: BearerBody, { drop, tw
     const share = THREE.MathUtils.smoothstep(tucked, from, from + CROSSES.lasts);
     ankleAt.setFromMatrixPosition(foot);
     ankleAt.lerp(crossed.set(-side * TUCKED.across, ankleAt.y - TUCKED.lower, TUCKED.ahead + side * TUCKED.shinsApart), share).sub(hip.position);
-    ankleAt.y += liftOf(TUCKED.ahead, share);
+    ankleAt.y += liftOf(TUCKED.ahead, share) + lifts[i]!;
     const toAnkle = placeAnkle(legs[i]!, ankleAt);
     hip.quaternion.premultiply(legTurn.setFromAxisAngle(toAnkle, -side * KNEES_APART * share));
     legTurn.multiplyQuaternions(hip.quaternion, knee.quaternion).invert();
