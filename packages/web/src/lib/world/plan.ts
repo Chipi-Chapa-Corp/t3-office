@@ -51,9 +51,9 @@ export function boundsOf(footing: Footing, across: readonly [number, number], ou
 
 export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "barn";
 
-export type AccentKind = "cathedral" | "belfry" | "opera" | "brewery";
+export type AccentKind = "cathedral" | "minster" | "belfry" | "opera" | "brewery";
 
-export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "mural" | LandmarkKind | AccentKind;
+export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | LandmarkKind | AccentKind;
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 

@@ -68,9 +68,7 @@ async function loadPack(pack: PackName): Promise<void> {
   }
 }
 
-export function loadModel(key: ModelKey): Promise<void> {
-  const pack = packHolding(key);
-  if (!pack) return Promise.resolve();
+function requestPack(pack: PackName): Promise<void> {
   let load = packLoads.get(pack);
   if (!load) {
     load = loadPack(pack).catch(() => {
@@ -81,8 +79,13 @@ export function loadModel(key: ModelKey): Promise<void> {
   return load;
 }
 
+export function loadModel(key: ModelKey): Promise<void> {
+  const pack = packHolding(key);
+  return pack ? requestPack(pack) : Promise.resolve();
+}
+
 export function startBackgroundFurniturePreload(): void {
-  void loadModel("exterior/robot_cab");
+  void requestPack("furniture");
 }
 
 export function ensureFurnitureModel(kind: FurnitureKind): Promise<void> {

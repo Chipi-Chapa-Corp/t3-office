@@ -41,11 +41,11 @@ const FURNITURE_KINDS = [
   "synth_station",
 ] as const satisfies readonly FurnitureKind[];
 
-export type ModelKey = (typeof OFFICE_MODELS)[number] | `furniture/${FurnitureKind}` | "exterior/robot_cab" | "exterior/robot_bus";
+export type ModelKey = (typeof OFFICE_MODELS)[number] | `furniture/${FurnitureKind}`;
 
 export const MODEL_PACKS = {
   office: OFFICE_MODELS,
-  furniture: ["exterior/robot_cab", "exterior/robot_bus", ...FURNITURE_KINDS.map((kind) => `furniture/${kind}` as const)],
+  furniture: FURNITURE_KINDS.map((kind) => `furniture/${kind}` as const),
 } as const satisfies Readonly<Record<string, readonly ModelKey[]>>;
 
 export type PackName = keyof typeof MODEL_PACKS;
