@@ -7,6 +7,7 @@ import { FRONT, REAR, WHEEL } from "./things/kinds/scooter.ts";
 import { CAN } from "./things/kinds/sprayCans.ts";
 import { CANS, RACK, RAIL } from "./things/racks.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
+import { putBellOn } from "./tableBell.ts";
 
 export const ANIMATED_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
   "plant",
@@ -239,6 +240,7 @@ export function createFurnitureMesh(
   let group: THREE.Group;
   if (loaded) {
     group = loaded;
+    if (kind === "meeting_table") putBellOn(group);
     if (kind === "jukebox") group.add(buildRecordRail());
   } else {
     group = new THREE.Group();
