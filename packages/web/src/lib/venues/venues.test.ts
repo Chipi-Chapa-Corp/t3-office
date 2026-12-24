@@ -16,6 +16,7 @@ import { openParcel } from "../world/parcel.ts";
 import { toWorldSpot } from "../world/plan.ts";
 import type { Shop } from "../world/shopPlan.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
+import { HALL_WALLS } from "./hallWalls.ts";
 import { VENUES } from "./index.ts";
 import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
 import { premisesOf, roomOf } from "./premises.ts";
@@ -92,6 +93,10 @@ function findReachable(shop: Shop, colliders: readonly Collider[]): (readonly [n
   }
   return reached;
 }
+
+it("gives every hall walls that people can see", () => {
+  expect(VENUES.filter(({ trade, hall }) => hall && !HALL_WALLS[trade]).map(({ name }) => name)).toEqual([]);
+});
 
 describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venue %s", (name, trade) => {
   it("stays within its budget", () => {

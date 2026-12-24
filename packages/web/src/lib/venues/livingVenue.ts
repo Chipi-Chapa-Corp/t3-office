@@ -1,4 +1,4 @@
-import { BODY_SLAB, type Collider, placeSolids, TOWN_SEAT } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, placeSolids, raiseCollider, TOWN_SEAT } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
@@ -7,6 +7,7 @@ import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch } from "../world/kitBatch.ts";
+import { BLOCK_Y } from "../world/levels.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
@@ -47,8 +48,11 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
   return pieces.flatMap((piece) => {
     const { x, y, z, rotY } = standPiece(shop, piece);
     const [sx, sy, sz] = piece.scale ?? [1, 1, 1];
-    const raised = solids[piece.asset]!.map((shape) => ({ ...shape, bottom: shape.bottom + piece.at[1] / sy, top: shape.top + piece.at[1] / sy }));
-    return placeSolids([{ model: "piece", x, y, z, rotY, sx, sy, sz }], { piece: raised.filter(({ top }) => top * sy > BODY_SLAB.from) });
+    const storey = piece.at[1] < BODY_SLAB.to ? 0 : piece.at[1];
+    const up = (piece.at[1] - storey) / sy;
+    const raised = solids[piece.asset]!.map((shape) => ({ ...shape, bottom: shape.bottom + up, top: shape.top + up }));
+    const colliders = placeSolids([{ model: "piece", x, y, z, rotY, sx, sy, sz }], { piece: raised.filter(({ top }) => top * sy > BODY_SLAB.from) });
+    return colliders.map((collider) => raiseCollider(collider, storey));
   });
 }
 
@@ -69,7 +73,7 @@ export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, k
   yield;
   const glass = glazeRoom(stance, panes);
   yield;
-  const colliders = collidePieces(stance, pieces, solids);
+  const colliders = collidePieces(stance, pieces, solids).map((collider) => raiseCollider(collider, stance.y - BLOCK_Y));
   yield;
   return new LivingVenue(name, stance, room, { furnishing, placements, batch, glass, colliders }, venue, benches);
 }
