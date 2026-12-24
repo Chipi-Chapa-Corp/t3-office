@@ -1030,7 +1030,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   });
   const coverOf = (at: THREE.Vector3, avatarId: string): Cover => {
     const seatId = propsRef.current.avatarStore.get(avatarId)?.sittingOnId;
-    return seatId && carrierOf(seatId) ? "room" : exteriorRef.current!.shelterAt(at);
+    return seatId && carrierOf(seatId) ? "room" : exteriorRef.current!.rainCoverAt(at);
   };
   const getHandsWorld = (): HandsWorld | null => {
     const { selfId, avatarStore, layout } = propsRef.current;
