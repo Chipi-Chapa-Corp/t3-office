@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
+import { SIP } from "../thingSounds.ts";
 
 const HEIGHT = 0.15;
 const RIM = 0.047;
@@ -34,7 +35,7 @@ export const coffee: ThingSpec = {
     seconds: 1.3,
     hold: { ...gripped([0, 1.54, 0.19], TIPPED, LIP), hands: [palm, null], gaze: -0.14, view: gripped([0, -0.12, 0.17], TIPPED, LIP) },
   },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playSip(loudness) : sounds.playBallKnock(loudness * 0.1)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(SIP, loudness) : sounds.cue("ballKnock", loudness * 0.1)),
 };
 
 export const water: ThingSpec = {

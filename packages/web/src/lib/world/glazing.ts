@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { footfallUniforms } from "./footfall.ts";
 import { kitUniforms, VERTEX_HEAD, VERTEX_PROJECT } from "./kitBatch.ts";
 import { MATTE_CODE } from "./kitFormat.ts";
@@ -21,9 +22,11 @@ const FRAGMENT_HEAD = `
 varying vec3 vTone;
 varying vec3 vSpot;
 flat varying float vCode;
+flat varying float vFooting;
 flat varying float vState;
 uniform float uNight;
 uniform vec3 uSkyTone;
+${CUTAWAY_GLSL}
 `;
 
 const FRAGMENT_COLOR = `
@@ -32,6 +35,8 @@ if (vCode == ${GLOW_CODE}.0) {
 } else if (vCode == ${MATTE_CODE}.0) {
   diffuseColor = vec4(vec3(0.02, 0.03, 0.07), 1.0) * vTone.r * mix(0.66, 0.45, uNight);
 } else {
+  float whole = wholeness(vState);
+  if (whole < 0.5 && isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), 0.15, stopAt(vSpot), 1.0)) discard;
   vec3 toEye = normalize(cameraPosition - vSpot);
   vec3 facing = normalize(cross(dFdx(vSpot), dFdy(vSpot)));
   float grazing = pow(1.0 - abs(dot(toEye, facing)), 3.0);
@@ -41,7 +46,7 @@ if (vCode == ${GLOW_CODE}.0) {
   float daylight = 1.0 - uNight * 0.8;
   float cover = 0.1 + grazing * 0.5 * mirrored + streak * 0.16 * daylight;
   vec3 cabinLight = vec3(1.0, 0.72, 0.38) * 0.34 * smoothstep(0.2, 0.6, uNight) * step(${LACQUER_CODE}.0, vCode);
-  diffuseColor = vec4(mix(uSkyTone, vec3(1.0), 0.35 + streak * 0.4) * daylight * cover + cabinLight, cover);
+  diffuseColor = vec4(mix(uSkyTone, vec3(1.0), 0.35 + streak * 0.4) * daylight * cover + cabinLight, cover) * (1.0 - shareGone(whole));
 }
 `;
 
@@ -59,7 +64,7 @@ export function createGlazingMaterial(): THREE.MeshBasicMaterial {
   });
   material.customProgramCacheKey = () => "world-glazing";
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, windUniforms, footfallUniforms);
+    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}\nuniform vec3 uSunward;\nuniform float uNight;`)
       .replace("#include <project_vertex>", CAST_SHADE);
