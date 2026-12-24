@@ -1,7 +1,7 @@
 import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
-import { CARS, FAR, FLEET, TRAM, TRAM_SECTION } from "./vehicles/catalog.ts";
+import { CARS, FAR, FLEET, TRAM, TRAM_SECTION, TRAM_TAIL } from "./vehicles/catalog.ts";
 import { specOf } from "../things/catalog.ts";
 import { AT_REST } from "../things/thing.ts";
 import { planGarden } from "./gardenPlan.ts";
@@ -93,7 +93,7 @@ describe("models made by code", () => {
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
-    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, TRAM));
+    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, TRAM, TRAM_TAIL));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
   });
 
@@ -120,7 +120,7 @@ describe("models made by code", () => {
   });
 
   it("are vehicles as long and wide as the traffic believes, standing on the road", () => {
-    const sizes = [...CARS.map((name) => ({ name, ...FLEET[name] })), { name: TRAM, ...TRAM_SECTION }];
+    const sizes = [...CARS.map((name) => ({ name, ...FLEET[name] })), { name: TRAM, ...TRAM_SECTION }, { name: TRAM_TAIL, ...TRAM_SECTION }];
     for (const { name, length, halfWidth } of sizes) {
       for (const model of [name, name + FAR]) {
         const geometry = kit.get(model)!;
@@ -137,7 +137,7 @@ describe("models made by code", () => {
 
   it("stay light enough to draw a whole street of them", () => {
     const triangles = (name: string) => kit.get(name)!.getIndex()!.count / 3;
-    for (const name of [...CARS, TRAM]) {
+    for (const name of [...CARS, TRAM, TRAM_TAIL]) {
       expect(triangles(name), name).toBeLessThan(12000);
       expect(triangles(name + FAR), name).toBeLessThan(1600);
     }

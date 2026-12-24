@@ -101,6 +101,7 @@ export const FLEET = {
 export type CarName = keyof typeof FLEET;
 export const CARS = Object.keys(FLEET) as CarName[];
 export const TRAM = "tram";
+export const TRAM_TAIL = "tram_tail";
 export const TRAM_SPEED = 6.6;
 export const TRAM_SECTION = {
   length: 6.1,

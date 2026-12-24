@@ -3,7 +3,7 @@ import { planCity, type CityFrame } from "./cityPlan.ts";
 import { UNPAINTED } from "./plan.ts";
 import { drive } from "../driving.ts";
 import { isGreen, Traffic } from "./traffic.ts";
-import { TRAM } from "./vehicles/catalog.ts";
+import { TRAM, TRAM_TAIL } from "./vehicles/catalog.ts";
 import { LIGHTS } from "./vehicles/fleet.ts";
 
 const FRAME: CityFrame = {
@@ -51,7 +51,7 @@ describe("city traffic", () => {
   it("turns the wheels exactly as far as the car has rolled and lights the brake lamps when it slows down", () => {
     const plan = planCity(FRAME, UNPAINTED);
     const traffic = new Traffic(plan);
-    const cars = traffic.rides.filter(({ asset }) => asset !== TRAM);
+    const cars = traffic.rides.filter(({ asset }) => asset !== TRAM && asset !== TRAM_TAIL);
     let braked = 0;
     traffic.step(STEP, 0, 0, []);
     for (let frame = 0; frame < 40 / STEP; frame += 1) {

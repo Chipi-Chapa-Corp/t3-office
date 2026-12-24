@@ -5,7 +5,7 @@ import { type CityPlan, type Lane, ROAD_Y, type RoadGate } from "./cityPlan.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import type { Kit } from "./kit.ts";
-import { type CarName, CARS, FLEET, TRAM, TRAM_SECTION, TRAM_SPEED, type Undercarriage } from "./vehicles/catalog.ts";
+import { type CarName, CARS, FLEET, TRAM, TRAM_SECTION, TRAM_SPEED, TRAM_TAIL, type Undercarriage } from "./vehicles/catalog.ts";
 import { Fleet, LIGHTS, type Ride } from "./vehicles/fleet.ts";
 
 const PHASE_SECONDS = 9;
@@ -56,7 +56,7 @@ const parkedRide = (asset: string, wheels: Undercarriage, tint: number): MovingR
 
 function assembleTram(): Pick<Vehicle, "length" | "softness" | "coaches"> & { readonly speed: number; readonly halfWidth: number } {
   const { length, halfWidth, wheels } = TRAM_SECTION;
-  const coaches = [1, -1].map((end): Coach => ({ ride: parkedRide(TRAM, wheels, 0xffffff), ahead: end * (length / 2 + COUPLING), isTurned: end < 0 }));
+  const coaches = [1, -1].map((end): Coach => ({ ride: parkedRide(end > 0 ? TRAM : TRAM_TAIL, wheels, 0xffffff), ahead: end * (length / 2 + COUPLING), isTurned: end < 0 }));
   return { length: (length + COUPLING) * 2, softness: 0.25, coaches, speed: TRAM_SPEED, halfWidth };
 }
 

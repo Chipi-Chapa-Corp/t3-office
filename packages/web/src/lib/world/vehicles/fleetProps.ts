@@ -1,7 +1,7 @@
 import type { PackedGeometry } from "../kitFormat.ts";
 import { Carver } from "../carver.ts";
 import { blend, GLOW_CODE, Sculptor, type Vec } from "../sculptor.ts";
-import { CARS, FAR, FLEET, GLAZING, GROUND, TRAM, TRAM_SECTION, WHEEL, WHEEL_STYLES } from "./catalog.ts";
+import { CARS, FAR, FLEET, GLAZING, GROUND, TRAM, TRAM_SECTION, TRAM_TAIL, WHEEL, WHEEL_STYLES } from "./catalog.ts";
 import { type CarvedCar, carveCar } from "./cars.ts";
 import { carveTramSection } from "./tram.ts";
 import { carveWheel } from "./trim.ts";
@@ -53,5 +53,5 @@ export function carveFleet(): [string, PackedGeometry][] {
     carveWheel(a, style);
     return [WHEEL + style, a.build()];
   });
-  return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, carveTramSection), ...wheels];
+  return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, (isFar) => carveTramSection(isFar, false)), ...carveModel(TRAM_TAIL, TRAM_SECTION, (isFar) => carveTramSection(isFar, true)), ...wheels];
 }
