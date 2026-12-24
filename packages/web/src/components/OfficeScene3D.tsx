@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/atmosphereEngine.ts";
+import { createProductionAtmospherePipeline } from "../lib/atmosphereEngine.ts";
 import { reachLaunchStage } from "../lib/launchTimings.ts";
 import { pageValue, setPageValue } from "../lib/pageState.ts";
-import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
+import { askExtensionsEarly, whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
   CAR_KNOCKDOWN_MS,
@@ -155,6 +155,7 @@ import {
   getModelLoadProgress,
   onModelsReady,
   preloadOfficeModels,
+  startBackgroundFurniturePreload,
   prioritizeFurnitureModels,
   tintNamedMaterial,
 } from "../lib/modelLoader.ts";
@@ -1718,14 +1719,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       materializingZonesRef.current.size > 0
         ? new Set(materializingZonesRef.current.keys())
         : undefined;
-    const prevExt = !forceExteriorRebuild ? exteriorRef.current : null;
-    const prevWalkMaxZ = prevExt ? prevExt.centerZ + prevExt.walkInnerHalfD : undefined;
     const built = buildOfficeWorld3D(
       activeLayout,
       maxAniso,
       reservedRects,
       unbatchedIds,
-      prevWalkMaxZ,
       replaced ?? undefined,
     );
     for (const rig of built.agentRigs) {
@@ -1748,20 +1746,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rig.stationGroup.updateMatrixWorld(true);
       }
     }
-    const fp = built.exteriorFootprint;
-    const b = built.bounds;
-    const fitsExistingExterior =
-      !forceExteriorRebuild &&
-      prevExt !== null &&
-      b.minX >= prevExt.centerX - prevExt.walkInnerHalfW + 0.55 &&
-      b.maxX <= prevExt.centerX + prevExt.walkInnerHalfW - 0.55 &&
-      b.minZ >= prevExt.centerZ - prevExt.walkInnerHalfD + 0.55 &&
-      b.maxZ <= prevExt.centerZ + prevExt.walkInnerHalfD - 0.55;
     const skateparkRect = getSkateparkWorldRect(activeLayout);
-    if (!fitsExistingExterior) {
-      exteriorRef.current = new Neighbourhood(activeLayout, fp);
-    }
-    things.stage.settle(exteriorRef.current!.things, new ThingAreas(activeLayout, exteriorRef.current!));
+    exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current);
+    things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current));
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {
       skateparkRef.current = { key: skateparkKey, mesh: buildSkateparkMesh(activeLayout) };
@@ -3341,6 +3328,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
+    askExtensionsEarly(renderer);
     const renderGraph = new RenderGraph(scene);
     const cameraView = new CameraView();
     const programKeeper = new ProgramKeeper();
@@ -3430,11 +3418,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     shadowTexRef.current = shadowTex;
 
     let sceneReadyReported = false;
-    atmosphere.compilePostProcessing();
+    atmosphere.compilePostProcessing(worldStage.paintMaterial);
     reachLaunchStage("graphics");
     const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
     let unmounted = false;
-    const compileHiddenShaders = async () => {
+    const finishBehindTheScenes = async () => {
+      startBackgroundFurniturePreload();
+      if (atmosphere.isSoftwareGpu) return;
+      await worldStage.openSky();
       for (const drawable of renderGraph.allToCompile()) {
         if (shaderGate.isOpenFor(drawable)) continue;
         await new Promise(requestAnimationFrame);
@@ -4573,7 +4564,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       rainSlotHash(slot, seed) < 0.28 &&
       !(rainSlotHash(slot - 1, seed) < 0.28 && rainSlotHash(slot - 2, seed) < 0.28);
 
-    const isSoftwareGpu = detectSoftwareWebGL(renderer);
+    const { isSoftwareGpu } = atmosphere;
     let qualityTier: ShadowQualityTier = isSoftwareGpu ? 2 : 0;
     if (isSoftwareGpu) {
       const swDpr = Math.min(window.devicePixelRatio || 1, 0.8);
@@ -7285,6 +7276,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       renderGraph.update(camera);
+      renderGraph.uploadTextures(renderer);
       const drawsFrame =
         sceneReadyReported ||
         (worldRef.current !== null &&
@@ -7302,7 +7294,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         reachLaunchStage("shaders");
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
-          return compileHiddenShaders();
+          return finishBehindTheScenes();
         });
       }
     };

@@ -14,8 +14,8 @@ import { raiseBuildings, type RaisedBlock } from "./architecture.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import { inQuad, type Placement } from "./plan.ts";
-import { collideFurnishing, isSteppedOver, SHRUBS, SOFT_PROPS, STEP_OVER } from "./solids.ts";
+import { inQuad, type Placement, SHRUBS } from "./plan.ts";
+import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
 import { carveKit } from "./workshop.ts";
 

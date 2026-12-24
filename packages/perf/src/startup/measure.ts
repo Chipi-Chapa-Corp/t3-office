@@ -27,6 +27,7 @@ interface Probe {
   percents: Array<readonly [number, string]>;
   longTasks: Array<readonly [number, number]>;
   programs: Array<readonly [number, string]>;
+  rushed: Array<readonly [number, string]>;
   shaderWaits: Array<readonly [number, number]>;
   shaderWaitMs: number;
   frames: number[];
@@ -41,7 +42,7 @@ declare global {
 
 function installProbe(): void {
   if (!location.hostname.endsWith(".discordsays.com")) return;
-  const probe: Probe = { marks: {}, percents: [], longTasks: [], programs: [], shaderWaits: [], shaderWaitMs: 0, frames: [] };
+  const probe: Probe = { marks: {}, percents: [], longTasks: [], programs: [], rushed: [], shaderWaits: [], shaderWaitMs: 0, frames: [] };
   window.startupProbe = probe;
   const mark = (name: string) => void (probe.marks[name] ??= performance.now());
   new PerformanceObserver((list) => {
@@ -61,10 +62,14 @@ function installProbe(): void {
   };
   requestAnimationFrame(countFrame);
   const gl = WebGL2RenderingContext.prototype;
+  const COMPLETION_STATUS = 0x91b1;
+  const requestedInThisTask = new Map<WebGLProgram, string>();
   const linkProgram = gl.linkProgram;
   gl.linkProgram = function (program) {
     const source = this.getAttachedShaders(program)!.map((shader) => this.getShaderSource(shader)).join("\n");
     probe.programs.push([performance.now(), source]);
+    if (requestedInThisTask.size === 0) setTimeout(() => requestedInThisTask.clear());
+    requestedInThisTask.set(program, source);
     linkProgram.call(this, program);
   };
   const getProgramParameter = gl.getProgramParameter;
@@ -74,6 +79,10 @@ function installProbe(): void {
     const waited = performance.now() - startedAt;
     probe.shaderWaitMs += waited;
     if (waited > 1) probe.shaderWaits.push([startedAt, waited]);
+    if (name !== COMPLETION_STATUS && requestedInThisTask.has(program)) {
+      probe.rushed.push([startedAt, requestedInThisTask.get(program)!]);
+      requestedInThisTask.delete(program);
+    }
     return value;
   };
   const NativeWebSocket = window.WebSocket;
@@ -109,6 +118,7 @@ interface Launch {
   readonly gpuProcessCpuMs: number;
   readonly shaderWaitMs: number;
   readonly programs: number;
+  readonly rushed: Probe["rushed"];
   readonly shaderBytes: number;
   readonly shaders: Probe["programs"];
   readonly shaderWaits: Probe["shaderWaits"];
@@ -133,6 +143,16 @@ async function cpuClock(page: CDPSession, browser: CDPSession): Promise<{ readon
   };
 }
 
+async function whenGpuRests(page: CDPSession, browser: CDPSession): Promise<void> {
+  let { gpu } = await cpuClock(page, browser);
+  for (let busyMs = Infinity; busyMs > 40; ) {
+    await sleep(400);
+    const now = (await cpuClock(page, browser)).gpu;
+    busyMs = now - gpu;
+    gpu = now;
+  }
+}
+
 async function launch(context: BrowserContext, discord: FakeDiscord, name: string): Promise<Launch> {
   const page = await context.newPage();
   if (process.env.DEBUG) page.on("console", (message) => console.error("console:", message.text().slice(0, 300)));
@@ -147,6 +167,7 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
   }
   await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
   const browserCdp = await context.browser()!.newBrowserCDPSession();
+  await whenGpuRests(cdp, browserCdp);
   const cpuBefore = await cpuClock(cdp, browserCdp);
   discord.transfers.length = 0;
   const clickedAt = await page.evaluate(() => {
@@ -198,6 +219,7 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
     gpuProcessCpuMs: cpuAfter.gpu - cpuBefore.gpu,
     shaderWaitMs: probe.shaderWaitMs,
     programs: probe.programs.length,
+    rushed: probe.rushed.map(([at, source]) => [at + offset, describeProgram(source)]),
     shaderBytes: probe.programs.reduce((total, [, source]) => total + source.length, 0),
     shaders: probe.programs.map(([at, source]) => [at + offset, describeProgram(source)]),
     frames: probe.frames.map((at) => at + offset),
@@ -236,6 +258,7 @@ function report(name: string, launches: readonly Launch[]): void {
       `gpu process cpu ${spread((run) => run.gpuProcessCpuMs)}`,
       `shader wait ${spread((run) => run.shaderWaitMs)}`,
       `programs ${spread((run) => run.programs)}`,
+      `rushed programs ${spread((run) => run.rushed.length)}`,
       `shader KB ${spread((run) => run.shaderBytes / 1024)}`,
       `requests ${spread((run) => run.requests)}`,
       `KB ${spread((run) => run.bytes / 1024)}`,
@@ -248,6 +271,7 @@ interface Budget {
   readonly requests: number;
   readonly kilobytes: number;
   readonly programs: number;
+  readonly rushedPrograms: number;
 }
 
 function findOverruns(name: string, launches: readonly Launch[], budget: Budget): string[] {
@@ -255,6 +279,7 @@ function findOverruns(name: string, launches: readonly Launch[], budget: Budget)
     requests: quantile(launches.map((run) => run.requests), 0.5),
     kilobytes: Math.ceil(quantile(launches.map((run) => run.bytes), 0.5) / 1024),
     programs: quantile(launches.map((run) => run.programs), 0.5),
+    rushedPrograms: quantile(launches.map((run) => run.rushed.length), 0.5),
   };
   return (Object.keys(measured) as Array<keyof Budget>)
     .filter((key) => measured[key] > budget[key])
@@ -291,7 +316,6 @@ for (let run = -1; run < Number(options.runs); run += 1) for (const { name, disc
   await context.addInitScript("globalThis.__name = (target) => target;");
   await context.addInitScript(installProbe);
   const first = await launch(context, discord, `${name}-cold-${run}`);
-  await sleep(1500);
   const second = await launch(context, discord, `${name}-warm-${run}`);
   if (run >= 0 || options.runs === "0") {
     cold.push(first);
