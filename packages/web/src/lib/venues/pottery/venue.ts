@@ -34,6 +34,7 @@ function furnishPieces(room: Room): Piece[] {
   const wall = back + 0.4;
   return [
     { asset: "platform", at: [-halfWidth + PLATFORM.width / 2, 0, PLATFORM.out] },
+    { asset: "platform_step", at: [-halfWidth + PLATFORM.width / 2 + PLATFORM.step.aside, 0, PLATFORM.out - (PLATFORM.depth + PLATFORM.step.tread) / 2] },
     { asset: "kiln", at: KILN_AT },
     ...KILN.shelves.map((up): Piece => ({ asset: "kiln_shelf", at: [KILN_AT[0], up, KILN_AT[2]] })),
     ...WHEELS.map((at): Piece => ({ asset: "wheel", at })),
