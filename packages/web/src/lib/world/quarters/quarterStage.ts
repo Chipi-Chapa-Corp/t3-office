@@ -1,3 +1,4 @@
+import type { QuarterName } from "@t3-office/protocol";
 import * as THREE from "three";
 import { placeHome } from "../../things/homes.ts";
 import type { ThingStage } from "../../things/thingStage.ts";
@@ -13,6 +14,7 @@ import type { Quarter, StandingQuarter } from "./quarter.ts";
 import type { QuarterBlueprint } from "./quarterBlueprint.ts";
 
 const SEEN_FROM_AFAR = 3;
+const offset = new THREE.Vector3();
 
 export interface StageView {
   readonly eye: THREE.Vector3;
@@ -56,6 +58,53 @@ class Site<T> implements Fixture {
   }
 }
 
+class Layer<T> {
+  readonly #parent: THREE.Group;
+  readonly #raise: (origin: T, kit: Kit, things: ThingStage) => Iterator<Fixture, void>;
+  #shown: Site<T> | null = null;
+  #rising: Site<T> | null = null;
+
+  constructor(parent: THREE.Group, raise: (origin: T, kit: Kit, things: ThingStage) => Iterator<Fixture, void>) {
+    this.#parent = parent;
+    this.#raise = raise;
+  }
+
+  build(origin: T, kit: Kit, things: ThingStage): boolean {
+    if ((this.#rising ?? this.#shown)?.origin !== origin) {
+      this.#rising?.dispose();
+      this.#rising = new Site(origin, this.#raise(origin, kit, things));
+      this.#rising.root.visible = this.#shown === null;
+      this.#parent.add(this.#rising.root);
+    }
+    if (!this.#rising) return false;
+    if (this.#rising.build()) return true;
+    this.#shown?.dispose();
+    this.#shown = this.#rising;
+    this.#shown.root.visible = true;
+    this.#rising = null;
+    return true;
+  }
+
+  view(view: StageView, isNear: boolean): void {
+    this.#shown?.view(view, isNear);
+    this.#rising?.view(view, isNear);
+  }
+
+  shift(x: number, z: number): void {
+    if (!this.#shown) return;
+    this.#shown.root.position.add(offset.set(x, 0, z));
+    this.#shown.root.updateMatrixWorld(true);
+  }
+
+  clear(): boolean {
+    const isCleared = this.#shown !== null || this.#rising !== null;
+    this.#shown?.dispose();
+    this.#rising?.dispose();
+    this.#shown = this.#rising = null;
+    return isCleared;
+  }
+}
+
 function isTall(kit: Kit, { asset, scale }: Placement): boolean {
   const { max } = kit.ranges[kit.idOf(asset)!]!.boundingBox;
   return max.y * KIT_UNIT * (typeof scale === "number" ? scale : scale[1]) > SEEN_FROM_AFAR;
@@ -73,7 +122,7 @@ function standOwn({ kit: packed, placements }: QuarterBlueprint["own"]): Fixture
   };
 }
 
-function* raiseWalls(kit: Kit, { blueprint: { ground, walls, own }, ward }: StandingQuarter): Generator<Fixture, void> {
+function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarter, kit: Kit): Generator<Fixture, void> {
   const surface = laySurface(ground);
   yield { root: surface, dispose: () => surface.geometry.dispose() };
   for (const block of walls) yield wrapTown([block]);
@@ -81,8 +130,8 @@ function* raiseWalls(kit: Kit, { blueprint: { ground, walls, own }, ward }: Stan
   yield standOwn(own);
 }
 
-function* furnish(kit: Kit, ward: Ward, things: ThingStage): Generator<Fixture, void> {
-  const { placements, outdoorThings, sways, nets, shops } = ward;
+function* furnish({ placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage): Generator<Fixture, void> {
+  yield { root: new THREE.Group(), dispose: () => shops.detach() };
   const small = placements.filter((placement) => !isTall(kit, placement) && !sways.placements.includes(placement));
   const street = new KitBatch(kit, [...small, ...outdoorThings.map(placeHome)], "street");
   things.attachHomes(outdoorThings, street, small.length);
@@ -97,40 +146,43 @@ function* furnish(kit: Kit, ward: Ward, things: ThingStage): Generator<Fixture, 
 
 export class QuarterStage {
   readonly root = new THREE.Group();
-  #walls: Site<StandingQuarter> | null = null;
-  #insides: Site<Ward> | null = null;
+  readonly #walls = new Layer(this.root, raiseWalls);
+  readonly #insides = new Layer(this.root, furnish);
+  #quarter: Quarter;
 
-  constructor(readonly quarter: Quarter) {
+  constructor(quarter: Quarter) {
+    this.#quarter = quarter;
     this.root.userData.staticWorld = true;
   }
 
+  get name(): QuarterName {
+    return this.#quarter.name;
+  }
+
+  follow(quarter: Quarter): void {
+    const [from, to] = [this.#quarter.ground, quarter.ground];
+    this.#quarter = quarter;
+    for (const layer of [this.#walls, this.#insides]) layer.shift(to.x0 - from.x0, to.z0 - from.z0);
+  }
+
   sync(kit: Kit, things: ThingStage, view: StageView): boolean {
-    const { standing, open } = this.quarter;
-    const wasDropped = this.#drop(standing, open);
-    if (standing && !this.#walls) this.root.add((this.#walls = new Site(standing, raiseWalls(kit, standing))).root);
-    if (open && !this.#insides) this.root.add((this.#insides = new Site(open, furnish(kit, open, things))).root);
-    const isBuilding = this.#walls?.build() || this.#insides?.build();
-    this.#walls?.view(view, open !== null);
-    this.#insides?.view(view, true);
-    return wasDropped || (open !== null && isBuilding === true);
+    const { standing, open, isAwaited } = this.#quarter;
+    const isNear = open !== null;
+    let isChanged = false;
+    if (!isAwaited) {
+      if (!open) isChanged = this.#insides.clear();
+      if (!standing) isChanged = this.#walls.clear() || isChanged;
+      const isBuilding = (standing && this.#walls.build(standing, kit, things)) || (open && this.#insides.build(open, kit, things));
+      isChanged ||= isNear && isBuilding === true;
+    }
+    this.#walls.view(view, isNear);
+    this.#insides.view(view, true);
+    return isChanged;
   }
 
   dispose(): void {
-    this.#drop(null, null);
+    this.#walls.clear();
+    this.#insides.clear();
     this.root.removeFromParent();
-  }
-
-  #drop(standing: StandingQuarter | null, open: Ward | null): boolean {
-    const [walls, insides] = [this.#walls, this.#insides];
-    if (insides && insides.origin !== open) {
-      insides.origin.shops.detach();
-      insides.dispose();
-      this.#insides = null;
-    }
-    if (walls && walls.origin !== standing) {
-      walls.dispose();
-      this.#walls = null;
-    }
-    return this.#walls !== walls || this.#insides !== insides;
   }
 }

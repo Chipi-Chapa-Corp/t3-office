@@ -50,6 +50,10 @@ export class Quarter {
     return this.#standing;
   }
 
+  get isAwaited(): boolean {
+    return this.#order !== null && this.#standing === null;
+  }
+
   get open(): Ward | null {
     return this.#isOpen ? this.#standing!.ward : null;
   }

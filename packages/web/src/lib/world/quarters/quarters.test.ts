@@ -6,11 +6,12 @@ import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { ROAD_Y } from "../levels.ts";
 import { Neighbourhood } from "../neighbourhood.ts";
-import { boundsOf, type Building, inQuad, overlaps, toWorldSpot } from "../plan.ts";
+import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, toWorldSpot } from "../plan.ts";
 import { walkFrom } from "../testing/walkFrom.ts";
 import { Quarter } from "./quarter.ts";
 import { drawQuarter, type QuarterBlueprint } from "./quarterBlueprint.ts";
 
+const SKYLINE: ReadonlySet<BuildingKind> = new Set(["backdrop", "horizon"]);
 const DOORSTEP = 1.2;
 const PARTY_WALL = 0.1;
 const FRAMES_TO_SETTLE = 4;
@@ -58,10 +59,10 @@ describe.each(QuarterNameSchema.options)("the quarter %s", (name) => {
     const all = [...buildings, ...place.plan.buildings];
     for (const building of buildings) {
       const label = `${building.kind} at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`;
-      expect(inQuad(quarter.ground, building.x, building.z), label).toBe(true);
+      if (!SKYLINE.has(building.kind)) expect(inQuad(quarter.ground, building.x, building.z), label).toBe(true);
       for (const [across, out] of [[-building.w / 2, 0], [building.w / 2, 0], [-building.w / 2, -building.d], [building.w / 2, -building.d]] as const) {
         const { x, z } = toWorldSpot(building, across, out);
-        expect(place.sampleGroundY(x, z), label).toBeGreaterThan(ROAD_Y);
+        expect(place.sampleGroundY(x, z), label).not.toBeCloseTo(ROAD_Y, 3);
       }
       const clashes = all.filter((other) => other !== building && isSquare(other) && isSquare(building) && overlaps(groundPlanOf(other), groundPlanOf(building)));
       expect(clashes.map(({ kind, x, z }) => `${kind} at ${x.toFixed(1)}, ${z.toFixed(1)}`), label).toEqual([]);

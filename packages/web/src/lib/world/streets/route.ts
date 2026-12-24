@@ -173,7 +173,7 @@ export class Route {
           continue;
         }
         const quad = plan.junctions[feature.index]!;
-        const to = next !== undefined && crosses(plan.lanes[next]!, quad) ? next : index;
+        const to = next !== undefined && crosses(plan.lanes[next]!, quad) && !endsAt(plan.lanes[next]!, quad) ? next : index;
         const { turn, before, corner, leave, drift } = layTurn(lane, plan.lanes[to]!, quad, handling, Math.max(free, straightBefore(lane, feature.from)) + 1);
         for (const { along, shift } of before) put(lane, along, shift, SWING_RADIUS);
         const mark = put(lane, feature.from, drift);

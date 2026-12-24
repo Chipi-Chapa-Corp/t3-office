@@ -379,9 +379,15 @@ export class WorldStage {
   }
 
   #settleQuarters(quarters: readonly Quarter[]): void {
-    for (const stage of this.#quarters) if (!quarters.includes(stage.quarter)) stage.dispose();
-    this.#quarters = quarters.map((quarter) => this.#quarters.find((stage) => stage.quarter === quarter) ?? new QuarterStage(quarter));
-    for (const { root } of this.#quarters) this.#scene.add(root);
+    const kept = new Map(this.#quarters.map((stage) => [stage.name, stage]));
+    this.#quarters = quarters.map((quarter) => {
+      const stage = kept.get(quarter.name) ?? new QuarterStage(quarter);
+      stage.follow(quarter);
+      kept.delete(quarter.name);
+      this.#scene.add(stage.root);
+      return stage;
+    });
+    for (const stage of kept.values()) stage.dispose();
   }
 
   #paintLight({ place, focus }: StageFrame, isStale: boolean): void {

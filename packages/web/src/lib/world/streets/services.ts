@@ -143,7 +143,8 @@ export function planServices(streets: Streets): Roster {
     dispatcher.send(name, at, [bays.park.lane], [{ bay: "park", spot, halfWidth: FLEET[name].halfWidth, hold }]);
   }
   const entries = lanes.flatMap((lane, i) => (junctions.some((junction) => crosses(lane, junction) && startsAt(lane, junction)) ? [] : [i]));
-  const quiet = entries.filter((i) => i !== bays.market.lane);
+  const leavesTown = (lane: number) => !junctions.some((junction) => endsAt(lanes[lane]!, junction));
+  const quiet = entries.filter((i) => i !== bays.market.lane && leavesTown(i));
   for (let k = 0; k < 12; k += 1) {
     const round = Math.floor(k / OUT_FOR_A_RIDE.length);
     const name = OUT_FOR_A_RIDE[k % OUT_FOR_A_RIDE.length]!;
