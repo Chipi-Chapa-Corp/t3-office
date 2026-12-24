@@ -1,3 +1,4 @@
+import type { AcousticRoom } from "../audio/acoustics.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { SharedNotes } from "../venues/venue.ts";
 import { type FloorPlan, STEP } from "./floors.ts";
@@ -34,6 +35,14 @@ export class ShopRooms {
       ...this.list.map((shop) => [shop, boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 0])] as const),
       ...this.halls.map((hall) => [hall, coverOf(hall)] as const),
     ]);
+  }
+
+  get acousticRooms(): AcousticRoom[] {
+    const doors = [...this.list.map((shop) => [shop, shop.doorX] as const), ...this.halls.map((hall) => [hall, (hall.plan.doors[0]!.quad.x0 + hall.plan.doors[0]!.quad.x1) / 2] as const)];
+    return doors.map(([room, doorX]) => {
+      const { x0, x1, z0, z1 } = this.#covers.get(room)!;
+      return { minX: x0, maxX: x1, minZ: z0, maxZ: z1, door: toWorldSpot(room, doorX, 0), floor: room.decor.floor === "tiles" ? "stone" : "wood" };
+    });
   }
 
   roomAt(x: number, z: number, y = BLOCK_Y): Shop | null {
