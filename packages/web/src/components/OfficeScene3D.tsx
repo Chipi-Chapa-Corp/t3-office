@@ -5067,11 +5067,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const thickness = exteriorRef.current?.thicknessAt(toWorldX(pos.x), toWorldZ(pos.y)) ?? 0;
         const maxSpeed =
-<<<<<<< HEAD
-          (vehicleSpeed ?? (isRiding ? (skating ? PUSHED_SPEED : FULL_SPEED) / WORLD_SCALE : selfAv?.heldDrink ? 390 : 340) * viewpoint.pace) * (roofWalk.vehicle ? ROOF_PACE : 1) * (1 - thickness * SHRUB_DRAG);
-=======
-          (isRiding ? (skating ? PUSHED_SPEED : FULL_SPEED) / WORLD_SCALE : selfAv?.heldDrink ? 390 : 340) * viewpoint.pace * (1 - thickness * SHRUB_DRAG);
->>>>>>> origin/main
+          (isRiding ? (skating ? PUSHED_SPEED : FULL_SPEED) / WORLD_SCALE : selfAv?.heldDrink ? 390 : 340) * viewpoint.pace * (roofWalk.vehicle ? ROOF_PACE : 1) * (1 - thickness * SHRUB_DRAG);
         if (thickness > 0.2 && Math.hypot(pos.vx, pos.vy) > 40 && now - lastRustleAt > RUSTLE_EVERY_MS) {
           lastRustleAt = now;
           spawnInteractionBurst(toWorldX(pos.x), 0.35, toWorldZ(pos.y), 2, SHRUB_LEAVES);
@@ -5199,10 +5195,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (away > stride) {
             const { x: nextX, y: nextY } = movePlayer(pos, { x: pos.x + ((x - pos.x) / away) * stride, y: pos.y + ((y - pos.y) / away) * stride }, collidersRef.current.all, layout, 0);
             [pos.x, pos.y] = [nextX, nextY];
-            if (now - lastBroadcastRef.current >= 90) {
-              lastBroadcastRef.current = now;
-              onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
-            }
+            if (performance.now() - toldRef.current.at >= TELLS_EVERY_MS) tellWhereIAm();
           }
           pos.angle = whiteboards.facing(openBoard)!;
         }
