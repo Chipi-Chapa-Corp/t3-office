@@ -10,7 +10,7 @@ import { type Crash, flyOverTheBar, partAfterHit, slip } from "./crash.ts";
 import { letFly } from "./falling.ts";
 import { roll } from "./flight.ts";
 import { glide } from "./glide.ts";
-import { boardUnderFeet } from "./ownBoard.ts";
+import { rideOf, rideUnderFeet } from "./ownRide.ts";
 import { findSpot } from "./placing.ts";
 import { collideThing, overlap } from "./spots.ts";
 import { stockOn } from "./stock.ts";
@@ -225,14 +225,19 @@ describe("a skateboard", () => {
     expect(store.lastSignal("skateboard:home")).toEqual({ signal: 0, seconds: 0 });
   });
 
-  it("comes under the feet from the menu, unless they sit or hold something else", () => {
+  it("comes under the feet by one key as the ride they had last, unless they sit or hold something else", () => {
     const rider = { id: "github|Me.1", x: 5, y: 7, sittingOnId: null };
-    const request = boardUnderFeet(rider, null)!;
-    expect(TakeThingSchema.parse(request)).toEqual({ type: "take_thing", id: "skateboard:github-me-1", x: 5, y: 7, isUsed: true });
+    const request = rideUnderFeet(rider, null, "scooter")!;
+    expect(TakeThingSchema.parse(request)).toEqual({ type: "take_thing", id: "scooter:github-me-1", x: 5, y: 7, isUsed: true });
+    expect(rideOf(request)).toBe("scooter");
     const held = { step: 0, isUsed: true };
-    expect(boardUnderFeet(rider, { id: request.id, ...held })).toMatchObject({ type: "use_thing", isUsed: false });
-    expect(boardUnderFeet(rider, { id: "book:home", ...held })).toBeNull();
-    expect(boardUnderFeet({ ...rider, sittingOnId: "bench" }, null)).toBeNull();
+    const off = rideUnderFeet(rider, { id: request.id, ...held }, "skateboard")!;
+    expect(off).toMatchObject({ type: "use_thing", isUsed: false });
+    expect(rideOf(off)).toBeNull();
+    expect(rideOf({ type: "take_thing", id: "book:home", x: 5, y: 7, isUsed: true })).toBeNull();
+    expect(rideUnderFeet(rider, { id: "book:home", ...held }, "scooter")).toBeNull();
+    expect(rideUnderFeet({ ...rider, sittingOnId: "bench" }, null, "scooter")).toBeNull();
+    expect(rideUnderFeet(rider, null, null)).toBeNull();
   });
 });
 
