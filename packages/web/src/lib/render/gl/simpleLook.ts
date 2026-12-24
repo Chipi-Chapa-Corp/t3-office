@@ -20,7 +20,7 @@ vec3 simpleLight = ambientLightColor + directionalLights[ 0 ].color * simpleSun 
 #if NUM_HEMI_LIGHTS > 0
 simpleLight += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor, 0.5 * dot( normal, hemisphereLights[ 0 ].direction ) + 0.5 );
 #endif
-styleLit += dot( directionalLights[ 0 ].color, vec3( 0.2126, 0.7152, 0.0722 ) ) * simpleSun;
+float styleLit = dot( directionalLights[ 0 ].color, vec3( 0.2126, 0.7152, 0.0722 ) ) * simpleSun;
 vec3 simpleDiffuse = diffuseColor.rgb * RECIPROCAL_PI * simpleLight;
 `;
 
