@@ -23,6 +23,7 @@ export interface Rehearsal {
 export type CarveWork =
   | { readonly kind: "workshop"; readonly workshop: Workshop }
   | { readonly kind: "kit" }
+  | { readonly kind: "models"; readonly names: readonly string[] }
   | { readonly kind: "blueprint"; readonly layout: OfficeLayout; readonly footprint: Footprint }
   | { readonly kind: "town" | "rehearsal"; readonly order: string };
 

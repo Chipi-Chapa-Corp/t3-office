@@ -1,12 +1,13 @@
 import { WORLD_SCALE, distanceToCollider, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BenchStore } from "../benchStore.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
 import { KitBatch, UNCUT } from "../world/kitBatch.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
-import { openWorkshop } from "../world/workshop.ts";
+import { openEverything } from "../world/testing/kitModels.ts";
 import { planPlace } from "../world/place.ts";
 import { moveSpot, ThingAreas } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
@@ -48,8 +49,10 @@ describe.each(kinds)("%s", (_kind, spec) => {
       expect(lowest, `rolled by ${rest.roll}`).toBeLessThan(0.015);
     }
   });
+});
 
-  it.runIf(spec.isSolid)("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
+describe.each(kinds.filter(([, { isSolid }]) => isSolid))("a solid %s", (_kind, spec) => {
+  it("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
     const blocks = [collideThing(spec, restOn(spec.rests.put, FLAT)), collideThing(spec, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
     const wish = { x: FLAT.x, z: FLAT.z, yaw: 0.2 };
     const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, rise: 0, groundAt: () => 0 })!;
@@ -172,11 +175,11 @@ describe("what a client believes about things", () => {
     const shine = vi.spyOn(KitBatch.prototype, "shine");
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
-    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), { bump: () => undefined, launch: () => undefined, swish: () => undefined, hits: () => false, score: () => undefined });
+    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), new BenchStore(() => undefined, () => 0), { switched: () => undefined, bump: () => undefined, launch: () => undefined, swish: () => undefined, hits: () => false, score: () => undefined });
     const { areas } = inWorld(2);
     stage.settle([], areas, [], new Nets([]));
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");
-    stage.refresh(new Kit(openWorkshop("town")));
+    stage.refresh(new Kit(openEverything()));
     const shown: THREE.Vector3[] = [];
     stage.root.traverse((mesh) => {
       if (!(mesh instanceof THREE.BatchedMesh)) return;

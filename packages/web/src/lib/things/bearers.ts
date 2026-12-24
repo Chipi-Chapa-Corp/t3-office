@@ -145,7 +145,8 @@ export class ThingBearers {
 
   isOccupied(avatarId: string): boolean {
     const held = this.#store.heldBy(avatarId);
-    return this.#reaching.isReaching(avatarId) || (Boolean(held?.isUsed) && !LEAVES_TIME_TO_TALK.has(specOf(held!.id)!.use.type));
+    const spec = held?.isUsed ? specOf(held.id) : null;
+    return this.#reaching.isReaching(avatarId) || (spec !== null && !LEAVES_TIME_TO_TALK.has(spec.use.type));
   }
 
   wearsHat(avatarId: string): boolean {
