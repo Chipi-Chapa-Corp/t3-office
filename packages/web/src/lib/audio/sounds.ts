@@ -612,14 +612,16 @@ export const SOUNDS = {
     },
   },
   laser: {
-    variants: 3,
-    seconds: 0.2,
-    level: -39.2,
-    reach: 15,
+    variants: 4,
+    seconds: 0.18,
+    level: -47,
+    reach: 13,
+    echo: 0.4,
     render(out, random) {
       const pitch = between(random, 0.93, 1.07);
-      addMode(out, { hz: 210 * pitch, fromHz: 1350 * pitch, glide: 0.032, gain: 0.3, decay: 0.045, attack: 0.002 });
-      addMode(out, { hz: 420 * pitch, fromHz: 2700 * pitch, glide: 0.028, gain: 0.07, decay: 0.03, attack: 0.002 });
+      for (let overtone = 1; overtone <= 7; overtone += 1) {
+        addMode(out, { hz: 230 * pitch * overtone, fromHz: 1700 * pitch * overtone, glide: 0.03, gain: 0.2 / overtone ** 1.25, decay: 0.035, hold: 0.03, attack: 0.002 });
+      }
     },
   },
   paddle: {
