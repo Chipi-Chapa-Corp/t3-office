@@ -117,14 +117,18 @@ function findReachable({ stance, room, halfWidth, levelsAt }: Address, colliders
     const isInTheWay = standsIn(stance.y - BLOCK_Y + up);
     return field.around(x / WORLD_SCALE, z / WORLD_SCALE).every((collider) => !isInTheWay(collider) || distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= body);
   };
+  const levels = new Map<string, readonly number[]>();
   const seen = new Set<string>();
   const queue: (readonly [column: number, row: number, from: number])[] = levelsAt(room.doorX, 0.8).map((level) => [0, 0, level]);
   const reached: Vec[] = [];
   for (const [column, row, from] of queue) {
     const [across, out] = [room.doorX + column * STRIDE, 0.8 - row * STRIDE];
     if (out > 0.8 || Math.abs(across) > halfWidth) continue;
-    for (const up of levelsAt(across, out)) {
-      const spot = `${column}:${row}:${up.toFixed(1)}`;
+    const place = `${column}:${row}`;
+    const here = levels.get(place) ?? levelsAt(across, out);
+    levels.set(place, here);
+    for (const [i, up] of here.entries()) {
+      const spot = `${place}:${i}`;
       if (Math.abs(up - from) > STEP || seen.has(spot) || !isFree(across, up, out)) continue;
       seen.add(spot);
       reached.push([across, up, out]);
