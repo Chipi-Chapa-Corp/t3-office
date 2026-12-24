@@ -628,6 +628,13 @@ export const ComposerDraftStateSchema = z.object({
 });
 export type ComposerDraftState = z.infer<typeof ComposerDraftStateSchema>;
 
+export const PerchSchema = z.object({
+  vehicle: z.string().regex(/^[a-z_]+[-:][a-z0-9_-]{1,64}$/),
+  ahead: z.number().min(-6).max(6),
+  side: z.number().min(-2).max(2),
+});
+export type Perch = z.infer<typeof PerchSchema>;
+
 export const AvatarStateSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -636,6 +643,7 @@ export const AvatarStateSchema = z.object({
   x: z.number(),
   y: z.number(),
   elev: z.number().default(0),
+  perch: PerchSchema.nullable().default(null),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
@@ -737,6 +745,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     y: z.number(),
     facing: FacingSchema,
     elev: z.number().min(0).max(12).optional(),
+    perch: PerchSchema.nullable().default(null),
   }),
   z.object({
     type: z.literal("smoke_state"),

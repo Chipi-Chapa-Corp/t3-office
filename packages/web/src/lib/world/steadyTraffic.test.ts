@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { type CityPlan, planCity } from "./cityPlan.ts";
 import { inQuad, UNPAINTED } from "./plan.ts";
+import { SHOULDERS } from "./streets/hazards.ts";
 import { PERIOD } from "./streets/timetable.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
 import { gapBetween } from "./testing/outline.ts";
@@ -106,6 +107,34 @@ describe("cars drive like cars", { timeout: 120_000 }, () => {
       for (const car of traffic.cars) for (const someone of waiting) nearest = Math.min(nearest, gapBetween(car, { ...someone, halfWidth: someone.halfLength }));
     }
     expect(nearest).toBeGreaterThan(0);
+  });
+
+  it.each([["on the edge of the kerb", 1.42, true], ["in the lane", 0.6, false]] as const)("waits for somebody %s, rings, and creeps past only if the body clears", (_, aside, passes) => {
+    const lane = plan.streets.lanes[0]!;
+    const idler = { ...person(lane.fixed - lane.direction * aside, FRAME.hallZ), halfLength: 0.36 };
+    const traffic = open();
+    const inWay = (time: number) => (time > 20 ? [idler] : []);
+    const passed = new Set<object>();
+    let [nearest, rings, fastestBy] = [Infinity, 0, 0];
+    for (let time = 0; time < 110; time += 0.05) {
+      const before = new Map(traffic.cars.map((car) => [car, (car.z - idler.z) * lane.direction]));
+      show(traffic, time, inWay(time));
+      if (time < 32) continue;
+      rings += traffic.takeBells().filter(({ x, z }) => Math.hypot(x - idler.x, z - idler.z) < 12).length;
+      for (const car of traffic.cars) {
+        if (Math.abs(car.x - lane.fixed) > 1.5) continue;
+        nearest = Math.min(nearest, gapBetween(car, { ...idler, halfWidth: SHOULDERS, halfLength: SHOULDERS }));
+        const along = (car.z - idler.z) * lane.direction;
+        if (along >= 0 && before.get(car)! < 0) passed.add(car);
+        if (Math.abs(along) < car.halfLength) fastestBy = Math.max(fastestBy, car.speed);
+      }
+    }
+    expect(nearest).toBeGreaterThan(0);
+    expect(rings).toBeGreaterThan(0);
+    if (passes) {
+      expect(passed.size).toBeGreaterThan(3);
+      expect(fastestBy).toBeLessThan(1.6);
+    } else expect(passed.size).toBe(0);
   });
 
   it("stands where it stands for everybody else from the first frame, when somebody comes back while a person holds up the street", () => {

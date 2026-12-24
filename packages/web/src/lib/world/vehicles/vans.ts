@@ -1,3 +1,4 @@
+import type { Carver } from "../carver.ts";
 import type { Vec } from "../sculptor.ts";
 import { loadBakery } from "./bakery.ts";
 import { CHROME, CREAM, DARK, PAINTED, spot } from "./bodyPlan.ts";
@@ -6,6 +7,19 @@ import { TOWNSPEOPLE } from "./people.ts";
 import { carveWheel, handles, headlamps, indicators, mirrors, plate, SIDES, slats, tailLamps, tailPanels, TURN } from "./trim.ts";
 
 const CAMPER_BELT = 0.98;
+
+function furnishCamper(a: Carver): void {
+  a.box([1.4, 1.1, 0.12], spot(-1.5, 0, 0.86), 0xf6eedc, 0.03);
+  a.box([1.42, 0.66, 0.05], spot(-1.3, 0, 0.93), 0xc8553d, 0.02);
+  for (const ahead of [-1.14, -1.46]) a.box([1.43, 0.07, 0.054], spot(ahead, 0, 0.932), 0xeabf62);
+  a.mirrored(() => a.box([0.5, 0.26, 0.12], spot(-1.86, 0.33, 0.98), 0x9fc7b4, 0.05));
+  a.box([0.46, 0.34, 0.72], spot(-0.76, -0.5, 0.66), 0x57a39a, 0.02);
+  a.box([0.48, 0.36, 0.03], spot(-0.76, -0.5, 1.03), 0xcf9a5b);
+  a.lathe([[0.075, 0], [0.085, 0.05], [0.05, 0.12], [0.012, 0.13], [0.014, 0.155], [0, 0.16]], spot(-0.72, -0.42, 1.045), 0xc94b3e, 9, { isOpen: true, smooth: 80 });
+  a.tube([spot(-0.72, -0.35, 1.09), spot(-0.72, -0.31, 1.15)], 0.012, 0xc94b3e, 4);
+  a.cylinder(0.035, 0.08, spot(-0.8, -0.6, 1.085), 0xf6eedc, 0.004, 7);
+}
+
 export const CAMPER: Design = {
   plan: {
     nose: { depth: 0.36, square: 3.1 },
@@ -53,6 +67,7 @@ export const CAMPER: Design = {
     handles(body, a, 1, 0.86);
     mirrors(body, a, spot(1.66, 0.82, 1.06), [0.17, 0, 0.12], true);
     if (body.isFar) return;
+    furnishCamper(a);
     a.mirrored(() => {
       for (let i = 0; i < 6; i += 1) a.box([0.012, 0.022, 0.1], body.flank(-1.72 - i * 0.05, 0.89, 0.004), DARK.color);
       a.tube([-1.5, -0.6, 0.3].map((ahead) => spot(ahead, 0.5, 1.945)), 0.016, 0xcf9a5b, 5);

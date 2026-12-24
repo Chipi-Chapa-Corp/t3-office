@@ -8,7 +8,7 @@ export const PULL_OUT = 8.5;
 const STANDS_WITHIN = 1;
 const LEAVES_AFTER = 0.3;
 const BAY_RADIUS = 7;
-const KERB_GAP = 0.1;
+const KERB_GAP = 0.2;
 const BERTH_FROM = 1.5;
 const BERTH_FULL = 6.5;
 const BERTH_RADIUS = 24;
@@ -130,7 +130,8 @@ export class Route {
       cut(`${name}<${stay.spot}`, mark);
       likenesses.push({ id: `${name}|`, mark, offset: 0, until: ALWAYS });
       put(lane, along - 9, 0, BAY_RADIUS);
-      put(lane, along - 3, shift, BAY_RADIUS);
+      put(lane, along - 4.6, shift * 0.8, BAY_RADIUS);
+      put(lane, along - 1.8, shift, BAY_RADIUS);
       const arrival = put(lane, along - STANDS_WITHIN, shift);
       cut(`${name}=${stay.spot}`, arrival);
       bay.spots.forEach((other, spot) => likenesses.push({ id: `${name}=${spot}`, mark: arrival, offset: other - along, until: ALWAYS }));

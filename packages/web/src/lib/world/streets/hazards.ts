@@ -9,6 +9,7 @@ const LOOK_STEP = 0.6;
 const PERSON_LENGTH = 0.8;
 const BODY_RADIUS = 0.9;
 const SIDE_MARGIN = 0.2;
+export const SHOULDERS = 0.26;
 const KERB_REACH = 1.2;
 const PATIENCE_SECONDS = 8;
 const FORGIVEN_AFTER = 1.5;
@@ -46,12 +47,12 @@ export function toHazards(poses: readonly MovingPose[], roads: readonly Quad[]):
   });
 }
 
-export function findHazards({ route, at, build }: Mover, hazards: readonly Hazard[]): Lead[] {
+export function findHazards({ route, at, build }: Mover, hazards: readonly Hazard[], squeezesBy = false): Lead[] {
   const { x, z } = route.path.pointAt(at);
   const nose = at + build.length / 2;
   const seen = (LOOK_AHEAD + build.length) ** 2;
   return hazards.filter((hazard) => (hazard.x - x) ** 2 + (hazard.z - z) ** 2 < seen).flatMap((hazard): Lead[] => {
-    const reach = build.halfWidth + hazard.radius + (hazard.isOnRoad ? SIDE_MARGIN : build.swing);
+    const reach = build.halfWidth + (hazard.isOnRoad ? hazard.radius + SIDE_MARGIN : squeezesBy ? SHOULDERS : hazard.radius + build.swing);
     for (let ahead = nose - build.halfWidth, apart = 0; ahead < nose + LOOK_AHEAD; ahead += Math.max(LOOK_STEP, apart - reach)) {
       const point = route.path.pointAt(ahead);
       apart = Math.hypot(hazard.x - point.x, hazard.z - point.z);

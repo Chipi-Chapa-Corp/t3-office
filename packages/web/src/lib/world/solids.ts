@@ -110,6 +110,7 @@ export function isSteppedOver({ asset, scale }: Placement): boolean {
 
 export interface OutdoorSolids {
   readonly blocking: Float64Array;
+  readonly parked: Float64Array;
   readonly shrubs: Float64Array;
   readonly stones: Float64Array;
 }
@@ -132,7 +133,7 @@ export function openColliders(packed: Float64Array): Collider[] {
 export function collideOutdoors(city: CityPlan, garden: Garden, shops: Pick<Shops, "list" | "fittings" | "posts">): OutdoorSolids {
   const isInReach = ({ x, z }: Placement) => inQuad(city.walkable, x, z, REACH_BEYOND_EDGE);
   const bollards = city.gates.flatMap((gate) => gate.bollards);
-  const props = [...city.placements, ...city.parked, ...bollards, ...garden.placements].filter(isInReach);
+  const props = [...city.placements, ...bollards, ...garden.placements].filter(isInReach);
   const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
   const nearby = city.buildings.filter(isBuildingInReach);
@@ -145,6 +146,7 @@ export function collideOutdoors(city: CityPlan, garden: Garden, shops: Pick<Shop
       ...rooms.flatMap(({ shop, post, fittings }) => [...collideRoom(shop), ...collideProps(fittings), ...(post ? [collideKeeper(post)] : [])]),
       ...(garden.pond ? [collidePond(garden.pond)] : []),
     ]),
+    parked: packColliders(collideProps(city.parked.filter(isInReach))),
     shrubs: packColliders(collideProps(props.filter(isShrub))),
     stones: packColliders(collideProps(props.filter(isSteppedOver))),
   };

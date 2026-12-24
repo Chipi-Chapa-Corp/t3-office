@@ -19,6 +19,11 @@ const ENTRY_ROOM = 2;
 const HASTE = 0.4;
 const HASTE_FROM = 8;
 const CLOSES_PER_SECOND = 1.2;
+export const PATIENCE_SECONDS = 8;
+const MAKES_WAY_SECONDS = 1.5;
+const HELD_WITHIN = 2.5;
+const STANDS_BELOW = 0.2;
+const WALKING_PACE = 1.3;
 const ON_TIME = { place: 0.02, speed: 0.03 } as const;
 
 export interface Driven {
@@ -31,6 +36,8 @@ export interface Driven {
   braking: number;
   aside: number;
   isPassing: boolean;
+  waited: number;
+  creepsTo: number;
 }
 
 export interface Surroundings {
@@ -70,7 +77,7 @@ export class LiveStreets {
     this.#trips = this.#roster.vehicles.map((_, index) => this.#roster.services.flatMap(({ vehicle }, i) => (vehicle === index ? [i] : [])));
     this.#detours = new Detours(roads);
     this.#watch = new CrossingWatch(streets.plan.crossings);
-    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, braking: 0, aside: 0, isPassing: false }));
+    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, braking: 0, aside: 0, isPassing: false, waited: 0, creepsTo: 0 }));
   }
 
   get isOpen(): boolean {
@@ -149,7 +156,8 @@ export class LiveStreets {
       const isOver = since >= recording.seconds;
       const reading = recording.read(since);
       const before = { at: mover.at, speed: mover.speed };
-      const leads: Lead[] = [...findHazards(mover, hazards), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
+      const isCreeping = this.#losePatience(vehicle, findHazards(mover, hazards), dt);
+      const leads: Lead[] = [...findHazards(mover, hazards, isCreeping), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
       const detour = this.#detours.find(mover);
       const isClear = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers));
       vehicle.isPassing = isClear && detour.share > 0;
@@ -165,7 +173,7 @@ export class LiveStreets {
         leads.push(...findTraffic(mover, movers));
         advance(this.#streets, mover, movers, leads, this.#time, dt, {
           haste: 1 + HASTE * Math.min(1, Math.max(0, lag) / HASTE_FROM),
-          fastest: isOver ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
+          fastest: isCreeping ? WALKING_PACE : isOver ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
         });
         const isOnTime = reading.at >= before.at && Math.abs(reading.at - mover.at) < ON_TIME.place && Math.abs(reading.speed - mover.speed) < ON_TIME.speed;
         if (!isHeld && isOnTime && reading.called >= mover.called) vehicle.isLate = false;
@@ -180,6 +188,15 @@ export class LiveStreets {
     }
   }
 
+  #losePatience(vehicle: Occupied, inTheWay: readonly Lead[], dt: number): boolean {
+    const { mover } = vehicle;
+    if (inTheWay.length > 0 && vehicle.waited > PATIENCE_SECONDS + MAKES_WAY_SECONDS) vehicle.creepsTo = mover.at + mover.build.length;
+    const isCreeping = mover.at < vehicle.creepsTo;
+    if (mover.speed < STANDS_BELOW && inTheWay.some(({ room }) => room < HELD_WITHIN)) vehicle.waited += dt;
+    else if (inTheWay.length === 0 && !isCreeping) vehicle.waited = 0;
+    return isCreeping;
+  }
+
   #seat(recordings: readonly (Recording | null)[], isOpening: boolean): void {
     this.driven.forEach((vehicle, index) => {
       if (vehicle.mover) return;
@@ -191,7 +208,7 @@ export class LiveStreets {
       const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(reading.at), ...reading };
       const others = this.driven.flatMap((other) => other.mover ?? []);
       if (!isOpening && findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM)) return;
-      Object.assign(vehicle, { mover, trip, setOff: this.#time - since, isLate: false });
+      Object.assign(vehicle, { mover, trip, setOff: this.#time - since, isLate: false, waited: 0, creepsTo: 0 });
     });
   }
 
