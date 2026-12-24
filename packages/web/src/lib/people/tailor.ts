@@ -6,6 +6,7 @@ import { type Bind, type Fabric, type Form, type Ring, type Sheet, collapse, pro
 export type Paint = Omit<Sheet, "rings">;
 
 export const FOLD = 0.0065;
+const SLEEVE_TOP = [-0.034, -0.03, -0.02, -0.006, 0.014, 0.04];
 
 export interface Cut {
   readonly hem: number;
@@ -32,6 +33,13 @@ export type Coat = keyof typeof COATS;
 
 export function coatOf({ outer }: Look): Coat | null {
   return outer === "none" || outer === "apron" ? null : outer;
+}
+
+export const ROLLED = 0.3;
+
+export function areSleevesRolled(look: Look): boolean {
+  const coat = coatOf(look);
+  return look.sleeves === "rolled" && (coat === "denim" || (coat === null && CUTS[look.top].sleeve > ROLLED));
 }
 
 export function outermostCut(look: Look): Cut {
@@ -141,9 +149,23 @@ export class Tailor {
 
   sleeve(side: Side, end = this.cut.sleeve, gather = 0): void {
     if (!this.sewsSleeves) return;
+    if (areSleevesRolled(this.body.look)) return this.#rolledSleeve(side);
+    const drops = [...SLEEVE_TOP, ...steps(0.075, Math.min(end, 0.2), end < 0.2 ? 3 : 4), ...(end > 0.2 ? [...steps(0.215, 0.3, 6), ...steps(0.32, end, 5)] : [])];
+    this.#sleeveDownTo(side, end, gather, drops);
+  }
+
+  #rolledSleeve(side: Side): void {
+    this.#sleeveDownTo(side, ROLLED, 0, [...SLEEVE_TOP, ...steps(0.075, 0.2, 4), ...steps(0.215, ROLLED, 6)]);
+    const { body, form, cut } = this;
+    const roll = ([[-0.054, -0.002], [-0.055, 0.005], [-0.03, 0.0085], [-0.028, 0.0065], [-0.003, 0.0105], [0.002, 0.006], [-0.02, -0.008]] as const).map(([drop, ease]) =>
+      turns(16).map((turn) => body.arm(side, ROLLED + drop, cut.sleeveEase + ease, turn)),
+    );
+    form.sheet({ color: body.look.top === "blazer" && this.cloth.color === body.look.topColor ? body.look.topAccent : this.shade(0.08), bind: armBind(side, body), rings: roll });
+  }
+
+  #sleeveDownTo(side: Side, end: number, gather: number, drops: readonly number[]): void {
     const { body, form } = this;
     const { sleeveEase } = this.cut;
-    const drops = [-0.034, -0.03, -0.02, -0.006, 0.014, 0.04, ...steps(0.075, Math.min(end, 0.2), end < 0.2 ? 3 : 4), ...(end > 0.2 ? [...steps(0.215, 0.3, 6), ...steps(0.32, end, 5)] : [])];
     const columns = turns(16);
     const rows = drops.map((drop) =>
       columns.map((turn) => {
@@ -162,7 +184,7 @@ export class Tailor {
   }
 
   cuff(side: Side, from: number, to: number, ease: number, isRibbed: boolean, color = this.shade(0.07)): void {
-    if (!this.sewsSleeves) return;
+    if (!this.sewsSleeves || areSleevesRolled(this.body.look)) return;
     const columns = turns(isRibbed ? 32 : 16);
     const rows = ([[from - 0.004, ease - 0.007], [from, ease], [to - 0.003, ease - 0.001], [to, ease - 0.004], [to - 0.02, ease - 0.008]] as const).map(([drop, slack]) =>
       columns.map((turn, i) => this.body.arm(side, drop, slack + (isRibbed ? (i % 2) * 0.0022 : 0), turn)),
