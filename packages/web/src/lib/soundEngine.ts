@@ -386,7 +386,7 @@ export class OfficeSoundEngine {
     tone.frequency.setValueAtTime(heard.cutoff, start);
     level.gain.setValueAtTime(dry, start);
     pan.pan.setValueAtTime(heard.pan, start);
-    echo.gain.setValueAtTime((heard.echo * presence) / heard.gain, start);
+    echo.gain.setValueAtTime(((recipe.echo ?? 1) * heard.echo * presence) / heard.gain, start);
 
     const source = ctx.createBufferSource();
     source.buffer = takes[this.#pickTake(name, takes.length, variant)]!;

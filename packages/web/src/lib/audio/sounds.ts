@@ -28,6 +28,7 @@ export interface SoundRecipe {
   readonly seconds: number;
   readonly level: number;
   readonly reach: number;
+  readonly echo?: number;
   readonly rest?: number;
   readonly crowd?: CrowdName;
   readonly isTuned?: boolean;
@@ -45,12 +46,12 @@ interface Ring {
 
 const CARTOON_BOARD: Strike = {
   modes: [
-    { hz: 104, gain: 0.5, decay: 0.0084, attack: 0.0015 },
-    { hz: 158, gain: 0.5, decay: 0.009, attack: 0.0015 },
-    { hz: 376, gain: 0.3, decay: 0.0018 },
-    { hz: 610, gain: 0.08, decay: 0.002 },
+    { hz: 104, gain: 0.5, decay: 0.0084, attack: 0.0024 },
+    { hz: 158, gain: 0.5, decay: 0.009, attack: 0.0024 },
+    { hz: 376, gain: 0.17, decay: 0.0018, attack: 0.0014 },
+    { hz: 610, gain: 0.035, decay: 0.002, attack: 0.0014 },
   ],
-  noise: [{ low: 500, high: 1600, gain: 0.004, decay: 0.012, attack: 0.0013 }],
+  noise: [{ low: 500, high: 1600, gain: 0.002, decay: 0.012, attack: 0.0013 }],
 };
 
 const LAPTOP_CASE: Body = { low: 60, high: 3400, modes: 18, tilt: 0, ring: 0.006, damping: 0.41 };
@@ -210,6 +211,7 @@ export const SOUNDS = {
     seconds: 0.2,
     level: -57.3,
     reach: 17,
+    echo: 0.55,
     crowd: "steps",
     render(out, random) {
       const pitch = between(random, 0.76, 1.1);
