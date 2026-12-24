@@ -10,6 +10,7 @@ const healthUrl = `http://127.0.0.1:${process.env.PORT ?? "4100"}/api/health`;
 
 const BOOT_TIMEOUT_MS = 30_000;
 const TAKEOVER_TIMEOUT_MS = 10_000;
+const HEALTH_TIMEOUT_MS = 5_000;
 const PROBATION_MS = 5_000;
 
 interface Version {
@@ -60,12 +61,16 @@ async function boot(release: string | null): Promise<Version> {
   return { release, worker };
 }
 
+async function checkHealth(): Promise<void> {
+  const response = await fetch(healthUrl, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`/api/health answered ${response.status}`);
+}
+
 async function activate(version: Version): Promise<void> {
   const started = expectMessage(version.worker, "started", TAKEOVER_TIMEOUT_MS);
   send(version.worker, "start");
   await started;
-  const response = await fetch(healthUrl, { signal: AbortSignal.timeout(2_000) });
-  if (!response.ok) throw new Error(`/api/health answered ${response.status}`);
+  await checkHealth();
   if (fs.existsSync(releasesDir)) writeAtomically("running", version.release ?? "");
 }
 
@@ -82,6 +87,7 @@ function hasExited(version: Version): boolean {
 async function passProbation(version: Version): Promise<void> {
   await Promise.race([once(version.worker, "exit"), setTimeout(PROBATION_MS)]);
   if (hasExited(version)) throw new Error("exited during probation");
+  await checkHealth();
 }
 
 let active: Version;
