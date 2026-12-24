@@ -146,11 +146,7 @@ export class LivingElsewhere {
     [this.#deeds, this.#bends] = [[], new Map()];
     this.#breath.passed = Math.min(this.#breath.seconds, this.#breath.passed + now.dt);
     this.#running.step({ ...now, held: this.#held });
-    const you = now.guests.find(({ isYou }) => isYou);
-    for (const { ring, at } of this.#rung) {
-      const volume = you ? 1 - Math.hypot(at[0] - you.at[0], at[1] - you.at[1], at[2] - you.at[2]) / CARRIES : 0;
-      if (volume > 0) sounds.play(ring, volume);
-    }
+    for (const { ring, at: [across, up, out] } of this.#rung) sounds.at({ x: across + STANCE.x, y: up + STANCE.y, z: out + STANCE.z }, CARRIES).play(ring);
     this.#rung = [];
     this.#voices.step(sounds, now.clock);
     this.#shafts.step(now.clock % 86_400);

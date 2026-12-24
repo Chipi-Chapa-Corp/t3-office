@@ -19,6 +19,7 @@ import { LID, TOMB } from "./sizes.ts";
 import { Drone, grind, knock } from "./sounds.ts";
 
 const FELT_WITHIN = 7;
+const HEARD_WITHIN = 20;
 const AT_ITS_DARKEST = 1.6;
 const DEEPEST = 0.84;
 const STAYS_OPEN = 90;
@@ -89,21 +90,21 @@ export class TheStone {
   step({ feet, you, others, clock, sounds }: StoneFrame): void {
     const away = Math.hypot(feet.x - this.#tomb.x, feet.z - this.#tomb.z);
     this.#closeness = 1 - THREE.MathUtils.smoothstep(away, AT_ITS_DARKEST, FELT_WITHIN);
-    if (this.#closeness > 0 && !this.#drone.isSounding) sounds.play(this.#drone.ring, 1);
+    if (this.#closeness > 0 && !this.#drone.isSounding) sounds.play(this.#drone.ring);
     if (this.#drone.isSounding) {
       if (this.#closeness > 0) this.#drone.sound(this.#closeness);
       else this.#drone.hush();
     }
     this.#write(spellName(you.name), new Date(clock * 1000));
-    const loudness = Math.max(0, 1 - away / 20);
+    const spot = sounds.at(this.#tomb, HEARD_WITHIN);
     for (const due of this.#due.filter(({ at }) => at <= clock)) {
-      sounds.play(due.ring, loudness);
+      spot.play(due.ring);
       this.#due.splice(this.#due.indexOf(due), 1);
     }
     const opening = this.#benches.get(NOTE);
     const openFor = opening ? clock - opening.at / 1000 : Infinity;
     const isOpen = openFor < STAYS_OPEN;
-    if (isOpen !== this.#wasOpen && loudness > 0) sounds.play(grind(SLIDES_FOR), loudness);
+    if (isOpen !== this.#wasOpen) spot.play(grind(SLIDES_FOR));
     this.#wasOpen = isOpen;
     const share = isOpen ? THREE.MathUtils.smootherstep(openFor, OPEN_FROM, SLIDES_FOR) : 1 - THREE.MathUtils.smootherstep(openFor - STAYS_OPEN, 0, SLIDES_FOR);
     this.#batch.move(1, standPiece(this.#tomb, { asset: "tomb_lid", at: [0, TOMB.height, LID.slide * share] }));

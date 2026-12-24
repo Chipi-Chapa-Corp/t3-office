@@ -37,7 +37,7 @@ function plushOf(animal: Animal): ThingSpec {
     body: boxBody([0, HEIGHT / 2, 0], [GIRTH * 2, HEIGHT, GIRTH * 2], 0.42, 0.7),
     carry: { type: "held", at: [-0.12, 1.06, 0.27], turn: [-0.1, 0.15, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.37, 0.42], turn: [0, 0.35, 0] } },
     use: { type: "throw", start: "Toss", speed: 7, loft: 0.9, aims: "people", windUp: null },
-    sound: (sounds, moment, loudness) => sounds.playBallKnock(loudness * (moment === "take" ? 0.05 : 0.12)),
+    sound: (sounds, moment, loudness) => sounds.cue("ballKnock", loudness * (moment === "take" ? 0.05 : 0.12)),
   };
 }
 

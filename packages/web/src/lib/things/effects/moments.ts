@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { ParticlePool3D } from "../../particlePool3d.ts";
-import type { OfficeSoundEngine } from "../../soundEngine.ts";
+import type { SoundSpot } from "../../soundEngine.ts";
 import { kitUniforms } from "../../world/kitBatch.ts";
 import { HOOP_MIDDLE, isSwept } from "../kinds/bubbleHoop.ts";
 import { isBlowing, WAND_TIP } from "../kinds/bubbles.ts";
@@ -15,6 +15,7 @@ import type { Cover } from "../../weather/rainfall.ts";
 import type { PlacingWorld } from "../placing.ts";
 import type { ThingMotion } from "../thing.ts";
 import type { Broadcast } from "../../boombox/loudspeakers.ts";
+import { CRACKLE, PARTY_POPPER, PATTER } from "../thingSounds.ts";
 import type { Beat } from "./boomboxes.ts";
 import type { Breath } from "./bubbleSwarm.ts";
 import type { Pop } from "./confetti.ts";
@@ -52,8 +53,7 @@ export interface Moment extends Air {
   readonly id: string;
   readonly motion: ThingMotion;
   readonly matrix: THREE.Matrix4;
-  readonly loudness: number;
-  readonly sounds: OfficeSoundEngine;
+  readonly sounds: SoundSpot;
   readonly shelter: (apex: THREE.Vector3) => void;
   readonly shine: (at: THREE.Vector3, glow: Glow) => void;
   readonly oncePerStep: (act: () => void) => void;
@@ -88,7 +88,7 @@ function steam({ dt, matrix, motion: { step }, particles }: Moment): void {
   particles.spawn({ kind: "smoke", x, y, z, vx: spray(0.03), vy: 0.16 + Math.random() * 0.08, vz: spray(0.03), colorHex: 0xffffff, opacity: 0.13, baseScale: 0.05, grow: 1.8, spin: 0.4, maxAge: 1.1 + Math.random() * 0.5, windCurl: Math.random() * 6 });
 }
 
-function sparkle({ dt, matrix, motion: { step, used, beat, isDrawing }, particles, sounds, loudness, shine, trail }: Moment): void {
+function sparkle({ dt, matrix, motion: { step, used, beat, isDrawing }, particles, sounds, shine, trail }: Moment): void {
   if (step === 0 || used < OPEN || beat >= 1) return trail(null);
   const { x, y, z } = spot.set(0, 0, burningAt(beat)).applyMatrix4(matrix);
   trail(spot, isDrawing);
@@ -103,10 +103,10 @@ function sparkle({ dt, matrix, motion: { step, used, beat, isDrawing }, particle
     });
   }
   if (happens(2.5, dt)) particles.spawn({ kind: "smoke", x, y: y + 0.05, z, vx: 0, vy: 0.35, vz: 0, colorHex: 0xd9d6cf, opacity: 0.13, baseScale: 0.16, grow: 2.4, spin: 0.4, maxAge: 1.2, windCurl: Math.random() * 6 });
-  if (loudness > 0 && happens(CRACKLES_PER_SECOND, dt)) sounds.playCrackle(loudness);
+  if (happens(CRACKLES_PER_SECOND, dt)) sounds.play(CRACKLE);
 }
 
-function keepDry({ dt, rain, matrix, motion: { used }, particles, sounds, loudness, shelter }: Moment): void {
+function keepDry({ dt, rain, matrix, motion: { used }, particles, sounds, shelter }: Moment): void {
   if (used < OPEN) return;
   shelter(spot.set(0, 0, CANOPY.apex).applyMatrix4(matrix));
   if (rain < HARDLY_RAINS) return;
@@ -115,7 +115,7 @@ function keepDry({ dt, rain, matrix, motion: { used }, particles, sounds, loudne
     const { x, y, z } = spot.set(Math.cos(turn) * CANOPY.radius, Math.sin(turn) * CANOPY.radius, CANOPY.apex - CANOPY.depth).applyMatrix4(matrix);
     particles.spawn({ kind: "spark", x, y, z, vx: 0, vy: -3.4, vz: 0, colorHex: RAIN_TONE, opacity: 0.75, baseScale: 0.13, grow: 0, spin: 0, maxAge: 0.5 });
   }
-  if (loudness > 0 && happens(PATTERS_PER_SECOND * rain, dt)) sounds.playPatter(loudness * rain);
+  if (happens(PATTERS_PER_SECOND * rain, dt)) sounds.play(PATTER, rain);
 }
 
 function blow({ matrix, motion: { step, used, beat }, oncePerStep, breathe }: Moment): void {
@@ -140,13 +140,13 @@ function toss({ matrix, motion: { step, used }, oncePerStep, scatter }: Moment):
   });
 }
 
-function bang({ matrix, motion: { step, used }, particles, sounds, loudness, oncePerStep, pop }: Moment): void {
+function bang({ matrix, motion: { step, used }, particles, sounds, oncePerStep, pop }: Moment): void {
   if (step === 0 || used < OPEN) return;
   oncePerStep(() => {
     ahead.set(0, 1, 0).transformDirection(matrix);
     const { x, y, z } = spot.set(...POPPER_MOUTH).applyMatrix4(matrix);
     pop({ mouth: spot, ahead });
-    if (loudness > 0) sounds.playPopper(loudness);
+    sounds.play(PARTY_POPPER);
     for (let i = 0; i < PUFFS; i += 1) {
       const pace = 0.25 + i * 0.16;
       particles.spawn({ kind: "smoke", x: x + spray(0.02), y: y + spray(0.02), z: z + spray(0.02), vx: ahead.x * pace + spray(0.12), vy: ahead.y * pace, vz: ahead.z * pace + spray(0.12), colorHex: 0xffffff, opacity: 0.11, baseScale: 0.09 + Math.random() * 0.06, grow: 1.4, spin: 1, maxAge: 0.45 + Math.random() * 0.5, windCurl: Math.random() * 6 });
