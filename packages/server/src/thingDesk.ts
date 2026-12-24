@@ -22,6 +22,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "water_things",
   "put_thing",
   "kick_thing",
+  "count_thing",
   "signal_thing",
 ]);
 const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop", "equip_vehicle"]);
@@ -95,6 +96,7 @@ export class ThingDesk {
     const actor = this.#office.getAvatar(avatarId);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
     if (request.type === "kick_thing") return this.things.kick(request);
+    if (request.type === "count_thing") return this.things.count(request);
     const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
     const taken = isBusy ? null : this.things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);

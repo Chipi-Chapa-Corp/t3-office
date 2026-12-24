@@ -1326,15 +1326,29 @@ export class T3McpClient {
     return unwrapMcpToolResult(raw);
   }
 
+  async #listEveryPage(
+    tool: "t3_project_list" | "t3_thread_list",
+    key: "projects" | "threads",
+    args: Record<string, unknown>,
+  ): Promise<ReadonlyMap<string, Record<string, unknown>>> {
+    const listed = new Map<string, Record<string, unknown>>();
+    let cursor: number | null = null;
+    do {
+      const page = asRecord(await this.callTool(tool, cursor === null ? args : { ...args, cursor }));
+      for (const entry of Array.isArray(page?.[key]) ? page[key] : []) {
+        const rec = asRecord(entry);
+        const id = asString(rec?.id) ?? asString(rec?.threadId) ?? asString(rec?.projectId);
+        if (rec && id) listed.set(id, rec);
+      }
+      cursor = asNonNegativeInt(page?.nextCursor);
+    } while (cursor !== null);
+    return listed;
+  }
+
   async listProjects(): Promise<T3Project[]> {
-    const data = asRecord(await this.callTool("t3_project_list", {}));
-    const list = Array.isArray(data?.projects) ? data.projects : [];
     const projects: T3Project[] = [];
-    for (const entry of list) {
-      const rec = asRecord(entry);
-      if (!rec) continue;
-      const id = asString(rec.id) ?? asString(rec.projectId);
-      if (!id) continue;
+    for (const [id, rec] of await this.#listEveryPage("t3_project_list", "projects", {})) {
+      if (rec.archivedAt || rec.deletedAt) continue;
       const path = asString(rec.path) ?? asString(rec.cwd) ?? "";
       const name = asString(rec.name) ?? asString(rec.title) ?? (path.split("/").pop() || id);
       projects.push({ id, name, path });
@@ -1463,15 +1477,12 @@ export class T3McpClient {
   }
 
   async listThreads(projects: readonly T3Project[]): Promise<T3ThreadSummary[]> {
-    const data = asRecord(
-      await this.callTool("t3_thread_list", {
-        allProjects: true,
-        includeSubagents: true,
-        settled: false,
-        limit: 80,
-      }),
-    );
-    const list = Array.isArray(data?.threads) ? data.threads : [];
+    const listed = await this.#listEveryPage("t3_thread_list", "threads", {
+      allProjects: true,
+      includeSubagents: true,
+      settled: false,
+      limit: 80,
+    });
     const projectMap = new Map(projects.map((p) => [p.id, p.name]));
     const nowMs = Date.now();
 
@@ -1482,12 +1493,8 @@ export class T3McpClient {
     >();
     const seenProviderSubIds = new Set<string>();
 
-    for (const entry of list) {
-      const rec = asRecord(entry);
-      if (!rec) continue;
+    for (const [id, rec] of listed) {
       if (rec.settled === true || rec.archived === true) continue;
-      const id = asString(rec.id) ?? asString(rec.threadId);
-      if (!id) continue;
       const title = asString(rec.title) ?? "Untitled Thread";
       let status = parseStatus(rec.status ?? rec.state);
       const parentThreadId =

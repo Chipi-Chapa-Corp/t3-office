@@ -423,6 +423,20 @@ describe("RenderGraph", () => {
     expect(drawables.some((drawable) => drawable instanceof THREE.Light)).toBe(false);
   });
 
+  it("does not ask for shaders of things that left the world since the last frame", () => {
+    const piece = () => new THREE.Points(box, new THREE.PointsMaterial());
+    const [house, garden, shed, pond] = [piece(), piece(), piece(), piece()];
+    const street = new THREE.Group().add(house, garden);
+    source.add(street, shed);
+    draw();
+    street.remove(house);
+    source.remove(shed);
+    source.add(pond);
+    expect(graph.allToCompile()).toEqual([garden, pond]);
+    draw();
+    expect(graph.visibleToCompile()).toEqual([garden, pond]);
+  });
+
   it("draws only what is compiled, and the lights", () => {
     const compiled = new THREE.Points(box, new THREE.PointsMaterial());
     const waiting = new THREE.Points(box, new THREE.PointsMaterial());

@@ -4,6 +4,7 @@ import { CHROME_CODE, LACQUER_CODE, mix, PAINT_CODE, type Vec } from "../sculpto
 import { type Arch, type BodyPlan, type Corner, DARK, type End, follow, type Hoop, mirror, PAINTED, RUBBER, spot } from "./bodyPlan.ts";
 
 export const WELL_DEPTH = 0.3;
+export const PASSAGE = 0.2;
 const PATCH_STEP = 0.035;
 const QUARTER = Math.PI / 2;
 
@@ -158,6 +159,10 @@ export class Coachwork {
     return !this.isFar && doorways !== undefined && doorways.at.some((at) => Math.abs(ahead - at) < doorways.half);
   }
 
+  leadsThrough(...stations: readonly Pick<Station, "end" | "at">[]): boolean {
+    return !this.isFar && this.plan.isCoupled === true && stations.every(({ end, at }) => end === "tail" && at <= PASSAGE);
+  }
+
   doorEdges(): number[] {
     const { doorways } = this.plan;
     return doorways && !this.isFar ? doorways.at.flatMap((at) => [at + doorways.half, at - doorways.half]) : [];
@@ -234,9 +239,10 @@ export class Coachwork {
       return [...half, ...half.slice(0, -1).toReversed().map(mirror)];
     });
     const middles = stations.slice(1).map((station, i) => (station.ahead + stations[i]!.ahead) / 2);
+    const isOpen = stations.slice(1).map((station, i) => this.opens(middles[i]!) || this.leadsThrough(station, stations[i]!));
     this.#a.sheet(rows, this.inside, (row, column) => {
-      const ahead = middles[column < middles.length ? column : middles.length * 2 - 1 - column]!;
-      return this.opens(ahead) ? null : skinAt(used[row]!.at, ahead);
+      const panel = column < middles.length ? column : middles.length * 2 - 1 - column;
+      return isOpen[panel] ? null : skinAt(used[row]!.at, middles[panel]!);
     }, 50);
     for (const arch of arches) this.#well(arch);
     const reach = this.plan.length / 2 - 0.2;
@@ -276,7 +282,7 @@ export class Coachwork {
       this.#a.sheet(rows, this.inside, (index) => skinAt(1, row[index]!.ahead), 50);
     };
     sheetOver((ahead) => ahead >= cowl - 1e-4);
-    sheetOver((ahead) => ahead <= boot + 1e-4);
+    if (!this.leadsThrough({ end: "tail", at: 0 })) sheetOver((ahead) => ahead <= boot + 1e-4);
     const open = stations.filter(({ ahead }) => ahead <= cowl + 1e-4 && ahead >= boot - 1e-4);
     const outer = open.map((station) => this.#skin(station, station.high, 0));
     const inner = open.map(({ ahead }) => this.rimAt(ahead));

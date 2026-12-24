@@ -28,7 +28,7 @@ function computeAssetsHash(publicDir: string): string {
 }
 
 const packNames = Object.keys(MODEL_PACKS) as PackName[];
-const modelPacks: ReadonlyMap<string, Uint8Array> = new Map(await Promise.all(packNames.map(async (name) => [`models/${name}.pack`, await bakePack(name)] as const)));
+const modelPacks: ReadonlyMap<string, Uint8Array> = new Map(await Promise.all(packNames.map(async (name) => [`models/${name}.bin`, await bakePack(name)] as const)));
 const assetVersion = computeAssetsHash(path.resolve(import.meta.dirname, "public"));
 
 function serveModelPacks(): Plugin {

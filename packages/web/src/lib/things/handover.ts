@@ -48,10 +48,10 @@ export class Handover {
   readonly body: BearerBody;
   readonly #joints: readonly BlendedJoint[];
   readonly #isNear: boolean;
-  readonly #over: 1 | -1;
+  readonly #over: 1 | -1 | 0;
   #seconds = 0;
 
-  constructor(body: BearerBody, yaw: number, isGettingOn: boolean) {
+  constructor(body: BearerBody, yaw: number, isGettingOn: boolean, hasSaddle: boolean) {
     const { bodyPivot, spine, neck } = body.gait;
     const joints = [bodyPivot, spine, neck, ...body.legs.flatMap(({ hip, knee, ankle }) => [hip, knee, ankle]), ...body.arms.flatMap(({ shoulder, elbow }) => [shoulder, elbow])];
     this.body = body;
@@ -61,7 +61,7 @@ export class Handover {
     const start = figure.worldToLocal(this.#joints[0]!.start.at.setFromMatrixPosition(bodyPivot.matrixWorld));
     this.#isNear = start.length() < FURTHEST;
     const aside = start.x * Math.cos(yaw) - start.z * Math.sin(yaw);
-    this.#over = aside < 0 === isGettingOn ? 1 : -1;
+    this.#over = !hasSaddle ? 0 : aside < 0 === isGettingOn ? 1 : -1;
   }
 
   step(dt: number): boolean {
@@ -71,7 +71,7 @@ export class Handover {
     const midway = Math.sin(Math.PI * share);
     swing.setFromEuler(OVER_THE_SADDLE.set(BACK * midway, 0, this.#over * ASIDE * midway));
     const swinging = this.body.legs[this.#over === 1 ? 1 : 0].hip;
-    for (const blended of this.#joints) blended.show(share * share * (3 - 2 * share), blended.joint === swinging ? swing : null);
+    for (const blended of this.#joints) blended.show(share * share * (3 - 2 * share), this.#over !== 0 && blended.joint === swinging ? swing : null);
     return share < 1;
   }
 }
