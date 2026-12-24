@@ -1,6 +1,5 @@
 import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { Collider, StreetReport } from "@t3-office/protocol";
-import type { Quad } from "../plan.ts";
 import { Accord, isBehindOthers, settle, waitsForOthers } from "./accord.ts";
 import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
 import { Askings, CrossingWatch, findHazard, findHazards, findSpans, type Hazard, type Span, STEERS_ROUND, toHazards } from "./hazards.ts";

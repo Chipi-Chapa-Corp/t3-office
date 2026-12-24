@@ -62,7 +62,6 @@ export const RectSchema = z.object({
 export type Rect = z.infer<typeof RectSchema>;
 
 export const ZoneKindSchema = z.enum(["hallway", "main_desk", "cubicle", "new_room_door", "vakhter"]);
-export type ZoneKind = z.infer<typeof ZoneKindSchema>;
 
 export const OfficeZoneSchema = z.object({
   id: z.string(),
@@ -645,7 +644,6 @@ export const ComposerDraftStateSchema = z.object({
   recording: z.boolean(),
   updatedAt: z.number(),
 });
-export type ComposerDraftState = z.infer<typeof ComposerDraftStateSchema>;
 
 export const PerchSchema = z.object({
   vehicle: z.string().regex(/^[a-z_]+[-:][a-z0-9_-]{1,64}$/),

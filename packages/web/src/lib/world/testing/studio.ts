@@ -55,7 +55,7 @@ class Studio {
     this.#renderer.setSize(side, side);
     this.#renderer.toneMapping = THREE.NeutralToneMapping;
     this.#renderer.toneMappingExposure = 1.06;
-    this.#atmosphere = createProductionAtmospherePipeline(this.#renderer, this.#scene, this.#scene, this.#camera, side, side);
+    this.#atmosphere = createProductionAtmospherePipeline(this.#renderer, this.#scene, this.#camera, side, side);
     const { composer } = this.#atmosphere;
     for (const target of [composer.renderTarget1, composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);

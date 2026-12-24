@@ -142,10 +142,6 @@ export function onModelsReady(cb: () => void): () => void {
   };
 }
 
-export function areModelsLoaded(): boolean {
-  return prototypeCache.size > 0;
-}
-
 export function getModelPrototype(key: ModelKey): THREE.Group | null {
   return prototypeCache.get(key) ?? null;
 }

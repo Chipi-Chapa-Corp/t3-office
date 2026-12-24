@@ -1,6 +1,6 @@
 import type { Look } from "@t3-office/protocol";
 import { type Vec, along, blend, cross, mix, unit } from "../world/sculptor.ts";
-import { type Body, EYE_HEIGHT, LASH_HEIGHT, NECK_BASE, SIDES, SMILE_HEIGHT, type Side, steps, torsoBind, turns } from "./anatomy.ts";
+import { type Body, EYE_HEIGHT, LASH_HEIGHT, NECK_BASE, SIDES, type Side, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Bind, type Form, type Ring, type Sheet, collapse, profile, rigid, smooth } from "./form.ts";
 
 export const CROWN = 0.252;
