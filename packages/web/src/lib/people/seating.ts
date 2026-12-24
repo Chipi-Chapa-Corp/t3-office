@@ -30,11 +30,11 @@ const STRIDE_FADES_BY = 0.3;
 const FEET_LEAVE_AT = 0.5;
 const ARMS_REST_FROM = 0.7;
 const UP = new THREE.Vector3(0, 1, 0);
-const UNTURNED = new THREE.Quaternion();
+const RIGHT = new THREE.Vector3(1, 0, 0);
 
 const { smoothstep, lerp } = THREE.MathUtils;
 const [goal, spot] = [new THREE.Vector3(), new THREE.Vector3()];
-const [facing, legTurn] = [new THREE.Quaternion(), new THREE.Quaternion()];
+const [facing, legTurn, atRest] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 const intoBody = new THREE.Matrix4();
 
 const stepUnder = ({ height }: Chair): number => (height > STEPPED.above ? height - STEPPED.seat : 0);
@@ -53,7 +53,10 @@ function hangingFoot({ height, posture: { back, thigh, shin } }: Chair, { legs: 
 
 function feetAhead(seat: Chair, body: BearerBody): number {
   if (seat.height === 0) return 0;
-  if (seat.posture.feet === "free") return THREE.MathUtils.clamp(hangingFoot(seat, body).ahead, 0.2, 0.42) * body.scale;
+  if (seat.posture.feet === "free") {
+    const { ahead } = hangingFoot(seat, body);
+    return ahead < 0 ? ahead : THREE.MathUtils.clamp(ahead, 0.2, 0.42) * body.scale;
+  }
   const { legs: [leg], scale } = body;
   const drop = seat.height - stepUnder(seat) + (leg.hip.position.y - HIP - leg.soleHeight) * scale;
   const reach = (leg.thigh + leg.shin) * scale * LEG_REACH;
@@ -167,11 +170,12 @@ export class Seating {
     if (!this.#chair || !this.isDown) return;
     const { gait: { root, bodyPivot }, legs, scale } = body;
     bodyPivot.updateWorldMatrix(true, false);
+    atRest.setFromAxisAngle(RIGHT, this.#chair.posture.toes);
     const isFree = this.#chair.posture.feet === "free" || sway !== STILL;
     const hangs = isFree && !this.#isRising && this.#down > FEET_LEAVE_AT;
     this.#loose = THREE.MathUtils.clamp(this.#loose + (hangs ? dt : -dt) / SECONDS.loosen, 0, 1);
     if (hangs && this.#down === 1 && this.#loose === 1 && this.#feet.every(({ isPlanted }) => isPlanted)) {
-      for (const { ankle } of legs) ankle.quaternion.identity();
+      for (const { ankle } of legs) ankle.quaternion.copy(atRest);
       this.#isTracking = false;
       return;
     }
@@ -188,7 +192,7 @@ export class Seating {
       foot.step(goal, other.isPlanted, dt);
       placeAnkle(leg, spot.copy(foot.at).applyMatrix4(intoBody).sub(leg.hip.position));
       legTurn.multiplyQuaternions(leg.hip.quaternion, leg.knee.quaternion).invert();
-      leg.ankle.quaternion.multiplyQuaternions(legTurn, facing).slerp(UNTURNED, this.#loose);
+      leg.ankle.quaternion.multiplyQuaternions(legTurn, facing).slerp(atRest, this.#loose);
     });
     this.#isTracking = true;
   }
