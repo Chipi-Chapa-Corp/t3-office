@@ -1,7 +1,8 @@
 import { Carver } from "../../world/carver.ts";
 import { MATTE_CODE } from "../../world/kitFormat.ts";
+import { GLOSSY, POLISHED, screw } from "../../world/pieces/fittings.ts";
 import { blend, CHROME_CODE, type Vec } from "../../world/sculptor.ts";
-import { along, any, BRASS, disc, IRON, LEAVES, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
+import { along, any, BRASS, IRON, LEAVES, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
 import { BAR, LINES, RAIL, ROOM, STAND, WET } from "./sizes.ts";
 import { CORAL, DRUM_STEEL, HONEY, NAVY, PINE } from "./palette.ts";
 
@@ -33,7 +34,9 @@ export const FITTINGS = {
     for (const side of SIDES) a.cylinder(0.31, 0.94, [side * (w / 2 - 0.15), 0.02, 0], PINE, 0.01, 24);
     along(16, w - 0.34, (x) => a.lathe([[0.075, 0], [0.075, 0.84]], [x, -0.27, 0.1], blend(PINE, 0xffffff, 0.09), 8, { isOpen: true, smooth: 60 }));
     a.box([w - 0.3, 0.84, 0.06], [0, 0, 0.97], HONEY, 0.02);
-    for (const side of SIDES) a.cylinder(0.42, 0.06, [side * (w / 2 - 0.15), 0, 0.94], HONEY, 0.02, 28);
+    for (const side of SIDES) a.cylinder(0.42, 0.06, [side * (w / 2 - 0.15), 0, 0.94], HONEY, 0.02, 36);
+    a.box([w - 0.36, 0.012, 0.1], [0, -0.296, 0.056], BRASS, 0.002, POLISHED);
+    along(9, w - 0.6, (x) => screw(a, [x, -0.302, 0.085]));
     a.tube([[-w / 2 + 0.2, -0.38, 0.16], [w / 2 - 0.2, -0.38, 0.16]], 0.022, BRASS, 8);
     along(4, w - 0.8, (x) => a.tube([[x, -0.36, 0.16], [x, -0.26, 0.16]], 0.012, BRASS, 6));
     return a;
@@ -76,9 +79,16 @@ export const FITTINGS = {
   },
   wash_lamp: () => {
     const a = new Carver(9056, 0);
-    a.tube([[0, 0, 0], [0, 0, -0.5]], 0.006, IRON, 5);
-    a.lathe([[0.03, 0.12], [0.05, 0.06], [0.17, 0], [0.18, -0.01]], [0, 0, -0.62], CORAL, 24, { smooth: 50, isOpen: true });
-    a.ball(0.07, [0, 0, -0.63], 0xffe0ad, 2, LIT);
+    a.lathe([[0.012, -0.046], [0.03, -0.03], [0.05, -0.014], [0.054, 0]], [0, 0, 0], IRON, 18, { ...GLOSSY, smooth: 50 });
+    a.tube([[0, 0, -0.03], [0, 0, -0.44]], 0.0042, IRON, 6);
+    a.at([0, 0, -0.5], [0, 0, 0], () => {
+      a.lathe([[0.212, -0.115], [0.206, -0.094], [0.182, -0.062], [0.138, -0.03], [0.086, -0.008], [0.05, 0.006], [0.044, 0.014]], [0, 0, 0], CORAL, 30, { ...GLOSSY, isOpen: true, smooth: 70 });
+      a.lathe([[0.041, 0.009], [0.082, -0.013], [0.134, -0.036], [0.178, -0.068], [0.202, -0.099], [0.208, -0.115]], [0, 0, 0], 0xfbf4e6, 30, { ...GLOSSY, isOpen: true, smooth: 70 });
+      a.tube(Array.from({ length: 30 }, (_, i): Vec => [Math.cos((i / 30) * TAU) * 0.21, Math.sin((i / 30) * TAU) * 0.21, -0.116]), 0.0042, IRON, 5, { isClosed: true, smooth: 80 });
+      a.lathe([[0.046, 0.01], [0.05, 0.016], [0.044, 0.026], [0.032, 0.032], [0.032, 0.05], [0.026, 0.057], [0.008, 0.061]], [0, 0, 0], BRASS, 18, { ...POLISHED, smooth: 35 });
+      a.cylinder(0.02, 0.04, [0, 0, -0.036], 0xfbf4e6, 0.003, 12, GLOSSY);
+      a.lathe([[0, -0.134], [0.02, -0.13], [0.036, -0.115], [0.041, -0.098], [0.035, -0.076], [0.02, -0.053], [0.0145, -0.036]], [0, 0, 0], 0xffe0ad, 18, { ...LIT, isOpen: true });
+    });
     return a;
   },
   wash_fern: () => {

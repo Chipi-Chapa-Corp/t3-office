@@ -48,7 +48,6 @@ export const GOOD_KINDS = {
   key: { name: "Room key", material: "metal" },
   lamp: { name: "Table lamp", material: "metal" },
   lantern: { name: "Lantern", material: "metal" },
-  laundry_basket: { name: "Laundry basket", material: "wood" },
   lettuce: { name: "Lettuce", material: "leaf" },
   loaf: { name: "Loaf of bread", material: "crust" },
   log: { name: "Log", material: "wood" },
@@ -95,7 +94,6 @@ export const GOOD_KINDS = {
   toy_car: { name: "Tin car", material: "metal" },
   toy_tree: { name: "Toy tree", material: "wood" },
   vase: { name: "Vase", material: "china" },
-  washing: { name: "Piece of washing", material: "cloth" },
   winding_key: { name: "Enormous key", material: "metal" },
   yarn: { name: "Ball of yarn", material: "cloth", isRound: true },
 } as const satisfies Readonly<Record<string, GoodWords>>;
