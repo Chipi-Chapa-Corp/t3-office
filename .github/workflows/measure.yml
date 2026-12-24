@@ -1,11 +1,12 @@
-name: Sweep
+name: Count and check
 on:
   push:
     branches: [measure/office-map]
 permissions:
   contents: read
 jobs:
-  sweep:
+  measure:
+    name: feature/ramen-goods
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -17,11 +18,11 @@ jobs:
           cache: true
           require-lockfile: true
       - run: |
-          cp uses.mjs /tmp/
-          git checkout -qf origin/feature/goods-verbs
+          cp packages/perf/count.mjs /tmp/
+          git checkout -qf origin/feature/ramen-goods
           pnpm install --frozen-lockfile > /dev/null
-          CENSUS=/tmp/census npx vitest run packages/web/src/lib/world/census.test.ts > /dev/null 2>&1
-          node /tmp/uses.mjs /tmp/census/census.json
-          git checkout -qf origin/measure/sauce
-          pnpm install --frozen-lockfile > /dev/null
-          npx vitest run packages/web/src/lib/things/sweep.test.ts 2>&1 | grep -E "SWEEP|Tests|Error" | cut -c1-500 | head -60
+          (CENSUS=/tmp/census npx vitest run packages/web/src/lib/world/census.test.ts 2>&1 | grep -vE "✓|^ *$" | cut -c1-600 | tail -80 > /tmp/a; node /tmp/count.mjs /tmp/census/census.json feature/ramen-goods >> /tmp/a) &
+          (cd packages/web && pnpm typecheck 2>&1 | grep -E "error TS|Error" | sed 's/^/TYPES /' | head -40 > /tmp/b) &
+          npx vitest run packages/web/src/lib/things packages/web/src/lib/venues packages/web/src/lib/homes packages/web/src/lib/world/quarters packages/web/src/lib/world/register.test.ts 2>&1 | grep -vE "✓|^ *$" | cut -c1-400 | tail -150 > /tmp/c
+          wait
+          cat /tmp/a /tmp/b /tmp/c
