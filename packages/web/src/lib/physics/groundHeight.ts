@@ -15,8 +15,8 @@ const LAWN_Y = -0.36;
 
 export function sampleGroundUnderRamps({ offices, exterior, layout }: GroundWorld, x: number, z: number): number {
   return Math.max(
-    ...offices.map((office) => office.sampleFloorY(x, z) ?? LAWN_Y),
-    sampleSkateparkGround(x, z, layout) ?? LAWN_Y,
+    ...offices.map((office) => office.sampleFloorY(x, z) ?? -Infinity),
+    sampleSkateparkGround(x, z, layout) ?? -Infinity,
     exterior?.sampleGroundY(x, z) ?? LAWN_Y,
   );
 }
