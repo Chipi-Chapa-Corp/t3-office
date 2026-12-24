@@ -118,7 +118,8 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 `;
 
 const FRAGMENT_COLOR = `
-bool isHidden = isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 || vState < -0.5 ? BEYOND_PEEK : 0.15, stopAt(vSpot), 1.0);
+float whole = wholeness(vState) * step(vSkin, 0.5);
+bool isHidden = whole > 0.5 ? shareGone(whole) > peekGrain() : isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 || vState < -0.5 ? BEYOND_PEEK : 0.15, stopAt(vSpot), 1.0);
 if (isHidden && uIsPeekable) discard;
 vec3 kitTone = mix(vTone, vec3(dot(vTone, vec3(0.2126, 0.7152, 0.0722))), uPaleness);
 vec3 kitGlow = vec3(0.0);
@@ -192,7 +193,7 @@ float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
 kitTone *= mix(uUnlitTone, 1.0, houseLight);
 warmth = 0.9 * uLamplight;
-float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
+float isInside = isSeenThroughCut(vSpot) * step(whole + vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
 kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
 kitGlow *= 1.0 - isInside;
 diffuseColor.rgb = kitTone;

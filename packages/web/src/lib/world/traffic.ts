@@ -175,12 +175,12 @@ export class Traffic {
     return this.#fleet;
   }
 
-  draw(eye: THREE.Vector3): void {
+  draw(eye: THREE.Vector3, dt: number): void {
     const fleet = this.#fleet;
     if (!fleet) return;
     const crates = this.#delivery.update(this.#streets, this.#porter);
     this.#delivery.crates.forEach((_, i) => fleet.showExtra(this.#signals.length + i, i < crates));
-    fleet.draw(this.#shown, eye);
+    fleet.draw(this.#shown, eye, dt);
     this.#signals.forEach(({ rotY }, i) => {
       const phase = lightFor(Math.abs(Math.sin(rotY)) > 0.5 ? "x" : "z", this.#clock);
       if (this.#shownPhases[i] === phase) return;
