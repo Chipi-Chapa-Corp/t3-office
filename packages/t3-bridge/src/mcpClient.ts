@@ -1,4 +1,6 @@
 import {
+  type Ask,
+  type AskAnswers,
   createStandSummary,
   type T3ActivityItem,
   type T3Attachment,
@@ -29,6 +31,7 @@ import {
   type T3ThreadSummary,
   type UploadAttachmentInput,
 } from "@t3-office/protocol";
+import { answerAsk, listAsks } from "./asks.ts";
 import type { T3Transport } from "./transport.ts";
 
 function classifyAttachmentKind(mimeType: string, name: string): T3AttachmentKind {
@@ -2129,6 +2132,7 @@ export class T3McpClient {
       standSummary,
       threadStatus: resolvedStatus,
       threadConfig,
+      pendingRequestCount: typeof threadMeta?.pendingRequestCount === "number" ? threadMeta.pendingRequestCount : 0,
     };
   }
 
@@ -2360,6 +2364,14 @@ export class T3McpClient {
       throw new Error("T3 did not return a threadId for launched thread");
     }
     return threadId;
+  }
+
+  listAsks(threadId: string): Promise<Ask[]> {
+    return listAsks((name, args) => this.callTool(name, args), threadId);
+  }
+
+  answerAsk(threadId: string, askId: string, answers: AskAnswers): Promise<void> {
+    return answerAsk((name, args) => this.callTool(name, args), threadId, askId, answers);
   }
 
   async settleThread(threadId: string): Promise<void> {

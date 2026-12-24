@@ -10,7 +10,7 @@ import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh } f
 import { stubBrowser } from "./physics/testing/realModels.ts";
 
 const FRAME = 1 / 60;
-const ACTIVITIES: readonly DeskActivity[] = ["typing", "waiting", "failed", "resting", "listening"];
+const ACTIVITIES: readonly DeskActivity[] = ["typing", "waiting", "failed", "resting", "listening", "calling"];
 const SPEAKER_YAW = 2.6;
 
 function createOffice(): OfficeLayout {

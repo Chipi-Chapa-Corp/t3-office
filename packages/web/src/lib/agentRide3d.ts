@@ -1,4 +1,4 @@
-import { type OfficeLayout, type OfficeZone, isRoomFacingSouth, planWorkstation } from "@t3-office/protocol";
+import { CHAIR_ROLL_BACK, type OfficeLayout, type OfficeZone, isRoomFacingSouth, planWorkstation } from "@t3-office/protocol";
 import * as THREE from "three";
 import {
   CAB,
@@ -130,6 +130,10 @@ export function findChairSpot(room: OfficeLayout["rooms"][number], zone: OfficeZ
 
 export function findSpotBesideChair(chair: WalkPoint, towards: WalkPoint): WalkPoint {
   return { x: chair.x + Math.sign(towards.x - chair.x) * BESIDE_CHAIR, z: chair.z };
+}
+
+export function findSpotBesideDesk({ worldX, worldZ, scootDir }: AnimatedAgentRig, towards: WalkPoint): WalkPoint {
+  return findSpotBesideChair({ x: worldX, z: worldZ + scootDir * CHAIR_ROLL_BACK }, towards);
 }
 
 export function readBodyPose(mesh: THREE.Object3D): BodyPose {
