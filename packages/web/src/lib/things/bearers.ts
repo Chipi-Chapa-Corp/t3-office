@@ -297,7 +297,7 @@ export class ThingBearers {
     const beat = use.type === "pour" ? (performance.now() / 1000 / use.seconds) % 1 : Math.min(1, seconds / ("seconds" in use ? use.seconds : BEAT_SECONDS[use.type]));
     const drawn = isUsed && signal ? drawnBy(use, signal) : null;
     const isUp = use.type === "consume" ? beat < AT_THE_MOUTH : use.type === "tune" ? step > 0 : isUsed;
-    bearer.used += (Number(isUp || sharing?.isInOtherHand) - bearer.used) * (1 - Math.exp(-dt * RAISE_SPEED));
+    bearer.used += (Number(isUp || sharing?.isInOtherHand === true) - bearer.used) * (1 - Math.exp(-dt * RAISE_SPEED));
     bearer.motion = { ...AT_REST, step, beat, used: bearer.used, isDrawing: drawn?.isDown ?? false, swing: swingBehind(bearer.swing, bearerStep) };
     const own = { from: carry, to: drawn?.hold ?? usedHold(use, carry, signal?.signal ?? 0, bearer, dt), share: bearer.used };
     const { from, to, share } = sharing ? sharing.step(own, isUsed, bearer.body.gait.root.position, yaw, this.#unsheltered(bearer.body), dt) : own;
