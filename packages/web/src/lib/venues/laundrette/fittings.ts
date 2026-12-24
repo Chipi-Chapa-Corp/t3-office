@@ -28,7 +28,7 @@ export const FITTINGS = {
     const { w } = BAR;
     a.box([w - 0.3, 0.62, 0.94], [0, 0.02, 0.47], PINE, 0.01);
     for (const side of SIDES) a.cylinder(0.31, 0.94, [side * (w / 2 - 0.15), 0.02, 0], PINE, 0.01, 24);
-    along(16, w - 0.34, (x) => a.lathe([[0.075, 0], [0.075, 0.76]], [x, -0.27, 0.1], blend(PINE, 0xffffff, 0.09), 8, { isOpen: true, smooth: 60 }));
+    along(16, w - 0.34, (x) => a.lathe([[0.075, 0], [0.075, 0.84]], [x, -0.27, 0.1], blend(PINE, 0xffffff, 0.09), 8, { isOpen: true, smooth: 60 }));
     a.box([w - 0.3, 0.84, 0.06], [0, 0, 0.97], HONEY, 0.02);
     for (const side of SIDES) a.cylinder(0.42, 0.06, [side * (w / 2 - 0.15), 0, 0.94], HONEY, 0.02, 28);
     a.tube([[-w / 2 + 0.2, -0.38, 0.16], [w / 2 - 0.2, -0.38, 0.16]], 0.022, BRASS, 8);

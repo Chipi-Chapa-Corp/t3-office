@@ -18,8 +18,10 @@ function hanger(a: Carver): void {
 
 function hung(a: Carver, rings: readonly Ring[], sleeve: { readonly length: number; readonly out: number }): void {
   hanger(a);
+  const [neck, hem] = [rings[0]![0], rings.at(-1)![0]];
+  const filled: readonly Ring[] = [[neck - 0.015, 0, 0], ...rings, [hem + 0.03, 0, 0]];
   a.sheet(
-    rings.map(([z, halfWidth, halfDepth, pleat = 0]) =>
+    filled.map(([z, halfWidth, halfDepth, pleat = 0]) =>
       Array.from({ length: AROUND + 1 }, (_, i): Vec => {
         const angle = (i / AROUND) * TAU;
         const swell = 1 + pleat * 6 * Math.cos(angle * 8);
@@ -31,7 +33,7 @@ function hung(a: Carver, rings: readonly Ring[], sleeve: { readonly length: numb
     75,
   );
   if (sleeve.length === 0) return;
-  for (const side of SIDES) a.lathe([[0.056, 0], [0.066, -sleeve.length * 0.5], [0.07, -sleeve.length]], [side * 0.165, 0, -0.055], WHITE, 12, { ...PAINTED, isOpen: true, smooth: 70, turn: [0, -side * sleeve.out, 0], stretch: [1, 0.8, 1] });
+  for (const side of SIDES) a.lathe([[0.056, 0], [0.066, -sleeve.length * 0.5], [0.07, -sleeve.length]], [side * 0.165, 0, -0.055], WHITE, 12, { ...PAINTED, smooth: 70, turn: [0, -side * sleeve.out, 0], stretch: [1, 0.8, 1] });
 }
 
 export const GOODS = {
