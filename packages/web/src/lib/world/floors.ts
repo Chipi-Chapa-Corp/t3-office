@@ -102,10 +102,14 @@ export class Floors {
 
   levelUnderway(at: { readonly x: number; readonly z: number }, to: Foothold, before: number, clock: number): number | null {
     if (!this.#sites.some(({ cover }) => inQuad(cover, at.x, at.z))) return null;
-    const surfaces = this.#surfacesAt(at.x, at.z, clock);
-    if (surfaces.length === 0 || Math.hypot(to.x - at.x, to.z - at.z) < ARRIVED) return this.levelOf(to, clock, at);
-    const reachable = surfaces.filter(({ y }) => Math.abs(y - before) <= SLOPE_UNDER_FOOT);
-    return reachable.length > 0 ? Math.max(...reachable.map(({ y }) => y)) : surfaces.reduce((best, { y }) => (Math.abs(y - before) < Math.abs(best - before) ? y : best), Infinity);
+    const left = Math.hypot(to.x - at.x, to.z - at.z);
+    if (left < ARRIVED) return this.levelOf(to, clock, at);
+    const goal = this.levelOf(to, clock);
+    const levels = this.#surfacesAt(at.x, at.z, clock).map(({ y }) => y).filter((y) => Math.abs(y - goal) <= left + STEP);
+    const underFoot = levels.filter((y) => Math.abs(y - before) <= SLOPE_UNDER_FOOT);
+    if (underFoot.length > 0) return Math.max(...underFoot);
+    if (levels.length > 0) return levels.reduce((best, y) => (Math.abs(y - before) < Math.abs(best - before) ? y : best));
+    return Math.min(goal + left, Math.max(goal - left, before));
   }
 
   driftOf({ x, z, floor }: Foothold, clock: number): { readonly x: number; readonly z: number } {
