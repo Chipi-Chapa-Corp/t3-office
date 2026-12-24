@@ -2,6 +2,7 @@ import type { Bench } from "@t3-office/protocol";
 import { RAIL, SECRET } from "./rotunda.ts";
 
 const ROLLS = 0.9;
+const SINKS = 1.8;
 const STAYS_OPEN = 45;
 const MOVE = /^(\d+)>(\d+)$/;
 
@@ -21,8 +22,8 @@ export function ladderNow(note: Bench | null, clock: number): Ladder {
   const since = clock - note.at / 1000;
   const at = from + (to - from) * ease(clamp(since / ROLLS));
   if (to !== SECRET) return { stop: to, at, opened: 0 };
-  const rollsBack = ease(clamp((since - STAYS_OPEN) / ROLLS));
-  const opened = ease(clamp((since - ROLLS) / 1.8)) * (1 - ease(clamp((since - STAYS_OPEN + 1.8) / 1.8)));
+  const rollsBack = ease(clamp((since - ROLLS - SINKS) / ROLLS));
+  const opened = ease(clamp((since - ROLLS) / SINKS)) * (1 - ease(clamp((since - STAYS_OPEN + SINKS) / SINKS)));
   return { stop: since > STAYS_OPEN ? RAIL.to : SECRET, at: at - rollsBack, opened };
 }
 

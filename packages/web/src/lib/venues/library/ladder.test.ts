@@ -18,10 +18,10 @@ describe("the ladder", () => {
     expect(stop).toBe(RAIL.from);
   });
 
-  it("opens the shelf only behind the end of the rail, and closes it by itself", () => {
+  it("opens the shelf only behind the end of the rail, leaves the way free, and closes it by itself", () => {
     expect(after(`8>${RAIL.to}`, 10).opened).toBe(0);
     expect(after(`${RAIL.to}>${SECRET}`, 0).opened).toBe(0);
-    expect(after(`${RAIL.to}>${SECRET}`, 10)).toEqual({ stop: SECRET, at: SECRET, opened: 1 });
+    expect(after(`${RAIL.to}>${SECRET}`, 10)).toEqual({ stop: SECRET, at: RAIL.to, opened: 1 });
     expect(after(`${RAIL.to}>${SECRET}`, 60)).toEqual({ stop: RAIL.to, at: RAIL.to, opened: 0 });
   });
 

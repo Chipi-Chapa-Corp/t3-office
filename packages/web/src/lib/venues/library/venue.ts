@@ -27,6 +27,7 @@ class Library {
   readonly #books = READING_PLACES.map(({ page, turn }) => new OpenBook(page, turn, 0.5, 0.48));
   readonly #leaves = new Map<number, ReturnType<typeof paginate>>();
   #held: ReadonlySet<string> = new Set();
+  #isInTheWay = false;
 
   constructor(room: LiveRoom<RotundaPart>) {
     this.#room = room;
@@ -132,7 +133,9 @@ class Library {
       });
     }
     const reach = Math.hypot(you.at[0], you.at[2] - ROTUNDA.out);
-    if (opened > 0.9 && Math.abs(turnTo(angleOf(SECRET))) < 0.2 && reach > RAIL.radius - STEPS_THROUGH) enter("wing", "start");
+    const isInTheWay = opened > 0.9 && Math.abs(turnTo(angleOf(SECRET))) < 0.2 && reach > RAIL.radius - STEPS_THROUGH;
+    if (isInTheWay && !this.#isInTheWay) enter("wing", "start");
+    this.#isInTheWay = isInTheWay;
   }
 }
 
