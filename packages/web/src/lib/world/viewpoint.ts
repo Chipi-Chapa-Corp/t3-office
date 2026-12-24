@@ -16,6 +16,7 @@ const LOOK_AHEAD = 0.04;
 const TURN_PER_PIXEL = 0.0022;
 export const ORBIT_FOV = 34;
 const EYE_FOV = 62;
+const WIDENS_INSIDE = 0.35;
 const SCOPE_FOV = { closest: 7, opening: 24, widest: 40 } as const;
 const SCOPE_PITCH = { lowest: -0.35, opening: 0.16, highest: 0.7 } as const;
 const SCOPE_SIGHT = 45;
@@ -35,7 +36,7 @@ const LEAN_SPEED = 9;
 const STROLL = 0.52;
 const REACH = 5.5;
 const PATIENCE = 2;
-const CAPTION = { ahead: 3, below: 0.75, overhead: 3.3 } as const;
+const CAPTION = { ahead: 3, below: 0.75, belowDials: 1.6, overhead: 3.3 } as const;
 const THROW_ANGLE = 0.62;
 const THROW_ABOVE_LOOK = 0.24;
 const UPRIGHT = new THREE.Vector3();
@@ -81,6 +82,8 @@ export interface ViewFrame {
   readonly room: Room | null;
   readonly leastPitchAt: (focus: THREE.Vector3, yaw: number) => number;
   readonly rose: number;
+  readonly eye: THREE.Vector3 | null;
+  readonly widens: number;
   readonly dt: number;
 }
 
@@ -322,7 +325,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, leastPitchAt, rose, dt }: ViewFrame): void {
+  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, leastPitchAt, rose, eye, widens, dt }: ViewFrame): void {
     if (this.#peering) {
       this.#peer(this.#peering);
       return;
@@ -359,14 +362,15 @@ export class Viewpoint {
       this.#eye.z = focus.z + this.#lean.z;
       this.#eye.y += rose;
       this.#eye.y += (headAt.y + rose - this.#eye.y) * (closeness === 0 ? 1 : Math.min(1, dt * 14));
+      if (eye) this.#eye.copy(eye);
       this.position.lerp(this.#eye, closeness);
     }
     this.look.copy(this.position).sub(direction);
     this.frame.lookAt(this.position, this.look, UP).multiply(FACE_AHEAD).setPosition(this.position);
     const { x, y, z } = this.position;
-    if (this.isInsideHead) [this.caption[0], this.caption[1], this.caption[2]] = [x - direction.x * CAPTION.ahead, y - direction.y * CAPTION.ahead - CAPTION.below, z - direction.z * CAPTION.ahead];
+    if (this.isInsideHead) [this.caption[0], this.caption[1], this.caption[2]] = [x - direction.x * CAPTION.ahead, y - direction.y * CAPTION.ahead - (eye ? CAPTION.belowDials : CAPTION.below), z - direction.z * CAPTION.ahead];
     else [this.caption[0], this.caption[1], this.caption[2]] = [focus.x, focus.y + CAPTION.overhead, focus.z];
-    this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, closeness);
+    this.#fov = THREE.MathUtils.lerp(ORBIT_FOV + widens, EYE_FOV + widens * WIDENS_INSIDE, closeness);
     this.#near = THREE.MathUtils.clamp(arm * (1 - closeness) * 0.06, 0.08, 0.5);
   }
 

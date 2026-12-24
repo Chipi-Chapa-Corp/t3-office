@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  type Course,
   type Departure,
   findOfficeArea,
   isOfficeArea,
@@ -11,6 +12,7 @@ import {
   MOST_MADE,
   shareOf,
   type OfficeLayout,
+  spotOf,
   type ThingPlace,
   type ThingState,
   ThingStateSchema,
@@ -73,6 +75,7 @@ export class ThingRegistry {
   readonly #now: () => number;
   readonly #moved: Map<string, Situation>;
   readonly #adriftSince = new Map<string, number>();
+  readonly #underway = new Map<string, Landing>();
 
   constructor(filePath: string | null, now: () => number = Date.now) {
     this.#filePath = filePath;
@@ -131,6 +134,10 @@ export class ThingRegistry {
     return grown;
   }
 
+  release(id: string): void {
+    this.#sendAway([id]);
+  }
+
   bringBack(id: string, avatarId: string): string[] {
     if (this.heldBy(avatarId)?.id !== id && this.#carriedBy(avatarId, "worn")?.id !== id) return [];
     this.#sendAway([id]);
@@ -139,6 +146,18 @@ export class ThingRegistry {
 
   put({ id, ...landing }: Landing & Pick<ThingState, "id">, avatarId: string): ThingState | null {
     return this.heldBy(avatarId)?.id === id ? this.#land(id, landing) : null;
+  }
+
+  drive({ id, isSouth, course }: { readonly id: string; readonly isSouth: boolean; readonly course: Course }, avatarId: string): boolean {
+    if (this.heldBy(avatarId)?.id !== id) return false;
+    this.#underway.set(id, { frame: { area: "street", isEast: false, isSouth }, spot: spotOf(course), flight: null });
+    return true;
+  }
+
+  leaveBehind(avatarId: string): ThingState | null {
+    const id = this.heldBy(avatarId)?.id;
+    const landing = id && this.#underway.get(id);
+    return landing ? this.#land(id, landing) : null;
   }
 
   kick({ id, ...landing }: Landing & Pick<ThingState, "id">): ThingState | null {
@@ -231,6 +250,7 @@ export class ThingRegistry {
     const situation = { step, note, made, picture, place };
     this.#moved.set(id, situation);
     this.#adriftSince.delete(id);
+    this.#underway.delete(id);
     this.#save();
     return { id, ...situation };
   }

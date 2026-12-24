@@ -82,7 +82,7 @@ export class TownSeats {
   }
 }
 
-export function slideOnto({ x, z }: { readonly x: number; readonly z: number }, seat: TownSeat, dt: number): Spot {
+export function slideOnto({ x, z }: { readonly x: number; readonly z: number }, seat: Pick<TownSeat, "x" | "z" | "moved">, dt: number): Spot {
   const [fromX, fromZ] = [x + seat.moved[0], z + seat.moved[1]];
   const [dx, dz] = [seat.x - fromX, seat.z - fromZ];
   const share = Math.hypot(dx, dz) < SLIDES_WITHIN ? Math.min(1, dt * SLIDE_RATE) : 1;
@@ -93,14 +93,14 @@ export function hintToSit({ x, z, floor, height, posture: { verb } }: TownSeat):
   return { at: [x, floor + (height ?? STANDING_HIPS) + 0.75, z], keys: [["E", verb]] };
 }
 
-export const offerRide: Offering = ({ ride, freeSeat, place, viewpoint, body }) => {
+export const offerRide: Offering = ({ ride, freeSeat, place, motors, viewpoint, body }) => {
   if (ride) {
     const doorstep = ride.carrier.doorstep(ride.id);
-    const keys = [...(doorstep ? GETS_OFF : []), ...(ride.carrier === place.balloon && place.balloon.isWaitingForCord ? PULLS_CORD : [])];
+    const keys = ride.carrier === motors ? motors.hintFor(ride.id) : [...(doorstep ? GETS_OFF : []), ...(ride.carrier === place.balloon && place.balloon.isWaitingForCord ? PULLS_CORD : [])];
     return keys.length > 0 ? { label: { at: viewpoint.caption, keys }, press: doorstep && (() => body.getOff(doorstep)) } : null;
   }
   if (!freeSeat) return null;
-  const carrier = place.carrierOf(freeSeat.id);
+  const carrier = body.carrierOf(freeSeat.id);
   return carrier && { label: hintToSit(freeSeat), press: () => body.getOn(freeSeat, carrier) };
 };
 

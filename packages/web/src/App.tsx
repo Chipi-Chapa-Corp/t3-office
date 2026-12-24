@@ -50,6 +50,7 @@ import {
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
+  isMotor,
   type GraffitiPoint,
   type HandsRequest,
   type GraffitiStroke,
@@ -59,6 +60,7 @@ import {
   type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeRoom,
+  type Perch,
   type OfficeZone,
   type PlacedFurniture,
   type RoomIdentity,
@@ -117,6 +119,7 @@ import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
 import { Switchboard } from "./lib/world/cellar/switchboard.ts";
 import { BenchStore } from "./lib/benchStore.ts";
+import { MotorStore } from "./lib/motoring/motorStore.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -298,6 +301,7 @@ export function App() {
   const switchboard = useMemo(() => new Switchboard((request) => clientRef.current?.send(request)), []);
   const serverClockOffsetRef = useRef(0);
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
+  const motorStore = useMemo(() => new MotorStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
@@ -751,7 +755,8 @@ export function App() {
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
-          thingStore.setAll(msg.things);
+          thingStore.setAll(msg.things.filter(({ id }) => !isMotor(id)));
+          motorStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
           boardStore.join(msg.selfId);
           switchboard.hear(msg.cellar);
@@ -803,7 +808,7 @@ export function App() {
           return;
         }
         if (msg.type === "thing_updated") {
-          thingStore.update(msg.thing);
+          (isMotor(msg.thing.id) ? motorStore : thingStore).update(msg.thing);
           return;
         }
         if (msg.type === "gestured") {
@@ -814,12 +819,17 @@ export function App() {
           avatarStore.hear(msg.levels);
           return;
         }
+        if (msg.type === "thing_driven") {
+          motorStore.hear(msg);
+          return;
+        }
         if (msg.type === "thing_signalled") {
           thingStore.hearSignal(msg);
           return;
         }
         if (msg.type === "things_went_home") {
           thingStore.forget(msg.ids);
+          motorStore.forget(msg.ids);
           return;
         }
         if (msg.type === "leaderboard_sync") {
@@ -1441,8 +1451,8 @@ export function App() {
   };
 
   const handleMoveSelf = useCallback(
-    (x: number, y: number, facing: Facing, elev: number, floor: number) => {
-      clientRef.current?.send({ type: "move", x, y, facing, elev, floor });
+    (x: number, y: number, facing: Facing, elev: number, floor: number, perch: Perch | null) => {
+      clientRef.current?.send({ type: "move", x, y, facing, elev, floor, perch });
       setActiveMiniGame((curr) => {
         if (!curr) return null;
         const target = furniture.find((f) => f.id === curr.furnitureId);
@@ -2569,6 +2579,7 @@ export function App() {
             onCrash={handleCrash}
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
+            motorStore={motorStore}
             arcadeStore={arcadeStore}
             boardStore={boardStore}
             pageStore={pageStore}
