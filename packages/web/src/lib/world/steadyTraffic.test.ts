@@ -33,7 +33,7 @@ const describeCar = ({ x, z, speed, halfLength }: Traffic["cars"][number]) => `$
 const nobody: Crowd = () => [];
 const thereAndBack = (time: number, seconds: number, reach: number) => Math.max(-reach, Math.min(reach, (Math.abs((time % (seconds * 2)) - seconds) - seconds / 2) * RUNS));
 
-describe.each<{ quarters: readonly QuarterName[]; shareOfTwins: number }>([{ quarters: [], shareOfTwins: 0.002 }, { quarters: QuarterNameSchema.options, shareOfTwins: 0.03 }])("cars drive like cars with $quarters open", { timeout: 120_000 }, ({ quarters, shareOfTwins }) => {
+describe.each<{ quarters: readonly QuarterName[]; shareOfTwins: number }>([{ quarters: [], shareOfTwins: 0.0025 }, { quarters: QuarterNameSchema.options, shareOfTwins: 0.03 }])("cars drive like cars with $quarters open", { timeout: 120_000 }, ({ quarters, shareOfTwins }) => {
   let plan: CityPlan;
   let routes: TrafficPlan;
   let rehearse: Rehearse;

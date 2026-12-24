@@ -68,6 +68,14 @@ export function around(outer: Quad, hole: Quad): Quad[] {
   ];
 }
 
+export function carveOut(quads: readonly Quad[], holes: readonly Quad[]): readonly Quad[] {
+  return holes.reduce<readonly Quad[]>((rest, hole) => rest.flatMap((quad) => {
+    if (!overlaps(quad, hole)) return [quad];
+    const inside = { x0: Math.max(quad.x0, hole.x0), x1: Math.min(quad.x1, hole.x1), z0: Math.max(quad.z0, hole.z0), z1: Math.min(quad.z1, hole.z1) };
+    return around(quad, inside).filter(({ x0, x1, z0, z1 }) => x0 < x1 && z0 < z1);
+  }), quads);
+}
+
 function plotOf({ x, z, rotY, w, d }: Building): Quad {
   return boundsOf({ x, z, rotY }, [-w / 2, w / 2], [-d, 0]);
 }
