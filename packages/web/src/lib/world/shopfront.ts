@@ -1,11 +1,11 @@
-import { SIGNS } from "./cityPlan.ts";
+import { BOARDS, FILM_TITLE } from "./cityPlan.ts";
 import type { Finish, Opening } from "./masonry.ts";
 import type { Building } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
 import { DOOR_ZONE, joineryOf, type Site, TRIM } from "./site.ts";
 
-export const SIGN_ROW = 1 / (SIGNS.length + 1);
+export const SIGN_ROW = 1 / (BOARDS.length + 1);
 const IRON = 0x23272e;
 const HEAD = DOOR.h;
 const TRANSOM = 1.98;
@@ -81,7 +81,7 @@ export function raiseShopfront(site: Site, b: Building): void {
       if (i % cells === 0) stone.relief(x, HEAD - 0.06, 0.22, 0.62, 0.17, joinery);
     }
   }
-  signBand(site, sign, 0, 2.46, w - 0.5, 0.52, 0.12, style === "arches" ? joinery : front);
+  signBand(site, b.kind === "cinema" ? BOARDS.indexOf(FILM_TITLE) : sign, 0, 2.46, w - 0.5, 0.52, 0.12, style === "arches" ? joinery : front);
   stone.relief(0, DOOR_ZONE - 0.1, w + 0.12, 0.13, 0.3, TRIM);
   const teeth = Math.round(w / 0.32);
   if (style !== "steel") for (let i = 0; i < teeth; i += 1) stone.relief(-w / 2 + ((i + 0.5) * w) / teeth, DOOR_ZONE - 0.18, 0.12, 0.08, 0.22, TRIM);

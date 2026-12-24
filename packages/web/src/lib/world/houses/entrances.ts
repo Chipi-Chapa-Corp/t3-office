@@ -1,5 +1,5 @@
 import { type House, REVEAL } from "./house.ts";
-import { BLANK, type Finish, type Opening } from "../masonry.ts";
+import { BLANK, type Finish, fromLeft, type Opening } from "../masonry.ts";
 import { planGround, STEP, type Stoop } from "./groundPlan.ts";
 import { BRASS, houseNumber, IRON, pediment, planted, sill, surround, WHITE } from "./ornaments.ts";
 import { DOOR_ZONE, type Site } from "../site.ts";
@@ -78,7 +78,7 @@ export function groundFloor(site: Site, house: House, base: Finish): void {
   const { w } = b;
   const { stone, trim } = site;
   const { door, stoop, windows, gate } = planGround(b);
-  stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, ...windows, ...(gate ? [gate] : [])], base, { depth: REVEAL, color: trim });
+  stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, ...windows, ...(gate ? [gate] : [])].toSorted(fromLeft), base, { depth: REVEAL, color: trim });
   if (gate) passage(site, house, gate);
   entrance(site, house, door, stoop);
   for (const opening of windows) {

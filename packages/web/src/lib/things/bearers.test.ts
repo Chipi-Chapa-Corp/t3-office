@@ -5,6 +5,7 @@ import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../people/skeleton.ts"
 import { ThingBearers } from "./bearers.ts";
 import { KINDS } from "./catalog.ts";
 import type { Hold, ThingSpec } from "./thing.ts";
+import { EMPTY_SKY } from "./testing/standWith.ts";
 import { ThingStore } from "./thingStore.ts";
 
 const DT = 1 / 30;
@@ -26,7 +27,7 @@ function standHolding(kind: string, isUsed: boolean) {
   root.updateMatrixWorld(true);
   const body = bearerBodyOf(gaitBodyOf(root, skeleton), skeleton);
   const store = new ThingStore();
-  const bearers = new ThingBearers(store);
+  const bearers = new ThingBearers(store, EMPTY_SKY);
   const id = `${kind}:one`;
   store.update({ id, step: isUsed ? 1 : 0, place: { type: "held", by: "me", isUsed } });
   const pose = (seconds: number, pace: number) => {
@@ -40,7 +41,7 @@ function standHolding(kind: string, isUsed: boolean) {
     root.updateMatrixWorld(true);
     return bearers.carriageOf("me", id)!;
   };
-  return { root, body, pose };
+  return { root, body, store, bearers, id, pose };
 }
 
 function heldAs({ carry, use }: ThingSpec, isUsed: boolean): Hold | null {
@@ -73,7 +74,7 @@ it("a balloon trails behind whoever runs with it and swings upright again when t
   expect(Math.hypot(...pose(4, 0).motion.swing)).toBeLessThan(0.02);
 });
 
-describe.each(Object.entries(KINDS).filter(([, { use }]) => use.type === "eat"))("a bite of the %s", (kind) => {
+describe.each(Object.entries(KINDS).filter(([, { use }]) => use.type === "consume" && use.isMeal))("a bite of the %s", (kind) => {
   it("stays at the mouth long enough to be seen, and the hand goes down again", () => {
     const { body, pose } = standHolding(kind, true);
     let atTheMouth = 0;
@@ -85,4 +86,20 @@ describe.each(Object.entries(KINDS).filter(([, { use }]) => use.type === "eat"))
     expect(atTheMouth).toBeGreaterThan(0.25);
     expect(pose(1, 0).motion.used).toBeLessThan(0.05);
   });
+});
+
+it("the arm follows a throw through and is down again half a second later, however long the frisbee flies", () => {
+  const { body, store, bearers, id, pose } = standHolding("frisbee", false);
+  pose(1, 0);
+  const flight = Array.from({ length: 60 }, (_, i) => ({ at: [i * 0.5, 1.2, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number] }));
+  store.update({ id, step: 0, place: { type: "left", since: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: flight.at(-1)!, flight } });
+  const handAfter = (seconds: number) => {
+    pose(seconds, 0);
+    return body.arms[0].hand.getWorldPosition(new THREE.Vector3()).y;
+  };
+  const [thrown, swinging] = [handAfter(0.05), handAfter(0.2)];
+  expect(swinging).toBeLessThan(thrown - 0.1);
+  handAfter(0.3);
+  expect(bearers.hasHandsOut("me")).toBe(false);
+  expect(store.isAirborne(id)).toBe(true);
 });

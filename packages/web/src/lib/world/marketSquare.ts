@@ -39,6 +39,8 @@ export function layMarketSquare(town: TownPlan): void {
   }
   town.plant(front - 4.4, square.z0 + 1.2, 0);
   town.glows.push({ x: front - 3.6, z: square.z0 + 9.6, radius: 7.5, color: LAMP_GLOW, strength: 0.9 });
+  town.put("litter_bin", square.x1 - 9.1, square.z1 - 3.9);
+  town.put("litter_bin", square.x0 + 12.6, alley + 4.6);
   town.put("poster_column", square.x0 + 8.8, square.z1 - 3.4, 0.2);
 
   for (const [i, dz] of [4.6, 10.6, 16.6].entries()) town.put("cherry", square.x0 + 1.9, square.z0 + dz + 1, i * 2.1, 0.92);

@@ -4,6 +4,7 @@ import { type Body, KNEE_DROP, SIDES, type Side, ankleBind, legBind, steps, tors
 import { type Form, collapse, rigid, smooth } from "./form.ts";
 import { CUTS, FOLD, type Paint, Tailor, hemOf, makeSkirt } from "./tailor.ts";
 
+const ROLLED_END = 0.655;
 const SOCK = 0xf4f1ea;
 const BIB = 0.0085;
 
@@ -109,7 +110,8 @@ export function makeBottom(form: Form, body: Body): void {
     makeSkirt(form, body, { color: bottomColor, accent: 1, bind: rigid("body") }, { hem: 0.53, flare: 0.062, waist: 0.955, opens: hemOf(top) - 0.012, ease: 0.0035, pleats: 9 });
     return;
   }
-  const cut = TROUSERS[bottom];
+  const isRolled = bottom !== "shorts" && body.look.cuffs === "rolled";
+  const cut: Trousers = isRolled ? { ...TROUSERS[bottom], end: ROLLED_END } : TROUSERS[bottom];
   const paint: Paint = { color: bottomColor, fabric: bottom === "jeans" || bottom === "overalls" ? "denim" : "cloth", accent: 1, bind: rigid("body") };
   makePelvis(form, body, 0.002, paint);
   makeLegs(form, body, cut, paint);
@@ -118,10 +120,11 @@ export function makeBottom(form: Form, body: Body): void {
     bareLegs(form, body, 0.28, 0.64);
     return;
   }
-  bareLegs(form, body, 0.68, 0.69);
+  bareLegs(form, body, isRolled ? 0.61 : 0.68, 0.69);
   if (bottom === "overalls" && top !== "blazer") makeBib(form, body, paint);
+  if (isRolled && bottom !== "jeans") hem(form, body, cut, 0.045, 0.006, blend(bottomColor, 0xdfe6ee, 0.14));
   if (bottom === "jeans") {
-    hem(form, body, cut, 0.036, 0.0035, blend(bottomColor, 0xdfe6ee, 0.38));
+    hem(form, body, cut, isRolled ? 0.052 : 0.036, isRolled ? 0.006 : 0.0035, blend(bottomColor, 0xdfe6ee, 0.38));
     for (const side of SIDES) seam(form, body, cut, side, blend(bottomColor, 0x10131c, 0.22));
   }
 }

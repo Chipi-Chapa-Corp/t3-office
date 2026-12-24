@@ -1,14 +1,14 @@
 import { type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import * as THREE from "three";
 import type { ParticlePool3D } from "../particlePool3d.ts";
 import { ThingBearers } from "./bearers.ts";
 import { paintOf, specOf } from "./catalog.ts";
 import type { Air } from "./effects/moments.ts";
 import { ThingEffects } from "./effects/thingEffects.ts";
 import { type HandsWorld, ThingHands } from "./thingHands.ts";
-import type { ThingMoment } from "./thing.ts";
 import { ThingStage } from "./thingStage.ts";
-import type { ThingStore } from "./thingStore.ts";
+import type { Heard, ThingStore } from "./thingStore.ts";
 
 const HEARD_WITHIN = 16;
 const KNOCK_SPARKS = 9;
@@ -22,7 +22,7 @@ export class Things {
   readonly effects: ThingEffects;
   readonly #sounds: () => OfficeSoundEngine;
   readonly #store: ThingStore;
-  readonly #ear = { x: 0, z: 0 };
+  readonly #ear = new THREE.Vector3();
   readonly #sounding = new Set<string>();
 
   constructor(
@@ -36,27 +36,34 @@ export class Things {
     this.store = store;
     this.#sounds = sounds;
     this.#store = store;
-    this.bearers = new ThingBearers(store);
+    this.bearers = new ThingBearers(store, { caughtAt: (id) => this.stage.caughtAt(id), incomingTo: (person) => this.stage.incomingTo(person) });
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
-    this.stage = new ThingStage(store, carriageOf, ({ id, spec, spot: { at } }, bump, strength) => {
-      if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
-      const loudness = strength * this.#loudnessAt(at[0], at[2]);
-      if (loudness > 0) spec.sound(sounds(), bump, loudness);
-      if (bump === "vanish") this.effects.burst(at, paintOf(id, spec));
+    this.stage = new ThingStage(store, carriageOf, {
+      bump: ({ id, spec, spot: { at } }, bump, strength) => {
+        if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
+        const loudness = strength * this.#loudnessAt(at[0], at[2]);
+        if (loudness > 0) spec.sound(sounds(), bump, loudness);
+        if (bump === "vanish") this.effects.burst(at, paintOf(id, spec));
+      },
+      score: (thing, goal, distance) => this.effects.receive(goal, thing, distance),
     });
-    this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds);
-    store.listen((id, what) => this.#hear(id, what));
+    this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds, () => this.bearers.whereabouts());
   }
 
-  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "particles" | "facing">): void {
-    this.#ear.x = world.self.x * WORLD_SCALE;
-    this.#ear.z = world.self.y * WORLD_SCALE;
+  listen(): void {
+    this.#store.listen((id, what) => this.#hear(id, what));
+  }
+
+  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "particles" | "facing" | "isForDucks">): boolean {
+    this.#ear.set(world.self.x * WORLD_SCALE, world.elevation, world.self.y * WORLD_SCALE);
     this.hands.live(world);
     this.#hushTheStopped();
-    this.effects.live(this.stage.carried, { ...air, world });
+    return this.effects.live(this.stage, { ...air, world }, this.#ear);
   }
 
-  #hear(id: string, what: Extract<ThingMoment, "step"> | number): void {
+  #hear(id: string, what: Heard): void {
+    if (what === "catch") return this.#hearCatch(id);
+    if (what === "throw") return this.#hearThrow(id);
     const place = this.#store.get(id)?.place;
     const spec = specOf(id);
     if (!spec || place?.type !== "held") return;
@@ -66,6 +73,24 @@ export class Things {
     if (what === "step") spec.sound(this.#sounds(), what, loudness);
     else if (spec.use.type === "ride" || spec.use.type === "play") spec.use.signals.sound(this.#sounds(), what, loudness, id);
     if (spec.use.type === "play") this.#sounding.add(id);
+  }
+
+  #hearCatch(id: string): void {
+    const caughtAt = this.stage.caughtAt(id);
+    const place = this.#store.get(id)?.place;
+    if (!caughtAt || place?.type !== "held") return;
+    const at = new THREE.Vector3().setFromMatrixPosition(caughtAt);
+    const rally = this.#store.rallyOf(id);
+    const loudness = this.#loudnessAt(at.x, at.z);
+    if (loudness > 0) this.#sounds().playCatch(loudness, rally);
+    if (!this.bearers.isSeenFromWithin(place.by)) this.effects.cheer(at, rally);
+  }
+
+  #hearThrow(id: string): void {
+    const by = this.stage.carried.find((thing) => thing.id === id)?.by;
+    const at = by && this.bearers.carriageOf(by, id)?.matrix.elements;
+    const loudness = at ? this.#loudnessAt(at[12], at[14]) : 0;
+    if (loudness > 0) this.#sounds().playWhoosh(loudness);
   }
 
   #hushTheStopped(): void {
