@@ -26,7 +26,7 @@ function stepOut({ door, ...room }: AcousticRoom): AcousticPoint {
 describe("the rooms of the town", () => {
   it("are all known: the cellar, every shop, every hall and every storey of an open house", () => {
     const storeys = place.houses.list.flatMap((house) => house.rooms);
-    expect(rooms).toHaveLength(1 + place.shops.list.length + place.shops.halls.length + storeys.length);
+    expect(rooms).toHaveLength(1 + place.open.shops.list.length + place.open.shops.halls.length + storeys.length);
     expect(storeys.length).toBeGreaterThan(0);
   });
 
