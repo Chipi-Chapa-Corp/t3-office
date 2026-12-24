@@ -1,3 +1,4 @@
+import type { HandsRequest } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
@@ -11,6 +12,13 @@ export interface ThingHome {
   readonly z: number;
   readonly rotY: number;
   readonly pitch?: number;
+  readonly press?: Press;
+}
+
+export interface Press {
+  readonly title: string;
+  readonly action: string;
+  readonly request: HandsRequest;
 }
 
 export interface ThingMotion {
@@ -106,6 +114,9 @@ export type ThingUse =
   | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly on: RideOn; readonly signals: Signals }
   | ({ readonly type: "throw"; readonly windUp: Hold | null } & Throw)
   | { readonly type: "release"; readonly start: string }
+  | { readonly type: "spray" }
+  | { readonly type: "fixed" }
+  | { readonly type: "wipe"; readonly start: string }
   | {
       readonly type: "consume";
       readonly start: string;
