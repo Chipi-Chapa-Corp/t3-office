@@ -17,7 +17,7 @@ const CELL = 4;
 const LARGEST_SHELF = 1.6;
 const PLACED_BY = 4;
 
-const shapes = new Map<string, PackedGood>();
+const shapes = new Map<string, { readonly shape: PackedGood; readonly color: number }>();
 const specs = new Map<string, ThingSpec>();
 
 onRelease(() => {
@@ -26,7 +26,7 @@ onRelease(() => {
 });
 
 export function knowGoodsOf(kit: Kit, pack = ""): void {
-  for (const shelf of kit.names) kit.goodsOf(shelf).forEach((shape, i) => shapes.set(goodName(inPack(pack, shelf), i), shape));
+  for (const shelf of kit.names) kit.goodsOf(shelf).forEach((shape, i) => shapes.set(goodName(inPack(pack, shelf), i), { shape, color: kit.colorOf(goodName(shelf, i)) }));
 }
 
 type Stretch = readonly [across: number, up: number, out: number];
@@ -72,9 +72,10 @@ export function goodSpec(id: string): ThingSpec | null {
   const key = `${name} ${stretch.join(" ")} ${tint}`;
   const known = specs.get(key);
   if (known) return known;
-  const shape = shapes.get(name);
-  if (!shape) return null;
-  const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind], stretch, tint);
+  const carved = shapes.get(name);
+  if (!carved) return null;
+  const { shape, color } = carved;
+  const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind], stretch, tint, color);
   specs.set(key, spec);
   return spec;
 }

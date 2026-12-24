@@ -105,6 +105,12 @@ export class Kit {
     return this.#goods.get(name) ?? [];
   }
 
+  colorOf(name: string): number {
+    const [tone, corners] = [this.geometry.getAttribute("tone").array, this.geometry.getIndex()!.array];
+    const first = corners[this.modelOf(name).start]! * 4;
+    return (tone[first]! << 16) | (tone[first + 1]! << 8) | tone[first + 2]!;
+  }
+
   modelOf(name: string): PackedModel {
     return this.#models[this.#ids.get(name)!]!;
   }
