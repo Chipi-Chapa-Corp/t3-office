@@ -1,13 +1,14 @@
 import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
+import { pitsOf, planHalls } from "./halls.ts";
 import { type Design, designPlot, isAddress, OPEN_HOUSES, type Plot } from "./houseRow.ts";
 import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
 import { climbAt } from "./lookout.ts";
-import { hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
+import { type Entrance, hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
 import { THEME } from "./theme.ts";
 import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
@@ -109,6 +110,7 @@ export class TownPlan implements Relief {
   readonly barriers: Placement[] = [];
   readonly buildings: Building[] = [];
   readonly shops: Shop[] = [];
+  readonly entrances: Entrance[] = [];
   readonly glows: Glow[] = [];
   readonly blocks: Quad[] = [];
   readonly paved: Quad[] = [];
@@ -144,7 +146,7 @@ export class TownPlan implements Relief {
   }
 
   lamp(x: number, z: number, rotY = 0): void {
-    if (isInShopsWay(this.shops, x, z) || this.placements.some((other) => other.asset === "lamp" && Math.hypot(other.x - x, other.z - z) < LAMP.apart)) return;
+    if (isInShopsWay(this.entrances, x, z) || this.placements.some((other) => other.asset === "lamp" && Math.hypot(other.x - x, other.z - z) < LAMP.apart)) return;
     this.put("lamp", x, z, rotY);
     this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6 });
   }
@@ -235,7 +237,15 @@ export class TownPlan implements Relief {
       const [x, z] = at(along + (w + PARTY_GAP) / 2);
       const building = { ...item, w, x, z, rotY };
       this.buildings.push(building);
-      if (hasShop(building)) this.shops.push(planShop(building));
+      if (hasShop(building)) {
+        const shop = planShop(building);
+        this.shops.push(shop);
+        this.entrances.push(shop);
+      }
+      for (const hall of planHalls([building])) {
+        this.entrances.push(...hall.plan.blinds.filter(({ isDoor }) => isDoor).map(({ x: doorX }) => ({ ...hall, doorX })));
+        for (const pit of pitsOf(hall)) this.surfaces.dig(pit);
+      }
       if (item.sign >= 0 || item.kind === "civic") {
         const reach = w * 0.6;
         this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
@@ -258,7 +268,7 @@ export class TownPlan implements Relief {
       const asset = assets[i % assets.length]!;
       if (!asset) return;
       const [px, pz] = [x + Math.sin(rotY) * out, z + Math.cos(rotY) * out];
-      if (isInShopsWay(this.shops, px, pz)) return;
+      if (isInShopsWay(this.entrances, px, pz)) return;
       if (asset === "lamp") this.lamp(px, pz, rotY);
       else if (asset === "planter") {
         if (!this.placements.some((other) => other.asset !== "fence" && Math.hypot(other.x - px, other.z - pz) < ROOM_FOR_PLANTER)) this.plant(px, pz, rotY, 0.62);

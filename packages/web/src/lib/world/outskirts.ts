@@ -22,7 +22,7 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
   landmark("opera", wi + 52, back - 2, 0, 24, 18, 0xd8d0c4);
   landmark("belfry", westStreetWest - 14, (ni + si) / 2, Math.PI / 2, 12, 10, 0x9c5a44);
   landmark("minster", wi + 30, gardenSouth + 14, Math.PI, 17, 30, 0xa05a45);
-  landmark("brewery", (westStreetWest + wo) / 2, so + 24, Math.PI, 18, 10, 0x8d5545);
+  landmark("brewery", (westStreetWest + wo) / 2, so + 30, Math.PI, 18, 10, 0x8d5545);
   town.skyline([wi + 19, back], [wi + 58, back], 0);
   town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], 0);
   town.skyline([westStreetWest + 6, back], [wo - 6, back], 0);
