@@ -29,7 +29,7 @@ export const MediaLightbox = memo(function MediaLightbox(props: MediaLightboxPro
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [index,items.length, onChangeIndex, onClose]);
+  }, [index, items.length, onChangeIndex, onClose]);
 
   return createPortal(
     <div
