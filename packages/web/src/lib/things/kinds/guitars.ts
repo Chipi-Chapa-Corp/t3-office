@@ -13,7 +13,7 @@ function specFor(kind: string, model: GuitarModel): ThingSpec {
   const { name, voice, depth, paints } = model;
   const [tail, top] = lengthOf(model);
   const aside = Math.max(...model.outline.map((spot) => Math.abs(spot[1])));
-  const [bodyTop] = model.outline.map(([along]) => along).sort((a, b) => b - a);
+  const bodyTop = Math.max(...model.outline.map(([along]) => along));
   const laid = { roll: 0, lift: depth, motion: AT_REST };
   return {
     name,
@@ -29,7 +29,7 @@ function specFor(kind: string, model: GuitarModel): ThingSpec {
       type: "rigid",
       centre: [(tail + top) / 2, -depth / 2, 0],
       size: [top - tail, depth, aside * 2],
-      corners: [...boxCorners([(tail + bodyTop!) / 2, -depth / 2, 0], [bodyTop! - tail, depth, aside * 1.6]), [top, 0, 0]],
+      corners: [...boxCorners([(tail + bodyTop) / 2, -depth / 2, 0], [bodyTop - tail, depth, aside * 1.6]), [top, 0, 0]],
       bounce: 0.2,
       friction: 0.6,
       sparks: false,
