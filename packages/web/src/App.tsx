@@ -54,6 +54,7 @@ import {
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
+  type CatPlan,
   type JanitorState,
   type MinigameLeaderboard,
   type OfficeLayout,
@@ -296,9 +297,9 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
-  const thingStore = useMemo(() => new ThingStore(), []);
-  const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const serverClockOffsetRef = useRef(0);
+  const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
+  const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
@@ -338,6 +339,7 @@ export function App() {
   const [doNotDisturb, setDoNotDisturb] = useState(false);
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
   const janitorStateRef = useRef<JanitorState | null>(null);
+  const catPlanRef = useRef<CatPlan | null>(null);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
   const [browserTabsByKey, setBrowserTabsByKey] = useState<Record<string, T3BrowserTab[]>>({});
@@ -944,6 +946,11 @@ export function App() {
           if (msg.janitor) {
             janitorStateRef.current = msg.janitor;
           }
+          return;
+        }
+        if (msg.type === "cat_plan") {
+          refineServerClock(msg.serverTimeMs);
+          catPlanRef.current = msg.plan;
           return;
         }
         if (msg.type === "janitor_updated") {
@@ -2567,6 +2574,7 @@ export function App() {
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
             arcadeStore={arcadeStore}
+            benchStore={benchStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
@@ -2580,6 +2588,7 @@ export function App() {
             onSelectStand={handleSelectStand}
             onOpenMediaLightbox={handleOpenMediaLightbox}
             vakhter={sceneVakhter}
+            catPlanRef={catPlanRef}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
             onPressLamp={setLampZoneId}

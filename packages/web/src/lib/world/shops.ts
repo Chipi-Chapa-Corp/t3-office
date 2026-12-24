@@ -18,6 +18,7 @@ import { type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
 import { type RoomLamp, ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
+import { Venues } from "../venues/venues.ts";
 
 const DETAIL_REACH = 15;
 const WARES_REACH = 24;
@@ -78,7 +79,8 @@ function turnPane(panes: THREE.InstancedMesh, index: number, { x, y, z, rotY }: 
 }
 
 export class Shops extends ShopRooms {
-  readonly posts: readonly Stance[];
+  readonly posts: readonly (Stance | null)[];
+  readonly venues: Venues;
   readonly wares: readonly ThingHome[];
   readonly #stocked: readonly Shop[];
   readonly #doors: readonly Door[];
@@ -97,14 +99,22 @@ export class Shops extends ShopRooms {
     super(buildings);
     this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement));
+    this.venues = new Venues(this.list);
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
     this.#isDetailed = this.list.map(() => true);
   }
 
-  override lampsNear(x: number, z: number): RoomLamp[] {
+  postIn(shop: Shop): Stance | null {
+    return this.venues.livingIn(shop)?.post ?? this.posts[this.list.indexOf(shop)]!;
+  }
+
+  override lampsNear(x: number, z: number): readonly RoomLamp[] {
+    const room = this.roomAt(x, z);
+    const venue = room && this.venues.livingIn(room);
+    if (venue) return venue.lamps;
     const lamps = super.lampsNear(x, z);
-    const cinema = this.#cinemas.find(({ shop }) => shop === this.roomAt(x, z));
+    const cinema = this.#cinemas.find(({ shop }) => shop === room);
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
   }
 
@@ -144,6 +154,7 @@ export class Shops extends ShopRooms {
       leaves,
       ...cinemas,
       machines,
+      this.venues,
       {
         root: panes,
         dispose() {
