@@ -15,6 +15,7 @@ const CREASE = 42;
 const UNTURNED: Vec = [0, 0, 0];
 const UNSTRETCHED: Vec = [1, 1, 1];
 const IN_PLACE = new THREE.Matrix4();
+const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
 const BALLS = [ballForm(6, 3), ballForm(9, 5), ballForm(14, 8)] as const;
 const BEVELLED = boxForm(true);
 const SHARP = boxForm(false);
@@ -44,6 +45,7 @@ interface Noted {
   readonly kind: GoodKind;
   readonly start: number;
   readonly count: number;
+  readonly isHalf: boolean;
   readonly frame: THREE.Matrix4;
 }
 
@@ -178,9 +180,11 @@ export class Carver {
   }
 
   good(kind: GoodKind, draw: () => void, turn: Vec = UNTURNED): void {
-    const start = this.#mesh.cornerCount;
+    const [start, startOfHalf] = [this.#mesh.cornerCount, this.#half?.cornerCount ?? 0];
     draw();
-    this.#goods.push({ kind, start, count: this.#mesh.cornerCount - start, frame: this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn)) });
+    const count = this.#mesh.cornerCount - start;
+    const frame = this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn));
+    this.#goods.push(count > 0 ? { kind, start, count, isHalf: false, frame } : { kind, start: startOfHalf, count: this.#half!.cornerCount - startOfHalf, isHalf: true, frame });
   }
 
   box(dimensions: Vec, at: Vec, color: number, bevel = 0, finish: Finish & { readonly taper?: number } = {}): void {
@@ -425,10 +429,15 @@ export class Carver {
   }
 
   build(): PackedGeometry {
+    const first = this.#mesh.cornerCount;
     if (this.#half) this.#mesh.reflect(this.#half);
+    const end = this.#mesh.cornerCount;
     const packed = this.#mesh.pack(this.#reach);
     if (this.#goods.length === 0) return packed;
-    return { ...packed, goods: this.#goods.map(({ kind, start, count, frame }) => ({ kind, start, count, ...measureGood(packed, start, count, frame) })) };
+    const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
+      isHalf ? [{ kind, start: first + start, count, frame }, { kind, start: end - start - count, count, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }] : [{ kind, start, count, frame }],
+    );
+    return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(packed, good.start, good.count, frame) })) };
   }
 
   buildCaster(): PackedGeometry | null {

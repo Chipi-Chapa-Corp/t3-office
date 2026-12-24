@@ -87,13 +87,10 @@ function stall(seed: number, color: number, kind: GoodKind, goods: readonly numb
       for (const k of [0, 1]) {
         const [x, y] = [0.2 + i * 0.4, -0.25 + k * 0.45];
         a.box([0.36, 0.4, 0.12], [x, y, 0.86 + k * 0.08], walnut);
+        for (let j = 0; j < 4; j += 1) a.good(kind, () => a.ball(0.085, [x - 0.08 + (j % 2) * 0.16, y - 0.08 + Math.floor(j / 2) * 0.16, 0.95 + k * 0.08], goods[(i + k) % goods.length]!, 1));
       }
     }
   });
-  for (const s of SIDES) for (let i = 0; i < 3; i += 1) for (const k of [0, 1]) for (let j = 0; j < 4; j += 1) {
-    const at: Vec = [s * (0.12 + i * 0.4 + (j % 2) * 0.16), -0.33 + k * 0.45 + Math.floor(j / 2) * 0.16, 0.95 + k * 0.08];
-    a.good(kind, () => a.ball(0.085, at, goods[(i + k) % goods.length]!, 1));
-  }
   a.caster.box([w, 1.6, 0.2], [0, 0, 2.2], 0);
   a.caster.box([w, 1, 0.9], [0, 0, 0.45], 0);
   return a;
