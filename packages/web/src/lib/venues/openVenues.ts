@@ -1,5 +1,4 @@
 import type { Collider } from "@t3-office/protocol";
-import type { Skeleton } from "../people/skeleton.ts";
 import type { TownSeat } from "../world/seats.ts";
 import type { LivingVenue, VenueFrame } from "./livingVenue.ts";
 import type { Venues } from "./venues.ts";
@@ -47,8 +46,8 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" 
     for (const venues of this.#all) venues.release(code);
   }
 
-  bend(guest: string, skeleton: Skeleton): void {
-    for (const venues of this.#all) venues.bend(guest, skeleton);
+  bend(...guest: Parameters<Venues["bend"]>): void {
+    for (const venues of this.#all) venues.bend(...guest);
   }
 
   step(frame: VenueFrame): void {

@@ -22,7 +22,7 @@ const SERVICES: Readonly<Record<string, Service>> = {
 };
 
 export function serviceAt({ id }: Pick<TownSeat, "id">): Service | undefined {
-  return SERVICES[/([^-]+)-\d+-\d+$/.exec(id)![1]!];
+  return SERVICES[/([^-:]+)-\d+-\d+$/.exec(id)![1]!];
 }
 
 export function hintToServe(seat: TownSeat): ThingHint | null {
