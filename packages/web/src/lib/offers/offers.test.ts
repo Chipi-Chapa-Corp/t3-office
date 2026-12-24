@@ -11,6 +11,7 @@ const STANDING = [
   ["tram seat", "Sit down", "got on"],
   ["cat", "Pet Zaplatka", "petted"],
   ["handiwork", "Dip it in Celadon", "dipped"],
+  ["gift", "Give it to Ann", "gave"],
   ["spring", "Wind it up", "wound it up"],
   ["thing", "Take", "took"],
   ["handle", "Let off steam", "let off steam"],
@@ -67,6 +68,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       onInteractFurniture: (id: string) => done.push(`used ${id}`),
       onSelectStand: does("opened the page"),
       send: does("petted"),
+      avatarStore: new Map([["ann", { name: "Ann" }]]),
       mailStore: { take: does("took the letter") },
     },
     body: {
@@ -88,7 +90,10 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
         isUsable: () => has("thing") || has("full hands"),
         noticed: () => (has("thing") ? "ball:1" : null),
         pressUse: does("took"),
+        giftFor: () => (has("gift") ? "pot:1" : null),
+        give: does("gave"),
       },
+      bearers: { company: () => [["ann", new THREE.Vector3(5, 0, 1)]] },
     },
     place: {
       balloon: null,

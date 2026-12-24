@@ -3,7 +3,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import type { LiveRoom } from "../venue.ts";
 import { type Clay, heightOf } from "./clay.ts";
 import { GLAZES } from "./glazes.ts";
-import { clayIn, dipsOf, isRaw, namePot, NOTE_THROWN, noteDipped, noteFired, POT, seedOf, SEEDS } from "./making.ts";
+import { clayIn, dipsOf, isRaw, namePot, noteDipped, noteFired, noteThrown, POT, SEEDS } from "./making.ts";
 import { formOf } from "./potter.ts";
 import { KILN, KILN_AT, RACK } from "./sizes.ts";
 import { swishClay } from "./sounds.ts";
@@ -42,11 +42,11 @@ export function shelve(kept: readonly Ware[], racks: readonly Vec[]): { readonly
 
 export const isOpened = ({ raised }: Clay): boolean => raised > OPENED;
 
-export function cutOff({ wares, play }: LiveRoom, clay: Clay, [across, up, out]: Vec, clock: number): void {
+export function cutOff({ wares, play }: LiveRoom, clay: Clay, [across, up, out]: Vec, clock: number, maker: string): void {
   const lying = wares.lying(POT);
   const beside = [0, 1, 2].map((nth): Vec => [across + ASIDE, up, out + BACK - nth * APART]);
   const at = beside.find((spot) => !lying.some(isAt(spot))) ?? beside[0]!;
-  wares.make({ id: namePot(clay, Math.floor(clock * 10) % SEEDS), what: NOTE_THROWN, isKept: false }, at);
+  wares.make({ id: namePot(clay, Math.floor(clock * 10) % SEEDS), what: noteThrown(maker), isKept: false }, at);
   play(swishClay, at);
 }
 
@@ -90,7 +90,7 @@ export class PotShelves {
     const { wares, notes, offer } = this.#live;
     const press = () => {
       notes.write("kiln", "fire");
-      for (const { id, made, at } of wares.lying(POT).filter(isInKiln)) if (isRaw(made)) wares.make({ id, what: noteFired(seedOf(id), dipsOf(made)), isKept: true }, at);
+      for (const { id, made, at } of wares.lying(POT).filter(isInKiln)) if (isRaw(made)) wares.make({ id, what: noteFired(made), isKept: true }, at);
     };
     offer({ at: FIREBOX, verb: "Fire the kiln", press });
   }

@@ -6,7 +6,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { ROOM, stubRoom } from "../testing/stubRoom.ts";
 import type { Deed, LiveRoom } from "../venue.ts";
 import { type Clay, heightOf } from "./clay.ts";
-import { clayIn, dipsOf, FIRING, isRaw, namePot, POT } from "./making.ts";
+import { clayIn, dipsOf, FIRING, isRaw, namePot, POT, titleOfPot } from "./making.ts";
 import { cutOff, isOpened, PotShelves, shelve } from "./ownPot.ts";
 import { formOf } from "./potter.ts";
 import { KILN, KILN_AT, RACK } from "./sizes.ts";
@@ -50,7 +50,7 @@ function openShop() {
   };
   const take = (id: string) => store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: false }, world.selfId);
   const makeRaw = (clay: Clay) => {
-    cutOff(room, clay, KILN_AT, Date.now() / 1000);
+    cutOff(room, clay, KILN_AT, Date.now() / 1000, "Ann");
     pass(0);
     return wares.lying(POT).at(-1)!.id;
   };
@@ -78,6 +78,7 @@ describe("a pot of your own", () => {
     take(id);
     const { made } = wares.held(POT)!;
     expect(isRaw(made)).toBe(false);
+    expect(titleOfPot(made)).toBe("Ann's pot");
     expect(dipsOf(made).map(({ glaze }) => glaze)).toEqual([0, 1]);
     expect(clayIn(id).radii.every((radius, ring) => Math.abs(radius - WIDE.radii[ring]!) < 0.003)).toBe(true);
     expect(step()).toEqual(["Fire the kiln"]);

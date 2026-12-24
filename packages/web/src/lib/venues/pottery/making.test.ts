@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 import { specOf } from "../../things/catalog.ts";
 import { carveOnApproach } from "../../world/workshop.ts";
 import { heightOf, LUMP_OF_CLAY } from "./clay.ts";
-import { FIRING, lookOfPot, namePot, NOTE_THROWN, noteDipped, noteFired, potOf, SEEDS } from "./making.ts";
+import { FIRING, lookOfPot, namePot, noteDipped, noteFired, noteThrown, potOf, SEEDS, titleOfPot } from "./making.ts";
 import { type Pot, turnPot } from "./pot.ts";
 import { formOf } from "./potter.ts";
 
 const LATER = 10 * 60_000;
 const DIP = { glaze: 1, from: 0.5, to: 1 };
 const ID = namePot(formOf(2), 777);
-const THROWN = [{ what: NOTE_THROWN, at: 1_000 }];
+const THROWN = [{ what: noteThrown("Андрій the 1st potter"), at: 1_000 }];
 const DIPPED = [...THROWN, { what: noteDipped({ glaze: 0, from: 0, to: 1 }), at: 40_000 }, { what: noteDipped(DIP), at: 50_000 }];
-const FIRED = [{ what: noteFired(777, [{ glaze: 0, from: 0, to: 1 }, DIP]), at: 60_000 }];
+const FIRED = [{ what: noteFired(DIPPED), at: 60_000 }];
 const seen = (made: Parameters<typeof lookOfPot>[1], now: number) => potOf(lookOfPot(ID, made, now).asset);
 
 function colours(pot: Pot): Set<string> {
@@ -33,9 +33,15 @@ describe("the life of a pot", () => {
     expect(seen([], LATER).dips.length).toBeGreaterThan(0);
   });
 
+  it("belongs to who threw it, before and after the fire, and to nobody in particular when the shop made it", () => {
+    expect([THROWN, DIPPED, FIRED].map(titleOfPot)).toEqual(Array(3).fill("Андрій the 1's pot"));
+    expect(titleOfPot([])).toBe("Pot");
+  });
+
   it("fits into the names and notes the server keeps", () => {
     for (const seed of [0, SEEDS - 1]) expect(namePot(formOf(1), seed)).toMatch(/^[a-z_]+:[a-z0-9_-]{1,64}$/);
-    for (const { what } of [...DIPPED, ...FIRED]) expect(what).toMatch(/^[0-9a-z]{1,48}$/);
+    const thrice = [...THROWN, ...[0, 1, 2].map(() => ({ what: noteDipped(DIP), at: 40_000 }))];
+    for (const { what } of [...DIPPED, ...FIRED, { what: noteFired(thrice) }]) expect(what).toMatch(/^[0-9a-z]{1,48}$/);
   });
 
   it("is carved by the name of its look and fits the hands by its shape", () => {

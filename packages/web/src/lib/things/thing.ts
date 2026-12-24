@@ -206,6 +206,8 @@ export interface ThingSpec {
   readonly shapes?: readonly SolidShape[];
   readonly pieces: (motion: ThingMotion) => readonly ThingPiece[];
   readonly looks?: (id: string, made: Made, now: number) => Look;
+  readonly titled?: (made: Made) => string;
+  readonly isGift?: true;
   readonly afloat: { readonly seconds: number; readonly motion: (seconds: number, end: ThingMotion) => ThingMotion };
   readonly paints: readonly number[];
   readonly halfLength: number;

@@ -5,6 +5,7 @@ import { offerLocked } from "../motoring/doorKeys.ts";
 import { offerWinding } from "../motoring/windUp.ts";
 import { offerPage } from "../pages/pageBoards.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import { offerGift } from "../things/giving.ts";
 import { offerPaint, offerThing } from "../things/thingOffers.ts";
 import { offerDeed, offerHandiwork, offerVenueKeys } from "../venues/venues.ts";
 import { offerWhiteboard } from "../whiteboard/whiteboards.ts";
@@ -23,6 +24,7 @@ export const OFFERINGS: readonly Offering[] = [
   offerVenueKeys,
   offerCat,
   offerHandiwork,
+  offerGift,
   offerWinding,
   offerThing,
   offerAimed,

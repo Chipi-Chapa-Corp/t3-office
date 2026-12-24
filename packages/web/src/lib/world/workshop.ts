@@ -19,8 +19,7 @@ import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
 import { carveFleet } from "./vehicles/fleetProps.ts";
 import { carvePigeon } from "../pigeons/pigeonModel.ts";
-import { potOf, POT } from "../venues/pottery/making.ts";
-import { turnPot } from "../venues/pottery/pot.ts";
+import { carvePot, POT } from "../venues/pottery/making.ts";
 import { assembleThing, carveThings, KINDS, partsOf } from "../things/catalog.ts";
 
 export const FOR_AFAR = [SHADOW_SUFFIX, ...LEVEL_SUFFIXES] as const;
@@ -62,7 +61,7 @@ function carve(book: RecipeBook, names: readonly string[]): [string, PackedGeome
   const needed = new Set([...wanted, ...whole.flatMap(partsOf).map(familyOf)]);
   const carved = carveRecipes(Object.fromEntries(Object.entries(book).filter(([name]) => needed.has(familyOf(name)))));
   const parts = new Map(carved);
-  const pots = names.filter((name) => name.startsWith(`${POT}-`)).map((name): [string, PackedGeometry] => [name, turnPot(potOf(name))]);
+  const pots = names.filter((name) => name.startsWith(`${POT}-`)).map((name): [string, PackedGeometry] => [name, carvePot(name)]);
   return [...carved, ...pots, ...whole.map((spec): [string, PackedGeometry] => [spec.model, assembleThing(spec, parts)])];
 }
 
