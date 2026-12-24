@@ -95,7 +95,7 @@ export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, k
   yield;
   const { x, y, z, rotY } = stance;
   const inner = walls ? placeSolids([{ model: "walls", x, y, z, rotY, sx: 1, sy: 1, sz: 1 }], { walls: walls.solids }) : [];
-  const colliders = [...collidePieces(stance, pieces, solids), ...inner].map((collider) => (walls ? raiseCollider(collider, y - BLOCK_Y) : collider));
+  const colliders = [...collidePieces(stance, pieces, solids), ...inner].map((collider) => raiseCollider(collider, y - BLOCK_Y));
   yield;
   return new LivingVenue(name, stance, room, { furnishing, placements, batch, around, colliders }, venue, benches);
 }
