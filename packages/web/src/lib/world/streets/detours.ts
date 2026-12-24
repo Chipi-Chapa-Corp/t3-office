@@ -1,5 +1,5 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
-import type { Lead } from "../../driving.ts";
+import { ACCELERATION, type Lead } from "../../driving.ts";
 import { type Box, inBox } from "../plan.ts";
 import type { Path } from "./path.ts";
 import type { Route } from "./route.ts";
@@ -16,7 +16,6 @@ const SHIFTS_WITHIN = 8;
 const SHIFTED_BEFORE = 1;
 const WAITS_BEFORE = 4.5;
 const ONCOMING_MARGIN = 14;
-const CREEPS = 3;
 const LOOK_EVERY = 0.5;
 const STANDING = 0.5;
 
@@ -109,15 +108,15 @@ export function mustWait({ aside, room }: Detour, me: Mover, others: readonly Mo
   if (aside < LANE_WIDTH / 2 - me.build.halfWidth) return false;
   const here = me.route.path.pointAt(me.at);
   const stretch = Math.max(0, room) + me.build.length + ONCOMING_MARGIN;
-  const seconds = stretch / Math.max(CREEPS, me.speed);
+  const seconds = stretch / me.build.cruise + (me.build.cruise - me.speed) / ACCELERATION;
   const moments = Array.from({ length: Math.ceil(seconds / LOOK_EVERY) + 1 }, (_, i) => i * LOOK_EVERY);
   return others.some((other) => {
-    const pace = other.speed > STANDING ? other.build.cruise : 0;
+    const reachIn = (time: number) => Math.min(other.build.cruise * time, other.speed * time + (ACCELERATION * time * time) / 2);
     const spot = other.route.path.pointAt(other.at);
-    if (Math.hypot(spot.x - here.x, spot.z - here.z) > stretch + pace * (seconds + LOOK_EVERY) + LANE_WIDTH * 2) return false;
+    if (Math.hypot(spot.x - here.x, spot.z - here.z) > stretch + other.build.length / 2 + reachIn(seconds + LOOK_EVERY) + LANE_WIDTH * 2) return false;
     return moments.some((later) => {
-      const ahead = oncomingAt(here, other.route.path.pointAt(other.at + pace * later));
-      return ahead !== null && ahead > -other.build.length && ahead < stretch;
+      const ahead = oncomingAt(here, other.route.path.pointAt(other.at + reachIn(later)));
+      return ahead !== null && ahead > -other.build.length && ahead < stretch + other.build.length / 2;
     });
   });
 }
