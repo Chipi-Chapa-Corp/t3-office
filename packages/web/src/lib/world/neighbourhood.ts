@@ -11,6 +11,7 @@ import { planGarden } from "./gardenPlan.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, Place } from "./place.ts";
 import { collideOutdoors, collideProps } from "./solids.ts";
+import { type TownSeat, TownSeats } from "./seats.ts";
 import { SurfaceBuilder } from "./surfaces.ts";
 import { GROUND_ORDER } from "../render/drawOrder.ts";
 import { Traffic } from "./traffic.ts";
@@ -58,8 +59,10 @@ export class Neighbourhood extends Place {
   readonly outline: string;
   readonly surfaces: SurfaceBuilder;
   readonly flow: Traffic;
+  readonly seats: TownSeats;
   readonly #shrubs: readonly Collider[];
   readonly #stones: readonly Collider[];
+  readonly outdoorThings: readonly ThingHome[];
   readonly #things: readonly ThingHome[];
   #night = 0;
 
@@ -74,7 +77,10 @@ export class Neighbourhood extends Place {
     this.detours = [...shrubs, ...stones];
     this.#shrubs = shrubs;
     this.#stones = stones;
-    this.#things = [...this.plan.things, ...this.garden.things, ...stockOn([...this.plan.placements, ...this.garden.placements])];
+    const outdoors = [...this.plan.placements, ...this.garden.placements];
+    this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
+    this.#things = [...this.outdoorThings, ...this.shops.wares];
+    this.seats = new TownSeats([...outdoors, ...this.shops.fittings.flatMap((fittings) => fittings.map(({ placement }) => placement))]);
     this.footprint = footprint;
     this.outline = outlineOf(layout);
   }
@@ -90,6 +96,12 @@ export class Neighbourhood extends Place {
 
   get traffic(): readonly TrafficCar[] {
     return this.flow.cars;
+  }
+
+  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
+    if (this.office.isIndoor(x, z)) return null;
+    const room = this.shops.roomAt(x, z);
+    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.shops.roomAt(seat.x, seat.z) === room);
   }
 
   thicknessAt(x: number, z: number): number {

@@ -5,6 +5,7 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
+import { SIGNS } from "./houseRow.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { boundsOf, type Building, inQuad, type Quad, toWorldSpot } from "./plan.ts";
 
@@ -74,6 +75,11 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
       ...streets.filter((street) => measureOverlap(corners, street) > 0).map(() => `${building.kind} on a road at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`),
     ]);
     expect(clashes).toEqual([]);
+  });
+
+  it("has a shop of every trade", () => {
+    const inTown = place.shops.list.filter(({ x, z }) => inQuad(place.plan.walkable, x, z));
+    expect(new Set(inTown.map(({ trade }) => trade))).toEqual(new Set(SIGNS));
   });
 
   it("has no shop the edge of the town cuts through", () => {

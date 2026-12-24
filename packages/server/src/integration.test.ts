@@ -816,6 +816,8 @@ describe("t3-office end-to-end integration", () => {
       rotation: Math.PI / 2,
     });
     await alice.waitFor("avatar_updated", (m) => m.avatar.sittingOnId === aliceChairId);
+    bob.send({ type: "sit", furnitureId: "seat:bench-1-1", x: sofaX, y: sofaY, rotation: 0 });
+    await alice.waitFor("avatar_updated", (m) => m.avatar.sittingOnId === "seat:bench-1-1");
     office.hosts.unpinThread(alphaHostId, "alpha-main");
     const hidden = await alice.waitFor("state_sync", (m) =>
       !m.layout.rooms.some((room) => room.id === alphaRoom.id) &&
@@ -823,6 +825,7 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(hidden.furniture.some((item) => item.id === aliceChairId)).toBe(false);
     expect(hidden.avatars.find((avatar) => avatar.id === welcomeA.selfId)!.sittingOnId).toBeNull();
+    expect(hidden.avatars.map((avatar) => avatar.sittingOnId)).toContain("seat:bench-1-1");
     office.hosts.pinThread(alphaHostId, "alpha-main");
     const reopened = await alice.waitFor("state_sync", (m) =>
       m.furniture.some((item) => item.id === aliceChairId),
