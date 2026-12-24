@@ -34,11 +34,12 @@ export function thinKit({ models, position, normal, tone, index }: PackedKit): T
   }
   for (let part = 0; part < PARTS; part += 1) {
     const start = part * vertices;
-    for (let i = 0, last = 0; i < vertices; i += 1) {
-      const value = tone[i * PARTS + part]!;
-      thin.normal[start + i] = normal[i * PARTS + part]!;
-      thin.tone[start + i] = value - last;
-      last = value;
+    for (let i = 0, lastNormal = 0, lastTone = 0; i < vertices; i += 1) {
+      const at = i * PARTS + part;
+      thin.normal[start + i] = normal[at]! - lastNormal;
+      thin.tone[start + i] = tone[at]! - lastTone;
+      lastNormal = normal[at]!;
+      lastTone = tone[at]!;
     }
   }
   for (let i = 0, next = 0; i < index.length; i += 1) {
@@ -65,10 +66,12 @@ export function fillKit({ models, position: thinPosition, normal: thinNormal, to
   }
   for (let part = 0; part < PARTS; part += 1) {
     const start = part * vertices;
-    for (let i = 0, value = 0; i < vertices; i += 1) {
-      value += thinTone[start + i]!;
-      normal[i * PARTS + part] = thinNormal[start + i]!;
-      tone[i * PARTS + part] = value;
+    for (let i = 0, lastNormal = 0, lastTone = 0; i < vertices; i += 1) {
+      const at = i * PARTS + part;
+      lastNormal += thinNormal[start + i]!;
+      lastTone += thinTone[start + i]!;
+      normal[at] = lastNormal;
+      tone[at] = lastTone;
     }
   }
   for (let i = 0, next = 0; i < corners; i += 1) {
