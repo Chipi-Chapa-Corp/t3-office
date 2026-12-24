@@ -8,7 +8,7 @@ import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
 import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
-import { WIND_GLSL, windUniforms } from "./wind.ts";
+import { WAVE_GLSL, WIND_GLSL, windUniforms } from "./wind.ts";
 
 const SIGN_HEIGHT = 64;
 const SIGN_WIDTH = 512;
@@ -48,6 +48,7 @@ flat varying vec4 vPlan;
 varying vec3 vSpot;
 flat varying vec3 vFace;
 ${WIND_GLSL}
+${WAVE_GLSL}
 uniform float uNight;
 float whimOf(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 `;
@@ -65,10 +66,15 @@ bool isCloth = kind == ${FACADE.cloth};
 bool isSmoke = kind == ${FACADE.smoke};
 if (isCloth || kind == ${FACADE.awning}) {
   vec2 share = vWall.xy / vWall.zw;
-  float hem = 1.0 - share.y;
+  float hem = isCloth ? 1.0 - vPlan.z - share.y * vPlan.y : 1.0 - share.y;
   float edge = 0.05 * hem;
   float slack = isCloth ? 0.34 * hem : vPlan.x < 0.5 ? edge * (1.0 - share.x) : vWall.w < ${VALANCE} ? 0.05 + 0.07 * hem : edge;
-  vSpot += swayIn(gustAt(vSpot.xz), vSpot.xz, 0.4) * slack;
+  float gust = gustAt(vSpot.xz);
+  if (isCloth) {
+    vSpot += vFace * sin(waveOf(vSpot.xz, uWindTime) - 3.0 * hem) * hem * (0.025 + 0.1 * gust);
+    vWall.z = hem;
+  }
+  vSpot += swayIn(gust, vSpot.xz, 0.4) * slack;
 } else if (isSmoke) {
   vec3 pot = vSpot;
   vec2 corner = vWall.xy / vWall.zw;

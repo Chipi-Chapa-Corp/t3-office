@@ -1,4 +1,4 @@
-import { IRON, LINEN } from "./ornaments.ts";
+import { drape, IRON, LINEN } from "./ornaments.ts";
 import type { Masonry } from "../masonry.ts";
 import { seeded } from "../random.ts";
 import type { Block } from "../roofs.ts";
@@ -47,7 +47,7 @@ function washing(m: Masonry, x: number, y: number, z: number, rnd: () => number)
   let at = x - 1.16;
   while (at < x + 0.9) {
     const [w, h] = [0.3 + rnd() * 0.42, 0.5 + rnd() * 0.6];
-    m.quad([at, y + 1.7 - h, z + 0.07 * rnd()], [at + w, y + 1.7 - h, z + 0.07 * rnd()], [at + w, y + 1.7, z], [at, y + 1.7, z], "cloth", LINEN[Math.floor(rnd() * LINEN.length)]!);
+    drape(m, at, y + 1.7, z, w, h, LINEN[Math.floor(rnd() * LINEN.length)]!);
     at += w + 0.08;
   }
 }

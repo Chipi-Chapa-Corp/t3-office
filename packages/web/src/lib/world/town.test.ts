@@ -3,7 +3,7 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { raiseBuildings } from "./architecture.ts";
-import { FACADE, NIGHT } from "./facadeShader.ts";
+import { FACADE, NIGHT, NIGHT_OWLS } from "./facadeShader.ts";
 import { MASONRY_UNIT } from "./masonry.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import type { Building } from "./plan.ts";
@@ -12,6 +12,8 @@ import { heightOf } from "./site.ts";
 const ORNAMENT = 4;
 const TOWER_TOP = 14;
 const LONGEST_WALL = 40;
+const LONGEST_DARK_RUN = 5;
+const SEED_STEPS = 65535;
 
 beforeAll(stubBrowser);
 afterAll(() => {
@@ -88,4 +90,18 @@ it("lets a few hearths smoke, and only for those who stand near", () => {
   expect(smoking.length).toBeGreaterThan(0);
   expect(smoking.length).toBeLessThan(homes.length);
   for (const stone of homes) expect(stone.index.subarray(0, stone.shown[2]).some((vertex) => isSmoke(stone, vertex))).toBe(false);
+});
+
+it("keeps a light on all night in every house and never leaves a long row of dark rooms", () => {
+  for (const building of planTown(3).filter(({ kind }) => kind === "shop")) {
+    const [{ stone }] = raiseBuildings([building], 0) as [ReturnType<typeof raiseBuildings>[number]];
+    const rooms: number[] = [];
+    for (let i = 3; i < stone.style.length; i += 16) {
+      const seed = stone.plan[i]! / SEED_STEPS;
+      if (stone.style[i]! % NIGHT.drowsy === FACADE.pane && seed !== rooms.at(-1)) rooms.push(seed);
+    }
+    const nights = rooms.map((seed) => (seed > 1 - NIGHT_OWLS ? "lit" : "dark")).join(" ");
+    expect(nights.split("lit").every((run) => run.split("dark").length - 1 <= LONGEST_DARK_RUN), nights).toBe(true);
+    expect(nights).toContain("lit");
+  }
 });
