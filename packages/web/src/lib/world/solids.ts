@@ -24,7 +24,7 @@ const STAIRS = { front: 3.1, share: 0.6 } as const;
 const WALL_TOP = 6;
 const FRONT_RELIEF = 0.14;
 const CHURCH_SILL = 0.2;
-const DOOR_HANDLE = 0.07;
+const BACK_RELIEF = 0.1;
 
 function isSolidProp(asset: string): asset is SolidProp {
   return asset in WORLD_SOLIDS;
@@ -52,7 +52,7 @@ function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
   return [
     wall(-half, -halfWidth, -building.d, 0),
     wall(halfWidth, half, -building.d, 0),
-    wall(-half, half, -building.d, back),
+    wall(-half, half, -building.d - BACK_RELIEF, back),
     wall(-half, doorX - passage, SHOP.front, FRONT_RELIEF),
     wall(doorX + passage, half, SHOP.front, FRONT_RELIEF),
   ];
@@ -73,7 +73,7 @@ function collideBuilding(building: Building): Collider[] {
       ...parapetsOf(building).map(({ across, out }) => collideBlock(building, ...across, ...out, WALL_TOP)),
     ];
   }
-  const body = collideBlock(building, -w / 2, w / 2, -d, kind === "mural" ? 0 : FRONT_RELIEF, kind === "mural" ? 2.4 : WALL_TOP);
+  const body = collideBlock(building, -w / 2, w / 2, -d - BACK_RELIEF, kind === "mural" ? 0 : FRONT_RELIEF, kind === "mural" ? 2.4 : WALL_TOP);
   if (kind === "civic") {
     const side = w / 2 + CIVIC_PORCH.extraWidth;
     return [
@@ -96,7 +96,7 @@ function collideBuilding(building: Building): Collider[] {
 function collideShed(building: Building, buildings: readonly Building[]): Collider[] {
   if (building.kind !== "shop") return [];
   const { shed } = planYard(building);
-  return shed && fitsShed(roomBehind(building, buildings)) ? [collideBlock(building, -shed.x - shed.w / 2, -shed.x + shed.w / 2, -building.d - shed.d - DOOR_HANDLE, -building.d, shed.h)] : [];
+  return shed && fitsShed(roomBehind(building, buildings)) ? [collideBlock(building, -shed.x - shed.w / 2, -shed.x + shed.w / 2, -building.d - shed.d, -building.d, shed.h)] : [];
 }
 
 function collidePond({ x, z }: Disc): Collider {
