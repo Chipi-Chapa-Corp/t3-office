@@ -43,7 +43,7 @@ async function startServer(port: number, buildId: string): Promise<void> {
   fs.mkdirSync(staticDir, { recursive: true });
   fs.writeFileSync(
     path.join(staticDir, "build-manifest.json"),
-    JSON.stringify({ buildId, entryJs: `/assets/${buildId}.js`, cssFiles: [] }),
+    JSON.stringify({ buildId, entryJs: `/assets/${buildId}.js`, earlyJs: `/assets/early-${buildId}.js`, cssFiles: [], startFiles: [] }),
   );
   const entry = path.resolve("packages/server/src/index.ts");
   const options = { port, host: "127.0.0.1", stateFile: path.join(stateDir, "hosts.json"), staticWebDir: staticDir };

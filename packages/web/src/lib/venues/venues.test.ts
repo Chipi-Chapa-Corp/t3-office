@@ -346,7 +346,7 @@ describe("the venues of the town", () => {
         await vi.waitFor(() => {
           town.open.shops.venues.step(frameAt(shop, -1, stage));
           expect(town.open.shops.venues.livingIn(shop), shop.trade).not.toBeNull();
-        }, { timeout: 20_000, interval: 1 });
+        }, { timeout: 10_000, interval: 1 });
         visited.push(`${shop.trade}, ${where}`);
         if (isIdle(shop)) idle.push(visited.at(-1)!);
       }
@@ -356,7 +356,7 @@ describe("the venues of the town", () => {
       await walkInto(town, quarter);
       await lookAround(quarter.open!, quarter.name);
     }
-    expect(visited).toEqual(expect.arrayContaining(["PHARMACY, old town", "PHARMACY, the-mile", "BOWLING, the-mile"]));
+    expect(visited).toEqual(expect.arrayContaining(["PHARMACY, old town", "PHARMACY, the-mile", "BOWLING, old town"]));
     expect(idle).toEqual([]);
   }, 90_000);
 });

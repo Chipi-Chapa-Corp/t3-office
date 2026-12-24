@@ -1,3 +1,4 @@
+import { CAT } from "../cat/beast.ts";
 import { stride, type Track } from "../cat/gait.ts";
 import { blendMoments, type Moment } from "../cat/journey.ts";
 import { blendPoses, POSES } from "../cat/poses.ts";
@@ -45,7 +46,7 @@ export class Guide {
     const way = Math.min(length, Math.max(0, since - TURNS) * PACE);
     const effort = smooth(0, STARTS_WITHIN, Math.min(way, length - way));
     const leap = smooth(length - Math.min(LEAPS_WITHIN, length), length, way);
-    const walking: Moment = { ...track.at(way), y: from.y + (to[1] - from.y) * leap, pose: blendPoses(POSES.stand, stride(track, way, "trot", effort), effort) };
+    const walking: Moment = { ...track.at(way), y: from.y + (to[1] - from.y) * leap, pose: blendPoses(POSES.stand, stride(CAT, track, way, "trot", effort), effort) };
     if (since < TURNS) return blendMoments(from, walking, smooth(0, TURNS, since));
     return blendMoments(walking, there, smooth(0, SETTLES, since - TURNS - length / PACE));
   }

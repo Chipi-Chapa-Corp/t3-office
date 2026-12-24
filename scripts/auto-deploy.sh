@@ -147,11 +147,10 @@ log_live() {
 }
 
 fill_discord_cache() {
-  local client dist version
+  local client dist
   client=$(curl -fsS --max-time 5 "$APP_URL/api/discord/config" | grep -oP '"clientId":"\K\d+') || return 0
   dist="$releases/$(read_file "$releases/running")/$WEB_DIST"
-  version=$(grep -oP '"assetVersion": *"\K\w+' "$dist/build-manifest.json")
-  { grep -oP '(src|href)="\./\Kassets/[^"]+' "$dist/index.html"; (cd "$dist" && printf "%s?v=$version\n" models/*.bin); } |
+  grep -oP 'assets/[\w-]+\.\w+' "$dist/index.html" | sort -u |
     xargs -P 4 -I {} curl -fsS --compressed --max-time 20 -o /dev/null "https://$client.discordsays.com/{}"
 }
 
