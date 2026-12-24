@@ -12,7 +12,7 @@ export interface Perched<T extends Perch> {
   readonly spot: { readonly x: number; readonly y: number; readonly z: number; readonly rotY: number };
 }
 
-export function perchOn<T extends Perch>(perches: Readonly<Record<string, readonly T[]>>, placements: readonly Placement[]): Perched<T>[] {
+export function perchOn<T extends Perch>(perches: Readonly<Record<string, readonly T[]>>, placements: readonly Placement[], place = ""): Perched<T>[] {
   const seen = new Map<string, number>();
   return placements.flatMap((placement) => {
     const { asset, y, rotY, scale } = placement;
@@ -23,7 +23,7 @@ export function perchOn<T extends Perch>(perches: Readonly<Record<string, readon
     const wide = typeof scale === "number" ? scale : scale[0];
     return own.map((perch, i) => {
       const [side, up, ahead] = perch.at;
-      return { name: `${asset}-${nth}-${i + 1}`, perch, spot: { ...toWorldSpot(placement, side * wide, ahead), y: y + up, rotY: rotY + (perch.rotY ?? 0) } };
+      return { name: `${place}${asset}-${nth}-${i + 1}`, perch, spot: { ...toWorldSpot(placement, side * wide, ahead), y: y + up, rotY: rotY + (perch.rotY ?? 0) } };
     });
   });
 }
