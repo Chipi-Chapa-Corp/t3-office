@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { planCity, type CityFrame } from "./cityPlan.ts";
 import { UNPAINTED } from "./plan.ts";
-import { isGreen, stepSpeed, Traffic } from "./traffic.ts";
+import { drive } from "../driving.ts";
+import { isGreen, Traffic } from "./traffic.ts";
 
 const FRAME: CityFrame = {
   centerX: 20,
@@ -50,14 +51,14 @@ describe("city traffic", () => {
   });
 
   it("stops within the room it has", () => {
-    let speed = 7;
+    const driver = { speed: 7, cruise: 7, alarm: 0 };
     let room = 20;
     for (let i = 0; i < 600; i += 1) {
-      speed = stepSpeed({ speed, cruise: 7 }, [{ room, speed: 0 }], STEP);
-      room -= speed * STEP;
+      drive(driver, [{ room, speed: 0 }], STEP);
+      room -= driver.speed * STEP;
     }
     expect(room).toBeGreaterThan(0.2);
-    expect(speed).toBeLessThan(0.3);
+    expect(driver.speed).toBeLessThan(0.3);
   });
 });
 

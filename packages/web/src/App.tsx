@@ -1591,6 +1591,10 @@ export function App() {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
+  const handleHitByCar = useCallback(() => {
+    clientRef.current?.send({ type: "hit_by_car" });
+  }, []);
+
   const handlePlaceFurniture = useCallback(
     (kind: FurnitureKind, x: number, y: number, rotation: number) => {
       clientRef.current?.send({ type: "place_furniture", kind, x, y, rotation });
@@ -2434,6 +2438,7 @@ export function App() {
               onMopScrub={handleMopScrub}
               onPerformTrick={handlePerformTrick}
               onVehicleCrash={handleVehicleCrash}
+              onHitByCar={handleHitByCar}
               onDrinkState={handleDrinkState}
               externalDrinking={holdingDrinkBtn}
               onCancelMiniGame={handleCancelMiniGame}

@@ -810,6 +810,15 @@ export async function startOfficeServer(
     return room !== null && !room.isPrivate;
   }
 
+  function showStun(stun: ReturnType<OfficeState["stunAvatar"]>): void {
+    if (!stun) return;
+    const { avatar, droppedKind } = stun;
+    broadcast({ type: "avatar_updated", avatar });
+    if (!droppedKind) return;
+    hosts.placeFurniture(droppedKind, Math.round(avatar.x), Math.round(avatar.y), 0, office.getLayout());
+    broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+  }
+
   function broadcastToThreadReaders(hostId: string, threadId: string, message: ServerMessage): void {
     for (const [socketId, ws] of clients) {
       if (canReadThread(socketId, hostId, threadId)) sendTo(ws, message);
@@ -3144,9 +3153,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "move") {
-      if (office.isStunned(avatarId)) {
-        return;
-      }
+      if (!office.canMove(avatarId)) return;
       const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
@@ -3357,20 +3364,7 @@ export async function startOfficeServer(
         const timer = setTimeout(() => {
           throwTimers.delete(timer);
           if (closed) return;
-          const stunResult = office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS);
-          if (stunResult) {
-            broadcast({ type: "avatar_updated", avatar: stunResult.avatar });
-            if (stunResult.droppedKind) {
-              hosts.placeFurniture(
-                stunResult.droppedKind,
-                Math.round(stunResult.avatar.x),
-                Math.round(stunResult.avatar.y),
-                0,
-                office.getLayout(),
-              );
-              broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-            }
-          }
+          showStun(office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS));
         }, flightMs);
         timer.unref?.();
         throwTimers.add(timer);
@@ -3507,6 +3501,18 @@ export async function startOfficeServer(
           summary: `${updated.name} wiped out on their ride!`,
         });
       }
+      return;
+    }
+
+    if (msg.type === "hit_by_car") {
+      const flung = office.flingAvatar(avatarId);
+      if (!flung) return;
+      showStun(flung);
+      activityTracker.recordActivity({
+        kind: "vehicle_crash",
+        actorName: flung.avatar.name,
+        summary: `${flung.avatar.name} was hit by a car`,
+      });
       return;
     }
 
@@ -3669,19 +3675,7 @@ export async function startOfficeServer(
         let landX = toX;
         let landY = toY;
         if (hitAvatar) {
-          const stunResult = office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS);
-          if (stunResult) {
-            broadcast({ type: "avatar_updated", avatar: stunResult.avatar });
-            if (stunResult.droppedKind) {
-              hosts.placeFurniture(
-                stunResult.droppedKind,
-                Math.round(stunResult.avatar.x),
-                Math.round(stunResult.avatar.y),
-                0,
-                curLayout,
-              );
-            }
-          }
+          showStun(office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS));
           const bounceX = toX - nx * 18;
           const bounceY = toY - ny * 18;
           if (isPointInWalkableMap(curLayout, bounceX, bounceY, 12)) {

@@ -9,7 +9,7 @@ import {
   type Rect,
 } from "@t3-office/protocol";
 
-const STEP_UP_HEIGHT = 0.14;
+export const STEP_UP_HEIGHT = 0.14;
 
 export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
   "sofa",
