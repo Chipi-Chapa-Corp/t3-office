@@ -4947,11 +4947,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       prevTime = now;
       const t = now * 0.001;
       if (rawFrameMs > 5000) clearRides();
-      if (rawFrameMs > LONGEST_GAP * 1000) for (const { root, targetX, targetZ } of playerRigsRef.current.values()) root.position.set(targetX, root.position.y, targetZ);
       frameIndex += 1;
       areAltLabelsFollowing = performance.now() < altLabelsFollowUntilRef.current;
       pendingAvatarSyncRef.current?.();
       pendingAvatarSyncRef.current = null;
+      if (rawFrameMs > LONGEST_GAP * 1000) for (const { root, targetX, targetZ } of playerRigsRef.current.values()) root.position.set(targetX, root.position.y, targetZ);
 
       if (isSettled && !document.hidden) {
         qualityGovernor.observe(rawFrameMs);
