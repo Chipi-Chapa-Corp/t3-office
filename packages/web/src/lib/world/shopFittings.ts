@@ -1,4 +1,5 @@
 import { furnishCinema, STAGE } from "./cinemaHall.ts";
+import { SHOP_EASTER_EGGS } from "./easterEggPlan.ts";
 import { cellCentre, DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
@@ -62,6 +63,11 @@ export function furnishShop(shop: Shop): Fitting[] {
   const islands = stock.middle.length === 0 ? 0 : Math.floor((free * 2 - ISLAND.aisle) / (ISLAND.width + ISLAND.aisle));
   const gap = (free * 2 - islands * ISLAND.width) / (islands + 1);
   for (let i = 0; i < islands; i += 1) stand(stock.middle[i % stock.middle.length]!, -free + gap + ISLAND.width / 2 + i * (ISLAND.width + gap), ISLAND.z);
+  const easterEgg = SHOP_EASTER_EGGS[trade];
+  if (easterEgg) {
+    const eggX = -side * Math.max(0.35, halfWidth - 0.44);
+    stand(easterEgg, eggX, SHOP.front - 1.05, (side * Math.PI) / 2);
+  }
   return fittings;
 }
 

@@ -1,5 +1,6 @@
 import { BIKE_RACK } from "./bikeRack.ts";
 import { GROUND_Y } from "./cityPlan.ts";
+import { layParkEasterEggs } from "./easterEggPlan.ts";
 import { type Garden, Gardener, ON_PAVING, PAVED_Y } from "./gardener.ts";
 import { lineAvenues, MEADOW_ISLANDS, plantBed, plantGroves, POND_BANK, POND_BED, TERRACE_BED } from "./gardenPlanting.ts";
 import type { OfficePlan } from "./officePlan.ts";
@@ -229,6 +230,7 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   keepOrchard(gardener, park);
   furnishMooring(gardener, park);
   seatPeople(gardener, park);
+  layParkEasterEggs(gardener, park);
   for (const { species, spots } of lineAvenues(garden, walkable.x1, park)) for (const [x, z] of spots) gardener.tree(species, x, z);
   for (const { species, spots } of plantGroves(park)) gardener.grove(species, spots);
   gardener.border();
