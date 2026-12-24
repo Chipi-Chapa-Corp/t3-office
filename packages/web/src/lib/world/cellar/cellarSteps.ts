@@ -52,9 +52,9 @@ function showBricks(a: Carver): void {
 function laySteps(a: Carver): void {
   slab(a, [0, width], [0, lead], [-0.4, 0], COPING, 0.01);
   for (let step = 1; step < risers; step += 1) {
-    const from = lead + (step - 1) * tread;
-    const top = -step * rise;
-    slab(a, [0, width], [from - 0.01, from + tread], [top - rise - 0.02, top], CONCRETE);
+    const [edge, top] = [lead + step * tread, -step * rise];
+    a.quad(width, tread, [width / 2, edge - tread / 2, top], CONCRETE, { turn: [-UP, 0, 0] });
+    a.quad(width, rise, [width / 2, edge, top - rise / 2], CONCRETE, { turn: [0, 0, Math.PI] });
   }
   slab(a, [0, width], [landingFrom - 0.01, length], [-DEEP - 0.05, -depth], blend(CONCRETE, 0, 0.08));
 }
