@@ -115,10 +115,10 @@ export const WORLD_SOLIDS = {
     { x: 1.35, z: 0, halfW: 0.025, halfD: 0.325, round: 0, bottom: 0, top: 0.804 },
   ],
   birch: [
-    { x: 0, z: 0.011, halfW: 0, halfD: 0, round: 0.1, bottom: 0, top: 1.9 },
+    { x: 0, z: 0.016, halfW: 0, halfD: 0, round: 0.11, bottom: 0, top: 1.9 },
   ],
   birch_gold: [
-    { x: 0, z: 0.01, halfW: 0, halfD: 0, round: 0.098, bottom: 0, top: 1.9 },
+    { x: 0, z: 0.014, halfW: 0, halfD: 0, round: 0.108, bottom: 0, top: 1.9 },
   ],
   bird_bath: [
     { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.509, bottom: 0, top: 0.845 },
@@ -531,7 +531,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.25, halfD: 0.225, round: 0, bottom: 0, top: 0.97 },
   ],
   maple: [
-    { x: 0.004, z: 0.007, halfW: 0, halfD: 0, round: 0.22, bottom: 0, top: 1.9 },
+    { x: 0.004, z: 0.005, halfW: 0, halfD: 0, round: 0.218, bottom: 0, top: 1.9 },
   ],
   menu_board: [
     { x: 0, z: -0.012, halfW: 0.65, halfD: 0.188, round: 0, bottom: 0, top: 0.942 },
@@ -550,7 +550,7 @@ export const WORLD_SOLIDS = {
     { x: -0.01, z: -0.003, halfW: 0, halfD: 0, round: 0.263, bottom: 0, top: 1.9 },
   ],
   oak_b: [
-    { x: -0.001, z: 0.001, halfW: 0, halfD: 0, round: 0.243, bottom: 0, top: 1.9 },
+    { x: -0.001, z: -0.039, halfW: 0, halfD: 0, round: 0.286, bottom: 0, top: 1.9 },
   ],
   office_sign: [
     { x: 0, z: 0.012, halfW: 1.7, halfD: 0.288, round: 0, bottom: 0, top: 0.32 },
@@ -657,7 +657,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.013, halfW: 0.55, halfD: 0.338, round: 0, bottom: 0, top: 0.921 },
   ],
   robinia: [
-    { x: -0.005, z: 0.034, halfW: 0, halfD: 0, round: 0.247, bottom: 0, top: 1.9 },
+    { x: -0.005, z: 0.076, halfW: 0, halfD: 0, round: 0.292, bottom: 0, top: 1.9 },
   ],
   rocking_horse: [
     { x: 0, z: 0, halfW: 0.325, halfD: 0.175, round: 0, bottom: 0, top: 0.176 },
