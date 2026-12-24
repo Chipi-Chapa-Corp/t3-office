@@ -32,6 +32,7 @@ const WIDE = 1;
 export interface Build {
   readonly length: number;
   readonly halfWidth: number;
+  readonly swing: number;
   readonly cruise: number;
   readonly hugsKerb: boolean;
 }
@@ -48,6 +49,13 @@ export interface Mover extends Driver {
   hasMetSomeone: boolean;
   segment: Segment;
 }
+
+interface Chase {
+  readonly haste: number;
+  readonly fastest: number;
+}
+
+const AT_LEISURE: Chase = { haste: 1, fastest: Infinity };
 
 export type Phase = "go" | "clear" | "stop";
 
@@ -168,8 +176,9 @@ export function findTraffic(me: Mover, others: Iterable<Mover>, canPass = true):
     const spot = whereIs(other, me.route);
     if (spot === null || spot <= me.at || (canPass && isPassable(me, other, spot - me.at))) continue;
     const room = spot - me.at - (me.build.length + other.build.length) / 2;
-    if (me.build.hugsKerb && !other.build.hugsKerb && (room < -0.5 || other.speed > me.speed + 0.3)) continue;
-    leads.push({ room, speed: other.speed });
+    const isBesideCar = me.build.hugsKerb && !other.build.hugsKerb;
+    if (isBesideCar && room < -0.5) continue;
+    leads.push({ room: isBesideCar ? room + Math.max(0, other.speed - me.speed) : room, speed: other.speed });
   }
   return leads;
 }
@@ -199,7 +208,7 @@ function askAgain(me: Mover): void {
   if (entered && entered.line - noseOf(me) > (me.speed * me.speed) / (2 * GENTLE_BRAKING)) me.granted -= 1;
 }
 
-export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, haste = 1): void {
+export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, { haste, fastest }: Chase = AT_LEISURE): void {
   askAgain(me);
   lookAround(me, others);
   const gate = me.route.gates[me.granted];
@@ -220,7 +229,7 @@ export function advance(streets: Streets, me: Mover, others: readonly Mover[], l
   }
   const pace = { cruise: paceThroughCorners(me) * haste, speed: me.speed, alarm: me.alarm };
   drive(pace, leads, dt);
-  me.speed = pace.speed;
+  me.speed = Math.min(pace.speed, Math.max(fastest, me.speed - CORNER_BRAKING * dt));
   me.alarm = pace.alarm;
   me.at += me.speed * dt;
   me.segment = me.route.segmentAt(me.at);
