@@ -1,11 +1,11 @@
-import { BodyForm, oval } from "../bodyForm.ts";
+import { BodyForm } from "../bodyForm.ts";
 import { Carver } from "../carver.ts";
 import { LACQUER_CODE, type Vec } from "../sculptor.ts";
 import { SIDES, TAU, UP } from "../shopJoinery.ts";
 import { pedestal } from "./stands.ts";
 
 const TOP = 0.7;
-const [FUR, CREAM, DARK, NOSE, LINING, COIN, PLUSH, GILT] = [0xcc7c34, 0xf4e6cc, 0xa85f22, 0x231d1c, 0xe2b496, 0xdb9226, 0x5a3a78, 0xc98a2e] as const;
+const [FUR, CREAM, DARK, NOSE, LINING, COIN, PLUSH, GILT] = [0xd8a05a, 0xf4e6cc, 0xb57a38, 0x231d1c, 0xe2b496, 0xdb9226, 0x5a3a78, 0xc98a2e] as const;
 
 function cushion(a: Carver): void {
   const layers = [[0.8, 0], [1, 0.012], [1.03, 0.026], [0.96, 0.04], [0.6, 0.047]] as const;

@@ -2,7 +2,7 @@ import type { Recipes } from "../../venues/venue.ts";
 import { blade, BodyForm, oval, ribbon } from "../../world/bodyForm.ts";
 import { Carver } from "../../world/carver.ts";
 import { CHROME_CODE, LACQUER_CODE, unit, type Vec } from "../../world/sculptor.ts";
-import { LIT, SIDES, TAU, UP } from "../../world/shopJoinery.ts";
+import { LIT, TAU, UP } from "../../world/shopJoinery.ts";
 
 const ROUND = 24;
 const LAMPS = 12;
