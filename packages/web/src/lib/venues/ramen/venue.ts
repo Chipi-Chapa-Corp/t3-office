@@ -10,7 +10,7 @@ const TO_COUNTER = 2.35;
 const HEARTH_DEEP = TO_COUNTER + 2.16;
 const POT_TOP = HEARTH.top + 0.1;
 const RACK = 2.02;
-const LAMPLIGHT = { color: 0xffcf9e, strength: 2.3, reach: 7.5 } as const;
+const LAMPLIGHT = { color: 0xffcf9e, strength: 4, reach: 9 } as const;
 const FIRELIGHT = { color: 0xff8a3c, strength: 2.2, reach: 4.5 } as const;
 const CAT = { across: 1.62, fromWall: 0.4 } as const;
 const WAVE = { every: 1.6, reach: 0.85, snap: 0.7 } as const;
@@ -151,8 +151,8 @@ export default {
       seats: { stool: [pose([0, STOOL_HEIGHT, 0], Math.PI)] },
       keeper: { at: [0, 0, -(TO_COUNTER + 1.39)], turn: 0 },
       lights: [
-        ...[-1.6, 1.6].map((across) => ({ ...LAMPLIGHT, at: [across, 2.1, -TO_COUNTER] as const })),
-        { ...FIRELIGHT, at: [0, 1, -(HEARTH_DEEP - 0.7)] },
+        { ...LAMPLIGHT, at: [0, 2.15, -(TO_COUNTER + 0.6)] },
+        { ...FIRELIGHT, at: [0, 1.5, -HEARTH_DEEP] },
       ],
     };
   },
