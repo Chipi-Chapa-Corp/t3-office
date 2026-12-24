@@ -24,7 +24,7 @@ function standBefore(asset: string, look: keyof typeof LOOKS, away: number, yaw 
   root.updateMatrixWorld(true);
   const benches = new BenchStore(() => undefined, () => now);
   const uses = new Usables(benches, vi.fn(), vi.fn());
-  uses.attach("street", [{ asset, x: 3, y: 0, z: 4, rotY: 0 }], {} as KitBatch, () => true);
+  uses.attach("street", [{ asset, x: 3, y: 0, z: 4, rotY: 0, scale: 1 }], {} as KitBatch, () => true);
   const { id, work } = WorkBenchSchema.parse(uses.near(3, 4)[0]!.press!.request);
   const handsAfter = (seconds: number, sides: readonly Side[] = SIDES) => {
     now = 10_000;
