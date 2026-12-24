@@ -4,16 +4,19 @@ import * as THREE from "three";
 import type { ParticlePool3D } from "../particlePool3d.ts";
 import { isSpringy } from "./ballPlay.ts";
 import { ThingBearers } from "./bearers.ts";
+import { Darkroom } from "./darkroom.ts";
 import { paintOf, specOf } from "./catalog.ts";
 import type { Air } from "./effects/moments.ts";
 import { ThingEffects } from "./effects/thingEffects.ts";
-import { type HandsWorld, ThingHands } from "./thingHands.ts";
+import { AS_IT_IS, type HandsWorld, ThingHands } from "./thingHands.ts";
 import { ThingStage } from "./thingStage.ts";
 import type { Heard, ThingStore } from "./thingStore.ts";
+import { Tugging } from "./tugging.ts";
 
 const HEARD_WITHIN = 16;
 const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
+const CHEER = { above: 1.9, rally: 7 } as const;
 const DRIBBLE_LOUDNESS = 0.45;
 const BODY = { girth: 0.34, height: 1.85, arm: 0.95 } as const;
 
@@ -23,6 +26,8 @@ export class Things {
   readonly bearers: ThingBearers;
   readonly hands: ThingHands;
   readonly effects: ThingEffects;
+  readonly darkroom: Darkroom;
+  readonly tugging: Tugging;
   readonly #sounds: () => OfficeSoundEngine;
   readonly #store: ThingStore;
   readonly #ear = new THREE.Vector3();
@@ -39,9 +44,10 @@ export class Things {
     this.store = store;
     this.#sounds = sounds;
     this.#store = store;
+    this.darkroom = new Darkroom(store, carriageOf);
     this.bearers = new ThingBearers(
       store,
-      { caughtAt: (id) => this.stage.caughtAt(id), incomingTo: (person) => this.stage.incomingTo(person), beatAt: (person) => this.effects.beatAt(person) },
+      { caughtAt: (id) => this.stage.caughtAt(id), incomingTo: (person) => this.stage.incomingTo(person), beatAt: (person) => this.effects.beatAt(person), pullOn: (avatarId) => this.tugging.pullOn(avatarId) },
       (id, { x, z }) => {
         const loudness = DRIBBLE_LOUDNESS * this.#loudnessAt(x, z);
         if (loudness > 0) specOf(id)!.sound(sounds(), "knock", loudness);
@@ -66,7 +72,13 @@ export class Things {
       hits: (at, from) => this.#isInTheWay(at, from),
       score: (thing, goal, distance) => this.effects.receive(goal, thing, distance),
     });
+    this.tugging = new Tugging(store, this.stage, () => this.bearers.company());
     this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds, () => this.bearers.whereabouts());
+  }
+
+  poseForPhoto(lens: THREE.Vector3): void {
+    this.bearers.poseForPhoto(lens);
+    this.stage.animate();
   }
 
   listen(): void {
@@ -76,8 +88,10 @@ export class Things {
   live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "coverOf" | "isForDucks">): boolean {
     this.#ear.set(world.self.x * WORLD_SCALE, world.elevation, world.self.y * WORLD_SCALE);
     this.hands.live(world);
+    this.tugging.live((winner) => this.#celebrate(winner));
+    if (this.tugging.slipsFrom(world.selfId)) this.hands.lose(world, AS_IT_IS);
     this.#hushTheStopped();
-    return this.effects.live(this.stage, { ...air, world }, this.#ear);
+    return this.effects.live(this.stage, { ...air, world, isUnderRoof: (x, z) => world.areas.isUnderRoof(x, z) }, this.#ear);
   }
 
   #hear(id: string, what: Heard): void {
@@ -90,6 +104,7 @@ export class Things {
     const loudness = at ? this.#loudnessAt(at[12], at[14]) : 0;
     if (loudness === 0) return;
     if (what === "step") spec.sound(this.#sounds(), what, loudness);
+    else if (spec.use.type === "tug") this.#sounds().playHeave(loudness);
     else if (spec.use.type === "ride" || spec.use.type === "play") spec.use.signals.sound(this.#sounds(), what, loudness, id);
     if (spec.use.type === "play") this.#sounding.add(id);
   }
@@ -103,6 +118,12 @@ export class Things {
     const loudness = this.#loudnessAt(at.x, at.z);
     if (loudness > 0) this.#sounds().playCatch(loudness, rally);
     if (!this.bearers.isSeenFromWithin(place.by)) this.effects.cheer(at, rally);
+  }
+
+  #celebrate({ x, y, z }: THREE.Vector3): void {
+    const loudness = this.#loudnessAt(x, z);
+    if (loudness > 0) this.#sounds().playCatch(loudness, CHEER.rally);
+    this.effects.cheer(new THREE.Vector3(x, y + CHEER.above, z), CHEER.rally);
   }
 
   #hearThrow(id: string): void {

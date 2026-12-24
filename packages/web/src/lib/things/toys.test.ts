@@ -5,9 +5,10 @@ import { KINDS } from "./catalog.ts";
 import { Pavement } from "./effects/pavement.ts";
 import { Soaking } from "./effects/soaking.ts";
 import { letFly } from "./falling.ts";
-import { HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
+import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
+import { Nets } from "./nets.ts";
 
-const OPEN_GROUND = { colliders: [], hoops: [], groundAt: () => 0 };
+const OPEN_GROUND = { colliders: [], hoops: [], rise: 0, groundAt: () => 0 };
 const person = (x: number, z: number) => new THREE.Vector3(x, 0, z);
 
 beforeEach(stopTheClock);
@@ -181,5 +182,86 @@ describe("a boombox", () => {
     press("Q");
     expect(store.get("boombox:home")?.place.type).toBe("left");
     expect(stage.playing.map(({ tune }) => tune)).toEqual([tunes[0]]);
+  });
+});
+
+it("gives a toy behind glass only to whoever won it, and puts down what was in the hands", () => {
+  const { stage, store, hands, world, press, pass } = standWith(["apple"]);
+  const prize = "plush_bear:claw_machine-1-2";
+  stage.settle([{ id: "apple:home", x: HERE.x, y: 0, z: HERE.z + 0.6, rotY: 0 }, { id: prize, x: HERE.x, y: 0.7, z: HERE.z + 0.4, rotY: 0 }], areas, [], new Nets([]));
+  press("E");
+  expect(store.heldBy("me")?.id).toBe("apple:home");
+  hands.receive(prize, world);
+  pass(1000);
+  expect(store.heldBy("me")?.id).toBe(prize);
+  expect(store.get("apple:home")?.place.type).toBe("left");
+  press("Q");
+  expect(store.heldBy("me")).toBeNull();
+  press("Q");
+  expect(store.heldBy("me")).not.toBeNull();
+});
+
+describe("an instant camera", () => {
+  it("takes one photo per press, not faster than it prints, and turns around for a self-portrait", () => {
+    const { press, pass, store, stage, hands, world, sent } = standWith(["instant_camera"]);
+    const steps = () => store.get("instant_camera:home")!.step;
+    press("E");
+    press("E", 100);
+    press("E", 100);
+    expect(steps()).toBe(1);
+    press("E", 3_000);
+    press("E", 3_000);
+    expect(steps()).toBe(2);
+    expect(hands.pressSignal("KeyR", world)).toBe(true);
+    expect(store.heldBy("me")?.isUsed).toBe(true);
+    press("E", 3_000);
+    expect(store.heldBy("me")).toMatchObject({ isUsed: true, step: 3 });
+    press("Q");
+    expect(store.heldBy("me")?.isUsed).toBe(false);
+
+    hands.print("/9j/AAAA", world);
+    expect(sent.at(-1)).toMatchObject({ type: "snap_thing", id: "instant_camera:home" });
+    pass(8_000);
+    const [x, y, z] = stage.loose.find(({ id }) => id.startsWith("photo:"))!.spot.at;
+    expect(Math.hypot(x - HERE.x, z - HERE.z)).toBeLessThan(2);
+    expect(y).toBeLessThan(0.05);
+  });
+});
+
+describe("a burning sparkler", () => {
+  it("draws one figure after another, and only once the last one is finished", () => {
+    const { press, pass, hands, world, sent, store } = standWith(["sparkler"]);
+    press("E");
+    expect(hands.pressSignal("KeyR", world)).toBe(false);
+    press("E");
+    const figures = () => sent.flatMap((request) => (request.type === "signal_thing" ? [request.signal] : []));
+    const draw = () => {
+      const before = sent.length;
+      hands.pressSignal("KeyR", world);
+      for (const request of sent.slice(before)) if (request.type === "signal_thing") store.signal(request);
+    };
+    draw();
+    pass(500);
+    draw();
+    expect(figures()).toEqual([0]);
+    pass(4_000);
+    draw();
+    expect(figures()).toEqual([0, 1]);
+  });
+
+  it("moves its tip smoothly through every figure and never out of arm's reach", () => {
+    const { use } = KINDS.sparkler!;
+    const { figures, hold } = (use.type === "raise" ? use.draws : undefined)!;
+    for (let figure = 0; figure < figures; figure += 1) {
+      const tips = Array.from({ length: 201 }, (_, i) => {
+        const { at, turn } = hold(figure, i / 200);
+        return new THREE.Vector3(0, 0, 0.1).applyEuler(new THREE.Euler(...turn, "YXZ")).add(new THREE.Vector3(...at));
+      });
+      const steps = tips.slice(1).map((tip, i) => tip.distanceTo(tips[i]!));
+      expect(Math.max(...steps)).toBeLessThan(0.09);
+      const box = new THREE.Box3().setFromPoints(tips).getSize(new THREE.Vector3());
+      expect(Math.min(box.x, box.y)).toBeGreaterThan(0.5);
+      expect(Math.max(box.x, box.y)).toBeLessThan(1);
+    }
   });
 });

@@ -47,7 +47,7 @@ export function glide({ at: start, turn: startTurn, velocity: push }: Launch, { 
       if (into < 0) velocity.addScaledVector(normal, -(1 + OFF_THE_WALL) * into).multiplyScalar(OFF_THE_WALL);
       isStalled = true;
     }
-    const floor = Math.max(world.groundAt(at.x, at.z), shelfUnder(colliders, at.x, at.z, at.y + radius));
+    const floor = Math.max(world.groundAt(at.x, at.z, at.y), shelfUnder(colliders, at.x, at.z, at.y + radius));
     if (at.y > floor) return true;
     at.y = floor;
     velocity.y = 0;

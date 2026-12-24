@@ -773,18 +773,6 @@ export const SHOP_PROPS = {
     arcade(a, 0.34, 0xc2486a, 0xf0c04c);
     return a;
   },
-  claw_machine: () => {
-    const a = new Carver(366, 0.25);
-    a.box([0.8, 0.7, 0.7], [0, 0, 0.35], 0x2f9a9a, 0.03);
-    a.box([0.8, 0.7, 0.22], [0, 0, 1.72], 0x2f9a9a, 0.03);
-    a.box([0.6, 0.03, 0.12], [0, -0.355, 1.72], 0xffe08a, 0.01, LIT);
-    for (const x of SIDES) for (const y of SIDES) a.box([0.04, 0.04, 0.95], [x * 0.37, y * 0.32, 1.15], STEEL);
-    a.box([0.72, 0.03, 0.92], [0, 0.31, 1.15], 0xf0a8c8);
-    for (let i = 0; i < 16; i += 1) a.ball(0.1, [(a.random() - 0.5) * 0.52, (a.random() - 0.5) * 0.46, 0.76 + a.random() * 0.16], any(a, TOYS), 1);
-    a.box([0.012, 0.012, 0.3], [0.06, 0, 1.46], STEEL);
-    for (let k = 0; k < 3; k += 1) a.tube([[0.06, 0, 1.3], [0.06 + Math.cos(k * 2.1) * 0.1, Math.sin(k * 2.1) * 0.1, 1.22], [0.06 + Math.cos(k * 2.1) * 0.05, Math.sin(k * 2.1) * 0.05, 1.14]], 0.012, STEEL, 4);
-    return a;
-  },
   grand_clock: () => {
     const a = new Carver(367, 0.3);
     a.box([0.5, 0.32, 0.42], [0, 0, 0.21], WALNUT, 0.02);
