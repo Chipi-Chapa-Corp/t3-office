@@ -3,7 +3,7 @@ import { buildOfficeNavGrid, type OfficeNavGrid, WORLD_SCALE } from "@t3-office/
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
-import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
+import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { ACCENTS } from "./accents.ts";
 import { SIGNS } from "./houseRow.ts";
@@ -25,7 +25,7 @@ type Spot = readonly [number, number];
 
 beforeAll(async () => {
   stubBrowser();
-  await Promise.all(listModelFiles().map((model) => loadModel(model)));
+  await Promise.all(MODELS.map((model) => loadModel(model)));
 }, 60_000);
 afterAll(() => {
   vi.unstubAllGlobals();

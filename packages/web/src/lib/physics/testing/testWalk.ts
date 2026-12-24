@@ -4,7 +4,7 @@ import { getOfficeExteriorBounds, type FurnitureKind, type OfficeLayout, type Pl
 import { FURNITURE_CATALOG } from "../../furniture3d.ts";
 import { loadModel } from "../../modelLoader.ts";
 import { carveGeometries } from "../../world/testing/kitModels.ts";
-import { listModelFiles, stubBrowser } from "./realModels.ts";
+import { MODELS, stubBrowser } from "./realModels.ts";
 import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./visibleWorld.ts";
 import { walkEverywhere } from "./walkEverywhere.ts";
 
@@ -34,7 +34,7 @@ export function testWalk(name: string, layout: OfficeLayout): void {
 
   beforeAll(async () => {
     stubBrowser();
-    await Promise.all(listModelFiles().map((model) => loadModel(model)));
+    await Promise.all(MODELS.map((model) => loadModel(model)));
     parts = extractSolidParts(carveGeometries());
   }, 60_000);
   afterEach(() => setImmediate());
