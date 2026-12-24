@@ -3,6 +3,7 @@ import { MOUTHS } from "../things/goals.ts";
 import { ARM_REACH } from "../things/goods.ts";
 import { kindOf, specOf } from "../things/catalog.ts";
 import type { ThingHome } from "../things/thing.ts";
+import { USES } from "../things/uses.ts";
 import { INTERACT_META } from "./easterEggs.ts";
 import type { PackedKit, PackedModel } from "./kitFormat.ts";
 import { PERENNIAL_RECIPES } from "./perennials.ts";
@@ -14,7 +15,7 @@ import { TREE_FORMS } from "./trees.ts";
 import { FLEET, HIRED, TWO_WHEELERS } from "./vehicles/catalog.ts";
 
 export function answerTo(model: string): Answer {
-  if (model in SEAT_POSES || model in MOUTHS || model in INTERACT_META) return "use";
+  if (model in SEAT_POSES || model in MOUTHS || model in USES || model in INTERACT_META) return "use";
   if (model in TREE_FORMS || model in SHRUB_RECIPES || model in PERENNIAL_RECIPES) return "grown";
   if (model in FLEET || model in HIRED || model in TWO_WHEELERS) return "in traffic";
   return (REGISTER as Readonly<Record<string, Answer>>)[model]!;
