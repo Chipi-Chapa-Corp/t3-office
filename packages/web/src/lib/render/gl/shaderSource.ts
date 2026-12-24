@@ -17,6 +17,7 @@ export interface ShaderTraits {
   readonly fog: boolean;
   readonly environment: THREE.Texture | null;
   readonly shadows: boolean;
+  readonly layers: boolean;
   readonly lights: LightCounts;
   readonly toneMapping: THREE.ToneMapping;
   readonly outputColorSpace: string;
@@ -180,7 +181,7 @@ function declareAttributes(vertexDefinitions: string): string {
 function describeFragment(traits: ShaderTraits): string {
   const { geometry, object, environment } = traits;
   const material = traits.material as unknown as Feature;
-  const isAbove = (name: string) => typeof material[name] === "number" && material[name] > 0;
+  const isAbove = (name: string) => traits.layers && typeof material[name] === "number" && material[name] > 0;
   const hasInstanceColors = object instanceof THREE.InstancedMesh && object.instanceColor !== null;
   const hasColors = material.vertexColors === true;
   const hasAlphas = hasColors && geometry.hasAttribute("color") && geometry.getAttribute("color").itemSize === 4;
@@ -197,7 +198,7 @@ function describeFragment(traits: ShaderTraits): string {
     isAbove("iridescence") && "USE_IRIDESCENCE",
     isAbove("anisotropy") && "USE_ANISOTROPY",
     isAbove("dispersion") && "USE_DISPERSION",
-    isAbove("alphaTest") && "USE_ALPHATEST",
+    traits.material.alphaTest > 0 && "USE_ALPHATEST",
     material.alphaHash === true && "USE_ALPHAHASH",
     (hasColors || hasInstanceColors) && "USE_COLOR",
     (hasAlphas || hasBatchColors(object)) && "USE_COLOR_ALPHA",

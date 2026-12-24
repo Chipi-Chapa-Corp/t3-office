@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { describeSimpleLook } from "../render/gl/simpleLook.ts";
 import { findLawn, type LawnPatch, PATCH } from "./lawn.ts";
 import type { Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
@@ -170,6 +171,8 @@ grassMaterial.onBeforeCompile = (shader) => {
     .replace("#include <color_fragment>", "diffuseColor.rgb = vBlade;")
     .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
 };
+
+describeSimpleLook(grassMaterial, { isHidden: true });
 
 const frustum = new THREE.Frustum();
 const viewProjection = new THREE.Matrix4();
