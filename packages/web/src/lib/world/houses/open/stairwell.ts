@@ -97,13 +97,14 @@ function climb(site: Site, { quad: { x0, x1, z0, z1 }, low, riser, isHighAtBack,
   const [from, to] = isHighAtBack ? [z1, z0] : [z0, z1];
   const [ahead, turn] = isHighAtBack ? [-1, 0] : [1, Math.PI];
   const slopeAt = (z: number) => low + (riser * treads * (z - from)) / (to - from);
-  for (let i = 0; i < treads; i += 1) {
+  for (let i = 0; i <= treads; i += 1) {
     const z = from + ahead * (i + 0.5) * deep;
     const top = low + riser * (i + 1);
-    stone.box(middle, top - riser * 1.5, z, x1 - x0, riser * 1.5 - NOSING, deep + 0.02, UNDERSIDE);
-    site.hang(i % 3 === 1 ? "hall_runner_b" : "hall_runner_a", middle, top, z, 1, turn);
     site.hang("hall_tread", middle, top, z, 1, turn);
+    site.hang(i % 3 === 1 ? "hall_runner_b" : "hall_runner_a", middle, top, z, 1, turn);
     site.hang("hall_stair_rod", middle, top - riser + 0.012, z - ahead * (deep / 2 + 0.014), 1, turn);
+    if (i === treads) continue;
+    stone.box(middle, top - riser * 1.5, z, x1 - x0, riser * 1.5 - NOSING, deep + 0.02, UNDERSIDE);
     for (const share of [0.25, 0.75]) {
       const at = from + ahead * (i + share) * deep;
       const foot = slopeAt(at) + STRING.w / 2;

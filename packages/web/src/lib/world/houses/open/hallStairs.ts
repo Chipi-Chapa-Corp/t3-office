@@ -8,7 +8,6 @@ export const BANISTER = 0.82;
 export const CLIMB = 2.76 / STAIR.risers;
 const RUN = STAIR.risers / 2 - 1;
 
-
 export function newel(): Carver {
   const a = new Carver(9105, 0.3);
   a.box([0.105, 0.105, 0.2], [0, 0, 0.1], WALNUT, 0.006);
