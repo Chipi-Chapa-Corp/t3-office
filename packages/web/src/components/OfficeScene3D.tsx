@@ -719,6 +719,7 @@ const DESK_KEY_SOUNDS: Readonly<Record<DeskKey, SoundName>> = {
   mouse: "mouse",
 };
 const ROBOT_STEP_GAIN = 0.6;
+const NO_COLLIDERS: readonly Collider[] = [];
 const DOOR_AJAR_RAD = 0.1;
 
 function findClosest<Point extends WalkPoint>(points: readonly Point[], x: number, z: number): Point | null {
@@ -4834,7 +4835,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const hired = stepVehicles(place, people, dt);
       const pos = localPosRef.current;
       const listener = pos ? { x: toWorldX(pos.x), z: toWorldZ(pos.y) } : cameraTargetRef.current;
-      place.updateCars(epochSec, listener, { people, vehicles: [...hired, ...(motoringRef.current?.motors.poses ?? [])], things: things.stage.colliders.all });
+      place.updateCars(epochSec, listener, { people, vehicles: [...hired, ...(motoringRef.current?.motors.poses ?? [])], things: things.stage.colliders.all, parked: motoringRef.current?.motors.parked ?? NO_COLLIDERS });
       place.balloon.step(epochSec, [...propsRef.current.avatarStore.values()].flatMap(({ id, sittingOnId }) => (id === propsRef.current.selfId ? pos?.sittingOnId : sittingOnId) ?? []));
       roadVehicles = [...place.traffic, ...hired];
       return hired;

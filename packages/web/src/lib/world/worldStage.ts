@@ -232,7 +232,7 @@ export class WorldStage {
     if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
     const isReady = room !== below || cellar.isFitted;
-    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.peek, dt);
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.place.open.buildings, frame.peek, dt);
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
     this.#exterior!.grass.update(this.#camera, lid.hole);
     const eggs = this.#exterior!.easterEggs;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { neighboursOf } from "./houses/neighbours.ts";
 import { type Building, type Room, toLocalSpot } from "./plan.ts";
 import { SHOP } from "./shopPlan.ts";
 
@@ -13,6 +14,8 @@ const CAP = 0.01;
 const ABOVE_THE_DOORSTEP = 0.5;
 const DOORWAY = 0.22;
 const BEHIND_THE_ROOM = 0.35 + SHOP.wall;
+const PARTY_WALL = SHOP.wall + 0.06;
+const OVERHANG = 0.4;
 
 export type Peek = keyof typeof PEEK_STOPS | "shut";
 
@@ -23,7 +26,8 @@ export const cutawayUniforms = {
   uRoomAt: { value: new THREE.Vector4() },
   uRoomTurn: { value: new THREE.Vector2(1, 0) },
   uCut: { value: new THREE.Vector2(1, 0) },
-  uRoomSize: { value: new THREE.Vector4(1, 1, 1, 1) },
+  uRoomSize: { value: new THREE.Vector3(1, 1, 1) },
+  uRoomSides: { value: new THREE.Vector2(1, 1) },
   uRoomReach: { value: 0 },
 };
 
@@ -34,7 +38,8 @@ uniform float uIsHidden;
 uniform vec4 uRoomAt;
 uniform vec2 uRoomTurn;
 uniform vec2 uCut;
-uniform vec4 uRoomSize;
+uniform vec3 uRoomSize;
+uniform vec2 uRoomSides;
 uniform float uRoomReach;
 const float OPEN_SKY = 40.0;
 const float WALL_STOP = ${WALL_STOP.toFixed(1)};
@@ -51,10 +56,10 @@ float hidesRoom(vec3 spot) {
   vec3 eye = inRoom(cameraPosition);
   vec3 ray = p - eye;
   ray += (1.0 - step(vec3(1e-5), abs(ray))) * 1e-5;
-  float isShell = step(abs(p.x), uRoomSize.y) * step(p.z, uCut.y) * step(-uRoomSize.w, p.z);
+  float isShell = step(-uRoomSides.x, p.x) * step(p.x, uRoomSides.y) * step(p.z, uCut.y) * step(-uRoomSize.z, p.z);
   float isAbove = isShell * max(step(uCut.x + ${CAP.toFixed(2)}, p.y), step(0.02, p.z) * step(${ABOVE_THE_DOORSTEP.toFixed(1)}, p.y));
   float isStub = isShell * step(p.y, 0.16);
-  vec3 a = (vec3(-uRoomSize.x, 0.0, uRoomSize.z) - eye) / ray;
+  vec3 a = (vec3(-uRoomSize.x, 0.0, uRoomSize.y) - eye) / ray;
   vec3 b = (vec3(uRoomSize.x, mix(OPEN_SKY, uCut.x, isShell), ${(SHOP.front - DOORWAY).toFixed(3)}) - eye) / ray;
   vec3 near = min(a, b);
   vec3 far = max(a, b);
@@ -100,6 +105,7 @@ function isWithin(room: Room, { x, y, z }: THREE.Vector3): boolean {
 
 export class Cutaway {
   #room: Room | null = null;
+  readonly #sides = new THREE.Vector2();
   #open = 0;
   #hidden = 0;
 
@@ -111,16 +117,18 @@ export class Cutaway {
     return this.#room === room ? this.#open : 0;
   }
 
-  update(camera: THREE.Vector3, focus: THREE.Vector3, isHidden: boolean, room: Room | null, peek: Peek, dt: number): void {
+  update(camera: THREE.Vector3, focus: THREE.Vector3, isHidden: boolean, room: Room | null, buildings: readonly Building[], peek: Peek, dt: number): void {
     const isShut = peek === "shut" || camera.distanceTo(focus) < CLOSE_UP;
     const wanted = room && !isWithin(room, camera) && Math.hypot(camera.x - focus.x, camera.z - focus.z) > 0.3 ? room : null;
     if (wanted && wanted !== this.#room) {
       if (wanted.building !== this.#room?.building) this.#open = 0;
       this.#room = wanted;
+      const { left, right } = neighboursOf(wanted.building, buildings);
+      this.#sides.set(Math.min(OVERHANG, Math.max(0, left.gap) / 2), Math.min(OVERHANG, Math.max(0, right.gap) / 2)).addScalar(wanted.halfWidth + PARTY_WALL);
     }
     this.#open = THREE.MathUtils.clamp(this.#open + (wanted ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
     this.#hidden = THREE.MathUtils.clamp(this.#hidden + (isHidden ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
-    const { uPeek, uPeekStop, uIsHidden, uRoomAt, uRoomTurn, uCut, uRoomSize, uRoomReach } = cutawayUniforms;
+    const { uPeek, uPeekStop, uIsHidden, uRoomAt, uRoomTurn, uCut, uRoomSize, uRoomSides, uRoomReach } = cutawayUniforms;
     uPeek.value.set(focus.x, focus.y + 0.7, focus.z, isShut ? PEEK_OFF : room ? PEEK_RADIUS.inside : PEEK_RADIUS.outside);
     if (peek !== "shut") uPeekStop.value.set(PEEK_STOPS[peek].around, PEEK_STOPS[peek].overhead);
     uIsHidden.value = this.#hidden;
@@ -131,10 +139,10 @@ export class Cutaway {
     uRoomAt.value.set(x, y, z, this.#open);
     uRoomTurn.value.set(Math.cos(rotY), Math.sin(rotY));
     uCut.value.set(height - UNDER_THE_CEILING, canopy);
-    const wide = halfWidth + SHOP.wall + 0.06;
     const deep = BEHIND_THE_ROOM - back;
-    uRoomSize.value.set(halfWidth, wide, back, deep);
-    const shell = Math.hypot(wide, Math.max(deep, canopy));
+    uRoomSize.value.set(halfWidth, back, deep);
+    uRoomSides.value.copy(this.#sides);
+    const shell = Math.hypot(Math.max(this.#sides.x, this.#sides.y), Math.max(deep, canopy));
     if (this.#open > 0) uRoomReach.value = Math.max(shell, Math.hypot(camera.x - x, camera.z - z)) + CAP;
   }
 }

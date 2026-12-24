@@ -20,6 +20,7 @@ import { orderVenue, type Package } from "./venuePackage.ts";
 const IN_THE_STREET = { open: 45, close: 70 } as const;
 const IN_THE_HOUSE = { open: 14, close: 24 } as const;
 const STOREY_APART = 2;
+const SHARE_OF_FRAME = 0.12;
 const KNOCK = { height: 1.35, answeredAfter: 1.1, staysOpenFor: 20, heardWithin: 12 } as const;
 
 type Entry = "knock" | "key";
@@ -194,8 +195,9 @@ export class Venues implements Fixture {
       if (!packages.has(name)) packages.set(name, orderVenue(quarter, name));
       packages.get(name)!.users.add(this);
     }
-    this.#prepareNext(near.filter((address) => address.answer(frame) && !address.living), frame);
-    for (const [name, { opened }] of packages) if (opened && goods.kitOf(name) !== opened.kit) frame.things.openPack(name, opened.kit);
+    const awaited = near.filter((address) => address.answer(frame) && !address.living);
+    const until = performance.now() + frame.dt * 1000 * SHARE_OF_FRAME;
+    while (this.#prepareNext(awaited, frame) && performance.now() < until);
     for (const living of this.#living) living.step(frame);
   }
 
@@ -208,24 +210,27 @@ export class Venues implements Fixture {
     return this.#addresses.flatMap(({ living }) => living ?? []);
   }
 
-  #prepareNext(awaited: readonly Address[], { benches, things }: Pick<VenueFrame, "benches" | "things">): void {
-    for (const name of things.goods.packsAbroad) if (packages.get(name)!.unpack()) return;
+  #prepareNext(awaited: readonly Address[], { benches, things }: Pick<VenueFrame, "benches" | "things">): boolean {
+    for (const [name, { opened }] of packages) if (opened && things.goods.kitOf(name) !== opened.kit) things.openPack(name, opened.kit);
+    for (const name of things.goods.packsAbroad) if (packages.get(name)!.unpack()) return true;
     for (const address of awaited) {
+      if (address.living) continue;
       const { name, stance, room } = address.premises;
       const delivery = packages.get(name)!;
-      if (delivery.unpack()) return;
+      if (delivery.unpack()) return true;
       if (!delivery.opened) continue;
       const { plan: venue, ...pack } = delivery.opened;
       address.raising ??= raiseVenue(name, stance, room, { venue, ...pack }, benches);
       let raised = address.raising.next();
       while (address.wasReady && !raised.done) raised = address.raising.next();
-      if (!raised.done) return;
+      if (!raised.done) return true;
       [address.raising, address.living] = [null, raised.value];
       things.stock(sectionOf(address), address.living.shelves);
       this.root.add(address.living.root);
       this.root.updateMatrixWorld(true);
-      return;
+      return true;
     }
+    return false;
   }
 
   #close(address: Address): void {

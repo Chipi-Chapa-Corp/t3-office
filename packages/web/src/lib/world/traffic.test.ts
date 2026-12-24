@@ -38,13 +38,13 @@ const person = (x: number, z: number) => ({ x, z, yaw: 0, speed: 0, halfLength: 
 
 function open(clock: number, people: readonly ReturnType<typeof person>[] = []): Traffic {
   const traffic = new Traffic(plan, routes, (_, deliver) => deliver(log));
-  for (let i = 0; traffic.cars.length === 0; i += 1) traffic.step(clock, AWAY, { people, vehicles: [], things: NOTHING });
+  for (let i = 0; traffic.cars.length === 0; i += 1) traffic.step(clock, AWAY, { people, vehicles: [], things: NOTHING, parked: NOTHING });
   return traffic;
 }
 
-function run(traffic: Traffic, from: number, seconds: number, people: readonly ReturnType<typeof person>[], watch = (_time: number) => {}, things: readonly Collider[] = NOTHING): number {
+function run(traffic: Traffic, from: number, seconds: number, people: readonly ReturnType<typeof person>[], watch = (_time: number) => {}, parked: readonly Collider[] = NOTHING): number {
   for (let frame = 1; frame <= seconds / STEP; frame += 1) {
-    traffic.step(from + frame * STEP, AWAY, { people, vehicles: [], things });
+    traffic.step(from + frame * STEP, AWAY, { people, vehicles: [], things: NOTHING, parked });
     watch(from + frame * STEP);
   }
   return from + seconds;
@@ -84,22 +84,26 @@ describe("city traffic", { timeout: 60_000 }, () => {
     expectSameStreets(blocked, open(evening), 0.6);
   });
 
-  it.each([["across", Math.PI / 2], ["along", 0]])("drives around a bicycle that lies %s the lane without touching it or oncoming cars", (_, yaw) => {
+  it.each([
+    ["a bicycle that lies across the lane", { aside: 0.5, yaw: Math.PI / 2, halfLength: 0.7, halfWidth: 0.2 }],
+    ["a bicycle that lies along the lane", { aside: 0.5, yaw: 0, halfLength: 0.7, halfWidth: 0.2 }],
+    ["a car left askew with two wheels on the pavement", { aside: 1.9, yaw: 0.35, halfLength: 1.92, halfWidth: 0.8 }],
+  ])("drives around %s without touching it or oncoming cars", (_, { aside, ...left }) => {
     const traffic = open(NOON);
-    const bicycle = { x: LANE_X - 0.5, z: FRAME.hallZ, yaw, halfLength: 0.7, halfWidth: 0.2 };
-    const things = [createCollider(bicycle.x / WORLD_SCALE, bicycle.z / WORLD_SCALE, 0.2 / WORLD_SCALE, 0.7 / WORLD_SCALE, 0.5, yaw)];
+    const obstacle = { x: LANE_X - aside, z: FRAME.hallZ, ...left };
+    const parked = [createCollider(obstacle.x / WORLD_SCALE, obstacle.z / WORLD_SCALE, left.halfWidth / WORLD_SCALE, left.halfLength / WORLD_SCALE, 0.5, left.yaw)];
     const passed = new Set<unknown>();
-    let [toBicycle, betweenCars] = [Infinity, Infinity];
-    run(traffic, waitForGap(traffic, bicycle.x, bicycle.z), 150, [], () => {
+    let [toObstacle, betweenCars] = [Infinity, Infinity];
+    run(traffic, waitForGap(traffic, obstacle.x, obstacle.z), 150, [], () => {
       for (const [i, car] of traffic.cars.entries()) {
-        if (Math.hypot(car.x - bicycle.x, car.z - bicycle.z) < 9) {
-          toBicycle = Math.min(toBicycle, gapBetween(car, bicycle));
+        if (Math.hypot(car.x - obstacle.x, car.z - obstacle.z) < 9) {
+          toObstacle = Math.min(toObstacle, gapBetween(car, obstacle));
           for (const other of traffic.cars.slice(i + 1)) betweenCars = Math.min(betweenCars, gapBetween(car, other));
         }
-        if (Math.abs(car.x - LANE_X) < 3 && Math.abs(car.z - bicycle.z) < 1 && Math.cos(car.yaw) > 0.7) passed.add(car);
+        if (Math.abs(car.x - LANE_X) < 3 && Math.abs(car.z - obstacle.z) < 1 && Math.cos(car.yaw) > 0.7) passed.add(car);
       }
-    }, things);
-    expect(toBicycle).toBeGreaterThan(0);
+    }, parked);
+    expect(toObstacle).toBeGreaterThan(0);
     expect(betweenCars).toBeGreaterThan(-0.05);
     expect(passed.size).toBeGreaterThan(3);
     expect(traffic.cars.length).toBeLessThan(32);
