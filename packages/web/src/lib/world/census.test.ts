@@ -16,7 +16,7 @@ import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad } from "./plan.ts";
 import { carveRecipes, joinKits, packModel } from "./kitFormat.ts";
 import type { Answer } from "./register.ts";
-import { openWorkshop } from "./workshop.ts";
+import { openEverything } from "./testing/kitModels.ts";
 
 const modelsOf = import.meta.glob<{ readonly MODELS: Recipes; readonly ANSWERS: Readonly<Record<string, Answer>> }>("../venues/*/models.ts");
 const venueOf = import.meta.glob<{ readonly default: Venue }>("../venues/*/venue.ts");
@@ -48,7 +48,7 @@ beforeAll(async () => {
     return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!, "owes take");
   }));
   const cellar = { place: "cellar", placements: furnishCellar(town.plan.cellar), things: [] };
-  rows = [...takeCensus([cellar], joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry))), walkable), ...takeCensus(sites, joinKits([openWorkshop("town"), openWorkshop("greenery"), openWorkshop("shops")]), walkable), ...venues.flat()];
+  rows = [...takeCensus([cellar], joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry))), walkable), ...takeCensus(sites, openEverything(), walkable), ...venues.flat()];
 }, 60_000);
 
 describe("the census of the world", () => {

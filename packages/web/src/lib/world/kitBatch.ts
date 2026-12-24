@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type Kit, KitMesh } from "./kitMesh.ts";
+import { type Customer, type Kit, KitMesh, NOTHING_ID } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
 import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
@@ -261,7 +261,8 @@ interface Form {
 }
 
 function findForm(kit: Kit, asset: string): Form {
-  const geometry = kit.idOf(asset)!;
+  const geometry = kit.idOf(asset);
+  if (geometry === undefined) return { geometry: NOTHING_ID, levels: [], bounds: null, shade: NOTHING_ID };
   const isPlant = kit.idOf(asset + LEVEL_SUFFIXES[0]) !== undefined;
   const levels = (isPlant ? PLANT_LEVELS : PROP_LEVELS).flatMap(({ suffix, from }) => {
     const level = kit.idOf(asset + suffix);
@@ -300,7 +301,7 @@ export interface Fixture {
   dispose(): void;
 }
 
-export class KitBatch implements Fixture {
+export class KitBatch implements Fixture, Customer {
   readonly root = new THREE.Group();
   readonly #kit: Kit;
   readonly #mesh: KitMesh;
@@ -308,6 +309,7 @@ export class KitBatch implements Fixture {
   readonly #casterIds: (number | null)[];
   readonly #detailed: Detailed[] = [];
   readonly #grown: Grown[] = [];
+  readonly #awaited = new Map<number, string>();
   readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
@@ -322,6 +324,7 @@ export class KitBatch implements Fixture {
       const { geometry, levels, bounds, shade } = form;
       const spot = composeMatrix(p);
       const id = mesh.addInstance(geometry);
+      if (geometry === NOTHING_ID) this.#awaited.set(id, p.asset);
       mesh.setMatrixAt(id, spot);
       mesh.setColorAt(id, p.tint === undefined ? WHITE : tint.set(p.tint));
       if (levels.length > 1) this.#detailed.push({ id, foot: p, levels });
@@ -336,6 +339,26 @@ export class KitBatch implements Fixture {
     this.#caster = caster;
     this.root.add(mesh);
     if (caster) this.root.add(caster);
+    if (!this.isServed) kit.await(this);
+  }
+
+  get isServed(): boolean {
+    return this.#awaited.size === 0;
+  }
+
+  *wishesFrom(eye: THREE.Vector3): Generator<readonly [asset: string, distance: number]> {
+    for (const [index, asset] of this.#awaited) yield [asset, this.#mesh.distanceTo(index, eye)];
+  }
+
+  fill(): void {
+    for (const [index, asset] of this.#awaited) {
+      const { geometry, shade } = findForm(this.#kit, asset);
+      if (geometry === NOTHING_ID) continue;
+      this.#awaited.delete(index);
+      this.#mesh.setGeometryIdAt(index, geometry);
+      const caster = this.#casterIds[index];
+      if (this.#caster && caster !== null && caster !== undefined) this.#caster.setGeometryIdAt(caster, shade);
+    }
   }
 
   refine(eye: THREE.Vector3): void {
@@ -378,7 +401,14 @@ export class KitBatch implements Fixture {
   }
 
   reshape(index: number, asset: string): void {
-    this.#mesh.setGeometryIdAt(index, this.#kit.idOf(asset)!);
+    const geometry = this.#kit.idOf(asset);
+    if (geometry !== undefined) {
+      this.#awaited.delete(index);
+      this.#mesh.setGeometryIdAt(index, geometry);
+      return;
+    }
+    this.#awaited.set(index, asset);
+    this.#kit.await(this);
   }
 
   signal(index: number, color: number, state: number): void {
@@ -406,6 +436,7 @@ export class KitBatch implements Fixture {
   }
 
   dispose(): void {
+    this.#kit.forget(this);
     this.#mesh.dispose();
     this.#caster?.dispose();
   }
