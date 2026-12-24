@@ -19,6 +19,8 @@ import type { OfficeState } from "./officeState.ts";
 import { ThingRegistry } from "./thingRegistry.ts";
 
 const TIDY_EVERY_MS = 10_000;
+const IN_SIGHT = 15 / WORLD_SCALE;
+const DOZES_OFF_AFTER_MS = 3 * 60_000;
 const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest | ThingSignal | DriveThing)["type"]>([
   "drive_thing",
   "take_thing",
@@ -47,6 +49,8 @@ export class ThingDesk {
   readonly #broadcast: (message: ServerMessage) => void;
   readonly #keepJpeg: (bytes: Uint8Array) => string;
   readonly #timer: ReturnType<typeof setInterval>;
+  readonly #leftAround = new Map<string, Pick<AvatarState, "x" | "y">>();
+  #stood: ReadonlyMap<string, Pick<AvatarState, "x" | "y"> & { readonly since: number }> = new Map();
 
   constructor(directory: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void, keepJpeg: (bytes: Uint8Array) => string) {
     this.things = new ThingRegistry(directory && path.join(directory, "things.json"));
@@ -93,16 +97,12 @@ export class ThingDesk {
       this.#sayGoneHome(request.type === "water_things" ? this.things.water(request, avatarId) : this.things.bringBack(request.id, avatarId));
       return;
     }
-    if (request.type === "snap_thing") {
-      const { type: _type, jpeg, ...print } = request;
-      if (this.things.heldBy(avatarId)?.id !== print.id) return;
-      const thing = this.things.snap({ ...print, picture: this.#keepJpeg(Buffer.from(jpeg, "base64")) }, avatarId);
-      if (thing) this.#broadcast({ type: "thing_updated", thing });
-      this.#sayGoneHome(this.things.clearOldPhotos());
-      return;
-    }
+    const actor = this.#office.getAvatar(avatarId);
     const updated = [this.#carryOut(request, avatarId) ?? []].flat();
-    for (const thing of updated) this.#broadcast({ type: "thing_updated", thing });
+    for (const thing of updated) {
+      if (actor && !isMotor(thing.id)) this.#leftAround.set(thing.id, { x: actor.x, y: actor.y });
+      this.#broadcast({ type: "thing_updated", thing });
+    }
     if (updated.length > 0) return;
     for (const id of request.type === "share_thing" ? [request.id, shareOf(request).piece] : [request.id]) {
       const thing = this.#registryOf(id).get(id);
@@ -123,8 +123,30 @@ export class ThingDesk {
   }
 
   tidy(): void {
-    const surroundings = { layout: this.#office.getLayout(), isPresent: (avatarId: string) => this.#office.getAvatar(avatarId) !== null };
-    this.#sayGoneHome([this.things, this.#motors].flatMap((registry) => registry.sendHome(surroundings)));
+    const awake = this.#whoIsAwake();
+    const surroundings = {
+      layout: this.#office.getLayout(),
+      isPresent: (avatarId: string) => this.#office.getAvatar(avatarId) !== null,
+      isWatched: (id: string) => {
+        const around = this.#leftAround.get(id);
+        return around !== undefined && awake.some(({ x, y }) => Math.hypot(x - around.x, y - around.y) < IN_SIGHT);
+      },
+    };
+    const ids = [this.things, this.#motors].flatMap((registry) => registry.sendHome(surroundings));
+    for (const id of ids) this.#leftAround.delete(id);
+    this.#sayGoneHome(ids);
+  }
+
+  #whoIsAwake(): AvatarState[] {
+    const now = Date.now();
+    const avatars = this.#office.getAvatars();
+    this.#stood = new Map(
+      avatars.map(({ id, x, y }) => {
+        const before = this.#stood.get(id);
+        return [id, before?.x === x && before.y === y ? before : { x, y, since: now }];
+      }),
+    );
+    return avatars.filter(({ id }) => now - this.#stood.get(id)!.since < DOZES_OFF_AFTER_MS);
   }
 
   stop(): void {
@@ -139,7 +161,7 @@ export class ThingDesk {
     if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids: [...ids] });
   }
 
-  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" | "snap_thing" }>, avatarId: string): ThingState | readonly ThingState[] | null {
+  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" }>, avatarId: string): ThingState | readonly ThingState[] | null {
     const things = this.#registryOf(request.id);
     if (request.type === "put_thing") return things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
@@ -147,6 +169,10 @@ export class ThingDesk {
     if (request.type === "wear_thing") return things.wear(request.id, avatarId, request.isWorn);
     if (request.type === "write_thing") return things.write(request, avatarId);
     if (request.type === "finish_thing") return things.finish(request, avatarId);
+    if (request.type === "snap_thing") {
+      const { type: _type, jpeg, ...print } = request;
+      return things.heldBy(avatarId)?.id === print.id ? things.snap({ ...print, picture: this.#keepJpeg(Buffer.from(jpeg, "base64")) }, avatarId) : null;
+    }
     const actor = this.#office.getAvatar(avatarId);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
     if (request.type === "kick_thing") return things.kick(request);
