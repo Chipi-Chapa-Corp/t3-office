@@ -22,7 +22,8 @@ const LIFT_OPENS_IN = 2;
 const NIGHTFALL = 0.5;
 const CROWD = 14;
 const CROWD_COMES = { from: 9, to: 1.5 } as const;
-const SEEN_FOR = 0.7;
+const SEEN_FOR = 1.15;
+const BLINK = { who: 8, from: 0.74, to: 0.88 } as const;
 const DARK_FOR = 0.8;
 const EIGHT_NOTES = 16;
 const CEILING_LIGHT = 0xe9e6c0;
@@ -194,7 +195,7 @@ export default {
           const [habit, size, turn] = [habitOf(i), sizeOf(i), angle + Math.PI];
           const at: Vec = [you.at[0] + Math.sin(angle) * rank, 0, you.at[2] + Math.cos(angle) * rank];
           live.move(`crowd_${i}`, { asset: `waiting_${habit}`, at, turn, scale: [size, size, size] });
-          return [{ at, turn, size, hood: walkingHood(HABITS[habit]!), stares: isHere ? 1 : 0 }];
+          return [{ at, turn, size, hood: walkingHood(HABITS[habit]!), stares: isHere && !(i === BLINK.who && seenFor > BLINK.from && seenFor < BLINK.to) ? 1 : 0 }];
         });
         glint(live, you, [...crowd, ...sitters.filter((_, seat) => seat !== SITS_BEHIND || isSitting)]);
 

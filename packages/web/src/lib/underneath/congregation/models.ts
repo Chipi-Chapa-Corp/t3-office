@@ -8,11 +8,11 @@ import { HABITS } from "../seat.ts";
 import { airy, stating } from "../solids.ts";
 import { mop } from "../typist.ts";
 import { AISLE, BAY, DAIS, DESKS, DOOR, GALLERY, HALL, HOOKS, PEDAL, RAIL, STAIR, STAIR_FLIGHTS, TUBE, WINDOW } from "./hall.ts";
-import { casePanel, console, doorLeaf, filingPipe, flue, organCase, voicePipe } from "./organCase.ts";
+import { casePanel, console, doorLeaf, filingPipe, flue, organCase, speakingMouth, voicePipe } from "./organCase.ts";
 import { column, coping, paving, shaft, tread } from "./stonework.ts";
 
-const [FLAG, FLAG_DARK, WALL, SHELF, NICHE, TICKET, OAK, FLAME, WAX, GLOW, BRONZE, INK, SOOT, MOONLIGHT] = [
-  0x4d463d, 0x433c34, 0x3d362f, 0x54483b, 0x0c0907, 0xb9a87f, 0x4a3323, 0xffb35a, 0xe0d2ae, 0xff8a3a, 0x8a6a38, 0x2a2624, 0x050403, 0x5f7f8a,
+const [FLAG, FLAG_DARK, WALL, SHELF, NICHE, TICKET, OAK, FLAME, WAX, BRONZE, INK, SOOT, MOONLIGHT] = [
+  0x4d463d, 0x433c34, 0x3d362f, 0x54483b, 0x0c0907, 0xb9a87f, 0x4a3323, 0xffb35a, 0xe0d2ae, 0x8a6a38, 0x2a2624, 0x050403, 0x5f7f8a,
 ] as const;
 const [COLUMNS, ROWS, NICHE_SIZE] = [10, 34, 0.8] as const;
 
@@ -159,7 +159,7 @@ const CARVED = {
   },
   mouth: () => {
     const a = new Carver(9309, 0);
-    a.box([0.54, 0.05, 0.26], [0, -0.55, 1.95], GLOW, 0.01, { glow: true });
+    speakingMouth(a);
     return a;
   },
   pedal: () => {

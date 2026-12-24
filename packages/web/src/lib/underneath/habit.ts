@@ -3,7 +3,7 @@ import { blend, GLOW_CODE, type Vec } from "../world/sculptor.ts";
 import { SIDES, TAU, UP } from "../world/shopJoinery.ts";
 import { type Habit, sittingHood, walkingHood } from "./seat.ts";
 
-const [CLOTH, FOLD, VALLEY, DUST, LINING, ABYSS, ROPE, SKIN, WAX, WICK, FLAME] = [0x4a342c, 0x3a2822, 0x231814, 0x6b574a, 0x1a1210, 0x030202, 0xa08a5e, 0xc49c7e, 0xe2d5b2, 0x2a2018, 0xffb35a] as const;
+const [CLOTH, FOLD, VALLEY, DUST, FLOOR_DUST, LINING, ABYSS, ROPE, SKIN, WAX, WICK, FLAME] = [0x46362e, 0x382a24, 0x231914, 0x967c64, 0x40372f, 0x1a1210, 0x030202, 0xa08a5e, 0xc49c7e, 0xe2d5b2, 0x2a2018, 0xffb35a] as const;
 
 interface Ring {
   readonly z: number;
@@ -14,8 +14,8 @@ interface Ring {
 }
 
 const ring = (z: number, wide: number, deep: number, back: number, fold: number): Ring => ({ z, wide, deep, back, fold });
-const STANDING = [ring(0.004, 0.45, 0.42, 0.02, 0.2), ring(0.03, 0.4, 0.38, 0.02, 0.17), ring(0.1, 0.35, 0.33, 0.01, 0.13), ring(0.35, 0.31, 0.28, 0, 0.11), ring(0.7, 0.275, 0.235, 0, 0.09), ring(0.98, 0.225, 0.175, 0, 0.05), ring(1.04, 0.215, 0.165, 0, 0.03), ring(1.12, 0.24, 0.18, 0, 0.05), ring(1.32, 0.25, 0.17, 0.01, 0.03), ring(1.43, 0.18, 0.12, 0.02, 0.01), ring(1.46, 0.09, 0.08, 0.02, 0)] as const;
-const SEATED = [ring(0.004, 0.36, 0.44, -0.1, 0.17), ring(0.03, 0.33, 0.41, -0.1, 0.14), ring(0.2, 0.3, 0.37, -0.11, 0.11), ring(0.44, 0.285, 0.36, -0.12, 0.07), ring(0.53, 0.27, 0.32, -0.09, 0.04), ring(0.58, 0.235, 0.21, 0, 0.03), ring(0.64, 0.215, 0.165, 0.04, 0.03), ring(0.72, 0.235, 0.18, 0.04, 0.05), ring(0.93, 0.25, 0.17, 0.05, 0.03), ring(1.03, 0.18, 0.12, 0.05, 0.01), ring(1.06, 0.09, 0.08, 0.05, 0)] as const;
+const STANDING = [ring(0.004, 0.405, 0.38, 0.02, 0.17), ring(0.03, 0.385, 0.36, 0.02, 0.15), ring(0.1, 0.35, 0.33, 0.01, 0.13), ring(0.35, 0.31, 0.28, 0, 0.11), ring(0.7, 0.275, 0.235, 0, 0.09), ring(0.98, 0.225, 0.175, 0, 0.05), ring(1.04, 0.215, 0.165, 0, 0.03), ring(1.12, 0.24, 0.18, 0, 0.05), ring(1.32, 0.25, 0.17, 0.01, 0.03), ring(1.43, 0.18, 0.12, 0.02, 0.01), ring(1.46, 0.09, 0.08, 0.02, 0)] as const;
+const SEATED = [ring(0.004, 0.34, 0.42, -0.1, 0.15), ring(0.03, 0.33, 0.41, -0.1, 0.14), ring(0.2, 0.3, 0.37, -0.11, 0.11), ring(0.44, 0.285, 0.36, -0.12, 0.07), ring(0.53, 0.27, 0.32, -0.09, 0.04), ring(0.58, 0.235, 0.21, 0, 0.03), ring(0.64, 0.215, 0.165, 0.04, 0.03), ring(0.72, 0.235, 0.18, 0.04, 0.05), ring(0.93, 0.25, 0.17, 0.05, 0.03), ring(1.03, 0.18, 0.12, 0.05, 0.01), ring(1.06, 0.09, 0.08, 0.05, 0)] as const;
 
 function pleats(a: Carver, count: number): (angle: number) => number {
   const folds = Array.from({ length: count }, (_, i) => ({ at: ((i + 0.2 + a.random() * 0.6) / count) * TAU, wide: 0.16 + a.random() * 0.13, high: 0.55 + a.random() * 0.45 }));
@@ -40,16 +40,20 @@ function wrap(a: Carver, rings: readonly Ring[], columns: number, pleat: (angle:
   a.sheet(rows, [0, middle.back, middle.z], (row, column) => {
     const height = pleat((angles[column]! + angles[column + 1]!) / 2);
     const cloth = blend(VALLEY, CLOTH, 0.38 + height * 0.7);
-    return { color: rings[row + 1]!.z < rings[0]!.z + dusty ? blend(cloth, DUST, 0.45) : cloth };
+    return { color: rings[row + 1]!.z < rings[0]!.z + dusty ? blend(cloth, FLOOR_DUST, 0.6) : cloth };
   }, 55);
 }
+
+const litFromAbove = (angle: number): number => Math.max(0, Math.min(1, 0.32 + 0.68 * Math.sin(angle))) ** 1.4;
 
 function hood(a: Carver, at: Vec, { hoodFalls: falls, hoodDepth: depth }: Habit, isFine: boolean, big = 1): void {
   const columns = isFine ? 26 : 10;
   const angles = Array.from({ length: columns + 1 }, (_, i) => (i / columns) * TAU);
-  const loop = (y: number, wide: number, high: number, aside = 0, up = 0, brow = 0): Vec[] => angles.map((angle) => {
+  const loop = (y: number, inner: number, tall: number, aside = 0, up = 0, brow = 0, lip = 0): Vec[] => angles.map((angle) => {
     const [across, rise] = [Math.cos(angle), Math.sin(angle)];
     const above = Math.max(0, rise);
+    const thick = lip * (0.25 + 0.75 * litFromAbove(angle));
+    const [wide, high] = [inner + thick, tall + thick];
     const crease = isFine ? 1 + 0.045 * Math.sin(angle * 5 + y * 26 + falls * 30) * Math.max(0, y + 0.12) * 6 : 1;
     const narrow = 1 - 0.3 * above ** 2 - 0.22 * Math.max(0, -rise) ** 2;
     return [(aside * (0.5 + rise * 0.5) + across * wide * narrow * crease) * big, (y - brow * rise) * big, (up + rise * high * (1 + 0.16 * above ** 6) * crease) * big];
@@ -60,9 +64,9 @@ function hood(a: Carver, at: Vec, { hoodFalls: falls, hoodDepth: depth }: Habit,
     a.sheet([loop(front + 0.014, 0.103, 0.139, 0, 0, 0.05), loop(front + 0.06, 0.098, 0.13, 0, 0, 0.03), ...within], [0, 5, 0], (row) => (row === 0 || big > 1 ? { color: LINING } : { color: ABYSS, code: GLOW_CODE }), 70);
     const shell = [
       loop(front + 0.014, 0.103, 0.139, 0, 0, 0.05),
-      loop(front, 0.108, 0.145, 0, 0, 0.052),
-      loop(front + 0.004, 0.117, 0.155, 0, 0, 0.052),
-      loop(front + 0.022, 0.114, 0.151, 0, 0, 0.048),
+      loop(front, 0.103, 0.139, 0, 0, 0.052, 0.007),
+      loop(front + 0.004, 0.103, 0.139, 0, 0, 0.052, 0.018),
+      loop(front + 0.022, 0.103, 0.139, 0, 0, 0.048, 0.015),
       loop(front + 0.032, 0.12, 0.156, 0, 0, 0.045),
       loop(-0.05, 0.138, 0.168, falls * 0.1, 0.004, 0.02),
       loop(0.03, 0.142, 0.17, falls * 0.25, 0.002),
@@ -71,7 +75,7 @@ function hood(a: Carver, at: Vec, { hoodFalls: falls, hoodDepth: depth }: Habit,
       loop(0.165, 0.045, 0.06, falls * 1.1, -0.07),
       loop(0.18, 0.001, 0.001, falls * 1.3, -0.12),
     ];
-    a.sheet(isFine ? shell : shell.filter((_, i) => ![1, 3, 4, 7].includes(i)), [0, 0, 0], (row, column) => ({ color: row < (isFine ? 2 : 1) ? DUST : blend(CLOTH, VALLEY, (Math.sin(angles[column]! * 5 + falls * 30) + 1) * 0.3 + (isFine && row === 3 ? 0.5 : row / 28)) }), 65);
+    a.sheet(isFine ? shell : shell.filter((_, i) => ![1, 3, 4, 7].includes(i)), [0, 0, 0], (row, column) => ({ color: row < (isFine ? 2 : 1) ? blend(VALLEY, DUST, litFromAbove(angles[column]!)) : blend(CLOTH, VALLEY, (Math.sin(angles[column]! * 5 + falls * 30) + 1) * 0.3 + (isFine && row === 3 ? 0.5 : row / 28)) }), 65);
   });
 }
 

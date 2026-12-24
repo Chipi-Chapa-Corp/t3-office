@@ -1,6 +1,6 @@
 import type { Carver } from "../../world/carver.ts";
-import { blend, type Vec } from "../../world/sculptor.ts";
-import { BRASS, SIDES, UP } from "../../world/shopJoinery.ts";
+import { blend, GLOW_CODE, type Vec } from "../../world/sculptor.ts";
+import { BRASS, SIDES, TAU, UP } from "../../world/shopJoinery.ts";
 import { CASE, CASE_BAYS, DAIS, DOOR } from "./hall.ts";
 
 const [PANEL, FRAME, MOULD, GAP, BRONZE, TARNISH, LIP, IVORY, EBONY, STOP, PAPER, INK, IRON] = [
@@ -66,11 +66,18 @@ export function filingPipe(a: Carver): void {
 
 export function voicePipe(a: Carver): void {
   a.lathe([[0.1, 0], [0.13, 0.06], [0.12, 0.12], [0.5, 1.5], [0.52, 1.62], [0.5, 1.7], [0.5, 10.7], [0.53, 10.74], [0.53, 10.9], [0.45, 10.92], [0.45, 9.6]], [0, 0, 0], BRONZE, 28, { smooth: 40, isOpen: true });
-  a.box([0.66, 0.12, 0.36], [0, -0.45, 1.95], GAP, 0.04);
-  a.box([0.72, 0.07, 0.06], [0, -0.5, 1.74], LIP, 0.025);
+  a.box([0.68, 0.06, 0.46], [0, -0.49, 1.94], GAP);
+  a.tube([[-0.36, -0.56, 1.76], [-0.18, -0.625, 1.735], [0.18, -0.625, 1.735], [0.36, -0.56, 1.76]], 0.034, LIP, 9, { smooth: 80 });
+  a.box([0.7, 0.13, 0.04], [0, -0.545, 1.715], TARNISH, 0.014);
+  a.tube([[-0.34, -0.545, 2.15], [-0.17, -0.575, 2.175], [0.17, -0.575, 2.175], [0.34, -0.545, 2.15]], 0.022, LIP, 8, { smooth: 80 });
   a.at([0, -0.47, 2.4], [0.17, 0, 0], () => a.plate([[-0.36, -0.28], [0.36, -0.28], [0.3, 0.14], [0.02, 0.36], [-0.02, 0.36], [-0.3, 0.14]], 0.05, [0, 0.03, 0], LIP, 0.014, { turn: [UP, 0, 0] }));
-  for (const side of SIDES) a.box([0.05, 0.14, 0.78], [side * 0.37, -0.45, 2.02], TARNISH, 0.018);
-  a.box([0.24, 0.02, 0.12], [0, -0.52, 1.52], BRASS, 0.005);
+  for (const side of SIDES) a.box([0.045, 0.24, 0.66], [side * 0.375, -0.5, 1.98], TARNISH, 0.016);
+  a.at([0, -0.505, 1.5], [0.16, 0, 0], () => {
+    a.box([0.25, 0.014, 0.115], [0, 0, 0], TARNISH, 0.005);
+    a.box([0.225, 0.006, 0.09], [0, -0.007, 0], BRONZE, 0.002);
+    a.write("VOX", 0.055, [0, -0.0115, 0], GAP, [0, 0, 0], 0.0045);
+    for (const side of SIDES) a.ball(0.006, [side * 0.108, -0.008, 0], IRON, 1);
+  });
 }
 
 export function console(a: Carver): void {
@@ -118,4 +125,17 @@ export function doorLeaf(a: Carver): void {
   }
   a.ring(0.062, 0.0095, [0, -0.092, 1.2], BRASS, 20, 7, [UP - 0.12, 0, 0]);
   a.lathe([[0.03, 0], [0.026, 0.014], [0.012, 0.024], [0.0005, 0.03]], [0, -0.065, 1.262], BRASS, 14, { smooth: 60, turn: [UP, 0, 0] });
+}
+
+const HEAT = [0xffc070, 0xff9a40, 0xe86a1c, 0xb8420c, 0x7a2406, 0x3c0f03, 0x140401] as const;
+
+export function speakingMouth(a: Carver): void {
+  const [columns, steps] = [28, (HEAT.length - 1) * 3] as const;
+  const loops = Array.from({ length: steps + 1 }, (_, ring) => Array.from({ length: columns + 1 }, (_, i): Vec => {
+    const [across, rise] = [Math.cos((i / columns) * TAU), Math.sin((i / columns) * TAU)];
+    const share = ring / steps;
+    const [wide, high] = [0.335 * share ** 0.8, 0.2 * share];
+    return [Math.sign(across) * Math.abs(across) ** 0.55 * wide, -0.56 + share * 0.034, 1.915 + share * 0.03 + Math.sign(rise) * Math.abs(rise) ** 0.6 * high];
+  }));
+  a.sheet(loops, [0, 5, 1.95], (ring) => ({ color: blend(HEAT[Math.floor(ring / 3)]!, HEAT[Math.floor(ring / 3) + 1]!, (ring % 3) / 3), code: GLOW_CODE }), 80);
 }

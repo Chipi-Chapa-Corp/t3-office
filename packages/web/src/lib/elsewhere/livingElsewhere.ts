@@ -153,6 +153,7 @@ export class LivingElsewhere {
     }
     this.#rung = [];
     this.#voices.step(sounds, now.clock);
+    this.#shafts.step(now.clock % 86_400);
     this.#cast.step(crowd, IN_WORLD, lookOf);
   }
 

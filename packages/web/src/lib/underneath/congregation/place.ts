@@ -43,6 +43,7 @@ const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.9, fog: { color: 0x26343a
 const NIGHT: Air = { ...HALL_AIR, fog: { color: 0, from: 0, to: 0.6 }, ambient: { color: 0, strength: 0 }, edge: { color: 0, strength: 0 } };
 
 const CANDLELIGHT = 0xffb878;
+const MOONLIGHT = 0x9fc2cf;
 const HALL_LAMPS: readonly RoomLight[] = [-42, -62, -81].flatMap((out, i) => SIDES.map((side) => ({ at: [side * 11, HALL.floor + 5, out] as const, reach: 27, color: 0xffc890, strength: [22, 19, 10][i]! })));
 const LIGHTS: readonly RoomLight[] = [
   { at: [-4.2, 2, -1.4], reach: 9, color: CANDLELIGHT, strength: 5 },
@@ -51,15 +52,15 @@ const LIGHTS: readonly RoomLight[] = [
   ...PEDAL.across.map((across) => ({ at: [across, DAIS_TOP + 2.2, VOICES_OUT + 0.95] as const, reach: 8, color: 0xff8a3a, strength: 0 })),
   { at: [MUSIC_STAND[0], DAIS_TOP + 1.7, MUSIC_STAND[2] + 0.5], reach: 6, color: CANDLELIGHT, strength: 3 },
   { at: [0, DAIS_TOP + 1.9, HALL.far - 2.6], reach: 8, color: 0xffd9a0, strength: 0 },
+  { at: [CONSOLE[0] + 1.7, DAIS_TOP + 2.1, CONSOLE[2] + 1.5], reach: 4.5, color: MOONLIGHT, strength: 4 },
   ...HALL_LAMPS,
   ...PILLARS.map(([across, up, out]) => ({ at: [across - Math.sign(across) * 2.1, up + SCONCE_UP + 0.5, out + 0.8] as const, reach: 9, color: CANDLELIGHT, strength: 5 })),
   ...CANDLES,
 ];
-const MOONLIGHT = 0x9fc2cf;
 const SHAFTS: readonly Shaft[] = [
-  { from: [-7, WINDOW.up + 8, WINDOW.out], to: [-0.6, HALL.floor, -44], wide: 9, color: MOONLIGHT, strength: 0.09 },
-  { from: [6, WINDOW.up + 10, WINDOW.out], to: [0.8, HALL.floor, -66], wide: 8, color: MOONLIGHT, strength: 0.1 },
-  { from: [9, WINDOW.up - 2, WINDOW.out], to: [13, HALL.floor, -34], wide: 7, color: MOONLIGHT, strength: 0.08 },
+  { from: [-7, WINDOW.up + 8, WINDOW.out], to: [-0.6, HALL.floor, -44], wide: 9, color: MOONLIGHT, strength: 0.26 },
+  { from: [6, WINDOW.up + 10, WINDOW.out], to: [0.8, HALL.floor, -66], wide: 8, color: MOONLIGHT, strength: 0.28 },
+  { from: [9, WINDOW.up - 2, WINDOW.out], to: [13, HALL.floor, -34], wide: 7, color: MOONLIGHT, strength: 0.22 },
 ];
 const CANDLE_LIGHT = LIGHTS.length - CANDLES.length;
 const [LAMP_LIGHT, PIPE_LIGHT, DOOR_LIGHT] = [2, 2 + LAMPS.length, 3 + LAMPS.length + PEDAL.across.length] as const;
@@ -114,7 +115,7 @@ const moving: Readonly<Record<string, Piece>> = {
   ...Object.fromEntries(HOOKS.map((at, i) => [`hung_${i}`, { asset: "robe_hung", at }])),
   ...Object.fromEntries(PEDAL.across.flatMap((at, i): [string, Piece][] => [
     [`pedal_${i}`, { asset: "pedal", at: [at, DAIS_TOP, PEDAL.out] }],
-    [`mouth_${i}`, { asset: "mouth", at: [at, DAIS_TOP + 1.95 * (PIPE_HEIGHTS[i]! - 1), VOICES_OUT] }],
+    [`mouth_${i}`, { asset: "mouth", at: [at, DAIS_TOP, VOICES_OUT], scale: [1, PIPE_HEIGHTS[i]!, 1] }],
     [`taper_${i}`, { asset: "flame", at: [MUSIC_STAND[0] + [-0.75, -0.55, 0.55, 0.75][i]!, MUSIC_STAND[1] + 1.18, MUSIC_STAND[2]] }],
   ])),
   ...Object.fromEntries(LAMPS.map(({ name, out }) => [`lamp_${name}`, { asset: "flame", at: [lampPost(out)[0], HALL.floor + 1.895, out] }])),
