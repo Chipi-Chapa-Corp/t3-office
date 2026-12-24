@@ -43,6 +43,7 @@ import {
   type AgentSpeaker,
   type AgentSpeechState,
   type ClientMessage,
+  type Meeting,
   type RobotCall,
   type ZoneAsk,
   type AgentStandKind,
@@ -86,6 +87,7 @@ import type { BoardReader } from "./components/WhiteboardDesk.tsx";
 import { type GestureChoice, GestureMenu } from "./components/GestureMenu.tsx";
 import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
+import { MeetingChat, MeetingPlanner } from "./components/MeetingPanel.tsx";
 import { RobotAskCard } from "./components/RobotAskCard.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
 import { useRobotAsk } from "./lib/useRobotAsk.ts";
@@ -328,6 +330,9 @@ export function App() {
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
   const [robotCalls, setRobotCalls] = useState<readonly RobotCall[]>([]);
   const robotCallsRef = useRef<readonly RobotCall[]>([]);
+  const [meetings, setMeetings] = useState<readonly Meeting[]>([]);
+  const meetingsRef = useRef<readonly Meeting[]>([]);
+  const [bellTableId, setBellTableId] = useState<string | null>(null);
   const [asks, setAsks] = useState<readonly ZoneAsk[]>([]);
   const [doNotDisturb, setDoNotDisturb] = useState(false);
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
@@ -916,6 +921,15 @@ export function App() {
         if (msg.type === "robot_calls") {
           robotCallsRef.current = msg.calls;
           setRobotCalls(msg.calls);
+          return;
+        }
+        if (msg.type === "meetings") {
+          const called = msg.meetings.find(({ id, convenerId }) => convenerId === selfIdRef.current && !meetingsRef.current.some((known) => known.id === id));
+          if (called) setBellTableId(called.tableId);
+          const ended = meetingsRef.current.filter(({ id }) => !msg.meetings.some((meeting) => meeting.id === id));
+          setBellTableId((open) => (ended.some(({ tableId }) => tableId === open) ? null : open));
+          meetingsRef.current = msg.meetings;
+          setMeetings(msg.meetings);
           return;
         }
         if (msg.type === "asks_for_you") {
@@ -2103,6 +2117,17 @@ export function App() {
     [vakhter, vakhterReady],
   );
 
+  const canWriteRoom = useCallback(
+    ({ hostId, hostEnabled, ownerUserId, unlocked, isPrivate }: OfficeRoom) =>
+      hostEnabled && (ownedHostIds.has(hostId) || ownerUserId === selfId || (unlocked && !isPrivate)),
+    [ownedHostIds, selfId],
+  );
+  const writableRobots = useMemo(() => {
+    const rooms = new Set(layout.rooms.filter(canWriteRoom).map(({ id }) => id));
+    return layout.zones.filter(({ kind, roomId, targetThreadId, writable }) => kind !== "vakhter" && targetThreadId && writable && roomId && rooms.has(roomId));
+  }, [canWriteRoom, layout]);
+  const bellMeeting = meetings.find(({ tableId }) => tableId === bellTableId);
+
   const activeRoomUnlocked = activeRoom?.unlocked ?? false;
   const activeRoomOffline = activeRoom ? !activeRoom.hostEnabled : false;
   const canWriteActiveZone = isInVakhterZone
@@ -2517,6 +2542,7 @@ export function App() {
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
+            onRingBell={setBellTableId}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
@@ -2550,6 +2576,7 @@ export function App() {
             catPlanRef={catPlanRef}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
+            meetingsRef={meetingsRef}
             onPressLamp={setLampZoneId}
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={handleSelectVakhter}
@@ -3109,6 +3136,18 @@ export function App() {
             </div>
           )}
         </div>
+
+        {bellTableId && !bellMeeting && (
+          <MeetingPlanner tableId={bellTableId} robots={writableRobots} send={sendToOffice} onClose={() => setBellTableId(null)} />
+        )}
+        {bellMeeting && (
+          <MeetingChat
+            meeting={bellMeeting}
+            canSpeak={bellMeeting.robots.every(({ zoneId }) => writableRobots.some(({ id }) => id === zoneId))}
+            send={sendToOffice}
+            onClose={() => setBellTableId(null)}
+          />
+        )}
 
         {expandedChatOpen && isInAgentZone && activeZone && (
           <div

@@ -5,6 +5,7 @@ import {
   createCollider,
   distanceToCollider,
   getOfficeExteriorBounds,
+  getSeatSlots,
   getSkateparkBounds,
   raiseCollider,
   reanchorPointForLayoutShift,
@@ -14,7 +15,6 @@ import {
 import {
   clampToWalkableOffice,
   furnitureForLayout,
-  getSeatSlots,
   isPointInsideBuilding,
   isPointWalkable,
   pickAvailableSeatSlot,

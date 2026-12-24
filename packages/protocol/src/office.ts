@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
+import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
 import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
@@ -733,6 +734,9 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
+  ConveneMeetingSchema,
+  SayAtMeetingSchema,
+  DismissMeetingSchema,
   WorkBenchSchema,
   z.object({
     type: z.literal("launch_timings"),
@@ -1021,6 +1025,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   MarkUndoneSchema,
   RobotCallsSchema,
   AsksForYouSchema,
+  MeetingsSchema,
   BenchUpdatedSchema,
   z.object({
     type: z.literal("thing_updated"),
