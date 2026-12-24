@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type Landing, roomArea, type ThingFrame, WORLD_SCALE } from "@t3-office/protocol";
+import { type Landing, MOST_MADE, roomArea, type ThingFrame, WORLD_SCALE } from "@t3-office/protocol";
 import { buildOfficeLayout } from "./layout.ts";
 import { ABANDONED_AFTER_MS, HOLDER_GRACE_MS, REFILLED_AFTER_MS, ThingRegistry } from "./thingRegistry.ts";
 
@@ -164,6 +164,28 @@ describe("things people move", () => {
     expect(things.count(board)?.step).toBe(4);
     expect(after(ABANDONED_AFTER_MS)).toEqual([board.id]);
     expect(things.count(board)?.step).toBe(1);
+  });
+
+  it("are made by several people without losing a step, remember when each was done, and start afresh at home", () => {
+    const { things, after } = open(["ann", "bob"]);
+    const bowl = { ...put("street"), id: "ramen:counter-1" };
+    const doneTo = (what: string, by: string) => things.make({ ...bowl, what }, by)?.made?.map((step) => step.what).join("");
+    expect(doneTo("b", "ann")).toBe("b");
+    after(5_000);
+    expect(doneTo("n", "bob")).toBe("bn");
+    const [broth, noodles] = things.get(bowl.id)!.made!;
+    expect(noodles!.at - broth!.at).toBe(5_000);
+
+    things.take(bowl.id, "ann", false);
+    expect(doneTo("e", "bob")).toBeUndefined();
+    expect(doneTo("e", "ann")).toBe("bne");
+    expect(things.heldBy("ann")?.id).toBe(bowl.id);
+    expect(things.put(bowl, "ann")?.made).toHaveLength(3);
+
+    expect(after(ABANDONED_AFTER_MS)).toEqual([bowl.id]);
+    expect(doneTo("n", "ann")).toBe("n");
+    while (things.get(bowl.id)!.made!.length < MOST_MADE) things.make({ ...bowl, what: "n" }, "ann");
+    expect(things.make({ ...bowl, what: "n" }, "ann")).toBeNull();
   });
 
   it("wait for a holder who lost the connection, then go home", () => {

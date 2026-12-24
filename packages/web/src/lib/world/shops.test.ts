@@ -87,7 +87,9 @@ describe("a shop", () => {
 
   it("has room for the shopkeeper between the counter and the shelves", () => {
     for (const [i, shop] of place.shops.list.entries()) {
-      const { x, z } = place.shops.posts[i]!;
+      const post = place.shops.posts[i];
+      if (!post) continue;
+      const { x, z } = post;
       const own = collideProps(place.shops.fittings[i]!.map(({ placement }) => placement));
       const gaps = own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE);
       expect(place.shops.roomAt(x, z), shop.trade).toBe(shop);

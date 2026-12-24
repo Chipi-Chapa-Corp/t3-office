@@ -8,6 +8,7 @@ const LONGEST_FLIGHT_STEP = 3;
 const FURTHEST = 400;
 const MOST_WATERED = 40;
 export const LONGEST_NOTE = 60;
+export const MOST_MADE = 32;
 
 const coordinate = z.number().min(-FURTHEST).max(FURTHEST);
 const share = z.number().min(-1.001).max(1.001);
@@ -43,11 +44,13 @@ const landing = { frame: ThingFrameSchema, spot: ThingSpotSchema, flight: Flight
 const departure = z.object({ frame: ThingFrameSchema, flight: FlightSchema }).nullable().default(null);
 
 const noteSchema = z.string().trim().min(1).max(LONGEST_NOTE);
+const makingSchema = z.string().regex(/^[0-9a-z]{1,48}$/);
 
 export const ThingStateSchema = z.object({
   id: ThingIdSchema,
   step: stepSchema,
   note: noteSchema.optional(),
+  made: z.array(z.object({ what: makingSchema, at: z.number() })).max(MOST_MADE).optional(),
   place: z.discriminatedUnion("type", [
     z.object({ type: z.literal("held"), by: z.string(), isUsed: z.boolean() }),
     z.object({ type: z.literal("worn"), by: z.string() }),
@@ -71,6 +74,7 @@ export const ReturnThingSchema = z.object({ type: z.literal("return_thing"), id:
 export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: ThingIdSchema, ...landing });
 export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
 export const CountThingSchema = z.object({ type: z.literal("count_thing"), id: ThingIdSchema, ...near, ...landing });
+export const MakeThingSchema = z.object({ type: z.literal("make_thing"), id: ThingIdSchema, what: makingSchema, ...near, ...landing });
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
 
 export const spareOf = (kind: string, avatarId: string): string => `${kind}:${avatarId.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(-64)}`;
@@ -87,5 +91,6 @@ export type ThingRequest =
   | z.infer<typeof ReturnThingSchema>
   | z.infer<typeof PutThingSchema>
   | z.infer<typeof KickThingSchema>
-  | z.infer<typeof CountThingSchema>;
+  | z.infer<typeof CountThingSchema>
+  | z.infer<typeof MakeThingSchema>;
 export type ThingSignal = z.infer<typeof SignalThingSchema>;
