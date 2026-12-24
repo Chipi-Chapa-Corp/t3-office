@@ -2,7 +2,7 @@
 
 A place that is not in the town: a chapter below the churchyard, the counter of the pharmacy for somebody the size of a thumb. While you are inside, the town is not drawn. `elsewhere.ts` is the whole interface.
 
-**Where.** `lib/underneath/<name>/` for chapters, `lib/venues/<venue>/<name>/` for a place inside a venue. Two files: `models.ts` (`MODELS`, baked into a pack, never imported by the rest) and `place.ts` (`export default {...} satisfies Elsewhere<...>`), fetched together. `next` names the places whose packs are fetched while somebody is here, so that no door waits.
+**Where.** `lib/underneath/<name>/` for chapters, `lib/venues/<venue>/<name>/` for a place inside a venue. A venue with places lists them in its own `places.ts`, and `placePackage.ts` names that venue. Two files: `models.ts` (`MODELS`, baked into a pack, never imported by the rest) and `place.ts` (`export default {...} satisfies Elsewhere<...>`), fetched together. `next` names the places whose packs are fetched while somebody is here, so that no door waits.
 
 **Coordinates** are the place's own metres, `[across, up, out]`, as in a venue. Up may be negative. The runtime stands every place 1,000 m from the town, so doors, robots and traffic up there never notice it.
 
