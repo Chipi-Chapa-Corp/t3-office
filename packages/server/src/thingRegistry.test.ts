@@ -83,10 +83,10 @@ describe("things people move", () => {
   it("are gone once finished, for everybody, until the shelf is filled again", () => {
     const { things, after } = open(["ann", "bob"]);
     const apple = "apple:one";
-    expect(things.finish(apple, "ann")).toBeNull();
+    expect(things.finish({ id: apple, departure: null }, "ann")).toBeNull();
     things.take(apple, "ann", false);
-    expect(things.finish(apple, "bob")).toBeNull();
-    expect(things.finish(apple, "ann")?.place.type).toBe("gone");
+    expect(things.finish({ id: apple, departure: null }, "bob")).toBeNull();
+    expect(things.finish({ id: apple, departure: null }, "ann")?.place.type).toBe("gone");
     expect(things.take(apple, "bob", false)).toBeNull();
     expect(things.kick({ ...put("street"), id: apple })).toBeNull();
     expect(after(REFILLED_AFTER_MS - 1)).toEqual([]);

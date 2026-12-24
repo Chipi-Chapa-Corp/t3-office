@@ -38,6 +38,7 @@ const FlightSchema = z
 
 const stepSchema = z.number().int().min(0).max(LAST_STEP);
 const landing = { frame: ThingFrameSchema, spot: ThingSpotSchema, flight: FlightSchema.nullable() };
+const departure = z.object({ frame: ThingFrameSchema, flight: FlightSchema }).nullable().default(null);
 
 export const ThingStateSchema = z.object({
   id: ThingIdSchema,
@@ -46,18 +47,19 @@ export const ThingStateSchema = z.object({
     z.object({ type: z.literal("held"), by: z.string(), isUsed: z.boolean() }),
     z.object({ type: z.literal("worn"), by: z.string() }),
     z.object({ type: z.literal("left"), since: z.number(), ...landing }),
-    z.object({ type: z.literal("gone"), since: z.number() }),
+    z.object({ type: z.literal("gone"), since: z.number(), departure }),
   ]),
 });
 export type ThingState = z.infer<typeof ThingStateSchema>;
 export type ThingPlace = ThingState["place"];
 export type LeftPlace = Extract<ThingPlace, { type: "left" }>;
+export type Departure = z.infer<typeof departure>;
 
 const near = { x: z.number(), y: z.number() };
 export const TakeThingSchema = z.object({ type: z.literal("take_thing"), id: ThingIdSchema, ...near, isUsed: z.boolean() });
 export const UseThingSchema = z.object({ type: z.literal("use_thing"), id: ThingIdSchema, isUsed: z.boolean(), step: stepSchema });
 export const WearThingSchema = z.object({ type: z.literal("wear_thing"), id: ThingIdSchema, isWorn: z.boolean() });
-export const FinishThingSchema = z.object({ type: z.literal("finish_thing"), id: ThingIdSchema });
+export const FinishThingSchema = z.object({ type: z.literal("finish_thing"), id: ThingIdSchema, departure });
 export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: ThingIdSchema, ...landing });
 export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
