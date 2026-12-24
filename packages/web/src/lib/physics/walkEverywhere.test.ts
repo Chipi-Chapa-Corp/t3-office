@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { setImmediate } from "node:timers/promises";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getOfficeExteriorBounds, type FurnitureKind, type OfficeLayout, type PlacedFurniture } from "@t3-office/protocol";
 import { FURNITURE_CATALOG } from "../furniture3d.ts";
 import { loadModel } from "../modelLoader.ts";
@@ -16,6 +17,7 @@ beforeAll(async () => {
   await Promise.all(listModelFiles().map((model) => loadModel(model)));
   parts = extractSolidParts(unpackKit(carveKit()));
 }, 60_000);
+afterEach(() => setImmediate());
 afterAll(() => {
   vi.unstubAllGlobals();
 });
