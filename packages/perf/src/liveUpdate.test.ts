@@ -1,0 +1,181 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium, type Browser, type Frame } from "playwright-core";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { startOfficeServer, type RunningOfficeServer } from "../../server/src/index.ts";
+import { Spectator } from "./office.ts";
+
+const webDir = fileURLToPath(new URL("../../web", import.meta.url));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-update-"));
+const live = path.join(root, "live");
+const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
+let browser: Browser;
+
+function findChrome(): string {
+  const cache = path.join(os.homedir(), ".cache/ms-playwright");
+  const cached = fs.existsSync(cache)
+    ? fs.readdirSync(cache).filter((name) => name.startsWith("chromium-"))
+    : [];
+  const candidates = [
+    "/usr/bin/google-chrome",
+    ...cached.map((name) => path.join(cache, name, "chrome-linux64/chrome")),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate))!;
+}
+
+const FAKE_DISCORD = (officeUrl: string) => `<body style="margin:0"><script>
+  window.handshakes = 0;
+  addEventListener("message", ({ data: [op, payload], source }) => {
+    const reply = (message) => source.postMessage([1, message], "*");
+    if (op === 0 && ++window.handshakes === 1) {
+      reply({ cmd: "DISPATCH", evt: "READY", nonce: null, data: { v: 1, config: { api_endpoint: "", environment: "production" }, user: { id: "7", username: "player", discriminator: "0" } } });
+    }
+    if (op !== 1) return;
+    const user = { id: "7", username: "player", global_name: "Player", discriminator: "0", public_flags: 0 };
+    const answers = {
+      AUTHORIZE: { code: "code" },
+      AUTHENTICATE: { access_token: "token", user, scopes: [], expires: "", application: { id: "1", name: "office", description: "" } },
+      SUBSCRIBE: { evt: payload.evt },
+    };
+    reply({ cmd: payload.cmd, evt: null, nonce: payload.nonce, data: answers[payload.cmd] });
+  });
+</script><iframe src="${officeUrl}/?frame_id=f&instance_id=i&platform=desktop&channel_id=1&guild_id=2" style="border:0;width:100vw;height:100vh"></iframe></body>`;
+
+function deployNextFrontend(): void {
+  const manifestFile = path.join(live, "build-manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+  const entry = path.basename(manifest.entryJs);
+  const nextEntry = "index-next.js";
+  const assets = path.join(live, "assets");
+  for (const name of fs.readdirSync(assets).filter((file) => file.endsWith(".js"))) {
+    const code = fs.readFileSync(path.join(assets, name), "utf8").replaceAll(entry, nextEntry);
+    fs.writeFileSync(path.join(assets, name === entry ? nextEntry : name), code);
+  }
+  fs.writeFileSync(
+    `${manifestFile}.next`,
+    JSON.stringify({ ...manifest, buildId: "next", entryJs: `/assets/${nextEntry}` }),
+  );
+  fs.renameSync(`${manifestFile}.next`, manifestFile);
+}
+
+async function freePort(): Promise<number> {
+  const probe = net.createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const { port } = probe.address() as net.AddressInfo;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
+
+beforeAll(async () => {
+  execFileSync(process.execPath, [
+    path.join(webDir, "node_modules/vite/bin/vite.js"),
+    ...["build", webDir, "--outDir", live, "--emptyOutDir", "--logLevel", "error"],
+  ], { env: { ...process.env, NODE_ENV: "production" } });
+  browser = await chromium.launch({
+    executablePath: findChrome(),
+    args: ["--headless=new", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio", "--disable-features=LocalNetworkAccessChecks"],
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await browser.close();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
+  const port = await freePort();
+  const start = () =>
+    startOfficeServer({
+      port,
+      host: "127.0.0.1",
+      demoMode: true,
+      staticWebDir: live,
+      stateFile: path.join(root, "state/hosts.json"),
+    });
+  let server: RunningOfficeServer = await start();
+  const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+  await page.route("https://discord.com/office", (route) =>
+    route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(`http://127.0.0.1:${port}`) }),
+  );
+  await page.route("**/api/discord/config", (route) =>
+    route.fulfill({ json: { enabled: true, clientId: "1" } }),
+  );
+  await page.route("**/api/discord/token", (route) =>
+    route.fulfill({ json: { access_token: "token", user: { userId: "7", displayName: "Player" } } }),
+  );
+  const crashes: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("the office crashed")) crashes.push(message.text());
+  });
+  await page.goto("https://discord.com/office");
+  const office = page.frames().find((frame) => frame.url().includes("frame_id")) as Frame;
+  const loader = office.locator(".office-loader");
+  await office.locator("canvas").first().waitFor();
+  await loader.waitFor({ state: "detached", timeout: 60_000 });
+
+  const spectator = new Spectator(port);
+  await office.locator("canvas").first().click({ position: { x: 320, y: 120 } });
+  await page.keyboard.down("d");
+  await page.waitForTimeout(1_000);
+  await page.keyboard.up("d");
+  await page.mouse.wheel(0, 700);
+  await office.getByRole("button", { name: "Threads", exact: true }).click();
+  const filter = office.getByPlaceholder("Filter threads…");
+  await filter.fill("release notes");
+  await page.waitForTimeout(500);
+  const position = spectator.position("Player");
+  const takeScreenshot = async (name: string) => {
+    if (screenshots) await page.screenshot({ path: path.join(screenshots, `${name}.png`) });
+  };
+  await takeScreenshot("before");
+  await office.evaluate(() => {
+    document.querySelector("canvas")!.dataset.version = "previous";
+    const seen = { blankFrames: 0 };
+    Object.assign(globalThis, { seen });
+    const watch = () => {
+      const covered = [...document.body.children].some((element) => element.querySelector("canvas") && !element.id);
+      const isPlayable = document.querySelector("#root canvas") && !document.querySelector("#root .office-loader");
+      if (!covered && !isPlayable) seen.blankFrames += 1;
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  const expectSameOffice = async () => {
+    expect(crashes).toEqual([]);
+    expect(await filter.inputValue()).toBe("release notes");
+    expect(spectator.position("Player")).toMatchObject({ x: position.x, y: position.y });
+    expect(await office.getByText("Retry").count()).toBe(0);
+    expect(await page.evaluate(() => Reflect.get(globalThis, "handshakes"))).toBe(1);
+    expect(await office.evaluate(() => Reflect.get(globalThis, "seen"))).toEqual({ blankFrames: 0 });
+  };
+
+  deployNextFrontend();
+  await office.waitForFunction(
+    () => {
+      const canvases = document.querySelectorAll("canvas");
+      const isNext = canvases.length === 1 && canvases[0]!.dataset.version !== "previous";
+      return isNext && !document.querySelector(".office-loader");
+    },
+    null,
+    { timeout: 90_000 },
+  );
+  await takeScreenshot("after-frontend");
+  await expectSameOffice();
+  expect(spectator.departures("Player")).toBe(0);
+  spectator.close();
+
+  await server.close({ stayInVoiceChannel: true });
+  server = await start();
+  const nextSpectator = new Spectator(port);
+  await expect.poll(() => nextSpectator.position("Player").x, { timeout: 10_000 }).toBe(position.x);
+  await page.waitForTimeout(2_000);
+  await takeScreenshot("after-server");
+  await expectSameOffice();
+  nextSpectator.close();
+  await page.close();
+  await server.close();
+});

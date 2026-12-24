@@ -1,10 +1,11 @@
 import type { LaunchTimings } from "@t3-office/protocol";
+import { pageValue, setPageValue } from "./pageState.ts";
 
 type LaunchStage = keyof LaunchTimings["stages"];
 
 const DISCORD_EPOCH_MS = 1_420_070_400_000n;
 const reachedAt = new Map<LaunchStage, number>();
-let reported = false;
+const REPORTED_KEY = "launch-reported";
 
 export function reachLaunchStage(stage: LaunchStage): void {
   if (!reachedAt.has(stage)) reachedAt.set(stage, Math.round(performance.now()));
@@ -22,8 +23,8 @@ function describeRenderer(): string {
 }
 
 export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | null {
-  if (reported) return null;
-  reported = true;
+  if (pageValue(REPORTED_KEY, () => false)) return null;
+  setPageValue(REPORTED_KEY, true);
   const params = new URLSearchParams(window.location.search);
   const openedAt = performance.timeOrigin + serverClockOffsetMs;
   const sinceSnowflake = (id: string | null): number | null => {

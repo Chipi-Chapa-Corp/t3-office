@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/atmosphereEngine.ts";
+import { pageValue, setPageValue } from "../lib/pageState.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
   FURNITURE_FOOTPRINTS,
@@ -554,6 +555,18 @@ const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
 const MAX_ARRIVAL_SPEED = 11;
 const UNHURRIED_ARRIVAL_SEC = 6;
 const CHAIR_COLLISION_RANGE = 3;
+const SCENE_VIEW_KEY = "scene-view";
+
+interface SceneView {
+  readonly targetX: number;
+  readonly targetZ: number;
+  readonly followsSelf: boolean;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly zoom: number;
+  readonly selfAngle: number;
+}
+
 const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 let lastGhostTintValid: boolean | null = null;
@@ -1074,6 +1087,28 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const cameraYawRef = useRef(DEFAULT_CAM_YAW);
   const cameraPitchRef = useRef(DEFAULT_CAM_PITCH);
   const zoomRef = useRef(1.0);
+  const initialSelfAngleRef = useRef(0);
+  useEffect(() => {
+    const view = pageValue<SceneView | null>(SCENE_VIEW_KEY, () => null);
+    if (view) {
+      cameraTargetRef.current.set(view.targetX, 0, view.targetZ);
+      cameraFollowSelfRef.current = view.followsSelf;
+      cameraYawRef.current = view.yaw;
+      cameraPitchRef.current = view.pitch;
+      zoomRef.current = view.zoom;
+      initialSelfAngleRef.current = view.selfAngle;
+    }
+    return () =>
+      setPageValue(SCENE_VIEW_KEY, {
+        targetX: cameraTargetRef.current.x,
+        targetZ: cameraTargetRef.current.z,
+        followsSelf: cameraFollowSelfRef.current,
+        yaw: cameraYawRef.current,
+        pitch: cameraPitchRef.current,
+        zoom: zoomRef.current,
+        selfAngle: localPosRef.current?.angle ?? 0,
+      } satisfies SceneView);
+  }, []);
   const zoomMultRef = useRef(1.0);
   const lastBroadcastRef = useRef(0);
   const lastAudioUpdateRef = useRef(0);
@@ -1245,6 +1280,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     ...buildSkateparkColliders(layout),
     ...(exteriorRef.current?.colliders ?? []),
     ...(boundaryRef.current?.colliders ?? []),
+    ...(experiment?.collideFurnishing(layout, propsRef.current.furniture) ?? []),
   ];
 
   const outdoorNavOptions = () => ({
@@ -2889,11 +2925,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             vx: 0,
             vy: 0,
             facing: avatar.facing,
-            angle: 0,
+            angle: initialSelfAngleRef.current,
             sittingOnId: avatar.sittingOnId,
             seatRotation: avatar.seatRotation,
           };
-          cameraTargetRef.current.set(toWorldX(avatar.x), 0, toWorldZ(avatar.y));
+          if (cameraFollowSelfRef.current) {
+            cameraTargetRef.current.set(toWorldX(avatar.x), 0, toWorldZ(avatar.y));
+          }
         } else if (isSelf && localPosRef.current) {
           const localSitting = localPosRef.current.sittingOnId;
           if (
@@ -4513,7 +4551,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
       sampleGroundUnderRamps(getGroundWorld(), position.x, position.z);
 
-    let visibleVehicles: PlacedObject<"exterior/car" | VehicleSpec["model"]>[] = [];
+    let visibleVehicles: PlacedObject<VehicleSpec["model"]>[] = [];
     const placeVehicle = <Model extends string>(model: Model, { x, z, yaw }: VehiclePose): PlacedObject<Model> => ({
       model,
       x,
@@ -4851,6 +4889,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const movingColliders = [
         ...pedestrians.map(({ x, z }) => characterCollider({ x: toLayoutX(x), y: toLayoutY(z) })),
         ...placeSolids([...visibleVehicles, ...collectNearbyChairs()], MODEL_SOLIDS),
+        ...(exteriorRef.current?.trafficColliders() ?? []),
       ];
       let selfMoving = false;
       if (pos && selfId && !pos.sittingOnId) {
@@ -5149,10 +5188,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const vehiclePoses = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
         const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, [...vehiclePoses, ...walkersOnRoad]) : Infinity;
         if (ext) {
-          visibleVehicles = [
-            ...ext.traffic.map((car) => placeVehicle("exterior/car", car)),
-            ...vehiclePoses.map((cab) => placeVehicle("exterior/robot_cab", cab)),
-          ];
+          visibleVehicles = vehiclePoses.map((cab) => placeVehicle("exterior/robot_cab", cab));
           if (boundaryRef.current?.step([...ext.traffic, ...vehiclePoses], dt)) shadowCasterMoved = true;
         }
         if (ext && (ext.hasCarWithin(camX, camZ, 17) || vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z)))) {

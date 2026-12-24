@@ -231,8 +231,8 @@ function balcony(m: Masonry, x: number, y: number, w: number, rnd: () => number)
 
 function awning(m: Masonry, w: number, y: number, color: number): void {
   const [x0, x1] = [-w / 2 + 0.2, w / 2 - 0.2];
-  m.quad([x0, y - 0.52, 1.1], [x1, y - 0.52, 1.1], [x1, y, 0.03], [x0, y, 0.03], "awning", color);
-  m.quad([x0, y - 0.76, 1.1], [x1, y - 0.76, 1.1], [x1, y - 0.52, 1.1], [x0, y - 0.52, 1.1], "awning", color, [1, 1, 0, 0]);
+  m.quad([x0, y - 0.32, 1.1], [x1, y - 0.32, 1.1], [x1, y, 0.03], [x0, y, 0.03], "awning", color);
+  m.quad([x0, y - 0.5, 1.1], [x1, y - 0.5, 1.1], [x1, y - 0.32, 1.1], [x0, y - 0.32, 1.1], "awning", color, [1, 1, 0, 0]);
 }
 
 function signBand(m: Masonry, sign: number, x: number, y: number, w: number, h: number, z: number, color: number): void {
@@ -258,7 +258,7 @@ function raiseShop(m: Masonry, b: Building): void {
     signBand(m, b.sign, 0, DOOR_ZONE - 0.66, w - 0.5, 0.54, 0.16, joinery);
     if (rnd() < 0.7) awning(m, w, DOOR_ZONE - 0.68, joinery);
   } else {
-    m.box(0, 0, 0.25, 1.6, 0.14, 0.7, 0xb9ae9c);
+    m.box(0, 0, 0.25, 1.6, 0.26, 0.7, 0xb9ae9c);
   }
   if (floors > 1) {
     const bay = w / columns;
@@ -289,7 +289,7 @@ function raiseCivic(m: Masonry, b: Building): void {
   const rnd = seeded(b.seed);
   const h = 7;
   m.box(0, 0, -d / 2 + 0.9, w + 0.8, 0.5, d + 2.6, 0xb9ae9c, "stone", "plain");
-  for (let i = 0; i < 3; i += 1) m.box(0, 0, 2.3 + i * 0.32, w * 0.6, 0.38 - i * 0.12, 0.34, 0xc4baa8);
+  for (let i = 0; i < 3; i += 1) m.box(0, 0, 2.3 + i * 0.32, w * 0.6, 0.42 - i * 0.1, 0.34, 0xc4baa8);
   m.walls(-w / 2, w / 2, -d, 0, 0.5, 0.5 + h, ["stone", "stone", "plain"], color, [[w / 5, h / 2, 0, 0.1], [2.6, h / 2, 0.2, 0.1], FLAT]);
   for (let i = 0; i < 6; i += 1) {
     const x = -w * 0.27 + (i / 5) * w * 0.54;

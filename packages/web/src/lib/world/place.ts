@@ -40,6 +40,8 @@ export class Place {
 
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
+    const kerb = this.plan.kerbHeightAt(x, z);
+    if (kerb !== null) return kerb;
     if (this.plan.raised.some((q) => inQuad(q, x, z))) return WALK_Y;
     if (this.plan.roads.some((q) => inQuad(q, x, z))) return ROAD_Y;
     if (this.plan.paved.some((q) => inQuad(q, x, z)) || this.plan.blocks.some((q) => inQuad(q, x, z))) return BLOCK_Y;

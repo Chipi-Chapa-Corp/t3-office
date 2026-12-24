@@ -12,10 +12,12 @@ const CITY_EAST = 30;
 const LANE_INSET = 1.4;
 const FENCE_PANEL = 3;
 const BOLLARD_STEP = 0.9;
+const KERB_MITRE = 0.64;
 const GAP_WIDTH = 3.2;
 export const ROAD_Y = GROUND_Y + 0.045;
 export const WALK_Y = GROUND_Y + 0.085;
 export const BLOCK_Y = GROUND_Y + 0.06;
+export const BUILDING_LIFT = 0.05;
 
 export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY"] as const;
 const BRICKS = [0xa8674f, 0xb98767, 0x8d5f52, 0xc39a7a, 0x9c7a68] as const;
@@ -64,7 +66,9 @@ export interface CityPlan {
   readonly lanes: readonly Lane[];
   readonly gates: readonly RoadGate[];
   readonly pickupRoad: PickupRoad;
+  readonly walkable: Quad;
   heightAt(x: number, z: number): number;
+  kerbHeightAt(x: number, z: number): number | null;
 }
 
 interface Heading {
@@ -152,6 +156,12 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     { x0: wo - WALK_WIDTH, x1: wo, z0: so, z1: southEnd },
     { x0: wi, x1: wi + WALK_WIDTH, z0: so, z1: southEnd },
   ];
+  const kerbHeightAt = (x: number, z: number): number | null => {
+    if (x < wi || x > kerbX + WALK_WIDTH || z < ni + WALK_WIDTH || z > si - WALK_WIDTH) return null;
+    const edgeAt = (pad: number) => wi + Math.max(0, Math.min(PICKUP_BAY.depth, z - bayStart + pad, bayEnd - z + pad));
+    if (x < edgeAt(0)) return ROAD_Y;
+    return x < edgeAt(KERB_MITRE) + WALK_WIDTH ? WALK_Y : GROUND_Y;
+  };
   const squareWest = skatepark.x0 - 1.4;
   const square: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: ni + WALK_WIDTH, z1: skatepark.z0 - 1.2 };
   const play: Quad = { x0: squareWest, x1: wo - WALK_WIDTH, z0: skatepark.z1 + 1.2, z1: si - WALK_WIDTH };
@@ -170,7 +180,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   surfaces.strip([[wi, bayStart], [wi, bayStart + bend], [wi, bayEnd - bend], [wi, bayEnd]], [[wi, bayStart], [kerbX, bayStart + bend], [kerbX, bayEnd - bend], [wi, bayEnd]], ROAD_Y, "asphalt", THEME.asphalt);
   surfaces.strip(
     [[wi, ni], [wi, bayStart], [kerbX, bayStart + bend], [kerbX, bayEnd - bend], [wi, bayEnd], [wi, si]],
-    [[wi + WALK_WIDTH, ni], [wi + WALK_WIDTH, bayStart - 0.64], [kerbX + WALK_WIDTH, bayStart + bend - 0.64], [kerbX + WALK_WIDTH, bayEnd - bend + 0.64], [wi + WALK_WIDTH, bayEnd + 0.64], [wi + WALK_WIDTH, si]],
+    [[wi + WALK_WIDTH, ni], [wi + WALK_WIDTH, bayStart - KERB_MITRE], [kerbX + WALK_WIDTH, bayStart + bend - KERB_MITRE], [kerbX + WALK_WIDTH, bayEnd - bend + KERB_MITRE], [wi + WALK_WIDTH, bayEnd + KERB_MITRE], [wi + WALK_WIDTH, si]],
     WALK_Y,
     "pavers",
     THEME.paving,
@@ -428,6 +438,8 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     lanes,
     gates,
     pickupRoad,
+    walkable,
     heightAt,
+    kerbHeightAt,
   };
 }

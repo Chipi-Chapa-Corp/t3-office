@@ -1,10 +1,13 @@
 import * as THREE from "three";
-import type { OfficeLayout } from "@t3-office/protocol";
+import type { Collider, OfficeLayout } from "@t3-office/protocol";
 import type { BuiltExteriorWorld, CarRig } from "../exteriorWorld3d.ts";
 import { cloneModel } from "../modelLoader.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
+import { type Garden, planGarden } from "./gardenPlan.ts";
+import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, Place } from "./place.ts";
+import { collideOutdoors, collideProps } from "./solids.ts";
 import { SurfaceBuilder } from "./surfaces.ts";
 import { Traffic } from "./traffic.ts";
 
@@ -18,7 +21,10 @@ const taillight = new THREE.MeshBasicMaterial({ color: 0xc8453a });
 export class Neighbourhood extends Place implements BuiltExteriorWorld {
   readonly root = new THREE.Group();
   readonly lightSources = [];
-  readonly colliders = [];
+  readonly colliders: readonly Collider[];
+  readonly office: OfficePlan;
+  readonly garden: Garden;
+  readonly yard = new SurfaceBuilder();
   readonly throughRoad = null;
   readonly centerX: number;
   readonly centerZ: number;
@@ -32,6 +38,9 @@ export class Neighbourhood extends Place implements BuiltExteriorWorld {
     super(layout, footprint, surfaces);
     this.surfaces = surfaces;
     this.flow = new Traffic(this.plan);
+    this.office = new OfficePlan(layout);
+    this.garden = planGarden(this.office, this, this.yard);
+    this.colliders = collideOutdoors(this.plan, this.garden);
     this.centerX = footprint.centerX;
     this.centerZ = footprint.centerZ;
     this.walkInnerHalfW = footprint.width / 2 + 1.45;
@@ -40,6 +49,10 @@ export class Neighbourhood extends Place implements BuiltExteriorWorld {
 
   get traffic(): readonly TrafficCar[] {
     return this.flow.cars;
+  }
+
+  trafficColliders(): readonly Collider[] {
+    return collideProps(this.flow.placements);
   }
 
   createVehicleRig(vehicle: VehicleSpec): CarRig {
