@@ -62,7 +62,7 @@ function person(x: number, z: number) {
   return { skeleton, root, seating, live, at, target, standing, measured: () => ({ slid, highestStep, fastest }) };
 }
 
-const UPRIGHT_SEATS = ["bench", "picnic_table", "armchair", "sofa_set", "cafe_table", "ramen_bar", "barber_chair"] as const;
+const UPRIGHT_SEATS = ["bench", "picnic_table", "armchair", "sofa_set", "cafe_table", "ramen_bar"] as const;
 
 it.each(UPRIGHT_SEATS)("somebody walks up to a %s, sits down on planted feet and gets up again", (asset) => {
   const { live, at, seating, target, root, standing, measured } = person(0.9, 0.7);
@@ -96,6 +96,7 @@ it("sits down on a blanket without a jerk and without throwing the feet up", () 
 it.each([
   ["deck chair", chairOf("deck_chair")],
   ["hammock", chairOf("hammock")],
+  ["barber chair", chairOf("barber_chair")],
   ["cushion at a low table", chairAt(pose([0, 0.22, 0], 0, AT_LOW_TABLE))],
 ])("feet leave the floor for a %s one after the other", (_, chair) => {
   const { live, seating, measured } = person(0.6, 0.9);
