@@ -115,7 +115,7 @@ function collideBuilding(building: Building): Collider[] {
 }
 
 function collideShed(building: Building, buildings: readonly Building[]): Collider[] {
-  if (building.kind !== "shop") return [];
+  if (building.kind !== "shop" || building.address) return [];
   const { shed } = planYard(building);
   return shed && fitsShed(roomBehind(building, buildings)) ? [collideBlock(building, -shed.x - shed.w / 2, -shed.x + shed.w / 2, -building.d - shed.d, -building.d, shed.h)] : [];
 }

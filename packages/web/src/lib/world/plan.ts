@@ -81,6 +81,7 @@ export interface Room extends Stance {
   readonly halfWidth: number;
   readonly back: number;
   readonly height: number;
+  readonly canopy: number;
 }
 
 export interface Glow {

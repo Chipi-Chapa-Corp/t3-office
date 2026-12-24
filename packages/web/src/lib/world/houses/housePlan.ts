@@ -154,12 +154,13 @@ export function planHouse(b: Building, lot: Lot): HousePlan | null {
   const entry: Doorway = hasShopBelow
     ? { storey: 1, x: (strip0 + strip1) / 2, z: -b.d, turn: Math.PI, ...FLAT_DOOR }
     : { storey: 0, x: door.x, z: 0, turn: 0, w: door.w, h: door.h };
+  const indoors = (at: number, low: number, high: number) => Math.min(Math.max(at, low + CLEARANCE), high - CLEARANCE);
   const furnish = (id: string, parts: readonly Part[], flatDoor: Doorway): Flat => ({
     id,
     parts,
     door: flatDoor,
     windows: seenFrom(parts, facade.windows, ({ x, z }) => [x, z]),
-    bays: seenFrom(parts, facade.bays, ({ x0, x1, z0, z1 }) => [(x0 + x1) / 2, (z0 + z1) / 2]),
+    bays: seenFrom(parts, facade.bays, ({ x0, x1, z0, z1 }) => [indoors((x0 + x1) / 2, -b.w / 2, b.w / 2), indoors((z0 + z1) / 2, -b.d, 0)]),
   });
   const halls: readonly Part[] = [
     ...(hasShopBelow ? [] : [{ storey: 0, x0: strip0, x1: strip1, z0: stairFront, z1: front }]),

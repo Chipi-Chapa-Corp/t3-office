@@ -14,6 +14,7 @@ import { surveyLots } from "./house.ts";
 import { type HousePlan, planHouse, THICK } from "./housePlan.ts";
 import type { Tenants } from "./open/addresses.ts";
 import { wallsOf } from "./open/houseWalls.ts";
+import { OpenHouse } from "./open/openHouses.ts";
 
 const STRIDE = 0.1;
 const EASY_RISER = 0.19;
@@ -126,6 +127,32 @@ describe("a house with an address", () => {
     const written = JSON.stringify(plan, (_, value: unknown) => (typeof value === "number" ? Math.round(value * 10_000) / 10_000 : value));
     for (let i = 0; i * 1500 < written.length; i += 1) console.log(`PLAN${String(i).padStart(3, "0")}|${written.slice(i * 1500, (i + 1) * 1500)}|`);
     await expect(`import type { HousePlan } from "../housePlan.ts";\n\nexport const ${name}: HousePlan = ${written};\n`).toMatchFileSnapshot(file);
+  });
+
+  it("gives every flat of South Street 63 its bay to the street and a plain wall to the yard", () => {
+    const { flats, stair } = open.find(({ building }) => building.address === "south_street_63")!.plan;
+    expect(flats.map(({ bays }) => bays.length)).toEqual(flats.map(() => 1));
+    for (const { z } of [...flats.flatMap(({ windows }) => windows), ...stair.windows]) expect(z).toBeGreaterThan(-1);
+  });
+
+  it.each(open)("is cut open only around the stairs until you step into a flat: $building.address", ({ building, plan }) => {
+    const house = new OpenHouse(building, plan, letTo(plan));
+    const { stair, flats, storeys } = plan;
+    for (const { parts: [part], door } of flats) {
+      const { storey } = door;
+      const cutAt = (across: number, out: number) => {
+        const { x, z } = toWorldSpot(building, across, out);
+        const { halfWidth, back, canopy, ...room } = house.roomAt(x, z, storey);
+        return { ...toLocalSpot(building, room.x, room.z), halfWidth, back, canopy };
+      };
+      const stairs = cutAt((stair.x0 + stair.x1) / 2, stair.z1 - 0.3);
+      expect([stairs.across - stairs.halfWidth, stairs.across + stairs.halfWidth]).toEqual([expect.closeTo(stair.x0), expect.closeTo(stair.x1)]);
+      expect(stairs.out + stairs.back).toBeCloseTo(stair.z0);
+      if (storey > 0) expect(stairs.out + stairs.canopy).toBeLessThan(stair.z1 + 0.5);
+      const flat = cutAt((part!.x0 + part!.x1) / 2, (part!.z0 + part!.z1) / 2);
+      expect(flat.halfWidth).toBeCloseTo(building.w / 2 - THICK.party);
+      expect(house.roomAt(building.x, building.z, storey).y).toBeCloseTo(BLOCK_Y + storeys[storey]!.y);
+    }
   });
 
   it.each(open)("lets you up to the top landing, but not through the doors of flats nobody lives in: $building.address", (house) => {

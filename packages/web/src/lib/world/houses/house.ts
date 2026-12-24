@@ -103,7 +103,7 @@ function flanksOf(b: Building, rows: readonly Building[]): Pick<Lot, "left" | "r
 
 export function surveyLots(buildings: readonly Building[]): ReadonlyMap<Building, Lot> {
   const rows = buildings.filter(({ kind }) => kind === "shop" || kind === "cinema" || kind === "civic");
-  return new Map(rows.map((b, i) => [b, { number: i * 2 + 1, ...flanksOf(b, rows), behind: roomBehind(b, buildings) }]));
+  return new Map(rows.map((b, i) => [b, { number: i * 2 + 1, ...flanksOf(b, rows), behind: b.address ? 0 : roomBehind(b, buildings) }]));
 }
 
 export interface Reveal {

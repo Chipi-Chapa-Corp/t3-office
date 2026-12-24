@@ -2,10 +2,11 @@ import type { DoorActorProximity } from "../../../doorSwing.ts";
 import { type FloorPlan, STEP } from "../../floors.ts";
 import { BLOCK_Y } from "../../levels.ts";
 import { boundsOf, type Building, type Footing, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "../../plan.ts";
+import { SHOP } from "../../shopPlan.ts";
 import type { RoomLamp } from "../../shopRooms.ts";
 import { joineryOf } from "../../site.ts";
 import { floorHouse } from "../houseFloors.ts";
-import { type Doorway, type HousePlan, THICK } from "../housePlan.ts";
+import { type Doorway, type HousePlan, PARTITION, THICK } from "../housePlan.ts";
 import { REVEAL } from "../house.ts";
 import { HOUSES, type Tenants } from "./addresses.ts";
 import { HouseDoor } from "./houseDoor.ts";
@@ -19,6 +20,7 @@ export class OpenHouse {
   readonly entrance: HouseDoor;
   readonly flatDoors: readonly HouseDoor[];
   readonly rooms: readonly Room[];
+  readonly #stairs: readonly Room[];
   readonly #cover: Quad;
 
   constructor(
@@ -28,7 +30,12 @@ export class OpenHouse {
   ) {
     const { x, z, rotY, w, d } = building;
     const [halfWidth, back] = [w / 2 - THICK.party, THICK.street - d];
-    this.rooms = plan.storeys.map(({ y, height }) => ({ x, y: BLOCK_Y + y, z, rotY, building, halfWidth, back, height }));
+    this.rooms = plan.storeys.map(({ y, height }) => ({ x, y: BLOCK_Y + y, z, rotY, building, halfWidth, back, height, canopy: SHOP.canopy }));
+    const { x0, x1, z1 } = plan.stair;
+    this.#stairs = this.rooms.map((room, storey) => {
+      const front = storey === 0 ? 0 : z1 + PARTITION - SHOP.front;
+      return { ...room, ...toWorldSpot(building, (x0 + x1) / 2, front), halfWidth: (x1 - x0) / 2, back: back - front, canopy: storey === 0 ? SHOP.canopy : 0 };
+    });
     this.#cover = boundsOf(building, [-halfWidth, halfWidth], [back, 0]);
     this.floors = floorHouse(building, plan);
     const { entry } = plan.stair;
@@ -46,6 +53,13 @@ export class OpenHouse {
     if (!isInDoorway && (Math.abs(across) > halfWidth || out < back || out > -THICK.street)) return null;
     const storey = this.rooms.findLastIndex((room) => y > room.y - HALFWAY_UP);
     return storey < 0 || y < ground - STEP - this.plan.storeys[0]!.y ? null : storey;
+  }
+
+  roomAt(x: number, z: number, storey: number): Room {
+    const { x0, x1, z1 } = this.plan.stair;
+    const { across, out } = toLocalSpot(this.building, x, z);
+    const isOnStairs = across > x0 - PARTITION / 2 && across < x1 + PARTITION / 2 && (storey === 0 || out < z1);
+    return (isOnStairs ? this.#stairs : this.rooms)[storey]!;
   }
 
   get cover(): Quad {
@@ -80,7 +94,7 @@ export class OpenHouses {
   }
 
   roomAt(x: number, z: number, y: number): Room | null {
-    return this.#at(x, z, y, (house, storey) => house.rooms[storey]!);
+    return this.#at(x, z, y, (house, storey) => house.roomAt(x, z, storey));
   }
 
   coverAt(x: number, z: number, y: number): Quad | null {

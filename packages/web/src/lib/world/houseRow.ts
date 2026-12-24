@@ -38,7 +38,7 @@ export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | "civic" | "cinema" | 
 export type Design = Omit<Building, "x" | "z" | "rotY">;
 
 export const OPEN_HOUSES: Readonly<Record<Address, Design>> = {
-  south_street_63: { kind: "shop", style: "terrace", wall: "brick", roof: "mansard", color: BRICKS[0], w: 7.4, d: HOUSE_DEPTH, floors: 3, seed: 95094, sign: -1, address: "south_street_63" },
+  south_street_63: { kind: "shop", style: "terrace", wall: "brick", roof: "mansard", color: BRICKS[0], w: 7.3, d: HOUSE_DEPTH, floors: 3, seed: 95094, sign: -1, address: "south_street_63" },
 };
 
 export function isAddress(plot: Plot): plot is Address {
