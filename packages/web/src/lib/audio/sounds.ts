@@ -772,24 +772,30 @@ export const SOUNDS = {
   },
   hit: {
     variants: 1,
-    seconds: 0.45,
-    level: -37.4,
-    reach: 15,
+    seconds: 0.5,
+    level: -48,
+    reach: 13,
+    echo: 0.4,
     isTuned: true,
     render(out) {
-      addMallet(out, 76, 0, 0.22, 0.08);
-      addMallet(out, 83, 0.045, 0.15, 0.1);
+      for (const [midi, at, gain] of [[69, 0, 0.8], [76, 0.03, 1]] as const) {
+        for (const [ratio, share, decay] of [[1, 1, 0.1], [2, 0.2, 0.06], [4, 0.08, 0.03], [7.2, 0.06, 0.012]] as const) {
+          addMode(out, { hz: midiToHz(midi) * ratio, gain: 0.1 * gain * share, decay, attack: 0.002, at });
+        }
+      }
     },
   },
   miss: {
-    variants: 1,
-    seconds: 0.35,
-    level: -43.2,
+    variants: 3,
+    seconds: 0.14,
+    level: -50,
     reach: 13,
+    echo: 0.3,
     render(out, random) {
-      addMode(out, { hz: 175, fromHz: 290, glide: 0.05, gain: 0.3, decay: 0.045, attack: 0.004 });
-      addMode(out, { hz: 350, fromHz: 580, glide: 0.05, gain: 0.12, decay: 0.03, attack: 0.004 });
-      addNoise(out, random, { low: 250, high: 1200, gain: 0.08, decay: 0.02 });
+      for (const [hz, share, decay] of [[165, 1, 0.02], [330, 0.45, 0.014], [495, 0.2, 0.01], [1190, 0.05, 0.005]] as const) {
+        addMode(out, { hz: hz * between(random, 0.985, 1.015), gain: 0.1 * share, decay, attack: 0.002 });
+      }
+      addImpact(out, random, CUSHION, { at: 0.001, gain: 0.05, contact: 0.0008, pitch: 1.6 });
     },
   },
   mop: {
