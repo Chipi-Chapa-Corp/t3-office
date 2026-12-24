@@ -24,13 +24,12 @@ float skinOf(float packed) {
   float skin = floor(packed * 127.0 + 0.5);
   return skin < 0.0 ? skin + 255.0 : skin;
 }
-vec3 leanInWind(vec3 spot, vec3 foot, float flex, float seed) {
+vec3 leanInWind(vec3 spot, vec3 foot, float footGust, float gust, float flex, float seed) {
   float rise = max(0.0, spot.y - foot.y);
-  float gust = gustAt(foot.xz);
   float bend = rise * rise * 0.0017;
-  vec3 lean = vec3(0.82, 0.0, 0.57) * bend * (0.2 + gust + 0.24 * sin(uWindTime * 0.9 + seed * 6.283));
+  vec3 lean = vec3(0.82, 0.0, 0.57) * bend * (0.2 + footGust + 0.24 * sin(uWindTime * 0.9 + seed * 6.283));
   vec3 beat = sin(uWindTime * vec3(1.7, 2.3, 1.9) + dot(spot, vec3(0.8, 0.5, 0.6)) + seed * vec3(6.0, 9.0, 12.0));
-  return lean + beat * vec3(0.07, 0.035, 0.07) * flex * (0.35 + gustAt(spot.xz));
+  return lean + beat * vec3(0.07, 0.035, 0.07) * flex * (0.35 + gust);
 }
 vec3 growApart(vec3 spot, vec3 foot, float seed) {
   float rise = spot.y - foot.y;
@@ -79,7 +78,7 @@ if (isCard > 0.5) {
     float life = fract(uWindTime * (0.055 + 0.04 * seed) + seed * 7.0);
     float down = min(life * 1.25, 1.0);
     float fall = max(spot.y - foot.y - 0.05, 0.0) * down;
-    vec2 swing = vec2(sin(uWindTime * 1.9 + seed * 40.0), cos(uWindTime * 1.5 + seed * 60.0)) * (0.1 + 0.3 * gustAt(foot.xz)) * sin(down * 3.1416);
+    vec2 swing = vec2(sin(uWindTime * 1.9 + seed * 40.0), cos(uWindTime * 1.5 + seed * 60.0)) * (0.1 + 0.3 * footGust) * sin(down * 3.1416);
     spot.xz += vec2(0.82, 0.57) * fall * (0.35 + 0.5 * seed) + swing;
     spot.y -= fall;
     size *= 0.5 * smoothstep(0.0, 0.04, life) * smoothstep(1.0, 0.94, life);
@@ -145,6 +144,7 @@ float leafShape(vec2 q, int kind) {
   return 0.56 * taper * (1.0 - 0.32 * q.y) - across;
 }
 vec4 leafCard(vec2 p, int kind, float seed, float blur) {
+  int leaves = kind == ${LEAF_KINDS.length} || ${kindIs("sprig")} || dot(p, p) > 1.06 ? 0 : 4;
   if (kind == ${LEAF_KINDS.length}) return vec4(0.75 - length(p * vec2(1.7, 1.0)), 1.06, 0.2, 0.0);
   if (${kindIs("sprig")}) {
     vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
@@ -164,11 +164,10 @@ vec4 leafCard(vec2 p, int kind, float seed, float blur) {
     }
     return best;
   }
-  if (dot(p, p) > 1.06) return vec4(-1.0);
   vec2 base = floor(p * 2.2 - 0.5);
   vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
   float top = -1.0;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < leaves; i++) {
     vec2 cell = base + vec2(i & 1, i >> 1);
     vec2 pick = leafSeed(cell + seed * 61.0);
     vec2 middle = (cell + 0.5 + (pick - 0.5) * 0.4) / 2.2;
@@ -200,41 +199,47 @@ vec3 nonPerturbedNormal = normal;
 export const BARK_GLSL = `
 ${NOISE_GLSL}
 vec3 barkTone(vec3 tone, int bark, vec3 spot, vec3 normal) {
-  float turn = atan(normal.z, normal.x);
   float up = spot.y;
-  float px = fwidth(up) * 14.0;
-  float calm = smoothstep(0.35, 1.2, px);
-  if (bark == 1) {
-    float ridge = softNoise(vec2(turn * 7.0, up * 3.6) + softNoise(vec2(turn * 2.0, up * 2.6)) * 1.6);
-    return tone * mix(0.62 + 0.7 * smoothstep(0.3, 0.62, ridge), 1.0, calm);
-  }
+  vec2 skin = vec2(atan(normal.z, normal.x), up);
+  float calm = smoothstep(0.35, 1.2, fwidth(up) * 14.0);
+  bool isPlated = bark == 3;
+  vec2 plate = skin * vec2(2.6, 3.4);
+  int layers = isPlated ? 4 : bark == 1 || bark == 2 || bark == 4 ? 2 : 1;
+  vec2 first = skin * vec2(2.0, bark == 1 ? 2.6 : bark == 5 ? 3.0 : 2.4);
+  vec2 second = skin * vec2(7.0, 3.6);
+  float warp = bark == 1 ? 1.6 : bark == 4 ? 0.9 : 0.0;
   if (bark == 2) {
-    float row = floor(up * 17.0);
-    float dash = hash21(vec2(row, floor(turn * 1.6 + hash21(vec2(row, 3.0)) * 5.0)));
-    float slit = step(0.72, dash) * smoothstep(0.5, 0.3, abs(fract(up * 17.0) - 0.5));
-    float scar = smoothstep(0.7, 0.78, softNoise(vec2(turn * 1.1 + 5.0, up * 2.6)));
-    float foot = smoothstep(0.75, 0.05, up + 0.5 * softNoise(vec2(turn * 3.0, up * 5.0)));
+    first = skin * vec2(1.1, 2.6) + vec2(5.0, 0.0);
+    second = skin * vec2(3.0, 5.0);
+  } else if (isPlated) {
+    first = plate + 4.0;
+    second = plate * 2.7;
+  } else if (bark == 4) {
+    second = skin * vec2(2.2, 4.0);
+    first = second * 1.7;
+  }
+  vec4 noise = vec4(0.0);
+  for (int i = 0; i < layers; i++) noise[i] = softNoise(i == 0 ? first : i == 1 ? second + noise.x * warp : i == 2 ? plate * 0.8 + 11.0 : plate * 2.2 + 3.0);
+  if (bark == 1) return tone * mix(0.62 + 0.7 * smoothstep(0.3, 0.62, noise.y), 1.0, calm);
+  if (bark == 2 || bark == 5) {
+    bool isBirch = bark == 2;
+    float rows = up * (isBirch ? 17.0 : 26.0);
+    float row = floor(rows);
+    float shift = hash21(vec2(row, isBirch ? 3.0 : 7.0)) * (isBirch ? 5.0 : 6.0);
+    float dash = hash21(vec2(row, floor(skin.x * (isBirch ? 1.6 : 1.8) + shift)));
+    float middle = abs(fract(rows) - 0.5);
+    if (!isBirch) return tone * (0.9 + 0.2 * noise.x) * (1.0 + 0.7 * step(0.6, dash) * smoothstep(0.32, 0.12, middle) * (1.0 - calm));
+    float slit = step(0.72, dash) * smoothstep(0.5, 0.3, middle);
+    float scar = smoothstep(0.7, 0.78, noise.x);
+    float foot = smoothstep(0.75, 0.05, up + 0.5 * noise.y);
     return mix(tone, vec3(0.045, 0.043, 0.05), clamp(max(slit * 0.6 * (1.0 - calm), max(scar * 0.85, foot * 0.8)), 0.0, 1.0));
   }
-  if (bark == 3) {
-    vec2 plate = vec2(turn * 2.6, up * 3.4);
-    float flake = softNoise(plate + 4.0) * 0.65 + softNoise(plate * 2.7) * 0.35;
-    float young = softNoise(plate * 0.8 + 11.0) * 0.6 + softNoise(plate * 2.2 + 3.0) * 0.4;
-    vec3 patched = mix(tone, vec3(0.20, 0.21, 0.13), smoothstep(0.50, 0.54, flake));
-    return mix(patched, vec3(0.66, 0.61, 0.42), smoothstep(0.58, 0.62, young));
+  if (isPlated) {
+    vec3 patched = mix(tone, vec3(0.20, 0.21, 0.13), smoothstep(0.50, 0.54, noise.x * 0.65 + noise.y * 0.35));
+    return mix(patched, vec3(0.66, 0.61, 0.42), smoothstep(0.58, 0.62, noise.z * 0.6 + noise.w * 0.4));
   }
-  if (bark == 4) {
-    vec2 plate = vec2(turn * 2.2, up * 4.0);
-    float crack = abs(softNoise(plate + softNoise(plate * 1.7) * 0.9) - 0.5);
-    return tone * mix(0.6 + 0.55 * smoothstep(0.02, 0.12, crack), 1.0, calm);
-  }
-  if (bark == 5) {
-    float row = floor(up * 26.0);
-    float dash = hash21(vec2(row, floor(turn * 1.8 + hash21(vec2(row, 7.0)) * 6.0)));
-    float slit = step(0.6, dash) * smoothstep(0.32, 0.12, abs(fract(up * 26.0) - 0.5));
-    return tone * (0.9 + 0.2 * softNoise(vec2(turn * 2.0, up * 3.0))) * (1.0 + 0.7 * slit * (1.0 - calm));
-  }
-  return tone * (0.88 + 0.24 * softNoise(vec2(turn * 2.0, up * 2.4)));
+  if (bark == 4) return tone * mix(0.6 + 0.55 * smoothstep(0.02, 0.12, abs(noise.y - 0.5)), 1.0, calm);
+  return tone * (0.88 + 0.24 * noise.x);
 }
 `;
 

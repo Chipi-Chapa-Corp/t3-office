@@ -63,8 +63,14 @@ if (skin > 0.5) spot += growApart(spot, foot, vSeed);
 vSpot = spot;
 float swayCode = max(0.0, vCode - ${MATTE_CODE}.0);
 float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : swayCode / 15.0;
-if (skin > 0.5) spot += leanInWind(spot, foot, bendable, vSeed);
-else if (bendable > 0.0) spot += swayIn(gustAt(spot.xz), spot.xz, vSeed) * bendable * 0.36;
+float footGust = 0.0;
+float gust = 0.0;
+if (skin + bendable > 0.0) {
+  footGust = gustAt(foot.xz);
+  gust = gustAt(spot.xz);
+}
+if (skin > 0.5) spot += leanInWind(spot, foot, footGust, gust, bendable, vSeed);
+else if (bendable > 0.0) spot += swayIn(gust, spot.xz, vSeed) * bendable * 0.36;
 if (bendable > 0.0) {
   vec3 parted = partAround(spot, 0.95) * min(1.0, bendable * 5.0);
   spot.xz += parted.xy * 0.22;
@@ -101,10 +107,10 @@ ${BARK_GLSL}
 float leafLit = 0.0;
 vec2 leafTilt = vec2(0.0);
 vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
-float leafage(vec2 p) {
+float leafage(vec2 p, int tufts) {
   vec2 i = floor(p); float top = -1.0; float shade = 0.62;
-  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
-    vec2 cell = i + vec2(x, y); vec2 r = leafCell(cell);
+  for (int n = 0; n < tufts; n++) {
+    vec2 cell = i + vec2(n / 3, n % 3) - 1.0; vec2 r = leafCell(cell);
     vec2 q = p - cell - 0.2 - r * 0.6; float a = r.x * 6.283; q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
     float edge = length(vec2(abs(q.x) + 0.34, q.y)) - 0.86;
     if (edge < 0.0 && r.y > top) { top = r.y; shade = 0.78 + 0.42 * r.y + 0.35 * edge - 0.1 * smoothstep(0.05, 0.0, abs(q.x)); }
@@ -121,6 +127,8 @@ vec3 kitTone = mix(vTone, vec3(dot(vTone, vec3(0.2126, 0.7152, 0.0722))), uPalen
 vec3 kitGlow = vec3(0.0);
 float warmth = 0.0;
 vec2 leafGrain = fwidth(vLeaf);
+bool isMatte = vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5;
+int tufts = isMatte ? 9 : 0;
 if (vSkin > ${DRIFT_SKIN - 0.5}) {
   float blur = max(leafGrain.x, leafGrain.y);
   vec4 leaf = leafCard(vLeaf, int(vCard.x), vCard.y, blur);
@@ -132,13 +140,13 @@ if (vSkin > ${DRIFT_SKIN - 0.5}) {
   kitGlow += vec3(0.004, 0.011, 0.016) * uNight;
 } else if (vSkin > 0.5 && abs(vSkin - ${BARKS.leafy}.0) > 0.5) {
   kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix));
-} else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
+} else if (isMatte) {
   float speck = hash21(floor(gl_FragCoord.xy));
   if (vSkin > 0.5 && (distance(cameraPosition, vSpot) < 7.0 + 3.0 * speck || vFade.x * 1.5 > speck)) discard;
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
   float grainSize = length(fwidth(bed)) * 7.0;
-  kitTone *= mix(leafage(bed * 7.0), 0.92, smoothstep(0.35, 0.9, grainSize));
+  kitTone *= mix(leafage(bed * 7.0, tufts), 0.92, smoothstep(0.35, 0.9, grainSize));
 }
 float isGlass = step(99.5, vCode) * step(vCode, 199.5);
 float isChrome = step(${CHROME_CODE}.0 - 0.5, vCode) * step(vCode, ${CHROME_CODE}.0 + 0.5);
