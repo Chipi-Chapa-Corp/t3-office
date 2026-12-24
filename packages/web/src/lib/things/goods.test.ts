@@ -9,6 +9,7 @@ import { Kit } from "../world/kitMesh.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Placement } from "../world/plan.ts";
 import { stepsInside } from "../world/testing/shopFloor.ts";
+import { LOOSE_PROPS } from "../world/solids.ts";
 import { openWorkshop } from "../world/workshop.ts";
 import { specOf } from "./catalog.ts";
 import { ARM_REACH, Shelves } from "./goods.ts";
@@ -55,6 +56,16 @@ describe("goods on the shelves of the town", () => {
       });
     });
     expect(moved).toEqual([]);
+  });
+
+  it("stands in the way only until somebody carries it off, when it is a prop of its own", () => {
+    const whole = new Set(kit.names.filter((name) => kit.goodsOf(name).length === 1 && kit.goodsOf(name)[0]!.count === kit.modelOf(name).count));
+    expect(whole).toEqual(LOOSE_PROPS);
+    const lantern = shelved.find(({ asset }) => asset === "lantern")!;
+    const alone = new Shelves(kit, () => null);
+    alone.add([lantern], { leaveOut: () => undefined });
+    expect(alone.bodies(() => false)).toHaveLength(1);
+    expect(alone.bodies(() => true)).toEqual([]);
   });
 
   it("offers nothing through a wall, above the arm or already taken", () => {

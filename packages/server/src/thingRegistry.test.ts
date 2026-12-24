@@ -252,4 +252,17 @@ describe("things people move", () => {
     expect(things.get(watched)).not.toBeNull();
     expect(things.heldBy("bob")?.id).toBe("goods:bread_rack-0-0-0-1");
   });
+
+  it("do not fill the town up even while somebody stands there and watches", () => {
+    const { things, after } = open(["ann"], null, () => true);
+    const hardLimit = MOST_LYING.goods! * 2;
+    for (let i = 0; i <= hardLimit; i += 1) {
+      const id = `goods:fruit_stall-0-0-0-${i + 1}`;
+      things.take(id, "ann", false);
+      things.put({ ...put("hall"), id }, "ann");
+      after(1);
+    }
+    expect(things.list()).toHaveLength(hardLimit);
+    expect(things.get("goods:fruit_stall-0-0-0-1")).toBeNull();
+  });
 });

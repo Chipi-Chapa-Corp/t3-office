@@ -17,6 +17,7 @@ const FLAT_HAND = 0.1;
 const HAND = 0.05;
 const EDGE = 0.035;
 const LOOSELY = 0.004;
+const STUMBLED_OVER = 0.3;
 const CANOPY_GIVES = 0.3;
 const ARM_DOWN: Vec = [-0.36, 0.9, 0.12];
 const FOREARM_BELOW = 0.2;
@@ -114,7 +115,7 @@ function stretchedBy(stretch: Vec, { foot, turn, size, girth }: GoodShape): Good
 export function smallThing(model: string, carved: GoodShape, { name, material, isRound }: GoodWords, stretch: Vec): ThingSpec {
   const shape = stretchedBy(stretch, carved);
   const size: Vec = [...shape.size];
-  const [, h, d] = size;
+  const [w, h, d] = size;
   const handling = handlingOf(size, [...shape.girth.half]);
   const origin = isRound ? h / 2 : 0;
   const homeward = new THREE.Matrix4()
@@ -126,7 +127,8 @@ export function smallThing(model: string, carved: GoodShape, { name, material, i
   return {
     name,
     model,
-    isSolid: false,
+    isSolid: Math.min(...size) > STUMBLED_OVER,
+    shapes: [isRound ? { x: 0, z: 0, halfW: 0, halfD: 0, round: h / 2, bottom: -h / 2, top: h / 2 } : { x: 0, z: 0, halfW: w / 2, halfD: d / 2, round: 0, bottom: 0, top: h }],
     afloat: CALM,
     pieces: () => [{ asset: model, matrix: homeward }],
     paints: [0xffffff],

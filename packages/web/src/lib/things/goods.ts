@@ -1,11 +1,13 @@
-import type { ThingSpot } from "@t3-office/protocol";
+import type { Collider, ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { composeMatrix, type KitBatch } from "../world/kitBatch.ts";
 import { goodName, type PackedGood } from "../world/kitFormat.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
+import { LOOSE_PROPS } from "../world/solids.ts";
 import { GOOD_KINDS, type GoodKind } from "./goodKinds.ts";
 import { smallThing } from "./smallThing.ts";
+import { collideThing } from "./spots.ts";
 import type { ThingSpec } from "./thing.ts";
 
 export const GOODS = "goods";
@@ -75,7 +77,7 @@ interface LooseGood {
   readonly id: string;
   readonly spec: ThingSpec;
   readonly spot: ThingSpot;
-  readonly colliders: readonly [];
+  readonly colliders: readonly Collider[];
   readonly isVacant: false;
 }
 
@@ -146,10 +148,15 @@ export class Shelves {
     if (known) return known;
     const goods = this.#kit.goodsOf(shelf.placement.asset).flatMap(({ foot }, i): LooseGood[] => {
       const id = `${GOODS}:${shelf.name}-${i + 1}`;
-      return foot[1] > ARM_REACH ? [] : [{ id, spec: goodSpec(id)!, spot: this.homeOf(id)!, colliders: [], isVacant: false }];
+      const [spec, spot] = [goodSpec(id)!, this.homeOf(id)!];
+      return foot[1] > ARM_REACH ? [] : [{ id, spec, spot, colliders: LOOSE_PROPS.has(shelf.placement.asset) ? collideThing(spec, spot) : [], isVacant: false }];
     });
     this.#lying.set(shelf, goods);
     return goods;
+  }
+
+  bodies(isAway: (id: string) => boolean): Collider[] {
+    return [...this.#byName.values()].flatMap((shelf) => (LOOSE_PROPS.has(shelf.placement.asset) ? this.#goodsOn(shelf).flatMap(({ id, colliders }) => (isAway(id) ? [] : colliders)) : []));
   }
 
   empty(away: Iterable<string>): void {

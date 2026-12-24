@@ -36,6 +36,10 @@ export class Kit {
     });
   }
 
+  get names(): readonly string[] {
+    return [...this.#ids.keys()];
+  }
+
   idOf(name: string): number | undefined {
     return this.#ids.get(name);
   }

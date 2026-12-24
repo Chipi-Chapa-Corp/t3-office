@@ -139,6 +139,7 @@ export class ThingStage {
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   readonly #stocked = new Map<string, Shelves>();
+  readonly #isAway = (id: string): boolean => this.#store.get(id) !== null;
   #moved: KitBatch | null = null;
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
@@ -175,13 +176,12 @@ export class ThingStage {
   }
 
   goodsNear(x: number, z: number, reach: number): readonly FoundThing[] {
-    const isAway = (id: string) => this.#store.get(id) !== null;
-    return [...this.#stocked.values()].flatMap((shelves) => shelves.around(x, z, reach, isAway));
+    return [...this.#stocked.values()].flatMap((shelves) => shelves.around(x, z, reach, this.#isAway));
   }
 
   bodiesNear(x: number, z: number): Collider[] {
     const isNear = ({ spot: { at } }: FoundThing) => Math.hypot(at[0] - x, at[2] - z) < NEAR;
-    return this.loose.filter(isNear).flatMap(({ spec, spot }) => collideThing(spec.model, spot));
+    return this.loose.filter(isNear).flatMap(({ spec, spot }) => collideThing(spec, spot));
   }
 
   get eaten(): readonly ThingHome[] {
@@ -266,7 +266,11 @@ export class ThingStage {
     this.#drawn = null;
   }
 
-  stock(section: string, shelves: Shelves): void {
+  get isStocked(): boolean {
+    return this.#stocked.has("town");
+  }
+
+  stock(section: "office" | "town", shelves: Shelves): void {
     this.#stocked.set(section, shelves);
     this.#drawn = null;
   }
@@ -380,7 +384,7 @@ export class ThingStage {
     this.#flying = flying;
     this.#carried = carried;
     this.#settled = settled;
-    this.#colliders = new ColliderField([...resting, ...landed].flatMap(({ colliders }) => colliders));
+    this.#colliders = new ColliderField([...[...resting, ...landed].flatMap(({ colliders }) => colliders), ...[...this.#stocked.values()].flatMap((shelves) => shelves.bodies(this.#isAway))]);
     if (kit) this.#draw(kit, placements);
     for (const { spec, first, place, motion } of settled) this.#pose(spec, first, place, motion);
     this.animate();
@@ -484,7 +488,7 @@ export class ThingStage {
   }
 
   #rest(id: string, spec: ThingSpec, spot: ThingSpot): FoundThing {
-    return { id, spec, spot, isVacant: false, colliders: spec.isSolid ? collideThing(spec.model, spot) : [] };
+    return { id, spec, spot, isVacant: false, colliders: spec.isSolid ? collideThing(spec, spot) : [] };
   }
 
   #locate(frame: ThingFrame, spot: ThingSpot): ThingSpot | null {

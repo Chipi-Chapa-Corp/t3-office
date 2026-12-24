@@ -16,6 +16,7 @@ import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "salvia", "echinacea", "allium", "yarrow", "sedum", "astilbe", "feather_reed", "moor_grass", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon_canopy", "balloon_flame", "balloon_rope", "bunting", "string_lights", "laundry", "ivy", "tree_pit", "petal_drift", "sparrow", "sparrow_wing"]);
 export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["shop_bell", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector"]);
 export const DOOR_LEAVES: ReadonlySet<string> = new Set(["door_timber", "door_arches", "door_steel"]);
+export const LOOSE_PROPS: ReadonlySet<string> = new Set(["lantern", "small_plant", "teddy"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
 const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
@@ -32,7 +33,7 @@ function isSolidProp(asset: string): asset is SolidProp {
 export function collideProps(placements: readonly Placement[]): Collider[] {
   return placeSolids(
     placements.flatMap(({ asset, x, y, z, rotY, scale }) => {
-      if (!isSolidProp(asset)) return [];
+      if (!isSolidProp(asset) || LOOSE_PROPS.has(asset)) return [];
       const [sx, sy, sz] = typeof scale === "number" ? [scale, scale, scale] : scale;
       return [{ model: asset, x, y, z, rotY, sx, sy, sz }];
     }),

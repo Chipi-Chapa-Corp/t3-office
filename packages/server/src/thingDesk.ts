@@ -15,6 +15,7 @@ import { ThingRegistry } from "./thingRegistry.ts";
 
 const TIDY_EVERY_MS = 10_000;
 const IN_SIGHT = 15 / WORLD_SCALE;
+const DOZES_OFF_AFTER_MS = 3 * 60_000;
 const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest | ThingSignal)["type"]>([
   "take_thing",
   "use_thing",
@@ -38,6 +39,7 @@ export class ThingDesk {
   readonly #broadcast: (message: ServerMessage) => void;
   readonly #timer: ReturnType<typeof setInterval>;
   readonly #leftAround = new Map<string, Pick<AvatarState, "x" | "y">>();
+  #stood: ReadonlyMap<string, Pick<AvatarState, "x" | "y"> & { readonly since: number }> = new Map();
 
   constructor(filePath: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void) {
     this.things = new ThingRegistry(filePath);
@@ -89,16 +91,29 @@ export class ThingDesk {
   }
 
   tidy(): void {
+    const awake = this.#whoIsAwake();
     const ids = this.things.sendHome({
       layout: this.#office.getLayout(),
       isPresent: (avatarId) => this.#office.getAvatar(avatarId) !== null,
       isWatched: (id) => {
         const around = this.#leftAround.get(id);
-        return around !== undefined && this.#office.getAvatars().some(({ x, y }) => Math.hypot(x - around.x, y - around.y) < IN_SIGHT);
+        return around !== undefined && awake.some(({ x, y }) => Math.hypot(x - around.x, y - around.y) < IN_SIGHT);
       },
     });
     for (const id of ids) this.#leftAround.delete(id);
     if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
+  }
+
+  #whoIsAwake(): AvatarState[] {
+    const now = Date.now();
+    const avatars = this.#office.getAvatars();
+    this.#stood = new Map(
+      avatars.map(({ id, x, y }) => {
+        const before = this.#stood.get(id);
+        return [id, before?.x === x && before.y === y ? before : { x, y, since: now }];
+      }),
+    );
+    return avatars.filter(({ id }) => now - this.#stood.get(id)!.since < DOZES_OFF_AFTER_MS);
   }
 
   stop(): void {

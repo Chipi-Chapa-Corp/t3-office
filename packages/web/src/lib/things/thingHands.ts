@@ -154,7 +154,7 @@ export class ThingHands {
   }
 
   pressUse(world: HandsWorld, rivalDistance: number): boolean {
-    const held = this.#store.heldBy(world.selfId);
+    const held = this.#held(world.selfId);
     if (!held) return this.#reachOut(world) || this.#takeNearest(world, rivalDistance, true);
     if (this.#putBack(held, world)) return true;
     const spec = specOf(held.id)!;
@@ -180,7 +180,7 @@ export class ThingHands {
   }
 
   pressCarry(world: HandsWorld, rivalDistance: number): boolean {
-    const held = this.#store.heldBy(world.selfId);
+    const held = this.#held(world.selfId);
     if (!held) return this.#strikeNearest(world, rivalDistance) || this.#takeNearest(world, rivalDistance, false) || this.#takeOff(world);
     const spec = specOf(held.id)!;
     if (this.#putBack(held, world)) return true;
@@ -191,12 +191,12 @@ export class ThingHands {
 
   pressSight(world: HandsWorld): boolean {
     if (!world.sight) return false;
-    const held = this.#store.heldBy(world.selfId);
+    const held = this.#held(world.selfId);
     return held ? this.#putBack(held, world, true) : this.#takeNearest(world, Infinity, true, true);
   }
 
   pressSignal(code: string, { selfId }: HandsWorld): boolean {
-    const held = this.#store.heldBy(selfId);
+    const held = this.#held(selfId);
     const use = held?.isUsed && specOf(held.id)!.use;
     if (!use || (use.type !== "ride" && use.type !== "play")) return false;
     const signal = use.signals.keys[code];
@@ -210,7 +210,7 @@ export class ThingHands {
   }
 
   skatingOf(avatarId: string): Skating | null {
-    const held = this.#store.heldBy(avatarId);
+    const held = this.#held(avatarId);
     const use = held?.isUsed ? specOf(held.id)!.use : null;
     const tricks = use?.type === "ride" ? tricksOn(use.on) : null;
     if (!tricks) this.#skating = null;
@@ -220,7 +220,7 @@ export class ThingHands {
 
   putDown(world: HandsWorld, leaned: ThingSpot | null = null): boolean {
     const { self, selfId, colliders } = world;
-    const held = this.#store.heldBy(selfId);
+    const held = this.#held(selfId);
     if (!held) return false;
     const spec = specOf(held.id)!;
     const laid = findSpot(spec, spec.rests.put, this.#wishFor(held, spec, world), world);
@@ -234,22 +234,23 @@ export class ThingHands {
   }
 
   lose(world: HandsWorld, { velocity, spin }: Toss): void {
-    const held = this.#store.heldBy(world.selfId);
+    const held = this.#held(world.selfId);
     const carriage = held && this.#carriageOf(world.selfId, held.id);
     if (carriage) this.#letGo(held.id, letFly(specOf(held.id)!, { ...releasedFrom(carriage), velocity, spin }, world), world);
   }
 
   isWritable({ selfId }: HandsWorld): boolean {
-    const held = this.#store.heldBy(selfId);
+    const held = this.#held(selfId);
     return held !== null && specOf(held.id)!.isPaper === true;
   }
 
   write(note: string, world: HandsWorld): void {
-    if (this.isWritable(world)) this.#ask({ type: "write_thing", id: this.#store.heldBy(world.selfId)!.id, note }, world);
+    if (this.isWritable(world)) this.#ask({ type: "write_thing", id: this.#held(world.selfId)!.id, note }, world);
   }
 
   live(world: HandsWorld): void {
-    const held = this.#store.heldBy(world.selfId);
+    this.#returnUnknown(world);
+    const held = this.#held(world.selfId);
     const spec = held && specOf(held.id)!;
     const use = spec?.use;
     if (use?.type === "pour" && held!.isUsed) this.#water(held!, world);
@@ -270,20 +271,20 @@ export class ThingHands {
   }
 
   isWishingForSeat({ selfId }: HandsWorld): boolean {
-    const held = this.#store.heldBy(selfId);
+    const held = this.#held(selfId);
     const use = held && !held.isUsed && specOf(held.id)!.use;
     if (!use) return false;
     return use.type === "read" || (use.type === "consume" && use.isMeal && held.step < use.portions);
   }
 
   noticed(world: HandsWorld, rivalDistance: number): string | null {
-    const nearest = this.#store.heldBy(world.selfId) ? null : this.#nearest(world, rivalDistance, this.#offered(world));
+    const nearest = this.#held(world.selfId) ? null : this.#nearest(world, rivalDistance, this.#offered(world));
     return nearest && !nearest.isVacant ? nearest.id : null;
   }
 
   hint(world: HandsWorld, rivalDistance: number): ThingHint | null {
     const { self, selfId, elevation } = world;
-    const held = this.#store.heldBy(selfId);
+    const held = this.#held(selfId);
     const isFresh = world.isByTouch || performance.now() - this.#changedAt < HINT_LINGERS_MS;
     const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
     const place = held && this.#placeFor(held, world);
@@ -325,6 +326,16 @@ export class ThingHands {
       if (score < least) [best, least] = [thing, score];
     }
     return best;
+  }
+
+  #held(avatarId: string): HeldThing | null {
+    const held = this.#store.heldBy(avatarId);
+    return held && specOf(held.id) ? held : null;
+  }
+
+  #returnUnknown(world: HandsWorld): void {
+    const held = this.#store.heldBy(world.selfId);
+    if (held && this.#stage.isStocked && !specOf(held.id)) this.#ask({ type: "return_thing", id: held.id }, world);
   }
 
   #offered({ self }: HandsWorld): readonly FoundThing[] {
