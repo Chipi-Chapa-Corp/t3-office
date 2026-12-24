@@ -71,6 +71,10 @@ jobs:
           podman build --target stt-models -t stt-models .
           podman run --rm stt-models tar -cC /opt/stt . | tar -xC ~/.cache/stt-models
 
+      - name: Install ffmpeg, which decodes every voice in a call
+        if: steps.content.outputs.published != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+
       - name: Build, typecheck and test
         if: steps.content.outputs.published != 'true'
         run: |
