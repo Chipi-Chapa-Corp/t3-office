@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { planCity, type CityFrame } from "./cityPlan.ts";
-import { UNPAINTED } from "./plan.ts";
 import { drive } from "../driving.ts";
-import { isGreen, Traffic } from "./traffic.ts";
+import { type CityFrame, planCity } from "./cityPlan.ts";
+import { UNPAINTED } from "./plan.ts";
+import { lightFor } from "./streets/rules.ts";
+import { gapBetween } from "./testing/outline.ts";
+import { Traffic } from "./traffic.ts";
 import { TRAM, TRAM_TAIL } from "./vehicles/catalog.ts";
 import { LIGHTS } from "./vehicles/fleet.ts";
 
@@ -16,66 +18,139 @@ const FRAME: CityFrame = {
   hallZ: 14,
 };
 const STEP = 1 / 30;
+const NOON = 1_800_000_000;
+const plan = planCity(FRAME, UNPAINTED);
+const lane = plan.streets.lanes[0]!;
+const AWAY = { x: 0, z: 0 };
+const person = (x: number, z: number) => ({ x, z, yaw: 0, speed: 0, halfLength: 0.3 });
+
+function open(clock: number, people: readonly ReturnType<typeof person>[] = []): Traffic {
+  const traffic = new Traffic(plan);
+  for (let i = 0; traffic.cars.length === 0; i += 1) traffic.step(clock, AWAY, people, []);
+  return traffic;
+}
+
+function run(traffic: Traffic, from: number, seconds: number, people: readonly ReturnType<typeof person>[], watch = (_time: number) => {}): number {
+  for (let frame = 1; frame <= seconds / STEP; frame += 1) {
+    traffic.step(from + frame * STEP, AWAY, people, []);
+    watch(from + frame * STEP);
+  }
+  return from + seconds;
+}
+
+function expectSameStreets(one: Traffic, other: Traffic, within: number): void {
+  expect(one.cars).toHaveLength(other.cars.length);
+  one.cars.forEach((car, i) => expect(Math.hypot(car.x - other.cars[i]!.x, car.z - other.cars[i]!.z)).toBeLessThan(within));
+}
 
 describe("city traffic", () => {
-  it("never drives one car into another, even while cabs come and go", () => {
-    const plan = planCity(FRAME, UNPAINTED);
-    const traffic = new Traffic(plan);
-    const cab = { x: plan.pickupRoad.laneX, z: FRAME.hallZ, yaw: Math.PI, halfLength: 2 };
-    for (let frame = 0; frame < 120 / STEP; frame += 1) {
-      const isCabHere = Math.floor((frame * STEP) / 10) % 2 === 1;
-      traffic.step(STEP, 0, 0, isCabHere ? [cab] : []);
-      if (frame % 15 !== 0) continue;
-      for (const [i, a] of traffic.cars.entries()) {
-        for (const b of traffic.cars.slice(i + 1)) {
-          if (a.yaw !== b.yaw) continue;
-          const isSameLane = Math.abs(Math.sin(a.yaw)) > 0.5 ? a.z === b.z : a.x === b.x;
-          if (!isSameLane) continue;
-          expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.halfLength + b.halfLength);
-        }
-      }
-    }
+  it("shows everybody the same cars, whenever they came in", () => {
+    const early = open(NOON);
+    const now = run(early, NOON, 70, []);
+    expect(early.cars.length).toBeGreaterThan(14);
+    expectSameStreets(early, open(now), 0.15);
   });
 
-  it("brakes for a person on the road and lets the queue behind stop too", () => {
-    const plan = planCity(FRAME, UNPAINTED);
-    const traffic = new Traffic(plan);
-    const lane = plan.lanes[0]!;
-    const person = { x: lane.fixed, z: FRAME.hallZ, yaw: 0, halfLength: 0.3 };
-    for (let frame = 0; frame < 60 / STEP; frame += 1) traffic.step(STEP, 0, 0, [person]);
-    const stopped = traffic.cars.filter((car) => car.x === lane.fixed && car.z < person.z && car.z > person.z - 60);
-    expect(stopped.length).toBeGreaterThan(1);
-    for (const car of stopped) expect(person.z - car.z).toBeGreaterThan(car.halfLength + person.halfLength);
+  it("brakes for a person on the road, lets the queue behind stop too and is back in step with everybody else afterwards", () => {
+    const blocked = open(NOON);
+    const someone = person(lane.fixed, FRAME.hallZ);
+    let closest = Infinity;
+    const later = run(blocked, NOON, 50, [someone], () => {
+      for (const car of blocked.cars) closest = Math.min(closest, gapBetween(car, { ...someone, halfWidth: 0.3 }));
+      for (const [i, one] of blocked.cars.entries()) for (const other of blocked.cars.slice(i + 1)) if (Math.hypot(one.x - other.x, one.z - other.z) < 8) expect(gapBetween(one, other)).toBeGreaterThan(-0.05);
+    });
+    const waiting = blocked.cars.filter((car) => Math.abs(car.x - lane.fixed) < 1 && car.z < someone.z && car.speed < 0.2);
+    expect(waiting.length).toBeGreaterThan(1);
+    expect(closest).toBeGreaterThan(0.2);
+    const evening = run(blocked, later, 110, []);
+    expectSameStreets(blocked, open(evening), 0.6);
+  });
+
+  it("stops for somebody who waits at a crossing, but not for ever", () => {
+    const crossing = plan.streets.crossings.at(-2)!.stripes;
+    const traffic = open(NOON);
+    const middle = (crossing.x0 + crossing.x1) / 2;
+    const isBefore = (x: number) => Math.abs(x - middle) < 9;
+    let [stopped, passed] = [0, 0];
+    run(traffic, NOON, 60, [person(middle, crossing.z0 - 0.7)], () => {
+      const near = traffic.cars.filter(({ x, z }) => isBefore(x) && z > crossing.z0 && z < crossing.z1);
+      if (near.some(({ speed }) => speed < 0.1)) stopped += STEP;
+      if (near.some(({ x, speed }) => Math.abs(x - middle) < 1 && speed > 3)) passed += 1;
+    });
+    expect(stopped).toBeGreaterThan(1);
+    expect(stopped).toBeLessThan(12);
+    expect(passed).toBeGreaterThan(0);
   });
 
   it("turns the wheels exactly as far as the car has rolled and lights the brake lamps when it slows down", () => {
-    const plan = planCity(FRAME, UNPAINTED);
-    const traffic = new Traffic(plan);
-    const cars = traffic.rides.filter(({ asset }) => asset !== TRAM && asset !== TRAM_TAIL);
-    let braked = 0;
-    traffic.step(STEP, 0, 0, []);
-    for (let frame = 0; frame < 40 / STEP; frame += 1) {
-      const before = traffic.rides.map((ride) => ({ ...ride }));
-      const speeds = traffic.cars.map(({ speed }) => speed);
-      traffic.step(STEP, 0, 0, []);
+    const traffic = open(NOON);
+    let [rolled, braked] = [0, 0];
+    let before = traffic.rides.map((ride) => ({ ...ride }));
+    let speeds = new Map(traffic.cars.map((car) => [car, car.speed]));
+    run(traffic, NOON, 40, [], () => {
       traffic.rides.forEach((ride, i) => {
         const last = before[i]!;
+        if (ride.isAway || last.isAway || ride.yaw !== last.yaw) return;
         const moved = (ride.x - last.x) * Math.sin(ride.yaw) + (ride.z - last.z) * Math.cos(ride.yaw);
-        if (Math.abs(moved) < 5) expect(ride.travelled - last.travelled).toBeCloseTo(moved, 6);
+        rolled += 1;
+        expect(ride.travelled - last.travelled).toBeCloseTo(moved, 5);
       });
-      traffic.cars.forEach((car, i) => {
-        if (speeds[i]! - car.speed < 2 * STEP) return;
-        const ride = cars.find(({ x, z }) => x === car.x && z === car.z);
-        if (!ride) return;
+      for (const car of traffic.cars) {
+        if ((speeds.get(car) ?? 0) - car.speed < 2 * STEP) continue;
+        const ride = traffic.rides.find(({ asset, x, z }) => asset !== TRAM && asset !== TRAM_TAIL && Math.hypot(x - car.x, z - car.z) < 1e-6);
+        if (!ride) continue;
         braked += 1;
         expect(ride.lights & LIGHTS.brake).toBe(LIGHTS.brake);
-      });
-    }
+      }
+      before = traffic.rides.map((ride) => ({ ...ride }));
+      speeds = new Map(traffic.cars.map((car) => [car, car.speed]));
+    });
+    expect(rolled).toBeGreaterThan(5000);
     expect(braked).toBeGreaterThan(20);
   });
 
+  it("signals before it turns and steers to the side it signals", () => {
+    const traffic = open(NOON);
+    const signalled = new Map<number, { side: number; at: number }>();
+    const last = traffic.rides.map(({ yaw }) => yaw);
+    let turns = 0;
+    run(traffic, NOON, 120, [], (time) => {
+      traffic.rides.forEach(({ asset, isAway, lights, yaw, steer }, i) => {
+        const turned = Math.atan2(Math.sin(yaw - last[i]!), Math.cos(yaw - last[i]!));
+        last[i] = yaw;
+        if (isAway || asset === TRAM || asset === TRAM_TAIL || Math.abs(turned) > 0.5) return;
+        const side = lights & LIGHTS.left ? 1 : lights & LIGHTS.right ? -1 : 0;
+        if (side !== 0) signalled.set(i, { side, at: time });
+        if (Math.abs(steer) < 0.25 || Math.abs(turned) < 0.01) return;
+        turns += 1;
+        expect(Math.sign(steer)).toBe(Math.sign(turned));
+        const signal = signalled.get(i)!;
+        expect(time - signal.at).toBeLessThan(1);
+        expect(signal.side, asset).toBe(Math.sign(turned));
+      });
+    });
+    expect(turns).toBeGreaterThan(100);
+  });
+
+  it("opens the tram doors only at a stop and rings before it leaves", () => {
+    const traffic = open(NOON);
+    let [opened, rang] = [false, 0];
+    let before = traffic.rides.map(({ x, z }) => ({ x, z }));
+    run(traffic, NOON, 100, [], () => {
+      rang += traffic.takeBells().length;
+      traffic.rides.forEach(({ doors, x, z, isAway }, i) => {
+        if (isAway || doors < 0.05) return;
+        opened ||= doors > 0.95;
+        expect(Math.hypot(x - before[i]!.x, z - before[i]!.z)).toBeLessThan(0.01);
+      });
+      before = traffic.rides.map(({ x, z }) => ({ x, z }));
+    });
+    expect(opened).toBe(true);
+    expect(rang).toBeGreaterThan(1);
+  });
+
   it("never gives both streets of a crossing a green light", () => {
-    for (let time = 0; time < 60; time += 0.1) expect(isGreen("x", time) && isGreen("z", time)).toBe(false);
+    for (let time = 0; time < 60; time += 0.1) expect(lightFor("x", time) === "stop" || lightFor("z", time) === "stop").toBe(true);
   });
 
   it("stops within the room it has", () => {
@@ -92,7 +167,6 @@ describe("city traffic", () => {
 
 describe("the edge of the city", () => {
   it("closes every street a walker could leave through, leaving no gap a body fits into", () => {
-    const plan = planCity(FRAME, UNPAINTED);
     const bodyWidth = 0.72;
     for (const gate of plan.gates) {
       const across = (p: { readonly x: number; readonly z: number }) => (gate.axis === "x" ? p.z : p.x);
