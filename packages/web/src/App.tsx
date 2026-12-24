@@ -113,6 +113,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
+import { BenchStore } from "./lib/benchStore.ts";
 import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -130,15 +131,16 @@ import {
 } from "./lib/keyboardShortcuts.ts";
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { announceJoined, leaveAfterHandover, useLiveUpdate } from "./lib/liveUpdate.tsx";
-import { useSurvivingState } from "./lib/pageState.ts";
+import { useSurvivingState } from "./lib/survivingState.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
-import { joinMessage, RoomClient } from "./lib/roomClient.ts";
+import { joinMessage } from "./lib/earlyJoin.ts";
+import { RoomClient } from "./lib/roomClient.ts";
 import { releaseAll } from "./lib/releases.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
-import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
+import { type AudioMixerVolumes, OfficeSoundEngine, startBrowserAudioService } from "./lib/soundEngine.ts";
 import { makeNoiseAside } from "./lib/soundNoiseWorker.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
@@ -296,6 +298,8 @@ export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const thingStore = useMemo(() => new ThingStore(), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const serverClockOffsetRef = useRef(0);
+  const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -515,7 +519,6 @@ export function App() {
   const receivedAvailableThreadsRef = useRef(availableThreads);
   const receivedFurnitureRef = useRef(furniture);
   const receivedVakhterRef = useRef(vakhter);
-  const serverClockOffsetRef = useRef(0);
   const furnitureRef = useRef(furniture);
   furnitureRef.current = furniture;
   const layoutRef = useRef(layout);
@@ -555,6 +558,7 @@ export function App() {
 
   useEffect(() => {
     if (!sceneReady) return;
+    startBrowserAudioService();
     const unlockOnGesture = () => {
       soundEngine.unlock();
     };
@@ -778,6 +782,7 @@ export function App() {
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
+          benchStore.setAll(msg.benches, msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -805,6 +810,10 @@ export function App() {
         }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
           arcadeStore.hear(msg);
+          return;
+        }
+        if (msg.type === "bench_updated") {
+          benchStore.hear(msg.bench);
           return;
         }
         if (msg.type === "thing_updated") {

@@ -5,7 +5,7 @@ import { findChairSpot, findSpotBesideChair } from "./agentRide3d.ts";
 import { NO_DETOUR, type WalkPoint, type Walker, findWalkRoute, getWalkerLimbs, stepWalk } from "./agentWalk3d.ts";
 import { resolveCircleCollisions } from "./collisions.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "./office3dBuilder.ts";
-import { createMap } from "./physics/testing/officeMap.ts";
+import { createMap, createMapOfRooms } from "./physics/testing/officeMap.ts";
 
 const DT = 1 / 60;
 const BODY_RADIUS = 8;
@@ -64,6 +64,7 @@ describe("agents walking through a real office", () => {
     ["1 room", createMap(1, 3)],
     ["4 rooms", createMap(4, 3)],
     ["15 rooms", createMap(15, 5)],
+    ["rooms of 15, 25 and 40 subagents", createMapOfRooms([15, 25, 40])],
   ] as const;
 
   it.each(maps)("reach every desk and leave it at a steady pace without touching walls or furniture: %s", (_, layout) => {
