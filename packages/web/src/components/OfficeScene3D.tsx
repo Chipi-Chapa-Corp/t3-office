@@ -143,6 +143,7 @@ import {
 import { PLAYER_COLLISION_RADIUS, characterCollider, movePlayer } from "../lib/playerMotion.ts";
 import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
+import { Seating } from "../lib/people/seating.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { findTelescope, hintToPeer, scopeOf } from "../lib/world/lookout.ts";
@@ -376,6 +377,7 @@ interface PlayerMeshRig {
   readonly idle: Idle;
   readonly gesturing: Gesturing;
   readonly standing: Standing;
+  readonly seating: Seating;
   freeSides: readonly Side[];
   readonly bodyPivot: THREE.Object3D;
   readonly headPivot: THREE.Object3D;
@@ -805,6 +807,7 @@ function createPlayerRig(
     idle: new Idle(avatar.id, avatar.look),
     gesturing: new Gesturing(),
     standing: new Standing(),
+    seating: new Seating(),
     freeSides: SIDES,
     bodyPivot: skeleton.body,
     headPivot: skeleton.head,
@@ -5651,16 +5654,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.person.isWaving = rig.gesturing.isGreeting;
           const { partnerId } = rig.gesturing;
           const partner = partnerId === null || things.bearers.isRiding(partnerId) ? null : (playerRigsRef.current.get(partnerId) ?? null);
+          rig.person.partner = partner && partner.person;
+          rig.person.isMeetingHands = partner !== null && partner.freeSides.length > 0 && rig.gesturing.isMeetingHands;
           const isSettled = sittingId !== null || rig.standing.isLow;
           const isWithin = isSelf && viewpoint.isInsideHead;
           const prevYaw = rig.currentYaw;
           const prevBodyY = rig.bodyPivot.position.y;
 
-          if (townSeat && !(isSelf && pos)) {
-            [rig.root.position.x, rig.root.position.z] = slideOnto(rig.root.position, townSeat, dt);
-          } else {
-            const spot = isSelf && pos ? SCRATCH_SPOT.set(toWorldX(pos.x), 0, toWorldZ(pos.y)) : SCRATCH_SPOT.set(rig.targetX, 0, rig.targetZ);
-            if (partner && !isSettled) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ, rig.freeSides.length > 0, partner.freeSides.length > 0);
+          const spot = isSelf && pos ? SCRATCH_SPOT.set(toWorldX(pos.x), 0, toWorldZ(pos.y)) : SCRATCH_SPOT.set(rig.targetX, 0, rig.targetZ);
+          if (partner && !isSettled) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ, rig.freeSides.length > 0, partner.freeSides.length > 0);
+          const attentiveStand = Boolean(listenerTarget && seat && !townSeat);
+          const { x: seatX, z: seatZ, yaw: seatYaw } = townSeat ?? { x: spot.x, z: spot.z, yaw: seatRot ?? rig.currentYaw };
+          const chair = seat && seat.height !== null ? { floor: seat.floor, height: seat.height, posture: seat.posture, x: seatX, z: seatZ, yaw: seatYaw } : null;
+          if (townSeat && isCarried) {
+            rig.seating.ride(townSeat);
+            [rig.root.position.x, rig.root.position.z] = isSelf && pos ? [spot.x, spot.z] : slideOnto(rig.root.position, townSeat, dt);
+          } else if (!rig.seating.move(rig.root.position, spot, chair, attentiveStand || seat?.height === 0, rig.currentYaw, rig.bearer, dt)) {
             const catchUp = isSelf && pos ? 1 : Math.min(1, dt * 12);
             rig.root.position.x += (spot.x - rig.root.position.x) * catchUp;
             rig.root.position.z += (spot.z - rig.root.position.z) * catchUp;
@@ -5742,8 +5751,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const steepest = isRider ? Math.PI / 2 : 0.55;
             rampSlopePitch = -Math.max(-steepest, Math.min(steepest, Math.atan(alongSlope)));
           }
-        const floorY = sittingId ? seat?.floor ?? 0 : getWalkerFloorY(rig.root);
-        const aboveFloor = sittingId ? 0 : rampExtraY;
+        const floorY = rig.seating.floor ?? getWalkerFloorY(rig.root);
+        const aboveFloor = rig.seating.floor === null ? rampExtraY : 0;
         const wasAboveFloor = rig.root.position.y - rig.floorY;
         const settling = Math.min(1, dt * 18);
         rig.floorY += townSeat?.rose ?? 0;
@@ -5757,7 +5766,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const mvx = rig.root.position.x - rig.lastX;
           const mvz = rig.root.position.z - rig.lastZ;
           const speedDist = Math.hypot(mvx, mvz);
-          const moving = !sittingId && (isSelf ? selfMoving : speedDist > 0.6 * dt);
+          const moving = !rig.seating.isDown && (rig.seating.isWalking || (isSelf ? selfMoving : speedDist > 0.6 * dt));
           rig.lastX = rig.root.position.x;
           rig.lastZ = rig.root.position.z;
 
@@ -5773,6 +5782,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (isStunned) {
             if (isSelf && pos) desiredYaw = pos.angle;
           else if (speedDist > 0.5 * dt) desiredYaw = getFallYaw(mvx, mvz, fallsForward);
+        } else if (rig.seating.yaw !== null) {
+          desiredYaw = rig.seating.yaw;
         } else if (townSeat) {
           desiredYaw = townSeat.yaw;
           } else if (speakTarget && !moving) {
@@ -5801,7 +5812,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.bodyPivot.rotation.y = rig.currentYaw;
           rig.bodyPivot.rotation.z = 0;
           const usesLegs =
-            !sittingId &&
+            !rig.seating.isDown &&
           !isRider &&
             rig.fallen === 0 &&
             !isStunned;
@@ -5815,9 +5826,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const voice = avatarStore.voiceOf(avatar.id);
           rig.person.voice = inhaling ? 0 : voice || (shouting ? Math.abs(Math.sin(t * 18)) : 0);
 
-        const attentiveStand = Boolean(listenerTarget && seat && !townSeat && !moving);
-        const sitsOn = attentiveStand || seat?.height === 0 ? null : seat;
-        const sway = townSeat ? exteriorRef.current!.sways.carry(townSeat) : STILL;
+        const sitsOn = rig.seating.seatedOn(rig.bearer);
+        const sway = townSeat && sitsOn ? exteriorRef.current!.sways.carry(townSeat) : STILL;
         const seatOffset = sitsOn ? headDrop(sitsOn, rig.person.skeleton) : -rig.standing.loweredBy(rig.bearer);
 
           if (shouting && !inhaling) {
@@ -5929,7 +5939,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const [left, right] = hangArms(t);
           ({ arm: targetLeftArmX, spread: targetLeftArmZ, elbow: targetLeftElbowX } = left);
           ({ arm: targetRightArmX, spread: targetRightArmZ, elbow: targetRightElbowX } = right);
-            rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
+            rig.bodyPivot.position.y = Math.sin(t * 2.2) * 0.016;
           }
 
           if (inhaling) {
@@ -6185,13 +6195,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const shop = exteriorRef.current?.shops.roomAt(rig.root.position.x, rig.root.position.z);
             soundEngine.playFootstep(isInHall || shop?.decor.floor === "tiles" ? "stone" : "wood");
             }
-            rig.standing.step(moving ? null : avatar.stance, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
+            rig.standing.step(avatar.stance, moving, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
           } else {
             rig.standing.getUp();
             lerpJoint(rig.leftLeg, targetLeftLegX, 0, 0);
             lerpJoint(rig.rightLeg, targetRightLegX, 0, 0);
             lerpJoint(rig.leftKnee, targetLeftKneeX, 0, 0);
             lerpJoint(rig.rightKnee, targetRightKneeX, 0, 0);
+            rig.seating.bend(rig.bearer, rig.currentYaw, sway, dt);
           }
 
         rig.idle.reach(rig.bearer);
