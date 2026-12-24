@@ -1,7 +1,8 @@
 import { gzipSync } from "node:zlib";
-import { Color } from "three";
+import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../../bake/bakeVenue.ts";
+import { KIT_UNIT } from "../../world/kitFormat.ts";
 import { VoxelShade } from "../../world/voxelShade.ts";
 import { EMPTY_DRUM, MOST_IN_A_DRUM, MOST_SPOONS, pourSoap, putIn, readDrum, start, washOf, writeDrum } from "./drum.ts";
 import { DYES, dyedTogether } from "./dye.ts";
@@ -33,11 +34,11 @@ describe("a wash", () => {
 });
 
 describe("the dye", () => {
-  const isClose = (a: Color, b: Color) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b) < 0.02;
+  const isClose = (a: THREE.Color, b: THREE.Color) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b) < 0.02;
 
   it("keeps whites white among whites and colours true among their own", () => {
-    expect(isClose(dyedTogether([0, 0, 0]), new Color(DYES[0]))).toBe(true);
-    for (let dye = 1; dye < DYES.length; dye += 1) expect(isClose(dyedTogether([dye, dye]), new Color(DYES[dye]))).toBe(true);
+    expect(isClose(dyedTogether([0, 0, 0]), new THREE.Color(DYES[0]))).toBe(true);
+    for (let dye = 1; dye < DYES.length; dye += 1) expect(isClose(dyedTogether([dye, dye]), new THREE.Color(DYES[dye]))).toBe(true);
   });
 
   it("turns whites pink with one red sock, whatever the order", () => {
@@ -76,6 +77,40 @@ describe("the room", () => {
       expect(Math.hypot(across! - x, height! - up, -out! - into)).toBeLessThan(0.02);
       expect(middleOf(open[`door${k}`]!)[0]).toBeGreaterThan(x + 0.2);
     });
+  });
+
+  it("shows nobody the back of a surface, which a cut wall would paint dark", () => {
+    const shapes = new Map(Object.entries(MODELS).map(([name, make]) => {
+      const { position, index } = make().build();
+      const corners = Array.from(index).flatMap((corner) => [0, 1, 2].map((axis) => position[corner * 4 + axis]! / 32767));
+      return [name, new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(corners, 3))] as const;
+    }));
+    const seenFrom = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const standing = [...furnish(), ...Object.values(moving(9, washes.map((wash, i) => (i % 3 === 0 ? null : { ...wash, since: 0 })), 0, []))].filter(({ scale }) => scale![0] > 0);
+    const meshes = standing.map(({ asset, at, turn = 0, pitch = 0, roll = 0, scale = [1, 1, 1] }) => {
+      const mesh = new THREE.Mesh(shapes.get(asset), seenFrom);
+      mesh.name = asset;
+      mesh.position.set(...at);
+      mesh.rotation.set(pitch, turn, roll, "YXZ");
+      mesh.scale.set(...scale).multiplyScalar(KIT_UNIT);
+      mesh.updateMatrixWorld();
+      return mesh;
+    });
+    const caster = new THREE.Raycaster();
+    const backs = new Map<string, number>();
+    for (const [across, into] of [[-2.6, 5], [-1.8, 8.4], [1.3, 3.4], [3.9, 9.2], [0.4, 1.2]] as const) {
+      for (let i = 0; i < 600; i += 1) {
+        const height = -0.85 + (1.1 * (i + 0.5)) / 600;
+        const flat = Math.sqrt(1 - height * height);
+        const angle = i * 2.39996;
+        caster.set(new THREE.Vector3(across, 1.6, -into), new THREE.Vector3(Math.cos(angle) * flat, height, Math.sin(angle) * flat));
+        const [hit] = caster.intersectObjects(meshes);
+        if (!hit || hit.point.y > 2.3) continue;
+        const facing = hit.face!.normal.clone().transformDirection(hit.object.matrixWorld);
+        if (facing.dot(caster.ray.direction) > 0.08) backs.set(hit.object.name, (backs.get(hit.object.name) ?? 0) + 1);
+      }
+    }
+    expect(Object.fromEntries(backs)).toEqual({});
   });
 
   it("fits the budget of a venue", () => {
