@@ -17,8 +17,10 @@ const STANDING = [
   ["page", "Look at the page", "opened the page"],
   ["telescope", "Look through", "looked through"],
   ["egg", "Honk", "honked"],
+  ["kerb", "Whistle for a cab", "whistled"],
 ] as const;
 const SEATED = [
+  ["map", "Drive to the cinema", "drove off"],
   ["doorstep", "Get off", "got off"],
   ["barber", "Done", "stood up"],
   ["piano", "Stand up", "stood up"],
@@ -37,6 +39,14 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
   const does = (deed: string) => () => void done.push(deed);
   const seat: TownSeat = { id: "seat:barber_chair-0-0", x: 0, z: 0, yaw: 0, floor: 0, height: 0.5, posture: { verb: "Sit down" } as TownSeat["posture"], moved: [0, 0], rose: 0 };
   const carrier = { doorstep: () => (has("doorstep") ? [0, 0] : null) } as unknown as Carrier;
+  const cabs = {
+    ...carrier,
+    isAtKerb: () => has("kerb"),
+    hail: () => ({}),
+    whistle: () => undefined,
+    pointed: has("map") ? { name: "the cinema", take: does("drove off") } : null,
+    stopHere: does("asked to stop"),
+  };
   const placed = [has("sofa") && furniture("sofa", "sofa"), has("lamp") && furniture("lamp", "neon_sign")].filter((item) => item !== false);
   const around = {
     selfId: "me",
@@ -45,7 +55,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     feet: new THREE.Vector3(5, 0, 0),
     hasFreeHand: true,
     freeSeat: !sittingOnId && (has("seat") || has("tram seat")) ? seat : null,
-    ride: sittingOnId === "tram" ? { id: "tram", carrier } : null,
+    ride: sittingOnId === "tram" || sittingOnId === "cab" ? { id: sittingOnId, carrier: sittingOnId === "cab" ? cabs : carrier } : null,
     rivalDistance: Infinity,
     furniture: new Map(placed.map((item) => [item.id, item])),
     props: {
@@ -54,7 +64,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       onUseMirror: does("changed the look"),
       onInteractFurniture: (id: string) => done.push(`used ${id}`),
       onSelectStand: does("opened the page"),
-      send: does("petted"),
+      send: ({ type }: { readonly type: string }) => type === "pet_cat" && done.push("petted"),
     },
     body: {
       tellWhereIAm: () => undefined,
@@ -63,6 +73,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       getOff: does("got off"),
       sitDown: does("sat"),
       standUp: does("stood up"),
+      whistle: does("whistled"),
       aimPaint: () => (has("paint") ? does("painted") : null),
       lookThrough: does("looked through"),
       operate: ({ id }: PlacedFurniture) => done.push(`used ${id}`),
@@ -79,6 +90,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     },
     place: {
       balloon: null,
+      flow: { cabs },
       seatOf: () => (has("barber") ? seat : null),
       noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
       plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
@@ -93,7 +105,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
         return {};
       },
     },
-    viewpoint: { caption: [0, 0, 0] },
+    viewpoint: { caption: [0, 0, 0], isInsideHead: true },
     zaplatka: { hint: () => (has("cat") ? says("Pet Zaplatka") : null), isPettedBy: () => false },
     whiteboards: { near: () => (has("whiteboard") ? furniture("board", "whiteboard") : null) },
     pageBoards: { near: () => (has("page") ? { placement: { x: 0, z: 0, scale: 1 }, hit: {} } : null), open: () => true },
@@ -113,6 +125,9 @@ describe("what one can do here", () => {
   it.each([
     { on: "tram", features: ["doorstep", "thing", "egg"], verb: "Get off", deed: "got off" },
     { on: "tram", features: ["thing", "egg"], verb: "Take", deed: "took" },
+    { on: "cab", features: ["map", "doorstep", "egg"], verb: "Drive to the cinema", deed: "drove off" },
+    { on: "cab", features: ["doorstep", "thing"], verb: "Get off", deed: "got off" },
+    { on: "cab", features: ["thing", "egg"], verb: "Stop here", deed: "asked to stop" },
     { on: "seat:barber_chair-0-0", features: ["barber", "piano", "thing", "egg"], verb: "Done", deed: "stood up" },
     { on: "seat:stool-0-0", features: ["piano", "thing", "egg"], verb: "Stand up", deed: "stood up" },
     { on: "seat:bench-0-0", features: ["thing", "egg"], verb: "Take", deed: "took" },

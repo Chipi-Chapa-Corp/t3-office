@@ -5,7 +5,7 @@ import { Accord, isBehindOthers, settle, waitsForOthers } from "./accord.ts";
 import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
 import { Askings, CrossingWatch, findHazard, findHazards, findSpans, type Hazard, type Span, STEERS_ROUND, toHazards } from "./hazards.ts";
 import { Route } from "./route.ts";
-import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, lookAround, mayPullOut, type Mover } from "./rules.ts";
+import { advance, asideFor, type Build, enter, findTraffic, isBarred, isStanding, lookAround, mayPullOut, type Mover } from "./rules.ts";
 import type { Roster, VehicleName } from "./services.ts";
 import type { BayName, Streets } from "./streets.ts";
 import { PERIOD, type Reading, Recording } from "./timetable.ts";
@@ -29,6 +29,7 @@ const STANDS_BELOW = 0.2;
 const WALKING_PACE = 1.3;
 const ON_TIME = { place: 0.02, speed: 0.03 } as const;
 
+const ENTERS_WHILE = 3;
 const AT_WILL = { speed: Infinity, called: 0 } as const;
 
 export interface Hire {
@@ -121,8 +122,9 @@ export class LiveStreets {
     if (job.town !== this.town || !vehicle || this.#hires.get(job.vehicle)?.job.number === job.number) return;
     const route = new Route(Route.plan(this.streets, journeyOf(job)));
     this.#hires.set(job.vehicle, { job, route });
-    if (!vehicle.mover) return;
-    const mover = takeOver(vehicle.mover, route, job);
+    const isEntering = Math.abs(this.#time - job.time) < ENTERS_WHILE;
+    if (!vehicle.mover && !isEntering) return;
+    const mover = vehicle.mover ? takeOver(vehicle.mover, route, job) : { ...enter(route, vehicle.build), at: job.at, speed: job.speed };
     Object.assign(vehicle, { mover, isHired: true, trip: job.number, setOff: 0, isLate: true, owes: 0, cleared: 0, waited: 0, creepsTo: 0 });
   }
 

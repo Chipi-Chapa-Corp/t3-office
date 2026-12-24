@@ -120,13 +120,14 @@ export function layTurn(from: Lane, to: Lane, junction: Quad, { aside, swing, ri
 
 export class Streets {
   readonly #conflicts: ReadonlySet<string>;
-  readonly #numbers = new Map<string, number>();
+  readonly #numbers: ReadonlyMap<string, number>;
 
   constructor(
     readonly plan: StreetPlan,
     readonly conflicts = Streets.findConflicts(plan),
   ) {
     this.#conflicts = new Set(conflicts);
+    this.#numbers = new Map(Streets.#nameSegments(plan).map((id, number) => [id, number]));
   }
 
   static findConflicts(plan: StreetPlan): readonly string[] {
@@ -149,13 +150,21 @@ export class Streets {
   }
 
   numberOf(id: string): number {
-    const number = this.#numbers.get(id) ?? this.#numbers.size;
-    this.#numbers.set(id, number);
-    return number;
+    return this.#numbers.get(id)!;
   }
 
   isConflict(one: string, other: string): boolean {
     return this.#conflicts.has(`${one}|${other}`);
+  }
+
+  static #nameSegments({ lanes, junctions, bays }: StreetPlan): string[] {
+    const names = Object.entries(bays);
+    const indices = lanes.map((_, i) => i);
+    return [
+      ...indices.flatMap((lane) => Array.from({ length: junctions.length + names.length + 1 }, (_, k) => `${lane}/${k}`)),
+      ...junctions.flatMap((_, j) => indices.flatMap((from) => indices.map((to) => movement(j, from, to)))),
+      ...names.flatMap(([name, { spots }]) => [`${name}|`, ...spots.flatMap((_, spot) => [`${name}<${spot}`, `${name}=${spot}`, `${name}>${spot}`])]),
+    ];
   }
 
   static #trail(from: Lane, to: Lane, junction: Quad) {

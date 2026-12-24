@@ -40,6 +40,7 @@ export interface Body {
   readonly getOff: (doorstep: Spot) => void;
   readonly sitDown: (seat: TownSeat) => void;
   readonly standUp: () => void;
+  readonly whistle: () => void;
   readonly aimPaint: () => Press | null;
   readonly lookThrough: (telescope: Placement) => void;
   readonly operate: (item: PlacedFurniture) => void;

@@ -4,24 +4,25 @@ export const LOOKS_AT_SHEET = { zoom: 0.13, pitch: 0.62 } as const;
 const STANDING_STILL = 0.4;
 const SAYS_ABOVE = 2;
 
-export const offerCab: Offering = ({ self, at, ride, freeSeat, feet, place: { flow }, viewpoint, body, props }) => {
-  const { cabs } = flow;
-  if (ride?.carrier !== cabs) {
-    if (ride || self.sittingOnId || freeSeat || !feet || Math.hypot(self.vx, self.vy) > STANDING_STILL || !cabs.isAtKerb(at)) return null;
-    const order = cabs.hail(at);
-    return order && {
-      label: { at: [feet.x, feet.y + SAYS_ABOVE, feet.z], keys: [["E", "Whistle for a cab"]] },
-      press: () => {
-        cabs.whistle(order);
-        props.soundEngine.playWhistle();
-        props.send({ type: "gesture", gesture: "wave" });
-      },
-    };
-  }
-  const { caption } = viewpoint;
-  if (!viewpoint.isInsideHead) return { label: { at: caption, keys: [["E", "Look at the map"]] }, press: () => viewpoint.watch(LOOKS_AT_SHEET, cabs.headingOf(ride.id)) };
+export const offerWhistle: Offering = ({ self, at, feet, place: { flow: { cabs } }, body, props }) => {
+  if (self.sittingOnId || !feet || Math.hypot(self.vx, self.vy) > STANDING_STILL || !cabs.isAtKerb(at)) return null;
+  const order = cabs.hail(at);
+  return order && {
+    label: { at: [feet.x, feet.y + SAYS_ABOVE, feet.z], keys: [["E", "Whistle for a cab"]] },
+    press: () => {
+      cabs.whistle(order);
+      body.whistle();
+      props.send({ type: "gesture", gesture: "wave" });
+    },
+  };
+};
+
+export const offerCabRide: Offering = ({ ride, place: { flow: { cabs } }, viewpoint }) => {
+  if (ride?.carrier !== cabs) return null;
+  const at = viewpoint.caption;
+  if (!viewpoint.isInsideHead) return { label: { at, keys: [["E", "Look at the map"]] }, press: () => viewpoint.watch(LOOKS_AT_SHEET, cabs.headingOf(ride.id)) };
   const errand = cabs.pointed;
-  if (errand) return { label: { at: caption, keys: [["E", errand.name ? `Drive to ${errand.name}` : "Drive here"]] }, press: errand.take };
-  if (cabs.doorstep(ride.id)) return null;
-  return { label: { at: caption, keys: [["E", "Stop here"]] }, press: () => cabs.stopHere(ride.id) };
+  if (errand?.take) return { label: { at, keys: [["E", errand.name ? `Drive to ${errand.name}` : "Drive here"]] }, press: errand.take };
+  if (errand) return { label: { at, keys: [], note: "The cab cannot turn round here" }, press: null };
+  return cabs.doorstep(ride.id) ? null : { label: { at, keys: [["E", "Stop here"]] }, press: () => cabs.stopHere(ride.id) };
 };

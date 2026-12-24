@@ -1233,7 +1233,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       selfId,
       self,
       at: [toWorldX(self.x), toWorldZ(self.y)],
-      body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, aimPaint: aimPaintRef.current, lookThrough, operate, burst: spawnInteractionBurst },
+      body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, whistle: () => propsRef.current.soundEngine.playWhistle(), aimPaint: aimPaintRef.current, lookThrough, operate, burst: spawnInteractionBurst },
       feet: rig?.root.position ?? null,
       hasFreeHand: rig !== undefined && rig.freeSides.length > 0,
       freeSeat,

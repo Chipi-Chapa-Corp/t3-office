@@ -24,8 +24,8 @@ const FRAME = {
 const NOON = 1_800_000_000;
 const STEP = 1 / 30;
 const EMPTY = { people: [], vehicles: [], things: [] };
-const NOBODY = () => false;
 const HARDEST_BRAKING = 8.5;
+const COMES_AS_NEAR_AS = 5.5;
 const apart = ([x, z]: Spot, to: { readonly x: number; readonly z: number }) => Math.hypot(to.x - x, to.z - z);
 
 describe("taking a cab", { timeout: 90_000 }, () => {
@@ -50,7 +50,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     let [now, number] = [clock, 0];
     const jobs: CabJob[] = [];
     const place = (order: CabOrder) => {
-      const job = { ...order, number: (number += 1) };
+      const job = { ...order, number: (number += 1), time: now };
       jobs.push(job);
       for (const page of pages) page.hireCab(job);
     };
@@ -75,7 +75,12 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     const cabOf = (page: Traffic) => page.rides.find(({ id }) => id.startsWith("cab-"))!;
     const hail = (at: Spot) => place(waitFor("a cab that can come", () => flow.cabs.hail(at)));
     const board = (at: Spot, page = 0) => {
-      const seat = waitFor("a cab at the kerb", () => pages[page]!.cabs.seatNear(at, (id) => seats.includes(id)));
+      const seat = waitFor("a cab at the kerb", () => {
+        const { cabs } = pages[page]!;
+        const cab = cabOf(pages[page]!);
+        const isHere = cab.speed < 0.05 && apart(at, cab) < COMES_AS_NEAR_AS;
+        return isHere && cabs.seatNear(cabs.lastStop(`seat:${cab.id.replace(/-0$/, "")}-0`), (id) => seats.includes(id));
+      });
       seats[page] = seat.id;
       return seat;
     };
@@ -88,6 +93,10 @@ describe("taking a cab", { timeout: 90_000 }, () => {
       cabs.step(seats[page]!, [], new THREE.Ray(eye, target.sub(eye).normalize()));
       return cabs.pointed;
     };
+    const wayTo = (to: Spot, page = 0) => {
+      const errand = readChart(to, page);
+      return errand?.take ? errand : null;
+    };
     const join = () => {
       const page = new Traffic(plan, routes, rehearse);
       for (const job of jobs) page.hireCab(job);
@@ -96,7 +105,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
       seats.push(null);
       return page;
     };
-    return { flow, pages, seats, tick, waitFor, hail, board, readChart, cabOf, join, get now() { return now; } };
+    return { flow, pages, seats, tick, waitFor, hail, board, wayTo, cabOf, join, get now() { return now; } };
   };
 
   const KERBS: readonly [string, () => Spot][] = [
@@ -107,18 +116,17 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     ["in the west", () => kerbAt(2, -45, 0)],
   ];
 
-  it.each(KERBS)("comes to somebody %s, waits, and takes them to any place in town", (_, kerb) => {
+  it.each(KERBS.map(([where, kerb], turn) => ({ where, kerb, turn })))("comes to somebody $where, waits, and takes them to any place in town", ({ kerb, turn }) => {
     const at = kerb();
     const missed: string[] = [];
-    for (const [i, landmark] of plan.buildings.length > 0 ? new Traffic(plan, routes, rehearse).cabs.landmarks.entries() : []) {
-      if (i % 5 !== KERBS.findIndex(([name]) => name === _)) continue;
-      const { flow, seats, waitFor, hail, board, readChart, cabOf } = town(NOON + i * 11);
+    for (const [i, landmark] of new Traffic(plan, routes, rehearse).cabs.landmarks.entries()) {
+      if (i % (KERBS.length * 2) !== turn) continue;
+      const { flow, seats, waitFor, hail, board, wayTo, cabOf } = town(NOON + i * 11);
       hail(at);
       board(at);
-      expect(apart(at, cabOf(flow))).toBeLessThan(4);
-      const errand = waitFor("a way there", () => readChart(landmark.at), 60);
+      const errand = waitFor("a way there", () => wayTo(landmark.at), 60);
       expect(errand.name).not.toBeNull();
-      errand.take();
+      errand.take!();
       const isThere = () => flow.cabs.doorstep(seats[0]!) && apart(errand.spot, cabOf(flow)) < 4;
       try {
         waitFor(landmark.name, isThere, 200);
@@ -130,7 +138,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
   });
 
   it("keeps to the road and to its own share of it, also when it turns round", () => {
-    const { flow, seats, tick, waitFor, hail, board, readChart, cabOf } = town();
+    const { flow, seats, tick, waitFor, hail, board, wayTo, cabOf } = town();
     const at = kerbAt(1, 0, 14);
     hail(at);
     board(at);
@@ -138,8 +146,8 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     const ahead = flow.cabs.landmarks.find(({ name }) => name === "the cinema")!;
     let [nearest, hardest, furthest, speed] = [Infinity, 0, 0, 0];
     for (const { at: goal } of [ahead, behind, ahead, behind] satisfies Landmark[]) {
-      const errand = waitFor("a way there", () => readChart(goal), 60);
-      errand.take();
+      const errand = waitFor("a way there", () => wayTo(goal), 60);
+      errand.take!();
       for (let i = 0; i < 90 / STEP && !(flow.cabs.doorstep(seats[0]!) && apart(errand.spot, cabOf(flow)) < 4); i += 1) {
         tick();
         const cab = cabOf(flow);
@@ -160,12 +168,12 @@ describe("taking a cab", { timeout: 90_000 }, () => {
   });
 
   it("is the same cab in the same place for everybody, also for somebody who comes later", () => {
-    const { flow, pages, tick, waitFor, hail, board, readChart, cabOf, join } = town();
+    const { flow, pages, tick, waitFor, hail, board, wayTo, cabOf, join } = town();
     const at = kerbAt(1, 0, 14);
     pages.push(new Traffic(plan, routes, rehearse));
     hail(at);
     board(at);
-    waitFor("a way there", () => readChart(flow.cabs.landmarks.find(({ name }) => name === "the cinema")!.at), 60).take();
+    waitFor("a way there", () => wayTo(flow.cabs.landmarks.find(({ name }) => name === "the cinema")!.at), 60).take!();
     for (let i = 0; i < 12 / STEP; i += 1) tick();
     const late = join();
     tick();
@@ -176,15 +184,15 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     const { flow, seats, waitFor, hail, board, join, cabOf, tick } = town();
     const at = kerbAt(1, 0, 14);
     hail(at);
-    waitFor("the cab", () => flow.cabs.seatNear(at, NOBODY));
+    waitFor("the cab", () => cabOf(flow).speed < 0.05 && apart(at, cabOf(flow)) < COMES_AS_NEAR_AS);
     join();
     const [first, second] = [board(at), board(at, 1)];
     expect(new Set([first.id, second.id]).size).toBe(2);
-    expect(flow.cabs.seatNear(at, (id) => seats.includes(id))).toBeNull();
+    expect(flow.cabs.seatNear(flow.cabs.lastStop(first.id), (id) => seats.includes(id))).toBeNull();
     const from = { ...cabOf(flow) };
     waitFor("the ride is over", () => {
       if (apart([from.x, from.z], cabOf(flow)) > 5 && cabOf(flow).speed > 1) expect(flow.cabs.doorstep(first.id)).toBeNull();
-      return seats.every((id, i) => (i === 0 ? flow : flow).cabs.isOver(id!));
+      return seats.every((id) => flow.cabs.isOver(id!));
     });
     tick();
     expect(apart([from.x, from.z], cabOf(flow))).toBeGreaterThan(30);

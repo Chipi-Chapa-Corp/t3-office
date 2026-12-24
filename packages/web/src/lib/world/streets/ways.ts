@@ -6,9 +6,12 @@ import { alongLane, CAR_HANDLING, crosses, LANE_WIDTH, spanOf, spotOnLane, STOP_
 
 const SETTLED = /^(\d+)\/(\d+)$/;
 const EASY_BRAKING = 2;
+const DECIDES_BEFORE = SWING_FROM - STOP_SETBACK;
 const CLEARS_LINE = 1;
-const WALKS_LIKE = 8;
+const ENTRY_ROOM = 8;
 const TURNING_COSTS = 12;
+const LIGHTS_COST = 50;
+const AS_NEAR = 8;
 const MOST_TURNS = 8;
 
 export type Turns = CabOrder["turns"];
@@ -22,6 +25,10 @@ export interface LanePlace {
 export interface Way extends LanePlace {
   readonly turns: Turns;
   readonly length: number;
+}
+
+export interface Kerb extends LanePlace {
+  readonly walk: number;
 }
 
 export interface Ride extends Way {
@@ -44,7 +51,7 @@ export function takeBearing({ plan }: Streets, { route, at, speed }: Mover): Bea
     const [id, on, passed] = SETTLED.exec(segment.id) ?? [];
     return id && segment.start <= at ? [[segment, Number(on), Number(passed)] as const] : [];
   }).at(-1)!;
-  const bound = route.gates.filter(({ line, clear }) => clear > settled.start && line <= at + brakingRoom(speed) + SWING_FROM);
+  const bound = route.gates.filter(({ line, clear }) => clear > settled.start && line <= at + brakingRoom(speed) + DECIDES_BEFORE);
   const turns = bound.flatMap(({ junction, approach, exit }) => (approach === exit ? [] : [{ junction, lane: exit }]));
   const last = bound.at(-1);
   const heading = last?.exit ?? lane;
@@ -54,19 +61,18 @@ export function takeBearing({ plan }: Streets, { route, at, speed }: Mover): Bea
 
 export function findWay({ plan }: Streets, from: LanePlace, goal: LanePlace): Way | null {
   let best: Way | null = null;
+  const metOn = plan.lanes.map((lane) => plan.junctions.flatMap((quad, junction) => (crosses(lane, quad) ? [{ junction, quad, enter: spanOf(lane, quad)[0] }] : [])).toSorted((a, b) => a.enter - b.enter));
   const explore = (lane: number, along: number, turns: Turns, seen: readonly number[], length: number): void => {
     if (length >= (best?.length ?? Infinity) || turns.length > MOST_TURNS) return;
+    const ahead = metOn[lane]!.filter(({ enter }) => enter - STOP_SETBACK >= along);
     if (lane === goal.lane && goal.along >= along) {
-      const whole = length + goal.along - along;
+      const whole = length + goal.along - along + ahead.filter(({ enter }) => enter < goal.along).length * LIGHTS_COST;
       if (whole < (best?.length ?? Infinity)) best = { ...goal, turns, length: whole };
       return;
     }
-    plan.junctions.forEach((quad, junction) => {
-      const here = plan.lanes[lane]!;
-      const [enter] = spanOf(here, quad);
-      if (!crosses(here, quad) || enter - STOP_SETBACK < along) return;
+    ahead.forEach(({ junction, quad, enter }, passed) => {
       plan.lanes.forEach((other, next) => {
-        if (!seen.includes(next) && crosses(other, quad)) explore(next, spanOf(other, quad)[1] + STOP_SETBACK, [...turns, { junction, lane: next }], [...seen, next], length + enter - along + TURNING_COSTS);
+        if (!seen.includes(next) && crosses(other, quad)) explore(next, spanOf(other, quad)[1] + STOP_SETBACK, [...turns, { junction, lane: next }], [...seen, next], length + enter - along + TURNING_COSTS + (passed + 1) * LIGHTS_COST);
       });
     });
   };
@@ -81,8 +87,8 @@ export function restingPlaces(streets: Streets, lane: number, length: number): {
   return behind.map((from, i) => ({ from: from + length / 2 + CLEARS_LINE, to: before[i]! - length / 2 - CLEARS_LINE })).filter(({ from, to }) => to > from);
 }
 
-export function restingPlacesNear(streets: Streets, [x, z]: Spot, length: number): (LanePlace & { readonly walk: number })[] {
-  return streets.plan.lanes.flatMap((lane, index) => {
+export function restingPlacesNear(streets: Streets, [x, z]: Spot, length: number): Kerb[] {
+  const kerbs = streets.plan.lanes.flatMap((lane, index) => {
     const wanted = alongLane(lane, { x, z });
     const places = restingPlaces(streets, index, length).map(({ from, to }) => {
       const along = Math.max(from, Math.min(to, wanted));
@@ -91,16 +97,32 @@ export function restingPlacesNear(streets: Streets, [x, z]: Spot, length: number
     });
     return places.toSorted((a, b) => a.walk - b.walk).slice(0, 1);
   });
+  const nearest = Math.min(...kerbs.map(({ walk }) => walk));
+  return kerbs.filter(({ walk }) => walk < nearest + AS_NEAR);
 }
 
-export function planRide(streets: Streets, mover: Mover, spot: Spot): Ride | null {
+export function isDeadEnd({ plan }: Streets, { lane, along }: LanePlace): boolean {
+  const here = plan.lanes[lane]!;
+  return plan.junctions.every((quad) => !crosses(here, quad) || spanOf(here, quad)[0] - STOP_SETBACK < along + DECIDES_BEFORE);
+}
+
+export function planRide(streets: Streets, mover: Mover, goals: readonly Kerb[], walksLike: number): Ride | null {
   const { start, ...here } = takeBearing(streets, mover);
   const nearest = { ...here, along: here.along + brakingRoom(mover.speed) };
-  const ways = restingPlacesNear(streets, spot, mover.build.length).flatMap((goal) => {
+  const rides = goals.flatMap((goal): Ride[] => {
     const way = findWay(streets, goal.lane === here.lane && goal.along > here.along ? nearest : here, goal);
     return way ? [{ ...way, walk: goal.walk, start: { ...start, turns: [...start.turns, ...way.turns] } }] : [];
   });
-  return ways.toSorted((a, b) => a.length + a.walk * WALKS_LIKE - b.length - b.walk * WALKS_LIKE)[0] ?? null;
+  return rides.toSorted((a, b) => a.length + a.walk * walksLike - b.length - b.walk * walksLike)[0] ?? null;
+}
+
+export function planEntry(streets: Streets, movers: readonly Mover[], goal: Kerb): Ride | null {
+  const isClear = (lane: number) => movers.every(({ segment, at, build }) => segment.id !== `${lane}/0` || at - segment.start > build.length + ENTRY_ROOM);
+  const ways = streets.plan.lanes.flatMap((_, lane): Ride[] => {
+    const way = isClear(lane) ? findWay(streets, { lane, along: 0 }, goal) : null;
+    return way ? [{ ...way, walk: goal.walk, start: { lane, skip: 0, turns: way.turns } }] : [];
+  });
+  return ways.toSorted((a, b) => a.length - b.length)[0] ?? null;
 }
 
 export function takeOver(from: Mover, route: Route, order: Pick<CabOrder, "at" | "speed">): Mover {

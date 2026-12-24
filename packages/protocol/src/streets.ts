@@ -17,7 +17,7 @@ export const CabOrderSchema = z.object({
 });
 export type CabOrder = z.infer<typeof CabOrderSchema>;
 
-export const CabJobSchema = CabOrderSchema.extend({ number: IndexSchema });
+export const CabJobSchema = CabOrderSchema.extend({ number: IndexSchema, time: z.number() });
 export type CabJob = z.infer<typeof CabJobSchema>;
 
 export const LateVehicleSchema = z.object({

@@ -32,7 +32,7 @@ export class CabRank {
     const isTheirs = aboard.length === 0 ? !given || given.by === by || Date.now() - given.at > SETTLES_MS : aboard.some(({ id }) => id === by);
     if (!isTheirs) return null;
     this.#last = Math.max(this.#last + 1, Date.now());
-    const job = { ...order, number: this.#last };
+    const job = { ...order, number: this.#last, time: Date.now() / 1000 };
     this.#given.set(order.vehicle, { job, by, at: Date.now() });
     return job;
   }

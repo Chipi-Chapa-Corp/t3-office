@@ -8,7 +8,7 @@ import type { Driven, LiveStreets } from "../streets/liveStreets.ts";
 import { Route } from "../streets/route.ts";
 import type { Mover } from "../streets/rules.ts";
 import { alongLane, spotOnLane } from "../streets/streets.ts";
-import { journeyOf, type LanePlace, planRide, type Ride, takeOver } from "../streets/ways.ts";
+import { isDeadEnd, journeyOf, type LanePlace, planEntry, planRide, restingPlacesNear, type Ride, takeOver } from "../streets/ways.ts";
 import type { Spot } from "../townPlan.ts";
 import { FLEET } from "../vehicles/catalog.ts";
 import type { Vehicle } from "../vehicles/roofWalk.ts";
@@ -19,7 +19,10 @@ const CAB = "car_taxi";
 const TICKET = new RegExp(`^${CAB_SEAT}(\\d+)-(\\d)$`);
 const STANDS_BELOW = 0.1;
 const STEPS_OUT = 0.6;
-const BOARDS_WITHIN = 1.5;
+const BOARDS_WITHIN = 1.8;
+const WALKS_LIKE = 8;
+const STOPS_AT_ONES_FEET = 60;
+const ENTRY_COSTS = 40;
 const COMES_WITHIN = 7;
 const HAILS_FROM = 5;
 const NOT_WORTH_IT = 10;
@@ -45,7 +48,7 @@ export interface Errand {
   readonly name: string | null;
   readonly place: number;
   readonly spot: Spot;
-  readonly take: () => void;
+  readonly take: (() => void) | null;
 }
 
 const local = new THREE.Matrix4();
@@ -133,13 +136,21 @@ export class CabRides implements Carrier {
   }
 
   hail(at: Spot): CabOrder | null {
-    const offers = this.#running().flatMap((cab) => {
-      if (!this.#isFree(cab)) return [];
-      const ride = planRide(this.#streets.streets, cab.mover, at);
-      return ride && ride.walk < COMES_WITHIN && ride.length > HAILS_FROM ? [{ cab, ride }] : [];
+    const { streets, driven } = this.#streets;
+    const free = this.#running().filter((cab) => this.#isFree(cab));
+    const movers = driven.flatMap(({ mover }) => mover ?? []);
+    const idle = [...this.#cabs].find(([, cab]) => !cab.driven.mover);
+    const offers = restingPlacesNear(streets, at, FLEET[CAB].length).filter((kerb) => kerb.walk < COMES_WITHIN && !isDeadEnd(streets, kerb)).flatMap((kerb) => {
+      const cost = kerb.walk * STOPS_AT_ONES_FEET;
+      const passing = free.flatMap((cab) => {
+        const ride = planRide(streets, cab.mover, [kerb], 0);
+        return ride && ride.length > HAILS_FROM ? [{ vehicle: cab.vehicle, mover: cab.mover, ride, cost: cost + ride.length }] : [];
+      });
+      const entry = idle && planEntry(streets, movers, kerb);
+      return entry ? [...passing, { vehicle: idle[0], mover: null, ride: entry, cost: cost + entry.length + ENTRY_COSTS }] : passing;
     });
-    const [best] = offers.toSorted((a, b) => a.ride.length - b.ride.length);
-    return best ? this.#order(best.cab, best.ride.start, [{ lane: best.ride.lane, along: best.ride.along, hold: HOLDS.hailed }]) : null;
+    const [best] = offers.toSorted((a, b) => a.cost - b.cost);
+    return best ? this.#order(best, best.ride.start, [{ lane: best.ride.lane, along: best.ride.along, hold: HOLDS.hailed }]) : null;
   }
 
   whistle(order: CabOrder): void {
@@ -151,7 +162,7 @@ export class CabRides implements Carrier {
     const cab = this.#cabOf(own);
     if (!cab) return;
     const { x, z } = cab.mover.route.path.pointAt(cab.mover.at + cab.mover.speed);
-    const ride = planRide(this.#streets.streets, cab.mover, [x, z]);
+    const ride = planRide(this.#streets.streets, cab.mover, restingPlacesNear(this.#streets.streets, [x, z], FLEET[CAB].length), WALKS_LIKE);
     if (ride) this.#orders.push(this.#order(cab, ride.start, [this.#arriveAt(ride)]));
   }
 
@@ -217,7 +228,7 @@ export class CabRides implements Carrier {
     const pointed = offChart(this.chart, [met.x, met.y]);
     const landmark = landmarkAt(this.landmarks, pointed);
     const ride = this.#rideTo(cab, landmark?.at ?? pointed);
-    return ride && { place, name: landmark?.name ?? null, spot: this.#spotOf(ride), take: () => this.#orders.push(this.#order(cab, ride.start, [this.#arriveAt(ride)])) };
+    return { place, name: landmark?.name ?? null, spot: ride ? this.#spotOf(ride) : pointed, take: ride && (() => this.#orders.push(this.#order(cab, ride.start, [this.#arriveAt(ride)]))) };
   }
 
   #running(): Running[] {
@@ -266,7 +277,7 @@ export class CabRides implements Carrier {
   }
 
   #rideTo(cab: Running, goal: Spot): Ride | null {
-    const ride = isInside(this.#plan.walkable, goal) ? planRide(this.#streets.streets, cab.mover, goal) : null;
+    const ride = isInside(this.#plan.walkable, goal) ? planRide(this.#streets.streets, cab.mover, restingPlacesNear(this.#streets.streets, goal, FLEET[CAB].length), WALKS_LIKE) : null;
     return ride && ride.length > NOT_WORTH_IT ? ride : null;
   }
 
@@ -275,9 +286,9 @@ export class CabRides implements Carrier {
     return stay ? { lane: stay.lane, along: stay.along } : null;
   }
 
-  #order({ vehicle, mover }: Running, start: Pick<CabOrder, "lane" | "skip" | "turns">, stays: CabOrder["stays"]): CabOrder {
+  #order({ vehicle, mover }: { readonly vehicle: number; readonly mover: Mover | null }, start: Ride["start"], stays: CabOrder["stays"]): CabOrder {
     const route = new Route(Route.plan(this.#streets.streets, journeyOf({ ...start, stays })));
-    const { at, speed } = takeOver(mover, route, mover);
+    const { at, speed } = mover ? takeOver(mover, route, mover) : { at: 0, speed: this.#streets.driven[vehicle]!.build.cruise };
     return { town: this.#streets.town, vehicle, ...start, stays, at, speed };
   }
 
