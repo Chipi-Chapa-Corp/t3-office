@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import { hiss, ringOf, tone } from "../homes/fittings/rings.ts";
+import { hiss, ringOf, tone } from "../audio/rings.ts";
 import type { Moment, Motion, Use } from "./uses.ts";
 
 const LID = { lasts: 0.9, up: 0.28, aside: -0.48, down: -0.81, lean: 1.25 } as const;
