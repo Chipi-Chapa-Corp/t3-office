@@ -15,7 +15,7 @@ import { fitsShed, planYard, roomBehind } from "./houses/yard.ts";
 import { type Address, type Building, type Disc, inQuad, type Placement, type Quad, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
 import { HOUSES } from "./houses/open/addresses.ts";
 import { wallsOf } from "./houses/open/houseWalls.ts";
-import { HALL_COVERS, isLarge } from "./houses/large/hallCover.ts";
+import { type Cover, HALL_COVERS, isLarge } from "./houses/large/hallCover.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
@@ -97,10 +97,15 @@ function collideOpenHouse(building: Building, address: Address): Collider[] {
   return [...wallsOf(building, plan, tenants), ...(plan.stair.from === "street" ? collideBay(building) : [])];
 }
 
+function collideCover(building: Building, { quad: { x0, x1, z0, z1 }, top, round }: Cover): Collider {
+  const { x, z } = toWorldSpot(building, (x0 + x1) / 2, (z0 + z1) / 2);
+  return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, top, building.rotY, round / WORLD_SCALE);
+}
+
 function collideBuilding(building: Building): Collider[] {
   const { kind, w, d, sign, address } = building;
   if (address) return collideOpenHouse(building, address);
-  if (isLarge(kind)) return HALL_COVERS[kind].map(({ quad: { x0, x1, z0, z1 }, top }) => collideBlock(building, x0, x1, z0, z1, top));
+  if (isLarge(kind)) return HALL_COVERS[kind].map((cover) => collideCover(building, cover));
   if (kind === "skybridge") return [];
   if (kind === "gate") return [-1, 1].map((side) => collideBlock(building, Math.min(side * ARCHWAY.w, side * w) / 2, Math.max(side * ARCHWAY.w, side * w) / 2, -d - BACK_RELIEF, FRONT_RELIEF, WALL_TOP));
   if (kind === "church") {
