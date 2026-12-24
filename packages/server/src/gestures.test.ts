@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { HAND_WAITS_MS } from "@t3-office/protocol";
+import { type Facing, HAND_WAITS_MS, type Stance } from "@t3-office/protocol";
 import { Gestures, WITHIN_REACH } from "./gestures.ts";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
@@ -50,5 +50,35 @@ it("everybody in the office sees who waved, and both hands of a high five", asyn
   await watcher.socket.waitFor("gestured", ({ avatarId, partnerId }) => avatarId === second.id && partnerId === first.id);
   await watcher.socket.waitFor("gestured", ({ avatarId, partnerId }) => avatarId === first.id && partnerId === second.id);
   for (const { socket } of [first, second, watcher]) socket.close();
+  await office.close();
+});
+
+it("somebody on the floor stays there while looking around, is seen by those who come later, and gets up to walk", async () => {
+  const office = await startOfficeServer({ port: 0 });
+  const enter = async (name: string) => {
+    const socket = await TestSocket.connect(office.port);
+    socket.send({ type: "join", name });
+    return { socket, welcome: await socket.waitFor("welcome") };
+  };
+  const { socket, welcome: { selfId } } = await enter("Ann");
+  const move = async (x: number, facing: Facing, stance: Stance | null) => {
+    socket.send({ type: "move", x, y: 400, facing });
+    const { avatar } = await socket.waitFor("avatar_updated", ({ avatar }) => avatar.id === selfId && avatar.x === x && avatar.facing === facing);
+    expect(avatar.stance).toBe(stance);
+  };
+  const take = async (stance: Stance, becomes: Stance | null) => {
+    socket.send({ type: "take_stance", stance });
+    await socket.waitFor("avatar_updated", ({ avatar }) => avatar.id === selfId && avatar.stance === becomes);
+  };
+  await move(600, "up", null);
+  await take("floor", "floor");
+  await move(600, "left", "floor");
+  const late = await enter("Bob");
+  expect(late.welcome.avatars.find(({ id }) => id === selfId)?.stance).toBe("floor");
+  await take("dance", "dance");
+  await take("dance", null);
+  await take("floor", "floor");
+  await move(620, "right", null);
+  for (const one of [socket, late.socket]) one.close();
   await office.close();
 });

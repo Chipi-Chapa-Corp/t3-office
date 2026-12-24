@@ -1,4 +1,4 @@
-import type { Opening } from "../masonry.ts";
+import type { Masonry, Opening } from "../masonry.ts";
 import { blend } from "../sculptor.ts";
 import { SIGN_ROW } from "../shopfront.ts";
 import type { Site } from "../site.ts";
@@ -7,6 +7,7 @@ export const IRON = 0x2a2e36;
 export const BRASS = 0xc9a053;
 export const WHITE = 0xece5d6;
 export const LINEN = [0xe6dcc8, 0x7f9fb5, 0xc9604f, 0xe0b05a, 0x5f7f78] as const;
+const FOLDS = 4;
 const CHAIRS = [0xd98a5a, 0x5f8a86, 0xe8cf9a, 0xb8504a] as const;
 
 export function shutters({ stone }: Site, { x, y, w, h }: Opening, color: number, ajar: number): void {
@@ -91,6 +92,13 @@ export function furnish(site: Site, x: number, y: number, w: number, out: number
     } else if (pick < 0.5) site.hang(pick < 0.36 ? "window_box_red" : "window_box_mixed", at, y + 0.66, out, [0.82, 1, 1]);
     else if (pick < 0.68 && out > 0.55) site.hang("small_plant", at, y, out * 0.5, 0.9, rnd() * 6);
     else if (pick < 0.84 && out > 0.55) chair(site, at, y, CHAIRS[Math.floor(rnd() * CHAIRS.length)]!);
+  }
+}
+
+export function drape(m: Masonry, x: number, y: number, z: number, w: number, h: number, color: number): void {
+  for (let fold = 0; fold < FOLDS; fold += 1) {
+    const [low, high] = [y - h + (h * fold) / FOLDS, y - h + (h * (fold + 1)) / FOLDS];
+    for (const [from, to] of [[x, x + w / 2], [x + w / 2, x + w]] as const) m.quad([from, low, z], [to, low, z], [to, high, z], [from, high, z], "cloth", color, [1, 1 / FOLDS, fold / FOLDS, 0]);
   }
 }
 

@@ -1,0 +1,71 @@
+import type { Stance } from "@t3-office/protocol";
+import { type Matrix4, Vector3 } from "three";
+import { type Posture, turnAbout } from "../bodySway3d.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
+import type { Side } from "./anatomy.ts";
+import { type ArmPose, RELAXED, poseArm } from "./armPose.ts";
+import { danceAt, handAt } from "./dancing.ts";
+import { smooth } from "./form.ts";
+import { settleHips } from "./hips.ts";
+
+const SECONDS = { floor: 0.7, dance: 0.35 } as const;
+const STANDS_UP = 0.35;
+const TO_THE_FLOOR = 0.665;
+
+const ABOVE_THE_KNEE = 0.09;
+
+const knee = new Vector3();
+
+export class Standing {
+  readonly #progress = { floor: 0, dance: 0 };
+  #beat = 0;
+
+  get isActive(): boolean {
+    return this.#progress.floor > 0 || this.#progress.dance > 0;
+  }
+
+  get isLow(): boolean {
+    return this.#progress.floor > 0;
+  }
+
+  get posture(): Posture {
+    return { aside: danceAt(this.#beat).aside * this.#share("dance"), arch: 0 };
+  }
+
+  loweredBy({ scale }: BearerBody): number {
+    return TO_THE_FLOOR * scale * this.#share("floor");
+  }
+
+  getUp(): void {
+    Object.assign(this.#progress, { floor: 0, dance: 0 });
+  }
+
+  step(stance: Stance | null, beat: number, dt: number): void {
+    this.#beat = beat;
+    for (const kind of ["floor", "dance"] as const) {
+      const change = stance === kind ? dt / SECONDS[kind] : -dt / STANDS_UP;
+      this.#progress[kind] = Math.min(1, Math.max(0, this.#progress[kind] + change));
+    }
+  }
+
+  pose(body: BearerBody, freeSides: readonly Side[], view: Matrix4 | null): void {
+    if (!this.isActive) return;
+    const [floor, dance] = [this.#share("floor"), this.#share("dance")];
+    const { drop, twist, nod, tilt } = danceAt(this.#beat);
+    settleHips(body, { drop: TO_THE_FLOOR * floor + drop * dance, twist: twist * dance, tucked: floor });
+    if (dance > 0) turnAbout(body.gait.neck, body.gait.head.position.y, nod * dance, 0, tilt * dance);
+    for (const side of freeSides) {
+      if (floor > 0) poseArm(body, side, this.#onKnee(body, side), floor, null);
+      if (dance > 0) poseArm(body, side, { ...RELAXED, at: handAt(this.#beat, side), elbowOut: 0.4, fold: 0.85 }, dance, view);
+    }
+  }
+
+  #onKnee({ gait: { spine }, legs }: BearerBody, side: Side): ArmPose {
+    legs[side < 0 ? 0 : 1].knee.getWorldPosition(knee).y += ABOVE_THE_KNEE;
+    return { ...RELAXED, at: spine.worldToLocal(knee).toArray(), elbowOut: 0.35, palm: [0, -1, 0] };
+  }
+
+  #share(kind: Stance): number {
+    return smooth(0, 1, this.#progress[kind]);
+  }
+}

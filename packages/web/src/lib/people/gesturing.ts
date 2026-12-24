@@ -5,31 +5,30 @@ import type { Posture } from "../bodySway3d.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { SIDES, type Side } from "./anatomy.ts";
-import { type ArmPose, poseArm } from "./armPose.ts";
+import { type ArmPose, RELAXED, poseArm } from "./armPose.ts";
 import { smooth } from "./form.ts";
 
-const LASTS = { wave: 2.4, clap: 2.6, highFive: HAND_WAITS_MS / 1000 } as const;
-const MEETING = { seconds: 1.3, at: 0.45, apart: 0.5, gap: 0.88 } as const;
+const LASTS = { wave: 2.4, clap: 2.6, thumbsUp: 2.4, highFive: HAND_WAITS_MS / 1000 } as const;
+const MEETING = { seconds: 0.8, at: 0.45, apart: 0.5 } as const;
+const GAP = { palms: 0.88, pat: 0.62 } as const;
 const MOVE_SECONDS = 0.28;
 const CLAPS_PER_SECOND = 4.2;
 const AHEAD: Vec = [0, 0, 1];
 const ABOVE_THE_NECK = 0.13;
+const ABOVE_THE_SHOULDER = 0.05;
 const HALF_A_PALM = 0.016;
+const CLAPS_AT: Vec = [0, 1.23, 0.4];
 
 const [own, theirs] = [new THREE.Vector3(), new THREE.Vector3()];
 
-export interface Impact {
-  readonly at: THREE.Vector3;
-  readonly isHighFive: boolean;
+export interface Partner {
+  readonly bearer: BearerBody;
+  readonly freeSides: readonly Side[];
 }
 
-function meetingPoint({ gait: { spine, head } }: BearerBody, partner: BearerBody, target: THREE.Vector3): THREE.Vector3 {
-  head.updateWorldMatrix(true, false);
-  own.setFromMatrixPosition(head.matrixWorld);
-  theirs.setFromMatrixPosition(partner.gait.head.matrixWorld);
-  target.addVectors(own, theirs).multiplyScalar(0.5);
-  target.y += ABOVE_THE_NECK;
-  return spine.worldToLocal(target);
+export interface Impact {
+  readonly at: THREE.Vector3;
+  readonly kind: "clap" | "palms" | "pat";
 }
 
 export class Gesturing {
@@ -54,10 +53,12 @@ export class Gesturing {
     return { aside: 0, arch: this.#current?.partnerId ? -this.#share(this.#current) * smooth(0, MEETING.at, this.#age) : 0 };
   }
 
-  stepInto(position: THREE.Vector3, partnerX: number, partnerZ: number): void {
+  stepInto(position: THREE.Vector3, partnerX: number, partnerZ: number, isFree: boolean, isPartnerFree: boolean): void {
+    if (!isFree) return;
+    const [gap, stride] = isPartnerFree ? [GAP.palms, 0.5] : [GAP.pat, 1];
     const share = smooth(0, MEETING.at, this.#age) * smooth(MEETING.seconds, MEETING.at, this.#age);
     const [x, z] = [partnerX - position.x, partnerZ - position.z];
-    const step = (Math.max(0, 1 - MEETING.gap / Math.hypot(x, z)) / 2) * share;
+    const step = Math.max(0, 1 - gap / Math.hypot(x, z)) * stride * share;
     position.x += x * step;
     position.z += z * step;
   }
@@ -68,23 +69,35 @@ export class Gesturing {
     this.#current = latest && this.#age < (latest.partnerId ? MEETING.seconds : LASTS[latest.gesture]) ? latest : null;
   }
 
-  reach(body: BearerBody, freeSides: readonly Side[], partner: BearerBody | null): Impact | null {
-    if (!this.#current) return null;
+  reach(body: BearerBody, freeSides: readonly Side[], partner: Partner | null, view: THREE.Matrix4 | null): Impact | null {
+    const [side] = freeSides;
+    if (!this.#current || side === undefined) return null;
     const { gesture } = this.#current;
     const share = this.#share(this.#current);
     if (gesture === "clap") {
       if (freeSides.length < 2) return null;
-      for (const side of SIDES) poseArm(body, side, this.#clapping(side), share);
-      return this.#onBeat(Math.floor(this.#age * CLAPS_PER_SECOND), body, false);
+      for (const hand of SIDES) poseArm(body, hand, this.#clapping(hand), share, view);
+      return this.#onBeat(Math.floor(this.#age * CLAPS_PER_SECOND), body, "clap", theirs.set(...CLAPS_AT));
     }
-    const [side] = freeSides;
-    if (side === undefined) return null;
-    if (gesture === "wave" || !partner) poseArm(body, side, gesture === "wave" ? this.#waving(side) : this.#offering(side), share);
+    if (gesture !== "highFive" || !partner) {
+      poseArm(body, side, gesture === "wave" ? this.#waving(side) : gesture === "thumbsUp" ? this.#approving(side) : this.#offering(side), share, view);
+      return null;
+    }
+    const isPat = partner.freeSides.length === 0;
+    this.#aim(body, partner.bearer, side, isPat);
+    poseArm(body, side, isPat ? { ...this.#meetingHand(this.#meeting), palm: [0, -1, 0] } : this.#meetingHand(this.#meeting), share, null);
+    return this.#onBeat(this.#age > MEETING.at ? 1 : 0, body, isPat ? "pat" : "palms", this.#meeting);
+  }
+
+  #aim({ gait: { spine, head } }: BearerBody, { gait, arms }: BearerBody, side: Side, isPat: boolean): void {
+    head.updateWorldMatrix(true, false);
+    if (isPat) this.#meeting.setFromMatrixPosition(arms[side < 0 ? 1 : 0].shoulder.matrixWorld).y += ABOVE_THE_SHOULDER;
     else {
-      poseArm(body, side, this.#meetingHand(meetingPoint(body, partner, this.#meeting)), share);
-      return this.#onBeat(this.#age > MEETING.at ? 1 : 0, body, true);
+      own.setFromMatrixPosition(head.matrixWorld);
+      theirs.setFromMatrixPosition(gait.head.matrixWorld);
+      this.#meeting.addVectors(own, theirs).multiplyScalar(0.5).y += ABOVE_THE_NECK;
     }
-    return null;
+    spine.worldToLocal(this.#meeting);
   }
 
   #share({ gesture, partnerId }: Gestured): number {
@@ -92,29 +105,34 @@ export class Gesturing {
     return smooth(0, MOVE_SECONDS, partnerId ? this.#age + MOVE_SECONDS : this.#age) * smooth(lasts, lasts - MOVE_SECONDS, this.#age);
   }
 
-  #onBeat(beat: number, body: BearerBody, isHighFive: boolean): Impact | null {
+  #onBeat(beat: number, { gait: { spine } }: BearerBody, kind: Impact["kind"], at: THREE.Vector3): Impact | null {
     if (beat <= this.#beat) return null;
     this.#beat = beat;
-    return { at: body.gait.spine.localToWorld(isHighFive ? this.#meeting.clone() : new THREE.Vector3(0, 1.23, 0.4)), isHighFive };
+    return { at: spine.localToWorld(at.clone()), kind };
   }
 
   #waving(side: Side): ArmPose {
     const swing = Math.sin(this.#age * 10);
-    return { on: "spine", at: [side * (0.34 + swing * 0.1), 1.66 - Math.abs(swing) * 0.012, 0.13], elbowOut: 0.7, palm: AHEAD, fold: 0 };
+    return { ...RELAXED, at: [side * (0.34 + swing * 0.1), 1.66 - Math.abs(swing) * 0.012, 0.13], elbowOut: 0.7, palm: AHEAD };
+  }
+
+  #approving(side: Side): ArmPose {
+    const push = Math.exp(-this.#age * 4) * Math.sin(this.#age * 14);
+    return { ...RELAXED, at: [side * 0.17, 1.17 + push * 0.03, 0.38 + push * 0.04], elbowOut: 1.1, palm: [-side * 0.4, 0, -1], fold: 1, thumb: 1 };
   }
 
   #offering(side: Side): ArmPose {
-    return { on: "spine", at: [side * 0.3, 1.67 + Math.sin(this.#age * 5) * 0.01, 0.2], elbowOut: 0.5, palm: AHEAD, fold: 0 };
+    return { ...RELAXED, at: [side * 0.3, 1.67 + Math.sin(this.#age * 5) * 0.01, 0.2], elbowOut: 0.5, palm: AHEAD };
   }
 
   #clapping(side: Side): ArmPose {
     const apart = Math.abs(Math.sin(this.#age * CLAPS_PER_SECOND * Math.PI));
-    return { on: "spine", at: [side * (HALF_A_PALM + apart * 0.1), 1.23, 0.4], elbowOut: 0.12, palm: [-side, 0, 0], fold: 0 };
+    const [, height, ahead] = CLAPS_AT;
+    return { ...RELAXED, at: [side * (HALF_A_PALM + apart * 0.1), height, ahead], elbowOut: 0.12, palm: [-side, 0, 0] };
   }
 
   #meetingHand({ x, y, z }: THREE.Vector3): ArmPose {
     const away = MEETING.apart * (1 - smooth(0, MEETING.at, this.#age));
-    const at: Vec = [x * (1 - away), y + away * 0.12, (z - HALF_A_PALM) * (1 - away)];
-    return { on: "spine", at, elbowOut: 0.5, palm: AHEAD, fold: 0 };
+    return { ...RELAXED, at: [x * (1 - away), y + away * 0.12, (z - HALF_A_PALM) * (1 - away)], elbowOut: 0.5, palm: AHEAD };
   }
 }
