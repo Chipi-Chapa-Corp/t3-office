@@ -34,9 +34,10 @@ const TYPISTS = Array.from({ length: HALL.rows * HALL.columns }, (_, i): Vec => 
 const TOWARDS_THE_ORGAN = Math.PI;
 const PILLARS = [-34, -52, -70].flatMap((out) => [-27, 27].map((across): Vec => [across, HALL.floor, out]));
 
-const CELLAR_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.2 } };
+const DARK = { color: 0, strength: 0 } as const;
+const CELLAR_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.2 }, edge: DARK };
 const SNUFFED: Air = { ...CELLAR_AIR, fog: { color: 0, from: 0, to: 0.6 }, ambient: { color: 0, strength: 0 } };
-const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.9, fog: { color: 0x3a2618, from: 24, to: 150 }, ambient: { color: 0x7a6450, strength: 0.18 } };
+const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.9, fog: { color: 0x26343a, from: 24, to: 170 }, ambient: { color: 0x5f6c72, strength: 0.2 }, edge: { color: 0xa8c8d6, strength: 0.7 } };
 
 const CANDLE = { reach: 7.5, color: 0xffc592, strength: 5 } as const;
 const LIGHTS = [
@@ -132,6 +133,7 @@ export default {
     seats: {},
     keys: {},
     lights: LIGHTS,
+    shafts: [],
     voices: VOICES,
   }),
   run(live) {
@@ -207,7 +209,7 @@ export default {
         const openedAt = isLast ? deeds.findLast(({ what }) => what === OPEN_THE_DOOR)?.at : undefined;
         const openFor = openedAt === undefined ? Infinity : clock - openedAt / 1000;
         const openness = doorOpenness(openFor);
-        const isNoticed = openFor > GREAT_DOOR.noticed;
+        const typing = openness * (1 - ease((openFor - GREAT_DOOR.noticed) / GREAT_DOOR.wave));
         const swing = Math.acos(1 - GREAT_DOOR.ajar / STAIR.width) * openness;
         put("leaf_left", isLast ? { asset: "door_leaf", at: [-HALF_STAIR, 0, -halfDepth - 0.14], turn: swing } : null);
         put("leaf_right", isLast ? { asset: "door_leaf", at: [HALF_STAIR, 0, -halfDepth - 0.14], turn: -swing, scale: [-1, 1, 1] } : null);
@@ -217,8 +219,10 @@ export default {
         for (const name of IN_VIEW) show(name, openness > 0);
         if (openness > 0) {
           const stroke = Math.floor(clock * 12.8);
-          const turn = TOWARDS_THE_ORGAN * (1 - ease((openFor - GREAT_DOOR.noticed) / GREAT_DOOR.turnsIn));
-          for (const [i, at] of TYPISTS.entries()) live.move(`typist_${i}`, { asset: "typist", at, turn, pitch: isNoticed || stroke % 16 === 7 ? 0 : 0.028 * ((stroke + (i % 2)) % 2) });
+          for (const [i, at] of TYPISTS.entries()) {
+            const noticedFor = openFor - GREAT_DOOR.noticed - (GREAT_DOOR.wave * (HALL.near - at[2])) / (HALL.near - HALL.far);
+            live.move(`typist_${i}`, { asset: "typist", at, turn: TOWARDS_THE_ORGAN * (1 - ease(noticedFor / GREAT_DOOR.turnsIn)), pitch: noticedFor > 0 || stroke % 16 === 7 ? 0 : 0.028 * ((stroke + (i % 2)) % 2) });
+          }
         }
 
         const lit = isBlackout ? 0 : flicker;
@@ -234,8 +238,8 @@ export default {
         else live.breathe(isBlackout ? SNUFFED : CELLAR_AIR, isBlackout ? 0.12 : 0.5);
         live.sing("hum", isBlackout ? 0 : 0.5 + streak * 0.05);
         for (let i = 0; i < RIGHT_ANSWERS; i += 1) live.sing(`tone_${i}`, i < streak && !isBlackout ? 0.6 : 0);
-        live.sing("typing", isNoticed ? 0 : openness);
-        live.sing("choir", isNoticed ? 0 : openness);
+        live.sing("typing", typing);
+        live.sing("choir", openFor > GREAT_DOOR.noticed ? 0 : openness);
 
         if (turn === 0 && pushedAt === undefined) live.offer({ at: [0, 1.2, -halfDepth + 0.6], verb: "Push the cupboard", press: () => tell(pushShelf, clock) });
         if (isLast && openness === 0) live.offer({ at: [0, 1.1, -halfDepth + 0.4], verb: "Open", press: () => tell(OPEN_THE_DOOR, clock) });

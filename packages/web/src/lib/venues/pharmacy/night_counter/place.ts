@@ -12,8 +12,8 @@ import { VOICES } from "./score.ts";
 import { BOWL, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET, CRICKET_HOME, FLOORS, HOME, intoHome, isHome, MIRROR, MORTAR_FOOT, START, THIMBLE, throughTheWindow } from "./sizes.ts";
 import { DEEDS, LAPS, wakingOf, type Waking } from "./waking.ts";
 
-const NIGHT: Air = { dark: 1, moon: 0.4, colour: 1, fog: { color: 0x13233a, from: 45, to: 210 }, ambient: { color: 0x8ea6cc, strength: 0.85 } };
-const HEARTH: Air = { dark: 1, moon: 0.25, colour: 1, fog: { color: 0x1c2233, from: 45, to: 210 }, ambient: { color: 0xb08a6a, strength: 0.75 } };
+const NIGHT: Air = { dark: 1, moon: 0.4, colour: 1, fog: { color: 0x13233a, from: 45, to: 210 }, ambient: { color: 0x8ea6cc, strength: 0.85 }, edge: { color: 0xa9c4ff, strength: 0.6 } };
+const HEARTH: Air = { dark: 1, moon: 0.25, colour: 1, fog: { color: 0x1c2233, from: 45, to: 210 }, ambient: { color: 0xb08a6a, strength: 0.75 }, edge: { color: 0xa9c4ff, strength: 0.25 } };
 const PAINT = 0x4d7d68;
 const EMBER = { cold: 0x3a1712, hot: 0xff6a2a } as const;
 const [DROPS, FOAM, NOTES] = [14, 9, 3];
@@ -42,6 +42,10 @@ const LIGHTS = [
   { at: raised(CANDLES[1]!, CANDLE_TOP), reach: 13, color: 0xffc27a, strength: 9 },
 ] as const;
 const MORTAR_LIGHT = 5;
+const SHAFTS = [
+  ...[-30, -8, 16].map((across) => ({ from: [across, 31, 66], to: [across * 0.45 - 6, 0, 13], wide: 7, color: 0xa9c4ff, strength: 0.5 }) as const),
+  { from: [0, HOME.up + 1.6, 4.6], to: [-7, 0, 21], wide: 3, color: 0xffa860, strength: 0.6 },
+] as const;
 
 const HIDDEN: Piece = { asset: "foam", at: [0, -30, 0], scale: [HUSHED, HUSHED, HUSHED] };
 const names = (name: string, count: number): string[] => Array.from({ length: count }, (_, i) => `${name}${i}`);
@@ -264,6 +268,7 @@ export default {
     seats: {},
     keys: {},
     lights: LIGHTS,
+    shafts: SHAFTS,
     voices: VOICES,
   }),
   run(live) {

@@ -18,6 +18,7 @@ import { TownSeats } from "../world/seats.ts";
 import type { RoomLamp } from "../world/shopRooms.ts";
 import { blendAir } from "./air.ts";
 import { Cast, type Original } from "./cast.ts";
+import { Shafts } from "./shafts.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
 import type { Air, Arrival, Block, Companion, Elsewhere, LiveElsewhere, Now, Setting } from "./elsewhere.ts";
 import { Voices } from "./voices.ts";
@@ -63,6 +64,7 @@ export class LivingElsewhere {
   readonly seats: TownSeats;
   readonly #setting: Setting;
   readonly #fixtures: readonly Fixture[];
+  readonly #shafts: Shafts;
   readonly #still: readonly Collider[];
   readonly #shut: Set<string>;
   readonly #footings: Map<string, FloorPiece>;
@@ -85,7 +87,8 @@ export class LivingElsewhere {
     const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "street");
     const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "street")] : [];
     this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes)];
-    this.root.add(...this.#fixtures.map(({ root }) => root));
+    this.#shafts = new Shafts(setting.shafts, IN_WORLD);
+    this.root.add(...this.#fixtures.map(({ root }) => root), this.#shafts.root);
     this.root.updateMatrixWorld(true);
     this.#still = [...setting.walls.map(collideBlock), ...collidePieces(STANCE, pieces, solids), ...collidePieces(STANCE, setting.borrowed, borrowed.solids)];
     this.#shut = new Set(Object.keys(setting.gates));
@@ -177,6 +180,7 @@ export class LivingElsewhere {
     this.#voices.dispose();
     this.#cast.dispose();
     for (const fixture of this.#fixtures) fixture.dispose();
+    this.#shafts.dispose();
   }
 
   #open(batch: KitBatch, store: ElsewhereStore, benches: BenchStore, passage: Passage): LiveElsewhere {

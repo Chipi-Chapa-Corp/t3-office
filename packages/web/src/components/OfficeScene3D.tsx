@@ -182,7 +182,7 @@ import { TOP as BALLOON_TOP } from "../lib/world/balloonFlight.ts";
 import { LONGEST_GAP } from "../lib/world/streets/liveStreets.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { TownClock } from "../lib/world/townClock.ts";
-import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
+import { EDGE, hintToLook, WorldStage } from "../lib/world/worldStage.ts";
 import type { ElsewhereStore } from "../lib/elsewhere/chronicle.ts";
 import { ElsewhereGate } from "../lib/elsewhere/gate.ts";
 import type { Visitor } from "../lib/venues/livingVenue.ts";
@@ -3686,7 +3686,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(sun.target);
     sunRef.current = sun;
 
-    const rim = new THREE.DirectionalLight(0x93c5fd, 0.42);
+    const rim = new THREE.DirectionalLight(EDGE, 0.42);
     rim.position.set(totalCX + 22, 16, totalCZ - 24);
     scene.add(rim);
     rimRef.current = rim;
@@ -6187,6 +6187,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
           if (isSelf) {
             const paint = paintHeldBy(avatar.id);
+            rig.selfRing.visible = !gate.isAway;
             const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
             if (isStunned) {
               selfRingMat.color.setHex(0xfacc15);
