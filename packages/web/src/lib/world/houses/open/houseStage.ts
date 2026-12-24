@@ -88,7 +88,7 @@ class RaisedHouse {
   }
 
   #leaves(): Placement[] {
-    return [hangLeaf("hall_front_door", this.#house.entrance), ...this.#house.flatDoors.map((door) => hangLeaf("hall_flat_door", door))];
+    return [hangLeaf(isReachedFromYard(this.#house.building) ? "hall_flat_door" : "hall_front_door", this.#house.entrance), ...this.#house.flatDoors.map((door) => hangLeaf("hall_flat_door", door))];
   }
 
   #raise(kit: Kit): Inside {

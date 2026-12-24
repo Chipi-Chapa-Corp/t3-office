@@ -6,11 +6,10 @@ import { coverYardPerch } from "../yardPerch.ts";
 import { fenceYardStair, planYardStair } from "../yardStair.ts";
 import { thingsIn } from "./hallThings.ts";
 import { layStairs } from "../houseFloors.ts";
-import { type Doorway, type HousePlan, PARTITION, type Storey, THICK } from "../housePlan.ts";
+import { type Doorway, type HousePlan, PARTITION, SLAB, type Storey, THICK } from "../housePlan.ts";
 
 const RELIEF = { front: 0.14, back: 0.1 } as const;
 const NEWEL = 0.05;
-const UNDERFOOT = 0.3;
 
 type Reach = readonly [bottom: number, top: number];
 
@@ -34,7 +33,7 @@ function pierce(building: Building, wall: Quad, [bottom, top]: Reach, doors: rea
 export function wallsOf(building: Building, { storeys, stair, flats }: HousePlan, tenants: Tenants): Collider[] {
   const { w, d } = building;
   const half = w / 2;
-  const whole: Reach = [UNDER_THE_STREET, eavesOf(building)];
+  const whole: Reach = [stair.from === "street" ? UNDER_THE_STREET : storeys[stair.lowest]!.y - SLAB, eavesOf(building)];
   const outer = [
     { x0: -half, x1: THICK.party - half, z0: -d, z1: 0 },
     { x0: half - THICK.party, x1: half, z0: -d, z1: 0 },
@@ -45,8 +44,7 @@ export function wallsOf(building: Building, { storeys, stair, flats }: HousePlan
   };
   const entered = pierce(building, sides[stair.from], whole, [stair.entry], storeys[stair.entry.storey]!.y);
   const closed = raiseWall(building, sides[stair.from === "street" ? "yard" : "street"], whole);
-  const underEntry = { ...sides.yard, x0: stair.entry.x - stair.entry.w / 2, x1: stair.entry.x + stair.entry.w / 2, bottom: UNDER_THE_STREET, top: storeys[stair.entry.storey]!.y - UNDERFOOT };
-  const perch = stair.from === "yard" ? [underEntry, ...fenceYardStair(planYardStair(building)), ...coverYardPerch(building)].map(({ bottom, top, ...quad }) => raiseWall(building, quad, [bottom, top])) : [];
+  const perch = stair.from === "yard" ? [...fenceYardStair(planYardStair(building)), ...coverYardPerch(building)].map(({ bottom, top, ...quad }) => raiseWall(building, quad, [bottom, top])) : [];
   const inner = storeys.flatMap(({ y, height }, storey) => {
     if (storey < stair.lowest) return [];
     const reach: Reach = [y, y + height];

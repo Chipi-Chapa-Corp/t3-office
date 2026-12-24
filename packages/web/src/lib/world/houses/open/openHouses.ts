@@ -9,6 +9,7 @@ import { joineryOf } from "../../site.ts";
 import { floorHouse } from "../houseFloors.ts";
 import { type Doorway, type HousePlan, PARTITION, THICK } from "../housePlan.ts";
 import { REVEAL } from "../house.ts";
+import { BACK_REVEAL } from "../yard.ts";
 import { HOUSES, type Tenants } from "./addresses.ts";
 import { HouseDoor } from "./houseDoor.ts";
 
@@ -40,23 +41,25 @@ export class OpenHouse {
       const front = storey === 0 ? 0 : z1 + PARTITION - SHOP.front;
       return { ...room, ...toWorldSpot(building, (x0 + x1) / 2, front), halfWidth: (x1 - x0) / 2, back: back - front, canopy: storey === 0 ? SHOP.canopy : 0 };
     });
-    this.#cover = boundsOf(building, [-halfWidth, halfWidth], [back, 0]);
+    const isFromYard = plan.stair.from === "yard";
+    this.#cover = boundsOf(building, [-halfWidth, halfWidth], [isFromYard ? -d : back, 0]);
     this.floors = floorHouse(building, plan);
     const { entry } = plan.stair;
     const color = joineryOf(building);
-    this.entrance = new HouseDoor({ doorway: this.#hang({ x: entry.x, z: -REVEAL, turn: 0 }, 0), w: entry.w, color, opens: "in" });
+    this.entrance = new HouseDoor({ doorway: this.#hang({ ...entry, z: isFromYard ? BACK_REVEAL - d : -REVEAL }, entry.storey), w: entry.w, color, opens: "in" });
     this.flatDoors = plan.flats.map(({ door }) => new HouseDoor({ doorway: this.#hang(door, door.storey), w: door.w, color, opens: "out" }));
   }
 
   storeyAt(x: number, z: number, y: number): number | null {
     if (!inQuad(this.#cover, x, z, DOORSTEP)) return null;
-    const { entry } = this.plan.stair;
+    const { entry, from, lowest } = this.plan.stair;
     const { across, out } = toLocalSpot(this.building, x, z);
-    const [{ halfWidth, back, y: ground, height }] = this.rooms as readonly [Room, ...Room[]];
-    const isInDoorway = out < DOORSTEP && Math.abs(across - entry.x) < entry.w / 2 && y < ground + height;
+    const { halfWidth, back, y: ground, height } = this.rooms[entry.storey]!;
+    const outside = from === "yard" ? -this.building.d - out : out;
+    const isInDoorway = outside < DOORSTEP && Math.abs(across - entry.x) < entry.w / 2 && y < ground + height;
     if (!isInDoorway && (Math.abs(across) > halfWidth || out < back || out > -THICK.street)) return null;
     const storey = this.rooms.findLastIndex((room) => y > room.y - HALFWAY_UP);
-    return storey < 0 || y < ground - STEP - this.plan.storeys[0]!.y ? null : storey;
+    return storey < lowest || y < BLOCK_Y - STEP ? null : storey;
   }
 
   roomAt(x: number, z: number, storey: number): Room {

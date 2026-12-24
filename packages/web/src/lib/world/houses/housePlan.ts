@@ -138,7 +138,7 @@ export function planHouse(b: Building, lot: Lot): HousePlan | null {
   const lowest = hasShopBelow ? 1 : 0;
   const floors = storeys.map((_, storey) => storey).slice(lowest);
   const lived = gateOf(b) ? floors.slice(1) : floors;
-  const isWhole = ONE_FAMILY.has(b.style);
+  const isWhole = !hasShopBelow && ONE_FAMILY.has(b.style);
   const sides = isCentred(b) ? ([-1, 1] as const) : ([side < 0 ? 1 : -1] as const);
   const partsOn = (storey: number, at: Side): readonly Part[] => {
     const main: Part = at < 0 ? { storey, x0: left, x1: strip0 - PARTITION, z0: back, z1: front } : { storey, x0: strip1 + PARTITION, x1: right, z0: back, z1: front };

@@ -59,9 +59,11 @@ export function collideDoorway({ building, doorX }: Shop): Collider {
 }
 
 function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
+  const { address } = building;
   const [half, passage] = [building.w / 2, DOOR.w / 2 - DOOR.jamb];
-  const wall = (x0: number, x1: number, z0: number, z1: number) => collideBlock(building, x0, x1, z0, z1, WALL_TOP);
+  const wall = (x0: number, x1: number, z0: number, z1: number) => collideBlock(building, x0, x1, z0, z1, address ? SHOP.height : WALL_TOP);
   return [
+    ...(address ? collideOpenHouse(building, address) : []),
     wall(-half, -halfWidth, -building.d, 0),
     wall(halfWidth, half, -building.d, 0),
     wall(-half, half, -building.d - BACK_RELIEF, back),
@@ -89,7 +91,7 @@ function collideStoop(building: Building): Collider[] {
 
 function collideOpenHouse(building: Building, address: Address): Collider[] {
   const { plan, tenants } = HOUSES[address];
-  return [...wallsOf(building, plan, tenants), ...collideBay(building)];
+  return [...wallsOf(building, plan, tenants), ...(plan.stair.from === "street" ? collideBay(building) : [])];
 }
 
 function collideBuilding(building: Building): Collider[] {

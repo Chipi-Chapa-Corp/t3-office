@@ -4,6 +4,7 @@ import { seeded } from "../random.ts";
 import { DOOR_ZONE } from "../site.ts";
 import { gateOf } from "./groundPlan.ts";
 
+export const BACK_REVEAL = 0.14;
 const ELBOW_ROOM = 2;
 const SHED_ROOM = 4.5;
 const NARROWEST = 1.4;
