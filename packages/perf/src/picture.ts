@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import type { Page } from "playwright-core";
 import { OfficeState } from "../../server/src/officeState.ts";
 import { openFrozenPage } from "./frozenPage.ts";
+import { DAY_SECONDS, weatherAt } from "../../web/src/lib/weather/weather.ts";
 import { PERF_WORLDS, startPerfOffice } from "./office.ts";
 
 const { values: options } = parseArgs({
@@ -24,7 +25,6 @@ interface PictureScene {
 }
 
 const RAIN_SEARCH_LIMIT = 200;
-const DAY_SECONDS = 240;
 const FIRST_DAY = 7_380_000;
 const WEATHER_SEED = 12_345;
 async function hold(page: Page, key: string): Promise<void> {
@@ -46,7 +46,7 @@ const SCENES: Readonly<Record<string, PictureScene>> = {
   day: { secondsIntoDay: 0, wheel: 0 },
   far: { secondsIntoDay: 10, wheel: 700 },
   night: { secondsIntoDay: 110, wheel: 200 },
-  rain: { secondsIntoDay: 30, wheel: 200 },
+  rain: { secondsIntoDay: 200, wheel: 200 },
   everyone: { secondsIntoDay: 5, wheel: 2400 },
   close: { secondsIntoDay: 0, wheel: -300 },
   walk: {
@@ -89,13 +89,6 @@ function hideMultiDraw(): void {
   } as typeof getExtension;
 }
 
-const isRainyAt = (minute: number, seed: number) => {
-  let x = (minute ^ Math.imul(seed | 0, 0x9e3779b1) ^ 0x45d9f3b) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-  return ((x ^ (x >>> 16)) >>> 0) / 4294967296 < 0.28;
-};
-
 async function takePicture(name: string): Promise<void> {
   const { secondsIntoDay, wheel, spawn, act } = SCENES[name]!;
   Math.random = seededRandom(7);
@@ -104,7 +97,7 @@ async function takePicture(name: string): Promise<void> {
   Date.now = () => nowMs;
   const office = await startPerfOffice(PERF_WORLDS.crowd, false);
   if (name === "rain") {
-    for (let day = 0; day < RAIN_SEARCH_LIMIT && !isRainyAt(Math.floor(nowMs / 60_000), WEATHER_SEED); day += 1) nowMs += DAY_SECONDS * 1000;
+    for (let day = 0; day < RAIN_SEARCH_LIMIT && weatherAt(nowMs / 1000, WEATHER_SEED).rain === 0; day += 1) nowMs += DAY_SECONDS * 1000;
   }
   const { addAvatar } = OfficeState.prototype;
   OfficeState.prototype.addAvatar = function spawning(options) {
