@@ -43,7 +43,7 @@ export const SUNNY_BED: readonly Plant[] = [
   plant("tulips_b", 0.68, 2, 7, 1.25),
   plant("bush_a", 1.4, 1, 2, 0.72),
   plant("tulips_a", 0.68, 2, 5, 1.25),
-  plant("fern", 1, 2, 4, 0.85),
+  plant("lavender", 0.7, 1, 5, 1.25),
 ];
 export const SHADY_BED: readonly Plant[] = [
   plant("hedge", 1.5, 1, 3, 0.76),
@@ -52,7 +52,7 @@ export const SHADY_BED: readonly Plant[] = [
   plant("fern", 1.05, 2, 3, 0.95),
   plant("tulips_b", 0.68, 2, 5, 1.2),
 ];
-export const PATH_DRIFTS: readonly Plant[] = [plant("lavender", 0.72, 1, 4, 1.3), plant("tulips_b", 0.68, 2, 6, 1.15), plant("fern", 1, 2, 4, 0.8), plant("tulips_a", 0.68, 2, 7, 1.15)];
+export const PATH_DRIFTS: readonly Plant[] = [plant("lavender", 0.72, 1, 4, 1.3), plant("tulips_b", 0.68, 2, 6, 1.15), plant("lavender", 0.72, 1, 6, 1.2), plant("tulips_a", 0.68, 2, 7, 1.15)];
 
 export interface Bloom {
   readonly asset: string;
@@ -94,11 +94,11 @@ function row(from: number, to: number, spotAt: (along: number) => Spot): Spot[] 
 export function lineAvenues(garden: Quad, fence: number, { southWalk, westWalk }: ParkLayout): Stand[] {
   const [west, east] = [garden.x0 + 3, garden.x1 + STREET_REACH];
   return [
-    { species: SPECIES.oak, spots: row(west, east, (x) => [x, garden.z1 - 0.65]) },
+    { species: SPECIES.oak, spots: row(west, east, (x) => [x, garden.z1 - 0.95]) },
     { species: SPECIES.oak, spots: row(westWalk + 3.4, garden.x1 - 2, (x) => [x, southWalk - 2.7]) },
-    { species: SPECIES.cherry, spots: row(west, east, (x) => [x, garden.z0 + 0.65]) },
+    { species: SPECIES.cherry, spots: row(west, east, (x) => [x, garden.z0 + 0.95]) },
     { species: SPECIES.poplar, spots: row(garden.z0 + 3, garden.z1 - 3, (z) => [fence - 2.4, z]) },
-    { species: SPECIES.oak, spots: row(garden.z0 + 5, garden.z1 - 5, (z) => [garden.x0 + 0.9, z]) },
+    { species: SPECIES.oak, spots: row(garden.z0 + 5, garden.z1 - 5, (z) => [garden.x0 + 1, z]) },
   ];
 }
 

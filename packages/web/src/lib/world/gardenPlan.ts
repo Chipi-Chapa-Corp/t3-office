@@ -65,8 +65,8 @@ class Gardener {
     for (const quad of raised) this.#taken.take(quad);
   }
 
-  put(asset: string, x: number, z: number, rotY = 0, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}): void {
-    this.placements.push({ asset, x, y: this.#place.sampleGroundY(x, z), z, rotY, scale, ...extra });
+  put(asset: string, x: number, z: number, rotY = 0, scale: Placement["scale"] = 1, { y = this.#place.sampleGroundY(x, z), ...extra }: Partial<Placement> = {}): void {
+    this.placements.push({ asset, x, y, z, rotY, scale, ...extra });
   }
 
   keep(x: number, z: number, r: number): void {
@@ -105,17 +105,18 @@ class Gardener {
     if (isLamp) this.glows.push({ x, z, radius: 5, color: LAMP_GLOW, strength: 0.9 });
   }
 
-  tree(species: Species, x: number, z: number): void {
+  tree(species: Species, x: number, z: number): boolean {
     const { asset, r, scale } = species;
     const isPastFence = x > this.#place.plan.walkable.x1;
-    if (!isPastFence && (hidesOffice(this.#taken, x, z, species) || !this.isFree(x, z, 0.45))) return;
+    if (!isPastFence && (hidesOffice(this.#taken, x, z, species) || !this.isFree(x, z, 0.45))) return false;
     this.put(asset, x, z, this.#random() * Math.PI * 2, scale * (0.9 + this.#random() * 0.2));
     this.keep(x, z, r * 0.3);
+    return true;
   }
 
   grove(species: Species, spots: readonly Spot[]): void {
     for (const [x, z] of spots) {
-      this.tree(species, x, z);
+      if (!this.tree(species, x, z)) continue;
       this.shaggy.push({ x, z, r: species.r });
       for (const [asset, reach] of [["fern", 0.9], ["bush_a", 1.7], ["fern", 1.4]] as const) {
         const angle = this.#random() * Math.PI * 2;
@@ -127,7 +128,7 @@ class Gardener {
   bloom(asset: string, x: number, z: number, scale: Placement["scale"], rotY = this.#random() * Math.PI * 2): void {
     const isShrub = SHRUBS.has(asset);
     if (!this.isFree(x, z, isShrub ? 0.4 : 0.12)) return;
-    this.put(asset, x, z, rotY, scale, isShrub ? {} : { isShadowless: true });
+    this.put(asset, x, z, rotY, scale, { y: GROUND_Y, isShadowless: !isShrub });
     this.keep(x, z, isShrub ? 0.4 : 0.04);
   }
 
@@ -200,7 +201,7 @@ function furnishEntrance(gardener: Gardener, { hall }: OfficePlan, { gate, forec
   for (const side of [-1, 1]) {
     gardener.put("topiary", hall.x0 - 0.9, hallZ + side * 1.95, 0, 1, paving);
     gardener.stand("lamp", forecourt.x0 + 0.5, hallZ + side * 2.2, 0, true);
-    gardener.tree(SPECIES.cherry, gate + 0.6, hallZ + side * 6.6);
+    gardener.tree(SPECIES.cherry, gate + 1, hallZ + side * 6.6);
   }
 }
 

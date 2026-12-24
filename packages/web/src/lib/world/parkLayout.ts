@@ -39,7 +39,7 @@ const SHALLOWEST_BAY = 5.5;
 const TERRACE_HALF = 4.5;
 const POND_ROOM = { width: 8.6, depth: 5.6 } as const;
 const COURT_WIDTH = 18.8;
-const LEAST_LAWN = { width: 7, depth: 4 } as const;
+const LEAST_LAWN = { width: 6, depth: 4 } as const;
 const LAWN_MARGIN = { house: 2, walk: 2.4 } as const;
 
 function soften(corners: readonly Spot[], radius: number): Spot[] {
@@ -127,7 +127,7 @@ export function layPark(plan: OfficePlan, place: Place): ParkLayout {
   const isBay = ({ x0, x1, z0, z1 }: Quad) => x1 - x0 > NARROWEST_BAY && z1 - z0 > SHALLOWEST_BAY;
   const besideCourt = southBays.filter((bay) => isBay(bay) && (bay.x1 <= court.x0 || bay.x0 >= court.x1));
   const lawn = [
-    { ...court, x0: pond ? pond.x + 4.6 : terrace.x1 + 1 },
+    { ...court, ...(court.x1 === hall.x1 ? { x1: lookout.x - 1.6, z0: Math.max(court.z0, site.z1 - 1) } : {}), x0: pond ? pond.x + 4.6 : terrace.x1 + 1 },
     { ...court, x1: terrace.x0 - 1 },
     ...besideCourt,
     { x0: lookout.x + 2.4, x1: garden.x1 + 6, z0: site.z1, z1: southWalk },
