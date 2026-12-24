@@ -22,7 +22,7 @@ const TROUSERS = {
 } as const satisfies Partial<Record<Look["bottom"], Trousers>>;
 
 function makePelvis(form: Form, body: Body, ease: number, paint: Paint): void {
-  const rows = [0.742, 0.756, 0.79, 0.83, 0.87, 0.91, 0.945, 0.96].map((height) => turns(28).map((turn) => body.torso(height, ease - 0.045 * smooth(0.81, 0.745, height), turn)));
+  const rows = [0.742, 0.756, 0.79, 0.83, 0.87].map((height) => turns(28).map((turn) => body.torso(height, ease - 0.045 * smooth(0.81, 0.745, height), turn)));
   form.sheet({ ...paint, bind: torsoBind, rings: [collapse(rows[0]!), ...rows] });
 }
 
@@ -36,7 +36,7 @@ function trouserEase({ end, thigh, shin, crumple }: Trousers, drop: number, turn
 
 function makeLegs(form: Form, body: Body, cut: Trousers, paint: Paint): void {
   const drops = [-0.062, -0.05, -0.032, -0.01, 0.02, 0.06, ...(cut.end > KNEE_DROP ? [...steps(0.11, 0.3, 4), ...steps(0.325, 0.45, 7), ...steps(0.49, cut.end, 8)] : steps(0.1, cut.end, 6))];
-  const columns = turns(18);
+  const columns = turns(16);
   for (const side of SIDES) {
     const rows = drops.map((drop) => columns.map((turn) => body.leg(side, drop, trouserEase(cut, drop, turn), turn)));
     const inside = [0.001, 0.03].map((up) => columns.map((turn) => body.leg(side, cut.end - up, trouserEase(cut, cut.end, turn) - FOLD, turn)));
@@ -81,13 +81,13 @@ function makeBib(form: Form, body: Body, cloth: Paint): void {
   const under = CUTS[body.look.top];
   const cut = { ...under, ease: (height: number) => under.ease(height) + BIB };
   const tailor = new Tailor(form, body, { ...cloth, color: bottomColor }, cut);
-  const columns = turns(44, -Math.PI, Math.PI);
+  const columns = turns(36, -Math.PI, Math.PI);
   const row = (share: number, ease: number) =>
     columns.map((turn) => {
       const height = mix(0.762, mix(0.985, 1.165, smooth(0.86, 0.56, Math.abs(turn))), share);
       return body.torso(height, cut.ease(height) + ease, turn);
     });
-  form.sheet({ ...cloth, bind: torsoBind, rings: [row(0.04, -FOLD), row(0, -0.003), ...steps(0, 1, 11).slice(1).map((share) => row(share, 0)), row(1, -0.004), row(0.94, -0.0065)] });
+  form.sheet({ ...cloth, bind: torsoBind, rings: [row(0.04, -FOLD), row(0, -0.003), ...steps(0, 1, 8).slice(1).map((share) => row(share, 0)), row(1, -0.004), row(0.94, -0.0065)] });
   const stitch = { color: blend(bottomColor, 0xf0d9a8, 0.55), bind: torsoBind };
   tailor.strip([[-0.055, 1.125], [0.055, 1.125], [0.055, 1.05], [0, 1.035], [-0.055, 1.05], [-0.055, 1.125]], 0.0022, 0.0018, stitch);
   for (const side of SIDES) {

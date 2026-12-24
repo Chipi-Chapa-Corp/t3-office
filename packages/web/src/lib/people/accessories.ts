@@ -19,10 +19,10 @@ function squircle(value: number, power: number): number {
 
 function makeBox(form: Form, { center, half, turn }: Box, paint: Omit<Sheet, "rings">): void {
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-  const rings = steps(-1, 1, 12).map((t): Ring => {
+  const rings = steps(-1, 1, 8).map((t): Ring => {
     const up = squircle(Math.sin((t * Math.PI) / 2), 0.6);
     const round = Math.max(0.001, Math.cos((t * Math.PI) / 2)) ** 0.34;
-    return turns(24).map((a): Vec => {
+    return turns(20).map((a): Vec => {
       const [x, z] = [squircle(Math.sin(a), 0.5) * half[0] * round, squircle(Math.cos(a), 0.62) * half[2] * round];
       return [center[0] + x * cos + z * sin, center[1] + up * half[1], center[2] - x * sin + z * cos];
     });
@@ -81,7 +81,9 @@ function makeSatchel(tailor: Tailor): void {
   const [shoulder, hip] = [0.1, -0.142];
   tailor.strap(shoulder, 1.2, 1.2, 0.0115, 0.0052, strap);
   for (const [low, isBack] of [[0.93, false], [0.905, true]] as const) {
-    tailor.strip([[shoulder, 1.205], [isBack ? hip + 0.03 : hip - 0.012, low]], 0.0115, 0.0052, strap, isBack);
+    const end = isBack ? hip + 0.03 : hip - 0.012;
+    const path = steps(0, 1, 9).map((t) => [mix(shoulder, end, t * t), mix(mix(1.205, 1.1, t), mix(1.1, low, t), t)] as const);
+    tailor.strip(path, 0.0115, 0.0052, strap, isBack);
   }
   const round = steps(-1.05, turn + 0.25, 8).map((a, i) => body.torso(0.93 - 0.028 * (i / 8), cut.ease(0.92) + 0.0015, a));
   form.tube(round, round.map(() => 0.0115), 6, strap, 0.45, round.map(([px, , pz]) => unit([px, 0, pz])));

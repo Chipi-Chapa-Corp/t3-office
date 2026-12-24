@@ -2,11 +2,14 @@ import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, SIDES, WRIST_DROP, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Form, collapse, profile, smooth } from "./form.ts";
-import { type Coat, type Paint, Tailor, coatOf, makeSkirt, outermostCut, skirtBind } from "./tailor.ts";
+import { COATS, type Coat, type Paint, Tailor, coatOf, makeSkirt, outermostCut, skirtBind } from "./tailor.ts";
 import { makeHood } from "./tops.ts";
 
 const QUILT = 0.058;
 const BRASS = 0xd9b45c;
+
+const COVER = { to: 1.27, margin: 0.004, edge: 0.14 };
+const OPENING = profile([[0.78, 0.2], [0.9, 0.16], [1.1, 0.19], [1.22, 0.3], [1.3, 0.5], [1.34, 0.72]]);
 
 const COLLARS = [1.2, 1.226, 1.25, 1.272, 1.292, 1.308, 1.322, 1.336];
 
@@ -22,7 +25,7 @@ function quilted(position: number): number {
 const MAKERS: Readonly<Record<Coat, (tailor: Tailor) => void>> = {
   denim(tailor) {
     const { body, cut } = tailor;
-    const gap = profile([[0.78, 0.2], [0.9, 0.16], [1.1, 0.19], [1.22, 0.3], [1.3, 0.5], [1.34, 0.72]]);
+    const gap = OPENING;
     tailor.shell(gap, [...steps(cut.hem, 1.17, 11), ...COLLARS]);
     tailor.shell(gap, [cut.hem - 0.004, cut.hem + 0.001, cut.hem + 0.032, cut.hem + 0.036], 0.0025, tailor.shade(0.08));
     const stitch = { color: blend(tailor.cloth.color, 0xf0d9a8, 0.5), bind: torsoBind };
@@ -104,6 +107,26 @@ function makeApron(form: Form, body: Body): void {
     form.tube([knot, [side * 0.03, low + 0.02, knot[2] - 0.006], [side * 0.052, low + 0.004, knot[2] - 0.004], [side * 0.028, low - 0.012, knot[2] - 0.004], knot], [0.004, 0.006, 0.0065, 0.006, 0.004], 6, band);
     form.tube([knot, [side * 0.018, low - 0.045, knot[2] - 0.01], [side * 0.026, low - 0.09, knot[2] - 0.008]], [0.0045, 0.0062, 0.0062], 6, band);
   }
+}
+
+export function coverOf(body: Body): (point: Vec) => boolean {
+  const coat = coatOf(body.look);
+  if (coat === null) return () => false;
+  const { ease } = outermostCut(body.look);
+  return ([x, height, z]) => {
+    if (height < COATS[coat].covers || height > COVER.to) return false;
+    const around = Math.atan2(Math.abs(x), z);
+    let [low, high] = [0, Math.PI];
+    for (let i = 0; i < 10; i += 1) {
+      const middle = (low + high) / 2;
+      const [wide, , deep] = body.torso(height, ease(height), middle);
+      if (Math.atan2(wide, deep) < around) low = middle;
+      else high = middle;
+    }
+    const [wide, , deep] = body.torso(height, ease(height), low);
+    const isBehindEdge = coat !== "denim" || low > OPENING(height)[0]! + COVER.edge;
+    return isBehindEdge && Math.hypot(x, z) < Math.hypot(wide, deep) - COVER.margin;
+  };
 }
 
 export function makeCoat(form: Form, body: Body): void {

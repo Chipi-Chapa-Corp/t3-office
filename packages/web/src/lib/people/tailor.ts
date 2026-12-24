@@ -24,9 +24,9 @@ export const CUTS: Readonly<Record<Look["top"], Cut>> = {
 };
 
 export const COATS = {
-  denim: { room: 0.013, sleeveRoom: 0.0215, hem: 0.785 },
-  puffer: { room: 0.017, sleeveRoom: 0.0235, hem: 0.8 },
-  raincoat: { room: 0.013, sleeveRoom: 0.0205, hem: 0.62 },
+  denim: { room: 0.013, sleeveRoom: 0.0215, hem: 0.785, covers: 0.797 },
+  puffer: { room: 0.017, sleeveRoom: 0.0235, hem: 0.8, covers: 0.812 },
+  raincoat: { room: 0.013, sleeveRoom: 0.0205, hem: 0.62, covers: 0.86 },
 } as const;
 export type Coat = keyof typeof COATS;
 
@@ -104,7 +104,7 @@ export class Tailor {
 
   bodice(options: { readonly from?: number; readonly to?: number; readonly slack?: number; readonly neck?: number } = {}): void {
     const { from = this.cut.hem, to = 1.334, slack = 0, neck = 0 } = options;
-    const columns = turns(40);
+    const columns = turns(36);
     const { ease } = this.cut;
     const heights = [...steps(from, 0.99, 8), ...steps(0.99, 1.17, 5).slice(1), 1.2, 1.226, 1.25, 1.272, 1.292, 1.308, 1.322, to];
     const rows = heights.map((height) =>
@@ -130,7 +130,7 @@ export class Tailor {
     const loop = turns(30).map((turn): Vec => [Math.sin(turn) * radius, height - dip * Math.cos(turn), Math.cos(turn) * radius * 0.94 - 0.008]);
     const rings = [...loop, loop[0]!].map((center, i): Ring => {
       const turn = (i / 30) * Math.PI * 2;
-      return turns(8).map((a): Vec => [
+      return turns(thick < 0.01 ? 6 : 8).map((a): Vec => [
         center[0] + Math.sin(turn) * Math.cos(a) * thick,
         center[1] + Math.sin(a) * tall,
         center[2] + Math.cos(turn) * Math.cos(a) * thick,
@@ -194,7 +194,7 @@ export class Tailor {
       return turns(37, open, Math.PI * 2 - open).map((turn) => this.body.torso(height, ease, turn));
     };
     const outer = heights.map((height) => outline(height, this.cut.ease(height) + lift));
-    const inner = [...heights].reverse().map((height) => outline(height, this.cut.ease(height) + lift - FOLD));
+    const inner = [...heights].reverse().filter((_, i) => i % 3 === 0 || i === heights.length - 1).map((height) => outline(height, this.cut.ease(height) + lift - FOLD));
     this.form.sheet({ ...this.cloth, color, bind: torsoBind, rings: [...outer, ...inner, outer[0]!], isOpen: true });
   }
 
@@ -220,7 +220,7 @@ export class Tailor {
     const crest = 1.2;
     const at = (turn: number, height: number) => body.torso(height, cut.ease(height), turn);
     const reach = Math.abs(x);
-    const over = steps(0, 1, 12).map((t) => {
+    const over = steps(0, 1, 9).map((t) => {
       const start = Math.asin((reach / at(Math.PI / 2, crest)[0]) ** (1 / 0.84));
       const turn = mix(start, Math.PI - start, t);
       let [low, high] = [crest, 1.345];
@@ -279,7 +279,7 @@ export function makeSkirt(form: Form, body: Body, cloth: Paint, { hem, flare, wa
   };
   const heights = steps(waist, hem, 14);
   const rows = heights.map((height) => columns.map((turn) => at(turn, height, 0)));
-  const lining = [...heights].reverse().filter((height) => reach !== undefined || height < 0.8).map((height, i) => columns.map((turn) => at(turn, height + (i === 0 ? 0.001 : 0), -FOLD)));
+  const lining = [...heights].reverse().filter((height, i) => i % 2 === 0 && (reach !== undefined || height < 0.8)).map((height, i) => columns.map((turn) => at(turn, height + (i === 0 ? 0.001 : 0), -FOLD)));
   form.sheet({ ...cloth, bind: skirtBind, rings: [...rows, ...lining], isOpen: reach !== undefined });
   return at;
 }

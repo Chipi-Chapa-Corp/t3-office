@@ -43,7 +43,7 @@ function arch(side: Side, back: number, grow: number, low: number): Ring {
 }
 
 function footprint(side: Side, height: number, grow: number, spring: number): Ring {
-  return turns(28).map((turn) => {
+  return turns(24).map((turn) => {
     const [ahead, across] = [Math.cos(turn), Math.sin(turn)];
     const back = -0.04 - signed(ahead, 0.86) * 0.126;
     const lift = spring * Math.max(0, (-back - 0.105) / 0.061) ** 2 + spring * 0.4 * Math.max(0, (back - 0.055) / 0.031) ** 2;
@@ -90,13 +90,13 @@ class Cobbler {
 
   rim(height: number, width: number, length: number, thick: number, color: number): void {
     const loop = turns(17, 0, Math.PI * 2 * (17 / 16)).map((turn): Vec => place(this.side, Math.sin(turn) * width, 0.018 + Math.cos(turn) * length, height + 0.006 * Math.cos(turn)));
-    this.form.tube([...loop], loop.map(() => thick), 7, { ...this.leather, color });
+    this.form.tube([...loop], loop.map(() => thick), 6, { ...this.leather, color });
   }
 
   laces(color: number, spots: readonly number[]): void {
     for (const back of spots) {
       const ring = arch(this.side, back, 0.0022, 1);
-      this.form.tube(ring.slice(4, 9), [0.0036, 0.0036, 0.0036, 0.0036, 0.0036], 6, { ...this.leather, color });
+      this.form.tube(ring.slice(4, 9), [0.0036, 0.0036, 0.0036, 0.0036, 0.0036], 5, { ...this.leather, color });
     }
   }
 
