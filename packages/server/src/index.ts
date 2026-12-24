@@ -2701,6 +2701,7 @@ export async function startOfficeServer(
         if (ext === ".html") {
           headers["Content-Security-Policy"] =
             "frame-ancestors 'self' https://discord.com https://*.discordsays.com";
+          headers["Server-Timing"] = `sent;dur=${Date.now()}`;
         }
         const cached = getCachedStaticAsset(filePath, stat);
         if (cached) {
