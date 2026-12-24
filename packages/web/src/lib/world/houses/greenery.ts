@@ -8,7 +8,7 @@ const BERTH = 0.14;
 const AHEAD = 0.012;
 const LEAVES = [0x4c6b34, 0x5b7a3a, 0x3f5f3a, 0x74823c] as const;
 
-function grow({ stone }: Site, { x0, x1, y0, y1 }: Span, seed: number, ahead: number): void {
+export function grow({ stone }: Site, { x0, x1, y0, y1 }: Span, seed: number, ahead: number): void {
   if (x1 - x0 < NARROWEST || y1 - y0 < SHORTEST) return;
   const color = LEAVES[Math.floor(seed * LEAVES.length)]!;
   LAYERS.forEach((out, layer) => stone.upright(x0, x1, y0, y1 - layer * 0.12, out + ahead, { kind: "ivy", color, plan: [layer, 1, 0, seed] }));

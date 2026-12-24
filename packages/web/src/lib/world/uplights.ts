@@ -3,6 +3,7 @@ import { ARCHWAY, CHURCH_TOWER } from "./levels.ts";
 import { LOOKOUT } from "./lookout.ts";
 import { type Building, type BuildingKind, type Glow, toWorldSpot } from "./plan.ts";
 import type { Site } from "./site.ts";
+import { cellCentre, planShop } from "./shopPlan.ts";
 import { THEME } from "./theme.ts";
 
 interface LitWall {
@@ -56,6 +57,11 @@ function uplightsOf(building: Building): readonly Uplight[] {
 
 export function glowUplights(building: Building): readonly Glow[] {
   return uplightsOf(building).map(({ across, out }) => ({ ...toWorldSpot(building, across, out), radius: 1.8, color: THEME.lamplight, strength: 0.8 }));
+}
+
+export function glowShopWindows(building: Building): readonly Glow[] {
+  const shop = planShop(building);
+  return Array.from({ length: shop.cells }, (_, cell) => ({ ...toWorldSpot(building, cellCentre(shop, cell), 0.9), radius: 2.3, color: THEME.lamplight, strength: 0.8 }));
 }
 
 export function layUplights({ stone }: Site, building: Building): void {
