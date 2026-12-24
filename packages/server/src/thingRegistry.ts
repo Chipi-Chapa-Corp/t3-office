@@ -20,10 +20,12 @@ export const HOLDER_GRACE_MS = 60_000;
 export const ABANDONED_AFTER_MS = 10 * 60_000;
 export const REFILLED_AFTER_MS = 3 * 60_000;
 const MOST_THINGS = 2_000;
+export const MOST_LYING: Readonly<Record<string, number>> = { goods: 200 };
 
 export interface Surroundings {
   readonly layout: OfficeLayout;
   isPresent(avatarId: string): boolean;
+  isWatched(id: string): boolean;
 }
 
 function isIndoors({ frame, spot }: LeftPlace, layout: OfficeLayout): boolean {
@@ -148,7 +150,10 @@ export class ThingRegistry {
 
   sendHome(surroundings: Surroundings): string[] {
     const now = this.#now();
+    const surplus = this.#surplus();
     const leaving = [...this.#moved].filter(([id, { place }]) => {
+      if (place.type === "left" && surroundings.isWatched(id)) return false;
+      if (surplus.has(id)) return true;
       if (!isAdrift(place, surroundings)) {
         this.#adriftSince.delete(id);
         return false;
@@ -160,6 +165,15 @@ export class ThingRegistry {
     const ids = leaving.map(([id]) => id);
     this.#sendAway(ids);
     return ids;
+  }
+
+  #surplus(): ReadonlySet<string> {
+    return new Set(
+      Object.entries(MOST_LYING).flatMap(([kind, most]) => {
+        const lying = [...this.#moved].flatMap(([id, { place }]) => (id.startsWith(`${kind}:`) && place.type === "left" ? [{ id, since: place.since }] : []));
+        return lying.sort((a, b) => b.since - a.since).slice(most).map(({ id }) => id);
+      }),
+    );
   }
 
   #sendAway(ids: readonly string[]): void {

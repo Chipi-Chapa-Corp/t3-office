@@ -4,6 +4,7 @@ import type { ArcadeStore } from "../arcade/arcadeStore.ts";
 import { Machines } from "../arcade/machines.ts";
 import { placeHome } from "../things/homes.ts";
 import { stockOn } from "../things/stock.ts";
+import type { Shelves } from "../things/goods.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { Skeleton } from "../people/skeleton.ts";
@@ -163,6 +164,10 @@ export class Shops extends ShopRooms {
         },
       },
     ];
+  }
+
+  stock(shelves: Shelves): void {
+    shelves.add(this.fittings.flat().map(({ placement }) => placement), this.#goods!);
   }
 
   showDetailsNear({ x, z }: Spot): void {

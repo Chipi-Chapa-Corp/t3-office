@@ -28,6 +28,7 @@ export interface GoodShape {
   readonly foot: readonly [number, number, number];
   readonly turn: readonly [number, number, number, number];
   readonly size: readonly [number, number, number];
+  readonly girth: { readonly at: readonly [number, number, number]; readonly half: readonly [number, number, number] };
 }
 
 export interface PackedGood extends GoodShape {
@@ -86,6 +87,7 @@ function boundsOf(position: Int16Array, corners: PackedGeometry["index"] | null 
 }
 
 export const goodName = (model: string, i: number): string => `${model}#${i + 1}`;
+export const shelfOf = (good: string): string => good.slice(0, good.lastIndexOf("#"));
 
 export function packModel(name: string, { levels = [], goods = [], ...geometry }: PackedGeometry): PackedKit {
   const { position, index } = geometry;

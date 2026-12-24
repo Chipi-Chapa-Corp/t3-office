@@ -14,6 +14,7 @@ import type { OfficeState } from "./officeState.ts";
 import { ThingRegistry } from "./thingRegistry.ts";
 
 const TIDY_EVERY_MS = 10_000;
+const IN_SIGHT = 15 / WORLD_SCALE;
 const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest | ThingSignal)["type"]>([
   "take_thing",
   "use_thing",
@@ -36,6 +37,7 @@ export class ThingDesk {
   readonly #office: OfficeState;
   readonly #broadcast: (message: ServerMessage) => void;
   readonly #timer: ReturnType<typeof setInterval>;
+  readonly #leftAround = new Map<string, Pick<AvatarState, "x" | "y">>();
 
   constructor(filePath: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void) {
     this.things = new ThingRegistry(filePath);
@@ -70,6 +72,8 @@ export class ThingDesk {
     }
     const updated = this.#carryOut(request, avatarId);
     if (updated) {
+      const actor = this.#office.getAvatar(avatarId);
+      if (actor) this.#leftAround.set(updated.id, { x: actor.x, y: actor.y });
       this.#broadcast({ type: "thing_updated", thing: updated });
       return;
     }
@@ -88,7 +92,12 @@ export class ThingDesk {
     const ids = this.things.sendHome({
       layout: this.#office.getLayout(),
       isPresent: (avatarId) => this.#office.getAvatar(avatarId) !== null,
+      isWatched: (id) => {
+        const around = this.#leftAround.get(id);
+        return around !== undefined && this.#office.getAvatars().some(({ x, y }) => Math.hypot(x - around.x, y - around.y) < IN_SIGHT);
+      },
     });
+    for (const id of ids) this.#leftAround.delete(id);
     if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
   }
 

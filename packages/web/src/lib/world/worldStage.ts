@@ -8,6 +8,7 @@ import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePl
 import { POND } from "./parkLayout.ts";
 import { type Glow, padded, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
+import { Shelves } from "../things/goods.ts";
 import { placeHome } from "../things/homes.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
@@ -294,7 +295,7 @@ export class WorldStage {
     exterior.grass.dispose();
   }
 
-  #refreshInterior({ world, layout, placed }: StageFrame): boolean {
+  #refreshInterior({ world, layout, placed, things }: StageFrame): boolean {
     const furnitureKey = placed.map((p) => `${p.id}:${p.x}:${p.y}`).join("|");
     const isCurrent = this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey;
     if (!isCurrent) {
@@ -307,6 +308,9 @@ export class WorldStage {
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
     interior.props = new KitBatch(this.#kit, interior.placements, "office");
+    const shelves = new Shelves(this.#kit, () => null);
+    shelves.add(interior.placements, interior.props);
+    things.stock("office", shelves);
     interior.root.add(interior.props.root);
     interior.root.updateMatrixWorld(true);
     return true;
@@ -327,6 +331,8 @@ export class WorldStage {
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
+    const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
+    shelves.add(outdoors, street);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
     const movers = [place.sways, place.life, place.fireflies, place.nets, place.balloon, songbirds];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
@@ -345,6 +351,8 @@ export class WorldStage {
       ...place.shops.attach(this.#kit, things),
       place.flow.attach(this.#kit),
     ];
+    place.shops.stock(shelves);
+    things.stock("town", shelves);
     exterior.root.add(exterior.jets.root, exterior.easterEggs.root, ...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);
     return true;

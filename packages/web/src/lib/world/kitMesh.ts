@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { ViewVolume } from "../render/viewVolume.ts";
-import type { PackedKit } from "./kitFormat.ts";
+import { type PackedGood, type PackedKit, shelfOf } from "./kitFormat.ts";
+
+type DrawRange = Pick<PackedGood, "start" | "count">;
+
+const NOTHING: DrawRange = { start: 0, count: 0 };
+const SPARE_PIECES = 32;
 
 const local = new THREE.Sphere();
 const place = new THREE.Matrix4();
@@ -10,6 +15,7 @@ export class Kit {
   readonly ranges: readonly { readonly boundingBox: THREE.Box3 }[];
   readonly #ids: ReadonlyMap<string, number>;
   readonly #models: PackedKit["models"];
+  readonly #goods = new Map<string, PackedGood[]>();
 
   constructor({ position, normal, tone, index, models }: PackedKit) {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
@@ -18,6 +24,12 @@ export class Kit {
     this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
     this.#models = models;
     this.#ids = new Map(models.map(({ name }, id) => [name, id]));
+    for (const { name, good } of models) {
+      if (!good) continue;
+      const others = this.#goods.get(shelfOf(name));
+      if (others) others.push(good);
+      else this.#goods.set(shelfOf(name), [good]);
+    }
     this.ranges = models.map(({ start, count, low, high, radius }) => {
       const boundingBox = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high));
       return { start, count, active: true, boundingBox, boundingSphere: new THREE.Sphere(boundingBox.getCenter(new THREE.Vector3()), radius) };
@@ -32,6 +44,10 @@ export class Kit {
     return new Set([...this.#ids].flatMap(([name, id]) => (isWanted(name) ? [id] : [])));
   }
 
+  goodsOf(name: string): readonly PackedGood[] {
+    return this.#goods.get(name) ?? [];
+  }
+
   modelOf(name: string): PackedKit["models"][number] {
     return this.#models[this.#ids.get(name)!]!;
   }
@@ -41,12 +57,15 @@ export class KitMesh extends THREE.BatchedMesh {
   declare readonly _multiDrawStarts: Int32Array;
   declare readonly _multiDrawCounts: Int32Array;
   declare readonly _indirectTexture: THREE.DataTexture;
+  declare readonly _matricesTexture: THREE.DataTexture;
+  declare readonly _colorsTexture: THREE.DataTexture | null;
   declare _multiDrawCount: number;
   readonly #view = new ViewVolume();
   readonly #spheres: Float32Array;
   readonly #starts: Int32Array;
   readonly #counts: Int32Array;
   readonly #shown: Uint8Array;
+  readonly #broken = new Map<number, readonly DrawRange[]>();
   readonly #order: Uint32Array;
   readonly #nearness: Float64Array;
   #isStale = true;
@@ -112,6 +131,18 @@ export class KitMesh extends THREE.BatchedMesh {
     return this;
   }
 
+  leaveOut(instance: number, gaps: readonly DrawRange[]): void {
+    const { start, count } = this.getGeometryRangeAt(this.getGeometryIdAt(instance))!;
+    const ends = [...gaps, { start: count, count: 0 }].sort((a, b) => a.start - b.start);
+    const [first = NOTHING, ...rest] = ends.flatMap((end, i) => {
+      const from = i === 0 ? 0 : ends[i - 1]!.start + ends[i - 1]!.count;
+      return end.start > from ? [{ start: start + from, count: end.start - from }] : [];
+    });
+    this.#draw(instance, first);
+    if (rest.length > 0) this.#broken.set(instance, rest);
+    this.#makeRoom();
+  }
+
   instancesIn(around: THREE.Box3): number[] {
     const found: number[] = [];
     for (let instance = 0; instance < this.#shown.length; instance += 1) {
@@ -137,9 +168,21 @@ export class KitMesh extends THREE.BatchedMesh {
   }
 
   #shape(instance: number, geometry: number): void {
-    const { start, count } = this.getGeometryRangeAt(geometry)!;
+    this.#draw(instance, this.getGeometryRangeAt(geometry)!);
+  }
+
+  #draw(instance: number, { start, count }: DrawRange): void {
     this.#starts[instance] = start * this.geometry.index!.array.BYTES_PER_ELEMENT;
     this.#counts[instance] = count;
+    this.#broken.delete(instance);
+    this.#isStale = true;
+  }
+
+  #makeRoom(): void {
+    const pieces = [...this.#broken.values()].reduce((sum, { length }) => sum + length, this.#shown.length);
+    if (pieces <= this.maxInstanceCount) return;
+    this.setInstanceCount(pieces + SPARE_PIECES);
+    for (const texture of [this._indirectTexture, this._matricesTexture, this._colorsTexture]) if (texture) texture.needsUpdate = true;
   }
 
   #select(camera: THREE.Camera): void {
@@ -149,17 +192,22 @@ export class KitMesh extends THREE.BatchedMesh {
     const instances = drawn.image.data as Uint32Array;
     const shown = this.#shown;
     let length = 0;
-    for (let turn = 0; turn < shown.length; turn += 1) {
-      const instance = this.#order[turn]!;
-      if (shown[instance] === 0 || !this.#view.contains(this.#spheres, instance)) continue;
-      starts[length] = this.#starts[instance]!;
-      counts[length] = this.#counts[instance]!;
+    const draw = (instance: number, start: number, count: number): void => {
+      starts[length] = start;
+      counts[length] = count;
       if (instances[length] !== instance) {
         instances[length] = instance;
         drawn.needsUpdate = true;
       }
       length += 1;
+    };
+    const isDrawn = (instance: number): boolean => shown[instance] !== 0 && this.#view.contains(this.#spheres, instance);
+    for (let turn = 0; turn < shown.length; turn += 1) {
+      const instance = this.#order[turn]!;
+      if (isDrawn(instance)) draw(instance, this.#starts[instance]!, this.#counts[instance]!);
     }
+    const bytes = this.geometry.index!.array.BYTES_PER_ELEMENT;
+    for (const [instance, pieces] of this.#broken) if (isDrawn(instance)) for (const { start, count } of pieces) draw(instance, start * bytes, count);
     this._multiDrawCount = length;
   }
 }

@@ -3,6 +3,7 @@ export type Material = "paper" | "crust" | "glass" | "china" | "wood" | "metal" 
 export interface GoodWords {
   readonly name: string;
   readonly material: Material;
+  readonly isRound?: true;
 }
 
 export const GOOD_KINDS = {
@@ -12,14 +13,14 @@ export const GOOD_KINDS = {
   basket: { name: "Picnic basket", material: "wood" },
   bell: { name: "Bell", material: "metal" },
   block: { name: "Toy block", material: "wood" },
-  bloom: { name: "Flower", material: "leaf" },
+  bloom: { name: "Flower", material: "leaf", isRound: true },
   book: { name: "Book", material: "paper" },
   bottle: { name: "Bottle", material: "glass" },
   bouquet: { name: "Bunch of flowers", material: "leaf" },
   box: { name: "Box", material: "paper" },
   brick: { name: "Brick", material: "stone" },
   bucket: { name: "Bucket", material: "metal" },
-  bun: { name: "Bun", material: "crust" },
+  bun: { name: "Bun", material: "crust", isRound: true },
   cake: { name: "Cake", material: "crust" },
   candlestick: { name: "Candlestick", material: "metal" },
   cheese: { name: "Cheese", material: "flesh" },
@@ -31,7 +32,7 @@ export const GOOD_KINDS = {
   duck: { name: "Rubber duck", material: "plastic" },
   flask: { name: "Apothecary's flask", material: "glass" },
   fork: { name: "Garden fork", material: "wood" },
-  fruit: { name: "Fruit", material: "flesh" },
+  fruit: { name: "Fruit", material: "flesh", isRound: true },
   gramophone: { name: "Gramophone", material: "wood" },
   ham: { name: "Ham", material: "flesh" },
   hat: { name: "Hat", material: "cloth" },
@@ -59,7 +60,7 @@ export const GOOD_KINDS = {
   picture: { name: "Picture", material: "wood" },
   pizza: { name: "Pizza", material: "crust" },
   plank: { name: "Plank", material: "wood" },
-  plant_ball: { name: "Little bush", material: "leaf" },
+  plant_ball: { name: "Little bush", material: "leaf", isRound: true },
   plate: { name: "Plate", material: "china" },
   plectrum: { name: "Plectrum", material: "plastic" },
   plush: { name: "Teddy bear", material: "cloth" },
@@ -81,12 +82,12 @@ export const GOOD_KINDS = {
   tin: { name: "Tin", material: "metal" },
   tool: { name: "Tool", material: "metal" },
   toolbox: { name: "Toolbox", material: "metal" },
-  toy_ball: { name: "Toy ball", material: "plastic" },
+  toy_ball: { name: "Toy ball", material: "plastic", isRound: true },
   toy_tree: { name: "Toy tree", material: "wood" },
   train: { name: "Toy train", material: "metal" },
   vase: { name: "Vase", material: "china" },
   wheel: { name: "Bicycle wheel", material: "metal" },
-  yarn: { name: "Ball of yarn", material: "cloth" },
+  yarn: { name: "Ball of yarn", material: "cloth", isRound: true },
 } as const satisfies Readonly<Record<string, GoodWords>>;
 
 export type GoodKind = keyof typeof GOOD_KINDS;

@@ -1,0 +1,27 @@
+import type { Vec } from "../world/sculptor.ts";
+
+export type Handling = "round the body" | "at the side" | "like a staff" | "by the shaft" | "on the palm" | "by the edge" | "with both hands";
+
+const CLOSES_AROUND = 0.075;
+const THIN = 0.06;
+const FLAT = 0.1;
+const TALL_ENOUGH = 0.15;
+const ONE_HAND = 0.45;
+const STAFF = { from: 0.6, grip: 0.9, share: 0.6 } as const;
+const HELD_AT = [0.45, 0.3, 0.6] as const;
+const LANKY = 3;
+
+export function gripHeights([, h]: Vec): readonly number[] {
+  return h > STAFF.from ? [Math.min(STAFF.grip, h * STAFF.share)] : HELD_AT.map((share) => h * share);
+}
+
+export function handlingOf([w, h, d]: Vec, half: Vec): Handling {
+  if (h > STAFF.from && Math.max(half[0], half[2]) < CLOSES_AROUND) return "like a staff";
+  if (d > LANKY * Math.max(w, h) && Math.max(half[0], half[1]) < CLOSES_AROUND && d > THIN * 2) return "by the shaft";
+  if (h < THIN && d < ONE_HAND) return "on the palm";
+  if (w < FLAT && h > TALL_ENOUGH && half[2] > CLOSES_AROUND && h < ONE_HAND && d < ONE_HAND) return "by the edge";
+  if (half[0] < CLOSES_AROUND && h < STAFF.from && d < ONE_HAND) return half[2] < CLOSES_AROUND ? "round the body" : "at the side";
+  return "with both hands";
+}
+
+export const isSlicedAcross = ([w, h, d]: Vec): boolean => d > LANKY * Math.max(w, h);

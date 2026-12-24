@@ -7,8 +7,9 @@ import { KitBatch } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
-import { KINDS, paintOf, specOf } from "./catalog.ts";
+import { KINDS, kindOf, paintOf, specOf } from "./catalog.ts";
 import { type Goal, goalAt } from "./goals.ts";
+import { GOODS, type Shelves } from "./goods.ts";
 import { homeSpot } from "./homes.ts";
 import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
@@ -137,6 +138,7 @@ export class ThingStage {
   #nets = new Nets([]);
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
+  readonly #stocked = new Map<string, Shelves>();
   #moved: KitBatch | null = null;
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
@@ -163,8 +165,18 @@ export class ThingStage {
     return this.#racked.flatMap((home) => (this.#store.get(home.id) ? [{ id: home.id, spec: specOf(home.id)!, spot: homeSpot(home), colliders: [], isVacant: true }] : []));
   }
 
+  gapOf(id: string): readonly FoundThing[] {
+    const home = kindOf(id) === GOODS && this.#homeOfGood(id);
+    return home ? [{ id, spec: specOf(id)!, spot: home, colliders: [], isVacant: true }] : [];
+  }
+
   isRacked(id: string): boolean {
     return this.#store.get(id) === null && this.#racked.some((home) => home.id === id);
+  }
+
+  goodsNear(x: number, z: number, reach: number): readonly FoundThing[] {
+    const isAway = (id: string) => this.#store.get(id) !== null;
+    return [...this.#stocked.values()].flatMap((shelves) => shelves.around(x, z, reach, isAway));
   }
 
   bodiesNear(x: number, z: number): Collider[] {
@@ -223,17 +235,39 @@ export class ThingStage {
   }
 
   shine(noticed: string | null, dt: number): void {
-    if (noticed && !this.#shining.has(noticed)) this.#shining.set(noticed, 0);
+    if (noticed && !this.#shining.has(noticed)) {
+      this.#shining.set(noticed, 0);
+      this.#showApart(noticed);
+    }
     for (const [id, strength] of this.#shining) {
       const next = id === noticed ? Math.min(SHINE.full, strength + dt * SHINE.perSecond) : Math.max(0, strength - dt * SHINE.perSecond);
       this.#light(id, next);
-      if (next === 0 && id !== noticed) this.#shining.delete(id);
-      else this.#shining.set(id, next);
+      if (next === 0 && id !== noticed) {
+        this.#shining.delete(id);
+        this.#showApart(id);
+      } else this.#shining.set(id, next);
     }
+  }
+
+  #showApart(id: string): void {
+    if (kindOf(id) === GOODS) this.#drawn = null;
+  }
+
+  #homeOfGood(id: string): ThingSpot | null {
+    for (const shelves of this.#stocked.values()) {
+      const home = shelves.homeOf(id);
+      if (home) return home;
+    }
+    return null;
   }
 
   attachHomes(homes: readonly ThingHome[], batch: KitBatch, first: number): void {
     homes.forEach(({ id }, i) => this.#shelves.set(id, { batch, index: first + i }));
+    this.#drawn = null;
+  }
+
+  stock(section: string, shelves: Shelves): void {
+    this.#stocked.set(section, shelves);
     this.#drawn = null;
   }
 
@@ -292,14 +326,21 @@ export class ThingStage {
       shelf?.batch.setVisible(shelf.index, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
     }
-    for (const home of this.#racked) {
-      if (this.#store.get(home.id) !== null) continue;
-      const [spec, spot, first] = [specOf(home.id)!, homeSpot(home), placements.length];
-      placements.push(...spec.pieces(AT_REST).map(({ asset }) => lay(asset, home.id, spec)));
-      const found = this.#rest(home.id, spec, spot);
-      resting.push(found);
+    const showAtHome = (id: string, spot: ThingSpot): FoundThing => {
+      const [found, first] = [this.#rest(id, specOf(id)!, spot), placements.length];
+      placements.push(...found.spec.pieces(AT_REST).map(({ asset }) => lay(asset, id, found.spec)));
       settled.push({ ...found, first, place: matrixOf(spot), motion: AT_REST });
+      return found;
+    };
+    for (const home of this.#racked) if (this.#store.get(home.id) === null) resting.push(showAtHome(home.id, homeSpot(home)));
+    const apart = new Set([...this.#store.entries()].flatMap(([id]) => (kindOf(id) === GOODS ? [id] : [])));
+    for (const id of this.#shining.keys()) {
+      const home = kindOf(id) === GOODS && !apart.has(id) && this.#homeOfGood(id);
+      if (!home) continue;
+      showAtHome(id, home);
+      apart.add(id);
     }
+    for (const shelves of this.#stocked.values()) shelves.empty(apart);
     for (const { id, spot, path } of this.#flying) if (this.#store.flightAge(id) < path.length) this.#caughtAt.set(id, matrixOf(spot));
     for (const [id, { place, step }] of this.#store.entries()) {
       const spec = specOf(id);
@@ -385,6 +426,12 @@ export class ThingStage {
     const isPut = (id: string) => (this.#store.get(id)?.place.type ?? "left") === "left";
     for (const { id, spot } of this.#resting) if (!isPut(id)) this.#glides.set(id, { from: matrixOf(spot), since });
     for (const { id, shown } of this.#carried) if (isPut(id)) this.#glides.set(id, { from: shown, since });
+    const known = new Set([...this.#resting, ...this.#carried, ...this.#flying].map(({ id }) => id));
+    for (const [id, { place }] of this.#store.entries()) {
+      if (kindOf(id) !== GOODS || place.type !== "held" || known.has(id)) continue;
+      const home = this.#homeOfGood(id);
+      if (home) this.#glides.set(id, { from: matrixOf(home), since });
+    }
   }
 
   #glide(id: string, place: THREE.Matrix4): THREE.Matrix4 {
