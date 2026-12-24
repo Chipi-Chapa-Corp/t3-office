@@ -48,7 +48,7 @@ async function step(count: number): Promise<void> {
 
 await step(WARM_UP_STEPS);
 if (options.record) {
-  const perf = spawn("perf", ["record", "--no-inherit", "-q", ...(options.stacks ? ["--call-graph", "fp"] : []), "-e", "instructions:u", "-c", "100003", "-t", String(renderer!.id), "-o", options.record]);
+  const perf = spawn("perf", ["record", "--no-inherit", "-q", ...(options.stacks ? ["--user-callchains", "--call-graph", "fp"] : []), "-e", "instructions:u", "-c", "100003", "-t", String(renderer!.id), "-o", options.record]);
   await new Promise((resolve) => setTimeout(resolve, 500));
   await step(STEPS * 4);
   perf.kill("SIGINT");
