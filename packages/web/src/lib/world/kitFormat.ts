@@ -1,29 +1,48 @@
 export const KIT_UNIT = 32;
-const FROM_UNIT = 1 / 32767;
-export const TO_UNIT = 32767 / KIT_UNIT;
+const FULL_REACH = 32767;
+export const TO_UNIT = FULL_REACH / KIT_UNIT;
 export const MATTE_CODE = 240;
 export const SHADOW_SUFFIX = "#shadow";
+export const LEVEL_SUFFIXES = ["#mid", "#far"] as const;
+
+export const BARKS = { furrowed: 1, birch: 2, plane: 3, pine: 4, banded: 5, smooth: 6, leafy: 7 } as const;
+export type Bark = keyof typeof BARKS;
+export const BRANCH_SKIN = 8;
+
+export const LEAF_KINDS = ["oval", "lobed", "star", "sprig", "needle", "petal", "feather"] as const;
+export type LeafKind = (typeof LEAF_KINDS)[number];
+export const LEAF_SKIN = 24;
+export const LEAF_SIZES = [102, 144, 194, 266, 348, 450, 594, 778] as const;
+export const LEAF_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+export const LEAF_FLEX = 4;
+
+export interface Level {
+  readonly vertices: number;
+  readonly corners: number;
+}
 
 export interface PackedGeometry {
   readonly position: Int16Array<ArrayBuffer>;
   readonly normal: Int8Array<ArrayBuffer>;
   readonly tone: Uint8Array<ArrayBuffer>;
   readonly index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
+  readonly levels?: readonly Level[];
 }
 
 export interface PackedModel {
   readonly name: string;
   readonly start: number;
   readonly count: number;
-  readonly center: readonly [number, number, number];
+  readonly low: readonly [number, number, number];
+  readonly high: readonly [number, number, number];
   readonly radius: number;
 }
 
-export interface PackedKit extends PackedGeometry {
+export interface PackedKit extends Omit<PackedGeometry, "levels"> {
   readonly models: readonly PackedModel[];
 }
 
-function boundsOf(position: Int16Array): Pick<PackedModel, "center" | "radius"> {
+function boundsOf(position: Int16Array): Pick<PackedModel, "low" | "high" | "radius"> {
   let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (let i = 0; i < position.length; i += 4) {
     const x = position[i]!;
@@ -43,11 +62,18 @@ function boundsOf(position: Int16Array): Pick<PackedModel, "center" | "radius"> 
     const distance = dx * dx + dy * dy + dz * dz;
     if (distance > reach) reach = distance;
   }
-  return { center: [x * FROM_UNIT, y * FROM_UNIT, z * FROM_UNIT], radius: Math.sqrt(reach) * FROM_UNIT };
+  return { low: [x0 / FULL_REACH, y0 / FULL_REACH, z0 / FULL_REACH], high: [x1 / FULL_REACH, y1 / FULL_REACH, z1 / FULL_REACH], radius: Math.sqrt(reach) / FULL_REACH };
 }
 
-export function packModel(name: string, geometry: PackedGeometry): PackedKit {
-  return { ...geometry, models: [{ name, start: 0, count: geometry.index.length, ...boundsOf(geometry.position) }] };
+export function packModel(name: string, { levels = [], ...geometry }: PackedGeometry): PackedKit {
+  const { position, index } = geometry;
+  return {
+    ...geometry,
+    models: [
+      { name, start: 0, count: index.length, ...boundsOf(position) },
+      ...levels.map(({ vertices, corners }, i) => ({ name: name + LEVEL_SUFFIXES[i], start: 0, count: corners, ...boundsOf(position.subarray(0, vertices * 4)) })),
+    ],
+  };
 }
 
 export function joinKits(kits: readonly PackedKit[]): PackedKit {
@@ -80,4 +106,8 @@ export function grown<T extends Int16Array | Int8Array | Uint8Array | Uint32Arra
 
 export function packIndex(index: Uint32Array, vertexCount: number): PackedGeometry["index"] {
   return vertexCount < 65536 ? Uint16Array.from(index) : Uint32Array.from(index);
+}
+
+export function packSkin(skin: number): number {
+  return skin > 127 ? skin - 255 : skin;
 }

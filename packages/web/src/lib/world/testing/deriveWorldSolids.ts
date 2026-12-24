@@ -1,15 +1,18 @@
 import type * as THREE from "three";
 import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
+import { clip, type Point } from "../../physics/heightGrid.ts";
 import type { KitModels } from "./kitModels.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
+import { SHRUBS } from "../plan.ts";
 import { DOOR_LEAVES, OVERHEAD_PROPS, SOFT_PROPS } from "../solids.ts";
+import { TREE_FORMS } from "../trees.ts";
 import { FAR } from "../vehicles/catalog.ts";
 
-const TREES: ReadonlySet<string> = new Set(["grand_oak", "oak_a", "oak_b", "maple", "cherry", "birch", "birch_gold", "poplar", "willow", "pine_a", "pine_b"]);
+const TREES: ReadonlySet<string> = new Set([...Object.keys(TREE_FORMS), "street_tree"]);
 const POTTED: ReadonlySet<string> = new Set(["window_plants", "flower_steps", "palm_pot", "till_counter", "cafe_table", "tea_table"]);
-const ROUND_VOLUMES: ReadonlySet<string> = new Set(["bush_a", "bush_b", "topiary", "small_plant", "fountain", "windmill", "hydrant"]);
 const SQUARE_VOLUMES: ReadonlySet<string> = new Set(["hedge", "pavement_menu"]);
+const ROUND_VOLUMES: ReadonlySet<string> = new Set([...[...SHRUBS].filter((name) => !SQUARE_VOLUMES.has(name)), "topiary", "small_plant", "fountain", "windmill", "hydrant"]);
 const BRANCHES_FROM = 0.9 / KIT_UNIT;
 
 export function solidTriangles(name: string, geometry: THREE.BufferGeometry): number[] {
@@ -36,9 +39,19 @@ function measureVolume(points: readonly number[], isRound: boolean): SolidShape 
   return { x: 0, z: 0, halfW, halfD, round, bottom: 0, top: spread((p) => p[1]!) };
 }
 
+function measureTrunk(triangles: readonly number[]): SolidShape {
+  const corner = (at: number): Point => [triangles[at]!, triangles[at + 1]!, triangles[at + 2]!];
+  const points = Array.from({ length: triangles.length / 9 }, (_, i) => [corner(i * 9), corner(i * 9 + 3), corner(i * 9 + 6)])
+    .flatMap((triangle) => clip(clip(triangle, 1, BODY_SLAB.from, true), 1, BODY_SLAB.to, false));
+  const middle = (axis: 0 | 2) => (Math.max(...points.map((p) => p[axis])) + Math.min(...points.map((p) => p[axis]))) / 2;
+  const [x, z] = [middle(0), middle(2)];
+  return { x, z, halfW: 0, halfD: 0, round: Math.max(...points.map((p) => Math.hypot(p[0] - x, p[2] - z))), bottom: 0, top: BODY_SLAB.to };
+}
+
 function solidShapes(name: string, geometry: THREE.BufferGeometry): SolidShape[] {
   const isRound = ROUND_VOLUMES.has(name);
   const triangles = solidTriangles(name, geometry);
+  if (TREES.has(name)) return [measureTrunk(triangles)];
   if (isRound || SQUARE_VOLUMES.has(name)) return [measureVolume(triangles, isRound)];
   return shapesFromTriangles(triangles, null).filter(({ bottom, top }) => bottom < BODY_SLAB.to && top > BODY_SLAB.from);
 }
