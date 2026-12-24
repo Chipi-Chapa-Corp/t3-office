@@ -66,7 +66,7 @@ function openKept(build: FrontendBuildInfo): void {
   const replace = () => {
     stopWaiting();
     localStorage.removeItem(KEPT_KEY);
-    void opening.then(() => window.__T3_OFFICE_HOT__!.applyUpdate(newest), () => undefined);
+    void opening.then(() => window.__T3_OFFICE_HOT__!.applyUpdate(newest, true), () => undefined);
   };
   const waitForReady = () => {
     window.clearTimeout(timer);
