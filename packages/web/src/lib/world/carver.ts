@@ -159,7 +159,7 @@ export class Carver {
   #caster: Carver | null = null;
   #trim: Carver | null = null;
   #half: Mesh | null = null;
-  #isMirrored = false;
+  #mirroredSide: 1 | -1 | null = null;
 
   constructor(seed: number, reach = 0.7, stack = [new THREE.Matrix4()]) {
     this.random = seeded(seed);
@@ -178,10 +178,10 @@ export class Carver {
   }
 
   mirrored(draw: () => void): void {
-    const wasMirrored = this.#isMirrored;
-    this.#isMirrored = true;
+    const outer = this.#mirroredSide;
+    this.#mirroredSide = this.#stack.at(-1)!.elements[0]! < 0 ? -1 : 1;
     draw();
-    this.#isMirrored = wasMirrored;
+    this.#mirroredSide = outer;
   }
 
   at(at: Vec, turn: Vec, draw: () => void): void {
@@ -436,7 +436,7 @@ export class Carver {
 
   #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: Skin[] | null = null): void {
     world.multiplyMatrices(this.#stack.at(-1)!, matrix);
-    const half = this.#isMirrored ? draft.halve(world.elements, skins) : "whole";
+    const half = this.#mirroredSide === null ? "whole" : draft.halve(world.elements, this.#mirroredSide, skins);
     if (half === "right") return;
     facing.getNormalMatrix(world);
     const mesh = half === "whole" ? this.#mesh : (this.#half ??= new Mesh());

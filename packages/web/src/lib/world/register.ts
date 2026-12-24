@@ -148,6 +148,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   party_can_2: "out of reach",
   party_can_3: "out of reach",
   pavement_menu: "take",
+  payphone: "use",
   petal_drift: "grown",
   pizza_counter: "built in",
   pizza_oven: "owes use",

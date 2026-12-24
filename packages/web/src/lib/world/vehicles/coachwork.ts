@@ -267,11 +267,11 @@ export class Coachwork {
   }
 
   #decks(): void {
-    const { cabin, crown, skinAt } = this.plan;
+    const { cabin, crown, hasFlatDeck, skinAt } = this.plan;
     const cowl = cabin.foot.front - cabin.foot.bow.depth;
     const boot = cabin.foot.rear + cabin.foot.stern.depth;
     const stations = this.#body;
-    const shares = this.isFar ? [1, 0, -1] : [1, 0.86, 0.6, 0.3, 0, -0.3, -0.6, -0.86, -1];
+    const shares = this.isFar || hasFlatDeck ? [1, 0, -1] : [1, 0.86, 0.6, 0.3, 0, -0.3, -0.6, -0.86, -1];
     const sheetOver = (isOver: (ahead: number) => boolean) => {
       const row = stations.filter(({ ahead }) => isOver(ahead));
       if (row.length < 2) return;
