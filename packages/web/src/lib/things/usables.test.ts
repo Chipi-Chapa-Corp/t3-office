@@ -49,7 +49,7 @@ it("somebody who comes later finds the lamp as it was left, without hearing the 
   expect(heard).not.toHaveBeenCalled();
 });
 
-it("every object with a use has a name of its own, which another office gives it too", () => {
+it("every object with a use has a name of its own", () => {
   const { uses } = furnish(new BenchStore(() => undefined, () => 0));
   const names = uses.offered.map(({ id }) => id);
   expect(names).toHaveLength(placements.filter(({ asset }) => useOf(asset)).length);
