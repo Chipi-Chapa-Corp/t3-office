@@ -8,7 +8,8 @@ import type { Lot } from "./egg.ts";
 
 const TOUCHES = 0.5;
 
-export function surveyLot({ town, shops, plan, sampleGroundY }: Pick<Neighbourhood, "town" | "shops" | "plan"> & { sampleGroundY(x: number, z: number): number }, layout: OfficeLayout): Lot {
+export function surveyLot(place: Pick<Neighbourhood, "town" | "shops" | "plan" | "sampleGroundY">, layout: OfficeLayout): Lot {
+  const { town, shops, plan } = place;
   const solids = new ColliderField(town.colliders);
   const placements = [...town.placements, ...shops.fittings.flat().map(({ placement }) => placement)];
   return {
@@ -20,6 +21,6 @@ export function surveyLot({ town, shops, plan, sampleGroundY }: Pick<Neighbourho
       const free = resolveCircleCollisions(atX, atY, PLAYER_COLLISION_RADIUS, solids.around(atX, atY));
       return Math.hypot(free.x - atX, free.y - atY) < TOUCHES;
     },
-    groundAt: sampleGroundY,
+    groundAt: (x, z) => place.sampleGroundY(x, z),
   };
 }
