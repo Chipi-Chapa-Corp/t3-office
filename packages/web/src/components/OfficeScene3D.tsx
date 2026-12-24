@@ -5533,7 +5533,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           world.newRoomSpinner.position.y = 1.45 + Math.sin(t * 2.8) * 0.14;
           world.newRoomSpinner.updateMatrixWorld();
 
-          world.setActiveZone(activeZoneId, t);
+          world.highlightDesk(activeZoneId, { x: selfWX, z: selfWZ }, t);
 
           let closestWorkingAgentDist = Infinity;
           let workingAgentsNearby = 0;
