@@ -9,6 +9,8 @@ const MOST_SELVES = 3;
 const CLERKS = 3;
 
 export const DEEDS = { firstGate: "gate1", secondGate: "gate2", brink: "brink", pour: "pour", take: "take", spill: "spill", ticket: "ticket", down: "down" } as const;
+export const DOWN = { depth: 16, waits: 1.5, seconds: 13, stays: 4, returns: 8 } as const;
+const ROUND_TRIP = DOWN.waits + DOWN.seconds + DOWN.stays + DOWN.returns;
 export const giveTo = (clerk: number): string => `give${clerk}`;
 
 export interface Shift {
@@ -76,10 +78,7 @@ export function readShift(deeds: readonly Deed[], present: ReadonlySet<string>, 
     const deed = deeds.find((told) => told.what === what);
     return deed ? secondsOf(deed) : null;
   };
-  const last = (what: string) => {
-    const deed = deeds.findLast((told) => told.what === what);
-    return deed ? secondsOf(deed) : null;
-  };
+  const lastRide = deeds.filter(({ what }) => what === DEEDS.down).map(secondsOf).reduce<number | null>((began, at) => (began !== null && at - began < ROUND_TRIP ? began : at), null);
   const holds = readHolds(deeds, present);
   const [first, second, brink] = [since(DEEDS.firstGate), since(DEEDS.secondGate), since(DEEDS.brink)];
   const selves = Math.min(MOST_SELVES, [first, brink].filter((at) => at !== null).length + 1);
@@ -103,6 +102,6 @@ export function readShift(deeds: readonly Deed[], present: ReadonlySet<string>, 
     typing: TYPISTS.filter((_, i) => isWithin(typed[i]!, clock)),
     doneSince: brink !== null && together.length > 0 ? Math.min(...together.map(({ from }) => from)) : null,
     ticketSince: since(DEEDS.ticket),
-    downSince: last(DEEDS.down),
+    downSince: lastRide,
   };
 }

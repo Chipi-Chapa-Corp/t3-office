@@ -8,7 +8,7 @@ import { ECHO, echoesOf, isWithin, pressedAt, type Span, stepOff, stepOn } from 
 import { CEILING } from "./fabric.ts";
 import { askToWait, carry, HAND, holdOut, inHand, rest, shuffle, sit, standAt, turnCrank, type } from "./figures.ts";
 import { GATE } from "./fittings.ts";
-import { DEEDS, giveTo, HELD_OUT, readShift, type Shift } from "./riddles.ts";
+import { DEEDS, DOWN, giveTo, HELD_OUT, readShift, type Shift } from "./riddles.ts";
 import { blockOf, DECK, planShift, quadOf, type ShiftPlan, type Stand, travelOf, TYPISTS, WALL } from "./shiftPlan.ts";
 import { digBelow, readSketch, type Sketch, sketchOffice, writeSketch } from "./sketch.ts";
 import { chime, CRANK_CLICKS, FLAP_TURNS, GATE_FALLS, GATE_LIFTS, LIFT_BELL, PLANK_FALLS, POURS, STEP_OVERHEAD } from "./sounds.ts";
@@ -23,7 +23,6 @@ const GATE_SPEED = 3.2;
 const THE_FIFTH = { after: 1.2, for: 7 } as const;
 const STAYS_AWAY = 2.6;
 const TELL_AGAIN = 1.2;
-const DOWN = { depth: 16, seconds: 13, waits: 1.5 } as const;
 const [DARK, SEEN, GOLD] = [0x4a3b26, 0xffb84d, 0xfff0c4] as const;
 const NOTES: Readonly<Record<Stand, number>> = { p: 57, q: 52, r: 53, c: 50, w: 57, x: 52, y: 53, z: 50 };
 
@@ -162,7 +161,7 @@ class LiveShift {
     if (downSince === null) return 0;
     const since = clock - downSince - DOWN.waits;
     const share = Math.min(1, Math.max(0, since / (DOWN.seconds - DOWN.waits)));
-    const back = Math.min(1, Math.max(0, (since - DOWN.seconds - 4) / 8));
+    const back = Math.min(1, Math.max(0, (since - DOWN.seconds - DOWN.stays) / DOWN.returns));
     return DOWN.depth * share * share * (3 - 2 * share) * (1 - back);
   }
 

@@ -6,7 +6,7 @@ import { Reach, type Spot } from "./reach.ts";
 import { SHEET_SOLIDS } from "./sheets.ts";
 import type { OfficeBelow, RoomBelow } from "./sketch.ts";
 
-const LEAST = { lobby: 7, pair: 7, coffee: 6, brink: 1.6, gap: 5.4, typists: 8.8 } as const;
+const LEAST = { lobby: 6.7, pair: 7, coffee: 6, brink: 1.8, gap: 5.4, typists: 8.8 } as const;
 const MOST_SPARE = { lobby: 4, pair: 19, coffee: 3, gap: 2.6 } as const;
 const SHARE = { lobby: 0.15, pair: 0.5, coffee: 0.1, gap: 0.1 } as const;
 const SLIDES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5, 3, -3, 3.5, -3.5, 4] as const;
@@ -125,7 +125,7 @@ export function planShift(office: OfficeBelow): ShiftPlan {
   const desks = office.desks.flatMap(collideSheet);
   const [q, r] = standsForTwo(open, desks, first, second, half);
   const rows = [length - 8, length - 5.6] as const;
-  const stands: ShiftPlan["stands"] = { p: [1.8, half - 1.1], q, r, c: [gap[0] - 1, half - 0.9], w: [rows[0], -1.5], x: [rows[0], 1.5], y: [rows[1], -1.5], z: [rows[1], 1.5] };
+  const stands: ShiftPlan["stands"] = { p: [1.8, half - 1.1], q, r, c: [gap[0] - 1.05, half - 0.9], w: [rows[0], -1.5], x: [rows[0], 1.5], y: [rows[1], -1.5], z: [rows[1], 1.5] };
   const urn: Spot = [second + 1.4, -half + 0.55];
   const clerks = [-1.3, 0, 1.3].map((out): Spot => [third - 0.75, out]);
   const tables = TYPISTS.map((typist): Spot => [stands[typist][0] + 0.85, stands[typist][1]]);

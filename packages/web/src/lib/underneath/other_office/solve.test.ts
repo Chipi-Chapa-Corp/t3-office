@@ -38,7 +38,9 @@ class Walker {
   }
 
   go(to: Spot): number {
-    const way = [this.at, ...this.#reach.wayTo(to, this.at), to];
+    const path = this.#reach.wayTo(to, this.at);
+    expect(path.length > 0 || Math.hypot(to[0] - this.at[0], to[1] - this.at[1]) < 0.5, `a way from ${this.at} to ${to}`).toBe(true);
+    const way = [this.at, ...path, to];
     let [x, y] = this.at.map((metres) => metres / WORLD_SCALE) as [number, number];
     for (const [across, out] of way) {
       const free = resolveCircleCollisions(across / WORLD_SCALE, out / WORLD_SCALE, PLAYER_COLLISION_RADIUS, this.#colliders);

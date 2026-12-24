@@ -61,8 +61,10 @@ describe("walking through the other office", () => {
     const { plan, rehearsal } = clerk;
     clerk.push(plan.gates[0] + 1, 6);
     expect(rehearsal.at[0]).toBeLessThan(plan.gates[0]);
+    const across = Array.from({ length: 40 }, (_, i) => 2 + i * 0.2).find((at) => plan.office.rooms.every(({ door }) => at < door[0] - 0.8 || at > door[1] + 0.8))!;
+    clerk.go([across, 0]);
     const from = rehearsal.clock;
-    rehearsal.walk(plan.gates[0] - 2, plan.office.half + 4, () => rehearsal.clock > from + 5);
+    rehearsal.walk(across, plan.office.half + 4, () => rehearsal.clock > from + 6);
     expect(Math.abs(rehearsal.at[2])).toBeLessThan(plan.office.half);
   });
 
@@ -88,7 +90,7 @@ describe("walking through the other office", () => {
     }
     rehearsal.wait(3);
     clerk.passGate(2, 5);
-    clerk.hold("c", 9);
+    clerk.hold("c", 4);
     clerk.go([plan.gap[0] - 0.6, 0]);
     clerk.push(plan.gap[1] + 0.6, 30);
     expect(rehearsal.at[0]).toBeGreaterThan(plan.gap[1] + 0.3);
