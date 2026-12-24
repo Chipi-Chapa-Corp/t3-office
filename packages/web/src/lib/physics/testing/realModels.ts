@@ -1,10 +1,8 @@
-import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import { vi } from "vitest";
-import type { ModelKey } from "../../modelLoader.ts";
-
-const MODELS_DIR = path.resolve(import.meta.dirname, "../../../../public/models");
+import { bakePack } from "../../../../bake/bakeModels.ts";
+import { MODEL_PACKS, type ModelKey, type PackName } from "../../models/modelKeys.ts";
 
 function createCanvasStub(): unknown {
   const context: Record<PropertyKey, unknown> = new Proxy(
@@ -33,27 +31,14 @@ function createCanvasStub(): unknown {
   };
 }
 
-export function listModelFiles(folder = ""): ModelKey[] {
-  return readdirSync(path.join(MODELS_DIR, folder), { withFileTypes: true }).flatMap((entry) => {
-    const name = path.posix.join(folder, entry.name);
-    if (entry.isDirectory()) return listModelFiles(name);
-    return name.endsWith(".glb") ? [name.slice(0, -".glb".length) as ModelKey] : [];
-  });
-}
+export const MODELS: readonly ModelKey[] = Object.values(MODEL_PACKS).flat();
 
 export function stubBrowser(): void {
   vi.stubGlobal("self", globalThis);
   vi.stubGlobal("document", { createElement: createCanvasStub, createElementNS: createCanvasStub });
-  vi.stubGlobal(
-    "Request",
-    class {
-      constructor(readonly url: string) {}
-    },
-  );
-  vi.stubGlobal("fetch", async ({ url }: { readonly url: string }) => {
-    const file = readFileSync(path.join(MODELS_DIR, url.split("/models/")[1]!.split("?")[0]!));
-    const arrayBuffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-    return { status: 200, url, arrayBuffer: async () => arrayBuffer };
+  vi.stubGlobal("fetch", async (url: string) => {
+    const pack = await bakePack(path.basename(url).split(".")[0] as PackName);
+    return new Response(pack as Uint8Array<ArrayBuffer>);
   });
 }
 

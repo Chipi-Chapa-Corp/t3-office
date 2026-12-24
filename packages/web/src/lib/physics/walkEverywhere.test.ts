@@ -4,7 +4,7 @@ import { getOfficeExteriorBounds, type FurnitureKind, type OfficeLayout, type Pl
 import { FURNITURE_CATALOG } from "../furniture3d.ts";
 import { loadModel } from "../modelLoader.ts";
 import { createMap } from "./testing/officeMap.ts";
-import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
+import { MODELS, stubBrowser } from "./testing/realModels.ts";
 import { carveKit } from "../world/workshop.ts";
 import { unpackKit } from "../world/kit.ts";
 import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./testing/visibleWorld.ts";
@@ -14,7 +14,7 @@ let parts: SolidParts;
 
 beforeAll(async () => {
   stubBrowser();
-  await Promise.all(listModelFiles().map((model) => loadModel(model)));
+  await Promise.all(MODELS.map((model) => loadModel(model)));
   parts = extractSolidParts(unpackKit(carveKit()));
 }, 60_000);
 afterEach(() => setImmediate());
