@@ -3190,7 +3190,7 @@ export async function startOfficeServer(
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
           thingDesk.leave(leavingId);
-          mail.leave(leavingId);
+          if (!closed) mail.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
