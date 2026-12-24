@@ -90,14 +90,14 @@ export const TOWN_MODELS = {
     a.box([44, 26, 0.3], [0, 0, -0.15], WOOD);
     const knots: readonly (readonly [number, number, number])[] = [[-6.5, -8.6, 1.7], [5.5, -10.6, 1.3], [-14, 3, 2.4]];
     const bend = (x: number, y: number) => knots.reduce((sum, [kx, ky, size]) => sum + Math.sign(y - ky) * size * Math.exp(-(((x - kx) / (size * 1.4)) ** 2) - Math.abs(y - ky) / size), y);
-    for (let line = 0; line < 24; line += 1) {
+    for (let line = 0; line < 23; line += 1) {
       const y = -12.8 + line * 0.34 + a.random() * 0.12;
       const wide = 0.02 + a.random() ** 2 * 0.09;
       stripe(a, sweep(23, (share) => [-21.8 + share * 43.6, bend(-21.8 + share * 43.6, y) + 0.05 * Math.sin(share * 11 + line)]), (share) => wide * (0.5 + 0.5 * Math.sin(share * 9 + line * 2) ** 2), 0.004, blend(GRAIN, WOOD, a.random() * 0.45));
     }
-    for (const [x, y, size] of knots) for (let ring = 1; ring < 5; ring += 1) stripe(a, sweep(15, (share) => [x + Math.cos(share * TAU) * size * 0.16 * ring, y + Math.sin(share * TAU) * size * 0.1 * ring]), () => 0.05, 0.005, GRAIN);
+    for (const [x, y, size] of knots) for (let ring = 1; ring < 4; ring += 1) stripe(a, sweep(15, (share) => [x + Math.cos(share * TAU) * size * 0.2 * ring, y + Math.sin(share * TAU) * size * 0.13 * ring]), () => 0.05, 0.005, GRAIN);
     stripe(a, sweep(40, (share) => [-22 + share * 44, 4]), () => 18, 0.007, GREEN);
-    for (let i = 0; i < 38; i += 1) {
+    for (let i = 0; i < 34; i += 1) {
       const isEdge = i < 27;
       const at: Spot = isEdge ? [-21 + i * 1.6 + a.random() * 0.5, -5 + (a.random() - 0.5) * 1.3] : [(a.random() - 0.5) * 32, -3.5 + a.random() * 13];
       brush(a, at, 3 + a.random() * 2, 1.3 + a.random() * 0.8, STREET.lean + UP + (a.random() - 0.5) * 0.5, 0.01 + i * 0.0004, blend(GREEN, GREEN_PALE, isEdge ? a.random() * 0.25 : 0.2 + a.random() * 0.5));

@@ -79,11 +79,11 @@ function carriage(a: Carver): void {
   const [, y, z] = PLATEN;
   const shift = 0.045;
   a.box([0.44, 0.04, 0.012], [shift, y + 0.03, z - 0.028], EDGE, 0.004);
-  a.cylinder(0.021, 0.37, [shift - 0.185, y, z], RUBBER, 0.002, 22, { turn: ALONG });
+  a.cylinder(0.021, 0.37, [shift - 0.185, y, z], RUBBER, 0, 18, { turn: ALONG });
   for (const side of SIDES) {
     a.plate([[-0.035, -0.025], [0.045, -0.025], [0.045, 0.01], [0.01, 0.032], [-0.025, 0.022]], 0.008, [shift + side * 0.192 - 0.004, y, z], JAPAN, 0.002, { turn: [UP, 0, UP] });
     a.cylinder(0.008, 0.05, [shift + side * 0.215 - 0.025, y, z], STEEL, 0.001, 10, { turn: ALONG });
-    a.cylinder(0.021, 0.02, [shift + side * 0.235 - 0.01, y, z], JAPAN, 0.005, 20, { turn: ALONG });
+    a.cylinder(0.021, 0.02, [shift + side * 0.235 - 0.01, y, z], JAPAN, 0.004, 14, { turn: ALONG });
   }
   a.tube([[shift - 0.2, y + 0.01, z + 0.02], [shift - 0.225, y - 0.03, z + 0.03], [shift - 0.255, y - 0.085, z + 0.028]], 0.0036, STEEL, 7);
   a.ball(0.0075, [shift - 0.257, y - 0.09, z + 0.028], STEEL, 2);
