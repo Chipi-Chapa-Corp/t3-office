@@ -24,7 +24,6 @@ import type { T3HttpResponse, T3Transport } from "./transport.ts";
 import {
   type ActiveVoiceStream,
   type LiveVoiceCallbacks,
-  type TranscribePcm16Options,
   T3VoiceClient,
 } from "./voiceClient.ts";
 
@@ -72,7 +71,6 @@ export interface T3HostAdapter {
   >;
   callMcpTool?(name: string, args: Record<string, unknown>): Promise<unknown>;
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream>;
-  transcribePcm16(pcm16: Uint8Array, options?: TranscribePcm16Options): Promise<string>;
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
   proxyAsset(assetPath: string, rangeHeader?: string): Promise<T3HttpResponse>;
   resolveAssetUrl(lookup: T3AssetLookup): Promise<string>;
@@ -237,10 +235,6 @@ export class LiveT3HostAdapter implements T3HostAdapter {
 
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {
     return this.#voice.startLiveStream(callbacks);
-  }
-
-  transcribePcm16(pcm16: Uint8Array, options?: TranscribePcm16Options): Promise<string> {
-    return this.#voice.transcribePcm16(pcm16, options);
   }
 
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }> {
