@@ -25,7 +25,7 @@ import {
   type DeviceScreenshotParams,
   type DeviceStreamParams,
 } from "./deviceHubClient.ts";
-import { T3McpClient } from "./mcpClient.ts";
+import { type McpToolInfo, T3McpClient } from "./mcpClient.ts";
 import type { T3HttpResponse, T3Transport } from "./transport.ts";
 import {
   type ActiveVoiceStream,
@@ -72,13 +72,7 @@ export interface T3HostAdapter {
   settleThread(threadId: string): Promise<void>;
   archiveThread(threadId: string): Promise<void>;
   unarchiveThread(threadId: string): Promise<void>;
-  listMcpTools?(): Promise<
-    Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema?: Record<string, unknown>;
-    }>
-  >;
+  listMcpTools?(): Promise<McpToolInfo[]>;
   callMcpTool?(name: string, args: Record<string, unknown>): Promise<unknown>;
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream>;
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
@@ -263,13 +257,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     return this.#mcp.unarchiveThread(threadId);
   }
 
-  listMcpTools(): Promise<
-    Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema?: Record<string, unknown>;
-    }>
-  > {
+  listMcpTools(): Promise<McpToolInfo[]> {
     return this.#mcp.listTools();
   }
 

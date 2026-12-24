@@ -900,13 +900,11 @@ function unwrapMcpToolResult(result: unknown): unknown {
 }
 
 class McpSessionError extends Error {
-  readonly httpStatus: number | null;
-  readonly rpcCode: number | null;
+  readonly httpStatus: number;
 
-  constructor(message: string, httpStatus: number | null, rpcCode: number | null) {
+  constructor(message: string, httpStatus: number) {
     super(message);
     this.httpStatus = httpStatus;
-    this.rpcCode = rpcCode;
   }
 }
 
@@ -929,6 +927,14 @@ interface UploadedAttachment {
   readonly sizeBytes: number;
 }
 
+type CatalogDevice = Omit<T3DeviceSession, "screenshotUrl" | "updatedAt">;
+
+export interface McpToolInfo {
+  readonly name: string;
+  readonly description?: string;
+  readonly inputSchema?: Record<string, unknown>;
+}
+
 export class T3McpClient {
   readonly #transport: T3Transport;
   readonly #hostId: string;
@@ -944,19 +950,7 @@ export class T3McpClient {
   readonly #lastActivityByThread = new Map<string, unknown>();
   #deviceCatalogCache: {
     readonly fetchedAt: number;
-    readonly byId: ReadonlyMap<
-      string,
-      {
-        readonly id: string;
-        readonly hostId: string | null;
-        readonly hostLabel: string | null;
-        readonly name: string;
-        readonly platform: T3DevicePlatform;
-        readonly osVersion: string | null;
-        readonly physical: boolean;
-        readonly status: T3DeviceStatus;
-      }
-    >;
+    readonly byId: ReadonlyMap<string, CatalogDevice>;
     readonly byName: ReadonlyMap<string, string>;
   } | null = null;
   #sessionId: string | null = null;
@@ -1002,14 +996,13 @@ export class T3McpClient {
     }
     const raw = new TextDecoder().decode(res.body);
     if (res.status < 200 || res.status >= 300) {
-      throw new McpSessionError(`T3 MCP HTTP ${res.status}: ${raw.slice(0, 300)}`, res.status, null);
+      throw new McpSessionError(`T3 MCP HTTP ${res.status}: ${raw.slice(0, 300)}`, res.status);
     }
     const parsed = extractSseOrJson(raw, res.headers["content-type"] ?? "");
     if (parsed.error) {
       throw new McpSessionError(
         `T3 MCP error ${parsed.error.code}: ${parsed.error.message}`,
         res.status,
-        parsed.error.code,
       );
     }
     return parsed.result;
@@ -1049,21 +1042,11 @@ export class T3McpClient {
     await this.#initPromise;
   }
 
-  async listTools(): Promise<
-    Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema?: Record<string, unknown>;
-    }>
-  > {
+  async listTools(): Promise<McpToolInfo[]> {
     await this.ensureInitialized();
     const raw = asRecord(await this.#rpc("tools/list", {}));
     const list = Array.isArray(raw?.tools) ? raw.tools : [];
-    const out: Array<{
-      readonly name: string;
-      readonly description?: string;
-      readonly inputSchema?: Record<string, unknown>;
-    }> = [];
+    const out: McpToolInfo[] = [];
     for (const entry of list) {
       const rec = asRecord(entry);
       const name = asString(rec?.name);
@@ -1337,7 +1320,6 @@ export class T3McpClient {
         if (!shouldKeepSubagent(status, updatedAtMs, nowMs)) {
           continue;
         }
-        const subStands = extractSummaryStandCounts(rec);
         const bucket = childEntriesByParent.get(parentThreadId) ?? [];
         bucket.push({
           creationOrder: `${asString(rec.createdAt)} ${id}`,
@@ -1351,14 +1333,7 @@ export class T3McpClient {
             writable: !id.startsWith("thread:subagent:") && asString(rec.creationSource) !== "provider",
             provider,
             lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
-            ...(subStands
-              ? {
-                  mediaCount: subStands.mediaCount,
-                  browserTabCount: subStands.browserTabCount,
-                  deviceCount: subStands.deviceCount,
-                  stands: subStands.stands,
-                }
-              : {}),
+            ...extractSummaryStandCounts(rec),
           },
         });
         childEntriesByParent.set(parentThreadId, bucket);
@@ -1371,7 +1346,6 @@ export class T3McpClient {
 
       const runtimeMode = parseRuntimeMode(rec.runtimeMode);
       const interactionMode = parseInteractionMode(rec.interactionMode);
-      const threadStands = extractSummaryStandCounts(rec);
 
       parentThreads.set(id, {
         id,
@@ -1387,14 +1361,7 @@ export class T3McpClient {
         lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
         ...(runtimeMode ? { runtimeMode } : {}),
         ...(interactionMode ? { interactionMode } : {}),
-        ...(threadStands
-          ? {
-              mediaCount: threadStands.mediaCount,
-              browserTabCount: threadStands.browserTabCount,
-              deviceCount: threadStands.deviceCount,
-              stands: threadStands.stands,
-            }
-          : {}),
+        ...extractSummaryStandCounts(rec),
         subagents: [],
       });
     }
@@ -1603,14 +1570,7 @@ export class T3McpClient {
       position: number | undefined,
     ) => {
       const cleaned = rawPath.replace(/\\+$/, "");
-      if (
-        cleaned.includes("/node_modules/") ||
-        cleaned.includes("/public/textures/") ||
-        /[*?{}$[\]<>]/.test(cleaned) ||
-        cleaned.includes("..")
-      ) {
-        return;
-      }
+      if (!isCleanMediaPath(cleaned)) return;
       const isAllowedRoot =
         /^(?:https?:\/\/|data:|t3-attachment:\/\/|\/(?:var|home|tmp|Users|mnt|opt|srv|root|data|private|Volumes|api)\/)/.test(
           cleaned,
@@ -1900,19 +1860,7 @@ export class T3McpClient {
     if (this.#deviceCatalogCache && now - this.#deviceCatalogCache.fetchedAt < 12_000) {
       return this.#deviceCatalogCache;
     }
-    const byId = new Map<
-      string,
-      {
-        readonly id: string;
-        readonly hostId: string | null;
-        readonly hostLabel: string | null;
-        readonly name: string;
-        readonly platform: T3DevicePlatform;
-        readonly osVersion: string | null;
-        readonly physical: boolean;
-        readonly status: T3DeviceStatus;
-      }
-    >();
+    const byId = new Map<string, CatalogDevice>();
     const byName = new Map<string, string>();
     try {
       const raw = asRecord(await this.callTool("device_list", {}));
