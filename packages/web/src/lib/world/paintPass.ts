@@ -122,13 +122,13 @@ void main() {
 
 export class PaintPass extends Pass {
   readonly #camera: THREE.PerspectiveCamera;
-  readonly #material: THREE.ShaderMaterial;
+  readonly material: THREE.ShaderMaterial;
   readonly #quad: FullScreenQuad;
 
   constructor(camera: THREE.PerspectiveCamera, light: LightField, sky: Sky) {
     super();
     this.#camera = camera;
-    this.#material = new THREE.ShaderMaterial({
+    this.material = new THREE.ShaderMaterial({
       defines: { AO_TAPS: 7 },
       uniforms: {
         tDiffuse: { value: null },
@@ -156,18 +156,18 @@ export class PaintPass extends Pass {
       depthWrite: false,
       toneMapped: false,
     });
-    this.#quad = new FullScreenQuad(this.#material);
+    this.#quad = new FullScreenQuad(this.material);
   }
 
   setAir(night: number, hazeStart: number, timeSec: number): void {
-    const u = this.#material.uniforms;
+    const u = this.material.uniforms;
     u.uNight!.value = night;
     u.uHazeStart!.value = hazeStart;
     u.uTime!.value = timeSec;
   }
 
   override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
-    const u = this.#material.uniforms;
+    const u = this.material.uniforms;
     const { width, height } = readBuffer;
     (u.uTexel!.value as THREE.Vector2).set(1 / width, 1 / height);
     u.uPixelWorld!.value = (2 * Math.tan(THREE.MathUtils.degToRad(this.#camera.fov) / 2)) / height;
@@ -180,7 +180,7 @@ export class PaintPass extends Pass {
   }
 
   override dispose(): void {
-    this.#material.dispose();
+    this.material.dispose();
     this.#quad.dispose();
   }
 }

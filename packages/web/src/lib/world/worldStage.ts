@@ -89,7 +89,7 @@ export class WorldStage {
     this.#camera = camera;
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
-    this.#sky = new Sky(renderer);
+    this.#sky = new Sky();
     this.#pass = new PaintPass(camera, this.#light, this.#sky);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
@@ -108,6 +108,14 @@ export class WorldStage {
 
   get isReady(): boolean {
     return this.#isKitSettled && this.#interior !== null;
+  }
+
+  get paintMaterial(): THREE.Material {
+    return this.#pass.material;
+  }
+
+  openSky(): Promise<void> {
+    return this.#sky.open(this.#renderer);
   }
 
   sync(frame: StageFrame): void {

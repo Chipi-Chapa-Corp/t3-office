@@ -14,10 +14,6 @@ export interface OfficeLoaderProps {
   readonly onFinished: () => void;
 }
 
-type LoaderPhase = "active" | "suspended" | "exiting" | "dismissed";
-
-const FADE_DURATION_MS = 160;
-
 export function OfficeLantern() {
   return (
     <span className="office-loader-lantern" aria-hidden="true">
@@ -54,47 +50,21 @@ export function OfficeLoader({
 }: OfficeLoaderProps) {
   const modelProgress = useSyncExternalStore(onModelLoadProgress, getModelLoadProgress);
   const shaderProgress = useSyncExternalStore(onShaderProgress, getShaderProgress);
-  const [phase, setPhase] = useState<LoaderPhase>("active");
-
+  const [isPlayable, setPlayable] = useState(false);
   const allReady = connected && joined && modelProgress.done && sceneReady;
-
-  useEffect(() => {
-    if (phase === "dismissed" || phase === "exiting") return;
-    if (blockedByJoinModal) {
-      if (phase !== "suspended") {
-        setPhase("suspended");
-      }
-      return;
-    }
-    if (phase === "suspended") {
-      setPhase(allReady ? "dismissed" : "active");
-    }
-  }, [blockedByJoinModal, phase, allReady]);
-
-  useEffect(() => {
-    if (phase !== "active" || blockedByJoinModal || !allReady) return;
-    setPhase("exiting");
-  }, [phase, blockedByJoinModal, allReady]);
 
   useEffect(() => {
     if (connected) reachLaunchStage("connected");
     if (joined) reachLaunchStage("joined");
     if (modelProgress.done) reachLaunchStage("models");
     if (sceneReady) reachLaunchStage("firstFrame");
-    if (phase !== "dismissed") return;
+    if (!allReady || blockedByJoinModal || isPlayable) return;
+    setPlayable(true);
     reachLaunchStage("playable");
     onFinished();
-  }, [connected, joined, modelProgress.done, sceneReady, phase, onFinished]);
+  }, [connected, joined, modelProgress.done, sceneReady, allReady, blockedByJoinModal, isPlayable, onFinished]);
 
-  useEffect(() => {
-    if (phase !== "exiting") return;
-    const timer = window.setTimeout(() => {
-      setPhase("dismissed");
-    }, FADE_DURATION_MS + 20);
-    return () => window.clearTimeout(timer);
-  }, [phase]);
-
-  const isHidden = blockedByJoinModal || phase === "suspended" || phase === "dismissed";
+  const isHidden = blockedByJoinModal || isPlayable;
   useEffect(() => {
     if (isHidden) announceReady();
   }, [isHidden]);
@@ -112,10 +82,7 @@ export function OfficeLoader({
         : 0;
   const modelWeight = modelRatio * 0.4;
   const sceneWeight = sceneReady ? 0.4 : modelProgress.done ? shaderProgress * 0.4 : 0;
-  const progress =
-    allReady || phase === "exiting"
-      ? 1
-      : Math.min(0.98, connectionWeight + modelWeight + sceneWeight);
+  const progress = connectionWeight + modelWeight + sceneWeight;
   const percent = Math.round(progress * 100);
 
   const statusText =
@@ -125,14 +92,12 @@ export function OfficeLoader({
         ? "Awakening village…"
         : "Lighting lanterns…";
 
-  const isExiting = phase === "exiting";
-
   return (
     <div
-      className={`office-loader ${isExiting ? "is-exiting" : ""}`}
+      className="office-loader"
       role="status"
       aria-live="polite"
-      aria-busy={!isExiting}
+      aria-busy
     >
       <div className="office-loader-fireflies" aria-hidden="true">
         <span />

@@ -121,7 +121,6 @@ import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { announceJoined, leaveAfterHandover, useLiveUpdate } from "./lib/liveUpdate.tsx";
 import { useSurvivingState } from "./lib/pageState.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
-import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
@@ -524,6 +523,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!sceneReady) return;
     const unlockOnGesture = () => {
       soundEngine.unlock();
     };
@@ -535,7 +535,7 @@ export function App() {
       window.removeEventListener("keydown", unlockOnGesture, true);
       soundEngine.dispose();
     };
-  }, [soundEngine]);
+  }, [soundEngine, sceneReady]);
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
@@ -592,10 +592,6 @@ export function App() {
     if (identity.displayName.trim().length === 0) return;
     clientRef.current?.send(joinMessage(identity, matchLink.resumeFrom));
   }, [connected, joined, identityReady, identity, matchLink]);
-
-  useEffect(() => {
-    void preloadOfficeModels();
-  }, []);
 
   useEffect(() => {
     if (!sceneReady) return;

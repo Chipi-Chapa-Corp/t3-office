@@ -1,6 +1,14 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 
 const POLL_MS = 8;
+const EXTENSIONS_ASKED_WHILE_COMPILING = ["WEBGL_multi_draw", "KHR_parallel_shader_compile"];
+const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+const SCREEN_TRIANGLE = new THREE.BufferGeometry().setAttribute(
+  "position",
+  new THREE.BufferAttribute(new Float32Array([-1, 3, 0, -1, -1, 0, 3, -1, 0]), 3),
+);
+const SCREEN_CAMERA = new THREE.Camera();
+const depthMaterials = new Map<string, THREE.MeshDepthMaterial>();
 
 interface CompilingProgram {
   isReady(): boolean;
@@ -11,6 +19,41 @@ interface CompilingProgram {
 const linked = new WeakSet<CompilingProgram>();
 const listeners = new Set<() => void>();
 let progress = 0;
+
+export function askExtensionsEarly(renderer: THREE.WebGLRenderer): void {
+  for (const name of EXTENSIONS_ASKED_WHILE_COMPILING) renderer.extensions.has(name);
+}
+
+export function compileScreenMaterials(
+  renderer: THREE.WebGLRenderer,
+  target: THREE.WebGLRenderTarget | null,
+  materials: readonly THREE.Material[],
+): void {
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  for (const material of materials) renderer.compile(new THREE.Mesh(SCREEN_TRIANGLE, material), SCREEN_CAMERA);
+  renderer.setRenderTarget(before);
+}
+
+function depthMaterialFor(material: THREE.MeshStandardMaterial): THREE.MeshDepthMaterial {
+  const { alphaMap, alphaTest, map } = material;
+  const side = material.shadowSide ?? SHADOW_SIDE[material.side];
+  const key = [side, map?.channel, alphaMap?.channel, alphaTest > 0].join();
+  let depth = depthMaterials.get(key);
+  if (!depth) {
+    depth = new THREE.MeshDepthMaterial({ alphaMap: alphaMap ?? null, alphaTest, map: map ?? null, side });
+    depthMaterials.set(key, depth);
+  }
+  return depth;
+}
+
+export function shadowForms(drawables: readonly THREE.Object3D[]): readonly THREE.Object3D[] {
+  return drawables.flatMap((drawable) => {
+    if (!(drawable instanceof THREE.Mesh) || !drawable.castShadow || drawable.customDepthMaterial) return [];
+    const surfaces = [drawable.material].flat() as THREE.MeshStandardMaterial[];
+    return surfaces.map((surface) => Object.create(drawable, { material: { value: depthMaterialFor(surface) } }) as THREE.Object3D);
+  });
+}
 
 export function getShaderProgress(): number {
   return progress;
