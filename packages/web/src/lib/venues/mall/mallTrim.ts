@@ -83,8 +83,8 @@ function trimEdges(a: Carver, level: Level | 3): void {
   const y = level * MALL.storey;
   for (const edge of edgesOf(holesAt(level))) {
     if (level === 3 && edge.inward[1] === -1) continue;
-    band(a, edge, [-0.02, 0.05], [y - MALL.slab - 0.03, y + 0.03], CREAM, 0.012);
-    band(a, edge, [0.04, 0.075], [y - 0.13, y - 0.02], OAK, 0.01);
+    band(a, edge, [-0.02, 0.05], [y - MALL.slab - 0.03, y + 0.03], CREAM);
+    band(a, edge, [0.04, 0.075], [y - 0.13, y - 0.02], OAK);
     band(a, edge, [-0.1, 0.035], [y - MALL.slab - 0.075, y - MALL.slab - 0.03], WARM, 0, LIT);
   }
 }
@@ -99,7 +99,7 @@ function railing(a: Carver, level: Level): void {
       const at = 0.03 + (i / posts) * (long - 0.06);
       a.box([0.045, 0.045, RAILING - 0.04], spot(at, (RAILING - 0.04) / 2 + 0.02), NAVY);
     }
-    a.tube([spot(0, RAILING), spot(long, RAILING)], 0.038, OAK, 8);
+    a.tube([spot(0, RAILING), spot(long, RAILING)], 0.04, OAK, 6);
     a.tube([spot(0, 0.09), spot(long, 0.09)], 0.016, NAVY, 5);
   }
 }
@@ -109,10 +109,9 @@ const COLUMNS = [WELL.x0 - 0.55, WELL.x1 + 0.55].flatMap((x) => [-0.9, -8.4, -15
 function columns(a: Carver, level: Level): void {
   const [y, top] = [level * MALL.storey, (level + 1) * MALL.storey - MALL.slab];
   for (const [x, z] of COLUMNS) {
-    a.cylinder(COLUMN, top - y, [x, -z, y], CREAM, 0, 12);
-    a.cylinder(COLUMN + 0.05, 0.16, [x, -z, y], NAVY, 0.02, 14);
-    a.lathe([[COLUMN, 0], [COLUMN + 0.06, 0.1], [COLUMN + 0.22, 0.2], [COLUMN + 0.24, 0.24]], [x, -z, top - 0.24], CREAM, 14, { smooth: 60 });
-    a.ring(COLUMN + 0.012, 0.018, [x, -z, top - 0.3], 0xc9a053, 16, 4);
+    a.lathe([[COLUMN, 0.16], [COLUMN, top - y - 0.24], [COLUMN + 0.06, top - y - 0.14], [COLUMN + 0.22, top - y - 0.04], [COLUMN + 0.24, top - y]], [x, -z, y], CREAM, 12, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN + 0.05, 0], [COLUMN + 0.05, 0.14], [COLUMN, 0.17]], [x, -z, y], NAVY, 12, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN + 0.018, 0], [COLUMN + 0.018, 0.035]], [x, -z, top - 0.32], 0xc9a053, 12, { smooth: 60, isOpen: true });
   }
 }
 
@@ -143,7 +142,7 @@ export function troughsAt(level: Level): Trough[] {
 function troughs(a: Carver, level: Level): void {
   for (const { x, z, isAlongX } of troughsAt(level)) {
     const y = level * MALL.storey;
-    a.box(isAlongX ? [2.1, 0.34, 0.3] : [0.34, 2.1, 0.3], [x, -z, y + 0.12], SAGE, 0.02);
+    a.box(isAlongX ? [2.1, 0.34, 0.3] : [0.34, 2.1, 0.3], [x, -z, y + 0.12], SAGE);
     a.box(isAlongX ? [1.98, 0.24, 0.01] : [0.24, 1.98, 0.01], [x, -z, y + 0.272], 0x4a3728);
   }
 }
@@ -199,7 +198,7 @@ function lamps(a: Carver): void {
     const top = VAULT.spring + (VAULT.ridge - VAULT.spring) * Math.sqrt(1 - (x / WELL.x1) ** 2) - 0.1;
     a.tube([[x, -z, y + r], [x, -z, top]], 0.008, IRON, 3);
     a.ball(r, [x, -z, y], 0xffe9c4, 3, LIT);
-    a.ring(r + 0.012, 0.014, [x, -z, y], 0xc9a053, 24, 4);
+    a.ring(r + 0.012, 0.016, [x, -z, y], 0xc9a053, 18, 3);
   }
 }
 

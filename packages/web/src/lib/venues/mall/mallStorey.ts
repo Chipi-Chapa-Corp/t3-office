@@ -7,6 +7,8 @@ import { BACK_PASSAGE, DECK, floorsAt, HALL, INSIDE, type Level, MALL, SIDE_DOOR
 const TILE = 1.25;
 const STONES = [0xbfb09a, 0xb7a78f, 0xc6b8a3, 0xb2a28b] as const;
 const BRASS = 0xc9a053;
+const NAVY = 0x2b3a57;
+const CREAM = 0xf1e6d0;
 const LATH = 0xc3925c;
 const BOARD = 0x6e4c33;
 const WALL = 0xd6c9b2;
@@ -56,12 +58,22 @@ function ceil(a: Carver, level: Level): void {
     a.quad(piece.x1 - piece.x0, piece.z1 - piece.z0, [(piece.x0 + piece.x1) / 2, -(piece.z0 + piece.z1) / 2, y], BOARD, { turn: [UP, 0, 0] });
     const [x0, x1, z0, z1] = [Math.max(piece.x0, HALL.x0), Math.min(piece.x1, HALL.x1), Math.max(piece.z0, HALL.z0), Math.min(piece.z1, HALL.z1)];
     if (x1 - x0 < 0.5 || z1 - z0 < 0.1) continue;
-    for (let x = x0 + 0.16; x < x1; x += 0.32) {
-      a.quad(0.2, z1 - z0, [x, -(z0 + z1) / 2, y - 0.09], LATH, { turn: [UP, 0, 0] });
-      a.quad(0.09, z1 - z0, [x - 0.1, -(z0 + z1) / 2, y - 0.045], blend(LATH, 0, 0.3), { turn: [UP, UP, 0] });
+    for (let x = x0 + 0.2; x < x1; x += 0.4) {
+      a.quad(0.25, z1 - z0, [x, -(z0 + z1) / 2, y - 0.09], LATH, { turn: [UP, 0, 0] });
+      a.quad(0.09, z1 - z0, [x - 0.125, -(z0 + z1) / 2, y - 0.045], blend(LATH, 0, 0.3), { turn: [UP, UP, 0] });
     }
   }
   for (const side of [-1, 1]) for (let z = -4.6; z > -25; z -= 2.6) a.cylinder(0.15, 0.03, [side * 8.3, -z, y - 0.12], WARM, 0, 12, LIT);
+}
+
+function clock(a: Carver): void {
+  const [y, z] = [-HALL.z0 - 0.11, 2.35];
+  a.lathe([[0, 0], [0.72, 0], [0.8, 0.05], [0.72, 0.1]], [0, y + 0.02, z], NAVY, 32, { isOpen: true, turn: [UP, 0, 0] });
+  a.cylinder(0.7, 0.03, [0, y - 0.05, z], CREAM, 0, 32, { turn: [UP, 0, 0] });
+  for (let i = 0; i < 12; i += 1) a.at([0, y - 0.09, z], [0, (i / 12) * Math.PI * 2, 0], () => a.box([i % 3 ? 0.025 : 0.05, 0.01, 0.12], [0, 0, 0.58], NAVY));
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 9; i += 1) a.box([0.62, 0.05, 0.14 + 2.5 * Math.abs(Math.sin(i * 1.7 + side))], [side * (1.9 + i * 0.72), y, 0.6 + 1.25 * Math.abs(Math.sin(i * 1.7 + side))], [0x7f9a78, 0x5f8079, 0xc9a053, 0xb9654c][(i + (side + 1)) % 4]!);
+  }
 }
 
 function wall(a: Carver, [x0, z0]: readonly [number, number], [x1, z1]: readonly [number, number], low: number, high: number, color: number): void {
@@ -80,7 +92,8 @@ function part(a: Carver, level: Level): void {
     if (z1 < INSIDE.z1) wall(a, [x0, z1], [x1, z1], low, high, WALL);
     if (z0 > INSIDE.z0) wall(a, [x0, z0], [x1, z0], low, high, WALL);
   }
-  if (level === 0) wall(a, [HALL.x0, HALL.z0], [HALL.x1, HALL.z0], low, high, 0x9db0a0);
+  if (level === 0) wall(a, [HALL.x0, HALL.z0], [HALL.x1, HALL.z0], low, high, 0x3f5a63);
+  if (level === 0) clock(a);
   wall(a, [STAIRWELL.x1, INSIDE.z0], [STAIRWELL.x1, STAIRWELL.z1], low, high, WALL);
   const shell = 0xd9cdb8;
   for (const x of [INSIDE.x0 - 0.05, INSIDE.x1 + 0.05]) {

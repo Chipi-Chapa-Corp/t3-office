@@ -37,7 +37,7 @@ const timber: (color: number, sign: number) => Draw = (color, sign) => (a, front
     const [mid, span] = [(from + to) / 2, to - from];
     a.box([span, 0.2, 0.55], [mid, 0, 0.275], color, 0.015);
     const panels = Math.max(1, Math.round(span / 1.1));
-    for (let i = 0; i <= panels; i += 1) a.box([0.08, 0.16, HEAD], [from + (i / panels) * span, 0, HEAD / 2], color, 0.01);
+    for (let i = 0; i <= panels; i += 1) a.box([0.08, 0.16, HEAD], [from + (i / panels) * span, 0, HEAD / 2], color);
     for (let i = 0; i < panels; i += 1) a.box([span / panels - 0.26, 0.03, 0.32], [from + ((i + 0.5) / panels) * span, -0.105, 0.28], blend(color, 0, 0.16), 0.01);
     a.box([span, 0.12, 0.05], [mid, 0, 2.16], color);
   }
@@ -49,13 +49,13 @@ const arches: (color: number, sign: number) => Draw = (color, sign) => (a, front
   for (let i = 0; i < count; i += 1) {
     const x = (i + 0.5 - count / 2) * span;
     const [half, spring] = [span / 2 - 0.2, 1.75];
-    const rows = Array.from({ length: 13 }, (_, k) => {
-      const turn = (k / 12) * Math.PI;
+    const rows = Array.from({ length: 11 }, (_, k) => {
+      const turn = (k / 10) * Math.PI;
       return [x - Math.cos(turn) * half, spring + Math.sin(turn) * Math.min(half, 1.15)] as const;
     });
     a.sheet([rows.map(([px, z]) => [px, -0.1, z] as const), rows.map(([px]) => [px, -0.1, HIGH] as const)], [x, 4, 2], () => ({ color }));
     a.sheet([rows.map(([px, z]) => [px, -0.1, z] as const), rows.map(([px, z]) => [px, 0.12, z] as const)], [x, 0, 8], () => ({ color: blend(color, 0, 0.18) }));
-    a.tube(rows.map(([px, z]) => [px, -0.11, z] as const), 0.03, BRASS, 5);
+    a.tube(rows.map(([px, z]) => [px, -0.11, z] as const), 0.03, BRASS, 4);
     for (const side of [-1, 1]) a.box([0.2, 0.22, spring], [x + side * (span / 2 - 0.1), 0.01, spring / 2], color);
   }
   letters(a, front, 0.3, 0, HIGH - 0.27, sign);
@@ -63,7 +63,7 @@ const arches: (color: number, sign: number) => Draw = (color, sign) => (a, front
 
 const slats: (color: number, sign: number) => Draw = (color, sign) => (a, front) => {
   fascia(a, front, blend(color, 0, 0.35), 0);
-  for (let x = -front.wide / 2 + 0.07; x < front.wide / 2; x += 0.2) a.box([0.08, 0.07, HIGH - HEAD + 0.12], [x, -0.1, (HIGH + HEAD) / 2 - 0.06], color);
+  for (let x = -front.wide / 2 + 0.07; x < front.wide / 2; x += 0.26) a.box([0.11, 0.07, HIGH - HEAD + 0.12], [x, -0.1, (HIGH + HEAD) / 2 - 0.06], color);
   letters(a, front, 0.46, front.door, (HIGH + HEAD) / 2, sign, true, -0.17);
   for (const [from, to] of besideDoor(front)) {
     a.box([to - from, 0.5, 0.4], [(from + to) / 2, 0.14, 0.2], color, 0.02);
@@ -84,11 +84,11 @@ const portal: (color: number, light: number) => Draw = (color, light) => (a, fro
 
 const awning: (color: number, sign: number) => Draw = (color, sign) => (a, front) => {
   timber(blend(color, 0, 0.3), sign)(a, front);
-  const count = Math.round(front.wide / 0.36);
+  const count = Math.round(front.wide / 0.6);
   for (let i = 0; i < count; i += 1) {
     const x = ((i + 0.5) / count - 0.5) * front.wide;
     a.box([front.wide / count, 0.86, 0.02], [x, -0.48, HEAD - 0.1], i % 2 ? CREAM : color, 0, { turn: [0.42, 0, 0] });
-    a.box([front.wide / count, 0.015, 0.16], [x, -0.875, HEAD - 0.35], i % 2 ? CREAM : color, 0.004);
+    a.box([front.wide / count, 0.015, 0.16], [x, -0.875, HEAD - 0.35], i % 2 ? CREAM : color);
   }
 };
 

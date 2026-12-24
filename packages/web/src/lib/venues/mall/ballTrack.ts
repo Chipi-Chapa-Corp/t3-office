@@ -1,5 +1,5 @@
 import { Carver } from "../../world/carver.ts";
-import { BRASS, IRON, OAK } from "../../world/shopJoinery.ts";
+import { BRASS, IRON, OAK, UP } from "../../world/shopJoinery.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { BALL, BOWL, type BallRun, bowlHeight, type Piece, rollBall, RUN } from "./ballRun.ts";
 
@@ -44,7 +44,7 @@ function layRails(a: Carver, { path }: BallRun, from: number, to: number): void 
       rail.push(toCarver([x + sx * GAUGE * side, y - SINK, z + sz * GAUGE * side]));
       if (i === to) break;
     }
-    a.tube(rail, 0.026, RAIL, 4);
+    a.tube(rail, 0.028, RAIL, 3);
   }
   for (let i = from; i <= to; i += TIE_STEP) {
     const [sx, sz] = sideOf(path, i);
@@ -61,9 +61,9 @@ function hangChimes(a: Carver, { strikes }: BallRun): void {
     const turn = Math.atan2(-(ahead[2]! - behind[2]!), ahead[0]! - behind[0]!);
     const long = 0.98 - note * 0.028;
     a.at(toCarver([x, y - BALL, z]), [0, 0, turn], () => {
-      a.box([0.26, long, 0.03], [0, 0, -0.015], BRASS, 0.008);
+      a.box([0.26, long, 0.03], [0, 0, -0.015], BRASS);
       for (const side of [-1, 1]) {
-        a.cylinder(0.014, 0.012, [0, side * long * 0.28, 0], IRON, 0, 6);
+        a.quad(0.03, 0.03, [0, side * long * 0.28, 0.003], IRON, { turn: [-UP, 0, 0] });
         a.box([0.3, 0.03, 0.04], [0, side * long * 0.28, -0.05], NAVY);
       }
     });
@@ -101,7 +101,7 @@ function raisePosts(a: Carver, { path, pieces }: BallRun): void {
       a.tube([toCarver([px, low - 0.22, pz]), toCarver([(px + x) / 2, low - 0.1, (pz + z) / 2]), toCarver([x, low, z])], 0.016, NAVY, 3);
     }
   }
-  for (const height of HOOPS) a.ring(POST.reach, 0.04, [RUN.x, -RUN.z, height], NAVY, 40, 5);
+  for (const height of HOOPS) a.ring(POST.reach, 0.04, [RUN.x, -RUN.z, height], NAVY, 32, 4);
   for (let i = 0; i < POST.count; i += 1) {
     const [px, pz] = postAt(i);
     const [bx, bz] = postAt(i, BOWL.rim + 0.03);
@@ -155,7 +155,7 @@ export const BALL_TRACK_PROPS: Readonly<Record<string, () => Carver>> = {
   },
   run_ball: () => {
     const a = new Carver(3104, 0);
-    a.ball(BALL, [0, 0, 0], 0xffffff, 3, { code: 230 });
+    a.ball(BALL, [0, 0, 0], 0xffffff, 3, { paint: true });
     return a;
   },
 };
