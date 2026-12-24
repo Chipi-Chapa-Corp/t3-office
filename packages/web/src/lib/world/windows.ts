@@ -1,4 +1,4 @@
-import { CLOTHS, KEEPSAKES } from "./patterns/dressings.ts";
+import { KEEPSAKES } from "./patterns/dressings.ts";
 import { ROOM } from "./patterns/rooms.ts";
 import { PICTURES_GLSL } from "./patterns/patternGlsl.ts";
 

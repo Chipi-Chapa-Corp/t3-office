@@ -13,5 +13,4 @@ export const FRONT_DOOR = { x0: -2.6, x1: 2.6, h: 3.6 } as const;
 export const BACK_DOOR = { x0: -1.6, x1: 1.6, h: 3 } as const;
 export const SIDE_DOOR = { z0: -18.6, z1: -15.4, h: 3 } as const;
 export const STAIR: Quad = { x0: -11.5, x1: -9.9, z0: -33.8, z1: -27.9 };
-export const CELLAR_HATCH: Quad = { x0: 9.9, x1: 11.1, z0: -33.4, z1: -30 };
 export const CHIMNEYS = [{ x: 10.9, z: -8.5 }, { x: -10.9, z: -6.4 }] as const;
