@@ -37,6 +37,7 @@ class Watcher {
       inWorld: new THREE.Matrix4(),
       wares: NO_WARES,
       notes: { read: (note) => notes.get(note) ?? null, write: (note, work) => void notes.set(note, { id: note, work, by: name, at: this.#clock * 1000 }) },
+      isTaken: () => false,
       move: (mover, piece) => void this.moved.set(mover, piece),
       pose: ignore,
       sculpt: (kit) => {

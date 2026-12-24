@@ -1,4 +1,5 @@
 import { type Collider, createCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { Doorbell, EmptyFlat } from "../../venues/doorbell.ts";
 import type { Premises } from "../../venues/premises.ts";
 import { type Flat, PARTITION, THICK } from "../../world/houses/housePlan.ts";
 import { HOUSES } from "../../world/houses/open/addresses.ts";
@@ -29,5 +30,13 @@ export function flatsIn(buildings: readonly Building[]): Premises[] {
       const room = { halfWidth: building.w / 2 - THICK.party, back: THICK.street - building.d, front: -THICK.street, height, deep: ON_THE_FLOOR, doorX: door.x, paint: 0, seed: building.seed, parts };
       return [{ key: flat, name, quarter: "flats", stance: { x: building.x, y: BLOCK_Y + y, z: building.z, rotY: building.rotY }, room, doorways: [shutDoor(building, door, y)], knockAt: { x: door.x, z: door.z, isOut: (hour) => isWithin(hour, OUT[name]) } }];
     });
+  });
+}
+
+export function emptyFlatsIn(buildings: readonly Building[]): EmptyFlat[] {
+  return buildings.flatMap(({ address, x, z, rotY }) => {
+    if (!address) return [];
+    const { plan, tenants } = HOUSES[address];
+    return plan.flats.filter(({ id }) => !tenants[id]).map(({ id, door }) => new EmptyFlat(new Doorbell(`${address}-${id}-door`, { x, y: BLOCK_Y + plan.storeys[door.storey]!.y, z, rotY }, { x: door.x, z: door.z, isOut: () => false })));
   });
 }
