@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { COIN } from "../thingSounds.ts";
 
 const RADIUS = 0.042;
 const THICK = 0.011;
@@ -25,7 +26,7 @@ export const coin: ThingSpec = {
   body: boxBody([0, THICK / 2, 0], [RADIUS * 1.6, THICK, RADIUS * 1.6], 0.35, 0.5),
   carry: { type: "held", ...gripped([-0.17, 1.14, 0.36], UPRIGHT, EDGE), hands: [{ at: EDGE, palm: [0, 0, -1], fingers: null, fold: 0.35 }, null], gaze: 0.1, view: gripped([-0.13, -0.16, 0.42], UPRIGHT, EDGE) },
   use: { type: "throw", start: "Make a wish", speed: 5, loft: 0.9, aims: "pool", windUp: null },
-  sound: (sounds, moment, loudness) => sounds.playCoin(loudness * (moment === "knock" ? 1 : 0.6)),
+  sound: (sounds, moment, loudness) => sounds.play(COIN, loudness * (moment === "knock" ? 1 : 0.6)),
 };
 
 export const carveCoin = () => ({

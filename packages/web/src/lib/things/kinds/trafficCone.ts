@@ -44,7 +44,7 @@ export const trafficCone: ThingSpec = {
     view: { at: [0, -0.62, 0.6], turn: [0, 0, 0] },
   },
   use: { type: "wear", start: "Put on", stop: "Take off", coversHair: true, on: { at: [0, HAT_HEIGHT, -0.005], turn: [-0.08, 0.3, 0.04] } },
-  sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.35),
+  sound: (sounds, _moment, loudness) => sounds.cue("ballKnock", loudness * 0.35),
 };
 
 export const carveTrafficCone = () => ({

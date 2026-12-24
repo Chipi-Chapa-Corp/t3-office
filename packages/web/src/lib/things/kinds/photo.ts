@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Grip, type ThingSpec } from "../thing.ts";
+import { PAPER, PIN } from "../thingSounds.ts";
 
 export const PHOTO = { width: 0.19, height: 0.226, thickness: 0.005 } as const;
 const STANDING = Math.PI / 2;
@@ -31,7 +32,7 @@ export const photo: ThingSpec = {
     burnsOut: false,
     hold: () => ({ at: [-0.14, 1.5, 0.5], turn: [STANDING, 0, 0], hands: [behind(-1), null], gaze: 0, view: { at: [0, -0.02, 0.33], turn: [STANDING, Math.PI, 0] } }),
   },
-  sound: (sounds, moment, loudness) => (moment === "put" ? sounds.playPin(loudness) : sounds.playPaper(loudness * 0.7)),
+  sound: (sounds, moment, loudness) => (moment === "put" ? sounds.play(PIN, loudness) : sounds.play(PAPER, loudness * 0.7)),
 };
 
 export const carvePhoto = () => ({
