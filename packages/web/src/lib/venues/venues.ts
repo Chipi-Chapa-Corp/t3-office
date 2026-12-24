@@ -231,7 +231,7 @@ export class Venues implements Fixture {
   #close(address: Address): void {
     address.raising = null;
     if (!address.living) return;
-    this.#things!.unstock(sectionOf(address));
+    this.#things!.clearOut(sectionOf(address), address.living.shelves);
     this.root.remove(address.living.root);
     address.living.dispose();
     address.living = null;
