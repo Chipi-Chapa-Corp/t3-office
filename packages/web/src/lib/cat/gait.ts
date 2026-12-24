@@ -67,13 +67,13 @@ export function stride(track: Track, way: number, pace: Pace, effort: number): P
       const from = planted(cycle, start, aside, ahead);
       if (share < duty) {
         const rolls = smooth(duty * 0.45, duty, share) * HEEL_RISES[isFore ? "fore" : "hind"] * effort;
-        return [foot, [from.x, 0.002, from.z, rolls * 0.55, from.turn, 0.15, 0.25, 0]];
+        return [foot, [from.x, 0.002, from.z, rolls * 0.55, from.turn, 0.15, 0.25, 0, 0]];
       }
       const to = planted(cycle + 1, start, aside, ahead);
       const swing = (share - duty) / (1 - duty);
       const moved = smooth(0, 1, swing);
       const folds = Math.sin(Math.PI * Math.min(1, swing * 1.15)) * HEEL_RISES[isFore ? "fore" : "hind"] * effort;
-      return [foot, [mix(from.x, to.x, moved), 0.002 + Math.sin(Math.PI * swing ** 0.8) * lift * effort, mix(from.z, to.z, moved), mix(0.52 * effort, 0, moved) + folds, mix(from.turn, to.turn, moved), 0.15, 0.25, 0]];
+      return [foot, [mix(from.x, to.x, moved), 0.002 + Math.sin(Math.PI * swing ** 0.8) * lift * effort, mix(from.z, to.z, moved), mix(0.52 * effort, 0, moved) + folds, mix(from.turn, to.turn, moved), 0.15, 0.25, 0, 0]];
     }),
   ) as unknown as Pick<Pose, (typeof FEET)[number][0]>;
   const beat = (way / length) * Math.PI * 2;

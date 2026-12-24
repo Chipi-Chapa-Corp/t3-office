@@ -1,3 +1,4 @@
+import type { CatMood } from "@t3-office/protocol";
 import * as THREE from "three";
 import { type BearerBody, makeRoom } from "../things/bearerBody.ts";
 import { frameOf, grasp } from "../things/holding.ts";
@@ -9,19 +10,25 @@ import { smooth } from "./form.ts";
 const TAKES = 1;
 const LETS_GO = 0.35;
 const HAS_HER = 0.42;
-const LIES = { below: 0.33, ahead: 0.25, tilt: -0.3 } as const;
+const FALLS_ASLEEP = 3;
+const STIRS = 0.6;
+const LIES = { aside: 0.025, below: 0.3, ahead: 0.19, sinks: 0.02 } as const;
 const HANDS: readonly [right: Grip, left: Grip] = [
-  { at: [-0.01, -0.004, -0.088], palm: [0, 1, 0], fingers: [-0.45, 0, 0.89], fold: 0.25 },
-  { at: [-0.01, -0.004, 0.062], palm: [0, 1, 0], fingers: [-0.45, 0, -0.89], fold: 0.25 },
+  { at: [-0.042, 0.118, 0.075], palm: [0.7, -0.62, -0.3], fingers: [0.4, -0.2, 0.9], fold: 0.15 },
+  { at: [-0.06, -0.058, -0.06], palm: [0.4, 0.9, 0], fingers: [0.55, 0, -0.83], fold: 0.4 },
 ];
 
 const [spot, away] = [new THREE.Vector3(), new THREE.Vector3()];
 const [lying, held, inArms] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Matrix4()];
-const acrossTheChest = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(LIES.tilt, Math.PI / 2, 0, "YXZ"));
+const acrossTheChest = new THREE.Matrix4().makeRotationY(Math.PI / 2);
 const whole = new THREE.Vector3(1, 1, 1);
+
+const towards = (share: number, isWanted: boolean, step: number) => Math.min(1, Math.max(0, share + (isWanted ? step : -step)));
 
 export class Cradling {
   readonly place = new THREE.Matrix4();
+  #dozing = 0;
+  #stirring = 0;
   #taken = 0;
   #grip = 0;
 
@@ -33,10 +40,20 @@ export class Cradling {
     return smooth(HAS_HER, 1, this.#taken);
   }
 
-  step(isCarrying: boolean, dt: number): void {
-    this.#grip = isCarrying ? 1 : Math.max(0, this.#grip - dt / LETS_GO);
-    if (isCarrying) this.#taken = Math.min(1, this.#taken + dt / TAKES);
+  get asleep(): number {
+    return smooth(0, 1, this.#dozing);
+  }
+
+  get restless(): number {
+    return smooth(0, 1, this.#stirring);
+  }
+
+  step(mood: CatMood | null, dt: number): void {
+    this.#grip = mood ? 1 : Math.max(0, this.#grip - dt / LETS_GO);
+    if (mood) this.#taken = Math.min(1, this.#taken + dt / TAKES);
     else if (this.#grip === 0) this.#taken = 0;
+    this.#dozing = towards(this.#dozing, mood === "asleep", dt / FALLS_ASLEEP);
+    this.#stirring = towards(this.#stirring, mood === "restless", dt / STIRS);
   }
 
   stepUp(position: THREE.Vector3, bed: THREE.Matrix4): void {
@@ -49,7 +66,7 @@ export class Cradling {
     const { spine } = body.gait;
     const [{ shoulder }] = body.arms;
     makeRoom(body.girth, away.set(0, shoulder.position.y, LIES.ahead / body.scale)).multiplyScalar(body.scale);
-    inArms.copy(frameOf(spine, body.scale)).multiply(this.place.copy(acrossTheChest).setPosition(0, away.y - LIES.below, away.z));
+    inArms.copy(frameOf(spine, body.scale)).multiply(this.place.copy(acrossTheChest).setPosition(LIES.aside, away.y - LIES.below - LIES.sinks * this.asleep, away.z));
     const { lifted } = this;
     held.setFromRotationMatrix(inArms);
     lying.setFromRotationMatrix(bed).slerp(held, lifted);

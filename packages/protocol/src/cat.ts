@@ -16,7 +16,10 @@ export const CatPlanSchema = z.object({
 });
 export type CatPlan = z.infer<typeof CatPlanSchema>;
 
-export const CatNewsSchema = z.object({ plan: CatPlanSchema, petters: z.array(z.string()).readonly(), carrierId: z.string().nullable() });
+export const CatMoodSchema = z.enum(["content", "asleep", "restless"]);
+export type CatMood = z.infer<typeof CatMoodSchema>;
+
+export const CatNewsSchema = z.object({ plan: CatPlanSchema, petters: z.array(z.string()).readonly(), carrier: z.object({ id: z.string(), mood: CatMoodSchema }).nullable() });
 export type CatNews = z.infer<typeof CatNewsSchema>;
 
 const CAT_REACH = 26;

@@ -110,12 +110,12 @@ export function bendCat(bones: Bones, pose: Pose): void {
   }
   for (const limb of LIMBS) {
     const { flank, isFore } = limb;
-    const [px, py, pz, lean, turn, out, up, tuck] = pose[`${flank}${isFore ? "Fore" : "Hind"}`] as [number, number, number, number, number, number, number, number];
+    const [px, py, pz, lean, turn, out, up, tuck, droop] = pose[`${flank}${isFore ? "Fore" : "Hind"}`] as [number, number, number, number, number, number, number, number, number];
     const sole = new THREE.Vector3(...SOLE[isFore ? "fore" : "hind"]);
     if (flank === "right") sole.x *= -1;
     const [foot, heel] = isFore ? ([`${flank}Paw`, `${flank}Paw`] as const) : ([`${flank}Toes`, `${flank}Hock`] as const);
     const joint = restOf(foot).sub(sole);
-    bones[foot].makeRotationFromEuler(turnOf.set(isFore ? lean : 0, turn, 0));
+    bones[foot].makeRotationFromEuler(turnOf.set(isFore ? lean : droop, turn, 0));
     joint.applyMatrix4(bones[foot]).add(side.set(px, py, pz));
     bones[foot].setPosition(joint);
     const end = joint.clone();
