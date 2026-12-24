@@ -47,7 +47,7 @@ export const LOOK_OPTIONS = {
   hatColor: [...CLOTH.slice(15), ...CLOTH.slice(0, 15)],
   sleeves: ["down", "rolled"],
   cuffs: ["down", "rolled"],
-  print: ["none", "sunshine", "waves", "peaks", "mushroom", "cat", "bolt", "planet"],
+  print: ["none", "sunshine", "waves", "peaks", "mushroom", "cat", "bolt", "planet", "stonks", "triforce", "amogus", "answer42", "portal", "doge", "hallows", "deadlock", "valheim"],
 } as const;
 
 type LookOptions = typeof LOOK_OPTIONS;

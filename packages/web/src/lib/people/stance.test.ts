@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { type Stance, defaultLook, encodeLook } from "@t3-office/protocol";
 import { createGait } from "../gait3d.ts";
 import { SIDES } from "./anatomy.ts";
-import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
+import { type Joint, bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
 import { Standing } from "./stance.ts";
 
 const FRAME = 1 / 60;
@@ -18,15 +18,16 @@ function person() {
   const live = (stance: Stance | null, forSeconds: number, watch: () => void = () => undefined) => {
     for (const until = seconds + forSeconds; seconds < until; seconds += FRAME) {
       for (const joint of [skeleton.leftArm, skeleton.rightArm, skeleton.leftElbow, skeleton.rightElbow]) joint.rotation.set(0, 0, 0);
-      skeleton.body.rotation.y = 0;
+      skeleton.body.rotation.set(0, 0, 0);
+      [skeleton.body.position.x, skeleton.body.position.z] = [0, 0];
       gait.step(FRAME, true, standing.posture);
-      standing.step(stance, seconds * 2, FRAME);
+      standing.step(stance, false, seconds * 2, FRAME);
       standing.pose(body, SIDES, null);
       root.updateMatrixWorld(true);
       watch();
     }
   };
-  const at = (joint: Exclude<keyof typeof skeleton, "fit">) => skeleton[joint].getWorldPosition(new THREE.Vector3());
+  const at = (joint: Joint) => skeleton[joint].getWorldPosition(new THREE.Vector3());
   return { standing, live, at };
 }
 
@@ -34,7 +35,16 @@ it("somebody who sits down ends up on the floor cross-legged, hands on the knees
   const { standing, live, at } = person();
   live(null, 0.5);
   const standingHead = at("head").y;
-  live("floor", 1.5);
+  const planted = [at("leftAnkle"), at("rightAnkle")];
+  const highest = [0, 0];
+  let bothLifted = 0;
+  live("floor", 1.5, () => {
+    const lifts = (["leftAnkle", "rightAnkle"] as const).map((ankle, i) => at(ankle).y - planted[i]!.y);
+    lifts.forEach((lift, i) => (highest[i] = Math.max(highest[i]!, lift)));
+    if (lifts.every((lift) => lift > 0.02)) bothLifted += FRAME;
+  });
+  for (const lift of highest) expect(lift).toBeGreaterThan(0.03);
+  expect(bothLifted).toBeLessThan(0.15);
   expect(at("leftLeg").y).toBeGreaterThan(0.08);
   expect(at("leftLeg").y).toBeLessThan(0.25);
   for (const [knee, ankle, hand, side] of [["leftKnee", "leftAnkle", "leftHand", -1], ["rightKnee", "rightAnkle", "rightHand", 1]] as const) {
@@ -43,7 +53,7 @@ it("somebody who sits down ends up on the floor cross-legged, hands on the knees
     for (const joint of [knee, ankle]) expect(at(joint).y).toBeGreaterThan(0.03);
     expect(at(hand).distanceTo(at(knee))).toBeLessThan(0.16);
   }
-  live(null, 0.6);
+  live(null, 1);
   expect(standing.isActive).toBe(false);
   expect(at("head").y).toBeCloseTo(standingHead, 1);
 });

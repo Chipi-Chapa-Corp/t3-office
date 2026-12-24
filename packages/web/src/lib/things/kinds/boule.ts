@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
+const CURL = 0.0085;
 const CENTRE = new THREE.Matrix4();
 
 function bowl(name: string, model: string, radius: number, paints: readonly number[]): ThingSpec {
@@ -16,7 +18,7 @@ function bowl(name: string, model: string, radius: number, paints: readonly numb
     halfLength: radius,
     rests: { put: rest, fallen: [rest] },
     body: { type: "round", radius, bounce: 0.12, drag: 3.2 },
-    carry: { type: "held", at: [-0.24, 0.92, 0.24], turn: [0, 0, 0], hands: [[0, -radius * 0.8, -0.02], null], gaze: 0, view: { at: [-0.18, -0.24, 0.46], turn: [0, 0, 0] } },
+    carry: { type: "held", at: [-0.24, 0.92, 0.24], turn: [0, 0, 0], hands: [{ ...clasp([0, 0, 0], radius, [-0.3, -0.85, -0.4]), fold: CURL / radius }, null], gaze: 0, view: { at: [-0.18, -0.24, 0.46], turn: [0, 0, 0] } },
     use: { type: "throw", start: "Bowl", speed: 4.7, loft: 1, aims: null, windUp: null },
     sound: (sounds, moment, loudness) => sounds.playBouleClack(moment === "knock" ? loudness : loudness * 0.3),
   };

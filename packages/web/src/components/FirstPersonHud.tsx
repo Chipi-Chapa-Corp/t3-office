@@ -1,7 +1,9 @@
-export function FirstPersonHud({ isHoldingMouse }: { readonly isHoldingMouse: boolean }) {
+import { ControlsHint } from "./ControlsHint.tsx";
+
+export function FirstPersonHud({ isHoldingMouse, isCovered }: { readonly isHoldingMouse: boolean; readonly isCovered: boolean }) {
   return (
     <div style={{ position: "absolute", inset: 0, zIndex: 5, pointerEvents: "none" }}>
-      {isHoldingMouse && (
+      {isHoldingMouse && !isCovered && (
         <div
           style={{
             position: "absolute",
@@ -16,25 +18,7 @@ export function FirstPersonHud({ isHoldingMouse }: { readonly isHoldingMouse: bo
           }}
         />
       )}
-      {!isHoldingMouse && (
-        <div
-          style={{
-            position: "absolute",
-            left: "50%",
-            top: "5.5rem",
-            transform: "translateX(-50%)",
-            padding: "0.625rem 1rem",
-            borderRadius: "999px",
-            background: "var(--glass)",
-            color: "var(--text)",
-            fontSize: "0.9375rem",
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-          }}
-        >
-          Click to look around. Scroll out to leave first person
-        </div>
-      )}
+      <ControlsHint isShown={!isHoldingMouse && !isCovered}>Click to look around. Scroll out to leave first person</ControlsHint>
     </div>
   );
 }

@@ -61,6 +61,7 @@ const BRAKING = 7;
 const MIN_PACE = 0.5;
 const TURN_RATE = 7;
 const PERSONAL_SPACE = 1.05;
+const ABREAST = 0.05;
 const LOOK_AHEAD = 2.4;
 const SHARED_HEADING_STEP = Math.PI / 4;
 const PATH_HALF_WIDTH = 0.75;
@@ -94,7 +95,7 @@ function distanceAhead(from: Walker, other: Walker): number {
   return lateral < PATH_HALF_WIDTH ? dx * Math.sin(from.yaw) + dz * Math.cos(from.yaw) : -Infinity;
 }
 
-function isFurtherAlong(walker: Walker, other: Walker): boolean {
+function getLead(walker: Walker, other: Walker): number {
   const mean = Math.atan2(
     Math.sin(walker.yaw) + Math.sin(other.yaw),
     Math.cos(walker.yaw) + Math.cos(other.yaw),
@@ -102,15 +103,17 @@ function isFurtherAlong(walker: Walker, other: Walker): boolean {
   const heading = Math.round(mean / SHARED_HEADING_STEP) * SHARED_HEADING_STEP;
   const { x, z } = walker.mesh.position;
   const from = other.mesh.position;
-  return (x - from.x) * Math.sin(heading) + (z - from.z) * Math.cos(heading) > 0;
+  return (x - from.x) * Math.sin(heading) + (z - from.z) * Math.cos(heading);
 }
 
 function getQueuePace(walker: Walker, others: readonly Walker[]): number {
   let pace = Infinity;
+  let goesFirst = false;
   for (const other of others) {
+    if (other === walker) goesFirst = true;
     if (other === walker || other.pace === 0 || Math.cos(other.yaw - walker.yaw) < 0.3) continue;
     const ahead = distanceAhead(walker, other);
-    if (ahead <= 0 || ahead > LOOK_AHEAD || !isFurtherAlong(other, walker)) continue;
+    if (ahead <= 0 || ahead > LOOK_AHEAD || getLead(other, walker) <= (goesFirst ? ABREAST : -ABREAST)) continue;
     pace = Math.min(pace, other.pace + (ahead - PERSONAL_SPACE) * 3);
   }
   return Math.max(MIN_PACE, pace);
