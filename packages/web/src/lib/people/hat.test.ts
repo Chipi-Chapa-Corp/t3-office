@@ -57,7 +57,7 @@ const HAT_COLOR = 0x5c8468;
 const BARE_LOOK: Look = { ...lookOfIdentity("somebody"), glasses: "none", facialHair: "none" };
 
 function sewHat(hat: Hat): THREE.Mesh {
-  const form = new Form();
+  const form = new Form(BONES);
   makeHat(form, hat, HAT_COLOR);
   const mesh = new THREE.Mesh(unpackFigure(form.build()), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   mesh.updateMatrixWorld(true);

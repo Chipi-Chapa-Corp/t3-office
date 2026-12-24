@@ -36,7 +36,7 @@ export const book: ThingSpec = {
     type: "held",
     at: [-0.24, 1, 0.26],
     turn: [0.25, 0.15, 1.35],
-    hands: [[-0.1, -0.02, -0.02], null],
+    hands: [{ at: [0, -0.01, -0.02], palm: [1, 0, 0], fingers: null, fold: 0.15 }, null],
     gaze: 0,
     view: { at: [-0.12, -0.3, 0.5], turn: [-0.5, 0.2, 0.2] },
   },
@@ -49,7 +49,7 @@ export const book: ThingSpec = {
     hold: {
       at: [0, 1.16, 0.38],
       turn: [-0.8, 0, 0],
-      hands: [[-0.165, -0.012, -0.07], [0.165, -0.012, -0.07]],
+      hands: [{ at: [-0.14, -0.02, -0.06], palm: [0.3, 1, 0], fingers: null, fold: 0.05 }, { at: [0.14, -0.02, -0.06], palm: [-0.3, 1, 0], fingers: null, fold: 0.05 }],
       gaze: 0.42,
       view: { at: [0, -0.17, 0.43], turn: [-1.02, 0, 0] },
     },
