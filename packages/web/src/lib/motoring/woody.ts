@@ -14,7 +14,6 @@ const TRIM: Trim = { floor: 0.27, hide: 0xcfa878, seam: 0x8a6238 };
 const CARPET = 0x4a4f3c;
 const PANEL: Skin = lacquer(0xb57a45);
 const ASH: Skin = lacquer(0xe0b57c);
-const CANOE = 0xc8553d;
 const PANELLED_BEHIND = -0.26;
 const [FRONT, REAR] = [doors[0]!, doors[2]!];
 
@@ -70,16 +69,12 @@ function ashOnDoor(a: Carver, body: Coachwork, side: 1 | -1): void {
   a.tube([at(fore, 0.67), at(aft, 0.67)], 0.018, ASH.color, 5, { code: ASH.code });
 }
 
-function rack(a: Carver, isFar: boolean): void {
-  a.at(spot(-0.66, 0, 1.98), [0, 0, 0], () => {
-    a.lathe([[0.015, -1.42], [0.13, -1.15], [0.24, -0.6], [0.27, 0], [0.24, 0.6], [0.13, 1.15], [0.015, 1.42]], [0, 0, 0], CANOE, isFar ? 7 : 16, { turn: [Math.PI / 2, 0, 0], stretch: [1, 0.55, 1], smooth: 70 });
-  });
-  if (isFar) return;
-  for (const ahead of [0.1, -1.4]) {
+function rack(a: Carver): void {
+  for (const ahead of [0.1, -0.62, -1.4]) {
     a.tube([spot(ahead, -0.62, 1.79), spot(ahead, -0.6, 1.87), spot(ahead, 0.6, 1.87), spot(ahead, 0.62, 1.79)], 0.016, CHROME.color, 6, { code: CHROME.code });
-    a.tube([spot(ahead, -0.34, 1.87), spot(ahead, -0.2, 2.1), spot(ahead, 0, 2.14), spot(ahead, 0.2, 2.1), spot(ahead, 0.34, 1.87)], 0.011, 0xe7dcc6, 5);
   }
-  a.tube([spot(0.75, 0, 1.98), spot(-2.07, 0, 1.98)], 0.02, WALNUT.color, 5, { code: WALNUT.code });
+  for (let i = 0; i < 6; i += 1) a.box([0.07, 1.74, 0.022], spot(-0.65, (i - 2.5) * 0.2, 1.895), ASH.color, 0.006, { code: ASH.code });
+  a.tube([spot(0.22, -0.6, 1.95), spot(0.22, 0.6, 1.95), spot(-1.52, 0.6, 1.95), spot(-1.52, -0.6, 1.95)], 0.013, CHROME.color, 5, { isClosed: true, code: CHROME.code });
 }
 
 function cockpit(a: Carver, body: Coachwork): void {
@@ -98,10 +93,6 @@ function cockpit(a: Carver, body: Coachwork): void {
   a.box([half * 2, 0.44, 0.22], spot(-0.94, 0, TRIM.floor + 0.12), TRIM.seam, 0.03);
   for (let i = 0; i < 7; i += 1) a.box([0.17, LOAD_FROM - BULKHEAD + 0.06, 0.025], spot((LOAD_FROM + BULKHEAD) / 2, (i - 3) * 0.19, LOAD_FLOOR), PANEL.color, 0.006, { code: PANEL.code });
   a.box([half * 2, 0.04, LOAD_FLOOR - TRIM.floor], spot(LOAD_FROM, 0, (LOAD_FLOOR + TRIM.floor) / 2), CARPET);
-  a.box([0.6, 0.4, 0.24], spot(-1.62, 0.34, LOAD_FLOOR + 0.13), 0x7a4530, 0.03);
-  for (const across of [0.16, 0.52]) a.box([0.05, 0.41, 0.25], spot(-1.62, across, LOAD_FLOOR + 0.13), 0xd8b069, 0.008);
-  a.box([0.44, 0.34, 0.2], spot(-1.64, -0.36, LOAD_FLOOR + 0.11), 0xc99a5b, 0.05);
-  a.box([0.46, 0.36, 0.03], spot(-1.64, -0.36, LOAD_FLOOR + 0.215), 0xc8553d, 0.012);
   fascia(a, dials[0], half - 0.01, 0.19, WALNUT, TRIM.seam);
   carveDial(a, dials[0], 12);
   carveDial(a, dials[1], 8);
@@ -127,7 +118,7 @@ function dress(body: Coachwork, a: Carver): void {
   mirrors(body, a, spot(0.7, 0.77, 1.04), [0.15, 0, 0.09], true);
   exhaust(body, a, -2.08, 0.45, 0.3);
   frame(body, a);
-  rack(a, body.isFar);
+  if (!body.isFar) rack(a);
 }
 
 export function carveWoody(isFar: boolean): CarvedMotor {

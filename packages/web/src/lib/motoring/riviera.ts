@@ -89,9 +89,6 @@ function cockpit(a: Carver, body: Coachwork): void {
   pedals(a, helm, 0.72, TRIM.floor);
   column(a, helm, [0.72, 0.62]);
   a.box([0.15, 0.02, 0.05], spot(0.7, 0, 1.36), DARK.color, 0.012);
-  a.box([0.42, 0.26, 0.2], spot(-1.2, 0.18, 0.86), TRIM.hide, 0.04);
-  a.box([0.43, 0.27, 0.03], spot(-1.2, 0.18, 0.95), TRIM.seam, 0.01);
-  a.cylinder(0.1, 0.44, spot(-1.18, -0.48, 0.86), 0x57a39a, 0.03, 12, { turn: [0, Math.PI / 2, 0] });
 }
 
 function dress(body: Coachwork, a: Carver): void {
