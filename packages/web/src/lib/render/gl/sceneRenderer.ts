@@ -186,21 +186,6 @@ function instancesOf(object: Drawable): number | null {
   );
 }
 
-const sidesByMaterial = new WeakMap<THREE.Material, readonly THREE.Material[]>();
-
-function sidesOf(material: THREE.Material): readonly THREE.Material[] {
-  let sides = sidesByMaterial.get(material);
-  if (!sides) {
-    sides = [THREE.BackSide, THREE.FrontSide].map((side) => Object.create(material, { side: { value: side } }) as THREE.Material);
-    sidesByMaterial.set(material, sides);
-  }
-  return sides;
-}
-
-function needsTwoPasses({ transparent, side, forceSinglePass }: THREE.Material): boolean {
-  return transparent && side === THREE.DoubleSide && !forceSinglePass;
-}
-
 function depthFunctionOf(gl: WebGL, depthFunction: THREE.DepthModes): number {
   return gl.NEVER + [0, 7, 1, 3, 2, 6, 4, 5][depthFunction]!;
 }
@@ -392,7 +377,7 @@ export class SceneRenderer {
     this.#enterScene(scene, lights);
     this.#blockOf(camera).write(camera, this.#surroundings);
     for (const call of this.#opaque.sorted(compareOpaque)) this.#draw(call.object, call.material, call.group, camera);
-    for (const call of this.#transparent.sorted(compareTransparent)) this.#drawBlended(call, camera);
+    for (const call of this.#transparent.sorted(compareTransparent)) this.#draw(call.object, call.material, call.group, camera);
     if (this.#target && this.#level === 0) this.#targets.finish(this.#target);
   }
 
@@ -402,9 +387,7 @@ export class SceneRenderer {
     root.traverse((object) => {
       if (!isDrawable(object)) return;
       if (object.layers.test(camera.layers)) {
-        for (const material of [object.material].flat().filter(isDrawn)) {
-          for (const side of needsTwoPasses(material) ? sidesOf(material) : [material]) this.#skinOf(object, side);
-        }
+        for (const material of [object.material].flat().filter(isDrawn)) this.#skinOf(object, material);
       }
       if (object.castShadow) this.#compileShadow(object);
     });
@@ -559,11 +542,6 @@ export class SceneRenderer {
       depthPoint.set(x, y, z, 1);
     }
     return depthPoint.applyMatrix4(object.matrixWorld).applyMatrix4(viewProjection).z;
-  }
-
-  #drawBlended({ object, material, group }: DrawCall, camera: THREE.Camera): void {
-    if (needsTwoPasses(material)) for (const side of sidesOf(material)) this.#draw(object, side, group, camera);
-    else this.#draw(object, material, group, camera);
   }
 
   #drawShadows(camera: THREE.Camera, lights: SceneLights): void {

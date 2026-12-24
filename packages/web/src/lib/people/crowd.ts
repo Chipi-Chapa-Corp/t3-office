@@ -9,13 +9,11 @@ const FIRST_SEATS = 8;
 const FIRST_VERTICES = 36_000;
 const FIRST_INDICES = 160_000;
 const GROWTH = 1.5;
-const SEATED_HIP = 0.679;
 
 type Order = (lookCode: string, hasHat: boolean) => Promise<THREE.BufferGeometry>;
 
 export interface Person {
   readonly skeleton: Skeleton;
-  readonly seatedHip: number;
   wear(lookCode: string, hasHat?: boolean): void;
   leave(): void;
 }
@@ -46,10 +44,10 @@ export class Crowd {
   readonly #members = new Set<Member>();
   readonly #onChange: () => void;
 
-  constructor(order: Order, onChange: () => void = () => undefined) {
+  constructor(order: Order, onChange: () => void = () => undefined, night: { readonly value: number } = { value: 0 }) {
     this.#order = order;
     this.#onChange = onChange;
-    const { cloth, shadow } = createFigureMaterials(this.#bones);
+    const { cloth, shadow } = createFigureMaterials(this.#bones, night);
     this.mesh = new THREE.BatchedMesh(FIRST_SEATS, FIRST_VERTICES, FIRST_INDICES, cloth);
     this.mesh.customDepthMaterial = shadow;
     this.mesh.sortObjects = false;
@@ -72,9 +70,6 @@ export class Crowd {
     wear(lookCode, false);
     return {
       skeleton: member.skeleton,
-      get seatedHip() {
-        return SEATED_HIP * member.skeleton.root.scale.y;
-      },
       wear: (code, hasHat = false) => {
         if (code !== member.lookCode || hasHat !== member.hasHat) wear(code, hasHat);
       },
