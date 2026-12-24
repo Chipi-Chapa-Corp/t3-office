@@ -32,6 +32,7 @@ function entrance(site: Site, house: House, door: Opening, stoop: Stoop): void {
   const { x, y, w, h } = door;
   const { rnd, joinery, b, lot } = house;
   const top = y + h;
+  site.keepClear(door, 0);
   flight(site, stoop);
   doorLeaf(site, door, -REVEAL, joinery);
   stone.relief(x, y + 2.02, w, 0.07, 0.06, WHITE, -REVEAL);
@@ -56,6 +57,7 @@ function passage(site: Site, { b }: House, gate: Opening): void {
   const { stone, trim } = site;
   const { x, w, h, arch = 0 } = gate;
   const [x0, x1] = [x - w / 2, x + w / 2];
+  site.keepClear(gate, 0);
   const plaster: Finish = { kind: "stucco", color: 0xd9cdb8, plan: BLANK };
   for (const side of [x0, x1]) stone.quad([side, 0, 0], [side, 0, -b.d], [side, h, -b.d], [side, h, 0], plaster.kind, plaster.color, plaster.plan);
   stone.quad([x0, h, 0], [x1, h, 0], [x1, h, -b.d], [x0, h, -b.d], "plain", 0xc9bca6);

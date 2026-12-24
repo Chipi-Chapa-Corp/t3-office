@@ -160,6 +160,7 @@ import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
 import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
+import { inQuad } from "../lib/world/plan.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import { Controls, VIEWS } from "../lib/arcade/controls.ts";
@@ -169,6 +170,10 @@ import { TOP as BALLOON_TOP } from "../lib/world/balloonFlight.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { TownClock } from "../lib/world/townClock.ts";
 import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
+import { Rainfall } from "../lib/weather/rainfall.ts";
+import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
+import type { EasterEggBanner, EasterEggTriggerResult } from "../lib/world/easterEggs.ts";
+import { EasterEggOverlay } from "./EasterEggOverlay.tsx";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
 import { TelescopeView } from "./TelescopeView.tsx";
@@ -255,7 +260,6 @@ export interface FurnitureInteractionEvent {
 }
 
 export type AtmosphereMode = "auto" | "day" | "dusk" | "night";
-export type RainMode = "auto" | "on" | "off";
 
 export interface ThrownFurnitureEvent {
   readonly id: string;
@@ -331,7 +335,6 @@ export interface OfficeScene3DProps {
   readonly mopScrubEvents?: readonly MopScrubEvent[];
   readonly graffitiStrokes?: readonly GraffitiStroke[];
   readonly atmosphereMode?: AtmosphereMode;
-  readonly rainMode?: RainMode;
   readonly sidebarWidth?: number;
   readonly serverClockOffsetMs?: number;
   readonly behindBlur: boolean;
@@ -590,13 +593,6 @@ interface PooledLightCandidate {
   score: number;
 }
 
-interface IndoorRainBox {
-  readonly minX: number;
-  readonly maxX: number;
-  readonly minZ: number;
-  readonly maxZ: number;
-}
-
 function lerpAngle(current: number, target: number, factor: number): number {
   let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (diff < -Math.PI) diff += Math.PI * 2;
@@ -628,7 +624,6 @@ const SHARED_GHOST_CONE_MAT = new THREE.MeshBasicMaterial({
 const SUN_AZIMUTH = { day: 2.3, dusk: 2.95, night: -0.9 } as const;
 const PEERING_HAZE = 3;
 const FLOOR_LAG = 0.12;
-const DAY_SECONDS = 240;
 const HOURS = { day: 0, dusk: 0.26, night: 0.42 } as const;
 const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
 const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
@@ -652,6 +647,7 @@ const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
 const BELL_CARRIES = 18;
+const WALL_EAVES = 0.35;
 const RUSTLE_EVERY_MS = 150;
 const CABIN_LAMP = { height: 2.2, color: 0xffd9a0, reach: 5, strength: 2.2 } as const;
 const GETS_OFF: ThingHint["keys"] = [["E", "Get off"], ["W", "Walk on"]];
@@ -988,6 +984,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current);
   });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
+  const [easterEggBanner, setEasterEggBanner] = useState<EasterEggBanner | null>(null);
+  const [matrixOverlayActive, setMatrixOverlayActive] = useState(false);
   const [isWriting, setIsWriting] = useState(false);
   const thingHintElRef = useRef<HTMLDivElement | null>(null);
   const getGroundWorld = (): GroundWorld => ({
@@ -3215,6 +3213,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       if (shouldIgnoreSceneKeyDown(e)) return;
       propsRef.current.soundEngine.unlock();
+      if (!e.repeat) {
+        const pos = localPosRef.current;
+        worldStageRef.current?.onEasterEggKey(
+          e.code,
+          performance.now(),
+          pos ? { x: toWorldX(pos.x), z: toWorldZ(pos.y) } : undefined,
+          (x, y, z, count, colors) => spawnInteractionBurst(x, y, z, count, colors),
+        );
+      }
       if (isLocalStunned()) {
         if (e.code in HEADINGS || e.code === "KeyQ" || e.code === "KeyE") {
           e.preventDefault();
@@ -3334,6 +3341,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           viewpointRef.current?.peer(scopeOf(telescope));
           cameraFollowSelfRef.current = true;
           setIsPeering(true);
+          return;
+        }
+        const eggResult = worldStageRef.current?.interactEasterEggNear(
+          toWorldX(pos.x),
+          toWorldZ(pos.y),
+          performance.now(),
+          (x, y, z, count, colors) => spawnInteractionBurst(x, y, z, count, colors),
+        );
+        if (eggResult) {
+          e.preventDefault();
+          if (eggResult.teleportTo && localPosRef.current) {
+            localPosRef.current.x = toLayoutX(eggResult.teleportTo.x);
+            localPosRef.current.y = toLayoutY(eggResult.teleportTo.z);
+            localPosRef.current.vx = 0;
+            localPosRef.current.vy = 0;
+          }
           return;
         }
         let nearest: PlacedFurniture | null = null;
@@ -3585,28 +3608,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const particlePool = new ParticlePool3D(scene);
     particlePoolRef.current = particlePool;
 
-    const rainCount = 260;
-    const rainOffsets = new Float32Array(rainCount * 3);
-    const rainPositions = new Float32Array(rainCount * 6);
-    for (let i = 0; i < rainCount; i += 1) {
-      rainOffsets[i * 3] = (Math.random() - 0.5) * 44;
-      rainOffsets[i * 3 + 1] = Math.random() * 16;
-      rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 44;
-    }
-    const rainGeo = new THREE.BufferGeometry();
-    const rainPosAttr = new THREE.BufferAttribute(rainPositions, 3);
-    rainPosAttr.setUsage(THREE.DynamicDrawUsage);
-    rainGeo.setAttribute("position", rainPosAttr);
-    const rainMat = new THREE.LineBasicMaterial({
-      color: 0xd8e6f5,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const rainLines = new THREE.LineSegments(rainGeo, rainMat);
-    rainLines.frustumCulled = false;
-    rainLines.visible = false;
-    scene.add(rainLines);
+    const rainfall = new Rainfall();
+    scene.add(rainfall.root);
 
     const shadowTex = createSoftShadowTexture();
     shadowTexRef.current = shadowTex;
@@ -4711,11 +4714,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       lightCandidateCount += 1;
     };
 
-    let cachedRainLayout: OfficeLayout | null = null;
-    let cachedIndoorBoxes: IndoorRainBox[] = [];
-
     const skyDay = new THREE.Color(0x5ebbff);
-    const skyRain = new THREE.Color(0x3a5268);
+    const skyRain = new THREE.Color(0x7c858d);
     const skyDusk = new THREE.Color(0x2a3960);
     const skyNight = new THREE.Color(0x0c162c);
     const sunDay = new THREE.Color(0xfff9ea);
@@ -4723,7 +4723,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const sunDusk = new THREE.Color(0xffd09c);
     const sunMoon = new THREE.Color(0x99bef0);
     const hemiSkyDay = new THREE.Color(0xf6f9ff);
-    const hemiSkyRain = new THREE.Color(0x8ea3b8);
+    const hemiSkyRain = new THREE.Color(0xb4babf);
     const hemiSkyNight = new THREE.Color(0x1a2c4e);
     const hemiGroundDay = new THREE.Color(0xaba492);
     const hemiGroundNight = new THREE.Color(0x080f1c);
@@ -4733,16 +4733,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let prevTime = performance.now();
     const shadowSync = createShadowSyncState();
     let lastVakhterOffline: boolean | null = null;
-
-    const rainSlotHash = (slot: number, seed: number): number => {
-      let x = (slot ^ Math.imul(seed | 0, 0x9e3779b1) ^ 0x45d9f3b) >>> 0;
-      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-      return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
-    };
-    const isSlotRainy = (slot: number, seed: number): boolean =>
-      rainSlotHash(slot, seed) < 0.28 &&
-      !(rainSlotHash(slot - 1, seed) < 0.28 && rainSlotHash(slot - 2, seed) < 0.28);
 
     const { isSoftwareGpu } = atmosphere;
     let qualityTier: ShadowQualityTier = isSoftwareGpu ? 2 : 0;
@@ -4972,7 +4962,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const epochSec = (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) * 0.001;
       const wSeed = propsRef.current.weatherSeed ?? 1;
       const mode = propsRef.current.atmosphereMode ?? "auto";
-      const rainMode = propsRef.current.rainMode ?? "auto";
       const hour = mode === "auto" ? (epochSec % DAY_SECONDS) / DAY_SECONDS : HOURS[mode];
       const cyclePhase = hour * Math.PI * 2;
       let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
@@ -4995,26 +4984,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         targetCloud = 0.15;
       }
 
-      const slotSec = 60;
-      const slotIdx = Math.floor(epochSec / slotSec);
-      const slotElapsed = epochSec - slotIdx * slotSec;
-      const curRain = isSlotRainy(slotIdx, wSeed);
-      const prevRain = isSlotRainy(slotIdx - 1, wSeed);
-      const nextRain = isSlotRainy(slotIdx + 1, wSeed);
-      let autoRain = 0;
-      if (curRain) {
-        const fadeIn = prevRain ? 1 : Math.min(1, slotElapsed / 6);
-        const fadeOut = nextRain ? 1 : Math.min(1, (slotSec - slotElapsed) / 6);
-        const intensity = 0.72 + rainSlotHash(slotIdx + 7919, wSeed) * 0.28;
-        autoRain = Math.min(fadeIn, fadeOut) * intensity;
-      }
-
-      const targetRain =
-        rainMode === "on"
-          ? 1
-          : rainMode === "off"
-            ? 0
-            : autoRain;
+      const { rain: targetRain, wet, rainbow } = weatherAt(epochSec, wSeed);
       if (targetRain > 0) {
         targetCloud = Math.max(targetCloud, 0.72 + targetRain * 0.2);
       }
@@ -5031,12 +5001,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const duskFactor = atmo.dusk;
       const rainFactor = atmo.rain;
       const cloudFactor = atmo.cloud;
+      const overcast = THREE.MathUtils.smoothstep(rainFactor, 0.2, 0.7);
 
       tmpColor
         .copy(skyNight)
         .lerp(skyDay, dayFactor)
         .lerp(skyDusk, duskFactor * 0.65)
-        .lerp(skyRain, rainFactor * (0.18 + 0.54 * dayFactor));
+        .lerp(skyRain, overcast * (0.18 + 0.72 * dayFactor));
       if (scene.background instanceof THREE.Color) {
         scene.background.copy(tmpColor);
       }
@@ -5050,20 +5021,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .lerp(sunDusk, duskFactor * 0.82)
         .lerp(sunRain, rainFactor * (0.2 + 0.38 * dayFactor));
       const moonStrength = nightFactor * nightFactor * 0.72;
-      const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.62) + duskFactor * 0.55;
+      const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - overcast * 0.95) + duskFactor * 0.55;
       sun.intensity = Math.max(moonStrength, sunBase);
 
       hemi.color
         .copy(hemiSkyNight)
         .lerp(hemiSkyDay, dayFactor)
-        .lerp(hemiSkyRain, rainFactor * (0.15 + 0.37 * dayFactor));
+        .lerp(hemiSkyRain, overcast * (0.15 + 0.65 * dayFactor));
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
-      hemi.intensity = 0.16 + dayFactor * 0.54 * (1 - rainFactor * 0.18);
+      hemi.intensity = 0.16 + dayFactor * 0.54 * (1 + overcast * 0.1);
       rim.intensity = 0.18 + dayFactor * 0.24 + duskFactor * 0.18 + nightFactor * 0.22;
-      scene.environmentIntensity = 0.16 + dayFactor * 0.44 * (1 - rainFactor * 0.18) + duskFactor * 0.08;
+      scene.environmentIntensity = 0.16 + dayFactor * 0.44 * (1 - overcast * 0.2) + duskFactor * 0.08;
 
-      const rainCenterX = cameraTargetRef.current.x;
-      const rainCenterZ = cameraTargetRef.current.z;
       const targetSunAz = mode === "auto" ? cyclePhase + SUN_AZIMUTH.day : SUN_AZIMUTH[mode];
       const targetSunEl =
         mode === "dusk"
@@ -5085,83 +5054,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rainFactor,
       });
 
-      const activeRainLayout =
-        (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
-          ? frozenLayoutRef.current
-          : propsRef.current.layout;
-
-      if (rainFactor > 0.02) {
-        rainLines.visible = true;
-        rainMat.opacity = Math.min(0.22, rainFactor * 0.22);
-        if (cachedRainLayout !== activeRainLayout) {
-          cachedRainLayout = activeRainLayout;
-          const pad = 0.35;
-          const boxes: IndoorRainBox[] = [
-            {
-              minX: toWorldX(activeRainLayout.hallwayRect.x) - pad,
-              maxX: toWorldX(activeRainLayout.hallwayRect.x + activeRainLayout.hallwayRect.w) + pad,
-              minZ: toWorldZ(activeRainLayout.hallwayRect.y) - pad,
-              maxZ: toWorldZ(activeRainLayout.hallwayRect.y + activeRainLayout.hallwayRect.h) + pad,
-            },
-          ];
-          for (let ri = 0; ri < activeRainLayout.rooms.length; ri += 1) {
-            const room = activeRainLayout.rooms[ri]!;
-            boxes.push({
-              minX: toWorldX(room.rect.x) - pad,
-              maxX: toWorldX(room.rect.x + room.rect.w) + pad,
-              minZ: toWorldZ(room.rect.y) - pad,
-              maxZ: toWorldZ(room.rect.y + room.rect.h) + pad,
-            });
-          }
-          cachedIndoorBoxes = boxes;
-        }
-        const shopRoom = exteriorRef.current?.shops.coverAt(cameraTargetRef.current.x, cameraTargetRef.current.z);
-        const indoorBoxes = shopRoom ? [...cachedIndoorBoxes, { minX: shopRoom.x0, maxX: shopRoom.x1, minZ: shopRoom.z0, maxZ: shopRoom.z1 }] : cachedIndoorBoxes;
-        const fallSpeed = 22 * dt;
-        const windX = -3.0 * dt;
-        const windZ = 1.2 * dt;
-        for (let i = 0; i < rainCount; i += 1) {
-          let rx = rainOffsets[i * 3]! + windX;
-          let ry = rainOffsets[i * 3 + 1]! - fallSpeed;
-          let rz = rainOffsets[i * 3 + 2]! + windZ;
-          if (ry < 0) {
-            ry += 16;
-            rx = (Math.random() - 0.5) * 44;
-            rz = (Math.random() - 0.5) * 44;
-          }
-          rainOffsets[i * 3] = rx;
-          rainOffsets[i * 3 + 1] = ry;
-          rainOffsets[i * 3 + 2] = rz;
-          const wx = rainCenterX + rx;
-          const wz = rainCenterZ + rz;
-          let insideOffice = false;
-          for (let b = 0; b < indoorBoxes.length; b += 1) {
-            const box = indoorBoxes[b]!;
-            if (wx >= box.minX && wx <= box.maxX && wz >= box.minZ && wz <= box.maxZ) {
-              insideOffice = true;
-              break;
-            }
-          }
-          const base = i * 6;
-          if (insideOffice || things.effects.isSheltered(wx, ry, wz)) {
-            rainPositions[base] = 0;
-            rainPositions[base + 1] = -100;
-            rainPositions[base + 2] = 0;
-            rainPositions[base + 3] = 0;
-            rainPositions[base + 4] = -100;
-            rainPositions[base + 5] = 0;
-          } else {
-            rainPositions[base] = wx;
-            rainPositions[base + 1] = ry;
-            rainPositions[base + 2] = wz;
-            rainPositions[base + 3] = wx + 0.08;
-            rainPositions[base + 4] = ry + 0.68;
-            rainPositions[base + 5] = wz - 0.04;
-          }
-        }
-        rainPosAttr.needsUpdate = true;
-      } else if (rainLines.visible) {
-        rainLines.visible = false;
+      const around = exteriorRef.current;
+      if (around) {
+        const { x, z } = cameraTargetRef.current;
+        const shopRoom = around.shops.coverAt(x, z);
+        rainfall.fall({
+          rain: rainFactor,
+          plenty: qualityGovernor.headroom,
+          seconds: epochSec % DAY_SECONDS,
+          dt,
+          center: cameraTargetRef.current,
+          eyeDistance: camera.position.distanceTo(cameraTargetRef.current),
+          canopies: around.canopies,
+          isCovered: (px, py, pz) => around.office.isIndoor(px, pz, WALL_EAVES) || (shopRoom !== null && inQuad(shopRoom, px, pz)) || things.effects.isSheltered(px, py, pz),
+        });
       }
 
       const {
@@ -5224,6 +5130,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           flingSelf(push, fallsForward);
           propsRef.current.soundEngine.playChairBonkSound(true);
           spawnInteractionBurst(toWorldX(pos.x), 1.1, toWorldZ(pos.y), 14, [0xfde047, 0xfbbf24, 0xffffff]);
+          worldStage.triggerWasted(now, "Look both ways next time...");
         }
         if (localStunned && !isFlungRef.current) things.hands.lose(getHandsWorld()!, slip(pos.vx * WORLD_SCALE, pos.vy * WORLD_SCALE));
         const isFlung = isFlungRef.current;
@@ -6437,6 +6344,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           } else {
             rig.pttRing.visible = false;
           }
+          rig.person.skeleton.head.scale.setScalar(worldStage.easterEggFx.bigHeadScale);
           renderGraph.pose(rig.root);
           if (holdingMop) {
             rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
@@ -6514,11 +6422,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const freeSeat = findFreeSeat();
         const mirror = findMirror();
         const telescope = findTelescopeNear();
+        const easterEgg = localPosRef.current
+          ? worldStage.easterEggHintNear(toWorldX(localPosRef.current.x), toWorldZ(localPosRef.current.y))
+          : null;
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : findNotice());
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
+        const nextBanner = worldStage.easterEggBanner;
+        setEasterEggBanner((prev) => (prev?.id === nextBanner?.id ? prev : nextBanner));
+        const nextMatrix = worldStage.easterEggFx.matrix > 0.02;
+        setMatrixOverlayActive((prev) => (prev === nextMatrix ? prev : nextMatrix));
       }
       if (thingHintElRef.current && thingHintAnchor) projectLabel(thingHintElRef.current, ...thingHintAnchor);
 
@@ -6542,6 +6457,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           scene.remove(th.mesh);
           disposeObjectSafe(th.mesh);
           soundEngine.playChairBonkSound(th.hitPlayer);
+          if (th.hitPlayer) worldStage.triggerWasted(now, "Bonked by flying office furniture");
           spawnInteractionBurst(
             th.toX,
             th.hitPlayer ? 1.35 : 0.45,
@@ -7567,9 +7483,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           hemi,
           day: dayFactor,
           rain: rainFactor,
+          wet,
+          rainbow,
           timeSec: now * 0.001,
           clockSec: epochSec,
           hour,
+          nowMs: now,
+          playerSpot: localPosRef.current ? { x: toWorldX(localPosRef.current.x), z: toWorldZ(localPosRef.current.y) } : null,
+          burst: (x, y, z, count, colors) => spawnInteractionBurst(x, y, z, count, colors),
+          onEasterEggTrigger: (result: EasterEggTriggerResult) => {
+            if (result.teleportTo && localPosRef.current) {
+              localPosRef.current.x = toLayoutX(result.teleportTo.x);
+              localPosRef.current.y = toLayoutY(result.teleportTo.z);
+              localPosRef.current.vx = 0;
+              localPosRef.current.vy = 0;
+            }
+          },
         });
       }
 
@@ -7675,8 +7604,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       sunRef.current = null;
       rimRef.current = null;
       shadowTex.dispose();
-      rainGeo.dispose();
-      rainMat.dispose();
+      rainfall.dispose();
       renderGraph.dispose();
       crowd.dispose();
       crowdRef.current = null;
@@ -7698,6 +7626,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       {thingHint && !isWriting && <ThingHintLabel ref={thingHintElRef} {...thingHint} />}
       {isWriting && <NotePad onWrite={writeNote} onClose={() => setIsWriting(false)} />}
       {mouseMode !== "orbit" && !needsCursor && !isPeering && <FirstPersonHud isHoldingMouse={mouseMode === "held"} />}
+      <EasterEggOverlay banner={easterEggBanner} matrixActive={matrixOverlayActive} />
     </div>
   );
 });
