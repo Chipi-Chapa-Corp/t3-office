@@ -1,7 +1,7 @@
 import type { VoiceSourceKind } from "./office.ts";
 
 export const VOICE_SAMPLE_RATE = 16_000;
-export const READ_ALOUD_SAMPLE_RATE = 22_050;
+export const READ_ALOUD_SAMPLE_RATE = 44_100;
 export const VOICE_CHANNELS = 1;
 export const VOICE_MAX_CHUNK_BYTES = 64_000;
 

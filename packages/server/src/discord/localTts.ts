@@ -7,17 +7,12 @@ import { READ_ALOUD_SAMPLE_RATE } from "@t3-office/protocol";
 const BACKUP_VOICE_DELAY_MS = 2_500;
 const SILENCE_TIMEOUT_MS = 10_000;
 const WAV_HEADER_BYTES = 44;
-const DEFAULT_PIPER_BIN = "/opt/piper/piper/piper";
-const RUSSIAN_VOICE = "ru_RU-dmitri-medium.onnx";
-const ENGLISH_VOICE = "en_US-ryan-medium.onnx";
-const DEFAULT_PIPER_VOICES_DIR = "/opt/piper/voices";
-const OVERLONG_PHRASE =
-  /(?=[^.!?…\n]{241})(?:[^.!?…\n]{120,239}[,;:]|[^.!?…\n]{120,240})\s+/gu;
+const DEFAULT_OFFICE_SPEECH_BIN = "/opt/office-speech/office-speech";
+const VOICE = "ru_m5";
 
 interface SpeechCommand {
   readonly bin: string;
   readonly args: readonly string[];
-  readonly env: NodeJS.ProcessEnv;
   readonly headerBytes: number;
 }
 
@@ -37,14 +32,12 @@ function isRussianText(text: string): boolean {
   return /[А-Яа-яЁё]/.test(text);
 }
 
-function piperCommand(voice: string): SpeechCommand {
-  const bin = process.env.PIPER_BIN || DEFAULT_PIPER_BIN;
-  const voicesDir = process.env.PIPER_VOICES_DIR || DEFAULT_PIPER_VOICES_DIR;
-  const libraryPath = [path.dirname(bin), process.env.LD_LIBRARY_PATH].filter(Boolean).join(":");
+function officeSpeechCommand(): SpeechCommand {
+  const bin = process.env.OFFICE_SPEECH_BIN || DEFAULT_OFFICE_SPEECH_BIN;
+  const directory = path.dirname(bin);
   return {
     bin,
-    args: ["--model", path.join(voicesDir, voice), "--length-scale", "0.94", "--output-raw"],
-    env: { ...process.env, LD_LIBRARY_PATH: libraryPath },
+    args: [path.join(directory, "model/text/ru"), path.join(directory, "voice"), VOICE],
     headerBytes: 0,
   };
 }
@@ -52,14 +45,13 @@ function piperCommand(voice: string): SpeechCommand {
 function espeakCommand(text: string): SpeechCommand {
   return {
     bin: "espeak-ng",
-    args: ["-v", isRussianText(text) ? "ru" : "en", "-s", "155", "--stdin", "--stdout"],
-    env: process.env,
+    args: ["-v", isRussianText(text) ? "ru" : "en", "-s", "142", "--stdin", "--stdout"],
     headerBytes: WAV_HEADER_BYTES,
   };
 }
 
-function launch({ bin, args, env }: SpeechCommand): Synthesizer {
-  const child = spawn(bin, args, { stdio: ["pipe", "pipe", "ignore"], env });
+function launch({ bin, args }: SpeechCommand): Synthesizer {
+  const child = spawn(bin, args, { stdio: ["pipe", "pipe", "ignore"] });
   child.stdin.on("error", () => undefined);
   const exitCode = new Promise<number | null>((resolve) => {
     child.on("error", () => resolve(null));
@@ -90,7 +82,7 @@ function takeSynthesizer(command: SpeechCommand): Synthesizer {
 }
 
 export function warmUpLocalSpeech(): void {
-  for (const voice of [RUSSIAN_VOICE, ENGLISH_VOICE]) keepWarm(piperCommand(voice));
+  keepWarm(officeSpeechCommand());
 }
 
 async function readSpeech(
@@ -100,7 +92,7 @@ async function readSpeech(
 ): Promise<AsyncIterable<Buffer>> {
   const killOnSilence = () => setTimeout(() => child.kill("SIGKILL"), SILENCE_TIMEOUT_MS);
 
-  child.stdin.end(`${text.replace(OVERLONG_PHRASE, "$&\n")}\n`);
+  child.stdin.end(`${text}\n`);
 
   const output: AsyncIterableIterator<Buffer> = child.stdout.iterator();
   let head = Buffer.alloc(0);
@@ -170,9 +162,9 @@ export async function streamSpeechLocally(
   text: string,
   signal?: AbortSignal,
 ): Promise<AsyncIterable<Buffer>> {
-  const piper = piperCommand(isRussianText(text) ? RUSSIAN_VOICE : ENGLISH_VOICE);
+  const officeSpeech = officeSpeechCommand();
   try {
-    const main = startSpeech(piper, text, signal);
+    const main = startSpeech(officeSpeech, text, signal);
     const speaksInTime = await Promise.race([
       main.speech.then(() => true, () => false),
       delay(BACKUP_VOICE_DELAY_MS, false, { ref: false }),
@@ -180,7 +172,7 @@ export async function streamSpeechLocally(
     if (speaksInTime) return await main.speech;
 
     signal?.throwIfAborted();
-    process.stderr.write("[t3-office:tts] Piper is late or broken; starting espeak-ng as well\n");
+    process.stderr.write("[t3-office:tts] The office voice is late or broken; starting espeak-ng as well\n");
     const backup = startSpeech(espeakCommand(text), text, signal);
     const [first, other] = await Promise.any([
       main.speech.then(() => [main, backup] as const),
@@ -189,7 +181,7 @@ export async function streamSpeechLocally(
     other.cancel();
     return await first.speech;
   } finally {
-    keepWarm(piper);
+    keepWarm(officeSpeech);
   }
 }
 

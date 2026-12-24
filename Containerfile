@@ -24,9 +24,28 @@ COPY packages/t3-bridge ./packages/t3-bridge
 COPY packages/server ./packages/server
 RUN pnpm --filter @t3-office/connector build && pnpm --filter @t3-office/t3-bridge build && pnpm --filter @t3-office/server build
 
+FROM docker.io/library/node:22-slim AS speech-builder
+ARG GIGA_EDGE_SDK=2b6ffad3c4f07be7a1447f267c1e12009698c6eb
+ARG GIGA_EDGE_MODELS=d73a095e41605a0c943b3058d37b63e62c77fb5f
+ARG TERA_TTS=4c3bf2eb99c148cb657af10bd3bf717befb714c8
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates cmake curl g++ libeigen3-dev libjsoncpp-dev libyaml-cpp-dev ninja-build
+RUN mkdir -p /deps/audiofile /deps/giga-edge /deps/onnxruntime \
+ && curl -fsSL https://raw.githubusercontent.com/adamstark/AudioFile/1.1.2/AudioFile.h -o /deps/audiofile/AudioFile.h \
+ && curl -fsSL https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-linux-x64-1.23.2.tgz | tar -xz --strip-components=1 -C /deps/onnxruntime \
+ && ln -s . /deps/onnxruntime/include/onnxruntime \
+ && curl -fsSL https://github.com/salute-developers/giga-edge-sdk/archive/$GIGA_EDGE_SDK.tar.gz | tar -xz --strip-components=1 -C /deps/giga-edge
+RUN curl -fsSL "https://huggingface.co/api/models/ai-sage/GigaEdge-Models/tree/$GIGA_EDGE_MODELS/tts/model?recursive=true" \
+ | node -p 'JSON.parse(fs.readFileSync(0)).filter(({ type, path }) => type === "file" && !path.startsWith("tts/model/models/")).map(({ path }) => `url = "https://huggingface.co/ai-sage/GigaEdge-Models/resolve/${process.env.GIGA_EDGE_MODELS}/${path}"\noutput = "/opt/office-speech/${path.slice(4)}"`).join("\n")' \
+ | curl -fsSL --retry 5 --create-dirs --parallel --parallel-max 8 -K -
+RUN curl -fsSL --retry 5 --create-dirs --parallel "https://huggingface.co/TeraSpace/TeraTTSv2/resolve/$TERA_TTS/{LICENSE,LICENSE-OPENRAIL,unicode_indexer.json,models/duration_predictor.onnx,models/sampler_distilled_cfg3_8step.onnx,models/text_encoder.onnx,models/vocoder.onnx,styles/ru_m5/style_dp.npy,styles/ru_m5/style_ttl.npy}" -o "/opt/office-speech/voice/#1"
+COPY packages/server/speech /speech
+RUN cmake -G Ninja -S /speech -B /build -DCMAKE_BUILD_TYPE=Release -DGIGA_EDGE_DIR=/deps/giga-edge -DONNXRUNTIME_DIR=/deps/onnxruntime -DAudioFile_INCLUDE_DIR=/deps/audiofile \
+ && cmake --build /build --target office-speech \
+ && cmake --install /build --prefix /opt/office-speech --component Unspecified
+
 FROM docker.io/library/node:22-slim AS stt-models
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng curl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng curl ca-certificates libjsoncpp25 libyaml-cpp0.7 && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /opt/stt && cd /opt/stt \
  && curl -fsSLO https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF/resolve/102584fc3d286fb9bbfdffdec223141fe8000a2f/GigaAM-Dev-Q8_0.gguf \
  && curl -fsSLO https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf \
@@ -35,14 +54,8 @@ RUN mkdir -p /opt/stt && cd /opt/stt \
 ENV STT_MODELS_DIR=/opt/stt
 
 FROM stt-models AS runner
-RUN mkdir -p /opt/piper/voices \
- && curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz -C /opt/piper \
- && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx -o /opt/piper/voices/ru_RU-dmitri-medium.onnx \
- && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx.json -o /opt/piper/voices/ru_RU-dmitri-medium.onnx.json \
- && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/ryan/medium/en_US-ryan-medium.onnx -o /opt/piper/voices/en_US-ryan-medium.onnx \
- && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/ryan/medium/en_US-ryan-medium.onnx.json -o /opt/piper/voices/en_US-ryan-medium.onnx.json
-ENV PIPER_BIN=/opt/piper/piper/piper
-ENV PIPER_VOICES_DIR=/opt/piper/voices
+COPY --from=speech-builder /opt/office-speech /opt/office-speech
+RUN test "$(echo 'Готово, проверяй.' | /opt/office-speech/office-speech /opt/office-speech/model/text/ru /opt/office-speech/voice ru_m5 | wc -c)" -gt 44100
 ENV NODE_ENV=production
 ENV PORT=4100
 ENV T3_OFFICE_STATE_FILE=/data/hosts.json
