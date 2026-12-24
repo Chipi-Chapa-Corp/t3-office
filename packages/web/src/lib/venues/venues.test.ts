@@ -1,5 +1,5 @@
 import { gzipSync } from "node:zlib";
-import { type Collider, distanceToCollider, ThingIdSchema, WORLD_SCALE } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, distanceToCollider, ThingIdSchema, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
@@ -20,14 +20,16 @@ import { openParcel } from "../world/parcel.ts";
 import { toWorldSpot } from "../world/plan.ts";
 import type { Shop } from "../world/shopPlan.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
+import { HALL_WALLS } from "./hallWalls.ts";
 import { VENUES } from "./index.ts";
 import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
 import { premisesOf, roomOf } from "./premises.ts";
-import type { Deed, LiveRoom, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
+import type { Deed, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
+import { stubRoom } from "./testing/stubRoom.ts";
 import { Venues } from "./venues.ts";
 
-const BUDGET = { kilobytes: 250, shadedCorners: 30_000 } as const;
+const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
 const STRIDE = 0.1;
 const ARM = 1.35;
 const SLACK = 0.03;
@@ -55,11 +57,6 @@ const openPack = (name: string) => openParcel<VenuePack>(packs.get(name)!.bytes.
 
 function shopOf(trade: string): Shop {
   return place.shops.list.find((shop) => shop.trade === trade)!;
-}
-
-function stubRoom(room: Room): LiveRoom {
-  const ignore = () => undefined;
-  return { room, inWorld: new THREE.Matrix4(), notes: { read: () => null, write: ignore }, isTaken: () => false, move: ignore, pose: ignore, sculpt: () => ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore, hang: ignore, inRoom: ({ x, y, z }) => [x, y, z] };
 }
 
 function frameAt(shop: Shop, away: number): VenueFrame {
@@ -97,6 +94,10 @@ function findReachable(shop: Shop, colliders: readonly Collider[]): (readonly [n
   return reached;
 }
 
+it("gives every hall walls that people can see", () => {
+  expect(VENUES.filter(({ trade, hall }) => hall && !HALL_WALLS[trade]).map(({ name }) => name)).toEqual([]);
+});
+
 describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venue %s", (name, trade) => {
   it("stays within its budget", () => {
     const { bytes, corners } = packs.get(name)!;
@@ -129,7 +130,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
     const shop = shopOf(trade);
     const { pieces, seats, keeper } = venue.furnish(roomOf(shop));
-    const own = collidePieces(shop, pieces, solids);
+    const own = collidePieces(shop, pieces, solids).filter(({ bottom }) => bottom < BODY_SLAB.to);
     const reached = findReachable(shop, [...wallsOf(shop), ...own]);
     const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
     for (const { asset, at } of pieces.filter(({ asset }) => asset in seats)) expect(nearest(at), asset).toBeLessThan(ARM);

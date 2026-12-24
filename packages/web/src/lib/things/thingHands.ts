@@ -404,7 +404,7 @@ export class ThingHands {
   }
 
   #offered({ self }: HandsWorld): readonly FoundThing[] {
-    return [...this.#loose(), ...this.#stage.vacancies, ...this.#stage.uses.offered, ...this.#stage.goods.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
+    return [...this.#loose(), ...this.#stage.vacancies, ...this.#stage.uses.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE), ...this.#stage.goods.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
   }
 
   #placeFor({ id }: HeldThing, world: HandsWorld, isSeen = false): FoundThing | null {
@@ -428,6 +428,7 @@ export class ThingHands {
       const { x, y } = world.self;
       this.#ask({ type: "take_thing", id: spareOf(spare, world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);
       thing.spec.sound(this.#sounds(), "take", 1);
+      if (request?.type === "lend" && request.told) this.#send(request.told);
     } else if (request && request.type !== "lend") this.#send(request);
     else this.#take(thing, world, isUsed);
     return true;

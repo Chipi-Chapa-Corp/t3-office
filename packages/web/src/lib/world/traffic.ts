@@ -1,3 +1,4 @@
+import type { StreetReport } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { MovingPose } from "../driving.ts";
 import type { HiredVehicle, TrafficCar, VehiclePose } from "../vehicleRide.ts";
@@ -201,6 +202,14 @@ export class Traffic {
     const bells = this.#bells;
     this.#bells = [];
     return bells;
+  }
+
+  report(): StreetReport | null {
+    return this.#streets.report();
+  }
+
+  hear(report: StreetReport): void {
+    this.#streets.hear(report);
   }
 
   step(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {

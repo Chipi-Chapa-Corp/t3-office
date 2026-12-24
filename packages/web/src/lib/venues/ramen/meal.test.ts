@@ -1,14 +1,13 @@
-import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
-import type { Deed, Guest, LiveRoom, Moment, Piece } from "../venue.ts";
+import { ROOM, stubRoom } from "../testing/stubRoom.ts";
+import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { eat, type Mover, tableware } from "./eating.ts";
 import { canSlurp, isBroth, isEaten, ITEMS, leftOf, type Meal, MOUTHFULS, readMeal, takes, writeMeal } from "./meal.ts";
 
 const EMPTY: Meal = { bowl: 2, items: [], mouthfuls: 0 };
 const full: Meal = { bowl: 1, items: ["miso", "noodles", "pork", "corn", "butter"], mouthfuls: 0 };
-const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, deep: 0.5, doorX: -2.9, paint: 0, seed: 1, parts: [{ x0: -4.1, x1: 4.1, z0: -6.4, z1: -0.12 }] };
 const FRAME = 1 / 60;
 
 function openBar() {
@@ -20,22 +19,13 @@ function openBar() {
   const bearer = bearerBodyOf(gaitBodyOf(skeleton.root, skeleton), skeleton);
   let clock = 1000;
   const live: LiveRoom<Mover> = {
-    room: ROOM,
-    inWorld: new THREE.Matrix4(),
-    sculpt: () => () => undefined,
+    ...stubRoom<Mover>(ROOM),
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "you", at: clock * 1000 }) },
-    isTaken: () => false,
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),
     play: (ring) => void heard.push(ring.name),
-    offer: (_: Deed) => undefined,
     pose: (name) => void posed.add(name),
-    signal: () => undefined,
-    shine: () => undefined,
     bend: (_, bend) => bend(skeleton, bearer),
-    direct: () => undefined,
-    hang: () => undefined,
-    inRoom: ({ x, y, z }) => [x, y, z],
   };
   const running = eat(live, [[0, 2]], [0, 0, -3.7]);
   const sit = (stool: number, id = "you"): Guest => ({ id, name: id, at: [0, 0, -2], facing: 0, seat: `stool-${stool}-1`, isYou: id === "you" });

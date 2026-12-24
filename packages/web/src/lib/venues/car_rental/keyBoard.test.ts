@@ -1,7 +1,7 @@
-import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { FOR_HIRE, keyOf } from "../../motoring/hire.ts";
 import { ARM_REACH } from "../../things/goods.ts";
+import { stubRoom } from "../testing/stubRoom.ts";
 import type { LiveRoom, Moment, Room } from "../venue.ts";
 import rental from "./venue.ts";
 
@@ -10,17 +10,11 @@ const MOMENT: Moment = { dt: 1 / 60, clock: 0, hour: 15.5, day: 1, guests: [], p
 const { pieces, moving } = rental.furnish(ROOM);
 
 function watchBulbs(taken: readonly string[]): string[] {
-  const ignore = () => undefined;
   const lit = new Set<string>();
   const room: LiveRoom = {
-    room: ROOM,
-    inWorld: new THREE.Matrix4(),
-    notes: { read: () => null, write: ignore },
+    ...stubRoom(ROOM),
     isTaken: (asset) => taken.includes(asset),
     signal: (name, _, state) => void (state > 0 && name.startsWith("bulb") && lit.add(name)),
-    inRoom: ({ x, y, z }) => [x, y, z],
-    sculpt: () => ignore,
-    move: ignore, pose: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore, hang: ignore,
   };
   const running = rental.run(room);
   for (let clock = 0; clock < 3; clock += 0.1) running.step({ ...MOMENT, clock });

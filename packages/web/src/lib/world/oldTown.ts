@@ -74,10 +74,6 @@ export function layOldTown(town: TownPlan): void {
   for (let i = 0, x = bend + 5; x < cityEnd; i += 1, x += 6.4) town.overhead(i % 2 ? "string_lights" : "bunting", north(x), south(x));
   for (let i = 0, x = westStreetEast + 5; x < wo - 4; i += 1, x += 8.2) town.overhead(i % 3 === 1 ? "laundry" : "string_lights", [x, upperNorth], [x, upperSouth]);
 
-  for (const back of [1.7, 4.6]) {
-    town.put("ivy", lane + 0.02, high - back, Math.PI / 2, [1, 0.8 + back * 0.06, 1]);
-    town.put("ivy", lane + LANE_WIDTH - 0.02, high - 6.4 + back, -Math.PI / 2, [0.9, 1.1 - back * 0.05, 1]);
-  }
   const [x, z] = [(lane + LANE_WIDTH + green.x1) / 2, (green.z0 + green.z1) / 2 - 1];
   town.put("oak_b", x, z, 1, 1.15);
   for (const [dx, dz] of [[0, -2.7], [-2.7, 0], [2.7, 0], [0, 2.7]] as const) town.put("bench", x + dx, z + dz, Math.atan2(dx, dz));

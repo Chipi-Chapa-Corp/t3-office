@@ -138,19 +138,19 @@ export class Neighbourhood extends Place<Shops> {
       const seat = carrier.seatNear([x, z], isTaken);
       if (seat) return seat;
     }
-    const shop = this.shops.roomAt(x, z, y);
-    const seats = (shop && this.shops.venues.livingIn(shop)?.seats) ?? this.seats;
+    const venue = this.shops.premisesAt(x, z, y);
+    const seats = (venue && this.shops.venues.livingIn(venue)?.seats) ?? this.seats;
     return seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && Math.abs(seat.floor - y) < SAME_STOREY && this.roomAt(seat.x, seat.z, seat.floor) === room);
   }
 
   coverAt(x: number, z: number, y: number): Quad | null {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.shops.coverAt(x, z, y);
+    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : (this.shops.coverAt(x, z, y) ?? this.houses.coverAt(x, z, y));
   }
 
   lampsNear(x: number, z: number, y: number): readonly Lamp[] {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.shops.lampsNear(x, z, y);
+    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : [...this.shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y)];
   }
 
   rainCoverAt({ x, y, z }: THREE.Vector3): Cover {
