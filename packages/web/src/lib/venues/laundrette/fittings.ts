@@ -1,0 +1,109 @@
+import { Carver } from "../../world/carver.ts";
+import { blend, CHROME_CODE, type Vec } from "../../world/sculptor.ts";
+import { along, BRASS, disc, IRON, LEAVES, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
+import { BAR, RAIL, STAND } from "./laundrettePlan.ts";
+import { CORAL, DRUM_STEEL, HONEY, NAVY, PINE } from "./palette.ts";
+
+export const FITTINGS = {
+  grandstand: () => {
+    const a = new Carver(9051, 0.45);
+    const { tiers, tread, rise, length } = STAND;
+    for (let tier = 0; tier < tiers; tier += 1) {
+      const top = rise * (tier + 1);
+      const y = tread * (tier + 0.5);
+      a.box([length, tread - 0.03, top - 0.06], [0, y + 0.02, (top - 0.06) / 2], tier === 0 ? PINE : 0xb07d48, 0.008);
+      along(5, tread + 0.02, (plank, i) => a.box([length + 0.06, (tread + 0.02) / 5 - 0.008, 0.05], [0, y + plank - 0.01, top - 0.03], blend(HONEY, i % 2 ? 0xffffff : 0x8a5a2c, 0.05 + a.random() * 0.1), 0.012));
+    }
+    along(4, length - 0.2, (x) => a.box([0.98, 0.02, 0.24], [x, 0.012, 0.18], 0x1f3d3a, 0.02));
+    for (const side of SIDES) a.tube([[side * (length / 2 + 0.07), 0.12, 0], [side * (length / 2 + 0.07), 0.12, 0.95], [side * (length / 2 + 0.07), tread * tiers - 0.1, rise * tiers + 0.62]], 0.024, BRASS, 8, { smooth: 60 });
+    return a;
+  },
+  soap_bar: () => {
+    const a = new Carver(9052, 0.35);
+    const { w } = BAR;
+    a.box([w - 0.3, 0.62, 0.94], [0, 0.02, 0.47], PINE, 0.01);
+    for (const side of SIDES) a.cylinder(0.31, 0.94, [side * (w / 2 - 0.15), 0.02, 0], PINE, 0.01, 24);
+    along(16, w - 0.34, (x) => a.cylinder(0.075, 0.76, [x, -0.27, 0.1], blend(PINE, 0xffffff, 0.09), 0.01, 10));
+    a.box([w - 0.3, 0.84, 0.06], [0, 0, 0.97], HONEY, 0.02);
+    for (const side of SIDES) a.cylinder(0.42, 0.06, [side * (w / 2 - 0.15), 0, 0.94], HONEY, 0.02, 28);
+    a.tube([[-w / 2 + 0.2, -0.38, 0.16], [w / 2 - 0.2, -0.38, 0.16]], 0.022, BRASS, 8);
+    along(4, w - 0.8, (x) => a.tube([[x, -0.36, 0.16], [x, -0.26, 0.16]], 0.012, BRASS, 6));
+    return a;
+  },
+  folding_table: () => {
+    const a = new Carver(9053, 0.3);
+    a.box([2.9, 0.78, 0.055], [0, 0, 0.88], HONEY, 0.018);
+    a.box([2.7, 0.6, 0.1], [0, 0, 0.8], PINE, 0.01);
+    for (const x of SIDES) for (const y of SIDES) turned(a, [[0.03, 0], [0.04, 0.06], [0.028, 0.12], [0.045, 0.5], [0.05, 0.76]], [x * 1.25, y * 0.26, 0], PINE, 12);
+    a.box([2.4, 0.5, 0.03], [0, 0, 0.24], HONEY, 0.01);
+    a.box([1.15, 0.6, 0.012], [-0.72, 0, 0.913], 0xe9eef0, 0.004);
+    for (let i = 0; i < 11; i += 1) a.box([0.004, i % 5 ? 0.05 : 0.09, 0.002], [0.1 + i * 0.12, -0.32, 0.9085], NAVY);
+    return a;
+  },
+  laundry_trolley: () => {
+    const a = new Carver(9054, 0.25);
+    for (const x of SIDES) for (const y of SIDES) {
+      a.cylinder(0.045, 0.03, [x * 0.36, y * 0.2 + 0.015, 0.05], IRON, 0.006, 12, { turn: [UP, 0, 0] });
+      a.box([0.03, 0.05, 0.05], [x * 0.36, y * 0.2, 0.1], DRUM_STEEL, 0.008);
+    }
+    const loop = (z: number, w: number, d: number): Vec[] => [[-w, -d, z], [w, -d, z], [w, d, z], [-w, d, z]];
+    for (const [z, w, d] of [[0.13, 0.36, 0.21], [0.42, 0.41, 0.25], [0.72, 0.45, 0.28]] as const) a.tube(loop(z, w, d), 0.012, 0xffffff, 6, { isClosed: true, code: CHROME_CODE });
+    for (const side of SIDES) {
+      along(9, 0.8, (x) => a.tube([[x * 0.86, side * 0.21, 0.13], [x * 1.06, side * 0.28, 0.72]], 0.005, DRUM_STEEL, 4));
+      along(5, 0.46, (y) => a.tube([[side * 0.36, y * 0.86, 0.13], [side * 0.45, y * 1.1, 0.72]], 0.005, DRUM_STEEL, 4));
+      a.tube([[side * 0.42, 0, 0.2], [side * 0.42, 0, 1.72]], 0.015, 0xffffff, 8, { code: CHROME_CODE });
+    }
+    a.box([0.7, 0.4, 0.02], [0, 0, 0.14], DRUM_STEEL, 0.004);
+    a.tube([[-0.5, 0, 1.72], [0.5, 0, 1.72]], 0.017, 0xffffff, 8, { code: CHROME_CODE });
+    for (const x of SIDES) a.ball(0.025, [x * 0.5, 0, 1.72], CORAL, 2);
+    return a;
+  },
+  sock_board: () => {
+    const a = new Carver(9055, 0.12);
+    a.box([1.5, 0.04, 1.02], [0, -0.02, 0], NAVY, 0.012);
+    a.box([1.4, 0.01, 0.92], [0, -0.043, 0], 0xf1e4c8, 0.004);
+    a.write("LOST A SOCK?", 0.1, [0, -0.054, 0.34], CORAL, [0, 0, 0], 0.009);
+    for (const row of [0, 1]) a.tube([[-0.66, -0.06, 0.2 - row * 0.36], [0, -0.06, 0.185 - row * 0.36], [0.66, -0.06, 0.2 - row * 0.36]], 0.004, IRON, 4);
+    return a;
+  },
+  wash_lamp: () => {
+    const a = new Carver(9056, 0);
+    a.tube([[0, 0, 0], [0, 0, -0.5]], 0.006, IRON, 5);
+    a.lathe([[0.03, 0.12], [0.05, 0.06], [0.17, 0], [0.18, -0.01]], [0, 0, -0.62], CORAL, 24, { smooth: 50, isOpen: true });
+    a.ball(0.07, [0, 0, -0.63], 0xffe0ad, 2, LIT);
+    return a;
+  },
+  wash_fern: () => {
+    const a = new Carver(9057, 0.1);
+    turned(a, [[0.13, 0], [0.18, 0.28], [0.2, 0.3], [0.17, 0.3], [0.16, 0.26], [0, 0.25]], [0, 0, 0], CORAL, 20);
+    for (let i = 0; i < 16; i += 1) {
+      const angle = i * 2.4;
+      a.leaf(0.45 + a.random() * 0.25, 0.16, [Math.cos(angle) * 0.05, Math.sin(angle) * 0.05, 0.27], [0.55 + (i % 4) * 0.22, 0, angle], LEAVES[i % 3]!, 0x35583a, 0.2);
+    }
+    return a;
+  },
+  rail_track: () => {
+    const a = new Carver(9059, 0);
+    const straight = (RAIL.to - RAIL.from) / 2 - RAIL.half;
+    const loop = Array.from({ length: 40 }, (_, i): Vec => {
+      const angle = (i / 40) * TAU + TAU / 80;
+      return [Math.cos(angle) * RAIL.half, Math.sin(angle) * RAIL.half + Math.sign(Math.sin(angle)) * straight, 0];
+    });
+    a.tube(loop, 0.03, BRASS, 8, { isClosed: true, smooth: 60 });
+    for (const y of [-1, 0, 1]) for (const side of SIDES) a.tube([[side * RAIL.half, y * straight, 0.02], [side * RAIL.half, y * straight, 0.3]], 0.012, IRON, 6);
+    a.box([0.4, 0.26, 0.2], [0, straight + RAIL.half + 0.05, 0.08], PINE, 0.03);
+    return a;
+  },
+  towel_board: () => {
+    const a = new Carver(9061, 0.15);
+    a.box([1.5, 0.32, 0.04], [0, -0.16, 0], HONEY, 0.012);
+    for (const x of SIDES) a.tube([[x * 0.6, -0.01, -0.2], [x * 0.6, -0.12, -0.12], [x * 0.6, -0.27, -0.02]], 0.014, BRASS, 6, { smooth: 70 });
+    return a;
+  },
+  floor_drain: () => {
+    const a = new Carver(9060, 0);
+    a.box([4.6, 0.16, 0.012], [0, 0, 0.004], 0x59646b, 0.003);
+    along(46, 4.5, (x) => a.box([0.05, 0.12, 0.004], [x, 0, 0.011], DRUM_STEEL));
+    return a;
+  },
+} as const;
