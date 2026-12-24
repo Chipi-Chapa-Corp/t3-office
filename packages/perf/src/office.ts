@@ -1,4 +1,4 @@
-import { once } from "node:events";
+import { on } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -156,7 +156,7 @@ async function startWalker(port: number, index: number): Promise<Walker> {
   const send = (message: ClientMessage) => ws.send(JSON.stringify(message));
   let phase = index * 37 * WALK_PACE;
   ws.on("open", () => send({ type: "join", name: `Walker ${index}`, externalUserId: `perf-walker-${index}` }));
-  await once(ws, "message");
+  for await (const [data] of on(ws, "message")) if (String(data).includes(`"Walker ${index}"`)) break;
   return {
     step() {
       phase += WALK_PACE;

@@ -68,7 +68,8 @@ const headAt = new THREE.Vector3();
 type Crossing = readonly [enter: number, leave: number];
 
 function crossBuilding(from: THREE.Vector3, along: THREE.Vector3, length: number, building: Building, gap: number): Crossing | null {
-  if (Math.hypot(from.x - building.x, from.z - building.z) > length + Math.hypot(building.w / 2 + gap, building.d + gap)) return null;
+  const reach = length + building.w / 2 + building.d + gap * 2;
+  if (Math.abs(from.x - building.x) > reach || Math.abs(from.z - building.z) > reach) return null;
   const start = toLocalSpot(building, from.x, from.z);
   const step = toLocalSpot({ x: 0, z: 0, rotY: building.rotY }, along.x, along.z);
   const spans = [
