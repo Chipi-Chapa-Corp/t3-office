@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { type Bench, BENCH_WRITES_PER_SECOND, BenchSchema, type WorkBench } from "@t3-office/protocol";
+import { type Bench, BENCH_WRITES_PER_SECOND, BenchSchema, SKETCH_LINES, type WorkBench } from "@t3-office/protocol";
 import { z } from "zod";
 
 export const MOST_BENCHES = 1_000;
@@ -20,6 +20,11 @@ export class Benches {
 
   list(): Bench[] {
     return [...this.#benches.values()];
+  }
+
+  sketch(id: string, by: string): Bench | null {
+    const lines = (Number(this.#benches.get(id)?.work ?? 0) + 1) % (SKETCH_LINES + 1);
+    return this.work({ id, work: lines === 0 ? "" : `${lines}` }, by);
   }
 
   work({ id, work }: Pick<WorkBench, "id" | "work">, by: string): Bench | null {

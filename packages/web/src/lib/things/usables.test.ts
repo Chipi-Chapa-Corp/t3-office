@@ -4,6 +4,7 @@ import { BenchStore } from "../benchStore.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import type { KitBatch } from "../world/kitBatch.ts";
 import { findZones, furnishOffice, OfficePlan } from "../world/officePlan.ts";
+import { KINDS } from "./catalog.ts";
 import { Usables } from "./usables.ts";
 import { useOf } from "./uses.ts";
 
@@ -47,6 +48,13 @@ it("somebody who comes later finds the lamp as it was left, without hearing the 
   expect(uses.isDark(lamp!)).toBe(true);
   expect(uses.refresh()).toBe(false);
   expect(heard).not.toHaveBeenCalled();
+});
+
+it.each([["water_cooler", "water"], ["printer", "page"]])("a %s gives everybody a %s of their own", (asset, kind) => {
+  const { x, z } = placements.find((placement) => placement.asset === asset)!;
+  const { uses } = furnish(new BenchStore(() => undefined, () => 0));
+  expect(uses.offered.find(({ spot: { at } }) => at[0] === x && at[2] === z)!.press!.request).toEqual({ type: "lend", kind });
+  expect(KINDS).toHaveProperty(kind);
 });
 
 it("every object with a use has a name of its own", () => {

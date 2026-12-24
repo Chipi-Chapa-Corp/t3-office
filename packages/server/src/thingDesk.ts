@@ -2,8 +2,10 @@ import {
   type AvatarState,
   type ClientMessage,
   type FurnitureKind,
+  RIDES,
   type ServerMessage,
   spareOf,
+  SPRAY_PAINT_COLORS,
   THING_REACH,
   type ThingRequest,
   type ThingSignal,
@@ -29,7 +31,29 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "signal_thing",
 ]);
 const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_mop"]);
-const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "spray_rack", "mop_bucket", "ride_rack"]);
+const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "mop_bucket"]);
+
+interface Loan {
+  readonly kind: string;
+  readonly isUsed: boolean;
+  readonly label: string;
+}
+
+const anyOf = <T>(all: readonly T[]): T => all[Math.floor(Math.random() * all.length)]!;
+
+const LENDERS: Partial<Record<FurnitureKind, () => Loan>> = {
+  bookshelf: () => ({ kind: "book", isUsed: false, label: "Took a book" }),
+  coffee_table: () => ({ kind: "coffee", isUsed: false, label: "Took the coffee" }),
+  plant: () => ({ kind: "watering_can", isUsed: true, label: "Watering the plant" }),
+  ride_rack: () => {
+    const kind = anyOf(RIDES);
+    return { kind, isUsed: true, label: `Took the ${kind} · Press Space for tricks` };
+  },
+  spray_rack: () => {
+    const { id, name } = anyOf(SPRAY_PAINT_COLORS);
+    return { kind: `spray_${id}`, isUsed: false, label: `${name} spray can` };
+  },
+};
 
 export class ThingDesk {
   readonly things: ThingRegistry;
@@ -50,7 +74,7 @@ export class ThingDesk {
   }
 
   handsOut(kind: FurnitureKind): boolean {
-    return HANDS_OUT.has(kind);
+    return HANDS_OUT.has(kind) || kind in LENDERS;
   }
 
   isAbout(message: ClientMessage): message is ThingRequest | ThingSignal {
@@ -77,11 +101,15 @@ export class ThingDesk {
     reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [request.id] });
   }
 
-  lend(kind: string, avatarId: string, isUsed: boolean): void {
+  lendFrom(furniture: FurnitureKind, avatarId: string): string | null {
+    const loan = LENDERS[furniture]?.();
+    if (!loan) return null;
     const actor = this.#office.getAvatar(avatarId);
-    if (!actor || actor.sittingOnId) return;
-    const { x, y } = actor;
-    this.handle({ type: "take_thing", id: spareOf(kind, avatarId), x, y, isUsed }, avatarId, this.#broadcast);
+    if (actor && !actor.sittingOnId) {
+      const { x, y } = actor;
+      this.handle({ type: "take_thing", id: spareOf(loan.kind, avatarId), x, y, isUsed: loan.isUsed }, avatarId, this.#broadcast);
+    }
+    return loan.label;
   }
 
   tidy(): void {

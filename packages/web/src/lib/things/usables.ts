@@ -21,9 +21,9 @@ function offersOf(placement: Placement, { title, centre, size, states, sound }: 
   const { asset, x, y, z, rotY, pitch = 0 } = placement;
   const spec = fixedSpec({ name: title, model: asset, pieces: () => [], centre, size, sound: (sounds) => sound(sounds, 0) });
   const spot = restOn(spec.rests.put, { x, y, z, yaw: rotY, pitch });
-  return states.map(({ action }, i) => {
+  return states.map(({ action, lends }, i) => {
     const next = (i + 1) % states.length;
-    return { id, spec, spot, colliders: [], isVacant: false, press: { title, action, request: { type: "work_bench", id, work: next === 0 ? "" : `${next}` } } };
+    return { id, spec, spot, colliders: [], isVacant: false, press: { title, action, request: lends ? { type: "lend", kind: lends } : { type: "work_bench", id, work: next === 0 ? "" : `${next}` } } };
   });
 }
 

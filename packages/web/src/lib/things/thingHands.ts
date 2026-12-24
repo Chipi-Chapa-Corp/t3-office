@@ -352,13 +352,14 @@ export class ThingHands {
   #takeNearest(world: HandsWorld, rivalDistance: number, isUsed: boolean, isSeen = false): boolean {
     const thing = this.#nearest(world, rivalDistance, this.#offered(), isSeen);
     if (!thing) return false;
-    if (thing.press) this.#send(thing.press.request);
-    else if (!thing.isVacant) this.#take(thing, world, isUsed);
-    else {
+    const request = thing.press?.request;
+    const spare = thing.isVacant ? kindOf(thing.id) : request?.type === "lend" ? request.kind : null;
+    if (spare) {
       const { x, y } = world.self;
-      this.#ask({ type: "take_thing", id: spareOf(kindOf(thing.id), world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);
+      this.#ask({ type: "take_thing", id: spareOf(spare, world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);
       thing.spec.sound(this.#sounds(), "take", 1);
-    }
+    } else if (request && request.type !== "lend") this.#send(request);
+    else this.#take(thing, world, isUsed);
     return true;
   }
 
