@@ -26,6 +26,7 @@ const ENTRY_COSTS = 40;
 const COMES_WITHIN = 7;
 const HAILS_FROM = 5;
 const NOT_WORTH_IT = 10;
+const IS_HERE_WITHIN = 14;
 const FAR_ENOUGH = 40;
 const KERB = { from: 1.2, to: 2.9 } as const;
 const HOLDS = { hailed: 30, boarded: 7, arrived: 14 } as const;
@@ -49,6 +50,7 @@ export interface Errand {
   readonly place: number;
   readonly spot: Spot;
   readonly take: (() => void) | null;
+  readonly isHere: boolean;
 }
 
 const local = new THREE.Matrix4();
@@ -135,7 +137,8 @@ export class CabRides implements Carrier {
     return turned;
   }
 
-  hail(at: Spot): CabOrder | null {
+  hail(at: Spot): (() => void) | null {
+    if (this.noticeNear(at)) return null;
     const { streets, driven } = this.#streets;
     const free = this.#running().filter((cab) => this.#isFree(cab));
     const movers = driven.flatMap(({ mover }) => mover ?? []);
@@ -150,12 +153,12 @@ export class CabRides implements Carrier {
       return entry ? [...passing, { vehicle: idle[0], mover: null, ride: entry, cost: cost + entry.length + ENTRY_COSTS }] : passing;
     });
     const [best] = offers.toSorted((a, b) => a.cost - b.cost);
-    return best ? this.#order(best, best.ride.start, [{ lane: best.ride.lane, along: best.ride.along, hold: HOLDS.hailed }]) : null;
-  }
-
-  whistle(order: CabOrder): void {
-    this.#hailed = order.vehicle;
-    this.#orders.push(order);
+    if (!best) return null;
+    const { vehicle, ride: { lane, along, start } } = best;
+    return () => {
+      this.#hailed = vehicle;
+      this.#orders.push(this.#order(best, start, [{ lane, along, hold: HOLDS.hailed }]));
+    };
   }
 
   stopHere(own: string): void {
@@ -227,8 +230,9 @@ export class CabRides implements Carrier {
     if (ray.direction.z >= 0 || !ray.intersectPlane(face, met) || Math.abs(met.x) > halfWidth || Math.abs(met.y) > halfHeight) return null;
     const pointed = offChart(this.chart, [met.x, met.y]);
     const landmark = landmarkAt(this.landmarks, pointed);
-    const ride = this.#rideTo(cab, landmark?.at ?? pointed);
-    return { place, name: landmark?.name ?? null, spot: ride ? this.#spotOf(ride) : pointed, take: ride && (() => this.#orders.push(this.#order(cab, ride.start, [this.#arriveAt(ride)]))) };
+    const goal = landmark?.at ?? pointed;
+    const ride = this.#rideTo(cab, goal);
+    return { place, name: landmark?.name ?? null, spot: ride ? this.#spotOf(ride) : pointed, take: ride && (() => this.#orders.push(this.#order(cab, ride.start, [this.#arriveAt(ride)]))), isHere: Math.hypot(cab.ride.x - goal[0], cab.ride.z - goal[1]) < IS_HERE_WITHIN };
   }
 
   #running(): Running[] {

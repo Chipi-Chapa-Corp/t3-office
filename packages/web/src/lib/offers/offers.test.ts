@@ -42,8 +42,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
   const cabs = {
     ...carrier,
     isAtKerb: () => has("kerb"),
-    hail: () => ({}),
-    whistle: () => undefined,
+    hail: () => () => undefined,
     pointed: has("map") ? { name: "the cinema", take: does("drove off") } : null,
     stopHere: does("asked to stop"),
   };

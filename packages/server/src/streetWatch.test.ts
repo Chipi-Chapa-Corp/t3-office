@@ -97,7 +97,7 @@ it("passes the late cars of the first page on to a page that comes later, over t
   };
   const [ann, bob] = [await enter("Ann"), await enter("Bob")];
   await ann.waitFor("street_asked");
-  const report: StreetReport = { town: 7, time: Date.now() / 1000, late: [{ vehicle: 3, trip: 12, setOff: 100.5, at: 48.25, speed: 0, called: 0, stood: 0, granted: 1 }] };
+  const report: StreetReport = { town: 7, time: Date.now() / 1000, late: [{ vehicle: 3, isHired: false, trip: 12, setOff: 100.5, at: 48.25, speed: 0, called: 0, stood: 0, granted: 1 }] };
   ann.send({ type: "street_report", report });
   expect(await bob.waitFor("street_reported")).toEqual({ type: "street_reported", report });
   const eve = await enter("Eve");
