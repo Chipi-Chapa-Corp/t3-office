@@ -384,7 +384,6 @@ interface PaintableSpot {
 
 interface SprayStroke extends Omit<PaintableSpot, "point"> {
   readonly strokeId: string;
-  readonly color: string;
   readonly points: GraffitiPoint[];
   readonly isByKey: boolean;
   lastSentCount: number;
@@ -3721,12 +3720,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const startStroke = (at: PointerAim, isByKey: boolean): boolean => {
       const { selfId, soundEngine } = propsRef.current;
-      const paint = selfId ? paintHeldBy(selfId) : undefined;
-      const spot = paint && findPaintable(at, null);
+      const spot = selfId && paintHeldBy(selfId) ? findPaintable(at, null) : null;
       if (!spot) return false;
       const { point, ...surface } = spot;
       const strokeId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-      const stroke: SprayStroke = { strokeId, color: paint.hex, ...surface, points: [point], lastSentCount: 0, lastSentAt: 0, lastSoundAt: performance.now(), isByKey };
+      const stroke: SprayStroke = { strokeId, ...surface, points: [point], lastSentCount: 0, lastSentAt: 0, lastSoundAt: performance.now(), isByKey };
       activeSprayStrokeRef.current = stroke;
       soundEngine.unlock();
       soundEngine.playSprayBurst();
