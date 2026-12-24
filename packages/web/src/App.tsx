@@ -125,15 +125,16 @@ import {
 } from "./lib/keyboardShortcuts.ts";
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { announceJoined, leaveAfterHandover, useLiveUpdate } from "./lib/liveUpdate.tsx";
-import { useSurvivingState } from "./lib/pageState.ts";
+import { useSurvivingState } from "./lib/survivingState.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
-import { joinMessage, RoomClient } from "./lib/roomClient.ts";
+import { joinMessage } from "./lib/earlyJoin.ts";
+import { RoomClient } from "./lib/roomClient.ts";
 import { releaseAll } from "./lib/releases.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
-import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
+import { type AudioMixerVolumes, OfficeSoundEngine, startBrowserAudioService } from "./lib/soundEngine.ts";
 import { makeNoiseAside } from "./lib/soundNoiseWorker.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
@@ -546,6 +547,7 @@ export function App() {
 
   useEffect(() => {
     if (!sceneReady) return;
+    startBrowserAudioService();
     const unlockOnGesture = () => {
       soundEngine.unlock();
     };

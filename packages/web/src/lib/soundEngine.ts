@@ -234,6 +234,10 @@ function takeRecordStart(trackId: VinylTrackId): number {
 
 const RALLY_SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24] as const;
 
+export function startBrowserAudioService(): void {
+  if (window.isSecureContext) navigator.mediaDevices.enumerateDevices().catch(() => undefined);
+}
+
 export class OfficeSoundEngine {
   #ctx: AudioContext | null = null;
   #muted = loadAudioMuted();
