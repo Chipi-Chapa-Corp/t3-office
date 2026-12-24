@@ -194,7 +194,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
     return (usedSize + backingStorageSize) / 1e6;
   };
   const memory = await measureMemory();
-  const workers = page.workers().length;
+  const previousWorkers = page.workers();
 
   deployNextFrontend();
   await office.waitForFunction(
@@ -214,7 +214,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
     return previousGraphics.isContextLost();
   });
   expect(isPreviousGraphicsReleased).toBe(true);
-  await expect.poll(() => page.workers().length).toBe(workers);
+  await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
   await expect.poll(async () => (await measureMemory()) - memory, { timeout: 30_000, interval: 1_000 }).toBeLessThan(10);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
