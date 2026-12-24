@@ -8,7 +8,7 @@ vec3 filmOver(vec3 facing, vec3 spot, vec2 anchor) {
   float glancing = 1.0 + min(0.0, dot(sight, facing));
   vec2 lying = spot.xz - anchor;
   float shore = softNoise(lying * 5.5) + 0.3 * softNoise(lying * 14.0);
-  float pool = smoothstep(0.68, 0.73, shore) * smoothstep(0.9, 0.98, facing.y);
+  float pool = smoothstep(0.68, 0.73, shore) * smoothstep(0.985, 0.995, facing.y) * smoothstep(45.0, 20.0, distance(spot, cameraPosition));
   float rim = pool * (1.0 - smoothstep(0.73, 0.8, shore));
   vec3 sky = mix(uSkyTone, vec3(dot(uSkyTone, vec3(0.33))), 0.6);
   return sky * (0.02 + 0.2 * pool + 0.16 * rim + 0.62 * glancing * glancing * glancing);
