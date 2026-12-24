@@ -1,3 +1,4 @@
+import { on } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -142,45 +143,57 @@ function writeState(world: PerfWorld): string {
   return stateFile;
 }
 
-function startWalker(port: number, index: number): () => void {
+interface Walker {
+  step(): void;
+  leave(): void;
+}
+
+const WALK_PACE = 0.05;
+export const WALK_STEP_MS = 55;
+
+async function startWalker(port: number, index: number): Promise<Walker> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/room`);
   const send = (message: ClientMessage) => ws.send(JSON.stringify(message));
-  let timer: NodeJS.Timeout | null = null;
-  ws.on("open", () => {
-    send({ type: "join", name: `Walker ${index}`, externalUserId: `perf-walker-${index}` });
-    let step = index * 37;
-    timer = setInterval(() => {
-      step += 1;
-      const phase = step * 0.05;
+  let phase = index * 37 * WALK_PACE;
+  ws.on("open", () => send({ type: "join", name: `Walker ${index}`, externalUserId: `perf-walker-${index}` }));
+  for await (const [data] of on(ws, "message")) if (String(data).includes(`"Walker ${index}"`)) break;
+  return {
+    step() {
+      phase += WALK_PACE;
       send({
         type: "move",
         x: Math.round(520 + Math.cos(phase) * 380),
         y: Math.round(2076 + Math.sin(phase * 2) * 34),
         facing: Math.sin(phase) > 0 ? "left" : "right",
       });
-    }, 55);
-  });
-  return () => {
-    if (timer) clearInterval(timer);
-    ws.close();
+    },
+    leave: () => ws.close(),
   };
 }
 
 export interface PerfOffice {
   readonly port: number;
   toggleSubagent(): void;
+  stepWalkers(): void;
   close(): Promise<void>;
 }
 
-export async function startPerfOffice(world: PerfWorld): Promise<PerfOffice> {
+export async function startPerfOffice(world: PerfWorld, paced = true): Promise<PerfOffice> {
   const { toggleSubagent } = installPerfAdapter(world);
   const server = await startOfficeServer({ port: 0, demoMode: true, stateFile: writeState(world) });
-  const stopWalkers = Array.from({ length: world.walkers }, (_, index) => startWalker(server.port, index));
+  const walkers: Walker[] = [];
+  for (let index = 0; index < world.walkers; index += 1) walkers.push(await startWalker(server.port, index));
+  const stepWalkers = () => {
+    for (const walker of walkers) walker.step();
+  };
+  const timer = paced ? setInterval(stepWalkers, WALK_STEP_MS) : undefined;
   return {
     port: server.port,
     toggleSubagent,
+    stepWalkers,
     async close() {
-      for (const stop of stopWalkers) stop();
+      clearInterval(timer);
+      for (const walker of walkers) walker.leave();
       await server.close();
     },
   };

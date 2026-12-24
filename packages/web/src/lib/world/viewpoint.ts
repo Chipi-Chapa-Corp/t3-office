@@ -1,5 +1,6 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { ColliderField } from "../colliderField.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
 import { heightOf } from "./site.ts";
@@ -56,7 +57,7 @@ export interface ViewFrame {
   readonly head: THREE.Object3D | null;
   readonly distance: number;
   readonly buildings: readonly Building[];
-  readonly solids: readonly Collider[];
+  readonly solids: ColliderField;
   readonly room: Shop | null;
   readonly dt: number;
 }
@@ -67,6 +68,8 @@ const headAt = new THREE.Vector3();
 type Crossing = readonly [enter: number, leave: number];
 
 function crossBuilding(from: THREE.Vector3, along: THREE.Vector3, length: number, building: Building, gap: number): Crossing | null {
+  const reach = length + building.w / 2 + building.d + gap * 2;
+  if (Math.abs(from.x - building.x) > reach || Math.abs(from.z - building.z) > reach) return null;
   const start = toLocalSpot(building, from.x, from.z);
   const step = toLocalSpot({ x: 0, z: 0, rotY: building.rotY }, along.x, along.z);
   const spans = [
@@ -85,7 +88,9 @@ function crossBuilding(from: THREE.Vector3, along: THREE.Vector3, length: number
 }
 
 export function clearArm(from: THREE.Vector3, along: THREE.Vector3, length: number, buildings: readonly Building[]): number {
-  return Math.min(length, ...buildings.map((building) => crossBuilding(from, along, length, building, BUILDING_GAP)?.[0] || length));
+  let clear = length;
+  for (const building of buildings) clear = crossBuilding(from, along, clear, building, BUILDING_GAP)?.[0] || clear;
+  return clear;
 }
 
 export function clearSeat(from: THREE.Vector3, along: THREE.Vector3, length: number, buildings: readonly Building[], home: Building): number {
@@ -93,9 +98,9 @@ export function clearSeat(from: THREE.Vector3, along: THREE.Vector3, length: num
   return crossings.toSorted((a, b) => b[1] - a[1]).reduce((clear, [enter, leave]) => (enter < clear && clear <= leave ? enter : clear), length);
 }
 
-function isInside(spot: THREE.Vector3, solids: readonly Collider[]): boolean {
+function isInside(spot: THREE.Vector3, solids: ColliderField): boolean {
   const [x, y] = [spot.x / WORLD_SCALE, spot.z / WORLD_SCALE];
-  const free = resolveCircleCollisions(x, y, CAMERA_RADIUS / WORLD_SCALE, solids, spot.y);
+  const free = resolveCircleCollisions(x, y, CAMERA_RADIUS / WORLD_SCALE, solids.around(x, y), spot.y);
   return free.x !== x || free.y !== y;
 }
 

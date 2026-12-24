@@ -5,6 +5,7 @@ import { cloneModel, loadModel } from "../modelLoader.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { wearThing } from "../things/holding.ts";
 import { carveStrawHat, strawHat } from "../things/kinds/strawHat.ts";
+import { carveTrafficCone, trafficCone } from "../things/kinds/trafficCone.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { wrapGeometry } from "../world/testing/kitModels.ts";
 import { shapeBody } from "./anatomy.ts";
@@ -14,6 +15,10 @@ import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
 import { JANITOR_LOOK } from "./uniforms.ts";
 
 const HEAD = BONES.indexOf("head");
+const HATS = [
+  { spec: strawHat, carve: carveStrawHat().straw_hat },
+  { spec: trafficCone, carve: carveTrafficCone().traffic_cone },
+];
 
 beforeAll(async () => {
   stubBrowser();
@@ -52,8 +57,8 @@ describe("a hat covers the head and the hair", () => {
     expect(outside).toEqual([]);
   });
 
-  it.each(LOOK_OPTIONS.hair)("a hat somebody put on: %s", (hair) => {
-    const hat = new THREE.Mesh(wrapGeometry(carveStrawHat().straw_hat().build()), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  it.each(HATS.flatMap((hat) => LOOK_OPTIONS.hair.map((hair) => ({ ...hat, hair }))))("$spec.name somebody put on: $hair", ({ spec, carve, hair }) => {
+    const hat = new THREE.Mesh(wrapGeometry(carve().build()), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     hat.scale.setScalar(KIT_UNIT);
     for (const height of ["petite", "average", "towering"] as const) {
       const look: Look = { ...lookOfIdentity("somebody"), hair, height };
@@ -61,8 +66,8 @@ describe("a hat covers the head and the hair", () => {
       const root = new THREE.Group().add(skeleton.root);
       root.updateMatrixWorld(true);
       const worn = new THREE.Matrix4();
-      if (strawHat.use.type !== "wear") throw new Error("a straw hat is for wearing");
-      wearThing(bearerBodyOf(gaitBodyOf(root, skeleton), skeleton), strawHat.use.on, worn);
+      if (spec.use.type !== "wear") throw new Error("a hat is for wearing");
+      wearThing(bearerBodyOf(gaitBodyOf(root, skeleton), skeleton), spec.use.on, worn);
       const { checked, outside } = findOutside(hat, worn.invert().multiply(skeleton.head.matrixWorld), look, true, 0.015);
       expect(checked).toBeGreaterThan(30);
       expect(outside, height).toEqual([]);

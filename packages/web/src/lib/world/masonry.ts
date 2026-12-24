@@ -27,6 +27,13 @@ export interface Wall {
   readonly z?: number;
 }
 
+export interface Heading {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly turn: number;
+}
+
 export interface PackedOutline {
   readonly position: Int16Array<ArrayBuffer>;
   readonly normal: Int8Array<ArrayBuffer>;
@@ -44,6 +51,7 @@ export interface PackedMasonry extends PackedOutline {
 
 export const FLAT: Plan = [1, 1, 0, 0];
 export const BLANK: Plan = [99, 99, 1, 0];
+export const QUOINED: Plan = [99, 99, 1, 1];
 const PER_METRE = 512;
 const SPOTS_PER_METRE = 512;
 const PLAN_STEPS = 512;
@@ -53,7 +61,7 @@ export const UNPACK_WALL = `/ ${SPOTS_PER_METRE}.0`;
 export const UNPACK_PLAN = `/ vec4(vec3(${PLAN_STEPS}.0), ${SEED_STEPS}.0)`;
 const ROUND_INT16 = 0x10000 + 0.5;
 const FINE_WIDTH = 0.1;
-const ARCH_STEPS = 8;
+const ARCH_STEPS = 6;
 const ARCH_COS = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.cos(Math.PI * (1 - i / ARCH_STEPS)));
 const ARCH_SIN = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.sin(Math.PI * (1 - i / ARCH_STEPS)));
 
@@ -80,6 +88,7 @@ export class Masonry {
   #turn = 0;
   #cos = 1;
   #sin = 0;
+  #lean = 0;
 
   clear(originX: number, originZ: number): void {
     this.#originX = originX;
@@ -94,13 +103,26 @@ export class Masonry {
     this.#turn = turn;
     this.#cos = Math.cos(turn);
     this.#sin = Math.sin(turn);
+    this.#lean = 0;
   }
 
-  within(x: number, y: number, z: number, turn: number, draw: () => void): void {
-    const [fromX, fromY, fromZ, fromTurn, cos, sin] = [this.#x, this.#y, this.#z, this.#turn, this.#cos, this.#sin];
-    this.#x = fromX + x * cos + z * sin;
+  at(x: number, y: number, z: number): Heading {
+    const out = z + y * this.#lean;
+    return {
+      x: this.#originX + this.#x + x * this.#cos + out * this.#sin,
+      y: this.#y + y,
+      z: this.#originZ + this.#z - x * this.#sin + out * this.#cos,
+      turn: this.#turn,
+    };
+  }
+
+  within(x: number, y: number, z: number, turn: number, draw: () => void, lean = this.#lean): void {
+    const [fromX, fromY, fromZ, fromTurn, cos, sin, fromLean] = [this.#x, this.#y, this.#z, this.#turn, this.#cos, this.#sin, this.#lean];
+    const out = z + y * fromLean;
+    this.#x = fromX + x * cos + out * sin;
     this.#y = fromY + y;
-    this.#z = fromZ - x * sin + z * cos;
+    this.#z = fromZ - x * sin + out * cos;
+    this.#lean = lean;
     this.#turn = fromTurn + turn;
     this.#cos = Math.cos(this.#turn);
     this.#sin = Math.sin(this.#turn);
@@ -111,6 +133,7 @@ export class Masonry {
     this.#turn = fromTurn;
     this.#cos = cos;
     this.#sin = sin;
+    this.#lean = fromLean;
   }
 
   #grow(): void {
@@ -166,22 +189,23 @@ export class Masonry {
     const south = this.#z * PER_METRE + ROUND_INT16;
     const cos = this.#cos;
     const sin = this.#sin;
+    const lean = this.#lean;
     const cosine = cos * PER_METRE;
     const sine = sin * PER_METRE;
     const position = this.#position;
     const at = quad * 16;
-    position[at] = (east + ax * cosine + az * sine) | 0;
+    position[at] = (east + ax * cosine + (az + ay * lean) * sine) | 0;
     position[at + 1] = (up + ay * PER_METRE) | 0;
-    position[at + 2] = (south - ax * sine + az * cosine) | 0;
-    position[at + 4] = (east + bx * cosine + bz * sine) | 0;
+    position[at + 2] = (south - ax * sine + (az + ay * lean) * cosine) | 0;
+    position[at + 4] = (east + bx * cosine + (bz + by * lean) * sine) | 0;
     position[at + 5] = (up + by * PER_METRE) | 0;
-    position[at + 6] = (south - bx * sine + bz * cosine) | 0;
-    position[at + 8] = (east + cx * cosine + cz * sine) | 0;
+    position[at + 6] = (south - bx * sine + (bz + by * lean) * cosine) | 0;
+    position[at + 8] = (east + cx * cosine + (cz + cy * lean) * sine) | 0;
     position[at + 9] = (up + cy * PER_METRE) | 0;
-    position[at + 10] = (south - cx * sine + cz * cosine) | 0;
-    position[at + 12] = (east + dx * cosine + dz * sine) | 0;
+    position[at + 10] = (south - cx * sine + (cz + cy * lean) * cosine) | 0;
+    position[at + 12] = (east + dx * cosine + (dz + dy * lean) * sine) | 0;
     position[at + 13] = (up + dy * PER_METRE) | 0;
-    position[at + 14] = (south - dx * sine + dz * cosine) | 0;
+    position[at + 14] = (south - dx * sine + (dz + dy * lean) * cosine) | 0;
     const nx = (cy - ay) * (dz - bz) - (cz - az) * (dy - by);
     const ny = (cz - az) * (dx - bx) - (cx - ax) * (dz - bz);
     const nz = (cx - ax) * (dy - by) - (cy - ay) * (dx - bx);
@@ -264,8 +288,21 @@ export class Masonry {
     this.#lay(x0, y, front, x1, y, front, x1, y1, front, x0, y1, front, kind, color, FLAT);
     this.#lay(x1, y, front, x1, y, z, x1, y1, z, x1, y1, front, "plain", color, FLAT);
     this.#lay(x0, y, z, x0, y, front, x0, y1, front, x0, y1, z, "plain", color, FLAT);
-    this.#lay(x0, y1, front, x1, y1, front, x1, y1, z, x0, y1, z, "plain", color, FLAT);
     this.#lay(x0, y, z, x1, y, z, x1, y, front, x0, y, front, "plain", color, FLAT);
+    if (out > FINE_WIDTH) this.#lay(x0, y1, front, x1, y1, front, x1, y1, z, x0, y1, z, "plain", color, FLAT);
+  }
+
+  lining({ x, y, w, h }: Opening, width: number, out: number, color: number): void {
+    const [x0, x1, y1] = [x - w / 2, x + w / 2, y + h];
+    const [a, b, top] = [x0 - width, x1 + width, y1 + width];
+    this.#lay(a, y, out, x0, y, out, x0, y1, out, a, y1, out, "plain", color, FLAT);
+    this.#lay(x1, y, out, b, y, out, b, y1, out, x1, y1, out, "plain", color, FLAT);
+    this.#lay(a, y1, out, b, y1, out, b, top, out, a, top, out, "plain", color, FLAT);
+    this.#lay(a, y, 0, a, y, out, a, top, out, a, top, 0, "plain", color, FLAT);
+    this.#lay(b, y, out, b, y, 0, b, top, 0, b, top, out, "plain", color, FLAT);
+    this.#lay(x0, y, out, x0, y, 0, x0, y1, 0, x0, y1, out, "plain", color, FLAT);
+    this.#lay(x1, y, 0, x1, y, out, x1, y1, out, x1, y1, 0, "plain", color, FLAT);
+    this.#lay(x0, y1, 0, x1, y1, 0, x1, y1, out, x0, y1, out, "plain", color, FLAT);
   }
 
   archway({ x, y, w, h, arch = 0 }: Opening, width: number, out: number, color: number, z = 0): void {
@@ -341,19 +378,22 @@ export class Masonry {
 
   #shape(): Omit<PackedOutline, "index"> {
     const position = this.#position.slice(0, this.#count * 16);
-    const center: [number, number, number] = [0, 0, 0];
-    let reach = 0;
-    for (const axis of [0, 1, 2] as const) {
-      let [low, high] = [Infinity, -Infinity];
-      for (let at = axis; at < position.length; at += 4) {
-        const value = position[at]!;
-        if (value < low) low = value;
-        if (value > high) high = value;
-      }
-      center[axis] = (low + high) / 2;
-      reach += ((high - low) / 2) ** 2;
+    let [west, low, north] = [32767, 32767, 32767];
+    let [east, high, south] = [-32768, -32768, -32768];
+    for (let at = 0; at < position.length; at += 4) {
+      const x = position[at]!;
+      const y = position[at + 1]!;
+      const z = position[at + 2]!;
+      if (x < west) west = x;
+      if (x > east) east = x;
+      if (y < low) low = y;
+      if (y > high) high = y;
+      if (z < north) north = z;
+      if (z > south) south = z;
     }
-    return { position, normal: new Int8Array(this.#normal.slice(0, this.#count * 4).buffer), center, radius: Math.sqrt(reach) };
+    const center: Point = [(west + east) / 2, (low + high) / 2, (north + south) / 2];
+    const radius = Math.sqrt((east - west) ** 2 + (high - low) ** 2 + (south - north) ** 2) / 2;
+    return { position, normal: new Int8Array(this.#normal.slice(0, this.#count * 4).buffer), center, radius };
   }
 
   #order(): Pick<PackedMasonry, "index" | "coarseCount"> {

@@ -287,6 +287,7 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [graphicsLife, setGraphicsLife] = useState(0);
   const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState<string | null>(null);
   const [authLoginPrompt, setAuthLoginPrompt] = useState<{
@@ -2414,6 +2415,8 @@ export function App() {
       <div className="workspace">
         <div className="stage-container">
           <OfficeScene3D
+            key={graphicsLife}
+            onGraphicsRestored={() => setGraphicsLife((life) => life + 1)}
             needsCursor={
               buildMode ||
               showAddThreadMenu ||

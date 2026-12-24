@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import type { ArenaAttributes } from "./geometryArena.ts";
+import type { SceneTables } from "./sceneTables.ts";
 import type { TextureShelves } from "./textureShelf.ts";
 
-export const SURFACE_TEXELS = 4;
-export const RECEIVES_SHADOW = 8;
 const MAX_EXPANDED_INSTANCES = 256;
 
 export interface BatchRecipe {
@@ -12,7 +11,7 @@ export interface BatchRecipe {
   readonly castsShadow: boolean;
   readonly surface: SurfaceMaterial | null;
   readonly renderOrder: number;
-  createMaterial(surfaces: { value: THREE.DataTexture }): THREE.Material;
+  createMaterial(tables: SceneTables): THREE.Material;
 }
 
 export type SurfaceMaterial = THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
@@ -33,13 +32,12 @@ flat varying vec4 vTextureLayers;`;
 
 const SURFACE_VERTEX = `
 {
-  int surfaceSize = textureSize( surfaceTexture, 0 ).x;
-  int surfaceTexel = int( getIndirectIndex( gl_DrawID ) ) * ${SURFACE_TEXELS};
-  ivec2 surfaceCoord = ivec2( surfaceTexel % surfaceSize, surfaceTexel / surfaceSize );
-  vSurfaceColor = texelFetch( surfaceTexture, surfaceCoord, 0 );
-  vSurfaceEmissive = texelFetch( surfaceTexture, surfaceCoord + ivec2( 1, 0 ), 0 );
-  vSurfaceTraits = texelFetch( surfaceTexture, surfaceCoord + ivec2( 2, 0 ), 0 );
-  vTextureLayers = texelFetch( surfaceTexture, surfaceCoord + ivec2( 3, 0 ), 0 );
+  uint surface = drawn.y >> 1u;
+  vSurfaceColor = readSurface( surface, 0 );
+  vSurfaceEmissive = readSurface( surface, 1 );
+  vSurfaceTraits = readSurface( surface, 2 );
+  vSurfaceTraits.x = float( drawn.y & 1u );
+  vTextureLayers = readSurface( surface, 3 );
 }`;
 
 const PLAIN_COLOR = "vec4 diffuseColor = vec4( diffuse, opacity );";
@@ -47,12 +45,12 @@ const SURFACE_COLOR = "vec4 diffuseColor = vec4( vSurfaceColor.rgb, 1.0 );";
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 
-function readSurfaceInVertexShader(shader: Shader, surfaces: { value: THREE.DataTexture }): void {
-  shader.uniforms.surfaceTexture = surfaces;
+function readSurfaceInVertexShader(shader: Shader, { uniforms }: SceneTables): void {
+  Object.assign(shader.uniforms, uniforms);
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <batching_pars_vertex>",
-      `#include <batching_pars_vertex>\nuniform highp sampler2D surfaceTexture;${SURFACE_VARYINGS}`,
+      `#include <batching_pars_vertex>${SURFACE_VARYINGS}`,
     )
     .replace("#include <batching_vertex>", `#include <batching_vertex>${SURFACE_VERTEX}`);
 }
@@ -163,7 +161,7 @@ function describeStandardMaterial(
     castsShadow: false,
     surface: material,
     renderOrder: 0,
-    createMaterial(surfaces) {
+    createMaterial(tables) {
       const batched = layers === "" ? new THREE.MeshStandardMaterial().copy(material) : material.clone();
       batched.color.set(0xffffff);
       batched.emissive.set(0xffffff);
@@ -172,9 +170,8 @@ function describeStandardMaterial(
       batched.metalness = 1;
       batched.vertexColors = !ignoresColor;
       for (const { name, array } of textures) batched[name] = array!;
-      batched.customProgramCacheKey = () => "batched_standard";
       batched.onBeforeCompile = (shader) => {
-        readSurfaceInVertexShader(shader, surfaces);
+        readSurfaceInVertexShader(shader, tables);
         shader.vertexShader = shader.vertexShader
           .replace("#include <common>", "#include <common>\nattribute vec2 aMatProps;\nvarying vec2 vMatProps;")
           .replace("#include <batching_vertex>", "#include <batching_vertex>\nvMatProps = aMatProps;");
@@ -226,11 +223,10 @@ function describeBasicMaterial(material: THREE.MeshBasicMaterial): BatchRecipe |
     castsShadow: false,
     surface: material,
     renderOrder: 0,
-    createMaterial(surfaces) {
+    createMaterial(tables) {
       const batched = new THREE.MeshBasicMaterial({ side: material.side });
-      batched.customProgramCacheKey = () => "batched_basic";
       batched.onBeforeCompile = (shader) => {
-        readSurfaceInVertexShader(shader, surfaces);
+        readSurfaceInVertexShader(shader, tables);
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", `#include <common>${SURFACE_VARYINGS}`)
           .replace(PLAIN_COLOR, SURFACE_COLOR);
@@ -249,7 +245,7 @@ function describeFloorDecal(material: THREE.MeshBasicMaterial, shelves: TextureS
     castsShadow: false,
     surface: material,
     renderOrder: array ? -2 : -1,
-    createMaterial(surfaces) {
+    createMaterial(tables) {
       const batched = new THREE.MeshBasicMaterial({
         map: array,
         transparent: true,
@@ -258,9 +254,8 @@ function describeFloorDecal(material: THREE.MeshBasicMaterial, shelves: TextureS
         side: THREE.DoubleSide,
         forceSinglePass: true,
       });
-      batched.customProgramCacheKey = () => "batched_decal";
       batched.onBeforeCompile = (shader) => {
-        readSurfaceInVertexShader(shader, surfaces);
+        readSurfaceInVertexShader(shader, tables);
         shader.fragmentShader = sampleShelves(
           shader.fragmentShader
             .replace("#include <common>", `#include <common>${SURFACE_VARYINGS}`)

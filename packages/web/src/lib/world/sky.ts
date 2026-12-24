@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
+import { FullScreenQuad } from "../render/gl/screenPasses.ts";
 import { compileScreenMaterials, whenProgramsReady } from "../shaderPrograms.ts";
 
 const NOISE_SIZE = 96;
@@ -315,13 +316,13 @@ export class Sky {
     this.#showDomes();
   }
 
-  async open(renderer: THREE.WebGLRenderer): Promise<void> {
+  async open(renderer: SceneRenderer): Promise<void> {
     compileScreenMaterials(renderer, this.#domes[0]!, [this.#noiseMaterial, this.#material]);
     await whenProgramsReady(renderer);
     this.#isOpen = true;
   }
 
-  update(renderer: THREE.WebGLRenderer, state: SkyState): void {
+  update(renderer: SceneRenderer, state: SkyState): void {
     this.#mix(state);
     if (!this.#isOpen || (!state.isSeen && this.#domesPainted >= DOMES_SHOWN)) return;
     if (this.#slice < NOISE_SIZE) {
@@ -346,7 +347,6 @@ export class Sky {
     for (const dome of this.#domes) dome.dispose();
     this.#noiseMaterial.dispose();
     this.#material.dispose();
-    this.#quad.dispose();
   }
 
   #showDomes(): void {
@@ -354,7 +354,7 @@ export class Sky {
     this.uniforms.tCloudsTo.value = this.#domes[1]!.texture;
   }
 
-  #stirNoise(renderer: THREE.WebGLRenderer): void {
+  #stirNoise(renderer: SceneRenderer): void {
     const before = renderer.getRenderTarget();
     this.#quad.material = this.#noiseMaterial;
     for (const last = this.#slice + SLICES_PER_FRAME; this.#slice < last; this.#slice += 1) {
@@ -375,7 +375,7 @@ export class Sky {
     uCover!.value = 0.74 + rain * 0.34;
   }
 
-  #bake(renderer: THREE.WebGLRenderer, dome: THREE.WebGLRenderTarget, x: number, y: number, width: number, height: number): void {
+  #bake(renderer: SceneRenderer, dome: THREE.WebGLRenderTarget, x: number, y: number, width: number, height: number): void {
     const before = renderer.getRenderTarget();
     dome.scissor.set(x, y, width, height);
     renderer.setRenderTarget(dome);
