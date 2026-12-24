@@ -61,7 +61,6 @@ const MOUSE_SWITCH: Body = { low: 2600, high: 14500, modes: 34, tilt: 2, ring: 0
 const STONE_FLOOR: Body = { low: 130, high: 1700, modes: 28, tilt: -3, ring: 0.009, damping: 0.3 };
 const RUBBER_SOLE: Body = { low: 160, high: 8100, modes: 36, tilt: -2.3, ring: 0.003, damping: 0.56 };
 const WOOD: Body = { low: 330, high: 7000, modes: 16, tilt: -2.5, ring: 0.007, damping: 1 };
-const DOOR: Body = { low: 60, high: 12000, modes: 50, tilt: 1.7, ring: 0.015, damping: 0.75 };
 const LATCH: Body = { low: 900, high: 12000, modes: 24, tilt: 1, ring: 0.004, damping: 0.25 };
 const FURNITURE: Body = { low: 95, high: 7000, modes: 26, tilt: 0, ring: 0.014, damping: 0.6 };
 const CHAIR_FRAME: Body = { low: 420, high: 6000, modes: 14, tilt: -4, ring: 0.007, damping: 0.6 };
@@ -664,16 +663,17 @@ export const SOUNDS = {
     },
   },
   bubbles: {
-    variants: 3,
-    seconds: 1.2,
-    level: -39.4,
+    variants: 4,
+    seconds: 0.9,
+    level: -50,
     reach: 13,
+    echo: 0.3,
     render(out, random) {
-      for (let bubble = 0; bubble < 26; bubble += 1) {
-        const size = random();
-        addBubble(out, 260 + 1100 * size ** 2, 0.01 + random() ** 1.4 * 1.05, 0.16 * (1 - size) ** 2 + 0.02);
+      for (let at = 0.004; at < 0.72; at += between(random, 0.035, 0.115)) {
+        const hz = between(random, 480, 880);
+        const size = 600 / hz;
+        addMode(out, { hz: hz * 2.6, fromHz: hz, glide: 0.055 * size, gain: 0.1 * between(random, 0.25, 1), decay: 0.007, attack: 0.005, hold: 0.018 * size, at });
       }
-      addFriction(out, random, { at: 0, seconds: 0.25, peak: 0.1, low: 350, high: 2600, gain: 0.05, grain: 60 });
     },
   },
   fireLight: {
