@@ -62,7 +62,7 @@ export function mirrors(body: Coachwork, a: Carver, foot: Vec, reach: Vec, isRou
   for (const flip of [(p: Vec) => p, mirror]) {
     if (!body.isFar) a.tube([flip(foot), flip([mix(foot[0], head[0], 0.6), mix(foot[1], head[1], 0.5), mix(foot[2], head[2], 0.75)]), flip(head)], 0.011, CHROME.color, 5, { code: CHROME.code });
     if (isRound && !body.isFar) a.lathe([[0.03, -0.035], [0.062, -0.012], [0.066, 0.01], [0.055, 0.012]], flip(head), CHROME.color, 10, { turn: [-UP, 0, 0], code: CHROME.code, smooth: 60 });
-    else a.box([0.15, 0.05, 0.1], flip(head), DARK.color, 0.02);
+    else a.box([0.15, 0.05, 0.1], flip(head), DARK.color, body.isFar ? 0 : 0.02);
   }
 }
 
