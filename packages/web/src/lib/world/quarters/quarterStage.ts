@@ -7,6 +7,7 @@ import { type Fixture, KitBatch } from "../kitBatch.ts";
 import { KIT_UNIT } from "../kitFormat.ts";
 import { Kit } from "../kitMesh.ts";
 import type { Placement } from "../plan.ts";
+import { Bystanders } from "../stepAside.ts";
 import { laySurface } from "../surfaces.ts";
 import { wrapTown } from "../townMesh.ts";
 import type { Ward } from "../ward.ts";
@@ -21,6 +22,31 @@ export interface StageView {
   readonly focus: THREE.Vector3;
   readonly seconds: number;
   readonly dt: number;
+}
+
+class Furniture implements Fixture {
+  readonly batch: KitBatch;
+  readonly #bystanders: Bystanders;
+
+  constructor(kit: Kit, props: readonly Placement[], things: readonly Placement[] = []) {
+    this.batch = new KitBatch(kit, [...props, ...things], "street");
+    this.#bystanders = new Bystanders(kit, this.batch, props, things);
+  }
+
+  get root(): THREE.Object3D {
+    return this.batch.root;
+  }
+
+  view(eye: THREE.Vector3, focus: THREE.Vector3, dt: number, isNear: boolean): void {
+    this.batch.refine(eye);
+    if (!isNear) return;
+    this.batch.clearSight(eye, focus);
+    this.#bystanders.react(eye, focus, dt);
+  }
+
+  dispose(): void {
+    this.batch.dispose();
+  }
 }
 
 class Site<T> implements Fixture {
@@ -48,8 +74,9 @@ class Site<T> implements Fixture {
     for (const fixture of this.#fixtures) {
       if (fixture instanceof KitBatch) {
         fixture.refine(eye);
-        if (isNear) fixture.clearSight(eye, focus, dt);
-      } else if (fixture instanceof FountainJets) fixture.update(eye, seconds);
+        if (isNear) fixture.clearSight(eye, focus);
+      } else if (fixture instanceof Furniture) fixture.view(eye, focus, dt, isNear);
+      else if (fixture instanceof FountainJets) fixture.update(eye, seconds);
     }
   }
 
@@ -127,15 +154,15 @@ function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarte
   const surface = laySurface(ground);
   yield { root: surface, dispose: () => surface.geometry.dispose() };
   for (const block of walls) yield wrapTown([block]);
-  yield new KitBatch(kit, [...walls.flatMap(({ outdoors }) => outdoors), ...ward.placements.filter((placement) => isTall(kit, placement))], "street");
+  yield new Furniture(kit, [...walls.flatMap(({ outdoors }) => outdoors), ...ward.placements.filter((placement) => isTall(kit, placement))]);
   yield standOwn(own);
 }
 
 function* furnish({ placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage): Generator<Fixture, void> {
   yield { root: new THREE.Group(), dispose: () => shops.detach() };
   const small = placements.filter((placement) => !isTall(kit, placement) && !sways.placements.includes(placement));
-  const street = new KitBatch(kit, [...small, ...outdoorThings.map(placeHome)], "street");
-  things.attachHomes(outdoorThings, street, small.length);
+  const street = new Furniture(kit, small, outdoorThings.map(placeHome));
+  things.attachHomes(outdoorThings, street.batch, small.length);
   yield street;
   const moving = new KitBatch(kit, [...sways.placements, ...nets.placements], "street");
   sways.attach(moving, 0);

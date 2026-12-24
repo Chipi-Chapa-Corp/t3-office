@@ -59,6 +59,7 @@ import {
   resolveT3Credentials,
   startMcpOAuthAuthorization,
   type PendingMcpOAuthFlow,
+  type T3HostAdapter,
 } from "@t3-office/t3-bridge";
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
@@ -83,6 +84,7 @@ import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
+import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { Gestures } from "./gestures.ts";
 import { VoiceLevels } from "./voiceLevels.ts";
@@ -1409,6 +1411,7 @@ export async function startOfficeServer(
               const prev = standSummaryByThread.get(key)?.summary;
               const { standSummary } = collectThreadMedia(hostId, threadId, result);
               recordThreadStandSummary(hostId, threadId, standSummary, false);
+              await robotCalls.notice(hostId, threadId, result.pendingRequestCount);
               if (!standSummaryEqual(prev, standSummary)) {
                 changed = true;
               }
@@ -1670,6 +1673,33 @@ export async function startOfficeServer(
     },
   });
   janitor.start();
+  const robotCalls = new RobotCalls({
+    layout: () => office.getLayout(),
+    furniture: () => hosts.getFurniture(),
+    avatars: () => office.getAvatars(),
+    ownerOf: (hostId) => office.getAvatars().find(({ id, name }) => hosts.isHostOwner(hostId, id, name)) ?? null,
+    angleOf: ({ facing, seatRotation }) => seatRotation ?? FACING_ANGLE[facing],
+    listAsks: (hostId, threadId) => getHost(hostId).listAsks(threadId),
+    answerAsk: (hostId, threadId, askId, answers) => getHost(hostId).answerAsk(threadId, askId, answers),
+    tell: (hostId, threadId, text) => getHost(hostId).sendMessage(threadId, text, "auto"),
+    onChange: () => {
+      broadcast({ type: "robot_calls", calls: robotCalls.list() });
+      for (const [socketId, ws] of clients) sendAsks(socketId, ws);
+    },
+  });
+  const robotCallsTimer = setInterval(() => robotCalls.tick(), 1_000);
+
+  function getHost(hostId: string): T3HostAdapter {
+    const adapter = hosts.getAdapter(hostId);
+    if (!adapter) throw new Error("T3 host not found");
+    return adapter;
+  }
+
+  function sendAsks(socketId: string, ws: WebSocket): void {
+    const avatarId = avatarIdBySocket.get(socketId);
+    if (avatarId) sendTo(ws, { type: "asks_for_you", asks: robotCalls.asksFor(avatarId) });
+  }
+
   const announceCat = (plan: CatPlan) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan });
   const cat = new CatController({
     getLayout: () => office.getLayout(),
@@ -2236,6 +2266,7 @@ export async function startOfficeServer(
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         briefings,
+        robotCalls,
         launchPermissions,
         getVoiceParticipants: () =>
           (vakhterBot?.getVoiceParticipants() ?? []).map(({ userId, displayName }) => ({
@@ -3195,6 +3226,8 @@ export async function startOfficeServer(
         frontendBuild: currentFrontendBuild,
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
+      sendTo(ws, { type: "robot_calls", calls: robotCalls.list() });
+      sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan()));
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
@@ -3245,6 +3278,27 @@ export async function startOfficeServer(
 
     if (msg.type === "change_look") {
       const avatar = office.changeLook(avatarId, msg.look);
+      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "answer_ask") {
+      try {
+        await robotCalls.answer(avatarId, msg.askId, msg.answers);
+      } catch (err) {
+        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "Failed to answer" });
+        sendAsks(socketId, ws);
+      }
+      return;
+    }
+
+    if (msg.type === "send_robot_back") {
+      robotCalls.sendBack(avatarId, msg.askId);
+      return;
+    }
+
+    if (msg.type === "set_do_not_disturb") {
+      const avatar = office.setDoNotDisturb(avatarId, msg.active);
       if (avatar) broadcast({ type: "avatar_updated", avatar });
       return;
     }
@@ -3988,6 +4042,7 @@ export async function startOfficeServer(
         const snapshot = threadSnapshot(msg.hostId, msg.threadId, result, msg.knownMediaCount);
         recordThreadStandSummary(msg.hostId, msg.threadId, snapshot.standSummary);
         sendTo(ws, snapshot);
+        await robotCalls.notice(msg.hostId, msg.threadId, result.pendingRequestCount);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Failed to read thread";
         if (/thread not found|not found/i.test(message)) {
@@ -4085,6 +4140,7 @@ export async function startOfficeServer(
         const result = await adapter.readThread(deliverThreadId);
         const snapshot = threadSnapshot(msg.hostId, deliverThreadId, result);
         recordThreadStandSummary(msg.hostId, deliverThreadId, snapshot.standSummary);
+        await robotCalls.notice(msg.hostId, deliverThreadId, result.pendingRequestCount);
         broadcastToThreadReaders(msg.hostId, deliverThreadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
@@ -4702,6 +4758,7 @@ export async function startOfficeServer(
         cat.stop();
         thingDesk.stop();
         clearInterval(standProbeTimer);
+        clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         if (graffitiSaveTimer) {
@@ -4733,7 +4790,8 @@ export async function startOfficeServer(
         }
         roomWss.close();
         tunnelWss.close();
-        server.close(() => resolve());
+        const deliveries = robotCalls.close();
+        server.close(() => void deliveries.then(resolve));
       }),
   };
 }
