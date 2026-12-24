@@ -24,6 +24,7 @@ const HURRIES_AFTER = 1.9;
 const BESIDE = { side: 0.62, ahead: 0.25, slack: 0.07 } as const;
 const FEET_AHEAD = 0.34;
 const LEG_REACH = 0.97;
+const DEEPEST_KNEE = 2.6;
 const STEPPED = { above: 0.75, seat: 0.475 } as const;
 const SINKS = 0.014;
 const STRIDE_FADES_BY = 0.3;
@@ -190,7 +191,7 @@ export class Seating {
       goal.set(this.#chair!.x + sin * ahead + cos * aside, up, this.#chair!.z + cos * ahead - sin * aside);
       if (!this.#isTracking) foot.stand(this.#down === 1 ? goal : leg.ankle.getWorldPosition(spot));
       foot.step(goal, other.isPlanted, dt);
-      placeAnkle(leg, spot.copy(foot.at).applyMatrix4(intoBody).sub(leg.hip.position));
+      placeAnkle(leg, spot.copy(foot.at).applyMatrix4(intoBody).sub(leg.hip.position), DEEPEST_KNEE);
       legTurn.multiplyQuaternions(leg.hip.quaternion, leg.knee.quaternion).invert();
       leg.ankle.quaternion.multiplyQuaternions(legTurn, facing).slerp(atRest, this.#loose);
     });
