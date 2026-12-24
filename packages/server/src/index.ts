@@ -810,6 +810,10 @@ export async function startOfficeServer(
     }
   }
 
+  function sayFailure(ws: WebSocket, err: unknown, fallback: string): void {
+    sendTo(ws, { type: "error", message: err instanceof Error ? err.message : fallback });
+  }
+
   function broadcast(message: ServerMessage): void {
     const serialized = JSON.stringify(message);
     for (const ws of clients.values()) {
@@ -819,13 +823,8 @@ export async function startOfficeServer(
     }
   }
 
-  function resolveRoomForThread(hostId: string, threadId: string): OfficeRoom | null {
-    const layout = office.getLayout();
-    const direct = layout.rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
-    if (direct) return direct;
-    const zone = layout.zones.find((z) => z.hostId === hostId && z.targetThreadId === threadId);
-    if (!zone?.roomId) return null;
-    return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
+  function showAvatar(avatar: AvatarState | null): void {
+    if (avatar) broadcast({ type: "avatar_updated", avatar });
   }
 
   function canReadThread(socketId: string, hostId: string, threadId: string): boolean {
@@ -835,7 +834,7 @@ export async function startOfficeServer(
     if (isVakhter) return true;
     const avatar = office.getAvatar(avatarIdBySocket.get(socketId) ?? "");
     if (avatar && hosts.isHostOwner(hostId, avatar.id, avatar.name)) return true;
-    const room = resolveRoomForThread(hostId, threadId);
+    const room = findSharedOfficeRoom(office.getLayout(), hostId, threadId);
     return room !== null && !room.isPrivate;
   }
 
@@ -871,10 +870,7 @@ export async function startOfficeServer(
   function unseatAvatarsFromFurniture(furnitureId: string): void {
     for (const avatar of office.getAvatars()) {
       if (avatar.sittingOnId !== furnitureId) continue;
-      const updated = office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null, null);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+      showAvatar(office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null, null));
     }
   }
 
@@ -1097,10 +1093,7 @@ export async function startOfficeServer(
       if (recipientId) {
         const current = office.getAvatar(recipientId);
         nextHolding = !current?.holdingMop;
-        const updatedAvatar = office.setHoldingMop(recipientId, nextHolding);
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
+        showAvatar(office.setHoldingMop(recipientId, nextHolding));
       }
       const label = nextHolding ? "Grabbed mop & bucket" : "Returned mop to bucket";
       broadcast({
@@ -1690,14 +1683,21 @@ export async function startOfficeServer(
   }, 1_000);
 
   function showReading(avatarId: string, isReading: boolean): void {
-    const avatar = office.setReading(avatarId, isReading);
-    if (avatar) broadcast({ type: "avatar_updated", avatar });
+    showAvatar(office.setReading(avatarId, isReading));
   }
 
   function getHost(hostId: string): T3HostAdapter {
     const adapter = hosts.getAdapter(hostId);
     if (!adapter) throw new Error("T3 host not found");
     return adapter;
+  }
+
+  async function refreshAndReport(ws: WebSocket, hostId: string): Promise<void> {
+    await hosts.refreshHost(hostId);
+    const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
+    if (summary && !summary.connected && summary.lastError) {
+      sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
+    }
   }
 
   function sendMeetings(socketId: string, ws: WebSocket): void {
@@ -2894,10 +2894,7 @@ export async function startOfficeServer(
         avatar.y >= closingRoom.rect.y - pad &&
         avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
       if (!avatar.elsewhere && (inside || (triggerAvatarId && avatar.id === triggerAvatarId))) {
-        const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
-        if (moved) {
-          broadcast({ type: "avatar_updated", avatar: moved });
-        }
+        showAvatar(office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing));
       }
     }
   };
@@ -3221,6 +3218,12 @@ export async function startOfficeServer(
     msg: ClientMessage,
     bindAvatar: (avatarId: string) => void,
   ): Promise<void> {
+    const dropMicrophone = () => {
+      stopDiscordDictation(socketId);
+      voiceRouter.abortSession(socketId);
+      showAvatar(office.setHoldingPtt(avatarId, false));
+    };
+
     if (msg.type === "join") {
       const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
       const effectiveExternalUserId = verifiedSession
@@ -3369,16 +3372,12 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch);
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
+      showAvatar(office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch));
       return;
     }
 
     if (msg.type === "change_look") {
-      const avatar = office.changeLook(avatarId, msg.look);
-      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      showAvatar(office.changeLook(avatarId, msg.look));
       return;
     }
 
@@ -3397,7 +3396,7 @@ export async function startOfficeServer(
       try {
         await robotCalls.answer(avatarId, msg.askId, msg.answers);
       } catch (err) {
-        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "Failed to answer" });
+        sayFailure(ws, err, "Failed to answer");
         sendAsks(socketId, ws);
       }
       return;
@@ -3412,7 +3411,7 @@ export async function startOfficeServer(
         } else if (msg.type === "say_at_meeting") meetings.say(person, msg.meetingId, msg.text);
         else await meetings.dismiss(person, msg.meetingId, msg.wantsMinutes);
       } catch (err) {
-        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "The meeting failed" });
+        sayFailure(ws, err, "The meeting failed");
       }
       return;
     }
@@ -3423,8 +3422,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "set_do_not_disturb") {
-      const avatar = office.setDoNotDisturb(avatarId, msg.active);
-      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      showAvatar(office.setDoNotDisturb(avatarId, msg.active));
       return;
     }
 
@@ -3456,10 +3454,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "typing_state") {
-      const avatar = office.setTyping(avatarId, msg.typing);
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
+      showAvatar(office.setTyping(avatarId, msg.typing));
       return;
     }
 
@@ -3469,7 +3464,7 @@ export async function startOfficeServer(
     const canWriteThread = (hostId: string, threadId: string): boolean => {
       if (!hosts.isHostEnabled(hostId)) return false;
       if (isHostOwner(hostId)) return true;
-      const room = resolveRoomForThread(hostId, threadId);
+      const room = findSharedOfficeRoom(office.getLayout(), hostId, threadId);
       return room !== null && hosts.isRoomUnlocked(hostId, room.threadId);
     };
 
@@ -3502,9 +3497,7 @@ export async function startOfficeServer(
       boards.carry(item.id, avatarId);
       const updated = office.setCarriedFurniture(avatarId, item.kind);
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+      showAvatar(updated);
       return;
     }
 
@@ -3528,10 +3521,7 @@ export async function startOfficeServer(
       }
       const alreadyCarried = office.getAvatars().some((a) => a.carriedAgentZoneId === msg.zoneId);
       if (alreadyCarried) return;
-      const updated = office.setCarriedAgent(avatarId, msg.zoneId);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+      showAvatar(office.setCarriedAgent(avatarId, msg.zoneId));
       return;
     }
 
@@ -3588,10 +3578,7 @@ export async function startOfficeServer(
       }
       const traveled = Math.hypot(toX - fromX, toY - fromY);
       const flightMs = Math.round(Math.max(160, Math.min(560, (traveled / 400) * 1000)));
-      const updatedThrower = office.setCarriedAgent(avatarId, null);
-      if (updatedThrower) {
-        broadcast({ type: "avatar_updated", avatar: updatedThrower });
-      }
+      showAvatar(office.setCarriedAgent(avatarId, null));
       const now = Date.now();
       broadcast({
         type: "agent_thrown",
@@ -3722,8 +3709,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "take_stance") {
-      const avatar = office.takeStance(avatarId, msg.stance);
-      if (avatar) broadcast({ type: "avatar_updated", avatar });
+      showAvatar(office.takeStance(avatarId, msg.stance));
       return;
     }
 
@@ -3865,10 +3851,7 @@ export async function startOfficeServer(
 
       const traveled = Math.hypot(toX - fromX, toY - fromY);
       const flightMs = Math.round(Math.max(140, Math.min(520, (traveled / 420) * 1000)));
-      const updatedThrower = office.setCarriedFurniture(avatarId, null);
-      if (updatedThrower) {
-        broadcast({ type: "avatar_updated", avatar: updatedThrower });
-      }
+      showAvatar(office.setCarriedFurniture(avatarId, null));
 
       const now = Date.now();
       const hitJanitor = hitAvatar?.id === JANITOR_ID;
@@ -3940,25 +3923,12 @@ export async function startOfficeServer(
 
     if (msg.type === "sit") {
       if (office.isStunned(avatarId)) return;
-      const avatar = office.sitAvatar(
-        avatarId,
-        msg.furnitureId,
-        msg.x,
-        msg.y,
-        msg.rotation,
-        msg.seatSlot ?? null,
-      );
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
+      showAvatar(office.sitAvatar(avatarId, msg.furnitureId, msg.x, msg.y, msg.rotation, msg.seatSlot ?? null));
       return;
     }
 
     if (msg.type === "set_personal_t3") {
-      const avatar = office.setPersonalT3(avatarId, msg.hostId);
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
+      showAvatar(office.setPersonalT3(avatarId, msg.hostId));
       return;
     }
 
@@ -4037,10 +4007,7 @@ export async function startOfficeServer(
             if (!active) {
               stopDiscordDictation(socketId);
             }
-            const updated = office.setHoldingPtt(avatarId, active);
-            if (updated) {
-              broadcast({ type: "avatar_updated", avatar: updated });
-            }
+            showAvatar(office.setHoldingPtt(avatarId, active));
             broadcast({
               type: "voice_status",
               speakerId: avatarId,
@@ -4073,10 +4040,7 @@ export async function startOfficeServer(
 
     if (msg.type === "voice_stop") {
       stopDiscordDictation(socketId);
-      const cleared = office.setHoldingPtt(avatarId, false);
-      if (cleared) {
-        broadcast({ type: "avatar_updated", avatar: cleared });
-      }
+      showAvatar(office.setHoldingPtt(avatarId, false));
       broadcast({
         type: "voice_status",
         speakerId: avatarId,
@@ -4120,12 +4084,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "send_vakhter_message") {
-      stopDiscordDictation(socketId);
-      voiceRouter.abortSession(socketId);
-      const clearedPtt = office.setHoldingPtt(avatarId, false);
-      if (clearedPtt) {
-        broadcast({ type: "avatar_updated", avatar: clearedPtt });
-      }
+      dropMicrophone();
       const avatar = office.getAvatar(avatarId);
       const senderName = avatar?.name ?? "User";
       try {
@@ -4144,10 +4103,7 @@ export async function startOfficeServer(
           }
         }
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to send message to Вахтёр",
-        });
+        sayFailure(ws, err, "Failed to send message to Вахтёр");
       }
       return;
     }
@@ -4167,11 +4123,6 @@ export async function startOfficeServer(
         });
         return;
       }
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
       const avatar = office.getAvatar(avatarId);
       const targetZone = office
         .getLayout()
@@ -4189,12 +4140,8 @@ export async function startOfficeServer(
           : `[${avatar.name}]: ${msg.text}`
         : msg.text;
       try {
-        stopDiscordDictation(socketId);
-        voiceRouter.abortSession(socketId);
-        const clearedPtt = office.setHoldingPtt(avatarId, false);
-        if (clearedPtt) {
-          broadcast({ type: "avatar_updated", avatar: clearedPtt });
-        }
+        const adapter = getHost(msg.hostId);
+        dropMicrophone();
         await briefings.deliver(msg.hostId, deliverThreadId, attributed, (text) =>
           adapter.sendMessage(deliverThreadId, text, msg.mode, msg.attachments),
         );
@@ -4206,10 +4153,7 @@ export async function startOfficeServer(
         broadcastToThreadReaders(msg.hostId, deliverThreadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to send message",
-        });
+        sayFailure(ws, err, "Failed to send message");
       }
       return;
     }
@@ -4229,12 +4173,8 @@ export async function startOfficeServer(
         });
         return;
       }
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
       try {
+        const adapter = getHost(msg.hostId);
         await adapter.configureThread(msg.threadId, msg.modelSelection);
         const result = await adapter.readThread(msg.threadId);
         const snapshot = threadSnapshot(msg.hostId, msg.threadId, result);
@@ -4242,10 +4182,7 @@ export async function startOfficeServer(
         broadcastToThreadReaders(msg.hostId, msg.threadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to configure thread",
-        });
+        sayFailure(ws, err, "Failed to configure thread");
       }
       return;
     }
@@ -4259,18 +4196,9 @@ export async function startOfficeServer(
         sendTo(ws, { type: "error", message: "Your T3 host is turned off. Turn it back on first." });
         return;
       }
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
       try {
-        stopDiscordDictation(socketId);
-        voiceRouter.abortSession(socketId);
-        const clearedPtt = office.setHoldingPtt(avatarId, false);
-        if (clearedPtt) {
-          broadcast({ type: "avatar_updated", avatar: clearedPtt });
-        }
+        const adapter = getHost(msg.hostId);
+        dropMicrophone();
         const message =
           msg.message?.trim() || msg.attachments?.length
             ? briefings.brief(msg.hostId, msg.message ?? "")
@@ -4300,15 +4228,14 @@ export async function startOfficeServer(
           if (recycled.length > 0) {
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
-          const moved = office.moveAvatar(
-            avatarId,
-            Math.round(createdRoom.rect.x + createdRoom.rect.w / 2),
-            Math.round(createdRoom.rect.y + createdRoom.rect.h / 2),
-            "up",
+          showAvatar(
+            office.moveAvatar(
+              avatarId,
+              Math.round(createdRoom.rect.x + createdRoom.rect.w / 2),
+              Math.round(createdRoom.rect.y + createdRoom.rect.h / 2),
+              "up",
+            ),
           );
-          if (moved) {
-            broadcast({ type: "avatar_updated", avatar: moved });
-          }
         }
         broadcast({
           type: "thread_created",
@@ -4317,17 +4244,13 @@ export async function startOfficeServer(
           roomId: `room:${msg.hostId}:${threadId}`,
         });
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to launch thread",
-        });
+        sayFailure(ws, err, "Failed to launch thread");
       }
       return;
     }
 
     if (msg.type === "start_mcp_oauth") {
-      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
-      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
+      const effectiveOwnerName = verifiedSessionByWs.get(ws)?.displayName ?? msg.ownerName;
       try {
         const parsedTarget = new URL(msg.mcpUrl.trim());
         if (!allowPrivateHosts && isPrivateOrLocalHostname(parsedTarget.hostname)) {
@@ -4363,17 +4286,13 @@ export async function startOfficeServer(
           state: flow.state,
         });
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to start T3 Connect authorization",
-        });
+        sayFailure(ws, err, "Failed to start T3 Connect authorization");
       }
       return;
     }
 
     if (msg.type === "register_pairing_link") {
-      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
-      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
+      const effectiveOwnerName = verifiedSessionByWs.get(ws)?.displayName ?? msg.ownerName;
       try {
         const parsed = parsePairingLink(msg.pairingInput);
         const parsedUrl = new URL(parsed.baseUrl);
@@ -4410,11 +4329,7 @@ export async function startOfficeServer(
             token: creds.accessToken,
             mcpToken: creds.mcpToken,
           });
-          await hosts.refreshHost(upgradeTarget.id);
-          const summary = hosts.getHostSummaries().find((h) => h.id === upgradeTarget.id);
-          if (summary && !summary.connected && summary.lastError) {
-            sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
-          }
+          await refreshAndReport(ws, upgradeTarget.id);
           return;
         }
 
@@ -4439,24 +4354,15 @@ export async function startOfficeServer(
           ownerName: effectiveOwnerName,
           ownerUserId: avatarId,
         });
-        await hosts.refreshHost(hostId);
-        const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
-        if (summary && !summary.connected && summary.lastError) {
-          sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
-        }
+        await refreshAndReport(ws, hostId);
       } catch (err) {
-        const rawMsg = err instanceof Error ? err.message : "Failed to connect T3 pairing link";
-        sendTo(ws, {
-          type: "error",
-          message: rawMsg,
-        });
+        sayFailure(ws, err, "Failed to connect T3 pairing link");
       }
       return;
     }
 
     if (msg.type === "register_direct_host") {
-      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
-      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
+      const effectiveOwnerName = verifiedSessionByWs.get(ws)?.displayName ?? msg.ownerName;
       try {
         const targetUrl = new URL(msg.baseUrl);
         if (!allowPrivateHosts && isPrivateOrLocalHostname(targetUrl.hostname)) {
@@ -4476,17 +4382,9 @@ export async function startOfficeServer(
           ownerName: effectiveOwnerName,
           ownerUserId: avatarId,
         });
-        await hosts.refreshHost(hostId);
-        const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
-        if (summary && !summary.connected && summary.lastError) {
-          sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
-        }
+        await refreshAndReport(ws, hostId);
       } catch (err) {
-        const rawMsg = err instanceof Error ? err.message : "Failed to register T3 host";
-        sendTo(ws, {
-          type: "error",
-          message: rawMsg,
-        });
+        sayFailure(ws, err, "Failed to register T3 host");
       }
       return;
     }
@@ -4537,18 +4435,10 @@ export async function startOfficeServer(
         sendTo(ws, { type: "error", message: "Only the room owner can settle this thread." });
         return;
       }
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
       try {
-        await adapter.settleThread(msg.threadId);
+        await getHost(msg.hostId).settleThread(msg.threadId);
       } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "Failed to settle thread",
-        });
+        sayFailure(ws, err, "Failed to settle thread");
         return;
       }
       closeRoom(msg.hostId, msg.threadId, avatarId);
@@ -4630,10 +4520,7 @@ export async function startOfficeServer(
         clearTimeout(prevTimer);
         drinkTimers.delete(avatarId);
       }
-      const updated = office.setDrinkState(avatarId, msg.active, msg.sipsLeft);
-      if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
-      }
+      showAvatar(office.setDrinkState(avatarId, msg.active, msg.sipsLeft));
       return;
     }
 
@@ -4655,10 +4542,7 @@ export async function startOfficeServer(
         avatarId,
         setTimeout(() => {
           drinkTimers.delete(avatarId);
-          const done = office.finishDrinkSip(avatarId);
-          if (done) {
-            broadcast({ type: "avatar_updated", avatar: done });
-          }
+          showAvatar(office.finishDrinkSip(avatarId));
         }, 400),
       );
       return;
