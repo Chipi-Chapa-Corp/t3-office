@@ -149,14 +149,15 @@ describe("what a client believes about things", () => {
 });
 
 describe("the shape of a thing for collisions", () => {
-  it("follows it when it stands, turns and falls over", () => {
+  it.each(KINDS.bicycle!.rests.fallen)("follows it when it stands, turns and falls over", (fallen) => {
     const spec = KINDS.bicycle!;
+    const side = -Math.sign(fallen.roll);
     for (const yaw of [0, 1, 2.5, -2]) {
       const standing = collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, yaw }));
-      const lying = collideThing(spec.model, restOn(spec.rests.dropped, { ...FLAT, yaw }));
+      const lying = collideThing(spec.model, restOn(fallen, { ...FLAT, yaw }));
       expect(Math.max(...standing.map(({ top }) => top))).toBeGreaterThan(0.9);
       expect(Math.max(...lying.map(({ top }) => top))).toBeLessThan(0.65);
-      const aside = { x: (FLAT.x + Math.cos(yaw) * 0.6) / WORLD_SCALE, y: (FLAT.z - Math.sin(yaw) * 0.6) / WORLD_SCALE };
+      const aside = { x: (FLAT.x + Math.cos(yaw) * side * 0.6) / WORLD_SCALE, y: (FLAT.z - Math.sin(yaw) * side * 0.6) / WORLD_SCALE };
       const gap = (colliders: typeof standing) => Math.min(...colliders.map((collider) => distanceToCollider(collider, aside.x, aside.y)));
       expect(gap(standing)).toBeGreaterThan(0);
       expect(gap(lying)).toBeLessThan(0);

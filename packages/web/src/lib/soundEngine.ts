@@ -3532,6 +3532,23 @@ export class OfficeSoundEngine {
     }
   }
 
+  playBicycleClatter(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    for (const [i, frequency] of [310, 742, 1180, 1935, 2890].entries()) {
+      const strike = start + i * 0.018 + Math.random() * 0.02;
+      this.#playTone({ ctx, type: "triangle", start: strike, duration: 0.1 + Math.random() * 0.16, freqStart: frequency * (0.92 + Math.random() * 0.16), peak: (0.12 - i * 0.017) * loudness, attack: 0.001, reverb: true });
+    }
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.09, freqStart: 2400, freqEnd: 900, q: 0.8, peak: 0.16 * loudness, attack: 0.001, reverb: true });
+  }
+
+  playMetalScrape(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.09, freqStart: 3100 + Math.random() * 900, freqEnd: 2600, q: 5, peak: 0.09 * loudness, attack: 0.012, reverb: false });
+  }
+
   playBite(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;

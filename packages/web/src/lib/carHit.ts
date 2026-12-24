@@ -15,6 +15,8 @@ export interface Impact {
   readonly vx: number;
   readonly vz: number;
   readonly up: number;
+  readonly yaw: number;
+  readonly aside: number;
 }
 
 export function findImpact(
@@ -37,6 +39,8 @@ export function findImpact(
       vx: forwardX * speed * PUSH_SHARE + forwardZ * sideways,
       vz: forwardZ * speed * PUSH_SHARE - forwardX * sideways,
       up: LIFT + speed * LIFT_SHARE,
+      yaw,
+      aside,
     };
   }
   return null;

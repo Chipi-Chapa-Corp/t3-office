@@ -3504,11 +3504,13 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "vehicle_crash") {
-      const actor = office.getAvatar(avatarId);
-      if (!actor || !(actor.vehicle || thingDesk.things.heldBy(avatarId))) return;
-      const updated = office.crashVehicle(avatarId, 2200);
+      const isCyclist = thingDesk.things.heldBy(avatarId) !== null;
+      if (!isCyclist && !office.getAvatar(avatarId)?.vehicle) return;
+      const stun = isCyclist ? office.flingAvatar(avatarId) : null;
+      const updated = isCyclist ? stun?.avatar : office.crashVehicle(avatarId, 2200);
       if (updated) {
-        broadcast({ type: "avatar_updated", avatar: updated });
+        if (stun) showStun(stun);
+        else broadcast({ type: "avatar_updated", avatar: updated });
         activityTracker.recordActivity({
           kind: "vehicle_crash",
           actorName: updated.name,
