@@ -136,7 +136,7 @@ export const MODELS = {
     const { pivot, across } = BASIN;
     for (let i = 0; i < 26; i += 1) {
       const [turn, away] = [i * 2.4, 0.1 + 0.082 * Math.sqrt(i)];
-      a.ball(0.055 + a.random() * 0.03, [Math.cos(turn) * away * 1.15, Math.sin(turn) * away, 0.015], i % 3 ? PEBBLE : GRANITE, 1, { stretch: [1.2, 1, 0.55] });
+      a.ball(0.055 + a.random() * 0.03, [Math.cos(turn) * away * 1.15, Math.sin(turn) * away, 0.03], i % 3 ? PEBBLE : GRANITE, 1, { stretch: [1.2, 1, 0.55] });
     }
     a.lathe([[0.2, 0], [0.27, 0.12], [0.26, 0.3], [0.19, 0.31], [0.17, 0.22], [0, 0.22]], [-0.12, 0, 0], GRANITE, 13, { smooth: 40 });
     a.cylinder(0.185, 0.01, [-0.12, 0, 0.27], WATER, 0, 13);
