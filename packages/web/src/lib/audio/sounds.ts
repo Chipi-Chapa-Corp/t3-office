@@ -484,14 +484,19 @@ export const SOUNDS = {
     },
   },
   leaves: {
-    variants: 3,
+    variants: 4,
     seconds: 0.6,
-    level: -38.4,
+    level: -57,
     reach: 11,
+    echo: 0.2,
     render(out, random) {
-      for (let leaf = 0; leaf < 8; leaf += 1) {
-        const low = between(random, 1000, 2600);
-        addFriction(out, random, { at: leaf * between(random, 0.04, 0.055), seconds: between(random, 0.06, 0.15), peak: 0.3, low, high: low * 4, gain: between(random, 0.05, 0.12), grain: 220 });
+      const back = between(random, 0.22, 0.28);
+      for (const [at, seconds, weight] of [[0, 0.2, 1], [back, 0.17, 0.6]] as const) {
+        addFriction(out, random, { at, seconds, peak: 0.5, low: 1200, high: 5200, gain: 0.025 * weight, grain: 32 });
+        addFriction(out, random, { at: at + between(random, 0.02, 0.06), seconds: 0.09, peak: 0.3, low: 240, high: 1200, gain: 0.04 * weight, grain: 60 });
+        for (let leaf = 0; leaf < 3; leaf += 1) {
+          addImpact(out, random, PAPER, { at: at + seconds * between(random, 0.1, 0.9), gain: weight * 0.08 * random() ** 2, contact: 0.00015, pitch: between(random, 0.6, 1) });
+        }
       }
     },
   },
