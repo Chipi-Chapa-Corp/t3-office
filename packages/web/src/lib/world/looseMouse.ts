@@ -1,6 +1,6 @@
 const EDGE = { share: 0.16, widest: 170, letsGo: 12 } as const;
 const FASTEST = 2.3;
-const EASES = 7;
+const EASES = { in: 7, out: 22 } as const;
 
 export interface Drag {
   readonly right: number;
@@ -33,7 +33,7 @@ export class LooseMouse {
   }
 
   spin(dt: number): number {
-    this.#spin += (this.#push * FASTEST - this.#spin) * Math.min(1, dt * EASES);
+    this.#spin += (this.#push * FASTEST - this.#spin) * Math.min(1, dt * (this.#push === 0 ? EASES.out : EASES.in));
     return this.#spin * dt;
   }
 
