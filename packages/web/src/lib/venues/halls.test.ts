@@ -20,7 +20,7 @@ import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { AISLE, FOUL_LINE, HALL, STEPS } from "./bowling/hall.ts";
-import { DOOR, WINDOW } from "./bowling/shell.ts";
+import { DOOR, WINDOW } from "./bowling/hall.ts";
 import { encloseSpace, type HallPlan } from "./hall.ts";
 import { raiseVenue } from "./livingVenue.ts";
 import { hallPremisesOf, type Premises } from "./premises.ts";

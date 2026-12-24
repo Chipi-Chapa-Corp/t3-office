@@ -1,4 +1,5 @@
 import type { Trade } from "../world/trades.ts";
+import { BOWLING_HALL } from "./bowling/hallPlan.ts";
 import type { HallPlan } from "./hall.ts";
 
 export interface VenueFront {
@@ -10,6 +11,7 @@ export interface VenueFront {
 export const VENUES: readonly VenueFront[] = [
   { name: "tea_house", trade: "TEA HOUSE" },
   { name: "ramen", trade: "RAMEN" },
+  { name: "bowling", trade: "BOWLING", hall: BOWLING_HALL },
 ];
 
 export function venueOf(trade: Trade): VenueFront | undefined {

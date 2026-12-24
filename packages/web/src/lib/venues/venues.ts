@@ -90,6 +90,10 @@ export class Venues implements Fixture {
     for (const living of this.#living) living.bend(guest, skeleton);
   }
 
+  isBending(guest: string): boolean {
+    return this.#living.some((living) => living.isBending(guest));
+  }
+
   step(frame: VenueFrame): void {
     this.#benches = frame.benches;
     const awayFrom = ({ stance }: Address) => Math.hypot(stance.x - frame.focus.x, stance.z - frame.focus.z);

@@ -2,7 +2,8 @@ import * as THREE from "three";
 import type { Skeleton } from "../../people/skeleton.ts";
 import { armAt, SWING } from "./swing.ts";
 
-const CARRIED = { shoulder: -0.92, inward: 0.3, elbow: -1.2 } as const;
+const HOLDS = { over: { shoulder: -0.143, inward: 0.759, elbow: -1.263 }, under: { shoulder: -0.553, inward: 0.396, elbow: -0.113 } } as const;
+const EMPTY = { shoulder: 0, inward: 0, elbow: 0 } as const;
 const LEAN = { hips: 0.42, back: 0.12 } as const;
 const SETTLES = 0.16;
 const FOLLOWS = 0.35;
@@ -29,11 +30,11 @@ export function bendBowler(skeleton: Skeleton, second: number | null): void {
   const swinging = second === null ? 0 : smoothstep(second, 0, SETTLES) * (1 - smoothstep(second, SWING.until, SWING_ENDS));
   const arm = second === null ? 0 : -armAt(second) - LEAN.hips - LEAN.back;
   const isLetGo = second !== null && second > SWING.until;
-  const { shoulder, inward, elbow } = isLetGo ? { shoulder: 0, inward: 0, elbow: 0 } : CARRIED;
-  rightArm.rotation.set(lerp(shoulder, arm, swinging), 0, lerp(-inward, 0, swinging));
-  rightElbow.rotation.set(lerp(elbow, -0.06, swinging), 0, 0);
-  leftArm.rotation.set(lerp(shoulder, -0.45, swinging), 0, lerp(inward, -1.05, swinging));
-  leftElbow.rotation.set(lerp(elbow, -0.2, swinging), 0, 0);
+  const { over, under } = isLetGo ? { over: EMPTY, under: EMPTY } : HOLDS;
+  rightArm.rotation.set(lerp(over.shoulder, arm, swinging), 0, lerp(-over.inward, 0, swinging));
+  rightElbow.rotation.set(lerp(over.elbow, -0.06, swinging), 0, 0);
+  leftArm.rotation.set(lerp(under.shoulder, -0.45, swinging), 0, lerp(under.inward, -1.05, swinging));
+  leftElbow.rotation.set(lerp(under.elbow, -0.2, swinging), 0, 0);
   if (swinging > 0) leanFromTheHips(skeleton, swinging);
 }
 
