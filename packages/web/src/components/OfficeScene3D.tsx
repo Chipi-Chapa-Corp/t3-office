@@ -3884,7 +3884,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const press = (e: PointerAim) => {
       propsRef.current.soundEngine.unlock();
-      if (e.button === 1 || viewpoint.takesPress(e.button)) {
+      if (viewpoint.takesPress(e.button)) return;
+      if (e.button === 1) {
         e.preventDefault();
         orbiting = true;
         orbitLastX = e.clientX;
@@ -7510,7 +7511,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       {thingHint && !isWriting && <ThingHintLabel ref={thingHintElRef} {...thingHint} />}
       {isWriting && <NotePad onWrite={writeNote} onClose={() => setIsWriting(false)} />}
       <EasterEggOverlay banner={easterEggBanner} matrixActive={matrixOverlayActive} />
-      {mouseMode !== "orbit" && <FirstPersonHud isHoldingMouse={mouseMode === "held"} isCovered={needsCursor || isPeering} />}
+      {mouseMode !== "orbit" && <FirstPersonHud mouse={mouseMode} isCovered={needsCursor || isPeering} />}
     </div>
   );
 });
