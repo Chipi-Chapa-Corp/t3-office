@@ -79,6 +79,7 @@ export const SnapThingSchema = z.object({
 });
 export const FinishThingSchema = z.object({ type: z.literal("finish_thing"), id: ThingIdSchema, departure });
 export const WaterThingsSchema = z.object({ type: z.literal("water_things"), id: ThingIdSchema, ids: z.array(ThingIdSchema).min(1).max(MOST_WATERED) });
+export const ReturnThingSchema = z.object({ type: z.literal("return_thing"), id: ThingIdSchema });
 export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: ThingIdSchema, ...landing });
 export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
 export const CountThingSchema = z.object({ type: z.literal("count_thing"), id: ThingIdSchema, ...near, ...landing });
@@ -93,6 +94,9 @@ export const ShareThingSchema = z.object({
 });
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
 
+export const spareOf = (kind: string, avatarId: string): string => `${kind}:${avatarId.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(-64)}`;
+export const RIDES = ["rollerblades", "skateboard", "scooter"] as const;
+
 export type Landing = Pick<LeftPlace, "frame" | "spot" | "flight">;
 export type ThingRequest =
   | z.infer<typeof TakeThingSchema>
@@ -102,6 +106,7 @@ export type ThingRequest =
   | z.infer<typeof SnapThingSchema>
   | z.infer<typeof FinishThingSchema>
   | z.infer<typeof WaterThingsSchema>
+  | z.infer<typeof ReturnThingSchema>
   | z.infer<typeof PutThingSchema>
   | z.infer<typeof KickThingSchema>
   | z.infer<typeof CountThingSchema>

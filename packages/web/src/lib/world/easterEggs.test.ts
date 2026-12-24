@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
@@ -100,7 +101,7 @@ describe("EasterEggs", () => {
     expect(eggs.banner?.kind).toBe("wasted");
     expect(eggs.fx.wasted).toBeGreaterThan(0.5);
 
-    eggs.update({ dt: 20, timeSec: 40, nowMs: 30_000, night: 0.8, clockMinute: 604, player: null });
+    eggs.update({ dt: 20, eye: new THREE.Vector3(0, 4, 10), focus: new THREE.Vector3(), timeSec: 40, nowMs: 30_000, night: 0.8, clockMinute: 604, player: null });
     expect(eggs.fx.chaos).toBe(0);
     expect(eggs.fx.bigHeadScale).toBe(1);
     expect(eggs.banner).toBeNull();

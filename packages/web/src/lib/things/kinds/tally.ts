@@ -76,14 +76,6 @@ const carve = (draw: (a: Carver) => void) => () => {
 };
 
 export const carveTally = () => ({
-  tally: carve((a) => {
-    drawFrame(a);
-    for (const turn of FACES) {
-      a.at([0, 0, 0], [0, 0, turn], () => {
-        for (const aside of [-CARD.apart, CARD.apart]) a.at([aside, -towards(CARD.up), CARD.up], [-TILT, 0, 0], () => drawDigit(a, 0));
-      });
-    }
-  }),
   "tally#frame": carve(drawFrame),
   ...Object.fromEntries(DIGITS.map((digit) => [`tally#${digit}`, carve((a) => drawDigit(a, digit))])),
 });
