@@ -3,6 +3,7 @@ import type { Vec } from "./sculptor.ts";
 
 export interface Posture {
   readonly verb: string;
+  readonly feet: "floor" | "free";
   readonly back: number;
   readonly thigh: number;
   readonly shin: number;
@@ -14,12 +15,12 @@ export interface SeatPose extends Perch {
   readonly posture: Posture;
 }
 
-export const UPRIGHT: Posture = { verb: "Sit down", back: 0, thigh: -1.44, shin: 0, arm: -0.22, elbow: -0.68 };
-const RECLINED: Posture = { verb: "Lean back", back: -0.56, thigh: -1.72, shin: -0.4, arm: -0.3, elbow: -0.75 };
-const LYING: Posture = { verb: "Lie down", back: -1.3, thigh: -1.8, shin: -1.85, arm: -2.75, elbow: -2.1 };
-const GROUNDED: Posture = { verb: "Sit down", back: -0.24, thigh: -2.15, shin: -0.6, arm: 0.62, elbow: 0 };
-const AT_LOW_TABLE: Posture = { verb: "Sit down", back: 0, thigh: -1.62, shin: -1.5, arm: -0.35, elbow: -0.85 };
-const SWINGING: Posture = { ...UPRIGHT, verb: "Swing", arm: 1, elbow: -2.4 };
+export const UPRIGHT: Posture = { verb: "Sit down", feet: "floor", back: 0, thigh: -1.44, shin: 0, arm: -0.22, elbow: -0.68 };
+const RECLINED: Posture = { verb: "Lean back", feet: "free", back: -0.56, thigh: -1.72, shin: -0.4, arm: -0.3, elbow: -0.75 };
+const LYING: Posture = { verb: "Lie down", feet: "free", back: -1.3, thigh: -1.8, shin: -1.85, arm: -2.75, elbow: -2.1 };
+const GROUNDED: Posture = { verb: "Sit down", feet: "free", back: -0.24, thigh: -2.15, shin: -0.6, arm: 0.62, elbow: 0 };
+const AT_LOW_TABLE: Posture = { verb: "Sit down", feet: "free", back: 0, thigh: -1.62, shin: -1.5, arm: -0.35, elbow: -0.85 };
+const SWINGING: Posture = { ...UPRIGHT, verb: "Swing", feet: "free", arm: 1, elbow: -2.4 };
 const AT_CABINET: Posture = { ...UPRIGHT, verb: "Play" };
 const ON_THE_PAD: Posture = { ...UPRIGHT, verb: "Dance" };
 export const SWING_ROPE = 0.265;
