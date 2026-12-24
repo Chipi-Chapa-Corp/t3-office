@@ -83,7 +83,7 @@ function live(household: Household) {
 }
 
 function raise(household: Household): LivingVenue {
-  const raising = raiseVenue("home", HERE, ROOM, { venue: moveIn(household), kit, solids }, benches);
+  const raising = raiseVenue("home", HERE, ROOM, { plan: moveIn(household), kit, solids }, benches);
   let raised = raising.next();
   while (!raised.done) raised = raising.next();
   return raised.value;
