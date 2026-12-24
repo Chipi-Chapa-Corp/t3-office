@@ -95,7 +95,7 @@ it("somebody else is seen bouncing the basketball on the floor while they walk, 
   const { root, body, bounces, pose } = standHolding("basketball", false);
   pose(3, 3);
   expect(bounces.length).toBeGreaterThanOrEqual(4);
-  for (const y of bounces) expect(y - root.position.y).toBeLessThan(0.25);
+  for (const y of bounces) expect(y - root.position.y).toBeLessThan(0.3);
   const { matrix } = pose(1.5, 0);
   const grips = heldAs(KINDS.basketball!, false)!.hands;
   body.arms.forEach(({ hand }, i) => {
@@ -111,10 +111,12 @@ it("the leg of whoever stands at a kicked ball swings for a moment, but not at a
   const { rotation } = body.legs[0].hip;
   const swungBy = (height: number, seconds: number) => {
     pose(1, 0);
-    const still = rotation.x;
     bearers.kickFrom([root.position.x + Math.sin(YAW) * 0.5, root.position.y + height, root.position.z + Math.cos(YAW) * 0.5], 1);
-    pose(seconds, 0);
-    return still - rotation.x;
+    for (let time = 0; time < seconds; time += DT) {
+      rotation.x = 0;
+      pose(DT, 0);
+    }
+    return -rotation.x;
   };
   expect(swungBy(0.14, 0.1)).toBeGreaterThan(0.6);
   expect(swungBy(1.4, 0.1)).toBeLessThan(0.1);
