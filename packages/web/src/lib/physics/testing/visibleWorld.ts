@@ -30,13 +30,15 @@ import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { collideHomes, placeHome } from "../../things/homes.ts";
 import { HeightGrid } from "../heightGrid.ts";
-import { sampleGroundHeight } from "../groundHeight.ts";
+import { type Floors, GROUND_FLOOR } from "../../world/floors.ts";
+import { sampleFloorUnder } from "../groundHeight.ts";
 import { isPassable } from "../passable.ts";
 
 export interface VisibleWorld {
   readonly root: THREE.Object3D;
   readonly colliders: readonly Collider[];
   readonly floorYAt: (x: number, z: number) => number;
+  readonly floors: Floors;
 }
 
 export type SolidParts = ReadonlyMap<string, THREE.BufferGeometry>;
@@ -113,7 +115,11 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...collideHomes(exterior.things),
       ...collideFurnishing(layout, furniture),
     ],
-    floorYAt: (x, z) => sampleGroundHeight(world, x, z),
+    floorYAt: (x, z) => {
+      const deepest = exterior.floors.under(x, plan.cellar.y, z, 0);
+      return deepest.floor === GROUND_FLOOR ? sampleFloorUnder(world, x, 0, z, 0) : deepest.y;
+    },
+    floors: exterior.floors,
   };
 }
 

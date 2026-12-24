@@ -181,7 +181,7 @@ export class WorldStage {
     shops.showDetailsNear(frame.focus);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     const { cellar: below } = frame.place.plan;
-    const room = frame.place.roomAt(frame.focus.x, frame.focus.z);
+    const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
     const isReady = room !== below || cellar.isFitted;
     this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.plan.buildings), isReady ? room : null, frame.peek, dt);
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));

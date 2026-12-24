@@ -31,7 +31,7 @@ export class Shopkeepers {
         continue;
       }
       const { keeper, person } = this.#staff.get(shop) ?? this.#employ(shop, shops.posts[i]!, crowd);
-      const { yaw, headYaw, headPitch, isWaving, right, left } = keeper.step(people.filter(({ x, z }) => shops.roomAt(x, z) === shop), seconds, dt);
+      const { yaw, headYaw, headPitch, isWaving, right, left } = keeper.step(people.filter(({ x, y, z }) => shops.roomAt(x, z, y) === shop), seconds, dt);
       const { root, body, head, rightArm, rightElbow, leftArm, leftElbow } = person.skeleton;
       person.isWaving = isWaving;
       body.rotation.y = yaw;

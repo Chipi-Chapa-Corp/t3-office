@@ -1,7 +1,8 @@
 import { type Collider, createCollider, WORLD_SCALE } from "@t3-office/protocol";
 import { HOUSE_DEPTH } from "../houseRow.ts";
 import { BLOCK_Y } from "../levels.ts";
-import { boundsOf, type Building, type Footing, type Quad, type Room, toLocalSpot, toWorldSpot } from "../plan.ts";
+import { boundsOf, type Building, type Footing, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "../plan.ts";
+import { flat, type FloorPlan, slope, STEP } from "../floors.ts";
 import { SHOP } from "../shopPlan.ts";
 
 const DEPTH = 2.95;
@@ -33,23 +34,43 @@ export function digCellar(building: Building): Cellar {
     rotY,
     halfWidth: w / 2 - SHOP.wall,
     back: -(HOUSE_DEPTH + BEHIND_THE_HOUSE),
+    height: DEPTH,
     well: boundsOf(building, [w / 2, w / 2 + WELL_WIDTH - 0.04], [-WELL.length - STAIRS.wall + 0.04, -0.04]),
   };
 }
 
-export function isInCellar(cellar: Cellar, x: number, z: number): boolean {
+export function isInCellar(cellar: Cellar, x: number, z: number, y: number): boolean {
+  if (y > cellar.y + STEP) return false;
   const { across, out } = toLocalSpot(cellar, x, z);
   const isInDoorway = Math.abs(out - HATCH.out) < HATCH.width / 2 && across >= cellar.halfWidth && across < cellar.building.w / 2;
   return isInDoorway || (Math.abs(across) < cellar.halfWidth && out < SHOP.front && out > cellar.back);
 }
 
-export function cellarLevelAt(cellar: Cellar, x: number, z: number): number | null {
-  if (isInCellar(cellar, x, z)) return cellar.y;
+export function floorCellar({ building, halfWidth, back }: Cellar): FloorPlan {
+  const { x, z, rotY, w } = building;
+  const [wall, rim] = [w / 2, w / 2 + STAIRS.width];
+  return {
+    x,
+    y: BLOCK_Y,
+    z,
+    rotY,
+    pits: [
+      { x0: wall, x1: rim, z0: -WELL.length, z1: -STAIRS.lead },
+      { x0: -wall, x1: wall, z0: -HOUSE_DEPTH, z1: SHOP.front },
+    ],
+    pieces: [
+      flat({ x0: -halfWidth, x1: halfWidth, z0: back, z1: SHOP.front }, -DEPTH),
+      flat({ x0: halfWidth, x1: wall, z0: HATCH.out - HATCH.width / 2, z1: HATCH.out + HATCH.width / 2 }, -DEPTH),
+      flat({ x0: wall, x1: rim, z0: -WELL.length, z1: -WELL.landingFrom }, -DEPTH),
+      { ...slope({ x0: wall, x1: rim, z0: -WELL.landingFrom, z1: -STAIRS.lead }, WELL.rise - DEPTH, -WELL.rise), treads: STAIRS.risers - 1 },
+    ],
+  };
+}
+
+export function isBelowStreet(cellar: Cellar, x: number, z: number, y: number): boolean {
+  if (y > BLOCK_Y - WELL.rise / 2) return false;
   const { across, out } = toLocalSpot(cellar, x, z);
-  const beside = across - cellar.building.w / 2;
-  if (beside < 0 || beside > WELL_WIDTH || out > 0 || -out > WELL.length + STAIRS.wall) return null;
-  const steps = -out < STAIRS.lead ? 0 : Math.floor((-out - STAIRS.lead) / STAIRS.tread) + 1;
-  return BLOCK_Y - Math.min(STAIRS.risers, steps) * WELL.rise;
+  return Math.abs(across) < cellar.building.w / 2 + WELL_WIDTH && out > cellar.back && out < 0;
 }
 
 export function leastPitchOnSteps(cellar: Cellar, eye: { readonly x: number; readonly y: number; readonly z: number }, yaw: number): number {
@@ -61,8 +82,8 @@ export function leastPitchOnSteps(cellar: Cellar, eye: { readonly x: number; rea
   return Math.min(STEEPEST, Math.atan2(BLOCK_Y + OVER_THE_RIM - eye.y, Math.max(0.1, Math.min(toSide, toEnd))));
 }
 
-export function moveWithCellar(from: Cellar, to: Cellar, spot: Pick<Footing, "x" | "z">): Pick<Footing, "x" | "z"> {
-  if (cellarLevelAt(from, spot.x, spot.z) === null) return spot;
+export function moveWithCellar(from: Cellar, to: Cellar, spot: Pick<Stance, "x" | "z" | "y">): Pick<Footing, "x" | "z"> {
+  if (!isBelowStreet(from, spot.x, spot.z, spot.y)) return spot;
   const { across, out } = toLocalSpot(from, spot.x, spot.z);
   return toWorldSpot(to, across, out);
 }
@@ -81,7 +102,7 @@ export function collideCellar({ building, halfWidth, back }: Cellar): Collider[]
   const [near, far] = [HATCH.out + HATCH.width / 2, HATCH.out - HATCH.width / 2];
   const wall = (x0: number, x1: number, z0: number, z1: number) => {
     const { x, z } = toWorldSpot(building, (x0 + x1) / 2, (z0 + z1) / 2);
-    return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, WALL_TOP, building.rotY);
+    return { ...createCollider(x / WORLD_SCALE, z / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, WALL_TOP, building.rotY), bottom: -DEPTH };
   };
   return [
     wall(-half, -halfWidth, back - SHOP.wall, FRONT_RELIEF),

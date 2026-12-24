@@ -634,6 +634,7 @@ export const AvatarStateSchema = z.object({
   x: z.number(),
   y: z.number(),
   elev: z.number().default(0),
+  floor: z.number().int().nonnegative().default(0),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
@@ -733,6 +734,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     y: z.number(),
     facing: FacingSchema,
     elev: z.number().min(0).max(12).optional(),
+    floor: z.number().int().nonnegative().optional(),
   }),
   z.object({
     type: z.literal("smoke_state"),

@@ -12,6 +12,7 @@ import { Cinema } from "./cinema.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
+import { BLOCK_Y } from "./levels.ts";
 import { type Building, type Footing, type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
 import { type Fitting, postOf } from "./shopFittings.ts";
@@ -86,19 +87,19 @@ export class Shops extends ShopRooms {
     this.#isDetailed = this.list.map(() => true);
   }
 
-  override lampsNear(x: number, z: number): RoomLamp[] {
-    const lamps = super.lampsNear(x, z);
-    const cinema = this.#cinemas.find(({ shop }) => shop === this.roomAt(x, z));
+  override lampsNear(x: number, z: number, y = BLOCK_Y): RoomLamp[] {
+    const lamps = super.lampsNear(x, z, y);
+    const cinema = this.#cinemas.find(({ shop }) => shop === this.roomAt(x, z, y));
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;
   }
 
-  runCinemas(clock: number, listener: Spot, sounds: OfficeSoundEngine): void {
-    const room = this.roomAt(listener.x, listener.z);
+  runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {
+    const room = this.roomAt(listener.x, listener.z, listener.y);
     for (const cinema of this.#cinemas) cinema.run(clock, listener, cinema.shop === room, sounds);
   }
 
-  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Spot, dt: number, sounds: OfficeSoundEngine): void {
-    const room = this.roomAt(visitor.x, visitor.z);
+  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): void {
+    const room = this.roomAt(visitor.x, visitor.z, visitor.y);
     this.#machines?.run(store, playerAt, visitor, ({ x, z }) => this.roomAt(x, z) === room, dt, sounds);
   }
 

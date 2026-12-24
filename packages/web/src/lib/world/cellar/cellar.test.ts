@@ -4,6 +4,7 @@ import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
+import { GROUND_FLOOR, type Standing } from "../floors.ts";
 import { Neighbourhood } from "../neighbourhood.ts";
 import { OfficePlan } from "../officePlan.ts";
 import { planPlace } from "../place.ts";
@@ -51,24 +52,26 @@ describe("the cellar", () => {
     const spotAt = (column: number, row: number) => toWorldSpot(cellar, cellar.building.w / 2 + STAIRS.width / 2 + column * STRIDE, 0.5 - row * STRIDE);
     const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => near.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= BODY);
     const seen = new Set<string>();
-    const queue: (readonly [number, number])[] = [[0, 0]];
+    const queue: { readonly column: number; readonly row: number; readonly standing: Standing }[] = [{ column: 0, row: 0, standing: { ...spotAt(0, 0), floor: GROUND_FLOOR } }];
     const inside = { left: Infinity, back: Infinity, front: -Infinity };
     let steepest = 0;
-    for (const [column, row] of queue) {
-      const spot = spotAt(column, row);
-      const { across, out } = toLocalSpot(cellar, spot.x, spot.z);
-      if (seen.has(`${column}:${row}`) || out > 0.6 || Math.abs(across) > cellar.building.w / 2 + STAIRS.width || !isFree(spot)) continue;
+    for (const { column, row, standing } of queue) {
+      const { across, out } = toLocalSpot(cellar, standing.x, standing.z);
+      if (seen.has(`${column}:${row}`) || out > 0.6 || Math.abs(across) > cellar.building.w / 2 + STAIRS.width ) continue;
       seen.add(`${column}:${row}`);
-      if (place.roomAt(spot.x, spot.z) === cellar) {
+      const level = place.floors.levelOf(standing, 0);
+      if (place.roomAt(standing.x, standing.z, level) === cellar) {
         inside.left = Math.min(inside.left, across);
         inside.back = Math.min(inside.back, out);
         inside.front = Math.max(inside.front, out);
       }
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const next = spotAt(column + dx, row + dz);
-        if (!isFree(next)) continue;
-        steepest = Math.max(steepest, Math.abs(place.sampleGroundY(next.x, next.z) - place.sampleGroundY(spot.x, spot.z)));
-        queue.push([column + dx, row + dz]);
+        const wanted = spotAt(column + dx, row + dz);
+        if (!isFree(wanted)) continue;
+        const next = place.floors.walk(standing, wanted, 0);
+        if (Math.hypot(next.x - wanted.x, next.z - wanted.z) > 0.01) continue;
+        steepest = Math.max(steepest, Math.abs(place.floors.levelOf(next, 0) - level));
+        queue.push({ column: column + dx, row: row + dz, standing: next });
       }
     }
     expect(steepest).toBeLessThan(HIGHEST_STEP);
@@ -88,15 +91,15 @@ describe("the cellar", () => {
     const layout = createMap(3, 3);
     const place = planPlace(layout, getOfficeFootprint(layout));
     const { cellar } = place.plan;
-    const levelAt = (across: number, out: number) => {
+    const levelAt = (across: number, out: number, below = cellar.y) => {
       const { x, z } = toWorldSpot(cellar, across, out);
-      return place.sampleGroundY(x, z);
+      return place.floors.under(x, below, z, 0).y;
     };
     const wall = cellar.building.w / 2;
     expect(levelAt(wall + 0.6, HATCH.out)).toBeCloseTo(cellar.y);
     expect(levelAt(wall - 0.05, HATCH.out)).toBeCloseTo(cellar.y);
     expect(levelAt(0, cellar.back / 2)).toBeCloseTo(cellar.y);
-    expect(levelAt(wall + 0.6, 0.5) - levelAt(wall + 0.6, -WELL.length + 0.2)).toBeCloseTo(STAIRS.depth);
+    expect(levelAt(wall + 0.6, 0.5, 0) - levelAt(wall + 0.6, -WELL.length + 0.2)).toBeCloseTo(STAIRS.depth);
   });
 
   it("takes its visitors along when the town moves for a bigger office", () => {
@@ -105,10 +108,10 @@ describe("the cellar", () => {
       return planPlace(layout, getOfficeFootprint(layout)).plan.cellar;
     }) as [Cellar, Cellar];
     expect([after.x, after.z]).not.toEqual([before.x, before.z]);
-    const moved = moveWithCellar(before, after, toWorldSpot(before, 1, -4));
+    const moved = moveWithCellar(before, after, { ...toWorldSpot(before, 1, -4), y: before.y });
     expect(toLocalSpot(after, moved.x, moved.z).across).toBeCloseTo(1);
     expect(toLocalSpot(after, moved.x, moved.z).out).toBeCloseTo(-4);
-    const passerBy = toWorldSpot(before, 1, 3);
+    const passerBy = { ...toWorldSpot(before, 1, 3), y: 0 };
     expect(moveWithCellar(before, after, passerBy)).toEqual(passerBy);
   });
 });

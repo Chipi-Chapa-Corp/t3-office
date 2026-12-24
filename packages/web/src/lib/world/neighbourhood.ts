@@ -16,6 +16,7 @@ import { CellarDoor } from "./cellar/cellarDoor.ts";
 import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
+import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
 import { collideProps, openColliders } from "./solids.ts";
@@ -32,6 +33,7 @@ const FULL_THICKNESS = 0.4;
 const FOOT_REACH = 0.3;
 const EDGE_SLACK = 0.9;
 const TRAFFIC_REACH = 24;
+const SAME_STOREY = 1.2;
 
 function near(field: ColliderField, x: number, z: number, reach: number): { readonly solid: Collider; readonly distance: number }[] {
   return field.around(x / WORLD_SCALE, z / WORLD_SCALE).flatMap((solid) => {
@@ -123,24 +125,24 @@ export class Neighbourhood extends Place<Shops> {
     return this.seats.get(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
   }
 
-  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
+  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean, y = BLOCK_Y): TownSeat | null {
     if (this.office.isIndoor(x, z)) return null;
-    const room = this.roomAt(x, z);
+    const room = this.roomAt(x, z, y);
     for (const carrier of this.carriers) {
       const seat = carrier.seatNear([x, z], isTaken);
       if (seat) return seat;
     }
-    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.roomAt(seat.x, seat.z) === room);
+    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && Math.abs(seat.floor - y) < SAME_STOREY && this.roomAt(seat.x, seat.z, seat.floor) === room);
   }
 
-  coverAt(x: number, z: number): Quad | null {
+  coverAt(x: number, z: number, y: number): Quad | null {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.shops.coverAt(x, z);
+    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.shops.coverAt(x, z, y);
   }
 
-  lampsNear(x: number, z: number): RoomLamp[] {
+  lampsNear(x: number, z: number, y: number): RoomLamp[] {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z) ? lampsIn(cellar) : this.shops.lampsNear(x, z);
+    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.shops.lampsNear(x, z, y);
   }
 
   thicknessAt(x: number, z: number): number {

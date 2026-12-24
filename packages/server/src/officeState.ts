@@ -28,6 +28,7 @@ import { LookBook } from "./lookBook.ts";
 interface RememberedUserState {
   x: number;
   y: number;
+  floor: number;
   facing: Facing;
   personalT3HostId: string | null;
 }
@@ -246,6 +247,7 @@ export class OfficeState {
       x,
       y,
       elev: 0,
+      floor: remembered?.floor ?? 0,
       facing,
       activeZoneId: zone ? zone.id : null,
       holdingPtt: false,
@@ -302,12 +304,13 @@ export class OfficeState {
     this.#rememberedByExternalId.set(extId, {
       x: avatar.x,
       y: avatar.y,
+      floor: avatar.floor,
       facing: avatar.facing,
       personalT3HostId: avatar.personalT3HostId,
     });
   }
 
-  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0): AvatarState | null {
+  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0, floor = 0): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     const ext = getOfficeExteriorBounds(this.#layout);
@@ -319,10 +322,11 @@ export class OfficeState {
     const clampedX = Math.max(minX, Math.min(maxX, x));
     const clampedY = Math.max(minY, Math.min(maxY, y));
     const { stance } = avatar;
-    const isStaying = avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev;
+    const isStaying = avatar.x === clampedX && avatar.y === clampedY && elev === avatar.elev && floor === avatar.floor;
     avatar.x = clampedX;
     avatar.y = clampedY;
     avatar.elev = Number.isFinite(elev) ? Math.max(0, Math.min(12, elev)) : 0;
+    avatar.floor = floor;
     avatar.facing = facing;
     this.#getUp(avatar);
     if (isStaying) avatar.stance = stance;
