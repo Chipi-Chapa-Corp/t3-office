@@ -41,12 +41,33 @@ export interface Span {
   readonly y1: number;
 }
 
+export interface Pane extends Heading {
+  readonly w: number;
+  readonly h: number;
+  readonly arch: number;
+}
+
+export interface Alcove extends Heading {
+  readonly half: number;
+  readonly out: number;
+  readonly sill: number;
+  readonly hole: number;
+}
+
+export interface Ledge extends Heading {
+  readonly w: number;
+  readonly out: number;
+}
+
 export class Site {
   readonly stance = new Stance();
   readonly stone = new Masonry(this.stance, 8192);
   readonly glass = new Masonry(this.stance);
   readonly shade = new Masonry(this.stance);
   outdoors: Placement[] = [];
+  panes: Pane[] = [];
+  alcoves: Alcove[] = [];
+  balconies: Ledge[] = [];
   #rooms = 0;
   #room = NaN;
   #openings: (readonly [Heading, Heading])[] = [];
@@ -63,6 +84,9 @@ export class Site {
     this.#rooms = seed;
     this.#room = NaN;
     this.#openings = [];
+    this.panes = [];
+    this.alcoves = [];
+    this.balconies = [];
     this.stance.stand(x, groundY, z, rotY);
   }
 
@@ -91,6 +115,7 @@ export class Site {
 
   glaze({ x, y, w, h, arch = 0 }: Opening, z: number, room: { readonly width: number; readonly sill: number; readonly seed: number }, glazing: Glazing, joinery: number): void {
     this.keepClear({ x, y, w, h }, z);
+    this.panes.push({ ...this.stance.at(x, y, z), w, h, arch });
     if (room.seed !== this.#room) this.#rooms += 1;
     this.#room = room.seed;
     const isOwl = (this.#rooms * GOLDEN) % 1 < NIGHT_OWLS;

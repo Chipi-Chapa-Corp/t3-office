@@ -5,6 +5,7 @@ import { type OfficeLayout, type PlacedFurniture, TOWN_SEAT, WORLD_SCALE } from 
 import { GROUND_Y } from "./cityPlan.ts";
 import { CellarLid } from "./cellar/cellarLid.ts";
 import { CellarRoom } from "./cellar/cellarRoom.ts";
+import { HouseStage } from "./houses/open/houseStage.ts";
 import type { Garden } from "./gardener.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
@@ -99,6 +100,7 @@ interface Exterior {
   street: KitBatch | null;
   bystanders: Bystanders | null;
   readonly cellar: CellarRoom;
+  readonly houses: HouseStage;
   readonly lid: CellarLid;
   jets: FountainJets | null;
   songbirds: Songbirds | null;
@@ -190,7 +192,8 @@ export class WorldStage {
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
-    const { cellar, lid } = this.#exterior!;
+    const { cellar, houses, lid } = this.#exterior!;
+    houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
@@ -360,7 +363,7 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), jets: null, songbirds: null, easterEggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -386,6 +389,7 @@ export class WorldStage {
     exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);
     exterior.batches = [
       exterior.cellar,
+      exterior.houses,
       street,
       moving,
       ...place.shops.attach(this.#kit, things),
