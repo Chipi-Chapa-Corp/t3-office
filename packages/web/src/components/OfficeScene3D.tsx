@@ -145,6 +145,7 @@ import {
   getModelLoadProgress,
   onModelsReady,
   preloadOfficeModels,
+  preloadPbrTextures,
   prioritizeFurnitureModels,
   tintNamedMaterial,
 } from "../lib/modelLoader.ts";
@@ -190,6 +191,7 @@ import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
 import { type SoundName, SOUNDS } from "../lib/audio/sounds.ts";
 import type { DeskKey } from "../lib/deskRhythm.ts";
+import { ShaderGate } from "../lib/render/shaderGate.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
 export interface SmokePuffEvent {
@@ -3406,30 +3408,28 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let sceneReadyReported = false;
     atmosphere.compilePostProcessing();
     reachLaunchStage("graphics");
-    const compiledDrawables = new WeakSet<THREE.Object3D>();
-    let compiling = false;
-    const compileFirstShaders = (): boolean => {
-      if (compiling) return false;
-      const uncompiled = renderGraph.firstToCompile().filter((drawable) => !compiledDrawables.has(drawable));
-      if (uncompiled.length === 0) return true;
-      compiling = true;
-      void atmosphere.compile(uncompiled).then(() => {
-        for (const drawable of uncompiled) compiledDrawables.add(drawable);
-        compiling = false;
-      });
-      return false;
-    };
+    const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
     let unmounted = false;
     const compileHiddenShaders = async () => {
       for (const drawable of renderGraph.allToCompile()) {
-        if (compiledDrawables.has(drawable)) continue;
+        if (shaderGate.isOpenFor(drawable)) continue;
         await new Promise(requestAnimationFrame);
         if (unmounted) return;
-        await atmosphere.compile([drawable]);
+        await shaderGate.request([drawable]);
       }
+    };
+    const isFirstFrameCompiled = (): boolean => {
+      const drawables = renderGraph.firstToCompile();
+      void shaderGate.request(drawables);
+      return drawables.every(shaderGate.isOpenFor);
+    };
+    const hideUncompiled = () => {
+      void shaderGate.request(renderGraph.visibleToCompile())?.then(() => (renderer.shadowMap.needsUpdate = true));
+      renderGraph.keepVisible(shaderGate.isOpenFor);
     };
     scene.updateMatrixWorld(true);
     void preloadOfficeModels();
+    if (!experiment) preloadPbrTextures(renderer);
     const unsubModels = onModelsReady(() => {
       rebuildAllWorldAndAssets(true);
       reachLaunchStage("world");
@@ -7200,10 +7200,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         sceneReadyReported ||
         (worldRef.current !== null &&
           (!worldStage || worldStage.isReady) &&
-          compileFirstShaders() &&
+          isFirstFrameCompiled() &&
           !propsRef.current.covered &&
           (propsRef.current.selfId === null || localPosRef.current !== null));
-      if (drawsFrame) atmosphere.render();
+      if (drawsFrame) {
+        hideUncompiled();
+        atmosphere.render();
+      }
       programKeeper.keepNew(renderer.info.programs!);
       if (drawsFrame && !sceneReadyReported) {
         sceneReadyReported = true;
