@@ -27,7 +27,8 @@ function standHolding(kind: string, isUsed: boolean) {
   root.updateMatrixWorld(true);
   const body = bearerBodyOf(gaitBodyOf(root, skeleton), skeleton);
   const store = new ThingStore();
-  const bearers = new ThingBearers(store, EMPTY_SKY);
+  const bounces: number[] = [];
+  const bearers = new ThingBearers(store, EMPTY_SKY, (_id, { y }) => bounces.push(y));
   const id = `${kind}:one`;
   store.update({ id, step: isUsed ? 1 : 0, place: { type: "held", by: "me", isUsed } });
   const pose = (seconds: number, pace: number) => {
@@ -41,13 +42,14 @@ function standHolding(kind: string, isUsed: boolean) {
     root.updateMatrixWorld(true);
     return bearers.carriageOf("me", id)!;
   };
-  return { root, body, store, bearers, id, pose };
+  return { root, body, store, bearers, bounces, id, pose };
 }
 
 function heldAs({ carry, use }: ThingSpec, isUsed: boolean): Hold | null {
   if (carry.type !== "held") return null;
   if (!isUsed) return carry;
   if (use.type === "raise") return use.hold(1);
+  if (use.type === "throw") return use.windUp;
   return use.type === "read" ? use.hold : null;
 }
 
@@ -87,6 +89,38 @@ describe.each(Object.entries(KINDS).filter(([, { use }]) => use.type === "consum
     expect(atTheMouth).toBeGreaterThan(0.25);
     expect(pose(1, 0).motion.used).toBeLessThan(0.05);
   });
+});
+
+it("somebody else is seen bouncing the basketball on the floor while they walk, and with it in both hands when they stand", () => {
+  const { root, body, bounces, pose } = standHolding("basketball", false);
+  pose(3, 3);
+  expect(bounces.length).toBeGreaterThanOrEqual(4);
+  for (const y of bounces) expect(y - root.position.y).toBeLessThan(0.3);
+  const { matrix } = pose(1.5, 0);
+  const grips = heldAs(KINDS.basketball!, false)!.hands;
+  body.arms.forEach(({ hand }, i) => {
+    expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(...grips[i]!).applyMatrix4(matrix))).toBeLessThan(GRASPED);
+  });
+  const before = bounces.length;
+  pose(2, 0);
+  expect(bounces).toHaveLength(before);
+});
+
+it("the leg of whoever stands at a kicked ball swings for a moment, but not at a ball in the air", () => {
+  const { root, body, bearers, pose } = standHolding("apple", false);
+  const { rotation } = body.legs[0].hip;
+  const swungBy = (height: number, seconds: number) => {
+    pose(1, 0);
+    bearers.kickFrom([root.position.x + Math.sin(YAW) * 0.5, root.position.y + height, root.position.z + Math.cos(YAW) * 0.5], 1);
+    for (let time = 0; time < seconds; time += DT) {
+      rotation.x = 0;
+      pose(DT, 0);
+    }
+    return -rotation.x;
+  };
+  expect(swungBy(0.14, 0.1)).toBeGreaterThan(0.6);
+  expect(swungBy(1.4, 0.1)).toBeLessThan(0.1);
+  expect(Math.abs(swungBy(0.14, 0.6))).toBeLessThan(0.1);
 });
 
 it("the arm follows a throw through and is down again half a second later, however long the frisbee flies", () => {
