@@ -6,7 +6,7 @@ import { hooded, mop } from "../typist.ts";
 import { COACH, INSIDE, TABLE } from "./sizes.ts";
 
 const [WHITE, WOOD, WOOD_DARK, BRASS, IRON, INK, PLUSH, PAPER] = [0xffffff, 0x6b4a30, 0x35241a, 0xa8833f, 0x2a2e34, 0x111214, 0x6d2228, 0xd9cfb4] as const;
-const [LAMP, WATER, STEM, EAR, ENAMEL, STEEL, COLD, GREEN] = [0xffc777, 0x2f5f66, 0x8a7a3a, 0xc9a24b, 0xd8d2c0, 0x8b9096, 0xd6f0ff, 0x57f0a0] as const;
+const [LAMP, WATER, STEM, EAR, ENAMEL, STEEL, COLD, GREEN] = [0xffc777, 0x2f5f66, 0xb08d3a, 0xe0b04c, 0xd8d2c0, 0x8b9096, 0xd6f0ff, 0x57f0a0] as const;
 const UP = Math.PI / 2;
 const SIDES = [-1, 1] as const;
 const LIT = { glow: true } as const;
@@ -136,9 +136,9 @@ const cloth = [0, 0.4, 0.75, 1].map((share) => Array.from({ length: 9 }, (_, i) 
       const [x, y, high] = [(a.random() - 0.5) * 2.6, (a.random() - 0.5) * 2.6, 0.62 + a.random() * 0.36];
       const [bx, by] = [(a.random() - 0.5) * 0.24, (a.random() - 0.5) * 0.24];
       const tip: Vec = [x + bx, y + by, high];
-      a.tube([[x, y, 0], [x + bx * 0.25, y + by * 0.25, high * 0.6], tip], 0.0045, STEM, 3, { sway: 0.5, foot: 0x3a3018 });
-      a.lathe([[0.003, 0], [0.01, 0.022], [0.0065, 0.044], [0.0105, 0.066], [0, 0.112]], tip, blend(EAR, STEM, a.random() * 0.5), 4, { sway: 1, isOpen: true, smooth: 60, turn: [-by * 3.4, bx * 3.4, i], stretch: [1.25, 0.8, 1.1] });
-      a.tube([[tip[0], tip[1], high + 0.07], [tip[0] + bx * 0.6, tip[1] + by * 0.6, high + 0.2]], 0.0014, EAR, 3, { sway: 1 });
+      a.tube([[x, y, 0], [x + bx * 0.25, y + by * 0.25, high * 0.6], tip], 0.0045, STEM, 3, { sway: 0.5, foot: 0x3a3018, smooth: 180 });
+      a.lathe([[0.003, 0], [0.01, 0.022], [0.0065, 0.044], [0.0105, 0.066], [0, 0.112]], tip, blend(EAR, STEM, a.random() * 0.5), 4, { sway: 1, isOpen: true, smooth: 180, turn: [-by * 3.4, bx * 3.4, i], stretch: [1.25, 0.8, 1.1] });
+      a.tube([[tip[0], tip[1], high + 0.07], [tip[0] + bx * 0.6, tip[1] + by * 0.6, high + 0.2]], 0.0014, EAR, 3, { sway: 1, smooth: 180 });
     }
     return a;
   },

@@ -70,6 +70,19 @@ describe("walking through the last train", () => {
     expect(you.rehearsal.walk(1, 0)).toBe(false);
   });
 
+  it("keeps the noon inside the field, and out of it when the kitchen blows sleep over the wheat", () => {
+    const you = new Traveller();
+    const isNoon = () => you.rehearsal.shown.get("noon_sky");
+    you.board();
+    you.passTheConductor();
+    expect(isNoon()).toBe(false);
+    you.walk(middleOf(you.berth("field")));
+    expect(isNoon()).toBe(true);
+    you.couple("kitchen", you.train.indexOf("field") - 1);
+    you.walk(middleOf(you.berth("field")));
+    expect(isNoon()).toBe(false);
+  });
+
   it("is brought to its last stop on foot by one person", () => {
     const you = new Traveller();
     const { rehearsal } = you;

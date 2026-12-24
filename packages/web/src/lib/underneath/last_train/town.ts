@@ -93,7 +93,7 @@ export const TOWN_MODELS = {
     for (let line = 0; line < 23; line += 1) {
       const y = -12.8 + line * 0.34 + a.random() * 0.12;
       const wide = 0.02 + a.random() ** 2 * 0.09;
-      stripe(a, sweep(23, (share) => [-21.8 + share * 43.6, bend(-21.8 + share * 43.6, y) + 0.05 * Math.sin(share * 11 + line)]), (share) => wide * (0.5 + 0.5 * Math.sin(share * 9 + line * 2) ** 2), 0.004, blend(GRAIN, WOOD, a.random() * 0.45));
+      stripe(a, sweep(20, (share) => [-21.8 + share * 43.6, bend(-21.8 + share * 43.6, y) + 0.05 * Math.sin(share * 11 + line)]), (share) => wide * (0.5 + 0.5 * Math.sin(share * 9 + line * 2) ** 2), 0.004, blend(GRAIN, WOOD, a.random() * 0.45));
     }
     for (const [x, y, size] of knots) for (let ring = 1; ring < 4; ring += 1) stripe(a, sweep(15, (share) => [x + Math.cos(share * TAU) * size * 0.2 * ring, y + Math.sin(share * TAU) * size * 0.13 * ring]), () => 0.05, 0.005, GRAIN);
     stripe(a, sweep(40, (share) => [-22 + share * 44, 4]), () => 18, 0.007, GREEN);

@@ -7,7 +7,7 @@ import { Guide } from "../guide.ts";
 import { Moves } from "../moves.ts";
 import { chime, GATE_FALLS, LIFT_BELL, PLANK_FALLS, strike } from "../other_office/sounds.ts";
 import { berthAt, type Berth, berthsOf, CARRIAGES, type Carriage, carryOver, LENGTH, type Train } from "./carriages.ts";
-import { BEANSTALK, CLOCK, coachStands, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, inTown, LAMPS_ALONG, lampOf, middleOf, PASSER, PLATFORM, ROOF, TABLE_OUT, TERMINUS, THERMOS, TOY_UP, toySpot, TRAIN_STANDS } from "./dress.ts";
+import { BEANSTALK, CLOCK, coachStands, DOOR_AT, dressNoon, dressRoof, dressStation, dressTerminus, dressTrain, inTown, LAMPS_ALONG, lampOf, middleOf, NOON_PIECES, PASSER, PLATFORM, ROOF, TABLE_OUT, TERMINUS, THERMOS, TOY_UP, toySpot, TRAIN_STANDS } from "./dress.ts";
 import { BELONGINGS, type Belonging, DEEDS, find, FIRST_RIDE, isWithinReach, type Journey, lift, readJourney, readRide, setDown, writeRide } from "./journey.ts";
 import { COACH, CONDUCTOR, GREAT_CLOCK, INSIDE, STATION, TABLE, TOY } from "./sizes.ts";
 import { MATCHES, MOON, onStreet, TOWN, TOWN_ON_TABLE, townAt } from "./townPlan.ts";
@@ -38,7 +38,7 @@ const BRAKE: Vec = [3.62, 1, 0.2];
 type Numbered<Name extends string> = `${Name}${number}`;
 
 interface TrainNames extends Names {
-  readonly moving: Numbered<"hand" | "rain" | "streak" | "tunnel" | "toy" | "giant_town" | "giant_shell"> | "toy_engine" | "giant_table" | "passer" | "conductor" | "conductor_arm" | "conductor_cap" | "old_ticket" | "brake" | Belonging;
+  readonly moving: Numbered<"hand" | "rain" | "streak" | "tunnel" | "toy" | "giant_town" | "giant_shell"> | (typeof NOON_PIECES)[number] | "toy_engine" | "giant_table" | "passer" | "conductor" | "conductor_arm" | "conductor_cap" | "old_ticket" | "brake" | Belonging;
   readonly gate: "conductor" | "engine";
   readonly footing: Numbered<"berth">;
   readonly voice: keyof typeof VOICES;
@@ -48,13 +48,17 @@ interface TrainNames extends Names {
 const numbered = <Name extends string, Value>(name: Name, count: number, value: (i: number) => Value) =>
   Object.fromEntries(Array.from({ length: count }, (_, i) => [`${name}${i}`, value(i)])) as Record<Numbered<Name>, Value>;
 
+const BLINDS = 0.9;
+
 const gloom = (color: number, from: number, to: number, strength: number, ambient: number, edge = 0, moon = 0): Air => ({ edge: { color: 0x9fc0d8, strength: edge }, dark: 1, moon, colour: 0.78, fog: { color, from, to }, ambient: { color: ambient, strength } });
 const AIRS = {
   platform: gloom(0x0b1210, 14, 120, 0.28, 0x8aa3a6, 0.4),
   carriage: gloom(0x050608, 9, 62, 0.22, 0x9a8f86),
   dim: gloom(0x030406, 3, 22, 0.12, 0x5a6a86),
   asleep: gloom(0x030407, 5, 34, 0.12, 0x6f84a8),
-  field: gloom(0x0a1020, 26, 95, 0.55, 0x8ea4d8, 1, 1),
+  night: gloom(0x0a1020, 26, 95, 0.55, 0x8ea4d8, 1, 1),
+  glare: { ...gloom(0xffffff, 0.4, 16, 7, 0xffffff), colour: 1 },
+  noon: { ...gloom(0xfff0cf, 26, 170, 2.4, 0xfff0d0), colour: 1.08 },
   giants: gloom(0x120c07, 40, 300, 0.4, 0xc09a72),
   roof: gloom(0x0b1018, 12, 90, 0.5, 0x7f92b0, 1, 0.8),
   terminus: gloom(0x070a12, 30, 210, 0.3, 0x9db0dc, 0.6, 0.5),
@@ -80,11 +84,13 @@ class LiveTrain {
   #carried: number | null = null;
   #walker = WALKER.front - 20;
   #isRestarting = false;
+  #noonSince: number | null = null;
 
   constructor(live: LiveElsewhere<TrainNames>) {
     this.#live = live;
     this.#ride = readRide(live.brief);
     this.#berths = berthsOf(this.#ride.train);
+    for (const piece of NOON_PIECES) live.show(piece, false);
     if (lastSeen?.copy === live.copy) this.#carried = 0;
     this.#berths.forEach((berth, i) => {
       if (berth.weather.isEndless) live.lay(`berth${i}`, { ...floorOf(berth), drift: () => ({ across: this.#pull, out: 0 }) });
@@ -119,7 +125,7 @@ class LiveTrain {
     this.#layBelongings(journey);
     this.#act(you, berth, journey, clock);
     this.#sing(you.at, berth, journey);
-    this.#breathe(you.at, berth, journey, isLit);
+    this.#breathe(you.at, berth, journey, isLit, clock);
     this.#live.lead(this.#guide.lead(this.#nextDoor(you.at), -QUARTER, clock));
     this.#arrive(you, journey, clock);
     this.#before = clock;
@@ -369,16 +375,22 @@ class LiveTrain {
     });
   }
 
-  #breathe(you: Vec, berth: Berth | null, journey: Journey, isLit: boolean): void {
+  #breathe(you: Vec, berth: Berth | null, journey: Journey, isLit: boolean, clock: number): void {
+    const isNoon = berth?.carriage === "field" && !berth.weather.isAsleep;
+    if (isNoon !== (this.#noonSince !== null)) {
+      this.#noonSince = isNoon ? clock : null;
+      for (const piece of NOON_PIECES) this.#live.show(piece, isNoon);
+    }
     const air = isAt(you, PLATFORM.out) ? AIRS.platform
       : isAt(you, ROOF.out) ? AIRS.roof
       : isAt(you, TERMINUS.out) ? AIRS.terminus
       : berth?.weather.isEndless && !isLit ? AIRS.dim
       : this.#isOpenOutside(berth, journey) ? AIRS.giants
-      : berth?.carriage === "field" ? AIRS.field
+      : this.#noonSince !== null ? (clock - this.#noonSince < BLINDS ? AIRS.glare : AIRS.noon)
+      : berth?.carriage === "field" ? AIRS.night
       : berth?.weather.isAsleep ? AIRS.asleep
       : AIRS.carriage;
-    this.#live.breathe(air, air === AIRS.dim ? 0.25 : 0.7);
+    this.#live.breathe(air, air === AIRS.dim || air === AIRS.glare ? 0.25 : air === AIRS.noon ? 3.2 : 0.7);
     this.#berths.forEach((one, i) => this.#live.shine(i, one.weather.isEndless && !isLit ? 0 : lampOf(one).strength));
   }
 
@@ -467,6 +479,7 @@ export default {
         ...numbered("toy", CARRIAGES.length, () => ({ asset: "toy_coach", at: [0, TOY_UP, 0] as Vec })),
         giant_table: { asset: "model_table", at: HIDDEN },
         ...numbered("giant_town", TOWN.length, (i) => ({ ...TOWN[i]!, at: HIDDEN })),
+        ...dressNoon(field),
         passer: { asset: "passer", at: HIDDEN },
         ...numbered("giant_shell", 5, () => ({ asset: "shell", at: HIDDEN })),
         toy_engine: { asset: "engine", at: HIDDEN },

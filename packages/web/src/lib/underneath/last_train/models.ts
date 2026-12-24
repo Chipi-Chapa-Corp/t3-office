@@ -1,6 +1,7 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { airy, block, pillar, stating } from "../solids.ts";
 import { INTERIOR_MODELS } from "./interiors.ts";
+import { NOON_MODELS } from "./noon.ts";
 import { INSIDE, STATION, TABLE } from "./sizes.ts";
 import { STAFF_MODELS } from "./staff.ts";
 import { STATION_MODELS } from "./station.ts";
@@ -27,6 +28,7 @@ export const MODELS = {
     tea_table: [pillar(0.36, 0.75)],
     model_table: [block(-TABLE.long / 2, TABLE.long / 2, -TABLE.wide / 2, TABLE.wide / 2, TABLE.high)],
   }),
+  ...stating(NOON_MODELS, airy("noon_sky", "noon_sun", "noon_cloud", "prairie", "wheat_back", "scarecrow")),
   ...stating(TOWN_MODELS, {
     ...airy("town_ground", "match_lamp", "brush_tree", "painted_folk", "empty_base"),
     house_low: [block(-1.45, 1.45, -1.2, 1.2, 2.3)],

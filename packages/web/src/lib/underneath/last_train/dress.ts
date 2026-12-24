@@ -2,7 +2,7 @@ import type { Piece } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Berth, Carriage, Train } from "./carriages.ts";
 import { LENGTH } from "./carriages.ts";
-import { COACH, COACH_WINDOWS, INSIDE, STATION, TABLE, TOY } from "./sizes.ts";
+import { COACH, COACH_WINDOWS, INSIDE, NOON, STATION, TABLE, TOY } from "./sizes.ts";
 import { townAt, TOWN_ON_TABLE } from "./townPlan.ts";
 
 const QUARTER = Math.PI / 2;
@@ -16,6 +16,7 @@ export const TABLE_OUT = -0.85;
 export const TRACK_OUT = TABLE_OUT + 0.22;
 export const TOY_UP = TABLE.high + 0.014 + 1.08 * TOY.scale;
 export const BEANSTALK = 1.05;
+const NOON_SUN: Vec = [17, 13, -10];
 export const THERMOS: Vec = [1.05, 2.1, -1.1];
 export const TRAIN_STANDS = 42.3;
 export const coachStands = (slot: number): number => TRAIN_STANDS - 6.5 - LENGTH.gangway - COACH.long / 2 - slot * (COACH.long + LENGTH.gangway);
@@ -24,7 +25,7 @@ export const PASSER = { out: PLATFORM.out + STATION.track + 1.518, up: 0.84, sho
 export const LAMPS_ALONG = [-55, -43, -31, -19, -7, 5, 17, 29, 41, 53] as const;
 export const CLOCK: Vec = [DOOR_AT + 2.3, 3.55, PLATFORM.out - 0.9];
 
-const over = (piece: Piece): Piece => ({ ...piece, at: [piece.at[0], INSIDE.high - piece.at[1], -piece.at[2]], pitch: (piece.pitch ?? 0) + Math.PI });
+const over = (piece: Piece): Piece => ({ ...piece, at: [piece.at[0], INSIDE.high - piece.at[1], -piece.at[2]], turn: -(piece.turn ?? 0), pitch: (piece.pitch ?? 0) + Math.PI });
 const sectionsOf = ({ from, to }: Berth): number[] => {
   const count = Math.round((to - from) / INSIDE.section);
   return Array.from({ length: count }, (_, i) => from + ((i + 0.5) * (to - from)) / count);
@@ -43,7 +44,7 @@ const FURNISH: Readonly<Record<Carriage, Furnish>> = {
     { asset: "seats", at: [across, 0, 0] },
     ...[-1, 1].flatMap((side): Piece[] => ((i * 3 + side + 4) % 4 === 0 ? [] : [{ asset: "reader", at: [across - 0.72, 0, side * 0.95], turn: QUARTER }, { asset: "umbrella", at: [across - 0.62, 1.72, side * 0.9], roll: 0.1 * side }, { asset: "lantern", at: [across - 0.3, 1.28, side * 0.74] }])),
   ],
-  field: (across) => [-1, 0, 1].flatMap((row): Piece[] => (row === 0 ? [{ asset: "path", at: [across, 0, 0] }] : [1, 2, 3].map((far): Piece => ({ asset: "wheat", at: [across, -0.02, row * (0.65 + (far - 0.5) * INSIDE.section)], turn: far * QUARTER })).concat({ asset: "wheat", at: [across + 0.6, -0.03, row * (0.75 + INSIDE.section / 2)], turn: QUARTER / 2 + row }))),
+  field: (across) => [-1, 0, 1].flatMap((row): Piece[] => (row === 0 ? [{ asset: "path", at: [across, 0, 0] }] : [1, 2, 3].map((far): Piece => ({ asset: "wheat", at: [across, -0.02, row * (NOON.path + (far - 0.5) * INSIDE.section)], turn: far * QUARTER })).slice(0, 1).concat([1, 2, 3].map((far) => ({ asset: "wheat_back", at: [across, -0.02, row * (NOON.path + (far - 0.5) * INSIDE.section)], turn: row > 0 ? Math.PI : 0 }))))),
   long: (across) => [{ asset: "door_row", at: [across, 0, 0] }],
   kitchen: (across, i) => {
     if (i === 1) return [{ asset: "kitchen_units", at: [across, 0, -HALF + 0.32] }, { asset: "tea_table", at: [across + 0.4, 0, 0.95] }, { asset: "reader", at: [across - 0.35, 0, 0.98], turn: QUARTER }, { asset: "cake", at: [across + 0.3, 0.75, 0.8] }];
@@ -86,12 +87,31 @@ function dressBerth(berth: Berth): Piece[] {
   ];
 }
 
+export const NOON_PIECES = ["noon_sky", "noon_sun", "prairie_left", "prairie_right", "cloud_near", "cloud_far", "cloud_high", "cloud_behind", "scarecrow"] as const;
+
+export function dressNoon(berth: Berth): Record<(typeof NOON_PIECES)[number], Piece> {
+  const middle = middleOf(berth);
+  const vast = (scale = 1): Vec => [NOON.scale * scale, NOON.scale * scale, NOON.scale * scale];
+  const cloud = (across: number, up: number, out: number, scale: number): Piece => ({ asset: "noon_cloud", at: [middle + across, up, out], turn: Math.atan2(-across, -out), scale: vast(scale) });
+  const pieces = {
+    noon_sky: { asset: "noon_sky", at: [middle, 0, 0], scale: vast() },
+    noon_sun: { asset: "noon_sun", at: [middle + NOON_SUN[0], NOON_SUN[1], NOON_SUN[2]], scale: vast() },
+    prairie_left: { asset: "prairie", at: [middle, 0, 0], scale: vast() },
+    prairie_right: { asset: "prairie", at: [middle, 0, 0], turn: Math.PI, scale: vast() },
+    cloud_near: cloud(24, 6.5, 13, 1.5),
+    cloud_far: cloud(38, 9, -21, 2),
+    cloud_high: cloud(27, 15, 3, 1.2),
+    cloud_behind: cloud(-28, 8, -14, 1.8),
+    scarecrow: { asset: "scarecrow", at: [middle + 3.1, 0, -2.2], turn: -0.3 },
+  } satisfies Record<(typeof NOON_PIECES)[number], Piece>;
+  return berth.weather.isUpsideDown ? (Object.fromEntries(Object.entries(pieces).map(([name, piece]) => [name, over(piece)])) as typeof pieces) : pieces;
+}
+
 const skies = (berth: Berth): Piece[] => {
   const middle = middleOf(berth);
   const down = berth.weather.isUpsideDown;
   return [
-    ...[-26, 0, 26].map((x): Piece => ({ asset: "stars", at: [middle + x, down ? -9 : 17, 0], pitch: down ? Math.PI : 0 })),
-    { asset: "moon", at: [middle - 9, down ? -8 : 11, -24] },
+    ...(berth.weather.isAsleep ? [...[-26, 0, 26].map((x): Piece => ({ asset: "stars", at: [middle + x, down ? -9 : 17, 0], pitch: down ? Math.PI : 0 })), { asset: "moon", at: [middle - 9, down ? -8 : 11, -24] } satisfies Piece] : []),
     ...(berth.weather.isWet ? [{ asset: "beanstalk", at: [middle, 0, BEANSTALK] } satisfies Piece] : []),
   ];
 };
@@ -108,7 +128,8 @@ export function lampOf(berth: Berth): Lamp {
   const middle = middleOf(berth);
   const color = LAMPLIGHT[carriage];
   const down = weather.isUpsideDown;
-  if (carriage === "field") return { at: [middle - 3, down ? -3.5 : 6, -5], reach: 40, color, strength: 90 };
+  if (carriage === "field" && weather.isAsleep) return { at: [middle - 3, down ? -3.5 : 6, -5], reach: 40, color, strength: 90 };
+  if (carriage === "field") return { at: [middle + NOON_SUN[0], down ? INSIDE.high - NOON_SUN[1] : NOON_SUN[1], down ? -NOON_SUN[2] : NOON_SUN[2]], reach: 110, color: 0xfff1cc, strength: 260 };
   if (carriage === "kitchen") return { at: [middle - 0.65, down ? INSIDE.high - 1.2 : 1.2, down ? 0.75 : -0.75], reach: 8, color, strength: 5 };
   return { at: [middle, down ? 1 : 2.1, 0], reach: weather.isEndless ? 40 : 11, color, strength: weather.isAsleep ? 1.5 : 4.2 };
 }

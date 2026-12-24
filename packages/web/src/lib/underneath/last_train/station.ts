@@ -3,7 +3,7 @@ import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { ANSWER, QUESTION } from "../motif.ts";
 import { lining } from "../lining.ts";
-import { print } from "../print.ts";
+import { type Line, print, ribbon } from "../print.ts";
 import { COACH, COACH_WINDOWS, GREAT_CLOCK, STATION } from "./sizes.ts";
 
 const [TILE, TILE_DARK, GROUT, IRON, BRASS, STONE, STONE_DARK] = [0x9fa79a, 0x3f5a55, 0x2f3533, 0x23272d, 0xa8833f, 0x5c5a55, 0x33322f] as const;
@@ -46,20 +46,11 @@ function sideOf(a: Carver, y: number, draw: () => void): void {
   a.at([0, y * 1.505, 0], [0, 0, y > 0 ? Math.PI : 0], draw);
 }
 
-type Flat = readonly (readonly [x: number, z: number])[];
-
 const STOPS = ["CHURCHYARD", "CELLAR", "HALL", "DESK 385", "OFFICE", "PLATFORM", "TOWN BELOW", "YESTERDAY"] as const;
 const STAVE: Readonly<Record<number, number>> = { 45: -0.33, 50: 0.01, 52: 0.13, 53: 0.25 };
 const SHADOW = 0x1a100b;
 
-function strip(a: Carver, path: Flat, thick: number, color: number): void {
-  a.at([0, -0.026, 0], [0, 0, 0], () => {
-    for (let i = 1; i < path.length; i += 1) {
-      const [[ax, az], [bx, bz]] = [path[i - 1]!, path[i]!];
-      a.box([Math.hypot(bx - ax, bz - az) + thick * 0.6, 0.002, thick], [(ax + bx) / 2, 0, (az + bz) / 2], color, 0, { turn: [0, -Math.atan2(bz - az, bx - ax), 0] });
-    }
-  });
-}
+const strip = (a: Carver, path: Line, thick: number, color: number): void => a.at([0, -0.027, 0], [0, 0, 0], () => ribbon(a, path, thick, color));
 
 function board(a: Carver, wide: number, high: number, color: number): void {
   a.box([wide, 0.025, high], [0, -0.0125, 0], color, 0.004);
