@@ -113,13 +113,11 @@ export interface ProgramUniforms {
 }
 
 export const SHADOW_UNIT = 0;
-export const ENVIRONMENT_UNIT = 1;
-export const REFLECTANCE_UNIT = 2;
-const FIRST_FREE_UNIT = 3;
+const LAMP_UNIT = 1;
+const FIRST_FREE_UNIT = 2;
 const RESERVED_UNITS: Readonly<Record<string, number>> = {
   directionalShadowMap: SHADOW_UNIT,
-  envMap: ENVIRONMENT_UNIT,
-  dfgLUT: REFLECTANCE_UNIT,
+  uLampVolume: LAMP_UNIT,
 };
 
 function samplerTarget(gl: WebGL, type: number): number | null {

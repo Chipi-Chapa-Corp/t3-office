@@ -1,0 +1,180 @@
+import type { Collider, ThingSpot } from "@t3-office/protocol";
+import * as THREE from "three";
+import { onRelease } from "../releases.ts";
+import { composeMatrix, type KitBatch } from "../world/kitBatch.ts";
+import { goodName, type PackedGood } from "../world/kitFormat.ts";
+import type { Kit } from "../world/kitMesh.ts";
+import type { Placement } from "../world/plan.ts";
+import { collideLoose } from "../world/solids.ts";
+import { GOOD_KINDS, type GoodKind } from "./goodKinds.ts";
+import { smallThing } from "./smallThing.ts";
+import type { ThingSpec } from "./thing.ts";
+
+export const GOODS = "goods";
+export const ARM_REACH = 2.35;
+const CELL = 4;
+const LARGEST_SHELF = 1.6;
+
+const shapes = new Map<string, PackedGood>();
+const specs = new Map<string, ThingSpec>();
+
+onRelease(() => {
+  shapes.clear();
+  specs.clear();
+});
+
+export function knowGoodsOf(kit: Kit): void {
+  for (const shelf of kit.names) kit.goodsOf(shelf).forEach((shape, i) => shapes.set(goodName(shelf, i), shape));
+}
+
+type Stretch = readonly [across: number, up: number, out: number];
+
+const EVEN: Stretch = [1, 1, 1];
+const inHundredths = (size: number): string => `${size < 0 ? "n" : ""}${Math.abs(Math.round(size * 100))}`;
+
+function writeStretch(scale: Placement["scale"]): string[] {
+  const [across, up] = typeof scale === "number" ? [scale, scale] : scale;
+  if (Math.round(across * 100) === 100) return [];
+  return [`${up === across ? "u" : "s"}${inHundredths(across)}`];
+}
+
+function readStretch(part: string): Stretch {
+  const across = Number(part.slice(1)) / 100;
+  if (part.startsWith("u")) return [across, across, across];
+  return part.startsWith("s") ? [across, 1, 1] : EVEN;
+}
+
+export const nameOfPlace = ({ asset, scale, x, y, z }: Placement): string => [asset, ...writeStretch(scale), ...[x, y, z].map(inHundredths)].join("-");
+const cellOf = (x: number, z: number): string => `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`;
+
+const idOf = (shelf: string, good: number): string => `${GOODS}:${shelf}-${good + 1}`;
+
+function partsOf(id: string): { readonly shelf: string; readonly asset: string; readonly stretch: Stretch; readonly good: number } {
+  const parts = id.slice(GOODS.length + 1).split("-");
+  return { shelf: parts.slice(0, -1).join("-"), asset: parts[0]!, stretch: readStretch(parts[1]!), good: Number(parts.at(-1)) - 1 };
+}
+
+export function goodSpec(id: string): ThingSpec | null {
+  const { asset, stretch, good } = partsOf(id);
+  const name = goodName(asset, good);
+  const key = `${name} ${stretch.join(" ")}`;
+  const known = specs.get(key);
+  if (known) return known;
+  const shape = shapes.get(name);
+  if (!shape) return null;
+  const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind], stretch);
+  specs.set(key, spec);
+  return spec;
+}
+
+type ShelfBatch = Pick<KitBatch, "leaveOut">;
+type RoomAt = (x: number, z: number) => unknown;
+
+interface Shelf {
+  readonly name: string;
+  readonly placement: Placement;
+  readonly batch: ShelfBatch;
+  readonly index: number;
+}
+
+export interface LooseGood {
+  readonly id: string;
+  readonly spec: ThingSpec;
+  readonly spot: ThingSpot;
+  readonly colliders: readonly Collider[];
+  readonly isVacant: false;
+}
+
+const place = new THREE.Matrix4();
+const at = new THREE.Vector3();
+const turn = new THREE.Quaternion();
+const scale = new THREE.Vector3();
+const own = new THREE.Quaternion();
+
+function spotOf({ placement }: Shelf, { foot, turn: turned }: PackedGood, lift: number): ThingSpot {
+  place.copy(composeMatrix(placement, 1));
+  own.set(...turned);
+  at.set(0, lift, 0).applyQuaternion(own).add(new THREE.Vector3(...foot)).applyMatrix4(place);
+  place.decompose(scale, turn, scale);
+  turn.multiply(own);
+  return { at: at.toArray(), turn: [turn.x, turn.y, turn.z, turn.w] };
+}
+
+export class Shelves {
+  readonly #kit: Kit;
+  readonly #roomAt: RoomAt;
+  readonly #byName = new Map<string, Shelf>();
+  readonly #cells = new Map<string, Shelf[]>();
+  readonly #lying = new Map<Shelf, readonly LooseGood[]>();
+  #emptied: ReadonlySet<string> = new Set();
+
+  constructor(kit: Kit, roomAt: RoomAt) {
+    this.#kit = kit;
+    this.#roomAt = roomAt;
+    knowGoodsOf(kit);
+  }
+
+  add(placements: readonly Placement[], batch: ShelfBatch): void {
+    placements.forEach((placement, index) => {
+      const { asset, x, z } = placement;
+      if (this.#kit.goodsOf(asset).length === 0) return;
+      const shelf = { name: nameOfPlace(placement), placement, batch, index };
+      this.#byName.set(shelf.name, shelf);
+      const cell = cellOf(x, z);
+      const others = this.#cells.get(cell);
+      if (others) others.push(shelf);
+      else this.#cells.set(cell, [shelf]);
+    });
+  }
+
+  homeOf(id: string): ThingSpot | null {
+    const { shelf: name, asset, good } = partsOf(id);
+    const shelf = this.#byName.get(name);
+    const spec = goodSpec(id);
+    return shelf && spec ? spotOf(shelf, this.#kit.goodsOf(asset)[good]!, spec.rests.put.roll === 0 ? spec.rests.put.lift : 0) : null;
+  }
+
+  around(x: number, z: number, reach: number, isAway: (id: string) => boolean): LooseGood[] {
+    const found: LooseGood[] = [];
+    const room = this.#roomAt(x, z);
+    for (let across = -1; across <= 1; across += 1) for (let along = -1; along <= 1; along += 1) {
+      for (const shelf of this.#cells.get(cellOf(x + across * CELL, z + along * CELL)) ?? []) {
+        const { placement } = shelf;
+        if (Math.hypot(placement.x - x, placement.z - z) > reach + LARGEST_SHELF || this.#roomAt(placement.x, placement.z) !== room) continue;
+        for (const good of this.#goodsOn(shelf)) if (Math.hypot(good.spot.at[0] - x, good.spot.at[2] - z) < reach && !isAway(good.id)) found.push(good);
+      }
+    }
+    return found;
+  }
+
+  #goodsOn(shelf: Shelf): readonly LooseGood[] {
+    const known = this.#lying.get(shelf);
+    if (known) return known;
+    const colliders = collideLoose([shelf.placement]);
+    const goods = this.#kit.goodsOf(shelf.placement.asset).flatMap(({ foot }, i): LooseGood[] => {
+      const id = idOf(shelf.name, i);
+      const [spec, spot] = [goodSpec(id)!, this.homeOf(id)!];
+      return foot[1] > ARM_REACH ? [] : [{ id, spec, spot, colliders, isVacant: false }];
+    });
+    this.#lying.set(shelf, goods);
+    return goods;
+  }
+
+  bodies(isAway: (id: string) => boolean): Collider[] {
+    return collideLoose([...this.#byName.values()].flatMap(({ name, placement }) => (isAway(idOf(name, 0)) ? [] : [placement])));
+  }
+
+  empty(away: Iterable<string>): void {
+    const missing = new Map<string, PackedGood[]>();
+    for (const id of away) {
+      const { shelf, asset, good } = partsOf(id);
+      const taken = this.#byName.has(shelf) && this.#kit.goodsOf(asset)[good];
+      if (taken) missing.set(shelf, [...(missing.get(shelf) ?? []), taken]);
+    }
+    for (const name of new Set([...this.#emptied, ...missing.keys()])) {
+      const { batch, index } = this.#byName.get(name)!;
+      batch.leaveOut(index, missing.get(name) ?? []);
+    }
+    this.#emptied = new Set(missing.keys());
+  }
+}

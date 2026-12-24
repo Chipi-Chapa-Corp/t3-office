@@ -6,6 +6,7 @@ import {
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   JANITOR_RECOVER_MS,
+  WALKS_LIKE_A_PLAYER,
   type GraffitiStroke,
   type JanitorState,
   type Point2D,
@@ -112,7 +113,7 @@ describe("JanitorController knockout", () => {
     expect(janitor.getState().phase).toBe("sleeping");
     janitor.knockOut(Math.PI, 200);
     const { x, y, droppedMop } = janitor.getState();
-    expect(isNavPointWalkable(buildOfficeNavGrid(layout), x, y)).toBe(true);
+    expect(isNavPointWalkable(buildOfficeNavGrid(layout, [], WALKS_LIKE_A_PLAYER), x, y)).toBe(true);
     expect(droppedMop).toBeNull();
   });
 

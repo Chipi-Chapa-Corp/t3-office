@@ -20,7 +20,7 @@ import { type Bounds, depthOf, footprintsOf, walkFrom } from "./testing/floorPla
 const TOUCH = 0.07;
 const STANDING = 0.35;
 const MOST_CORNERS = 30_000;
-const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, doorX: -1.5, paint: 0, seed: 1 };
+const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }] };
 const benches = new BenchStore(() => undefined, () => 0);
 const OUT_OF_EARSHOT = new THREE.Vector3(0, 100, 0);
 const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
@@ -49,6 +49,8 @@ function live(household: Household) {
   let deeds: Deed[] = [];
   const running = venue.run({
     room: ROOM,
+    inWorld: new THREE.Matrix4(),
+    sculpt: () => () => undefined,
     notes: {
       read: (name) => notes.get(name) ?? null,
       write: (name, work) => void (work === "" ? notes.delete(name) : notes.set(name, { id: name, work, by: "you", at: clock * 1000 })),
