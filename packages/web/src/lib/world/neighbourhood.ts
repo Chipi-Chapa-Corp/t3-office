@@ -8,6 +8,7 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
+import type { Lamp } from "../render/lampVolume.ts";
 import { canopiesOf } from "../weather/canopies.ts";
 import type { Canopy } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
@@ -24,7 +25,7 @@ import { type Footprint, frameCity, Place } from "./place.ts";
 import { collideProps, openColliders } from "./solids.ts";
 import type { Vehicle } from "./vehicles/roofWalk.ts";
 import { boundsOf, type Quad } from "./plan.ts";
-import { lampsIn, type RoomLamp } from "./shopRooms.ts";
+import { lampsIn } from "./shopRooms.ts";
 import { type Carrier, type TownSeat, TownSeats } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
@@ -146,7 +147,7 @@ export class Neighbourhood extends Place<Shops> {
     return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.shops.coverAt(x, z, y);
   }
 
-  lampsNear(x: number, z: number, y: number): readonly RoomLamp[] {
+  lampsNear(x: number, z: number, y: number): readonly Lamp[] {
     const { cellar } = this.plan;
     return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.shops.lampsNear(x, z, y);
   }
