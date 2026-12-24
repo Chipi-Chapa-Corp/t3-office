@@ -422,8 +422,6 @@ export const WORLD_SOLIDS = {
     { x: 0.262, z: -0.312, halfW: 0.038, halfD: 0.063, round: 0, bottom: 1.2, top: 1.236 },
     { x: 0.638, z: -0.325, halfW: 0.037, halfD: 0.05, round: 0, bottom: 1.2, top: 1.236 },
   ],
-  electric_guitar: [
-  ],
   duck_drake: [
     { x: 0, z: 0.188, halfW: 0.05, halfD: 0.113, round: 0, bottom: 0, top: 0.277 },
     { x: 0, z: -0.038, halfW: 0.025, halfD: 0.037, round: 0, bottom: 0, top: 0.277 },
@@ -442,6 +440,8 @@ export const WORLD_SOLIDS = {
   duck_hen: [
     { x: 0, z: 0.188, halfW: 0.05, halfD: 0.113, round: 0, bottom: 0, top: 0.277 },
     { x: 0, z: -0.038, halfW: 0.025, halfD: 0.037, round: 0, bottom: 0, top: 0.277 },
+  ],
+  electric_guitar: [
   ],
   espresso_counter: [
     { x: 0, z: 0, halfW: 1.025, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
