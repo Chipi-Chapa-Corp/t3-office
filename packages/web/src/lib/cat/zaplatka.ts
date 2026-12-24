@@ -3,8 +3,9 @@ import * as THREE from "three";
 import { publicAssetUrl } from "../appUrl.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { unpackFigure } from "../people/figures.ts";
+import { smooth } from "../people/form.ts";
 import { CAT_PACK, unpackCat } from "./catPack.ts";
-import { journey } from "./journey.ts";
+import { type Moment, blendMoments, journey } from "./journey.ts";
 import { Manner } from "./manner.ts";
 import { POSES } from "./poses.ts";
 import { type Pose, bendCat, createBones, writeCat } from "./rig.ts";
@@ -14,6 +15,7 @@ const EARSHOT = 8;
 const SETTLED_AFTER_MS = 2000;
 const WATCHED = { from: 5, within: Math.cos(0.16) } as const;
 const HEAD_HEIGHT = 0.3;
+const TURNS_ROUND_MS = 320;
 
 const sight = new THREE.Vector3();
 const between = new THREE.Vector3();
@@ -25,6 +27,10 @@ export class Zaplatka {
   readonly #manner = new Manner();
   #isNear = true;
   #voice: number | null = null;
+  #plan: CatPlan | null = null;
+  #now: Moment | null = null;
+  #before: { readonly moment: Moment; readonly at: number } | null = null;
+  isUnderWay = false;
 
   constructor(softShadow: THREE.Texture) {
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.6), new THREE.MeshBasicMaterial({ map: softShadow, transparent: true, depthWrite: false }));
@@ -45,13 +51,19 @@ export class Zaplatka {
   }
 
   follow(plan: CatPlan, now: number): boolean {
-    const { x, y, z, heading, pose } = journey(plan, now);
+    if (plan !== this.#plan && this.#now) this.#before = { moment: this.#now, at: now };
+    const goal = journey(plan, now);
+    const turned = this.#before ? (now - this.#before.at) / TURNS_ROUND_MS : 1;
+    this.#now = this.#before && turned < 1 ? blendMoments(this.#before.moment, goal, smooth(0, 1, turned)) : goal;
+    this.#plan = plan;
+    const { x, y, z, heading, pose } = this.#now;
     this.root.visible = true;
     this.root.position.set(x, y, z);
     this.root.rotation.y = heading;
     this.pose = pose;
     const stage = catStage(plan, now);
-    return stage.kind !== "resting" || stage.sinceMs < SETTLED_AFTER_MS;
+    this.isUnderWay = stage.kind !== "resting" || stage.sinceMs < SETTLED_AFTER_MS;
+    return this.isUnderWay;
   }
 
   hear(x: number, z: number): void {

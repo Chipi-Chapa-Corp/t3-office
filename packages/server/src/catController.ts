@@ -11,16 +11,19 @@ import {
   catArrivesAt,
   catGroundPoint,
   catStage,
+  hasClearLineOfSight,
   findNearestWalkablePoint,
   findOfficePath,
 } from "@t3-office/protocol";
 
-const TICK_MS = 1000;
+const TICK_MS = 100;
 const CAT_RADIUS = 7;
 const REACHES = 30;
 const STEP_BACK = 0.35;
 const ELBOW_ROOM = 15;
 const TROTS = 0.25;
+const FEET = { seenFrom: 60, passWithin: 12, treadWithin: 14, slowest: 0.02 } as const;
+const ASIDE = { steps: [32, 22], waitsMs: 1500, calmMs: 900 } as const;
 const MINUTE = 60_000;
 
 type Rest = Exclude<CatDoing, "stand">;
@@ -55,10 +58,15 @@ interface Place {
   readonly doings: readonly Rest[];
 }
 
+export interface Walker extends Point2D {
+  readonly id: string;
+}
+
 export interface CatControllerOptions {
   readonly getLayout: () => OfficeLayout;
   readonly getFurniture: () => readonly PlacedFurniture[];
   readonly getSitters: () => readonly Point2D[];
+  readonly getWalkers: () => readonly Walker[];
   readonly onPlan: (plan: CatPlan) => void;
   readonly random?: () => number;
   readonly now?: () => number;
@@ -82,6 +90,9 @@ export class CatController {
   #plan: CatPlan;
   #place: Place | null = null;
   #restsUntil: number;
+  #goesBackTo: Place | null = null;
+  #calmUntil = 0;
+  #seen: { readonly at: number; readonly walkers: ReadonlyMap<string, Point2D> } = { at: 0, walkers: new Map() };
   #timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: CatControllerOptions) {
@@ -97,6 +108,10 @@ export class CatController {
     return this.#plan;
   }
 
+  getLyingPoint(): Point2D | null {
+    return this.#plan.spot.height === 0 && catStage(this.#plan, this.#options.now()).kind === "resting" ? this.#plan.spot : null;
+  }
+
   start(): void {
     this.#timer = setInterval(() => this.tick(), TICK_MS);
     this.#timer.unref();
@@ -106,7 +121,49 @@ export class CatController {
     if (this.#timer) clearInterval(this.#timer);
   }
 
+  #feetComing(): Point2D | null {
+    const { getWalkers, now } = this.#options;
+    const [at, was] = [now(), this.#seen];
+    const walkers = getWalkers();
+    this.#seen = { at, walkers: new Map(walkers.map(({ id, x, y }) => [id, { x, y }])) };
+    const stage = catStage(this.#plan, at);
+    if (at < this.#calmUntil || at === was.at || (stage.kind === "resting" ? this.#plan.spot.height > 0 : stage.kind !== "walking")) return null;
+    const cat = catGroundPoint(this.#plan, at);
+    const [reach, within] = stage.kind === "resting" ? [0, FEET.treadWithin] : [FEET.seenFrom, FEET.passWithin];
+    for (const { id, x, y } of walkers) {
+      const last = was.walkers.get(id);
+      if (!last) continue;
+      const [vx, vy] = [(x - last.x) / (at - was.at), (y - last.y) / (at - was.at)];
+      const speed = Math.hypot(vx, vy);
+      if (speed < FEET.slowest) continue;
+      const [toX, toY] = [cat.x - x, cat.y - y];
+      const nearestIn = Math.max(0, Math.min(reach / speed, (toX * vx + toY * vy) / speed ** 2));
+      if (Math.hypot(toX - vx * nearestIn, toY - vy * nearestIn) > within) continue;
+      const side = toX * vy - toY * vx > 0 ? 1 : -1;
+      return { x: (vy / speed) * side, y: (-vx / speed) * side };
+    }
+    return null;
+  }
+
+  #stepAside({ x, y }: Point2D): void {
+    const { getLayout, getFurniture, now, onPlan } = this.#options;
+    const [startsAt, was] = [now(), this.#plan];
+    const grid = buildOfficeNavGrid(getLayout(), getFurniture(), { agentRadius: CAT_RADIUS });
+    const here = catGroundPoint(was, startsAt);
+    const target = [1, -1].flatMap((side) => ASIDE.steps.map((step) => ({ x: here.x + x * step * side, y: here.y + y * step * side }))).find((to) => hasClearLineOfSight(grid, here.x, here.y, to.x, to.y));
+    if (!target) return;
+    const from: CatSpot = catStage(was, startsAt).kind === "resting" ? was.spot : { ...here, height: 0, angle: was.spot.angle, doing: "stand" };
+    this.#goesBackTo = this.#place ?? this.#goesBackTo;
+    this.#place = null;
+    this.#plan = { startsAt, from, path: [here, target], pace: "trot", spot: { ...target, height: 0, angle: Math.atan2(target.x - here.x, target.y - here.y), doing: "stand" } };
+    this.#calmUntil = catArrivesAt(this.#plan) + ASIDE.calmMs;
+    this.#restsUntil = catArrivesAt(this.#plan) + ASIDE.waitsMs;
+    onPlan(this.#plan);
+  }
+
   tick(): void {
+    const comes = this.#feetComing();
+    if (comes) return this.#stepAside(comes);
     const { getFurniture, getSitters, now } = this.#options;
     const sitters = getSitters();
     const places = getFurniture().flatMap(placesOn).filter(({ spot }) => sitters.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > ELBOW_ROOM));
@@ -124,8 +181,10 @@ export class CatController {
     const start = findNearestWalkablePoint(grid, ground.x, ground.y);
     const from = isResting ? was.spot : { ...ground, height: 0, angle: was.spot.angle, doing: "stand" as const };
     const untried = places.filter(({ furnitureId }) => furnitureId !== this.#place?.furnitureId);
-    while (untried.length > 0) {
-      const place = untried.splice(Math.floor(random() * untried.length), 1)[0]!;
+    const back = untried.findIndex(({ spot }) => spot.x === this.#goesBackTo?.spot.x && spot.y === this.#goesBackTo.spot.y);
+    this.#goesBackTo = null;
+    for (let next = back; untried.length > 0; next = -1) {
+      const place = untried.splice(next < 0 ? Math.floor(random() * untried.length) : next, 1)[0]!;
       const { spot, doorstep, doings } = place;
       const path = [start, ...findOfficePath(grid, start, doorstep)].filter(({ x, y }, i, all) => i === 0 || x !== all[i - 1]!.x || y !== all[i - 1]!.y);
       const end = path.at(-1)!;
