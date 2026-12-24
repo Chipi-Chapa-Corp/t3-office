@@ -57,10 +57,10 @@ const SECTIONS: readonly Section[] = [
     icon: Shirt,
     rows: [
       { slot: "top", label: "Style" },
+      { slot: "print", label: "Print", isHidden: (look) => !canShowPrint(look) },
       { slot: "topColor", label: "Colour" },
       { slot: "topAccent", label: "Second colour" },
       { slot: "topPattern", label: "Pattern" },
-      { slot: "print", label: "Print", isHidden: (look) => !canShowPrint(look) },
       { slot: "sleeves", label: "Sleeves", isHidden: (look) => !areSleevesRolled({ ...look, sleeves: "rolled" }) },
     ],
   },

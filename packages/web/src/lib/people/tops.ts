@@ -100,7 +100,7 @@ function openFront(tailor: Tailor): void {
 const MAKERS: Readonly<Record<Look["top"], (tailor: Tailor) => void>> = {
   tee(tailor) {
     tailor.bodice({ slack: 0.004, neck: 0.012 });
-    tailor.collarBand(0.0665, 1.334, 0.0085, 0.0062, tailor.trim(0.1));
+    tailor.collarBand(0.0665, 1.332, 0.0125, 0.0062, tailor.trim(0.1), 0.011);
     printOn(tailor);
     for (const side of SIDES) tailor.sleeve(side);
   },
