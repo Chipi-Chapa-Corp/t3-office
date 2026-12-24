@@ -22,7 +22,7 @@ const TILL: Vec = [3.4, 0, -1.4];
 export const REGISTER: Vec = [TILL[0] - 0.2, 1.15, TILL[2] + 0.45];
 export const JAR: Vec = [TILL[0] + 0.05, 1.02, TILL[2] - 0.52];
 const PENDANTS = [[-3.1, -2, TERRACOTTA], [2.3, -2.1, SAGE], [-3.3, -8, MUSTARD], [3.7, -7.6, TERRACOTTA]] as const;
-const PORTRAITS = [[-4.1, 0xb5703c], [-5.35, 0xe9b777], [-6.6, 0x5a4638]] as const;
+const PORTRAITS = [["biscuit", LEFT, -4.1, 1.95, 1.25], ["thistle", LEFT, -5.35, 2.05, 1.1], ["professor", LEFT, -6.6, 1.95, 1.25], ["comet", LEFT, -7.75, 2.1, 1.1], ["houdini", RIGHT, -4.15, 2, 1.1], ["unknown", RIGHT, -8.75, 2.75, 0.9]] as const;
 const SOCKETS = [[LEFT + 0.04, -2.45, UP], [RIGHT - 0.04, -4.1, -UP], [RIGHT - 0.04, -6.3, -UP]] as const;
 const FENCE = 1;
 
@@ -109,7 +109,7 @@ function buildShop(): Piece[] {
     ...ON_THE_BAR,
     { asset: "leash_rack", at: [LEFT + 0.02, 2.3, -1.45], turn: UP },
     ...TREATS.map((tint, i): Piece => ({ asset: "leash", at: [LEFT + 0.07, 2.3, -1.45 - ((i + 0.5) / 6 - 0.5) * 1.02], turn: UP + i * 0.35 - 0.8, tint, scale: [1, 0.86 + (i % 3) * 0.14, 1] })),
-    ...PORTRAITS.map(([out, tint]): Piece => ({ asset: "portrait", at: [LEFT + 0.03, 1.95, out], turn: UP, tint })),
+    ...PORTRAITS.map(([who, wall, out, up, size]): Piece => ({ asset: `portrait_${who}`, at: [wall, up, out], turn: -Math.sign(wall) * UP, scale: [size, size, size] })),
     { asset: "tree", at: [TREE.x, 0, TREE.z] },
     { asset: "parrot_stand", at: STAND.at, turn: Math.PI },
     { asset: "stool", at: STAND.stool },

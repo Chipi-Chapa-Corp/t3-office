@@ -141,15 +141,6 @@ export const SHELL = {
     a.ball(0.075, [0, 0, 0.1], 0xffe6b0, 2, LIT);
     return a;
   },
-  portrait: () => {
-    const a = new Carver(4412, 0);
-    a.good("picture", () => {
-      a.box([0.52, 0.03, 0.62], [0, -0.015, 0], OAK, 0.012);
-      a.box([0.44, 0.012, 0.54], [0, -0.028, 0], 0xffffff, 0, { paint: true });
-      paw(a, 0, -0.03, 0.1, -0.036, CREAM);
-    });
-    return a;
-  },
   rug: () => {
     const a = new Carver(4413, 0);
     a.box([1.5, 0.95, 0.018], [0, 0, 0.009], 0xc9653f, 0.006);

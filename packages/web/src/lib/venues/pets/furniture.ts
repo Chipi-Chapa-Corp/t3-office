@@ -230,8 +230,8 @@ export const FURNITURE = {
   tree: () => {
     const a = new Carver(4607, 0.6);
     const bark = 0x8a6547;
-    a.lathe([[0.36, 0], [0.38, 0.06], [0.36, 0.3], [0.33, 0.32]], [0, 0, 0], TERRACOTTA, 20);
-    a.cylinder(0.31, 0.02, [0, 0, 0.3], 0x4a3a2c, 0, 18);
+    a.lathe([[0.36, 0], [0.38, 0.06], [0.36, 0.3], [0.34, 0.32], [0.315, 0.31], [0.31, 0.27]], [0, 0, 0], TERRACOTTA, 20, { isOpen: true });
+    a.cylinder(0.312, 0.02, [0, 0, 0.265], 0x4a3a2c, 0, 18);
     a.tube([[0, 0, 0.2], [0.05, 0.02, 0.8], [-0.03, 0, 1.4], [0.04, -0.03, 2.0], [0, 0, 2.62]], 0.062, bark, 13, { smooth: 80 });
     for (const [x, up, z] of BRANCHES) {
       const from = up - 0.34;

@@ -35,8 +35,8 @@ function budgie(): Carver {
 
 function budgieFolded(): Carver {
   const a = new Carver(4204, 0.02);
-  for (const side of SIDES) pelt(a, BUDGIE_WING.slice(side < 0 ? 0 : 2, side < 0 ? 2 : 4), { from: [side * 0.022, -0.004, 0.05], to: [side * 0.009, 0.048, -0.094], girth: 0.025, rows: 9, columns: 7, coat: "soft" }, ([, , z]) => fade(INK, LEMON, z, 0.026, 0.044));
-  plumes(a, BUDGIE_WING, wingOf({ from: [0.0215, 0, 0.036], to: [0.0135, 0.034, -0.052], reach: 0.03, rows: 8, abreast: [4, 3], long: 0.0225, wide: [0.0062, 0.0056], tonesAt: () => [INK, LEMON] }));
+  for (const side of SIDES) pelt(a, BUDGIE_WING.slice(side < 0 ? 0 : 2, side < 0 ? 2 : 4), { from: [side * 0.022, -0.004, 0.05], to: [side * 0.009, 0.048, -0.094], girth: 0.025, rows: 9, columns: 7, coat: "soft" }, ([, , z]) => fade(INK, 0x5a5638, z, 0.026, 0.044));
+  plumes(a, BUDGIE_WING, wingOf({ from: [0.0215, 0, 0.044], to: [0.0135, 0.034, -0.052], reach: 0.03, rows: 8, abreast: [4, 3], long: 0.0225, wide: [0.0062, 0.0056], tonesAt: () => [INK, LEMON] }));
   for (const side of SIDES) for (let i = 0; i < 4; i += 1) blade(a, [side * (0.02 - i * 0.0022), 0.024 + i * 0.006, -0.04], [side * (0.0105 - i * 0.002), 0.048 + i * 0.004, -0.098 - i * 0.007], [side * 0.8, 0.55, 0.2], 0.0046, INK, 0x8a9a5c);
   return a;
 }

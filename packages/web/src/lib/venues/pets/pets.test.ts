@@ -196,6 +196,7 @@ class Visit {
     const ignore = () => undefined;
     const room: LiveRoom = {
       room: { halfWidth: 5, back: -12, front: 0, height: 4.2, deep: 0.5, doorX: 0, paint: 0, seed: 1, parts: [{ x0: -5, x1: 5, z0: -12, z1: 0 }] },
+      isTaken: () => false,
       inWorld: new THREE.Matrix4(),
       notes: {
         read: (name) => this.benches.get(name) ?? null,
