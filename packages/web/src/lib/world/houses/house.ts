@@ -2,7 +2,7 @@ import type { Glazing } from "../facadeShader.ts";
 import { type Finish, fromLeft, type Opening } from "../masonry.ts";
 import type { Address, Building } from "../plan.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
-import { roomBehind } from "./yard.ts";
+import { isReachedFromYard, roomBehind } from "./yard.ts";
 
 export const REVEAL = 0.2;
 export const TOWER = { reach: 1.95, inset: 0.8, apothem: 1.4 } as const;
@@ -107,7 +107,7 @@ export function surveyLots(buildings: readonly Building[]): ReadonlyMap<Building
   const known = rows.findIndex(({ address }) => address !== null);
   const first = known < 0 ? 1 : NUMBERS[rows[known]!.address!] - known * 2;
   const numberAt = (i: number) => (first + i * 2 + rows.length * 2) % (rows.length * 2);
-  return new Map(rows.map((b, i) => [b, { number: numberAt(i), ...flanksOf(b, rows), behind: b.address ? 0 : roomBehind(b, buildings) }]));
+  return new Map(rows.map((b, i) => [b, { number: numberAt(i), ...flanksOf(b, rows), behind: b.address && !isReachedFromYard(b) ? 0 : roomBehind(b, buildings) }]));
 }
 
 export interface Reveal {

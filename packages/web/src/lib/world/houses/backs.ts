@@ -3,14 +3,14 @@ import { seeded } from "../random.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { climb } from "./greenery.ts";
 import { type Front, glazePane, type Hole, type House, raiseStoreys } from "./house.ts";
-import { balcony, drape, furnish, IRON, sill, surround } from "./ornaments.ts";
-import { fitsShed, isYard, planYard, type Shed } from "./yard.ts";
+import { balcony, drape, furnish, IRON, sill, surround, WASHING } from "./ornaments.ts";
+import { fitsShed, isReachedFromYard, isYard, planYard, type Shed } from "./yard.ts";
+import { raiseYardPerch } from "./yardPerch.ts";
 
 const DEPTH = 0.14;
 const PIPE = 0x4a4d55;
 const METER = 0xb9bcc0;
 const ROOFING = 0x4d5a5a;
-const WASHING = [0xefe9dc, 0xefe9dc, 0xd9e2e8, 0x7f9fb5, 0x3f5878, 0xc98a7c] as const;
 const SHEDS = [0x6b7f6a, 0x7b6046, 0x5d7484, 0x8c5a45] as const;
 const BEDROOM: Hole = { w: 0.94, h: 1.34, sill: 0.86, arch: 0 };
 const LANDING: Hole = { w: 0.62, h: 1.1, sill: 1.42, arch: 0 };
@@ -61,10 +61,16 @@ function upstairs(site: Site, house: House, side: number, rnd: () => number): vo
   const columns = Math.max(3, Math.round(w / 2.1));
   const front: Front = { w, columns, isStreet: false };
   const plain: House = { ...house, finish: { ...house.finish, plan: BLANK } };
-  raiseStoreys(site, plain, front, { depth: DEPTH, color: trim }, (_, column) => (column === 1 ? LANDING : BEDROOM), (pane) => {
+  const entry = isReachedFromYard(house.b) ? planYard(house.b).entry : null;
+  const isBesideEntry = (floor: number, column: number) => entry !== null && floor === 1 && Math.abs(((column + 0.5) * w) / columns - w / 2 - entry.x) < (entry.w + BEDROOM.w) / 2 + 0.2;
+  raiseStoreys(site, plain, front, { depth: DEPTH, color: trim }, (floor, column) => (isBesideEntry(floor, column) ? null : column === 1 ? LANDING : BEDROOM), (pane) => {
     glazePane(site, house, pane, 2.6, DEPTH);
     sill(site, pane, trim, 0.06);
-  });
+  }, (floor) => (floor === 1 ? entry : null));
+  if (entry) {
+    surround(site, entry, 0.09, 0.05);
+    return raiseYardPerch(site, house.b);
+  }
   const pick = rnd();
   if (pick < 0.3) return climb(site, side > 0 ? w * 0.1 : -w / 2, side > 0 ? w / 2 : -w * 0.1, 0, top * 0.85, rnd());
   if (pick > 0.62) return washing(site, -w / 2 + 0.3, w / 2 - 0.3, rnd);
@@ -95,7 +101,7 @@ export function raiseBack(site: Site, house: House): void {
     stone.relief(0, DOOR_ZONE - 0.08, w, 0.12, 0.05, trim);
     site.hang("wall_lantern", door.x - side * 0.8, 1.85, 0);
     stone.tube(-side * (w / 2 - 0.13), 0, 0.09, top - 0.1, 0.055, 0.055, 6, PIPE, false);
-    if (hut && fitsShed(lot.behind)) shed(site, hut, SHEDS[Math.floor(rnd() * SHEDS.length)]!);
+    if (hut && fitsShed(lot.behind) && !isReachedFromYard(b)) shed(site, hut, SHEDS[Math.floor(rnd() * SHEDS.length)]!);
     else meters(site, kitchen.x + side * 1.2);
     upstairs(site, house, side, rnd);
   });

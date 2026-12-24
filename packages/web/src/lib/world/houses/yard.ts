@@ -1,6 +1,7 @@
 import type { Opening } from "../masonry.ts";
 import type { Building } from "../plan.ts";
 import { seeded } from "../random.ts";
+import { DOOR_ZONE } from "../site.ts";
 import { gateOf } from "./groundPlan.ts";
 
 const ELBOW_ROOM = 2;
@@ -20,6 +21,7 @@ export interface Yard {
   readonly side: number;
   readonly door: Opening;
   readonly kitchen: Opening;
+  readonly entry: Opening;
   readonly gate: Opening | null;
   readonly shed: Shed | null;
 }
@@ -52,11 +54,16 @@ export function planYard(b: Building): Yard {
   const side = rnd() < 0.5 ? -1 : 1;
   const door: Opening = { x: side * (w / 2 - 0.9), y: 0, w: 0.94, h: 2.1 };
   const kitchen: Opening = { x: -side * (w / 2 - 1.1), y: 1.05, w: 1.2, h: 1.2 };
+  const entry: Opening = { x: side * (w / 2 - 1.1), y: DOOR_ZONE, w: 0.86, h: 2.05 };
   const gate = gateOf(b);
   const between = Math.abs(door.x - kitchen.x) - (door.w + kitchen.w) / 2 - 0.9;
   const hasShed = gate === null && between > NARROWEST && rnd() < 0.5;
   const shed: Shed | null = hasShed ? { x: (door.x - (side * door.w) / 2 + kitchen.x + (side * kitchen.w) / 2) / 2, w: Math.min(2, between), d: 1.15, h: 2 } : null;
-  return { side, door, kitchen, gate, shed };
+  return { side, door, kitchen, entry, gate, shed };
+}
+
+export function isReachedFromYard({ address, sign }: Building): boolean {
+  return address !== null && sign >= 0;
 }
 
 export function fitsShed(room: number): boolean {

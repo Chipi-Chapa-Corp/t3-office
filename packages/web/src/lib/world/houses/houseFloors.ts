@@ -1,6 +1,7 @@
 import { flat, type FloorPiece, type FloorPlan, slope } from "../floors.ts";
 import { BLOCK_Y } from "../levels.ts";
 import type { Building, Quad } from "../plan.ts";
+import { floorYardStair, planYardStair } from "./yardStair.ts";
 import { planGround, STEP, type Stoop } from "./groundPlan.ts";
 import { type Doorway, type HousePlan, PARTITION, STAIR, type Stairwell, type Storey, THICK } from "./housePlan.ts";
 
@@ -59,7 +60,7 @@ export function floorHouse(building: Building, { storeys, stair, flats }: HouseP
     rotY,
     pits: [],
     pieces: [
-      ...(stair.from === "street" ? [stepUp(planGround(building).stoop)] : []),
+      ...(stair.from === "street" ? [stepUp(planGround(building).stoop)] : floorYardStair(planYardStair(building))),
       flat(threshold(stair.entry, THICK.street * 2), storeys[stair.entry.storey]!.y),
       ...inside.map(({ storey, ...quad }) => flat(quad, storeys[storey]!.y)),
       ...levels.map(({ y }) => flat(stairs.landing, y)),
