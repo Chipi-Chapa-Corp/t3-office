@@ -27,6 +27,7 @@ export interface SkateparkSurfaceSample {
   readonly launchSpeedFactor: number;
   readonly isRail: boolean;
   readonly isLip: boolean;
+  readonly isDeck: boolean;
 }
 
 export interface SkateparkWallResolution {
@@ -225,6 +226,7 @@ export function sampleSkateparkSurface(
       launchSpeedFactor: 0,
       isRail: false,
       isLip: false,
+      isDeck: false,
     };
   }
 
@@ -235,6 +237,7 @@ export function sampleSkateparkSurface(
   let bestLaunch = 0;
   let isRail = false;
   let isLip = false;
+  let isDeck = false;
 
   for (const s of specs) {
     const dx = wx - s.cx;
@@ -247,6 +250,7 @@ export function sampleSkateparkSurface(
       bestLaunch = 0;
       isRail = false;
       isLip = false;
+      isDeck = true;
     }
     if (Math.abs(dx) > s.halfW || Math.abs(dz) > s.halfD) continue;
 
@@ -327,6 +331,7 @@ export function sampleSkateparkSurface(
     launchSpeedFactor: bestLaunch,
     isRail,
     isLip,
+    isDeck,
   };
 }
 

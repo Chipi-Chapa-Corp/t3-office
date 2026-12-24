@@ -1327,6 +1327,10 @@ export const WORLD_SOLIDS = {
     { x: -2.588, z: -1.737, halfW: 0.188, halfD: 0.238, round: 0, bottom: 0, top: 1.14 },
     { x: 2.588, z: -1.737, halfW: 0.188, halfD: 0.238, round: 0, bottom: 0, top: 1.14 },
   ],
+  skateboard: [
+    { x: 0, z: -0.413, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 0.152 },
+    { x: 0, z: 0.413, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 0.152 },
+  ],
   sleeve_wall: [
     { x: 0, z: -0.125, halfW: 0.675, halfD: 0.075, round: 0, bottom: 0, top: 1.928 },
     { x: 0, z: -0.15, halfW: 0.675, halfD: 0.05, round: 0, bottom: 0, top: 2.125 },

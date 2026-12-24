@@ -3499,6 +3499,14 @@ export class OfficeSoundEngine {
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.09, freqStart: 2400, freqEnd: 900, q: 0.8, peak: 0.16 * loudness, attack: 0.001, reverb: true });
   }
 
+  playSkateboardPop(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playTone({ ctx, type: "triangle", start, duration: 0.07, freqStart: 520, freqEnd: 210, peak: 0.26 * loudness, attack: 0.001, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.05, freqStart: 2100, freqEnd: 900, q: 1.1, peak: 0.24 * loudness, attack: 0.001, reverb: true });
+  }
+
   playMetalScrape(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;

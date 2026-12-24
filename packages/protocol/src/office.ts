@@ -426,7 +426,7 @@ export const FurnitureKindSchema = z.enum([
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
-export const VehicleKindSchema = z.enum(["rollerblades", "skateboard", "scooter"]);
+export const VehicleKindSchema = z.enum(["rollerblades", "scooter"]);
 export type VehicleKind = z.infer<typeof VehicleKindSchema>;
 
 export const GestureSchema = z.enum(["wave", "clap", "highFive", "thumbsUp"]);
@@ -437,7 +437,6 @@ export type Stance = z.infer<typeof StanceSchema>;
 
 export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
   rollerblades: ["backflip_360", "tornado_spin", "moonwalk_glide", "splits_jump"],
-  skateboard: ["kickflip", "heelflip_360", "christ_air", "manual_spin"],
   scooter: ["tailwhip", "barspin_flip", "superman_grab", "bri_flip"],
 };
 
