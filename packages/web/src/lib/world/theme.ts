@@ -6,6 +6,7 @@ export const THEME = {
   asphalt: 0x84868c,
   paving: 0xd9d3c8,
   brick: 0xc79a80,
+  cobble: 0xb4a898,
   gravel: 0xecd9b4,
   soil: 0xb98d62,
   water: 0x5cc3dd,
