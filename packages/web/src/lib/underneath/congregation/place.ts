@@ -31,14 +31,14 @@ const PIPE_HEIGHTS = [1.75, 1.4, 1.2, 1.05] as const;
 const DAIS_TOP = HALL.floor + DAIS.rise;
 const HIDDEN: Vec = [0, -60, 0];
 
-const HALL_AIR: Air = { dark: 1, moon: 0, colour: 0.96, fog: { color: 0x6f3512, from: 12, to: 125 }, ambient: { color: 0x7a5236, strength: 0.17 } };
+const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x3a2618, from: 20, to: 165 }, ambient: { color: 0x7a6450, strength: 0.3 } };
 const NIGHT: Air = { ...HALL_AIR, fog: { color: 0, from: 0, to: 0.6 }, ambient: { color: 0, strength: 0 } };
 
 const CANDLELIGHT = 0xffb878;
-const HALL_LAMPS: readonly RoomLight[] = [-42, -62, -81].flatMap((out, i) => SIDES.map((side) => ({ at: [side * 11, HALL.floor + 5, out] as const, reach: 27, color: 0xffa050, strength: [24, 20, 9][i]! })));
+const HALL_LAMPS: readonly RoomLight[] = [-42, -62, -81].flatMap((out, i) => SIDES.map((side) => ({ at: [side * 11, HALL.floor + 5, out] as const, reach: 27, color: 0xffc890, strength: [22, 19, 10][i]! })));
 const LIGHTS: readonly RoomLight[] = [
   { at: [-4.2, 2, -1.4], reach: 9, color: CANDLELIGHT, strength: 5 },
-  { at: [0, -4, -18], reach: 15, color: 0xffa050, strength: 9 },
+  { at: [0, -4, -18], reach: 15, color: 0xffc890, strength: 9 },
   ...LAMPS.map(({ out }) => ({ at: [STAIR.halfWidth + 1.1, HALL.floor + 1.95, out] as const, reach: 9, color: CANDLELIGHT, strength: 0 })),
   ...PEDAL.across.map((across) => ({ at: [across, DAIS_TOP + 2.2, HALL.far + 1.7] as const, reach: 8, color: 0xff8a3a, strength: 0 })),
   { at: [MUSIC_STAND[0], DAIS_TOP + 1.7, MUSIC_STAND[2] + 0.5], reach: 6, color: CANDLELIGHT, strength: 3 },
