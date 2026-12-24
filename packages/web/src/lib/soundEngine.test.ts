@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OfficeSoundEngine } from "./soundEngine.ts";
+import { type DeliverNoise, makeNoise } from "./soundNoise.ts";
 
 type AudioParamEvent =
   | { kind: "setValueAtTime"; value: number; time: number }
@@ -749,6 +750,32 @@ describe("OfficeSoundEngine", () => {
     vi.useRealTimers();
   });
 
+  it("does no sound synthesis of its own at the first key press, and starts each sound once its noise arrives", () => {
+    const orders: DeliverNoise[] = [];
+    const engine = new OfficeSoundEngine((_sampleRate, deliver) => orders.push(deliver));
+    engine.syncVinylState(true);
+    engine.unlock();
+    const ctx = getUnlockedContext();
+    expect(ctx.buffers).toHaveLength(0);
+    engine.playFootstep("stone");
+    expect(ctx.bufferSources).toHaveLength(0);
+
+    const [deliver] = orders as [DeliverNoise];
+    const delivered: (() => void)[] = [];
+    makeNoise(ctx.sampleRate, (name, channels) => delivered.push(() => deliver(name, channels)));
+    delivered.shift()!();
+    engine.playFootstep("stone");
+    expect(ctx.bufferSources.length).toBeGreaterThan(0);
+    expect(ctx.bufferSources.some(({ loop }) => loop)).toBe(false);
+    for (const arrive of delivered) arrive();
+    expect(ctx.bufferSources.some(({ loop }) => loop)).toBe(true);
+
+    engine.dispose();
+    const made = ctx.buffers.length;
+    delivered.at(-1)!();
+    expect(ctx.buffers).toHaveLength(made);
+  });
+
   it("keeps mop strokes short and unpitched even during a burst of scrub events", () => {
     const engine = new OfficeSoundEngine();
     engine.unlock();
@@ -1051,7 +1078,7 @@ describe("OfficeSoundEngine", () => {
       engine.unlock();
       const ctx = getUnlockedContext();
 
-      const noiseBuffer = ctx.buffers[0];
+      const noiseBuffer = ctx.buffers[2];
       const rainBuffer = ctx.buffers[3];
       if (!noiseBuffer || !rainBuffer) {
         throw new Error("Expected noiseBuffer and rainNoiseBuffer");
@@ -1193,7 +1220,7 @@ describe("OfficeSoundEngine", () => {
       expect(reachesTarget(oscB, masterGain)).toBe(true);
 
       expect(tireSource.loop).toBe(true);
-      expect(tireSource.buffer).toBe(ctx.buffers[0]);
+      expect(tireSource.buffer).toBe(ctx.buffers[2]);
       expect(tireSource.connections).toContain(tireFilter);
       expect(reachesTarget(tireSource, masterGain)).toBe(true);
 
@@ -3244,7 +3271,7 @@ describe("OfficeSoundEngine", () => {
       engine.dispose();
     });
 
-    it("pre-renders the 8-bar vinyl loop via OfflineAudioContext and loops without main-thread timers", async () => {
+    it("pre-renders the 8-bar vinyl loop only when the record cannot be loaded, then loops without main-thread timers", async () => {
       let offlineRenderCount = 0;
       class FakeOfflineAudioContext extends FakeAudioContext {
         readonly length: number;
@@ -3270,25 +3297,29 @@ describe("OfficeSoundEngine", () => {
       (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext =
         FakeOfflineAudioContext;
       try {
+        installSampleLoaderMock();
+        const loaded = new OfficeSoundEngine();
+        loaded.unlock();
+        loaded.syncVinylState(true);
+        await flushMicrotasks();
+        expect(offlineRenderCount).toBe(0);
+        loaded.dispose();
+
+        FakeAudioContext.instances = [];
+        installSampleLoaderMock({ failPaths: new Set([".ogg"]) });
         const engine = new OfficeSoundEngine();
         engine.unlock();
-        await Promise.resolve();
-        await Promise.resolve();
+        engine.syncVinylState(true);
+        const liveCtx = getUnlockedContext();
+        expect(liveCtx.oscillators.length).toBeGreaterThan(0);
+        await flushMicrotasks();
 
         expect(offlineRenderCount).toBe(1);
-        const liveCtx = FakeAudioContext.instances.find(
-          (inst) => !(inst instanceof FakeOfflineAudioContext),
-        )!;
-        const oscBefore = liveCtx.oscillators.length;
-        const sourcesBefore = liveCtx.bufferSources.length;
-
-        engine.syncVinylState(true);
-        expect(liveCtx.bufferSources.length).toBeGreaterThanOrEqual(sourcesBefore + 2);
         const loopingMusicSrc = liveCtx.bufferSources[liveCtx.bufferSources.length - 1]!;
         expect(loopingMusicSrc.loop).toBe(true);
         expect(loopingMusicSrc.startCalls).toHaveLength(1);
-        expect(liveCtx.oscillators.length).toBe(oscBefore);
 
+        const oscBefore = liveCtx.oscillators.length;
         vi.advanceTimersByTime(30_000);
         expect(liveCtx.oscillators.length).toBe(oscBefore);
 
