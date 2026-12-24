@@ -4,11 +4,10 @@ import type { Finish, Opening } from "../../masonry.ts";
 import type { Building, Quad } from "../../plan.ts";
 import { Site } from "../../site.ts";
 import { type HousePlan, PARTITION, THICK } from "../housePlan.ts";
-import { STAIR } from "../stairSize.ts";
+import { BANISTER, CLIMB, STAIR } from "../stairSize.ts";
 import { layStairs, type StairLevel } from "../houseFloors.ts";
 import { REVEAL } from "../house.ts";
 import { WHITE } from "../ornaments.ts";
-import { BANISTER, CLIMB } from "./hallStairs.ts";
 import { thingsIn } from "./hallThings.ts";
 
 const PLASTER = 0xe6dcc6;
@@ -30,6 +29,7 @@ const NOSING = 0.028;
 const STRING = { w: 0.34, thick: 0.02 } as const;
 const CHAIR_RAIL = { y: 0.95, h: 0.055, out: 0.03 } as const;
 const PRINTS = ["hall_print_hills", "hall_print_town", "hall_print_sea"] as const;
+const OWN_MATS = ["hall_flat_mat_red", "hall_flat_mat_green", "hall_flat_mat_blue"] as const;
 const CUPBOARD = { w: 0.6, h: 1.5, casing: 0.06 } as const;
 const HALF_PI = Math.PI / 2;
 
@@ -215,6 +215,11 @@ function buildStairwell(site: Site, { storeys, stair, flats }: HousePlan): void 
     const lit = facesOf(hall)[isLeftFree ? "right" : "left"];
     site.within(lit.x, ground, lit.z, lit.turn, () => site.hang("hall_switch", isLeftFree ? lit.length - 0.34 : 0.34, 0, 0));
   }
+  flats.forEach(({ door }, i) => {
+    if (door === entry) return;
+    const side = Math.sign((x0 + x1) / 2 - door.x);
+    site.hang(OWN_MATS[i % OWN_MATS.length]!, door.x + side * (PARTITION + 0.23), storeys[door.storey]!.y, door.z, 1, side * HALF_PI);
+  });
   site.hang("hall_lantern", (x0 + x1) / 2, top.y + top.height, (z0 + z1) / 2);
   storeys.slice(stair.lowest).forEach(({ y }, i) => {
     if (y === top.y) alongside(stairs.landing, y, (middle) => site.hang("hall_coat_hooks", middle, 0, 0, [0.85, 1, 1]));

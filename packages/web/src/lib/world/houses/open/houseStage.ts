@@ -105,7 +105,7 @@ export class HouseStage implements Fixture {
   constructor(houses: OpenHouses, buildings: readonly Building[]) {
     const lots = surveyLots(buildings);
     this.#houses = houses.list.map((house) => new RaisedHouse(house, lots.get(house.building)!.number));
-    this.root.add(...this.#houses.map(({ root }) => root));
+    for (const { root } of this.#houses) this.root.add(root);
   }
 
   approach(focus: Pick<Stance, "x" | "y" | "z">, opened: Building | null, kit: Kit | null): void {

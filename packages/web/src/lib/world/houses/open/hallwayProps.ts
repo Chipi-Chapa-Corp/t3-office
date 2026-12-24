@@ -197,6 +197,18 @@ function doormat(): Carver {
   return a;
 }
 
+const flatMat = (seed: number, wool: number) => (): Carver => {
+  const a = new Carver(seed, 0.3);
+  a.box([0.68, 0.42, 0.014], [0, 0, 0.007], wool, 0.006);
+  for (const [inset, wide, color] of [[0.045, 0.014, CREAM], [0.075, 0.008, blend(wool, 0, 0.35)]] as const) for (const side of SIDES) {
+    a.box([0.68 - inset * 2, wide, 0.0024], [0, side * (0.21 - inset), 0.0145], color);
+    a.box([wide, 0.42 - inset * 2, 0.0024], [side * (0.34 - inset), 0, 0.0145], color);
+  }
+  for (const x of [-0.15, 0, 0.15]) for (const [size, color] of [[0.085, CREAM], [0.05, blend(wool, 0, 0.35)]] as const) a.box([size, size, 0.0016 + (0.09 - size) * 0.02], [x, 0, 0.0146], color, 0, { turn: [0, 0, UP / 2] });
+  for (const side of SIDES) along(26, 0.4, (y) => a.box([0.024, 0.005, 0.004], [side * 0.35, y, 0.004], CREAM, 0, { turn: [0, 0, (a.random() - 0.5) * 0.5] }));
+  return a;
+};
+
 function lightSwitch(): Carver {
   const a = new Carver(9112, 0.1);
   a.box([0.078, 0.008, 0.112], [0, -0.004, 1.2], BRASS, 0.004);
@@ -219,6 +231,9 @@ export const HALLWAY_PROPS = {
   hall_cupboard_door: cupboardDoor,
   hall_flat_door: flatDoor,
   hall_front_door: frontDoor,
+  hall_flat_mat_blue: flatMat(9121, 0x3a4a6b),
+  hall_flat_mat_green: flatMat(9122, 0x3f5d4a),
+  hall_flat_mat_red: flatMat(9123, 0x8a3b34),
   hall_handrail: handrail,
   hall_print_hills: print("hills", WALNUT),
   hall_print_sea: print("sea", OAK),
