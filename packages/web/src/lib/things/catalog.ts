@@ -103,7 +103,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
 
 export function assembleThings(carved: readonly (readonly [string, PackedGeometry])[]): [string, PackedGeometry][] {
   const parts = new Map(carved);
-  const whole = Object.values(KINDS).filter(({ model }) => !parts.has(model));
+  const whole = Object.values(KINDS).filter(({ model, pieces, rests }) => !parts.has(model) && pieces(rests.put.motion).every(({ asset }) => asset !== model));
   return [
     ...parts,
     ...whole.map(({ model, pieces, rests }): [string, PackedGeometry] => {
