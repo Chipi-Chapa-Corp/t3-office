@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
-import * as THREE from "three";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { eat, type Mover, tableware } from "./eating.ts";
@@ -29,13 +28,15 @@ function openBar() {
     pose: (name) => void posed.add(name),
     signal: () => undefined,
     shine: () => undefined,
-    bend: (_, bend) => bend({ skeleton, bearer, spotOf: (joint) => joint.getWorldPosition(new THREE.Vector3()).toArray() }),
+    bend: (_, bend) => bend(skeleton, bearer),
     direct: () => undefined,
+    hang: () => undefined,
+    inRoom: ({ x, y, z }) => [x, y, z],
   };
   const running = eat(live, [[0, 2]], [0, 0, -3.7]);
   const sit = (stool: number, id = "you"): Guest => ({ id, at: [0, 0, -2], seat: `stool-${stool}-1`, isYou: id === "you" }) as Guest;
   const wait = (seconds: number, guests: readonly Guest[], held: readonly string[] = []) => {
-    for (const until = clock + seconds; clock < until; clock += FRAME) running.step({ dt: FRAME, clock, hour: 12, day: 1, guests, held: new Set(held) } satisfies Moment);
+    for (const until = clock + seconds; clock < until; clock += FRAME) running.step({ dt: FRAME, clock, hour: 12, day: 1, guests, passers: [], held: new Set(held) } satisfies Moment);
   };
   const tap = (code: string, guests: readonly Guest[]) => {
     wait(FRAME, guests, [code]);
