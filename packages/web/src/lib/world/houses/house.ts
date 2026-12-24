@@ -1,6 +1,6 @@
 import type { Glazing } from "../facadeShader.ts";
 import { type Finish, fromLeft, type Opening } from "../masonry.ts";
-import type { Building } from "../plan.ts";
+import type { Address, Building } from "../plan.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { roomBehind } from "./yard.ts";
 
@@ -11,6 +11,7 @@ const PASSAGE = 4.6;
 const OVERLAP = 0.4;
 const PARALLEL = 0.02;
 const NEARBY = 32;
+const NUMBERS: Readonly<Record<Address, number>> = { south_street_63: 63 };
 
 export type Side = -1 | 1;
 
@@ -103,7 +104,10 @@ function flanksOf(b: Building, rows: readonly Building[]): Pick<Lot, "left" | "r
 
 export function surveyLots(buildings: readonly Building[]): ReadonlyMap<Building, Lot> {
   const rows = buildings.filter(({ kind }) => kind === "shop" || kind === "cinema" || kind === "civic");
-  return new Map(rows.map((b, i) => [b, { number: i * 2 + 1, ...flanksOf(b, rows), behind: b.address ? 0 : roomBehind(b, buildings) }]));
+  const known = rows.findIndex(({ address }) => address !== null);
+  const first = known < 0 ? 1 : NUMBERS[rows[known]!.address!] - known * 2;
+  const numberAt = (i: number) => (first + i * 2 + rows.length * 2) % (rows.length * 2);
+  return new Map(rows.map((b, i) => [b, { number: numberAt(i), ...flanksOf(b, rows), behind: b.address ? 0 : roomBehind(b, buildings) }]));
 }
 
 export interface Reveal {
