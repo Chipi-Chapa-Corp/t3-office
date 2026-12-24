@@ -1,7 +1,6 @@
 import { createContext, memo, useContext, useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Check, Copy, Download, FileText, Film, Maximize2, Music } from "lucide-react";
 import { detectMediaKind, type T3AttachmentKind } from "@t3-office/protocol";
-export { detectMediaKind };
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { withBasePath } from "../lib/appUrl.ts";

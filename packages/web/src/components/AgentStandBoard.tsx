@@ -103,10 +103,6 @@ const KIND_LABELS: Record<AgentStandKind, string> = {
   device: "Device",
 };
 
-function normalizeDisplayUrl(rawUrl: string): string {
-  return withBasePath(rawUrl);
-}
-
 function formatPlatformLabel(platform: T3DeviceSession["platform"]): string {
   if (platform === "ios") return "iOS";
   if (platform === "android") return "Android";
@@ -124,7 +120,6 @@ function formatDeviceMetadata(device: T3DeviceSession): string {
 }
 
 function clampUnit(value: number): number {
-  if (!Number.isFinite(value)) return 0.5;
   return Math.min(1, Math.max(0, value));
 }
 
@@ -267,9 +262,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
 
   useEffect(() => {
     if (!open || activeKind !== "device" || !streamUrl || streamState !== "connecting") return;
-    let active = true;
     const check = () => {
-      if (!active) return;
       const img = streamImgRef.current;
       if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
         setFrameAspect(img.naturalWidth / img.naturalHeight);
@@ -278,10 +271,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     };
     const interval = setInterval(check, 200);
     check();
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
+    return () => clearInterval(interval);
   }, [open, activeKind, streamUrl, streamState]);
 
   useEffect(() => {
@@ -322,10 +312,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
   );
 
   const handleReconnectStream = useCallback(() => {
-    setOpenPopover("none");
     setActionNotice(null);
-    setStreamState("connecting");
-    setStreamErrorText(null);
     setStreamGen((prev) => prev + 1);
   }, []);
 
@@ -713,7 +700,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
 
     const deviceMeta = formatDeviceMetadata(activeDevice);
     const fallbackScreenshotSrc = activeDevice.screenshotUrl
-      ? normalizeDisplayUrl(activeDevice.screenshotUrl)
+      ? withBasePath(activeDevice.screenshotUrl)
       : null;
     const isAndroid = activeStreamPlatform === "android";
     const defaultAspect = isAndroid ? 9 / 20 : 9 / 19.5;
@@ -739,7 +726,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
         setOpenPopover("none");
       }
       const rect = event.currentTarget.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       pointerTrackRef.current = {
         pointerId: event.pointerId,
@@ -756,7 +742,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
       if (!track || track.pointerId !== event.pointerId) return;
       pointerTrackRef.current = null;
       const rect = event.currentTarget.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
       const endNormX = clampUnit((event.clientX - rect.left) / rect.width);
       const endNormY = clampUnit((event.clientY - rect.top) / rect.height);
       const dx = event.clientX - track.startX;
@@ -869,11 +854,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
                       setStreamState("streaming");
                     }
                   }}
-                  onError={() => {
-                    if (streamUrl) {
-                      void probeStreamFailure(streamUrl);
-                    }
-                  }}
+                  onError={() => void probeStreamFailure(streamUrl)}
                 />
               )}
 

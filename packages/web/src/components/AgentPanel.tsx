@@ -24,16 +24,16 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import type {
-  OfficeZone,
-  T3ActivityItem,
-  T3Message,
-  T3ThreadStatus,
+import {
+  detectMediaKind,
+  type OfficeZone,
+  type T3ActivityItem,
+  type T3Message,
+  type T3ThreadStatus,
 } from "@t3-office/protocol";
 import {
   ChatMarkdown,
   MediaCard,
-  detectMediaKind,
   isImageFailed,
   isImageLoaded,
   markImageFailed,
@@ -223,16 +223,9 @@ function MediaGalleryGrid({
   const loadedImages = candidateImages.filter((it) => isImageLoaded(it.url));
   const pendingImages = candidateImages.filter((it) => !isImageLoaded(it.url));
   const otherItems = useMemo(() => items.filter((it) => it.kind !== "image"), [items]);
-  const imageGroup = useMemo<readonly Preview[]>(
-    () => loadedImages.map((it) => ({ url: it.url, caption: it.name || "Image" })),
-    [loadedImages],
-  );
+  const imageGroup = loadedImages.map((it) => ({ url: it.url, caption: it.name || "Image" }));
 
   if (candidateImages.length === 0 && otherItems.length === 0) return null;
-
-  const openWithGroup = (url: string, caption?: string) => {
-    onOpenLightbox(url, caption, imageGroup.length > 1 ? imageGroup : undefined);
-  };
 
   const gridCols =
     loadedImages.length === 1 ? "is-single" : loadedImages.length === 2 ? "is-two" : "is-grid";
@@ -275,7 +268,7 @@ function MediaGalleryGrid({
                   key={item.id}
                   type="button"
                   className="media-thumb-tile"
-                  onClick={() => openWithGroup(item.url, item.name || "Image")}
+                  onClick={() => onOpenLightbox(item.url, item.name || "Image", imageGroup)}
                   title={item.name || "View image"}
                 >
                   <img
@@ -298,7 +291,7 @@ function MediaGalleryGrid({
               url={item.url}
               name={item.name}
               mimeType={item.mimeType}
-              onOpenLightbox={openWithGroup}
+              onOpenLightbox={onOpenLightbox}
               onError={onErrorItem ? () => onErrorItem(item.id) : undefined}
             />
           ))}
@@ -449,7 +442,7 @@ function ImageLightbox({
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropDismiss = useBackdropDismiss(onClose);
   const { items, index } = state;
-  const image = items[index] ?? items[0]!;
+  const image = items[index]!;
   const hasMultiple = items.length > 1;
 
   useLayoutEffect(() => {
