@@ -154,7 +154,7 @@ function lamps(a: Carver, glass: Carver, isFar: boolean): void {
 function joinHalves(a: Carver): void {
   const seam = (from: number, to: number) => {
     const steps = 9;
-    a.tube(Array.from({ length: steps + 1 }, (_, i) => hullAt(mix(from, to, i / steps), UP, 0.003)), 0.0075, PAINTED.color, 5, { paint: true });
+    a.tube(Array.from({ length: steps + 1 }, (_, i) => hullAt(mix(from, to, i / steps), UP, 0.003)), 0.0075, PAINTED.color, 4, { paint: true });
   };
   seam(1.38, HATCH.front + 0.04);
   seam(HATCH.rear - 0.05, key.ahead + 0.12);
@@ -184,7 +184,7 @@ function pipework(a: Carver): void {
   for (const s of SIDES) {
     for (const ahead of MANIFOLDS) {
       a.cylinder(0.034, 0.012, spot(ahead, s * (follow(HALF, ahead) * 0.985), 0.44), CHROME.color, 0.004, 12, { ...polish, turn: [0, s * UP, 0] });
-      a.tube([spot(ahead, s * (follow(HALF, ahead) - 0.01), 0.44), spot(ahead - 0.02, s * 0.45, 0.435), spot(ahead - 0.09, s * PIPE.side, PIPE.up + 0.03), spot(ahead - 0.16, s * PIPE.side, PIPE.up)], 0.02, CHROME.color, 8, polish);
+      a.tube([spot(ahead, s * (follow(HALF, ahead) - 0.01), 0.44), spot(ahead - 0.02, s * 0.45, 0.435), spot(ahead - 0.09, s * PIPE.side, PIPE.up + 0.03), spot(ahead - 0.16, s * PIPE.side, PIPE.up)], 0.02, CHROME.color, 7, polish);
     }
     a.tube([spot(MANIFOLDS[0] - 0.12, s * PIPE.side, PIPE.up), spot(-0.2, s * PIPE.side, PIPE.up), spot(-0.42, s * (PIPE.side + 0.03), PIPE.up - 0.01), spot(PIPE.end, s * (PIPE.side + 0.09), PIPE.up - 0.03)], 0.028, CHROME.color, 10, polish);
     a.lathe([[0.03, 0], [0.036, 0.03], [0.033, 0.035], [0.024, 0.03], [0.022, 0.004]], spot(PIPE.end + 0.015, s * (PIPE.side + 0.085), PIPE.up - 0.028), CHROME.color, 12, { ...polish, turn: [-UP, 0, 0], smooth: 60 });
@@ -194,11 +194,8 @@ function pipework(a: Carver): void {
 }
 
 function running(a: Carver): void {
-  for (const { at, track } of [wheels.front, wheels.rear]) {
-    a.tube([spot(at, -track, wheels.radius), spot(at, track, wheels.radius)], 0.022, DARK.color, 8);
-    const spring = (lift: number, half: number) => a.box([half * 2, 0.05, 0.012], spot(at + 0.07, 0, wheels.radius - 0.05 - lift), CHROME.color, 0.003, { code: CHROME.code });
-    [[0, 0.44], [0.014, 0.34], [0.028, 0.22]].forEach(([lift, half]) => spring(lift!, half!));
-  }
+  for (const { at, track } of [wheels.front, wheels.rear]) a.tube([spot(at, -track, wheels.radius), spot(at, track, wheels.radius)], 0.022, DARK.color, 8);
+  for (const [lift, half] of [[0, 0.44], [0.014, 0.34], [0.028, 0.22]] as const) a.box([half * 2, 0.05, 0.012], spot(wheels.front.at + 0.07, 0, wheels.radius - 0.05 - lift), CHROME.color, 0.003, { code: CHROME.code });
 }
 
 function printed(a: Carver): void {
@@ -209,7 +206,7 @@ function printed(a: Carver): void {
       a.ring(ROUNDEL.radius - 0.012, 0.004, [s * 0.009, 0, 0], NAVY.color, 32, 4, [0, UP, 0]);
       a.print("7", 0.15, [s * 0.0095, 0, 0], NAVY.color, [0, 0, s * UP], 0.013);
     });
-    for (const ahead of [-1.05, -0.75, -0.3, 0.25, 0.95]) a.box([0.012, 0.05, 0.03], spot(ahead, s * (follow(HALF, ahead) + 0.004), follow(BELLY, ahead) + 0.012), CHROME.color, 0.003, { code: CHROME.code });
+    for (const ahead of [-0.95, -0.1, 0.85]) a.box([0.012, 0.05, 0.03], spot(ahead, s * (follow(HALF, ahead) + 0.004), follow(BELLY, ahead) + 0.012), CHROME.color, 0.003, { code: CHROME.code });
     for (let k = 0; k < 6; k += 1) {
       const [vx, vy, vz] = hullAt(1.06 - k * 0.058, s > 0 ? 0.95 : Math.PI - 0.95, 0.001);
       a.at([vx, vy, vz], [0.3, s * 0.5, 0], () => a.quad(0.13, 0.026, [0, 0, 0.004], DARK.color, { turn: FACE_UP }));
