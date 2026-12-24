@@ -68,7 +68,7 @@ const roostUnder = ({ x, z, radius, floor }: Canopy): Crown => ({ center: new TH
 
 const TABLES: Readonly<Record<string, readonly Vec[]>> = {
   bird_bath: Array.from({ length: BIRDS_PER_FLOCK }, (_, k): Vec => [Math.cos((k / BIRDS_PER_FLOCK) * Math.PI * 2) * 0.45, 0.87, Math.sin((k / BIRDS_PER_FLOCK) * Math.PI * 2) * 0.45]),
-  bird_house: [[0, 2.11, 0.3], [0, 2.55, 0], [0.6, 0, 0.45], [-0.45, 0, 0.7], [0.1, 0, 1.05], [-0.85, 0, 0.1]],
+  bird_house: [[0, 2.11, 0.3], [0, 2.55, 0], [0.6, 0, 0.45], [-0.45, 0, 0.7], [0.1, 0, 0.95], [-0.85, 0, 0.1]],
 };
 
 interface Table {
