@@ -6,6 +6,7 @@ export * from "./arcade/moonStep.ts";
 export * from "./arcade/run.ts";
 export * from "./handwriting.ts";
 export * from "./benches.ts";
+export * from "./cat.ts";
 export * from "./look.ts";
 export * from "./office.ts";
 export * from "./pathfinding.ts";
