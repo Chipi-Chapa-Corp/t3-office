@@ -8,6 +8,8 @@ import { MODELS, stubBrowser } from "./realModels.ts";
 import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./visibleWorld.ts";
 import { walkEverywhere } from "./walkEverywhere.ts";
 
+const LOOKOUT_FLOOR = 3.9;
+
 function furnish(layout: OfficeLayout): PlacedFurniture[] {
   const bounds = getOfficeExteriorBounds(layout);
   const hall = layout.hallwayRect;
@@ -41,8 +43,9 @@ export function testWalk(name: string, layout: OfficeLayout): void {
   });
 
   it(`what looks solid is solid, and what stops a player is visible: ${name}`, () => {
-    const { reached, ...findings } = walkEverywhere(buildVisibleWorld(layout, furnish(layout), parts), layout);
+    const { reached, highest, ...findings } = walkEverywhere(buildVisibleWorld(layout, furnish(layout), parts), layout);
     expect(reached).toBeGreaterThan(5000);
-    expect(findings).toEqual({ invisibleWalls: [], walkedThrough: [], offTheGround: [] });
+    expect(highest).toBeGreaterThan(LOOKOUT_FLOOR);
+    expect(findings).toEqual({ cliffs: [], invisibleWalls: [], walkedThrough: [], offTheGround: [] });
   }, 90_000);
 }

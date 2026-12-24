@@ -44,6 +44,7 @@ flat varying vec4 vPlan;
 varying vec3 vSpot;
 flat varying vec3 vFace;
 uniform float uNight;
+uniform float uClock;
 uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
@@ -462,7 +463,8 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   if (r > 1.0) discard;
   float a = atan(p.x, p.y);
   float tick = step(abs(fract(a / 6.2832 * 12.0 + 0.5) - 0.5), 0.07) * step(0.74, r) * step(r, 0.88);
-  vec2 minuteHand = vec2(0.5, 0.866); vec2 hourHand = vec2(-0.866, 0.5);
+  vec2 turn = uClock * vec2(6.28319 / 60.0, 6.28319 / 720.0);
+  vec2 minuteHand = vec2(sin(turn.x), cos(turn.x)); vec2 hourHand = vec2(sin(turn.y), cos(turn.y));
   vec2 n = p / (size.x * 0.5);
   float hands = min(max(abs(n.x * minuteHand.y - n.y * minuteHand.x) - 0.03, max(-dot(n, minuteHand), dot(n, minuteHand) - 0.7)), max(abs(n.x * hourHand.y - n.y * hourHand.x) - 0.045, max(-dot(n, hourHand), dot(n, hourHand) - 0.48)));
   tone = mix(vec3(0.92, 0.88, 0.78), vec3(0.08, 0.1, 0.15), max(max(tick, step(0.92, r)), step(hands, 0.0)));

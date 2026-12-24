@@ -31,7 +31,7 @@ export interface Stance {
   readonly rotY: number;
 }
 
-type Footing = Pick<Stance, "x" | "z" | "rotY">;
+export type Footing = Pick<Stance, "x" | "z" | "rotY">;
 
 export function toWorldSpot({ x, z, rotY }: Footing, across: number, out: number): { readonly x: number; readonly z: number } {
   const [cos, sin] = [Math.cos(rotY), Math.sin(rotY)];

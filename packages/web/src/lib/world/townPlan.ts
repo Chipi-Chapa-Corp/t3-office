@@ -5,6 +5,7 @@ import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, overlap
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
 import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
+import { climbAt } from "./lookout.ts";
 import { hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
 import { THEME } from "./theme.ts";
 import { ROPE_SPAN } from "./townProps.ts";
@@ -41,6 +42,7 @@ export interface TownLines {
   readonly northEnd: number;
   readonly southEnd: number;
   readonly squareWest: number;
+  readonly northGate: number;
   readonly upperNorth: number;
   readonly upperSouth: number;
   readonly westStreetEast: number;
@@ -76,10 +78,15 @@ export interface Relief {
   readonly roads: Pick<Roads, "heightOn">;
   readonly paved: readonly Quad[];
   readonly blocks: readonly Quad[];
+  readonly climbs: readonly Building[];
   readonly heightAt: (x: number, z: number) => number;
 }
 
-export function levelAt({ roads, paved, blocks, heightAt }: Relief, x: number, z: number): number {
+export function levelAt({ roads, paved, blocks, climbs, heightAt }: Relief, x: number, z: number): number {
+  for (const climb of climbs) {
+    const height = climbAt(climb, x, z);
+    if (height !== null) return height;
+  }
   const isOn = (q: Quad) => inQuad(q, x, z);
   return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) ? BLOCK_Y : heightAt(x, z));
 }
@@ -92,6 +99,7 @@ export class TownPlan implements Relief {
   readonly glows: Glow[] = [];
   readonly blocks: Quad[] = [];
   readonly paved: Quad[] = [];
+  readonly climbs: Building[] = [];
   readonly things: ThingHome[] = [];
   readonly parked: ParkedCar[] = [];
   readonly paths: { readonly points: readonly Spot[]; readonly width: number }[] = [];
