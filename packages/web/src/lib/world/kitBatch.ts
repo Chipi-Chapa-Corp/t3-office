@@ -11,6 +11,7 @@ import { MATERIAL_GLSL } from "./materials.ts";
 import { textureUniforms } from "./patterns/patternTextures.ts";
 import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
+import { DRY, WETNESS_GLSL, soakBy } from "./wetness.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
@@ -23,6 +24,7 @@ const DARK = 4096;
 
 export const kitUniforms = {
   uNight: { value: 0 },
+  uWet: { value: 0 },
   uSkyHour: { value: 0 },
   uGlow: { value: 1 },
   uClock: { value: 610 },
@@ -44,7 +46,7 @@ varying vec3 vBed;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
-flat varying float vFooting;
+flat varying vec3 vFoot;
 flat varying float vState;
 ${WIND_GLSL}
 ${FOOTFALL_GLSL}
@@ -62,7 +64,7 @@ vTone = pow(tone.rgb, vec3(2.2));
 vec4 livery = getBatchingColor(kitId);
 vTint = livery.rgb;
 vState = livery.a - 1.0;
-vFooting = foot.y;
+vFoot = foot;
 #endif
 ${LEAF_CENTER_GLSL}
 vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
@@ -94,7 +96,7 @@ varying vec3 vBed;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
-flat varying float vFooting;
+flat varying vec3 vFoot;
 flat varying float vState;
 uniform float uNight;
 uniform float uGlow;
@@ -108,6 +110,7 @@ ${MATERIAL_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
+${WETNESS_GLSL}
 float leafLit = 0.0;
 vec2 leafTilt = vec2(0.0);
 vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -126,7 +129,7 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 
 const FRAGMENT_COLOR = `
 float whole = wholeness(vState) * step(vSkin, 0.5);
-bool isHidden = whole > 0.5 ? shareGone(whole) > peekGrain() : isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 || vState < -0.5 ? BEYOND_PEEK : 0.15, stopAt(vSpot), 1.0);
+bool isHidden = whole > 0.5 ? shareGone(whole) > peekGrain() : isCutAway(vec3(vSpot.x, max(vSpot.y, vFoot.y), vSpot.z), vSkin > 0.5 || vState < -0.5 ? BEYOND_PEEK : 0.15, stopAt(vSpot), 1.0);
 if (isHidden && uIsPeekable) discard;
 vec3 kitTone = mix(vTone, vec3(dot(vTone, vec3(0.2126, 0.7152, 0.0722))), uPaleness);
 vec3 kitGlow = vec3(0.0);
@@ -145,7 +148,7 @@ if (vSkin > ${DRIFT_SKIN - 0.5}) {
   kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
   kitGlow += vec3(0.004, 0.011, 0.016) * uNight;
 } else if (vSkin > 0.5 && abs(vSkin - ${BARKS.leafy}.0) > 0.5) {
-  if (isSlimmed(normalize(vNormal), normalize(vViewPosition), vSpot.y - vFooting)) discard;
+  if (isSlimmed(normalize(vNormal), normalize(vViewPosition), vSpot.y - vFoot.y)) discard;
   kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix)) * (1.0 + 0.7 * max(vFade.x, vFade.y));
 } else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
   if (vSkin > 0.5 && isFolded(dot(normalize(vNormal), normalize(vViewPosition)), length(vViewPosition))) discard;
@@ -210,7 +213,7 @@ diffuseColor.rgb = kitTone;
 `;
 
 export const UNCUT = -1;
-export type KitSetting = "office" | "street" | "shop";
+export type KitSetting = "office" | "street" | "shop" | "sheltered";
 
 function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
@@ -218,6 +221,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
     uIsPeekable: { value: setting !== "office" },
     uPaleness: { value: setting === "office" ? 0.42 : 0 },
     uLamplight: { value: setting === "shop" ? 1 : 0 },
+    uWet: setting === "street" ? kitUniforms.uWet : DRY,
   };
   material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
@@ -231,12 +235,12 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <common>", `${LEAF_LIGHT}#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;${soakBy("step(0.0, dot(normal, vViewPosition)) * (1.0 - leafLit)", "vFoot.xz", "woodOf(vTone) * (1.0 - isPaint) * step(isChrome + isGlass, 0.5)")}`);
   };
   return material;
 }
 
-export const kitMaterials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
+export const kitMaterials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop"), sheltered: createKitMaterial("sheltered") };
 const casterDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 casterDepth.defines = { KIT_CASTER: 1 };
 casterDepth.customProgramCacheKey = () => "world-kit-caster";

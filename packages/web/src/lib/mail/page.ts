@@ -57,6 +57,7 @@ class Quill {
 
 function tell({ counts, lines }: Digest, quill: Quill): PageLink[] {
   const links: PageLink[] = [];
+  quill.y += 18;
   quill.write("While you were away", INK.black, 54);
   quill.underline();
   for (const kind of KINDS) {

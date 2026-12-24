@@ -20,7 +20,7 @@ it.each([0, 8])("parks every car beside an office of %i rooms where it can drive
   const layout = createMap(rooms, 7);
   const town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
   const { lane } = town.plan.rental;
-  const homes = parkMotors(town);
+  const homes = parkMotors(town).filter(({ id }) => !id.startsWith("motor:moped-"));
   const middle = (lane.x0 + lane.x1) / 2;
   const report = homes.map((home) => {
     const others = homes.filter((other) => other !== home).map((other) => new Chassis(MODELS[other.model].handling, { ...other, y: ROAD_Y, pitch: 0, roll: 0 }).block);
@@ -42,3 +42,13 @@ it.each([0, 8])("parks every car beside an office of %i rooms where it can drive
   });
   expect(report.filter(({ hit, seconds }) => hit > 0 || seconds > 20)).toEqual([]);
 }, 60_000);
+
+it("makes a scooter of every moped at the kerb of the high street, none locked and each with its own name", () => {
+  stubBrowser();
+  const layout = createMap(3, 7);
+  const town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  const kerb = parkMotors(town).filter(({ id }) => id.startsWith("motor:moped-"));
+  expect(kerb.length).toBeGreaterThan(6);
+  expect(new Set(kerb.map(({ id }) => id)).size).toBe(kerb.length);
+  expect(kerb.every(({ model, key }) => model === "scooter" && key === null)).toBe(true);
+});

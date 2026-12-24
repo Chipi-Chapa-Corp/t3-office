@@ -215,6 +215,8 @@ export function ankleBind(side: Side): (point: Vec) => Bind {
   return ([, height]) => [ankle, knee, smooth(0.082, 0.112, height)];
 }
 
+export const HAND_COLUMNS = 14;
+
 export function handOf(body: Body, side: Side): Ring[] {
   const wrist = body.arm(side, WRIST_DROP, 0, 0);
   const [x, y, z] = [wrist[0], wrist[1], wrist[2] - 0.0245];
@@ -227,7 +229,7 @@ export function handOf(body: Body, side: Side): Ring[] {
     [0.008, 0.026, 0.075],
   ];
   const rings = palm.map(([thick, wide, drop]): Ring =>
-    turns(12).map((turn): Vec => [x + Math.sin(turn) * thick, y - drop, z + drop * 0.05 + Math.cos(turn) * wide]),
+    turns(HAND_COLUMNS).map((turn): Vec => [x + Math.sin(turn) * thick, y - drop, z + drop * 0.05 + Math.cos(turn) * wide]),
   );
   return [...rings, collapse(rings.at(-1)!)];
 }

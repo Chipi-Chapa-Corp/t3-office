@@ -67,6 +67,7 @@ export interface HandsWorld extends LeaningWorld, FlightWorld {
   readonly isAhead: (spot: { readonly x: number; readonly z: number }) => boolean;
   readonly areas: ThingAreas;
   readonly isBusy: boolean;
+  isDownstairs(x: number, z: number, y: number): boolean;
 }
 
 type HintKeys = readonly (readonly [key: string, action: string])[];
@@ -374,13 +375,16 @@ export class ThingHands {
     if (caught) this.#take(caught, world, false);
   }
 
-  #nearest({ selfId, self, elevation, sight, isAhead, isBusy }: HandsWorld, rivalDistance: number, among: readonly FoundThing[], isSeen = false): FoundThing | null {
+  #nearest(world: HandsWorld, rivalDistance: number, among: readonly FoundThing[], isSeen = false): FoundThing | null {
+    const { selfId, self, elevation, sight, isBusy } = world;
     if (isBusy || (this.#store.heldBy(selfId) && !this.#held(selfId))) return null;
+    const isBelow = world.isDownstairs(self.x * WORLD_SCALE, self.y * WORLD_SCALE, elevation);
     let best: FoundThing | null = null;
     let least = Infinity;
     for (const thing of among) {
-      if (Math.abs(thing.spot.at[1] - elevation) > SAME_STOREY || !isAhead({ x: thing.spot.at[0], z: thing.spot.at[2] })) continue;
-      const [dx, dy] = [thing.spot.at[0] / WORLD_SCALE - self.x, thing.spot.at[2] / WORLD_SCALE - self.y];
+      const [x, y, z] = thing.spot.at;
+      if (Math.abs(y - elevation) > SAME_STOREY || world.isDownstairs(x, z, y) !== isBelow || !world.isAhead({ x, z })) continue;
+      const [dx, dy] = [x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y];
       const away = Math.hypot(dx, dy);
       if (away * WORLD_SCALE > SIGHT_REACH) continue;
       const off = sight ? offCentre(sight, thing) : Infinity;

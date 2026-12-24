@@ -1,6 +1,5 @@
 import type { SolidShape } from "@t3-office/protocol";
 import { FLAT_PACKS, FLATS } from "../homes/flats/deliveries.ts";
-import { orderTextures } from "../world/kit.ts";
 import { Kit } from "../world/kitMesh.ts";
 import type { Parcel } from "../world/parcel.ts";
 import type { RaisedWalls, Venue, VenuePack } from "./venue.ts";
@@ -38,7 +37,6 @@ export class Package<Plan> {
   #failedAt = Infinity;
 
   constructor(loadPlan: () => Promise<{ readonly default: Plan }>, url: string) {
-    orderTextures();
     void fetchPack(loadPlan, url).then(
       (delivered) => {
         this.#delivered = delivered;
