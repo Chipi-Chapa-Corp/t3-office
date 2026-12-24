@@ -21,7 +21,7 @@ import {
 } from "./t3.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ShareThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -711,6 +711,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   CountThingSchema,
   DriveThingSchema,
   MakeThingSchema,
+  ShareThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,

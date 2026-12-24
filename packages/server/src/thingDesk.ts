@@ -6,6 +6,7 @@ import {
   type FurnitureKind,
   isMotor,
   type ServerMessage,
+  shareOf,
   THING_REACH,
   type ThingRequest,
   type ThingSignal,
@@ -28,6 +29,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "kick_thing",
   "count_thing",
   "make_thing",
+  "share_thing",
   "signal_thing",
 ]);
 const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop", "equip_vehicle"]);
@@ -80,13 +82,13 @@ export class ThingDesk {
       if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
       return;
     }
-    const updated = this.#carryOut(request, avatarId);
-    if (updated) {
-      this.#broadcast({ type: "thing_updated", thing: updated });
-      return;
+    const updated = [this.#carryOut(request, avatarId) ?? []].flat();
+    for (const thing of updated) this.#broadcast({ type: "thing_updated", thing });
+    if (updated.length > 0) return;
+    for (const id of request.type === "share_thing" ? [request.id, shareOf(request).piece] : [request.id]) {
+      const thing = this.#registryOf(id).get(id);
+      reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [id] });
     }
-    const thing = this.#registryOf(request.id).get(request.id);
-    reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [request.id] });
   }
 
   leave(avatarId: string): void {
@@ -108,7 +110,7 @@ export class ThingDesk {
     return isMotor(id) ? this.#motors : this.things;
   }
 
-  #carryOut(request: Exclude<ThingRequest, { type: "water_things" }>, avatarId: string): ThingState | null {
+  #carryOut(request: Exclude<ThingRequest, { type: "water_things" }>, avatarId: string): ThingState | readonly ThingState[] | null {
     const things = this.#registryOf(request.id);
     if (request.type === "put_thing") return things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
@@ -124,7 +126,8 @@ export class ThingDesk {
     const place = things.get(request.id)?.place;
     if (place?.type === "held" && !this.#office.getAvatar(place.by)) things.release(request.id);
     const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
-    const taken = isBusy ? null : things.take(request.id, avatarId, request.isUsed);
+    if (isBusy) return null;
+    const taken = request.type === "share_thing" ? things.share(request, avatarId) : things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);
     return taken;
   }
