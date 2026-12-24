@@ -1,0 +1,5 @@
+{"inputs":[
+["the shared configuration","46599679f147ddad37db999d90cdd19f118468fc"]
+],"passes":{
+"vitest run packages/checks":{"seconds":11.145,"inputs":[0]}
+}}
