@@ -49,7 +49,7 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
       a.at([0, 0, 0], [0, 0, ((i + 0.5) / 12) * TAU], () => {
         for (const z of [0.25, 0.47, 0.67]) {
           a.box([0.24, 0.02, 0.17], [0, -0.588, z], WHITE, 0.008, PAINTED);
-          a.ball(0.014, [0, -0.606, z], BRASS, 1);
+          a.ball(0.014, [0, -0.606, z], BRASS, 0);
         }
       });
     }
@@ -82,14 +82,14 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
   },
   dance_machine: () => {
     const a = new Carver(733, 0.25);
-    a.box([1.3, 1.1, 0.1], [0, -0.1, 0.05], 0x2b2946, 0.02);
+    a.box([1.3, 1.1, 0.02], [0, -0.1, 0.01], 0x2b2946, 0.005);
     for (const side of SIDES) {
-      a.at([side * 0.32, -0.12, 0.1], [0, 0, 0], () => {
+      a.at([side * 0.32, -0.12, 0.02], [0, 0, 0], () => {
         a.box([0.62, 0.8, 0.02], [0, 0, 0.005], STEEL, 0.005);
         for (const [x, y, color] of ARROWS) a.box([0.19, 0.19, 0.012], [x * 0.85, y, 0.02], color, 0.003, LIT);
         a.box([0.17, 0.17, 0.012], [0, 0, 0.02], IRON, 0.003);
       });
-      a.tube([[side * 0.62, -0.02, 0.08], [side * 0.62, -0.02, 0.92], [side * 0.18, -0.02, 0.92], [side * 0.18, 0.2, 0.7]], 0.026, 0xd9a441, 8);
+      a.tube([[side * 0.62, -0.02, 0.01], [side * 0.62, -0.02, 0.92], [side * 0.18, -0.02, 0.92], [side * 0.18, 0.2, 0.7]], 0.026, 0xd9a441, 8);
       a.box([0.24, 0.4, 1.1], [side * 0.46, 0.58, 0.55], 0x6a4fb0, 0.03);
       for (const z of [0.34, 0.76]) {
         a.cylinder(0.095, 0.02, [side * 0.46, 0.375, z], IRON, 0, 18, { turn: [UP, 0, 0] });
