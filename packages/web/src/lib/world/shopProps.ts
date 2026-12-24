@@ -43,14 +43,14 @@ function pile(a: Carver, size: Vec, at: Vec, mess: number): void {
   a.good("book", () => a.box(size, at, color, 0, { turn }), turn);
 }
 
-function jar(a: Carver, x: number, y: number, z: number, h: number, color: number, lid = BRASS): void {
+export function jar(a: Carver, x: number, y: number, z: number, h: number, color: number, lid = BRASS): void {
   a.good("jar", () => {
     turned(a, [[0.065, 0], [0.065, h - 0.015], [0.053, h]], [x, y, z], color, 8);
     disc(a, 0.055, 0.03, [x, y, z + h], lid, 8);
   });
 }
 
-function bottle(a: Carver, x: number, y: number, z: number, h: number, color: number): void {
+export function bottle(a: Carver, x: number, y: number, z: number, h: number, color: number): void {
   a.good("bottle", () => turned(a, [[0.042, 0], [0.042, h * 0.6], [0.016, h * 0.78], [0.016, h], [0, h]], [x, y, z], color, 7));
 }
 

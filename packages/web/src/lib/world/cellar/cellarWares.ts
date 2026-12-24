@@ -1,9 +1,10 @@
 import { Carver } from "../carver.ts";
 import { blend, type Vec } from "../sculptor.ts";
+import { bottle, jar } from "../shopProps.ts";
 import { along, BRASS, CREAM, IRON, OAK, REDS, SIDES, SPINES, STEEL, stool, turned, UP, WALNUT } from "../shopJoinery.ts";
-import { binder, bottle, bucket, carton, chair, coil, crate, eachCell, keyboard, monitor, paintTin, pottedPlant, roll, toolbox } from "./cellarGoods.ts";
+import { binder, bucket, carton, chair, coil, crate, eachCell, keyboard, monitor, paintTin, pottedPlant, roll, sewingTin, toolbox } from "./cellarGoods.ts";
 import { hangTools } from "./cellarTools.ts";
-import { screw } from "./knifeSwitch.ts";
+import { screw, wire } from "./knifeSwitch.ts";
 
 const NAVY = 0x33476b;
 const KRAFT = 0xb78a5a;
@@ -41,12 +42,15 @@ function shelfOffice(): Carver {
   const a = new Carver(952, 0.35);
   const [floor, low, high] = ON;
   rack(a, 1.6, "OFFICE");
-  a.good("monitor", () => monitor(a, [-0.5, 0.02, low], 0.12), turnedBy(0.12));
-  a.good("monitor", () => monitor(a, [0.02, 0.05, low], -0.18), turnedBy(-0.18));
-  carton(a, [0.42, 0.36, 0.28], [0.53, 0, low], 0.05, "CABLES");
-  a.good("box", () => carton(a, [0.34, 0.28, 0.17], [0.52, 0.02, low + 0.282], -0.14, "MICE", KRAFT), turnedBy(-0.14));
-  a.good("box", () => carton(a, [0.5, 0.38, 0.36], [-0.47, 0, floor], -0.04, "OFFICE 1"), turnedBy(-0.04));
-  a.good("box", () => carton(a, [0.38, 0.34, 0.3], [0.04, 0.01, floor], 0.07, "KEYS", KRAFT), turnedBy(0.07));
+  a.good("monitor", () => monitor(a, [-0.5, 0.02, low], 0.12, "DEAD"), turnedBy(0.12));
+  a.good("monitor", () => monitor(a, [0.02, 0.05, low], -0.18, "ALSO DEAD"), turnedBy(-0.18));
+  carton(a, [0.42, 0.36, 0.28], [0.53, 0, low], 0.05, { word: "CABLES" });
+  wire(a, [[0.33, 0.0, low + 0.2], [0.3, -0.012, low + 0.215], [0.283, -0.03, low + 0.16], [0.292, -0.06, low + 0.03], [0.27, -0.12, low + 0.006], [0.3, -0.19, low + 0.006], [0.315, -0.225, low - 0.03], [0.31, -0.232, low - 0.13]], 0.0045, 0x2b3038);
+  a.box([0.02, 0.014, 0.034], [0.31, -0.232, low - 0.145], 0x2b3038, 0.004);
+  for (const side of SIDES) a.box([0.003, 0.0015, 0.014], [0.31 + side * 0.005, -0.232, low - 0.168], BRASS);
+  a.good("box", () => carton(a, [0.34, 0.28, 0.17], [0.52, 0.02, low + 0.282], -0.14, { word: "MICE", isGnawed: true, isSealed: true }, KRAFT), turnedBy(-0.14));
+  a.good("box", () => carton(a, [0.5, 0.38, 0.36], [-0.47, 0, floor], -0.04, { word: "OFFICE", was: "KITCHEN", crushed: 0.055 }), turnedBy(-0.04));
+  a.good("box", () => carton(a, [0.38, 0.34, 0.3], [0.04, 0.01, floor], 0.07, { word: "KEYS", crushed: 0.04, isSealed: true }, KRAFT), turnedBy(0.07));
   for (const i of [0, 1, 2]) keyboard(a, [0.52, -0.05 + (i % 2) * 0.014, floor + i * 0.033], 0.05 * (i - 1), true);
   a.good("keyboard", () => keyboard(a, [0.51, -0.06, floor + 0.099], -0.08), turnedBy(-0.08));
   for (const [i, year] of ["01", "02", "03", "04", "05", "06", "07"].entries()) {
@@ -55,12 +59,7 @@ function shelfOffice(): Carver {
   }
   a.cylinder(0.1, 0.012, [0.2, -0.01, high], blend(0xc8794f, 0x000000, 0.2), 0.004, 20);
   a.good("pot_plant", () => pottedPlant(a, [0.2, -0.01, high + 0.012]));
-  a.good("tin", () => {
-    a.box([0.3, 0.2, 0.1], [0.56, -0.02, high + 0.05], TEAL, 0.014);
-    a.box([0.308, 0.208, 0.034], [0.56, -0.02, high + 0.108], blend(TEAL, 0xffffff, 0.14), 0.012);
-    a.box([0.18, 0.001, 0.046], [0.56, -0.1205, high + 0.047], CREAM);
-    a.write("BISCUITS", 0.021, [0.56, -0.1217, high + 0.047], 0x8c3f38, [0, 0, 0], 0.0013);
-  });
+  a.good("tin", () => sewingTin(a, [0.55, -0.03, high]), turnedBy(0.25));
   return a;
 }
 
@@ -73,7 +72,7 @@ function shelfPaint(): Carver {
     a.good("paint", () => paintTin(a, [x, y, z], size, color, turn), turnedBy(turn));
   }
   a.good("bucket", () => bucket(a, [0.5, 0, low]), turnedBy(0.3));
-  carton(a, [0.54, 0.38, 0.3], [-0.45, 0, floor], 0.03, "WINTER", 0xb8443f);
+  carton(a, [0.54, 0.38, 0.3], [-0.45, 0, floor], 0.03, { word: "WINTER" }, 0xb8443f);
   const bulbs = [0xffd27a, 0xff8f7a, 0x9fe0c4, 0x9cc8ff] as const;
   const string = Array.from({ length: 24 }, (_, i): Vec => [-0.45 + Math.cos(i * 0.9) * (0.08 + i * 0.005), Math.sin(i * 0.9) * 0.13, floor + 0.31 + (i % 4) * 0.008]);
   a.tube([...string, [-0.2, -0.17, floor + 0.3], [-0.17, -0.2, floor + 0.18]], 0.0035, 0x37543c, 5);
@@ -123,12 +122,8 @@ function workbench(): Carver {
   for (const x of SIDES) a.box([0.03, 0.034, 0.74], [x * 0.835, 0.29, 1.32], WALNUT, 0.004);
   along(21, 1.6, (x) => { for (let z = 1.02; z < 1.65; z += 0.076) a.quad(0.008, 0.008, [x, 0.2845, z], blend(PEGBOARD, 0x000000, 0.45)); });
   hangTools(a, 0.2848);
-  a.box([0.4, 0.09, 0.012], [0.58, 0.238, 1.12], OAK, 0.003);
-  for (const [i, x] of [0.45, 0.58, 0.71].entries()) a.good("jar", () => {
-    turned(a, [[0.034, 0], [0.038, 0.004], [0.038, 0.075], [0.031, 0.085], [0.031, 0.09]], [x, 0.235, 1.126], 0xbfd3d0, 18);
-    turned(a, [[0.0345, 0.084], [0.0345, 0.1], [0.032, 0.103], [0, 0.103]], [x, 0.235, 1.126], [0xc8463c, 0xf0c04c, 0x3f86b8][i]!, 18);
-    turned(a, [[0.0405, 0.006], [0.0405, 0.05]], [x, 0.235, 1.126], [STEEL, BRASS, 0x7a6a58][i]!, 18);
-  });
+  a.box([0.44, 0.14, 0.014], [0.6, 0.218, 1.119], OAK, 0.003);
+  for (const [i, x] of [0.46, 0.6, 0.74].entries()) jar(a, x, 0.225, 1.126, 0.1, [STEEL, BRASS, 0x7a6a58][i]!, [0xc8463c, 0xf0c04c, 0x3f86b8][i]!);
   vice(a, [0.58, -0.1, top]);
   a.good("mug", () => {
     turned(a, [[0.03, 0], [0.034, 0.004], [0.036, 0.085], [0.0375, 0.09], [0.033, 0.09], [0.031, 0.07], [0, 0.07]], [-0.24, -0.1, top], 0xe9e2d4, 22, { smooth: 40 });
@@ -175,7 +170,7 @@ function crateStack(): Carver {
   a.good("crate", () => crate(a, [-0.26, 0, step * 2], 0.06, MUSTARD), turnedBy(0.06));
   crate(a, [0.26, 0.02, 0], -0.04, MUSTARD, true);
   crate(a, [0.27, 0, step], 0.08, REDS[0]);
-  eachCell([0.27, 0, step], 0.08, (spot, i) => i !== 7 && a.good("bottle", () => bottle(a, spot, glass[(i * 5) % 3]!, i % 4 !== 3)));
+  eachCell([0.27, 0, step], 0.08, ([x, y, z], i) => i !== 7 && bottle(a, x, y, z, 0.262, glass[(i * 5) % 3]!));
   return a;
 }
 

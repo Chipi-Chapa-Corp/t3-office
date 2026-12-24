@@ -11,24 +11,65 @@ const KEYCAP = 0xe4e0d4;
 const TERRACOTTA = 0xc8794f;
 const SHADOW = 0x000000;
 
-export function carton(a: Carver, [w, d, h]: Vec, at: Vec, turn: number, print: string, color = CARTON): void {
-  const [front, inside, edge] = [-d / 2, blend(color, SHADOW, 0.45), blend(color, 0xffffff, 0.18)];
+export interface Story {
+  readonly word: string;
+  readonly was?: string;
+  readonly crushed?: number;
+  readonly isGnawed?: true;
+  readonly isSealed?: true;
+}
+
+function crushedCorner(w: number, y0: number, y1: number, crushed: number): [number, number][] {
+  const front = crushed > 0 ? [[w / 2 - crushed, y0], [w / 2 - crushed * 0.72, y0 + crushed * 0.5], [w / 2 - crushed * 0.3, y0 + crushed * 0.45], [w / 2, y0 + crushed * 0.95]] as [number, number][] : [[w / 2, y0]] as [number, number][];
+  return [[-w / 2, y0], ...front, [w / 2, y1], [-w / 2, y1]];
+}
+
+export function carton(a: Carver, [w, d, h]: Vec, at: Vec, turn: number, { word, was, crushed = 0, isGnawed, isSealed }: Story, color = CARTON): void {
+  const [front, dark, edge, marker] = [-d / 2, blend(color, SHADOW, 0.5), blend(color, 0xffffff, 0.2), 0.0021];
   a.at(at, [0, 0, turn], () => {
-    a.box([w, d, h - 0.004], [0, 0, h / 2 - 0.002], color, 0.007, { foot: blend(color, SHADOW, 0.14) });
+    a.plate(crushedCorner(w, front, d / 2, crushed), h - 0.005, [0, 0, 0], color, 0.004, { foot: blend(color, SHADOW, 0.16) });
+    a.plate(crushedCorner(w - 0.004, front + 0.002, -0.002, crushed), 0.005, [0, 0, h - 0.005], edge, 0.001, isSealed ? {} : { turn: [0.02, 0, 0] });
+    a.box([w - 0.004, d / 2 - 0.004, 0.005], [0, d / 4, h - 0.0025 + (isSealed ? 0 : 0.004)], edge, 0.001, isSealed ? {} : { turn: [0.045, 0, 0] });
     for (const side of SIDES) {
-      a.box([w - 0.006, d / 2 - 0.003, 0.004], [0, (side * d) / 4, h - 0.001], edge, 0.001);
-      a.box([0.003, 0.075, 0.022], [side * (w / 2), 0, h * 0.72], inside, 0.001);
+      a.at([side * (w / 2 + 0.0006), 0.01, h * 0.74], [0, side * UP, 0], () => a.plate(Array.from({ length: 14 }, (_, i): [number, number] => { const t = (i / 14) * TAU; return [Math.cos(t) * 0.013, Math.sin(t) * 0.017 + Math.sign(Math.sin(t)) * 0.024]; }), 0.001, [0, 0, 0], dark));
+      a.box([0.0012, 0.05, 0.05 + (side > 0 ? 0.03 : 0)], [side * (w / 2 + 0.0008), 0.002, h - 0.025 - (side > 0 ? 0.015 : 0)], TAPE, 0, { turn: [side * 0.05, 0, 0] });
     }
-    a.box([w * 0.94, 0.0025, 0.0045], [0, 0, h - 0.0005], inside);
-    a.box([w + 0.003, 0.048, 0.0012], [0, 0.002, h + 0.0014], TAPE);
-    for (const side of SIDES) a.box([0.0012, 0.048, 0.06 + (side > 0 ? 0.018 : 0)], [side * (w / 2 + 0.0012), 0.002, h - 0.03], TAPE);
-    a.box([w * 0.46, 0.0015, h * 0.34], [w * 0.17, front - 0.001, h * 0.44], CREAM);
-    a.write(print, Math.min(0.03, (w * 0.4) / (print.length * 0.82)), [w * 0.17, front - 0.0024, h * 0.49], INK, [0, 0, 0], 0.0013);
-    a.box([w * 0.32, 0.001, 0.003], [w * 0.17, front - 0.0021, h * 0.35], 0x9a9284);
-    for (const x of [-0.36, -0.27]) {
-      a.box([0.006, 0.001, 0.036], [w * x, front - 0.001, h * 0.22], INK);
-      for (const side of SIDES) a.box([0.005, 0.001, 0.018], [w * x + side * 0.0055, front - 0.001, h * 0.22 + 0.013], INK, 0, { turn: [0, side * -0.75, 0] });
+    a.box([w * 0.97, 0.05, 0.0014], [0, 0.002, h + 0.002], TAPE);
+    for (let i = 0; i < 9; i += 1) a.box([0.005, 0.0058, 0.0014], [w * 0.485 + (i % 2) * 0.004, -0.0205 + i * 0.0056, h + 0.002], TAPE);
+    for (const y of [-0.0225, 0.0265]) a.box([w * 0.97, 0.0014, 0.002], [0, y, h + 0.0021], blend(TAPE, SHADOW, 0.16));
+    const size = Math.min(0.052, (w * 0.62) / (word.length * 0.78));
+    a.write(word, size, [-w * 0.06, front - 0.001, h * (was ? 0.4 : 0.52)], INK, [0, -0.05, 0], marker);
+    if (was) {
+      a.write(was, size * 0.8, [-w * 0.05, front - 0.001, h * 0.7], INK, [0, 0.03, 0], marker);
+      for (const lean of [0.04, -0.07]) a.box([was.length * size * 0.7, 0.002, 0.005], [-w * 0.05, front - 0.0024, h * 0.7], 0xa8433a, 0, { turn: [0, lean, 0] });
     }
+    for (const x of [0.33, 0.41]) {
+      a.box([0.006, 0.0012, 0.034], [w * x - crushed * 1.4, front - 0.0008, h * 0.2], INK);
+      for (const side of SIDES) a.box([0.005, 0.0012, 0.018], [w * x - crushed * 1.4 + side * 0.0055, front - 0.0008, h * 0.2 + 0.013], INK, 0, { turn: [0, side * -0.75, 0] });
+    }
+    if (isGnawed) {
+      const hole = Array.from({ length: 15 }, (_, i): [number, number] => { const t = (i / 14) * Math.PI; return [Math.cos(t) * (0.031 + (i % 2) * 0.0035), Math.sin(t) * (0.043 + (i % 2) * 0.004)]; });
+      a.plate(hole.map(([x, y]) => [x * 1.14, y * 1.1]), 0.001, [-w * 0.34, front + 0.0004, 0.002], edge, 0, { turn: [UP, 0, 0] });
+      a.plate(hole, 0.0018, [-w * 0.34, front + 0.0002, 0.002], 0x1d1512, 0, { turn: [UP, 0, 0] });
+      for (const side of SIDES) a.ball(0.0032, [-w * 0.34 + side * 0.0075, front - 0.0022, 0.023], 0xf6e9b8, 1);
+      for (let i = 0; i < 6; i += 1) a.box([0.007, 0.005, 0.002], [-w * 0.34 + (a.random() - 0.4) * 0.09, front - 0.012 - a.random() * 0.02, 0.0015], edge, 0, { turn: [0, 0, a.random() * 3] });
+    }
+  });
+}
+
+export function sewingTin(a: Carver, at: Vec): void {
+  const [blue, pale] = [0x35507a, 0xe9e2d0];
+  a.at(at, [0, 0, 0.25], () => {
+    turned(a, [[0.104, 0], [0.108, 0.003], [0.108, 0.062]], [0, 0, 0], blue, 28);
+    turned(a, [[0.1095, 0.012], [0.1095, 0.05]], [0, 0, 0], pale, 28);
+    for (let i = 0; i < 18; i += 1) a.at([0, 0, 0.031], [0, 0, (i / 18) * TAU], () => a.box([0.013, 0.001, 0.013], [0, -0.1098, 0], i % 2 ? blue : 0xb8443f, 0, { turn: [0, UP / 2, 0] }));
+    turned(a, [[0.1085, 0.058], [0.1125, 0.059], [0.1125, 0.081], [0.108, 0.0855], [0.1, 0.0865], [0.097, 0.0845], [0.086, 0.0845], [0.082, 0.0865], [0, 0.088]], [0, 0, 0], blue, 28, { smooth: 40 });
+    turned(a, [[0.074, 0.0868], [0.072, 0.0882], [0.068, 0.0882], [0.066, 0.0874]], [0, 0, 0], BRASS, 24);
+    a.at([0, 0, 0.034], [0, 0, 0.1], () => {
+      a.box([0.09, 0.002, 0.036], [0, -0.1115, 0], TAPE, 0, { turn: [0, 0.05, 0] });
+      a.write("BUTTONS", 0.014, [0, -0.1132, 0], INK, [0, 0.05, 0], 0.0011);
+    });
+    wire(a, [[0.06, -0.09, 0.0855], [0.075, -0.108, 0.082], [0.07, -0.116, 0.05], [0.086, -0.118, 0.018], [0.075, -0.135, 0.002], [0.05, -0.15, 0.002]], 0.0013, 0xc8463c);
   });
 }
 
@@ -48,7 +89,7 @@ export function paintTin(a: Carver, at: Vec, size: number, paint: number, turn: 
   });
 }
 
-export function monitor(a: Carver, at: Vec, turn: number): void {
+export function monitor(a: Carver, at: Vec, turn: number, note: string): void {
   a.at(at, [0, 0, turn], () => {
     a.box([0.21, 0.16, 0.012], [0, 0.012, 0.006], PLASTIC, 0.005);
     a.box([0.05, 0.03, 0.17], [0, 0.034, 0.09], PLASTIC, 0.01);
@@ -58,8 +99,8 @@ export function monitor(a: Carver, at: Vec, turn: number): void {
       a.box([0.436, 0.002, 0.25], [0, -0.0112, 0.011], 0x141a22);
       a.box([0.436, 0.001, 0.05], [0, -0.0124, 0.09], 0x39495a, 0, { turn: [0, 0.32, 0] });
       for (let i = 0; i < 4; i += 1) a.box([0.012, 0.004, 0.005], [0.14 + i * 0.018, -0.0118, -0.133], 0x596069, 0.001);
-      a.box([0.06, 0.0012, 0.058], [-0.15, -0.0136, 0.07], 0xf2d765, 0, { turn: [0, -0.09, 0] });
-      a.write("DEAD", 0.013, [-0.15, -0.0148, 0.073], INK, [0, -0.09, 0], 0.0009);
+      a.box([0.09, 0.0012, 0.07], [-0.135, -0.0136, 0.064], 0xf2d765, 0, { turn: [0, -0.09, 0] });
+      for (const [i, word] of note.split(" ").entries()) a.write(word, 0.018, [-0.135, -0.0148, 0.074 - i * 0.024], INK, [0, -0.09, 0], 0.0012);
     });
   });
 }
@@ -156,15 +197,6 @@ export function roll(a: Carver, at: Vec, radius: number, length: number, color: 
     for (const share of [0.55, 0.8]) a.ring(radius * share, 0.0009, [0, 0, length + 0.0006], blend(color, SHADOW, 0.4), 14, 3);
     turned(a, [[radius * 1.03, length * 0.46], [radius * 1.03, length * 0.54]], [0, 0, 0], 0xc8463c, 18);
     a.box([radius * 1.1, 0.003, length], [radius * 0.5, -radius * 0.99, length / 2], blend(color, 0xffffff, 0.15));
-  });
-}
-
-export function bottle(a: Carver, at: Vec, color: number, isLabelled: boolean): void {
-  a.at(at, [0, 0, a.random() * TAU], () => {
-    turned(a, [[0.029, 0], [0.033, 0.005], [0.033, 0.142], [0.03, 0.163], [0.0165, 0.19], [0.0128, 0.215], [0.0128, 0.245], [0.0152, 0.247], [0.0152, 0.256], [0, 0.256]], [0, 0, 0], color, 14, { smooth: 40, foot: blend(color, SHADOW, 0.35) });
-    turned(a, [[0.0166, 0.252], [0.0172, 0.255], [0.0156, 0.262], [0.011, 0.265], [0, 0.265]], [0, 0, 0], 0xd8b45a, 12, { smooth: 30 });
-    if (isLabelled) turned(a, [[0.0336, 0.05], [0.0336, 0.118]], [0, 0, 0], CREAM, 14);
-    if (isLabelled) turned(a, [[0.034, 0.074], [0.034, 0.096]], [0, 0, 0], 0xb8443f, 14);
   });
 }
 
