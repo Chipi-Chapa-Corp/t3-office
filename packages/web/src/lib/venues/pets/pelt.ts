@@ -17,7 +17,7 @@ export interface Shape {
 }
 
 const TIP = 0.05;
-const THIN = 0.0005;
+const THIN = 0.0009;
 const INK = 0x17151a;
 export const PAINT: Skin = { color: 0xffffff, code: PAINT_CODE };
 export const BARE: Skin = { color: INK };

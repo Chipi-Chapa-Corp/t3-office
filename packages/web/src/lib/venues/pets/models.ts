@@ -4,11 +4,12 @@ import { FEATHERED } from "./feathered.ts";
 import { FINNED } from "./finned.ts";
 import { FURNITURE } from "./furniture.ts";
 import { FURRY } from "./furry.ts";
+import { GALLERY } from "./gallery.ts";
 import { PADDOCKS } from "./paddocks.ts";
 import { SHELL } from "./shell.ts";
 import { TANK } from "./tank.ts";
 
-export const MODELS = { ...SHELL, ...TANK, ...PADDOCKS, ...FURNITURE, ...FURRY, ...FEATHERED, ...FINNED } satisfies Recipes;
+export const MODELS = { ...SHELL, ...TANK, ...PADDOCKS, ...FURNITURE, ...FURRY, ...FEATHERED, ...FINNED, ...GALLERY } satisfies Recipes;
 
 const answer = (reason: Answer, names: readonly string[]): Record<string, Answer> => Object.fromEntries(names.map((name) => [name, reason]));
 
@@ -17,7 +18,7 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   ...answer("out of reach", ["ledge", "beam", "sign", "mural", "den_roof", "pendant", "tank_lid", "tank_arch", "weed", "coral", "castle", "bubble", "flake"]),
   ...answer("grown", ["tree", "glowcap", "tuft"]),
   ...answer("use", ["curtain", "till", "food_bar", "stool", "parrot_stand", "start_bell", "bar", "wheel", "meadow_gate", "bowl", "cord", "bulb", "bulb_dark", "pebble"]),
-  ...answer("take", ["portrait", "cushion", "pet_bed", "crates", "sack", "ball", "bear", "treats", "flakes", "lettuce", "seeds", "comb"]),
+  ...answer("take", [...Object.keys(GALLERY), "cushion", "pet_bed", "crates", "sack", "ball", "bear", "treats", "flakes", "lettuce", "seeds", "comb"]),
   ...answer("owes take", ["leash"]),
   ...answer("alive", Object.keys({ ...FURRY, ...FEATHERED, ...FINNED })),
 };

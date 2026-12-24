@@ -51,7 +51,7 @@ function comet(): Carver {
     fin(a, 6, (share) => [[side * 0.024, -0.026 + share * 0.006, -0.012 + share * 0.007], [side * (0.066 - share * 0.012), 0.0 + share * 0.026, -0.03 + share * 0.026]], [side * -0.006, 0.02, -0.008], 0xe8c4a8, VEIL);
     fin(a, 4, (share) => [[side * 0.013, 0.004 + share * 0.01, -0.036 + share * 0.002], [side * (0.026 - share * 0.004), 0.034 + share * 0.018, -0.066 + share * 0.014]], [0, 0.012, 0.004], 0xe8c4a8, VEIL);
   }
-  eyes(a, 0.0092, [0.0178, -0.05, 0.006], { iris: 0xf6d27a, rim: 0xfff2cc, pupil: 0.66, lean: -0.12 });
+  eyes(a, 0.0092, [0.0212, -0.05, 0.006], { iris: 0xf6d27a, rim: 0xfff2cc, pupil: 0.66, lean: -0.12 });
   a.ring(0.0052, 0.0019, [0, -0.0725, -0.004], 0xf0b09a, 12, 5, [UP, 0, 0]);
   return a;
 }
@@ -96,7 +96,7 @@ export const FINNED = {
   comet_veil: () => tailOf(4215, FAR, FOLD),
   plec: () => {
     const a = new Carver(4214, 0);
-    pelt(a, [lobe([0, -0.05, 0.022], [0.066, 0.064, 0.032]), limb([0, 0.0, 0.024], [0, 0.17, 0.02], 0.034, 0.011, 0.05)], { from: [0, -0.12, 0.014], to: [0, 0.185, 0.02], girth: 0.05, rows: 22, columns: 18, isSoft: true }, (point, out) => fade(0xb59a80, fade(0x4a3f36, 0x9a856c, speckle(point, 0.013, 6), -0.05, 0.4), out[2], -0.6, -0.2));
+    pelt(a, [lobe([0, -0.05, 0.022], [0.066, 0.064, 0.032]), limb([0, 0.0, 0.024], [0, 0.17, 0.02], 0.034, 0.011, 0.05)], { from: [0, -0.12, 0.014], to: [0, 0.185, 0.02], girth: 0.05, rows: 22, columns: 18, coat: "soft" }, (point, out) => fade(0xb59a80, fade(0x4a3f36, 0x9a856c, speckle(point, 0.013, 6), -0.05, 0.4), out[2], -0.6, -0.2));
     fin(a, 8, (share) => [[0, -0.012 + share * 0.063, 0.05 - share * 0.014], [0, 0.012 + share * 0.084, 0.118 - share * 0.042]], [0, 0.012, 0], 0x4f4238, 0x7d6b58, true);
     for (const side of SIDES) fin(a, 6, (share) => [[0, 0.17, 0.02 + side * share * 0.0075], [0, 0.23 + share * 0.03, 0.02 + side * (0.004 + share * 0.046)]], STIFF, 0x4f4238, 0x7d6b58, true);
     for (const side of SIDES) {
