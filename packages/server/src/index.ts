@@ -1635,7 +1635,7 @@ export async function startOfficeServer(
   }
 
   const janitor: JanitorController = new JanitorController({
-    sleepDurationMs: 10_000,
+    sleepDurationMs: 45_000,
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getLyingCat: () => cat.getLyingPoint(),
@@ -1651,6 +1651,7 @@ export async function startOfficeServer(
       broadcast({ type: "avatar_updated", avatar: carrier });
       return { x: carrier.x, y: carrier.y };
     },
+    onCannotReach: (area) => console.warn(`[janitor] cannot reach "${area}": furniture is in the way`),
   });
   janitor.start();
   const robotCalls = new RobotCalls({

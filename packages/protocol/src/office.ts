@@ -116,6 +116,7 @@ export const JanitorPhaseSchema = z.enum([
   "scrubbing",
   "returning_mop",
   "returning_bed",
+  "lying_down",
   "unconscious",
   "recovering",
 ]);
@@ -125,6 +126,8 @@ export const JANITOR_ID = "npc:janitor";
 export const JANITOR_KNOCKOUT_MS = 60_000;
 export const JANITOR_FALL_MS = 700;
 export const JANITOR_RECOVER_MS = 2_600;
+export const JANITOR_LIE_DOWN_MS = 10_000;
+export const JANITOR_GET_UP_MS = 7_200;
 
 export const JanitorKnockoutSchema = z.object({
   angle: z.number(),

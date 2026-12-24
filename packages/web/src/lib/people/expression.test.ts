@@ -13,6 +13,7 @@ class Actor implements Neighbour {
   readonly expression: Expression;
   voice = 0;
   isWaving = false;
+  isAsleep = false;
   partner: Actor | null = null;
   isMeetingHands = false;
 

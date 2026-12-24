@@ -83,7 +83,7 @@ describe("JanitorController", () => {
     expect(ctrl.getState().phase).toBe("sleeping");
 
     let returnedToSleep = false;
-    for (let i = 0; i < 400; i += 1) {
+    for (let i = 0; i < 600; i += 1) {
       ctrl.tick(100);
       if (phasesSeen.has("returning_bed") && ctrl.getState().phase === "sleeping") {
         returnedToSleep = true;

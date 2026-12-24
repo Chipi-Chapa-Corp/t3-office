@@ -6,6 +6,7 @@ import type { OfficeSoundEngine } from "../../soundEngine.ts";
 import type { BearerBody } from "../../things/bearerBody.ts";
 import type { Breath } from "../../things/effects/bubbleSwarm.ts";
 import type { Concert } from "../../things/effects/moments.ts";
+import type { Offering } from "../../offers/offer.ts";
 import type { ParticlePool3D } from "../../particlePool3d.ts";
 import { strikeSteel } from "../../steelSound.ts";
 import { dimHall } from "../houseLights.ts";
@@ -50,6 +51,11 @@ export interface PartyFrame {
   readonly sounds: OfficeSoundEngine;
   readonly particles: ParticlePool3D;
 }
+
+export const offerHandle: Offering = ({ self, feet, place: { cellarParty } }) => {
+  const deed = feet && !self.sittingOnId ? cellarParty.deedNear(feet) : null;
+  return deed && { label: deed.hint, press: deed.press };
+};
 
 const [matrix, turn, grip] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3()];
 

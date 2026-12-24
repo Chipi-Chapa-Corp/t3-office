@@ -53,10 +53,8 @@ export class Actor {
     this.#idle = new Idle("actor", this.#lookCode);
   }
 
-  hold(kind: string, isUsed: boolean, step = 0): string {
-    const id = `${kind}:one`;
+  hold(id: string, isUsed: boolean, step = 0): void {
     this.store.update({ id, step, place: { type: "held", by: "me", isUsed } });
-    return id;
   }
 
   *play({ pace, turning = 0, seat, stance, gesture }: Act, seconds: number): Generator<number> {

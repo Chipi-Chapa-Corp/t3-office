@@ -1,5 +1,6 @@
 import { BOARD, type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { Offering } from "../offers/offer.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import { type ArmPose, poseArm } from "../people/armPose.ts";
@@ -265,3 +266,7 @@ export function hintToDraw({ x, y }: PlacedFurniture): ThingHint {
   return { at: [x * WORLD_SCALE, HINT_HEIGHT, y * WORLD_SCALE], keys: [["E", "Draw on the board"]] };
 }
 
+export const offerWhiteboard: Offering = ({ self, at, whiteboards, props }) => {
+  const board = !self.sittingOnId && props.openBoard === null ? whiteboards.near(...at) : null;
+  return board && { label: hintToDraw(board), press: () => props.onInteractFurniture(board.id) };
+};

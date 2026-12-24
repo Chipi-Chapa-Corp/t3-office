@@ -1629,10 +1629,6 @@ export function App() {
     clientRef.current?.send(choice);
   }, []);
 
-  const handlePetCat = useCallback((isPetting: boolean) => {
-    clientRef.current?.send({ type: "pet_cat", isPetting });
-  }, []);
-
   const handleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
@@ -2594,7 +2590,7 @@ export function App() {
             vakhter={sceneVakhter}
             catPlanRef={catPlanRef}
             catPettersRef={catPettersRef}
-            onPetCat={handlePetCat}
+            send={sendToOffice}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
             meetingsRef={meetingsRef}
