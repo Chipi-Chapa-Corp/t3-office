@@ -7,6 +7,7 @@ import { buildOfficeWorld3D, toLayoutX, toLayoutY, toWorldX, toWorldZ } from "..
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../playerMotion.ts";
 import { buildSkateparkColliders } from "../skatepark3d.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
+import { inQuad } from "../world/plan.ts";
 import type { VehiclePose } from "../vehicleRide.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
@@ -54,6 +55,8 @@ function findSpotAhead({ x, z, yaw, halfLength }: VehiclePose, room: number) {
 }
 
 function pickCarOnStraight({ exterior, colliders, pass }: Street, room: number) {
+  const { junctions, crossings } = exterior.plan.streets;
+  const stops = [...junctions, ...crossings.map(({ stripes }) => stripes)];
   for (let i = 0; i < 1200; i += 1) {
     pass(1 / 30, []);
     const car = exterior.traffic.find((candidate) => {
@@ -63,8 +66,9 @@ function pickCarOnStraight({ exterior, colliders, pass }: Street, room: number) 
         const reached = movePlayer(spot, spot, colliders, MAP, 0);
         return reached.x === spot.x && reached.y === spot.y;
       });
+      const isOpenRoad = Array.from({ length: room + FLIES_WITHIN }, (_, i) => findSpotAhead(candidate, i)).every((spot) => !stops.some((quad) => inQuad(quad, toWorldX(spot.x), toWorldZ(spot.y))));
       const isAlone = !exterior.traffic.some((other) => other !== candidate && Math.hypot(other.x - x, other.z - z) < 14);
-      return isAlone && halfWidth > BICYCLE_HALF_WIDTH && speed > 5 && Math.abs(Math.sin(yaw * 2)) < 0.001 && isFree;
+      return isAlone && isOpenRoad && halfWidth > BICYCLE_HALF_WIDTH && speed > 5 && Math.abs(Math.sin(yaw * 2)) < 0.001 && isFree;
     });
     if (car) return car;
   }
