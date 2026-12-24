@@ -1,4 +1,4 @@
-import { type Collider, type Course, type DriveThing, getOfficeExteriorBounds, type OfficeLayout, type ThingRequest, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, type Course, type DriveThing, getWalkableRects, type OfficeLayout, type ThingRequest, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { MovingPose } from "../driving.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
@@ -9,7 +9,8 @@ import type { Neighbourhood } from "../world/neighbourhood.ts";
 import { toQuad } from "../world/officePlan.ts";
 import type { Quad } from "../world/plan.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
-import type { Spot } from "../world/townPlan.ts";
+import { carveOut, type Spot } from "../world/townPlan.ts";
+import type { Wards } from "../world/wards.ts";
 import { type Block, blockAt, blockOf, type MovingBlock } from "./bump.ts";
 import { CLIMBS, type Pose, restOn, type Terrain } from "./chassis.ts";
 import { Controls } from "./controls.ts";
@@ -27,8 +28,7 @@ const EDGE_THICKNESS = 4;
 const HINT_SECONDS = 9;
 const WALKS_AHEAD = 0.5;
 const TICKET = new RegExp(`^${TOWN_SEAT}(motor)-([a-z0-9_-]+)-(\\d)$`);
-const DRIVES: ThingHint["keys"] = [["W A S D", "Drive"], ["Space", "Handbrake"], ["H", "Horn"], ["E", "Get out"]];
-const RIDES: ThingHint["keys"] = [["E", "Get out"]];
+const DRIVES: ThingHint["keys"] = [["W A S D", "Drive"], ["Space", "Handbrake"], ["H", "Horn"]];
 const HEADLAMP = { strength: 1.5, side: 0.5, up: 0.6 } as const;
 
 export interface MotorWorld {
@@ -38,7 +38,7 @@ export interface MotorWorld {
   readonly seat: string | null;
   readonly seated: readonly string[];
   readonly layout: OfficeLayout;
-  readonly place: Pick<Neighbourhood, "traffic" | "thicknessAt" | "office">;
+  readonly place: Pick<Neighbourhood, "traffic" | "office"> & { readonly open: Pick<Wards, "thicknessAt"> };
   readonly areas: ThingAreas;
   readonly homes: readonly MotorHome[];
   readonly dark: number;
@@ -67,9 +67,9 @@ function shiftCourse(course: Course, by: FramedSpot["origin"], sign: 1 | -1): Co
 
 const wallOf = ({ x0, x1, z0, z1 }: Quad): Block => blockAt((x0 + x1) / 2, (z0 + z1) / 2, 0, (x1 - x0) / 2, (z1 - z0) / 2, 0);
 
-function edgesOf({ x0, x1, z0, z1 }: Quad): Block[] {
-  const t = EDGE_THICKNESS;
-  return [{ x0: x0 - t, x1: x0, z0, z1 }, { x0: x1, x1: x1 + t, z0, z1 }, { x0, x1, z0: z0 - t, z1: z0 }, { x0, x1, z0: z1, z1: z1 + t }].map(wallOf);
+function edgesOf(layout: OfficeLayout): Block[] {
+  const [t, grounds] = [EDGE_THICKNESS, getWalkableRects(layout).map(toQuad)];
+  return grounds.flatMap(({ x0, x1, z0, z1 }) => carveOut([{ x0: x0 - t, x1: x0, z0, z1 }, { x0: x1, x1: x1 + t, z0, z1 }, { x0, x1, z0: z0 - t, z1: z0 }, { x0, x1, z0: z1, z1: z1 + t }], grounds)).map(wallOf);
 }
 
 export class Motors implements Carrier {
@@ -151,8 +151,9 @@ export class Motors implements Carrier {
 
   hintFor(id: string): ThingHint["keys"] {
     const { motor, index } = this.read(id)!;
-    if (index !== 0) return motor.isStanding ? RIDES : [];
-    return this.#world!.now - this.#boardedAt < HINT_SECONDS * 1000 ? DRIVES : motor.isStanding ? RIDES : [];
+    const leaves = [["E", motor.model.handling.leansIn ? "Get off" : "Get out"]] as const;
+    if (index === 0 && this.#world!.now - this.#boardedAt < HINT_SECONDS * 1000) return [...DRIVES, ...leaves];
+    return motor.isStanding ? leaves : [];
   }
 
   step(world: MotorWorld): void {
@@ -331,14 +332,14 @@ export class Motors implements Carrier {
 
   #terrain(motor: Motor, { layout, place, heightAt, rain, solidsNear }: MotorWorld): Terrain {
     const { x, z } = motor.pose;
-    const { grip, drag } = surfaceAt(heightAt(x, z), place.thicknessAt(x, z), rain);
+    const { grip, drag } = surfaceAt(heightAt(x, z), place.open.thicknessAt(x, z), rain);
     const isNear = (other: Block) => Math.abs(other.x - x) < FEELS + other.halfW + other.halfL && Math.abs(other.z - z) < FEELS + other.halfW + other.halfL;
     const traffic = place.traffic.map(({ x: atX, z: atZ, yaw, speed, halfWidth, halfLength }): MovingBlock => ({ ...blockAt(atX, atZ, yaw, halfWidth, halfLength, Math.min(halfWidth, 0.25)), vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed }));
     return {
       heightAt,
       gripAt: () => grip,
       dragAt: () => drag,
-      still: [...solidsNear(x / WORLD_SCALE, z / WORLD_SCALE).filter(({ top }) => top > CLIMBS).map(blockOf), ...edgesOf(toQuad(getOfficeExteriorBounds(layout))), ...place.office.indoor.map(wallOf)].filter(isNear),
+      still: [...solidsNear(x / WORLD_SCALE, z / WORLD_SCALE).filter(({ top }) => top > CLIMBS).map(blockOf), ...edgesOf(layout), ...place.office.indoor.map(wallOf)].filter(isNear),
       moving: [...traffic, ...this.#all.filter((other) => other !== motor).map(({ block }) => block)].filter(isNear),
     };
   }

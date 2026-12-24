@@ -7,25 +7,30 @@ const VENUES = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
 const PACKS = import.meta.glob<string>("./*/models.ts", { query: "?pack", import: "default", eager: true });
 const RETRY_AFTER = 15_000;
 
-export interface OpenVenue {
-  readonly venue: Venue;
+export interface Opened<Plan> {
+  readonly plan: Plan;
   readonly kit: Kit;
   readonly solids: Readonly<Record<string, readonly SolidShape[]>>;
 }
 
-async function fetchVenue(name: string): Promise<VenuePack & Pick<OpenVenue, "venue">> {
-  const [{ default: venue }, response] = await Promise.all([VENUES[`./${name}/venue.ts`]!(), fetch(PACKS[`./${name}/models.ts`]!)]);
-  if (!response.ok) throw new Error(`The venue ${name} answered ${response.status}`);
-  return { venue, ...openParcel<VenuePack>((await response.arrayBuffer()) as Parcel<VenuePack>) };
+export interface OpenVenue extends Omit<Opened<Venue>, "plan"> {
+  readonly venue: Venue;
 }
 
-export class VenuePackage {
-  #delivered: Awaited<ReturnType<typeof fetchVenue>> | null = null;
-  #opened: OpenVenue | null = null;
+async function fetchPack<Plan>(loadPlan: () => Promise<{ readonly default: Plan }>, url: string): Promise<VenuePack & { readonly plan: Plan }> {
+  const [{ default: plan }, response] = await Promise.all([loadPlan(), fetch(url)]);
+  if (!response.ok) throw new Error(`The pack ${url} answered ${response.status}`);
+  return { plan, ...openParcel<VenuePack>((await response.arrayBuffer()) as Parcel<VenuePack>) };
+}
+
+export class Package<Plan> {
+  readonly users = new Set<object>();
+  #delivered: (VenuePack & { readonly plan: Plan }) | null = null;
+  #opened: Opened<Plan> | null = null;
   #failedAt = Infinity;
 
-  constructor(name: string) {
-    void fetchVenue(name).then(
+  constructor(loadPlan: () => Promise<{ readonly default: Plan }>, url: string) {
+    void fetchPack(loadPlan, url).then(
       (delivered) => {
         this.#delivered = delivered;
       },
@@ -35,7 +40,7 @@ export class VenuePackage {
     );
   }
 
-  get opened(): OpenVenue | null {
+  get opened(): Opened<Plan> | null {
     return this.#opened;
   }
 
@@ -45,12 +50,17 @@ export class VenuePackage {
 
   unpack(): boolean {
     if (!this.#delivered || this.#opened) return false;
-    const { venue, kit, solids } = this.#delivered;
-    this.#opened = { venue, kit: new Kit(kit), solids };
+    const { plan, kit, solids } = this.#delivered;
+    this.#opened = { plan, kit: new Kit(kit), solids };
     return true;
   }
 
   dispose(): void {
     this.#opened?.kit.geometry.dispose();
+    [this.#delivered, this.#opened] = [null, null];
   }
+}
+
+export function orderVenue(name: string): Package<Venue> {
+  return new Package(VENUES[`./${name}/venue.ts`]!, PACKS[`./${name}/models.ts`]!);
 }

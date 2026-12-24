@@ -5,13 +5,13 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { composeMatrix } from "../world/kitBatch.ts";
-import { joinKits, MATTE_CODE, type PackedGood, type PackedKit, type PackedModel, STILL_LEAF, TO_UNIT } from "../world/kitFormat.ts";
+import { MATTE_CODE, type PackedGood, type PackedKit, type PackedModel, STILL_LEAF, TO_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Placement } from "../world/plan.ts";
+import { openEverything } from "../world/testing/kitModels.ts";
 import { stepsInside } from "../world/testing/shopFloor.ts";
 import { LOOSE_PROPS } from "../world/solids.ts";
-import { openWorkshop } from "../world/workshop.ts";
 import { specOf } from "./catalog.ts";
 import { type GoodKind, GOOD_KINDS } from "./goodKinds.ts";
 import { ARM_REACH, Shelves } from "./goods.ts";
@@ -31,7 +31,7 @@ beforeAll(() => {
   stubBrowser();
   const layout = createMap(8, 7);
   town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
-  packed = joinKits([openWorkshop("town"), openWorkshop("shops")]);
+  packed = openEverything();
   kit = new Kit(packed);
   shelved = [...town.plan.placements, ...town.garden.placements, ...town.shops.fittings.flat().map(({ placement }) => placement)].filter(({ asset }) => kit.goodsOf(asset).length > 0);
   shelves = new Shelves(kit, (x, z) => town.shops.roomAt(x, z));
@@ -116,7 +116,7 @@ describe("goods on the shelves of the town", () => {
 
   it("can be reached by somebody on the shop floor", () => {
     const beyond = town.shops.list.filter((shop) => inQuad(town.plan.walkable, shop.x, shop.z)).flatMap((shop) => {
-      const steps = stepsInside(shop, town.colliders);
+      const steps = stepsInside(shop, town.open.colliders);
       const inShop = shelved.filter(({ x, z }) => town.shops.roomAt(x, z) === shop);
       const goods = new Map(inShop.flatMap((shelf) => near(shelf).map(({ id, spot }) => [id, spot.at] as const)));
       const gaps = [...goods].map(([id, [x, , z]]) => ({ id, gap: steps.reduce((least, step) => Math.min(least, Math.hypot(step.x - x, step.z - z)), Infinity) }));

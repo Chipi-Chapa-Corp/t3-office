@@ -2,7 +2,7 @@ import type { CabJob, CabOrder } from "@t3-office/protocol";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type CityPlan, planCity } from "../cityPlan.ts";
-import { inQuad, UNPAINTED } from "../plan.ts";
+import { type Box, toLocalSpot, UNPAINTED } from "../plan.ts";
 import { alongLane, spotOnLane } from "../streets/streets.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "../streets/trafficPlan.ts";
 import { gapBetween } from "../testing/outline.ts";
@@ -20,12 +20,17 @@ const FRAME = {
   skatepark: { x0: -50.5, x1: -23.3, z0: 2, z1: 26 },
   walkable: { x0: -55.7, x1: 70.5, z0: -30.5, z1: 58.5 },
   hallZ: 14,
+  quarters: ["the-mile"] as const,
 };
 const NOON = 1_800_000_000;
 const STEP = 1 / 30;
 const EMPTY = { people: [], vehicles: [], things: [] };
 const HARDEST_BRAKING = 8.5;
 const COMES_AS_NEAR_AS = 5.5;
+const awayFromBox = (box: Box, x: number, z: number) => {
+  const { across, out } = toLocalSpot(box, x, z);
+  return Math.hypot(Math.max(0, Math.abs(across) - box.halfW), Math.max(0, Math.abs(out) - box.halfD));
+};
 const apart = ([x, z]: Spot, to: { readonly x: number; readonly z: number }) => Math.hypot(to.x - x, to.z - z);
 
 describe("taking a cab", { timeout: 90_000 }, () => {
@@ -118,6 +123,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     ["at the cinema", () => kerbAt(3, 30, 0)],
     ["in the High Street", () => kerbAt(4, 20, 0)],
     ["in the west", () => kerbAt(2, -45, 0)],
+    ["on The Mile", () => kerbAt(1, 0, 110)],
   ];
 
   it.each(KERBS.map(([where, kerb], turn) => ({ where, kerb, turn })))("comes to somebody $where, waits, and takes them to any place in town", ({ kerb, turn }) => {
@@ -128,7 +134,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
       const { flow, seats, waitFor, hail, board, wayTo, cabOf } = town(NOON + i * 11);
       hail(at);
       board(at);
-      const errand = waitFor("a way there", () => wayTo(landmark.at), 60);
+      const errand = waitFor("a way there", () => wayTo(landmark.on), 60);
       expect(errand.name).not.toBeNull();
       errand.take!();
       const isThere = () => flow.cabs.doorstep(seats[0]!) && apart(errand.spot, cabOf(flow)) < 4;
@@ -148,7 +154,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     board(at);
     const tour = ["the park", "the office", "the park", "the cinema"].map((place) => flow.cabs.landmarks.find(({ name }) => name === place)!);
     let [nearest, hardest, furthest, speed] = [Infinity, 0, 0, 0];
-    for (const { at: goal } of tour) {
+    for (const { on: goal } of tour) {
       const errand = waitFor("a way there", () => wayTo(goal), 60);
       errand.take!();
       for (let i = 0; i < 90 / STEP && !(flow.cabs.doorstep(seats[0]!) && apart(errand.spot, cabOf(flow)) < 4); i += 1) {
@@ -158,8 +164,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
         for (const car of flow.cars) if (car !== mine) nearest = Math.min(nearest, gapBetween(mine, car));
         for (const side of [-0.85, 0.85]) for (const along of [-2.1, 0, 2.1]) {
           const [x, z] = [cab.x + Math.cos(cab.yaw) * side + Math.sin(cab.yaw) * along, cab.z - Math.sin(cab.yaw) * side + Math.cos(cab.yaw) * along];
-          if (plan.roads.some((road) => inQuad(road, x, z))) continue;
-          furthest = Math.max(furthest, Math.min(...plan.roads.map(({ x0, x1, z0, z1 }) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)))));
+          furthest = Math.max(furthest, Math.min(...plan.streets.roads.map((road) => awayFromBox(road, x, z))));
         }
         hardest = Math.max(hardest, (speed - cab.speed) / STEP);
         speed = cab.speed;
@@ -176,7 +181,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     pages.push(new Traffic(plan, routes, rehearse));
     hail(at);
     board(at);
-    waitFor("a way there", () => wayTo(flow.cabs.landmarks.find(({ name }) => name === "the cinema")!.at), 60).take!();
+    waitFor("a way there", () => wayTo(flow.cabs.landmarks.find(({ name }) => name === "the cinema")!.on), 60).take!();
     for (let i = 0; i < 12 / STEP; i += 1) tick();
     const late = join();
     for (const page of [pages[1]!, late]) expect(Math.hypot(cabOf(page).x - cabOf(flow).x, cabOf(page).z - cabOf(flow).z)).toBeLessThan(0.4);

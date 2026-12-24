@@ -45,7 +45,7 @@ export class CabSheets {
       this.#batch!.pose(i * PARTS.length + BOARD, local.multiplyMatrices(hung, shrunk));
       this.#stick(i, POINTER, [ride.x, ride.z], Math.PI - ride.yaw);
       this.#stick(i, FLAG, goal, 0);
-      this.#stick(i, RING, pointed?.place === i ? pointed.spot : null, 0);
+      this.#stick(i, RING, pointed?.place === i ? pointed.pin : null, 0);
     });
   }
 
@@ -62,7 +62,7 @@ export class CabSheets {
   }
 
   #hang(): KitBatch {
-    const kit = new Kit(carveSheet(this.#plan, this.#cabs.chart));
+    const kit = new Kit(carveSheet(this.#plan, this.#cabs.chart, this.#cabs.landmarks));
     const batch = new KitBatch(kit, SHEET_HANGS.flatMap(() => PARTS.map((asset): Placement => ({ asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1, isShadowless: true }))), "street");
     this.root.add(batch.root);
     return batch;

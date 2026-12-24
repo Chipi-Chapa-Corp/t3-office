@@ -7,7 +7,7 @@ import { OfficePlan } from "./officePlan.ts";
 import { sweepPetals } from "./petals.ts";
 import { type Footprint, planPlace } from "./place.ts";
 import { type Fitting, furnishShop, postOf } from "./shopFittings.ts";
-import { collideOutdoors, type OutdoorSolids } from "./solids.ts";
+import { collideOutdoors, type TownSolids } from "./solids.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
 import { type PackedSurface, SurfaceBuilder } from "./surfaceBuilder.ts";
 
@@ -17,12 +17,12 @@ export interface Blueprint {
   readonly traffic: TrafficPlan;
   readonly fittings: readonly (readonly Fitting[])[];
   readonly garden: Garden;
-  readonly solids: OutdoorSolids;
+  readonly solids: TownSolids;
   readonly ground: readonly PackedSurface[];
 }
 
-export function outlineOf({ hallwayRect, newRoomDoor, rooms, janitorRoom }: OfficeLayout, { width, depth, centerX, centerZ }: Footprint): string {
-  return JSON.stringify([[width, depth, centerX, centerZ], hallwayRect, newRoomDoor.rect, janitorRoom?.rect, ...rooms.map(({ rect }) => rect)]);
+export function outlineOf({ hallwayRect, newRoomDoor, rooms, janitorRoom, quarters }: OfficeLayout, { width, depth, centerX, centerZ }: Footprint): string {
+  return JSON.stringify([[width, depth, centerX, centerZ], quarters, hallwayRect, newRoomDoor.rect, janitorRoom?.rect, ...rooms.map(({ rect }) => rect)]);
 }
 
 export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Blueprint {
@@ -31,7 +31,7 @@ export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Bluep
   const planted = planGarden(new OfficePlan(layout), place, yard);
   const petals = sweepPetals([...place.plan.placements, ...planted.placements], (x, z) => place.sampleGroundY(x, z));
   const garden = { ...planted, placements: [...planted.placements, ...petals] };
-  const { list } = place.shops;
+  const { list, halls } = place.shops;
   const fittings = list.map(furnishShop);
   const posts = list.map((shop, i) => postOf(shop, fittings[i]!));
   return {
@@ -40,7 +40,7 @@ export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Bluep
     traffic: planTraffic(place.plan.streets),
     fittings,
     garden,
-    solids: collideOutdoors(place.plan, garden, { list, fittings, posts }),
+    solids: collideOutdoors(place.plan, garden, { list, halls, fittings, posts }),
     ground: [ground.pack(), yard.pack()],
   };
 }

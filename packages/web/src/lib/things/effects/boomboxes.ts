@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Broadcast } from "../../boombox/loudspeakers.ts";
+import { type Broadcast, OPEN_AIR } from "../../boombox/loudspeakers.ts";
 import { beatOf, TUNES } from "../../boombox/tunes.ts";
 import type { ParticlePool3D } from "../../particlePool3d.ts";
 import { SPEAKERS } from "../kinds/boombox.ts";
@@ -27,7 +27,7 @@ export class Boomboxes {
       this.#lastBeats.set(id, Math.floor(beat));
       return { at: new THREE.Vector3().setFromMatrixPosition(matrix), beat };
     });
-    return playing.map(({ id, tune }, i) => ({ id, tune, loudness: loudnessAt(this.#sources[i]!.at.x, this.#sources[i]!.at.z) }));
+    return playing.map(({ id, tune }, i) => ({ id, tune, cutoff: OPEN_AIR, loudness: loudnessAt(this.#sources[i]!.at.x, this.#sources[i]!.at.z) }));
   }
 
   beatAt(person: THREE.Vector3): Beat | null {

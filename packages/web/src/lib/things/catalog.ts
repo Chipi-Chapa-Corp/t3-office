@@ -13,13 +13,14 @@ import { bubbleHoop, carveBubbleHoop } from "./kinds/bubbleHoop.ts";
 import { bucket, carveBucket } from "./kinds/bucket.ts";
 import { bubbles, carveBubbles } from "./kinds/bubbles.ts";
 import { carveChalk, chalk } from "./kinds/chalk.ts";
-import { carveCoffee, coffee } from "./kinds/coffee.ts";
+import { carveCoffee, carvePaperCup, coffee, soda, water } from "./kinds/coffee.ts";
 import { carveCoin, coin } from "./kinds/coin.ts";
 import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
 import { carveInstantCamera, instantCamera } from "./kinds/instantCamera.ts";
 import { carveKite, kite } from "./kinds/kite.ts";
+import { carvePage, page } from "./kinds/page.ts";
 import { carvePaperPlane, paperPlane } from "./kinds/paperPlane.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
 import { carvePhoto, photo } from "./kinds/photo.ts";
@@ -65,6 +66,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   instant_camera: instantCamera,
   jack,
   kite,
+  page,
   paper_plane: paperPlane,
   party_balloon: partyBalloon,
   photo,
@@ -73,6 +75,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   rollerblades,
   scooter,
   skateboard,
+  soda,
   soft_ice: softIce,
   sparkler,
   straw_hat: strawHat,
@@ -81,6 +84,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   traffic_cone: trafficCone,
   tug_rope: tugRope,
   umbrella,
+  water,
   water_balloon: waterBalloon,
   watering_can: wateringCan,
   ...guitars,
@@ -90,14 +94,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
 };
 export const GROWING: ReadonlySet<ThingSpec> = new Set([flower, tomato]);
 
-export const carveShopThings = (): Readonly<Record<string, () => Carver>> => ({
-  ...carveInstantCamera(),
-  ...carveKite(),
-  ...carvePhoto(),
-  ...carveSoftIce(),
-});
-
-export const carveTownThings = (): Readonly<Record<string, () => Carver>> => ({
+export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveApple(),
   ...carveBall(),
   ...carveBicycle(),
@@ -114,9 +111,14 @@ export const carveTownThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveFlower(),
   ...carveFrisbee(),
   ...carveGuitars(),
+  ...carveInstantCamera(),
+  ...carveKite(),
   ...carveNet(),
+  ...carvePage(),
+  ...carvePaperCup(),
   ...carvePaperPlane(),
   ...carvePartyBalloon(),
+  ...carvePhoto(),
   ...carvePlushes(),
   ...carvePopcorn(),
   ...carvePopper(),
@@ -124,6 +126,7 @@ export const carveTownThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveRollerblades(),
   ...carveScooter(),
   ...carveSkateboard(),
+  ...carveSoftIce(),
   ...carveSparkler(),
   ...carveSprayCan(),
   ...carveStrawHat(),
@@ -136,19 +139,12 @@ export const carveTownThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveWateringCan(),
 });
 
-export const carveThings = (): Readonly<Record<string, () => Carver>> => ({ ...carveTownThings(), ...carveShopThings() });
+const shownPieces = ({ pieces, rests }: ThingSpec) => pieces(rests.put.motion).filter(({ matrix }) => matrix !== null);
 
-export function assembleThings(carved: readonly (readonly [string, PackedGeometry])[]): [string, PackedGeometry][] {
-  const parts = new Map(carved);
-  const recipes = carveThings();
-  const whole = Object.values(KINDS).filter(({ model }) => !(model in recipes));
-  return [
-    ...parts,
-    ...whole.map(({ model, pieces, rests }): [string, PackedGeometry] => {
-      const shown = pieces(rests.put.motion).filter(({ matrix }) => matrix !== null);
-      return [model, assemble(shown.map(({ asset, matrix }) => ({ geometry: parts.get(asset)!, matrix })))];
-    }),
-  ];
+export const partsOf = (spec: ThingSpec): string[] => shownPieces(spec).map(({ asset }) => asset);
+
+export function assembleThing(spec: ThingSpec, parts: ReadonlyMap<string, PackedGeometry>): PackedGeometry {
+  return assemble(shownPieces(spec).map(({ asset, matrix }) => ({ geometry: parts.get(asset)!, matrix })));
 }
 
 export const kindOf = (id: string): string => id.slice(0, id.indexOf(":"));

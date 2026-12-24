@@ -7,9 +7,11 @@ import type { Skin } from "../mesh.ts";
 import type { Quad } from "../plan.ts";
 import type { Vec } from "../sculptor.ts";
 import { hasShop } from "../shopPlan.ts";
+import { pointOn } from "../streets/path.ts";
+import { spotOnLane } from "../streets/streets.ts";
 import type { Spot } from "../townPlan.ts";
 import { CHROME, lacquer, RUBBER } from "../vehicles/bodyPlan.ts";
-import { type Chart, isInside, ontoChart, SHEET } from "./landmarks.ts";
+import { type Chart, isInside, type Landmark, ontoChart, SHEET } from "./landmarks.ts";
 
 export const SHEET_SCALE = 0.1;
 export const SHEET_PARTS = { board: "cab#board", pointer: "cab#pointer", flag: "cab#flag", ring: "cab#ring" } as const;
@@ -22,6 +24,7 @@ const FACES_READER: Vec = [0, 0, 0];
 const FRAME = 0.012;
 const LAYER = 0.0007;
 const LARGEST_PRINT = 0.0052;
+const SIGN_PRINT = 0.0046;
 const TILE_GAP = 0.7;
 const DOTS = 6;
 
@@ -33,7 +36,7 @@ function print(a: Carver, text: string, size: number, [across, up]: Spot, out: n
   a.write(plain(text), size * BIG, at(across, up, out), color, FACES_READER, size * BIG * 0.075);
 }
 
-function carveBoard({ roads, lawns, garden, buildings, streets: { halts, lanes }, walkable }: CityPlan, chart: Chart): Carver {
+function carveBoard({ roads, lawns, garden, buildings, streets: { halts, lanes }, walkable }: CityPlan, chart: Chart, landmarks: readonly Landmark[]): Carver {
   const a = new Carver(71, 0.15);
   const { halfWidth, halfHeight } = SHEET;
   const clip = ({ x0, x1, z0, z1 }: Quad): Quad => ({ x0: Math.max(x0, walkable.x0), x1: Math.min(x1, walkable.x1), z0: Math.max(z0, walkable.z0), z1: Math.min(z1, walkable.z1) });
@@ -70,15 +73,17 @@ function carveBoard({ roads, lawns, garden, buildings, streets: { halts, lanes }
   lay(garden, 1.4, LAWN);
   for (const road of roads) lay(road, 2, KERB, 0.0016);
   for (const road of roads) lay(road, 3, STREET);
-  for (const { lane, shelter } of halts) {
-    const { axis, fixed } = lanes[lane]!;
-    const [across, up] = ontoChart(chart, axis === "z" ? [fixed, shelter.z] : [shelter.x, fixed]);
-    if (isInside(walkable, [shelter.x, shelter.z])) a.cylinder(0.0032 * BIG, 0.0016 * BIG, at(across, up, LAYER * 3), RAIL, 0.0005 * BIG, 12, { turn: [Math.PI / 2, 0, 0] });
+  const rail = (lane: number, along: number): Spot => {
+    const { x, z } = spotOnLane(lanes[lane]!, along, 0);
+    return [x, z];
+  };
+  for (const { lane, at: along } of halts) {
+    const [across, up] = ontoChart(chart, rail(lane, along));
+    if (isInside(walkable, rail(lane, along))) a.cylinder(0.0032 * BIG, 0.0016 * BIG, at(across, up, LAYER * 3), RAIL, 0.0005 * BIG, 12, { turn: [Math.PI / 2, 0, 0] });
   }
   for (const line of new Set(halts.map(({ lane }) => lane))) {
-    const { axis, fixed } = lanes[line]!;
-    const ends = (axis === "z" ? [walkable.z0, walkable.z1] : [walkable.x0, walkable.x1]).map((end): Spot => ontoChart(chart, axis === "z" ? [fixed, end] : [end, fixed]));
-    a.tube(ends.map(([across, up]) => at(across, up, LAYER * 3)), 0.0006 * BIG, RAIL, 4);
+    const { x } = pointOn(lanes[line]!, halts.find(({ lane }) => lane === line)!.at);
+    a.tube([walkable.z0, walkable.z1].map((z) => at(...ontoChart(chart, [x, z]), LAYER * 3)), 0.0006 * BIG, RAIL, 4);
   }
 
   const office: Quad = { x0: garden.x0 + 8, x1: garden.x1 - 8, z0: garden.z0 + 8, z1: garden.z1 - 8 };
@@ -93,6 +98,17 @@ function carveBoard({ roads, lawns, garden, buildings, streets: { halts, lanes }
     a.box(sized(wide, high, 0.003), at(...middle, 0.0015), color, 0.0008 * BIG);
     const text = plain(SIGNS[sign]!);
     print(a, text, Math.min(LARGEST_PRINT, (wide * 1.12) / (text.length + 0.4)), middle, 0.0031, STREET);
+  }
+
+  for (const { name, on: [x, z] } of landmarks.filter(({ isAway }) => isAway)) {
+    const [across, up] = ontoChart(chart, [x, z]);
+    const wide = plain(name).length * SIGN_PRINT * 0.78 + 0.014;
+    a.box(sized(wide, 0.0112, 0.0026), at(across, up, 0.0013), INK, 0.0012 * BIG);
+    a.box(sized(wide - 0.0022, 0.009, 0.0004), at(across, up, 0.0027), RAIL, 0.0004 * BIG);
+    print(a, name, SIGN_PRINT, [across - 0.004, up], 0.0031, STREET);
+    const tip = across + wide / 2 - 0.0052;
+    a.tube([at(tip, up + 0.0028, 0.0032), at(tip, up - 0.0028, 0.0032)], 0.0005 * BIG, STREET, 4);
+    for (const side of [-1, 1]) a.tube([at(tip + side * 0.0019, up - 0.0007, 0.0032), at(tip, up - 0.0028, 0.0032)], 0.0005 * BIG, STREET, 4);
   }
 
   const rose: Spot = [halfWidth - 0.024, -halfHeight + 0.026];
@@ -136,7 +152,7 @@ function carveRing(): Carver {
   return a;
 }
 
-export function carveSheet(plan: CityPlan, chart: Chart): PackedKit {
+export function carveSheet(plan: CityPlan, chart: Chart, landmarks: readonly Landmark[]): PackedKit {
   const { board, pointer, flag, ring } = SHEET_PARTS;
-  return joinKits([packModel(board, carveBoard(plan, chart).build()), packModel(pointer, carvePointer().build()), packModel(flag, carveFlag().build()), packModel(ring, carveRing().build())]);
+  return joinKits([packModel(board, carveBoard(plan, chart, landmarks).build()), packModel(pointer, carvePointer().build()), packModel(flag, carveFlag().build()), packModel(ring, carveRing().build())]);
 }

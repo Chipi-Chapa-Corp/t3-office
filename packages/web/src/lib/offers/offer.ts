@@ -2,6 +2,7 @@ import type { PlacedFurniture } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { OfficeScene3DProps } from "../../components/OfficeScene3D.tsx";
 import type { Zaplatka } from "../cat/zaplatka.ts";
+import type { ElsewhereGate } from "../elsewhere/gate.ts";
 import type { Motors } from "../motoring/motors.ts";
 import type { PageBoards } from "../pages/pageBoards.ts";
 import type { HandsWorld, ThingHint } from "../things/thingHands.ts";
@@ -68,9 +69,21 @@ export interface Surroundings {
   readonly zaplatka: Zaplatka;
   readonly whiteboards: Whiteboards;
   readonly pageBoards: PageBoards;
+  readonly elsewhere: ElsewhereGate;
 }
 
 export type Offering = (around: Surroundings) => Offer | null;
+
+interface Doing {
+  deedNear(feet: THREE.Vector3, facing: number): { readonly hint: ThingHint; readonly away: number; press(): void } | null;
+}
+
+export function offerNearest({ self, feet, freeSeat }: Surroundings, where: Doing): Offer | null {
+  if (!feet || self.sittingOnId) return null;
+  const deed = where.deedNear(feet, self.angle);
+  const toSeat = freeSeat ? Math.hypot(freeSeat.x - feet.x, freeSeat.z - feet.z) : Infinity;
+  return deed && toSeat > deed.away ? { label: deed.hint, press: () => deed.press() } : null;
+}
 
 const USE = "E";
 

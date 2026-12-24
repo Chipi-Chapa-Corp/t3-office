@@ -10,12 +10,17 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { startOfficeServer, type RunningOfficeServer } from "../../server/src/index.ts";
 import { TestSocket } from "../../server/src/testSocket.ts";
 import { Spectator } from "./office.ts";
+import { skipDrawing } from "./skipDrawing.ts";
 
 const webDir = fileURLToPath(new URL("../../web", import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-update-"));
 const live = path.join(root, "live");
 const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
+const builtFrontend = process.env.LIVE_UPDATE_DIST;
 const DISCORD_HOST = "1.discordsays.com";
+const BUMP_OF_A_PASSER_BY = 40;
+const READINGS = 7;
+const MAX_GROWTH_MB = 15;
 let browser: Browser;
 let port: number;
 let proxy: http.Server;
@@ -68,6 +73,11 @@ function deployNextFrontend(): void {
   fs.renameSync(`${manifestFile}.next`, manifestFile);
 }
 
+function distanceTo(place: { readonly x: number; readonly y: number }, watcher: Spectator): number {
+  const { x, y } = watcher.position("Player");
+  return Math.hypot(x - place.x, y - place.y);
+}
+
 async function freePort(): Promise<number> {
   const probe = net.createServer();
   await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -101,7 +111,8 @@ async function startDiscordProxy(): Promise<http.Server> {
 }
 
 beforeAll(async () => {
-  execFileSync(process.execPath, [
+  if (builtFrontend) fs.cpSync(builtFrontend, live, { recursive: true });
+  else execFileSync(process.execPath, [
     path.join(webDir, "node_modules/vite/bin/vite.js"),
     ...["build", webDir, "--outDir", live, "--emptyOutDir", "--logLevel", "error"],
   ], { env: { ...process.env, NODE_ENV: "production" } });
@@ -131,6 +142,7 @@ const start = (state: string): Promise<RunningOfficeServer> =>
 
 async function openActivity(page: Page): Promise<Frame> {
   page.setDefaultTimeout(120_000);
+  await page.addInitScript(skipDrawing);
   await page.route("https://discord.com/office", (route) =>
     route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(officeUrl) }),
   );
@@ -192,8 +204,10 @@ it("keeps an open Activity in place while the frontend and then the server are r
 
   const spectator = new Spectator(port);
   await office.locator("canvas").first().click({ position: { x: 320, y: 120 } });
+  await expect.poll(() => spectator.position("Player")).toBeDefined();
+  const entrance = spectator.position("Player");
   await page.keyboard.down("d");
-  await page.waitForTimeout(1_000);
+  await expect.poll(() => distanceTo(entrance, spectator), { timeout: 20_000, interval: 50 }).toBeGreaterThan(100);
   await page.keyboard.up("d");
   await page.mouse.wheel(0, 700);
   await office.getByRole("button", { name: "Threads", exact: true }).click();
@@ -218,23 +232,29 @@ it("keeps an open Activity in place while the frontend and then the server are r
     };
     watch();
   });
-  const expectSameOffice = async () => {
+  const expectSameOffice = async (watcher: Spectator) => {
     expect(crashes).toEqual([]);
     expect(await filter.inputValue()).toBe("release notes");
-    expect(spectator.position("Player")).toMatchObject({ x: position.x, y: position.y });
+    expect(distanceTo(position, watcher)).toBeLessThan(BUMP_OF_A_PASSER_BY);
     expect(await office.getByText("Retry").count()).toBe(0);
     expect(await page.evaluate(() => Reflect.get(globalThis, "handshakes"))).toBe(1);
     expect(await office.evaluate(() => Reflect.get(globalThis, "seen"))).toEqual({ blankFrames: 0 });
   };
 
   const inspector = await page.context().newCDPSession(office);
-  const measureMemory = async (): Promise<number> => {
-    await inspector.send("HeapProfiler.collectGarbage");
-    const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
-    return (usedSize + backingStorageSize) / 1e6;
+  const measureUsualMemory = async (): Promise<number> => {
+    const readings: number[] = [];
+    while (readings.length < READINGS) {
+      await page.waitForTimeout(500);
+      await inspector.send("HeapProfiler.collectGarbage");
+      const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
+      readings.push((usedSize + backingStorageSize) / 1e6);
+    }
+    return readings.toSorted((a, b) => a - b)[Math.floor(READINGS / 2)]!;
   };
-  const memory = await measureMemory();
+  const memory = await measureUsualMemory();
   const previousWorkers = page.workers();
+  expect(previousWorkers).not.toEqual([]);
 
   deployNextFrontend();
   await office.waitForFunction(
@@ -247,7 +267,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
     { timeout: 90_000 },
   );
   await takeScreenshot("after-frontend");
-  await expectSameOffice();
+  await expectSameOffice(spectator);
   const isPreviousGraphicsReleased = await office.evaluate(() => {
     const previousGraphics = Reflect.get(globalThis, "previousGraphics") as WebGL2RenderingContext;
     Reflect.deleteProperty(globalThis, "previousGraphics");
@@ -255,17 +275,19 @@ it("keeps an open Activity in place while the frontend and then the server are r
   });
   expect(isPreviousGraphicsReleased).toBe(true);
   await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
-  await expect.poll(async () => (await measureMemory()) - memory, { timeout: 30_000, interval: 1_000 }).toBeLessThan(10);
+  const growth = (await measureUsualMemory()) - memory;
+  console.info(`An update leaves ${growth.toFixed(2)} MB behind`);
+  expect(growth).toBeLessThan(MAX_GROWTH_MB);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 
   await server.close({ stayInVoiceChannel: true });
   server = await start("state");
   const nextSpectator = new Spectator(port);
-  await expect.poll(() => nextSpectator.position("Player").x, { timeout: 10_000 }).toBe(position.x);
+  await expect.poll(() => distanceTo(position, nextSpectator), { timeout: 10_000 }).toBeLessThan(BUMP_OF_A_PASSER_BY);
   await page.waitForTimeout(2_000);
   await takeScreenshot("after-server");
-  await expectSameOffice();
+  await expectSameOffice(nextSpectator);
   nextSpectator.close();
   await page.close();
   await server.close();

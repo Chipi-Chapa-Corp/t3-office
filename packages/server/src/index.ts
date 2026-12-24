@@ -17,14 +17,12 @@ import {
   findNearestWalkablePoint,
   FrontendBuildInfoSchema,
   isNavPointWalkable,
+  isPointWalkable,
   isTownSeat,
   type CatPlan,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
-  getOfficeExteriorBounds,
   paintOfCan,
-  RIDES,
-  SPRAY_PAINT_COLORS,
   VINYL_TRACKS,
   getSkateparkBounds,
   type AvatarState,
@@ -77,10 +75,13 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
+import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
 import { CabRank } from "./cabRank.ts";
 import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
+import { Chronicles } from "./chronicles.ts";
+import { ElsewhereDesk } from "./elsewhereDesk.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -1076,23 +1077,19 @@ export async function startOfficeServer(
       return { item, outcome: "effect", label, targetPerson: targetPersonName };
     }
 
-    if (item.kind === "spray_rack") {
-      const pick =
-        SPRAY_PAINT_COLORS[Math.floor(Math.random() * SPRAY_PAINT_COLORS.length)]!;
-      const recipientId = params.targetAvatarId ?? actorId;
-      thingDesk.lend(`spray_${pick.id}`, recipientId, false);
-      const label = `${pick.name} spray can`;
+    const lent = thingDesk.lendFrom(item.kind, params.targetAvatarId ?? actorId);
+    if (lent) {
       broadcast({
         type: "furniture_interaction",
         furnitureId: item.id,
         kind: item.kind,
-        actorId: recipientId ?? actorId,
+        actorId: params.targetAvatarId ?? actorId,
         actorName,
         outcome: "effect",
-        label,
+        label: lent,
         timestamp: now,
       });
-      return { item, outcome: "effect", label };
+      return { item, outcome: "effect", label: lent };
     }
 
     if (item.kind === "mop_bucket") {
@@ -1122,24 +1119,6 @@ export async function startOfficeServer(
         actorName,
         summary: `${actorName}: ${label}`,
         furnitureId: item.id,
-        timestamp: now,
-      });
-      return { item, outcome: "effect", label };
-    }
-
-    if (item.kind === "ride_rack") {
-      const pick = RIDES[Math.floor(Math.random() * RIDES.length)]!;
-      const recipientId = params.targetAvatarId ?? actorId;
-      thingDesk.lend(pick, recipientId, true);
-      const label = `Took the ${pick} · Press Space for tricks`;
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId: recipientId ?? actorId,
-        actorName,
-        outcome: "effect",
-        label,
         timestamp: now,
       });
       return { item, outcome: "effect", label };
@@ -1182,13 +1161,10 @@ export async function startOfficeServer(
     }
 
     const labelByKind: Partial<Record<typeof item.kind, string[]>> = {
-      coffee_table: ["Rustled blueprints", "Shuffled sticky notes", "Clinked espresso cup"],
       meeting_table: ["Reviewed sprint notes", "Shuffled deck", "Clinked mugs"],
-      bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
-      plant: ["Rustled leaves", "Watered ficus"],
       arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
       ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
-      aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
+      aquarium: ["Fed the fish"],
       synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
     };
     const pool = labelByKind[item.kind] ?? ["Interacted"];
@@ -1767,12 +1743,14 @@ export async function startOfficeServer(
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
   const cabRank = new CabRank(() => office.getAvatars());
+  const cellar = new CellarSwitchboard(broadcast);
   const streetWatch = new StreetWatch({
     isAloneWorthAsking: () => cabRank.jobs.length > 0,
     ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
     tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
   });
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
+  const elsewhereDesk = new ElsewhereDesk(new Chronicles(options.stateFile ? path.join(path.dirname(options.stateFile), "chronicles.json") : null), office, broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -2889,7 +2867,7 @@ export async function startOfficeServer(
         avatar.x <= closingRoom.rect.x + closingRoom.rect.w + pad &&
         avatar.y >= closingRoom.rect.y - pad &&
         avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
-      if (inside || (triggerAvatarId && avatar.id === triggerAvatarId)) {
+      if (!avatar.elsewhere && (inside || (triggerAvatarId && avatar.id === triggerAvatarId))) {
         const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
         if (moved) {
           broadcast({ type: "avatar_updated", avatar: moved });
@@ -3284,6 +3262,7 @@ export async function startOfficeServer(
         things: thingDesk.all,
         runs: arcade.runs,
         champions: arcade.champions,
+        cellar: cellar.state,
         benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
@@ -3299,6 +3278,7 @@ export async function startOfficeServer(
       sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
       for (const job of cabRank.jobs) sendTo(ws, { type: "cab_ordered", job });
+      elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
       streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
@@ -3327,8 +3307,18 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "pull_lever" || msg.type === "stay_in_cellar") {
+      cellar.handle(msg, avatarId);
+      return;
+    }
+
     if (boards.isAbout(msg)) {
       boards.handle(msg, { socketId, avatarId });
+      return;
+    }
+
+    if (elsewhereDesk.isAbout(msg)) {
+      elsewhereDesk.handle(msg, avatarId, (message) => sendTo(ws, message));
       return;
     }
 
@@ -3540,7 +3530,6 @@ export async function startOfficeServer(
       const clampedDist = Math.min(dist, maxDist);
       const nx = dx / dist;
       const ny = dy / dist;
-      const ext = getOfficeExteriorBounds(layout);
       const others = office.getAvatars().filter((a) => a.id !== avatarId);
       let toX = fromX;
       let toY = fromY;
@@ -3548,7 +3537,7 @@ export async function startOfficeServer(
       for (let s = 6; s <= clampedDist; s += 6) {
         const px = fromX + nx * s;
         const py = fromY + ny * s;
-        if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
+        if (!isPointWalkable(px, py, layout, 12)) {
           break;
         }
         if (!isNavPointWalkable(bodyGrid, px, py)) {
@@ -4790,9 +4779,11 @@ export async function startOfficeServer(
         }
         lookBook.flush();
         benches.save();
+        elsewhereDesk.save();
         janitor.stop();
         cat.stop();
         thingDesk.stop();
+        cellar.stop();
         clearInterval(standProbeTimer);
         clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);

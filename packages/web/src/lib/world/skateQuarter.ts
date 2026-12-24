@@ -9,7 +9,7 @@ const CORNER = HOUSE_DEPTH + 0.1;
 const STANDS = 2.7;
 const PANEL = 3.1;
 const PLAYGROUND = 14;
-const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, d: 0.3, floors: 1 } as const;
+const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, address: null, d: 0.3, floors: 1 } as const;
 
 export function laySkateQuarter(town: TownPlan, park: Quad): void {
   const { wo, ni, si, squareWest, westStreetEast, westStreetWest } = town.lines;
@@ -63,7 +63,7 @@ function laySkatepark(town: TownPlan, park: Quad, hasStands: boolean): void {
   surfaces.rect({ x0: park.x0 - 0.38, x1: park.x1 + 0.38, z0: park.z0 - 0.12, z1: park.z1 + 0.12 }, GROUND_Y + 0.066, "skate", 0xb7b1a6);
   town.buildings.push({ ...MURAL, x: x - 1, z: park.z0 - 0.62, rotY: 0, w: park.x1 - park.x0 - 5 });
   for (let z = park.z0 + 1.6; z < park.z1; z += PANEL) {
-    const isAtDoor = [-PANEL / 2, 0, PANEL / 2].some((along) => isInShopsWay(town.shops, park.x0 - 0.9, z + along));
+    const isAtDoor = [-PANEL / 2, 0, PANEL / 2].some((along) => isInShopsWay(town.entrances, park.x0 - 0.9, z + along));
     if (!isAtDoor) town.put("chain_fence", park.x0 - 0.9, z, Math.PI / 2);
   }
   town.plant(park.x1 + 0.98, park.z0 + 11.8, Math.PI / 2);

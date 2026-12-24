@@ -19,8 +19,12 @@ let kit: Kit;
 
 beforeAll(() => {
   stubBrowser();
-  kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("greenery"), openWorkshop("shops")]));
+  kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("greenery")]));
 }, 60_000);
+
+it("draws nothing for a batch that holds nothing", () => {
+  expect(new KitBatch(kit, [], "street").root.children).toEqual([]);
+});
 
 function watch(bystander: Bystander, focus: THREE.Vector3, seconds: number, from = eye): number {
   for (let t = 0; t < seconds; t += FRAME) bystander.react(from, focus, FRAME);

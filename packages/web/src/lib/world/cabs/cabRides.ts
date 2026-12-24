@@ -8,7 +8,7 @@ import type { Driven, LiveStreets } from "../streets/liveStreets.ts";
 import { Route } from "../streets/route.ts";
 import type { Mover } from "../streets/rules.ts";
 import { alongLane, spotOnLane } from "../streets/streets.ts";
-import { isDeadEnd, journeyOf, type LanePlace, planEntry, planRide, restingPlacesNear, type Ride, takeOver } from "../streets/ways.ts";
+import { isDeadEnd, journeyOf, type LanePlace, planEntry, planRide, restingPlacesNear, type Ride, takeOver } from "../streets/wayfinding.ts";
 import type { Spot } from "../townPlan.ts";
 import { FLEET } from "../vehicles/catalog.ts";
 import type { Vehicle } from "../vehicles/roofWalk.ts";
@@ -32,6 +32,8 @@ const KERB = { from: 1.2, to: 2.9 } as const;
 const HOLDS = { hailed: 30, boarded: 7, arrived: 14 } as const;
 const COMING: ThingHint = { at: [0, 0, 0], keys: [], note: "Your cab is coming" };
 const SAYS_ABOVE = 2.1;
+const LOOKS_AGAIN_AFTER = 20;
+const SAME_GOAL = 1;
 
 export interface Cab {
   readonly driven: Driven;
@@ -49,8 +51,16 @@ export interface Errand {
   readonly name: string | null;
   readonly place: number;
   readonly spot: Spot;
+  readonly pin: Spot;
   readonly take: (() => void) | null;
   readonly isHere: boolean;
+}
+
+interface Search {
+  readonly vehicle: number;
+  readonly goal: Spot;
+  readonly ride: Ride | null;
+  looks: number;
 }
 
 const local = new THREE.Matrix4();
@@ -79,6 +89,7 @@ export class CabRides implements Carrier {
   #hailed: number | null = null;
   #pointed: Errand | null = null;
   #orders: CabOrder[] = [];
+  #search: Search | null = null;
 
   constructor(vehicles: readonly Cab[], streets: LiveStreets, plan: CityPlan) {
     this.#cabs = new Map([...vehicles.entries()].filter(([, { driven }]) => driven.name === CAB));
@@ -117,7 +128,7 @@ export class CabRides implements Carrier {
     const [cab] = this.#running().filter((each) => each.driven.isHired && away(each) < reach).toSorted((a, b) => away(a) - away(b));
     if (!cab) return null;
     const isOwn = this.#own !== null && readTicket(this.#own)?.vehicle === cab.vehicle;
-    return { ride: cab.ride, goal: this.#goalOf(cab), pointed: isOwn ? this.#pointed : null };
+    return { ride: cab.ride, goal: this.#pin(this.#goalOf(cab)), pointed: isOwn ? this.#pointed : null };
   }
 
   step(own: string | null, seated: readonly string[], sight: THREE.Ray | null): number {
@@ -230,9 +241,31 @@ export class CabRides implements Carrier {
     if (ray.direction.z >= 0 || !ray.intersectPlane(face, met) || Math.abs(met.x) > halfWidth || Math.abs(met.y) > halfHeight) return null;
     const pointed = offChart(this.chart, [met.x, met.y]);
     const landmark = landmarkAt(this.landmarks, pointed);
+    if (!landmark && !isInside(this.#plan.walkable, pointed)) return null;
     const goal = landmark?.at ?? pointed;
+    const ride = this.#lookUp(cab, goal);
+    const spot = ride ? this.#spotOf(ride) : pointed;
+    return { place, name: landmark?.name ?? null, spot, pin: this.#pin(spot), take: ride && (() => this.#driveTo(cab, goal)), isHere: Math.hypot(cab.ride.x - goal[0], cab.ride.z - goal[1]) < IS_HERE_WITHIN };
+  }
+
+  #lookUp(cab: Running, goal: Spot): Ride | null {
+    const last = this.#search;
+    const isKnown = last?.vehicle === cab.vehicle && last.looks < LOOKS_AGAIN_AFTER && Math.hypot(last.goal[0] - goal[0], last.goal[1] - goal[1]) < SAME_GOAL;
+    const search = isKnown ? last : { vehicle: cab.vehicle, goal, ride: this.#rideTo(cab, goal), looks: 0 };
+    search.looks += 1;
+    this.#search = search;
+    return search.ride;
+  }
+
+  #driveTo(cab: Running, goal: Spot): void {
     const ride = this.#rideTo(cab, goal);
-    return { place, name: landmark?.name ?? null, spot: ride ? this.#spotOf(ride) : pointed, take: ride && (() => this.#orders.push(this.#order(cab, ride.start, [this.#arriveAt(ride)]))), isHere: Math.hypot(cab.ride.x - goal[0], cab.ride.z - goal[1]) < IS_HERE_WITHIN };
+    if (ride) this.#orders.push(this.#order(cab, ride.start, [this.#arriveAt(ride)]));
+  }
+
+  #pin<T extends Spot | null>(spot: T): T | Spot {
+    if (!spot || isInside(this.#plan.walkable, spot)) return spot;
+    const away = ({ at }: Landmark) => Math.hypot(at[0] - spot[0], at[1] - spot[1]);
+    return this.landmarks.filter(({ isAway }) => isAway).toSorted((a, b) => away(a) - away(b))[0]?.on ?? spot;
   }
 
   #running(): Running[] {
@@ -281,7 +314,7 @@ export class CabRides implements Carrier {
   }
 
   #rideTo(cab: Running, goal: Spot): Ride | null {
-    const ride = isInside(this.#plan.walkable, goal) ? planRide(this.#streets.streets, cab.mover, restingPlacesNear(this.#streets.streets, goal, FLEET[CAB].length), WALKS_LIKE) : null;
+    const ride = planRide(this.#streets.streets, cab.mover, restingPlacesNear(this.#streets.streets, goal, FLEET[CAB].length), WALKS_LIKE);
     return ride && ride.length > NOT_WORTH_IT ? ride : null;
   }
 

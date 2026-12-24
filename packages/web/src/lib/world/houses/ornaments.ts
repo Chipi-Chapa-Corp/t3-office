@@ -64,6 +64,7 @@ export function hood(site: Site, { x, y, w, h }: Opening, isPeaked: boolean): vo
 
 export function balcony(site: Site, x: number, y: number, w: number, out = 0.68): void {
   const { stone, shade, trim } = site;
+  site.balconies.push({ ...site.stance.at(x, y, 0), w, out });
   stone.box(x, y - 0.13, out / 2, w, 0.13, out + 0.04, trim);
   for (const side of [-1, 1]) stone.relief(x + side * (w / 2 - 0.22), y - 0.42, 0.13, 0.3, out * 0.6, trim);
   const [x0, x1, front, top] = [x - w / 2 + 0.03, x + w / 2 - 0.03, out - 0.03, y + 0.86];
@@ -127,4 +128,13 @@ export function houseNumber({ stone }: Site, number: number, x: number, y: numbe
     const at = x + (place - digits.length / 2) * 0.13;
     stone.upright(at, at + 0.13, y + 0.035, y + 0.215, z + 0.054, { kind: "digit", color: 0x2f3f5c, plan: [Number(digit), SIGN_ROW, 0, 0] });
   });
+}
+
+export function ironGate(stone: Masonry, { x, w, h, arch = 0 }: Opening): void {
+  const open = h - arch;
+  for (const side of [-1, 1]) {
+    stone.quad([x, 0.04, -0.05], [x + (side * w) / 2, 0.04, -0.05], [x + (side * w) / 2, open, -0.05], [x, open, -0.05], "rail", IRON);
+    stone.box(x + side * 0.03, 0.02, -0.05, 0.05, open, 0.05, IRON);
+  }
+  stone.box(x, 1.05, -0.05, w, 0.05, 0.05, IRON);
 }

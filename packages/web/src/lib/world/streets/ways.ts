@@ -1,136 +1,136 @@
-import type { CabOrder } from "@t3-office/protocol";
-import type { Spot } from "../townPlan.ts";
-import { featuresOf, type Journey, type Route } from "./route.ts";
-import type { Mover } from "./rules.ts";
-import { alongLane, CAR_HANDLING, crosses, LANE_WIDTH, spanOf, spotOnLane, STOP_SETBACK, type Streets, SWING_FROM, turnBetween } from "./streets.ts";
+import { ROAD_Y, WALK_WIDTH, WALK_Y } from "../levels.ts";
+import { type Box, type GroundPainter, inQuad, type Quad, toWorldSpot } from "../plan.ts";
+import { THEME } from "../theme.ts";
+import { nearestOn, pointOn, type Waypoint } from "./path.ts";
+import { type Lane, LANE_WIDTH, layLane, parallelLane, spotOnLane } from "./streets.ts";
 
-const SETTLED = /^(\d+)\/(\d+)$/;
-const EASY_BRAKING = 2;
-const DECIDES_BEFORE = 1;
-const CLEARS_LINE = 1;
-const ENTRY_ROOM = 8;
-const TURNING_COSTS = 12;
-const LIGHTS_COST = 50;
-const AS_NEAR = 16;
-const MOST_TURNS = 8;
-const KERBS_PER_LANE = 2;
+export const ROAD_HALF = LANE_WIDTH;
+const MARKING_Y = ROAD_Y + 0.008;
+const MARKING = 0xf6efdf;
+const KERB = 0.09;
+const LONGEST_CHORD = 1.6;
+const CHORD_OVERLAP = 0.1;
+const LOOK_STEP = 0.5;
+const CLOSE_ENOUGH = 0.01;
+const DASH = { every: 3.2, length: 1.5, half: 0.06, beforeJunction: 7 } as const;
+const ZEBRA = { fromJunction: 1.05, halfDepth: 0.7, stripes: 8, first: 0.35, every: 0.66, width: 0.36 } as const;
 
-export type Turns = CabOrder["turns"];
-type Start = Pick<CabOrder, "lane" | "skip" | "turns">;
+const TOES = 0.06;
 
-export interface LanePlace {
-  readonly lane: number;
-  readonly along: number;
+type Span = readonly [from: number, to: number];
+type IsRoad = (x: number, z: number) => boolean;
+
+export interface Way {
+  readonly centre: Lane;
+  readonly from: number;
 }
 
-export interface Way extends LanePlace {
-  readonly turns: Turns;
-  readonly length: number;
+export function layWay(corners: readonly Waypoint[], from = 0): Way {
+  return { centre: layLane(corners), from };
 }
 
-export interface Kerb extends LanePlace {
-  readonly walk: number;
+export function lanesOf({ centre }: Way): readonly [Lane, Lane] {
+  return [parallelLane(centre, -LANE_WIDTH / 2), parallelLane(layLane(centre.corners.toReversed()), -LANE_WIDTH / 2)];
 }
 
-export interface Ride extends Way {
-  readonly start: Start;
-  readonly walk: number;
+export function awayFrom({ centre, from }: Way, x: number, z: number): number {
+  const spot = pointOn(centre, Math.max(from, nearestOn(centre, x, z)));
+  return Math.hypot(spot.x - x, spot.z - z);
 }
 
-interface Bearing extends LanePlace {
-  readonly start: Start;
+export function heightOnWays(ways: readonly Way[], x: number, z: number): number | null {
+  const away = Math.min(Infinity, ...ways.map((way) => awayFrom(way, x, z)));
+  return away <= ROAD_HALF ? ROAD_Y : away <= ROAD_HALF + WALK_WIDTH + TOES ? WALK_Y : null;
 }
 
-const brakingRoom = (speed: number) => (speed * speed) / (2 * EASY_BRAKING);
-
-export function journeyOf({ lane, skip, turns, stays }: Pick<CabOrder, "lane" | "skip" | "turns" | "stays">): Journey {
-  return { lanes: [lane, ...turns.map((turn) => turn.lane)], corners: turns.map(({ junction }) => junction), skip, handling: CAR_HANDLING, stays };
+function pointsAlong({ pieces, length }: Lane, [from, to]: Span): number[] {
+  const inner = pieces.flatMap((piece, i) => {
+    const end = pieces[i + 1]?.from ?? length;
+    const chords = piece.bend === 0 ? 1 : Math.ceil((end - piece.from) / LONGEST_CHORD);
+    return Array.from({ length: chords }, (_, k) => piece.from + ((end - piece.from) * k) / chords);
+  });
+  return [from, ...inner.filter((at) => at > from + CLOSE_ENOUGH && at < to - CLOSE_ENOUGH), to];
 }
 
-export function takeBearing({ plan }: Streets, { route, at, speed }: Mover): Bearing {
-  const [settled, lane, skip] = route.segments.flatMap((segment) => {
-    const [id, on, passed] = SETTLED.exec(segment.id) ?? [];
-    return id && segment.start <= at ? [[segment, Number(on), Number(passed)] as const] : [];
-  }).at(-1)!;
-  const bound = route.gates.filter(({ line, clear }) => clear > settled.start && line <= at + brakingRoom(speed) + DECIDES_BEFORE);
-  const turns = bound.flatMap(({ junction, approach, exit }) => (approach === exit ? [] : [{ junction, lane: exit }]));
-  const last = bound.at(-1);
-  const heading = last?.exit ?? lane;
-  const along = last && last.clear > at ? spanOf(plan.lanes[heading]!, plan.junctions[last.junction]!)[1] + STOP_SETBACK : alongLane(plan.lanes[heading]!, route.path.pointAt(at));
-  return { lane: heading, along, start: { lane, skip, turns } };
+export function boxesOf({ centre, from }: Way): Box[] {
+  const points = pointsAlong(centre, [from, centre.length]);
+  return points.slice(1).map((to, i) => {
+    const { x, z, yaw } = pointOn(centre, (points[i]! + to) / 2);
+    return { x, z, rotY: yaw, halfW: ROAD_HALF, halfD: (to - points[i]!) / 2 + CHORD_OVERLAP };
+  });
 }
 
-export function findWay({ plan }: Streets, from: LanePlace, goal: LanePlace): Way | null {
-  let best: Way | null = null;
-  const metOn = plan.lanes.map((lane) => plan.junctions.flatMap((quad, junction) => (crosses(lane, quad) ? [{ junction, quad, enter: spanOf(lane, quad)[0] }] : [])).toSorted((a, b) => a.enter - b.enter));
-  const explore = (lane: number, along: number, turns: Turns, seen: readonly number[], length: number): void => {
-    if (length >= (best?.length ?? Infinity) || turns.length > MOST_TURNS) return;
-    const ahead = metOn[lane]!.filter(({ enter }) => enter - STOP_SETBACK >= along);
-    if (lane === goal.lane && goal.along >= along) {
-      const whole = length + goal.along - along + ahead.filter(({ enter }) => enter < goal.along).length * LIGHTS_COST;
-      if (whole < (best?.length ?? Infinity)) best = { ...goal, turns, length: whole };
-      return;
-    }
-    ahead.forEach(({ junction, quad, enter }, passed) => {
-      plan.lanes.forEach((other, next) => {
-        const hasMissedSwing = length === 0 && passed === 0 && enter - along < SWING_FROM && turnBetween(plan.lanes[lane]!, other) === "right";
-        if (!seen.includes(next) && !hasMissedSwing && crosses(other, quad)) explore(next, spanOf(other, quad)[1] + STOP_SETBACK, [...turns, { junction, lane: next }], [...seen, next], length + enter - along + TURNING_COSTS + (passed + 1) * LIGHTS_COST);
-      });
-    });
+function spansBeside({ centre, from }: Way, aside: number, isRoad: IsRoad): Span[] {
+  const isFree = (at: number) => {
+    const { x, z } = spotOnLane(centre, at, aside);
+    return !isRoad(x, z);
   };
-  explore(from.lane, from.along, [], [from.lane], 0);
-  return best;
+  const edge = (free: number, blocked: number): number => {
+    if (Math.abs(free - blocked) < CLOSE_ENOUGH) return free;
+    const middle = (free + blocked) / 2;
+    return isFree(middle) ? edge(middle, blocked) : edge(free, middle);
+  };
+  const spans: Span[] = [];
+  let start = isFree(from) ? from : null;
+  for (let at = from; at < centre.length; at += LOOK_STEP) {
+    const next = Math.min(centre.length, at + LOOK_STEP);
+    if (start === null && isFree(next)) start = edge(next, at);
+    else if (start !== null && !isFree(next)) {
+      spans.push([start, edge(at, next)]);
+      start = null;
+    }
+  }
+  return start === null ? spans : [...spans, [start, centre.length]];
 }
 
-export function restingPlaces(streets: Streets, lane: number, length: number): { readonly from: number; readonly to: number }[] {
-  const { from: start, to: end } = streets.plan.lanes[lane]!;
-  const features = featuresOf(streets, lane);
-  const [behind, before] = [[0, ...features.map(({ to }) => to)], [...features.map(({ from }) => from), Math.abs(end - start)]];
-  return behind.map((from, i) => ({ from: from + length / 2 + CLEARS_LINE, to: before[i]! - length / 2 - CLEARS_LINE })).filter(({ from, to }) => to > from);
+function meetsOn(way: Way, junctions: readonly Box[]): number[] {
+  return junctions.filter(({ x, z }) => awayFrom(way, x, z) < 1).map(({ x, z }) => nearestOn(way.centre, x, z));
 }
 
-export function restingPlacesNear(streets: Streets, [x, z]: Spot, length: number): Kerb[] {
-  const kerbs = streets.plan.lanes.flatMap((lane, index) => {
-    const wanted = alongLane(lane, { x, z });
-    const places = restingPlaces(streets, index, length).map(({ from, to }) => {
-      const along = Math.max(from, Math.min(to, wanted));
-      const kerb = spotOnLane(lane, along, -LANE_WIDTH / 2);
-      return { lane: index, along, walk: Math.hypot(kerb.x - x, kerb.z - z) };
-    });
-    return places.toSorted((a, b) => a.walk - b.walk).slice(0, KERBS_PER_LANE);
-  });
-  const nearest = Math.min(...kerbs.map(({ walk }) => walk));
-  return kerbs.filter(({ walk }) => walk < nearest + AS_NEAR);
+export function crossingsOn(way: Way, junctions: readonly Box[]): Box[] {
+  const { centre, from } = way;
+  return meetsOn(way, junctions).flatMap((at) =>
+    [-1, 1]
+      .map((side) => at + side * (ROAD_HALF + ZEBRA.fromJunction))
+      .filter((spot) => spot > from && spot < centre.length)
+      .map((spot) => {
+        const { x, z, yaw } = pointOn(centre, spot);
+        return { x, z, rotY: yaw, halfW: ROAD_HALF, halfD: ZEBRA.halfDepth };
+      }),
+  );
 }
 
-export function isDeadEnd({ plan }: Streets, { lane, along }: LanePlace): boolean {
-  const here = plan.lanes[lane]!;
-  return plan.junctions.every((quad) => !crosses(here, quad) || spanOf(here, quad)[0] - STOP_SETBACK < along + DECIDES_BEFORE);
-}
-
-export function planRide(streets: Streets, mover: Mover, goals: readonly Kerb[], walksLike: number): Ride | null {
-  const { start, ...here } = takeBearing(streets, mover);
-  const nearest = { ...here, along: here.along + brakingRoom(mover.speed) };
-  const rides = goals.flatMap((goal): Ride[] => {
-    const way = findWay(streets, goal.lane === here.lane && goal.along > here.along ? nearest : here, goal);
-    return way ? [{ ...way, walk: goal.walk, start: { ...start, turns: [...start.turns, ...way.turns] } }] : [];
-  });
-  return rides.toSorted((a, b) => a.length + a.walk * walksLike - b.length - b.walk * walksLike)[0] ?? null;
-}
-
-export function planEntry(streets: Streets, movers: readonly Mover[], goal: Kerb): Ride | null {
-  const isClear = (lane: number) => movers.every(({ segment, at, build }) => segment.id !== `${lane}/0` || at - segment.start > build.length + ENTRY_ROOM);
-  const ways = streets.plan.lanes.flatMap((_, lane): Ride[] => {
-    const way = isClear(lane) ? findWay(streets, { lane, along: 0 }, goal) : null;
-    return way ? [{ ...way, walk: goal.walk, start: { lane, skip: 0, turns: way.turns } }] : [];
-  });
-  return ways.toSorted((a, b) => a.length - b.length)[0] ?? null;
-}
-
-export function takeOver(from: Mover, route: Route, order: Pick<CabOrder, "at" | "speed">): Mover {
-  const at = route.locate(from.segment, from.at, 0) ?? order.at;
-  const next = from.route.gates[from.granted - 1];
-  const passed = route.gates.filter(({ line }) => line < at);
-  const promised = next && next.line >= from.at && route.gates[passed.length]?.movement === next.movement ? 1 : 0;
-  return { ...from, route, at, segment: route.segmentAt(at), granted: passed.length + promised, called: 0, stood: 0, waited: 0, passing: [] };
+export function paveWays(ways: readonly Way[], junctions: readonly Box[], townRoads: readonly Quad[], surfaces: GroundPainter): void {
+  const strip = ({ centre }: Way, span: Span, low: number, high: number, paint: (near: [number, number][], far: [number, number][]) => void) => {
+    const line = (aside: number) =>
+      pointsAlong(centre, span).map((at): [number, number] => {
+        const { x, z } = spotOnLane(centre, at, aside);
+        return [x, z];
+      });
+    paint(line(low), line(high));
+  };
+  for (const way of ways) strip(way, [way.from, way.centre.length], -ROAD_HALF, ROAD_HALF, (near, far) => surfaces.strip(near, far, ROAD_Y, "asphalt", THEME.asphalt));
+  for (const way of ways) {
+    const isRoad: IsRoad = (x, z) => townRoads.some((road) => inQuad(road, x, z)) || ways.some((other) => other !== way && awayFrom(other, x, z) < ROAD_HALF);
+    for (const side of [-1, 1]) {
+      const [inner, outer] = [side * ROAD_HALF, side * (ROAD_HALF + WALK_WIDTH)];
+      for (const span of spansBeside(way, (inner + outer) / 2, isRoad)) {
+        strip(way, span, Math.min(inner, outer), Math.max(inner, outer), (near, far) => surfaces.strip(near, far, WALK_Y, "pavers", THEME.paving, KERB));
+      }
+    }
+    const meets = meetsOn(way, junctions);
+    for (let at = way.from; at < way.centre.length - DASH.length; at += DASH.every) {
+      if (meets.every((junction) => Math.abs(junction - at) > DASH.beforeJunction)) strip(way, [at, at + DASH.length], -DASH.half, DASH.half, (near, far) => surfaces.strip(near, far, MARKING_Y, "flat", MARKING));
+    }
+  }
+  for (const box of ways.flatMap((way) => crossingsOn(way, junctions))) {
+    for (let k = 0; k < ZEBRA.stripes; k += 1) {
+      const across = ZEBRA.first + k * ZEBRA.every - ROAD_HALF;
+      const [near, far] = [across, across + ZEBRA.width].map((x) => [-ZEBRA.halfDepth, ZEBRA.halfDepth].map((out): [number, number] => {
+        const spot = toWorldSpot(box, x, out);
+        return [spot.x, spot.z];
+      })) as [[number, number][], [number, number][]];
+      surfaces.strip(near, far, MARKING_Y, "flat", MARKING);
+    }
+  }
 }

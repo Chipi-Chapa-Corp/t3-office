@@ -3,12 +3,14 @@ import type { Vec } from "../../world/sculptor.ts";
 import type { Piece } from "../venue.ts";
 import { AISLE, FOUL_LINE, HALL, LANES, MASK, PAIRS, RIBS, STEPS } from "./hall.ts";
 import { TONE } from "./palette.ts";
-import { BOARD, RETURN } from "./roomModels.ts";
+import { RETURN } from "./loungeModels.ts";
+import { BOARD } from "./roomModels.ts";
 
 const SHOE_TONES = [TONE.coral, TONE.navy, TONE.mustard, TONE.teal] as const;
 const SOFA_TONES = [TONE.coral, TONE.teal] as const;
 export const BALL_TONES = [TONE.mustard, TONE.teal, 0x7a2f4b] as const;
 export const RACK_OUT = FOUL_LINE + 1.1 + RETURN.length / 2;
+const NEON_OFF = 0.13;
 const LOUNGE = HALL.gallery - 0.62;
 const TABLE_ASIDE = 1.02;
 const BOARD_OUT = FOUL_LINE - 4.6;
@@ -57,10 +59,12 @@ export function furnishHall(): readonly Piece[] {
         ];
       }),
     ),
-    ...RIBS.slice(2, 6).flatMap((out, i): Piece[] => [
-      { asset: i % 2 ? "neon_star" : "neon_pin", at: [-w + 0.03, 1.95, out - 1.02], turn: Math.PI / 2 },
-      { asset: i % 2 ? "neon_pin" : "neon_star", at: [w - 0.03, 1.95, out - 1.02], turn: -Math.PI / 2 },
-    ]),
+    ...RIBS.slice(2, 6).flatMap((out, i) =>
+      [-1, 1].flatMap((side): Piece[] => {
+        const spot: Pick<Piece, "at" | "turn"> = { at: [side * (w - NEON_OFF), 1.95, out - 1.02], turn: (-side * Math.PI) / 2 };
+        return [{ asset: "neon_disc", ...spot }, { asset: (i % 2 === 1) === side < 0 ? "neon_star" : "neon_pin", ...spot }];
+      }),
+    ),
     { asset: "trophies", at: [-w + 0.14, 2.05, (RIBS[0]! + RIBS[1]!) / 2], turn: Math.PI / 2 },
     { asset: "clock", at: [-w + 0.02, 2.5, (RIBS[1]! + RIBS[2]!) / 2], turn: Math.PI / 2 },
   ];

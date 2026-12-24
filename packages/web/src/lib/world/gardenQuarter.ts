@@ -9,17 +9,17 @@ const PAVEMENT = 2.6;
 const MEWS = { from: 19.6, to: 23.8 } as const;
 
 export function layGardenQuarter(town: TownPlan): void {
-  const { wo, wi, so, cityEnd, gardenSouth, westStreetWest } = town.lines;
+  const { wo, wi, so, cityEnd, gardenSouth, westStreetWest, roadEnd } = town.lines;
   const front = so + FRONT;
   const x0 = wi + 30;
   const x1 = x0 + GREEN_WIDTH;
   const green: Quad = { x0: x0 + PAVEMENT, x1: x1 - PAVEMENT, z0: so + WALK_WIDTH + 0.4, z1: gardenSouth - PAVEMENT };
-  for (const quad of around({ x0: wi + WALK_WIDTH, x1: cityEnd, z0: so + WALK_WIDTH, z1: gardenSouth + 30 }, green)) town.block(quad);
-  town.block({ x0: westStreetWest - 40, x1: wo - WALK_WIDTH, z0: so + WALK_WIDTH, z1: gardenSouth + 30 });
+  for (const quad of around({ x0: wi + WALK_WIDTH, x1: cityEnd, z0: so + WALK_WIDTH, z1: Math.min(gardenSouth + 30, roadEnd) }, green)) town.block(quad);
+  town.block({ x0: westStreetWest - 40, x1: wo - WALK_WIDTH, z0: so + WALK_WIDTH, z1: Math.min(gardenSouth + 30, roadEnd) });
 
   town.row([x0, front], [wi + FRONT, front], ["painted", "terrace", "boulevard", "canal:BAKERY"]);
   town.row([cityEnd, front], [x1, front], ["terrace", "gap", "painted", "timber", "canal"]);
-  town.row([wo - FRONT, front], [westStreetWest, front], ["terrace:CAFÉ", "canal", "painted", "gap", "terrace", "timber", "loft", "gap"]);
+  town.row([wo - FRONT, front], [westStreetWest, front], ["terrace:CAFÉ", "canal", "hall:BOWLING", "gap", "south_street_63", "timber", "loft", "gap"]);
   town.row([westStreetWest, front], [westStreetWest - 22, front], ["painted", "gap", "terrace", "timber"]);
   const [mewsNorth, mewsSouth] = [so + MEWS.from, so + MEWS.to];
   const pavement = [
@@ -43,10 +43,6 @@ export function layGardenQuarter(town: TownPlan): void {
   town.lamp(wi + 11, mewsNorth + 0.7);
   town.lamp(wi + 22, mewsNorth + 0.7);
   town.put("bench", wi + 16, mewsNorth + 0.6);
-  for (const side of [wi + 5, x0 - 3.4]) {
-    town.put("ivy", side, mewsNorth + 0.02, 0);
-    town.put("ivy", side + 1.2, mewsSouth - 0.02, Math.PI, [1.1, 0.85, 1]);
-  }
   town.overhead("string_lights", [wi + 14, mewsNorth], [wi + 14, mewsSouth]);
   for (const [i, dx] of [9, 14.5, 20].entries()) town.put(i % 2 ? "cherry" : "birch", wi + dx, mewsNorth - 2, i, 0.8);
 

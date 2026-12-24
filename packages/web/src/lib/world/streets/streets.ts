@@ -1,28 +1,23 @@
-import type { Quad } from "../plan.ts";
-import { Path, type Waypoint } from "./path.ts";
+import { type Box, inBox } from "../plan.ts";
+import { nearestOn, Path, type PathPlan, pointOn, type Waypoint } from "./path.ts";
 
 export const LANE_WIDTH = 2.8;
 export const STOP_SETBACK = 3.1;
 const SAME_SPACE = 2.1;
 const SAMPLE = 0.5;
 const REVERSE = -0.9;
+const ENDS_WITHIN = 1;
 export const SWING_FROM = 12;
 export const SWING_FULL = 5.5;
-const SWING_RADIUS = 16;
+export const SWING_RADIUS = 16;
 const TURNS_BACK = { radius: 2.4, from: 1.8 } as const;
 
-export interface Lane {
-  readonly axis: "x" | "z";
-  readonly fixed: number;
-  readonly direction: 1 | -1;
-  readonly from: number;
-  readonly to: number;
+export interface Lane extends PathPlan {
+  readonly corners: readonly Waypoint[];
+  readonly marks: readonly number[];
 }
 
-export interface Crossing {
-  readonly stripes: Quad;
-  readonly walk: Lane["axis"];
-}
+export type Phasing = "x" | "z";
 
 export type BayName = "market" | "park";
 
@@ -41,10 +36,23 @@ export interface Halt {
 
 export interface StreetPlan {
   readonly lanes: readonly Lane[];
-  readonly junctions: readonly Quad[];
-  readonly crossings: readonly Crossing[];
+  readonly junctions: readonly Box[];
+  readonly crossings: readonly Box[];
+  readonly roads: readonly Box[];
   readonly bays: Readonly<Record<BayName, Bay>>;
   readonly halts: readonly Halt[];
+  readonly tramLine: TramLine;
+}
+
+export interface CalmStretch {
+  readonly lane: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+export interface TramLine {
+  readonly cruise: number;
+  readonly calm: readonly CalmStretch[];
 }
 
 export type Turn = "straight" | "left" | "right";
@@ -61,25 +69,52 @@ export const CAR_HANDLING: Handling = { aside: 0, swing: 0.75, right: 3.4, left:
 export const TRAM_HANDLING: Handling = { ...CAR_HANDLING, berth: 0.2 };
 export const BICYCLE_HANDLING: Handling = { aside: -0.95, swing: 0.45, right: 2.2, left: 5.2, berth: 0.55 };
 
-export function laneYaw({ axis, direction }: Lane): number {
-  return axis === "x" ? (direction * Math.PI) / 2 : direction === 1 ? 0 : Math.PI;
+export function layLane(corners: readonly Waypoint[]): Lane {
+  return { corners, ...Path.plan(corners) };
 }
 
-export function alongLane({ axis, from, direction }: Lane, spot: { readonly x: number; readonly z: number }): number {
-  return (spot[axis] - from) * direction;
+export function laneYaw(lane: Lane, junction: Box): number {
+  return pointOn(lane, alongLane(lane, junction)).yaw;
+}
+
+export function alongLane(lane: Lane, { x, z }: { readonly x: number; readonly z: number }): number {
+  return nearestOn(lane, x, z);
 }
 
 export function spotOnLane(lane: Lane, along: number, aside: number): { readonly x: number; readonly z: number } {
-  const [on, across] = [lane.from + lane.direction * along, lane.fixed];
-  return lane.axis === "x" ? { x: on, z: across - lane.direction * aside } : { x: across + lane.direction * aside, z: on };
+  const { x, z, yaw } = pointOn(lane, along);
+  return { x: x + Math.cos(yaw) * aside, z: z - Math.sin(yaw) * aside };
 }
 
-export function turnBetween(from: Lane, to: Lane): Turn {
+export function bendsOnLane({ corners, marks }: Lane, from: number, to: number, aside: number): Waypoint[] {
+  return corners.flatMap(({ x, z, radius }, i) => {
+    if (i === 0 || i === corners.length - 1 || marks[i]! < from || marks[i]! > to) return [];
+    const [before, after] = [corners[i - 1]!, corners[i + 1]!];
+    const [yaw, next] = [Math.atan2(x - before.x, z - before.z), Math.atan2(after.x - x, after.z - z)];
+    const share = aside / (1 + Math.cos(next - yaw));
+    return [{ x: x + (Math.cos(yaw) + Math.cos(next)) * share, z: z - (Math.sin(yaw) + Math.sin(next)) * share, radius: radius - aside * Math.sign(Math.sin(next - yaw)) }];
+  });
+}
+
+export function parallelLane(lane: Lane, aside: number): Lane {
+  const end = (along: number): Waypoint => ({ ...spotOnLane(lane, along, aside), radius: 0 });
+  return layLane([end(0), ...bendsOnLane(lane, 0, lane.length, aside), end(lane.length)]);
+}
+
+export function straightBefore({ pieces }: Lane, along: number): number {
+  return pieces.reduce((start, { from, bend }, i) => (from < along && bend !== 0 && i + 1 < pieces.length ? pieces[i + 1]!.from : start), 0);
+}
+
+export function phasingOf(lane: Lane, junction: Box): Phasing {
+  return Math.abs(Math.sin(laneYaw(lane, junction) - junction.rotY)) > 0.5 ? "x" : "z";
+}
+
+export function turnBetween(from: Lane, to: Lane, junction: Box): Turn {
   if (from === to) return "straight";
-  return Math.sin(laneYaw(to) - laneYaw(from)) < -Math.SQRT1_2 ? "right" : "left";
+  return Math.sin(laneYaw(to, junction) - laneYaw(from, junction)) < -Math.SQRT1_2 ? "right" : "left";
 }
 
-const isReturn = (from: Lane, to: Lane): boolean => Math.cos(laneYaw(to) - laneYaw(from)) < REVERSE;
+const isReturn = (from: Lane, to: Lane, junction: Box): boolean => Math.cos(laneYaw(to, junction) - laneYaw(from, junction)) < REVERSE;
 
 function layReturn(lane: Lane, entry: number, aside: number): Waypoint[] {
   const { radius, from } = TURNS_BACK;
@@ -92,35 +127,56 @@ function layReturn(lane: Lane, entry: number, aside: number): Waypoint[] {
   return [...out, ...back.toReversed()];
 }
 
-export function spanOf({ axis, from, direction }: Lane, quad: Quad): readonly [number, number] {
-  const ends = axis === "x" ? [quad.x0, quad.x1] : [quad.z0, quad.z1];
-  const [a, b] = ends.map((end) => (end - from) * direction) as [number, number];
-  return a < b ? [a, b] : [b, a];
+export function spanOf(lane: Lane, box: Box): readonly [number, number] {
+  const middle = alongLane(lane, box);
+  const half = phasingOf(lane, box) === "x" ? box.halfW : box.halfD;
+  return [middle - half, middle + half];
 }
 
-export function crosses({ axis, fixed }: Lane, quad: Quad): boolean {
-  return axis === "x" ? fixed > quad.z0 && fixed < quad.z1 : fixed > quad.x0 && fixed < quad.x1;
+export function crosses(lane: Lane, box: Box): boolean {
+  const { x, z } = pointOn(lane, alongLane(lane, box));
+  return inBox(box, x, z);
+}
+
+export function startsAt(lane: Lane, junction: Box): boolean {
+  return alongLane(lane, junction) < ENDS_WITHIN;
+}
+
+export function endsAt(lane: Lane, junction: Box): boolean {
+  return alongLane(lane, junction) > lane.length - ENDS_WITHIN;
+}
+
+function alongWhereMet(from: Lane, to: Lane, junction: Box, aside: number): number {
+  const along = alongLane(from, junction);
+  const [here, there] = [spotOnLane(from, along, aside), spotOnLane(to, alongLane(to, junction), aside)];
+  const [yaw, next] = [laneYaw(from, junction), laneYaw(to, junction)];
+  return along + ((there.x - here.x) * Math.cos(next) - (there.z - here.z) * Math.sin(next)) / Math.sin(yaw - next);
 }
 
 export const movement = (junction: number, from: number, to: number): string => `${junction}:${from}>${to}`;
 
-export function layTurn(from: Lane, to: Lane, junction: Quad, { aside, swing, right, left }: Handling, free: number) {
-  const turn = turnBetween(from, to);
+export function layTurn(from: Lane, to: Lane, junction: Box, { aside, swing, right, left }: Handling, free: number) {
+  const turn = turnBetween(from, to, junction);
   const [entry, leave] = [spanOf(from, junction)[0], spanOf(to, junction)[1]];
   if (turn === "straight") return { turn, entry, leave, drift: 0, before: [], corner: [] };
-  if (isReturn(from, to)) return { turn, entry, leave, drift: 0, before: [], corner: layReturn(from, entry, aside) };
+  if (isReturn(from, to, junction)) return { turn, entry, leave, drift: 0, before: [], corner: layReturn(from, entry, aside) };
   const drift = turn === "right" && entry - free > SWING_FROM ? swing : 0;
-  const corner = (extra: number) => {
-    const along = alongLane(from, spotOnLane(to, 0, aside));
-    return { ...spotOnLane(from, along, aside + extra), radius: turn === "right" ? right : left };
-  };
-  const before = drift > 0 ? [{ ...spotOnLane(from, entry - SWING_FROM, aside), radius: SWING_RADIUS }, { ...spotOnLane(from, entry - SWING_FULL, aside + drift), radius: SWING_RADIUS }] : [];
+  const met = alongWhereMet(from, to, junction, aside);
+  const corner = (extra: number) => ({ ...spotOnLane(from, met, aside + extra), radius: turn === "right" ? right : left });
+  const before = drift > 0 ? [{ along: entry - SWING_FROM, shift: 0 }, { along: entry - SWING_FULL, shift: drift }] : [];
   return { turn, entry, leave, drift, before, corner: [corner(drift)] };
+}
+
+export interface Crossroads {
+  readonly junction: number;
+  readonly enter: number;
+  readonly exits: readonly { readonly lane: number; readonly leave: number; readonly turn: Turn }[];
 }
 
 export class Streets {
   readonly #conflicts: ReadonlySet<string>;
   readonly #numbers: ReadonlyMap<string, number>;
+  #crossroads: readonly (readonly Crossroads[])[] | null = null;
 
   constructor(
     readonly plan: StreetPlan,
@@ -135,8 +191,9 @@ export class Streets {
     plan.junctions.forEach((junction, j) => {
       const moves = plan.lanes.flatMap((from, a) =>
         plan.lanes.flatMap((to, b) => {
-          const isBeside = a !== b && Math.cos(laneYaw(to) - laneYaw(from)) > -REVERSE;
-          return isBeside || !crosses(from, junction) || !crosses(to, junction) ? [] : [{ a, name: movement(j, a, b), trail: Streets.#trail(from, to, junction) }];
+          if (!crosses(from, junction) || !crosses(to, junction) || startsAt(from, junction) || endsAt(to, junction)) return [];
+          const isBeside = a !== b && Math.cos(laneYaw(to, junction) - laneYaw(from, junction)) > -REVERSE;
+          return isBeside ? [] : [{ a, name: movement(j, a, b), trail: Streets.#trail(from, to, junction) }];
         }),
       );
       for (const one of moves) {
@@ -147,6 +204,22 @@ export class Streets {
       }
     });
     return conflicts;
+  }
+
+  crossroadsOn(lane: number): readonly Crossroads[] {
+    this.#crossroads ??= this.plan.lanes.map((from) => this.#findCrossroads(from));
+    return this.#crossroads[lane]!;
+  }
+
+  #findCrossroads(from: Lane): Crossroads[] {
+    const { lanes, junctions } = this.plan;
+    return junctions
+      .flatMap((box, junction) => {
+        if (!crosses(from, box)) return [];
+        const exits = lanes.flatMap((to, lane) => (to !== from && crosses(to, box) && !endsAt(to, box) ? [{ lane, leave: spanOf(to, box)[1], turn: turnBetween(from, to, box) }] : []));
+        return [{ junction, enter: spanOf(from, box)[0], exits }];
+      })
+      .toSorted((a, b) => a.enter - b.enter);
   }
 
   numberOf(id: string): number {
@@ -167,7 +240,7 @@ export class Streets {
     ];
   }
 
-  static #trail(from: Lane, to: Lane, junction: Quad) {
+  static #trail(from: Lane, to: Lane, junction: Box) {
     const { entry, leave, corner } = layTurn(from, to, junction, CAR_HANDLING, 0);
     const path = new Path(Path.plan([{ ...spotOnLane(from, entry - STOP_SETBACK, 0), radius: 0 }, ...corner, { ...spotOnLane(to, leave + STOP_SETBACK, 0), radius: 0 }]));
     return Array.from({ length: Math.ceil(path.length / SAMPLE) }, (_, i) => path.pointAt(i * SAMPLE));
