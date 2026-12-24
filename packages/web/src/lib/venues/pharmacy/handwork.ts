@@ -10,6 +10,7 @@ type Surface = (across: number, up: number) => Vec;
 export interface Sheet {
   readonly spotOf: Surface;
   readonly behind: Vec;
+  readonly isRound: boolean;
 }
 
 export const LIFT = 0.002;
@@ -17,14 +18,15 @@ const LETTER_GAP = 0.22;
 const BEND = 0.016;
 const HERBS = ["SAGE", "RUE", "DILL", "ANISE", "CLOVE", "MYRRH", "SENNA", "THYME", "FENNEL", "ORRIS", "SORREL", "BORAGE", "HYSSOP", "ARNICA", "TANSY", "BALM", "LOVAGE", "MALLOW", "LINDEN", "YARROW", "CUBEB", "GINGER", "MACE", "NETTLE"] as const;
 
-export const flatAt = ([x, y, z]: Vec): Sheet => ({ spotOf: (across, up) => [x + across, y, z + up], behind: [x, y + 1, z] });
-export const lyingAt = ([x, y, z]: Vec): Sheet => ({ spotOf: (across, up) => [x + across, y + up, z], behind: [x, y, z - 1] });
+export const flatAt = ([x, y, z]: Vec): Sheet => ({ spotOf: (across, up) => [x + across, y, z + up], behind: [x, y + 1, z], isRound: false });
+export const lyingAt = ([x, y, z]: Vec): Sheet => ({ spotOf: (across, up) => [x + across, y + up, z], behind: [x, y, z - 1], isRound: false });
 export const roundAt = (radiusAt: (up: number) => number, middle: number): Sheet => ({
   spotOf: (across, up) => {
     const radius = radiusAt(up);
     return [Math.sin(across / radius) * radius, -Math.cos(across / radius) * radius, up];
   },
   behind: [0, 0, middle],
+  isRound: true,
 });
 
 export function radiusOf(profile: readonly (readonly [radius: number, up: number])[], lift: number): (up: number) => number {
@@ -56,7 +58,7 @@ export function print(a: Carver, text: string, size: number, sheet: Sheet, up = 
 
 export function paper(a: Carver, [width, height]: readonly [number, number], sheet: Sheet, up = 0, { edge = 0.004, frame = GILT, face = LABEL }: { readonly edge?: number; readonly frame?: number; readonly face?: number } = {}): void {
   const inner = width - edge * 2;
-  const steps = Math.max(1, Math.round(inner / BEND));
+  const steps = sheet.isRound ? Math.round(inner / BEND) : 1;
   const columns = [-width / 2, ...Array.from({ length: steps + 1 }, (_, i) => (i / steps - 0.5) * inner), width / 2];
   const rows = [-height / 2, edge - height / 2, height / 2 - edge, height / 2];
   a.sheet(
@@ -68,7 +70,7 @@ export function paper(a: Carver, [width, height]: readonly [number, number], she
 }
 
 export function knob(a: Carver, at: Vec, size = 1): void {
-  a.at(at, [UP, 0, 0], () => turned(a, ([[0.014, 0], [0.014, 0.002], [0.005, 0.004], [0.0045, 0.009], [0.01, 0.013], [0.012, 0.018], [0.009, 0.023], [0, 0.0245]] as const).map(([r, z]) => [r * size, z * size] as const), [0, 0, 0], BRASS, 12, POLISHED));
+  a.at(at, [UP, 0, 0], () => turned(a, ([[0.014, 0], [0.005, 0.004], [0.011, 0.014], [0.01, 0.021], [0, 0.0245]] as const).map(([r, z]) => [r * size, z * size] as const), [0, 0, 0], BRASS, 10, POLISHED));
 }
 
 export function spun(a: Carver, profile: readonly (readonly [radius: number, up: number, color: number])[], sides: number, code: number): void {
@@ -77,7 +79,7 @@ export function spun(a: Carver, profile: readonly (readonly [radius: number, up:
 }
 
 export function hoop(a: Carver, radius: number, thick: number, up: number): void {
-  a.tube(Array.from({ length: 36 }, (_, i): Vec => [Math.cos((i / 36) * TAU) * radius, Math.sin((i / 36) * TAU) * radius, up]), thick, BRASS, 8, { ...POLISHED, isClosed: true });
+  a.tube(Array.from({ length: 28 }, (_, i): Vec => [Math.cos((i / 28) * TAU) * radius, Math.sin((i / 28) * TAU) * radius, up]), thick, BRASS, 5, { ...POLISHED, isClosed: true });
 }
 
 interface Chest {

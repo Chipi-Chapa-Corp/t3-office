@@ -33,7 +33,7 @@ export default {
     const lamps = [-1.95, back + 1.15].map((out): Vec => [0, height, out]);
     return {
       pieces: [
-        ...Array.from({ length: RING.segments }, (_, i): Piece => ({ asset: i % 2 ? "counter_corner" : "counter_segment", at: [0, 0, RING.out], turn: (i / RING.segments) * Math.PI * 2, ...paint })),
+        ...Array.from({ length: RING.segments }, (_, i): Piece => ({ asset: "counter_segment", at: [0, 0, RING.out], turn: (i / RING.segments) * Math.PI * 2, ...paint })),
         { asset: "still_kettle", at: [0, KETTLE.up, RING.out] },
         { asset: "glass_coil", at: [0, 0, RING.out] },
         { asset: "marble_mortar", at: MORTAR_AT },
