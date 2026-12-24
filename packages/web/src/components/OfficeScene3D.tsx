@@ -5177,7 +5177,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               ? Math.atan2(speakerPos.x - rig.worldX, speakerPos.z - rig.worldZ) - rig.baseRotY
               : 0;
             worker.step(dt, activity, speakerYaw);
-            world.updateRigChair(rig, worker.scoot * rig.scootDir, rig.baseRotY + worker.yaw);
+            world.updateRigChair(rig, worker.scoot * rig.scootDir, rig.baseRotY + worker.yaw, worker.bounce);
             if (worker.isShifting && isInShadowBounds(rig.worldX, rig.worldZ)) shadowCasterMoved = true;
           }
 
@@ -5207,6 +5207,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (now - rig.lastErrorSmokeAt > 360) {
               rig.lastErrorSmokeAt = now;
               spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
+            }
+            if (worker?.hasSlammed) {
+              for (let i = 0; i < 6; i += 1) spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
             }
           } else if (!speakerPos) {
             const glow = isWaiting ? 0.8 + nightFactor * 1.2 : 0.72 + nightFactor * 1.15;
