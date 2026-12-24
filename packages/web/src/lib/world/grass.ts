@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { findLawn, type LawnPatch, PATCH } from "./lawn.ts";
 import type { Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
-import { NOISE_GLSL } from "./surfaces.ts";
+import { NOISE_GLSL } from "./noiseShader.ts";
+import { type Edge, isBeyond } from "./surfaceCut.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
@@ -157,7 +158,7 @@ const NORMAL = `
 vec3 objectNormal = normalize(vec3(cos(blade.z) * 0.28, 1.0, sin(blade.z) * 0.28));
 `;
 
-export const grassMaterial = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+export const grassMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide });
 grassMaterial.customProgramCacheKey = () => "world-grass";
 grassMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, grassUniforms, windUniforms, footfallUniforms);
@@ -166,7 +167,7 @@ grassMaterial.onBeforeCompile = (shader) => {
     .replace("#include <beginnormal_vertex>", NORMAL)
     .replace("#include <begin_vertex>", BEGIN);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vBlade;")
+    .replace("#include <common>", "#define BANDING 0.0\n#define GLOSS_SHARE 0.0\n#include <common>\nvarying vec3 vBlade;")
     .replace("#include <color_fragment>", "diffuseColor.rgb = vBlade;")
     .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
 };
@@ -184,6 +185,7 @@ export class Grass {
   readonly #mask: THREE.CanvasTexture;
   readonly #lawn: readonly LawnPatch[];
   readonly #seen = new THREE.Matrix4();
+  #hole: readonly Edge[] | null = null;
 
   constructor(area: Quad, covered: readonly Quad[], lawns: readonly Quad[], ground: number, paint: MaskPainter) {
     this.#ground = ground;
@@ -211,9 +213,10 @@ export class Grass {
     });
   }
 
-  update(camera: THREE.PerspectiveCamera): void {
+  update(camera: THREE.PerspectiveCamera, hole: readonly Edge[] | null): void {
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (viewProjection.equals(this.#seen)) return;
+    if (viewProjection.equals(this.#seen) && hole === this.#hole) return;
+    this.#hole = hole;
     this.#seen.copy(viewProjection);
     frustum.setFromProjectionMatrix(viewProjection);
     const counts = this.#levels.map(() => 0);
@@ -223,6 +226,7 @@ export class Grass {
       box.min.set(x - 0.3, this.#ground, z - 0.3);
       box.max.set(x + PATCH + 0.3, this.#ground + 0.8, z + PATCH + 0.3);
       if (!frustum.intersectsBox(box)) continue;
+      if (hole && !isBeyond([[x, z], [x + PATCH, z], [x + PATCH, z + PATCH], [x, z + PATCH]], hole)) continue;
       const level = levelAt(box.distanceToPoint(camera.position));
       this.#levels[level]!.cells.setXY(counts[level]!, column, row);
       counts[level]! += 1;

@@ -32,7 +32,7 @@ export class Shopkeepers {
         continue;
       }
       const { keeper, person } = this.#staff.get(shop) ?? this.#employ(shop, post, crowd);
-      const idle = keeper.step(people.filter(({ x, z }) => shops.roomAt(x, z) === shop), seconds, dt);
+      const idle = keeper.step(people.filter(({ x, y, z }) => shops.roomAt(x, z, y) === shop), seconds, dt);
       const direction = shops.venues.livingIn(shop)?.direction;
       const { headYaw, headPitch, isWaving, right, left } = direction?.pose ?? idle;
       const { x, y, z } = direction?.spot ?? post;
@@ -45,6 +45,7 @@ export class Shopkeepers {
       rightElbow.rotation.x = right[2];
       [leftArm.rotation.x, leftElbow.rotation.x] = left;
       root.updateMatrixWorld(true);
+      direction?.bend(person.skeleton);
     }
   }
 

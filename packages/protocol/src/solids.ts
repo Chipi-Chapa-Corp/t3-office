@@ -1,7 +1,9 @@
 import { MODEL_SOLIDS, type SolidModel } from "./modelSolids.generated.ts";
+import type { Point2D } from "./pathfinding.ts";
 import {
   WORLD_SCALE,
   getVakhterBoothRect,
+  type JanitorRoom,
   type OfficeLayout,
   type OfficeZone,
   type PlacedFurniture,
@@ -46,8 +48,11 @@ export interface Collider {
   readonly sin: number;
   readonly reachX: number;
   readonly reachY: number;
+  readonly bottom: number;
   readonly top: number;
 }
+
+export const UNDER_THE_STREET = -0.5;
 
 export const BODY_SLAB = { from: 0.14, to: 1.9 } as const;
 
@@ -76,8 +81,13 @@ export function createCollider(
     sin,
     reachX: Math.abs(halfW * cos) + Math.abs(halfH * sin) + round,
     reachY: Math.abs(halfW * sin) + Math.abs(halfH * cos) + round,
+    bottom: UNDER_THE_STREET,
     top,
   };
+}
+
+export function raiseCollider(collider: Collider, by: number): Collider {
+  return { ...collider, bottom: collider.bottom + by, top: collider.top + by };
 }
 
 export function placeSolids<Model extends string>(
@@ -361,6 +371,11 @@ function buildHallwayWalls(layout: OfficeLayout): Collider[] {
 }
 
 type JanitorProp = "janitor/bed" | "janitor/nightstand" | "janitor/supply_shelf" | "furniture/mop_bucket";
+
+export function planJanitorBed({ bedRect: { x, y, w, h } }: JanitorRoom): { readonly beside: Point2D; readonly edge: Point2D; readonly rest: Point2D } {
+  const hips = x + w * 0.39;
+  return { beside: { x: Math.round(hips), y: Math.round(y + h + 22) }, edge: { x: hips, y: y + h - 6 }, rest: { x: hips, y: y + h * 0.7 } };
+}
 
 export function planJanitorRoom(layout: OfficeLayout): readonly PlacedObject<JanitorProp>[] {
   const room = layout.janitorRoom;

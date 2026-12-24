@@ -48,8 +48,8 @@ function hire(): Worker {
   return hired;
 }
 
-export function orderFigure(lookCode: string, hasHat = false): Promise<THREE.BufferGeometry> {
-  const order = `${lookCode}${hasHat ? " hat" : ""}`;
+export function orderFigure(lookCode: string, hasHat = false, isShoeless = false): Promise<THREE.BufferGeometry> {
+  const order = `${lookCode}${hasHat ? " hat" : ""}${isShoeless ? " socks" : ""}`;
   const known = orders.get(order);
   orders.delete(order);
   const figure =
@@ -57,7 +57,7 @@ export function orderFigure(lookCode: string, hasHat = false): Promise<THREE.Buf
     new Promise<PackedFigure>((resolve) => {
       waiting.set(order, resolve);
       worker ??= hire();
-      worker.postMessage({ order, look: decodeLook(lookCode), hasHat });
+      worker.postMessage({ order, look: decodeLook(lookCode), hasHat, isShoeless });
     }).then(unpackFigure);
   orders.set(order, figure);
   if (orders.size > REMEMBERED) orders.delete(orders.keys().next().value!);

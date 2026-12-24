@@ -28,12 +28,14 @@ import {
 } from "./discord/agentSpeechQueue.ts";
 import { CALL_PERSON_TOOL, callPerson } from "./callPersonTool.ts";
 import { timingSafeEqualString } from "./discord/auth.ts";
-import { BOARD_TOOLS, type BoardArtist, type McpBoard, useBoards } from "./mcpBoards.ts";
+import { BOARD_TOOLS, type BoardArtist, type McpBoard, type ToolImage, useBoards } from "./mcpBoards.ts";
 import type { LaunchPermission, LaunchPermissions, Person } from "./launchPermissions.ts";
 import type { FaultLog } from "./faultLog.ts";
 import type { RecordedLaunch } from "./launchLog.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import type { OfficeBriefings } from "./officeBriefing.ts";
+import { MEETING_TOOL, holdMeeting } from "./meetingTool.ts";
+import type { Meetings } from "./meetings.ts";
 import type { RobotCalls } from "./robotCalls.ts";
 import {
   formatChessBoardAscii,
@@ -64,6 +66,7 @@ export interface OfficeMcpContext {
   readonly refreshHost: (hostId: string) => Promise<void>;
   readonly briefings: OfficeBriefings;
   readonly robotCalls: RobotCalls;
+  readonly meetings: Meetings;
   readonly launchPermissions: LaunchPermissions;
   readonly getVoiceParticipants: () => readonly Person[];
   readonly openPrivateRoom: (hostId: string, threadId: string) => void;
@@ -1026,7 +1029,7 @@ const SPEECH_STATUS_NOTES: Record<SayResult["status"], string> = {
 };
 
 function listTools(ctx: OfficeMcpContext, requester: McpRequester): readonly McpToolDef[] {
-  const tools = requester.hostId === null ? MCP_TOOLS : [...MCP_TOOLS, CALL_PERSON_TOOL];
+  const tools = requester.hostId === null ? MCP_TOOLS : [...MCP_TOOLS, CALL_PERSON_TOOL, MEETING_TOOL];
   if (!ctx.agentSpeech.isEnabled) return tools;
   const canSpeak = requester.hostId !== null && ctx.agentSpeech.isAllowed(requester.hostId);
   return [...tools, SPEECH_QUEUE_TOOL, SPEECH_PAUSE_TOOL, ...(canSpeak ? [SPEAK_TOOL] : [])];
@@ -1756,7 +1759,7 @@ async function executeTool(
 ): Promise<{
   readonly ok: boolean;
   readonly data?: unknown;
-  readonly image?: Buffer;
+  readonly image?: ToolImage;
   readonly errorMessage?: string;
 }> {
   const args =
@@ -1798,6 +1801,13 @@ async function executeTool(
       return { ok: false, errorMessage: "Access denied: only agents of a connected T3 host can call people." };
     }
     return callPerson(ctx.robotCalls, ctx.getAvatars(), requester.hostId, rawArgs);
+  }
+
+  if (name === MEETING_TOOL.name) {
+    if (requester.source === "anonymous" || !requester.displayName) {
+      return { ok: false, errorMessage: "Access denied: only a known person can hold a meeting." };
+    }
+    return holdMeeting(ctx.meetings, { id: requester.userId ?? "", name: requester.displayName }, rawArgs);
   }
 
   if (name === SPEECH_QUEUE_TOOL.name) {
@@ -3086,7 +3096,7 @@ async function handleSingleJsonRpc(
       id,
       result: {
         content: [
-          ...(outcome.image ? [{ type: "image", data: outcome.image.toString("base64"), mimeType: "image/png" }] : []),
+          ...(outcome.image ? [{ type: "image", ...outcome.image }] : []),
           { type: "text", text: JSON.stringify(outcome.data, null, 2) },
         ],
         structuredContent: outcome.data,

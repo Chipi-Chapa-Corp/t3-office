@@ -32,7 +32,7 @@ export class Actor {
   readonly body: BearerBody;
   readonly root = new THREE.Group();
   readonly store = new ThingStore();
-  readonly bearers = new ThingBearers(this.store, { caughtAt: () => null, incomingTo: () => null, beatAt: () => null }, () => undefined);
+  readonly bearers = new ThingBearers(this.store, { caughtAt: () => null, incomingTo: () => null, beatAt: () => null, pullOn: () => null }, () => undefined);
   readonly #gait;
   readonly #idle: Idle;
   readonly #standing = new Standing();
@@ -53,10 +53,8 @@ export class Actor {
     this.#idle = new Idle("actor", this.#lookCode);
   }
 
-  hold(kind: string, isUsed: boolean, step = 0): string {
-    const id = `${kind}:one`;
+  hold(id: string, isUsed: boolean, step = 0): void {
     this.store.update({ id, step, place: { type: "held", by: "me", isUsed } });
-    return id;
   }
 
   *play({ pace, turning = 0, seat, stance, gesture }: Act, seconds: number): Generator<number> {

@@ -43,7 +43,6 @@ import {
   type T3Attachment,
   type UploadAttachmentInput,
   type T3AttachmentKind,
-  type T3BrowserTab,
   type T3DeviceSession,
   type T3StandSummary,
   type T3ThreadSummary,
@@ -78,6 +77,7 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
+import { OpenPages } from "./openPages.ts";
 import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
@@ -86,6 +86,7 @@ import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
+import { Meetings } from "./meetings.ts";
 import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { Gestures } from "./gestures.ts";
@@ -1244,17 +1245,6 @@ export async function startOfficeServer(
     return `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(normalized)}`;
   }
 
-  function proxyBrowserTabs(
-    hostId: string,
-    threadId: string,
-    tabs: readonly T3BrowserTab[],
-  ): T3BrowserTab[] {
-    return tabs.map((tab) => ({
-      ...tab,
-      screenshotUrl: proxyAssetUrl(hostId, threadId, tab.screenshotUrl),
-    }));
-  }
-
   function proxyDevices(
     hostId: string,
     threadId: string,
@@ -1290,7 +1280,6 @@ export async function startOfficeServer(
       messages,
       media: history.size > knownMediaCount ? [...history.values()].reverse() : undefined,
       standSummary,
-      browserTabs: proxyBrowserTabs(hostId, threadId, result.browserTabs),
       devices: proxyDevices(hostId, threadId, result.devices),
     };
   }
@@ -1645,7 +1634,7 @@ export async function startOfficeServer(
   }
 
   const janitor: JanitorController = new JanitorController({
-    sleepDurationMs: 10_000,
+    sleepDurationMs: 45_000,
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getLyingCat: () => cat.getLyingPoint(),
@@ -1661,6 +1650,7 @@ export async function startOfficeServer(
       broadcast({ type: "avatar_updated", avatar: carrier });
       return { x: carrier.x, y: carrier.y };
     },
+    onCannotReach: (area) => console.warn(`[janitor] cannot reach "${area}": furniture is in the way`),
   });
   janitor.start();
   const robotCalls = new RobotCalls({
@@ -1678,7 +1668,26 @@ export async function startOfficeServer(
       for (const [socketId, ws] of clients) sendAsks(socketId, ws);
     },
   });
-  const robotCallsTimer = setInterval(() => robotCalls.tick(), 1_000);
+  const meetings = new Meetings({
+    layout: () => office.getLayout(),
+    furniture: () => hosts.getFurniture(),
+    avatars: () => office.getAvatars(),
+    adapterOf: getHost,
+    mayWrite: ({ id, name }, { hostId, targetThreadId }) => {
+      if (!hostId || !targetThreadId || !hosts.isHostEnabled(hostId)) return false;
+      if (hosts.isHostOwner(hostId, id, name)) return true;
+      const room = findSharedOfficeRoom(office.getLayout(), hostId, targetThreadId);
+      return room !== null && !room.isPrivate && room.unlocked;
+    },
+    attachNote: (hostId, threadId, note) => briefings.attachNote(hostId, threadId, note),
+    onChange: () => {
+      for (const [socketId, ws] of clients) sendMeetings(socketId, ws);
+    },
+  });
+  const robotCallsTimer = setInterval(() => {
+    robotCalls.tick();
+    meetings.tick();
+  }, 1_000);
 
   function getHost(hostId: string): T3HostAdapter {
     const adapter = hosts.getAdapter(hostId);
@@ -1686,24 +1695,31 @@ export async function startOfficeServer(
     return adapter;
   }
 
+  function sendMeetings(socketId: string, ws: WebSocket): void {
+    const avatarId = avatarIdBySocket.get(socketId);
+    const avatar = avatarId && office.getAvatar(avatarId);
+    if (avatar) sendTo(ws, { type: "meetings", meetings: meetings.listFor(avatar) });
+  }
+
   function sendAsks(socketId: string, ws: WebSocket): void {
     const avatarId = avatarIdBySocket.get(socketId);
     if (avatarId) sendTo(ws, { type: "asks_for_you", asks: robotCalls.asksFor(avatarId) });
   }
 
-  const announceCat = (plan: CatPlan) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan });
+  const announceCat = (plan: CatPlan, petters: readonly string[]) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan, petters: [...petters] });
   const cat: CatController = new CatController({
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
     getWalkers: () => [...office.getAvatars().filter(({ sittingOnId }) => sittingOnId === null).map(({ id, x, y }) => ({ id, x, y })), { id: JANITOR_ID, ...janitor.getState() }],
-    onPlan: (plan) => broadcast(announceCat(plan)),
+    onChange: (plan, petters) => broadcast(announceCat(plan, petters)),
   });
   cat.start();
   const thingDesk = new ThingDesk(
-    options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
+    options.stateFile ? path.dirname(options.stateFile) : null,
     office,
     broadcast,
+    (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
   const boards = new Boards(options.stateFile ? path.join(path.dirname(options.stateFile), "boards") : null, {
@@ -1717,11 +1733,23 @@ export async function startOfficeServer(
       return !room?.isPrivate || ownsHost(room.hostId, avatarId);
     },
     canDraw: (avatarId, { x, y }) => canFurnish(avatarId, x, y),
+    present: () => avatarIdBySocket,
     send: (socketId, message) => {
       const socket = clients.get(socketId);
       if (socket) sendTo(socket, message);
     },
     broadcast,
+  });
+
+  const openPages = new OpenPages(options.stateFile ? path.join(path.dirname(options.stateFile), "shared-pages.json") : null, {
+    ownsHost: (socketId, hostId) => ownsHost(hostId, avatarIdBySocket.get(socketId) ?? ""),
+    mayRead: canReadThread,
+    list: async (hostId, threadId) => (await hosts.getAdapter(hostId)?.listPages(threadId)) ?? [],
+    watch: (hostId, threadId, ...watching) => hosts.getAdapter(hostId)!.watchPage(threadId, ...watching),
+    send: (socketId, message) => {
+      const socket = clients.get(socketId);
+      if (socket) sendTo(socket, message);
+    },
   });
 
   function findRoomAt({ x, y }: Pick<AvatarState, "x" | "y">): OfficeRoom | null {
@@ -1770,6 +1798,7 @@ export async function startOfficeServer(
     cat.tick();
     thingDesk.tidy();
     boards.showAllowed();
+    openPages.recheck();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
@@ -2290,6 +2319,7 @@ export async function startOfficeServer(
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         briefings,
         robotCalls,
+        meetings,
         launchPermissions,
         getVoiceParticipants: () =>
           (vakhterBot?.getVoiceParticipants() ?? []).map(({ userId, displayName }) => ({
@@ -3121,6 +3151,7 @@ export async function startOfficeServer(
       socketAlive.delete(socketId);
       socketOriginById.delete(socketId);
       boards.leave(socketId);
+      openPages.leave(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -3140,6 +3171,7 @@ export async function startOfficeServer(
             boards.carry(leavingId, id);
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
+          thingDesk.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
@@ -3239,7 +3271,7 @@ export async function startOfficeServer(
         threads: getSharedThreads(),
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
-        things: thingDesk.things.list(),
+        things: thingDesk.all,
         runs: arcade.runs,
         champions: arcade.champions,
         benches: benches.list(),
@@ -3253,8 +3285,9 @@ export async function startOfficeServer(
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
       sendTo(ws, { type: "robot_calls", calls: robotCalls.list() });
+      sendMeetings(socketId, ws);
       sendAsks(socketId, ws);
-      sendTo(ws, announceCat(cat.getPlan()));
+      sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -3287,6 +3320,11 @@ export async function startOfficeServer(
       return;
     }
 
+    if (openPages.isAbout(msg)) {
+      openPages.handle(msg, socketId);
+      return;
+    }
+
     if (msg.type === "work_bench") {
       const bench = benches.work(msg, avatarId);
       if (bench) broadcast({ type: "bench_updated", bench });
@@ -3300,7 +3338,7 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
@@ -3319,6 +3357,20 @@ export async function startOfficeServer(
       } catch (err) {
         sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "Failed to answer" });
         sendAsks(socketId, ws);
+      }
+      return;
+    }
+
+    if (msg.type === "convene_meeting" || msg.type === "say_at_meeting" || msg.type === "dismiss_meeting") {
+      const person = office.getAvatar(avatarId);
+      if (!person) return;
+      try {
+        if (msg.type === "convene_meeting") {
+          meetings.convene({ convener: person, topic: msg.topic, names: msg.zoneIds, tableId: msg.tableId });
+        } else if (msg.type === "say_at_meeting") meetings.say(person, msg.meetingId, msg.text);
+        else await meetings.dismiss(person, msg.meetingId, msg.wantsMinutes);
+      } catch (err) {
+        sendTo(ws, { type: "error", message: err instanceof Error ? err.message : "The meeting failed" });
       }
       return;
     }
@@ -3610,6 +3662,11 @@ export async function startOfficeServer(
       const person = office.getAvatar(avatarId);
       if (!person || office.isStunned(avatarId)) return;
       gestures.make(person, msg.gesture, office.getAvatars(), Date.now()).forEach(broadcast);
+      return;
+    }
+
+    if (msg.type === "pet_cat") {
+      cat.pet(avatarId, msg.isPetting && !office.isStunned(avatarId));
       return;
     }
 
@@ -4717,6 +4774,7 @@ export async function startOfficeServer(
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
+        openPages.close();
         if (graffitiSaveTimer) {
           clearTimeout(graffitiSaveTimer);
           saveGraffiti();

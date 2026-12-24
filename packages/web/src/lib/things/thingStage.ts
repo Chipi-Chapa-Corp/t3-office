@@ -1,4 +1,4 @@
-import { type Collider, FLIGHT_STEP_MS, type Landing, type ThingFrame, type ThingPlace, type ThingSpot } from "@t3-office/protocol";
+import { type Collider, FLIGHT_STEP_MS, type Landing, type ThingFrame, type ThingPlace, type ThingSpot, type ThingState } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import { ColliderField } from "../colliderField.ts";
@@ -9,10 +9,13 @@ import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { KINDS, paintOf, specOf } from "./catalog.ts";
 import { type Goal, goalAt } from "./goals.ts";
+import type { Shelves } from "./goods.ts";
 import { homeSpot } from "./homes.ts";
+import { otherEndOf } from "./kinds/tugRope.ts";
 import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
+import { Stockroom } from "./stockroom.ts";
 import { Surface } from "./surface.ts";
 import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
@@ -45,6 +48,16 @@ export interface PlayingThing {
   readonly id: string;
   readonly tune: TuneName;
   readonly matrix: THREE.Matrix4;
+}
+
+export interface Rope {
+  readonly ids: readonly [string, string];
+  readonly ends: readonly [THREE.Matrix4, THREE.Matrix4];
+}
+
+export interface ShownPhoto extends Pick<ThingState, "id" | "note" | "picture"> {
+  readonly matrix: THREE.Matrix4;
+  readonly isNew: boolean;
 }
 
 export interface CarriedThing {
@@ -132,12 +145,14 @@ export class ThingStage {
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
   readonly #events: StageEvents;
   #homes: readonly ThingHome[] = [];
+  #ropeIds: readonly Rope["ids"][] = [];
   #racked: readonly ThingHome[] = [];
   readonly #shining = new Map<string, number>();
   #areas: ThingAreas | null = null;
   #nets = new Nets([]);
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
+  readonly goods: Stockroom;
   #moved: KitBatch | null = null;
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
@@ -151,6 +166,7 @@ export class ThingStage {
 
   constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, events: StageEvents) {
     this.#store = store;
+    this.goods = new Stockroom(store);
     this.#carriageOf = carriageOf;
     this.#events = events;
     this.root.userData.staticWorld = true;
@@ -164,13 +180,18 @@ export class ThingStage {
     return this.#racked.flatMap((home) => (this.#store.get(home.id) ? [{ id: home.id, spec: specOf(home.id)!, spot: homeSpot(home), colliders: [], isVacant: true }] : []));
   }
 
+  gapOf(id: string): readonly FoundThing[] {
+    const home = this.goods.homeOf(id);
+    return home ? [{ id, spec: specOf(id)!, spot: home, colliders: [], isVacant: true }] : [];
+  }
+
   isRacked(id: string): boolean {
     return this.#store.get(id) === null && this.#racked.some((home) => home.id === id);
   }
 
   bodiesNear(x: number, z: number): Collider[] {
     const isNear = ({ spot: { at } }: FoundThing) => Math.hypot(at[0] - x, at[2] - z) < NEAR;
-    return this.loose.filter(isNear).flatMap(({ spec, spot }) => collideThing(spec.model, spot));
+    return this.loose.filter(isNear).flatMap(({ spec, spot }) => collideThing(spec, spot));
   }
 
   get eaten(): readonly ThingHome[] {
@@ -212,6 +233,10 @@ export class ThingStage {
 
   settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Nets): void {
     this.#homes = homes;
+    this.#ropeIds = homes.flatMap(({ id }) => {
+      const other = otherEndOf(id);
+      return other ? [[id, other] as const] : [];
+    });
     this.#areas = areas;
     this.#goals = goals;
     this.#nets = nets;
@@ -224,18 +249,37 @@ export class ThingStage {
   }
 
   shine(noticed: string | null, dt: number): void {
-    if (noticed && !this.#shining.has(noticed)) this.#shining.set(noticed, 0);
+    if (noticed && !this.#shining.has(noticed)) {
+      this.#shining.set(noticed, 0);
+      this.#layGoods();
+    }
     for (const [id, strength] of this.#shining) {
       const next = id === noticed ? Math.min(SHINE.full, strength + dt * SHINE.perSecond) : Math.max(0, strength - dt * SHINE.perSecond);
       this.#light(id, next);
-      if (next === 0 && id !== noticed) this.#shining.delete(id);
-      else this.#shining.set(id, next);
+      if (next === 0 && id !== noticed) {
+        this.#shining.delete(id);
+        this.#layGoods();
+      } else this.#shining.set(id, next);
     }
+  }
+
+  #layGoods(): void {
+    this.goods.lay(this.#drawn?.kit ?? null, this.#shining.keys());
   }
 
   attachHomes(homes: readonly ThingHome[], batch: KitBatch, first: number): void {
     homes.forEach(({ id }, i) => this.#shelves.set(id, { batch, index: first + i }));
     this.#drawn = null;
+  }
+
+  stock(section: "office" | "town", shelves: Shelves): void {
+    this.goods.stock(section, shelves);
+    this.#drawn = null;
+  }
+
+  showHome(id: string, isShown: boolean): void {
+    const { batch, index } = this.#shelves.get(id)!;
+    batch.setVisible(index, isShown && this.#store.get(id) === null);
   }
 
   get carried(): readonly CarriedThing[] {
@@ -258,9 +302,30 @@ export class ThingStage {
     return best;
   }
 
+  get #shown(): readonly { readonly id: string; readonly spec: ThingSpec; readonly matrix: THREE.Matrix4 }[] {
+    return [
+      ...this.#carried.map(({ id, spec, shown }) => ({ id, spec, matrix: shown })),
+      ...this.#settled.map(({ id, spec, place }) => ({ id, spec, matrix: place })),
+      ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, matrix: matrixOf(spot) })),
+    ];
+  }
+
+  get ropes(): readonly Rope[] {
+    return this.#ropeIds.flatMap((ids) => {
+      const [from, to] = ids.map((id) => this.#whereIs(id));
+      return from && to ? [{ ids, ends: [from, to] as const }] : [];
+    });
+  }
+
+  get photos(): readonly ShownPhoto[] {
+    return this.#shown.flatMap(({ id, spec, matrix }) => {
+      const known = spec.isPinned && this.#store.get(id);
+      return known ? [{ id, matrix, note: known.note, picture: known.picture, isNew: this.#store.isAirborne(id) }] : [];
+    });
+  }
+
   get playing(): readonly PlayingThing[] {
-    const played = [...this.#carried.map(({ id, spec, shown }) => ({ id, spec, matrix: shown })), ...this.#settled.map(({ id, spec, place }) => ({ id, spec, matrix: place })), ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, matrix: matrixOf(spot) }))];
-    return played.flatMap(({ id, spec: { use }, matrix }) => {
+    return this.#shown.flatMap(({ id, spec: { use }, matrix }) => {
       const tune = use.type === "tune" && use.tunes[(this.#store.get(id)?.step ?? 0) - 1];
       return tune ? [{ id, tune, matrix }] : [];
     });
@@ -288,7 +353,7 @@ export class ThingStage {
     const settled: RestingThing[] = [];
     this.#noticeGlides();
     for (const home of this.#homes) {
-      const isHome = this.#store.get(home.id) === null;
+      const isHome = this.#store.isHome(home.id);
       const shelf = this.#shelves.get(home.id);
       shelf?.batch.setVisible(shelf.index, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
@@ -301,10 +366,11 @@ export class ThingStage {
       resting.push(found);
       settled.push({ ...found, first, place: matrixOf(spot), motion: AT_REST });
     }
+    this.#layGoods();
     for (const { id, spot, path } of this.#flying) if (this.#store.flightAge(id) < path.length) this.#caughtAt.set(id, matrixOf(spot));
     for (const [id, { place, step }] of this.#store.entries()) {
       const spec = specOf(id);
-      if (!spec) continue;
+      if (!spec || place.type === "home") continue;
       const first = placements.length;
       const lie = (motion: ThingMotion) => placements.push(...spec.pieces(motion).map(({ asset }) => lay(asset, id, spec)));
       if (place.type === "held" || place.type === "worn") {
@@ -340,7 +406,7 @@ export class ThingStage {
     this.#flying = flying;
     this.#carried = carried;
     this.#settled = settled;
-    this.#colliders = new ColliderField([...resting, ...landed].flatMap(({ colliders }) => colliders));
+    this.#colliders = new ColliderField([...[...resting, ...landed].flatMap(({ colliders }) => colliders), ...this.goods.bodies]);
     if (kit) this.#draw(kit, placements);
     for (const { spec, first, place, motion } of settled) this.#pose(spec, first, place, motion);
     this.animate();
@@ -379,13 +445,20 @@ export class ThingStage {
 
   dispose(): void {
     this.#moved?.dispose();
+    this.goods.dispose();
   }
 
   #noticeGlides(): void {
     const since = performance.now();
-    const isPut = (id: string) => (this.#store.get(id)?.place.type ?? "left") === "left";
+    const isPut = (id: string) => this.#store.isHome(id) || this.#store.get(id)!.place.type === "left";
     for (const { id, spot } of this.#resting) if (!isPut(id)) this.#glides.set(id, { from: matrixOf(spot), since });
     for (const { id, shown } of this.#carried) if (isPut(id)) this.#glides.set(id, { from: shown, since });
+    const known = new Set([...this.#resting, ...this.#carried, ...this.#flying].map(({ id }) => id));
+    for (const [id, { place }] of this.#store.entries()) {
+      if (place.type !== "held" || known.has(id)) continue;
+      const home = this.goods.homeOf(id);
+      if (home) this.#glides.set(id, { from: matrixOf(home), since });
+    }
   }
 
   #glide(id: string, place: THREE.Matrix4): THREE.Matrix4 {
@@ -424,6 +497,7 @@ export class ThingStage {
   }
 
   #light(id: string, strength: number): void {
+    if (this.goods.shine(id, strength)) return;
     const shelf = this.#store.get(id) === null && this.#shelves.get(id);
     if (shelf) return shelf.batch.shine(shelf.index, strength);
     const settled = this.#settled.find((thing) => thing.id === id);
@@ -437,8 +511,14 @@ export class ThingStage {
     });
   }
 
+  #whereIs(id: string): THREE.Matrix4 | null {
+    const shown = this.#shown.find((thing) => thing.id === id)?.matrix;
+    const resting = shown ? null : this.#resting.find((thing) => thing.id === id);
+    return shown ?? (resting ? matrixOf(resting.spot) : null);
+  }
+
   #rest(id: string, spec: ThingSpec, spot: ThingSpot): FoundThing {
-    return { id, spec, spot, isVacant: false, colliders: spec.isSolid ? collideThing(spec.model, spot) : [] };
+    return { id, spec, spot, isVacant: false, colliders: spec.isSolid ? collideThing(spec, spot) : [] };
   }
 
   #locate(frame: ThingFrame, spot: ThingSpot): ThingSpot | null {
@@ -449,6 +529,7 @@ export class ThingStage {
   #draw(kit: Kit, placements: readonly Placement[]): void {
     this.#moved?.dispose();
     this.root.clear();
+    this.root.add(this.goods.root);
     this.#moved = placements.length > 0 ? new KitBatch(kit, placements, "street") : null;
     if (this.#moved) this.root.add(this.#moved.root);
     this.root.updateMatrixWorld(true);

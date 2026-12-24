@@ -36,10 +36,10 @@ const BACKDROPS: readonly Shell[] = [
 ];
 
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
-export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | "civic" | "cinema" | "backdrop" | "gap";
+export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | "civic" | "cinema" | "backdrop" | "gap" | "cellar";
 export type Design = Omit<Building, "x" | "z" | "rotY">;
 
-export function designPlot(plot: Exclude<Plot, "gap">, rnd: () => number): Design {
+export function designPlot(plot: Exclude<Plot, "gap" | "cellar">, rnd: () => number): Design {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
   const seed = 1 + Math.floor(rnd() * 99991);
   if (plot === "civic" || plot === "cinema") {

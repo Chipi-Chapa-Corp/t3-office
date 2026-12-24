@@ -5,9 +5,10 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Frame } from "playwright-core";
+import { chromium, type Browser, type Frame, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startOfficeServer, type RunningOfficeServer } from "../../server/src/index.ts";
+import { TestSocket } from "../../server/src/testSocket.ts";
 import { Spectator } from "./office.ts";
 
 const webDir = fileURLToPath(new URL("../../web", import.meta.url));
@@ -119,17 +120,16 @@ afterAll(async () => {
   fs.rmSync(root, { recursive: true, force: true });
 }, 60_000);
 
-it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
-  const start = () =>
-    startOfficeServer({
-      port,
-      host: "127.0.0.1",
-      demoMode: true,
-      staticWebDir: live,
-      stateFile: path.join(root, "state/hosts.json"),
-    });
-  let server: RunningOfficeServer = await start();
-  const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+const start = (state: string): Promise<RunningOfficeServer> =>
+  startOfficeServer({
+    port,
+    host: "127.0.0.1",
+    demoMode: true,
+    staticWebDir: live,
+    stateFile: path.join(root, state, "hosts.json"),
+  });
+
+async function openActivity(page: Page): Promise<Frame> {
   page.setDefaultTimeout(120_000);
   await page.route("https://discord.com/office", (route) =>
     route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(officeUrl) }),
@@ -140,15 +140,55 @@ it("keeps an open Activity in place while the frontend and then the server are r
   await page.route("**/api/discord/token", (route) =>
     route.fulfill({ json: { access_token: "token", user: { userId: "7", displayName: "Player" } } }),
   );
+  await page.goto("https://discord.com/office");
+  const office = page.frames().find((frame) => frame.url().includes("frame_id")) as Frame;
+  await office.locator("canvas").first().waitFor();
+  await office.locator(".office-loader").waitFor({ state: "detached" });
+  return office;
+}
+
+it("draws on a whiteboard inside Discord without asking any foreign address", { timeout: 300_000 }, async () => {
+  const server = await start("board");
+  const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
+  const hosts = new Set<string>();
+  page.on("request", (request) => {
+    if (request.url().startsWith("http")) hosts.add(new URL(request.url()).hostname);
+  });
+  const office = await openActivity(page);
+  const bystander = await TestSocket.connect(port);
+  bystander.send({ type: "join", name: "Bystander" });
+  const { x, y } = (await bystander.waitFor("welcome")).avatars.find(({ name }) => name === "Player")!;
+  bystander.send({ type: "place_furniture", kind: "whiteboard", x, y: y - 30, rotation: 0 });
+  const { furniture } = await bystander.waitFor("furniture_sync", (sync) => sync.furniture.some(({ kind }) => kind === "whiteboard"));
+  bystander.send({ type: "watch_boards", boards: [furniture.find(({ kind }) => kind === "whiteboard")!.id] });
+  await page.locator("iframe").focus();
+  await expect
+    .poll(async () => {
+      await page.keyboard.press("e");
+      return office.locator(".excalidraw canvas.interactive").count();
+    }, { timeout: 60_000, interval: 2_000 })
+    .toBe(1);
+  await page.keyboard.press("t");
+  await page.mouse.click(500, 320);
+  await page.keyboard.type("Привіт, hello");
+  await page.keyboard.press("Escape");
+  const { picture } = await bystander.waitFor("board_pictured", ({ picture }) => picture !== null, 60_000);
+  expect(picture!.image).toMatch(/^data:image\/webp;base64,/);
+  expect(await office.evaluate(() => [...document.fonts].some(({ family, status }) => family === "Excalifont" && status === "loaded"))).toBe(true);
+  expect([...hosts].toSorted()).toEqual([DISCORD_HOST, "discord.com"]);
+  bystander.close();
+  await page.close();
+  await server.close();
+});
+
+it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
+  let server = await start("state");
+  const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   const crashes: string[] = [];
   page.on("console", (message) => {
     if (message.text().includes("the office crashed")) crashes.push(message.text());
   });
-  await page.goto("https://discord.com/office");
-  const office = page.frames().find((frame) => frame.url().includes("frame_id")) as Frame;
-  const loader = office.locator(".office-loader");
-  await office.locator("canvas").first().waitFor();
-  await loader.waitFor({ state: "detached" });
+  const office = await openActivity(page);
 
   const spectator = new Spectator(port);
   await office.locator("canvas").first().click({ position: { x: 320, y: 120 } });
@@ -194,7 +234,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
     return (usedSize + backingStorageSize) / 1e6;
   };
   const memory = await measureMemory();
-  const workers = page.workers().length;
+  const previousWorkers = page.workers();
 
   deployNextFrontend();
   await office.waitForFunction(
@@ -214,13 +254,13 @@ it("keeps an open Activity in place while the frontend and then the server are r
     return previousGraphics.isContextLost();
   });
   expect(isPreviousGraphicsReleased).toBe(true);
-  await expect.poll(() => page.workers().length).toBe(workers);
+  await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
   await expect.poll(async () => (await measureMemory()) - memory, { timeout: 30_000, interval: 1_000 }).toBeLessThan(10);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 
   await server.close({ stayInVoiceChannel: true });
-  server = await start();
+  server = await start("state");
   const nextSpectator = new Spectator(port);
   await expect.poll(() => nextSpectator.position("Player").x, { timeout: 10_000 }).toBe(position.x);
   await page.waitForTimeout(2_000);
