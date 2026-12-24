@@ -16,7 +16,7 @@ function shapeOf(clay: Clay): GoodShape {
   const widest = Math.max(...Array.from({ length: PROFILE + 1 }, (_, i) => radius((i / PROFILE) * height)));
   const size = [widest * 2, height, widest * 2] as const;
   const inAHand = (up: number) => Math.max(...[-HALF_A_HAND, 0, HALF_A_HAND].map((off) => radius(up + off)));
-  const at = gripHeights(size).reduce((least, up) => (inAHand(up) < inAHand(least) ? up : least));
+  const at = gripHeights("vase", size).reduce((least, up) => (inAHand(up) < inAHand(least) ? up : least));
   const held = inAHand(at);
   const out = held - Math.min(held, WRIST_OUT);
   const aside = Math.sqrt(held ** 2 - out ** 2);
@@ -32,7 +32,7 @@ export function potSpec(id: string): ThingSpec {
   const shape = id.slice(0, id.indexOf("-"));
   const known = specs.get(shape);
   if (known) return known;
-  const spec = { ...smallThing(POT, shapeOf(clayIn(id)), { name: "Pot", material: "china" }, [1, 1, 1]), looks: lookOfPot };
+  const spec = { ...smallThing(POT, shapeOf(clayIn(id)), { name: "Pot", material: "china" }, [1, 1, 1], 0xffffff), looks: lookOfPot };
   specs.set(shape, spec);
   return spec;
 }

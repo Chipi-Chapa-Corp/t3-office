@@ -11,7 +11,7 @@ const stepAt = (stage.x0 + stage.x1) / 2 + PLATFORM.step.aside;
 export const POTTERY_HALL: HallPlan = {
   spaces: [INSIDE],
   entrance: 0,
-  ...encloseSpace(INSIDE, THICK, [{ ...DOOR, isDoor: true }, { ...WINDOW, isDoor: false }]),
+  ...encloseSpace(INSIDE, THICK, -front, [{ ...DOOR, isDoor: true }, { ...WINDOW, isDoor: false }]),
   floors: (at) => ({
     ...at,
     pits: [INSIDE.quad],

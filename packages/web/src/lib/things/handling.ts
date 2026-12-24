@@ -1,4 +1,5 @@
 import type { Vec } from "../world/sculptor.ts";
+import type { GoodKind } from "./goodKinds.ts";
 
 export type Handling = "round the body" | "at the side" | "like a staff" | "by the shaft" | "on the palm" | "by the edge" | "with both hands";
 
@@ -11,8 +12,10 @@ const WIDE_ABOVE_THE_HAND = 0.3;
 const STAFF = { from: 0.6, grip: 0.9, share: 0.6 } as const;
 const HELD_AT = [0.45, 0.3, 0.6, 0.15] as const;
 const LANKY = 3;
+const AROUND_THE_POT = 0.09;
 
-export function gripHeights([, h]: Vec): readonly number[] {
+export function gripHeights(kind: GoodKind, [, h]: Vec): readonly number[] {
+  if (kind === "pot_plant") return [AROUND_THE_POT];
   return h > STAFF.from ? [Math.min(STAFF.grip, h * STAFF.share)] : HELD_AT.map((share) => h * share);
 }
 

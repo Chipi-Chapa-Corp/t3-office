@@ -63,12 +63,12 @@ class Machine {
     this.mesh.visible = false;
   }
 
-  run(live: LiveRun | null, page: Page, dt: number, loudness: number, sounds: OfficeSoundEngine): void {
+  run(live: LiveRun | null, page: Page, dt: number, sounds: OfficeSoundEngine): void {
     const events = live ? live.live(dt) : 0;
     const game = live?.run.game ?? null;
     this.#game = game;
     if (game instanceof MoonCat && game.climb > 0 && events) this.#leaptAt = game.tick;
-    this.#sounds.play(game, events, loudness, sounds);
+    this.#sounds.play(game, events, sounds.at(this.mesh.position, SEEN_WITHIN), sounds);
     const frame = game && !game.isOver ? `playing ${game.tick}` : `${game ? "over" : "title"} ${Math.floor(page.seconds * TITLE_FRAMES)}`;
     if (frame === this.#shown) return;
     this.#shown = frame;
@@ -98,14 +98,13 @@ export class Machines implements Fixture {
   readonly #list: readonly Machine[];
   #seconds = 0;
 
-  constructor(placements: readonly Placement[]) {
-    this.#list = perchOn(SCREENS, placements).map((perched) => new Machine(perched));
-    this.root.add(...this.#list.map(({ mesh }) => mesh));
+  constructor(placements: readonly Placement[], place: string) {
+    this.#list = perchOn(SCREENS, placements, place).map((perched) => new Machine(perched));
+    for (const { mesh } of this.#list) this.root.add(mesh);
   }
 
-  run(store: ArcadeStore, playerAt: (machine: string) => string | null, { x, z }: Visitor, isHeard: (machine: Visitor) => boolean, dt: number, sounds: OfficeSoundEngine): void {
+  run(store: ArcadeStore, playerAt: (machine: string) => string | null, { x, z }: Visitor, dt: number, sounds: OfficeSoundEngine): void {
     this.#seconds += dt;
-    store.advance(dt);
     for (const machine of this.#list) {
       const distance = Math.hypot(machine.x - x, machine.z - z);
       machine.mesh.visible = distance < SEEN_WITHIN;
@@ -115,7 +114,7 @@ export class Machines implements Fixture {
       }
       const player = playerAt(machine.id);
       const page = { champions: store.championsOf(machine.name), seconds: this.#seconds };
-      machine.run(player ? store.runAt(machine.id, player) : null, page, dt, isHeard(machine) ? (1 - distance / SEEN_WITHIN) ** 1.5 : 0, sounds);
+      machine.run(player ? store.runAt(machine.id, player) : null, page, dt, sounds);
     }
   }
 

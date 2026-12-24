@@ -3,6 +3,7 @@ import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Grip, type ThingSpec } from "../thing.ts";
+import { SHUTTER } from "../thingSounds.ts";
 import { PHOTO } from "./photo.ts";
 
 const WIDTH = 0.21;
@@ -38,7 +39,7 @@ export const instantCamera: ThingSpec = {
     seconds: 2.2,
     hold: { at: [-0.12, 1.4, 0.58], turn: [0.08, Math.PI - 0.12, 0], hands: [beside(1, -1), null], gaze: -0.05, view: { at: [-0.05, -0.08, 0.7], turn: [0.1, Math.PI, 0] } },
   },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playShutter(loudness) : sounds.playBallKnock(loudness * 0.18)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(SHUTTER, loudness) : sounds.cue("ballKnock", loudness * 0.18)),
 };
 
 export const carveInstantCamera = () => ({

@@ -22,7 +22,7 @@ const canOf = (name: string, hex: string): ThingSpec => ({
   body: boxBody([0, CAN.height / 2, 0], [CAN.radius * 2, CAN.height, CAN.radius * 2], 0.3, 0.4),
   carry: { type: "held", at: [-0.24, 1.1, 0.36], turn: [0.12, 0, 0], hands: [clasp([0, 0.1, 0], CAN.radius, [-1, 0, -0.2], [0, 0, 1]), null], gaze: 0, view: { at: [-0.22, -0.36, 0.48], turn: [0.1, 0.2, 0] } },
   use: { type: "spray" },
-  sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.4),
+  sound: (sounds, _moment, loudness) => sounds.cue("ballKnock", loudness * 0.4),
 });
 
 export const sprayCans = Object.fromEntries(SPRAY_PAINT_COLORS.map(({ id, name, hex }) => [`spray_${id}`, canOf(name, hex)]));

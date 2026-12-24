@@ -1,6 +1,6 @@
 import type { Lamp } from "../render/lampVolume.ts";
 import type { SharedNotes } from "../venues/venue.ts";
-import { STEP } from "./floors.ts";
+import { type FloorPlan, STEP } from "./floors.ts";
 import { coverOf, type Hall, isInHall, planHalls } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { boundsOf, type Building, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
@@ -15,7 +15,7 @@ export function behindWalls(room: Stance & Pick<Room, "halfWidth" | "back" | "he
   return { decay: 1.3, room: { ...toWorldSpot(room, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + height } };
 }
 
-export function lampsIn(room: Room): Lamp[] {
+export function lampsIn(room: Omit<Room, "building" | "canopy">): Lamp[] {
   const { height, ...lamp } = LAMPLIGHT;
   return [0.3, 0.75].map((share) => ({ ...lamp, ...behindWalls(room), ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
 }
@@ -52,6 +52,10 @@ export class ShopRooms {
 
   notesIn(_: Hall): Pick<SharedNotes, "read"> {
     return { read: () => null };
+  }
+
+  planFloors(): FloorPlan[] {
+    return this.halls.map((hall) => hall.plan.floors(hall, this.notesIn(hall)));
   }
 
   windowAt(x: number, z: number, y = BLOCK_Y): { readonly shop: Shop; readonly closeness: number } | null {

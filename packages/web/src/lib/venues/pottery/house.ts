@@ -97,7 +97,7 @@ function raiseFront(site: Site): void {
   stone.pierced({ x0: -half, x1: half, y0: 0, y1: eaves }, [WINDOW, DOOR], FRONT, { depth: -SHOP_ROOM.front - THICK, color: SAGE });
   const [left, right] = [DOOR.x - DOOR.w / 2, DOOR.x + DOOR.w / 2];
   for (const [from, to] of [[-half, left], [right, half]] as const) stone.relief((from + to) / 2, 0, to - from, y - 0.09, 0.05, SAGE);
-  stone.relief(x, y - 0.09, w + 0.16, 0.09, 0.16, OAK);
+  stone.relief(x, y - 0.09, w + 0.16, 0.09, 0.09, OAK);
   for (const opening of [WINDOW, DOOR]) stone.lining(opening, 0.1, 0.06, SAGE);
   for (let bar = 1; bar < 4; bar += 1) stone.box(x - w / 2 + (w * bar) / 4, y, -0.1, 0.06, h, 0.07, SAGE);
   stone.box(x, y + h * 0.7, -0.1, w, 0.06, 0.07, SAGE);

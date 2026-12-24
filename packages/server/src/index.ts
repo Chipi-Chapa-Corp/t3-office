@@ -17,11 +17,11 @@ import {
   findNearestWalkablePoint,
   FrontendBuildInfoSchema,
   isNavPointWalkable,
+  isPointWalkable,
   isTownSeat,
   type CatPlan,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
-  getOfficeExteriorBounds,
   paintOfCan,
   VINYL_TRACKS,
   getSkateparkBounds,
@@ -79,6 +79,8 @@ import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
 import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
+import { Chronicles } from "./chronicles.ts";
+import { ElsewhereDesk } from "./elsewhereDesk.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
@@ -86,6 +88,8 @@ import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
+import { sumUp } from "./digest.ts";
+import { Mail } from "./mail.ts";
 import { Meetings } from "./meetings.ts";
 import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -1659,10 +1663,38 @@ export async function startOfficeServer(
       for (const [socketId, ws] of clients) sendMeetings(socketId, ws);
     },
   });
+  const mail = new Mail(options.stateFile ? path.join(path.dirname(options.stateFile), "mail.json") : null, {
+    isPresent: (personId) => socketsByAvatarId.has(personId),
+    newsFor: async (personId, since) => {
+      const owned = new Set(hosts.getOwnedHostIds(personId, office.getAvatar(personId)?.name ?? ""));
+      const threads = hosts.getVisibleThreads().filter(({ hostId }) => owned.has(hostId));
+      if (threads.length === 0) return "not yet";
+      const asks = new Map(
+        await Promise.all(
+          threads
+            .filter(({ status }) => status === "waiting")
+            .map(async (thread) => [thread, await getHost(thread.hostId).listAsks(thread.id).catch(() => [])] as const),
+        ),
+      );
+      return sumUp(threads, (thread) => asks.get(thread)?.map((ask) => (ask.kind === "approval" ? ask.prompt : ask.questions[0]!.question))[0], since);
+    },
+    tell: (personId, message) => {
+      for (const socketId of socketsByAvatarId.get(personId) ?? []) {
+        const socket = clients.get(socketId);
+        if (socket) sendTo(socket, message);
+      }
+    },
+    broadcast,
+  });
   const robotCallsTimer = setInterval(() => {
     robotCalls.tick();
     meetings.tick();
   }, 1_000);
+
+  function showReading(avatarId: string, isReading: boolean): void {
+    const avatar = office.setReading(avatarId, isReading);
+    if (avatar) broadcast({ type: "avatar_updated", avatar });
+  }
 
   function getHost(hostId: string): T3HostAdapter {
     const adapter = hosts.getAdapter(hostId);
@@ -1745,6 +1777,7 @@ export async function startOfficeServer(
     tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
   });
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
+  const elsewhereDesk = new ElsewhereDesk(new Chronicles(options.stateFile ? path.join(path.dirname(options.stateFile), "chronicles.json") : null), office, broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -1778,6 +1811,7 @@ export async function startOfficeServer(
     cat.tick();
     thingDesk.tidy();
     boards.showAllowed();
+    mail.writeDigests();
     openPages.recheck();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
@@ -2861,7 +2895,7 @@ export async function startOfficeServer(
         avatar.x <= closingRoom.rect.x + closingRoom.rect.w + pad &&
         avatar.y >= closingRoom.rect.y - pad &&
         avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
-      if (inside || (triggerAvatarId && avatar.id === triggerAvatarId)) {
+      if (!avatar.elsewhere && (inside || (triggerAvatarId && avatar.id === triggerAvatarId))) {
         const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
         if (moved) {
           broadcast({ type: "avatar_updated", avatar: moved });
@@ -3153,6 +3187,7 @@ export async function startOfficeServer(
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
           thingDesk.leave(leavingId);
+          mail.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
             broadcast({ type: "avatar_left", avatarId: leavingId });
             if (leavingName) {
@@ -3270,7 +3305,11 @@ export async function startOfficeServer(
       sendTo(ws, { type: "robot_calls", calls: robotCalls.list() });
       sendMeetings(socketId, ws);
       sendAsks(socketId, ws);
+      sendTo(ws, { type: "rack_shown", holes: mail.rack() });
+      sendTo(ws, { type: "your_envelopes", envelopes: mail.envelopesOf(targetAvatarId) });
+      if (effectiveExternalUserId && !isReturning) mail.arrive(targetAvatarId, avatar.name);
       sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
+      elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
       streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
@@ -3309,6 +3348,11 @@ export async function startOfficeServer(
       return;
     }
 
+    if (elsewhereDesk.isAbout(msg)) {
+      elsewhereDesk.handle(msg, avatarId, (message) => sendTo(ws, message));
+      return;
+    }
+
     if (openPages.isAbout(msg)) {
       openPages.handle(msg, socketId);
       return;
@@ -3337,6 +3381,17 @@ export async function startOfficeServer(
     if (msg.type === "change_look") {
       const avatar = office.changeLook(avatarId, msg.look);
       if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "open_letter") {
+      if (mail.open(avatarId, msg.id)) showReading(avatarId, true);
+      return;
+    }
+
+    if (msg.type === "throw_letter_away") {
+      mail.throwAway(avatarId, msg.id);
+      showReading(avatarId, false);
       return;
     }
 
@@ -3510,7 +3565,6 @@ export async function startOfficeServer(
       const clampedDist = Math.min(dist, maxDist);
       const nx = dx / dist;
       const ny = dy / dist;
-      const ext = getOfficeExteriorBounds(layout);
       const others = office.getAvatars().filter((a) => a.id !== avatarId);
       let toX = fromX;
       let toY = fromY;
@@ -3518,7 +3572,7 @@ export async function startOfficeServer(
       for (let s = 6; s <= clampedDist; s += 6) {
         const px = fromX + nx * s;
         const py = fromY + ny * s;
-        if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
+        if (!isPointWalkable(px, py, layout, 12)) {
           break;
         }
         if (!isNavPointWalkable(bodyGrid, px, py)) {
@@ -4760,6 +4814,7 @@ export async function startOfficeServer(
         }
         lookBook.flush();
         benches.save();
+        elsewhereDesk.save();
         janitor.stop();
         cat.stop();
         thingDesk.stop();
@@ -4770,6 +4825,7 @@ export async function startOfficeServer(
         streetWatch.stop();
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
+        mail.flush();
         openPages.close();
         if (graffitiSaveTimer) {
           clearTimeout(graffitiSaveTimer);

@@ -5,6 +5,7 @@ import { gripped } from "../poses.ts";
 import { DECK_TOP } from "../skater3d.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, type ThingMotion, type ThingPiece, type ThingSpec } from "../thing.ts";
+import { POP, SCRAPE, WHOOSH } from "../thingSounds.ts";
 
 const HALF_LENGTH = 0.44;
 const HALF_WIDTH = 0.112;
@@ -103,11 +104,11 @@ export const skateboard: ThingSpec = {
     start: "Ride",
     stop: "Pick up",
     on: { type: "board" },
-    signals: { keys: { Space: 0 }, hint: ["Space", "Jump, once more for a trick"], sound: (sounds, signal, loudness) => (signal === 0 ? sounds.playSkateboardPop(loudness) : sounds.playWhoosh(loudness * 0.7)) },
+    signals: { keys: { Space: 0 }, hint: ["Space", "Jump, once more for a trick"], sound: (sounds, signal, loudness) => (signal === 0 ? sounds.play(POP, loudness) : sounds.play(WHOOSH, loudness * 0.7)) },
   },
   sound: (sounds, moment, loudness) => {
-    if (moment === "scrape") sounds.playMetalScrape(loudness * 0.6);
-    else sounds.playSkateboardPop(loudness * (moment === "knock" ? 1 : 0.5));
+    if (moment === "scrape") sounds.play(SCRAPE, loudness * 0.6);
+    else sounds.play(POP, loudness * (moment === "knock" ? 1 : 0.5));
   },
 };
 

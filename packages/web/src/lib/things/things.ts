@@ -1,5 +1,5 @@
 import { type HandsRequest, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { OfficeSoundEngine, SoundSpot } from "../soundEngine.ts";
 import * as THREE from "three";
 import type { ParticlePool3D } from "../particlePool3d.ts";
 import { isSpringy } from "./ballPlay.ts";
@@ -10,12 +10,12 @@ import { paintOf, specOf } from "./catalog.ts";
 import type { Air } from "./effects/moments.ts";
 import { ThingEffects } from "./effects/thingEffects.ts";
 import { AS_IT_IS, type HandsWorld, ThingHands } from "./thingHands.ts";
+import { catchIn, HEAVE, SWISH, WHOOSH } from "./thingSounds.ts";
 import { ThingStage } from "./thingStage.ts";
 import type { Heard, ThingStore } from "./thingStore.ts";
 import { Tugging } from "./tugging.ts";
 import { Wares } from "./wares.ts";
 
-const HEARD_WITHIN = 16;
 const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
 const CHEER = { above: 1.9, rally: 7 } as const;
@@ -52,21 +52,17 @@ export class Things {
     this.bearers = new ThingBearers(
       store,
       { caughtAt: (id) => this.stage.caughtAt(id), incomingTo: (person) => this.stage.incomingTo(person), beatAt: (person) => this.effects.beatAt(person), pullOn: (avatarId) => this.tugging.pullOn(avatarId) },
-      (id, { x, z }) => {
-        const loudness = DRIBBLE_LOUDNESS * this.#loudnessAt(x, z);
-        if (loudness > 0) specOf(id)!.sound(sounds(), "knock", loudness);
+      (id, { x, y, z }) => {
+        specOf(id)!.sound(sounds().at({ x, y, z }), "knock", DRIBBLE_LOUDNESS);
       },
     );
-    this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
+    this.effects = new ThingEffects(this.bearers, particles, sounds);
     this.stage = new ThingStage(store, carriageOf, benches, {
-      heard: ([x, , z], sound) => {
-        const loudness = this.#loudnessAt(x, z);
-        if (loudness > 0) sound(sounds(), loudness);
-      },
+      heard: ([x, y, z], sound) => sound(sounds().at({ x, y, z })),
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
         if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
-        const loudness = strength * this.#loudnessAt(at[0], at[2]);
-        if (loudness > 0) spec.sound(sounds(), bump, loudness);
+        const [x, y, z] = at;
+        spec.sound(sounds().at({ x, y, z }), bump, strength);
         if (bump === "vanish") this.effects[spec.body.type === "fragile" ? "drench" : "burst"](at, paintOf(id, spec));
       },
       launch: ({ spec, spot: { at } }, strength) => {
@@ -74,8 +70,8 @@ export class Things {
       },
       swish: ({ id, spot: { at } }) => {
         this.hands.noteBasket(id, at);
-        const loudness = this.#loudnessAt(at[0], at[2]);
-        if (loudness > 0) sounds().playSwish(loudness);
+        const [x, y, z] = at;
+        sounds().at({ x, y, z }).play(SWISH);
       },
       hits: (at, from) => this.#isInTheWay(at, from),
       score: (thing, goal, distance) => this.effects.receive(goal, thing, distance),
@@ -110,12 +106,11 @@ export class Things {
     const place = this.#store.get(id)?.place;
     const spec = specOf(id);
     if (!spec || place?.type !== "held") return;
-    const at = this.bearers.carriageOf(place.by, id)?.matrix.elements;
-    const loudness = at ? this.#loudnessAt(at[12], at[14]) : 0;
-    if (loudness === 0) return;
-    if (what === "step") spec.sound(this.#sounds(), what, loudness);
-    else if (spec.use.type === "tug") this.#sounds().playHeave(loudness);
-    else if (spec.use.type === "ride" || spec.use.type === "play") spec.use.signals.sound(this.#sounds(), what, loudness, id);
+    const spot = this.#inTheHandsOf(place.by, id);
+    if (!spot?.isHeard) return;
+    if (what === "step") spec.sound(spot, what, 1);
+    else if (spec.use.type === "tug") spot.play(HEAVE);
+    else if (spec.use.type === "ride" || spec.use.type === "play") spec.use.signals.sound(spot, what, 1, id);
     if (spec.use.type === "play") this.#sounding.add(id);
   }
 
@@ -125,30 +120,30 @@ export class Things {
     if (!caughtAt || place?.type !== "held") return;
     const at = new THREE.Vector3().setFromMatrixPosition(caughtAt);
     const rally = this.#store.rallyOf(id);
-    const loudness = this.#loudnessAt(at.x, at.z);
-    if (loudness > 0) this.#sounds().playCatch(loudness, rally);
+    this.#sounds().at(at).play(catchIn(rally));
     if (!this.bearers.isSeenFromWithin(place.by)) this.effects.cheer(at, rally);
   }
 
   #celebrate({ x, y, z }: THREE.Vector3): void {
-    const loudness = this.#loudnessAt(x, z);
-    if (loudness > 0) this.#sounds().playCatch(loudness, CHEER.rally);
+    this.#sounds().at({ x, y, z }).play(catchIn(CHEER.rally));
     this.effects.cheer(new THREE.Vector3(x, y + CHEER.above, z), CHEER.rally);
   }
 
   #hearThrow(id: string): void {
     const by = this.stage.carried.find((thing) => thing.id === id)?.by;
-    const at = by && this.bearers.carriageOf(by, id)?.matrix.elements;
-    const loudness = at ? this.#loudnessAt(at[12], at[14]) : 0;
-    if (loudness > 0) this.#sounds().playWhoosh(loudness);
+    if (by) this.#inTheHandsOf(by, id)?.play(WHOOSH);
+  }
+
+  #inTheHandsOf(by: string, id: string): SoundSpot | null {
+    const carriage = this.bearers.carriageOf(by, id);
+    return carriage && this.#sounds().at(new THREE.Vector3().setFromMatrixPosition(carriage.matrix));
   }
 
   #hushTheStopped(): void {
     for (const id of this.#sounding) {
       const place = this.#store.get(id)?.place;
       if (place?.type === "held" && place.isUsed) continue;
-      const { use } = specOf(id)!;
-      if (use.type === "play") use.hush(this.#sounds(), id);
+      this.#sounds().hush(id);
       this.#sounding.delete(id);
     }
   }
@@ -159,9 +154,5 @@ export class Things {
       if (!isThrower && Math.hypot(person.x - x, person.z - z) < BODY.girth && y > person.y && y < person.y + BODY.height) return true;
     }
     return false;
-  }
-
-  #loudnessAt(x: number, z: number): number {
-    return Math.max(0, 1 - Math.hypot(x - this.#ear.x, z - this.#ear.z) / HEARD_WITHIN) ** 1.5;
   }
 }

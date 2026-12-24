@@ -6,5 +6,5 @@ const ignore = () => undefined;
 export const NO_WARES: LiveRoom["wares"] = { held: () => null, lying: () => [], kept: () => [], make: ignore, put: ignore, display: ignore };
 
 export function stubRoom<Moving extends string = string>(room: Room): LiveRoom<Moving> {
-  return { room, inWorld: new THREE.Matrix4(), notes: { read: () => null, write: ignore }, wares: NO_WARES, move: ignore, pose: ignore, sculpt: () => ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore, hang: ignore, inRoom: ({ x, y, z }) => [x, y, z] };
+  return { room, inWorld: new THREE.Matrix4(), notes: { read: () => null, write: ignore }, wares: NO_WARES, isTaken: () => false, move: ignore, pose: ignore, sculpt: () => ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore, hang: ignore, inRoom: ({ x, y, z }) => [x, y, z] };
 }

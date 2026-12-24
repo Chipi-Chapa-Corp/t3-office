@@ -1,4 +1,8 @@
 import { offerCat } from "../cat/zaplatka.ts";
+import { offerElsewhere } from "../elsewhere/gate.ts";
+import { offerLetter } from "../mail/offerLetter.ts";
+import { offerLocked } from "../motoring/doorKeys.ts";
+import { offerWinding } from "../motoring/windUp.ts";
 import { offerPage } from "../pages/pageBoards.ts";
 import { offerPaint, offerThing } from "../things/thingOffers.ts";
 import { offerDeed, offerHandiwork, offerVenueKeys } from "../venues/venues.ts";
@@ -18,12 +22,16 @@ export const OFFERINGS: readonly Offering[] = [
   offerVenueKeys,
   offerCat,
   offerHandiwork,
+  offerWinding,
   offerThing,
   offerPaint,
   offerHandle,
+  offerElsewhere,
   offerDeed,
   offerSeat,
+  offerLocked,
   offerMirror,
+  offerLetter,
   offerWhiteboard,
   offerPage,
   offerTelescope,

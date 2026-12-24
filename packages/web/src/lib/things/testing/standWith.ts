@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { vi } from "vitest";
 import { BenchStore } from "../../benchStore.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
-import type { OfficeSoundEngine } from "../../soundEngine.ts";
+import { OfficeSoundEngine } from "../../soundEngine.ts";
 import { planPlace } from "../../world/place.ts";
 import type { Placement } from "../../world/plan.ts";
 import { ThingAreas } from "../areas.ts";
@@ -42,7 +42,7 @@ interface Company {
 export function standWith(kinds: readonly string[], { goals = [], people = [], hoops = [] }: Company = {}) {
   const store = new ThingStore();
   const benches = new BenchStore(() => undefined, () => 0);
-  const sounds = new Proxy({}, { get: () => () => undefined }) as OfficeSoundEngine;
+  const sounds = new OfficeSoundEngine();
   const carriageOf = (avatarId: string) => {
     const reach = avatarId === "me" ? 0.3 : 0.7;
     return { matrix: new THREE.Matrix4().makeTranslation(HERE.x, 1.1, HERE.z + reach), motion: { ...AT_REST, used: store.heldBy(avatarId)?.isUsed ? 1 : 0 } };

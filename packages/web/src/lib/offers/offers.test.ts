@@ -10,11 +10,13 @@ const STANDING = [
   ["tram seat", "Sit down", "got on"],
   ["cat", "Pet Zaplatka", "petted"],
   ["handiwork", "Dip it in Celadon", "dipped"],
+  ["spring", "Wind it up", "wound it up"],
   ["thing", "Take", "took"],
   ["handle", "Let off steam", "let off steam"],
   ["deed", "Ring the bell", "rang"],
   ["seat", "Sit down", "sat"],
   ["mirror", "Change your look", "changed the look"],
+  ["letter", "Take your letter", "took the letter"],
   ["whiteboard", "Draw on the board", "used board"],
   ["page", "Look at the page", "opened the page"],
   ["telescope", "Look through", "looked through"],
@@ -57,6 +59,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       onInteractFurniture: (id: string) => done.push(`used ${id}`),
       onSelectStand: does("opened the page"),
       send: does("petted"),
+      mailStore: { take: does("took the letter") },
     },
     body: {
       tellWhereIAm: () => undefined,
@@ -87,7 +90,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
       shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: (_feet: unknown, _facing: unknown, isWithHeld?: boolean) => (isWithHeld ? has("handiwork") && { away: 1, hint: says("Dip it in Celadon"), press: does("dipped") } : has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } },
     },
-    motors: null,
+    motors: has("spring") ? { keyholeNear: () => ({ motor: { keyhole: { x: 0, y: 0, z: 0 } }, spring: { hasKey: true, isFull: false } }), lockedNear: () => null, crank: does("wound it up") } : null,
     stage: {
       mirrorNear: () => (has("mirror") ? { x: 0, y: 0, z: 0 } : undefined),
       easterEggHintNear: () => (has("egg") ? says("Honk") : null),
@@ -99,7 +102,9 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     viewpoint: { caption: [0, 0, 0] },
     zaplatka: { hint: () => (has("cat") ? says("Pet Zaplatka") : null), isPettedBy: () => false },
     whiteboards: { near: () => (has("whiteboard") ? furniture("board", "whiteboard") : null) },
+    mailCorner: { canTake: () => has("letter"), hint: says("Take your letter") },
     pageBoards: { near: () => (has("page") ? { placement: { x: 0, z: 0, scale: 1 }, hit: {} } : null), open: () => true },
+    elsewhere: { deedNear: () => null },
   } as unknown as Surroundings;
   const tag = chooseTag(offersAround(around));
   choosePress(offersAround(around))?.();
