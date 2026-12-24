@@ -2,7 +2,7 @@ import { WORLD_SCALE } from "@t3-office/protocol";
 import { turnBetween } from "../gait3d.ts";
 import type { SkateparkSurfaceSample } from "../skatepark3d.ts";
 import { HEAVY } from "./heavy.ts";
-import { signTrick, TRICKS } from "./skateTricks.ts";
+import { signTrick } from "./skateTricks.ts";
 
 export const PUSHED_SPEED = 14.5;
 const PUSH = 9;
@@ -40,6 +40,7 @@ const FLAT: Ground = { surfaceY: 0, slopeWorldX: 0, slopeWorldZ: 0, isDeck: fals
 const gradeOf = ({ slopeWorldX, slopeWorldZ }: Ground, angle: number) => slopeWorldX * Math.sin(angle) + slopeWorldZ * Math.cos(angle);
 
 export class Skating {
+  readonly #repertoire: number;
   #ground = FLAT;
   #isUp = false;
   #speed = 0;
@@ -50,6 +51,10 @@ export class Skating {
   #busy = 0;
   #isPopping = false;
   #tricks = 0;
+
+  constructor(repertoire: number) {
+    this.#repertoire = repertoire;
+  }
 
   get isUp(): boolean {
     return this.#isUp;
@@ -68,7 +73,7 @@ export class Skating {
     if (this.#busy > 0 || seconds < TRICK.shortest) return null;
     this.#busy = seconds;
     this.#tricks += 1;
-    return signTrick((this.#tricks - 1) % TRICKS.length, seconds);
+    return signTrick((this.#tricks - 1) % this.#repertoire, seconds);
   }
 
   steer(body: Rolling, heading: number | null, topSpeed: number, dt: number): void {

@@ -23,11 +23,12 @@ vec3 hash33(vec3 p) {
   uint n = q.x ^ q.y ^ q.z;
   return vec3(n * uvec3(1597334673u, 3812015801u, 2798796415u)) * (1.0 / float(0xffffffffu));
 }
+vec3 wrap(vec3 cell, float period) { return cell - period * (step(period, cell) + step(2.0 * period, cell)); }
 float cells(vec3 p, float period) {
   vec3 i = floor(p); vec3 f = fract(p); float nearest = 1.0;
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
     vec3 o = vec3(x, y, z);
-    vec3 r = o + hash33(mod(i + o + period, period)) - f;
+    vec3 r = o + hash33(wrap(i + o + period, period)) - f;
     nearest = min(nearest, dot(r, r));
   }
   return 1.0 - sqrt(nearest);
@@ -38,20 +39,27 @@ float gradientNoise(vec3 p, float period) {
   for (int x = 0; x <= 1; x++) for (int y = 0; y <= 1; y++) for (int z = 0; z <= 1; z++) {
     vec3 o = vec3(x, y, z);
     vec3 w = mix(1.0 - u, u, o);
-    sum += w.x * w.y * w.z * dot(hash33(mod(i + o + period, period) + 17.0) * 2.0 - 1.0, f - o);
+    sum += w.x * w.y * w.z * dot(hash33(wrap(i + o + period, period) + 17.0) * 2.0 - 1.0, f - o);
   }
   return sum * 0.5 + 0.5;
 }
-float cellular(vec3 p, float period) {
-  return cells(p * period, period) * 0.625 + cells(p * period * 2.0, period * 2.0) * 0.25 + cells(p * period * 4.0, period * 4.0) * 0.125;
-}
+struct Octave { float cells; float cellShare; float waves; float waveShare; };
+const Octave OCTAVES[6] = Octave[6](
+  Octave(4.0, 0.625, 4.0, 0.55), Octave(8.0, 0.25, 8.0, 0.28), Octave(16.0, 0.125, 16.0, 0.17),
+  Octave(6.0, 0.625, 3.0, 0.6), Octave(12.0, 0.25, 6.0, 0.4), Octave(24.0, 0.125, 1.0, 0.0)
+);
 void main() {
   vec3 p = vec3(vUv, uSlice);
-  float soft = gradientNoise(p * 4.0, 4.0) * 0.55 + gradientNoise(p * 8.0, 8.0) * 0.28 + gradientNoise(p * 16.0, 16.0) * 0.17;
-  float billows = cellular(p, 4.0);
-  float puffy = clamp((clamp(soft * 1.5 - 0.25, 0.0, 1.0) - (billows - 1.0)) / (2.0 - billows), 0.0, 1.0);
-  float broad = gradientNoise(p * 3.0, 3.0) * 0.6 + gradientNoise(p * 6.0 + 0.5, 6.0) * 0.4;
-  gl_FragColor = vec4(puffy, cellular(p, 6.0), clamp((broad - 0.5) * 1.9 + 0.5, 0.0, 1.0), soft);
+  vec2 billows = vec2(0.0);
+  vec2 waves = vec2(0.0);
+  for (int k = 0; k < 6; k++) {
+    Octave octave = OCTAVES[k];
+    vec2 layer = k < 3 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    billows += layer * cells(p * octave.cells, octave.cells) * octave.cellShare;
+    waves += layer * gradientNoise(p * octave.waves + (k == 4 ? 0.5 : 0.0), octave.waves) * octave.waveShare;
+  }
+  float puffy = clamp((clamp(waves.x * 1.5 - 0.25, 0.0, 1.0) - (billows.x - 1.0)) / (2.0 - billows.x), 0.0, 1.0);
+  gl_FragColor = vec4(puffy, billows.y, clamp((waves.y - 0.5) * 1.9 + 0.5, 0.0, 1.0), waves.x);
 }
 `;
 
@@ -204,7 +212,7 @@ vec3 skyTowards(vec3 dir) {
   float isNight = uSkyMix.z;
   float isDay = uSkyMix.x;
 
-  if (isNight > 0.02) {
+  if (min(isNight - 0.02, max(up, toSun)) > 0.0) {
     sky += vec3(0.78, 0.86, 1.0) * starField(dir) * isNight * smoothstep(0.0, 0.25, up);
     vec3 across = normalize(cross(uSunward, vec3(0.0, 1.0, 0.0)));
     vec2 face = vec2(dot(dir, across), dot(dir, cross(across, uSunward))) / 0.034;
