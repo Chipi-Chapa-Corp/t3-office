@@ -16,6 +16,7 @@ function programKey(material: THREE.Material): string {
       fog: true,
       environment: null,
       shadows: true,
+      layers: true,
       lights: { directional: 1, point: 4, hemisphere: 1, shadowed: 1 },
       toneMapping: THREE.NoToneMapping,
       outputColorSpace: THREE.LinearSRGBColorSpace,

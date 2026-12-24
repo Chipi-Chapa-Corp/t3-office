@@ -130,12 +130,14 @@ import { type Gait, createGait, hangArms, planArmSwing, swingArms, turnToward } 
 import { CLEARS_CAR_AT, findImpact, getSlideShare, type Push } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
-import { SIDES } from "../lib/people/anatomy.ts";
+import { SIDES, type Side } from "../lib/people/anatomy.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
+import { ownBeat } from "../lib/people/dancing.ts";
 import { orderFigure } from "../lib/people/figures.ts";
 import { Gesturing } from "../lib/people/gesturing.ts";
 import { Idle } from "../lib/people/idle.ts";
 import { bearerBodyOf, gaitBodyOf } from "../lib/people/skeleton.ts";
+import { Standing } from "../lib/people/stance.ts";
 import { JANITOR_LOOK } from "../lib/people/uniforms.ts";
 import {
   type FurnitureAnimNodes,
@@ -225,6 +227,9 @@ import { skipUnreachedLights } from "../lib/render/lightReach.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
+import { rehearse } from "../lib/render/gl/rehearsal.ts";
+import { fadeFrom, FullLookGrace, rememberCompiled, wereCompiledBefore } from "../lib/render/lookSwitch.ts";
+import type { RawShader } from "../lib/render/gl/shaderSource.ts";
 import { ShaderGate } from "../lib/render/shaderGate.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
@@ -392,6 +397,8 @@ interface PlayerMeshRig {
   readonly person: Person;
   readonly idle: Idle;
   readonly gesturing: Gesturing;
+  readonly standing: Standing;
+  freeSides: readonly Side[];
   readonly bodyPivot: THREE.Object3D;
   readonly headPivot: THREE.Object3D;
   readonly leftLeg: THREE.Object3D;
@@ -569,6 +576,7 @@ const SCRATCH_MOP_RIGHT = new THREE.Vector3();
 const SCRATCH_MOP_LEFT = new THREE.Vector3();
 const SCRATCH_MOP_TARGET = new THREE.Vector3();
 const SCRATCH_SPOT = new THREE.Vector3();
+const CLAP_LOUDNESS = { clap: 0.7, palms: 1.4, pat: 0.35 } as const;
 
 interface PooledLightCandidate {
   x: number;
@@ -828,6 +836,8 @@ function createPlayerRig(
     person,
     idle: new Idle(avatar.id, avatar.look),
     gesturing: new Gesturing(),
+    standing: new Standing(),
+    freeSides: SIDES,
     bodyPivot: skeleton.body,
     headPivot: skeleton.head,
     leftLeg: skeleton.leftLeg,
@@ -2186,7 +2196,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const pool = particlePoolRef.current;
     if (!pool) return;
     for (let i = 0; i < count; i += 1) {
-      if (pool.totalActive > 140) break;
+      if (pool.totalActive > 230) break;
       const colorHex = colors[i % colors.length] ?? 0xfef08a;
       const baseScale = smokeLike ? 0.42 + Math.random() * 0.25 : 0.72 + Math.random() * 0.45;
       pool.spawn({
@@ -3584,7 +3594,41 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let sceneReadyReported = false;
     atmosphere.compilePostProcessing(worldStage.paintMaterial);
     reachLaunchStage("graphics");
-    const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
+    const fullGate = new ShaderGate((drawables) => atmosphere.compile(drawables, "full"));
+    let shaderGate = fullGate;
+    let grace: FullLookGrace | null = null;
+    let worldShaders: readonly RawShader[] = [];
+    const chooseFirstLook = () => {
+      worldShaders = atmosphere.missingShaders(worldSwatches, "full");
+      if (atmosphere.isSoftwareGpu || wereCompiledBefore(worldShaders)) return;
+      renderer.look = "simple";
+      shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables, "simple"));
+      grace = new FullLookGrace(performance.now());
+    };
+    const rehearseFullLook = (drawables: readonly THREE.Object3D[]) =>
+      rehearse(atmosphere.missingShaders(drawables, "full"), "high-performance");
+    const switchToFullLook = async () => {
+      const isWaiting = (drawable: THREE.Object3D) => !fullGate.isOpenFor(drawable);
+      await rehearseFullLook([...worldSwatches, ...renderGraph.firstToCompile()]);
+      for (;;) {
+        const drawable = [...worldSwatches, ...renderGraph.firstToCompile()].find(isWaiting);
+        if (!drawable || unmounted) break;
+        const compiling = fullGate.request([drawable]);
+        if (!compiling) continue;
+        await compiling;
+        await new Promise(requestAnimationFrame);
+        atmosphere.drawUnseen(drawable, "full");
+      }
+      if (unmounted) return;
+      if (sceneReadyReported) atmosphere.render();
+      const fade = fadeFrom(renderer);
+      renderer.look = "full";
+      shaderGate = fullGate;
+      renderer.shadowMap.needsUpdate = true;
+      await new Promise(requestAnimationFrame);
+      await whenGpuFinishes(renderer);
+      fade(unmounted);
+    };
     let unmounted = false;
     let isSettled = false;
     const finishBehindTheScenes = async () => {
@@ -3599,10 +3643,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
     const worldSwatches = createWorldSwatches();
+    let fullLook: Promise<void> | null = null;
     const isFirstFrameCompiled = (): boolean => {
+      if (worldShaders.length === 0) chooseFirstLook();
       const drawables = renderGraph.firstToCompile();
       void shaderGate.request([...worldSwatches, ...drawables]);
-      return drawables.every(shaderGate.isOpenFor);
+      if (!drawables.every((drawable) => shaderGate.isOpenFor(drawable))) return false;
+      if (renderer.look === "full" || !grace || !worldRef.current) return true;
+      fullLook ??= switchToFullLook();
+      return grace.isOver(performance.now());
     };
     const hideUncompiled = () => {
       void shaderGate.request(renderGraph.visibleToCompile())?.then(() => (renderer.shadowMap.needsUpdate = true));
@@ -5703,7 +5752,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const serverNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
           rig.gesturing.step(avatarStore.gestureOf(avatar.id), serverNow);
           rig.person.isWaving = rig.gesturing.isGreeting;
-          const partner = rig.gesturing.partnerId === null ? null : (playerRigsRef.current.get(rig.gesturing.partnerId) ?? null);
+          const { partnerId } = rig.gesturing;
+          const partner = partnerId === null || things.bearers.isRiding(partnerId) ? null : (playerRigsRef.current.get(partnerId) ?? null);
+          const isSettled = sittingId !== null || rig.standing.isLow;
+          const isWithin = isSelf && viewpoint.isInsideHead;
           const prevYaw = rig.currentYaw;
           const prevBodyY = rig.bodyPivot.position.y;
 
@@ -5711,7 +5763,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             [rig.root.position.x, rig.root.position.z] = slideOnto(rig.root.position, townSeat, dt);
           } else {
             const spot = isSelf && pos ? SCRATCH_SPOT.set(toWorldX(pos.x), 0, toWorldZ(pos.y)) : SCRATCH_SPOT.set(rig.targetX, 0, rig.targetZ);
-            if (partner && !sittingId) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ);
+            if (partner && !isSettled) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ, rig.freeSides.length > 0, partner.freeSides.length > 0);
             const catchUp = isSelf && pos ? 1 : Math.min(1, dt * 12);
             rig.root.position.x += (spot.x - rig.root.position.x) * catchUp;
             rig.root.position.z += (spot.z - rig.root.position.z) * catchUp;
@@ -5830,7 +5882,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               speakTarget.z - rig.root.position.z,
             );
             if (isSelf && pos) pos.angle = desiredYaw;
-          } else if (partner && !(isSelf && moving)) {
+          } else if (partner && !isSettled && !isWithin && !(isSelf && moving)) {
             desiredYaw = Math.atan2(partner.root.position.x - rig.root.position.x, partner.root.position.z - rig.root.position.z);
             if (isSelf && pos) pos.angle = desiredYaw;
           } else if (listenerTarget && !moving) {
@@ -5869,7 +5921,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const attentiveStand = Boolean(listenerTarget && seat && !townSeat && !moving);
         const sitsOn = attentiveStand || seat?.height === 0 ? null : seat;
         const sway = townSeat ? exteriorRef.current!.sways.carry(townSeat) : STILL;
-        const seatOffset = sitsOn ? headDrop(sitsOn, rig.person.skeleton) : 0;
+        const seatOffset = sitsOn ? headDrop(sitsOn, rig.person.skeleton) : -rig.standing.loweredBy(rig.bearer);
 
           if (shouting && !inhaling) {
             const pulse = Math.abs(Math.sin(t * 18));
@@ -5889,7 +5941,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
             rig.headPivot.rotation.y = 0;
           } else {
-            rig.person.expression.turnHead(dt, isSelf && viewpoint.isInsideHead ? 0 : moving ? 0.45 : 1, rig.idle.idling);
+            rig.person.expression.turnHead(dt, isWithin ? 0 : moving ? 0.45 : 1, rig.idle.idling);
           }
 
           const jointLerp = Math.min(1, dt * 14);
@@ -6190,7 +6242,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           }
 
-        rig.root.visible = !(isSelf && viewpoint.isInsideHead) || things.bearers.hasHandsOut(avatar.id);
+        rig.root.visible = !isWithin || things.bearers.hasHandsOut(avatar.id) || rig.gesturing.isActive || rig.standing.isActive;
 
           if (isSelf) {
             const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
@@ -6349,8 +6401,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.bodyPivot.rotation.z *= 0.82;
           }
 
-          const isBusy = rig.gesturing.isActive || shouting || inhaling || heldDrink || heldSprayColor || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
-          const isAtEase = usesLegs && !moving && !isBusy && !(isSelf && viewpoint.isInsideHead);
+          const isBusy = rig.gesturing.isActive || rig.standing.isActive || shouting || inhaling || heldDrink || heldSprayColor || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
+          const isAtEase = usesLegs && !moving && !isBusy && !isWithin;
           rig.idle.step(avatar.look, serverNow / 1000, isAtEase, dt);
           lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
           lerpJoint(rig.leftElbow, targetLeftElbowX, 0, targetLeftElbowZ);
@@ -6360,7 +6412,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const isAirborne = isSelf
               ? skateparkAirRef.current.airY > skateparkAirRef.current.prevSurfaceY + 0.02
               : (avatar.elev ?? 0) > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
-            const gaitFrame = rig.gait.step(dt, !isAirborne, partner ? rig.gesturing.posture : rig.idle.idling);
+            const gaitFrame = rig.gait.step(dt, !isAirborne, partner && !isWithin ? rig.gesturing.posture : rig.standing.isActive ? rig.standing.posture : rig.idle.idling);
             rig.leftLead = gaitFrame.leftLead;
             rig.running = gaitFrame.running;
             if (isSelf && gaitFrame.landed && moving) {
@@ -6370,7 +6422,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const shop = exteriorRef.current?.shops.roomAt(rig.root.position.x, rig.root.position.z);
             soundEngine.playFootstep(isInHall || shop?.decor.floor === "tiles" ? "stone" : "wood");
             }
+            rig.standing.step(moving ? null : avatar.stance, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
           } else {
+            rig.standing.getUp();
             lerpJoint(rig.leftLeg, targetLeftLegX, 0, targetLeftLegZ);
             lerpJoint(rig.rightLeg, targetRightLegX, 0, targetRightLegZ);
             lerpJoint(rig.leftKnee, targetLeftKneeX, 0, 0);
@@ -6378,16 +6432,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
 
         rig.idle.reach(rig.bearer);
-          const freeSides = SIDES.filter((side) => !(side < 0 ? heldDrink || things.bearers.hasHandsOut(avatar.id) : inhaling || heldSprayColor));
-          const impact = rig.gesturing.reach(rig.bearer, freeSides, partner && partner.bearer);
+          const view = isWithin ? viewpoint.frame : null;
+          rig.freeSides = SIDES.filter((side) => things.bearers.isHandFree(avatar.id, side) && !(side < 0 ? heldDrink : inhaling || heldSprayColor));
+          rig.standing.pose(rig.bearer, rig.freeSides, view);
+          const impact = rig.gesturing.reach(rig.bearer, rig.freeSides, partner, view);
           if (impact) {
-            const isShared = !impact.isHighFive || avatar.id < rig.gesturing.partnerId!;
-            if (isShared) soundEngine.playClap(Math.max(0, 1 - Math.hypot(impact.at.x - cameraTargetRef.current.x, impact.at.z - cameraTargetRef.current.z) / 14) * (impact.isHighFive ? 1.4 : 0.7));
-            if (isShared && impact.isHighFive) spawnInteractionBurst(impact.at.x, impact.at.y, impact.at.z, 12, [0xfacc15, 0xfff3b0, 0xf472b6]);
+            const isHeard = impact.kind !== "palms" || avatar.id < partnerId!;
+            if (isHeard) soundEngine.playClap(Math.max(0, 1 - Math.hypot(impact.at.x - cameraTargetRef.current.x, impact.at.z - cameraTargetRef.current.z) / 14) * CLAP_LOUDNESS[impact.kind]);
+            if (isHeard && impact.kind === "palms") spawnInteractionBurst(impact.at.x, impact.at.y - 0.3, impact.at.z, 18, [0xfacc15, 0xfff3b0, 0xf472b6]);
           }
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
-        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view: isSelf && viewpoint.isInsideHead ? viewpoint.frame : null });
+        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive });
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)
@@ -7256,6 +7312,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 sittingOnId: null,
                 seatSlot: null,
                 seatRotation: null,
+                stance: null,
                 carriedFurnitureKind: null,
                 carriedAgentZoneId: null,
                 heldSprayColor: null,
@@ -7550,8 +7607,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         reachLaunchStage("shaders");
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
-          return finishBehindTheScenes();
-        }).then(() => (isSettled = true));
+          if (!fullLook) return finishBehindTheScenes();
+          return fullLook.then(() => rehearseFullLook(renderGraph.allToCompile())).then(finishBehindTheScenes);
+        }).then(() => {
+          isSettled = true;
+          rememberCompiled(worldShaders);
+        });
       }
     };
 

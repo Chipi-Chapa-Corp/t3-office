@@ -90,6 +90,7 @@ export const KNEE_DROP = 0.385;
 const ANKLE_DROP = 0.735;
 const FINGERTIP_DROP = 0.576;
 const KNUCKLE_DROP = 0.064;
+const THUMB_DROP = 0.026;
 
 export interface Body {
   readonly look: Look;
@@ -119,7 +120,9 @@ export function shapeBody(look: Look): Body {
     const name = side < 0 ? "left" : "right";
     joints[`${name}Arm`] = [side * shoulder[0], shoulder[1], shoulder[2]];
     joints[`${name}Elbow`] = [side * (shoulder[0] + elbow[0]), shoulder[1] + elbow[1], shoulder[2] + elbow[2]];
-    joints[`${name}Fingers`] = [side * (shoulder[0] + elbow[0] + (WRIST_DROP - ELBOW_DROP) * 0.022), shoulder[1] - WRIST_DROP - KNUCKLE_DROP, shoulder[2] + elbow[2] + (WRIST_DROP - ELBOW_DROP) * 0.166 - 0.0245];
+    const wrist = [side * (shoulder[0] + elbow[0] + (WRIST_DROP - ELBOW_DROP) * 0.022), shoulder[1] - WRIST_DROP, shoulder[2] + elbow[2] + (WRIST_DROP - ELBOW_DROP) * 0.166 - 0.0245] as const;
+    joints[`${name}Fingers`] = [wrist[0], wrist[1] - KNUCKLE_DROP, wrist[2]];
+    joints[`${name}Thumb`] = [wrist[0], wrist[1] - THUMB_DROP, wrist[2] + 0.018];
     joints[`${name}Leg`] = [side * 0.0952, HIP_HEIGHT, 0];
     joints[`${name}Knee`] = [side * 0.0952, HIP_HEIGHT - KNEE_DROP, 0.0068];
     joints[`${name}Ankle`] = [side * 0.0952, HIP_HEIGHT - ANKLE_DROP, -0.0067];
@@ -187,10 +190,11 @@ export function armBind(side: Side, body: Body): (point: Vec) => Bind {
   return ([, height]) => [arm, elbow, smooth(ELBOW_DROP - 0.05, ELBOW_DROP + 0.05, top - height)];
 }
 
-export function fingerBind(side: Side, body: Body): (point: Vec) => Bind {
-  const [elbow, fingers]: readonly [Bone, Bone] = side < 0 ? ["leftElbow", "leftFingers"] : ["rightElbow", "rightFingers"];
-  const knuckles = body.joint(fingers)[1];
-  return ([, height]) => [elbow, fingers, smooth(0, 0.042, knuckles - height)];
+export function fingerBind(side: Side, body: Body, finger: "Fingers" | "Thumb"): (point: Vec) => Bind {
+  const name = side < 0 ? "left" : "right";
+  const joint = body.joint(`${name}${finger}`)[1];
+  const bends = finger === "Thumb" ? 0.012 : 0.042;
+  return ([, height]) => [`${name}Elbow`, `${name}${finger}`, smooth(0, bends, joint - height)];
 }
 
 export function legBind(side: Side): (point: Vec) => Bind {
