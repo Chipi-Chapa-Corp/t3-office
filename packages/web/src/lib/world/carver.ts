@@ -27,6 +27,7 @@ const FACETED = 6;
 const ARRIS = { share: 0.1, most: 0.005 } as const;
 const CORNER_STEPS = [0.009, 0.022, 0.06] as const;
 const SCATTER = 7919;
+const SHARPEST = 0.5;
 const PILLOW_ROWS = 8;
 export const PINCH = 0.07;
 
@@ -39,6 +40,12 @@ export function inDetail<Carved>(carve: () => Carved): Carved {
   } finally {
     isDetailed = false;
   }
+}
+
+function headingOf(from: Vec, to: Vec): readonly [ahead: number, up: number] {
+  const [ahead, up] = [to[0] - from[0], to[2] - from[2]];
+  const length = Math.hypot(ahead, up);
+  return [ahead / length, up / length];
 }
 
 const draft = new Draft();
@@ -422,10 +429,12 @@ export class Carver {
 
   ribbon(path: readonly Vec[], half: number, color: number, finish: Finish = {}): void {
     draft.clear();
-    path.forEach(([x, y, z], i) => {
-      const [last, next] = [path[Math.max(0, i - 1)]!, path[Math.min(path.length - 1, i + 1)]!];
-      const [ahead, up] = [next[0] - last[0], next[2] - last[2]];
-      const reach = half / Math.hypot(ahead, up);
+    path.forEach((point, i) => {
+      const [x, y, z] = point;
+      const came = i > 0 ? headingOf(path[i - 1]!, point) : headingOf(point, path[1]!);
+      const goes = i < path.length - 1 ? headingOf(point, path[i + 1]!) : came;
+      const [ahead, up] = [came[0] + goes[0], came[1] + goes[1]];
+      const reach = (2 * half) / Math.max(SHARPEST, ahead * ahead + up * up);
       draft.point(x + up * reach, y, z - ahead * reach);
       draft.point(x - up * reach, y, z + ahead * reach);
       if (i > 0) draft.quad(i * 2 - 2, i * 2, i * 2 + 1, i * 2 - 1);
