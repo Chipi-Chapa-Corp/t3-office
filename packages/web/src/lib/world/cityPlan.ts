@@ -13,7 +13,7 @@ import type { StreetPlan } from "./streets/streets.ts";
 import { THEME } from "./theme.ts";
 import { levelAt, type ParkedCar, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
 
-export { SIGNS } from "./houseRow.ts";
+export { BOARDS, FILM_TITLE, SIGNS } from "./houseRow.ts";
 export { BLOCK_Y, BUILDING_LIFT, GROUND_Y, ROAD_Y, WALK_Y } from "./levels.ts";
 export type { RoadGate } from "./roads.ts";
 

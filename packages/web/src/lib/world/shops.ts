@@ -4,12 +4,13 @@ import { placeHome } from "../things/homes.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
+import { CinemaScreen } from "./cinemaScreen.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
-import { type Building, type Placement, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { type Building, type Placement, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
-import type { Fitting } from "./shopFittings.ts";
+import { type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
 import { ShopRooms } from "./shopRooms.ts";
 import { joineryOf } from "./site.ts";
@@ -73,6 +74,7 @@ function turnPane(panes: THREE.InstancedMesh, index: number, { x, y, z, rotY }: 
 }
 
 export class Shops extends ShopRooms {
+  readonly posts: readonly Stance[];
   readonly wares: readonly ThingHome[];
   readonly #stocked: readonly Shop[];
   readonly #doors: readonly Door[];
@@ -81,12 +83,14 @@ export class Shops extends ShopRooms {
   #shelved: KitBatch | null = null;
   #leaves: KitBatch | null = null;
   #panes: THREE.InstancedMesh | null = null;
+  #screens: readonly CinemaScreen[] = [];
 
   constructor(
     buildings: readonly Building[],
     readonly fittings: readonly (readonly Fitting[])[],
   ) {
     super(buildings);
+    this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement));
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
@@ -103,12 +107,15 @@ export class Shops extends ShopRooms {
     panes.userData.sharedMaterial = true;
     panes.frustumCulled = false;
     this.#doors.forEach((door, i) => turnPane(panes, i, swungLeaf(door)));
+    const screens = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new CinemaScreen(shop));
+    this.#screens = screens;
     [this.#goods, this.#shelved, this.#leaves, this.#panes] = [goods, shelved, leaves, panes];
     this.#isDetailed.fill(true);
     return [
       goods,
       shelved,
       leaves,
+      ...screens,
       {
         root: panes,
         dispose() {
@@ -122,6 +129,7 @@ export class Shops extends ShopRooms {
   showDetailsNear({ x, z }: Spot): void {
     if (!this.#goods || !this.#shelved) return;
     this.#shelved.root.visible = this.#stocked.some((shop) => Math.hypot(shop.x - x, shop.z - z) < WARES_REACH);
+    for (const screen of this.#screens) screen.playFor({ x, z });
     let first = 0;
     for (const [i, shop] of this.list.entries()) {
       const isNear = Math.hypot(shop.x - x, shop.z - z) < DETAIL_REACH;

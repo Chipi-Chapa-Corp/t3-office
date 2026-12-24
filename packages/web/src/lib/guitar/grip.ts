@@ -51,8 +51,8 @@ export function playedGuitar(model: GuitarModel): (chord: number, beat: number) 
   return (chord, beat) => ({
     ...pose,
     hands: [
-      [model.bridge + FROM_BRIDGE * model.scale / 0.6, 0.045, -strumHand(tuning, beat * BAR) * STRUM_REACH],
-      [frets[chord]!, -0.012, 0.045],
+      [model.bridge + FROM_BRIDGE * model.scale / 0.6, 0.028, -strumHand(tuning, beat * BAR) * STRUM_REACH],
+      [frets[chord]!, -0.022, 0.034],
     ],
     gaze: 0.24,
     view,

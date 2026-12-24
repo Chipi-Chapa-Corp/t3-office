@@ -13,6 +13,7 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import type { Crowd } from "../people/crowd.ts";
 import { shineLamps } from "./beam.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
@@ -23,6 +24,7 @@ import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
+import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { laySurface, surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
@@ -37,6 +39,7 @@ export interface StageFrame {
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
   readonly things: ThingStage;
+  readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
   readonly walkers: readonly THREE.Vector3[];
@@ -93,6 +96,7 @@ export class WorldStage {
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
   readonly #town = new Town();
+  readonly #keepers = new Shopkeepers();
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
     this.#scene = scene;
@@ -149,6 +153,7 @@ export class WorldStage {
     shineLamps(frame.things.lamps(), frame.focus);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
+    this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
@@ -157,6 +162,7 @@ export class WorldStage {
     this.#clearInterior();
     this.#clearExterior();
     this.#town.dispose();
+    this.#keepers.dispose();
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();

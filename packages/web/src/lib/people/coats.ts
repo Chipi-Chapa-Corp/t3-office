@@ -96,7 +96,7 @@ function makeApron(form: Form, body: Body): void {
   };
   const heights = steps(low, high, 9);
   form.sheet({ ...paint, rings: [...heights.map((height) => row(height, 0)), row(high, -0.004)], isOpen: true });
-  makeSkirt(form, body, paint, { hem: 0.545, flare: flareOver(look), waist: low + 0.004, opens: 0.86, ease: cut.ease(low), pleats: 0, reach });
+  makeSkirt(form, body, paint, { hem: 0.545, flare: flareOver(look), waist: low + 0.004, opens: 0.86, ease: cut.ease(low) + 0.007, pleats: 0, reach });
   const band = tailor.trim(0.14);
   const belt = ([[low - 0.009, -0.004], [low - 0.009, 0.0022], [low + 0.011, 0.0022], [low + 0.011, -0.004]] as const).map(([height, lift]) => turns(40).map((turn) => body.torso(height, cut.ease(height) + lift, turn)));
   form.sheet({ ...band, rings: belt });

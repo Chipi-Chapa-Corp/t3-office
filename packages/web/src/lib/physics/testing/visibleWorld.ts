@@ -15,13 +15,14 @@ import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../offic
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
 import { type RaisedBlock, raiseBuildings } from "../../world/architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
+import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
-import { type Disc, type Placement, SHRUBS } from "../../world/plan.ts";
+import { type Disc, type Placement, type Stance, SHRUBS } from "../../world/plan.ts";
 import { collideFurnishing, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import { laySurface } from "../../world/surfaces.ts";
 import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
@@ -46,7 +47,7 @@ export function extractSolidParts(kit: KitModels): SolidParts {
   );
 }
 
-function stand({ asset, x, y, z, rotY, roll = 0, scale }: Placement, parts: SolidParts): THREE.Mesh {
+export function standProp({ asset, x, y, z, rotY, roll = 0, scale }: Placement, parts: SolidParts): THREE.Mesh {
   const mesh = new THREE.Mesh(parts.get(asset)!, new THREE.MeshBasicMaterial());
   mesh.name = asset;
   mesh.position.set(x, y, z);
@@ -67,6 +68,13 @@ function fillPond({ x, z }: Disc): THREE.Mesh {
   return pond;
 }
 
+function standKeeper({ x, y, z }: Stance): THREE.Mesh {
+  const keeper = new THREE.Mesh(new THREE.CylinderGeometry(KEEPER_GIRTH, KEEPER_GIRTH, 1.7, 16).translate(0, 0.85, 0), new THREE.MeshBasicMaterial());
+  keeper.name = "shopkeeper";
+  keeper.position.set(x, y, z);
+  return keeper;
+}
+
 export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[], parts: SolidParts): VisibleWorld {
   const root = new THREE.Group();
   const office = buildOfficeWorld3D(layout);
@@ -80,8 +88,9 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const ground = [layOfficeFloor(exterior.office, zones), ...exterior.ground].map(laySurface);
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
   root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
-  root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [stand(placement, parts)])));
-  root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && !isSteppedOver(prop)).map((prop) => stand(prop, parts)));
+  root.add(...exterior.shops.fittings.flat().flatMap(({ placement }) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
+  root.add(...exterior.shops.posts.map(standKeeper));
+  root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && !isSteppedOver(prop)).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
   for (const item of furniture) {
     const mesh = createFurnitureMesh(item.kind);
