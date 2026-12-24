@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { BearerBody } from "./bearerBody.ts";
-import { reachTo } from "./holding.ts";
-import type { Dribble } from "./thing.ts";
+import { grasp } from "./holding.ts";
+import type { Dribble, Grip } from "./thing.ts";
 
 const WALKING = 0.7;
 const NOTICES = 12;
@@ -11,11 +11,13 @@ const CATCHES = 0.13;
 const HAND_FOLLOWS = 0.72;
 const SPINS = 5;
 const RIGHT = -1;
+const ON_TOP: Grip = { at: [0, 0, 0], palm: [0, -1, 0], fingers: null, fold: 0.1 };
 
 const at = new THREE.Vector3();
 const held = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), size: new THREE.Vector3() };
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const loose = new THREE.Quaternion();
+const top = new THREE.Matrix4();
 
 export class Dribbling {
   readonly #dribble: Dribble;
@@ -51,7 +53,7 @@ export class Dribbling {
   pose(body: BearerBody, yaw: number, isInsideHead: boolean, matrix: THREE.Matrix4): void {
     if (this.#share === 0) return;
     const { hand, radius, beside, seenBeside } = this.#dribble;
-    const [side, ahead] = isInsideHead ? seenBeside : beside;
+    const [side, ahead] = isInsideHead ? seenBeside : [beside[0] - body.girth.aside - body.girth.hem, beside[1]];
     const height = 1 - (2 * this.#beat - 1) ** 2;
     const { position } = body.gait.root;
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
@@ -60,6 +62,6 @@ export class Dribbling {
     held.turn.slerp(loose.setFromEuler(turn.set(this.#spun, yaw, 0)), this.#share);
     matrix.compose(held.at.lerp(at, this.#share), held.turn, held.size);
     at.setY(position.y + THREE.MathUtils.lerp(radius, hand, Math.max(HAND_FOLLOWS, height)) + radius);
-    reachTo(body.arms[0], at, this.#share, RIGHT);
+    grasp(body, RIGHT, top.makeTranslation(at), ON_TOP, this.#share);
   }
 }

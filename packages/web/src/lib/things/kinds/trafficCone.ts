@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { HAT_HEIGHT } from "../../people/hat.ts";
 import { Carver } from "../../world/carver.ts";
 import { boxCorners } from "../spots.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const HEIGHT = 0.56;
@@ -38,7 +39,7 @@ export const trafficCone: ThingSpec = {
     type: "held",
     at: [0, 0.86, 0.36],
     turn: [0, 0, 0],
-    hands: [[-0.11, 0.14, 0.02], [0.11, 0.14, 0.02]],
+    hands: [clasp([0, 0.14, 0], reachAt(0.14), [-1, 0.2, -0.2]), clasp([0, 0.14, 0], reachAt(0.14), [1, 0.2, -0.2])],
     gaze: 0,
     view: { at: [0, -0.62, 0.6], turn: [0, 0, 0] },
   },
