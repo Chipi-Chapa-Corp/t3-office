@@ -31,6 +31,7 @@ export function leaveAfterHandover(leave: () => void): void {
 
 export function announceJoined(): void {
   for (const leave of previousConnections.splice(0)) leave();
+  window.__T3_OFFICE_VERSIONS__?.join();
 }
 
 export function announceReady(): void {

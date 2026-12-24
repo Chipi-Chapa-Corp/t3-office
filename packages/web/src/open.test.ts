@@ -64,7 +64,15 @@ it("opens the new version when the files of the kept one are gone", async () => 
 it.each([
   { trouble: "a model is missing on the host", startFiles: ["/assets/lost.bin"], happen: () => document.querySelector("link")!.dispatchEvent(new Event("error")) },
   { trouble: "it crashes", startFiles: [], happen: () => window.__T3_OFFICE_VERSIONS__!.giveUp() },
-  { trouble: "it is not ready after twenty seconds", startFiles: [], happen: () => vi.advanceTimersByTime(20_000) },
+  { trouble: "it has not joined after half a minute", startFiles: [], happen: () => vi.advanceTimersByTime(30_000) },
+  {
+    trouble: "it is not ready a minute after joining",
+    startFiles: [],
+    happen: () => {
+      window.__T3_OFFICE_VERSIONS__!.join();
+      vi.advanceTimersByTime(60_000);
+    },
+  },
 ])("puts the new version in place of the kept one when $trouble", async ({ startFiles, happen }) => {
   await launch(build("first"), "first");
   window.__T3_OFFICE_VERSIONS__!.keep({ ...build("kept"), startFiles });
@@ -79,7 +87,20 @@ it.each([
   await launch(newest, "newest");
 });
 
-it("lets a kept version that got ready stay", async () => {
+it("does not hurry a slow device that has joined", async () => {
+  await launch(build("first"), "first");
+  window.__T3_OFFICE_VERSIONS__!.settle();
+  const applyUpdate = vi.fn();
+  window.__T3_OFFICE_HOT__ = { applyUpdate };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await launch(build("second"), "first");
+  await vi.advanceTimersByTimeAsync(25_000);
+  window.__T3_OFFICE_VERSIONS__!.join();
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(applyUpdate).not.toHaveBeenCalled();
+});
+
+it("lets a kept version that got ready stay, also when it joins again", async () => {
   await launch(build("first"), "first");
   window.__T3_OFFICE_VERSIONS__!.settle();
   const applyUpdate = vi.fn();
@@ -87,7 +108,8 @@ it("lets a kept version that got ready stay", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await launch(build("second"), "first");
   window.__T3_OFFICE_VERSIONS__!.settle();
-  await vi.advanceTimersByTimeAsync(60_000);
+  window.__T3_OFFICE_VERSIONS__!.join();
+  await vi.advanceTimersByTimeAsync(90_000);
   expect(applyUpdate).not.toHaveBeenCalled();
 });
 

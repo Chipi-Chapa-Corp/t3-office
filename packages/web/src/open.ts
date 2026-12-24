@@ -2,7 +2,8 @@ import type { FrontendBuildInfo } from "@t3-office/protocol";
 
 const KEPT_KEY = "t3-office:kept-version";
 const KEPT_FOR_MS = 24 * 60 * 60 * 1000;
-const READY_TIMEOUT_MS = 20_000;
+const JOIN_TIMEOUT_MS = 30_000;
+const READY_TIMEOUT_MS = 60_000;
 
 interface KeptVersion {
   readonly build: FrontendBuildInfo;
@@ -11,7 +12,7 @@ interface KeptVersion {
 
 declare global {
   interface Window {
-    __T3_OFFICE_VERSIONS__?: { keep(build: FrontendBuildInfo): void; settle(): void; giveUp(): void };
+    __T3_OFFICE_VERSIONS__?: { keep(build: FrontendBuildInfo): void; join(): void; settle(): void; giveUp(): void };
   }
 }
 
@@ -56,9 +57,11 @@ function openNewest(): void {
 
 function openKept(build: FrontendBuildInfo): void {
   let timer = 0;
+  let patience = JOIN_TIMEOUT_MS;
+  let isDecided = false;
   const stopWaiting = () => {
     window.clearTimeout(timer);
-    document.removeEventListener("visibilitychange", waitForReady);
+    isDecided = true;
   };
   const replace = () => {
     stopWaiting();
@@ -67,7 +70,7 @@ function openKept(build: FrontendBuildInfo): void {
   };
   const waitForReady = () => {
     window.clearTimeout(timer);
-    if (!document.hidden) timer = window.setTimeout(replace, READY_TIMEOUT_MS);
+    if (!isDecided && !document.hidden) timer = window.setTimeout(replace, patience);
   };
   const opening = openVersion(build, replace);
   opening.catch(() => {
@@ -78,6 +81,10 @@ function openKept(build: FrontendBuildInfo): void {
   document.addEventListener("visibilitychange", waitForReady);
   window.__T3_OFFICE_VERSIONS__ = {
     keep: keepVersion,
+    join() {
+      patience = READY_TIMEOUT_MS;
+      waitForReady();
+    },
     settle() {
       stopWaiting();
       fetchAhead(newest);
@@ -93,6 +100,7 @@ if (kept && kept.buildId !== newest.buildId) {
 } else {
   window.__T3_OFFICE_VERSIONS__ = {
     keep: keepVersion,
+    join: () => undefined,
     settle: () => keepVersion(newest),
     giveUp: () => localStorage.removeItem(KEPT_KEY),
   };
