@@ -1,6 +1,8 @@
 import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
 import { publicAssetUrl } from "./appUrl.ts";
 import { pageValue, setPageValue } from "./pageState.ts";
+import { Instruments } from "./guitar/instruments.ts";
+import type { Signal } from "./guitar/phrase.ts";
 import { ringShopBell } from "./shopBell.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
@@ -227,6 +229,7 @@ export class OfficeSoundEngine {
   #muted = loadAudioMuted();
   readonly #masterVolumeFollowers = new Set<(volume: number) => void>();
   #volumes: AudioMixerVolumes = loadAudioMixerVolumes();
+  readonly #instruments = new Instruments();
   #masterGain: GainNode | null = null;
   #weatherBus: GainNode | null = null;
   #musicBus: GainNode | null = null;
@@ -2530,6 +2533,15 @@ export class OfficeSoundEngine {
       attack: 0.001,
       reverb: true,
     });
+  }
+
+  playInstrument(id: string, phrase: Promise<Signal>, loudness: number): void {
+    const ctx = this.#activeContext();
+    if (ctx) void this.#instruments.play(ctx, id, phrase, loudness, (node) => this.#routeOutput(node, true));
+  }
+
+  hushInstrument(id: string): void {
+    this.#instruments.hush(id);
   }
 
   playShopBell(volume: number): void {
