@@ -228,7 +228,8 @@ describe("the venues of the town", () => {
       town.step(frameAt(shop, 20));
       expect(town.livingIn(shop)).not.toBeNull();
     });
-    const goods = inside.stage.goods.near(shop.x, shop.z, 12);
+    const middle = toWorldSpot(shop, 0, shop.back / 2);
+    const goods = inside.stage.goods.near(middle.x, middle.z, 12);
     expect(goods.length).toBeGreaterThan(20);
     expect(goods.filter(({ id }) => !ThingIdSchema.safeParse(id).success)).toEqual([]);
     expect(new Set(goods.map(({ spec }) => spec.paints[0])).size).toBeGreaterThan(3);
