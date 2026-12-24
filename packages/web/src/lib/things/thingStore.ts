@@ -14,24 +14,27 @@ function takesOff(from: ThingPlace | undefined, to: ThingPlace): boolean {
   return known.length !== flight.length || known.at(-1)!.at.join() !== flight.at(-1)!.at.join();
 }
 
+export type Heard = "step" | "catch" | "throw" | number;
+
 export class ThingStore {
   readonly #moved = new Map<string, Situation>();
   readonly #tookOff = new Map<string, number>();
   readonly #stepped = new Map<string, number>();
   readonly #signals = new Map<string, { readonly signal: number; readonly at: number }>();
-  #listener: (id: string, what: "step" | number) => void = () => undefined;
+  readonly #rallies = new Map<string, number>();
+  #listener: (id: string, what: Heard) => void = () => undefined;
   #version = 0;
 
   get version(): number {
     return this.#version;
   }
 
-  listen(listener: (id: string, what: "step" | number) => void): void {
+  listen(listener: (id: string, what: Heard) => void): void {
     this.#listener = listener;
   }
 
   setAll(things: readonly ThingState[]): void {
-    for (const known of [this.#moved, this.#tookOff, this.#stepped, this.#signals]) known.clear();
+    for (const known of [this.#moved, this.#tookOff, this.#stepped, this.#signals, this.#rallies]) known.clear();
     for (const { id, ...situation } of things) this.#moved.set(id, situation);
     this.#version += 1;
   }
@@ -39,16 +42,22 @@ export class ThingStore {
   update({ id, step, place }: ThingState): void {
     const known = this.#moved.get(id);
     const hasStepped = place.type === "held" && (known?.step ?? 0) !== step;
-    if (takesOff(known?.place, place)) this.#tookOff.set(id, performance.now());
+    const isTaken = place.type === "held" && known?.place.type !== "held";
+    const isCaught = isTaken && this.isAirborne(id);
+    if (isTaken) this.#rallies.set(id, isCaught ? this.rallyOf(id) + 1 : 0);
+    const isThrown = takesOff(known?.place, place);
+    if (isThrown) this.#tookOff.set(id, performance.now());
     this.#moved.set(id, { step, place });
     this.#version += 1;
+    if (isCaught) this.#listener(id, "catch");
+    if (isThrown && known?.place.type === "held") this.#listener(id, "throw");
     if (!hasStepped) return;
     this.#stepped.set(id, performance.now());
     this.#listener(id, "step");
   }
 
   forget(ids: readonly string[]): void {
-    for (const id of ids) for (const known of [this.#moved, this.#tookOff, this.#stepped, this.#signals]) known.delete(id);
+    for (const id of ids) for (const known of [this.#moved, this.#tookOff, this.#stepped, this.#signals, this.#rallies]) known.delete(id);
     this.#version += 1;
   }
 
@@ -75,6 +84,16 @@ export class ThingStore {
 
   flightAge(id: string): number {
     return (performance.now() - this.#tookOff.get(id)!) / FLIGHT_STEP_MS;
+  }
+
+  isAirborne(id: string): boolean {
+    const place = this.#moved.get(id)?.place;
+    const flight = place?.type === "left" ? place.flight : null;
+    return flight !== null && this.flightAge(id) < flight.length - 1;
+  }
+
+  rallyOf(id: string): number {
+    return this.#rallies.get(id) ?? 0;
   }
 
   secondsSinceStep(id: string): number {

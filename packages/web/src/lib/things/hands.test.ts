@@ -1,12 +1,10 @@
-import { createCollider, FinishThingSchema, type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import { createCollider, FinishThingSchema, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMap } from "../physics/testing/officeMap.ts";
 import { ParticlePool3D } from "../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
-import { planPlace } from "../world/place.ts";
 import type { Placement } from "../world/plan.ts";
-import { moveSpot, ThingAreas } from "./areas.ts";
+import { moveSpot } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
 import { type Crash, flyOverTheBar, partAfterHit, slip } from "./crash.ts";
 import { letFly } from "./falling.ts";
@@ -16,68 +14,18 @@ import { findSpot } from "./placing.ts";
 import { collideThing, overlap } from "./spots.ts";
 import { stockOn } from "./stock.ts";
 import { AT_REST } from "./thing.ts";
-import { Things } from "./things.ts";
-import { type HandsWorld, ThingHands } from "./thingHands.ts";
 import { Surface } from "./surface.ts";
-import { ThingStage } from "./thingStage.ts";
+import { Things } from "./things.ts";
+import type { HandsWorld } from "./thingHands.ts";
 import { ThingStore } from "./thingStore.ts";
+import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
-const layout = createMap(3, 3);
-const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
-const CALM_AIR = { dt: 1 / 60, rain: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion() };
-const HERE = { x: 36, z: 60 };
+const CALM_AIR = { dt: 1 / 60, rain: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion(), isForDucks: () => false };
 const wallAt = (x: number, z: number, top: number) => createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0.1 / WORLD_SCALE, 6 / WORLD_SCALE, top);
 const body = { type: "round", radius: 0.14, bounce: 0.62, drag: 1.5 } as const;
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["performance"] });
-  vi.stubGlobal("Worker", class { postMessage(): void {} });
-});
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
-
-function standWith(kinds: readonly string[]) {
-  const store = new ThingStore();
-  const sounds = new Proxy({}, { get: () => () => undefined }) as OfficeSoundEngine;
-  const carriageOf = (avatarId: string) => {
-    const reach = avatarId === "me" ? 0.3 : 0.7;
-    return { matrix: new THREE.Matrix4().makeTranslation(HERE.x, 1.1, HERE.z + reach), motion: { ...AT_REST, used: store.heldBy(avatarId)?.isUsed ? 1 : 0 } };
-  };
-  const stage = new ThingStage(store, carriageOf, () => undefined);
-  const sent: (ThingRequest | ThingSignal)[] = [];
-  const hands = new ThingHands(store, stage, carriageOf, (request) => sent.push(request), () => sounds);
-  stage.settle(kinds.map((kind, i) => ({ id: `${kind}:home`, x: HERE.x + i * 0.3, y: 0, z: HERE.z + 0.6, rotY: 0 })), areas);
-  const world: HandsWorld = {
-    selfId: "me",
-    self: { x: HERE.x / WORLD_SCALE, y: HERE.z / WORLD_SCALE, vx: 0, vy: 0, angle: 0, facing: "down", sittingOnId: null },
-    elevation: 0,
-    aim: 0.5,
-    areas,
-    isBusy: false,
-    colliders: [],
-    groundAt: () => 0,
-    supports: [],
-    get obstacles() {
-      return stage.bodies;
-    },
-    surfaceIn: (around) => new Surface([], around),
-    outlineOf: () => [],
-  };
-  const pass = (ms: number) => {
-    vi.advanceTimersByTime(ms);
-    stage.animate();
-    stage.refresh(null);
-  };
-  const press = (key: "E" | "Q", ms = 1_000) => {
-    pass(0);
-    (key === "E" ? hands.pressUse : hands.pressCarry).call(hands, world, Infinity);
-    pass(ms);
-    hands.live(world);
-  };
-  return { store, stage, hands, world, sent, press, pass };
-}
+beforeEach(stopTheClock);
+afterEach(startTheClock);
 
 describe("using what is in the hands", () => {
   it("waters what was eaten back onto its plant, and nothing that was never planted", () => {
@@ -90,17 +38,18 @@ describe("using what is in the hands", () => {
     expect(store.get("apple:home")).not.toBeNull();
   });
 
-  it("eats an apple bite by bite until it is gone", () => {
-    const { store, press } = standWith(["apple"]);
+  it("eats an apple bite by bite until only the core is left to throw away", () => {
+    const { store, hands, world, press } = standWith(["apple"]);
     press("E");
     expect(store.heldBy("me")).toMatchObject({ id: "apple:home", step: 0 });
     const { use } = KINDS.apple!;
-    for (let bite = 1; use.type === "eat" && bite < use.bites; bite += 1) {
+    for (let bite = 1; use.type === "consume" && bite <= use.portions; bite += 1) {
       press("E");
       expect(store.heldBy("me")?.step).toBe(bite);
     }
-    press("E");
-    expect(store.get("apple:home")?.place.type).toBe("gone");
+    expect(hands.hint(world, Infinity)?.keys[0]).toEqual(["E", "Throw away"]);
+    press("E", 0);
+    expect(store.get("apple:home")).toMatchObject({ step: 4, place: { type: "left", flight: expect.any(Array) } });
   });
 
   it("opens a book, turns its pages, closes it and only then puts it down", () => {
@@ -159,7 +108,7 @@ describe("using what is in the hands", () => {
     const [x, y, z] = stage.loose[0]!.spot.at;
     expect(y).toBeGreaterThan(1);
     Object.assign(world.self, { x: x / WORLD_SCALE, y: (z + 0.6) / WORLD_SCALE });
-    press("E", 0);
+    press("E", 60);
     expect(store.heldBy("me")?.id).toBe("frisbee:home");
   });
 
