@@ -32,11 +32,16 @@ function office(furniture: PlacedFurniture[]) {
     for (const until = now + ms; now < until; now += 1000) cat.tick();
   };
   const passBy = (from: Point2D, to: Point2D, ms: number) => {
-    for (let gone = 0; gone <= ms; gone += 100, now += 100) {
-      walkers = [{ id: "somebody", x: from.x + ((to.x - from.x) * gone) / ms, y: from.y + ((to.y - from.y) * gone) / ms }];
-      cat.tick();
+    let nearest = Infinity;
+    for (let gone = 0; gone <= ms; gone += 10, now += 10) {
+      const somebody = { id: "somebody", x: from.x + ((to.x - from.x) * gone) / ms, y: from.y + ((to.y - from.y) * gone) / ms };
+      walkers = [somebody];
+      if (gone % 100 === 0) cat.tick();
+      const { x, y } = catGroundPoint(cat.getPlan(), now);
+      nearest = Math.min(nearest, Math.hypot(x - somebody.x, y - somebody.y) * WORLD_SCALE);
     }
     walkers = [];
+    return nearest;
   };
   const stand = (...people: readonly Walker[]) => (walkers = people);
   return { cat, plans, sitters, furniture, live, passBy, stand, now: () => now };
@@ -97,6 +102,19 @@ describe("the day of the cat", () => {
     expect(Math.abs(aside!.spot.y - y) * WORLD_SCALE).toBeGreaterThan(0.6);
     live(6000);
     expect(cat.getPlan().spot).toMatchObject({ x: spot.x, y: spot.y });
+  });
+
+  it("is out of the way in time, however fast somebody runs and from wherever they come", () => {
+    for (const speed of [0.1, 0.2, 0.34]) {
+      for (let side = 0; side < 8; side += 1) {
+        const { cat, live, passBy, now } = office(lounge());
+        while (catStage(cat.getPlan(), now()).kind !== "walking") live(1000);
+        const meetsIn = 1500;
+        const { x, y } = catGroundPoint(cat.getPlan(), now() + meetsIn);
+        const [runX, runY] = [Math.sin((side * Math.PI) / 4) * speed * meetsIn, Math.cos((side * Math.PI) / 4) * speed * meetsIn];
+        expect(passBy({ x: x - runX, y: y - runY }, { x: x + runX, y: y + runY }, 2 * meetsIn), `${speed} from side ${side}`).toBeGreaterThan(0.45);
+      }
+    }
   });
 
   it("does not mind people who walk past at a distance or come to a resting cat", () => {
