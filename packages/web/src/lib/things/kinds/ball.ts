@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.14;
 const PATCH = 0.038;
@@ -13,10 +13,12 @@ export const ball: ThingSpec = {
   name: "Ball",
   model: "ball",
   isSolid: false,
+  afloat: CALM,
   pieces: () => [{ asset: "ball", matrix: CENTRE }],
   paints: [0x2b3a67, 0xd8573f, 0x2f8f83],
   halfLength: RADIUS,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest] },
+  body: { type: "round", radius: RADIUS, bounce: 0.62, drag: 1.5 },
   carry: {
     type: "held",
     at: [0, 1.06, 0.36],
@@ -25,7 +27,7 @@ export const ball: ThingSpec = {
     gaze: 0,
     view: { at: [0, -0.34, 0.52], turn: [0, 0, 0] },
   },
-  use: { type: "throw", start: "Throw", speed: 9.5, body: { radius: RADIUS, bounce: 0.62, drag: 1.5 } },
+  use: { type: "throw", start: "Throw", speed: 9.5 },
   sound: (sounds, moment, loudness) => sounds.playBallKnock(moment === "knock" ? loudness : loudness * 0.25),
 };
 

@@ -27,17 +27,17 @@ describe("a player hit by a car", () => {
 
     victim.socket.send({ type: "move", x: 300, y: 2100, facing: "right" });
     await see(300);
-    victim.socket.send({ type: "hit_by_car" });
+    victim.socket.send({ type: "hit_by_car", fallsForward: true });
     const { avatar: hit } = await witness.socket.waitFor(
       "avatar_updated",
       ({ avatar }) => avatar.id === victim.selfId && avatar.stunnedUntil !== null,
     );
 
     victim.socket.send({ type: "move", x: 360, y: 2100, facing: "right", elev: 0.8 });
-    expect((await see(360)).avatar).toMatchObject({ elev: 0.8, stunnedUntil: hit.stunnedUntil });
+    expect((await see(360)).avatar).toMatchObject({ elev: 0.8, fallsForward: true, stunnedUntil: hit.stunnedUntil });
 
     await new Promise((resolve) => setTimeout(resolve, CAR_FLIGHT_MS + 50));
-    victim.socket.send({ type: "hit_by_car" });
+    victim.socket.send({ type: "hit_by_car", fallsForward: true });
     victim.socket.send({ type: "move", x: 420, y: 2100, facing: "right" });
     await expect(see(420)).rejects.toThrow();
 
