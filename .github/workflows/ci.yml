@@ -25,6 +25,13 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: >-
+        build-${{ (github.event_name == 'push' || startsWith(github.head_ref, 'chore/train')) && github.run_id
+        || (endsWith(github.run_number, '1') || endsWith(github.run_number, '4') || endsWith(github.run_number, '7')) && 'lane-2'
+        || (endsWith(github.run_number, '2') || endsWith(github.run_number, '5') || endsWith(github.run_number, '8')) && 'lane-3'
+        || 'lane-1' }}
+      queue: max
     outputs:
       tree: ${{ steps.prepare.outputs.tree }}
       needed: ${{ steps.prepare.outputs.needed }}
@@ -95,6 +102,13 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: >-
+        ${{ matrix.check }}-${{ (github.event_name == 'push' || startsWith(github.head_ref, 'chore/train')) && github.run_id
+        || (endsWith(github.run_number, '1') || endsWith(github.run_number, '4') || endsWith(github.run_number, '7')) && 'lane-2'
+        || (endsWith(github.run_number, '2') || endsWith(github.run_number, '5') || endsWith(github.run_number, '8')) && 'lane-3'
+        || 'lane-1' }}
+      queue: max
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.afresh && 1 || 3 }}
