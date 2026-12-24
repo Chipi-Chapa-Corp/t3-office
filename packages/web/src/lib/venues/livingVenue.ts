@@ -54,6 +54,28 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
   });
 }
 
+interface Fitted {
+  readonly furnishing: Furnishing;
+  readonly placements: readonly Placement[];
+  readonly batch: KitBatch;
+  readonly glass: Fixture;
+  readonly colliders: readonly Collider[];
+}
+
+export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, kit, solids }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
+  const furnishing = venue.furnish(room);
+  const { pieces, moving, panes } = furnishing;
+  const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
+  yield;
+  const batch = new KitBatch(kit, placements, "shop");
+  yield;
+  const glass = glazeRoom(stance, panes);
+  yield;
+  const colliders = collidePieces(stance, pieces, solids);
+  yield;
+  return new LivingVenue(name, stance, room, { furnishing, placements, batch, glass, colliders }, venue, benches);
+}
+
 export class LivingVenue {
   readonly root = new THREE.Group();
   readonly post: Stance;
@@ -73,20 +95,18 @@ export class LivingVenue {
   #bends = new Map<string, (skeleton: Skeleton) => void>();
   #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
 
-  constructor(name: string, stance: Stance, room: Room, { venue, kit, solids }: OpenVenue, benches: BenchStore) {
-    const { pieces, moving, panes, seats, keys, keeper, lights } = venue.furnish(room);
-    const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
-    const batch = new KitBatch(kit, placements, "shop");
+  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
+    const { pieces, moving, seats, keys, keeper, lights } = furnishing;
     this.#name = `${name}-${room.seed}`;
     this.#stance = stance;
     this.#room = room;
     this.#benches = benches;
     this.#keys = keys;
-    this.#fixtures = [batch, glazeRoom(stance, panes)];
+    this.#fixtures = [batch, glass];
     this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...this.#toWorld(at) }));
     this.post = { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
-    this.colliders = new ColliderField([...collidePieces(stance, pieces, solids), collideKeeper(this.post)]);
+    this.colliders = new ColliderField([...colliders, collideKeeper(this.post)]);
     this.root.add(...this.#fixtures.map(({ root }) => root));
     this.#running = venue.run(this.#open(batch, pieces.length, moving));
   }
