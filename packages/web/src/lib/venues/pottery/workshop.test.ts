@@ -7,11 +7,11 @@ import type { Deed, Guest, LiveRoom, Piece, Ring, Room } from "../venue.ts";
 import { LUMP_OF_CLAY } from "./clay.ts";
 import { DOOR } from "./firing.ts";
 import { FIRING } from "./making.ts";
-import { BESIDE_THE_WHEELS, WHEELS } from "./sizes.ts";
+import { BESIDE_THE_WHEELS, SHOP_ROOM, WHEELS } from "./sizes.ts";
 import { songOf } from "./song.ts";
 import { type Moving, openWorkshop } from "./workshop.ts";
 
-const ROOM: Room = { halfWidth: 3.8, back: -9.4, front: -0.2, height: 3.6, doorX: 2.6, paint: 0, seed: 1 };
+const ROOM: Room = { ...SHOP_ROOM, deep: 0, doorX: 2.3, paint: 0, seed: 1, parts: [] };
 const FRAME = 1 / 30;
 const START = 10_000;
 

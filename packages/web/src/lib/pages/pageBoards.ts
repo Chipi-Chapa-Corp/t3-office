@@ -1,6 +1,7 @@
 import { MOST_PAGE_BOARDS } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { AgentStandHitData, AgentStandMeshHandle, AgentStandPlacement } from "../agentStand3d.ts";
+import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import { paneAt } from "./layPages.ts";
 import { type OpenedPage, type PageStore, pagesKey } from "./pageStore.ts";
@@ -119,3 +120,11 @@ export class PageBoards {
 export function hintToOpen({ placement: { x, z, scale } }: PageBoard): ThingHint {
   return { at: [x, HINT_HEIGHT * scale, z], keys: [["E", "Look at the page"]] };
 }
+
+export const offerPage: Offering = ({ self, at, pageBoards, props }) => {
+  const board = !self.sittingOnId && !props.focusedStand ? pageBoards.near(...at) : null;
+  const press = ({ hit }: PageBoard) => () => {
+    if (pageBoards.open(hit)) props.onSelectStand?.(hit);
+  };
+  return board && { label: hintToOpen(board), press: press(board) };
+};
