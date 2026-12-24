@@ -7,9 +7,9 @@ import { Crowd } from "../../people/crowd.ts";
 import { emptyFigure } from "../../people/figures.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { OfficeSoundEngine } from "../../soundEngine.ts";
-import type { VenueFrame } from "../../venues/livingVenue.ts";
+import { standWith } from "../../things/testing/standWith.ts";
 import { Residents } from "../../venues/residents.ts";
-import { Venues } from "../../venues/venues.ts";
+import { type TownFrame, Venues } from "../../venues/venues.ts";
 import { OPEN_HOUSES } from "../../world/houseRow.ts";
 import { BLOCK_Y } from "../../world/levels.ts";
 import { type Building, toLocalSpot, toWorldSpot } from "../../world/plan.ts";
@@ -34,13 +34,14 @@ function visit() {
   const crowd = new Crowd(async () => emptyFigure());
   const entered = vi.spyOn(crowd, "enter");
   const residents = new Residents();
+  const { stage: things } = standWith([]);
   const spotAt = ([across, out]: readonly [number, number]) => {
     const { x, z } = toWorldSpot(home.stance, across, out);
     return new THREE.Vector3(x, home.stance.y, z);
   };
   const wait = async (seconds: number, at: readonly [number, number], hour = 12) => {
     const spot = spotAt(at);
-    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches };
+    const frame: Omit<TownFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, things };
     for (let time = 0; time < seconds; time += 1 / 20) {
       clock += 1 / 20;
       venues.step({ ...frame, clock });
