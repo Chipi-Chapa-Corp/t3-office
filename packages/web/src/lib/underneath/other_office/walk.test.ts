@@ -70,7 +70,7 @@ describe("walking through the other office", () => {
     expect(z).toBeLessThan(plan.office.half + 1);
   });
 
-  it.each([0, 3, 12, 20])("lets one person and their echoes through office %i on foot, up to the Ticket and down", (seed) => {
+  it.each([0, 3, 12, 20])("lets one person and their echoes through office %i on foot, up to the Ticket and down to the train", (seed) => {
     const clerk = new Clerk(seed);
     const { plan, rehearsal } = clerk;
     clerk.hold("p", 6);
@@ -102,7 +102,7 @@ describe("walking through the other office", () => {
     clerk.pressWhenOffered("Take the Ticket", 20);
     clerk.go([plan.gap[1] + 0.5, 0]);
     rehearsal.walk(plan.gap[1] - 1, 0);
-    for (let waited = 0; waited < 40 && !rehearsal.isLeft; waited += 1) rehearsal.wait(1);
-    expect(rehearsal.isLeft).toBe(true);
+    for (let waited = 0; waited < 40 && rehearsal.wentTo === null; waited += 1) rehearsal.wait(1);
+    expect(rehearsal.wentTo).toBe("last_train");
   });
 });
