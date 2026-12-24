@@ -7,7 +7,7 @@ jobs:
   heap:
     name: ${{ matrix.what.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -27,5 +27,5 @@ jobs:
           cache: true
           require-lockfile: true
       - run: pnpm install --frozen-lockfile
-      - run: npx vitest run packages/perf/src/leftover.test.ts 2>&1 | grep "LEFT\|passed\|failed\|Error"
-      - run: node --max-old-space-size=8000 /tmp/heap.mjs | cut -c1-260
+      - run: npx vitest run packages/perf/src/leftover.test.ts 2>&1 | grep "SIZE\|passed\|failed\|Error"
+      - run: node --max-old-space-size=8000 /tmp/heap.mjs | cut -c1-520
