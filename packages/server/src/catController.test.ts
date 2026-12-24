@@ -1,13 +1,15 @@
-import { type CatPlan, DAY_SECONDS, type OfficeLayout, type PlacedFurniture, type Point2D, WORLD_SCALE, buildOfficeNavGrid, catArrivesAt, catGroundPoint, catStage, daylightAt, hasClearLineOfSight, weatherAt } from "@t3-office/protocol";
+import { type CatPlan, DAY_SECONDS, type OfficeLayout, type PlacedFurniture, type Point2D, type T3ThreadStatus, WORLD_SCALE, buildOfficeNavGrid, catArrivesAt, catGroundPoint, catStage, daylightAt, hasClearLineOfSight, weatherAt } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { CatController, type Walker } from "./catController.ts";
 import { JanitorController } from "./janitorController.ts";
 import { buildOfficeLayout } from "./layout.ts";
 
 const MINUTE = 60_000;
-const layout: OfficeLayout = buildOfficeLayout(
-  ["a", "b"].map((id) => ({ id, hostId: "host", projectId: "project", projectName: "project", title: id, status: "running" as const, updatedAt: "2026-12-24T18:00:00Z", model: null, provider: null, branch: null, lastActivity: null, subagents: [] })),
-);
+const layoutOf = (status: T3ThreadStatus, privateRooms: readonly string[] = []): OfficeLayout => {
+  const threads = ["a", "b"].map((id) => ({ id, hostId: "host", projectId: "project", projectName: "project", title: id, status, updatedAt: "2026-12-24T18:00:00Z", model: null, provider: null, branch: null, lastActivity: null, subagents: [] }));
+  return buildOfficeLayout(threads, undefined, undefined, undefined, undefined, undefined, new Set(privateRooms));
+};
+const layout = layoutOf("idle");
 const { hallwayRect: hall } = layout;
 const placed = (id: string, kind: PlacedFurniture["kind"], share: number): PlacedFurniture => ({ id, kind, x: hall.x + hall.w * share, y: hall.y + hall.h * 0.35, rotation: 0, lit: true });
 
@@ -19,8 +21,9 @@ function office(furniture: PlacedFurniture[]) {
   const sitters: Point2D[] = [];
   const plans: CatPlan[] = [];
   let walkers: readonly Walker[] = [];
+  const rooms = { layout };
   const cat = new CatController({
-    getLayout: () => layout,
+    getLayout: () => rooms.layout,
     getFurniture: () => furniture,
     getSitters: () => sitters,
     getWalkers: () => walkers,
@@ -47,7 +50,7 @@ function office(furniture: PlacedFurniture[]) {
     return nearest;
   };
   const stand = (...people: readonly Walker[]) => (walkers = people);
-  return { cat, plans, sitters, furniture, live, passBy, stand, now: () => now };
+  return { cat, rooms, plans, sitters, furniture, live, passBy, stand, now: () => now };
 }
 
 const lounge = () => [placed("sofa", "sofa", 0.3), placed("chair", "armchair", 0.55), placed("fish", "aquarium", 0.75)];
@@ -72,6 +75,30 @@ describe("the day of the cat", () => {
       for (const { x, y } of furniture) expect(Math.hypot(x - plan.spot.x, y - plan.spot.y) * WORLD_SCALE).toBeGreaterThan(1.5);
     }
     expect(new Set(basks.map(({ plan: { spot } }) => Math.round(spot.x))).size).toBeGreaterThan(basks.length / 2);
+  });
+
+  it("sits down beside a robot that has worked for long, faces it, and goes when it is done", () => {
+    const { cat, rooms, live, now } = office([]);
+    rooms.layout = layoutOf("running");
+    live(2 * MINUTE);
+    const seats = rooms.layout.zones.flatMap(({ kind, agentSeat }) => (kind === "main_desk" ? [agentSeat!] : []));
+    const besideSeat = ({ spot }: CatPlan) => seats.find(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) * WORLD_SCALE < 1.5);
+    expect(besideSeat(cat.getNews().plan)).toBeUndefined();
+    while (now() < MIDNIGHT + 60 * MINUTE && !(besideSeat(cat.getNews().plan) && catStage(cat.getNews().plan, now()).kind === "resting")) live(1000);
+    const { spot } = cat.getNews().plan;
+    const seat = besideSeat(cat.getNews().plan)!;
+    expect(Math.cos(spot.angle - Math.atan2(seat.x - spot.x, seat.y - spot.y))).toBeGreaterThan(0.9);
+    expect(Math.hypot(seat.x - spot.x, seat.y - spot.y) * WORLD_SCALE).toBeGreaterThan(0.7);
+    rooms.layout = layoutOf("completed");
+    live(1000);
+    expect(besideSeat(cat.getNews().plan)).toBeUndefined();
+  });
+
+  it("never sits down in a room that is private", () => {
+    const { rooms, plans, live } = office([]);
+    rooms.layout = layoutOf("running", ["host:a", "host:b"]);
+    live(60 * MINUTE);
+    for (const { spot } of plans) for (const { rect } of rooms.layout.rooms) expect(spot.x > rect.x && spot.x < rect.x + rect.w && spot.y > rect.y && spot.y < rect.y + rect.h).toBe(false);
   });
 
   it("walks around furniture and through walls never", () => {

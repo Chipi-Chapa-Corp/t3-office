@@ -9,6 +9,7 @@ import {
   type FurnitureKind,
   type OfficeLayout,
   type OfficeNavGrid,
+  type OfficeZone,
   NOON_AZIMUTH,
   type PlacedFurniture,
   type Point2D,
@@ -41,6 +42,8 @@ const IN_ARMS = { calmMs: 17_000, upToMs: 6_000, dozes: 0.6, wrigglesMs: 2_600 }
 const LEAPS_OFF = { far: 20, held: 4.75, height: 1.07, turns: [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI] } as const;
 const MINUTE = 60_000;
 const SUN = { id: "sun", calls: 0.35, tempts: 0.8, shines: 0.6, enoughMs: 0.5 * MINUTE, along: 0.618, spots: 4, sides: [0.3, 0.68], roomy: 45, body: 10 } as const;
+
+const COMPANY = { afterMs: 3 * MINUTE, aside: 22, behind: 26 } as const;
 
 type Rest = Exclude<CatDoing, "stand" | "held">;
 
@@ -114,6 +117,21 @@ function placesInTheSun({ hallwayRect: hall }: OfficeLayout, furniture: readonly
 
 const canStretchOut = (grid: OfficeNavGrid, { x, y }: Point2D): boolean => [1, -1].every((side) => hasClearLineOfSight(grid, x - SUN.body, y - SUN.body * side, x + SUN.body, y + SUN.body * side));
 
+function hardestWorker({ zones, rooms }: OfficeLayout, busySince: ReadonlyMap<string, number>): OfficeZone | null {
+  const open = new Set(rooms.filter(({ isPrivate, hostEnabled }) => !isPrivate && hostEnabled).map(({ id }) => id));
+  const busy = zones.filter(({ id, roomId }) => busySince.has(id) && roomId !== null && open.has(roomId));
+  return busy.toSorted((a, b) => busySince.get(a.id)! - busySince.get(b.id)!)[0] ?? null;
+}
+
+function placesBeside({ id, rect, agentSeat }: OfficeZone): readonly Place[] {
+  if (!agentSeat) return [];
+  const back = agentSeat.y < rect.y + rect.h / 2 ? COMPANY.behind : -COMPANY.behind;
+  return [COMPANY.aside, -COMPANY.aside].map((aside) => {
+    const at = { x: agentSeat.x + aside, y: agentSeat.y + back };
+    return { furnitureId: id, spot: { ...at, height: 0, angle: Math.atan2(-aside, -back) }, doorstep: at, doings: ["sit", "loaf"] };
+  });
+}
+
 function openDoorsOf({ janitorRoom }: OfficeLayout): readonly Collider[] {
   if (!janitorRoom) return [];
   const { rect, doorRect } = janitorRoom;
@@ -130,6 +148,7 @@ export class CatController {
   #petters: readonly string[] = [];
   #enoughAt = 0;
   #hadSun = false;
+  #busySince: ReadonlyMap<string, number> = new Map();
   #carrier: Walker | null = null;
   #mood: CatMood = "content";
   #seen: { readonly at: number; readonly walkers: ReadonlyMap<string, Point2D> } = { at: 0, walkers: new Map() };
@@ -285,10 +304,13 @@ export class CatController {
     if (comes) return this.#stepAside(comes);
     const { getLayout, getFurniture, getSitters, now, random } = this.#options;
     const [sitters, furniture, isSunny] = [getSitters(), getFurniture(), this.#isSunny(now())];
+    const layout = getLayout();
+    this.#busySince = new Map(layout.zones.filter(({ status }) => status === "running").map(({ id }) => [id, this.#busySince.get(id) ?? now()]));
+    const worker = hardestWorker(layout, this.#busySince);
     const isCalled = isSunny && !this.#hadSun && this.#petters.length === 0 && random() < SUN.calls;
     this.#hadSun = isSunny;
-    const inTheSun = isSunny ? placesInTheSun(getLayout(), furniture, now() / 1000) : [];
-    const places = [...furniture.flatMap(placesOn), ...inTheSun].filter(({ spot }) => sitters.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > ELBOW_ROOM));
+    const inTheSun = isSunny ? placesInTheSun(layout, furniture, now() / 1000) : [];
+    const places = [...furniture.flatMap(placesOn), ...(worker && now() - this.#busySince.get(worker.id)! > COMPANY.afterMs ? placesBeside(worker) : []), ...inTheSun].filter(({ spot }) => sitters.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > ELBOW_ROOM));
     const mine = this.#place?.spot;
     const isSpotLeft = !mine || places.some(({ spot }) => spot.x === mine.x && spot.y === mine.y && spot.angle === mine.angle);
     if (!isSpotLeft || isCalled || now() >= this.#restsUntil) this.#moveOn(places);
