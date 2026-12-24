@@ -67,7 +67,7 @@ const VIGNETTES: readonly (readonly Prop[])[] = [
   [prop("server_rack", 0.5, 0.56), prop("server_rack", 0.5, 0.56)],
   [prop("small_plant", 0.3, 0.36), prop("floor_lamp", 0.3, 0.46)],
 ];
-const NEAR_VIGNETTES: readonly (readonly Prop[])[] = [[prop("bench_seat", 0.8, 0.42)], [prop("small_plant", 0.3, 0.36)]];
+const LOW_VIGNETTES: readonly (readonly Prop[])[] = [[prop("bench_seat", 0.8, 0.42)], [prop("small_plant", 0.3, 0.36)]];
 
 export function toQuad(r: Rect): Quad {
   return { x0: r.x * WORLD_SCALE, x1: (r.x + r.w) * WORLD_SCALE, z0: r.y * WORLD_SCALE, z1: (r.y + r.h) * WORLD_SCALE };
@@ -252,10 +252,10 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
   const rnd = seeded(41);
   const put = (asset: string, x: number, y: number, z: number, rotY: number, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}) =>
     placements.push({ asset, x, y, z, rotY, scale, ...extra });
-  const cursor = { far: { set: 0, item: 0 }, near: { set: 0, item: 0 } };
+  const cursor = { tall: { set: 0, item: 0 }, low: { set: 0, item: 0 } };
 
-  for (const [areaIndex, area] of [plan.hall, ...plan.rooms.map((room) => room.quad)].entries()) {
-    const isHall = areaIndex === 0;
+  const areas = [{ quad: plan.hall, isHall: true, isNorth: false }, ...plan.rooms.map(({ quad, isNorth }) => ({ quad, isHall: false, isNorth }))];
+  for (const { quad: area, isHall, isNorth } of areas) {
     const walls = [
       { length: area.x1 - area.x0, at: (t: number) => ({ x: area.x0 + t, z: area.z0 }), nx: 0, nz: 1 },
       { length: area.z1 - area.z0, at: (t: number) => ({ x: area.x0, z: area.z0 + t }), nx: 1, nz: 0 },
@@ -263,9 +263,10 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
       { length: area.z1 - area.z0, at: (t: number) => ({ x: area.x1, z: area.z0 + t }), nx: -1, nz: 0 },
     ];
     for (const wall of walls) {
-      const isNear = wall.nx + wall.nz < 0;
-      const sets = isNear ? NEAR_VIGNETTES : VIGNETTES;
-      const state = isNear ? cursor.near : cursor.far;
+      const isDoorWall = isHall || wall.nz === (isNorth ? -1 : 1);
+      const isLow = isDoorWall || wall.nx + wall.nz < 0;
+      const sets = isLow ? LOW_VIGNETTES : VIGNETTES;
+      const state = isLow ? cursor.low : cursor.tall;
       if (isHall && wall.nx !== 0) continue;
       let t = 0.75;
       while (t < wall.length - 0.7) {
@@ -290,7 +291,7 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
         if (state.item === set.length) {
           state.item = 0;
           state.set += 1;
-          t += isNear ? 5 + rnd() * 3 : 2.8 + rnd() * 2;
+          t += isLow ? 5 + rnd() * 3 : 2.8 + rnd() * 2;
         }
       }
     }
