@@ -382,6 +382,13 @@ export interface Architecture {
   dispose(): void;
 }
 
+export function heightOf({ kind, floors, roof }: Building): number {
+  if (kind === "mural") return 2.4;
+  if (kind === "tower" || kind === "far") return (floors + 1) * STOREY;
+  if (kind === "civic" || kind === "cinema") return 8.4;
+  return DOOR_ZONE + (floors - 1) * STOREY + (roof === "flat" ? 0.4 : 1.9);
+}
+
 export function raiseBuildings(buildings: readonly Building[], groundY: number): Architecture {
   signs.value ??= paintSigns();
   const m = new Masonry();
@@ -396,12 +403,7 @@ export function raiseBuildings(buildings: readonly Building[], groundY: number):
     else raiseShop(m, b);
     if (b.kind === "tower" || b.kind === "far") continue;
     shadow.stand(b.x, groundY, b.z, b.rotY);
-    if (b.kind === "mural") {
-      shadow.box(0, 0, -b.d / 2, b.w, 2.4, b.d, 0);
-      continue;
-    }
-    const height = b.kind === "civic" || b.kind === "cinema" ? 8.4 : DOOR_ZONE + (b.floors - 1) * STOREY + (b.roof === "flat" ? 0.4 : 1.9);
-    shadow.box(0, 0, -b.d / 2, b.w - (b.roof === "flat" ? 0 : 0.9), height, b.d, 0);
+    shadow.box(0, 0, -b.d / 2, b.w - (b.kind === "mural" || b.roof === "flat" ? 0 : 0.9), heightOf(b), b.d, 0);
   }
   const root = new THREE.Group();
   const mesh = new THREE.Mesh(m.build(), facadeMaterial);

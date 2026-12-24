@@ -165,7 +165,7 @@ export class WorldStage {
     background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.7));
     this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.6));
     this.#scene.fog!.color.copy(this.#haze);
-    this.#pass.setAir(this.#haze, night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE);
+    this.#pass.setAir(this.#haze, night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE, frame.timeSec % 36000);
     kitUniforms.uNight.value = night;
     kitUniforms.uSkyTone.value.copy(background);
     surfaceUniforms.uWet.value = rain;

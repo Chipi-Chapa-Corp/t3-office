@@ -41,6 +41,7 @@ uniform vec3 uLightTint;
 uniform vec3 uHaze;
 uniform float uNight;
 uniform float uHazeStart;
+uniform float uTime;
 varying vec2 vUv;
 
 float depthAt(vec2 uv) { return texture2D(tDepth, uv).x; }
@@ -54,12 +55,26 @@ float vnoise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+vec3 skyTowards(vec3 dir, vec3 zenith) {
+  float up = max(dir.y, 0.0);
+  vec3 sky = mix(uHaze, zenith, smoothstep(0.0, 0.5, up));
+  if (up <= 0.0) return sky;
+  vec2 drift = dir.xz / (up + 0.16) * 1.5 + uTime * vec2(0.006, 0.0025);
+  float billow = vnoise(drift) * 0.55 + vnoise(drift * 2.3 + 7.1) * 0.28 + vnoise(drift * 5.1 + 3.7) * 0.17;
+  float cloud = smoothstep(0.5, 0.68, billow) * smoothstep(0.02, 0.2, up);
+  float shade = smoothstep(0.52, 0.86, billow);
+  sky = mix(sky, mix(vec3(1.06), uHaze * 0.94, shade * 0.6) * mix(1.0, 0.16, uNight), cloud * 0.8);
+  vec2 field = dir.xz / (up + 0.35) * 90.0;
+  float star = step(0.985, hash(floor(field))) * smoothstep(0.32, 0.0, length(fract(field) - 0.5));
+  return sky + star * uNight * (1.0 - cloud) * smoothstep(0.05, 0.3, up) * 0.8;
+}
+
 void main() {
   vec4 tex = texture2D(tDiffuse, vUv);
   vec3 col = tex.rgb;
   float d = depthAt(vUv);
   if (d > 0.99999) {
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(skyTowards(normalize(mat3(uCameraWorld) * viewPosition(vUv, 1.0)), col), 1.0);
     return;
   }
   float dist = (uNear * uFar) / (uFar - d * (uFar - uNear));
@@ -111,7 +126,7 @@ void main() {
 
   float edge = smoothstep(0.3, 0.85, jump) * (1.0 - smoothstep(48.0, 105.0, dist));
   col = mix(col, col * uInk * 1.9, edge * 0.5);
-  float haze = smoothstep(uHazeStart, uHazeStart + 130.0, dist) * 0.72;
+  float haze = smoothstep(uHazeStart, uHazeStart + 130.0, dist) * 0.72 + smoothstep(170.0, 285.0, dist) * 0.28;
   col = mix(col, uHaze, haze);
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 }
@@ -145,6 +160,7 @@ export class PaintPass extends Pass {
         uHaze: { value: new THREE.Color() },
         uNight: { value: 0 },
         uHazeStart: { value: 0 },
+        uTime: { value: 0 },
       },
       vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: FRAGMENT,
@@ -155,11 +171,12 @@ export class PaintPass extends Pass {
     this.#quad = new FullScreenQuad(this.#material);
   }
 
-  setAir(haze: THREE.Color, night: number, hazeStart: number): void {
+  setAir(haze: THREE.Color, night: number, hazeStart: number, timeSec: number): void {
     const u = this.#material.uniforms;
     (u.uHaze!.value as THREE.Color).copy(haze);
     u.uNight!.value = night;
     u.uHazeStart!.value = hazeStart;
+    u.uTime!.value = timeSec;
   }
 
   override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
@@ -167,6 +184,7 @@ export class PaintPass extends Pass {
     const { width, height } = readBuffer;
     (u.uTexel!.value as THREE.Vector2).set(1 / width, 1 / height);
     u.uPixelWorld!.value = (2 * Math.tan(THREE.MathUtils.degToRad(this.#camera.fov) / 2)) / height;
+    u.uNear!.value = this.#camera.near;
     u.uLine!.value = Math.max(1, height / 900);
     u.tDiffuse!.value = readBuffer.texture;
     u.tDepth!.value = readBuffer.depthTexture;
