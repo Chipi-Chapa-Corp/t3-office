@@ -1300,6 +1300,7 @@ function buildPeopleSnapshot(ctx: OfficeMcpContext) {
           }
         : null,
       speaking: avatar.holdingPtt,
+      doNotDisturb: avatar.doNotDisturb,
       typing: avatar.typing,
       smoking: avatar.smoking,
       drinking: avatar.drinking,
