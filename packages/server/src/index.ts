@@ -4723,9 +4723,9 @@ if (isEntrypoint) {
       if (shuttingDown) return;
       shuttingDown = true;
       clearInterval(activityTimer);
-      const force = setTimeout(() => process.exit(0), 500);
-      force.unref();
-      void running.close({ stayInVoiceChannel }).finally(() => process.exit(0));
+      const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
+      setTimeout(exitDespiteNativeWork, 500).unref();
+      void running.close({ stayInVoiceChannel }).finally(exitDespiteNativeWork);
     };
     process.once("SIGTERM", () => shutdown(hasVoiceLine));
     process.once("SIGINT", () => shutdown(hasVoiceLine));

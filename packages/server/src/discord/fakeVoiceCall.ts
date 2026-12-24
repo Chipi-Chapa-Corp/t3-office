@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
-import { VoiceConnectionStatus } from "@discordjs/voice";
+import { NetworkingStatusCode, VoiceConnectionStatus } from "@discordjs/voice";
 import type * as DiscordJs from "discord.js";
 import prism from "prism-media";
 
@@ -15,7 +15,10 @@ export interface HeardFrame {
 
 export class FakeVoiceCall extends EventEmitter {
   readonly heard: HeardFrame[] = [];
-  readonly state = { status: VoiceConnectionStatus.Ready };
+  readonly state = {
+    status: VoiceConnectionStatus.Ready,
+    networking: { state: { code: NetworkingStatusCode.Ready, connectionData: { timestamp: 0 } } },
+  };
   readonly joinConfig = { guildId: "guild", channelId: "channel" };
   readonly rejoinAttempts = 0;
   readonly receiver = {

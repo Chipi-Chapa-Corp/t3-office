@@ -3,6 +3,7 @@ import http from "node:http";
 import v8 from "node:v8";
 import {
   EndBehaviorType,
+  NetworkingStatusCode,
   VoiceConnectionStatus,
   joinVoiceChannel,
   type VoiceConnection,
@@ -14,6 +15,9 @@ import { WebSocketServer, type RawData, type WebSocket } from "ws";
 
 export const VOICE_LINE_PATH = "/v1";
 const RESUBSCRIBE_DELAY_MS = 80;
+const FRAME_MS = 20;
+const RTP_TICKS_PER_MS = 48;
+const RTP_TIMESTAMPS = 2 ** 32;
 
 export type VoiceLineCommand =
   | {
@@ -69,6 +73,8 @@ export async function startVoiceLine(options: {
   let connection: VoiceConnection | null = null;
   let office: { readonly socket: WebSocket; readonly callId: number } | null = null;
   let isRetiring = false;
+  let isSilent = true;
+  let lastPacketAt = performance.now();
 
   const send = (event: UnaddressedEvent) => {
     if (office) office.socket.send(encodeVoiceLineMessage({ ...event, callId: office.callId }));
@@ -107,6 +113,26 @@ export async function startVoiceLine(options: {
     packets.on("data", (packet: Buffer) => send({ type: "packet", userId, packet }));
     packets.on("error", ({ message }) => send({ type: "error", message }));
     packets.once("close", () => setTimeout(() => listen(call, userId), RESUBSCRIBE_DELAY_MS));
+  };
+
+  const play = (call: VoiceConnection, packet: Buffer) => {
+    const now = performance.now();
+    if (isSilent && call.state.status === VoiceConnectionStatus.Ready) {
+      const { state } = call.state.networking;
+      if (state.code === NetworkingStatusCode.Ready) {
+        const silentMs = Math.max(0, now - lastPacketAt - FRAME_MS);
+        state.connectionData.timestamp =
+          (state.connectionData.timestamp + Math.round(silentMs * RTP_TICKS_PER_MS)) % RTP_TIMESTAMPS;
+      }
+    }
+    isSilent = false;
+    lastPacketAt = now;
+    call.playOpusPacket(packet);
+  };
+
+  const setSpeaking = (speaking: boolean) => {
+    if (!speaking) isSilent = true;
+    connection?.setSpeaking(speaking);
   };
 
   const hangUp = () => {
@@ -168,9 +194,9 @@ export async function startVoiceLine(options: {
     } else if (command.type === "rejoin") {
       connection?.rejoin();
     } else if (command.type === "speaking") {
-      connection?.setSpeaking(command.speaking);
-    } else {
-      connection?.playOpusPacket(command.packet);
+      setSpeaking(command.speaking);
+    } else if (connection) {
+      play(connection, command.packet);
     }
   };
 
@@ -185,7 +211,7 @@ export async function startVoiceLine(options: {
     socket.on("close", () => {
       if (office?.socket !== socket) return;
       office = null;
-      connection?.setSpeaking(false);
+      setSpeaking(false);
     });
   });
 
