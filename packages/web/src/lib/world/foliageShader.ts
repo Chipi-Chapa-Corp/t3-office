@@ -2,8 +2,8 @@ import { BRANCH_SKIN, KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES,
 import { NOISE_GLSL } from "./surfaces.ts";
 
 export const THINNING = [
-  { from: 14, gone: 24, growth: 0.36 },
-  { from: 28, gone: 40, growth: 0.4 },
+  { from: 44, gone: 60, growth: Math.SQRT2 - 1 },
+  { from: 68, gone: 86, growth: 2 - Math.SQRT2 },
 ] as const;
 
 export const FADE = { steps: 48, base: 64, most: 0.75 } as const;
