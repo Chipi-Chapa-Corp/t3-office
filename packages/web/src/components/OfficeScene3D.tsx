@@ -934,6 +934,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
   const skateparkRef = useRef<{ readonly key: string; readonly mesh: THREE.Group } | null>(null);
   const exteriorRef = useRef<Neighbourhood | null>(null);
+  const [isPlanned, setPlanned] = useState(false);
+  const isPlannedRef = useRef(isPlanned);
+  isPlannedRef.current = isPlanned;
   const tellWhereIAm = () => {
     const { x, y, facing, sittingOnId } = localPosRef.current!;
     if (sittingOnId) return;
@@ -2722,11 +2725,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   }
 
   useEffect(() => {
-    if (!worldRef.current) void orderBlueprint(props.layout);
+    if (props.covered || isPlanned) return;
+    void orderBlueprint(props.layout).finally(() => setPlanned(true));
+  }, [props.covered]);
+
+  useEffect(() => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;
-    if (!getModelLoadProgress().done || props.covered) return;
+    if (!getModelLoadProgress().done || !isPlanned || props.covered) return;
     if (prevLayoutRef.current && layoutShapeKey(prevLayoutRef.current) === props.layoutKey) return;
     const maxAniso = Math.min(8, renderer.maxAnisotropy);
     if (prevLayoutRef.current) {
@@ -2752,7 +2759,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     rebuildWorldWithReservedBounds(props.layout, maxAniso);
     prevLayoutRef.current = props.layout;
     reachLaunchStage("world");
-  }, [props.layoutKey, props.covered]);
+  }, [props.layoutKey, props.covered, isPlanned]);
 
   useEffect(() => {
     const activeLayout =
@@ -3492,7 +3499,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.updateMatrixWorld(true);
     void preloadOfficeModels();
     const unsubModels = onModelsReady(() => {
-      if (propsRef.current.covered) return;
+      if (propsRef.current.covered || !isPlannedRef.current) return;
       rebuildAllWorldAndAssets(true);
       reachLaunchStage("world");
     });

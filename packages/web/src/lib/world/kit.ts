@@ -13,9 +13,9 @@ const LABELS = import.meta.env.PROD ? { kit: `${carverUrl}?kit`, town: `${carver
 
 let kit: Promise<Kit> | null = null;
 let keptTown: Promise<Parcel<RaisedTown> | null> = Promise.resolve(null);
-let raiser: Worker | null = null;
-let awaitedOutline: string | null = null;
+let keptBlueprint: Promise<Blueprint | null> = Promise.resolve(null);
 let blueprint: Blueprint | null = null;
+let raiser: Worker | null = null;
 
 function hire(): Worker {
   return new Worker(carverUrl, { type: "module" });
@@ -55,6 +55,7 @@ async function findKept<T>(label: string | null): Promise<Parcel<T> | null> {
 
 async function assemble(): Promise<Kit> {
   keptTown = findKept(LABELS.town);
+  keptBlueprint = findKept<Blueprint>(LABELS.blueprint).then((kept) => kept && openParcel(kept));
   const kept = await findKept<PackedKit>(LABELS.kit);
   return new Kit(openParcel(kept ?? (await carveKit())));
 }
@@ -80,13 +81,9 @@ export async function orderTown({ buildings, groundY }: TownOrder): Promise<read
 
 export async function orderBlueprint(layout: OfficeLayout): Promise<void> {
   const footprint = getOfficeFootprint(layout);
-  const outline = outlineOf(layout, footprint);
-  if (outline === awaitedOutline) return;
-  awaitedOutline = outline;
-  const parcel = await findKept<Blueprint>(LABELS.blueprint);
-  const kept = parcel && openParcel(parcel);
-  const drawn = kept?.outline === outline ? kept : openParcel(await askRaiser<Blueprint>({ kind: "blueprint", layout, footprint }, LABELS.blueprint));
-  if (outline === awaitedOutline) blueprint = drawn;
+  blueprint = await keptBlueprint;
+  if (blueprint?.outline === outlineOf(layout, footprint)) return;
+  blueprint = openParcel(await askRaiser<Blueprint>({ kind: "blueprint", layout, footprint }, LABELS.blueprint));
 }
 
 export function takeBlueprint(layout: OfficeLayout, footprint: Footprint): Blueprint {
