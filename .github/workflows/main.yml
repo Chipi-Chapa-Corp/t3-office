@@ -1,0 +1,43 @@
+name: Main
+
+on:
+  push:
+    branches: [exp/like-main]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    name: Is this content published?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      published: ${{ steps.look.outputs.published }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          if git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/builds/$tree"; then echo "published=true" >>"$GITHUB_OUTPUT"; fi
+
+  build:
+    name: Publish
+    needs: look
+    if: ${{ !needs.look.outputs.published }}
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      actions: read
+      contents: write
+
+  everything:
+    name: Everything again
+    needs: build
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      afresh: true
+    permissions:
+      actions: read
+      contents: write
