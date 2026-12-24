@@ -6,6 +6,7 @@ import { FABRICS, type PackedFigure } from "../src/lib/people/form.ts";
 
 const NEAR_TRIANGLES = 9_900;
 const FAR_TRIANGLES = 1_400;
+const SAME_SIDE = 0.5 * 127 ** 2;
 const WEIGHTS = [0.6, 0.6, 0.6, 1.8, 1.8, 1.8];
 
 const EYE_FABRICS = [FABRICS.indexOf("gloss"), FABRICS.indexOf("glow")];
@@ -22,12 +23,13 @@ function averageNormals({ normal, index }: PackedFigure, kept: Uint32Array): Int
     nextEdge[corner] = firstEdge[index[corner]!]!;
     firstEdge[index[corner]!] = corner;
   }
+  const isSameSide = (a: number, b: number) => normal[a * 4]! * normal[b * 4]! + normal[a * 4 + 1]! * normal[b * 4 + 1]! + normal[a * 4 + 2]! * normal[b * 4 + 2]! > SAME_SIDE;
   const reached = [...new Set(kept)];
   for (const corner of reached) owners[corner] = corner;
   for (const from of reached) {
     for (let edge = firstEdge[from]!; edge >= 0; edge = nextEdge[edge]!) {
       const to = index[edge % 3 === 2 ? edge - 2 : edge + 1]!;
-      if (owners[to]! >= 0) continue;
+      if (owners[to]! >= 0 || !isSameSide(owners[from]!, to)) continue;
       owners[to] = owners[from]!;
       reached.push(to);
     }
@@ -54,6 +56,7 @@ function simplify(whole: PackedFigure, triangles: number, isRough: boolean): Pac
     }
   }
   const [kept] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(index), points, 3, traits, WEIGHTS.length, WEIGHTS, isRough ? null : smoothestOf(tone, skin), triangles * 3, 1, isRough ? ["Prune"] : []);
+  const averaged = averageNormals(whole, kept);
   const [places, used] = MeshoptSimplifier.compactMesh(kept);
   const gather = <T extends Int16Array<ArrayBuffer> | Int8Array<ArrayBuffer> | Uint8Array<ArrayBuffer>>(from: T, to: T, size: number): T => {
     places.forEach((place, v) => {
@@ -63,7 +66,7 @@ function simplify(whole: PackedFigure, triangles: number, isRough: boolean): Pac
   };
   return {
     position: gather(position, new Int16Array(used * 4), 4),
-    normal: gather(averageNormals(whole, kept), new Int8Array(used * 4), 4),
+    normal: gather(averaged, new Int8Array(used * 4), 4),
     tone: gather(tone, new Uint8Array(used * 4), 4),
     skin: gather(skin, new Uint8Array(used * 4), 4),
     cloth: gather(cloth, new Int16Array(used * 2), 2),
