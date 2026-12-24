@@ -129,6 +129,7 @@ import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
 import { joinMessage, RoomClient } from "./lib/roomClient.ts";
+import { releaseAll } from "./lib/releases.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
 import { makeNoiseAside } from "./lib/soundNoiseWorker.ts";
@@ -2436,7 +2437,10 @@ export function App() {
           <OfficeScene3D
             key={graphicsLife}
             onGraphicsLost={() => setGraphicsLost(true)}
-            onGraphicsReturned={() => setGraphicsLife((life) => life + 1)}
+            onGraphicsReturned={() => {
+              releaseAll();
+              setGraphicsLife((life) => life + 1);
+            }}
             needsCursor={
               buildMode ||
               showAddThreadMenu ||
