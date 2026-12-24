@@ -8,7 +8,7 @@ import { cornice, flatRoof, mansard } from "./roofs.ts";
 import { raiseShopfront, signBand, SIGN_ROW } from "./shopfront.ts";
 import { DOOR_ZONE, heightOf, joineryOf, Site, STOREY, TRIM } from "./site.ts";
 
-const BLOCK = 48;
+const BLOCK = 32;
 const SKYLINE_BLOCK = 96;
 
 function raiseCivic(site: Site, b: Building): void {

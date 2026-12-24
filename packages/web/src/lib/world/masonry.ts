@@ -1,5 +1,5 @@
 import { FACADE, type FacadeKind } from "./facadeShader.ts";
-import { type PackedMasonry, type PackedOutline, pair, QuadStore, spot } from "./quadStore.ts";
+import { edgeReach, FLAT_BAYS, type PackedMasonry, type PackedOutline, pair, PLAN_STEPS, QuadStore, type Reach, spot } from "./quadStore.ts";
 import { PER_METRE, Stance } from "./stance.ts";
 
 export type Point = readonly [number, number, number];
@@ -31,7 +31,6 @@ export interface Wall {
 export const FLAT: Plan = [1, 1, 0, 0];
 export const BLANK: Plan = [99, 99, 1, 0];
 export const QUOINED: Plan = [99, 99, 1, 1];
-const PLAN_STEPS = 512;
 const SEED_STEPS = 65535;
 export const MASONRY_UNIT = 1 / PER_METRE;
 export const UNPACK_PLAN = `/ vec4(vec3(${PLAN_STEPS}.0), ${SEED_STEPS}.0)`;
@@ -39,8 +38,6 @@ const THIN = 0.1;
 const ARCH_STEPS = 6;
 const ARCH_COS = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.cos(Math.PI * (1 - i / ARCH_STEPS)));
 const ARCH_SIN = Float64Array.from({ length: ARCH_STEPS + 1 }, (_, i) => Math.sin(Math.PI * (1 - i / ARCH_STEPS)));
-
-const FLAT_BAYS = pair(PLAN_STEPS, PLAN_STEPS);
 
 export function fromLeft(a: Opening, b: Opening): number {
   return a.x - b.x;
@@ -88,12 +85,12 @@ export class Masonry {
     bx: number, by: number, bz: number,
     cx: number, cy: number, cz: number,
     dx: number, dy: number, dz: number,
-    look: number, bays = FLAT_BAYS, seeds = 0,
+    look: number, bays = FLAT_BAYS, seeds = 0, reach?: Reach,
   ): void {
     this.#place(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
     const width = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay) + (bz - az) * (bz - az));
     const height = Math.sqrt((dx - ax) * (dx - ax) + (dy - ay) * (dy - ay) + (dz - az) * (dz - az));
-    this.#store.put(0, 1, 2, 3, width, height, this.#facing(cx - ax, cy - ay, cz - az, dx - bx, dy - by, dz - bz), look, bays, seeds);
+    this.#store.put(0, 1, 2, 3, width, height, this.#facing(cx - ax, cy - ay, cz - az, dx - bx, dy - by, dz - bz), look, bays, seeds, reach);
   }
 
   #place(
@@ -188,10 +185,10 @@ export class Masonry {
     const wide = right - left;
     const high = spring - y;
     this.#block(left, right, y, spring, z - depth, z);
-    store.put(0, 3, 7, 4, high, depth, stance.left, look, FLAT_BAYS, 0);
-    store.put(2, 1, 5, 6, high, depth, stance.right, look, FLAT_BAYS, 0);
-    store.put(1, 0, 4, 5, wide, depth, Stance.DOWN, look, FLAT_BAYS, 0);
-    if (arch === 0) return store.put(3, 2, 6, 7, wide, depth, Stance.UP, look, FLAT_BAYS, 0);
+    store.put(0, 3, 7, 4, high, depth, stance.left, look);
+    store.put(2, 1, 5, 6, high, depth, stance.right, look);
+    store.put(1, 0, 4, 5, wide, depth, Stance.DOWN, look);
+    if (arch === 0) return store.put(3, 2, 6, 7, wide, depth, Stance.UP, look);
     for (let i = 1; i <= ARCH_STEPS; i += 1) {
       const ax = x + (ARCH_COS[i - 1]! * wide) / 2;
       const ay = spring + ARCH_SIN[i - 1]! * arch;
@@ -213,11 +210,11 @@ export class Masonry {
     const store = this.#store;
     const stance = this.#stance;
     this.#block(x0, x1, y, y1, z, front);
-    store.put(0, 1, 2, 3, wide, high, stance.front, lookOf(kind, color), FLAT_BAYS, 0);
-    store.put(1, 5, 6, 2, deep, high, stance.right, plain, FLAT_BAYS, 0);
-    store.put(4, 0, 3, 7, deep, high, stance.left, plain, FLAT_BAYS, 0);
-    store.put(4, 5, 1, 0, wide, deep, Stance.DOWN, plain, FLAT_BAYS, 0);
-    if (out > THIN) store.put(3, 2, 6, 7, wide, deep, Stance.UP, plain, FLAT_BAYS, 0);
+    store.put(0, 1, 2, 3, wide, high, stance.front, lookOf(kind, color));
+    store.edge(1, 5, 6, 2, deep, high, deep, stance.right, plain);
+    store.edge(4, 0, 3, 7, deep, high, deep, stance.left, plain);
+    store.edge(4, 5, 1, 0, wide, deep, deep, Stance.DOWN, plain);
+    if (out > THIN) store.edge(3, 2, 6, 7, wide, deep, deep, Stance.UP, plain);
   }
 
   lining({ x, y, w, h }: Opening, width: number, out: number, color: number): void {
@@ -231,8 +228,8 @@ export class Masonry {
     const store = this.#store;
     const stance = this.#stance;
     this.#block(a, b, y, top, 0, out);
-    store.put(4, 0, 3, 7, out, top - y, stance.left, plain, FLAT_BAYS, 0);
-    store.put(1, 5, 6, 2, out, top - y, stance.right, plain, FLAT_BAYS, 0);
+    store.edge(4, 0, 3, 7, out, top - y, out, stance.left, plain);
+    store.edge(1, 5, 6, 2, out, top - y, out, stance.right, plain);
     store.mark(8, stance, x0, y, out);
     store.mark(9, stance, x1, y, out);
     store.mark(10, stance, x1, y1, out);
@@ -243,12 +240,12 @@ export class Masonry {
     store.mark(15, stance, x0, y1, 0);
     store.mark(16, stance, a, y1, out);
     store.mark(17, stance, b, y1, out);
-    store.put(0, 8, 11, 16, x0 - a, y1 - y, stance.front, plain, FLAT_BAYS, 0);
-    store.put(9, 1, 17, 10, b - x1, y1 - y, stance.front, plain, FLAT_BAYS, 0);
-    store.put(16, 17, 2, 3, b - a, top - y1, stance.front, plain, FLAT_BAYS, 0);
-    store.put(8, 12, 15, 11, out, y1 - y, stance.right, plain, FLAT_BAYS, 0);
-    store.put(13, 9, 10, 14, out, y1 - y, stance.left, plain, FLAT_BAYS, 0);
-    store.put(15, 14, 10, 11, x1 - x0, out, Stance.DOWN, plain, FLAT_BAYS, 0);
+    store.put(0, 8, 11, 16, x0 - a, y1 - y, stance.front, plain);
+    store.put(9, 1, 17, 10, b - x1, y1 - y, stance.front, plain);
+    store.put(16, 17, 2, 3, b - a, top - y1, stance.front, plain);
+    store.edge(8, 12, 15, 11, out, y1 - y, out, stance.right, plain);
+    store.edge(13, 9, 10, 14, out, y1 - y, out, stance.left, plain);
+    store.edge(15, 14, 10, 11, x1 - x0, out, out, Stance.DOWN, plain);
   }
 
   archway({ x, y, w, h, arch = 0 }: Opening, width: number, out: number, color: number, z = 0): void {
@@ -258,6 +255,7 @@ export class Masonry {
     const wide = half + width;
     const high = arch > 0 ? arch + width : 0;
     const plain = lookOf("plain", color);
+    const side = edgeReach(out, 1, 1);
     for (let i = 1; i <= ARCH_STEPS; i += 1) {
       const cosA = ARCH_COS[i - 1]!;
       const sinA = ARCH_SIN[i - 1]!;
@@ -268,7 +266,7 @@ export class Masonry {
       const dx = x + cosA * wide;
       const dy = spring + sinA * high;
       this.#lay(x + cosA * half, spring + sinA * arch, front, x + cosB * half, spring + sinB * arch, front, cx, cy, front, dx, dy, front, plain);
-      this.#lay(dx, dy, front, cx, cy, front, cx, cy, z, dx, dy, z, plain);
+      this.#lay(dx, dy, front, cx, cy, front, cx, cy, z, dx, dy, z, plain, FLAT_BAYS, 0, side);
     }
   }
 
@@ -277,10 +275,11 @@ export class Masonry {
     const nx = (ay - by) * half;
     const ny = (bx - ax) * half;
     const plain = lookOf("plain", color);
+    const side = edgeReach(out, 1, 1);
     const front = z + out;
-    this.#lay(ax - nx, ay - ny, front, bx - nx, by - ny, front, bx + nx, by + ny, front, ax + nx, ay + ny, front, plain);
-    this.#lay(ax + nx, ay + ny, front, bx + nx, by + ny, front, bx + nx, by + ny, z, ax + nx, ay + ny, z, plain);
-    this.#lay(ax - nx, ay - ny, z, bx - nx, by - ny, z, bx - nx, by - ny, front, ax - nx, ay - ny, front, plain);
+    this.#lay(ax - nx, ay - ny, front, bx - nx, by - ny, front, bx + nx, by + ny, front, ax + nx, ay + ny, front, plain, FLAT_BAYS, 0, 0);
+    this.#lay(ax + nx, ay + ny, front, bx + nx, by + ny, front, bx + nx, by + ny, z, ax + nx, ay + ny, z, plain, FLAT_BAYS, 0, side);
+    this.#lay(ax - nx, ay - ny, z, bx - nx, by - ny, z, bx - nx, by - ny, front, ax - nx, ay - ny, front, plain, FLAT_BAYS, 0, side);
   }
 
   walls(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, front: Finish | null, side: Finish, back: Finish): void {
@@ -308,12 +307,12 @@ export class Masonry {
     const high = y1 - y;
     const deep = z1 - z0;
     const look = lookOf(kind, color);
-    this.#store.put(0, 1, 2, 3, wide, high, front, look, FLAT_BAYS, 0);
-    this.#store.put(1, 5, 6, 2, deep, high, right, look, FLAT_BAYS, 0);
-    this.#store.put(4, 0, 3, 7, deep, high, left, look, FLAT_BAYS, 0);
-    this.#store.put(5, 4, 7, 6, wide, high, back, look, FLAT_BAYS, 0);
-    this.#store.put(3, 2, 6, 7, wide, deep, Stance.UP, lookOf(top, color), FLAT_BAYS, 0);
-    this.#store.put(4, 5, 1, 0, wide, deep, Stance.DOWN, lookOf("plain", color), FLAT_BAYS, 0);
+    this.#store.put(0, 1, 2, 3, wide, high, front, look);
+    this.#store.put(1, 5, 6, 2, deep, high, right, look);
+    this.#store.put(4, 0, 3, 7, deep, high, left, look);
+    this.#store.put(5, 4, 7, 6, wide, high, back, look);
+    this.#store.put(3, 2, 6, 7, wide, deep, Stance.UP, lookOf(top, color));
+    this.#store.put(4, 5, 1, 0, wide, deep, Stance.DOWN, lookOf("plain", color));
   }
 
   tube(x: number, y: number, z: number, h: number, low: number, high: number, sides: number, color: number, isCapped = true): void {

@@ -9,14 +9,19 @@ export interface PackedOutline {
   readonly radius: number;
 }
 
+export const REACHES = [Infinity, 62, 31] as const;
+export type Reach = 0 | 1 | 2;
+export type Shown = readonly [always: number, midway: number, close: number];
+
 export interface PackedMasonry extends PackedOutline {
   readonly wall: Uint16Array<ArrayBuffer>;
   readonly style: Uint8Array<ArrayBuffer>;
   readonly plan: Uint16Array<ArrayBuffer>;
-  readonly coarseCount: number;
+  readonly shown: Shown;
 }
 
-const FINE_WIDTH = 0.1;
+const [SMALL, TINY] = [0.1, 0.05];
+const [SHALLOW, FLAT] = [0.3, 0.1];
 const SPOTS_PER_METRE = 512;
 const QUAD_WORDS = 32;
 const SHORT_INDEX_QUADS = 16384;
@@ -27,8 +32,20 @@ export function pair(low: number, high: number): number {
   return (low + 0.5) | ((high + 0.5) << 16);
 }
 
+export const PLAN_STEPS = 512;
+export const FLAT_BAYS = pair(PLAN_STEPS, PLAN_STEPS);
+
 export function spot(u: number, v: number): number {
   return pair(u * SPOTS_PER_METRE, v * SPOTS_PER_METRE);
+}
+
+function reachOf(width: number, height: number): Reach {
+  const narrow = width < height ? width : height;
+  return narrow < TINY ? 2 : narrow < SMALL ? 1 : 0;
+}
+
+export function edgeReach(depth: number, width: number, height: number): Reach {
+  return depth < FLAT || width < TINY || height < TINY ? 2 : depth < SHALLOW ? 1 : 0;
 }
 
 class Section {
@@ -72,8 +89,7 @@ function indexOf(quads: number): PackedGeometry["index"] {
 
 export class QuadStore {
   readonly #corners = new Uint32Array(36);
-  readonly #coarse = new Section();
-  readonly #fine = new Section();
+  readonly #sections = [new Section(), new Section(), new Section()] as const;
   #west = 0;
   #east = 0;
   #low = 0;
@@ -82,8 +98,7 @@ export class QuadStore {
   #south = 0;
 
   open(): void {
-    this.#coarse.count = 0;
-    this.#fine.count = 0;
+    for (const section of this.#sections) section.count = 0;
     this.#west = this.#low = this.#north = 32767;
     this.#east = this.#high = this.#south = -32768;
   }
@@ -103,14 +118,18 @@ export class QuadStore {
     if (pz > this.#south) this.#south = pz;
   }
 
-  put(a: number, b: number, c: number, d: number, width: number, height: number, facing: number, look: number, bays: number, seeds: number): void {
+  put(a: number, b: number, c: number, d: number, width: number, height: number, facing: number, look: number, bays = FLAT_BAYS, seeds = 0, reach = reachOf(width, height)): void {
     const right = (width * SPOTS_PER_METRE + 0.5) | 0;
     const top = (height * SPOTS_PER_METRE + 0.5) << 16;
-    this.#write(width < FINE_WIDTH || height < FINE_WIDTH ? this.#fine : this.#coarse, a, b, c, d, right | top, 0, right, right | top, top, facing, look, bays, seeds);
+    this.#write(this.#sections[reach], a, b, c, d, right | top, 0, right, right | top, top, facing, look, bays, seeds);
+  }
+
+  edge(a: number, b: number, c: number, d: number, width: number, height: number, depth: number, facing: number, look: number): void {
+    this.put(a, b, c, d, width, height, facing, look, FLAT_BAYS, 0, edgeReach(depth, width, height));
   }
 
   spread(size: number, spotA: number, spotB: number, spotC: number, spotD: number, facing: number, look: number, bays: number, seeds: number): void {
-    this.#write(this.#coarse, 0, 1, 2, 3, size, spotA, spotB, spotC, spotD, facing, look, bays, seeds);
+    this.#write(this.#sections[0], 0, 1, 2, 3, size, spotA, spotB, spotC, spotD, facing, look, bays, seeds);
   }
 
   #write(
@@ -163,12 +182,19 @@ export class QuadStore {
     words[style + 3] = look;
   }
 
+  get #count(): number {
+    const [always, midway, close] = this.#sections;
+    return always.count + midway.count + close.count;
+  }
+
   #gather(start: number, size: number): ArrayBuffer {
-    const [coarse, fine] = [this.#coarse, this.#fine];
-    const words = new Uint32Array((coarse.count + fine.count) * size);
-    words.set(coarse.words.subarray(coarse.room * start, coarse.room * start + coarse.count * size));
-    words.set(fine.words.subarray(fine.room * start, fine.room * start + fine.count * size), coarse.count * size);
-    return words.buffer;
+    const gathered = new Uint32Array(this.#count * size);
+    let to = 0;
+    for (const { words, room, count } of this.#sections) {
+      gathered.set(words.subarray(room * start, room * start + count * size), to);
+      to += count * size;
+    }
+    return gathered.buffer;
   }
 
   outline(): PackedOutline {
@@ -176,19 +202,20 @@ export class QuadStore {
     return {
       position: new Int16Array(this.#gather(0, 8)),
       normal: new Int8Array(this.#gather(24, 4)),
-      index: indexOf(this.#coarse.count + this.#fine.count),
+      index: indexOf(this.#count),
       center: [(west + east) / 2, (low + high) / 2, (north + south) / 2],
       radius: Math.sqrt((east - west) ** 2 + (high - low) ** 2 + (south - north) ** 2) / 2,
     };
   }
 
   pack(): PackedMasonry {
+    const [always, midway] = this.#sections;
     return {
       ...this.outline(),
       wall: new Uint16Array(this.#gather(8, 8)),
       style: new Uint8Array(this.#gather(28, 4)),
       plan: new Uint16Array(this.#gather(16, 8)),
-      coarseCount: this.#coarse.count * 6,
+      shown: [this.#count * 6, (always.count + midway.count) * 6, always.count * 6],
     };
   }
 }
