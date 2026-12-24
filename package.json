@@ -11,11 +11,11 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
-    "check-server:build": "pnpm build",
-    "check-server:test": "vitest run --exclude 'packages/web/**' --exclude '**/perf/**' --minWorkers 8 --maxWorkers 8",
-    "check-town:test": "vitest run --pool threads --minWorkers 4 --maxWorkers 4 packages/web/src/lib/world packages/web/src/lib/physics",
-    "check-frontend:types": "pnpm --filter @t3-office/web --filter @t3-office/perf typecheck",
-    "check-frontend:test": "vitest run --pool threads --minWorkers 4 --maxWorkers 4 packages/web --exclude 'packages/web/src/lib/{world,physics}/**'",
+    "check-server:test": "node packages/checks/src/test.ts --name server packages --except packages/web --except packages/perf --except packages/checks --workers 8",
+    "check-server:replay": "node packages/checks/src/command.ts --name replay vitest run packages/checks",
+    "check-town:test": "node packages/checks/src/test.ts --name town packages/web/src/lib/world packages/web/src/lib/physics --pool threads",
+    "check-frontend:types": "pnpm --filter @t3-office/web --filter @t3-office/perf --filter @t3-office/checks typecheck",
+    "check-frontend:test": "node packages/checks/src/test.ts --name frontend packages/web --except packages/web/src/lib/world --except packages/web/src/lib/physics --pool threads",
     "check-browser:launch": "pnpm --filter @t3-office/perf startup --chrome /usr/bin/google-chrome --angle swiftshader --runs 0 --budget startup-budget.json",
     "check-browser:update": "vitest run packages/perf",
     "connector": "pnpm --filter @t3-office/connector start"
@@ -23,7 +23,7 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.8.3",
+    "typescript": "^7.1.2",
     "vitest": "^3.2.0"
   }
 }
