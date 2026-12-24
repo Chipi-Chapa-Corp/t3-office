@@ -119,7 +119,6 @@ it("keeps an open Activity in place while the frontend and then the server are r
   await loader.waitFor({ state: "detached" });
 
   const spectator = new Spectator(port);
-  await office.getByRole("button", { name: "Not now", exact: true }).click();
   await office.locator("canvas").first().click({ position: { x: 320, y: 120 } });
   await page.keyboard.down("d");
   await page.waitForTimeout(1_000);
