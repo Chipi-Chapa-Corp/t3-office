@@ -2,6 +2,7 @@ import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { DECK, LIFT } from "./shiftPlan.ts";
+import { CLOCK_RADIUS, FLAP, GATE } from "./sizes.ts";
 
 const [IRON, IRON_LIT, BRASS, RUST, ENAMEL] = [0x2c3037, 0x474d57, 0xa8833f, 0x74452c, 0xcfc8b4] as const;
 const [WOOD, WOOD_DARK, PAPER, INK, CLOTH] = [0x6b4a30, 0x3d2a1d, 0xdcd2b8, 0x1d1b1a, 0x5d2529] as const;
@@ -10,9 +11,6 @@ const UP = Math.PI / 2;
 const SIDES = [-1, 1] as const;
 const PAINTED = { paint: true } as const;
 const LIT = { glow: true } as const;
-export const GATE = { wide: 6.08, high: 2.5 } as const;
-export const CLOCK_RADIUS = 0.55;
-export const FLAP = { wide: 0.34, high: 0.5 } as const;
 
 function shoe(a: Carver, side: number): void {
   const sole: [number, number][] = [[-0.045, -0.15], [0.035, -0.15], [0.045, -0.06], [0.036, 0], [0.056, 0.09], [0.03, 0.165], [-0.02, 0.17], [-0.05, 0.1], [-0.036, 0]];

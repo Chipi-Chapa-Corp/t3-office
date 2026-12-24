@@ -7,10 +7,8 @@ import { Moves } from "../moves.ts";
 import { chime, GATE_FALLS, LIFT_BELL, PLANK_FALLS, strike } from "../other_office/sounds.ts";
 import { berthAt, type Berth, berthsOf, CARRIAGES, type Carriage, carryOver, LENGTH, type Train } from "./carriages.ts";
 import { BEANSTALK, CLOCK, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, lampOf, middleOf, PLATFORM, ROOF, TERMINUS, THERMOS, TOY_UP, toySpot } from "./dress.ts";
-import { INSIDE, TOY } from "./interiors.ts";
 import { BELONGINGS, type Belonging, DEEDS, find, FIRST_RIDE, isWithinReach, type Journey, lift, readJourney, readRide, setDown, writeRide } from "./journey.ts";
-import { CONDUCTOR } from "./staff.ts";
-import { COACH, GREAT_CLOCK, STATION } from "./station.ts";
+import { COACH, CONDUCTOR, GREAT_CLOCK, INSIDE, STATION, TOY } from "./sizes.ts";
 import { VOICES } from "./voices.ts";
 
 const QUARTER = Math.PI / 2;

@@ -2,8 +2,7 @@ import type { Piece } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Berth, Carriage, Train } from "./carriages.ts";
 import { LENGTH } from "./carriages.ts";
-import { INSIDE, TABLE, TOY } from "./interiors.ts";
-import { COACH, STATION } from "./station.ts";
+import { COACH, INSIDE, STATION, TABLE, TOY } from "./sizes.ts";
 
 const QUARTER = Math.PI / 2;
 const HALF = INSIDE.wide / 2;

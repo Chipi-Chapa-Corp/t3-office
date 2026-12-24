@@ -2,13 +2,11 @@ import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { WALL } from "./shiftPlan.ts";
+import { CEILING, EARTH_TILE, FLOOR_TILE } from "./sizes.ts";
 
 const [TILE, GROUT, SKIRT, FRAME, CAP] = [0x6d6a63, 0x3d3b37, 0x575248, 0x2b2f38, 0x7a6248] as const;
 const [EARTH, CLAY, STONE, ROOT, ROOT_TIP, BONE] = [0x33271e, 0x4a3729, 0x625d55, 0x6b543b, 0x8d7452, 0xb9ad93] as const;
 const [RAIL, TIMBER] = [0x4a4e54, 0x4c3b2b] as const;
-export const CEILING = 3.2;
-export const EARTH_TILE = 4;
-export const FLOOR_TILE = 2;
 
 function rootFrom(a: Carver, at: Vec, length: number, thick: number): void {
   const [bendX, bendY] = [(a.random() - 0.5) * 0.5, (a.random() - 0.5) * 0.5];

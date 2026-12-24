@@ -3,7 +3,7 @@ import type { Block } from "../../elsewhere/elsewhere.ts";
 import type { Piece } from "../../venues/venue.ts";
 import type { Quad } from "../../world/plan.ts";
 import { Reach, type Spot } from "./reach.ts";
-import { SHEET_SOLIDS } from "./sheets.ts";
+import { SHEET_SOLIDS } from "./covered.ts";
 import type { OfficeBelow, RoomBelow } from "./sketch.ts";
 
 const LEAST = { lobby: 6.7, pair: 7, coffee: 6, brink: 1.8, gap: 5.4, typists: 8.8 } as const;

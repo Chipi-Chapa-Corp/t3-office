@@ -6,7 +6,7 @@ import { DOOR_AT, middleOf, PLATFORM, TERMINUS, toySpot } from "./dress.ts";
 import { FIRST_RIDE, writeRide } from "./journey.ts";
 import { MODELS } from "./models.ts";
 import place from "./place.ts";
-import { STATION } from "./station.ts";
+import { STATION } from "./sizes.ts";
 
 const SOLIDS = Object.fromEntries(carveRecipes(MODELS).map(([name, { solids }]) => [name, solids!]));
 

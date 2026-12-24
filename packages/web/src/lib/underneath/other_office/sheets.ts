@@ -1,20 +1,13 @@
-import { FurnitureKindSchema, MODEL_SOLIDS, type SolidModel, type SolidShape } from "@t3-office/protocol";
+import { MODEL_SOLIDS, type SolidShape } from "@t3-office/protocol";
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
+import { type Covered, HEM, MODELS_UNDER, SHEET_SOLIDS, sheetOver } from "./covered.ts";
 
 const [CLOTH, SHADE] = [0xa9a496, 0x5f5c55] as const;
 const CELL = 0.11;
-const HEM = 0.16;
 const STEEP = 5.5;
 const FOLDS = { every: 11, deep: 0.028 } as const;
-const SHEET = "sheet_";
-
-const MODELS_UNDER = ["desk", "ergo-chair", ...FurnitureKindSchema.options.map((kind) => `furniture/${kind}` as const)] satisfies readonly SolidModel[];
-export type Covered = (typeof MODELS_UNDER)[number];
-
-export const sheetOver = (model: Covered): string => SHEET + model.replace("furniture/", "").replace("-", "_");
-export const SHEET_SOLIDS: Readonly<Record<string, readonly SolidShape[]>> = Object.fromEntries(MODELS_UNDER.map((model) => [sheetOver(model), MODEL_SOLIDS[model].map((shape: SolidShape) => ({ ...shape, round: shape.round + HEM }))]));
 
 function distanceTo({ x, z, halfW, halfD, round }: SolidShape, px: number, pz: number): number {
   return Math.max(0, Math.hypot(Math.max(0, Math.abs(px - x) - halfW), Math.max(0, Math.abs(pz - z) - halfD)) - round);

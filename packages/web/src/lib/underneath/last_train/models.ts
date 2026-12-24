@@ -1,8 +1,9 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { airy, block, pillar, stating } from "../solids.ts";
-import { INSIDE, INTERIOR_MODELS, TABLE } from "./interiors.ts";
+import { INTERIOR_MODELS } from "./interiors.ts";
+import { INSIDE, STATION, TABLE } from "./sizes.ts";
 import { STAFF_MODELS } from "./staff.ts";
-import { STATION, STATION_MODELS } from "./station.ts";
+import { STATION_MODELS } from "./station.ts";
 
 const HALF = INSIDE.wide / 2;
 const seat = (x: number, side: number) => block(x - 0.32, x + 0.32, side * 0.95 - 0.5, side * 0.95 + 0.5, 1.15);

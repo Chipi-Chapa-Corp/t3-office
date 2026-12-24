@@ -1,7 +1,7 @@
 import type { Piece } from "../../venues/venue.ts";
 import type { Quad } from "../../world/plan.ts";
 import { seeded } from "../../world/random.ts";
-import { CEILING, EARTH_TILE, FLOOR_TILE } from "./fabric.ts";
+import { CEILING, EARTH_TILE, FLOOR_TILE } from "./sizes.ts";
 import { quadOf, type ShiftPlan, WALL, type WallRun } from "./shiftPlan.ts";
 import type { RoomBelow } from "./sketch.ts";
 

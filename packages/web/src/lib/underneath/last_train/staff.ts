@@ -1,11 +1,11 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { CONDUCTOR } from "./sizes.ts";
 
 const [COAT, COAT_DARK, BRASS, VOID, GLOVE, CAP, BAND] = [0x3b4a68, 0x1d2638, 0xb48f45, 0x030303, 0xe6dfcf, 0x18202f, 0x7c2228] as const;
 const SIDES = [-1, 1] as const;
 
-export const CONDUCTOR = { shoulder: [-0.21, 1.42], head: 1.68 } as const;
 
 export const STAFF_MODELS = {
   conductor: () => {

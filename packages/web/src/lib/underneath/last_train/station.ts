@@ -1,6 +1,7 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
+import { COACH, GREAT_CLOCK, STATION } from "./sizes.ts";
 
 const [TILE, TILE_DARK, GROUT, IRON, BRASS, STONE, STONE_DARK] = [0x9fa79a, 0x3f5a55, 0x2f3533, 0x23272d, 0xa8833f, 0x5c5a55, 0x33322f] as const;
 const [BODY, BODY_DARK, LINE, ROOF, WHEEL] = [0x16302d, 0x0c1a1a, 0xb08a45, 0x1b1e20, 0x24262a] as const;
@@ -9,9 +10,6 @@ const UP = Math.PI / 2;
 const SIDES = [-1, 1] as const;
 const LIT = { glow: true } as const;
 
-export const STATION = { bay: 5, deep: 7, high: 6.4, edge: -3.5, rail: -1.05, track: -5.2 } as const;
-export const COACH = { long: 13, wide: 3, high: 3.05, floor: 0 } as const;
-export const GREAT_CLOCK = { radius: 1.25, hands: 13 } as const;
 
 const PROFILE: readonly (readonly [number, number])[] = [[1.36, -0.55], [1.5, -0.3], [1.5, 1.95], [1.42, 2.35], [1.1, 2.75], [0.55, 2.98], [0, 3.05]];
 const OUTLINE = [...PROFILE.map(([y, z]) => [-y, z] as const), ...PROFILE.slice(0, -1).toReversed().map(([y, z]) => [y, z] as const)];

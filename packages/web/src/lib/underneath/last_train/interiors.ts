@@ -2,7 +2,7 @@ import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { hooded } from "../typist.ts";
-import { COACH } from "./station.ts";
+import { COACH, INSIDE, TABLE } from "./sizes.ts";
 
 const [WHITE, WOOD, WOOD_DARK, BRASS, IRON, INK, PLUSH, PAPER] = [0xffffff, 0x6b4a30, 0x35241a, 0xa8833f, 0x2a2e34, 0x111214, 0x6d2228, 0xd9cfb4] as const;
 const [LAMP, WATER, STEM, EAR, ENAMEL, STEEL, COLD, GREEN] = [0xffc777, 0x2f5f66, 0x8a7a3a, 0xc9a24b, 0xd8d2c0, 0x8b9096, 0xd6f0ff, 0x57f0a0] as const;
@@ -11,9 +11,6 @@ const SIDES = [-1, 1] as const;
 const LIT = { glow: true } as const;
 const PAINTED = { paint: true } as const;
 
-export const INSIDE = { wide: 2.9, high: 2.5, section: 2.6 } as const;
-export const TABLE = { long: 3.4, wide: 1, high: 0.86 } as const;
-export const TOY = { scale: 1 / 40, pitch: 14.4 / 40 } as const;
 const half = INSIDE.wide / 2;
 
 function bench(a: Carver, facing: number): void {

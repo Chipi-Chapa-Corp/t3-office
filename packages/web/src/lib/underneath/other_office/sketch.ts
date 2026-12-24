@@ -2,7 +2,7 @@ import { type FurnitureKind, isRoomFacingSouth, type OfficeZone, planWorkstation
 import type { Quad } from "../../world/plan.ts";
 import type { Piece } from "../../venues/venue.ts";
 import type { Upstairs } from "../../elsewhere/elsewhere.ts";
-import { sheetOver } from "./sheets.ts";
+import { sheetOver } from "./covered.ts";
 
 type Corner = readonly [x: number, y: number, w: number, h: number];
 type Side = "north" | "south";
