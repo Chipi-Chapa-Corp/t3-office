@@ -1,0 +1,46 @@
+import type { Perch } from "./perches.ts";
+import type { Vec } from "./sculptor.ts";
+
+export interface Posture {
+  readonly verb: string;
+  readonly back: number;
+  readonly thigh: number;
+  readonly shin: number;
+  readonly arm: number;
+  readonly elbow: number;
+}
+
+export interface SeatPose extends Perch {
+  readonly posture: Posture;
+}
+
+export const UPRIGHT: Posture = { verb: "Sit down", back: 0, thigh: -1.44, shin: 0, arm: -0.22, elbow: -0.68 };
+const RECLINED: Posture = { verb: "Lean back", back: -0.56, thigh: -1.72, shin: -0.4, arm: -0.3, elbow: -0.75 };
+const LYING: Posture = { verb: "Lie down", back: -1.3, thigh: -1.8, shin: -1.85, arm: -2.75, elbow: -2.1 };
+const GROUNDED: Posture = { verb: "Sit down", back: -0.24, thigh: -2.15, shin: -0.6, arm: 0.62, elbow: 0 };
+
+const pose = (at: Vec, rotY = 0, posture = UPRIGHT): SeatPose => ({ at, rotY, posture });
+const row = (sides: readonly number[], height: number, ahead: number, rotY = 0) => sides.map((side) => pose([side, height, ahead], rotY));
+const faceToFace = (apart: number, height: number, turn = 0) => [-1, 1].map((side) => pose([side * apart, height, 0], side * (turn - Math.PI / 2)));
+const arc = (radius: number, height: number) => [0.8, 1.19, Math.PI / 2, 1.95, 2.34].map((angle) => pose([Math.cos(angle) * radius, height, -Math.sin(angle) * radius], Math.atan2(-Math.cos(angle), Math.sin(angle))));
+
+export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
+  bench: row([-0.42, 0.42], 0.475, 0.04),
+  bus_stop: row([-0.05, 0.95], 0.545, -0.2),
+  picnic_table: [...row([-0.45, 0.45], 0.48, 0.68, Math.PI), ...row([-0.45, 0.45], 0.48, -0.68)],
+  bleacher: [0.425, 0.805, 1.185].flatMap((height, tier) => row([-1.7, -0.6, 0.6, 1.7], height, 0.12 - tier * 0.625)),
+  sitting_steps: [...arc(1.68, 0.38), ...arc(2.36, 0.76)],
+  log_seat: row([-0.4, 0.4], 0.43, 0),
+  swing_set: row([-0.7, 0.7], 0.62, -0.1),
+  picnic_blanket: [pose([-0.62, 0.13, 0.55], 0.5, GROUNDED), pose([0.72, 0.13, -0.35], -1.1, GROUNDED)],
+  deck_chair: [pose([0, 0.46, 0.07], 0, RECLINED)],
+  hammock: [pose([0.3, 0.64, 0], Math.PI / 2, LYING)],
+  cafe_set: faceToFace(0.76, 0.48, 0.18),
+  cafe_table: faceToFace(0.52, 0.473),
+  pizza_table: faceToFace(0.54, 0.473),
+  tea_table: [-0.35, 0.35].map((side) => pose([side, 0.13, 0.52], Math.PI, GROUNDED)),
+  ramen_bar: row([-0.48, 0, 0.48], 0.69, 0.34, Math.PI),
+  sofa_set: row([-0.3, 0.3], 0.48, 0.02),
+  armchair: row([0], 0.51, 0.06),
+  barber_chair: row([0], 0.59, 0),
+};

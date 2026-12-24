@@ -17,6 +17,7 @@ import {
   findNearestWalkablePoint,
   FrontendBuildInfoSchema,
   isNavPointWalkable,
+  isTownSeat,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
@@ -1659,7 +1660,7 @@ export async function startOfficeServer(
       hosts.getMinHallwayWidth(),
     );
     for (const avatar of office.getAvatars()) {
-      if (avatar.sittingOnId && !hosts.getFurnitureById(avatar.sittingOnId)) {
+      if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId) && !hosts.getFurnitureById(avatar.sittingOnId)) {
         office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null);
       }
     }

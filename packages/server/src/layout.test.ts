@@ -523,6 +523,8 @@ describe("buildOfficeLayout & spatial proximity", () => {
       top2Before.rect.y + 260,
       "down",
     );
+    const onTownSeat = office.addAvatar({ id: "av-bench", name: "Dana" });
+    office.sitAvatar(onTownSeat.id, "seat:bench-1-1", standingAvatar.x, standingAvatar.y, 0);
 
     const manySubs = Array.from({ length: 7 }, (_, i) => ({
       id: `sub-${i}`,
@@ -597,6 +599,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
     expect(seatedAfter.activeZoneId).toBe(top2After.mainDeskZoneId);
 
     const standingAfter = office.getAvatar(standingAvatar.id)!;
+    expect(office.getAvatar(onTownSeat.id)).toMatchObject({ x: standingAfter.x, y: standingAfter.y, sittingOnId: "seat:bench-1-1" });
     expect(standingAfter.x).toBe(top2Before.rect.x + 200 + top2Dx);
     expect(standingAfter.y).toBe(top2Before.rect.y + 260);
     expect(standingAfter.activeZoneId).toBe(top2After.mainDeskZoneId);
