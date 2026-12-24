@@ -3,10 +3,9 @@ import { type Look, decodeLook } from "@t3-office/protocol";
 import { type Body, shapeBody } from "./anatomy.ts";
 import type { Neighbour } from "./attention.ts";
 import { Expression } from "./expression.ts";
-import { ROW_TEXELS, createFigureMaterials } from "./figureMaterial.ts";
-import { BONES } from "./form.ts";
+import { ACCENT_START, ROW_TEXELS, createFigureMaterials } from "./figureMaterial.ts";
 import { emptyFigure } from "./figures.ts";
-import { BONE_FLOATS, type Skeleton, createSkeleton, writeBones } from "./skeleton.ts";
+import { type Skeleton, createSkeleton, writeBones } from "./skeleton.ts";
 
 const FIRST_SEATS = 8;
 const FIRST_VERTICES = 36_000;
@@ -24,6 +23,11 @@ export interface Person extends Neighbour {
   wetness: number;
   wear(lookCode: string, hasHat?: boolean): void;
   leave(): void;
+}
+
+export interface Guest {
+  isSeen(): boolean;
+  write(target: Float32Array, start: number): void;
 }
 
 interface Member {
@@ -50,6 +54,7 @@ export class Crowd {
   readonly #order: Order;
   readonly #bones = { value: boneTexture(FIRST_SEATS) };
   readonly #members = new Set<Member>();
+  readonly #guests = new Map<Guest, number>();
   readonly #onChange: () => void;
 
   constructor(order: Order, onChange: () => void = () => undefined, night: { readonly value: number } = { value: 0 }) {
@@ -96,9 +101,24 @@ export class Crowd {
     return person;
   }
 
+  admit(guest: Guest, geometry: THREE.BufferGeometry): void {
+    this.#makeRoom(geometry);
+    const instance = this.mesh.addInstance(this.mesh.addGeometry(geometry));
+    this.#guests.set(guest, instance);
+    this.#data.fill(1, instance * ROW_TEXELS * 4, (instance + 1) * ROW_TEXELS * 4);
+    this.#onChange();
+  }
+
   update(dt: number): void {
     const { value: texture } = this.#bones;
-    const data = texture.image.data as Float32Array;
+    const data = this.#data;
+    for (const [guest, instance] of this.#guests) {
+      const isVisible = guest.isSeen();
+      this.mesh.setVisibleAt(instance, isVisible);
+      if (!isVisible) continue;
+      guest.write(data, instance * ROW_TEXELS * 4);
+      texture.needsUpdate = true;
+    }
     const company = new Set<Person>();
     for (const { dressed, person } of this.#members) {
       if (!dressed) continue;
@@ -112,7 +132,7 @@ export class Crowd {
       expression.step(person, company, dt);
       const row = dressed.instance * ROW_TEXELS * 4;
       writeBones(data, row, skeleton, rest);
-      for (let texel = BONES.length * 3; texel < ROW_TEXELS; texel += 1) data[row + texel * 4 + 3] = 1 - person.wetness;
+      for (let texel = ACCENT_START; texel < ROW_TEXELS; texel += 1) data[row + texel * 4 + 3] = 1 - person.wetness;
       texture.needsUpdate = true;
     }
   }
@@ -125,6 +145,10 @@ export class Crowd {
     this.#bones.value.dispose();
   }
 
+  get #data(): Float32Array {
+    return this.#bones.value.image.data as Float32Array;
+  }
+
   #dress(member: Member, look: Look, geometry: THREE.BufferGeometry): void {
     this.#undress(member);
     this.#makeRoom(geometry);
@@ -135,8 +159,8 @@ export class Crowd {
     member.person.skeleton.fit(look);
     member.person.skeleton.root.updateMatrixWorld(true);
     member.onFit();
-    const data = this.#bones.value.image.data as Float32Array;
-    const start = instance * ROW_TEXELS * 4 + BONE_FLOATS;
+    const data = this.#data;
+    const start = instance * ROW_TEXELS * 4 + ACCENT_START * 4;
     [look.topAccent, look.bottomColor].forEach((color, slot) => {
       data.set([((color >> 16) & 255) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255, 1], start + slot * 4);
     });
@@ -156,7 +180,7 @@ export class Crowd {
       const seats = Math.ceil(mesh.maxInstanceCount * GROWTH);
       mesh.setInstanceCount(seats);
       const wider = boneTexture(seats);
-      (wider.image.data as Float32Array).set(this.#bones.value.image.data as Float32Array);
+      (wider.image.data as Float32Array).set(this.#data);
       this.#bones.value.dispose();
       this.#bones.value = wider;
     }

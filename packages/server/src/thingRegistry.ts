@@ -9,6 +9,7 @@ import {
   type LeftPlace,
   locateInArea,
   MOST_MADE,
+  shareOf,
   type OfficeLayout,
   type ThingPlace,
   type ThingState,
@@ -138,6 +139,17 @@ export class ThingRegistry {
     const held = this.heldBy(avatarId);
     if (held?.id === id) return this.#move(id, { ...held, made });
     return this.#isLoose(id) ? this.#land(id, landing, this.#stepOf(id), made) : null;
+  }
+
+  share({ id, kind, part, ...landing }: Landing & Pick<ThingState, "id"> & { readonly kind: string; readonly part: number }, avatarId: string): readonly [dish: ThingState, piece: ThingState] | null {
+    const { piece, what } = shareOf({ id, kind, part });
+    const dish = this.#moved.get(id);
+    const made = dish?.made ?? [];
+    if (this.heldBy(avatarId) || this.#moved.has(piece) || !this.#hasRoomFor(piece) || made.length === MOST_MADE || made.some((step) => step.what === what)) return null;
+    const marked = [...made, { what, at: this.#now() }];
+    if (dish?.place.type !== "held" && !this.#isLoose(id)) return null;
+    const rest = dish?.place.type === "held" ? this.#move(id, { ...dish, made: marked }) : this.#land(id, landing, this.#stepOf(id), marked);
+    return [rest, this.#move(piece, { step: 0, made, place: { type: "held", by: avatarId, isUsed: false } })];
   }
 
   sendHome(surroundings: Surroundings): string[] {

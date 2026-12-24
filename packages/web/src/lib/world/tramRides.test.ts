@@ -143,6 +143,17 @@ describe("riding the tram", { timeout: 60_000 }, () => {
     expect(away.trams.lastStop(id)).toEqual(early.trams.lastStop(id));
   });
 
+  it("offers no seat and no doorstep on a tram that a jump of the clock has carried away from its stop", () => {
+    for (let jump = 3; jump < 240; jump += 7) {
+      const { trams, flow, waitFor, now } = town();
+      const { id } = waitFor(() => trams.seatNear(stops[0]!, NOBODY));
+      flow.step(now() + jump, { x: 0, z: 0 }, EMPTY);
+      const doorstep = trams.doorstep(id);
+      if (doorstep) expect(Math.min(...stops.map((stop) => between(stop, { x: doorstep[0], z: doorstep[1] })))).toBeLessThan(12);
+      for (const stop of stops) expect(() => trams.seatNear(stop, NOBODY)).not.toThrow();
+    }
+  });
+
   it("does not put anybody out before it knows where the trams are", () => {
     const { trams, waitFor } = town();
     const { id } = waitFor(() => trams.seatNear(stops[0]!, NOBODY));
