@@ -1,0 +1,7 @@
+{
+  "name": "один сказал только «офис», команду с обращением дал другой",
+  "utterances": [
+    { "speaker": "B", "startMs": 0, "endMs": 600, "endpointMs": 500, "sttMs": 500, "text": "офис", "outcome": "wake" },
+    { "speaker": "A", "startMs": 1400, "endMs": 4000, "endpointMs": 500, "sttMs": 700, "text": "Офис, слово слово слово", "outcome": "wake" }
+  ]
+}
