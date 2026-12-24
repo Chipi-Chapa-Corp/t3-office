@@ -7,9 +7,9 @@ const float SOAKED_TONE = 0.5;
 const float SOAKED_WOOD = 0.62;
 const float SOAKED_ROUGHNESS = 0.26;
 const float DROPS = 15.0;
-float wetnessOf(vec3 facing, vec2 spot) { return uWet * smoothstep(0.1, 0.7, facing.y) * (1.0 - inHall(spot)); }
+float wetnessOf(vec3 facing, vec2 spot, float wood) { return uWet * smoothstep(mix(0.1, -0.7, wood), mix(0.7, 0.0, wood), facing.y) * (1.0 - inHall(spot)); }
 float woodOf(vec3 tone) { return smoothstep(0.72, 0.62, tone.g / (tone.r + 0.0001)) * smoothstep(0.62, 0.52, tone.b / (tone.g + 0.0001)); }
-vec3 soakedTone(vec3 tone, float wood) { return tone * mix(vec3(SOAKED_TONE), SOAKED_WOOD * mix(vec3(1.0), tone / (tone.r + 0.0001), 0.4), wood); }
+vec3 soakedTone(vec3 tone, float wood) { return tone * mix(vec3(SOAKED_TONE), SOAKED_WOOD * mix(vec3(1.0), tone / (tone.r + 0.0001), 0.65), wood); }
 vec3 filmOver(vec3 facing, vec3 spot, vec2 anchor, float wood) {
   vec3 sight = normalize(spot - cameraPosition);
   float glancing = 1.0 + min(0.0, dot(sight, facing));
@@ -27,7 +27,7 @@ vec3 filmOver(vec3 facing, vec3 spot, vec2 anchor, float wood) {
     float bead = smoothstep(size, size * 0.8, length(from));
     float gleam = smoothstep(size * 0.42, size * 0.2, length(from - light * size * 0.4));
     float edge = smoothstep(0.3, 0.6, facing.y) * (1.0 - smoothstep(0.86, 0.96, facing.y)) * max(0.0, dot(facing.xz, light));
-    return sky * (drop * (0.1 * bead + 0.75 * gleam) + 0.45 * edge + 0.3 * sheen);
+    return sky * (drop * (0.1 * bead + 0.75 * gleam) + 0.45 * edge + 0.12 * sheen);
   }
   float shore = softNoise(lying * 5.5) + 0.3 * softNoise(lying * 14.0);
   float pool = smoothstep(0.68, 0.73, shore) * level * smoothstep(45.0, 20.0, away);
@@ -38,8 +38,8 @@ vec3 filmOver(vec3 facing, vec3 spot, vec2 anchor, float wood) {
 
 export const soakBy = (share: string, anchor: string, wood: string) => `
 vec3 soakedFacing = normal * mat3(viewMatrix);
-float soaked = wetnessOf(soakedFacing, vSpot.xz) * ${share};
 float wood = ${wood};
+float soaked = wetnessOf(soakedFacing, vSpot.xz, wood) * ${share};
 diffuseColor.rgb = mix(diffuseColor.rgb, soakedTone(diffuseColor.rgb, wood), soaked);
 roughnessFactor = mix(roughnessFactor, SOAKED_ROUGHNESS, soaked);
 if (soaked > 0.01) totalEmissiveRadiance += filmOver(soakedFacing, vSpot, ${anchor}, wood) * soaked;
