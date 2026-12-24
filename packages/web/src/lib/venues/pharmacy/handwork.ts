@@ -1,4 +1,4 @@
-import type { Carver } from "../../world/carver.ts";
+import type { Carver, Finish } from "../../world/carver.ts";
 import { advanceOf, STROKES } from "../../world/lettering.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { along, BRASS, PAINTED, TAU, turned, UP, WHITE } from "../../world/shopJoinery.ts";
@@ -45,6 +45,11 @@ export function stroke(a: Carver, line: readonly Spot[], thick: number, color: n
     return [spotOf(across - aside, up - over), spotOf(across + aside, up + over)];
   });
   a.sheet([sides.map(([left]) => left), sides.map(([, right]) => right)], behind, () => ({ color }), 60);
+}
+
+export function dot(a: Carver, radius: number, [across, up]: Spot, color: number, { spotOf, behind }: Sheet, finish: Pick<Finish, "code"> = {}): void {
+  const half = (side: number): Vec[] => Array.from({ length: 5 }, (_, i) => spotOf(across - Math.cos((i / 4) * Math.PI) * radius, up + side * Math.sin((i / 4) * Math.PI) * radius));
+  a.sheet([half(1), half(-1)], behind, () => ({ color, ...finish }), 60);
 }
 
 export function print(a: Carver, text: string, size: number, sheet: Sheet, up = 0, color = INK): void {

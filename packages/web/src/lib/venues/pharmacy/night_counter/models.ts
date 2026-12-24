@@ -3,7 +3,7 @@ import { blend, type Vec } from "../../../world/sculptor.ts";
 import { BRASS, disc, IRON, LIT, PAINTED, SIDES, TAU, turned, UP, WALNUT, WHITE } from "../../../world/shopJoinery.ts";
 import type { Recipes } from "../../venue.ts";
 import { FURNITURE } from "../furniture.ts";
-import { flatAt, grain, lyingAt, paper, print, radiusOf, type Sheet, stroke } from "../handwork.ts";
+import { dot, flatAt, grain, lyingAt, paper, print, radiusOf, type Sheet, stroke } from "../handwork.ts";
 import { COPPER, GILT, GLAZED, INK, LABEL, PINE, POLISHED } from "../palette.ts";
 import { slide } from "../slide.ts";
 import { WARES } from "../wares.ts";
@@ -84,7 +84,7 @@ function furnishWalls(a: Carver): void {
     if (Math.floor((angle / TAU) * COLUMNS) % QUARTER < QUARTER / 3 + 1) continue;
     const seam = Array.from({ length: 6 }, (_, k) => FLOOR + 0.4 + k * 0.52);
     stroke(a, seam.map((up) => [0, up] as const), 0.03, 0x8a4a30, wallAt(angle, 0.006));
-    for (const up of seam) for (const side of SIDES) a.ball(0.034, onWall(angle + side * 0.022, 0.004, up), GILT, 1, POLISHED);
+    for (const up of seam) for (const side of SIDES) dot(a, 0.034, [side * 0.1, up], GILT, wallAt(angle, 0.012), POLISHED);
   }
   for (const quarter of [1, 2, 3]) {
     const middle = ((quarter + 1 / 6) / 4) * TAU;
@@ -132,7 +132,7 @@ function flame(a: Carver, up: number, size: number): void {
 const OWN = {
   glass_coil: () => {
     const a = new Carver(9103, 0);
-    slide(a, 96, 22);
+    slide(a, 84, 18);
     return a;
   },
   copper_home: () => {
@@ -156,8 +156,8 @@ const OWN = {
       a.tube(shares.map((share) => at(sill, share)), 0.045, WALNUT, 8, GLAZED);
       a.ball(0.075, at(sill, 0.5), BRASS, 2, POLISHED);
     }
-    for (const [radius, z, thick] of [[4.24, 1, 0.13], [4.84, 6.4, 0.13], [1.5, 9.4, 0.13]] as const) a.tube(Array.from({ length: 56 }, (_, i): Vec => [Math.cos((i / 56) * TAU) * radius, Math.sin((i / 56) * TAU) * radius, z]), thick, BRASS, 8, { ...POLISHED, isClosed: true });
-    for (let i = 0; i < 24; i += 1) a.ball(0.12, [Math.sin(((i + 0.5) / 24) * TAU) * 4.72, -Math.cos(((i + 0.5) / 24) * TAU) * 4.72, 1.55], GILT, 2, POLISHED);
+    for (const [radius, z, thick] of [[4.24, 1, 0.13], [4.84, 6.4, 0.13], [1.5, 9.4, 0.13]] as const) a.tube(Array.from({ length: COLUMNS }, (_, i): Vec => [Math.cos((i / COLUMNS) * TAU) * radius, Math.sin((i / COLUMNS) * TAU) * radius, z]), thick, BRASS, 6, { ...POLISHED, isClosed: true });
+    for (let i = 0; i < 16; i += 1) a.ball(0.12, [Math.sin(((i + 0.5) / 16) * TAU) * 4.72, -Math.cos(((i + 0.5) / 16) * TAU) * 4.72, 1.55], GILT, 2, POLISHED);
     furnishWalls(a);
     disc(a, HOME.radius + 0.4, 0.1, [0, 0, FLOOR - 0.14], blend(WALNUT, INK, 0.5), 48);
     for (let i = -5; i <= 5; i += 1) {
@@ -165,10 +165,10 @@ const OWN = {
       const wood = blend(WALNUT, i % 3 ? WHITE : 0xc98a52, 0.05 + ((i * 5 + 30) % 4) * 0.045);
       a.box([0.765, half * 2, 0.05], [x, 0, FLOOR - 0.025], wood, 0.012, GLAZED);
       a.at([x, 0, FLOOR], [0, 0, UP], () => grain(a, [half * 1.9, 0.62], [0, 0, 0], wood, 4));
-      for (const end of SIDES) for (const side of SIDES) disc(a, 0.028, 0.003, [x + side * 0.27, end * (half - 0.14), FLOOR], IRON, 8);
+      for (const end of SIDES) for (const side of SIDES) dot(a, 0.028, [x + side * 0.27, end * (half - 0.14)], IRON, lyingAt([0, 0, FLOOR + 0.003]));
     }
     [0xa8443c, 0xe2d3b0, 0x5d6f9a, 0xe2d3b0, 0xc9a45c].forEach((color, ring) => disc(a, 2.32 - ring * 0.14, 0.012 + ring * 0.003, [0, 0, FLOOR], color, 48));
-    for (let i = 0; i < 72; i += 1) a.at([0, 0, FLOOR + 0.008], [0, 0, (i / 72) * TAU], () => a.box([0.14, 0.035, 0.012], [2.37, 0, 0], 0xe2d3b0));
+    for (let i = 0; i < 72; i += 1) a.at([0, 0, 0], [0, 0, (i / 72) * TAU], () => stroke(a, [[2.3, 0], [2.44, 0]], 0.04, 0xe2d3b0, lyingAt([0, 0, FLOOR + 0.012])));
     a.tube([[0, 0, LAMP + 0.42], [0.04, 0, LAMP + 1.6], [0, 0, 9.2]], 0.022, IRON, 6);
     a.tube([[-1.3, 0, 9.2], [1.3, 0, 9.2]], 0.06, WALNUT, 8, GLAZED);
     turned(a, [[0.62, -0.16], [0.64, -0.13], [0.58, 0.05], [0.42, 0.24], [0.2, 0.36], [0.07, 0.42], [0.05, 0.5]], [0, 0, LAMP], 0x3f6f62, 32, GLAZED);
@@ -186,7 +186,7 @@ const OWN = {
     for (const x of SIDES) {
       a.box([0.03, 2.1, 0.36], [x * 0.555, 0, 0.42], 0x3f6f8c, 0.006);
       a.box([0.006, 1.98, 0.17], [x * 0.572, 0, 0.42], 0x5a3a34, 0);
-      for (let i = 0; i < 34; i += 1) a.box([0.004, 0.02, 0.02], [x * 0.576, -0.95 + ((i * 0.618) % 1) * 1.9, 0.35 + ((i * 0.37) % 1) * 0.14], 0x8a6a5c);
+      for (let i = 0; i < 34; i += 1) a.quad(0.02, 0.02, [x * 0.5775, -0.95 + ((i * 0.618) % 1) * 1.9, 0.35 + ((i * 0.37) % 1) * 0.14], 0x8a6a5c, { turn: [0, 0, x * UP] });
     }
     for (const y of SIDES) a.box([1.08, 0.028, 0.42], [0, y * 1.035, 0.45], TICKING, 0.006);
     paper(a, [0.86, 0.3], flatAt([0, -1.0505, 0.45]), 0, { edge: 0.02, frame: CLOTH, face: 0xf2d9a0 });
@@ -207,7 +207,7 @@ const OWN = {
     const rim = (z: number) => turned(a, [[0, 0], [0.56, 0], [0.62, 0.02], [0.635, 0.05], [0.62, 0.08], [0.56, 0.1], [0, 0.1]], [0, 0, z], MAPLE, 36, GLAZED);
     rim(0);
     rim(0.7);
-    turned(a, Array.from({ length: 41 }, (_, i) => [0.425 + Math.abs(Math.sin((i / 40) * Math.PI * 10)) * 0.028, 0.1 + (i / 40) * 0.6] as const), [0, 0, 0], CLOTH, 32, { smooth: 80 });
+    turned(a, Array.from({ length: 31 }, (_, i) => [0.425 + Math.abs(Math.sin((i / 30) * Math.PI * 10)) * 0.032, 0.1 + (i / 30) * 0.6] as const), [0, 0, 0], CLOTH, 24, { smooth: 80 });
     a.tube(Array.from({ length: 13 }, (_, i): Vec => [Math.cos(i * 0.26) * (0.46 + i * 0.022), Math.sin(i * 0.26) * (0.46 + i * 0.022), Math.max(0.025, 0.4 - i * 0.04)]), 0.018, CLOTH, 6);
     grain(a, [1, 0.8], [0, 0, 0.8], MAPLE, 7);
     a.at([0.16, -0.16, 0.8], [0, 0, 0.3], () => {
@@ -270,7 +270,7 @@ const OWN = {
     const wall = radiusOf([[0.64, 0.24], [0.605, 0.5], [0.565, 0.85], [0.52, 1.1], [0.45, 1.25]], 0.001);
     for (let row = 0; row < 8; row += 1) {
       const up = 0.32 + row * 0.108;
-      for (let i = 0; i < 26; i += 1) a.at([0, 0, up], [0, 0, ((i + (row % 2) / 2) / 26) * TAU], () => a.at([wall(up), 0, 0], [0, UP - 0.12, 0], () => disc(a, 0.034, 0.002, [0, 0, 0], 0x7d5c24, 7)));
+      for (let i = 0; i < 26; i += 1) a.at([0, 0, up], [0, 0, ((i + (row % 2) / 2) / 26) * TAU], () => dot(a, 0.034, [0, 0], 0x7d5c24, { spotOf: (across, over) => [wall(up + over) + 0.003, across, up + over], behind: [0, 0, up] }));
     }
     return a;
   },
@@ -379,7 +379,7 @@ const OWN = {
     const a = new Carver(9164, 0.6);
     const { halfWidth, back, front, height } = ROOM;
     const [wide, deep, middle] = [halfWidth * 2, front - back, -(front + back) / 2];
-    for (let i = 0; i < 12; i += 1) for (let k = 0; k < 13; k += 1) a.box([0.48, 0.46, 0.04], [-halfWidth + (i + 0.5) * 0.5, -front + (k + 0.5) * 0.48, -0.02], (i + k) % 2 ? 0x3f5f57 : 0x9db0a6);
+    for (let i = 0; i < 12; i += 1) for (let k = 0; k < 13; k += 1) a.quad(0.48, 0.46, [-halfWidth + (i + 0.5) * 0.5, -front + (k + 0.5) * 0.48, 0], (i + k) % 2 ? 0x3f5f57 : 0x9db0a6, { turn: [-UP, 0, 0] });
     a.box([wide, deep, 0.06], [0, middle, height + 0.03], 0x4c5a62);
     for (let i = 0; i < 5; i += 1) a.box([0.14, deep, 0.12], [(i - 2) * 1.25, middle, height - 0.06], WALNUT, 0.01);
     a.box([wide, 0.08, height], [0, -back + 0.04, height / 2], 0x6f8c86);
