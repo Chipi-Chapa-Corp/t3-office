@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { Draft } from "./draft.ts";
-import { grown, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
+import { grown, type PackedGeometry, packIndex, TO_UNIT } from "./kitFormat.ts";
 import { blend, GLOW_CODE } from "./sculptor.ts";
 import { VoxelShade } from "./voxelShade.ts";
 
@@ -28,8 +28,6 @@ const vertexAt: number[] = [];
 const firstTwin: number[] = [];
 const nextTwin: number[] = [];
 const sums: number[] = [];
-let slots = new Int32Array(1 << 14);
-let placedAs = new Int32Array(1 << 13);
 
 export interface Skin {
   readonly color: number;
@@ -204,65 +202,31 @@ export class Mesh {
   }
 
   pack(reach: number): PackedGeometry {
-    const [spot, facing, paints, codes, index] = [this.#spot, this.#facing, this.#paint, this.#code, this.#index];
-    const shade = reach > 0 ? new VoxelShade(spot, this.#count, index, this.#cornerCount, reach) : null;
-    let size = 1024;
-    while (size < this.#count * 2) size *= 2;
-    if (slots.length < size) slots = new Int32Array(size);
-    slots.fill(NONE, 0, size);
-    if (placedAs.length < this.#count) placedAs = new Int32Array(this.#count * 2);
-    placedAs.fill(NONE, 0, this.#count);
-    const position = new Int16Array(this.#count * 4);
-    const normal = new Int8Array(this.#count * 4);
-    const tone = new Uint8Array(this.#count * 4);
-    const source = new Uint32Array(this.#count);
-    let used = 0;
-    for (let i = 0; i < this.#cornerCount; i += 1) {
-      const vertex = index[i]!;
-      if (placedAs[vertex] !== NONE) continue;
+    const [spot, facing, paints, codes, index, count] = [this.#spot, this.#facing, this.#paint, this.#code, this.#index, this.#count];
+    const shade = reach > 0 ? new VoxelShade(spot, count, index, this.#cornerCount, reach) : null;
+    const position = new Int16Array(count * 4);
+    const normal = new Int8Array(count * 4);
+    const tone = new Uint8Array(count * 4);
+    for (let vertex = 0; vertex < count; vertex += 1) {
       const at = vertex * 3;
-      const x = Math.round(spot[at]! * TO_UNIT);
-      const y = Math.round(spot[at + 2]! * TO_UNIT);
-      const z = Math.round(-spot[at + 1]! * TO_UNIT);
-      const nx = Math.round(facing[at]! * 127);
-      const ny = Math.round(facing[at + 2]! * 127);
-      const nz = Math.round(-facing[at + 1]! * 127);
+      const to = vertex * 4;
+      position[to] = Math.round(spot[at]! * TO_UNIT);
+      position[to + 1] = Math.round(spot[at + 2]! * TO_UNIT);
+      position[to + 2] = Math.round(-spot[at + 1]! * TO_UNIT);
+      normal[to] = Math.round(facing[at]! * 127);
+      normal[to + 1] = Math.round(facing[at + 2]! * 127);
+      normal[to + 2] = Math.round(-facing[at + 1]! * 127);
       const color = paints[vertex]!;
       const code = codes[vertex]!;
-      let slot = Math.imul(Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(nx * 65536 + ny * 256 + nz, 1640531527), 0x9e3779b1) >>> 7;
-      slot &= size - 1;
-      let id = slots[slot]!;
-      while (id !== NONE) {
-        const p = id * 4;
-        if (position[p] === x && position[p + 1] === y && position[p + 2] === z && normal[p] === nx && normal[p + 1] === ny && normal[p + 2] === nz && paints[source[id]!] === color && codes[source[id]!] === code) break;
-        slot = (slot + 1) & (size - 1);
-        id = slots[slot]!;
-      }
-      if (id === NONE) {
-        id = used;
-        used += 1;
-        slots[slot] = id;
-        source[id] = vertex;
-        const p = id * 4;
-        position[p] = x;
-        position[p + 1] = y;
-        position[p + 2] = z;
-        normal[p] = nx;
-        normal[p + 1] = ny;
-        normal[p + 2] = nz;
-        const light =
-          shade && code !== GLOW_CODE
-            ? AMBIENT + (1 - AMBIENT) * Math.min(1, shade.openness(spot[at]!, spot[at + 1]!, spot[at + 2]!, facing[at]!, facing[at + 1]!, facing[at + 2]!) * OPEN_ENOUGH)
-            : 1;
-        tone[p] = DISPLAY[Math.round(LINEAR[color >> 16]! * light * LUT_SIZE)]!;
-        tone[p + 1] = DISPLAY[Math.round(LINEAR[(color >> 8) & 255]! * light * LUT_SIZE)]!;
-        tone[p + 2] = DISPLAY[Math.round(LINEAR[color & 255]! * (light * (1 - BLUE_LIFT) + BLUE_LIFT) * LUT_SIZE)]!;
-        tone[p + 3] = code;
-      }
-      placedAs[vertex] = id;
+      const light =
+        shade && code !== GLOW_CODE
+          ? AMBIENT + (1 - AMBIENT) * Math.min(1, shade.openness(spot[at]!, spot[at + 1]!, spot[at + 2]!, facing[at]!, facing[at + 1]!, facing[at + 2]!) * OPEN_ENOUGH)
+          : 1;
+      tone[to] = DISPLAY[Math.round(LINEAR[color >> 16]! * light * LUT_SIZE)]!;
+      tone[to + 1] = DISPLAY[Math.round(LINEAR[(color >> 8) & 255]! * light * LUT_SIZE)]!;
+      tone[to + 2] = DISPLAY[Math.round(LINEAR[color & 255]! * (light * (1 - BLUE_LIFT) + BLUE_LIFT) * LUT_SIZE)]!;
+      tone[to + 3] = code;
     }
-    const packed = used < 65536 ? new Uint16Array(this.#cornerCount) : new Uint32Array(this.#cornerCount);
-    for (let i = 0; i < packed.length; i += 1) packed[i] = placedAs[index[i]!]!;
-    return { position: position.slice(0, used * 4), normal: normal.slice(0, used * 4), tone: tone.slice(0, used * 4), index: packed };
+    return { position, normal, tone, index: packIndex(index.subarray(0, this.#cornerCount), count) };
   }
 }

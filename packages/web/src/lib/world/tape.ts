@@ -1,6 +1,6 @@
 import type { Vec } from "./sculptor.ts";
 
-const STEPS_PER_METRE = 10_000;
+const STEPS_PER_METRE = 50_000;
 
 export interface Reel {
   readonly low: number;
