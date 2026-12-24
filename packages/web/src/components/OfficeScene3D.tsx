@@ -1637,10 +1637,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   ) => {
     const scene = sceneRef.current;
     if (!scene) return;
-    if (worldRef.current) {
-      scene.remove(worldRef.current.root);
-      worldRef.current.dispose();
-    }
+    const replaced = worldRef.current;
+    if (replaced) scene.remove(replaced.root);
     const activeLayout =
       (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
         ? frozenLayoutRef.current
@@ -1658,10 +1656,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       reservedRects,
       unbatchedIds,
       prevWalkMaxZ,
-      worldRef.current ?? undefined,
+      replaced ?? undefined,
     );
     for (const rig of built.agentRigs) {
-      const previousWorker = worldRef.current?.agentRigByZoneId.get(rig.zoneId)?.worker;
+      const previousWorker = replaced?.agentRigByZoneId.get(rig.zoneId)?.worker;
       if (previousWorker && previousWorker !== rig.worker) rig.worker?.resume(previousWorker.springs);
       if (arrivingZoneIdsRef.current.has(rig.zoneId)) {
         rig.root.visible = false;
@@ -1722,6 +1720,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       built.root.add(boundaryRef.current.root);
       boundaryRef.current.root.updateMatrixWorld(true);
     }
+    replaced?.dispose(built);
     worldRef.current = built;
     syncSceneFurniture(activeLayout);
     scene.add(built.root);

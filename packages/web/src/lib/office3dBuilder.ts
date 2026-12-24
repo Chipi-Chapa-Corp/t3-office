@@ -332,7 +332,7 @@ export interface BuiltOfficeWorld {
   flushDynamicInstances(): void;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
-  dispose(): void;
+  dispose(successor?: BuiltOfficeWorld): void;
 }
 
 export interface DissolvingRoomSnapshot {
@@ -2788,7 +2788,7 @@ export function buildOfficeWorld3D(
     z: dz,
   });
 
-  const vakhterBooth = buildVakhterBooth3D(layout.hallwayRect);
+  const vakhterBooth = buildVakhterBooth3D(layout.hallwayRect, previous?.vakhterBooth);
   root.add(vakhterBooth.root);
 
   root.updateMatrixWorld(true);
@@ -3021,8 +3021,8 @@ export function buildOfficeWorld3D(
       mats.doorLightMat.emissiveIntensity = 0.32 + clamped * 0.95;
       mats.bollardLampMat.emissiveIntensity = 0.25 + clamped * 1.45;
     },
-    dispose() {
-      vakhterBooth.dispose();
+    dispose(successor) {
+      if (successor?.vakhterBooth !== vakhterBooth) vakhterBooth.dispose();
       disposeObjectSafe(root);
     },
   };
