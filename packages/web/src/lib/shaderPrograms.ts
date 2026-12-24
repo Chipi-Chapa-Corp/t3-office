@@ -47,9 +47,9 @@ export function whenGpuFinishes(renderer: SceneRenderer): Promise<void> {
   });
 }
 
-export function whenProgramsReady(renderer: SceneRenderer): Promise<void> | null {
+export function whenProgramsReady(renderer: SceneRenderer, needed: Iterable<SceneProgram> = renderer.programs): Promise<void> | null {
   const live = renderer.programs;
-  const requested = live.filter((program) => !linked.has(program));
+  const requested = [...needed].filter((program) => !linked.has(program));
   if (requested.length === 0) return null;
   const isEveryProgramReady = (): boolean => {
     const ready = live.filter((program) => program.isReady()).length / live.length;
