@@ -1634,7 +1634,7 @@ export async function startOfficeServer(
   }
 
   const janitor: JanitorController = new JanitorController({
-    sleepDurationMs: 10_000,
+    sleepDurationMs: 45_000,
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getLyingCat: () => cat.getLyingPoint(),
@@ -1650,6 +1650,7 @@ export async function startOfficeServer(
       broadcast({ type: "avatar_updated", avatar: carrier });
       return { x: carrier.x, y: carrier.y };
     },
+    onCannotReach: (area) => console.warn(`[janitor] cannot reach "${area}": furniture is in the way`),
   });
   janitor.start();
   const robotCalls = new RobotCalls({
@@ -1732,6 +1733,7 @@ export async function startOfficeServer(
       return !room?.isPrivate || ownsHost(room.hostId, avatarId);
     },
     canDraw: (avatarId, { x, y }) => canFurnish(avatarId, x, y),
+    present: () => avatarIdBySocket,
     send: (socketId, message) => {
       const socket = clients.get(socketId);
       if (socket) sendTo(socket, message);
@@ -3336,7 +3338,7 @@ export async function startOfficeServer(
 
     if (msg.type === "move") {
       if (!office.canMove(avatarId)) return;
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0, msg.floor, msg.perch);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }

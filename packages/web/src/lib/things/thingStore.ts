@@ -96,15 +96,16 @@ export class ThingStore {
     else if (request.type === "write_thing") this.update({ ...known, note: request.note, place: held(false) });
     else if (request.type === "snap_thing") this.update({ id: request.photo, step: 0, place: leftAt(request) });
     else if (request.type === "water_things") this.forget(request.ids);
+    else if (request.type === "return_thing" && known.isKept) this.update({ ...known, step: 0, place: { type: "home" } });
     else if (request.type === "return_thing") this.forget([id]);
     else if (request.type === "finish_thing") this.update({ ...known, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
     else {
       const left = leftAt(request);
       if (request.type === "count_thing") this.update({ ...known, step: (known.step % LAST_STEP) + 1, place: left });
       else if (request.type === "make_thing" || request.type === "share_thing") {
-        const { piece, what } = request.type === "share_thing" ? shareOf(request) : { piece: null, what: request.what };
+        const { piece, what, isKept } = request.type === "share_thing" ? { ...shareOf(request), isKept: false } : { piece: null, ...request };
         const made = known.made ?? [];
-        this.update({ ...known, made: [...made, { what, at: this.#serverNow() }], place: known.place?.type === "held" ? known.place : left });
+        this.update({ ...known, made: [...(isKept ? [] : made), { what, at: this.#serverNow() }], isKept: isKept || known.isKept, place: known.place?.type === "held" ? known.place : left });
         if (piece) this.update({ id: piece, step: 0, made, place: held(false) });
       }
       else this.update({ ...known, place: left });
@@ -117,6 +118,10 @@ export class ThingStore {
 
   get(id: string): Situation | null {
     return this.#moved.get(id) ?? null;
+  }
+
+  isHome(id: string): boolean {
+    return (this.#moved.get(id)?.place.type ?? "home") === "home";
   }
 
   flightAge(id: string): number {
