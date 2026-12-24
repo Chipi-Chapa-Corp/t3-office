@@ -2,6 +2,7 @@ import type { FrontendBuildInfo } from "@t3-office/protocol";
 
 const KEPT_KEY = "t3-office:kept-version";
 const KEPT_FOR_MS = 24 * 60 * 60 * 1000;
+const READY_TIMEOUT_MS = 20_000;
 
 interface KeptVersion {
   readonly build: FrontendBuildInfo;
@@ -10,7 +11,7 @@ interface KeptVersion {
 
 declare global {
   interface Window {
-    __T3_OFFICE_VERSIONS__?: { keep(build: FrontendBuildInfo): void; settle(): void };
+    __T3_OFFICE_VERSIONS__?: { keep(build: FrontendBuildInfo): void; settle(): void; giveUp(): void };
   }
 }
 
@@ -40,26 +41,60 @@ function attach(link: Partial<HTMLLinkElement>): Promise<void> {
   });
 }
 
-async function openVersion({ earlyJs, entryJs, startFiles }: FrontendBuildInfo): Promise<void> {
+async function openVersion({ earlyJs, entryJs, startFiles }: FrontendBuildInfo, onMissing: () => void): Promise<void> {
   const ofKind = (extension: string) => startFiles.filter((file) => file.endsWith(extension));
   for (const href of ofKind(".js")) attach({ rel: "modulepreload", crossOrigin: "", href }).catch(() => undefined);
-  for (const href of ofKind(".bin")) attach({ rel: "preload", as: "fetch", crossOrigin: "", href }).catch(() => undefined);
+  for (const href of ofKind(".bin")) attach({ rel: "preload", as: "fetch", crossOrigin: "", href }).catch(onMissing);
   const styles = ofKind(".css").map((href) => attach({ rel: "stylesheet", href }));
   await Promise.all([import(/* @vite-ignore */ earlyJs), ...styles]);
   await import(/* @vite-ignore */ entryJs);
 }
 
+function openNewest(): void {
+  openVersion(newest, () => undefined).catch((error: unknown) => console.error("[t3-office] the office did not open:", error));
+}
+
+function openKept(build: FrontendBuildInfo): void {
+  let timer = 0;
+  const stopWaiting = () => {
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", waitForReady);
+  };
+  const replace = () => {
+    stopWaiting();
+    localStorage.removeItem(KEPT_KEY);
+    void opening.then(() => window.__T3_OFFICE_HOT__!.applyUpdate(newest), () => undefined);
+  };
+  const waitForReady = () => {
+    window.clearTimeout(timer);
+    if (!document.hidden) timer = window.setTimeout(replace, READY_TIMEOUT_MS);
+  };
+  const opening = openVersion(build, replace);
+  opening.catch(() => {
+    stopWaiting();
+    openNewest();
+  });
+  waitForReady();
+  document.addEventListener("visibilitychange", waitForReady);
+  window.__T3_OFFICE_VERSIONS__ = {
+    keep: keepVersion,
+    settle() {
+      stopWaiting();
+      fetchAhead(newest);
+    },
+    giveUp: replace,
+  };
+}
+
 const newest = JSON.parse(document.querySelector<HTMLMetaElement>('meta[name="build"]')!.content) as FrontendBuildInfo;
 const kept = takeKeptVersion();
-let opened = kept ?? newest;
-
-window.__T3_OFFICE_VERSIONS__ = {
-  keep: keepVersion,
-  settle: () => (opened.buildId === newest.buildId ? keepVersion(newest) : fetchAhead(newest)),
-};
-
-openVersion(opened).catch((error: unknown) => {
-  if (opened === newest) throw error;
-  opened = newest;
-  return openVersion(newest);
-});
+if (kept && kept.buildId !== newest.buildId) {
+  openKept(kept);
+} else {
+  window.__T3_OFFICE_VERSIONS__ = {
+    keep: keepVersion,
+    settle: () => keepVersion(newest),
+    giveUp: () => localStorage.removeItem(KEPT_KEY),
+  };
+  openNewest();
+}

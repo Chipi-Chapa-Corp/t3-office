@@ -139,7 +139,8 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   const root = createRoot(container, {
     onUncaughtError: (error) => {
       console.error("[t3-office] the office crashed:", error);
-      onCrash?.(error);
+      if (onCrash) onCrash(error);
+      else window.__T3_OFFICE_VERSIONS__?.giveUp();
     },
   });
 

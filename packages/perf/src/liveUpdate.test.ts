@@ -59,19 +59,18 @@ const FAKE_DISCORD = (officeUrl: string) => `<body style="margin:0"><script>
 function deployNextFrontend(buildId: string): void {
   const manifestFile = path.join(live, "build-manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
-  const entry = path.basename(manifest.entryJs);
-  const nextEntry = `index-${buildId}.js`;
+  const entry = path.basename(manifest.entryJs, ".js");
   const assets = path.join(live, "assets");
-  for (const name of fs.readdirSync(assets).filter((file) => file.endsWith(".js"))) {
-    const code = fs.readFileSync(path.join(assets, name), "utf8").replaceAll(entry, nextEntry);
-    fs.writeFileSync(path.join(assets, name === entry ? nextEntry : name), code);
-  }
-  fs.writeFileSync(
-    `${manifestFile}.next`,
-    JSON.stringify({ ...manifest, buildId, entryJs: `/assets/${nextEntry}` }),
-  );
+  const scripts = fs.readdirSync(assets).filter((file) => file.endsWith(".js"));
+  const codeOf = (name: string) => fs.readFileSync(path.join(assets, name), "utf8");
+  const changed = new Set([entry]);
+  for (const chunk of changed) for (const name of scripts) if (codeOf(name).includes(`${chunk}.js`)) changed.add(path.basename(name, ".js"));
+  const rename = (text: string) => [...changed].reduce((renamed, chunk) => renamed.replaceAll(`${chunk}.js`, `${chunk}-${buildId}.js`), text);
+  for (const chunk of changed) fs.writeFileSync(path.join(assets, `${chunk}-${buildId}.js`), rename(codeOf(`${chunk}.js`)));
   const page = path.join(live, "index.html");
-  fs.writeFileSync(page, fs.readFileSync(page, "utf8").replaceAll(entry, nextEntry).replaceAll(manifest.buildId, buildId));
+  const publish = (text: string) => rename(text).replaceAll(manifest.buildId, buildId);
+  fs.writeFileSync(page, publish(fs.readFileSync(page, "utf8")));
+  fs.writeFileSync(`${manifestFile}.next`, publish(JSON.stringify(manifest)));
   fs.renameSync(`${manifestFile}.next`, manifestFile);
 }
 
@@ -100,9 +99,10 @@ async function startDiscordProxy(): Promise<http.Server> {
     request.pipe(forwarded);
   });
   server.on("upgrade", (request, socket) => {
-    const forwarded = forward(request).on("upgrade", ({ rawHeaders }, officeSocket) => {
+    const forwarded = forward(request).on("upgrade", ({ rawHeaders }, officeSocket, firstMessages) => {
       const headers = rawHeaders.map((value, index) => (index % 2 === 0 ? `${value}: ` : `${value}\r\n`));
       socket.write(`HTTP/1.1 101 Switching Protocols\r\n${headers.join("")}\r\n`);
+      socket.write(firstMessages);
       officeSocket.on("error", () => socket.destroy()).pipe(socket);
       socket.on("error", () => officeSocket.destroy()).pipe(officeSocket);
     });

@@ -61,6 +61,43 @@ it("opens the new version when the files of the kept one are gone", async () => 
   await launch(build("second"), "second");
 });
 
+it.each([
+  { trouble: "a model is missing on the host", startFiles: ["/assets/lost.bin"], happen: () => document.querySelector("link")!.dispatchEvent(new Event("error")) },
+  { trouble: "it crashes", startFiles: [], happen: () => window.__T3_OFFICE_VERSIONS__!.giveUp() },
+  { trouble: "it is not ready after twenty seconds", startFiles: [], happen: () => vi.advanceTimersByTime(20_000) },
+])("puts the new version in place of the kept one when $trouble", async ({ startFiles, happen }) => {
+  await launch(build("first"), "first");
+  window.__T3_OFFICE_VERSIONS__!.keep({ ...build("kept"), startFiles });
+  const applyUpdate = vi.fn();
+  window.__T3_OFFICE_HOT__ = { applyUpdate };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const newest = build("newest");
+  await launch(newest, "kept");
+  if (startFiles.length === 0) expect(applyUpdate).not.toHaveBeenCalled();
+  happen();
+  await vi.waitFor(() => expect(applyUpdate).toHaveBeenCalledExactlyOnceWith(newest));
+  await launch(newest, "newest");
+});
+
+it("lets a kept version that got ready stay", async () => {
+  await launch(build("first"), "first");
+  window.__T3_OFFICE_VERSIONS__!.settle();
+  const applyUpdate = vi.fn();
+  window.__T3_OFFICE_HOT__ = { applyUpdate };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await launch(build("second"), "first");
+  window.__T3_OFFICE_VERSIONS__!.settle();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(applyUpdate).not.toHaveBeenCalled();
+});
+
+it("does not keep a version that crashed after it got ready", async () => {
+  await launch(build("first"), "first");
+  window.__T3_OFFICE_VERSIONS__!.settle();
+  window.__T3_OFFICE_VERSIONS__!.giveUp();
+  await launch(build("second"), "second");
+});
+
 it("opens the new version when the kept one is older than a day", async () => {
   await launch(build("first"), "first");
   window.__T3_OFFICE_VERSIONS__!.settle();
