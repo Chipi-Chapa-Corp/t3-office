@@ -10,7 +10,8 @@ import { venuePacks } from "./bake/venuePacks.ts";
 import { CAT_PACK } from "./src/lib/cat/catPack.ts";
 import { packSheet } from "./src/lib/world/patterns/patternPack.ts";
 import { paintPatterns } from "./src/lib/world/patterns/patterns.ts";
-import { packOf, SHEET_NAMES, SHEETS } from "./src/lib/world/patterns/sheet.ts";
+import { packOf, SHEET_NAMES, SHEETS, TEXTURE_PACK, TEXTURES } from "./src/lib/world/patterns/sheet.ts";
+import { paintTextures } from "./src/lib/world/patterns/textures.ts";
 import { MODEL_PACKS, type PackName } from "./src/lib/models/modelKeys.ts";
 
 function computeAssetsHash(publicDir: string): string {
@@ -39,6 +40,7 @@ const painted = paintPatterns();
 const modelPacks: ReadonlyMap<string, Uint8Array> = new Map([
   ...(await Promise.all(packNames.map(async (name) => [`models/${name}.bin`, await bakePack(name)] as const))),
   [CAT_PACK, await bakeCat()],
+  [TEXTURE_PACK, packSheet(TEXTURES, paintTextures())],
   ...SHEET_NAMES.map((name) => [packOf(name), packSheet(SHEETS[name], painted[name])] as const),
 ]);
 const assetVersion = computeAssetsHash(path.resolve(import.meta.dirname, "public"));

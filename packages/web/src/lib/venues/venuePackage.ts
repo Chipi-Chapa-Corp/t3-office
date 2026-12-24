@@ -1,4 +1,5 @@
 import type { SolidShape } from "@t3-office/protocol";
+import { orderTextures } from "../world/kit.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { openParcel, type Parcel } from "../world/parcel.ts";
 import type { Venue, VenuePack } from "./venue.ts";
@@ -25,6 +26,7 @@ export class VenuePackage {
   #failedAt = Infinity;
 
   constructor(name: string) {
+    orderTextures();
     void fetchVenue(name).then(
       (delivered) => {
         this.#delivered = delivered;

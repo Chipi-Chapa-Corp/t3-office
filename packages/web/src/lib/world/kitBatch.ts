@@ -7,6 +7,8 @@ import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
+import { MATERIAL_GLSL } from "./materials.ts";
+import { textureUniforms } from "./patterns/patternTextures.ts";
 import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
@@ -34,6 +36,7 @@ ${HEAD}
 attribute vec4 tone;
 varying vec3 vTone;
 varying vec3 vSpot;
+varying vec3 vBed;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
@@ -61,6 +64,7 @@ ${LEAF_CENTER_GLSL}
 vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
 if (skin > 0.5) spot += growApart(spot, foot, vSeed);
 vSpot = spot;
+vBed = center * length(batchingMatrix[0].xyz);
 float swayCode = max(0.0, vCode - ${MATTE_CODE}.0);
 float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : max(0.0, swayCode - ${STILL_LEAF}.0) / ${15 - STILL_LEAF}.0;
 if (skin > 0.5) spot += leanInWind(spot, foot, bendable, vSeed);
@@ -82,6 +86,7 @@ const FRAGMENT_HEAD = `
 ${HEAD}
 varying vec3 vTone;
 varying vec3 vSpot;
+varying vec3 vBed;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
@@ -95,6 +100,7 @@ uniform float uPaleness;
 uniform float uLamplight;
 ${CUTAWAY_GLSL}
 ${HOUSE_LIGHTS_GLSL}
+${MATERIAL_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
@@ -121,6 +127,9 @@ vec3 kitTone = mix(vTone, vec3(dot(vTone, vec3(0.2126, 0.7152, 0.0722))), uPalen
 vec3 kitGlow = vec3(0.0);
 float warmth = 0.0;
 vec2 leafGrain = fwidth(vLeaf);
+vec3 bedAcross = dFdx(vBed);
+vec3 bedUp = dFdy(vBed);
+if (vCode < 99.5) kitTone *= materialAt(int(vCode) - 1, vBed, bedAcross, bedUp, vSeed).x;
 if (vSkin > ${DRIFT_SKIN - 0.5}) {
   float blur = max(leafGrain.x, leafGrain.y);
   vec4 leaf = leafCard(vLeaf, int(vCard.x), vCard.y, blur);
@@ -207,7 +216,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   };
   material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, settingUniforms, cutawayUniforms, houseLights, windUniforms, footfallUniforms);
+    Object.assign(shader.uniforms, kitUniforms, settingUniforms, textureUniforms, cutawayUniforms, houseLights, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing.xyz;")

@@ -7,8 +7,8 @@ import { Kit } from "./kitMesh.ts";
 import type { CarveJob, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
 import { publicAssetUrl } from "../appUrl.ts";
-import { hangPatterns } from "./patterns/patternTextures.ts";
-import { packOf, type Painted } from "./patterns/sheet.ts";
+import { hangPatterns, hangTextures } from "./patterns/patternTextures.ts";
+import { packOf, type Painted, TEXTURE_PACK } from "./patterns/sheet.ts";
 import { onRelease } from "../releases.ts";
 import { takeFromShelf } from "./shelf.ts";
 
@@ -22,6 +22,7 @@ let keptBlueprint: Promise<Blueprint | null> = Promise.resolve(null);
 let blueprint: Blueprint | null = null;
 let rehearsal: Promise<Rehearsal | null> = Promise.resolve(null);
 let patterns: Promise<void> | null = null;
+let textures: Promise<unknown> | null = null;
 let raiser: Worker | null = null;
 
 onRelease(() => {
@@ -29,6 +30,7 @@ onRelease(() => {
   raiser = null;
   kit = null;
   patterns = null;
+  textures = null;
   keptTown = Promise.resolve(null);
   keptBlueprint = Promise.resolve(null);
   blueprint = null;
@@ -83,6 +85,13 @@ async function assemble(): Promise<Kit> {
 export function orderPatterns(): Promise<void> {
   patterns ??= ask<Painted>(hire(), { work: { kind: "patterns", urls: { weaves: publicAssetUrl(`/${packOf("weaves")}`), pictures: publicAssetUrl(`/${packOf("pictures")}`), murals: publicAssetUrl(`/${packOf("murals")}`) } }, label: null, isLast: true }).then((parcel) => hangPatterns(openParcel(parcel)));
   return patterns;
+}
+
+export function orderTextures(): void {
+  textures ??= ask<Uint8ClampedArray<ArrayBuffer>>(hire(), { work: { kind: "textures", url: publicAssetUrl(`/${TEXTURE_PACK}`) }, label: null, isLast: true }).then(
+    (parcel) => hangTextures(openParcel(parcel)),
+    () => (textures = null),
+  );
 }
 
 export function orderKit(): Promise<Kit> {

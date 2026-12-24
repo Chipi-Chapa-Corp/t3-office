@@ -1,11 +1,6 @@
 import { covers, distance, fract, hash, smoothstep } from "./shapes.ts";
-import { type Sheet, weave } from "./sheet.ts";
+import { openSheet, type Texture, TEXTURE_NAMES, TEXTURES, weave } from "./sheet.ts";
 import { noise } from "./weaves.ts";
-
-export const TEXTURE_NAMES = ["wood", "endGrain", "brushed", "linen", "knit", "fibre", "leather", "wicker", "terrazzo", "speck"] as const;
-export type Texture = (typeof TEXTURE_NAMES)[number];
-export const TEXTURES = { size: 256, layers: TEXTURE_NAMES.length, channels: 2 } as const satisfies Sheet;
-export const TEXTURE_PACK = "models/textures.bin";
 
 type Paint = (u: number, v: number) => number;
 interface Look {
@@ -98,7 +93,7 @@ const LOOKS: Record<Texture, Look> = {
 };
 
 export function paintTextures(): Uint8ClampedArray<ArrayBuffer> {
-  const sheet = new Uint8ClampedArray(TEXTURES.size ** 2 * TEXTURES.layers * TEXTURES.channels);
+  const sheet = openSheet(TEXTURES);
   TEXTURE_NAMES.forEach((name, layer) => weave(sheet, TEXTURES, layer, LOOKS[name].tone, LOOKS[name].shine));
   return sheet;
 }

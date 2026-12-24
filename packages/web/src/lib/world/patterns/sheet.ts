@@ -17,6 +17,10 @@ export const WEAVES = { size: 512, layers: 8, channels: 2, brick: 0, noise: 1, s
 export const ROOMS = 8;
 export const PICTURES = { size: 256, layers: ROOMS + 2, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1 } as const;
 export const MURALS = { size: 512, layers: 4, channels: 4 } as const;
+export const TEXTURE_NAMES = ["wood", "endGrain", "brushed", "linen", "knit", "fibre", "leather", "wicker", "terrazzo", "speck"] as const;
+export type Texture = (typeof TEXTURE_NAMES)[number];
+export const TEXTURES = { size: 256, layers: TEXTURE_NAMES.length, channels: 2 } as const;
+export const TEXTURE_PACK = "models/textures.bin";
 export const SHEETS = { weaves: WEAVES, pictures: PICTURES, murals: MURALS } as const;
 
 export type SheetName = keyof typeof SHEETS;
