@@ -31,6 +31,7 @@ import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
+import { wakeHouseholds } from "./households.ts";
 import type { Kit } from "./kitMesh.ts";
 import { Cutaway, type Peek } from "./cutaway.ts";
 import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult } from "./easterEggs.ts";
@@ -248,6 +249,7 @@ export class WorldStage {
       this.#pass.setFx(fx.matrix, fx.golden, fx.wasted, fx.chaos);
     }
     windUniforms.uWindTime.value = frame.clockSec % 3600;
+    wakeHouseholds(1 - frame.day, frame.hour, windUniforms.uWindTime.value);
   }
 
   dispose(): void {
