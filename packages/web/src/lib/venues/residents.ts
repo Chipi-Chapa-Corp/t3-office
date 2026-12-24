@@ -11,6 +11,7 @@ import type { LivingVenue } from "./livingVenue.ts";
 import type { Errand } from "./venue.ts";
 
 const PACE = 1.15;
+const CALMLY = 0.4;
 const JOINTS_FOLLOW = 12;
 const SEEN_FROM_OTHER_STOREYS = 2;
 const LOOKS = { walking: 0.45, freely: 1 } as const;
@@ -50,7 +51,7 @@ class Resident {
     const facing = living.facing(turn);
     const spot = living.floorAt(at);
     const chair = hasArrived && posture ? { floor: spot.y, height: at[1], posture, x: spot.x, z: spot.z, yaw: facing } : null;
-    this.#seating.move(position, this.#walker, chair, false, this.#yaw, this.#body, dt);
+    this.#seating.move(position, this.#walker, chair, false, this.#yaw, this.#body, chair && !this.#seating.isDown ? dt * CALMLY : dt);
     if (this.#seating.isDown) this.#walker.copy(position);
     const [dx, dz] = [position.x - x, position.z - z];
     const isWalking = !this.#seating.isDown && Math.hypot(dx, dz) > 0.3 * dt;

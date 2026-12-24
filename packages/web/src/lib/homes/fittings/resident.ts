@@ -38,7 +38,7 @@ export function standing(x: number, z: number, turn: number): Place {
   return { at: [x, 0, z], turn, posture: null };
 }
 
-export function seatedAt(piece: Piece, { at, rotY, posture }: SeatPose): Place {
+export function seatedAt(piece: Piece, { at, rotY = 0, posture }: SeatPose): Place {
   return { at: beside(piece, at), turn: (piece.turn ?? 0) + rotY, posture };
 }
 

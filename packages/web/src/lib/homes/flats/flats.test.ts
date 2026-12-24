@@ -145,7 +145,7 @@ describe("a flat behind a knock", () => {
       const here = tenant();
       visited.add(at.join());
       if (posture) seats.push([at[0], at[2]]);
-      expect(Math.hypot(here[0] - before[0], here[1] - before[1])).toBeLessThan(0.2);
+      expect(Math.hypot(here[0] - before[0], here[1] - before[1])).toBeLessThan(0.12);
       if (blocks(here) && !seats.some(([x, z]) => Math.hypot(x - here[0], z - here[1]) < 0.75)) through.push(here.map((v) => v.toFixed(2)).join(", "));
       before = here;
     }
