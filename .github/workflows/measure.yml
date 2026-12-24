@@ -1,12 +1,11 @@
-name: Count and check
+name: Sweep
 on:
   push:
     branches: [measure/office-map]
 permissions:
   contents: read
 jobs:
-  measure:
-    name: feature/ramen-goods
+  sweep:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -18,11 +17,11 @@ jobs:
           cache: true
           require-lockfile: true
       - run: |
-          cp packages/perf/count.mjs /tmp/
-          git checkout -qf origin/feature/ramen-goods
+          cp poses.ts /tmp/
+          git checkout -qf origin/feature/goods-verbs
           pnpm install --frozen-lockfile > /dev/null
-          (CENSUS=/tmp/census npx vitest run packages/web/src/lib/world/census.test.ts 2>&1 | grep -vE "✓|^ *$" | cut -c1-600 | tail -80 > /tmp/a; node /tmp/count.mjs /tmp/census/census.json feature/ramen-goods >> /tmp/a) &
-          (cd packages/web && pnpm typecheck 2>&1 | grep -E "error TS|Error" | sed 's/^/TYPES /' | head -40 > /tmp/b) &
-          npx vitest run packages/web/src/lib/things packages/web/src/lib/venues packages/web/src/lib/homes packages/web/src/lib/world/quarters packages/web/src/lib/world/register.test.ts 2>&1 | grep -vE "✓|^ *$" | cut -c1-400 | tail -150 > /tmp/c
-          wait
-          cat /tmp/a /tmp/b /tmp/c
+          cp /tmp/poses.ts packages/web/src/lib/things/poses.ts
+          run() { GAP=$1 CURL=$2 npx vitest run packages/web/src/lib/things/goodsClearance.test.ts 2>&1 | grep -E " cm$| cm:" | sed 's/.*AssertionError: //; s/^ *→ //; s/: expected .*//' | sort -u | sed "s/^/SWEEP gap $1 curl $2 | /" > /tmp/s_$1_$2; echo "SWEEP gap $1 curl $2 | done" >> /tmp/s_$1_$2; }
+          export -f run
+          printf '%s\n' "0.004 1" "0.008 1" "0 0.7" "0.004 0.7" "0 0.4" "0.004 1.25" "0 1.25" | xargs -P 4 -L 1 bash -c 'run $0 $1'
+          cat /tmp/s_*
