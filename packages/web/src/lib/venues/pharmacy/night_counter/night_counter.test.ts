@@ -16,7 +16,7 @@ import { onCounter, RING } from "../sizes.ts";
 import { grown, shrunk } from "./growth.ts";
 import { MODELS } from "./models.ts";
 import place from "./place.ts";
-import { BOWL, BUBBLE, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET_HOME, HOME, intoHome, isHome, LANDING, MORTAR_FOOT, outOfHome, RAMP_WAY, START, THIMBLE } from "./sizes.ts";
+import { BOWL, BUBBLE, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET_HOME, HOME, intoHome, isHome, LANDING, MORTAR_FOOT, MIRROR, RAMP_WAY, START, THIMBLE, throughTheWindow } from "./sizes.ts";
 import { DEEDS, LAPS } from "./waking.ts";
 
 const EVERYWHERE = { x0: -400, x1: 400, z0: -400, z1: 400 };
@@ -82,6 +82,18 @@ describe("the way up", () => {
   });
 });
 
+describe("the face in the window", () => {
+  it("stands outside the counter and inside the shop, on the side where you stand, with its eyes as high as yours", () => {
+    for (const reach of [1.6, 3, HOME.radius]) {
+      const [across, up, out] = throughTheWindow([Math.sin(1) * reach, HOME.up, Math.cos(1) * reach]);
+      expect(Math.atan2(across, out)).toBeCloseTo(1);
+      expect(Math.hypot(across, out)).toBeGreaterThan(RING.outer * 20 + 3);
+      expect(Math.hypot(across, out)).toBeLessThan(54);
+      expect(Math.abs(up + 1.6 * MIRROR.size - (HOME.up + 1.6))).toBeLessThan(2.5);
+    }
+  });
+});
+
 describe("the whole night", () => {
   it("is played on foot from the first step to the drink that leads home", () => {
     const night = new Rehearsal(place, "7", "", furniture);
@@ -125,7 +137,7 @@ describe("the whole night", () => {
 describe("the two sizes", () => {
   it("fit into each other: the counter in the kettle stands where the kettle's own counter stands", () => {
     const spot: Vec = [1.1, 0, 3.2];
-    for (const [a, b] of [[shrunk(grown(spot)), spot], [outOfHome(intoHome(spot)), spot]] as const) a.forEach((value, axis) => expect(value).toBeCloseTo(b[axis]!));
+    shrunk(grown(spot)).forEach((value, axis) => expect(value).toBeCloseTo(spot[axis]!));
     expect(grown(onCounter(0))[1]).toBe(0);
     expect(intoHome([0, 0, 0])[1]).toBeCloseTo(HOME.up + RING.top);
     expect(isHome(intoHome(grown([0, 0, RING.out])))).toBe(true);
@@ -231,7 +243,7 @@ describe("waking the still", () => {
     expect(night.deeds.some(({ verb }) => verb === "Drink, and grow")).toBe(false);
     night.spend(0.1, () => [0.4, HOME.up, 2.4]);
     expect([...night.cast.keys()]).toEqual(["giant_ann"]);
-    expect(night.cast.get("giant_ann")!.place.elements[5]).toBeCloseTo(20);
+    expect(night.cast.get("giant_ann")!.place.elements[5]).toBeCloseTo(MIRROR.size);
     night.deeds.find(({ verb }) => verb === "Drink, and grow")!.press();
     expect(night.hasLeft).toBe(true);
   });

@@ -6,7 +6,7 @@ import { FLASK_AT, jarAngle, MORTAR_AT, raised } from "../placing.ts";
 import { GLOBES, MIDNIGHT } from "../secret.ts";
 import { FLASK, KETTLE, MORTAR, onCounter, RING, SHELF, WALL } from "../sizes.ts";
 import { big, grown } from "./growth.ts";
-import { BOWL, CLIMB, CRICKET_HOME, HOME, LANDING, LANDING_TURN, MORTAR_FOOT, RAMP_TURN, RAMP_WAY } from "./sizes.ts";
+import { BOWL, CLIMB, CRICKET_HOME, HOME, LANDING, LANDING_TURN, MORTAR_FOOT, RAMP_TURN, RAMP_WAY, THIMBLE } from "./sizes.ts";
 
 const HALF_DOOR = Math.PI / 12;
 const [DOOR_ACROSS, , DOOR_OUT] = CLIMB.at(-1)!;
@@ -65,8 +65,9 @@ export function backdrop(paint: number): Piece[] {
     lay("match_ramp", [RAMP_WAY[1], RAMP_WAY[2]], RAMP_TURN, pitchOf([RAMP_WAY[1], RAMP_WAY[2]])),
     lay("clamp", LANDING, LANDING_TURN, 0),
     { asset: "marble_veins", at: [0, 0, 0] },
+    ...CANDLES.map((at): Piece => ({ asset: "candle_end", at })),
     ...INGREDIENTS.flatMap((_, jar) => [0, Math.PI].map((turn) => big(`label_${jar}`, onCounter(jarAngle(jar)), { turn: jarAngle(jar) + turn }))),
-    { asset: "chalk_back", at: [0, 0, 18.6] },
+    { asset: "chalk_back", at: [0, 0, 18.9] },
     { asset: "chalk_still", at: [CRICKET_HOME[0] * 0.86, 0, CRICKET_HOME[2] * 0.86], turn: Math.atan2(-CRICKET_HOME[0], -CRICKET_HOME[2]) + Math.PI },
     { asset: "chalk_round", at: [RAMP_WAY[0][0] + 3.2, 0, RAMP_WAY[0][2] - 2.2], turn: MORTAR.angle },
     big("phial_wall", [0, 0, BACK + WALL.out], { tint: paint }),
@@ -78,6 +79,13 @@ export function backdrop(paint: number): Piece[] {
     ...LAMPS.map((at) => big("globe_lamp", at)),
   ];
 }
+
+const beside = ([across, , out]: Vec, by: number): Vec => {
+  const [angle, reach] = [Math.atan2(across, out) + by, Math.hypot(across, out)];
+  return [Math.sin(angle) * reach, 0, Math.cos(angle) * reach];
+};
+export const CANDLES = [beside(CRICKET_HOME, 0.07), beside(THIMBLE, -0.08)] as const;
+export const CANDLE_TOP = 1.75;
 
 export const LAMPS: readonly Vec[] = [[-1.7, 2.81, RING.out - 1.4], [1.8, 2.81, RING.out + 1.2]];
 export const LAMP_GLOW = LAMPS.map(([across, up, out]) => grown([across, up - 0.55, out]));

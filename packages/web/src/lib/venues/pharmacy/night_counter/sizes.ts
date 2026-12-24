@@ -13,12 +13,13 @@ export const BOARDS = { inner: 16.5, outer: 24.4 } as const;
 export const HOME = { up: (COIL.from - RING.top) * GROWN - SUNK, radius: 4.15, wall: 4.7, kettle: (KETTLE.up - RING.top) * GROWN } as const;
 export const BOWL = { floor: 3.2, radius: 3, rim: 4.85, reach: 3.5 } as const;
 export const BUBBLE = { half: 1, foot: 0.12, stays: 4, rises: 5, waits: 4, sinks: 3 } as const;
+export const MIRROR = { size: 27, stands: -RING.top * GROWN, nearest: 31, retreats: 5 } as const;
 export const RULER = { foot: 11.2, half: 0.8, thick: 0.12 } as const;
 export const CRICKET = { hears: 9, comes: 5, patience: 4, still: 0.3 } as const;
 
 export const MORTAR_FOOT = grown(onCounter(MORTAR.angle));
 export const FLASK_FOOT = grown(onCounter(FLASK.angle));
-export const START: Vec = [0, 0, 21.4];
+export const START: Vec = [0, 0, 22.6];
 
 const onRing = (angle: number, reach: number): Vec => [Math.sin(angle) * reach, 0, Math.cos(angle) * reach];
 export const CRICKET_HOME = onRing(jarAngle(6) + 0.2, 22.2);
@@ -65,12 +66,14 @@ export const BUBBLE_FLOOR: FloorPiece = {
   lift: bubbleUp,
 };
 
-export function isHome([across, up, out]: Vec): boolean {
-  return Math.hypot(across, out) < HOME.wall && up > HOME.up - 1;
+export function throughTheWindow([across, , out]: Vec): Vec {
+  const inside = Math.hypot(across, out);
+  const reach = MIRROR.nearest + (HOME.radius - inside) * MIRROR.retreats;
+  return [(across / inside) * reach, MIRROR.stands, (out / inside) * reach];
 }
 
-export function outOfHome([across, up, out]: Vec): Vec {
-  return [across * GROWN, (up - HOME.up - RING.top) * GROWN, out * GROWN];
+export function isHome([across, up, out]: Vec): boolean {
+  return Math.hypot(across, out) < HOME.wall && up > HOME.up - 1;
 }
 
 export function intoHome([across, up, out]: Vec): Vec {

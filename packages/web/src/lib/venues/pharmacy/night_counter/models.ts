@@ -10,7 +10,7 @@ import { GROWN } from "./growth.ts";
 import { BOWL, HOME, LANDING, RAMP_WAY, RULER } from "./sizes.ts";
 
 const NAMES = ["SOAPWORT", "GLOW WORM", "MOON DUST", "MEADOW SEED", "DRAGON PEPPER", "STAR ANISE", "CRICKET SONG", "QUINCE JELLY", "FROST MINT"] as const;
-const CHALK = 0xf4f1e6;
+const CHALK = 0x7d86a0;
 const MOONLIT = 0xa9c4ff;
 const [HIDE, BELLY, WOOL, MAPLE] = [0x3b3222, 0x8a7a4a, 0x5d6f9a, 0xd9b77e] as const;
 const COLUMNS = 24;
@@ -41,7 +41,7 @@ function shell(a: Carver): void {
 
 function chalk(...lines: readonly string[]): Carver {
   const a = new Carver(9180, 0);
-  for (const [i, line] of lines.entries()) a.write(line, 0.62, [0, -i * 1.05, 0.02], CHALK, [-UP, 0, 0], 0.05);
+  for (const [i, line] of lines.entries()) a.write(line, 0.62, [0, -i * 1.05, 0.02], CHALK, [-UP, 0, 0], 0.05, LIT);
   return a;
 }
 
@@ -108,6 +108,15 @@ const OWN = {
     a.lathe([[0.36, 0.62], [0.3, 1.1], [0.24, 1.5], [0.08, 1.68], [0, 1.7]], [0, 0, 0], WHITE, 12, { smooth: 50, stretch: [1, 0.55, 1] });
     for (const side of SIDES) a.tube([[side * 0.2, 0, 1.5], [side * 0.36, -0.03, 1.2], [side * 0.34, -0.06, 0.86]], 0.075, WHITE, 8);
     for (const z of [0.86, 1.08, 1.3]) a.ball(0.026, [0, -0.17, z], IRON, 1);
+    return a;
+  },
+  candle_end: () => {
+    const a = new Carver(9165, 0.2);
+    a.cylinder(0.24, 1.3, [0, 0, 0], 0xf2e6cf, 0.05, 14);
+    a.tube(Array.from({ length: 25 }, (_, i): Vec => [Math.cos((i / 24) * TAU * 2.5) * 0.235, Math.sin((i / 24) * TAU * 2.5) * 0.235, 0.05 + (i / 24) * 1.2]), 0.035, 0xd9536a, 5);
+    a.ball(0.3, [0.06, 0.04, 0.02], 0xf2e6cf, 2, { stretch: [1.3, 1.2, 0.3] });
+    a.cylinder(0.02, 0.14, [0, 0, 1.28], IRON, 0, 5);
+    a.ball(0.1, [0, 0, 1.56], 0xffc060, 2, { ...LIT, stretch: [0.75, 0.75, 1.9] });
     return a;
   },
   thimble: () => {

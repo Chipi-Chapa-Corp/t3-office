@@ -6,14 +6,14 @@ import { ease, FLASK_AT, MORTAR_AT, raised } from "../placing.ts";
 import { MIDNIGHT } from "../secret.ts";
 import { FLASK } from "../sizes.ts";
 import { chirp, fallAsleep, firstEver, pourPowder } from "../sounds.ts";
-import { backdrop, LAMP_GLOW, pieces, WALLS } from "./furnishing.ts";
+import { backdrop, CANDLE_TOP, CANDLES, LAMP_GLOW, pieces, WALLS } from "./furnishing.ts";
 import { big, GROWN, grown, stand } from "./growth.ts";
 import { VOICES } from "./score.ts";
-import { BOWL, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET, CRICKET_HOME, FLOORS, HOME, intoHome, isHome, MORTAR_FOOT, outOfHome, START, THIMBLE } from "./sizes.ts";
+import { BOWL, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET, CRICKET_HOME, FLOORS, HOME, intoHome, isHome, MIRROR, MORTAR_FOOT, START, THIMBLE, throughTheWindow } from "./sizes.ts";
 import { DEEDS, LAPS, wakingOf, type Waking } from "./waking.ts";
 
-const NIGHT: Air = { dark: 1, moon: 0.8, colour: 1, fog: { color: 0x0b1420, from: 40, to: 190 }, ambient: { color: 0x7389a8, strength: 0.5 } };
-const HEARTH: Air = { dark: 1, moon: 0.6, colour: 1, fog: { color: 0x1a120c, from: 30, to: 170 }, ambient: { color: 0x9a7658, strength: 0.55 } };
+const NIGHT: Air = { dark: 1, moon: 0.4, colour: 1, fog: { color: 0x13233a, from: 45, to: 210 }, ambient: { color: 0x8ea6cc, strength: 0.85 } };
+const HEARTH: Air = { dark: 1, moon: 0.25, colour: 1, fog: { color: 0x1c2233, from: 45, to: 210 }, ambient: { color: 0xb08a6a, strength: 0.75 } };
 const PAINT = 0x4d7d68;
 const EMBER = { cold: 0x3a1712, hot: 0xff6a2a } as const;
 const [DROPS, FOAM, NOTES] = [14, 9, 3];
@@ -34,11 +34,12 @@ const SUDS_WAY = Array.from({ length: FOAM }, (_, i): Vec => {
 const LIGHTS = [
   { at: [4, 27, 52], reach: 105, color: 0x9dbcff, strength: 60 },
   { at: LAMP_GLOW[0]!, reach: 60, color: 0xffc27a, strength: 22 },
-  { at: LAMP_GLOW[1]!, reach: 60, color: 0xffc27a, strength: 22 },
+  { at: [0, HOME.kettle - 2, 0], reach: 36, color: 0xff9a58, strength: 26 },
   { at: raised(grown(FLASK_AT), 5), reach: 16, color: 0x8f96ff, strength: 9 },
   { at: [0, HOME.up + 4.1, 0], reach: 11, color: 0xffb468, strength: 9 },
   { at: raised(MORTAR_FOOT, BOWL.floor + 1.6), reach: 9, color: 0xff7a3a, strength: 0 },
-  { at: raised(THIMBLE, 2.2), reach: 9, color: 0xbfe9ff, strength: 4 },
+  { at: raised(CANDLES[0]!, CANDLE_TOP), reach: 13, color: 0xffc27a, strength: 9 },
+  { at: raised(CANDLES[1]!, CANDLE_TOP), reach: 13, color: 0xffc27a, strength: 9 },
 ] as const;
 const MORTAR_LIGHT = 5;
 
@@ -121,7 +122,7 @@ class NightCounter {
       cast(key, { like, place: stand(at, turn, size) });
     };
     for (const { id, at, turn } of guests) {
-      if (isHome(at)) show(`giant_${id}`, id, outOfHome(at), turn, GROWN);
+      if (isHome(at)) show(`giant_${id}`, id, throughTheWindow(at), turn + Math.PI, MIRROR.size);
       else show(`small_${id}`, id, intoHome(at), turn, 1 / GROWN);
     }
     const stance = this.#stance;
