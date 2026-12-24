@@ -3,7 +3,8 @@ import { blend, type Vec } from "../../sculptor.ts";
 import { along, BRASS, CREAM, IRON, PAINTED, SIDES, turned, UP, WALNUT, WHITE } from "../../shopJoinery.ts";
 import { FACING, INK, screw, WORN } from "./hallCraft.ts";
 
-const LEAF = { thick: 0.045, h: 2.02, stile: 0.11, lock: 0.2, kick: 0.22, panel: 0.012 } as const;
+const LEAF = { thick: 0.045, stile: 0.11, lock: 0.2, kick: 0.22, panel: 0.012 } as const;
+const HEIGHTS = { flat: 2.054, front: 2.02 } as const;
 const BOSS = 0.018;
 
 function doorKnob(a: Carver, y: number): void {
@@ -22,9 +23,9 @@ function hangKnob(a: Carver, x: number, thick: number): void {
   }
 }
 
-function panels(a: Carver, w: number): void {
+function panels(a: Carver, w: number, tall: number): void {
   const wide = (w - LEAF.stile * 3) / 2;
-  for (const side of SIDES) for (const [from, to] of [[LEAF.kick, 0.84], [0.84 + LEAF.lock, LEAF.h - LEAF.stile]] as const) {
+  for (const side of SIDES) for (const [from, to] of [[LEAF.kick, 0.84], [0.84 + LEAF.lock, tall - LEAF.stile]] as const) {
     const [x, z, h] = [w / 2 + side * (wide / 2 + LEAF.stile / 2), (from + to) / 2, to - from];
     a.box([wide, 0.003, h], [x, -0.0015, z], 0x8f8f8f, 0, PAINTED);
     for (const edge of SIDES) {
@@ -35,10 +36,10 @@ function panels(a: Carver, w: number): void {
   }
 }
 
-function doorLeaf(a: Carver, w: number): void {
-  a.box([w - 0.006, LEAF.thick, LEAF.h - 0.006], [w / 2, LEAF.thick / 2, LEAF.h / 2], WHITE, 0.004, PAINTED);
-  panels(a, w);
-  a.at([w, LEAF.thick, 0], [0, 0, Math.PI], () => panels(a, w));
+function doorLeaf(a: Carver, w: number, tall: number): void {
+  a.box([w - 0.006, LEAF.thick, tall - 0.006], [w / 2, LEAF.thick / 2, tall / 2], WHITE, 0.004, PAINTED);
+  panels(a, w, tall);
+  a.at([w, LEAF.thick, 0], [0, 0, Math.PI], () => panels(a, w, tall));
   for (const z of [0.22, 1.02, 1.8]) {
     a.cylinder(0.008, 0.1, [0, LEAF.thick / 2, z - 0.05], BRASS, 0.002, 12);
     for (const at of [z - 0.055, z + 0.05]) a.ball(0.0085, [0, LEAF.thick / 2, at], WORN, 1);
@@ -48,7 +49,7 @@ function doorLeaf(a: Carver, w: number): void {
 
 export function flatDoor(): Carver {
   const a = new Carver(9109, 0.12);
-  doorLeaf(a, 0.86);
+  doorLeaf(a, 0.86, HEIGHTS.flat);
   a.cylinder(0.013, 0.006, [0.43, 0, 1.52], BRASS, 0.002, 20, { turn: FACING });
   a.cylinder(0.007, 0.008, [0.43, 0, 1.52], IRON, 0.001, 14, { turn: FACING });
   a.box([0.11, 0.006, 0.04], [0.43, -0.003, 0.94], BRASS, 0.003);
@@ -61,7 +62,7 @@ export function flatDoor(): Carver {
 export function frontDoor(): Carver {
   const a = new Carver(9113, 0.12);
   const middle = 0.52;
-  doorLeaf(a, 1.04);
+  doorLeaf(a, 1.04, HEIGHTS.front);
   for (const [out, y] of [[0, 0], [Math.PI, LEAF.thick]] as const) a.at([middle, y, 0], [0, 0, out], () => {
     a.box([0.28, 0.006, 0.075], [0, -0.003, 0.94], BRASS, 0.003);
     a.box([0.235, 0.007, 0.046], [0, -0.011, 0.942], WORN, 0.003, { turn: [-0.1, 0, 0] });
