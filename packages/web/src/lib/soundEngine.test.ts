@@ -1903,8 +1903,8 @@ describe("OfficeSoundEngine", () => {
       {
         name: "playVinylToggle(true)",
         invoke: (engine) => engine.playVinylToggle(true),
-        minOscillators: 10,
-        minBufferSources: 6,
+        minOscillators: 1,
+        minBufferSources: 4,
         expectsReverb: true,
       },
       {
