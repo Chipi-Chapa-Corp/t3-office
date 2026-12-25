@@ -12,7 +12,7 @@ import { coilAt, FLASK, onCounter, RING } from "./sizes.ts";
 import venue from "./venue.ts";
 import { NO_WARES } from "../testing/stubRoom.ts";
 
-const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, deep: 0.5, doorX: -1.2, paint: 0x4d7d68, seed: 7, parts: [{ x0: -2.6, x1: 2.6, z0: -6.44, z1: -0.3 }] };
+const ROOM: Room = { halfWidth: 2.6, back: -6.44, front: -0.3, height: 2.81, deep: 0.5, doorX: -1.2, paint: 0x4d7d68, seed: 7, parts: [{ quad: { x0: -2.6, x1: 2.6, z0: -6.44, z1: -0.3 }, low: 0, high: 2.81 }] };
 const SHORTEST_NOTE = 64;
 const [ANN, BOB] = ["ann", "bob"].map((id, i): Guest => ({ id, name: id, at: [i, 0, -1.8], facing: 0, seat: null, isYou: false })) as [Guest, Guest];
 

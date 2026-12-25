@@ -25,6 +25,7 @@ function frontOfSecret(): Space[] {
 export const LIBRARY_HALL: HallPlan = {
   ...enclosure,
   spaces: [ROOM, PASSAGE],
+  wings: [],
   entrance: 0,
   echo: 0.05,
   walls: [

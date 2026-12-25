@@ -15,7 +15,7 @@ const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly
 ];
 const ROUND_A_SEAT = 1.1;
 const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
-const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }] };
+const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ quad: { x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }, low: 0, high: 2.55 }] };
 
 const recipes = import.meta.glob<{ readonly MODELS: Recipes }>(["../venues/*/models.ts", "../homes/flats/*/models.ts"], { eager: true });
 const venues = import.meta.glob<{ readonly default: Venue }>(["../venues/*/venue.ts", "../homes/flats/*/venue.ts"], { eager: true });

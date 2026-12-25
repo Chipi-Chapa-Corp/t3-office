@@ -24,6 +24,7 @@ export function planStorefront(front: Storefront, sunken: Sunken = { depth: 0, p
   const high = front.room.height;
   return {
     spaces: [{ quad, low: -sunken.depth, high }],
+    wings: [],
     entrance: 0,
     echo: ROOM_ECHO,
     ...encloseSpace({ quad, low: 0, high }, THICK, THICK, [{ ...front.door, isDoor: true }, ...front.windows.map((window) => ({ ...window, isDoor: false }))]),

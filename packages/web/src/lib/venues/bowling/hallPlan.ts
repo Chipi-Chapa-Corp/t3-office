@@ -14,6 +14,7 @@ function standInYard(from: number, to: number, depth: number, height: number): S
 
 export const BOWLING_HALL: HallPlan = {
   spaces: [INSIDE],
+  wings: [],
   entrance: HALL.drop,
   echo: 0.34,
   ...ENCLOSURE,

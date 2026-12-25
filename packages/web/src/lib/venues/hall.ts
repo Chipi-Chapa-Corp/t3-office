@@ -24,8 +24,21 @@ export interface Enclosure {
   readonly entrances: readonly number[];
 }
 
+export interface Reach {
+  readonly open: number;
+  readonly close: number;
+}
+
+export interface Wing {
+  readonly folder: string;
+  readonly spaces: readonly Space[];
+  readonly entry: readonly [across: number, out: number];
+  readonly reach: Reach;
+}
+
 export interface HallPlan extends Enclosure {
   readonly spaces: readonly Space[];
+  readonly wings: readonly Wing[];
   readonly entrance: number;
   readonly echo: number;
   floors(at: Stance, notes: Pick<SharedNotes, "read">): FloorPlan;

@@ -18,7 +18,7 @@ import type { RaisedBlock } from "../world/architecture.ts";
 import { KEEPER_GIRTH, type KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch, kitUniforms } from "../world/kitBatch.ts";
 import { BLOCK_Y } from "../world/levels.ts";
-import { type Placement, type Quad, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
+import { inQuad, type Placement, type Quad, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
 import { behindWalls, RoomAir } from "../world/roomLight.ts";
@@ -28,7 +28,7 @@ import { wrapTown } from "../world/townMesh.ts";
 import type { Gaze } from "../world/viewpoint.ts";
 import { findAtHand } from "./atHand.ts";
 import { glazeRoom } from "./panes.ts";
-import { isInside } from "./premises.ts";
+import { isInside, type Premises } from "./premises.ts";
 import type { Deed, Errand, Furnishing, Guest, LiveRoom, Moment, Piece, Resident, Ring, Room, Running, Traveller } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 import { type Spot, Ways } from "./ways.ts";
@@ -108,7 +108,7 @@ export interface Tenant {
 
 function waysThrough(stance: Stance, { parts }: Room, colliders: ColliderField): Ways {
   const feet = stance.y - BLOCK_Y;
-  return new Ways(parts, ([across, out]) => {
+  return new Ways(parts.map(({ quad }) => quad), ([across, out]) => {
     const spot = toWorldSpot(stance, across, out);
     const [x, z] = [spot.x / WORLD_SCALE, spot.z / WORLD_SCALE];
     return colliders.around(x, z).every((collider) => collider.bottom > feet + BODY_SLAB.to || collider.top < feet + BODY_SLAB.from || distanceToCollider(collider, x, z) > KEEPER_GIRTH / WORLD_SCALE);
@@ -131,7 +131,7 @@ interface Fitted {
   readonly colliders: readonly Collider[];
 }
 
-export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, kit, solids, walls }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
+export function* raiseVenue({ name, folder, stance, room }: Pick<Premises, "name" | "folder" | "stance" | "room">, { venue, kit, solids, walls }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
   const furnishing = venue.furnish(room);
   const { pieces, moving, panes, sheets = [] } = furnishing;
   const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
@@ -139,9 +139,9 @@ export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, k
   const batch = new KitBatch(kit, placements, "shop");
   const isInRoom = (x: number, z: number): boolean => {
     const { across, out } = toLocalSpot(stance, x, z);
-    return isInside(room, [across, 0, out]);
+    return room.parts.some(({ quad }) => inQuad(quad, across, out));
   };
-  const shelves = new Shelves(kit, isInRoom, name);
+  const shelves = new Shelves(kit, isInRoom, folder);
   shelves.add(placements, batch);
   yield;
   const around = [glazeRoom(stance, panes, sheets)];

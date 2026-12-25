@@ -139,8 +139,8 @@ describe("a hall larger than a shop", () => {
 function moveIn(own: Partial<Furnishing>): LivingVenue {
   const { kit, solids } = openVenue(bakeVenue({ stool: carveStool }));
   const venue: Venue = { furnish: () => ({ pieces: [], moving: {}, panes: [], seats: {}, keys: {}, lights: [], keeper: null, ...own }), run: () => ({ step: () => undefined }) };
-  const [{ name, stance, room }] = hallPremisesOf([hall]) as [Premises];
-  const raising = raiseVenue(name, stance, room, { venue, kit: new Kit(kit), solids, walls: null }, new BenchStore(() => undefined, () => 0));
+  const [premises] = hallPremisesOf([hall]) as [Premises];
+  const raising = raiseVenue(premises, { venue, kit: new Kit(kit), solids, walls: null }, new BenchStore(() => undefined, () => 0));
   let raised = raising.next();
   while (!raised.done) raised = raising.next();
   return raised.value;

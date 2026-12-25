@@ -3,7 +3,7 @@ import { ROOM } from "../testing/stubRoom.ts";
 import type { Room } from "../venue.ts";
 import venue from "./venue.ts";
 
-const roomOf = (halfWidth: number, back: number, doorX: number): Room => ({ ...ROOM, halfWidth, back, doorX, parts: [{ x0: -halfWidth, x1: halfWidth, z0: back, z1: ROOM.front }] });
+const roomOf = (halfWidth: number, back: number, doorX: number): Room => ({ ...ROOM, halfWidth, back, doorX, parts: [{ quad: { x0: -halfWidth, x1: halfWidth, z0: back, z1: ROOM.front }, low: 0, high: ROOM.height }] });
 const ROOMS = [
   ["a corner shop", roomOf(3.76, -6.44, 2.48)],
   ["a narrow shop", roomOf(3.37, -6.44, -2.22)],

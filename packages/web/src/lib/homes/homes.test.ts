@@ -27,7 +27,7 @@ import { NO_WARES } from "../venues/testing/stubRoom.ts";
 const TOUCH = 0.07;
 const STANDING = 0.35;
 const MOST_CORNERS = 30_000;
-const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }] };
+const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ quad: { x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }, low: 0, high: 2.55 }] };
 const benches = new BenchStore(() => undefined, () => 0);
 const OUT_OF_EARSHOT = new THREE.Vector3(0, 100, 0);
 const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
@@ -93,7 +93,7 @@ function live(household: Household) {
 }
 
 function raise(household: Household): LivingVenue {
-  const raising = raiseVenue("home", HERE, ROOM, { venue: moveIn(household), kit, solids, walls: null }, benches);
+  const raising = raiseVenue({ name: "home", folder: "home", stance: HERE, room: ROOM }, { venue: moveIn(household), kit, solids, walls: null }, benches);
   let raised = raising.next();
   while (!raised.done) raised = raising.next();
   return raised.value;

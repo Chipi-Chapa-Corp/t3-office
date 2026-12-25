@@ -6,14 +6,14 @@ import { KILN, KILN_AT } from "./sizes.ts";
 const TURN = Math.PI * 2;
 const STAVES = 48;
 const COURSES = 24;
-const SHOULDER = 1.42;
+const SHOULDER = 1.95;
 const BRICK = 0xa95a40;
 export const NECK = 0.4;
 export const SOOT = 0x2a1d1a;
 
 export function girthAt(z: number): number {
   if (z < SHOULDER) return KILN.radius - 0.05 * Math.sin((z / SHOULDER) * Math.PI);
-  const share = Math.min(1, (z - SHOULDER) / 1.65);
+  const share = Math.min(1, (z - SHOULDER) / 1.4);
   return mix(KILN.radius, NECK, share * share * (3 - 2 * share) * 0.86 + share * 0.14);
 }
 

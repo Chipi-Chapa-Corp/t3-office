@@ -14,6 +14,7 @@ import type { PropPack } from "../world/propPack.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { Posture, SeatPose } from "../world/seatPoses.ts";
 import type { Site } from "../world/site.ts";
+import type { Space } from "./hall.ts";
 
 export type { Recipes } from "../world/propPack.ts";
 
@@ -40,7 +41,7 @@ export interface Room {
   readonly doorX: number;
   readonly paint: number;
   readonly seed: number;
-  readonly parts: readonly Quad[];
+  readonly parts: readonly Space[];
 }
 
 export interface Piece extends Pick<Placement, "pitch" | "roll" | "tint"> {

@@ -8,6 +8,7 @@ import { type Address, type Building, toWorldSpot } from "../../world/plan.ts";
 import { isWithin, OUT } from "./outings.ts";
 
 const ON_THE_FLOOR = 0.5;
+const IN_THE_HOUSE = { open: 14, close: 24 } as const;
 
 export function flatAt(address: Address, id: string): Flat {
   return HOUSES[address].plan.flats.find((flat) => flat.id === id)!;
@@ -27,8 +28,9 @@ export function flatsIn(buildings: readonly Building[]): Premises[] {
       if (!name) return [];
       const { door, parts } = flat;
       const { y, height } = plan.storeys[door.storey]!;
-      const room = { halfWidth: building.w / 2 - THICK.party, back: THICK.street - building.d, front: -THICK.street, height, deep: ON_THE_FLOOR, doorX: door.x, paint: 0, seed: building.seed, parts };
-      return [{ key: flat, name, quarter: "flats", stance: { x: building.x, y: BLOCK_Y + y, z: building.z, rotY: building.rotY }, room, doorways: [shutDoor(building, door, y)], knockAt: { x: door.x, z: door.z, isOut: (hour) => isWithin(hour, OUT[name]) } }];
+      const stance = { x: building.x, y: BLOCK_Y + y, z: building.z, rotY: building.rotY };
+      const room = { halfWidth: building.w / 2 - THICK.party, back: THICK.street - building.d, front: -THICK.street, height, deep: ON_THE_FLOOR, doorX: door.x, paint: 0, seed: building.seed, parts: parts.map(({ x0, x1, z0, z1 }) => ({ quad: { x0, x1, z0, z1 }, low: 0, high: height })) };
+      return [{ key: flat, name, quarter: "flats", folder: name, stance, entry: stance, reach: IN_THE_HOUSE, room, doorways: [shutDoor(building, door, y)], knockAt: { x: door.x, z: door.z, isOut: (hour) => isWithin(hour, OUT[name]) } }];
     });
   });
 }
