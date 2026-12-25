@@ -140,13 +140,13 @@ export default defineConfig({
     __PACK_FILES__: JSON.stringify(Object.fromEntries(modelPacks.map(({ name, fileName }) => [name, `/${fileName}`]))),
   },
   plugins: [react(), serveModelPacks(), venuePacks(), serveExcalidrawFonts(), openThroughVersions()],
-  esbuild: { charset: "ascii" },
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],
-    rollupOptions: {
+    rolldownOptions: {
       input: { index: path.resolve(import.meta.dirname, "index.html"), early: path.resolve(import.meta.dirname, "src/early.ts"), open: path.resolve(import.meta.dirname, "src/open.ts") },
       preserveEntrySignatures: "exports-only",
       output: {
+        charset: "ascii",
         manualChunks(id) {
           if (id.includes("node_modules/three/")) return "vendor-three";
           if (id.includes("node_modules/zod/") || (id.includes("packages/protocol/src/") && !id.includes("/bowling/"))) return "protocol";
