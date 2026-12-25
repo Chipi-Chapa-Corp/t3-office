@@ -1229,51 +1229,46 @@ export class HostRegistry {
 
   async refreshHost(hostId: string): Promise<void> {
     const adapter = this.#adapters.get(hostId);
-    if (!adapter || this.#disabledHostIds.has(hostId)) return;
+    if (!adapter) return;
+    if (this.#disabledHostIds.has(hostId)) {
+      if (this.#summaries.has(hostId)) return;
+      this.#summaries.set(hostId, {
+        id: adapter.id,
+        name: adapter.name,
+        ownerName: adapter.ownerName,
+        mode: adapter.mode,
+        connected: false,
+        enabled: false,
+        speechAvailable: false,
+        ttsAvailable: false,
+        projects: [],
+        providers: [],
+        threadsCount: 0,
+        lastError: null,
+      });
+      this.#emitChangeIfNeeded();
+      return;
+    }
     const { summary, threads } = await adapter.refresh();
+    if (this.#adapters.get(hostId) !== adapter) return;
     this.#summaries.set(hostId, summary);
     this.#seatThreads(hostId, threads);
     this.#emitChangeIfNeeded();
   }
 
   async refreshAll(): Promise<void> {
-    const entries = Array.from(this.#adapters.entries());
-    await Promise.all(
-      entries.map(async ([id, adapter]) => {
-        if (this.#disabledHostIds.has(id)) {
-          if (!this.#summaries.has(id)) {
-            this.#summaries.set(id, {
-              id: adapter.id,
-              name: adapter.name,
-              ownerName: adapter.ownerName,
-              mode: adapter.mode,
-              connected: false,
-              enabled: false,
-              speechAvailable: false,
-              ttsAvailable: false,
-              projects: [],
-              providers: [],
-              threadsCount: 0,
-              lastError: null,
-            });
-          }
-          return;
-        }
-        const { summary, threads } = await adapter.refresh();
-        this.#summaries.set(id, summary);
-        this.#seatThreads(id, threads);
-      }),
-    );
-    this.#emitChangeIfNeeded();
+    await Promise.all(Array.from(this.#adapters.keys(), (id) => this.refreshHost(id)));
   }
 
   startPolling(intervalMs = 4000): void {
     if (this.#refreshTimer) return;
-    let isRefreshing = false;
+    const refreshing = new Set<string>();
     this.#refreshTimer = setInterval(() => {
-      if (isRefreshing) return;
-      isRefreshing = true;
-      void this.refreshAll().finally(() => (isRefreshing = false));
+      for (const id of this.#adapters.keys()) {
+        if (refreshing.has(id)) continue;
+        refreshing.add(id);
+        void this.refreshHost(id).finally(() => refreshing.delete(id));
+      }
     }, intervalMs);
   }
 
