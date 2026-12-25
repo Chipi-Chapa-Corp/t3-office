@@ -42,7 +42,7 @@ function worldOf(root: THREE.Object3D, supports: readonly Collider[], groundAt: 
 function castAgainst(root: THREE.Object3D, around: THREE.Box3, toward: THREE.Vector3): (from: THREE.Vector3) => number {
   const cells = new Map<number, THREE.Triangle[]>();
   const keyOf = (u: number, v: number) => u * 1024 + v;
-  const cellOf = (value: number) => Math.floor(value / 0.12);
+  const cellOf = (value: number) => Math.floor(value / 0.04);
   const across = ({ x, z }: THREE.Vector3) => x * toward.z - z * toward.x;
   root.traverse((mesh) => {
     if (!(mesh instanceof THREE.Mesh) || !new THREE.Box3().setFromObject(mesh).intersectsBox(around)) return;

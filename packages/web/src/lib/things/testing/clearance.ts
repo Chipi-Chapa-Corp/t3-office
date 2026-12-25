@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type Grid, depthAt, fill, gridAround, sharedCells, windowAround } from "../../physics/testing/solid.ts";
+import { type Grid, type Point, depthAt, fill, gridAround, isAnyFull, sharedCells, windowAround } from "../../physics/testing/solid.ts";
 import { type Doll, PARTS, type Part } from "../../people/testing/doll.ts";
 import { KIT_UNIT, type PackedGeometry } from "../../world/kitFormat.ts";
 import type { Carver } from "../../world/carver.ts";
@@ -22,13 +22,15 @@ export interface Solid {
   readonly triangles: Float32Array;
   readonly grid: Grid;
   readonly isFull: Uint8Array;
+  readonly depths: Float64Array;
 }
 
 export function solidOf(triangles: Float32Array): Solid {
   const { size } = gridAround(triangles, 0.01, 0);
   const cell = THREE.MathUtils.clamp((Math.max(...size) * 0.01) / 70, 0.004, 0.013);
   const grid = gridAround(triangles, cell, MARGIN);
-  return { triangles, grid, isFull: fill(grid, triangles) };
+  const isFull = fill(grid, triangles);
+  return { triangles, grid, isFull, depths: new Float64Array(isFull.length) };
 }
 
 export function solidOfCarving(make: () => Carver): Solid {
@@ -69,15 +71,21 @@ function limbOf(part: Part, at: THREE.Vector3, { arms, gait, scale }: BearerBody
   return { limb: along.distanceTo(hand) < WRIST * scale ? "hand" : "forearm", side };
 }
 
-function overlap({ grid, isFull }: Solid, part: Part, triangles: Float32Array, toWorld: THREE.Matrix4, body: BearerBody): Cut[] {
+function depthIn({ grid, isFull, depths }: Solid, cell: Point): number {
+  const at = cell[0] + grid.size[0] * (cell[1] + grid.size[1] * cell[2]);
+  return (depths[at] ||= depthAt(grid, isFull, cell));
+}
+
+function overlap(solid: Solid, part: Part, triangles: Float32Array, toWorld: THREE.Matrix4, body: BearerBody): Cut[] {
+  const { grid, isFull } = solid;
   const reached = windowAround(grid, triangles);
-  if (!reached) return [];
+  if (!reached || !isAnyFull(grid, isFull, reached)) return [];
   const person = fill(reached.grid, triangles);
   const found = new Map<string, Cut>();
   for (const cell of sharedCells(grid, isFull, reached, person)) {
     spot.set(...cell).addScalar(0.5).multiplyScalar(grid.cell).add(corner.set(...reached.grid.low)).applyMatrix4(toWorld);
     const { limb, side } = limbOf(part, spot, body);
-    const inThing = depthAt(grid, isFull, [cell[0] + reached.from[0], cell[1] + reached.from[1], cell[2] + reached.from[2]]);
+    const inThing = depthIn(solid, [cell[0] + reached.from[0], cell[1] + reached.from[1], cell[2] + reached.from[2]]);
     const depth = limb === "hand" ? inThing : Math.max(inThing, depthAt(reached.grid, person, cell));
     if (depth > (found.get(limb + side)?.depth ?? 0)) found.set(limb + side, { limb, side, depth });
   }
