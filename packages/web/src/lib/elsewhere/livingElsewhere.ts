@@ -28,7 +28,7 @@ import { Voices } from "./voices.ts";
 export const STANCE: Stance = { x: ELSEWHERE_X * WORLD_SCALE, y: 0, z: 0, rotY: 0 };
 const REACH = ELSEWHERE_REACH * WORLD_SCALE;
 const EVERYWHERE: Quad = { x0: -REACH, x1: REACH, z0: -REACH, z1: REACH };
-const NOWHERE: FloorPiece = { quad: { x0: 1, x1: -1, z0: 1, z1: -1 }, rise: [0, 0, 0, 0] };
+export const NOWHERE: FloorPiece = { quad: { x0: 1, x1: -1, z0: 1, z1: -1 }, rise: [0, 0, 0, 0] };
 const IN_WORLD = new THREE.Matrix4().makeTranslation(STANCE.x, STANCE.y, STANCE.z);
 const CARRIES = 26;
 const REACHES = { down: 0.5, up: 2.2 } as const;

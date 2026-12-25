@@ -55,6 +55,14 @@ function synthWall(a: Carver): void {
   }
 }
 
+function gap(a: Carver): void {
+  a.box([1.16, 0.006, 1.5], [0, -0.003, 1.6], 0x07090d);
+  for (const [w, x, z] of [[1.1, 0, 0.89], [1.1, 0, 2.31]] as const) a.box([w, 0.008, 0.012], [x, -0.008, z], 0x40e0c8, 0, LIT);
+  for (const x of SIDES) a.box([0.012, 0.008, 1.42], [x * 0.55, -0.008, 1.6], 0x40e0c8, 0, LIT);
+  for (let i = 0; i < 5; i += 1) a.box([0.9 - i * 0.16, 0.008, 0.007], [0, -0.008, 1.6 + (i % 2 ? 0.1 : -0.1) * (i + 1)], 0x1d6f68, 0, LIT);
+  for (let i = 0; i < 4; i += 1) a.tube([[-0.42 + i * 0.27, -0.01, 2.3], [-0.38 + i * 0.27, -0.05, 1.9], [-0.44 + i * 0.27, -0.01, 1.3 - i * 0.1]], 0.012, CORDS[i]!, 5);
+}
+
 function sequencer(a: Carver): void {
   a.box([1.2, 0.42, 0.68], [0, -0.23, 0.36], WALNUT, 0.012);
   a.box([1.22, 0.46, 0.05], [0, -0.23, 0.72], OAK, 0.01);
@@ -208,6 +216,9 @@ export const SYNTH_BUILDER_PROPS: Recipes = {
   synth_sequencer: made(64, sequencer, 0.3),
   synth_pad: made(65, (a) => pad(a, 0x3a4660, false), 0),
   synth_pad_on: made(65, (a) => pad(a, 0x40e0c8, true), 0),
+  synth_answer: made(78, (a) => a.ball(0.022, [0, 0, 0], 0x40e0c8, 2, LIT), 0),
+  synth_clash: made(78, (a) => a.ball(0.022, [0, 0, 0], 0xff4f3c, 2, LIT), 0),
+  synth_gap: made(79, gap, 0),
   synth_pad_now: made(65, (a) => pad(a, WHITE, true), 0),
   synth_iron: made(76, iron, 0),
   synth_keys: made(66, keyboardStand, 0.3),

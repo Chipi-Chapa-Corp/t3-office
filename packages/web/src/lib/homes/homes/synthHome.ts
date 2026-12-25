@@ -1,6 +1,8 @@
 import type { LiveRoom, Piece, Ring } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { BEHIND_THE_RACK, UNISON } from "../flats/synth_builder/behind_the_rack/name.ts";
 import { type Fitting, STILL } from "../fittings/fitting.ts";
+import { beside } from "../fittings/household.ts";
 import { plume } from "../fittings/plume.ts";
 import { hiss, ringOf, tone } from "../../audio/rings.ts";
 import { everyBeat, Glide, switchBy, whenRung } from "../fittings/switches.ts";
@@ -12,8 +14,13 @@ const LEVELS = [0.5, 1, 0.12] as const;
 const FIRST_PATTERN = 0b10010101;
 const LEAF_NOTES = [523.25, 587.33, 659.25, 783.99] as const;
 const SOLDERS_FOR = 6;
+const LEAVE_ROOM = [0b01010101, 0b10101010] as const;
+const RACK = { half: 0.6, deep: 0.25, opens: 0.6, seconds: 1.4 } as const;
 
 const SMOKE = ringOf([], [hiss(5200, 0.05, 0.5), hiss(800, 0.03, 0.6)]);
+const THUD = ringOf([tone(74, 0.05, 0.16, { shape: "triangle", to: 52 })]);
+const HINGE = ringOf([tone(190, 0.05, 0.9, { shape: "sawtooth", to: 290 }), tone(96, 0.12, 0.2, { after: 0.85 })]);
+const answers = PENTATONIC.map((pitch) => ringOf([tone(pitch * 1.5, 0.028, 0.6), tone(pitch * 3, 0.008, 0.3)]));
 const BUTTON = ringOf([tone(900, 0.05, 0.04, { shape: "square", to: 500 })]);
 
 function voice(pitch: number, level: number, isBright: boolean): Ring {
@@ -32,17 +39,27 @@ export interface Studio {
   readonly filter: Vec;
   readonly speaker: Vec;
   readonly plant: Vec;
+  readonly rack: Piece;
+  readonly gap: Piece;
 }
 
-export function sequencer({ pads, tempo, filter, speaker, plant }: Studio): Fitting {
+function swung(rack: Piece, share: number): Piece {
+  const [hinge, turn] = [beside(rack, [RACK.half, 0, RACK.deep]), (rack.turn ?? 0) + share * RACK.opens];
+  return { ...rack, at: beside({ at: hinge, turn }, [-RACK.half, 0, -RACK.deep]), turn };
+}
+
+export function sequencer({ pads, tempo, filter, speaker, plant, rack, gap }: Studio): Fitting {
+  const lamp = (asset: string): Piece => ({ asset, at: beside(rack, [0, 2.26, 0.3]) });
   return {
     ...STILL,
-    moving: Object.fromEntries(pads.map((pad, i) => [`pad${i}`, pad])),
+    pieces: [gap],
+    moving: { ...Object.fromEntries(pads.map((pad, i) => [`pad${i}`, pad])), rack, answer: lamp("synth_answer"), clash: lamp("synth_clash") },
     run(live) {
-      const beat = everyBeat(1);
+      const [beat, open] = [everyBeat(1), new Glide()];
+      let isAjar = false;
       const [turned, touched] = [whenRung(live, "tempo"), whenRung(live, "leaf")];
       const heard = [whenRung(live, "steps"), whenRung(live, "bright"), whenRung(live, "level")];
-      return ({ clock, guests }) => {
+      return ({ clock, dt, guests }) => {
         const pattern = numberIn(live, "steps", FIRST_PATTERN);
         const pace = numberIn(live, "tempo", 0);
         const loudness = numberIn(live, "level", 0);
@@ -52,7 +69,23 @@ export function sequencer({ pads, tempo, filter, speaker, plant }: Studio): Fitt
         const isSet = (pad: number) => ((pattern >> pad) & 1) === 1;
         pads.forEach((_, i) => live.move(`pad${i}`, { ...pads[i]!, asset: isSet(i) ? (i === step ? "synth_pad_now" : "synth_pad_on") : "synth_pad" }));
         const bar = Math.floor(nth / STEP_PADS);
-        beat(nth, () => isSet(step) && live.play(voice(PENTATONIC[(step * 3 + bar * 2) % PENTATONIC.length]! / 2, LEVELS[loudness]!, isBright), speaker));
+        const isTogether = live.noteFrom(BEHIND_THE_RACK, String(live.room.seed), UNISON) !== null;
+        const late = isTogether ? step : (step + STEP_PADS - 1) % STEP_PADS;
+        const isClashing = !isTogether && isSet(step);
+        beat(nth, () => {
+          if (isSet(step)) live.play(voice(PENTATONIC[(step * 3 + bar * 2) % PENTATONIC.length]! / 2, LEVELS[loudness]!, isBright), speaker);
+          if (isSet(late)) live.play(isClashing ? THUD : answers[(late * 3 + bar * 2) % PENTATONIC.length]!, rack.at);
+        });
+        live.show("answer", isSet(late) && !isClashing);
+        live.show("clash", isSet(late) && isClashing);
+        const isOpen = LEAVE_ROOM.some((loop) => loop === pattern);
+        if (isOpen !== isAjar) live.play(HINGE, rack.at);
+        isAjar = isOpen;
+        live.move("rack", swung(rack, open.toward(isOpen ? 1 : 0, dt, RACK.seconds)));
+        if (isOpen) {
+          live.prepare(BEHIND_THE_RACK);
+          live.offer({ at: beside(rack, [0, 1.2, 0.75]), verb: "Climb in behind the rack", press: () => live.enter(BEHIND_THE_RACK, String(live.room.seed)) });
+        }
         for (const ring of heard) ring(() => live.play(BUTTON, tempo));
         turned(() => live.play(BUTTON, tempo));
         touched(() => {

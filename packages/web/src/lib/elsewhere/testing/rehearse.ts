@@ -9,7 +9,7 @@ import type { Deed, Piece, Ring, VenuePack } from "../../venues/venue.ts";
 import { type FloorPiece, Floors, type Foothold } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Air, Arrival, Elsewhere, LiveElsewhere, Setting } from "../elsewhere.ts";
-import { collideBlock, STANCE } from "../livingElsewhere.ts";
+import { collideBlock, NOWHERE, STANCE } from "../livingElsewhere.ts";
 
 const DT = 1 / 30;
 const PACE = 3.2;
@@ -123,6 +123,11 @@ export class Rehearsal {
     return this.#within().map(({ verb }) => verb);
   }
 
+  stand(at: Vec): void {
+    this.#put({ at, turn: 0 });
+    this.#step();
+  }
+
   wait(seconds: number): void {
     for (let left = seconds; left > 0; left -= DT) {
       this.#move(0, 0);
@@ -192,7 +197,7 @@ export class Rehearsal {
   }
 
   #layFloors(): void {
-    this.#floors.stand({ ...STANCE, pits: [EVERYWHERE], pieces: [...this.#setting.floors, ...[...this.#footings.values()].filter((piece) => piece !== null)] });
+    this.#floors.stand({ ...STANCE, pits: [EVERYWHERE], pieces: [...this.#setting.floors, ...[...this.#footings.values()].map((piece) => piece ?? NOWHERE)] });
   }
 
   #put({ at: [across, up, out], turn }: Arrival): void {

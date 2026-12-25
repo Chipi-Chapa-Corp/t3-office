@@ -9,6 +9,7 @@ import { type LivingVenue, raiseVenue, standPiece } from "../venues/livingVenue.
 import { joinKits, KIT_UNIT, packModel } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { type Household, moveIn } from "./fittings/fitting.ts";
+import { beside } from "./fittings/household.ts";
 import type { Window } from "./flat.ts";
 import { DAYLIGHT } from "./furnishing.ts";
 import { shapeSynthBuilder, synthBuilder } from "./homes/synthBuilder.ts";
@@ -226,6 +227,28 @@ describe.each([
     expect([...own].filter((asset) => !brought.some(({ name }) => name === asset))).toEqual([]);
     expect(models[pack]!.filter(({ name }) => !own.has(name) && !/_pad_/.test(name)).map(({ name }) => name)).toEqual([]);
     expect(brought.filter(({ name }) => own.has(name) || /_pad_/.test(name)).reduce((sum, { geometry }) => sum + geometry.position.length / 4, 0)).toBeLessThan(MOST_CORNERS);
+  });
+});
+
+describe("Juno's loop", () => {
+  it("answers one step late, and the rack opens for whoever leaves room for the answer", () => {
+    const room = live(synthBuilder());
+    const open = () => room.deeds().some(({ verb }) => verb === "Climb in behind the rack");
+    const setLoop = (pattern: number) => {
+      room.notes.set("loop_steps", { id: "loop_steps", work: String(pattern), by: "you", at: 0 });
+      room.step(3);
+      return open();
+    };
+    expect([0b11111111, 0b10010101, 0b11001100, 0b00000001].map(setLoop)).toEqual([false, false, false, false]);
+    expect([0b01010101, 0b10101010].map(setLoop)).toEqual([true, true]);
+    const rack = room.shown.get("loop_rack") as Piece;
+    const [edge, hinge] = [-0.6, 0.6].map((across) => beside(rack, [across, 0, 0.3]));
+    const swing = new THREE.Line3(new THREE.Vector3(edge![0], 0, edge![2]), new THREE.Vector3(hinge![0], 0, hinge![2]));
+    const seat = new THREE.Vector3(2.4, 0, -2.2);
+    expect(swing.closestPointToPoint(seat, true, new THREE.Vector3()).distanceTo(seat), "room for Juno at the wall").toBeGreaterThan(0.3);
+    room.press("Climb in behind the rack");
+    expect(room.enter).toHaveBeenCalledWith("behind_the_rack", String(ROOM.seed));
+    expect(setLoop(0b01010111)).toBe(false);
   });
 });
 
