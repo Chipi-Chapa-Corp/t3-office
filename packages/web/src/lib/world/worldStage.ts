@@ -355,6 +355,7 @@ export class WorldStage {
   #runEggs({ eggs, venues, place, layout, clockSec, day, rain, focus }: StageFrame, dt: number): void {
     if (!this.#kit || !eggs || !venues) return;
     const exterior = this.#exterior!;
+    if (!this.#eggPackage && place.office.isIndoor(focus.x, focus.z)) return;
     if (!this.#eggPackage || this.#eggPackage.isWorthRetrying) this.#eggPackage = orderEggs();
     this.#eggPackage.unpack();
     const { opened } = this.#eggPackage;
