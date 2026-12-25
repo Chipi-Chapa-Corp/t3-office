@@ -21,6 +21,7 @@ export const VENUES: readonly VenueFront[] = [
   { name: "ramen", trade: "RAMEN" },
   { name: "pizza", trade: "PIZZA" },
   { name: "records", trade: "RECORDS", hall: RECORD_HALL },
+  { name: "laundrette", trade: "LAUNDRY" },
   { name: "car_rental", trade: "CAR RENTAL" },
   { name: "pets", trade: "PETS", hall: planStorefront(PET_SHOP) },
   { name: "bowling", trade: "BOWLING", hall: BOWLING_HALL },

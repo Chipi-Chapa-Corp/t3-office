@@ -49,11 +49,15 @@ const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>("./*/models.ts")
 const venues = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
 const packs = new Map<string, { readonly bytes: ArrayBuffer; readonly corners: number }>();
 let place: Neighbourhood;
+let mile: Ward;
 
 beforeAll(async () => {
   stubBrowser();
   const layout = createMap(3, 3);
   place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  const longTown = drawTown({ ...createMap(4, 7), quarters: ["the-mile"] });
+  await walkInto(longTown, longTown.quarters[0]!);
+  mile = longTown.quarters[0]!.standing!.ward;
   for (const { name } of VENUES) {
     const { MODELS } = await modelsOf[`./${name}/models.ts`]!();
     const shaded = vi.spyOn(VoxelShade.prototype, "openness");
@@ -69,7 +73,7 @@ const roomIn = (place: Shop | Hall): Room => ("plan" in place ? hallPremisesOf([
 const openPack = (name: string) => openVenue(packs.get(name)!.bytes);
 
 function shopOf(trade: string): Shop {
-  return place.shops.list.find((shop) => shop.trade === trade)!;
+  return [...place.shops.list, ...mile.shops.list].find((shop) => shop.trade === trade)!;
 }
 
 interface Address {
@@ -108,7 +112,7 @@ function raise(name: string, shop: Stance, room: Room, opened: OpenVenue): Livin
 }
 
 function wallsOf(shop: Shop): Collider[] {
-  return place.town.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
+  return (mile.shops.list.includes(shop) ? mile : place.town).colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
 }
 
 const standsIn = (level: number) => ({ bottom, top }: Collider) => top - STEP_UP_HEIGHT > level && bottom < level + BODY_SLAB.to;
