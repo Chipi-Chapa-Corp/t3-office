@@ -17,6 +17,10 @@ export interface ActiveMiniGame {
   readonly opponents: readonly string[];
 }
 
+export function isRunWon(score: number, rivalScore: number, isGoalReached: boolean): boolean {
+  return rivalScore > 0 ? score >= rivalScore : isGoalReached;
+}
+
 export function isMiniGameFurniture(
   kind: FurnitureKind,
 ): kind is ActiveMiniGame["kind"] {

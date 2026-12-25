@@ -349,6 +349,7 @@ export class DiscordGuildAccessGuard {
       return false;
     }
 
+    let hasDiscordAnswered = true;
     for (const guildId of allowedGuilds) {
       try {
         const res = await fetch(
@@ -366,15 +367,14 @@ export class DiscordGuildAccessGuard {
           });
           return true;
         }
+        if (res.status === 429 || res.status >= 500) hasDiscordAnswered = false;
       } catch {
-        void 0;
+        hasDiscordAnswered = false;
       }
     }
 
-    this.#memberCache.set(userId, {
-      allowed: false,
-      expiresAt: now + 30_000,
-    });
-    return false;
+    const allowed = !hasDiscordAnswered && cached?.allowed === true;
+    this.#memberCache.set(userId, { allowed, expiresAt: now + 30_000 });
+    return allowed;
   }
 }

@@ -24,6 +24,7 @@ const LiveSessionSchema = z.object({
       actorId: z.string(),
       actorName: z.string(),
       updatedAt: z.number(),
+      left: z.array(z.string()).default([]),
     }),
   ),
   deliveredGameMessages: z.array(

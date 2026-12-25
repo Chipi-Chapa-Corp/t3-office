@@ -1817,6 +1817,12 @@ export function App() {
     return map;
   }, [hosts]);
 
+  useEffect(() => {
+    if (recording) return;
+    micRef.current?.stop();
+    micRef.current = null;
+  }, [recording]);
+
   const handleToggleVoice = useCallback((autoSendOnStop = false) => {
     soundEngine.unlock();
     if (recordingRef.current) {

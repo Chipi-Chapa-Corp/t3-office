@@ -26,6 +26,7 @@ import "./MiniGameQTE.css";
 
 import {
   isMiniGameFurniture,
+  isRunWon,
   type ActiveMiniGame,
   type MiniGameMatchEvent,
 } from "../lib/miniGameTypes.ts";
@@ -423,7 +424,7 @@ function useTableMatch(params: {
 
     return () => {
       if (phaseRef.current === "playing") {
-        sendTableState("table_snapshot", { state: getLiveSnapshotRef.current?.() ?? {} });
+        sendTableState("table_snapshot", { state: getLiveSnapshotRef.current?.() ?? {}, isLeaving: true });
       }
     };
   }, [furnitureId, kind, myId, playerName, seatCount, sendTableState]);
@@ -2966,13 +2967,13 @@ function SynthJamGame(props: MiniGameQTEProps) {
     (finalScore: number, bestCombo: number) => {
       if (finishedRef.current) return;
       finishedRef.current = true;
-      const won = isPvp ? finalScore >= rivalScoreRef.current : finalScore >= 24;
+      const won = isRunWon(finalScore, rivalScoreRef.current, finalScore >= 24);
       const summary = `${game.playerName} · ${finalScore} pts (${bestCombo}x)`;
       setDoneSummary(summary);
       soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, finalScore, won, summary);
     },
-    [game.furnitureId, game.playerName, isPvp, onFinish, soundEngine],
+    [game.furnitureId, game.playerName, onFinish, soundEngine],
   );
 
   useEffect(() => {
@@ -3508,13 +3509,13 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
     (finalScore: number, reachedWave: number) => {
       if (finishedRef.current) return;
       finishedRef.current = true;
-      const won = isPvp ? finalScore >= rivalScoreRef.current : finalScore >= 120 || reachedWave >= 3;
+      const won = isRunWon(finalScore, rivalScoreRef.current, finalScore >= 120 || reachedWave >= 3);
       const summary = `${game.playerName} · ${finalScore} pts (W${reachedWave})`;
       setDoneSummary(summary);
       soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, finalScore, won, summary);
     },
-    [game.furnitureId, game.playerName, isPvp, onFinish, soundEngine],
+    [game.furnitureId, game.playerName, onFinish, soundEngine],
   );
 
   useEffect(() => {

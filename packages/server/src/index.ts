@@ -87,6 +87,7 @@ import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
 import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
+import { clearedTable, isDeserted, isShownTo, saveMatch, type SavedMatch } from "./tableMatches.ts";
 import { handleReadAloud } from "./readAloud.ts";
 import { sumUp } from "./digest.ts";
 import { Mail } from "./mail.ts";
@@ -411,16 +412,7 @@ export async function startOfficeServer(
   }
   const chessMoveById = new Map<string, number>();
   const highScoreById = new Map<string, { score: number; holder: string }>();
-  const savedMinigameSnapshots = new Map<
-    string,
-    {
-      readonly kind: FurnitureKind;
-      readonly payload: Record<string, unknown>;
-      readonly actorId: string;
-      readonly actorName: string;
-      readonly updatedAt: number;
-    }
-  >();
+  const savedMinigameSnapshots = new Map<string, SavedMatch>();
   const deliveredGameMessages = new Map<
     string,
     { readonly deliveredAt: number; readonly event: MinigameEventMessage | null }
@@ -4424,22 +4416,11 @@ export async function startOfficeServer(
       if (evType === "return_lobby" || evType === "end_game" || evType === "match_lobby") {
         savedMinigameSnapshots.delete(item.id);
       } else if (evType === "spectate_sync" || evType === "table_snapshot") {
-        if (msg.payload.phase === "playing") {
-          savedMinigameSnapshots.set(item.id, {
-            kind: msg.kind,
-            payload: {
-              ...msg.payload,
-              type: "spectate_sync",
-              senderId: "server-snapshot",
-            },
-            actorId: "server-snapshot",
-            actorName: "T3 Office",
-            updatedAt: now,
-          });
-        }
+        const saved = saveMatch(savedMinigameSnapshots.get(item.id), { kind: msg.kind, payload: msg.payload, playerId: avatarId, now });
+        if (saved) savedMinigameSnapshots.set(item.id, saved);
       } else if (evType === "spectate_request") {
         const saved = savedMinigameSnapshots.get(item.id);
-        if (saved && saved.kind === msg.kind) {
+        if (saved && saved.kind === msg.kind && isShownTo(saved, avatarId, now)) {
           sendTo(ws, {
             type: "minigame_event",
             furnitureId: item.id,
@@ -4464,6 +4445,13 @@ export async function startOfficeServer(
       };
       if (msg.deliveryId !== undefined) recordGameMessageDelivery(ws, msg.deliveryId, event);
       broadcast(event);
+      const match = savedMinigameSnapshots.get(item.id);
+      if (msg.payload.isLeaving === true && match && isDeserted(match)) {
+        const { kind, actorId, actorName } = match;
+        const payload = clearedTable(match);
+        activityTracker.recordMinigameEvent(item, actorId, actorName, payload, now);
+        broadcast({ type: "minigame_event", furnitureId: item.id, kind, actorId, actorName, payload, timestamp: now });
+      }
     }
   }
 
