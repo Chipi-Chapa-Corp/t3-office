@@ -140,7 +140,7 @@ const JUKEBOX_GAIN = 0.6;
 const NEEDLE_LEAD_SECONDS = 0.05;
 const TENSION_GLIDE_SECONDS = 4;
 const LOOP_FADE_SECONDS = 0.35;
-const STEP_SOUNDS = { wood: "stepWood", stone: "stepStone", grass: "stepGrass" } as const;
+const STEP_SOUNDS = { wood: "stepWood", stone: "stepStone", grass: "stepGrass", water: "stepWater" } as const;
 const RIGHT_HERE: HeardSound = { gain: 1, pan: 0, cutoff: 15000, echo: 0.2, delay: 0 };
 const UNHEARD: HeardSound = { ...RIGHT_HERE, gain: 0, echo: 0 };
 

@@ -40,7 +40,7 @@ export interface AcousticMap {
   readonly terrace: AcousticSpace;
 }
 
-export type OpenGround = "wood" | "stone" | "grass";
+export type OpenGround = "wood" | "stone" | "grass" | "water";
 
 export interface HeardSound {
   readonly gain: number;

@@ -95,6 +95,11 @@ describe.each(QuarterNameSchema.options)("the quarter %s", (name) => {
           expect(Math.max(...heights), `${hall.venue} at ${hall.x.toFixed(1)}, ${hall.z.toFixed(1)}`).toBeLessThan(floor);
         }
       }
+      for (const { quad: { x0, x1, z0, z1 }, low, high } of hall.plan.wings.flatMap(({ spaces }) => spaces)) {
+        const { x, z } = toWorldSpot(hall, (x0 + x1) / 2, (z0 + z1) / 2);
+        const within = surfaces.map((surface) => highestAt(surface, x, z) - hall.y).filter((height) => height > low && height < high);
+        expect(within, `a wing of ${hall.venue} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toEqual([]);
+      }
     }
   });
 

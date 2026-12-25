@@ -12,6 +12,7 @@ const FIRST = { halfWidth: 1.45, length: 2.6, height: 2.3 } as const;
 const GROWS = { halfWidth: 0.17, length: 0.28, height: 0.26 } as const;
 export const NICHE = { up: 1.04, tall: 0.5, deep: 0.4 } as const;
 const ROOF = 0.86;
+const EYES = { fromBricks: 0.14, inPassage: 0.12, opensBy: 2, underCrown: 0.95 } as const;
 export const OVERLAP = 1.04;
 
 export interface Chamber {
@@ -27,6 +28,7 @@ export interface OldKiln {
   readonly pieces: readonly FloorPiece[];
   readonly spaces: readonly Space[];
   readonly chambers: readonly Chamber[];
+  roomForEyes(out: number, up: number): number;
 }
 
 export interface Vault {
@@ -90,5 +92,12 @@ export function digOldKiln(sunk: (clock: number) => number): OldKiln {
     front = back;
     return chamber;
   });
-  return { pit: shaft, pieces, spaces, chambers };
+  const roomForEyes = (out: number, up: number): number => {
+    const chamber = chambers.find(({ out: [back, front] }) => out > back && out < front);
+    if (!chamber) return EYES.inPassage + Math.max(0, out - shaft.z0) * EYES.opensBy;
+    const [back, front] = chamber.out;
+    const wall = wallAt(chamber, Math.min(up - chamber.floor, chamber.height * EYES.underCrown)) - EYES.fromBricks;
+    return Math.min(wall, EYES.inPassage + Math.max(0, Math.min(out - back, front - out) - EYES.fromBricks) * EYES.opensBy);
+  };
+  return { pit: shaft, pieces, spaces, chambers, roomForEyes };
 }

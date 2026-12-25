@@ -179,6 +179,7 @@ import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { snipHair } from "../lib/world/snip.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
+import { WATER_Y } from "../lib/world/parkLayout.ts";
 import { inQuad, type Placement } from "../lib/world/plan.ts";
 import { BURNER, HEARD_FROM, HONK, QUACK, TOWER_BELL, TRAM_BELL } from "../lib/world/townSounds.ts";
 import { type MouseMode, ORBIT_FOV, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
@@ -517,6 +518,7 @@ interface PlayerMeshRig {
   fallen: number;
   currentYaw: number;
   floorY: number;
+  isWading: boolean;
 }
 
 const DELETE_RING_GEO = new THREE.RingGeometry(0.46, 0.54, 32);
@@ -962,6 +964,7 @@ function createPlayerRig(
     fallen: 0,
     currentYaw: initYaw,
     floorY: 0,
+    isWading: false,
   };
   return rig;
 }
@@ -4942,7 +4945,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rain: smoothAtmoRef.current.rain,
           benches: propsRef.current.benchStore,
           heightAt: (x, z) => sampleGroundHeight(ground, x, z),
-          solidsNear: (x, y) => [...collidersRef.current.around(x, y), ...things.stage.colliders.around(x, y), ...bodies],
+          solidsNear: (x, y) => [...collidersRef.current.around(x, y), ...place.open.water, ...things.stage.colliders.around(x, y), ...bodies],
         },
         { yaw: cameraYawRef, pitch: cameraPitchRef, zoom: zoomRef },
         viewpoint,
@@ -5455,6 +5458,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         buildings: gate.isAway ? [] : exteriorRef.current?.open.buildings ?? [],
         solids: gate.living?.colliders ?? collidersRef.current,
         space: gate.living?.spaceAt(cameraTargetRef.current) ?? null,
+        vault: exteriorRef.current?.vaultOver(cameraTargetRef.current) ?? null,
         floorAt: (x, z, below) => sampleFloorUnder(getGroundWorld(), x, below, z, epochSec),
         room: exteriorRef.current?.shelterAt(cameraTargetRef.current.x, cameraTargetRef.current.z, cameraTargetRef.current.y) ?? null,
         leastPitchAt: (focus, yaw) => exteriorRef.current?.leastPitchAt(focus, yaw) ?? ANY_PITCH,
@@ -5907,6 +5911,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           } else {
             rig.root.position.y = rig.floorY + wasAboveFloor + (aboveFloor - wasAboveFloor) * settling;
           }
+          const isWading = footing < 0 && rig.root.position.y < WATER_Y;
+          if (isWading && !rig.isWading) things.effects.plunge(rig.root.position.clone().setY(WATER_Y));
+          rig.isWading = isWading;
 
           const mvx = rig.root.position.x - rig.lastX;
           const mvz = rig.root.position.z - rig.lastZ;

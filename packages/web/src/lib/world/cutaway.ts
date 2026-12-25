@@ -16,6 +16,7 @@ const DOORWAY = 0.22;
 const BEHIND_THE_ROOM = 0.35 + SHOP.wall;
 const PARTY_WALL = SHOP.wall + 0.06;
 const OVERHANG = 0.4;
+const HIGHEST_WALLS = 3.2;
 
 export const WHOLE = { unit: 16, steps: 15 } as const;
 
@@ -104,9 +105,11 @@ float isSeenThroughCut(vec3 spot) {
 }
 `;
 
-function isWithin(room: Room, { x, y, z }: THREE.Vector3): boolean {
+const cutOf = (room: Room, focus: THREE.Vector3) => Math.min(room.height, focus.y - room.y + HIGHEST_WALLS) - UNDER_THE_CEILING;
+
+function isWithin(room: Room, { x, y, z }: THREE.Vector3, focus: THREE.Vector3): boolean {
   const { across, out } = toLocalSpot(room, x, z);
-  return Math.abs(across) < room.halfWidth && out < SHOP.front && out > room.back && y - room.y < room.height - UNDER_THE_CEILING;
+  return Math.abs(across) < room.halfWidth && out < SHOP.front && out > room.back && y - room.y < cutOf(room, focus);
 }
 
 export class Cutaway {
@@ -125,12 +128,12 @@ export class Cutaway {
 
   update(camera: THREE.Vector3, focus: THREE.Vector3, isHidden: boolean, room: Room | null, buildings: readonly Building[], peek: Peek, dt: number): void {
     const isShut = peek === "shut" || camera.distanceTo(focus) < CLOSE_UP;
-    const wanted = room && !isWithin(room, camera) && Math.hypot(camera.x - focus.x, camera.z - focus.z) > 0.3 ? room : null;
+    const wanted = room && !isWithin(room, camera, focus) && Math.hypot(camera.x - focus.x, camera.z - focus.z) > 0.3 ? room : null;
     if (wanted && wanted !== this.#room) {
       if (wanted.building !== this.#room?.building) this.#open = 0;
       this.#room = wanted;
       const { left, right } = neighboursOf(wanted.building, buildings);
-      this.#sides.set(Math.min(OVERHANG, Math.max(0, left.gap) / 2), Math.min(OVERHANG, Math.max(0, right.gap) / 2)).addScalar(wanted.halfWidth + PARTY_WALL);
+      this.#sides.set(Math.min(OVERHANG, Math.max(0, left.gap) / 2), Math.min(OVERHANG, Math.max(0, right.gap) / 2)).addScalar(Math.max(wanted.halfWidth + PARTY_WALL, wanted.building.w / 2));
     }
     this.#open = THREE.MathUtils.clamp(this.#open + (wanted ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
     this.#hidden = THREE.MathUtils.clamp(this.#hidden + (isHidden ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
@@ -141,10 +144,10 @@ export class Cutaway {
     uRoomAt.value.w = this.#open;
     uRoomReach.value = 0;
     if (!this.#room) return;
-    const { x, y, z, rotY, halfWidth, back, height, canopy } = this.#room;
+    const { x, y, z, rotY, halfWidth, back, canopy } = this.#room;
     uRoomAt.value.set(x, y, z, this.#open);
     uRoomTurn.value.set(Math.cos(rotY), Math.sin(rotY));
-    uCut.value.set(height - UNDER_THE_CEILING, canopy);
+    uCut.value.set(cutOf(this.#room, focus), canopy);
     const deep = BEHIND_THE_ROOM - back;
     uRoomSize.value.set(halfWidth, back, deep);
     uRoomSides.value.copy(this.#sides);

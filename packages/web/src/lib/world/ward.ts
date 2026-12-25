@@ -7,11 +7,12 @@ import type { ThingHome } from "../things/thing.ts";
 import { canopiesOf } from "../weather/canopies.ts";
 import type { Canopy } from "../weather/rainfall.ts";
 import type { OpenHouses } from "./houses/open/openHouses.ts";
+import { wadingDepth } from "./parkLayout.ts";
 import type { Building, Disc, Placement } from "./plan.ts";
 import { SEAT_POSES } from "./seatPoses.ts";
 import { TownSeats } from "./seats.ts";
 import type { Shops } from "./shops.ts";
-import { openColliders, type OutdoorSolids } from "./solids.ts";
+import { collidePond, openColliders, type OutdoorSolids } from "./solids.ts";
 import { Sways } from "./sways.ts";
 
 const FULL_THICKNESS = 0.4;
@@ -37,6 +38,7 @@ export class Ward {
   readonly buildings: readonly Building[];
   readonly colliders: readonly Collider[];
   readonly detours: readonly Collider[];
+  readonly water: readonly Collider[];
   readonly placements: readonly Placement[];
   readonly outdoorThings: readonly ThingHome[];
   readonly things: readonly ThingHome[];
@@ -47,6 +49,7 @@ export class Ward {
   readonly canopies: readonly Canopy[];
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
+  readonly #pond: Disc | null;
 
   constructor(
     { buildings, placements, things, solids, pond, indoors }: Outdoors,
@@ -55,7 +58,9 @@ export class Ward {
   ) {
     const [blocking, shrubs, stones] = [solids.blocking, solids.shrubs, solids.stones].map(openColliders) as [Collider[], Collider[], Collider[]];
     this.colliders = blocking;
-    this.detours = [...shrubs, ...stones];
+    this.water = pond ? [collidePond(pond)] : [];
+    this.detours = [...shrubs, ...stones, ...this.water];
+    this.#pond = pond;
     this.#shrubs = new ColliderField(shrubs);
     this.#stones = new ColliderField(stones);
     this.buildings = buildings;
@@ -76,6 +81,6 @@ export class Ward {
 
   footingAt(x: number, z: number): number {
     const heights = near(this.#stones, x, z, FOOT_REACH).map(({ solid, distance }) => solid.top * Math.min(1, 1 - distance / FOOT_REACH));
-    return Math.max(0, ...heights);
+    return Math.max(0, ...heights) - wadingDepth(this.#pond, x, z);
   }
 }

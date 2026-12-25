@@ -1379,6 +1379,14 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.952 },
     { x: 0.6, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.952 },
   ],
+  rubber_duck: [
+    { x: -0.012, z: -0.088, halfW: 0, halfD: 0, round: 0.488, bottom: 0, top: 0.576 },
+    { x: 0, z: -0.013, halfW: 0.15, halfD: 0.663, round: 0, bottom: 0, top: 0.576 },
+    { x: 0, z: 0.387, halfW: 0.275, halfD: 0.063, round: 0, bottom: 0, top: 0.576 },
+    { x: 0, z: 0.187, halfW: 0.225, halfD: 0.463, round: 0, bottom: 0, top: 0.69 },
+    { x: 0, z: -0.562, halfW: 0.1, halfD: 0.112, round: 0, bottom: 0, top: 0.69 },
+    { x: -0.012, z: 0.238, halfW: 0, halfD: 0, round: 0.338, bottom: 0, top: 1.079 },
+  ],
   sad_keanu_snack: [
     { x: 0.075, z: -0.1, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 0.187 },
   ],

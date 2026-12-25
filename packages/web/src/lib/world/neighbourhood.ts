@@ -1,5 +1,6 @@
 import type { Collider, OfficeLayout } from "@t3-office/protocol";
 import type * as THREE from "three";
+import type { OpenGround } from "../audio/acoustics.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import { Fireflies } from "../park/fireflies.ts";
@@ -15,9 +16,10 @@ import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import { SAME_STOREY } from "./floors.ts";
 import type { Garden } from "./gardener.ts";
-import type { Hall } from "./halls.ts";
+import { type Hall, type Vault, vaultOver } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
+import { wadingDepth } from "./parkLayout.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
 import { boundsOf, inQuad, type Quad, type Room } from "./plan.ts";
 import { orderQuarter } from "./quarters/orderQuarter.ts";
@@ -115,6 +117,10 @@ export class Neighbourhood extends Place<Shops> {
     return standing ? (standing.ward.shops.roomAt(x, z)?.y ?? Math.max(standing.survey.levelAt(x, z), super.sampleGroundY(x, z))) : super.sampleGroundY(x, z);
   }
 
+  override getGround(x: number, z: number, y?: number): OpenGround {
+    return wadingDepth(this.garden.pond, x, z) > 0 ? "water" : super.getGround(x, z, y);
+  }
+
   protected override isPavedAt(x: number, z: number): boolean {
     const standing = this.quarters.find(({ ground }) => inQuad(ground, x, z))?.standing;
     return standing?.survey.isPavedAt(x, z) || super.isPavedAt(x, z);
@@ -153,6 +159,14 @@ export class Neighbourhood extends Place<Shops> {
 
   protected override premisesAt(x: number, z: number, y: number): Shop | Hall | null {
     return this.#open.shops.premisesAt(x, z, y);
+  }
+
+  vaultOver(focus: THREE.Vector3): Vault | null {
+    for (const hall of this.#open.shops.halls) {
+      const vault = vaultOver(hall, focus);
+      if (vault) return vault;
+    }
+    return null;
   }
 
   protected override homeAt(x: number, z: number, y: number): Room | null {

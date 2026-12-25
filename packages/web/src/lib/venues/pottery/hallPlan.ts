@@ -23,7 +23,7 @@ const sill = { x0: KILN_AT[0] - KILN.mouth.half, x1: KILN_AT[0] + KILN.mouth.hal
 
 export const POTTERY_HALL: HallPlan = {
   spaces: [INSIDE],
-  wings: [{ folder: "old_kiln", spaces: old.spaces, entry: [KILN_AT[0], KILN_AT[2]], reach: { open: 5, close: 48 } }],
+  wings: [{ folder: "old_kiln", spaces: old.spaces, entry: [KILN_AT[0], KILN_AT[2]], reach: { open: 5, close: 48 }, roomForEyes: old.roomForEyes }],
   entrance: 0,
   echo: ROOM_ECHO,
   ...encloseSpace(INSIDE, THICK, -front, [{ ...DOOR, isDoor: true }, { ...WINDOW, isDoor: false }]),

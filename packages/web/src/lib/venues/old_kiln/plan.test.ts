@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Foothold, Floors, GROUND_FLOOR } from "../../world/floors.ts";
 import { toWorldSpot } from "../../world/plan.ts";
-import { digOldKiln, sunkAt } from "./plan.ts";
+import { digOldKiln, PASSAGE, sunkAt, wallAt } from "./plan.ts";
 import { KILN, KILN_AT } from "../pottery/sizes.ts";
 import { MISSING, OLD_POTS } from "../pottery/song.ts";
 
@@ -80,6 +80,20 @@ describe("the oldest kiln", () => {
       const outside = walk(from, KILN_AT[0] + chamber.halfWidth + 3, middleOf(chamber)).at;
       expect(Math.hypot(outside.x - from.x, outside.z - from.z)).toBeLessThan(chamber.halfWidth + 0.01);
       expect(outside.floor).not.toBe(GROUND_FLOOR);
+    }
+  });
+
+  it("keeps the eyes out of the bricks, wherever one stands and however tall one is", () => {
+    for (const up of [1.4, 1.6, 1.85]) {
+      for (const { out: [back, front], floor, ...vault } of kiln.chambers) {
+        for (let out = back - 0.5; out < front; out += 0.05) {
+          const room = kiln.roomForEyes(out, floor + up);
+          expect(room).toBeGreaterThan(0);
+          if (out > back) expect(room).toBeLessThan(wallAt(vault, up) - 0.1);
+          if (out < back + 0.14) expect(room).toBeLessThan(wallAt(PASSAGE, up) - 0.08);
+        }
+        expect(kiln.roomForEyes((back + front) / 2, floor + up)).toBeGreaterThan(0.75);
+      }
     }
   });
 

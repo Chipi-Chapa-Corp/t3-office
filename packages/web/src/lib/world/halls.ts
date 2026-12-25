@@ -1,4 +1,5 @@
 import { type Collider, createCollider, WORLD_SCALE } from "@t3-office/protocol";
+import type { Vector3Like } from "three";
 import type { HallPlan, Space } from "../venues/hall.ts";
 import { venueOf } from "../venues/index.ts";
 import { STEP } from "./floors.ts";
@@ -15,7 +16,10 @@ export interface Hall extends Room {
   readonly decor: Pick<Decor, "floor" | "paint">;
 }
 
+export type Vault = (eye: Vector3Like) => void;
+
 const UNTOUCHED = { read: () => null } as const;
+const AT_THE_JAMB = 0.2;
 
 export function planHall(building: Building, venue: string, plan: HallPlan): Hall {
   const { x, z, rotY, sign } = building;
@@ -50,13 +54,27 @@ export function pitsOf(hall: Hall): Quad[] {
   return hall.plan.floors(hall, UNTOUCHED).pits.map(({ x0, x1, z0, z1 }) => boundsOf(hall, [x0, x1], [z0, z1]));
 }
 
-export function isInSpace({ quad, low, high }: Space, across: number, up: number, out: number): boolean {
-  return inQuad(quad, across, out) && up >= low - STEP && up <= high;
+export function isInSpace({ quad, low, high }: Space, across: number, up: number, out: number, pad = 0): boolean {
+  return inQuad(quad, across, out, pad) && up >= low - STEP && up <= high;
+}
+
+function isInPart({ spaces }: Pick<HallPlan, "spaces">, hall: Hall, x: number, z: number, y: number, pad = 0): boolean {
+  const { across, out } = toLocalSpot(hall, x, z);
+  return spaces.some((space) => isInSpace(space, across, y - hall.y, out, pad));
+}
+
+export function vaultOver(hall: Hall, { x, y, z }: Vector3Like): Vault | null {
+  const wing = hall.plan.wings.find((part) => isInPart(part, hall, x, z, y, AT_THE_JAMB));
+  if (!wing || isInPart(hall.plan, hall, x, z, y)) return null;
+  return (eye) => {
+    const { across, out } = toLocalSpot(hall, eye.x, eye.z);
+    const [middle, room] = [wing.entry[0], wing.roomForEyes(out, eye.y - hall.y)];
+    Object.assign(eye, toWorldSpot(hall, Math.min(middle + room, Math.max(middle - room, across)), out));
+  };
 }
 
 export function isInHall(hall: Hall, x: number, z: number, y: number): boolean {
-  const { across, out } = toLocalSpot(hall, x, z);
-  return [hall.plan, ...hall.plan.wings].some(({ spaces }) => spaces.some((space) => isInSpace(space, across, y - hall.y, out)));
+  return [hall.plan, ...hall.plan.wings].some((part) => isInPart(part, hall, x, z, y));
 }
 
 export function coverOf(hall: Hall): Quad {

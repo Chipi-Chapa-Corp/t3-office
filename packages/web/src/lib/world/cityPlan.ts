@@ -31,7 +31,7 @@ const CITY_EAST = 30;
 const HILLS_FROM = 6;
 const HILL_CELL = 6;
 const LAWN_OVERLAP = 5;
-const UNDER_THE_QUARTERS = 1.5;
+const UNDER_THE_QUARTERS = 8;
 
 export interface CityFrame {
   readonly centerX: number;
