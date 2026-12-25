@@ -3545,6 +3545,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           return;
         }
       }
+      const also = e.code === "KeyF" && !e.repeat && !propsRef.current.buildMode ? chooseTag(findOffers())?.also : null;
+      if (also) {
+        e.preventDefault();
+        also();
+        return;
+      }
       if (e.code in HEADINGS) {
         e.preventDefault();
         keysRef.current.add(e.code);

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
-import { chooseLift, choosePress, chooseTag, type Surroundings } from "./offer.ts";
+import { chooseLift, choosePress, chooseTag, type Offer, type Surroundings } from "./offer.ts";
 import { hintToUse } from "./furniture.ts";
 import { offersAround } from "./offers.ts";
 
@@ -161,9 +161,17 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
   return { keys: tag?.label.keys ?? [], note: tag?.label.note, shines: tag?.shines, verb: verbOn("E"), liftVerb: verbOn("Q"), done, lift };
 }
 
+const deedWithSecondKey = { label: { at: [0, 0, 0], keys: [["E", "Next record"], ["F", "Take the sleeve"]] }, press: () => {}, also: () => {} } as const satisfies Offer;
+
 const subsetsOf = <T>(all: readonly T[]): T[][] => all.reduce<T[][]>((sets, one) => [...sets, ...sets.map((set) => [...set, one])], [[]]);
 
 describe("what one can do here", () => {
+  it("answers the second key only while its tag is the one shown", () => {
+    const cat: Offer = { label: says("Pet Zaplatka"), press: () => {} };
+    expect(chooseTag([deedWithSecondKey, cat])?.also).toBe(deedWithSecondKey.also);
+    expect(chooseTag([cat, deedWithSecondKey])?.also).toBeNull();
+  });
+
   it.each(STANDING.map(([feature, verb, deed], i) => ({ feature, verb, deed, rest: STANDING.slice(i).map(([name]) => name) })))("offers the $feature before everything after it in the list", ({ verb, deed, rest }) => {
     expect(standAmong([...rest, "notice", "lamp"])).toMatchObject({ verb, done: [deed] });
   });

@@ -44,14 +44,6 @@ export const SHOP_PARTS = {
     }
     return a;
   },
-  "window_records#disc": () => {
-    const a = new Carver(805, 0);
-    a.cylinder(0.15, 0.01, [0, 0, 0], 0x17181c, 0, 20);
-    a.cylinder(0.052, 0.012, [0, 0, 0], 0xb83c38, 0, 12);
-    a.box([0.06, 0.014, 0.003], [0, 0.03, 0.012], CREAM);
-    a.box([0.012, 0.012, 0.003], [0.02, -0.03, 0.012], CREAM);
-    return a;
-  },
   "guitar_bench#fork": () => {
     const a = new Carver(806, 0);
     a.cylinder(0.006, 0.05, [0, 0, 0], STEEL, 0, 6);

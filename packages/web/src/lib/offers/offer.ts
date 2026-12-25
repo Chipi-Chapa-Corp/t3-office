@@ -24,6 +24,7 @@ export interface Offer {
   readonly press: Press | null;
   readonly lift?: Press | null;
   readonly shines?: string | null;
+  readonly also?: Press | null;
 }
 
 export interface Self {
@@ -80,23 +81,23 @@ export interface Surroundings {
 export type Offering = (around: Surroundings) => Offer | null;
 
 interface Doing {
-  deedNear(feet: THREE.Vector3, facing: number, gaze: Gaze): { readonly hint: ThingHint; readonly away: number; press(): void } | null;
+  deedNear(feet: THREE.Vector3, facing: number, gaze: Gaze): { readonly hint: ThingHint; readonly away: number; readonly also?: { press(): void }; press(): void } | null;
 }
 
 export function offerNearest({ self, feet, freeSeat, viewpoint }: Surroundings, where: Doing): Offer | null {
   if (!feet || self.sittingOnId) return null;
   const deed = where.deedNear(feet, self.angle, viewpoint);
   const toSeat = freeSeat ? Math.hypot(freeSeat.x - feet.x, freeSeat.z - feet.z) : Infinity;
-  return deed && (toSeat > deed.away || viewpoint.missOf(deed.hint.at) < Infinity) ? { label: deed.hint, press: () => deed.press() } : null;
+  return deed && (toSeat > deed.away || viewpoint.missOf(deed.hint.at) < Infinity) ? { label: deed.hint, press: () => deed.press(), also: deed.also?.press } : null;
 }
 
 const USE = "E";
 
-export function chooseTag(offers: Iterable<Offer>): { readonly label: ThingHint; readonly shines: string | null } | null {
+export function chooseTag(offers: Iterable<Offer>): { readonly label: ThingHint; readonly shines: string | null; readonly also: Press | null } | null {
   let isTaken = false;
-  for (const { label, press, shines = null } of offers) {
+  for (const { label, press, shines = null, also = null } of offers) {
     const keys = label?.keys.filter(([key]) => key !== USE || (press && !isTaken)) ?? [];
-    if (label && (keys.length > 0 || label.keys.length === 0 || label.note)) return { label: { ...label, keys }, shines };
+    if (label && (keys.length > 0 || label.keys.length === 0 || label.note)) return { label: { ...label, keys }, shines, also };
     isTaken ||= press !== null;
   }
   return null;

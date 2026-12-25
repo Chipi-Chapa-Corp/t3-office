@@ -250,7 +250,7 @@ export class LivingVenue {
   deedNear(feet: THREE.Vector3, facing: number, gaze: Gaze, isWithHeld = false): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
     if (!this.holds(feet)) return null;
     const nearest = findAtHand(this.#deeds.filter((deed) => (deed.isWithHeld ?? false) === isWithHeld), { feet: this.#inRoom(feet), ahead: facing - this.#stance.rotY, stoops: STOOPS, toWorld: (at) => this.#toWorld(at) }, gaze);
-    return nearest && { ...nearest, hint: { at: nearest.spot, keys: [["E", nearest.verb]] } };
+    return nearest && { ...nearest, hint: { at: nearest.spot, keys: [["E", nearest.verb], ...(nearest.also ? [["F", nearest.also.verb] as const] : [])] } };
   }
 
   hintInSeat(id: string): ThingHint | null {

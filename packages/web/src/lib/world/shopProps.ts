@@ -80,31 +80,6 @@ function cake(a: Carver, x: number, y: number, z: number, color: number, tiers: 
   });
 }
 
-function record(a: Carver, x: number, y: number, z: number, r: number, label: number, turn: Vec): void {
-  a.at([x, y, z], turn, () => {
-    a.good("record", () => {
-      a.cylinder(r, 0.012, [0, 0, 0], 0x17181c, 0, 18);
-      a.cylinder(r * 0.36, 0.016, [0, 0, 0], label, 0, 12);
-    });
-  });
-}
-
-function sleeve(a: Carver, x: number, y: number, z: number, size: number, lean: number): void {
-  const [ground, ink, spot] = [any(a, SPINES), any(a, BLOOMS), any(a, SPINES)];
-  a.at([x, y, z], [lean, 0, 0], () => {
-    a.good("record", () => {
-      a.box([size, 0.014, size], [0, 0, 0], ground);
-      const kind = a.random();
-      if (kind < 0.34) a.cylinder(size * 0.3, 0.02, [0, 0, 0], ink, 0, 12, { turn: [UP, 0, 0] });
-      else if (kind < 0.67) for (const k of [-1, 0, 1]) a.box([size * 0.18, 0.02, size * (0.72 - Math.abs(k) * 0.2)], [k * size * 0.26, -0.004, 0], k ? ink : spot);
-      else {
-        a.box([size * 0.86, 0.02, size * 0.34], [0, -0.004, -size * 0.2], ink);
-        a.cylinder(size * 0.16, 0.024, [size * 0.12, 0, size * 0.18], spot, 0, 10, { turn: [UP, 0, 0] });
-      }
-    });
-  });
-}
-
 function tyre(a: Carver, at: Vec): void {
   a.ring(0.32, 0.022, at, IRON, 20, 5, [UP, 0, 0]);
   a.ring(0.285, 0.01, at, STEEL, 16, 4, [UP, 0, 0]);
@@ -275,17 +250,6 @@ export const SHOP_PROPS = {
     a.box([1.9, 0.5, 0.3], [0, 0.05, 2.1], STEEL, 0.02, { taper: 0.8 });
     return a;
   },
-  turntable_counter: () => {
-    const a = new Carver(317, 0.35);
-    counter(a, 1.8);
-    for (const x of [-0.42, 0.42]) {
-      a.box([0.5, 0.4, 0.09], [x, 0, 1.035], x < 0 ? WALNUT : IRON, 0.015);
-      record(a, x - 0.05, 0, 1.085, 0.16, any(a, BLOOMS), [0, 0, 0]);
-      a.tube([[x + 0.18, 0.12, 1.12], [x + 0.14, -0.06, 1.12], [x + 0.06, -0.1, 1.11]], 0.008, STEEL, 4);
-    }
-    a.good("headphones", () => a.ring(0.09, 0.015, [0, 0.05, 1.05], IRON, 12, 5, [UP, 0, 0], Math.PI));
-    return a;
-  },
   case_pastry: showcase(320, 1.7, (a, z, row) => along(7 - row, 1.5, (x, i) => {
     if (row === 1 && i % 2) cake(a, x, 0, z - 0.1, any(a, [0xe89ab4, 0x7a4a34, 0xf0d488]), 1);
     else if (row === 2) a.good("doughnut", () => a.ring(0.055, 0.032, [x, 0, z + 0.03], any(a, [0xe89ab4, 0x7a4a34, 0xf0c04c, 0xd9a35a]), 9, 5));
@@ -341,18 +305,6 @@ export const SHOP_PROPS = {
       a.at([x, -0.12, z + 0.15], [-0.22, 0, 0], () => shown(a, [0.2, 0.035, 0.28], SPINES[(i * 2 + 1) % 9]!));
     });
     for (const [x, base] of [[-0.5, 0.6], [0, 0.78], [0.5, 0.6]] as const) for (let k = 0; k < 7; k += 1) pile(a, [0.24 - a.random() * 0.03, 0.18, 0.045], [x + (a.random() - 0.5) * 0.03, 0.15, base + 0.022 + k * 0.045], 0.3);
-    return a;
-  },
-  window_records: () => {
-    const a = new Carver(333, 0.35);
-    plinths(a, [0.56, 0.72, 0.56], OAK);
-    for (const [x, z] of [[-0.48, 0.75], [0.48, 0.75]] as const) sleeve(a, x, 0.08, z, 0.33, -0.18);
-    for (const [x, z] of [[-0.3, 0.76], [0.66, 0.76]] as const) record(a, x, 0.14, z, 0.15, any(a, BLOOMS), [UP - 0.18, 0, 0]);
-    a.box([0.36, 0.34, 0.1], [0, 0, 0.79], WALNUT, 0.015);
-    a.cylinder(0.155, 0.012, [0, 0, 0.84], IRON, 0.003, 20);
-    a.tube([[0, 0.13, 0.84], [0, 0.14, 0.98], [0, 0.1, 1.04]], 0.024, BRASS, 8);
-    a.tube([[0, 0.13, 0.95], [0.12, 0.08, 0.93], [0.1, -0.02, 0.875]], 0.009, STEEL, 5);
-    a.lathe([[0.024, 0], [0.05, 0.12], [0.2, 0.32], [0.23, 0.34]], [0, 0.11, 1.02], BRASS, 16, { turn: [0.75, 0, 0], smooth: 60 });
     return a;
   },
   window_toys: () => {
@@ -453,25 +405,6 @@ export const SHOP_PROPS = {
         for (const k of [-0.01, 0.015]) a.box([0.008, 0.26, 0.008], [x + 0.08 + k, 0, 1.06], WALNUT, 0, { turn: [0.12, 0, 0.3] });
       }));
     }
-    return a;
-  },
-  sleeve_wall: () => {
-    const a = new Carver(349, 0);
-    a.box([1.3, 0.04, 2.05], [0, 0.16, 1.1], WALNUT);
-    for (let row = 0; row < 5; row += 1) {
-      a.box([1.26, 0.09, 0.025], [0, 0.1, 0.24 + row * 0.39], OAK);
-      along(3, 1.22, (x, i) => (row === 2 && i === 1 ? record(a, x, 0.1, 0.44 + row * 0.39, 0.16, any(a, BLOOMS), [UP, 0, 0]) : sleeve(a, x, 0.1, 0.43 + row * 0.39, 0.33, -0.08)));
-    }
-    return a;
-  },
-  record_bin: () => {
-    const LEANING: Vec = [-0.24, 0, 0];
-    const a = new Carver(350, 0.3);
-    a.box([1.1, 0.7, 0.1], [0, 0, 0.55], WHITE, 0.012, PAINTED);
-    for (const s of SIDES) a.box([0.04, 0.7, 0.36], [s * 0.53, 0, 0.72], WHITE, 0, PAINTED);
-    for (const s of SIDES) a.box([1.1, 0.04, 0.3], [0, s * 0.33, 0.7], WHITE, 0, PAINTED);
-    for (const x of SIDES) for (const y of SIDES) a.box([0.05, 0.05, 0.52], [x * 0.48, y * 0.28, 0.26], WALNUT);
-    for (const x of [-0.34, 0, 0.34]) for (let k = 0; k < 9; k += 1) a.good("record", () => a.box([0.31, 0.014, 0.31], [x, -0.25 + k * 0.06, 0.77], any(a, [...SPINES, ...BLOOMS]), 0, { turn: LEANING }), LEANING);
     return a;
   },
   key_wall: () => {

@@ -40,7 +40,7 @@ const BACKDROPS: readonly Shell[] = [
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
 const HALL_SIZES = { BOWLING: { w: 10, d: 26 }, POTTERY: { w: 8.4, d: 9.6 }, "THE LANTERN": { w: 40, d: 30 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
 type LargeTrade = keyof typeof HALL_SIZES;
-const HALLS_IN_HOUSES: ReadonlySet<Trade> = new Set(["PETS"]);
+const HALLS_IN_HOUSES: ReadonlySet<Trade> = new Set(["PETS", "RECORDS"]);
 export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
 export type Design = Omit<Building, "x" | "z" | "rotY">;
 

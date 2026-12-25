@@ -90,6 +90,7 @@ export interface Deed {
   readonly at: Vec;
   readonly verb: string;
   readonly isWithHeld?: true;
+  readonly also?: { readonly verb: string; press(): void };
   press(): void;
 }
 

@@ -4,6 +4,7 @@ import type { HallPlan } from "./hall.ts";
 import { MALL_HALL } from "./mall/mallHall.ts";
 import { PET_SHOP } from "./pets/sizes.ts";
 import { POTTERY_HALL } from "./pottery/hallPlan.ts";
+import { RECORD_HALL } from "./records/hallPlan.ts";
 import { planStorefront } from "./storefront.ts";
 
 export interface VenueFront {
@@ -19,6 +20,7 @@ export const VENUES: readonly VenueFront[] = [
   { name: "pottery", trade: "POTTERY", hall: POTTERY_HALL },
   { name: "ramen", trade: "RAMEN" },
   { name: "pizza", trade: "PIZZA" },
+  { name: "records", trade: "RECORDS", hall: RECORD_HALL },
   { name: "car_rental", trade: "CAR RENTAL" },
   { name: "pets", trade: "PETS", hall: planStorefront(PET_SHOP) },
   { name: "bowling", trade: "BOWLING", hall: BOWLING_HALL },

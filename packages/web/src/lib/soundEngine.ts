@@ -183,7 +183,7 @@ export function loadAudioMixerVolumes(): AudioMixerVolumes {
   }
 }
 
-function toAudioBuffer(channels: readonly Signal[], sampleRate = SAMPLE_RATE): AudioBuffer {
+export function toAudioBuffer(channels: readonly Signal[], sampleRate = SAMPLE_RATE): AudioBuffer {
   const buffer = new AudioBuffer({ numberOfChannels: channels.length, length: channels[0]!.length, sampleRate });
   channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
   return buffer;

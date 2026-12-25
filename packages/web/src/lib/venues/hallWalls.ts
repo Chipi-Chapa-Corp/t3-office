@@ -6,5 +6,6 @@ import { raiseHall } from "./bowling/shell.ts";
 import { raiseLantern } from "./mall/shell.ts";
 import { raisePetShop } from "./pets/front.ts";
 import { raisePottery } from "./pottery/house.ts";
+import { raiseRecordShop } from "./records/front.ts";
 
-export const HALL_WALLS: Readonly<Partial<Record<Trade, (hall: Hall, lot: Lot) => RaisedBlock>>> = { BOWLING: raiseHall, POTTERY: raisePottery, "THE LANTERN": raiseLantern, PETS: raisePetShop };
+export const HALL_WALLS: Readonly<Partial<Record<Trade, (hall: Hall, lot: Lot) => RaisedBlock>>> = { BOWLING: raiseHall, POTTERY: raisePottery, "THE LANTERN": raiseLantern, PETS: raisePetShop, RECORDS: raiseRecordShop };

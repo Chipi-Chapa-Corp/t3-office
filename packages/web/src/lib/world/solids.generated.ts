@@ -1245,10 +1245,6 @@ export const WORLD_SOLIDS = {
   reception_desk: [
     { x: 0, z: 0, halfW: 0.925, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
   ],
-  record_bin: [
-    { x: 0, z: 0, halfW: 0.55, halfD: 0.35, round: 0, bottom: 0, top: 0.85 },
-    { x: 0, z: -0.013, halfW: 0.55, halfD: 0.338, round: 0, bottom: 0, top: 0.921 },
-  ],
   red_balloon_grate: [
     { x: 0, z: -0.175, halfW: 0.425, halfD: 0.225, round: 0, bottom: 0, top: 0.24 },
   ],
@@ -1626,10 +1622,6 @@ export const WORLD_SOLIDS = {
   sleeve_synth_drive: [
     { x: 0, z: 0, halfW: 0.125, halfD: 0.025, round: 0, bottom: 0, top: 0.21 },
   ],
-  sleeve_wall: [
-    { x: 0, z: -0.125, halfW: 0.675, halfD: 0.075, round: 0, bottom: 0, top: 1.928 },
-    { x: 0, z: -0.15, halfW: 0.675, halfD: 0.05, round: 0, bottom: 0, top: 2.125 },
-  ],
   slide: [
     { x: 0, z: 1.2, halfW: 0.4, halfD: 0.925, round: 0, bottom: 0, top: 0.354 },
     { x: 0, z: -1.3, halfW: 0.35, halfD: 0.05, round: 0, bottom: 0, top: 0.354 },
@@ -1894,9 +1886,6 @@ export const WORLD_SOLIDS = {
   ],
   turntable: [
   ],
-  turntable_counter: [
-    { x: 0, z: 0, halfW: 0.975, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
-  ],
   twin_peaks_log: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.292, bottom: 0, top: 0.78 },
   ],
@@ -2074,13 +2063,6 @@ export const WORLD_SOLIDS = {
     { x: 0.2, z: 0.013, halfW: 0.2, halfD: 0.313, round: 0, bottom: 0, top: 0.61 },
     { x: 0.112, z: 0.038, halfW: 0, halfD: 0, round: 0.248, bottom: 0, top: 0.871 },
     { x: 0.238, z: 0.038, halfW: 0.463, halfD: 0.087, round: 0, bottom: 0, top: 0.871 },
-  ],
-  window_records: [
-    { x: 0.013, z: 0, halfW: 0.738, halfD: 0.3, round: 0, bottom: 0, top: 0.577 },
-    { x: 0.05, z: -0.137, halfW: 0.775, halfD: 0.038, round: 0, bottom: 0, top: 0.577 },
-    { x: -0.012, z: 0.075, halfW: 0.263, halfD: 0.225, round: 0, bottom: 0, top: 0.913 },
-    { x: 0.063, z: -0.112, halfW: 0.713, halfD: 0.038, round: 0, bottom: 0, top: 0.913 },
-    { x: 0, z: 0.088, halfW: 0.25, halfD: 0.163, round: 0, bottom: 0, top: 1.289 },
   ],
   window_toys: [
     { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.577 },
