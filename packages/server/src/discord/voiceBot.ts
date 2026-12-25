@@ -26,7 +26,7 @@ import {
   type AudioPlayer,
 } from "@discordjs/voice";
 import prism from "prism-media";
-import type { DiscordVoiceBridgeConfig,VoiceParticipant } from "./adapter.ts";
+import type { DiscordVoiceBridgeConfig, VoiceParticipant } from "./adapter.ts";
 import {
   downsample48kStereoTo16kMono,
   generateIntercomChimePcm48kStereo,

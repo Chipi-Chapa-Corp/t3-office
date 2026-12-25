@@ -189,7 +189,7 @@ export function buildOfficeLayout(
     } else {
       bottomCursorX += roomW + ROOM_GAP_X;
     }
-    const roomY = isTop ? FIXED_HALLWAY_Y -HALLWAY_GAP - roomH : bottomRowY;
+    const roomY = isTop ? FIXED_HALLWAY_Y - HALLWAY_GAP - roomH : bottomRowY;
     const hostMeta = hostMetaById?.get(thread.hostId);
     const accent = hostMeta?.ownerColor ?? colorForIndex(index);
     const roomId = `room:${thread.hostId}:${thread.id}`;
@@ -289,7 +289,7 @@ export function buildOfficeLayout(
   const JANITOR_ROOM_W = 244;
   const JANITOR_ROOM_H = 210;
   const janitorX = topCursorX;
-  const janitorY = FIXED_HALLWAY_Y -HALLWAY_GAP - JANITOR_ROOM_H;
+  const janitorY = FIXED_HALLWAY_Y - HALLWAY_GAP - JANITOR_ROOM_H;
   const janitorDoorRect: Rect = {
     x: janitorX + Math.floor((JANITOR_ROOM_W - DOOR_WIDTH) / 2),
     y: janitorY + JANITOR_ROOM_H - 12,
