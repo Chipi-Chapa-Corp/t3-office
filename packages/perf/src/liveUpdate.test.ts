@@ -9,6 +9,7 @@ import { chromium, type Browser, type Frame, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startOfficeServer, type RunningOfficeServer } from "../../server/src/index.ts";
 import { TestSocket } from "../../server/src/testSocket.ts";
+import { type Heap, weighHeap } from "./heap.ts";
 import { Spectator } from "./office.ts";
 import { skipDrawing } from "./skipDrawing.ts";
 
@@ -19,8 +20,8 @@ const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
 const builtFrontend = process.env.LIVE_UPDATE_DIST;
 const DISCORD_HOST = "1.discordsays.com";
 const BUMP_OF_A_PASSER_BY = 40;
-const READINGS = 7;
-const MAX_GROWTH_MB = 15;
+const READINGS = 3;
+const MAX_DATA_LEFT_MB = 8;
 let browser: Browser;
 let port: number;
 let proxy: http.Server;
@@ -267,17 +268,15 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
 
   const inspector = await page.context().newCDPSession(office);
-  const measureUsualMemory = async (): Promise<number> => {
-    const readings: number[] = [];
+  const weighWithoutGarbage = async (): Promise<Heap> => {
+    const readings: Heap[] = [];
     while (readings.length < READINGS) {
-      await page.waitForTimeout(500);
-      await inspector.send("HeapProfiler.collectGarbage");
-      const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
-      readings.push((usedSize + backingStorageSize) / 1e6);
+      await page.waitForTimeout(1_000);
+      readings.push(await weighHeap(inspector));
     }
-    return readings.toSorted((a, b) => a - b)[Math.floor(READINGS / 2)]!;
+    return readings.toSorted((a, b) => a.data - b.data)[0]!;
   };
-  const memory = await measureUsualMemory();
+  const before = await weighWithoutGarbage();
   const previousWorkers = page.workers();
   expect(previousWorkers).not.toEqual([]);
 
@@ -300,9 +299,11 @@ it("keeps an open Activity in place while the frontend and then the server are r
   });
   expect(isPreviousGraphicsReleased).toBe(true);
   await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
-  const growth = (await measureUsualMemory()) - memory;
-  console.info(`An update leaves ${growth.toFixed(2)} MB behind`);
-  expect(growth).toBeLessThan(MAX_GROWTH_MB);
+  const after = await weighWithoutGarbage();
+  const [data, program] = [after.data - before.data, after.program - before.program];
+  console.info(`An update leaves ${data.toFixed(2)} MB of data and ${program.toFixed(2)} MB of its program behind`);
+  expect(data).toBeLessThan(MAX_DATA_LEFT_MB);
+  expect(program).toBeLessThan(before.program);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 
