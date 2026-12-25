@@ -6,7 +6,7 @@ import { RAVEN, RUNE_GATE } from "../joints.ts";
 import { PORTAL_WHOOSH, RUNES, VALHEIM_HORN, WRONG } from "../sounds.ts";
 import { EGG_SPOTS } from "../spots.ts";
 
-const SIGNS = ["ᚠ", "ᚱ", "ᛉ", "ᛟ"] as const;
+const SIGNS = ["Fehu", "Raido", "Algiz", "Othala"] as const;
 const WAYS = [
   { asset: "fountain", name: "The well of the market" },
   { asset: "telescope", name: "The tower of the priests" },
