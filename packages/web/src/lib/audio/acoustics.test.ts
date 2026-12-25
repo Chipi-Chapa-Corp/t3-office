@@ -1,6 +1,6 @@
 import type { OfficeLayout } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { createAcousticMap, DOORWAY, EARTH, getFloor, hearSound, pickSpotOutside, WINDOWS } from "./acoustics.ts";
+import { createAcousticMap, DOORWAY, EARTH, getFloor, hearSound, pickSpotOutside, ROOM_ECHO, WINDOWS } from "./acoustics.ts";
 
 const REACH = 20;
 const room = (id: string, x: number, y: number, doorY: number): OfficeLayout["rooms"][number] => ({
@@ -108,7 +108,7 @@ describe("how sound travels through the office", () => {
   });
 
   it("shelters whoever steps into a shop", () => {
-    const shop = { minX: 60, maxX: 68, minY: -1, maxY: 3, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, doorway: WINDOWS, facade: WINDOWS, floor: "stone" } as const;
+    const shop = { minX: 60, maxX: 68, minY: -1, maxY: 3, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, doorway: WINDOWS, facade: WINDOWS, floor: "stone", echo: ROOM_ECHO } as const;
     const city = createAcousticMap(layout, [shop]);
     expect(getFloor(city, { x: 64, z: 4 }, "grass")).toBe("stone");
     const street = { x: 64, z: 14 };
@@ -118,8 +118,18 @@ describe("how sound travels through the office", () => {
     expect(inside.cutoff).toBeLessThan(outside.cutoff / 5);
   });
 
+  it("lets a library be dead and a bowling hall ring", () => {
+    const hearIn = (echo: number) => {
+      const hall = { minX: 60, maxX: 68, minY: -1, maxY: 8, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, doorway: WINDOWS, facade: WINDOWS, floor: "wood", echo } as const;
+      return hearSound(createAcousticMap(layout, [hall]), listenFrom(64, 4), { x: 65, z: 4 }, REACH)!;
+    };
+    const [dead, ringing] = [hearIn(0.05), hearIn(0.34)];
+    expect(dead.echo).toBeLessThan(ringing.echo / 5);
+    expect(dead.gain).toBe(ringing.gain);
+  });
+
   it("lets a cellar out only through its door, and hears nobody a storey above", () => {
-    const cellar = { minX: 60, maxX: 68, minY: -4, maxY: -1, minZ: 0, maxZ: 8, door: { x: 68, y: -4, z: 4 }, facade: EARTH, floor: "stone" } as const;
+    const cellar = { minX: 60, maxX: 68, minY: -4, maxY: -1, minZ: 0, maxZ: 8, door: { x: 68, y: -4, z: 4 }, facade: EARTH, floor: "stone", echo: ROOM_ECHO } as const;
     const listenThrough = (doorway: typeof DOORWAY, listener: { x: number; y: number; z: number }) =>
       hearSound(createAcousticMap(layout, [{ ...cellar, doorway }]), { ...listener, yaw: 0 }, { x: 64, y: -4, z: 4 }, REACH)!;
     const byTheDoor = { x: 70, y: -4, z: 4 };

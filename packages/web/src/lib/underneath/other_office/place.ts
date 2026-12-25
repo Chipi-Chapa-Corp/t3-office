@@ -346,6 +346,7 @@ class LiveShift {
 }
 
 export default {
+  lender: null,
   next: ["last_train"],
   brief: (upstairs) => writeSketch(sketchOffice(upstairs)),
   furnish(brief) {

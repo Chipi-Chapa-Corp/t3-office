@@ -8,6 +8,7 @@ import { bakeVenue } from "../../../bake/bakeVenue.ts";
 import type { BenchStore } from "../benchStore.ts";
 import { Crowd } from "../people/crowd.ts";
 import { emptyFigure } from "../people/figures.ts";
+import { createSkeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { CHAPTERS } from "../underneath/index.ts";
 import { imagineOffice } from "../underneath/other_office/testing/offices.ts";
@@ -78,10 +79,11 @@ function descend(): { readonly step: () => void; readonly elsewheres: Elsewheres
   const play = (ring: (ctx: typeof context) => unknown) => void ring(context);
   const sounds = { play, at: () => ({ play: () => undefined }) } as unknown as OfficeSoundEngine;
   const crowd = new Crowd(() => Promise.resolve(emptyFigure()));
+  const skeleton = createSkeleton("");
   let clock = 1_000;
   const step = () => {
     clock += DT;
-    const visitors: Visitor[] = [{ id: YOU, name: YOU, look: "", elsewhere: store.where && { ...store.where, from: { x: 0, y: 0, floor: 0, facing: "up" } }, spot, turn: 0, seat: null, isSeen: true }];
+    const visitors: Visitor[] = [{ id: YOU, name: YOU, look: "", skeleton, elsewhere: store.where && { ...store.where, from: { x: 0, y: 0, floor: 0, facing: "up" } }, spot, turn: 0, seat: null, isSeen: true }];
     elsewheres.step({ dt: DT, clock, hour: 0, day: 0, visitors, selfId: YOU, overhead: [], sounds, crowd });
   };
   return { step, elsewheres, store };

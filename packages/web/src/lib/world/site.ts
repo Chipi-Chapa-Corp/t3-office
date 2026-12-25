@@ -28,7 +28,7 @@ export function heightOf({ kind, floors, roof }: Building): number {
   if (kind === "mural") return 2.4;
   if (kind === "market_hall") return GALLERY.height;
   if (kind === "backdrop" || kind === "horizon") return floors * STOREY;
-  if (kind === "civic" || kind === "cinema") return 8.4;
+  if (kind === "cinema") return 8.4;
   return DOOR_ZONE + (floors - 1) * STOREY + (roof === "flat" ? 0.4 : 1.9);
 }
 

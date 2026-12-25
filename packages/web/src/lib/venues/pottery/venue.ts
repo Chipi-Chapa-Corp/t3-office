@@ -6,7 +6,7 @@ import { GLAZES } from "./glazes.ts";
 import { AT_THE_WHEEL } from "./potter.ts";
 import { KILN, KILN_AT, PLATFORM, RACK, TUBS, WHEELS } from "./sizes.ts";
 import { WHEEL_KEYS } from "./wheelWork.ts";
-import { type Moving, openWorkshop, placeKilnDoor } from "./workshop.ts";
+import { type Moving, openWorkshop, placeKilnDoor, placeKilnFloor } from "./workshop.ts";
 
 const QUARTER = Math.PI / 2;
 const GLAZE_OUT = -5.35;
@@ -64,6 +64,7 @@ export default {
       pieces: furnishPieces(room),
       moving: {
         kilnDoor: placeKilnDoor(DOOR.open),
+        kilnFloor: placeKilnFloor(0),
         kilnFire: { asset: "kiln_fire", at: KILN_AT },
         head1: { asset: "wheel_head", at: WHEELS[0]! },
         head2: { asset: "wheel_head", at: WHEELS[1]! },

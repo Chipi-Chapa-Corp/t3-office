@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { BenchStore } from "../benchStore.ts";
+import { Crowd } from "../people/crowd.ts";
+import { createSkeleton } from "../people/skeleton.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
 import { standWith } from "../things/testing/standWith.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece, Room } from "../venues/venue.ts";
@@ -25,7 +27,7 @@ import { NO_WARES } from "../venues/testing/stubRoom.ts";
 const TOUCH = 0.07;
 const STANDING = 0.35;
 const MOST_CORNERS = 30_000;
-const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }] };
+const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ quad: { x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }, low: 0, high: 2.55 }] };
 const benches = new BenchStore(() => undefined, () => 0);
 const OUT_OF_EARSHOT = new THREE.Vector3(0, 100, 0);
 const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
@@ -73,6 +75,7 @@ function live(household: Household) {
     direct: () => undefined,
     hang: () => undefined,
     inRoom: ({ x, y, z }) => [x, y, z],
+    cast: () => undefined,
     prepare: () => undefined,
     noteFrom: (place, copy, name) => notes.get(`${place}-${copy}-${name}`) ?? null,
     enter,
@@ -81,7 +84,7 @@ function live(household: Household) {
     for (const end = clock + seconds; clock < end - 1e-6; ) {
       clock += 1 / 60;
       deeds = [];
-      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], held: new Set(), ...rest });
+      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set(), ...rest });
     }
   };
   step(1);
@@ -90,7 +93,7 @@ function live(household: Household) {
 }
 
 function raise(household: Household): LivingVenue {
-  const raising = raiseVenue("home", HERE, ROOM, { venue: moveIn(household), kit, solids, walls: null }, benches);
+  const raising = raiseVenue({ name: "home", folder: "home", stance: HERE, room: ROOM }, { venue: moveIn(household), kit, solids, walls: null }, benches);
   let raised = raising.next();
   while (!raised.done) raised = raising.next();
   return raised.value;
@@ -150,6 +153,7 @@ describe.each([
     const missed = new Map(live(household).deeds().map((deed) => [placeOf(deed), deed.at]));
     const home = raise(household);
     const sounds = new OfficeSoundEngine();
+    const [skeleton, crowd] = [createSkeleton(""), new Crowd(async () => new THREE.BufferGeometry())];
     const gate = { prepare: () => undefined, enter: () => undefined };
     const { stage: things } = standWith([]);
     for (const { x0, x1, z0, z1 } of shell.rooms) {
@@ -158,7 +162,7 @@ describe.each([
           if (!reaches([x, z], 0.08)) continue;
           const spot = new THREE.Vector3(x, 0, z);
           const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
-          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, gate, wares: { ...NO_WARES, display: () => undefined }, things });
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null, look: "", skeleton, elsewhere: null }], selfId: "you", sounds, benches, crowd, gate, wares: { ...NO_WARES, display: () => undefined }, things });
           for (const at of [...missed.values()]) {
             const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z), { missOf: () => Infinity });
             if (found && found.away < nearestSeat) missed.delete(placeOf(found));

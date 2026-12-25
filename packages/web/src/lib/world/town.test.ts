@@ -6,6 +6,7 @@ import { raiseBuildings } from "./architecture.ts";
 import { FACADE, NIGHT } from "./facadeShader.ts";
 import { NIGHT_OWLS } from "./windows.ts";
 import { MASONRY_UNIT } from "./masonry.ts";
+import { SIGNS } from "./houseRow.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { type Building, toLocalSpot } from "./plan.ts";
 import { heightOf } from "./site.ts";
@@ -80,7 +81,7 @@ it("lights the monuments from below at night and leaves the horizon drowsy", () 
       nights.set(building.kind, seen);
     }
   }
-  for (const kind of ["cathedral", "minster", "belfry", "opera", "gate", "church", "civic"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
+  for (const kind of ["cathedral", "minster", "belfry", "opera", "gate", "church"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
   for (const kind of ["backdrop", "horizon"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.drowsy]));
   for (const kind of ["shop", "brewery", "water_tower"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.homely]));
 });
@@ -129,11 +130,11 @@ it("never lets ivy grow across a window", () => {
   expect(leaves).toBeGreaterThan(30);
 });
 
-it("sets pools of light at the foot of the gate, the church and the town hall", () => {
+it("sets pools of light at the foot of the gate, the church and the library", () => {
   const layout = createMap(3, 7);
   const { buildings, glows } = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint).plan;
-  for (const kind of ["gate", "church", "civic"] as const) {
-    const building = buildings.find((candidate) => candidate.kind === kind)!;
+  for (const kind of ["gate", "church", "LIBRARY"] as const) {
+    const building = buildings.find((candidate) => candidate.kind === kind || SIGNS[candidate.sign] === kind)!;
     const pools = glows.filter((glow) => Math.hypot(glow.x - building.x, glow.z - building.z) < building.w / 2 + building.d + 1).map(({ x, z }) => toLocalSpot(building, x, z));
     expect(pools.filter(({ across, out }) => Math.abs(across) < building.w / 2 + 1 && out < 2 && out > -building.d - 1).length, kind).toBeGreaterThanOrEqual(4);
   }

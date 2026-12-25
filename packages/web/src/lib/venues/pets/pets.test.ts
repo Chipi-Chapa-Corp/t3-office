@@ -195,7 +195,7 @@ class Visit {
 
   constructor() {
     const room: LiveRoom = {
-      ...stubRoom({ halfWidth: 5, back: -12, front: 0, height: 4.2, deep: 0.5, doorX: 0, paint: 0, seed: 1, parts: [{ x0: -5, x1: 5, z0: -12, z1: 0 }] }),
+      ...stubRoom({ halfWidth: 5, back: -12, front: 0, height: 4.2, deep: 0.5, doorX: 0, paint: 0, seed: 1, parts: [{ quad: { x0: -5, x1: 5, z0: -12, z1: 0 }, low: 0, high: 4.2 }] }),
       notes: {
         read: (name) => this.benches.get(name) ?? null,
         write: (id, work) => (work === "" ? this.benches.delete(id) : this.benches.set(id, { id, work, by: "ann", at: this.clock * 1000 })),
@@ -212,7 +212,7 @@ class Visit {
     for (let i = 0; i < seconds * 30; i += 1) {
       this.clock += 1 / 30;
       this.deeds.length = 0;
-      const moment: Moment = { dt: 1 / 30, clock: this.clock, hour: hour + ((this.clock - NOON) % DAY) / 3600, day: 1, guests: [ann], passers: [], held: new Set() };
+      const moment: Moment = { dt: 1 / 30, clock: this.clock, hour: hour + ((this.clock - NOON) % DAY) / 3600, day: 1, guests: [ann], passers: [], away: [], held: new Set() };
       this.#running.step(moment);
     }
     return this;

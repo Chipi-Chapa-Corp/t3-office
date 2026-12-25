@@ -1,3 +1,4 @@
+import { ROOM_ECHO } from "../audio/acoustics.ts";
 import { flat, type FloorPiece } from "../world/floors.ts";
 import type { Opening } from "../world/masonry.ts";
 import type { Quad } from "../world/plan.ts";
@@ -23,7 +24,9 @@ export function planStorefront(front: Storefront, sunken: Sunken = { depth: 0, p
   const high = front.room.height;
   return {
     spaces: [{ quad, low: -sunken.depth, high }],
+    wings: [],
     entrance: 0,
+    echo: ROOM_ECHO,
     ...encloseSpace({ quad, low: 0, high }, THICK, THICK, [{ ...front.door, isDoor: true }, ...front.windows.map((window) => ({ ...window, isDoor: false }))]),
     floors: (at) => ({ ...at, pits: [quad], pieces: sunken.pieces }),
   };

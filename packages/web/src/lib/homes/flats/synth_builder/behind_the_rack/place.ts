@@ -262,6 +262,7 @@ class BehindTheRack {
 }
 
 export default {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: () => ({

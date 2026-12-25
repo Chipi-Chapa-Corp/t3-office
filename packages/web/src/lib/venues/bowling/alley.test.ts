@@ -7,7 +7,7 @@ import { RACK_OUT } from "./furnish.ts";
 import { FOUL_LINE, HALL, LANES, PAIRS } from "./hall.ts";
 import { NO_WARES } from "../testing/stubRoom.ts";
 
-const ROOM: Room = { ...HALL, deep: 0.5, doorX: -2.3, paint: 0, seed: 1, parts: [{ x0: -HALL.halfWidth, x1: HALL.halfWidth, z0: HALL.back, z1: HALL.front }] };
+const ROOM: Room = { ...HALL, deep: 0.5, doorX: -2.3, paint: 0, seed: 1, parts: [{ quad: { x0: -HALL.halfWidth, x1: HALL.halfWidth, z0: HALL.back, z1: HALL.front }, low: 0, high: HALL.height }] };
 const FRAME = 1 / 60;
 
 class Client {
@@ -29,14 +29,14 @@ class Client {
       inRoom: ({ x, y, z }) => [x, y, z],
       sculpt: () => ignore,
       isTaken: () => false,
-      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
+      move: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore, cast: ignore, prepare: ignore, noteFrom: () => null, enter: ignore,
     };
     this.#running = ALLEY.run(room);
   }
 
   step(clock: number, guests: readonly Omit<Guest, "isYou">[]): void {
     this.deeds = [];
-    const moment: Moment = { dt: FRAME, clock, hour: 12, day: 1, held: new Set(), passers: [], guests: guests.map((guest) => ({ ...guest, isYou: guest.id === this.#id })) };
+    const moment: Moment = { dt: FRAME, clock, hour: 12, day: 1, held: new Set(), passers: [], away: [], guests: guests.map((guest) => ({ ...guest, isYou: guest.id === this.#id })) };
     this.#running.step(moment);
   }
 

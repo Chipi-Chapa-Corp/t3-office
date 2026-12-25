@@ -21,7 +21,7 @@ import { TownSeats } from "../world/seats.ts";
 import type { Gaze } from "../world/viewpoint.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import { blendAir } from "./air.ts";
-import { Cast } from "./cast.ts";
+import { Cast, type Original } from "./cast.ts";
 import { Shafts } from "./shafts.ts";
 import { type ElsewhereStore, noteOfPlace } from "./chronicle.ts";
 import type { Air, Arrival, Block, Companion, Elsewhere, LiveElsewhere, Now, Setting } from "./elsewhere.ts";
@@ -40,6 +40,8 @@ const WAY_OUT = ["⌫", "Back to the town"] as const;
 const AJAR = 0.05;
 const DECAY = 1.3;
 
+export type Lent = Pick<Opened<unknown>, "kit" | "solids">;
+
 export interface Passage {
   shift(by: Vec): void;
   become(copy: string, shift: Vec): void;
@@ -53,7 +55,7 @@ export interface ElsewhereFrame extends Omit<Now, "held" | "guests"> {
   readonly guests: readonly Companion[];
   readonly sounds: OfficeSoundEngine;
   readonly crowd: Crowd;
-  lookOf(guest: string): string;
+  originalOf(guest: string): Original | undefined;
 }
 
 export function collideBlock({ from, to }: Block): Collider {
@@ -69,7 +71,8 @@ export class LivingElsewhere {
   readonly seats: TownSeats;
   cat: CatMoment | null = null;
   readonly #setting: Setting;
-  readonly #fixtures: readonly Fixture[];
+  readonly #fixtures: Fixture[];
+  readonly #hung = new THREE.Group();
   readonly #shafts: Shafts;
   readonly #still: readonly Collider[];
   readonly #shut: Set<string>;
@@ -86,7 +89,7 @@ export class LivingElsewhere {
   #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
   #breath: { readonly from: Air; readonly to: Air; readonly seconds: number; passed: number };
 
-  constructor({ plan, kit, solids }: Opened<Elsewhere>, borrowed: Pick<Opened<unknown>, "kit" | "solids">, store: ElsewhereStore, benches: BenchStore, passage: Passage) {
+  constructor({ plan, kit, solids }: Opened<Elsewhere>, borrowed: Lent, store: ElsewhereStore, benches: BenchStore, passage: Passage) {
     const setting = plan.furnish(store.brief!);
     const { pieces, moving, panes, lights, voices, air } = setting;
     this.#setting = setting;
@@ -96,7 +99,8 @@ export class LivingElsewhere {
     const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "sheltered")] : [];
     this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes, [])];
     this.#shafts = new Shafts(setting.shafts, IN_WORLD);
-    this.root.add(...this.#fixtures.map(({ root }) => root), this.#shafts.root);
+    this.#hung.position.set(STANCE.x, STANCE.y, STANCE.z);
+    this.root.add(...this.#fixtures.map(({ root }) => root), this.#hung, this.#shafts.root);
     this.root.updateMatrixWorld(true);
     this.#still = [...setting.walls.map(collideBlock), ...collidePieces(STANCE, pieces, solids), ...collidePieces(STANCE, setting.borrowed, borrowed.solids)];
     this.#shut = new Set(Object.keys(setting.gates));
@@ -148,15 +152,16 @@ export class LivingElsewhere {
     return [x - STANCE.x, y - STANCE.y, z - STANCE.z];
   }
 
-  step({ sounds, crowd, lookOf, ...now }: ElsewhereFrame): void {
+  step({ sounds, crowd, originalOf, ...now }: ElsewhereFrame): void {
     [this.#deeds, this.#bends] = [[], new Map()];
     this.#breath.passed = Math.min(this.#breath.seconds, this.#breath.passed + now.dt);
     this.#running.step({ ...now, held: this.#held });
+    this.#hung.updateMatrixWorld();
     for (const { ring, at: [across, up, out] } of this.#rung) sounds.at({ x: across + STANCE.x, y: up + STANCE.y, z: out + STANCE.z }, CARRIES).play(ring);
     this.#rung = [];
     this.#voices.step(sounds, now.clock);
     this.#shafts.step(now.clock % 86_400);
-    this.#cast.step(crowd, IN_WORLD, lookOf);
+    this.#cast.step(crowd, IN_WORLD, originalOf);
   }
 
   deedNear({ x, y, z }: THREE.Vector3, facing: number, gaze: Gaze): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
@@ -232,7 +237,12 @@ export class LivingElsewhere {
       },
       wake: (name) => passage.wake(arrival(name)),
       rest: (name) => passage.rest(name),
+      hang: (fixture) => {
+        this.#fixtures.push(fixture);
+        this.#hung.add(fixture.root);
+      },
       cast: (key, figure) => this.#cast.set(key, figure),
+      inRoom: ({ x, y, z }) => this.toLocal(x, y, z),
       lead: (cat) => (this.cat = cat && { ...cat, ...this.#toWorld([cat.x, cat.y, cat.z]) }),
       shift: passage.shift,
       become: passage.become,

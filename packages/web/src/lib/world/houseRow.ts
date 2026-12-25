@@ -2,7 +2,7 @@ import type { Address, Building, HallKind, HouseStyle } from "./plan.ts";
 
 export const HOUSE_DEPTH = 6.6;
 const BACKDROP_DEPTH = 9;
-export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING", "CAR RENTAL", "POTTERY", "THE LANTERN", "PETS", "LAUNDRY"] as const;
+export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING", "CAR RENTAL", "POTTERY", "THE LANTERN", "PETS", "LAUNDRY", "LIBRARY"] as const;
 export const FILM_TITLE = "MOON CAT";
 export const CENTRE_NAME = "THE LANTERN";
 export const MARKET_NAME = "MARKET HALL";
@@ -38,10 +38,10 @@ const BACKDROPS: readonly Shell[] = [
 ];
 
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
-const HALL_SIZES = { BOWLING: { w: 10, d: 26 }, POTTERY: { w: 8.4, d: 9.6 }, "THE LANTERN": { w: 40, d: 30 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
+const HALL_SIZES = { BOWLING: { w: 10, d: 26 }, POTTERY: { w: 8.4, d: 9.6 }, "THE LANTERN": { w: 40, d: 30 }, LIBRARY: { w: 16, d: 16 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
 type LargeTrade = keyof typeof HALL_SIZES;
 const HALLS_IN_HOUSES: ReadonlySet<Trade> = new Set(["PETS", "RECORDS"]);
-export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
+export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "cinema" | "backdrop" | Address | "gap" | "cellar";
 export type Design = Omit<Building, "x" | "z" | "rotY">;
 
 export const OPEN_HOUSES: Readonly<Record<Address, Design>> = {
@@ -74,11 +74,7 @@ export function designPlot(plot: Exclude<Plot, "gap" | "cellar">, rnd: () => num
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
   if (isAddress(plot)) return OPEN_HOUSES[plot];
   const seed = 1 + Math.floor(rnd() * 99991);
-  if (plot === "civic" || plot === "cinema") {
-    const hall = { kind: plot, style: "deco", seed, d: 7.8 + rnd() * 0.4, floors: 3, roof: "flat", address: null } as const;
-    if (plot === "civic") return { ...hall, w: 12, wall: "stone", color: pick(STONES), sign: -1 };
-    return { ...hall, w: 9.6, wall: "stucco", color: pick(PLASTERS), sign: SIGNS.indexOf("CINEMA") };
-  }
+  if (plot === "cinema") return { kind: plot, style: "deco", seed, w: 9.6, d: 7.8 + rnd() * 0.4, floors: 3, wall: "stucco", roof: "flat", color: pick(PLASTERS), sign: SIGNS.indexOf("CINEMA"), address: null };
   if (isHall(plot)) {
     const trade = plot.slice("hall:".length) as LargeTrade;
     return { ...HALL_SIZES[trade], kind: "hall", style: "deco", seed, floors: 2, wall: "stucco", roof: "flat", color: pick(PLASTERS), sign: SIGNS.indexOf(trade), address: null };

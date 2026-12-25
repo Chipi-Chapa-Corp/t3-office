@@ -91,7 +91,7 @@ export interface StageFrame {
   readonly gloom: Gloom;
   readonly isAway: boolean;
   readonly eggs: (Pick<EggFrame, "you" | "others" | "flying" | "cars"> & { readonly outside: Outside }) | null;
-  readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches" | "gate" | "wares"> | null;
+  readonly venues: Pick<VenueFrame, "visitors" | "selfId" | "sounds" | "benches" | "crowd" | "gate" | "wares"> | null;
 }
 
 interface Interior {

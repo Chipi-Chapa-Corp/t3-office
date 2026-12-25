@@ -47,4 +47,5 @@ export const TRADES: Readonly<Record<Trade, TradeLook>> = {
   "CAR RENTAL": { wall: [0x2c505c], pattern: 2, floor: "tiles", ground: 0x33404a, ...FROM_ITS_VENUE, paints: [0x7a3f2c] },
   BOWLING: { wall: [0x4a7c8c], pattern: 0, floor: "planks", ground: 0xb9836d, ...FROM_ITS_VENUE, paints: [0x2b426b] },
   LAUNDRY: { wall: [0xf3e6cf], pattern: 0, floor: "tiles", ground: 0xd9c7ac, ...FROM_ITS_VENUE, paints: [0x2f5a55] },
+  LIBRARY: { wall: [0xd8c59c], pattern: 0, floor: "planks", ground: 0x8f5f41, ...FROM_ITS_VENUE, paints: [0x3a4a58] },
 };

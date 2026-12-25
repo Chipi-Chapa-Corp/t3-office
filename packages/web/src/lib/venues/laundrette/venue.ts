@@ -22,7 +22,7 @@ export default {
       },
       panes: [],
       seats: {
-        grandstand: Array.from({ length: STAND.tiers }, (_, tier) => onTier(tier)).flat(),
+        grandstand: Array.from({ length: STAND.tiers }, (_, tier) => onTier(tier)).flatMap((row, tier) => (tier < STAND.tiers - 1 ? row : [row[0]!, row.at(-1)!])),
         wash_bench: [-0.35, 0.4].map((along) => pose([along, BENCH_TOP, 0])),
       },
       keys: {},

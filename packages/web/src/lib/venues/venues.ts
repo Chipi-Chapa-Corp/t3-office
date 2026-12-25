@@ -18,8 +18,6 @@ import { isInside, type Premises } from "./premises.ts";
 import type { SharedNotes, Venue } from "./venue.ts";
 import { orderVenue, type Package } from "./venuePackage.ts";
 
-const IN_THE_STREET = { open: 45, close: 70 } as const;
-const IN_THE_HOUSE = { open: 14, close: 24 } as const;
 const STAYS_OPEN_FOR = 20;
 const SHARE_OF_FRAME = 0.12;
 
@@ -30,8 +28,8 @@ onRelease(() => {
   packages.clear();
 });
 
-const sectionOf = ({ premises: { name, room } }: Address): Section => `${name}-${room.seed}`;
-const isUnpacked = (name: string): boolean => Boolean(packages.get(name)?.opened);
+const sectionOf = ({ premises: { folder, room } }: Address): Section => `${folder}-${room.seed}`;
+const isUnpacked = (folder: string): boolean => Boolean(packages.get(folder)?.opened);
 
 class Address {
   readonly wasReady: boolean;
@@ -41,7 +39,7 @@ class Address {
   readonly #bell: Doorbell | null;
 
   constructor(readonly premises: Premises) {
-    this.wasReady = isUnpacked(premises.name);
+    this.wasReady = isUnpacked(premises.folder);
     const { knockAt, name, room, stance } = premises;
     this.isAdmitting = knockAt === null;
     this.#bell = knockAt && new Doorbell(`${name}-${room.seed}-door`, stance, knockAt);
@@ -51,12 +49,8 @@ class Address {
     return !this.living || !this.isAdmitting;
   }
 
-  get reach(): typeof IN_THE_STREET | typeof IN_THE_HOUSE {
-    return this.premises.knockAt ? IN_THE_HOUSE : IN_THE_STREET;
-  }
-
   awayFrom({ x, z }: Pick<THREE.Vector3, "x" | "z">): number {
-    return Math.hypot(this.premises.stance.x - x, this.premises.stance.z - z);
+    return Math.hypot(this.premises.entry.x - x, this.premises.entry.z - z);
   }
 
   holds({ x, y, z }: Pick<THREE.Vector3, "x" | "y" | "z">): boolean {
@@ -91,7 +85,7 @@ export class Venues implements Fixture {
   }
 
   isAtHand(key: object): boolean {
-    return this.#addresses.some(({ premises }) => premises.key === key && isUnpacked(premises.name));
+    return this.#addresses.some(({ premises }) => premises.key === key && isUnpacked(premises.folder));
   }
 
   isLocked(key: object): boolean {
@@ -163,9 +157,9 @@ export class Venues implements Fixture {
     this.#things = frame.things;
     const { goods } = frame.things;
     for (const flat of this.#empty)flat.listen(frame);
-    for (const address of this.#addresses) if (address.awayFrom(frame.focus) > address.reach.close) this.#close(address);
+    for (const address of this.#addresses) if (address.awayFrom(frame.focus) > address.premises.reach.close) this.#close(address);
     for (const [name, delivery] of packages) {
-      const isWanted = goods.packsAbroad.has(name) || this.#addresses.some((address) => address.premises.name === name && address.awayFrom(frame.focus) < address.reach.close);
+      const isWanted = goods.packsAbroad.has(name) || this.#addresses.some((address) => address.premises.folder === name && address.awayFrom(frame.focus) < address.premises.reach.close);
       if (isWanted) delivery.users.add(this);
       else delivery.users.delete(this);
       if (delivery.users.size > 0 && !delivery.isWorthRetrying) continue;
@@ -173,11 +167,11 @@ export class Venues implements Fixture {
       packages.delete(name);
       goods.close(name);
     }
-    const near = this.#addresses.filter((address) => address.awayFrom(frame.focus) < address.reach.open).toSorted((a, b) => a.awayFrom(frame.focus) - b.awayFrom(frame.focus));
+    const near = this.#addresses.filter((address) => address.awayFrom(frame.focus) < address.premises.reach.open).toSorted((a, b) => a.awayFrom(frame.focus) - b.awayFrom(frame.focus));
     const wanted = near.flatMap(({ living, premises }) => (living ? [] : [premises]));
-    for (const { quarter, name } of [...[...goods.packsAbroad].map((name) => ({ quarter: "venues", name }) as const), ...wanted]) {
-      if (!packages.has(name)) packages.set(name, orderVenue(quarter, name));
-      packages.get(name)!.users.add(this);
+    for (const { quarter, folder } of [...[...goods.packsAbroad].map((folder) => ({ quarter: "venues", folder }) as const), ...wanted]) {
+      if (!packages.has(folder)) packages.set(folder, orderVenue(quarter, folder));
+      packages.get(folder)!.users.add(this);
     }
     const awaited = near.filter((address) => address.answer(frame) && !address.living);
     const until = performance.now() + frame.dt * 1000 * SHARE_OF_FRAME;
@@ -199,12 +193,11 @@ export class Venues implements Fixture {
     for (const name of things.goods.packsAbroad) if (packages.get(name)!.unpack()) return true;
     for (const address of awaited) {
       if (address.living) continue;
-      const { name, stance, room } = address.premises;
-      const delivery = packages.get(name)!;
+      const delivery = packages.get(address.premises.folder)!;
       if (delivery.unpack()) return true;
       if (!delivery.opened) continue;
       const { plan: venue, ...pack } = delivery.opened;
-      address.raising ??= raiseVenue(name, stance, room, { venue, ...pack }, benches);
+      address.raising ??= raiseVenue(address.premises, { venue, ...pack }, benches);
       let raised = address.raising.next();
       while (address.wasReady && !raised.done) raised = address.raising.next();
       if (!raised.done) return true;

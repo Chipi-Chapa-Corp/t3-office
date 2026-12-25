@@ -25,5 +25,5 @@ export function imagineOffice(seed: number): Upstairs {
   const random = seeded(seed * 7919 + 13);
   const rooms = seed === 0 ? 0 : Math.floor(random() * (MOST_ROOMS + 1));
   const layout = createMapOfRooms(Array.from({ length: rooms }, () => (random() < 0.4 ? 0 : Math.floor(random() * MOST_WORKERS))));
-  return { layout, furniture: furnish(layout, seed === 0 ? 0 : Math.floor(random() * 90), random) };
+  return { door: null, layout, furniture: furnish(layout, seed === 0 ? 0 : Math.floor(random() * 90), random) };
 }

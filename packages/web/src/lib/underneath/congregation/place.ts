@@ -139,6 +139,7 @@ const sungNow = (beat: number): number => {
 const lampArrival = (out: number): Arrival => ({ at: [0, HALL.floor, out], turn: TOWARDS_THE_ORGAN });
 
 export default {
+  lender: null,
   next: [],
   brief: () => "",
   furnish: () => ({

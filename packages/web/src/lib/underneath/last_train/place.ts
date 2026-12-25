@@ -418,6 +418,7 @@ const besideDoor = (across: number): Block[] => [wall([across, -HALF], [across +
 const floorOf = ({ from, to }: Berth) => flat({ x0: from, x1: to, z0: -HALF, z1: HALF }, 0);
 
 export default {
+  lender: null,
   next: [],
   brief: () => writeRide(FIRST_RIDE),
   furnish(brief) {

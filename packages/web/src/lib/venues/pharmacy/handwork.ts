@@ -1,6 +1,6 @@
-import type { Carver } from "../../world/carver.ts";
+import type { Carver, Finish } from "../../world/carver.ts";
 import { advanceOf, STROKES } from "../../world/lettering.ts";
-import { blend, type Vec } from "../../world/sculptor.ts";
+import { blend, LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
 import { along, BRASS, PAINTED, TAU, turned, UP, WHITE } from "../../world/shopJoinery.ts";
 import { GILT, INK, LABEL, POLISHED } from "./palette.ts";
 
@@ -45,6 +45,11 @@ export function stroke(a: Carver, line: readonly Spot[], thick: number, color: n
     return [spotOf(across - aside, up - over), spotOf(across + aside, up + over)];
   });
   a.sheet([sides.map(([left]) => left), sides.map(([, right]) => right)], behind, () => ({ color }), 60);
+}
+
+export function dot(a: Carver, radius: number, [across, up]: Spot, color: number, { spotOf, behind }: Sheet, finish: Pick<Finish, "code"> = {}): void {
+  const half = (side: number): Vec[] => Array.from({ length: 4 }, (_, i) => spotOf(across - Math.cos((i / 3) * Math.PI) * radius, up + side * Math.sin((i / 3) * Math.PI) * radius));
+  a.sheet([half(1), half(-1)], behind, () => ({ color, ...finish }), 60);
 }
 
 export function print(a: Carver, text: string, size: number, sheet: Sheet, up = 0, color = INK): void {
@@ -122,5 +127,19 @@ export function grain(a: Carver, [length, width]: readonly [number, number], at:
     const [aside, reach, start] = [((i + 0.2 + a.random() * 0.6) / lines - 0.5) * width, length * (0.35 + a.random() * 0.5), a.random()];
     const from = -length / 2 + start * (length - reach);
     stroke(a, Array.from({ length: 6 }, (_, k) => [from + (k / 5) * reach, aside + Math.sin(k * 1.3 + i) * width * 0.012] as const), 0.0022 + a.random() * 0.002, dark, sheet);
+  }
+}
+
+export function cutGlass(a: Carver, profile: readonly (readonly [radius: number, up: number])[], sides: number, tones: readonly number[]): void {
+  const corner = (ring: number, i: number): Vec => {
+    const [radius, up] = profile[ring]!;
+    const angle = ((i + (ring % 2) / 2) / sides) * TAU;
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius, up];
+  };
+  for (let ring = 1; ring < profile.length; ring += 1) {
+    const isAhead = ring % 2 === 1;
+    const steps = Array.from({ length: sides * 2 + 1 }, (_, i) => [Math.ceil(i / 2), Math.floor(i / 2)] as const);
+    const row = (at: number, isWide: boolean) => steps.map(([wide, narrow]) => corner(at, isWide ? wide : narrow));
+    a.sheet([row(ring - 1, isAhead), row(ring, !isAhead)], [0, 0, (profile[ring - 1]![1] + profile[ring]![1]) / 2], (_, column) => ({ color: tones[(column + ring) % tones.length]!, code: LACQUER_CODE }), 1);
   }
 }
