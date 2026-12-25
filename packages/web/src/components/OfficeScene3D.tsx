@@ -189,6 +189,7 @@ import type { StreetNews } from "../lib/streetNews.ts";
 import { Controls } from "../lib/arcade/controls.ts";
 import { Barber } from "../lib/world/barber.ts";
 import { serviceAt } from "../lib/world/services.ts";
+import { LOOKS_AT_SHEET } from "../lib/world/cabs/cabOffers.ts";
 import { PageBoards } from "../lib/pages/pageBoards.ts";
 import type { PageStore } from "../lib/pages/pageStore.ts";
 import type { MailCorner } from "../lib/mail/mailCorner.ts";
@@ -1264,6 +1265,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     cameraFollowSelfRef.current = true;
     propsRef.current.soundEngine.cue("sit");
     takeSeat(seat, carrier);
+    if (carrier === exteriorRef.current?.flow.cabs) viewpointRef.current!.watch(LOOKS_AT_SHEET, seat.yaw);
   };
   const takeSeat = ({ id, yaw }: TownSeat, carrier: Carrier): void => {
     const pos = localPosRef.current!;
@@ -1363,7 +1365,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       selfId,
       self,
       at: [toWorldX(self.x), toWorldZ(self.y)],
-      body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, aimPaint: aimPaintRef.current, lookThrough, operate },
+      body: { tellWhereIAm, carrierOf, getOn, getOff, sitDown: takeTownSeat, standUp, whistle: () => propsRef.current.soundEngine.cue("whistle"), aimPaint: aimPaintRef.current, lookThrough, operate },
       feet: rig?.root.position ?? null,
       isNewlySeated: performance.now() - satDownAtRef.current < SEAT_HINT_MS,
       freeHands: things.bearers.isRiding(selfId) ? 1 : (rig?.freeSides.length ?? 0),
@@ -4890,7 +4892,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const pos = localPosRef.current;
       const listener = pos ? { x: toWorldX(pos.x), z: toWorldZ(pos.y) } : cameraTargetRef.current;
       place.updateCars(epochSec, listener, { people, vehicles: [...hired, ...(motoringRef.current?.motors.poses ?? [])], things: things.stage.colliders.all, parked: motoringRef.current?.motors.parked ?? NO_COLLIDERS });
-      place.balloon.step(epochSec, [...propsRef.current.avatarStore.values()].flatMap(({ id, sittingOnId }) => (id === propsRef.current.selfId ? pos?.sittingOnId : sittingOnId) ?? []));
+      const seated = [...propsRef.current.avatarStore.values()].flatMap(({ id, sittingOnId }) => (id === propsRef.current.selfId ? pos?.sittingOnId : sittingOnId) ?? []);
+      place.balloon.step(epochSec, seated);
+      const { cabs } = place.flow;
+      const turned = cabs.step(pos?.sittingOnId ?? null, seated, viewpoint.isInsideHead ? viewpoint.sight : null);
+      if (viewpoint.isInsideHead) cameraYawRef.current += turned;
+      for (const order of cabs.takeOrders()) propsRef.current.send({ type: "order_cab", order });
       roadVehicles = [...place.traffic, ...hired];
       return hired;
     };

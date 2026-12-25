@@ -1,6 +1,8 @@
-import type { StreetReport } from "@t3-office/protocol";
+import type { CabJob, StreetReport } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { MovingPose } from "../driving.ts";
+import { CabRides } from "./cabs/cabRides.ts";
+import { CabSheets } from "./cabs/cabSheets.ts";
 import type { HiredVehicle, TrafficCar, VehiclePose } from "../vehicleRide.ts";
 import { type CityPlan, ROAD_Y, type RoadGate } from "./cityPlan.ts";
 import { Delivery } from "./delivery.ts";
@@ -122,6 +124,8 @@ function isApproaching(gate: RoadGate, pose: VehiclePose): boolean {
 export class Traffic {
   readonly rides: readonly Vehicle[];
   readonly trams: TramRides;
+  readonly cabs: CabRides;
+  readonly #sheets: CabSheets;
   readonly roofs: Roofs;
   readonly #streets: LiveStreets;
   readonly #bodies: readonly Body[];
@@ -146,6 +150,8 @@ export class Traffic {
     this.#streets = new LiveStreets(new Streets(plan.streets, conflicts), openRoster(roster), rehearse);
     this.#bodies = this.#streets.driven.map((driven) => assemble(driven, rnd));
     this.trams = new TramRides(this.#bodies.filter(({ driven }) => driven.name === TRAM), this.#streets, plan.streets.halts);
+    this.cabs = new CabRides(this.#bodies.map(({ driven, coaches }) => ({ driven, ride: coaches[0]!.ride })), this.#streets, plan);
+    this.#sheets = new CabSheets(plan, this.cabs);
     this.#laneX = plan.pickupRoad.laneX;
     this.rides = this.#bodies.flatMap(({ coaches }) => coaches.map(({ ride }) => ride));
     const parked = plan.parked.map(({ asset, x, y, z, rotY, tint }, i): Vehicle => ({ ...parkedRide(asset, null), id: `parked-${i}`, isAway: false, tint, x, y, z, yaw: rotY, lights: 0 }));
@@ -170,6 +176,7 @@ export class Traffic {
   attach(kit: Kit): Fleet {
     this.roofs.attach(kit);
     this.#fleet = new Fleet(kit, this.#shown, [...this.#signals, ...this.#delivery.crates, ...this.#gates.flatMap((gate) => gate.bollards)]);
+    this.#fleet.root.add(this.#sheets.root);
     this.#shownPhases = [];
     return this.#fleet;
   }
@@ -180,6 +187,7 @@ export class Traffic {
     const crates = this.#delivery.update(this.#streets, this.#porter);
     this.#delivery.crates.forEach((_, i) => fleet.showExtra(this.#signals.length + i, i < crates));
     fleet.draw(this.#shown, eye, dt);
+    this.#sheets.draw(eye, (ride) => fleet.wholenessOf(this.#shown.indexOf(ride)));
     this.#phasings.forEach((phasing, i) => {
       const phase = lightFor(phasing, this.#clock);
       if (this.#shownPhases[i] === phase) return;
@@ -209,6 +217,10 @@ export class Traffic {
 
   hear(report: StreetReport): void {
     this.#streets.hear(report);
+  }
+
+  hireCab(job: CabJob): void {
+    this.#streets.hire(job);
   }
 
   step(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {
@@ -268,7 +280,7 @@ export class Traffic {
       const [sin, cos] = [Math.sin(rear.yaw), Math.cos(rear.yaw)];
       ride.x = rear.x - sin * axle + cos * aside;
       ride.z = rear.z - cos * axle - sin * aside;
-      ride.id = `trip-${driven.trip}-${this.#streets.runOf(driven)}-${coach}`;
+      ride.id = `${this.#streets.idOf(driven)}-${coach}`;
       ride.moved = [ride.x - fromX, ride.z - fromZ];
       ride.speed = speed * facing;
       ride.yaw = rear.yaw + drift + (isTurned ? Math.PI : 0);

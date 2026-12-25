@@ -1,7 +1,9 @@
 import type { LateVehicle, StreetReport } from "@t3-office/protocol";
 import type { Driven } from "./liveStreets.ts";
 import type { Mover } from "./rules.ts";
+import type { Route } from "./route.ts";
 import type { Service } from "./services.ts";
+import { CAB_PACE } from "./wayfinding.ts";
 
 const IS_NEWS_FOR = 10;
 const TRUSTS_FOR = 3;
@@ -19,29 +21,29 @@ interface Moment {
 }
 
 export class Accord {
-  readonly #town: number;
+  readonly town: number;
   readonly #driven: readonly Driven[];
-  readonly #services: readonly Service[];
+  readonly #routeOf: (late: LateVehicle) => Route | null;
   #past: Moment[] = [];
   #heard: StreetReport | null = null;
 
-  constructor(driven: readonly Driven[], services: readonly Service[]) {
+  constructor(driven: readonly Driven[], services: readonly Service[], routeOf: (late: LateVehicle) => Route | null) {
     this.#driven = driven;
-    this.#services = services;
-    this.#town = Math.round(services.reduce((sum, { at, vehicle, route }) => sum + at * (vehicle + 1) + route.path.length, 0));
+    this.#routeOf = routeOf;
+    this.town = Math.round(services.reduce((sum, { at, vehicle, route }) => sum + at * (vehicle + 1) + route.path.length, 0));
   }
 
   report(time: number): StreetReport {
-    const late = this.#driven.flatMap(({ mover, trip, setOff, isLate }, vehicle): LateVehicle[] => {
+    const late = this.#driven.flatMap(({ mover, isHired, trip, setOff, isLate }, vehicle): LateVehicle[] => {
       if (!mover || !isLate) return [];
       const { at, speed, called, stood, granted } = mover;
-      return [{ vehicle, trip, setOff, at, speed, called, stood, granted }];
+      return [{ vehicle, isHired, trip, setOff, at, speed, called, stood, granted }];
     });
-    return { town: this.#town, time, late };
+    return { town: this.town, time, late };
   }
 
   hear(report: StreetReport): void {
-    if (report.town === this.#town && report.late.every((late) => this.#isPossible(late))) this.#heard = report;
+    if (report.town === this.town) this.#heard = { ...report, late: report.late.filter((late) => this.#isPossible(late)) };
   }
 
   newsBefore(time: number): number | null {
@@ -65,7 +67,7 @@ export class Accord {
     for (const vehicle of this.#driven) Object.assign(vehicle, { lateUntil: -Infinity, owes: 0, cleared: 0 });
     for (const late of report.late) {
       const vehicle = this.#driven[late.vehicle]!;
-      const isSameRun = vehicle.trip === late.trip && Math.abs(vehicle.setOff - late.setOff) < SAME_RUN;
+      const isSameRun = vehicle.isHired === late.isHired && vehicle.trip === late.trip && Math.abs(vehicle.setOff - late.setOff) < SAME_RUN;
       if (then && isSameRun && !vehicle.mover) continue;
       const place = then?.places[late.vehicle] ?? null;
       if (then && isSameRun && vehicle.mover && place !== null) {
@@ -78,17 +80,16 @@ export class Accord {
     }
   }
 
-  #isPossible({ vehicle, trip, at, called, granted }: LateVehicle): boolean {
-    const service = this.#services[trip];
-    if (service?.vehicle !== vehicle) return false;
-    const { path, calls, gates } = service.route;
-    return at <= path.length && called <= calls.length && granted <= gates.length;
+  #isPossible(late: LateVehicle): boolean {
+    const route = this.#routeOf(late);
+    return route !== null && late.at <= route.path.length && late.called <= route.calls.length && late.granted <= route.gates.length;
   }
 
-  #place(vehicle: Driven, { trip, setOff, at, speed, called, stood, granted }: LateVehicle): void {
-    const { route, build } = this.#services[trip]!;
-    vehicle.mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(at), at, speed, called, stood, granted };
-    Object.assign(vehicle, { trip, setOff, isPlaced: false, waited: 0, creepsTo: 0 });
+  #place(vehicle: Driven, late: LateVehicle): void {
+    const { isHired, trip, setOff, at, speed, called, stood, granted } = late;
+    const [route, { build }] = [this.#routeOf(late)!, vehicle];
+    vehicle.mover = { route, build, cruise: build.cruise * (isHired ? CAB_PACE : 1), alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(at), at, speed, called, stood, granted };
+    Object.assign(vehicle, { isHired, trip, setOff, isPlaced: false, waited: 0, creepsTo: 0 });
   }
 }
 

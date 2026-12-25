@@ -77,6 +77,7 @@ import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
 import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
+import { CabRank } from "./cabRank.ts";
 import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
 import { Chronicles } from "./chronicles.ts";
@@ -1693,8 +1694,10 @@ export async function startOfficeServer(
     const room = findRoomAt({ x, y });
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
+  const cabRank = new CabRank(() => office.getAvatars());
   const cellar = new CellarSwitchboard(broadcast);
   const streetWatch = new StreetWatch({
+    isAloneWorthAsking: () => cabRank.jobs.length > 0,
     ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
     tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
   });
@@ -3194,6 +3197,7 @@ export async function startOfficeServer(
       sendTo(ws, { type: "your_envelopes", envelopes: mail.envelopesOf(targetAvatarId) });
       if (effectiveExternalUserId && !isReturning) mail.arrive(targetAvatarId, avatar.name);
       sendTo(ws, announceCat(cat.getNews()));
+      for (const job of cabRank.jobs) sendTo(ws, { type: "cab_ordered", job });
       elsewhereDesk.remind(avatar, (message) => sendTo(ws, message));
       streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
@@ -3316,7 +3320,14 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "street_report") {
-      streetWatch.hear(socketId, msg.report);
+      if (streetWatch.hear(socketId, msg.report)) cabRank.hear(msg.report);
+      return;
+    }
+
+    if (msg.type === "order_cab") {
+      const job = cabRank.take(avatarId, msg.order);
+      if (job) broadcast({ type: "cab_ordered", job });
+      streetWatch.wake();
       return;
     }
 

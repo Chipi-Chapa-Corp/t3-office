@@ -23,8 +23,10 @@ const STANDING = [
   ["page", "Look at the page", "opened the page"],
   ["telescope", "Look through", "looked through"],
   ["egg", "Honk", "honked"],
+  ["kerb", "Whistle for a cab", "whistled"],
 ] as const;
 const SEATED = [
+  ["map", "Drive to the cinema", "drove off"],
   ["doorstep", "Get off", "got off"],
   ["barber", "Done", "stood up"],
   ["piano", "Stand up", "stood up"],
@@ -53,6 +55,13 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
   const does = (deed: string) => () => void done.push(deed);
   const seat: TownSeat = { id: "seat:barber_chair-0-0", x: 0, z: 0, yaw: 0, floor: 0, height: 0.5, posture: { verb: "Sit down" } as TownSeat["posture"], moved: [0, 0], rose: 0 };
   const carrier = { doorstep: () => (has("doorstep") ? [0, 0] : null) } as unknown as Carrier;
+  const cabs = {
+    ...carrier,
+    isAtKerb: () => has("kerb"),
+    hail: () => () => undefined,
+    pointed: has("map") ? { name: "the cinema", take: does("drove off") } : null,
+    stopHere: does("asked to stop"),
+  };
   const placed = [has("sofa") && furniture("sofa", "sofa"), has("lamp") && furniture("lamp", "neon_sign")].filter((item) => item !== false);
   const aimedLabel = eyes?.aimsAt ? hintToUse(eyes.aimsAt, eyes.isRoomOpen ?? true) : null;
   const around = {
@@ -63,7 +72,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     isNewlySeated,
     freeHands: 2,
     freeSeat: !sittingOnId && (has("seat") || has("tram seat")) ? seat : null,
-    ride: sittingOnId === "tram" ? { id: "tram", carrier } : null,
+    ride: sittingOnId === "tram" || sittingOnId === "cab" ? { id: sittingOnId, carrier: sittingOnId === "cab" ? cabs : carrier } : null,
     rivalDistance: Infinity,
     aimed: aimedLabel && { label: aimedLabel, press: does(`used ${eyes?.aimsAt?.id}`) },
     furniture: new Map(placed.map((item) => [item.id, item])),
@@ -75,7 +84,10 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       onUseMirror: does("changed the look"),
       onInteractFurniture: (id: string) => done.push(`used ${id}`),
       onSelectStand: does("opened the page"),
-      send: (request: ClientMessage) => done.push(request.type === "carry_cat" ? (request.isCarrying ? "picked her up" : "put her down") : "petted"),
+      send: (request: ClientMessage) => {
+        if (request.type === "carry_cat") done.push(request.isCarrying ? "picked her up" : "put her down");
+        if (request.type === "pet_cat") done.push("petted");
+      },
       mailStore: { take: does("took the letter") },
     },
     body: {
@@ -85,6 +97,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       getOff: does("got off"),
       sitDown: does("sat"),
       standUp: does("stood up"),
+      whistle: does("whistled"),
       aimPaint: () => (has("paint") ? does("painted") : null),
       lookThrough: does("looked through"),
       operate: ({ id }: PlacedFurniture) => done.push(`used ${id}`),
@@ -100,6 +113,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     },
     place: {
       balloon: null,
+      flow: { cabs },
       cellarParty: { deedNear: () => (has("handle") ? { hint: says("Let off steam"), press: does("let off steam") } : null) },
       seatOf: () => (has("barber") ? seat : null),
       noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
@@ -112,7 +126,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       mirrorNear: () => (has("mirror") ? { x: 0, y: 0, z: 0 } : undefined),
       eggs: { offerNear: ({ isForGifts }: { isForGifts: boolean }) => (has(isForGifts ? "gift" : "egg") ? { label: says(isForGifts ? "Share it" : "Honk"), press: does(isForGifts ? "shared" : "honked") } : null) },
     },
-    viewpoint: { caption: [0, 0, 0], isFirstPerson: eyes !== null, isAhead: eyes?.sees ?? (() => true) },
+    viewpoint: { caption: [0, 0, 0], isInsideHead: true, isFirstPerson: eyes !== null, isAhead: eyes?.sees ?? (() => true) },
     zaplatka: {
       hint: () => (has("cat in arms") ? { at: [0, 0, 0], keys: [["Q", "Put her down"]] } : has("cat") ? { at: [0, 0, 0], keys: [["E", "Pet Zaplatka"], ["Q", "Pick her up"]] } : null),
       isPettedBy: () => false,
@@ -143,6 +157,9 @@ describe("what one can do here", () => {
   it.each([
     { on: "tram", features: ["doorstep", "thing", "egg"], verb: "Get off", deed: "got off" },
     { on: "tram", features: ["thing", "egg"], verb: "Take", deed: "took" },
+    { on: "cab", features: ["map", "doorstep", "egg"], verb: "Drive to the cinema", deed: "drove off" },
+    { on: "cab", features: ["doorstep", "thing"], verb: "Get off", deed: "got off" },
+    { on: "cab", features: ["thing", "egg"], verb: "Stop here", deed: "asked to stop" },
     { on: "seat:barber_chair-0-0", features: ["barber", "piano", "thing", "egg"], verb: "Done", deed: "stood up" },
     { on: "seat:stool-0-0", features: ["piano", "thing", "egg"], verb: "Stand up", deed: "stood up" },
     { on: "seat:bench-0-0", features: ["thing", "egg"], verb: "Take", deed: "took" },

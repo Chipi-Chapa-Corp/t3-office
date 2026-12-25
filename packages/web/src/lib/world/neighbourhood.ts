@@ -73,7 +73,7 @@ export class Neighbourhood extends Place<Shops> {
     this.#open = new Wards([this.town]);
     this.quarters = city.quarters.map(({ name, ground: quad }) => new Quarter(name, quad, { draw: () => drawQuarter(name, layout, footprint), survey: this.survey }));
     this.balloon = new Balloon(garden.mooring);
-    this.carriers = [this.flow.trams, this.balloon];
+    this.carriers = [this.flow.trams, this.flow.cabs, this.balloon];
     this.life = new ParkLife(garden);
     this.fireflies = new Fireflies(city.garden, garden.shaggy, GROUND_Y);
     this.cellarDoor = new CellarDoor(city.cellar);
