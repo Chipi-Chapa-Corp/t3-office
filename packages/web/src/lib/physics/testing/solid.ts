@@ -54,6 +54,14 @@ export function sharedCells({ size }: Grid, isFull: Uint8Array, { grid, from }: 
   return shared;
 }
 
+export function isAnyFull({ size }: Grid, isFull: Uint8Array, { grid, from }: Window): boolean {
+  for (let z = 0; z < grid.size[2]; z += 1) for (let y = 0; y < grid.size[1]; y += 1) {
+    const row = from[0] + size[0] * (y + from[1] + size[1] * (z + from[2]));
+    for (let x = 0; x < grid.size[0]; x += 1) if (isFull[row + x]) return true;
+  }
+  return false;
+}
+
 export function fill({ low, size, cell }: Grid, triangles: Float32Array): Uint8Array {
   const votes = new Uint8Array(size[0] * size[1] * size[2]);
   const strides = [1, size[0], size[0] * size[1]] as const;
@@ -111,11 +119,16 @@ export function fill({ low, size, cell }: Grid, triangles: Float32Array): Uint8A
   return votes.map((count) => (count > 1 ? 1 : 0));
 }
 
-export function depthAt({ size, cell }: Grid, isFull: Uint8Array, [x, y, z]: Point): number {
-  for (const { step, away } of outwards) {
-    const [i, j, k] = [x + step[0], y + step[1], z + step[2]];
-    if (i < 0 || j < 0 || k < 0 || i >= size[0] || j >= size[1] || k >= size[2]) continue;
-    if (!isFull[i + size[0] * (j + size[1] * k)]) return (away - 0.5) * cell;
+const steps = Int8Array.from(outwards.flatMap(({ step }) => step));
+const aways = Float64Array.from(outwards, ({ away }) => away);
+
+export function depthAt({ size: [wide, tall, deep], cell }: Grid, isFull: Uint8Array, [x, y, z]: Point): number {
+  for (let at = 0; at < aways.length; at += 1) {
+    const i = x + steps[at * 3]!;
+    const j = y + steps[at * 3 + 1]!;
+    const k = z + steps[at * 3 + 2]!;
+    if (i < 0 || j < 0 || k < 0 || i >= wide || j >= tall || k >= deep) continue;
+    if (!isFull[i + wide * (j + tall * k)]) return (aways[at]! - 0.5) * cell;
   }
   return LOOKS_AROUND * cell;
 }
