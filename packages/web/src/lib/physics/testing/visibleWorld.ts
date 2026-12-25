@@ -24,6 +24,7 @@ import type { Hall } from "../../world/halls.ts";
 import { raiseStairwell } from "../../world/houses/open/stairwell.ts";
 import { isReachedFromYard } from "../../world/houses/yard.ts";
 import { furnishYardPerch } from "../../world/houses/yardPerch.ts";
+import { planYardStair } from "../../world/houses/yardStair.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
@@ -31,7 +32,7 @@ import { wrapTown } from "../../world/townMesh.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
 import type { Neighbourhood } from "../../world/neighbourhood.ts";
-import { type Disc, type Placement, type Stance, SHRUBS, toWorldSpot } from "../../world/plan.ts";
+import { type Disc, inQuad, type Placement, type Stance, SHRUBS, toLocalSpot, toWorldSpot } from "../../world/plan.ts";
 import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import type { PackedSurface } from "../../world/surfaceBuilder.ts";
 import { laySurface } from "../../world/surfaces.ts";
@@ -146,6 +147,16 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
   root.add(...open.shops.all.flatMap(({ posts }) => posts).flatMap((post) => (post ? [standKeeper(post)] : [])));
   root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && (FLOORS.has(prop.asset) || !isSteppedOver(prop))).map((prop) => standProp(prop, parts)));
   const world = { offices: [office], exterior, layout };
+  const climbs = open.houses.list.flatMap(({ building }) => {
+    if (!isReachedFromYard(building)) return [];
+    const { flight, landing } = planYardStair(building);
+    return [flight, landing].map((quad) => ({ building, quad }));
+  });
+  const isOnYardStair = ({ x, z }: Foothold): boolean =>
+    climbs.some(({ building, quad }) => {
+      const { across, out } = toLocalSpot(building, x, z);
+      return inQuad(quad, across, out);
+    });
   for (const item of furniture) {
     const mesh = createFurnitureMesh(item.kind);
     syncFurnitureMeshTransform(mesh, item, getFurnitureBaseY(item.x, item.y, world));
@@ -173,6 +184,7 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
     exterior,
     isUpstairs: (spot) => {
       const level = exterior.floors.levelOf(spot, 0);
+      if (spot.floor !== GROUND_FLOOR && isOnYardStair(spot)) return true;
       return exterior.open.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
     },
   };

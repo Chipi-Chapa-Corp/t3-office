@@ -338,6 +338,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.6, halfD: 2.225, round: 0, bottom: 0, top: 1.869 },
     { x: 0, z: 1.925, halfW: 0.9, halfD: 0.15, round: 0, bottom: 0, top: 1.869 },
     { x: 0, z: -2.013, halfW: 0.9, halfD: 0.138, round: 0, bottom: 0, top: 1.869 },
+    { x: 0, z: 0.338, halfW: 0.325, halfD: 2.013, round: 0, bottom: 0, top: 1.869 },
     { x: -0.825, z: -0.037, halfW: 0.05, halfD: 2.138, round: 0, bottom: 0, top: 1.869 },
     { x: 0.825, z: -0.037, halfW: 0.05, halfD: 2.138, round: 0, bottom: 0, top: 1.869 },
     { x: 0, z: 1.988, halfW: 0.8, halfD: 0.188, round: 0, bottom: 0, top: 1.869 },
