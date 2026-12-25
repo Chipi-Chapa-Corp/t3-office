@@ -1,0 +1,40 @@
+.look-button {
+  position: relative;
+}
+
+.hud-segment.is-inviting {
+  animation: look-glow 1.6s ease-in-out infinite;
+}
+
+.look-invitation {
+  position: absolute;
+  top: calc(100% + 0.75rem);
+  left: 50%;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+@keyframes look-glow {
+  50% {
+    box-shadow: 0 0 0 0.25rem rgb(237 238 242 / 25%), 0 0 1.25rem rgb(237 238 242 / 65%);
+  }
+}
+
+@media (max-width: 600px), (max-height: 30rem) {
+  .look-invitation {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-segment.is-inviting {
+    animation: none;
+  }
+}
