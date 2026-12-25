@@ -22,6 +22,8 @@ import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
 import type { Hall } from "../../world/halls.ts";
 import { raiseStairwell } from "../../world/houses/open/stairwell.ts";
+import { isReachedFromYard } from "../../world/houses/yard.ts";
+import { furnishYardPerch } from "../../world/houses/yardPerch.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
@@ -131,8 +133,9 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
     standGround("garden ground", gardenGround!),
     ...quarters.flatMap(({ walls, ground }) => [standWalls("quarter buildings", walls), standGround("quarter ground", ground)]),
   );
-  const stairwells = exterior.houses.list.map(({ building, plan }) => raiseStairwell(building, plan));
-  root.add(...[...furnishCellar(plan.cellar), ...stairwells.flatMap(({ outdoors }) => outdoors)].filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
+  const stairwells = open.houses.list.map(({ building, plan }) => raiseStairwell(building, plan));
+  const perches = open.houses.list.flatMap(({ building }) => (isReachedFromYard(building) ? furnishYardPerch(building) : []));
+  root.add(...[...furnishCellar(plan.cellar), ...stairwells.flatMap(({ outdoors }) => outdoors), ...perches].filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
   root.add(office.root, standWalls("open houses", stairwells), buildSkateparkMesh(layout), fillPond(garden.pond!));
   const fittings = open.shops.all.flatMap((shops) => shops.fittings.flat()).map(({ placement }) => placement);
   root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
@@ -167,7 +170,7 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
     floors: exterior.floors,
     isUpstairs: (spot) => {
       const level = exterior.floors.levelOf(spot, 0);
-      return exterior.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
+      return exterior.open.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
     },
   };
 }

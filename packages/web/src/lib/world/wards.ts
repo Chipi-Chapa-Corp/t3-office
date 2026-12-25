@@ -3,6 +3,7 @@ import type { Goal } from "../things/goals.ts";
 import type { Hoop } from "../things/hoop.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { Canopy } from "../weather/rainfall.ts";
+import { OpenHouses } from "./houses/open/openHouses.ts";
 import { OpenShops } from "./openShops.ts";
 import type { Building } from "./plan.ts";
 import type { Vec } from "./sculptor.ts";
@@ -12,6 +13,7 @@ import type { Ward } from "./ward.ts";
 
 export class Wards {
   readonly shops: OpenShops;
+  readonly houses: OpenHouses;
   readonly buildings: readonly Building[];
   readonly colliders: readonly Collider[];
   readonly detours: readonly Collider[];
@@ -22,6 +24,7 @@ export class Wards {
 
   constructor(readonly all: readonly Ward[]) {
     this.shops = new OpenShops(all.map(({ shops }) => shops));
+    this.houses = new OpenHouses(all.flatMap(({ houses }) => houses.list));
     this.buildings = all.flatMap(({ buildings }) => buildings);
     this.colliders = all.flatMap(({ colliders }) => colliders);
     this.detours = all.flatMap(({ detours }) => detours);

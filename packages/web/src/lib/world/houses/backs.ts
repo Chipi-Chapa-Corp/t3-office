@@ -4,9 +4,9 @@ import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { climb } from "./greenery.ts";
 import { type Front, glazePane, type Hole, type House, raiseStoreys } from "./house.ts";
 import { balcony, drape, furnish, IRON, ironGate, sill, surround } from "./ornaments.ts";
-import { fitsShed, isYard, planYard, type Shed } from "./yard.ts";
+import { BACK_REVEAL, fitsShed, isReachedFromYard, isYard, planYard, type Shed } from "./yard.ts";
+import { raiseYardPerch } from "./yardPerch.ts";
 
-const DEPTH = 0.14;
 const PIPE = 0x4a4d55;
 const METER = 0xb9bcc0;
 const ROOFING = 0x4d5a5a;
@@ -19,11 +19,11 @@ function backDoor(site: Site, { joinery, sash }: House, door: Opening, seed: num
   const { stone } = site;
   const { x, w, h } = door;
   site.keepClear(door, 0);
-  stone.upright(x - w / 2, x + w / 2, 0, h, -DEPTH, { kind: "planks", color: joinery });
-  site.glaze({ x, y: 1.32, w: 0.46, h: 0.52 }, -DEPTH + 0.02, { width: 2, sill: 1.3, seed }, "single", sash);
+  stone.upright(x - w / 2, x + w / 2, 0, h, -BACK_REVEAL, { kind: "planks", color: joinery });
+  site.glaze({ x, y: 1.32, w: 0.46, h: 0.52 }, -BACK_REVEAL + 0.02, { width: 2, sill: 1.3, seed }, "single", sash);
   surround(site, door, 0.09, 0.05);
   stone.relief(x, 0, w, 0.04, 0.34, PIPE);
-  stone.relief(x + w * 0.38, 1, 0.05, 0.14, 0.07, IRON, -DEPTH);
+  stone.relief(x + w * 0.38, 1, 0.05, 0.14, 0.07, IRON, -BACK_REVEAL);
 }
 
 function shed({ stone, shade }: Site, { x, w, d, h }: Shed, color: number): void {
@@ -61,10 +61,16 @@ function upstairs(site: Site, house: House, side: number, rnd: () => number): vo
   const columns = Math.max(3, Math.round(w / 2.1));
   const front: Front = { w, columns, isStreet: false };
   const plain: House = { ...house, finish: { ...house.finish, plan: BLANK } };
-  raiseStoreys(site, plain, front, { depth: DEPTH, color: trim }, (_, column) => (column === 1 ? LANDING : BEDROOM), (pane) => {
-    glazePane(site, house, pane, 2.6, DEPTH);
+  const entry = isReachedFromYard(house.b) ? planYard(house.b).entry : null;
+  const isBesideEntry = (floor: number, column: number) => entry !== null && floor === 1 && Math.abs(((column + 0.5) * w) / columns - w / 2 - entry.x) < (entry.w + BEDROOM.w) / 2 + 0.2;
+  raiseStoreys(site, plain, front, { depth: BACK_REVEAL, color: trim }, (floor, column) => (isBesideEntry(floor, column) ? null : column === 1 ? LANDING : BEDROOM), (pane) => {
+    glazePane(site, house, pane, 2.6, BACK_REVEAL);
     sill(site, pane, trim, 0.06);
-  });
+  }, (floor) => (floor === 1 ? entry : null));
+  if (entry) {
+    surround(site, entry, 0.09, 0.05);
+    return raiseYardPerch(site, house.b);
+  }
   const pick = rnd();
   if (pick < 0.3) return climb(site, side > 0 ? w * 0.1 : -w / 2, side > 0 ? w / 2 : -w * 0.1, 0, top * 0.85, rnd());
   if (pick > 0.62) return washing(site, -w / 2 + 0.3, w / 2 - 0.3, rnd);
@@ -87,16 +93,16 @@ export function raiseBack(site: Site, house: House): void {
       return stone.upright(-w / 2, w / 2, DOOR_ZONE, top, 0, { ...finish, plan: [2.4, STOREY, 0.2, rnd()] });
     }
     const base: Finish = { kind: wall === "brick" ? "brick" : "stucco", color, plan: BLANK };
-    stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, kitchen, ...(gate ? [gate] : [])].toSorted(fromLeft), base, { depth: DEPTH, color: trim });
+    stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, kitchen, ...(gate ? [gate] : [])].toSorted(fromLeft), base, { depth: BACK_REVEAL, color: trim });
     if (gate) ironGate(stone, gate);
     backDoor(site, house, door, rnd());
-    site.glaze(kitchen, -DEPTH, { width: 2.8, sill: 1, seed: rnd() }, glazing, sash);
+    site.glaze(kitchen, -BACK_REVEAL, { width: 2.8, sill: 1, seed: rnd() }, glazing, sash);
     surround(site, kitchen, 0.09, 0.05);
     sill(site, kitchen, trim, 0.06);
     stone.relief(0, DOOR_ZONE - 0.08, w, 0.12, 0.05, trim);
     site.hang("wall_lantern", door.x - side * 0.8, 1.85, 0);
     stone.tube(-side * (w / 2 - 0.13), 0, 0.09, top - 0.1, 0.055, 0.055, 6, PIPE, false);
-    if (hut && fitsShed(lot.behind)) shed(site, hut, SHEDS[Math.floor(rnd() * SHEDS.length)]!);
+    if (hut && fitsShed(lot.behind) && !isReachedFromYard(b)) shed(site, hut, SHEDS[Math.floor(rnd() * SHEDS.length)]!);
     else meters(site, kitchen.x + side * 1.2);
     upstairs(site, house, side, rnd);
   });

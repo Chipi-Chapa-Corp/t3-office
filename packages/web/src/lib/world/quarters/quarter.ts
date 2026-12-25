@@ -1,6 +1,7 @@
 import type { QuarterName } from "@t3-office/protocol";
 import type { GroundSurvey, QuarterPlan } from "../cityPlan.ts";
 import type { FloorPlan } from "../floors.ts";
+import { OpenHouses } from "../houses/open/openHouses.ts";
 import type { Quad } from "../plan.ts";
 import { Shops } from "../shops.ts";
 import { Ward } from "../ward.ts";
@@ -27,9 +28,10 @@ function* settle(name: QuarterName, blueprint: QuarterBlueprint, survey: Quarter
   const { plan, solids, fittings } = blueprint;
   const shops = new Shops(plan.buildings, fittings, `${name}-`);
   yield;
-  const ward = new Ward({ ...plan, solids, pond: null, indoors: [] }, shops);
+  const houses = OpenHouses.among(plan.buildings);
+  const ward = new Ward({ ...plan, solids, pond: null, indoors: [] }, shops, houses);
   yield;
-  const floors = shops.planFloors();
+  const floors = [...houses.planFloors(), ...shops.planFloors()];
   yield;
   return { blueprint, ward, survey: survey(plan), floors };
 }

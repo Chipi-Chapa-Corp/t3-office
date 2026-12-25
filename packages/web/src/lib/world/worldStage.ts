@@ -227,7 +227,7 @@ export class WorldStage {
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
-    houses.approach(frame.focus, this.#cutaway.opened, this.#kit);
+    houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, things: frame.things, dt, clock: frame.clockSec, hour: hourAt(frame.hour), day: frame.day, focus: frame.focus });
@@ -417,7 +417,7 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: null, houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, eggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: null, houses: new HouseStage(place.houses, place.plan.buildings, () => this.#kit), jets: null, songbirds: null, eggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
@@ -475,7 +475,7 @@ export class WorldStage {
       });
     }
     let isNew = false;
-    if (this.#kit) for (const stage of this.#quarterStages) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, seconds: timeSec, dt }) || isNew;
+    if (this.#kit) for (const stage of this.#quarterStages) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, opened: this.#cutaway.opened, seconds: timeSec, dt }) || isNew;
     return isNew;
   }
 

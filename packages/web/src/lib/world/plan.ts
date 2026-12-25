@@ -59,7 +59,7 @@ export type BuildingKind = "shop" | "hall" | "civic" | "cinema" | "backdrop" | "
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 
-export type Address = "south_street_63";
+export type Address = "second_hand" | "south_street_63";
 
 export interface Building {
   readonly kind: BuildingKind;

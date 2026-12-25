@@ -4,10 +4,11 @@ import { Shelves } from "../../things/goods.ts";
 import { placeHome } from "../../things/homes.ts";
 import type { ThingStage } from "../../things/thingStage.ts";
 import { FountainJets } from "../fountainJets.ts";
+import { HouseStage } from "../houses/open/houseStage.ts";
 import { type Fixture, KitBatch } from "../kitBatch.ts";
 import { KIT_UNIT } from "../kitFormat.ts";
 import { Kit } from "../kitMesh.ts";
-import type { Placement } from "../plan.ts";
+import type { Building, Placement } from "../plan.ts";
 import { Bystanders } from "../stepAside.ts";
 import { laySurface } from "../surfaces.ts";
 import { wrapTown } from "../townMesh.ts";
@@ -24,6 +25,7 @@ const offset = new THREE.Vector3();
 export interface StageView {
   readonly eye: THREE.Vector3;
   readonly focus: THREE.Vector3;
+  readonly opened: Building | null;
   readonly seconds: number;
   readonly dt: number;
 }
@@ -78,12 +80,13 @@ class Site<T> implements Fixture {
     return "raised";
   }
 
-  view({ eye, focus, seconds, dt }: StageView, isNear: boolean): void {
+  view({ eye, focus, opened, seconds, dt }: StageView, isNear: boolean): void {
     for (const fixture of this.#fixtures) {
       if (fixture instanceof KitBatch) {
         fixture.refine(eye);
         if (isNear) fixture.clearSight(eye, focus);
       } else if (fixture instanceof Furniture) fixture.view(eye, focus, dt, isNear);
+      else if (fixture instanceof HouseStage) fixture.approach(focus, opened);
       else if (fixture instanceof FountainJets) fixture.update(eye, seconds);
     }
   }
@@ -167,6 +170,7 @@ function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarte
   const batch = yield* KitBatch.raise(kit, tall, "street");
   yield new Furniture(batch, kit, tall);
   yield standOwn(own);
+  yield new HouseStage(ward.houses, ward.buildings, () => kit);
 }
 
 function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, shops }: Ward, kit: Kit, things: ThingStage): Steps {
