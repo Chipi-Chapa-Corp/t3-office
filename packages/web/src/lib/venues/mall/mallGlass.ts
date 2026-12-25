@@ -1,25 +1,11 @@
-import * as THREE from "three";
-import { shopGlass } from "../../world/glass.ts";
+import type { Sheet } from "../venue.ts";
 import { HAND, soften } from "./escalator.ts";
+import { railsAt } from "./mallEdges.ts";
 import { DECK, ENTRANCE, ESCALATOR, ESCALATOR_RUN, ESCALATORS, LEVELS, LIFT, MALL, RAILING, VAULT, WELL } from "./mallPlan.ts";
-import { railsAt } from "./mallTrim.ts";
 
-type Corner = readonly [number, number, number];
-
-export function layGlass(): THREE.BufferGeometry {
-  const position: number[] = [];
-  const normal: number[] = [];
-  const index: number[] = [];
-  const [ab, ad, across] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const pane = (a: Corner, b: Corner, c: Corner, d: Corner) => {
-    const first = position.length / 3;
-    across.crossVectors(ab.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]), ad.set(d[0] - a[0], d[1] - a[1], d[2] - a[2])).normalize();
-    for (const corner of [a, b, c, d]) {
-      position.push(...corner);
-      normal.push(across.x, across.y, across.z);
-    }
-    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-  };
+export function layGlass(): Sheet[] {
+  const sheets: Sheet[] = [];
+  const pane = (...corners: Sheet) => sheets.push(corners);
   const upright = (x0: number, z0: number, x1: number, z1: number, low: number, high: number) => pane([x0, low, z0], [x1, low, z1], [x1, high, z1], [x0, high, z0]);
   for (const level of LEVELS) for (const { from, to } of railsAt(level)) upright(from[0], from[1], to[0], to[1], level * MALL.storey + 0.12, level * MALL.storey + RAILING - 0.05);
   const [half, rise] = [WELL.x1, VAULT.ridge - VAULT.spring];
@@ -61,14 +47,5 @@ export function layGlass(): THREE.BufferGeometry {
       }
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
-  return geometry.setIndex(index);
-}
-
-export function glazeMall(): THREE.Mesh {
-  const mesh = new THREE.Mesh(layGlass(), shopGlass);
-  mesh.userData.sharedMaterial = true;
-  return mesh;
+  return sheets;
 }

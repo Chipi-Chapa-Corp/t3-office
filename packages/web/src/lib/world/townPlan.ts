@@ -266,7 +266,7 @@ export class TownPlan implements Relief {
       this.entrances.push(shop);
     }
     for (const hall of planHalls([building])) {
-      this.entrances.push(...hall.plan.blinds.filter(({ isDoor }) => isDoor).map(({ x: doorX }) => ({ ...hall, doorX })));
+      this.entrances.push(...hall.plan.entrances.map((doorX) => ({ ...hall, doorX })));
       for (const pit of pitsOf(hall)) this.surfaces.dig(pit);
     }
     if (building.sign < 0 && building.kind !== "civic") return;

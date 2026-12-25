@@ -132,10 +132,25 @@ function car(): Carver {
   for (const z of [0.12, RAILING - 0.12]) {
     a.tube([[-CAR_W / 2 + 0.08, CAR_D / 2 - 0.1, z], [-CAR_W / 2 + 0.08, -CAR_D / 2 + 0.08, z], [CAR_W / 2 - 0.08, -CAR_D / 2 + 0.08, z], [CAR_W / 2 - 0.08, CAR_D / 2 - 0.1, z]], z > 0.5 ? 0.024 : 0.014, z > 0.5 ? BRASS : STEEL, 6);
   }
-  a.box([0.05, 0.24, 0.52], [CAR_W / 2 - 0.05, 0.5, 1.25], BRASS, 0.008);
-  for (let i = 0; i <= MALL.storeys; i += 1) a.cylinder(0.034, 0.02, [CAR_W / 2 - 0.075, 0.5, 1.07 + i * 0.12], WARM, 0, 12, { turn: [0, -Math.PI / 2, 0], glow: true });
+  for (const side of [-1, 1]) {
+    a.box([0.05, 0.24, 0.3], [side * (CAR_W / 2 - 0.05), 0, LIFT.hand], BRASS, 0.008);
+    const x = side * (CAR_W / 2 - 0.085);
+    a.tube([-0.06, 0, 0.06].map((y): Vec => [x, y, LIFT.hand + side * (0.04 - Math.abs(y))]), 0.012, WARM, 4, LIT);
+  }
   for (let i = 0; i < 4; i += 1) a.tube([[(i % 2 ? 1 : -1) * 0.12, (i < 2 ? 1 : -1) * 0.1, LIFT.height + 0.12], [(i % 2 ? 1 : -1) * 0.12, (i < 2 ? 1 : -1) * 0.1, LIFT.height + 0.4]], 0.012, IRON, 4);
   return a;
 }
 
-export const ESCALATOR_PROPS: Readonly<Record<string, () => Carver>> = { escalator: frame, escalator_step: stair, lift_shaft: shaft, lift_car: car };
+function gate(): Carver {
+  const a = new Carver(3205, 0);
+  const [wide, bars] = [CAR_W / 2, 6];
+  for (const z of [0.08, RAILING]) a.box([wide, 0.03, 0.035], [wide / 2, 0, z], BRASS, 0.006);
+  for (let i = 0; i < bars; i += 1) {
+    const [from, to] = [(wide * i) / bars, (wide * (i + 1)) / bars];
+    a.box([0.018, 0.024, RAILING - 0.08], [to - 0.009, 0, (RAILING + 0.08) / 2], BRASS);
+    for (const [low, high] of [[0.1, 0.6], [0.6, 0.1], [0.6, RAILING - 0.02], [RAILING - 0.02, 0.6]] as const) a.tube([[from, 0, low], [to, 0, high]], 0.007, STEEL, 4);
+  }
+  return a;
+}
+
+export const ESCALATOR_PROPS: Readonly<Record<string, () => Carver>> = { escalator: frame, escalator_step: stair, lift_shaft: shaft, lift_car: car, lift_gate: gate };

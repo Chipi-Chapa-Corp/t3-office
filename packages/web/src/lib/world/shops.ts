@@ -148,7 +148,7 @@ export class Shops extends ShopRooms {
     const room = this.premisesAt(x, z, y);
     const venue = room && this.venues.livingIn(room);
     if (venue) return venue.lamps;
-    if (!room) return this.#lampsBehindWindow(x, z, y);
+    if (!room) return [...this.#lampsBehindWindow(x, z, y), ...this.halls.flatMap((hall) => this.venues.livingIn(hall)?.lamps ?? [])];
     const lamps = super.lampsNear(x, z, y);
     const cinema = this.#cinemas.find(({ shop }) => shop === room);
     return cinema ? [...lamps.map((lamp) => ({ ...lamp, strength: lamp.strength * cinema.houseLight })), cinema.screenLamp] : lamps;

@@ -1,6 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { BRASS, IRON, OAK, UP } from "../../world/shopJoinery.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
+import { BASIN, POST, postAt } from "./ballPosts.ts";
 import { BALL, BOWL, type BallRun, bowlHeight, type Piece, rollBall, RUN } from "./ballRun.ts";
 
 const RAIL = 0xd9553a;
@@ -11,9 +12,7 @@ const GAUGE = 0.095;
 const SINK = 0.108;
 const RAIL_STEP = 6;
 const TIE_STEP = 14;
-export const POST = { reach: 2.86, count: 4, top: 9 } as const;
 const HOOPS = [1.75, 4.45, 8.25] as const;
-export const BASIN = { rim: 2.5, seat: 0.45, wide: 0.46, drum: 1.3 } as const;
 
 const toCarver = ([x, y, z]: Vec): Vec => [x, -z, y];
 
@@ -77,11 +76,6 @@ function spinBowl(a: Carver): void {
   a.lathe([...inner, [BOWL.rim + 0.05, bowlHeight(BOWL.rim) - BALL + 0.02], ...outer], [RUN.x, -RUN.z, BOWL.y], COPPER, 32, { smooth: 60, isOpen: true });
   a.ring(BOWL.rim + 0.03, 0.03, [RUN.x, -RUN.z, BOWL.y + bowlHeight(BOWL.rim) - BALL + 0.01], RAIL, 32, 4);
 }
-
-export const postAt = (i: number, radius: number = POST.reach): readonly [number, number] => {
-  const turn = ((i + 0.5) / POST.count) * Math.PI * 2;
-  return [RUN.x + Math.sin(turn) * radius, RUN.z + Math.cos(turn) * radius];
-};
 
 function raisePosts(a: Carver, { path, pieces }: BallRun): void {
   for (let i = 0; i < POST.count; i += 1) {

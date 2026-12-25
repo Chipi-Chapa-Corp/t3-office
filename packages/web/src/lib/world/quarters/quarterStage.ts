@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Shelves } from "../../things/goods.ts";
 import { placeHome } from "../../things/homes.ts";
 import type { ThingStage } from "../../things/thingStage.ts";
+import type { RaisedBlock } from "../architecture.ts";
 import { FountainJets } from "../fountainJets.ts";
 import { HouseStage } from "../houses/open/houseStage.ts";
 import { type Fixture, KitBatch } from "../kitBatch.ts";
@@ -58,6 +59,29 @@ class Furniture implements Fixture {
   }
 }
 
+class Glimpse implements Fixture {
+  readonly #far: Fixture;
+
+  constructor(
+    glimpse: RaisedBlock,
+    readonly isOpen: () => boolean,
+  ) {
+    this.#far = wrapTown([glimpse]);
+  }
+
+  get root(): THREE.Object3D {
+    return this.#far.root;
+  }
+
+  view(): void {
+    this.root.visible = !this.isOpen();
+  }
+
+  dispose(): void {
+    this.#far.dispose();
+  }
+}
+
 class Site<T> implements Fixture {
   readonly root = new THREE.Group();
   readonly #works: Steps;
@@ -87,6 +111,7 @@ class Site<T> implements Fixture {
         if (isNear) fixture.clearSight(eye, focus);
       } else if (fixture instanceof Furniture) fixture.view(eye, focus, dt, isNear);
       else if (fixture instanceof HouseStage) fixture.approach(focus, opened);
+      else if (fixture instanceof Glimpse) fixture.view();
       else if (fixture instanceof FountainJets) fixture.update(eye, seconds);
     }
   }
@@ -165,7 +190,12 @@ function standOwn({ kit: packed, placements }: QuarterBlueprint["own"]): Fixture
 function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarter, kit: Kit): Steps {
   const surface = laySurface(ground);
   yield { root: surface, dispose: () => surface.geometry.dispose() };
-  for (const block of walls) yield wrapTown([block]);
+  for (const block of walls) {
+    yield wrapTown([block]);
+    if (!block.glimpse) continue;
+    const hall = ward.shops.halls.find(({ x, z }) => x === block.x && z === block.z)!;
+    yield new Glimpse(block.glimpse, () => ward.shops.venues.livingIn(hall) !== null);
+  }
   const tall = [...walls.flatMap(({ outdoors }) => outdoors), ...ward.placements.filter((placement) => isTall(kit, placement))];
   const batch = yield* KitBatch.raise(kit, tall, "street");
   yield new Furniture(batch, kit, tall);

@@ -1,6 +1,6 @@
 import { CLIMBER_RECIPES } from "./climbers.ts";
 import type { PackedGeometry } from "./kitFormat.ts";
-import { PERENNIAL_RECIPES } from "./perennials.ts";
+import { PERENNIAL_RECIPES, salvia } from "./perennials.ts";
 import { PONDSIDE_RECIPES } from "./pondside.ts";
 import { seeded } from "./random.ts";
 import { blend, mix, Sculptor, type Vec } from "./sculptor.ts";
@@ -66,5 +66,7 @@ const PLANTS = {
   log_seat: logSeat,
 } satisfies Readonly<Record<string, () => { build(): PackedGeometry }>>;
 export type PlantName = keyof typeof PLANTS;
+const ACROSS_THE_ROOM = { salvia: () => salvia({ leaves: 16, width: 0.12, stalks: 8, whorls: 4, petals: 3, length: 0.11 }) } satisfies Partial<typeof PLANTS>;
 
 export const FLORA_RECIPES = mapValues(PLANTS, (grow: () => { build(): PackedGeometry }) => () => grow().build());
+export const ACROSS_RECIPES = mapValues(ACROSS_THE_ROOM, (grow: () => Sculptor) => () => grow().build());

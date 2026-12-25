@@ -9,6 +9,7 @@ export const STILL_LEAF = 1;
 export const SHADOW_SUFFIX = "#shadow";
 export const NEAR_SUFFIX = "#near";
 export const LEVEL_SUFFIXES = ["#mid", "#far"] as const;
+export const ACROSS_SUFFIX = "#across";
 
 export const BARKS = { furrowed: 1, birch: 2, plane: 3, pine: 4, banded: 5, smooth: 6, leafy: 7 } as const;
 export type Bark = keyof typeof BARKS;
@@ -116,7 +117,7 @@ export function packModel(name: string, { levels = [], goods = [], isSketch, ...
   };
 }
 
-export function carveRecipes(recipes: Readonly<Record<string, () => Carver>>): [string, PackedGeometry][] {
+export function carveRecipes(recipes: Readonly<Record<string, () => Pick<Carver, "build" | "buildCaster">>>): [string, PackedGeometry][] {
   return Object.entries(recipes).flatMap(([name, make]) => {
     const carver = make();
     const caster = carver.buildCaster();
