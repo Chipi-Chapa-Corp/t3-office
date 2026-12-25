@@ -196,6 +196,16 @@ export function detectMediaKind(src: string): T3AttachmentKind {
   return "image";
 }
 
+export function mediaPathOf(src: string): string {
+  if (!src.startsWith("file://")) return src;
+  const path = src.slice("file://".length);
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 export const StandMediaSchema = z.object({
   url: z.string(),
   name: z.string(),

@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { OpenPage, PagesNews } from "@t3-office/protocol";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { LIST_EVERY_MS, OpenPages, PICTURE_EVERY_MS } from "./openPages.ts";
 
 const THREAD = { hostId: "h", threadId: "t" };
@@ -8,11 +11,11 @@ const page = (id: string, hasStream = true): OpenPage => ({ id, title: `secret $
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-function office(open: OpenPage[] = [page("a"), page("b", false)]) {
+function office(open: OpenPage[] = [page("a"), page("b", false)], file: string | null = null) {
   const sent: { readonly to: string; readonly news: PagesNews }[] = [];
   const streams: { readonly name: string; readonly paint: (byte: number) => void; readonly drop: () => void; asked: number; isStopped: boolean }[] = [];
   const around = { open, readers: new Set(["ann", "bob"]) };
-  const pages = new OpenPages(null, {
+  const pages = new OpenPages(file, {
     ownsHost: (socketId) => socketId === "ann",
     mayRead: (socketId) => around.readers.has(socketId),
     list: async () => around.open,
@@ -34,6 +37,24 @@ function office(open: OpenPage[] = [page("a"), page("b", false)]) {
 }
 
 describe("who sees the pages of a thread", () => {
+  it("remembers what was shared, also when the disk fills up while it is saved", async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-pages-"));
+    onTestFinished(() => fs.rmSync(folder, { recursive: true }));
+    const file = path.join(folder, "shared-pages.json");
+    const { share } = office([], file);
+    share("ann", true);
+    const { writeFileSync } = fs;
+    const fullDisk = vi.spyOn(fs, "writeFileSync").mockImplementation((target, text, options) => {
+      writeFileSync(target, String(text).slice(0, 1), options);
+      throw new Error("ENOSPC");
+    });
+    expect(() => share("ann", true)).toThrow("ENOSPC");
+    fullDisk.mockRestore();
+    const { look, heard } = office([], file);
+    await look("bob");
+    expect(heard("bob")).toMatchObject([{ isShared: true }]);
+  });
+
   it("shows them to the owner, and only blank windows to others", async () => {
     const { look, heard, streams } = office();
     await look("bob");

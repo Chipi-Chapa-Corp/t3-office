@@ -57,7 +57,10 @@ export class OpenPages {
       if (!this.#source.ownsHost(socketId, request.hostId)) return;
       if (request.isShared) this.#shared.add(keyOf(request));
       else this.#shared.delete(keyOf(request));
-      if (this.#file) fs.writeFileSync(this.#file, JSON.stringify([...this.#shared]), { mode: 0o600 });
+      if (this.#file) {
+        fs.writeFileSync(`${this.#file}.next`, JSON.stringify([...this.#shared]), { mode: 0o600 });
+        fs.renameSync(`${this.#file}.next`, this.#file);
+      }
       this.recheck();
       return;
     }

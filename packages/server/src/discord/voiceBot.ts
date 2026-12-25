@@ -244,7 +244,10 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     this.#client.on(Events.InteractionCreate, (interaction) => {
       if (!interaction.isChatInputCommand()) return;
       if (interaction.commandName !== "vakhter") return;
-      void this.#handleSlashCommand(interaction);
+      this.#handleSlashCommand(interaction).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[t3-office:vakhter] Failed to answer /vakhter: ${msg}\n`);
+      });
     });
 
     this.#client.on(Events.VoiceStateUpdate, (oldState, newState) => {

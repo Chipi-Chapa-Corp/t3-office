@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { T3MessageSchema } from "@t3-office/protocol";
+import { startOfficeServer } from "./index.ts";
 import { MediaHistory } from "./mediaHistory.ts";
+import { TestSocket } from "./testSocket.ts";
 
 it("retains older media across rolling snapshots and restarts, isolated per host and thread", (ctx) => {
   const dir = mkdtempSync(join(tmpdir(), "office-media-"));
@@ -30,4 +32,25 @@ it("retains older media across rolling snapshots and restarts, isolated per host
   ]);
   expect(restored.collect("b", "t", [], [], resolve).size).toBe(0);
   expect(restored.collect("a", "u", [], [], resolve).size).toBe(0);
+});
+
+it("shows a thread whose links have a bare percent sign", async (ctx) => {
+  const office = await startOfficeServer({ port: 0, demoMode: true });
+  ctx.onTestFinished(() => office.close());
+  await office.hosts.refreshHost("demo-t3");
+  const adapter = office.hosts.getAdapter("demo-t3")!;
+  const readThread = adapter.readThread.bind(adapter);
+  adapter.readThread = async (threadId) => {
+    const thread = await readThread(threadId);
+    const text = "![done](file:///tmp/100%.png) ![lost](t3-attachment://100%.png)";
+    return { ...thread, messages: [{ ...thread.messages[0]!, text, attachments: [] }], activity: [] };
+  };
+  const socket = await TestSocket.connect(office.port);
+  ctx.onTestFinished(() => socket.close());
+  socket.send({ type: "join", name: "ann" });
+  const { threads } = await socket.waitFor("welcome");
+  const { id: threadId } = threads[0]!;
+  socket.send({ type: "request_thread_messages", hostId: "demo-t3", threadId });
+  const { media } = await socket.waitFor("thread_messages");
+  expect(media!.map(({ url }) => url)).toEqual([`/api/hosts/demo-t3/asset?${new URLSearchParams({ threadId, mediaPath: "/tmp/100%.png" })}`]);
 });

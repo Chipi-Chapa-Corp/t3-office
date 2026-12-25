@@ -130,7 +130,7 @@ export class ThingRegistry {
   water({ id, ids }: { readonly id: string; readonly ids: readonly string[] }, avatarId: string): string[] {
     const held = this.heldBy(avatarId);
     if (held?.id !== id || held.place.type !== "held" || !held.place.isUsed) return [];
-    const grown = ids.filter((each) => this.#moved.get(each)?.place.type === "gone");
+    const grown = [...new Set(ids)].filter((each) => this.#moved.get(each)?.place.type === "gone");
     this.#sendAway(grown);
     return grown;
   }

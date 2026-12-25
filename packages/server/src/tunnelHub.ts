@@ -65,7 +65,9 @@ export class TunnelT3Transport implements T3Transport {
       const stream = this.#streams.get(msg.streamId);
       if (!stream || stream.opened) return;
       stream.opened = true;
-      const send = (payload: ServerToTunnelMessage) => this.#send(payload);
+      const send = (payload: ServerToTunnelMessage) => {
+        if (this.#ws.readyState === this.#ws.OPEN) this.#send(payload);
+      };
       const streamId = msg.streamId;
       const handle: T3SocketHandle = {
         sendText(data) {

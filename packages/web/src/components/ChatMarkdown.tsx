@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Check, Copy, Download, FileText, Film, Maximize2, Music } from "lucide-react";
-import { detectMediaKind, type T3AttachmentKind } from "@t3-office/protocol";
+import { detectMediaKind, mediaPathOf, type T3AttachmentKind } from "@t3-office/protocol";
 export { detectMediaKind };
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -73,9 +73,7 @@ export function resolveMediaSrc(
     return src;
   }
   const endpoint = withBasePath(`/api/hosts/${encodeURIComponent(hostId)}/asset`);
-  const normalizedPath = src.startsWith("file://")
-    ? decodeURIComponent(src.slice("file://".length))
-    : src;
+  const normalizedPath = mediaPathOf(src);
   if (threadId && !src.startsWith("/api/") && !src.startsWith("/assets/")) {
     const params = new URLSearchParams({
       threadId,
