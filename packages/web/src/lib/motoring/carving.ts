@@ -7,6 +7,7 @@ import { carveGround } from "../world/vehicles/fleetProps.ts";
 import { carveWheel } from "../world/vehicles/trim.ts";
 import { MODELS, type ModelName } from "./models.ts";
 import { PARTS } from "./parts.ts";
+import { carveDelorean } from "./delorean.ts";
 import { carvePickup } from "./pickup.ts";
 import { carveCover, carveKey, carveRacer } from "./racer.ts";
 import { carveRiviera } from "./riviera.ts";
@@ -20,7 +21,7 @@ export interface CarvedMotor {
   readonly doors: readonly Carver[];
   readonly helm: Carver;}
 
-const CARVERS: Readonly<Record<ModelName, (isFar: boolean) => CarvedMotor>> = { spider: carveSpider, riviera: carveRiviera, woody: carveWoody, pickup: carvePickup, scooter: carveScooter, racer: carveRacer };
+const CARVERS: Readonly<Record<ModelName, (isFar: boolean) => CarvedMotor>> = { spider: carveSpider, riviera: carveRiviera, woody: carveWoody, pickup: carvePickup, scooter: carveScooter, racer: carveRacer, delorean: carveDelorean };
 
 function carveNeedle(): Carver {
   const a = new Carver(63, 0);

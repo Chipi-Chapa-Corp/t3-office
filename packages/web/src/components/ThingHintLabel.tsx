@@ -2,9 +2,9 @@ import type { Ref } from "react";
 import type { ThingHint } from "../lib/things/thingHands.ts";
 import { PAPER } from "./NotePad.tsx";
 
-const codeOf = (key: string): string => (key.length === 1 ? `Key${key}` : key);
+const codeOf = (key: string): string => (key.length > 1 ? key : /\d/.test(key) ? `Digit${key}` : `Key${key}`);
 
-function pressKey(key: string): void {
+export function pressKey(key: string): void {
   for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { code: codeOf(key) }));
 }
 

@@ -7,7 +7,7 @@ import type { Neighbourhood } from "../world/neighbourhood.ts";
 import type { CameraPose, Viewpoint } from "../world/viewpoint.ts";
 import { eyeAboard, sitAboard } from "./aboard.ts";
 import { Chase } from "./chase.ts";
-import { parkMotors } from "./homes.ts";
+import { parkHidden, parkMotors } from "./homes.ts";
 import type { MotorHome } from "./models.ts";
 import { MotorSounds } from "./motorSounds.ts";
 import { type Knock, Motors, type MotorWorld } from "./motors.ts";
@@ -28,7 +28,7 @@ export class Motoring {
   }
 
   parkAt(place: Neighbourhood): readonly MotorHome[] {
-    return parkMotors(place);
+    return [...parkMotors(place), ...parkHidden(place)];
   }
 
   step(world: MotorWorld, pose: CameraPose, viewpoint: Viewpoint): readonly Knock[] {
