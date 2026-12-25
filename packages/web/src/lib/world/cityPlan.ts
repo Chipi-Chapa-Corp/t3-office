@@ -31,6 +31,7 @@ const CITY_EAST = 30;
 const HILLS_FROM = 6;
 const HILL_CELL = 6;
 const LAWN_OVERLAP = 5;
+const UNDER_THE_QUARTERS = 1.5;
 
 export interface CityFrame {
   readonly centerX: number;
@@ -95,6 +96,7 @@ export function drawLines({ centerX, centerZ, halfW, halfD, skatepark, walkable,
     eastEnd: east + STREET_REACH,
     northEnd: no - STREET_REACH,
     southEnd: so + STREET_REACH,
+    lawnEnd: Math.min(so + STREET_REACH, ...quarters.map((name) => groundOf(name, { wi, so }).z0)),
     squareWest,
     northGate: walkable.z0 + 0.5,
     upperNorth: no - 29.5,
@@ -129,9 +131,10 @@ export function layMeadows(surfaces: GroundPainter, { cityEnd, westEnd, eastEnd 
 export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const { centerZ, halfW, centerX, skatepark, walkable, hallZ } = frame;
   const lines = drawLines(frame);
-  const { wi, ni, si, northEnd, southEnd } = lines;
+  const { wi, ni, si, northEnd, southEnd, lawnEnd } = lines;
   const heightAt = raiseHills(lines);
-  layMeadows(surfaces, lines, heightAt, northEnd, southEnd);
+  layMeadows(surfaces, lines, heightAt, northEnd, lawnEnd);
+  if (lawnEnd < southEnd) layMeadows(surfaces, lines, (x, z) => heightAt(x, z) - UNDER_THE_QUARTERS, lawnEnd, southEnd);
   const { roads, ways, driveways, raised, streets, pickupRoad, bayHalf, heightOn } = layRoads(lines, hallZ, skatepark.z0, surfaces);
   paveWays(ways, streets.junctions, [...roads, ...driveways], surfaces);
   for (const driveway of driveways) surfaces.rect(driveway, LANE_Y, "asphalt", THEME.asphalt);

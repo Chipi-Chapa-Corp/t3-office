@@ -4,9 +4,11 @@ import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
+import { pitsOf } from "../halls.ts";
 import { ROAD_Y } from "../levels.ts";
 import type { Neighbourhood } from "../neighbourhood.ts";
 import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, toLocalSpot, toWorldSpot } from "../plan.ts";
+import type { PackedSurface } from "../surfaceBuilder.ts";
 import { drawTown, walkInto } from "../testing/openTown.ts";
 import { walkFrom } from "../testing/walkFrom.ts";
 import { Quarter } from "./quarter.ts";
@@ -27,7 +29,19 @@ function groundPlanOf({ x, z, rotY, w, d }: Building) {
   return boundsOf({ x, z, rotY }, [-w / 2 + PARTY_WALL, w / 2 - PARTY_WALL], [-d + PARTY_WALL, -PARTY_WALL]);
 }
 
-const isSquare = ({ rotY }: Building) => Math.abs(Math.sin(rotY * 2)) < 0.01;
+function highestAt({ position, index }: PackedSurface, x: number, z: number): number {
+  let highest = -Infinity;
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((corner) => position.subarray(index[i + corner]! * 3, index[i + corner]! * 3 + 3)) as [Float32Array, Float32Array, Float32Array];
+    const area = (b[0]! - a[0]!) * (c[2]! - a[2]!) - (c[0]! - a[0]!) * (b[2]! - a[2]!);
+    const toB = ((x - a[0]!) * (c[2]! - a[2]!) - (c[0]! - a[0]!) * (z - a[2]!)) / area;
+    const toC = ((b[0]! - a[0]!) * (z - a[2]!) - (x - a[0]!) * (b[2]! - a[2]!)) / area;
+    if (toB >= 0 && toC >= 0 && toB + toC <= 1) highest = Math.max(highest, a[1]! + toB * (b[1]! - a[1]!) + toC * (c[1]! - a[1]!));
+  }
+  return highest;
+}
+
+const isSquare =({ rotY }: Building) => Math.abs(Math.sin(rotY * 2)) < 0.01;
 
 describe.each(QuarterNameSchema.options)("the quarter %s", (name) => {
   let layout: OfficeLayout;
@@ -68,6 +82,19 @@ describe.each(QuarterNameSchema.options)("the quarter %s", (name) => {
         return Math.abs(across) < SHELTER.along && Math.abs(out) < SHELTER.across;
       });
       expect(inside, `${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toEqual([]);
+    }
+  });
+
+  it("lets no lawn grow over the sunken floors of its halls", () => {
+    const surfaces = [...place.ground, blueprint.ground];
+    for (const hall of quarter.standing!.ward.shops.halls) {
+      const floor = hall.y + Math.min(...hall.plan.spaces.map(({ low }) => low));
+      for (const { x0, x1, z0, z1 } of pitsOf(hall)) {
+        for (const [across, along] of [[0.5, 0.5], [0.2, 0.3], [0.8, 0.3], [0.2, 0.7], [0.8, 0.7]] as const) {
+          const heights = surfaces.map((surface) => highestAt(surface, x0 + (x1 - x0) * across, z0 + (z1 - z0) * along));
+          expect(Math.max(...heights), `${hall.venue} at ${hall.x.toFixed(1)}, ${hall.z.toFixed(1)}`).toBeLessThan(floor);
+        }
+      }
     }
   });
 

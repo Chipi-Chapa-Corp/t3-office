@@ -40,7 +40,7 @@ export function planQuarter(name: QuarterName, frame: CityFrame, surfaces: Groun
   const { ways, heightOn } = layRoads(lines, frame.hallZ, frame.skatepark.z0, UNPAINTED);
   const heightAt = raiseHills(lines);
   const town = new TownPlan(lines, surfaces, { heightOn }, heightAt);
-  layMeadows(surfaces, lines, heightAt, lines.southEnd, lines.southEnd + BEYOND);
+  layMeadows(surfaces, lines, heightAt, lines.lawnEnd, lines.southEnd + BEYOND);
   QUARTERS[name].lay(town, ways);
   putShelters(town, frame.skatepark.z0, (z) => z > lines.roadEnd);
   const plan = finishPlan(town);
