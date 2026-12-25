@@ -392,7 +392,7 @@ export function reanchorPointForLayoutShift(
       return reanchorPointInRect(x, y, r, nextRoom.rect);
     }
   }
-  const d =prevLayout.newRoomDoor.rect;
+  const d = prevLayout.newRoomDoor.rect;
   const nd = nextLayout.newRoomDoor.rect;
   if (
     (nd.x !== d.x || nd.y !== d.y) &&
