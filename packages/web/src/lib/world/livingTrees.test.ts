@@ -31,7 +31,7 @@ describe("birds in the trees", () => {
 
   beforeAll(() => {
     kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("greenery")]));
-    songbirds = new Songbirds(kit, trees, { centerX: 77, centerZ: 0 }, roofs);
+    songbirds = new Songbirds(kit, trees, { centerX: 77, centerZ: 0 }, roofs, () => false);
     batch = new KitBatch(kit, songbirds.placements, "street");
     songbirds.attach(batch, 0);
     camera = new THREE.PerspectiveCamera();
@@ -40,7 +40,7 @@ describe("birds in the trees", () => {
   });
 
   it("live in the trees around the office, not at the edge of the world", () => {
-    const lonely = new Songbirds(kit, [plant("linden", 0), plant("linden", 400)], { centerX: 400, centerZ: 0 }, []);
+    const lonely = new Songbirds(kit, [plant("linden", 0), plant("linden", 400)], { centerX: 400, centerZ: 0 }, [], () => false);
     expect(lonely.placements).toHaveLength(BIRDS_PER_FLOCK * 3);
   });
 
@@ -66,7 +66,7 @@ describe("birds in the trees", () => {
 
   it("let one of them at a time dash on foot from roof to roof while it rains", () => {
     const parasols = [0, 5, 60, 65].map((x) => ({ x, z: 14, radius: 1.5, rim: 2.2, floor: 0 }));
-    const flock = new Songbirds(kit, trees.slice(0, 1), { centerX: 0, centerZ: 0 }, parasols);
+    const flock = new Songbirds(kit, trees.slice(0, 1), { centerX: 0, centerZ: 0 }, parasols, () => false);
     const drawn = new KitBatch(kit, flock.placements, "street");
     flock.attach(drawn, 0);
     const close = new THREE.PerspectiveCamera();
@@ -92,6 +92,27 @@ describe("birds in the trees", () => {
     });
     expect(homes).toEqual(new Set([-1, 0, 1]));
     for (const at of last.slice(1)) expect(roofOf(at)).toBe(roofOf(last[1]!));
+  });
+
+  it.each(["bird_bath", "bird_house"])("come to a %s that offers something once people have stepped back, and leave when it is empty", (asset) => {
+    const table = plant(asset, 8, 6);
+    let isInviting = false;
+    const flock = new Songbirds(kit, [trees[0]!, table], { centerX: 0, centerZ: 0 }, [], () => isInviting);
+    const drawn = new KitBatch(kit, flock.placements, "street");
+    flock.attach(drawn, 0);
+    const mesh = drawn.root.children[0] as THREE.BatchedMesh;
+    const guests = () => Array.from({ length: BIRDS_PER_FLOCK }, (_, i) => new THREE.Vector3().setFromMatrixPosition(mesh.getMatrixAt(i * 3, new THREE.Matrix4()))).filter(({ x, y, z }) => Math.hypot(x - table.x, z - table.z) < 1 && y < 2.7).length;
+    const pass = (walkers: readonly THREE.Vector3[], rain = 0) => {
+      for (let t = 0; t < 12; t += 0.05) flock.update(walkers, camera, new THREE.Vector3(8, 1, 14), rain, 0.05);
+      return guests();
+    };
+    const beside = new THREE.Vector3(8, 0, 7);
+    expect(pass([])).toBe(0);
+    isInviting = true;
+    expect(pass([beside])).toBe(0);
+    expect(pass([new THREE.Vector3(8, 0, 12)])).toBe(BIRDS_PER_FLOCK);
+    isInviting = false;
+    expect(pass([])).toBe(0);
   });
 
   it("sit out the rain on the ground under roofs and go back to the trees after it", () => {

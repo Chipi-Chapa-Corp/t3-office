@@ -26,6 +26,7 @@ export interface Aim {
 
 export const MOUTHS = {
   litter_bin: [{ kind: "bin", at: [0, 0.82, 0], radius: 0.19 }],
+  compost_bin: [{ kind: "bin", at: [0, 0.72, 0], radius: 0.42 }],
   fountain: [{ kind: "pool", at: [0, 0.466, 0], radius: 1.5 }],
 } satisfies Readonly<Record<string, readonly Mouth[]>>;
 const ON_THE_WATER = 0.035;

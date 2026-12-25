@@ -98,6 +98,10 @@ export class Usables {
     return this.#all.some((usable) => usable.placement === placement && usable.use.states[usable.state]!.isDark === true);
   }
 
+  isInviting(placement: Placement): boolean {
+    return this.#all.some((usable) => usable.placement === placement && usable.use.states[usable.state]!.isInviting === true);
+  }
+
   refresh({ timeSec, hour }: Pick<Now, "timeSec" | "hour">): boolean {
     const changed = this.#follow(this.#all, timeSec);
     for (const { use, state, offers } of changed) this.#heard(offers[0]!.spot.at, (sounds) => use.sound(sounds, state, hour));

@@ -1,6 +1,7 @@
 import type { SoundSpot } from "../soundEngine.ts";
 import { type Placement, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
+import { GARDEN_USES } from "./gardenUses.ts";
 import { SHOP_USES } from "./shopUses.ts";
 import { SLOSH } from "./thingSounds.ts";
 
@@ -8,6 +9,7 @@ export interface UseState {
   readonly action: string;
   readonly isDark?: true;
   readonly isRunning?: true;
+  readonly isInviting?: true;
   readonly lends?: string;
 }
 
@@ -50,6 +52,7 @@ export const USES = {
   printer: [{ title: "Printer", centre: [0, 0.6, 0], size: [0.95, 1.2, 0.55], states: [{ action: "Print a page", lends: "page" }], sound: (sounds) => sounds.cue("paper") }],
   server_rack: [{ ...SWITCHED, title: "Servers", centre: [0, 0.95, -0.06], size: [0.86, 1.9, 0.86] }],
   water_cooler: [{ title: "Water cooler", centre: [0, 0.75, 0], size: [0.46, 1.5, 0.5], states: [{ action: "Pour a cup", lends: "water" }], sound: (sounds) => sounds.play(SLOSH, 0.6) }],
+  ...GARDEN_USES,
   ...SHOP_USES,
 } as const satisfies Readonly<Record<string, readonly Use[]>>;
 

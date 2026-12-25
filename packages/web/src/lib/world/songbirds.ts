@@ -4,7 +4,8 @@ import { composeMatrix, type KitBatch } from "./kitBatch.ts";
 import { LEVEL_SUFFIXES } from "./kitFormat.ts";
 import type { Kit } from "./kitMesh.ts";
 import type { Footprint } from "./place.ts";
-import type { Placement } from "./plan.ts";
+import { type Placement, toWorldSpot } from "./plan.ts";
+import type { Vec } from "./sculptor.ts";
 import type { Canopy } from "../weather/rainfall.ts";
 
 const FLOCKS = 9;
@@ -14,11 +15,14 @@ const PARTS = 3;
 const SIZE = 2;
 const SCARED_WITHIN = 3.4;
 const SAFE_BEYOND = 9;
+const COMES_BEYOND = 5;
+const PECKS = { deep: 0.7, pace: 3.4 } as const;
 const RAINS = 0.3;
 const FLIGHT = { shortest: 12, longest: 55, speed: 7.5, rise: 0.07, highest: 2.5 } as const;
 const DASH = { every: 7, reach: 9, speed: 2.6, hops: 5, hop: 0.05 } as const;
 const CHECK_EVERY = 0.25;
 const SEEN_WITHIN = 75;
+const SEEN_EATING = 30;
 const OPENED = 0.35;
 const FLAPS = 26;
 const GOLDEN = 2.39996;
@@ -62,6 +66,24 @@ const distanceOnGround = (a: THREE.Vector3, b: THREE.Vector3) => Math.sqrt((a.x 
 
 const roostUnder = ({ x, z, radius, floor }: Canopy): Crown => ({ center: new THREE.Vector3(x, floor, z), radius: new THREE.Vector3(radius, FLAT, radius), foot: new THREE.Vector3(x, floor, z) });
 
+const TABLES: Readonly<Record<string, readonly Vec[]>> = {
+  bird_bath: Array.from({ length: BIRDS_PER_FLOCK }, (_, k): Vec => [Math.cos((k / BIRDS_PER_FLOCK) * Math.PI * 2) * 0.45, 0.87, Math.sin((k / BIRDS_PER_FLOCK) * Math.PI * 2) * 0.45]),
+  bird_house: [[0, 2.11, 0.3], [0, 2.55, 0], [0.6, 0, 0.45], [-0.45, 0, 0.7], [0.1, 0, 0.95], [-0.85, 0, 0.1]],
+};
+
+interface Table {
+  readonly placement: Placement;
+  readonly seats: readonly THREE.Vector3[];
+}
+
+const layTable = (placement: Placement): readonly [Crown, Table] => {
+  const seats = TABLES[placement.asset]!.map(([across, up, out]) => {
+    const { x, z } = toWorldSpot(placement, across, out);
+    return new THREE.Vector3(x, placement.y + up, z);
+  });
+  return [roostUnder({ x: placement.x, z: placement.z, radius: 1, rim: placement.y, floor: placement.y }), { placement, seats }];
+};
+
 interface Seated {
   readonly kit: KitBatch;
   readonly own: number;
@@ -71,6 +93,8 @@ export class Songbirds {
   readonly placements: readonly Placement[];
   readonly #perches: readonly Crown[];
   readonly #roosts: readonly Crown[];
+  readonly #tables: ReadonlyMap<Crown, Table>;
+  readonly #isInviting: (table: Placement) => boolean;
   readonly #companies: readonly Company[];
   #seated: Seated | null = null;
   #time = 0;
@@ -78,7 +102,9 @@ export class Songbirds {
   #dashesAt = 0;
   #daring: Company | null = null;
 
-  constructor(kit: Kit, planted: readonly Placement[], { centerX, centerZ }: Pick<Footprint, "centerX" | "centerZ">, canopies: readonly Canopy[]) {
+  constructor(kit: Kit, planted: readonly Placement[], { centerX, centerZ }: Pick<Footprint, "centerX" | "centerZ">, canopies: readonly Canopy[], isInviting: (table: Placement) => boolean) {
+    this.#isInviting = isInviting;
+    this.#tables = new Map(planted.filter(({ asset }) => asset in TABLES).map(layTable));
     this.#roosts = canopies.map(roostUnder);
     this.#perches = planted.filter((p) => PERCHES.has(p.asset) && Math.hypot(p.x - centerX, p.z - centerZ) < HOME_REACH).map((p) => {
       const { low, high } = kit.modelOf(p.asset + LEVEL_SUFFIXES[1]);
@@ -105,9 +131,11 @@ export class Songbirds {
     this.#time += dt;
     if (this.#time >= this.#checksAt) {
       this.#checksAt = this.#time + CHECK_EVERY;
+      const laid = rain > RAINS ? [] : [...this.#tables].filter(([, { placement }]) => this.#isInviting(placement)).map(([crown]) => crown);
+      this.#invite(laid, walkers);
       for (const company of this.#companies) {
         const isSettled = company.birds.every(({ isFlying }) => !isFlying);
-        const refuges = rain > RAINS ? this.#roosts : this.#perches;
+        const refuges = rain > RAINS ? this.#roosts : laid.includes(company.perch) ? [...this.#perches, company.perch] : this.#perches;
         if (isSettled && (!refuges.includes(company.perch) || walkers.some((walker) => distanceOnGround(walker, company.perch.foot) < SCARED_WITHIN))) this.#scatter(company, refuges, walkers);
       }
       if (this.#time >= this.#dashesAt) this.#dash(focus, walkers);
@@ -117,9 +145,10 @@ export class Songbirds {
       const isOpened = coverOf(company.perch, camera.position, focus) > OPENED;
       const isChanged = isOpened !== company.isOpened;
       company.isOpened = isOpened;
+      const isEating = this.#tables.has(company.perch) && company.perch.foot.distanceTo(focus) < SEEN_EATING;
       for (const bird of company.birds) {
         if (bird.isFlying) this.#fly(this.#seated, bird, company, camera);
-        else if (isChanged) this.#sit(this.#seated, bird, company);
+        else if (isChanged || isEating) this.#sit(this.#seated, bird, company);
       }
     }
   }
@@ -143,6 +172,15 @@ export class Songbirds {
     [bird.isFlying, bird.isDashing] = [true, true];
   }
 
+  #invite(laid: readonly Crown[], walkers: readonly THREE.Vector3[]): void {
+    for (const table of laid) {
+      if (this.#companies.some(({ perch }) => perch === table) || walkers.some((walker) => distanceOnGround(walker, table.foot) < COMES_BEYOND)) continue;
+      const away = ({ perch }: Company) => distanceOnGround(perch.foot, table.foot);
+      const guests = this.#companies.filter((company) => this.#perches.includes(company.perch) && away(company) < FLIGHT.longest && company.birds.every(({ isFlying }) => !isFlying)).sort((a, b) => away(a) - away(b))[0];
+      if (guests) this.#send(guests, table);
+    }
+  }
+
   #scatter(company: Company, refuges: readonly Crown[], walkers: readonly THREE.Vector3[]): void {
     const taken = new Set(this.#companies.map(({ perch }) => perch));
     const least = refuges.includes(company.perch) ? FLIGHT.shortest : 0;
@@ -154,11 +192,16 @@ export class Songbirds {
       refuge = perch;
       nearest = away;
     }
-    if (!refuge) return;
+    if (refuge) this.#send(company, refuge);
+  }
+
+  #send(company: Company, refuge: Crown): void {
     company.perch = refuge;
+    const seats = this.#tables.get(refuge)?.seats;
     for (const [k, bird] of company.birds.entries()) {
       bird.from.copy(bird.to);
-      seat(refuge, k, bird.to);
+      if (seats) bird.to.copy(seats[k]!);
+      else seat(refuge, k, bird.to);
       bird.leavesAt = this.#time + k * 0.09;
       bird.lasts = bird.from.distanceTo(bird.to) / (FLIGHT.speed * (1 + k * 0.06));
       [bird.isFlying, bird.isDashing] = [true, false];
@@ -190,9 +233,11 @@ export class Songbirds {
     }
   }
 
-  #sit({ kit, own }: Seated, bird: Bird, { isOpened }: Company): void {
+  #sit({ kit, own }: Seated, bird: Bird, { isOpened, perch }: Company): void {
     bird.isFlying = false;
-    body.compose(bird.to, heading.setFromEuler(turn.set(0, bird.turn, 0)), size);
+    const pecking = this.#tables.has(perch) ? Math.max(0, Math.sin(this.#time * PECKS.pace + bird.turn * 2) - 0.35) * PECKS.deep : 0;
+    const facing = this.#tables.has(perch) ? Math.atan2(perch.center.x - bird.to.x, perch.center.z - bird.to.z) : bird.turn;
+    body.compose(bird.to, heading.setFromEuler(turn.set(pecking, facing, 0)), size);
     kit.setVisible(own + bird.first, !isOpened);
     kit.pose(own + bird.first, body);
     for (const wing of [1, 2]) kit.setVisible(own + bird.first + wing, false);

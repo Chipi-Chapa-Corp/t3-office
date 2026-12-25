@@ -3,14 +3,17 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { BenchStore } from "../benchStore.ts";
 import type { KitBatch } from "../world/kitBatch.ts";
+import { PARK_PROPS } from "../world/parkProps.ts";
 import type { Placement } from "../world/plan.ts";
 import { SHOP_PARTS } from "../world/shopParts.ts";
 import { KINDS } from "./catalog.ts";
+import { GARDEN_USES } from "./gardenUses.ts";
 import { SHOP_USES } from "./shopUses.ts";
 import { Usables } from "./usables.ts";
 import { partsOf, type Use, usesOf } from "./uses.ts";
 
-const ASSETS = Object.keys(SHOP_USES);
+const ASSETS = Object.keys({ ...SHOP_USES, ...GARDEN_USES });
+const PARTS = [...Object.keys(SHOP_PARTS), ...Object.keys(PARK_PROPS).filter((name) => name.includes("#"))];
 const ALL: readonly (readonly [string, Use])[] = ASSETS.flatMap((asset) => usesOf(asset).map((use) => [`${use.title} of ${asset}`, use] as const));
 const HOUR = 15.5;
 
@@ -35,14 +38,14 @@ function setUp(asset: string, benches = new BenchStore(() => undefined, () => 0)
   return { uses, benches, heard, pass, press, posed };
 }
 
-describe("the pieces of the shops", () => {
+describe("the pieces of the shops and of the garden", () => {
   it.each(ASSETS)("%s moves only parts that have a model", (asset) => {
-    expect(usesOf(asset).flatMap(({ moves }) => moves?.parts ?? []).filter((part) => !(part.asset in SHOP_PARTS))).toEqual([]);
+    expect(usesOf(asset).flatMap(({ moves }) => moves?.parts ?? []).filter((part) => !PARTS.includes(part.asset))).toEqual([]);
   });
 
   it("every model of a part belongs to a piece", () => {
     const used = new Set<string>(ALL.flatMap(([, { moves }]) => moves?.parts ?? []).map(({ asset }) => asset));
-    expect(Object.keys(SHOP_PARTS).filter((part) => !used.has(part))).toEqual([]);
+    expect(PARTS.filter((part) => !used.has(part))).toEqual([]);
   });
 
   it.each(ALL)("the %s hands out only things that exist", (_, { states }) => {
@@ -113,5 +116,19 @@ describe("the pieces of the shops", () => {
     expect(beats(20)).toBeGreaterThanOrEqual(8);
     press(0);
     expect(beats(30)).toBe(1);
+  });
+
+  it("a hive gives one honeycomb each time it is opened, and its bees fly only while it is open", () => {
+    const { uses, press, pass } = setUp("bee_hive");
+    const offered = () => uses.near(3, -7)[0]!.press!;
+    const beesFly = (from: number) => JSON.stringify([...pass(from, 1)]) !== JSON.stringify([...pass(from + 0.1, 1.4)]);
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      seen.push(`${offered().action}${beesFly(100 + i * 100) ? ", bees" : ""}`);
+      press(0);
+      pass(150 + i * 100);
+    }
+    expect(seen).toEqual(["Lift the lid", "Take a honeycomb, bees", "Close the lid, bees"]);
+    expect(offered().action).toBe("Lift the lid");
   });
 });
