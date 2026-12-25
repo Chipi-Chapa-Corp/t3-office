@@ -1,0 +1,1 @@
+import{Mi as e,Ni as t}from"./office-BDXa5Mrm.js";var n=(n,r=`sine`)=>e(n.map(([e,n,i,a,o])=>t(n,a,o,{after:e,to:i,shape:r})));export{n as t};

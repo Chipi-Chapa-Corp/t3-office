@@ -1,0 +1,9 @@
+export const ENAMEL = 0xf5efe2;
+export const SAGE = 0xa8c1b0;
+export const PINE = 0x2f5a55;
+export const CORAL = 0xe0674f;
+export const NAVY = 0x26344c;
+export const HONEY = 0xc8965a;
+export const PLASTER = 0xf3e6cf;
+export const DRUM_STEEL = 0xcfd6da;
+export const POWDERS = [0xf0a4b0, 0x9fd8c0, 0xf4d06a] as const;

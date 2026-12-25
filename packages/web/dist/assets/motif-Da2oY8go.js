@@ -1,0 +1,1 @@
+var[e,t,n,r]=[50,53,52,45],i=e-12,a=e=>e.map((t,n)=>({beat:4+n*3,midi:t,beats:n===e.length-1?3:2.75,gain:.8})),o=[0,.5,1.5];o.map(e=>({beat:e,midi:i,beats:.4,gain:1}));var s=a([e,t,n,r]),c=a([r,n,t,e]);export{i,o as n,s as r,c as t};
