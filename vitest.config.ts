@@ -4,5 +4,6 @@ export default defineConfig({
   test: {
     include: ["packages/**/*.test.ts"],
     testTimeout: 60_000,
+    minWorkers: 1,
   },
 });
