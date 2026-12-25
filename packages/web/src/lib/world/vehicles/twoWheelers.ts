@@ -29,7 +29,7 @@ function carveBackpack(a: Carver, { ahead, hip, lean }: Omit<Sitting, "side" | "
 
 const line = (path: readonly Vec[]) => [path, path.map(mirror)] as const;
 
-function carveCargoBike(a: Carver, isFar: boolean): void {
+export function carveCargoBike(a: Carver, isFar: boolean): void {
   const sides = isFar ? 4 : 8;
   const paint = { paint: true, smooth: 70 } as const;
   a.tube([spot(-0.41, 0, 0.27), spot(-0.56, 0, 0.76)], 0.02, 0xffffff, sides, paint);

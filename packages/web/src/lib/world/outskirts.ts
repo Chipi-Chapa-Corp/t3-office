@@ -16,7 +16,7 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
   const { rnd } = town;
   const back = upperNorth - 13;
   const endsHere = quarters.length === 0;
-  town.landmark("gate", westStreetWest - 1.6, (no + ni) / 2, Math.PI / 2, 9.2, 3.6, 0xb98767);
+  town.gate("WEST GATE", westStreetWest - 1.6, (no + ni) / 2, Math.PI / 2);
   layChurchyard(town, town.landmark("church", wi + FRONT + 1.6, back + 1.2, -Math.PI / 2, 7, 13, 0xcfc5b3));
   if (endsHere) town.landmark("water_tower", wo - 5.8, gardenSouth + 6.4, 0, 5.6, 5.6, 0xa8674f);
   town.landmark("skybridge", westStreetWest - 3, (si + so) / 2, Math.PI / 2, 9.4, 2.8, 0x9c7a68);

@@ -148,7 +148,7 @@ if (kind == ${FACADE.inside}) {
 } else if (kind == ${FACADE.smoke}) {
   float age = vWall.z;
   if (length(uv - 0.5) + (0.2 + 0.7 * age) * (cloud.r - 0.62) > 0.42 - 0.24 * age) discard;
-  tone = mix(base * (0.86 + 0.2 * uv.y) * mix(vec3(1.0), vec3(0.26, 0.29, 0.36), uNight), uSkyTone * (1.0 - 0.45 * uNight), 0.15 + 0.75 * age);
+  tone = mix(base * (0.86 + 0.2 * uv.y) * mix(vec3(1.0), vec3(0.26, 0.29, 0.36), uNight * vPlan.y), uSkyTone * (1.0 - 0.45 * uNight), (0.15 + 0.75 * age) * mix(0.3, 1.0, vPlan.y));
 } else if (kind == ${FACADE.cloth}) {
   tone = base * (0.94 + 0.13 * sin(waveOf(vSpot.xz, uWindTime) - 3.0 * vWall.z));
 } else if (kind == ${FACADE.lamp}) {

@@ -3,7 +3,7 @@ import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cel
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { pitsOf, planHalls } from "./halls.ts";
-import { type Design, designPlot, isAddress, OPEN_HOUSES, type Plot } from "./houseRow.ts";
+import { BOARDS, type Design, designPlot, type Gate, isAddress, OPEN_HOUSES, type Plot } from "./houseRow.ts";
 import { type AccentKind, boundsOf, type Building, type Footing, type Glow, type GroundPainter, inQuad, type LandmarkKind, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import { type Band, isInBand, paintBand } from "./quarters/bands.ts";
 import type { Roads } from "./roads.ts";
@@ -278,6 +278,11 @@ export class TownPlan implements Relief {
     const building: Building = { ...designPlot("civic", this.rnd), kind, x, z, rotY, w, d, color };
     this.buildings.push(building);
     return building;
+  }
+
+  gate(name: Gate, x: number, z: number, rotY: number): void {
+    const gate: Building = { ...designPlot("civic", this.rnd), kind: "gate", x, z, rotY, w: 9.2, d: 3.6, color: 0xb98767, sign: BOARDS.indexOf(name) };
+    this.buildings.push(gate);
   }
 
   row(from: Spot, to: Spot, plots: readonly Plot[]): readonly Joint[] {
