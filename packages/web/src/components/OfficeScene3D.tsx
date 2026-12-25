@@ -47,6 +47,10 @@ import {
   type VinylTrackId,
   type HandsRequest,
   paintOfCan,
+  DAY_SECONDS,
+  NOON_AZIMUTH,
+  daylightAt,
+  weatherAt,
 } from "@t3-office/protocol";
 import {
   type AgentStandHitData,
@@ -165,7 +169,7 @@ import { Seating } from "../lib/people/seating.ts";
 import { shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { CLAP, COIN, DRINKS } from "../lib/things/thingSounds.ts";
 import { findAcousticRooms } from "../lib/world/acousticRooms.ts";
-import { ANY_PITCH } from "../lib/world/cellar/cellarPlan.ts";
+import { ANY_PITCH, isDownIn } from "../lib/world/cellar/cellarPlan.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
@@ -206,7 +210,6 @@ import { ElsewhereGate } from "../lib/elsewhere/gate.ts";
 import type { Visitor } from "../lib/venues/livingVenue.ts";
 import { type Cover, Rainfall } from "../lib/weather/rainfall.ts";
 import { gazeInRain } from "../lib/weather/rainGaze.ts";
-import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
 import { type Banner, type Car, type Outside, UPRIGHT, type You } from "../lib/eggs/egg.ts";
 import { EggOverlay } from "./EggOverlay.tsx";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
@@ -675,7 +678,7 @@ const SHARED_GHOST_CONE_MAT = new THREE.MeshBasicMaterial({
   opacity: 0.94,
   depthWrite: false,
 });
-const SUN_AZIMUTH = { day: 2.3, dusk: 2.95, night: -0.9 } as const;
+const SUN_AZIMUTH = { day: NOON_AZIMUTH, dusk: 2.95, night: -0.9 } as const;
 const PEERING_HAZE = 3;
 const FLOOR_LAG = 0.12;
 const HOURS = { day: 0, dusk: 0.26, night: 0.42 } as const;
@@ -1163,6 +1166,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       get colliders() {
         return [...collidersRef.current.all, ...place.parked, ...place.open.shops.venues.colliders, ...things.stage.colliders.all];
       },
+      isDownstairs: (x, z, y) => isDownIn(place.plan.cellar, x, z, y),
       groundAt: (x, z, below = level) => sampleFloorUnder(ground, x, below, z, clock),
       supports: supportsRef.current,
       hoops: place.open.hoops,
@@ -1327,8 +1331,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return motors?.all.map((motor) => ({ id: motor.id, x: motor.pose.x, y: motor.pose.y, z: motor.pose.z, yaw: motor.pose.yaw, speed: motor.speed, isYours: motor === motors.driven })) ?? [];
   };
   const isAtMachine = (): boolean => isMachine(localPosRef.current?.sittingOnId ?? "");
-  const nearestRival = ({ self }: HandsWorld, seat: TownSeat | null): number =>
-    Math.min(seat ? distanceTo(seat) : Infinity, ...[...furnitureByIdRef.current.values()].filter((item) => !isRack(item)).map((item) => Math.hypot(item.x - self.x, item.y - self.y)));
+  const nearestRival = ({ self, selfId }: HandsWorld, seat: TownSeat | null): number => {
+    const feet = playerRigsRef.current.get(selfId)?.root.position;
+    const handle = feet && exteriorRef.current!.cellarParty.deedNear(feet, self.angle);
+    return Math.min(seat ? distanceTo(seat) : Infinity, handle ? handle.away / WORLD_SCALE : Infinity, ...[...furnitureByIdRef.current.values()].filter((item) => !isRack(item)).map((item) => Math.hypot(item.x - self.x, item.y - self.y)));
+  };
   const pressCarry = (): boolean => {
     const lift = chooseLift(findOffers());
     if (lift) {
@@ -5040,7 +5047,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const bearing = worldStage.eggs?.bearing ?? UPRIGHT;
       const hour = ((mode === "auto" ? (epochSec % DAY_SECONDS) / DAY_SECONDS : HOURS[mode]) + bearing.hours) % 1;
       const cyclePhase = hour * Math.PI * 2;
-      let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
+      let targetDay = daylightAt(hour);
       const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
       let targetDusk = duskNorm * duskNorm * (3 - 2 * duskNorm);
       const cloudWave = Math.sin(epochSec / 55 + (wSeed % 31)) * 0.5 + 0.5;
@@ -5766,6 +5773,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (partner && !isSettled) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ, rig.freeSides.length > 0, partner.freeSides.length > 0);
           rig.petting.step(zaplatka.isPettedBy(avatar.id) && !isSettled && !rig.standing.isActive && rig.freeSides.length > 0, dt);
           if (rig.petting.isActive) rig.petting.stepUp(spot, zaplatka.fur);
+          exteriorRef.current?.cellarParty.stepUp(avatar.id, spot);
           rig.cradling.step(zaplatka.moodWith(avatar.id), dt);
           zaplatka.notice(avatar.id, spot);
           if (rig.cradling.isActive) rig.cradling.stepUp(spot, zaplatka.bed);
@@ -6589,6 +6597,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (bubbleMap && bubbleMap.size > 0) {
         const w = viewW;
         const h = viewH;
+        const pinBubble = (el: HTMLElement, sx: number, sy: number) => {
+          el.style.display = "";
+          el.style.setProperty("--anchor-x", `${Math.round(sx)}px`);
+          el.style.setProperty("--anchor-y", `${Math.round(sy)}px`);
+        };
         const placeBubble = (el: HTMLElement, wx: number, wy: number, wz: number) => {
           projVec.set(wx, wy, wz);
           projVec.project(camera);
@@ -6596,18 +6609,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             el.style.display = "none";
             return;
           }
-          const sx = (projVec.x * 0.5 + 0.5) * w;
-          const sy = (-projVec.y * 0.5 + 0.5) * h;
-          el.style.display = "";
-          el.style.setProperty("--anchor-x", `${Math.round(sx)}px`);
-          el.style.setProperty("--anchor-y", `${Math.round(sy)}px`);
+          pinBubble(el, (projVec.x * 0.5 + 0.5) * w, (-projVec.y * 0.5 + 0.5) * h);
         };
         for (const [key, el] of bubbleMap.entries()) {
           if (key.startsWith("avatar:")) {
             const aid = key.slice(7);
             const rig = playerRigsRef.current.get(aid);
             if (aid === propsRef.current.selfId && viewpoint.isInsideHead) {
-              placeBubble(el, ...viewpoint.caption);
+              pinBubble(el, w / 2, h);
             } else if (rig) {
               placeBubble(el, rig.root.position.x, rig.root.position.y + 1.88, rig.root.position.z);
             } else {

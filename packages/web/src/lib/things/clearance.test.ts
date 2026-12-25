@@ -9,6 +9,7 @@ const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly
   { what: /^\S*(guitar|dreadnought) used by puffer: (torso|legs) inside/, upTo: 0.02, because: "a puffer is soft where the guitar leans on it" },
   { what: /^\S*(guitar|dreadnought) used by raincoat: torso inside/, upTo: 0.036, because: "the front of the coat lies on the raised knee" },
   { what: /^chalk carried by raincoat: hem inside/, upTo: 0.013, because: "the arm brushes the hanging coat as it swings" },
+  { what: /^skateboard carried by raincoat: right forearm inside/, upTo: 0.013, because: "the loose sleeve gives where the board leans on it" },
   { what: /^ukulele used .*: left hand off/, upTo: 0.015, because: "its neck is thinner than a large hand" },
   { what: /^(ukulele|chalk) .*hand inside/, upTo: 0.013, because: "the fist does not close as tightly as it is thin" },
   { what: /^popcorn .*: left hand off/, upTo: 0.08, because: "it reaches for the popcorn and brings it to the mouth" },

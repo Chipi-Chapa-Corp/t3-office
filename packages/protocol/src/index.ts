@@ -25,5 +25,6 @@ export * from "./things.ts";
 export * from "./tunnel.ts";
 export * from "./voice.ts";
 export * from "./walkable.ts";
+export * from "./weather.ts";
 export * from "./whiteboard.ts";
 export * from "./mail.ts";

@@ -1641,6 +1641,7 @@ export async function startOfficeServer(
     getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
     getWalkers: () => [...office.getAvatars().filter(({ id, sittingOnId }) => sittingOnId === null && !office.isStunned(id)).map(({ id, x, y, facing }) => ({ id, x, y, angle: FACING_ANGLE[facing] })), { id: JANITOR_ID, ...janitor.getState() }],
     onChange: (news) => broadcast(announceCat(news)),
+    weatherSeed,
   });
   cat.start();
   const thingDesk = new ThingDesk(

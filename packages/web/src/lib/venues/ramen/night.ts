@@ -3,11 +3,12 @@ import type { KeeperPose } from "../../world/keeper.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { LIT } from "../../world/shopJoinery.ts";
 import { DISH_SCALE } from "../kitchen/ingredients.ts";
+import type { Tone } from "../kitchen/song.ts";
 import { pluck } from "../kitchen/sounds.ts";
 import type { Guest, LiveRoom, Piece, Room } from "../venue.ts";
 import { LANTERN } from "./counter.ts";
 import { isEaten } from "./meal.ts";
-import { isMoonBowl, lineBetween, nightAt, nightSongBetween, readMoons, signsRead, TABLETS, type Tone, WHOLE, writeMoons } from "./moon.ts";
+import { isMoonBowl, lineBetween, nightAt, nightSongBetween, readMoons, signsRead, TABLETS, WHOLE, writeMoons } from "./moon.ts";
 import { bowlAt, PLACES } from "./places.ts";
 import { servedAt } from "./served.ts";
 

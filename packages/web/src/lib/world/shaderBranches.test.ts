@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { expect, it } from "vitest";
 import { PAINTED_FRAGMENT, SHADOW_CHUNKS } from "../render/gl/paintedLight.ts";
 import { BEAM_GLSL } from "./beam.ts";
+import { createGlazingMaterial } from "./glazing.ts";
 import { SKY_GLSL } from "./sky.ts";
 import { createWorldSwatches } from "./swatches.ts";
 
@@ -17,11 +18,15 @@ function branchesOfUniforms(source: string): string[] {
   });
 }
 
-function sourceOf(drawable: THREE.Object3D): string {
-  const material = (drawable as THREE.Mesh).material as THREE.Material;
+const VARYING = /varying\s+(\w+\s+\w+)\s*;/g;
+const varyingsOf = (source: string): string[] => [...source.matchAll(VARYING)].map(([, varying]) => varying!);
+
+const materialOf = (drawable: THREE.Object3D) => (drawable as THREE.Mesh).material as THREE.Material;
+
+function sourceOf(material: THREE.Material): { readonly vertexShader: string; readonly fragmentShader: string } {
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: PAINTED_FRAGMENT };
   material.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null!);
-  return shader.fragmentShader;
+  return shader;
 }
 
 it("recognises a branch that graphics drivers compile once more for every value", () => {
@@ -31,6 +36,14 @@ it("recognises a branch that graphics drivers compile once more for every value"
 });
 
 it("lets no uniform decide a branch of the world on its own", () => {
-  const sources = [...createWorldSwatches().map(sourceOf), ...PAINTED_FRAGMENT, ...Object.values(SHADOW_CHUNKS), SKY_GLSL, BEAM_GLSL];
+  const sources = [...createWorldSwatches().map((drawable) => sourceOf(materialOf(drawable)).fragmentShader), ...PAINTED_FRAGMENT, ...Object.values(SHADOW_CHUNKS), SKY_GLSL, BEAM_GLSL];
   expect(sources.flatMap(branchesOfUniforms)).toEqual([]);
+});
+
+it("hands every fragment of the world only what its corners pass on, by the same name and type", () => {
+  for (const material of [...createWorldSwatches().map(materialOf), createGlazingMaterial()]) {
+    const { vertexShader, fragmentShader } = sourceOf(material);
+    const passed = varyingsOf(vertexShader);
+    expect(varyingsOf(fragmentShader).filter((varying) => !passed.includes(varying))).toEqual([]);
+  }
 });
