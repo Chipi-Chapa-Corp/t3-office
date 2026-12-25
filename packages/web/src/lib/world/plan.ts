@@ -53,7 +53,7 @@ export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "ba
 
 export type AccentKind = "cathedral" | "minster" | "belfry" | "opera" | "brewery";
 
-export type HallKind = "shopping_centre" | "market_hall";
+export type HallKind = "market_hall";
 
 export type BuildingKind = "shop" | "hall" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | HallKind | LandmarkKind | AccentKind;
 

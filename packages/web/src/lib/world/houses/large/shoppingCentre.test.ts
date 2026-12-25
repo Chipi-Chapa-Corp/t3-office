@@ -5,7 +5,7 @@ import type { Building } from "../../plan.ts";
 import { glazeShoppingCentre, raiseShoppingCentre } from "./shoppingCentre.ts";
 import { lookAt, range } from "./testing/lookAt.ts";
 
-const CENTRE: Building = { kind: "shopping_centre", x: 0, z: 0, rotY: 0, w: MALL.w, d: MALL.d, floors: 3, seed: 7, color: 0xe6d3b0, wall: "stucco", style: "boulevard", roof: "flat", sign: -1, address: null };
+const CENTRE: Building = { kind: "hall", x: 0, z: 0, rotY: 0, w: MALL.w, d: MALL.d, floors: 3, seed: 7, color: 0xe6d3b0, wall: "stucco", style: "boulevard", roof: "flat", sign: -1, address: null };
 const HALF = MALL.w / 2;
 const OUTSIDE = 6;
 const shell = lookAt(CENTRE, raiseShoppingCentre);
