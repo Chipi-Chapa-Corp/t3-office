@@ -2,9 +2,10 @@ import type { Carver } from "../carver.ts";
 import type { Vec } from "../sculptor.ts";
 import { loadBakery } from "./bakery.ts";
 import { CHROME, CREAM, DARK, PAINTED, spot } from "./bodyPlan.ts";
+import { WHEEL_RADIUS, WHEEL_WIDTH } from "./catalog.ts";
 import { allPainted, type Design, SLAB } from "./design.ts";
 import { TOWNSPEOPLE } from "./people.ts";
-import { carveWheel, handles, headlamps, indicators, mirrors, plate, SIDES, slats, tailLamps, tailPanels, TURN } from "./trim.ts";
+import { carveFarWheel, carveWheel, handles, headlamps, indicators, mirrors, plate, SIDES, slats, tailLamps, tailPanels, TURN } from "./trim.ts";
 
 const CAMPER_BELT = 0.98;
 
@@ -55,7 +56,7 @@ export const CAMPER: Design = {
     headlamps(body, a, 0.56, 0.69, 0.1, 0.015);
     body.patch("nose", [0.47, 0.66], [0.87, 0.925], 0.014, TURN, 2);
     slats(body, "nose", 0.36, 0.86, 0.93, 3, DARK, CREAM);
-    if (!body.isFar) a.at(body.face("nose", 0, 0.7, 0.07), [0.05, 0, -Math.PI / 2], () => carveWheel(a, "van"));
+    a.at(body.face("nose", 0, 0.7, 0.07), [0.05, 0, -Math.PI / 2], () => (body.isFar ? carveFarWheel(a, [WHEEL_WIDTH / 2, 0, 0], WHEEL_RADIUS, WHEEL_WIDTH) : carveWheel(a, "van")));
     body.band("nose", 0.35, 0.45, 0.07, 0.12, CREAM);
     body.band("tail", 0.37, 0.47, 0.06, 0.08, CREAM);
     tailPanels(body, 0.66, 0.76, 0.56, 0.82);

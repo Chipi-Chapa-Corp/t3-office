@@ -184,11 +184,13 @@ export function carveWheel(a: Carver, style: CarvedWheel): void {
   }
 }
 
+export function carveFarWheel(a: Carver, at: Vec, radius: number, width: number): void {
+  a.lathe([[radius, -width], [radius, 0], [0, 0]], at, RUBBER.color, 8, { turn: [0, UP, 0] });
+  a.lathe([[radius * 0.58, 0.01], [0, 0.03]], at, 0xd8dce0, 6, { turn: [0, UP, 0] });
+}
+
 export function carveFarWheels(a: Carver, { front, rear, radius }: Undercarriage, width: number): void {
   a.mirrored(() => {
-    for (const { at, track } of [front, rear]) {
-      a.lathe([[radius, -width], [radius, 0], [0, 0]], spot(at, track + width / 2, radius), RUBBER.color, 8, { turn: [0, UP, 0] });
-      a.lathe([[radius * 0.58, 0.01], [0, 0.03]], spot(at, track + width / 2, radius), 0xd8dce0, 6, { turn: [0, UP, 0] });
-    }
+    for (const { at, track } of [front, rear]) carveFarWheel(a, spot(at, track + width / 2, radius), radius, width);
   });
 }
