@@ -43,6 +43,7 @@ import {
   StepToBoardSchema,
   WatchBoardsSchema,
 } from "./whiteboard.ts";
+import { LatestReleaseSchema, ReleaseAnnouncedSchema } from "./gong.ts";
 import { LetterOpenedSchema, OpenLetterSchema, RackShownSchema, ThrowLetterAwaySchema, YourEnvelopesSchema } from "./mail.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
 import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
@@ -435,6 +436,7 @@ export const FurnitureKindSchema = z.enum([
   "spray_rack",
   "ride_rack",
   "mop_bucket",
+  "gong",
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
@@ -535,6 +537,7 @@ export const FURNITURE_FOOTPRINTS: Record<
   spray_rack: { w: 28, h: 16 },
   ride_rack: { w: 34, h: 16 },
   mop_bucket: { w: 26, h: 20 },
+  gong: { w: 36, h: 16 },
 };
 
 export function getFurnitureHalfExtents(
@@ -1050,6 +1053,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RackShownSchema,
   YourEnvelopesSchema,
   LetterOpenedSchema,
+  LatestReleaseSchema,
+  ReleaseAnnouncedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
   CellarChangedSchema,

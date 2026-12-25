@@ -92,6 +92,7 @@ import { clearedTable, isDeserted, isShownTo, saveMatch, type SavedMatch } from 
 import { handleReadAloud } from "./readAloud.ts";
 import { sumUp } from "./digest.ts";
 import { Mail } from "./mail.ts";
+import { Gong } from "./gong.ts";
 import { Meetings } from "./meetings.ts";
 import { RobotCalls } from "./robotCalls.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -909,6 +910,7 @@ export async function startOfficeServer(
     if (!item) return null;
     const { actorId, actorName } = params;
     const now = Date.now();
+    if (item.kind === "gong" && !gong.strike(item.id, now)) return null;
 
     if (item.kind === "jukebox") {
       const updated =
@@ -1125,6 +1127,7 @@ export async function startOfficeServer(
       arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
       ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
       aquarium: ["Fed the fish"],
+      gong: ["Gong!"],
       synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
     };
     const pool = labelByKind[item.kind] ?? ["Interacted"];
@@ -1652,6 +1655,10 @@ export async function startOfficeServer(
     (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
   const arcade = new Arcade(stored("arcade.json"), office, broadcast);
+  const gong = new Gong(stored("releases.json"), {
+    hasGong: () => hosts.getFurniture().some(({ kind }) => kind === "gong"),
+    broadcast,
+  });
   const boards = new Boards(stored("boards"), {
     office,
     boardAt: (id) => {
@@ -2378,6 +2385,7 @@ export async function startOfficeServer(
         getRecentFaults: () => faultLog.recent(),
         agentSpeech,
         boards,
+        gong,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
@@ -3195,6 +3203,7 @@ export async function startOfficeServer(
       sendAsks(socketId, ws);
       sendTo(ws, { type: "rack_shown", holes: mail.rack() });
       sendTo(ws, { type: "your_envelopes", envelopes: mail.envelopesOf(targetAvatarId) });
+      if (gong.latest) sendTo(ws, { type: "latest_release", release: gong.latest });
       if (effectiveExternalUserId && !isReturning) mail.arrive(targetAvatarId, avatar.name);
       sendTo(ws, announceCat(cat.getNews()));
       for (const job of cabRank.jobs) sendTo(ws, { type: "cab_ordered", job });
@@ -4532,6 +4541,7 @@ export async function startOfficeServer(
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
         mail.flush();
+        gong.flush();
         openPages.close();
         if (graffitiSaveTimer) {
           clearTimeout(graffitiSaveTimer);

@@ -97,7 +97,7 @@ export function makeShirtFront(tailor: Tailor): void {
   const { topAccent } = body.look;
   const under: Paint = { color: topAccent, bind: torsoBind };
   const rows = [...steps(0.775, 1.17, 9), 1.22, 1.262, 1.294, 1.318, 1.334].map((height) =>
-    turns(36).map((turn) => body.torso(height - 0.012 * Math.max(0, Math.cos(turn)) ** 3 * smooth(1.27, 1.334, height), height < 0.86 ? 0.0065 : 0.0045, turn)),
+    turns(36, Math.PI, Math.PI * 3).map((turn) => body.torso(height - 0.012 * Math.max(0, Math.cos(turn)) ** 3 * smooth(1.27, 1.334, height), height < 0.86 ? 0.0065 : 0.0045, turn)),
   );
   form.sheet({ ...under, rings: rows });
   tailor.collarBand(0.0655, 1.334, 0.0085, 0.0058, { ...under, color: blend(topAccent, 0, 0.1) });

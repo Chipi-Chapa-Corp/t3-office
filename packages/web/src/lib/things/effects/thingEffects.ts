@@ -15,7 +15,7 @@ import type { FoundThing, ThingStage } from "../thingStage.ts";
 import { Album } from "./album.ts";
 import { type Beat, Boomboxes } from "./boomboxes.ts";
 import { BubbleSwarm } from "./bubbleSwarm.ts";
-import { Confetti } from "./confetti.ts";
+import { Confetti, type Pop } from "./confetti.ts";
 import { Kites, type Pilot } from "./kites.ts";
 import { LightTrails } from "./lightTrails.ts";
 import { type Air, type Concert, EFFECTS, type Light } from "./moments.ts";
@@ -66,6 +66,7 @@ export class ThingEffects {
   #shelters: readonly THREE.Vector3[] = [];
   #lights: readonly Light[] = [];
   #now = 0;
+  #thrown: readonly Omit<Pop, "world">[] = [];
 
   constructor(bearers: ThingBearers, particles: () => ParticlePool3D | null, sounds: () => OfficeSoundEngine) {
     this.#bearers = bearers;
@@ -74,6 +75,10 @@ export class ThingEffects {
     this.#swarm = new BubbleSwarm((at, radius) => this.#popBubble(at, radius));
     this.root.userData.staticWorld = true;
     this.root.add(this.#kites.root, this.#ropes.root);
+  }
+
+  throwConfetti(mouth: THREE.Vector3, ahead: THREE.Vector3): void {
+    this.#thrown = [...this.#thrown, { seed: this.#thrown.length + 1, mouth, ahead }];
   }
 
   get lights(): readonly Light[] {
@@ -134,6 +139,9 @@ export class ThingEffects {
     this.#shelters = shelters;
     this.#lights = lights;
     this.#swarm.update(this.#now, this.#bearers.whereabouts(), air.facing);
+    if (this.#thrown.length > 0) this.#show(this.#confetti.root);
+    for (const pop of this.#thrown) this.#confetti.pop({ ...pop, world: air.world }, this.#now);
+    this.#thrown = [];
     this.#confetti.update(this.#now, air.dt, air.world);
     this.#settleSplats(air);
     this.#soaking.rainOn(this.#bearers.company(), (at, id) => air.coverOf(at, id) !== "sky" || this.isSheltered(at.x, at.y + HEAD, at.z), air.rain, this.#now, air.dt);

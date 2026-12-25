@@ -34,6 +34,8 @@ import type { FaultLog } from "./faultLog.ts";
 import type { RecordedLaunch } from "./launchLog.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import type { OfficeBriefings } from "./officeBriefing.ts";
+import type { Gong } from "./gong.ts";
+import { RELEASE_TOOL, announceRelease } from "./releaseTool.ts";
 import { MEETING_TOOL, holdMeeting } from "./meetingTool.ts";
 import type { Meetings } from "./meetings.ts";
 import type { RobotCalls } from "./robotCalls.ts";
@@ -101,6 +103,7 @@ export interface OfficeMcpContext {
   readonly getRecentFaults: () => ReturnType<FaultLog["recent"]>;
   readonly agentSpeech: AgentSpeechQueue;
   readonly boards: BoardArtist;
+  readonly gong: Pick<Gong, "announce">;
   readonly bearerToken?: string;
   readonly requireAuth?: boolean;
   readonly isHostOwner: (hostId: string, userId: string, name: string) => boolean;
@@ -643,7 +646,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_interact_furniture",
     description:
-      "Interact with an interactive object on the map (call office_read_furniture first for IDs): turn lights/lamps/neon/fireplace on or off (set lit or omit to toggle), spin a slot machine, serve a coffee/soda from espresso_bar/vending_machine (optionally to targetPerson), control a jukebox, or trigger effects on aquariums/plants/etc.",
+      "Interact with an interactive object on the map (call office_read_furniture first for IDs): turn lights/lamps/neon/fireplace on or off (set lit or omit to toggle), spin a slot machine, serve a coffee/soda from espresso_bar/vending_machine (optionally to targetPerson), control a jukebox, strike the gong, or trigger effects on aquariums/plants/etc.",
     inputSchema: {
       type: "object",
       properties: {
@@ -932,6 +935,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
     },
   },
   ...BOARD_TOOLS,
+  RELEASE_TOOL,
 ];
 
 const SPEECH_QUEUE_TOOL: McpToolDef = {
@@ -1835,6 +1839,13 @@ async function executeTool(
 
   if (BOARD_TOOLS.some((tool) => tool.name === name)) {
     return useBoards(name, args, listBoards(ctx, requester), ctx.boards, `agent:${requester.hostId ?? "guest"}`, (author) => nameAuthor(ctx, author));
+  }
+
+  if (name === RELEASE_TOOL.name) {
+    if (requester.source === "anonymous" || !requester.displayName) {
+      return { ok: false, errorMessage: "Access denied: only a known person can announce a release." };
+    }
+    return announceRelease(ctx.gong, requester.displayName, rawArgs);
   }
 
   if (name === CALL_PERSON_TOOL.name) {

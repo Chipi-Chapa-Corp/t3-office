@@ -8,6 +8,7 @@ import { CAN } from "./things/kinds/sprayCans.ts";
 import { CANS, RACK, RAIL } from "./things/racks.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 import { putBellOn } from "./tableBell.ts";
+import { buildGong } from "./gong/gongModel.ts";
 
 export const ANIMATED_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
   "plant",
@@ -19,6 +20,7 @@ export const ANIMATED_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
   "fireplace",
   "aquarium",
   "jukebox",
+  "gong",
 ]);
 
 export function freezeStaticFurniture(mesh: THREE.Object3D, kind: FurnitureKind): void {
@@ -112,6 +114,7 @@ export const FURNITURE_CATALOG: readonly FurnitureCatalogItem[] = [
   { kind: "plant", label: "Plant", category: "studio", interactive: true },
   { kind: "bookshelf", label: "Shelf", category: "studio", interactive: true },
   { kind: "whiteboard", label: "Board", category: "studio", interactive: true },
+  { kind: "gong", label: "Gong", category: "studio", interactive: true },
 ];
 
 const LIGHT_CONFIG: Partial<Record<FurnitureKind, FurnitureLightSpec>> = {
@@ -236,7 +239,9 @@ export function createFurnitureMesh(
       ? buildSprayRackMesh()
       : kind === "ride_rack"
         ? buildRideRackMesh()
-        : cloneModel(`furniture/${kind}`, { cloneMaterials });
+        : kind === "gong"
+          ? buildGong()
+          : cloneModel(`furniture/${kind}`, { cloneMaterials });
   let group: THREE.Group;
   if (loaded) {
     group = loaded;

@@ -62,6 +62,7 @@ const SERVER_FURNITURE_FOOTPRINTS: Record<
   spray_rack: { w: 40, h: 24 },
   ride_rack: { w: 46, h: 24 },
   mop_bucket: { w: 28, h: 22 },
+  gong: { w: 48, h: 28 },
 };
 
 function rotatedHalfExtents(kind: FurnitureKind, rotation: number): { hw: number; hh: number } {

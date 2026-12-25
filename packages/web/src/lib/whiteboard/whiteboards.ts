@@ -3,7 +3,8 @@ import * as THREE from "three";
 import type { Offering } from "../offers/offer.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
-import { type ArmPose, poseArm } from "../people/armPose.ts";
+import type { ArmPose } from "../people/armPose.ts";
+import { closeFistAt, fistOf, turnInFist } from "../people/fist.ts";
 import { smooth } from "../people/form.ts";
 import { settleHips } from "../people/hips.ts";
 import type { BoardStore, HungPicture, Pen } from "./boardStore.ts";
@@ -19,10 +20,7 @@ const STEPS_AFTER = 0.12;
 const KEEPS_FROM_THE_SIDE = 0.25;
 const PEN_LEANS = new THREE.Vector3(0.3, 0.75, 0.75).normalize();
 const RESTING_PEN = new THREE.Vector3(0, 0.3, -1).normalize();
-const IN_THE_FIST = new THREE.Vector3(0.02, -0.011, 0.008);
 const FIST_ABOVE_THE_NIB = 0.05;
-const GRASPS = 5;
-const CLOSED = 1.25;
 const GRASP: Omit<ArmPose, "at"> = { on: "spine", elbowOut: 0.35, palm: [1, -0.35, 0], fold: 0, thumb: 0 };
 const LIFTED = 0.035;
 const RESTS_AFTER = 2.2;
@@ -72,7 +70,7 @@ export interface BoardView {
 }
 
 const [local, towards, shoulder] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-const [hold, wrist, fist] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const [hold, fist] = [new THREE.Vector3(), new THREE.Vector3()];
 
 export class Whiteboards {
   readonly root = new THREE.Group();
@@ -175,20 +173,9 @@ export class Whiteboards {
     if (drawer.drop > 0.004 || drawer.stretch > 0.01) settleHips(body, { drop: drawer.drop / body.scale, twist: STRETCH.twist * drawer.stretch, lean: (LEANS_IN * drawer.drop) / DEEPEST_SQUAT + STRETCH.lean * drawer.stretch, tucked: 0, lifts: [0, 0] });
     const aboveTheNib = FIST_ABOVE_THE_NIB + STRETCH.alongThePen * drawer.stretch;
     const share = smooth(0, 1, drawer.reach);
-    if (share > 0) {
-      hold.copy(drawer.tip).addScaledVector(towards, aboveTheNib);
-      wrist.copy(hold);
-      for (let pass = 0; pass < GRASPS; pass += 1) {
-        body.gait.spine.updateWorldMatrix(true, false);
-        poseArm(body, -1, { ...GRASP, at: body.gait.spine.worldToLocal(fist.copy(wrist)).toArray() }, share, null);
-        right.hand.updateWorldMatrix(true, false);
-        wrist.add(hold).sub(right.hand.localToWorld(shoulder.copy(IN_THE_FIST)));
-      }
-    }
-    right.fingers.rotation.z = CLOSED;
-    right.hand.updateWorldMatrix(true, false);
-    right.hand.localToWorld(fist.copy(IN_THE_FIST));
-    shoulder.copy(RESTING_PEN).transformDirection(right.hand.matrixWorld).lerp(towards, share).normalize();
+    closeFistAt(body, hold.copy(drawer.tip).addScaledVector(towards, aboveTheNib), GRASP, share);
+    fistOf(body, fist);
+    turnInFist(body, RESTING_PEN, towards, share, shoulder);
     drawer.marker.place(fist.addScaledVector(shoulder, -aboveTheNib), shoulder);
   }
 

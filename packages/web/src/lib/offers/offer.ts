@@ -9,6 +9,7 @@ import type { PageBoards } from "../pages/pageBoards.ts";
 import type { HandsWorld, ThingHint } from "../things/thingHands.ts";
 import type { Things } from "../things/things.ts";
 import type { Whiteboards } from "../whiteboard/whiteboards.ts";
+import type { Gongs } from "../gong/gongs.ts";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import type { Placement } from "../world/plan.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
@@ -70,6 +71,7 @@ export interface Surroundings {
   readonly viewpoint: Viewpoint;
   readonly zaplatka: Zaplatka;
   readonly whiteboards: Whiteboards;
+  readonly gongs: Gongs;
   readonly mailCorner: MailCorner | null;
   readonly pageBoards: PageBoards;
   readonly elsewhere: ElsewhereGate;
