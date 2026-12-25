@@ -78,6 +78,14 @@ function readNumberArray(payload: Readonly<Record<string, unknown>>, key: string
   return out;
 }
 
+function readNumberTriple(
+  payload: Readonly<Record<string, unknown>>,
+  key: string,
+): [number, number, number] | null {
+  const val = readNumberArray(payload, key);
+  return val && val.length === 3 ? [val[0]!, val[1]!, val[2]!] : null;
+}
+
 function readStringArray(payload: Readonly<Record<string, unknown>>, key: string): string[] | null {
   const val = payload[key];
   if (!Array.isArray(val)) return null;
@@ -96,26 +104,13 @@ function readRecord(payload: Readonly<Record<string, unknown>>, key: string): Re
 }
 
 function exitPointerLockSafe(): void {
-  if (document.pointerLockElement) {
-    try {
-      document.exitPointerLock();
-    } catch {
-      void 0;
-    }
-  }
+  if (document.pointerLockElement) document.exitPointerLock();
 }
 
 function requestPointerLockSafe(target: Element | null): void {
   if (!target || typeof target.requestPointerLock !== "function") return;
   if (document.pointerLockElement === target) return;
-  try {
-    const res = target.requestPointerLock() as unknown;
-    if (res && typeof (res as Promise<void>).catch === "function") {
-      (res as Promise<void>).catch(() => undefined);
-    }
-  } catch {
-    void 0;
-  }
+  Promise.resolve(target.requestPointerLock()).catch(() => undefined);
 }
 
 function useCallout() {
@@ -181,6 +176,23 @@ function TableDoneActions(props: {
   );
 }
 
+function SoloDoneActions({ onAgain, onDone }: {
+  readonly onAgain: () => void;
+  readonly onDone: () => void;
+}) {
+  return (
+    <>
+      <button type="button" className="btn primary" onClick={onAgain}>
+        <RotateCcw size={18} />
+        <span>Again</span>
+      </button>
+      <button type="button" className="btn" onClick={onDone}>
+        Done
+      </button>
+    </>
+  );
+}
+
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -209,16 +221,6 @@ function createEmptySlots(count: number): TableSlot[] {
     id: "",
     name: "",
     ready: false,
-  }));
-}
-
-function serializeSlots(slots: readonly TableSlot[]): Array<Record<string, unknown>> {
-  return slots.map((s) => ({
-    index: s.index,
-    kind: s.kind,
-    id: s.id,
-    name: s.name,
-    ready: s.ready,
   }));
 }
 
@@ -251,6 +253,38 @@ function pickAvailableBot(slots: readonly TableSlot[]): { readonly id: string; r
 function resolveMatchHostId(slots: readonly TableSlot[], fallbackId: string): string {
   const firstHuman = slots.find((s) => s.kind === "human");
   return firstHuman ? firstHuman.id : fallbackId;
+}
+
+function useIncomingMatchEvents(
+  { matchEvents, furnitureId, kind, myId, matchIdRef }: {
+    readonly matchEvents: readonly MiniGameMatchEvent[] | undefined;
+    readonly furnitureId: string;
+    readonly kind: ActiveMiniGame["kind"];
+    readonly myId: string | null | undefined;
+    readonly matchIdRef?: { readonly current: number };
+  },
+  onEvent: (ev: MiniGameMatchEvent, type: string, senderId: string) => void,
+): void {
+  const lastEventIdRef = useRef<number>(
+    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
+  );
+  const onEventRef = useRef(onEvent);
+  onEventRef.current = onEvent;
+
+  useEffect(() => {
+    if (!matchEvents) return;
+    for (const ev of matchEvents) {
+      if (ev.id <= lastEventIdRef.current) continue;
+      lastEventIdRef.current = ev.id;
+      if (ev.furnitureId !== furnitureId || ev.kind !== kind) continue;
+      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
+      if (senderId === myId || ev.actorId === myId) continue;
+      const matchId = readNumber(ev.payload, "matchId");
+      if (matchIdRef && matchId !== null && Math.trunc(matchId) !== matchIdRef.current) continue;
+      const type = readString(ev.payload, "type");
+      if (type) onEventRef.current(ev, type, senderId);
+    }
+  }, [furnitureId, kind, matchEvents, matchIdRef, myId]);
 }
 
 interface TableMatchState {
@@ -323,9 +357,6 @@ function useTableMatch(params: {
   const matchIdRef = useRef<number>(matchId);
   const hostActorIdRef = useRef<string>(hostActorId);
   const revRef = useRef(0);
-  const lastEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const sendRef = useRef(onSendMatchEvent);
   const getSubGameRef = useRef(getSubGame);
@@ -355,6 +386,22 @@ function useTableMatch(params: {
     setPhase(next);
   }, []);
 
+  const sendTableState = useCallback(
+    (type: "table_snapshot" | "spectate_sync" | "slot_sync", progress: Record<string, unknown>) => {
+      sendRef.current?.(furnitureId, kind, {
+        type,
+        senderId: myId,
+        phase: phaseRef.current,
+        matchId: matchIdRef.current,
+        hostActorId: hostActorIdRef.current,
+        slots: slotsRef.current,
+        ...progress,
+        subGame: getSubGameRef.current?.(),
+      });
+    },
+    [furnitureId, kind, myId],
+  );
+
   useEffect(() => {
     const empty = createEmptySlots(seatCount);
     slotsRef.current = empty;
@@ -376,83 +423,30 @@ function useTableMatch(params: {
 
     return () => {
       if (phaseRef.current === "playing") {
-        const snapshot = getLiveSnapshotRef.current?.() ?? {};
-        const sub = getSubGameRef.current?.();
-        const syncPayload: Record<string, unknown> = {
-          type: "table_snapshot",
-          senderId: myId,
-          phase: "playing",
-          matchId: matchIdRef.current,
-          hostActorId: hostActorIdRef.current,
-          slots: serializeSlots(slotsRef.current),
-          state: snapshot,
-        };
-        if (sub !== undefined) {
-          syncPayload.subGame = sub;
-        }
-        sendRef.current?.(furnitureId, kind, syncPayload);
+        sendTableState("table_snapshot", { state: getLiveSnapshotRef.current?.() ?? {} });
       }
     };
-  }, [furnitureId, kind, myId, playerName, seatCount]);
+  }, [furnitureId, kind, myId, playerName, seatCount, sendTableState]);
 
   useEffect(() => {
     if (phase !== "playing") return;
     const syncToServer = () => {
       if (phaseRef.current !== "playing") return;
-      const snapshot = getLiveSnapshotRef.current?.() ?? {};
-      const sub = getSubGameRef.current?.();
-      const syncPayload: Record<string, unknown> = {
-        type: "table_snapshot",
-        senderId: myId,
-        phase: "playing",
-        matchId: matchIdRef.current,
-        hostActorId: hostActorIdRef.current,
-        slots: serializeSlots(slotsRef.current),
-        state: snapshot,
-      };
-      if (sub !== undefined) {
-        syncPayload.subGame = sub;
-      }
-      sendRef.current?.(furnitureId, kind, syncPayload);
+      sendTableState("table_snapshot", { state: getLiveSnapshotRef.current?.() ?? {} });
     };
     syncToServer();
     const timer = window.setInterval(syncToServer, 2000);
     return () => window.clearInterval(timer);
-  }, [furnitureId, kind, myId, phase]);
+  }, [phase, sendTableState]);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-
-    for (const ev of matchEvents) {
-      if (ev.id <= lastEventIdRef.current) continue;
-      lastEventIdRef.current = ev.id;
-      if (ev.furnitureId !== furnitureId || ev.kind !== kind) continue;
-
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === myId || (selfId && ev.actorId === selfId)) continue;
-
-      const type = readString(ev.payload, "type");
-      if (!type) continue;
-
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId, kind, myId },
+    (ev, type, senderId) => {
       if (type === "spectate_request") {
-        const sub = getSubGameRef.current?.();
         if (phaseRef.current === "playing") {
           if (hostActorIdRef.current === myId) {
             onSpectatorJoinedRef.current?.();
-            const snapshot = getLiveSnapshotRef.current?.() ?? {};
-            const syncPayload: Record<string, unknown> = {
-              type: "spectate_sync",
-              senderId: myId,
-              phase: "playing",
-              matchId: matchIdRef.current,
-              hostActorId: myId,
-              slots: serializeSlots(slotsRef.current),
-              state: snapshot,
-            };
-            if (sub !== undefined) {
-              syncPayload.subGame = sub;
-            }
-            sendRef.current?.(furnitureId, kind, syncPayload);
+            sendTableState("spectate_sync", { state: getLiveSnapshotRef.current?.() ?? {} });
           }
         } else {
           const firstHuman = slotsRef.current.find((s) => s.kind === "human");
@@ -461,29 +455,17 @@ function useTableMatch(params: {
             (firstHuman !== undefined && firstHuman.id === myId) ||
             (firstHuman === undefined && hasAnyFilled && revRef.current > 0);
           if (shouldReply) {
-            const syncPayload: Record<string, unknown> = {
-              type: "slot_sync",
-              senderId: myId,
-              phase: phaseRef.current,
-              matchId: matchIdRef.current,
-              hostActorId: hostActorIdRef.current,
-              slots: serializeSlots(slotsRef.current),
-              rev: revRef.current,
-            };
-            if (sub !== undefined) {
-              syncPayload.subGame = sub;
-            }
-            sendRef.current?.(furnitureId, kind, syncPayload);
+            sendTableState("slot_sync", { rev: revRef.current });
           }
         }
-        continue;
+        return;
       }
 
       if (type === "slot_sync") {
-        if (phaseRef.current !== "lobby") continue;
+        if (phaseRef.current !== "lobby") return;
         const incomingRev = readNumber(ev.payload, "rev") ?? 0;
         const parsed = parseSlots(ev.payload.slots, seatCount);
-        if (!parsed) continue;
+        if (!parsed) return;
         if (revRef.current === 0 || incomingRev >= revRef.current) {
           revRef.current = Math.max(revRef.current, Math.trunc(incomingRev));
           commitSlots(parsed);
@@ -492,16 +474,16 @@ function useTableMatch(params: {
             onSyncSubGameRef.current?.(sub);
           }
         }
-        continue;
+        return;
       }
 
       if (type === "slot_action") {
-        if (phaseRef.current !== "lobby") continue;
+        if (phaseRef.current !== "lobby") return;
         const action = readString(ev.payload, "action");
         const seatIndex = readNumber(ev.payload, "seatIndex");
-        if (!action || seatIndex === null) continue;
+        if (!action || seatIndex === null) return;
         const idx = Math.trunc(seatIndex);
-        if (idx < 0 || idx >= seatCount) continue;
+        if (idx < 0 || idx >= seatCount) return;
         const incomingRev = readNumber(ev.payload, "rev");
         if (incomingRev !== null) {
           revRef.current = Math.max(revRef.current, Math.trunc(incomingRev));
@@ -509,17 +491,17 @@ function useTableMatch(params: {
 
         const cur = slotsRef.current.slice();
         const target = cur[idx];
-        if (!target) continue;
+        if (!target) return;
 
         if (action === "take") {
           const actorId = readString(ev.payload, "actorId") ?? senderId;
           const actorName = readString(ev.payload, "actorName") ?? ev.actorName;
-          if (!actorId) continue;
+          if (!actorId) return;
           const canTake =
             target.kind === "empty" ||
             (target.kind === "human" && target.id === actorId) ||
             (target.kind === "human" && actorId.localeCompare(target.id) < 0);
-          if (!canTake) continue;
+          if (!canTake) return;
           for (let i = 0; i < cur.length; i += 1) {
             const s = cur[i];
             if (s && s.kind === "human" && s.id === actorId) {
@@ -554,14 +536,14 @@ function useTableMatch(params: {
             commitSlots(cur);
           }
         }
-        continue;
+        return;
       }
 
       if (type === "match_start") {
         const parsed = parseSlots(ev.payload.slots, seatCount);
         const nextMatchId = readNumber(ev.payload, "matchId");
         const nextHost = readString(ev.payload, "hostActorId");
-        if (!parsed || nextMatchId === null) continue;
+        if (!parsed || nextMatchId === null) return;
         const sub = readString(ev.payload, "subGame");
         if (sub !== null) {
           onSyncSubGameRef.current?.(sub);
@@ -575,7 +557,7 @@ function useTableMatch(params: {
         commitSlots(parsed);
         commitPhase("playing");
         onMatchStartRef.current?.(parsed, resolvedMatchId);
-        continue;
+        return;
       }
 
       if (type === "match_lobby") {
@@ -589,7 +571,7 @@ function useTableMatch(params: {
         }
         commitPhase("lobby");
         onReturnToLobbyRef.current?.();
-        continue;
+        return;
       }
 
       if (type === "spectate_sync") {
@@ -597,9 +579,9 @@ function useTableMatch(params: {
         const incomingMatchId = readNumber(ev.payload, "matchId");
         const incomingHost = readString(ev.payload, "hostActorId");
         const stateObj = readRecord(ev.payload, "state");
-        if (!parsed || incomingMatchId === null) continue;
+        if (!parsed || incomingMatchId === null) return;
         const resolvedMatchId = Math.trunc(incomingMatchId);
-        if (phaseRef.current === "playing" && resolvedMatchId === matchIdRef.current) continue;
+        if (phaseRef.current === "playing" && resolvedMatchId === matchIdRef.current) return;
         const sub = readString(ev.payload, "subGame");
         if (sub !== null) {
           onSyncSubGameRef.current?.(sub);
@@ -615,8 +597,8 @@ function useTableMatch(params: {
           onApplyLiveSnapshotRef.current?.(stateObj, parsed, resolvedMatchId);
         }
       }
-    }
-  }, [commitPhase, commitSlots, furnitureId, kind, matchEvents, myId, seatCount, selfId]);
+    },
+  );
 
   const applyLocalSlotChange = useCallback(
     (
@@ -728,7 +710,7 @@ function useTableMatch(params: {
       senderId: myId,
       matchId: nextMatchId,
       hostActorId: nextHost,
-      slots: serializeSlots(cur),
+      slots: cur,
     };
     if (sub !== undefined) {
       payload.subGame = sub;
@@ -745,7 +727,7 @@ function useTableMatch(params: {
     sendRef.current?.(furnitureId, kind, {
       type: "match_lobby",
       senderId: myId,
-      slots: serializeSlots(slotsRef.current),
+      slots: slotsRef.current,
       rev: revRef.current,
     });
     onReturnToLobbyRef.current?.();
@@ -938,17 +920,19 @@ function listenForGameKeys(onKey: (event: KeyboardEvent) => void) {
   return () => window.removeEventListener("keydown", handleKey, true);
 }
 
-function GameShell(props: {
+interface GameShellProps {
   readonly label: string;
   readonly hud: ReactNode;
   readonly lobby?: ReactNode;
   readonly callout: FloatingCallout | null;
   readonly doneSummary: string | null;
-  readonly doneActions?: ReactNode;
+  readonly doneActions: ReactNode;
   readonly onEndGame?: () => void;
   readonly onClose: () => void;
   readonly children: ReactNode;
-}) {
+}
+
+function GameShell(props: GameShellProps) {
   const { label, hud, callout, doneSummary, doneActions, onEndGame, onClose, children } = props;
   const lbCtx = useContext(LeaderboardContext);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -1091,16 +1075,40 @@ function GameShell(props: {
           <div className="qte-done-ribbon" onPointerDown={(e) => e.stopPropagation()}>
             <span className="qte-done-text">{doneSummary}</span>
             <div className="qte-done-actions">
-              {doneActions ?? (
-                <button type="button" className="btn" onClick={onClose}>
-                  Done
-                </button>
-              )}
+              {doneActions}
             </div>
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+function TableGameShell({ table, seatLabels, subGameSwitcher, ...shell }: Omit<
+  GameShellProps,
+  "lobby" | "doneActions" | "onEndGame"
+> & {
+  readonly table: TableMatchState;
+  readonly seatLabels: readonly string[];
+  readonly subGameSwitcher?: ReactNode;
+}) {
+  return (
+    <GameShell
+      {...shell}
+      lobby={table.phase === "lobby" && (
+        <TableLobby table={table} seatLabels={seatLabels}>
+          {subGameSwitcher}
+        </TableLobby>
+      )}
+      doneActions={
+        <TableDoneActions
+          isSpectator={table.isSpectator}
+          onRematch={table.startMatch}
+          onLobby={table.returnToLobby}
+        />
+      }
+      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
+    />
   );
 }
 
@@ -1509,9 +1517,6 @@ function BlitzChessGame(props: MiniGameQTEProps) {
   const capturesRef = useRef({ w: 0, b: 0 });
   const finishedRef = useRef(false);
   const botTimerRef = useRef<number | null>(null);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const resetBoard = useCallback(() => {
     if (botTimerRef.current !== null) {
@@ -1575,12 +1580,8 @@ function BlitzChessGame(props: MiniGameQTEProps) {
       setSelectedSq(null);
       setDoneSummary(null);
     },
-    onMatchStart: () => {
-      resetBoard();
-    },
-    onReturnToLobby: () => {
-      resetBoard();
-    },
+    onMatchStart: resetBoard,
+    onReturnToLobby: resetBoard,
   });
 
   const myColor: ChessColor | null =
@@ -1595,14 +1596,6 @@ function BlitzChessGame(props: MiniGameQTEProps) {
   isSpectatorRef.current = table.isSpectator;
   const matchIdRef = useRef(table.matchId);
   matchIdRef.current = table.matchId;
-
-  useEffect(() => {
-    return () => {
-      if (botTimerRef.current !== null) {
-        window.clearTimeout(botTimerRef.current);
-      }
-    };
-  }, []);
 
   const concludeMatch = useCallback(
     (winnerColor: ChessColor | null, summary: string) => {
@@ -1621,11 +1614,7 @@ function BlitzChessGame(props: MiniGameQTEProps) {
       const rivalCaps = mine === "w" ? capturesRef.current.b : capturesRef.current.w;
       const won = winnerColor === null ? myCaps >= rivalCaps : winnerColor === mine;
       const score = winnerColor === null ? 6 + myCaps : won ? 15 + myCaps * 2 : Math.max(2, myCaps);
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, score, won, summary);
     },
     [game.furnitureId, onFinish, soundEngine, table.markEnded],
@@ -1707,36 +1696,26 @@ function BlitzChessGame(props: MiniGameQTEProps) {
     [concludeMatch, game.furnitureId, onSendMatchEvent, pushCallout, soundEngine, table.myId],
   );
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "chess_table") continue;
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId || (selfId && ev.actorId === selfId)) continue;
-      if (readString(ev.payload, "type") !== "chess_move") continue;
-      const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: "chess_table", myId: table.myId, matchIdRef },
+    (ev, type) => {
+      if (type !== "chess_move") return;
       const from = readNumber(ev.payload, "from");
       const to = readNumber(ev.payload, "to");
-      if (from === null || to === null) continue;
+      if (from === null || to === null) return;
       const fi = Math.trunc(from);
       const ti = Math.trunc(to);
-      if (fi < 0 || fi >= 36 || ti < 0 || ti >= 36) continue;
+      if (fi < 0 || fi >= 36 || ti < 0 || ti >= 36) return;
       const piece = boardRef.current[fi];
-      if (!piece || piece.color !== turnRef.current) continue;
+      if (!piece || piece.color !== turnRef.current) return;
       commitMove(fi, ti, false);
-    }
-  }, [commitMove, game.furnitureId, matchEvents, selfId, table.myId]);
+    },
+  );
 
   useEffect(() => {
     if (table.phase !== "playing" || !table.isMatchHost || finishedRef.current) return;
     const activeSlot = turn === "w" ? table.slots[0] : table.slots[1];
     if (!activeSlot || activeSlot.kind !== "bot") return;
-    if (botTimerRef.current !== null) {
-      window.clearTimeout(botTimerRef.current);
-    }
     const botColor = turn;
     const thinkDelay = Math.round(360 + Math.random() * 280);
     botTimerRef.current = window.setTimeout(() => {
@@ -1824,21 +1803,12 @@ function BlitzChessGame(props: MiniGameQTEProps) {
   const fileLabels = flipped ? [...CHESS_FILES].reverse() : CHESS_FILES;
 
   return (
-    <GameShell
+    <TableGameShell
       label="Chess"
-      lobby={table.phase === "lobby" && (
-        <TableLobby table={table} seatLabels={CHESS_SEAT_LABELS} />
-      )}
+      table={table}
+      seatLabels={CHESS_SEAT_LABELS}
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <TableDoneActions
-          isSpectator={table.isSpectator}
-          onRematch={table.startMatch}
-          onLobby={table.returnToLobby}
-        />
-      }
-      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
@@ -1905,8 +1875,124 @@ function BlitzChessGame(props: MiniGameQTEProps) {
         </div>
         <div className="qte-floor-shadow qte-chess-floor-shadow" aria-hidden="true" />
       </div>
-    </GameShell>
+    </TableGameShell>
   );
+}
+
+const SWALLOWED_WHILE_CAPTURED = ["mousedown", "mouseup", "click", "dblclick", "dragstart", "selectstart", "wheel"] as const;
+
+function useCapturedPlayfield(controls: {
+  readonly surfaceRef: { readonly current: HTMLElement | null };
+  readonly sceneSelector: string;
+  readonly trackingRef: { current: boolean };
+  readonly setTrackingActive: (active: boolean) => void;
+  readonly canControl: () => boolean;
+  readonly steerTo: (x: number) => void;
+  readonly steerBy: (delta: number) => void;
+  readonly onPress: () => void;
+  readonly onRelease?: () => void;
+}): void {
+  const { surfaceRef, sceneSelector, trackingRef, setTrackingActive } = controls;
+  const controlsRef = useRef(controls);
+  controlsRef.current = controls;
+
+  useEffect(() => {
+    const steerToPointer = (e: globalThis.PointerEvent) => {
+      const rect = surfaceRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return;
+      controlsRef.current.steerTo(clamp((e.clientX - rect.left) / rect.width, 0.06, 0.94));
+    };
+
+    const release = () => {
+      controlsRef.current.onRelease?.();
+      if (trackingRef.current) {
+        trackingRef.current = false;
+        setTrackingActive(false);
+        exitPointerLockSafe();
+      }
+    };
+
+    const onPointerMove = (e: globalThis.PointerEvent) => {
+      if (!controlsRef.current.canControl() || !trackingRef.current) return;
+      if (document.pointerLockElement) {
+        const width = Math.max(420, surfaceRef.current?.getBoundingClientRect().width ?? 640);
+        controlsRef.current.steerBy(e.movementX / width);
+      } else {
+        steerToPointer(e);
+      }
+    };
+
+    const swallowWhileCaptured = (e: Event) => {
+      if (!controlsRef.current.canControl() || !trackingRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
+    const onPointerDown = (e: globalThis.PointerEvent) => {
+      if (!controlsRef.current.canControl()) return;
+      if (e.button === 2) {
+        e.preventDefault();
+        e.stopPropagation();
+        release();
+        return;
+      }
+      if (trackingRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.button === 0) {
+          requestPointerLockSafe(surfaceRef.current);
+          if (!document.pointerLockElement) {
+            steerToPointer(e);
+          }
+          controlsRef.current.onPress();
+        }
+        return;
+      }
+      const target = e.target;
+      if (e.button !== 0 || !(target instanceof Element) || !target.closest(sceneSelector)) return;
+      const isFireButton = target.closest(".qte-arcade-fire-btn") !== null;
+      if (!isFireButton && target.closest("button, a, input, textarea")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      trackingRef.current = true;
+      setTrackingActive(true);
+      if (!isFireButton) {
+        steerToPointer(e);
+      }
+      requestPointerLockSafe(surfaceRef.current);
+      controlsRef.current.onPress();
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      if (!controlsRef.current.canControl()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      release();
+    };
+
+    let wasPointerLocked = false;
+    const onPointerLockChange = () => {
+      const locked = Boolean(document.pointerLockElement);
+      if (wasPointerLocked && !locked && trackingRef.current) {
+        release();
+      }
+      wasPointerLocked = locked;
+    };
+
+    const listeners = new AbortController();
+    const captured = { capture: true, passive: false, signal: listeners.signal };
+    window.addEventListener("pointermove", onPointerMove, captured);
+    window.addEventListener("pointerdown", onPointerDown, captured);
+    window.addEventListener("contextmenu", onContextMenu, captured);
+    for (const type of SWALLOWED_WHILE_CAPTURED) {
+      window.addEventListener(type, swallowWhileCaptured, captured);
+    }
+    document.addEventListener("pointerlockchange", onPointerLockChange, { signal: listeners.signal });
+    return () => {
+      exitPointerLockSafe();
+      listeners.abort();
+    };
+  }, [sceneSelector, setTrackingActive, surfaceRef, trackingRef]);
 }
 
 function PingPongPaddleSvg(props: { readonly tone: "player" | "rival" }) {
@@ -1951,6 +2037,42 @@ const PP_PADDLE_HALF = 0.13;
 const PP_SEAT_LABELS: readonly string[] = ["Near side", "Far side"];
 const PP_PIPS: readonly number[] = [0, 1, 2, 3, 4];
 
+interface PaddleBot {
+  reactAt: number;
+  aimX: number;
+  jitter: number;
+}
+
+function createPaddleBot(): PaddleBot {
+  return { reactAt: 0, aimX: 0.5, jitter: 0 };
+}
+
+function createRallyState() {
+  return {
+    ballX: 0.5,
+    ballY: 0.5,
+    vx: 0,
+    vy: 0,
+    spin: 0,
+    speed: 0.78,
+    playerX: 0.5,
+    rivalX: 0.5,
+    remoteNearTargetX: 0.5,
+    remoteRivalTargetX: 0.5,
+    remoteRivalVx: 0,
+    remoteRivalUpdatedAt: 0,
+    nearBot: createPaddleBot(),
+    farBot: createPaddleBot(),
+    smashUntil: 0,
+    ballCharged: false,
+    pauseUntil: 0,
+    waitingRemoteSince: 0,
+    rallyCount: 0,
+    s0: 0,
+    s1: 0,
+  };
+}
+
 function PingPongGame(props: MiniGameQTEProps) {
   const {
     game,
@@ -1968,7 +2090,6 @@ function PingPongGame(props: MiniGameQTEProps) {
   const [doneSummary, setDoneSummary] = useState<string | null>(null);
   const { callout, impactClass, pushCallout, clearCallout } = useCallout();
   const [swingTick, setSwingTick] = useState(0);
-  const [farSwingTick, setFarSwingTick] = useState(0);
 
   const playfieldRef = useRef<HTMLDivElement | null>(null);
   const ballWrapRef = useRef<HTMLDivElement | null>(null);
@@ -1986,37 +2107,8 @@ function PingPongGame(props: MiniGameQTEProps) {
   const lastPaddleSentXRef = useRef(0.5);
   const lastPaddleVelXRef = useRef(0);
   const lastSpectateBroadcastRef = useRef(0);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
-  const physRef = useRef({
-    ballX: 0.5,
-    ballY: 0.5,
-    vx: 0,
-    vy: 0,
-    spin: 0,
-    speed: 0.78,
-    playerX: 0.5,
-    rivalX: 0.5,
-    remoteNearTargetX: 0.5,
-    remoteRivalTargetX: 0.5,
-    remoteRivalVx: 0,
-    remoteRivalUpdatedAt: 0,
-    nearBotReactAt: 0,
-    nearBotAimX: 0.5,
-    nearBotJitter: 0,
-    botReactAt: 0,
-    botAimX: 0.5,
-    botJitter: 0,
-    smashUntil: 0,
-    ballCharged: false,
-    pauseUntil: 0,
-    waitingRemoteSince: 0,
-    rallyCount: 0,
-    s0: 0,
-    s1: 0,
-  });
+  const physRef = useRef(createRallyState());
 
   const initMatchPhysics = useCallback(
     (slots: readonly TableSlot[], mySeat: number | null) => {
@@ -2025,31 +2117,12 @@ function PingPongGame(props: MiniGameQTEProps) {
       finishedRef.current = false;
       hasSpectatorsRef.current = false;
       physRef.current = {
-        ballX: 0.5,
+        ...createRallyState(),
         ballY: waitingServe ? 0.1 : 0.2,
         vx: 0.24,
         vy: waitingServe ? 0 : 0.76,
-        spin: 0,
-        speed: 0.78,
-        playerX: 0.5,
-        rivalX: 0.5,
-        remoteNearTargetX: 0.5,
-        remoteRivalTargetX: 0.5,
-        remoteRivalVx: 0,
-        remoteRivalUpdatedAt: 0,
-        nearBotReactAt: 0,
-        nearBotAimX: 0.5,
-        nearBotJitter: 0,
-        botReactAt: 0,
-        botAimX: 0.5,
-        botJitter: 0,
-        smashUntil: 0,
-        ballCharged: false,
         pauseUntil: performance.now() + 500,
         waitingRemoteSince: waitingServe ? performance.now() : 0,
-        rallyCount: 0,
-        s0: 0,
-        s1: 0,
       };
       setScores([0, 0]);
       setDoneSummary(null);
@@ -2063,6 +2136,22 @@ function PingPongGame(props: MiniGameQTEProps) {
 
   const mySeatRef = useRef<number | null>(null);
 
+  const readRally = useCallback(() => {
+    const p = physRef.current;
+    const flip = mySeatRef.current === 1;
+    return {
+      ballX: Number((flip ? 1 - p.ballX : p.ballX).toFixed(3)),
+      ballY: Number((flip ? 1 - p.ballY : p.ballY).toFixed(3)),
+      vx: Number((flip ? -p.vx : p.vx).toFixed(3)),
+      vy: Number((flip ? -p.vy : p.vy).toFixed(3)),
+      p0X: Number((flip ? 1 - p.rivalX : p.playerX).toFixed(3)),
+      p1X: Number((flip ? 1 - p.playerX : p.rivalX).toFixed(3)),
+      s0: p.s0,
+      s1: p.s1,
+      charged: p.ballCharged,
+    };
+  }, []);
+
   const table = useTableMatch({
     furnitureId: game.furnitureId,
     kind: "ping_pong",
@@ -2075,21 +2164,7 @@ function PingPongGame(props: MiniGameQTEProps) {
     onSpectatorJoined: () => {
       hasSpectatorsRef.current = true;
     },
-    getLiveSnapshot: () => {
-      const p = physRef.current;
-      const flip = mySeatRef.current === 1;
-      return {
-        ballX: Number((flip ? 1 - p.ballX : p.ballX).toFixed(3)),
-        ballY: Number((flip ? 1 - p.ballY : p.ballY).toFixed(3)),
-        vx: Number((flip ? -p.vx : p.vx).toFixed(3)),
-        vy: Number((flip ? -p.vy : p.vy).toFixed(3)),
-        p0X: Number((flip ? 1 - p.rivalX : p.playerX).toFixed(3)),
-        p1X: Number((flip ? 1 - p.playerX : p.rivalX).toFixed(3)),
-        s0: p.s0,
-        s1: p.s1,
-        charged: p.ballCharged,
-      };
-    },
+    getLiveSnapshot: readRally,
     onApplyLiveSnapshot: (snap) => {
       const bx = readNumber(snap, "ballX") ?? 0.5;
       const by = readNumber(snap, "ballY") ?? 0.5;
@@ -2188,11 +2263,7 @@ function PingPongGame(props: MiniGameQTEProps) {
       const myPts = mine === 0 ? s0 : s1;
       const rivalPts = mine === 0 ? s1 : s0;
       const won = myPts > rivalPts;
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, myPts, won, summary);
     },
     [game.furnitureId, onFinish, soundEngine, table.markEnded],
@@ -2208,17 +2279,13 @@ function PingPongGame(props: MiniGameQTEProps) {
     p.vx = (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.2);
     p.vy = serveToNear ? 0.74 : -0.74;
     p.rallyCount = 0;
-    p.botReactAt = 0;
-    p.botAimX = 0.5;
-    p.botJitter = 0;
-    p.nearBotReactAt = 0;
-    p.nearBotAimX = 0.5;
-    p.nearBotJitter = 0;
+    p.farBot = createPaddleBot();
+    p.nearBot = createPaddleBot();
     p.waitingRemoteSince = 0;
     p.pauseUntil = performance.now() + 620;
   }, []);
 
-  const assignBotReaction = useCallback((now: number, isSmash: boolean, isNearBot = false) => {
+  const assignBotReaction = useCallback((bot: PaddleBot, now: number, isSmash: boolean) => {
     const p = physRef.current;
     const delayMs = 122 + Math.random() * 44 + (isSmash ? 24 : 0);
     const speedStress = Math.max(0, p.speed - 0.78) * 0.14;
@@ -2227,14 +2294,8 @@ function PingPongGame(props: MiniGameQTEProps) {
     const mag = speedStress + smashStress + fatigueStress;
     const sign = Math.random() < 0.5 ? -1 : 1;
     const extraMisread = isSmash && Math.abs(p.vx) > 0.72 && Math.random() < 0.34 ? 0.09 : 0;
-    const jitter = sign * (mag * (0.55 + Math.random() * 0.75) + extraMisread);
-    if (isNearBot) {
-      p.nearBotReactAt = now + delayMs;
-      p.nearBotJitter = jitter;
-    } else {
-      p.botReactAt = now + delayMs;
-      p.botJitter = jitter;
-    }
+    bot.jitter = sign * (mag * (0.55 + Math.random() * 0.75) + extraMisread);
+    bot.reactAt = now + delayMs;
   }, []);
 
   const applyPoint = useCallback(
@@ -2296,6 +2357,21 @@ function PingPongGame(props: MiniGameQTEProps) {
     [conclude, game.furnitureId, onSendMatchEvent, pushCallout, resetServe, soundEngine, table.myId],
   );
 
+  const sendReturn = useCallback((isSmash: boolean) => {
+    if (!isPvpRef.current) return;
+    const p = physRef.current;
+    onSendMatchEvent?.(game.furnitureId, "ping_pong", {
+      type: "pp_return",
+      senderId: table.myId,
+      matchId: matchIdRef.current,
+      x: p.ballX,
+      vx: p.vx,
+      spin: p.spin,
+      speed: p.speed,
+      isSmash,
+    });
+  }, [game.furnitureId, onSendMatchEvent, table.myId]);
+
   const triggerSmash = useCallback(() => {
     if (!canControlRef.current || finishedRef.current) return;
     soundEngine.unlock();
@@ -2320,23 +2396,12 @@ function PingPongGame(props: MiniGameQTEProps) {
       p.ballCharged = true;
       p.vy = -p.speed;
       p.ballY = Math.min(p.ballY, 0.9);
-      assignBotReaction(now, true, false);
+      assignBotReaction(p.farBot, now, true);
       soundEngine.cue("paddle");
       pushCallout("Smash!", "perfect", p.ballX);
-      if (isPvpRef.current) {
-        onSendMatchEvent?.(game.furnitureId, "ping_pong", {
-          type: "pp_return",
-          senderId: table.myId,
-          matchId: matchIdRef.current,
-          x: p.ballX,
-          vx: p.vx,
-          spin: p.spin,
-          speed: p.speed,
-          isSmash: true,
-        });
-      }
+      sendReturn(true);
     }
-  }, [assignBotReaction, game.furnitureId, onSendMatchEvent, pushCallout, soundEngine, table.myId]);
+  }, [assignBotReaction, pushCallout, sendReturn, soundEngine]);
 
   useEffect(() => {
     if (!subscribeRealtimeMatchEvent) return;
@@ -2386,33 +2451,16 @@ function PingPongGame(props: MiniGameQTEProps) {
     });
   }, [game.furnitureId, selfId, subscribeRealtimeMatchEvent, table.myId]);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "ping_pong") continue;
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId || (selfId && ev.actorId === selfId)) continue;
-      const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
-
-      const type = readString(ev.payload, "type");
-      if (type === "pp_paddle" && !isSpectatorRef.current) {
-        const rx = readNumber(ev.payload, "x");
-        const rvx = readNumber(ev.payload, "vx") ?? 0;
-        if (rx !== null) {
-          physRef.current.remoteRivalTargetX = clamp(1 - rx, 0.06, 0.94);
-          physRef.current.remoteRivalVx = clamp(-rvx, -3, 3);
-          physRef.current.remoteRivalUpdatedAt = performance.now();
-        }
-      } else if (type === "pp_return" && !isSpectatorRef.current) {
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: "ping_pong", myId: table.myId, matchIdRef },
+    (ev, type) => {
+      if (type === "pp_return" && !isSpectatorRef.current) {
         const x = readNumber(ev.payload, "x");
         const vx = readNumber(ev.payload, "vx");
         const speed = readNumber(ev.payload, "speed");
         const spin = readNumber(ev.payload, "spin") ?? 0;
         const isSmash = readBoolean(ev.payload, "isSmash") ?? false;
-        if (x === null || vx === null || speed === null) continue;
+        if (x === null || vx === null || speed === null) return;
         const p = physRef.current;
         const latencySec = clamp((Date.now() - ev.timestamp) / 1000, 0, 0.14);
         const startX = clamp(1 - x, 0.06, 0.94);
@@ -2445,8 +2493,8 @@ function PingPongGame(props: MiniGameQTEProps) {
           applyPoint(Math.trunc(scorerSlot), false);
         }
       }
-    }
-  }, [applyPoint, game.furnitureId, matchEvents, selfId, soundEngine, table.myId]);
+    },
+  );
 
   useEffect(() => {
     if (!canControl) {
@@ -2454,83 +2502,22 @@ function PingPongGame(props: MiniGameQTEProps) {
     }
   }, [canControl]);
 
+  useCapturedPlayfield({
+    surfaceRef: playfieldRef,
+    sceneSelector: ".qte-pp-scene",
+    trackingRef,
+    setTrackingActive,
+    canControl: () => canControlRef.current,
+    steerTo: (x) => {
+      physRef.current.playerX = x;
+    },
+    steerBy: (delta) => {
+      physRef.current.playerX = clamp(physRef.current.playerX + delta, 0.06, 0.94);
+    },
+    onPress: triggerSmash,
+  });
+
   useEffect(() => {
-    const updatePaddleFromClientX = (clientX: number) => {
-      const el = playfieldRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const normX = (clientX - rect.left) / rect.width;
-      physRef.current.playerX = clamp(normX, 0.06, 0.94);
-    };
-
-    const onWindowPointerMove = (e: globalThis.PointerEvent) => {
-      if (!canControlRef.current || !trackingRef.current) return;
-      if (document.pointerLockElement) {
-        const el = playfieldRef.current;
-        const width = Math.max(420, el?.getBoundingClientRect().width ?? 640);
-        physRef.current.playerX = clamp(physRef.current.playerX + e.movementX / width, 0.06, 0.94);
-      } else {
-        updatePaddleFromClientX(e.clientX);
-      }
-    };
-
-    const swallowWhileCaptured = (e: Event) => {
-      if (!canControlRef.current || !trackingRef.current) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
-    const onWindowPointerDown = (e: globalThis.PointerEvent) => {
-      if (!canControlRef.current) return;
-      if (e.button === 2) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (trackingRef.current) {
-          trackingRef.current = false;
-          setTrackingActive(false);
-          exitPointerLockSafe();
-        }
-        return;
-      }
-      if (trackingRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.button === 0) {
-          requestPointerLockSafe(playfieldRef.current);
-          if (!document.pointerLockElement) {
-            updatePaddleFromClientX(e.clientX);
-          }
-          triggerSmash();
-        }
-        return;
-      }
-      const target = e.target;
-      if (target instanceof Element && target.closest("button, a, input, textarea")) {
-        return;
-      }
-      if (e.button === 0 && target instanceof Element && target.closest(".qte-pp-scene")) {
-        e.preventDefault();
-        e.stopPropagation();
-        trackingRef.current = true;
-        setTrackingActive(true);
-        updatePaddleFromClientX(e.clientX);
-        requestPointerLockSafe(playfieldRef.current);
-        triggerSmash();
-      }
-    };
-
-    const onContextMenu = (e: MouseEvent) => {
-      if (!canControlRef.current) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (trackingRef.current) {
-        trackingRef.current = false;
-        setTrackingActive(false);
-        exitPointerLockSafe();
-      }
-    };
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === "Escape") {
         e.preventDefault();
@@ -2560,65 +2547,21 @@ function PingPongGame(props: MiniGameQTEProps) {
       }
     };
 
-    let wasPointerLocked = false;
-    const onPointerLockChange = () => {
-      const locked = Boolean(document.pointerLockElement);
-      if (wasPointerLocked && !locked && trackingRef.current) {
-        trackingRef.current = false;
-        setTrackingActive(false);
-      }
-      wasPointerLocked = locked;
-    };
-
-    window.addEventListener("pointermove", onWindowPointerMove, true);
-    window.addEventListener("pointerdown", onWindowPointerDown, true);
-    window.addEventListener("mousedown", swallowWhileCaptured, true);
-    window.addEventListener("mouseup", swallowWhileCaptured, true);
-    window.addEventListener("click", swallowWhileCaptured, true);
-    window.addEventListener("dblclick", swallowWhileCaptured, true);
-    window.addEventListener("dragstart", swallowWhileCaptured, true);
-    window.addEventListener("selectstart", swallowWhileCaptured, true);
-    window.addEventListener("wheel", swallowWhileCaptured, { capture: true, passive: false });
-    window.addEventListener("contextmenu", onContextMenu, true);
     const stopGameKeys = listenForGameKeys(onKeyDown);
     window.addEventListener("keyup", onKeyUp, true);
-    document.addEventListener("pointerlockchange", onPointerLockChange);
     return () => {
-      exitPointerLockSafe();
-      document.removeEventListener("pointerlockchange", onPointerLockChange);
-      window.removeEventListener("pointermove", onWindowPointerMove, true);
-      window.removeEventListener("pointerdown", onWindowPointerDown, true);
-      window.removeEventListener("mousedown", swallowWhileCaptured, true);
-      window.removeEventListener("mouseup", swallowWhileCaptured, true);
-      window.removeEventListener("click", swallowWhileCaptured, true);
-      window.removeEventListener("dblclick", swallowWhileCaptured, true);
-      window.removeEventListener("dragstart", swallowWhileCaptured, true);
-      window.removeEventListener("selectstart", swallowWhileCaptured, true);
-      window.removeEventListener("wheel", swallowWhileCaptured, true);
-      window.removeEventListener("contextmenu", onContextMenu, true);
       stopGameKeys();
       window.removeEventListener("keyup", onKeyUp, true);
     };
   }, [onClose, triggerSmash]);
 
   useEffect(() => {
-    const el = playfieldRef.current;
-    if (el) {
-      sizeRef.current = { w: el.clientWidth, h: el.clientHeight };
-    }
-    const observer =
-      el && typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const entry = entries[0];
-            if (entry) {
-              sizeRef.current = {
-                w: entry.contentRect.width,
-                h: entry.contentRect.height,
-              };
-            }
-          })
-        : null;
-    if (observer && el) observer.observe(el);
+    const el = playfieldRef.current!;
+    sizeRef.current = { w: el.clientWidth, h: el.clientHeight };
+    const observer = new ResizeObserver(([entry]) => {
+      sizeRef.current = { w: entry!.contentRect.width, h: entry!.contentRect.height };
+    });
+    observer.observe(el);
 
     let raf = 0;
     let prev = performance.now();
@@ -2674,6 +2617,18 @@ function PingPongGame(props: MiniGameQTEProps) {
             p.rivalX += (predictedX - p.rivalX) * blend;
           };
 
+          const trackBall = (bot: PaddleBot, x: number, isIncoming: boolean, stepDt: number) => {
+            if (!isIncoming) {
+              bot.aimX = 0.5 + bot.jitter * 0.25;
+            } else if (now >= bot.reactAt) {
+              bot.aimX = clamp(p.ballX + bot.jitter, 0.09, 0.91);
+            }
+            const fatigue = Math.min(0.18, p.rallyCount * 0.015);
+            const maxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
+            const reach = (now < bot.reactAt && isIncoming ? maxSpeed * 0.2 : maxSpeed) * stepDt;
+            return clamp(x + clamp(bot.aimX - x, -reach, reach), 0.1, 0.9);
+          };
+
           if (p.waitingRemoteSince > 0) {
             smoothRivalTrack(dt);
             if (now - p.waitingRemoteSince > 2400) {
@@ -2697,42 +2652,22 @@ function PingPongGame(props: MiniGameQTEProps) {
                 p.ballX = 0.04;
                 p.vx = Math.abs(p.vx);
                 p.spin *= -0.5;
-                if (!pvp && p.vy < 0) assignBotReaction(now, p.ballCharged, false);
-                if (botNear && p.vy > 0) assignBotReaction(now, p.ballCharged, true);
+                if (!pvp && p.vy < 0) assignBotReaction(p.farBot, now, p.ballCharged);
+                if (botNear && p.vy > 0) assignBotReaction(p.nearBot, now, p.ballCharged);
               } else if (p.ballX >= 0.96) {
                 p.ballX = 0.96;
                 p.vx = -Math.abs(p.vx);
                 p.spin *= -0.5;
-                if (!pvp && p.vy < 0) assignBotReaction(now, p.ballCharged, false);
-                if (botNear && p.vy > 0) assignBotReaction(now, p.ballCharged, true);
+                if (!pvp && p.vy < 0) assignBotReaction(p.farBot, now, p.ballCharged);
+                if (botNear && p.vy > 0) assignBotReaction(p.nearBot, now, p.ballCharged);
               }
 
               if (botNear) {
-                if (p.vy > 0) {
-                  if (now >= p.nearBotReactAt) {
-                    p.nearBotAimX = clamp(p.ballX + p.nearBotJitter, 0.09, 0.91);
-                  }
-                } else {
-                  p.nearBotAimX = 0.5 + p.nearBotJitter * 0.25;
-                }
-                const fatigue = Math.min(0.18, p.rallyCount * 0.015);
-                const botMaxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
-                const eff = now < p.nearBotReactAt && p.vy > 0 ? botMaxSpeed * 0.2 : botMaxSpeed;
-                p.playerX = clamp(p.playerX + clamp(p.nearBotAimX - p.playerX, -eff * subDt, eff * subDt), 0.1, 0.9);
+                p.playerX = trackBall(p.nearBot, p.playerX, p.vy > 0, subDt);
               }
 
               if (!pvp) {
-                if (p.vy < 0) {
-                  if (now >= p.botReactAt) {
-                    p.botAimX = clamp(p.ballX + p.botJitter, 0.09, 0.91);
-                  }
-                } else {
-                  p.botAimX = 0.5 + p.botJitter * 0.25;
-                }
-                const fatigue = Math.min(0.18, p.rallyCount * 0.015);
-                const botMaxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
-                const eff = now < p.botReactAt && p.vy < 0 ? botMaxSpeed * 0.2 : botMaxSpeed;
-                p.rivalX = clamp(p.rivalX + clamp(p.botAimX - p.rivalX, -eff * subDt, eff * subDt), 0.1, 0.9);
+                p.rivalX = trackBall(p.farBot, p.rivalX, p.vy < 0, subDt);
               } else {
                 smoothRivalTrack(subDt);
               }
@@ -2749,23 +2684,12 @@ function PingPongGame(props: MiniGameQTEProps) {
                   p.ballCharged = isSmash;
                   p.vy = -p.speed;
                   p.ballY = 0.9;
-                  assignBotReaction(now, isSmash, false);
+                  assignBotReaction(p.farBot, now, isSmash);
                   soundEngine.cue("paddle");
                   if (!botNear && isSmash) {
                     pushCallout("Smash!", "perfect", p.ballX);
                   }
-                  if (pvp) {
-                    onSendMatchEvent?.(game.furnitureId, "ping_pong", {
-                      type: "pp_return",
-                      senderId: table.myId,
-                      matchId: matchIdRef.current,
-                      x: p.ballX,
-                      vx: p.vx,
-                      spin: p.spin,
-                      speed: p.speed,
-                      isSmash,
-                    });
-                  }
+                  sendReturn(isSmash);
                 }
               }
 
@@ -2798,7 +2722,7 @@ function PingPongGame(props: MiniGameQTEProps) {
                     p.ballCharged = false;
                     p.vy = p.speed;
                     p.ballY = 0.095;
-                    if (botNear) assignBotReaction(now, false, true);
+                    if (botNear) assignBotReaction(p.nearBot, now, false);
                     setFarSwingTick((n) => n + 1);
                     soundEngine.cue("paddle");
                   }
@@ -2812,30 +2736,14 @@ function PingPongGame(props: MiniGameQTEProps) {
 
           if (isHostRef.current && hasSpectatorsRef.current && now - lastSpectateBroadcastRef.current >= 75) {
             lastSpectateBroadcastRef.current = now;
-            const flip = mySeatRef.current === 1;
             onSendMatchEvent?.(game.furnitureId, "ping_pong", {
               type: "pp_spectate",
               senderId: table.myId,
               matchId: matchIdRef.current,
-              ballX: Number((flip ? 1 - p.ballX : p.ballX).toFixed(3)),
-              ballY: Number((flip ? 1 - p.ballY : p.ballY).toFixed(3)),
-              vx: Number((flip ? -p.vx : p.vx).toFixed(3)),
-              vy: Number((flip ? -p.vy : p.vy).toFixed(3)),
-              p0X: Number((flip ? 1 - p.rivalX : p.playerX).toFixed(3)),
-              p1X: Number((flip ? 1 - p.playerX : p.rivalX).toFixed(3)),
-              s0: p.s0,
-              s1: p.s1,
-              charged: p.ballCharged,
+              ...readRally(),
             });
           }
         }
-      }
-
-      if (sizeRef.current.w <= 0 && playfieldRef.current) {
-        sizeRef.current = {
-          w: playfieldRef.current.clientWidth,
-          h: playfieldRef.current.clientHeight,
-        };
       }
 
       const { w, h } = sizeRef.current;
@@ -2878,29 +2786,20 @@ function PingPongGame(props: MiniGameQTEProps) {
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
-      observer?.disconnect();
+      observer.disconnect();
     };
-  }, [applyPoint, assignBotReaction, game.furnitureId, onSendMatchEvent, pushCallout, soundEngine, table.myId]);
+  }, [applyPoint, assignBotReaction, game.furnitureId, onSendMatchEvent, pushCallout, readRally, sendReturn, soundEngine, table.myId]);
 
   const nearScore = mySlot === 0 ? scores[0] : scores[1];
   const farScore = mySlot === 0 ? scores[1] : scores[0];
 
   return (
-    <GameShell
+    <TableGameShell
       label="Ping Pong"
-      lobby={table.phase === "lobby" && (
-        <TableLobby table={table} seatLabels={PP_SEAT_LABELS} />
-      )}
+      table={table}
+      seatLabels={PP_SEAT_LABELS}
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <TableDoneActions
-          isSpectator={table.isSpectator}
-          onRematch={table.startMatch}
-          onLobby={table.returnToLobby}
-        />
-      }
-      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
@@ -2948,10 +2847,7 @@ function PingPongGame(props: MiniGameQTEProps) {
               <span className="qte-pp-post-h is-right" />
             </div>
             <div className="qte-pp-far-paddle" ref={farPaddleRef} aria-hidden="true">
-              <div
-                key={`fsw-${farSwingTick}`}
-                className={`qte-pp-paddle-body ${farSwingTick > 0 ? "is-swinging" : ""}`}
-              >
+              <div className="qte-pp-paddle-body">
                 <PingPongPaddleSvg tone="rival" />
               </div>
             </div>
@@ -2971,7 +2867,7 @@ function PingPongGame(props: MiniGameQTEProps) {
         </div>
         <div className="qte-floor-shadow qte-pp-floor-shadow" aria-hidden="true" />
       </div>
-    </GameShell>
+    </TableGameShell>
   );
 }
 
@@ -3011,6 +2907,22 @@ const SYNTH_PATTERNS: ReadonlyArray<readonly number[]> = [
 const SYNTH_STRIKE_Y = 0.85;
 const SYNTH_LIFE_SLOTS: readonly number[] = [0, 1, 2];
 
+function createSynthRun() {
+  return {
+    notes: [] as SynthNote[],
+    sparks: [] as SynthSpark[],
+    nextId: 1,
+    spawnTimer: 0.3,
+    patternIdx: 0,
+    stepIdx: 0,
+    notesSpawned: 0,
+    score: 0,
+    combo: 0,
+    bestCombo: 0,
+    lives: 3,
+  };
+}
+
 function SynthJamGame(props: MiniGameQTEProps) {
   const { game, soundEngine, selfId, matchEvents, onSendMatchEvent, onFinish, onClose } = props;
   const isPvp = game.opponents.length > 0;
@@ -3030,38 +2942,14 @@ function SynthJamGame(props: MiniGameQTEProps) {
   const rivalScoreRef = useRef(0);
   const laneTimersRef = useRef<Array<number | null>>([null, null, null, null]);
   const oledTimerRef = useRef<number | null>(null);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
-  const simRef = useRef({
-    notes: [] as SynthNote[],
-    sparks: [] as SynthSpark[],
-    nextId: 1,
-    spawnTimer: 0.35,
-    patternIdx: 0,
-    stepIdx: 0,
-    notesSpawned: 0,
-    score: 0,
-    combo: 0,
-    bestCombo: 0,
-    lives: 3,
-  });
+  const simRef = useRef(createSynthRun());
 
   const resetRun = useCallback(() => {
     finishedRef.current = false;
     simRef.current = {
-      notes: [],
-      sparks: [],
-      nextId: 1,
-      spawnTimer: 0.3,
+      ...createSynthRun(),
       patternIdx: Math.floor(Math.random() * SYNTH_PATTERNS.length),
-      stepIdx: 0,
-      notesSpawned: 0,
-      score: 0,
-      combo: 0,
-      bestCombo: 0,
-      lives: 3,
     };
     setScore(0);
     setCombo(0);
@@ -3077,11 +2965,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
       const won = isPvp ? finalScore >= rivalScoreRef.current : finalScore >= 24;
       const summary = `${game.playerName} · ${finalScore} pts (${bestCombo}x)`;
       setDoneSummary(summary);
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, finalScore, won, summary);
     },
     [game.furnitureId, game.playerName, isPvp, onFinish, soundEngine],
@@ -3103,22 +2987,18 @@ function SynthJamGame(props: MiniGameQTEProps) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "synth_station") continue;
-      if (selfId && ev.actorId === selfId) continue;
-      if (readString(ev.payload, "type") === "synth_score") {
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: "synth_station", myId: selfId },
+    (ev, type) => {
+      if (type === "synth_score") {
         const nextRival = readNumber(ev.payload, "score");
         if (nextRival !== null) {
           rivalScoreRef.current = Math.trunc(nextRival);
           setRivalScore(rivalScoreRef.current);
         }
       }
-    }
-  }, [game.furnitureId, matchEvents, selfId]);
+    },
+  );
 
   const flashLane = useCallback((lane: number) => {
     setActiveLanes((prev) => prev.map((v, idx) => (idx === lane ? true : v)));
@@ -3377,17 +3257,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
       label="Synth"
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <>
-          <button type="button" className="btn primary" onClick={resetRun}>
-            <RotateCcw size={18} />
-            <span>Again</span>
-          </button>
-          <button type="button" className="btn" onClick={onClose}>
-            Done
-          </button>
-        </>
-      }
+      doneActions={<SoloDoneActions onAgain={resetRun} onDone={onClose} />}
       onClose={onClose}
       hud={
         <>
@@ -3532,8 +3402,7 @@ function createInvaderWave(wave: number, startId: number): { readonly items: Inv
       const kind: InvaderEntity["kind"] =
         r === 0 && wave >= 2 ? "cruiser" : r === 0 || (c + r) % 3 === 0 ? "striker" : "scout";
       const maxHp = kind === "cruiser" ? 2 : 1;
-      const spacing = 0.78 / Math.max(1, cols - 1);
-      const x = cols === 1 ? 0.5 : 0.11 + c * spacing;
+      const x = 0.11 + c * (0.78 / (cols - 1));
       const y = -0.05 - r * 0.14;
       const baseFire = kind === "cruiser" ? 2.4 : kind === "striker" ? 2.1 : 1.9;
       items.push({
@@ -3552,6 +3421,29 @@ function createInvaderWave(wave: number, startId: number): { readonly items: Inv
     }
   }
   return { items, nextId: id };
+}
+
+function createArcadeRun() {
+  const first = createInvaderWave(1, 1);
+  return {
+    shipX: 0.5,
+    invaders: first.items,
+    nextId: first.nextId,
+    bolts: [] as LaserBolt[],
+    enemyShots: [] as EnemyProjectile[],
+    bursts: [] as PhosphorBurst[],
+    wave: 1,
+    score: 0,
+    combo: 0,
+    lives: 3,
+    heat: 0,
+    overheatUntil: 0,
+    accurateStreak: 0,
+    invulnUntil: 0,
+    lastShotAt: 0,
+    shieldFlash: 0,
+    waveBannerUntil: performance.now() + 900,
+  };
 }
 
 function ArcadeShooterGame(props: MiniGameQTEProps) {
@@ -3589,56 +3481,16 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
   const rivalScoreRef = useRef(0);
   const keysRef = useRef({ left: false, right: false, fire: false });
   const fireFlashTimerRef = useRef<number | null>(null);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
-  const simRef = useRef({
-    shipX: 0.5,
-    invaders: createInvaderWave(1, 1).items,
-    nextId: 50,
-    bolts: [] as LaserBolt[],
-    enemyShots: [] as EnemyProjectile[],
-    bursts: [] as PhosphorBurst[],
-    wave: 1,
-    score: 0,
-    combo: 0,
-    lives: 3,
-    heat: 0,
-    overheatUntil: 0,
-    accurateStreak: 0,
-    invulnUntil: 0,
-    lastShotAt: 0,
-    shieldFlash: 0,
-    waveBannerUntil: performance.now() + 1000,
-  });
+  const simRef = useRef(createArcadeRun());
 
   const resetRun = useCallback(() => {
-    const first = createInvaderWave(1, 1);
     finishedRef.current = false;
     trackingRef.current = true;
     overheatedRef.current = false;
     setTrackingActive(true);
     setOverheated(false);
-    simRef.current = {
-      shipX: 0.5,
-      invaders: first.items,
-      nextId: first.nextId,
-      bolts: [],
-      enemyShots: [],
-      bursts: [],
-      wave: 1,
-      score: 0,
-      combo: 0,
-      lives: 3,
-      heat: 0,
-      overheatUntil: 0,
-      accurateStreak: 0,
-      invulnUntil: 0,
-      lastShotAt: 0,
-      shieldFlash: 0,
-      waveBannerUntil: performance.now() + 900,
-    };
+    simRef.current = createArcadeRun();
     setScore(0);
     setWave(1);
     setCombo(0);
@@ -3655,11 +3507,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       const won = isPvp ? finalScore >= rivalScoreRef.current : finalScore >= 120 || reachedWave >= 3;
       const summary = `${game.playerName} · ${finalScore} pts (W${reachedWave})`;
       setDoneSummary(summary);
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, finalScore, won, summary);
     },
     [game.furnitureId, game.playerName, isPvp, onFinish, soundEngine],
@@ -3678,22 +3526,18 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "arcade") continue;
-      if (selfId && ev.actorId === selfId) continue;
-      if (readString(ev.payload, "type") === "arcade_score") {
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: "arcade", myId: selfId },
+    (ev, type) => {
+      if (type === "arcade_score") {
         const nextRival = readNumber(ev.payload, "score");
         if (nextRival !== null) {
           rivalScoreRef.current = Math.trunc(nextRival);
           setRivalScore(rivalScoreRef.current);
         }
       }
-    }
-  }, [game.furnitureId, matchEvents, selfId]);
+    },
+  );
 
   const fireLaser = useCallback(() => {
     if (finishedRef.current) return;
@@ -3749,104 +3593,38 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
     }
   }, [doneSummary]);
 
-  useEffect(() => {
-    const updateShipFromClientX = (clientX: number) => {
-      const el = crtRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const nextX = clamp((clientX - rect.left) / rect.width, 0.06, 0.94);
-      const delta = nextX - simRef.current.shipX;
+  useCapturedPlayfield({
+    surfaceRef: crtRef,
+    sceneSelector: ".qte-arcade-scene",
+    trackingRef,
+    setTrackingActive,
+    canControl: () => !finishedRef.current,
+    steerTo: (x) => {
+      const delta = x - simRef.current.shipX;
       if (Math.abs(delta) > 0.004) {
         setStickTilt(delta > 0 ? 1 : -1);
       }
-      simRef.current.shipX = nextX;
-    };
+      simRef.current.shipX = x;
+    },
+    steerBy: (delta) => {
+      if (Math.abs(delta) > 0.003) {
+        setStickTilt(delta > 0 ? 1 : -1);
+      }
+      simRef.current.shipX = clamp(simRef.current.shipX + delta, 0.06, 0.94);
+    },
+    onPress: () => {
+      keysRef.current.fire = true;
+      fireLaser();
+    },
+    onRelease: () => {
+      keysRef.current.fire = false;
+    },
+  });
 
-    const onWindowPointerMove = (e: globalThis.PointerEvent) => {
-      if (finishedRef.current || !trackingRef.current) return;
-      if (document.pointerLockElement) {
-        const el = crtRef.current;
-        const width = Math.max(420, el?.getBoundingClientRect().width ?? 640);
-        const delta = e.movementX / width;
-        if (Math.abs(delta) > 0.003) {
-          setStickTilt(delta > 0 ? 1 : -1);
-        }
-        simRef.current.shipX = clamp(simRef.current.shipX + delta, 0.06, 0.94);
-      } else {
-        updateShipFromClientX(e.clientX);
-      }
-    };
-
-    const swallowWhileCaptured = (e: Event) => {
-      if (finishedRef.current || !trackingRef.current) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
-    const onWindowPointerDown = (e: globalThis.PointerEvent) => {
-      if (finishedRef.current) return;
-      if (e.button === 2) {
-        e.preventDefault();
-        e.stopPropagation();
-        keysRef.current.fire = false;
-        if (trackingRef.current) {
-          trackingRef.current = false;
-          setTrackingActive(false);
-          exitPointerLockSafe();
-        }
-        return;
-      }
-      if (trackingRef.current) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.button === 0) {
-          requestPointerLockSafe(crtRef.current);
-          if (!document.pointerLockElement) {
-            updateShipFromClientX(e.clientX);
-          }
-          keysRef.current.fire = true;
-          fireLaser();
-        }
-        return;
-      }
-      const target = e.target;
-      if (
-        target instanceof Element &&
-        target.closest("button, a, input, textarea") &&
-        !target.closest(".qte-arcade-fire-btn")
-      ) {
-        return;
-      }
-      if (e.button === 0 && target instanceof Element && target.closest(".qte-arcade-scene")) {
-        e.preventDefault();
-        e.stopPropagation();
-        trackingRef.current = true;
-        setTrackingActive(true);
-        if (!target.closest(".qte-arcade-fire-btn")) {
-          updateShipFromClientX(e.clientX);
-        }
-        requestPointerLockSafe(crtRef.current);
-        keysRef.current.fire = true;
-        fireLaser();
-      }
-    };
-
+  useEffect(() => {
     const onWindowPointerUp = (e: globalThis.PointerEvent) => {
       if (e.button === 0) {
         keysRef.current.fire = false;
-      }
-    };
-
-    const onContextMenu = (e: MouseEvent) => {
-      if (finishedRef.current) return;
-      e.preventDefault();
-      e.stopPropagation();
-      keysRef.current.fire = false;
-      if (trackingRef.current) {
-        trackingRef.current = false;
-        setTrackingActive(false);
-        exitPointerLockSafe();
       }
     };
 
@@ -3890,45 +3668,11 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       }
     };
 
-    let wasPointerLocked = false;
-    const onPointerLockChange = () => {
-      const locked = Boolean(document.pointerLockElement);
-      if (wasPointerLocked && !locked && trackingRef.current) {
-        keysRef.current.fire = false;
-        trackingRef.current = false;
-        setTrackingActive(false);
-      }
-      wasPointerLocked = locked;
-    };
-
-    window.addEventListener("pointermove", onWindowPointerMove, true);
-    window.addEventListener("pointerdown", onWindowPointerDown, true);
     window.addEventListener("pointerup", onWindowPointerUp, true);
-    window.addEventListener("mousedown", swallowWhileCaptured, true);
-    window.addEventListener("mouseup", swallowWhileCaptured, true);
-    window.addEventListener("click", swallowWhileCaptured, true);
-    window.addEventListener("dblclick", swallowWhileCaptured, true);
-    window.addEventListener("dragstart", swallowWhileCaptured, true);
-    window.addEventListener("selectstart", swallowWhileCaptured, true);
-    window.addEventListener("wheel", swallowWhileCaptured, { capture: true, passive: false });
-    window.addEventListener("contextmenu", onContextMenu, true);
     const stopGameKeys = listenForGameKeys(onKeyDown);
     window.addEventListener("keyup", onKeyUp, true);
-    document.addEventListener("pointerlockchange", onPointerLockChange);
     return () => {
-      exitPointerLockSafe();
-      document.removeEventListener("pointerlockchange", onPointerLockChange);
-      window.removeEventListener("pointermove", onWindowPointerMove, true);
-      window.removeEventListener("pointerdown", onWindowPointerDown, true);
       window.removeEventListener("pointerup", onWindowPointerUp, true);
-      window.removeEventListener("mousedown", swallowWhileCaptured, true);
-      window.removeEventListener("mouseup", swallowWhileCaptured, true);
-      window.removeEventListener("click", swallowWhileCaptured, true);
-      window.removeEventListener("dblclick", swallowWhileCaptured, true);
-      window.removeEventListener("dragstart", swallowWhileCaptured, true);
-      window.removeEventListener("selectstart", swallowWhileCaptured, true);
-      window.removeEventListener("wheel", swallowWhileCaptured, true);
-      window.removeEventListener("contextmenu", onContextMenu, true);
       stopGameKeys();
       window.removeEventListener("keyup", onKeyUp, true);
     };
@@ -4409,17 +4153,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       label="Arcade"
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <>
-          <button type="button" className="btn primary" onClick={resetRun}>
-            <RotateCcw size={18} />
-            <span>Again</span>
-          </button>
-          <button type="button" className="btn" onClick={onClose}>
-            Done
-          </button>
-        </>
-      }
+      doneActions={<SoloDoneActions onAgain={resetRun} onDone={onClose} />}
       onClose={onClose}
       hud={
         <>
@@ -4530,6 +4264,21 @@ interface PartyBoardProps {
   readonly registerSnapshotApplier: (fn: (snap: Readonly<Record<string, unknown>>) => void) => void;
 }
 
+function PartySeatScores({ seats, myId, scores }: {
+  readonly seats: readonly TableSlot[];
+  readonly myId: string;
+  readonly scores: readonly [number, number, number];
+}) {
+  return seats.map((seat) => (
+    <span key={seat.index} className="qte-hud-pair">
+      <span className={`qte-hud-name ${seat.kind === "human" && seat.id === myId ? "" : "is-rival"}`}>
+        {seat.kind === "empty" ? `Seat ${seat.index + 1}` : seat.name}
+      </span>
+      <span className="qte-hud-score">{scores[seat.index] ?? 0}</span>
+    </span>
+  ));
+}
+
 type DuelPhase = "idle" | "waiting" | "draw" | "round_over";
 
 interface DuelReaction {
@@ -4557,6 +4306,13 @@ function parseDuelReactions(raw: unknown): DuelReaction[] {
     }
   }
   return out;
+}
+
+function rankReactions(reactions: ReadonlyMap<number, DuelReaction>): DuelReaction[] {
+  return Array.from(reactions.values()).sort((a, b) => {
+    if (a.falseStart !== b.falseStart) return a.falseStart ? 1 : -1;
+    return a.ms - b.ms;
+  });
 }
 
 function PartyDuelBoard(props: PartyBoardProps) {
@@ -4605,9 +4361,6 @@ function PartyDuelBoard(props: PartyBoardProps) {
   const myReactedRoundRef = useRef(0);
   const reactionsMapRef = useRef<Map<number, DuelReaction>>(new Map());
   const winsRef = useRef<[number, number, number]>([0, 0, 0]);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
 
   const conclude = useCallback(
     (finalWins: readonly [number, number, number], winnerSeat: number) => {
@@ -4627,11 +4380,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
       }
 
       const won = winnerSeat === mine;
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       const myPts = finalWins[mine] ?? 0;
       onFinish(
         furnitureId,
@@ -4665,12 +4414,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         });
       }
 
-      const list = Array.from(reactionsMapRef.current.values());
-      list.sort((a, b) => {
-        if (a.falseStart !== b.falseStart) return a.falseStart ? 1 : -1;
-        return a.ms - b.ms;
-      });
-      setRoundResults(list);
+      setRoundResults(rankReactions(reactionsMapRef.current));
 
       const mine = mySeatRef.current;
       if (winnerSeat < 0 || winnerSeat > 2) {
@@ -4714,12 +4458,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
 
   const resolveRoundAsHost = useCallback(() => {
     if (!isHostRef.current || finishedRef.current || phaseRef.current === "round_over") return;
-    const list = Array.from(reactionsMapRef.current.values());
-    list.sort((a, b) => {
-      if (a.falseStart !== b.falseStart) return a.falseStart ? 1 : -1;
-      return a.ms - b.ms;
-    });
-    const winner = list[0];
+    const winner = rankReactions(reactionsMapRef.current)[0];
     const nextWins: [number, number, number] = [winsRef.current[0], winsRef.current[1], winsRef.current[2]];
     let winnerSeat = -1;
     if (winner && !winner.falseStart) {
@@ -4734,11 +4473,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
       const targetRound = roundRef.current;
       if (reactionsMapRef.current.has(reaction.seatIndex)) return;
       reactionsMapRef.current.set(reaction.seatIndex, reaction);
-      const list = Array.from(reactionsMapRef.current.values());
-      list.sort((a, b) => {
-        if (a.falseStart !== b.falseStart) return a.falseStart ? 1 : -1;
-        return a.ms - b.ms;
-      });
+      const list = rankReactions(reactionsMapRef.current);
       setRoundResults(list);
 
       const activeCount = slotsRef.current.filter((s) => s.kind !== "empty").length;
@@ -4755,6 +4490,22 @@ function PartyDuelBoard(props: PartyBoardProps) {
       }
     },
     [resolveRoundAsHost, schedule],
+  );
+
+  const react = useCallback(
+    (round: number, reaction: DuelReaction) => {
+      onSendMatchEvent?.(furnitureId, kind, {
+        type: "duel_react",
+        senderId: table.myId,
+        matchId: matchIdRef.current,
+        round,
+        seatIndex: reaction.seatIndex,
+        ms: reaction.ms,
+        falseStart: reaction.falseStart,
+      });
+      recordReaction(reaction);
+    },
+    [furnitureId, kind, onSendMatchEvent, recordReaction, table.myId],
   );
 
   const startRound = useCallback(
@@ -4789,21 +4540,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
             const earlyOffset = Math.max(450, Math.round(fireDelay - (240 + Math.random() * 440)));
             schedule(() => {
               if (finishedRef.current || roundRef.current !== nextRound || phaseRef.current !== "waiting") return;
-              onSendMatchEvent?.(furnitureId, kind, {
-                type: "duel_react",
-                senderId: table.myId,
-                matchId: matchIdRef.current,
-                round: nextRound,
-                seatIndex: seat.index,
-                ms: 9999,
-                falseStart: true,
-              });
-              recordReaction({
-                seatIndex: seat.index,
-                name: seat.name,
-                ms: 9999,
-                falseStart: true,
-              });
+              react(nextRound, { seatIndex: seat.index, name: seat.name, ms: 9999, falseStart: true });
             }, earlyOffset);
           }
         }
@@ -4828,21 +4565,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
               : Math.round(210 + Math.random() * 280);
             schedule(() => {
               if (finishedRef.current || roundRef.current !== nextRound || phaseRef.current !== "draw") return;
-              onSendMatchEvent?.(furnitureId, kind, {
-                type: "duel_react",
-                senderId: table.myId,
-                matchId: matchIdRef.current,
-                round: nextRound,
-                seatIndex: seat.index,
-                ms: botMs,
-                falseStart: false,
-              });
-              recordReaction({
-                seatIndex: seat.index,
-                name: seat.name,
-                ms: botMs,
-                falseStart: false,
-              });
+              react(nextRound, { seatIndex: seat.index, name: seat.name, ms: botMs, falseStart: false });
             }, botMs);
           }
 
@@ -4854,7 +4577,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         }
       }, fireDelay);
     },
-    [clearTimers, furnitureId, kind, onSendMatchEvent, recordReaction, resolveRoundAsHost, schedule, soundEngine, table.myId],
+    [clearTimers, furnitureId, kind, onSendMatchEvent, react, resolveRoundAsHost, schedule, soundEngine, table.myId],
   );
 
   startRoundRef.current = startRound;
@@ -4866,12 +4589,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
       remainingDrawMs:
         phaseRef.current === "waiting" ? Math.max(0, Math.round(expectedDrawAtRef.current - performance.now())) : 0,
       wins: [winsRef.current[0], winsRef.current[1], winsRef.current[2]],
-      roundResults: Array.from(reactionsMapRef.current.values()).map((r) => ({
-        seatIndex: r.seatIndex,
-        name: r.name,
-        ms: r.ms,
-        falseStart: r.falseStart,
-      })),
+      roundResults: Array.from(reactionsMapRef.current.values()),
     }));
     registerSnapshotApplier((snap) => {
       clearTimers();
@@ -4883,9 +4601,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         pRaw === "waiting" || pRaw === "draw" || pRaw === "round_over" ? pRaw : "idle";
       const rNum = Math.trunc(readNumber(snap, "round") ?? 1);
       const remMs = Math.max(0, Math.trunc(readNumber(snap, "remainingDrawMs") ?? 0));
-      const wArr = readNumberArray(snap, "wins");
-      const nextWins: [number, number, number] =
-        wArr && wArr.length === 3 ? [wArr[0] ?? 0, wArr[1] ?? 0, wArr[2] ?? 0] : [0, 0, 0];
+      const nextWins = readNumberTriple(snap, "wins") ?? [0, 0, 0];
       const list = parseDuelReactions(snap.roundResults);
       roundRef.current = rNum;
       phaseRef.current = nextPhase;
@@ -4911,24 +4627,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
 
   useEffect(() => {
     clearTimers();
-    if (table.phase === "lobby") {
-      finishedRef.current = false;
-      winsRef.current = [0, 0, 0];
-      bestMsRef.current = 9999;
-      roundRef.current = 1;
-      phaseRef.current = "idle";
-      reactionsMapRef.current = new Map();
-      setWins([0, 0, 0]);
-      setRoundResults([]);
-      setDuelPhase("idle");
-      setPlungerDown(false);
-      setMyFault(false);
-      setDoneSummary(null);
-      clearCallout();
-      return;
-    }
-
-    if (table.phase === "playing" && (!table.isSpectator || table.isMatchHost)) {
+    if (table.phase === "lobby" || (table.phase === "playing" && (!table.isSpectator || table.isMatchHost))) {
       finishedRef.current = false;
       winsRef.current = [0, 0, 0];
       bestMsRef.current = 9999;
@@ -4943,7 +4642,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
       setDoneSummary(null);
       clearCallout();
 
-      if (table.isMatchHost) {
+      if (table.phase === "playing" && table.isMatchHost) {
         schedule(() => {
           if (phaseRef.current === "idle" && roundRef.current === 1 && tablePhaseRef.current === "playing") {
             startRoundRef.current(1);
@@ -4955,25 +4654,16 @@ function PartyDuelBoard(props: PartyBoardProps) {
     return () => clearTimers();
   }, [clearCallout, clearTimers, schedule, table.isMatchHost, table.isSpectator, table.matchId, table.phase]);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== furnitureId || ev.kind !== kind) continue;
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId) continue;
-      const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
-
-      const type = readString(ev.payload, "type");
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId, kind, myId: table.myId, matchIdRef },
+    (ev, type) => {
       if (type === "duel_round" && !isHostRef.current) {
         const evRound = readNumber(ev.payload, "round");
         const offsetMs = readNumber(ev.payload, "fireAtOffsetMs");
-        const evWins = readNumberArray(ev.payload, "wins");
-        if (evWins && evWins.length === 3) {
-          winsRef.current = [evWins[0] ?? 0, evWins[1] ?? 0, evWins[2] ?? 0];
-          setWins([winsRef.current[0], winsRef.current[1], winsRef.current[2]]);
+        const evWins = readNumberTriple(ev.payload, "wins");
+        if (evWins) {
+          winsRef.current = evWins;
+          setWins(evWins);
         }
         if (evRound !== null && offsetMs !== null) {
           startRound(Math.trunc(evRound), clamp(Math.trunc(offsetMs), 600, 4200));
@@ -4983,11 +4673,11 @@ function PartyDuelBoard(props: PartyBoardProps) {
         const seatIndex = readNumber(ev.payload, "seatIndex");
         const ms = readNumber(ev.payload, "ms");
         const falseStart = readBoolean(ev.payload, "falseStart");
-        if (evRound === null || seatIndex === null || ms === null || falseStart === null) continue;
-        if (Math.trunc(evRound) !== roundRef.current) continue;
+        if (evRound === null || seatIndex === null || ms === null || falseStart === null) return;
+        if (Math.trunc(evRound) !== roundRef.current) return;
         const si = Math.trunc(seatIndex);
-        if (si < 0 || si > 2) continue;
-        if (mySeatRef.current !== null && si === mySeatRef.current) continue;
+        if (si < 0 || si > 2) return;
+        if (mySeatRef.current !== null && si === mySeatRef.current) return;
         recordReaction({
           seatIndex: si,
           name: slotsRef.current[si]?.name || `Seat ${si + 1}`,
@@ -4996,17 +4686,13 @@ function PartyDuelBoard(props: PartyBoardProps) {
         });
       } else if (type === "duel_result" && !isHostRef.current) {
         const winnerSeat = readNumber(ev.payload, "winnerSeat");
-        const evWins = readNumberArray(ev.payload, "wins");
-        if (winnerSeat !== null && evWins && evWins.length === 3) {
-          applyRoundResult(
-            Math.trunc(winnerSeat),
-            [evWins[0] ?? 0, evWins[1] ?? 0, evWins[2] ?? 0],
-            false,
-          );
+        const evWins = readNumberTriple(ev.payload, "wins");
+        if (winnerSeat !== null && evWins) {
+          applyRoundResult(Math.trunc(winnerSeat), evWins, false);
         }
       }
-    }
-  }, [applyRoundResult, furnitureId, kind, matchEvents, recordReaction, startRound, table.myId]);
+    },
+  );
 
   const handlePlungerStrike = useCallback(() => {
     if (tablePhaseRef.current !== "playing" || isSpectatorRef.current || finishedRef.current) return;
@@ -5021,47 +4707,20 @@ function PartyDuelBoard(props: PartyBoardProps) {
     myReactedRoundRef.current = currentRound;
     setPlungerDown(true);
 
+    const name = slotsRef.current[mine]?.name || "Player";
     if (currentPhase === "waiting") {
       setMyFault(true);
       soundEngine.cue("miss");
       pushCallout("FAULT", "miss");
-      onSendMatchEvent?.(furnitureId, kind, {
-        type: "duel_react",
-        senderId: table.myId,
-        matchId: matchIdRef.current,
-        round: currentRound,
-        seatIndex: mine,
-        ms: 9999,
-        falseStart: true,
-      });
-      recordReaction({
-        seatIndex: mine,
-        name: slotsRef.current[mine]?.name || "Player",
-        ms: 9999,
-        falseStart: true,
-      });
+      react(currentRound, { seatIndex: mine, name, ms: 9999, falseStart: true });
       return;
     }
 
     const ms = Math.max(1, Math.round(performance.now() - drawAtRef.current));
     bestMsRef.current = Math.min(bestMsRef.current, ms);
     soundEngine.cue("hit", { semitones: 4 });
-    onSendMatchEvent?.(furnitureId, kind, {
-      type: "duel_react",
-      senderId: table.myId,
-      matchId: matchIdRef.current,
-      round: currentRound,
-      seatIndex: mine,
-      ms,
-      falseStart: false,
-    });
-    recordReaction({
-      seatIndex: mine,
-      name: slotsRef.current[mine]?.name || "Player",
-      ms,
-      falseStart: false,
-    });
-  }, [furnitureId, kind, onSendMatchEvent, pushCallout, recordReaction, soundEngine, table.myId]);
+    react(currentRound, { seatIndex: mine, name, ms, falseStart: false });
+  }, [pushCallout, react, soundEngine]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -5109,37 +4768,17 @@ function PartyDuelBoard(props: PartyBoardProps) {
     !plungerDown;
 
   return (
-    <GameShell
+    <TableGameShell
       label="Quick Draw"
-      lobby={table.phase === "lobby" && (
-        <TableLobby table={table} seatLabels={PARTY_SEAT_LABELS}>
-          {subGameSwitcher}
-        </TableLobby>
-      )}
+      table={table}
+      seatLabels={PARTY_SEAT_LABELS}
+      subGameSwitcher={subGameSwitcher}
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <TableDoneActions
-          isSpectator={table.isSpectator}
-          onRematch={table.startMatch}
-          onLobby={table.returnToLobby}
-        />
-      }
-      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
-          {displaySeats.map((seat) => {
-            const isSelf = seat.kind === "human" && seat.id === table.myId;
-            return (
-              <span key={seat.index} className="qte-hud-pair">
-                <span className={`qte-hud-name ${isSelf ? "" : "is-rival"}`}>
-                  {seat.kind === "empty" ? `Seat ${seat.index + 1}` : seat.name}
-                </span>
-                <span className="qte-hud-score">{wins[seat.index] ?? 0}</span>
-              </span>
-            );
-          })}
+          <PartySeatScores seats={displaySeats} myId={table.myId} scores={wins} />
           {table.isSpectator && <SpectatorHudTag />}
         </>
       }
@@ -5224,7 +4863,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         </div>
         <div className="qte-floor-shadow qte-qd-floor-shadow" aria-hidden="true" />
       </div>
-    </GameShell>
+    </TableGameShell>
   );
 }
 
@@ -5261,13 +4900,16 @@ function generatePattern(length: number): number[] {
   return out;
 }
 
-function parseMemoryProgress(raw: unknown): [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] {
-  const fallback: [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] = [
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-  ];
-  if (!Array.isArray(raw) || raw.length !== 3) return fallback;
+type MemoryProgress = readonly [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress];
+
+const NO_PROGRESS: MemoryProgress = [
+  { step: 0, done: false, fault: false },
+  { step: 0, done: false, fault: false },
+  { step: 0, done: false, fault: false },
+];
+
+function parseMemoryProgress(raw: unknown): MemoryProgress {
+  if (!Array.isArray(raw) || raw.length !== 3) return NO_PROGRESS;
   const out: MemorySeatProgress[] = [];
   for (let i = 0; i < 3; i += 1) {
     const item = raw[i];
@@ -5306,13 +4948,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const [litTile, setLitTile] = useState<number | null>(null);
   const [flashTile, setFlashTile] = useState<{ readonly tile: number; readonly tone: "good" | "miss" } | null>(null);
   const [scores, setScores] = useState<readonly [number, number, number]>([0, 0, 0]);
-  const [progress, setProgress] = useState<
-    readonly [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress]
-  >([
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-  ]);
+  const [progress, setProgress] = useState(NO_PROGRESS);
   const [statusLabel, setStatusLabel] = useState("READY");
   const [doneSummary, setDoneSummary] = useState<string | null>(null);
   const { callout, impactClass, pushCallout, clearCallout } = useCallout();
@@ -5358,14 +4994,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const roundRef = useRef(1);
   const patternRef = useRef<readonly number[]>([]);
   const scoresRef = useRef<[number, number, number]>([0, 0, 0]);
-  const progressRef = useRef<[MemorySeatProgress, MemorySeatProgress, MemorySeatProgress]>([
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-    { step: 0, done: false, fault: false },
-  ]);
-  const lastProcessedEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
+  const progressRef = useRef(NO_PROGRESS);
 
   const conclude = useCallback(
     (finalScores: readonly [number, number, number], winnerSeat: number) => {
@@ -5385,11 +5014,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       }
 
       const won = winnerSeat === mine;
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(furnitureId, (finalScores[mine] ?? 0) * 15, won, summary);
     },
     [clearShowingTimers, clearTimers, furnitureId, onFinish, soundEngine, table.markEnded],
@@ -5462,7 +5087,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       if (!canApplyMemoryProgress(phaseRef.current) || finishedRef.current) return;
       if (seatIndex < 0 || seatIndex > 2) return;
       const cur = progressRef.current;
-      const updated: [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] = [
+      const updated: MemoryProgress = [
         seatIndex === 0 ? nextProg : cur[0],
         seatIndex === 1 ? nextProg : cur[1],
         seatIndex === 2 ? nextProg : cur[2],
@@ -5491,6 +5116,21 @@ function PartyMemoryBoard(props: PartyBoardProps) {
     [finishRound],
   );
 
+  const reportProgress = useCallback(
+    (seatIndex: number, round: number, seatProgress: MemorySeatProgress) => {
+      onSendMatchEvent?.(furnitureId, kind, {
+        type: "memory_progress",
+        senderId: table.myId,
+        matchId: matchIdRef.current,
+        round,
+        seatIndex,
+        ...seatProgress,
+      });
+      updateSeatProgress(seatIndex, seatProgress);
+    },
+    [furnitureId, kind, onSendMatchEvent, table.myId, updateSeatProgress],
+  );
+
   const scheduleBotStepRef = useRef<(seatIndex: number, round: number, step: number) => void>(() => {});
 
   const scheduleBotStep = useCallback(
@@ -5501,40 +5141,18 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         const patLen = patternRef.current.length;
         const missChance = patLen >= 4 ? 0.14 : 0.06;
         if (Math.random() < missChance) {
-          const prog: MemorySeatProgress = { step, done: false, fault: true };
-          onSendMatchEvent?.(furnitureId, kind, {
-            type: "memory_progress",
-            senderId: table.myId,
-            matchId: matchIdRef.current,
-            round,
-            seatIndex,
-            step,
-            done: false,
-            fault: true,
-          });
-          updateSeatProgress(seatIndex, prog);
+          reportProgress(seatIndex, round, { step, done: false, fault: true });
           return;
         }
         const nextStep = step + 1;
         const done = nextStep >= patLen;
-        const prog: MemorySeatProgress = { step: nextStep, done, fault: false };
-        onSendMatchEvent?.(furnitureId, kind, {
-          type: "memory_progress",
-          senderId: table.myId,
-          matchId: matchIdRef.current,
-          round,
-          seatIndex,
-          step: nextStep,
-          done,
-          fault: false,
-        });
-        updateSeatProgress(seatIndex, prog);
+        reportProgress(seatIndex, round, { step: nextStep, done, fault: false });
         if (!done) {
           scheduleBotStepRef.current(seatIndex, round, nextStep);
         }
       }, delay);
     },
-    [furnitureId, kind, onSendMatchEvent, schedule, table.myId, updateSeatProgress],
+    [reportProgress, schedule],
   );
 
   scheduleBotStepRef.current = scheduleBotStep;
@@ -5573,13 +5191,8 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       const nextPattern = forcedPattern ?? generatePattern(len);
       patternRef.current = nextPattern;
       setPattern(nextPattern);
-      const freshProg: [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] = [
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-      ];
-      progressRef.current = freshProg;
-      setProgress(freshProg);
+      progressRef.current = NO_PROGRESS;
+      setProgress(NO_PROGRESS);
       phaseRef.current = "showing";
       setMemPhase("showing");
       setLitTile(null);
@@ -5634,11 +5247,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       round: roundRef.current,
       scores: [scoresRef.current[0], scoresRef.current[1], scoresRef.current[2]],
       pattern: Array.from(patternRef.current),
-      progress: progressRef.current.map((p) => ({
-        step: p.step,
-        done: p.done,
-        fault: p.fault,
-      })),
+      progress: progressRef.current,
     }));
     registerSnapshotApplier((snap) => {
       clearTimers();
@@ -5651,10 +5260,8 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       const nextPhase: MemoryPhase =
         pRaw === "showing" || pRaw === "racing" || pRaw === "round_over" ? pRaw : "idle";
       const rNum = Math.trunc(readNumber(snap, "round") ?? 1);
-      const scArr = readNumberArray(snap, "scores");
       const patArr = readNumberArray(snap, "pattern") ?? [];
-      const nextScores: [number, number, number] =
-        scArr && scArr.length === 3 ? [scArr[0] ?? 0, scArr[1] ?? 0, scArr[2] ?? 0] : [0, 0, 0];
+      const nextScores = readNumberTriple(snap, "scores") ?? [0, 0, 0];
       const nextProg = parseMemoryProgress(snap.progress);
       roundRef.current = rNum;
       phaseRef.current = nextPhase;
@@ -5677,50 +5284,23 @@ function PartyMemoryBoard(props: PartyBoardProps) {
     clearShowingTimers();
     clearFlash();
     lastTileShownRef.current = false;
-    if (table.phase === "lobby") {
+    if (table.phase === "lobby" || (table.phase === "playing" && (!table.isSpectator || table.isMatchHost))) {
       finishedRef.current = false;
       scoresRef.current = [0, 0, 0];
       roundRef.current = 1;
       phaseRef.current = "idle";
       patternRef.current = [];
-      progressRef.current = [
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-      ];
+      progressRef.current = NO_PROGRESS;
       setScores([0, 0, 0]);
       setPattern([]);
-      setProgress(progressRef.current);
-      setMemPhase("idle");
-      setLitTile(null);
-      setShowingStep(-1);
-      setStatusLabel("READY");
-      setDoneSummary(null);
-      clearCallout();
-      return;
-    }
-
-    if (table.phase === "playing" && (!table.isSpectator || table.isMatchHost)) {
-      finishedRef.current = false;
-      scoresRef.current = [0, 0, 0];
-      roundRef.current = 1;
-      phaseRef.current = "idle";
-      patternRef.current = [];
-      progressRef.current = [
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-        { step: 0, done: false, fault: false },
-      ];
-      setScores([0, 0, 0]);
-      setPattern([]);
-      setProgress(progressRef.current);
+      setProgress(NO_PROGRESS);
       setMemPhase("idle");
       setLitTile(null);
       setShowingStep(-1);
       setDoneSummary(null);
       clearCallout();
-      setStatusLabel("WATCH");
-      if (table.isMatchHost) {
+      setStatusLabel(table.phase === "lobby" ? "READY" : "WATCH");
+      if (table.phase === "playing" && table.isMatchHost) {
         schedule(() => startRoundRef.current(1), 380);
       }
     }
@@ -5732,25 +5312,16 @@ function PartyMemoryBoard(props: PartyBoardProps) {
     };
   }, [clearCallout, clearFlash, clearShowingTimers, clearTimers, schedule, table.isMatchHost, table.isSpectator, table.matchId, table.phase]);
 
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== furnitureId || ev.kind !== kind) continue;
-      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId) continue;
-      const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
-
-      const type = readString(ev.payload, "type");
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId, kind, myId: table.myId, matchIdRef },
+    (ev, type) => {
       if (type === "memory_round" && !isHostRef.current) {
         const round = readNumber(ev.payload, "round");
         const pat = readNumberArray(ev.payload, "pattern");
-        const sc = readNumberArray(ev.payload, "scores");
-        if (sc && sc.length === 3) {
-          scoresRef.current = [sc[0] ?? 0, sc[1] ?? 0, sc[2] ?? 0];
-          setScores([scoresRef.current[0], scoresRef.current[1], scoresRef.current[2]]);
+        const sc = readNumberTriple(ev.payload, "scores");
+        if (sc) {
+          scoresRef.current = sc;
+          setScores(sc);
         }
         if (round !== null && pat && pat.length > 0) {
           startRound(Math.trunc(round), pat.map((n) => clamp(Math.trunc(n), 0, 8)));
@@ -5761,21 +5332,21 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         const step = readNumber(ev.payload, "step");
         const done = readBoolean(ev.payload, "done");
         const fault = readBoolean(ev.payload, "fault");
-        if (round === null || seatIndex === null || step === null || done === null || fault === null) continue;
-        if (Math.trunc(round) !== roundRef.current) continue;
+        if (round === null || seatIndex === null || step === null || done === null || fault === null) return;
+        if (Math.trunc(round) !== roundRef.current) return;
         const si = Math.trunc(seatIndex);
-        if (si < 0 || si > 2) continue;
-        if (mySeatRef.current !== null && si === mySeatRef.current) continue;
+        if (si < 0 || si > 2) return;
+        if (mySeatRef.current !== null && si === mySeatRef.current) return;
         updateSeatProgress(si, { step: Math.trunc(step), done, fault });
       } else if (type === "memory_result" && !isHostRef.current) {
         const winnerSeat = readNumber(ev.payload, "winnerSeat");
-        const sc = readNumberArray(ev.payload, "scores");
-        if (winnerSeat !== null && sc && sc.length === 3) {
-          finishRound(Math.trunc(winnerSeat), [sc[0] ?? 0, sc[1] ?? 0, sc[2] ?? 0], false);
+        const sc = readNumberTriple(ev.payload, "scores");
+        if (winnerSeat !== null && sc) {
+          finishRound(Math.trunc(winnerSeat), sc, false);
         }
       }
-    }
-  }, [finishRound, furnitureId, kind, matchEvents, startRound, table.myId, updateSeatProgress]);
+    },
+  );
 
   const handleTileClick = useCallback(
     (tile: number) => {
@@ -5802,19 +5373,9 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         soundEngine.cue("miss");
         pushCallout("Fault", "miss");
       }
-      onSendMatchEvent?.(furnitureId, kind, {
-        type: "memory_progress",
-        senderId: table.myId,
-        matchId: matchIdRef.current,
-        round: roundRef.current,
-        seatIndex: mineIdx,
-        step: nextProgress.step,
-        done: nextProgress.done,
-        fault: nextProgress.fault,
-      });
-      updateSeatProgress(mineIdx, nextProgress);
+      reportProgress(mineIdx, roundRef.current, nextProgress);
     },
-    [enterRacing, furnitureId, kind, onSendMatchEvent, pushCallout, soundEngine, table.myId, triggerFlash, updateSeatProgress],
+    [enterRacing, pushCallout, reportProgress, soundEngine, triggerFlash],
   );
 
   const handleTileClickRef = useRef(handleTileClick);
@@ -5847,37 +5408,17 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const seqDots = Array.from({ length: seqLength }, (_, idx) => idx);
 
   return (
-    <GameShell
+    <TableGameShell
       label="Pattern Race"
-      lobby={table.phase === "lobby" && (
-        <TableLobby table={table} seatLabels={PARTY_SEAT_LABELS}>
-          {subGameSwitcher}
-        </TableLobby>
-      )}
+      table={table}
+      seatLabels={PARTY_SEAT_LABELS}
+      subGameSwitcher={subGameSwitcher}
       callout={callout}
       doneSummary={doneSummary}
-      doneActions={
-        <TableDoneActions
-          isSpectator={table.isSpectator}
-          onRematch={table.startMatch}
-          onLobby={table.returnToLobby}
-        />
-      }
-      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
-          {displaySeats.map((seat) => {
-            const isSelf = seat.kind === "human" && seat.id === table.myId;
-            return (
-              <span key={seat.index} className="qte-hud-pair">
-                <span className={`qte-hud-name ${isSelf ? "" : "is-rival"}`}>
-                  {seat.kind === "empty" ? `Seat ${seat.index + 1}` : seat.name}
-                </span>
-                <span className="qte-hud-score">{scores[seat.index] ?? 0}</span>
-              </span>
-            );
-          })}
+          <PartySeatScores seats={displaySeats} myId={table.myId} scores={scores} />
           {table.isSpectator && <SpectatorHudTag />}
         </>
       }
@@ -6005,7 +5546,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         </div>
         <div className="qte-floor-shadow qte-pr-floor-shadow" aria-hidden="true" />
       </div>
-    </GameShell>
+    </TableGameShell>
   );
 }
 
@@ -6080,25 +5621,18 @@ function PartyTableHub(props: MiniGameQTEProps) {
     },
   });
 
-  const lastSelectEventIdRef = useRef<number>(
-    matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
-  );
-
-  useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastSelectEventIdRef.current) continue;
-      lastSelectEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== partyKind) continue;
-      if (readString(ev.payload, "type") === "party_select") {
+  useIncomingMatchEvents(
+    { matchEvents, furnitureId: game.furnitureId, kind: partyKind, myId: null },
+    (ev, type) => {
+      if (type === "party_select") {
         const nextSub = readString(ev.payload, "subGame");
         if (nextSub && isPartySubGame(nextSub)) {
           subGameRef.current = nextSub;
           setSubGame(nextSub);
         }
       }
-    }
-  }, [game.furnitureId, matchEvents, partyKind]);
+    },
+  );
 
   const selectSubGame = (next: PartySubGame) => {
     if (next === subGame || table.phase !== "lobby") return;
