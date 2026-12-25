@@ -4,7 +4,7 @@ import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../../office3dBuilder.
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
 import { sampleSkateparkSurface } from "../../skatepark3d.ts";
 import { GROUND_FLOOR } from "../../world/floors.ts";
-import { boundsOfWalk, CEILING_SLACK, STEP, rasterizeVisible, toWorldDistance, type VisibleWorld } from "./visibleWorld.ts";
+import { CEILING_SLACK, STEP, rasterizeVisible, toWorldDistance, type VisibleWorld } from "./visibleWorld.ts";
 
 const CELL = 0.1;
 const TOUCH_GAP = 0.25;
@@ -18,6 +18,12 @@ interface Finding {
   readonly x: number;
   readonly z: number;
   readonly what: string;
+}
+
+export interface Spot {
+  readonly x: number;
+  readonly y: number;
+  readonly floorY: number;
 }
 
 function summarize(findings: readonly Finding[]): string[] {
@@ -35,12 +41,10 @@ function summarize(findings: readonly Finding[]): string[] {
 
 export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const { grid, distance, names } = rasterizeVisible(world, layout, CELL);
-  const bounds = boundsOfWalk(layout);
   const hall = layout.hallwayRect;
+  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
   const radius = toWorldDistance(PLAYER_COLLISION_RADIUS);
-  const cols = Math.ceil(bounds.w / STEP);
-  const keyOf = (x: number, y: number) =>
-    Math.round((y - bounds.y) / STEP) * (cols + 1) + Math.round((x - bounds.x) / STEP);
+  const keyOf = (x: number, y: number) => `${Math.round((x - start.x) / STEP)}:${Math.round((y - start.y) / STEP)}`;
   const gapAt = (x: number, y: number) => distance[grid.indexAt(toWorldX(x), toWorldZ(y))]!;
   const offsetsWithin = (reach: number): number[] => {
     const span = Math.ceil(reach / grid.cell);
@@ -81,13 +85,14 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const offTheGround: Finding[] = [];
   const cliffs: Finding[] = [];
   let highest = -Infinity;
-  const reached = new Set<number>();
-  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
+  const spots: Spot[] = [];
+  const reached = new Set<string>();
   const queue = [start];
   reached.add(keyOf(start.x, start.y));
   for (const from of queue) {
     const at = grid.indexAt(toWorldX(from.x), toWorldZ(from.y));
     const floorY = world.floorYAt(toWorldX(from.x), toWorldZ(from.y));
+    spots.push({ x: from.x, y: from.y, floorY });
     highest = Math.max(highest, floorY);
     const overlap = findOverlap(at, toWorldX(from.x), toWorldZ(from.y), floorY);
     const offGround = measureOffGround(at, floorY);
@@ -122,5 +127,5 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
       queue.push(to);
     }
   }
-  return { reached: reached.size, highest, cliffs: summarize(cliffs), invisibleWalls: summarize(invisibleWalls), walkedThrough: summarize(walkedThrough), offTheGround: summarize(offTheGround) };
+  return { spots, highest, cliffs: summarize(cliffs), invisibleWalls: summarize(invisibleWalls), walkedThrough: summarize(walkedThrough), offTheGround: summarize(offTheGround) };
 }

@@ -51,6 +51,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
   const nets = new Nets(hoops);
   const stage = new ThingStage(store, carriageOf, benches, {
     heard: () => undefined,
+    splashed: () => undefined,
     bump: ({ id }, bump) => bumps.push(`${id} ${bump}`),
     launch: () => undefined,
     swish: ({ id, spot: { at } }) => {

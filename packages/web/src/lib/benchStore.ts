@@ -6,6 +6,7 @@ export class BenchStore {
   readonly #send: (request: WorkBench) => void;
   readonly #now: () => number;
   readonly #benches = new Map<string, Bench>();
+  readonly #lastOf = new Map<string, Bench>();
   readonly #unsent = new Map<string, string>();
   readonly #unheard = new Map<string, number>();
   #selfId = "";
@@ -18,12 +19,22 @@ export class BenchStore {
 
   setAll(benches: readonly Bench[], selfId: string): void {
     this.#selfId = selfId;
-    for (const known of [this.#benches, this.#unsent, this.#unheard]) known.clear();
+    for (const known of [this.#benches, this.#lastOf, this.#unsent, this.#unheard]) known.clear();
     for (const bench of benches) this.#benches.set(bench.id, bench);
   }
 
   get(id: string): Bench | null {
     return this.#benches.get(id) ?? null;
+  }
+
+  secondsSince(id: string): number {
+    const bench = this.#benches.get(id);
+    return bench ? (this.#now() - bench.at) / 1000 : Infinity;
+  }
+
+  lastWorkOf(personId: string): { readonly id: string; readonly seconds: number } | null {
+    const last = this.#lastOf.get(personId);
+    return last ? { id: last.id, seconds: (this.#now() - last.at) / 1000 } : null;
   }
 
   work(id: string, work: string): void {
@@ -40,6 +51,7 @@ export class BenchStore {
   }
 
   #show(bench: Bench): void {
+    this.#lastOf.set(bench.by, bench);
     if (bench.work === "") this.#benches.delete(bench.id);
     else this.#benches.set(bench.id, bench);
   }

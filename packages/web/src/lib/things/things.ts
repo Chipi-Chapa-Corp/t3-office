@@ -16,6 +16,7 @@ import type { Heard, ThingStore } from "./thingStore.ts";
 import { Tugging } from "./tugging.ts";
 import { Wares } from "./wares.ts";
 
+const WATER = 0xe8f8ff;
 const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
 const CHEER = { above: 1.9, rally: 7 } as const;
@@ -59,6 +60,7 @@ export class Things {
     this.effects = new ThingEffects(this.bearers, particles, sounds);
     this.stage = new ThingStage(store, carriageOf, benches, {
       heard: ([x, y, z], sound) => sound(sounds().at({ x, y, z })),
+      splashed: (at) => this.effects.drench(at, WATER),
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
         if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
         const [x, y, z] = at;

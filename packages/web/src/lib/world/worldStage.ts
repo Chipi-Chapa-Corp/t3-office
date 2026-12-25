@@ -430,7 +430,7 @@ export class WorldStage {
     const homes = town.outdoorThings.map(placeHome);
     const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
     things.attachHomes(town.outdoorThings, street, outdoors.length);
-    things.uses.attach("outdoors", outdoors, street, () => true);
+    things.uses.attach("town", outdoors, street, (_, x, z) => place.shops.roomAt(x, z) === null);
     const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
     shelves.add(outdoors, street);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint, town.canopies, (placement) => things.uses.isInviting(placement));

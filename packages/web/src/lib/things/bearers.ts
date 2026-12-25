@@ -156,7 +156,7 @@ export class ThingBearers {
 
   wearsHat(avatarId: string): boolean {
     const worn = this.#store.wornBy(avatarId);
-    const use = worn === null ? null : specOf(worn)!.use;
+    const use = worn === null ? null : specOf(worn)?.use;
     return use?.type === "wear" && use.coversHair;
   }
 

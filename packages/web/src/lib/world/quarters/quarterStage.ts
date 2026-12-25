@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Shelves } from "../../things/goods.ts";
 import { placeHome } from "../../things/homes.ts";
 import type { ThingStage } from "../../things/thingStage.ts";
+import type { Usables } from "../../things/usables.ts";
 import type { RaisedBlock } from "../architecture.ts";
 import { FountainJets } from "../fountainJets.ts";
 import { HouseStage } from "../houses/open/houseStage.ts";
@@ -33,14 +34,18 @@ export interface StageView {
 
 class Furniture implements Fixture {
   readonly #bystanders: Bystanders;
+  readonly #uses: Usables;
 
   constructor(
     readonly batch: KitBatch,
     kit: Kit,
+    { uses, group, shops }: { readonly uses: Usables; readonly group: string; readonly shops: Ward["shops"] },
     props: readonly Placement[],
     things: readonly Placement[] = [],
   ) {
     this.#bystanders = new Bystanders(kit, batch, props, things);
+    this.#uses = uses;
+    uses.attach(group, props, batch, (_, x, z) => shops.roomAt(x, z) === null);
   }
 
   get root(): THREE.Object3D {
@@ -55,6 +60,7 @@ class Furniture implements Fixture {
   }
 
   dispose(): void {
+    this.#uses.detach(this.batch);
     this.batch.dispose();
   }
 }
@@ -187,7 +193,7 @@ function standOwn({ kit: packed, placements }: QuarterBlueprint["own"]): Fixture
   };
 }
 
-function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarter, kit: Kit, raised: Set<Placement>): Steps {
+function* raiseWalls(name: QuarterName, { blueprint: { ground, walls, own }, ward }: StandingQuarter, kit: Kit, { uses }: ThingStage, raised: Set<Placement>): Steps {
   const surface = laySurface(ground);
   yield { root: surface, dispose: () => surface.geometry.dispose() };
   for (const block of walls) {
@@ -200,7 +206,7 @@ function* raiseWalls({ blueprint: { ground, walls, own }, ward }: StandingQuarte
   for (const placement of ward.placements) if (isTall(kit, placement)) raised.add(placement);
   const tall = [...walls.flatMap(({ outdoors }) => outdoors), ...raised];
   const batch = yield* KitBatch.raise(kit, tall, "street");
-  yield new Furniture(batch, kit, tall);
+  yield new Furniture(batch, kit, { uses, group: `${name}-tall`, shops: ward.shops }, tall);
   yield standOwn(own);
   yield new HouseStage(ward.houses, ward.buildings, () => kit);
 }
@@ -217,7 +223,7 @@ function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, s
   const small = placements.filter((placement) => !raised.has(placement) && !sways.placements.includes(placement));
   const homes = outdoorThings.map(placeHome);
   const batch = yield* KitBatch.raise(kit, [...small, ...homes], "street");
-  const street = new Furniture(batch, kit, small, homes);
+  const street = new Furniture(batch, kit, { uses: things.uses, group: `${name}-small`, shops }, small, homes);
   things.attachHomes(outdoorThings, street.batch, small.length);
   shelves.add(small, street.batch);
   yield street;
@@ -234,7 +240,7 @@ function* furnish(name: QuarterName, { placements, outdoorThings, sways, nets, s
 export class QuarterStage {
   readonly root = new THREE.Group();
   readonly #raised = new Set<Placement>();
-  readonly #walls = new Layer(this.root, (standing: StandingQuarter, kit) => raiseWalls(standing, kit, this.#raised));
+  readonly #walls = new Layer(this.root, (standing: StandingQuarter, kit, things) => raiseWalls(this.name, standing, kit, things, this.#raised));
   readonly #insides = new Layer(this.root, (ward: Ward, kit, things) => furnish(this.name, ward, kit, things, this.#raised));
   #quarter: Quarter;
 

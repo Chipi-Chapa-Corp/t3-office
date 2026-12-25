@@ -12,6 +12,7 @@ const WIDE_ABOVE_THE_HAND = 0.3;
 const STAFF = { from: 0.6, grip: 0.9, share: 0.6 } as const;
 const HELD_AT = [0.45, 0.3, 0.6, 0.15] as const;
 const LANKY = 3;
+const CLEAR_OF_THE_CUFF = 0.06;
 const OWN_GRIP: { readonly [kind in GoodKind]?: number } = { chair: 0.47, pot_plant: 0.09 };
 
 export function gripHeights(kind: GoodKind, [, h]: Vec): readonly number[] {
@@ -31,4 +32,4 @@ export function handlingOf([w, h, d]: Vec, half: Vec): Handling {
 
 export const isSlicedAcross = ([w, h, d]: Vec): boolean => d > LANKY * Math.max(w, h);
 
-export const trayGrip = ([, , d]: Vec): number => -Math.max(0, d / 2 - 0.1);
+export const trayGrip = ([, , d]: Vec): number => -Math.max(0, d / 2 - CLEAR_OF_THE_CUFF);

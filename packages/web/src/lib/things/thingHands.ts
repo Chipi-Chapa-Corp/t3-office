@@ -32,7 +32,7 @@ import { releasedFrom, spinOf, throwFrom } from "./throwing.ts";
 import type { Making } from "./wares.ts";
 
 const REACH = 1.3;
-const SIGHT_REACH = 2.3;
+export const SIGHT_REACH = 2.3;
 const FACING_COUNTS = 3;
 const TOLERANCE = 0.07;
 const LABEL_GAP = 0.2;

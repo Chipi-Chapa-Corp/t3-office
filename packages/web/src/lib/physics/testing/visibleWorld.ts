@@ -30,6 +30,7 @@ import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
 import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
 import { POND } from "../../world/parkLayout.ts";
+import type { Neighbourhood } from "../../world/neighbourhood.ts";
 import { type Disc, type Placement, type Stance, SHRUBS, toWorldSpot } from "../../world/plan.ts";
 import { collideFurnishing, collideLoose, isSteppedOver, OVERHEAD_PROPS, SOFT_PROPS } from "../../world/solids.ts";
 import type { PackedSurface } from "../../world/surfaceBuilder.ts";
@@ -49,6 +50,7 @@ export interface VisibleWorld {
   readonly colliders: readonly Collider[];
   readonly floorYAt: (x: number, z: number) => number;
   readonly floors: Floors;
+  readonly exterior: Neighbourhood;
   readonly isUpstairs: (spot: Foothold) => boolean;
 }
 
@@ -168,6 +170,7 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
       return deepest && deepest.floor !== GROUND_FLOOR ? deepest.y : sampleFloorUnder(world, x, 0, z, 0);
     },
     floors: exterior.floors,
+    exterior,
     isUpstairs: (spot) => {
       const level = exterior.floors.levelOf(spot, 0);
       return exterior.open.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);

@@ -22,7 +22,7 @@ function setUp(asset: string, benches = new BenchStore(() => undefined, () => 0)
   const placed = [piece, ...partsOf(piece)];
   const posed = new Map<number, THREE.Matrix4>();
   const heard = vi.fn();
-  const uses = new Usables(benches, heard);
+  const uses = new Usables(benches, heard, vi.fn());
   uses.attach("shops", placed, { darken: () => undefined, pose: (index: number, at: THREE.Matrix4) => posed.set(index, at.clone()) } as unknown as KitBatch, () => true);
   const pass = (timeSec: number, clockSec = 0) => {
     uses.refresh({ timeSec, hour: HOUR });

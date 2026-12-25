@@ -101,6 +101,7 @@ export interface IncomingThing {
 export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
   readonly heard: (at: ThingSpot["at"], sound: (sounds: SoundSpot) => void) => void;
+  readonly splashed: (at: ThingSpot["at"]) => void;
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
   readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
   readonly swish: (thing: Pick<FoundThing, "id" | "spot">) => void;
@@ -172,7 +173,7 @@ export class ThingStage {
   readonly #displayed = new Map<object, readonly ThingHome[]>();
 
   constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, benches: BenchStore, events: StageEvents) {
-    this.uses = new Usables(benches, events.heard);
+    this.uses = new Usables(benches, events.heard, events.splashed);
     this.#store = store;
     this.goods = new Stockroom(store);
     this.#carriageOf = carriageOf;
